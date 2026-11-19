@@ -8,6 +8,9 @@ import { atalhoAtual } from './editor/shortcutConfig.ts';
 import { guardarSessao, lerSessao, limparSessao } from './editor/sessao.ts';
 import { tabOf } from './editor/viewTabActions.ts';
 import type { OpenView, PlanKind } from './editor/openViews.ts';
+import { useCollabIntegration } from './collab/useCollabIntegration.ts';
+import { parseCollabUrlParams } from './collab/tokens.ts';
+import { CollabPresenceOverlay } from './ui/collab/CollabPresenceOverlay.tsx';
 import { dockWidths } from './editor/dockLayout.ts';
 import { Dock } from './ui/Dock.tsx';
 import { FileMenu } from './ui/FileMenu.tsx';
@@ -281,6 +284,7 @@ function Palco(): ReactElement {
         <Tutorial />
         <div style={{ position: 'relative', minHeight: 0, flex: 1, display: 'grid' }}>
           {semVistas ? <EmptyViews /> : <PaneGrid />}
+          {!semVistas && <CollabPresenceOverlay />}
         </div>
       </div>
       {!semVistas && <ViewControlBar />}
@@ -302,6 +306,7 @@ export function App(): ReactElement {
   const planKind = useUi((s) => s.planKind);
   const areaPlanId = useUi((s) => s.areaPlanId);
   const sectionId = useUi((s) => s.sectionId);
+  const faceView = useUi((s) => s.faceView);
   const abas = useUi((s) => s.openViews);
   const lang = useI18n((s) => s.lang);
   const narrow = useNarrow();
@@ -330,13 +335,14 @@ export function App(): ReactElement {
   useEffect(() => { pluginHost().start(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
   useEffect(() => { startSupplements(); }, []);
+  useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de
   // projetos, que é onde o usuário escolhe o que abrir.
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
-    const sessao = lerSessao();
+    const sessao = typeof window !== 'undefined' && parseCollabUrlParams(window.location.search) ? null : lerSessao();
     if (!sessao) {
       setRestaurando(false);
       return;
@@ -350,12 +356,8 @@ export function App(): ReactElement {
           return;
         }
         useUi.setState({
-          tela: 'editor',
-          view: sessao.view,
-          levelId: sessao.levelId,
-          planKind: sessao.planKind as PlanKind,
-          areaPlanId: sessao.areaPlanId,
-          sectionId: sessao.sectionId,
+          tela: 'editor', view: sessao.view, levelId: sessao.levelId, planKind: sessao.planKind as PlanKind, areaPlanId: sessao.areaPlanId, sectionId: sessao.sectionId,
+          ...(sessao.faceView ? { faceView: sessao.faceView } : {}),
           ...(sessao.openViews.length ? { openViews: sessao.openViews as OpenView[] } : {}),
         });
       } finally {
@@ -368,8 +370,8 @@ export function App(): ReactElement {
   // Guarda a sessão a cada mudança de vista/projeto: é o que o F5 reabre.
   useEffect(() => {
     if (tela !== 'editor') return;
-    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, sectionId, openViews: abas });
-  }, [tela, vista, nivelAtivo, planKind, areaPlanId, sectionId, abas]);
+    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
+  }, [tela, vista, nivelAtivo, planKind, areaPlanId, sectionId, faceView, abas]);
 
   // Voltar de propósito para a tela de projetos encerra a sessão da aba: F5 ali continua na tela de projetos. Durante
   // a retomada o estado ainda é `home`, mas a sessão está sendo usada — não pode ser apagada agora.

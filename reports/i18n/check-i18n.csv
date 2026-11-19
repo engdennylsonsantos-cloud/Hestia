@@ -1,5 +1,88 @@
 ﻿arquivo,linha,coluna,tipo,atributo,texto
-apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,48,42,atributo,aria-label,Câmera
-apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,98,33,atributo,aria-label,Nome
-apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,98,66,atributo,placeholder,Nome
-apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,100,33,atributo,aria-label,Porta
+apps/web/src/ui/AnnotationProps.tsx,340,17,atributo,label,Família
+apps/web/src/ui/AnnotationProps.tsx,348,180,texto-jsx,,Exibir linha de chamada
+apps/web/src/ui/AnnotationProps.tsx,361,17,atributo,label,Família
+apps/web/src/ui/AnnotationProps.tsx,368,22,atributo,title,Nuvem de revisão
+apps/web/src/ui/AnnotationProps.tsx,370,22,atributo,label,Comentários
+apps/web/src/ui/AnnotationProps.tsx,383,17,atributo,label,Família
+apps/web/src/ui/AnnotationProps.tsx,391,22,atributo,label,Rotação
+apps/web/src/ui/AnnotationProps.tsx,415,15,atributo,label,Família
+apps/web/src/ui/ToolTypeProps.tsx,189,88,atributo,label,Nuvem de revisão
+apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,36,85,atributo,aria-label,Token de pareamento
+apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,36,142,atributo,placeholder,Cole o token do programa externo
+apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,84,42,atributo,aria-label,Câmera
+apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,134,33,atributo,aria-label,Nome
+apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,134,66,atributo,placeholder,Nome
+apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,136,33,atributo,aria-label,Porta
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,51,13,atributo,title,Propriedades de tipo — Texto
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,66,37,texto-jsx,,Monospace (Técnica)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,70,24,atributo,label,Tamanho do texto
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,73,24,atributo,label,Seta da chamada
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,77,33,texto-jsx,,Traço oblíquo
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,78,32,texto-jsx,,Nenhuma
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,82,106,texto-jsx,,Itálico
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,85,126,texto-jsx,,Fundo opaco (mascarar trás)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,122,43,atributo,title,Propriedades de tipo — Cota de elevação
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,122,87,atributo,title,Propriedades de tipo — Coordenada de ponto
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,134,24,atributo,label,Símbolo em planta
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,138,34,texto-jsx,,Círculo simples
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,141,24,atributo,label,Símbolo em corte
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,143,39,texto-jsx,,Triângulo invertido P&amp;B (NBR)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,144,41,texto-jsx,,Triângulo vazado
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,148,24,atributo,label,Base de referência
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,150,36,texto-jsx,,Relativa: ao nível (elevação) e ao ponto-base do projeto (coordenada)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,151,35,texto-jsx,,"Real: sistema da Localização (E/N, cota zero)"
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,152,34,texto-jsx,,"Ponto de levantamento (sem ele, o sistema da Localização)"
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,155,24,atributo,label,Tamanho do símbolo
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,156,24,atributo,label,Altura do texto
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,158,102,texto-jsx,,Exibir linha de chamada por padrão
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,204,13,atributo,title,Propriedades de tipo — Nuvem de revisão
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,216,24,atributo,label,Comprimento do arco
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,217,24,atributo,label,Espessura da linha
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,218,24,atributo,label,Cor da nuvem
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,250,13,atributo,title,Propriedades de tipo — Seta norte
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,262,24,atributo,label,Estilo gráfico
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,264,39,texto-jsx,,NBR Minimalista (círculo + seta)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,265,35,texto-jsx,,Bússola B&amp;W (metade preenchida)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,266,37,texto-jsx,,Rosa dos Ventos (N/S/L/O)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,269,24,atributo,label,Diâmetro no papel
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,270,24,atributo,label,Cor do símbolo
+apps/web/src/ui/dialogs/TagAllDialog.tsx,68,19,atributo,title,Etiquetar todos os elementos sem etiqueta
+apps/web/src/ui/dialogs/materials/MaterialPreview.tsx,128,19,atributo,aria-label,Prévia 3D do material (
+apps/web/src/ui/dialogs/materials/MaterialPreview.tsx,128,112,atributo,aria-label,). Use as setas para girar.
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,46,26,atributo,title,Região selecionada
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,47,26,atributo,label,Nome
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,48,83,atributo,placeholder,Região
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,50,26,atributo,label,Material
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,50,39,atributo,label,Material
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,70,26,atributo,label,Espessura
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,75,26,atributo,title,Ripado paramétrico
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,91,30,atributo,label,Largura ripa
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,94,30,atributo,label,Vão
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,100,30,atributo,label,Ângulo
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,183,26,atributo,title,Sobreposição DXF
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,184,26,atributo,label,Nome
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,187,26,atributo,label,Material
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,187,39,atributo,label,Material
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,203,26,atributo,label,Rotação
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,214,26,atributo,label,Largura friso
+apps/web/src/ui/faceStudio/FaceStudioInspectorParts.tsx,220,26,atributo,label,Espessura
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,135,26,atributo,label,Material ativo
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,135,45,atributo,label,Active material
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,144,26,atributo,label,Traçado
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,156,28,atributo,label,Largura da faixa
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,215,28,atributo,label,Material base
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,215,46,atributo,label,Base material
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,275,26,atributo,title,Dimensões da Face
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,276,26,atributo,label,Largura
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,279,26,atributo,label,Altura
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,282,26,atributo,label,Área líquida
+apps/web/src/ui/faceStudio/FaceStudioProperties.tsx,285,26,atributo,label,Área pintada
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,130,25,atributo,title,Selecionar região ou DXF
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,140,25,atributo,title,Balde de Tinta
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,151,25,atributo,title,Importar traços DXF para a face
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,161,63,atributo,aria-label,Desenhar
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,168,27,atributo,title,Região preenchida
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,209,25,atributo,title,Concluir edição da face e voltar ao 3D
+apps/web/src/ui/faceStudio/FaceStudioRibbonPanels.tsx,210,30,atributo,aria-label,Concluir
+apps/web/src/ui/faceStudio/FaceStudioView.tsx,80,70,atributo,aria-label,Controle de zoom

@@ -29,6 +29,8 @@ import { abrirImportTerreno } from '../../editor/terrenoImport.ts';
 import { ativarTopografia, editarTerreno } from '../terrainActions.ts';
 import { idPerimetroEditavel } from '../perimeter/perimeterEditavel.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../editor/wallTiltActions.ts';
+import { collabManager, useCollab } from '../../collab/session.ts';
+import { lerCollabExperimental } from '../../editor/preferenciasCollab.ts';
 import { t, type ActionId, type Txt } from './model.ts';
 
 /** Liga a ferramenta Região de terreno numa predefinição (Subdivisão, Plataforma ou Região nivelada); `porElemento` só vale na plataforma. */
@@ -76,6 +78,10 @@ export interface RibbonCtx {
   sides: DockLayout['sides'];
   options: ToolOptions;
   p: Project;
+  /** Pintura direta de faces no 3D ativa. */
+  facePaintActive?: boolean;
+  /** Modo da ferramenta de pintura de faces no 3D. */
+  facePaintMode?: 'paint' | 'studioPick';
   /** Com o modo de perímetro aberto: o comando de Modificar ligado sobre o esboço (null = seleção de linhas). */
   perimetro?: { modify: PerimeterModifyKind | null; selecting?: boolean } | null;
 }
@@ -160,6 +166,8 @@ function thinTarget(): { levelId: Id } | 'section' {
 }
 
 const sched = (label: Txt, dialog: DialogKind): ActionDef => ({ label, icon: 'schedule', run: openDialog(dialog) });
+const collabDisabled = (): Txt | false =>
+  lerCollabExperimental() ? false : t('Recurso experimental desativado em Experimentais.', 'Experimental feature disabled in Experiments.');
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
   cotasAuto: {
@@ -774,6 +782,97 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
       placeFootingsAtColumns(env, selectedColIds.length > 0 ? selectedColIds : undefined);
     },
   },
+  paintFace3d: {
+    label: t('Pintar face (3D)', 'Paint Face (3D)'),
+    icon: 'paintBucket',
+    hint: t('Ativa a pintura de faces diretamente na vista 3D (Shift+clique abre o Estúdio 2D).', 'Activates direct face painting in the 3D view (Shift+click opens the 2D Studio).'),
+    run: () => {
+      const cur = useUi.getState();
+      const nextActive = !(cur.view === '3d' && cur.facePaint.active && cur.facePaint.mode === 'paint');
+      if (nextActive && cur.view !== '3d') activateView({ kind: '3d' });
+      editor.setTool('select');
+      useUi.setState((s) => ({
+        facePaint: { ...s.facePaint, active: nextActive, mode: 'paint', hoverHit: null },
+      }));
+    },
+    pressed: (c) => c.view === '3d' && c.facePaintActive === true && c.facePaintMode === 'paint',
+  },
+  openFaceStudio: {
+    label: t('Estúdio da face (2D)', 'Face Studio (2D)'),
+    icon: 'faceStudio',
+    hint: t('Ativa a escolha de face no 3D para abrir o Estúdio da Face (2D).', 'Activates face picking in 3D to open the Face Studio (2D).'),
+    run: () => {
+      const cur = useUi.getState();
+      const nextActive = !(cur.view === '3d' && cur.facePaint.active && cur.facePaint.mode === 'studioPick');
+      if (nextActive && cur.view !== '3d') activateView({ kind: '3d' });
+      editor.setTool('select');
+      useUi.setState((s) => ({
+        facePaint: { ...s.facePaint, active: nextActive, mode: nextActive ? 'studioPick' : 'paint', hoverHit: null },
+        status: nextActive ? translate(useI18n.getState().lang, 'pro_fp_studio_pick_hint') : { key: 'eds_ready' },
+      }));
+    },
+    pressed: (c) => c.view === '3d' && c.facePaintActive === true && c.facePaintMode === 'studioPick',
+  },
+  collabSession: {
+    label: t('Colaborar', 'Collaborate'),
+    icon: 'user',
+    hint: t('Abre o painel de colaboração em tempo real para hospedar ou gerenciar a sessão.', 'Opens the live collaboration panel to host or manage the session.'),
+    run: openDialog('collab' as DialogKind, 'session'),
+    pressed: () => useCollab.getState().mode !== 'off',
+    disabled: collabDisabled,
+  },
+  collabShare: {
+    label: t('Compartilhar link', 'Share Link'),
+    icon: 'copy',
+    hint: t('Gera e copia links de acesso para compartilhar o projeto com leitura ou edição.', 'Generates and copies access links to share the project with read or edit access.'),
+    run: openDialog('collab' as DialogKind, 'session'),
+    disabled: collabDisabled,
+  },
+  collabJoin: {
+    label: t('Entrar na sessão', 'Join Session'),
+    icon: 'open',
+    hint: t('Conecta-se a um projeto compartilhado usando um link de convite ou código.', 'Connects to a shared project using an invite link or code.'),
+    run: openDialog('collab' as DialogKind, 'join'),
+    disabled: collabDisabled,
+  },
+  collabPeers: {
+    label: t('Participantes', 'Participants'),
+    icon: 'user',
+    hint: t('Exibe os participantes conectados e a fila de solicitações de entrada para aprovação.', 'Displays connected participants and the pending join approval queue.'),
+    run: openDialog('collab' as DialogKind, 'peers'),
+    pressed: () => useCollab.getState().pendingRequests.length > 0,
+    disabled: collabDisabled,
+  },
+  collabSync: {
+    label: t('Sincronizar', 'Synchronize'),
+    icon: 'nav',
+    hint: t('Solicita sincronização imediata com a sessão colaborativa ou abre a configuração.', 'Requests immediate sync with the collaborative session or opens session setup.'),
+    run: () => {
+      const { mode } = useCollab.getState();
+      if (mode === 'guest') {
+        collabManager.requestSync();
+      } else if (mode === 'host') {
+        useUi.setState({ status: { key: 'collab_status_synced' } });
+      } else {
+        useUi.setState({ dialog: 'collab' as DialogKind, dialogArg: 'session' });
+      }
+    },
+    disabled: collabDisabled,
+  },
+  collabActivity: {
+    label: t('Histórico da sessão', 'Session History'),
+    icon: 'qundo',
+    hint: t('Mostra o registro de alterações e participantes da sessão colaborativa.', 'Shows the change log and participants of the collaborative session.'),
+    run: openDialog('collab' as DialogKind, 'activity'),
+    disabled: collabDisabled,
+  },
+  collabWorksets: {
+    label: t('Conjuntos de trabalho', 'Worksets'),
+    icon: 'layers',
+    hint: t('Exibe os elementos reservados e bloqueios ativos na colaboração.', 'Displays reserved elements and active collaboration locks.'),
+    run: openDialog('collab' as DialogKind, 'worksets'),
+    disabled: collabDisabled,
+  },
 };
 
 /** Contexto lido na hora do clique (os `run` nunca usam o valor de um render antigo). */
@@ -784,6 +883,8 @@ export function ctxNow(): RibbonCtx {
     tool: s.tool, selection: s.selection, view: s.view, planKind: s.planKind, areaPlanId: s.areaPlanId, levelId: s.levelId,
     showGrid: s.showGrid, showUnderlay: s.showUnderlay,
     showRoofProjection: s.showRoofProjection, mapaCorteAterro: s.mapaCorteAterro, propsOpen: s.propsOpen, browserOpen: s.browserOpen, sides: s.dock.sides, options: s.options, p: editor.project,
+    facePaintActive: s.facePaint.active,
+    facePaintMode: s.facePaint.mode,
     perimetro: perim.active ? { modify: perim.modify, selecting: perim.selecting === true } : null,
   };
 }

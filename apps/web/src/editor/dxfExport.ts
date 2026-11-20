@@ -185,7 +185,11 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
     rooms: rooms.map((r) => ({ outline: r.polygon![0] ?? [], holes: r.polygon!.slice(1) })),
     roomTexts: rooms.flatMap((r) => {
       const at = roomLabelAt(r);
-      return at ? [{ at, text: roomFullText(r, unitsOf(p)), height: ROOM_TEXT_HEIGHT_M, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
+      if (!at) return [];
+      // Os campos configurados do rótulo (labelFields) valem também no DXF, para não divergir da tela.
+      const room = p.elements[r.roomId];
+      const text = roomFullText(r, unitsOf(p), room?.kind === 'room' ? room.labelFields : undefined);
+      return text ? [{ at, text, height: ROOM_TEXT_HEIGHT_M, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
     }),
     clusters: shown('wall') ? view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w)))) : [],
     openings,

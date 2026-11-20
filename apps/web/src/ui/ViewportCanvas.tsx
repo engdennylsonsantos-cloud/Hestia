@@ -47,6 +47,8 @@ import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLibe
 import { criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
+import { iniciarBenchOrbita, type ControleBenchOrbita } from '../debug/perf/bench.ts';
+import { lerModoBench, type ModoBench } from '../debug/perf/opcoes.ts';
 import { eventosDeSolta, gestosComShift, passouDoLimiar } from './planGestos.ts';
 import { Progresso3D } from './Progresso3D.tsx';
 import { ProgressoAbertura } from './ProgressoAbertura.tsx';
@@ -183,6 +185,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montagem = useRef<Montagem3dProgressiva | null>(null);
+  // WP-A0: bench de órbita (`?bench=orbit`, ver debug/perf/bench.ts). O modo é lido uma vez; sem o
+  // parâmetro nada aqui roda — `benchModo` fica null e o caminho de desenho é exatamente o de antes.
+  const benchModo = useRef<ModoBench>(lerModoBench(new URLSearchParams(typeof location === 'undefined' ? '' : location.search)));
+  const bench = useRef<ControleBenchOrbita | null>(null);
   // A prancha lê a câmera da MESMA vista 3D (decisão 0040) por `vista3dAoVivo`.
   useEffect(() => {
     const m = model.current;
@@ -361,8 +367,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Os níveis entram em fatias (ver montagem3dProgressiva.ts): a tela não espera o projeto inteiro. Depois da
     // primeira montagem, `atualizar` só re-resolve os níveis que a edição alcançou — e nada no tema/visibilidade.
     montagem.current ??= criarMontagemVista3d(m, (id) => editor.resolved(id), (id) => editor.resolucaoPronta(id));
-    // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis.
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __hestia3dMontagem: montagem.current });
+    // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis. O autopreparo do
+    // bench (`?bench=orbit`, WP-A0) observa o mesmo gancho para saber a hora de soltar os 300 quadros.
+    if (typeof location !== 'undefined' && (new URLSearchParams(location.search).has('debug') || benchModo.current === 'orbit')) Object.assign(window, { __hestia3dMontagem: montagem.current });
     montagem.current.atualizar(p, { edges: v3.edges, shadows: v3.shadows, dark: darkAgora, hidden: vis.hidden, revealed: vis.revealed }, st.levelId);
     return true;
   }, [paneId]);
@@ -491,6 +498,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         m.fit();
         useUi.setState({ seen3d: true });
       }
+      // WP-A0: cena 3D montada — é aqui (e só com `?bench=orbit`) que o bench começa. Cada passo gira a
+      // câmera com o `orbit.orbit` do arrasto e pede o próximo quadro; o resumo vai para o título da janela.
+      if (benchModo.current === 'orbit' && !bench.current && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
+        bench.current = iniciarBenchOrbita(m.orbit, (titulo) => { document.title = titulo; });
+      }
+      if (bench.current?.passo(performance.now())) useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
       // O nível selecionado no datum (clique no 3D) é aplicado à cena a cada quadro; sem mudança, não refaz nada.
       m.selecionarNivel(p, st.selectedLevel);
         // Realce da seleção, do elemento sob o cursor e do aviso de conflito (decisão 0044, amarelo).

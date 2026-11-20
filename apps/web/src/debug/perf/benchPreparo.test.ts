@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { buildTemplate, type TemplateId } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { autoPrepararBenchOrbita, INTERVALO_PREPARO_MS, PRAZO_PREPARO_MS, passoPreparo, preparoPronto, TITULO_FALHA_PREPARO } from './benchPreparo.ts';
@@ -54,10 +55,10 @@ describe('autoPrepararBenchOrbita (relógio e prazo injetados)', () => {
     expect(agendados).toBe(0);
   });
 
-  it('para quando a montagem completa chega; se estourar o prazo, publica a falha no título', () => {
+  it('para quando a montagem completa chega (quem continua é o canvas)', () => {
     const fila: (() => void)[] = [];
     let titulo = '';
-    let agoraMs = 0;
+    const agoraMs = 0;
     // O stub precisa de `matchMedia`: `useUi.setState` consulta a tela estreita quando `window` existe.
     g.window = { __hestia3dMontagem: { montados: 0, total: 3 }, matchMedia: () => ({ matches: false }) };
     const deps = {
@@ -75,12 +76,53 @@ describe('autoPrepararBenchOrbita (relógio e prazo injetados)', () => {
     (g.window as { __hestia3dMontagem: { montados: number } }).__hestia3dMontagem.montados = 3;
     fila.shift()!(); // montagem pronta → o laço morre sozinho (quem orbita é o canvas)
     expect(fila).toHaveLength(0);
-    agoraMs = 2000;
-    autoPrepararBenchOrbita(urlBench, deps);
-    (g.window as { __hestia3dMontagem: { montados: number } }).__hestia3dMontagem.montados = 1;
-    agoraMs = 4000;
-    fila.shift()!(); // fora do prazo → título de falha para o leitor externo
-    expect(titulo).toBe(TITULO_FALHA_PREPARO);
-    expect(fila).toHaveLength(0);
+  });
+
+  it('com newProject lançando mas o projeto passou a existir, o laço entra no editor e continua vivo', () => {
+    // Reproduz o Vite dev reportado: `load()` lança DEPOIS de `store.load` (kernel wasm a meio);
+    // o `setState({tela:'editor'})` do chamador é pulado e nada podia morrer por causa disso.
+    const realNew = editor.newProject;
+    const realView = editor.setView;
+    const fila: (() => void)[] = [];
+    let titulo = '';
+    let chamadas = 0;
+    g.window = { matchMedia: () => ({ matches: false }) }; // sem `__hestia3dMontagem`: o preparo nunca "acaba"
+    const deps = {
+      agendar: (cb: () => void) => void fila.push(cb),
+      agora: () => 0,
+      prazoMs: 1000,
+      intervaloMs: 100,
+      escreverTitulo: (t: string) => { titulo = t; },
+    };
+    try {
+      editor.newProject = (id: TemplateId) => {
+        chamadas += 1;
+        editor.load(buildTemplate(id, 'pt'), 'bench-teste.hestia.json'); // o projeto chegou à tela…
+        throw new Error('kernel wasm ainda não carregou (simula dev)'); // …mas o chamador não conclui
+      };
+      useUi.setState({ tela: 'home', view: 'plan', openViews: [] });
+      autoPrepararBenchOrbita(new URL('http://hestia.test/?bench=orbit'), deps);
+      expect(() => fila.shift()!()).not.toThrow(); // tick 1: o preparo engole o lançamento e troca a tela
+      expect(chamadas).toBe(1);
+      expect(useUi.getState().tela).toBe('editor');
+      expect(editor.project.levels.length).toBeGreaterThan(0);
+      expect(fila).toHaveLength(1); // o laço remarca o próximo tick
+      expect(titulo).toBe('');
+
+      // Tick 2, já no editor: até a troca de vista lançando, o `finally` mantém o laço vivo…
+      editor.setView = () => {
+        throw new Error('vista fora do ar (simula dev)');
+      };
+      expect(() => fila.shift()!()).toThrow(); // o lançamento sobe para o timer (como no app), mas…
+      expect(fila).toHaveLength(1);
+      // …e no prazo, quem fala com o mundo lá fora é o título de falha.
+      (deps as { agora: () => number }).agora = () => 5000;
+      expect(() => fila.shift()!()).not.toThrow();
+      expect(titulo).toBe(TITULO_FALHA_PREPARO);
+      expect(fila).toHaveLength(0);
+    } finally {
+      editor.newProject = realNew;
+      editor.setView = realView;
+    }
   });
 });

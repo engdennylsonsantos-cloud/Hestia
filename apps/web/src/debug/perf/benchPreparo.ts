@@ -40,18 +40,31 @@ export function preparoPronto(): boolean {
   return !!m && m.total > 0 && m.montados >= m.total;
 }
 
-export type PassoPreparo = 'criou-projeto' | 'abriu-3d' | 'esperando-restauracao';
+export type PassoPreparo = 'criou-projeto' | 'tentou-projeto' | 'abriu-3d' | 'esperando-restauracao';
 
 /**
- * Um tick do preparo (puro quanto ao tempo; exportado para teste): cria o projeto que falta ou abre
- * a vista 3D. Sessão de F5 em restauração = esperar (senão o bench atropelaria o projeto retomado).
+ * Um tick do preparo (exportado para teste): cria o projeto que falta ou abre a vista 3D. Sessão de
+ * F5 em restauração = esperar (senão o bench atropelaria o projeto retomado).
+ *
+ * O `newProject` é engolido de propósito: no Vite dev o kernel wasm pode lançar DENTRO de
+ * `load()` DEPOIS de `store.load` (o projeto já existe, com níveis), e deixar a exceção subir
+ * pulava o `setState({tela:'editor'})` e matava o laço. A troca para o editor só acontece com
+ * projeto de verdade na tela (`levels.length > 0`); sem isso, o próximo tick tenta de novo.
  */
 export function passoPreparo(): PassoPreparo {
   const st = useUi.getState();
   if (st.tela !== 'editor') {
     // Sessão de F5 em restauração tem prioridade sobre o projeto sintético: não a atropela.
     if (lerSessao() !== null) return 'esperando-restauracao';
-    editor.newProject('house2');
+    try {
+      editor.newProject('house2');
+    } catch {
+      // Corrida do kernel no dev: `load()` pode lançar DEPOIS de `store.load` — o projeto já está
+      // na tela, mas o `setState` do chamador foi pulado. A exceção não pode subir (matava o laço).
+    }
+    // Só entra no editor com projeto de verdade: se o load morreu antes do `store.load`, o
+    // próximo tick tenta de novo (e o prazo de 60 s do laço limita as tentativas).
+    if (editor.project.levels.length === 0) return 'tentou-projeto';
     useUi.setState({ tela: 'editor' });
     return 'criou-projeto';
   }
@@ -87,8 +100,13 @@ export function autoPrepararBenchOrbita(url: URL = new URL(location.href), deps:
       deps.escreverTitulo(TITULO_FALHA_PREPARO);
       return;
     }
-    passoPreparo();
-    deps.agendar(laco, deps.intervaloMs);
+    // `finally` agendando: nenhum passo que lança (kernel dev, estado transitório) mata o laço;
+    // o prazo acima limita o total — no fim, o título diz `erro=preparo` para o leitor externo.
+    try {
+      passoPreparo();
+    } finally {
+      deps.agendar(laco, deps.intervaloMs);
+    }
   };
   deps.agendar(laco, 0);
 }

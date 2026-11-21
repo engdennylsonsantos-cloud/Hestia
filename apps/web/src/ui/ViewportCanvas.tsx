@@ -495,7 +495,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const p = editor.project;
     // Estilo visual do PRÓPRIO painel (`pane.style`) sobre o do projeto; painel sem estilo usa o projeto como sempre.
     const estilo = estiloDoPainelAgora(paneId);
-    const pEstilo = projetoDoPainel(p, estilo, st.view === '3d' ? { kind: '3d' } : st.view === 'section' ? { kind: 'section' } : { kind: 'plan', levelId: st.levelId, planId: planViewIdDe(st) });
+    const pEstilo = projetoDoPainel(p, estilo, st.view === '3d' ? { kind: '3d' } : st.view === 'section' ? { kind: 'section' } : { kind: 'plan', levelId: st.levelId });
     const vis = visibilidadeDaVista(p, st);
     const theme = dark ? DARK : LIGHT;
     if (st.view === '3d') {

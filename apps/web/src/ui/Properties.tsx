@@ -417,7 +417,6 @@ function ViewProps(): ReactElement {
     sectionId: u.sectionId,
     planKind: u.planKind,
     areaPlanId: u.areaPlanId,
-    planViewId: u.planViewId,
     showGrid: u.showGrid,
     gridStep: u.gridStep,
     showUnderlay: u.showUnderlay,

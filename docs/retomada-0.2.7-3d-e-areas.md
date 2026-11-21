@@ -4,6 +4,13 @@ Branch `fix/0.2.7-3d-e-areas`, worktree `/home/dennylson/hestia-wt/027-3d-e-area
 Base: `frente/disciplinas` (`7bbd92e9`), que é a `main` da 0.2.6 (`02b773a8`) + os 4 commits do MEP.
 Não há divergência: o merge na 0.2.7 é fast-forward se ninguém mexer nos mesmos arquivos.
 
+**Duas versões da mesma frente:**
+- `fix/0.2.7-3d-e-areas` (`cf7102a7`) — em cima do **MEP**, para quando as plantas por disciplina entrarem.
+- `fix/0.2.7-3d-e-areas-limpo` (`4639f519`) — em cima de `integracao/0.2.7` (0.2.6 + editor de móveis), **sem o MEP**.
+  É a que foi integrada: `integracao/0.2.7` passou a apontar para ela por fast-forward em 20/11/2026.
+  Único conflito: `ViewportCanvas.tsx` (editor de móveis × coalescing da órbita), resolvido combinando os dois;
+  `planViewId`/`planViewIdDe` (do MEP) foram removidos dos dois pontos que os citavam.
+
 ## O que entrou
 
 | Commit | Assunto |

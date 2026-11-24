@@ -1,6 +1,6 @@
 # Retomada — 0.2.7: 3D no Linux e rótulo do ambiente na planta de piso
 
-Branch `fix/0.2.7-3d-e-areas`, worktree `/home/dennylson/hestia-wt/027-3d-e-areas`.
+Branch `fix/0.2.7-3d-e-areas`, worktree `~/hestia-wt/027-3d-e-areas`.
 Base: `frente/disciplinas` (`7bbd92e9`), que é a `main` da 0.2.6 (`02b773a8`) + os 4 commits do MEP.
 Não há divergência: o merge na 0.2.7 é fast-forward se ninguém mexer nos mesmos arquivos.
 
@@ -45,7 +45,7 @@ Sem migração: projeto antigo abre e continua mostrando só o nome.
 ## Como validar
 
 ```bash
-. ~/hestia-tools/env.sh && cd /home/dennylson/hestia-wt/027-3d-e-areas
+. ~/hestia-tools/env.sh && cd ~/hestia-wt/027-3d-e-areas
 ~/hestia-tools/pesado.sh npm run build
 ~/hestia-tools/pesado.sh npm run typecheck
 ~/hestia-tools/pesado.sh npm run lint

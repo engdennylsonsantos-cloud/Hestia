@@ -448,11 +448,14 @@ describe('gráficos do corte/elevação (decisão 0015)', () => {
     const base = styledBox({ scale: 100 }, () => cross([]));
     const meio = { ...base, toneCategories: { wall: 'halftone' as const } };
     const d = buildSectionDrawList(meio);
-    // O corte da parede continua com o peso 5 (não sumiu) e o traço vai 50 % para o papel: #16181c +35 % papel +50 % papel.
+    // O corte da parede continua com o peso 5 (não sumiu). Em linha oculta o contorno do corte é a tinta cheia (#16181c) e o
+    // tom de meio-tom da disciplina o leva 50 % para o papel: (0x16 + 0xff) / 2 = 0x8b, (0x18 + 0xff) / 2 = 0x8c, (0x1c + 0xff) / 2 = 0x8e.
     expect(closedWidths(d)).toContain(weightPx(5, 100));
-    expect(d.strokes.some((s) => s.closed && s.widthPx === weightPx(5, 100) && s.color === '#b4b4b5')).toBe(true);
-    // Sem o tom, o mesmo traço sai na cor de antes (não misturada).
-    expect(buildSectionDrawList(base).strokes.some((s) => s.color === '#b4b4b5')).toBe(false);
+    expect(d.strokes.some((s) => s.closed && s.widthPx === weightPx(5, 100) && s.color === '#8b8c8e')).toBe(true);
+    // Sem o tom, o mesmo contorno sai em tinta cheia (não clareada).
+    const sem = buildSectionDrawList(base).strokes.filter((s) => s.closed && s.widthPx === weightPx(5, 100));
+    expect(sem.length).toBeGreaterThan(0);
+    expect(sem.every((s) => s.color === '#16181c')).toBe(true);
   });
 
   it('parede oculta por tom de categoria não sai', () => {

@@ -104,7 +104,8 @@ export function lerCascaRender(): CascaRenderSalva | null {
     if (!panel || !panelSession) return null;
     const camera = cameraValidaSalva(o.camera);
     return {
-      navMode: o.navMode === 'fly' ? 'fly' : 'orbit',
+      // A navegação é única (livre); cascas antigas em órbita/voo voltam no mesmo modo.
+      navMode: 'fly',
       panel,
       panelSession,
       ...(camera ? { camera } : {}),

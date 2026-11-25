@@ -121,29 +121,66 @@ describe('EntradaCamera — posse do teclado', () => {
     expect(a.chamadas).toContain('capturar');
   });
 
-  it('troca de modo, pausa, galeria, ajuda e Esc não fecham a view', () => {
+  it('números são vistas salvas (não trocam mais de modo), pausa, galeria, ajuda e Esc não fecham a view', () => {
     const a = acoesIniciais();
     const entrada = new EntradaCamera(a.acoes);
     entrada.definirFoco(true);
     entrada.aoKeyDown(tecla('2').evento);
-    expect(a.modo()).toBe('fly');
-    entrada.aoKeyDown(tecla('escape').evento);
     expect(a.modo()).toBe('orbit');
-    entrada.aoKeyDown(tecla('1').evento);
+    expect(a.chamadas).not.toContain('modo:fly');
+    entrada.aoKeyDown(tecla('escape').evento);
     entrada.aoKeyDown(tecla('p').evento);
     entrada.aoKeyDown(tecla('g').evento);
     entrada.aoKeyDown(tecla('?', { shiftKey: true }).evento);
-    expect(a.chamadas).toEqual(expect.arrayContaining(['modo:fly', 'escapar', 'modo:orbit', 'pausar', 'galeria', 'ajuda']));
+    expect(a.chamadas).toEqual(expect.arrayContaining(['escapar', 'pausar', 'galeria', 'ajuda']));
   });
 
-  it('F enquadra e Home repõe a câmera inicial', () => {
+  it('F enquadra e Home repõe a câmera inicial, com transição suave', () => {
     const a = acoesIniciais();
     const entrada = new EntradaCamera(a.acoes);
     entrada.definirFoco(true);
     entrada.aoKeyDown(tecla('f').evento);
+    expect(entrada.precisaQuadro()).toBe(true);
+    entrada.aoQuadro(600);
     expect(a.cameras.at(-1)!.target).toEqual({ x: 0, y: 0, z: 5 });
     entrada.aoKeyDown(tecla('home').evento);
+    entrada.aoQuadro(600);
     expect(a.cameras.at(-1)).toEqual(CAMERA_TESTE);
+  });
+
+  it('duplo clique leva a 3 m do ponto, olhando para ele', () => {
+    const base: SceneCamera = { ...CAMERA_TESTE, position: { x: 0, y: 0, z: 10 }, target: { x: 0, y: 0, z: 0 } };
+    const a = acoesIniciais(base);
+    let pixel: [number, number] | null = null;
+    a.acoes.pick = (x, y) => {
+      pixel = [x, y];
+      return { x: 0, y: 0, z: 0 };
+    };
+    const entrada = new EntradaCamera(a.acoes);
+    entrada.definirFoco(true);
+    expect(entrada.aoDuploClique({ clientX: 400, clientY: 300 })).toBe(true);
+    expect(pixel).toEqual([400, 300]);
+    entrada.aoQuadro(600);
+    expect(a.camera().position).toEqual({ x: 0, y: 0, z: 3 });
+    expect(a.camera().target).toEqual({ x: 0, y: 0, z: 0 });
+  });
+
+  it('Ctrl+1…9 salva a pose e 1…9 volta a ela com a mesma pose', () => {
+    const a = acoesIniciais();
+    const salvas: Array<SceneCamera | undefined> = [];
+    a.acoes.aoSalvarVista = (slot) => {
+      salvas[slot] = a.camera();
+    };
+    a.acoes.vistaSalva = (slot) => salvas[slot] ?? null;
+    const entrada = new EntradaCamera(a.acoes);
+    entrada.definirFoco(true);
+    const pose: SceneCamera = { ...CAMERA_TESTE, position: { x: 5, y: 6, z: 7 } };
+    a.acoes.aoCamera(pose);
+    expect(entrada.aoKeyDown(tecla('3', { ctrlKey: true }).evento)).toBe(true);
+    a.acoes.aoCamera(CAMERA_TESTE);
+    expect(entrada.aoKeyDown(tecla('3').evento)).toBe(true);
+    entrada.aoQuadro(600);
+    expect(a.camera()).toEqual(pose);
   });
 });
 
@@ -188,7 +225,7 @@ describe('EntradaCamera — voo e mouse', () => {
     entrada.aoKeyUp(tecla('w').evento);
   });
 
-  it('Shift triplica e Alt reduz a velocidade; roda ajusta a base', () => {
+  it('Shift triplica e Alt reduz a velocidade; roda aproxima e afasta', () => {
     const a = acoesIniciais({ ...CAMERA_TESTE, target: { x: 13, y: -18, z: 10 } });
     const entrada = new EntradaCamera(a.acoes, 'fly');
     entrada.definirFoco(true);
@@ -199,10 +236,13 @@ describe('EntradaCamera — voo e mouse', () => {
     expect(rapido).toBeGreaterThan(8);
 
     entrada.aoKeyUp(tecla('Shift').evento);
+    const base = entrada.velocidadeBase();
+    const antes = a.camera();
     entrada.aoRoda({ deltaY: -100 });
-    expect(entrada.velocidadeBase()).toBeGreaterThan(3);
+    expect(entrada.velocidadeBase()).toBe(base);
+    expect(a.camera().position).not.toEqual(antes.position);
     entrada.aoRoda({ deltaY: 10_000 });
-    expect(entrada.velocidadeBase()).toBeLessThan(3);
+    expect(a.camera().position.z).toBeGreaterThan(0.3);
   });
 
   it('arrastar orbita/pan e roda dá zoom; no voo arrastar olha', () => {

@@ -13,6 +13,7 @@
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../../editor/i18n.ts';
 import type { AtalhoCeu } from '../../../render/camera/atalhosCeu.ts';
+import type { GestoNavegacao } from '../../../render/camera/navegacao.ts';
 import { gruposDicas, type BotaoRato, type ItemDica } from './dicasRender.ts';
 import './dicasRender.css';
 
@@ -29,6 +30,8 @@ export function reduzirDicas(aberto: boolean, acao: AcaoDicas): boolean {
 export interface DicasRenderProps {
   /** Tabela de céu injetável; default = `ATALHOS_CEU` canônica. */
   tabela?: readonly AtalhoCeu[];
+  /** Tabela de navegação injetável; default = `NAVEGACAO_ENSCAPE` canônica. */
+  tabelaNavegacao?: readonly GestoNavegacao[];
   /** Começa aberto (markup/teste); o uso normal começa fechado. */
   abertoInicial?: boolean;
 }
@@ -74,7 +77,7 @@ function TeclasItem({ item }: { item: ItemDica }): ReactElement {
   );
 }
 
-export function DicasRender({ tabela, abertoInicial = false }: DicasRenderProps): ReactElement {
+export function DicasRender({ tabela, tabelaNavegacao, abertoInicial = false }: DicasRenderProps): ReactElement {
   const { t } = useT();
   const [aberto, setAberto] = useState(abertoInicial);
   const raizRef = useRef<HTMLDivElement | null>(null);
@@ -83,7 +86,7 @@ export function DicasRender({ tabela, abertoInicial = false }: DicasRenderProps)
   const abertoRef = useRef(aberto);
   abertoRef.current = aberto;
   const id = useId();
-  const grupos = gruposDicas(tabela);
+  const grupos = gruposDicas(tabela, tabelaNavegacao);
 
   // Esc fecha sem vazar para o palco (o keydown do céu é de captura; este listener é registrado
   // antes, pois o efeito do filho roda antes do efeito do RenderStage).

@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
-import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
+import type { PreviewChannel, RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
 import type { Caixa3 } from '../../render/camera/orbit.ts';
 import {
   emCampoEditavel,
@@ -29,6 +29,7 @@ import {
   type EntradaCamera,
   type JanelaCamera,
 } from '../../render/camera/input.ts';
+import { criarPickDaCena, pontoSobClique, type PickProvider } from '../../render/camera/pick.ts';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
 import type { AcoesCeuPalco, FaseCeu, TipoCeu } from '../../render/camera/atalhosCeu.ts';
 import type { RenderNavMode } from '../../render/session/types.ts';
@@ -52,6 +53,8 @@ export interface RenderStageSessao {
   cameraAtual(): RenderCamera;
   cameraInicialDaSessao(): RenderCamera;
   caixaDaCenaAtual(): Caixa3 | null;
+  /** Cena publicada pelo host (W28-C3): o palco faz o raycast do duplo clique nela. */
+  cenaAtual?(): SceneSnapshot | null;
   definirModo(modo: RenderNavMode): void;
   /** Pausa automática por aba oculta (`FLUXO §3.2`). */
   abaOculta?(): void;
@@ -93,6 +96,10 @@ export interface RenderStageAcoes {
   aoCapturar?: () => void;
   aoAjuda?: () => void;
   aoEscapar?: () => void;
+  /** Ctrl+1…9 no canvas: grava a pose atual na vista do projeto. */
+  salvarVista?: (slot: number) => void;
+  /** 1…9 no canvas: pose da vista salva (a composição lê o projeto). */
+  lerVista?: (slot: number) => RenderCamera | null;
 }
 
 /** Fábrica da entrada de câmera (F1.12); injetável em teste. */
@@ -202,6 +209,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   const controladorRef = useRef<ControladorApresentacao | null>(null);
   const apresentadorRef = useRef<ApresentadorPrevia | null>(null);
   const entradaRef = useRef<EntradaCamera | null>(null);
+  const pickRef = useRef<{ cena: SceneSnapshot | null; pick: PickProvider | null }>({ cena: null, pick: null });
   const loopRef = useRef<{ iniciar(): void; parar(): void } | null>(null);
   const resolucaoRef = useRef<ResolucaoQuadro | null>(null);
   const modoRef = useRef<RenderNavMode>(hud.modo);
@@ -421,6 +429,19 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
     const requisitarQuadro = (window as Window).requestAnimationFrame?.bind(window);
     const cancelarQuadro = (window as Window).cancelAnimationFrame?.bind(window);
 
+    // W28-C3: o duplo clique usa a cena publicada pelo host. O provedor é refeito só quando o
+    // snapshot muda (mesma referência); a configuração de câmera continua sendo a da sessão.
+    const pickNoCanvas = (clientX: number, clientY: number): ReturnType<NonNullable<AcoesEntradaCamera['pick']>> => {
+      const cena = sessaoRef.current.cenaAtual?.() ?? null;
+      if (!cena) return null;
+      if (pickRef.current.cena !== cena) pickRef.current = { cena, pick: criarPickDaCena(cena) };
+      const pick = pickRef.current.pick;
+      const canvas = canvasRef.current;
+      if (!pick || !canvas) return null;
+      const rect = canvas.getBoundingClientRect?.() ?? { left: 0, top: 0, width: canvas.width, height: canvas.height };
+      return pontoSobClique(pick, sessaoRef.current.cameraAtual() as Parameters<typeof pontoSobClique>[1], clientX, clientY, rect);
+    };
+
     const acoesEntrada: AcoesEntradaCamera = {
       camera: () => sessaoRef.current.cameraAtual(),
       modo: () => modoRef.current,
@@ -431,9 +452,17 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         modoRef.current = novo;
         setModo(novo);
         sessaoRef.current.definirModo(novo);
-        if (novo === 'fly') loopRef.current?.iniciar();
-        else loopRef.current?.parar();
       },
+      aoAtividade: () => loopRef.current?.iniciar(),
+      aspecto: () => {
+        const canvas = canvasRef.current;
+        const largura = canvas?.clientWidth || capacidadesRef.current.largura;
+        const altura = canvas?.clientHeight || capacidadesRef.current.altura;
+        return altura > 0 ? largura / altura : 16 / 9;
+      },
+      pick: pickNoCanvas,
+      aoSalvarVista: (slot) => acoesRef.current?.salvarVista?.(slot),
+      vistaSalva: (slot) => acoesRef.current?.lerVista?.(slot) ?? null,
       aoPausar: () => {
         if (acoesRef.current?.aoPausar) acoesRef.current.aoPausar();
         else hudRef.current.onPausar?.();
@@ -489,9 +518,9 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       anterior = agora;
       const entradaAtual = entradaRef.current;
       entradaAtual?.aoQuadro(dt);
-      // Fora do Voo nada consome `dt` (`input.ts` retorna cedo): segurar o rAF evita acordar a
-      // thread a 60 Hz à toa em Órbita (B2).
-      if (!requisitarQuadro || entradaAtual?.modo() !== 'fly') {
+      // A navegação livre só segura o rAF enquanto há movimento/transição/inércia; em repouso o
+      // loop para (B2) e `aoAtividade` o religa no próximo gesto.
+      if (!requisitarQuadro || !entradaAtual?.precisaQuadro()) {
         rodando = false;
         quadro = 0;
         return;
@@ -510,7 +539,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       quadro = 0;
     };
     loopRef.current = { iniciar, parar };
-    if (modoRef.current === 'fly') iniciar();
+    if (entrada.precisaQuadro()) iniciar();
 
     return () => {
       parar();
@@ -527,8 +556,6 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
     // M9: a faixa também muda o modo direto na casca; leva à sessão para o snapshot (e o F5) não
     // voltarem ao valor antigo na próxima notificação.
     sessaoRef.current.definirModo(hud.modo);
-    if (hud.modo === 'fly') loopRef.current?.iniciar();
-    else loopRef.current?.parar();
   }, [hud.modo]);
 
   const larguraHud = resolucaoQuadro?.largura ?? capacidades.largura;

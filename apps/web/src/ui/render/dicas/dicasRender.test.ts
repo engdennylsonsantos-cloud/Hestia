@@ -10,6 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ATALHOS_CEU, type AtalhoCeu } from '../../../render/camera/atalhosCeu.ts';
+import { NAVEGACAO_ENSCAPE, type GestoNavegacao } from '../../../render/camera/navegacao.ts';
 import {
   DE_RENDER,
   EN_RENDER,
@@ -19,7 +20,7 @@ import {
   PL_RENDER,
   PT_RENDER,
 } from '../../../editor/i18n/areas/render.ts';
-import { chavesDicas, gruposDicas, linhasCeu } from './dicasRender.ts';
+import { chavesDicas, gruposDicas, linhasCeu, linhasNavegacao } from './dicasRender.ts';
 import { DicasRender, reduzirDicas } from './DicasRender.tsx';
 
 const TABELA: readonly AtalhoCeu[] = [
@@ -32,6 +33,13 @@ const TABELA: readonly AtalhoCeu[] = [
 const TABELA_TESTE: readonly AtalhoCeu[] = [
   { tipo: 'hora', botao: 0, shift: false, ctrl: true, alt: false, pxPorVolta: 500, rotulo: 'rv_ceu_time', desfazer: 'render.undo.sunTime' },
   { tipo: 'norte', botao: 1, shift: false, ctrl: false, alt: true, pxPorVolta: 2000, rotulo: 'rv_ceu_north', desfazer: 'render.undo.sunNorth' },
+];
+
+/** Tabela de navegação trocada: prova que a dica lê a tabela em vez de repetir texto fixo. */
+const NAVEGACAO_TESTE: readonly GestoNavegacao[] = [
+  { tipo: 'orbita', teclas: [], botoes: [2], chave: 'rv_dicas_nav_orbita' },
+  { tipo: 'enquadrar', teclas: ['G'], chave: 'rv_dicas_nav_enquadrar' },
+  { tipo: 'vista-ir', teclas: ['F1'], chave: 'rv_dicas_nav_vista_ir' },
 ];
 
 describe('linhas de céu derivadas de ATALHOS_CEU', () => {
@@ -57,7 +65,7 @@ describe('linhas de céu derivadas de ATALHOS_CEU', () => {
     expect(grupos.find((grupo) => grupo.id === 'ceu')?.itens).toEqual(linhasCeu(TABELA_TESTE));
   });
 
-  it('navegação lista só atalhos reais do input (amostra literal)', () => {
+  it('navegação lê NAVEGACAO_ENSCAPE (amostra literal) e cobre a nova navegação livre', () => {
     const navegacao = gruposDicas(TABELA)[0];
     if (!navegacao) throw new Error('grupo de navegação ausente');
     expect(navegacao.itens.map((item) => item.id)).toEqual([
@@ -65,17 +73,33 @@ describe('linhas de céu derivadas de ATALHOS_CEU', () => {
       'nav-olhar',
       'nav-pan',
       'nav-roda',
-      'nav-setas',
-      'nav-zoom',
-      'nav-modos',
       'nav-wasd',
       'nav-qe',
+      'nav-setas',
+      'nav-zoom',
       'nav-velocidade',
       'nav-enquadrar',
-      'nav-home',
+      'nav-inicio',
+      'nav-ponto',
+      'nav-vista-salvar',
+      'nav-vista-ir',
       'nav-escapar',
     ]);
-    expect(navegacao.itens.find((item) => item.id === 'nav-velocidade')?.teclas).toEqual(['Shift', 'Alt']);
+    expect(navegacao.itens.find((item) => item.id === 'nav-olhar')?.botoes).toEqual(['direito']);
+    expect(navegacao.itens.find((item) => item.id === 'nav-ponto')?.descricao).toBe('rv_dicas_nav_ponto');
+    expect(navegacao.itens.find((item) => item.id === 'nav-vista-ir')?.teclas).toEqual(['1…9']);
+    expect(navegacao.itens.some((item) => item.id === 'nav-modos')).toBe(false);
+  });
+
+  it('tabela de navegação injetada muda teclas/botões mostrados', () => {
+    expect(linhasNavegacao(NAVEGACAO_TESTE)).toEqual([
+      { id: 'nav-orbita', teclas: [], botoes: ['direito'], descricao: 'rv_dicas_nav_orbita' },
+      { id: 'nav-enquadrar', teclas: ['G'], descricao: 'rv_dicas_nav_enquadrar' },
+      { id: 'nav-vista-ir', teclas: ['F1'], descricao: 'rv_dicas_nav_vista_ir' },
+    ]);
+    const grupos = gruposDicas(TABELA, NAVEGACAO_TESTE);
+    expect(grupos[0]?.itens).toEqual(linhasNavegacao(NAVEGACAO_TESTE));
+    expect(linhasNavegacao(NAVEGACAO_TESTE)).not.toEqual(linhasNavegacao(NAVEGACAO_ENSCAPE));
   });
 });
 
@@ -85,7 +109,7 @@ describe('chaves i18n do cartão nos sete idiomas', () => {
 
   it('toda chave de grupo/item/global existe e não está vazia em pt, en, es, de, fr, it e pl', () => {
     const chaves = [...chavesDicas(gruposDicas(TABELA)), ...CHAVES_GLOBAIS];
-    expect(chaves.length).toBe(34);
+    expect(chaves.length).toBe(36);
     for (const [lang, dicionario] of Object.entries(DICIONARIOS)) {
       for (const chave of chaves) {
         const texto = (dicionario as Record<string, string>)[chave] ?? '';
@@ -130,5 +154,14 @@ describe('abrir/fechar', () => {
     expect(markup).toContain('Hora do dia: arraste na horizontal');
     expect(markup).toContain('Azimute do norte: arraste na horizontal');
     expect(markup).not.toContain('Data: arraste na horizontal');
+  });
+
+  it('cartão aberto acompanha a tabela de navegação trocada', () => {
+    const markup = renderToStaticMarkup(
+      createElement(DicasRender, { tabela: TABELA, tabelaNavegacao: NAVEGACAO_TESTE, abertoInicial: true }),
+    );
+    expect(markup).toContain('>G</kbd>');
+    expect(markup).toContain('F1');
+    expect(markup).not.toContain('WASD');
   });
 });

@@ -115,7 +115,7 @@ describe('HUD e palco no idioma ativo (W4-I18N-HUD)', () => {
     expect(html).toContain('>Orbit</span>');
     expect(html).toContain('aria-label="Open gallery"');
     expect(html).toContain('aria-label="Capture image"');
-    expect(html).toContain('Drag: orbit · right: pan · wheel: zoom');
+    expect(html).toContain('Drag: orbit · right: look · middle: pan · wheel: zoom');
     expect(html).not.toContain('Arraste: orbitar');
   });
 

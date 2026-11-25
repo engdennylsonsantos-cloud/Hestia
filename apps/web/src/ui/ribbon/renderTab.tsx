@@ -10,7 +10,6 @@ import {
   alternarGaleriaRender,
   alternarPausaRender,
   capturarRender,
-  definirModoRender,
   enquadrarRender,
   reporCameraRender,
   useRenderView,
@@ -51,7 +50,6 @@ export function RenderBlockedPanel({ onBack }: { onBack: () => void }): ReactEle
 
 export function RenderRibbonPanels(): ReactElement {
   const { t: tr } = useT();
-  const navMode = useRenderView((s) => s.navMode);
   const paused = useRenderView((s) => s.paused);
   const gallery = useRenderView((s) => s.gallery);
   const backend = useRenderView((s) => s.backend);
@@ -64,14 +62,6 @@ export function RenderRibbonPanels(): ReactElement {
     <>
       <div className="rb-panel" role="group" aria-label={tr('rv_ribbon_nav')}>
         <div className="rb-cols">
-          <div className="rb-stack">
-            <button type="button" className={`rb-btn rb-small rb-iconly${navMode === 'orbit' ? ' on' : ''}`} aria-pressed={navMode === 'orbit'} title={tr('rv_nav_orbit')} aria-label={tr('rv_nav_orbit')} onClick={() => definirModoRender('orbit')}>
-              <Icon name="rotate" size={16} />
-            </button>
-            <button type="button" className={`rb-btn rb-small rb-iconly${navMode === 'fly' ? ' on' : ''}`} aria-pressed={navMode === 'fly'} title={tr('rv_nav_fly')} aria-label={tr('rv_nav_fly')} onClick={() => definirModoRender('fly')}>
-              <Icon name="move" size={16} />
-            </button>
-          </div>
           <div className="rb-stack">
             <button type="button" className="rb-btn rb-small rb-iconly" title={tr('rv_nav_fit')} aria-label={tr('rv_nav_fit')} onClick={enquadrarRender}>
               <Icon name="fit" size={16} />

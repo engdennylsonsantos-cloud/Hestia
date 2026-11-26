@@ -162,6 +162,22 @@ pub fn calibrated_ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
     ev_alvo(log2_mean, target, ev) + EXPOSURE_KEY_OFFSET_STOPS
 }
 
+/// EV que a auto-exposição **deseja** para a média log2 medida, com o limite de EV daquele frame.
+///
+/// Espelho do `solve_main` do `exposure.wgsl` na mesma convenção de [`calibrated_ev_alvo`]: o
+/// aplicado é `EV = −log2(1,2·m)`, então este alvo é o ponto para onde o aplicado converge. Usado
+/// pela prévia para medir quanto falta (`|aplicado − desejado|`) — W32.
+///
+/// `log2_mean = None` (histograma vazio, a solução segura o multiplicador anterior) devolve `None`:
+/// não há alvo para onde convergir.
+#[must_use]
+pub fn desired_ev(log2_mean: Option<f32>, target: f32, ev: f32, ev_limit: f32, key_offset: f32) -> Option<f32> {
+    let mean = log2_mean?;
+    let limit = ev_limit.abs();
+    let stops = (target.log2() - mean - ev).clamp(-limit, limit);
+    Some(-(stops + key_offset))
+}
+
 /// Multiplicador de um EV-alvo: `2^EV_alvo / 1,2` (igual a `1/(1,2·2^EV)` com `EV = −EV_alvo`).
 #[must_use]
 pub fn multiplier_of_ev_alvo(ev_alvo: f32) -> f32 {
@@ -353,5 +369,20 @@ mod tests {
         let solved = solve(&black, 0.18, 0.0, Some(0.5), 0.9);
         assert_eq!(solved.multiplier, 0.5);
         assert_eq!(solved.log2_mean, None);
+    }
+
+    #[test]
+    fn ev_desejado_tem_casos_literais() {
+        // Alvo 1,0 (log2 = 0), média 0 a 1 cd/m²: o stop é 0, o desvio de calibração é 1,34.
+        assert_eq!(desired_ev(Some(0.0), 1.0, 0.0, 5.0, 1.34), Some(-1.34));
+        // Média 0,5 ⇒ 1 stop de ganho ⇒ −1 + 1,34.
+        assert_eq!(desired_ev(Some(0.5), 1.0, 0.0, 5.0, 0.0), Some(0.5));
+        // `ev` manual positivo escurece: o alvo cai um stop.
+        assert_eq!(desired_ev(Some(0.0), 1.0, 1.0, 5.0, 0.0), Some(1.0));
+        // Limite de EV do frame (±5): cena 10 stops mais escura pede 5, não 10.
+        assert_eq!(desired_ev(Some(-10.0), 1.0, 0.0, 5.0, 0.0), Some(-5.0));
+        assert_eq!(desired_ev(Some(10.0), 1.0, 0.0, 5.0, 0.0), Some(5.0));
+        // Histograma vazio: sem alvo (a solução segura o multiplicador anterior).
+        assert_eq!(desired_ev(None, 1.0, 0.0, 5.0, 1.34), None);
     }
 }

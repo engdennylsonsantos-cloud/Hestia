@@ -9,6 +9,9 @@
 //!   settings aplicados (o laço de controle decide; aqui não se inventa estado);
 //! - o pacing é de 30 Hz (`PREVIEW_INTERVAL_MS`) com **último vence**: mudanças dentro da janela
 //!   colapsam numa única renderização da pose/settings/revisão mais recentes, nunca numa fila;
+//! - enquanto o quadro anterior volta com `FrameStats::settling` (cache de nuvens, auto-exposição
+//!   ou histórico do TAA ainda convergindo), a mesma chave continua rendendo frames no tique de
+//!   30 Hz, até assentar ou até [`PREVIEW_SETTLE_MAX_FRAMES`] (W32);
 //! - cena e settings são cacheados por revisão (`SceneSnapshot` é caro: entidades, materiais,
 //!   texturas e malhas). Overrides não mexem na revisão de cena, então a chave inclui o contador
 //!   do [`crate::overrides::OverrideStore`];
@@ -37,6 +40,9 @@ pub const PREVIEW_INTERVAL_MS: u64 = 1_000 / 30;
 pub const PREVIEW_WIDTH: u32 = 1_920;
 /// Altura do canvas da prévia na v1 (`ARQUITETURA-RUST §3.8`).
 pub const PREVIEW_HEIGHT: u32 = 1_080;
+/// Teto de quadros extras admitidos com a **mesma** chave enquanto a imagem converge (W32).
+// fonte: ficha W32 — ~180 quadros a 30 Hz (6 s) cobrem o cache de nuvens (16) e a exposição com folga.
+pub const PREVIEW_SETTLE_MAX_FRAMES: u32 = 180;
 
 /// Identidade do estado já renderizado. Qualquer campo diferente significa frame novo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +60,8 @@ pub struct PreviewGate {
     interval_ms: u64,
     next_ms: u64,
     last: Option<PreviewKey>,
+    /// Quadros extras já admitidos com a mesma chave enquanto o quadro anterior pedia convergência.
+    settle_frames: u32,
 }
 
 impl PreviewGate {
@@ -63,6 +71,7 @@ impl PreviewGate {
             interval_ms: interval_ms.max(1),
             next_ms: 0,
             last: None,
+            settle_frames: 0,
         }
     }
 
@@ -71,8 +80,26 @@ impl PreviewGate {
     /// Quando admite, agenda o próximo instante e memoriza a chave: mudanças que chegarem entre
     /// dois tiques são substituídas pela mais nova (o chamador sempre passa a chave corrente).
     pub fn admit(&mut self, now_ms: u64, key: PreviewKey) -> bool {
-        if self.last == Some(key) || now_ms < self.next_ms {
+        self.admit_settling(now_ms, key, false)
+    }
+
+    /// Como [`Self::admit`], mas mantém o tique de 30 Hz enquanto o último quadro pedia convergência.
+    ///
+    /// Com a mesma chave, só há frame se `settling` for `true` — o cache de nuvens, a auto-exposição
+    /// ou o histórico do TAA ainda têm trabalho (W32). O contador de quadros extras para na primeira
+    /// chave nova e no teto [`PREVIEW_SETTLE_MAX_FRAMES`], então a prévia nunca renderiza para sempre
+    /// com a cena parada.
+    pub fn admit_settling(&mut self, now_ms: u64, key: PreviewKey, settling: bool) -> bool {
+        if now_ms < self.next_ms {
             return false;
+        }
+        if self.last == Some(key) {
+            if !settling || self.settle_frames >= PREVIEW_SETTLE_MAX_FRAMES {
+                return false;
+            }
+            self.settle_frames = self.settle_frames.saturating_add(1);
+        } else {
+            self.settle_frames = 0;
         }
         self.next_ms = now_ms.saturating_add(self.interval_ms);
         self.last = Some(key);
@@ -82,6 +109,7 @@ impl PreviewGate {
     /// Força um novo frame mesmo com a mesma chave (ex.: depois de uma falha transitória).
     pub fn rearm(&mut self) {
         self.last = None;
+        self.settle_frames = 0;
     }
 
     #[must_use]
@@ -92,6 +120,12 @@ impl PreviewGate {
     #[must_use]
     pub fn next_ms(&self) -> u64 {
         self.next_ms
+    }
+
+    /// Quadros extras admitidos com a chave corrente para a imagem convergir (0 = estabilizado).
+    #[must_use]
+    pub fn settle_frames(&self) -> u32 {
+        self.settle_frames
     }
 
     #[must_use]
@@ -131,6 +165,8 @@ pub struct PreviewRenderer {
     settings_cache: Option<(u32, CoreSettings)>,
     rendered: u64,
     failed: u64,
+    /// W32: o último quadro admitido voltou com `FrameStats::settling`.
+    settling: bool,
 }
 
 impl PreviewRenderer {
@@ -157,6 +193,7 @@ impl PreviewRenderer {
             settings_cache: None,
             rendered: 0,
             failed: 0,
+            settling: false,
         })
     }
 
@@ -187,7 +224,7 @@ impl PreviewRenderer {
             settings_revision: input.settings_revision,
             overrides: input.overrides,
         };
-        if !self.gate.admit(input.now_ms, key) {
+        if !self.gate.admit_settling(input.now_ms, key, self.settling) {
             return Ok(None);
         }
 
@@ -226,6 +263,8 @@ impl PreviewRenderer {
         let preview = PreviewFrame::new(geometry, &frame.pixels).map_err(|error| format!("frame {}×{}: {}", frame.width, frame.height, error.detail()))?;
         let _ = sink.publish(&preview, input.timestamp_ns);
         self.rendered = self.rendered.saturating_add(1);
+        // W32: guarda se ainda há trabalho (nuvens/exposição/TAA) para re-armar o próximo tique.
+        self.settling = frame.stats.settling;
         Ok(sink.take_ws_frame())
     }
 
@@ -309,5 +348,57 @@ mod tests {
         assert_eq!(gate.next_ms(), 1_033);
         assert!(!gate.admit(1_010, key(3, 0, 0)));
         assert!(gate.admit(1_033, key(3, 0, 0)));
+    }
+
+    #[test]
+    fn settling_continua_admitindo_a_cada_intervalo_e_para_quando_acaba() {
+        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let k = key(1, 1, 1);
+        assert!(gate.admit_settling(0, k, false), "primeiro frame sai na hora");
+        // O quadro voltou `settling`: a mesma chave volta a renderizar no tique seguinte.
+        assert!(!gate.admit_settling(16, k, true), "antes dos 33 ms não sai frame");
+        assert!(gate.admit_settling(33, k, true), "tique de 33 ms com trabalho pendente");
+        assert_eq!(gate.settle_frames(), 1);
+        assert!(gate.admit_settling(66, k, true));
+        assert_eq!(gate.settle_frames(), 2);
+        assert!(gate.admit_settling(99, k, true));
+        // Convergiu: para imediatamente e não volta nem com a janela livre.
+        assert!(!gate.admit_settling(132, k, false));
+        assert!(!gate.admit_settling(200, k, false));
+        assert_eq!(gate.settle_frames(), 3, "o contador fica na chave atual");
+    }
+
+    #[test]
+    fn settling_tem_teto_de_180_quadros_extras() {
+        assert_eq!(PREVIEW_SETTLE_MAX_FRAMES, 180);
+        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let k = key(1, 1, 1);
+        assert!(gate.admit_settling(0, k, false));
+        for index in 1..=PREVIEW_SETTLE_MAX_FRAMES {
+            let now = u64::from(index) * 33;
+            assert!(gate.admit_settling(now, k, true), "quadro extra {index} deveria sair");
+        }
+        assert_eq!(gate.settle_frames(), 180);
+        // O 181º não sai: o teto de segurança impede renderizar para sempre com a cena parada.
+        assert!(!gate.admit_settling(181 * 33, k, true));
+        assert!(!gate.admit_settling(182 * 33, k, true));
+    }
+
+    #[test]
+    fn chave_nova_zera_o_teto_e_o_rearm_tambem() {
+        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        assert!(gate.admit_settling(0, key(1, 1, 1), false));
+        for index in 1..=PREVIEW_SETTLE_MAX_FRAMES {
+            assert!(gate.admit_settling(u64::from(index) * 33, key(1, 1, 1), true));
+        }
+        // Mudou a câmera antes do fim do teto: o contador recomeça na chave nova.
+        assert!(gate.admit_settling(181 * 33, key(1, 2, 1), true));
+        assert_eq!(gate.settle_frames(), 0);
+        assert!(gate.admit_settling(182 * 33, key(1, 2, 1), true));
+        assert_eq!(gate.settle_frames(), 1);
+        // `rearm` (falha transitória) também devolve o contador ao zero.
+        gate.rearm();
+        assert!(gate.admit_settling(183 * 33, key(1, 2, 1), false));
+        assert_eq!(gate.settle_frames(), 0);
     }
 }

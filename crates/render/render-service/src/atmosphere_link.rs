@@ -758,6 +758,73 @@ impl AtmosphereLink {
         self.preview_wall_seconds
     }
 
+    /// Avança o cache de direção das nuvens (W25a) e devolve `(vento desde o cache exibido, altura
+    /// da laje)`. Sem nuvens, devolve os neutros e esquece o estado do vento. Compartilhado entre
+    /// [`Self::encode_sky`] e [`Self::encode_cloud_cache`] para as duas pontas usarem a mesma chave.
+    fn advance_clouds(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+        still: bool,
+    ) -> ([f32; 2], f32) {
+        self.cloud_run = CloudCacheRun::idle();
+        // O still não lê o relógio de parede: o tempo vem só de `date + time_of_day`.
+        let wall_seconds = if still { 0.0 } else { self.advance_preview_clock() };
+        let Some(clouds) = &mut self.clouds else {
+            self.cloud_wind = None;
+            return ([0.0; 2], 1.0);
+        };
+        let seconds = cloud_time_seconds(settings, still, wall_seconds);
+        let current = wind_displacement_m(&settings.atmosphere.wind, seconds as f32);
+        let ready = clouds.ready();
+        let state = self.cloud_wind.unwrap_or_else(|| CloudWindState::new(current)).advance(current, ready);
+        // A geração assa o vento do rebase; o mapa exibido (anterior) segue valendo até fechar.
+        let params = params_with_wind(settings, state.baked);
+        let lighting = CloudLighting::from_settings(settings);
+        let center = shadow_center(camera_pos);
+        let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
+        let frame = CloudsUniform::new(&params, &lighting)
+            .with_march(plan.steps.cloud, plan.steps.cloud_light)
+            .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
+            .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+        // W25a: grava a próxima leva de blocos e troca o cache corrente quando a geração fecha.
+        let run = clouds.encode(queue, encoder, &frame, key);
+        let state = if run.completed {
+            CloudWindState {
+                baked: state.baked,
+                displayed: state.baked,
+            }
+        } else {
+            state
+        };
+        self.cloud_run = run;
+        self.cloud_wind = Some(state);
+        // W28-N4: vento desde o cache exibido; a composição desloca a amostra por paralaxe.
+        let cloud_shift = [current[0] - state.displayed[0], current[1] - state.displayed[1]];
+        let cloud_layer_m = params.base_height + 0.5 * params.thickness;
+        (cloud_shift, cloud_layer_m)
+    }
+
+    /// W32: roda só a próxima leva de blocos do cache das nuvens — sem céu, irradiância nem
+    /// composição. A captura chama isto em quadros de preparo até [`Self::cloud_cache_ready`] para
+    /// fotografar o cache completo (a geração recém-iniciada mostrava o mapa vazio/antigo e as
+    /// nuvens sumiam do still). `still = true` congela o relógio no do projeto, como nas amostras.
+    pub fn encode_cloud_cache(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+    ) {
+        self.ensure_clouds(device, queue, plan);
+        self.advance_clouds(queue, encoder, camera_pos, settings, plan, true);
+    }
+
     fn ensure_fog(&mut self, device: &wgpu::Device, plan: &AtmospherePlan) {
         let fog_bytes = u64::from(self.width) * u64::from(self.height) * 16;
         let temp_bytes = u64::from(self.width) * u64::from(self.height) * 8;
@@ -808,43 +875,7 @@ impl AtmosphereLink {
     ) {
         self.ensure_clouds(device, queue, plan);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
-        self.cloud_run = CloudCacheRun::idle();
-        let mut cloud_shift = [0.0_f32; 2];
-        let mut cloud_layer_m = 1.0_f32;
-        // O still não lê o relógio de parede: o tempo vem só de `date + time_of_day`.
-        let wall_seconds = if still { 0.0 } else { self.advance_preview_clock() };
-        if let Some(clouds) = &mut self.clouds {
-            let seconds = cloud_time_seconds(settings, still, wall_seconds);
-            let current = wind_displacement_m(&settings.atmosphere.wind, seconds as f32);
-            let ready = clouds.ready();
-            let state = self.cloud_wind.unwrap_or_else(|| CloudWindState::new(current)).advance(current, ready);
-            // A geração assa o vento do rebase; o mapa exibido (anterior) segue valendo até fechar.
-            let params = params_with_wind(settings, state.baked);
-            let lighting = CloudLighting::from_settings(settings);
-            let center = shadow_center(camera_pos);
-            let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
-            let frame = CloudsUniform::new(&params, &lighting)
-                .with_march(plan.steps.cloud, plan.steps.cloud_light)
-                .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
-                .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
-            // W25a: grava a próxima leva de blocos e troca o cache corrente quando a geração fecha.
-            let run = clouds.encode(queue, encoder, &frame, key);
-            let state = if run.completed {
-                CloudWindState {
-                    baked: state.baked,
-                    displayed: state.baked,
-                }
-            } else {
-                state
-            };
-            self.cloud_run = run;
-            self.cloud_wind = Some(state);
-            // W28-N4: vento desde o cache exibido; a composição desloca a amostra por paralaxe.
-            cloud_shift = [current[0] - state.displayed[0], current[1] - state.displayed[1]];
-            cloud_layer_m = params.base_height + 0.5 * params.thickness;
-        } else {
-            self.cloud_wind = None;
-        }
+        let (cloud_shift, cloud_layer_m) = self.advance_clouds(queue, encoder, camera_pos, settings, plan, still);
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         self.sky.encode(encoder, &self.sky_raw_view);

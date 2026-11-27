@@ -3,7 +3,7 @@
 use render_core::scene::{SceneEntity, SceneMaterial, SceneSnapshot};
 
 use crate::material::{is_transparent_material, roughness_from_gloss};
-use crate::params::{SSR_COLOR_MIPS, SSR_EDGE_FADE, SSR_MAX_ROUGHNESS, SSR_ROUGH_FADE_START};
+use crate::params::{SSR_CAPTURE_RAYS, SSR_COLOR_MIPS, SSR_EDGE_FADE, SSR_MAX_ROUGHNESS, SSR_ROUGH_FADE_START};
 
 /// Peso de fade por rugosidade `[0, 1]`: `1` abaixo de `SSR_ROUGH_FADE_START` e `0` em `SSR_MAX_ROUGHNESS`.
 #[must_use]
@@ -101,6 +101,20 @@ pub fn ssr_composite_out(base: [f32; 3], old_spec: [f32; 3], refl_rgb: [f32; 3],
     ]
 }
 
+/// Raios glossy por pixel do traço: `1` na prévia (`full_res = false`, caminho da W51) e
+/// [`SSR_CAPTURE_RAYS`] na captura em resolução cheia (W62 §3).
+///
+/// A prévia é **bit a bit** a de antes: `rays = 1` cai no ramo de um raio do shader, que é o
+/// caminho antigo copiado sem alteração.
+#[must_use]
+pub fn ssr_rays_per_pixel(full_res: bool) -> u32 {
+    if full_res {
+        SSR_CAPTURE_RAYS
+    } else {
+        1
+    }
+}
+
 /// Dimensões e fator de escala do traço SSR: meia resolução na prévia (`full_res = false`), cheia na captura.
 #[must_use]
 pub fn ssr_trace_dimensions(width: u32, height: u32, full_res: bool) -> (u32, u32, u32) {
@@ -191,6 +205,15 @@ mod tests {
     fn resolucao_do_ssr_e_meia_na_previa_e_cheia_na_captura() {
         assert_eq!(ssr_trace_dimensions(1280, 720, false), (640, 360, 2));
         assert_eq!(ssr_trace_dimensions(1280, 720, true), (1280, 720, 1));
+    }
+
+    /// W62 r3 (prévia intocada): o número de raios glossy é 1 na prévia (literal da W51) e 4 na
+    /// captura; o shader só entra no ramo multi-raio quando `counts2.x > 1`.
+    #[test]
+    fn raios_por_pixel_sao_um_na_previa_e_quatro_na_captura() {
+        assert_eq!(ssr_rays_per_pixel(false), 1);
+        assert_eq!(ssr_rays_per_pixel(true), 4);
+        assert_eq!(SSR_CAPTURE_RAYS, 4);
     }
 
     #[test]

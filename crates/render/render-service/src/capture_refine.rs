@@ -30,12 +30,40 @@ const R2_ALPHA_X: f32 = 0.754_877_7;
 // spec: ficha W62 §4 — sequência R2 (Roberts 2018) para amostrar o disco solar.
 const R2_ALPHA_Y: f32 = 0.569_840_3;
 
+// Valores da **prévia** para cada parâmetro que a W62 passa a variar na captura. São os mesmos
+// literais que a integração usava; o `frame_graph` escolhe entre estes e os da captura com
+// `capture.map_or(...)`, então `still = false` devolve o uniform de sempre.
+// spec: ficha W62 r3 — nenhum parâmetro/uniform da prévia muda em relação à integração.
+
+/// Raios glossy por pixel na prévia (um único raio, caminho da W51).
+// spec: ficha W62 r3 — a prévia mantém 1 raio por pixel; 4 é só na captura.
+pub const PREVIEW_SSR_RAYS: u32 = 1;
+/// Rotação da fatia do GTAO na prévia (padrão 4×4 fixo).
+// spec: ficha W62 r3 — a prévia mantém a rotação 0 (padrão 4×4 da integração).
+pub const PREVIEW_AO_ROTATION: u32 = 0;
+
 /// Semente da amostra `sample` (0-based) usada pelo SSR, pelo volumétrico e pelo traço do GI.
 ///
 /// `(sample + 1) · 0x9E3779B1` em `u32` (o transbordo é módulo 2³²), nunca zero para o índice 0.
 #[must_use]
 pub const fn noise_seed(sample: u32) -> u32 {
     sample.wrapping_add(1).wrapping_mul(SEED_STRIDE)
+}
+
+/// Direção da luz direta de um quadro: a **crua** de `SkyParams` na prévia (`capture = None`) e a
+/// do disco solar da amostra na captura (`Some(n)`).
+///
+/// Na prévia devolve o argumento **bit a bit** (as mesmas `f32`), então `FrameUniform.sun_dir`,
+/// CSM, planar e volumétrico recebem exatamente o que a integração mandava.
+#[must_use]
+pub fn light_direction(sun: [f32; 3], capture: Option<u32>) -> [f32; 3] {
+    capture.map_or(sun, |sample| sun_disk_direction(sun, sample))
+}
+
+/// Jitter do volumétrico na prévia: o contador de quadros módulo 64 (comportamento da integração).
+#[must_use]
+pub const fn preview_volumetric_jitter(frame: u32) -> f32 {
+    (frame % 64) as f32
 }
 
 /// Rotação da fatia do GTAO na captura: `sample + 1` (`0` é a prévia, com o padrão 4×4 de sempre).
@@ -107,6 +135,37 @@ mod tests {
         // Volumétrico: semente módulo 64, no intervalo do contador da prévia.
         let vol: Vec<f32> = (0..4).map(volumetric_seed).collect();
         assert_eq!(vol, vec![49.0, 34.0, 19.0, 4.0]);
+    }
+
+    /// W62 r3 (prévia intocada): os valores da prévia são **exatamente** os literais da integração.
+    /// A captura só troca esses mesmos campos; `still = false` não pode mudar nenhum uniform.
+    #[test]
+    fn previa_devolve_os_literais_da_integracao() {
+        // SSR: 1 raio por pixel (o da W51); a captura usa 4.
+        assert_eq!(PREVIEW_SSR_RAYS, 1);
+        assert_ne!(PREVIEW_SSR_RAYS, render_raster::params::SSR_CAPTURE_RAYS);
+        // AO: padrão 4×4, rotação zero (a captura usa a amostra + 1).
+        assert_eq!(PREVIEW_AO_ROTATION, 0);
+        assert_eq!(ao_rotation(0), 1, "a primeira amostra da captura não é a prévia");
+        // Volumétrico: contador de quadros módulo 64, literal.
+        assert_eq!((0..5).map(preview_volumetric_jitter).collect::<Vec<_>>(), vec![0.0, 1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(preview_volumetric_jitter(63), 63.0);
+        assert_eq!(preview_volumetric_jitter(64), 0.0);
+        // O contador da prévia é sempre um dos 64 estados (nunca a semente áurea da captura).
+        for frame in 0..200_u32 {
+            let value = preview_volumetric_jitter(frame);
+            assert!((0.0..64.0).contains(&value) && value.fract() == 0.0, "frame {frame}: {value}");
+        }
+        // Direção da luz: `None` devolve o argumento bit a bit (a da integração); `Some` desloca no disco.
+        let raw = [0.3_f32, 0.5, 0.8];
+        let preview = light_direction(raw, None);
+        for axis in 0..3 {
+            assert_eq!(preview[axis].to_bits(), raw[axis].to_bits(), "eixo {axis} da prévia mudou");
+        }
+        let sample = light_direction(raw, Some(0));
+        assert_ne!(sample, raw, "a captura precisa amostrar o disco");
+        let len = (sample[0] * sample[0] + sample[1] * sample[1] + sample[2] * sample[2]).sqrt();
+        assert!((len - 1.0).abs() < 1e-6, "direção amostrada normalizada: {len}");
     }
 
     /// O disco solar nunca sai do raio angular e as amostras são distintas (não fica no centro).

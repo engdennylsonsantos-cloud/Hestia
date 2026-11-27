@@ -1761,14 +1761,19 @@ impl FrameGraph {
         // visibilidade e, a 1 cm do piso, escureceria justamente o que cobre (`ground::casts_shadow`).
         // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
-        // Sol **central** normalizado: céu, IBL e DDGI usam esta direção (uma única geração por
-        // captura). A captura still desloca a **luz** dentro do disco solar por amostra (W62 §4).
+        // W62 r3: a **prévia** (`capture = None`) usa a direção crua de `SkyParams` — exatamente a da
+        // integração. Só a captura desloca a **luz** dentro do disco solar por amostra (W62 §4).
+        let sun_light = capture_refine::light_direction(sky.sun_direction, capture);
+        // Sol central normalizado: na integração só o IBL o usava (chave do pré-filtro/bake); a W62
+        // mantém essa direção para céu, IBL e DDGI não serem refeitos a cada amostra.
         let sun_center = {
             let d = sky.sun_direction;
             let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
             [d[0] / len, d[1] / len, d[2] / len]
         };
-        let sun = capture.map_or(sun_center, |index| capture_refine::sun_disk_direction(sun_center, index));
+        // Eixo do cone do RT: a integração usava o sol **normalizado** aqui (não o cru); a captura
+        // amostra o disco a partir dele. Na prévia o valor é bit a bit o da integração.
+        let rt_sun = capture_refine::light_direction(sun_center, capture);
         let shadow_entities: Vec<UploadedEntity> = upload
             .entities
             .iter()
@@ -1778,9 +1783,9 @@ impl FrameGraph {
         let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
         let shadow_frame = if shadows_enabled {
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
-            // W62: as cascatas usam a direção amostrada no disco solar; a média em LDR suaviza a
-            // penumbra (a prévia usa a central, exatamente como antes).
-            build_shadow_frame(camera, aspect, sun, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
+            // W62: as cascatas usam a direção da luz (a central na prévia, a amostrada no disco na
+            // captura); a média em LDR suaviza a penumbra.
+            build_shadow_frame(camera, aspect, sun_light, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
         } else {
             None
         };
@@ -1835,8 +1840,9 @@ impl FrameGraph {
             view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
             camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-            // W62: na captura a luz direta usa a direção amostrada no disco solar; a prévia, a central.
-            sun_dir: [sun[0], sun[1], sun[2], 0.0],
+            // W62: na captura a luz direta usa a direção amostrada no disco solar; na prévia,
+            // exatamente a crua de `SkyParams` (a da integração).
+            sun_dir: [sun_light[0], sun_light[1], sun_light[2], 0.0],
             sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
             sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
             sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
@@ -2065,7 +2071,7 @@ impl FrameGraph {
                 let params = RtShadowParams {
                     scene_min: [rt_scene.bounds.0[0], rt_scene.bounds.0[1], rt_scene.bounds.0[2], 0.0],
                     scene_max: [rt_scene.bounds.1[0], rt_scene.bounds.1[1], rt_scene.bounds.1[2], 0.0],
-                    sun_axis: [sun[0], sun[1], sun[2], cone_cos_for_light_tan(shadow_params.light_tan)],
+                    sun_axis: [rt_sun[0], rt_sun[1], rt_sun[2], cone_cos_for_light_tan(shadow_params.light_tan)],
                     counts: [samples, self.width, self.height, rt_frame],
                     offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
                     ray: [RT_T_MIN_PER_DEPTH, 0.0, 0.0, 0.0],
@@ -2310,8 +2316,9 @@ impl FrameGraph {
         // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
         self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
         let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan();
-        // W62: a captura gira a fatia do GTAO por amostra; a prévia mantém o padrão 4×4 (rotação 0).
-        let ao_rotation = capture.map_or(0, capture_refine::ao_rotation);
+        // W62: a captura gira a fatia do GTAO por amostra; a prévia mantém o padrão 4×4
+        // (`PREVIEW_AO_ROTATION = 0`, o mesmo `counts.w` da integração).
+        let ao_rotation = capture.map_or(capture_refine::PREVIEW_AO_ROTATION, capture_refine::ao_rotation);
         let ao_run = self
             .ao
             .prepare_rotated(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px, ao_rotation);
@@ -2457,7 +2464,7 @@ impl FrameGraph {
                     &PlanarRenderParams {
                         view_proj: view_projection,
                         camera_pos: [camera.position.x, camera.position.y, camera.position.z],
-                        sun_dir: sun,
+                        sun_dir: sun_light,
                         sun_color: sky.sun_color,
                         sky_zenith: sky.zenith,
                         sky_horizon: sky.horizon,
@@ -2590,15 +2597,18 @@ impl FrameGraph {
                     .map(|entity| entity.bounds_world),
             );
             let density = if indoor { base_density } else { base_density * VOLUMETRIC_OUTDOOR_FACTOR };
-            let sun_up = sun[2] > 0.0 && shadows_enabled;
+            let sun_up = sun_light[2] > 0.0 && shadows_enabled;
             self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
             // W62: a captura usa a semente do índice da amostra (jitter do marcha); a prévia mantém
-            // o contador de quadros de sempre.
-            let volumetric_jitter = capture.map_or((self.volumetric_frame % 64) as f32, capture_refine::volumetric_seed);
+            // o contador de quadros de sempre (`preview_volumetric_jitter`).
+            let volumetric_jitter = capture.map_or_else(
+                || capture_refine::preview_volumetric_jitter(self.volumetric_frame),
+                capture_refine::volumetric_seed,
+            );
             let frame = VolumetricUniform {
                 inv_view_proj: mat4_to_uniform(&inv_view_projection),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-                sun_dir: [sun[0], sun[1], sun[2], if sun_up { 1.0 } else { 0.0 }],
+                sun_dir: [sun_light[0], sun_light[1], sun_light[2], if sun_up { 1.0 } else { 0.0 }],
                 sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 0.0],
                 params: [density, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, volumetric_jitter],
                 screen: [0.0; 4],

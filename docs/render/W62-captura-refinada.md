@@ -1,7 +1,35 @@
 # W62 — captura com cara de foto (acumulação refinada)
 
 **Estado:** implementado em CPU (sem GPU nesta frente). **Ficha:** W62 (2026-11-27). **Prévia:** inalterada
-bit a bit nos caminhos estocásticos (`sample`/`capture = None` mantêm o comportamento anterior).
+bit a bit nos caminhos estocásticos (`sample`/`capture = None` mantêm o comportamento anterior), agora
+com teste explícito de que nenhum parâmetro da prévia muda (rodada 3).
+
+## Regra de ouro (rodada 3)
+
+Toda a W62 vive atrás de `FrameOptions::capture: Option<u32>`. `None` é a prévia **e** os quadros de
+preparo; `Some(índice)` é só a amostra da captura. Cada parâmetro novo é escolhido com
+`capture.map_or(<literal da integração>, <função da amostra>)`, e os literais da prévia são
+constantes testadas (`capture_refine::{PREVIEW_SSR_RAYS, PREVIEW_AO_ROTATION,
+preview_volumetric_jitter}`, `ssr_cpu::ssr_rays_per_pixel(false) = 1`).
+
+| Uniform / parâmetro | Prévia (`capture = None`) | Captura (`Some(n)`) |
+|---|---|---|
+| `FrameUniform.sun_dir` | `sky.sun_direction` cru (a da integração) | disco solar da amostra `n` |
+| `RtShadowParams.sun_axis` | sol normalizado (o da integração) | disco solar a partir do normalizado |
+| CSM (`build_shadow_frame`) | `sky.sun_direction` cru | direção amostrada no disco |
+| Planar `sun_dir` | `sky.sun_direction` cru | direção amostrada no disco |
+| Volumétrico `sun_dir`/`sun_up` | `sky.sun_direction` cru | direção amostrada no disco |
+| Volumétrico `params.w` | `preview_volumetric_jitter(quadro)` = `quadro % 64` | `volumetric_seed(n)` |
+| `SsrFrame.counts.w` (semente) | `rt_frame` no still / `self.ssr_frame` na prévia | `noise_seed(n)` |
+| `SsrFrame.counts2.x` (raios) | `ssr_rays_per_pixel(false)` = **1** | **4** |
+| `AoUniform.counts.w` (rotação) | `PREVIEW_AO_ROTATION` = **0** | `ao_rotation(n)` = `n + 1` |
+| IBL (chave/bake) | sol normalizado | sol normalizado (não muda por amostra) |
+| DDGI | tier da prévia | tier `Capture` (`prepare_capture_gi`) |
+| Sky/clouds/DDGI direção | `sky.sun_direction` | `sky.sun_direction` (central) |
+
+O shader do AO (W62) usa `var jitter = (pattern + 0,5) / 16; if (counts.w > 0) { … }`: com
+`counts.w == 0` roda exatamente a expressão da integração. O SSR tem o ramo `rays <= 1` copiado
+sem alteração do código da W51. Nada disso depende de tempo, `HashMap` ou aleatoriedade real.
 
 ## O que a captura faz agora, por amostra
 
@@ -34,10 +62,16 @@ mesmo arquivo (o teste sintético de `job::still` compara os bytes de duas execu
 
 ## O que conferir na GPU (janela do coordenador)
 
+0. **Base de comparação**: rodar `diag_luzes` **em `86bb86dc`** (a base da W62) e no ramo, na mesma
+   máquina/build, e comparar `gi_interior_on` dos dois. Não usar o `diag-27.log` de 14:58 (é anterior
+   à W58). O portão é: captura do ramo dentro de ±5 % da **prévia do ramo** e prévia do ramo igual à
+   prévia da base (mesmos hashes de PNG, idealmente).
 1. **Imagem de 256 amostras** (`output.samples = 256`, preset `capture`) de um interior com canto fechado,
    janela e piso semibrilhante: limpa, **sem granulado** visível a 100 %; comparar com a de 16 amostras.
+   A média tem de ficar dentro de ±5 % da prévia do mesmo build (brilho, não só ruído).
 2. **SSR**: reflexo em piso/espelho sem “sal e pimenta”; rugosidade média (0,2–0,5) sem faiscar e sem perder
-   o contato no chão. Custo: 4 raios/pixel na captura (só still).
+   o contato no chão. Custo: 4 raios/pixel na captura (só still). O piso não pode ficar “branco chapado”
+   (seria `max(conf)` de volta ou `weight` somado em dobro).
 3. **Penumbra do sol**: beiral/portal com borda de sombra suave e estável na média; sem degradê em faixas
    (a direção central continua valendo para céu e IBL, então o gradiente do céu não deve tremer).
 4. **AO**: cantos sem mancha de 4×4; com 16+ amostras a média deve ficar lisa.
@@ -71,16 +105,39 @@ roda ali; a lavagem daquele caso não vem dele (ver medição abaixo).
 
 **Medição na mesma build** (`diag_luzes`, `~/hestia-tools/diag-w62.log`, 960×540, RX 580):
 `gi_interior_on` = **172,8/255**, `gi_interior_capture` = **174,3/255** ⇒ **+0,87 %**, dentro do portão
-de ±5 %. O valor 113/255 citado é do `diag-gi-r2.log` de 26/11, **antes** da W58 (raios de sol
-volumétricos); a prévia de hoje, na mesma build, também mede 172,8 — o brilho absoluto do interior vem
-do volumétrico da W58 (presente na prévia e na captura), não da acumulação da W62. No exterior o mesmo
-diag sobe só ~6 % (`h12`: 169,4 → 179,8), coerente com o fator ao ar livre `0,15`; o interior usa a
-densidade cheia (`VOLUMETRIC_DENSITY_DEFAULT`), por isso o salto. O portão CPU
-`job::still::media_da_captura_fica_a_cinco_por_cento_da_previa_convergida` fixa ±5 %.
+de ±5 %.
+
+## Baseline correto (rodada 3) — por que 113 vs 172,8 não é regressão da W62
+
+O 113/110 que a ficha cita é do `~/hestia-tools/diag-27.log`, gravado **14:58 de 27/11**; o merge da
+W58 (`86bb86dc`, raios de sol volumétricos, `1bc3d782`) só entrou **16:57**. Ou seja, o log de
+referência é **anterior** à base desta frente. Prova objetiva do que a W62 mudou na imagem:
+
+- `~/hestia-ssd/w62-previa-referencia.png` e `~/hestia-ssd/w62-previa-clara-errada.png` são o
+  **mesmo arquivo** (md5 `3f84b69fd13eaab23179bbc5319ab2dd`): a prévia do ramo não mudou.
+- `~/hestia-ssd/w62-captura-estourada.png` tem a mesma estrutura da referência: médias por região
+  dentro de **1 nível** e média linear (EOTF) **174,2** contra **172,9** da prévia (**+0,75 %**,
+  dentro de ±5 %); a diferença pixel a pixel é ruído (média |Δ| ≈ 2,9/255).
+- Ambos os casos de interior (GI ligada e desligada) sobem juntos 108,8 → 174,4/172,8, inclusive
+  `gi_interior_off`; a W62 não toca GDGI/IBL/volumétrico fora de `capture = Some`, então o salto é da
+  base (W58), não da acumulação.
+- A prévia do `diag_luzes` (`run_frame` → `ExposureFrame::Preview` → `still = false`) tem
+  `full_res = false`, logo `ssr_rays_per_pixel(false) = 1` e `counts2 = [1,0,0,0]`; o ramo multi-raio
+  do shader nem executa.
+
+**Portanto:** o portão de energia é *captura vs prévia da mesma build* (é o que a acumulação controla)
+e ele fecha em +0,87 %. O número 110–113 só volta se a base do coordenador for anterior à W58; nesse
+caso é preciso rodar o `diag_luzes` **em `86bb86dc`** e comparar com o ramo, não usar o log de 14:58.
 
 ## Testes CPU desta frente
 
-- `capture_refine::tests::{sementes_por_amostra_sao_literais, disco_solar_fica_dentro_do_raio_e_varia, direcao_do_sol_da_amostra_zero_e_literal, sequencia_e_deterministica, jitter_volumetrico_percorre_os_64_estados_sem_vies, rotacao_do_ao_cobre_as_fatias_sem_alterar_o_padrao_da_previa, disco_solar_nao_escala_a_radiancia_e_a_media_fica_no_centro}`
-- `job::still::tests::{captura_refinada_e_deterministica_e_a_sequencia_de_sementes_e_literal, media_da_captura_fica_a_cinco_por_cento_da_previa_convergida}`
-- `ssr_cpu::tests::{multi_raio_resolve_pela_media_de_todos_os_raios, confianca_do_multi_raio_e_a_media_e_nao_o_maximo, compositor_substitui_o_ibl_sem_somar_energia}`
+- `capture_refine::tests::{sementes_por_amostra_sao_literais, previa_devolve_os_literais_da_integracao, disco_solar_fica_dentro_do_raio_e_varia, direcao_do_sol_da_amostra_zero_e_literal, sequencia_e_deterministica, jitter_volumetrico_percorre_os_64_estados_sem_vies, rotacao_do_ao_cobre_as_fatias_sem_alterar_o_padrao_da_previa, disco_solar_nao_escala_a_radiancia_e_a_media_fica_no_centro}`
+- `job::still::tests::{captura_refinada_e_deterministica_e_a_sequencia_de_sementes_e_literal, media_da_captura_fica_a_cinco_por_cento_da_previa_convergida, acumulador_e_a_media_aritmetica_com_arredondamento_de_meio_lsb}`
+- `ssr_cpu::tests::{raios_por_pixel_sao_um_na_previa_e_quatro_na_captura, multi_raio_resolve_pela_media_de_todos_os_raios, confianca_do_multi_raio_e_a_media_e_nao_o_maximo, compositor_substitui_o_ibl_sem_somar_energia}`
 - `ssr_naga` (uniform do SSR 288 B e os três shaders), `shader_validate` (AO com a rotação nova).
+
+Valores literais fixados: sementes `[2654435761, 1013904226, 3668339987, 2027808452]`; rotação do AO
+`[1, 2, 3, 4]`; jitter do volumétrico `[49, 34, 19, 4]` (média de 64 = `31,5`); prévia do volumétrico
+`[0, 1, 2, 3, 4, …, 63, 0]`; raios `1` na prévia e `4` na captura; média da captura sintética ≤
+`105/255` com prévia `100/255`; acumulador `[0,1,2] → 1`, `[1,2] → 2`, `[255,254] → 255`.
+

@@ -760,17 +760,22 @@ mod tests {
             .collect();
         let preview_mean = 100.0_f32; // (96 + … + 104) / 9
         let samples = 16_u32;
+        // Ruído **independente** do código testado (LCG de semente fixa, média ~0): o teste não pode
+        // derivar o sinal de referência de `capture_refine`. Faixa ±10/255, simétrica.
+        let mut rng = 0x1234_5678_u32;
+        let mut noise = move || {
+            rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((rng >> 24) as i32 % 21) - 10
+        };
         let frame = accumulate_capture(
             CaptureTarget::Fixed(samples),
             &CancelToken::new(),
             &StopToken::new(),
             None,
-            |index| {
+            |_index| {
                 let mut pixels = Vec::with_capacity(preview.len());
-                for (i, texel) in preview.chunks_exact(4).enumerate() {
-                    // Ruído determinístico da semente da W62 (varia por amostra e por pixel), ±10/255.
-                    let noise = (crate::capture_refine::noise_seed(index.wrapping_add(i as u32)) % 21) as i32 - 10;
-                    let value = (i32::from(texel[0]) + noise).clamp(0, 255) as u8;
+                for texel in preview.chunks_exact(4) {
+                    let value = (i32::from(texel[0]) + noise()).clamp(0, 255) as u8;
                     pixels.extend_from_slice(&[value, value, value, texel[3]]);
                 }
                 Ok(Frame::test(width, height, pixels))
@@ -791,6 +796,34 @@ mod tests {
         );
         // Literal do limite superior do portão: a média não pode passar de 105/255.
         assert!(mean <= 105.0, "captura {mean:.2}/255 estourou o teto literal de 105/255");
+    }
+
+    /// W62 r3: o acumulador é a média aritmética exata (viés ≤ ½ LSB), e não uma soma — é o que
+    /// garante que N amostras do mesmo sinal não escurecem nem clareiam. Literais:
+    /// `[0, 1, 2]` ⇒ 9/6 = 1; `[1, 2]` ⇒ 8/4 = 2; `[255, 254]` ⇒ 1020/4 = 255.
+    #[test]
+    fn acumulador_e_a_media_aritmetica_com_arredondamento_de_meio_lsb() {
+        let run = |values: &[u8]| {
+            let mut index = 0;
+            let frame = accumulate_capture(
+                CaptureTarget::Fixed(values.len() as u32),
+                &CancelToken::new(),
+                &StopToken::new(),
+                None,
+                |_| {
+                    let value = values[index];
+                    index += 1;
+                    Ok(Frame::test(1, 1, vec![value, value, value, 255]))
+                },
+                |_, _| Ok(()),
+            )
+            .expect("captura sintética");
+            frame.pixels
+        };
+        assert_eq!(run(&[0, 1, 2]), vec![1, 1, 1, 255]);
+        assert_eq!(run(&[1, 2]), vec![2, 2, 2, 255]);
+        assert_eq!(run(&[255, 254]), vec![255, 255, 255, 255]);
+        assert_eq!(run(&[10, 11, 11, 12]), vec![11, 11, 11, 255]);
     }
 
     #[test]

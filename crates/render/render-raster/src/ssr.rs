@@ -9,7 +9,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
-    SSR_CAPTURE_RAYS, SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
+    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
     SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
@@ -744,9 +744,9 @@ impl SsrPass {
             trace_screen: [t.trace_w as f32, t.trace_h as f32, 1.0 / t.trace_w as f32, 1.0 / t.trace_h as f32],
             jitter: [params.jitter[0], params.jitter[1], 0.0, 0.0],
             counts: [t.scale, max_steps, t.hiz_levels.saturating_sub(1), params.frame_seed],
-            // W62: a captura lança 4 raios glossy por pixel e por amostra; a prévia continua com 1
-            // (caminho idêntico ao de antes, sem reescrever a saída).
-            counts2: [if params.full_res { SSR_CAPTURE_RAYS } else { 1 }, 0, 0, 0],
+            // W62: a captura lança `SSR_CAPTURE_RAYS` raios glossy por pixel e por amostra; a prévia
+            // continua com 1 (caminho idêntico ao de antes, sem reescrever a saída).
+            counts2: [crate::ssr_cpu::ssr_rays_per_pixel(params.full_res), 0, 0, 0],
             params: [
                 SSR_MAX_DISTANCE_M,
                 SSR_MAX_ROUGHNESS,

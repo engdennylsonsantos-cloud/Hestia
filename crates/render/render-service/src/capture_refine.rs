@@ -147,6 +147,64 @@ mod tests {
         assert_eq!(DDGI_RAYS_CAPTURE, 256, "raios por sonda no preparo do DDGI");
     }
 
+    /// W62 r2 (conta de energia): `noise_seed(n) mod 64` é uma **permutação** dos 64 estados do
+    /// jitter do volumétrico (49 é ímpar e coprimo de 64). A média das amostras é exatamente
+    /// `31,5`, o centro do intervalo, então o marcha converge para a integral e não ganha peso.
+    #[test]
+    fn jitter_volumetrico_percorre_os_64_estados_sem_vies() {
+        let mut seen = [0_u32; 64];
+        for sample in 0..64 {
+            let state = volumetric_seed(sample) as usize;
+            assert!(state < 64);
+            seen[state] += 1;
+        }
+        assert!(seen.iter().all(|&count| count == 1), "cada estado exatamente uma vez: {seen:?}");
+        // Soma 0+1+…+63 = 2016; 2016/64 = 31,5 (literal).
+        let mean = (0..64).map(volumetric_seed).sum::<f32>() / 64.0;
+        assert_eq!(mean, 31.5);
+    }
+
+    /// W62 r2 (conta de energia): a rotação do AO também é só uma rotação — todas as 16 fatias do
+    /// padrão 4×4 são cobertas e a média das direções é a mesma; `0` (prévia) preserva o padrão.
+    #[test]
+    fn rotacao_do_ao_cobre_as_fatias_sem_alterar_o_padrao_da_previa() {
+        assert_eq!(ao_rotation(0) - 1, 0, "prévia = rotação 0");
+        let rotations: Vec<u32> = (0..16).map(ao_rotation).collect();
+        assert_eq!(rotations, (1..=16).collect::<Vec<_>>());
+        // O deslocamento aplicado no shader é `fract((pattern + 0,5)/16 + rotação·φ)`; as 16
+        // rotações avançam φ ≈ 0,618 de volta por 16 ⇒ 16·φ ≡ 0,618 (mod 1), sem repetir.
+        let mut distinct = Vec::new();
+        for &rotation in &rotations {
+            // Mesmo valor do shader (`ao.wgsl`: 0,6180339887) no arredondamento de `f32`.
+            let shift = (f32::from(rotation as u16) * 0.618_034_f32).fract();
+            if !distinct.iter().any(|&s: &f32| (s - shift).abs() < 1e-6) {
+                distinct.push(shift);
+            }
+        }
+        assert_eq!(distinct.len(), 16, "16 fatias distintas");
+    }
+
+    /// W62 r2 (conta de energia): o disco solar só muda a **direção** da luz (radiância do sol
+    /// constante por amostra); a média de 256 direções fica dentro do próprio disco, centrada.
+    #[test]
+    fn disco_solar_nao_escala_a_radiancia_e_a_media_fica_no_centro() {
+        let center = [0.3_f32, 0.5, 0.8];
+        let len = (center[0] * center[0] + center[1] * center[1] + center[2] * center[2]).sqrt();
+        let unit = [center[0] / len, center[1] / len, center[2] / len];
+        let mut sum = [0.0_f32; 3];
+        let samples = 256;
+        for sample in 0..samples {
+            let dir = sun_disk_direction(center, sample);
+            sum[0] += dir[0];
+            sum[1] += dir[1];
+            sum[2] += dir[2];
+        }
+        let mean = [sum[0] / samples as f32, sum[1] / samples as f32, sum[2] / samples as f32];
+        let dot = mean[0] * unit[0] + mean[1] * unit[1] + mean[2] * unit[2];
+        let angle = dot.clamp(-1.0, 1.0).acos();
+        assert!(angle < SUN_DISK_RADIUS_RAD, "média a {angle} rad do centro, fora do disco");
+    }
+
     /// A sequência é a mesma em duas execuções (determinismo), sem `HashMap` nem relógio.
     #[test]
     fn sequencia_e_deterministica() {

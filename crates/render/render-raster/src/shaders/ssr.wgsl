@@ -437,21 +437,27 @@ fn cs_ssr_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         textureStore(ssr_raw_dst, q, vec4<f32>(sampled, conf));
         return;
     }
-    // Captura (W62): `rays` raios com sementes decorrelacionadas; média ponderada pela confiança.
+    // Captura (W62): `rays` raios com sementes decorrelacionadas.
+    //
+    // Conta de energia (W62 r2): o compositor substitui o especular do IBL por
+    // `refl_rgb · weight` (ver `ssr_composite.wgsl`). O estimador correto por amostra é a média
+    // sobre **todos** os raios, contando os erros como zero:
+    //   `refl_rgb · weight = (1/rays) · Σ sampled_k · conf_k`
+    // Logo `sum = Σ sampled_k · conf_k` (o que `trace_one_ssr` devolve), `weight = Σ conf_k / rays`
+    // e `refl_rgb = sum / Σ conf_k`. Usar `max(conf_k)` em vez da média (bug da rodada 1) inflava a
+    // cobertura do SSR: um único acerto entre 4 trocava o IBL inteiro e a imagem lavava.
     var sum = vec3<f32>(0.0);
     var weight = 0.0;
-    var best = 0.0;
     for (var k = 0u; k < rays; k = k + 1u) {
         let one = trace_one_ssr(q, n, r_ideal, roughness, origin, back, ssr.counts.w + k * 2654435761u);
         sum = sum + one.rgb;
         weight = weight + one.w;
-        best = max(best, one.w);
     }
     if (weight <= 1e-4) {
         textureStore(ssr_raw_dst, q, vec4<f32>(0.0));
         return;
     }
-    textureStore(ssr_raw_dst, q, vec4<f32>(sum / weight, best));
+    textureStore(ssr_raw_dst, q, vec4<f32>(sum / weight, weight / f32(rays)));
 }
 
 @compute @workgroup_size(SSR_LOCAL_SIZE, SSR_LOCAL_SIZE)

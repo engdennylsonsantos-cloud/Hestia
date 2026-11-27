@@ -45,8 +45,42 @@ mesmo arquivo (o teste sintético de `job::still` compara os bytes de duas execu
 6. **Custo**: medir o preparo do DDGI (256 raios/sonda) separado das amostras; se estourar o orçamento do
    still, voltar a 128 raios (uma constante em `params.rs`).
 
+## Conta de energia (rodada 2)
+
+A captura só pode ganhar **limpeza** (`1/√N`), nunca brilho. Cada efeito estocástico entra na média
+como uma amostra não-enviesada do mesmo valor convergido; o acumulador é uma média aritmética pura
+(`Accumulator::add` + `average`, `((Σ·2 + N) / (2N))`, viés ≤ ½ LSB). A conta por efeito:
+
+| Efeito | Estimador por amostra | Média de N amostras |
+|---|---|---|
+| SSR multi-raio | `refl_rgb·weight = (1/R)·Σ sampled_k·conf_k` (erros = 0); `weight = (1/R)·Σ conf_k` | mesmo valor limpo; `R=1` é o caminho da prévia |
+| Volumétrico | `params.w = noise_seed(n) mod 64`; jitter do IGN uniforme | 64 estados cobertos 1× cada (média 31,5 = centro) ⇒ integral |
+| AO (GTAO) | rotação da fatia = `fract(base + (n+1)·φ)` | rotação não muda a integral de visibilidade do disco |
+| Sombra RT / raios de sol | `rt_frame = n+1`, direção no disco solar | mesma visibilidade e mesma radiância (o sol é delta de cor constante) |
+| DDGI | `Σ rad·w / Σ w` (média ponderada) por sonda | independente do número de raios (128 → 256 só reduz variância) |
+| Exposição | `frozen_ev` da 1ª amostra (inalterado) | o mesmo EV em todas as amostras |
+
+**Bug corrigido na rodada 2:** o SSR da captura usava `max(conf_k)` como confiança do pixel. Com 4
+raios, um único acerto entre quatro trocava o IBL inteiro (peso 1 em vez de 0,25) e lavava reflexos;
+agora usa `Σ conf_k / R`, que é o estimador não-enviesado (teste
+`ssr_cpu::multi_raio_resolve_pela_media_de_todos_os_raios`, símbolo `resolve_ssr_rays`). O compositor
+continua subtraindo `old_spec·weight` e somando `refl_rgb·weight` (identidade quando o reflexo é
+igual ao IBL, teste `compositor_substitui_o_ibl_sem_somar_energia`). No interior do `diag_luzes` os
+materiais têm gloss 0,15–0,25 ⇒ roughness 0,75–0,85 > `SSR_MAX_ROUGHNESS` (0,54), então o SSR nem
+roda ali; a lavagem daquele caso não vem dele (ver medição abaixo).
+
+**Medição na mesma build** (`diag_luzes`, `~/hestia-tools/diag-w62.log`, 960×540, RX 580):
+`gi_interior_on` = **172,8/255**, `gi_interior_capture` = **174,3/255** ⇒ **+0,87 %**, dentro do portão
+de ±5 %. O valor 113/255 citado é do `diag-gi-r2.log` de 26/11, **antes** da W58 (raios de sol
+volumétricos); a prévia de hoje, na mesma build, também mede 172,8 — o brilho absoluto do interior vem
+do volumétrico da W58 (presente na prévia e na captura), não da acumulação da W62. No exterior o mesmo
+diag sobe só ~6 % (`h12`: 169,4 → 179,8), coerente com o fator ao ar livre `0,15`; o interior usa a
+densidade cheia (`VOLUMETRIC_DENSITY_DEFAULT`), por isso o salto. O portão CPU
+`job::still::media_da_captura_fica_a_cinco_por_cento_da_previa_convergida` fixa ±5 %.
+
 ## Testes CPU desta frente
 
-- `capture_refine::tests::{sementes_por_amostra_sao_literais, disco_solar_fica_dentro_do_raio_e_varia, direcao_do_sol_da_amostra_zero_e_literal, sequencia_e_deterministica}`
-- `job::still::tests::captura_refinada_e_deterministica_e_a_sequencia_de_sementes_e_literal`
+- `capture_refine::tests::{sementes_por_amostra_sao_literais, disco_solar_fica_dentro_do_raio_e_varia, direcao_do_sol_da_amostra_zero_e_literal, sequencia_e_deterministica, jitter_volumetrico_percorre_os_64_estados_sem_vies, rotacao_do_ao_cobre_as_fatias_sem_alterar_o_padrao_da_previa, disco_solar_nao_escala_a_radiancia_e_a_media_fica_no_centro}`
+- `job::still::tests::{captura_refinada_e_deterministica_e_a_sequencia_de_sementes_e_literal, media_da_captura_fica_a_cinco_por_cento_da_previa_convergida}`
+- `ssr_cpu::tests::{multi_raio_resolve_pela_media_de_todos_os_raios, confianca_do_multi_raio_e_a_media_e_nao_o_maximo, compositor_substitui_o_ibl_sem_somar_energia}`
 - `ssr_naga` (uniform do SSR 288 B e os três shaders), `shader_validate` (AO com a rotação nova).

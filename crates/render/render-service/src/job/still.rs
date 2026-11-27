@@ -745,6 +745,54 @@ mod tests {
         assert_eq!(first.stats.samples, 16);
     }
 
+    /// W62 r2 (portão de energia): a média de N amostras fica a **±5 %** da prévia convergida da
+    /// mesma cena. A captura só acrescenta ruído de média zero em torno da prévia (cada amostra
+    /// entra com peso 1/N); qualquer ganho de brilho na acumulação quebra este teste.
+    #[test]
+    fn media_da_captura_fica_a_cinco_por_cento_da_previa_convergida() {
+        let (width, height) = (8_u32, 8_u32);
+        // Prévia sintética "limpa": xadrez de 96..=104 por pixel, média literal 100/255.
+        let preview: Vec<u8> = (0..width * height)
+            .flat_map(|i| {
+                let value = 96 + (i % 9) as u8;
+                [value, value, value, 255]
+            })
+            .collect();
+        let preview_mean = 100.0_f32; // (96 + … + 104) / 9
+        let samples = 16_u32;
+        let frame = accumulate_capture(
+            CaptureTarget::Fixed(samples),
+            &CancelToken::new(),
+            &StopToken::new(),
+            None,
+            |index| {
+                let mut pixels = Vec::with_capacity(preview.len());
+                for (i, texel) in preview.chunks_exact(4).enumerate() {
+                    // Ruído determinístico da semente da W62 (varia por amostra e por pixel), ±10/255.
+                    let noise = (crate::capture_refine::noise_seed(index.wrapping_add(i as u32)) % 21) as i32 - 10;
+                    let value = (i32::from(texel[0]) + noise).clamp(0, 255) as u8;
+                    pixels.extend_from_slice(&[value, value, value, texel[3]]);
+                }
+                Ok(Frame::test(width, height, pixels))
+            },
+            |_, _| Ok(()),
+        )
+        .expect("captura sintética");
+        let count = f32::from(u16::try_from(width * height).expect("8×8"));
+        let mean = frame
+            .pixels
+            .chunks_exact(4)
+            .map(|p| (u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])) as f32 / 3.0)
+            .sum::<f32>()
+            / count;
+        assert!(
+            (mean - preview_mean).abs() <= 5.0,
+            "captura {mean:.2}/255 vs prévia {preview_mean:.0}/255: ganho acima de 5 %"
+        );
+        // Literal do limite superior do portão: a média não pode passar de 105/255.
+        assert!(mean <= 105.0, "captura {mean:.2}/255 estourou o teto literal de 105/255");
+    }
+
     #[test]
     fn ate_parar_nao_tem_total_e_termina_no_stop() {
         let stop = StopToken::new();

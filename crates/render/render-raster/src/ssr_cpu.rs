@@ -54,6 +54,53 @@ pub fn ssr_cone_mip(roughness: f32, hit_dist_m: f32) -> f32 {
     (r.sqrt() * max_mip * dist_scale).clamp(0.0, max_mip)
 }
 
+/// Resolve os `N` raios glossy de um pixel da captura (W62) em `(cor, confiança)` para a composição
+/// que **substitui** o especular do IBL (`ssr_composite.wgsl`). Espelho exato do fim de
+/// `cs_ssr_trace` em `ssr.wgsl`.
+///
+/// Cada raio entra como `(radiance, confiança)`, com `radiance = sampled · confiança` (o que
+/// `trace_one_ssr` devolve) e confiança `0` num erro. A saída tem
+/// `weight = (1/N) · Σ conf` e `rgb = Σ radiance / Σ conf`; logo
+/// `rgb · weight = (1/N) · Σ radiance` — a média sobre **todos** os raios, contando os erros como
+/// zero. É esse produto que o compositor usa (`base − old_spec·weight + rgb·weight`), então o
+/// estimador é não-enviesado e a captura não ganha brilho ao convergir.
+///
+/// Com `N = 1` reduz exatamente ao caminho da prévia (`sampled`, `conf`). Não tem raio nem acerto:
+/// `([0, 0, 0], 0)`, e o compositor mantém o IBL.
+#[must_use]
+pub fn resolve_ssr_rays(rays: &[([f32; 3], f32)]) -> ([f32; 3], f32) {
+    if rays.is_empty() {
+        return ([0.0; 3], 0.0);
+    }
+    let mut sum = [0.0_f32; 3];
+    let mut wsum = 0.0_f32;
+    for &(radiance, confidence) in rays {
+        let c = confidence.clamp(0.0, 1.0);
+        sum[0] += radiance[0].max(0.0);
+        sum[1] += radiance[1].max(0.0);
+        sum[2] += radiance[2].max(0.0);
+        wsum += c;
+    }
+    if wsum <= 1e-4 {
+        return ([0.0; 3], 0.0);
+    }
+    let inv = 1.0 / wsum;
+    ([sum[0] * inv, sum[1] * inv, sum[2] * inv], wsum / rays.len() as f32)
+}
+
+/// Composição conservadora de energia do SSR (`ssr_composite.wgsl`): troca `old_spec` por
+/// `refl_rgb` na proporção da confiança. Com `refl_rgb == old_spec`, a saída é **idêntica** à
+/// entrada para qualquer `weight` — o ganho da captura é só de ruído, nunca de brilho.
+#[must_use]
+pub fn ssr_composite_out(base: [f32; 3], old_spec: [f32; 3], refl_rgb: [f32; 3], weight: f32) -> [f32; 3] {
+    let w = weight.clamp(0.0, 1.0);
+    [
+        (base[0] - old_spec[0] * w).max(0.0) + refl_rgb[0] * w,
+        (base[1] - old_spec[1] * w).max(0.0) + refl_rgb[1] * w,
+        (base[2] - old_spec[2] * w).max(0.0) + refl_rgb[2] * w,
+    ]
+}
+
 /// Dimensões e fator de escala do traço SSR: meia resolução na prévia (`full_res = false`), cheia na captura.
 #[must_use]
 pub fn ssr_trace_dimensions(width: u32, height: u32, full_res: bool) -> (u32, u32, u32) {
@@ -153,5 +200,57 @@ mod tests {
         let rough_far = ssr_cone_mip(0.45, 10.0);
         assert!(rough_near > sharp_near);
         assert!(rough_far >= rough_near);
+    }
+
+    /// W62 r2: 4 raios com 2 acertos e 2 erros; literais da conta
+    /// `rgb·weight = (1/N)·Σ radiance` (o compositor substitui `old_spec·weight`).
+    #[test]
+    fn multi_raio_resolve_pela_media_de_todos_os_raios() {
+        // `(radiance já multiplicada pela confiança, confiança)`; erros entram como `(0, 0)`.
+        let rays = [([4.0, 0.0, 0.0], 1.0), ([1.0, 0.0, 0.0], 0.5), ([0.0, 0.0, 0.0], 0.0), ([0.0, 0.0, 0.0], 0.0)];
+        let (rgb, weight) = resolve_ssr_rays(&rays);
+        // Σ radiance = 5; Σ confiança = 1,5; weight = 1,5/4 = 0,375; rgb = 5/1,5 = 10/3.
+        assert!((rgb[0] - 10.0 / 3.0).abs() < 1e-6, "{rgb:?}");
+        assert!((weight - 0.375).abs() < 1e-6, "{weight}");
+        // Energia por raio: 5/4 = 1,25 (e não 5: o `max` da rodada 1 devolveria 4/1·1 = 4).
+        assert!((rgb[0] * weight - 1.25).abs() < 1e-6, "{}", rgb[0] * weight);
+        // 1 raio (prévia) continua o caminho antigo: `radiance = sampled · conf` volta a `sampled`.
+        let (rgb, weight) = resolve_ssr_rays(&[([3.0 * 0.8, 2.0 * 0.8, 1.0 * 0.8], 0.8)]);
+        assert!((rgb[0] - 3.0).abs() < 1e-6 && (rgb[1] - 2.0).abs() < 1e-6 && (rgb[2] - 1.0).abs() < 1e-6);
+        assert!((weight - 0.8).abs() < 1e-6);
+        // Todos os raios erram: nenhuma troca de IBL.
+        assert_eq!(resolve_ssr_rays(&[([0.0; 3], 0.0); 4]), ([0.0; 3], 0.0));
+        assert_eq!(resolve_ssr_rays(&[]), ([0.0; 3], 0.0));
+    }
+
+    /// W62 r2: a confiança do multi-raio é a **média** (1/4), nunca o máximo (1) — o bug da
+    /// rodada 1 fazia um acerto entre quatro trocar o IBL inteiro e lavar a captura.
+    #[test]
+    fn confianca_do_multi_raio_e_a_media_e_nao_o_maximo() {
+        let rays = [([1.0, 1.0, 1.0], 1.0), ([0.0; 3], 0.0), ([0.0; 3], 0.0), ([0.0; 3], 0.0)];
+        let (rgb, weight) = resolve_ssr_rays(&rays);
+        assert!((weight - 0.25).abs() < 1e-6, "média 0,25; máximo seria 1,0 (peso {weight})");
+        // A radiação média que chega ao pixel é 1/4 · 1 = 0,25, exatamente o estimador não-enviesado.
+        assert!((rgb[0] * weight - 0.25).abs() < 1e-6);
+    }
+
+    /// W62 r2: com a mesma radiação do IBL, a composição é a identidade em qualquer confiança —
+    /// é a garantia de que o SSR só limpa o ruído e não soma brilho.
+    #[test]
+    fn compositor_substitui_o_ibl_sem_somar_energia() {
+        let base = [0.5, 0.25, 0.125];
+        let old_spec = [0.2, 0.1, 0.05];
+        for weight in [0.0, 0.25, 0.5, 1.0] {
+            assert_eq!(
+                ssr_composite_out(base, old_spec, old_spec, weight),
+                base,
+                "weight {weight}: reflexo igual ao IBL não pode mudar a cor"
+            );
+        }
+        // Reflexo mais escuro que o IBL com confiança 1: sai exatamente o reflexo.
+        let out = ssr_composite_out(base, old_spec, [0.0; 3], 1.0);
+        for (channel, expected) in out.iter().zip([0.3_f32, 0.15, 0.075]) {
+            assert!((channel - expected).abs() < 1e-7, "{out:?}");
+        }
     }
 }

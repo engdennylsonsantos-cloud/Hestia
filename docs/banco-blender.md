@@ -144,3 +144,15 @@ Nota composta (`0..10`):
 - **Sombras de áreas e reflexos em emissivos (`06-sala-noite-spots`, `09-emissivo-led`)**: emissivos no GBuffer iluminam diretamente + bloom sem emitir raios de luz indireta reais na cena vizinha (exceto quando representados por luzes analíticas); luzes de área usam integral poligonal analítica sem sombra local completa nas fichas base.
 - **Céu físico (`07-exterior-ceu`)**: o modelo Bruneton do Hestia e o Nishita do Cycles compartilham atmosfera física, porém a calibração absoluta de irradiância do céu (`0.085` no Background do Cycles) pode exigir ajuste fino empírico após a primeira bateria comparativa.
 - **Selo de cena sem nuvens/terreno sintético**: para isolar cada aspecto, o montador Hestia desliga o plano infinito de terreno (`GroundMode::None`), nuvens e raios volumétricos nas cenas do banco.
+
+---
+
+## 8. Execução de referência e calibração (Blender 4.5.17 LTS)
+
+- **Ambiente de referência**: Blender `4.5.17 LTS` (`CPU`, 128 amostras integrais em todas as 9 cenas, 9–41 s/cena) vs Hestia GPU (`--release`, 16 amostras, 249–644 ms/cena). Nenhuma cena excedeu ~10 min; todas rodaram sem redução de amostras.
+- **Calibração fotométrica mantida**: as equivalências da §4 resultaram em viés médio de luminância próximo de zero nas cenas de iluminação direta/interna sem céu aberto (`-0,9%` em `06-sala-noite-spots`, `+0,9%` em `09-emissivo-led`, `+1,1%` em `08-texturas-relevo`, `+1,2%` em `01-cornell-box`, `+1,4%` em `03-vidro-agua`, `-1,6%` em `04-sol-cubo-ao`, `+3,6%` em `02-esferas-rugosidade`). Como não houve viés global uniforme em todas as cenas, nenhum fator extra de exposição foi aplicado.
+- **Ajustes de paridade dos montadores**:
+  - **Névoa em domínio finito no Cycles** (`render_blender.py`): `ShaderNodeVolumeScatter` foi colocado em um domínio finito (`bench.fog_domain`), pois ligá-lo ao `World` infinito atenuava raios de sol/céu a zero em `07-exterior-ceu`.
+  - **Alinhamento de UVs em `box`/`plane`**: alinhadas as projeções por face do cubo no Cycles e a convenção vertical top-down (`v = 0` no topo em WebGPU) em `primitives.rs`.
+  - **`visibleLamp` em áreas**: `visible_camera` do objeto `AREA` no Cycles passa a seguir `visibleLamp` do JSON (`01` e `06`).
+- **Principais lacunas observadas (média global `8,04/10`)**: `07-exterior-ceu` (`6,99`, céu físico Bruneton/horizonte/névoa vs Nishita), `03-vidro-agua` (`7,19`, refração multi-rebote e sombras cáusticas no vidro/água) e `05-sala-dia-janela` (`7,49`, vazamento de luz na junta parede-teto e IBL/horizonte pela janela).

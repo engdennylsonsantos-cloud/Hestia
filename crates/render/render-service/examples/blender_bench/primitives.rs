@@ -39,7 +39,7 @@ fn gen_box(m: &mut MeshData) {
         ([-1.0, 0.0, 0.0], [[-0.5, 0.5, -0.5], [-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5]]),
         ([1.0, 0.0, 0.0], [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5]]),
     ];
-    let uv = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let uv = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
     for (n, corners) in faces {
         let base = (m.positions.len() / 3) as u32;
         for (i, c) in corners.into_iter().enumerate() {
@@ -52,7 +52,7 @@ fn gen_box(m: &mut MeshData) {
 
 fn gen_plane(m: &mut MeshData) {
     let corners = [[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [0.5, 0.5, 0.0], [-0.5, 0.5, 0.0]];
-    let uv = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let uv = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
     let base = (m.positions.len() / 3) as u32;
     for (i, c) in corners.into_iter().enumerate() {
         m.push_vertex(c, [0.0, 0.0, 1.0], uv[i]);

@@ -58,12 +58,25 @@ def build_mesh_for_primitive(prim: dict) -> bpy.types.Mesh:
 
     if kind == "box":
         bmesh.ops.create_cube(bm, size=1.0)
-        # UVs [0, 1]^2 por face para alinhar ao cube/box planar.
+        # UVs [0, 1]^2 alinhadas ao `gen_box` do Hestia (u horizontal, v para +Z nas laterais).
         uv_layer = bm.loops.layers.uv.new("UVMap")
-        uv_corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
         for face in bm.faces:
-            for idx, loop in enumerate(face.loops):
-                loop[uv_layer].uv = uv_corners[idx % 4]
+            n = face.normal
+            for loop in face.loops:
+                co = loop.vert.co
+                if n.z > 0.5:
+                    uv = (co.x + 0.5, co.y + 0.5)
+                elif n.z < -0.5:
+                    uv = (co.x + 0.5, -co.y + 0.5)
+                elif n.y < -0.5:
+                    uv = (co.x + 0.5, co.z + 0.5)
+                elif n.y > 0.5:
+                    uv = (-co.x + 0.5, co.z + 0.5)
+                elif n.x < -0.5:
+                    uv = (-co.y + 0.5, co.z + 0.5)
+                else:
+                    uv = (co.y + 0.5, co.z + 0.5)
+                loop[uv_layer].uv = uv
     elif kind == "plane":
         bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
         uv_layer = bm.loops.layers.uv.new("UVMap")
@@ -228,12 +241,30 @@ def configure_world(scene_data: dict) -> None:
 
     fog_density = float(sky_spec.get("fogDensity", 0.0))
     if fog_density > 0.0:
-        scatter = nodes.new("ShaderNodeVolumeScatter")
-        scatter.location = (80, -160)
-        scatter.inputs["Color"].default_value = (0.72, 0.80, 0.90, 1.0)
-        scatter.inputs["Density"].default_value = fog_density * 0.0025
-        scatter.inputs["Anisotropy"].default_value = 0.35
-        links.new(scatter.outputs["Volume"], out.inputs["Volume"])
+        # Domínio finito para névoa no Cycles: acoplar Volume Scatter ao World infinito
+        # zera raios de sol/céu em distância infinita e escurece toda a cena.
+        fog_height = max(5.0, float(sky_spec.get("fogHeight", 40.0)))
+        bm_fog = bmesh.new()
+        bmesh.ops.create_cube(bm_fog, size=1.0)
+        fog_mesh = bpy.data.meshes.new("mesh.bench.fog_domain")
+        bm_fog.to_mesh(fog_mesh)
+        bm_fog.free()
+        fog_mat = bpy.data.materials.new("mat.bench.fog_domain")
+        fog_mat.use_nodes = True
+        fnodes = fog_mat.node_tree.nodes
+        flinks = fog_mat.node_tree.links
+        fnodes.clear()
+        fout = fnodes.new("ShaderNodeOutputMaterial")
+        fscat = fnodes.new("ShaderNodeVolumeScatter")
+        fscat.inputs["Color"].default_value = (0.72, 0.80, 0.90, 1.0)
+        fscat.inputs["Density"].default_value = fog_density * 0.0025
+        fscat.inputs["Anisotropy"].default_value = 0.35
+        flinks.new(fscat.outputs["Volume"], fout.inputs["Volume"])
+        fog_mesh.materials.append(fog_mat)
+        fog_obj = bpy.data.objects.new("bench.fog_domain", fog_mesh)
+        fog_obj.location = (0.0, 50.0, 0.5 * fog_height - 1.0)
+        fog_obj.scale = (320.0, 320.0, fog_height + 2.0)
+        bpy.context.scene.collection.objects.link(fog_obj)
 
     if mode == "physical" and sky_spec.get("sun"):
         sun_spec = sky_spec["sun"]
@@ -295,6 +326,7 @@ def configure_lights(scene_data: dict) -> None:
             real_up = right.cross(direction).normalized()
             rot = Matrix((right, real_up, -direction)).transposed().to_4x4()
             obj.matrix_world = Matrix.Translation(pos) @ rot
+            obj.visible_camera = bool(lspec.get("visibleLamp", False))
             bpy.context.scene.collection.objects.link(obj)
 
 

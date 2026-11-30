@@ -955,6 +955,7 @@ dependencies = [
  "render-post",
  "render-protocol",
  "render-raster",
+ "serde",
  "serde_json",
  "sha2",
  "tungstenite",

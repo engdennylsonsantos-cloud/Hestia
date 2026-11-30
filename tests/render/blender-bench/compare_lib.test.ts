@@ -5,8 +5,8 @@ import {
   comporTriptico,
   diferencaLuminancia,
   ranquearLacunas,
-} from './compare_lib.mjs';
-import { gerarRelatorioHtml } from './report_html.mjs';
+} from '../../../scripts/render-blender/compare_lib.mjs';
+import { gerarRelatorioHtml } from '../../../scripts/render-blender/report_html.mjs';
 
 function imagemSolida(width: number, height: number, r: number, g: number, b: number) {
   const data = new Uint8Array(width * height * 4);

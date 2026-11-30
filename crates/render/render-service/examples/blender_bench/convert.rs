@@ -197,11 +197,15 @@ pub fn to_hestia_scene(scene: &BenchScene, tex_dir: Option<&Path>) -> Result<(Sc
             "area" => (LightKind::Area, l.luminance_cd_m2.unwrap_or(0.0), "cd/m2"),
             other => return Err(format!("luz {} tem kind {other:?} não suportado", l.id)),
         };
+        let direction = match l.direction {
+            Some(d) => Some(vec3(d).try_normalized().ok_or_else(|| format!("luz {} tem direção nula", l.id))?),
+            None => None,
+        };
         lights.push(SceneLight {
             id: l.id.clone(),
             kind,
             position: vec3(l.position),
-            direction: l.direction.map(vec3),
+            direction,
             color: l.color.clone(),
             intensity,
             unit: unit.to_owned(),
@@ -313,14 +317,14 @@ pub fn to_hestia_scene(scene: &BenchScene, tex_dir: Option<&Path>) -> Result<(Sc
     });
 
     let _ = SkyParams::from_settings(&settings);
-    let snapshot = SceneSnapshot {
+    let mut snapshot = SceneSnapshot {
         contract: render_core::params::SCENE_CONTRACT.to_owned(),
         project_id: "blender-bench".to_owned(),
         project_name: scene.name.clone(),
         revision: 1,
         units: SceneUnits::default(),
         axes: SceneAxes::default(),
-        scene_hash: SceneHash::sha256(format!("blender-bench-{}", scene.id)),
+        scene_hash: SceneHash::sha256("0".repeat(64)),
         entities,
         materials,
         textures,
@@ -330,6 +334,7 @@ pub fn to_hestia_scene(scene: &BenchScene, tex_dir: Option<&Path>) -> Result<(Sc
         visibility: Visibility::default(),
         overrides: BTreeMap::new(),
     };
+    snapshot.scene_hash = SceneHash::sha256(render_core::scene_hash(&snapshot));
     Ok((snapshot, settings, camera))
 }
 

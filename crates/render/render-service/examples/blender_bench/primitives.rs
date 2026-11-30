@@ -204,10 +204,21 @@ pub fn build_primitive_mesh(prim: &BenchPrimitive) -> Result<(SceneMesh, [f32; 6
         normals.extend_from_slice(&nm);
     }
     let aabb = [min[0], min[1], min[2], max[0], max[1], max[2]];
+    let vertex_count = (positions.len() / 3) as u32;
+    let index_count = raw.indices.len() as u32;
+    let hash = render_core::mesh_hash(&render_core::MeshParts {
+        vertex_count,
+        index_count,
+        positions: &positions,
+        normals: &normals,
+        uvs: &raw.uvs,
+        indices: &raw.indices,
+        groups: &[],
+    });
     let mesh = SceneMesh {
-        hash: format!("bench.prim.{}", prim.id),
-        vertex_count: (positions.len() / 3) as u32,
-        index_count: raw.indices.len() as u32,
+        hash,
+        vertex_count,
+        index_count,
         positions,
         normals,
         uvs: raw.uvs,

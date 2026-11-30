@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hestia vs Blender Cycles Synthetic Scene (blender-bench/1.0)",
+  "type": "object",
+  "required": ["schema", "id", "name", "aspect", "render", "camera", "sky", "lights", "materials", "primitives"],
+  "properties": {
+    "schema": { "const": "blender-bench/1.0" },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "aspect": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "render": {
+      "type": "object",
+      "required": ["width", "height", "samplesHestia", "samplesCycles", "tonemapping"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 64, "maximum": 4096 },
+        "height": { "type": "integer", "minimum": 64, "maximum": 4096 },
+        "samplesHestia": { "type": "integer", "minimum": 1, "maximum": 256 },
+        "samplesCycles": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "tonemapping": { "enum": ["agx", "aces"] }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": ["position", "target", "fovYDeg", "exposureEv"],
+      "properties": {
+        "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "target": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "up": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "fovYDeg": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 180 },
+        "near": { "type": "number", "exclusiveMinimum": 0 },
+        "far": { "type": "number", "exclusiveMinimum": 0 },
+        "exposureEv": { "type": "number", "minimum": -5, "maximum": 5 },
+        "bloom": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "sky": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["none", "uniform", "physical"] },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "strength": { "type": "number", "minimum": 0 },
+        "fogDensity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fogHeight": { "type": "number", "minimum": 1, "maximum": 500 },
+        "sun": {
+          "type": "object",
+          "required": ["direction", "illuminanceLux"],
+          "properties": {
+            "direction": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+            "illuminanceLux": { "type": "number", "minimum": 0 },
+            "angularDiameterDeg": { "type": "number", "exclusiveMinimum": 0, "maximum": 30 },
+            "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+          }
+        }
+      }
+    },
+    "lights": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "position", "color"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["point", "spot", "area"] },
+          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "direction": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "up": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "intensityCd": { "type": "number", "minimum": 0 },
+          "luminanceCdM2": { "type": "number", "minimum": 0 },
+          "innerConeDeg": { "type": "number", "minimum": 0, "maximum": 180 },
+          "outerConeDeg": { "type": "number", "minimum": 0, "maximum": 180 },
+          "width": { "type": "number", "exclusiveMinimum": 0 },
+          "height": { "type": "number", "exclusiveMinimum": 0 },
+          "range": { "type": "number", "exclusiveMinimum": 0 },
+          "castShadow": { "type": "boolean" },
+          "visibleLamp": { "type": "boolean" },
+          "lampRadius": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "color", "roughness"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "roughness": { "type": "number", "minimum": 0, "maximum": 1 },
+          "metallic": { "type": "number", "minimum": 0, "maximum": 1 },
+          "transmission": { "type": "number", "minimum": 0, "maximum": 1 },
+          "ior": { "type": "number", "minimum": 1, "maximum": 3 },
+          "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "doubleSided": { "type": "boolean" },
+          "emission": {
+            "type": "object",
+            "required": ["color", "intensity"],
+            "properties": {
+              "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "intensity": { "type": "number", "minimum": 0 }
+            }
+          },
+          "texture": {
+            "type": "object",
+            "properties": {
+              "cc0": { "type": "string" },
+              "color": { "type": "string" },
+              "normal": { "type": "string" },
+              "roughness": { "type": "string" },
+              "scaleMeters": { "type": "number", "exclusiveMinimum": 0 },
+              "rotationDeg": { "type": "number" },
+              "normalScale": { "type": "number", "minimum": 0 },
+              "uvSource": { "enum": ["world", "mesh"] }
+            }
+          }
+        }
+      }
+    },
+    "primitives": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "materialId", "position", "scale"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "enum": ["box", "plane", "sphere", "cylinder"] },
+          "materialId": { "type": "string", "minLength": 1 },
+          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "rotationDeg": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "scale": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "segments": { "type": "integer", "minimum": 8, "maximum": 128 }
+        }
+      }
+    }
+  }
+}

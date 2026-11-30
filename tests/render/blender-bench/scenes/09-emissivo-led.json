@@ -1,0 +1,78 @@
+{
+  "schema": "blender-bench/1.0",
+  "id": "09-emissivo-led",
+  "name": "Emissivo (fita de LED e difusor brilhante)",
+  "aspect": "emissive",
+  "description": "Isola superfícies autoiluminadas em cores saturadas e neutras com bloom sutil em nicho escuro.",
+  "render": {
+    "width": 960,
+    "height": 540,
+    "samplesHestia": 16,
+    "samplesCycles": 128,
+    "tonemapping": "agx"
+  },
+  "camera": {
+    "position": [-0.25, -3.2, 1.25],
+    "target": [0.1, 0.8, 1.15],
+    "up": [0.0, 0.0, 1.0],
+    "fovYDeg": 50.0,
+    "near": 0.05,
+    "far": 100.0,
+    "exposureEv": -1.0,
+    "bloom": 0.18
+  },
+  "sky": {
+    "mode": "none"
+  },
+  "lights": [
+    {
+      "id": "fill.point",
+      "kind": "point",
+      "position": [0.0, -1.2, 2.2],
+      "color": "#dce4f0",
+      "intensityCd": 150.0,
+      "range": 8.0,
+      "castShadow": true
+    }
+  ],
+  "materials": [
+    { "id": "mat.alcove", "color": "#2f333a", "roughness": 0.82, "metallic": 0.0 },
+    { "id": "mat.cyl.matte", "color": "#c8ccd4", "roughness": 0.7, "metallic": 0.0 },
+    { "id": "mat.cyl.metal", "color": "#445566", "roughness": 0.22, "metallic": 0.85 },
+    {
+      "id": "mat.led.warm",
+      "color": "#ffaa55",
+      "roughness": 0.4,
+      "metallic": 0.0,
+      "emission": { "color": "#ffaa55", "intensity": 14.0 }
+    },
+    {
+      "id": "mat.diffuser.cool",
+      "color": "#d8eeff",
+      "roughness": 0.35,
+      "metallic": 0.0,
+      "emission": { "color": "#d8eeff", "intensity": 6.0 }
+    },
+    {
+      "id": "mat.led.cyan",
+      "color": "#30d8ff",
+      "roughness": 0.4,
+      "metallic": 0.0,
+      "emission": { "color": "#30d8ff", "intensity": 10.0 }
+    }
+  ],
+  "primitives": [
+    { "id": "floor", "kind": "box", "materialId": "mat.alcove", "position": [0.0, 0.0, -0.05], "scale": [4.5, 3.6, 0.1] },
+    { "id": "ceiling", "kind": "box", "materialId": "mat.alcove", "position": [0.0, 0.0, 2.85], "scale": [4.5, 3.6, 0.1] },
+    { "id": "wall.back", "kind": "box", "materialId": "mat.alcove", "position": [0.0, 1.85, 1.4], "scale": [4.5, 0.1, 2.8] },
+    { "id": "wall.left", "kind": "box", "materialId": "mat.alcove", "position": [-2.3, 0.0, 1.4], "scale": [0.1, 3.6, 2.8] },
+    { "id": "wall.right", "kind": "box", "materialId": "mat.alcove", "position": [2.3, 0.0, 1.4], "scale": [0.1, 3.6, 2.8] },
+    { "id": "wall.front", "kind": "box", "materialId": "mat.alcove", "position": [0.0, -3.55, 1.4], "scale": [4.5, 0.1, 2.8] },
+    { "id": "shelf", "kind": "box", "materialId": "mat.alcove", "position": [0.0, 1.35, 0.62], "scale": [2.8, 0.45, 0.06] },
+    { "id": "led.strip.warm", "kind": "box", "materialId": "mat.led.warm", "position": [0.0, 1.25, 0.68], "scale": [2.4, 0.06, 0.06] },
+    { "id": "led.panel.cool", "kind": "box", "materialId": "mat.diffuser.cool", "position": [0.0, 0.4, 2.76], "scale": [1.6, 0.8, 0.04] },
+    { "id": "led.bar.cyan", "kind": "box", "materialId": "mat.led.cyan", "position": [1.15, 1.1, 1.15], "scale": [0.06, 0.06, 1.8] },
+    { "id": "cyl.matte", "kind": "cylinder", "materialId": "mat.cyl.matte", "position": [-0.75, 0.85, 0.95], "scale": [0.42, 0.42, 0.6], "segments": 36 },
+    { "id": "cyl.metal", "kind": "cylinder", "materialId": "mat.cyl.metal", "position": [0.35, 0.85, 0.35], "scale": [0.46, 0.46, 0.7], "segments": 36 }
+  ]
+}

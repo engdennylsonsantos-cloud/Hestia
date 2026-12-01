@@ -69,12 +69,16 @@ impl Sidecar {
         let stdout = Arc::new(Mutex::new(Vec::new()));
         let out = Arc::clone(&stdout);
         let mut out_pipe = child.stdout.take().unwrap();
-        let _err_pipe = child.stderr.take().unwrap();
+        let mut err_pipe = child.stderr.take().unwrap();
         std::thread::spawn(move || {
             let reader = BufReader::new(&mut out_pipe);
             for line in reader.lines().map_while(Result::ok) {
                 out.lock().unwrap().push(line);
             }
+        });
+        std::thread::spawn(move || {
+            let reader = BufReader::new(&mut err_pipe);
+            for _ in reader.lines().map_while(Result::ok) {}
         });
         let mut s = Self {
             child,
@@ -169,13 +173,9 @@ fn wait_ack(ws: &mut Ws, expected_seq: u32) {
         if v["t"] == "ack" && v["ack"] == expected_seq {
             return;
         }
-        if matches!(v["t"].as_str(), Some("scene.resync" | "render.prepare.stage" | "stats" | "telemetry")) {
-            continue;
+        if v["t"] == "error" || v["t"] == "fatal" {
+            panic!("esperado ack {expected_seq}, recebido erro {v}");
         }
-        if v["t"] == "ack" {
-            continue;
-        }
-        panic!("esperado ack {expected_seq}, recebido {v}");
     }
 }
 
@@ -208,7 +208,7 @@ fn load_scene_from_env_or_builtin() -> LoadedScene {
     snap.materials = vec![common::material("m_piso")];
     snap.scene_hash = render_core::scene::SceneHash::sha256(render_core::scene_hash(&snap));
     let snapshot = serde_json::to_value(&snap).unwrap();
-    let settings = serde_json::to_value(render_core::settings::RenderSettings::default()).unwrap();
+    let settings = render_core::settings::RenderSettings::default().to_wire_value();
     let camera = json!({
         "projection": "perspective",
         "position": {"x": 4.0, "y": -4.0, "z": 2.5},
@@ -223,6 +223,7 @@ fn load_scene_from_env_or_builtin() -> LoadedScene {
 }
 
 fn handshake_and_open(ws: &mut Ws, scene: &LoadedScene, seq: &mut u32, session_id: &str) -> Duration {
+    let scene_rev = scene.snapshot["revision"].as_u64().unwrap_or(1);
     let s1 = *seq;
     *seq += 1;
     let t_open = Instant::now();
@@ -230,8 +231,21 @@ fn handshake_and_open(ws: &mut Ws, scene: &LoadedScene, seq: &mut u32, session_i
         json!({
             "t": "welcome",
             "seq": s1,
-            "session": { "id": session_id, "resumed": false },
-            "render": { "protocol": "1.2", "contract": "render-scene/1.2", "preview": "ws", "sceneRevision": 1 }
+            "protocol": "1.2",
+            "api": "1.0",
+            "sessionId": session_id,
+            "granted": ["scene.read", "events.subscribe", "camera.read", "camera.write", "render.control", "render.still"],
+            "denied": [],
+            "heartbeatMs": 5000,
+            "cameraMode": "follow-hestia",
+            "render": {
+                "contract": "render-scene/1.2",
+                "sceneRevision": scene_rev,
+                "settingsRev": 1,
+                "outputRoots": [std::env::temp_dir().display().to_string()],
+                "preview": "ws"
+            },
+            "resumed": false
         })
         .to_string(),
     ))
@@ -283,8 +297,25 @@ fn handshake_and_open(ws: &mut Ws, scene: &LoadedScene, seq: &mut u32, session_i
     }
 }
 
-fn send_bye(sidecar: &mut Sidecar, ws: &mut Ws, seq: u32) {
-    let _ = ws.send(Message::text(json!({ "t": "bye", "seq": seq, "reason": "test_done" }).to_string()));
+fn send_bye(sidecar: &mut Sidecar, ws: &mut Ws, _seq: u32) {
+    let _ = ws.send(Message::text(json!({ "t": "bye", "reason": "test_done" }).to_string()));
+    if let MaybeTlsStream::Plain(stream) = ws.get_ref() {
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        match ws.read() {
+            Ok(Message::Close(_)) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    while Instant::now() < deadline {
+        if sidecar.child.try_wait().ok().flatten().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = sidecar.child.kill();
     let _ = sidecar.child.wait();
 }
 

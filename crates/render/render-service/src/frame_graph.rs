@@ -3711,7 +3711,7 @@ impl FrameGraph {
             // G-denoise: denoiser espaço-temporal estilo SVGF (3 níveis à-trous por normal/profundidade/albedo)
             // No modo "Granulado" mantém nitidez crua sem filtro espacial (ruído some na acumulação);
             // no modo "Suave" filtra em movimento e desliga em repouso para convergência fiel à captura.
-            let grainy_motion = settings.quality.motion_mode() == render_core::settings::MotionMode::Grainy;
+            let grainy_motion = is_live_preview && !repouso.em_repouso() && settings.quality.motion_mode() == render_core::settings::MotionMode::Grainy;
             let svgf_allowed = self.denoise_override.unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft && !grainy_motion);
             let svgf_strength = if svgf_allowed {
                 render_post::svgf_cpu::svgf_strength_for_frame(still, repouso.use_capture_plan, repouso.acumulando, repouso.amostra_indice)

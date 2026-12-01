@@ -3641,10 +3641,11 @@ impl FrameGraph {
                     };
                     let (gi_divisor, budget_override) = if is_live_preview {
                         if camera_moving && !repouso.em_repouso() {
-                            (1, Some((economia.ddgi_sondas_movimento(), 16)))
+                            (1, Some((economia.ddgi_sondas_movimento(), render_raster::params::DDGI_RAYS_HIGH)))
                         } else {
-                            // Acumulação contínua em repouso na prévia: mantém traço amortizado em <= 1,5 ms/quadro.
-                            (1, Some((128, 32)))
+                            // Acumulação contínua em repouso na prévia: mantém raios de captura (128)
+                            // amortizados em 64 sondas/quadro (~1,5 ms) sem enviesamento por sqrt.
+                            (1, Some((64, render_raster::params::DDGI_RAYS_CAPTURE)))
                         }
                     } else if still || repouso.forca_resolucao_cheia {
                         (1, None)

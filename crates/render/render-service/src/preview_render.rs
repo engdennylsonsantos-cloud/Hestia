@@ -372,8 +372,8 @@ impl PreviewRenderer {
         self.graph.as_ref().and_then(FrameGraph::preview_exposure_ev)
     }
 
-    /// Empresta o `FrameGraph` quente da prévia (e as amostras acumuladas do estágio 4 quando
-    /// câmera/cena/settings não mudaram e a resolução bate) para captura instantânea (G-repouso-2).
+    /// Empresta o `FrameGraph` quente da prévia (e as amostras acumuladas do repouso quando
+    /// câmera/cena/settings não mudaram e a resolução bate) para captura instantânea (G-repouso-2 / 0.2.8).
     pub fn take_capture_handoff(&mut self, output_width: u32, output_height: u32) -> Option<CaptureHandoff> {
         let graph = self.graph.take()?;
         let seed = self
@@ -381,7 +381,7 @@ impl PreviewRenderer {
             .as_ref()
             .filter(|(key, seed)| {
                 self.ultima_chave == Some(*key)
-                    && self.repouso.estagio() == EstagioRepouso::RefinoCaptura
+                    && self.repouso.estagio().em_repouso()
                     && seed.width == output_width
                     && seed.height == output_height
                     && seed.samples > 0
@@ -503,10 +503,11 @@ impl PreviewRenderer {
         self.aquecimento.try_take()
     }
 
-    /// W75: arma o aquecimento no fim do tique, depois de a 1ª prévia já ter sido publicada. O
-    /// trabalho roda numa thread própria; o laço da prévia nunca espera por ele.
+    /// W75 / 0.2.8: arma o aquecimento do grafo de reserva apenas quando a câmera já parou e
+    /// depois da abertura inicial, evitando contenção de compilação Vulkan durante o 1º quadro e
+    /// o movimento contínuo (a captura já herda o grafo quente via `take_capture_handoff`).
     fn agendar_aquecimento(&mut self) {
-        if !self.aquecimento_armado || self.rendered == 0 || self.aquecimento.pendente() {
+        if !self.aquecimento_armado || self.rendered < 30 || self.is_camera_moving() || !self.repouso.estagio().em_repouso() || self.aquecimento.pendente() {
             return;
         }
         let Some(settings) = self.settings_cache.as_ref().map(|(_, settings)| settings.clone()) else {
@@ -515,14 +516,26 @@ impl PreviewRenderer {
         let (width, height) = (self.base.width, self.base.height);
         let subiu = self.aquecimento.iniciar(move || {
             let mut graph = FrameGraph::new(width, height).ok()?;
-            // Só recursos: nenhuma amostra da prévia é lida nem o DDGI da prévia é reaproveitado
-            // (reaproveitamento do repouso é outra frente).
             graph.warm_capture_resources(&settings);
             Some(graph)
         });
         if subiu {
             self.aquecimento_armado = false;
         }
+    }
+
+    /// Telemetria do acumulador progressivo: `(amostras_feitas, meta_amostras, em_movimento)`.
+    #[must_use]
+    pub fn progressive_stats(&self) -> (u32, u32, bool) {
+        let config = self
+            .settings_cache
+            .as_ref()
+            .map_or_else(RefinoConfig::default, |(_, s)| RefinoConfig::from_quality(&s.quality));
+        (
+            self.repouso.amostras_acumuladas(),
+            self.repouso.meta_amostras(&config),
+            !self.repouso.estagio().em_repouso(),
+        )
     }
 
     /// Perfil do último quadro submetido, consumido pelo laço de controle.
@@ -654,8 +667,8 @@ impl PreviewRenderer {
         let pronto_seq = pronto.as_ref().map(|(seq, _, _, _)| *seq);
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
         let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
-        if let (Some((_, rw, rh, pixels)), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
-            if !pathtrace_mode && !(camera_movel || mudanca_chave) && self.repouso.estagio() == EstagioRepouso::RefinoCaptura && amostras > 0 {
+        if let (Some((_, rw, rh, pixels)), Some((_, _, estagio, amostras))) = (pronto, amostra) {
+            if !pathtrace_mode && !(camera_movel || mudanca_chave) && estagio.em_repouso() && self.repouso.estagio().em_repouso() && amostras > 0 {
                 self.idle_capture_seed = Some((
                     key,
                     CaptureSeed {
@@ -680,16 +693,17 @@ impl PreviewRenderer {
             // quadro para aplicar o novo orçamento mesmo com a pose parada.
             self.gate.rearm();
         }
-        // Resolução adaptativa (W33a) + upscale temporal (G-upscale): em movimento mantém o canvas
-        // publicado sempre na resolução cheia (`self.base`) e reduz somente a escala interna do
-        // FrameGraph (`quality.movingRenderScale`, padrão 67 %) quando o TAA temporal está ativo e
-        // o preset não é `draft`; no repouso volta para 100 % nativo.
+        // Resolução adaptativa (W33a) + Modo de movimento (0.2.8):
+        // - "Granulado" (padrão): mantém 100 % nativo em movimento e parado (sem resize/blur);
+        // - "Suave": escala reduzida com upscaling + filtro ao mover, 100 % ao parar.
         let _ = economia.escala_adaptativa();
         self.adaptive.set_escala_cheia(economia.escala_adaptativa());
         let _ = self.adaptive.observe(input.now_ms, PreviewKey { settings_revision: 0, ..key });
         let alvo = published_geometry(self.sink.channel(), self.base, self.base);
         let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
-        let render_scale_pct = if plano_repouso.forca_resolucao_cheia
+        let grainy_mode = quality.motion_mode() == render_core::settings::MotionMode::Grainy;
+        let render_scale_pct = if grainy_mode
+            || plano_repouso.forca_resolucao_cheia
             || !self.adaptativa
             || !quality.temporal_aa
             || matches!(quality.preview, render_core::settings::PreviewQuality::Draft)

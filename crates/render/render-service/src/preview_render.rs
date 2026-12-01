@@ -725,12 +725,16 @@ impl PreviewRenderer {
             if let Some(ref mut graph) = self.graph {
                 graph.resize_with_render_scale(alvo.width, alvo.height, render_scale_pct);
             }
+            if alvo != self.geometry {
+                self.submissoes.clear();
+            }
             self.geometry = alvo;
             self.gate.rearm();
         }
-        // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
-        // no anel para que retomar movimento nunca bloqueie esperando GPU.
-        if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
+        // Double-buffering na fila de readback (anel de 3 slots): 1 quadro em voo no repouso e
+        // no máximo 2 em movimento deixam sempre 1 slot livre, evitando `acquire_blocking`.
+        let max_in_flight = if plano_repouso.em_repouso() { 1 } else { 2 };
+        if self.submissoes.len() >= max_in_flight {
             self.gate.rearm();
             return Ok(self.sink.take_ws_frame());
         }

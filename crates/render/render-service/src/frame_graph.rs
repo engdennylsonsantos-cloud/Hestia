@@ -3644,8 +3644,8 @@ impl FrameGraph {
                             (1, Some((economia.ddgi_sondas_movimento(), render_raster::params::DDGI_RAYS_HIGH)))
                         } else {
                             // Acumulação contínua em repouso na prévia: mantém raios de captura (128)
-                            // amortizados em 64 sondas/quadro (~1,5 ms) sem enviesamento por sqrt.
-                            (1, Some((64, render_raster::params::DDGI_RAYS_CAPTURE)))
+                            // amortizados em 128 sondas/quadro (~2,4 ms) sem enviesamento por sqrt.
+                            (1, Some((128, render_raster::params::DDGI_RAYS_CAPTURE)))
                         }
                     } else if still || repouso.forca_resolucao_cheia {
                         (1, None)

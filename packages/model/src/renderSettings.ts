@@ -169,6 +169,9 @@ export interface RenderEdgesSettings {
 /** Nível máximo do refino em repouso (G-repouso / G-pathtrace). */
 export type RenderIdleRefinementLevel = 'preview' | 'high' | 'capture' | 'pathtrace';
 
+/** Modo de movimento (0.2.8): `'grainy'` mantém nitidez total; `'smooth'` suaviza com escala reduzida. */
+export type RenderMotionMode = 'grainy' | 'smooth';
+
 /** Refino progressivo em repouso (G-repouso): aditivo, ausente = ligado até `capture`. */
 export interface RenderIdleRefinementSettings {
   enabled: boolean;
@@ -202,6 +205,8 @@ export interface RenderQualitySettings {
   idleRefinement?: RenderIdleRefinementSettings;
   /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
   movingRenderScale?: number;
+  /** Modo de visualização em movimento (`'grainy'` padrão = nitidez nativa; `'smooth'` = escala reduzida + filtro). */
+  motionMode?: RenderMotionMode;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4 e hash antigo preservado. */
   sharpness?: RenderSharpnessSettings;
   /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
@@ -221,6 +226,8 @@ export interface ProjectRenderQuality {
   idleRefinement?: RenderIdleRefinementSettings;
   /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). */
   movingRenderScale?: number;
+  /** Modo de movimento (0.2.8): `'grainy'` padrão ou `'smooth'`. */
+  motionMode?: RenderMotionMode;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4. */
   sharpness?: RenderSharpnessSettings;
   /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
@@ -657,6 +664,9 @@ export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[]
 export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
 /** Escala interna de renderização em movimento (`G-upscale`): 50..=100 %, padrão 67 %. */
 export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 67 } as const;
+/** Modos aceitos para movimento da câmera (0.2.8): padrão `'grainy'` (Enscape-like). */
+export const RENDER_MOTION_MODES: readonly RenderMotionMode[] = ['grainy', 'smooth'];
+export const DEFAULT_RENDER_MOTION_MODE: RenderMotionMode = 'grainy';
 /**
  * Nitidez adaptativa (ficha W76): padrão **ligado** com força 0,4. Ausente no projeto continua
  * ligada com este valor; o bloco só é materializado quando o usuário muda algo.
@@ -1149,6 +1159,11 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
       `${path}.movingRenderScale`,
       ctx,
     );
+  }
+  // 0.2.8: modo de movimento aditivo ('grainy' padrão = fora do arquivo antigo para preservar hashes existentes).
+  delete out.motionMode;
+  if (s.motionMode !== undefined) {
+    out.motionMode = enumOf(s.motionMode, RENDER_MOTION_MODES, DEFAULT_RENDER_MOTION_MODE, `${path}.motionMode`, ctx);
   }
   // W76: bloco aditivo da nitidez adaptativa. Ausente continua ausente (hash antigo preservado);
   // presente inválido vira aviso e some do bloco normalizado, e cada campo cai no default.
@@ -1991,6 +2006,11 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   const movingScale = render.quality.movingRenderScale;
   if (movingScale !== undefined && movingScale !== RENDER_MOVING_SCALE_LIMITS.defaultPct) {
     settings.quality.movingRenderScale = movingScale;
+  }
+  // Aditivo (0.2.8): padrão ('grainy') fica fora do fio para preservar o hash antigo.
+  const motionMode = render.quality.motionMode;
+  if (motionMode !== undefined && motionMode !== DEFAULT_RENDER_MOTION_MODE) {
+    settings.quality.motionMode = motionMode;
   }
   // Aditivo (W76): só entra no fio quando difere do padrão ligado/0,4 — o hash antigo não muda e
   // um reset para o padrão volta a omitir o bloco (mesma imagem).

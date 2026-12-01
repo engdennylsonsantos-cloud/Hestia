@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
+  DEFAULT_RENDER_MOTION_MODE,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHARPNESS,
   comandosAplicarMaterialNoElemento,
@@ -87,6 +88,9 @@ export function resetarSecaoRender(
     }
     if (renderOf(editor.project).quality.aiDenoise === false) {
       editor.store.exec({ type: 'setRender', patch: { quality: { aiDenoise: true } } }, 'rv_panel_title');
+    }
+    if ((renderOf(editor.project).quality.motionMode ?? DEFAULT_RENDER_MOTION_MODE) !== DEFAULT_RENDER_MOTION_MODE) {
+      editor.store.exec({ type: 'setRender', patch: { quality: { motionMode: DEFAULT_RENDER_MOTION_MODE } } }, 'rv_panel_title');
     }
     integracao.atualizarSettings();
     return;

@@ -620,6 +620,40 @@ describe('Project.render.quality.movingRenderScale — escala em movimento (G-up
   });
 });
 
+describe('Project.render.quality.motionMode — modo de movimento (0.2.8)', () => {
+  const withMode = (motionMode: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { motionMode } };
+    return p;
+  };
+
+  it('ausente ou padrão (grainy) fica fora do fio e preserva o hash antigo', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    expect(base.quality).not.toHaveProperty('motionMode');
+    expect(canonicalJson(base)).not.toContain('"motionMode"');
+
+    const explicitDefault = withMode('grainy');
+    expect(renderOf(explicitDefault, HOST).quality.motionMode).toBe('grainy');
+    const settingsDefault = renderSettingsOf(explicitDefault, {}, HOST);
+    expect(settingsDefault.quality).not.toHaveProperty('motionMode');
+    expect(renderSettingsHash(settingsDefault)).toBe(renderSettingsHash(base));
+  });
+
+  it('valor smooth entra no fio e muda o hash', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const settings = renderSettingsOf(withMode('smooth'), {}, HOST);
+    expect(settings.quality.motionMode).toBe('smooth');
+    expect(canonicalJson(settings)).toContain('"motionMode":"smooth"');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('valor inválido cai em grainy com aviso', () => {
+    const msgs = renderIssues(withMode('invalido'), HOST).map((i) => i.message);
+    expect(msgs.some((m) => m.includes('render.quality.motionMode'))).toBe(true);
+    expect(renderOf(withMode('invalido'), HOST).quality.motionMode).toBe('grainy');
+  });
+});
+
 describe('Project.render.quality.sharpness — nitidez adaptativa (W76)', () => {
   const withSharpness = (sharpness: unknown): ReturnType<typeof createEmptyProject> => {
     const p = createEmptyProject();

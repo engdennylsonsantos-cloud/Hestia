@@ -8,6 +8,7 @@ import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.t
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
+  DEFAULT_RENDER_MOTION_MODE,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHARPNESS,
   RENDER_MOVING_SCALE_LIMITS,
@@ -190,6 +191,7 @@ export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): R
         DEFAULT_RENDER_IDLE_REFINEMENT,
         IDLE_REFINEMENT_RESET_KEYS,
       ) +
+      ((render.quality.motionMode ?? DEFAULT_RENDER_MOTION_MODE) === DEFAULT_RENDER_MOTION_MODE ? 0 : 1) +
       ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1) +
       countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS) +
       ((render.quality.aiDenoise ?? true) ? 0 : 1),

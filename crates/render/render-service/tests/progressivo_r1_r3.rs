@@ -375,7 +375,10 @@ fn r2_e_r3_movimento_10s_e_repouso_continuo() {
         return;
     }
     let scene = load_scene_from_env_or_builtin();
-    let mut sidecar = Sidecar::start("r2r3", &[("HESTIA_PREVIEW", "ws"), ("HESTIA_PREWARM_GPU", "1")]);
+    let mut sidecar = Sidecar::start(
+        "r2r3",
+        &[("HESTIA_PREVIEW", "ws"), ("HESTIA_PREWARM_GPU", "1"), ("HESTIA_PREVIEW_PERFIL", "1")],
+    );
     sidecar.wait_log("pré-aquecimento GPU iniciado", Duration::from_secs(10));
     std::thread::sleep(Duration::from_millis(800));
     let mut ws = sidecar.connect();
@@ -404,6 +407,7 @@ fn r2_e_r3_movimento_10s_e_repouso_continuo() {
     let mut next_cam = mov_started;
     let mut cam_rev = 2_u32;
     let mut frame_times = Vec::with_capacity(800);
+    let mut slow_frames: Vec<(u128, f64)> = Vec::new();
     let mut prev_frame_at: Option<Instant> = None;
     let warmup_cutoff = Duration::from_millis(500);
     while mov_started.elapsed() < Duration::from_secs(10) {
@@ -430,7 +434,11 @@ fn r2_e_r3_movimento_10s_e_repouso_continuo() {
                     let now = Instant::now();
                     if mov_started.elapsed() >= warmup_cutoff {
                         if let Some(prev) = prev_frame_at {
-                            frame_times.push((now - prev).as_secs_f64() * 1_000.0);
+                            let dt = (now - prev).as_secs_f64() * 1_000.0;
+                            if dt > 50.0 {
+                                slow_frames.push((mov_started.elapsed().as_millis(), dt));
+                            }
+                            frame_times.push(dt);
                         }
                     }
                     prev_frame_at = Some(now);
@@ -456,6 +464,13 @@ fn r2_e_r3_movimento_10s_e_repouso_continuo() {
     let max_dt = frame_times.iter().copied().fold(0.0_f64, f64::max);
     let gt100 = frame_times.iter().filter(|&&dt| dt > 100.0).count();
     println!("R2 movimento 10s (n={}): p50={p50:.2} ms, p95={p95:.2} ms, p99={p99:.2} ms, max={max_dt:.2} ms, >100ms={gt100}", frame_times.len());
+    if p99 > 50.0 || gt100 > 0 {
+        println!("R2 quadros >50ms: {slow_frames:?}");
+        let log_txt = std::fs::read_to_string(&sidecar.log_path).unwrap_or_default();
+        for line in log_txt.lines().filter(|l| l.contains("\"perfil\"") || l.contains("readback")) {
+            println!("  [sidecar] {line}");
+        }
+    }
     assert!(p95 <= 33.0, "R2 falhou p95={p95:.2} ms > 33 ms");
     assert!(p99 <= 50.0, "R2 falhou p99={p99:.2} ms > 50 ms");
     assert_eq!(gt100, 0, "R2 falhou: {gt100} quadros > 100 ms (max={max_dt:.2} ms)");

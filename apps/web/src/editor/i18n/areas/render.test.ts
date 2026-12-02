@@ -104,6 +104,8 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'fr/render.materials.contrast', // "Contraste"
   'it/render.materials.anisotropy', // "Anisotropia"
   'pl/render.materials.type.metal', // "Metal"
+  'es/render.quality.motionMode.grainy', // "Granulado"
+  'es/render.quality.motionMode.smooth', // "Suave"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

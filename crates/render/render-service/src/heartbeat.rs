@@ -64,6 +64,12 @@ impl Heartbeat {
         self.received = self.received.saturating_add(1);
     }
 
+    /// Compensa tempo gasto bloqueado em escrita do próprio sidecar para não punir o host como silêncio.
+    pub fn compensate_stall(&mut self, stall_ms: u64) {
+        self.last_seen_ms = self.last_seen_ms.saturating_add(stall_ms);
+        self.last_ping_ms = self.last_ping_ms.saturating_add(stall_ms);
+    }
+
     #[must_use]
     pub fn received(&self) -> u64 {
         self.received
@@ -132,5 +138,13 @@ mod tests {
         assert!(!heartbeat.set_interval_ms(0));
         assert!(!heartbeat.set_interval_ms(120_001));
         assert_eq!(heartbeat.interval_ms(), 1_000);
+    }
+
+    #[test]
+    fn compensate_stall_evita_timeout_falso_por_bloqueio_de_escrita() {
+        let mut heartbeat = Heartbeat::new(0);
+        heartbeat.compensate_stall(10_000);
+        assert_eq!(heartbeat.poll(15_000), HeartbeatAction::Ping { n: 1 });
+        assert_eq!(heartbeat.silent_ms(15_000), 5_000);
     }
 }

@@ -88,6 +88,10 @@ const SESSION_BUSY_READ_MS: u64 = 1;
 /// crescente ao andar, mudança de direção demorando). A pose aplicada é sempre a mais nova.
 // fonte: teste no app (2026-11-26).
 const SESSION_DRAIN_MAX: u32 = 256;
+/// Limite de quadros binários em voo no fallback `ws` quando o cliente anuncia `preview.ack`.
+const WS_PREVIEW_MAX_IN_FLIGHT: u64 = 2;
+/// Folga de segurança (ms) para destravar envio caso um ack se perca durante pausa/reconexão.
+const WS_PREVIEW_ACK_RELEASE_MS: u64 = 1_500;
 
 struct Peer {
     ws: WebSocket<TcpStream>,
@@ -99,6 +103,11 @@ struct Peer {
     /// `welcome.granted`; `None` até o welcome, quando a checagem de capacidade começa.
     granted: Option<Vec<String>>,
     bad_binary: u64,
+    ws_ack_enabled: bool,
+    ws_preview_sent: u64,
+    ws_preview_acked: u64,
+    ws_preview_last_sent: Option<Instant>,
+    ws_write_blocked: bool,
     /// `welcome.render.outputRoots`: allowlist do still. Vazio recusa todo `dir` (`bad_output`,
     /// M3): não existe fallback para `/tmp` no perfil nativo.
     output_roots: Vec<PathBuf>,
@@ -139,8 +148,61 @@ impl Peer {
     }
 
     /// Quadro binário transiente (`kind=2` de prévia); sem `seq`/`ack` (`PROTOCOLO §1.6`).
+    #[allow(dead_code)]
     fn send_binary(&mut self, bytes: Vec<u8>) -> Result<(), WsError> {
         self.ws.send(WsMessage::Binary(bytes))
+    }
+
+    /// Tenta concluir um flush pendente antes de aceitar novo quadro de prévia (latest-wins).
+    fn try_flush_pending(&mut self) -> Result<bool, WsError> {
+        if !self.ws_write_blocked {
+            return Ok(true);
+        }
+        match self.ws.flush() {
+            Ok(()) => {
+                self.ws_write_blocked = false;
+                Ok(true)
+            }
+            Err(WsError::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Envia quadro de prévia WS com controle de fluxo (`preview.ack`) e descarte não-fatal sob timeout de escrita.
+    fn send_preview_binary(&mut self, bytes: Vec<u8>, dispatch: &mut Dispatch) -> Result<bool, WsError> {
+        if !self.try_flush_pending()? {
+            return Ok(false);
+        }
+        if self.ws_ack_enabled
+            && self.ws_preview_sent.saturating_sub(self.ws_preview_acked) >= WS_PREVIEW_MAX_IN_FLIGHT
+            && self
+                .ws_preview_last_sent
+                .is_some_and(|t| t.elapsed().as_millis() < u128::from(WS_PREVIEW_ACK_RELEASE_MS))
+        {
+            return Ok(false);
+        }
+        let started = Instant::now();
+        self.ws.write(WsMessage::Binary(bytes))?;
+        match self.ws.flush() {
+            Ok(()) => {
+                let stall_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                if stall_ms > 50 {
+                    dispatch.heartbeat.compensate_stall(stall_ms);
+                }
+                self.ws_preview_sent = self.ws_preview_sent.saturating_add(1);
+                self.ws_preview_last_sent = Some(Instant::now());
+                Ok(true)
+            }
+            Err(WsError::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                let stall_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+                if stall_ms > 50 {
+                    dispatch.heartbeat.compensate_stall(stall_ms);
+                }
+                self.ws_write_blocked = true;
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Numera (janela de 8) e escreve o que a janela permitir.
@@ -258,6 +320,11 @@ fn run_connection_inner(
         hello_render: None,
         granted: None,
         bad_binary: 0,
+        ws_ack_enabled: false,
+        ws_preview_sent: 0,
+        ws_preview_acked: 0,
+        ws_preview_last_sent: None,
+        ws_write_blocked: false,
         output_roots: Vec::new(),
         job: None,
         known_jobs: BTreeSet::new(),
@@ -298,17 +365,6 @@ fn run_connection_inner(
         if shutdown.is_stopped() {
             let _ = peer.send_value(json!({ "t": "bye", "reason": "parent_exited" }));
             return End::Quit("parent_exited".to_owned());
-        }
-        // Deadline de pré-auth (`ARQUITETURA-RUST §6.2`): `ping`/`ack` não renovam esta janela, e
-        // uma conexão muda não segura o slot único indefinidamente.
-        if peer.auth_required && !peer.authed && peer.now_ms() > HANDSHAKE_TIMEOUT_MS {
-            logger.warn("auth", "conexão não provou o token dentro de 5 s");
-            let _ = peer.send_value(json!({
-                "t": "error",
-                "error": { "code": "not_handshaken", "message": "autenticação não concluída em 5 s", "fatal": true }
-            }));
-            peer.fechar();
-            return End::Closed("auth_timeout".to_owned());
         }
 
         // Drena TODAS as mensagens já recebidas antes de desenhar (a pose mais nova vence); a
@@ -372,30 +428,45 @@ fn run_connection_inner(
             let _ = peer.ws.get_ref().set_read_timeout(Some(std::time::Duration::from_millis(SESSION_BUSY_READ_MS)));
         }
 
+        // Deadline de pré-auth (`ARQUITETURA-RUST §6.2`): verificado DEPOIS da drenagem para
+        // nunca descartar um `auth` já presente no buffer do socket.
+        if peer.auth_required && !peer.authed && peer.now_ms() > HANDSHAKE_TIMEOUT_MS {
+            logger.warn("auth", "conexão não provou o token dentro de 5 s");
+            let _ = peer.send_value(json!({
+                "t": "error",
+                "error": { "code": "not_handshaken", "message": "autenticação não concluída em 5 s", "fatal": true }
+            }));
+            peer.fechar();
+            return End::Closed("auth_timeout".to_owned());
+        }
+
+        let authed = peer.authed || !peer.auth_required;
         let now = peer.now_ms();
         let tick = dispatch.tick(&mut channel, scene, now);
-        if let Some(heartbeat) = tick.heartbeat {
-            match heartbeat {
-                HeartbeatAction::Ping { n } => {
-                    if let Err(e) = peer.send_value(json!({ "t": "ping", "n": n })) {
-                        return End::Closed(format!("ping: {e}"));
+        if authed {
+            if let Some(heartbeat) = tick.heartbeat {
+                match heartbeat {
+                    HeartbeatAction::Ping { n } => {
+                        if let Err(e) = peer.send_value(json!({ "t": "ping", "n": n })) {
+                            return End::Closed(format!("ping: {e}"));
+                        }
                     }
+                    HeartbeatAction::Timeout { silent_ms } => {
+                        logger.warn("session", &format!("heartbeat_timeout após {silent_ms} ms"));
+                        let _ = peer.send_value(json!({
+                            "t": "error",
+                            "error": { "code": "heartbeat_timeout", "message": "sem sinal do host", "fatal": true }
+                        }));
+                        return End::Closed("heartbeat_timeout".to_owned());
+                    }
+                    HeartbeatAction::Idle => {}
                 }
-                HeartbeatAction::Timeout { silent_ms } => {
-                    logger.warn("session", &format!("heartbeat_timeout após {silent_ms} ms"));
-                    let _ = peer.send_value(json!({
-                        "t": "error",
-                        "error": { "code": "heartbeat_timeout", "message": "sem sinal do host", "fatal": true }
-                    }));
-                    return End::Closed("heartbeat_timeout".to_owned());
-                }
-                HeartbeatAction::Idle => {}
             }
         }
         if let Some(seq) = tick.ack_timeout {
             // Antes da prova do token, quem fecha a conexão é a janela de handshake (5 s): o
             // `hello` numerado fica em voo e não pode disparar `ack_timeout` no mesmo instante.
-            if !(peer.auth_required && !peer.authed) {
+            if authed {
                 logger.warn("session", &format!("ack_timeout na seq {seq}"));
                 let _ = peer.send_value(json!({
                     "t": "error",
@@ -404,20 +475,17 @@ fn run_connection_inner(
                 return End::Closed("ack_timeout".to_owned());
             }
         }
-        if let Some(response) = tick.scene {
-            if let Err(end) = emit_scene_response(&mut peer, scene, dispatch, logger, response, "scene") {
-                return end;
+        if authed {
+            if let Some(response) = tick.scene {
+                if let Err(end) = emit_scene_response(&mut peer, scene, dispatch, logger, response, "scene") {
+                    return end;
+                }
             }
         }
         if let Some(pose) = tick.camera {
             logger.debug("camera", &format!("cameraRev {} aplicado (30 Hz)", pose.revision));
         }
-        // Prévia: só depois da primeira cena **e** do primeiro settings (`SessionPhase::Preview`).
-        // O frame atualiza cena/câmera/settings mais recentes; mudanças na janela de 33 ms colapsam
-        // numa só renderização (nunca numa fila).
-        // Durante um job a prévia é pausada (`ARQUITETURA-RUST §6.1`): o still usa o mesmo device
-        // e a thread de controle precisa continuar lendo o socket — é a leitura que percebe a
-        // queda da conexão e encerra o job (`A1-RR`).
+        // Prévia: só depois do `auth` E da primeira cena/settings (`SessionPhase::Preview`).
         if dispatch.job_active() {
             capture_was_active = true;
         } else if capture_was_active {
@@ -426,7 +494,7 @@ fn run_connection_inner(
             }
             capture_was_active = false;
         }
-        if dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
+        if authed && dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
             if let Some(end) = render_preview(
                 &mut preview_busy,
                 &mut peer,
@@ -450,8 +518,10 @@ fn run_connection_inner(
                 }
             }
         }
-        if let Some(end) = poll_job(&mut peer, scene, dispatch, logger, preview) {
-            return end;
+        if authed {
+            if let Some(end) = poll_job(&mut peer, scene, dispatch, logger, preview) {
+                return end;
+            }
         }
     }
 }
@@ -479,7 +549,7 @@ fn render_preview(
     off: &mut bool,
     errors: &mut u64,
     scene: &SceneState,
-    dispatch: &Dispatch,
+    dispatch: &mut Dispatch,
     logger: &Arc<Logger>,
     announced: PreviewChannel,
 ) -> Option<End> {
@@ -553,27 +623,30 @@ fn render_preview(
         Ok(Some(bytes)) => {
             let len = bytes.len();
             let send_started = Instant::now();
-            if let Err(error) = peer.send_binary(bytes) {
-                return Some(End::Closed(format!("prévia: {error}")));
-            }
+            let sent = match peer.send_preview_binary(bytes, dispatch) {
+                Ok(sent) => sent,
+                Err(error) => return Some(End::Closed(format!("prévia: {error}"))),
+            };
             let send_ms = send_started.elapsed().as_secs_f64() * 1_000.0;
-            if perfil && tick_ms + send_ms > 40.0 {
-                let p = renderer.take_profile();
-                logger.info(
-                    "perfil",
-                    &format!(
-                        "quadro lento: tique {tick_ms:.1} ms (render {:.1} ms, settling {}) envio {send_ms:.1} ms {len} B; passes [{}]",
-                        p.as_ref().map_or(0.0, |p| p.render_ms),
-                        p.as_ref().is_some_and(|p| p.settling),
-                        p.as_ref().map_or("", |p| p.passes.as_str())
-                    ),
-                );
+            if sent {
+                if perfil && tick_ms + send_ms > 40.0 {
+                    let p = renderer.take_profile();
+                    logger.info(
+                        "perfil",
+                        &format!(
+                            "quadro lento: tique {tick_ms:.1} ms (render {:.1} ms, settling {}) envio {send_ms:.1} ms {len} B; passes [{}]",
+                            p.as_ref().map_or(0.0, |p| p.render_ms),
+                            p.as_ref().is_some_and(|p| p.settling),
+                            p.as_ref().map_or("", |p| p.passes.as_str())
+                        ),
+                    );
+                }
+                renderer.note_ws_sent(len);
+                if era_primeiro_quadro && renderer.rendered() > 0 {
+                    emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms + send_ms));
+                }
+                *busy = true;
             }
-            renderer.note_ws_sent(len);
-            if era_primeiro_quadro && renderer.rendered() > 0 {
-                emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms + send_ms));
-            }
-            *busy = true;
         }
         Ok(None) => {
             if perfil && tick_ms > 40.0 {
@@ -717,10 +790,11 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
         match renderer.publish_capture(live.width, live.height, &live.pixels, peer.now_ns()) {
             Ok(Some(bytes)) => {
                 let len = bytes.len();
-                if let Err(e) = peer.send_binary(bytes) {
-                    return Some(End::Closed(format!("prévia da captura: {e}")));
+                match peer.send_preview_binary(bytes, dispatch) {
+                    Ok(true) => renderer.note_ws_sent(len),
+                    Ok(false) => {}
+                    Err(e) => return Some(End::Closed(format!("prévia da captura: {e}"))),
                 }
-                renderer.note_ws_sent(len);
             }
             Ok(None) => {}
             Err(reason) => logger.warn("preview", &format!("quadro da captura recusado: {reason}")),
@@ -861,6 +935,15 @@ fn on_text(
     }
 
     // Tipos do 1.1 reaproveitados (`PROTOCOLO §3.14`) não existem no enum do 1.2.
+    if kind == "preview.ack" {
+        peer.ws_ack_enabled = true;
+        if let Some(n) = raw["n"].as_u64() {
+            peer.ws_preview_acked = peer.ws_preview_acked.max(n);
+        } else {
+            peer.ws_preview_acked = peer.ws_preview_sent;
+        }
+        return Ok(());
+    }
     let legacy = LegacyKind::parse(&kind);
     if legacy.is_legacy() {
         return on_legacy(peer, scene, dispatch, logger, text, &raw, legacy, limits);
@@ -2023,6 +2106,7 @@ fn on_auth(peer: &mut Peer, dispatch: &mut Dispatch, mode: &AuthMode, lockout: &
         return Err(End::Closed("auth_failed".to_owned()));
     }
     peer.authed = true;
+    dispatch.heartbeat = crate::heartbeat::Heartbeat::new(peer.now_ms());
     lockout.record_success();
     let proof = auth::prova(token, "hestia-plugin", &peer.nonce_plugin, nonce_host);
     peer.send_numbered(json!({ "t": "auth.ok", "proof": proof }), dispatch)

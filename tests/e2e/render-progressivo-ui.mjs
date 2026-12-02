@@ -35,6 +35,7 @@ function parseArgs(argv) {
     renderer: null,
     out: null,
     duracaoU1: 60,
+    esperaEditorMs: 0,
     soakMin: 0,
     strict: false,
     headed: false,
@@ -49,6 +50,7 @@ function parseArgs(argv) {
     else if (a === '--renderer') opts.renderer = argv[++i] ?? null;
     else if (a === '--out') opts.out = argv[++i] ?? null;
     else if (a === '--duracao-u1') opts.duracaoU1 = Math.max(5, Number(argv[++i] ?? 60));
+    else if (a === '--espera-editor-ms') opts.esperaEditorMs = Math.max(0, Number(argv[++i] ?? 0));
     else if (a === '--soak-min') opts.soakMin = Math.max(0, Number(argv[++i] ?? 0));
   }
   return opts;
@@ -57,13 +59,14 @@ function parseArgs(argv) {
 const OPTS = parseArgs(process.argv.slice(2));
 if (OPTS.help) {
   console.log(`Uso: node tests/e2e/render-progressivo-ui.mjs [opcoes]
-  --projeto <caminho>    Arquivo .hestia.json (sem ele gera projeto sintetico de 5 pavimentos)
-  --renderer <binario>   Executavel hestia-renderer (padrao: HESTIA_RENDERER_BIN ou target release)
-  --out <pasta>          Pasta onde gravar relatorio-ui.json (opcional)
-  --duracao-u1 <seg>     Duracao do U1 em segundos (padrao: 60)
-  --soak-min <min>       Duracao do teste de resistencia U6 em minutos (padrao: 0 = desligado)
-  --strict               Sai com codigo 1 se qualquer criterio U1-U6 ultrapassar o limite
-  --headed               Abre janela visivel do navegador`);
+  --projeto <caminho>       Arquivo .hestia.json (sem ele gera projeto sintetico de 5 pavimentos)
+  --renderer <binario>      Executavel hestia-renderer (padrao: HESTIA_RENDERER_BIN ou target release)
+  --out <pasta>             Pasta onde gravar relatorio-ui.json (opcional)
+  --duracao-u1 <seg>        Duracao do U1 em segundos (padrao: 60)
+  --espera-editor-ms <ms>   Espera no editor antes de clicar Renderizar (padrao: 0)
+  --soak-min <min>          Duracao do teste de resistencia U6 em minutos (padrao: 0 = desligado)
+  --strict                  Sai com codigo 1 se qualquer criterio U1-U6 ultrapassar o limite
+  --headed                  Abre janela visivel do navegador`);
   process.exit(0);
 }
 
@@ -276,6 +279,7 @@ let tokenCaminho = tokenArquivo;
 let sidecar = null;
 const errosSidecar = [];
 const errosPagina = [];
+const diagLines = [];
 const envSidecarBase = {
   ...process.env,
   HESTIA_TEXTURE_ROOTS: texturasDir,
@@ -408,10 +412,15 @@ try {
         return { salvarSemPerguntar: true };
       case 'render_ffmpeg_status':
         return { available: false, source: 'missing', path: null };
+      case 'render_diag':
+        if (typeof args.linha === 'string') {
+          diagLines.push(args.linha);
+          if (diagLines.length > 60) diagLines.shift();
+        }
+        return null;
       case 'render_sphere_cache_get':
       case 'render_ler_metadados':
       case 'render_preview_frame':
-      case 'render_diag':
       case 'render_preferencias_gravar':
       case 'render_gravar_metadados':
       case 'render_sphere_cache_put':
@@ -438,6 +447,7 @@ try {
   }, [projetoTexto, projetoNome]);
   await page.waitForSelector('.canvas-wrap canvas', { timeout: 60_000 });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  if (OPTS.esperaEditorMs > 0) await page.waitForTimeout(OPTS.esperaEditorMs);
 
   // Instala observador de LongTasks (> 50 ms) e rAF loop auxiliar na pagina.
   await page.evaluate(() => {
@@ -489,7 +499,7 @@ try {
       stgPrep: document.querySelector('.rv-stage')?.getAttribute('data-preparing') ?? null,
       stgCanal: document.querySelector('.rv-stage')?.getAttribute('data-canal') ?? null,
     }));
-    throw new Error(`${err instanceof Error ? err.message : String(err)} | estado=${JSON.stringify(snap)} errosPagina=${JSON.stringify(errosPagina.slice(-5))} errosSidecar=${JSON.stringify(errosSidecar.slice(-5))}`);
+    throw new Error(`${err instanceof Error ? err.message : String(err)} | estado=${JSON.stringify(snap)} diag=${JSON.stringify(diagLines.slice(-10))} errosPagina=${JSON.stringify(errosPagina.slice(-5))} errosSidecar=${JSON.stringify(errosSidecar.slice(-5))}`);
   }
   const r1BrowserMs = Date.now() - tAbre;
 

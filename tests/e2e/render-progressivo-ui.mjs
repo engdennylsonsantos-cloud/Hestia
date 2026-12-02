@@ -109,11 +109,35 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
-function criarServidorDist(distDir) {
+function criarServidorDist(distDir, texturasDir, rendersDir) {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
       let rel = decodeURIComponent(reqUrl.pathname);
+      if (rel === '/__mock_tex' && req.method === 'POST') {
+        const nome = path.basename(reqUrl.searchParams.get('nome') ?? 'tex.bin');
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          writeFileSync(path.join(texturasDir, nome), buf);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ caminho: nome, blake3: createHash('sha256').update(buf).digest('hex') }));
+        });
+        return;
+      }
+      if (rel === '/__mock_render') {
+        const nome = path.basename(reqUrl.searchParams.get('nome') ?? '');
+        const f = path.join(rendersDir, nome);
+        if (!nome || !existsSync(f)) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        res.end(readFileSync(f));
+        return;
+      }
       if (rel === '/' || rel === '') rel = '/index.html';
       const alvo = path.resolve(distDir, `.${rel}`);
       if (!alvo.startsWith(distDir) || !existsSync(alvo)) {
@@ -273,7 +297,7 @@ if (OPTS.projeto) {
   projetoTexto = readFileSync(sint, 'utf8');
 }
 
-const srv = await criarServidorDist(distDir);
+const srv = await criarServidorDist(distDir, texturasDir, rendersDir);
 const tokenArquivo = path.join(workDir, 'token');
 let tokenCaminho = tokenArquivo;
 let sidecar = null;
@@ -432,7 +456,18 @@ try {
 
   await page.addInitScript(() => {
     window.__TAURI_INTERNALS__ = {
-      invoke: (cmd, args) => window.__hestiaMockInvoke(cmd, args),
+      invoke: (cmd, args) => {
+        if (cmd === 'render_gravar_textura') {
+          const nome = encodeURIComponent(String(args?.nome ?? 'tex.bin'));
+          const body = new Uint8Array(args?.bytes ?? []);
+          return fetch(`/__mock_tex?nome=${nome}`, { method: 'POST', body }).then((r) => r.json());
+        }
+        if (cmd === 'render_ler_captura' || cmd === 'render_ler_miniatura') {
+          const nome = encodeURIComponent(String(args?.nome ?? ''));
+          return fetch(`/__mock_render?nome=${nome}`).then((r) => r.arrayBuffer());
+        }
+        return window.__hestiaMockInvoke(cmd, args);
+      },
     };
   });
 
@@ -602,11 +637,20 @@ try {
 
   // Abre Galeria para rolar 48 miniaturas reais
   await page.click('#rp-tab-quality');
-  await page.evaluate(() => {
-    const btn = Array.from(document.querySelectorAll('.rv-hud-acoes button')).find((b) => /galer|gallery/i.test(b.getAttribute('aria-label') ?? ''));
-    btn?.click();
-  });
-  await page.waitForSelector('.rv-gal-rolagem', { timeout: 10_000 });
+  await page.locator('.rv-hud-acoes button').nth(1).click();
+  try {
+    await page.waitForSelector('.rv-gal-rolagem', { timeout: 10_000 });
+  } catch (err) {
+    const gSnap = await page.evaluate(() => ({
+      hasGalleryRoot: Boolean(document.querySelector('.rv-gallery')),
+      hasHud: Boolean(document.querySelector('.rv-hud-acoes')),
+      btnLabels: Array.from(document.querySelectorAll('.rv-hud-acoes button')).map((b) => ({
+        aria: b.getAttribute('aria-label'),
+        disabled: b.disabled,
+      })),
+    }));
+    throw new Error(`${err instanceof Error ? err.message : String(err)} | galSnap=${JSON.stringify(gSnap)} errosPagina=${JSON.stringify(errosPagina.slice(-5))}`);
+  }
   await page.waitForTimeout(350);
   u3Results.push(await medirScroll('.rv-gal-rolagem', 'Galeria (.rv-gal-rolagem)', 50));
   await page.keyboard.press('Escape');

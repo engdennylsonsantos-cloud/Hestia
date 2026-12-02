@@ -696,7 +696,7 @@ try {
   // ==================== U5: Editor principal (Planta + Menus + Propriedades) com Render aberto ====================
   // Volta para a aba Planta mantendo a sessao de render aberta em segundo plano (viewTab)
   await page.evaluate(() => {
-    const abas = Array.from(document.querySelectorAll('.viewtabs button.vtab')).filter((a) => a.offsetParent !== null);
+    const abas = Array.from(document.querySelectorAll('.viewtabs button[role="tab"].vtab'));
     const planta = abas.find((a) => !/render/i.test(a.textContent ?? ''));
     planta?.click();
   });
@@ -731,7 +731,7 @@ try {
 
   // Digitacao em campo numerico nas Propriedades da vista (ex.: Escala/Deslocamento ou painel ativo)
   const propInp = await page.evaluate(() => {
-    const inp = document.querySelector('aside.side input[type="number"], aside.side input[type="text"], aside.side input');
+    const inp = document.querySelector('aside.side input[type="number"]:not([disabled]):not([readonly]), aside.side input[type="text"]:not([disabled]):not([readonly])');
     if (!inp) return false;
     inp.setAttribute('data-test-prop-input', '1');
     return true;
@@ -761,7 +761,7 @@ try {
   let u6 = null;
   if (OPTS.soakMin > 0) {
     await page.evaluate(() => {
-      const abas = Array.from(document.querySelectorAll('.viewtabs button.vtab')).filter((a) => a.offsetParent !== null);
+      const abas = Array.from(document.querySelectorAll('.viewtabs button[role="tab"].vtab'));
       const renderTab = abas.find((a) => /render/i.test(a.textContent ?? ''));
       renderTab?.click();
     });

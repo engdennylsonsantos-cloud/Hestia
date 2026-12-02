@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, type ReactElement } from 'react';
+﻿import { memo, useCallback, useEffect, useMemo, type ReactElement } from 'react';
 import type { Opening, Project } from '@hestia/model';
 import { openingHasHinge } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
@@ -73,7 +73,7 @@ const PANELS_MORE = (
  * O que não cabe na largura recolhe: abas excedentes vão para "»" e painéis para o botão suspenso (ver `FitRow`).
  * Com o modo de perímetro aberto, a aba contextual é a dele (Modo e Desenhar no lugar do slot `perimetro`).
  */
-export function Ribbon(): ReactElement {
+export const Ribbon = memo(function Ribbon(): ReactElement {
   const lang = useI18n((s) => s.lang);
   const ctx = useRibbonCtx();
   const ribbon = useUi((st) => st.ribbon);
@@ -106,12 +106,12 @@ export function Ribbon(): ReactElement {
   const activeId: RibbonTabId = ribbon === 'ctx' && !key ? ribbonBack : ribbon;
   const active: RibbonTab | undefined = activeId === 'ctx' ? (renderTab?.tab ?? pasteTab?.tab ?? ctxTab?.tab) : fixedTab(activeId, pluginPanels);
   // Escolher uma aba com a faixa recolhida abre o corpo (como no Revit): o toque na aba também revela os painéis.
-  const select = (id: RibbonTabId): void => {
+  const select = useCallback((id: RibbonTabId): void => {
     useUi.setState({ ribbon: id });
-    if (ribbonMin) setRibbonMin(false);
-  };
+    if (useUi.getState().ribbonMin) setRibbonMin(false);
+  }, []);
 
-  const panelItems = (): FitItem[] => {
+  const panelItems = useMemo((): FitItem[] => {
     if (renderTab) {
       return activeId === 'ctx'
         ? [{ key: 'render', priority: 2, node: <RenderRibbonPanels /> }]
@@ -183,19 +183,21 @@ export function Ribbon(): ReactElement {
           />
         ),
       });
-  };
+  }, [renderTab, activeId, pasteTab, pastePreview, faceTab, pTab, active, ctx, lang, ctxTab?.key, perim, select]);
 
-  const tabItems: FitItem[] = TABS.map((tb) => {
+  const tabItems: FitItem[] = useMemo(() => TABS.map((tb) => {
     const label = txt(tb.label, lang);
+    const on = activeId === tb.id;
     return {
       key: tb.id,
-      node: <button className={`rtab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
-      menu: <button className={`fit-tab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
-      active: activeId === tb.id,
+      measureKey: `${tb.id}|${on ? 1 : 0}`,
+      node: <button className={`rtab${on ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
+      menu: <button className={`fit-tab${on ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
+      active: on,
       // Modificar e a aba aberta ficam na linha; as demais saem para o "»" na ordem de sempre (as últimas primeiro).
-      priority: tb.id === 'modificar' || activeId === tb.id ? 5 : 0,
+      priority: tb.id === 'modificar' || on ? 5 : 0,
     };
-  });
+  }), [activeId, lang, select]);
 
   return (
     <>
@@ -206,6 +208,7 @@ export function Ribbon(): ReactElement {
         <FitRow
           className="rtabs-fit"
           ariaLabel={t(lang, 'shr_tabs')}
+          measureScope={lang}
           items={tabItems}
           moreLabel={t(lang, 'shr_more_tabs')}
           moreContent="»"
@@ -231,7 +234,8 @@ export function Ribbon(): ReactElement {
           className={`ribbon${activeId === 'ctx' ? ' ctx' : ''}`}
           role="toolbar"
           ariaLabel={t(lang, 'shr_toolbar_aria')}
-          items={panelItems()}
+          measureScope={lang}
+          items={panelItems}
           moreLabel={t(lang, 'shr_more_panels')}
           moreContent={PANELS_MORE}
           popClass="panels"
@@ -239,4 +243,4 @@ export function Ribbon(): ReactElement {
       )}
     </>
   );
-}
+});

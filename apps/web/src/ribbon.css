@@ -20,7 +20,7 @@
 .fit-more:hover, .fit-more.on { background: var(--accent-soft); border-color: var(--line-strong); }
 .fit-more.has-active { color: var(--accent); font-weight: 600; border-color: var(--accent); }
 .fit-arrow { font-size: 9px; }
-.fit-cell { display: flex; flex: none; }
+.fit-cell { display: flex; flex: none; align-items: inherit; }
 .fit-pop { position: fixed; z-index: 210; background: var(--ribbon); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
 .fit-pop.panels { display: flex; align-items: stretch; flex-wrap: wrap; max-width: calc(100vw - 8px); height: auto; padding: 3px 3px 0; gap: 2px; }
 .fit-pop.panels .rb-panel { border-right: 0; }

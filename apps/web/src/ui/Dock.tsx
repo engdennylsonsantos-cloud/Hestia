@@ -1,4 +1,4 @@
-import { Fragment, useRef, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { Fragment, memo, useRef, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { setDock } from '../editor/dockActions.ts';
 import { dockPanels, saveDock, type DockSide } from '../editor/dockLayout.ts';
 import { useT } from '../editor/i18n.ts';
@@ -30,7 +30,7 @@ function drag(e: ReactPointerEvent, move: (dx: number, dy: number) => void): voi
  * Dock de painéis: mostra os painéis abertos que estão deste lado, na ordem `first` (de cima para baixo). Uma divisória
  * vertical muda a largura do dock; quando há dois painéis, uma horizontal muda a altura do de cima.
  */
-export function Dock({ side }: { side: DockSide }): ReactElement {
+export const Dock = memo(function Dock({ side }: { side: DockSide }): ReactElement {
   const { t } = useT();
   const propsOpen = useUi((s) => s.propsOpen);
   const browserOpen = useUi((s) => s.browserOpen);
@@ -69,4 +69,4 @@ export function Dock({ side }: { side: DockSide }): ReactElement {
         onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (d) setDock(side === 'left' ? { leftW: w + d } : { rightW: w - d }); }} />
     </div>
   );
-}
+});

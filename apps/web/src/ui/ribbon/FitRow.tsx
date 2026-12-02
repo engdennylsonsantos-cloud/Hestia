@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { fitMask } from './fitCount.ts';
 import { ehItemDeLista } from '../../editor/seletorNativo.ts';
@@ -9,6 +9,8 @@ import { ehItemDeLista } from '../../editor/seletorNativo.ts';
  */
 export interface FitItem {
   key: string;
+  /** Chave de cache da medição quando a largura de um mesmo `key` muda (ex.: aba em negrito quando ativa). */
+  measureKey?: string;
   node: ReactElement;
   menu?: ReactElement;
   /** Item ativo (aba selecionada): se ele for recolhido, o botão "mais" fica marcado. */
@@ -22,6 +24,8 @@ interface FitRowProps {
   className: string;
   role?: string;
   ariaLabel: string;
+  /** Escopo da medição (ex.: idioma); quando muda, limpa larguras em cache. */
+  measureScope?: string;
   /** Rótulo e conteúdo do botão que abre os itens que não cabem. */
   moreLabel: string;
   moreContent: ReactNode;
@@ -31,53 +35,93 @@ interface FitRowProps {
 
 const MORE_FALLBACK = 30;
 
-/**
- * Largura natural de cada item (medida numa linha escondida, uma célula por item) e quais cabem na largura útil da caixa
- * (descontado o padding; cada item leva o `gap` da caixa, como na linha de verdade).
- */
-function countFit(box: HTMLElement | null, measure: HTMLElement | null, more: HTMLElement | null, moreW: { w: number }, priorities: readonly number[]): boolean[] {
-  if (!box || !measure) return [];
-  const cs = getComputedStyle(box);
-  const gap = parseFloat(cs.columnGap) || 0;
-  const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-  if (more) moreW.w = more.getBoundingClientRect().width || moreW.w;
-  const widths = Array.from(measure.children, (c) => c.getBoundingClientRect().width + gap);
-  return fitMask(widths, priorities, box.clientWidth - pad, moreW.w + gap);
-}
-
-const mesmaMascara = (a: readonly boolean[], b: readonly boolean[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+const cacheKeyOf = (it: FitItem): string => it.measureKey ?? it.key;
 
 /**
- * Linha que recolhe pelo fim: o que não cabe sai para um botão "mais", que abre um popup com esses itens. A medição
- * roda antes da pintura (useLayoutEffect), então não há quadro com itens cortados, e um ResizeObserver refaz a conta
- * quando a largura muda.
+ * Linha que recolhe pelo fim sem duplicar nós na árvore React/DOM: cada item é montado uma única vez e sua largura
+ * natural (já somada ao gap da linha) é guardada em cache por chave (`measureKey ?? key`). Reaproveita as larguras
+ * em trocas de aba posteriores, recalculando apenas com `fitMask` puro quando muda a seleção ou a largura da caixa.
  */
-export function FitRow({ items, className, role, ariaLabel, moreLabel, moreContent, popClass }: FitRowProps): ReactElement {
+export const FitRow = memo(function FitRow({
+  items,
+  className,
+  role,
+  ariaLabel,
+  measureScope,
+  moreLabel,
+  moreContent,
+  popClass,
+}: FitRowProps): ReactElement {
   const box = useRef<HTMLDivElement>(null);
-  const measure = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  const moreW = useRef({ w: MORE_FALLBACK });
-  const priorities = useRef<number[]>([]);
-  priorities.current = items.map((it) => it.priority ?? 0);
-  const [mask, setMaskState] = useState<boolean[]>(() => items.map(() => true));
-  const setMask = (m: boolean[]): void => setMaskState((old) => (mesmaMascara(old, m) ? old : m));
+  const moreW = useRef(MORE_FALLBACK);
+  const metrics = useRef<{ gap: number; pad: number; ready: boolean }>({ gap: 0, pad: 0, ready: false });
+  const widthCache = useRef<Map<string, number>>(new Map());
+  const scopeRef = useRef(measureScope);
+  if (scopeRef.current !== measureScope) {
+    scopeRef.current = measureScope;
+    widthCache.current.clear();
+  }
+
+  const [boxWidth, setBoxWidth] = useState(0);
+  const [, bumpMeasure] = useState(0);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ left: 0, top: 0 });
 
-  // Lista nova (o pai redesenhou): confere se cabe. Sem laço: o estado só muda quando o número muda.
-  useLayoutEffect(() => {
-    setMask(countFit(box.current, measure.current, more.current, moreW.current, priorities.current));
-  }, [items]);
-
-  // Largura da caixa muda (janela, painel acoplado): refaz a conta.
+  // Largura útil observada via ResizeObserver (evita getComputedStyle/getBoundingClientRect em cada clique de aba).
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return undefined;
-    const ro = new ResizeObserver(() => setMask(countFit(box.current, measure.current, more.current, moreW.current, priorities.current)));
+    const cs = getComputedStyle(el);
+    metrics.current = {
+      gap: parseFloat(cs.columnGap) || 0,
+      pad: (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0),
+      ready: true,
+    };
+    const updateWidth = (w: number): void => {
+      setBoxWidth((old) => (old === w ? old : w));
+    };
+    updateWidth(el.clientWidth);
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      updateWidth(typeof w === 'number' && w > 0 ? Math.round(w) : el.clientWidth);
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [className]);
+
+  // Mede somente os itens que ainda não possuem largura em cache e atualiza o botão "mais".
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (!metrics.current.ready) {
+      const cs = getComputedStyle(el);
+      metrics.current = {
+        gap: parseFloat(cs.columnGap) || 0,
+        pad: (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0),
+        ready: true,
+      };
+    }
+    if (more.current) {
+      const mw = more.current.getBoundingClientRect().width;
+      if (mw > 0) moreW.current = mw;
+    }
+    const { gap } = metrics.current;
+    let changed = false;
+    for (const child of el.children) {
+      const key = child.getAttribute('data-fit-key');
+      if (!key || widthCache.current.has(key)) continue;
+      widthCache.current.set(key, child.getBoundingClientRect().width + gap);
+      changed = true;
+    }
+    const curW = el.clientWidth;
+    if (curW > 0 && boxWidth === 0) {
+      setBoxWidth(curW);
+    } else if (changed) {
+      bumpMeasure((n) => n + 1);
+    }
+  }, [items, measureScope, boxWidth]);
 
   // Popup posicionado sob o botão "mais", alinhado à direita e dentro da tela.
   useLayoutEffect(() => {
@@ -115,20 +159,38 @@ export function FitRow({ items, className, role, ariaLabel, moreLabel, moreConte
     };
   }, [open]);
 
-  const ok = mask.length === items.length;
-  const shown = items.filter((_, i) => !ok || mask[i]);
-  const hidden = items.filter((_, i) => ok && !mask[i]);
+  const allCached = items.every((it) => widthCache.current.has(cacheKeyOf(it)));
+  const mask = allCached
+    ? fitMask(
+        items.map((it) => widthCache.current.get(cacheKeyOf(it)) ?? 0),
+        items.map((it) => it.priority ?? 0),
+        Math.max(0, boxWidth - metrics.current.pad),
+        moreW.current + metrics.current.gap,
+      )
+    : items.map(() => true);
+
+  const shown = items.filter((_, i) => mask[i]);
+  const hidden = items.filter((_, i) => !mask[i]);
   const showPop = open && hidden.length > 0;
 
   return (
     <>
       <div className={className} ref={box} role={role} aria-label={ariaLabel}>
-        <div className="fit-measure" ref={measure} aria-hidden="true">
-          {items.map((it) => <div key={it.key} className="fit-cell">{it.node}</div>)}
-        </div>
-        {shown.map((it) => <Fragment key={it.key}>{it.node}</Fragment>)}
+        {shown.map((it) => (
+          <div key={it.key} data-fit-key={cacheKeyOf(it)} className="fit-cell">
+            {it.node}
+          </div>
+        ))}
         {hidden.length > 0 && (
-          <button ref={more} className={`fit-more${open ? ' on' : ''}${hidden.some((it) => it.active) ? ' has-active' : ''}`} aria-label={moreLabel} title={moreLabel} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <button
+            ref={more}
+            className={`fit-more${open ? ' on' : ''}${hidden.some((it) => it.active) ? ' has-active' : ''}`}
+            aria-label={moreLabel}
+            title={moreLabel}
+            aria-haspopup="true"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
             {moreContent}
           </button>
         )}
@@ -153,4 +215,4 @@ export function FitRow({ items, className, role, ariaLabel, moreLabel, moreConte
       )}
     </>
   );
-}
+});

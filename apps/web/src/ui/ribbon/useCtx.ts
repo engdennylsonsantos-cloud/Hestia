@@ -1,4 +1,4 @@
-import { useDeferredValue } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useProject } from '../../editor/controller.ts';
 import { usePerimeter } from '../../editor/perimeter.ts';
@@ -18,5 +18,9 @@ export function useRibbonCtx(): RibbonCtx {
   })));
   // A faixa lê a seleção num desenho de prioridade baixa: o clique/caixa não espera o redesenho de todos os botões.
   const selection = useDeferredValue(ui.selection);
-  return { ...ui, selection, p, perimetro: perim.active ? { modify: perim.modify, selecting: perim.selecting === true } : null };
+  const perimetro = useMemo(
+    () => (perim.active ? { modify: perim.modify, selecting: perim.selecting === true } : null),
+    [perim.active, perim.modify, perim.selecting],
+  );
+  return useMemo(() => ({ ...ui, selection, p, perimetro }), [ui, selection, p, perimetro]);
 }

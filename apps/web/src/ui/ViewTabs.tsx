@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
@@ -10,7 +10,7 @@ import { useNarrow } from './useNarrow.ts';
 import { Icon } from './Icon.tsx';
 import { PaneLayoutMenu } from './PaneLayoutMenu.tsx';
 
-export function ViewTabs(): ReactElement {
+export const ViewTabs = memo(function ViewTabs(): ReactElement {
   const p = useProject();
   // Só os campos que as abas leem: sem isto cada `previewTick` da órbita re-renderizava a barra inteira (WP-A1).
   const s = useUi(useShallow((u) => ({
@@ -255,4 +255,4 @@ export function ViewTabs(): ReactElement {
       )}
     </div>
   );
-}
+});

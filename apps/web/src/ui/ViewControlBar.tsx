@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { disciplineLabel, disciplinasDoProjeto, isBuiltinDiscipline, PLAN_VISUAL_STYLES, planGraphicsOf, planOf, sectionGraphicsOf, type Discipline, type View3DSettings, type ViewGraphics } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { editPlanGraphics, editSectionGraphics, editView3dAtual, showLevelsOn, type GraphicsEdit } from '../editor/graphicsActions.ts';
@@ -37,7 +37,7 @@ const STYLE_KEY: Record<keyof typeof VISUAL_STYLE_LABEL, keyof Dict> = {
   realistic: 'shc_style_realistic',
 };
 
-export function ViewControlBar(): ReactElement | null {
+export const ViewControlBar = memo(function ViewControlBar(): ReactElement | null {
   const p = useProject();
   const view = useUi((s) => s.view);
   const levelId = useUi((s) => s.levelId);
@@ -262,10 +262,11 @@ export function ViewControlBar(): ReactElement | null {
       className="vcb"
       role="toolbar"
       ariaLabel={t('shc_viewbar_aria')}
+      measureScope={lang}
       items={items}
       moreLabel={t('shc_viewbar_more')}
       moreContent="»"
       popClass="vcb-pop"
     />
   );
-}
+});

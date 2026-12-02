@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from 'react';
+import { memo, useRef, useState, type ReactElement } from 'react';
 import { DEFAULT_DISJOIN, type ToolOptions } from '@hestia/tools';
 import { addRoomsAllCircuits } from '../editor/roomActions.ts';
 import { editor, useProject } from '../editor/controller.ts';
@@ -208,7 +208,7 @@ function OpeningTypePicker({ kind, value, onChange }: { kind: 'door' | 'window';
   );
 }
 
-export function OptionsBar(): ReactElement {
+export const OptionsBar = memo(function OptionsBar(): ReactElement {
   const p = useProject();
   const perim = usePerimeter();
   const tool = useUi((s) => s.tool);
@@ -434,4 +434,4 @@ export function OptionsBar(): ReactElement {
       )}
     </div>
   );
-}
+});

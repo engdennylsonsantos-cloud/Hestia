@@ -1,4 +1,4 @@
-import { useRef, type ReactElement } from 'react';
+import { memo, useRef, type ReactElement } from 'react';
 import { areaPlanOf, sheetOf, type Project } from '@hestia/model';
 import { editor, useProject, useProjectVersion } from '../editor/controller.ts';
 import { openProjectFile } from '../editor/fileActions.ts';
@@ -41,7 +41,7 @@ function viewTitle(p: Project, view: string, levelId: string, sectionId: string 
  * O acesso rápido usa o mesmo `FitRow` da faixa: quando não cabe, os comandos menos usados vão para o "»"
  * em vez de sair da tela. Assim nenhum comando desaparece em janelas estreitas.
  */
-export function TitleBar(): ReactElement {
+export const TitleBar = memo(function TitleBar(): ReactElement {
   const project = useProject();
   useProjectVersion();
   const ctx = useRibbonCtx();
@@ -78,6 +78,7 @@ export function TitleBar(): ReactElement {
         className="qat"
         role="toolbar"
         ariaLabel={t('shc_qat_aria')}
+        measureScope={lang}
         items={qat}
         moreLabel={t('shc_qat_more')}
         moreContent="»"
@@ -88,4 +89,4 @@ export function TitleBar(): ReactElement {
       <InfoCenter />
     </header>
   );
-}
+});

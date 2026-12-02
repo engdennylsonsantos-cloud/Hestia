@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { formatQuantity } from '@hestia/model';
 import { useProject } from '../editor/controller.ts';
 import { renderViewAtiva, useRenderView } from '../editor/renderView.ts';
@@ -63,10 +63,10 @@ function RenderStatusBar(): ReactElement {
   );
 }
 
-export function StatusBar(): ReactElement {
+export const StatusBar = memo(function StatusBar(): ReactElement {
   const renderAtivo = useUi((s) => renderViewAtiva(s));
   return renderAtivo ? <RenderStatusBar /> : <EditorStatusBar />;
-}
+});
 
 function EditorStatusBar(): ReactElement {
   const units = useUnits();

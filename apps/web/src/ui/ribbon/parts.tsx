@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { areaPlanToolAllowed, editor } from '../../editor/controller.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
@@ -204,27 +204,27 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
   );
 }
 
-export function ItemView({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
+export const ItemView = memo(function ItemView({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
   if (item.kind === 'stack') {
     return <div className="rb-stack">{item.items.slice(0, 3).map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>;
   }
   if (item.kind === 'split') return <Split item={item} ctx={ctx} lang={lang} />;
   return <Leaf item={item} ctx={ctx} lang={lang} />;
-}
+});
 
 function Leaf({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
   const f = useFace(item, ctx, lang);
   return <Btn f={f} size={item.kind === 'stack' ? 'small' : item.size} />;
 }
 
-export function PanelView({ panel, ctx, lang }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang }): ReactElement {
+export const PanelView = memo(function PanelView({ panel, ctx, lang }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang }): ReactElement {
   return (
     <div className="rb-panel" role="group" aria-label={txt(panel.title, lang)}>
       <div className="rb-cols">{panel.items.map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>
       <div className="rb-title">{txt(panel.title, lang)}</div>
     </div>
   );
-}
+});
 
 /** Botão só de ícone (barra de acesso rápido), com o mesmo comportamento dos botões da faixa. */
 export function QuickButton({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {

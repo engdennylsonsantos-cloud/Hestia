@@ -315,7 +315,7 @@ export class IntegracaoRenderView {
       return;
     }
     const token = ++this.geracaoMontagem;
-    useRenderView.setState({ state: 'preparing', prepareStep: 'scene' });
+    useRenderView.setState({ state: 'preparing', prepareStep: 'cena' });
     void this.abrirComCenaAsync(store, projeto, opcoesCena, settings, camera, captureDraft, token);
   }
 

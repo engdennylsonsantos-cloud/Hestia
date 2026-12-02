@@ -307,34 +307,34 @@ function Palco(): ReactElement {
   useEffect(() => startPaneSync(), []);
   // Sem nenhuma aba válida, a área de desenho mostra o estado vazio (o navegador continua acessível).
   const semVistas = useProjetoDerivado((p) => !openViews.some((v) => tabOf(p, v) !== null));
-  if (renderAtivo) {
-    return (
-      <main className="stage stage-render">
-        <ViewTabs />
-        {/* Palco inteiro: sem tutorial, sem ViewControlBar, sem PaneGrid e sem presença de colaboração (UI §4). */}
-        <RenderView />
-      </main>
-    );
-  }
   return (
-    <main className="stage">
+    <main className={renderAtivo ? 'stage stage-render' : 'stage'}>
       <ViewTabs />
       {/* A1/`UI §3.4`: trocar de vista não desmonta a view Render; ela fica oculta, a sessão/backend
           continuam vivos e a prévia só pausa até a aba voltar. Fechar (`×`) passa por `closeTab`. */}
       {renderAberto && (
-        <div className="rv-aba-oculta" hidden aria-hidden="true">
-          <RenderView ativa={false} />
+        <div
+          className="rv-aba-oculta"
+          hidden={!renderAtivo}
+          aria-hidden={!renderAtivo || undefined}
+          style={renderAtivo ? { display: 'contents' } : undefined}
+        >
+          <RenderView ativa={renderAtivo} />
         </div>
       )}
-      {/* O tutorial fica numa faixa própria acima da área de desenho (não cobre a planta nem recebe o clique). */}
-      <div style={{ position: 'relative', minHeight: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <Tutorial />
+      {/* O PaneGrid (WebGL2/PlanScene/ModelScene) permanece montado e dormente ao abrir o Render para voltar à Planta instantaneamente. */}
+      <div
+        hidden={renderAtivo}
+        aria-hidden={renderAtivo || undefined}
+        style={renderAtivo ? { display: 'none' } : { position: 'relative', minHeight: 0, flex: 1, display: 'flex', flexDirection: 'column' }}
+      >
+        {!renderAtivo && <Tutorial />}
         <div style={{ position: 'relative', minHeight: 0, flex: 1, display: 'grid' }}>
-          {semVistas ? <EmptyViews /> : <PaneGrid />}
-          {!semVistas && <CollabPresenceOverlay />}
+          {semVistas ? <EmptyViews /> : <PaneGrid oculto={renderAtivo} />}
+          {!renderAtivo && !semVistas && <CollabPresenceOverlay />}
         </div>
       </div>
-      {!semVistas && <ViewControlBar />}
+      {!renderAtivo && !semVistas && <ViewControlBar />}
     </main>
   );
 }

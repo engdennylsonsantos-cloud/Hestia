@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { memo, useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import type { Project } from '@hestia/model';
 import { useProject } from '../editor/controller.ts';
 import { useI18n, useT } from '../editor/i18n.ts';
@@ -35,7 +35,7 @@ const contem = (n: LayoutNode, id: string): boolean => leaves(n).some((p) => p.i
  * Grade de painéis: a árvore de `usePanes.layout` vira divisões lado a lado (`row`) ou empilhadas (`column`). Com um
  * painel só, a tela é a mesma de antes (sem cabeçalho). Com maximizado, os demais ficam montados e ocultos.
  */
-export function PaneGrid(): ReactElement {
+export const PaneGrid = memo(function PaneGrid({ oculto = false }: { oculto?: boolean } = {}): ReactElement {
   const layout = usePanes((s) => s.layout);
   const project = useProject();
   // Ao abrir ou trocar de projeto, painel com vista que sumiu volta para a vista ativa do app.
@@ -44,11 +44,11 @@ export function PaneGrid(): ReactElement {
   }, [project]);
   const ctx: GridCtx = { layout, project, multi: leaves(layout.root).length > 1 };
   return (
-    <div className="pane-grid">
-      <NodeView node={layout.root} ctx={ctx} oculto={false} path={[]} />
+    <div className="pane-grid" style={oculto ? OCULTO : undefined}>
+      <NodeView node={layout.root} ctx={ctx} oculto={oculto} path={[]} />
     </div>
   );
-}
+});
 
 function NodeView({ node, ctx, oculto, path }: { node: LayoutNode; ctx: GridCtx; oculto: boolean; path: SplitPath }): ReactElement {
   return node.kind === 'leaf' ? <PaneFrame pane={node.pane} ctx={ctx} oculto={oculto} /> : <SplitView node={node} ctx={ctx} oculto={oculto} path={path} />;
@@ -62,8 +62,8 @@ function SplitView({ node, ctx, oculto, path }: { node: Extract<LayoutNode, { ki
   const { direction, ratio, first, second } = node;
   const horizontal = direction === 'row';
   const maximizado = ctx.layout.maximizedId;
-  const ocultaPrimeiro = maximizado !== null && !contem(first, maximizado);
-  const ocultaSegundo = maximizado !== null && !contem(second, maximizado);
+  const ocultaPrimeiro = oculto || (maximizado !== null && !contem(first, maximizado));
+  const ocultaSegundo = oculto || (maximizado !== null && !contem(second, maximizado));
   // A divisória é endereçada pelo caminho da raiz até esta divisão: vale para qualquer nível da árvore (grade 2×2 inclusive).
   const ajusta = (r: number): void => usePanes.getState().resizeSplit(path, r);
 

@@ -53,6 +53,7 @@ import { useDark } from './useDark.ts';
 import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLiberar } from '../editor/interacaoAtiva.ts';
 import { criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
+import { obterOuMontarListaPlanta, somenteChromeDaFaixaMudou } from './planFrameCache.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
 import { iniciarBenchOrbita, type ControleBenchOrbita } from '../debug/perf/bench.ts';
 import { lerModoBench, type ModoBench } from '../debug/perf/opcoes.ts';
@@ -846,7 +847,28 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
       ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
       : '';
-    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey, textoCotaKey].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasBloco.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasBloco] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
+    const contextoPlanta = [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey, textoCotaKey].join('|');
+    const previewAtivo = ativo ? editor.activeTool.preview() : [];
+    const infAtiva = ativo ? editor.activeTool.inference() : null;
+    const edicaoTerreno = ativo ? edicaoParaAVista(st, editor.activeTool, v) : null;
+    const podeCachearLista = previasBloco.length === 0 && previewAtivo.length === 0 && infAtiva === null && edicaoTerreno === null && !st.subElemento && !st.avisoParede;
+    const chaveDinamica = `${st.selection.join(',')}|${st.hover ?? ''}|${lang}`;
+    const montarLista = () => {
+      const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasBloco.length ? [...previewAtivo, ...previasBloco] : previewAtivo, inference: infAtiva, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto };
+      return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, edicaoTerreno), st.showOrigemEixos, v);
+    };
+    const extra = quadro.desenhar({
+      quadro: pf,
+      cena: g ? plan.current : null,
+      v,
+      tema: theme,
+      nivel: st.levelId,
+      versao: editor.store.version,
+      contexto: contextoPlanta,
+      atualizar: () => (podeCachearLista
+        ? obterOuMontarListaPlanta({ project: pEstilo, version: editor.store.version, levelId: st.levelId, contexto: contextoPlanta, dinamico: chaveDinamica }, montarLista).atualizacao
+        : montarLista()),
+    });
     if (g) {
       ajustarTamanhoGpu(g, w, h, dpr);
       plan.current.setViewport(v);
@@ -862,11 +884,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // draw calls/upload/rebuilds entre estes dois pontos. Sem perf, os métodos são no-op.
   const render = useCallback(() => medirQuadro(renderQuadro), [renderQuadro]);
 
-  // Qualquer mudança do estado agenda um quadro; o quadro decide o que refazer (ver PlanFrame).
+  // Qualquer mudança do estado relevante agenda um quadro; com o painel oculto (ex.: view Render), suspende assinaturas.
   useEffect(() => {
+    if (!visible) return undefined;
     const sched = (): void => { cancelAnimationFrame(frame.current); frame.current = requestAnimationFrame(render); };
     sched();
-    const off = useUi.subscribe(sched);
+    const off = useUi.subscribe((next, prev) => {
+      if (somenteChromeDaFaixaMudou(next, prev)) return;
+      sched();
+    });
     const offPanes = usePanes.subscribe(sched);
     return () => { off(); offPanes(); cancelAnimationFrame(frame.current); };
   }, [render, visible]);

@@ -628,11 +628,20 @@ try {
 
   // Abre Galeria para rolar 48 miniaturas reais
   await page.click('#rp-tab-quality');
-  await page.evaluate(() => {
-    const btn = Array.from(document.querySelectorAll('.rv-hud-acoes button')).find((b) => /galer|gallery/i.test(b.getAttribute('aria-label') ?? ''));
-    btn?.click();
-  });
-  await page.waitForSelector('.rv-gal-rolagem', { timeout: 10_000 });
+  await page.locator('.rv-hud-acoes button').nth(1).click();
+  try {
+    await page.waitForSelector('.rv-gal-rolagem', { timeout: 10_000 });
+  } catch (err) {
+    const gSnap = await page.evaluate(() => ({
+      hasGalleryRoot: Boolean(document.querySelector('.rv-gallery')),
+      hasHud: Boolean(document.querySelector('.rv-hud-acoes')),
+      btnLabels: Array.from(document.querySelectorAll('.rv-hud-acoes button')).map((b) => ({
+        aria: b.getAttribute('aria-label'),
+        disabled: b.disabled,
+      })),
+    }));
+    throw new Error(`${err instanceof Error ? err.message : String(err)} | galSnap=${JSON.stringify(gSnap)} errosPagina=${JSON.stringify(errosPagina.slice(-5))}`);
+  }
   await page.waitForTimeout(350);
   u3Results.push(await medirScroll('.rv-gal-rolagem', 'Galeria (.rv-gal-rolagem)', 50));
   await page.keyboard.press('Escape');

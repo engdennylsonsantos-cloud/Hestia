@@ -602,8 +602,7 @@ impl PreviewRenderer {
         if let Some(ready) = graph_poll.poll_preview_readback().map_err(|error| error.to_string())? {
             let seq = ready.seq;
             if seq >= self.descartar_antes_seq {
-                let keep_seed = self.repouso.estagio().em_repouso()
-                    && !self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
+                let keep_seed = self.repouso.estagio().em_repouso() && !self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
                 let pixels = if keep_seed { ready.pixels.clone() } else { Vec::new() };
                 let captured = (seq, ready.width, ready.height, pixels);
                 self.publish_ready(ready, input.timestamp_ns)?;
@@ -671,7 +670,13 @@ impl PreviewRenderer {
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
         let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
         if let (Some((_, rw, rh, pixels)), Some((_, _, estagio, amostras))) = (pronto, amostra) {
-            if !pathtrace_mode && !pixels.is_empty() && !(camera_movel || mudanca_chave) && estagio.em_repouso() && self.repouso.estagio().em_repouso() && amostras > 0 {
+            if !pathtrace_mode
+                && !pixels.is_empty()
+                && !(camera_movel || mudanca_chave)
+                && estagio.em_repouso()
+                && self.repouso.estagio().em_repouso()
+                && amostras > 0
+            {
                 self.idle_capture_seed = Some((
                     key,
                     CaptureSeed {

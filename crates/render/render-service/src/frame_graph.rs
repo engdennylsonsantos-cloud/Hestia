@@ -3712,7 +3712,9 @@ impl FrameGraph {
             // No modo "Granulado" mantém nitidez crua sem filtro espacial (ruído some na acumulação);
             // no modo "Suave" filtra em movimento e desliga em repouso para convergência fiel à captura.
             let grainy_motion = is_live_preview && !repouso.em_repouso() && settings.quality.motion_mode() == render_core::settings::MotionMode::Grainy;
-            let svgf_allowed = self.denoise_override.unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft && !grainy_motion);
+            let svgf_allowed = self
+                .denoise_override
+                .unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft && !grainy_motion);
             let svgf_strength = if svgf_allowed {
                 render_post::svgf_cpu::svgf_strength_for_frame(still, repouso.use_capture_plan, repouso.acumulando, repouso.amostra_indice)
             } else {
@@ -3870,7 +3872,8 @@ impl FrameGraph {
         };
 
         // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; omitidos quando em path tracing.
-        let volumetric_budget_ok = !is_live_preview || (!first_live_frame && (!camera_moving || repouso.em_repouso() || economia.volumetrico_ativo_em_movimento()));
+        let volumetric_budget_ok =
+            !is_live_preview || (!first_live_frame && (!camera_moving || repouso.em_repouso() || economia.volumetrico_ativo_em_movimento()));
         if !pt_ready && volumetric_budget_ok {
             use render_raster::volumetric::{
                 camera_under_roof, density_for_coverage, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M,

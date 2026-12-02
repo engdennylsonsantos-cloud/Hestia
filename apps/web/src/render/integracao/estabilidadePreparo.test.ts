@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProject } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { AberturaQuente } from './aberturaQuente.ts';
@@ -121,7 +121,8 @@ describe('estabilidadePreparo (Pilar 3: avanço de etapas do sidecar e telemetri
     expect(abertura.cenaPreAquecida(editor.project)).toBe(false);
     abertura.agendar();
     await relogio.avancar(2000);
-    expect(abertura.cenaPreAquecida(editor.project)).toBe(true);
+    // A montagem da cena agora é fatiada (cede a thread entre blocos de ≤ 8 ms): espera as fatias terminarem.
+    await vi.waitFor(() => expect(abertura.cenaPreAquecida(editor.project)).toBe(true), { timeout: 5000 });
     abertura.descartar();
 
     registrarPreparoRender({ totalMs: 145, etapas: ['cena', 'materiais-shaders', 'iluminacao'], cenaPreAquecida: true });

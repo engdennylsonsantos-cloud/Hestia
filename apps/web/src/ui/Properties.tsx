@@ -1,5 +1,5 @@
 /* eslint-disable max-lines */
-import { useDeferredValue, useMemo, useState, type ReactElement } from 'react';
+import { memo, useDeferredValue, useMemo, useState, type ReactElement } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { contextoDaVista } from '@hestia/render';
 import { joinStatus, levelFrames, quantifyLevel, viewRangeWarnings } from '@hestia/engine';
@@ -205,6 +205,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   const comments = common(walls, (w) => w.comments);
   const single = walls.length === 1 ? walls[0]! : null;
   const wt = single ? wallType(p, single) : null;
+  const wallOpts = useMemo(() => wallOptions(p, lang), [p, lang]);
   // Quantitativos do nível inteiro (cortes entre paredes): custam mais de 1 s num pavimento grande; saem do clique e ficam em cache.
   const doNivel = useAdiado(p, `quant-paredes|${single?.levelId ?? ''}`, () => (single ? quantifyLevel(p, editor.resolved(single.levelId)).walls : []), 400);
   const q = single ? (doNivel?.find((x) => x.wallId === single.id) ?? null) : null;
@@ -215,7 +216,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         triggerId="prop-walltype"
         label={t('prc_prop_type_wall')}
         categoryLabel={t('prc_cat_walls', { n: walls.length })}
-        options={wallOptions(p, lang)}
+        options={wallOpts}
         selectedId={typeId.mixed ? null : typeId.value}
         editDisabled={typeId.mixed}
         onSelect={(id) => patch(ids, { typeId: id })}
@@ -315,13 +316,14 @@ function OpeningProps({ items }: { items: Opening[] }): ReactElement {
   const facing = common(items, (o) => o.flipFacing);
   const mark = common(items, (o) => o.mark);
   const plane = common(items, (o) => o.plano);
+  const openingOpts = useMemo(() => (kind ? openingOptions(p, kind, lang) : []), [p, kind, lang]);
   return (
     <>
       <TypeSelector
         triggerId="prop-opentype"
         label={t('prc_prop_type_opening')}
         categoryLabel={kind === 'door' ? t('prc_cat_doors', { n: items.length }) : kind === 'window' ? t('prc_cat_windows', { n: items.length }) : t('prc_cat_openings', { n: items.length })}
-        options={kind ? openingOptions(p, kind, lang) : []}
+        options={openingOpts}
         favoriteIds={p.settings.favoriteOpeningTypes ?? []}
         selectedId={typeId.mixed ? null : typeId.value}
         disabled={!kind}
@@ -380,8 +382,9 @@ function ViewRangeGroup({ levelId }: { levelId: Id }): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
   const range = viewRangeOf(p, levelId);
+  const rangeKey = `${range.top}|${range.cut}|${range.bottom}|${range.depth}|${range.direction}`;
   // Classificar o nível resolve pisos, lajes e telhados do projeto: fica fora do clique e em cache por projeto.
-  const warnings = useAdiadoEmSegundoPlano(p, `avisos-vista|${levelId}|${JSON.stringify(range)}`, () => viewRangeWarnings(p, levelId, range, contextoDaVista(p, levelId), lang), () => { const c = clienteAvisosCompartilhado('vista'); return c.disponivel ? c.vista(p, levelId, range, lang) : null; }) ?? [];
+  const warnings = useAdiadoEmSegundoPlano(p, `avisos-vista|${levelId}|${rangeKey}`, () => viewRangeWarnings(p, levelId, range, contextoDaVista(p, levelId), lang), () => { const c = clienteAvisosCompartilhado('vista'); return c.disponivel ? c.vista(p, levelId, range, lang) : null; }) ?? [];
   const [error, setError] = useState<string | null>(null);
   const edit = (patch: Partial<ViewRange>): void => setError(editViewRange(editor.store, levelId, patch).error);
   return (
@@ -413,7 +416,7 @@ function ViewRangeGroup({ levelId }: { levelId: Id }): ReactElement {
   );
 }
 
-function ViewProps(): ReactElement {
+const ViewProps = memo(function ViewProps(): ReactElement {
   const { t, lang } = useT();
   const fmt = useFormat(); const p = useProject();
   // Só os campos que esta vista de propriedades lê: o `previewTick` da órbita não re-renderiza o painel (WP-A1).
@@ -438,7 +441,10 @@ function ViewProps(): ReactElement {
   const activePlanViewId = planViewIdDe(s);
   const resolvedPlan = activePlanViewId ? planOf(p, s.levelId, activePlanViewId) : undefined;
   const disciplinePlan = resolvedPlan && !resolvedPlan.isDefault ? resolvedPlan : undefined;
-  const opcoesDeDisciplina = disciplinasDoProjeto(p).map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>);
+  const opcoesDeDisciplina = useMemo(
+    () => disciplinasDoProjeto(p).map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>),
+    [p, lang],
+  );
   const title = s.view === 'plan'
     ? disciplinePlan ? `${disciplinePlan.name} · ${lvl?.name ?? ''}` : areaPlan ? `${areaPlan.name} · ${lvl?.name ?? ''}` : `${roof ? t('prc_view_roof_plan') : t('prc_view_plan')} · ${lvl?.name ?? ''}`
     : s.view === 'section' ? `${section?.kind === 'elevation' ? t('prc_view_elevation') : t('prc_view_section')} · ${section?.name ?? ''}` : t('prc_view_3d');
@@ -512,12 +518,12 @@ function ViewProps(): ReactElement {
       <div className="hint">{t('prc_hint_select_a')}<em>{t('prc_hint_type')}</em>{t('prc_hint_b')}<em>{t('prc_hint_instance')}</em>{t('prc_hint_c')}</div>
     </>
   );
-}
+});
 
 /** Intervalos de grade oferecidos (m), além do automático pelo zoom. */
 const GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5];
 
-export function Properties(): ReactElement {
+export const Properties = memo(function Properties(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
   // O painel lê a seleção num desenho de prioridade baixa: o clique/caixa não espera o painel.
@@ -526,30 +532,35 @@ export function Properties(): ReactElement {
   // seleção precisa procurar na vista certa, não no nível.
   const planId = useUi((s) => (s.planKind === 'area' ? s.areaPlanId : (planViewIdDe(s) ?? null)));
   const sectionId = useUi((s) => (s.view === 'section' ? s.sectionId : null));
-  const note = selectedNote(p, useUi((s) => s.levelId), sel, planId, sectionId);
-  const view = selectedView(p, sel);
-  const els = sel.map((id) => p.elements[id]).filter((e) => !!e);
-  const walls = els.filter(isWall);
-  const ops = els.filter(isOpening);
-  const floors = els.filter(isFloor);
-  const slabs = els.filter(isSlab);
-  const ceilings = els.filter(isCeiling);
-  const roofs = els.filter(isRoof);
-  const stairs = els.filter(isStair);
-  const ramps = els.filter(isRamp);
-  const railings = els.filter(isGuardaCorpo);
-  const massas = els.filter(isMass);
-  const rooms = els.filter(isRoom), generics = els.filter(isGeneric), cads = els.filter(isCad);
-  const terrains = els.filter(isTerrain), regions = els.filter(isTerrainRegion), lots = els.filter(isLot);
-  const components = els.filter(isComponent);
-  const furnitures = els.filter(isFurniture);
-  const columns = els.filter(isColumn);
-  const beams = els.filter(isBeam);
-  const footings = els.filter(isFooting);
-  // Grade é do projeto, não elemento: a seleção dela é um id que não está em `elements`.
-  const grade = gradeDaSelecao(p, sel);
-  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + railings.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
-  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, railings, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
+  const levelId = useUi((s) => s.levelId);
+  const note = useMemo(() => selectedNote(p, levelId, sel, planId, sectionId), [p, levelId, sel, planId, sectionId]);
+  const view = useMemo(() => selectedView(p, sel), [p, sel]);
+  const derivado = useMemo(() => {
+    const els = sel.map((id) => p.elements[id]).filter((e) => !!e);
+    const walls = els.filter(isWall);
+    const ops = els.filter(isOpening);
+    const floors = els.filter(isFloor);
+    const slabs = els.filter(isSlab);
+    const ceilings = els.filter(isCeiling);
+    const roofs = els.filter(isRoof);
+    const stairs = els.filter(isStair);
+    const ramps = els.filter(isRamp);
+    const railings = els.filter(isGuardaCorpo);
+    const massas = els.filter(isMass);
+    const rooms = els.filter(isRoom), generics = els.filter(isGeneric), cads = els.filter(isCad);
+    const terrains = els.filter(isTerrain), regions = els.filter(isTerrainRegion), lots = els.filter(isLot);
+    const components = els.filter(isComponent);
+    const furnitures = els.filter(isFurniture);
+    const columns = els.filter(isColumn);
+    const beams = els.filter(isBeam);
+    const footings = els.filter(isFooting);
+    // Grade é do projeto, não elemento: a seleção dela é um id que não está em `elements`.
+    const grade = gradeDaSelecao(p, sel);
+    const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + railings.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
+    const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, railings, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
+    return { els, walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, railings, massas, rooms, generics, cads, terrains, regions, lots, components, furnitures, columns, beams, footings, grade, count, kinds };
+  }, [p, sel]);
+  const { walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, railings, massas, rooms, generics, cads, terrains, regions, lots, components, furnitures, columns, beams, footings, grade, count, kinds } = derivado;
   const labelComponentes = components.length > 0 && components.length === count ? (components.length > 1 ? 'Componentes' : 'Componente') : null;
   const tool = useUi((s) => s.tool);
   const placing = count === 0 && hasPlacementProperties(tool);
@@ -608,4 +619,4 @@ export function Properties(): ReactElement {
       </div>
     </aside>
   );
-}
+});

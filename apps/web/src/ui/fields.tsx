@@ -255,7 +255,7 @@ export function Group({ title, children, open = true, stateKey }: { title: strin
       }}
     >
       <summary>{title}</summary>
-      {children}
+      {isOpen ? children : null}
     </details>
   );
 }

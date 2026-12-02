@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import { editor, useProject } from '../editor/controller.ts';
 import { exportIfc, exportPdf, nextTheme } from '../editor/fileActions.ts';
 import { useI18n, useT, type Lang } from '../editor/i18n.ts';
@@ -25,8 +25,12 @@ const LANG_OPTIONS: ReadonlyArray<readonly [Lang, string]> = [
  * Menu Arquivo (aba azul da faixa e botão "R" da barra de título): Novo, Abrir, Importar IFC, Salvar, Exportar,
  * Informações e Opções. Abre por cima da área de trabalho, do lado esquerdo; Esc, clique fora ou Fechar voltam ao desenho.
  */
-export function FileMenu(): ReactElement | null {
+export const FileMenu = memo(function FileMenu(): ReactElement | null {
   const open = useUi((s) => s.fileMenu);
+  return open ? <FileMenuBody /> : null;
+});
+
+function FileMenuBody(): ReactElement {
   const theme = useUi((s) => s.theme);
   const gpu = useUi((s) => s.gpu);
   const { t, lang } = useT();
@@ -48,11 +52,10 @@ export function FileMenu(): ReactElement | null {
   };
 
   useEffect(() => {
-    if (open) void carregarBiblioteca();
-  }, [open]);
+    void carregarBiblioteca();
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -61,8 +64,7 @@ export function FileMenu(): ReactElement | null {
     };
     document.addEventListener('keydown', key, true);
     return () => document.removeEventListener('keydown', key, true);
-  }, [open]);
-  if (!open) return null;
+  }, []);
 
   const go = (fn: () => void): void => {
     close();

@@ -27,7 +27,7 @@ export function LabelScroll({ children }: { children: ReactNode }): ReactElement
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setH(el.clientHeight));
+    const ro = new ResizeObserver(() => setH((old) => (old === el.clientHeight ? old : el.clientHeight)));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

@@ -93,6 +93,9 @@
 
 .rv-gal-cartao {
   min-width: 0;
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 160px 140px;
 }
 
 .rv-gal-cartao-corpo {

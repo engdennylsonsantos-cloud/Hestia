@@ -666,23 +666,27 @@ fn render_token(app: AppHandle) -> Result<String, String> {
 
 /// Calcula a prova HMAC sem expor o token ao webview. `rotulo` é fechado (nada de oráculo).
 #[tauri::command]
-pub fn render_auth_proof(app: AppHandle, rotulo: String, nonce_plugin: String, nonce_host: String) -> Result<String, String> {
+pub async fn render_auth_proof(app: AppHandle, rotulo: String, nonce_plugin: String, nonce_host: String) -> Result<String, String> {
     if rotulo != "hestia-host" && rotulo != "hestia-plugin" {
         return Err("rótulo de prova inválido".to_owned());
     }
     if nonce_plugin.len() > 512 || nonce_host.len() > 512 {
         return Err("nonce acima do limite do protocolo".to_owned());
     }
-    let app_diag = app.clone();
-    let token = match render_token(app) {
-        Ok(token) => token,
-        Err(erro) => {
-            diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): sem token: {erro}"));
-            return Err(erro);
-        }
-    };
-    diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): ok"));
-    Ok(prova_hmac(&token, &rotulo, &nonce_plugin, &nonce_host))
+    tauri::async_runtime::spawn_blocking(move || {
+        let app_diag = app.clone();
+        let token = match render_token(app) {
+            Ok(token) => token,
+            Err(erro) => {
+                diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): sem token: {erro}"));
+                return Err(erro);
+            }
+        };
+        diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): ok"));
+        Ok(prova_hmac(&token, &rotulo, &nonce_plugin, &nonce_host))
+    })
+    .await
+    .map_err(|e| format!("falha interna ao calcular prova de autenticação: {e}"))?
 }
 
 /// Encerra o sidecar: `bye` já foi enviado pelo TS; aqui espera 2 s, terminate e kill após 5 s.

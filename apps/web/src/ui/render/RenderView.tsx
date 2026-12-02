@@ -291,16 +291,17 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     [render.views, s.scenesStripOpen, s.scenesStripMode, somenteLeitura, videoBlocked, ffmpegAvailable, lerVistaSlot, irParaCenaSuave, salvarVistaSlot],
   );
 
-  if (galeriaAberta) {
-    return <GaleriaRender />;
-  }
-
-  const preparando = !galeriaAberta && s.state === 'preparing';
   const dicaModo = { livre: 'rv_hud_tip_livre', fly: 'rv_hud_tip_fly', caminhada: 'rv_hud_tip_caminhada', orbit: 'rv_hud_tip_orbit' } as const;
   const dicas = useMemo(
     () => ({ contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') }),
     [t, s.navMode],
   );
+
+  if (galeriaAberta) {
+    return <GaleriaRender />;
+  }
+
+  const preparando = !galeriaAberta && s.state === 'preparing';
 
   return (
     <section

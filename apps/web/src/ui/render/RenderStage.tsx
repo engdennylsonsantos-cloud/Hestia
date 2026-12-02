@@ -336,6 +336,15 @@ export function RenderStage({
     };
   }, []);
 
+  // Limpa o apresentador só ao desmontar o palco (evita chamar `transferControlToOffscreen()` 2x
+  // quando `sessao`/`nomeShm` mudam na mesma instância de `<canvas>`).
+  useEffect(() => {
+    return () => {
+      apresentadorRef.current?.destruir();
+      apresentadorRef.current = null;
+    };
+  }, []);
+
   // Apresentação: abre o canal uma vez por sessão; redimensionar o canvas não recria o canal.
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -343,7 +352,9 @@ export function RenderStage({
     const depsAtuais = depsRef.current;
     const dimensoes = capacidadesRef.current;
     const criar = (): ApresentadorPrevia | null =>
-      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ?? criarApresentadorPrevia(canvas);
+      apresentadorRef.current ??
+      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ??
+      criarApresentadorPrevia(canvas);
     const apresentador = apresentadorParaStage(dimensoes, criar);
     if (!apresentador) {
       setApresentadorAusente(true);
@@ -395,7 +406,6 @@ export function RenderStage({
 
     if (!controlador) {
       setApresentadorAusente(true);
-      apresentador.destruir();
       return;
     }
     controladorRef.current = controlador;
@@ -403,8 +413,6 @@ export function RenderStage({
     return () => {
       controlador.parar();
       controladorRef.current = null;
-      apresentadorRef.current = null;
-      apresentador.destruir();
     };
   }, [
     sessao,
@@ -424,8 +432,10 @@ export function RenderStage({
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (resolucaoRef.current) return;
-    if (canvas.width !== exibicao.largura) canvas.width = exibicao.largura;
-    if (canvas.height !== exibicao.altura) canvas.height = exibicao.altura;
+    if (!apresentadorRef.current?.descricao.startsWith('worker')) {
+      if (canvas.width !== exibicao.largura) canvas.width = exibicao.largura;
+      if (canvas.height !== exibicao.altura) canvas.height = exibicao.altura;
+    }
     apresentadorRef.current?.redimensionar(exibicao.largura, exibicao.altura);
   }, [exibicao.largura, exibicao.altura]);
 

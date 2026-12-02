@@ -127,6 +127,7 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
               advanced={ui.advanced}
               edges={render.quality.edges ?? DEFAULT_RENDER_EDGES}
               idleRefinement={render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT}
+              motionMode={render.quality.motionMode}
               movingRenderScale={render.quality.movingRenderScale}
               sharpness={render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS}
               aiDenoise={render.quality.aiDenoise}

@@ -396,6 +396,10 @@ pub struct ShadowMap {
     sample_bind: wgpu::BindGroup,
     pass_uniforms: Vec<wgpu::Buffer>,
     pass_binds: Vec<wgpu::BindGroup>,
+    /// Últimas matrizes rasterizadas por cascata (permite pular cascatas distantes em movimento sem desalinhar o shader).
+    last_cascades: Vec<ShadowCascade>,
+    /// Bitmask das cascatas já rasterizadas neste tamanho/contagem.
+    valid_mask: u32,
     texture_bytes: u64,
     buffer_bytes: u64,
 }
@@ -553,6 +557,17 @@ impl ShadowMap {
             sample_bind,
             pass_uniforms,
             pass_binds,
+            last_cascades: vec![
+                ShadowCascade {
+                    view_proj: [[0.0; 4]; 4],
+                    split_far: 0.0,
+                    texel_world: 0.0,
+                    depth_range: 0.0,
+                    blend_start: 0.0,
+                };
+                cascades as usize
+            ],
+            valid_mask: 0,
             texture_bytes,
             buffer_bytes,
         }
@@ -667,6 +682,27 @@ impl ShadowMap {
         self.write_uniform(gpu, params, frame)
     }
 
+    /// Máscara de cascatas CSM atualizadas em movimento para caber no orçamento de 16 ms:
+    /// mantém a cascata próxima sempre fresca e alterna as distantes por quadro.
+    #[must_use]
+    pub const fn motion_cascade_mask(frame_index: u32, cascades: u32, economy_level: u8) -> u32 {
+        if cascades == 0 {
+            return 0;
+        }
+        if cascades == 1 {
+            return 1;
+        }
+        if cascades == 2 {
+            return 0b11;
+        }
+        if economy_level == 0 {
+            let far = 2 + (frame_index % (cascades - 2));
+            return 0b0011 | (1_u32 << far);
+        }
+        let far = 1 + (frame_index % (cascades - 1));
+        0b0001 | (1_u32 << far)
+    }
+
     /// Como [`Self::render`], pulando grupos cujo material é transparente (`transparent[mat] == true`)
     /// para que o sol atravessando vidros ilumine o interior, preservando caixilhos opacos.
     #[allow(clippy::too_many_arguments)]
@@ -680,15 +716,50 @@ impl ShadowMap {
         entities: &[UploadedEntity],
         transparent: &[bool],
     ) -> u32 {
-        if !self.write_uniform(gpu, params, frame) {
-            return 0;
-        }
-        let Some(frame) = frame else {
+        self.render_with_materials_masked(gpu, encoder, pipelines, params, frame, entities, transparent, u32::MAX)
+    }
+
+    /// Como [`Self::render_with_materials`], mas rasteriza apenas as cascatas habilitadas em
+    /// `cascade_mask` (e reutiliza as matrizes/profundidades anteriores das cascatas não marcadas).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_materials_masked(
+        &mut self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        pipelines: &RasterPipelines,
+        params: ShadowParams,
+        frame: Option<&ShadowFrame>,
+        entities: &[UploadedEntity],
+        transparent: &[bool],
+        cascade_mask: u32,
+    ) -> u32 {
+        let Some(frame) = frame.filter(|frame| frame.cascades.len() == self.cascades as usize) else {
+            self.valid_mask = 0;
+            let _ = self.write_uniform(gpu, params, None);
             return 0;
         };
 
-        let mut draws = 0;
+        let mut effective = Vec::with_capacity(self.cascades as usize);
+        let mut update_indices = Vec::with_capacity(self.cascades as usize);
         for (index, cascade) in frame.cascades.iter().enumerate() {
+            let bit = 1_u32 << index;
+            if (cascade_mask & bit) != 0 || (self.valid_mask & bit) == 0 {
+                self.last_cascades[index] = *cascade;
+                self.valid_mask |= bit;
+                effective.push(*cascade);
+                update_indices.push(index);
+            } else {
+                effective.push(self.last_cascades[index]);
+            }
+        }
+        let merged = ShadowFrame { cascades: effective };
+        if !self.write_uniform(gpu, params, Some(&merged)) {
+            return 0;
+        }
+
+        let mut draws = 0;
+        for index in update_indices {
+            let cascade = &merged.cascades[index];
             let pass_uniform = ShadowPassUniform::for_cascade(cascade);
             gpu.queue.write_buffer(&self.pass_uniforms[index], 0, bytemuck::bytes_of(&pass_uniform));
             let light_frustum = Frustum::from_view_projection(&Mat4::from_cols_array(flatten(cascade.view_proj)));
@@ -874,5 +945,19 @@ mod tests {
         // Um `depth_range` degenerado não vira NaN (o bias constante fica 0).
         let degenerate = ShadowCascade { depth_range: 0.0, ..cascade };
         assert_eq!(ShadowPassUniform::for_cascade(&degenerate).bias, [0.0, 1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn mascara_de_cascatas_em_movimento_mantem_proxima_e_alterna_distantes() {
+        assert_eq!(ShadowMap::motion_cascade_mask(0, 1, 0), 0b1);
+        assert_eq!(ShadowMap::motion_cascade_mask(0, 2, 1), 0b11);
+        // Nível 0 (4 cascatas): 0 e 1 sempre ativas; 2 e 3 alternam.
+        assert_eq!(ShadowMap::motion_cascade_mask(0, 4, 0), 0b0111);
+        assert_eq!(ShadowMap::motion_cascade_mask(1, 4, 0), 0b1011);
+        // Nível 1+ (4 cascatas): 0 sempre ativa; 1, 2, 3 rodam 1 por quadro.
+        assert_eq!(ShadowMap::motion_cascade_mask(0, 4, 1), 0b0011);
+        assert_eq!(ShadowMap::motion_cascade_mask(1, 4, 1), 0b0101);
+        assert_eq!(ShadowMap::motion_cascade_mask(2, 4, 1), 0b1001);
+        assert_eq!(ShadowMap::motion_cascade_mask(3, 4, 1), 0b0011);
     }
 }

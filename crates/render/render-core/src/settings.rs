@@ -1054,6 +1054,15 @@ impl TextureQuality {
     }
 }
 
+/// Modo de movimento da prévia (`grainy` = nitidez 100 % com ruído progressivo; `smooth` = escala reduzida + filtro).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MotionMode {
+    #[default]
+    Grainy,
+    Smooth,
+}
+
 /// Raio de fábrica do chanfro de arestas (ficha W69), em mm: ao ligar o efeito sem passar raio.
 // spec: ficha W69 §Configuração — padrão de 5 mm para o chanfro fino de móvel/parede.
 pub const EDGES_RADIUS_MM_DEFAULT: f64 = 5.0;
@@ -1211,6 +1220,9 @@ pub struct Quality {
     /// quando o componente opcional estiver instalado (fallback silencioso se ausente).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_denoise: Option<bool>,
+    /// Modo de movimento da prévia (`grainy` padrão = nitidez total, `smooth` = suavizado em movimento).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion_mode: Option<MotionMode>,
 }
 
 impl Default for Quality {
@@ -1229,6 +1241,7 @@ impl Default for Quality {
             moving_render_scale: None,
             sharpness: None,
             ai_denoise: None,
+            motion_mode: None,
         }
     }
 }
@@ -1313,6 +1326,12 @@ impl Quality {
     #[must_use]
     pub fn ai_denoise_enabled(&self) -> bool {
         self.ai_denoise.unwrap_or(true)
+    }
+
+    /// Modo de movimento efetivo da prévia (`Grainy` por padrão).
+    #[must_use]
+    pub fn motion_mode(&self) -> MotionMode {
+        self.motion_mode.unwrap_or(MotionMode::Grainy)
     }
 }
 
@@ -2065,5 +2084,27 @@ mod tests {
         assert!(!off.quality.ai_denoise_enabled());
         assert_eq!(off.validate(), Vec::new());
         assert_ne!(off.settings_hash(), LEGACY_HASH);
+    }
+
+    #[test]
+    fn motion_mode_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.quality.motion_mode, None);
+        assert_eq!(settings.quality.motion_mode(), MotionMode::Grainy);
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        assert!(!settings.to_canonical_string().contains("\"motionMode\""));
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["quality"]["motionMode"] = serde_json::json!("smooth");
+        let smooth = RenderSettings::from_json_str(&value.to_string()).expect("motionMode smooth");
+        assert_eq!(smooth.quality.motion_mode, Some(MotionMode::Smooth));
+        assert_eq!(smooth.quality.motion_mode(), MotionMode::Smooth);
+        assert_eq!(smooth.validate(), Vec::new());
+        assert_ne!(smooth.settings_hash(), LEGACY_HASH);
+
+        value["quality"]["motionMode"] = serde_json::json!("grainy");
+        let grainy = RenderSettings::from_json_str(&value.to_string()).expect("motionMode grainy");
+        assert_eq!(grainy.quality.motion_mode, Some(MotionMode::Grainy));
+        assert_eq!(grainy.quality.motion_mode(), MotionMode::Grainy);
     }
 }

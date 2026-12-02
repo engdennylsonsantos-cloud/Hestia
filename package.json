@@ -37,6 +37,7 @@
     "test:perf": "vitest run --config vitest.perf.config.ts",
     "bench:interacao": "vite-node scripts/bench-interacao.mts",
     "perf:browser": "node tests/e2e/perf-browser.mjs",
+    "test:render-ui": "node tests/e2e/render-progressivo-ui.mjs",
     "medir:gpu": "node scripts/medir-gpu-memoria.mjs",
     "build:wasm": "node scripts/build-wasm.mjs",
     "wasm:check": "node scripts/verificar-wasm.mjs",

@@ -16,7 +16,8 @@ import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
 import { cameraInicial } from '../camera/orbit.ts';
 import type { Relogio } from '../supervisor.ts';
 import { CacheDeCena, chaveDaCena, reutilizarCena } from './cacheCena.ts';
-import { chaveDeVisibilidade, estadoDaVistaDeRender, montarCenaDoProjeto } from './cenaHost.ts';
+import { chaveDeVisibilidade, estadoDaVistaDeRender, montarCenaDoProjeto, montarCenaDoProjetoAsync } from './cenaHost.ts';
+import { cederThread } from './fatiaTempo.ts';
 import { diag } from './diagRender.ts';
 import { PreAquecimento, type FasePreAquecimento, type JanelaDeSaida, type SupervisorAquecivel } from './preAquecimento.ts';
 import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
@@ -62,6 +63,7 @@ export interface OpcoesAberturaQuente {
 export class AberturaQuente {
   private readonly cache = new CacheDeCena();
   private preaquecimento: PreAquecimento | null = null;
+  private preAquecimentoToken = 0;
   private preCodificada: { projeto: Project; chave: string; bytes: number } | null = null;
   private readonly opcoes: OpcoesAberturaQuente;
 
@@ -96,6 +98,7 @@ export class AberturaQuente {
   }
 
   aoAbrirView(): void {
+    this.preAquecimentoToken += 1;
     this.preaquecimento?.aoAbrirView();
   }
 
@@ -104,11 +107,13 @@ export class AberturaQuente {
   }
 
   encerrar(): void {
+    this.preAquecimentoToken += 1;
     this.preaquecimento?.encerrar();
   }
 
   /** Teardown (logout/teste): solta o sidecar e esquece a cena. */
   descartar(): void {
+    this.preAquecimentoToken += 1;
     this.preaquecimento?.encerrar();
     this.preaquecimento = null;
     this.preCodificada = null;
@@ -122,14 +127,20 @@ export class AberturaQuente {
       || (this.preCodificada !== null && this.preCodificada.projeto === projeto && this.preCodificada.chave === chave);
   }
 
-  /** A cena cacheada (pré-aquecida), ou monta na hora e guarda. Câmera/revisão/`projectId` vêm da abertura. */
-  cenaDaAbertura(projeto: Project, opcoes: { camera: RenderCamera; revision: number; projectId: string }): SceneSnapshot {
+  /** Devolve a cena já cacheada para reutilização imediata (`< 2 ms`), ou `null` sem cache. */
+  cenaEmCache(projeto: Project, opcoes: { camera: RenderCamera; revision: number; projectId: string }): SceneSnapshot | null {
     const chave = this.chaveAtual();
     const cacheada = this.cache.obter(projeto, chave);
-    if (cacheada) {
-      diag('abertura: cena do cache (pré-aquecida)');
-      return reutilizarCena(cacheada, opcoes);
-    }
+    if (!cacheada) return null;
+    diag('abertura: cena do cache (pré-aquecida)');
+    return reutilizarCena(cacheada, opcoes);
+  }
+
+  /** A cena cacheada (pré-aquecida), ou monta na hora e guarda. Câmera/revisão/`projectId` vêm da abertura. */
+  cenaDaAbertura(projeto: Project, opcoes: { camera: RenderCamera; revision: number; projectId: string }): SceneSnapshot {
+    const cacheada = this.cenaEmCache(projeto, opcoes);
+    if (cacheada) return cacheada;
+    const chave = this.chaveAtual();
     const cena = montarCenaDoProjeto(projeto, opcoes);
     this.cache.guardar(projeto, chave, cena);
     return cena;
@@ -140,16 +151,31 @@ export class AberturaQuente {
     this.cache.guardar(projeto, chave, cena);
   }
 
-  /** Trabalho do ocioso: monta a cena do projeto e deixa as texturas prontas, sem publicar nada. */
+  /** Trabalho do ocioso: monta a cena em fatias `<= 6 ms` sem travar a interface (0.2.8 B3). */
   private aquecerCena(): void {
-    if (this.opcoes.viewAberta()) return;
+    const token = ++this.preAquecimentoToken;
+    void this.aquecerCenaAsync(token);
+  }
+
+  private async aquecerCenaAsync(token: number): Promise<void> {
+    if (this.opcoes.viewAberta() || this.preAquecimentoToken !== token) return;
     const projeto = editor.project;
     const chave = this.chaveAtual();
     if (this.cache.obter(projeto, chave)) return;
     try {
-      const cena = montarCenaDoProjeto(projeto, { camera: cameraInicial(null), revision: 1, projectId: projectIdDoProjeto(projeto) });
+      await cederThread();
+      const cancelado = (): boolean =>
+        this.opcoes.viewAberta() || this.preAquecimentoToken !== token || editor.project !== projeto;
+      const cena = await montarCenaDoProjetoAsync(
+        projeto,
+        { camera: cameraInicial(null), revision: 1, projectId: projectIdDoProjeto(projeto) },
+        { cancelado },
+      );
+      if (!cena || cancelado()) return;
       this.cache.guardar(projeto, chave, cena);
-      // Pré-codifica em segundo plano o empacotamento binário para eliminar custo na abertura.
+      // Pré-codifica em segundo plano o empacotamento binário após ceder a thread.
+      await cederThread();
+      if (cancelado()) return;
       try {
         const pacote = encodeSceneSnapshotBinary(cena);
         const bytes = pacote.frames.reduce((acc, f) => acc + f.byteLength, 0);

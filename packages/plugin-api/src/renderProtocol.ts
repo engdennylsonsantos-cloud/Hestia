@@ -254,6 +254,8 @@ export interface RenderAtmosphere {
 export interface VolumetricSettings { enabled: boolean; intensity: number }
 /** Nível máximo do refino progressivo em repouso (G-repouso / G-pathtrace). */
 export type IdleRefinementMaxLevel = 'preview' | 'high' | 'capture' | 'pathtrace';
+/** Modo de visualização em movimento (0.2.8): 'grainy' = nitidez total, 'smooth' = escala reduzida + filtro. */
+export type RenderMotionMode = 'grainy' | 'smooth';
 /** Refino em repouso (G-repouso): aditivo; ausente = ligado até `capture`. */
 export interface IdleRefinementSettings { enabled: boolean; maxLevel: IdleRefinementMaxLevel }
 export interface RenderQualitySettings {
@@ -263,6 +265,8 @@ export interface RenderQualitySettings {
   idleRefinement?: IdleRefinementSettings;
   /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
   movingRenderScale?: number;
+  /** Modo de movimento (0.2.8): ausente = `'grainy'` (nitidez nativa; `'smooth'` usa escala reduzida + filtro). */
+  motionMode?: RenderMotionMode;
   /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
   aiDenoise?: boolean;
 }

@@ -1037,6 +1037,11 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
     // W49: com movimento rápido (time-lapse) o rodízio cai para 1/4 dos texels por quadro.
     let stride = max(live.params.w, 1u);
     let due = (slot % stride) == (live.params.x % stride);
+    if (reset && !due) {
+        textureStore(radiance_out, coord, vec4<f32>(0.0));
+        textureStore(transmittance_out, coord, vec4<f32>(1.0, 0.0, 0.0, 0.0));
+        return;
+    }
     if (has_history && !due) {
         let h = live_history(prev_uv);
         textureStore(radiance_out, coord, h[0]);

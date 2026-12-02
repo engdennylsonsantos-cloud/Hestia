@@ -10,11 +10,13 @@ import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
+  DEFAULT_RENDER_MOTION_MODE,
   DEFAULT_RENDER_SESSION_QUALITY,
   DEFAULT_RENDER_SHARPNESS,
   RENDER_EDGES_LIMITS,
   RENDER_IDLE_REFINEMENT_LEVELS,
   RENDER_MAX_FPS,
+  RENDER_MOTION_MODES,
   RENDER_MOVING_SCALE_LIMITS,
   RENDER_PREVIEW_PRESETS,
   RENDER_SHARPNESS_LIMITS,
@@ -24,6 +26,7 @@ import {
   type RenderIdleRefinementLevel,
   type RenderIdleRefinementSettings,
   type RenderMaxFps,
+  type RenderMotionMode,
   type RenderPreviewPreset,
   type RenderSharpnessSettings,
 } from '@hestia/model';
@@ -58,6 +61,15 @@ const IDLE_LEVEL_KEYS: Record<RenderIdleRefinementLevel, keyof Dict> = {
   pathtrace: 'render.quality.idleRefinement.level.pathtrace',
 };
 const SCALE_LABELS: Record<RenderPreviewScale, string> = { 50: '50 %', 75: '75 %', 100: '100 %' };
+const MOTION_MODE_KEYS: Record<RenderMotionMode, keyof Dict> = {
+  grainy: 'render.quality.motionMode.grainy',
+  smooth: 'render.quality.motionMode.smooth',
+};
+
+export const motionModeOptions = (): Array<Choice<RenderMotionMode>> => {
+  const lang = useI18n.getState().lang;
+  return RENDER_MOTION_MODES.map((mode) => ({ value: mode, label: t(lang, MOTION_MODE_KEYS[mode]), disabled: false }));
+};
 
 export const idleRefinementLevelOptions = (): Array<Choice<RenderIdleRefinementLevel>> => {
   const lang = useI18n.getState().lang;
@@ -98,6 +110,8 @@ export interface QualitySectionProps {
   edges: RenderEdgesSettings;
   /** Refino em repouso (G-repouso): campo de projeto com padrão ligado até captura. */
   idleRefinement: RenderIdleRefinementSettings;
+  /** Modo de visualização em movimento (0.2.8): `'grainy'` padrão ou `'smooth'`. */
+  motionMode?: RenderMotionMode;
   /** Escala interna de render em movimento (`50..=100 %`; padrão `67 %`, `G-upscale`). */
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76): campo de projeto, default ligado com força 0,4. */
@@ -121,6 +135,7 @@ export const QualitySection = memo(function QualitySection({
   advanced,
   edges,
   idleRefinement,
+  motionMode,
   movingRenderScale,
   sharpness,
   aiDenoise,
@@ -133,6 +148,7 @@ export const QualitySection = memo(function QualitySection({
   onPreview,
 }: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
+  const effectiveMotionMode = motionMode ?? DEFAULT_RENDER_MOTION_MODE;
   const effectiveMovingScale = movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct;
   const aiInstalled = Boolean(aiDenoiseInstalled);
   const aiChecked = aiInstalled && (aiDenoise ?? true);
@@ -224,6 +240,18 @@ export const QualitySection = memo(function QualitySection({
         onReset={() =>
           onCommit({ quality: { edges: { radiusMm: DEFAULT_RENDER_EDGES.radiusMm } } }, 'render.undo.resetEdgesRadius')
         }
+      />
+      <SelectField
+        id="rp-motion-mode"
+        label={tr('render.quality.motionMode')}
+        scope="project"
+        value={effectiveMotionMode}
+        options={motionModeOptions()}
+        hint={tr('render.quality.motionMode.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(value) => onCommit({ quality: { motionMode: value } }, 'render.undo.motionMode')}
+        onReset={() => onCommit({ quality: { motionMode: DEFAULT_RENDER_MOTION_MODE } }, 'render.undo.motionMode')}
       />
       <DecimalField
         id="rp-moving-render-scale"

@@ -11,7 +11,7 @@
  * (`UI §1.6`): só classes `rv-*` da folha.
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { fmtNum, t, useI18n, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import type { RenderNavMode } from '../../render/session/types.ts';
 
@@ -144,7 +144,7 @@ export interface RenderHudProps {
   capturaBloqueada?: string | null;
 }
 
-export function RenderHud(props: RenderHudProps): ReactElement {
+export const RenderHud = memo(function RenderHud(props: RenderHudProps): ReactElement {
   const {
     modo,
     fps,
@@ -240,4 +240,4 @@ export function RenderHud(props: RenderHudProps): ReactElement {
       </div>
     </>
   );
-}
+});

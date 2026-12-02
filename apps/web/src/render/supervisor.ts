@@ -167,6 +167,7 @@ export class SupervisorRender {
   /** A2: teardown em curso; `iniciar()` espera para não cair em `sem_conexao` sem retry. */
   private encerramento: Promise<void> | null = null;
   private concluirEncerramento: (() => void) | null = null;
+  private inicioEmCurso: Promise<void> | null = null;
   private crashes: number[] = [];
   private ultimoErro: string | null = null;
   /** Identifica cada tentativa de conexão; uma queda só pode ser tratada uma vez por tentativa. */
@@ -219,6 +220,10 @@ export class SupervisorRender {
     if (this.estadoAtual.fase === 'encerrando' && this.encerramento) {
       await this.encerramento;
     }
+    if ((this.estadoAtual.fase === 'iniciando' || this.estadoAtual.fase === 'conectando') && this.inicioEmCurso) {
+      await this.inicioEmCurso;
+      return;
+    }
     if (this.estadoAtual.fase === 'iniciando' || this.estadoAtual.fase === 'conectando' || this.estadoAtual.fase === 'pronta' || this.estadoAtual.fase === 'reconectando' || this.estadoAtual.fase === 'encerrando') {
       return;
     }
@@ -226,7 +231,16 @@ export class SupervisorRender {
       this.crashes = [];
       this.definir({ diagnostico: null, tentativa: 0, proximaTentativaMs: null });
     }
-    await this.executarInicio();
+    await this.iniciarComReserva();
+  }
+
+  private iniciarComReserva(): Promise<void> {
+    if (!this.inicioEmCurso) {
+      this.inicioEmCurso = this.executarInicio().finally(() => {
+        this.inicioEmCurso = null;
+      });
+    }
+    return this.inicioEmCurso;
   }
 
   /** Fecha a view: quando a última referência sai, manda `bye` e encerra o processo. */
@@ -245,7 +259,7 @@ export class SupervisorRender {
     if (this.estadoAtual.fase !== 'falha') return;
     this.crashes = [];
     this.definir({ fase: 'parada', tentativa: 0, proximaTentativaMs: null, diagnostico: null });
-    await this.executarInicio();
+    await this.iniciarComReserva();
   }
 
   /** Envia uma mensagem de protocolo; exige conexão pronta. */

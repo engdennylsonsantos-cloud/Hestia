@@ -1,5 +1,5 @@
 /**
- * Testes do medidor e do agendador do HUD (F1.14) — fps medido, janela de 1 s e ≤10 Hz.
+ * Testes do medidor e do agendador do HUD (F1.14 / 0.2.8 B2) — fps medido, janela de 1 s e ≤ 4 Hz.
  * Sem DOM e sem espera real: o agendador é injetado e `tick()` é chamado pelo teste.
  */
 
@@ -70,7 +70,7 @@ describe('MedidorFps', () => {
 });
 
 describe('AgendadorHud', () => {
-  it('atualiza a cada 100 ms — no máximo 10 Hz — e não por frame', () => {
+  it('atualiza a cada 250 ms — no máximo 4 Hz — e não por frame', () => {
     const agenda = agendaHud();
     let fps = 0;
     const aoAtualizar = vi.fn();
@@ -149,7 +149,7 @@ describe('AgendadorHud', () => {
     agendador.parar();
   });
 
-  it('publica o intervalo padrão do HUD', () => {
-    expect(INTERVALO_HUD_MS).toBe(100);
+  it('publica o intervalo padrão do HUD (≤ 4 Hz)', () => {
+    expect(INTERVALO_HUD_MS).toBe(250);
   });
 });

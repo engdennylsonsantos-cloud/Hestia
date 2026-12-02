@@ -159,6 +159,9 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       }
     }
   }
+  if (q.motionMode !== undefined) {
+    oneOf('quality.motionMode', q.motionMode, ['grainy', 'smooth'], out);
+  }
 
   const sh = s.shadows;
   if (!isObj(sh)) return [...out, issue('invalid_settings', 'shadows', 'shadows ausente')];

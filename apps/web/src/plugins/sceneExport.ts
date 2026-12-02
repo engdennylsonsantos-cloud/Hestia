@@ -20,6 +20,7 @@ import type { SceneTexture } from '@hestia/plugin-api';
 import { ACABAMENTOS_PROCEDURAIS, APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@hestia/render';
 import type { TexturasCatalogo } from '@hestia/io';
 import type { AvisoTextura } from '../render/integracao/avisosTextura.ts';
+import { FatiadorTempo, type ControleFatiaTempo } from '../render/integracao/fatiaTempo.ts';
 import { texturaProceduralDoMaterial, texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { avisarSobreposicao, glossDoContrato, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
@@ -80,12 +81,16 @@ interface Acumulado {
  * blocos vem do modelo, `sceneBlocos.ts`) e a caixa de picking das cortinas (`semRealce`; vale a geometria das instâncias).
  * Matriz com determinante negativo (pai espelhado) inverte o enrolamento dos triângulos: a posição já está no mundo.
  */
-export function extractElementMeshes(
+interface ExtratorContribs {
+  contribsPorId: Map<string, ContribExtracao[]>;
+  construirUma(id: string, contribs: ContribExtracao[], cache?: CacheExtracaoCena): SceneMesh;
+}
+
+function prepararExtracaoMalhas(
   root: THREE.Object3D,
-  materialIdOf: (id: string) => string | null = () => null,
+  materialIdOf: (id: string) => string | null,
   materialIdsValidos?: ReadonlySet<string>,
-  cache?: CacheExtracaoCena,
-): Map<string, SceneMesh> {
+): ExtratorContribs {
   root.updateMatrixWorld(true);
   const v = new THREE.Vector3();
   const instancia = new THREE.Matrix4();
@@ -168,17 +173,11 @@ export function extractElementMeshes(
     }
   });
 
-  const out = new Map<string, SceneMesh>();
-  const ativos = new Set<string>();
-  for (const [id, contribs] of contribsPorId) {
-    ativos.add(id);
+  const construirUma = (id: string, contribs: ContribExtracao[], cache?: CacheExtracaoCena): SceneMesh => {
     const matPrincipal = materialIdOf(id);
     const chave = cache ? assinaturaContribsEntidade(matPrincipal, contribs) : '';
     const emCache = cache ? cache.obter(id, chave) : null;
-    if (emCache) {
-      out.set(id, emCache);
-      continue;
-    }
+    if (emCache) return emCache;
     const a: Acumulado = { pos: [], uvs: [], temUv: true, remap: new Map(), segs: new Map() };
     for (const c of contribs) adicionar(a, c.chaveMat, c.origem, c.mesh, c.matrix, c.desde, c.quantos);
     const idx: number[] = [];
@@ -189,7 +188,46 @@ export function extractElementMeshes(
     }
     const built = malhaDoContrato(a.pos, idx, matPrincipal, grupos, a.temUv ? a.uvs : undefined);
     if (cache) cache.definir(id, chave, built);
-    out.set(id, built);
+    return built;
+  };
+
+  return { contribsPorId, construirUma };
+}
+
+export function extractElementMeshes(
+  root: THREE.Object3D,
+  materialIdOf: (id: string) => string | null = () => null,
+  materialIdsValidos?: ReadonlySet<string>,
+  cache?: CacheExtracaoCena,
+): Map<string, SceneMesh> {
+  const { contribsPorId, construirUma } = prepararExtracaoMalhas(root, materialIdOf, materialIdsValidos);
+  const out = new Map<string, SceneMesh>();
+  const ativos = new Set<string>();
+  for (const [id, contribs] of contribsPorId) {
+    ativos.add(id);
+    out.set(id, construirUma(id, contribs, cache));
+  }
+  cache?.podar(ativos);
+  return out;
+}
+
+/** Variante cooperativa de `extractElementMeshes` em fatias `<= 6 ms` (0.2.8 B3). */
+export async function extractElementMeshesAsync(
+  root: THREE.Object3D,
+  materialIdOf: (id: string) => string | null = () => null,
+  materialIdsValidos?: ReadonlySet<string>,
+  cache?: CacheExtracaoCena,
+  ctrl: ControleFatiaTempo = {},
+): Promise<Map<string, SceneMesh> | null> {
+  const fatiador = new FatiadorTempo(ctrl);
+  if (ctrl.cancelado?.()) return null;
+  const { contribsPorId, construirUma } = prepararExtracaoMalhas(root, materialIdOf, materialIdsValidos);
+  const out = new Map<string, SceneMesh>();
+  const ativos = new Set<string>();
+  for (const [id, contribs] of contribsPorId) {
+    if (!(await fatiador.cederSePreciso(ctrl.cancelado))) return null;
+    ativos.add(id);
+    out.set(id, construirUma(id, contribs, cache));
   }
   cache?.podar(ativos);
   return out;
@@ -281,33 +319,32 @@ export interface SceneContentComLuzes extends SceneContent {
  * // units-ok: comentario tecnico sobre unidade do contrato de cena
  * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
  */
-export function buildSceneContent(
-  project: Project,
-  root: THREE.Object3D | null,
-  texturas: TexturasDaCena = { catalogo: null, base: '' },
-  blocos: OpcoesBlocos | false = {},
-  sobreposicoes: OpcoesSobreposicoes = {},
-  visibilidade?: EstadoDaVista,
-  cacheExtracao?: CacheExtracaoCena,
-): SceneContentComLuzes {
+function prepararMateriaisPrincipais(project: Project): {
+  materialPrincipal: Map<string, string | null>;
+  materiaisValidos: Set<string>;
+} {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
     materialPrincipal.set(e.id, materialIdsOf(project, e)[0] ?? null);
   }
-  // Os componentes da biblioteca desenham com os ids de `MATERIAIS_DE_COMPONENTE` (acabamentos e as cinco bases), que não
-  // estão em `project.materials`: sem eles no conjunto válido o grupo cairia no material principal (null). O `SceneMaterial`
-  // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto.
   const materiaisValidos = new Set([...Object.keys(project.materials), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
-  const meshes = root
-    ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
-    : new Map<string, SceneMesh>();
+  return { materialPrincipal, materiaisValidos };
+}
+
+function criarAcumuladorConteudo(
+  project: Project,
+  texturas: TexturasDaCena,
+  sobreposicoes: OpcoesSobreposicoes,
+  visibilidade: EstadoDaVista | undefined,
+  meshes: Map<string, SceneMesh>,
+  blocos: OpcoesBlocos | false,
+) {
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
   // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).
   const procedurais = texturas.procedurais ?? true;
-  // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
-  // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
+  // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`).
   const ctx: ContextoMaterial = {
     materiais: project.materials,
     componentes: MATERIAIS_DE_COMPONENTE,
@@ -322,35 +359,29 @@ export function buildSceneContent(
   const guardar = (r: MaterialResolvido | null): void => {
     if (!r) return;
     materiais.set(r.id, r.scene);
-    // A `SceneTexture` procedural nasce aqui, provisória (`proc:<receita>@<versão>`): o armazém grava o PNG e troca
-    // `uri`/`hash` pelos bytes antes do sidecar.
     const procedural = procedurais ? texturaProceduralDoMaterial(r.material) : null;
     if (procedural) sceneTextures.set(procedural.id, procedural);
   };
 
-  // B4.4 — sobreposições por instância dos componentes da biblioteca. A geometria vem da cena 3D viva; aqui só os
-  // `groups` do elemento são remapeados para o id da variante (`<id>~<chave>`), como o `sceneBlocos.ts` faz nos blocos.
-  // Sem sobreposição os grupos continuam idênticos e a malha (mesmo objeto/hash) é a compartilhada.
   const variantesDeComponente = new Map<string, { materialId: string; instancia: SobreposicoesDe }>();
   const difusoresEmissivos = new Map<string, { baseId: string; color: string; intensity: number }>();
-  for (const [id, malha] of [...meshes]) {
+
+  const remaparComponente = (id: string, malha: SceneMesh): void => {
     const el = project.elements[id];
-    if (!isComponent(el)) continue;
-    // A5: componente oculto na vista não gera material de variante (a entidade não entra na cena).
-    if (!blocoVisivel(el, visibilidade)) continue;
+    if (!isComponent(el)) return;
+    if (!blocoVisivel(el, visibilidade)) return;
     const fam = familiaDoComponente(project, el);
     const luzCena = fam?.luz && luzDaInstanciaAcesa(el) ? luzDaInstancia(el, fam) : null;
     const dimmer = dimmerDaLuzDaInstancia(el);
     const brilhoDifusor = luzCena?.visibleLamp === true && dimmer > 0 ? Math.round(18 * dimmer * 100) / 100 : 0;
     const corDifusor = luzCena?.diffuserColor ?? luzCena?.color ?? '#ffffff';
     const instancia = el.sobreposicoes;
-    if (!instancia && !(brilhoDifusor > 0)) continue;
+    if (!instancia && !(brilhoDifusor > 0)) return;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
     if (instancia) {
       for (const slot of Object.keys(instancia).sort()) {
         const a = parseSlot(slot);
         if (a?.tipo === 'componente' && gruposDoElemento.has(a.materialId)) continue;
-        // Slot órfão (material que não está mais nos grupos da família/instância): sem sobreposição + aviso único.
         avisarSobreposicao({ codigo: 'sobreposicao_orfa', materialId: a?.tipo === 'componente' ? a.materialId : slot, detalhe: `sobreposição ${slot} não existe no componente ${id}` }, sobreposicoes.aviso);
       }
     }
@@ -386,17 +417,15 @@ export function buildSceneContent(
         hash: meshHashOf({ positions: malha.positions, indices: malha.indices, groups: grupos, ...(malha.uvs ? { uvs: malha.uvs } : {}) }),
       });
     }
-  }
+  };
 
   const entities: SceneEntity[] = [];
-  for (const el of Object.values(project.elements)) {
+  const adicionarEntidade = (el: Project['elements'][string]): void => {
     const e = el as unknown as Typed;
-    if (e.kind === 'furniture') continue; // blocos: entidades por instância, abaixo
-    // A5: componente da biblioteca com a mesma visibilidade do 3D (`buildComponentSolids` desenha na categoria genérica).
-    // Oculto ⇒ não vira entidade (o `diffScene` manda `entity.remove`; reexibir manda `entity.add`).
-    if (isComponent(el) && !blocoVisivel(el, visibilidade)) continue;
+    if (e.kind === 'furniture') return;
+    if (isComponent(el) && !blocoVisivel(el, visibilidade)) return;
     const mesh = meshes.get(e.id) ?? null;
-    if (!mesh && e.kind === 'room') continue; // ambientes são anotação, não sólido
+    if (!mesh && e.kind === 'room') return;
     const mats = materialIdsOf(project, e);
     entities.push({
       id: e.id,
@@ -408,71 +437,122 @@ export function buildSceneContent(
       mesh,
       visible: true,
     });
-  }
-  for (const m of Object.values(project.materials)) {
-    // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto).
-    const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
-    if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
-    guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: m.id }));
-  }
-  // Componentes da biblioteca (móveis prontos): o 3D desenha com `MATERIAIS_DE_COMPONENTE` (as cinco bases por papel e o
-  // catálogo de acabamentos), ids que não existem em `project.materials`. O material do projeto vence quando o id coincide
-  // (`materialNoProjeto`); o contrato recebe um `SceneMaterial` por id.
-  const componentesUsados = new Set<string>();
-  for (const e of entities) {
-    for (const g of e.mesh?.groups ?? []) {
-      const id = g.materialId;
-      if (id && !materiais.has(id) && MATERIAIS_DE_COMPONENTE[id]) componentesUsados.add(id);
+  };
+
+  const coletarMateriais = (): void => {
+    for (const m of Object.values(project.materials)) {
+      const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
+      if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
+      guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: m.id }));
     }
+    const componentesUsados = new Set<string>();
+    for (const e of entities) {
+      for (const g of e.mesh?.groups ?? []) {
+        const id = g.materialId;
+        if (id && !materiais.has(id) && MATERIAIS_DE_COMPONENTE[id]) componentesUsados.add(id);
+      }
+    }
+    for (const id of [...componentesUsados].sort()) {
+      const m = MATERIAIS_DE_COMPONENTE[id]!;
+      const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
+      if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
+      guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
+    }
+    for (const [id, v] of [...variantesDeComponente].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const r = resolverMaterial(ctx, { tipo: 'componente', materialId: v.materialId, instancia: v.instancia }, slotDeComponente(v.materialId));
+      if (r && r.id === id) guardar(r);
+    }
+    for (const [id, d] of [...difusoresEmissivos].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const base =
+        materiais.get(d.baseId) ??
+        resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId })?.scene ??
+        resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId })?.scene;
+      const sceneMat: SceneMaterial = {
+        ...(base ?? { id, name: id, color: d.color, gloss: 0.3, opacity: 1 }),
+        id,
+        color: d.color,
+        opacity: 1,
+        alphaMode: 'opaque',
+        emissive: { color: d.color, intensity: d.intensity },
+      };
+      materiais.set(id, sceneMat);
+    }
+    const variantes = new Set<string>();
+    for (const e of entities) for (const g of e.mesh?.groups ?? []) if (g.materialId?.includes('#')) variantes.add(g.materialId);
+    for (const id of [...variantes].sort()) {
+      if (materiais.has(id)) continue;
+      const i = id.lastIndexOf('#');
+      const materialId = id.slice(0, i);
+      if (!ctx.materiais[materialId] || !aparenciaDoTipo(id.slice(i + 1))) continue;
+      guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId, vidro: id.slice(i + 1) }));
+    }
+  };
+
+  const concluirBlocosELuzes = (): SceneContentComLuzes => {
+    const doBloco = blocosDaCena(project, ctx, blocos, visibilidade);
+    entities.push(...doBloco.entities);
+    for (const [id, m] of doBloco.materials) materiais.set(id, m);
+    for (const t of doBloco.textures) sceneTextures.set(t.id, t);
+    entities.sort((a, b) => (a.id < b.id ? -1 : 1));
+    const materials = [...materiais.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+    const textures = [...sceneTextures.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+    const lights = luzesDaCena(project, visibilidade, sobreposicoes.avisoDeLuz);
+    return { projectName: project.name, entities, materials, textures, ...(lights.length > 0 ? { lights } : {}) };
+  };
+
+  return { remaparComponente, adicionarEntidade, coletarMateriais, concluirBlocosELuzes };
+}
+
+export function buildSceneContent(
+  project: Project,
+  root: THREE.Object3D | null,
+  texturas: TexturasDaCena = { catalogo: null, base: '' },
+  blocos: OpcoesBlocos | false = {},
+  sobreposicoes: OpcoesSobreposicoes = {},
+  visibilidade?: EstadoDaVista,
+  cacheExtracao?: CacheExtracaoCena,
+): SceneContentComLuzes {
+  const { materialPrincipal, materiaisValidos } = prepararMateriaisPrincipais(project);
+  const meshes = root
+    ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
+    : new Map<string, SceneMesh>();
+  const ac = criarAcumuladorConteudo(project, texturas, sobreposicoes, visibilidade, meshes, blocos);
+  for (const [id, malha] of [...meshes]) ac.remaparComponente(id, malha);
+  for (const el of Object.values(project.elements)) ac.adicionarEntidade(el);
+  ac.coletarMateriais();
+  return ac.concluirBlocosELuzes();
+}
+
+/** Variante cooperativa de `buildSceneContent` em fatias `<= 6 ms` (0.2.8 B3). */
+export async function buildSceneContentAsync(
+  project: Project,
+  root: THREE.Object3D | null,
+  texturas: TexturasDaCena = { catalogo: null, base: '' },
+  blocos: OpcoesBlocos | false = {},
+  sobreposicoes: OpcoesSobreposicoes = {},
+  visibilidade?: EstadoDaVista,
+  cacheExtracao?: CacheExtracaoCena,
+  ctrl: ControleFatiaTempo = {},
+): Promise<SceneContentComLuzes | null> {
+  const fatiador = new FatiadorTempo(ctrl);
+  if (ctrl.cancelado?.()) return null;
+  const { materialPrincipal, materiaisValidos } = prepararMateriaisPrincipais(project);
+  const meshes = root
+    ? await extractElementMeshesAsync(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao, ctrl)
+    : new Map<string, SceneMesh>();
+  if (!meshes || ctrl.cancelado?.()) return null;
+  if (!(await fatiador.cederSePreciso(ctrl.cancelado))) return null;
+  const ac = criarAcumuladorConteudo(project, texturas, sobreposicoes, visibilidade, meshes, blocos);
+  for (const [id, malha] of [...meshes]) {
+    if (!(await fatiador.cederSePreciso(ctrl.cancelado))) return null;
+    ac.remaparComponente(id, malha);
   }
-  for (const id of [...componentesUsados].sort()) {
-    const m = MATERIAIS_DE_COMPONENTE[id]!;
-    const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
-    if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
-    guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
+  for (const el of Object.values(project.elements)) {
+    if (!(await fatiador.cederSePreciso(ctrl.cancelado))) return null;
+    ac.adicionarEntidade(el);
   }
-  // Materiais das variantes `~chave` (só as que algum grupo referencia): um por conteúdo, determinístico.
-  for (const [id, v] of [...variantesDeComponente].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const r = resolverMaterial(ctx, { tipo: 'componente', materialId: v.materialId, instancia: v.instancia }, slotDeComponente(v.materialId));
-    if (r && r.id === id) guardar(r);
-  }
-  // Difusores iluminados por luminárias com `lampadaVisivel: true` (`G-luminarias`).
-  for (const [id, d] of [...difusoresEmissivos].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const base =
-      materiais.get(d.baseId) ??
-      resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId })?.scene ??
-      resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId })?.scene;
-    const sceneMat: SceneMaterial = {
-      ...(base ?? { id, name: id, color: d.color, gloss: 0.3, opacity: 1 }),
-      id,
-      color: d.color,
-      opacity: 1,
-      alphaMode: 'opaque',
-      emissive: { color: d.color, intensity: d.intensity },
-    };
-    materiais.set(id, sceneMat);
-  }
-  // Variante de vidro tingido (`<base>#<tipo>`, gerada por `materialDoVidro`/`glassAppearance.ts`): o 3D desenha a cor e
-  // a opacidade do tipo; o contrato recebe o mesmo material sintetizado sobre o do projeto, uma vez por variante. Tipo
-  // desconhecido não chega aqui: `extractElementMeshes` o manda para o material base.
-  const variantes = new Set<string>();
-  for (const e of entities) for (const g of e.mesh?.groups ?? []) if (g.materialId?.includes('#')) variantes.add(g.materialId);
-  for (const id of [...variantes].sort()) {
-    if (materiais.has(id)) continue;
-    const i = id.lastIndexOf('#');
-    const materialId = id.slice(0, i);
-    if (!ctx.materiais[materialId] || !aparenciaDoTipo(id.slice(i + 1))) continue;
-    guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId, vidro: id.slice(i + 1) }));
-  }
-  const doBloco = blocosDaCena(project, ctx, blocos, visibilidade);
-  entities.push(...doBloco.entities);
-  for (const [id, m] of doBloco.materials) materiais.set(id, m);
-  for (const t of doBloco.textures) sceneTextures.set(t.id, t);
-  entities.sort((a, b) => (a.id < b.id ? -1 : 1));
-  const materials = [...materiais.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-  const textures = [...sceneTextures.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-  // Luzes das instâncias com bloco `luz` (L2b): mesma visibilidade da A5 das entidades; sem luminária o campo fica
-  // AUSENTE (a saída e o `sceneHash` são os de antes da 1.3, `CONTRATO-CENA §5.3`).
-  const lights = luzesDaCena(project, visibilidade, sobreposicoes.avisoDeLuz);
-  return { projectName: project.name, entities, materials, textures, ...(lights.length > 0 ? { lights } : {}) };
+  if (!(await fatiador.cederSePreciso(ctrl.cancelado))) return null;
+  ac.coletarMateriais();
+  if (!(await fatiador.cederSePreciso(ctrl.cancelado))) return null;
+  return ac.concluirBlocosELuzes();
 }

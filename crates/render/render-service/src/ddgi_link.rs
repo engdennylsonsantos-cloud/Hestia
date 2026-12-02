@@ -23,6 +23,8 @@ const DDGI_GRID_RECENTER_STEPS: f32 = 1.0;
 const DDGI_LIGHT_CHANGE_EPS: f32 = 0.04;
 // fonte: contagem de passes W37 (rodada 2) — converge 6 passadas completas antes de parar `settling` (~576 raios/sonda).
 const DDGI_MIN_SETTLED_PASSES: u32 = 6;
+// fonte: convergência DDGI em repouso 0.2.8 — 2 passadas completas com raios de captura (128) evitam congelar volume ruidoso de movimento.
+const DDGI_CAPTURE_RAY_WARM_PASSES: u32 = 2;
 
 /// Raios por sonda após o divisor do orçamento W60 (`1` mantém, `4` deixa ¼; nunca zero).
 #[must_use]
@@ -73,6 +75,8 @@ pub struct DdgiLink {
     cursor: u32,
     pass_progress: u32,
     full_passes_done: u32,
+    capture_ray_progress: u32,
+    capture_ray_passes_done: u32,
     last_camera_pos: Option<Vec3>,
     last_lighting_sig: Option<[f32; 6]>,
     fast_adapt_probes: u32,
@@ -90,6 +94,8 @@ impl DdgiLink {
             cursor: 0,
             pass_progress: 0,
             full_passes_done: 0,
+            capture_ray_progress: 0,
+            capture_ray_passes_done: 0,
             last_camera_pos: None,
             last_lighting_sig: None,
             fast_adapt_probes: 0,
@@ -131,7 +137,7 @@ impl DdgiLink {
     /// pode ser reutilizado diretamente no clique sem refazer `prepare_capture_gi` do zero.
     #[must_use]
     pub fn warm_for_capture(&self, info: &DdgiSceneLighting<'_>) -> bool {
-        if self.settling() || self.full_passes_done < DDGI_CAPTURE_PASSES {
+        if self.settling() || self.full_passes_done < DDGI_CAPTURE_PASSES || self.capture_ray_passes_done < DDGI_CAPTURE_RAY_WARM_PASSES {
             return false;
         }
         if self.scene_hash.as_ref() != Some(info.scene_hash) {
@@ -163,6 +169,8 @@ impl DdgiLink {
         self.cursor = 0;
         self.pass_progress = 0;
         self.full_passes_done = 0;
+        self.capture_ray_progress = 0;
+        self.capture_ray_passes_done = 0;
         self.fast_adapt_probes = 0;
     }
 
@@ -215,6 +223,13 @@ impl DdgiLink {
         if self.pass_progress >= total {
             self.full_passes_done = self.full_passes_done.saturating_add(self.pass_progress / total);
             self.pass_progress %= total;
+        }
+        if rays_per_probe >= DDGI_RAYS_CAPTURE {
+            self.capture_ray_progress += probe_count;
+            if self.capture_ray_progress >= total {
+                self.capture_ray_passes_done = self.capture_ray_passes_done.saturating_add(self.capture_ray_progress / total);
+                self.capture_ray_progress %= total;
+            }
         }
         self.frame_counter = self.frame_counter.wrapping_add(1);
 

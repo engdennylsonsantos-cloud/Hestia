@@ -11,23 +11,24 @@ use render_post::params::TAA_PROGRESSIVE_BB_SIGMA;
 
 use crate::orcamento_quadro::Economia;
 
-/// Atraso após a última interação para sair da escala adaptativa e iniciar a acumulação (ms).
-// fonte: ficha G-repouso — repouso mínimo de 0,25 s (mesmo limiar da histerese W33a).
-pub const REFINO_ATRASO_INICIAL_MS: u64 = 250;
-/// Tempo parado para subir ao estágio 2: SSR/volumétrico cheios + mais taps de PCSS (ms).
-// fonte: ficha G-repouso — degrau intermediário em 0,75 s.
-pub const REFINO_ESTAGIO_2_MS: u64 = 750;
-/// Tempo parado para subir ao estágio 3: plano `High` (CSM 2048², sombras RT, AO/DDGI altos).
-// fonte: ficha G-repouso — degrau alto em 1,5 s.
-pub const REFINO_ESTAGIO_3_MS: u64 = 1_500;
-/// Tempo parado para subir ao estágio 4: aproximação do `QualityPlan::for_capture` (ms).
-/// Começa em `2,25 s` para que, ao atingir a marca de `3,0 s`, já existam dezenas de amostras
-/// limpas acumuladas no estágio final (convergência monotônica `0,25 s → 1 s → 3 s → 5 s`).
-// fonte: ficha G-repouso-2 — entrada antecipada no degrau de captura após Stage 3 aquecer nuvens/DDGI.
-pub const REFINO_ESTAGIO_4_MS: u64 = 2_250;
-/// Tempo parado para subir ao estágio 5: traceador de caminhos progressivo GPU (ms).
-// fonte: ficha G-pathtrace — inicia quando `maxLevel = pathtrace` após Stage 4 estabilizarBVH/cena.
-pub const REFINO_ESTAGIO_5_PATHTRACE_MS: u64 = 3_250;
+/// Atraso após a última interação para entrar em acumulação progressiva contínua (ms).
+// spec: tarefa 0.2.8 — sem etapas intermediárias; começa acumulação contínua logo após parar (~120 ms).
+pub const REFINO_ATRASO_INICIAL_MS: u64 = 120;
+/// Atraso no modo de movimento "Suave" antes de restaurar 100 % e iniciar acumulação (ms).
+// spec: tarefa 0.2.8 — pequena histerese no modo suave para evitar troca de escala em micro-pausas.
+pub const REFINO_ATRASO_SUAVE_MS: u64 = 150;
+/// Alias legado preservado para compatibilidade; no esquema contínuo todos os níveis entram após `REFINO_ATRASO_INICIAL_MS`.
+// spec: tarefa 0.2.8 — fim das etapas temporizadas 1..5.
+pub const REFINO_ESTAGIO_2_MS: u64 = REFINO_ATRASO_INICIAL_MS;
+/// Alias legado preservado para compatibilidade; no esquema contínuo entra direto sem degrau intermediário.
+// spec: tarefa 0.2.8 — fim das etapas temporizadas 1..5.
+pub const REFINO_ESTAGIO_3_MS: u64 = REFINO_ATRASO_INICIAL_MS;
+/// Alias legado preservado para compatibilidade; vai direto ao alvo de acumulação contínua.
+// spec: tarefa 0.2.8 — fim das etapas temporizadas 1..5.
+pub const REFINO_ESTAGIO_4_MS: u64 = REFINO_ATRASO_INICIAL_MS;
+/// Alias legado preservado para compatibilidade; entra direto no traceador progressivo se `maxLevel = pathtrace`.
+// spec: tarefa 0.2.8 — caminho unificado sem atraso artificial de 3,25 s.
+pub const REFINO_ESTAGIO_5_PATHTRACE_MS: u64 = REFINO_ATRASO_INICIAL_MS;
 
 /// Limite de quadros acumulados por estágio intermediário para convergir sem gastar GPU à toa.
 // fonte: ficha G-repouso — janelas progressivas de convergência por estágio.
@@ -114,28 +115,30 @@ impl RefinoConfig {
     /// Deriva a configuração a partir de `RenderSettings::quality`.
     #[must_use]
     pub fn from_quality(quality: &Quality) -> Self {
+        let atraso = match quality.motion_mode() {
+            render_core::settings::MotionMode::Grainy => REFINO_ATRASO_INICIAL_MS,
+            render_core::settings::MotionMode::Smooth => REFINO_ATRASO_SUAVE_MS,
+        };
         Self {
             ativo: quality.idle_refinement_enabled(),
             nivel_maximo: quality.idle_refinement_max_level(),
-            ..Self::default()
+            atraso_inicial_ms: atraso,
+            estagio_2_ms: atraso,
+            estagio_3_ms: atraso,
+            estagio_4_ms: atraso,
+            estagio_5_ms: atraso,
+            max_quadros: REFINO_MAX_QUADROS_PADRAO,
         }
     }
 
-    /// Limiar de tempo mínimo (ms) para o próximo estágio após `estagio`, se ainda não estiver no teto.
+    /// No modelo progressivo contínuo, não há degraus intermediários após iniciar a acumulação.
     #[must_use]
     pub fn proximo_limiar_ms(&self, estagio: EstagioRepouso) -> Option<u64> {
         let teto = max_estagio_para(self.nivel_maximo);
         if estagio >= teto || !self.ativo {
             return None;
         }
-        match estagio {
-            EstagioRepouso::Movendo => Some(self.atraso_inicial_ms),
-            EstagioRepouso::ResolucaoCheia => Some(self.estagio_2_ms),
-            EstagioRepouso::RefinoMedio => Some(self.estagio_3_ms),
-            EstagioRepouso::RefinoAlto => Some(self.estagio_4_ms),
-            EstagioRepouso::RefinoCaptura => Some(self.estagio_5_ms),
-            EstagioRepouso::PathTracing => None,
-        }
+        Some(self.atraso_inicial_ms)
     }
 }
 
@@ -150,31 +153,14 @@ pub const fn max_estagio_para(nivel: IdleRefinementLevel) -> EstagioRepouso {
     }
 }
 
-/// Determina o estágio alvo dado o tempo contínuo em repouso (`parado_ms`) e a configuração.
+/// Determina o estado progressivo único: `Movendo` antes do atraso inicial e diretamente o alvo
+/// escolhido (`max_estagio_para(config.nivel_maximo)`) ao parar, sem etapas intermediárias 1..5.
 #[must_use]
 pub fn estagio_para_tempo(parado_ms: u64, config: &RefinoConfig) -> EstagioRepouso {
-    if !config.ativo {
+    if !config.ativo || parado_ms < config.atraso_inicial_ms {
         return EstagioRepouso::Movendo;
     }
-    let bruto = if parado_ms >= config.estagio_5_ms {
-        EstagioRepouso::PathTracing
-    } else if parado_ms >= config.estagio_4_ms {
-        EstagioRepouso::RefinoCaptura
-    } else if parado_ms >= config.estagio_3_ms {
-        EstagioRepouso::RefinoAlto
-    } else if parado_ms >= config.estagio_2_ms {
-        EstagioRepouso::RefinoMedio
-    } else if parado_ms >= config.atraso_inicial_ms {
-        EstagioRepouso::ResolucaoCheia
-    } else {
-        EstagioRepouso::Movendo
-    };
-    let teto = max_estagio_para(config.nivel_maximo);
-    if bruto > teto {
-        teto
-    } else {
-        bruto
-    }
+    max_estagio_para(config.nivel_maximo)
 }
 
 /// Teto de quadros acumulados dentro de um estágio específico.
@@ -398,6 +384,34 @@ impl RefinoRepouso {
         self.estagio_atual
     }
 
+    /// Amostras já acumuladas na parada corrente (`0` em movimento).
+    #[must_use]
+    pub const fn amostras_acumuladas(&self) -> u32 {
+        self.amostras_totais
+    }
+
+    /// Meta de amostras até a convergência no alvo configurado.
+    #[must_use]
+    pub fn meta_amostras(&self, config: &RefinoConfig) -> u32 {
+        if !config.ativo {
+            return 0;
+        }
+        limite_quadros_estagio(max_estagio_para(config.nivel_maximo), config.max_quadros)
+    }
+
+    /// Progresso normalizado (`0.0..=1.0`) da acumulação progressiva em repouso.
+    #[must_use]
+    pub fn progresso(&self, config: &RefinoConfig) -> f32 {
+        if !self.estagio_atual.em_repouso() || !config.ativo {
+            return 0.0;
+        }
+        let meta = self.meta_amostras(config);
+        if meta == 0 {
+            return 1.0;
+        }
+        (self.amostras_totais as f32 / meta as f32).clamp(0.0, 1.0)
+    }
+
     /// Zera todo o histórico de repouso (ex.: após voltar da captura still).
     pub fn reiniciar(&mut self) {
         self.ultimo_movimento_ms = None;
@@ -484,50 +498,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn transicoes_temporizadas_da_escada_com_max_capture() {
+    fn transicao_unica_direta_para_acumulacao_continua_sem_degraus() {
         let cfg = RefinoConfig::default();
         let mut r = RefinoRepouso::novo();
 
-        // t=0: abertura conta como referência; antes de 250 ms segue em prévia normal.
+        // t=0..119 ms: segue em Movendo (orçamento 16 ms).
         assert_eq!(r.observar(0, false, &cfg).estagio, EstagioRepouso::Movendo);
-        assert_eq!(r.observar(249, false, &cfg).estagio, EstagioRepouso::Movendo);
+        assert_eq!(r.observar(119, false, &cfg).estagio, EstagioRepouso::Movendo);
 
-        // 0,25 s -> estágio 1 (resolução cheia + acumulação progressiva + exposição congelada).
-        let a1 = r.observar(250, false, &cfg);
-        assert_eq!(a1.estagio, EstagioRepouso::ResolucaoCheia);
+        // t >= 120 ms: entra DIRETO em RefinoCaptura (sem estágios intermediários 1..3).
+        let a1 = r.observar(120, false, &cfg);
+        assert_eq!(a1.estagio, EstagioRepouso::RefinoCaptura);
         assert!(a1.estagio_mudou);
         assert!(a1.plano.forca_resolucao_cheia);
         assert!(a1.plano.congelar_exposicao);
         assert!(a1.plano.acumulando);
-        assert!(!a1.plano.ssr_full_res);
+        assert!(a1.plano.limpar_acumulacao, "limpar só na amostra 0");
+        assert!(a1.plano.use_capture_plan);
 
-        // 0,75 s -> estágio 2 (SSR cheio + volumétrico de captura + mais PCSS).
-        let a2 = r.observar(750, false, &cfg);
-        assert_eq!(a2.estagio, EstagioRepouso::RefinoMedio);
-        assert!(a2.estagio_mudou);
-        assert!(a2.plano.ssr_full_res);
-        assert!(a2.plano.limpar_acumulacao);
-        assert_eq!(a2.plano.volumetric_downscale, Some(render_raster::volumetric::VOLUMETRIC_DOWNSCALE));
-        assert_eq!(a2.plano.pcss_blocker_min, REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS);
-
-        // 1,5 s -> estágio 3 (High).
-        let a3 = r.observar(1_500, false, &cfg);
-        assert_eq!(a3.estagio, EstagioRepouso::RefinoAlto);
-        assert_eq!(a3.plano.tier_override, Some(Tier::High));
-        assert!(!a3.plano.use_capture_plan);
-
-        // 3,0 s -> estágio 4 (Capture).
-        let a4 = r.observar(3_000, false, &cfg);
-        assert_eq!(a4.estagio, EstagioRepouso::RefinoCaptura);
-        assert_eq!(a4.plano.tier_override, Some(Tier::Capture));
-        assert!(a4.plano.use_capture_plan);
-        assert!(a4.plano.limpar_acumulacao);
-        assert!(a4.plano.ddgi_boost_tier.is_none());
-        assert!(a4.plano.ao_boost_tier.is_none());
+        // Próximos quadros nunca reiniciam estágio nem limpam a acumulação no meio do repouso.
+        for ms in [250_u64, 750, 1_500, 3_000, 5_000] {
+            r.registrar_quadro_submetido();
+            let a = r.observar(ms, false, &cfg);
+            assert_eq!(a.estagio, EstagioRepouso::RefinoCaptura);
+            assert!(!a.estagio_mudou);
+            assert!(!a.plano.limpar_acumulacao);
+        }
+        assert_eq!(r.amostras_acumuladas(), 5);
+        assert!((r.progresso(&cfg) - (5.0 / REFINO_MAX_QUADROS_PADRAO as f32)).abs() < 1e-6);
     }
 
     #[test]
-    fn teto_de_nivel_limita_a_escada_e_encerra_apos_max_quadros() {
+    fn teto_de_nivel_entra_direto_e_encerra_apos_max_quadros() {
         let preview_cfg = RefinoConfig {
             nivel_maximo: IdleRefinementLevel::Preview,
             ..RefinoConfig::default()
@@ -536,13 +538,13 @@ mod tests {
             nivel_maximo: IdleRefinementLevel::High,
             ..RefinoConfig::default()
         };
-        assert_eq!(estagio_para_tempo(10_000, &preview_cfg), EstagioRepouso::ResolucaoCheia);
-        assert_eq!(estagio_para_tempo(10_000, &high_cfg), EstagioRepouso::RefinoAlto);
+        assert_eq!(estagio_para_tempo(REFINO_ATRASO_INICIAL_MS, &preview_cfg), EstagioRepouso::ResolucaoCheia);
+        assert_eq!(estagio_para_tempo(REFINO_ATRASO_INICIAL_MS, &high_cfg), EstagioRepouso::RefinoAlto);
 
         let mut r = RefinoRepouso::novo();
         assert_eq!(r.observar(0, false, &preview_cfg).estagio, EstagioRepouso::Movendo);
         for step in 0..REFINO_MAX_QUADROS_ESTAGIO_1 {
-            let acao = r.observar(300 + u64::from(step) * 16, false, &preview_cfg);
+            let acao = r.observar(200 + u64::from(step) * 16, false, &preview_cfg);
             assert!(!acao.plano.concluido);
             assert!(acao.plano.continuar_acumulando);
             r.registrar_quadro_submetido();
@@ -557,30 +559,31 @@ mod tests {
         let cfg = RefinoConfig::default();
         let mut r = RefinoRepouso::novo();
         r.observar(0, false, &cfg);
-        let a = r.observar(3_200, false, &cfg);
+        let a = r.observar(REFINO_ATRASO_INICIAL_MS, false, &cfg);
         assert_eq!(a.estagio, EstagioRepouso::RefinoCaptura);
         assert!(a.plano.limpar_acumulacao);
         assert!((a.plano.taa_alpha_still - 1.0).abs() < 1e-6);
 
         r.registrar_quadro_submetido();
-        let b = r.observar(3_216, false, &cfg);
+        let b = r.observar(REFINO_ATRASO_INICIAL_MS + 16, false, &cfg);
         assert!(!b.plano.limpar_acumulacao);
         assert!((b.plano.taa_alpha_still - 0.5).abs() < 1e-6);
 
         r.registrar_quadro_submetido();
-        let c = r.observar(3_232, false, &cfg);
+        let c = r.observar(REFINO_ATRASO_INICIAL_MS + 32, false, &cfg);
         assert!((c.plano.taa_alpha_still - (1.0 / 3.0)).abs() < 1e-6);
 
         // Piso 1/64 no final da convergência.
         assert!((peso_acumulacao(100, 64) - (1.0 / 64.0)).abs() < 1e-6);
 
         // Qualquer mudança zera no mesmo quadro, descongelando exposição e voltando ao orçamento.
-        let reset = r.observar(3_232, true, &cfg);
+        let reset = r.observar(REFINO_ATRASO_INICIAL_MS + 32, true, &cfg);
         assert_eq!(reset.estagio, EstagioRepouso::Movendo);
         assert!(reset.saiu_do_repouso);
         assert!(!reset.plano.forca_resolucao_cheia);
         assert!(!reset.plano.congelar_exposicao);
         assert!(!reset.plano.acumulando);
+        assert_eq!(r.amostras_acumuladas(), 0);
     }
 
     #[test]
@@ -610,26 +613,23 @@ mod tests {
     }
 
     #[test]
-    fn pathtrace_entra_no_estagio_5_e_zera_no_mesmo_quadro_ao_mover() {
+    fn pathtrace_entra_direto_e_zera_no_mesmo_quadro_ao_mover() {
         let cfg = RefinoConfig {
             nivel_maximo: IdleRefinementLevel::Pathtrace,
             ..RefinoConfig::default()
         };
         let mut r = RefinoRepouso::novo();
         assert_eq!(r.observar(0, false, &cfg).estagio, EstagioRepouso::Movendo);
-        let a4 = r.observar(REFINO_ESTAGIO_4_MS, false, &cfg);
-        assert_eq!(a4.estagio, EstagioRepouso::RefinoCaptura);
-        assert!(!a4.plano.use_path_tracer);
 
-        let a5 = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS, false, &cfg);
-        assert_eq!(a5.estagio, EstagioRepouso::PathTracing);
-        assert!(a5.plano.use_path_tracer);
-        assert!(a5.plano.limpar_acumulacao);
-        assert!(a5.plano.forca_resolucao_cheia);
-        assert!(a5.plano.congelar_exposicao);
+        let pt = r.observar(REFINO_ATRASO_INICIAL_MS, false, &cfg);
+        assert_eq!(pt.estagio, EstagioRepouso::PathTracing);
+        assert!(pt.plano.use_path_tracer);
+        assert!(pt.plano.limpar_acumulacao);
+        assert!(pt.plano.forca_resolucao_cheia);
+        assert!(pt.plano.congelar_exposicao);
 
-        // Movimento zera para Movendo imediatamente sem passar pelos estágios anteriores.
-        let reset = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS + 16, true, &cfg);
+        // Movimento zera para Movendo imediatamente.
+        let reset = r.observar(REFINO_ATRASO_INICIAL_MS + 16, true, &cfg);
         assert_eq!(reset.estagio, EstagioRepouso::Movendo);
         assert!(reset.saiu_do_repouso);
         assert!(!reset.plano.use_path_tracer);

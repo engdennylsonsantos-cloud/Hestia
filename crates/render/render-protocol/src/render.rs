@@ -380,6 +380,15 @@ pub struct AtmosphereSettings {
     pub volumetric: Option<VolumetricSettings>,
 }
 
+/// Modo de movimento da prévia (`grainy` = nitidez 100 % com ruído; `smooth` = escala reduzida suavizada).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MotionMode {
+    #[default]
+    Grainy,
+    Smooth,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QualitySettings {
@@ -402,6 +411,9 @@ pub struct QualitySettings {
     /// Remoção de ruído com IA opcional (G-ia-denoise): ausente = ligada quando instalada.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_denoise: Option<bool>,
+    /// Modo de movimento da prévia (`grainy` padrão = nitidez total, `smooth` = suavizado em movimento).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion_mode: Option<MotionMode>,
 }
 
 /// Nitidez adaptativa depois do TAA (ficha W76). Campos ausentes dentro do objeto usam o padrão

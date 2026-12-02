@@ -2,15 +2,15 @@
  * Agendador do HUD (F1.14; `UI §5.1`).
  *
  * O caminho de apresentação não pode re-renderizar o React a cada quadro. O medidor de fps é
- * atualizado por frame (barato); este agendador lê o valor a cada 100 ms e só então entrega ao
- * consumidor, que faz no máximo **10 atualizações por segundo** no HUD.
+ * atualizado por frame (barato); este agendador lê o valor a cada 250 ms e só então entrega ao
+ * consumidor, que faz no máximo **4 atualizações por segundo** no HUD.
  *
  * O timer e o relógio são injetáveis para o teste unitário rodar sem DOM e sem espera real.
- * `tick()` é público de propósito: o teste prova o limite de 10 Hz sem depender de `setTimeout`.
+ * `tick()` é público de propósito: o teste prova o limite de 4 Hz sem depender de `setTimeout`.
  */
 
-/** Intervalo máximo de atualização do HUD: 100 ms = 10 Hz. */
-export const INTERVALO_HUD_MS = 100;
+/** Intervalo mínimo entre atualizações do HUD: 250 ms = ≤ 4 Hz (0.2.8 B2). */
+export const INTERVALO_HUD_MS = 250;
 /** Só vale a pena re-renderizar quando o inteiro exibido muda. */
 export const DIFERENCA_FPS = 0.5;
 

@@ -10,27 +10,30 @@
 //! regra: com a pose estável a prévia converge em qualidade cheia. A captura nunca usa este
 //! controlador (`economia_do_quadro(false, _) == Economia::CHEIO`).
 
-/// Tempo de quadro da meta de 60 fps: 1000 ms / 60.
-// spec: ficha W60 (2026-11-27) — meta de 60 fps na prévia.
-pub const ALVO_QUADRO_MS: f64 = 16.666_666_666_666_668;
+/// Tempo de quadro alvo do orçamento fixo em movimento: 16 ms.
+// spec: tarefa 0.2.8 — orçamento de quadro fixo de 16 ms na GPU (alvo).
+pub const ALVO_QUADRO_MS: f64 = 16.0;
 /// Abaixo deste tempo médio há folga para subir a qualidade.
-// spec: ficha W60 (2026-11-27) — limiar de 14 ms.
-pub const LIMIAR_RAPIDO_MS: f64 = 14.0;
+// spec: tarefa 0.2.8 — limiar rápido com folga abaixo do alvo de 16 ms.
+pub const LIMIAR_RAPIDO_MS: f64 = 13.5;
 /// Acima deste tempo médio a prévia precisa descer a qualidade.
-// spec: ficha W60 (2026-11-27) — limiar de 17,5 ms.
+// spec: ficha W60 / tarefa 0.2.8 — limiar de 17,5 ms.
 pub const LIMIAR_LENTO_MS: f64 = 17.5;
 /// Tempo estável abaixo do limiar rápido antes de subir um nível de qualidade.
 // spec: ficha W60 (2026-11-27) — ~1 s.
 pub const PROMOVER_APOS_MS: u64 = 1_000;
 /// Tempo estável acima do limiar lento antes de descer um nível de qualidade.
-// spec: ficha W60 (2026-11-27) — 0,3 s.
-pub const DEGRADAR_APOS_MS: u64 = 300;
+// spec: tarefa 0.2.8 — reação rápida (~150 ms) para evitar engasgos acima do orçamento.
+pub const DEGRADAR_APOS_MS: u64 = 150;
+/// Limite de pico num único quadro que dispara economia imediata sem esperar média.
+// spec: tarefa 0.2.8 — abaixo de 50 ms p99 e zero quadros > 100 ms em movimento.
+pub const SPIKE_QUADRO_MS: f64 = 45.0;
 /// Câmera parada por este tempo volta ao nível 0 (qualidade cheia para convergir).
 // spec: ficha W60 (2026-11-27) — > 0,5 s.
 pub const CAMERA_PARADA_MS: u64 = 500;
-/// Quadros usados na média móvel (queda de ~200 ms a 60 Hz).
-// spec: ficha W60 (2026-11-27) — média móvel dos últimos quadros.
-pub const MEDIA_QUADROS: usize = 12;
+/// Quadros usados na média móvel (reação ~130 ms a 60 Hz).
+// spec: tarefa 0.2.8 — janela curta para resposta ágil de orçamento.
+pub const MEDIA_QUADROS: usize = 8;
 /// Nível máximo de economia.
 // spec: ficha W60 (2026-11-27) — níveis 0..3.
 pub const MAX_NIVEL: u8 = 3;
@@ -55,6 +58,15 @@ pub const GI_RAIOS_DIVISOR_NIVEL_2: u32 = 4;
 /// Escala adaptativa de repouso no nível 3 (0,75 por eixo).
 // spec: ficha W60 (2026-11-27) — nível 3: resolução adaptativa parada em 0,75.
 pub const ESCALA_ADAPTATIVA_NIVEL_3: f64 = 0.75;
+/// Orçamento de sondas DDGI por quadro em movimento no nível 0.
+// spec: tarefa 0.2.8 — DDGI amortizado em movimento (< 1 ms na GPU).
+pub const DDGI_SONDAS_MOV_NIVEL_0: u32 = 48;
+/// Orçamento de sondas DDGI por quadro em movimento no nível 1.
+// spec: tarefa 0.2.8 — reduz fatia de sondas quando passa de 16 ms.
+pub const DDGI_SONDAS_MOV_NIVEL_1: u32 = 32;
+/// Orçamento de sondas DDGI por quadro em movimento nos níveis 2..3.
+// spec: tarefa 0.2.8 — fatia mínima para manter atualização contínua do GI sem engasgar.
+pub const DDGI_SONDAS_MOV_NIVEL_2: u32 = 16;
 /// Tempo de quadro mínimo aceito como amostra (descarta leituras duplicadas).
 // spec: ficha W60 (2026-11-27) — amostras de 0 ms não são quadros.
 pub const QUADRO_MIN_MS: f64 = 1.0;
@@ -133,6 +145,44 @@ impl Economia {
             ESCALA_ADAPTATIVA_NIVEL_3
         } else {
             1.0
+        }
+    }
+
+    /// Mantém SSR durante o movimento apenas nos níveis 0..1 (acima reduz carga para preservar 16 ms).
+    #[must_use]
+    pub const fn ssr_ativo_em_movimento(self) -> bool {
+        self.nivel < 2
+    }
+
+    /// Mantém volumétrico em movimento nos níveis 0..2; desliga em emergência (nível 3).
+    #[must_use]
+    pub const fn volumetrico_ativo_em_movimento(self) -> bool {
+        self.nivel < 3
+    }
+
+    /// Quantidade de direções de GTAO em movimento dentro do orçamento.
+    #[must_use]
+    pub const fn ao_direcoes_movimento(self, base: u32) -> u32 {
+        let cap = match self.nivel {
+            0 => 6,
+            1 => 4,
+            2 => 3,
+            _ => 2,
+        };
+        if base < cap {
+            base
+        } else {
+            cap
+        }
+    }
+
+    /// Sondas DDGI traçadas por quadro em movimento para caber no orçamento de 16 ms.
+    #[must_use]
+    pub const fn ddgi_sondas_movimento(self) -> u32 {
+        match self.nivel {
+            0 => DDGI_SONDAS_MOV_NIVEL_0,
+            1 => DDGI_SONDAS_MOV_NIVEL_1,
+            _ => DDGI_SONDAS_MOV_NIVEL_2,
         }
     }
 }
@@ -242,6 +292,12 @@ impl ControladorOrcamento {
             return self.nivel;
         };
         self.adicionar(quadro);
+        if quadro >= SPIKE_QUADRO_MS && self.nivel < MAX_NIVEL {
+            self.nivel += 1;
+            self.condicao = Condicao::Lenta;
+            self.condicao_desde_ms = agora_ms;
+            return self.nivel;
+        }
         let media = self.media_ms();
         let condicao = if media < LIMIAR_RAPIDO_MS {
             Condicao::Rapida
@@ -308,58 +364,62 @@ mod tests {
 
     #[test]
     fn limiares_e_janelas_da_ficha_sao_literais() {
-        assert!((ALVO_QUADRO_MS - 16.666_666_666_666_668).abs() < f64::EPSILON);
-        assert_eq!(LIMIAR_RAPIDO_MS, 14.0);
+        assert!((ALVO_QUADRO_MS - 16.0).abs() < f64::EPSILON);
+        assert_eq!(LIMIAR_RAPIDO_MS, 13.5);
         assert_eq!(LIMIAR_LENTO_MS, 17.5);
         assert_eq!(PROMOVER_APOS_MS, 1_000);
-        assert_eq!(DEGRADAR_APOS_MS, 300);
+        assert_eq!(DEGRADAR_APOS_MS, 150);
+        assert_eq!(SPIKE_QUADRO_MS, 45.0);
         assert_eq!(CAMERA_PARADA_MS, 500);
-        assert_eq!(MEDIA_QUADROS, 12);
+        assert_eq!(MEDIA_QUADROS, 8);
         assert_eq!(MAX_NIVEL, 3);
     }
 
     #[test]
-    fn desce_um_nivel_a_cada_300ms_acima_de_17_5() {
+    fn desce_um_nivel_a_cada_150ms_acima_de_17_5_e_reage_a_pico() {
         let mut controlador = ControladorOrcamento::novo();
-        // Primeira amostra em 0 abre a condição lenta; 300 ms depois cai para o nível 1.
+        // Primeira amostra em 0 abre a condição lenta; 150 ms depois cai para o nível 1.
         assert_eq!(controlador.observar(0, Some(20.0), true), 0);
-        assert_eq!(controlador.observar(299, Some(20.0), true), 0, "299 ms ainda é o nível 0");
-        assert_eq!(controlador.observar(300, Some(20.0), true), 1, "300 ms fecham o nível 1");
-        assert_eq!(controlador.observar(600, Some(20.0), true), 2, "mais 300 ms: nível 2");
-        assert_eq!(controlador.observar(900, Some(20.0), true), 3, "mais 300 ms: nível 3");
-        assert_eq!(controlador.observar(1_200, Some(20.0), true), 3, "o nível 3 é o teto");
+        assert_eq!(controlador.observar(149, Some(20.0), true), 0, "149 ms ainda é o nível 0");
+        assert_eq!(controlador.observar(150, Some(20.0), true), 1, "150 ms fecham o nível 1");
+        assert_eq!(controlador.observar(300, Some(20.0), true), 2, "mais 150 ms: nível 2");
+        assert_eq!(controlador.observar(450, Some(20.0), true), 3, "mais 150 ms: nível 3");
+        assert_eq!(controlador.observar(600, Some(20.0), true), 3, "o nível 3 é o teto");
+
+        let mut spike = ControladorOrcamento::novo();
+        assert_eq!(spike.observar(0, Some(50.0), true), 1, "pico >= 45 ms sobe nível imediato");
     }
 
     #[test]
-    fn sobe_um_nivel_a_cada_1s_abaixo_de_14() {
+    fn sobe_um_nivel_a_cada_1s_abaixo_de_13_5() {
         let mut controlador = ControladorOrcamento::novo();
-        observar_lento(&mut controlador, 0, 900);
-        assert_eq!(controlador.nivel(), 3, "900 ms lentos: nível 3");
-        // A janela ainda tem 12 quadros lentos; 12 quadros de 10 ms a limpam em 950 + 11×50 =
-        // 1.500 ms. A condição rápida abre ali e cada 1 s devolve um nível.
-        let mut agora = 950;
-        while agora <= 2_500 {
+        observar_lento(&mut controlador, 0, 450);
+        assert_eq!(controlador.nivel(), 3, "450 ms lentos: nível 3");
+        // A janela ainda tem 8 quadros lentos; 8 quadros de 10 ms a limpam em 500 + 7×50 =
+        // 850 ms. A condição rápida abre ali e cada 1 s devolve um nível.
+        let mut agora = 500;
+        while agora <= 1_850 {
             let nivel = controlador.observar(agora, Some(10.0), true);
-            if agora == 1_500 {
-                assert_eq!(nivel, 3, "média limpa em 1.500 ms, condição rápida recém-aberta");
+            if agora == 850 {
+                assert_eq!(nivel, 3, "média limpa em 850 ms, condição rápida recém-aberta");
             }
             agora += 50;
         }
-        assert_eq!(controlador.nivel(), 2, "1 s depois (2.500 ms): nível 2");
-        while agora <= 3_500 {
+        assert_eq!(controlador.nivel(), 2, "1 s depois (1.850 ms): nível 2");
+        while agora <= 2_850 {
             controlador.observar(agora, Some(10.0), true);
             agora += 50;
         }
-        assert_eq!(controlador.nivel(), 1, "2 s depois (3.500 ms): nível 1");
-        while agora <= 4_500 {
+        assert_eq!(controlador.nivel(), 1, "2 s depois (2.850 ms): nível 1");
+        while agora <= 3_850 {
             controlador.observar(agora, Some(10.0), true);
             agora += 50;
         }
-        assert_eq!(controlador.nivel(), 0, "3 s depois (4.500 ms): nível 0");
+        assert_eq!(controlador.nivel(), 0, "3 s depois (3.850 ms): nível 0");
     }
 
     #[test]
-    fn banda_morta_entre_14_e_17_5_nao_oscila() {
+    fn banda_morta_entre_13_5_e_17_5_nao_oscila() {
         let mut controlador = ControladorOrcamento::novo();
         let mut agora = 0;
         for indice in 0..120 {
@@ -373,8 +433,8 @@ mod tests {
     #[test]
     fn camera_parada_por_500ms_volta_ao_cheio() {
         let mut controlador = ControladorOrcamento::novo();
-        observar_lento(&mut controlador, 0, 600);
-        assert_eq!(controlador.nivel(), 2, "600 ms lentos: nível 2");
+        observar_lento(&mut controlador, 0, 300);
+        assert_eq!(controlador.nivel(), 2, "300 ms lentos: nível 2");
         assert_eq!(controlador.observar(1_100, None, false), 2, "parada desde 1.100");
         assert_eq!(controlador.observar(1_599, None, false), 2, "499 ms parada mantém o nível");
         assert_eq!(controlador.observar(1_600, None, false), 0, "500 ms parada volta ao nível 0");
@@ -391,20 +451,28 @@ mod tests {
         assert_eq!(cheio.nuvens_passos_divisor(), 1);
         assert_eq!(cheio.gi_raios_divisor(), 1);
         assert_eq!(cheio.escala_adaptativa(), 1.0);
+        assert!(cheio.ssr_ativo_em_movimento());
+        assert!(cheio.volumetrico_ativo_em_movimento());
+        assert_eq!(cheio.ddgi_sondas_movimento(), 48);
 
         let nivel_1 = Economia::para_nivel(1);
         assert_eq!(nivel_1.ssr_downscale(), 4);
         assert_eq!(nivel_1.volumetrico_downscale(), 4);
         assert_eq!(nivel_1.nuvens_passos_divisor(), 1);
+        assert_eq!(nivel_1.ddgi_sondas_movimento(), 32);
 
         let nivel_2 = Economia::para_nivel(2);
         assert_eq!(nivel_2.ssr_downscale(), 4);
         assert_eq!(nivel_2.nuvens_passos_divisor(), 2);
         assert_eq!(nivel_2.gi_raios_divisor(), 4);
         assert_eq!(nivel_2.escala_adaptativa(), 1.0);
+        assert!(!nivel_2.ssr_ativo_em_movimento());
+        assert!(nivel_2.volumetrico_ativo_em_movimento());
+        assert_eq!(nivel_2.ddgi_sondas_movimento(), 16);
 
         let nivel_3 = Economia::para_nivel(3);
         assert_eq!(nivel_3.escala_adaptativa(), 0.75);
+        assert!(!nivel_3.volumetrico_ativo_em_movimento());
         assert_eq!(Economia::para_nivel(9).nivel(), 3, "o nível é limitado a 3");
     }
 

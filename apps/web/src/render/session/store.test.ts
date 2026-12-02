@@ -819,4 +819,28 @@ describe('RenderSessionStore — auto-recuperação após reconexão do socket',
     expect(store.estado()).toBe('preview');
     expect(store.snapshot().error).toBeNull();
   });
+
+  it('abrir e fechar a sessão 20 vezes seguidas chega sempre a preview', async () => {
+    const backend = new BackendFalso();
+    const relogio = new RelogioFalso();
+    const store = new RenderSessionStore({ backend, relogio, deadlineMs: 1_000 });
+
+    for (let i = 1; i <= 20; i += 1) {
+      const abertura = store.abrir({
+        cena: cenaDeTeste(i),
+        settings: SETTINGS_TESTE,
+        captureDraft: { dir: '/tmp/render', basename: 'teste', formats: ['png'], samples: 32 },
+      });
+      await assentar();
+      store.primeiroFrameApresentado();
+      await abertura;
+      await assentar();
+      expect(store.estado()).toBe('preview');
+      expect(store.snapshot().error).toBeNull();
+      await store.fechar();
+      await assentar();
+      expect(store.estado()).toBe('idle');
+    }
+    expect(backend.iniciarChamadas).toBe(20);
+  });
 });

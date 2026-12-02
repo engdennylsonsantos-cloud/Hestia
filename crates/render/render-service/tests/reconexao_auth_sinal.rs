@@ -455,3 +455,191 @@ fn controle_de_fluxo_preview_ack_limita_quadros_em_voo() {
     assert!(got_pong, "sidecar não respondeu pong em 2 s");
     let _ = ws.send(Message::text(json!({ "t": "bye", "reason": "test_done" }).to_string()));
 }
+
+#[test]
+fn abrir_e_fechar_vista_20_vezes_chega_a_previa_todas_as_vezes() {
+    if !gpu_available("abrir_e_fechar_vista_20_vezes_chega_a_previa_todas_as_vezes") {
+        return;
+    }
+    let mut sidecar = Sidecar::start("abrir-fechar-20x", &[("HESTIA_PREVIEW", "ws")]);
+    let token = sidecar.token();
+    let log_path = sidecar.dir.join("sidecar.log");
+
+    for iter in 1..=20_u32 {
+        let mut ws = sidecar.connect();
+        let hello = read_hello(&mut ws);
+        let nonce = hello["auth"]["nonce"].as_str().expect("nonce em hello");
+        authenticate(&mut ws, &token, nonce);
+
+        let mut seq = 1;
+        setup_preview_scene(&mut ws, &mut seq, &format!("sessao-abre-fecha-{iter}"));
+        let frame = wait_preview_frame(&mut ws, Duration::from_secs(10));
+        assert!(!frame.is_empty(), "frame vazio na abertura {iter}/20");
+        ws.send(Message::text(json!({ "t": "preview.ack", "n": 1 }).to_string()))
+            .unwrap();
+
+        if iter == 20 {
+            let _ = ws.send(Message::text(json!({ "t": "bye", "reason": "test_done" }).to_string()));
+        } else {
+            let _ = ws.close(None);
+            drop(ws);
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+
+    let log = std::fs::read_to_string(log_path).unwrap_or_default();
+    assert!(!log.contains("auth_timeout"), "auth_timeout encontrado nos logs: {log}");
+    assert!(!log.contains("heartbeat_timeout"), "heartbeat_timeout encontrado nos logs: {log}");
+}
+
+#[test]
+fn camera_em_movimento_continuo_com_preview_ack_mantem_heartbeat() {
+    if !gpu_available("camera_em_movimento_continuo_com_preview_ack_mantem_heartbeat") {
+        return;
+    }
+    let mut sidecar = Sidecar::start("cam-movimento-hb", &[("HESTIA_PREVIEW", "ws")]);
+    let token = sidecar.token();
+    let log_path = sidecar.dir.join("sidecar.log");
+    let mut ws = sidecar.connect();
+    let hello = read_hello(&mut ws);
+    authenticate(&mut ws, &token, hello["auth"]["nonce"].as_str().unwrap());
+
+    let mut seq = 1;
+    setup_preview_scene(&mut ws, &mut seq, "sessao-cam-movimento");
+    let _first = wait_preview_frame(&mut ws, Duration::from_secs(10));
+    ws.send(Message::text(json!({ "t": "preview.ack", "n": 1 }).to_string()))
+        .unwrap();
+
+    set_read_timeout(&mut ws, 15);
+    let started = Instant::now();
+    let duration = Duration::from_millis(14_500);
+    let mut next_cam_at = started;
+    let mut next_ping_at = started + Duration::from_millis(2_500);
+    let mut camera_rev = 2_u32;
+    let mut ping_n = 1_u64;
+    let mut pings_sent = 0_u32;
+    let mut frames_received = 1_u64;
+    let mut client_pongs = 0_u32;
+    let mut server_pings = 0_u32;
+    let mut text_types: Vec<String> = Vec::new();
+
+    while Instant::now() < started + duration {
+        let now = Instant::now();
+        if now >= next_cam_at {
+            let angle = f64::from(camera_rev) * 0.08;
+            let cam = json!({
+                "projection": "perspective",
+                "position": {"x": 4.0 * angle.cos(), "y": -4.0 * angle.sin(), "z": 2.5},
+                "target": {"x": 0.5, "y": 0.5, "z": 0.0},
+                "up": {"x": 0.0, "y": 0.0, "z": 1.0},
+                "fovY": 0.8726646259971648,
+                "orthoHeight": 0.0,
+                "near": 0.1,
+                "far": 1000.0
+            });
+            ws.send(Message::text(
+                json!({
+                    "t": "camera.update",
+                    "seq": seq,
+                    "cameraRev": camera_rev,
+                    "origin": "hestia",
+                    "camera": cam
+                })
+                .to_string(),
+            ))
+            .unwrap();
+            seq += 1;
+            camera_rev += 1;
+            next_cam_at = now + Duration::from_millis(33);
+        }
+        if now >= next_ping_at {
+            ws.send(Message::text(json!({ "t": "ping", "n": ping_n }).to_string()))
+                .unwrap();
+            ping_n += 1;
+            pings_sent += 1;
+            next_ping_at = now + Duration::from_millis(2_500);
+        }
+
+        for _ in 0..8 {
+            if Instant::now() >= next_cam_at || Instant::now() >= next_ping_at || Instant::now() >= started + duration {
+                break;
+            }
+            match ws.read() {
+                Ok(Message::Binary(bytes)) if ws::is_preview_frame(&bytes) => {
+                    frames_received += 1;
+                    ws.send(Message::text(json!({ "t": "preview.ack", "n": frames_received }).to_string()))
+                        .unwrap();
+                }
+                Ok(Message::Text(txt)) => {
+                    if let Ok(v) = serde_json::from_str::<Value>(&txt) {
+                        ack_numbered(&mut ws, &v);
+                        match v["t"].as_str() {
+                            Some("ping") => {
+                                server_pings += 1;
+                                ws.send(Message::text(json!({ "t": "pong", "n": v["n"] }).to_string()))
+                                    .unwrap();
+                            }
+                            Some("pong") => {
+                                client_pongs += 1;
+                            }
+                            Some("error") => {
+                                panic!("erro inesperado durante movimento contínuo da câmera: {v}");
+                            }
+                            Some(other) => {
+                                if text_types.len() < 30 {
+                                    text_types.push(format!("{other}:{v}"));
+                                }
+                            }
+                            None => {}
+                        }
+                    }
+                }
+                Ok(Message::Close(c)) => panic!("socket fechou durante movimento contínuo da câmera: {c:?}"),
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break,
+                Err(e) => panic!("erro ws durante movimento contínuo da câmera: {e}"),
+            }
+        }
+    }
+
+    let drain_until = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < drain_until {
+        match ws.read() {
+            Ok(Message::Text(txt)) => {
+                if let Ok(v) = serde_json::from_str::<Value>(&txt) {
+                    ack_numbered(&mut ws, &v);
+                    if v["t"] == "pong" {
+                        client_pongs += 1;
+                    } else if v["t"] == "ping" {
+                        server_pings += 1;
+                        ws.send(Message::text(json!({ "t": "pong", "n": v["n"] }).to_string()))
+                            .unwrap();
+                    }
+                }
+            }
+            Ok(Message::Binary(bytes)) if ws::is_preview_frame(&bytes) => {
+                frames_received += 1;
+                ws.send(Message::text(json!({ "t": "preview.ack", "n": frames_received }).to_string()))
+                    .unwrap();
+            }
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break,
+            Err(_) => break,
+        }
+    }
+
+    assert!(pings_sent >= 4, "esperava >=4 pings enviados pelo cliente, enviei {pings_sent}");
+
+    assert!(frames_received >= 20, "esperava >=20 quadros sob movimento contínuo, recebi {frames_received}");
+    assert!(
+        client_pongs >= 4,
+        "esperava >=4 pongs do ping proativo, recebi {client_pongs} (pings_sent={pings_sent}, server_pings={server_pings}, frames={frames_received}, textos={text_types:?})"
+    );
+    let _ = ws.send(Message::text(json!({ "t": "bye", "reason": "test_done" }).to_string()));
+    drop(ws);
+    std::thread::sleep(Duration::from_millis(50));
+
+    let log = std::fs::read_to_string(log_path).unwrap_or_default();
+    assert!(!log.contains("heartbeat_timeout"), "heartbeat_timeout encontrado nos logs: {log}");
+    assert!(!log.contains("auth_timeout"), "auth_timeout encontrado nos logs: {log}");
+}

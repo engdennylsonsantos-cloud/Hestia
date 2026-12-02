@@ -440,6 +440,7 @@ async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo
       );
       falharam.add(textura.id);
     }
+    await cederFatia();
   }
 
   const textures = conteudo.textures
@@ -458,6 +459,8 @@ async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo
   });
   return { ...conteudo, textures, materials };
 }
+
+const cederFatia = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 /**
  * Passo das procedurais (B3.5): gera o PNG determinístico da receita (`comp_*`, `proc:`, `basica:`), grava uma vez por
@@ -493,6 +496,7 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
     if (!gerada.ok) {
       emitirAviso(conteudo, resolvidas, gerada.codigo, textura.id, gerada.detalhe);
       falharam.add(textura.id);
+      await cederFatia();
       continue;
     }
     try {
@@ -502,6 +506,7 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
       emitirAviso(conteudo, resolvidas, 'gravacao_falhou', textura.id, `textura procedural ${textura.id} indisponível: ${mensagemDoErro(erro)}`);
       falharam.add(textura.id);
     }
+    await cederFatia();
   }
 
   const textures = conteudo.textures

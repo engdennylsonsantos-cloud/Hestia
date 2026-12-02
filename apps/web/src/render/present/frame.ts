@@ -22,6 +22,8 @@ export interface QuadroApresentavel {
   format: 'rgba8' | 'bgra8';
   colorSpace: 'srgb' | 'linear';
   pixels: Uint8Array;
+  /** Quando `true` e o backing buffer não é compartilhado, transfere o `ArrayBuffer` sem cópia ao Worker. */
+  transferivel?: boolean;
 }
 
 /** Imagem com a forma de `ImageData` (o suficiente para `putImageData`). */

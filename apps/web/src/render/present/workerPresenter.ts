@@ -53,7 +53,9 @@ interface QuadroCopiado {
   stride: number;
   format: 'rgba8' | 'bgra8';
   colorSpace: 'srgb' | 'linear';
-  pixels: Uint8Array;
+  buffer: ArrayBuffer;
+  byteOffset: number;
+  byteLength: number;
 }
 
 export class ApresentadorWorker implements ApresentadorPrevia {
@@ -86,10 +88,25 @@ export class ApresentadorWorker implements ApresentadorPrevia {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) return false;
     const bytes = width * height * 4;
     if (pixels.length < bytes) return false;
+    const slice = pixels.subarray(0, bytes);
+    const podeTransferir = quadro.transferivel === true && pixels.buffer instanceof ArrayBuffer;
 
     if (this.emVoo >= MAX_EM_VOO) {
-      const copia = new Uint8Array(bytes);
-      copia.set(pixels.subarray(0, bytes));
+      let buffer: ArrayBuffer;
+      let byteOffset = 0;
+      if (podeTransferir) {
+        if (this.pendente) this.guardarBuffer(this.pendente.buffer);
+        buffer = pixels.buffer as ArrayBuffer;
+        byteOffset = pixels.byteOffset;
+      } else {
+        if (this.pendente && this.pendente.buffer.byteLength >= bytes) {
+          buffer = this.pendente.buffer;
+        } else {
+          if (this.pendente) this.guardarBuffer(this.pendente.buffer);
+          buffer = this.adquirirBuffer(bytes);
+        }
+        new Uint8Array(buffer, 0, bytes).set(slice);
+      }
       this.pendente = {
         frameId: quadro.frameId,
         width,
@@ -97,12 +114,20 @@ export class ApresentadorWorker implements ApresentadorPrevia {
         stride: quadro.stride,
         format: quadro.format,
         colorSpace: quadro.colorSpace,
-        pixels: copia,
+        buffer,
+        byteOffset,
+        byteLength: bytes,
       };
       return true;
     }
 
-    this.enviar(quadro, pixels.subarray(0, bytes));
+    if (podeTransferir) {
+      this.enviarBuffer(quadro, pixels.buffer as ArrayBuffer, pixels.byteOffset, bytes);
+    } else {
+      const buffer = this.adquirirBuffer(bytes);
+      new Uint8Array(buffer, 0, bytes).set(slice);
+      this.enviarBuffer(quadro, buffer, 0, bytes);
+    }
     return true;
   }
 
@@ -135,14 +160,17 @@ export class ApresentadorWorker implements ApresentadorPrevia {
   }
 
   private guardarBuffer(buffer: ArrayBuffer): void {
-    if (this.pool.length < MAX_EM_VOO + 1) {
+    if (this.pool.length < MAX_EM_VOO + 2) {
       this.pool.push(buffer);
     }
   }
 
-  private enviar(quadro: Omit<QuadroApresentavel, 'pixels'>, slice: Uint8Array): void {
-    const buffer = this.adquirirBuffer(slice.byteLength);
-    new Uint8Array(buffer, 0, slice.byteLength).set(slice);
+  private enviarBuffer(
+    quadro: Omit<QuadroApresentavel, 'pixels'>,
+    buffer: ArrayBuffer,
+    byteOffset: number,
+    byteLength: number,
+  ): void {
     this.emVoo += 1;
     this.worker.postMessage(
       {
@@ -154,8 +182,8 @@ export class ApresentadorWorker implements ApresentadorPrevia {
         format: quadro.format,
         colorSpace: quadro.colorSpace,
         buffer,
-        byteOffset: 0,
-        byteLength: slice.byteLength,
+        byteOffset,
+        byteLength,
       },
       [buffer],
     );
@@ -165,7 +193,7 @@ export class ApresentadorWorker implements ApresentadorPrevia {
     if (this.destruido || this.falhou || this.emVoo >= MAX_EM_VOO || !this.pendente) return;
     const prox = this.pendente;
     this.pendente = null;
-    this.enviar(prox, prox.pixels);
+    this.enviarBuffer(prox, prox.buffer, prox.byteOffset, prox.byteLength);
   }
 }
 

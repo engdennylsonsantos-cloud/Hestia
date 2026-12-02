@@ -405,4 +405,33 @@ describe('supervisor do sidecar', () => {
     expect(supervisorDaView('teste-f18')).not.toBe(a);
     esquecerSupervisor('teste-f18');
   });
+
+  it('iniciar() concorrente com pre-aquecimento aguarda a conexao pronta antes de resolver', async () => {
+    let liberarSpawn!: (v: ProntoSidecar) => void;
+    const porta = new PortaFalsa();
+    porta.iniciar = async (): Promise<ProntoSidecar> => {
+      porta.iniciarChamadas += 1;
+      return new Promise<ProntoSidecar>((resolve) => {
+        liberarSpawn = resolve;
+      });
+    };
+    const { supervisor, transportes } = criar({ porta });
+
+    const prewarm = supervisor.iniciar();
+    const abrir = supervisor.iniciar();
+    let abrirResolveuCedo = false;
+    void abrir.then(() => {
+      abrirResolveuCedo = true;
+    });
+    await assentar();
+    expect(abrirResolveuCedo).toBe(false);
+
+    liberarSpawn({ pid: 777, porta: 49900, protocolo: '1.2', contrato: 'render-scene/1.2', previa: 'ws' });
+    await Promise.all([prewarm, abrir]);
+
+    expect(porta.iniciarChamadas).toBe(1);
+    expect(supervisor.estado().fase).toBe('pronta');
+    expect(() => supervisor.enviar({ t: 'ping' })).not.toThrow();
+    expect(transportes[0]?.enviados).toContainEqual({ t: 'ping' });
+  });
 });

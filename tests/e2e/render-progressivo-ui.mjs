@@ -280,6 +280,7 @@ const envSidecarBase = {
   ...process.env,
   HESTIA_TEXTURE_ROOTS: texturasDir,
   HESTIA_RENDERER_TOKEN_FILE: tokenArquivo,
+  HESTIA_PREVIEW: 'ws',
 };
 
 function spawnSidecar() {
@@ -427,14 +428,15 @@ try {
   });
 
   await page.goto(`${srv.url}/?debug=1`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.canvas-wrap canvas', { timeout: 60_000 });
   await page.waitForFunction(() => Boolean(window.__hestia?.editor?.openFromText), null, { timeout: 60_000 });
 
-  // Carrega o projeto alvo.
+  // Carrega o projeto alvo e muda `tela` para 'editor' (como faz HomeScreen.abrirArquivo no desktop).
   await page.evaluate(([txt, nome]) => {
     const res = window.__hestia.editor.openFromText(txt, nome);
     if (!res.ok) throw new Error(res.error ?? 'falha ao abrir projeto');
+    window.__hestia.useUi?.setState({ tela: 'editor' });
   }, [projetoTexto, projetoNome]);
+  await page.waitForSelector('.canvas-wrap canvas', { timeout: 60_000 });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   // Instala observador de LongTasks (> 50 ms) e rAF loop auxiliar na pagina.
@@ -463,7 +465,7 @@ try {
   await page.waitForTimeout(80);
   const abriuPelaFaixa = await page.evaluate(() => {
     const btns = Array.from(document.querySelectorAll('.ribbon button'));
-    const renderBtn = btns.find((b) => /render/i.test(b.textContent ?? '') || /render/i.test(b.getAttribute('aria-label') ?? ''));
+    const renderBtn = btns.find((b) => /^renderizar$|^render$/i.test((b.textContent ?? '').trim()));
     if (renderBtn) {
       renderBtn.click();
       return true;
@@ -474,11 +476,21 @@ try {
 
   await page.waitForSelector('.rv-stage', { timeout: 30_000 });
   // Aguarda sair de `preparing` (primeiro frame apresentado no stage/worker).
-  await page.waitForFunction(() => {
-    const st = document.querySelector('.rp-status');
-    const stage = document.querySelector('.rv-stage');
-    return st?.getAttribute('data-state') === 'preview' && stage?.getAttribute('data-preparing') !== 'true';
-  }, null, { timeout: 30_000 });
+  try {
+    await page.waitForFunction(() => {
+      const st = document.querySelector('.rp-status');
+      const stage = document.querySelector('.rv-stage');
+      return st?.getAttribute('data-state') === 'preview' && stage?.getAttribute('data-preparing') !== 'true';
+    }, null, { timeout: 30_000 });
+  } catch (err) {
+    const snap = await page.evaluate(() => ({
+      rpState: document.querySelector('.rp-status')?.getAttribute('data-state') ?? null,
+      rpMsg: document.querySelector('.rp-status')?.textContent ?? null,
+      stgPrep: document.querySelector('.rv-stage')?.getAttribute('data-preparing') ?? null,
+      stgCanal: document.querySelector('.rv-stage')?.getAttribute('data-canal') ?? null,
+    }));
+    throw new Error(`${err instanceof Error ? err.message : String(err)} | estado=${JSON.stringify(snap)} errosPagina=${JSON.stringify(errosPagina.slice(-5))} errosSidecar=${JSON.stringify(errosSidecar.slice(-5))}`);
+  }
   const r1BrowserMs = Date.now() - tAbre;
 
   const boxCanvas = await page.locator('.rv-canvas').boundingBox();

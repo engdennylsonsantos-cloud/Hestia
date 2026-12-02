@@ -80,7 +80,7 @@ import {
   registrarFimCaptura,
   registrarPreparoRender,
 } from './metricasRender.ts';
-import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { formatosDaCaptura, montarCenaDoProjeto, montarCenaDoProjetoAsync, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
@@ -128,6 +128,7 @@ export class IntegracaoRenderView {
   private preparoEtapas: string[] = [];
   private cenaPreAquecidaNaAbertura = false;
   private ultimoEspelhoProgressoMs = -Infinity;
+  private geracaoMontagem = 0;
   /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
   private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
@@ -259,16 +260,20 @@ export class IntegracaoRenderView {
       useRenderView.setState({ state: 'error', message: erro instanceof Error ? erro.message : String(erro) });
       return;
     }
-    const preAquecida = this.abertura.cenaPreAquecida(editor.project);
+    const projeto = editor.project;
+    const preAquecida = this.abertura.cenaPreAquecida(projeto);
     this.cenaPreAquecidaNaAbertura = preAquecida;
     this.preparoInicioMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.preparoEtapas = [];
-    const cena = this.abertura.cenaDaAbertura(editor.project, {
+    const opcoesCena = {
       camera: camera ?? cameraInicial(null),
       revision: this.revisao,
-      projectId: projectIdDoProjeto(editor.project),
-    });
-    useRenderView.setState({ elements: cena.entities.length });
+      projectId: projectIdDoProjeto(projeto),
+    };
+    const cenaCacheada = this.sessaoInjetada
+      ? this.abertura.cenaDaAbertura(projeto, opcoesCena)
+      : this.abertura.cenaEmCache(projeto, opcoesCena);
+    if (cenaCacheada) useRenderView.setState({ elements: cenaCacheada.entities.length });
     this.assinaturaProjeto = assinarProjetoDoRender(
       editor.store,
       () => editor.project,
@@ -296,13 +301,46 @@ export class IntegracaoRenderView {
     if (dirProjeto && !this.sessaoInjetada && this.perfil === 'desktop') {
       void portaRenderDoDesktop().pastaCapturas?.(projetoPasta).catch(() => undefined);
     }
-    const rascunho = rascunhoDeCaptura(editor.project);
+    const rascunho = rascunhoDeCaptura(projeto);
+    const captureDraft = { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) };
+    if (cenaCacheada) {
+      contarCenaEnviada();
+      void store.abrir({
+        cena: cenaEnviavel(cenaCacheada),
+        settings,
+        ...(camera ? { camera } : {}),
+        captureDraft,
+      });
+      void this.prepararTexturas(cenaCacheada);
+      return;
+    }
+    const token = ++this.geracaoMontagem;
+    useRenderView.setState({ state: 'preparing', prepareStep: 'scene' });
+    void this.abrirComCenaAsync(store, projeto, opcoesCena, settings, camera, captureDraft, token);
+  }
+
+  private async abrirComCenaAsync(
+    store: RenderSessionStore,
+    projeto: typeof editor.project,
+    opcoesCena: { camera: RenderCamera; revision: number; projectId: string },
+    settings: ReturnType<typeof montarSettingsDoProjeto>,
+    camera: RenderCamera | undefined,
+    captureDraft: ReturnType<typeof rascunhoDeCaptura> & { dir?: string },
+    token: number,
+  ): Promise<void> {
+    const cancelado = (): boolean =>
+      !this.aberto || this.store !== store || this.geracaoMontagem !== token || editor.project !== projeto;
+    const chave = this.abertura.chaveAtual();
+    const cena = await montarCenaDoProjetoAsync(projeto, opcoesCena, { cancelado });
+    if (!cena || cancelado()) return;
+    this.abertura.guardar(projeto, chave, cena);
+    useRenderView.setState({ elements: cena.entities.length });
     contarCenaEnviada();
     void store.abrir({
       cena: cenaEnviavel(cena),
       settings,
       ...(camera ? { camera } : {}),
-      captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
+      captureDraft,
     });
     void this.prepararTexturas(cena);
   }
@@ -311,6 +349,8 @@ export class IntegracaoRenderView {
   fechar(): void {
     if (!this.aberto) return;
     this.aberto = false;
+    this.geracaoMontagem += 1;
+    this.ultimoEspelhoProgressoMs = -Infinity;
     this.capturaPendente = false;
     // W72: nenhum envio de prévia pode sair depois do `bye`.
     this.limitadorPrevia.descartar();
@@ -789,16 +829,38 @@ export class IntegracaoRenderView {
       this.revisao += 1;
       const projeto = editor.project;
       const chave = this.abertura.chaveAtual();
-      const cena = montarCenaDoProjeto(projeto, {
+      const opcoes = {
         camera: this.store.cameraAtual(),
         revision: this.revisao,
         projectId: projectIdDoProjeto(projeto),
-      });
-      // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
-      this.abertura.guardar(projeto, chave, cena);
-      this.publicarCena(cenaEnviavel(cena));
-      void this.prepararTexturas(cena);
+      };
+      if (this.sessaoInjetada) {
+        const cena = montarCenaDoProjeto(projeto, opcoes);
+        this.abertura.guardar(projeto, chave, cena);
+        this.publicarCena(cenaEnviavel(cena));
+        void this.prepararTexturas(cena);
+        return;
+      }
+      const token = ++this.geracaoMontagem;
+      void this.montarEPublicarCenaAsync(projeto, chave, opcoes, token);
     }, this.intervaloCenaMs);
+  }
+
+  private async montarEPublicarCenaAsync(
+    projeto: typeof editor.project,
+    chave: string,
+    opcoes: { camera: RenderCamera; revision: number; projectId: string },
+    token: number,
+  ): Promise<void> {
+    const cancelado = (): boolean =>
+      !this.aberto || !this.store || this.geracaoMontagem !== token || editor.project !== projeto;
+    const cena = await montarCenaDoProjetoAsync(projeto, opcoes, { cancelado });
+    if (!cena || cancelado()) return;
+    // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+    this.abertura.guardar(projeto, chave, cena);
+    useRenderView.setState({ elements: cena.entities.length });
+    this.publicarCena(cenaEnviavel(cena));
+    void this.prepararTexturas(cena);
   }
 
   /**

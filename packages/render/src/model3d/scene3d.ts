@@ -45,6 +45,28 @@ import { geometriaDoLoteDeMassas, malhaDeMassas, materiaisDoLote, reservaDaBase 
 import { caixaDaSelecao } from './selecao3d.ts';
 import { EixosDaOrigem3d } from './eixosOrigem3d.ts';
 
+export interface OpcoesAtualizacaoAsync {
+  fatiaMs?: number;
+  ceder?: () => Promise<void>;
+  cancelado?: () => boolean;
+}
+
+const cederPadraoScene = (): Promise<void> =>
+  new Promise((resolve) => {
+    if (typeof MessageChannel === 'function') {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => {
+        ch.port1.onmessage = null;
+        ch.port1.close();
+        ch.port2.close();
+        resolve();
+      };
+      ch.port2.postMessage(null);
+      return;
+    }
+    setTimeout(resolve, 0);
+  });
+
 /** O mínimo do renderer que o gancho de quadro da cena lê (o three chama `scene.onBeforeRender` com o renderer real). */
 export interface RendererDeQuadro {
   shadowMap: { autoUpdate: boolean; needsUpdate: boolean; enabled?: boolean };
@@ -503,7 +525,10 @@ export class ModelScene {
    * de novo. O cache guarda as malhas até o teto de bytes (LRU, `cacheMalhas3d.ts`); o que sai da cena e não está no
    * cache é liberado.
    */
-  update(p: Project, levels: ResolvedLevel[], opt: Scene3DOptions): void {
+  private prepararAtualizacao(p: Project, levels: ResolvedLevel[], opt: Scene3DOptions): {
+    view: View3DSettings;
+    chaves: Map<string, string>;
+  } {
     const view = view3dOf(p);
     // Tom por categoria (adendo 3, decisão 4): `hidden` desliga a categoria e `halftone` atenua o material. A vista
     // efetiva é a que a cena usa em tudo (frame, materiais, `shown()`); o tom e a apresentação também entram na chave do nível.
@@ -552,40 +577,59 @@ export class ModelScene {
       { semGuardaCorpo: true, semMassa: true },
     );
     this.moveis.chaves(p, chaves, this.ocultos);
-    const antes = this.cenaNiveis;
-    const atuais: EntradaNivel[] = [];
-    const sobras: EntradaNivel[] = [];
-    let escadas: Escadas | null = null;
-    let rampas: Rampas | null = null;
-    for (const lv of levels) {
-      const chave = chaves.get(lv.levelId) ?? `sem-chave:${++this.sequencia}`;
-      // Nível provisório (resolução da versão anterior): a chave é do projeto atual, então a malha dele NÃO pode ir
-      // para o cache — quando o nível correto chegar, a chave seria a mesma e o cache devolveria esta malha.
-      const provisorio = opt.provisorios?.has(lv.levelId) === true;
-      const reuso = provisorio ? undefined : this.cache.buscar(lv.levelId, chave);
-      if (reuso) {
-        for (const k of reuso.mats) this.mats.used.add(k);
-        atuais.push(reuso);
-        continue;
-      }
-      escadas ??= resolveStairs(p);
-      rampas ??= resolveRamps(p);
-      const nova = this.montarNivel(p, lv, chave, escadas, rampas);
-      if (!provisorio) {
-        const velha = this.cache.guardar(nova);
-        if (velha) sobras.push(velha);
-      }
-      atuais.push(nova);
+    return { view, chaves };
+  }
+
+  private montarOuReusarNivel(
+    p: Project,
+    lv: ResolvedLevel,
+    opt: Scene3DOptions,
+    chaves: Map<string, string>,
+    atuais: EntradaNivel[],
+    sobras: EntradaNivel[],
+    escadas: ReturnType<typeof resolveStairs> | null,
+    rampas: ReturnType<typeof resolveRamps> | null,
+  ): { escadas: ReturnType<typeof resolveStairs> | null; rampas: ReturnType<typeof resolveRamps> | null } {
+    const chave = chaves.get(lv.levelId) ?? `sem-chave:${++this.sequencia}`;
+    // Nível provisório (resolução da versão anterior): a chave é do projeto atual, então a malha dele NÃO pode ir
+    // para o cache — quando o nível correto chegar, a chave seria a mesma e o cache devolveria esta malha.
+    const provisorio = opt.provisorios?.has(lv.levelId) === true;
+    const reuso = provisorio ? undefined : this.cache.buscar(lv.levelId, chave);
+    if (reuso) {
+      for (const k of reuso.mats) this.mats.used.add(k);
+      atuais.push(reuso);
+      return { escadas, rampas };
     }
+    escadas ??= resolveStairs(p);
+    rampas ??= resolveRamps(p);
+    const nova = this.montarNivel(p, lv, chave, escadas, rampas);
+    if (!provisorio) {
+      const velha = this.cache.guardar(nova);
+      if (velha) sobras.push(velha);
+    }
+    atuais.push(nova);
+    return { escadas, rampas };
+  }
+
+  private anexarNiveis(p: Project, atuais: EntradaNivel[]): EntradaNivel[] {
     const expulsas = this.cache.enforcar();
     this.projeto = p;
     this.detach();
     this.cenaNiveis = atuais;
     for (const e of atuais) this.model.add(e.grupo);
-    this.atualizarGuardaCorpo(p, opt, levels);
-    this.atualizarCortina(p, opt, levels);
-    this.atualizarTerreno(p, levels, opt);
-    this.atualizarMassa(p, opt, levels);
+    return expulsas;
+  }
+
+  private concluirLotesESombra(
+    p: Project,
+    levels: ResolvedLevel[],
+    opt: Scene3DOptions,
+    view: View3DSettings,
+    antes: EntradaNivel[],
+    atuais: EntradaNivel[],
+    sobras: EntradaNivel[],
+    expulsas: EntradaNivel[],
+  ): void {
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';
       const res = this.lotes.atualizar(
@@ -659,6 +703,72 @@ export class ModelScene {
     }
     // Materiais que esta atualização não usou (outro estilo, outra substituição) saem da memória.
     this.mats.descartarNaoUsados();
+  }
+
+  update(p: Project, levels: ResolvedLevel[], opt: Scene3DOptions): void {
+    const { view, chaves } = this.prepararAtualizacao(p, levels, opt);
+    const antes = this.cenaNiveis;
+    const atuais: EntradaNivel[] = [];
+    const sobras: EntradaNivel[] = [];
+    let escadas: ReturnType<typeof resolveStairs> | null = null;
+    let rampas: ReturnType<typeof resolveRamps> | null = null;
+    for (const lv of levels) {
+      ({ escadas, rampas } = this.montarOuReusarNivel(p, lv, opt, chaves, atuais, sobras, escadas, rampas));
+    }
+    const expulsas = this.anexarNiveis(p, atuais);
+    this.atualizarGuardaCorpo(p, opt, levels);
+    this.atualizarCortina(p, opt, levels);
+    this.atualizarTerreno(p, levels, opt);
+    this.atualizarMassa(p, opt, levels);
+    this.concluirLotesESombra(p, levels, opt, view, antes, atuais, sobras, expulsas);
+  }
+
+  /**
+   * Variante cooperativa de `update`: cede a thread principal entre níveis e etapas sempre que a
+   * fatia passa de `fatiaMs` (padrão 6 ms), mantendo a UI sem longtasks em projetos pesados (0.2.8 B3).
+   */
+  async updateAsync(
+    p: Project,
+    levels: ResolvedLevel[],
+    opt: Scene3DOptions,
+    ctrl: OpcoesAtualizacaoAsync = {},
+  ): Promise<boolean> {
+    if (ctrl.cancelado?.()) return false;
+    const fatiaMs = Math.max(1, ctrl.fatiaMs ?? 6);
+    const ceder = ctrl.ceder ?? cederPadraoScene;
+    const agoraMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    let inicioFatia = agoraMs();
+    const talvezCeder = async (): Promise<boolean> => {
+      if (ctrl.cancelado?.()) return false;
+      if (agoraMs() - inicioFatia < fatiaMs) return true;
+      await ceder();
+      inicioFatia = agoraMs();
+      return !ctrl.cancelado?.();
+    };
+
+    const { view, chaves } = this.prepararAtualizacao(p, levels, opt);
+    const antes = this.cenaNiveis;
+    const atuais: EntradaNivel[] = [];
+    const sobras: EntradaNivel[] = [];
+    let escadas: ReturnType<typeof resolveStairs> | null = null;
+    let rampas: ReturnType<typeof resolveRamps> | null = null;
+    for (const lv of levels) {
+      if (!(await talvezCeder())) return false;
+      ({ escadas, rampas } = this.montarOuReusarNivel(p, lv, opt, chaves, atuais, sobras, escadas, rampas));
+    }
+    if (!(await talvezCeder())) return false;
+    const expulsas = this.anexarNiveis(p, atuais);
+    if (!(await talvezCeder())) return false;
+    this.atualizarGuardaCorpo(p, opt, levels);
+    if (!(await talvezCeder())) return false;
+    this.atualizarCortina(p, opt, levels);
+    if (!(await talvezCeder())) return false;
+    this.atualizarTerreno(p, levels, opt);
+    if (!(await talvezCeder())) return false;
+    this.atualizarMassa(p, opt, levels);
+    if (!(await talvezCeder())) return false;
+    this.concluirLotesESombra(p, levels, opt, view, antes, atuais, sobras, expulsas);
+    return true;
   }
 
   /**

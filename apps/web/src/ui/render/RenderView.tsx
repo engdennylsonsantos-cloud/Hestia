@@ -179,7 +179,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     ? t('rv_capture_blocked_backend')
     : s.state === 'rendering-still' ? t('rv_capture_blocked_rendering') : null;
 
-  const textosHud: RenderHudTextos = {
+  const textosHud: RenderHudTextos = useMemo(() => ({
     modos: { livre: t('rv_nav_livre'), orbit: t('rv_nav_orbit'), fly: t('rv_nav_fly'), caminhada: t('rv_nav_caminhada') },
     backends: { nativo: t('rv_status_backend_native'), wasm: t('rv_status_backend_wasm'), indisponivel: t('rv_status_backend_absent') },
     pausar: t('rv_session_pause'),
@@ -191,7 +191,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     norte: t('rv_aria_north'),
     palco: t('rv_aria_stage'),
     canvas: t('rv_aria_canvas'),
-  };
+  }), [t]);
 
   const onProject = useCallback((patch: RenderDeepPartial<ProjectRender>, label: string): void => {
     editor.store.exec({ type: 'setRender', patch }, label);
@@ -297,7 +297,10 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
 
   const preparando = !galeriaAberta && s.state === 'preparing';
   const dicaModo = { livre: 'rv_hud_tip_livre', fly: 'rv_hud_tip_fly', caminhada: 'rv_hud_tip_caminhada', orbit: 'rv_hud_tip_orbit' } as const;
-  const dicas = { contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') };
+  const dicas = useMemo(
+    () => ({ contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') }),
+    [t, s.navMode],
+  );
 
   return (
     <section

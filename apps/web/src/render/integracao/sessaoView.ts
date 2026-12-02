@@ -85,6 +85,8 @@ import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
 const INTERVALO_CENA_MS = 400;
+/** Limite de atualização de progresso/telemetria na UI: ≤ 4 atualizações por segundo (0.2.8 B2). */
+const INTERVALO_TELEMETRIA_MS = 250;
 
 // As projeções casca/palco ficam em `capacidadesView.ts` (limite de linhas); seguem exportadas daqui para quem já importa.
 export { backendDaCasca, capacidadesDaSessao, capacidadesDoStage, deveAbrirSessaoDaView, motivoSessaoIndisponivel } from './capacidadesView.ts';
@@ -125,6 +127,7 @@ export class IntegracaoRenderView {
   private preparoInicioMs: number | null = null;
   private preparoEtapas: string[] = [];
   private cenaPreAquecidaNaAbertura = false;
+  private ultimoEspelhoProgressoMs = -Infinity;
   /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
   private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
@@ -847,15 +850,32 @@ export class IntegracaoRenderView {
     // W71: falha de captura (`scope === 'job'`) é traduzida; falha de sessão mantém o texto do backend.
     const falhaDeJob = snap.error?.scope === 'job';
     const falha = snap.error && falhaDeJob ? mensagemDeFalhaDeCaptura(snap.error) : null;
+    const backendAtual = backendDaCasca(snap.backend.estado);
+    const prepareStepAtual = snap.state === 'preparing' ? snap.etapa : null;
+    const pausedAtual = snap.state === 'paused';
+    const messageAtual = falha ?? snap.error?.message ?? etapa;
+    const somenteProgressoCaptura =
+      snap.state === 'rendering-still' &&
+      s.state === 'rendering-still' &&
+      s.backend === backendAtual &&
+      s.prepareStep === prepareStepAtual &&
+      s.paused === pausedAtual &&
+      s.navMode === snap.navMode &&
+      s.message === messageAtual &&
+      !snap.error;
+    if (somenteProgressoCaptura && agora - this.ultimoEspelhoProgressoMs < INTERVALO_TELEMETRIA_MS) {
+      return;
+    }
+    this.ultimoEspelhoProgressoMs = somenteProgressoCaptura ? agora : -Infinity;
     useRenderView.setState({
       state: snap.state,
-      prepareStep: snap.state === 'preparing' ? snap.etapa : null,
-      backend: backendDaCasca(snap.backend.estado),
-      paused: snap.state === 'paused',
+      prepareStep: prepareStepAtual,
+      backend: backendAtual,
+      paused: pausedAtual,
       // M9: o teclado muda o modo direto na sessão; o snapshot é o único caminho de volta à casca
       // (ribbon/F5), sem notificação por frame — `definirModo` só notifica quando muda.
       navMode: snap.navMode,
-      message: falha ?? snap.error?.message ?? etapa,
+      message: messageAtual,
       // W71: nova abertura/limpeza não herda o aviso da captura anterior; a falha atual vence.
       ...(snap.state === 'idle' || snap.state === 'preparing' || snap.state === 'done' || snap.error?.scope === 'session'
         ? { captureError: null }

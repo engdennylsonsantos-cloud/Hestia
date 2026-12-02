@@ -238,7 +238,7 @@ export function Row({ label, htmlFor, children, readOnly, fromType }: { label: s
  * pelo `stateKey` (ou pelo título, quando não vem): o grupo fechado continua fechado ao trocar de seleção, que é o que
  * mantém a paleta compacta (padrão do Revit). O `stateKey` precisa ser estável entre idiomas.
  */
-export function Group({ title, children, open = true, stateKey }: { title: string; children: ReactNode; open?: boolean; stateKey?: string }): ReactElement {
+export function Group({ title, children, open = true, stateKey, lazy = false }: { title: string; children: ReactNode; open?: boolean; stateKey?: string; lazy?: boolean }): ReactElement {
   const key = `pgroup:${stateKey ?? title}`;
   const [isOpen, setOpen] = useState<boolean>(() => {
     const saved = safeGet(key);
@@ -255,7 +255,7 @@ export function Group({ title, children, open = true, stateKey }: { title: strin
       }}
     >
       <summary>{title}</summary>
-      {isOpen ? children : null}
+      {!lazy || isOpen ? children : null}
     </details>
   );
 }

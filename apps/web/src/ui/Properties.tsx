@@ -262,7 +262,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
         <Row label={t('prc_fld_no_join_start')}><Check id="p-nos" checked={noS.value} mixed={noS.mixed} onChange={(v) => patch(ids, { noJoinStart: v })} /></Row>
         <Row label={t('prc_fld_no_join_end')}><Check id="p-noe" checked={noE.value} mixed={noE.mixed} onChange={(v) => patch(ids, { noJoinEnd: v })} /></Row>
       </Group>
-      <Group title={t('prc_pgrp_construction')} stateKey="construction" open={false}>
+      <Group title={t('prc_pgrp_construction')} stateKey="construction" open={false} lazy>
         {wt ? (
           <>
             <Row label={t('prc_fld_total_thickness')} readOnly fromType><span className="val">{fmt('smallLength', wallThicknessOf(wt))}</span></Row>
@@ -294,7 +294,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
           <JoinRows wall={single} />
         </Group>
       )}
-      <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false}>
+      <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false} lazy>
         <Row label={t('prc_fld_mark')} htmlFor="p-mark"><TextField id="p-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prc_fld_comments')} htmlFor="p-comm"><TextField id="p-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>
       </Group>
@@ -366,7 +366,7 @@ function OpeningProps({ items }: { items: Opening[] }): ReactElement {
           </>
         )}
       </Group>
-      <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false}>
+      <Group title={t('prc_pgrp_identity')} stateKey="identity" open={false} lazy>
         <Row label={t('prc_fld_mark')} htmlFor="p-omark"><TextField id="p-omark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
       </Group>
     </>
@@ -510,7 +510,7 @@ const ViewProps = memo(function ViewProps(): ReactElement {
       {s.view === '3d' && <View3DGroup />}
       {s.view === 'section' && <SectionGraphicsGroup />}
       {s.view === 'section' && section ? <SectionViewProps view={section} /> : null}
-      <Group title={t('prc_pgrp_project_defaults')} stateKey="project-defaults" open={false}>
+      <Group title={t('prc_pgrp_project_defaults')} stateKey="project-defaults" open={false} lazy>
         <Row label={t('prc_fld_join_tolerance')} htmlFor="v-jt"><NumField id="v-jt" value={p.settings.joinTolerance} quantity="smallLength" min={0.1} onCommit={(v) => editor.store.exec({ type: 'setSettings', patch: { joinTolerance: v } })} /></Row>
         <Row label={t('prc_fld_wall_height')} htmlFor="v-wh"><NumField id="v-wh" value={s.wallHeight} quantity="length" onCommit={(v) => useUi.setState({ options: { ...useUi.getState().options, wallHeight: v } })} /></Row>
         <div className="prow"><span /><button className="chiplink" onClick={() => useUi.setState({ dialog: 'units' })}>{t('prc_btn_units')}</button><button className="chiplink" onClick={() => useUi.setState({ dialog: 'dimensions' })}>{t('prc_btn_dimensions')}</button></div>

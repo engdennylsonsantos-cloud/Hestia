@@ -9,24 +9,30 @@ import { Group } from './fields.tsx';
 const REACT_MEMO_SYMBOL = Symbol.for('react.memo');
 
 describe('otimização de Properties, Group e FileMenu', () => {
-  it('Group fechado não monta os filhos até ser aberto', () => {
+  it('Group com lazy=true fechado não monta os filhos até ser aberto, e sem lazy mantém SSR compatível', () => {
     let filhoRenders = 0;
     function FilhoPesado() {
       filhoRenders += 1;
       return createElement('div', { id: 'filho-pesado' }, 'conteudo');
     }
 
-    const closedHtml = renderToStaticMarkup(
-      createElement(Group, { title: 'Identidade', stateKey: 'test-closed-grp', open: false }, createElement(FilhoPesado)),
+    const closedLazyHtml = renderToStaticMarkup(
+      createElement(Group, { title: 'Identidade', stateKey: 'test-closed-grp', open: false, lazy: true }, createElement(FilhoPesado)),
     );
     expect(filhoRenders).toBe(0);
-    expect(closedHtml).not.toContain('filho-pesado');
+    expect(closedLazyHtml).not.toContain('filho-pesado');
 
-    const openHtml = renderToStaticMarkup(
-      createElement(Group, { title: 'Identidade', stateKey: 'test-open-grp', open: true }, createElement(FilhoPesado)),
+    const closedSsrHtml = renderToStaticMarkup(
+      createElement(Group, { title: 'Gráficos', stateKey: 'test-closed-ssr-grp', open: false }, createElement(FilhoPesado)),
     );
     expect(filhoRenders).toBe(1);
-    expect(openHtml).toContain('filho-pesado');
+    expect(closedSsrHtml).toContain('filho-pesado');
+
+    const openLazyHtml = renderToStaticMarkup(
+      createElement(Group, { title: 'Identidade', stateKey: 'test-open-grp', open: true, lazy: true }, createElement(FilhoPesado)),
+    );
+    expect(filhoRenders).toBe(2);
+    expect(openLazyHtml).toContain('filho-pesado');
   });
 
   it('FileMenu fechado devolve vazio sem montar conteúdo interno', () => {

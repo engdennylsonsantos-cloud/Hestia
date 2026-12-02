@@ -9,12 +9,15 @@
 
 import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from './frame.ts';
 import { ApresentadorWebgl, ATRIBUTOS_GL, type CanvasGl, type ContextoGl, type OpcoesApresentadorGl } from './webgl.ts';
+import { criarApresentadorWorker } from './workerPresenter.ts';
 
 export interface OpcoesCriarApresentador {
   /** Canvas2D substituto para perda irreversível do contexto WebGL (ver `webgl.ts`). */
   criarFallback?: () => ApresentadorPrevia | null;
   /** Quadros perdidos antes do fallback; repassado ao apresentador WebGL. */
   tentativasRestauro?: number;
+  /** Permite forçar apresentação síncrona em testes específicos. */
+  desabilitarWorker?: boolean;
 }
 
 function contexto(
@@ -33,6 +36,10 @@ export function criarApresentadorPrevia(
   canvas: CanvasDesenho,
   opcoes: OpcoesCriarApresentador = {},
 ): ApresentadorPrevia | null {
+  if (!opcoes.desabilitarWorker) {
+    const porWorker = criarApresentadorWorker(canvas);
+    if (porWorker) return porWorker;
+  }
   const alvo = canvas as unknown as CanvasGl;
   const tentativas: Array<{ tipo: 'webgl2' | 'webgl'; gl2: boolean }> = [
     { tipo: 'webgl2', gl2: true },

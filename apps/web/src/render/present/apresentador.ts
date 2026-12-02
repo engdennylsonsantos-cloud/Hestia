@@ -58,7 +58,7 @@ export function criarApresentadorPrevia(
     if (opcoes.criarFallback) opcoesGl.criarFallback = opcoes.criarFallback;
     if (opcoes.tentativasRestauro !== undefined) opcoesGl.tentativasRestauro = opcoes.tentativasRestauro;
     const apresentador = ApresentadorWebgl.criar(alvo, gl, opcoesGl);
-    diag(`present: criado=${apresentador.descricao}`);
+    diag(`present: criado=${apresentador?.descricao ?? 'null'}`);
     // O canvas já recebeu um contexto WebGL: não há como voltar ao 2D no mesmo elemento.
     return apresentador;
   }

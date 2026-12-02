@@ -109,35 +109,11 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
-function criarServidorDist(distDir, texturasDir, rendersDir) {
+function criarServidorDist(distDir) {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
       let rel = decodeURIComponent(reqUrl.pathname);
-      if (rel === '/__mock_tex' && req.method === 'POST') {
-        const nome = path.basename(reqUrl.searchParams.get('nome') ?? 'tex.bin');
-        const chunks = [];
-        req.on('data', (c) => chunks.push(c));
-        req.on('end', () => {
-          const buf = Buffer.concat(chunks);
-          writeFileSync(path.join(texturasDir, nome), buf);
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ caminho: nome, blake3: createHash('sha256').update(buf).digest('hex') }));
-        });
-        return;
-      }
-      if (rel === '/__mock_render') {
-        const nome = path.basename(reqUrl.searchParams.get('nome') ?? '');
-        const f = path.join(rendersDir, nome);
-        if (!nome || !existsSync(f)) {
-          res.writeHead(404);
-          res.end();
-          return;
-        }
-        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-        res.end(readFileSync(f));
-        return;
-      }
       if (rel === '/' || rel === '') rel = '/index.html';
       const alvo = path.resolve(distDir, `.${rel}`);
       if (!alvo.startsWith(distDir) || !existsSync(alvo)) {
@@ -297,7 +273,7 @@ if (OPTS.projeto) {
   projetoTexto = readFileSync(sint, 'utf8');
 }
 
-const srv = await criarServidorDist(distDir, texturasDir, rendersDir);
+const srv = await criarServidorDist(distDir);
 const tokenArquivo = path.join(workDir, 'token');
 let tokenCaminho = tokenArquivo;
 let sidecar = null;
@@ -456,18 +432,7 @@ try {
 
   await page.addInitScript(() => {
     window.__TAURI_INTERNALS__ = {
-      invoke: (cmd, args) => {
-        if (cmd === 'render_gravar_textura') {
-          const nome = encodeURIComponent(String(args?.nome ?? 'tex.bin'));
-          const body = new Uint8Array(args?.bytes ?? []);
-          return fetch(`/__mock_tex?nome=${nome}`, { method: 'POST', body }).then((r) => r.json());
-        }
-        if (cmd === 'render_ler_captura' || cmd === 'render_ler_miniatura') {
-          const nome = encodeURIComponent(String(args?.nome ?? ''));
-          return fetch(`/__mock_render?nome=${nome}`).then((r) => r.arrayBuffer());
-        }
-        return window.__hestiaMockInvoke(cmd, args);
-      },
+      invoke: (cmd, args) => window.__hestiaMockInvoke(cmd, args),
     };
   });
 
@@ -541,7 +506,10 @@ try {
   }
   const r1BrowserMs = Date.now() - tAbre;
 
-  const boxCanvas = await page.locator('.rv-canvas').boundingBox();
+  const boxCanvas = await page.evaluate(() => {
+    const r = document.querySelector('.rv-canvas')?.getBoundingClientRect();
+    return r && r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+  });
   if (!boxCanvas) throw new Error('Canvas .rv-canvas nao encontrado');
   const cx = boxCanvas.x + boxCanvas.width / 2;
   const cy = boxCanvas.y + boxCanvas.height / 2;
@@ -596,7 +564,7 @@ try {
     u2Medias.push(await medirCliqueLatencia('.rtab.file', 'menu-arquivo-abrir'));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(50);
-    // 3. Abas da faixa superior visiveis (ignora linha de medicao oculta do FitRow)
+    // 3. Abas da faixa superior visiveis (ignora medicao oculta)
     const tabButtons = await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').count();
     for (let ti = 0; ti < Math.min(tabButtons, 4); ti += 1) {
       u2Medias.push(await medirCliqueLatencia(async () => {
@@ -622,26 +590,23 @@ try {
 
   // ==================== U3: Rolagem RenderPanel + Galeria ====================
   const u3Results = [];
-  await page.click('#rp-tab-sky');
+  await page.click('#rp-tab-materials');
   await page.waitForTimeout(80);
-  u3Results.push(await medirScroll('.rp-tab-content', 'RenderPanel (.rp-tab-content)', 50));
+  let rpScroll = await medirScroll('.rp-tab-content', 'RenderPanel (.rp-tab-content)', 50);
+  if (rpScroll.pulado) {
+    await page.click('#rp-tab-sky');
+    await page.waitForTimeout(80);
+    rpScroll = await medirScroll('.rp-tab-content', 'RenderPanel (.rp-tab-content)', 50);
+  }
+  u3Results.push(rpScroll);
 
   // Abre Galeria para rolar 48 miniaturas reais
   await page.click('#rp-tab-quality');
-  await page.locator('.rv-hud-acoes button').nth(1).click();
-  try {
-    await page.waitForSelector('.rv-gal-rolagem', { timeout: 10_000 });
-  } catch (err) {
-    const gSnap = await page.evaluate(() => ({
-      hasGalleryRoot: Boolean(document.querySelector('.rv-gallery')),
-      hasHud: Boolean(document.querySelector('.rv-hud-acoes')),
-      btnLabels: Array.from(document.querySelectorAll('.rv-hud-acoes button')).map((b) => ({
-        aria: b.getAttribute('aria-label'),
-        disabled: b.disabled,
-      })),
-    }));
-    throw new Error(`${err instanceof Error ? err.message : String(err)} | galSnap=${JSON.stringify(gSnap)} errosPagina=${JSON.stringify(errosPagina.slice(-5))}`);
-  }
+  await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll('.rv-hud-acoes button')).find((b) => /galer|gallery/i.test(b.getAttribute('aria-label') ?? ''));
+    btn?.click();
+  });
+  await page.waitForSelector('.rv-gal-rolagem', { timeout: 10_000 });
   await page.waitForTimeout(350);
   u3Results.push(await medirScroll('.rv-gal-rolagem', 'Galeria (.rv-gal-rolagem)', 50));
   await page.keyboard.press('Escape');
@@ -708,8 +673,8 @@ try {
     window.__perfUi.recordingLongtasks = true;
   });
   const u5U2 = [];
-  const mainTabsCount = await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').count();
-  for (let ti = 0; ti < Math.min(mainTabsCount, 4); ti += 1) {
+  const mainTabCount = await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').count();
+  for (let ti = 0; ti < Math.min(mainTabCount, 4); ti += 1) {
     u5U2.push(await medirCliqueLatencia(async () => {
       await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').nth(ti).click();
     }, `main-ribbon-tab:${ti}`));
@@ -849,10 +814,10 @@ try {
     projeto: projetoNome,
     r1BrowserMs,
     U1: { duracaoSeg: OPTS.duracaoU1, longtasksGt50Count: u1Long.length, maxMs: u1Long.length ? r2(Math.max(...u1Long.map((t) => t.dur))) : 0, ok: checks.u1Ok },
-    U2: { ...u2Stats, ok: checks.u2Ok },
+    U2: { ...u2Stats, detalhesLentas: u2Medias.filter((m) => m.ms > 50), ok: checks.u2Ok },
     U3: { scrollContainers: u3Results, maxP95Ms: r2(u3P95Max), gt50Total: u3Gt50, ok: checks.u3Ok },
     U4: { ...u4Stats, ok: checks.u4Ok },
-    U5: { longtasksGt50Count: u5Tasks.length, ribbonU2: u5U2Stats, propScroll: u5Scroll, propType: u5TypeStats, ok: checks.u5Ok },
+    U5: { longtasksGt50Count: u5Tasks.length, longtasks: u5Tasks, ribbonU2: u5U2Stats, propScroll: u5Scroll, propType: u5TypeStats, ok: checks.u5Ok },
     U6: u6 ? { ...u6, ok: checks.u6Ok } : null,
     errosSidecar,
     errosPagina,
@@ -869,6 +834,6 @@ try {
     process.exitCode = 1;
   }
 } finally {
-  if (browser) await browser.close().catch(() => {});
+  if (browser) await browser.close().catch(() => { });
   await limparTudo();
 }

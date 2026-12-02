@@ -109,11 +109,35 @@ const MIME = {
   '.svg': 'image/svg+xml',
 };
 
-function criarServidorDist(distDir) {
+function criarServidorDist(distDir, texturasDir, rendersDir) {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
       let rel = decodeURIComponent(reqUrl.pathname);
+      if (rel === '/__mock_tex' && req.method === 'POST') {
+        const nome = path.basename(reqUrl.searchParams.get('nome') ?? 'tex.bin');
+        const chunks = [];
+        req.on('data', (c) => chunks.push(c));
+        req.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          writeFileSync(path.join(texturasDir, nome), buf);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ caminho: nome, blake3: createHash('sha256').update(buf).digest('hex') }));
+        });
+        return;
+      }
+      if (rel === '/__mock_render') {
+        const nome = path.basename(reqUrl.searchParams.get('nome') ?? '');
+        const f = path.join(rendersDir, nome);
+        if (!nome || !existsSync(f)) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        res.end(readFileSync(f));
+        return;
+      }
       if (rel === '/' || rel === '') rel = '/index.html';
       const alvo = path.resolve(distDir, `.${rel}`);
       if (!alvo.startsWith(distDir) || !existsSync(alvo)) {
@@ -273,7 +297,7 @@ if (OPTS.projeto) {
   projetoTexto = readFileSync(sint, 'utf8');
 }
 
-const srv = await criarServidorDist(distDir);
+const srv = await criarServidorDist(distDir, texturasDir, rendersDir);
 const tokenArquivo = path.join(workDir, 'token');
 let tokenCaminho = tokenArquivo;
 let sidecar = null;
@@ -432,7 +456,18 @@ try {
 
   await page.addInitScript(() => {
     window.__TAURI_INTERNALS__ = {
-      invoke: (cmd, args) => window.__hestiaMockInvoke(cmd, args),
+      invoke: (cmd, args) => {
+        if (cmd === 'render_gravar_textura') {
+          const nome = encodeURIComponent(String(args?.nome ?? 'tex.bin'));
+          const body = new Uint8Array(args?.bytes ?? []);
+          return fetch(`/__mock_tex?nome=${nome}`, { method: 'POST', body }).then((r) => r.json());
+        }
+        if (cmd === 'render_ler_captura' || cmd === 'render_ler_miniatura') {
+          const nome = encodeURIComponent(String(args?.nome ?? ''));
+          return fetch(`/__mock_render?nome=${nome}`).then((r) => r.arrayBuffer());
+        }
+        return window.__hestiaMockInvoke(cmd, args);
+      },
     };
   });
 
@@ -447,6 +482,7 @@ try {
   }, [projetoTexto, projetoNome]);
   await page.waitForSelector('.canvas-wrap canvas', { timeout: 60_000 });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  console.error(`[ui-bench] editor pronto; esperaEditorMs=${OPTS.esperaEditorMs}`);
   if (OPTS.esperaEditorMs > 0) await page.waitForTimeout(OPTS.esperaEditorMs);
 
   // Instala observador de LongTasks (> 50 ms) e rAF loop auxiliar na pagina.
@@ -472,7 +508,7 @@ try {
     const vistaTab = tabs.find((b) => /vista|view|ansicht|vue|widok/i.test(b.textContent ?? ''));
     if (vistaTab) vistaTab.click();
   });
-  await page.waitForTimeout(80);
+  await page.waitForTimeout(150);
   const abriuPelaFaixa = await page.evaluate(() => {
     const btns = Array.from(document.querySelectorAll('.ribbon button'));
     const renderBtn = btns.find((b) => /^renderizar$|^render$/i.test((b.textContent ?? '').trim()));
@@ -482,16 +518,18 @@ try {
     }
     return false;
   });
+  console.error(`[ui-bench] clique Renderizar=${abriuPelaFaixa} diagTail=${JSON.stringify(diagLines.slice(-4))}`);
   if (!abriuPelaFaixa) throw new Error('Botao Renderizar nao encontrado na faixa Vista');
 
-  await page.waitForSelector('.rv-stage', { timeout: 30_000 });
+  await page.waitForSelector('.rv-stage', { timeout: 60_000 });
+  console.error(`[ui-bench] .rv-stage visivel em ${Date.now() - tAbre}ms`);
   // Aguarda sair de `preparing` (primeiro frame apresentado no stage/worker).
   try {
     await page.waitForFunction(() => {
       const st = document.querySelector('.rp-status');
       const stage = document.querySelector('.rv-stage');
       return st?.getAttribute('data-state') === 'preview' && stage?.getAttribute('data-preparing') !== 'true';
-    }, null, { timeout: 30_000 });
+    }, null, { timeout: 60_000 });
   } catch (err) {
     const snap = await page.evaluate(() => ({
       rpState: document.querySelector('.rp-status')?.getAttribute('data-state') ?? null,

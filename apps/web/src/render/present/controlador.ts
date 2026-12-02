@@ -206,8 +206,10 @@ export class ControladorApresentacao {
     return this.desenvolver(quadro);
   }
 
-  /** A fonte reiniciou (reconexão do supervisor): aceita o próximo frame mesmo com id menor. */
+  /** A fonte reiniciou (reconexão do supervisor): aceita o próximo frame mesmo com id menor e rearmar o primeiro frame. */
   reiniciarFonte(): void {
+    sessoesComPrimeiroFrame.delete(this.sessao);
+    this.ultimoFrameId = null;
     this.canalPrevia.reiniciarGeracao();
   }
 

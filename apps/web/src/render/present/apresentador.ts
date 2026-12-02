@@ -8,6 +8,7 @@
  */
 
 import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from './frame.ts';
+import { diag } from '../integracao/diagRender.ts';
 import { ApresentadorWebgl, ATRIBUTOS_GL, type CanvasGl, type ContextoGl, type OpcoesApresentadorGl } from './webgl.ts';
 import { criarApresentadorWorker } from './workerPresenter.ts';
 
@@ -18,6 +19,8 @@ export interface OpcoesCriarApresentador {
   tentativasRestauro?: number;
   /** Permite forçar apresentação síncrona em testes específicos. */
   desabilitarWorker?: boolean;
+  /** Callback se o Worker falhar após transferir o OffscreenCanvas (o palco recria o canvas). */
+  aoFalharWorker?: (motivo: string) => void;
 }
 
 function contexto(
@@ -37,8 +40,11 @@ export function criarApresentadorPrevia(
   opcoes: OpcoesCriarApresentador = {},
 ): ApresentadorPrevia | null {
   if (!opcoes.desabilitarWorker) {
-    const porWorker = criarApresentadorWorker(canvas);
-    if (porWorker) return porWorker;
+    const porWorker = criarApresentadorWorker(canvas, opcoes.aoFalharWorker ? { aoFalhar: opcoes.aoFalharWorker } : {});
+    if (porWorker) {
+      diag(`present: criado=${porWorker.descricao}`);
+      return porWorker;
+    }
   }
   const alvo = canvas as unknown as CanvasGl;
   const tentativas: Array<{ tipo: 'webgl2' | 'webgl'; gl2: boolean }> = [
@@ -52,10 +58,13 @@ export function criarApresentadorPrevia(
     if (opcoes.criarFallback) opcoesGl.criarFallback = opcoes.criarFallback;
     if (opcoes.tentativasRestauro !== undefined) opcoesGl.tentativasRestauro = opcoes.tentativasRestauro;
     const apresentador = ApresentadorWebgl.criar(alvo, gl, opcoesGl);
+    diag(`present: criado=${apresentador.descricao}`);
     // O canvas já recebeu um contexto WebGL: não há como voltar ao 2D no mesmo elemento.
     return apresentador;
   }
   // W33a: o quadro da prévia muda de tamanho (meia resolução durante a interação); o Canvas2D adota
   // a resolução do quadro e o CSS escala a exibição. O WebGL faz isso pela textura por resolução.
-  return criarApresentadorCanvas2d(canvas, { adotarResolucaoDoQuadro: true });
+  const c2d = criarApresentadorCanvas2d(canvas, { adotarResolucaoDoQuadro: true });
+  diag(`present: criado=${c2d?.descricao ?? 'null'}`);
+  return c2d;
 }

@@ -506,5 +506,19 @@ describe('ControladorApresentacao — voltar para a aba (F1.20/D2)', () => {
     }
     expect(alvo.primeiroFrameApresentado).toHaveBeenCalledTimes(20);
   });
+
+  it('reiniciarFonte após queda aceita frameId menor e dispara primeiroFrameApresentado novamente', () => {
+    const alvo = sessao();
+    const tela = apresentador();
+    const ctrl = new ControladorApresentacao({ canal: 'none', apresentador: tela, sessao: alvo, aoFps: () => {}, agora: () => 0 });
+    ctrl.iniciar();
+    expect(ctrl.apresentar(quadro(5))).toBe(true);
+    expect(alvo.primeiroFrameApresentado).toHaveBeenCalledTimes(1);
+
+    ctrl.reiniciarFonte();
+    expect(ctrl.apresentar(quadro(1))).toBe(true);
+    expect(alvo.primeiroFrameApresentado).toHaveBeenCalledTimes(2);
+    ctrl.parar();
+  });
 });
 

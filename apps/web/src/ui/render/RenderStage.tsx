@@ -41,6 +41,7 @@ import { criarApresentacaoWeb } from '../../render/present/web.ts';
 import type { ControladorApresentacao } from '../../render/present/controlador.ts';
 import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/frame.ts';
 import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
+import { esquecerSessaoPrimeiroFrame } from '../../render/present/controlador.ts';
 import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 import { RenderPrepareOverlay } from './RenderPrepareOverlay.tsx';
@@ -298,6 +299,8 @@ export function RenderStage({
   const [ceuAtivo, setCeuAtivo] = useState<TipoCeu | null>(null);
   // M4 (UI §5.1): em repouso (6 s sem atividade) as linhas 2–3 somem; qualquer gesto as traz de volta.
   const [repouso, setRepouso] = useState(false);
+  const [workerDesabilitado, setWorkerDesabilitado] = useState(false);
+  const [canvasKey, setCanvasKey] = useState(0);
 
   const ganchos = useMemo(
     () =>
@@ -336,14 +339,13 @@ export function RenderStage({
     };
   }, []);
 
-  // Limpa o apresentador só ao desmontar o palco (evita chamar `transferControlToOffscreen()` 2x
-  // quando `sessao`/`nomeShm` mudam na mesma instância de `<canvas>`).
+  // Limpa o apresentador ao desmontar ou quando `canvasKey` força recriação limpa do canvas/worker.
   useEffect(() => {
     return () => {
       apresentadorRef.current?.destruir();
       apresentadorRef.current = null;
     };
-  }, []);
+  }, [canvasKey]);
 
   // Apresentação: abre o canal uma vez por sessão; redimensionar o canvas não recria o canal.
   useEffect(() => {
@@ -354,7 +356,13 @@ export function RenderStage({
     const criar = (): ApresentadorPrevia | null =>
       apresentadorRef.current ??
       depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ??
-      criarApresentadorPrevia(canvas);
+      criarApresentadorPrevia(canvas, {
+        desabilitarWorker: workerDesabilitado,
+        aoFalharWorker: () => {
+          setWorkerDesabilitado(true);
+          setCanvasKey((k) => k + 1);
+        },
+      });
     const apresentador = apresentadorParaStage(dimensoes, criar);
     if (!apresentador) {
       setApresentadorAusente(true);
@@ -422,6 +430,8 @@ export function RenderStage({
     capacidades.largura,
     capacidades.altura,
     viewId,
+    canvasKey,
+    workerDesabilitado,
     // M2: sem o nome do segmento o canal cai em `ws` e não volta quando o nome aparece.
     previa?.nomeShm,
   ]);
@@ -485,17 +495,25 @@ export function RenderStage({
     };
   }, []);
 
-  // A2 (F1.14): o sidecar reiniciou/reconectou → a fonte abre uma geração nova e aceita `frameId` menor.
+  // A2 (F1.14): o sidecar reiniciou/reconectou → a fonte abre uma geração nova, aceita `frameId` menor e re-emite primeiro frame.
   useEffect(() => {
     if (capacidades.perfil !== 'desktop') return;
     const supervisor = supervisorDaView(viewId);
-    let jaPronta = supervisor.estado().fase === 'pronta';
+    let faseAnterior = supervisor.estado().fase;
+    let jaEstevePronta = faseAnterior === 'pronta';
+    let notificacaoInicial = true;
     return supervisor.aoMudar((estado) => {
-      if (estado.fase === 'pronta') {
-        if (jaPronta) controladorRef.current?.reiniciarFonte();
-        jaPronta = true;
-      } else if (estado.fase === 'falha' || estado.fase === 'parada') {
-        jaPronta = false;
+      if (notificacaoInicial) {
+        notificacaoInicial = false;
+        return;
+      }
+      const voltou = jaEstevePronta && faseAnterior !== 'pronta' && estado.fase === 'pronta';
+      if (estado.fase === 'pronta') jaEstevePronta = true;
+      else if (estado.fase === 'parada') jaEstevePronta = false;
+      faseAnterior = estado.fase;
+      if (voltou) {
+        esquecerSessaoPrimeiroFrame(sessaoRef.current);
+        controladorRef.current?.reiniciarFonte();
       }
     });
   }, [capacidades.perfil, viewId]);
@@ -702,6 +720,7 @@ export function RenderStage({
       }}
     >
       <canvas
+        key={canvasKey}
         ref={canvasRef}
         className="rv-canvas"
         width={exibicao.largura}

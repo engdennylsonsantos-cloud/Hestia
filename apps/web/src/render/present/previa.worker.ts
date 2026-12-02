@@ -3,7 +3,7 @@
  * textura da thread principal usando `OffscreenCanvas`.
  */
 
-import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho, type QuadroApresentavel } from './frame.ts';
+import type { ApresentadorPrevia, QuadroApresentavel } from './frame.ts';
 import { ApresentadorWebgl, ATRIBUTOS_GL, type CanvasGl, type ContextoGl } from './webgl.ts';
 import type { WorkerMsgToMain, WorkerMsgToWorker } from './workerPresenter.ts';
 
@@ -31,7 +31,7 @@ function criarNaOffscreen(offscreen: OffscreenCanvas): ApresentadorPrevia | null
     if (!gl) continue;
     return ApresentadorWebgl.criar(alvo, gl, { gl2 });
   }
-  return criarApresentadorCanvas2d(offscreen as unknown as CanvasDesenho, { adotarResolucaoDoQuadro: true });
+  return null;
 }
 
 const escopo = globalThis as unknown as WorkerScopeMinimal;
@@ -43,7 +43,7 @@ escopo.onmessage = ({ data: msg }) => {
     if (msg.height > 0) canvas.height = msg.height;
     apresentador = criarNaOffscreen(canvas);
     if (!apresentador) {
-      escopo.postMessage({ t: 'error', reason: 'offscreen_sem_contexto' });
+      escopo.postMessage({ t: 'error', reason: 'offscreen_sem_webgl' });
       return;
     }
     escopo.postMessage({ t: 'ready', descricao: `worker-${apresentador.descricao}` });

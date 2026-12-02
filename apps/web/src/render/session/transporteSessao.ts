@@ -14,12 +14,14 @@ export interface AcoesTransporteSessao {
   obterPadrao(): BackendRender;
   aoMensagem(mensagem: Record<string, unknown>): void;
   aoFechar(motivo: string): void;
+  aoReconectar?: () => void;
 }
 
 export class TransporteSessao {
   private backend: BackendRender | null;
   private unsubMensagens: (() => void) | null = null;
   private unsubFechamento: (() => void) | null = null;
+  private unsubReconexao: (() => void) | null = null;
 
   constructor(private readonly acoes: AcoesTransporteSessao) {
     this.backend = acoes.backend;
@@ -75,13 +77,16 @@ export class TransporteSessao {
   soltar(): void {
     this.unsubMensagens?.();
     this.unsubFechamento?.();
+    this.unsubReconexao?.();
     this.unsubMensagens = null;
     this.unsubFechamento = null;
+    this.unsubReconexao = null;
   }
 
   private assinar(): void {
     if (!this.backend) return;
     this.unsubMensagens = this.backend.aoMensagem((mensagem) => this.acoes.aoMensagem(mensagem));
     this.unsubFechamento = this.backend.aoFechar((motivo) => this.acoes.aoFechar(motivo));
+    this.unsubReconexao = this.backend.aoReconectar?.(() => this.acoes.aoReconectar?.()) ?? null;
   }
 }

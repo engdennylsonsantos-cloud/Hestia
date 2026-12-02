@@ -58,6 +58,7 @@ class BackendFalso implements BackendRender {
   fecharChamadas = 0;
   private mensagens = new Set<(m: Record<string, unknown>) => void>();
   private fechamentos = new Set<(motivo: string) => void>();
+  private reconexoes = new Set<() => void>();
 
   constructor(private readonly respostaHello: RenderHelloResumo | null = { protocolo: '1.2', contrato: 'render-scene/1.2', previa: 'shm' }) {}
 
@@ -80,6 +81,11 @@ class BackendFalso implements BackendRender {
     return () => this.fechamentos.delete(ouvinte);
   }
 
+  aoReconectar(ouvinte: () => void): () => void {
+    this.reconexoes.add(ouvinte);
+    return () => this.reconexoes.delete(ouvinte);
+  }
+
   hello(): RenderHelloResumo | null {
     return this.respostaHello;
   }
@@ -94,6 +100,10 @@ class BackendFalso implements BackendRender {
 
   derrubar(motivo = 'processo morreu'): void {
     this.fechamentos.forEach((ouvinte) => ouvinte(motivo));
+  }
+
+  reconectar(): void {
+    this.reconexoes.forEach((ouvinte) => ouvinte());
   }
 
   de(tipo: string): Record<string, unknown>[] {
@@ -785,5 +795,28 @@ describe('RenderSessionStore — pasta de saída e allowlist (R1)', () => {
     expect(store.estado()).toBe('error');
     expect(store.snapshot().error).toMatchObject({ scope: 'session', code: 'bad_output' });
     expect(backend.iniciarChamadas).toBe(0);
+  });
+});
+
+describe('RenderSessionStore — auto-recuperação após reconexão do socket', () => {
+  it('reaplica welcome, cena, settings e câmera e volta a preview após heartbeat_timeout + aoReconectar', async () => {
+    const { store, backend } = await abrirPronta();
+    expect(store.estado()).toBe('preview');
+
+    backend.emitir({ t: 'error', error: { code: 'heartbeat_timeout', message: 'sem sinal do host', fatal: true } });
+    expect(store.estado()).toBe('error');
+
+    const enviadosAntes = backend.enviados.length;
+    backend.reconectar();
+    await assentar();
+
+    const novosTipos = backend.enviados.slice(enviadosAntes).map((m) => m.t);
+    expect(novosTipos).toEqual(['welcome', 'scene.snapshot', 'render.settings.set', 'camera.update']);
+    expect(store.estado()).toBe('preparing');
+
+    store.primeiroFrameApresentado();
+    await assentar();
+    expect(store.estado()).toBe('preview');
+    expect(store.snapshot().error).toBeNull();
   });
 });

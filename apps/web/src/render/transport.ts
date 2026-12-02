@@ -69,6 +69,10 @@ export interface OpcoesConexao {
    */
   aoBinario?: (bytes: Uint8Array) => void;
   aoFechar?: (fechamento: Fechamento) => void;
+  /** Intervalo do heartbeat proativo enviado pelo host ao sidecar (default 2500 ms; 0 = desabilita). */
+  intervaloHeartbeatMs?: number;
+  /** Permite cancelar e limpar o socket caso uma tentativa mais nova substitua esta conexão. */
+  sinal?: AbortSignal;
 }
 
 export interface Transporte {
@@ -94,6 +98,7 @@ export class ErroTransporte extends Error {
 
 const ABERTO = 1;
 const TIMEOUT_PADRAO_MS = 5_000;
+const HEARTBEAT_HOST_PADRAO_MS = 2_500;
 
 function textoDe(erro: unknown): string {
   return erro instanceof Error ? erro.message : String(erro);
@@ -170,6 +175,12 @@ function erroDoSidecar(mensagem: Record<string, unknown>): ErroTransporte {
 export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
   const criar = opcoes.criarSocket ?? ((url: string) => new WebSocket(url) as unknown as SocketLike);
   const limiteMs = opcoes.timeoutHandshakeMs ?? TIMEOUT_PADRAO_MS;
+  const heartbeatMs = opcoes.intervaloHeartbeatMs ?? HEARTBEAT_HOST_PADRAO_MS;
+  const sinal = opcoes.sinal;
+
+  if (sinal?.aborted) {
+    return Promise.reject(new ErroTransporte('cancelado', 'conexão cancelada antes de abrir'));
+  }
 
   return new Promise<Transporte>((resolve, reject) => {
     let socket: SocketLike;
@@ -190,6 +201,9 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
     let hello: HelloResumo | null = null;
     let noncePlugin = '';
     let nonceHost = '';
+    let pingLocal = 0;
+    let binRxSeq = 0;
+    let timerHeartbeat: ReturnType<typeof setInterval> | null = null;
 
     const fecharSocket = (codigo: number, motivo: string): void => {
       try {
@@ -201,16 +215,43 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
 
     const limparPrazo = (): void => clearTimeout(prazo);
 
+    const pararHeartbeat = (): void => {
+      if (timerHeartbeat === null) return;
+      clearInterval(timerHeartbeat);
+      timerHeartbeat = null;
+    };
+
+    const aoAbortar = (): void => {
+      if (!concluido) {
+        falhar(new ErroTransporte('cancelado', 'conexão cancelada'));
+        return;
+      }
+      encerrando = true;
+      limparRecursos(true);
+      fecharSocket(1000, 'superseded');
+    };
+
+    const limparRecursos = (removerClose = false): void => {
+      limparPrazo();
+      pararHeartbeat();
+      sinal?.removeEventListener('abort', aoAbortar);
+      socket.removeEventListener?.('open', aoAbrirSocket as (evento: never) => void);
+      socket.removeEventListener?.('message', aoMensagemSocket as (evento: never) => void);
+      socket.removeEventListener?.('error', aoErroSocket as (evento: never) => void);
+      if (removerClose) socket.removeEventListener?.('close', aoFecharSocket as (evento: never) => void);
+    };
+
     const falhar = (erro: ErroTransporte): void => {
       if (concluido) return;
       concluido = true;
       falhaNoHandshake = true;
-      limparPrazo();
+      limparRecursos(false);
       fecharSocket(1002, 'handshake');
       reject(erro);
     };
 
     const enviarBruto = (mensagem: Record<string, unknown>): void => {
+      if (fechado) return;
       try {
         socket.send(JSON.stringify(mensagem));
       } catch (erro) {
@@ -226,6 +267,24 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
       } catch (erro) {
         throw new ErroTransporte('envio_falhou', `não foi possível enviar blob ao sidecar: ${textoDe(erro)}`);
       }
+    };
+
+    const enviarControleSeguro = (mensagem: Record<string, unknown>): void => {
+      if (fechado || encerrando || socket.readyState !== ABERTO) return;
+      try {
+        socket.send(JSON.stringify(mensagem));
+      } catch {
+        // Queda iminente será reportada pelo evento `close`.
+      }
+    };
+
+    const iniciarHeartbeat = (): void => {
+      if (heartbeatMs <= 0 || timerHeartbeat !== null) return;
+      timerHeartbeat = setInterval(() => {
+        if (fechado || encerrando || estagio !== 'pronto' || socket.readyState !== ABERTO) return;
+        pingLocal += 1;
+        enviarControleSeguro({ t: 'ping', n: pingLocal });
+      }, heartbeatMs);
     };
 
     const transporte = (): Transporte => {
@@ -245,12 +304,14 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
         },
         bye(motivo?: string) {
           encerrando = true;
+          limparRecursos(false);
           if (fechado) return;
-          enviarBruto({ t: 'bye', reason: motivo ?? 'host_closed' });
+          if (socket.readyState === ABERTO) enviarBruto({ t: 'bye', reason: motivo ?? 'host_closed' });
           fecharSocket(1000, 'bye');
         },
         fechar() {
           encerrando = true;
+          limparRecursos(false);
           fecharSocket(1000, 'host_closed');
         },
       };
@@ -260,6 +321,7 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
       if (concluido) return;
       concluido = true;
       limparPrazo();
+      iniciarHeartbeat();
       resolve(transporte());
     };
 
@@ -271,8 +333,11 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
       const bruto = evento.data;
       // Prévia de fallback (F1.9): binário puro, sem `data:image` e sem JSON (`PROTOCOLO §1.1`).
       if (bruto instanceof ArrayBuffer || ArrayBuffer.isView(bruto)) {
+        if (estagio !== 'pronto') return;
         const bytes = bruto instanceof ArrayBuffer ? new Uint8Array(bruto) : new Uint8Array(bruto.buffer, bruto.byteOffset, bruto.byteLength);
         opcoes.aoBinario?.(bytes);
+        binRxSeq += 1;
+        enviarControleSeguro({ t: 'preview.ack', n: binRxSeq });
         return;
       }
       if (typeof bruto !== 'string') return;
@@ -354,7 +419,7 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
         void (async () => {
           try {
             const prova = await opcoes.assinar('hestia-host', noncePlugin, nonceHost);
-            if (concluido) return;
+            if (concluido || fechado) return;
             enviarBruto({ t: 'auth', nonce: nonceHost, proof: prova });
           } catch (erro) {
             falhar(new ErroTransporte('assinatura_falhou', `não foi possível provar o token: ${textoDe(erro)}`));
@@ -373,7 +438,7 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
           void (async () => {
             try {
               const esperada = await opcoes.assinar('hestia-plugin', noncePlugin, nonceHost);
-              if (concluido) return;
+              if (concluido || fechado) return;
               if (!comparacaoTempoConstante(esperada, prova)) {
                 falhar(new ErroTransporte('auth_falhou', 'a prova do sidecar não confere com o token'));
                 return;
@@ -395,7 +460,9 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
     };
 
     const aoFecharSocket = (evento: { code?: number; reason?: string }): void => {
+      if (fechado) return;
       fechado = true;
+      limparRecursos(true);
       if (!concluido) {
         falhar(new ErroTransporte('fechado_antes_do_handshake', 'o sidecar fechou a conexão durante o handshake'));
         return;
@@ -405,14 +472,19 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
       opcoes.aoFechar?.({ codigo: evento.code ?? 1006, motivo: evento.reason ?? '', limpo: encerrando });
     };
 
-    socket.addEventListener('open', () => {
+    const aoAbrirSocket = (): void => {
       if (estagio === 'abrindo') estagio = 'hello';
-    });
-    socket.addEventListener('message', aoMensagemSocket as (evento: never) => void);
-    socket.addEventListener('close', aoFecharSocket as (evento: never) => void);
-    socket.addEventListener('error', () => {
+    };
+
+    const aoErroSocket = (): void => {
       // O `close` vem logo depois e traz código/motivo; aqui só se o handshake ainda não terminou.
       if (!concluido) falhar(new ErroTransporte('erro_de_socket', `falha de socket em ${opcoes.url}`));
-    });
+    };
+
+    sinal?.addEventListener('abort', aoAbortar, { once: true });
+    socket.addEventListener('open', aoAbrirSocket);
+    socket.addEventListener('message', aoMensagemSocket as (evento: never) => void);
+    socket.addEventListener('close', aoFecharSocket as (evento: never) => void);
+    socket.addEventListener('error', aoErroSocket);
   });
 }

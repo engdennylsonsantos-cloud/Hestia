@@ -46,6 +46,8 @@ export interface BackendRender {
   enviarBinario?(dados: Uint8Array): void;
   aoMensagem(ouvinte: (mensagem: Record<string, unknown>) => void): () => void;
   aoFechar(ouvinte: (motivo: string) => void): () => void;
+  /** Dispara quando o transporte volta a `pronta` após queda ou reinício do sidecar. */
+  aoReconectar?(ouvinte: () => void): () => void;
   hello(): RenderHelloResumo | null;
   /** `bye` + encerramento do processo/worker. */
   fechar(motivo?: string): void | Promise<void>;
@@ -112,9 +114,24 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
     aoFechar: (ouvinte) => {
       let avisado = false;
       return supervisor.aoMudar((estado) => {
+        if (estado.fase === 'pronta') {
+          avisado = false;
+          return;
+        }
         if (avisado || estado.fase !== 'falha') return;
         avisado = true;
         ouvinte(estado.diagnostico?.mensagem ?? 'o renderizador nativo falhou');
+      });
+    },
+    aoReconectar: (ouvinte) => {
+      let jaEstevePronta = supervisor.estado().fase === 'pronta';
+      let faseAnterior = supervisor.estado().fase;
+      return supervisor.aoMudar((estado) => {
+        const ehReconexao = jaEstevePronta && faseAnterior !== 'pronta' && estado.fase === 'pronta';
+        if (estado.fase === 'pronta') jaEstevePronta = true;
+        else if (estado.fase === 'parada') jaEstevePronta = false;
+        faseAnterior = estado.fase;
+        if (ehReconexao) ouvinte();
       });
     },
     hello,

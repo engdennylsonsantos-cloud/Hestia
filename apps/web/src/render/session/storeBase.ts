@@ -108,6 +108,7 @@ export class RenderSessionBase {
       obterPadrao: () => backendDoSupervisor(supervisorDaView(this.viewId)),
       aoMensagem: (mensagem) => this.aoMensagem(mensagem),
       aoFechar: (motivo) => this.aoFecharBackend(motivo),
+      aoReconectar: () => this.aoReconectarBackend(),
     });
     this.canal = new CanalCena({
       estado: () => this.estadoAtual,
@@ -231,6 +232,17 @@ export class RenderSessionBase {
     this.backendInfo = { ...this.backendInfo, estado: 'falha' };
     this.controle.limpar();
     this.definirFalha({ scope: 'session', code: 'backend_crash', message: motivo, retryable: true });
+  }
+
+  private aoReconectarBackend(): void {
+    if (this.encerrando || this.estadoAtual === 'idle') return;
+    if (this.canal.cenaAtual() === null || this.settings === null) return;
+    this.erro = null;
+    this.etapa = 'backend';
+    this.estadoAtual = 'preparing';
+    this.primeiraFrame = this.novoSinalPrimeiroFrame();
+    this.notificar();
+    void this.iniciarPreparo();
   }
 
   // ── efeitos da máquina ───────────────────────────────────────────────────

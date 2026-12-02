@@ -16,6 +16,7 @@
  */
 
 import { conectar, type Assinador, type Fechamento, type Transporte } from './transport.ts';
+import { diag } from './integracao/diagRender.ts';
 import { ErroSupervisor } from './erros.ts';
 import { portaRenderDoDesktop } from './portaTauri.ts';
 
@@ -99,6 +100,7 @@ export type Conector = (opcoes: {
   /** Quadro binário de prévia no fallback `ws` (F1.9/F1.14). */
   aoBinario?: (bytes: Uint8Array) => void;
   aoFechar: (fechamento: Fechamento) => void;
+  sinal?: AbortSignal;
 }) => Promise<Transporte>;
 
 /** Recuo de reconexão do `ARQUITETURA-RUST §3.4`/`§3.7`. */
@@ -158,6 +160,7 @@ export class SupervisorRender {
   private readonly ouvintesBinario = new Set<(bytes: Uint8Array) => void>();
 
   private transporte: Transporte | null = null;
+  private abortarConexao: AbortController | null = null;
   private referencias = 0;
   private geracao = 0;
   private parando = false;
@@ -347,13 +350,29 @@ export class SupervisorRender {
       const porta = this.estadoAtual.porta;
       if (porta === null) throw new ErroSupervisor('sem_porta', 'o renderizador não anunciou porta no ready');
 
+      // Encerra por completo qualquer socket/handshake anterior antes de abrir o próximo.
+      this.abortarConexao?.abort();
+      const controlador = typeof AbortController === 'function' ? new AbortController() : null;
+      this.abortarConexao = controlador;
+      const anterior = this.transporte;
+      this.transporte = null;
+      if (anterior) {
+        try {
+          anterior.fechar();
+        } catch {
+          // Conexão anterior já fechada.
+        }
+      }
+
       const geracao = ++this.geracao;
+      diag(`sup: abrirConexao geracao=${geracao} tent=${tentativa} porta=${porta}`);
       const transporte = await this.conector({
         url: `ws://127.0.0.1:${porta}`,
         assinar: (rotulo, noncePlugin, nonceHost) => this.porta.assinar(rotulo, noncePlugin, nonceHost),
         aoMensagem: (mensagem) => this.contarMensagem(mensagem),
         aoBinario: (bytes) => this.contarBinario(bytes),
         aoFechar: (fechamento) => this.aoFecharTransporte(fechamento, geracao, tentativa),
+        ...(controlador ? { sinal: controlador.signal } : {}),
       });
 
       if (geracao !== this.geracao || this.referencias === 0) {
@@ -362,6 +381,7 @@ export class SupervisorRender {
       }
 
       this.transporte = transporte;
+      diag(`sup: pronta geracao=${geracao} porta=${porta} previa=${transporte.hello.previa}`);
       this.definir({
         fase: 'pronta',
         tentativa: 0,
@@ -405,6 +425,7 @@ export class SupervisorRender {
 
   private aoFecharTransporte(fechamento: Fechamento, geracao: number, tentativa: number): void {
     if (geracao !== this.geracao) return;
+    diag(`sup: aoFechar geracao=${geracao} limpo=${fechamento.limpo} code=${fechamento.codigo} motivo=${fechamento.motivo}`);
     this.transporte = null;
     if (fechamento.limpo || this.parando || this.referencias === 0) return;
     void this.tratarQueda(
@@ -443,10 +464,12 @@ export class SupervisorRender {
     const tentativa = this.estadoAtual.tentativa;
     const espera = RECONEXAO_MS[tentativa];
     if (espera === undefined) {
+      diag(`sup: falha sem_conexao ultimaFalha=${this.ultimoErro ?? '-'}`);
       void this.falharSemConexao();
       return;
     }
 
+    diag(`sup: reconectar tent=${tentativa} espera=${espera}ms`);
     this.definir({ fase: 'reconectando', tentativa: tentativa + 1, proximaTentativaMs: espera });
     this.timerReconexao = this.relogio.setTimeout(() => {
       this.timerReconexao = null;
@@ -536,6 +559,8 @@ export class SupervisorRender {
     this.definir({ fase: 'encerrando', proximaTentativaMs: null });
 
     try {
+      this.abortarConexao?.abort();
+      this.abortarConexao = null;
       const transporte = this.transporte;
       this.transporte = null;
       if (transporte) {

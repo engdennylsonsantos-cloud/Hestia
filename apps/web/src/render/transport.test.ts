@@ -294,4 +294,80 @@ describe('quadros binários de prévia (F1.9)', () => {
     transporte.enviar({ t: 'ping', n: 1 });
     expect(JSON.parse(socket.enviados.at(-1) ?? '{}')).toEqual({ t: 'ping', n: 1 });
   });
+
+  it('quadro binário em pronto envia preview.ack e descarta binário antes do auth', async () => {
+    const socket = new SocketFalso();
+    const binarios: Uint8Array[] = [];
+    const pendente = conectar({
+      url: 'ws://127.0.0.1:1',
+      assinar: assinadorFalso([]),
+      criarSocket: criado(socket),
+      aoBinario: (bytes) => binarios.push(bytes),
+    });
+    socket.abrir();
+    // Antes do auth.ok: binário indevido é descartado e não envia preview.ack.
+    socket.entregarBinario(new Uint8Array([9, 9]));
+    expect(binarios).toHaveLength(0);
+    expect(socket.enviados).toHaveLength(0);
+
+    socket.entregar(HELLO);
+    await vi.waitFor(() => expect(socket.enviados).toHaveLength(2));
+    socket.entregar({ t: 'auth.ok', proof: 'prova:hestia-plugin' });
+    await pendente;
+
+    socket.entregarBinario(new Uint8Array([1, 2, 3]));
+    expect(binarios).toHaveLength(1);
+    expect(JSON.parse(socket.enviados.at(-1) ?? '{}')).toEqual({ t: 'preview.ack', n: 1 });
+  });
+});
+
+describe('heartbeat independente e AbortSignal (g-host-sinal)', () => {
+  it('envia ping proativo a cada intervaloHeartbeatMs mesmo ocioso e para ao fechar', async () => {
+    vi.useFakeTimers();
+    const socket = new SocketFalso();
+    const pendente = conectar({
+      url: 'ws://127.0.0.1:1',
+      assinar: assinadorFalso([]),
+      criarSocket: criado(socket),
+      intervaloHeartbeatMs: 2_500,
+    });
+    socket.abrir();
+    socket.entregar(HELLO);
+    await vi.waitFor(() => expect(socket.enviados).toHaveLength(2));
+    socket.entregar({ t: 'auth.ok', proof: 'prova:hestia-plugin' });
+    const transporte = await pendente;
+    const base = socket.enviados.length;
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(2_500);
+    const pings = socket.enviados.slice(base).map((s) => JSON.parse(s) as { t: string; n: number });
+    expect(pings).toEqual([{ t: 'ping', n: 1 }, { t: 'ping', n: 2 }]);
+
+    transporte.fechar();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(socket.enviados.slice(base)).toHaveLength(2);
+  });
+
+  it('AbortSignal cancela conexão em curso, fecha socket e impede auth tardio', async () => {
+    const socket = new SocketFalso();
+    const ac = new AbortController();
+    const aoFechar = vi.fn();
+    let resolveAssinar!: (v: string) => void;
+    const pendente = conectar({
+      url: 'ws://127.0.0.1:1',
+      assinar: () => new Promise((r) => { resolveAssinar = r; }),
+      criarSocket: criado(socket),
+      aoFechar,
+      sinal: ac.signal,
+    });
+    socket.abrir();
+    socket.entregar(HELLO);
+    ac.abort();
+    await expect(pendente).rejects.toMatchObject({ codigo: 'cancelado' });
+    expect(socket.fechamento?.codigo).toBe(1002);
+    resolveAssinar('prova-tardia');
+    await Promise.resolve();
+    expect(socket.enviados.filter((s) => JSON.parse(s).t === 'auth')).toHaveLength(0);
+    expect(aoFechar).not.toHaveBeenCalled();
+  });
 });

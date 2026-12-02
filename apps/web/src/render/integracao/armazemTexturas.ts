@@ -23,6 +23,9 @@ import { avisarUmaVez, esquecerAvisosDeTextura, type AvisoTextura } from './avis
 import { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
 import { gerarPngProcedural, type DecodificadorWebp } from './proceduraisParaPng.ts';
 
+/** Cede a fila de tarefas entre texturas pesadas para o WebSocket/heartbeat e a UI não travarem. */
+const cederFatia = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** Resposta mínima do `fetch` usada pelo catálogo (injetável no teste; o `fetch` do navegador atende). */
 export interface RespostaTextura {
   ok: boolean;
@@ -421,6 +424,7 @@ async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo
       falharam.add(textura.id);
       continue;
     }
+    await cederFatia();
     try {
       if (origem.byteLength > TEXTURA_LIMITE_BYTES) throw new Error(`${origem.byteLength} bytes acima do limite de ${TEXTURA_LIMITE_BYTES}`);
       const bytes = furnitureTextureBytes(origem);
@@ -489,6 +493,7 @@ async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteu
       trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
       continue;
     }
+    await cederFatia();
     const gerada = await gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {});
     if (!gerada.ok) {
       emitirAviso(conteudo, resolvidas, gerada.codigo, textura.id, gerada.detalhe);

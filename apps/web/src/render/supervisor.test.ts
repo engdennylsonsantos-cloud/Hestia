@@ -434,4 +434,38 @@ describe('supervisor do sidecar', () => {
     expect(() => supervisor.enviar({ t: 'ping' })).not.toThrow();
     expect(transportes[0]?.enviados).toContainEqual({ t: 'ping' });
   });
+
+  it('reconexão fecha transporte anterior e passa AbortSignal exclusivo para a nova conexão', async () => {
+    const sinais: Array<AbortSignal | undefined> = [];
+    const fecharChamadas: number[] = [];
+    let idx = 0;
+    const transportes: TransporteFalso[] = [];
+    const conector: Conector = async (opcoes) => {
+      const id = idx++;
+      sinais.push(opcoes.sinal);
+      const t = new TransporteFalso();
+      t.aoFechar = opcoes.aoFechar;
+      const origFechar = t.fechar.bind(t);
+      t.fechar = () => {
+        fecharChamadas.push(id);
+        origFechar();
+      };
+      transportes.push(t);
+      return t;
+    };
+    const { relogio, supervisor } = criar({ conector });
+    await supervisor.iniciar();
+    expect(sinais[0]?.aborted).toBe(false);
+
+    transportes[0]?.cair('heartbeat_timeout');
+    await assentar();
+    expect(supervisor.estado().fase).toBe('reconectando');
+    expect(supervisor.estado().proximaTentativaMs).toBe(1_000);
+
+    await relogio.avancar(1_000);
+    expect(sinais[0]?.aborted).toBe(true);
+    expect(sinais[1]?.aborted).toBe(false);
+    expect(supervisor.estado().fase).toBe('pronta');
+    expect(fecharChamadas).not.toContain(1);
+  });
 });

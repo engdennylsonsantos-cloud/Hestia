@@ -596,11 +596,11 @@ try {
     u2Medias.push(await medirCliqueLatencia('.rtab.file', 'menu-arquivo-abrir'));
     await page.keyboard.press('Escape');
     await page.waitForTimeout(50);
-    // 3. Abas da faixa superior (troca de volta para Vista / Arquitetura)
-    const tabButtons = await page.locator('.ribbon-tabs .rtabs-fit .rtab').count();
+    // 3. Abas da faixa superior visiveis (ignora linha de medicao oculta do FitRow)
+    const tabButtons = await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').count();
     for (let ti = 0; ti < Math.min(tabButtons, 4); ti += 1) {
       u2Medias.push(await medirCliqueLatencia(async () => {
-        await page.locator('.ribbon-tabs .rtabs-fit .rtab').nth(ti).click();
+        await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').nth(ti).click();
       }, `ribbon-tab:${ti}`));
     }
     // Volta na aba RenderPanel quality e testa <select id="rp-motion-mode">
@@ -687,7 +687,7 @@ try {
   // ==================== U5: Editor principal (Planta + Menus + Propriedades) com Render aberto ====================
   // Volta para a aba Planta mantendo a sessao de render aberta em segundo plano (viewTab)
   await page.evaluate(() => {
-    const abas = Array.from(document.querySelectorAll('.vtab'));
+    const abas = Array.from(document.querySelectorAll('.viewtabs button.vtab')).filter((a) => a.offsetParent !== null);
     const planta = abas.find((a) => !/render/i.test(a.textContent ?? ''));
     planta?.click();
   });
@@ -699,9 +699,10 @@ try {
     window.__perfUi.recordingLongtasks = true;
   });
   const u5U2 = [];
-  for (let ti = 0; ti < 4; ti += 1) {
+  const mainTabsCount = await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').count();
+  for (let ti = 0; ti < Math.min(mainTabsCount, 4); ti += 1) {
     u5U2.push(await medirCliqueLatencia(async () => {
-      await page.locator('.ribbon-tabs .rtabs-fit .rtab').nth(ti).click();
+      await page.locator('.ribbon-tabs .rtabs-fit .rtab:visible').nth(ti).click();
     }, `main-ribbon-tab:${ti}`));
   }
   // Scroll de Propriedades (LabelScroll dentro de aside.side)
@@ -751,7 +752,7 @@ try {
   let u6 = null;
   if (OPTS.soakMin > 0) {
     await page.evaluate(() => {
-      const abas = Array.from(document.querySelectorAll('.vtab'));
+      const abas = Array.from(document.querySelectorAll('.viewtabs button.vtab')).filter((a) => a.offsetParent !== null);
       const renderTab = abas.find((a) => /render/i.test(a.textContent ?? ''));
       renderTab?.click();
     });

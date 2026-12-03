@@ -13,6 +13,7 @@ import type { RenderCamera } from '@hestia/plugin-api';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
 import { definirRenderNativoParaTeste } from '../../editor/recursos.ts';
+import { definirNativo, limparNativo } from '../../editor/renderView.ts';
 import { CAMERA_TESTE } from '../../render/session/testkit.ts';
 import {
   assinarEventosNativos,
@@ -181,6 +182,12 @@ describe('RenderHud — dicas, repouso e botões', () => {
     expect(voo).toContain(DICAS_PADRAO.fly.contexto);
   });
 
+  it('r12/FP-09: HUD e ações levam data-sobre-render (oclusores interinos da prévia nativa)', () => {
+    const html = markupHud();
+    expect(html).toContain('class="rv-hud" data-sobre-render=""');
+    expect(html).toContain('class="rv-hud-acoes" data-sobre-render=""');
+  });
+
   it('esconde as linhas 2–3 em repouso, mantendo a linha de estado', () => {
     const markup = markupHud({ dicasVisiveis: false });
     expect(markup).toContain('class="rv-hud-estado"');
@@ -306,9 +313,10 @@ describe('web sem WebGPU e motivo da prévia (M1/M2)', () => {
 });
 
 // r05 — a interface usa a área nativa quando a opção `renderNativo()` está ligada.
-describe('RenderStage — render nativo (r05)', () => {
+describe('RenderStage — render nativo (r05; barra da r12)', () => {
   afterEach(() => {
     definirRenderNativoParaTeste(null);
+    limparNativo();
   });
 
   it('opção desligada (padrão): canvas e apresentador intactos, sem área reservada', () => {
@@ -316,18 +324,56 @@ describe('RenderStage — render nativo (r05)', () => {
     expect(markup).toContain('<canvas class="rv-canvas"');
     expect(markup).not.toContain('arn-area');
     expect(markup).not.toContain('data-render-nativo');
+    // O palco web/canvas mantém o HUD flutuante (a barra é só do nativo).
+    expect(markup).toContain('class="rv-hud"');
+    expect(markup).not.toContain('bpn-barra');
   });
 
-  it('opção ligada: AreaRenderNativa no lugar do canvas, sem apresentador', () => {
+  it('opção ligada: AreaRenderNativa no lugar do canvas, sem apresentador e sem .rv-hud sobre a área', () => {
     definirRenderNativoParaTeste(true);
     const markup = markupStage();
     expect(markup).not.toContain('<canvas');
     expect(markup).toContain('<div class="arn-area"');
     expect(markup).toContain('Interativo · 0 amostras · 0 fps');
     expect(markup).toContain('data-render-nativo="true"');
-    // O resto do palco continua: HUD e chip de norte por cima da área.
-    expect(markup).toContain('class="rv-hud"');
+    // r12/FP-08: botões e indicadores saem do retângulo — vão para a barra, abaixo da área.
+    expect(markup).not.toContain('class="rv-hud"');
+    expect(markup).not.toContain('rv-hud-acoes');
+    expect(markup).toContain('class="bpn-barra"');
+    expect(markup).toContain('aria-label="Barra do palco"');
+    // r12/FP-09: o que ainda cobre a área leva o marcador de oclusor (chip, dicas).
+    expect(markup).toContain('class="rv-chip" data-sobre-render=""');
+    expect(markup).toContain('class="rv-dicas" data-sobre-render=""');
     expect(markup).not.toMatch(/\sstyle=/);
+  });
+
+  it('r12/FP-07: com nativo ligado, a barra e a área mostram o fps do store, não 0', () => {
+    definirRenderNativoParaTeste(true);
+    definirNativo({
+      estado: { mode: 'refining', samples: 320, targetSamples: 1024 },
+      stats: { fps: 59.4, frameMs: 16.8, gpuMs: 12.3, renderScale: 0.75, width: 1440, height: 810 },
+    });
+    const markup = markupStage();
+    expect(markup).toContain(
+      'Refinando · 320/1024 amostras · 59 fps · 16,8 ms · GPU 12,3 ms · 75% · Nível Equilibrada',
+    );
+    // A área reservada lê o mesmo store (r12/FP-07), não o default zerado.
+    expect(markup).toContain('Refinando · 320/1024 amostras · 59 fps');
+    expect(markup).not.toContain('0 fps');
+  });
+
+  it('r12/FP-07: no nativo, a geometria do overlay de caminho vem do render:stats', () => {
+    definirRenderNativoParaTeste(true);
+    definirNativo({ stats: { fps: 30, frameMs: 33.3, gpuMs: null, renderScale: 1, width: 1440, height: 810 } });
+    const markup = markupStage({
+      cameraPath: {
+        keyframes: [
+          { slot: 1, timestampS: 0, durationS: 1, transition: 'cut', animateHour: false, camera: CAMERA },
+        ],
+      },
+    });
+    expect(markup).toContain('viewBox="0 0 1440 810"');
+    expect(markup).toContain('class="rv-cam-path-overlay" data-sobre-render=""');
   });
 
   it('criarEnvioRetanguloPalco manda cada retângulo, literal, ao enviador injetado', () => {
@@ -365,10 +411,11 @@ describe('RenderStage — render nativo (r05)', () => {
   });
 });
 
-// r09 — a ponte dos eventos da prévia nativa (state/stats no HUD, input na entrada de câmera).
+// r09 — a ponte dos eventos da prévia nativa (state/stats no store, input na entrada de câmera).
 describe('RenderStage — ponte de eventos nativos (r09)', () => {
   afterEach(() => {
     definirRenderNativoParaTeste(null);
+    limparNativo();
   });
 
   const RECT: ViewportRect = {

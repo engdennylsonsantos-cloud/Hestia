@@ -177,7 +177,8 @@ export function RenderHud(props: RenderHudProps): ReactElement {
 
   return (
     <>
-      <div className="rv-hud" role="group" aria-label={txt.hud} data-modo={modo} data-pausado={pausado}>
+      {/* r12/FP-09: oclusor interino — a janela nativa recorta atrás de quem cobre a área. */}
+      <div className="rv-hud" data-sobre-render="" role="group" aria-label={txt.hud} data-modo={modo} data-pausado={pausado}>
         <div className="rv-hud-estado">
           <span className="rv-hud-dot" aria-hidden="true" />
           <span className="rv-hud-modo">{rotuloModo}</span>
@@ -205,7 +206,7 @@ export function RenderHud(props: RenderHudProps): ReactElement {
       </div>
 
       {/* Ações no canto inferior direito (`UI §5.1`), fora da caixa de estado: alvo de 32 px (44 no toque). */}
-      <div className="rv-hud-acoes" role="group" aria-label={txt.acoes}>
+      <div className="rv-hud-acoes" data-sobre-render="" role="group" aria-label={txt.acoes}>
         <button
           type="button"
           className="rv-hud-btn"

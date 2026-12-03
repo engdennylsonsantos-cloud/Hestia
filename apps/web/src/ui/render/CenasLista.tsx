@@ -106,7 +106,7 @@ export function CenasLista(props: CenasListaProps): ReactElement {
 
   if (recolhida) {
     return (
-      <section className="rv-cenas-strip rv-cenas-strip-collapsed" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip">
+      <section className="rv-cenas-strip rv-cenas-strip-collapsed" data-sobre-render="" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip">
         <div className="rv-cenas-bar">
           <button type="button" className="rv-cenas-btn" aria-expanded={false} onClick={aoAlternarRecolhida}>
             <span>{t('rv_cenas_titulo')} ({cenas.length})</span>
@@ -118,7 +118,7 @@ export function CenasLista(props: CenasListaProps): ReactElement {
   }
 
   return (
-    <section className="rv-cenas-strip" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip" data-mode={modo}>
+    <section className="rv-cenas-strip" data-sobre-render="" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip" data-mode={modo}>
       <header className="rv-cenas-bar">
         <div className="rv-cenas-tabs">
           <button

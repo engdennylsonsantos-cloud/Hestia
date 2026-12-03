@@ -26,6 +26,11 @@
  * `render:state`/`render:stats` alimentam o HUD da área (modo, amostras/alvo, fps e o buffer real)
  * e `render:input` é repassado à MESMA `EntradaCamera` do canvas (montada no div da área), via
  * `repassarInputParaEntrada` — nenhuma lógica de órbita/pan/zoom é duplicada.
+ *
+ * r12: os valores do host vão ao store transitório `renderView.nativo` (FP-05) e a área os lê de lá
+ * (FP-07); no nativo o HUD flutuante sai de cena e entra a `BarraPalcoNativa` — botões e indicadores
+ * abaixo do retângulo reservado (FP-08). Sobreposições que ainda cobrem a área (chip, dicas, faixas,
+ * overlays) levam `data-sobre-render` para o compositor recortar atrás delas (FP-09).
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
@@ -52,6 +57,7 @@ import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/fra
 import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
 import { renderNativo } from '../../editor/recursos.ts';
+import { definirNativo, limparNativo, useRenderView } from '../../editor/renderView.ts';
 import { enviarViewportRect } from '../../render/viewport/enviarViewportRect.ts';
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
 import {
@@ -61,7 +67,8 @@ import {
   type ModoRenderNativo,
   type StatsRenderNativo,
 } from '../../render/nativo/eventosNativos.ts';
-import { AreaRenderNativa, type AreaRenderNativaEstado } from './AreaRenderNativa.tsx';
+import { AreaRenderNativa } from './AreaRenderNativa.tsx';
+import { BarraPalcoNativa } from './BarraPalcoNativa.tsx';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 import { RenderPrepareOverlay } from './RenderPrepareOverlay.tsx';
 import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgressBar.tsx';
@@ -370,12 +377,13 @@ export function RenderStage({
   const [canalEfetivo, setCanalEfetivo] = useState<PreviewChannel>(capacidades.previa);
   const [dicasVisiveis, setDicasVisiveis] = useState(hud.dicasVisiveis ?? true);
   const [apresentadorAusente, setApresentadorAusente] = useState(false);
-  // r09: HUD da área nativa (`render:state`); neutro até o primeiro evento (como na r05).
-  const [nativoEstado, setNativoEstado] = useState<{ estado: AreaRenderNativaEstado; amostras: number; alvo: number }>({
-    estado: 'interactive',
-    amostras: 0,
-    alvo: 0,
-  });
+  // r12/FP-05/FP-07: o estado real da prévia nativa mora no store (`nativo`, espelho transitório de
+  // `render:state`/`render:stats`). O hook é a assinatura (re-render quando o host fala); o valor é
+  // lido por `getState()` no render — no `renderToStaticMarkup` de teste o snapshot de servidor do
+  // zustand é o estado inicial, que escondia o que o host disse.
+  useRenderView((s) => s.nativo);
+  const nativoDados = useRenderView.getState().nativo;
+  const nivelPrevia = useRenderView((s) => s.panelSession.preview);
   // W16c: aviso curto do ajuste de céu e cursor de arrasto horizontal enquanto o gesto está ativo.
   const [avisoCeu, setAvisoCeu] = useState<string | null>(null);
   const [ceuAtivo, setCeuAtivo] = useState<TipoCeu | null>(null);
@@ -715,27 +723,33 @@ export function RenderStage({
     };
   }, [sessao, ganchos, nativo]);
 
-  // r09: ponte dos eventos da prévia nativa — state/stats no HUD da área e no buffer exibido,
-  // `render:input` na entrada de câmera (retângulo atual como origem). Fora do modo nativo, nada.
+  // r09: ponte dos eventos da prévia nativa — state/stats vão ao store (`nativo`, r12/FP-05), que a
+  // área e a barra leem; `render:input` cai na entrada de câmera (retângulo atual como origem).
+  // Fora do modo nativo, nada.
   useEffect(() => {
     if (!nativo || typeof window === 'undefined') return undefined;
-    return criarPonteEventosNativos(
+    const cancelar = criarPonteEventosNativos(
       {
         entrada: () => entradaRef.current,
         retangulo: () => rectNativoRef.current,
-        aoEstado: (estado, amostras, alvo) =>
-          setNativoEstado((anterior) =>
-            anterior.estado === estado && anterior.amostras === amostras && anterior.alvo === alvo
-              ? anterior
-              : { estado, amostras, alvo },
-          ),
+        aoEstado: (estado, amostras, alvo) => {
+          const anterior = useRenderView.getState().nativo.estado;
+          if (anterior && anterior.mode === estado && anterior.samples === amostras && anterior.targetSamples === alvo) return;
+          definirNativo({ estado: { mode: estado, samples: amostras, targetSamples: alvo } });
+        },
         aoStats: (stats) => {
-          setFps((anterior) => (Math.abs(anterior - stats.fps) < 0.5 ? anterior : stats.fps));
-          setResolucaoQuadro((anterior) =>
-            anterior && anterior.largura === stats.width && anterior.altura === stats.height
-              ? anterior
-              : { largura: stats.width, altura: stats.height },
-          );
+          // Só re-renderiza o que muda a vista: o host tique a tique manda fps/ms com ruído de
+          // décimo; ±0,5 nos dois e igualdade exata nos demais campos seguram o churn.
+          const anterior = useRenderView.getState().nativo.stats;
+          const mudou =
+            !anterior ||
+            Math.abs(anterior.fps - stats.fps) >= 0.5 ||
+            Math.abs(anterior.frameMs - stats.frameMs) >= 0.5 ||
+            anterior.gpuMs !== stats.gpuMs ||
+            anterior.renderScale !== stats.renderScale ||
+            anterior.width !== stats.width ||
+            anterior.height !== stats.height;
+          if (mudou) definirNativo({ stats });
           // O buffer real da prévia nativa é o que o raycast converte (substitui o do sidecar).
           entradaRef.current?.definirLarguraViewport(stats.width);
           entradaRef.current?.definirAlturaViewport(stats.height);
@@ -743,6 +757,11 @@ export function RenderStage({
       },
       deps?.assinarEventos ?? assinarEventosNativos,
     );
+    return () => {
+      cancelar();
+      // r12/FP-05: desmontada a ponte, o espelho transitório volta a `null` (nada persiste).
+      limparNativo();
+    };
   }, [nativo, deps?.assinarEventos]);
 
   useEffect(() => {
@@ -761,8 +780,11 @@ export function RenderStage({
     entradaRef.current?.definirAlturaViewport(capacidades.altura);
   }, [capacidades.largura, capacidades.altura]);
 
-  const larguraHud = resolucaoQuadro?.largura ?? capacidades.largura;
-  const alturaHud = resolucaoQuadro?.altura ?? capacidades.altura;
+  // r12/FP-07: no nativo, resolução e fps da linha de estado vêm de `render:stats` (o buffer real
+  // da prévia); fora dele, o quadro apresentado (W28-C1) e as capacidades (as mesmas da r09).
+  const resolucaoNativa = nativo && nativoDados.stats ? { largura: nativoDados.stats.width, altura: nativoDados.stats.height } : null;
+  const larguraHud = resolucaoNativa?.largura ?? resolucaoQuadro?.largura ?? capacidades.largura;
+  const alturaHud = resolucaoNativa?.altura ?? resolucaoQuadro?.altura ?? capacidades.altura;
   const backendHud: RenderHudBackend = apresentadorAusente ? 'indisponivel' : hud.backend;
   const onPausar = hud.onPausar ?? acoes?.aoPausar;
   const onGaleria = hud.onGaleria ?? acoes?.aoGaleria;
@@ -820,14 +842,14 @@ export function RenderStage({
       }}
     >
       {nativo ? (
-        // r05/r09: a web reserva a área; o wgpu desenha por baixo, na superfície da janela. O estado
-        // do acumulado e o fps chegam de `render:state`/`render:stats`; o ponteiro da imagem é a
-        // ponte acima, montada neste div.
+        // r05/r12: a web reserva a área; o wgpu desenha por baixo, na superfície da janela. O estado
+        // do acumulado e as medidas chegam de `render:state`/`render:stats` ao store (FP-05) e a área
+        // os lê aqui; o ponteiro da imagem é a ponte acima, montada neste div.
         <AreaRenderNativa
-          estado={nativoEstado.estado}
-          amostras={nativoEstado.amostras}
-          amostrasAlvo={nativoEstado.alvo}
-          fps={fps}
+          estado={nativoDados.estado?.mode ?? 'interactive'}
+          amostras={nativoDados.estado?.samples ?? 0}
+          amostrasAlvo={nativoDados.estado?.targetSamples ?? 0}
+          fps={nativoDados.stats?.fps ?? 0}
           aoMudarRetangulo={aoMudarRetanguloNativo}
           refDaArea={(elemento) => {
             areaRef.current = elemento;
@@ -883,25 +905,48 @@ export function RenderStage({
           {avisoCeu}
         </span>
       ) : null}
-      {/* Chip de orientação (M4): norte do projeto; o repouso de 6 s esconde só as dicas. */}
-      <span className="rv-chip" aria-label={hud.textos?.norte ?? t('rv_aria_north')} title={hud.textos?.norte ?? t('rv_aria_north')}>
+      {/* Chip de orientação (M4): norte do projeto; o repouso de 6 s esconde só as dicas.
+          r12/FP-09: marcador de oclusor — sobre a área, o compositor recorta atrás dele. */}
+      <span className="rv-chip" data-sobre-render="" aria-label={hud.textos?.norte ?? t('rv_aria_north')} title={hud.textos?.norte ?? t('rv_aria_north')}>
         N
       </span>
       {/* W17a: cartão de dicas do modo Render (botão "i" no canto superior esquerdo). */}
       <DicasRender />
-      <RenderHud
-        {...hud}
-        modo={modo}
-        fps={fps}
-        largura={larguraHud}
-        altura={alturaHud}
-        backend={backendHud}
-        dicasVisiveis={dicasVisiveis && !repouso}
-        velocidade={modo !== 'orbit' ? velocidade ?? hud.velocidade ?? null : null}
-        {...(onPausar ? { onPausar } : {})}
-        {...(onGaleria ? { onGaleria } : {})}
-        {...(onCapturar ? { onCapturar } : {})}
-      />
+      {nativo ? (
+        // r12/FP-08: no nativo não há `.rv-hud` sobre a área — botões e indicadores (estado,
+        // amostras, fps, ms, escala, nível) vivem na barra, abaixo do retângulo reservado.
+        <BarraPalcoNativa
+          estado={nativoDados.estado ? nativoDados.estado.mode : null}
+          amostras={nativoDados.estado?.samples ?? 0}
+          amostrasAlvo={nativoDados.estado?.targetSamples ?? 0}
+          desempenho={{
+            fps: nativoDados.stats?.fps ?? 0,
+            frameMs: nativoDados.stats?.frameMs ?? null,
+            gpuMs: nativoDados.stats?.gpuMs ?? null,
+            renderScale: nativoDados.stats?.renderScale ?? null,
+          }}
+          nivel={nivelPrevia}
+          pausado={hud.pausado === true}
+          {...(onPausar ? { onPausar } : {})}
+          {...(onGaleria ? { onGaleria } : {})}
+          {...(onCapturar ? { onCapturar } : {})}
+          {...(hud.capturaBloqueada ? { capturaBloqueada: hud.capturaBloqueada } : {})}
+        />
+      ) : (
+        <RenderHud
+          {...hud}
+          modo={modo}
+          fps={fps}
+          largura={larguraHud}
+          altura={alturaHud}
+          backend={backendHud}
+          dicasVisiveis={dicasVisiveis && !repouso}
+          velocidade={modo !== 'orbit' ? velocidade ?? hud.velocidade ?? null : null}
+          {...(onPausar ? { onPausar } : {})}
+          {...(onGaleria ? { onGaleria } : {})}
+          {...(onCapturar ? { onCapturar } : {})}
+        />
+      )}
     </section>
   );
 }

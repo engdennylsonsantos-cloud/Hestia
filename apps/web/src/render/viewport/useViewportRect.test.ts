@@ -15,6 +15,7 @@ import {
   iniciarObservadorRetangulo,
   lerViewportRect,
   recortearArea,
+  SELETORES_OCLUENTES_PADRAO,
   type AmbienteViewportRect,
   type RectOcluder,
   type ViewportRect,
@@ -35,6 +36,8 @@ class DomSimulado {
   oculto = false;
   /** Retângulos brutos dos oclusores (menus/listas/diálogos por cima da área). */
   oclusoresBrutos: RectOcluder[] = [];
+  /** r12/FP-09: caixas por seletor, para simular a coleta do navegador (`oclusoresPadrao`). */
+  porSeletor: Record<string, RectOcluder[]> = {};
   readonly emitidos: ViewportRect[] = [];
   desconexoesRo = 0;
   removidos: string[] = [];
@@ -110,6 +113,20 @@ class DomSimulado {
         };
       },
     };
+  }
+
+  /**
+   * r12/FP-09: como o `oclusoresPadrao` do navegador — varre os seletores canônicos na ordem e
+   * concatena as caixas registradas em `porSeletor` (elementos marcados no DOM de mentira).
+   */
+  oclusoresPorSeletores(): RectOcluder[] {
+    const out: RectOcluder[] = [];
+    for (const sel of SELETORES_OCLUENTES_PADRAO) out.push(...(this.porSeletor[sel] ?? []));
+    return out;
+  }
+
+  ambientePorSeletores(): AmbienteViewportRect {
+    return { ...this.ambiente(), oclusores: () => this.oclusoresPorSeletores() };
   }
 
   /** Roda todos os quadros pendentes (o "próximo frame" do rAF simulado). */
@@ -270,11 +287,88 @@ describe('useViewportRect — observador do retângulo (ambiente simulado)', () 
     expect(d.removidos).toEqual(['resize', 'scroll', 'dpr', 'doc:visibilitychange', 'oclusores']);
     expect(d.quadrosPendentes).toBe(0); // o pendente foi cancelado
     expect(d.ultimoCancelado).toBe(2); // a alça do quadro agendado após o primeiro envio
+    // r12/FP-05: ao parar, o último retângulo visível sai uma vez com `visible:false` (antes de limpar).
+    expect(d.emitidos.length).toBe(2);
+    expect(d.emitidos[1]).toEqual({ x: 8, y: 24, width: 640, height: 360, scale: 1, visible: false, occluders: [] });
     d.dispararEvento('resize');
     d.avancarQuadro();
-    expect(d.emitidos.length).toBe(1); // nada saiu depois do desmonte
+    expect(d.emitidos.length).toBe(2); // nada saiu depois da despedida
     observador.parar(); // idempotente
     expect(d.desconexoesRo).toBe(1);
+  });
+
+  // r12/FP-05 — a despedida: `parar()` avisa o host que a área se foi (aposenta a superfície).
+  it('ao parar emite visible=false uma vez', () => {
+    const d = new DomSimulado();
+    const observador = iniciarObservadorRetangulo(d.elemento, (r) => d.emitidos.push(r), d.ambiente());
+    d.avancarQuadro();
+    expect(d.emitidos.length).toBe(1);
+    observador.parar();
+    expect(d.emitidos.length).toBe(2);
+    expect(d.emitidos[1]).toEqual({ x: 8, y: 24, width: 640, height: 360, scale: 1, visible: false, occluders: [] });
+  });
+
+  it('parar duas vezes não emite de novo', () => {
+    const d = new DomSimulado();
+    const observador = iniciarObservadorRetangulo(d.elemento, (r) => d.emitidos.push(r), d.ambiente());
+    d.avancarQuadro();
+    observador.parar();
+    observador.parar();
+    observador.parar();
+    expect(d.emitidos.length).toBe(2); // só o retângulo de montaje e a despedida
+  });
+
+  it('parar antes do primeiro quadro não emite nada', () => {
+    const d = new DomSimulado();
+    const observador = iniciarObservadorRetangulo(d.elemento, (r) => d.emitidos.push(r), d.ambiente());
+    expect(d.quadrosPendentes).toBe(1);
+    observador.parar();
+    expect(d.emitidos).toEqual([]); // sem envio anterior, não há despedida
+    d.avancarQuadro();
+    expect(d.emitidos).toEqual([]); // e o quadro pendente morreu com o observador
+  });
+
+  it('parar com a última medição já invisível não duplica o visible=false', () => {
+    const d = new DomSimulado();
+    const observador = iniciarObservadorRetangulo(d.elemento, (r) => d.emitidos.push(r), d.ambiente());
+    d.avancarQuadro();
+    d.oculto = true;
+    d.dispararEventoDoc('visibilitychange');
+    d.avancarQuadro();
+    expect(d.emitidos.length).toBe(2); // o visible=false do ocultamento já saiu pelo quadro
+    observador.parar();
+    expect(d.emitidos.length).toBe(2); // o host já sabe que a área está fora: nada a dizer
+  });
+
+  // r12/FP-09 — overlays do palco marcados com `data-sobre-render` são oclusores recortados à área.
+  it('ambiente simulado devolve os oclusores dos seletores canônicos, recortados à área', () => {
+    expect(SELETORES_OCLUENTES_PADRAO).toContain('[data-sobre-render]');
+    const d = new DomSimulado();
+    // Área do elemento: x 8..648, y 24..384. Caixas de `.rv-hud`, `.rv-hud-acoes`, dicas abertas e
+    // um painel fora da área — todas marcadas com `data-sobre-render` no DOM de mentira.
+    d.porSeletor = {
+      '[data-sobre-render]': [
+        { x: 0, y: 0, width: 160, height: 60 }, // .rv-hud no canto sup. esq. → corta em {8,24,152,36}
+        { x: 620, y: 360, width: 60, height: 60 }, // .rv-hud-acoes no canto inf. dir. → {620,360,28,24}
+        { x: 300, y: 200, width: 80, height: 40 }, // faixa de captura dentro da área → intacta
+        { x: 700, y: 10, width: 50, height: 50 }, // nada por cima: descartado
+      ],
+    };
+    iniciarObservadorRetangulo(d.elemento, (r) => d.emitidos.push(r), d.ambientePorSeletores());
+    d.avancarQuadro();
+    expect(d.emitidos[0]).toEqual({
+      x: 8,
+      y: 24,
+      width: 640,
+      height: 360,
+      scale: 1,
+      visible: true,
+      occluders: [
+        { x: 8, y: 24, width: 152, height: 36 },
+        { x: 620, y: 360, width: 28, height: 24 },
+        { x: 300, y: 200, width: 80, height: 40 },
+      ],
+    });
   });
 
   it('sem ResizeObserver no ambiente, ainda mede ao montar e no resize da janela', () => {

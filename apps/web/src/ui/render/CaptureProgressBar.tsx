@@ -81,8 +81,9 @@ export function CaptureProgressBar({
           : captura.phase === 'denoising'
             ? t('rv_capture_stage_denoising')
             : t('rv_capture_stage');
+  // r12/FP-09: a faixa de captura cobre a área — marcador de oclusor (`data-sobre-render`).
   return (
-    <div className="rv-capture" role="status" aria-live="polite" data-job={captura.jobId} data-phase={captura.phase} data-kind={captura.kind ?? 'still'}>
+    <div className="rv-capture" data-sobre-render="" role="status" aria-live="polite" data-job={captura.jobId} data-phase={captura.phase} data-kind={captura.kind ?? 'still'}>
       <p className="rv-capture-title">{t(isVideo ? 'rv_video_progress_title' : 'rv_capture_progress_title')}</p>
       <progress className="rv-capture-progress" value={Math.max(0, Math.min(1, captura.fraction))} max={1} />
       {preparando ? (

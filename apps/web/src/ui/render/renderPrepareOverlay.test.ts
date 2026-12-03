@@ -74,7 +74,7 @@ describe('RenderPrepareOverlay (Pilar 3: Preparando render… e bloqueio de etap
       }),
     );
     expect(htmlPreparando).toContain('data-preparing="true"');
-    expect(htmlPreparando).toContain('class="rv-prepare-overlay"');
+    expect(htmlPreparando).toContain('class="rv-prepare-overlay" data-sobre-render=""');
     expect(htmlPreparando).not.toContain('style=');
 
     const htmlPronto = renderToStaticMarkup(

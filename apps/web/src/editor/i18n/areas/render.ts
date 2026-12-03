@@ -907,6 +907,13 @@ export const PT_RENDER = {
   'render.blender.sampleProgress': 'Amostra {done} de {total}',
   'render.blender.doneSummary': 'Imagem salva como {file} em {seconds} s.',
   rv_area_amostras_alvo: '{n}/{m} amostras',
+  rv_barra_aria: 'Barra do palco',
+  rv_barra_espera: 'Aguardando o renderizador…',
+  rv_barra_nivel: 'Nível {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n}%',
 } as const;
 
 export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -1813,6 +1820,13 @@ export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.sampleProgress': 'Sample {done} of {total}',
   'render.blender.doneSummary': 'Image saved as {file} in {seconds} s.',
   rv_area_amostras_alvo: '{n}/{m} samples',
+  rv_barra_aria: 'Stage bar',
+  rv_barra_espera: 'Waiting for the renderer…',
+  rv_barra_nivel: 'Level {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n}%',
 };
 
 export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -2719,6 +2733,13 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.sampleProgress': 'Muestra {done} de {total}',
   'render.blender.doneSummary': 'Imagen guardada como {file} en {seconds} s.',
   rv_area_amostras_alvo: '{n}/{m} muestras',
+  rv_barra_aria: 'Barra del escenario',
+  rv_barra_espera: 'Esperando al renderizador…',
+  rv_barra_nivel: 'Nivel {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n}%',
 };
 
 export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -3625,6 +3646,13 @@ export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.sampleProgress': 'Sample {done} von {total}',
   'render.blender.doneSummary': 'Bild als {file} in {seconds} s gespeichert.',
   rv_area_amostras_alvo: '{n}/{m} Samples',
+  rv_barra_aria: 'Bühnenleiste',
+  rv_barra_espera: 'Warten auf den Renderer…',
+  rv_barra_nivel: 'Stufe {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n} %',
 };
 
 export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -4531,6 +4559,13 @@ export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.sampleProgress': 'Échantillon {done} sur {total}',
   'render.blender.doneSummary': 'Image enregistrée sous {file} en {seconds} s.',
   rv_area_amostras_alvo: '{n}/{m} échantillons',
+  rv_barra_aria: 'Barre de la scène',
+  rv_barra_espera: 'En attente du moteur de rendu…',
+  rv_barra_nivel: 'Niveau {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n} %',
 };
 
 export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -5437,6 +5472,13 @@ export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.sampleProgress': 'Campione {done} di {total}',
   'render.blender.doneSummary': 'Immagine salvata come {file} in {seconds} s.',
   rv_area_amostras_alvo: '{n}/{m} campioni',
+  rv_barra_aria: 'Barra della scena',
+  rv_barra_espera: 'In attesa del renderer…',
+  rv_barra_nivel: 'Livello {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n}%',
 };
 
 export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -6343,4 +6385,11 @@ export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.sampleProgress': 'Próbka {done} z {total}',
   'render.blender.doneSummary': 'Obraz zapisany jako {file} w {seconds} s.',
   rv_area_amostras_alvo: '{n}/{m} próbek',
+  rv_barra_aria: 'Pasek sceny',
+  rv_barra_espera: 'Czekanie na renderer…',
+  rv_barra_nivel: 'Poziom {n}',
+  'render.perf.fps': '{n} fps',
+  'render.perf.frame': '{n} ms',
+  'render.perf.gpu': 'GPU {n} ms',
+  'render.perf.scale': '{n}%',
 };

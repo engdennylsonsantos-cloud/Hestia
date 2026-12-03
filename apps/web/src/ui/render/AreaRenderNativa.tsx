@@ -19,13 +19,13 @@ import './areaRenderNativa.css';
 export type AreaRenderNativaEstado = 'interactive' | 'refining' | 'converged';
 
 export interface AreaRenderNativaProps {
-  /** Estado atual do acumulado. */
+  /** Estado atual do acumulado (r12/FP-07: o último `render:state.mode` do store, não um default). */
   estado: AreaRenderNativaEstado;
-  /** Amostras acumuladas no quadro atual. */
+  /** Amostras acumuladas no quadro atual (`render:state.samples`). */
   amostras: number;
   /** r09: alvo de amostras do acumulado (`render:state.targetSamples`); 0/ausente = só a contagem. */
   amostrasAlvo?: number;
-  /** Quadros por segundo medidos na web (0 quando parado). */
+  /** Quadros por segundo medidos (r12/FP-07: `render:stats.fps` no nativo; 0 quando parado). */
   fps: number;
   /** Recebe o retângulo reservado sempre que ele muda (montagem incluída). */
   aoMudarRetangulo: (rect: ViewportRect) => void;

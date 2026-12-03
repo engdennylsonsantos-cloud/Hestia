@@ -20,7 +20,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project } from '@hestia/model';
 import type { RenderCamera } from '@hestia/plugin-api';
-import { t, useI18n, type Lang } from '../../editor/i18n.ts';
+import { t, useI18n, type Dict, type Lang } from '../../editor/i18n.ts';
 import { esquecerIntegracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import { DICAS_PADRAO, RenderHud, ROTULO_BACKEND, ROTULO_MODO, type RenderHudProps, type RenderHudTextos } from './RenderHud.tsx';
 import { RenderStage, type RenderStageCapacidades, type RenderStageProps, type RenderStageSessao } from './RenderStage.tsx';
@@ -158,5 +158,50 @@ describe('HUD e palco no idioma ativo (W4-I18N-HUD)', () => {
     expect(html).toContain('Pausar prévia');
     expect(html).toContain('aria-label="Palco de renderização"');
     expect(html).toContain('aria-label="Norte"');
+  });
+});
+
+// r12/FP-08 — barra do palco nativo: chaves `rv_barra_*`/`render.perf.*` nos 7 idiomas.
+describe('Barra do palco nativo — paridade i18n (r12)', () => {
+  const IDIOMAS: readonly Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
+  const CHAVES_BARRA: (keyof Dict)[] = [
+    'rv_barra_aria',
+    'rv_barra_espera',
+    'rv_barra_nivel',
+    'render.perf.fps',
+    'render.perf.frame',
+    'render.perf.gpu',
+    'render.perf.scale',
+  ];
+
+  it('cada chave da barra existe em texto próprio nos 7 idiomas (nunca cai na chave)', () => {
+    for (const lang of IDIOMAS) {
+      for (const key of CHAVES_BARRA) {
+        const txt = t(lang, key, { n: 60 });
+        expect(txt.length).toBeGreaterThan(0);
+        expect(txt).not.toBe(String(key));
+      }
+    }
+  });
+
+  it('valores literais por idioma (unidades e o separador da escala)', () => {
+    expect(t('pt', 'rv_barra_aria')).toBe('Barra do palco');
+    expect(t('en', 'rv_barra_aria')).toBe('Stage bar');
+    expect(t('pl', 'rv_barra_aria')).toBe('Pasek sceny');
+    expect(t('fr', 'rv_barra_espera')).toBe('En attente du moteur de rendu…');
+    expect(t('it', 'render.perf.gpu', { n: 12 })).toBe('GPU 12 ms');
+    expect(t('es', 'rv_barra_nivel', { n: 'Equilibrada' })).toBe('Nivel Equilibrada');
+    // de/fr escrevem a escala com espaço; pt/en/es/it/pl, grudada.
+    expect(t('de', 'render.perf.scale', { n: 75 })).toBe('75 %');
+    expect(t('fr', 'render.perf.scale', { n: 75 })).toBe('75 %');
+    expect(t('pt', 'render.perf.scale', { n: 75 })).toBe('75%');
+    expect(t('en', 'render.perf.fps', { n: 59 })).toBe('59 fps');
+    expect(t('pl', 'render.perf.frame', { n: 16 })).toBe('16 ms');
+  });
+
+  it('a barra reusa as chaves canônicas de estado, nível e botões (nada duplicado)', () => {
+    expect(t('pt', 'render.level.balanced')).toBe('Equilibrada');
+    expect(t('pl', 'rv_session_pause')).toBe('Wstrzymaj podgląd');
+    expect(t('de', 'rv_area_estado_refinando')).toBe('Verfeinerung');
   });
 });

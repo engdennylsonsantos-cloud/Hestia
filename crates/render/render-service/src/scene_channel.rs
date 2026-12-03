@@ -163,8 +163,13 @@ impl SceneChannel {
             }
             Message::SceneDelta(msg) => {
                 let seq = msg.envelope.seq.ok_or_else(|| ProtocolError::bad_request("scene.delta requires seq"))?;
+                // Contrato v2: `{ sceneRevision, upserts[], removes[] }` — aceito e ignorado até o
+                // aplicador novo existir; o ack libera a janela sem alterar a cena atual.
+                let Some(delta) = msg.delta else {
+                    return Ok(SceneResponse::applied(seq, state.revision(), false, Vec::new()));
+                };
                 let manifests = attach_seq(msg.envelope.seq, msg.blobs.as_deref());
-                (seq, true, msg.delta, manifests)
+                (seq, true, delta, manifests)
             }
             _ => {
                 return Err(ProtocolError::bad_request(format!(

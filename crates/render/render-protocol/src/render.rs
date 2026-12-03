@@ -1750,6 +1750,111 @@ impl RenderPrepareStageMsg {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Contrato v2 do render (aditivo): viewport, estado e estatísticas da prévia
+// ---------------------------------------------------------------------------
+
+/// `viewport.rect` (interface → render, contrato v2): retângulo visível do palco em pixels CSS.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewportRectMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub scale: f64,
+    pub visible: bool,
+}
+
+impl ViewportRectMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        for (name, value) in [
+            ("x", self.x),
+            ("y", self.y),
+            ("width", self.width),
+            ("height", self.height),
+            ("scale", self.scale),
+        ] {
+            if !value.is_finite() {
+                return Err(ProtocolError::bad_request(format!("viewport.rect.{name} is not finite")));
+            }
+        }
+        if self.width < 0.0 || self.height < 0.0 {
+            return Err(ProtocolError::bad_request("viewport.rect width/height must not be negative"));
+        }
+        if self.scale <= 0.0 {
+            return Err(ProtocolError::bad_request("viewport.rect.scale must be positive"));
+        }
+        Ok(())
+    }
+}
+
+/// Modo do renderizador no contrato v2 (`render.state.mode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenderStateMode {
+    Interactive,
+    Refining,
+    Converged,
+}
+
+/// `render.state` (render → interface, contrato v2): modo e progresso do refino.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderStateMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub mode: RenderStateMode,
+    pub samples: u32,
+    pub target_samples: u32,
+}
+
+impl RenderStateMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if self.target_samples > 0 && self.samples > self.target_samples {
+            return Err(ProtocolError::bad_request("render.state.samples is above targetSamples"));
+        }
+        Ok(())
+    }
+}
+
+/// `render.stats` (render → interface, contrato v2): medição por quadro da prévia.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderStatsMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub fps: f64,
+    pub frame_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_ms: Option<f64>,
+    pub render_scale: f64,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl RenderStatsMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if !self.fps.is_finite() || self.fps < 0.0 {
+            return Err(ProtocolError::bad_request("render.stats.fps invalid"));
+        }
+        if !self.frame_ms.is_finite() || self.frame_ms < 0.0 {
+            return Err(ProtocolError::bad_request("render.stats.frameMs invalid"));
+        }
+        if let Some(gpu_ms) = self.gpu_ms {
+            if !gpu_ms.is_finite() || gpu_ms < 0.0 {
+                return Err(ProtocolError::bad_request("render.stats.gpuMs invalid"));
+            }
+        }
+        if !self.render_scale.is_finite() || self.render_scale <= 0.0 {
+            return Err(ProtocolError::bad_request("render.stats.renderScale invalid"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod samples_tests {
     use super::*;
@@ -1968,5 +2073,93 @@ mod samples_tests {
         preview.validate().unwrap();
         let preview_json = serde_json::to_value(&preview).unwrap();
         assert_eq!(preview_json["studio"], "dark");
+    }
+
+    fn envelope(seq: u32) -> Envelope {
+        Envelope {
+            seq: Some(seq),
+            id: None,
+            re: None,
+        }
+    }
+
+    #[test]
+    fn viewport_rect_round_trips_e_valida() {
+        let msg = crate::envelope::Message::ViewportRect(ViewportRectMsg {
+            envelope: envelope(11),
+            x: 0.0,
+            y: 64.5,
+            width: 1280.0,
+            height: 720.0,
+            scale: 1.5,
+            visible: true,
+        });
+        let raw = msg.encode_canonical_string().unwrap();
+        assert!(raw.contains("\"t\":\"viewport.rect\""));
+        assert!(raw.contains("\"scale\":1.5"));
+        assert!(raw.contains("\"visible\":true"));
+        let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(decoded.kind(), crate::envelope::MessageKind::ViewportRect);
+        assert_eq!(decoded, msg);
+
+        let bad = crate::envelope::Message::ViewportRect(ViewportRectMsg {
+            envelope: envelope(12),
+            x: 0.0,
+            y: 0.0,
+            width: -1.0,
+            height: 720.0,
+            scale: 1.0,
+            visible: true,
+        });
+        assert_eq!(
+            crate::envelope::decode_str(&bad.encode_canonical_string().unwrap(), &crate::ProtocolLimits::desktop())
+                .unwrap_err()
+                .code,
+            crate::errors::ErrorCode::BadRequest
+        );
+    }
+
+    #[test]
+    fn render_state_e_render_stats_round_trip() {
+        let state = crate::envelope::Message::RenderState(RenderStateMsg {
+            envelope: envelope(13),
+            mode: RenderStateMode::Refining,
+            samples: 64,
+            target_samples: 256,
+        });
+        let raw = state.encode_canonical_string().unwrap();
+        assert!(raw.contains("\"t\":\"render.state\""));
+        assert!(raw.contains("\"mode\":\"refining\""));
+        let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(decoded, state);
+
+        let stats = crate::envelope::Message::RenderStats(RenderStatsMsg {
+            envelope: envelope(14),
+            fps: 59.94,
+            frame_ms: 16.7,
+            gpu_ms: Some(9.5),
+            render_scale: 0.67,
+            width: 1280,
+            height: 720,
+        });
+        let raw = stats.encode_canonical_string().unwrap();
+        assert!(raw.contains("\"t\":\"render.stats\""));
+        assert!(raw.contains("\"frameMs\":16.7"));
+        assert!(raw.contains("\"gpuMs\":9.5"));
+        let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(decoded, stats);
+
+        let sem_gpu = crate::envelope::Message::RenderStats(RenderStatsMsg {
+            envelope: envelope(15),
+            fps: 30.0,
+            frame_ms: 33.3,
+            gpu_ms: None,
+            render_scale: 0.5,
+            width: 640,
+            height: 360,
+        });
+        let raw = sem_gpu.encode_canonical_string().unwrap();
+        assert!(!raw.contains("gpuMs"));
+        assert_eq!(crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap(), sem_gpu);
     }
 }

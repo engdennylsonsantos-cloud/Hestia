@@ -30,10 +30,14 @@ import {
   type RenderPickMsg,
   type RenderPickResultMsg,
   type RenderSettingsSetMsg,
+  type RenderStateMsg,
+  type RenderStatsMsg,
   type RenderWelcomeMsg,
+  type SceneDeltaMsg,
   type SceneMaterialsUpdateMsg,
   type StillRequest,
   type VideoRequest,
+  type ViewportRectMsg,
 } from './renderProtocol.ts';
 import { isKnownRenderMessageType, validateMessageShape } from './renderProtocolMessages.ts';
 import { projectRenderMessage, scanTopLevelType, utf8ByteLength } from './renderProtocolShape.ts';
@@ -56,6 +60,7 @@ export type RenderMessage =
   | RenderMaterialPreviewMsg | RenderMaterialPreviewResultMsg
   | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg | RenderJobStopMsg
   | RenderJobPauseMsg | RenderJobResumeMsg
+  | ViewportRectMsg | SceneDeltaMsg | RenderStateMsg | RenderStatsMsg
   | JobAcceptedMsg | JobProgressMsg | JobDoneMsg | JobErrorMsg;
 
 /** Tipos aceitos: o mesmo conjunto de `MessageKind` no Rust (panorama é F5). */
@@ -64,6 +69,7 @@ export const RENDER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'render.settings.set', 'render.still.request', 'render.video.request',
   'render.cancel', 'render.job.stop', 'render.job.pause', 'render.job.resume',
   'render.pick', 'render.pick.result', 'render.materialPreview', 'render.materialPreview.result',
+  'viewport.rect', 'render.state', 'render.stats',
   'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',
   'ack', 'ping', 'pong', 'bye', 'error',
 ]);
@@ -116,7 +122,7 @@ const NULLABLE_OPTIONALS: Record<string, readonly string[]> = {
   hello: ['auth', 'resume', 'render', 'render.texture', 'render.web', 'render.shm', 'render.gpu'],
   welcome: ['render'],
   'scene.snapshot': ['blobs'],
-  'scene.delta': ['blobs'],
+  'scene.delta': ['blobs', 'delta'],
   'render.still.request': ['cameraRev', 'settingsRev', 'settingsHash', 'output.dir'],
   'render.job.accepted': ['estimatedMs'],
   'render.job.progress': [
@@ -222,7 +228,9 @@ export function decodeRenderFrame(frame: unknown, profile: 'desktop' | 'web' = '
   const bad = firstIssue(validateMessageShape(type, value, profile, expectedSettingsHash));
   if (bad) return fail(bad.code, bad.message, seq, id);
   if (seq === 0) return fail('bad_request', 'seq deve ser >= 1', seq, id);
-  const transient = type === 'render.job.progress' || type === 'ack' || type === 'ping' || type === 'pong' || type === 'bye' || type === 'error';
+  const transient =
+    type === 'render.job.progress' || type === 'render.state' || type === 'render.stats'
+    || type === 'ack' || type === 'ping' || type === 'pong' || type === 'bye' || type === 'error';
   if (!transient && seq === undefined) return fail('bad_request', `${type} exige seq`, seq, id);
   if (id !== undefined && (Array.from(id).length === 0 || Array.from(id).length > 64)) {
     return fail('bad_request', 'id deve ter 1..64 caracteres', seq, id);

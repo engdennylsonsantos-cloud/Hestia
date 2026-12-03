@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- contrato v2 (mensagens aditivas) fica no mesmo dono dos tipos do fio. */
 /**
  * Contraparte TS do perfil de protocolo **1.2** do renderizador (`PROTOCOLO §1–§3`, `SCHEMAS §1–§2`).
  *
@@ -18,7 +19,7 @@
  */
 
 import type { Envelope } from './protocol.ts';
-import type { SceneCamera, CameraMode } from './scene.ts';
+import type { SceneCamera, CameraMode, SceneEntity, SceneLight, SceneMaterial, SceneTexture } from './scene.ts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Versões, capacidades e códigos
@@ -86,6 +87,7 @@ export const RENDER_REQUIRED_CAPABILITY: Readonly<Record<string, readonly string
   'scene.delta': ['scene.read', 'events.subscribe'],
   'scene.resync': ['scene.read'],
   'camera.update': ['camera.read'],
+  'viewport.rect': ['render.control'],
   'render.settings.set': ['render.control'],
   'render.cancel': ['render.control'],
   'render.job.stop': ['render.control'],
@@ -494,6 +496,56 @@ export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId
 /** G-video: pausar e retomar o job de vídeo entre quadros. */
 export interface RenderJobPauseMsg extends Envelope { t: 'render.job.pause'; jobId: string }
 export interface RenderJobResumeMsg extends Envelope { t: 'render.job.resume'; jobId: string }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Contrato v2 (aditivo): viewport, delta de cena, estado e estatísticas
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Retângulo visível do palco em pixels CSS (contrato v2, interface → render). */
+export interface ViewportRectMsg extends Envelope {
+  t: 'viewport.rect';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  visible: boolean;
+}
+
+/** Elemento de cena aceito por `scene.delta.upserts`; os mesmos tipos de `scene.snapshot`. */
+export type SceneElement = SceneEntity | SceneMaterial | SceneTexture | SceneLight;
+
+/**
+ * `scene.delta` do contrato v2 (interface → render): upserts/removes por revisão.
+ * A forma 1.2 (`delta.ops[]`) continua aceita no mesmo `t` e não foi removida.
+ */
+export interface SceneDeltaMsg extends Envelope {
+  t: 'scene.delta';
+  sceneRevision: number;
+  upserts: SceneElement[];
+  removes: string[];
+}
+
+export type RenderStateMode = 'interactive' | 'refining' | 'converged';
+
+/** `render.state` (render → interface, contrato v2): modo e progresso do refino. */
+export interface RenderStateMsg extends Envelope {
+  t: 'render.state';
+  mode: RenderStateMode;
+  samples: number;
+  targetSamples: number;
+}
+
+/** `render.stats` (render → interface, contrato v2): medição por quadro da prévia. */
+export interface RenderStatsMsg extends Envelope {
+  t: 'render.stats';
+  fps: number;
+  frameMs: number;
+  gpuMs: number | null;
+  renderScale: number;
+  width: number;
+  height: number;
+}
 
 /** G-materiais-vivo: atualização rápida "uniforme" só de materiais/texturas sem remontar malhas. */
 export interface SceneMaterialsUpdateMsg extends Envelope {

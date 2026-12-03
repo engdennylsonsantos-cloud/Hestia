@@ -449,8 +449,9 @@ pub fn delta_blob_fixture(base_revision: u64, entity_id: &str, chunk_size: usize
             id: None,
             re: None,
         },
-        delta: serde_json::to_value(delta).expect("delta serializa"),
+        delta: Some(serde_json::to_value(delta).expect("delta serializa")),
         blobs: Some(vec![blob_manifest]),
+        ..SceneDeltaMsg::default()
     });
     DeltaBlobFixture {
         message: wire(message),
@@ -490,8 +491,9 @@ pub fn delta_message(base: u64, revision: u64, ops: Vec<DeltaOp>, seq: u32) -> M
             id: None,
             re: None,
         },
-        delta: serde_json::to_value(delta).expect("delta serializa"),
+        delta: Some(serde_json::to_value(delta).expect("delta serializa")),
         blobs: None,
+        ..SceneDeltaMsg::default()
     });
     wire(message)
 }

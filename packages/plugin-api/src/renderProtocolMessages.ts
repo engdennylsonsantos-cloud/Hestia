@@ -15,7 +15,11 @@ import {
   validateJobDone,
   validateRenderCamera,
   validateRenderSettings,
+  validateRenderState,
+  validateRenderStats,
+  validateSceneDelta,
   validateStillRequest,
+  validateViewportRect,
   validateWelcomeRender,
   validJobId,
   type RenderValidationIssue,
@@ -145,9 +149,7 @@ export function validateMessageShape(
       validateBlobs(value.blobs, out);
       break;
     case 'scene.delta':
-      if (!isObj(value.delta) || !Array.isArray(value.delta.ops) || value.delta.ops.length === 0) {
-        out.push(bad('scene.delta', 'delta exige ops[] não vazio'));
-      }
+      out.push(...validateSceneDelta(value));
       validateBlobs(value.blobs, out);
       break;
     case 'scene.resync':
@@ -165,6 +167,15 @@ export function validateMessageShape(
       out.push(...validateRenderCamera(value.camera));
       requireU32(value.cameraRev, 'cameraRev', out);
       if (value.origin !== 'hestia' && value.origin !== 'plugin') out.push(bad('origin', 'origin fora de hestia/plugin'));
+      break;
+    case 'viewport.rect':
+      out.push(...validateViewportRect(value));
+      break;
+    case 'render.state':
+      out.push(...validateRenderState(value));
+      break;
+    case 'render.stats':
+      out.push(...validateRenderStats(value));
       break;
     case 'render.settings.set':
       requireU32(value.settingsRev, 'settingsRev', out);

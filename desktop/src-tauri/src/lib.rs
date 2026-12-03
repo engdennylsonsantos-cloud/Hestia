@@ -10,6 +10,8 @@ mod biblioteca;
 mod collab;
 // F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
 mod render;
+// 0.2.8: renderizacao externa com Blender Cycles em segundo plano a partir de .glb.
+mod blender_render;
 // 0.2.8 (F1): prévia do render numa superfície nativa dentro da janela do app (feature `render-nativo`).
 mod render_nativo;
 // G-ia-denoise + G-video: gerenciador unificado de componentes opcionais (OIDN + FFmpeg LGPL).
@@ -144,6 +146,14 @@ pub fn run() {
             // G-materiais-vivo — cache em disco das esferas PBR
             material_cache::render_sphere_cache_get,
             material_cache::render_sphere_cache_put,
+            // 0.2.8 — Renderizar com Blender
+            blender_render::blender_status,
+            blender_render::blender_set_path,
+            blender_render::blender_pick_executable,
+            blender_render::blender_pick_output_dir,
+            blender_render::blender_render_start,
+            blender_render::blender_render_poll,
+            blender_render::blender_render_cancel,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])
@@ -160,6 +170,7 @@ pub fn run() {
         tauri::RunEvent::Exit => {
             render_nativo::encerrar();
             render::encerrar_no_exit();
+            blender_render::encerrar_no_exit();
         }
         _ => {}
     });

@@ -399,10 +399,50 @@ pub struct QualitySettings {
     /// anterior preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness: Option<SharpnessSettings>,
+    /// Refino em repouso (ficha G-repouso): aditivo, ausente = ligado até `capture` e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_refinement: Option<IdleRefinementSettings>,
+    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `67 %`; aditivo `G-upscale`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moving_render_scale: Option<u32>,
     /// Remoção de ruído com IA opcional (G-ia-denoise): ausente = ligada quando instalada.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_denoise: Option<bool>,
 }
+
+/// Teto do refino progressivo em repouso (`G-repouso` / `G-pathtrace`): prévia, alto, captura
+/// raster ou traçado progressivo (path tracing GPU).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IdleRefinementLevel {
+    Preview,
+    High,
+    #[default]
+    Capture,
+    Pathtrace,
+}
+
+/// Ajuste do refino em repouso (`quality.idleRefinement`, ficha G-repouso). Aditivo: ausente no
+/// arquivo/fio mantém o padrão (ligado até `capture`) sem alterar o hash antigo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdleRefinementSettings {
+    #[serde(default = "default_idle_refinement_enabled")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub max_level: IdleRefinementLevel,
+}
+
+// spec: ficha G-repouso §Configuração — refino em repouso ligado por padrão.
+const fn default_idle_refinement_enabled() -> bool {
+    true
+}
+
+// spec: ficha G-upscale (2026-11-28) — escala mínima em movimento (50 %).
+const MOVING_RENDER_SCALE_MIN: u32 = 50;
+
+// spec: ficha G-upscale (2026-11-28) — escala máxima em movimento (100 % = nativa).
+const MOVING_RENDER_SCALE_MAX: u32 = 100;
 
 /// Nitidez adaptativa depois do TAA (ficha W76). Campos ausentes dentro do objeto usam o padrão
 /// (ligada, 0,4) para o hash canônico bater entre as bordas.
@@ -483,6 +523,10 @@ pub struct RenderSettings {
     /// Iluminação geral da cena (W68): ausente = multiplicadores 1 e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lighting: Option<LightingSettings>,
+    /// Ajustes globais de textura (aba Texturas; G-materiais): ausente = normal 1, anti-repetição
+    /// desligada e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub textures: Option<TextureSettings>,
     /// Aparência de foto (G-foto): tonemap local, AWB, AgX, looks 3D e efeitos de lente.
     /// Aditivo: ausente = tudo desligado / ACES / Neutro e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -552,6 +596,12 @@ pub struct LightingSettings {
     pub sky_intensity: f64,
     #[serde(default = "default_sun_intensity")]
     pub sun_intensity: f64,
+    /// Brilho das lâmpadas/difusores visíveis (`0..=4`; ausente = `1`). Aditivo (`G-luminarias`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp_brightness: Option<f64>,
+    /// Intensidade/raio do halo de bloom nas luzes (`0..=2`; ausente = `1`). Aditivo (`G-luminarias`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp_halo: Option<f64>,
 }
 
 // spec: ficha W68 §"Campos novos" — `lighting.artificialIntensity` (0..4), padrão 1.
@@ -573,6 +623,31 @@ const fn default_sky_intensity() -> f64 {
 const fn default_sun_intensity() -> f64 {
     1.0
 }
+
+// spec: G-luminarias §Objetivo.3 — `lighting.lampBrightness` (0..4).
+const LAMP_BRIGHTNESS_MAX: f64 = 4.0;
+
+// spec: G-luminarias §Objetivo.3 — `lighting.lampHalo` (0..2).
+const LAMP_HALO_MAX: f64 = 2.0;
+
+/// Ajustes globais de textura (aba Texturas; G-materiais). Só existe no fio quando o bloco
+/// `textures` é enviado; ausente = normal 1,0 e anti-repetição desligada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextureSettings {
+    #[serde(default = "default_normal_strength")]
+    pub normal_strength: f64,
+    #[serde(default)]
+    pub anti_tiling: bool,
+}
+
+// spec: G-materiais §Objetivo.3 — intensidade global do relevo (normal) padrão 1.
+const fn default_normal_strength() -> f64 {
+    1.0
+}
+
+// spec: G-materiais §Objetivo.3 — intensidade global do relevo (normal) em 0..=2.
+const NORMAL_STRENGTH_MAX: f64 = 2.0;
 
 /// DOF e motion blur (`SPEC-POST-AA-LENTE §3/§4`). Campos omitidos dentro do objeto usam os
 /// mesmos defaults do `render-core`, para o hash canônico bater entre as bordas.
@@ -700,6 +775,13 @@ impl RenderSettings {
         if let Some(sharpness) = &self.quality.sharpness {
             range("quality.sharpness.strength", sharpness.strength, 0.0, SHARPNESS_STRENGTH_MAX)?;
         }
+        if let Some(scale) = self.quality.moving_render_scale {
+            if !(MOVING_RENDER_SCALE_MIN..=MOVING_RENDER_SCALE_MAX).contains(&scale) {
+                return Err(ProtocolError::invalid_settings(format!(
+                    "quality.movingRenderScale = {scale} fora de {MOVING_RENDER_SCALE_MIN}..={MOVING_RENDER_SCALE_MAX}"
+                )));
+            }
+        }
 
         range("shadows.sharpness", self.shadows.sharpness, 0.0, 1.0)?;
 
@@ -718,6 +800,15 @@ impl RenderSettings {
             range("lighting.giIntensity", lighting.gi_intensity, 0.0, 2.0)?;
             range("lighting.skyIntensity", lighting.sky_intensity, 0.0, 2.0)?;
             range("lighting.sunIntensity", lighting.sun_intensity, 0.0, 2.0)?;
+            if let Some(lamp_brightness) = lighting.lamp_brightness {
+                range("lighting.lampBrightness", lamp_brightness, 0.0, LAMP_BRIGHTNESS_MAX)?;
+            }
+            if let Some(lamp_halo) = lighting.lamp_halo {
+                range("lighting.lampHalo", lamp_halo, 0.0, LAMP_HALO_MAX)?;
+            }
+        }
+        if let Some(textures) = &self.textures {
+            range("textures.normalStrength", textures.normal_strength, 0.0, NORMAL_STRENGTH_MAX)?;
         }
         if let Some(photo) = &self.photo {
             range("photo.localTonemap", photo.local_tonemap, 0.0, 1.0)?;

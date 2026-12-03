@@ -258,6 +258,8 @@ export interface VolumetricSettings { enabled: boolean; intensity: number }
 export type IdleRefinementMaxLevel = 'preview' | 'high' | 'capture' | 'pathtrace';
 /** Refino em repouso (G-repouso): aditivo; ausente = ligado até `capture`. */
 export interface IdleRefinementSettings { enabled: boolean; maxLevel: IdleRefinementMaxLevel }
+/** Nitidez adaptativa depois do TAA (W76): aditiva; ausente = ligada com força 0,4 (hash anterior). */
+export interface SharpnessSettings { enabled: boolean; strength: number }
 export interface RenderQualitySettings {
   preview: PreviewQuality; atmosphere: QualityLevel; shadows: QualityLevel; textures: TextureQuality;
   capture: CapturePreset; denoise: boolean; temporalAA: boolean; maxFps: RenderMaxFps;
@@ -265,6 +267,8 @@ export interface RenderQualitySettings {
   idleRefinement?: IdleRefinementSettings;
   /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
   movingRenderScale?: number;
+  /** Nitidez adaptativa depois do TAA (W76): aditiva; ausente = ligada com força 0,4 (hash anterior). */
+  sharpness?: SharpnessSettings;
   /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
   aiDenoise?: boolean;
 }

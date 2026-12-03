@@ -44,8 +44,9 @@ const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
   'vignette', 'bloom', 'lensFlare', 'chromaticAberration',
 ] as const;
-const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'aiDenoise'] as const;
+const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
+const SHARPNESS_KEYS = ['enabled', 'strength'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
@@ -122,6 +123,13 @@ export function cleanRenderSettings(value: unknown): WireObject {
       idle.enabled ??= true;
       idle.maxLevel ??= 'capture';
       q.idleRefinement = idle;
+    }
+    // W76: `#[serde(default)]` do `SharpnessSettings`; o hash só tem `sharpness` se o settings o trouxer.
+    if (isObj(q.sharpness)) {
+      const sharpness = pick(q.sharpness, SHARPNESS_KEYS);
+      sharpness.enabled ??= true;
+      sharpness.strength ??= 0.4;
+      q.sharpness = sharpness;
     }
     return q;
   });

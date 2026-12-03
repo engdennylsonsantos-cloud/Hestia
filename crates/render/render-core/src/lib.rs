@@ -6,6 +6,7 @@
 //!
 //! Mapa dos módulos:
 //! - [`math`] — `Vec3`/`Mat4` em ordem de colunas (`CONTRATO-CENA §2.5`);
+//! - [`niveis`] — nível de qualidade por máquina e orçamento de cada degrau (ficha r07);
 //! - [`camera`] — perspectiva, reverse-Z, FOV por eixo e jitter de TAA (`§3.7`);
 //! - [`scene`] — tipos de `§3`, delta de `§4` e o espelho tipado da cena;
 //! - [`settings`] — `RenderSettings` de `SCHEMAS §1`, camelCase↔snake_case na borda;
@@ -27,6 +28,7 @@ pub mod hash;
 pub mod ies;
 pub mod limits;
 pub mod math;
+pub mod niveis;
 pub mod params;
 pub mod quality;
 pub mod scene;
@@ -42,6 +44,7 @@ pub use hash::{
 };
 pub use limits::{Backend, Limits};
 pub use math::{Mat4, Vec3};
+pub use niveis::{escolher_nivel, orcamento, perfil_de_info, ModoGi, NivelQualidade, OrcamentoNivel, PerfilMaquina, TipoGpu};
 pub use quality::{AoPlan, QualityPlan, ShadowPlan, Tier};
 pub use scene::{
     AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, LightKind, MaterialOverride, MaterialTexture, MeshArrays, MeshBinary, MeshGroup, MeshParts,

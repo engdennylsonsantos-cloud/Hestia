@@ -71,7 +71,12 @@ fn cs_fog(@builtin(global_invocation_id) id: vec3<u32>) {
     let dir = delta / distance;
     let sun = normalize(frame.sun_dir.xyz);
     let mu = dot(dir, sun);
-    let phase = hg_phase(mu, FOG_PHASE_G);
+    let physical_fog = frame.fog.w > 0.0;
+    let phase_g = select(FOG_PHASE_G, clamp(frame.sun_dir.w, 0.0, 0.95), physical_fog);
+    let phase = hg_phase(mu, phase_g);
+    let scatter_albedo = select(vec3<f32>(1.0), vec3<f32>(0.72, 0.80, 0.90), physical_fog);
+    let sky_inscatter = select(vec3<f32>(0.0), vec3<f32>(frame.sun_irradiance.w * (1.0 / (4.0 * PI))), physical_fog);
+    let scatter_light = (frame.sun_irradiance.rgb * phase + sky_inscatter) * scatter_albedo;
     let scale = clamp(frame.fog.y, FOG_HEIGHT_MIN_M, FOG_HEIGHT_MAX_M);
     let steps = u32(clamp(frame.fog.z, 1.0, FOG_STEPS_MAX));
     let dt = distance / f32(steps);
@@ -84,7 +89,7 @@ fn cs_fog(@builtin(global_invocation_id) id: vec3<u32>) {
         let rho = density_at(h_mid, rho0, scale);
         let tau_step = rho * dt;
         let view_transmittance = exp(-(tau + 0.5 * tau_step));
-        radiance += frame.sun_irradiance.rgb * (view_transmittance * tau_step * phase);
+        radiance += scatter_light * (view_transmittance * tau_step);
         tau += tau_step;
     }
     textureStore(result_tex, id.xy, vec4<f32>(radiance, exp(-tau)));

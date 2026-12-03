@@ -177,17 +177,24 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     let irrad_cols = ddgi.atlas.x;
     let inv_irrad_size = vec2<f32>(1.0 / f32(irrad_cols * ddgi.atlas.z), 1.0 / f32(ddgi.atlas.y * ddgi.atlas.z));
 
+    var depth_samples: array<vec4<f32>, 8>;
+    var gates: array<f32, 8>;
+    var tris: array<f32, 8>;
+    var dists: array<f32, 8>;
+    var actives: array<bool, 8>;
+    var min_front_sky = 1.0;
+
     for (var i = 0u; i < 8u; i = i + 1u) {
         let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
         let p_coord = base + off;
         let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
         let po = probe_offsets[probe_idx];
-        // Sonda inativa (dentro de geometria e sem realocação que a libertasse) não contribui.
         if (po.w <= 0.5) {
+            actives[i] = false;
             continue;
         }
+        actives[i] = true;
         let probe_pos = ddgi.grid_origin.xyz + vec3<f32>(p_coord) * ddgi.grid_spacing.xyz + po.xyz;
-
         let unbias_to_probe = probe_pos - world_pos;
         let dir_unbias = select(normal, unbias_to_probe / max(length(unbias_to_probe), 1e-4), dot(unbias_to_probe, unbias_to_probe) > 1e-8);
         let bias_to_probe = probe_pos - sample_pos;
@@ -197,13 +204,45 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
-        // W73: só a sonda do lado visível da face contribui. A janela antiga `(cos + 0,15)/0,20` aceitava a sonda
-        // atrás da parede em ângulo rasante — o céu externo vazava para dentro pela quina (parede/piso e parede/telhado).
         let side_t = clamp((dot(dir_unbias, geom_n) + DDGI_PROBE_SIDE_EPS) / (2.0 * DDGI_PROBE_SIDE_EPS), 0.0, 1.0);
         let plane_gate = side_t * side_t * (3.0 - 2.0 * side_t);
         let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
         let gate = (smooth_back * smooth_back) * plane_gate;
-        var w = gate;
+
+        let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
+        let ds = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0);
+        depth_samples[i] = ds;
+        gates[i] = gate;
+        tris[i] = trilinear;
+        dists[i] = dist;
+        if (gate > 1e-3 && trilinear > 1e-4) {
+            min_front_sky = min(min_front_sky, clamp(ds.a, 0.0, 1.0));
+        }
+    }
+
+    let has_sky = dot(ddgi.sky_zenith.rgb + ddgi.sky_horizon.rgb, vec3<f32>(1.0)) > 0.02;
+    let interior_has_closed_probe = has_sky && min_front_sky < 0.18;
+
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        if (!actives[i]) {
+            continue;
+        }
+        let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
+        let p_coord = base + off;
+        let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
+        let trilinear = tris[i];
+        let gate = gates[i];
+        let dist = dists[i];
+        let depth_sample = depth_samples[i];
+        let moments = depth_sample.rg;
+        let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
+
+        let blocked = dist > moments.x;
+        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
+        let sky_gap = probe_sky - min_front_sky;
+        let exterior_wall_leak = interior_has_closed_probe && probe_sky > 0.26 && sky_gap > 0.22;
+        let sky_leak_fade = select(1.0, 1.0 - smoothstep(0.12, 0.22, sky_gap), interior_has_closed_probe && probe_sky > 0.20 && sky_gap > 0.12);
+        let front_weight = gate * trilinear * select(1.0, 0.0, external_blocked || exterior_wall_leak) * sky_leak_fade;
 
         let col_i = probe_idx % irrad_cols;
         let row_i = probe_idx / irrad_cols;
@@ -211,23 +250,14 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
         let irr = irr_enc * irr_enc;
 
-        let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
-        let depth_sample = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0);
-        let moments = depth_sample.rg;
-        // W73 (rodada 2): sonda externa (vê céu) barrada por uma face tem peso zero e não é piso de emergência. A cauda
-        // `cheb³` dela, normalizada, dominava a média onde as sondas internas eram rejeitadas (quina parede/telhado e pé
-        // da parede) e a luz de céu/sol entrava como faixa clara. Sonda interna segue com o Chebyshev suave.
-        let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
-        let blocked = dist > moments.x;
-        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
-        let front_weight = gate * trilinear * select(1.0, 0.0, external_blocked);
         if (front_weight > 1e-6) {
             front_irr = front_irr + irr * front_weight;
             front_w = front_w + front_weight;
         }
-        if (external_blocked) {
+        if (external_blocked || exterior_wall_leak) {
             continue;
         }
+        var w = gate * sky_leak_fade;
         if (blocked) {
             let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;

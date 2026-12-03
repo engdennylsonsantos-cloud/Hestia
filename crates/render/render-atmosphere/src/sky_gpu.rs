@@ -11,9 +11,15 @@
 //! aplicada na ligação). O compute 1×1 grava `rgb` = irradiância difusa (lx, tabela) e
 //! `a` = visibilidade do sol pela atmosfera.
 
-use crate::gpu_params::SkyUniform;
+use std::sync::Mutex;
+
+use crate::gpu_params::{SkyUniform, LUT_HDR_SCALE};
+use crate::nishita_cpu;
 use crate::tables_gpu::{wgsl_source, AtmosTables};
 use crate::SkyParams;
+
+const NISHITA_TEX_WIDTH: u32 = 128;
+const NISHITA_TEX_HEIGHT: u32 = 128;
 
 /// Shader do céu (ponto de entrada `vs_fullscreen` + `fs_sky`).
 pub const SKY_WGSL: &str = include_str!("shaders/sky_gpu.wgsl");
@@ -41,6 +47,10 @@ pub struct SkyGpu {
     capture_pipeline: wgpu::RenderPipeline,
     sky_irradiance: wgpu::Texture,
     sky_irradiance_view: wgpu::TextureView,
+    nishita_tex: wgpu::Texture,
+    nishita_mode: bool,
+    nishita_scale_to_lut: f32,
+    nishita_baked_elev_mdeg: Mutex<Option<i32>>,
 }
 
 impl SkyGpu {
@@ -126,6 +136,16 @@ impl SkyGpu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let occlusion_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -169,6 +189,22 @@ impl SkyGpu {
             view_formats: &[],
         });
         let sky_irradiance_view = sky_irradiance.create_view(&wgpu::TextureViewDescriptor::default());
+
+        let nishita_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.sky.nishita"),
+            size: wgpu::Extent3d {
+                width: NISHITA_TEX_WIDTH,
+                height: NISHITA_TEX_HEIGHT,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let nishita_view = nishita_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.sky.uniform"),
@@ -223,6 +259,10 @@ impl SkyGpu {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::Sampler(tables.sampler()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&nishita_view),
                 },
             ],
         });
@@ -334,6 +374,63 @@ impl SkyGpu {
             capture_pipeline,
             sky_irradiance,
             sky_irradiance_view,
+            nishita_tex,
+            nishita_mode: false,
+            nishita_scale_to_lut: 1.0,
+            nishita_baked_elev_mdeg: Mutex::new(None),
+        }
+    }
+
+    /// Ativa ou desativa a amostragem do mapa físico Nishita assado uma vez quando a elevação do sol muda.
+    ///
+    /// `working_to_cd` converte a unidade de trabalho da cena em cd/m² físicos antes da divisão
+    /// por [`LUT_HDR_SCALE`] dentro da textura `Rgba16Float`.
+    pub fn set_nishita_mode(&mut self, enabled: bool, working_to_cd: f32) {
+        self.nishita_mode = enabled;
+        self.nishita_scale_to_lut = working_to_cd / LUT_HDR_SCALE;
+        if let Ok(mut cached) = self.nishita_baked_elev_mdeg.lock() {
+            *cached = None;
+        }
+    }
+
+    fn ensure_nishita_baked(&self, queue: &wgpu::Queue, sun_dir: [f32; 3]) {
+        let len = (sun_dir[0] * sun_dir[0] + sun_dir[1] * sun_dir[1] + sun_dir[2] * sun_dir[2]).sqrt();
+        let sun_z = if len > 1e-6 { sun_dir[2] / len } else { 1.0 };
+        let elev_rad = sun_z.clamp(-1.0, 1.0).asin();
+        let quant = (elev_rad.to_degrees() * 20.0).round() as i32;
+        if let Ok(cached) = self.nishita_baked_elev_mdeg.lock() {
+            if *cached == Some(quant) {
+                return;
+            }
+        }
+        let texels = nishita_cpu::bake_nishita_equirect_f16(
+            elev_rad,
+            NISHITA_TEX_WIDTH,
+            NISHITA_TEX_HEIGHT,
+            self.nishita_scale_to_lut,
+        );
+        let bytes = bytemuck::cast_slice(&texels);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.nishita_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(NISHITA_TEX_WIDTH * 8),
+                rows_per_image: Some(NISHITA_TEX_HEIGHT),
+            },
+            wgpu::Extent3d {
+                width: NISHITA_TEX_WIDTH,
+                height: NISHITA_TEX_HEIGHT,
+                depth_or_array_layers: 1,
+            },
+        );
+        if let Ok(mut cached) = self.nishita_baked_elev_mdeg.lock() {
+            *cached = Some(quant);
         }
     }
 
@@ -366,7 +463,11 @@ impl SkyGpu {
 
     /// Grava o uniforme do quadro a partir de [`SkyParams`] (direção do sol normalizada).
     pub fn set_frame(&self, queue: &wgpu::Queue, params: &SkyParams, inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3]) -> SkyUniform {
-        let uniform = SkyUniform::new(self.width, self.height, inv_view_proj, camera_pos, params);
+        let mut uniform = SkyUniform::new(self.width, self.height, inv_view_proj, camera_pos, params);
+        if self.nishita_mode {
+            self.ensure_nishita_baked(queue, params.sun_direction);
+            uniform.sun_dir[3] = 1.0;
+        }
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         uniform
     }
@@ -415,6 +516,10 @@ impl SkyGpu {
         let size = SKY_CAPTURE_SIZE;
         let mut uniform = SkyUniform::new(size, size, [[0.0; 4]; 4], [0.0, 0.0, 0.0], params);
         uniform.geometry[3] = scale;
+        if self.nishita_mode {
+            self.ensure_nishita_baked(queue, params.sun_direction);
+            uniform.sun_dir[3] = 1.0;
+        }
         queue.write_buffer(&self.capture_uniform, 0, bytemuck::bytes_of(&uniform));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("sky-atmosphere-capture"),

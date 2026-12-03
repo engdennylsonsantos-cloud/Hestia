@@ -1171,7 +1171,8 @@ impl AtmosphereLink {
         } else {
             None
         };
-        let sky = SkyGpu::new_with_cache(device, queue, width, height, SKY_RAW_FORMAT, pipeline_cache);
+        let mut sky = SkyGpu::new_with_cache(device, queue, width, height, SKY_RAW_FORMAT, pipeline_cache);
+        sky.set_nishita_mode(true, 1.0 / SKY_RADIANCE_TO_WORKING);
         let (sky_raw, sky_raw_view) = texture(
             device,
             "hestia.atmosphere.sky.raw",
@@ -2169,13 +2170,25 @@ impl AtmosphereLink {
         let (Some(fog), Some((_, temp_view))) = (&self.fog, &self.fog_temp) else {
             return;
         };
+        const FOG_UI_TO_EXTINCTION: f32 = 0.0025;
+        const FOG_BLENDER_ANISOTROPY: f32 = 0.35;
         let mut params = FogParams::from_settings(settings);
+        params.density *= FOG_UI_TO_EXTINCTION;
         params.steps = plan.steps.fog;
         let sun = normalize3(sky_params.sun_direction);
         let intensity = settings.atmosphere.sun.intensity * f64::from(settings.sun_intensity());
         let direct = render_atmosphere::bruneton_cpu::direct_irradiance(0.0, f64::from(sun[2]));
         let sun_irradiance = [0, 1, 2].map(|channel| (direct[channel] * intensity) as f32);
-        let frame = FogUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, sun, sun_irradiance);
+        let sky_summary = render_atmosphere::nishita_cpu::nishita_sky_summary(sun[2].clamp(-1.0, 1.0).asin());
+        let l_avg_raster = (0.35 * (sky_summary.zenith[0] + sky_summary.zenith[1] + sky_summary.zenith[2])
+            + 0.65 * (sky_summary.horizon[0] + sky_summary.horizon[1] + sky_summary.horizon[2]))
+            / 3.0;
+        let sky_flux_cd_m2 = (2.0 * std::f32::consts::PI * l_avg_raster * settings.sky_intensity())
+            / SKY_RADIANCE_TO_WORKING;
+        let mut frame = FogUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, sun, sun_irradiance);
+        frame.fog[3] = 1.0;
+        frame.sun_dir[3] = FOG_BLENDER_ANISOTROPY;
+        frame.sun_irradiance[3] = sky_flux_cd_m2;
         fog.set_frame(queue, &frame);
         let outputs = fog.outputs();
         fog.encode(encoder, &FogInputs { depth }, &outputs);

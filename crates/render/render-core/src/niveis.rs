@@ -187,10 +187,10 @@ pub const fn orcamento(n: NivelQualidade) -> OrcamentoNivel {
 /// adaptador. `backend` e `nome_adaptador` são preservados como vieram, para diagnóstico.
 #[must_use]
 pub fn perfil_de_info(nome: &str, device_type: &str, backend: &str, ram_total_mb: u32, vram_mb: Option<u32>) -> PerfilMaquina {
-    let tipo_gpu = match device_type {
-        "IntegratedGpu" => TipoGpu::Integrada,
-        "DiscreteGpu" => TipoGpu::Dedicada,
-        "Cpu" => TipoGpu::Software,
+    let tipo_gpu = match device_type.to_ascii_lowercase().as_str() {
+        "integratedgpu" => TipoGpu::Integrada,
+        "discretegpu" => TipoGpu::Dedicada,
+        "cpu" => TipoGpu::Software,
         _ => TipoGpu::Desconhecida,
     };
     PerfilMaquina {
@@ -276,6 +276,10 @@ mod tests {
             TipoGpu::Dedicada
         );
         assert_eq!(perfil_de_info("llvmpipe", "Cpu", "gl", 16_384, None).tipo_gpu, TipoGpu::Software);
+        // `GpuInfo::from_adapter` serializa em minúsculas (`discretegpu`, `integratedgpu`, `cpu`).
+        assert_eq!(perfil_de_info("RX 580", "discretegpu", "vulkan", 8_192, Some(8_192)).tipo_gpu, TipoGpu::Dedicada);
+        assert_eq!(perfil_de_info("Iris", "integratedgpu", "vulkan", 16_384, Some(4_096)).tipo_gpu, TipoGpu::Integrada);
+        assert_eq!(perfil_de_info("llvmpipe", "cpu", "vulkan", 16_384, None).tipo_gpu, TipoGpu::Software);
         // Fora das três strings conhecidas, não se adivinha.
         assert_eq!(perfil_de_info("Virtual", "VirtualGpu", "dx12", 16_384, None).tipo_gpu, TipoGpu::Desconhecida);
         assert_eq!(perfil_de_info("", "", "", 16_384, None).tipo_gpu, TipoGpu::Desconhecida);

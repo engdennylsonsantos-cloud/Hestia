@@ -93,6 +93,18 @@ impl AlphaPipelines {
                 operation: wgpu::BlendOperation::Add,
             },
         };
+        let replace_blend = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::Zero,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Zero,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+        };
         let make_on = |mod_ref: &wgpu::ShaderModule,
                        p_layout: &wgpu::PipelineLayout,
                        label: &'static str,
@@ -192,7 +204,7 @@ impl AlphaPipelines {
                     "hestia.alpha.env_ssr",
                     "vs_alpha_ssr",
                     "fs_alpha_env_ssr",
-                    reflect_blend,
+                    replace_blend,
                     Some(wgpu::Face::Back),
                 ),
                 make_on(
@@ -201,7 +213,7 @@ impl AlphaPipelines {
                     "hestia.alpha.env_ssr.ds",
                     "vs_alpha_ssr",
                     "fs_alpha_env_ssr",
-                    reflect_blend,
+                    replace_blend,
                     None,
                 ),
             ],
@@ -267,17 +279,18 @@ impl AlphaPipelines {
             let mat_idx = item.material as usize;
             let range = draw.first_index..draw.first_index + draw.index_count;
             pass.set_bind_group(1, &materials.binds[mat_idx], &[]);
-            pass.set_bind_group(3, lights_bind, &[]);
-            pass.set_pipeline(&self.transmit[double_idx]);
-            pass.draw_indexed(range.clone(), 0, item.material..item.material + 1);
             if let Some(glass_bind) = ssr_glass_bind {
-                pass.set_pipeline(&self.direct[double_idx]);
-                pass.draw_indexed(range.clone(), 0, item.material..item.material + 1);
                 pass.set_bind_group(3, glass_bind, &[]);
                 pass.set_pipeline(&self.env_ssr[double_idx]);
+                pass.draw_indexed(range.clone(), 0, item.material..item.material + 1);
+                pass.set_bind_group(3, lights_bind, &[]);
+                pass.set_pipeline(&self.direct[double_idx]);
                 pass.draw_indexed(range, 0, item.material..item.material + 1);
-                draw_calls += 3;
+                draw_calls += 2;
             } else {
+                pass.set_bind_group(3, lights_bind, &[]);
+                pass.set_pipeline(&self.transmit[double_idx]);
+                pass.draw_indexed(range.clone(), 0, item.material..item.material + 1);
                 pass.set_pipeline(&self.reflect[double_idx]);
                 pass.draw_indexed(range, 0, item.material..item.material + 1);
                 draw_calls += 2;

@@ -216,6 +216,16 @@ fn eval_upper_ray(
     rgb
 }
 
+fn apply_horizon_extinction(rgb: [f32; 3], elev_rad: f64) -> [f32; 3] {
+    let elev_deg = elev_rad.to_degrees().max(0.0);
+    let ht = (1.0 - (elev_deg / 4.5).clamp(0.0, 1.0)).powi(2);
+    [
+        rgb[0] * (1.0 - 0.09 * ht) as f32,
+        rgb[1] * (1.0 - 0.17 * ht) as f32,
+        rgb[2] * (1.0 - 0.33 * ht) as f32,
+    ]
+}
+
 fn below_horizon_from_horizon(horizon: [f32; 3], elev_rad: f64) -> [f32; 3] {
     let elev_deg = elev_rad.to_degrees();
     let t = (1.0 + elev_deg / BELOW_HORIZON_DECAY_DEG).max(0.0);
@@ -243,12 +253,15 @@ pub fn nishita_radiance_raster(sun_elevation_rad: f32, view_elev_rad: f32, delta
     if view_e >= 0.0 {
         let view = precompute_view_ray(view_e);
         let dir = [view_e.cos() * az.sin(), view_e.cos() * az.cos(), view_e.sin()];
-        eval_upper_ray(&view, dir, sun_dir, &sig_r, &sig_m, &sig_o3)
+        apply_horizon_extinction(eval_upper_ray(&view, dir, sun_dir, &sig_r, &sig_m, &sig_o3), view_e)
     } else {
         let horizon_elev = 0.0004;
         let view_h = precompute_view_ray(horizon_elev);
         let dir_h = [horizon_elev.cos() * az.sin(), horizon_elev.cos() * az.cos(), horizon_elev.sin()];
-        let horizon = eval_upper_ray(&view_h, dir_h, sun_dir, &sig_r, &sig_m, &sig_o3);
+        let horizon = apply_horizon_extinction(
+            eval_upper_ray(&view_h, dir_h, sun_dir, &sig_r, &sig_m, &sig_o3),
+            horizon_elev,
+        );
         below_horizon_from_horizon(horizon, view_e)
     }
 }
@@ -344,7 +357,10 @@ pub fn bake_nishita_equirect_f16(sun_elevation_rad: f32, width: u32, height: u32
         let u = (x as f64 + 0.5) / (w as f64);
         let az = u * PI;
         let dir = [hor_elev.cos() * az.sin(), hor_elev.cos() * az.cos(), hor_elev.sin()];
-        horizon_row[x] = eval_upper_ray(&hor_view, dir, sun_dir, &sig_r, &sig_m, &sig_o3);
+        horizon_row[x] = apply_horizon_extinction(
+            eval_upper_ray(&hor_view, dir, sun_dir, &sig_r, &sig_m, &sig_o3),
+            hor_elev,
+        );
     }
 
     let mut texels = vec![0_u16; w * h * 4];
@@ -361,7 +377,10 @@ pub fn bake_nishita_equirect_f16(sun_elevation_rad: f32, width: u32, height: u32
                 let u = (x as f64 + 0.5) / (w as f64);
                 let az = u * PI;
                 let dir = [ce * az.sin(), ce * az.cos(), se];
-                let rgb = eval_upper_ray(&view, dir, sun_dir, &sig_r, &sig_m, &sig_o3);
+                let rgb = apply_horizon_extinction(
+                    eval_upper_ray(&view, dir, sun_dir, &sig_r, &sig_m, &sig_o3),
+                    elev,
+                );
                 let base = (y * w + x) * 4;
                 texels[base] = f32_to_f16(rgb[0] * scale_to_lut);
                 texels[base + 1] = f32_to_f16(rgb[1] * scale_to_lut);

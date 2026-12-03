@@ -239,6 +239,7 @@ struct GlassSurface {
     metalness: f32,
     f0: vec3<f32>,
     f_slab: f32,
+    ior: f32,
     emissive: vec3<f32>,
 };
 
@@ -291,22 +292,31 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
 
     let albedo = clamp(color_s.rgb * m.color.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
     let opacity = clamp(m.color.a * color_s.a, 0.0, 1.0);
+    let ior = select(1.5, clamp(m.offset.w, 1.0, 3.0), m.offset.w > 0.5);
     let f0_diel = dielectric_f0_from_ior(m.offset.w);
     let f0 = mix(vec3<f32>(f0_diel), albedo, metalness);
     let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), f0_diel, 1.0);
     let f_slab = mix(thin_slab_fresnel(n_dot_v, f0_diel), f0_scalar, metalness * 0.5) * ao_factor;
     let emissive = m.emissive.rgb * m.emissive.a * select(vec3<f32>(1.0), emissive_s.rgb, has_emissive);
 
-    return GlassSurface(n, view, n_dot_v, albedo, opacity, roughness, r_refl, frost, metalness, f0, f_slab, emissive);
+    return GlassSurface(n, view, n_dot_v, albedo, opacity, roughness, r_refl, frost, metalness, f0, f_slab, ior, emissive);
 }
 
 @fragment
 fn fs_alpha_transmit(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surf = eval_glass_surface(in, front);
-    let opacity_pass = 1.0 - smoothstep(0.35, 1.0, surf.opacity) * 0.94;
+    var opacity_pass: f32;
+    var tint: vec3<f32>;
+    if (surf.ior > 1.05 && surf.metalness < 0.5) {
+        let path_len = clamp(1.0 / max(surf.n_dot_v, 0.42), 1.0, 2.2);
+        opacity_pass = 1.0 - smoothstep(0.65, 1.0, surf.opacity) * 0.94;
+        tint = pow(max(surf.albedo, vec3<f32>(1e-4)), vec3<f32>(0.95 * path_len));
+    } else {
+        opacity_pass = 1.0 - smoothstep(0.35, 1.0, surf.opacity) * 0.94;
+        let tint_mix = pow(clamp(surf.opacity, 0.0, 1.0), 0.65);
+        tint = mix(vec3<f32>(1.0), surf.albedo, tint_mix);
+    }
     let pass_direct = (1.0 - surf.f_slab) * (1.0 - surf.frost * GLASS_FROST_TRANSMIT_CUT) * opacity_pass;
-    let tint_mix = pow(clamp(surf.opacity, 0.0, 1.0), 0.65);
-    let tint = mix(vec3<f32>(1.0), surf.albedo, tint_mix);
     let transmittance = clamp(tint * pass_direct, vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(transmittance, 1.0);
 }

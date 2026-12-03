@@ -363,15 +363,56 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
     let roughness = clamp(m.params.x * rough_tex_value, ROUGHNESS_FLOOR, 1.0);
     let r_refl = clamp(roughness * roughness, ROUGHNESS_FLOOR, 1.0);
+    let frost = smoothstep(0.35, 0.95, roughness);
     let metalness = select(m.params.y, clamp(metal_s.b, 0.0, 1.0), (m.flags.w & 2u) != 0u);
     let ao_factor = select(1.0, ao_s.r, (m.flags.w & 4u) != 0u);
     let albedo = clamp(color_s.rgb * m.color.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    let opacity = clamp(m.color.a * color_s.a, 0.0, 1.0);
     let ior = select(1.5, clamp(m.offset.w, 1.0, 3.0), m.offset.w > 0.5);
     let r_ior = (ior - 1.0) / (ior + 1.0);
     let f0_diel = clamp(r_ior * r_ior, 0.0, 1.0);
     let f0 = mix(vec3<f32>(f0_diel), albedo, metalness);
     let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), f0_diel, 1.0);
     let f_slab = mix(thin_slab_fresnel(n_dot_v, f0_diel), f0_scalar, metalness * 0.5) * ao_factor;
+
+    // Transmissão colorida (Beer–Lambert) com refração em espaço de tela validada por Hi-Z.
+    let screen_uv = clamp(in.clip.xy * frame.screen.zw, vec2<f32>(0.001), vec2<f32>(0.999));
+    let glass_linear = -frame.depth_ab.x / (in.clip.z - frame.depth_ab.y);
+    var refr_uv = screen_uv;
+    if (ior > 1.05 && metalness < 0.5) {
+        let refr_raw = refract(-view, n, 1.0 / ior);
+        let refr_dir = select(-view, normalize(refr_raw), dot(refr_raw, refr_raw) > 1e-6);
+        let thick = clamp(min(m.extents.x, min(m.extents.y, m.extents.z)), 0.08, 1.2);
+        let p_refr = in.world + refr_dir * clamp(thick * 0.22, 0.03, 0.20);
+        let clip_refr = frame.view_proj * vec4<f32>(p_refr, 1.0);
+        if (clip_refr.w > 1e-3) {
+            let ndc_refr = clip_refr.xy / clip_refr.w;
+            let cand_uv = vec2<f32>(ndc_refr.x * 0.5 + 0.5, 0.5 - ndc_refr.y * 0.5);
+            if (all(cand_uv >= vec2<f32>(0.005)) && all(cand_uv <= vec2<f32>(0.995))) {
+                let hiz_dims = vec2<f32>(textureDimensions(ssr_hiz, 0));
+                let px_coord = clamp(vec2<i32>(floor(cand_uv * hiz_dims)), vec2<i32>(0), vec2<i32>(hiz_dims) - vec2<i32>(1));
+                let bg_depth = textureLoad(ssr_hiz, px_coord, 0).r;
+                if (bg_depth > glass_linear - 0.02) {
+                    refr_uv = cand_uv;
+                }
+            }
+        }
+    }
+    let bg_mip = clamp(roughness * 4.0, 0.0, ssr.params.w);
+    let bg_rgb = sanitize_hdr(textureSampleLevel(ssr_color_pyr, ssr_sampler, refr_uv, bg_mip).rgb, SSR_MAX_RADIANCE);
+    var tint: vec3<f32>;
+    var opacity_pass: f32;
+    if (ior > 1.05 && metalness < 0.5) {
+        let path_len = clamp(1.0 / max(n_dot_v, 0.42), 1.0, 2.2);
+        opacity_pass = 1.0 - smoothstep(0.65, 1.0, opacity) * 0.94;
+        tint = pow(max(albedo, vec3<f32>(1e-4)), vec3<f32>(0.95 * path_len));
+    } else {
+        opacity_pass = 1.0 - smoothstep(0.35, 1.0, opacity) * 0.94;
+        let tint_mix = pow(clamp(opacity, 0.0, 1.0), 0.65);
+        tint = mix(vec3<f32>(1.0), albedo, tint_mix);
+    }
+    let pass_direct = (1.0 - f_slab) * (1.0 - frost * 0.85) * opacity_pass;
+    let transmitted = bg_rgb * clamp(tint * pass_direct, vec3<f32>(0.0), vec3<f32>(1.0));
 
     // Fallback IBL/céu do vidro com teto anti-vagalume e modulação por visibilidade de céu (sem salto brusco SSR × céu em interiores).
     var ibl_env = sky_radiance_sem_sol(refl_dir);
@@ -403,6 +444,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
 
     let horizon_weight = mix(GLASS_ENV_HORIZON_MIN, 1.0, smoothstep(-0.25, 0.25, refl_dir.z));
     let env_tint = mix(vec3<f32>(1.0), albedo, metalness);
-    let out = sanitize_hdr(env * env_tint * f_slab * horizon_weight, HDR_F16_MAX);
+    let reflected = env * env_tint * f_slab * horizon_weight;
+    let out = sanitize_hdr(transmitted + reflected, HDR_F16_MAX);
     return vec4<f32>(out, 1.0);
 }

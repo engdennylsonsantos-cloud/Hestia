@@ -5,6 +5,7 @@
 //! por etapas (`0,25 s` → `0,75 s` → `1,5 s` → `3 s`) com jitter sub-pixel e acumulação progressiva
 //! até se aproximar de [`QualityPlan::for_capture`]; qualquer mudança zera o estado no mesmo quadro.
 
+use render_core::niveis::{orcamento, NivelQualidade, OrcamentoNivel};
 use render_core::settings::{IdleRefinementLevel, Quality};
 use render_core::Tier;
 use render_post::params::TAA_PROGRESSIVE_BB_SIGMA;
@@ -49,6 +50,37 @@ pub const REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS: u32 = 12;
 // fonte: ficha G-repouso — taps de filtro do PCSS no estágio 2.
 pub const REFINO_PCSS_ESTAGIO_2_FILTER_TAPS: u32 = 16;
 
+/// Taps de blocker de PCSS sob pressão (`economia_refino >= 1`): 4+8 taps acumulados pelo TAA.
+// fonte: frente F6 — reduz custo de `fs_direct` a 1080p mantendo penumbra suave em 256 quadros.
+pub const REFINO_PCSS_PROGRESSIVO_ECONOMIA_BLOCKER_TAPS: u32 = 4;
+/// Taps base de PCSS durante o refino progressivo em repouso (rotação temporal pelo R2 acumula a penumbra).
+// fonte: frente F6 — 8+8 taps em cada quadro convergem por acumulação sem estourar 16 ms.
+pub const REFINO_PCSS_PROGRESSIVO_TAPS: u32 = 8;
+/// Peso inicial do quadro 0 ao entrar em refino preservando o histórico interativo do TAA.
+// fonte: frente F6 — mistura 50 % interativo + 50 % 1ª amostra cheia evita qualquer piora no 1º quadro.
+pub const REFINO_QUADRO0_ALPHA: f32 = 0.5;
+/// Orçamento DDGI por quadro no nível 0 de economia do refino (sondas, raios/sonda).
+// fonte: frente F6 — 256×128 fecha as 8 passadas da captura em 64 quadros e depois trava em 0 ms.
+pub const REFINO_DDGI_BUDGET_NIVEL_0: (u32, u32) = (256, 128);
+/// Orçamento DDGI por quadro no nível 1 de economia do refino.
+// fonte: frente F6 — 128×96 fecha as 8 passadas em 128 quadros (~1,8 ms/quadro) antes de travar em 0 ms.
+pub const REFINO_DDGI_BUDGET_NIVEL_1: (u32, u32) = (128, 96);
+/// Orçamento DDGI por quadro no nível 2 de economia do refino.
+// fonte: frente F6 — 128×64 fecha as 8 passadas em 128 quadros (~1,3 ms/quadro) e trava em 0 ms.
+pub const REFINO_DDGI_BUDGET_NIVEL_2: (u32, u32) = (128, 64);
+/// Nível máximo de economia dinâmica durante o refino progressivo em repouso.
+// fonte: frente F6 — níveis 0..=2 mantêm resolução cheia sem limpar o histórico TAA.
+pub const REFINO_ECONOMIA_MAX: u8 = 2;
+/// Janela de média móvel para o governador de tempo de quadro do refino.
+// fonte: frente F6 — 4 quadros reagem em ~64 ms mantendo estabilidade.
+pub const REFINO_JANELA_TEMPO_QUADROS: usize = 4;
+/// Quadros rápidos seguidos necessários antes de subir a qualidade do refino de volta.
+// fonte: frente F6 — histerese de 8 quadros evita oscilação entre degraus de economia.
+pub const REFINO_HISTERESE_PROMOVER_QUADROS: u32 = 8;
+/// Teto de tempo por quadro buscado pelo governador de refino para fluidez de UI (ms).
+// fonte: frente F6 — orçamento de ~16 ms por quadro de refino.
+pub const REFINO_ALVO_QUADRO_MS: f64 = 16.0;
+
 /// Estágios da escada de refino em repouso.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -82,8 +114,8 @@ impl EstagioRepouso {
     }
 }
 
-/// Configuração da escada de refino (limiares e teto escolhido no painel).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Configuração da escada de refino (limiares, teto do painel e orçamento do nível de máquina).
+#[derive(Debug, Clone, PartialEq)]
 pub struct RefinoConfig {
     pub ativo: bool,
     pub nivel_maximo: IdleRefinementLevel,
@@ -93,10 +125,12 @@ pub struct RefinoConfig {
     pub estagio_4_ms: u64,
     pub estagio_5_ms: u64,
     pub max_quadros: u32,
+    pub orcamento: OrcamentoNivel,
 }
 
 impl Default for RefinoConfig {
     fn default() -> Self {
+        let orc = orcamento(NivelQualidade::Alto);
         Self {
             ativo: true,
             nivel_maximo: IdleRefinementLevel::Capture,
@@ -105,18 +139,35 @@ impl Default for RefinoConfig {
             estagio_3_ms: REFINO_ESTAGIO_3_MS,
             estagio_4_ms: REFINO_ESTAGIO_4_MS,
             estagio_5_ms: REFINO_ESTAGIO_5_PATHTRACE_MS,
-            max_quadros: REFINO_MAX_QUADROS_PADRAO,
+            max_quadros: orc.amostras_refino_max,
+            orcamento: orc,
         }
     }
 }
 
 impl RefinoConfig {
-    /// Deriva a configuração a partir de `RenderSettings::quality`.
+    /// Deriva a configuração a partir de `RenderSettings::quality` usando o orçamento `Alto`.
     #[must_use]
     pub fn from_quality(quality: &Quality) -> Self {
+        Self::from_quality_and_orcamento(quality, orcamento(NivelQualidade::Alto))
+    }
+
+    /// Deriva a configuração combinando `RenderSettings::quality` com o orçamento do nível da máquina.
+    #[must_use]
+    pub fn from_quality_and_orcamento(quality: &Quality, orc: OrcamentoNivel) -> Self {
+        let nivel_maximo = quality.idle_refinement_max_level();
+        let base_max = orc.amostras_refino_max.max(1);
+        let max_quadros = match nivel_maximo {
+            IdleRefinementLevel::Preview => base_max.min(64),
+            IdleRefinementLevel::High => base_max.min(128),
+            IdleRefinementLevel::Capture => base_max,
+            IdleRefinementLevel::Pathtrace => base_max.max(REFINO_MAX_QUADROS_PATHTRACE),
+        };
         Self {
             ativo: quality.idle_refinement_enabled(),
-            nivel_maximo: quality.idle_refinement_max_level(),
+            nivel_maximo,
+            max_quadros,
+            orcamento: orc,
             ..Self::default()
         }
     }
@@ -130,10 +181,9 @@ impl RefinoConfig {
         }
         match estagio {
             EstagioRepouso::Movendo => Some(self.atraso_inicial_ms),
-            EstagioRepouso::ResolucaoCheia => Some(self.estagio_2_ms),
-            EstagioRepouso::RefinoMedio => Some(self.estagio_3_ms),
-            EstagioRepouso::RefinoAlto => Some(self.estagio_4_ms),
-            EstagioRepouso::RefinoCaptura => Some(self.estagio_5_ms),
+            EstagioRepouso::ResolucaoCheia | EstagioRepouso::RefinoMedio | EstagioRepouso::RefinoAlto | EstagioRepouso::RefinoCaptura => {
+                (self.nivel_maximo == IdleRefinementLevel::Pathtrace).then_some(self.estagio_5_ms)
+            }
             EstagioRepouso::PathTracing => None,
         }
     }
@@ -151,29 +201,25 @@ pub const fn max_estagio_para(nivel: IdleRefinementLevel) -> EstagioRepouso {
 }
 
 /// Determina o estágio alvo dado o tempo contínuo em repouso (`parado_ms`) e a configuração.
+///
+/// Frente F6: entra direto na acumulação progressiva única ao vencer `atraso_inicial_ms`, sem
+/// degraus intermediários que zerariam o histórico do TAA.
 #[must_use]
 pub fn estagio_para_tempo(parado_ms: u64, config: &RefinoConfig) -> EstagioRepouso {
-    if !config.ativo {
+    if !config.ativo || parado_ms < config.atraso_inicial_ms {
         return EstagioRepouso::Movendo;
     }
-    let bruto = if parado_ms >= config.estagio_5_ms {
-        EstagioRepouso::PathTracing
-    } else if parado_ms >= config.estagio_4_ms {
-        EstagioRepouso::RefinoCaptura
-    } else if parado_ms >= config.estagio_3_ms {
-        EstagioRepouso::RefinoAlto
-    } else if parado_ms >= config.estagio_2_ms {
-        EstagioRepouso::RefinoMedio
-    } else if parado_ms >= config.atraso_inicial_ms {
-        EstagioRepouso::ResolucaoCheia
-    } else {
-        EstagioRepouso::Movendo
-    };
-    let teto = max_estagio_para(config.nivel_maximo);
-    if bruto > teto {
-        teto
-    } else {
-        bruto
+    match config.nivel_maximo {
+        IdleRefinementLevel::Preview => EstagioRepouso::ResolucaoCheia,
+        IdleRefinementLevel::High => EstagioRepouso::RefinoAlto,
+        IdleRefinementLevel::Capture => EstagioRepouso::RefinoCaptura,
+        IdleRefinementLevel::Pathtrace => {
+            if parado_ms >= config.estagio_5_ms {
+                EstagioRepouso::PathTracing
+            } else {
+                EstagioRepouso::RefinoCaptura
+            }
+        }
     }
 }
 
@@ -183,23 +229,29 @@ pub fn limite_quadros_estagio(estagio: EstagioRepouso, max_quadros: u32) -> u32 
     let teto = max_quadros.max(1);
     match estagio {
         EstagioRepouso::Movendo => 0,
-        EstagioRepouso::ResolucaoCheia => teto.min(REFINO_MAX_QUADROS_ESTAGIO_1),
-        EstagioRepouso::RefinoMedio => teto.min(REFINO_MAX_QUADROS_ESTAGIO_2),
-        EstagioRepouso::RefinoAlto => teto.min(REFINO_MAX_QUADROS_ESTAGIO_3),
-        EstagioRepouso::RefinoCaptura => teto,
+        EstagioRepouso::ResolucaoCheia | EstagioRepouso::RefinoMedio | EstagioRepouso::RefinoAlto | EstagioRepouso::RefinoCaptura => teto,
         EstagioRepouso::PathTracing => teto.max(REFINO_MAX_QUADROS_PATHTRACE),
     }
 }
 
 /// Peso do quadro atual (`alpha`) na média progressiva em repouso.
 ///
-/// No quadro `0` de um estágio (acompanhado de `limpar_acumulacao = true`), vale `1.0`; a seguir
-/// usa a média aritmética exata `1/(k + 1)` até o piso `1/limite_estagio`, evitando mistura de
-/// histórico de estágios inferiores e mantendo paridade exata com a acumulação still.
+/// Quando `preservar_historico` é verdadeiro (entrada progressiva única a partir da prévia
+/// interativa), começa em `0,5` no quadro 0 e usa `1/(k + 2)` nos seguintes para dar peso igual a
+/// todas as amostras sem jamais piorar o 1º quadro do refino. Quando falso (`limpar_acumulacao`),
+/// começa em `1,0` e usa `1/(k + 1)`.
+#[must_use]
+pub fn peso_acumulacao_progressivo(quadro_no_estagio: u32, limite_estagio: u32, preservar_historico: bool) -> f32 {
+    let offset = if preservar_historico { 2 } else { 1 };
+    let teto = limite_estagio.max(1).saturating_add(u32::from(preservar_historico));
+    let denom = quadro_no_estagio.saturating_add(offset).min(teto) as f32;
+    (1.0 / denom).clamp(0.0, 1.0)
+}
+
+/// Compatibilidade com o cálculo clássico `1/(k + 1)`.
 #[must_use]
 pub fn peso_acumulacao(quadro_no_estagio: u32, limite_estagio: u32) -> f32 {
-    let denom = quadro_no_estagio.saturating_add(1).min(limite_estagio.max(1)) as f32;
-    (1.0 / denom).clamp(0.0, 1.0)
+    peso_acumulacao_progressivo(quadro_no_estagio, limite_estagio, false)
 }
 
 /// Parâmetros aplicados ao [`crate::frame_graph::FrameGraph`] no quadro atual.
@@ -218,7 +270,14 @@ pub struct PlanoRepouso {
     pub pcss_blocker_min: u32,
     pub pcss_filter_min: u32,
     pub ssr_full_res: bool,
+    pub ssr_habilitado: Option<bool>,
+    pub ssr_downscale: Option<u32>,
     pub volumetric_downscale: Option<u32>,
+    pub sombras_res_max: Option<u32>,
+    pub ddgi_budget: Option<(u32, u32)>,
+    pub escala_max_pct: u32,
+    pub economia_refino: u8,
+    pub alvo_amostras: u32,
     pub ddgi_boost_tier: Option<Tier>,
     pub ao_boost_tier: Option<Tier>,
     pub use_path_tracer: bool,
@@ -245,7 +304,14 @@ impl PlanoRepouso {
             pcss_blocker_min: 0,
             pcss_filter_min: 0,
             ssr_full_res: false,
+            ssr_habilitado: None,
+            ssr_downscale: None,
             volumetric_downscale: None,
+            sombras_res_max: None,
+            ddgi_budget: None,
+            escala_max_pct: 100,
+            economia_refino: 0,
+            alvo_amostras: 0,
             ddgi_boost_tier: None,
             ao_boost_tier: None,
             use_path_tracer: false,
@@ -255,49 +321,88 @@ impl PlanoRepouso {
         }
     }
 
-    /// Monta o plano para o estágio e os contadores atuais.
+    /// Monta o plano para o estágio e os contadores atuais sem economia extra.
     #[must_use]
     pub fn para_estado(estagio: EstagioRepouso, quadros_no_estagio: u32, _amostras_totais: u32, config: &RefinoConfig) -> Self {
+        Self::para_estado_com_economia(estagio, quadros_no_estagio, _amostras_totais, config, 0)
+    }
+
+    /// Monta o plano com nível de economia dinâmica do governador de refino (`0..=REFINO_ECONOMIA_MAX`).
+    #[must_use]
+    pub fn para_estado_com_economia(
+        estagio: EstagioRepouso,
+        quadros_no_estagio: u32,
+        _amostras_totais: u32,
+        config: &RefinoConfig,
+        economia_refino: u8,
+    ) -> Self {
         if estagio == EstagioRepouso::Movendo || !config.ativo {
             return Self::inativo();
         }
+        let econ = economia_refino.min(REFINO_ECONOMIA_MAX);
         let limite = limite_quadros_estagio(estagio, config.max_quadros);
         let teto = max_estagio_para(config.nivel_maximo);
         let concluido = estagio >= teto && quadros_no_estagio >= limite;
-        let alpha = peso_acumulacao(quadros_no_estagio, limite);
-        let vol_capture = render_raster::volumetric::VOLUMETRIC_DOWNSCALE;
         let use_path_tracer = matches!(estagio, EstagioRepouso::PathTracing);
-        let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, volumetric_downscale, ddgi_boost_tier, ao_boost_tier) =
+        let limpar_acumulacao = use_path_tracer && quadros_no_estagio == 0;
+        let alpha = peso_acumulacao_progressivo(quadros_no_estagio, limite, !use_path_tracer);
+        let escala_max_pct = ((config.orcamento.escala_max * 100.0).round() as u32).clamp(50, 100);
+        let ssr_downscale = Some(match econ {
+            0 => 1,
+            1 => 2,
+            _ => 4,
+        });
+        let ssr_cheio = econ == 0;
+        let volumetric_downscale = Some(if econ == 0 {
+            render_raster::volumetric::VOLUMETRIC_DOWNSCALE.max(2)
+        } else {
+            4
+        });
+        let ddgi_budget = Some(match econ {
+            0 => REFINO_DDGI_BUDGET_NIVEL_0,
+            1 => REFINO_DDGI_BUDGET_NIVEL_1,
+            _ => REFINO_DDGI_BUDGET_NIVEL_2,
+        });
+        let sombras_res_max = Some(match econ {
+            0 => config.orcamento.sombras_res,
+            1 => config.orcamento.sombras_res.min(2_048),
+            _ => config.orcamento.sombras_res.min(1_024),
+        });
+        let ssr_habilitado = Some(config.orcamento.ssr);
+        let pcss_blocker = if econ >= 1 {
+            REFINO_PCSS_PROGRESSIVO_ECONOMIA_BLOCKER_TAPS
+        } else {
+            REFINO_PCSS_PROGRESSIVO_TAPS
+        };
+        let pcss_filter = REFINO_PCSS_PROGRESSIVO_TAPS;
+        let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, ddgi_boost_tier, ao_boost_tier) =
             match estagio {
                 EstagioRepouso::Movendo => unreachable!(),
-                EstagioRepouso::ResolucaoCheia => (None, false, 0, 0, false, Some(vol_capture), None, None),
+                EstagioRepouso::ResolucaoCheia => (None, false, pcss_blocker, pcss_filter, false, None, None),
                 EstagioRepouso::RefinoMedio => (
                     None,
                     false,
-                    REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS,
-                    REFINO_PCSS_ESTAGIO_2_FILTER_TAPS,
-                    true,
-                    Some(vol_capture),
+                    pcss_blocker,
+                    pcss_filter,
+                    ssr_cheio,
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
                 EstagioRepouso::RefinoAlto => (
                     Some(Tier::High),
                     false,
-                    render_raster::params::SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
-                    render_raster::params::SHADOW_PCSS_CAPTURE_FILTER_TAPS,
-                    true,
-                    Some(vol_capture),
+                    pcss_blocker,
+                    pcss_filter,
+                    ssr_cheio,
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
                 EstagioRepouso::RefinoCaptura | EstagioRepouso::PathTracing => (
                     Some(Tier::Capture),
                     true,
-                    render_raster::params::SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
-                    render_raster::params::SHADOW_PCSS_CAPTURE_FILTER_TAPS,
-                    true,
-                    Some(vol_capture),
+                    pcss_blocker,
+                    pcss_filter,
+                    ssr_cheio,
                     None,
                     None,
                 ),
@@ -307,7 +412,7 @@ impl PlanoRepouso {
             forca_resolucao_cheia: true,
             economia_override: Some(Economia::CHEIO),
             acumulando: true,
-            limpar_acumulacao: quadros_no_estagio == 0,
+            limpar_acumulacao,
             taa_alpha_still: alpha,
             taa_bb_sigma: TAA_PROGRESSIVE_BB_SIGMA,
             congelar_exposicao: true,
@@ -316,13 +421,19 @@ impl PlanoRepouso {
             pcss_blocker_min,
             pcss_filter_min,
             ssr_full_res,
+            ssr_habilitado,
+            ssr_downscale,
             volumetric_downscale,
+            sombras_res_max,
+            ddgi_budget,
+            escala_max_pct,
+            economia_refino: econ,
+            alvo_amostras: limite,
             ddgi_boost_tier,
             ao_boost_tier,
             use_path_tracer,
             amostra_indice: quadros_no_estagio,
             concluido,
-            // Enquanto não atingiu o estágio máximo, espera também o tique do próximo limiar.
             continuar_acumulando: !concluido && quadros_no_estagio < limite,
         }
     }
@@ -378,6 +489,11 @@ pub struct RefinoRepouso {
     estagio_atual: EstagioRepouso,
     quadros_no_estagio: u32,
     amostras_totais: u32,
+    economia_refino: u8,
+    tempos_gpu: [f64; REFINO_JANELA_TEMPO_QUADROS],
+    tempos_cursor: usize,
+    tempos_qtd: usize,
+    quadros_rapidos_seguidos: u32,
 }
 
 impl RefinoRepouso {
@@ -389,6 +505,11 @@ impl RefinoRepouso {
             estagio_atual: EstagioRepouso::Movendo,
             quadros_no_estagio: 0,
             amostras_totais: 0,
+            economia_refino: 0,
+            tempos_gpu: [0.0; REFINO_JANELA_TEMPO_QUADROS],
+            tempos_cursor: 0,
+            tempos_qtd: 0,
+            quadros_rapidos_seguidos: 0,
         }
     }
 
@@ -398,12 +519,87 @@ impl RefinoRepouso {
         self.estagio_atual
     }
 
+    /// Amostras já submetidas no estágio de refino corrente.
+    #[must_use]
+    pub const fn amostras_acumuladas(&self) -> u32 {
+        self.quadros_no_estagio
+    }
+
+    /// Nível de economia dinâmica aplicado pelo governador de refino (`0..=2`).
+    #[must_use]
+    pub const fn economia_refino(&self) -> u8 {
+        self.economia_refino
+    }
+
+    /// Alvo de amostras para o estágio atual dado `config`.
+    #[must_use]
+    pub fn alvo_amostras(&self, config: &RefinoConfig) -> u32 {
+        if !config.ativo {
+            return 0;
+        }
+        let estagio = if self.estagio_atual.em_repouso() {
+            self.estagio_atual
+        } else {
+            max_estagio_para(config.nivel_maximo)
+        };
+        limite_quadros_estagio(estagio, config.max_quadros)
+    }
+
+    /// Verdadeiro quando o refino atingiu o estágio máximo e acumulou todas as amostras alvo.
+    #[must_use]
+    pub fn concluido(&self, config: &RefinoConfig) -> bool {
+        if !config.ativo || !self.estagio_atual.em_repouso() {
+            return false;
+        }
+        let teto = max_estagio_para(config.nivel_maximo);
+        let limite = limite_quadros_estagio(self.estagio_atual, config.max_quadros);
+        self.estagio_atual >= teto && self.quadros_no_estagio >= limite
+    }
+
     /// Zera todo o histórico de repouso (ex.: após voltar da captura still).
     pub fn reiniciar(&mut self) {
         self.ultimo_movimento_ms = None;
         self.estagio_atual = EstagioRepouso::Movendo;
         self.quadros_no_estagio = 0;
         self.amostras_totais = 0;
+        self.economia_refino = 0;
+        self.tempos_gpu = [0.0; REFINO_JANELA_TEMPO_QUADROS];
+        self.tempos_cursor = 0;
+        self.tempos_qtd = 0;
+        self.quadros_rapidos_seguidos = 0;
+    }
+
+    /// Alimenta o governador dinâmico do refino com o tempo de GPU medido (ms).
+    /// Mantém cada quadro dentro do orçamento (~16 ms) sem reiniciar a acumulação do TAA.
+    pub fn registrar_tempo_quadro(&mut self, gpu_ms: f64, alvo_ms: f64) {
+        if !self.estagio_atual.em_repouso() || !gpu_ms.is_finite() || gpu_ms <= 0.0 {
+            return;
+        }
+        self.tempos_gpu[self.tempos_cursor] = gpu_ms;
+        self.tempos_cursor = (self.tempos_cursor + 1) % REFINO_JANELA_TEMPO_QUADROS;
+        if self.tempos_qtd < REFINO_JANELA_TEMPO_QUADROS {
+            self.tempos_qtd += 1;
+        }
+        let media = self.tempos_gpu[..self.tempos_qtd].iter().sum::<f64>() / self.tempos_qtd as f64;
+        let teto = alvo_ms.clamp(10.0, REFINO_ALVO_QUADRO_MS);
+        if media > teto * 1.05 {
+            self.quadros_rapidos_seguidos = 0;
+            if self.economia_refino < REFINO_ECONOMIA_MAX && self.tempos_qtd >= 2 {
+                self.economia_refino += 1;
+                self.tempos_qtd = 0;
+                self.tempos_cursor = 0;
+            }
+        } else if media < teto * 0.72 && self.economia_refino > 0 {
+            self.quadros_rapidos_seguidos = self.quadros_rapidos_seguidos.saturating_add(1);
+            if self.quadros_rapidos_seguidos >= REFINO_HISTERESE_PROMOVER_QUADROS {
+                self.economia_refino -= 1;
+                self.quadros_rapidos_seguidos = 0;
+                self.tempos_qtd = 0;
+                self.tempos_cursor = 0;
+            }
+        } else {
+            self.quadros_rapidos_seguidos = 0;
+        }
     }
 
     /// Atualiza o estado para o instante `now_ms`. Qualquer mudança (`houve_mudanca = true`)
@@ -411,12 +607,8 @@ impl RefinoRepouso {
     pub fn observar(&mut self, now_ms: u64, houve_mudanca: bool, config: &RefinoConfig) -> AcaoRepouso {
         let anterior = self.estagio_atual;
         if !config.ativo {
-            self.estagio_atual = EstagioRepouso::Movendo;
-            self.quadros_no_estagio = 0;
-            self.amostras_totais = 0;
-            if houve_mudanca || self.ultimo_movimento_ms.is_none() {
-                self.ultimo_movimento_ms = Some(now_ms);
-            }
+            self.reiniciar();
+            self.ultimo_movimento_ms = Some(now_ms);
             return AcaoRepouso {
                 estagio: EstagioRepouso::Movendo,
                 estagio_anterior: anterior,
@@ -427,10 +619,8 @@ impl RefinoRepouso {
         }
 
         if houve_mudanca || self.ultimo_movimento_ms.is_none() {
+            self.reiniciar();
             self.ultimo_movimento_ms = Some(now_ms);
-            self.estagio_atual = EstagioRepouso::Movendo;
-            self.quadros_no_estagio = 0;
-            self.amostras_totais = 0;
             return AcaoRepouso {
                 estagio: EstagioRepouso::Movendo,
                 estagio_anterior: anterior,
@@ -446,8 +636,17 @@ impl RefinoRepouso {
         if mudou {
             self.estagio_atual = alvo;
             self.quadros_no_estagio = 0;
+            self.tempos_qtd = 0;
+            self.tempos_cursor = 0;
+            self.quadros_rapidos_seguidos = 0;
         }
-        let plano = PlanoRepouso::para_estado(self.estagio_atual, self.quadros_no_estagio, self.amostras_totais, config);
+        let plano = PlanoRepouso::para_estado_com_economia(
+            self.estagio_atual,
+            self.quadros_no_estagio,
+            self.amostras_totais,
+            config,
+            self.economia_refino,
+        );
         AcaoRepouso {
             estagio: self.estagio_atual,
             estagio_anterior: anterior,
@@ -484,7 +683,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn transicoes_temporizadas_da_escada_com_max_capture() {
+    fn entrada_direta_em_250ms_sem_zerar_historico_e_dentro_do_orcamento() {
         let cfg = RefinoConfig::default();
         let mut r = RefinoRepouso::novo();
 
@@ -492,95 +691,128 @@ mod tests {
         assert_eq!(r.observar(0, false, &cfg).estagio, EstagioRepouso::Movendo);
         assert_eq!(r.observar(249, false, &cfg).estagio, EstagioRepouso::Movendo);
 
-        // 0,25 s -> estágio 1 (resolução cheia + acumulação progressiva + exposição congelada).
+        // 0,25 s -> entra direto no alvo progressivo (`RefinoCaptura`), sem degraus com wipe.
         let a1 = r.observar(250, false, &cfg);
-        assert_eq!(a1.estagio, EstagioRepouso::ResolucaoCheia);
+        assert_eq!(a1.estagio, EstagioRepouso::RefinoCaptura);
         assert!(a1.estagio_mudou);
         assert!(a1.plano.forca_resolucao_cheia);
         assert!(a1.plano.congelar_exposicao);
         assert!(a1.plano.acumulando);
-        assert!(!a1.plano.ssr_full_res);
+        assert!(!a1.plano.limpar_acumulacao, "1º quadro preserva histórico TAA aquecido");
+        assert!(a1.plano.ssr_full_res, "SSR em resolução cheia quando econ=0 garante paridade");
+        assert_eq!(a1.plano.ssr_downscale, Some(1));
+        assert_eq!(a1.plano.volumetric_downscale, Some(render_raster::volumetric::VOLUMETRIC_DOWNSCALE));
+        assert_eq!(a1.plano.pcss_blocker_min, REFINO_PCSS_PROGRESSIVO_TAPS);
+        assert_eq!(a1.plano.ddgi_budget, Some(REFINO_DDGI_BUDGET_NIVEL_0));
+        assert_eq!(a1.plano.sombras_res_max, Some(2_048));
+        assert_eq!(a1.plano.alvo_amostras, 256);
 
-        // 0,75 s -> estágio 2 (SSR cheio + volumétrico de captura + mais PCSS).
-        let a2 = r.observar(750, false, &cfg);
-        assert_eq!(a2.estagio, EstagioRepouso::RefinoMedio);
-        assert!(a2.estagio_mudou);
-        assert!(a2.plano.ssr_full_res);
-        assert!(a2.plano.limpar_acumulacao);
-        assert_eq!(a2.plano.volumetric_downscale, Some(render_raster::volumetric::VOLUMETRIC_DOWNSCALE));
-        assert_eq!(a2.plano.pcss_blocker_min, REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS);
-
-        // 1,5 s -> estágio 3 (High).
-        let a3 = r.observar(1_500, false, &cfg);
-        assert_eq!(a3.estagio, EstagioRepouso::RefinoAlto);
-        assert_eq!(a3.plano.tier_override, Some(Tier::High));
-        assert!(!a3.plano.use_capture_plan);
-
-        // 3,0 s -> estágio 4 (Capture).
+        // Em 3,0 s continua no mesmo estágio sem reiniciar acumulação.
         let a4 = r.observar(3_000, false, &cfg);
         assert_eq!(a4.estagio, EstagioRepouso::RefinoCaptura);
-        assert_eq!(a4.plano.tier_override, Some(Tier::Capture));
-        assert!(a4.plano.use_capture_plan);
-        assert!(a4.plano.limpar_acumulacao);
-        assert!(a4.plano.ddgi_boost_tier.is_none());
-        assert!(a4.plano.ao_boost_tier.is_none());
+        assert!(!a4.estagio_mudou);
+        assert!(!a4.plano.limpar_acumulacao);
     }
 
     #[test]
-    fn teto_de_nivel_limita_a_escada_e_encerra_apos_max_quadros() {
-        let preview_cfg = RefinoConfig {
-            nivel_maximo: IdleRefinementLevel::Preview,
-            ..RefinoConfig::default()
-        };
-        let high_cfg = RefinoConfig {
-            nivel_maximo: IdleRefinementLevel::High,
-            ..RefinoConfig::default()
-        };
+    fn orcamento_por_nivel_define_alvo_de_amostras_e_encerra_apos_convergir() {
+        let basico_cfg = RefinoConfig::from_quality_and_orcamento(&Quality::default(), orcamento(NivelQualidade::Basico));
+        assert_eq!(basico_cfg.max_quadros, 64);
+
+        let medio_cfg = RefinoConfig::from_quality_and_orcamento(&Quality::default(), orcamento(NivelQualidade::Medio));
+        assert_eq!(medio_cfg.max_quadros, 128);
+
+        let alto_cfg = RefinoConfig::from_quality_and_orcamento(&Quality::default(), orcamento(NivelQualidade::Alto));
+        assert_eq!(alto_cfg.max_quadros, 256);
+
+        let ref_cfg = RefinoConfig::from_quality_and_orcamento(&Quality::default(), orcamento(NivelQualidade::Referencia));
+        assert_eq!(ref_cfg.max_quadros, 1_024);
+
+        let preview_cfg = RefinoConfig::from_quality_and_orcamento(
+            &Quality {
+                idle_refinement: Some(render_core::settings::IdleRefinementSettings {
+                    enabled: true,
+                    max_level: IdleRefinementLevel::Preview,
+                }),
+                ..Quality::default()
+            },
+            orcamento(NivelQualidade::Alto),
+        );
+        assert_eq!(preview_cfg.max_quadros, 64);
         assert_eq!(estagio_para_tempo(10_000, &preview_cfg), EstagioRepouso::ResolucaoCheia);
-        assert_eq!(estagio_para_tempo(10_000, &high_cfg), EstagioRepouso::RefinoAlto);
 
         let mut r = RefinoRepouso::novo();
-        assert_eq!(r.observar(0, false, &preview_cfg).estagio, EstagioRepouso::Movendo);
-        for step in 0..REFINO_MAX_QUADROS_ESTAGIO_1 {
-            let acao = r.observar(300 + u64::from(step) * 16, false, &preview_cfg);
+        assert_eq!(r.observar(0, false, &basico_cfg).estagio, EstagioRepouso::Movendo);
+        for step in 0..basico_cfg.max_quadros {
+            let acao = r.observar(300 + u64::from(step) * 16, false, &basico_cfg);
             assert!(!acao.plano.concluido);
             assert!(acao.plano.continuar_acumulando);
             r.registrar_quadro_submetido();
         }
-        let fim = r.observar(1_000, false, &preview_cfg);
+        assert!(r.concluido(&basico_cfg));
+        let fim = r.observar(2_000, false, &basico_cfg);
         assert!(fim.plano.concluido);
         assert!(!fim.plano.continuar_acumulando);
     }
 
     #[test]
-    fn movimento_zera_repouso_e_pesos_convergem_suavemente() {
+    fn movimento_zera_repouso_e_pesos_convergem_suavemente_desde_o_quadro_zero() {
         let cfg = RefinoConfig::default();
         let mut r = RefinoRepouso::novo();
         r.observar(0, false, &cfg);
-        let a = r.observar(3_200, false, &cfg);
+        let a = r.observar(300, false, &cfg);
         assert_eq!(a.estagio, EstagioRepouso::RefinoCaptura);
-        assert!(a.plano.limpar_acumulacao);
-        assert!((a.plano.taa_alpha_still - 1.0).abs() < 1e-6);
+        assert!(!a.plano.limpar_acumulacao);
+        assert!((a.plano.taa_alpha_still - 0.5).abs() < 1e-6);
 
         r.registrar_quadro_submetido();
-        let b = r.observar(3_216, false, &cfg);
+        let b = r.observar(316, false, &cfg);
         assert!(!b.plano.limpar_acumulacao);
-        assert!((b.plano.taa_alpha_still - 0.5).abs() < 1e-6);
+        assert!((b.plano.taa_alpha_still - (1.0 / 3.0)).abs() < 1e-6);
 
         r.registrar_quadro_submetido();
-        let c = r.observar(3_232, false, &cfg);
-        assert!((c.plano.taa_alpha_still - (1.0 / 3.0)).abs() < 1e-6);
+        let c = r.observar(332, false, &cfg);
+        assert!((c.plano.taa_alpha_still - 0.25).abs() < 1e-6);
 
-        // Piso 1/64 no final da convergência.
+        // Piso 1/64 no cálculo clássico.
         assert!((peso_acumulacao(100, 64) - (1.0 / 64.0)).abs() < 1e-6);
 
         // Qualquer mudança zera no mesmo quadro, descongelando exposição e voltando ao orçamento.
-        let reset = r.observar(3_232, true, &cfg);
+        let reset = r.observar(332, true, &cfg);
         assert_eq!(reset.estagio, EstagioRepouso::Movendo);
         assert!(reset.saiu_do_repouso);
         assert!(!reset.plano.forca_resolucao_cheia);
         assert!(!reset.plano.congelar_exposicao);
         assert!(!reset.plano.acumulando);
+    }
+
+    #[test]
+    fn governador_dinamico_reduz_custo_acima_de_16ms_sem_zerar_acumulacao() {
+        let cfg = RefinoConfig::default();
+        let mut r = RefinoRepouso::novo();
+        r.observar(0, false, &cfg);
+        let q0 = r.observar(300, false, &cfg);
+        assert_eq!(q0.plano.economia_refino, 0);
+
+        // Quadros acima de 16 ms degradam economia_refino (0 -> 1 -> 2) sem perder amostras.
+        r.registrar_quadro_submetido();
+        r.registrar_tempo_quadro(22.0, 16.0);
+        r.registrar_tempo_quadro(22.0, 16.0);
+        assert_eq!(r.economia_refino(), 1);
+        let q1 = r.observar(332, false, &cfg);
+        assert_eq!(q1.plano.ddgi_budget, Some(REFINO_DDGI_BUDGET_NIVEL_1));
+        assert_eq!(q1.plano.pcss_blocker_min, REFINO_PCSS_PROGRESSIVO_ECONOMIA_BLOCKER_TAPS);
+        assert_eq!(q1.plano.pcss_filter_min, REFINO_PCSS_PROGRESSIVO_TAPS);
+        assert_eq!(q1.plano.ssr_downscale, Some(2));
+        assert!(!q1.plano.ssr_full_res);
+        assert!(!q1.plano.limpar_acumulacao);
+        assert_eq!(r.amostras_acumuladas(), 1);
+
+        // Quadros rápidos seguidos promovem de volta após histerese.
+        for _ in 0..REFINO_HISTERESE_PROMOVER_QUADROS {
+            r.registrar_tempo_quadro(8.0, 16.0);
+        }
+        assert_eq!(r.economia_refino(), 0);
     }
 
     #[test]

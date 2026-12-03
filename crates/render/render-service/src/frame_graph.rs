@@ -490,6 +490,8 @@ enum Readback {
     /// 0.2.8: a prévia nativa escreve `ldr.linear` na textura da superfície (passe `present`) e
     /// não copia pixels para a CPU; só as 16 B da auto-exposição voltam, pelo anel de exposição.
     Present,
+    /// F6: sem cópia de pixels nem superfície (bancos sem tela), mantendo só os 16 B de exposição.
+    ExposureOnly,
 }
 
 /// Quantos buffers mantêm a leitura assíncrona da prévia (W33c).
@@ -1210,6 +1212,12 @@ pub struct FrameGraph {
     shadow_cache_key: Option<ShadowCacheKey>,
     /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
     idle_ddgi_frozen: bool,
+    /// F6: índice de amostra em que o DDGI convergiu e travou durante o refino atual.
+    idle_ddgi_lock_frame: Option<u32>,
+    /// F6: máscara `shadow.rt` já contém amostra válida da pose estática corrente (reuso ímpar).
+    idle_rt_valid: bool,
+    /// F6: mapa de oclusão (`ao`) já válido para reuso em quadros ímpares sob `economia_refino >= 2`.
+    idle_ao_valid: bool,
     /// Traceador de caminhos GPU progressivo para o estágio 5 de repouso e capturas (`G-pathtrace`).
     path_tracer: Option<PathTracerPass>,
     path_tracer_failed: bool,
@@ -1754,6 +1762,9 @@ impl FrameGraph {
             idle_frozen_ev: None,
             shadow_cache_key: None,
             idle_ddgi_frozen: false,
+            idle_ddgi_lock_frame: None,
+            idle_rt_valid: false,
+            idle_ao_valid: false,
             path_tracer: None,
             path_tracer_failed: false,
             path_tracer_override: None,
@@ -1911,6 +1922,8 @@ impl FrameGraph {
             .pipelines
             .texture_bind_group(&self.gpu.device, &self.targets, &self.targets.gbuffer_normal_rough.view);
         self.rt.resize(&mut self.gpu, width, height);
+        self.idle_rt_valid = false;
+        self.idle_ao_valid = false;
         self.lights.resize(&mut self.gpu, width, height);
         self.taa.resize_with_display(&mut self.gpu, &self.targets, display_w, display_h);
         if display_changed {
@@ -2539,6 +2552,41 @@ impl FrameGraph {
         result
     }
 
+    /// Versão sem readback de pixels do [`Self::run_preview_frame_com_repouso`]: espelha o caminho
+    /// nativo (`Readback::Present`, zero cópia GPU→CPU de 8 MB) para bancos de fluidez em GPU.
+    pub fn run_preview_frame_sem_readback(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        economia: Economia,
+        repouso: &PlanoRepouso,
+    ) -> Result<Frame, FrameError> {
+        self.economia = if repouso.forca_resolucao_cheia {
+            repouso.economia_override.unwrap_or(economia)
+        } else {
+            economia
+        };
+        self.repouso = *repouso;
+        if !repouso.congelar_exposicao {
+            self.idle_frozen_ev = None;
+        }
+        let base_plan = QualityPlan::for_preview(settings);
+        let plan = plan_para_repouso(settings, base_plan, repouso);
+        let result = self.run_once_with_plan(scene, camera, settings, &plan, Readback::ExposureOnly);
+        self.repouso = PlanoRepouso::inativo();
+        result
+    }
+
+    /// Aguarda a conclusão do trabalho submetido na fila da GPU sem ler pixels.
+    pub fn aguardar_gpu(&self) -> Result<(), FrameError> {
+        self.gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+        Ok(())
+    }
+
     fn run_once_with_plan(
         &mut self,
         scene: &SceneSnapshot,
@@ -2553,10 +2601,10 @@ impl FrameGraph {
         let boosted_plan = crate::repouso::plan_para_upscale_em_movimento(*plan, upscaling_moving);
         let plan = &boosted_plan;
         let sample = if taa_on {
-            let index = if self.repouso.use_capture_plan {
-                sample_index(self.repouso.amostra_indice)
-            } else if progressive {
+            let index = if progressive {
                 sample_index_progressive(self.repouso.amostra_indice)
+            } else if self.repouso.use_capture_plan {
+                sample_index(self.repouso.amostra_indice)
             } else {
                 sample_index(self.jitter_frame)
             };
@@ -2645,10 +2693,18 @@ impl FrameGraph {
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let still = matches!(exposure, ExposureFrame::Still { .. });
         let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
-        // A partir do estágio 2 (`RefinoMedio`+), aquece e congela o cache estático de nuvens da
-        // captura (fecha os 64 quadros antes do estágio 4 em 3,0 s, com paridade bit-a-bit de céu/sombra/IBL).
-        let cloud_capture_mode = still || repouso.estagio >= crate::repouso::EstagioRepouso::RefinoMedio;
-        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, cloud_capture_mode).for_production();
+        // Apenas a captura still muda para o cache estático de direções de nuvens (`clouds.encode`);
+        // na prévia (em movimento ou repouso) as nuvens vivas (`CLOUD_LIVE_PREVIEW`) mantêm o quadro
+        // em ~2–3 ms sem picos de 200 ms nem troca brusca de exposição/luminância ao parar.
+        let cloud_capture_mode = still;
+        let atmosphere_tier = if still {
+            plan.tier
+        } else if repouso.em_repouso() {
+            Tier::Medium
+        } else {
+            plan.tier
+        };
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, atmosphere_tier, cloud_capture_mode).for_production();
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
@@ -2839,7 +2895,7 @@ impl FrameGraph {
         let light_shadow_wanted = shadows_enabled && shadow_light_count > 0 && !pt_wanted;
         let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled || pt_wanted;
         let need_surfaces = gi_plan.enabled || pt_wanted;
-        let async_bvh = !still && matches!(readback, Readback::Async | Readback::Present);
+        let async_bvh = !still && matches!(readback, Readback::Async | Readback::Present | Readback::ExposureOnly);
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
@@ -2927,8 +2983,7 @@ impl FrameGraph {
         // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
         let ddgi_ready = !pt_ready && self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
-        let mut ddgi_just_locked = false;
-        if !still && repouso.use_capture_plan {
+        if !still && repouso.em_repouso() {
             if !self.idle_ddgi_frozen && ddgi_ready {
                 let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
                 let ddgi = self.ddgi.as_ref().expect("ddgi validado");
@@ -2946,13 +3001,14 @@ impl FrameGraph {
                 };
                 if ddgi.warm_for_capture(&info) {
                     self.idle_ddgi_frozen = true;
-                    ddgi_just_locked = repouso.amostra_indice > 0;
+                    self.idle_ddgi_lock_frame = Some(repouso.amostra_indice);
                 }
             }
         } else {
             self.idle_ddgi_frozen = false;
+            self.idle_ddgi_lock_frame = None;
         }
-        let gi_capture_freeze = gi_capture_freeze || (!still && repouso.use_capture_plan && self.idle_ddgi_frozen);
+        let gi_capture_freeze = gi_capture_freeze || (!still && repouso.em_repouso() && self.idle_ddgi_frozen);
         let jitter = sample.map_or([0.0, 0.0], |index| jitter_ndc(index, self.width, self.height));
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
@@ -2977,7 +3033,17 @@ impl FrameGraph {
             || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
-        let reset = !self.taa_valid || camera_jump || scene_cut || materials_changed || repouso.limpar_acumulacao || ddgi_just_locked;
+        let reset = !self.taa_valid || camera_jump || scene_cut || materials_changed || repouso.limpar_acumulacao;
+        if reset {
+            self.idle_rt_valid = false;
+            self.idle_ao_valid = false;
+            if !self.idle_ddgi_frozen {
+                self.idle_ddgi_lock_frame = None;
+            }
+        }
+        if still || !repouso.acumulando {
+            self.idle_ao_valid = false;
+        }
         // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
         // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
         self.taa_warmup = if taa_on {
@@ -3043,13 +3109,19 @@ impl FrameGraph {
         } else {
             (self.jitter_frame % 64) as f32
         };
+        let suppress_bayer = !still && repouso.acumulando && repouso.amostra_indice >= 16;
         let tone = if still || repouso.use_capture_plan {
             ToneParams {
-                dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
+                dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, f32::from(u8::from(suppress_bayer)), 0.0],
                 ..tone
             }
         } else if upscaling_hdr {
             tone.with_rcas(render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS)
+        } else if suppress_bayer {
+            ToneParams {
+                dither: [0.0, 0.0, 1.0, 0.0],
+                ..tone
+            }
         } else {
             tone
         };
@@ -3109,7 +3181,7 @@ impl FrameGraph {
             );
         }
         if cas_on {
-            let params = sharpen_params(settings, still).expect("nitidez decidida como ligada");
+            let params = sharpen_params(settings, still || repouso.use_capture_plan).expect("nitidez decidida como ligada");
             self.post
                 .ensure_sharpen(&self.gpu.device, &self.gpu.queue, self.display_width, self.display_height, params);
         }
@@ -3257,9 +3329,9 @@ impl FrameGraph {
             if still && shadow_plan.cascades > 0 {
                 shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(SHADOW_PCSS_CAPTURE_BLOCKER_TAPS);
                 shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(SHADOW_PCSS_CAPTURE_FILTER_TAPS);
-            } else if repouso.pcss_blocker_min > 0 && shadow_plan.cascades > 0 {
-                shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(repouso.pcss_blocker_min);
-                shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(repouso.pcss_filter_min);
+            } else if !still && repouso.acumulando && repouso.pcss_blocker_min > 0 && shadow_plan.cascades > 0 {
+                shadow_plan.pcss_blocker_taps = repouso.pcss_blocker_min;
+                shadow_plan.pcss_filter_taps = repouso.pcss_filter_min;
             }
             let shadow_params = ShadowParams {
                 plan: shadow_plan,
@@ -3288,10 +3360,34 @@ impl FrameGraph {
             };
             passes.push(PassRun::new("shadows-csm", shadow_status));
             // 2b. shadows-rt (F4.3): visibilidade por raio do cone solar sobre o BVH, em resolução cheia.
+            let rt_cadence: u32 = if repouso.economia_refino >= 2 {
+                4
+            } else if repouso.economia_refino >= 1 {
+                2
+            } else {
+                1
+            };
+            let skip_rt_reuse = !still
+                && repouso.acumulando
+                && rt_cadence > 1
+                && repouso.amostra_indice >= 16
+                && !repouso.amostra_indice.is_multiple_of(rt_cadence)
+                && self.idle_rt_valid
+                && !reset;
             let rt_status = match (rt_samples, rt_skip) {
-                (0, _) if !settings.shadows.enabled => PassStatus::NoOp("sombras desligadas"),
-                (0, _) => PassStatus::NoOp("RT da sombra só em high e still (preset atual sem RT)"),
-                (_, Some(reason)) => PassStatus::NoOp(reason),
+                (0, _) if !settings.shadows.enabled => {
+                    self.idle_rt_valid = false;
+                    PassStatus::NoOp("sombras desligadas")
+                }
+                (0, _) => {
+                    self.idle_rt_valid = false;
+                    PassStatus::NoOp("RT da sombra só em high e still (preset atual sem RT)")
+                }
+                (_, Some(reason)) => {
+                    self.idle_rt_valid = false;
+                    PassStatus::NoOp(reason)
+                }
+                (_, None) if skip_rt_reuse => PassStatus::Executed,
                 (samples, None) => {
                     let rt_scene = self.rt_scene.as_ref().expect("BVH do RT construído antes do passe");
                     let params = RtShadowParams {
@@ -3310,6 +3406,7 @@ impl FrameGraph {
                         normal_rough: &self.targets.gbuffer_normal_rough.view,
                     };
                     shadow_rt_rays = self.rt.record(&self.gpu, &mut encoder, &inputs, &params);
+                    self.idle_rt_valid = !still && repouso.acumulando;
                     PassStatus::Executed
                 }
             };
@@ -3358,7 +3455,7 @@ impl FrameGraph {
         // (ou se a ligação não puder ser criada) o `fs_direct` segue lendo a máscara branca/RT crua.
         let rt_executed =
             !pt_ready && passes.last().is_some_and(|p| p.id == "shadows-rt" && p.status == PassStatus::Executed) && rt_samples > 0 && rt_skip.is_none();
-        let rt_denoised = if !pt_ready && shadow_denoise_enabled(rt_executed) && self.ensure_shadow_denoise() {
+        let rt_denoised = if !pt_ready && !repouso.acumulando && shadow_denoise_enabled(rt_executed) && self.ensure_shadow_denoise() {
             let rt_mask = self.rt.output_view();
             let link = self.shadow_denoise.as_mut().expect("denoise criado acima");
             Some(link.encode(&mut encoder, &self.targets, rt_mask, [depth_a, depth_b], reset || first_still))
@@ -3394,6 +3491,7 @@ impl FrameGraph {
         }
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
+            link.set_idle_refining(!still && repouso.em_repouso());
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
@@ -3406,8 +3504,14 @@ impl FrameGraph {
                 settings,
                 &atmosphere_plan,
                 cloud_capture_mode,
-                // W60: metade dos passos das nuvens vivas a partir do nível 2; captura e repouso alto sempre 1.
-                if cloud_capture_mode { 1 } else { economia.nuvens_passos_divisor() },
+                // W60/F6: metade dos passos das nuvens vivas a partir do nível 2 (ou economia de refino >= 1).
+                if cloud_capture_mode {
+                    1
+                } else if repouso.em_repouso() && repouso.economia_refino >= 1 {
+                    2
+                } else {
+                    economia.nuvens_passos_divisor()
+                },
             );
             {
                 let ms = perfil_sky.elapsed().as_secs_f64() * 1e3;
@@ -3687,7 +3791,17 @@ impl FrameGraph {
             } else {
                 self.ao.clear_ibl(&self.gpu.device, &self.pipelines);
             }
-            self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
+            let skip_ao_reuse = !still
+                && repouso.acumulando
+                && repouso.economia_refino >= 2
+                && repouso.amostra_indice >= 16
+                && (repouso.amostra_indice & 1) == 1
+                && self.idle_ao_valid
+                && !reset;
+            if !skip_ao_reuse {
+                self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
+                self.idle_ao_valid = !still && repouso.acumulando;
+            }
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("direct-lighting-materials"),
@@ -3748,7 +3862,7 @@ impl FrameGraph {
                     } else {
                         economia.gi_raios_divisor()
                     };
-                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, None, gi_divisor);
+                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, repouso.ddgi_budget, gi_divisor);
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -3821,7 +3935,8 @@ impl FrameGraph {
             // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
             let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
             let reflective = scene_has_reflective_materials(scene, &visible_ids);
-            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective);
+            let ssr_allowed = still || repouso.ssr_habilitado.unwrap_or(true);
+            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective && ssr_allowed);
             let ssr_glass_bind = if ssr_active {
                 let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
                 let mirror = detect_planar_mirror(scene, &visible_ids, camera.position);
@@ -3881,8 +3996,12 @@ impl FrameGraph {
                         jitter,
                         frame_seed: if still { rt_frame } else { self.ssr_frame },
                         full_res: still || repouso.ssr_full_res,
-                        // W60: 2 no repouso, 4 no nível 1; a captura (ou repouso cheio) usa 1.
-                        downscale: if still || repouso.forca_resolucao_cheia {
+                        // W60/F6: 1 na captura; em repouso progressivo usa 2 (ou 4 sob pressão) mantendo 60 fps.
+                        downscale: if still {
+                            1
+                        } else if let Some(down) = repouso.ssr_downscale {
+                            down
+                        } else if repouso.forca_resolucao_cheia {
                             1
                         } else {
                             economia.ssr_downscale()
@@ -4090,7 +4209,15 @@ impl FrameGraph {
             if upscaling && !repouso.acumulando {
                 taa_params = taa_params.with_upscale(self.width, self.height, jitter, render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS);
             } else if repouso.acumulando && !reset {
-                taa_params = taa_params.with_progressive(repouso.taa_alpha_still, repouso.taa_bb_sigma);
+                let alpha = if ddgi_ready && !self.idle_ddgi_frozen {
+                    repouso.taa_alpha_still.max(0.15)
+                } else if let Some(lock_frame) = self.idle_ddgi_lock_frame.filter(|&f| f > 0) {
+                    let post_lock = repouso.amostra_indice.saturating_sub(lock_frame);
+                    (1.0 / (post_lock.saturating_add(7)) as f32).clamp(0.0, 1.0)
+                } else {
+                    repouso.taa_alpha_still
+                };
+                taa_params = taa_params.with_progressive(alpha, repouso.taa_bb_sigma);
             }
             self.taa.update(&self.gpu.queue, taa_params);
             self.taa.render_with_upscale(&mut encoder, upscaling && !repouso.acumulando);
@@ -4156,16 +4283,14 @@ impl FrameGraph {
         // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
         // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
         // Still: o EV do primeiro quadro fica congelado e a cópia é pulada (o uniform já o tem).
-        if auto_exposure {
+        if auto_exposure && frozen_ev.is_none() {
             self.exposure.encode(&mut encoder, &self.exposure_texture_bind, self.width, self.height);
-            if frozen_ev.is_none() {
-                self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
-            }
+            self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
             passes.push(PassRun::new("exposure", PassStatus::Executed));
         } else {
             passes.push(PassRun::new(
                 "exposure",
-                PassStatus::NoOp("exposição manual: 1/(1,2·2^EV) no uniform do tonemap"),
+                PassStatus::NoOp("exposição manual ou congelada em repouso/still"),
             ));
         }
 
@@ -4235,7 +4360,7 @@ impl FrameGraph {
         self.taa_valid = effective_taa_on;
         // W33c: a prévia enfileira a cópia do `ldr` (e das 16 B da exposição) num anel e devolve os
         // pixels de um quadro anterior; a captura lê de forma síncrona e determinística.
-        let exposure_copy = auto_exposure.then(|| self.exposure.result_buffer());
+        let exposure_copy = (auto_exposure && frozen_ev.is_none()).then(|| self.exposure.result_buffer());
         let pixels = match readback {
             Readback::Sync => self.read_ldr()?,
             Readback::Async => {
@@ -4265,6 +4390,11 @@ impl FrameGraph {
                 self.finish_present_frame()?;
                 Vec::new()
             }
+            Readback::ExposureOnly => {
+                self.preview_readback.submit_exposure_only(&self.gpu.device, &self.gpu.queue, exposure_copy)?;
+                self.preview_readback.poll(&self.gpu.device)?;
+                Vec::new()
+            }
             Readback::None => Vec::new(),
         };
         // EV efetivo: no still, o que o frame aplicou (medido no primeiro quadro, congelado nos
@@ -4276,7 +4406,9 @@ impl FrameGraph {
                 let readback = self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?;
                 Some((readback.solve.ev, readback.solve.log2_mean))
             }
-            Readback::Async | Readback::Present => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
+            Readback::Async | Readback::Present | Readback::ExposureOnly => {
+                self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean))
+            }
             _ => None,
         };
         // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). Durante a acumulação
@@ -5107,24 +5239,40 @@ pub(crate) fn plan_para_repouso(settings: &RenderSettings, base: QualityPlan, re
     if let Some(ao_tier) = repouso.ao_boost_tier {
         plan.ao = QualityPlan::for_tier(ao_tier).ao;
     }
-    if repouso.pcss_blocker_min > 0 && plan.shadow.cascades > 0 {
-        plan.shadow.pcss_blocker_taps = plan.shadow.pcss_blocker_taps.max(repouso.pcss_blocker_min);
-        plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(repouso.pcss_filter_min);
-    }
     if repouso.use_capture_plan {
-        // Estágio 4 (`RefinoCaptura`): mantém cascatas/resolução da captura e amortiza RT para 1 raio/quadro;
-        // mantém o teto de texturas da prévia (`base.texture_max_side`) e AO High em meia resolução para
-        // evitar recompilação/reupload em CPU (> 25 ms) na retomada de movimento.
+        // Refino progressivo: mantém cascatas com resolução limitada ao orçamento da máquina,
+        // PCSS reduzido (4+8/8+8) compensado pelo TAA, 1 raio RT/quadro amortizado, texturas da prévia
+        // e AO High (ou Medium sob pressão) para manter <= 16 ms sem realocar recursos na retomada.
+        if repouso.pcss_blocker_min > 0 && plan.shadow.cascades > 0 {
+            plan.shadow.pcss_blocker_taps = repouso.pcss_blocker_min;
+            plan.shadow.pcss_filter_taps = repouso.pcss_filter_min;
+        }
+        if let Some(max_res) = repouso.sombras_res_max {
+            if plan.shadow.cascades > 0 {
+                plan.shadow.resolution = plan.shadow.resolution.min(max_res);
+            }
+        }
         plan.rt_shadow_samples = plan.rt_shadow_samples.min(1);
-        plan.ao = QualityPlan::for_tier(Tier::High).ao;
+        plan.ao = if repouso.economia_refino >= 2 {
+            QualityPlan::for_tier(Tier::Draft).ao
+        } else if repouso.economia_refino >= 1 {
+            QualityPlan::for_tier(Tier::Medium).ao
+        } else {
+            QualityPlan::for_tier(Tier::High).ao
+        };
         plan.texture_max_side = base.texture_max_side;
     } else {
-        // Estágios intermediários (1..3): preserva a resolução de cascatas e o teto de texturas
-        // da prévia enquanto aquece DDGI/PCSS/SSR sem trocar alocações pesadas antes do estágio final.
-        if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
-            plan.shadow.resolution = base.shadow.resolution;
+        if repouso.pcss_blocker_min > 0 && plan.shadow.cascades > 0 {
+            plan.shadow.pcss_blocker_taps = plan.shadow.pcss_blocker_taps.max(repouso.pcss_blocker_min);
+            plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(repouso.pcss_filter_min);
         }
-        plan.rt_shadow_samples = plan.rt_shadow_samples.min(2);
+        // Estágios intermediários (`ResolucaoCheia`/`RefinoAlto`): preserva a resolução de
+        // cascatas (ou limita ao teto do orçamento) e o teto de texturas da prévia.
+        if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
+            let max_res = repouso.sombras_res_max.unwrap_or(base.shadow.resolution);
+            plan.shadow.resolution = plan.shadow.resolution.min(max_res.max(base.shadow.resolution));
+        }
+        plan.rt_shadow_samples = plan.rt_shadow_samples.min(1);
         plan.texture_max_side = base.texture_max_side;
     }
     plan
@@ -5199,6 +5347,25 @@ mod tests {
         assert!(escalated.rt_shadow_samples <= 1);
         assert_eq!(escalated.texture_max_side, base.texture_max_side);
         assert_eq!(escalated.ao, QualityPlan::for_tier(Tier::High).ao);
+
+        let mut shadowed = RenderSettings::default();
+        shadowed.shadows.enabled = true;
+        let base_s = QualityPlan::for_preview(&shadowed);
+        let stage4_e0 = PlanoRepouso::para_estado_com_economia(EstagioRepouso::RefinoCaptura, 0, 0, &cfg, 0);
+        let plan_e0 = plan_para_repouso(&shadowed, base_s, &stage4_e0);
+        assert_eq!(plan_e0.shadow.pcss_blocker_taps, 8);
+        assert_eq!(plan_e0.shadow.pcss_filter_taps, 8);
+        assert_eq!(plan_e0.ao, QualityPlan::for_tier(Tier::High).ao);
+
+        let stage4_e1 = PlanoRepouso::para_estado_com_economia(EstagioRepouso::RefinoCaptura, 0, 0, &cfg, 1);
+        let plan_e1 = plan_para_repouso(&shadowed, base_s, &stage4_e1);
+        assert_eq!(plan_e1.shadow.pcss_blocker_taps, 4);
+        assert_eq!(plan_e1.shadow.pcss_filter_taps, 8);
+        assert_eq!(plan_e1.ao, QualityPlan::for_tier(Tier::Medium).ao);
+
+        let stage4_e2 = PlanoRepouso::para_estado_com_economia(EstagioRepouso::RefinoCaptura, 0, 0, &cfg, 2);
+        let plan_e2 = plan_para_repouso(&shadowed, base_s, &stage4_e2);
+        assert_eq!(plan_e2.ao, QualityPlan::for_tier(Tier::Draft).ao);
     }
 
     #[test]

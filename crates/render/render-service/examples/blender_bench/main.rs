@@ -30,9 +30,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let scenes_path = flag("--scenes")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("tests/render/blender-bench/scenes"));
-    let out_dir = flag("--out")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("tests/render/out/blender-bench"));
+    let out_dir = flag("--out").map(PathBuf::from).unwrap_or_else(|| root.join("tests/render/out/blender-bench"));
     let tex_dir = flag("--tex-dir").map(PathBuf::from);
     let only = flag("--only").map(|s| s.split(',').map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()).collect());
     Ok(CliArgs {

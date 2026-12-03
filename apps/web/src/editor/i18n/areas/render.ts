@@ -906,6 +906,7 @@ export const PT_RENDER = {
   'render.blender.phase.error': 'Falha na renderização',
   'render.blender.sampleProgress': 'Amostra {done} de {total}',
   'render.blender.doneSummary': 'Imagem salva como {file} em {seconds} s.',
+  rv_area_amostras_alvo: '{n}/{m} amostras',
 } as const;
 
 export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -1811,6 +1812,7 @@ export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.phase.error': 'Rendering failed',
   'render.blender.sampleProgress': 'Sample {done} of {total}',
   'render.blender.doneSummary': 'Image saved as {file} in {seconds} s.',
+  rv_area_amostras_alvo: '{n}/{m} samples',
 };
 
 export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -2716,6 +2718,7 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.phase.error': 'Error en el renderizado',
   'render.blender.sampleProgress': 'Muestra {done} de {total}',
   'render.blender.doneSummary': 'Imagen guardada como {file} en {seconds} s.',
+  rv_area_amostras_alvo: '{n}/{m} muestras',
 };
 
 export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -3621,6 +3624,7 @@ export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.phase.error': 'Rendering fehlgeschlagen',
   'render.blender.sampleProgress': 'Sample {done} von {total}',
   'render.blender.doneSummary': 'Bild als {file} in {seconds} s gespeichert.',
+  rv_area_amostras_alvo: '{n}/{m} Samples',
 };
 
 export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -4526,6 +4530,7 @@ export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.phase.error': 'Échec du rendu',
   'render.blender.sampleProgress': 'Échantillon {done} sur {total}',
   'render.blender.doneSummary': 'Image enregistrée sous {file} en {seconds} s.',
+  rv_area_amostras_alvo: '{n}/{m} échantillons',
 };
 
 export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -5431,6 +5436,7 @@ export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.phase.error': 'Rendering non riuscito',
   'render.blender.sampleProgress': 'Campione {done} di {total}',
   'render.blender.doneSummary': 'Immagine salvata come {file} in {seconds} s.',
+  rv_area_amostras_alvo: '{n}/{m} campioni',
 };
 
 export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -6336,4 +6342,5 @@ export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.blender.phase.error': 'Błąd renderowania',
   'render.blender.sampleProgress': 'Próbka {done} z {total}',
   'render.blender.doneSummary': 'Obraz zapisany jako {file} w {seconds} s.',
+  rv_area_amostras_alvo: '{n}/{m} próbek',
 };

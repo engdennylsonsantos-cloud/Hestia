@@ -13,7 +13,19 @@ import type { RenderCamera } from '@hestia/plugin-api';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
 import { definirRenderNativoParaTeste } from '../../editor/recursos.ts';
-import type { AcoesEntradaCamera, AlvoCamera, EntradaCamera, JanelaCamera } from '../../render/camera/input.ts';
+import { CAMERA_TESTE } from '../../render/session/testkit.ts';
+import {
+  assinarEventosNativos,
+  type InputRenderNativo,
+  type OuvintesEventosNativos,
+} from '../../render/nativo/eventosNativos.ts';
+import {
+  EntradaCamera,
+  type AcoesEntradaCamera,
+  type AlvoCamera,
+  type JanelaCamera,
+} from '../../render/camera/input.ts';
+import type { RenderNavMode } from '../../render/session/types.ts';
 import { RenderHud, DICAS_PADRAO, formatarFps, formatarResolucao, type RenderHudProps } from './RenderHud.tsx';
 import {
   RenderStage,
@@ -21,6 +33,8 @@ import {
   apresentadorParaStage,
   criarEnvioRetanguloPalco,
   criarGanchosStage,
+  criarPonteEventosNativos,
+  type AlvoPonteNativa,
   type MontarEntradaCamera,
   type RenderStageCapacidades,
   type RenderStageProps,
@@ -308,7 +322,7 @@ describe('RenderStage — render nativo (r05)', () => {
     definirRenderNativoParaTeste(true);
     const markup = markupStage();
     expect(markup).not.toContain('<canvas');
-    expect(markup).toContain('<div class="arn-area">');
+    expect(markup).toContain('<div class="arn-area"');
     expect(markup).toContain('Interativo · 0 amostras · 0 fps');
     expect(markup).toContain('data-render-nativo="true"');
     // O resto do palco continua: HUD e chip de norte por cima da área.
@@ -348,5 +362,160 @@ describe('RenderStage — render nativo (r05)', () => {
     expect(rejeita).toHaveBeenCalledTimes(1);
     // Fora do Tauri o enviador padrão (`enviarViewportRect`) é no-op silencioso.
     expect(() => criarEnvioRetanguloPalco()(rect)).not.toThrow();
+  });
+});
+
+// r09 — a ponte dos eventos da prévia nativa (state/stats no HUD, input na entrada de câmera).
+describe('RenderStage — ponte de eventos nativos (r09)', () => {
+  afterEach(() => {
+    definirRenderNativoParaTeste(null);
+  });
+
+  const RECT: ViewportRect = {
+    x: 12,
+    y: 140,
+    width: 900,
+    height: 520,
+    scale: 2,
+    visible: true,
+    occluders: [],
+  };
+
+  const espiaoEntrada = () => ({
+    aoPonteiroDown: vi.fn(),
+    aoPonteiroMove: vi.fn(),
+    aoPonteiroUp: vi.fn(),
+    aoRoda: vi.fn(),
+  });
+
+  const input = (over: Partial<InputRenderNativo> = {}): InputRenderNativo => ({
+    kind: 'down',
+    x: 100,
+    y: 50,
+    button: 0,
+    buttons: 1,
+    shift: false,
+    ctrl: false,
+    alt: false,
+    meta: false,
+    deltaX: 0,
+    deltaY: 0,
+    t: 0,
+    ...over,
+  });
+
+  /** Monta a ponte com `assinar` falso: espia os ouvintes capturados e o que o palco viu. */
+  function ponte(over: { rect?: ViewportRect | null; entradaNula?: boolean; entrada?: EntradaCamera } = {}) {
+    const captured: { ouvintes?: OuvintesEventosNativos } = {};
+    const cancelar = vi.fn();
+    const espiao = espiaoEntrada();
+    const entradaReal = over.entrada ?? (espiao as unknown as EntradaCamera);
+    const visto: { estados: string[]; stats: unknown[] } = { estados: [], stats: [] };
+    const alvo: AlvoPonteNativa = {
+      entrada: over.entradaNula ? () => null : () => entradaReal,
+      retangulo: () => (over.rect === undefined ? RECT : over.rect),
+      aoEstado: (estado, amostras, amAlvo) => visto.estados.push(`${estado}:${amostras}/${amAlvo}`),
+      aoStats: (stats) => visto.stats.push(stats),
+    };
+    const devolver = criarPonteEventosNativos(alvo, (ouvintes) => {
+      captured.ouvintes = ouvintes;
+      return cancelar;
+    });
+    return {
+      ouvintes: captured.ouvintes as Required<OuvintesEventosNativos>,
+      espiao,
+      visto,
+      cancelar,
+      devolver,
+    };
+  }
+
+  it('render:state vai ao HUD da área (modo, amostras/alvo)', () => {
+    const p = ponte();
+    p.ouvintes.onState({ mode: 'refining', samples: 320, targetSamples: 1024 });
+    p.ouvintes.onState({ mode: 'converged', samples: 1024, targetSamples: 1024 });
+    expect(p.visto.estados).toEqual(['refining:320/1024', 'converged:1024/1024']);
+  });
+
+  it('render:stats chega ao palco com as medidas do tique', () => {
+    const p = ponte();
+    p.ouvintes.onStats({ fps: 59.9, frameMs: 16.7, gpuMs: null, renderScale: 1, width: 1280, height: 720 });
+    expect(p.visto.stats).toEqual([{ fps: 59.9, frameMs: 16.7, gpuMs: null, renderScale: 1, width: 1280, height: 720 }]);
+  });
+
+  it('down/move/up/wheel caem nos handlers do controlador com coordenadas da janela', () => {
+    const p = ponte();
+    p.ouvintes.onInput(input({ kind: 'down', x: 100, y: 50 }));
+    expect(p.espiao.aoPonteiroDown).toHaveBeenCalledWith(expect.objectContaining({ button: 0, clientX: 112, clientY: 190 }));
+    p.ouvintes.onInput(input({ kind: 'move', x: 160, y: 55, button: null }));
+    expect(p.espiao.aoPonteiroMove).toHaveBeenCalledWith(expect.objectContaining({ button: -1, clientX: 172, clientY: 195 }));
+    p.ouvintes.onInput(input({ kind: 'up', x: 160, y: 55 }));
+    expect(p.espiao.aoPonteiroUp).toHaveBeenCalledWith(expect.objectContaining({ clientX: 172, clientY: 195 }));
+    p.ouvintes.onInput(input({ kind: 'wheel', x: 300, y: 200, button: null, deltaY: -100 }));
+    expect(p.espiao.aoRoda).toHaveBeenCalledWith({ deltaY: -100, clientX: 312, clientY: 340 });
+  });
+
+  it('sem retângulo ou sem entrada montada, o input é descartado sem erro', () => {
+    const semRect = ponte({ rect: null });
+    expect(() => semRect.ouvintes.onInput(input())).not.toThrow();
+    expect(semRect.espiao.aoPonteiroDown).not.toHaveBeenCalled();
+    const semEntrada = ponte({ entradaNula: true });
+    expect(() => semEntrada.ouvintes.onInput(input())).not.toThrow();
+  });
+
+  it('o cancelamento devolvido pela ponte é o do host', () => {
+    const p = ponte();
+    p.devolver();
+    expect(p.cancelar).toHaveBeenCalledTimes(1);
+  });
+
+  it('o controlador real de câmera orbita e dá zoom com o input repassado (sem lógica nova)', () => {
+    const cameras: unknown[] = [];
+    const acoes: AcoesEntradaCamera = {
+      camera: () => CAMERA_TESTE,
+      modo: (): RenderNavMode => 'orbit',
+      cameraInicial: () => CAMERA_TESTE,
+      caixa: () => null,
+      aoCamera: (camera) => cameras.push(camera),
+      aoModo: () => undefined,
+      aoPausar: () => undefined,
+      aoGaleria: () => undefined,
+      aoCapturar: () => undefined,
+      aoAjuda: () => undefined,
+      aoEscapar: () => undefined,
+    };
+    const real = new EntradaCamera(acoes, 'orbit');
+    const p = ponte({ entrada: real });
+    p.ouvintes.onInput(input({ kind: 'down', x: 100, y: 50 }));
+    expect(cameras).toHaveLength(0);
+    p.ouvintes.onInput(input({ kind: 'move', x: 160, y: 50, button: null }));
+    expect(cameras).toHaveLength(1);
+    p.ouvintes.onInput(input({ kind: 'wheel', x: 160, y: 50, button: null, deltaY: 100 }));
+    expect(cameras).toHaveLength(2);
+    p.ouvintes.onInput(input({ kind: 'up', x: 160, y: 50 }));
+    p.ouvintes.onInput(input({ kind: 'leave', x: 160, y: 50, button: null }));
+    expect(cameras).toHaveLength(2);
+    real.desmontar();
+  });
+
+  it('fora do Tauri a ponte padrão não assina nada (opção desligada não muda nada)', () => {
+    const visto: string[] = [];
+    const alvo: AlvoPonteNativa = {
+      entrada: () => null,
+      retangulo: () => RECT,
+      aoEstado: (estado) => visto.push(estado),
+      aoStats: () => visto.push('stats'),
+    };
+    const devolver = criarPonteEventosNativos(alvo);
+    expect(typeof devolver).toBe('function');
+    expect(() => devolver()).not.toThrow();
+    expect(visto).toEqual([]);
+    // A assinatura padrão fora da casca é no-op — nada de ouvintes nem de erro.
+    expect(() => assinarEventosNativos({ onInput: vi.fn() })).not.toThrow();
+  });
+
+  it('opção ligada: o div da área é focável (a entrada de câmera monta nele)', () => {
+    definirRenderNativoParaTeste(true);
+    expect(markupStage()).toContain('tabindex="0"');
   });
 });

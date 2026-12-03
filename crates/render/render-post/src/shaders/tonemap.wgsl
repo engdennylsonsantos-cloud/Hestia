@@ -72,32 +72,46 @@ fn aces_hill(c: vec3<f32>, scale: f32) -> vec3<f32> {
     return clamp(aces_output(aces_fit(aces_input(c * scale))), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-// Polinômio de 6ª ordem da sigmóide de contraste do AgX (Benjamin Wrensch).
+// Sigmóide algébrica monotônica em dois ramos usada na curva AgX (`x ∈ [0, 1]`).
 fn agx_default_contrast_approx(x: vec3<f32>) -> vec3<f32> {
-    let x2 = x * x;
-    let x4 = x2 * x2;
-    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+    let pivot = 0.39088076;
+    let slope_lo = 6.9195757;
+    let slope_hi = 5.171509;
+    let p_lo = 1.4197605;
+    let p_hi = 1.6450202;
+    let offset_y = 0.45320612;
+    let scale_lo = 0.5262708;
+    let scale_hi = 0.7191902;
+    let dx = x - vec3<f32>(pivot);
+    let t_lo = slope_lo * max(-dx, vec3<f32>(0.0));
+    let t_hi = slope_hi * max(dx, vec3<f32>(0.0));
+    let d_lo = pow(vec3<f32>(1.0) + pow(max(t_lo, vec3<f32>(1.0e-7)), vec3<f32>(p_lo)), vec3<f32>(1.0 / p_lo));
+    let d_hi = pow(vec3<f32>(1.0) + pow(max(t_hi, vec3<f32>(1.0e-7)), vec3<f32>(p_hi)), vec3<f32>(1.0 / p_hi));
+    let branch_lo = vec3<f32>(offset_y) - scale_lo * (t_lo / d_lo);
+    let branch_hi = vec3<f32>(offset_y) + scale_hi * (t_hi / d_hi);
+    return select(branch_hi, branch_lo, dx < vec3<f32>(0.0));
 }
 
-// Curva fílmica AgX (Troy Sobotka). Espelho exato de `photo_cpu::agx_tonemap`.
+// Curva fílmica AgX clean-room calibrada para Blender 4.5 (`docs/render-agx-licenca.md`).
+// Espelho exato de `photo_cpu::agx_tonemap`.
 fn agx_tonemap(linear_rgb: vec3<f32>) -> vec3<f32> {
     let c = max(linear_rgb, vec3<f32>(0.0));
     let inset = vec3<f32>(
-        dot(c, vec3<f32>(0.84247905, 0.0784336, 0.079223745)),
-        dot(c, vec3<f32>(0.042328242, 0.87846863, 0.07916613)),
-        dot(c, vec3<f32>(0.042375654, 0.0784336, 0.879143)),
+        dot(c, vec3<f32>(0.7125325, 0.22743192, 0.06003555)),
+        dot(c, vec3<f32>(0.0876332, 0.7929110, 0.119455786)),
+        dot(c, vec3<f32>(0.06430607, 0.12571885, 0.8099751)),
     );
     let min_ev = -12.473931;
-    let max_ev = 4.026069;
+    let max_ev = 12.526069;
     let log_v = clamp(log2(max(inset, vec3<f32>(1.0e-10))), vec3<f32>(min_ev), vec3<f32>(max_ev));
     let norm = (log_v - min_ev) / (max_ev - min_ev);
     let encoded = agx_default_contrast_approx(norm);
     let outset = vec3<f32>(
-        dot(encoded, vec3<f32>(1.196879, -0.09802088, -0.09902975)),
-        dot(encoded, vec3<f32>(-0.05289685, 1.1519032, -0.09896118)),
-        dot(encoded, vec3<f32>(-0.052971635, -0.09804345, 1.1510737)),
+        dot(encoded, vec3<f32>(1.3799130, -0.29603424, -0.08387876)),
+        dot(encoded, vec3<f32>(-0.1170011, 1.1614559, -0.044454814)),
+        dot(encoded, vec3<f32>(-0.110904456, -0.1681866, 1.2790911)),
     );
-    return pow(clamp(outset, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2));
+    return pow(clamp(outset, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.4));
 }
 
 // Amostragem bilinear manual de `hdr` para aberração cromática subpixel sem exigir sampler filtrável em hdr.

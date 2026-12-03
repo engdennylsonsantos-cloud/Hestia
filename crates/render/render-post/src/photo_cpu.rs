@@ -50,11 +50,11 @@ pub const AWB_GAIN_MIN: f32 = 0.75;
 // spec: G-foto §Parte A.2 — limite superior de ganho por canal do AWB.
 pub const AWB_GAIN_MAX: f32 = 1.35;
 
-/// Mínimo e máximo de EV do espaço logarítmico da curva AgX (Troy Sobotka).
-// fonte: Blender / Troy Sobotka AgX OCIO reference — `AgX_Min_Ev = -12.4739311883324`.
+/// Mínimo e máximo de EV do espaço logarítmico da curva AgX (faixa de 25 stops).
+// fonte: calibrado para Blender 4.5 AgX (25 stops em log2 em torno de 0,18; ver `docs/render-agx-licenca.md`).
 const AGX_MIN_EV: f32 = -12.473_931;
-// fonte: Blender / Troy Sobotka AgX OCIO reference — `AgX_Max_Ev = 4.02606881166759`.
-const AGX_MAX_EV: f32 = 4.026_069;
+// fonte: calibrado para Blender 4.5 AgX (+15 stops acima de 0,18; ver `docs/render-agx-licenca.md`).
+const AGX_MAX_EV: f32 = 12.526_069;
 
 /// Deslocamento radial máximo da aberração cromática na borda da imagem (`0,45 %` da tela em força 1).
 // spec: G-foto §Parte A.4 — aberração cromática mínima na borda.
@@ -147,25 +147,40 @@ pub fn estimate_awb_gain(samples: &[([f32; 3], f32)]) -> [f32; 3] {
     gain
 }
 
-/// Aproximação polinomial de 6ª ordem da sigmóide de contraste padrão do AgX (Benjamin Wrensch).
+/// Sigmóide algébrica monotônica em dois ramos usada na curva AgX (`x ∈ [0, 1]`).
 fn agx_default_contrast_approx(x: f32) -> f32 {
-    let x2 = x * x;
-    let x4 = x2 * x2;
-    15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232
+    const PIVOT: f32 = 0.390_880_76;
+    const SLOPE_LO: f32 = 6.919_575_7;
+    const SLOPE_HI: f32 = 5.171_509;
+    const P_LO: f32 = 1.419_760_5;
+    const P_HI: f32 = 1.645_020_2;
+    const OFFSET_Y: f32 = 0.453_206_12;
+    const SCALE_LO: f32 = 0.526_270_8;
+    const SCALE_HI: f32 = 0.719_190_2;
+    let dx = x - PIVOT;
+    if dx < 0.0 {
+        let t = SLOPE_LO * (-dx);
+        let denom = (1.0 + t.max(1.0e-7).powf(P_LO)).powf(1.0 / P_LO);
+        OFFSET_Y - SCALE_LO * (t / denom)
+    } else {
+        let t = SLOPE_HI * dx;
+        let denom = (1.0 + t.max(1.0e-7).powf(P_HI)).powf(1.0 / P_HI);
+        OFFSET_Y + SCALE_HI * (t / denom)
+    }
 }
 
-/// Curva fílmica **AgX** (matriz inset sRGB→AgX, codificação log2 `[-12.47, +4.03]`, sigmóide,
-/// matriz outset AgX→sRGB). Espelho exato de `agx_tonemap` no WGSL (`tonemap.wgsl`).
+/// Curva fílmica **AgX** clean-room (inset 3×3, log2 `[-12.47, +12.53]`, sigmóide de dois ramos,
+/// outset 3×3 e decodificação potência `2.4`), calibrada para Blender 4.5 (`docs/render-agx-licenca.md`).
+/// Espelho exato de `agx_tonemap` no WGSL (`tonemap.wgsl`).
 #[must_use]
 pub fn agx_tonemap(linear_rgb: [f32; 3]) -> [f32; 3] {
-    // Matriz inset AgX (colunas normalizadas de primárias Rec.709).
     let r = linear_rgb[0].max(0.0);
     let g = linear_rgb[1].max(0.0);
     let b = linear_rgb[2].max(0.0);
     let inset = [
-        0.842_479_05 * r + 0.078_433_6 * g + 0.079_223_745 * b,
-        0.042_328_242 * r + 0.878_468_63 * g + 0.079_166_13 * b,
-        0.042_375_654 * r + 0.078_433_6 * g + 0.879_143 * b,
+        0.712_532_5 * r + 0.227_431_92 * g + 0.060_035_55 * b,
+        0.087_633_2 * r + 0.792_911_0 * g + 0.119_455_786 * b,
+        0.064_306_07 * r + 0.125_718_85 * g + 0.809_975_1 * b,
     ];
     let ev_span = AGX_MAX_EV - AGX_MIN_EV;
     let encoded = inset.map(|v| {
@@ -173,17 +188,15 @@ pub fn agx_tonemap(linear_rgb: [f32; 3]) -> [f32; 3] {
         let norm = (log_v - AGX_MIN_EV) / ev_span;
         agx_default_contrast_approx(norm)
     });
-    // Matriz outset AgX de volta para sRGB codificado, convertendo para sRGB linear via x^2.2
-    // para seguir pela OETF canônica do tonemap, ou mantendo coerência linear na saída.
     let outset = [
-        1.196_879 * encoded[0] - 0.098_020_88 * encoded[1] - 0.099_029_75 * encoded[2],
-        -0.052_896_85 * encoded[0] + 1.151_903_2 * encoded[1] - 0.098_961_18 * encoded[2],
-        -0.052_971_635 * encoded[0] - 0.098_043_45 * encoded[1] + 1.151_073_7 * encoded[2],
+        1.379_913_0 * encoded[0] - 0.296_034_24 * encoded[1] - 0.083_878_76 * encoded[2],
+        -0.117_001_1 * encoded[0] + 1.161_455_9 * encoded[1] - 0.044_454_814 * encoded[2],
+        -0.110_904_456 * encoded[0] - 0.168_186_6 * encoded[1] + 1.279_091_1 * encoded[2],
     ];
     outset.map(|c| {
         let clamped = c.clamp(0.0, 1.0);
-        // O outset do AgX está em espaço de exibição potência 2.2; volta a linear para casar com `encode_srgb_8`.
-        clamped.powf(2.2)
+        // Decodificação potência 2.4 alinhada ao espaço sRGB linear antes de `encode_srgb_8`.
+        clamped.powf(2.4)
     })
 }
 
@@ -373,14 +386,25 @@ mod tests {
 
     #[test]
     fn agx_e_monotonica_e_dessatura_altas_luzes() {
+        let black = agx_tonemap([0.0, 0.0, 0.0]);
         let dark = agx_tonemap([0.02, 0.02, 0.02]);
         let mid = agx_tonemap([0.18, 0.18, 0.18]);
         let bright = agx_tonemap([4.0, 4.0, 4.0]);
+        assert!(black[0] < 1.0e-5, "preto deve seguir preto: {black:?}");
         assert!(dark[0] < mid[0] && mid[0] < bright[0], "{dark:?} {mid:?} {bright:?}");
-        assert!(mid[0] > 0.12 && mid[0] < 0.45, "mid-gray linear AgX: {mid:?}");
-        // Vermelho muito intenso convergem para branco suave sem clipping duro em um canal só.
+        // Valor de referência do cinza 18 % calibrado contra Blender 4.5 (`docs/render-agx-licenca.md`).
+        assert!((mid[0] - 0.1778).abs() < 0.015, "mid-gray linear AgX: {mid:?}");
+        // Vermelho muito intenso converge para branco suave sem clipping duro em um canal só.
         let intense_red = agx_tonemap([16.0, 0.0, 0.0]);
         assert!(intense_red[1] > 0.2 && intense_red[2] > 0.2, "AgX inset dessatura realce: {intense_red:?}");
+        // Monotonicidade estrita em rampa ampla (-9 a +10 EV).
+        let mut prev = -1.0_f32;
+        for i in 0..=400 {
+            let v = 0.18 * (2.0_f32).powf(-9.0 + 19.0 * (i as f32 / 400.0));
+            let y = agx_tonemap([v, v, v])[0];
+            assert!(y >= prev, "nao monotonico em {v}: {y} < {prev}");
+            prev = y;
+        }
     }
 
     #[test]

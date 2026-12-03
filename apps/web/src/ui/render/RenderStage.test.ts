@@ -510,6 +510,46 @@ describe('RenderStage — ponte de eventos nativos (r09)', () => {
     expect(() => semEntrada.ouvintes.onInput(input())).not.toThrow();
   });
 
+  it('r14/FP-12: quem intercepta o clique (conta-gotas) consome o down; move/up/roda seguem', () => {
+    const consumidos: string[] = [];
+    const captured: { ouvintes?: OuvintesEventosNativos } = {};
+    const espiao = espiaoEntrada();
+    const alvo: AlvoPonteNativa = {
+      entrada: () => espiao as unknown as EntradaCamera,
+      retangulo: () => RECT,
+      aoEstado: () => undefined,
+      aoStats: () => undefined,
+      interceptar: (evento, area) => {
+        if (evento.kind !== 'down') return false;
+        consumidos.push(`${evento.x}/${area.width}`);
+        return true;
+      },
+    };
+    criarPonteEventosNativos(alvo, (ouvintes) => {
+      captured.ouvintes = ouvintes;
+      return () => undefined;
+    });
+    captured.ouvintes?.onInput?.(input({ kind: 'down', x: 100, y: 50 }));
+    expect(consumidos).toEqual(['100/' + RECT.width]);
+    expect(espiao.aoPonteiroDown).not.toHaveBeenCalled();
+    captured.ouvintes?.onInput?.(input({ kind: 'move', x: 110, y: 50 }));
+    captured.ouvintes?.onInput?.(input({ kind: 'wheel', x: 110, y: 50, button: null, deltaY: 100 }));
+    expect(espiao.aoPonteiroMove).toHaveBeenCalledTimes(1);
+    expect(espiao.aoRoda).toHaveBeenCalledTimes(1);
+  });
+
+  it('r14/FP-10: duplo clique pelo host chega à entrada como `aoDuploClique` no segundo up', () => {
+    const p = ponte();
+    const dupla = vi.fn(() => true);
+    (p.espiao as unknown as { aoDuploClique: typeof dupla }).aoDuploClique = dupla;
+    p.ouvintes.onInput(input({ kind: 'down', x: 100, y: 50, t: 1000 }));
+    p.ouvintes.onInput(input({ kind: 'up', x: 100, y: 50, t: 1040 }));
+    p.ouvintes.onInput(input({ kind: 'down', x: 101, y: 50, t: 1200 }));
+    expect(dupla).not.toHaveBeenCalled();
+    p.ouvintes.onInput(input({ kind: 'up', x: 101, y: 50, t: 1240 }));
+    expect(dupla).toHaveBeenCalledWith({ clientX: 113, clientY: 190 });
+  });
+
   it('o cancelamento devolvido pela ponte é o do host', () => {
     const p = ponte();
     p.devolver();

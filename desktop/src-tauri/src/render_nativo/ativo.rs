@@ -11,7 +11,7 @@ use render_service::nativo::{self, NativeEvent, NativeLink};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::x11::{abrir_alvo_de_render, Apresentador};
-use super::RectCss;
+use super::{montar_miniatura, ponto_na_area, MiniaturaVista, PontoArea, RectCss};
 
 /// Quanto esperar o host parar antes de destruir a janela (a thread pode estar num quadro de GPU).
 const ESPERA_PARAR_HOST: Duration = Duration::from_secs(3);
@@ -47,6 +47,38 @@ pub fn aplicar_rect(rect: RectCss) -> bool {
         }
         None => false,
     }
+}
+
+/// Ponteiro sobre a imagem (px CSS da área), se a prévia nativa está de pé e o ponteiro está nela.
+/// Não segura o estado global enquanto espera a thread da janela responder.
+#[must_use]
+pub fn ponteiro_na_area() -> Option<PontoArea> {
+    let (cliente, shared) = {
+        let guarda = estado();
+        let e = guarda.as_ref()?;
+        (e.apresentador.cliente(), Arc::clone(&e.apresentador.shared))
+    };
+    let rect = ultimo_rect().clone()?;
+    let (x, y) = cliente.ponteiro()?;
+    ponto_na_area(&rect, shared.size(), x, y)
+}
+
+/// Lê o que a janela filha mostra e reamostra para `alvo` (largura, altura). `Ok(None)` sem prévia
+/// nativa, janela escondida/fora da tela ou quadro ainda preto.
+pub fn capturar_vista(alvo: (u32, u32)) -> Result<Option<MiniaturaVista>, String> {
+    let cliente = {
+        let guarda = estado();
+        let Some(e) = guarda.as_ref() else {
+            return Ok(None);
+        };
+        e.apresentador.cliente()
+    };
+    let Some(q) = cliente.capturar()? else {
+        return Ok(None);
+    };
+    Ok(montar_miniatura(
+        &q.pixels, q.largura, q.altura, q.ordem, alvo,
+    ))
 }
 
 #[must_use]

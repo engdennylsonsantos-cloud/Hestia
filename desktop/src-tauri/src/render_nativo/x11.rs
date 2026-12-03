@@ -18,7 +18,7 @@
 //! essa lógica para o Rust duplicaria 3,6 mil linhas de TS sem ganho de latência perceptível (o
 //! evento sai da thread da janela, sem passar pela thread principal do GTK).
 
-use std::ffi::c_int;
+use std::ffi::{c_int, c_ulong};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -28,10 +28,12 @@ use std::time::{Duration, Instant};
 
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle, XlibDisplayHandle, XlibWindowHandle};
 use render_service::nativo::{NativeShared, NativeTargetHandle, SurfaceTarget};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use x11_dl::xlib;
 
-use super::{evento_mouse, rect_fisico, regiao_visivel, RectCss, TipoMouse};
+use super::{
+    deve_focar_webview, evento_mouse, rect_fisico, regiao_visivel, OrdemCanais, RectCss, TipoMouse,
+};
 
 /// Espera entre rodadas da thread da janela quando nada chegou (latência máxima de um movimento).
 const PASSO: Duration = Duration::from_millis(4);
@@ -39,9 +41,49 @@ const PASSO: Duration = Duration::from_millis(4);
 /// `(tipo, x, y, botão X, estado X)` em pixels físicos da janela filha.
 type EventoMouse = (TipoMouse, i32, i32, u32, u32);
 
+/// Pixels crus lidos da janela filha (`largura × altura`, 4 bytes por pixel na ordem `ordem`).
+pub struct QuadroX {
+    pub largura: u32,
+    pub altura: u32,
+    pub ordem: OrdemCanais,
+    pub pixels: Vec<u8>,
+}
+
+/// Quanto esperar a thread da janela responder a uma consulta (ela acorda a cada 4 ms).
+const ESPERA_CONSULTA: Duration = Duration::from_secs(2);
+
 enum Comando {
     Rect(RectCss),
+    /// Posição do ponteiro em px físicos relativos à janela filha (`XQueryPointer`).
+    Ponteiro(Sender<Option<(i32, i32)>>),
+    /// Lê o conteúdo da janela filha (`XGetImage`).
+    Captura(Sender<Result<Option<QuadroX>, String>>),
     Parar,
+}
+
+/// Alça clonável para consultar a thread da janela sem segurar o estado global.
+#[derive(Clone)]
+pub struct ClienteJanela {
+    tx: Sender<Comando>,
+}
+
+impl ClienteJanela {
+    /// Ponteiro em px físicos relativos à janela filha; `None` se a thread não respondeu.
+    pub fn ponteiro(&self) -> Option<(i32, i32)> {
+        let (rtx, rrx) = mpsc::channel();
+        self.tx.send(Comando::Ponteiro(rtx)).ok()?;
+        rrx.recv_timeout(ESPERA_CONSULTA).ok().flatten()
+    }
+
+    /// Pixels da janela filha; `Ok(None)` se não há o que ler (escondida, fora da tela, sem Xlib).
+    pub fn capturar(&self) -> Result<Option<QuadroX>, String> {
+        let (rtx, rrx) = mpsc::channel();
+        self.tx
+            .send(Comando::Captura(rtx))
+            .map_err(|_| "a janela da prévia já foi encerrada".to_owned())?;
+        rrx.recv_timeout(ESPERA_CONSULTA)
+            .map_err(|_| "a janela da prévia não respondeu à captura".to_owned())?
+    }
 }
 
 /// Janela filha e a thread que a mantém.
@@ -79,6 +121,14 @@ impl Apresentador {
 
     pub fn aplicar(&self, rect: RectCss) {
         let _ = self.tx.send(Comando::Rect(rect));
+    }
+
+    /// Alça para consultas à thread da janela (ponteiro, captura).
+    #[must_use]
+    pub fn cliente(&self) -> ClienteJanela {
+        ClienteJanela {
+            tx: self.tx.clone(),
+        }
     }
 
     /// Destrói a janela filha e junta a thread (no máximo ~2 s).
@@ -248,6 +298,81 @@ impl X {
         }
     }
 
+    /// Ponteiro em px físicos relativos à janela filha (pode cair fora dela).
+    fn ponteiro(&self) -> Option<(i32, i32)> {
+        let (mut raiz, mut filho) = (0_u64, 0_u64);
+        let (mut rx, mut ry, mut wx, mut wy) = (0, 0, 0, 0);
+        let mut mascara = 0_u32;
+        // SAFETY: `dpy`/`filha` válidos; as saídas são locais.
+        let mesma_tela = unsafe {
+            (self.xl.XQueryPointer)(
+                self.dpy,
+                self.filha,
+                &mut raiz,
+                &mut filho,
+                &mut rx,
+                &mut ry,
+                &mut wx,
+                &mut wy,
+                &mut mascara,
+            )
+        };
+        (mesma_tela != 0).then_some((wx, wy))
+    }
+
+    /// Lê os pixels da janela filha. `Ok(None)` quando não dá para ler sem erro do servidor: janela
+    /// não visível ou parcialmente fora da tela (o X devolve `BadMatch`, e o tratador padrão de erro
+    /// do Xlib encerraria o processo — por isso essas condições são checadas antes e o tratador é
+    /// trocado por um mudo só durante a leitura).
+    fn capturar(&self) -> Result<Option<QuadroX>, String> {
+        // SAFETY: `dpy`/`filha` válidos; a imagem devolvida é copiada e destruída aqui.
+        unsafe {
+            let mut attr: xlib::XWindowAttributes = std::mem::zeroed();
+            if (self.xl.XGetWindowAttributes)(self.dpy, self.filha, &mut attr) == 0
+                || attr.map_state != xlib::IsViewable
+                || attr.width <= 0
+                || attr.height <= 0
+            {
+                return Ok(None);
+            }
+            let raiz = (self.xl.XRootWindow)(self.dpy, self.screen);
+            let (mut rx, mut ry, mut filho) = (0, 0, 0_u64);
+            (self.xl.XTranslateCoordinates)(
+                self.dpy, self.filha, raiz, 0, 0, &mut rx, &mut ry, &mut filho,
+            );
+            let (tela_l, tela_a) = (
+                (self.xl.XDisplayWidth)(self.dpy, self.screen),
+                (self.xl.XDisplayHeight)(self.dpy, self.screen),
+            );
+            if rx < 0 || ry < 0 || rx + attr.width > tela_l || ry + attr.height > tela_a {
+                return Ok(None);
+            }
+            ERRO_X.store(false, Ordering::SeqCst);
+            let anterior = (self.xl.XSetErrorHandler)(Some(ignorar_erro_x));
+            let img = (self.xl.XGetImage)(
+                self.dpy,
+                self.filha,
+                0,
+                0,
+                attr.width as u32,
+                attr.height as u32,
+                c_ulong::MAX,
+                xlib::ZPixmap,
+            );
+            (self.xl.XSync)(self.dpy, 0);
+            (self.xl.XSetErrorHandler)(anterior);
+            if img.is_null() || ERRO_X.load(Ordering::SeqCst) {
+                if !img.is_null() {
+                    (self.xl.XDestroyImage)(img);
+                }
+                return Ok(None);
+            }
+            let resultado = copiar_ximage(&*img);
+            (self.xl.XDestroyImage)(img);
+            resultado.map(Some)
+        }
+    }
+
     /// Drena os eventos pendentes; devolve `(eventos de mouse, houve Expose)`. Movimentos
     /// consecutivos são fundidos no último (o X pode gerar centenas por segundo).
     fn eventos(&self) -> (Vec<EventoMouse>, bool) {
@@ -301,6 +426,53 @@ impl X {
     }
 }
 
+/// Erro do servidor X durante a leitura da janela: só registra (ver [`X::capturar`]).
+static ERRO_X: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+unsafe extern "C" fn ignorar_erro_x(_: *mut xlib::Display, _: *mut xlib::XErrorEvent) -> c_int {
+    ERRO_X.store(true, Ordering::SeqCst);
+    0
+}
+
+/// `XImage` ZPixmap de 32 bits por pixel -> bytes sem preenchimento de linha. Só entende as duas
+/// ordens comuns (`0xff0000` = BGRX, `0xff` = RGBX); qualquer outra vira erro legível.
+///
+/// # Safety
+/// `img.data` deve apontar para `bytes_per_line * height` bytes válidos (o que o `XGetImage` entrega).
+unsafe fn copiar_ximage(img: &xlib::XImage) -> Result<QuadroX, String> {
+    let ordem = match (img.bits_per_pixel, img.red_mask, img.byte_order) {
+        (32, 0x00ff_0000, 0) => OrdemCanais::Bgrx,
+        (32, 0x0000_00ff, 0) => OrdemCanais::Rgbx,
+        (bpp, mascara, ordem_bytes) => {
+            return Err(format!(
+                "formato de imagem X não suportado (bpp {bpp}, máscara vermelha {mascara:#x}, ordem {ordem_bytes})"
+            ))
+        }
+    };
+    if img.width <= 0 || img.height <= 0 || img.data.is_null() {
+        return Err("imagem X vazia".to_owned());
+    }
+    let (l, a, linha) = (
+        img.width as usize,
+        img.height as usize,
+        img.bytes_per_line as usize,
+    );
+    if linha < l * 4 {
+        return Err("linha da imagem X menor que o esperado".to_owned());
+    }
+    let bruto = std::slice::from_raw_parts(img.data.cast::<u8>(), linha * a);
+    let mut pixels = Vec::with_capacity(l * a * 4);
+    for y in 0..a {
+        pixels.extend_from_slice(&bruto[y * linha..y * linha + l * 4]);
+    }
+    Ok(QuadroX {
+        largura: l as u32,
+        altura: a as u32,
+        ordem,
+        pixels,
+    })
+}
+
 impl Drop for X {
     fn drop(&mut self) {
         // SAFETY: destrói só o que criamos e fecha a conexão desta thread.
@@ -326,6 +498,19 @@ fn aplicar(x: &X, rect: &RectCss, escala: &mut f64, shared: &NativeShared) {
     shared.set_size(f.width, f.height);
     shared.set_visible(rect.visible);
     x.mapear(rect.visible);
+}
+
+/// Responde às consultas da interface na própria thread da janela (a conexão X é só dela).
+fn responder(x: &X, consulta: Comando) {
+    match consulta {
+        Comando::Ponteiro(resposta) => {
+            let _ = resposta.send(x.ponteiro());
+        }
+        Comando::Captura(resposta) => {
+            let _ = resposta.send(x.capturar());
+        }
+        Comando::Rect(_) | Comando::Parar => {}
+    }
 }
 
 fn thread_janela(
@@ -356,6 +541,7 @@ fn thread_janela(
         match rx.recv_timeout(PASSO) {
             Ok(Comando::Rect(r)) => ultimo = Some(r),
             Ok(Comando::Parar) | Err(RecvTimeoutError::Disconnected) => parar = true,
+            Ok(consulta) => responder(&x, consulta),
             Err(RecvTimeoutError::Timeout) => {}
         }
         // Retângulos que chegaram juntos colapsam no último (a interface manda um por quadro).
@@ -363,6 +549,7 @@ fn thread_janela(
             match c {
                 Comando::Rect(r) => ultimo = Some(r),
                 Comando::Parar => parar = true,
+                consulta => responder(&x, consulta),
             }
         }
         if parar || shared.is_closed() {
@@ -376,6 +563,14 @@ fn thread_janela(
             shared.request_redraw();
         }
         for (tipo, mx, my, botao, estado) in mouse {
+            // r14/FP-10: a janela X filha não leva o foco de teclado ao webview; devolve-o ao
+            // apertar um botão para WASD e atalhos continuarem chegando à interface.
+            if deve_focar_webview(tipo) {
+                if let Some(janela) = app.get_webview_window("main") {
+                    let webview: &tauri::Webview = janela.as_ref();
+                    let _ = webview.set_focus();
+                }
+            }
             let t = inicio.elapsed().as_millis() as u64;
             let _ = app.emit(
                 "render:input",

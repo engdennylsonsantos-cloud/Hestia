@@ -130,6 +130,9 @@ pub fn run() {
             // 0.2.8 (F1) — `viewport.rect` da interface e estado da prévia nativa (no-op sem a feature).
             render_nativo::render_viewport_rect,
             render_nativo::render_nativo_status,
+            // 0.2.8 (r14) — ponteiro sobre a imagem (soltar material) e miniatura da vista nativa.
+            render_nativo::render_ponteiro_na_area,
+            render_nativo::render_miniatura_vista,
             // G-ia-denoise + G-video — componentes opcionais + codificador MP4
             optional_components::optional_components_list,
             optional_components::optional_component_status,

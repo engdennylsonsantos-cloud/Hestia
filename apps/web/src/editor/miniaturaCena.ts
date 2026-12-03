@@ -7,6 +7,8 @@
  */
 
 import { ultimoQuadroPrevia } from '../render/present/controlador.ts';
+import { invokeDoViewport, type ObterInvokeViewport } from '../render/viewport/enviarViewportRect.ts';
+import { renderNativo } from './recursos.ts';
 
 export const MINIATURA_CENA_LARGURA = 160;
 export const MINIATURA_CENA_ALTURA = 90;
@@ -58,6 +60,29 @@ export function reamostrarRgba(
   return out;
 }
 
+/**
+ * RGBA8 já em `160×90` → `data:image/webp` (ou JPEG se o navegador não gerar WebP). `undefined` sem
+ * DOM/canvas. Compartilhada pelo último quadro da web e pela vista nativa (r14/FP-11).
+ */
+export function codificarMiniatura(pixels: Uint8ClampedArray): string | undefined {
+  const doc = (globalThis as { document?: Document }).document;
+  if (!doc || typeof doc.createElement !== 'function') return undefined;
+  try {
+    const canvas = doc.createElement('canvas');
+    canvas.width = MINIATURA_CENA_LARGURA;
+    canvas.height = MINIATURA_CENA_ALTURA;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof ImageData === 'undefined') return undefined;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA), 0, 0);
+    const webp = canvas.toDataURL('image/webp', 0.72);
+    if (webp.startsWith('data:image/webp')) return webp;
+    const jpeg = canvas.toDataURL('image/jpeg', 0.76);
+    return jpeg.startsWith('data:image/') ? jpeg : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Captura a miniatura compacta do último quadro da prévia, ou `undefined` sem DOM/frame válido. */
 export function capturarMiniaturaDaPrevia(): string | undefined {
   const doc = (globalThis as { document?: Document }).document;
@@ -73,18 +98,61 @@ export function capturarMiniaturaDaPrevia(): string | undefined {
       pixels[i + 2] = b;
     }
   }
+  return codificarMiniatura(pixels);
+}
+
+/** Comando Tauri (`render_nativo::render_miniatura_vista`). */
+export const COMANDO_MINIATURA_VISTA = 'render_miniatura_vista';
+
+/** RGBA8 em base64 (como o host devolve) → bytes; `null` se o tamanho não bate com `largura × altura`. */
+export function decodificarRgbaBase64(base64: string, largura: number, altura: number): Uint8ClampedArray | null {
+  if (typeof atob !== 'function') return null;
   try {
-    const canvas = doc.createElement('canvas');
-    canvas.width = MINIATURA_CENA_LARGURA;
-    canvas.height = MINIATURA_CENA_ALTURA;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || typeof ImageData === 'undefined') return undefined;
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA), 0, 0);
-    const webp = canvas.toDataURL('image/webp', 0.72);
-    if (webp.startsWith('data:image/webp')) return webp;
-    const jpeg = canvas.toDataURL('image/jpeg', 0.76);
-    return jpeg.startsWith('data:image/') ? jpeg : undefined;
+    const bin = atob(base64);
+    if (bin.length !== largura * altura * 4) return null;
+    const bytes = new Uint8ClampedArray(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return bytes;
   } catch {
-    return undefined;
+    return null;
   }
+}
+
+export interface DependenciasMiniaturaVista {
+  /** Default: `renderNativo()`. */
+  nativo?: () => boolean;
+  /** Default: o `invoke` do webview (`null` fora do Tauri). */
+  obterInvoke?: ObterInvokeViewport;
+  /** Default: `codificarMiniatura`. */
+  codificar?: (pixels: Uint8ClampedArray) => string | undefined;
+  /** Default: `capturarMiniaturaDaPrevia` (último quadro da web). */
+  ultimoQuadro?: () => string | undefined;
+}
+
+/**
+ * Miniatura da vista do Render para a cena salva (r14/FP-11). Com a prévia nativa não há quadro na
+ * web: pede ao host (`render_miniatura_vista`, 160×90 já reamostrado). Sem o comando, com o host
+ * devolvendo nada (janela escondida, quadro ainda preto) ou com resposta inválida, cai no último
+ * quadro da web — que no modo nativo não existe, e a cena segue sem miniatura, como antes.
+ * Nunca rejeita.
+ */
+export async function capturarMiniaturaDaVista(deps: DependenciasMiniaturaVista = {}): Promise<string | undefined> {
+  const ultimoQuadro = deps.ultimoQuadro ?? capturarMiniaturaDaPrevia;
+  if (!(deps.nativo ?? renderNativo)()) return ultimoQuadro();
+  const invoke = (deps.obterInvoke ?? invokeDoViewport)();
+  if (!invoke) return ultimoQuadro();
+  try {
+    const r = (await invoke(COMANDO_MINIATURA_VISTA, {
+      largura: MINIATURA_CENA_LARGURA,
+      altura: MINIATURA_CENA_ALTURA,
+    })) as { width?: unknown; height?: unknown; rgba?: unknown } | null;
+    if (r && typeof r.rgba === 'string' && r.width === MINIATURA_CENA_LARGURA && r.height === MINIATURA_CENA_ALTURA) {
+      const pixels = decodificarRgbaBase64(r.rgba, MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA);
+      const thumb = pixels ? (deps.codificar ?? codificarMiniatura)(pixels) : undefined;
+      if (thumb) return thumb;
+    }
+  } catch {
+    /* host sem o comando ou janela fechando: cai no último quadro */
+  }
+  return ultimoQuadro();
 }

@@ -3,7 +3,7 @@
 
 use tauri::AppHandle;
 
-use super::RectCss;
+use super::{MiniaturaVista, PontoArea, RectCss};
 
 /// Sem apresentador: o retângulo é aceito e ignorado.
 pub fn aplicar_rect(_rect: RectCss) -> bool {
@@ -33,3 +33,14 @@ pub fn iniciar_em_processo(
 pub fn parar_host() {}
 
 pub fn encerrar() {}
+
+/// Sem apresentador não há ponteiro sobre a imagem.
+#[must_use]
+pub fn ponteiro_na_area() -> Option<PontoArea> {
+    None
+}
+
+/// Sem apresentador não há imagem a ler: a interface segue sem miniatura.
+pub fn capturar_vista(_alvo: (u32, u32)) -> Result<Option<MiniaturaVista>, String> {
+    Ok(None)
+}

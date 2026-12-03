@@ -236,6 +236,45 @@ mod tests {
         serde_json::from_value(Core::default().to_wire_value()).expect("default é settings válido")
     }
 
+    /// Caminhos que existem/valem em `before` e sumiram/mudaram em `after` (prova do round-trip).
+    fn diff_paths(before: &serde_json::Value, after: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+        match (before, after) {
+            (serde_json::Value::Object(a), serde_json::Value::Object(b)) => {
+                for (key, value) in a {
+                    let path = format!("{at}.{key}");
+                    match b.get(key) {
+                        Some(other) => diff_paths(value, other, &path, out),
+                        None => out.push(path),
+                    }
+                }
+                for key in b.keys() {
+                    if !a.contains_key(key) {
+                        out.push(format!("{at}.{key} (extra)"));
+                    }
+                }
+            }
+            (serde_json::Value::Array(a), serde_json::Value::Array(b)) if a.len() == b.len() => {
+                for (index, (value, other)) in a.iter().zip(b).enumerate() {
+                    diff_paths(value, other, &format!("{at}[{index}]"), out);
+                }
+            }
+            _ if before != after => out.push(format!("{at} (alterado: {before} -> {after})")),
+            _ => {}
+        }
+    }
+
+    /// A fixture versionada é a mesma lida pelo TS (`packages/model/fixtures`).
+    fn settings_completo() -> Core {
+        Core::from_json_str(include_str!("../../../../packages/model/fixtures/render-settings-completo.json")).expect("fixture completa decodifica no core")
+    }
+
+    /// Base do fio usada pelo TS (mesma fixture; o `$schema` é ignorado pelo serde): ponto de
+    /// partida dos vetores de hash.
+    fn wire_da_ts() -> RenderSettings {
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))
+            .expect("fixture default do TS decodifica no protocolo")
+    }
+
     #[test]
     fn primeiro_settings_vira_hash_canonico_e_repeticoes_sao_ignoradas() {
         let mut state = SettingsState::new();
@@ -443,6 +482,113 @@ mod tests {
         let error = state.apply(3, settings, 2).expect_err("strength 1,5 é inválido");
         assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
         assert_eq!(state.revision(), Some(2), "o último válido continua aplicado");
+    }
+
+    #[test]
+    fn idle_refinement_e_escala_em_movimento_do_fio_chegam_ao_core() {
+        let mut value = serde_json::to_value(wire_da_ts()).expect("wire serializa");
+        value["quality"]["idleRefinement"] = serde_json::json!({ "enabled": true, "maxLevel": "pathtrace" });
+        value["quality"]["movingRenderScale"] = serde_json::json!(80);
+        let settings: RenderSettings = serde_json::from_value(value.clone()).expect("decodifica");
+        assert_eq!(settings.quality.moving_render_scale, Some(80));
+        assert_eq!(
+            settings.quality.idle_refinement.as_ref().map(|idle| idle.max_level),
+            Some(render_protocol::IdleRefinementLevel::Pathtrace)
+        );
+
+        let core = to_core(&settings).expect("to_core preserva os dois campos");
+        assert_eq!(core.quality.moving_render_scale, Some(80));
+        assert!(core.quality.idle_refinement_enabled());
+        assert_eq!(
+            core.quality.idle_refinement_max_level(),
+            render_core::settings::IdleRefinementLevel::Pathtrace,
+            "pathtrace é aceito"
+        );
+        // Literal do TS: `renderSettingsHash(cleanRenderSettings(settings.default + idleRefinement + movingRenderScale))`.
+        assert_eq!(core.settings_hash(), "blake3:0d205e1bc659385bf730ec6bbfabab77359c40a60986dd4fd0d6826ae332aab5");
+
+        let mut bad = value;
+        bad["quality"]["movingRenderScale"] = serde_json::json!(40);
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = settings.validate().expect_err("40 está fora de 50..=100");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+    }
+
+    #[test]
+    fn textures_e_lampadas_do_fio_chegam_ao_core() {
+        let mut value = serde_json::to_value(wire_da_ts()).expect("wire serializa");
+        value["lighting"] = serde_json::json!({
+            "artificialIntensity": 1.25,
+            "artificialEnabled": true,
+            "giIntensity": 1.1,
+            "skyIntensity": 0.9,
+            "sunIntensity": 1.0,
+            "lampBrightness": 1.5,
+            "lampHalo": 0.8
+        });
+        value["textures"] = serde_json::json!({ "normalStrength": 1.25, "antiTiling": true });
+        let settings: RenderSettings = serde_json::from_value(value.clone()).expect("decodifica");
+        let core = to_core(&settings).expect("to_core preserva os blocos");
+        let lighting = core.lighting.as_ref().expect("lighting presente");
+        assert_eq!(lighting.lamp_brightness, Some(1.5));
+        assert_eq!(lighting.lamp_halo, Some(0.8));
+        let textures = core.textures.as_ref().expect("textures presente");
+        assert_eq!(textures.normal_strength, 1.25);
+        assert!(textures.anti_tiling);
+        // Literal do TS: `renderSettingsHash(cleanRenderSettings(settings.default + lighting + textures))`.
+        assert_eq!(core.settings_hash(), "blake3:d2982b941af78c57dc8233e3987b3231dbb1a6a117df4262d1537bd4c6ce678f");
+
+        let mut bad = value.clone();
+        bad["textures"]["normalStrength"] = serde_json::json!(2.5);
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = settings.validate().expect_err("normalStrength 2,5 é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+
+        let mut bad = value.clone();
+        bad["lighting"]["lampBrightness"] = serde_json::json!(5.0);
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = settings.validate().expect_err("lampBrightness 5 é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+
+        let mut bad = value;
+        bad["lighting"]["lampHalo"] = serde_json::json!(-0.5);
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = settings.validate().expect_err("lampHalo negativo é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+
+        // Ausentes preservam o hash antigo (nenhum bloco opcional materializado).
+        let ausente = wire_da_ts();
+        assert_eq!(
+            to_core(&ausente).expect("core").settings_hash(),
+            "blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7",
+            "fixture default do TS sem os blocos novos"
+        );
+        assert!(serde_json::to_value(&ausente).expect("wire").get("textures").is_none());
+    }
+
+    #[test]
+    fn settings_completo_ida_e_volta_preserva_todos_os_blocos() {
+        let original = settings_completo();
+        let wire_value = original.to_wire_value();
+        let protocol: RenderSettings = serde_json::from_value(wire_value).expect("protocolo decodifica a fixture");
+        let back = to_core(&protocol).expect("to_core decodifica o protocolo de volta");
+
+        let before = original.to_wire_value();
+        let after = back.to_wire_value();
+        let mut dropped = Vec::new();
+        diff_paths(&before, &after, "$", &mut dropped);
+        assert!(dropped.is_empty(), "campos descartados/alterados no round-trip: {dropped:?}");
+        assert_eq!(back, original, "todos os blocos opcionais sobrevivem");
+    }
+
+    #[test]
+    fn settings_completo_hash_e_o_mesmo_da_ts() {
+        let settings = settings_completo();
+        // Literal do TS: `renderSettingsHash(cleanRenderSettings(packages/model/fixtures/render-settings-completo.json))`.
+        assert_eq!(
+            settings.settings_hash(),
+            "blake3:94eeb63d29564740c4ce25131cd2b3437d42c03f603437ea6fb5efcdbaadad9b"
+        );
     }
 
     #[test]

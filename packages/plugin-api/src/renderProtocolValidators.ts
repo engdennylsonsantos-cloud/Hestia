@@ -159,6 +159,17 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       }
     }
   }
+  // Nitidez adaptativa (W76, aditiva): ausente = padrão do serde (ligada, 0,4).
+  if (q.sharpness !== undefined) {
+    if (!isObj(q.sharpness)) {
+      out.push(issue('invalid_settings', 'quality.sharpness', 'sharpness precisa ser objeto'));
+    } else {
+      if (q.sharpness.enabled !== undefined && typeof q.sharpness.enabled !== 'boolean') {
+        out.push(issue('invalid_settings', 'quality.sharpness.enabled', 'booleano'));
+      }
+      inRange('quality.sharpness.strength', q.sharpness.strength ?? 0.4, 0, 1, out);
+    }
+  }
 
   const sh = s.shadows;
   if (!isObj(sh)) return [...out, issue('invalid_settings', 'shadows', 'shadows ausente')];

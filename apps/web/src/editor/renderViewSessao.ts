@@ -92,9 +92,10 @@ function sessaoValida(valor: unknown): RenderViewSessionState | null {
   if (!valor || typeof valor !== 'object') return null;
   const s = valor as Record<string, unknown>;
   const preview = s.preview === 'draft' || s.preview === 'high' ? s.preview : 'balanced';
-  const previewScale = s.previewScale === 50 || s.previewScale === 75 ? s.previewScale : 100;
   const maxFps = s.maxFps === 0 || s.maxFps === 30 ? s.maxFps : 60;
-  return { preview, previewScale, temporalAA: s.temporalAA !== false, maxFps };
+  // r13/FP-13: `previewScale` saiu do painel; sessões antigas com a chave continuam legíveis e
+  // a chave é ignorada na leitura (sem migração e sem quebrar o F5).
+  return { preview, temporalAA: s.temporalAA !== false, maxFps };
 }
 
 /** Casca guardada, ou `null` quando não há nada válido. */

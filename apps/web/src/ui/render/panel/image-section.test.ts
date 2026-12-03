@@ -17,7 +17,7 @@ import type { Lang } from '../../../editor/i18n/tipos.ts';
 import { ImageSection, imageSummary } from './ImageSection.tsx';
 import { DEFAULT_PANEL_SESSION } from './QualitySection.tsx';
 import { DEFAULT_PANEL_UI, RenderPanel, type RenderPanelProps } from './RenderPanel.tsx';
-import { changedInProjectSection, photoPatch, sectionResetPatch } from './projectSettings.ts';
+import { atmospherePatch, changedInProjectSection, photoPatch, sectionResetPatch } from './projectSettings.ts';
 
 const LANGS: readonly Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
 
@@ -54,6 +54,7 @@ describe('seção Imagem do painel Render (G-foto)', () => {
     expect(markup).toContain('rp-photo-look-strength');
     expect(markup).toContain('rp-photo-awb');
     expect(markup).toContain('rp-image-temperature');
+    expect(markup).toContain('rp-image-temperature-strength');
     expect(markup).toContain('rp-image-vignette');
     expect(markup).toContain('rp-photo-film-grain');
     expect(markup).toContain('rp-photo-chromatic-aberration');
@@ -63,6 +64,15 @@ describe('seção Imagem do painel Render (G-foto)', () => {
   it('gera patches puros e calcula contagem e reset da seção image', () => {
     expect(photoPatch({ toneCurve: 'agx', localTonemap: 0.5 })).toEqual({
       photo: { toneCurve: 'agx', localTonemap: 0.5 },
+    });
+    expect(atmospherePatch({ grade: { colorTemperature: 8000 } })).toEqual({
+      atmosphere: { grade: { colorTemperature: 8000 } },
+    });
+    expect(atmospherePatch({ grade: { colorTemperatureStrength: 0.5 } })).toEqual({
+      atmosphere: { grade: { colorTemperatureStrength: 0.5 } },
+    });
+    expect(atmospherePatch({ grade: { vignette: 0.3 } })).toEqual({
+      atmosphere: { grade: { vignette: 0.3 } },
     });
     expect(sectionResetPatch('image')).toEqual({ photo: { ...DEFAULT_RENDER_PHOTO } });
 

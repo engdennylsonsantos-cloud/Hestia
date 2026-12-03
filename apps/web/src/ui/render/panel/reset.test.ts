@@ -7,6 +7,15 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_PROJECT_RENDER_QUALITY,
+  DEFAULT_RENDER_ATMOSPHERE,
+  DEFAULT_RENDER_GROUND,
+  DEFAULT_RENDER_OUTPUT,
+  DEFAULT_RENDER_SHADOWS,
+} from '@hestia/model';
+import { panelChangedBySection, type RenderPanelRender } from './RenderPanel.tsx';
+import { DEFAULT_PANEL_SESSION } from './QualitySection.tsx';
+import {
   RESET_SECTION_CONFIRM_AFTER,
   countChanged,
   requestReset,
@@ -53,5 +62,27 @@ describe('M3 — reset total e de seção pedem confirmação', () => {
     const confirm = vi.fn<(message: string) => boolean>(() => false);
     expect(requestReset('section', 3, confirm)).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('r13/FP-13: chave de sessão removida (`previewScale`) não entra na contagem', () => {
+    const defaults = { preview: 'balanced', temporalAA: true, maxFps: 60 };
+    const chaves = ['preview', 'temporalAA', 'maxFps'];
+    expect(countChanged({ ...defaults, previewScale: 75 }, defaults, chaves)).toBe(0);
+    expect(countChanged({ ...defaults, preview: 'high', maxFps: 30 }, defaults, chaves)).toBe(2);
+  });
+
+  it('r13/FP-17: IA desligada conta na Saída, não na Qualidade', () => {
+    const base: RenderPanelRender = {
+      output: { ...DEFAULT_RENDER_OUTPUT },
+      quality: { ...DEFAULT_PROJECT_RENDER_QUALITY },
+      shadows: { ...DEFAULT_RENDER_SHADOWS },
+      ground: { ...DEFAULT_RENDER_GROUND },
+      atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE },
+    };
+    expect(panelChangedBySection(base, { ...DEFAULT_PANEL_SESSION }).output).toBe(0);
+    const desligada = { ...base, quality: { ...base.quality, aiDenoise: false } };
+    const contagem = panelChangedBySection(desligada, { ...DEFAULT_PANEL_SESSION });
+    expect(contagem.quality).toBe(0);
+    expect(contagem.output).toBe(1);
   });
 });

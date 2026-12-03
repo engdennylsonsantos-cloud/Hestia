@@ -227,7 +227,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   }, [integracao]);
   const onResetAll = useCallback((): void => {
     editor.store.exec({ type: 'resetRender' });
-    useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
+    useRenderView.setState({ panelSession: { preview: 'balanced', temporalAA: true, maxFps: 60 } });
     integracao.atualizarSettings();
   }, [integracao]);
   const onOpenOptionalComponents = useCallback(() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null }), []);

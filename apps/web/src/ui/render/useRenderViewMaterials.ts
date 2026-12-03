@@ -66,7 +66,7 @@ export function resetarSecaoRender(
   integracao: IntegracaoRenderView,
 ): void {
   if (section === 'quality') {
-    useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
+    useRenderView.setState({ panelSession: { preview: 'balanced', temporalAA: true, maxFps: 60 } });
     // W69: o ↺ da seção também restaura o subgrupo de arestas arredondadas (projeto), sem sujar
     // o arquivo quando ele já está no padrão.
     const edges = renderOf(editor.project).quality.edges;
@@ -85,9 +85,6 @@ export function resetarSecaoRender(
     ) {
       editor.store.exec({ type: 'setRender', patch: { quality: { sharpness: { ...DEFAULT_RENDER_SHARPNESS } } } }, 'rv_panel_title');
     }
-    if (renderOf(editor.project).quality.aiDenoise === false) {
-      editor.store.exec({ type: 'setRender', patch: { quality: { aiDenoise: true } } }, 'rv_panel_title');
-    }
     integracao.atualizarSettings();
     return;
   }
@@ -96,6 +93,10 @@ export function resetarSecaoRender(
       { type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } },
       'rv_panel_title',
     );
+    // r13/FP-17: a remoção de ruído com IA agora vive na Saída; o ↺ da aba restaura o padrão dela.
+    if (renderOf(editor.project).quality.aiDenoise === false) {
+      editor.store.exec({ type: 'setRender', patch: { quality: { aiDenoise: true } } }, 'rv_panel_title');
+    }
     integracao.atualizarSettings();
     return;
   }

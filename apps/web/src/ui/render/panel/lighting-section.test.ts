@@ -10,6 +10,7 @@ import {
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHADOWS,
   RENDER_DESKTOP_LIMITS,
+  RENDER_LIGHTING_LIMITS,
 } from '@hestia/model';
 import { DEFAULT_PANEL_SESSION } from './QualitySection.tsx';
 import { DEFAULT_PANEL_UI, RenderPanel, type RenderPanelProps } from './RenderPanel.tsx';
@@ -73,6 +74,17 @@ describe('aba Iluminação — brilho das lâmpadas visíveis e halo', () => {
     expect(sectionResetPatch('lighting')).toEqual({
       lighting: { ...DEFAULT_RENDER_LIGHTING, ...DEFAULT_RENDER_LAMP_LIGHTING },
     });
+  });
+
+  it('Iluminação > Sol continua com faixa 0..2 (o único controle de intensidade do sol)', () => {
+    useI18n.getState().setLang('pt');
+    expect(RENDER_LIGHTING_LIMITS.sunIntensityMin).toBe(0);
+    expect(RENDER_LIGHTING_LIMITS.sunIntensityMax).toBe(2);
+    const markup = renderToStaticMarkup(
+      createElement(LightingSection, { lighting: { ...DEFAULT_RENDER_LIGHTING }, onCommit: vi.fn() }),
+    );
+    expect(markup).toContain('id="rp-lighting-sun"');
+    expect(markup).toMatch(/id="rp-lighting-sun-range"[^>]*min="0"[^>]*max="2"/);
   });
 
   it('traduz rótulos de brilho e halo nos 7 idiomas', () => {

@@ -301,7 +301,7 @@ describe('view Render — sessão de ponta a ponta', () => {
     guardarCascaRender({
       navMode: 'orbit',
       panel: { advanced: false, openSections: ['quality', 'output'], width: 320 },
-      panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
+      panelSession: { preview: 'balanced', temporalAA: true, maxFps: 60 },
       camera: CAMERA,
     });
     const a = montar();

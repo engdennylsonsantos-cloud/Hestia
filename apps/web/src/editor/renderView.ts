@@ -74,7 +74,6 @@ export interface RenderViewPanelState {
 /** Campos de sessão do painel (F1.15): preferências de prévia, não vão ao projeto. */
 export interface RenderViewSessionState {
   preview: 'draft' | 'balanced' | 'high';
-  previewScale: 50 | 75 | 100;
   temporalAA: boolean;
   maxFps: 0 | 30 | 60;
 }
@@ -262,7 +261,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   nativo: { estado: null, stats: null },
   capacidades: capacidadesPadrao(),
   panel: { advanced: false, activeTab: readActivePanelTab(), openSections: ['quality', 'output'], width: LARGURA_PADRAO },
-  panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
+  panelSession: { preview: 'balanced', temporalAA: true, maxFps: 60 },
   actions: null,
   definir: (patch) => set(patch),
   registrarAcoes: (actions) => set({ actions }),

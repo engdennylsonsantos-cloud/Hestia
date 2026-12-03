@@ -2,8 +2,7 @@
  * Seção Qualidade do painel Render (F1.15; `UI §7.10`).
  *
  * Tudo aqui é **sessão**: não vai para `Project.render` e não cria undo no projeto. O envio ao backend
- * é da sessão (F1.12); este componente só entrega o patch tipado ao painel. `rtGi` e `denoise` são F6
- * e aparecem desabilitados com motivo (`T-V1-051`).
+ * é da sessão (F1.12); este componente só entrega o patch tipado ao painel.
  */
 
 import { memo, type ReactElement } from 'react';
@@ -29,23 +28,18 @@ import {
 } from '@hestia/model';
 import { t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
-import { DisabledRow, SelectField, ToggleField } from './fields.tsx';
+import { SelectField, ToggleField } from './fields.tsx';
 import type { Choice } from './limits.ts';
-
-/** Escala de render da prévia (`UI §7.10`): só a sessão conhece; 100 % = 1:1. */
-export type RenderPreviewScale = 50 | 75 | 100;
 
 /** Campos de qualidade que vivem apenas na `RenderSession`. */
 export interface RenderPanelSession {
   preview: RenderPreviewPreset;
-  previewScale: RenderPreviewScale;
   temporalAA: boolean;
   maxFps: RenderMaxFps;
 }
 
 export const DEFAULT_PANEL_SESSION: RenderPanelSession = {
   preview: DEFAULT_RENDER_SESSION_QUALITY.preview,
-  previewScale: 100,
   temporalAA: DEFAULT_RENDER_SESSION_QUALITY.temporalAA,
   maxFps: DEFAULT_RENDER_SESSION_QUALITY.maxFps,
 };
@@ -57,7 +51,6 @@ const IDLE_LEVEL_KEYS: Record<RenderIdleRefinementLevel, keyof Dict> = {
   capture: 'render.level.capture',
   pathtrace: 'render.quality.idleRefinement.level.pathtrace',
 };
-const SCALE_LABELS: Record<RenderPreviewScale, string> = { 50: '50 %', 75: '75 %', 100: '100 %' };
 
 export const idleRefinementLevelOptions = (): Array<Choice<RenderIdleRefinementLevel>> => {
   const lang = useI18n.getState().lang;
@@ -68,9 +61,6 @@ export const previewQualityOptions = (): Array<Choice<RenderPreviewPreset>> => {
   const lang = useI18n.getState().lang;
   return RENDER_PREVIEW_PRESETS.map((preset) => ({ value: preset, label: t(lang, PREVIEW_KEYS[preset]), disabled: false }));
 };
-
-export const previewScaleOptions = (): Array<Choice<RenderPreviewScale>> =>
-  ([100, 75, 50] as const).map((scale) => ({ value: scale, label: SCALE_LABELS[scale], disabled: false }));
 
 /** Limite de fps: `0` é traduzido; `30/60 fps` é formatação numérica invariante. */
 export const maxFpsOptions = (): Array<Choice<RenderMaxFps>> => {
@@ -102,12 +92,6 @@ export interface QualitySectionProps {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76): campo de projeto, default ligado com força 0,4. */
   sharpness: RenderSharpnessSettings;
-  /** Remoção de ruído com IA (`G-ia-denoise`): campo de projeto (`undefined` = ligado quando instalado). */
-  aiDenoise?: boolean;
-  /** `true` quando Intel OIDN está instalado no desktop. */
-  aiDenoiseInstalled?: boolean;
-  /** Abre `Configurações › Componentes opcionais` pelo painel do render. */
-  onOpenOptionalComponents?: () => void;
   disabled?: boolean;
   disabledReason?: string;
   onChange: (patch: Partial<RenderPanelSession>) => void;
@@ -123,9 +107,6 @@ export const QualitySection = memo(function QualitySection({
   idleRefinement,
   movingRenderScale,
   sharpness,
-  aiDenoise,
-  aiDenoiseInstalled,
-  onOpenOptionalComponents,
   disabled,
   disabledReason,
   onChange,
@@ -134,8 +115,6 @@ export const QualitySection = memo(function QualitySection({
 }: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
   const effectiveMovingScale = movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct;
-  const aiInstalled = Boolean(aiDenoiseInstalled);
-  const aiChecked = aiInstalled && (aiDenoise ?? true);
   return (
     <div className="rp-fields">
       <SelectField
@@ -152,17 +131,6 @@ export const QualitySection = memo(function QualitySection({
       />
       {advanced ? (
         <>
-          <SelectField
-            id="rp-preview-scale"
-            label={tr('render.quality.scale.label')}
-            scope="session"
-            value={session.previewScale}
-            options={previewScaleOptions()}
-            disabled={disabled}
-            disabledReason={disabledReason}
-            onCommit={(previewScale) => onChange({ previewScale })}
-            onReset={() => onChange({ previewScale: DEFAULT_PANEL_SESSION.previewScale })}
-          />
           <ToggleField
             id="rp-temporal-aa"
             label={tr('render.quality.taa.label')}
@@ -184,12 +152,6 @@ export const QualitySection = memo(function QualitySection({
             onCommit={(maxFps) => onChange({ maxFps })}
             onReset={() => onChange({ maxFps: DEFAULT_PANEL_SESSION.maxFps })}
           />
-        </>
-      ) : null}
-      {advanced ? (
-        <>
-          {/* Termos técnicos invariantes: "Ray tracing / GI". */}
-          <DisabledRow id="rp-rt-gi" label="Ray tracing / GI" reason={tr('render.reason.qualityF6')} />
         </>
       ) : null}
       <Group id="edges" label={tr('render.quality.edges.group')} />
@@ -312,29 +274,6 @@ export const QualitySection = memo(function QualitySection({
           onCommit({ quality: { sharpness: { strength: DEFAULT_RENDER_SHARPNESS.strength } } }, 'render.undo.resetSharpnessStrength')
         }
       />
-      <ToggleField
-        id="rp-ai-denoise"
-        label={tr('render.quality.aiDenoise.label')}
-        scope="project"
-        checked={aiChecked}
-        hint={tr('render.quality.aiDenoise.hint')}
-        disabled={disabled || !aiInstalled}
-        disabledReason={disabledReason ?? (!aiInstalled ? tr('render.quality.aiDenoise.notInstalled') : undefined)}
-        onCommit={(enabled) => onCommit({ quality: { aiDenoise: enabled } }, 'render.undo.aiDenoise')}
-        onReset={() => onCommit({ quality: { aiDenoise: true } }, 'render.undo.aiDenoise')}
-      />
-      {!aiInstalled && onOpenOptionalComponents ? (
-        <div className="rp-action-row">
-          <button
-            type="button"
-            id="rp-ai-denoise-install"
-            className="rp-action-btn"
-            onClick={onOpenOptionalComponents}
-          >
-            {tr('render.quality.aiDenoise.installHint')}
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 });

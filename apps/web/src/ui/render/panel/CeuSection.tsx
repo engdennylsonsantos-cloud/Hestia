@@ -1,19 +1,19 @@
 /**
  * Seção Céu e atmosfera do painel Render (W20b; `UI §7.1`, `SPEC-ATMOSFERA-V2 §7`).
  *
- * Grava em `Project.render.atmosphere` (`clouds`, `wind`, `fog` e `sun.moonIntensity/moonSize/
- * starBrightness`) pelo mesmo patch único do painel (`atmospherePatch`) e pelo mesmo caminho de
- * commit/undo das demais seções; nada aqui fala com sessão, backend ou rede. Faixas e padrões vêm do
- * modelo (`SKY_LIMITS` espelha a normalização de `renderSettings.ts`; os padrões são os `DEFAULT_*`).
- * Básico mostra o que molda a imagem (nuvens, vento, lua e estrelas); Avançado revela geometria da
- * camada de nuvens e a névoa, como na §7.2 da spec.
+ * Grava em `Project.render.atmosphere` (`clouds`, `wind` e `fog`) pelo mesmo patch único do painel
+ * (`atmospherePatch`) e pelo mesmo caminho de commit/undo das demais seções; nada aqui fala com sessão,
+ * backend ou rede. Faixas e padrões vêm do modelo (`SKY_LIMITS` espelha a normalização de
+ * `renderSettings.ts`; os padrões são os `DEFAULT_*`). Básico mostra o que molda a imagem (nuvens e
+ * vento); Avançado revela geometria da camada de nuvens e a névoa, como na §7.2 da spec. “Lua e
+ * estrelas” fica oculto até haver consumidor no renderizador (r13/FP-18), com os campos mantidos no
+ * modelo e as chaves i18n preservadas.
  */
 
 import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_CLOUDS,
   DEFAULT_RENDER_FOG,
-  DEFAULT_RENDER_SUN,
   DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
   RENDER_VOLUMETRIC_LIMITS,
@@ -63,7 +63,7 @@ export interface CeuSectionProps {
 
 export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit, onPreview }: CeuSectionProps): ReactElement {
   const { t: tr } = useT();
-  const { clouds, wind, fog, sun, volumetric } = atmosphere;
+  const { clouds, wind, fog, volumetric } = atmosphere;
   const volumetricEnabled = volumetric?.enabled ?? DEFAULT_RENDER_VOLUMETRIC.enabled;
   const volumetricIntensity = volumetric?.intensity ?? DEFAULT_RENDER_VOLUMETRIC.intensity;
 
@@ -305,6 +305,10 @@ export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disab
         </>
       ) : null}
 
+      {/*
+        r13/FP-18 — “Lua e estrelas” oculto até haver consumidor no renderizador.
+        Os campos continuam no modelo (`atmosphere.sun.moonIntensity/moonSize/starBrightness`) e as
+        chaves i18n seguem nos 7 idiomas; reative este bloco quando o render consumir os valores.
       <Group id="night" label={tr('render.sky.group.night')} />
       <DecimalField
         id="rp-sky-moon-intensity"
@@ -363,6 +367,7 @@ export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disab
           )
         }
       />
+      */}
 
       <Group id="volumetric" label={tr('render.sky.group.volumetric')} />
       <ToggleField

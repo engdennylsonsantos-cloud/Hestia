@@ -26,9 +26,7 @@ fn vec3(v: [f32; 3]) -> Vec3 {
 /// Resolve `(time_of_day, true_north_offset)` no equinócio (`2026-03-20`, lat=0, lon=0, fuso=0)
 /// para que [`SkyParams::from_settings`] produza exatamente o vetor `target_dir` (apontando ao sol).
 pub fn solve_equinox_sun_params(target_dir: [f32; 3]) -> Result<(f64, f64), String> {
-    let dir = vec3(target_dir)
-        .try_normalized()
-        .ok_or_else(|| "direção solar nula ou não finita".to_owned())?;
+    let dir = vec3(target_dir).try_normalized().ok_or_else(|| "direção solar nula ou não finita".to_owned())?;
     let target_elev = f64::from(dir.z.clamp(-1.0, 1.0)).asin();
     let target_az = f64::from(dir.x).atan2(f64::from(dir.y)).rem_euclid(std::f64::consts::TAU);
 
@@ -88,7 +86,12 @@ fn try_register_texture(
     let mime = match path.extension().and_then(|s| s.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
-        other => return Err(format!("extensão de textura não suportada para {}: {other:?} (converta para .png)", path.display())),
+        other => {
+            return Err(format!(
+                "extensão de textura não suportada para {}: {other:?} (converta para .png)",
+                path.display()
+            ))
+        }
     };
     let (width, height) = if mime == "image/png" { png_dimensions(&bytes) } else { (None, None) };
     let tex_id = id.to_owned();
@@ -363,8 +366,7 @@ mod tests {
             s.atmosphere.time_of_day = hour;
             s.atmosphere.true_north_offset = north;
             let sky = SkyParams::from_settings(&s);
-            let dot = (sky.sun_direction[0] * expected.x + sky.sun_direction[1] * expected.y + sky.sun_direction[2] * expected.z)
-                .clamp(-1.0, 1.0);
+            let dot = (sky.sun_direction[0] * expected.x + sky.sun_direction[1] * expected.y + sky.sun_direction[2] * expected.z).clamp(-1.0, 1.0);
             let angle_deg = dot.acos().to_degrees();
             assert!(angle_deg < 0.1, "desvio {angle_deg}° para {raw_dir:?}");
         }

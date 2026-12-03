@@ -13,6 +13,7 @@
 //! - [`heartbeat`] — `ping` de 5 s independente de job.
 
 pub mod atmosphere_link;
+pub mod banco_fluidez_medidas;
 pub mod banco_previa_medidas;
 pub mod buffer;
 #[cfg(feature = "native")]

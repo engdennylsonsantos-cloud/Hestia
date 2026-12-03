@@ -2553,10 +2553,10 @@ impl FrameGraph {
         let boosted_plan = crate::repouso::plan_para_upscale_em_movimento(*plan, upscaling_moving);
         let plan = &boosted_plan;
         let sample = if taa_on {
-            let index = if self.repouso.use_capture_plan {
-                sample_index(self.repouso.amostra_indice)
-            } else if progressive {
+            let index = if progressive {
                 sample_index_progressive(self.repouso.amostra_indice)
+            } else if self.repouso.use_capture_plan {
+                sample_index(self.repouso.amostra_indice)
             } else {
                 sample_index(self.jitter_frame)
             };
@@ -2645,9 +2645,9 @@ impl FrameGraph {
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let still = matches!(exposure, ExposureFrame::Still { .. });
         let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
-        // A partir do estágio 2 (`RefinoMedio`+), aquece e congela o cache estático de nuvens da
-        // captura (fecha os 64 quadros antes do estágio 4 em 3,0 s, com paridade bit-a-bit de céu/sombra/IBL).
-        let cloud_capture_mode = still || repouso.estagio >= crate::repouso::EstagioRepouso::RefinoMedio;
+        // No refino em repouso (`em_repouso()`), aquece e congela o cache estático de nuvens da
+        // captura (fecha os 64 quadros sem pausas, mantendo paridade de céu/sombra/IBL com o still).
+        let cloud_capture_mode = still || repouso.em_repouso();
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, cloud_capture_mode).for_production();
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
@@ -2927,8 +2927,7 @@ impl FrameGraph {
         // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
         let ddgi_ready = !pt_ready && self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
-        let mut ddgi_just_locked = false;
-        if !still && repouso.use_capture_plan {
+        if !still && repouso.em_repouso() {
             if !self.idle_ddgi_frozen && ddgi_ready {
                 let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
                 let ddgi = self.ddgi.as_ref().expect("ddgi validado");
@@ -2946,13 +2945,12 @@ impl FrameGraph {
                 };
                 if ddgi.warm_for_capture(&info) {
                     self.idle_ddgi_frozen = true;
-                    ddgi_just_locked = repouso.amostra_indice > 0;
                 }
             }
         } else {
             self.idle_ddgi_frozen = false;
         }
-        let gi_capture_freeze = gi_capture_freeze || (!still && repouso.use_capture_plan && self.idle_ddgi_frozen);
+        let gi_capture_freeze = gi_capture_freeze || (!still && repouso.em_repouso() && self.idle_ddgi_frozen);
         let jitter = sample.map_or([0.0, 0.0], |index| jitter_ndc(index, self.width, self.height));
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
@@ -2977,7 +2975,7 @@ impl FrameGraph {
             || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
-        let reset = !self.taa_valid || camera_jump || scene_cut || materials_changed || repouso.limpar_acumulacao || ddgi_just_locked;
+        let reset = !self.taa_valid || camera_jump || scene_cut || materials_changed || repouso.limpar_acumulacao;
         // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
         // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
         self.taa_warmup = if taa_on {
@@ -3748,7 +3746,7 @@ impl FrameGraph {
                     } else {
                         economia.gi_raios_divisor()
                     };
-                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, None, gi_divisor);
+                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, repouso.ddgi_budget, gi_divisor);
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -3821,7 +3819,8 @@ impl FrameGraph {
             // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
             let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
             let reflective = scene_has_reflective_materials(scene, &visible_ids);
-            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective);
+            let ssr_allowed = still || repouso.ssr_habilitado.unwrap_or(true);
+            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective && ssr_allowed);
             let ssr_glass_bind = if ssr_active {
                 let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
                 let mirror = detect_planar_mirror(scene, &visible_ids, camera.position);
@@ -3881,8 +3880,12 @@ impl FrameGraph {
                         jitter,
                         frame_seed: if still { rt_frame } else { self.ssr_frame },
                         full_res: still || repouso.ssr_full_res,
-                        // W60: 2 no repouso, 4 no nível 1; a captura (ou repouso cheio) usa 1.
-                        downscale: if still || repouso.forca_resolucao_cheia {
+                        // W60/F6: 1 na captura; em repouso progressivo usa 2 (ou 4 sob pressão) mantendo 60 fps.
+                        downscale: if still {
+                            1
+                        } else if let Some(down) = repouso.ssr_downscale {
+                            down
+                        } else if repouso.forca_resolucao_cheia {
                             1
                         } else {
                             economia.ssr_downscale()
@@ -5112,19 +5115,25 @@ pub(crate) fn plan_para_repouso(settings: &RenderSettings, base: QualityPlan, re
         plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(repouso.pcss_filter_min);
     }
     if repouso.use_capture_plan {
-        // Estágio 4 (`RefinoCaptura`): mantém cascatas/resolução da captura e amortiza RT para 1 raio/quadro;
-        // mantém o teto de texturas da prévia (`base.texture_max_side`) e AO High em meia resolução para
-        // evitar recompilação/reupload em CPU (> 25 ms) na retomada de movimento.
+        // Refino progressivo: mantém cascatas com resolução limitada ao orçamento da máquina,
+        // 1 raio RT/quadro amortizado no tempo, teto de texturas da prévia e AO High (meia res)
+        // para manter <= 16 ms sem recomputar nem reenviar texturas na retomada de movimento.
+        if let Some(max_res) = repouso.sombras_res_max {
+            if plan.shadow.cascades > 0 {
+                plan.shadow.resolution = plan.shadow.resolution.min(max_res);
+            }
+        }
         plan.rt_shadow_samples = plan.rt_shadow_samples.min(1);
         plan.ao = QualityPlan::for_tier(Tier::High).ao;
         plan.texture_max_side = base.texture_max_side;
     } else {
-        // Estágios intermediários (1..3): preserva a resolução de cascatas e o teto de texturas
-        // da prévia enquanto aquece DDGI/PCSS/SSR sem trocar alocações pesadas antes do estágio final.
+        // Estágios intermediários (`ResolucaoCheia`/`RefinoAlto`): preserva a resolução de
+        // cascatas (ou limita ao teto do orçamento) e o teto de texturas da prévia.
         if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
-            plan.shadow.resolution = base.shadow.resolution;
+            let max_res = repouso.sombras_res_max.unwrap_or(base.shadow.resolution);
+            plan.shadow.resolution = plan.shadow.resolution.min(max_res.max(base.shadow.resolution));
         }
-        plan.rt_shadow_samples = plan.rt_shadow_samples.min(2);
+        plan.rt_shadow_samples = plan.rt_shadow_samples.min(1);
         plan.texture_max_side = base.texture_max_side;
     }
     plan

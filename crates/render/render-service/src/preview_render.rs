@@ -31,10 +31,12 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
+use render_core::niveis::{escolher_nivel, orcamento, perfil_de_info, OrcamentoNivel};
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
 use render_core::Camera as CoreCamera;
 use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
+use render_raster::GpuInfo;
 
 use crate::capture_warmup::Aquecimento;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
@@ -213,6 +215,8 @@ pub struct PreviewGate {
     settling: bool,
     /// Quadros seguidos admitidos com a **mesma chave** para convergir; zera quando a chave muda.
     settle_frames: u32,
+    /// Teto atual de quadros seguidos com a mesma chave (padrão [`PREVIEW_SETTLE_MAX_FRAMES`]).
+    max_settle_frames: u32,
 }
 
 impl PreviewGate {
@@ -224,12 +228,17 @@ impl PreviewGate {
             last: None,
             settling: false,
             settle_frames: 0,
+            max_settle_frames: PREVIEW_SETTLE_MAX_FRAMES,
         }
     }
 
+    /// Ajusta o teto de quadros seguidos com a mesma chave (ex.: `amostras_refino_max` do nível).
+    pub fn set_settle_limit(&mut self, max_frames: u32) {
+        self.max_settle_frames = max_frames.max(1);
+    }
+
     /// `true` quando a janela venceu **e** há motivo para renderizar: a chave mudou ou o último
-    /// quadro ainda estava convergindo (`settling`) e o teto de `PREVIEW_SETTLE_MAX_FRAMES` não
-    /// foi atingido.
+    /// quadro ainda estava convergindo (`settling`) e o teto configurado não foi atingido.
     ///
     /// Quando admite, agenda o próximo instante e memoriza a chave: mudanças que chegarem entre
     /// dois tiques são substituídas pela mais nova (o chamador sempre passa a chave corrente).
@@ -238,7 +247,7 @@ impl PreviewGate {
             return false;
         }
         let same = self.last == Some(key);
-        if same && !(self.settling && self.settle_frames < PREVIEW_SETTLE_MAX_FRAMES) {
+        if same && !(self.settling && self.settle_frames < self.max_settle_frames) {
             return false;
         }
         if same {
@@ -360,6 +369,8 @@ pub struct PreviewRenderer {
     adaptive: AdaptivePreview,
     /// Orçamento W60: nível 0..3 decidido pelo tempo de GPU dos quadros publicados.
     orcamento: ControladorOrcamento,
+    /// Orçamento estático da máquina selecionado via `render_core::niveis` na abertura.
+    orcamento_nivel: OrcamentoNivel,
     /// Escada de refino em repouso (ficha G-repouso).
     repouso: RefinoRepouso,
     /// `(seq, now_ms, estagio, amostras_estagio)` das submissões ainda não publicadas.
@@ -471,6 +482,7 @@ impl PreviewRenderer {
         };
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        let orcamento_nivel = orcamento_do_sistema(graph.adapter());
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -482,6 +494,7 @@ impl PreviewRenderer {
             adaptativa,
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::novo(),
+            orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
             proxima_seq: 0,
@@ -520,6 +533,7 @@ impl PreviewRenderer {
         let base = Geometry::preview_1080p();
         let sink = Sink::init(true, None, base);
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        let orcamento_nivel = orcamento_do_sistema(graph.adapter());
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -545,6 +559,7 @@ impl PreviewRenderer {
             adaptativa,
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::novo(),
+            orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
             proxima_seq: 0,
@@ -820,10 +835,15 @@ impl PreviewRenderer {
                 self.rebuilds = self.rebuilds.saturating_add(1);
             }
         }
-        let config_repouso = self
-            .settings_cache
-            .as_ref()
-            .map_or_else(RefinoConfig::default, |(_, s)| RefinoConfig::from_quality(&s.quality));
+        let orc_nivel = self.orcamento_nivel;
+        let config_repouso = self.settings_cache.as_ref().map_or_else(
+            || RefinoConfig {
+                max_quadros: orc_nivel.amostras_refino_max,
+                orcamento: orc_nivel,
+                ..RefinoConfig::default()
+            },
+            |(_, s)| RefinoConfig::from_quality_and_orcamento(&s.quality, orc_nivel),
+        );
 
         // G-repouso + W60 + W72: qualquer mudança (câmera, cena, material, settings ou overrides) zera
         // o repouso no mesmo quadro e descarta leituras de estágio alto que ainda estejam em voo.
@@ -847,16 +867,30 @@ impl PreviewRenderer {
             }
         }
         self.ultima_chave = Some(key);
+        let pronto_seq = pronto.as_ref().map(|(seq, _, _, _)| *seq);
+        let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
+        if let Some((ms, true, _, _)) = amostra {
+            self.repouso.registrar_tempo_quadro(ms, f64::from(self.orcamento_nivel.ms_alvo_gpu));
+        }
         let acao_repouso = self.repouso.observar(input.now_ms, camera_movel || mudanca_chave, &config_repouso);
         let plano_repouso = acao_repouso.plano;
+        let alvo_amostras = self.repouso.alvo_amostras(&config_repouso);
+        self.gate.set_settle_limit(alvo_amostras.max(PREVIEW_SETTLE_MAX_FRAMES));
+        let concluido_parado = plano_repouso.concluido && plano_repouso.estagio != EstagioRepouso::Movendo;
         if let Some(native) = self.native.as_mut() {
-            native.last_state = Some((
-                camera_movel || mudanca_chave || plano_repouso.estagio == EstagioRepouso::Movendo,
-                plano_repouso.continuar_acumulando,
-                // Convergido: o índice segue contando por tique; o que vale é o alvo.
-                plano_repouso.amostra_indice.saturating_add(1).min(config_repouso.max_quadros),
-                config_repouso.max_quadros,
-            ));
+            let em_movimento = camera_movel || mudanca_chave || plano_repouso.estagio == EstagioRepouso::Movendo;
+            let amostras_visiveis = if em_movimento {
+                0
+            } else if concluido_parado {
+                alvo_amostras
+            } else {
+                self.repouso.amostras_acumuladas().min(alvo_amostras)
+            };
+            native.last_state = Some((em_movimento, !em_movimento && !concluido_parado, amostras_visiveis, alvo_amostras));
+            if concluido_parado {
+                native.converged = true;
+                native.last_settling = false;
+            }
         }
         if acao_repouso.saiu_do_repouso {
             self.descartar_antes_seq = self.proxima_seq;
@@ -864,9 +898,6 @@ impl PreviewRenderer {
         } else if acao_repouso.estagio_mudou {
             self.gate.rearm();
         }
-
-        let pronto_seq = pronto.as_ref().map(|(seq, _, _, _)| *seq);
-        let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
         let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
         if let (Some((_, rw, rh, pixels)), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
             if !pathtrace_mode
@@ -888,6 +919,10 @@ impl PreviewRenderer {
         }
         if let (Some(native), Some((ms, _, _, _))) = (self.native.as_mut(), amostra) {
             native.last_gpu_ms = Some(ms);
+        }
+        if concluido_parado && self.native.is_some() {
+            self.gate.settle(false);
+            return Ok(self.sink.take_ws_frame());
         }
         let amostra_movel = amostra.and_then(|(ms, em_repouso, _, _)| (!em_repouso).then_some(ms));
         let nivel_anterior = self.orcamento.nivel();
@@ -913,8 +948,9 @@ impl PreviewRenderer {
         // No modo nativo o alvo é o tamanho da janela (pode passar do teto de 1920×1080 do canal).
         let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
         let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
-        let render_scale_pct = if plano_repouso.forca_resolucao_cheia
-            || !self.adaptativa
+        let render_scale_pct = if plano_repouso.forca_resolucao_cheia {
+            plano_repouso.escala_max_pct
+        } else if !self.adaptativa
             || !quality.temporal_aa
             || matches!(quality.preview, render_core::settings::PreviewQuality::Draft)
         {
@@ -1011,12 +1047,17 @@ impl PreviewRenderer {
         // Prévia nativa: convergido (teto da escada de refino atingido) não desenha mais nada até a
         // próxima mudança (hash da cena/câmera/ajustes) ou `Expose`; a GPU fica em repouso. Nos
         // canais antigos o teto de `PREVIEW_SETTLE_MAX_FRAMES` (300 quadros) continua valendo.
-        let convergido_nativo = self.native.is_some() && plano_repouso.concluido && plano_repouso.estagio != EstagioRepouso::Movendo;
+        let concluido_agora = self.repouso.concluido(&config_repouso);
+        let convergido_nativo = self.native.is_some() && concluido_agora && plano_repouso.estagio != EstagioRepouso::Movendo;
         self.gate
-            .settle((frame.stats.settling || plano_repouso.continuar_acumulando) && !convergido_nativo);
+            .settle((frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_nativo);
         if let Some(native) = self.native.as_mut() {
             native.last_settling = frame.stats.settling && !convergido_nativo;
             native.converged = convergido_nativo;
+            if plano_repouso.em_repouso() {
+                let amostras_agora = self.repouso.amostras_acumuladas().min(alvo_amostras);
+                native.last_state = Some((false, !concluido_agora, amostras_agora, alvo_amostras));
+            }
         }
         // Os pixels só existem no próximo poll (W33c): o quadro N sai no tique seguinte.
         Ok(sink.take_ws_frame())
@@ -1103,6 +1144,66 @@ impl PreviewRenderer {
         self.failed = self.failed.saturating_add(1);
         self.gate.rearm();
     }
+}
+
+/// Converte o perfil de máquina conhecido e devolve o orçamento do nível correspondente.
+#[must_use]
+pub fn detectar_orcamento_do_adaptador(info: &GpuInfo, ram_total_mb: u32, vram_mb: Option<u32>) -> OrcamentoNivel {
+    let perfil = perfil_de_info(&info.name, &info.device_type, &info.backend, ram_total_mb, vram_mb);
+    orcamento(escolher_nivel(&perfil))
+}
+
+fn parse_meminfo_total_mb(texto: &str) -> Option<u32> {
+    let kb = texto
+        .lines()
+        .find_map(|linha| linha.strip_prefix("MemTotal:"))
+        .and_then(|resto| resto.split_whitespace().next())
+        .and_then(|num| num.parse::<u64>().ok())?;
+    u32::try_from(kb / 1_024).ok().filter(|mb| *mb > 0)
+}
+
+#[cfg(target_os = "linux")]
+fn ram_total_sistema_mb() -> u32 {
+    std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|txt| parse_meminfo_total_mb(&txt))
+        .unwrap_or(8_192)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn ram_total_sistema_mb() -> u32 {
+    8_192
+}
+
+#[cfg(target_os = "linux")]
+fn vram_dedicada_sistema_mb(info: &GpuInfo) -> Option<u32> {
+    if info.is_software {
+        return None;
+    }
+    let drm = std::fs::read_dir("/sys/class/drm").ok()?;
+    let mut max_mb: Option<u32> = None;
+    for entry in drm.flatten() {
+        let vram_path = entry.path().join("device/mem_info_vram_total");
+        if let Ok(raw) = std::fs::read_to_string(vram_path) {
+            if let Ok(bytes) = raw.trim().parse::<u64>() {
+                if let Ok(mb) = u32::try_from(bytes / (1_024 * 1_024)) {
+                    if mb > 0 {
+                        max_mb = Some(max_mb.map_or(mb, |prev| prev.max(mb)));
+                    }
+                }
+            }
+        }
+    }
+    max_mb
+}
+
+#[cfg(not(target_os = "linux"))]
+fn vram_dedicada_sistema_mb(_info: &GpuInfo) -> Option<u32> {
+    None
+}
+
+fn orcamento_do_sistema(info: &GpuInfo) -> OrcamentoNivel {
+    detectar_orcamento_do_adaptador(info, ram_total_sistema_mb(), vram_dedicada_sistema_mb(info))
 }
 
 fn to_core_settings(settings: &WireSettings) -> Result<CoreSettings, String> {
@@ -1367,5 +1468,117 @@ mod tests {
         assert_eq!(adaptive_resolution_override(None), PREVIEW_ADAPTIVE_RESOLUTION);
         assert_eq!(adaptive_resolution_override(Some("")), PREVIEW_ADAPTIVE_RESOLUTION);
         assert_eq!(adaptive_resolution_override(Some("ligado")), PREVIEW_ADAPTIVE_RESOLUTION);
+    }
+
+    #[test]
+    fn gate_aceita_teto_customizado_para_nivel_referencia() {
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
+        gate.set_settle_limit(1_024);
+        let k = key(1, 1, 1);
+        assert!(gate.admit(0, k));
+        gate.settle(true);
+        let mut count = 0_u32;
+        let mut now = 0_u64;
+        for _ in 0..1_100 {
+            now += 33;
+            if gate.admit(now, k) {
+                count += 1;
+                gate.settle(true);
+            }
+        }
+        assert_eq!(count, 1_024);
+        assert_eq!(PREVIEW_SETTLE_MAX_FRAMES, 300);
+    }
+
+    #[test]
+    fn deteccao_maquina_e_parse_meminfo_mapeiam_rx580_para_alto() {
+        let mem = "MemTotal:       16384000 kB\nMemFree:         2048000 kB\n";
+        assert_eq!(parse_meminfo_total_mb(mem), Some(16_000));
+        let rx580 = GpuInfo {
+            name: "AMD Radeon RX 580".to_owned(),
+            backend: "vulkan".to_owned(),
+            device_type: "discretegpu".to_owned(),
+            driver: "radv".to_owned(),
+            driver_info: String::new(),
+            is_software: false,
+        };
+        let orc = detectar_orcamento_do_adaptador(&rx580, 8_192, Some(8_192));
+        assert_eq!(orc.amostras_refino_max, 256);
+        assert_eq!(orc.sombras_res, 2_048);
+    }
+
+    #[test]
+    fn render_state_faz_ciclo_interativo_refinando_convergido_e_reset_monotonicamente() {
+        let cfg = RefinoConfig::default();
+        let mut repouso = RefinoRepouso::novo();
+        let mut tracker = StateTracker::default();
+        let alvo = cfg.max_quadros;
+        assert_eq!(alvo, 256);
+
+        // t=0: movimento -> Interactive 0/256.
+        let a0 = repouso.observar(0, true, &cfg);
+        assert_eq!(a0.estagio, EstagioRepouso::Movendo);
+        let m0 = RenderStateMsg {
+            mode: mode_for(true, false, false),
+            samples: 0,
+            target_samples: alvo,
+        };
+        assert_eq!(tracker.observe(0, m0).map(|m| m.mode), Some(crate::nativo::RenderMode::Interactive));
+
+        // t=250ms: entra direto em Refining, amostras avançam monotonicamente 0..256 até Converged.
+        let mut ultimo_samples = 0_u32;
+        let mut viu_refining = false;
+        let mut viu_converged = false;
+        for step in 0..=alvo {
+            let now = 250 + u64::from(step) * 16;
+            let acao = repouso.observar(now, false, &cfg);
+            if acao.plano.concluido {
+                let msg = RenderStateMsg {
+                    mode: mode_for(false, false, false),
+                    samples: alvo,
+                    target_samples: alvo,
+                };
+                if let Some(ev) = tracker.observe(now, msg) {
+                    assert_eq!(ev.mode, crate::nativo::RenderMode::Converged);
+                    assert_eq!(ev.samples, 256);
+                    assert_eq!(ev.target_samples, 256);
+                    viu_converged = true;
+                }
+                break;
+            }
+            let s = repouso.amostras_acumuladas();
+            assert!(s >= ultimo_samples);
+            ultimo_samples = s;
+            let msg = RenderStateMsg {
+                mode: mode_for(false, true, false),
+                samples: s,
+                target_samples: alvo,
+            };
+            if let Some(ev) = tracker.observe(now, msg) {
+                if ev.mode == crate::nativo::RenderMode::Refining {
+                    viu_refining = true;
+                }
+            }
+            repouso.registrar_quadro_submetido();
+        }
+        assert!(viu_refining);
+        assert!(viu_converged);
+        assert!(repouso.concluido(&cfg));
+
+        // Mexeu a câmera: volta imediatamente a Interactive (0/256).
+        let reset = repouso.observar(10_000, true, &cfg);
+        assert_eq!(reset.estagio, EstagioRepouso::Movendo);
+        let ev_reset = tracker
+            .observe(
+                10_000,
+                RenderStateMsg {
+                    mode: mode_for(true, false, false),
+                    samples: 0,
+                    target_samples: alvo,
+                },
+            )
+            .expect("volta imediata a Interactive");
+        assert_eq!(ev_reset.mode, crate::nativo::RenderMode::Interactive);
+        assert_eq!(ev_reset.samples, 0);
     }
 }

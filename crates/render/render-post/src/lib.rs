@@ -23,6 +23,7 @@ pub mod dof_cpu;
 pub mod encode_png;
 pub mod exposure;
 pub mod exposure_cpu;
+pub mod fsr1;
 pub mod grade;
 pub mod grade_cpu;
 pub mod hdr_accum;
@@ -48,6 +49,10 @@ pub use encode_png::{
     write_png_atomic_overwriting, write_png_atomic_srgb, write_png_atomic_srgb_overwriting, EncodeError,
 };
 pub use exposure::{ExposureParams, ExposurePass, ExposureReadback, EXPOSURE_SHADER};
+pub use fsr1::{
+    fsr_easu_con, fsr_rcas_con, Fsr1, FsrEasuCon, FsrRcasCon, FSR1_EASU_SHADER, FSR1_RCAS_SHADER, FSR1_SHARPNESS_DEFAULT, FSR1_SHARPNESS_MAX,
+    FSR1_SHARPNESS_MIN,
+};
 pub use local_tonemap::{LocalTonemapPass, LOCAL_TONEMAP_SHADER};
 pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, EXPOSURE_SETTLE_EV, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};
 pub use sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass, SHARPEN_SHADER};

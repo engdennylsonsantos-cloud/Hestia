@@ -110,7 +110,7 @@ export interface RenderPanelProps {
 }
 
 const OUTPUT_RESET_KEYS = ['width', 'height', 'formats', 'samples', 'alpha', 'dir'] as const;
-const SESSION_RESET_KEYS = ['preview', 'previewScale', 'temporalAA', 'maxFps'] as const;
+const SESSION_RESET_KEYS = ['preview', 'temporalAA', 'maxFps'] as const;
 const EDGES_RESET_KEYS = ['enabled', 'radiusMm'] as const;
 const IDLE_REFINEMENT_RESET_KEYS = ['enabled', 'maxLevel'] as const;
 const SHARPNESS_RESET_KEYS = ['enabled', 'strength'] as const;
@@ -134,6 +134,35 @@ const BACKEND_KEYS: Record<RenderPanelBackend, keyof Dict> = {
   absent: 'render.backend.absent',
   failed: 'render.backend.failed',
 };
+
+/** Campos alterados por seção — alimenta a confirmação do reset (`UI §7.12`). */
+export function panelChangedBySection(
+  render: RenderPanelRender,
+  session: RenderPanelSession,
+): Record<RenderPanelResetSectionId, number> {
+  return {
+    quality:
+      countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS) +
+      countChanged(render.quality.edges ?? DEFAULT_RENDER_EDGES, DEFAULT_RENDER_EDGES, EDGES_RESET_KEYS) +
+      countChanged(
+        render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT,
+        DEFAULT_RENDER_IDLE_REFINEMENT,
+        IDLE_REFINEMENT_RESET_KEYS,
+      ) +
+      ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1) +
+      countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS),
+    output:
+      countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS) + ((render.quality.aiDenoise ?? true) ? 0 : 1),
+    sun: changedInProjectSection(render, 'sun'),
+    shadows: changedInProjectSection(render, 'shadows'),
+    ground: changedInProjectSection(render, 'ground'),
+    camera: changedInProjectSection(render, 'camera'),
+    image: changedInProjectSection(render, 'image'),
+    atmosphere: changedInProjectSection(render, 'atmosphere'),
+    lighting: changedInProjectSection(render, 'lighting'),
+    textures: changedInProjectSection(render, 'textures'),
+  };
+}
 
 /** Motivo que bloqueia os controles de edição/captura do painel, ou `null`. */
 export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean): string | null {
@@ -183,28 +212,7 @@ export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): R
   );
   useEffect(() => () => scheduler.cancel(), [scheduler]);
 
-  const changedBySection: Record<RenderPanelResetSectionId, number> = {
-    quality:
-      countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS) +
-      countChanged(render.quality.edges ?? DEFAULT_RENDER_EDGES, DEFAULT_RENDER_EDGES, EDGES_RESET_KEYS) +
-      countChanged(
-        render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT,
-        DEFAULT_RENDER_IDLE_REFINEMENT,
-        IDLE_REFINEMENT_RESET_KEYS,
-      ) +
-      ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1) +
-      countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS) +
-      ((render.quality.aiDenoise ?? true) ? 0 : 1),
-    output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
-    sun: changedInProjectSection(render, 'sun'),
-    shadows: changedInProjectSection(render, 'shadows'),
-    ground: changedInProjectSection(render, 'ground'),
-    camera: changedInProjectSection(render, 'camera'),
-    image: changedInProjectSection(render, 'image'),
-    atmosphere: changedInProjectSection(render, 'atmosphere'),
-    lighting: changedInProjectSection(render, 'lighting'),
-    textures: changedInProjectSection(render, 'textures'),
-  };
+  const changedBySection = panelChangedBySection(render, session);
 
   const changedTotal = Object.values(changedBySection).reduce((sum, value) => sum + value, 0);
   const changedInActiveTab = tabSpec.resetSections.reduce((sum, s) => sum + changedBySection[s], 0);

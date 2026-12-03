@@ -8,10 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PROJECT_RENDER_QUALITY,
-  DEFAULT_RENDER_EDGES,
-  DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
-  DEFAULT_RENDER_SHARPNESS,
   RENDER_DESKTOP_LIMITS,
 } from '@hestia/model';
 import { t, useI18n, type Dict } from './i18n.ts';
@@ -24,7 +21,6 @@ import {
   useOptionalComponents,
 } from './optionalComponents.ts';
 import { OptionalComponentsDialog } from '../ui/dialogs/OptionalComponentsDialog.tsx';
-import { DEFAULT_PANEL_SESSION, QualitySection } from '../ui/render/panel/QualitySection.tsx';
 import { OutputSection } from '../ui/render/panel/OutputSection.tsx';
 
 const LANGS: readonly Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
@@ -214,55 +210,37 @@ describe('UI do diálogo e do painel Render para remoção de ruído com IA', ()
     expect(installed).toContain('v2.3.3');
   });
 
-  it('QualitySection e OutputSection expõem toggle de IA e dica instalável com type="button"', () => {
-    const qNotInstalled = renderToStaticMarkup(
-      createElement(QualitySection, {
-        session: { ...DEFAULT_PANEL_SESSION },
-        advanced: true,
-        edges: { ...DEFAULT_RENDER_EDGES },
-        idleRefinement: { ...DEFAULT_RENDER_IDLE_REFINEMENT },
-        sharpness: { ...DEFAULT_RENDER_SHARPNESS },
-        aiDenoise: true,
-        aiDenoiseInstalled: false,
-        onOpenOptionalComponents: vi.fn(),
-        onChange: vi.fn(),
-        onCommit: vi.fn(),
-      }),
-    );
-    expect(qNotInstalled).toContain('id="rp-ai-denoise"');
-    expect(qNotInstalled).toContain('id="rp-ai-denoise-install"');
-    expect(qNotInstalled).not.toMatch(/<button(?![^>]*type="button")/);
-
-    const qInstalled = renderToStaticMarkup(
-      createElement(QualitySection, {
-        session: { ...DEFAULT_PANEL_SESSION },
-        advanced: false,
-        edges: { ...DEFAULT_RENDER_EDGES },
-        idleRefinement: { ...DEFAULT_RENDER_IDLE_REFINEMENT },
-        sharpness: { ...DEFAULT_RENDER_SHARPNESS },
-        aiDenoise: true,
-        aiDenoiseInstalled: true,
-        onOpenOptionalComponents: vi.fn(),
-        onChange: vi.fn(),
-        onCommit: vi.fn(),
-      }),
-    );
-    expect(qInstalled).toContain('id="rp-ai-denoise"');
-    expect(qInstalled).not.toContain('id="rp-ai-denoise-install"');
-
-    const outMissing = renderToStaticMarkup(
+  it('OutputSection expõe o toggle de IA e a dica instalável com type="button" (r13/FP-17)', () => {
+    const outNotInstalled = renderToStaticMarkup(
       createElement(OutputSection, {
         output: { ...DEFAULT_RENDER_OUTPUT },
         capture: DEFAULT_PROJECT_RENDER_QUALITY.capture,
         capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
         advanced: true,
+        aiDenoise: true,
         aiDenoiseInstalled: false,
         onOpenOptionalComponents: vi.fn(),
         onCommit: vi.fn(),
       }),
     );
-    expect(outMissing).toContain('id="rp-output-ai-denoise-install"');
-    expect(outMissing).not.toMatch(/<button(?![^>]*type="button")/);
+    expect(outNotInstalled).toContain('id="rp-ai-denoise"');
+    expect(outNotInstalled).toContain('id="rp-output-ai-denoise-install"');
+    expect(outNotInstalled).not.toMatch(/<button(?![^>]*type="button")/);
+
+    const outInstalled = renderToStaticMarkup(
+      createElement(OutputSection, {
+        output: { ...DEFAULT_RENDER_OUTPUT },
+        capture: DEFAULT_PROJECT_RENDER_QUALITY.capture,
+        capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
+        advanced: false,
+        aiDenoise: true,
+        aiDenoiseInstalled: true,
+        onOpenOptionalComponents: vi.fn(),
+        onCommit: vi.fn(),
+      }),
+    );
+    expect(outInstalled).toContain('id="rp-ai-denoise"');
+    expect(outInstalled).not.toContain('id="rp-output-ai-denoise-install"');
   });
 
   it('cobre todas as novas chaves nos 7 idiomas com placeholders compatíveis', () => {

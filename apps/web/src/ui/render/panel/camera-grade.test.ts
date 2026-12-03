@@ -104,21 +104,37 @@ describe('W52 — seletor de modo de exposição', () => {
   });
 });
 
-describe('W16b — seção Câmera ativa bloom e temperatura', () => {
-  it('Avançado mostra os três campos habilitados, com reset próprio', () => {
+describe('W16b — seção Câmera ativa bloom e mantém temperatura/vinheta só em Imagem (r13/FP-15)', () => {
+  it('Avançado mostra bloom habilitado, com reset próprio', () => {
     const markup = markupOf(true);
-    for (const id of ['rp-grade-bloom', 'rp-grade-temperature', 'rp-grade-temperature-strength']) {
-      expect(markup).toContain(`data-field="${id}"`);
-      expect(markup).not.toMatch(new RegExp(`id="${id}"[^>]*disabled`));
-    }
+    expect(markup).toContain('data-field="rp-grade-bloom"');
+    expect(markup).not.toMatch(/id="rp-grade-bloom"[^>]*disabled/);
     expect(markup).toContain('aria-label="Restaurar Bloom"');
-    expect(markup).toContain('aria-label="Restaurar Temperatura de cor"');
     expect(markup).toContain('<span class="rp-scope">projeto</span>');
+  });
+
+  it('Câmera não repete temperatura, intensidade nem vinheta', () => {
+    const markup = markupOf(true);
+    for (const id of ['rp-grade-temperature', 'rp-grade-temperature-strength', 'rp-grade-vignette']) {
+      expect(markup).not.toContain(`data-field="${id}"`);
+      expect(markup).not.toContain(`id="${id}"`);
+    }
+  });
+
+  it('o reset da aba Qualidade e Imagem restaura temperatura, intensidade e vinheta pelos valores literais', () => {
+    expect(sectionResetPatch('camera')).toEqual({
+      atmosphere: {
+        exposure: { auto: true, mode: 'auto', ev: 0 },
+        grade: { saturation: 1, vignette: 0, bloom: 0.1, colorTemperature: 6500, colorTemperatureStrength: 0 },
+      },
+      lens: { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 },
+    });
   });
 
   it('Básico não revela os campos de grade', () => {
     const markup = markupOf(false);
     expect(markup).not.toContain('rp-grade-bloom');
     expect(markup).not.toContain('rp-grade-temperature');
+    expect(markup).not.toContain('rp-grade-vignette');
   });
 });

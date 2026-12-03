@@ -2,7 +2,8 @@
  * Seção Sol e localização do painel Render (W10a; `UI §7.4`).
  *
  * Grava em `Project.render.atmosphere` (`timeOfDay`, `date`, `timeZone`, `latitude`, `longitude`,
- * `trueNorthOffset` e `sun.intensity`) por um patch único; nada aqui fala com sessão ou rede. O local
+ * `trueNorthOffset`) por um patch único; nada aqui fala com sessão ou rede. A intensidade do sol
+ * (`sun.intensity`) permanece no modelo/Iluminação, não neste painel (r13/FP-16). O local
  * fica no projeto, então reabrir o arquivo devolve o mesmo sol. A leitura “Elevação/azimute” e a janela
  * “Nascer/Pôr” vêm de `sunPosition.ts` (puro e determinístico). O estudo solar percorre o dia em ~10 s
  * e envia no máximo 10 atualizações por segundo pelo caminho normal (`onCommit`), parando ao fechar a
@@ -12,7 +13,6 @@
 import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_ATMOSPHERE,
-  DEFAULT_RENDER_SUN,
   LOCALIZACAO_PADRAO_FUSO_3,
   type ProjectRender,
   type RenderAtmosphere,
@@ -348,23 +348,6 @@ export const SunSection = memo(function SunSection({ atmosphere, disabled, disab
         onPreview={(trueNorthOffset) => onPreview?.(sunPatch({ trueNorthOffset }))}
         onReset={() =>
           onCommit(sunPatch({ trueNorthOffset: DEFAULT_RENDER_ATMOSPHERE.trueNorthOffset }), 'render.undo.resetSunNorth')
-        }
-      />
-      <DecimalField
-        id="rp-sun-intensity"
-        label={tr('render.sun.intensity')}
-        scope="project"
-        value={atmosphere.sun.intensity}
-        min={SUN_LIMITS.intensityMin}
-        max={SUN_LIMITS.intensityMax}
-        step={SUN_LIMITS.intensityStep}
-        hint={tr('render.sun.intensity.hint')}
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onCommit={(intensity) => onCommit(sunPatch({ sun: { intensity } }), 'render.undo.sunIntensity')}
-        onPreview={(intensity) => onPreview?.(sunPatch({ sun: { intensity } }))}
-        onReset={() =>
-          onCommit(sunPatch({ sun: { intensity: DEFAULT_RENDER_SUN.intensity } }), 'render.undo.resetSunIntensity')
         }
       />
 

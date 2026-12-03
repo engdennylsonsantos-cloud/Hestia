@@ -276,7 +276,7 @@ describe('W34 — markup do campo e das seções', () => {
       'rp-ground-roughness',
       'rp-sky-cloud-density',
       'rp-sky-fog-density',
-      'rp-sun-intensity',
+      'rp-sky-volumetric-intensity',
     ]) {
       expect(markup).toContain(`id="${id}-range"`);
     }

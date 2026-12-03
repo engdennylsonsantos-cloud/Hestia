@@ -3,7 +3,7 @@
  *
  * Grava em `Project.render.shadows` por um patch único (`onProject`); não fala com a sessão. Com
  * `enabled` falso, qualidade e nitidez ficam desabilitadas com o motivo "Sombras desligadas" — sem
- * esconder o campo. A sombra das nuvens é da atmosfera física (F3) e aparece desabilitada com selo.
+ * esconder o campo.
  */
 
 import { memo, type ReactElement } from 'react';
@@ -96,16 +96,6 @@ export const ShadowsSection = memo(function ShadowsSection({ shadows, advanced, 
             onCommit={(sharpness) => onCommit(shadowsPatch({ sharpness }), 'render.undo.shadowSharpness')}
             onPreview={(sharpness) => onPreview?.(shadowsPatch({ sharpness }))}
             onReset={() => onCommit(shadowsPatch({ sharpness: DEFAULT_RENDER_SHADOWS.sharpness }), 'render.undo.resetShadowSharpness')}
-          />
-          <ToggleField
-            id="rp-cloud-shadow"
-            label={tr('render.shadows.cloud')}
-            scope="project"
-            phase="F3"
-            checked={shadows.cloudShadow}
-            disabled
-            disabledReason={tr('render.shadows.cloud.reason')}
-            onCommit={() => undefined}
           />
         </>
       ) : null}

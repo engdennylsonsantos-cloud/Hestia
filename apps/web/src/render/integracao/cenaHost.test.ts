@@ -34,7 +34,7 @@ describe('cena/settings do projeto para a sessão de render', () => {
   });
 
   it('projeta settings estritos com a qualidade de sessão do painel', () => {
-    const settings = montarSettingsDoProjeto(projeto(), { preview: 'draft', previewScale: 100, temporalAA: false, maxFps: 30 });
+    const settings = montarSettingsDoProjeto(projeto(), { preview: 'draft', temporalAA: false, maxFps: 30 });
     expect(settings.version).toBe(1);
     expect(settings.quality.preview).toBe('draft');
     expect(settings.quality.temporalAA).toBe(false);
@@ -47,7 +47,7 @@ describe('cena/settings do projeto para a sessão de render', () => {
     const antes = JSON.stringify(p);
     const settings = montarSettingsComPatch(
       p,
-      { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
+      { preview: 'balanced', temporalAA: true, maxFps: 60 },
       { atmosphere: { clouds: { density: 0.85 } } },
     );
     expect(settings.atmosphere.clouds.density).toBe(0.85);

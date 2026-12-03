@@ -139,7 +139,7 @@ describe('W10a — reset e contagem de campos alterados', () => {
 });
 
 describe('W10a — markup da seção', () => {
-  it('mostra os sete campos, o deslizador, a leitura e o estudo solar', () => {
+  it('mostra os campos, o deslizador, a leitura e o estudo solar (sem a intensidade do sol)', () => {
     const chunk = sectionOf(html(), 'sun');
     expect(chunk).toContain('Sol e localização');
     for (const id of [
@@ -150,10 +150,10 @@ describe('W10a — markup da seção', () => {
       'rp-sun-latitude',
       'rp-sun-longitude',
       'rp-sun-north',
-      'rp-sun-intensity',
     ]) {
       expect(chunk).toContain(`id="${id}"`);
     }
+    expect(chunk).not.toContain('rp-sun-intensity');
     expect(chunk).toMatch(/id="rp-sun-hour-slider"[^>]*type="range"/);
     expect(chunk).toContain('min="0"');
     expect(chunk).toContain('max="24"');

@@ -224,12 +224,11 @@ export function FormatsField({ id, label, formats, options, error, disabled, dis
 }
 
 /** Linha desabilitada de um recurso de outra fase (`T-V1-051`): cadeado, motivo e `aria-disabled`. */
-export function DisabledRow({ id, label, phase, reason }: { id: string; label: string; phase?: string; reason: string }): ReactElement {
+export function DisabledRow({ id, label, reason }: { id: string; label: string; reason: string }): ReactElement {
   return (
     <div className="rp-field is-disabled" data-field={id} aria-disabled="true" title={reason}>
       <div className="rp-field-head">
         <span className="rp-label">{label}</span>
-        {phase ? <span className="rp-phase">{phase}</span> : null}
         <span className="rp-lock" aria-hidden="true">
           🔒
         </span>

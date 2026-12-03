@@ -32,9 +32,7 @@ const NOVAS = CHAVES.filter((key) => key.startsWith('render.'));
 /** Valores formados só por termos técnicos / formato numérico: iguais ao PT por definição. */
 const INVARIANTES: ReadonlySet<string> = new Set([
   'Ultra',
-  'JPEG — v2.',
   'Bloom',
-  'Lens flare — F7.',
   'EV {v}',
   '{width}×{height} · {aspect} · {preset} · {formats} · {samples} · {mp} MP',
   '2K (2048 px)',
@@ -42,6 +40,11 @@ const INVARIANTES: ReadonlySet<string> = new Set([
   '8K (8192 px)',
   'AgX',
   '{curve} · {look} · HDR {hdr}',
+  '{n} fps',
+  '{n} ms',
+  'GPU {n} ms',
+  '{n}%',
+  '{n} %',
 ]);
 
 /** Cognatos aprovados (`lang/chave`): o idioma usa naturalmente a mesma palavra que o pt. */
@@ -161,7 +164,7 @@ describe('área render — contratos literais lidos pelos testes do painel', () 
     expect(t('pt', 'render.shadows.off')).toBe('Sombras desligadas');
     expect(t('pt', 'render.ground.project.note')).toBe('Sem terreno no projeto, cai no plano neutro');
     expect(t('pt', 'render.camera.ev')).toBe('Compensação (EV)');
-    expect(t('pt', 'render.future.textures.reason')).toBe('Texturas e materiais — F2: PBR e overrides entram na fase 2.');
+    expect(t('pt', 'render.future.textures.title')).toBe('Texturas e materiais');
     expect(t('pt', 'render.reset.all.confirm')).toBe('Restaurar todos os settings do render? Esta ação pode ser desfeita com um “Desfazer”.');
     expect(t('pt', 'render.hud.shortcuts')).toBe('1/2: modo · F: enquadrar · Home: repor · ?: atalhos');
   });

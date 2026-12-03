@@ -136,6 +136,25 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     ...over,
   });
 
+  it('FP-17: remoção de ruído com IA vive na Saída; Camadas/JPEG mortos saíram', () => {
+    const markup = renderToStaticMarkup(
+      createElement(OutputSection, {
+        output: { ...DEFAULT_RENDER_OUTPUT },
+        capture: 'capture',
+        capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
+        advanced: true,
+        aiDenoise: true,
+        aiDenoiseInstalled: true,
+        onOpenOptionalComponents: vi.fn(),
+        onCommit: vi.fn(),
+      }),
+    );
+    expect(markup).toContain('id="rp-ai-denoise"');
+    expect(markup).toMatch(/id="rp-ai-denoise"[^>]*checked/);
+    expect(markup).not.toContain('data-field="rp-layers"');
+    expect(markup).not.toContain('data-field="rp-jpeg"');
+  });
+
   it('o painel desabilita EXR e a pasta sem anunciá-los, e mostra o campo livre de amostras', () => {
     const markup = renderToStaticMarkup(createElement(RenderPanel, props()));
     expect(markup).toContain('EXR — F4: formato ainda não produzido nesta fase.');

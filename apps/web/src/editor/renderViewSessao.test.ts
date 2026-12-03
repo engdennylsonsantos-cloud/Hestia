@@ -34,7 +34,7 @@ const CAMERA: RenderCamera = {
 const casca = (): CascaRenderSalva => ({
   navMode: 'fly',
   panel: { advanced: true, openSections: ['quality', 'output', 'camera'], width: 360 },
-  panelSession: { preview: 'high', previewScale: 75, temporalAA: false, maxFps: 30 },
+  panelSession: { preview: 'high', temporalAA: false, maxFps: 30 },
   camera: CAMERA,
 });
 
@@ -47,6 +47,19 @@ describe('casca Render na sessão da aba', () => {
     (globalThis as { sessionStorage?: Storage }).sessionStorage = new StorageFalso() as unknown as Storage;
     guardarCascaRender(casca());
     expect(lerCascaRender()).toEqual(casca());
+  });
+
+  it('sessão antiga com `previewScale` ainda é lida e a chave removida é ignorada', () => {
+    const storage = new StorageFalso();
+    (globalThis as { sessionStorage?: Storage }).sessionStorage = storage as unknown as Storage;
+    const antiga = {
+      ...casca(),
+      panelSession: { ...casca().panelSession, previewScale: 75 },
+    };
+    storage.setItem('hestia.render.casca', JSON.stringify(antiga));
+    const lida = lerCascaRender();
+    expect(lida?.panelSession).toEqual({ preview: 'high', temporalAA: false, maxFps: 30 });
+    expect(lida?.panelSession).not.toHaveProperty('previewScale');
   });
 
   it('valor estragado não restaura nada (sessão corrompida não trava a abertura)', () => {

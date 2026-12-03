@@ -1,10 +1,10 @@
 /**
  * Seção Câmera e exposição do painel Render (F2.7/W20e; `UI §7.9`).
  *
- * Só entra o que o renderer já entende: exposição automática, compensação em EV, saturação, vinheta,
- * bloom, temperatura de cor (kelvin + força) e a lente de pós (DOF: liga/desliga, distância de foco
- * e abertura; motion blur), gravando em `Project.render.atmosphere.exposure/grade` e
- * `Project.render.lens`. FOV, lens flare e aberração cromática continuam desabilitados (F7).
+ * Só entra o que o renderer já entende: exposição automática, compensação em EV, saturação, bloom,
+ * a lente de pós (DOF: liga/desliga, distância de foco e abertura; motion blur), gravando em
+ * `Project.render.atmosphere.exposure/grade` e `Project.render.lens`. Temperatura de cor, intensidade
+ * e vinheta vivem só na seção Imagem (r13/FP-15).
  */
 
 import { memo, type ReactElement } from 'react';
@@ -20,7 +20,7 @@ import {
 } from '@hestia/model';
 import { fmtNum, t, useI18n, useT } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
-import { DisabledRow, SelectField, ToggleField } from './fields.tsx';
+import { SelectField, ToggleField } from './fields.tsx';
 import { GRADE_LIMITS, LENS_LIMITS } from './limits.ts';
 import { atmospherePatch, lensPatch } from './projectSettings.ts';
 
@@ -112,20 +112,6 @@ export const CameraSection = memo(function CameraSection({ atmosphere, lens, adv
             onReset={() => onCommit(atmospherePatch({ grade: { saturation: DEFAULT_RENDER_GRADE.saturation } }), 'render.undo.resetSaturation')}
           />
           <DecimalField
-            id="rp-grade-vignette"
-            label={tr('render.camera.vignette')}
-            scope="project"
-            value={grade.vignette}
-            min={0}
-            max={1}
-            step={0.05}
-            disabled={disabled}
-            disabledReason={disabledReason}
-            onCommit={(vignette) => onCommit(atmospherePatch({ grade: { vignette } }), 'render.undo.vignette')}
-            onPreview={(vignette) => onPreview?.(atmospherePatch({ grade: { vignette } }))}
-            onReset={() => onCommit(atmospherePatch({ grade: { vignette: DEFAULT_RENDER_GRADE.vignette } }), 'render.undo.resetVignette')}
-          />
-          <DecimalField
             id="rp-grade-bloom"
             label={tr('render.camera.bloom')}
             scope="project"
@@ -139,49 +125,6 @@ export const CameraSection = memo(function CameraSection({ atmosphere, lens, adv
             onPreview={(bloom) => onPreview?.(atmospherePatch({ grade: { bloom } }))}
             onReset={() => onCommit(atmospherePatch({ grade: { bloom: DEFAULT_RENDER_GRADE.bloom } }), 'render.undo.resetBloom')}
           />
-          <DecimalField
-            id="rp-grade-temperature"
-            label={tr('render.camera.temperature.label')}
-            scope="project"
-            value={grade.colorTemperature}
-            min={GRADE_LIMITS.temperatureMin}
-            max={GRADE_LIMITS.temperatureMax}
-            step={GRADE_LIMITS.temperatureStep}
-            unit="K"
-            disabled={disabled}
-            disabledReason={disabledReason}
-            onCommit={(colorTemperature) => onCommit(atmospherePatch({ grade: { colorTemperature } }), 'render.undo.temperature')}
-            onPreview={(colorTemperature) => onPreview?.(atmospherePatch({ grade: { colorTemperature } }))}
-            onReset={() =>
-              onCommit(atmospherePatch({ grade: { colorTemperature: DEFAULT_RENDER_GRADE.colorTemperature } }), 'render.undo.resetTemperature')
-            }
-          />
-          <DecimalField
-            id="rp-grade-temperature-strength"
-            label={tr('render.camera.temperature.strength')}
-            scope="project"
-            value={grade.colorTemperatureStrength}
-            min={GRADE_LIMITS.temperatureStrengthMin}
-            max={GRADE_LIMITS.temperatureStrengthMax}
-            step={GRADE_LIMITS.temperatureStrengthStep}
-            disabled={disabled}
-            disabledReason={disabledReason}
-            onCommit={(colorTemperatureStrength) =>
-              onCommit(atmospherePatch({ grade: { colorTemperatureStrength } }), 'render.undo.temperatureStrength')
-            }
-            onPreview={(colorTemperatureStrength) =>
-              onPreview?.(atmospherePatch({ grade: { colorTemperatureStrength } }))
-            }
-            onReset={() =>
-              onCommit(
-                atmospherePatch({ grade: { colorTemperatureStrength: DEFAULT_RENDER_GRADE.colorTemperatureStrength } }),
-                'render.undo.resetTemperatureStrength',
-              )
-            }
-          />
-          <DisabledRow id="rp-fov" label={tr('render.camera.fov.label')} phase="F7" reason={tr('render.camera.fov.reason')} />
-          <DisabledRow id="rp-lens-flare" label="Lens flare" phase="F7" reason={tr('render.camera.flare.reason')} />
-          <DisabledRow id="rp-chromatic-aberration" label={tr('render.camera.chromatic.label')} phase="F7" reason={tr('render.camera.chromatic.reason')} />
           <ToggleField
             id="rp-dof-enabled"
             label={tr('render.camera.dof.label')}

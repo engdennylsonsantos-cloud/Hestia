@@ -102,15 +102,17 @@ describe('estrutura e fases do painel em abas', () => {
     expect(out).toContain('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
   });
 
-  it('Avançado revela escala, TAA, maxFps, alpha e as linhas de F6 sem quebrar Básico', () => {
+  it('Avançado revela TAA, maxFps, alpha e mantém o Básico sem controles mortos', () => {
     const basico = html();
     expect(basico).not.toContain('id="rp-max-fps"');
+    expect(basico).not.toContain('id="rp-preview-scale"');
     expect(basico).not.toContain('data-section="camera"');
 
     const avancadoQ = html({ ui: { advanced: true, activeTab: 'quality', openSections: [] } });
     expect(avancadoQ).toContain('id="rp-max-fps"');
-    expect(avancadoQ).toContain('data-field="rp-rt-gi"');
-    expect(avancadoQ).toContain('Qualidade alta (F6)');
+    expect(avancadoQ).not.toContain('id="rp-preview-scale"');
+    expect(avancadoQ).not.toContain('data-field="rp-rt-gi"');
+    expect(avancadoQ).not.toContain('Ray tracing / GI');
     expect(avancadoQ).toContain('aria-pressed="true"');
     expect(avancadoQ).toContain('data-section="camera"');
 
@@ -118,6 +120,8 @@ describe('estrutura e fases do painel em abas', () => {
     expect(basicoOut).not.toContain('id="rp-alpha"');
     const avancadoOut = html({ ui: { advanced: true, activeTab: 'output', openSections: [] } });
     expect(avancadoOut).toContain('id="rp-alpha"');
+    expect(avancadoOut).not.toContain('data-field="rp-layers"');
+    expect(avancadoOut).not.toContain('data-field="rp-jpeg"');
   });
 });
 

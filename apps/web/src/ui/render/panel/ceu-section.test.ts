@@ -66,7 +66,7 @@ const sectionOf = (markup: string, id: string): string => {
   return markup.slice(start, next < 0 ? undefined : next);
 };
 
-/** Os 18 campos da seção, na ordem de renderização. */
+/** Os 15 campos visíveis da seção, na ordem de renderização (lua/estrelas ocultos, r13/FP-18). */
 const CAMPOS = [
   'rp-sky-cloud-auto',
   'rp-sky-cloud-density',
@@ -81,9 +81,6 @@ const CAMPOS = [
   'rp-sky-fog-density',
   'rp-sky-fog-height',
   'rp-sky-fog-steps',
-  'rp-sky-moon-intensity',
-  'rp-sky-moon-size',
-  'rp-sky-star-brightness',
   'rp-sky-volumetric-enabled',
   'rp-sky-volumetric-intensity',
 ] as const;
@@ -264,14 +261,18 @@ describe('W20b — markup da seção', () => {
       expect(chunk).toContain(`id="${id}-detalhe"`);
     }
     const blocos = chunk.split('data-field="').slice(1);
-    expect(blocos).toHaveLength(18);
+    expect(blocos).toHaveLength(15);
     for (const bloco of blocos) {
       expect(bloco).toContain('class="rp-reset"');
       expect(bloco).toContain('class="rp-hint"');
     }
-    for (const grupo of ['clouds', 'wind', 'fog', 'night', 'volumetric']) {
+    for (const grupo of ['clouds', 'wind', 'fog', 'volumetric']) {
       expect(chunk).toContain(`data-group="${grupo}"`);
     }
+    for (const id of ['rp-sky-moon-intensity', 'rp-sky-moon-size', 'rp-sky-star-brightness']) {
+      expect(chunk).not.toContain(id);
+    }
+    expect(chunk).not.toContain('data-group="night"');
   });
 
   it('W59 — Raios de sol: interruptor e deslizador com dica; com o efeito desligado o deslizador fica desabilitado', () => {
@@ -317,10 +318,8 @@ describe('W20b — markup da seção', () => {
   it('faixas aparecem no markup e cada campo tem restaurar próprio', () => {
     const chunk = sectionOf(html(), 'atmosphere');
     expect(chunk).toMatch(/id="rp-sky-cloud-base-height"[^>]*value="1200"/);
-    expect(chunk).toMatch(/id="rp-sky-star-brightness"[^>]*value="1"/);
     expect(chunk).toContain('aria-label="Restaurar Altura da base"');
     expect(chunk).toContain('aria-label="Restaurar Direção do vento"');
-    expect(chunk).toContain('aria-label="Restaurar Tamanho da lua"');
     expect(chunk).toContain('<span class="rp-unit">m</span>');
     expect(chunk).toContain('<span class="rp-unit">°</span>');
     expect(chunk).toContain('<span class="rp-scope">projeto</span>');
@@ -331,7 +330,7 @@ describe('W20b — markup da seção', () => {
     for (const id of ['rp-sky-cloud-base-height', 'rp-sky-cloud-offset-x', 'rp-sky-fog-density', 'rp-sky-fog-steps']) {
       expect(basico).not.toContain(id);
     }
-    for (const id of ['rp-sky-cloud-density', 'rp-sky-wind-direction', 'rp-sky-moon-size']) {
+    for (const id of ['rp-sky-cloud-density', 'rp-sky-wind-direction']) {
       expect(basico).toContain(id);
     }
     const avancado = sectionOf(html(), 'atmosphere');
@@ -343,7 +342,7 @@ describe('W20b — markup da seção', () => {
   it('readOnly desabilita os campos com motivo e não desenha restaurar', () => {
     const markup = html({ readOnly: true });
     const chunk = sectionOf(markup, 'atmosphere');
-    for (const id of ['rp-sky-cloud-density', 'rp-sky-wind-strength', 'rp-sky-fog-steps', 'rp-sky-moon-intensity']) {
+    for (const id of ['rp-sky-cloud-density', 'rp-sky-wind-strength', 'rp-sky-fog-steps']) {
       expect(chunk).toMatch(new RegExp(`id="${id}"[^>]*disabled`));
     }
     expect(chunk).not.toContain('aria-label="Restaurar Cobertura de nuvens"');

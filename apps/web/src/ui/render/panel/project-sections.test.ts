@@ -107,8 +107,6 @@ describe('F2.7 — desabilitação com motivo', () => {
     expect(chunk).toMatch(/id="rp-shadow-quality"[^>]*disabled/);
     expect(chunk).toMatch(/id="rp-shadow-sharpness"[^>]*disabled/);
     expect(chunk).toContain('Sombras desligadas');
-    expect(chunk).toMatch(/id="rp-cloud-shadow"[^>]*disabled/);
-    expect(chunk).toContain('Sombra de nuvem entra com a atmosfera física (F3)');
   });
 
   it('cor do piso só vale com o plano neutro; no modo projeto mostra a nota', () => {
@@ -135,12 +133,10 @@ describe('F2.7 — desabilitação com motivo', () => {
     expect(chunk).toContain('Compensação (EV)');
   });
 
-  it('bloom, temperatura, DOF e motion blur ficam ativos; lente, aberração e FOV seguem com selo F7', () => {
+  it('bloom, DOF e motion blur ficam ativos; temperatura e vinheta vivem só em Imagem (r13/FP-15)', () => {
     const chunk = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'quality' } }), 'camera');
     for (const field of [
       'rp-grade-bloom',
-      'rp-grade-temperature',
-      'rp-grade-temperature-strength',
       'rp-dof-enabled',
       'rp-dof-focus',
       'rp-dof-aperture',
@@ -149,13 +145,12 @@ describe('F2.7 — desabilitação com motivo', () => {
       expect(chunk).toContain(`data-field="${field}"`);
       expect(chunk).not.toMatch(new RegExp(`id="${field}"[^>]*disabled`));
     }
-    for (const field of ['rp-lens-flare', 'rp-chromatic-aberration', 'rp-fov']) {
-      expect(chunk).toContain(`data-field="${field}"`);
+    for (const field of ['rp-grade-temperature', 'rp-grade-temperature-strength', 'rp-grade-vignette', 'rp-fov', 'rp-lens-flare', 'rp-chromatic-aberration']) {
+      expect(chunk).not.toContain(`data-field="${field}"`);
     }
     expect(chunk).not.toContain('Bloom — F7.');
     expect(chunk).not.toContain('Temperatura de cor — F7.');
     expect(chunk).not.toContain('Profundidade de campo — F7.');
-    expect(chunk).toContain('Lens flare — F7.');
   });
 
   it('readOnly desabilita os campos das abas de cena/céu e câmera', () => {

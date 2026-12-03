@@ -17,7 +17,10 @@ const MAX_SPHERE_BYTES: usize = 2 * 1024 * 1024;
 
 #[must_use]
 pub fn valid_sphere_hash(hash: &str) -> bool {
-    (8..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit() || b == b'_' || b == b'-')
+    (8..=64).contains(&hash.len())
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() || b == b'_' || b == b'-')
 }
 
 #[must_use]
@@ -38,16 +41,21 @@ pub fn sphere_file_path(dir: &Path, hash: &str, size: u32) -> Result<PathBuf, St
 pub fn read_sphere_base64(dir: &Path, hash: &str, size: u32) -> Result<Option<String>, String> {
     let path = sphere_file_path(dir, hash, size)?;
     match std::fs::read(&path) {
-        Ok(bytes) if bytes.len() <= MAX_SPHERE_BYTES => {
-            Ok(Some(base64::engine::general_purpose::STANDARD.encode(bytes)))
-        }
+        Ok(bytes) if bytes.len() <= MAX_SPHERE_BYTES => Ok(Some(
+            base64::engine::general_purpose::STANDARD.encode(bytes),
+        )),
         Ok(_) => Err("esfera em cache excede o limite".to_owned()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(format!("falha ao ler cache de esfera: {err}")),
     }
 }
 
-pub fn write_sphere_base64(dir: &Path, hash: &str, size: u32, data_base64: &str) -> Result<bool, String> {
+pub fn write_sphere_base64(
+    dir: &Path,
+    hash: &str,
+    size: u32,
+    data_base64: &str,
+) -> Result<bool, String> {
     let path = sphere_file_path(dir, hash, size)?;
     let clean = data_base64
         .strip_prefix("data:image/png;base64,")
@@ -74,7 +82,11 @@ fn cache_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn render_sphere_cache_get(app: tauri::AppHandle, hash: String, size: u32) -> Result<Option<String>, String> {
+pub fn render_sphere_cache_get(
+    app: tauri::AppHandle,
+    hash: String,
+    size: u32,
+) -> Result<Option<String>, String> {
     let dir = cache_dir(&app)?;
     read_sphere_base64(&dir, &hash, size)
 }
@@ -96,7 +108,8 @@ mod tests {
 
     #[test]
     fn roundtrip_e_validacao_cache_esfera() {
-        let dir = std::env::temp_dir().join(format!("hestia_tauri_sphere_cache_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("hestia_tauri_sphere_cache_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert!(sphere_file_path(&dir, "../evil", 96).is_err());
         assert!(sphere_file_path(&dir, "0123abcd", 128).is_err());

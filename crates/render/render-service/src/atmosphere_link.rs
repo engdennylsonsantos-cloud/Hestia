@@ -2183,8 +2183,7 @@ impl AtmosphereLink {
         let l_avg_raster = (0.35 * (sky_summary.zenith[0] + sky_summary.zenith[1] + sky_summary.zenith[2])
             + 0.65 * (sky_summary.horizon[0] + sky_summary.horizon[1] + sky_summary.horizon[2]))
             / 3.0;
-        let sky_flux_cd_m2 = (2.0 * std::f32::consts::PI * l_avg_raster * settings.sky_intensity())
-            / SKY_RADIANCE_TO_WORKING;
+        let sky_flux_cd_m2 = (2.0 * std::f32::consts::PI * l_avg_raster * settings.sky_intensity()) / SKY_RADIANCE_TO_WORKING;
         let mut frame = FogUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, sun, sun_irradiance);
         frame.fog[3] = 1.0;
         frame.sun_dir[3] = FOG_BLENDER_ANISOTROPY;

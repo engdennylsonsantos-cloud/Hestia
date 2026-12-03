@@ -5,7 +5,7 @@
 //! 2. Caminho escolhido pelo usuario (`<app_config_dir>/blender-render-config.json`);
 //! 3. Executavel `blender` no `PATH`;
 //! 4. Caminhos comuns de instalacao por SO (Linux, macOS, Windows).
-//! Se ausente, devolve `available: false` com o link oficial `https://www.blender.org/download/`.
+//!    Se ausente, devolve `available: false` com o link oficial `https://www.blender.org/download/`.
 
 use std::collections::VecDeque;
 use std::ffi::OsStr;
@@ -142,22 +142,30 @@ fn runtime() -> &'static Mutex<BlenderRuntime> {
 }
 
 fn config_file(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join(CONFIG_FILE))
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join(CONFIG_FILE))
 }
 
 fn read_configured_path(app: &AppHandle) -> Option<PathBuf> {
     let path = config_file(app)?;
     let text = std::fs::read_to_string(path).ok()?;
     let cfg: BlenderUserConfig = serde_json::from_str(&text).ok()?;
-    cfg.executable_path.filter(|s| !s.trim().is_empty()).map(PathBuf::from)
+    cfg.executable_path
+        .filter(|s| !s.trim().is_empty())
+        .map(PathBuf::from)
 }
 
 fn write_configured_path(app: &AppHandle, path: Option<String>) -> Result<(), String> {
     let file = config_file(app).ok_or_else(|| "pasta de configuracao indisponivel".to_owned())?;
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("falha criando pasta de config: {e}"))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("falha criando pasta de config: {e}"))?;
     }
-    let cfg = BlenderUserConfig { executable_path: path };
+    let cfg = BlenderUserConfig {
+        executable_path: path,
+    };
     let json = serde_json::to_string_pretty(&cfg).map_err(|e| format!("config invalida: {e}"))?;
     std::fs::write(&file, json.as_bytes()).map_err(|e| format!("falha ao salvar config: {e}"))
 }
@@ -231,7 +239,11 @@ pub fn resolve_blender_binary(
             };
         }
     }
-    let exe_name = if cfg!(target_os = "windows") { "blender.exe" } else { "blender" };
+    let exe_name = if cfg!(target_os = "windows") {
+        "blender.exe"
+    } else {
+        "blender"
+    };
     if let Some(raw_path) = path_env {
         for dir in std::env::split_paths(raw_path) {
             let candidate = dir.join(exe_name);
@@ -279,7 +291,11 @@ fn probe_blender_version(bin: &Path) -> Option<String> {
         return None;
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    text.lines().next().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
+    text.lines()
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }
 
 /// Interpreta linhas de progresso do `render_glb_cycles.py` (`HESTIA_BLENDER_PROGRESS`) ou stdout Cycles (`Sample X/Y`).
@@ -291,7 +307,12 @@ pub fn parse_progress_line(line: &str, total_samples: u32) -> Option<ProgressUpd
         let phase = v["phase"].as_str().unwrap_or("rendering").to_owned();
         let fraction = v["fraction"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
         let sample = u32::try_from(v["sample"].as_u64().unwrap_or(0)).unwrap_or(0);
-        let total = u32::try_from(v["totalSamples"].as_u64().unwrap_or(u64::from(total_samples))).unwrap_or(total_samples);
+        let total = u32::try_from(
+            v["totalSamples"]
+                .as_u64()
+                .unwrap_or(u64::from(total_samples)),
+        )
+        .unwrap_or(total_samples);
         return Some(ProgressUpdate {
             phase,
             fraction,
@@ -301,7 +322,9 @@ pub fn parse_progress_line(line: &str, total_samples: u32) -> Option<ProgressUpd
     }
     if let Some(pos) = trimmed.find("Sample ") {
         let after = &trimmed[pos + 7..];
-        let token = after.split(|c: char| !c.is_ascii_digit() && c != '/').next()?;
+        let token = after
+            .split(|c: char| !c.is_ascii_digit() && c != '/')
+            .next()?;
         let mut parts = token.split('/');
         let done: u32 = parts.next()?.parse().ok()?;
         let total: u32 = parts.next()?.parse().ok()?;
@@ -481,7 +504,12 @@ pub fn encerrar_no_exit() {
         if let Some(flag) = &st.cancel_flag {
             flag.store(true, Ordering::SeqCst);
         }
-        (st.active_pid.take(), st.child.take(), st.temp_dir.take(), st.cancel_flag.take())
+        (
+            st.active_pid.take(),
+            st.child.take(),
+            st.temp_dir.take(),
+            st.cancel_flag.take(),
+        )
     };
     let _ = cancel_flag;
     if let Some(p) = pid {
@@ -558,7 +586,10 @@ pub async fn blender_status(app: AppHandle) -> Result<BlenderStatus, String> {
 }
 
 #[tauri::command]
-pub async fn blender_set_path(app: AppHandle, path: Option<String>) -> Result<BlenderStatus, String> {
+pub async fn blender_set_path(
+    app: AppHandle,
+    path: Option<String>,
+) -> Result<BlenderStatus, String> {
     let cleaned = path.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     if let Some(p) = &cleaned {
         let pb = PathBuf::from(p);
@@ -573,13 +604,16 @@ pub async fn blender_set_path(app: AppHandle, path: Option<String>) -> Result<Bl
 #[tauri::command]
 pub async fn blender_pick_executable(app: AppHandle) -> Result<Option<String>, String> {
     let app_dlg = app.clone();
-    let picked = tauri::async_runtime::spawn_blocking(move || app_dlg.dialog().file().blocking_pick_file())
-        .await
-        .map_err(|e| format!("seletor de arquivo falhou: {e}"))?;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app_dlg.dialog().file().blocking_pick_file())
+            .await
+            .map_err(|e| format!("seletor de arquivo falhou: {e}"))?;
     let Some(file) = picked else {
         return Ok(None);
     };
-    let path = file.into_path().map_err(|e| format!("caminho invalido: {e}"))?;
+    let path = file
+        .into_path()
+        .map_err(|e| format!("caminho invalido: {e}"))?;
     if !path.is_file() {
         return Err("a escolha nao e um arquivo valido".to_owned());
     }
@@ -590,13 +624,16 @@ pub async fn blender_pick_executable(app: AppHandle) -> Result<Option<String>, S
 
 #[tauri::command]
 pub async fn blender_pick_output_dir(app: AppHandle) -> Result<Option<String>, String> {
-    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-        .await
-        .map_err(|e| format!("seletor de pastas falhou: {e}"))?;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| format!("seletor de pastas falhou: {e}"))?;
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let path = folder.into_path().map_err(|e| format!("caminho invalido: {e}"))?;
+    let path = folder
+        .into_path()
+        .map_err(|e| format!("caminho invalido: {e}"))?;
     if !path.is_dir() {
         return Err("a escolha nao e uma pasta".to_owned());
     }
@@ -604,7 +641,10 @@ pub async fn blender_pick_output_dir(app: AppHandle) -> Result<Option<String>, S
 }
 
 #[tauri::command]
-pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest) -> Result<BlenderJobSnapshot, String> {
+pub async fn blender_render_start(
+    app: AppHandle,
+    request: BlenderRenderRequest,
+) -> Result<BlenderJobSnapshot, String> {
     let resolution = tauri::async_runtime::spawn_blocking({
         let app_c = app.clone();
         move || resolve_for_app(&app_c)
@@ -639,7 +679,11 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
     .await
     .map_err(|e| format!("falha interna na pasta de saida: {e}"))??;
 
-    let ext = if request.format.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("EXR")) {
+    let ext = if request
+        .format
+        .as_deref()
+        .is_some_and(|s| s.eq_ignore_ascii_case("EXR"))
+    {
         "exr"
     } else {
         "png"
@@ -655,8 +699,10 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
         st.next_job_id = st.next_job_id.saturating_add(1);
         let id = st.next_job_id;
         let flag = Arc::new(AtomicBool::new(false));
-        let tmp = std::env::temp_dir().join(format!("hestia-blender-job-{}-{}", std::process::id(), id));
-        std::fs::create_dir_all(&tmp).map_err(|e| format!("falha criando pasta temporaria: {e}"))?;
+        let tmp =
+            std::env::temp_dir().join(format!("hestia-blender-job-{}-{}", std::process::id(), id));
+        std::fs::create_dir_all(&tmp)
+            .map_err(|e| format!("falha criando pasta temporaria: {e}"))?;
         st.cancel_flag = Some(Arc::clone(&flag));
         st.temp_dir = Some(tmp.clone());
         st.snapshot = BlenderJobSnapshot {
@@ -678,7 +724,9 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
 
     let glb_path = temp_dir.join("scene.glb");
     let script_path = temp_dir.join("render_glb_cycles.py");
-    if let Err(err) = std::fs::write(&glb_path, &glb_bytes).and_then(|_| std::fs::write(&script_path, BLENDER_SCRIPT)) {
+    if let Err(err) = std::fs::write(&glb_path, &glb_bytes)
+        .and_then(|_| std::fs::write(&script_path, BLENDER_SCRIPT))
+    {
         let _ = std::fs::remove_dir_all(&temp_dir);
         let mut st = runtime().lock().unwrap_or_else(|e| e.into_inner());
         st.snapshot.status = "error".to_owned();
@@ -723,7 +771,9 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
     let total_samples = request.samples.clamp(1, 65536);
 
     std::thread::spawn(move || {
-        let stderr_tail = Arc::new(Mutex::new(VecDeque::<String>::with_capacity(STDERR_TAIL_LIMIT)));
+        let stderr_tail = Arc::new(Mutex::new(VecDeque::<String>::with_capacity(
+            STDERR_TAIL_LIMIT,
+        )));
         let stderr_handle = stderr.map(|err_pipe| {
             let tail = Arc::clone(&stderr_tail);
             std::thread::spawn(move || {
@@ -750,7 +800,8 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
                         st.snapshot.fraction = upd.fraction.max(st.snapshot.fraction).min(0.99);
                         st.snapshot.sample = upd.sample;
                         st.snapshot.total_samples = upd.total_samples;
-                        st.snapshot.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
+                        st.snapshot.elapsed_ms =
+                            u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
                     }
                 }
             }
@@ -786,7 +837,8 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
 
         let was_cancelled = cancel_flag.load(Ordering::SeqCst);
         let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
-        let success = !was_cancelled && exit_status.is_some_and(|s| s.success()) && out_path.is_file();
+        let success =
+            !was_cancelled && exit_status.is_some_and(|s| s.success()) && out_path.is_file();
 
         if success {
             if let Some(mut meta) = request.metadados {
@@ -825,7 +877,11 @@ pub async fn blender_render_start(app: AppHandle, request: BlenderRenderRequest)
                 st.snapshot.error = Some(if tail_text.trim().is_empty() {
                     format!("Blender encerrou com falha (codigo {:?})", code)
                 } else {
-                    format!("Blender falhou (codigo {:?}): {}", code, tail_text.lines().last().unwrap_or_default())
+                    format!(
+                        "Blender falhou (codigo {:?}): {}",
+                        code,
+                        tail_text.lines().last().unwrap_or_default()
+                    )
                 });
             }
         }
@@ -866,7 +922,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(nome: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("hestia-blender-test-{nome}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("hestia-blender-test-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -879,7 +936,11 @@ mod tests {
         let cfg_bin = root.join("cfg-blender");
         let path_dir = root.join("bin");
         std::fs::create_dir_all(&path_dir).unwrap();
-        let exe = if cfg!(target_os = "windows") { "blender.exe" } else { "blender" };
+        let exe = if cfg!(target_os = "windows") {
+            "blender.exe"
+        } else {
+            "blender"
+        };
         let path_bin = path_dir.join(exe);
         let os_bin = root.join("os-blender");
         for f in [&env_bin, &cfg_bin, &path_bin, &os_bin] {
@@ -887,20 +948,47 @@ mod tests {
         }
 
         assert_eq!(
-            resolve_blender_binary(Some(&cfg_bin), Some(&env_bin), Some(path_dir.as_os_str()), &[os_bin.clone()]),
-            BlenderResolution::Found { path: env_bin.clone(), source: "env" }
+            resolve_blender_binary(
+                Some(&cfg_bin),
+                Some(&env_bin),
+                Some(path_dir.as_os_str()),
+                std::slice::from_ref(&os_bin)
+            ),
+            BlenderResolution::Found {
+                path: env_bin.clone(),
+                source: "env"
+            }
         );
         assert_eq!(
-            resolve_blender_binary(Some(&cfg_bin), None, Some(path_dir.as_os_str()), &[os_bin.clone()]),
-            BlenderResolution::Found { path: cfg_bin, source: "config" }
+            resolve_blender_binary(
+                Some(&cfg_bin),
+                None,
+                Some(path_dir.as_os_str()),
+                std::slice::from_ref(&os_bin)
+            ),
+            BlenderResolution::Found {
+                path: cfg_bin,
+                source: "config"
+            }
         );
         assert_eq!(
-            resolve_blender_binary(None, None, Some(path_dir.as_os_str()), &[os_bin.clone()]),
-            BlenderResolution::Found { path: path_bin, source: "path" }
+            resolve_blender_binary(
+                None,
+                None,
+                Some(path_dir.as_os_str()),
+                std::slice::from_ref(&os_bin)
+            ),
+            BlenderResolution::Found {
+                path: path_bin,
+                source: "path"
+            }
         );
         assert_eq!(
-            resolve_blender_binary(None, None, None, &[os_bin.clone()]),
-            BlenderResolution::Found { path: os_bin, source: "system" }
+            resolve_blender_binary(None, None, None, std::slice::from_ref(&os_bin)),
+            BlenderResolution::Found {
+                path: os_bin,
+                source: "system"
+            }
         );
         assert_eq!(
             resolve_blender_binary(None, None, None, &[root.join("inexistente")]),
@@ -928,7 +1016,8 @@ mod tests {
         assert_eq!(p1.phase, "importing");
         assert!((p1.fraction - 0.05).abs() < 1e-6);
 
-        let p2 = parse_progress_line("Fra:1 Mem:10M | Scene, ViewLayer | Sample 16/64", 64).unwrap();
+        let p2 =
+            parse_progress_line("Fra:1 Mem:10M | Scene, ViewLayer | Sample 16/64", 64).unwrap();
         assert_eq!(p2.phase, "rendering");
         assert_eq!(p2.sample, 16);
         assert_eq!(p2.total_samples, 64);

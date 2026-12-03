@@ -179,7 +179,7 @@ pub fn agx_tonemap(linear_rgb: [f32; 3]) -> [f32; 3] {
     let b = linear_rgb[2].max(0.0);
     let inset = [
         0.712_532_5 * r + 0.227_431_92 * g + 0.060_035_55 * b,
-        0.087_633_2 * r + 0.792_911_0 * g + 0.119_455_786 * b,
+        0.087_633_2 * r + 0.792_911 * g + 0.119_455_786 * b,
         0.064_306_07 * r + 0.125_718_85 * g + 0.809_975_1 * b,
     ];
     let ev_span = AGX_MAX_EV - AGX_MIN_EV;
@@ -189,7 +189,7 @@ pub fn agx_tonemap(linear_rgb: [f32; 3]) -> [f32; 3] {
         agx_default_contrast_approx(norm)
     });
     let outset = [
-        1.379_913_0 * encoded[0] - 0.296_034_24 * encoded[1] - 0.083_878_76 * encoded[2],
+        1.379_913 * encoded[0] - 0.296_034_24 * encoded[1] - 0.083_878_76 * encoded[2],
         -0.117_001_1 * encoded[0] + 1.161_455_9 * encoded[1] - 0.044_454_814 * encoded[2],
         -0.110_904_456 * encoded[0] - 0.168_186_6 * encoded[1] + 1.279_091_1 * encoded[2],
     ];

@@ -4918,7 +4918,7 @@ const AMBIENT_STRENGTH: f32 = 0.35;
 
 /// Alimenta o DDGI durante o dia em interiores com o resumo difuso Nishita (sem alterar o exterior).
 fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, interior_day: bool) -> SkyParams {
-    let mut out = sky.clone();
+    let mut out = *sky;
     if interior_day && daylight > 0.01 && settings.sky_intensity() > 0.0 {
         let sun = out.sun_direction;
         let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();

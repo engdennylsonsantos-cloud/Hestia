@@ -91,10 +91,11 @@ fn raiz_guardada(app: &AppHandle) -> Option<PathBuf> {
 #[tauri::command]
 pub async fn biblioteca_escolher_raiz(app: AppHandle) -> Result<Option<String>, String> {
     let app_dialogo = app.clone();
-    let escolhida =
-        tauri::async_runtime::spawn_blocking(move || app_dialogo.dialog().file().blocking_pick_folder())
-            .await
-            .map_err(|e| format!("seletor de pastas falhou: {e}"))?;
+    let escolhida = tauri::async_runtime::spawn_blocking(move || {
+        app_dialogo.dialog().file().blocking_pick_folder()
+    })
+    .await
+    .map_err(|e| format!("seletor de pastas falhou: {e}"))?;
     let Some(arquivo) = escolhida else {
         return Ok(None);
     };
@@ -262,8 +263,9 @@ pub fn biblioteca_renomear(raiz: String, de: String, para: String) -> Result<(),
     if destino.exists() {
         return Err(format!("já existe uma pasta chamada {para}"));
     }
-    fs::rename(&origem, &destino)
-        .map_err(|e| format!("não foi possível renomear a pasta (ela pode estar aberta em outro programa): {e}"))
+    fs::rename(&origem, &destino).map_err(|e| {
+        format!("não foi possível renomear a pasta (ela pode estar aberta em outro programa): {e}")
+    })
 }
 
 /// Grava o índice da tela inicial.
@@ -290,12 +292,30 @@ mod testes {
     fn renomeia_mantendo_o_conteudo_e_o_bak() {
         let raiz = temp("renomear");
         let r = raiz.to_string_lossy().to_string();
-        biblioteca_gravar(r.clone(), "Projeto sem título".into(), "teste".into(), "v1".into()).unwrap();
-        biblioteca_gravar(r.clone(), "Projeto sem título".into(), "teste".into(), "v2".into()).unwrap();
+        biblioteca_gravar(
+            r.clone(),
+            "Projeto sem título".into(),
+            "teste".into(),
+            "v1".into(),
+        )
+        .unwrap();
+        biblioteca_gravar(
+            r.clone(),
+            "Projeto sem título".into(),
+            "teste".into(),
+            "v2".into(),
+        )
+        .unwrap();
         biblioteca_renomear(r.clone(), "Projeto sem título".into(), "teste".into()).unwrap();
         assert!(!raiz.join("Projeto sem título").exists());
-        assert_eq!(fs::read_to_string(raiz.join("teste").join(ARQUIVO_PROJETO)).unwrap(), "v2");
-        assert_eq!(fs::read_to_string(raiz.join("teste").join(ARQUIVO_BACKUP)).unwrap(), "v1");
+        assert_eq!(
+            fs::read_to_string(raiz.join("teste").join(ARQUIVO_PROJETO)).unwrap(),
+            "v2"
+        );
+        assert_eq!(
+            fs::read_to_string(raiz.join("teste").join(ARQUIVO_BACKUP)).unwrap(),
+            "v1"
+        );
         let _ = fs::remove_dir_all(&raiz);
     }
 
@@ -309,8 +329,14 @@ mod testes {
         assert!(biblioteca_renomear(r.clone(), "a".into(), "..".into()).is_err());
         assert!(biblioteca_renomear(r.clone(), "a".into(), "x/y".into()).is_err());
         assert!(biblioteca_renomear(r.clone(), "nao-existe".into(), "z".into()).is_err());
-        assert_eq!(fs::read_to_string(raiz.join("a").join(ARQUIVO_PROJETO)).unwrap(), "A");
-        assert_eq!(fs::read_to_string(raiz.join("b").join(ARQUIVO_PROJETO)).unwrap(), "B");
+        assert_eq!(
+            fs::read_to_string(raiz.join("a").join(ARQUIVO_PROJETO)).unwrap(),
+            "A"
+        );
+        assert_eq!(
+            fs::read_to_string(raiz.join("b").join(ARQUIVO_PROJETO)).unwrap(),
+            "B"
+        );
         let _ = fs::remove_dir_all(&raiz);
     }
 }

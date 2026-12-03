@@ -42,21 +42,33 @@ fn server_slot() -> &'static Mutex<Option<RunningServer>> {
 
 /// Descobre o IP local da interface de saída padrão sem enviar pacotes na rede.
 pub fn detect_lan_ip() -> String {
-    let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else { return "127.0.0.1".into(); };
-    if sock.connect("8.8.8.8:80").is_err() { return "127.0.0.1".into(); }
-    sock.local_addr().map(|a| a.ip().to_string()).unwrap_or_else(|_| "127.0.0.1".into())
+    let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
+        return "127.0.0.1".into();
+    };
+    if sock.connect("8.8.8.8:80").is_err() {
+        return "127.0.0.1".into();
+    }
+    sock.local_addr()
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".into())
 }
 
 fn sha1(data: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
     let mut msg = data.to_vec();
     msg.push(0x80);
-    while msg.len() % 64 != 56 { msg.push(0); }
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
     msg.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_be_bytes());
     for chunk in msg.chunks_exact(64) {
         let mut w = [0u32; 80];
-        for i in 0..16 { w[i] = u32::from_be_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap()); }
-        for i in 16..80 { w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1); }
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes(chunk[i * 4..i * 4 + 4].try_into().unwrap());
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
         let [mut a, mut b, mut c, mut d, mut e] = h;
         for (i, &wi) in w.iter().enumerate() {
             let (f, k) = match i {
@@ -65,8 +77,17 @@ fn sha1(data: &[u8]) -> [u8; 20] {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6),
             };
-            let t = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(wi);
-            e = d; d = c; c = b.rotate_left(30); b = a; a = t;
+            let t = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(wi);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = t;
         }
         for (slot, delta) in h.iter_mut().zip([a, b, c, d, e]) {
             *slot = slot.wrapping_add(delta);
@@ -88,8 +109,16 @@ fn base64_encode(input: &[u8]) -> String {
             | (c.get(2).copied().unwrap_or(0) as usize);
         out.push(T[(n >> 18) & 0x3F] as char);
         out.push(T[(n >> 12) & 0x3F] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) & 0x3F] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n & 0x3F] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) & 0x3F] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n & 0x3F] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -143,9 +172,15 @@ fn read_frame<R: Read>(reader: &mut R) -> io::Result<WsFrame> {
         reader.read_exact(&mut payload)?;
     }
     if let Some(m) = mask {
-        for (i, b) in payload.iter_mut().enumerate() { *b ^= m[i % 4]; }
+        for (i, b) in payload.iter_mut().enumerate() {
+            *b ^= m[i % 4];
+        }
     }
-    Ok(WsFrame { fin, opcode, payload })
+    Ok(WsFrame {
+        fin,
+        opcode,
+        payload,
+    })
 }
 
 fn encode_server_frame(opcode: u8, payload: &[u8]) -> Vec<u8> {
@@ -175,21 +210,32 @@ fn perform_handshake(stream: &mut TcpStream) -> io::Result<()> {
     let mut byte = [0u8; 1];
     while !raw.ends_with(b"\r\n\r\n") {
         if raw.len() >= MAX_HTTP_HEADER_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "cabeçalho HTTP grande"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "cabeçalho HTTP grande",
+            ));
         }
         if stream.read(&mut byte)? == 0 {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "conexão fechada"));
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "conexão fechada",
+            ));
         }
         raw.push(byte[0]);
     }
     let req = String::from_utf8_lossy(&raw);
     let ws_key = req.lines().skip(1).find_map(|line| {
         let (name, value) = line.split_once(':')?;
-        name.trim().eq_ignore_ascii_case("sec-websocket-key").then(|| value.trim().to_string())
+        name.trim()
+            .eq_ignore_ascii_case("sec-websocket-key")
+            .then(|| value.trim().to_string())
     });
     let Some(key) = ws_key.filter(|k| !k.is_empty()) else {
         let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "Sec-WebSocket-Key ausente"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Sec-WebSocket-Key ausente",
+        ));
     };
     let accept = compute_accept_key(&key);
     let resp = format!(
@@ -211,34 +257,52 @@ fn broadcast_text(clients: &ClientList, sender_id: u64, payload: &[u8]) {
     let mut dead_ids = Vec::new();
     for (id, stream_arc) in targets {
         if let Ok(mut s) = stream_arc.lock() {
-            if s.write_all(&frame).is_err() || s.flush().is_err() { dead_ids.push(id); }
+            if s.write_all(&frame).is_err() || s.flush().is_err() {
+                dead_ids.push(id);
+            }
         }
     }
     if !dead_ids.is_empty() {
-        clients.lock().unwrap_or_else(|e| e.into_inner()).retain(|(id, _)| !dead_ids.contains(id));
+        clients
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(id, _)| !dead_ids.contains(id));
     }
 }
 
 fn handle_client(mut stream: TcpStream, clients: ClientList, running: Arc<AtomicBool>) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_nodelay(true);
-    if perform_handshake(&mut stream).is_err() { return; }
-    let Ok(write_clone) = stream.try_clone() else { return; };
+    if perform_handshake(&mut stream).is_err() {
+        return;
+    }
+    let Ok(write_clone) = stream.try_clone() else {
+        return;
+    };
     let client_id = NEXT_CLIENT_ID.fetch_add(1, Ordering::Relaxed);
     let write_arc = Arc::new(Mutex::new(write_clone));
-    clients.lock().unwrap_or_else(|e| e.into_inner()).push((client_id, Arc::clone(&write_arc)));
+    clients
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((client_id, Arc::clone(&write_arc)));
 
     let mut fragmented: Option<Vec<u8>> = None;
     while running.load(Ordering::Acquire) {
-        let Ok(frame) = read_frame(&mut stream) else { break; };
+        let Ok(frame) = read_frame(&mut stream) else {
+            break;
+        };
         match frame.opcode {
             0x8 => {
-                if let Ok(mut w) = write_arc.lock() { let _ = write_server_frame(&mut *w, 0x8, &[]); }
+                if let Ok(mut w) = write_arc.lock() {
+                    let _ = write_server_frame(&mut *w, 0x8, &[]);
+                }
                 break;
             }
             0x9 => {
                 if let Ok(mut w) = write_arc.lock() {
-                    if write_server_frame(&mut *w, 0xA, &frame.payload).is_err() { break; }
+                    if write_server_frame(&mut *w, 0xA, &frame.payload).is_err() {
+                        break;
+                    }
                 }
             }
             0x1 => {
@@ -251,7 +315,9 @@ fn handle_client(mut stream: TcpStream, clients: ClientList, running: Arc<Atomic
             }
             0x0 => {
                 if let Some(buf) = fragmented.as_mut() {
-                    if buf.len().saturating_add(frame.payload.len()) > MAX_FRAME_BYTES { break; }
+                    if buf.len().saturating_add(frame.payload.len()) > MAX_FRAME_BYTES {
+                        break;
+                    }
                     buf.extend_from_slice(&frame.payload);
                     if frame.fin {
                         let complete = fragmented.take().unwrap_or_default();
@@ -262,7 +328,10 @@ fn handle_client(mut stream: TcpStream, clients: ClientList, running: Arc<Atomic
             _ => {}
         }
     }
-    clients.lock().unwrap_or_else(|e| e.into_inner()).retain(|(id, _)| *id != client_id);
+    clients
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(id, _)| *id != client_id);
 }
 
 #[tauri::command]
@@ -276,10 +345,19 @@ pub fn collab_iniciar_servidor(porta: Option<u16>) -> Result<CollabServerInfo, S
         Ok(l) => l,
         Err(_) if requested != 0 => TcpListener::bind(("0.0.0.0", 0))
             .map_err(|e| format!("falha ao abrir porta do servidor colaborativo: {e}"))?,
-        Err(e) => return Err(format!("falha ao abrir porta do servidor colaborativo: {e}")),
+        Err(e) => {
+            return Err(format!(
+                "falha ao abrir porta do servidor colaborativo: {e}"
+            ))
+        }
     };
-    listener.set_nonblocking(true).map_err(|e| format!("falha ao configurar listener: {e}"))?;
-    let port = listener.local_addr().map_err(|e| format!("falha ao ler porta: {e}"))?.port();
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("falha ao configurar listener: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("falha ao ler porta: {e}"))?
+        .port();
     let lan_ip = detect_lan_ip();
     let info = CollabServerInfo {
         port,
@@ -297,25 +375,44 @@ pub fn collab_iniciar_servidor(porta: Option<u16>) -> Result<CollabServerInfo, S
                     let (c_ref, r_flag) = (Arc::clone(&clients_ref), Arc::clone(&run_flag));
                     thread::spawn(move || handle_client(stream, c_ref, r_flag));
                 }
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(25)),
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(25))
+                }
                 Err(_) if !run_flag.load(Ordering::Acquire) => break,
                 Err(_) => thread::sleep(Duration::from_millis(25)),
             }
         }
     });
-    *slot = Some(RunningServer { info: info.clone(), running, clients, accept_thread: Some(accept_thread) });
+    *slot = Some(RunningServer {
+        info: info.clone(),
+        running,
+        clients,
+        accept_thread: Some(accept_thread),
+    });
     Ok(info)
 }
 
 #[tauri::command]
 pub fn collab_parar_servidor() -> Result<(), String> {
-    let mut server = server_slot().lock().unwrap_or_else(|e| e.into_inner()).take();
+    let mut server = server_slot()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
     if let Some(ref mut srv) = server {
         srv.running.store(false, Ordering::Release);
-        for (_, stream_arc) in srv.clients.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
-            if let Ok(s) = stream_arc.lock() { let _ = s.shutdown(Shutdown::Both); }
+        for (_, stream_arc) in srv
+            .clients
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .drain(..)
+        {
+            if let Ok(s) = stream_arc.lock() {
+                let _ = s.shutdown(Shutdown::Both);
+            }
         }
-        if let Some(handle) = srv.accept_thread.take() { let _ = handle.join(); }
+        if let Some(handle) = srv.accept_thread.take() {
+            let _ = handle.join();
+        }
     }
     Ok(())
 }
@@ -323,7 +420,9 @@ pub fn collab_parar_servidor() -> Result<(), String> {
 #[tauri::command]
 pub fn collab_status_servidor() -> Option<CollabServerInfo> {
     let slot = server_slot().lock().unwrap_or_else(|e| e.into_inner());
-    slot.as_ref().filter(|s| s.running.load(Ordering::Acquire)).map(|s| s.info.clone())
+    slot.as_ref()
+        .filter(|s| s.running.load(Ordering::Acquire))
+        .map(|s| s.info.clone())
 }
 
 #[cfg(test)]
@@ -345,13 +444,17 @@ mod tests {
             out.extend_from_slice(&(len as u64).to_be_bytes());
         }
         out.extend_from_slice(&mask);
-        for (i, b) in payload.iter().enumerate() { out.push(b ^ mask[i % 4]); }
+        for (i, b) in payload.iter().enumerate() {
+            out.push(b ^ mask[i % 4]);
+        }
         out
     }
 
     fn connect_ws_client(port: u16, key: &str) -> TcpStream {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("tcp connect");
-        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
         let req = format!(
             "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
         );
@@ -364,14 +467,23 @@ mod tests {
             resp.push(b[0]);
         }
         let resp_str = String::from_utf8_lossy(&resp);
-        assert!(resp_str.starts_with("HTTP/1.1 101"), "unexpected handshake: {resp_str}");
-        assert!(resp_str.contains(&compute_accept_key(key)), "missing accept key");
+        assert!(
+            resp_str.starts_with("HTTP/1.1 101"),
+            "unexpected handshake: {resp_str}"
+        );
+        assert!(
+            resp_str.contains(&compute_accept_key(key)),
+            "missing accept key"
+        );
         stream
     }
 
     #[test]
     fn rfc6455_accept_key_vector() {
-        assert_eq!(compute_accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+        assert_eq!(
+            compute_accept_key("dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+        );
     }
 
     #[test]
@@ -397,15 +509,24 @@ mod tests {
         thread::sleep(Duration::from_millis(40));
 
         let msg = br#"{"type":"hello","user":"Ana"}"#;
-        c1.write_all(&encode_masked_client_frame(0x1, msg, [0x11, 0x22, 0x33, 0x44])).unwrap();
+        c1.write_all(&encode_masked_client_frame(
+            0x1,
+            msg,
+            [0x11, 0x22, 0x33, 0x44],
+        ))
+        .unwrap();
         c1.flush().unwrap();
 
         let received = read_frame(&mut c2).expect("client 2 must receive relay");
         assert_eq!(received.opcode, 0x1);
         assert_eq!(received.payload, msg);
 
-        c1.set_read_timeout(Some(Duration::from_millis(120))).unwrap();
-        assert!(read_frame(&mut c1).is_err(), "client 1 must not receive echo");
+        c1.set_read_timeout(Some(Duration::from_millis(120)))
+            .unwrap();
+        assert!(
+            read_frame(&mut c1).is_err(),
+            "client 1 must not receive echo"
+        );
 
         drop(c1);
         drop(c2);

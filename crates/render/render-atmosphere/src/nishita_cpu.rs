@@ -103,7 +103,7 @@ fn precompute_view_ray(view_elev_rad: f64) -> [ViewSample; N_VIEW] {
     let mut acc_o3 = 0.0;
     let inv_n = 1.0 / (N_VIEW as f64);
 
-    for i in 0..N_VIEW {
+    for (i, amostra) in out.iter_mut().enumerate() {
         let e0 = (i as f64 * inv_n).powi(2);
         let e1 = ((i + 1) as f64 * inv_n).powi(2);
         let du = e1 - e0;
@@ -120,7 +120,7 @@ fn precompute_view_ray(view_elev_rad: f64) -> [ViewSample; N_VIEW] {
         let dt_rho_m = rho_m * dt;
         let dt_rho_o3 = rho_o3 * dt;
 
-        out[i] = ViewSample {
+        *amostra = ViewSample {
             t_mid,
             r_mid,
             dt_rho_r,
@@ -166,10 +166,7 @@ fn eval_upper_ray(
             continue;
         }
 
-        let ts_max = -vs.r_mid * mu_sun
-            + (vs.r_mid * vs.r_mid * (mu_sun * mu_sun - 1.0) + R_TOP_KM * R_TOP_KM)
-                .max(0.0)
-                .sqrt();
+        let ts_max = -vs.r_mid * mu_sun + (vs.r_mid * vs.r_mid * (mu_sun * mu_sun - 1.0) + R_TOP_KM * R_TOP_KM).max(0.0).sqrt();
 
         let mut sun_r = 0.0_f64;
         let mut sun_m = 0.0_f64;
@@ -258,10 +255,7 @@ pub fn nishita_radiance_raster(sun_elevation_rad: f32, view_elev_rad: f32, delta
         let horizon_elev = 0.0004;
         let view_h = precompute_view_ray(horizon_elev);
         let dir_h = [horizon_elev.cos() * az.sin(), horizon_elev.cos() * az.cos(), horizon_elev.sin()];
-        let horizon = apply_horizon_extinction(
-            eval_upper_ray(&view_h, dir_h, sun_dir, &sig_r, &sig_m, &sig_o3),
-            horizon_elev,
-        );
+        let horizon = apply_horizon_extinction(eval_upper_ray(&view_h, dir_h, sun_dir, &sig_r, &sig_m, &sig_o3), horizon_elev);
         below_horizon_from_horizon(horizon, view_e)
     }
 }
@@ -353,14 +347,11 @@ pub fn bake_nishita_equirect_f16(sun_elevation_rad: f32, width: u32, height: u32
     let hor_elev = 0.0004_f64;
     let hor_view = precompute_view_ray(hor_elev);
     let mut horizon_row = vec![[0.0_f32; 3]; w];
-    for x in 0..w {
+    for (x, linha) in horizon_row.iter_mut().enumerate() {
         let u = (x as f64 + 0.5) / (w as f64);
         let az = u * PI;
         let dir = [hor_elev.cos() * az.sin(), hor_elev.cos() * az.cos(), hor_elev.sin()];
-        horizon_row[x] = apply_horizon_extinction(
-            eval_upper_ray(&hor_view, dir, sun_dir, &sig_r, &sig_m, &sig_o3),
-            hor_elev,
-        );
+        *linha = apply_horizon_extinction(eval_upper_ray(&hor_view, dir, sun_dir, &sig_r, &sig_m, &sig_o3), hor_elev);
     }
 
     let mut texels = vec![0_u16; w * h * 4];
@@ -377,10 +368,7 @@ pub fn bake_nishita_equirect_f16(sun_elevation_rad: f32, width: u32, height: u32
                 let u = (x as f64 + 0.5) / (w as f64);
                 let az = u * PI;
                 let dir = [ce * az.sin(), ce * az.cos(), se];
-                let rgb = apply_horizon_extinction(
-                    eval_upper_ray(&view, dir, sun_dir, &sig_r, &sig_m, &sig_o3),
-                    elev,
-                );
+                let rgb = apply_horizon_extinction(eval_upper_ray(&view, dir, sun_dir, &sig_r, &sig_m, &sig_o3), elev);
                 let base = (y * w + x) * 4;
                 texels[base] = f32_to_f16(rgb[0] * scale_to_lut);
                 texels[base + 1] = f32_to_f16(rgb[1] * scale_to_lut);
@@ -388,8 +376,8 @@ pub fn bake_nishita_equirect_f16(sun_elevation_rad: f32, width: u32, height: u32
                 texels[base + 3] = one_f16;
             }
         } else {
-            for x in 0..w {
-                let rgb = below_horizon_from_horizon(horizon_row[x], elev);
+            for (x, &horizonte) in horizon_row.iter().enumerate() {
+                let rgb = below_horizon_from_horizon(horizonte, elev);
                 let base = (y * w + x) * 4;
                 texels[base] = f32_to_f16(rgb[0] * scale_to_lut);
                 texels[base + 1] = f32_to_f16(rgb[1] * scale_to_lut);
@@ -431,7 +419,10 @@ mod tests {
         let near_below = nishita_radiance_raster(sun, (-0.7_f32).to_radians(), 0.0);
         let mid_below = nishita_radiance_raster(sun, (-5.0_f32).to_radians(), 0.0);
         let deep_below = nishita_radiance_raster(sun, (-25.0_f32).to_radians(), 0.0);
-        assert!((just_below[0] / just_above[0] - 1.0).abs() < 0.05, "salto no horizonte: {just_above:?} -> {just_below:?}");
+        assert!(
+            (just_below[0] / just_above[0] - 1.0).abs() < 0.05,
+            "salto no horizonte: {just_above:?} -> {just_below:?}"
+        );
         assert!(near_below[0] < just_below[0] && near_below[0] > 0.65 * just_below[0]);
         assert!(mid_below[0] < near_below[0] && mid_below[0] > 0.2 * near_below[0]);
         assert!(deep_below[0] < 0.01);

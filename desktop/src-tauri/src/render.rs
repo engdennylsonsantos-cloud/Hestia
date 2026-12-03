@@ -890,6 +890,10 @@ fn resolver_pasta_capturas(app: &AppHandle, projeto: Option<&PastaProjeto>) -> R
     }
 }
 
+pub(crate) fn resolver_pasta_capturas_pub(app: &AppHandle, projeto: Option<&PastaProjeto>) -> Result<PathBuf, String> {
+    resolver_pasta_capturas(app, projeto)
+}
+
 /// W35b: pasta de capturas do projeto (`<projeto>/Renders`) ou a padrão do app, já criada.
 #[tauri::command]
 pub async fn render_pasta_capturas(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<String, String> {
@@ -1506,6 +1510,10 @@ fn gravar_metadados_em(pasta: &Path, imagem: &str, mut metadados: CapturaMetadad
         return Err(format!("não foi possível publicar {}: {erro}", destino.display()));
     }
     Ok(())
+}
+
+pub(crate) fn gravar_metadados_pub(pasta: &Path, imagem: &str, metadados: CapturaMetadados) -> Result<(), String> {
+    gravar_metadados_em(pasta, imagem, metadados)
 }
 
 /// W35b: lê `<imagem>.json`; ausente ou ilegível devolve `None` (a galeria nunca quebra por um

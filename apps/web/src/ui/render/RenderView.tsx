@@ -36,6 +36,7 @@ import { cameraInicial } from '../../render/camera/orbit.ts';
 import { statusFfmpegHost } from '../../render/portaTauri.ts';
 import { RenderCenasDock, montarPanelScenesProps } from './RenderCenasDock.tsx';
 import { RenderStage, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
+import { abrirBlenderRender } from '../dialogs/blenderRenderAberto.ts';
 import { RenderPanel, type RenderPanelLuminarias, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
 import { agruparLuminarias } from './panel/luminarias.ts';
@@ -405,6 +406,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         scenes={panelScenes}
         aiDenoiseInstalled={aiDenoiseInstalled}
         onOpenOptionalComponents={onOpenOptionalComponents}
+        onOpenBlenderRender={abrirBlenderRender}
         onProject={onProject}
         onSession={onSession}
         onPreview={onPreview}

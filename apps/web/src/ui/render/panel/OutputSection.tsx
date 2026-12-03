@@ -9,6 +9,7 @@
 
 import { memo, useState, type ReactElement } from 'react';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
+import { renderHabilitado } from '../../../editor/recursos.ts';
 import {
   DEFAULT_RENDER_OUTPUT,
   type ProjectRender,
@@ -53,6 +54,8 @@ export interface OutputSectionProps {
   aiDenoiseInstalled?: boolean;
   /** Abre `Configurações › Componentes opcionais` quando o OIDN ainda não está instalado. */
   onOpenOptionalComponents?: () => void;
+  /** Abre o diálogo "Renderizar com Blender" (0.2.8, atrás da flag `renderHabilitado`). */
+  onOpenBlenderRender?: () => void;
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
@@ -74,7 +77,7 @@ const resolutionChoices = (): Array<Choice<string>> => [
 ];
 
 export const OutputSection = memo(function OutputSection(props: OutputSectionProps): ReactElement {
-  const { output, capture, capabilities, advanced, aiDenoiseInstalled, onOpenOptionalComponents, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
+  const { output, capture, capabilities, advanced, aiDenoiseInstalled, onOpenOptionalComponents, onOpenBlenderRender, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
   const { t: tr } = useT();
   const [formatsError, setFormatsError] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
@@ -246,6 +249,18 @@ export const OutputSection = memo(function OutputSection(props: OutputSectionPro
             onClick={onOpenOptionalComponents}
           >
             {tr('render.quality.aiDenoise.installHint')}
+          </button>
+        </div>
+      ) : null}
+      {renderHabilitado() && onOpenBlenderRender ? (
+        <div className="rp-action-row">
+          <button
+            type="button"
+            id="rp-output-blender-render"
+            className="rp-action-btn"
+            onClick={onOpenBlenderRender}
+          >
+            {tr('render.blender.menuLabel')}
           </button>
         </div>
       ) : null}

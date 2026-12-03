@@ -5,6 +5,7 @@ import { useI18n, useT, type Lang } from '../editor/i18n.ts';
 import { importIfcFile, resumoImportacao, type ResumoImportacao } from '../editor/ifcImport.ts';
 import { useUi } from '../editor/state.ts';
 import { renderHabilitado } from '../editor/recursos.ts';
+import { abrirBlenderRender } from './dialogs/blenderRenderAberto.ts';
 import { openPublish } from './dialogs/PublishDialog.tsx';
 import { PluginExportCards, PluginImportPreview, PluginImportSection, useHasPluginImporters } from './PluginIoMenu.tsx';
 import { carregarBiblioteca, useBiblioteca } from '../editor/biblioteca/aoVivo.ts';
@@ -33,6 +34,18 @@ export function LinhaComponentesOpcionais({ go }: { go: (fn: () => void) => void
         {t('shc_file_optional_components_open')}
       </button>
     </div>
+  );
+}
+
+/** Entrada "Renderizar com Blender" no menu Arquivo › Exportar, visível apenas quando o Render está ligado. */
+export function CardRenderBlender({ go }: { go: (fn: () => void) => void }): ReactElement | null {
+  const { t } = useT();
+  if (!renderHabilitado()) return null;
+  return (
+    <button className="fm-card" onClick={() => go(() => abrirBlenderRender())}>
+      <b>{t('render.blender.menuLabel')}</b>
+      <span>{t('render.blender.menuHint')}</span>
+    </button>
   );
 }
 
@@ -192,6 +205,7 @@ export function FileMenu(): ReactElement | null {
                 {card('PDF', t('shc_file_export_hint_pdf'), exportPdf)}
                 {card(t('shc_file_publish'), t('shc_file_publish_hint'), async () => openPublish())}
                 {card('IFC', t('shc_file_export_hint_ifc'), exportIfc)}
+                <CardRenderBlender go={go} />
                 <PluginExportCards onRun={close} />
               </div>
             </>

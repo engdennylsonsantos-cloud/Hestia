@@ -1,0 +1,33 @@
+[package]
+name = "hestia-spike-superficie"
+version = "0.0.0"
+description = "Spike F1a (render 0.2.8): superficie wgpu numa area da janela Tauri, Linux X11"
+edition = "2021"
+publish = false
+
+# Fora de qualquer workspace: nao entra no app real nem no CI.
+[workspace]
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+raw-window-handle = "0.6"
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "wgsl"] }
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }
+
+[target.'cfg(unix)'.dependencies]
+x11-dl = "2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+# Deps otimizadas (wgpu/naga em debug seria lento); o crate do spike continua em debug para compilar rapido.
+[profile.dev]
+debug = 0
+[profile.dev.package."*"]
+opt-level = 2
+debug = 0
+[profile.dev.package.hestia-spike-superficie]
+opt-level = 2

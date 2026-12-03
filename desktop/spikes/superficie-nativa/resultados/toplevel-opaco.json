@@ -1,0 +1,347 @@
+{
+  "fases": {
+    "aquecimento": {
+      "render": {
+        "cpu_pct_app": 17.52,
+        "cpu_pct_webkit": 13.14,
+        "duracao_s": 2.97,
+        "fps": 60.64,
+        "intervalo_ms": {
+          "max": 18.13,
+          "mean": 16.49,
+          "p50": 16.5,
+          "p95": 17.95,
+          "p99": 18.04
+        },
+        "mem_disponivel_mib": 3531.0,
+        "processos_filhos": 2,
+        "quadros": 180,
+        "reconfigs_superficie": 0,
+        "rss_app_mib": 157.39,
+        "rss_webkit_mib": 237.0,
+        "trabalho_cpu_ms": {
+          "max": 0.61,
+          "mean": 0.47,
+          "p50": 0.47,
+          "p95": 0.51,
+          "p99": 0.55
+        },
+        "vram_usada_mib": 617.6
+      },
+      "web": {
+        "atraso_timer_ms": {
+          "max": 5,
+          "mean": 4,
+          "n": 249,
+          "p50": 4,
+          "p95": 4,
+          "p99": 4
+        },
+        "latencia_ipc_rect_ms": {},
+        "msgs_rect": 0,
+        "raf_ms": {
+          "max": 17,
+          "mean": 16.12,
+          "n": 185,
+          "p50": 16,
+          "p95": 17,
+          "p99": 17
+        }
+      }
+    },
+    "entrada": {
+      "web": {
+        "child_buttons": 0,
+        "child_motion": 0,
+        "cliques_web": 0
+      }
+    },
+    "fim": {
+      "web": {
+        "atraso_timer_ms": {
+          "max": 4,
+          "mean": 4,
+          "n": 66,
+          "p50": 4,
+          "p95": 4,
+          "p99": 4
+        },
+        "latencia_ipc_rect_ms": {},
+        "msgs_rect": 0,
+        "raf_ms": {
+          "max": 17,
+          "mean": 16.12,
+          "n": 49,
+          "p50": 16,
+          "p95": 17,
+          "p99": 17
+        }
+      }
+    },
+    "inicio": {
+      "render": {
+        "cpu_pct_app": 14.46,
+        "cpu_pct_webkit": 31.48,
+        "duracao_s": 2.35,
+        "fps": 38.28,
+        "intervalo_ms": {
+          "max": 18.01,
+          "mean": 16.1,
+          "p50": 16.55,
+          "p95": 17.55,
+          "p99": 17.97
+        },
+        "mem_disponivel_mib": 3519.0,
+        "processos_filhos": 2,
+        "quadros": 90,
+        "reconfigs_superficie": 1,
+        "rss_app_mib": 157.21,
+        "rss_webkit_mib": 236.21,
+        "trabalho_cpu_ms": {
+          "max": 6.1,
+          "mean": 0.67,
+          "p50": 0.47,
+          "p95": 0.65,
+          "p99": 5.54
+        },
+        "vram_usada_mib": 625.7
+      }
+    },
+    "janela-redimensionando": {
+      "render": {
+        "cpu_pct_app": 19.95,
+        "cpu_pct_webkit": 29.38,
+        "duracao_s": 6.57,
+        "fps": 60.29,
+        "intervalo_ms": {
+          "max": 56.44,
+          "mean": 16.58,
+          "p50": 15.89,
+          "p95": 50.5,
+          "p99": 51.27
+        },
+        "mem_disponivel_mib": 3540.0,
+        "processos_filhos": 2,
+        "quadros": 396,
+        "reconfigs_superficie": 50,
+        "rss_app_mib": 161.89,
+        "rss_webkit_mib": 248.66,
+        "trabalho_cpu_ms": {
+          "max": 4.76,
+          "mean": 0.49,
+          "p50": 0.48,
+          "p95": 0.55,
+          "p99": 0.62
+        },
+        "vram_usada_mib": 748.6
+      },
+      "web": {
+        "atraso_timer_ms": {
+          "max": 11,
+          "mean": 4.11,
+          "n": 502,
+          "p50": 4,
+          "p95": 6,
+          "p99": 10
+        },
+        "latencia_ipc_rect_ms": {
+          "max": 8,
+          "mean": 5.98,
+          "n": 49,
+          "p50": 6,
+          "p95": 7,
+          "p99": 8
+        },
+        "msgs_rect": 49,
+        "raf_ms": {
+          "max": 57,
+          "mean": 24.33,
+          "n": 250,
+          "p50": 17,
+          "p95": 55,
+          "p99": 57
+        }
+      }
+    },
+    "oculto": {
+      "render": {
+        "cpu_pct_app": 12.39,
+        "cpu_pct_webkit": 12.63,
+        "duracao_s": 4.2,
+        "fps": 13.34,
+        "intervalo_ms": {
+          "max": 381.21,
+          "mean": 21.32,
+          "p50": 16.66,
+          "p95": 16.8,
+          "p99": 18.03
+        },
+        "mem_disponivel_mib": 3538.0,
+        "processos_filhos": 2,
+        "quadros": 56,
+        "reconfigs_superficie": 0,
+        "rss_app_mib": 161.7,
+        "rss_webkit_mib": 248.89,
+        "trabalho_cpu_ms": {
+          "max": 0.68,
+          "mean": 0.39,
+          "p50": 0.37,
+          "p95": 0.57,
+          "p99": 0.67
+        },
+        "vram_usada_mib": 745.4
+      },
+      "web": {
+        "atraso_timer_ms": {
+          "max": 4,
+          "mean": 4,
+          "n": 249,
+          "p50": 4,
+          "p95": 4,
+          "p99": 4
+        },
+        "latencia_ipc_rect_ms": {
+          "max": 1,
+          "mean": 1,
+          "n": 1,
+          "p50": 1,
+          "p95": 1,
+          "p99": 1
+        },
+        "msgs_rect": 1,
+        "raf_ms": {
+          "max": 17,
+          "mean": 16.14,
+          "n": 185,
+          "p50": 16,
+          "p95": 17,
+          "p99": 17
+        }
+      }
+    },
+    "painel-animado": {
+      "render": {
+        "cpu_pct_app": 22.43,
+        "cpu_pct_webkit": 82.18,
+        "duracao_s": 7.98,
+        "fps": 60.26,
+        "intervalo_ms": {
+          "max": 20.63,
+          "mean": 16.59,
+          "p50": 16.68,
+          "p95": 17.72,
+          "p99": 18.04
+        },
+        "mem_disponivel_mib": 3511.0,
+        "processos_filhos": 2,
+        "quadros": 481,
+        "reconfigs_superficie": 0,
+        "rss_app_mib": 157.39,
+        "rss_webkit_mib": 246.29,
+        "trabalho_cpu_ms": {
+          "max": 1.02,
+          "mean": 0.51,
+          "p50": 0.5,
+          "p95": 0.68,
+          "p99": 0.8
+        },
+        "vram_usada_mib": 1180.0
+      },
+      "web": {
+        "atraso_timer_ms": {
+          "max": 23,
+          "mean": 7.74,
+          "n": 507,
+          "p50": 8,
+          "p95": 13,
+          "p99": 18
+        },
+        "latencia_ipc_rect_ms": {
+          "max": 8,
+          "mean": 3.01,
+          "n": 372,
+          "p50": 3,
+          "p95": 5,
+          "p99": 6
+        },
+        "msgs_rect": 372,
+        "raf_ms": {
+          "max": 1204,
+          "mean": 21.42,
+          "n": 373,
+          "p50": 17,
+          "p95": 33,
+          "p99": 34
+        }
+      }
+    },
+    "parado": {
+      "render": {
+        "cpu_pct_app": 16.42,
+        "cpu_pct_webkit": 13.07,
+        "duracao_s": 5.97,
+        "fps": 60.32,
+        "intervalo_ms": {
+          "max": 23.65,
+          "mean": 16.58,
+          "p50": 16.46,
+          "p95": 17.77,
+          "p99": 18.02
+        },
+        "mem_disponivel_mib": 3497.0,
+        "processos_filhos": 2,
+        "quadros": 360,
+        "reconfigs_superficie": 0,
+        "rss_app_mib": 157.39,
+        "rss_webkit_mib": 238.14,
+        "trabalho_cpu_ms": {
+          "max": 0.75,
+          "mean": 0.47,
+          "p50": 0.47,
+          "p95": 0.56,
+          "p99": 0.66
+        },
+        "vram_usada_mib": 617.6
+      },
+      "web": {
+        "atraso_timer_ms": {
+          "max": 5,
+          "mean": 4,
+          "n": 499,
+          "p50": 4,
+          "p95": 4,
+          "p99": 5
+        },
+        "latencia_ipc_rect_ms": {},
+        "msgs_rect": 0,
+        "raf_ms": {
+          "max": 17,
+          "mean": 16.12,
+          "n": 371,
+          "p50": 16,
+          "p95": 17,
+          "p99": 17
+        }
+      }
+    }
+  },
+  "info": {
+    "adaptador": "AMD Radeon RX 580 2048SP (RADV POLARIS10)",
+    "alpha_escolhido": "Opaque",
+    "alpha_modes": "[Opaque, Inherit]",
+    "backend": "Vulkan",
+    "driver": "radv",
+    "formato_escolhido": "Bgra8Unorm",
+    "formatos": "[Bgra8UnormSrgb, Bgra8Unorm]",
+    "handles_tauri": "Xlib(XlibWindowHandle { window: 67108867, visual_id: 0 }) / Xlib(XlibDisplayHandle { display: Some(0x60c6eccef0d0), screen: 0 })",
+    "janela_pai_px": [
+      1280,
+      800
+    ],
+    "modo": "toplevel",
+    "present_escolhido": "Fifo",
+    "present_modes": "[Immediate, Mailbox, Fifo, FifoRelaxed]",
+    "primeiro_quadro_ms_desde_thread": 911.0,
+    "tempo_criar_superficie_ms": 2.2
+  }
+}

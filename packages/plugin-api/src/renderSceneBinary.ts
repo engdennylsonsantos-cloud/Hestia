@@ -5,6 +5,7 @@
  */
 
 import { blake3Hex } from './renderHash.ts';
+import type { SceneElement } from './renderProtocol.ts';
 import type {
   SceneDelta,
   SceneEntity,
@@ -330,6 +331,44 @@ export function encodeSceneDeltaBinary(
   const { manifest, frames } = chunkBinaryBlob(1, blob, opts.seq ?? 0, opts.chunkBytes);
   return {
     message: { t: 'scene.delta', delta: { ...delta, ops }, blobs: [manifest] },
+    frames,
+    packedHashes,
+    blobBytes: blob.byteLength,
+  };
+}
+
+/**
+ * Empacota `scene.delta` v2 (`sceneRevision/upserts/removes`) no mesmo blob `HSR1`: só as
+ * entidades dos `upserts` carregam malha; material, textura e luz passam como estão. Malha já
+ * conhecida (`knownHashes`) vira `shared`, sem reenvio.
+ */
+export function encodeSceneDeltaV2Binary(
+  delta: { sceneRevision: number; upserts: SceneElement[]; removes: string[] },
+  knownHashes: ReadonlySet<string> = new Set(),
+  opts: { seq?: number; chunkBytes?: number } = {},
+): BinaryEncodeResult<{ t: 'scene.delta'; sceneRevision: number; upserts: SceneElement[]; removes: string[]; blobs?: RenderBlobManifest[] }> {
+  const isEntity = (element: SceneElement): element is SceneEntity => 'transform' in element && 'kind' in element;
+  const meshes: SceneMesh[] = delta.upserts.flatMap((element) => (isEntity(element) && element.mesh ? [element.mesh] : []));
+  const { packedByHash, blob } = packMeshesBlob(meshes, knownHashes);
+  const packedHashes = [...packedByHash.keys()];
+  const emitted = new Set<string>(knownHashes);
+  const upserts = delta.upserts.map((element) => {
+    if (!isEntity(element) || !element.mesh) return element;
+    const projected = projectEntitiesBinary([element], emitted, packedByHash, blob?.byteLength ?? 0, 1)[0]!;
+    if (projected.mesh?.binary) emitted.add(projected.mesh.hash);
+    return projected;
+  });
+  if (!blob) {
+    return {
+      message: { t: 'scene.delta', sceneRevision: delta.sceneRevision, upserts, removes: delta.removes },
+      frames: [],
+      packedHashes,
+      blobBytes: 0,
+    };
+  }
+  const { manifest, frames } = chunkBinaryBlob(1, blob, opts.seq ?? 0, opts.chunkBytes);
+  return {
+    message: { t: 'scene.delta', sceneRevision: delta.sceneRevision, upserts, removes: delta.removes, blobs: [manifest] },
     frames,
     packedHashes,
     blobBytes: blob.byteLength,

@@ -1,9 +1,9 @@
 /**
  * Canal de cena da sessão (F1.12; `FLUXO §4.4/§4.6/§3.8`).
  *
- * Emite diffs incrementais (`diffSceneIncremental`) com empacotamento binário `HSR1` e deduplicação
- * de malhas residentes na sessão (`mesh.shared`), aguardando `ack` enquanto um blob estiver em voo
- * (`PROTOCOLO §1.5`) e recuando para JSON inline automaticamente em qualquer erro.
+ * Emite `scene.delta` v2 (`diffCenaV2`: upserts/removes por id) com empacotamento binário `HSR1`
+ * do snapshot e deduplicação de malhas residentes na sessão (`mesh.shared`), aguardando `ack`
+ * enquanto um blob estiver em voo (`PROTOCOLO §1.5`) e recuando para JSON inline em qualquer erro.
  */
 
 import { applyDelta, patchBlobHeaderSeq, type SceneDelta, type SceneSnapshot } from '@hestia/plugin-api';
@@ -294,7 +294,13 @@ export class CanalCena {
     // continua a do backend — antes `cenaPublicada` avançava aqui e o still pinava uma revisão que o backend nunca viu.
     if (decisao.modo === 'noop') return;
     // O delta sai como `base + 1`; a cena "publicada" carrega a revisão do fio, não a local.
-    const alvo = decisao.modo === 'delta' && decisao.delta.revision !== cena.revision ? { ...cena, revision: decisao.delta.revision } : cena;
+    const revisaoFio =
+      decisao.modo === 'delta'
+        ? decisao.delta.revision
+        : decisao.modo === 'deltaV2'
+          ? decisao.delta.sceneRevision
+          : cena.revision;
+    const alvo = revisaoFio !== cena.revision ? { ...cena, revision: revisaoFio } : cena;
     this.despacharDecisao(decisao, alvo, false);
   }
 

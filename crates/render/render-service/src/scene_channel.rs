@@ -83,13 +83,21 @@ impl SceneResponse {
     }
 }
 
+/// Forma da unidade lógica que o canal está montando.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScenePayload {
+    Snapshot,
+    DeltaV1,
+    DeltaV2,
+}
+
 /// Mensagem de cena aguardando chunks binários.
 #[derive(Debug)]
 struct PendingScene {
     seq: u32,
     started_ms: u64,
     value: Value,
-    is_delta: bool,
+    kind: ScenePayload,
     manifests: Vec<BlobManifest>,
     next_blob: usize,
     reassembler: Option<BlobReassembler>,
@@ -155,21 +163,35 @@ impl SceneChannel {
             ));
         }
 
-        let (seq, is_delta, value, manifests) = match message {
+        let (seq, kind, value, manifests) = match message {
             Message::SceneSnapshot(msg) => {
                 let seq = msg.envelope.seq.ok_or_else(|| ProtocolError::bad_request("scene.snapshot requires seq"))?;
                 let manifests = attach_seq(msg.envelope.seq, msg.blobs.as_deref());
-                (seq, false, msg.snapshot, manifests)
+                (seq, ScenePayload::Snapshot, msg.snapshot, manifests)
             }
             Message::SceneDelta(msg) => {
                 let seq = msg.envelope.seq.ok_or_else(|| ProtocolError::bad_request("scene.delta requires seq"))?;
-                // Contrato v2: `{ sceneRevision, upserts[], removes[] }` — aceito e ignorado até o
-                // aplicador novo existir; o ack libera a janela sem alterar a cena atual.
-                let Some(delta) = msg.delta else {
-                    return Ok(SceneResponse::applied(seq, state.revision(), false, Vec::new()));
-                };
                 let manifests = attach_seq(msg.envelope.seq, msg.blobs.as_deref());
-                (seq, true, delta, manifests)
+                if let Some(delta) = msg.delta {
+                    // Forma 1.2 (`delta.ops[]`), mantida intacta.
+                    (seq, ScenePayload::DeltaV1, delta, manifests)
+                } else {
+                    // Contrato v2: `{ sceneRevision, upserts[], removes[] }` aplicado por id.
+                    let Some(scene_revision) = msg.scene_revision else {
+                        return Err(ProtocolError::bad_request("scene.delta requires a delta object or sceneRevision"));
+                    };
+                    let upserts = msg.upserts.unwrap_or_default();
+                    let removes = msg.removes.unwrap_or_default();
+                    if upserts.is_empty() && removes.is_empty() {
+                        return Err(ProtocolError::bad_request("scene.delta with no upserts or removes is forbidden"));
+                    }
+                    let value = serde_json::json!({
+                        "sceneRevision": scene_revision,
+                        "upserts": upserts,
+                        "removes": removes,
+                    });
+                    (seq, ScenePayload::DeltaV2, value, manifests)
+                }
             }
             _ => {
                 return Err(ProtocolError::bad_request(format!(
@@ -180,7 +202,7 @@ impl SceneChannel {
         };
 
         if manifests.is_empty() {
-            return self.finish(seq, is_delta, value, &BTreeMap::new(), state);
+            return self.finish(seq, kind, value, &BTreeMap::new(), state);
         }
 
         // Validação explícita do manifesto **antes** de reservar qualquer buffer (`§1.4`).
@@ -192,7 +214,7 @@ impl SceneChannel {
             seq,
             started_ms: now_ms,
             value,
-            is_delta,
+            kind,
             manifests,
             next_blob: 0,
             reassembler: None,
@@ -272,7 +294,7 @@ impl SceneChannel {
         let Some(pending) = self.pending.take() else {
             return Err(ProtocolError::internal("pending scene disappeared after the last chunk"));
         };
-        self.finish(pending.seq, pending.is_delta, pending.value, &pending.blobs, state)
+        self.finish(pending.seq, pending.kind, pending.value, &pending.blobs, state)
     }
 
     /// Timeout do ack de cena com blobs: 120 s (`PROTOCOLO §1.5`). Estourou = `blob_timeout` e o
@@ -304,21 +326,48 @@ impl SceneChannel {
     }
 
     /// Aplica a unidade lógica completa. `ack` só é emitido depois de todos os hashes conferidos.
-    fn finish(&self, seq: u32, is_delta: bool, value: Value, blobs: &BlobSet, state: &mut SceneState) -> Result<SceneResponse, ProtocolError> {
+    fn finish(&self, seq: u32, kind: ScenePayload, value: Value, blobs: &BlobSet, state: &mut SceneState) -> Result<SceneResponse, ProtocolError> {
         let revision = state.revision();
-        if is_delta {
-            let delta: SceneDelta = serde_json::from_value(value).map_err(|error| ProtocolError::bad_request(format!("scene.delta: {error}")))?;
-            match state.apply_delta(delta, blobs) {
-                Ok(outcome) => Ok(applied(seq, outcome, state.take_warnings())),
-                Err(error) => apply_failure(Some(seq), Some(seq), error, revision),
+        match kind {
+            ScenePayload::DeltaV1 => {
+                let delta: SceneDelta = serde_json::from_value(value).map_err(|error| ProtocolError::bad_request(format!("scene.delta: {error}")))?;
+                match state.apply_delta(delta, blobs) {
+                    Ok(outcome) => Ok(applied(seq, outcome, state.take_warnings())),
+                    Err(error) => apply_failure(Some(seq), Some(seq), error, revision),
+                }
             }
-        } else {
-            let snapshot: SceneSnapshot = serde_json::from_value(value).map_err(|error| ProtocolError::bad_request(format!("scene.snapshot: {error}")))?;
-            match state.apply_snapshot(snapshot, blobs) {
-                Ok(outcome) => Ok(applied(seq, outcome, state.take_warnings())),
-                // `PROTOCOLO §3.1`: snapshot acima do limite é `scene_too_large` fatal, não resync.
-                Err(ApplyError::Limit(message)) => Err(ProtocolError::scene_too_large(message)),
-                Err(error) => apply_failure(Some(seq), Some(seq), error, revision),
+            ScenePayload::DeltaV2 => {
+                let scene_revision = value
+                    .get("sceneRevision")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| ProtocolError::bad_request("scene.delta requires sceneRevision"))?;
+                let upserts = value
+                    .get("upserts")
+                    .cloned()
+                    .map(serde_json::from_value::<Vec<Value>>)
+                    .transpose()
+                    .map_err(|error| ProtocolError::bad_request(format!("scene.delta.upserts: {error}")))?
+                    .unwrap_or_default();
+                let removes = value
+                    .get("removes")
+                    .cloned()
+                    .map(serde_json::from_value::<Vec<String>>)
+                    .transpose()
+                    .map_err(|error| ProtocolError::bad_request(format!("scene.delta.removes: {error}")))?
+                    .unwrap_or_default();
+                match state.apply_scene_delta_v2(scene_revision, upserts, removes, blobs) {
+                    Ok(outcome) => Ok(applied(seq, outcome, state.take_warnings())),
+                    Err(error) => apply_failure(Some(seq), Some(seq), error, revision),
+                }
+            }
+            ScenePayload::Snapshot => {
+                let snapshot: SceneSnapshot = serde_json::from_value(value).map_err(|error| ProtocolError::bad_request(format!("scene.snapshot: {error}")))?;
+                match state.apply_snapshot(snapshot, blobs) {
+                    Ok(outcome) => Ok(applied(seq, outcome, state.take_warnings())),
+                    // `PROTOCOLO §3.1`: snapshot acima do limite é `scene_too_large` fatal, não resync.
+                    Err(ApplyError::Limit(message)) => Err(ProtocolError::scene_too_large(message)),
+                    Err(error) => apply_failure(Some(seq), Some(seq), error, revision),
+                }
             }
         }
     }

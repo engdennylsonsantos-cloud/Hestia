@@ -215,7 +215,7 @@ function snapshot(lights: SceneLight[], revision: number): SceneSnapshot {
     contract: 'render-scene/1.3',
     sceneHash: { algo: 'sha256', value: '0'.repeat(64) },
     entities: [],
-    materials: [],
+    materials: [{ id: 'm-base', name: 'Base', color: '#808080', gloss: 0.2, opacity: 1 }],
     textures: [],
     lights,
     camera: cameraInicial(null),
@@ -240,27 +240,33 @@ describe('delta no canal de cena do render', () => {
     const movido = luzesDaCena(projeto(spot(), [componente({ x: 5 })]));
     canal.definir(snapshot(movido, 2));
     expect(enviados.map((m) => m['t'])).toEqual(['scene.delta']);
-    const delta = enviados[0]!['delta'] as { baseRevision: number; revision: number; ops: Array<{ op: string; light?: SceneLight }> };
-    expect(delta.baseRevision).toBe(1);
-    expect(delta.revision).toBe(2);
-    expect(delta.ops.map((o) => o.op)).toEqual(['light.update']);
-    expect(delta.ops[0]!.light!.position).toEqual({ x: 5, y: 3, z: 2.7 });
+    const delta = enviados[0]! as {
+      sceneRevision: number;
+      upserts: Array<{ id: string; position?: { x: number; y: number; z: number } }>;
+      removes: string[];
+    };
+    expect(delta.sceneRevision).toBe(2);
+    expect(delta.upserts.map((e) => e.id)).toEqual(['luz:c1']);
+    expect(delta.upserts[0]!.position).toEqual({ x: 5, y: 3, z: 2.7 });
+    expect(delta.removes).toEqual([]);
 
     const comParede = snapshot(movido, 3);
     comParede.entities = [
       { id: 'w1', kind: 'wall', transform: [...IDENTITY_MATRIX], mesh: null, visible: true },
     ];
     canal.definir(comParede);
-    // Envio incremental: a geometria nova também vai como delta (entity.add), nunca como snapshot inteiro.
+    // Envio incremental: a geometria nova também vai como delta (upsert de entidade), nunca como snapshot inteiro.
     expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.delta']);
-    const deltaParede = enviados[1]!['delta'] as { ops: Array<{ op: string }> };
-    expect(deltaParede.ops.map((o) => o.op)).toEqual(['entity.add']);
+    const deltaParede = enviados[1]! as { upserts: Array<{ id: string }>; removes: string[] };
+    expect(deltaParede.upserts.map((e) => e.id)).toEqual(['w1']);
+    expect(deltaParede.removes).toEqual([]);
 
-    // Salto da revisão local: o fio continua numerado pelo que o render aplicou (base 3 → 4), sem snapshot inteiro.
+    // Salto da revisão local: o fio continua numerado pelo que o render aplicou (3 → 4), sem snapshot inteiro.
     canal.definir(snapshot(movido, 9));
     expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.delta', 'scene.delta']);
-    const salto = enviados[2]!['delta'] as { baseRevision: number; revision: number };
-    expect([salto.baseRevision, salto.revision]).toEqual([3, 4]);
+    const salto = enviados[2]! as { sceneRevision: number; removes: string[] };
+    expect(salto.sceneRevision).toBe(4);
+    expect(salto.removes).toEqual(['w1']);
   });
 });
 

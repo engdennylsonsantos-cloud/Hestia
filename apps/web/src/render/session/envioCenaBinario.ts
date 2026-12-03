@@ -1,24 +1,35 @@
 /**
  * Seleção incremental e empacotamento binário (`HSR1`) do canal de cena (`FLUXO §4.4`, `CONTRATO-CENA §3.3/§4`).
  *
- * Mantém a semântica estrita do contrato (`delta.revision === baseRevision + 1` e ordem de ops
- * aceita por `plan_delta`) e cai automaticamente para JSON inline em qualquer erro de codificação.
+ * O diff v2 (`upserts`/`removes` por id) acompanha a revisão do fio (`sceneRevision = anterior + 1`);
+ * conteúdo igual vira `noop` e mudança acima da metade cai para snapshot. Cai automaticamente para
+ * JSON inline em qualquer erro de codificação.
  */
 
 import {
-  diffSceneIncremental,
+  blake3OfText,
+  canonicalJson,
   encodeSceneDeltaBinary,
+  encodeSceneDeltaV2Binary,
   encodeSceneSnapshotBinary,
   type SceneDelta,
+  type SceneElement,
   type SceneOp,
   type SceneSnapshot,
 } from '@hestia/plugin-api';
-import { diffLuzes } from '../../plugins/luzesDaCena.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
+
+/** Delta v2 (`sceneRevision`/`upserts`/`removes`): só os elementos que mudaram entre duas cenas. */
+export interface DeltaCenaV2 {
+  sceneRevision: number;
+  upserts: SceneElement[];
+  removes: string[];
+}
 
 export type DecisaoEnvioCena =
   | { modo: 'noop' }
   | { modo: 'delta'; delta: SceneDelta }
+  | { modo: 'deltaV2'; delta: DeltaCenaV2 }
   | { modo: 'snapshot'; snapshot: SceneSnapshot };
 
 export interface PacoteEnvioCena {
@@ -30,40 +41,90 @@ export interface PacoteEnvioCena {
   motivoFallback?: string;
 }
 
-const LIMIAR_RAZAO_ENTIDADES_DELTA = 0.6;
-const MIN_ENTIDADES_DELTA = 32;
+/** Acima desta fração de elementos alterados, o snapshot inteiro sai mais barato que o delta. */
+const LIMIAR_MUDANCA_V2 = 0.5;
 
 /**
  * O delta parte do que o backend TEM (`anterior`). A revisão local pode ter andado mais que a do fio (edições sem efeito
- * visível viram `noop` e nunca chegam ao backend); o delta sai sempre como `anterior + 1` (contrato: `revision = base + 1`),
- * e quem publica passa a tratar essa revisão do fio como a revisão aplicada (`CanalCena.revisaoNoBackend`).
+ * visível viram `noop` e nunca chegam ao backend); o delta sai sempre como `anterior + 1` (contrato v2:
+ * `sceneRevision`), e quem publica passa a tratar essa revisão do fio como a revisão aplicada (`CanalCena.revisaoNoBackend`).
  */
 function podeEnviarDelta(anterior: SceneSnapshot, cena: SceneSnapshot): boolean {
   return anterior.projectId === cena.projectId && cena.revision > anterior.revision;
 }
 
-/** Decide entre não enviar (`noop`), delta incremental (`scene.delta`) ou snapshot completo (`scene.snapshot`). */
+/**
+ * Hash de conteúdo do elemento (`CONTRATO-CENA §5.4`). A malha entra pelo `mesh.hash` (o conteúdo da geometria já está
+ * coberto por ele); arrays inline gigantes não são re-serializados a cada diff. Sem hash, o elemento inteiro é usado.
+ */
+function hashElemento(elemento: SceneElement): string {
+  if ('transform' in elemento && 'kind' in elemento) {
+    const mesh = elemento.mesh;
+    const normalizado = mesh
+      ? {
+          ...elemento,
+          mesh: { hash: mesh.hash, vertexCount: mesh.vertexCount, indexCount: mesh.indexCount, groups: mesh.groups },
+        }
+      : elemento;
+    return blake3OfText(canonicalJson(normalizado));
+  }
+  return blake3OfText(canonicalJson(elemento));
+}
+
+interface ElementoComHash {
+  elemento: SceneElement;
+  hash: string;
+}
+
+function elementosDaCena(cena: SceneSnapshot): Map<string, ElementoComHash> {
+  const mapa = new Map<string, ElementoComHash>();
+  const adicionar = (elemento: SceneElement): void => {
+    mapa.set(elemento.id, { elemento, hash: hashElemento(elemento) });
+  };
+  for (const entidade of cena.entities) adicionar(entidade);
+  for (const material of cena.materials) adicionar(material);
+  for (const textura of cena.textures) adicionar(textura);
+  for (const luz of cena.lights ?? []) adicionar(luz);
+  return mapa;
+}
+
+function contarElementos(cena: SceneSnapshot): number {
+  return cena.entities.length + cena.materials.length + cena.textures.length + (cena.lights?.length ?? 0);
+}
+
+/**
+ * Diff por id + hash de conteúdo: `upserts` traz os elementos novos/alterados e `removes` os ids que sumiram.
+ * A revisão é a do fio (`anterior.revision + 1`), não a revisão local.
+ */
+export function diffCenaV2(anterior: SceneSnapshot, cena: SceneSnapshot): DeltaCenaV2 {
+  const antes = elementosDaCena(anterior);
+  const depois = elementosDaCena(cena);
+  const upserts: SceneElement[] = [];
+  for (const [id, atual] of depois) {
+    const antigo = antes.get(id);
+    if (!antigo || antigo.hash !== atual.hash) upserts.push(atual.elemento);
+  }
+  const removes = [...antes.keys()].filter((id) => !depois.has(id));
+  upserts.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  removes.sort();
+  return { sceneRevision: anterior.revision + 1, upserts, removes };
+}
+
+/** Decide entre não enviar (`noop`), delta v2 incremental ou snapshot completo (primeira vez ou mudança grande). */
 export function decidirEnvioCena(anterior: SceneSnapshot | null, cena: SceneSnapshot): DecisaoEnvioCena {
   if (!anterior || !podeEnviarDelta(anterior, cena)) {
     return { modo: 'snapshot', snapshot: cena };
   }
-  const opsEstrutura = diffSceneIncremental(anterior, cena);
-  const opsLuz = opsEstrutura.some((op) => op.op.startsWith('light.')) ? [] : diffLuzes(anterior.lights, cena.lights);
-  const ops: SceneOp[] = opsLuz.length > 0 ? [...opsEstrutura, ...opsLuz] : opsEstrutura;
-  if (ops.length === 0) {
+  const delta = diffCenaV2(anterior, cena);
+  const alterados = delta.upserts.length + delta.removes.length;
+  if (alterados === 0) {
     return { modo: 'noop' };
   }
-  const entidadesAlteradas = ops.filter(
-    (op) => op.op === 'entity.add' || op.op === 'entity.update' || op.op === 'entity.remove',
-  ).length;
-  const limiteDelta = Math.max(MIN_ENTIDADES_DELTA, Math.floor(cena.entities.length * LIMIAR_RAZAO_ENTIDADES_DELTA));
-  if (entidadesAlteradas <= limiteDelta || anterior.entities.length === 0) {
-    return {
-      modo: 'delta',
-      delta: { baseRevision: anterior.revision, revision: anterior.revision + 1, ops },
-    };
+  const total = Math.max(contarElementos(anterior), contarElementos(cena));
+  if (total === 0 || alterados > total * LIMIAR_MUDANCA_V2) {
+    return { modo: 'snapshot', snapshot: cena };
   }
-  return { modo: 'snapshot', snapshot: cena };
+  return { modo: 'deltaV2', delta };
 }
 
 function deltaParaJson(delta: SceneDelta): SceneDelta {
@@ -104,6 +165,35 @@ export function codificarEnvioCena(
   binarioAtivo: boolean,
   knownHashes: ReadonlySet<string>,
 ): PacoteEnvioCena {
+  // O delta v2 usa o mesmo empacotador `HSR1`, com `upserts/removes` no lugar de `delta.ops`.
+  if (decisao.modo === 'deltaV2') {
+    if (!binarioAtivo) {
+      return {
+        mensagem: { t: 'scene.delta', ...decisao.delta },
+        frames: [],
+        packedHashes: [],
+        fallbackJson: false,
+      };
+    }
+    try {
+      const encoded = encodeSceneDeltaV2Binary(decisao.delta, knownHashes);
+      return {
+        mensagem: encoded.message as unknown as Record<string, unknown>,
+        frames: encoded.frames,
+        packedHashes: encoded.packedHashes,
+        fallbackJson: false,
+      };
+    } catch (erro) {
+      const motivoFallback = erro instanceof Error ? erro.message : String(erro);
+      return {
+        mensagem: { t: 'scene.delta', ...decisao.delta },
+        frames: [],
+        packedHashes: [],
+        fallbackJson: true,
+        motivoFallback,
+      };
+    }
+  }
   if (!binarioAtivo) {
     if (decisao.modo === 'delta') {
       return {

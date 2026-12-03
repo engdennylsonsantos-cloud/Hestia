@@ -41,11 +41,20 @@ class SidecarFalso implements BackendRender {
       this.aplicada = snap.revision;
       this.cenasEntidades = snap.entities.length;
     } else if (m.t === 'scene.delta') {
-      const d = m.delta as { baseRevision: number; revision: number };
-      if (d.baseRevision !== this.aplicada) {
-        this.emitir({ t: 'scene.resync', reason: 'base_revision_mismatch' });
+      if (typeof m.sceneRevision === 'number') {
+        // v2: `sceneRevision` precisa ser exatamente a revisão aplicada + 1.
+        if (m.sceneRevision !== this.aplicada + 1) {
+          this.emitir({ t: 'scene.resync', reason: 'base_revision_mismatch' });
+        } else {
+          this.aplicada = m.sceneRevision;
+        }
       } else {
-        this.aplicada = d.revision;
+        const d = m.delta as { baseRevision: number; revision: number };
+        if (d.baseRevision !== this.aplicada) {
+          this.emitir({ t: 'scene.resync', reason: 'base_revision_mismatch' });
+        } else {
+          this.aplicada = d.revision;
+        }
       }
     } else if (m.t === 'render.still.request') {
       const jobId = m.jobId as string;

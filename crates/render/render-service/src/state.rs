@@ -22,12 +22,13 @@ use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
-    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot, SceneTexture,
-    SceneUnits, Terrain, Visibility,
+    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
+    SceneTexture, SceneUnits, Terrain, Visibility,
 };
 use render_core::validate::{validate_mesh_binary, validate_snapshot, verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy};
 use render_core::Camera;
 use render_protocol::ResyncReason;
+use serde_json::Value;
 
 use crate::buffer::{BufferPush, DeltaBuffer};
 
@@ -112,6 +113,53 @@ struct PreparedDelta {
     bytes: u64,
 }
 
+/// Elemento de `scene.delta` v2 (`upserts[]`): a mesma união do snapshot.
+#[derive(Debug, Clone)]
+enum UpsertElement {
+    // Entidade é a maior variante (`clippy::large_enum_variant`); caixa mantém o `Vec` do delta barato.
+    Entity(Box<SceneEntity>),
+    Material(SceneMaterial),
+    Texture(SceneTexture),
+    Light(SceneLight),
+}
+
+impl UpsertElement {
+    fn id(&self) -> &str {
+        match self {
+            Self::Entity(entity) => &entity.id,
+            Self::Material(material) => &material.id,
+            Self::Texture(texture) => &texture.id,
+            Self::Light(light) => &light.id,
+        }
+    }
+}
+
+/// Delta v2 preparado: upserts tipados, removes por id e malhas já decodificadas.
+#[derive(Debug, Clone)]
+struct PreparedDeltaV2 {
+    scene_revision: u64,
+    upserts: Vec<UpsertElement>,
+    removes: Vec<String>,
+    meshes: BTreeMap<String, Arc<MeshArrays>>,
+    bytes: u64,
+}
+
+/// Delta pronto para o buffer do job, nas duas formas do contrato.
+#[derive(Debug, Clone)]
+enum PreparedAnyDelta {
+    V1(PreparedDelta),
+    V2(PreparedDeltaV2),
+}
+
+impl PreparedAnyDelta {
+    fn bytes(&self) -> u64 {
+        match self {
+            Self::V1(prepared) => prepared.bytes,
+            Self::V2(prepared) => prepared.bytes,
+        }
+    }
+}
+
 /// Resultado do terminal de um job (`done`/`cancel`/`error`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobOutcome {
@@ -153,10 +201,12 @@ pub struct SceneState {
     /// força atualização do buffer de materiais no próximo quadro sem mexer em `mirror.revision` nem malhas.
     material_rev: u64,
     job_active: bool,
-    buffered: DeltaBuffer<PreparedDelta>,
+    buffered: DeltaBuffer<PreparedAnyDelta>,
     post_job_resync: Option<ResyncReason>,
     /// Avisos da última aplicação (`CONTRATO-CENA §4.1`: op ignorada nunca é silenciosa).
     warnings: Vec<SceneWarning>,
+    /// Elementos tocados pela última aplicação (delta v1/v2), para reupload só do que mudou.
+    dirty: BTreeSet<String>,
 }
 
 impl Default for SceneState {
@@ -183,6 +233,7 @@ impl SceneState {
             buffered: DeltaBuffer::new(),
             post_job_resync: None,
             warnings: Vec::new(),
+            dirty: BTreeSet::new(),
         }
     }
 
@@ -335,6 +386,20 @@ impl SceneState {
         std::mem::take(&mut self.warnings)
     }
 
+    /// Elementos alterados pela última aplicação (ids de entidade/material/textura/luz).
+    ///
+    /// O uploader já reaproveita malha por `mesh.hash` e material por assinatura; este conjunto
+    /// torna explícito **o que** mudou para quem quiser reavaliar só esses elementos.
+    #[must_use]
+    pub fn dirty_elements(&self) -> &BTreeSet<String> {
+        &self.dirty
+    }
+
+    /// Consome o conjunto sujo (a próxima aplicação começa um novo conjunto).
+    pub fn take_dirty_elements(&mut self) -> BTreeSet<String> {
+        std::mem::take(&mut self.dirty)
+    }
+
     /// Marca o começo do job: a cena fica imutável até [`Self::finish_job`].
     pub fn begin_job(&mut self) {
         self.job_active = true;
@@ -357,9 +422,39 @@ impl SceneState {
 
     /// Aplica um delta. Durante job: acked e bufferizado (`CONTRATO-CENA §4.6`).
     pub fn apply_delta(&mut self, delta: SceneDelta, blobs: &BlobSet) -> Result<ApplyOutcome, ApplyError> {
-        let prepared = self.prepare_delta(delta, blobs)?;
+        let prepared = PreparedAnyDelta::V1(self.prepare_delta(delta, blobs)?);
+        self.apply_prepared_any(prepared)
+    }
+
+    /// Aplica `scene.delta` v2: `upserts[]` insere ou substitui por id e `removes[]` apaga por id
+    /// (id inexistente **não** é erro). A revisão tem de ser exatamente a atual + 1.
+    ///
+    /// A aplicação reaproveita o mesmo caminho atômico do delta 1.2 (`apply_delta_atomic` +
+    /// cache de malhas/refcount) e marca só os ids tocados em [`Self::dirty_elements`].
+    pub fn apply_scene_delta_v2(
+        &mut self,
+        scene_revision: u64,
+        upserts: Vec<Value>,
+        removes: Vec<String>,
+        blobs: &BlobSet,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        // Revisão antes dos blobs: um delta fora de ordem nunca deve virar `blob_hash`.
+        if !self.mirror.has_snapshot {
+            return Err(ApplyError::NoSnapshot);
+        }
+        if !self.job_active && scene_revision != self.mirror.revision.saturating_add(1) {
+            return Err(ApplyError::BaseRevisionMismatch {
+                expected: self.mirror.revision,
+                received: scene_revision,
+            });
+        }
+        let prepared = PreparedAnyDelta::V2(self.prepare_delta_v2(scene_revision, upserts, removes, blobs)?);
+        self.apply_prepared_any(prepared)
+    }
+
+    fn apply_prepared_any(&mut self, prepared: PreparedAnyDelta) -> Result<ApplyOutcome, ApplyError> {
         if self.job_active {
-            let bytes = prepared.bytes;
+            let bytes = prepared.bytes();
             return match self.buffered.push(prepared, bytes) {
                 BufferPush::Buffered => Ok(ApplyOutcome::Buffered {
                     revision: self.mirror.revision,
@@ -374,6 +469,7 @@ impl SceneState {
             };
         }
         self.warnings.clear();
+        self.dirty.clear();
         let revision = self.apply_prepared_delta(prepared)?;
         Ok(ApplyOutcome::Applied { revision })
     }
@@ -386,6 +482,7 @@ impl SceneState {
     pub fn finish_job(&mut self) -> JobOutcome {
         self.job_active = false;
         self.warnings.clear();
+        self.dirty.clear();
         if let Some(reason) = self.post_job_resync.take() {
             self.buffered.clear();
             return JobOutcome {
@@ -409,7 +506,7 @@ impl SceneState {
         }
         // Preserva o resto em vez de descartar: esses deltas já receberam ack do host.
         for prepared in queued {
-            let bytes = prepared.bytes;
+            let bytes = prepared.bytes();
             if self.buffered.push(prepared, bytes) == BufferPush::Overflow {
                 self.post_job_resync = Some(ResyncReason::Limit);
             }
@@ -432,8 +529,16 @@ impl SceneState {
         outcome
     }
 
-    fn apply_prepared_delta(&mut self, prepared: PreparedDelta) -> Result<u64, ApplyError> {
+    fn apply_prepared_delta(&mut self, prepared: PreparedAnyDelta) -> Result<u64, ApplyError> {
+        match prepared {
+            PreparedAnyDelta::V1(prepared) => self.apply_prepared_delta_v1(prepared),
+            PreparedAnyDelta::V2(prepared) => self.apply_prepared_delta_v2(prepared),
+        }
+    }
+
+    fn apply_prepared_delta_v1(&mut self, prepared: PreparedDelta) -> Result<u64, ApplyError> {
         let warnings = apply_delta_atomic_with_warnings(&mut self.mirror, &prepared.delta, &self.limits)?;
+        self.mark_dirty_ops(&prepared.delta.ops);
         for (hash, arrays) in prepared.meshes {
             let bytes = mesh_bytes(&arrays);
             self.meshes.insert(hash, arrays, bytes);
@@ -444,6 +549,140 @@ impl SceneState {
         self.meshes.evict_lru(self.meshes.capacity_bytes());
         self.warnings.extend(warnings);
         Ok(self.mirror.revision)
+    }
+
+    fn apply_prepared_delta_v2(&mut self, prepared: PreparedDeltaV2) -> Result<u64, ApplyError> {
+        let PreparedDeltaV2 {
+            scene_revision,
+            upserts,
+            removes,
+            meshes,
+            bytes: _,
+        } = prepared;
+        if scene_revision != self.mirror.revision.saturating_add(1) {
+            return Err(ApplyError::BaseRevisionMismatch {
+                expected: self.mirror.revision,
+                received: scene_revision,
+            });
+        }
+        let upsert_ids: BTreeSet<&str> = upserts.iter().map(UpsertElement::id).collect();
+        if let Some(id) = removes.iter().find(|id| upsert_ids.contains(id.as_str())) {
+            return Err(v2_issue("removes", Some(id.clone()), "id aparece em upserts e removes do mesmo scene.delta v2"));
+        }
+
+        // Ordem segura de dependência, como o delta 1.2: texturas, materiais, entidades, luzes;
+        // remoções de material/textura por último para não derrubar referência ainda em uso.
+        let mut ops = Vec::new();
+        for element in &upserts {
+            if let UpsertElement::Texture(texture) = element {
+                ops.push(if self.mirror.textures.contains_key(&texture.id) {
+                    DeltaOp::TextureUpdate { texture: texture.clone() }
+                } else {
+                    DeltaOp::TextureAdd { texture: texture.clone() }
+                });
+            }
+        }
+        for element in &upserts {
+            if let UpsertElement::Material(material) = element {
+                ops.push(if self.mirror.materials.contains_key(&material.id) {
+                    DeltaOp::MaterialUpdate { material: material.clone() }
+                } else {
+                    DeltaOp::MaterialAdd { material: material.clone() }
+                });
+            }
+        }
+        for id in &removes {
+            if self.mirror.entities.contains_key(id) {
+                ops.push(DeltaOp::EntityRemove { id: id.clone() });
+            }
+        }
+        for element in &upserts {
+            if let UpsertElement::Entity(entity) = element {
+                ops.push(if self.mirror.entities.contains_key(&entity.id) {
+                    DeltaOp::EntityUpdate {
+                        entity: entity.as_ref().clone(),
+                    }
+                } else {
+                    DeltaOp::EntityAdd {
+                        entity: entity.as_ref().clone(),
+                    }
+                });
+            }
+        }
+        for element in &upserts {
+            if let UpsertElement::Light(light) = element {
+                ops.push(if self.mirror.lights.contains_key(&light.id) {
+                    DeltaOp::LightUpdate { light: light.clone() }
+                } else {
+                    DeltaOp::LightAdd { light: light.clone() }
+                });
+            }
+        }
+        for id in &removes {
+            if self.mirror.materials.contains_key(id) {
+                ops.push(DeltaOp::MaterialRemove { id: id.clone() });
+            }
+        }
+        for id in &removes {
+            if self.mirror.textures.contains_key(id) {
+                ops.push(DeltaOp::TextureRemove { id: id.clone() });
+            }
+        }
+
+        let delta = SceneDelta {
+            base_revision: self.mirror.revision,
+            revision: scene_revision,
+            ops,
+        };
+        let warnings = if delta.ops.is_empty() {
+            // Só `removes` de ids inexistentes: nada muda além da revisão (não é erro).
+            self.mirror.revision = scene_revision;
+            Vec::new()
+        } else {
+            apply_delta_atomic_with_warnings(&mut self.mirror, &delta, &self.limits)?
+        };
+        self.mark_dirty_ops(&delta.ops);
+        for (hash, arrays) in meshes {
+            let bytes = mesh_bytes(&arrays);
+            self.meshes.insert(hash, arrays, bytes);
+        }
+        self.recount_refs();
+        self.release_unused();
+        self.meshes.evict_lru(self.meshes.capacity_bytes());
+        self.warnings.extend(warnings);
+        Ok(self.mirror.revision)
+    }
+
+    fn mark_dirty_ops(&mut self, ops: &[DeltaOp]) {
+        for op in ops {
+            match op {
+                DeltaOp::EntityAdd { entity } | DeltaOp::EntityUpdate { entity } => {
+                    self.dirty.insert(entity.id.clone());
+                }
+                DeltaOp::EntityRemove { id } => {
+                    self.dirty.insert(id.clone());
+                }
+                DeltaOp::MaterialAdd { material } | DeltaOp::MaterialUpdate { material } => {
+                    self.dirty.insert(material.id.clone());
+                }
+                DeltaOp::MaterialRemove { id } => {
+                    self.dirty.insert(id.clone());
+                }
+                DeltaOp::TextureAdd { texture } | DeltaOp::TextureUpdate { texture } => {
+                    self.dirty.insert(texture.id.clone());
+                }
+                DeltaOp::TextureRemove { id } => {
+                    self.dirty.insert(id.clone());
+                }
+                DeltaOp::LightAdd { light } | DeltaOp::LightUpdate { light } => {
+                    self.dirty.insert(light.id.clone());
+                }
+                DeltaOp::LightRemove { id } => {
+                    self.dirty.insert(id.clone());
+                }
+                DeltaOp::Ignored { .. } => {}
+            }
+        }
     }
 
     fn prepare_snapshot(&self, mut snapshot: SceneSnapshot, blobs: &BlobSet) -> Result<PreparedSnapshot, ApplyError> {
@@ -492,6 +731,32 @@ impl SceneState {
         let mesh_bytes: u64 = meshes.values().map(|arrays| mesh_bytes(arrays) as u64).sum();
         let bytes = json_bytes.saturating_add(mesh_bytes);
         Ok(PreparedDelta { delta, meshes, bytes })
+    }
+
+    fn prepare_delta_v2(&self, scene_revision: u64, upserts: Vec<Value>, removes: Vec<String>, blobs: &BlobSet) -> Result<PreparedDeltaV2, ApplyError> {
+        let mut json_bytes = 0_u64;
+        let mut typed = Vec::with_capacity(upserts.len());
+        let mut meshes = BTreeMap::new();
+        for (index, value) in upserts.into_iter().enumerate() {
+            json_bytes = json_bytes.saturating_add(serde_json::to_vec(&value).map_or(0, |bytes| bytes.len() as u64));
+            let mut element = parse_upsert(index, value)?;
+            if let UpsertElement::Entity(entity) = &mut element {
+                self.resolve_mesh(entity.as_mut(), blobs, &mut meshes, false)?;
+                self.resolve_mesh(entity.as_mut(), blobs, &mut meshes, true)?;
+            }
+            typed.push(element);
+        }
+        for id in &removes {
+            json_bytes = json_bytes.saturating_add(id.len() as u64);
+        }
+        let mesh_bytes: u64 = meshes.values().map(|arrays| mesh_bytes(arrays) as u64).sum();
+        Ok(PreparedDeltaV2 {
+            scene_revision,
+            upserts: typed,
+            removes,
+            meshes,
+            bytes: json_bytes.saturating_add(mesh_bytes),
+        })
     }
 
     /// Decodifica a malha binária e resolve `mesh.shared` contra a mensagem e o cache da sessão.
@@ -617,6 +882,7 @@ impl SceneState {
     fn warning_reset_after_snapshot(&mut self, warnings: Vec<SceneWarning>) {
         self.material_rev = 0;
         self.warnings = warnings;
+        self.dirty.clear();
     }
 
     /// Atualiza apenas materiais e texturas **no mesmo espelho** (`scene.materials.update`),
@@ -673,6 +939,58 @@ impl SceneState {
             Backend::Web => TexturePolicy::DownscaleAnnounced,
         }
     }
+}
+
+/// Erro de forma de um `upsert`/`remove` v2, sem resync (delta malformado é `bad_request`).
+fn v2_issue(field: &str, id: Option<String>, message: impl Into<String>) -> ApplyError {
+    ApplyError::InvalidScene(vec![Issue::new(IssueCode::InvalidScene, field, id, message)])
+}
+
+/// Classifica um `upserts[]` v2 pela forma do elemento (o contrato não traz tag de tipo).
+///
+/// Os marcadores são os campos obrigatórios de cada tipo do snapshot: textura tem `mime`/`uri`,
+/// entidade tem `transform`/`visible`/`mesh`, material tem `gloss`/`doubleSided`/`uvSource` e luz
+/// tem `position`/`intensity`/`unit`. Forma ambígua ou desconhecida é recusa explícita.
+fn parse_upsert(index: usize, value: Value) -> Result<UpsertElement, ApplyError> {
+    let field = format!("upserts[{index}]");
+    let Some(object) = value.as_object() else {
+        return Err(v2_issue(&field, None, "upsert deve ser um objeto"));
+    };
+    let texture = object.contains_key("mime") || object.contains_key("uri");
+    let entity = object.contains_key("transform") || object.contains_key("visible") || object.contains_key("mesh") || object.contains_key("materialIds");
+    let material = object.contains_key("gloss")
+        || object.contains_key("doubleSided")
+        || object.contains_key("uvSource")
+        || object.contains_key("textureMapping")
+        || object.contains_key("alphaMode");
+    let light = object.contains_key("position") || object.contains_key("intensity") || object.contains_key("unit");
+    let parsers = [texture, entity, material, light].into_iter().filter(|chosen| *chosen).count();
+    if parsers != 1 {
+        return Err(v2_issue(
+            &field,
+            None,
+            "upsert sem forma única de entity/material/texture/light (CONTRATO-CENA §3)",
+        ));
+    }
+    let decode_error = |target: &str, error: serde_json::Error| v2_issue(&field, None, format!("{target} inválido: {error}"));
+    if texture {
+        return serde_json::from_value(value)
+            .map(UpsertElement::Texture)
+            .map_err(|error| decode_error("texture", error));
+    }
+    if entity {
+        return serde_json::from_value(value)
+            .map(|entity| UpsertElement::Entity(Box::new(entity)))
+            .map_err(|error| decode_error("entity", error));
+    }
+    if material {
+        return serde_json::from_value(value)
+            .map(UpsertElement::Material)
+            .map_err(|error| decode_error("material", error));
+    }
+    serde_json::from_value(value)
+        .map(UpsertElement::Light)
+        .map_err(|error| decode_error("light", error))
 }
 
 /// Teto do cache de malhas: o próprio limite de snapshot do backend. O cache ainda só evicta
@@ -1048,5 +1366,206 @@ mod binary_incremental_tests {
         assert_eq!(resp.resync, Some(ResyncReason::BlobHash));
         assert_eq!(state.revision(), 2);
         assert_eq!(state.render_snapshot().expect("scene kept").entities.len(), 4);
+    }
+}
+
+#[cfg(test)]
+mod scene_delta_v2_tests {
+    use super::*;
+    use render_core::Mat4;
+    use render_protocol::Message;
+
+    use crate::scene_channel::SceneChannel;
+
+    fn entidade(id: &str, x: f32) -> SceneEntity {
+        let mut entity = SceneEntity::new(id, "wall");
+        entity.transform = Mat4::IDENTITY;
+        entity.transform.0[12] = x;
+        entity
+    }
+
+    fn material(id: &str, color: &str) -> SceneMaterial {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "color": color,
+            "gloss": 0.5
+        }))
+        .expect("material")
+    }
+
+    fn snapshot(revision: u64, entities: Vec<SceneEntity>, materials: Vec<SceneMaterial>) -> SceneSnapshot {
+        SceneSnapshot {
+            contract: "render-scene/1.3".to_owned(),
+            project_id: "p_v2".to_owned(),
+            project_name: "Delta v2".to_owned(),
+            revision,
+            units: SceneUnits::default(),
+            axes: SceneAxes::default(),
+            scene_hash: SceneHash::sha256("0".repeat(64)),
+            entities,
+            materials,
+            textures: Vec::new(),
+            lights: Vec::new(),
+            camera: Camera::default(),
+            terrain: Terrain::default(),
+            visibility: Visibility::default(),
+            overrides: BTreeMap::new(),
+        }
+    }
+
+    fn upsert(entity: &SceneEntity) -> Value {
+        serde_json::to_value(entity).expect("entidade serializa")
+    }
+
+    #[test]
+    fn upsert_novo_insere_por_id_na_revisao_seguinte() {
+        let mut state = SceneState::default();
+        state
+            .apply_snapshot(snapshot(1, vec![entidade("e1", 0.0)], Vec::new()), &BlobSet::new())
+            .expect("snapshot");
+        let outcome = state
+            .apply_scene_delta_v2(2, vec![upsert(&entidade("e2", 3.0))], Vec::new(), &BlobSet::new())
+            .expect("upsert novo");
+        assert_eq!(outcome, ApplyOutcome::Applied { revision: 2 });
+        assert_eq!(state.revision(), 2);
+        assert!(state.mirror().entities.contains_key("e1"));
+        assert_eq!(state.mirror().entities.get("e2").expect("e2").transform.0[12], 3.0);
+        assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["e2"]);
+    }
+
+    #[test]
+    fn upsert_substitui_o_elemento_existente() {
+        let mut state = SceneState::default();
+        state
+            .apply_snapshot(snapshot(1, vec![entidade("e1", 0.0)], Vec::new()), &BlobSet::new())
+            .expect("snapshot");
+        state
+            .apply_scene_delta_v2(2, vec![upsert(&entidade("e1", 5.0))], Vec::new(), &BlobSet::new())
+            .expect("upsert substitui");
+        assert_eq!(state.mirror().entities.len(), 1);
+        assert_eq!(state.mirror().entities.get("e1").expect("e1").transform.0[12], 5.0);
+        assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["e1"]);
+    }
+
+    #[test]
+    fn remove_apaga_por_id_em_qualquer_colecao() {
+        let mut state = SceneState::default();
+        state
+            .apply_snapshot(
+                snapshot(1, vec![entidade("e1", 0.0), entidade("e2", 1.0)], vec![material("m1", "#ffffff")]),
+                &BlobSet::new(),
+            )
+            .expect("snapshot");
+        let outcome = state
+            .apply_scene_delta_v2(2, Vec::new(), vec!["e1".to_owned(), "m1".to_owned()], &BlobSet::new())
+            .expect("remove");
+        assert_eq!(outcome, ApplyOutcome::Applied { revision: 2 });
+        assert!(!state.mirror().entities.contains_key("e1"));
+        assert!(state.mirror().entities.contains_key("e2"));
+        assert!(!state.mirror().materials.contains_key("m1"));
+        assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["e1", "m1"]);
+    }
+
+    #[test]
+    fn remove_de_id_inexistente_nao_e_erro_e_avanca_a_revisao() {
+        let mut state = SceneState::default();
+        state
+            .apply_snapshot(snapshot(1, vec![entidade("e1", 0.0)], Vec::new()), &BlobSet::new())
+            .expect("snapshot");
+        let outcome = state
+            .apply_scene_delta_v2(2, Vec::new(), vec!["nao-existe".to_owned()], &BlobSet::new())
+            .expect("remove inexistente");
+        assert_eq!(outcome, ApplyOutcome::Applied { revision: 2 });
+        assert_eq!(state.revision(), 2);
+        assert!(state.mirror().entities.contains_key("e1"));
+        assert!(state.dirty_elements().is_empty());
+    }
+
+    #[test]
+    fn revisao_fora_de_ordem_pede_snapshot_sem_tocar_na_cena() {
+        let mut state = SceneState::default();
+        state
+            .apply_snapshot(snapshot(1, vec![entidade("e1", 0.0)], Vec::new()), &BlobSet::new())
+            .expect("snapshot");
+        let error = state
+            .apply_scene_delta_v2(3, vec![upsert(&entidade("e2", 2.0))], Vec::new(), &BlobSet::new())
+            .expect_err("revisão salta");
+        assert_eq!(error, ApplyError::BaseRevisionMismatch { expected: 1, received: 3 });
+        assert_eq!(error.resync_reason(), Some(ResyncReason::BaseRevisionMismatch));
+        assert_eq!(state.revision(), 1);
+        assert!(!state.mirror().entities.contains_key("e2"));
+        // Delta antes de qualquer snapshot também é resync (nada a aplicar).
+        let mut vazio = SceneState::default();
+        assert_eq!(
+            vazio.apply_scene_delta_v2(1, Vec::new(), vec!["x".to_owned()], &BlobSet::new()),
+            Err(ApplyError::NoSnapshot)
+        );
+    }
+
+    #[test]
+    fn so_os_elementos_alterados_ficam_sujos() {
+        let mut state = SceneState::default();
+        state
+            .apply_snapshot(
+                snapshot(
+                    1,
+                    vec![entidade("e1", 0.0), entidade("e2", 1.0)],
+                    vec![material("m1", "#ffffff"), material("m2", "#000000")],
+                ),
+                &BlobSet::new(),
+            )
+            .expect("snapshot");
+        state
+            .apply_scene_delta_v2(
+                2,
+                vec![upsert(&entidade("e1", 9.0)), serde_json::to_value(material("m1", "#ff0000")).expect("material")],
+                Vec::new(),
+                &BlobSet::new(),
+            )
+            .expect("delta com dois sujos");
+        assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["e1", "m1"]);
+        // O que não apareceu no delta continua intacto (o uploader o reusa pelo hash/assinatura).
+        assert_eq!(state.mirror().entities.get("e2").expect("e2").transform.0[12], 1.0);
+        assert_eq!(state.mirror().materials.get("m2").expect("m2").color, "#000000");
+    }
+
+    #[test]
+    fn canal_aplica_delta_v2_e_responde_revisao_nova() {
+        let mut state = SceneState::default();
+        let mut channel = SceneChannel::desktop();
+        let snapshot_msg: Message = serde_json::from_value(serde_json::json!({
+            "t": "scene.snapshot",
+            "seq": 1,
+            "snapshot": serde_json::to_value(snapshot(1, vec![entidade("e1", 0.0)], Vec::new())).expect("snapshot json")
+        }))
+        .expect("mensagem de snapshot");
+        let ack = channel.on_json(snapshot_msg, &mut state, 0).expect("snapshot aplicado");
+        assert_eq!(ack.ack, Some(1));
+
+        let delta_msg: Message = serde_json::from_value(serde_json::json!({
+            "t": "scene.delta",
+            "seq": 2,
+            "sceneRevision": 2,
+            "upserts": [serde_json::to_value(entidade("e2", 4.0)).expect("entidade")],
+            "removes": []
+        }))
+        .expect("mensagem de delta v2");
+        let ack = channel.on_json(delta_msg, &mut state, 1).expect("delta v2 aplicado");
+        assert_eq!(ack.ack, Some(2));
+        assert_eq!(ack.revision, 2);
+        assert!(state.mirror().entities.contains_key("e2"));
+
+        let fora_de_ordem: Message = serde_json::from_value(serde_json::json!({
+            "t": "scene.delta",
+            "seq": 3,
+            "sceneRevision": 5,
+            "upserts": [],
+            "removes": ["e1"]
+        }))
+        .expect("mensagem fora de ordem");
+        let resp = channel.on_json(fora_de_ordem, &mut state, 2).expect("resync");
+        assert_eq!(resp.resync, Some(ResyncReason::BaseRevisionMismatch));
+        assert_eq!(state.revision(), 2);
+        assert!(state.mirror().entities.contains_key("e1"));
     }
 }

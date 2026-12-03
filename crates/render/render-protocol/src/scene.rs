@@ -26,8 +26,8 @@ pub struct SceneSnapshotMsg {
 /// `scene.delta` (host → plugin). Numerada, com blobs opcionais.
 ///
 /// Duas formas convivem sem remover a antiga (`contrato v2`):
-/// - 1.2: `delta: { baseRevision, revision, ops[] }` (aplicado pelo canal de cena);
-/// - v2: `{ sceneRevision, upserts[], removes[] }` (aceito e ignorado no sidecar por enquanto).
+/// - 1.2: `delta: { baseRevision, revision, ops[] }`;
+/// - v2: `{ sceneRevision, upserts[], removes[] }`, aplicado por id no canal de cena.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneDeltaMsg {
@@ -36,7 +36,7 @@ pub struct SceneDeltaMsg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delta: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scene_revision: Option<u32>,
+    pub scene_revision: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upserts: Option<Vec<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,7 +143,7 @@ impl SceneDeltaMsg {
             }
             return validate_blobs(self.blobs.as_deref(), limits);
         }
-        // Forma v2: `{ sceneRevision, upserts[], removes[] }`, aditiva. O sidecar aceita e ignora.
+        // Forma v2: `{ sceneRevision, upserts[], removes[] }`, aditiva. Aplicada por id no sidecar.
         self.scene_revision
             .ok_or_else(|| ProtocolError::bad_request("scene.delta requires a delta object or sceneRevision"))?;
         let upserts = self.upserts.as_deref().unwrap_or_default();

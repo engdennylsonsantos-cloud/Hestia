@@ -128,7 +128,7 @@ async function abrirPronta(opcoes: { deadlineMs?: number; dicaCena?: number; dir
   return { store, backend, relogio };
 }
 
-/** Cena com uma parede a mais (edição real); o `diffSceneIncremental` gera um delta. */
+/** Cena com uma parede a mais (edição real); o diff v2 (`upserts`/`removes`) gera um delta. */
 function cenaComParedeExtra(revisao: number): ReturnType<typeof cenaDeTeste> {
   const base = cenaDeTeste(revisao);
   return { ...base, entities: [...base.entities, { ...base.entities[0]!, id: 'parede-extra' }] };
@@ -415,7 +415,7 @@ describe('RenderSessionStore — still (T-V1-008/T-V1-010)', () => {
     expect(store.snapshot().sceneRevision).toBe(9);
     // Revisão do fio = base + 1 (o delta parte do que o backend aplicou); a revisão local segue 9.
     expect(backend.de('scene.delta')).toHaveLength(1);
-    expect(backend.de('scene.delta')[0]).toMatchObject({ delta: { baseRevision: 3, revision: 4 } });
+    expect(backend.de('scene.delta')[0]).toMatchObject({ sceneRevision: 4, upserts: [{ id: 'parede-extra' }], removes: [] });
   });
 
   it('erro de job vira error com escopo job; retry cria novo job e dismiss volta à prévia', async () => {

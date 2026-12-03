@@ -10,6 +10,8 @@ import type { CenaPick } from './pick.ts';
 import type { FaseCeu, TipoCeu } from './atalhosCeu.ts';
 import type { RenderNavMode } from '../session/types.ts';
 import { CAMERA_TESTE } from '../session/testkit.ts';
+import type { InputRenderNativo } from '../nativo/eventosNativos.ts';
+import { criarRepassadorInput } from '../nativo/entradaNativa.ts';
 
 interface EventoControlado {
   evento: EventoTecla;
@@ -418,3 +420,120 @@ describe('atalhos de céu — roteamento do ponteiro (W16c)', () => {
   });
 });
 
+
+describe('EntradaCamera — eventos `render:input` da prévia nativa (r14/FP-10)', () => {
+  const AREA = { x: 300, y: 40, width: 800, height: 600 };
+  const base = { buttons: 0, shift: false, ctrl: false, alt: false, meta: false, deltaX: 0, deltaY: 0 };
+  let relogio = 0;
+  const entrada = (over: Partial<InputRenderNativo>): InputRenderNativo => {
+    relogio += 16;
+    return { kind: 'move', x: 0, y: 0, button: null, t: relogio, ...base, ...over };
+  };
+
+  /** Controlador de órbita com relógio fixo e a mesma câmera de partida. */
+  function novo() {
+    const a = acoesIniciais();
+    const e = new EntradaCamera(a.acoes, 'orbit', { agora: () => 0 });
+    e.definirFoco(true);
+    return { a, e };
+  }
+
+  it('órbita (botão esquerdo): arrastar pelo `render:input` dá a mesma câmera do ponteiro no canvas', () => {
+    const canvas = novo();
+    const nativa = novo();
+    const rep = criarRepassadorInput();
+    const pontos = [[100, 100], [120, 90], [160, 70], [200, 60]] as const;
+    canvas.e.aoPonteiroDown({ button: 0, clientX: AREA.x + 100, clientY: AREA.y + 100 });
+    rep.repassar(nativa.e, entrada({ kind: 'down', button: 0, x: 100, y: 100 }), AREA);
+    for (const [x, y] of pontos.slice(1)) {
+      canvas.e.aoPonteiroMove({ button: 0, clientX: AREA.x + x, clientY: AREA.y + y });
+      rep.repassar(nativa.e, entrada({ kind: 'move', x, y, buttons: 1 }), AREA);
+    }
+    canvas.e.aoPonteiroUp();
+    rep.repassar(nativa.e, entrada({ kind: 'up', button: 0, x: 200, y: 60 }), AREA);
+    expect(nativa.a.cameras.length).toBeGreaterThan(0);
+    expect(nativa.a.camera()).toEqual(canvas.a.camera());
+    expect(nativa.a.camera()).not.toEqual(CAMERA_TESTE);
+  });
+
+  it('pan (botão do meio) e zoom (roda) batem com o canvas', () => {
+    const canvas = novo();
+    const nativa = novo();
+    const rep = criarRepassadorInput();
+    canvas.e.aoPonteiroDown({ button: 1, clientX: AREA.x + 50, clientY: AREA.y + 50 });
+    rep.repassar(nativa.e, entrada({ kind: 'down', button: 1, x: 50, y: 50 }), AREA);
+    canvas.e.aoPonteiroMove({ button: 1, clientX: AREA.x + 90, clientY: AREA.y + 20 });
+    rep.repassar(nativa.e, entrada({ kind: 'move', x: 90, y: 20, buttons: 4 }), AREA);
+    canvas.e.aoPonteiroUp();
+    rep.repassar(nativa.e, entrada({ kind: 'up', button: 1, x: 90, y: 20 }), AREA);
+    expect(nativa.a.camera()).toEqual(canvas.a.camera());
+    const depoisDoPan = nativa.a.cameras.length;
+    expect(depoisDoPan).toBeGreaterThan(0);
+    canvas.e.aoRoda({ deltaY: -100, clientX: AREA.x + 400, clientY: AREA.y + 300 });
+    rep.repassar(nativa.e, entrada({ kind: 'wheel', x: 400, y: 300, deltaY: -100 }), AREA);
+    expect(nativa.a.cameras.length).toBeGreaterThan(depoisDoPan);
+    expect(nativa.a.camera()).toEqual(canvas.a.camera());
+  });
+
+  it('modificadores do payload chegam como no DOM (Shift+direito aciona o gesto de céu)', () => {
+    const vistos: string[] = [];
+    const a = acoesIniciais();
+    const e = new EntradaCamera(
+      { ...a.acoes, aoCeu: (fase: FaseCeu, tipo: TipoCeu, px: number) => vistos.push(`${fase}:${tipo}:${px}`) },
+      'orbit',
+    );
+    e.definirFoco(true);
+    const rep = criarRepassadorInput();
+    rep.repassar(e, entrada({ kind: 'down', button: 2, x: 10, y: 10, shift: true }), AREA);
+    rep.repassar(e, entrada({ kind: 'move', x: 40, y: 10, buttons: 2, shift: true }), AREA);
+    rep.repassar(e, entrada({ kind: 'up', button: 2, x: 40, y: 10, shift: true }), AREA);
+    expect(vistos[0]).toMatch(/^inicio:/);
+    expect(vistos.some((v) => v.startsWith('arrasto:'))).toBe(true);
+    expect(vistos[vistos.length - 1]).toMatch(/^fim:/);
+  });
+
+  it('um `move` sem botão no meio do arrasto fecha o gesto (release perdido)', () => {
+    const { a, e } = novo();
+    const rep = criarRepassadorInput();
+    rep.repassar(e, entrada({ kind: 'down', button: 0, x: 100, y: 100 }), AREA);
+    rep.repassar(e, entrada({ kind: 'move', x: 120, y: 100, buttons: 1 }), AREA);
+    const girou = a.cameras.length;
+    expect(girou).toBeGreaterThan(0);
+    // Botão solto fora, sem `up`: o movimento seguinte vem com `buttons: 0` e não pode girar mais.
+    rep.repassar(e, entrada({ kind: 'move', x: 200, y: 100, buttons: 0 }), AREA);
+    rep.repassar(e, entrada({ kind: 'move', x: 260, y: 100, buttons: 0 }), AREA);
+    expect(a.cameras.length).toBe(girou);
+  });
+
+  it('duplo clique: dois cliques próximos no tempo e no espaço chamam `aoDuploClique` no `up`', () => {
+    const chamadas: Array<{ clientX: number; clientY: number }> = [];
+    const alvo = {
+      aoPonteiroDown: () => undefined,
+      aoPonteiroMove: () => undefined,
+      aoPonteiroUp: () => undefined,
+      aoRoda: () => undefined,
+      aoDuploClique: (ev: { clientX: number; clientY: number }) => {
+        chamadas.push({ clientX: ev.clientX, clientY: ev.clientY });
+        return true;
+      },
+    };
+    const rep = criarRepassadorInput();
+    const clicar = (t: number, x: number, y: number): void => {
+      rep.repassar(alvo, entrada({ kind: 'down', button: 0, x, y, t }), AREA);
+      rep.repassar(alvo, entrada({ kind: 'up', button: 0, x, y, t: t + 40 }), AREA);
+    };
+    clicar(1000, 100, 100);
+    expect(chamadas).toHaveLength(0);
+    clicar(1200, 102, 101);
+    expect(chamadas).toEqual([{ clientX: AREA.x + 102, clientY: AREA.y + 101 }]);
+    // Terceiro clique logo depois começa outra contagem (não é "triplo").
+    clicar(1300, 102, 101);
+    expect(chamadas).toHaveLength(1);
+    // Longe, devagar ou com outro botão: nunca dupla.
+    clicar(3000, 100, 100);
+    clicar(3100, 200, 100);
+    clicar(5000, 100, 100);
+    clicar(5600, 100, 100);
+    expect(chamadas).toHaveLength(1);
+  });
+});

@@ -18,8 +18,11 @@
     allow(dead_code)
 )]
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+mod miniatura;
+pub use miniatura::{limitar_miniatura, montar_miniatura, MiniaturaVista, OrdemCanais};
 
 #[cfg(all(feature = "render-nativo", target_os = "linux"))]
 mod ativo;
@@ -289,6 +292,57 @@ pub fn evento_mouse(
     })
 }
 
+/// O mouse da janela filha não leva o foco de teclado ao webview (a janela X filha não é um widget do
+/// GTK): ao apertar um botão sobre a imagem o app devolve o foco ao webview, senão WASD/atalhos
+/// ficariam mudos até o próximo clique fora da imagem (r14/FP-10).
+#[must_use]
+pub const fn deve_focar_webview(tipo: TipoMouse) -> bool {
+    matches!(tipo, TipoMouse::Down)
+}
+
+/// Posição do ponteiro sobre a imagem, em px CSS relativos à área (o formato de `render:input`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct PontoArea {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Ponteiro (px físicos relativos à janela filha, de `XQueryPointer`) -> ponto da área em CSS.
+/// `None` quando a superfície está escondida, o ponteiro caiu fora da janela filha ou sob um
+/// oclusor web (menu/painel por cima da imagem): nesses casos "soltar sobre a imagem" não vale.
+#[must_use]
+pub fn ponto_na_area(
+    rect: &RectCss,
+    tamanho_fisico: (u32, u32),
+    x_fisico: i32,
+    y_fisico: i32,
+) -> Option<PontoArea> {
+    if !rect.visible
+        || x_fisico < 0
+        || y_fisico < 0
+        || i64::from(x_fisico) >= i64::from(tamanho_fisico.0)
+        || i64::from(y_fisico) >= i64::from(tamanho_fisico.1)
+    {
+        return None;
+    }
+    let s = escala_valida(rect.scale);
+    let (x, y) = (f64::from(x_fisico) / s, f64::from(y_fisico) / s);
+    // Coordenada na janela do app (mesma origem dos oclusores).
+    let (jx, jy) = (rect.x + x, rect.y + y);
+    let coberto = rect.occluders.iter().any(|o| {
+        [o.x, o.y, o.width, o.height].iter().all(|v| v.is_finite())
+            && jx >= o.x
+            && jx < o.x + o.width
+            && jy >= o.y
+            && jy < o.y + o.height
+    });
+    if coberto {
+        None
+    } else {
+        Some(PontoArea { x, y })
+    }
+}
+
 /// Liga a prévia nativa? Exige a feature compilada e `HESTIA_RENDER_NATIVO` em `1`/`true`.
 #[must_use]
 pub fn ligada_por_ambiente(valor: Option<&str>) -> bool {
@@ -332,6 +386,31 @@ pub fn render_nativo_status() -> StatusNativo {
         ativo: esta_ativo(),
         plataforma: std::env::consts::OS,
     }
+}
+
+/// Onde está o ponteiro agora, sobre a imagem (r14/FP-12). O arrastar HTML5 do painel não atravessa a
+/// janela filha: a interface pergunta aqui no `dragend` e, se o ponteiro está sobre a imagem, trata
+/// como "soltar material ali". `None` fora da imagem, sob um menu web, escondida ou sem prévia nativa.
+#[tauri::command]
+pub async fn render_ponteiro_na_area() -> Result<Option<PontoArea>, String> {
+    tauri::async_runtime::spawn_blocking(ativo::ponteiro_na_area)
+        .await
+        .map_err(|e| format!("consulta do ponteiro: {e}"))
+}
+
+/// Miniatura da vista nativa para a miniatura de cena (r14/FP-11): lê o que a janela filha mostra,
+/// reamostra para `largura × altura` (padrão 160×90, no máximo 512) e devolve RGBA8 em base64.
+/// `None` quando não há imagem a ler (sem prévia nativa, janela escondida/fora da tela, quadro ainda
+/// preto): a interface segue sem miniatura, como antes.
+#[tauri::command]
+pub async fn render_miniatura_vista(
+    largura: Option<u32>,
+    altura: Option<u32>,
+) -> Result<Option<MiniaturaVista>, String> {
+    let alvo = limitar_miniatura(largura, altura);
+    tauri::async_runtime::spawn_blocking(move || ativo::capturar_vista(alvo))
+        .await
+        .map_err(|e| format!("captura da vista: {e}"))?
 }
 
 #[cfg(test)]
@@ -560,5 +639,55 @@ mod tests {
             ligada_por_ambiente(Some("1")),
             cfg!(all(feature = "render-nativo", target_os = "linux"))
         );
+    }
+
+    #[test]
+    fn so_o_botao_apertado_devolve_o_foco_ao_webview() {
+        assert!(deve_focar_webview(TipoMouse::Down));
+        for t in [
+            TipoMouse::Up,
+            TipoMouse::Move,
+            TipoMouse::Wheel,
+            TipoMouse::Enter,
+            TipoMouse::Leave,
+        ] {
+            assert!(!deve_focar_webview(t), "{t:?}");
+        }
+    }
+
+    #[test]
+    fn ponteiro_vira_ponto_da_area_em_css_e_respeita_limites_e_oclusores() {
+        let mut r = rect(100.0, 50.0, 400.0, 300.0, 2.0);
+        // 800x600 físicos; 200,100 físico = 100,50 CSS.
+        assert_eq!(
+            ponto_na_area(&r, (800, 600), 200, 100),
+            Some(PontoArea { x: 100.0, y: 50.0 })
+        );
+        // Fora da janela filha (negativo ou além do tamanho).
+        assert_eq!(ponto_na_area(&r, (800, 600), -1, 10), None);
+        assert_eq!(ponto_na_area(&r, (800, 600), 800, 10), None);
+        assert_eq!(ponto_na_area(&r, (800, 600), 10, 600), None);
+        // Oclusor (janela do app): cobre x 150..250, y 80..180; o ponto (100+100, 50+50) = 200,100 cai nele.
+        r.occluders.push(Oclusor {
+            x: 150.0,
+            y: 80.0,
+            width: 100.0,
+            height: 100.0,
+        });
+        assert_eq!(ponto_na_area(&r, (800, 600), 200, 100), None);
+        // Fora do oclusor continua valendo.
+        assert!(ponto_na_area(&r, (800, 600), 20, 20).is_some());
+        // Escondida: nunca.
+        r.visible = false;
+        assert_eq!(ponto_na_area(&r, (800, 600), 20, 20), None);
+    }
+
+    #[test]
+    fn sem_previa_nativa_os_dois_comandos_respondem_nada_sem_panico() {
+        // Em build sem a feature (ou fora do X11) o apresentador é o stub.
+        if !esta_ativo() {
+            assert_eq!(ativo::ponteiro_na_area(), None);
+            assert_eq!(ativo::capturar_vista((160, 90)), Ok(None));
+        }
     }
 }

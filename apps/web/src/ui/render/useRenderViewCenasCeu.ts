@@ -3,7 +3,8 @@ import type { RenderCamera } from '@hestia/plugin-api';
 import { renderBlockStatus, renderOf } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { t as translate, useI18n } from '../../editor/i18n.ts';
-import { capturarMiniaturaDaPrevia } from '../../editor/miniaturaCena.ts';
+import { capturarMiniaturaDaPrevia, capturarMiniaturaDaVista } from '../../editor/miniaturaCena.ts';
+import { renderNativo } from '../../editor/recursos.ts';
 import type { RenderViewActions } from '../../editor/renderView.ts';
 import {
   aplicarPatchCeu,
@@ -44,16 +45,25 @@ export function useRenderViewCenasCeu(opts: {
 
   const salvarVistaSlot = useCallback((slot: number): void => {
     if (renderBlockStatus(editor.project) === 'newer') return;
+    // A câmera é a do instante do pedido; a miniatura nativa vem do host (assíncrona) e a vista é
+    // gravada quando ela chega (ou sem miniatura, se o host não tiver imagem a dar).
     const camera = refs.current.sessao.cameraAtual();
-    const render = renderOf(editor.project);
-    const thumb = capturarMiniaturaDaPrevia();
-    const views = salvarVista(render.views, slot, camera, {
-      atmosphere: render.atmosphere,
-      savedAt: new Date().toISOString(),
-      ...(thumb ? { thumb } : {}),
-    });
-    editor.store.exec({ type: 'setRender', patch: { views } }, 'rv_view_save');
-    integracao.atualizarSettings();
+    const gravar = (thumb: string | undefined): void => {
+      if (renderBlockStatus(editor.project) === 'newer') return;
+      const render = renderOf(editor.project);
+      const views = salvarVista(render.views, slot, camera, {
+        atmosphere: render.atmosphere,
+        savedAt: new Date().toISOString(),
+        ...(thumb ? { thumb } : {}),
+      });
+      editor.store.exec({ type: 'setRender', patch: { views } }, 'rv_view_save');
+      integracao.atualizarSettings();
+    };
+    if (renderNativo()) {
+      void capturarMiniaturaDaVista().then(gravar, () => gravar(undefined));
+      return;
+    }
+    gravar(capturarMiniaturaDaPrevia());
   }, [integracao]);
 
   const irParaCenaSuave = useCallback((destino: RenderCamera): void => {

@@ -62,11 +62,17 @@ import { enviarViewportRect } from '../../render/viewport/enviarViewportRect.ts'
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
 import {
   assinarEventosNativos,
-  repassarInputParaEntrada,
   type AssinarEventosNativos,
+  type InputRenderNativo,
   type ModoRenderNativo,
   type StatsRenderNativo,
 } from '../../render/nativo/eventosNativos.ts';
+import { criarRepassadorInput, normalizarPontoNaArea } from '../../render/nativo/entradaNativa.ts';
+import {
+  criarConsultaPonteiro,
+  ligarSoltarMaterialNativo,
+  type ConsultarPonteiro,
+} from '../../render/nativo/ponteiroNaArea.ts';
 import { AreaRenderNativa } from './AreaRenderNativa.tsx';
 import { BarraPalcoNativa } from './BarraPalcoNativa.tsx';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
@@ -172,6 +178,8 @@ export interface DependenciasStage {
   enviarRetangulo?: (rect: ViewportRect) => unknown;
   /** r09: assinatura dos eventos nativos; default `assinarEventosNativos` (no-op fora do Tauri). */
   assinarEventos?: AssinarEventosNativos;
+  /** r14/FP-12: ponteiro sobre a imagem nativa (soltar material); default = comando do host. */
+  consultarPonteiro?: ConsultarPonteiro;
 }
 
 /** Liga os ganchos à sessão sem tocar no DOM (unidade testável do contrato). */
@@ -294,6 +302,11 @@ export interface AlvoPonteNativa {
   aoEstado(estado: ModoRenderNativo, amostras: number, alvo: number): void;
   /** Medidas do tique (`render:stats`): fps, buffer real da prévia nativa. */
   aoStats(stats: StatsRenderNativo): void;
+  /**
+   * r14/FP-12: antes de a entrada de câmera ver o evento, o palco pode consumi-lo (conta-gotas,
+   * overlay de preparo) — o equivalente do `onPointerDownCapture` do canvas. `true` = consumido.
+   */
+  interceptar?(input: InputRenderNativo, area: ViewportRect): boolean;
 }
 
 /**
@@ -306,16 +319,23 @@ export function criarPonteEventosNativos(
   alvo: AlvoPonteNativa,
   assinar: AssinarEventosNativos = assinarEventosNativos,
 ): () => void {
-  return assinar({
+  // r14/FP-10: o repassador guarda o gesto em andamento (duplo clique, botão solto fora).
+  const repassador = criarRepassadorInput();
+  const cancelar = assinar({
     onState: (estado) => alvo.aoEstado(estado.mode, estado.samples, estado.targetSamples),
     onStats: (stats) => alvo.aoStats(stats),
     onInput: (input) => {
       const entrada = alvo.entrada();
       const rect = alvo.retangulo();
       if (!entrada || !rect) return;
-      repassarInputParaEntrada(entrada, input, { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+      if (alvo.interceptar?.(input, rect)) return;
+      repassador.repassar(entrada, input, { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
     },
   });
+  return () => {
+    cancelar();
+    repassador.reiniciar();
+  };
 }
 
 export function RenderStage({
@@ -366,6 +386,9 @@ export function RenderStage({
   capacidadesRef.current = capacidades;
   ativaRef.current = ativa;
   ceuRef.current = ceu;
+  // r14/FP-12: o que o conta-gotas e o "soltar material" do modo nativo leem na hora do evento.
+  const gestosPalcoRef = useRef({ eyedropperActive, onPickPixel, onDropMaterial, preparando });
+  gestosPalcoRef.current = { eyedropperActive, onPickPixel, onDropMaterial, preparando };
 
   const [fps, setFps] = useState(0);
   // W33a: buffer de exibição = área real do palco × DPR, limitado a 1920×1080. O palco adota a
@@ -732,6 +755,17 @@ export function RenderStage({
       {
         entrada: () => entradaRef.current,
         retangulo: () => rectNativoRef.current,
+        // r14/FP-12: o que o `onPointerDownCapture` do canvas faz — preparando engole o clique e o
+        // conta-gotas troca o clique esquerdo pelo ponto normalizado na área.
+        interceptar: (input, area) => {
+          if (input.kind !== 'down') return false;
+          const g = gestosPalcoRef.current;
+          if (g.preparando) return true;
+          if (!g.eyedropperActive || !g.onPickPixel || input.button !== 0) return false;
+          const ponto = normalizarPontoNaArea(input, area);
+          if (ponto) g.onPickPixel(ponto.nx, ponto.ny);
+          return ponto !== null;
+        },
         aoEstado: (estado, amostras, alvo) => {
           const anterior = useRenderView.getState().nativo.estado;
           if (anterior && anterior.mode === estado && anterior.samples === amostras && anterior.targetSamples === alvo) return;
@@ -763,6 +797,18 @@ export function RenderStage({
       limparNativo();
     };
   }, [nativo, deps?.assinarEventos]);
+
+  // r14/FP-12: o arrastar HTML5 do painel não chega à janela nativa; o `dragend` pergunta ao host se o
+  // ponteiro está sobre a imagem e então solta o material ali (mesmo `onDropMaterial` do canvas).
+  useEffect(() => {
+    if (!nativo || typeof document === 'undefined') return undefined;
+    return ligarSoltarMaterialNativo({
+      documento: document as unknown as Parameters<typeof ligarSoltarMaterialNativo>[0]['documento'],
+      consultar: deps?.consultarPonteiro ?? criarConsultaPonteiro(),
+      area: () => rectNativoRef.current,
+      aoSoltar: (id, ponto) => gestosPalcoRef.current.onDropMaterial?.(id, ponto.nx, ponto.ny),
+    });
+  }, [nativo, deps?.consultarPonteiro]);
 
   useEffect(() => {
     modoRef.current = hud.modo;

@@ -2101,11 +2101,12 @@ impl FrameGraph {
         // cena/câmera/iluminação durante o repouso da prévia, pula o preparo bloqueante por completo.
         let warm_already = if let (Some(rt_scene), Some(ddgi)) = (self.rt_scene.as_ref(), self.ddgi.as_ref()) {
             if rt_scene.tri_surfaces.is_some() {
+                let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, self.last_interior_day);
                 let info = DdgiSceneLighting {
                     scene_hash: &scene.scene_hash,
                     scene_bounds: rt_scene.bounds,
                     camera_pos: camera.position,
-                    sky: &sky,
+                    sky: &ddgi_sky,
                     night,
                     ambient_strength: AMBIENT_STRENGTH,
                     gi_scale: settings.gi_intensity(),
@@ -2145,11 +2146,12 @@ impl FrameGraph {
         let Some(ddgi) = self.ddgi.as_mut() else {
             return Ok(());
         };
+        let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, self.last_interior_day);
         let info = DdgiSceneLighting {
             scene_hash: &scene.scene_hash,
             scene_bounds: rt_scene.bounds,
             camera_pos: camera.position,
-            sky: &sky,
+            sky: &ddgi_sky,
             night,
             ambient_strength: AMBIENT_STRENGTH,
             gi_scale: settings.gi_intensity(),
@@ -2768,6 +2770,7 @@ impl FrameGraph {
         // de céu aberto e não recebe o teto de EV.
         let interior_day = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES && daylight >= INTERIOR_DAYLIGHT_MIN;
         self.last_interior_day = interior_day;
+        let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
         self.last_depth_ab = [depth_a, depth_b];
         let sky_visibility_for_frame = if interior_day {
             render_raster::interior::sky_visibility_factor(enclosure_faces)
@@ -2933,7 +2936,7 @@ impl FrameGraph {
                     scene_hash: &scene.scene_hash,
                     scene_bounds: rt_scene.bounds,
                     camera_pos: camera.position,
-                    sky: &sky,
+                    sky: &ddgi_sky,
                     night: 1.0 - daylight,
                     ambient_strength: AMBIENT_STRENGTH,
                     gi_scale: settings.gi_intensity(),
@@ -2961,8 +2964,8 @@ impl FrameGraph {
             camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
             sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], shadow_temporal_frame],
             sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
-            sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
-            sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
+            sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
+            sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
             depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
             lighting: [AMBIENT_STRENGTH, sky_visibility_for_frame, 0.0, (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0)],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
@@ -3727,7 +3730,7 @@ impl FrameGraph {
                         scene_hash: &scene.scene_hash,
                         scene_bounds: rt_scene.bounds,
                         camera_pos: camera.position,
-                        sky: &sky,
+                        sky: &ddgi_sky,
                         night: 1.0 - daylight,
                         ambient_strength: AMBIENT_STRENGTH,
                         gi_scale: settings.gi_intensity(),
@@ -4912,6 +4915,26 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
 /// Força do ambiente hemisférico (constante da F1, mantida na F2.5; o AO multiplica o termo difuso).
 // Multiplicador base de luz ambiente antes da escala do interior (W66 / DDGI).
 const AMBIENT_STRENGTH: f32 = 0.35;
+
+/// Alimenta o DDGI durante o dia em interiores com o resumo difuso Nishita (sem alterar o exterior).
+fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, interior_day: bool) -> SkyParams {
+    let mut out = sky.clone();
+    if interior_day && daylight > 0.01 && settings.sky_intensity() > 0.0 {
+        let sun = out.sun_direction;
+        let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
+        let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
+        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
+        // `ddgi_trace.wgsl` multiplica `ddgi_sky_miss` por `AMBIENT_STRENGTH` (0,35); calibra a
+        // contribuição difusa pela janela contra a referência do Cycles em `05-sala-dia-janela`.
+        let scale = (0.58 / AMBIENT_STRENGTH) * settings.sky_intensity() * daylight;
+        for c in 0..3 {
+            out.zenith[c] = out.zenith[c] * (1.0 - daylight) + summary.zenith[c] * scale;
+            out.horizon[c] = out.horizon[c] * (1.0 - daylight) + summary.horizon[c] * scale;
+            out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
+        }
+    }
+    out
+}
 
 #[allow(clippy::too_many_arguments)]
 fn pt_state_hash(

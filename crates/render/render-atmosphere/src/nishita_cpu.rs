@@ -270,6 +270,25 @@ pub fn nishita_sky_summary(sun_elevation_rad: f32) -> NishitaSummary {
     NishitaSummary { zenith, horizon, ground }
 }
 
+/// Resumo difuso fora do cone solar direto (para miss isotrópico de GI sem superestimar a auréola).
+#[must_use]
+pub fn nishita_diffuse_sky_summary(sun_elevation_rad: f32) -> NishitaSummary {
+    let az_deg = [55.0_f32, 90.0, 125.0, 160.0];
+    let inv_n = 1.0 / (az_deg.len() as f32);
+    let mut zenith = [0.0_f32; 3];
+    let mut horizon = [0.0_f32; 3];
+    for deg in az_deg {
+        let z = nishita_radiance_raster(sun_elevation_rad, 42.0_f32.to_radians(), deg.to_radians());
+        let h = nishita_radiance_raster(sun_elevation_rad, 12.0_f32.to_radians(), deg.to_radians());
+        for c in 0..3 {
+            zenith[c] += z[c] * inv_n;
+            horizon[c] += h[c] * inv_n;
+        }
+    }
+    let ground = [horizon[0] * 0.25, horizon[1] * 0.25, horizon[2] * 0.25];
+    NishitaSummary { zenith, horizon, ground }
+}
+
 /// Conversão pura `f32 -> IEEE-754 binary16` sem dependências externas.
 #[must_use]
 pub fn f32_to_f16(value: f32) -> u16 {

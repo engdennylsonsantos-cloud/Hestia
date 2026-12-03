@@ -265,7 +265,8 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, body);
     }
     case 'scene.delta': {
-      const body = pick(raw, ['delta', 'blobs']);
+      // Contrato v2: `sceneRevision`/`upserts`/`removes`; a forma 1.2 (`delta`) continua no fio.
+      const body = pick(raw, ['delta', 'sceneRevision', 'upserts', 'removes', 'blobs']);
       mapChild(body, 'blobs', cleanBlobs);
       return withEnvelope(raw, body);
     }
@@ -278,6 +279,12 @@ export function projectRenderMessage(raw: unknown): WireObject {
       mapChild(body, 'camera', cleanCamera);
       return withEnvelope(raw, body);
     }
+    case 'viewport.rect':
+      return withEnvelope(raw, pick(raw, ['x', 'y', 'width', 'height', 'scale', 'visible']));
+    case 'render.state':
+      return withEnvelope(raw, pick(raw, ['mode', 'samples', 'targetSamples']));
+    case 'render.stats':
+      return withEnvelope(raw, pick(raw, ['fps', 'frameMs', 'gpuMs', 'renderScale', 'width', 'height']));
     case 'render.settings.set': {
       const body = pick(raw, ['settingsRev', 'settings']);
       mapChild(body, 'settings', cleanRenderSettings);

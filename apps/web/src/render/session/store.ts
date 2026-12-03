@@ -7,6 +7,7 @@
  */
 
 import {
+  cleanRenderSettings,
   renderSettingsHash,
   type RenderCamera,
   type RenderMaterialPreviewResultMsg,
@@ -53,7 +54,9 @@ export class RenderSessionStore extends RenderSessionBase {
     this.cameraRev = opcoes.cameraRev ?? 1;
     this.settings = opcoes.settings;
     this.settingsRev = opcoes.settingsRev ?? 1;
-    this.settingsHash = renderSettingsHash(opcoes.settings);
+    // O fio leva `cleanRenderSettings(settings)` (allowlist do serde); o hash tem de ser o do
+    // MESMO objeto limpo, senão o Rust recusa o still com "settingsHash does not match".
+    this.settingsHash = renderSettingsHash(cleanRenderSettings(opcoes.settings));
     this.captureDraft = { ...rascunhoPadrao(), ...opcoes.captureDraft, formats: [...(opcoes.captureDraft?.formats ?? ['png'])] };
     // R1: a raiz é canonicalizada já na abertura; caminho relativo é recusado na preparação.
     if (this.captureDraft.dir) {
@@ -157,7 +160,7 @@ export class RenderSessionStore extends RenderSessionBase {
     if (this.estadoAtual === 'rendering-still' || !settings) return false;
     this.settings = settings;
     this.settingsRev = revisao ?? this.settingsRev + 1;
-    this.settingsHash = renderSettingsHash(settings);
+    this.settingsHash = renderSettingsHash(cleanRenderSettings(settings));
     if (this.estadoAtual === 'done') this.aplicarEvento({ tipo: 'ajuste' });
     if ((this.estadoAtual === 'preview' || this.estadoAtual === 'paused') && this.backendInfo.estado === 'pronta') {
       this.transporte.enviar({ t: 'render.settings.set', settingsRev: this.settingsRev, settings });

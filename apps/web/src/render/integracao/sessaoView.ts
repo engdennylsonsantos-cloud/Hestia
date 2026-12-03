@@ -12,7 +12,7 @@
  */
 
 import type { RenderCamera, SceneMaterial, SceneSnapshot, SceneTexture } from '@hestia/plugin-api';
-import { renderSettingsHash } from '@hestia/plugin-api';
+import { cleanRenderSettings, renderSettingsHash } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_VIDEO,
   RENDER_DESKTOP_LIMITS,
@@ -421,7 +421,7 @@ export class IntegracaoRenderView {
       const settings = montarSettingsDoProjeto(editor.project, useRenderView.getState().panelSession);
       // Dedupe: o commit e a assinatura do projeto chamam este método no mesmo gesto; o settings
       // igual (ex.: commit com o mesmo valor da última prévia) não vira outra revisão no fio.
-      if (renderSettingsHash(settings) === store.hashDosSettings()) return;
+      if (renderSettingsHash(cleanRenderSettings(settings)) === store.hashDosSettings()) return;
       store.definirSettings(settings);
       contarSettingsEnviado();
     } catch {
@@ -564,7 +564,7 @@ export class IntegracaoRenderView {
     if (!store) return;
     try {
       const settings = montarSettingsComPatch(editor.project, useRenderView.getState().panelSession, patch);
-      if (renderSettingsHash(settings) === store.hashDosSettings()) return;
+      if (renderSettingsHash(cleanRenderSettings(settings)) === store.hashDosSettings()) return;
       store.definirSettings(settings);
       contarPreviaEnviada();
     } catch {

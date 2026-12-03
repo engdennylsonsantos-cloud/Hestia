@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { renderSettingsHash } from '@hestia/plugin-api';
+import { cleanRenderSettings, renderSettingsHash, type RenderSettings } from '@hestia/plugin-api';
 import type { BackendRender, RelogioSessao } from './boot.ts';
 import { RenderSessionStore, PAUSA_OCULTA_MS } from './store.ts';
 import { CANCELAMENTO_SEGURO_MS, MARGEM_TIMEOUT_JOB_MS, PARAR_SALVAR_SEGURO_MS } from './jobController.ts';
@@ -211,6 +211,38 @@ describe('RenderSessionStore — preparação (E1/E2)', () => {
     expect(store.estado()).toBe('idle');
     expect(backend.fecharChamadas).toBe(1);
     expect(store.snapshot().backend.estado).toBe('ausente');
+  });
+});
+
+describe('RenderSessionStore — settingsHash sobre o objeto limpo (captura)', () => {
+  it('usa o hash do mesmo settings que o fio envia, não o do objeto bruto', async () => {
+    const backend = new BackendFalso();
+    const store = new RenderSessionStore({ backend, relogio: new RelogioFalso() });
+    // Campo que a allowlist do serde (`cleanRenderSettings`) descarta: o hash bruto difere do fio.
+    const sujo = {
+      ...SETTINGS_TESTE,
+      debugDaInterface: { aberto: true, aba: 'qualidade' },
+    } as unknown as RenderSettings;
+    expect(renderSettingsHash(sujo)).not.toBe(renderSettingsHash(cleanRenderSettings(sujo)));
+
+    const abertura = store.abrir({ cena: cenaDeTeste(), settings: sujo, captureDraft: { dir: '/tmp/render' } });
+    await assentar();
+    store.primeiroFrameApresentado();
+    await abertura;
+    await assentar();
+
+    const enviado = backend.de('render.settings.set').at(-1)!.settings;
+    const hashDoFio = renderSettingsHash(enviado);
+    expect(hashDoFio).toBe(renderSettingsHash(cleanRenderSettings(sujo)));
+    expect(store.snapshot().settingsHash).toBe(hashDoFio);
+    expect(store.snapshot().settingsHash).not.toBe(renderSettingsHash(sujo));
+
+    // A captura usa o mesmo hash pinado; se fosse o do objeto bruto, `montarPedidoStill` recusaria.
+    const id = store.iniciarStill();
+    const pedido = backend.de('render.still.request').at(-1)!;
+    expect(id).not.toBeNull();
+    expect(pedido.settingsHash).toBe(renderSettingsHash(pedido.settings));
+    expect(pedido.settingsHash).toBe(hashDoFio);
   });
 });
 

@@ -155,7 +155,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
         out.push(issue('invalid_settings', 'quality.idleRefinement.enabled', 'booleano'));
       }
       if (q.idleRefinement.maxLevel !== undefined) {
-        oneOf('quality.idleRefinement.maxLevel', q.idleRefinement.maxLevel, ['preview', 'high', 'capture'], out);
+        oneOf('quality.idleRefinement.maxLevel', q.idleRefinement.maxLevel, ['preview', 'high', 'capture', 'pathtrace'], out);
       }
     }
   }
@@ -217,6 +217,82 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       if (s.textures.antiTiling !== undefined && typeof s.textures.antiTiling !== 'boolean') out.push(issue('invalid_settings', 'textures.antiTiling', 'booleano'));
     }
   }
+  return out;
+}
+
+/** `viewport.rect` (contrato v2, interface → render): retângulo visível em pixels CSS. */
+export function validateViewportRect(value: unknown): RenderValidationIssue[] {
+  if (!isObj(value)) return [issue('bad_request', 'viewport.rect', 'viewport.rect precisa ser objeto')];
+  const out: RenderValidationIssue[] = [];
+  for (const name of ['x', 'y', 'width', 'height', 'scale'] as const) {
+    if (!isNum(value[name])) out.push(issue('bad_request', `viewport.rect.${name}`, `${name} precisa ser número finito`));
+  }
+  if (isNum(value.width) && value.width < 0) out.push(issue('bad_request', 'viewport.rect.width', 'width não pode ser negativo'));
+  if (isNum(value.height) && value.height < 0) out.push(issue('bad_request', 'viewport.rect.height', 'height não pode ser negativo'));
+  if (isNum(value.scale) && value.scale <= 0) out.push(issue('bad_request', 'viewport.rect.scale', 'scale precisa ser positivo'));
+  if (typeof value.visible !== 'boolean') out.push(issue('bad_request', 'viewport.rect.visible', 'visible precisa ser booleano'));
+  return out;
+}
+
+/**
+ * `scene.delta` (contrato v2): aceita a forma nova `{ sceneRevision, upserts[], removes[] }` **e**
+ * mantém a 1.2 (`delta.ops[]`) que já viajava no mesmo `t`.
+ */
+export function validateSceneDelta(value: unknown): RenderValidationIssue[] {
+  if (!isObj(value)) return [issue('bad_request', 'scene.delta', 'scene.delta precisa ser objeto')];
+  if (value.delta !== undefined) {
+    if (!isObj(value.delta) || !Array.isArray(value.delta.ops) || value.delta.ops.length === 0) {
+      return [issue('bad_request', 'scene.delta', 'delta exige ops[] não vazio')];
+    }
+    return [];
+  }
+  const out: RenderValidationIssue[] = [];
+  if (!isU32(value.sceneRevision)) out.push(issue('bad_request', 'scene.delta.sceneRevision', 'sceneRevision precisa ser u32'));
+  if (!Array.isArray(value.upserts)) out.push(issue('bad_request', 'scene.delta.upserts', 'upserts precisa ser array'));
+  if (!Array.isArray(value.removes)) out.push(issue('bad_request', 'scene.delta.removes', 'removes precisa ser array'));
+  const upserts = Array.isArray(value.upserts) ? value.upserts : [];
+  const removes = Array.isArray(value.removes) ? value.removes : [];
+  if (upserts.length === 0 && removes.length === 0) {
+    out.push(issue('bad_request', 'scene.delta', 'scene.delta sem upserts nem removes é proibido'));
+  }
+  upserts.forEach((element, i) => {
+    if (!isObj(element)) out.push(issue('bad_request', `scene.delta.upserts[${i}]`, 'upsert precisa ser objeto'));
+  });
+  removes.forEach((id, i) => {
+    if (typeof id !== 'string' || id.length === 0) out.push(issue('bad_request', `scene.delta.removes[${i}]`, 'remove exige id não vazio'));
+  });
+  return out;
+}
+
+/** `render.state` (render → interface, contrato v2): modo e progresso do refino. */
+export function validateRenderState(value: unknown): RenderValidationIssue[] {
+  if (!isObj(value)) return [issue('bad_request', 'render.state', 'render.state precisa ser objeto')];
+  const out: RenderValidationIssue[] = [];
+  if (value.mode !== 'interactive' && value.mode !== 'refining' && value.mode !== 'converged') {
+    out.push(issue('bad_request', 'render.state.mode', 'mode fora de interactive/refining/converged'));
+  }
+  if (!isU32(value.samples)) out.push(issue('bad_request', 'render.state.samples', 'samples precisa ser u32'));
+  if (!isU32(value.targetSamples)) out.push(issue('bad_request', 'render.state.targetSamples', 'targetSamples precisa ser u32'));
+  if (isU32(value.samples) && isU32(value.targetSamples) && value.targetSamples > 0 && value.samples > value.targetSamples) {
+    out.push(issue('bad_request', 'render.state.samples', 'samples acima de targetSamples'));
+  }
+  return out;
+}
+
+/** `render.stats` (render → interface, contrato v2): medição por quadro da prévia. */
+export function validateRenderStats(value: unknown): RenderValidationIssue[] {
+  if (!isObj(value)) return [issue('bad_request', 'render.stats', 'render.stats precisa ser objeto')];
+  const out: RenderValidationIssue[] = [];
+  if (!isNum(value.fps) || value.fps < 0) out.push(issue('bad_request', 'render.stats.fps', 'fps precisa ser número finito >= 0'));
+  if (!isNum(value.frameMs) || value.frameMs < 0) out.push(issue('bad_request', 'render.stats.frameMs', 'frameMs precisa ser número finito >= 0'));
+  if (value.gpuMs !== null && (!isNum(value.gpuMs) || value.gpuMs < 0)) {
+    out.push(issue('bad_request', 'render.stats.gpuMs', 'gpuMs precisa ser número finito >= 0 ou null'));
+  }
+  if (!isNum(value.renderScale) || value.renderScale <= 0) {
+    out.push(issue('bad_request', 'render.stats.renderScale', 'renderScale precisa ser positivo'));
+  }
+  if (!isU32(value.width)) out.push(issue('bad_request', 'render.stats.width', 'width precisa ser u32'));
+  if (!isU32(value.height)) out.push(issue('bad_request', 'render.stats.height', 'height precisa ser u32'));
   return out;
 }
 

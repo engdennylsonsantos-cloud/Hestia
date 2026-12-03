@@ -15,6 +15,7 @@ import {
   RENDER_MAX_OUTPUT_SIDE,
   RENDER_MAX_STILL_SAMPLES,
   RENDER_MIN_OUTPUT_SIDE,
+  cleanRenderSettings,
   projectRenderMessage,
   renderSettingsHash,
   validateJobDone,
@@ -215,7 +216,8 @@ function lancarIssues(issues: RenderValidationIssue[]): never {
  */
 export function montarPedidoStill(jobId: string, pins: StillPins, perfil: 'desktop' | 'web' = 'desktop'): StillRequest {
   if (!validJobId(jobId)) throw new ErroSessaoRender('bad_request', 'jobId inválido', false);
-  const settingsHash = pins.settingsHash || renderSettingsHash(pins.settings);
+  // Sem hash pinado, o fallback também é o do objeto limpo que `projectRenderMessage` envia.
+  const settingsHash = pins.settingsHash || renderSettingsHash(cleanRenderSettings(pins.settings));
   const deadlineMs = pins.deadlineMs ?? JOB_DEADLINE_PADRAO_MS;
   if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > JOB_DEADLINE_MAX_MS) {
     throw new ErroSessaoRender('invalid_settings', 'deadlineMs fora de 1..900000', false);
@@ -260,7 +262,7 @@ export const VIDEO_DEADLINE_MAX_MS = 7_200_000;
 /** Monta e confere `render.video.request` (pins + allowlist + zero pixel). */
 export function montarPedidoVideo(jobId: string, pins: VideoPins, perfil: 'desktop' | 'web' = 'desktop'): VideoRequest {
   if (!validJobId(jobId)) throw new ErroSessaoRender('bad_request', 'jobId inválido', false);
-  const settingsHash = pins.settingsHash || renderSettingsHash(pins.settings);
+  const settingsHash = pins.settingsHash || renderSettingsHash(cleanRenderSettings(pins.settings));
   const deadlineMs = pins.deadlineMs ?? VIDEO_DEADLINE_PADRAO_MS;
   if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > VIDEO_DEADLINE_MAX_MS) {
     throw new ErroSessaoRender('invalid_settings', 'deadlineMs do vídeo fora de 1..7200000', false);

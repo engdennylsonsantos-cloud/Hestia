@@ -17,8 +17,8 @@ use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
     CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings, SettingsSetMsg,
-    StillRequest, VideoRequest,
+    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings, RenderStateMsg,
+    RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 
@@ -58,6 +58,9 @@ pub enum MessageKind {
     RenderMaterialPreview,
     RenderMaterialPreviewResult,
     RenderPrepareStage,
+    ViewportRect,
+    RenderState,
+    RenderStats,
     JobAccepted,
     JobProgress,
     JobDone,
@@ -91,6 +94,9 @@ impl MessageKind {
             Self::RenderMaterialPreview => "render.materialPreview",
             Self::RenderMaterialPreviewResult => "render.materialPreview.result",
             Self::RenderPrepareStage => "render.prepare.stage",
+            Self::ViewportRect => "viewport.rect",
+            Self::RenderState => "render.state",
+            Self::RenderStats => "render.stats",
             Self::JobAccepted => "render.job.accepted",
             Self::JobProgress => "render.job.progress",
             Self::JobDone => "render.job.done",
@@ -112,12 +118,20 @@ impl MessageKind {
     pub fn requires_ack(self) -> bool {
         !matches!(
             self,
-            Self::JobProgress | Self::RenderPrepareStage | Self::Ack | Self::Ping | Self::Pong | Self::Bye | Self::Error
+            Self::JobProgress
+                | Self::RenderPrepareStage
+                | Self::RenderState
+                | Self::RenderStats
+                | Self::Ack
+                | Self::Ping
+                | Self::Pong
+                | Self::Bye
+                | Self::Error
         )
     }
 
     pub fn is_transient(self) -> bool {
-        matches!(self, Self::JobProgress | Self::RenderPrepareStage)
+        matches!(self, Self::JobProgress | Self::RenderPrepareStage | Self::RenderState | Self::RenderStats)
     }
 }
 
@@ -151,6 +165,9 @@ impl FromStr for MessageKind {
             "render.materialPreview" => Self::RenderMaterialPreview,
             "render.materialPreview.result" => Self::RenderMaterialPreviewResult,
             "render.prepare.stage" => Self::RenderPrepareStage,
+            "viewport.rect" => Self::ViewportRect,
+            "render.state" => Self::RenderState,
+            "render.stats" => Self::RenderStats,
             "render.job.accepted" => Self::JobAccepted,
             "render.job.progress" => Self::JobProgress,
             "render.job.done" => Self::JobDone,
@@ -253,6 +270,12 @@ pub enum Message {
     RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg),
     #[serde(rename = "render.prepare.stage")]
     RenderPrepareStage(RenderPrepareStageMsg),
+    #[serde(rename = "viewport.rect")]
+    ViewportRect(ViewportRectMsg),
+    #[serde(rename = "render.state")]
+    RenderState(RenderStateMsg),
+    #[serde(rename = "render.stats")]
+    RenderStats(RenderStatsMsg),
     #[serde(rename = "render.job.accepted")]
     JobAccepted(JobAcceptedMsg),
     #[serde(rename = "render.job.progress")]
@@ -295,6 +318,9 @@ impl Message {
             Self::RenderMaterialPreview(_) => MessageKind::RenderMaterialPreview,
             Self::RenderMaterialPreviewResult(_) => MessageKind::RenderMaterialPreviewResult,
             Self::RenderPrepareStage(_) => MessageKind::RenderPrepareStage,
+            Self::ViewportRect(_) => MessageKind::ViewportRect,
+            Self::RenderState(_) => MessageKind::RenderState,
+            Self::RenderStats(_) => MessageKind::RenderStats,
             Self::JobAccepted(_) => MessageKind::JobAccepted,
             Self::JobProgress(_) => MessageKind::JobProgress,
             Self::JobDone(_) => MessageKind::JobDone,
@@ -328,6 +354,9 @@ impl Message {
             Self::RenderMaterialPreview(m) => &m.envelope,
             Self::RenderMaterialPreviewResult(m) => &m.envelope,
             Self::RenderPrepareStage(m) => &m.envelope,
+            Self::ViewportRect(m) => &m.envelope,
+            Self::RenderState(m) => &m.envelope,
+            Self::RenderStats(m) => &m.envelope,
             Self::JobAccepted(m) => &m.envelope,
             Self::JobProgress(m) => &m.envelope,
             Self::JobDone(m) => &m.envelope,
@@ -361,6 +390,9 @@ impl Message {
             Self::RenderMaterialPreview(m) => &mut m.envelope,
             Self::RenderMaterialPreviewResult(m) => &mut m.envelope,
             Self::RenderPrepareStage(m) => &mut m.envelope,
+            Self::ViewportRect(m) => &mut m.envelope,
+            Self::RenderState(m) => &mut m.envelope,
+            Self::RenderStats(m) => &mut m.envelope,
             Self::JobAccepted(m) => &mut m.envelope,
             Self::JobProgress(m) => &mut m.envelope,
             Self::JobDone(m) => &mut m.envelope,
@@ -472,6 +504,9 @@ impl Message {
             Self::RenderMaterialPreview(m) => m.validate(),
             Self::RenderMaterialPreviewResult(m) => m.validate(),
             Self::RenderPrepareStage(m) => m.validate(),
+            Self::ViewportRect(m) => m.validate(),
+            Self::RenderState(m) => m.validate(),
+            Self::RenderStats(m) => m.validate(),
             Self::JobAccepted(m) => m.validate(),
             Self::JobProgress(m) => m.validate(),
             Self::JobDone(m) => m.validate(),

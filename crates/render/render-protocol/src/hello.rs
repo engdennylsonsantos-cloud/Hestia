@@ -594,7 +594,8 @@ pub fn required_capabilities(kind: MessageKind) -> &'static [&'static str] {
         | MessageKind::RenderJobPause
         | MessageKind::RenderJobResume
         | MessageKind::RenderPick
-        | MessageKind::RenderMaterialPreview => &["render.control"],
+        | MessageKind::RenderMaterialPreview
+        | MessageKind::ViewportRect => &["render.control"],
         MessageKind::RenderStillRequest => &["render.still"],
         MessageKind::RenderVideoRequest => &["render.video"],
         _ => &[],

@@ -1615,7 +1615,10 @@ fn dispatch_message(
         | Message::SceneResync(_)
         | Message::RenderPickResult(_)
         | Message::RenderMaterialPreviewResult(_)
-        | Message::RenderPrepareStage(_) => {
+        | Message::RenderPrepareStage(_)
+        | Message::ViewportRect(_)
+        | Message::RenderState(_)
+        | Message::RenderStats(_) => {
             logger.debug("session", &format!("mensagem fora de contexto ignorada: {}", message.kind()));
         }
         Message::SceneSnapshot(_) | Message::SceneDelta(_) => unreachable!("scene is routed before dispatch_message"),

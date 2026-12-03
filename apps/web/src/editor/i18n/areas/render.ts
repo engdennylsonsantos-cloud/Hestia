@@ -880,6 +880,7 @@ export const PT_RENDER = {
   rv_area_estado_refinando: 'Refinando',
   rv_area_estado_convergido: 'Convergido',
   rv_area_amostras: '{n} amostras',
+  rv_area_amostras_alvo: '{n}/{m} amostras',
 } as const;
 
 export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -1759,6 +1760,7 @@ export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_area_estado_refinando: 'Refining',
   rv_area_estado_convergido: 'Converged',
   rv_area_amostras: '{n} samples',
+  rv_area_amostras_alvo: '{n}/{m} samples',
 };
 
 export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -2638,6 +2640,7 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_area_estado_refinando: 'Refinando',
   rv_area_estado_convergido: 'Convergido',
   rv_area_amostras: '{n} muestras',
+  rv_area_amostras_alvo: '{n}/{m} muestras',
 };
 
 export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -3517,6 +3520,7 @@ export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_area_estado_refinando: 'Verfeinerung',
   rv_area_estado_convergido: 'Konvergiert',
   rv_area_amostras: '{n} Samples',
+  rv_area_amostras_alvo: '{n}/{m} Samples',
 };
 
 export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -4396,6 +4400,7 @@ export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_area_estado_refinando: 'Affinage',
   rv_area_estado_convergido: 'Convergé',
   rv_area_amostras: '{n} échantillons',
+  rv_area_amostras_alvo: '{n}/{m} échantillons',
 };
 
 export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -5275,6 +5280,7 @@ export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_area_estado_refinando: 'Affinamento',
   rv_area_estado_convergido: 'Convergito',
   rv_area_amostras: '{n} campioni',
+  rv_area_amostras_alvo: '{n}/{m} campioni',
 };
 
 export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -6154,4 +6160,5 @@ export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_area_estado_refinando: 'Ulepszanie',
   rv_area_estado_convergido: 'Zbieżny',
   rv_area_amostras: '{n} próbek',
+  rv_area_amostras_alvo: '{n}/{m} próbek',
 };

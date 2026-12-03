@@ -3,8 +3,9 @@
  *
  * O div ocupa todo o espaço disponível e é transparente: é o retângulo que a interface reserva para
  * a superfície wgpu desenhada direto na janela. Nada de canvas nem imagem pela web — só o texto
- * discreto de estado (modo, amostras, fps) por cima, resolvido pelo dicionário no idioma ativo.
- * O retângulo atual sai por `aoMudarRetangulo` (no máximo um envio por quadro; ver o hook).
+ * discreto de estado (modo, amostras/alvo, fps) por cima, resolvido pelo dicionário no idioma ativo.
+ * O retângulo atual sai por `aoMudarRetangulo` (no máximo um envio por quadro; ver o hook) e o div
+ * é entregue ao palco por `refDaArea` (r09: é nele que a entrada de câmera monta no modo nativo).
  *
  * Sem CSS inline (`UI §1.6`): só classes `arn-*` da folha `areaRenderNativa.css`.
  */
@@ -22,10 +23,14 @@ export interface AreaRenderNativaProps {
   estado: AreaRenderNativaEstado;
   /** Amostras acumuladas no quadro atual. */
   amostras: number;
+  /** r09: alvo de amostras do acumulado (`render:state.targetSamples`); 0/ausente = só a contagem. */
+  amostrasAlvo?: number;
   /** Quadros por segundo medidos na web (0 quando parado). */
   fps: number;
   /** Recebe o retângulo reservado sempre que ele muda (montagem incluída). */
   aoMudarRetangulo: (rect: ViewportRect) => void;
+  /** r09: entrega o div da área ao palco (é nele que a entrada de câmera monta no modo nativo). */
+  refDaArea?: (elemento: HTMLDivElement | null) => void;
 }
 
 /** Rótulo i18n de cada estado. */
@@ -41,14 +46,33 @@ export function formatarFpsArea(fps: number): string {
   return `${valor} fps`;
 }
 
-export function AreaRenderNativa({ estado, amostras, fps, aoMudarRetangulo }: AreaRenderNativaProps): ReactElement {
+export function AreaRenderNativa({
+  estado,
+  amostras,
+  amostrasAlvo,
+  fps,
+  aoMudarRetangulo,
+  refDaArea,
+}: AreaRenderNativaProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
   useViewportRect(ref, aoMudarRetangulo);
   const { lang } = useT();
   const estadoTxt = t(lang, ROTULO_ESTADO[estado]);
-  const amostrasTxt = t(lang, 'rv_area_amostras', { n: amostras });
+  // r09: com o alvo conhecido, o HUD mostra a fração do acumulado (`render:state`).
+  const amostrasTxt =
+    amostrasAlvo && amostrasAlvo > 0
+      ? t(lang, 'rv_area_amostras_alvo', { n: amostras, m: amostrasAlvo })
+      : t(lang, 'rv_area_amostras', { n: amostras });
   return (
-    <div ref={ref} className="arn-area">
+    <div
+      ref={(elemento) => {
+        ref.current = elemento;
+        refDaArea?.(elemento);
+      }}
+      className="arn-area"
+      // r09: a entrada de câmera monta aqui no lugar do canvas — foco por clique/Tab como no canvas.
+      tabIndex={0}
+    >
       <span className="arn-estado" aria-live="polite">
         {`${estadoTxt} · ${amostrasTxt} · ${formatarFpsArea(fps)}`}
       </span>

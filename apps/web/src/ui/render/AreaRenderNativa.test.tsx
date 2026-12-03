@@ -29,7 +29,7 @@ const markup = (props: Partial<AreaRenderNativaProps> = {}): string =>
 describe('AreaRenderNativa — markup', () => {
   it('é um único div com as classes arn-*, sem canvas, imagem nem CSS inline', () => {
     const html = markup();
-    expect(html.startsWith('<div class="arn-area">')).toBe(true);
+    expect(html.startsWith('<div class="arn-area"')).toBe(true);
     expect(html.match(/<div/g) ?? []).toHaveLength(1);
     expect(html).not.toContain('<canvas');
     expect(html).not.toContain('<img');
@@ -47,6 +47,17 @@ describe('AreaRenderNativa — markup', () => {
     expect(formatarFpsArea(59.6)).toBe('60 fps');
     expect(formatarFpsArea(Number.NaN)).toBe('0 fps');
     expect(formatarFpsArea(-3)).toBe('0 fps');
+  });
+
+  it('r09: com o alvo, o HUD mostra a fração do acumulado; sem ele, só a contagem', () => {
+    expect(markup({ estado: 'refining', amostras: 320, amostrasAlvo: 1024, fps: 59.9 })).toContain(
+      'Refinando · 320/1024 amostras · 60 fps',
+    );
+    expect(markup({ amostras: 128, amostrasAlvo: 0 })).toContain('128 amostras');
+  });
+
+  it('r09: o div é focável (a entrada de câmera monta nele no modo nativo)', () => {
+    expect(markup()).toContain('tabindex="0"');
   });
 });
 
@@ -83,5 +94,13 @@ describe('AreaRenderNativa — i18n nos 7 idiomas', () => {
     expect(t('fr', 'rv_area_amostras', { n: 32 })).toBe('32 échantillons');
     expect(t('it', 'rv_area_amostras', { n: 32 })).toBe('32 campioni');
     expect(t('pl', 'rv_area_amostras', { n: 32 })).toBe('32 próbek');
+
+    expect(t('pt', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 amostras');
+    expect(t('en', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 samples');
+    expect(t('es', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 muestras');
+    expect(t('de', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 Samples');
+    expect(t('fr', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 échantillons');
+    expect(t('it', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 campioni');
+    expect(t('pl', 'rv_area_amostras_alvo', { n: 32, m: 128 })).toBe('32/128 próbek');
   });
 });

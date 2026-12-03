@@ -21,6 +21,11 @@
  * r05: com a opção `renderNativo()` ligada, o canvas/apresentador dão lugar à `AreaRenderNativa` —
  * a web só reserva o retângulo da janela e o envia ao host por `enviarViewportRect`
  * (`render_viewport_rect`); nada de pixels pela web. Desligada (padrão), o caminho acima é intacto.
+ *
+ * r09: com a opção ligada, a ponte `render/nativo/eventosNativos` liga os eventos do host ao palco:
+ * `render:state`/`render:stats` alimentam o HUD da área (modo, amostras/alvo, fps e o buffer real)
+ * e `render:input` é repassado à MESMA `EntradaCamera` do canvas (montada no div da área), via
+ * `repassarInputParaEntrada` — nenhuma lógica de órbita/pan/zoom é duplicada.
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
@@ -49,7 +54,14 @@ import { useT } from '../../editor/i18n.ts';
 import { renderNativo } from '../../editor/recursos.ts';
 import { enviarViewportRect } from '../../render/viewport/enviarViewportRect.ts';
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
-import { AreaRenderNativa } from './AreaRenderNativa.tsx';
+import {
+  assinarEventosNativos,
+  repassarInputParaEntrada,
+  type AssinarEventosNativos,
+  type ModoRenderNativo,
+  type StatsRenderNativo,
+} from '../../render/nativo/eventosNativos.ts';
+import { AreaRenderNativa, type AreaRenderNativaEstado } from './AreaRenderNativa.tsx';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 import { RenderPrepareOverlay } from './RenderPrepareOverlay.tsx';
 import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgressBar.tsx';
@@ -151,6 +163,8 @@ export interface DependenciasStage {
   apresentarQuadro?: (quadro: QuadroPrevia) => void;
   /** r05: envio do retângulo reservado ao host; default `enviarViewportRect` (no-op fora do Tauri). */
   enviarRetangulo?: (rect: ViewportRect) => unknown;
+  /** r09: assinatura dos eventos nativos; default `assinarEventosNativos` (no-op fora do Tauri). */
+  assinarEventos?: AssinarEventosNativos;
 }
 
 /** Liga os ganchos à sessão sem tocar no DOM (unidade testável do contrato). */
@@ -263,6 +277,40 @@ export function criarEnvioRetanguloPalco(
   };
 }
 
+/** O que a ponte r09 lê do palco e escreve no estado/na entrada de câmera. */
+export interface AlvoPonteNativa {
+  /** A entrada de câmera montada (o palco é dono); `null` antes da montagem. */
+  entrada(): EntradaCamera | null;
+  /** O último retângulo da área reservada (origem do `render:input`). */
+  retangulo(): ViewportRect | null;
+  /** HUD da área: modo, amostras acumuladas e alvo (`render:state`). */
+  aoEstado(estado: ModoRenderNativo, amostras: number, alvo: number): void;
+  /** Medidas do tique (`render:stats`): fps, buffer real da prévia nativa. */
+  aoStats(stats: StatsRenderNativo): void;
+}
+
+/**
+ * r09: liga os eventos da prévia nativa ao palco — state/stats no HUD, input no controlador de
+ * câmera pelos handlers existentes (`aoPonteiroDown/Move/Up`, `aoRoda`), com as coordenadas da área
+ * transladadas pelo retângulo atual. Assinatura injetável (teste); devolve o cancelamento.
+ * Fora do Tauri a assinatura padrão é no-op e nenhum dado chega aqui.
+ */
+export function criarPonteEventosNativos(
+  alvo: AlvoPonteNativa,
+  assinar: AssinarEventosNativos = assinarEventosNativos,
+): () => void {
+  return assinar({
+    onState: (estado) => alvo.aoEstado(estado.mode, estado.samples, estado.targetSamples),
+    onStats: (stats) => alvo.aoStats(stats),
+    onInput: (input) => {
+      const entrada = alvo.entrada();
+      const rect = alvo.retangulo();
+      if (!entrada || !rect) return;
+      repassarInputParaEntrada(entrada, input, { x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+    },
+  });
+}
+
 export function RenderStage({
   sessao,
   capacidades,
@@ -322,6 +370,12 @@ export function RenderStage({
   const [canalEfetivo, setCanalEfetivo] = useState<PreviewChannel>(capacidades.previa);
   const [dicasVisiveis, setDicasVisiveis] = useState(hud.dicasVisiveis ?? true);
   const [apresentadorAusente, setApresentadorAusente] = useState(false);
+  // r09: HUD da área nativa (`render:state`); neutro até o primeiro evento (como na r05).
+  const [nativoEstado, setNativoEstado] = useState<{ estado: AreaRenderNativaEstado; amostras: number; alvo: number }>({
+    estado: 'interactive',
+    amostras: 0,
+    alvo: 0,
+  });
   // W16c: aviso curto do ajuste de céu e cursor de arrasto horizontal enquanto o gesto está ativo.
   const [avisoCeu, setAvisoCeu] = useState<string | null>(null);
   const [ceuAtivo, setCeuAtivo] = useState<TipoCeu | null>(null);
@@ -339,10 +393,16 @@ export function RenderStage({
   useImperativeHandle(ref, () => ganchos, [ganchos]);
 
   // r05: o retângulo da área reservada vai ao host (render nativo) — injetável em teste.
-  const aoMudarRetanguloNativo = useMemo(
-    () => criarEnvioRetanguloPalco(deps?.enviarRetangulo ?? enviarViewportRect),
-    [deps?.enviarRetangulo],
-  );
+  // r09: o mesmo retângulo é a origem da conversão do `render:input` (o payload chega relativo à área).
+  const rectNativoRef = useRef<ViewportRect | null>(null);
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  const aoMudarRetanguloNativo = useMemo(() => {
+    const enviar = criarEnvioRetanguloPalco(deps?.enviarRetangulo ?? enviarViewportRect);
+    return (rect: ViewportRect) => {
+      rectNativoRef.current = rect;
+      enviar(rect);
+    };
+  }, [deps?.enviarRetangulo]);
 
   // W33a: a área real do palco (× DPR, limitada a 1920×1080) define o buffer de exibição **antes**
   // do primeiro quadro. Depois dele o apresentador adota a resolução do quadro (1,0 ou 0,5) e o CSS
@@ -542,9 +602,11 @@ export function RenderStage({
   }, [hud.dicasVisiveis]);
 
   // Câmera: entrada de órbita/voo no canvas; o canvas só captura teclas quando focado.
+  // r09: no modo nativo não há canvas — a entrada monta no div da área reservada e o ponteiro
+  // chega por `render:input` (ponte abaixo), pelos mesmos handlers.
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || typeof window === 'undefined') return;
+    const alvoEntrada: HTMLElement | null = nativo ? areaRef.current : canvasRef.current;
+    if (!alvoEntrada || typeof window === 'undefined') return;
     const requisitarQuadro = (window as Window).requestAnimationFrame?.bind(window);
     const cancelarQuadro = (window as Window).cancelAnimationFrame?.bind(window);
 
@@ -604,12 +666,12 @@ export function RenderStage({
         : {}),
     };
 
-    const entrada = ganchos.montarEntradaCamera(canvas as unknown as AlvoCamera, window as unknown as JanelaCamera, acoesEntrada, modoRef.current);
+    const entrada = ganchos.montarEntradaCamera(alvoEntrada as unknown as AlvoCamera, window as unknown as JanelaCamera, acoesEntrada, modoRef.current);
     entradaRef.current = entrada;
     entrada.definirLarguraViewport(capacidadesRef.current.largura);
     entrada.definirAlturaViewport(capacidadesRef.current.altura);
-    if (ativaRef.current && typeof document !== 'undefined' && document.activeElement !== canvas && !emCampoEditavel(document.activeElement)) {
-      canvas.focus();
+    if (ativaRef.current && typeof document !== 'undefined' && document.activeElement !== alvoEntrada && !emCampoEditavel(document.activeElement)) {
+      alvoEntrada.focus();
     }
 
     let quadro = 0;
@@ -651,7 +713,37 @@ export function RenderStage({
       entradaRef.current = null;
       entrada.soltarTudo();
     };
-  }, [sessao, ganchos]);
+  }, [sessao, ganchos, nativo]);
+
+  // r09: ponte dos eventos da prévia nativa — state/stats no HUD da área e no buffer exibido,
+  // `render:input` na entrada de câmera (retângulo atual como origem). Fora do modo nativo, nada.
+  useEffect(() => {
+    if (!nativo || typeof window === 'undefined') return undefined;
+    return criarPonteEventosNativos(
+      {
+        entrada: () => entradaRef.current,
+        retangulo: () => rectNativoRef.current,
+        aoEstado: (estado, amostras, alvo) =>
+          setNativoEstado((anterior) =>
+            anterior.estado === estado && anterior.amostras === amostras && anterior.alvo === alvo
+              ? anterior
+              : { estado, amostras, alvo },
+          ),
+        aoStats: (stats) => {
+          setFps((anterior) => (Math.abs(anterior - stats.fps) < 0.5 ? anterior : stats.fps));
+          setResolucaoQuadro((anterior) =>
+            anterior && anterior.largura === stats.width && anterior.altura === stats.height
+              ? anterior
+              : { largura: stats.width, altura: stats.height },
+          );
+          // O buffer real da prévia nativa é o que o raycast converte (substitui o do sidecar).
+          entradaRef.current?.definirLarguraViewport(stats.width);
+          entradaRef.current?.definirAlturaViewport(stats.height);
+        },
+      },
+      deps?.assinarEventos ?? assinarEventosNativos,
+    );
+  }, [nativo, deps?.assinarEventos]);
 
   useEffect(() => {
     modoRef.current = hud.modo;
@@ -728,9 +820,19 @@ export function RenderStage({
       }}
     >
       {nativo ? (
-        // r05: a web reserva a área; o wgpu desenha por baixo, na superfície da janela. O texto de
-        // estado do acumulado chega com a integração F2 — hoje o palco só reporta a área.
-        <AreaRenderNativa estado="interactive" amostras={0} fps={fps} aoMudarRetangulo={aoMudarRetanguloNativo} />
+        // r05/r09: a web reserva a área; o wgpu desenha por baixo, na superfície da janela. O estado
+        // do acumulado e o fps chegam de `render:state`/`render:stats`; o ponteiro da imagem é a
+        // ponte acima, montada neste div.
+        <AreaRenderNativa
+          estado={nativoEstado.estado}
+          amostras={nativoEstado.amostras}
+          amostrasAlvo={nativoEstado.alvo}
+          fps={fps}
+          aoMudarRetangulo={aoMudarRetanguloNativo}
+          refDaArea={(elemento) => {
+            areaRef.current = elemento;
+          }}
+        />
       ) : (
         <canvas
           ref={canvasRef}

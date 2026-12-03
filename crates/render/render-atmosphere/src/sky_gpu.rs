@@ -403,12 +403,7 @@ impl SkyGpu {
                 return;
             }
         }
-        let texels = nishita_cpu::bake_nishita_equirect_f16(
-            elev_rad,
-            NISHITA_TEX_WIDTH,
-            NISHITA_TEX_HEIGHT,
-            self.nishita_scale_to_lut,
-        );
+        let texels = nishita_cpu::bake_nishita_equirect_f16(elev_rad, NISHITA_TEX_WIDTH, NISHITA_TEX_HEIGHT, self.nishita_scale_to_lut);
         let bytes = bytemuck::cast_slice(&texels);
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {

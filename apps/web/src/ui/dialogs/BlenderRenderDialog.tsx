@@ -195,6 +195,7 @@ function BlenderRenderCorpo(): ReactElement {
   const faseChave = PHASE_KEYS[job?.phase ?? ''];
   const faseTexto = faseChave ? t(faseChave) : (job?.phase ?? '');
   const pct = Math.round((job?.fraction ?? 0) * 100);
+  // units-ok: tempo decorrido do job em segundos, diagnóstico; não é medida do modelo.
   const segs = ((job?.elapsedMs ?? 0) / 1000).toFixed(1);
   const erroTexto = erroLocal ?? job?.error ?? null;
 

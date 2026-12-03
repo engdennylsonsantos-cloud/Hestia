@@ -95,10 +95,13 @@ fn visitar(
 
 /// Abre o seletor de pasta e devolve os arquivos do suplemento em desenvolvimento (ou `None` se o usuário cancelar).
 #[tauri::command]
-pub async fn suplementos_ler_pasta(app: AppHandle) -> Result<Option<Vec<ArquivoSuplemento>>, String> {
-    let escolhida = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-        .await
-        .map_err(|e| format!("seletor de pastas falhou: {e}"))?;
+pub async fn suplementos_ler_pasta(
+    app: AppHandle,
+) -> Result<Option<Vec<ArquivoSuplemento>>, String> {
+    let escolhida =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| format!("seletor de pastas falhou: {e}"))?;
     let Some(arquivo) = escolhida else {
         return Ok(None);
     };
@@ -144,7 +147,11 @@ mod testes {
     fn recusa_arquivo_acima_do_limite() {
         let d = pasta_temp("grande");
         fs::write(d.join("manifest.json"), b"{}").unwrap();
-        fs::write(d.join("x.json"), vec![0u8; (MAX_BYTES_ARQUIVO + 1) as usize]).unwrap();
+        fs::write(
+            d.join("x.json"),
+            vec![0u8; (MAX_BYTES_ARQUIVO + 1) as usize],
+        )
+        .unwrap();
         assert!(ler_pasta(&d).unwrap_err().contains("grande demais"));
         let _ = fs::remove_dir_all(&d);
     }

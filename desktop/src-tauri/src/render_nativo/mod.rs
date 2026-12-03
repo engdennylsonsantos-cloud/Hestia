@@ -22,7 +22,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 mod miniatura;
-pub use miniatura::{limitar_miniatura, montar_miniatura, MiniaturaVista, OrdemCanais};
+pub use miniatura::{limitar_miniatura, MiniaturaVista};
+#[cfg(all(feature = "render-nativo", target_os = "linux"))]
+pub use miniatura::{montar_miniatura, OrdemCanais};
 
 #[cfg(all(feature = "render-nativo", target_os = "linux"))]
 mod ativo;

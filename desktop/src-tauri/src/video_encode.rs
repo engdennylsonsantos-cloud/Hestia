@@ -60,13 +60,20 @@ pub struct VideoEncodeResult {
 }
 
 fn candidate_component_binaries(component_dir: &Path) -> Vec<PathBuf> {
-    let exe = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
+    let exe = if cfg!(target_os = "windows") {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
     vec![component_dir.join(exe), component_dir.join("bin").join(exe)]
 }
 
 /// Resolve o binário do `ffmpeg` na ordem estrita: componente opcional > `PATH` > ausente.
 #[must_use]
-pub fn resolve_ffmpeg_binary(component_dir: Option<&Path>, path_env: Option<&OsStr>) -> FfmpegResolution {
+pub fn resolve_ffmpeg_binary(
+    component_dir: Option<&Path>,
+    path_env: Option<&OsStr>,
+) -> FfmpegResolution {
     if let Ok(override_bin) = std::env::var("HESTIA_FFMPEG_BIN") {
         let p = PathBuf::from(override_bin);
         if p.is_file() {
@@ -81,7 +88,11 @@ pub fn resolve_ffmpeg_binary(component_dir: Option<&Path>, path_env: Option<&OsS
         }
     }
     if let Some(raw_path) = path_env {
-        let exe = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
+        let exe = if cfg!(target_os = "windows") {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
         for entry in std::env::split_paths(raw_path) {
             let candidate = entry.join(exe);
             if candidate.is_file() {
@@ -107,7 +118,12 @@ pub fn encoder_candidates(os: &str) -> &'static [&'static str] {
 
 /// Monta os argumentos fixos do `ffmpeg` (H.264, `yuv420p`, CRF 18) sem envolver shell.
 #[must_use]
-pub fn build_ffmpeg_mp4_args(frames_dir: &Path, output_mp4: &Path, fps: u32, encoder: &str) -> Vec<String> {
+pub fn build_ffmpeg_mp4_args(
+    frames_dir: &Path,
+    output_mp4: &Path,
+    fps: u32,
+    encoder: &str,
+) -> Vec<String> {
     let safe_fps = fps.clamp(1, 120);
     let input_pattern = frames_dir.join("frame_%05d.png");
     let mut args = vec![
@@ -170,7 +186,11 @@ pub async fn render_encode_video_mp4(
     output_mp4: String,
     fps: u32,
 ) -> Result<VideoEncodeResult, String> {
-    if frames_dir.trim().is_empty() || frames_dir.contains('\0') || output_mp4.trim().is_empty() || output_mp4.contains('\0') {
+    if frames_dir.trim().is_empty()
+        || frames_dir.contains('\0')
+        || output_mp4.trim().is_empty()
+        || output_mp4.contains('\0')
+    {
         return Err("caminho inválido para codificação de vídeo".to_owned());
     }
     let frames_path = PathBuf::from(&frames_dir);
@@ -178,7 +198,12 @@ pub async fn render_encode_video_mp4(
     if !frames_path.is_dir() {
         return Err(format!("pasta de quadros não existe: {frames_dir}"));
     }
-    if mp4_path.extension().and_then(|s| s.to_str()).map(|s| s.eq_ignore_ascii_case("mp4")) != Some(true) {
+    if mp4_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.eq_ignore_ascii_case("mp4"))
+        != Some(true)
+    {
         return Err("o arquivo de destino do vídeo deve terminar em .mp4".to_owned());
     }
 
@@ -214,7 +239,15 @@ pub async fn render_encode_video_mp4(
                 });
             }
             let stderr = String::from_utf8_lossy(&output.stderr);
-            last_err = stderr.lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
+            last_err = stderr
+                .lines()
+                .rev()
+                .take(6)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join(" | ");
             if !stderr.contains("Unknown encoder") && !stderr.contains("Encoder not found") {
                 break;
             }
@@ -239,7 +272,10 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_tmp(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         std::env::temp_dir().join(format!("hestia_ffmpeg_{tag}_{nanos}"))
     }
 
@@ -250,7 +286,11 @@ mod tests {
         let sys = root.join("sys");
         fs::create_dir_all(&comp).unwrap();
         fs::create_dir_all(&sys).unwrap();
-        let exe = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
+        let exe = if cfg!(target_os = "windows") {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        };
         let comp_bin = comp.join(exe);
         let sys_bin = sys.join(exe);
         fs::write(&comp_bin, b"comp").unwrap();
@@ -269,27 +309,45 @@ mod tests {
             FfmpegResolution::System(sys_bin)
         );
         // 3. Sem nenhum -> Missing.
-        assert_eq!(resolve_ffmpeg_binary(Some(&empty), None), FfmpegResolution::Missing);
+        assert_eq!(
+            resolve_ffmpeg_binary(Some(&empty), None),
+            FfmpegResolution::Missing
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn argumentos_fixos_do_ffmpeg_para_h264_e_lgpl() {
-        let args = build_ffmpeg_mp4_args(Path::new("/tmp/frames"), Path::new("/tmp/out.mp4"), 30, "libx264");
+        let args = build_ffmpeg_mp4_args(
+            Path::new("/tmp/frames"),
+            Path::new("/tmp/out.mp4"),
+            30,
+            "libx264",
+        );
         assert_eq!(args[0], "-y");
         assert!(args.windows(2).any(|w| w == ["-framerate", "30"]));
         assert!(args.windows(2).any(|w| w == ["-c:v", "libx264"]));
         assert!(args.windows(2).any(|w| w == ["-pix_fmt", "yuv420p"]));
         assert!(args.windows(2).any(|w| w == ["-crf", "18"]));
 
-        let lgpl = build_ffmpeg_mp4_args(Path::new("/tmp/frames"), Path::new("/tmp/out.mp4"), 60, "libopenh264");
+        let lgpl = build_ffmpeg_mp4_args(
+            Path::new("/tmp/frames"),
+            Path::new("/tmp/out.mp4"),
+            60,
+            "libopenh264",
+        );
         assert!(lgpl.windows(2).any(|w| w == ["-c:v", "libopenh264"]));
         assert!(!lgpl.contains(&"-crf".to_owned()));
     }
 
     #[test]
     fn argumentos_videotoolbox_no_macos() {
-        let args = build_ffmpeg_mp4_args(Path::new("/tmp/frames"), Path::new("/tmp/out.mp4"), 30, "h264_videotoolbox");
+        let args = build_ffmpeg_mp4_args(
+            Path::new("/tmp/frames"),
+            Path::new("/tmp/out.mp4"),
+            30,
+            "h264_videotoolbox",
+        );
         assert!(args.windows(2).any(|w| w == ["-c:v", "h264_videotoolbox"]));
         assert!(args.windows(2).any(|w| w == ["-q:v", "65"]));
         assert!(args.windows(2).any(|w| w == ["-allow_sw", "1"]));
@@ -301,9 +359,15 @@ mod tests {
 
     #[test]
     fn ordem_de_encoders_por_so() {
-        assert_eq!(encoder_candidates("macos"), &["h264_videotoolbox", "libopenh264"][..]);
+        assert_eq!(
+            encoder_candidates("macos"),
+            &["h264_videotoolbox", "libopenh264"][..]
+        );
         assert_eq!(encoder_candidates("linux"), &["libx264", "libopenh264"][..]);
-        assert_eq!(encoder_candidates("windows"), &["libx264", "libopenh264"][..]);
+        assert_eq!(
+            encoder_candidates("windows"),
+            &["libx264", "libopenh264"][..]
+        );
         // Nenhum SO tenta o x264 (GPL) antes do encoder LGPL do build do Hestia.
         assert!(encoder_candidates("macos").iter().all(|e| *e != "libx264"));
     }

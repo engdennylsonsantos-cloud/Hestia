@@ -97,12 +97,17 @@ fn estado() -> &'static Mutex<EstadoSidecar> {
 
 /// Mutex tolerante a envenenamento: um panic em uma thread não pode travar o ciclo de vida.
 fn estado_lock() -> MutexGuard<'static, EstadoSidecar> {
-    estado().lock().unwrap_or_else(|envenenado| envenenado.into_inner())
+    estado()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner())
 }
 
 fn trava_spawn() -> MutexGuard<'static, ()> {
     static TRAVA: OnceLock<Mutex<()>> = OnceLock::new();
-    TRAVA.get_or_init(|| Mutex::new(())).lock().unwrap_or_else(|envenenado| envenenado.into_inner())
+    TRAVA
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner())
 }
 
 fn atualizar<F: FnOnce(&mut EstadoSidecar)>(f: F) {
@@ -146,8 +151,13 @@ fn fontes_previa() -> &'static Mutex<HashMap<String, FontePrevia>> {
 
 /// Registra/atualiza a fonte de prévia. A F1.9 chama isto quando o ring `HSPV` estiver mapeado.
 #[allow(dead_code)]
-pub fn registrar_fonte_previa(nome: impl Into<String>, fonte: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static) {
-    let mut fontes = fontes_previa().lock().unwrap_or_else(|envenenado| envenenado.into_inner());
+pub fn registrar_fonte_previa(
+    nome: impl Into<String>,
+    fonte: impl Fn() -> Option<Vec<u8>> + Send + Sync + 'static,
+) {
+    let mut fontes = fontes_previa()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
     fontes.insert(nome.into(), Arc::new(fonte));
 }
 
@@ -161,12 +171,22 @@ fn caminho_binario() -> Result<PathBuf, String> {
         return if caminho.is_file() {
             Ok(caminho)
         } else {
-            Err(format!("HESTIA_RENDERER_BIN aponta para {}, que não existe", caminho.display()))
+            Err(format!(
+                "HESTIA_RENDERER_BIN aponta para {}, que não existe",
+                caminho.display()
+            ))
         };
     }
-    let executavel = std::env::current_exe().map_err(|e| format!("não foi possível localizar o executável do app: {e}"))?;
-    let pasta = executavel.parent().ok_or("o executável do app não tem pasta")?;
-    let nome = if cfg!(windows) { "hestia-renderer.exe" } else { "hestia-renderer" };
+    let executavel = std::env::current_exe()
+        .map_err(|e| format!("não foi possível localizar o executável do app: {e}"))?;
+    let pasta = executavel
+        .parent()
+        .ok_or("o executável do app não tem pasta")?;
+    let nome = if cfg!(windows) {
+        "hestia-renderer.exe"
+    } else {
+        "hestia-renderer"
+    };
     let caminho = pasta.join(nome);
     if caminho.is_file() {
         return Ok(caminho);
@@ -213,7 +233,10 @@ fn caminho_token_padrao(app: &AppHandle) -> PathBuf {
 }
 
 fn caminho_token(app: &AppHandle) -> PathBuf {
-    estado_lock().token_file.clone().unwrap_or_else(|| caminho_token_padrao(app))
+    estado_lock()
+        .token_file
+        .clone()
+        .unwrap_or_else(|| caminho_token_padrao(app))
 }
 
 /// Variáveis de ambiente extras do próximo spawn (F1.9: `HESTIA_PREVIEW_SHM`).
@@ -229,9 +252,15 @@ fn ambiente_previa() -> &'static Mutex<Vec<(String, String)>> {
 #[allow(dead_code)]
 pub fn configurar_ambiente_previa(variaveis: Vec<(String, String)>) {
     const PERMITIDAS: [&str; 2] = ["HESTIA_PREVIEW_SHM", "HESTIA_PREVIEW"];
-    let mut destino = ambiente_previa().lock().unwrap_or_else(|envenenado| envenenado.into_inner());
+    let mut destino = ambiente_previa()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner());
     destino.clear();
-    destino.extend(variaveis.into_iter().filter(|(chave, _)| PERMITIDAS.contains(&chave.as_str())));
+    destino.extend(
+        variaveis
+            .into_iter()
+            .filter(|(chave, _)| PERMITIDAS.contains(&chave.as_str())),
+    );
 }
 
 /// Origin (`scheme://host[:port]`) da webview atual, para a allowlist do sidecar.
@@ -263,15 +292,26 @@ fn diag_linha(app: &AppHandle, origem: &str, linha: &str) {
     };
     let _ = std::fs::create_dir_all(&base);
     let caminho = base.join("render-diag.log");
-    if std::fs::metadata(&caminho).map(|m| m.len() > LIMITE_BYTES).unwrap_or(false) {
+    if std::fs::metadata(&caminho)
+        .map(|m| m.len() > LIMITE_BYTES)
+        .unwrap_or(false)
+    {
         let _ = std::fs::remove_file(&caminho);
     }
     let agora_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let limpa: String = linha.chars().take(400).map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
-    if let Ok(mut arquivo) = std::fs::OpenOptions::new().create(true).append(true).open(&caminho) {
+    let limpa: String = linha
+        .chars()
+        .take(400)
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .collect();
+    if let Ok(mut arquivo) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&caminho)
+    {
         let _ = writeln!(arquivo, "{agora_ms} {origem} {limpa}");
     }
 }
@@ -314,7 +354,10 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
                     pid: estado.pid.unwrap_or_default(),
                     porta,
                     protocolo: estado.protocolo.clone().unwrap_or_else(|| "1.2".to_owned()),
-                    contrato: estado.contrato.clone().unwrap_or_else(|| CONTRATO_PADRAO.to_owned()),
+                    contrato: estado
+                        .contrato
+                        .clone()
+                        .unwrap_or_else(|| CONTRATO_PADRAO.to_owned()),
                     previa: estado.previa.clone().unwrap_or_else(|| "none".to_owned()),
                     nativo: false,
                 });
@@ -329,14 +372,29 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         estado.previa = None;
     }
 
-    if crate::render_nativo::ligada_por_ambiente(std::env::var(crate::render_nativo::ENV_LIGAR).ok().as_deref()) {
+    if crate::render_nativo::ligada_por_ambiente(
+        std::env::var(crate::render_nativo::ENV_LIGAR)
+            .ok()
+            .as_deref(),
+    ) {
         match iniciar_nativo(app) {
             Ok(pronto) => {
-                diag_linha(app, "host", &format!("prévia nativa: render no processo do app, porta={}", pronto.porta));
+                diag_linha(
+                    app,
+                    "host",
+                    &format!(
+                        "prévia nativa: render no processo do app, porta={}",
+                        pronto.porta
+                    ),
+                );
                 return Ok(pronto);
             }
             // Sem X11/GPU compatível o app segue com o sidecar (prévia por WebSocket): nunca fica sem render.
-            Err(erro) => diag_linha(app, "host", &format!("prévia nativa indisponível, usando o sidecar: {erro}")),
+            Err(erro) => diag_linha(
+                app,
+                "host",
+                &format!("prévia nativa indisponível, usando o sidecar: {erro}"),
+            ),
         }
     }
 
@@ -367,7 +425,11 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         comando.creation_flags(CREATE_NO_WINDOW);
     }
     // Prévia da F1.9: nome do segmento por ambiente, jamais por `argv` (visível em `ps`).
-    for (chave, valor) in ambiente_previa().lock().unwrap_or_else(|envenenado| envenenado.into_inner()).iter() {
+    for (chave, valor) in ambiente_previa()
+        .lock()
+        .unwrap_or_else(|envenenado| envenenado.into_inner())
+        .iter()
+    {
         comando.env(chave, valor);
     }
     // W8: as texturas do catálogo são baixadas pelo front para `<app_cache_dir>/texturas`; o sidecar
@@ -440,7 +502,10 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
                     }
                 }
                 Some("fatal") => {
-                    let mensagem = valor["message"].as_str().unwrap_or("fatal sem mensagem").to_owned();
+                    let mensagem = valor["message"]
+                        .as_str()
+                        .unwrap_or("fatal sem mensagem")
+                        .to_owned();
                     let _ = eventos.send(Err(mensagem));
                 }
                 // `refused`/`closed`/`connected` são diagnóstico; o supervisor TS reconecta.
@@ -460,33 +525,66 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
             Ok(Ok(_)) => {}
             Ok(Err(mensagem)) => {
                 matar(&mut filho);
-                return Err(format!("o renderizador abortou antes do ready: {mensagem}{}", cauda_stderr()));
+                return Err(format!(
+                    "o renderizador abortou antes do ready: {mensagem}{}",
+                    cauda_stderr()
+                ));
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Ok(Some(status)) = filho.try_wait() {
-                    return Err(format!("o renderizador saiu antes do ready (código {:?}){}", status.code(), cauda_stderr()));
+                    return Err(format!(
+                        "o renderizador saiu antes do ready (código {:?}){}",
+                        status.code(),
+                        cauda_stderr()
+                    ));
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {
                 matar(&mut filho);
-                return Err(format!("o stdout do renderizador fechou antes do ready{}", cauda_stderr()));
+                return Err(format!(
+                    "o stdout do renderizador fechou antes do ready{}",
+                    cauda_stderr()
+                ));
             }
         }
     }
 
     let Some(pronto) = pronto else {
-        diag_linha(app, "host", &format!("ready não chegou em {} ms", inicio_spawn.elapsed().as_millis()));
+        diag_linha(
+            app,
+            "host",
+            &format!(
+                "ready não chegou em {} ms",
+                inicio_spawn.elapsed().as_millis()
+            ),
+        );
         matar(&mut filho);
-        return Err(format!("o renderizador não publicou `ready` em {} s{}", ESPERA_READY.as_secs(), cauda_stderr()));
+        return Err(format!(
+            "o renderizador não publicou `ready` em {} s{}",
+            ESPERA_READY.as_secs(),
+            cauda_stderr()
+        ));
     };
-    diag_linha(app, "host", &format!("ready recebido em {} ms", inicio_spawn.elapsed().as_millis()));
+    diag_linha(
+        app,
+        "host",
+        &format!(
+            "ready recebido em {} ms",
+            inicio_spawn.elapsed().as_millis()
+        ),
+    );
 
     let Some(porta) = pronto["port"].as_u64().and_then(|p| u16::try_from(p).ok()) else {
         matar(&mut filho);
-        return Err(format!("o `ready` do renderizador não trouxe uma porta válida: {pronto}"));
+        return Err(format!(
+            "o `ready` do renderizador não trouxe uma porta válida: {pronto}"
+        ));
     };
     let protocolo = pronto["protocol"].as_str().unwrap_or("1.2").to_owned();
-    let contrato = pronto["contract"].as_str().unwrap_or(CONTRATO_PADRAO).to_owned();
+    let contrato = pronto["contract"]
+        .as_str()
+        .unwrap_or(CONTRATO_PADRAO)
+        .to_owned();
     let previa = pronto["preview"].as_str().unwrap_or("none").to_owned();
 
     {
@@ -557,7 +655,12 @@ fn cauda_stderr() -> String {
         return String::new();
     }
     let inicio = estado.stderr.len().saturating_sub(20);
-    let linhas: Vec<&str> = estado.stderr.iter().skip(inicio).map(String::as_str).collect();
+    let linhas: Vec<&str> = estado
+        .stderr
+        .iter()
+        .skip(inicio)
+        .map(String::as_str)
+        .collect();
     format!("\nstderr:\n{}", linhas.join("\n"))
 }
 
@@ -649,7 +752,8 @@ pub fn encerrar_no_exit() {
 /// HMAC-SHA256 cru (mesma primitiva de `render-service/auth.rs`).
 fn hmac_sha256(token: &str, dados: &[u8]) -> Vec<u8> {
     use hmac::{Hmac, Mac};
-    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(token.trim().as_bytes()).expect("HMAC aceita chave de qualquer tamanho");
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(token.trim().as_bytes())
+        .expect("HMAC aceita chave de qualquer tamanho");
     mac.update(dados);
     mac.finalize().into_bytes().to_vec()
 }
@@ -670,7 +774,11 @@ pub async fn render_spawn(app: AppHandle) -> Result<ProntoSidecar, String> {
         .await
         .map_err(|e| format!("falha interna ao iniciar o renderizador: {e}"))?;
     match &resultado {
-        Ok(pronto) => diag_linha(&app_diag, "host", &format!("render_spawn: devolveu porta={}", pronto.porta)),
+        Ok(pronto) => diag_linha(
+            &app_diag,
+            "host",
+            &format!("render_spawn: devolveu porta={}", pronto.porta),
+        ),
         Err(erro) => diag_linha(&app_diag, "host", &format!("render_spawn: ERRO {erro}")),
     }
     resultado
@@ -726,7 +834,12 @@ fn render_token(app: AppHandle) -> Result<String, String> {
 
 /// Calcula a prova HMAC sem expor o token ao webview. `rotulo` é fechado (nada de oráculo).
 #[tauri::command]
-pub fn render_auth_proof(app: AppHandle, rotulo: String, nonce_plugin: String, nonce_host: String) -> Result<String, String> {
+pub fn render_auth_proof(
+    app: AppHandle,
+    rotulo: String,
+    nonce_plugin: String,
+    nonce_host: String,
+) -> Result<String, String> {
     if rotulo != "hestia-host" && rotulo != "hestia-plugin" {
         return Err("rótulo de prova inválido".to_owned());
     }
@@ -737,11 +850,19 @@ pub fn render_auth_proof(app: AppHandle, rotulo: String, nonce_plugin: String, n
     let token = match render_token(app) {
         Ok(token) => token,
         Err(erro) => {
-            diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): sem token: {erro}"));
+            diag_linha(
+                &app_diag,
+                "host",
+                &format!("render_auth_proof({rotulo}): sem token: {erro}"),
+            );
             return Err(erro);
         }
     };
-    diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): ok"));
+    diag_linha(
+        &app_diag,
+        "host",
+        &format!("render_auth_proof({rotulo}): ok"),
+    );
     Ok(prova_hmac(&token, &rotulo, &nonce_plugin, &nonce_host))
 }
 
@@ -765,7 +886,9 @@ pub async fn render_stop() -> Result<(), String> {
 pub async fn render_preview_frame(name: String) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let fonte = {
-            let fontes = fontes_previa().lock().unwrap_or_else(|envenenado| envenenado.into_inner());
+            let fontes = fontes_previa()
+                .lock()
+                .unwrap_or_else(|envenenado| envenenado.into_inner());
             fontes.get(&name).cloned()
         };
         let Some(fonte) = fonte else {
@@ -784,8 +907,10 @@ pub async fn render_preview_frame(name: String) -> Result<Response, String> {
 /// canonicalizada (o sidecar exige caminho absoluto que exista; F1.20/D1). Função pura, testável.
 fn pasta_saida_padrao_em(base: &std::path::Path) -> Result<String, String> {
     let pasta = base.join("Hestia").join("Renderizacoes");
-    std::fs::create_dir_all(&pasta).map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
-    let canonica = std::fs::canonicalize(&pasta).map_err(|e| format!("não foi possível resolver {}: {e}", pasta.display()))?;
+    std::fs::create_dir_all(&pasta)
+        .map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
+    let canonica = std::fs::canonicalize(&pasta)
+        .map_err(|e| format!("não foi possível resolver {}: {e}", pasta.display()))?;
     canonica
         .to_str()
         .map(str::to_owned)
@@ -816,18 +941,26 @@ fn validar_pasta_projeto(pasta: &str) -> Result<(), String> {
 fn pasta_capturas_do_projeto_em(raiz: &Path, pasta: &str) -> Result<PathBuf, String> {
     validar_pasta_projeto(pasta)?;
     if !raiz.is_absolute() {
-        return Err(format!("a raiz do projeto precisa ser absoluta: {}", raiz.display()));
+        return Err(format!(
+            "a raiz do projeto precisa ser absoluta: {}",
+            raiz.display()
+        ));
     }
     if !raiz.is_dir() {
         return Err(format!("a raiz do projeto não existe: {}", raiz.display()));
     }
     let pasta_projeto = raiz.join(pasta);
     if !pasta_projeto.is_dir() {
-        return Err(format!("a pasta do projeto não existe: {}", pasta_projeto.display()));
+        return Err(format!(
+            "a pasta do projeto não existe: {}",
+            pasta_projeto.display()
+        ));
     }
     let renders = pasta_projeto.join(PASTA_RENDERS);
-    std::fs::create_dir_all(&renders).map_err(|e| format!("não foi possível criar {}: {e}", renders.display()))?;
-    std::fs::canonicalize(&renders).map_err(|e| format!("não foi possível resolver {}: {e}", renders.display()))
+    std::fs::create_dir_all(&renders)
+        .map_err(|e| format!("não foi possível criar {}: {e}", renders.display()))?;
+    std::fs::canonicalize(&renders)
+        .map_err(|e| format!("não foi possível resolver {}: {e}", renders.display()))
 }
 
 /// W71: pasta de saída preparada antes do still: a pedida (criada/canonicalizada) ou a padrão.
@@ -842,17 +975,30 @@ pub struct PastaSaidaPreparada {
 /// W71: garante a pasta de saída antes de o front pedir o still. Cria e canonicaliza a pasta
 /// pedida; caminho relativo, criação recusada ou pasta que não resolve caem no padrão do app
 /// (já criado pelo chamador), com `fallback = true` para a UI avisar. Pura: testável em tempdir.
-fn preparar_pasta_saida_em(dir: Option<&Path>, padrao: &Path) -> Result<PastaSaidaPreparada, String> {
+fn preparar_pasta_saida_em(
+    dir: Option<&Path>,
+    padrao: &Path,
+) -> Result<PastaSaidaPreparada, String> {
     let pedida = dir.filter(|caminho| !caminho.as_os_str().is_empty());
     if let Some(preparada) = pedida.and_then(tentar_pasta_pedida) {
         return Ok(preparada);
     }
-    let canonica = std::fs::canonicalize(padrao)
-        .map_err(|e| format!("não foi possível resolver a pasta padrão {}: {e}", padrao.display()))?;
+    let canonica = std::fs::canonicalize(padrao).map_err(|e| {
+        format!(
+            "não foi possível resolver a pasta padrão {}: {e}",
+            padrao.display()
+        )
+    })?;
     if !canonica.is_dir() {
-        return Err(format!("a pasta padrão de saída não é um diretório: {}", canonica.display()));
+        return Err(format!(
+            "a pasta padrão de saída não é um diretório: {}",
+            canonica.display()
+        ));
     }
-    Ok(PastaSaidaPreparada { dir: caminho_utf8(&canonica)?, fallback: pedida.is_some() })
+    Ok(PastaSaidaPreparada {
+        dir: caminho_utf8(&canonica)?,
+        fallback: pedida.is_some(),
+    })
 }
 
 /// W71: tenta usar a pasta pedida (absoluta, criada e canonicalizada). `None` = precisa do padrão.
@@ -861,16 +1007,25 @@ fn tentar_pasta_pedida(caminho: &Path) -> Option<PastaSaidaPreparada> {
         return None;
     }
     let canonica = std::fs::canonicalize(caminho).ok()?;
-    Some(PastaSaidaPreparada { dir: caminho_utf8(&canonica).ok()?, fallback: false })
+    Some(PastaSaidaPreparada {
+        dir: caminho_utf8(&canonica).ok()?,
+        fallback: false,
+    })
 }
 
 /// W71: cria a pasta de saída do próximo still e devolve o caminho canonicalizado; se a pasta
 /// pedida não puder ser usada, devolve a padrão do app (`<Documentos>/Hestia/Renderizacoes`) com
 /// `fallback = true`. O front passa o caminho devolvido no `render.still.request`.
 #[tauri::command]
-pub async fn render_preparar_pasta_saida(app: AppHandle, dir: Option<String>) -> Result<PastaSaidaPreparada, String> {
+pub async fn render_preparar_pasta_saida(
+    app: AppHandle,
+    dir: Option<String>,
+) -> Result<PastaSaidaPreparada, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pedida = dir.as_deref().map(Path::new).filter(|caminho| !caminho.as_os_str().is_empty());
+        let pedida = dir
+            .as_deref()
+            .map(Path::new)
+            .filter(|caminho| !caminho.as_os_str().is_empty());
         // A pasta pedida não depende da pasta Documentos: só resolve o padrão quando precisa dele.
         if let Some(preparada) = pedida.and_then(tentar_pasta_pedida) {
             return Ok(preparada);
@@ -883,20 +1038,29 @@ pub async fn render_preparar_pasta_saida(app: AppHandle, dir: Option<String>) ->
 }
 
 /// Pasta de capturas pedida pela interface: a do projeto quando há uma; senão o padrão do app.
-fn resolver_pasta_capturas(app: &AppHandle, projeto: Option<&PastaProjeto>) -> Result<PathBuf, String> {
+fn resolver_pasta_capturas(
+    app: &AppHandle,
+    projeto: Option<&PastaProjeto>,
+) -> Result<PathBuf, String> {
     match projeto {
         Some(projeto) => pasta_capturas_do_projeto_em(Path::new(&projeto.raiz), &projeto.pasta),
         None => pasta_saida_do_app(app),
     }
 }
 
-pub(crate) fn resolver_pasta_capturas_pub(app: &AppHandle, projeto: Option<&PastaProjeto>) -> Result<PathBuf, String> {
+pub(crate) fn resolver_pasta_capturas_pub(
+    app: &AppHandle,
+    projeto: Option<&PastaProjeto>,
+) -> Result<PathBuf, String> {
     resolver_pasta_capturas(app, projeto)
 }
 
 /// W35b: pasta de capturas do projeto (`<projeto>/Renders`) ou a padrão do app, já criada.
 #[tauri::command]
-pub async fn render_pasta_capturas(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<String, String> {
+pub async fn render_pasta_capturas(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         caminho_utf8(&pasta)
@@ -931,7 +1095,8 @@ fn pasta_texturas(app: &AppHandle) -> Result<PathBuf, String> {
         .app_cache_dir()
         .map_err(|e| format!("o cache do app não está disponível para as texturas: {e}"))?;
     let pasta = base.join("texturas");
-    std::fs::create_dir_all(&pasta).map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
+    std::fs::create_dir_all(&pasta)
+        .map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
     Ok(pasta)
 }
 
@@ -941,12 +1106,17 @@ fn validar_nome_textura(nome: &str) -> Result<(), String> {
         return Err("nome de textura vazio".to_owned());
     }
     if nome.chars().count() > TEXTURE_NOME_MAX_CHARS {
-        return Err(format!("nome de textura acima de {TEXTURE_NOME_MAX_CHARS} caracteres"));
+        return Err(format!(
+            "nome de textura acima de {TEXTURE_NOME_MAX_CHARS} caracteres"
+        ));
     }
     if nome.contains("..") {
         return Err("nome de textura não pode conter '..'".to_owned());
     }
-    if !nome.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+    if !nome
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
         return Err("nome de textura aceita só letras ASCII, dígitos, '.', '_' e '-'".to_owned());
     }
     if nome == "." {
@@ -967,7 +1137,11 @@ pub struct TexturaGravada {
 /// Arquivo já existente com o mesmo tamanho e o mesmo BLAKE3 não é reescrito (o front reusa o cache);
 /// conteúdo diferente com o mesmo tamanho é reescrito, para o hash devolvido nunca divergir do arquivo.
 /// Função pura em relação ao Tauri: o teste usa uma pasta temporária.
-fn gravar_textura_em(dir: &std::path::Path, nome: &str, bytes: &[u8]) -> Result<TexturaGravada, String> {
+fn gravar_textura_em(
+    dir: &std::path::Path,
+    nome: &str,
+    bytes: &[u8],
+) -> Result<TexturaGravada, String> {
     validar_nome_textura(nome)?;
     if bytes.len() > TEXTURE_BYTES_MAX {
         return Err(format!(
@@ -990,12 +1164,16 @@ fn gravar_textura_em(dir: &std::path::Path, nome: &str, bytes: &[u8]) -> Result<
         }
     }
     let parcial = dir.join(format!(".{nome}.part"));
-    std::fs::write(&parcial, bytes).map_err(|e| format!("não foi possível escrever {}: {e}", parcial.display()))?;
+    std::fs::write(&parcial, bytes)
+        .map_err(|e| format!("não foi possível escrever {}: {e}", parcial.display()))?;
     #[cfg(windows)]
     let _ = std::fs::remove_file(&destino); // `rename` do Windows não sobrescreve arquivo existente.
     if let Err(erro) = std::fs::rename(&parcial, &destino) {
         let _ = std::fs::remove_file(&parcial);
-        return Err(format!("não foi possível publicar {}: {erro}", destino.display()));
+        return Err(format!(
+            "não foi possível publicar {}: {erro}",
+            destino.display()
+        ));
     }
     Ok(TexturaGravada {
         caminho: caminho_utf8(&destino)?,
@@ -1014,7 +1192,11 @@ fn caminho_utf8(caminho: &std::path::Path) -> Result<String, String> {
 /// (o `hash` de `CONTRATO-CENA §3.5`). O comando não lê arquivos arbitrários: só escreve em
 /// `<app_cache_dir>/texturas` e nunca devolve o conteúdo de outro caminho.
 #[tauri::command]
-pub async fn render_gravar_textura(app: AppHandle, nome: String, bytes: Vec<u8>) -> Result<TexturaGravada, String> {
+pub async fn render_gravar_textura(
+    app: AppHandle,
+    nome: String,
+    bytes: Vec<u8>,
+) -> Result<TexturaGravada, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dir = pasta_texturas(&app)?;
         gravar_textura_em(&dir, &nome, &bytes)
@@ -1175,7 +1357,9 @@ fn validar_nome_captura(nome: &str) -> Result<(), String> {
         return Err("nome de captura vazio".to_owned());
     }
     if nome.chars().count() > CAPTURA_NOME_MAX_CHARS {
-        return Err(format!("nome de captura acima de {CAPTURA_NOME_MAX_CHARS} caracteres"));
+        return Err(format!(
+            "nome de captura acima de {CAPTURA_NOME_MAX_CHARS} caracteres"
+        ));
     }
     if nome.contains("..") {
         return Err("nome de captura não pode conter '..'".to_owned());
@@ -1183,7 +1367,10 @@ fn validar_nome_captura(nome: &str) -> Result<(), String> {
     if nome.contains('/') || nome.contains('\\') {
         return Err("nome de captura é só o nome do arquivo, sem separadores".to_owned());
     }
-    if !nome.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+    if !nome
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
         return Err("nome de captura aceita só letras ASCII, dígitos, '.', '_' e '-'".to_owned());
     }
     if extensao_captura(nome).is_none() {
@@ -1203,14 +1390,16 @@ fn modificado_epoch_ms(meta: &std::fs::Metadata) -> u64 {
 
 /// Resolve a pasta de capturas para o caminho canônico (a raiz da conferência de contenção).
 fn pasta_de_capturas(dir: &std::path::Path) -> Result<PathBuf, String> {
-    std::fs::canonicalize(dir).map_err(|e| format!("pasta de capturas indisponível em {}: {e}", dir.display()))
+    std::fs::canonicalize(dir)
+        .map_err(|e| format!("pasta de capturas indisponível em {}: {e}", dir.display()))
 }
 
 /// Caminho real de uma captura **dentro** da pasta canônica; symlink que escapa é recusado.
 fn captura_no_disco(pasta_canonica: &std::path::Path, nome: &str) -> Result<PathBuf, String> {
     validar_nome_captura(nome)?;
     let candidato = pasta_canonica.join(nome);
-    let resolvido = std::fs::canonicalize(&candidato).map_err(|_| format!("captura não encontrada: {nome}"))?;
+    let resolvido =
+        std::fs::canonicalize(&candidato).map_err(|_| format!("captura não encontrada: {nome}"))?;
     if !resolvido.starts_with(pasta_canonica) {
         return Err(format!("captura fora da pasta de saída: {nome}"));
     }
@@ -1237,8 +1426,14 @@ fn ler_dimensoes_ihdr_png(caminho: &Path) -> Option<(u32, u32)> {
     Some((largura, altura))
 }
 
-fn expandir_para_rgba8(bytes: &[u8], color_type: png::ColorType, width: u32, height: u32) -> Result<Vec<u8>, String> {
-    let pixels = usize::try_from(width.saturating_mul(height)).map_err(|_| "dimensão inválida".to_owned())?;
+fn expandir_para_rgba8(
+    bytes: &[u8],
+    color_type: png::ColorType,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let pixels = usize::try_from(width.saturating_mul(height))
+        .map_err(|_| "dimensão inválida".to_owned())?;
     let mut out = Vec::with_capacity(pixels.saturating_mul(4));
     match color_type {
         png::ColorType::Rgba => {
@@ -1278,20 +1473,28 @@ fn expandir_para_rgba8(bytes: &[u8], color_type: png::ColorType, width: u32, hei
     Ok(out)
 }
 
-fn downsample_rgba_max_side(src: &[u8], src_w: u32, src_h: u32, max_side: u32) -> (u32, u32, Vec<u8>) {
+fn downsample_rgba_max_side(
+    src: &[u8],
+    src_w: u32,
+    src_h: u32,
+    max_side: u32,
+) -> (u32, u32, Vec<u8>) {
     if src_w == 0 || src_h == 0 || src_w.max(src_h) <= max_side {
         return (src_w, src_h, src.to_vec());
     }
     let scale = f64::from(max_side) / f64::from(src_w.max(src_h));
     let dst_w = ((f64::from(src_w) * scale).round() as u32).max(1);
     let dst_h = ((f64::from(src_h) * scale).round() as u32).max(1);
-    let mut out = vec![0_u8; usize::try_from(dst_w.saturating_mul(dst_h).saturating_mul(4)).unwrap_or(0)];
+    let mut out =
+        vec![0_u8; usize::try_from(dst_w.saturating_mul(dst_h).saturating_mul(4)).unwrap_or(0)];
     for dy in 0..dst_h {
         let y0 = (u64::from(dy) * u64::from(src_h) / u64::from(dst_h)) as u32;
-        let y1 = (((u64::from(dy) + 1) * u64::from(src_h)).div_ceil(u64::from(dst_h)) as u32).clamp(y0 + 1, src_h);
+        let y1 = (((u64::from(dy) + 1) * u64::from(src_h)).div_ceil(u64::from(dst_h)) as u32)
+            .clamp(y0 + 1, src_h);
         for dx in 0..dst_w {
             let x0 = (u64::from(dx) * u64::from(src_w) / u64::from(dst_w)) as u32;
-            let x1 = (((u64::from(dx) + 1) * u64::from(src_w)).div_ceil(u64::from(dst_w)) as u32).clamp(x0 + 1, src_w);
+            let x1 = (((u64::from(dx) + 1) * u64::from(src_w)).div_ceil(u64::from(dst_w)) as u32)
+                .clamp(x0 + 1, src_w);
             let mut sum = [0_u64; 4];
             let mut count = 0_u64;
             for sy in y0..y1 {
@@ -1321,20 +1524,36 @@ fn downsample_rgba_max_side(src: &[u8], src_w: u32, src_h: u32, max_side: u32) -
 fn gerar_miniatura_png_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().map_err(|e| format!("falha ao abrir PNG da captura: {e}"))?;
-    let buffer_size = reader.output_buffer_size().ok_or_else(|| "PNG grande demais".to_owned())?;
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| format!("falha ao abrir PNG da captura: {e}"))?;
+    let buffer_size = reader
+        .output_buffer_size()
+        .ok_or_else(|| "PNG grande demais".to_owned())?;
     let mut decoded = vec![0_u8; buffer_size];
-    let info = reader.next_frame(&mut decoded).map_err(|e| format!("falha ao decodificar PNG: {e}"))?;
-    let rgba = expandir_para_rgba8(&decoded[..info.buffer_size()], info.color_type, info.width, info.height)?;
-    let (tw, th, thumb_rgba) = downsample_rgba_max_side(&rgba, info.width, info.height, THUMB_MAX_SIDE);
+    let info = reader
+        .next_frame(&mut decoded)
+        .map_err(|e| format!("falha ao decodificar PNG: {e}"))?;
+    let rgba = expandir_para_rgba8(
+        &decoded[..info.buffer_size()],
+        info.color_type,
+        info.width,
+        info.height,
+    )?;
+    let (tw, th, thumb_rgba) =
+        downsample_rgba_max_side(&rgba, info.width, info.height, THUMB_MAX_SIDE);
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, tw, th);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
-        let mut writer = encoder.write_header().map_err(|e| format!("falha no cabeçalho da miniatura: {e}"))?;
-        writer.write_image_data(&thumb_rgba).map_err(|e| format!("falha ao gravar pixels da miniatura: {e}"))?;
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| format!("falha no cabeçalho da miniatura: {e}"))?;
+        writer
+            .write_image_data(&thumb_rgba)
+            .map_err(|e| format!("falha ao gravar pixels da miniatura: {e}"))?;
     }
     Ok(out)
 }
@@ -1348,8 +1567,12 @@ fn gravar_miniatura_atomica(destino: &Path, bytes: &[u8]) -> Result<(), String> 
     let Some(pai) = destino.parent() else {
         return Err("caminho de miniatura inválido".to_owned());
     };
-    std::fs::create_dir_all(pai).map_err(|e| format!("não foi possível criar pasta de miniaturas: {e}"))?;
-    let nome_arq = destino.file_name().and_then(|n| n.to_str()).unwrap_or("thumb");
+    std::fs::create_dir_all(pai)
+        .map_err(|e| format!("não foi possível criar pasta de miniaturas: {e}"))?;
+    let nome_arq = destino
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("thumb");
     let parcial = pai.join(format!("{nome_arq}.part.{}", std::process::id()));
     if let Err(erro) = std::fs::write(&parcial, bytes) {
         let _ = std::fs::remove_file(&parcial);
@@ -1369,7 +1592,11 @@ fn ler_ou_gerar_miniatura_em(dir: &Path, nome: &str) -> Result<Vec<u8>, String> 
     let orig_caminho = captura_no_disco(&pasta, nome)?;
     let thumb_caminho = caminho_miniatura(&pasta, nome)?;
     if let Ok(meta) = std::fs::symlink_metadata(&thumb_caminho) {
-        if meta.file_type().is_file() && !meta.file_type().is_symlink() && meta.len() > 0 && meta.len() <= THUMB_BYTES_MAX {
+        if meta.file_type().is_file()
+            && !meta.file_type().is_symlink()
+            && meta.len() > 0
+            && meta.len() <= THUMB_BYTES_MAX
+        {
             if let Ok(bytes) = std::fs::read(&thumb_caminho) {
                 return Ok(bytes);
             }
@@ -1378,11 +1605,13 @@ fn ler_ou_gerar_miniatura_em(dir: &Path, nome: &str) -> Result<Vec<u8>, String> 
     if extensao_captura(nome) != Some("png") {
         return Err(format!("{nome} não possui miniatura em imagem"));
     }
-    let meta_orig = std::fs::metadata(&orig_caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
+    let meta_orig = std::fs::metadata(&orig_caminho)
+        .map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
     if !meta_orig.is_file() || meta_orig.len() > CAPTURA_BYTES_MAX {
         return Err(format!("captura {nome} inválida para gerar miniatura"));
     }
-    let orig_bytes = std::fs::read(&orig_caminho).map_err(|e| format!("não foi possível ler {nome}: {e}"))?;
+    let orig_bytes =
+        std::fs::read(&orig_caminho).map_err(|e| format!("não foi possível ler {nome}: {e}"))?;
     let thumb_bytes = gerar_miniatura_png_bytes(&orig_bytes)?;
     let _ = gravar_miniatura_atomica(&thumb_caminho, &thumb_bytes);
     Ok(thumb_bytes)
@@ -1412,15 +1641,20 @@ fn gerar_miniaturas_faltantes_em(dir: &Path, limite: usize) -> Result<usize, Str
 fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String> {
     let pasta = pasta_de_capturas(dir)?;
     let thumbs_dir = pasta.join(THUMB_DIR);
-    let entradas = std::fs::read_dir(&pasta).map_err(|e| format!("não foi possível listar {}: {e}", pasta.display()))?;
+    let entradas = std::fs::read_dir(&pasta)
+        .map_err(|e| format!("não foi possível listar {}: {e}", pasta.display()))?;
     let mut capturas = Vec::new();
     for entrada in entradas {
         let Ok(entrada) = entrada else { continue };
-        let Ok(nome) = entrada.file_name().into_string() else { continue };
+        let Ok(nome) = entrada.file_name().into_string() else {
+            continue;
+        };
         if validar_nome_captura(&nome).is_err() {
             continue;
         }
-        let Ok(meta) = entrada.metadata() else { continue };
+        let Ok(meta) = entrada.metadata() else {
+            continue;
+        };
         // `file_type()` não segue symlink: um atalho que escapa da pasta não vira cartão.
         match entrada.file_type() {
             Ok(tipo) if tipo.is_file() && !tipo.is_symlink() => {}
@@ -1430,7 +1664,11 @@ fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String>
             continue;
         }
         let eh_png = extensao_captura(&nome) == Some("png");
-        let dims = if eh_png { ler_dimensoes_ihdr_png(&entrada.path()) } else { None };
+        let dims = if eh_png {
+            ler_dimensoes_ihdr_png(&entrada.path())
+        } else {
+            None
+        };
         let tem_miniatura = eh_png && thumbs_dir.join(&nome).is_file();
         capturas.push(CapturaInfo {
             nome,
@@ -1442,7 +1680,11 @@ fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String>
             metadados: None,
         });
     }
-    capturas.sort_by(|a, b| b.modificado_epoch_ms.cmp(&a.modificado_epoch_ms).then_with(|| a.nome.cmp(&b.nome)));
+    capturas.sort_by(|a, b| {
+        b.modificado_epoch_ms
+            .cmp(&a.modificado_epoch_ms)
+            .then_with(|| a.nome.cmp(&b.nome))
+    });
     capturas.truncate(CAPTURAS_LISTA_MAX);
     for captura in &mut capturas {
         captura.metadados = ler_metadados_em(&pasta, &captura.nome).ok().flatten();
@@ -1454,7 +1696,8 @@ fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String>
 fn ler_captura_em(dir: &std::path::Path, nome: &str, limite_bytes: u64) -> Result<Vec<u8>, String> {
     let pasta = pasta_de_capturas(dir)?;
     let caminho = captura_no_disco(&pasta, nome)?;
-    let meta = std::fs::metadata(&caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
+    let meta =
+        std::fs::metadata(&caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
     if !meta.is_file() {
         return Err(format!("{nome} não é um arquivo de captura"));
     }
@@ -1471,7 +1714,8 @@ fn ler_captura_em(dir: &std::path::Path, nome: &str, limite_bytes: u64) -> Resul
 fn excluir_captura_em(dir: &std::path::Path, nome: &str) -> Result<(), String> {
     let pasta = pasta_de_capturas(dir)?;
     let caminho = captura_no_disco(&pasta, nome)?;
-    let meta = std::fs::metadata(&caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
+    let meta =
+        std::fs::metadata(&caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
     if !meta.is_file() {
         return Err(format!("{nome} não é um arquivo de captura"));
     }
@@ -1491,28 +1735,43 @@ fn caminho_metadados(pasta_canonica: &Path, imagem: &str) -> Result<PathBuf, Str
 
 /// W35b: grava `<imagem>.json` (atômico) ao lado da captura. O nome do arquivo e o formato são
 /// fixados pelo host; o JSON do front não pode apontar para outro arquivo.
-fn gravar_metadados_em(pasta: &Path, imagem: &str, mut metadados: CapturaMetadados) -> Result<(), String> {
+fn gravar_metadados_em(
+    pasta: &Path,
+    imagem: &str,
+    mut metadados: CapturaMetadados,
+) -> Result<(), String> {
     let pasta = pasta_de_capturas(pasta)?;
     let destino = caminho_metadados(&pasta, imagem)?;
     metadados.versao = METADADOS_VERSAO;
     metadados.imagem = imagem.to_owned();
     metadados.formato = extensao_captura(imagem).unwrap_or("png").to_owned();
-    let json = serde_json::to_string_pretty(&metadados).map_err(|e| format!("metadados inválidos: {e}"))?;
+    let json = serde_json::to_string_pretty(&metadados)
+        .map_err(|e| format!("metadados inválidos: {e}"))?;
     if json.len() as u64 > METADADOS_BYTES_MAX {
-        return Err(format!("metadados acima do limite de {METADADOS_BYTES_MAX} bytes"));
+        return Err(format!(
+            "metadados acima do limite de {METADADOS_BYTES_MAX} bytes"
+        ));
     }
     let parcial = pasta.join(format!(".{imagem}{METADADOS_SUFIXO}.part"));
-    std::fs::write(&parcial, json.as_bytes()).map_err(|e| format!("não foi possível escrever {}: {e}", parcial.display()))?;
+    std::fs::write(&parcial, json.as_bytes())
+        .map_err(|e| format!("não foi possível escrever {}: {e}", parcial.display()))?;
     #[cfg(windows)]
     let _ = std::fs::remove_file(&destino);
     if let Err(erro) = std::fs::rename(&parcial, &destino) {
         let _ = std::fs::remove_file(&parcial);
-        return Err(format!("não foi possível publicar {}: {erro}", destino.display()));
+        return Err(format!(
+            "não foi possível publicar {}: {erro}",
+            destino.display()
+        ));
     }
     Ok(())
 }
 
-pub(crate) fn gravar_metadados_pub(pasta: &Path, imagem: &str, metadados: CapturaMetadados) -> Result<(), String> {
+pub(crate) fn gravar_metadados_pub(
+    pasta: &Path,
+    imagem: &str,
+    metadados: CapturaMetadados,
+) -> Result<(), String> {
     gravar_metadados_em(pasta, imagem, metadados)
 }
 
@@ -1529,21 +1788,32 @@ fn ler_metadados_em(pasta: &Path, imagem: &str) -> Result<Option<CapturaMetadado
     if !meta.is_file() || meta.len() > METADADOS_BYTES_MAX {
         return Ok(None);
     }
-    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
+    let texto = std::fs::read_to_string(&caminho)
+        .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
     Ok(serde_json::from_str(&texto).ok())
 }
 
 /// W35b: grava os metadados de uma captura na pasta de saída efetiva (`output.dir` do still).
 #[tauri::command]
-pub async fn render_gravar_metadados(pasta: String, imagem: String, metadados: CapturaMetadados) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || gravar_metadados_em(Path::new(&pasta), &imagem, metadados))
-        .await
-        .map_err(|e| format!("falha interna ao gravar os metadados: {e}"))?
+pub async fn render_gravar_metadados(
+    pasta: String,
+    imagem: String,
+    metadados: CapturaMetadados,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        gravar_metadados_em(Path::new(&pasta), &imagem, metadados)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao gravar os metadados: {e}"))?
 }
 
 /// W35b: lê os metadados de uma captura da pasta do projeto (ou do padrão quando não há projeto).
 #[tauri::command]
-pub async fn render_ler_metadados(app: AppHandle, projeto: Option<PastaProjeto>, imagem: String) -> Result<Option<CapturaMetadados>, String> {
+pub async fn render_ler_metadados(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+    imagem: String,
+) -> Result<Option<CapturaMetadados>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         ler_metadados_em(&pasta, &imagem)
@@ -1554,8 +1824,12 @@ pub async fn render_ler_metadados(app: AppHandle, projeto: Option<PastaProjeto>,
 
 /// Arquivo de preferências da saída (config do app), criado ao gravar.
 fn arquivo_preferencias(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| format!("sem a pasta de configuração do app: {e}"))?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("não foi possível criar {}: {e}", dir.display()))?;
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("sem a pasta de configuração do app: {e}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("não foi possível criar {}: {e}", dir.display()))?;
     Ok(dir.join(ARQUIVO_PREFERENCIAS_SAIDA))
 }
 
@@ -1568,8 +1842,10 @@ fn ler_preferencias_em(arquivo: &Path) -> PreferenciasSaida {
 }
 
 fn gravar_preferencias_em(arquivo: &Path, prefs: &PreferenciasSaida) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(prefs).map_err(|e| format!("preferências inválidas: {e}"))?;
-    std::fs::write(arquivo, json.as_bytes()).map_err(|e| format!("não foi possível gravar {}: {e}", arquivo.display()))
+    let json =
+        serde_json::to_string_pretty(prefs).map_err(|e| format!("preferências inválidas: {e}"))?;
+    std::fs::write(arquivo, json.as_bytes())
+        .map_err(|e| format!("não foi possível gravar {}: {e}", arquivo.display()))
 }
 
 /// Preferências da saída de capturas (`ultimaPasta`, `salvarSemPerguntar`).
@@ -1580,7 +1856,10 @@ pub fn render_preferencias_ler(app: AppHandle) -> Result<PreferenciasSaida, Stri
 
 /// Grava só a opção "salvar automaticamente sem perguntar" (a última pasta é atualizada ao salvar).
 #[tauri::command]
-pub fn render_preferencias_gravar(app: AppHandle, salvar_sem_perguntar: bool) -> Result<(), String> {
+pub fn render_preferencias_gravar(
+    app: AppHandle,
+    salvar_sem_perguntar: bool,
+) -> Result<(), String> {
     let arquivo = arquivo_preferencias(&app)?;
     let mut prefs = ler_preferencias_em(&arquivo);
     prefs.salvar_sem_perguntar = salvar_sem_perguntar;
@@ -1596,24 +1875,39 @@ fn pasta_inicial_salvar(ultima: Option<&str>, pasta_capturas: Option<&Path>) -> 
             return Some(caminho);
         }
     }
-    pasta_capturas.filter(|pasta| pasta.is_dir()).map(Path::to_path_buf)
+    pasta_capturas
+        .filter(|pasta| pasta.is_dir())
+        .map(Path::to_path_buf)
 }
 
 /// Copia a captura e o `.json` de metadados para o destino, criando a pasta quando faltar. Devolve
 /// o caminho final (com a extensão da origem quando o usuário não digitou uma).
 fn copiar_captura_para(origem: &Path, destino: &Path) -> Result<PathBuf, String> {
-    let pasta_destino = destino.parent().ok_or_else(|| format!("destino inválido: {}", destino.display()))?;
-    std::fs::create_dir_all(pasta_destino).map_err(|e| format!("não foi possível criar {}: {e}", pasta_destino.display()))?;
+    let pasta_destino = destino
+        .parent()
+        .ok_or_else(|| format!("destino inválido: {}", destino.display()))?;
+    std::fs::create_dir_all(pasta_destino)
+        .map_err(|e| format!("não foi possível criar {}: {e}", pasta_destino.display()))?;
     let mut final_ = destino.to_path_buf();
     if final_.extension().is_none() {
-        let extensao = origem.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "png".to_owned());
+        let extensao = origem
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "png".to_owned());
         final_.set_extension(extensao);
     }
-    std::fs::copy(origem, &final_).map_err(|e| format!("não foi possível salvar {}: {e}", final_.display()))?;
-    let nome_origem = origem.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    std::fs::copy(origem, &final_)
+        .map_err(|e| format!("não foi possível salvar {}: {e}", final_.display()))?;
+    let nome_origem = origem
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let metadados = origem.with_file_name(format!("{nome_origem}{METADADOS_SUFIXO}"));
     if metadados.is_file() {
-        let nome_destino = final_.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let nome_destino = final_
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let destino_meta = final_.with_file_name(format!("{nome_destino}{METADADOS_SUFIXO}"));
         let _ = std::fs::copy(&metadados, &destino_meta);
     }
@@ -1623,14 +1917,20 @@ fn copiar_captura_para(origem: &Path, destino: &Path) -> Result<PathBuf, String>
 /// W35b: "Salvar como…" de uma captura. Com a preferência ligada e uma última pasta válida, copia
 /// sem perguntar; senão abre o diálogo do sistema já na última pasta (ou na pasta do projeto).
 #[tauri::command]
-pub async fn render_salvar_captura_como(app: AppHandle, projeto: Option<PastaProjeto>, imagem: String) -> Result<Option<String>, String> {
+pub async fn render_salvar_captura_como(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+    imagem: String,
+) -> Result<Option<String>, String> {
     let app_dialogo = app.clone();
     let pasta_origem = {
         let app_origem = app.clone();
         let projeto_origem = projeto.clone();
-        tauri::async_runtime::spawn_blocking(move || resolver_pasta_capturas(&app_origem, projeto_origem.as_ref()))
-            .await
-            .map_err(|e| format!("falha interna ao resolver a captura: {e}"))??
+        tauri::async_runtime::spawn_blocking(move || {
+            resolver_pasta_capturas(&app_origem, projeto_origem.as_ref())
+        })
+        .await
+        .map_err(|e| format!("falha interna ao resolver a captura: {e}"))??
     };
     let origem = captura_no_disco(&pasta_origem, &imagem)?;
     let arquivo_prefs = arquivo_preferencias(&app)?;
@@ -1647,7 +1947,11 @@ pub async fn render_salvar_captura_como(app: AppHandle, projeto: Option<PastaPro
                 .await
                 .map_err(|e| format!("diálogo de salvar falhou: {e}"))?
             {
-                Some(caminho) => Some(caminho.into_path().map_err(|e| format!("caminho inválido: {e}"))?),
+                Some(caminho) => Some(
+                    caminho
+                        .into_path()
+                        .map_err(|e| format!("caminho inválido: {e}"))?,
+                ),
                 None => None,
             }
         }
@@ -1684,7 +1988,10 @@ fn abrir_pasta_no_sistema(pasta: &Path) -> Result<(), String> {
 
 /// W35b: abre no sistema a pasta de capturas do projeto (ou a padrão).
 #[tauri::command]
-pub async fn render_abrir_pasta(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<(), String> {
+pub async fn render_abrir_pasta(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         abrir_pasta_no_sistema(&pasta)
@@ -1723,14 +2030,19 @@ fn mover_capturas_entre(origem: &Path, destino: &Path) -> Result<u32, String> {
     if origem == destino {
         return Ok(0);
     }
-    let entradas = std::fs::read_dir(&origem).map_err(|e| format!("não foi possível listar {}: {e}", origem.display()))?;
+    let entradas = std::fs::read_dir(&origem)
+        .map_err(|e| format!("não foi possível listar {}: {e}", origem.display()))?;
     let mut movidas = 0_u32;
     for entrada in entradas.flatten() {
-        let Ok(nome) = entrada.file_name().into_string() else { continue };
+        let Ok(nome) = entrada.file_name().into_string() else {
+            continue;
+        };
         if validar_nome_captura(&nome).is_err() {
             continue;
         }
-        let Ok(tipo) = entrada.file_type() else { continue };
+        let Ok(tipo) = entrada.file_type() else {
+            continue;
+        };
         if !tipo.is_file() || tipo.is_symlink() {
             continue;
         }
@@ -1771,7 +2083,10 @@ fn mover_capturas_entre(origem: &Path, destino: &Path) -> Result<u32, String> {
 /// W35b: "oferece mover" — leva as capturas antigas de `Documentos/Hestia/Renderizacoes` para a
 /// pasta do projeto depois que ele é salvo. Nunca sobrescreve.
 #[tauri::command]
-pub async fn render_mover_capturas_do_padrao(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<u32, String> {
+pub async fn render_mover_capturas_do_padrao(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+) -> Result<u32, String> {
     let Some(projeto) = projeto else {
         return Err("o projeto ainda não tem pasta para receber as capturas".to_owned());
     };
@@ -1786,7 +2101,10 @@ pub async fn render_mover_capturas_do_padrao(app: AppHandle, projeto: Option<Pas
 
 /// Lista as capturas da pasta do projeto (ou da padrão) para a galeria: metadados só, nunca bytes.
 #[tauri::command]
-pub async fn render_listar_capturas(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<Vec<CapturaInfo>, String> {
+pub async fn render_listar_capturas(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+) -> Result<Vec<CapturaInfo>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         listar_capturas_em(&pasta)
@@ -1797,7 +2115,11 @@ pub async fn render_listar_capturas(app: AppHandle, projeto: Option<PastaProjeto
 
 /// Bytes crus de uma captura (`Response`, sem base64/JSON), com teto de 64 MiB (W10c).
 #[tauri::command]
-pub async fn render_ler_captura(app: AppHandle, nome: String, projeto: Option<PastaProjeto>) -> Result<Response, String> {
+pub async fn render_ler_captura(
+    app: AppHandle,
+    nome: String,
+    projeto: Option<PastaProjeto>,
+) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         ler_captura_em(&pasta, &nome, CAPTURA_BYTES_MAX)
@@ -1809,7 +2131,11 @@ pub async fn render_ler_captura(app: AppHandle, nome: String, projeto: Option<Pa
 
 /// Bytes crus da miniatura PNG (≤ 256 px em `.thumbs/<nome>`), gerando sob demanda para capturas antigas.
 #[tauri::command]
-pub async fn render_ler_miniatura(app: AppHandle, nome: String, projeto: Option<PastaProjeto>) -> Result<Response, String> {
+pub async fn render_ler_miniatura(
+    app: AppHandle,
+    nome: String,
+    projeto: Option<PastaProjeto>,
+) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         ler_ou_gerar_miniatura_em(&pasta, &nome)
@@ -1821,7 +2147,11 @@ pub async fn render_ler_miniatura(app: AppHandle, nome: String, projeto: Option<
 
 /// Gera miniaturas ausentes em `.thumbs/` para capturas PNG antigas sem bloquear a listagem da galeria.
 #[tauri::command]
-pub async fn render_gerar_miniaturas_faltantes(app: AppHandle, projeto: Option<PastaProjeto>, limite: Option<usize>) -> Result<usize, String> {
+pub async fn render_gerar_miniaturas_faltantes(
+    app: AppHandle,
+    projeto: Option<PastaProjeto>,
+    limite: Option<usize>,
+) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         gerar_miniaturas_faltantes_em(&pasta, limite.unwrap_or(24))
@@ -1832,7 +2162,11 @@ pub async fn render_gerar_miniaturas_faltantes(app: AppHandle, projeto: Option<P
 
 /// Exclui uma captura do disco (o front confirma antes; W10c). Nome validado e contido na pasta.
 #[tauri::command]
-pub async fn render_excluir_captura(app: AppHandle, nome: String, projeto: Option<PastaProjeto>) -> Result<(), String> {
+pub async fn render_excluir_captura(
+    app: AppHandle,
+    nome: String,
+    projeto: Option<PastaProjeto>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         excluir_captura_em(&pasta, &nome)
@@ -1852,11 +2186,21 @@ mod tests {
         std::fs::create_dir_all(&base).expect("base de teste");
         let resultado = pasta_saida_padrao_em(&base).expect("pasta criada");
         let canonica_base = std::fs::canonicalize(&base).expect("base canônica");
-        assert_eq!(resultado, canonica_base.join("Hestia").join("Renderizacoes").to_str().expect("utf-8"));
+        assert_eq!(
+            resultado,
+            canonica_base
+                .join("Hestia")
+                .join("Renderizacoes")
+                .to_str()
+                .expect("utf-8")
+        );
         assert!(std::path::Path::new(&resultado).is_absolute());
         assert!(std::path::Path::new(&resultado).is_dir());
         // Idempotente: chamar de novo com a pasta existente não falha.
-        assert_eq!(pasta_saida_padrao_em(&base).expect("segunda chamada"), resultado);
+        assert_eq!(
+            pasta_saida_padrao_em(&base).expect("segunda chamada"),
+            resultado
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -1865,16 +2209,28 @@ mod tests {
         // RFC 4231, caso 2: "Jefe" + "what do ya want for nothing?".
         let bytes = hmac_sha256("Jefe", b"what do ya want for nothing?");
         let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(hex, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        assert_eq!(
+            hex,
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
     }
 
     #[test]
     fn prova_distingue_rotulos_e_nonces() {
         let prova = prova_hmac("segredo", "hestia-host", "nonceA", "nonceB");
         assert!(!prova.is_empty());
-        assert_eq!(prova, prova_hmac("segredo", "hestia-host", "nonceA", "nonceB"));
-        assert_ne!(prova, prova_hmac("segredo", "hestia-plugin", "nonceA", "nonceB"));
-        assert_ne!(prova, prova_hmac("segredo", "hestia-host", "nonceA", "nonceC"));
+        assert_eq!(
+            prova,
+            prova_hmac("segredo", "hestia-host", "nonceA", "nonceB")
+        );
+        assert_ne!(
+            prova,
+            prova_hmac("segredo", "hestia-plugin", "nonceA", "nonceB")
+        );
+        assert_ne!(
+            prova,
+            prova_hmac("segredo", "hestia-host", "nonceA", "nonceC")
+        );
     }
 
     #[test]
@@ -1885,7 +2241,10 @@ mod tests {
         assert!(validar_nome_textura("").is_err());
         assert!(validar_nome_textura("a/b.jpg").is_err());
         assert!(validar_nome_textura(&"a".repeat(121)).is_err());
-        assert!(validar_nome_textura(&format!("{}.jpg", "a".repeat(116))).is_ok(), "116 + 4 = 120");
+        assert!(
+            validar_nome_textura(&format!("{}.jpg", "a".repeat(116))).is_ok(),
+            "116 + 4 = 120"
+        );
         assert!(validar_nome_textura(".hidden.jpg").is_ok());
         assert!(validar_nome_textura("..").is_err());
     }
@@ -1894,7 +2253,10 @@ mod tests {
     fn blake3_dos_bytes_conhecidos_bate_com_o_vetor_literal() {
         // Vetor BLAKE3 de "abc" (mesma primitiva de `render_core::blake3_tagged`).
         let hash = blake3::hash(b"abc").to_hex().to_string();
-        assert_eq!(hash, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85");
+        assert_eq!(
+            hash,
+            "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+        );
     }
 
     #[test]
@@ -1904,22 +2266,46 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("pasta de teste");
         let bytes = b"abc";
         let gravada = gravar_textura_em(&dir, "Bricks003_color.jpg", bytes).expect("grava");
-        assert_eq!(gravada.blake3, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85");
+        assert_eq!(
+            gravada.blake3,
+            "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"
+        );
         assert_eq!(
             std::fs::read(dir.join("Bricks003_color.jpg")).expect("arquivo gravado"),
             bytes.to_vec()
         );
         let nomes: Vec<String> = std::fs::read_dir(&dir)
             .expect("lista")
-            .map(|entrada| entrada.expect("entrada").file_name().to_string_lossy().into_owned())
+            .map(|entrada| {
+                entrada
+                    .expect("entrada")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
             .collect();
-        assert_eq!(nomes, vec!["Bricks003_color.jpg".to_owned()], "nenhum .part sobrou");
-        assert_eq!(gravada.caminho, dir.join("Bricks003_color.jpg").to_str().expect("utf-8"));
+        assert_eq!(
+            nomes,
+            vec!["Bricks003_color.jpg".to_owned()],
+            "nenhum .part sobrou"
+        );
+        assert_eq!(
+            gravada.caminho,
+            dir.join("Bricks003_color.jpg").to_str().expect("utf-8")
+        );
         // Mesmo conteúdo: não reescreve; conteúdo diferente do mesmo tamanho: reescreve e o hash acompanha.
-        assert_eq!(gravar_textura_em(&dir, "Bricks003_color.jpg", bytes).expect("idempotente").blake3, gravada.blake3);
+        assert_eq!(
+            gravar_textura_em(&dir, "Bricks003_color.jpg", bytes)
+                .expect("idempotente")
+                .blake3,
+            gravada.blake3
+        );
         let outro = gravar_textura_em(&dir, "Bricks003_color.jpg", b"abd").expect("troca");
         assert_ne!(outro.blake3, gravada.blake3);
-        assert_eq!(std::fs::read(dir.join("Bricks003_color.jpg")).expect("arquivo trocado"), b"abd".to_vec());
+        assert_eq!(
+            std::fs::read(dir.join("Bricks003_color.jpg")).expect("arquivo trocado"),
+            b"abd".to_vec()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1958,8 +2344,16 @@ mod tests {
 
     #[test]
     fn nome_de_captura_aceita_png_exr_e_recusa_caminho() {
-        for aceito in ["render-20261123-120000.png", "render-20261123-120000.exr", "A.PNG", "captura_1.exr"] {
-            assert!(validar_nome_captura(aceito).is_ok(), "{aceito} deveria passar");
+        for aceito in [
+            "render-20261123-120000.png",
+            "render-20261123-120000.exr",
+            "A.PNG",
+            "captura_1.exr",
+        ] {
+            assert!(
+                validar_nome_captura(aceito).is_ok(),
+                "{aceito} deveria passar"
+            );
         }
         for recusado in [
             "",
@@ -1972,10 +2366,19 @@ mod tests {
             "render 1.png",
             "captura.jpeg",
         ] {
-            assert!(validar_nome_captura(recusado).is_err(), "{recusado:?} deveria ser recusado");
+            assert!(
+                validar_nome_captura(recusado).is_err(),
+                "{recusado:?} deveria ser recusado"
+            );
         }
-        assert!(validar_nome_captura(&format!("{}.png", "a".repeat(116))).is_ok(), "116 + 4 = 120");
-        assert!(validar_nome_captura(&format!("{}.png", "a".repeat(117))).is_err(), "117 + 4 = 121");
+        assert!(
+            validar_nome_captura(&format!("{}.png", "a".repeat(116))).is_ok(),
+            "116 + 4 = 120"
+        );
+        assert!(
+            validar_nome_captura(&format!("{}.png", "a".repeat(117))).is_err(),
+            "117 + 4 = 121"
+        );
     }
 
     #[test]
@@ -2023,7 +2426,8 @@ mod tests {
             ler_captura_em(&dir, "render-20261123-120000.png", 4).expect("lê no teto"),
             b"PNG!".to_vec()
         );
-        let erro = ler_captura_em(&dir, "render-20261123-120000.png", 3).expect_err("acima do teto");
+        let erro =
+            ler_captura_em(&dir, "render-20261123-120000.png", 3).expect_err("acima do teto");
         assert!(erro.contains("limite"), "{erro}");
         // O arquivo de fora existe, mas o nome com caminho é recusado antes de tocar no disco.
         let fora = dir
@@ -2050,9 +2454,16 @@ mod tests {
         std::os::unix::fs::symlink(&alvo, dir.join("link.png")).expect("symlink");
         let erro = ler_captura_em(&dir, "link.png", 64).expect_err("symlink para fora");
         assert!(erro.contains("fora da pasta"), "{erro}");
-        assert!(excluir_captura_em(&dir, "link.png").is_err(), "exclusão também fica presa");
+        assert!(
+            excluir_captura_em(&dir, "link.png").is_err(),
+            "exclusão também fica presa"
+        );
         assert!(alvo.exists(), "o arquivo de fora continua intacto");
-        let nomes: Vec<String> = listar_capturas_em(&dir).expect("lista").into_iter().map(|c| c.nome).collect();
+        let nomes: Vec<String> = listar_capturas_em(&dir)
+            .expect("lista")
+            .into_iter()
+            .map(|c| c.nome)
+            .collect();
         assert!(nomes.is_empty(), "symlink não entra na listagem: {nomes:?}");
         let _ = std::fs::remove_file(&alvo);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2064,7 +2475,10 @@ mod tests {
         gravar_captura(&dir, "antiga.png", b"x", 1_000);
         excluir_captura_em(&dir, "antiga.png").expect("exclui");
         assert!(!dir.join("antiga.png").exists());
-        assert!(excluir_captura_em(&dir, "antiga.png").is_err(), "já não existe");
+        assert!(
+            excluir_captura_em(&dir, "antiga.png").is_err(),
+            "já não existe"
+        );
         assert!(excluir_captura_em(&dir, "a/b.png").is_err());
         assert!(excluir_captura_em(&dir, "./x.png").is_err());
         assert!(excluir_captura_em(&dir, "..").is_err());
@@ -2079,12 +2493,27 @@ mod tests {
             criado_em_epoch_ms: 1_795_435_200_000,
             imagem: imagem.to_owned(),
             formato: "png".to_owned(),
-            resolucao: MetaResolucao { largura: 3840, altura: 2160 },
+            resolucao: MetaResolucao {
+                largura: 3840,
+                altura: 2160,
+            },
             camera: MetaCamera {
                 projection: "perspective".to_owned(),
-                position: MetaVetor { x: 1.5, y: -2.25, z: 1.6 },
-                target: MetaVetor { x: 0.0, y: 0.0, z: 1.2 },
-                up: MetaVetor { x: 0.0, y: 0.0, z: 1.0 },
+                position: MetaVetor {
+                    x: 1.5,
+                    y: -2.25,
+                    z: 1.6,
+                },
+                target: MetaVetor {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 1.2,
+                },
+                up: MetaVetor {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 1.0,
+                },
                 fov_y: 0.5235987755982988,
                 ortho_height: 0.0,
                 near: 0.05,
@@ -2132,9 +2561,15 @@ mod tests {
         let pasta = pasta_capturas_do_projeto_em(&raiz, "Casa da Praça").expect("pasta do projeto");
         assert_eq!(pasta, canonica.join("Casa da Praça").join("Renders"));
         assert!(pasta.is_dir(), "Renders criada");
-        assert_eq!(pasta_capturas_do_projeto_em(&raiz, "Casa da Praça").expect("idempotente"), pasta);
+        assert_eq!(
+            pasta_capturas_do_projeto_em(&raiz, "Casa da Praça").expect("idempotente"),
+            pasta
+        );
         for invalida in ["", ".", "..", "a/b", "a\\b", "C:"] {
-            assert!(pasta_capturas_do_projeto_em(&raiz, invalida).is_err(), "{invalida:?} deveria falhar");
+            assert!(
+                pasta_capturas_do_projeto_em(&raiz, invalida).is_err(),
+                "{invalida:?} deveria falhar"
+            );
         }
         assert!(pasta_capturas_do_projeto_em(&raiz, "nao-existe").is_err());
         assert!(
@@ -2147,7 +2582,8 @@ mod tests {
     #[test]
     fn preparar_pasta_de_saida_cria_a_pedida_e_cai_na_padrao_quando_nao_pode() {
         let base = pasta_temporaria("w71-saida");
-        let padrao = std::fs::canonicalize(pasta_saida_padrao_em(&base).expect("padrão")).expect("padrão canônico");
+        let padrao = std::fs::canonicalize(pasta_saida_padrao_em(&base).expect("padrão"))
+            .expect("padrão canônico");
         let pedida = base.join("Projeto").join("Renders");
         assert!(!pedida.exists(), "a pasta ainda não existia");
 
@@ -2155,9 +2591,15 @@ mod tests {
         let preparada = preparar_pasta_saida_em(Some(&pedida), &padrao).expect("prepara");
         assert!(!preparada.fallback);
         assert!(pedida.is_dir());
-        assert_eq!(PathBuf::from(&preparada.dir), std::fs::canonicalize(&pedida).expect("canônica"));
+        assert_eq!(
+            PathBuf::from(&preparada.dir),
+            std::fs::canonicalize(&pedida).expect("canônica")
+        );
         // Idempotente.
-        assert_eq!(preparar_pasta_saida_em(Some(&pedida), &padrao).expect("idempotente"), preparada);
+        assert_eq!(
+            preparar_pasta_saida_em(Some(&pedida), &padrao).expect("idempotente"),
+            preparada
+        );
 
         // Sem pasta pedida: usa a padrão e não é fallback.
         let sem = preparar_pasta_saida_em(None, &padrao).expect("sem pedido");
@@ -2165,14 +2607,16 @@ mod tests {
         assert_eq!(PathBuf::from(&sem.dir), padrao);
 
         // Caminho relativo não é aceito: cai na padrão com aviso.
-        let relativo = preparar_pasta_saida_em(Some(Path::new("Renders")), &padrao).expect("relativo");
+        let relativo =
+            preparar_pasta_saida_em(Some(Path::new("Renders")), &padrao).expect("relativo");
         assert!(relativo.fallback);
         assert_eq!(PathBuf::from(&relativo.dir), padrao);
 
         // Pai que é arquivo: a criação falha e cai na padrão com aviso.
         let bloqueio = base.join("arquivo");
         std::fs::write(&bloqueio, b"x").expect("arquivo");
-        let impossivel = preparar_pasta_saida_em(Some(&bloqueio.join("Renders")), &padrao).expect("impossível");
+        let impossivel =
+            preparar_pasta_saida_em(Some(&bloqueio.join("Renders")), &padrao).expect("impossível");
         assert!(impossivel.fallback);
         assert_eq!(PathBuf::from(&impossivel.dir), padrao);
 
@@ -2185,7 +2629,12 @@ mod tests {
         let pasta = pasta_saida_padrao_em(&base).expect("pasta padrão");
         assert_eq!(
             pasta,
-            std::fs::canonicalize(&base).expect("base canônica").join("Hestia").join("Renderizacoes").to_str().expect("utf-8")
+            std::fs::canonicalize(&base)
+                .expect("base canônica")
+                .join("Hestia")
+                .join("Renderizacoes")
+                .to_str()
+                .expect("utf-8")
         );
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -2194,13 +2643,36 @@ mod tests {
     fn metadados_gravados_e_lidos_com_valores_literais() {
         let dir = pasta_temporaria("w35b-meta");
         gravar_captura(&dir, "render-20261126-183000.png", b"PNG!", 1_000);
-        gravar_metadados_em(&dir, "render-20261126-183000.png", metadados_de_teste("ignorado.png")).expect("grava");
+        gravar_metadados_em(
+            &dir,
+            "render-20261126-183000.png",
+            metadados_de_teste("ignorado.png"),
+        )
+        .expect("grava");
 
-        let lido = ler_metadados_em(&dir, "render-20261126-183000.png").expect("lê").expect("existe");
-        assert_eq!(lido.imagem, "render-20261126-183000.png", "host fixa o nome real");
+        let lido = ler_metadados_em(&dir, "render-20261126-183000.png")
+            .expect("lê")
+            .expect("existe");
+        assert_eq!(
+            lido.imagem, "render-20261126-183000.png",
+            "host fixa o nome real"
+        );
         assert_eq!(lido.formato, "png");
-        assert_eq!(lido.resolucao, MetaResolucao { largura: 3840, altura: 2160 });
-        assert_eq!(lido.camera.position, MetaVetor { x: 1.5, y: -2.25, z: 1.6 });
+        assert_eq!(
+            lido.resolucao,
+            MetaResolucao {
+                largura: 3840,
+                altura: 2160
+            }
+        );
+        assert_eq!(
+            lido.camera.position,
+            MetaVetor {
+                x: 1.5,
+                y: -2.25,
+                z: 1.6
+            }
+        );
         assert_eq!(lido.camera.fov_y, 0.5235987755982988);
         assert_eq!(lido.atmosfera.date, "2026-11-26");
         assert_eq!(lido.atmosfera.time_of_day, 18.5);
@@ -2209,13 +2681,18 @@ mod tests {
         assert_eq!(lido.qualidade.samples, 64);
         assert!(lido.qualidade.temporal_aa);
         assert_eq!(lido.vista, Some(MetaVista { slot: 3 }));
-        let texto = std::fs::read_to_string(dir.join("render-20261126-183000.png.json")).expect("json");
+        let texto =
+            std::fs::read_to_string(dir.join("render-20261126-183000.png.json")).expect("json");
         assert!(texto.contains("\"temporalAA\": true"), "{texto}");
         assert!(texto.contains("\"trueNorthOffset\": 12.0"), "{texto}");
 
         // JSON corrompido não derruba a listagem nem o "Refazer": vira `None`.
-        std::fs::write(dir.join("render-20261126-183000.png.json"), b"{quebrado").expect("corrompe");
-        assert_eq!(ler_metadados_em(&dir, "render-20261126-183000.png").expect("tolerante"), None);
+        std::fs::write(dir.join("render-20261126-183000.png.json"), b"{quebrado")
+            .expect("corrompe");
+        assert_eq!(
+            ler_metadados_em(&dir, "render-20261126-183000.png").expect("tolerante"),
+            None
+        );
         let lista = listar_capturas_em(&dir).expect("lista");
         assert_eq!(lista[0].metadados, None);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2230,7 +2707,10 @@ mod tests {
         let lista = listar_capturas_em(&dir).expect("lista");
         let nomes: Vec<&str> = lista.iter().map(|c| c.nome.as_str()).collect();
         assert_eq!(nomes, vec!["b.png", "a.png"]);
-        assert_eq!(lista[0].metadados.as_ref().map(|m| m.imagem.as_str()), Some("b.png"));
+        assert_eq!(
+            lista[0].metadados.as_ref().map(|m| m.imagem.as_str()),
+            Some("b.png")
+        );
         assert_eq!(lista[1].metadados, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2242,9 +2722,15 @@ mod tests {
         let projeto = raiz.join("Projeto");
         std::fs::create_dir_all(&ultima).expect("ultima");
         std::fs::create_dir_all(&projeto).expect("projeto");
-        assert_eq!(pasta_inicial_salvar(Some(ultima.to_str().expect("utf-8")), Some(&projeto)), Some(ultima.clone()));
+        assert_eq!(
+            pasta_inicial_salvar(Some(ultima.to_str().expect("utf-8")), Some(&projeto)),
+            Some(ultima.clone())
+        );
         // Última pasta apagada: cai na pasta de capturas do projeto.
-        assert_eq!(pasta_inicial_salvar(Some("/nao/existe/mais"), Some(&projeto)), Some(projeto.clone()));
+        assert_eq!(
+            pasta_inicial_salvar(Some("/nao/existe/mais"), Some(&projeto)),
+            Some(projeto.clone())
+        );
         // Sem preferência e sem projeto: sem pasta inicial (o diálogo abre onde o sistema quiser).
         assert_eq!(pasta_inicial_salvar(None, None), None);
         let _ = std::fs::remove_dir_all(&raiz);
@@ -2261,10 +2747,21 @@ mod tests {
         assert_eq!(mover_capturas_entre(&origem, &destino).expect("move"), 2);
         assert!(destino.join("a.png").is_file());
         assert!(destino.join("a.png.json").is_file());
-        assert_eq!(std::fs::read(destino.join("a.png")).expect("a"), b"a".to_vec());
-        assert_eq!(std::fs::read(destino.join("b.png")).expect("b antigo"), b"antigo".to_vec());
-        assert_eq!(std::fs::read(destino.join("b-2.png")).expect("b novo"), b"b".to_vec());
-        let meta = ler_metadados_em(&destino, "a.png").expect("lê").expect("existe");
+        assert_eq!(
+            std::fs::read(destino.join("a.png")).expect("a"),
+            b"a".to_vec()
+        );
+        assert_eq!(
+            std::fs::read(destino.join("b.png")).expect("b antigo"),
+            b"antigo".to_vec()
+        );
+        assert_eq!(
+            std::fs::read(destino.join("b-2.png")).expect("b novo"),
+            b"b".to_vec()
+        );
+        let meta = ler_metadados_em(&destino, "a.png")
+            .expect("lê")
+            .expect("existe");
         assert_eq!(meta.imagem, "a.png");
         assert!(!origem.join("a.png").exists());
         let _ = std::fs::remove_dir_all(&origem);
@@ -2289,7 +2786,12 @@ mod tests {
         let dir = pasta_temporaria("estabilidade-100-thumbs");
         let png_bytes = criar_png_rgb(640, 360);
         for i in 0..100_u32 {
-            gravar_captura(&dir, &format!("cap_{i:03}.png"), &png_bytes, 1_000 + u64::from(i));
+            gravar_captura(
+                &dir,
+                &format!("cap_{i:03}.png"),
+                &png_bytes,
+                1_000 + u64::from(i),
+            );
         }
 
         let lista = listar_capturas_em(&dir).expect("lista 100");
@@ -2300,10 +2802,14 @@ mod tests {
 
         let thumb = ler_ou_gerar_miniatura_em(&dir, "cap_099.png").expect("gera miniatura");
         assert!(dir.join(THUMB_DIR).join("cap_099.png").is_file());
-        let (tw, th) = ler_dimensoes_ihdr_png(&dir.join(THUMB_DIR).join("cap_099.png")).expect("ihdr thumb");
+        let (tw, th) =
+            ler_dimensoes_ihdr_png(&dir.join(THUMB_DIR).join("cap_099.png")).expect("ihdr thumb");
         assert_eq!(tw, 256);
         assert_eq!(th, 144);
-        assert_eq!(ler_ou_gerar_miniatura_em(&dir, "cap_099.png").expect("reusa cache"), thumb);
+        assert_eq!(
+            ler_ou_gerar_miniatura_em(&dir, "cap_099.png").expect("reusa cache"),
+            thumb
+        );
 
         let geradas = gerar_miniaturas_faltantes_em(&dir, 5).expect("backfill 5");
         assert_eq!(geradas, 5);

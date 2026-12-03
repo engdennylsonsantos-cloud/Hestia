@@ -10,7 +10,7 @@ import type { Project } from '@hestia/model';
 import type { RenderCamera } from '@hestia/plugin-api';
 import type { PastaProjeto } from '../captura/pasta.ts';
 import { criarMetadadosCaptura, type MetadadosCaptura } from '../captura/metadados.ts';
-import { materializarProceduralPng } from '../integracao/proceduraisParaPng.ts';
+import { gerarPngProcedural } from '../integracao/proceduraisParaPng.ts';
 import { montarCenaDoProjeto, montarSettingsDoProjeto } from '../integracao/cenaHost.ts';
 import { cameraDaCenaDoProjeto, sessaoPadraoDoPainel } from '../integracao/exportarCenaProjeto.ts';
 import { integracaoRenderView } from '../integracao/sessaoView.ts';
@@ -199,10 +199,10 @@ export async function prepararRequisicaoBlender(
   const texturasBytes = new Map<string, TexturaBytesGlb>();
   for (const tex of base.textures) {
     const id = tex.id;
-    const isProc = id.startsWith('proc:') || id.startsWith('comp_');
+    const isProc = id.startsWith('proc:') || id.startsWith('comp_') || id.startsWith('basica:');
     if (!isProc) continue;
     try {
-      const mat = await materializarProceduralPng(id);
+      const mat = await gerarPngProcedural(id);
       if (mat.ok) {
         texturasBytes.set(id, { bytes: mat.bytes, mime: 'image/png' });
       }

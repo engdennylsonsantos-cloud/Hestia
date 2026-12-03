@@ -43,11 +43,7 @@ const CLOUD_REPROJECT_MAX_TAN: f32 = 5.6712815;
 const CLOUD_REPROJECT_MAX_DIST_M: f32 = 30000.0;
 // fonte: calibração visual W31 (2026-11-25) — correção espectral do zênite Bruneton 3-bandas
 // para azul cobalto profundo em elevação alta, mantendo o horizonte e o pôr do sol intactos.
-const SKY_ZENITH_MIN_Z: f32 = 0.08;
-const SKY_ZENITH_MAX_Z: f32 = 0.65;
-const SKY_ZENITH_TINT_R: f32 = 0.73;
-const SKY_ZENITH_TINT_G: f32 = 0.66;
-const SKY_ZENITH_TINT_B: f32 = 0.81;
+// Horizonte/nuvens mantidos sem tingimento cobalto artificial ao usar o modelo físico Nishita.
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -136,9 +132,6 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let coord = clamp(vec2<i32>(in.position.xy), vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1));
     var color = textureLoad(sky_raw, coord, 0).rgb * compose.params.x;
     let dir = sky_ray(in.position.xy, dims);
-    let zenith_t = smoothstep(SKY_ZENITH_MIN_Z, SKY_ZENITH_MAX_Z, max(dir.z, 0.0)) * (1.0 - compose.params.z);
-    let sky_tint = mix(vec3<f32>(1.0), vec3<f32>(SKY_ZENITH_TINT_R, SKY_ZENITH_TINT_G, SKY_ZENITH_TINT_B), zenith_t);
-    color *= sky_tint;
     if (compose.params.y > 0.5) {
         let fade = clamp(compose.cloud_fade.x, 0.0, 1.0);
         var rad_tex: vec4<f32>;

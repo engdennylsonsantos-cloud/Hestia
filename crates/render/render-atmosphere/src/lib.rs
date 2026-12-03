@@ -30,6 +30,7 @@ pub mod gpu_params;
 pub mod ibl;
 pub mod ibl_cpu;
 pub mod multiplo;
+pub mod nishita_cpu;
 pub mod params;
 pub mod sky_gpu;
 pub mod solar;

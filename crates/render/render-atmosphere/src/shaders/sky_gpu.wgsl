@@ -26,6 +26,7 @@ struct SkyFrame {
 @group(1) @binding(2) var sky_multi_lut: texture_2d_array<f32>;
 @group(1) @binding(3) var transmittance_tex: texture_2d<f32>;
 @group(1) @binding(4) var lut_sampler: sampler;
+@group(1) @binding(5) var nishita_tex: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -74,6 +75,17 @@ fn sky_radiance(mu_s: f32, mu: f32, nu: f32) -> vec3<f32> {
     return (rayleigh * phase_rayleigh(nu) + mie * phase_mie(nu) + multi) * LUT_HDR_SCALE;
 }
 
+/// Céu Nishita assado uma vez em textura equiretangular (Δazimute ∈ [0, π], elevação ∈ [−π/2, +π/2]).
+fn sample_nishita(dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    let elev = asin(clamp(dir.z, -1.0, 1.0));
+    let len_d = length(dir.xy);
+    let len_s = length(sun.xy);
+    let cos_az = select(1.0, clamp(dot(dir.xy, sun.xy) / (len_d * len_s), -1.0, 1.0), len_d > 1e-6 && len_s > 1e-6);
+    let u = clamp(acos(cos_az) / PI, 0.0, 1.0);
+    let v = clamp((elev + 0.5 * PI) / PI, 0.0, 1.0);
+    return textureSampleLevel(nishita_tex, lut_sampler, vec2<f32>(u, v), 0.0).rgb * LUT_HDR_SCALE;
+}
+
 /// Transmitância da LUT na altitude dos olhos (mesma consulta de `transmittance_uv`).
 fn sun_transmittance(mu_s: f32) -> vec3<f32> {
     let r = R_BOTTOM_KM + EYE_ALTITUDE_KM;
@@ -100,7 +112,13 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
     let sun = normalize(sky.sun_dir.xyz);
-    let radiance = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun)) + sun_disk(dir);
+    var sky_rgb: vec3<f32>;
+    if (sky.sun_dir.w > 0.5) {
+        sky_rgb = sample_nishita(dir, sun);
+    } else {
+        sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
+    }
+    let radiance = sky_rgb + sun_disk(dir);
     return vec4<f32>(radiance, 1.0);
 }
 
@@ -125,6 +143,12 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     let uv = in.position.xy * sky.screen.zw;
     let dir = oct_decode(uv * 2.0 - 1.0);
     let sun = normalize(sky.sun_dir.xyz);
-    let radiance = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun)) * sky.geometry.w;
+    var sky_rgb: vec3<f32>;
+    if (sky.sun_dir.w > 0.5) {
+        sky_rgb = sample_nishita(dir, sun);
+    } else {
+        sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
+    }
+    let radiance = sky_rgb * sky.geometry.w;
     return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
 }

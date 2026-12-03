@@ -12,6 +12,13 @@ rust-version = "1.77.2"
 name = "hestia_desktop_lib"
 crate-type = ["rlib"]
 
+[features]
+default = []
+# 0.2.8 (F1): prévia do render desenhada numa superfície nativa dentro da janela do app (Linux X11).
+# Desligado por padrão: o app continua com o sidecar e a prévia por WebSocket. Mesmo compilado, só
+# ativa com `HESTIA_RENDER_NATIVO=1`. Windows/macOS compilam com o apresentador em stub.
+render-nativo = ["dep:render-service", "dep:x11-dl", "dep:raw-window-handle", "dep:tungstenite"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -38,3 +45,11 @@ png = "0.18"
 [target.'cfg(unix)'.dependencies]
 # SIGTERM antes do kill no encerramento do sidecar (`ARQUITETURA-RUST §3.2`).
 libc = "0.2"
+
+# Prévia nativa (feature `render-nativo`): só no Linux X11 nesta fase; as outras plataformas
+# compilam o stub sem puxar wgpu.
+[target.'cfg(target_os = "linux")'.dependencies]
+render-service = { path = "../../crates/render/render-service", optional = true, default-features = true }
+x11-dl = { version = "2", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+tungstenite = { version = "0.24", optional = true }

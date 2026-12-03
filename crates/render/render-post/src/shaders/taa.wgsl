@@ -156,7 +156,18 @@ fn fs_taa(in: VsOut) -> @location(0) vec4<f32> {
         }
 
         let hist_rgb = catmull_rom(uv_hist).rgb;
-        let clamped = select(from_ycocg(clamp(ycocg(hist_rgb), box_lo, box_hi)), hist_rgb, taa.alpha.w >= 16.0);
+        if (taa.alpha.w >= 16.0) {
+            // Acumulação progressiva (F6): compressão suave de Karis (K = 8) preserva linearidade
+            // em materiais normais e impede explosão de bordas de luminárias extremas (HDR >> 8).
+            let karis_s = 0.125;
+            let w_h = 1.0 / (1.0 + karis_s * max(hist_rgb.r, max(hist_rgb.g, hist_rgb.b)));
+            let w_c = 1.0 / (1.0 + karis_s * max(cur.r, max(cur.g, cur.b)));
+            let k_out = mix(hist_rgb * w_h, cur * w_c, alpha);
+            let k_max = max(k_out.r, max(k_out.g, k_out.b));
+            let out_rgb = k_out / max(1.0 - karis_s * k_max, 1e-4);
+            return vec4<f32>(out_rgb, depth_now);
+        }
+        let clamped = from_ycocg(clamp(ycocg(hist_rgb), box_lo, box_hi));
         return vec4<f32>(mix(clamped, cur, alpha), depth_now);
     }
 

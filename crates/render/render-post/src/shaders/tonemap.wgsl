@@ -10,7 +10,7 @@ struct Tone {
     tone_map_scale: f32,
     // x = peso do bloom (`c + bloom·k`, SPEC-POST-AA-LENTE §2.4); yzw reservado.
     bloom: vec4<f32>,
-    // x = índice da amostra do dither; y = RCAS (G-upscale); zw reservado.
+    // x = índice da amostra do dither; y = RCAS (G-upscale); z > 0.5 desliga dither Bayer no TAA convergido; w reservado.
     dither: vec4<f32>,
     // G-foto: ganho RGB do balanço de branco automático (`[1, 1, 1, 1]` quando desligado).
     awb_gain: vec4<f32>,
@@ -279,7 +279,7 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     let sample = u32(tone.dither.x);
-    let offset = dither_lsb(u32(coord.x), u32(coord.y), sample);
+    let offset = select(dither_lsb(u32(coord.x), u32(coord.y), sample), 0.0, tone.dither.z > 0.5);
 
     // Caminho neutro estrito (W36) quando Look e Grão estão desligados.
     if (tone.photo.z <= 1.0e-4 && tone.photo.w <= 1.0e-4) {

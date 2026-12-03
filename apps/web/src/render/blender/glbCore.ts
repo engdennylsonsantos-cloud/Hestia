@@ -11,7 +11,6 @@
 import type {
   RenderCamera,
   SceneCamera,
-  SceneEntity,
   SceneLight,
   SceneMaterial,
   SceneMesh,
@@ -740,7 +739,7 @@ export function parsearGlb(bytes: Uint8Array): { json: Record<string, unknown>; 
   const jsonText = new TextDecoder().decode(bytes.subarray(20, 20 + jsonLen));
   const json = JSON.parse(jsonText) as Record<string, unknown>;
   const binHeader = 20 + jsonLen;
-  let bin = new Uint8Array(0);
+  let bin: Uint8Array = new Uint8Array(0);
   if (binHeader + 8 <= bytes.byteLength) {
     const binLen = dv.getUint32(binHeader, true);
     if (dv.getUint32(binHeader + 4, true) !== CHUNK_BIN) throw new Error('segundo chunk nao e BIN');

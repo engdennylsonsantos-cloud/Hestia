@@ -24,7 +24,7 @@ import {
   prepararRequisicaoBlender,
 } from '../../render/blender/hostBlender.ts';
 import { parsearGlb } from '../../render/blender/exportarGlb.ts';
-import { FileMenu, CardRenderBlender } from '../FileMenu.tsx';
+import { CardRenderBlender } from '../FileMenu.tsx';
 import { DEFAULT_PANEL_SESSION } from '../render/panel/QualitySection.tsx';
 import { DEFAULT_PANEL_UI, RenderPanel } from '../render/panel/RenderPanel.tsx';
 import { BlenderRenderDialog } from './BlenderRenderDialog.tsx';

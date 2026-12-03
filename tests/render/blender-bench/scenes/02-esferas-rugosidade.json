@@ -1,0 +1,79 @@
+{
+  "schema": "blender-bench/1.0",
+  "id": "02-esferas-rugosidade",
+  "name": "Esferas PBR (rugosidade 0 a 1, metal e dielétrico)",
+  "aspect": "roughness_specular",
+  "description": "Fileiras de esferas variando rugosidade de 0,0 a 1,0 em metal dourado e dielétrico azul, isolando resposta GGX e IBL.",
+  "render": {
+    "width": 960,
+    "height": 540,
+    "samplesHestia": 16,
+    "samplesCycles": 128,
+    "tonemapping": "agx"
+  },
+  "camera": {
+    "position": [0.0, -6.2, 1.1],
+    "target": [0.0, 0.0, 0.95],
+    "up": [0.0, 0.0, 1.0],
+    "fovYDeg": 42.0,
+    "near": 0.05,
+    "far": 150.0,
+    "exposureEv": 0.0,
+    "bloom": 0.0
+  },
+  "sky": {
+    "mode": "physical",
+    "sun": {
+      "direction": [0.55, -0.55, 0.63],
+      "illuminanceLux": 75000.0,
+      "angularDiameterDeg": 0.533
+    }
+  },
+  "lights": [
+    {
+      "id": "studio.fill",
+      "kind": "area",
+      "position": [0.0, -1.8, 3.8],
+      "direction": [0.0, 0.4, -1.0],
+      "up": [0.0, 0.0, 1.0],
+      "color": "#ffffff",
+      "luminanceCdM2": 1800.0,
+      "width": 3.5,
+      "height": 1.5,
+      "castShadow": false,
+      "visibleLamp": false
+    }
+  ],
+  "materials": [
+    { "id": "mat.studio.floor", "color": "#52565e", "roughness": 0.85, "metallic": 0.0 },
+    { "id": "mat.studio.back", "color": "#40444c", "roughness": 0.9, "metallic": 0.0 },
+    { "id": "mat.metal.r00", "color": "#d8c088", "roughness": 0.0, "metallic": 1.0 },
+    { "id": "mat.metal.r02", "color": "#d8c088", "roughness": 0.2, "metallic": 1.0 },
+    { "id": "mat.metal.r04", "color": "#d8c088", "roughness": 0.4, "metallic": 1.0 },
+    { "id": "mat.metal.r06", "color": "#d8c088", "roughness": 0.6, "metallic": 1.0 },
+    { "id": "mat.metal.r08", "color": "#d8c088", "roughness": 0.8, "metallic": 1.0 },
+    { "id": "mat.metal.r10", "color": "#d8c088", "roughness": 1.0, "metallic": 1.0 },
+    { "id": "mat.diel.r00", "color": "#284878", "roughness": 0.0, "metallic": 0.0 },
+    { "id": "mat.diel.r02", "color": "#284878", "roughness": 0.2, "metallic": 0.0 },
+    { "id": "mat.diel.r04", "color": "#284878", "roughness": 0.4, "metallic": 0.0 },
+    { "id": "mat.diel.r06", "color": "#284878", "roughness": 0.6, "metallic": 0.0 },
+    { "id": "mat.diel.r08", "color": "#284878", "roughness": 0.8, "metallic": 0.0 },
+    { "id": "mat.diel.r10", "color": "#284878", "roughness": 1.0, "metallic": 0.0 }
+  ],
+  "primitives": [
+    { "id": "studio.floor", "kind": "plane", "materialId": "mat.studio.floor", "position": [0.0, 0.0, 0.0], "scale": [14.0, 10.0, 1.0] },
+    { "id": "studio.back", "kind": "box", "materialId": "mat.studio.back", "position": [0.0, 2.7, 2.5], "scale": [14.0, 0.2, 5.0] },
+    { "id": "m.00", "kind": "sphere", "materialId": "mat.metal.r00", "position": [-2.5, 0.0, 1.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "m.02", "kind": "sphere", "materialId": "mat.metal.r02", "position": [-1.5, 0.0, 1.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "m.04", "kind": "sphere", "materialId": "mat.metal.r04", "position": [-0.5, 0.0, 1.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "m.06", "kind": "sphere", "materialId": "mat.metal.r06", "position": [0.5, 0.0, 1.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "m.08", "kind": "sphere", "materialId": "mat.metal.r08", "position": [1.5, 0.0, 1.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "m.10", "kind": "sphere", "materialId": "mat.metal.r10", "position": [2.5, 0.0, 1.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "d.00", "kind": "sphere", "materialId": "mat.diel.r00", "position": [-2.5, 0.0, 0.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "d.02", "kind": "sphere", "materialId": "mat.diel.r02", "position": [-1.5, 0.0, 0.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "d.04", "kind": "sphere", "materialId": "mat.diel.r04", "position": [-0.5, 0.0, 0.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "d.06", "kind": "sphere", "materialId": "mat.diel.r06", "position": [0.5, 0.0, 0.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "d.08", "kind": "sphere", "materialId": "mat.diel.r08", "position": [1.5, 0.0, 0.45], "scale": [0.7, 0.7, 0.7], "segments": 40 },
+    { "id": "d.10", "kind": "sphere", "materialId": "mat.diel.r10", "position": [2.5, 0.0, 0.45], "scale": [0.7, 0.7, 0.7], "segments": 40 }
+  ]
+}

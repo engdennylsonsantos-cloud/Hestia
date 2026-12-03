@@ -1,0 +1,47 @@
+{
+  "schema": "blender-bench/1.0",
+  "id": "07-exterior-ceu",
+  "name": "Exterior com céu físico, névoa e horizonte",
+  "aspect": "exterior_sky",
+  "description": "Isola gradiente atmosférico (zenith/horizonte), cor do sol baixo, perspectiva aérea da névoa e contraste em profundidade.",
+  "render": {
+    "width": 960,
+    "height": 540,
+    "samplesHestia": 16,
+    "samplesCycles": 128,
+    "tonemapping": "agx"
+  },
+  "camera": {
+    "position": [0.0, -8.0, 1.7],
+    "target": [0.0, 30.0, 4.5],
+    "up": [0.0, 0.0, 1.0],
+    "fovYDeg": 50.0,
+    "near": 0.1,
+    "far": 400.0,
+    "exposureEv": 0.0,
+    "bloom": 0.0
+  },
+  "sky": {
+    "mode": "physical",
+    "fogDensity": 0.25,
+    "fogHeight": 40.0,
+    "sun": {
+      "direction": [0.65, 0.68, 0.342],
+      "illuminanceLux": 70000.0,
+      "angularDiameterDeg": 0.533
+    }
+  },
+  "lights": [],
+  "materials": [
+    { "id": "mat.earth", "color": "#78826e", "roughness": 0.92, "metallic": 0.0 },
+    { "id": "mat.near", "color": "#d8d2c6", "roughness": 0.78, "metallic": 0.0 },
+    { "id": "mat.mid", "color": "#8b959e", "roughness": 0.8, "metallic": 0.0 },
+    { "id": "mat.far", "color": "#5c6770", "roughness": 0.85, "metallic": 0.0 }
+  ],
+  "primitives": [
+    { "id": "ground", "kind": "plane", "materialId": "mat.earth", "position": [0.0, 70.0, 0.0], "scale": [220.0, 220.0, 1.0] },
+    { "id": "block.near", "kind": "box", "materialId": "mat.near", "position": [-3.2, 6.0, 1.6], "scale": [2.2, 2.2, 3.2] },
+    { "id": "block.mid", "kind": "box", "materialId": "mat.mid", "position": [2.5, 18.0, 2.5], "scale": [3.5, 3.5, 5.0] },
+    { "id": "block.far", "kind": "box", "materialId": "mat.far", "position": [-4.5, 45.0, 4.5], "scale": [6.0, 4.5, 9.0] }
+  ]
+}

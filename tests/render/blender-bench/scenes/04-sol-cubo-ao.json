@@ -1,0 +1,46 @@
+{
+  "schema": "blender-bench/1.0",
+  "id": "04-sol-cubo-ao",
+  "name": "Sol sobre cubo e plano (sombra e oclusão de contato)",
+  "aspect": "shadows_ao",
+  "description": "Isola dureza/penumbra da sombra solar (disco 0,533°), contato no piso e oclusão ambiental nos cantos.",
+  "render": {
+    "width": 960,
+    "height": 540,
+    "samplesHestia": 16,
+    "samplesCycles": 128,
+    "tonemapping": "agx"
+  },
+  "camera": {
+    "position": [0.1, -4.8, 1.85],
+    "target": [0.0, 0.1, 0.4],
+    "up": [0.0, 0.0, 1.0],
+    "fovYDeg": 42.0,
+    "near": 0.05,
+    "far": 150.0,
+    "exposureEv": 0.0,
+    "bloom": 0.0
+  },
+  "sky": {
+    "mode": "physical",
+    "sun": {
+      "direction": [0.68, -0.45, 0.575],
+      "illuminanceLux": 90000.0,
+      "angularDiameterDeg": 0.533
+    }
+  },
+  "lights": [],
+  "materials": [
+    { "id": "mat.ground", "color": "#d6d2c9", "roughness": 0.9, "metallic": 0.0 },
+    { "id": "mat.cube", "color": "#c9c4b9", "roughness": 0.78, "metallic": 0.0 },
+    { "id": "mat.slab", "color": "#8f99a6", "roughness": 0.72, "metallic": 0.0 },
+    { "id": "mat.cyl", "color": "#b88a68", "roughness": 0.75, "metallic": 0.0 }
+  ],
+  "primitives": [
+    { "id": "ground", "kind": "plane", "materialId": "mat.ground", "position": [0.0, 0.0, 0.0], "scale": [16.0, 16.0, 1.0] },
+    { "id": "cube.main", "kind": "box", "materialId": "mat.cube", "position": [0.0, 0.0, 0.5], "scale": [1.0, 1.0, 1.0] },
+    { "id": "cube.small", "kind": "box", "materialId": "mat.cube", "position": [1.05, -0.35, 0.175], "rotationDeg": [0.0, 0.0, 24.0], "scale": [0.35, 0.35, 0.35] },
+    { "id": "slab.tilted", "kind": "box", "materialId": "mat.slab", "position": [-1.4, 0.2, 0.55], "rotationDeg": [0.0, -12.0, 15.0], "scale": [1.4, 0.9, 0.08] },
+    { "id": "cyl.tall", "kind": "cylinder", "materialId": "mat.cyl", "position": [1.1, 0.75, 0.45], "scale": [0.5, 0.5, 0.9], "segments": 40 }
+  ]
+}

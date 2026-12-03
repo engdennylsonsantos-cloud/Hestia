@@ -1,0 +1,70 @@
+{
+  "schema": "blender-bench/1.0",
+  "id": "01-cornell-box",
+  "name": "Caixa de Cornell (GI e color bleeding)",
+  "aspect": "gi",
+  "description": "Isola luz indireta rebatida (DDGI vs Cycles) e sangramento de cor das paredes vermelha e verde sobre blocos brancos.",
+  "render": {
+    "width": 960,
+    "height": 540,
+    "samplesHestia": 16,
+    "samplesCycles": 128,
+    "tonemapping": "agx"
+  },
+  "camera": {
+    "position": [0.0, -5.8, 1.5],
+    "target": [0.0, 0.2, 1.45],
+    "up": [0.0, 0.0, 1.0],
+    "fovYDeg": 45.0,
+    "near": 0.05,
+    "far": 100.0,
+    "exposureEv": -3.5,
+    "bloom": 0.0
+  },
+  "sky": {
+    "mode": "none"
+  },
+  "lights": [
+    {
+      "id": "cornell.ceiling_area",
+      "kind": "area",
+      "position": [0.0, 0.1, 2.94],
+      "direction": [0.0, 0.0, -1.0],
+      "up": [0.0, 1.0, 0.0],
+      "color": "#fff5e6",
+      "luminanceCdM2": 3500.0,
+      "width": 1.2,
+      "height": 1.2,
+      "castShadow": true,
+      "visibleLamp": true
+    }
+  ],
+  "materials": [
+    { "id": "mat.white", "color": "#d9d6cf", "roughness": 0.92, "metallic": 0.0 },
+    { "id": "mat.red", "color": "#b82520", "roughness": 0.9, "metallic": 0.0 },
+    { "id": "mat.green", "color": "#258a34", "roughness": 0.9, "metallic": 0.0 }
+  ],
+  "primitives": [
+    { "id": "floor", "kind": "box", "materialId": "mat.white", "position": [0.0, 0.0, -0.05], "scale": [4.0, 4.0, 0.1] },
+    { "id": "ceiling", "kind": "box", "materialId": "mat.white", "position": [0.0, 0.0, 3.05], "scale": [4.0, 4.0, 0.1] },
+    { "id": "wall.back", "kind": "box", "materialId": "mat.white", "position": [0.0, 2.05, 1.5], "scale": [4.0, 0.1, 3.0] },
+    { "id": "wall.left", "kind": "box", "materialId": "mat.red", "position": [-2.05, 0.0, 1.5], "scale": [0.1, 4.0, 3.0] },
+    { "id": "wall.right", "kind": "box", "materialId": "mat.green", "position": [2.05, 0.0, 1.5], "scale": [0.1, 4.0, 3.0] },
+    {
+      "id": "box.tall",
+      "kind": "box",
+      "materialId": "mat.white",
+      "position": [-0.65, 0.45, 0.8],
+      "rotationDeg": [0.0, 0.0, 18.0],
+      "scale": [0.9, 0.9, 1.6]
+    },
+    {
+      "id": "box.short",
+      "kind": "box",
+      "materialId": "mat.white",
+      "position": [0.65, -0.35, 0.4],
+      "rotationDeg": [0.0, 0.0, -22.0],
+      "scale": [0.9, 0.9, 0.8]
+    }
+  ]
+}

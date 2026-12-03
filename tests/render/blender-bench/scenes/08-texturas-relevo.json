@@ -1,0 +1,84 @@
+{
+  "schema": "blender-bench/1.0",
+  "id": "08-texturas-relevo",
+  "name": "Texturas CC0 com normal map em luz rasante",
+  "aspect": "normal_maps",
+  "description": "Painéis de madeira (Wood051), tijolo (Bricks051) e porcelanato (Tiles074) iluminados de raspão para isolar relevo e rugosidade mapeada.",
+  "render": {
+    "width": 960,
+    "height": 540,
+    "samplesHestia": 16,
+    "samplesCycles": 128,
+    "tonemapping": "agx"
+  },
+  "camera": {
+    "position": [0.0, -3.9, 1.15],
+    "target": [0.0, 0.2, 1.0],
+    "up": [0.0, 0.0, 1.0],
+    "fovYDeg": 45.0,
+    "near": 0.05,
+    "far": 150.0,
+    "exposureEv": 0.0,
+    "bloom": 0.0
+  },
+  "sky": {
+    "mode": "physical",
+    "sun": {
+      "direction": [0.92, -0.3, 0.242],
+      "illuminanceLux": 85000.0,
+      "angularDiameterDeg": 0.533
+    }
+  },
+  "lights": [],
+  "materials": [
+    { "id": "mat.floor", "color": "#585c62", "roughness": 0.85, "metallic": 0.0 },
+    {
+      "id": "mat.wood",
+      "color": "#ffffff",
+      "roughness": 0.65,
+      "metallic": 0.0,
+      "texture": { "cc0": "Wood051", "scaleMeters": 1.0, "normalScale": 1.2, "uvSource": "mesh" }
+    },
+    {
+      "id": "mat.bricks",
+      "color": "#ffffff",
+      "roughness": 0.82,
+      "metallic": 0.0,
+      "texture": { "cc0": "Bricks051", "scaleMeters": 1.0, "normalScale": 1.4, "uvSource": "mesh" }
+    },
+    {
+      "id": "mat.tiles",
+      "color": "#ffffff",
+      "roughness": 0.35,
+      "metallic": 0.0,
+      "texture": { "cc0": "Tiles074", "scaleMeters": 1.0, "normalScale": 1.2, "uvSource": "mesh" }
+    }
+  ],
+  "primitives": [
+    { "id": "floor", "kind": "plane", "materialId": "mat.floor", "position": [0.0, 0.0, 0.0], "scale": [14.0, 10.0, 1.0] },
+    {
+      "id": "panel.wood",
+      "kind": "box",
+      "materialId": "mat.wood",
+      "position": [-1.85, 0.35, 1.0],
+      "rotationDeg": [0.0, 0.0, 14.0],
+      "scale": [1.55, 0.08, 1.55]
+    },
+    {
+      "id": "panel.bricks",
+      "kind": "box",
+      "materialId": "mat.bricks",
+      "position": [0.0, 0.45, 1.0],
+      "rotationDeg": [0.0, 0.0, 6.0],
+      "scale": [1.55, 0.08, 1.55]
+    },
+    {
+      "id": "panel.tiles",
+      "kind": "box",
+      "materialId": "mat.tiles",
+      "position": [1.85, 0.35, 1.0],
+      "rotationDeg": [0.0, 0.0, -8.0],
+      "scale": [1.55, 0.08, 1.55]
+    }
+  ]
+}

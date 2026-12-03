@@ -98,6 +98,7 @@ export interface RenderPanelProps {
   scenes?: RenderPanelScenesProps;
   aiDenoiseInstalled?: boolean;
   onOpenOptionalComponents?: () => void;
+  onOpenBlenderRender?: () => void;
   onProject: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
   onSession: (patch: Partial<RenderPanelSession>) => void;
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
@@ -158,6 +159,7 @@ export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): R
     scenes,
     aiDenoiseInstalled,
     onOpenOptionalComponents,
+    onOpenBlenderRender,
     confirmReset,
     onProject,
     onSession,
@@ -339,6 +341,7 @@ export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): R
             scenes={scenes}
             aiDenoiseInstalled={aiDenoiseInstalled}
             onOpenOptionalComponents={onOpenOptionalComponents}
+            onOpenBlenderRender={onOpenBlenderRender}
             commitProject={commitProject}
             onSession={onSession}
             scheduler={scheduler}

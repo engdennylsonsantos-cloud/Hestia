@@ -89,6 +89,7 @@ export interface RenderPanelTabBodyProps {
   scenes?: RenderPanelScenesProps;
   aiDenoiseInstalled?: boolean;
   onOpenOptionalComponents?: () => void;
+  onOpenBlenderRender?: () => void;
   commitProject: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
   onSession: (patch: Partial<RenderPanelSession>) => void;
   scheduler: PreviewScheduler<RenderDeepPartial<ProjectRender>>;
@@ -107,6 +108,7 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
     scenes,
     aiDenoiseInstalled,
     onOpenOptionalComponents,
+    onOpenBlenderRender,
     commitProject,
     onSession,
     scheduler,
@@ -291,6 +293,7 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
             advanced={ui.advanced}
             aiDenoiseInstalled={aiDenoiseInstalled}
             onOpenOptionalComponents={onOpenOptionalComponents}
+            onOpenBlenderRender={onOpenBlenderRender}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}

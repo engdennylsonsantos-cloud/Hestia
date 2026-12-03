@@ -91,6 +91,7 @@ import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
 import { ImportTerrenoDialog } from './ui/dialogs/ImportTerrenoDialog.tsx';
 import { LocalizacaoDialog } from './ui/dialogs/LocalizacaoDialog.tsx';
+import { BlenderRenderDialog } from './ui/dialogs/BlenderRenderDialog.tsx';
 import { TerrenoScheduleDialog } from './ui/dialogs/TerrenoScheduleDialog.tsx';
 import { LoteScheduleDialog } from './ui/dialogs/LoteScheduleDialog.tsx';
 import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
@@ -554,6 +555,7 @@ export function App(): ReactElement {
       {/* Diálogos do terreno têm mini-store próprio (não entram no DialogKind): abertos pela faixa e pelas propriedades. */}
       <ImportTerrenoDialog />
       <LocalizacaoDialog />
+      <BlenderRenderDialog />
       <TerrenoScheduleDialog />
       <LoteScheduleDialog />
       <LoteRumosDialog />

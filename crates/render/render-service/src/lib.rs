@@ -28,12 +28,15 @@ pub mod ground;
 pub mod heartbeat;
 pub mod ies_loader;
 pub mod lamp_mesh;
+#[cfg(feature = "native")]
+pub mod nativo;
 pub mod orcamento;
 pub mod orcamento_quadro;
 pub mod overrides;
 pub mod params;
 pub mod pick;
 pub mod post_plan;
+pub mod present;
 pub mod repouso;
 pub mod rt_bvh_async;
 pub mod scene_channel;
@@ -49,6 +52,8 @@ pub mod textures;
 pub mod auth;
 #[cfg(feature = "native")]
 pub mod bench;
+#[cfg(feature = "native")]
+pub mod embutido;
 #[cfg(feature = "native")]
 pub mod host;
 #[cfg(feature = "native")]

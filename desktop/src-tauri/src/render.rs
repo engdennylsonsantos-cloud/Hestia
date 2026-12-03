@@ -119,6 +119,10 @@ pub struct ProntoSidecar {
     pub protocolo: String,
     pub contrato: String,
     pub previa: String,
+    /// 0.2.8: `true` quando o render roda dentro do app e desenha na janela (prévia nativa): o
+    /// `pid` é o do próprio app, `previa` é `none` (nenhum pixel no fio) e a interface recebe os
+    /// eventos `render:state`, `render:stats` e `render:input`.
+    pub nativo: bool,
 }
 
 /// Estado observável para a UI (`render_status`).
@@ -312,6 +316,7 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
                     protocolo: estado.protocolo.clone().unwrap_or_else(|| "1.2".to_owned()),
                     contrato: estado.contrato.clone().unwrap_or_else(|| CONTRATO_PADRAO.to_owned()),
                     previa: estado.previa.clone().unwrap_or_else(|| "none".to_owned()),
+                    nativo: false,
                 });
             }
         }
@@ -322,6 +327,17 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         estado.protocolo = None;
         estado.contrato = None;
         estado.previa = None;
+    }
+
+    if crate::render_nativo::ligada_por_ambiente(std::env::var(crate::render_nativo::ENV_LIGAR).ok().as_deref()) {
+        match iniciar_nativo(app) {
+            Ok(pronto) => {
+                diag_linha(app, "host", &format!("prévia nativa: render no processo do app, porta={}", pronto.porta));
+                return Ok(pronto);
+            }
+            // Sem X11/GPU compatível o app segue com o sidecar (prévia por WebSocket): nunca fica sem render.
+            Err(erro) => diag_linha(app, "host", &format!("prévia nativa indisponível, usando o sidecar: {erro}")),
+        }
     }
 
     let binario = caminho_binario()?;
@@ -490,7 +506,43 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         protocolo,
         contrato,
         previa,
+        nativo: false,
     })
+}
+
+/// 0.2.8 (F1): sobe o render **dentro do app** com a prévia na janela, quando a feature
+/// `render-nativo` está compilada e `HESTIA_RENDER_NATIVO=1`. Mesmo token, mesma prova HMAC e mesmo
+/// protocolo 1.2 por loopback do sidecar; só os pixels deixam de existir no fio.
+fn iniciar_nativo(app: &AppHandle) -> Result<ProntoSidecar, String> {
+    let pronto = |porta: u16| ProntoSidecar {
+        pid: std::process::id(),
+        porta,
+        protocolo: "1.2".to_owned(),
+        contrato: CONTRATO_PADRAO.to_owned(),
+        previa: "none".to_owned(),
+        nativo: true,
+    };
+    if let Some(porta) = crate::render_nativo::porta_embutida() {
+        return Ok(pronto(porta));
+    }
+    let token_file = caminho_token_padrao(app);
+    // O host embutido lê o ambiente do próprio processo (o sidecar recebia por `Command::env`).
+    std::env::set_var(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
+    if let Some(oidn_dir) = crate::oidn_component::installed_lib_dir(app) {
+        std::env::set_var(crate::oidn_component::OIDN_DIR_ENV, oidn_dir);
+    }
+    let origens: Vec<String> = origem_da_webview(app).into_iter().collect();
+    let porta = crate::render_nativo::iniciar_em_processo(app, token_file.clone(), origens, false)?;
+    atualizar(|estado| {
+        estado.token_file = Some(token_file);
+        estado.pid = Some(std::process::id());
+        estado.porta = Some(porta);
+        estado.protocolo = Some("1.2".to_owned());
+        estado.contrato = Some(CONTRATO_PADRAO.to_owned());
+        estado.previa = Some("none".to_owned());
+        estado.saida = None;
+    });
+    Ok(pronto(porta))
 }
 
 fn matar(filho: &mut Child) {
@@ -512,6 +564,14 @@ fn cauda_stderr() -> String {
 /// `bye` + terminate ≤ 2 s + kill após 5 s. Idempotente: sem processo, é no-op.
 fn encerrar_processo() -> Result<(), String> {
     let _trava = trava_spawn();
+    // 0.2.8: com a prévia nativa o "processo" é uma thread do app; para o host e a janela filha.
+    if crate::render_nativo::porta_embutida().is_some() {
+        crate::render_nativo::parar_host();
+        atualizar(|estado| {
+            estado.pid = None;
+            estado.porta = None;
+        });
+    }
     let filho = estado_lock().filho.take();
     let Some(mut filho) = filho else {
         return Ok(());
@@ -633,7 +693,7 @@ pub fn render_status() -> StatusSidecar {
         estado.porta = None;
     }
     StatusSidecar {
-        rodando: estado.filho.is_some(),
+        rodando: estado.filho.is_some() || crate::render_nativo::porta_embutida().is_some(),
         pid: estado.pid,
         porta: estado.porta,
         saida: estado.saida,

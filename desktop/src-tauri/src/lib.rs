@@ -10,6 +10,8 @@ mod biblioteca;
 mod collab;
 // F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
 mod render;
+// 0.2.8 (F1): prévia do render numa superfície nativa dentro da janela do app (feature `render-nativo`).
+mod render_nativo;
 // G-ia-denoise + G-video: gerenciador unificado de componentes opcionais (OIDN + FFmpeg LGPL).
 mod optional_components;
 // G-ia-denoise: fachada legada de comandos Intel OIDN sobre `optional_components`.
@@ -72,6 +74,11 @@ async fn instalar_atualizacao(app: AppHandle) -> Result<(), String> {
 
 pub fn run() {
     let app = tauri::Builder::default()
+        .setup(|app| {
+            // Bancada manual da prévia nativa (só com a feature e `HESTIA_NATIVO_BANCO`); no-op no app normal.
+            render_nativo::banco_se_pedido(app.handle().clone());
+            Ok(())
+        })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -118,6 +125,9 @@ pub fn run() {
             render::render_abrir_pasta,
             render::render_mover_capturas_do_padrao,
             render::render_diag,
+            // 0.2.8 (F1) — `viewport.rect` da interface e estado da prévia nativa (no-op sem a feature).
+            render_nativo::render_viewport_rect,
+            render_nativo::render_nativo_status,
             // G-ia-denoise + G-video — componentes opcionais + codificador MP4
             optional_components::optional_components_list,
             optional_components::optional_component_status,
@@ -140,10 +150,17 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Hestia");
 
-    app.run(|_app, evento| {
+    app.run(|_app, evento| match evento {
+        // A janela filha da prévia nativa tem de sumir antes do toplevel ser destruído.
+        tauri::RunEvent::WindowEvent {
+            event: tauri::WindowEvent::CloseRequested { .. },
+            ..
+        } => render_nativo::encerrar(),
         // `Drop` do supervisor: nada de filho órfão ao fechar o app (`ARQUITETURA-RUST §3.2`).
-        if matches!(evento, tauri::RunEvent::Exit) {
+        tauri::RunEvent::Exit => {
+            render_nativo::encerrar();
             render::encerrar_no_exit();
         }
+        _ => {}
     });
 }

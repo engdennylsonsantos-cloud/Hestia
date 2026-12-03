@@ -484,7 +484,10 @@ fn render_preview(
     announced: PreviewChannel,
 ) -> Option<End> {
     *busy = false;
-    if *off || announced == PreviewChannel::None {
+    // 0.2.8: dentro do app a prévia desenha na janela (`nativo`) e o `hello` anuncia `none`
+    // (nenhum pixel no fio); o elo instalado pelo app liga o modo nativo.
+    let native = crate::nativo::link();
+    if *off || (announced == PreviewChannel::None && native.is_none()) {
         if announced == PreviewChannel::None {
             *preview_warmup = None;
             *preview_graph = None;
@@ -492,8 +495,18 @@ fn render_preview(
         return None;
     }
     if preview.is_none() {
+        if let Some(link) = &native {
+            // Sem retângulo da interface ainda: espera (não é falha, só não há onde desenhar).
+            if link.shared.is_closed() || link.shared.size() == (0, 0) {
+                return None;
+            }
+        }
         emit_prepare_stage(peer, PrepareStage::MateriaisShaders, None, None);
-        match PreviewRenderer::open_with_graph(preview_graph.take(), preview_warmup.as_mut()) {
+        let opened = match &native {
+            Some(link) => PreviewRenderer::open_native(Arc::clone(link)),
+            None => PreviewRenderer::open_with_graph(preview_graph.take(), preview_warmup.as_mut()),
+        };
+        match opened {
             Ok(renderer) => {
                 let (width, height) = renderer.base_dimensions();
                 let hit = renderer.warmup_hit();
@@ -576,6 +589,13 @@ fn render_preview(
             *busy = true;
         }
         Ok(None) => {
+            if renderer.is_native() {
+                // Sem pixels no fio: o "primeiro quadro" é o primeiro apresentado na janela.
+                if era_primeiro_quadro && renderer.rendered() > 0 {
+                    emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms));
+                }
+                *busy = renderer.aguardando_leitura();
+            }
             if perfil && tick_ms > 40.0 {
                 let p = renderer.take_profile();
                 logger.info(

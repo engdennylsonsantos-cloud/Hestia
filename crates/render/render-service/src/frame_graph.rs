@@ -487,6 +487,9 @@ enum Readback {
     Sync,
     /// Submete a cópia para o anel e devolve os pixels de um quadro **anterior** (prévia fluida).
     Async,
+    /// 0.2.8: a prévia nativa escreve `ldr.linear` na textura da superfície (passe `present`) e
+    /// não copia pixels para a CPU; só as 16 B da auto-exposição voltam, pelo anel de exposição.
+    Present,
 }
 
 /// Quantos buffers mantêm a leitura assíncrona da prévia (W33c).
@@ -935,6 +938,21 @@ impl PreviewReadback {
         self.exposure_last
     }
 
+    /// Só a auto-exposição (16 B): a prévia nativa não copia pixels para a CPU.
+    fn submit_exposure_only(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, exposure: Option<&wgpu::Buffer>) -> Result<(), FrameError> {
+        let Some(buffer) = exposure else {
+            return Ok(());
+        };
+        let slot = acquire_blocking(&mut self.exposure_ring, device, &self.exposure_buffers, &mut self.exposure_receivers);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.preview.exposure"),
+        });
+        encoder.copy_buffer_to_buffer(buffer, 0, &self.exposure_buffers[slot.slot], 0, 16);
+        queue.submit(Some(encoder.finish()));
+        map_async(&self.exposure_buffers[slot.slot], 16, &mut self.exposure_receivers[slot.slot]);
+        Ok(())
+    }
+
     /// Submete a cópia do `ldr` (e das 16 B da exposição, quando ligada) para um buffer livre.
     /// Só bloqueia quando os três buffers estão ocupados (W33c); nesse caso descarta o mais velho.
     fn submit(
@@ -1076,6 +1094,8 @@ pub struct FrameGraph {
     readback: wgpu::Buffer,
     /// Anel de leitura assíncrona da prévia (W33c); a captura usa o buffer síncrono acima.
     preview_readback: PreviewReadback,
+    /// Apresentação na superfície nativa (0.2.8); `None` no grafo headless (captura, testes).
+    present: Option<crate::present::PresentState>,
     /// Contadores de geração dos recursos (W33c): o `resize` só muda `screen`.
     generations: ResourceGenerations,
     width: u32,
@@ -1496,6 +1516,96 @@ impl FrameGraph {
         Ok(Self::from_gpu(gpu, width, height))
     }
 
+    /// Cria o grafo da prévia **com superfície nativa** (0.2.8): o último passe escreve direto na
+    /// janela e nada volta para a CPU. Falha (sem adaptador compatível, formato sem suporte) é
+    /// um [`FrameError`], nunca pânico; o chamador volta ao caminho por readback.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_with_surface(width: u32, height: u32, target: render_raster::gpu::SurfaceTarget) -> Result<Self, FrameError> {
+        let gpu = GpuContext::new_with_surface_blocking(target)?;
+        let view_format = gpu
+            .surface
+            .as_ref()
+            .map(|surface| surface.view_format)
+            .ok_or_else(|| FrameError::Gpu("contexto com superfície sem superfície".to_owned()))?;
+        let pass = crate::present::PresentPass::new(&gpu.device, view_format);
+        let mut graph = Self::from_gpu(gpu, width, height);
+        graph.present = Some(crate::present::PresentState::new(pass));
+        Ok(graph)
+    }
+
+    /// `true` quando o grafo apresenta numa superfície nativa.
+    #[must_use]
+    pub fn has_surface(&self) -> bool {
+        self.present.is_some()
+    }
+
+    /// Tamanho de saída (display) em pixels.
+    #[must_use]
+    pub const fn display_size(&self) -> (u32, u32) {
+        (self.display_width, self.display_height)
+    }
+
+    /// Apresenta de novo o último `ldr.linear` sem renderizar (`Expose`, janela visível de novo).
+    /// Devolve `false` quando não há quadro válido ou a superfície não entregou textura.
+    pub fn represent_last_frame(&mut self) -> Result<bool, FrameError> {
+        if !self.present.as_ref().is_some_and(|state| state.has_frame) {
+            return Ok(false);
+        }
+        self.present_ldr()
+    }
+
+    /// Passe `present`: `ldr.linear` -> textura da superfície -> `present`. Pula o quadro (sem erro)
+    /// quando a superfície está desatualizada, perdida, oculta ou em timeout; a próxima chamada
+    /// reconfigura a swapchain no tamanho do display.
+    fn present_ldr(&mut self) -> Result<bool, FrameError> {
+        let (Some(state), Some(surface)) = (self.present.as_mut(), self.gpu.surface.as_mut()) else {
+            return Ok(false);
+        };
+        surface.configure(&self.gpu.device, self.display_width, self.display_height);
+        let frame = match surface.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                // Apresenta este quadro e reconfigura no próximo (a janela mudou de tamanho no meio).
+                surface.invalidate();
+                frame
+            }
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                surface.invalidate();
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Validation => return Ok(false),
+        };
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            label: Some("hestia.present.view"),
+            format: Some(surface.view_format),
+            ..wgpu::TextureViewDescriptor::default()
+        });
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("hestia.present") });
+        state.pass.encode(&self.gpu.device, &mut encoder, &self.targets.ldr.view, &view);
+        self.gpu.queue.submit(Some(encoder.finish()));
+        self.gpu.queue.present(frame);
+        state.has_frame = true;
+        state.presented = state.presented.wrapping_add(1);
+        Ok(true)
+    }
+
+    /// Fim do quadro nativo: registra o término do trabalho da GPU (sinal do orçamento W60) e
+    /// apresenta. A numeração é a mesma que o anel de leitura dava à prévia.
+    fn finish_present_frame(&mut self) -> Result<(), FrameError> {
+        if let Some(state) = self.present.as_mut() {
+            let seq = state.done.reserve();
+            let sender = state.done.sender();
+            self.gpu.queue.on_submitted_work_done(move || {
+                let _ = sender.send(seq);
+            });
+        }
+        self.present_ldr()?;
+        Ok(())
+    }
+
     fn from_gpu(mut gpu: GpuContext, width: u32, height: u32) -> Self {
         let width = width.max(1);
         let height = height.max(1);
@@ -1580,6 +1690,7 @@ impl FrameGraph {
             exposure_texture_bind,
             readback,
             preview_readback,
+            present: None,
             generations: ResourceGenerations::start(),
             width,
             height,
@@ -1834,6 +1945,10 @@ impl FrameGraph {
         }
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         if display_changed {
+            if let Some(state) = self.present.as_mut() {
+                // Os alvos foram recriados: o `ldr` antigo não existe mais.
+                state.has_frame = false;
+            }
             self.readback = create_readback(&self.gpu.device, display_w, display_h);
             self.preview_readback.ensure_capacity(&self.gpu.device, display_w, display_h);
             self.generations.note_screen_resize();
@@ -1863,6 +1978,17 @@ impl FrameGraph {
     /// Leitura assíncrona da prévia: devolve o quadro `ldr` já pronto (o mais novo) sem esperar o
     /// próximo; `None` enquanto a GPU não terminou. Só a prévia usa este caminho (W33c).
     pub fn poll_preview_readback(&mut self) -> Result<Option<ReadbackFrame>, FrameError> {
+        if let Some(state) = self.present.as_ref() {
+            // Prévia nativa: não há pixels para ler. Só o término do trabalho da GPU (sinal do
+            // orçamento) e a auto-exposição, que ainda volta pelo anel de 16 B.
+            self.preview_readback.poll(&self.gpu.device)?;
+            return Ok(state.done.take_latest_done().map(|seq| ReadbackFrame {
+                seq,
+                width: self.display_width,
+                height: self.display_height,
+                pixels: Vec::new(),
+            }));
+        }
         self.preview_readback.poll_ready(&self.gpu.device)
     }
 
@@ -2404,7 +2530,8 @@ impl FrameGraph {
         }
         let base_plan = QualityPlan::for_preview(settings);
         let plan = plan_para_repouso(settings, base_plan, repouso);
-        let result = self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async);
+        let readback = if self.present.is_some() { Readback::Present } else { Readback::Async };
+        let result = self.run_once_with_plan(scene, camera, settings, &plan, readback);
         // Garante que uma chamada subsequente de capture/frame comum não herde estado de repouso.
         self.repouso = PlanoRepouso::inativo();
         result
@@ -2709,7 +2836,7 @@ impl FrameGraph {
         let light_shadow_wanted = shadows_enabled && shadow_light_count > 0 && !pt_wanted;
         let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled || pt_wanted;
         let need_surfaces = gi_plan.enabled || pt_wanted;
-        let async_bvh = !still && matches!(readback, Readback::Async);
+        let async_bvh = !still && matches!(readback, Readback::Async | Readback::Present);
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
@@ -4128,6 +4255,13 @@ impl FrameGraph {
                 self.preview_readback.poll(&self.gpu.device)?;
                 Vec::new()
             }
+            Readback::Present => {
+                // 0.2.8: nada volta para a CPU; só as 16 B da exposição entram no anel.
+                self.preview_readback.submit_exposure_only(&self.gpu.device, &self.gpu.queue, exposure_copy)?;
+                self.preview_readback.poll(&self.gpu.device)?;
+                self.finish_present_frame()?;
+                Vec::new()
+            }
             Readback::None => Vec::new(),
         };
         // EV efetivo: no still, o que o frame aplicou (medido no primeiro quadro, congelado nos
@@ -4139,7 +4273,7 @@ impl FrameGraph {
                 let readback = self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?;
                 Some((readback.solve.ev, readback.solve.log2_mean))
             }
-            Readback::Async => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
+            Readback::Async | Readback::Present => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
             _ => None,
         };
         // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). Durante a acumulação

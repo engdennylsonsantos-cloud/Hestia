@@ -28,6 +28,7 @@
 //! como o `hello` já anunciou — este módulo não cria um segmento que o app não conheça.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::Duration;
 
 use render_core::scene::SceneSnapshot;
@@ -39,6 +40,7 @@ use crate::capture_warmup::Aquecimento;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::job::{CaptureHandoff, CaptureSeed};
+use crate::nativo::{mode_for, LoopInput, LoopMachine, NativeLink, RenderStateMsg, StateTracker, StatsMeter};
 use crate::orcamento_quadro::ControladorOrcamento;
 use crate::preview::header::Geometry;
 use crate::preview::{Frame as PreviewFrame, Sink};
@@ -315,6 +317,30 @@ pub struct PreviewProfile {
     pub passes: String,
 }
 
+/// Estado da prévia nativa (0.2.8): a janela do app, a máquina do laço e os medidores.
+struct NativeRt {
+    link: Arc<NativeLink>,
+    machine: LoopMachine,
+    stats: StatsMeter,
+    state: StateTracker,
+    /// Tamanho da janela (pixels físicos) que o grafo está usando.
+    size: (u32, u32),
+    /// Sequência de submissão já contabilizada nas estatísticas.
+    seen_seq: u64,
+    last_frame_ms: u64,
+    last_gpu_ms: Option<f64>,
+    render_scale: f64,
+    /// Último quadro submetido: `(movendo, acumulando, amostra, alvo)`.
+    last_state: Option<(bool, bool, u32, u32)>,
+    /// O último quadro submetido ainda estava convergindo (`FrameStats::settling`).
+    last_settling: bool,
+    /// O último quadro submetido fechou a escada de refino: o gate não deve ser rearmado pelo
+    /// quadro ainda em voo (senão a "mesma chave" vira um quadro novo para sempre).
+    converged: bool,
+    /// Quadros reapresentados por `Expose` ou por voltar a ficar visível (medição/diagnóstico).
+    represented: u64,
+}
+
 pub struct PreviewRenderer {
     last_profile: Option<PreviewProfile>,
     graph: Option<FrameGraph>,
@@ -323,6 +349,12 @@ pub struct PreviewRenderer {
     base: Geometry,
     /// Geometria do quadro corrente (base em repouso; meia durante a interação no `ws`).
     geometry: Geometry,
+    /// Tamanho de saída corrente do grafo: a geometria no canal `ws`/`shm`; a janela no modo nativo
+    /// (que não cabe no teto de 1920×1080 do canal).
+    geometry_dims: (u32, u32),
+    /// Prévia nativa; `None` nos canais `ws`/`shm`. Declarado depois de `graph`: o grafo (e a
+    /// superfície) cai antes do restante.
+    native: Option<NativeRt>,
     /// Liga a troca de resolução nesta sessão (`HESTIA_PREVIEW_ADAPTIVE` vence a constante).
     adaptativa: bool,
     adaptive: AdaptivePreview,
@@ -445,6 +477,8 @@ impl PreviewRenderer {
             sink,
             base,
             geometry: base,
+            geometry_dims: (base.width, base.height),
+            native: None,
             adaptativa,
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::novo(),
@@ -465,6 +499,81 @@ impl PreviewRenderer {
             aquecimento_armado: true,
             warmup_hit,
         })
+    }
+
+    /// Abre a prévia **nativa** (0.2.8): o grafo cria a superfície da janela do app e o último passe
+    /// escreve nela; não há canal de pixels (`Sink` mudo) nem readback do `ldr`.
+    ///
+    /// Roda na thread de renderização (a da sessão): a fábrica do elo abre a conexão de display
+    /// dela. Sem adaptador compatível com a janela devolve `Err` (o chamador desliga a prévia, sem
+    /// pânico). O tamanho vem da janela; sem retângulo ainda (`0×0`) é erro: quem chama espera.
+    pub fn open_native(link: Arc<NativeLink>) -> Result<Self, String> {
+        let (width, height) = link.shared.size();
+        if width == 0 || height == 0 {
+            return Err("a janela da prévia ainda não tem tamanho".to_owned());
+        }
+        let handle = (link.factory)()?;
+        // A conexão de display fica viva até o fim do processo (a fábrica a reaproveita): o grafo
+        // pode ser emprestado a um job de captura e sobreviver ao renderer.
+        let graph = FrameGraph::new_with_surface(width, height, handle.target).map_err(|error| format!("frame graph nativo: {error}"))?;
+        std::mem::forget(handle.keepalive);
+        let base = Geometry::preview_1080p();
+        let sink = Sink::init(true, None, base);
+        let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
+        Ok(Self {
+            last_profile: None,
+            graph: Some(graph),
+            sink,
+            base,
+            geometry: base,
+            geometry_dims: (width, height),
+            native: Some(NativeRt {
+                link,
+                machine: LoopMachine::new(),
+                stats: StatsMeter::default(),
+                state: StateTracker::default(),
+                size: (width, height),
+                seen_seq: 0,
+                last_frame_ms: 0,
+                last_gpu_ms: None,
+                render_scale: 1.0,
+                last_state: None,
+                last_settling: false,
+                converged: false,
+                represented: 0,
+            }),
+            adaptativa,
+            adaptive: AdaptivePreview::new(base),
+            orcamento: ControladorOrcamento::novo(),
+            repouso: RefinoRepouso::novo(),
+            submissoes: VecDeque::new(),
+            proxima_seq: 0,
+            descartar_antes_seq: 0,
+            idle_capture_seed: None,
+            ultima_chave: None,
+            ultima_pose: None,
+            gate: PreviewGate::default(),
+            scene_cache: None,
+            settings_cache: None,
+            rebuilds: 0,
+            rendered: 0,
+            failed: 0,
+            aquecimento: Aquecimento::novo("captura"),
+            aquecimento_armado: true,
+            warmup_hit: false,
+        })
+    }
+
+    /// `true` na prévia nativa (sem canal de pixels).
+    #[must_use]
+    pub const fn is_native(&self) -> bool {
+        self.native.is_some()
+    }
+
+    /// Quadros reapresentados sem renderizar (`Expose`/volta a ficar visível).
+    #[must_use]
+    pub fn represented(&self) -> u64 {
+        self.native.as_ref().map_or(0, |native| native.represented)
     }
 
     #[must_use]
@@ -494,6 +603,11 @@ impl PreviewRenderer {
     /// Extrai o `FrameGraph` quente ao encerrar uma conexão temporária para reutilizá-lo na reconexão.
     #[must_use]
     pub fn into_graph(mut self) -> Option<FrameGraph> {
+        if self.native.is_some() {
+            // O grafo nativo é preso à janela: não é retido para outra conexão.
+            drop(self.graph.take());
+            return None;
+        }
         self.graph.take()
     }
 
@@ -580,6 +694,85 @@ impl PreviewRenderer {
     /// depois, se a janela admitir, submete o quadro N e volta. Nenhum tique espera o `map_async` do
     /// frame que acabou de ser enviado (latência de +1 quadro).
     pub fn tick(&mut self, input: PreviewInput<'_>) -> Result<Option<Vec<u8>>, String> {
+        let now_ms = input.now_ms;
+        let result = self.tick_inner(input);
+        if self.native.is_some() {
+            self.native_report(now_ms);
+        }
+        result
+    }
+
+    /// Fim de cada tique nativo: `render.stats` (fps medido nos quadros apresentados) e
+    /// `render.state` (modo e amostras; só sai ao mudar, ver [`StateTracker`]).
+    fn native_report(&mut self, now_ms: u64) {
+        let seq = self.proxima_seq;
+        let Some(native) = self.native.as_mut() else {
+            return;
+        };
+        let size = native.size;
+        if native.seen_seq != seq {
+            native.seen_seq = seq;
+            native.last_frame_ms = now_ms;
+            if let Some(stats) = native.stats.on_present(now_ms, native.last_gpu_ms, native.render_scale, size) {
+                (native.link.events)(stats.event());
+            }
+        } else if now_ms.saturating_sub(native.last_frame_ms) > 250 {
+            native.stats.idle();
+        }
+        if let Some((moving, accumulating, samples, target)) = native.last_state {
+            let mode = mode_for(moving, accumulating, native.last_settling);
+            let message = RenderStateMsg {
+                mode,
+                samples,
+                target_samples: target,
+            };
+            if let Some(changed) = native.state.observe(now_ms, message) {
+                (native.link.events)(changed.event());
+            }
+        }
+    }
+
+    /// Passo da máquina do laço nativo: tamanho da janela, ocultar e reapresentar. `true` = não
+    /// desenhar neste tique (janela oculta, fechando ou ainda sem tamanho).
+    fn native_step(&mut self, now_ms: u64) -> bool {
+        let Some(native) = self.native.as_mut() else {
+            return false;
+        };
+        if native.link.shared.is_closed() {
+            return true;
+        }
+        let step = native.machine.step(LoopInput {
+            now_ms,
+            want_size: native.link.shared.size(),
+            visible: native.link.shared.visible(),
+            expose: native.link.shared.take_redraw(),
+        });
+        if step.hidden {
+            return true;
+        }
+        if let Some(size) = step.resize {
+            native.size = size;
+            native.converged = false;
+            // O resize do grafo e o `configure` da swapchain acontecem no ponto de redimensionar
+            // do tique (uma vez). Os históricos (TAA, acumulação) morrem com os alvos: o refino
+            // em repouso recomeça, como numa mudança de câmera.
+            self.repouso.reiniciar();
+            self.submissoes.clear();
+            self.descartar_antes_seq = self.proxima_seq;
+            self.idle_capture_seed = None;
+            self.gate.rearm();
+        }
+        if step.represent {
+            if let Some(graph) = self.graph.as_mut() {
+                if graph.represent_last_frame().unwrap_or(false) {
+                    native.represented += 1;
+                }
+            }
+        }
+        false
+    }
+
+    fn tick_inner(&mut self, input: PreviewInput<'_>) -> Result<Option<Vec<u8>>, String> {
         let Some(ref mut graph_poll) = self.graph else {
             return Ok(self.sink.take_ws_frame());
         };
@@ -590,12 +783,21 @@ impl PreviewRenderer {
             let seq = ready.seq;
             if seq >= self.descartar_antes_seq {
                 let captured = (seq, ready.width, ready.height, ready.pixels.clone());
-                self.publish_ready(ready, input.timestamp_ns)?;
+                if self.native.is_some() {
+                    // Sem pixels para publicar: o quadro já está na janela.
+                    self.rendered = self.rendered.saturating_add(1);
+                } else {
+                    self.publish_ready(ready, input.timestamp_ns)?;
+                }
                 pronto = Some(captured);
             } else {
                 // Descarta amostra antiga da fila sem publicar frame obsoleto após retomar movimento.
                 let _ = self.amostra_quadro(seq, input.now_ms);
             }
+        }
+        // Prévia nativa: tamanho da janela, oculta e `Expose` (a máquina do laço decide).
+        if self.native_step(input.now_ms) {
+            return Ok(self.sink.take_ws_frame());
         }
         // W75: a 1ª prévia já saiu; o grafo da captura começa a ser preparado fora do laço.
         if self.rendered > 0 {
@@ -640,10 +842,22 @@ impl PreviewRenderer {
         let settings_uniforme = settings_mudou_apenas && !camera_movel && input.settings_class.is_some_and(|c| !c.is_rebuild());
         if camera_movel || mudanca_chave {
             self.idle_capture_seed = None;
+            if let Some(native) = self.native.as_mut() {
+                native.converged = false;
+            }
         }
         self.ultima_chave = Some(key);
         let acao_repouso = self.repouso.observar(input.now_ms, camera_movel || mudanca_chave, &config_repouso);
         let plano_repouso = acao_repouso.plano;
+        if let Some(native) = self.native.as_mut() {
+            native.last_state = Some((
+                camera_movel || mudanca_chave || plano_repouso.estagio == EstagioRepouso::Movendo,
+                plano_repouso.continuar_acumulando,
+                // Convergido: o índice segue contando por tique; o que vale é o alvo.
+                plano_repouso.amostra_indice.saturating_add(1).min(config_repouso.max_quadros),
+                config_repouso.max_quadros,
+            ));
+        }
         if acao_repouso.saiu_do_repouso {
             self.descartar_antes_seq = self.proxima_seq;
             self.gate.rearm();
@@ -655,7 +869,12 @@ impl PreviewRenderer {
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
         let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
         if let (Some((_, rw, rh, pixels)), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
-            if !pathtrace_mode && !(camera_movel || mudanca_chave) && self.repouso.estagio() == EstagioRepouso::RefinoCaptura && amostras > 0 {
+            if !pathtrace_mode
+                && !(camera_movel || mudanca_chave)
+                && self.repouso.estagio() == EstagioRepouso::RefinoCaptura
+                && amostras > 0
+                && !pixels.is_empty()
+            {
                 self.idle_capture_seed = Some((
                     key,
                     CaptureSeed {
@@ -666,6 +885,9 @@ impl PreviewRenderer {
                     },
                 ));
             }
+        }
+        if let (Some(native), Some((ms, _, _, _))) = (self.native.as_mut(), amostra) {
+            native.last_gpu_ms = Some(ms);
         }
         let amostra_movel = amostra.and_then(|(ms, em_repouso, _, _)| (!em_repouso).then_some(ms));
         let nivel_anterior = self.orcamento.nivel();
@@ -688,6 +910,8 @@ impl PreviewRenderer {
         self.adaptive.set_escala_cheia(economia.escala_adaptativa());
         let _ = self.adaptive.observe(input.now_ms, PreviewKey { settings_revision: 0, ..key });
         let alvo = published_geometry(self.sink.channel(), self.base, self.base);
+        // No modo nativo o alvo é o tamanho da janela (pode passar do teto de 1920×1080 do canal).
+        let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
         let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
         let render_scale_pct = if plano_repouso.forca_resolucao_cheia
             || !self.adaptativa
@@ -703,18 +927,25 @@ impl PreviewRenderer {
                 render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT,
             )
         };
-        let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo.width, alvo.height, render_scale_pct);
-        if !settings_uniforme && (alvo != self.geometry || self.graph.as_ref().is_some_and(|graph| graph.render_dimensions() != desired_render_dims)) {
+        let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo_dims.0, alvo_dims.1, render_scale_pct);
+        if let Some(native) = self.native.as_mut() {
+            native.render_scale = f64::from(render_scale_pct) / 100.0;
+        }
+        if !settings_uniforme && (alvo_dims != self.geometry_dims || self.graph.as_ref().is_some_and(|graph| graph.render_dimensions() != desired_render_dims))
+        {
             if let Some(ref mut graph) = self.graph {
-                graph.resize_with_render_scale(alvo.width, alvo.height, render_scale_pct);
+                graph.resize_with_render_scale(alvo_dims.0, alvo_dims.1, render_scale_pct);
             }
             self.geometry = alvo;
+            self.geometry_dims = alvo_dims;
             self.gate.rearm();
         }
         // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
         // no anel para que retomar movimento nunca bloqueie esperando GPU.
         if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
-            self.gate.rearm();
+            if !self.native.as_ref().is_some_and(|native| native.converged) {
+                self.gate.rearm();
+            }
             return Ok(self.sink.take_ws_frame());
         }
         if !self.gate.admit(input.now_ms, key) {
@@ -777,7 +1008,16 @@ impl PreviewRenderer {
                 .join(","),
         });
         // W32 + G-repouso: continua admitindo a mesma chave até convergir nuvens/exposição/GI e amostras em repouso.
-        self.gate.settle(frame.stats.settling || plano_repouso.continuar_acumulando);
+        // Prévia nativa: convergido (teto da escada de refino atingido) não desenha mais nada até a
+        // próxima mudança (hash da cena/câmera/ajustes) ou `Expose`; a GPU fica em repouso. Nos
+        // canais antigos o teto de `PREVIEW_SETTLE_MAX_FRAMES` (300 quadros) continua valendo.
+        let convergido_nativo = self.native.is_some() && plano_repouso.concluido && plano_repouso.estagio != EstagioRepouso::Movendo;
+        self.gate
+            .settle((frame.stats.settling || plano_repouso.continuar_acumulando) && !convergido_nativo);
+        if let Some(native) = self.native.as_mut() {
+            native.last_settling = frame.stats.settling && !convergido_nativo;
+            native.converged = convergido_nativo;
+        }
         // Os pixels só existem no próximo poll (W33c): o quadro N sai no tique seguinte.
         Ok(sink.take_ws_frame())
     }

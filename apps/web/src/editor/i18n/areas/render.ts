@@ -875,6 +875,11 @@ export const PT_RENDER = {
   rv_video_focus_m: 'Foco (m)',
   rv_video_keyframe_default: 'Ponto {n}',
   rv_video_hour_label: 'Hora',
+  // r02 — área reservada ao render nativo (texto discreto por cima da superfície wgpu).
+  rv_area_estado_interativo: 'Interativo',
+  rv_area_estado_refinando: 'Refinando',
+  rv_area_estado_convergido: 'Convergido',
+  rv_area_amostras: '{n} amostras',
 } as const;
 
 export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -1750,6 +1755,10 @@ export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_video_focus_m: 'Focus (m)',
   rv_video_keyframe_default: 'Point {n}',
   rv_video_hour_label: 'Hour',
+  rv_area_estado_interativo: 'Interactive',
+  rv_area_estado_refinando: 'Refining',
+  rv_area_estado_convergido: 'Converged',
+  rv_area_amostras: '{n} samples',
 };
 
 export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -2625,6 +2634,10 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_video_focus_m: 'Enfoque (m)',
   rv_video_keyframe_default: 'Punto {n}',
   rv_video_hour_label: 'Hora',
+  rv_area_estado_interativo: 'Interactivo',
+  rv_area_estado_refinando: 'Refinando',
+  rv_area_estado_convergido: 'Convergido',
+  rv_area_amostras: '{n} muestras',
 };
 
 export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -3500,6 +3513,10 @@ export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_video_focus_m: 'Fokus (m)',
   rv_video_keyframe_default: 'Punkt {n}',
   rv_video_hour_label: 'Stunde',
+  rv_area_estado_interativo: 'Interaktiv',
+  rv_area_estado_refinando: 'Verfeinerung',
+  rv_area_estado_convergido: 'Konvergiert',
+  rv_area_amostras: '{n} Samples',
 };
 
 export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -4375,6 +4392,10 @@ export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_video_focus_m: 'Focale (m)',
   rv_video_keyframe_default: 'Point {n}',
   rv_video_hour_label: 'Heure',
+  rv_area_estado_interativo: 'Interactif',
+  rv_area_estado_refinando: 'Affinage',
+  rv_area_estado_convergido: 'Convergé',
+  rv_area_amostras: '{n} échantillons',
 };
 
 export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -5250,6 +5271,10 @@ export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_video_focus_m: 'Fuoco (m)',
   rv_video_keyframe_default: 'Punto {n}',
   rv_video_hour_label: 'Ora',
+  rv_area_estado_interativo: 'Interattivo',
+  rv_area_estado_refinando: 'Affinamento',
+  rv_area_estado_convergido: 'Convergito',
+  rv_area_amostras: '{n} campioni',
 };
 
 export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
@@ -6125,4 +6150,8 @@ export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
   rv_video_focus_m: 'Ostrość (m)',
   rv_video_keyframe_default: 'Punkt {n}',
   rv_video_hour_label: 'Godzina',
+  rv_area_estado_interativo: 'Interaktywny',
+  rv_area_estado_refinando: 'Ulepszanie',
+  rv_area_estado_convergido: 'Zbieżny',
+  rv_area_amostras: '{n} próbek',
 };

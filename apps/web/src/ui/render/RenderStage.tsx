@@ -17,6 +17,10 @@
  *
  * O caminho de frame não toca no React: o controlador (`render/present`) desenha, mede fps e
  * chama `primeiroFrameApresentado`; o componente só recebe fps a ≤10 Hz e a resolução quando muda.
+ *
+ * r05: com a opção `renderNativo()` ligada, o canvas/apresentador dão lugar à `AreaRenderNativa` —
+ * a web só reserva o retângulo da janela e o envia ao host por `enviarViewportRect`
+ * (`render_viewport_rect`); nada de pixels pela web. Desligada (padrão), o caminho acima é intacto.
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
@@ -42,6 +46,10 @@ import type { ControladorApresentacao } from '../../render/present/controlador.t
 import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/frame.ts';
 import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
+import { renderNativo } from '../../editor/recursos.ts';
+import { enviarViewportRect } from '../../render/viewport/enviarViewportRect.ts';
+import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
+import { AreaRenderNativa } from './AreaRenderNativa.tsx';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 import { RenderPrepareOverlay } from './RenderPrepareOverlay.tsx';
 import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgressBar.tsx';
@@ -141,6 +149,8 @@ export interface DependenciasStage {
   agora?: () => number;
   /** Apresentação externa (gancho `apresentarQuadro`). */
   apresentarQuadro?: (quadro: QuadroPrevia) => void;
+  /** r05: envio do retângulo reservado ao host; default `enviarViewportRect` (no-op fora do Tauri). */
+  enviarRetangulo?: (rect: ViewportRect) => unknown;
 }
 
 /** Liga os ganchos à sessão sem tocar no DOM (unidade testável do contrato). */
@@ -236,6 +246,23 @@ export function aplicarVisibilidade(
   efeitos.abaVisivel?.();
 }
 
+/**
+ * r05 — callback da área reservada: cada retângulo emitido por `useViewportRect` (no máximo um por
+ * quadro, só quando mudou) vai ao host. Fire-and-forget: falha de envio (síncrona ou rejeição)
+ * nunca vira erro não tratado na interface — é reserva de área, não dado de cena.
+ */
+export function criarEnvioRetanguloPalco(
+  enviar: (rect: ViewportRect) => unknown = enviarViewportRect,
+): (rect: ViewportRect) => void {
+  return (rect) => {
+    try {
+      void Promise.resolve(enviar(rect)).catch(() => {});
+    } catch {
+      /* host sem o comando: o próximo retângulo tenta de novo */
+    }
+  };
+}
+
 export function RenderStage({
   sessao,
   capacidades,
@@ -256,6 +283,8 @@ export function RenderStage({
   ref,
 }: RenderStageProps): ReactElement {
   const { t } = useT();
+  // r05: opção da ficha — com ela ligada, o palco reserva a área nativa em vez de apresentar pixels.
+  const nativo = renderNativo();
   const [matDropHover, setMatDropHover] = useState(false);
   const palcoRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -308,6 +337,12 @@ export function RenderStage({
     [sessao, deps?.montarEntrada],
   );
   useImperativeHandle(ref, () => ganchos, [ganchos]);
+
+  // r05: o retângulo da área reservada vai ao host (render nativo) — injetável em teste.
+  const aoMudarRetanguloNativo = useMemo(
+    () => criarEnvioRetanguloPalco(deps?.enviarRetangulo ?? enviarViewportRect),
+    [deps?.enviarRetangulo],
+  );
 
   // W33a: a área real do palco (× DPR, limitada a 1920×1080) define o buffer de exibição **antes**
   // do primeiro quadro. Depois dele o apresentador adota a resolução do quadro (1,0 ou 0,5) e o CSS
@@ -666,6 +701,7 @@ export function RenderStage({
       data-eyedropper={eyedropperActive ? 'true' : undefined}
       data-mat-drop={matDropHover ? 'true' : undefined}
       data-preparing={preparando ? 'true' : undefined}
+      data-render-nativo={nativo ? 'true' : undefined}
       onDragOver={(e) => {
         if (!onDropMaterial) return;
         const types = e.dataTransfer?.types;
@@ -691,27 +727,33 @@ export function RenderStage({
         onDropMaterial(id, coords.nx, coords.ny);
       }}
     >
-      <canvas
-        ref={canvasRef}
-        className="rv-canvas"
-        width={exibicao.largura}
-        height={exibicao.altura}
-        tabIndex={0}
-        aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
-        onPointerDownCapture={(e) => {
-          if (preparando) {
+      {nativo ? (
+        // r05: a web reserva a área; o wgpu desenha por baixo, na superfície da janela. O texto de
+        // estado do acumulado chega com a integração F2 — hoje o palco só reporta a área.
+        <AreaRenderNativa estado="interactive" amostras={0} fps={fps} aoMudarRetangulo={aoMudarRetanguloNativo} />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="rv-canvas"
+          width={exibicao.largura}
+          height={exibicao.altura}
+          tabIndex={0}
+          aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
+          onPointerDownCapture={(e) => {
+            if (preparando) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            if (!eyedropperActive || !onPickPixel || e.button !== 0) return;
+            const coords = normCoords(e.clientX, e.clientY);
+            if (!coords) return;
             e.preventDefault();
             e.stopPropagation();
-            return;
-          }
-          if (!eyedropperActive || !onPickPixel || e.button !== 0) return;
-          const coords = normCoords(e.clientX, e.clientY);
-          if (!coords) return;
-          e.preventDefault();
-          e.stopPropagation();
-          onPickPixel(coords.nx, coords.ny);
-        }}
-      />
+            onPickPixel(coords.nx, coords.ny);
+          }}
+        />
+      )}
       {preparando ? <RenderPrepareOverlay step={etapaPreparo} /> : null}
       {cameraPath && cameraPath.keyframes.length > 0 ? (
         <CameraPathOverlay

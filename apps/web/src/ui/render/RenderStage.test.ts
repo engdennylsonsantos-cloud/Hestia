@@ -8,15 +8,18 @@
 
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RenderCamera } from '@hestia/plugin-api';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
+import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
+import { definirRenderNativoParaTeste } from '../../editor/recursos.ts';
 import type { AcoesEntradaCamera, AlvoCamera, EntradaCamera, JanelaCamera } from '../../render/camera/input.ts';
 import { RenderHud, DICAS_PADRAO, formatarFps, formatarResolucao, type RenderHudProps } from './RenderHud.tsx';
 import {
   RenderStage,
   aplicarVisibilidade,
   apresentadorParaStage,
+  criarEnvioRetanguloPalco,
   criarGanchosStage,
   type MontarEntradaCamera,
   type RenderStageCapacidades,
@@ -285,5 +288,65 @@ describe('web sem WebGPU e motivo da prévia (M1/M2)', () => {
   it('M2: o motivo do fallback aparece no palco para suporte/DV-71', () => {
     expect(markupStage({ capacidades: capacidades({ previa: 'ws', motivoPrevia: 'shm_sem_nome' }) })).toContain('data-motivo-previa="shm_sem_nome"');
     expect(markupStage({ capacidades: capacidades({ previa: 'ws' }) })).not.toContain('data-motivo-previa');
+  });
+});
+
+// r05 — a interface usa a área nativa quando a opção `renderNativo()` está ligada.
+describe('RenderStage — render nativo (r05)', () => {
+  afterEach(() => {
+    definirRenderNativoParaTeste(null);
+  });
+
+  it('opção desligada (padrão): canvas e apresentador intactos, sem área reservada', () => {
+    const markup = markupStage();
+    expect(markup).toContain('<canvas class="rv-canvas"');
+    expect(markup).not.toContain('arn-area');
+    expect(markup).not.toContain('data-render-nativo');
+  });
+
+  it('opção ligada: AreaRenderNativa no lugar do canvas, sem apresentador', () => {
+    definirRenderNativoParaTeste(true);
+    const markup = markupStage();
+    expect(markup).not.toContain('<canvas');
+    expect(markup).toContain('<div class="arn-area">');
+    expect(markup).toContain('Interativo · 0 amostras · 0 fps');
+    expect(markup).toContain('data-render-nativo="true"');
+    // O resto do palco continua: HUD e chip de norte por cima da área.
+    expect(markup).toContain('class="rv-hud"');
+    expect(markup).not.toMatch(/\sstyle=/);
+  });
+
+  it('criarEnvioRetanguloPalco manda cada retângulo, literal, ao enviador injetado', () => {
+    const rect: ViewportRect = {
+      x: 12,
+      y: 140,
+      width: 900,
+      height: 520,
+      scale: 2,
+      visible: true,
+      occluders: [{ x: 12, y: 140, width: 200, height: 30 }],
+    };
+    const enviar = vi.fn();
+    criarEnvioRetanguloPalco(enviar)(rect);
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(enviar).toHaveBeenCalledWith(rect);
+  });
+
+  it('falha do envio (síncrona ou rejeição) nunca vira erro não tratado na interface', async () => {
+    const rect: ViewportRect = { x: 0, y: 0, width: 800, height: 600, scale: 1, visible: true, occluders: [] };
+    expect(() =>
+      criarEnvioRetanguloPalco(() => {
+        throw new Error('comando ausente');
+      })(rect),
+    ).not.toThrow();
+    const rejeita = vi.fn(async () => {
+      throw new Error('janela fechando');
+    });
+    criarEnvioRetanguloPalco(rejeita)(rect);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(rejeita).toHaveBeenCalledTimes(1);
+    // Fora do Tauri o enviador padrão (`enviarViewportRect`) é no-op silencioso.
+    expect(() => criarEnvioRetanguloPalco()(rect)).not.toThrow();
   });
 });

@@ -124,8 +124,9 @@ export function DicasRender({ tabela, abertoInicial = false }: DicasRenderProps)
     if (devolverFoco) botaoRef.current?.focus();
   };
 
+  // r12/FP-09: o cartão de dicas abre sobre a área — oclusor interino (`data-sobre-render`).
   return (
-    <div className="rv-dicas" ref={raizRef}>
+    <div className="rv-dicas" data-sobre-render="" ref={raizRef}>
       <button
         ref={botaoRef}
         type="button"

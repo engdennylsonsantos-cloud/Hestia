@@ -1,0 +1,70 @@
+/* Barra do palco da prévia nativa (r12 — FP-08). O palco nativo empilha a área reservada e a barra
+   em coluna: os botões e indicadores ficam ABAIXO do retângulo que a janela filha cobre, nunca
+   sobre a imagem. Só classes `bpn-*` (sem CSS inline, UI §1.6). */
+
+.rv-stage[data-render-nativo='true'] {
+  flex-direction: column;
+}
+
+.bpn-barra {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+  background: #10141a;
+  color: #f4f7fa;
+  font: 11px/1.35 var(--font-mono);
+  user-select: none;
+}
+
+.bpn-estado {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  opacity: 0.9;
+}
+
+.bpn-acoes {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Alvo mínimo 32×32 px (UI §6.5); 44×44 no toque — os mesmos alvos do HUD. */
+.bpn-btn {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: var(--r);
+  background: rgb(16 20 26 / 86%);
+  color: #f4f7fa;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .bpn-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+.bpn-btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 20%);
+}
+
+.bpn-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.bpn-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}

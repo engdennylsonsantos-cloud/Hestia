@@ -46,8 +46,10 @@ export function RenderPrepareOverlay({ step }: RenderPrepareOverlayProps): React
   const { t } = useT();
   const etapas = etapasVisuaisDoPreparo(step);
   return (
+    // r12/FP-09: sobreposição plena da área — oclusor interino (marcador `data-sobre-render`).
     <div
       className="rv-prepare-overlay"
+      data-sobre-render=""
       role="status"
       aria-live="polite"
       aria-busy="true"

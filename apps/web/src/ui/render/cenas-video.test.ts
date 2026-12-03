@@ -154,6 +154,8 @@ describe('G-video UI — CenasLista, VideoStrip e CaptureProgressBar', () => {
       }),
     );
     expect(html).toContain('data-testid="scenes-strip"');
+    // r12/FP-09: a faixa de cenas toca a base da área nativa — marcada como oclusor.
+    expect(html).toContain('class="rv-cenas-strip" data-sobre-render=""');
     expect(html).toContain('data:image/webp;base64,UklGRg==');
     expect(html).toContain('Ctrl+1');
     expect(html).toContain('id="rv-cenas-add"');

@@ -28,6 +28,8 @@ describe('W35a — faixa de progresso da captura', () => {
     const html = markup(captura());
     expect(html).toContain('Amostras: 3 / 100');
     expect(html).toContain('Decorrido: 0:07');
+    // r12/FP-09: a faixa fica sobre a área de render — marcada como oclusor interino.
+    expect(html).toContain('class="rv-capture" data-sobre-render=""');
     expect(html).toContain('Estimado: 1:05');
     expect(html).toContain('>Cancelar<');
     expect(html).toContain('Parar e salvar');

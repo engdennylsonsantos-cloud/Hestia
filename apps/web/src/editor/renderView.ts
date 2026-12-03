@@ -3,6 +3,7 @@ import type { PreviewChannel } from '@hestia/plugin-api';
 import type { AlvoMaterialElemento } from '@hestia/model';
 import type { RenderNavMode, RenderPrepareStep } from '../render/session/types.ts';
 import type { MetadadosCaptura } from '../render/captura/metadados.ts';
+import type { EstadoRenderNativo, StatsRenderNativo } from '../render/nativo/eventosNativos.ts';
 import { t, useI18n } from './i18n.ts';
 import type { OpenView } from './openViews.ts';
 import type { ViewKind } from './state.ts';
@@ -113,6 +114,18 @@ export interface RenderViewCaptureState {
 
 export type RenderScenesStripMode = 'scenes' | 'video';
 
+/**
+ * Espelho transitório dos eventos da prévia nativa (r12/FP-05): o palco escreve o último
+ * `render:state`/`render:stats` validados aqui, e área/HUD/barra leem o estado real. Não persiste:
+ * `renderViewSessao.ts` não conhece este campo — um F5 volta a `null` até o host falar de novo.
+ */
+export interface RenderViewNativoState {
+  /** Último `render:state` validado; `null` antes do primeiro evento. */
+  estado: EstadoRenderNativo | null;
+  /** Último `render:stats` validado; `null` antes do primeiro evento. */
+  stats: StatsRenderNativo | null;
+}
+
 export interface RenderViewShellState {
   /** Modo galeria (tela cheia dentro da view; W10c em `ui/render/galeria/`). Abrir pausa a prévia. */
   gallery: boolean;
@@ -141,6 +154,8 @@ export interface RenderViewShellState {
   capture: RenderViewCaptureState | null;
   /** Contagem de elementos do snapshot (null enquanto não houver snapshot). */
   elements: number | null;
+  /** Espelho transitório de `render:state`/`render:stats` (r12/FP-05; nunca vai à sessão salva). */
+  nativo: RenderViewNativoState;
   capacidades: RenderViewCapacidades;
   panel: RenderViewPanelState;
   panelSession: RenderViewSessionState;
@@ -244,6 +259,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   captureError: null,
   capture: null,
   elements: null,
+  nativo: { estado: null, stats: null },
   capacidades: capacidadesPadrao(),
   panel: { advanced: false, activeTab: readActivePanelTab(), openSections: ['quality', 'output'], width: LARGURA_PADRAO },
   panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
@@ -251,6 +267,19 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   definir: (patch) => set(patch),
   registrarAcoes: (actions) => set({ actions }),
 }));
+
+/**
+ * r12/FP-05: espelha um pedaço do estado da prévia nativa (`render:state`/`render:stats`). Transitório
+ * por contrato: `renderViewSessao.ts` não grava `nativo`, e `limparNativo` zera na troca de modo.
+ */
+export function definirNativo(patch: Partial<RenderViewNativoState>): void {
+  useRenderView.setState((cur) => ({ nativo: { ...cur.nativo, ...patch } }));
+}
+
+/** r12/FP-05: esquece o espelho nativo (opção desligada, desmonte da ponte, sessão encerrada). */
+export function limparNativo(): void {
+  useRenderView.setState({ nativo: { estado: null, stats: null } });
+}
 
 /** G-video: recolhe/expande a faixa inferior de cenas/vídeo (estado lembrado na sessão). */
 export function alternarFaixaCenasRender(forceOpen?: boolean): void {

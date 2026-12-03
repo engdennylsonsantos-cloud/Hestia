@@ -96,8 +96,10 @@ export const CameraPathOverlay = memo(function CameraPathOverlay({
   };
 
   return (
+    // r12/FP-09: o desenho do caminho cobre a área — oclusor interino (marcador `data-sobre-render`).
     <svg
       className="rv-cam-path-overlay"
+      data-sobre-render=""
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
       aria-label={t('rv_video_camera_path')}

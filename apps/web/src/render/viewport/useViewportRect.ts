@@ -9,7 +9,9 @@
  * documento está oculto (o hook escuta `visibilitychange` do documento). Cada campo vai ao
  * renderizador; `occluders` são os retângulos (recortados à área) dos elementos HTML POR CIMA dela
  * (menus, listas suspensas, diálogos), coletados pelo `data-sobre-render` e pelos portais comuns do
- * kit — é o que o compositor nativo usa para não desenhar sob a interface.
+ * kit — é o que o compositor nativo usa para não desenhar sob a interface. Ao parar (desmonte, troca
+ * de elemento), o observador emite mais um retângulo com `visible:false` quando houve envio anterior
+ * visível: é como o host aposenta a superfície reservada (r12/FP-05).
  *
  * O núcleo é `iniciarObservadorRetangulo`, desacoplado do React e do navegador pelo
  * `AmbienteViewportRect` injetável: os testes rodam em ambiente `node` (sem jsdom no repositório,
@@ -73,7 +75,10 @@ export function recortearArea(area: AreaRect, r: RectOcluder): RectOcluder | nul
 
 /** Alça de um observador devolvida por `iniciarObservadorRetangulo`. */
 export interface ObservadorRetangulo {
-  /** Desconecta ResizeObserver, listeners da janela e o quadro pendente. Idempotente. */
+  /**
+   * Desconecta ResizeObserver, listeners da janela e o quadro pendente. Idempotente. Se houve envio
+   * visível, emite antes de limpar `{...ultimo, visible:false}` — uma única vez (r12/FP-05).
+   */
   parar(): void;
 }
 
@@ -293,6 +298,10 @@ export function iniciarObservadorRetangulo(
         ambiente.desfazerQuadro(alca);
         alca = null;
       }
+      // r12/FP-05: parar (desmonte/troca de elemento) faz a área sumir — se o último retângulo
+      // enviado estava visível, sai mais um com `visible:false` para o host aposentar a superfície.
+      // Já invisível não há nada novo a dizer; o `parado` acima garante "uma única vez".
+      if (ultimo && ultimo.visible) aoMudar({ ...ultimo, visible: false });
       for (const limpar of limpezas) limpar();
       limpezas.length = 0;
     },

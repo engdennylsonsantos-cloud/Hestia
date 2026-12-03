@@ -1134,6 +1134,10 @@ pub struct AtmosphereLink {
     pipeline_cache: Option<wgpu::PipelineCache>,
     /// W41: fade de entrada das nuvens quando a primeira geração do cache fecha.
     cloud_open_fade: CloudOpenFade,
+    /// F6: quando verdadeiro, câmera está parada refinando; congela tempo das nuvens vivas e para
+    /// o traço após preencher todos os 16/16 blocos na resolução atual.
+    idle_refining: bool,
+    live_idle_frames: u32,
     /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
     /// depois de o 1º quadro sem nuvens já ter sido submetido/publicado).
     preview_frames: u32,
@@ -1418,8 +1422,19 @@ impl AtmosphereLink {
             cloud_gpu_job: None,
             pipeline_cache: pipeline_cache.cloned(),
             cloud_open_fade: CloudOpenFade::default(),
+            idle_refining: false,
+            live_idle_frames: 0,
             preview_frames: 0,
         })
+    }
+
+    /// F6: informa se a prévia está em refino estacionário (`idle_refining = true`) para congelar
+    /// a deriva das nuvens vivas e amortizar `encode_live` após completar os 16 sub-texels.
+    pub fn set_idle_refining(&mut self, active: bool) {
+        if !active {
+            self.live_idle_frames = 0;
+        }
+        self.idle_refining = active;
     }
 
     /// Bytes de GPU alocados por esta ligação (céu bruto, nuvens, névoa e cópia do HDR).
@@ -1800,7 +1815,14 @@ impl AtmosphereLink {
         let mut cloud_layer_m = 1.0_f32;
         let mut cloud_light_scale = 1.0_f32;
         let mut cloud_live = [1.0_f32, 0.0, 1.0, 0.0];
-        let (wall_seconds, dt_s) = if still { (0.0, 0.0) } else { self.advance_preview_clock() };
+        let (wall_seconds, dt_s) = if still {
+            (0.0, 0.0)
+        } else if self.idle_refining {
+            self.last_wall = Some(std::time::Instant::now());
+            (self.preview_wall_seconds, 0.0)
+        } else {
+            self.advance_preview_clock()
+        };
         let camera_moving = !still && camera_has_moved(self.last_camera_pos, camera_pos, self.last_inv_view_proj, inv_view_proj);
         if !still {
             self.last_camera_pos = Some(camera_pos);
@@ -1880,41 +1902,47 @@ impl AtmosphereLink {
                     let layer = params.base_height + 0.5 * params.thickness;
                     let prev = self.live_clouds.filter(|prev| !recreated && prev.sig == sig);
                     let reset = prev.is_none();
-                    let wind_delta = prev.map_or([0.0, 0.0], |prev| [current[0] - prev.wind[0], current[1] - prev.wind[1]]);
-                    let frame_index = self.live_clouds.map_or(0, |prev| prev.frame.wrapping_add(1));
-                    let live_frame = LiveCloudsUniform {
-                        inv_view_proj,
-                        prev_view_proj: prev.map_or(view_proj, |prev| prev.view_proj),
-                        camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
-                        prev_camera_pos: prev.map_or([camera_pos[0], camera_pos[1], camera_pos[2], 1.0], |prev| {
-                            [prev.camera[0], prev.camera[1], prev.camera[2], 1.0]
-                        }),
-                        wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
-                        params: [frame_index, 0, 0, if fast { 4 } else { 16 }],
-                    };
-                    let perfil_encode_live = std::time::Instant::now();
-                    clouds.encode_live(queue, encoder, &frame, &live_frame);
-                    {
-                        let ms = perfil_encode_live.elapsed().as_secs_f64() * 1e3;
-                        if ms > 50.0 {
-                            perfil_log(&format!("encode_sky: encode_live {ms:.1} ms"));
+                    let skip_idle_live = self.idle_refining && !reset && self.live_idle_frames >= 16;
+                    if !skip_idle_live {
+                        let wind_delta = prev.map_or([0.0, 0.0], |prev| [current[0] - prev.wind[0], current[1] - prev.wind[1]]);
+                        let frame_index = self.live_clouds.map_or(0, |prev| prev.frame.wrapping_add(1));
+                        let live_frame = LiveCloudsUniform {
+                            inv_view_proj,
+                            prev_view_proj: prev.map_or(view_proj, |prev| prev.view_proj),
+                            camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+                            prev_camera_pos: prev.map_or([camera_pos[0], camera_pos[1], camera_pos[2], 1.0], |prev| {
+                                [prev.camera[0], prev.camera[1], prev.camera[2], 1.0]
+                            }),
+                            wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
+                            params: [frame_index, 0, 0, if fast { 4 } else { 16 }],
+                        };
+                        let perfil_encode_live = std::time::Instant::now();
+                        clouds.encode_live(queue, encoder, &frame, &live_frame);
+                        {
+                            let ms = perfil_encode_live.elapsed().as_secs_f64() * 1e3;
+                            if ms > 50.0 {
+                                perfil_log(&format!("encode_sky: encode_live {ms:.1} ms"));
+                            }
+                        }
+                        let perfil_shadow_live = std::time::Instant::now();
+                        clouds.encode_shadow_live(queue, encoder, &frame, CLOUD_LIVE_SHADOW_BLOCKS);
+                        {
+                            let ms = perfil_shadow_live.elapsed().as_secs_f64() * 1e3;
+                            if ms > 50.0 {
+                                perfil_log(&format!("encode_sky: shadow_live {ms:.1} ms"));
+                            }
+                        }
+                        self.live_clouds = Some(LiveCloudState {
+                            sig,
+                            wind: current,
+                            view_proj,
+                            camera: camera_pos,
+                            frame: frame_index,
+                        });
+                        if self.idle_refining {
+                            self.live_idle_frames = if reset { 1 } else { self.live_idle_frames.saturating_add(1) };
                         }
                     }
-                    let perfil_shadow_live = std::time::Instant::now();
-                    clouds.encode_shadow_live(queue, encoder, &frame, CLOUD_LIVE_SHADOW_BLOCKS);
-                    {
-                        let ms = perfil_shadow_live.elapsed().as_secs_f64() * 1e3;
-                        if ms > 50.0 {
-                            perfil_log(&format!("encode_sky: shadow_live {ms:.1} ms"));
-                        }
-                    }
-                    self.live_clouds = Some(LiveCloudState {
-                        sig,
-                        wind: current,
-                        view_proj,
-                        camera: camera_pos,
-                        frame: frame_index,
-                    });
                     cloud_layer_m = layer;
                     self.last_preview_cloud = Some(CloudPreviewSnapshot {
                         project_seconds: project_s,

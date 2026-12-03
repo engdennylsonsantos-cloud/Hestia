@@ -50,6 +50,9 @@ pub const REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS: u32 = 12;
 // fonte: ficha G-repouso — taps de filtro do PCSS no estágio 2.
 pub const REFINO_PCSS_ESTAGIO_2_FILTER_TAPS: u32 = 16;
 
+/// Taps de blocker de PCSS sob pressão (`economia_refino >= 1`): 4+8 taps acumulados pelo TAA.
+// fonte: frente F6 — reduz custo de `fs_direct` a 1080p mantendo penumbra suave em 256 quadros.
+pub const REFINO_PCSS_PROGRESSIVO_ECONOMIA_BLOCKER_TAPS: u32 = 4;
 /// Taps base de PCSS durante o refino progressivo em repouso (rotação temporal pelo R2 acumula a penumbra).
 // fonte: frente F6 — 8+8 taps em cada quadro convergem por acumulação sem estourar 16 ms.
 pub const REFINO_PCSS_PROGRESSIVO_TAPS: u32 = 8;
@@ -57,14 +60,14 @@ pub const REFINO_PCSS_PROGRESSIVO_TAPS: u32 = 8;
 // fonte: frente F6 — mistura 50 % interativo + 50 % 1ª amostra cheia evita qualquer piora no 1º quadro.
 pub const REFINO_QUADRO0_ALPHA: f32 = 0.5;
 /// Orçamento DDGI por quadro no nível 0 de economia do refino (sondas, raios/sonda).
-// fonte: frente F6 — fatia 10× mais leve que `256×128` para manter quadro <= 16 ms.
-pub const REFINO_DDGI_BUDGET_NIVEL_0: (u32, u32) = (64, 48);
+// fonte: frente F6 — 256×128 fecha as 8 passadas da captura em 64 quadros e depois trava em 0 ms.
+pub const REFINO_DDGI_BUDGET_NIVEL_0: (u32, u32) = (256, 128);
 /// Orçamento DDGI por quadro no nível 1 de economia do refino.
-// fonte: frente F6 — redução adaptativa sob carga acima do alvo de 16 ms.
-pub const REFINO_DDGI_BUDGET_NIVEL_1: (u32, u32) = (32, 32);
+// fonte: frente F6 — 128×96 fecha as 8 passadas em 128 quadros (~1,8 ms/quadro) antes de travar em 0 ms.
+pub const REFINO_DDGI_BUDGET_NIVEL_1: (u32, u32) = (128, 96);
 /// Orçamento DDGI por quadro no nível 2 de economia do refino.
-// fonte: frente F6 — piso leve de DDGI para cenas pesadas a 1080p.
-pub const REFINO_DDGI_BUDGET_NIVEL_2: (u32, u32) = (16, 24);
+// fonte: frente F6 — 128×64 fecha as 8 passadas em 128 quadros (~1,3 ms/quadro) e trava em 0 ms.
+pub const REFINO_DDGI_BUDGET_NIVEL_2: (u32, u32) = (128, 64);
 /// Nível máximo de economia dinâmica durante o refino progressivo em repouso.
 // fonte: frente F6 — níveis 0..=2 mantêm resolução cheia sem limpar o histórico TAA.
 pub const REFINO_ECONOMIA_MAX: u8 = 2;
@@ -344,7 +347,12 @@ impl PlanoRepouso {
         let limpar_acumulacao = use_path_tracer && quadros_no_estagio == 0;
         let alpha = peso_acumulacao_progressivo(quadros_no_estagio, limite, !use_path_tracer);
         let escala_max_pct = ((config.orcamento.escala_max * 100.0).round() as u32).clamp(50, 100);
-        let ssr_downscale = Some(if econ == 0 { 2 } else { 4 });
+        let ssr_downscale = Some(match econ {
+            0 => 1,
+            1 => 2,
+            _ => 4,
+        });
+        let ssr_cheio = econ == 0;
         let volumetric_downscale = Some(if econ == 0 {
             render_raster::volumetric::VOLUMETRIC_DOWNSCALE.max(2)
         } else {
@@ -361,34 +369,40 @@ impl PlanoRepouso {
             _ => config.orcamento.sombras_res.min(1_024),
         });
         let ssr_habilitado = Some(config.orcamento.ssr);
+        let pcss_blocker = if econ >= 1 {
+            REFINO_PCSS_PROGRESSIVO_ECONOMIA_BLOCKER_TAPS
+        } else {
+            REFINO_PCSS_PROGRESSIVO_TAPS
+        };
+        let pcss_filter = REFINO_PCSS_PROGRESSIVO_TAPS;
         let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, ddgi_boost_tier, ao_boost_tier) =
             match estagio {
                 EstagioRepouso::Movendo => unreachable!(),
-                EstagioRepouso::ResolucaoCheia => (None, false, REFINO_PCSS_PROGRESSIVO_TAPS, REFINO_PCSS_PROGRESSIVO_TAPS, false, None, None),
+                EstagioRepouso::ResolucaoCheia => (None, false, pcss_blocker, pcss_filter, false, None, None),
                 EstagioRepouso::RefinoMedio => (
                     None,
                     false,
-                    REFINO_PCSS_PROGRESSIVO_TAPS,
-                    REFINO_PCSS_PROGRESSIVO_TAPS,
-                    false,
+                    pcss_blocker,
+                    pcss_filter,
+                    ssr_cheio,
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
                 EstagioRepouso::RefinoAlto => (
                     Some(Tier::High),
                     false,
-                    REFINO_PCSS_PROGRESSIVO_TAPS,
-                    REFINO_PCSS_PROGRESSIVO_TAPS,
-                    false,
+                    pcss_blocker,
+                    pcss_filter,
+                    ssr_cheio,
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
                 EstagioRepouso::RefinoCaptura | EstagioRepouso::PathTracing => (
                     Some(Tier::Capture),
                     true,
-                    REFINO_PCSS_PROGRESSIVO_TAPS,
-                    REFINO_PCSS_PROGRESSIVO_TAPS,
-                    false,
+                    pcss_blocker,
+                    pcss_filter,
+                    ssr_cheio,
                     None,
                     None,
                 ),
@@ -685,8 +699,8 @@ mod tests {
         assert!(a1.plano.congelar_exposicao);
         assert!(a1.plano.acumulando);
         assert!(!a1.plano.limpar_acumulacao, "1º quadro preserva histórico TAA aquecido");
-        assert!(!a1.plano.ssr_full_res, "SSR em meia resolução mantém quadro leve");
-        assert_eq!(a1.plano.ssr_downscale, Some(2));
+        assert!(a1.plano.ssr_full_res, "SSR em resolução cheia quando econ=0 garante paridade");
+        assert_eq!(a1.plano.ssr_downscale, Some(1));
         assert_eq!(a1.plano.volumetric_downscale, Some(render_raster::volumetric::VOLUMETRIC_DOWNSCALE));
         assert_eq!(a1.plano.pcss_blocker_min, REFINO_PCSS_PROGRESSIVO_TAPS);
         assert_eq!(a1.plano.ddgi_budget, Some(REFINO_DDGI_BUDGET_NIVEL_0));
@@ -787,7 +801,10 @@ mod tests {
         assert_eq!(r.economia_refino(), 1);
         let q1 = r.observar(332, false, &cfg);
         assert_eq!(q1.plano.ddgi_budget, Some(REFINO_DDGI_BUDGET_NIVEL_1));
-        assert_eq!(q1.plano.ssr_downscale, Some(4));
+        assert_eq!(q1.plano.pcss_blocker_min, REFINO_PCSS_PROGRESSIVO_ECONOMIA_BLOCKER_TAPS);
+        assert_eq!(q1.plano.pcss_filter_min, REFINO_PCSS_PROGRESSIVO_TAPS);
+        assert_eq!(q1.plano.ssr_downscale, Some(2));
+        assert!(!q1.plano.ssr_full_res);
         assert!(!q1.plano.limpar_acumulacao);
         assert_eq!(r.amostras_acumuladas(), 1);
 

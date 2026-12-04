@@ -82,6 +82,7 @@ pub struct HelloConfig {
     pub preview: PreviewChannel,
     pub shm: Option<ShmBlock>,
     pub texture: Option<TextureBlock>,
+    pub machine: Option<render_protocol::MachineInfo>,
 }
 
 impl HelloConfig {
@@ -102,6 +103,7 @@ impl HelloConfig {
                 cache: "id+hash".to_owned(),
                 downscale: TextureDownscale::Reject,
             }),
+            machine: None,
         }
     }
 }
@@ -195,6 +197,7 @@ pub fn build_hello(config: &HelloConfig, nonce: &str, auth_required: bool, resum
             shm: config.shm.clone(),
             preview: config.preview,
             gpu: None,
+            machine: config.machine.clone(),
         }),
     }
 }

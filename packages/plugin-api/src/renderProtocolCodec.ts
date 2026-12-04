@@ -27,6 +27,7 @@ import {
   type RenderHelloMsg,
   type RenderMaterialPreviewMsg,
   type RenderMaterialPreviewResultMsg,
+  type RenderPerfSetMsg,
   type RenderPickMsg,
   type RenderPickResultMsg,
   type RenderSettingsSetMsg,
@@ -55,7 +56,7 @@ const isInt = (x: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): x is number 
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type RenderMessage =
-  | RenderHelloMsg | RenderWelcomeMsg | RenderCameraUpdateMsg | RenderSettingsSetMsg
+  | RenderHelloMsg | RenderWelcomeMsg | RenderCameraUpdateMsg | RenderSettingsSetMsg | RenderPerfSetMsg
   | SceneMaterialsUpdateMsg | RenderPickMsg | RenderPickResultMsg
   | RenderMaterialPreviewMsg | RenderMaterialPreviewResultMsg
   | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg | RenderJobStopMsg
@@ -66,7 +67,7 @@ export type RenderMessage =
 /** Tipos aceitos: o mesmo conjunto de `MessageKind` no Rust (panorama é F5). */
 export const RENDER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'hello', 'welcome', 'scene.snapshot', 'scene.delta', 'scene.resync', 'scene.materials.update', 'camera.update',
-  'render.settings.set', 'render.still.request', 'render.video.request',
+  'render.settings.set', 'render.perf.set', 'render.still.request', 'render.video.request',
   'render.cancel', 'render.job.stop', 'render.job.pause', 'render.job.resume',
   'render.pick', 'render.pick.result', 'render.materialPreview', 'render.materialPreview.result',
   'viewport.rect', 'render.state', 'render.stats',
@@ -119,10 +120,13 @@ export function findRenderImagePayload(value: unknown, path = '$', depth = 0, al
  * `null` continua erro nos dois lados.
  */
 const NULLABLE_OPTIONALS: Record<string, readonly string[]> = {
-  hello: ['auth', 'resume', 'render', 'render.texture', 'render.web', 'render.shm', 'render.gpu'],
+  hello: ['auth', 'resume', 'render', 'render.texture', 'render.web', 'render.shm', 'render.gpu', 'render.machine'],
   welcome: ['render'],
   'scene.snapshot': ['blobs'],
   'scene.delta': ['blobs', 'delta'],
+  'render.stats': ['level', 'economy'],
+  'render.settings.set': ['settings.quality.machineLevel'],
+  'render.perf.set': ['level', 'minScalePct'],
   'render.still.request': ['cameraRev', 'settingsRev', 'settingsHash', 'output.dir'],
   'render.job.accepted': ['estimatedMs'],
   'render.job.progress': [

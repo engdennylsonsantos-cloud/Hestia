@@ -1211,6 +1211,10 @@ pub struct Quality {
     /// quando o componente opcional estiver instalado (fallback silencioso se ausente).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_denoise: Option<bool>,
+    /// Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30);
+    /// ausente = `auto` e preserva o `settingsHash` existente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_level: Option<crate::niveis::EscolhaNivelMaquina>,
 }
 
 impl Default for Quality {
@@ -1229,6 +1233,7 @@ impl Default for Quality {
             moving_render_scale: None,
             sharpness: None,
             ai_denoise: None,
+            machine_level: None,
         }
     }
 }
@@ -1313,6 +1318,15 @@ impl Quality {
     #[must_use]
     pub fn ai_denoise_enabled(&self) -> bool {
         self.ai_denoise.unwrap_or(true)
+    }
+
+    /// Escolha manual do nível da máquina (`auto` quando ausente no fio/settings, FP-30).
+    #[must_use]
+    pub const fn machine_level_choice(&self) -> crate::niveis::EscolhaNivelMaquina {
+        match self.machine_level {
+            Some(choice) => choice,
+            None => crate::niveis::EscolhaNivelMaquina::Auto,
+        }
     }
 }
 

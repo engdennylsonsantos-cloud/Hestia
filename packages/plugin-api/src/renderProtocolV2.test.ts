@@ -98,10 +98,16 @@ describe('R01/C — render.state e render.stats', () => {
   });
 
   it('valida estatísticas com gpuMs numérico ou null', () => {
-    expect(validateRenderStats({ fps: 59.94, frameMs: 16.7, gpuMs: 9.5, renderScale: 0.67, width: 1280, height: 720 })).toEqual([]);
+    expect(validateRenderStats({ fps: 59.94, frameMs: 16.7, gpuMs: 9.5, renderScale: 0.67, width: 1280, height: 720, level: 'alto', economy: 2 })).toEqual([]);
     expect(validateRenderStats({ fps: 30, frameMs: 33.3, gpuMs: null, renderScale: 0.5, width: 640, height: 360 })).toEqual([]);
     expect(validateRenderStats({ fps: -1, frameMs: 1, gpuMs: null, renderScale: 1, width: 1, height: 1 }).map((i) => i.field)).toEqual([
       'render.stats.fps',
+    ]);
+    expect(validateRenderStats({ fps: 60, frameMs: 16, gpuMs: null, renderScale: 1, width: 10, height: 10, economy: 4 }).map((i) => i.field)).toEqual([
+      'render.stats.economy',
+    ]);
+    expect(validateRenderStats({ fps: 60, frameMs: 16, gpuMs: null, renderScale: 1, width: 10, height: 10, level: 'ultra' }).map((i) => i.field)).toEqual([
+      'render.stats.level',
     ]);
   });
 
@@ -109,7 +115,10 @@ describe('R01/C — render.state e render.stats', () => {
     const state = { t: 'render.state', seq: 6, mode: 'converged', samples: 256, targetSamples: 256 };
     expect(JSON.parse(encodeRenderFrame(decodeOk(JSON.stringify(state))))).toEqual(state);
 
-    const stats = { t: 'render.stats', seq: 7, fps: 59.94, frameMs: 16.7, gpuMs: null, renderScale: 0.67, width: 1280, height: 720 };
+    const stats = { t: 'render.stats', seq: 7, fps: 59.94, frameMs: 16.7, gpuMs: null, renderScale: 0.67, width: 1280, height: 720, level: 'alto', economy: 1 };
     expect(JSON.parse(encodeRenderFrame(decodeOk(JSON.stringify(stats))))).toEqual(stats);
+
+    const perf = { t: 'render.perf.set', seq: 8, level: 'basico', minScalePct: 60 };
+    expect(JSON.parse(encodeRenderFrame(decodeOk(JSON.stringify(perf))))).toEqual(perf);
   });
 });

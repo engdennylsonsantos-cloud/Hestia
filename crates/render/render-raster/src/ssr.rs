@@ -833,7 +833,13 @@ impl SsrPass {
         self.ensure_targets(device, targets, params.downscale);
         let t = self.targets.as_ref().expect("alvos SSR criados acima");
 
-        let max_steps = if params.full_res { SSR_MAX_STEPS_CAPTURE } else { SSR_MAX_STEPS_PREVIEW };
+        let max_steps = if params.full_res {
+            SSR_MAX_STEPS_CAPTURE
+        } else if params.camera_moving {
+            (SSR_MAX_STEPS_PREVIEW / 2).max(8)
+        } else {
+            SSR_MAX_STEPS_PREVIEW
+        };
         let temporal_alpha = if params.full_res || params.reset_history {
             0.0
         } else if params.camera_moving {
@@ -885,7 +891,7 @@ impl SsrPass {
                 depth_or_array_layers: 1,
             },
         );
-        let run_atrous = !params.full_res && self.spatial_denoise_enabled;
+        let run_atrous = !params.full_res && !params.camera_moving && self.spatial_denoise_enabled;
         {
             let mut cpass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("ssr.color_and_hiz"),

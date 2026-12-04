@@ -73,6 +73,28 @@ pub fn fsr_easu_con(
     }
 }
 
+/// Converte `(enabled, strength)` do painel (`quality.sharpness`, `0..=1`) em stops RCAS
+/// (`0.0 = nitidez máxima`, `2.0 = mínima`). Devolve `None` quando desligado ou `<= 0` para
+/// permitir pular o passe RCAS.
+#[must_use]
+pub fn fsr1_rcas_stops_from_sharpness(enabled: bool, strength: f32) -> Option<f32> {
+    if !enabled || !strength.is_finite() || strength <= 0.0 {
+        return None;
+    }
+    let clamped = strength.clamp(0.0, 1.0);
+    Some((FSR1_SHARPNESS_MAX * (1.0 - clamped)).clamp(FSR1_SHARPNESS_MIN, FSR1_SHARPNESS_MAX))
+}
+
+/// Converte `(enabled, strength)` (`0..=1`) para força escalar `[0..=1]` usada no RCAS em linha
+/// durante upscale temporal/HDR (`tonemap`/`taa`). `0.0` desliga o afiamento.
+#[must_use]
+pub fn upscale_rcas_strength_from_sharpness(enabled: bool, strength: f32) -> f32 {
+    if !enabled || !strength.is_finite() || strength <= 0.0 {
+        return 0.0;
+    }
+    strength.clamp(0.0, 1.0)
+}
+
 /// Porte direto de `FsrRcasCon`: `con = exp2(-nitidez)` com a nitidez presa a `0..=2` stops.
 ///
 /// Nitidez 0 aplica a força máxima do CAS e 2 a mínima (convenção do FSR 1.0). Um valor não
@@ -251,6 +273,22 @@ impl Fsr1 {
         tamanho_saida: (u32, u32),
         nitidez: f32,
     ) {
+        self.encode_with_sharpness(encoder, device, entrada, tamanho_entrada, saida, tamanho_saida, Some(nitidez));
+    }
+
+    /// Variante de [`Self::encode`] em que `nitidez_stops = None` executa **apenas** o passe EASU
+    /// direto na view `saida` (sem alocar intermediária nem rodar o RCAS).
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_with_sharpness(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        device: &wgpu::Device,
+        entrada: &wgpu::TextureView,
+        tamanho_entrada: (u32, u32),
+        saida: &wgpu::TextureView,
+        tamanho_saida: (u32, u32),
+        nitidez_stops: Option<f32>,
+    ) {
         let (input_width, input_height) = tamanho_entrada;
         let (output_width, output_height) = tamanho_saida;
         assert!(input_width > 0 && input_height > 0, "fsr1: entrada vazia");
@@ -264,9 +302,64 @@ impl Fsr1 {
             output_width as f32,
             output_height as f32,
         );
-        let rcas_con = fsr_rcas_con(nitidez);
 
         let mut cache = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let easu_buffer = match &cache.easu_uniform {
+            Some((cached, buffer)) if *cached == con => buffer.clone(),
+            _ => {
+                let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("hestia.fsr1.easu.con"),
+                    contents: bytemuck::bytes_of(&con),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
+                cache.easu_uniform = Some((con, buffer.clone()));
+                buffer
+            }
+        };
+
+        let easu_group0 = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.fsr1.easu.con.bind"),
+            layout: &self.easu_uniform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: easu_buffer.as_entire_binding(),
+            }],
+        });
+        let easu_group1 = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.fsr1.easu.texture.bind"),
+            layout: &self.texture_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(entrada),
+            }],
+        });
+
+        let Some(nitidez) = nitidez_stops else {
+            drop(cache);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("fsr1.easu"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: saida,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.easu_pipeline);
+            pass.set_bind_group(0, &easu_group0, &[]);
+            pass.set_bind_group(1, &easu_group1, &[]);
+            pass.draw(0..3, 0..1);
+            return;
+        };
+
+        let rcas_con = fsr_rcas_con(nitidez);
         let recreate = match &cache.intermediate {
             Some(intermediate) => intermediate.width != output_width || intermediate.height != output_height || intermediate.format != self.format,
             None => true,
@@ -300,20 +393,6 @@ impl Fsr1 {
             .as_ref()
             .map(|intermediate| intermediate.view.clone())
             .expect("fsr1: intermediária criada");
-
-        // Os uniforms só dependem dos tamanhos e da nitidez: recria o buffer apenas quando mudam.
-        let easu_buffer = match &cache.easu_uniform {
-            Some((cached, buffer)) if *cached == con => buffer.clone(),
-            _ => {
-                let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("hestia.fsr1.easu.con"),
-                    contents: bytemuck::bytes_of(&con),
-                    usage: wgpu::BufferUsages::UNIFORM,
-                });
-                cache.easu_uniform = Some((con, buffer.clone()));
-                buffer
-            }
-        };
         let rcas_uniform = FsrRcasCon {
             con: [rcas_con, 0.0, 0.0, 0.0],
         };
@@ -331,22 +410,6 @@ impl Fsr1 {
         };
         drop(cache);
 
-        let easu_group0 = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.fsr1.easu.con.bind"),
-            layout: &self.easu_uniform_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: easu_buffer.as_entire_binding(),
-            }],
-        });
-        let easu_group1 = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.fsr1.easu.texture.bind"),
-            layout: &self.texture_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(entrada),
-            }],
-        });
         let rcas_group0 = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.fsr1.rcas.con.bind"),
             layout: &self.rcas_uniform_layout,
@@ -468,6 +531,19 @@ mod tests {
         assert_eq!(fsr_rcas_con(-1.0), 1.0);
         assert_eq!(fsr_rcas_con(3.0), 0.25);
         assert!((fsr_rcas_con(f32::NAN) - 0.8705505632961241).abs() <= 1.0e-7);
+    }
+
+    #[test]
+    fn sharpness_do_painel_mapeia_para_stops_rcas_e_forca_do_upscale() {
+        assert_eq!(fsr1_rcas_stops_from_sharpness(false, 0.8), None);
+        assert_eq!(fsr1_rcas_stops_from_sharpness(true, 0.0), None);
+        assert_eq!(fsr1_rcas_stops_from_sharpness(true, f32::NAN), None);
+        assert_eq!(fsr1_rcas_stops_from_sharpness(true, 1.0), Some(0.0));
+        let mid = fsr1_rcas_stops_from_sharpness(true, 0.4).unwrap();
+        assert!((mid - 1.2).abs() < 1e-5);
+        assert_eq!(upscale_rcas_strength_from_sharpness(false, 0.7), 0.0);
+        assert_eq!(upscale_rcas_strength_from_sharpness(true, 0.0), 0.0);
+        assert_eq!(upscale_rcas_strength_from_sharpness(true, 0.75), 0.75);
     }
 
     /// Bilinear de referência para o teste de GPU (mesma convenção de centro de texel do FSR).

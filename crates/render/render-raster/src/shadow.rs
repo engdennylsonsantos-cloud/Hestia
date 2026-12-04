@@ -208,6 +208,38 @@ pub struct ShadowFrame {
     pub cascades: Vec<ShadowCascade>,
 }
 
+/// Máscara de bits das cascatas atualizadas em um quadro em movimento: sempre mantém a cascata 0
+/// (perto da câmera) e alterna uma cascata distante por quadro (`1..cascade_count`), reduzindo
+/// draws em órbita/caminhada sem desalinhamento de matriz.
+#[must_use]
+pub const fn staggered_cascade_mask(cascade_count: usize, frame_index: u64) -> u32 {
+    if cascade_count <= 1 {
+        return 1;
+    }
+    let far_count = cascade_count - 1;
+    let far_slot = 1 + ((frame_index as usize) % far_count);
+    1_u32 | (1_u32 << far_slot)
+}
+
+/// Combina as cascatas recém-renderizadas (`cascade_mask`) com as cascatas distantes preservadas do
+/// quadro anterior, garantindo que cada camada do mapa de profundidade case com sua matriz `view_proj`.
+#[must_use]
+pub fn merge_staggered_shadow_frame(fresh: &ShadowFrame, previous: &ShadowFrame, cascade_mask: u32) -> ShadowFrame {
+    let cascades = fresh
+        .cascades
+        .iter()
+        .enumerate()
+        .map(|(idx, cascade)| {
+            if idx < 32 && (cascade_mask & (1_u32 << idx)) != 0 {
+                *cascade
+            } else {
+                previous.cascades.get(idx).copied().unwrap_or(*cascade)
+            }
+        })
+        .collect();
+    ShadowFrame { cascades }
+}
+
 /// Monta as cascatas do frame. `scene_bounds` é o AABB de mundo `[min xyz, max xyz]` das malhas
 /// visíveis: o volume da luz cobre o AABB em profundidade, para pegar casters fora do frustum.
 /// `None` ⇒ só a esfera da cascata. `None` também quando o plano é inválido.
@@ -680,6 +712,24 @@ impl ShadowMap {
         entities: &[UploadedEntity],
         transparent: &[bool],
     ) -> u32 {
+        self.render_with_materials_mask(gpu, encoder, pipelines, params, frame, entities, transparent, u32::MAX)
+    }
+
+    /// Variante de [`Self::render_with_materials`] que só limpa e redesenha as cascatas cujo bit está
+    /// ligado em `cascade_mask`, mantendo o uniforme de todas as cascatas consistente com o conteúdo
+    /// preservado nas demais camadas.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_materials_mask(
+        &mut self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        pipelines: &RasterPipelines,
+        params: ShadowParams,
+        frame: Option<&ShadowFrame>,
+        entities: &[UploadedEntity],
+        transparent: &[bool],
+        cascade_mask: u32,
+    ) -> u32 {
         if !self.write_uniform(gpu, params, frame) {
             return 0;
         }
@@ -689,6 +739,9 @@ impl ShadowMap {
 
         let mut draws = 0;
         for (index, cascade) in frame.cascades.iter().enumerate() {
+            if index < 32 && (cascade_mask & (1_u32 << index)) == 0 {
+                continue;
+            }
             let pass_uniform = ShadowPassUniform::for_cascade(cascade);
             gpu.queue.write_buffer(&self.pass_uniforms[index], 0, bytemuck::bytes_of(&pass_uniform));
             let light_frustum = Frustum::from_view_projection(&Mat4::from_cols_array(flatten(cascade.view_proj)));
@@ -874,5 +927,29 @@ mod tests {
         // Um `depth_range` degenerado não vira NaN (o bias constante fica 0).
         let degenerate = ShadowCascade { depth_range: 0.0, ..cascade };
         assert_eq!(ShadowPassUniform::for_cascade(&degenerate).bias, [0.0, 1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn mascara_e_fusao_escalonada_preserva_cascata_zero_e_alterna_distantes() {
+        assert_eq!(staggered_cascade_mask(1, 0), 1);
+        assert_eq!(staggered_cascade_mask(1, 5), 1);
+        // 3 cascatas: bit 0 sempre ativo; alterna bits 1 e 2.
+        assert_eq!(staggered_cascade_mask(3, 0), 0b011);
+        assert_eq!(staggered_cascade_mask(3, 1), 0b101);
+        assert_eq!(staggered_cascade_mask(3, 2), 0b011);
+        // 4 cascatas: bit 0 sempre ativo; alterna bits 1, 2, 3.
+        assert_eq!(staggered_cascade_mask(4, 0), 0b0011);
+        assert_eq!(staggered_cascade_mask(4, 1), 0b0101);
+        assert_eq!(staggered_cascade_mask(4, 2), 0b1001);
+
+        let camera_a = camera_at(Vec3::new(0.0, -20.0, 1.5), Vec3::new(0.0, 5.0, 5.0));
+        let camera_b = camera_at(Vec3::new(4.0, -18.0, 2.0), Vec3::new(0.0, 5.0, 5.0));
+        let prev = build_shadow_frame(&camera_a, 16.0 / 9.0, [0.3, -0.4, 0.85], 1024, 3, None).expect("prev");
+        let fresh = build_shadow_frame(&camera_b, 16.0 / 9.0, [0.3, -0.4, 0.85], 1024, 3, None).expect("fresh");
+        let mask = staggered_cascade_mask(3, 0); // 0b011 -> atualiza 0 e 1, preserva 2.
+        let merged = merge_staggered_shadow_frame(&fresh, &prev, mask);
+        assert_eq!(merged.cascades[0], fresh.cascades[0]);
+        assert_eq!(merged.cascades[1], fresh.cascades[1]);
+        assert_eq!(merged.cascades[2], prev.cascades[2]);
     }
 }

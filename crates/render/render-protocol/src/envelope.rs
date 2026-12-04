@@ -17,8 +17,8 @@ use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
     CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings, RenderStateMsg,
-    RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
+    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings,
+    RenderStateMsg, RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 
@@ -47,6 +47,7 @@ pub enum MessageKind {
     SceneMaterialsUpdate,
     CameraUpdate,
     RenderSettingsSet,
+    RenderPerfSet,
     RenderStillRequest,
     RenderVideoRequest,
     RenderCancel,
@@ -83,6 +84,7 @@ impl MessageKind {
             Self::SceneMaterialsUpdate => "scene.materials.update",
             Self::CameraUpdate => "camera.update",
             Self::RenderSettingsSet => "render.settings.set",
+            Self::RenderPerfSet => "render.perf.set",
             Self::RenderStillRequest => "render.still.request",
             Self::RenderVideoRequest => "render.video.request",
             Self::RenderCancel => "render.cancel",
@@ -154,6 +156,7 @@ impl FromStr for MessageKind {
             "scene.materials.update" => Self::SceneMaterialsUpdate,
             "camera.update" => Self::CameraUpdate,
             "render.settings.set" => Self::RenderSettingsSet,
+            "render.perf.set" => Self::RenderPerfSet,
             "render.still.request" => Self::RenderStillRequest,
             "render.video.request" => Self::RenderVideoRequest,
             "render.cancel" => Self::RenderCancel,
@@ -248,6 +251,8 @@ pub enum Message {
     CameraUpdate(CameraUpdateMsg),
     #[serde(rename = "render.settings.set")]
     SettingsSet(SettingsSetMsg),
+    #[serde(rename = "render.perf.set")]
+    RenderPerfSet(RenderPerfSetMsg),
     #[serde(rename = "render.still.request")]
     StillRequest(StillRequest),
     #[serde(rename = "render.video.request")]
@@ -307,6 +312,7 @@ impl Message {
             Self::SceneMaterialsUpdate(_) => MessageKind::SceneMaterialsUpdate,
             Self::CameraUpdate(_) => MessageKind::CameraUpdate,
             Self::SettingsSet(_) => MessageKind::RenderSettingsSet,
+            Self::RenderPerfSet(_) => MessageKind::RenderPerfSet,
             Self::StillRequest(_) => MessageKind::RenderStillRequest,
             Self::VideoRequest(_) => MessageKind::RenderVideoRequest,
             Self::RenderCancel(_) => MessageKind::RenderCancel,
@@ -343,6 +349,7 @@ impl Message {
             Self::SceneMaterialsUpdate(m) => &m.envelope,
             Self::CameraUpdate(m) => &m.envelope,
             Self::SettingsSet(m) => &m.envelope,
+            Self::RenderPerfSet(m) => &m.envelope,
             Self::StillRequest(m) => &m.envelope,
             Self::VideoRequest(m) => &m.envelope,
             Self::RenderCancel(m) => &m.envelope,
@@ -379,6 +386,7 @@ impl Message {
             Self::SceneMaterialsUpdate(m) => &mut m.envelope,
             Self::CameraUpdate(m) => &mut m.envelope,
             Self::SettingsSet(m) => &mut m.envelope,
+            Self::RenderPerfSet(m) => &mut m.envelope,
             Self::StillRequest(m) => &mut m.envelope,
             Self::VideoRequest(m) => &mut m.envelope,
             Self::RenderCancel(m) => &mut m.envelope,
@@ -493,6 +501,7 @@ impl Message {
             Self::SceneMaterialsUpdate(m) => m.validate(),
             Self::CameraUpdate(m) => m.validate(),
             Self::SettingsSet(m) => m.validate(),
+            Self::RenderPerfSet(m) => m.validate(),
             Self::StillRequest(m) => m.validate(limits),
             Self::VideoRequest(m) => m.validate(limits),
             Self::RenderCancel(m) => m.validate(),

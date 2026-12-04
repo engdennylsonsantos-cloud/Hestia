@@ -19,6 +19,7 @@ use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
+pub use render_core::niveis::NivelQualidade;
 pub use render_raster::gpu::SurfaceTarget;
 use serde_json::{json, Value};
 
@@ -222,6 +223,10 @@ pub struct RenderStatsMsg {
     pub render_scale: f64,
     pub width: u32,
     pub height: u32,
+    /// Nível efetivo da máquina (`basico|medio|alto|referencia`, FP-29).
+    pub level: NivelQualidade,
+    /// Nível de economia do controlador de orçamento (`0..=3`, FP-29).
+    pub economy: u8,
 }
 
 impl RenderStatsMsg {
@@ -236,6 +241,8 @@ impl RenderStatsMsg {
                 "renderScale": self.render_scale,
                 "width": self.width,
                 "height": self.height,
+                "level": self.level,
+                "economy": self.economy,
             }),
         }
     }
@@ -252,7 +259,15 @@ pub struct StatsMeter {
 
 impl StatsMeter {
     /// Registra um quadro apresentado. Devolve as estatísticas quando a janela fecha.
-    pub fn on_present(&mut self, now_ms: u64, gpu_ms: Option<f64>, render_scale: f64, size: (u32, u32)) -> Option<RenderStatsMsg> {
+    pub fn on_present(
+        &mut self,
+        now_ms: u64,
+        gpu_ms: Option<f64>,
+        render_scale: f64,
+        size: (u32, u32),
+        level: NivelQualidade,
+        economy: u8,
+    ) -> Option<RenderStatsMsg> {
         let start = *self.window_start_ms.get_or_insert(now_ms);
         self.frames += 1;
         if let Some(ms) = gpu_ms {
@@ -271,6 +286,8 @@ impl StatsMeter {
             render_scale,
             width: size.0,
             height: size.1,
+            level,
+            economy: economy.min(crate::orcamento_quadro::MAX_NIVEL),
         };
         self.window_start_ms = Some(now_ms);
         self.frames = 0;
@@ -520,7 +537,7 @@ mod tests {
         let mut out = None;
         // 60 fps: um quadro a cada ~16,67 ms.
         for i in 0..=30_u64 {
-            if let Some(stats) = meter.on_present(i * 1_000 / 60, Some(4.0), 0.75, (1_920, 1_080)) {
+            if let Some(stats) = meter.on_present(i * 1_000 / 60, Some(4.0), 0.75, (1_920, 1_080), NivelQualidade::Alto, 2) {
                 out = Some(stats);
             }
         }
@@ -529,22 +546,30 @@ mod tests {
         assert!((stats.frame_ms - 16.7).abs() < 1.5, "frame_ms = {}", stats.frame_ms);
         assert_eq!(stats.gpu_ms, Some(4.0));
         assert_eq!((stats.width, stats.height), (1_920, 1_080));
+        assert_eq!(stats.level, NivelQualidade::Alto);
+        assert_eq!(stats.economy, 2);
         let event = stats.event();
         assert_eq!(event.name, "render.stats");
         assert_eq!(event.payload["renderScale"], 0.75);
-        // Sem tempo de GPU, o campo vai nulo.
+        assert_eq!(event.payload["level"], "alto");
+        assert_eq!(event.payload["economy"], 2);
+        // Sem tempo de GPU, o campo vai nulo; economia fora da faixa é presa em 3.
         let mut meter = StatsMeter::default();
-        let stats = (0..40_u64).find_map(|i| meter.on_present(i * 20, None, 1.0, (10, 10))).expect("fecha");
+        let stats = (0..40_u64)
+            .find_map(|i| meter.on_present(i * 20, None, 1.0, (10, 10), NivelQualidade::Referencia, 9))
+            .expect("fecha");
         assert!(stats.event().payload["gpuMs"].is_null());
+        assert_eq!(stats.event().payload["level"], "referencia");
+        assert_eq!(stats.event().payload["economy"], 3);
     }
 
     #[test]
     fn ocioso_reinicia_a_janela_sem_inflar_o_fps() {
         let mut meter = StatsMeter::default();
-        assert!(meter.on_present(0, None, 1.0, (1, 1)).is_none());
+        assert!(meter.on_present(0, None, 1.0, (1, 1), NivelQualidade::Basico, 0).is_none());
         meter.idle();
         // Cinco segundos depois, um quadro novo abre janela nova em vez de fechar a antiga com fps 0,2.
-        assert!(meter.on_present(5_000, None, 1.0, (1, 1)).is_none());
+        assert!(meter.on_present(5_000, None, 1.0, (1, 1), NivelQualidade::Basico, 0).is_none());
     }
 
     #[test]

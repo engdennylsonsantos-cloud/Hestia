@@ -170,6 +170,9 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       inRange('quality.sharpness.strength', q.sharpness.strength ?? 0.4, 0, 1, out);
     }
   }
+  if (q.machineLevel !== undefined) {
+    oneOf('quality.machineLevel', q.machineLevel, ['auto', 'basico', 'medio', 'alto', 'referencia'], out);
+  }
 
   const sh = s.shadows;
   if (!isObj(sh)) return [...out, issue('invalid_settings', 'shadows', 'shadows ausente')];
@@ -304,6 +307,15 @@ export function validateRenderStats(value: unknown): RenderValidationIssue[] {
   }
   if (!isU32(value.width)) out.push(issue('bad_request', 'render.stats.width', 'width precisa ser u32'));
   if (!isU32(value.height)) out.push(issue('bad_request', 'render.stats.height', 'height precisa ser u32'));
+  if (
+    value.level !== undefined &&
+    (typeof value.level !== 'string' || !['basico', 'medio', 'alto', 'referencia'].includes(value.level))
+  ) {
+    out.push(issue('bad_request', 'render.stats.level', 'level precisa ser basico|medio|alto|referencia'));
+  }
+  if (value.economy !== undefined && (!isU32(value.economy) || value.economy > 3)) {
+    out.push(issue('bad_request', 'render.stats.economy', 'economy precisa ser inteiro 0..=3'));
+  }
   return out;
 }
 
@@ -547,6 +559,21 @@ export function validateHelloRender(value: unknown, profile: 'desktop' | 'web' =
       out.push(issue('bad_request', 'hello.render.gpu', 'adapter/vendor vazios'));
     } else if (!['vulkan', 'metal', 'dx12', 'webgpu'].includes(gpu.backend as string)) {
       out.push(issue('bad_request', 'hello.render.gpu.backend', 'backend fora do enum'));
+    }
+  }
+  const machine = r.machine;
+  if (machine !== undefined) {
+    if (
+      !isObj(machine) ||
+      typeof machine.adapter !== 'string' ||
+      machine.adapter.length === 0 ||
+      !isInt(machine.ramMb, 1) ||
+      !['basico', 'medio', 'alto', 'referencia'].includes(machine.detectedLevel as string) ||
+      !['integrada', 'dedicada', 'software', 'desconhecida'].includes(machine.gpuType as string)
+    ) {
+      out.push(issue('bad_request', 'hello.render.machine', 'machine inválido'));
+    } else if (machine.vramMb !== undefined && !isU32(machine.vramMb)) {
+      out.push(issue('bad_request', 'hello.render.machine.vramMb', 'vramMb precisa ser u32'));
     }
   }
   return out;

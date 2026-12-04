@@ -31,7 +31,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use render_core::niveis::{escolher_nivel, orcamento, perfil_de_info, OrcamentoNivel};
+use render_core::niveis::{escolher_nivel, orcamento, perfil_de_info, resolver_nivel, EscolhaNivelMaquina, NivelQualidade, OrcamentoNivel};
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
 use render_core::Camera as CoreCamera;
@@ -339,6 +339,7 @@ struct NativeRt {
     last_frame_ms: u64,
     last_gpu_ms: Option<f64>,
     render_scale: f64,
+    last_economy: u8,
     /// Último quadro submetido: `(movendo, acumulando, amostra, alvo)`.
     last_state: Option<(bool, bool, u32, u32)>,
     /// O último quadro submetido ainda estava convergindo (`FrameStats::settling`).
@@ -369,7 +370,13 @@ pub struct PreviewRenderer {
     adaptive: AdaptivePreview,
     /// Orçamento W60: nível 0..3 decidido pelo tempo de GPU dos quadros publicados.
     orcamento: ControladorOrcamento,
-    /// Orçamento estático da máquina selecionado via `render_core::niveis` na abertura.
+    /// Nível detectado automaticamente pela GPU/RAM na abertura.
+    nivel_detectado: NivelQualidade,
+    /// Escolha manual via `render.perf.set` `(level, min_scale_pct)` quando enviada pela interface.
+    perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
+    /// Nível efetivo da máquina (`Basico..=Referencia`), atualizado na abertura/settings/override.
+    nivel_maquina: NivelQualidade,
+    /// Orçamento estático da máquina selecionado via `render_core::niveis`.
     orcamento_nivel: OrcamentoNivel,
     /// Escada de refino em repouso (ficha G-repouso).
     repouso: RefinoRepouso,
@@ -482,7 +489,7 @@ impl PreviewRenderer {
         };
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
-        let orcamento_nivel = orcamento_do_sistema(graph.adapter());
+        let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -493,7 +500,10 @@ impl PreviewRenderer {
             native: None,
             adaptativa,
             adaptive: AdaptivePreview::new(base),
-            orcamento: ControladorOrcamento::novo(),
+            orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
+            nivel_detectado,
+            perf_override: None,
+            nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
@@ -533,7 +543,7 @@ impl PreviewRenderer {
         let base = Geometry::preview_1080p();
         let sink = Sink::init(true, None, base);
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
-        let orcamento_nivel = orcamento_do_sistema(graph.adapter());
+        let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -551,6 +561,7 @@ impl PreviewRenderer {
                 last_frame_ms: 0,
                 last_gpu_ms: None,
                 render_scale: 1.0,
+                last_economy: 0,
                 last_state: None,
                 last_settling: false,
                 converged: false,
@@ -558,7 +569,10 @@ impl PreviewRenderer {
             }),
             adaptativa,
             adaptive: AdaptivePreview::new(base),
-            orcamento: ControladorOrcamento::novo(),
+            orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
+            nivel_detectado,
+            perf_override: None,
+            nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
@@ -708,6 +722,11 @@ impl PreviewRenderer {
     /// W33c: a leitura é assíncrona. Primeiro publica o quadro N−1 que já ficou pronto no anel;
     /// depois, se a janela admitir, submete o quadro N e volta. Nenhum tique espera o `map_async` do
     /// frame que acabou de ser enviado (latência de +1 quadro).
+    /// Atualiza preferência manual de desempenho recebida pelo protocolo (`render.perf.set`).
+    pub fn set_perf_override(&mut self, override_cfg: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>) {
+        self.perf_override = override_cfg;
+    }
+
     pub fn tick(&mut self, input: PreviewInput<'_>) -> Result<Option<Vec<u8>>, String> {
         let now_ms = input.now_ms;
         let result = self.tick_inner(input);
@@ -725,10 +744,14 @@ impl PreviewRenderer {
             return;
         };
         let size = native.size;
+        let level = self.nivel_maquina;
         if native.seen_seq != seq {
             native.seen_seq = seq;
             native.last_frame_ms = now_ms;
-            if let Some(stats) = native.stats.on_present(now_ms, native.last_gpu_ms, native.render_scale, size) {
+            if let Some(stats) = native
+                .stats
+                .on_present(now_ms, native.last_gpu_ms, native.render_scale, size, level, native.last_economy)
+            {
                 (native.link.events)(stats.event());
             }
         } else if now_ms.saturating_sub(native.last_frame_ms) > 250 {
@@ -835,7 +858,23 @@ impl PreviewRenderer {
                 self.rebuilds = self.rebuilds.saturating_add(1);
             }
         }
-        let orc_nivel = self.orcamento_nivel;
+        let settings_choice = self
+            .settings_cache
+            .as_ref()
+            .map_or(EscolhaNivelMaquina::Auto, |(_, s)| s.quality.machine_level_choice());
+        let (nivel_efetivo, orc_nivel, min_scale_override) = resolver_orcamento_efetivo(self.nivel_detectado, settings_choice, self.perf_override);
+        if nivel_efetivo != self.nivel_maquina {
+            self.nivel_maquina = nivel_efetivo;
+            self.orcamento_nivel = orc_nivel;
+            self.orcamento.set_alvo_ms(f64::from(orc_nivel.ms_alvo_gpu));
+            self.repouso.reiniciar();
+            self.idle_capture_seed = None;
+            self.descartar_antes_seq = self.proxima_seq;
+            self.gate.rearm();
+            if let Some(native) = self.native.as_mut() {
+                native.converged = false;
+            }
+        }
         let config_repouso = self.settings_cache.as_ref().map_or_else(
             || RefinoConfig {
                 max_quadros: orc_nivel.amostras_refino_max,
@@ -948,24 +987,21 @@ impl PreviewRenderer {
         // No modo nativo o alvo é o tamanho da janela (pode passar do teto de 1920×1080 do canal).
         let alvo_dims = self.native.as_ref().map_or((alvo.width, alvo.height), |native| native.size);
         let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
-        let render_scale_pct = if plano_repouso.forca_resolucao_cheia {
-            plano_repouso.escala_max_pct
-        } else if !self.adaptativa
-            || !quality.temporal_aa
-            || matches!(quality.preview, render_core::settings::PreviewQuality::Draft)
-        {
-            render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT
-        } else {
-            let base_pct = quality.moving_render_scale_pct();
-            let scaled = (f64::from(base_pct) * economia.escala_adaptativa()).round() as u32;
-            scaled.clamp(
-                render_post::upscale_cpu::MOVING_RENDER_SCALE_MIN_PCT,
-                render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT,
-            )
-        };
+        let render_scale_pct = resolver_escala_preview_pct(
+            orc_nivel,
+            quality.moving_render_scale_pct(),
+            min_scale_override,
+            economia.escala_adaptativa(),
+            plano_repouso.forca_resolucao_cheia,
+            plano_repouso.escala_max_pct,
+            self.adaptativa,
+            quality.temporal_aa,
+            quality.preview,
+        );
         let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo_dims.0, alvo_dims.1, render_scale_pct);
         if let Some(native) = self.native.as_mut() {
             native.render_scale = f64::from(render_scale_pct) / 100.0;
+            native.last_economy = economia.nivel();
         }
         if !settings_uniforme && (alvo_dims != self.geometry_dims || self.graph.as_ref().is_some_and(|graph| graph.render_dimensions() != desired_render_dims))
         {
@@ -1023,6 +1059,7 @@ impl PreviewRenderer {
 
         let render_started = std::time::Instant::now();
         let seq = self.proxima_seq;
+        graph.set_preview_orcamento_nivel(Some(self.orcamento_nivel));
         let frame: Frame = graph
             .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;
@@ -1146,11 +1183,18 @@ impl PreviewRenderer {
     }
 }
 
-/// Converte o perfil de máquina conhecido e devolve o orçamento do nível correspondente.
+/// Converte o perfil de máquina conhecido e devolve `(nivel, orcamento)` correspondentes.
 #[must_use]
 pub fn detectar_orcamento_do_adaptador(info: &GpuInfo, ram_total_mb: u32, vram_mb: Option<u32>) -> OrcamentoNivel {
+    detectar_nivel_e_orcamento_do_adaptador(info, ram_total_mb, vram_mb).1
+}
+
+/// Converte o perfil de máquina conhecido e devolve o par `(NivelQualidade, OrcamentoNivel)`.
+#[must_use]
+pub fn detectar_nivel_e_orcamento_do_adaptador(info: &GpuInfo, ram_total_mb: u32, vram_mb: Option<u32>) -> (NivelQualidade, OrcamentoNivel) {
     let perfil = perfil_de_info(&info.name, &info.device_type, &info.backend, ram_total_mb, vram_mb);
-    orcamento(escolher_nivel(&perfil))
+    let nivel = escolher_nivel(&perfil);
+    (nivel, orcamento(nivel))
 }
 
 fn parse_meminfo_total_mb(texto: &str) -> Option<u32> {
@@ -1202,8 +1246,54 @@ fn vram_dedicada_sistema_mb(_info: &GpuInfo) -> Option<u32> {
     None
 }
 
-fn orcamento_do_sistema(info: &GpuInfo) -> OrcamentoNivel {
-    detectar_orcamento_do_adaptador(info, ram_total_sistema_mb(), vram_dedicada_sistema_mb(info))
+fn nivel_e_orcamento_do_sistema(info: &GpuInfo) -> (NivelQualidade, OrcamentoNivel) {
+    detectar_nivel_e_orcamento_do_adaptador(info, ram_total_sistema_mb(), vram_dedicada_sistema_mb(info))
+}
+
+/// Resolve o nível efetivo e o orçamento com precedência:
+/// `render.perf.set` > `settings.quality.machine_level` > `detectado`.
+#[must_use]
+pub fn resolver_orcamento_efetivo(
+    detectado: NivelQualidade,
+    settings_choice: EscolhaNivelMaquina,
+    perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
+) -> (NivelQualidade, OrcamentoNivel, Option<u32>) {
+    let escolha = perf_override.and_then(|(level, _)| level).unwrap_or(settings_choice);
+    let nivel = resolver_nivel(escolha, detectado);
+    let min_scale = perf_override.and_then(|(_, pct)| pct);
+    (nivel, orcamento(nivel), min_scale)
+}
+
+/// Resolve a porcentagem da escala interna da prévia respeitando `[escala_min, escala_max]` de
+/// [`OrcamentoNivel`]. Nunca mapeia `Basico` para `Draft`: o controle vem de `orc` em si.
+#[allow(clippy::too_many_arguments)]
+#[must_use]
+pub fn resolver_escala_preview_pct(
+    orc: OrcamentoNivel,
+    base_moving_pct: u32,
+    min_scale_override: Option<u32>,
+    economia_scale: f64,
+    plano_forca_cheia: bool,
+    plano_max_pct: u32,
+    adaptativa: bool,
+    temporal_aa: bool,
+    preview_quality: render_core::settings::PreviewQuality,
+) -> u32 {
+    let min_allowed = (f64::from(orc.escala_min) * 100.0).round() as u32;
+    let max_allowed = (f64::from(orc.escala_max) * 100.0).round() as u32;
+    let floor = min_scale_override.unwrap_or(min_allowed).clamp(
+        render_post::upscale_cpu::MOVING_RENDER_SCALE_MIN_PCT,
+        max_allowed.max(render_post::upscale_cpu::MOVING_RENDER_SCALE_MIN_PCT),
+    );
+    let ceiling = max_allowed.clamp(floor, render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+    if plano_forca_cheia {
+        return plano_max_pct.clamp(floor, ceiling);
+    }
+    if !adaptativa || !temporal_aa || matches!(preview_quality, render_core::settings::PreviewQuality::Draft) {
+        return ceiling;
+    }
+    let scaled = (f64::from(base_moving_pct) * economia_scale).round() as u32;
+    scaled.clamp(floor, ceiling)
 }
 
 fn to_core_settings(settings: &WireSettings) -> Result<CoreSettings, String> {
@@ -1580,5 +1670,60 @@ mod tests {
             .expect("volta imediata a Interactive");
         assert_eq!(ev_reset.mode, crate::nativo::RenderMode::Interactive);
         assert_eq!(ev_reset.samples, 0);
+    }
+
+    #[test]
+    fn resolver_orcamento_aplica_precedencia_manual_e_escala_por_nivel() {
+        // Precedência: render.perf.set > settings.quality.machineLevel > detectado.
+        let (lvl, orc, scale_ov) = resolver_orcamento_efetivo(NivelQualidade::Alto, EscolhaNivelMaquina::Basico, None);
+        assert_eq!(lvl, NivelQualidade::Basico);
+        assert_eq!(orc.sombras_res, 1_024);
+        assert_eq!(scale_ov, None);
+
+        let (lvl2, orc2, scale_ov2) = resolver_orcamento_efetivo(
+            NivelQualidade::Basico,
+            EscolhaNivelMaquina::Medio,
+            Some((Some(EscolhaNivelMaquina::Referencia), Some(80))),
+        );
+        assert_eq!(lvl2, NivelQualidade::Referencia);
+        assert_eq!(orc2.sombras_res, 4_096);
+        assert_eq!(orc2.amostras_refino_max, 1_024);
+        assert_eq!(scale_ov2, Some(80));
+
+        // Escala no nível Básico limita repouso a 75 % e movimento a 50..=75 %; Alto chega a 100 %.
+        let basico_orc = orcamento(NivelQualidade::Basico);
+        assert_eq!(
+            resolver_escala_preview_pct(
+                basico_orc,
+                67,
+                None,
+                1.0,
+                true,
+                100,
+                true,
+                true,
+                render_core::settings::PreviewQuality::Balanced,
+            ),
+            75
+        );
+        assert_eq!(
+            resolver_escala_preview_pct(
+                basico_orc,
+                67,
+                Some(60),
+                0.75,
+                false,
+                100,
+                true,
+                true,
+                render_core::settings::PreviewQuality::Balanced,
+            ),
+            60
+        );
+        let alto_orc = orcamento(NivelQualidade::Alto);
+        assert_eq!(
+            resolver_escala_preview_pct(alto_orc, 67, None, 1.0, false, 100, true, true, render_core::settings::PreviewQuality::Balanced,),
+            75
+        );
     }
 }

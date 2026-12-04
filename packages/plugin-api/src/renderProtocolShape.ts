@@ -44,7 +44,7 @@ const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
   'vignette', 'bloom', 'lensFlare', 'chromaticAberration',
 ] as const;
-const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise'] as const;
+const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
 const SHARPNESS_KEYS = ['enabled', 'strength'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
@@ -216,7 +216,7 @@ function cleanShmBlock(value: unknown): WireObject {
 }
 
 export function cleanHelloRender(value: unknown): WireObject {
-  const out = pick(value, ['protocol', 'contract', 'features', 'limits', 'texture', 'web', 'shm', 'preview', 'gpu']);
+  const out = pick(value, ['protocol', 'contract', 'features', 'limits', 'texture', 'web', 'shm', 'preview', 'gpu', 'machine']);
   mapChild(out, 'limits', (v) => pick(v, LIMIT_KEYS));
   mapChild(out, 'texture', cleanTextureBlock);
   mapChild(out, 'web', cleanWebBlock);
@@ -226,6 +226,7 @@ export function cleanHelloRender(value: unknown): WireObject {
     return shm;
   });
   mapChild(out, 'gpu', (v) => pick(v, ['adapter', 'vendor', 'backend']));
+  mapChild(out, 'machine', (v) => pick(v, ['detectedLevel', 'gpuType', 'vramMb', 'ramMb', 'adapter']));
   return out;
 }
 
@@ -292,12 +293,14 @@ export function projectRenderMessage(raw: unknown): WireObject {
     case 'render.state':
       return withEnvelope(raw, pick(raw, ['mode', 'samples', 'targetSamples']));
     case 'render.stats':
-      return withEnvelope(raw, pick(raw, ['fps', 'frameMs', 'gpuMs', 'renderScale', 'width', 'height']));
+      return withEnvelope(raw, pick(raw, ['fps', 'frameMs', 'gpuMs', 'renderScale', 'width', 'height', 'level', 'economy']));
     case 'render.settings.set': {
       const body = pick(raw, ['settingsRev', 'settings']);
       mapChild(body, 'settings', cleanRenderSettings);
       return withEnvelope(raw, body);
     }
+    case 'render.perf.set':
+      return withEnvelope(raw, pick(raw, ['level', 'minScalePct']));
     case 'render.still.request': {
       const body = pick(raw, [
         'jobId', 'sceneRevision', 'cameraRev', 'camera', 'settingsRev', 'settings', 'settingsHash',

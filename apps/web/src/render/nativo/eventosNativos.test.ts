@@ -233,7 +233,15 @@ describe('validadores — forma exata do Rust (evento_mouse/RenderStateMsg/Rende
 
   it('stats: gpuMs aceita null e número; recusa não-finitos e negativos', () => {
     expect(validarStats(STATS_VALIDOS)).toEqual({ ...STATS_VALIDOS, gpuMs: null });
-    expect(validarStats({ ...STATS_VALIDOS, gpuMs: 8.5 })).toEqual({ ...STATS_VALIDOS, gpuMs: 8.5 });
+    expect(validarStats({ ...STATS_VALIDOS, gpuMs: 8.5, level: 'alto', economy: 2 })).toEqual({
+      ...STATS_VALIDOS,
+      gpuMs: 8.5,
+      level: 'alto',
+      economy: 2,
+    });
+    expect(validarStats({ ...STATS_VALIDOS, level: 'invalido' })).toBeNull();
+    expect(validarStats({ ...STATS_VALIDOS, economy: 4 })).toBeNull();
+    expect(validarStats({ ...STATS_VALIDOS, economy: -1 })).toBeNull();
     expect(validarStats({ ...STATS_VALIDOS, renderScale: Number.POSITIVE_INFINITY })).toBeNull();
     expect(validarStats({ ...STATS_VALIDOS, frameMs: -0.5 })).toBeNull();
     expect(validarStats({ ...STATS_VALIDOS, gpuMs: 'lento' })).toBeNull();

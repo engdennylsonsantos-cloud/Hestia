@@ -170,8 +170,15 @@ fn material_is_reflective_or_glass(scene: &SceneSnapshot, mat: &SceneMaterial) -
 /// Cenas puramente foscas pulam todo o passe SSR com custo zero.
 #[must_use]
 pub fn scene_has_reflective_materials(scene: &SceneSnapshot, visible_ids: &[&str]) -> bool {
+    if visible_ids.is_empty() || !scene.materials.iter().any(|m| material_is_reflective_or_glass(scene, m)) {
+        return false;
+    }
+    let visible_set: Option<std::collections::HashSet<&str>> = (visible_ids.len() > 16).then(|| visible_ids.iter().copied().collect());
     for entity in &scene.entities {
-        if !entity.visible || !visible_ids.iter().any(|&id| id == entity.id) {
+        let is_visible = visible_set
+            .as_ref()
+            .map_or_else(|| visible_ids.iter().any(|&id| id == entity.id), |set| set.contains(entity.id.as_str()));
+        if !entity.visible || !is_visible {
             continue;
         }
         let fallback = entity_fallback_material(scene, entity);

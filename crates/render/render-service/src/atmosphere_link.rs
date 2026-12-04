@@ -262,12 +262,19 @@ pub const fn cloud_live_moving_budget(
 #[derive(Debug, Clone, Copy)]
 struct LiveCloudState {
     sig: u64,
+    sun_dir: [f32; 3],
     wind: [f32; 2],
     view_proj: [[f32; 4]; 4],
     camera: [f32; 3],
     frame: u32,
     trace_index: u32,
     still_traces: u32,
+}
+
+/// Detecta salto grande na direção solar (~5,7°) para invalidar a radiância das nuvens vivas.
+const fn sun_direction_jumped(prev: [f32; 3], current: [f32; 3]) -> bool {
+    let dot = prev[0] * current[0] + prev[1] * current[1] + prev[2] * current[2];
+    dot < 0.995
 }
 
 /// Inversa 4×4 (cofatores). `None` quando singular. Vale para qualquer convenção de linha/coluna.
@@ -1968,13 +1975,17 @@ impl AtmosphereLink {
                     let sig = cloud_target_signature(settings, plan.steps, [0.0, 0.0]);
                     let view_proj = invert4(inv_view_proj).unwrap_or(inv_view_proj);
                     let layer = params.base_height + 0.5 * params.thickness;
-                    let prev = self.live_clouds.filter(|prev| !recreated && prev.sig == sig);
+                    let prev = self
+                        .live_clouds
+                        .filter(|prev| !recreated && prev.sig == sig && !sun_direction_jumped(prev.sun_dir, lighting.sun_direction));
                     let reset = prev.is_none();
+                    if reset {
+                        self.shadow_live_seeded = 0;
+                    }
                     let skip_idle_live = self.idle_refining && !reset && self.live_idle_frames >= 16;
                     if !skip_idle_live {
                         let wind_delta = prev.map_or([0.0, 0.0], |prev| [current[0] - prev.wind[0], current[1] - prev.wind[1]]);
                         let stride_base = if fast { 4_u32 } else { 16_u32 };
-                        let moving_flag = if camera_moving && !self.idle_refining { 0x100_u32 } else { 0 };
                         let still_traces = prev.map_or(0, |p| if camera_moving { 0 } else { p.still_traces });
                         let reproject_only = cloud_live_reproject_only(reset, fast, self.idle_refining, camera_moving, frame_index, still_traces);
                         let reproject_flag = if reproject_only { 0x200_u32 } else { 0 };
@@ -1987,7 +1998,7 @@ impl AtmosphereLink {
                                 [prev.camera[0], prev.camera[1], prev.camera[2], 1.0]
                             }),
                             wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
-                            params: [trace_index, 0, 0, stride_base | moving_flag | reproject_flag],
+                            params: [trace_index, 0, 0, stride_base | reproject_flag],
                         };
                         let perfil_encode_live = std::time::Instant::now();
                         clouds.encode_live(queue, encoder, &frame, &live_frame);
@@ -2017,6 +2028,7 @@ impl AtmosphereLink {
                         };
                         self.live_clouds = Some(LiveCloudState {
                             sig,
+                            sun_dir: lighting.sun_direction,
                             wind: current,
                             view_proj,
                             camera: camera_pos,
@@ -2747,5 +2759,9 @@ mod tests {
         assert!(!cloud_live_reproject_only(false, false, false, false, 1, 15));
         assert!(cloud_live_reproject_only(false, false, false, false, 1, 16));
         assert!(!cloud_live_reproject_only(false, false, false, false, 4, 16));
+
+        // Salto solar (~17h15 -> ~14h) força reset das nuvens vivas mesmo com mesma assinatura.
+        assert!(!sun_direction_jumped([0.0, 0.0, 1.0], [0.02, 0.0, 0.9998]));
+        assert!(sun_direction_jumped([0.9, -0.3, 0.31], [0.1, 0.2, 0.97]));
     }
 }

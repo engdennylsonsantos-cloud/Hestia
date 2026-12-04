@@ -10,6 +10,7 @@ import { deslocamentoDoTerreno } from './gravidade.ts';
 import { pontoPorComprimento } from './desenhoPolilinha.ts';
 import { lengthUnitName, parseQuantityText } from './numeric.ts';
 import type { PointerInfo, PreviewItem } from './types.ts';
+import { effectiveWallTop } from './wallPlacement.ts';
 import { arcCenterEnds, arcTangent } from './sketchShapesArc.ts';
 import { circleSegments, ellipseSegments, polygonSegments, splineSegments, type WallSegment } from './wallShapes.ts';
 import { refuseWallOverlap } from './wallOverlapGuard.ts';
@@ -360,16 +361,18 @@ export class WallTool extends ToolBase {
   /** Parede montada a partir do gesto (ainda fora do projeto), com as opções atuais da barra. */
   private wallAt(a: Vec2, b: Vec2, sag = 0): Omit<Wall, 'order'> {
     const o = this.env.options();
+    // Gravidade: só quando a barra não traz um deslocamento próprio (0 ou ausente).
+    const baseOffset = o.wallBaseOffset ? o.wallBaseOffset : (this.baseDoTerreno ?? 0);
+    const top = effectiveWallTop(o, this.env.project(), this.env.levelId(), baseOffset);
     return makeWall({
       id: makeId('w'),
       typeId: o.wallTypeId,
       levelId: this.env.levelId(),
       a,
       b,
-      // Gravidade: só quando a barra não traz um deslocamento próprio (0 ou ausente).
-      baseOffset: o.wallBaseOffset ? o.wallBaseOffset : (this.baseDoTerreno ?? 0),
-      topLevelId: o.wallTopLevelId ?? null,
-      topOffset: o.wallTopLevelId ? (o.wallTopOffset ?? 0) : 0,
+      baseOffset,
+      topLevelId: top.topLevelId,
+      topOffset: top.topOffset,
       height: o.wallHeight,
       mark: o.placementMark ?? '',
       comments: o.placementComments ?? '',

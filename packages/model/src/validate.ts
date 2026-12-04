@@ -14,7 +14,7 @@ import { curtainHostIssues } from './curtainHost.ts';
 import { structuralIssues } from './structuralCommands.ts';
 import { roomIssues } from './validateRooms.ts';
 import { profileError } from './profile.ts';
-import { openingHeight, openingSill, wallBaseElevation, wallTopElevation } from './queries.ts';
+import { openingHeight, openingSill, wallBaseElevation, wallMaxHeight, wallTopElevation } from './queries.ts';
 import { viewRangeIssues } from './viewRange.ts';
 import { graphicsIssues, graphicsOf, levelGraphicsOf, sectionGraphicsOf, view3dOf } from './graphics.ts';
 import { renderIssues } from './renderSettings.ts';
@@ -206,21 +206,34 @@ function collinearOverlap(A: Wall, B: Wall): { length: number } | null {
   return lateral < COLLINEAR_OFFSET ? { length } : null;
 }
 
-/** Paredes colineares do mesmo nível com trechos em comum (item C14, warning). */
-function wallOverlaps(walls: Wall[]): ValidationIssue[] {
+/** Sobreposição mínima das faixas de cota no C14 (1 cm); paredes que só se encostam não contam. */
+const WALL_OVERLAP_Z = 0.01;
+
+/** As faixas nominais [base, base + altura máxima] disputam a mesma altura por mais de 1 cm. */
+function bandsOverlap(p: Project, a: Wall, b: Wall): boolean {
+  const a0 = wallBaseElevation(p, a);
+  const b0 = wallBaseElevation(p, b);
+  return Math.min(a0 + wallMaxHeight(p, a), b0 + wallMaxHeight(p, b)) - Math.max(a0, b0) > WALL_OVERLAP_Z;
+}
+
+/**
+ * Paredes colineares com trechos em comum e faixas de cota sobrepostas (item C14, warning). O nível dono não decide
+ * sozinho: paredes empilhadas (Z disjunto) convivem, e paredes de níveis diferentes com Z sobreposto se sobrepõem.
+ */
+function wallOverlaps(p: Project, walls: Wall[]): ValidationIssue[] {
   const valid = walls.filter((w) => dist(w.a, w.b) >= MIN_WALL_LENGTH);
   const out: ValidationIssue[] = [];
   for (let i = 0; i < valid.length; i++) {
     for (let j = i + 1; j < valid.length; j++) {
       const A = valid[i]!;
       const B = valid[j]!;
-      if (A.levelId !== B.levelId) continue;
+      if (!bandsOverlap(p, A, B)) continue;
       const hit = collinearOverlap(A, B);
       if (!hit) continue;
       out.push({
         severity: 'warning',
         code: 'wall-overlap',
-        message: `Paredes ${label(A)} e ${label(B)} se sobrepõem por ${Math.round(hit.length * 100)} cm no mesmo nível.`,
+        message: `Paredes ${label(A)} e ${label(B)} se sobrepõem por ${Math.round(hit.length * 100)} cm.`,
         elementId: A.id,
       });
     }
@@ -352,7 +365,7 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...openings.flatMap((o) => openingIssues(p, o)),
     ...openingOverlaps(p, openings),
     // Só leem paredes: editar uma esquadria não os recalcula.
-    ...memoSemEsquadrias('validar:paredes', p, () => [...wallOverlaps(walls), ...unjoinedEndIssues(p, walls), ...nearMissIssues(p, walls), ...curveJoinDomainIssues(p, walls)]),
+    ...memoSemEsquadrias('validar:paredes', p, () => [...wallOverlaps(p, walls), ...unjoinedEndIssues(p, walls), ...nearMissIssues(p, walls), ...curveJoinDomainIssues(p, walls)]),
     ...floorIssues(p),
     ...slabIssues(p),
     ...roofIssues(p),

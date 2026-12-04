@@ -50,6 +50,7 @@ export * from './wallTilt.ts';
 export * from './paredeEsquadria.ts';
 export * from './openingPlane.ts';
 export * from './wallOverlap.ts';
+export * from './wallTop.ts';
 export * from './validate.ts';
 export { STAIR_MIN_HEIGHT } from './validateStairs.ts';
 export { mansardProblems } from './validateRoofMansard.ts';

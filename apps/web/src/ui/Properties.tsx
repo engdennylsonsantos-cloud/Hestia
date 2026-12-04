@@ -34,7 +34,11 @@ import {
   openingSill,
   wallThicknessOf,
   viewRangeOf,
+  wallBaseElevation,
+  wallHeight,
   wallLength,
+  wallTopIssue,
+  setWallTop,
   wallType,
   type Id,
   type LocationLine,
@@ -180,6 +184,69 @@ function JoinRows({ wall }: { wall: Wall }): ReactElement {
   return <>{rows}</>;
 }
 
+/**
+ * Restrição superior da instância no estilo Revit (ficha r17, P4): select de nível, deslocamento superior e altura.
+ * Com nível de topo a altura é calculada (somente leitura); sem conexão, a "Altura desconectada" é editável e a troca
+ * preserva a altura real da parede (cenário K). Exportada para o teste de componente do painel.
+ */
+export function WallTopFields({ walls }: { walls: Wall[] }): ReactElement {
+  const { t } = useT();
+  const fmt = useFormat();
+  const p = useProject();
+  const ids = walls.map((w) => w.id);
+  const top = common(walls, (w) => w.topLevelId ?? '');
+  const height = common(walls, (w) => w.height);
+  const topOff = common(walls, (w) => w.topOffset);
+  const calc = common(walls, (w) => wallHeight(p, w));
+  const baseElevation = Math.max(...walls.map((w) => wallBaseElevation(p, w)));
+  const above = p.levels.filter((l) => l.elevation > baseElevation + 1e-9);
+  const current = !top.mixed && top.value ? p.levels.find((l) => l.id === top.value) : undefined;
+  const currentBelow = current !== undefined && current.elevation <= baseElevation + 0.01;
+  const options = current && !above.some((l) => l.id === current.id) ? [current, ...above] : above;
+  const invalid = walls.map((w) => wallTopIssue(p, w)).find((issue) => issue !== null);
+  const connected = !top.mixed && top.value !== '';
+  const hasLevel = walls.some((w) => w.topLevelId !== null);
+  const calculated = <Row label={t('prc_fld_height_calculated')} readOnly><span className="val" style={invalid ? { color: 'var(--danger, #b42318)' } : undefined}>{calc.mixed ? t('prc_opt_varied') : fmt('length', calc.value)}</span></Row>;
+  const apply = (change: Parameters<typeof setWallTop>[2]): void => {
+    const r = setWallTop(p, ids, change);
+    if (!r.ok) {
+      useUi.setState({ status: t(r.issue === 'below-base' ? 'prc_msg_wall_top_below_base' : 'prc_msg_wall_top_level_missing') });
+      return;
+    }
+    editor.store.transaction('Alterar restrição superior', () => {
+      for (const [id, patchWall] of Object.entries(r.patches)) editor.store.exec({ type: 'updateElements', ids: [id], patch: patchWall });
+    });
+  };
+  return (
+    <>
+      <Row label={t('prc_fld_top_level')} htmlFor="p-top">
+        <select id="p-top" className="select" value={top.mixed ? '' : top.value} onChange={(e) => apply({ topLevelId: e.target.value || null })}>
+          {top.mixed && <option value="">{t('prc_opt_varied')}</option>}
+          <option value="">{t('prc_opt_not_attached')}</option>
+          {options.map((l) => (
+            <option key={l.id} value={l.id} style={currentBelow && l.id === current?.id ? { color: 'var(--danger, #b42318)' } : undefined}>
+              {currentBelow && l.id === current?.id ? t('prc_opt_up_to_below', { name: l.name }) : t('prc_opt_up_to', { name: l.name })}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {connected ? (
+        <>
+          <Row label={t('prc_fld_top_offset')} htmlFor="p-topoff"><NumField id="p-topoff" value={topOff.value} mixed={topOff.mixed} onCommit={(v) => apply({ topLevelId: top.value, topOffset: v })} quantity="length" /></Row>
+          {calculated}
+        </>
+      ) : !top.mixed ? (
+        <Row label={t('prc_fld_height_unconnected')} htmlFor="p-height"><NumField id="p-height" value={height.value} mixed={height.mixed} onCommit={(v) => patch(ids, { height: Math.max(0.1, v) })} quantity="length" /></Row>
+      ) : (
+        <>
+          <Row label={t('prc_fld_top_offset')} htmlFor="p-topoff"><NumField id="p-topoff" value={topOff.value} mixed={topOff.mixed} onCommit={(v) => patch(ids, { topOffset: v })} quantity="length" /></Row>
+          {hasLevel && calculated}
+        </>
+      )}
+    </>
+  );
+}
+
 function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   const { t, lang } = useT();
   const fmt = useFormat(); const p = useProject();
@@ -187,8 +254,6 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   const typeId = common(walls, (w) => w.typeId);
   const base = common(walls, (w) => w.baseOffset);
   const top = common(walls, (w) => w.topLevelId ?? '');
-  const height = common(walls, (w) => w.height);
-  const topOff = common(walls, (w) => w.topOffset);
   const attachRoof = common(walls, (w) => w.attachTopToRoof ?? false);
   const attachBottom = common(walls, (w) => w.attachBottomToFloor ?? false);
   const attachTopFloor = common(walls, (w) => w.attachTopToFloor ?? false);
@@ -225,18 +290,7 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
       <Group title={t('prc_pgrp_constraints')} stateKey="constraints">
         <LevelField ids={ids} label={t('prc_fld_base_level')} />
         <Row label={t('prc_fld_base_offset')} htmlFor="p-base"><NumField id="p-base" value={base.value} mixed={base.mixed} onCommit={(v) => patch(ids, { baseOffset: v })} quantity="length" /></Row>
-        <Row label={t('prc_fld_top_level')} htmlFor="p-top">
-          <select id="p-top" className="select" value={top.mixed ? '' : top.value} onChange={(e) => patch(ids, { topLevelId: e.target.value || null })}>
-            {top.mixed && <option value="">{t('prc_opt_varied')}</option>}
-            <option value="">{t('prc_opt_not_attached')}</option>
-            {p.levels.map((l) => <option key={l.id} value={l.id}>{t('prc_opt_up_to', { name: l.name })}</option>)}
-          </select>
-        </Row>
-        {!top.mixed && top.value === '' ? (
-          <Row label={t('prc_fld_height')} htmlFor="p-height"><NumField id="p-height" value={height.value} mixed={height.mixed} onCommit={(v) => patch(ids, { height: Math.max(0.1, v) })} quantity="length" /></Row>
-        ) : (
-          <Row label={t('prc_fld_top_offset')} htmlFor="p-topoff"><NumField id="p-topoff" value={topOff.value} mixed={topOff.mixed} onCommit={(v) => patch(ids, { topOffset: v })} quantity="length" /></Row>
-        )}
+        <WallTopFields walls={walls} />
         <Row label={t('prc_fld_top_to_roof')}><Check id="p-attachroof" checked={attachRoof.value} mixed={attachRoof.mixed} onChange={(v) => patch(ids, { attachTopToRoof: v })} /></Row>
         <Row label={t('prc_fld_base_to_floor')}><button id="p-base-piso" className="btn small" onClick={() => setBaseNoPiso(editor.store, ids, !baseLigada)}>{baseLigada ? t('prc_btn_detach') : t('prc_btn_attach')}</button></Row>
         <Row label={t('prc_fld_top_to_floor')}><button id="p-topo-piso" className="btn small" disabled={!topoLigado && semNivelAcima} onClick={() => { const sem = setTopoNoPiso(editor.store, ids, !topoLigado); if (sem.length) avisoSemNivelAcima(sem); }}>{topoLigado ? t('prc_btn_detach') : t('prc_btn_attach')}</button></Row>

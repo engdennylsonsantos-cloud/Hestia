@@ -224,7 +224,8 @@ describe('validação: modelos iniciais', () => {
 describe('validação: cobertura das regras', () => {
   it('cada código sai do mesmo conjunto documentado', () => {
     const p = build(
-      [wall('z', 1, 1, 1, 1), wall('a', 0, 0, 4, 0, { typeId: 'x' }), wall('b', 3, 0, 8, 0, { levelId: 'lv_0', height: 0 })],
+      // `b` tem altura 0 (erro de altura) e `c` repete o eixo de `a`: a sobreposição do C14 vem do par válido a/c.
+      [wall('z', 1, 1, 1, 1), wall('a', 0, 0, 4, 0, { typeId: 'x' }), wall('b', 3, 0, 8, 0, { levelId: 'lv_0', height: 0 }), wall('c', 0, 0, 4, 0)],
       [],
     );
     const issues = validateProject(withRaw(p, opening('d', 'nada', 1)));
@@ -233,5 +234,17 @@ describe('validação: cobertura das regras', () => {
     expect(find(issues, 'wall-height-invalid')).toHaveLength(1);
     expect(find(issues, 'opening-host-missing')).toHaveLength(1);
     expect(find(issues, 'wall-overlap')).toHaveLength(1);
+  });
+});
+
+describe('validação: C14 por faixa de cota (P6)', () => {
+  it('paredes empilhadas no mesmo eixo e mesmo nível (0..3 e 3..6) não são sobreposição', () => {
+    const p = build([wall('a', 0, 0, 4, 0, { height: 3 }), wall('b', 0, 0, 4, 0, { baseOffset: 3, height: 3 })]);
+    expect(validateProject(p)).toEqual([]);
+  });
+
+  it('paredes de níveis diferentes com faixas sobrepostas são sobreposição (D/H)', () => {
+    const p = build([wall('a', 0, 0, 4, 0, { height: 6 }), wall('b', 3, 0, 8, 0, { levelId: 'lv_1' })]);
+    expect(codes(validateProject(p))).toEqual(['wall-overlap']);
   });
 });

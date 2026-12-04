@@ -1,5 +1,5 @@
 import { applyTransform, dist, type Transform } from '@hestia/geom';
-import { elementLabel, isWall, wallConflict, wallOverlap, type Id, type Project, type Wall, type WallCandidate, type WallConflict } from '@hestia/model';
+import { elementLabel, isWall, wallBandsOverlap, wallConflict, wallOverlap, type Id, type Project, type Wall, type WallCandidate, type WallConflict } from '@hestia/model';
 import type { ToolEnv } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
 
@@ -43,7 +43,9 @@ export function wallsOf(p: Project, ids: readonly Id[]): Wall[] {
  * quando a corda tem o mesmo comprimento e a flecha é a mesma (com o sinal trocado se as cordas têm sentidos opostos),
  * a menos de 1 cm; reta contra reta segue o critério antigo.
  */
-function realOverlap(a: Wall, b: Wall): ReturnType<typeof wallOverlap> {
+function realOverlap(p: Project, a: Wall, b: Wall): ReturnType<typeof wallOverlap> {
+  // Faixas de cota disjuntas (paredes empilhadas) não disputam o mesmo espaço, ainda que os eixos coincidam.
+  if (!wallBandsOverlap(p, a, b)) return null;
   const o = wallOverlap(a, b);
   if (!o) return null;
   const arco = Math.abs(a.sag) > 1e-6 || Math.abs(b.sag) > 1e-6;
@@ -59,11 +61,11 @@ function probeWall(w: Wall, t: Transform): Wall {
   return { ...w, a: applyTransform(t, w.a), b: applyTransform(t, w.b), sag: t.kind === 'mirror' ? -w.sag : w.sag };
 }
 
-/** Primeira parede do projeto (mesmo nível) sob `after`, ignorando `ignore`. */
+/** Primeira parede do projeto sob `after` (eixos e faixas de cota sobrepostos), ignorando `ignore`. */
 function covering(p: Project, after: Wall, ignore: ReadonlySet<Id>): WallConflict | null {
   for (const e of Object.values(p.elements)) {
-    if (!isWall(e) || ignore.has(e.id) || e.levelId !== after.levelId) continue;
-    const overlap = realOverlap(after, e);
+    if (!isWall(e) || ignore.has(e.id)) continue;
+    const overlap = realOverlap(p, after, e);
     if (overlap) return { wall: e, overlap };
   }
   return null;
@@ -78,10 +80,10 @@ export function moveOverlap(project: Project, walls: readonly Wall[], t: Transfo
   for (const w of walls) {
     const after = probeWall(w, t);
     for (const e of Object.values(project.elements)) {
-      if (!isWall(e) || ignore.has(e.id) || e.levelId !== after.levelId) continue;
-      const overlap = realOverlap(after, e);
+      if (!isWall(e) || ignore.has(e.id)) continue;
+      const overlap = realOverlap(project, after, e);
       // Já se sobrepunham antes de mover: não é esta operação que criou a sobreposição.
-      if (!overlap || realOverlap(w, e)) continue;
+      if (!overlap || realOverlap(project, w, e)) continue;
       return { wall: e, overlap };
     }
   }
@@ -89,8 +91,8 @@ export function moveOverlap(project: Project, walls: readonly Wall[], t: Transfo
     for (let j = i + 1; j < walls.length; j++) {
       const a = walls[i]!;
       const b = walls[j]!;
-      const overlap = realOverlap(probeWall(a, t), probeWall(b, t));
-      if (overlap && !realOverlap(a, b)) return { wall: b, overlap };
+      const overlap = realOverlap(project, probeWall(a, t), probeWall(b, t));
+      if (overlap && !realOverlap(project, a, b)) return { wall: b, overlap };
     }
   }
   return null;
@@ -107,10 +109,9 @@ export function copyOverlap(project: Project, walls: readonly Wall[], t: Transfo
 }
 
 /** Sobreposição entre a candidata e outras candidatas do mesmo lote (cópias que ainda não estão no projeto). */
-function coveringAmong(candidates: readonly Wall[], after: Wall): WallConflict | null {
+function coveringAmong(p: Project, candidates: readonly Wall[], after: Wall): WallConflict | null {
   for (const e of candidates) {
-    if (e.levelId !== after.levelId) continue;
-    const overlap = realOverlap(after, e);
+    const overlap = realOverlap(p, after, e);
     if (overlap) return { wall: e, overlap };
   }
   return null;
@@ -125,7 +126,7 @@ export function copiesOverlap(project: Project, walls: readonly Wall[], transfor
   for (const t of transforms) {
     for (const w of walls) {
       const cand = probeWall(w, t);
-      const conflict = covering(project, cand, new Set()) ?? coveringAmong(lote, cand);
+      const conflict = covering(project, cand, new Set()) ?? coveringAmong(project, lote, cand);
       if (conflict) return conflict;
       lote.push(cand);
     }

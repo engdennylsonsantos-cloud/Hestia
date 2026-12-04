@@ -38,6 +38,8 @@ export * from './lotPick.ts';
 export { ToolBase } from './base.ts';
 export { LevelTool, nextLevelName, LEVEL_Z_TOLERANCE, LEVEL_MIN_EXTENT } from './levelTool.ts';
 export * from './wallGeom.ts';
+export { WallTool } from './wallTool.ts';
+export { effectiveWallTop, resetWallPlacementOptions, type EffectiveWallTop } from './wallPlacement.ts';
 export * from './clipboard.ts';
 export * from './pasteTool.ts';
 export * from './furnitureTool.ts';

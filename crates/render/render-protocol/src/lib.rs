@@ -27,15 +27,15 @@ pub use envelope::{decode, decode_str, find_image_payload, AckMsg, ByeMsg, Envel
 pub use errors::{ErrorCode, JobErrorCode, ProtocolError};
 pub use hello::{
     check_capability, negotiate_contract, negotiate_protocol, parse_contract, required_capabilities, required_capability, HelloMsg, HelloRender,
-    PreviewChannel, ProtocolRange, ProtocolVersion, WelcomeMsg, WelcomeRender,
+    MachineInfo, PreviewChannel, ProtocolRange, ProtocolVersion, WelcomeMsg, WelcomeRender,
 };
 pub use limits::ProtocolLimits;
 pub use render::{
-    AtmosphereSettings, Backend, Camera, CameraUpdateMsg, CapturePreset, EdgesSettings, IdleRefinementLevel, IdleRefinementSettings, JobAcceptedMsg,
-    JobDoneMsg, JobErrorMsg, JobKind, JobProgressMsg, LayerFormat, NivelQualidade, OutputFile, OutputSpec, Phase, PickOrigem, PrepareStage,
-    RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg, RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg,
-    RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings, RenderStateMode, RenderStateMsg, RenderStatsMsg, SettingsSetMsg,
-    SharpnessSettings, Stats, StillFormat, StillRequest, StudioPreset, TextureSettings, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode,
-    VideoRequest, VideoTransition, ViewportRectMsg,
+    AtmosphereSettings, Backend, Camera, CameraUpdateMsg, CapturePreset, EdgesSettings, EscolhaNivelMaquina, IdleRefinementLevel, IdleRefinementSettings,
+    JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobKind, JobProgressMsg, LayerFormat, NivelQualidade, OutputFile, OutputSpec, Phase, PickOrigem,
+    PrepareStage, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg, RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg,
+    RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings, RenderStateMode, RenderStateMsg, RenderStatsMsg,
+    SettingsSetMsg, SharpnessSettings, Stats, StillFormat, StillRequest, StudioPreset, TextureSettings, TipoGpu, VideoKeyframe, VideoOutputSpec, VideoPath,
+    VideoQualityMode, VideoRequest, VideoTransition, ViewportRectMsg,
 };
 pub use scene::{ResyncReason, SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};

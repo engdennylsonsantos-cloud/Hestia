@@ -117,5 +117,8 @@ describe('R01/C — render.state e render.stats', () => {
 
     const stats = { t: 'render.stats', seq: 7, fps: 59.94, frameMs: 16.7, gpuMs: null, renderScale: 0.67, width: 1280, height: 720, level: 'alto', economy: 1 };
     expect(JSON.parse(encodeRenderFrame(decodeOk(JSON.stringify(stats))))).toEqual(stats);
+
+    const perf = { t: 'render.perf.set', seq: 8, level: 'basico', minScalePct: 60 };
+    expect(JSON.parse(encodeRenderFrame(decodeOk(JSON.stringify(perf))))).toEqual(perf);
   });
 });

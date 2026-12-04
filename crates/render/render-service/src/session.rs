@@ -558,6 +558,7 @@ fn render_preview(
         settings_class: applied.class.as_ref(),
         overrides: dispatch.overrides.applied_count(),
     };
+    renderer.set_perf_override(dispatch.perf_override());
     let tick_started = Instant::now();
     let result = renderer.tick(input);
     let tick_ms = tick_started.elapsed().as_secs_f64() * 1_000.0;
@@ -1071,6 +1072,10 @@ fn dispatch_message(
                     let _ = peer.send_value(json!({ "t": "error", "error": error }));
                 }
             }
+        }
+        Message::RenderPerfSet(perf) => {
+            dispatch.set_perf_override(perf.level, perf.min_scale_pct);
+            logger.debug("settings", &format!("render.perf.set level={:?} minScalePct={:?}", perf.level, perf.min_scale_pct));
         }
         Message::RenderCancel(cancel) => {
             let requested_active = dispatch.job_id() == Some(cancel.job_id.as_str());

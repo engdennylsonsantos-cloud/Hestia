@@ -44,7 +44,9 @@ pub use hash::{
 };
 pub use limits::{Backend, Limits};
 pub use math::{Mat4, Vec3};
-pub use niveis::{escolher_nivel, orcamento, perfil_de_info, ModoGi, NivelQualidade, OrcamentoNivel, PerfilMaquina, TipoGpu};
+pub use niveis::{
+    escolher_nivel, orcamento, perfil_de_info, resolver_nivel, EscolhaNivelMaquina, ModoGi, NivelQualidade, OrcamentoNivel, PerfilMaquina, TipoGpu,
+};
 pub use quality::{AoPlan, QualityPlan, ShadowPlan, Tier};
 pub use scene::{
     AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, LightKind, MaterialOverride, MaterialTexture, MeshArrays, MeshBinary, MeshGroup, MeshParts,

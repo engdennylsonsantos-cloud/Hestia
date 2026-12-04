@@ -164,6 +164,7 @@ enum Condicao {
 #[derive(Debug, Clone)]
 pub struct ControladorOrcamento {
     nivel: u8,
+    alvo_ms: f64,
     amostras: [f64; MEDIA_QUADROS],
     cursor: usize,
     quantidade: usize,
@@ -174,11 +175,19 @@ pub struct ControladorOrcamento {
 }
 
 impl ControladorOrcamento {
-    /// Começa em qualidade cheia (abertura nítida).
+    /// Começa em qualidade cheia (abertura nítida) usando o alvo padrão de 60 Hz (`16,67 ms`).
     #[must_use]
     pub fn novo() -> Self {
+        Self::com_alvo_ms(ALVO_QUADRO_MS)
+    }
+
+    /// Cria um controlador calibrado para um orçamento de GPU `alvo_ms` (ex.: `10/16/20/33 ms` de `niveis.rs`).
+    #[must_use]
+    pub fn com_alvo_ms(alvo_ms: f64) -> Self {
+        let alvo = if alvo_ms.is_finite() && alvo_ms >= 5.0 { alvo_ms } else { ALVO_QUADRO_MS };
         Self {
             nivel: 0,
+            alvo_ms: alvo,
             amostras: [0.0; MEDIA_QUADROS],
             cursor: 0,
             quantidade: 0,
@@ -186,6 +195,24 @@ impl ControladorOrcamento {
             condicao_desde_ms: 0,
             parada_desde_ms: None,
             ultima_observacao_ms: None,
+        }
+    }
+
+    /// Atualiza o orçamento alvo (ms por quadro), mantendo os limiares proporcionais.
+    pub fn set_alvo_ms(&mut self, alvo_ms: f64) {
+        if alvo_ms.is_finite() && alvo_ms >= 5.0 {
+            self.alvo_ms = alvo_ms;
+        }
+    }
+
+    /// Limiares `(rapido_ms, lento_ms)` derivados do alvo corrente.
+    #[must_use]
+    pub fn limiares_ms(&self) -> (f64, f64) {
+        if (self.alvo_ms - ALVO_QUADRO_MS).abs() < 1e-6 {
+            (LIMIAR_RAPIDO_MS, LIMIAR_LENTO_MS)
+        } else {
+            let fator = self.alvo_ms / ALVO_QUADRO_MS;
+            (LIMIAR_RAPIDO_MS * fator, LIMIAR_LENTO_MS * fator)
         }
     }
 
@@ -203,7 +230,8 @@ impl ControladorOrcamento {
 
     /// Volta ao nível 0 e zera a média (abertura, retomada depois de captura ou troca de sessão).
     pub fn reiniciar(&mut self) {
-        *self = Self::novo();
+        let alvo_ms = self.alvo_ms;
+        *self = Self::com_alvo_ms(alvo_ms);
     }
 
     /// Média móvel dos quadros aceitos (`0` sem amostras).
@@ -243,9 +271,10 @@ impl ControladorOrcamento {
         };
         self.adicionar(quadro);
         let media = self.media_ms();
-        let condicao = if media < LIMIAR_RAPIDO_MS {
+        let (limiar_rapido, limiar_lento) = self.limiares_ms();
+        let condicao = if media < limiar_rapido {
             Condicao::Rapida
-        } else if media > LIMIAR_LENTO_MS {
+        } else if media > limiar_lento {
             Condicao::Lenta
         } else {
             Condicao::Morta
@@ -424,5 +453,19 @@ mod tests {
         assert_eq!(controlador.observar(5_000, None, true), 0);
         assert_eq!(controlador.observar(5_050, Some(10.0), true), 0);
         assert_eq!(controlador.nivel(), 0);
+    }
+
+    #[test]
+    fn alvo_configuravel_escala_os_limiares_para_niveis_de_maquina() {
+        // `Referencia` (33 ms): quadro de 28 ms continua folgado (não degrada).
+        let mut referencia = ControladorOrcamento::com_alvo_ms(33.0);
+        for step in 0..20 {
+            let lvl = referencia.observar(step * 50, Some(28.0), true);
+            assert_eq!(lvl, 0, "28 ms dentro do orçamento Referencia de 33 ms");
+        }
+        // `Basico` (10 ms): quadro de 12 ms excede o orçamento proporcional (~10,5 ms) e degrada em 300 ms.
+        let mut basico = ControladorOrcamento::com_alvo_ms(10.0);
+        assert_eq!(basico.observar(0, Some(12.0), true), 0);
+        assert_eq!(basico.observar(300, Some(12.0), true), 1);
     }
 }

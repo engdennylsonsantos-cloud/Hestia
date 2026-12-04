@@ -1207,6 +1207,8 @@ pub struct FrameGraph {
     economia: Economia,
     /// Ficha G-repouso: plano do estágio estacionário para o quadro de prévia corrente.
     repouso: PlanoRepouso,
+    /// F6b (FP-30): orçamento efetivo da máquina na prévia (captura still nunca lê isto).
+    preview_orcamento_nivel: Option<render_core::niveis::OrcamentoNivel>,
     /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
     idle_frozen_ev: Option<f32>,
     /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
@@ -1789,6 +1791,7 @@ impl FrameGraph {
             planar_bytes: 0,
             economia: Economia::CHEIO,
             repouso: PlanoRepouso::inativo(),
+            preview_orcamento_nivel: None,
             idle_frozen_ev: None,
             shadow_cache_key: None,
             last_shadow_frame: None,
@@ -1833,6 +1836,20 @@ impl FrameGraph {
     /// Ajusta só a escala interna (`50..=100 %`) mantendo a resolução de saída atual.
     pub fn set_render_scale(&mut self, scale_pct: u32) {
         self.resize_with_render_scale(self.display_width, self.display_height, scale_pct);
+    }
+
+    /// F6b (FP-30): fixa o orçamento do nível da máquina para a prévia (`None` = sem limite extra).
+    pub fn set_preview_orcamento_nivel(&mut self, orc: Option<render_core::niveis::OrcamentoNivel>) {
+        self.preview_orcamento_nivel = orc;
+    }
+
+    /// Aplica os tetos de [`render_core::niveis::OrcamentoNivel`] em um [`QualityPlan`] de prévia.
+    #[must_use]
+    pub fn aplicar_orcamento_no_plano_preview(mut plan: QualityPlan, orc: render_core::niveis::OrcamentoNivel) -> QualityPlan {
+        if plan.shadow.cascades > 0 {
+            plan.shadow.resolution = plan.shadow.resolution.min(orc.sombras_res);
+        }
+        plan
     }
 
     #[must_use]
@@ -2626,10 +2643,15 @@ impl FrameGraph {
         plan: &QualityPlan,
         readback: Readback,
     ) -> Result<Frame, FrameError> {
-        let progressive = self.repouso.acumulando && (settings.quality.temporal_aa || self.repouso.use_path_tracer);
-        let taa_on = taa_enabled(settings, plan) || progressive;
+        let (orc_taa, capped_plan) = if let Some(orc) = self.preview_orcamento_nivel {
+            (orc.taa, Self::aplicar_orcamento_no_plano_preview(*plan, orc))
+        } else {
+            (true, *plan)
+        };
+        let progressive = self.repouso.acumulando && ((settings.quality.temporal_aa && orc_taa) || self.repouso.use_path_tracer);
+        let taa_on = (taa_enabled(settings, &capped_plan) && orc_taa) || progressive;
         let upscaling_moving = taa_on && (self.width < self.display_width || self.height < self.display_height) && !self.repouso.em_repouso();
-        let boosted_plan = crate::repouso::plan_para_upscale_em_movimento(*plan, upscaling_moving);
+        let boosted_plan = crate::repouso::plan_para_upscale_em_movimento(capped_plan, upscaling_moving);
         let plan = &boosted_plan;
         let sample = if taa_on {
             let index = if progressive {
@@ -2921,7 +2943,14 @@ impl FrameGraph {
         // W19a: a sombra das luzes usa o mesmo BVH, então ele também é construído quando há luzes com
         // `castShadow` mesmo em preset sem RT do Sol (interior em prévia). Sem BVH, o passe novo não
         // roda e a máscara fica desligada (comportamento de hoje).
-        let gi_plan = self.effective_gi_plan(plan.tier);
+        let mut gi_plan = self.effective_gi_plan(plan.tier);
+        if !still
+            && self
+                .preview_orcamento_nivel
+                .is_some_and(|orc| matches!(orc.gi, render_core::niveis::ModoGi::Desligado))
+        {
+            gi_plan.enabled = false;
+        }
         let pt_wanted = self.path_tracer_override.unwrap_or_else(|| {
             if still {
                 settings.quality.pathtrace_enabled()
@@ -3125,7 +3154,10 @@ impl FrameGraph {
         let auto_exposure = exposure_mode.is_auto();
         // W14a/W21b: decide os nós de pós antes de montar o uniform (a grade assume saturação/vinheta
         // e o DOF/motion blur dependem do preset).
-        let pos = passes_de_pos(settings, plan.tier);
+        let mut pos = passes_de_pos(settings, plan.tier);
+        if !still && self.preview_orcamento_nivel.is_some_and(|orc| !orc.bloom) {
+            pos.bloom_down = false;
+        }
         // Still com EV congelado: o uniform já leva o EV medido no primeiro quadro da captura; sem
         // isso, prévia e primeiro quadro do still usam o EV manual (a auto-exposição o sobrescreve).
         let tone = match frozen_ev {
@@ -4030,7 +4062,8 @@ impl FrameGraph {
             // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
             let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
             let reflective = scene_has_reflective_materials(scene, &visible_ids);
-            let ssr_allowed = still || repouso.ssr_habilitado.unwrap_or(true);
+            let ssr_orc = still || self.preview_orcamento_nivel.is_none_or(|orc| orc.ssr);
+            let ssr_allowed = still || (repouso.ssr_habilitado.unwrap_or(true) && ssr_orc);
             let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective && ssr_allowed);
             let ssr_glass_bind = if ssr_active {
                 let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
@@ -5512,6 +5545,23 @@ mod tests {
         }
         assert_eq!(PASS_ORDER.len(), 18);
         assert_eq!(PASS_ORDER[17], "encode");
+    }
+
+    #[test]
+    fn orcamento_de_nivel_limita_plano_da_previa() {
+        let mut settings = RenderSettings::default();
+        settings.shadows.enabled = true;
+        settings.quality.shadows = render_core::settings::QualityLevel::High;
+        let high_plan = QualityPlan::for_capture(&settings);
+        let basico = render_core::niveis::orcamento(render_core::niveis::NivelQualidade::Basico);
+        let capped = FrameGraph::aplicar_orcamento_no_plano_preview(high_plan, basico);
+        assert_eq!(capped.shadow.resolution, 1_024);
+        assert!(!basico.ssr);
+        assert!(!basico.bloom);
+        let alto = render_core::niveis::orcamento(render_core::niveis::NivelQualidade::Alto);
+        let capped_alto = FrameGraph::aplicar_orcamento_no_plano_preview(high_plan, alto);
+        assert_eq!(capped_alto.shadow.resolution, 2_048);
+        assert!(alto.ssr && alto.bloom && alto.taa);
     }
 
     #[test]

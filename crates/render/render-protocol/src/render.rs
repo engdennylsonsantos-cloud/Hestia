@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-pub use render_core::niveis::NivelQualidade;
+pub use render_core::niveis::{EscolhaNivelMaquina, NivelQualidade, TipoGpu};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -409,6 +409,9 @@ pub struct QualitySettings {
     /// Remoção de ruído com IA opcional (G-ia-denoise): ausente = ligada quando instalada.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_denoise: Option<bool>,
+    /// Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_level: Option<EscolhaNivelMaquina>,
 }
 
 /// Teto do refino progressivo em repouso (`G-repouso` / `G-pathtrace`): prévia, alto, captura
@@ -1958,6 +1961,31 @@ impl RenderStatsMsg {
     }
 }
 
+/// `render.perf.set` (interface → render, aditivo FP-30): preferência manual da máquina fora do hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPerfSetMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<EscolhaNivelMaquina>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_scale_pct: Option<u32>,
+}
+
+impl RenderPerfSetMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if let Some(pct) = self.min_scale_pct {
+            if !(MOVING_RENDER_SCALE_MIN..=MOVING_RENDER_SCALE_MAX).contains(&pct) {
+                return Err(ProtocolError::bad_request(format!(
+                    "render.perf.set.minScalePct = {pct} outside {MOVING_RENDER_SCALE_MIN}..={MOVING_RENDER_SCALE_MAX}"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod samples_tests {
     use super::*;
@@ -2275,5 +2303,19 @@ mod samples_tests {
 
         let errado = r#"{"t":"render.stats","fps":60,"frameMs":16,"renderScale":1,"width":10,"height":10,"economy":4}"#;
         assert!(crate::envelope::decode_str(errado, &crate::ProtocolLimits::desktop()).is_err());
+
+        let perf = crate::envelope::Message::RenderPerfSet(RenderPerfSetMsg {
+            envelope: envelope(16),
+            level: Some(EscolhaNivelMaquina::Basico),
+            min_scale_pct: Some(67),
+        });
+        let raw = perf.encode_canonical_string().unwrap();
+        assert!(raw.contains("\"t\":\"render.perf.set\""));
+        assert!(raw.contains("\"level\":\"basico\""));
+        assert!(raw.contains("\"minScalePct\":67"));
+        assert_eq!(crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap(), perf);
+
+        let perf_bad = r#"{"t":"render.perf.set","seq":17,"minScalePct":40}"#;
+        assert!(crate::envelope::decode_str(perf_bad, &crate::ProtocolLimits::desktop()).is_err());
     }
 }

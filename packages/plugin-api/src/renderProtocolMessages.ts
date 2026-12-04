@@ -182,6 +182,17 @@ export function validateMessageShape(
       if (value.settings === undefined) out.push(bad('settings', 'render.settings.set exige settings'));
       else out.push(...validateRenderSettings(value.settings));
       break;
+    case 'render.perf.set':
+      if (
+        value.level !== undefined &&
+        (typeof value.level !== 'string' || !['auto', 'basico', 'medio', 'alto', 'referencia'].includes(value.level))
+      ) {
+        out.push(bad('level', 'render.perf.set.level inválido'));
+      }
+      if (value.minScalePct !== undefined && (!isInt(value.minScalePct, 50, 100))) {
+        out.push(bad('minScalePct', 'render.perf.set.minScalePct fora de 50..=100'));
+      }
+      break;
     case 'render.still.request':
       out.push(...validateStillRequest(value, profile, expectedSettingsHash));
       break;

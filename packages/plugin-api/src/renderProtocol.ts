@@ -169,6 +169,18 @@ export interface ShmBlock { preview: ShmPreview }
 
 export interface GpuInfo { adapter: string; vendor: string; backend: Backend }
 
+export type MachineGpuType = 'integrada' | 'dedicada' | 'software' | 'desconhecida';
+export type MachineLevelChoice = 'auto' | MachineLevel;
+
+/** Perfil de hardware e nível detectado pelo backend (`hello.render.machine`, aditivo FP-30). */
+export interface MachineInfo {
+  detectedLevel: MachineLevel;
+  gpuType: MachineGpuType;
+  vramMb?: number;
+  ramMb: number;
+  adapter: string;
+}
+
 /** `hello.render` — perfil 1.2 efetivo (`PROTOCOLO §2.1`). `texture`/`web`/`shm` são opcionais. */
 export interface HelloRender {
   protocol: typeof RENDER_PROTOCOL_VERSION | string;
@@ -180,6 +192,7 @@ export interface HelloRender {
   shm?: ShmBlock;
   preview: PreviewChannel;
   gpu?: GpuInfo;
+  machine?: MachineInfo;
 }
 
 /** `hello` 1.2. Distinto de `HelloMsg` (1.1) em `protocol.ts`: aqui `render` é tipado. */
@@ -271,6 +284,8 @@ export interface RenderQualitySettings {
   sharpness?: SharpnessSettings;
   /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
   aiDenoise?: boolean;
+  /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
+  machineLevel?: MachineLevelChoice;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }
@@ -350,6 +365,13 @@ export interface RenderSettingsSetMsg extends Envelope {
   t: 'render.settings.set';
   settingsRev: number;
   settings: RenderSettings;
+}
+
+/** `render.perf.set` (interface → render, aditivo FP-30): preferência manual da máquina fora do hash. */
+export interface RenderPerfSetMsg extends Envelope {
+  t: 'render.perf.set';
+  level?: MachineLevelChoice;
+  minScalePct?: number;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

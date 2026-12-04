@@ -206,6 +206,8 @@ export interface RenderQualitySettings {
   sharpness?: RenderSharpnessSettings;
   /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
   aiDenoise?: boolean;
+  /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
+  machineLevel?: 'auto' | 'basico' | 'medio' | 'alto' | 'referencia';
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */

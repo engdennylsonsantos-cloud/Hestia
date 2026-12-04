@@ -22,6 +22,31 @@ pub enum NivelQualidade {
     Referencia,
 }
 
+/// Escolha de nível vinda das preferências/ajustes do usuário (`auto` usa o nível detectado, FP-30).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EscolhaNivelMaquina {
+    #[default]
+    Auto,
+    Basico,
+    Medio,
+    Alto,
+    Referencia,
+}
+
+/// Resolve o nível efetivo a partir da escolha do usuário (`Auto` preserva o detectado;
+/// escolhas explícitas, inclusive `Referencia`, prevalecem).
+#[must_use]
+pub const fn resolver_nivel(escolha: EscolhaNivelMaquina, detectado: NivelQualidade) -> NivelQualidade {
+    match escolha {
+        EscolhaNivelMaquina::Auto => detectado,
+        EscolhaNivelMaquina::Basico => NivelQualidade::Basico,
+        EscolhaNivelMaquina::Medio => NivelQualidade::Medio,
+        EscolhaNivelMaquina::Alto => NivelQualidade::Alto,
+        EscolhaNivelMaquina::Referencia => NivelQualidade::Referencia,
+    }
+}
+
 /// Tipo de GPU informado pelo adaptador.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -421,5 +446,13 @@ mod tests {
         let ida = serde_json::to_string(&original).unwrap();
         let volta: OrcamentoNivel = serde_json::from_str(&ida).unwrap();
         assert_eq!(volta, original);
+    }
+
+    #[test]
+    fn escolha_manual_sobrescreve_detectado_e_auto_preserva() {
+        assert_eq!(resolver_nivel(EscolhaNivelMaquina::Auto, NivelQualidade::Medio), NivelQualidade::Medio);
+        assert_eq!(resolver_nivel(EscolhaNivelMaquina::Basico, NivelQualidade::Alto), NivelQualidade::Basico);
+        assert_eq!(resolver_nivel(EscolhaNivelMaquina::Referencia, NivelQualidade::Basico), NivelQualidade::Referencia);
+        assert_eq!(serde_json::to_string(&EscolhaNivelMaquina::Auto).unwrap(), "\"auto\"");
     }
 }

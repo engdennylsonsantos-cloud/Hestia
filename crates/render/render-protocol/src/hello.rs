@@ -211,6 +211,9 @@ pub struct HelloRender {
     pub preview: PreviewChannel,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu: Option<GpuInfo>,
+    /// Perfil detectado da máquina (`hello.render.machine`, aditivo FP-30).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<MachineInfo>,
 }
 
 impl HelloRender {
@@ -260,6 +263,11 @@ impl HelloRender {
         if let Some(gpu) = &self.gpu {
             if gpu.adapter.is_empty() || gpu.vendor.is_empty() {
                 return Err(ProtocolError::bad_request("hello.render.gpu fields are empty"));
+            }
+        }
+        if let Some(machine) = &self.machine {
+            if machine.ram_mb == 0 || machine.adapter.is_empty() {
+                return Err(ProtocolError::bad_request("hello.render.machine fields are invalid"));
             }
         }
         Ok(())
@@ -496,6 +504,18 @@ pub struct GpuInfo {
     pub backend: Backend,
 }
 
+/// Perfil e nível detectado da máquina em `hello.render.machine` (aditivo FP-30).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineInfo {
+    pub detected_level: render_core::niveis::NivelQualidade,
+    pub gpu_type: render_core::niveis::TipoGpu,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vram_mb: Option<u32>,
+    pub ram_mb: u32,
+    pub adapter: String,
+}
+
 /// Modo de câmera do 1.1; no render é sempre `follow-hestia`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -589,6 +609,7 @@ pub fn required_capabilities(kind: MessageKind) -> &'static [&'static str] {
         MessageKind::SceneSnapshot | MessageKind::SceneResync | MessageKind::SceneMaterialsUpdate => &["scene.read"],
         MessageKind::CameraUpdate => &["camera.read"],
         MessageKind::RenderSettingsSet
+        | MessageKind::RenderPerfSet
         | MessageKind::RenderCancel
         | MessageKind::RenderJobStop
         | MessageKind::RenderJobPause

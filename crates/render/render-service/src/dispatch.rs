@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, VecDeque};
 use render_protocol::hello::CameraMode;
 use render_protocol::limits::MAX_CONTROL_IN_FLIGHT;
 use render_protocol::render::CameraOrigin;
-use render_protocol::{Camera, CameraUpdateMsg, ProtocolError, RenderSettings, ResyncReason};
+use render_protocol::{Camera, CameraUpdateMsg, EscolhaNivelMaquina, ProtocolError, RenderSettings, ResyncReason};
 use serde_json::Value;
 
 use crate::heartbeat::{Heartbeat, HeartbeatAction};
@@ -528,6 +528,7 @@ pub struct Dispatch {
     phase: SessionPhase,
     first_scene: bool,
     camera_mode: CameraMode,
+    perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
     job: Option<String>,
     resync_id: u64,
     stats: DispatchStats,
@@ -545,6 +546,7 @@ impl Dispatch {
             phase: SessionPhase::AwaitingScene,
             first_scene: false,
             camera_mode: CameraMode::FollowHestia,
+            perf_override: None,
             job: None,
             resync_id: 0,
             stats: DispatchStats::default(),
@@ -577,6 +579,7 @@ impl Dispatch {
         self.camera.rebase(now_ms);
         self.settings = SettingsState::new();
         self.overrides = OverrideStore::new();
+        self.perf_override = None;
         self.phase = SessionPhase::AwaitingScene;
         self.first_scene = false;
     }
@@ -680,6 +683,16 @@ impl Dispatch {
         }
         self.refresh_phase();
         Ok(change)
+    }
+
+    /// Aplica preferência manual de desempenho (`render.perf.set`), fora do settings/hash.
+    pub fn set_perf_override(&mut self, level: Option<EscolhaNivelMaquina>, min_scale_pct: Option<u32>) {
+        self.perf_override = Some((level, min_scale_pct));
+    }
+
+    #[must_use]
+    pub const fn perf_override(&self) -> Option<(Option<EscolhaNivelMaquina>, Option<u32>)> {
+        self.perf_override
     }
 
     /// `overrides.set` (`PROTOCOLO §3.14`). O [`OverrideStore`] é o **dono único**; o espelho de

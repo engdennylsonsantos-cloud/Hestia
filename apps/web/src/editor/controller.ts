@@ -33,7 +33,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
@@ -1457,7 +1457,7 @@ export class Editor {
   selectLevel(id: Id, kind: PlanKind = 'floor', areaPlanId: Id | null = null, planViewId?: Id | null): void {
     if (this.perimetro.bloqueiaNavegacao()) return;
     const pv = normalizaPlanViewId(this.project, id, kind, this.plantaAoTrocarDeNivel(id, kind, planViewId));
-    useUi.setState((s) => ({ levelId: id, planKind: kind, areaPlanId: kind === 'area' ? areaPlanId : null, planViewId: pv, selection: [], hover: null, view: 'plan', sectionId: null, previewTick: s.previewTick + 1 }));
+    useUi.setState((s) => ({ levelId: id, planKind: kind, areaPlanId: kind === 'area' ? areaPlanId : null, planViewId: pv, selection: [], hover: null, view: 'plan', sectionId: null, previewTick: s.previewTick + 1, options: resetWallPlacementOptions(s.options) }));
     this.setTool('select');
   }
 

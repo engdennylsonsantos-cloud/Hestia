@@ -46,6 +46,12 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
     : t('pra_msg_active_level_target', { name: p.levels.find((l) => l.id === levelId)?.name ?? t('pra_msg_current_level') });
   const o = useUi((s) => s.options);
   const dimOverrides = useUi((s) => s.dimOverrides);
+  // Restrição superior só oferece níveis acima da base efetiva (nível da planta + deslocamento da base).
+  const baseElevation = (p.levels.find((l) => l.id === levelId)?.elevation ?? 0) + (o.wallBaseOffset ?? 0);
+  const levelsAboveBase = p.levels.filter((l) => l.elevation > baseElevation + 1e-9);
+  const currentTop = o.wallTopLevelId ? p.levels.find((l) => l.id === o.wallTopLevelId) : undefined;
+  const topOptions = currentTop && !levelsAboveBase.some((l) => l.id === currentTop.id) ? [currentTop, ...levelsAboveBase] : levelsAboveBase;
+  const topBelowBase = (l: { elevation: number }): boolean => l.elevation <= baseElevation + 0.01;
   // Troca rápida das cotas: vale só para a sessão ('' volta ao padrão do projeto).
   const chooseDim = (key: string, v: string): void => (isWallDimRef(v) || isOpeningDimRef(v) ? setDimOverride(key, v) : clearDimOverride(key));
   const set = (patch: Partial<typeof o>): void => useUi.setState((s) => ({ options: { ...s.options, ...patch } }));
@@ -63,7 +69,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           <Row label={t('prc_fld_tilt')} htmlFor="place-wall-tilt"><NumField id="place-wall-tilt" value={radDeGrau(o.wallTilt ?? 0)} quantity="angle" min={-TILT_MAX_RAD} max={TILT_MAX_RAD} strictRange onInvalid={avisoLimiteInclinacao} onCommit={(v) => set({ wallTilt: grauDeRad(v) })} /></Row>
           <Row label={t('pra_fld_base_level')}><span className="val">{p.levels.find((l) => l.id === levelId)?.name ?? t('pra_msg_active_level')}</span></Row>
           <Row label={t('pra_fld_base_offset')} htmlFor="place-wall-base"><NumField id="place-wall-base" value={o.wallBaseOffset ?? 0} quantity="length" onCommit={(v) => set({ wallBaseOffset: v })} /></Row>
-          <Row label={t('pra_fld_top_level')} htmlFor="place-wall-top"><select id="place-wall-top" className="select" value={o.wallTopLevelId ?? ''} onChange={(e) => set({ wallTopLevelId: e.target.value || null })}><option value="">{t('pra_opt_by_height')}</option>{p.levels.filter((l) => l.id !== levelId).map((l) => <option key={l.id} value={l.id}>{t('pra_opt_up_to', { name: l.name })}</option>)}</select></Row>
+          <Row label={t('pra_fld_top_level')} htmlFor="place-wall-top"><select id="place-wall-top" className="select" value={o.wallTopLevelId ?? ''} onChange={(e) => set({ wallTopLevelId: e.target.value || null })}><option value="">{t('pra_opt_by_height')}</option>{topOptions.map((l) => <option key={l.id} value={l.id} style={topBelowBase(l) ? { color: 'var(--danger, #b42318)' } : undefined}>{topBelowBase(l) ? t('prc_opt_up_to_below', { name: l.name }) : t('pra_opt_up_to', { name: l.name })}</option>)}</select></Row>
           {o.wallTopLevelId ? <Row label={t('pra_fld_top_offset')} htmlFor="place-wall-topoff"><NumField id="place-wall-topoff" value={o.wallTopOffset ?? 0} quantity="length" onCommit={(v) => set({ wallTopOffset: v })} /></Row> : <Row label={t('pra_fld_height')} htmlFor="place-wall-height"><NumField id="place-wall-height" value={o.wallHeight} quantity="length" min={0.1} onCommit={(v) => set({ wallHeight: v })} /></Row>}
           <Row label={t('pra_fld_location_line')} htmlFor="place-wall-location"><select id="place-wall-location" className="select" value={o.locationLine} onChange={(e) => set({ locationLine: e.target.value as LocationLine })}>{Object.keys(LOCATION_KEY).map((key) => <option key={key} value={key}>{t(LOCATION_KEY[key as LocationLine])}</option>)}</select></Row>
           <Row label={t('pra_fld_flip_exterior')}><Check id="place-wall-flipped" checked={o.wallFlipped ?? false} onChange={(v) => set({ wallFlipped: v })} /></Row>

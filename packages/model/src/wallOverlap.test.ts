@@ -72,3 +72,37 @@ describe('wallConflict (parede embaixo de uma candidata)', () => {
     expect(wallConflict(s.project, wall('nova', 0, 0, 6, 0, 'lv_1'))).toBeNull();
   });
 });
+
+describe('wallConflict por faixa de cota (P6, cenários G e H)', () => {
+  const full = (id: string, extra: Partial<Wall> = {}): Wall => ({
+    ...makeWall({ id, typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, ...extra }),
+    order: 0,
+  });
+
+  it('G: paredes empilhadas (0..3 e 3..6) no mesmo eixo convivem', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addWall', wall: full('a', { height: 3 }) });
+    expect(wallConflict(s.project, full('b', { baseOffset: 3, height: 3 }))).toBeNull();
+  });
+
+  it('paredes empilhadas entre níveis (Térreo→2º e 2º→3º) no mesmo eixo convivem', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addWall', wall: full('a', { topLevelId: 'lv_1' }) }); // 0..3
+    expect(wallConflict(s.project, full('b', { levelId: 'lv_1', topLevelId: 'lv_1', topOffset: 3 }))).toBeNull(); // 3..6
+  });
+
+  it('H: faixas sobrepostas em níveis diferentes conflitam', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addWall', wall: full('a', { height: 6 }) }); // 0..6
+    expect(wallConflict(s.project, full('b', { levelId: 'lv_1' }))?.wall.id).toBe('a'); // 3..5,8
+  });
+
+  it('sobreposição de cota de até 1 cm não conflita; acima disso conflita', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addWall', wall: full('a', { height: 3.005 }) });
+    expect(wallConflict(s.project, full('b', { baseOffset: 3, height: 3 }))).toBeNull();
+    const s2 = new ProjectStore(createEmptyProject());
+    s2.exec({ type: 'addWall', wall: full('a', { height: 3.02 }) });
+    expect(wallConflict(s2.project, full('b', { baseOffset: 3, height: 3 }))?.wall.id).toBe('a');
+  });
+});

@@ -92,17 +92,21 @@ export const levelElevation = (p: Project, levelId: Id): number =>
 export const viewRangeOf = (p: Project, levelId: Id): ViewRange =>
   p.levels.find((l) => l.id === levelId)?.viewRange ?? { ...DEFAULT_VIEW_RANGE };
 
-export const wallBaseElevation = (p: Project, w: Wall): number => levelElevation(p, w.levelId) + w.baseOffset;
+/** Campos de cota de uma parede; a candidata de sobreposição também passa por aqui antes de entrar no projeto. */
+export type WallElevationInput = Pick<Wall, 'levelId' | 'baseOffset' | 'topLevelId' | 'topOffset' | 'height'>;
 
-export function wallTopElevation(p: Project, w: Wall): number {
+export const wallBaseElevation = (p: Project, w: WallElevationInput): number => levelElevation(p, w.levelId) + w.baseOffset;
+
+export function wallTopElevation(p: Project, w: WallElevationInput): number {
   if (w.topLevelId) return levelElevation(p, w.topLevelId) + w.topOffset;
   return wallBaseElevation(p, w) + w.height;
 }
 
-export const wallHeight = (p: Project, w: Wall): number => Math.max(0.01, wallTopElevation(p, w) - wallBaseElevation(p, w));
+export const wallHeight = (p: Project, w: WallElevationInput): number => Math.max(0.01, wallTopElevation(p, w) - wallBaseElevation(p, w));
 
 /** Altura máxima: a do perfil superior, quando há, senão a altura reta. */
-export const wallMaxHeight = (p: Project, w: Wall): number => (w.topProfile && w.sag === 0 ? profileMax(w.topProfile) : wallHeight(p, w));
+export const wallMaxHeight = (p: Project, w: WallElevationInput & Pick<Wall, 'topProfile' | 'sag'>): number =>
+  w.topProfile && w.sag === 0 ? profileMax(w.topProfile) : wallHeight(p, w);
 
 export const openingSill = (t: OpeningType, o: Opening): number => o.sillOverride ?? t.sill;
 

@@ -64,6 +64,9 @@ const PT = {
     'Abertura {opening} está fora da parede {wall}: offset {offset} + largura {width} = {end}, mas o eixo tem {length}.',
   egb_issue_wall_top_uneven:
     'Paredes {a} e {b} estão alinhadas no nível "{level}", mas os topos estão desnivelados: {topA} e {topB}.',
+  egb_issue_wall_top_below_base:
+    'Parede {wall}: a restrição superior está na base ou abaixo dela (base {base}, topo {top}).',
+  egb_issue_wall_top_level_missing: 'Parede {wall}: o nível de topo "{level}" não existe no projeto.',
   egb_issue_wall_inside_slab:
     'Parede {wall} está dentro da laje {slab} (camada {layer}, término "passa"): o trecho comum de {length} pode ser contado duas vezes.',
 
@@ -350,6 +353,9 @@ const EN: Record<DictKey, string> = {
     'Opening {opening} is outside wall {wall}: offset {offset} + width {width} = {end}, but the axis is {length}.',
   egb_issue_wall_top_uneven:
     'Walls {a} and {b} are aligned on level "{level}", but their tops are uneven: {topA} and {topB}.',
+  egb_issue_wall_top_below_base:
+    'Wall {wall}: the top constraint is at or below its base (base {base}, top {top}).',
+  egb_issue_wall_top_level_missing: 'Wall {wall}: the top level "{level}" does not exist in the project.',
   egb_issue_wall_inside_slab:
     'Wall {wall} is inside slab {slab} (layer {layer}, "passes" end): the shared {length} stretch may be counted twice.',
 

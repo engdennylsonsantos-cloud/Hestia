@@ -1,4 +1,5 @@
 import { arcFromSagitta, cross, dist, dot, norm, sub, type Arc, type Vec2 } from '@hestia/geom';
+import { wallBaseElevation, wallMaxHeight, type WallElevationInput } from './queries.ts';
 import { isWall, type Id, type Project, type Wall } from './types.ts';
 
 /** Abaixo disso a parede não tem direção definida. */
@@ -9,6 +10,8 @@ export const WALL_OVERLAP_MIN = 0.05;
 export const COLLINEAR_ANGLE = (1 * Math.PI) / 180;
 /** Distância lateral máxima entre eixos para serem "praticamente colineares" (1 cm). */
 export const COLLINEAR_OFFSET = 0.01;
+/** Sobreposição mínima das faixas de cota para duas paredes disputarem o mesmo espaço (1 cm). */
+export const WALL_OVERLAP_Z = 0.01;
 
 export interface WallOverlap {
   /** Trecho em comum dos eixos, em metros. */
@@ -83,17 +86,35 @@ export interface WallConflict {
   overlap: WallOverlap;
 }
 
-/** Parede a conferir: eixo, curvatura opcional, id e nível bastam (a candidata pode ainda não estar no projeto). */
-export type WallCandidate = Pick<Wall, 'id' | 'levelId' | 'a' | 'b'> & { sag?: number };
+/**
+ * Parede a conferir: eixo, curvatura, nível e faixa de cota (a candidata pode ainda não estar no projeto). As cotas
+ * são nominais (`wallBaseElevation` + `wallMaxHeight`), como no C14 e no aviso de projeto.
+ */
+export type WallCandidate = Pick<Wall, 'id' | 'levelId' | 'a' | 'b' | 'baseOffset' | 'topLevelId' | 'topOffset' | 'height' | 'topProfile' | 'sag'>;
+
+/** Faixa [base, topo] da parede para decidir se duas paredes disputam a mesma altura. */
+export function wallZBand(p: Project, w: WallElevationInput & Pick<Wall, 'topProfile' | 'sag'>): [number, number] {
+  const base = wallBaseElevation(p, w);
+  return [base, base + wallMaxHeight(p, w)];
+}
+
+/** As faixas de cota se sobrepõem em mais de 1 cm (paredes que só se encostam não conflitam). */
+export function wallBandsOverlap(p: Project, a: WallCandidate, b: WallCandidate): boolean {
+  const [a0, a1] = wallZBand(p, a);
+  const [b0, b1] = wallZBand(p, b);
+  return Math.min(a1, b1) - Math.max(a0, b0) > WALL_OVERLAP_Z;
+}
 
 /**
- * Primeira parede do projeto que fica por baixo de `w` (mesmo nível, eixos sobrepostos).
+ * Primeira parede do projeto que fica por baixo de `w`: eixos sobrepostos E faixas de cota sobrepostas. O nível dono
+ * não decide sozinho — paredes empilhadas (Z disjunto) convivem, inclusive entre níveis (cenários G e H).
  * `ignore` pula ids que não devem contar (ex.: o próprio conjunto sendo transformado).
  */
 export function wallConflict(p: Project, w: WallCandidate, ignore?: ReadonlySet<Id>): WallConflict | null {
   for (const e of Object.values(p.elements)) {
-    if (!isWall(e) || e.id === w.id || e.levelId !== w.levelId) continue;
+    if (!isWall(e) || e.id === w.id) continue;
     if (ignore?.has(e.id)) continue;
+    if (!wallBandsOverlap(p, w, e)) continue;
     const overlap = wallOverlap(w, e);
     if (overlap) return { wall: e, overlap };
   }

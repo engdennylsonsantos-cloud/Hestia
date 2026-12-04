@@ -148,3 +148,32 @@ describe('parede-dentro-da-laje', () => {
     expect(projectIssues(p).filter((i) => i.code === 'parede-dentro-da-laje')).toEqual([]);
   });
 });
+
+describe('parede com topo na base ou abaixo (P2, D2)', () => {
+  const issues = (p: Project) => projectIssues(p).filter((i) => i.code === 'parede-topo-na-base' || i.code === 'parede-topo-nivel-ausente');
+
+  it('topo no mesmo nível da base avisa com base e topo', () => {
+    const [issue] = issues(build([wall('w1', [0, 0], [4, 0], { levelId: 'lv_1', topLevelId: 'lv_1' })]));
+    expect(issue).toMatchObject({ severity: 'warning', code: 'parede-topo-na-base', elementId: 'w1' });
+    expect(issue!.message).toContain('base 3,00 m');
+    expect(issue!.message).toContain('topo 3,00 m');
+  });
+
+  it('topo em nível abaixo da base avisa (cenário F)', () => {
+    expect(issues(build([wall('w1', [0, 0], [4, 0], { levelId: 'lv_1', topLevelId: 'lv_0' })]))).toHaveLength(1);
+  });
+
+  it('altura sem conexão de 1 cm avisa (o recorte de 0,01 deixa de ser silencioso)', () => {
+    expect(issues(build([wall('w1', [0, 0], [4, 0], { height: 0.01 })]))).toHaveLength(1);
+  });
+
+  it('nível de topo inexistente avisa', () => {
+    const [issue] = issues(build([wall('w1', [0, 0], [4, 0], { levelId: 'lv_1', topLevelId: 'lv_x' })]));
+    expect(issue).toMatchObject({ code: 'parede-topo-nivel-ausente', elementId: 'w1' });
+    expect(issue!.message).toContain('lv_x');
+  });
+
+  it('topo acima da base com deslocamentos (base -0,2) é válido', () => {
+    expect(issues(build([wall('w1', [0, 0], [4, 0], { levelId: 'lv_1', baseOffset: -0.2, topLevelId: 'lv_1', topOffset: 2.5 })]))).toEqual([]);
+  });
+});

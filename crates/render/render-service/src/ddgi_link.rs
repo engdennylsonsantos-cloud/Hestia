@@ -157,6 +157,13 @@ impl DdgiLink {
         self.full_passes_done
     }
 
+    /// Verdadeiro quando o volume já completou ao menos 1 passada e não está em adaptação rápida:
+    /// durante movimento contínuo da câmera pode atualizar em cadência alternada mantendo 60 fps.
+    #[must_use]
+    pub const fn ready_for_motion_cadence(&self) -> bool {
+        self.full_passes_done >= 1 && self.fast_adapt_probes == 0
+    }
+
     /// Reinicia o volume ao detectar troca de cena ou deslocamento de grade.
     pub fn reset(&mut self, queue: &wgpu::Queue) {
         self.pass.reset_probes(queue);

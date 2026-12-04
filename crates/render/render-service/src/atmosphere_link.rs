@@ -188,6 +188,9 @@ pub const CLOUD_LIVE_SHADOW_BLOCKS: usize = 2;
 /// não ficar velho (pontilhado em blocos no banco de prova, 2026-11-26).
 // fonte: W49 (2026-11-26).
 pub const CLOUD_LIVE_FAST_WIND_M: f32 = 40.0;
+/// Quantidade de blocos (4×4 de 64²) do mapa 2D de sombra das nuvens.
+// fonte: F6b — 256² / 64² = 16 blocos por passada completa do mapa de sombra.
+pub const CLOUD_LIVE_SHADOW_TOTAL_BLOCKS: u32 = 16;
 
 /// Passos da marcha das nuvens vivas com o divisor do orçamento W60 e o modo rápido do time-lapse.
 #[must_use]
@@ -200,6 +203,68 @@ pub const fn cloud_march_steps(cloud: u32, cloud_light: u32, divisor: u32, fast:
     (if cloud < 8 { 8 } else { cloud }, if cloud_light < 2 { 2 } else { cloud_light })
 }
 
+/// Decide `reproject_only` para `cs_clouds_live`:
+/// - `reset` ou `fast` ou `idle_refining`: traça sempre (`false`).
+/// - `camera_moving`: traça a cada 4 quadros (`frame_index % 4 == 0`), reprojetando os demais.
+/// - câmera parada fora de refino após fechar os 16 blocos iniciais (`still_traces >= 16`): traça a cada 4 quadros.
+#[must_use]
+pub const fn cloud_live_reproject_only(
+    reset: bool,
+    fast: bool,
+    idle_refining: bool,
+    camera_moving: bool,
+    frame_index: u32,
+    still_traces: u32,
+) -> bool {
+    if reset || fast || idle_refining {
+        return false;
+    }
+    if camera_moving {
+        !frame_index.is_multiple_of(4)
+    } else {
+        still_traces >= 16 && !frame_index.is_multiple_of(4)
+    }
+}
+
+/// Orçamento de nuvens vivas `(step_divisor, shadow_blocks)` por estado da câmera e da semente
+/// da sombra. Em movimento amortiza os passos e a cadência dos blocos de sombra para manter 60 fps
+/// sem alterar a captura (`still`) nem o refino progressivo em repouso (`idle_refining`).
+#[must_use]
+pub const fn cloud_live_moving_budget(
+    camera_moving: bool,
+    idle_refining: bool,
+    cloud_step_divisor: u32,
+    frame_index: u32,
+    shadow_seeded: bool,
+) -> (u32, usize) {
+    let base_divisor = if cloud_step_divisor == 0 { 1 } else { cloud_step_divisor };
+    let step_divisor = if camera_moving && !idle_refining && base_divisor < 4 {
+        4
+    } else {
+        base_divisor
+    };
+    let shadow_blocks = if idle_refining {
+        if shadow_seeded {
+            0
+        } else {
+            CLOUD_LIVE_SHADOW_BLOCKS
+        }
+    } else if camera_moving {
+        if frame_index.is_multiple_of(8) {
+            1
+        } else {
+            0
+        }
+    } else if !shadow_seeded {
+        CLOUD_LIVE_SHADOW_BLOCKS
+    } else if frame_index.is_multiple_of(4) {
+        1
+    } else {
+        0
+    };
+    (step_divisor, shadow_blocks)
+}
+
 /// Estado do quadro vivo anterior (W49).
 #[derive(Debug, Clone, Copy)]
 struct LiveCloudState {
@@ -208,6 +273,8 @@ struct LiveCloudState {
     view_proj: [[f32; 4]; 4],
     camera: [f32; 3],
     frame: u32,
+    trace_index: u32,
+    still_traces: u32,
 }
 
 /// Inversa 4×4 (cofatores). `None` quando singular. Vale para qualquer convenção de linha/coluna.
@@ -1138,6 +1205,8 @@ pub struct AtmosphereLink {
     /// o traço após preencher todos os 16/16 blocos na resolução atual.
     idle_refining: bool,
     live_idle_frames: u32,
+    /// F6b: quantos blocos da sombra das nuvens vivas já foram preenchidos desde a montagem.
+    shadow_live_seeded: u32,
     /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
     /// depois de o 1º quadro sem nuvens já ter sido submetido/publicado).
     preview_frames: u32,
@@ -1424,6 +1493,7 @@ impl AtmosphereLink {
             cloud_open_fade: CloudOpenFade::default(),
             idle_refining: false,
             live_idle_frames: 0,
+            shadow_live_seeded: 0,
             preview_frames: 0,
         })
     }
@@ -1723,6 +1793,7 @@ impl AtmosphereLink {
         self.texture_bytes += CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         self.cloud_transition = None;
         self.cloud_open_fade.reset();
+        self.shadow_live_seeded = 0;
     }
 
     /// Prepara o ruído e o passe de nuvens **fora da prévia** (still/testes): espera a thread de
@@ -1877,8 +1948,12 @@ impl AtmosphereLink {
                     let fast = self
                         .live_clouds
                         .is_some_and(|prev| (current[0] - prev.wind[0]).hypot(current[1] - prev.wind[1]) > CLOUD_LIVE_FAST_WIND_M);
-                    // W60: nível 2 divide os passos por 2 (o modo rápido já usa metade).
-                    let (march, light_march) = cloud_march_steps(plan.steps.cloud, plan.steps.cloud_light, cloud_step_divisor, fast);
+                    let frame_index = self.live_clouds.map_or(0, |prev| prev.frame.wrapping_add(1));
+                    let shadow_seeded = self.shadow_live_seeded >= CLOUD_LIVE_SHADOW_TOTAL_BLOCKS;
+                    let (effective_divisor, shadow_blocks) =
+                        cloud_live_moving_budget(camera_moving, self.idle_refining, cloud_step_divisor, frame_index, shadow_seeded);
+                    // W60/F6b: metade dos passos das nuvens vivas em movimento e no nível 2.
+                    let (march, light_march) = cloud_march_steps(plan.steps.cloud, plan.steps.cloud_light, effective_divisor, fast);
                     {
                         let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                         if ms > 50.0 {
@@ -1905,7 +1980,19 @@ impl AtmosphereLink {
                     let skip_idle_live = self.idle_refining && !reset && self.live_idle_frames >= 16;
                     if !skip_idle_live {
                         let wind_delta = prev.map_or([0.0, 0.0], |prev| [current[0] - prev.wind[0], current[1] - prev.wind[1]]);
-                        let frame_index = self.live_clouds.map_or(0, |prev| prev.frame.wrapping_add(1));
+                        let stride_base = if fast { 4_u32 } else { 16_u32 };
+                        let moving_flag = if camera_moving && !self.idle_refining { 0x100_u32 } else { 0 };
+                        let still_traces = prev.map_or(0, |p| if camera_moving { 0 } else { p.still_traces });
+                        let reproject_only = cloud_live_reproject_only(
+                            reset,
+                            fast,
+                            self.idle_refining,
+                            camera_moving,
+                            frame_index,
+                            still_traces,
+                        );
+                        let reproject_flag = if reproject_only { 0x200_u32 } else { 0 };
+                        let trace_index = prev.map_or(0, |p| if reproject_only { p.trace_index } else { p.trace_index.wrapping_add(1) });
                         let live_frame = LiveCloudsUniform {
                             inv_view_proj,
                             prev_view_proj: prev.map_or(view_proj, |prev| prev.view_proj),
@@ -1914,7 +2001,7 @@ impl AtmosphereLink {
                                 [prev.camera[0], prev.camera[1], prev.camera[2], 1.0]
                             }),
                             wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
-                            params: [frame_index, 0, 0, if fast { 4 } else { 16 }],
+                            params: [trace_index, 0, 0, stride_base | moving_flag | reproject_flag],
                         };
                         let perfil_encode_live = std::time::Instant::now();
                         clouds.encode_live(queue, encoder, &frame, &live_frame);
@@ -1924,20 +2011,35 @@ impl AtmosphereLink {
                                 perfil_log(&format!("encode_sky: encode_live {ms:.1} ms"));
                             }
                         }
-                        let perfil_shadow_live = std::time::Instant::now();
-                        clouds.encode_shadow_live(queue, encoder, &frame, CLOUD_LIVE_SHADOW_BLOCKS);
-                        {
-                            let ms = perfil_shadow_live.elapsed().as_secs_f64() * 1e3;
-                            if ms > 50.0 {
-                                perfil_log(&format!("encode_sky: shadow_live {ms:.1} ms"));
+                        if shadow_blocks > 0 {
+                            let perfil_shadow_live = std::time::Instant::now();
+                            clouds.encode_shadow_live(queue, encoder, &frame, shadow_blocks);
+                            self.shadow_live_seeded = self
+                                .shadow_live_seeded
+                                .saturating_add(shadow_blocks as u32)
+                                .min(CLOUD_LIVE_SHADOW_TOTAL_BLOCKS);
+                            {
+                                let ms = perfil_shadow_live.elapsed().as_secs_f64() * 1e3;
+                                if ms > 50.0 {
+                                    perfil_log(&format!("encode_sky: shadow_live {ms:.1} ms"));
+                                }
                             }
                         }
+                        let next_still_traces = if camera_moving || reset {
+                            u32::from(!camera_moving)
+                        } else if reproject_only {
+                            still_traces
+                        } else {
+                            still_traces.saturating_add(1).min(16)
+                        };
                         self.live_clouds = Some(LiveCloudState {
                             sig,
                             wind: current,
                             view_proj,
                             camera: camera_pos,
                             frame: frame_index,
+                            trace_index,
+                            still_traces: next_still_traces,
                         });
                         if self.idle_refining {
                             self.live_idle_frames = if reset { 1 } else { self.live_idle_frames.saturating_add(1) };
@@ -2634,5 +2736,33 @@ mod tests {
         }
         let d3 = tr.step(sig, [600.0, 0.0], 660.0, eff, 100.0, 1.0 / 60.0, true, true);
         assert!(!d3.timelapse && d3.refine && d3.should_bake, "{d3:?}");
+    }
+
+    #[test]
+    fn nuvens_vivas_amortizam_passos_e_sombra_em_movimento() {
+        // Em movimento: divisor 4 e sombra 1 bloco a cada 8 quadros (inclusive na semente inicial).
+        assert_eq!(cloud_live_moving_budget(true, false, 1, 0, false), (4, 1));
+        assert_eq!(cloud_live_moving_budget(true, false, 1, 1, false), (4, 0));
+        assert_eq!(cloud_live_moving_budget(false, false, 1, 1, false), (1, CLOUD_LIVE_SHADOW_BLOCKS));
+        // Depois de semeada: movimento reduz passos e sombra só 1 bloco a cada 8 quadros.
+        assert_eq!(cloud_live_moving_budget(true, false, 1, 0, true), (4, 1));
+        assert_eq!(cloud_live_moving_budget(true, false, 1, 4, true), (4, 0));
+        assert_eq!(cloud_live_moving_budget(true, false, 1, 8, true), (4, 1));
+        // Parada após semeada também amortiza sombra em 1 bloco a cada 4 quadros.
+        assert_eq!(cloud_live_moving_budget(false, false, 1, 4, true), (1, 1));
+        assert_eq!(cloud_live_moving_budget(false, false, 1, 5, true), (1, 0));
+        // Refino em repouso preserva passos completos (`cloud_step_divisor`).
+        assert_eq!(cloud_live_moving_budget(false, true, 1, 4, true), (1, 0));
+
+        // Cadência de reprojeção sem traço novo (`reproject_only`): 1/4 em movimento e 1/4 parado após 16 traços.
+        assert!(!cloud_live_reproject_only(true, false, false, true, 1, 0));
+        assert!(!cloud_live_reproject_only(false, true, false, true, 1, 0));
+        assert!(!cloud_live_reproject_only(false, false, true, false, 1, 20));
+        assert!(!cloud_live_reproject_only(false, false, false, true, 0, 0));
+        assert!(cloud_live_reproject_only(false, false, false, true, 1, 0));
+        assert!(!cloud_live_reproject_only(false, false, false, true, 4, 0));
+        assert!(!cloud_live_reproject_only(false, false, false, false, 1, 15));
+        assert!(cloud_live_reproject_only(false, false, false, false, 1, 16));
+        assert!(!cloud_live_reproject_only(false, false, false, false, 4, 16));
     }
 }

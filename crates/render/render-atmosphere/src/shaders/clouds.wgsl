@@ -947,7 +947,7 @@ struct LiveFrame {
     prev_camera_pos: vec4<f32>,
     // xy = deslocamento do vento desde o quadro anterior (m); z = altura média da laje (m); w = 1 refaz tudo.
     wind_delta: vec4<f32>,
-    // x = índice do quadro; y/z = tamanho do alvo (texels); w = passo do rodízio (16 calmo, 4 rápido).
+    // x = índice do quadro; y/z = tamanho do alvo (texels); w = passo do rodízio (bits 0..7) + flag movimento (0x100).
     params: vec4<u32>,
 };
 
@@ -998,7 +998,7 @@ fn live_history(uv: vec2<f32>) -> array<vec4<f32>, 2> {
 //
 // W61: a reprojeção usa o vento dos **cúmulos** (superfície), a camada dominante da laje; os cirros
 // andam 2,5× e girados +25° e são refeitos no rodízio Bayer (não têm histórico próprio).
-fn live_prev_uv(dir: vec3<f32>) -> vec2<f32> {
+fn live_prev_uv(dir: vec3<f32>, allow_border_clamp: bool) -> vec2<f32> {
     let layer = max(live.wind_delta.z, 1.0);
     let t = min(layer / max(dir.z, 0.02), LIVE_LAYER_MAX_DIST_M);
     let p = dir * t - vec3<f32>(live.wind_delta.x, live.wind_delta.y, 0.0);
@@ -1010,6 +1010,9 @@ fn live_prev_uv(dir: vec3<f32>) -> vec2<f32> {
     let ndc = clip.xy / clip.w;
     let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
     if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+        if (allow_border_clamp && all(uv >= vec2<f32>(-0.35)) && all(uv <= vec2<f32>(1.35))) {
+            return clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0));
+        }
         return vec2<f32>(-1.0);
     }
     return uv;
@@ -1032,11 +1035,13 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
     var bayer = array<u32, 16>(0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u);
     let slot = bayer[(texel.y % 4u) * 4u + (texel.x % 4u)];
     let reset = live.wind_delta.w > 0.5;
-    let prev_uv = select(live_prev_uv(dir), vec2<f32>(-1.0), reset);
+    // W49/F6b: bit 8 indica câmera em movimento (border clamp); bit 9 pede só reprojeção do histórico.
+    let stride = max(live.params.w & 0xffu, 1u);
+    let moving = (live.params.w & 0x100u) != 0u;
+    let reproject_only = (live.params.w & 0x200u) != 0u;
+    let due = !reproject_only && ((slot % stride) == (live.params.x % stride));
+    let prev_uv = select(live_prev_uv(dir, moving && !due), vec2<f32>(-1.0), reset);
     let has_history = prev_uv.x >= 0.0;
-    // W49: com movimento rápido (time-lapse) o rodízio cai para 1/4 dos texels por quadro.
-    let stride = max(live.params.w, 1u);
-    let due = (slot % stride) == (live.params.x % stride);
     if (has_history && !due) {
         let h = live_history(prev_uv);
         textureStore(radiance_out, coord, h[0]);

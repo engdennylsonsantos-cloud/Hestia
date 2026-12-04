@@ -71,9 +71,10 @@ use render_raster::rt::{
 };
 use render_raster::shadow::ShadowParams;
 use render_raster::{
-    build_shadow_frame, cull, detect_planar_mirror, has_transparent_draws, light_tan, scene_has_reflective_materials, srgb_hex_to_linear, AlphaPipelines,
-    AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass,
-    PlanarRenderParams, RasterPipelines, ShadowMap, SsrFrameParams, SsrPass, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    build_shadow_frame, cull, detect_planar_mirror, has_transparent_draws, light_tan, merge_staggered_shadow_frame, scene_has_reflective_materials,
+    srgb_hex_to_linear, staggered_cascade_mask, AlphaPipelines, AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights, FrameTargets, FrameUniforms,
+    GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines, ShadowFrame, ShadowMap, SsrFrameParams, SsrPass,
+    UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -1210,6 +1211,8 @@ pub struct FrameGraph {
     idle_frozen_ev: Option<f32>,
     /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
     shadow_cache_key: Option<ShadowCacheKey>,
+    /// F6b: estado da última CSM em movimento para escalonar cascatas distantes (1..N) mantendo a 0 viva.
+    last_shadow_frame: Option<(ShadowMotionKey, ShadowFrame)>,
     /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
     idle_ddgi_frozen: bool,
     /// F6: índice de amostra em que o DDGI convergiu e travou durante o refino atual.
@@ -1229,6 +1232,33 @@ pub struct FrameGraph {
     still_last_pt_ready: bool,
     last_interior_day: bool,
     last_depth_ab: [f32; 2],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ShadowMotionKey {
+    scene_hash_len: usize,
+    scene_hash_fold: u64,
+    ground_enabled: bool,
+    cascades: u32,
+    resolution: u32,
+    aspect_bits: u32,
+    sun_bits: [u32; 3],
+    transparent_fold: u64,
+}
+
+impl ShadowMotionKey {
+    fn from_cache_key(key: &ShadowCacheKey) -> Self {
+        Self {
+            scene_hash_len: key.scene_hash_len,
+            scene_hash_fold: key.scene_hash_fold,
+            ground_enabled: key.ground_enabled,
+            cascades: key.cascades,
+            resolution: key.resolution,
+            aspect_bits: key.aspect_bits,
+            sun_bits: key.sun_bits,
+            transparent_fold: key.transparent_fold,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1761,6 +1791,7 @@ impl FrameGraph {
             repouso: PlanoRepouso::inativo(),
             idle_frozen_ev: None,
             shadow_cache_key: None,
+            last_shadow_frame: None,
             idle_ddgi_frozen: false,
             idle_ddgi_lock_frame: None,
             idle_rt_valid: false,
@@ -2776,6 +2807,7 @@ impl FrameGraph {
         self.last_materials_fold = Some(materials_fold);
         if materials_changed {
             self.shadow_cache_key = None;
+            self.last_shadow_frame = None;
             if let Some(pt) = self.path_tracer.as_mut() {
                 pt.reset();
             }
@@ -2841,18 +2873,22 @@ impl FrameGraph {
         // visibilidade e, a 1 cm do piso, escureceria justamente o que cobre (`ground::casts_shadow`).
         // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
-        let shadow_entities: Vec<UploadedEntity> = upload
-            .entities
-            .iter()
-            .filter(|entity| crate::ground::casts_shadow(&entity.id))
-            .cloned()
-            .collect();
-        let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
+        let scene_bounds = if shadows_enabled {
+            upload
+                .entities
+                .iter()
+                .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                .map(|entity| entity.bounds_world)
+                .reduce(union_bounds)
+        } else {
+            None
+        };
         let shadow_cache_target = if shadows_enabled {
             let prev_res = self.shadow.resolution();
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
             if self.shadow.resolution() != prev_res {
                 self.shadow_cache_key = None;
+                self.last_shadow_frame = None;
             }
             Some(ShadowCacheKey::from_frame(
                 &scene.scene_hash,
@@ -2865,6 +2901,7 @@ impl FrameGraph {
             ))
         } else {
             self.shadow_cache_key = None;
+            self.last_shadow_frame = None;
             None
         };
         let shadow_frame = if shadows_enabled {
@@ -3332,6 +3369,9 @@ impl FrameGraph {
             } else if !still && repouso.acumulando && repouso.pcss_blocker_min > 0 && shadow_plan.cascades > 0 {
                 shadow_plan.pcss_blocker_taps = repouso.pcss_blocker_min;
                 shadow_plan.pcss_filter_taps = repouso.pcss_filter_min;
+            } else if !still && !repouso.em_repouso() && camera_moving && !upscaling_hdr && shadow_plan.cascades > 0 {
+                shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.min(4);
+                shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.min(4);
             }
             let shadow_params = ShadowParams {
                 plan: shadow_plan,
@@ -3341,17 +3381,57 @@ impl FrameGraph {
                 let _ = self.shadow.update_uniform_only(&self.gpu, shadow_params, shadow_frame.as_ref());
                 0
             } else {
-                let calls = self.shadow.render_with_materials(
-                    &self.gpu,
-                    &mut encoder,
-                    &self.pipelines,
-                    shadow_params,
-                    shadow_frame.as_ref(),
-                    &shadow_entities,
-                    &material_set.transparent,
-                );
-                self.shadow_cache_key = shadow_cache_target;
-                calls
+                let shadow_entities: Vec<UploadedEntity> = upload
+                    .entities
+                    .iter()
+                    .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                    .cloned()
+                    .collect();
+                let motion_key = shadow_cache_target.as_ref().map(ShadowMotionKey::from_cache_key);
+                let stagger_pair = if !still && !repouso.em_repouso() && camera_moving {
+                    match (motion_key, shadow_frame.as_ref(), self.last_shadow_frame.as_ref()) {
+                        (Some(mk), Some(fresh), Some((prev_mk, prev_frame)))
+                            if mk == *prev_mk && fresh.cascades.len() > 1 && prev_frame.cascades.len() == fresh.cascades.len() =>
+                        {
+                            let mask = staggered_cascade_mask(fresh.cascades.len(), u64::from(self.jitter_frame));
+                            let effective = merge_staggered_shadow_frame(fresh, prev_frame, mask);
+                            Some((mk, mask, effective))
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some((mk, mask, effective)) = stagger_pair {
+                    let calls = self.shadow.render_with_materials_mask(
+                        &self.gpu,
+                        &mut encoder,
+                        &self.pipelines,
+                        shadow_params,
+                        Some(&effective),
+                        &shadow_entities,
+                        &material_set.transparent,
+                        mask,
+                    );
+                    self.last_shadow_frame = Some((mk, effective));
+                    // Deixa `shadow_cache_key` inválido para o primeiro quadro parado renderizar todas as cascatas cheias.
+                    self.shadow_cache_key = None;
+                    calls
+                } else {
+                    let calls = self.shadow.render_with_materials_mask(
+                        &self.gpu,
+                        &mut encoder,
+                        &self.pipelines,
+                        shadow_params,
+                        shadow_frame.as_ref(),
+                        &shadow_entities,
+                        &material_set.transparent,
+                        u32::MAX,
+                    );
+                    self.last_shadow_frame = motion_key.zip(shadow_frame.clone());
+                    self.shadow_cache_key = shadow_cache_target;
+                    calls
+                }
             };
             let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
                 (true, _) => PassStatus::Executed,
@@ -3453,8 +3533,9 @@ impl FrameGraph {
         };
         // W22b/F4.4: denoise temporal + à-trous da máscara do sol, **só com o RT ligado**. Sem RT
         // (ou se a ligação não puder ser criada) o `fs_direct` segue lendo a máscara branca/RT crua.
-        let rt_executed =
-            !pt_ready && passes.last().is_some_and(|p| p.id == "shadows-rt" && p.status == PassStatus::Executed) && rt_samples > 0 && rt_skip.is_none();
+        let any_rt_shadows_executed =
+            !pt_ready && passes.last().is_some_and(|p| p.id == "shadows-rt" && p.status == PassStatus::Executed);
+        let rt_executed = any_rt_shadows_executed && rt_samples > 0 && rt_skip.is_none();
         let rt_denoised = if !pt_ready && !repouso.acumulando && shadow_denoise_enabled(rt_executed) && self.ensure_shadow_denoise() {
             let rt_mask = self.rt.output_view();
             let link = self.shadow_denoise.as_mut().expect("denoise criado acima");
@@ -3783,7 +3864,11 @@ impl FrameGraph {
             // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
             // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
             self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
-            let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
+            let mut ao_plan = plan.ao;
+            if !still && !repouso.em_repouso() && camera_moving && !upscaling_hdr {
+                ao_plan.directions = ao_plan.directions.min(4);
+            }
+            let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, ao_plan, self.width, self.height, focal_px);
             // W21: publica o IBL do céu no grupo 2 do `fs_ambient` (ou volta ao 1×1 neutro no draft).
             if ibl_on {
                 self.ao
@@ -3836,7 +3921,12 @@ impl FrameGraph {
                 rt_skip.unwrap_or("GI indisponível neste dispositivo")
             };
             let (gi_trace_status, gi_denoise_status) = if ddgi_ready {
-                if !gi_capture_freeze {
+                let skip_motion_ddgi = !still
+                    && !repouso.em_repouso()
+                    && camera_moving
+                    && self.ddgi.as_ref().expect("ddgi validado").ready_for_motion_cadence()
+                    && (self.jitter_frame & 1) == 1;
+                if !gi_capture_freeze && !skip_motion_ddgi {
                     let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
                     let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
                     let ddgi = self.ddgi.as_mut().expect("ddgi validado");
@@ -3859,6 +3949,8 @@ impl FrameGraph {
                     };
                     let gi_divisor = if still || repouso.forca_resolucao_cheia {
                         1
+                    } else if !repouso.em_repouso() && camera_moving {
+                        economia.gi_raios_divisor().max(2)
                     } else {
                         economia.gi_raios_divisor()
                     };
@@ -3918,9 +4010,12 @@ impl FrameGraph {
                     );
                 }
             }
-            // G-denoise: denoiser espaço-temporal estilo SVGF (3 níveis à-trous por normal/profundidade/albedo)
-            // sobre sombras suaves e GI antes do SSR; desliga no estágio 4/captura para convergência exata.
-            let svgf_allowed = self.denoise_override.unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft);
+            // G-denoise: denoiser espaço-temporal estilo SVGF (3 níveis à-trous por normal/profundidade/albedo).
+            // Executa sob demanda quando há ruído estocástico de RT (sol ou luzes); em presets determinísticos
+            // (Medium/CSM) evita 4 passes compute em tela cheia sem perder qualidade, mantendo override explícito.
+            let svgf_allowed = self
+                .denoise_override
+                .unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft && any_rt_shadows_executed);
             let svgf_strength = if svgf_allowed {
                 render_post::svgf_cpu::svgf_strength_for_frame(still, repouso.use_capture_plan, repouso.acumulando, repouso.amostra_indice)
             } else {
@@ -3996,13 +4091,15 @@ impl FrameGraph {
                         jitter,
                         frame_seed: if still { rt_frame } else { self.ssr_frame },
                         full_res: still || repouso.ssr_full_res,
-                        // W60/F6: 1 na captura; em repouso progressivo usa 2 (ou 4 sob pressão) mantendo 60 fps.
+                        // W60/F6/F6b: 1 na captura; ¼ durante movimento contínuo da câmera; 2 em repouso progressivo.
                         downscale: if still {
                             1
                         } else if let Some(down) = repouso.ssr_downscale {
                             down
                         } else if repouso.forca_resolucao_cheia {
                             1
+                        } else if !repouso.em_repouso() && camera_moving {
+                            economia.ssr_downscale().max(4)
                         } else {
                             economia.ssr_downscale()
                         },
@@ -4127,9 +4224,11 @@ impl FrameGraph {
                 self.shadow.sample_bind_group(),
                 w,
                 h,
-                // W60/G-027-final: captura usa passo 1 (resolução cheia), alinhada ao estágio 4 do repouso.
+                // W60/G-027-final/F6b: captura usa 1; movimento reduz volumetric para ¼ por eixo.
                 if still {
                     1
+                } else if !repouso.em_repouso() && camera_moving {
+                    economia.volumetrico_downscale().max(4)
                 } else {
                     repouso.volumetric_downscale.unwrap_or_else(|| economia.volumetrico_downscale())
                 },

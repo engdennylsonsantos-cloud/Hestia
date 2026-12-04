@@ -177,9 +177,16 @@ fn analyze_mirror_triangles(entity: &SceneEntity, mesh: &SceneMesh, ranges: &[(u
 /// Encontra o maior espelho plano visível em frente à câmera; devolve `None` quando não há espelhos.
 #[must_use]
 pub fn detect_planar_mirror(scene: &SceneSnapshot, visible_ids: &[&str], camera_pos: Vec3) -> Option<PlanarMirror> {
+    if visible_ids.is_empty() || !scene.materials.iter().any(|m| is_mirror_mat_in_scene(scene, m)) {
+        return None;
+    }
+    let visible_set: Option<std::collections::HashSet<&str>> = (visible_ids.len() > 16).then(|| visible_ids.iter().copied().collect());
     let mut best: Option<(f32, PlanarMirror)> = None;
     for entity in &scene.entities {
-        if !entity.visible || !visible_ids.iter().any(|&id| id == entity.id) {
+        let is_visible = visible_set
+            .as_ref()
+            .map_or_else(|| visible_ids.iter().any(|&id| id == entity.id), |set| set.contains(entity.id.as_str()));
+        if !entity.visible || !is_visible {
             continue;
         }
         let Some(mesh) = entity.mesh.as_ref() else {

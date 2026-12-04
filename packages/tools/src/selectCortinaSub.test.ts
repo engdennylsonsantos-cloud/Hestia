@@ -201,3 +201,78 @@ describe('esquadria na célula (fase 5, §7.7): Tab e clique', () => {
     expect(ctx.sub()?.kind).toBe('cell');
   });
 });
+
+describe('esquadria da cortina: seleção só da porta (primeiro clique e janela)', () => {
+  it('o primeiro clique na porta seleciona a parede com o subelemento da esquadria, sem passar pela parede inteira', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    clickAt(t, 1, 0);
+    expect(ctx.sel()).toEqual(['ct1']);
+    expect(ctx.sub()).toEqual(paredeComEsquadria.itens[3]!.sub);
+    expect(ctx.sub()?.kind).toBe('opening');
+  });
+
+  it('o primeiro clique no vidro ao lado da porta continua sendo a parede inteira', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    clickAt(t, 4.5, 0);
+    expect(ctx.sel()).toEqual(['ct1']);
+    expect(ctx.sub()).toBeNull();
+  });
+
+  it('o clique no montante da borda da porta não escolhe a porta', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    clickAt(t, 2.99, 0);
+    expect(ctx.sub()).toBeNull();
+  });
+
+  it('sem kernel, o clique na porta é só a parede', () => {
+    const ctx = makeEnv({ kernel: false, esquadria: true });
+    const t = tool(ctx.env);
+    clickAt(t, 1, 0);
+    expect(ctx.sel()).toEqual(['ct1']);
+    expect(ctx.sub()).toBeNull();
+  });
+
+  it('clicar fora da cortina limpa a seleção da porta', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    clickAt(t, 1, 0);
+    clickAt(t, 20, 20);
+    expect(ctx.sel()).toEqual([]);
+    expect(ctx.sub()).toBeNull();
+  });
+
+  it('Tab depois do clique na porta segue o ciclo a partir dela', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    clickAt(t, 1, 0);
+    t.tab();
+    expect(ctx.sub()).toEqual(paredeComEsquadria.itens[4]!.sub);
+    t.tab(true);
+    expect(ctx.sub()).toEqual(paredeComEsquadria.itens[3]!.sub);
+  });
+
+  it('o retângulo que cobre só a porta a seleciona como elemento próprio (parede + esquadria)', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    t.move(P(-1, -0.3));
+    t.down!(P(-1, -0.3));
+    t.drag!(P(3.5, 0.3));
+    t.up!(P(3.5, 0.3));
+    expect(ctx.sel()).toEqual(['ct1']);
+    expect(ctx.sub()?.kind).toBe('opening');
+  });
+
+  it('o retângulo que cobre a parede inteira seleciona a parede, não a porta', () => {
+    const ctx = makeEnv({ esquadria: true });
+    const t = tool(ctx.env);
+    t.move(P(-1, -0.3));
+    t.down!(P(-1, -0.3));
+    t.drag!(P(7, 0.3));
+    t.up!(P(7, 0.3));
+    expect(ctx.sel()).toEqual(['ct1']);
+    expect(ctx.sub()).toBeNull();
+  });
+});

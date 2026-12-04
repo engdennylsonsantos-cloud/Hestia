@@ -161,12 +161,20 @@ pub fn registrar_fonte_previa(
     fontes.insert(nome.into(), Arc::new(fonte));
 }
 
-/// Resolve o binário `externalBin`: `HESTIA_RENDERER_BIN` (testes) ou ao lado do executável do app.
-///
-/// Em `tauri dev`/`build` o Tauri copia `binaries/hestia-renderer-<triple>` para a pasta do binário;
-/// é o mesmo caminho no pacote instalado. Nunca há download nem uso do `PATH`.
-fn caminho_binario() -> Result<PathBuf, String> {
-    if let Some(caminho) = std::env::var_os("HESTIA_RENDERER_BIN") {
+const fn nome_binario_sidecar(windows: bool) -> &'static str {
+    if windows {
+        "hestia-renderer.exe"
+    } else {
+        "hestia-renderer"
+    }
+}
+
+fn resolver_binario_em(
+    executavel: &std::path::Path,
+    env_override: Option<&std::ffi::OsStr>,
+    windows: bool,
+) -> Result<PathBuf, String> {
+    if let Some(caminho) = env_override {
         let caminho = PathBuf::from(caminho);
         return if caminho.is_file() {
             Ok(caminho)
@@ -177,17 +185,10 @@ fn caminho_binario() -> Result<PathBuf, String> {
             ))
         };
     }
-    let executavel = std::env::current_exe()
-        .map_err(|e| format!("não foi possível localizar o executável do app: {e}"))?;
     let pasta = executavel
         .parent()
         .ok_or("o executável do app não tem pasta")?;
-    let nome = if cfg!(windows) {
-        "hestia-renderer.exe"
-    } else {
-        "hestia-renderer"
-    };
-    let caminho = pasta.join(nome);
+    let caminho = pasta.join(nome_binario_sidecar(windows));
     if caminho.is_file() {
         return Ok(caminho);
     }
@@ -196,6 +197,21 @@ fn caminho_binario() -> Result<PathBuf, String> {
          `desktop/src-tauri/binaries/hestia-renderer-<triple>` antes de `tauri dev`/`tauri build` (bundle.externalBin)",
         caminho.display()
     ))
+}
+
+/// Resolve o binário `externalBin`: `HESTIA_RENDERER_BIN` (testes) ou ao lado do executável do app.
+///
+/// Em `tauri dev`/`build` o Tauri copia `binaries/hestia-renderer-<triple>` para a pasta do binário;
+/// é o mesmo caminho no pacote instalado (Linux `usr/bin/`, Windows junto do `.exe`, macOS `Contents/MacOS/`).
+/// Nunca há download nem uso do `PATH`.
+fn caminho_binario() -> Result<PathBuf, String> {
+    let executavel = std::env::current_exe()
+        .map_err(|e| format!("não foi possível localizar o executável do app: {e}"))?;
+    resolver_binario_em(
+        &executavel,
+        std::env::var_os("HESTIA_RENDERER_BIN").as_deref(),
+        cfg!(windows),
+    )
 }
 
 /// No Unix, o binário copiado por cima de um arquivo sem bit de execução (placeholder do git) falha com
@@ -2820,5 +2836,37 @@ mod tests {
         assert!(!dir.join(THUMB_DIR).join("cap_099.png").exists());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_sidecar_ao_lado_do_executavel_nas_tres_plataformas() {
+        let base = pasta_temporaria("sidecar-paths");
+
+        // Linux / macOS: binário sem .exe ao lado do executável (`usr/bin/` ou `Contents/MacOS/`).
+        let unix_dir = base.join("unix");
+        std::fs::create_dir_all(&unix_dir).expect("unix dir");
+        let unix_exe = unix_dir.join("hestia-desktop");
+        let unix_sidecar = unix_dir.join(nome_binario_sidecar(false));
+        std::fs::write(&unix_sidecar, b"").expect("unix sidecar");
+        assert_eq!(resolver_binario_em(&unix_exe, None, false).expect("unix resolve"), unix_sidecar);
+
+        // Windows: binário `hestia-renderer.exe` ao lado de `Hestia.exe`.
+        let win_dir = base.join("win");
+        std::fs::create_dir_all(&win_dir).expect("win dir");
+        let win_exe = win_dir.join("Hestia.exe");
+        let win_sidecar = win_dir.join(nome_binario_sidecar(true));
+        std::fs::write(&win_sidecar, b"").expect("win sidecar");
+        assert_eq!(resolver_binario_em(&win_exe, None, true).expect("win resolve"), win_sidecar);
+
+        // Override explícito por variável tem precedência; inexistente devolve erro claro.
+        let custom = base.join("custom-renderer");
+        std::fs::write(&custom, b"").expect("custom");
+        assert_eq!(
+            resolver_binario_em(&unix_exe, Some(custom.as_os_str()), false).expect("env resolve"),
+            custom
+        );
+        assert!(resolver_binario_em(&unix_exe, Some(std::ffi::OsStr::new("/nao-existe-hestia")), false).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -76,6 +76,40 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      - name: Compilar sidecar hestia-renderer (externalBin)
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          target_root="${CARGO_TARGET_DIR:-crates/render/target}"
+          mkdir -p desktop/src-tauri/binaries
+          case "$PLATFORM" in
+            ubuntu-22.04)
+              cargo build --release --manifest-path crates/render/Cargo.toml -p render-service --bin hestia-renderer --target x86_64-unknown-linux-gnu
+              cp "$target_root/x86_64-unknown-linux-gnu/release/hestia-renderer" "desktop/src-tauri/binaries/hestia-renderer-x86_64-unknown-linux-gnu"
+              chmod +x "desktop/src-tauri/binaries/hestia-renderer-x86_64-unknown-linux-gnu"
+              ;;
+            windows-latest)
+              cargo build --release --manifest-path crates/render/Cargo.toml -p render-service --bin hestia-renderer --target x86_64-pc-windows-msvc
+              cp "$target_root/x86_64-pc-windows-msvc/release/hestia-renderer.exe" "desktop/src-tauri/binaries/hestia-renderer-x86_64-pc-windows-msvc.exe"
+              ;;
+            macos-latest)
+              cargo build --release --manifest-path crates/render/Cargo.toml -p render-service --bin hestia-renderer --target aarch64-apple-darwin
+              cargo build --release --manifest-path crates/render/Cargo.toml -p render-service --bin hestia-renderer --target x86_64-apple-darwin
+              cp "$target_root/aarch64-apple-darwin/release/hestia-renderer" "desktop/src-tauri/binaries/hestia-renderer-aarch64-apple-darwin"
+              cp "$target_root/x86_64-apple-darwin/release/hestia-renderer" "desktop/src-tauri/binaries/hestia-renderer-x86_64-apple-darwin"
+              lipo -create -output "desktop/src-tauri/binaries/hestia-renderer-universal-apple-darwin" \
+                "desktop/src-tauri/binaries/hestia-renderer-aarch64-apple-darwin" \
+                "desktop/src-tauri/binaries/hestia-renderer-x86_64-apple-darwin"
+              chmod +x desktop/src-tauri/binaries/hestia-renderer-*
+              ;;
+            *)
+              echo "::error::Plataforma não mapeada para o sidecar: $PLATFORM"
+              exit 1
+              ;;
+          esac
+
       - name: Conferir que a tag e as versões batem
         env:
           REF_NAME: ${{ github.ref_name }}

@@ -74,7 +74,7 @@ function comEsquadrias(): ProjectStore {
   const s = comCortina();
   const base = createEmptyProject().openingTypes;
   s.exec({ type: 'upsertOpeningType', openingType: { ...base.ot_p80!, id: 'ot_pq', name: 'Porta pequena', code: 'PQ', width: 0.6, height: 1.2, sill: 0 } });
-  s.exec({ type: 'upsertOpeningType', openingType: { ...base.ot_j120!, id: 'ot_jq', name: 'Janela pequena', code: 'JQ', width: 0.6, height: 0.6, sill: 0.4 } });
+  s.exec({ type: 'upsertOpeningType', openingType: { ...base.ot_j120!, id: 'ot_jq', name: 'Janela pequena', code: 'JQ', width: 0.6, height: 0.6, sill: 0 } });
   s.exec({ type: 'setCellOpening', wallId: 'ct1', i: 0, j: 0, openingTypeId: 'ot_pq', flipHand: true, flipFacing: false, mark: 'P1', fit: 'cell', fundir: false });
   s.exec({ type: 'setCellOpening', wallId: 'ct1', i: 1, j: 0, openingTypeId: 'ot_jq', flipHand: false, flipFacing: false, mark: 'J1', fit: 'cell', fundir: false });
   return s;
@@ -160,7 +160,8 @@ describe('célula com porta ou janela no painel (fase 5, §7.7)', () => {
   it('peitoril: grava o sillOverride e desfaz em um passo (volta ao padrão, null)', () => {
     const s = comEsquadrias();
     s.exec(comandoPeitoril('ct1', 1, 0, 0.5), undefined, 'pt');
-    const d = dadosDoSubelemento(s.project, esquadria(1, 0));
+    // O peitoril cria a linha de base da janela (meio montante abaixo do vão): a janela passa para a fileira de cima (1, 1).
+    const d = dadosDoSubelemento(s.project, esquadria(1, 1));
     expect(d && d.kind === 'opening' && d.esquadria.peitoril).toBe(0.5);
     s.undo();
     const antes = dadosDoSubelemento(s.project, esquadria(1, 0));

@@ -22,13 +22,20 @@ import {
  * Esquadria da célula sem as linhas presas que não existem mais (§4.4, passo 5): cada uma vira órfã (aviso
  * `cortina-override-orfao`) e sai da lista. A esquadria em si segue na célula.
  */
-function ligacoesVivas(ov: CellOverride, extras: Map<Id, AddedGridLine>, orfas: Orfa[], x: number, z: number): CellOverride {
+function ligacoesVivas(ov: CellOverride, extras: Map<Id, AddedGridLine>, orfas: Orfa[], x: number, z: number, religar: (sg: SegmentRef) => SegmentRef | null): CellOverride {
   if (ov.kind !== 'opening' || !ov.linkedLines) return ov;
   for (const id of ov.linkedLines) if (!extras.has(id)) orfas.push({ tipo: 'linha', x, z });
   const vivas = ov.linkedLines.filter((id) => extras.has(id));
   const copia: OpeningCellOverride = { ...ov };
   if (vivas.length > 0) copia.linkedLines = vivas;
   else delete copia.linkedLines;
+  // Segmentos presos: remapeados como os removidos (a linha presa viva e o centro do segmento); os que não acham lugar saem em silêncio.
+  if (ov.linkedSegments) {
+    const ligados = ov.linkedSegments.map(religar).filter((sg): sg is SegmentRef => sg !== null);
+    const unicos = ligados.filter((sg, n) => ligados.findIndex((q) => JSON.stringify(q.line) === JSON.stringify(sg.line) && q.k === sg.k) === n);
+    if (unicos.length > 0) copia.linkedSegments = unicos;
+    else delete copia.linkedSegments;
+  }
   return copia;
 }
 
@@ -213,6 +220,35 @@ export function resolverParede(p: Project, w: Wall): ParedeResolvida | null {
   const refDoAlvo = (a: { eixo: Eixo; added?: Id; g?: number }): LineRef =>
     a.added !== undefined ? { added: a.added } : refGerada(a.eixo, a.g as number, A[a.eixo], geradas[a.eixo]);
 
+  /** Índice do segmento na grade final: o gravado se a topologia e o centro conferem (passo 1), senão o de centro mais próximo (passo 2). */
+  const kDoSegmento = (sg: SegmentRef, a: { eixo: Eixo }): number => {
+    const perp = a.eixo === 'u' ? nv : nu;
+    const bp = a.eixo === 'u' ? bv : bu;
+    const comp = a.eixo === 'u' ? H : L;
+    if (sg.nk === perp && Number.isInteger(sg.k) && sg.k >= 0 && sg.k < perp && Math.abs(sg.mid - centroEntre(bp, sg.k) / comp) <= LIMITE_INDICE) return sg.k;
+    let k = -1;
+    let melhorD = Infinity;
+    for (let q = 0; q < perp; q++) {
+      const d = Math.abs(sg.mid - centroEntre(bp, q) / comp);
+      if (d < melhorD) {
+        melhorD = d;
+        k = q;
+      }
+    }
+    return k;
+  };
+  /** Segmento preso de uma esquadria na grade final (linha viva e índice atual), ou null se a linha não existe mais. */
+  const religarSegmento = (sg: SegmentRef): SegmentRef | null => {
+    const a = alvoDe(sg.line);
+    if (!a || a.indice === undefined) return null;
+    const k = kDoSegmento(sg, a);
+    if (k < 0) return null;
+    const perp = a.eixo === 'u' ? nv : nu;
+    const bp = a.eixo === 'u' ? bv : bu;
+    const comp = a.eixo === 'u' ? H : L;
+    return { line: refDoAlvo(a), k, nk: perp, mid: centroEntre(bp, k) / comp };
+  };
+
   // Segmentos removidos (§4.3, §5.2): remapeados pela linha e pelo centro do segmento no eixo perpendicular.
   const segmentos: SegmentRef[] = [];
   const arestas: Array<[number, number]> = [];
@@ -226,19 +262,7 @@ export function resolverParede(p: Project, w: Wall): ParedeResolvida | null {
     const perp = a.eixo === 'u' ? nv : nu;
     const bp = a.eixo === 'u' ? bv : bu;
     const comp = a.eixo === 'u' ? H : L;
-    let k = -1;
-    if (sg.nk === perp && Number.isInteger(sg.k) && sg.k >= 0 && sg.k < perp && Math.abs(sg.mid - centroEntre(bp, sg.k) / comp) <= LIMITE_INDICE) {
-      k = sg.k;
-    } else {
-      let melhorD = Infinity;
-      for (let q = 0; q < perp; q++) {
-        const d = Math.abs(sg.mid - centroEntre(bp, q) / comp);
-        if (d < melhorD) {
-          melhorD = d;
-          k = q;
-        }
-      }
-    }
+    const k = kDoSegmento(sg, a);
     const chave = `${a.added !== undefined ? `a:${a.added}` : `${a.eixo}:${a.g}`}:${k}`;
     if (k < 0 || vistos.has(chave)) {
       orfas.push({ tipo: 'segmento', x: 0, z: 0 });
@@ -330,7 +354,7 @@ export function resolverParede(p: Project, w: Wall): ParedeResolvida | null {
     }
     const ci = Math.floor(cd.alvo / nv);
     const cj = cd.alvo - ci * nv;
-    celulas.push({ key: { i: ci, j: cj, s: centroEntre(bu, ci) / L, z: centroEntre(bv, cj) / H, nu, nv }, override: ligacoesVivas(cd.e.override, extraPorId, orfas, cd.ps, cd.pz) });
+    celulas.push({ key: { i: ci, j: cj, s: centroEntre(bu, ci) / L, z: centroEntre(bv, cj) / H, nu, nv }, override: ligacoesVivas(cd.e.override, extraPorId, orfas, cd.ps, cd.pz, religarSegmento) });
   }
 
   return {

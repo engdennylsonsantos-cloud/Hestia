@@ -202,8 +202,21 @@ export interface OpeningCellOverride {
   align?: 'center' | 'start' | 'end';
   /** Ids das `AddedGridLine` criadas para esta esquadria (a remoção da esquadria remove as linhas que sobraram sem uso). */
   linkedLines?: Id[];
+  /**
+   * Segmentos das linhas de `linkedLines` que o ajuste de grade removeu (a travessa fora do vão, os montantes acima da
+   * porta). Ao apagar ou trocar a esquadria saem da lista de segmentos removidos, e o trecho de linha volta (§7.4). Campo
+   * opcional: projeto antigo não o tem e abre igual (as linhas presas se apagam com os segmentos delas).
+   */
+  linkedSegments?: SegmentRef[];
   /** Altura de peitoril por instância (janela). Ausente = a base da célula. */
   sillOverride?: number | null;
+  /**
+   * Peitoril (m) sobre a base da região que a esquadria ocupa, como o kernel o mede (só janela ou porta elevada). Derivado:
+   * o comando o grava junto com a linha de base e o ajuste de grade; quem lê a esquadria para o kernel usa este valor em
+   * vez de `sillOverride` (que é o peitoril que o usuário pediu, sobre a base da região ANTES das linhas presas). Ausente =
+   * projeto antigo ou porta sem peitoril: vale `sillOverride`.
+   */
+  sillInRegion?: number;
   mark: string;
 }
 

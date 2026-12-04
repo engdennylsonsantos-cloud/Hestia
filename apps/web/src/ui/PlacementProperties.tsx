@@ -15,7 +15,7 @@ import { abrirCaixaDeTexto } from './dialogs/TextDialog.tsx';
 import { stairRunFields, stairShapeOptions } from './stairRunFields.ts';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -138,6 +138,14 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
       {tool === 'ramp' && (
         <Group title={t('pra_pgrp_placement_ramp')}>
           <RampLevelsFields project={p} levelId={levelId} idPrefix="place-ramp" value={rampLevelsValue(o.ramp ?? DEFAULT_RAMP_OPTIONS)} onChange={setRamp} Field={Row} />
+        </Group>
+      )}
+      {tool === 'railing' && (
+        <Group title={t('gc6b_placement')}>
+          <Row label={t('gc6b_target_level')} htmlFor="place-railing-level">
+            <span className="val">{p.levels.find((l) => l.id === levelId)?.name ?? t('pra_msg_active_level')}</span>
+          </Row>
+          <div className="hint">{t('gc6b_cota_relative')}</div>
         </Group>
       )}
       {tool === 'column' && (
@@ -308,7 +316,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           <div className="hint">{t('pra_msg_annotation_target_hint', { target: targetName })}</div>
         </Group>
       )}
-      {!['room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section'].includes(tool) && (
+      {!['room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'railing'].includes(tool) && (
         <Group title={t('pra_pgrp_level_identity')} open={false}>
           <Row label={t('pra_fld_level')} htmlFor="place-level"><select id="place-level" className="select" value={levelId} onChange={(e) => useUi.setState({ levelId: e.target.value, selection: [] })}>{p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Row>
           <Row label={t('pra_fld_mark')} htmlFor="place-mark"><TextField id="place-mark" value={o.placementMark ?? ''} onCommit={(v) => set({ placementMark: v })} /></Row>

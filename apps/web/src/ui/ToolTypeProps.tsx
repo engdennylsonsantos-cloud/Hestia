@@ -16,14 +16,14 @@ import {
   tagFamiliesOf,
   textFamiliesOf,
 } from '@hestia/model';
-import { DEFAULT_RAMP_OPTIONS, DEFAULT_STAIR_RUN_OPTIONS, stairTypeForShape, stairTypeId, stairTypesForShape } from '@hestia/tools';
+import { DEFAULT_RAMP_OPTIONS, DEFAULT_STAIR_RUN_OPTIONS, stairTypeForShape, stairTypeId, stairTypesForShape, tipoGuardaCorpoValido } from '@hestia/tools';
 import type { ReactElement } from 'react';
 import { TypeSelector } from './TypeSelector.tsx';
-import { beamOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, openingOptions, openingOptionsDaCortina, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
+import { beamOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, openingOptions, openingOptionsDaCortina, railingOptions, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
 import { setStairOpt } from './StairOptionsBar.tsx';
 
 /** Ferramentas de colocação com tipo: a paleta mostra o tipo escolhido antes de desenhar (o mesmo valor da barra de opções). */
-export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'column' | 'beam' | 'footing' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag';
+export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'column' | 'beam' | 'footing' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag';
 const TOOL_TYPE_LABEL = {
   wall: 'prb_place_wall',
   door: 'prb_place_door',
@@ -39,6 +39,7 @@ const TOOL_TYPE_LABEL = {
   stair: 'prb_place_stair_sketch',
   stairrun: 'prb_place_stair',
   ramp: 'prb_place_ramp',
+  railing: 'cvn_cat_railing',
   column: 'tool_column',
   beam: 'tool_beam',
   footing: 'tool_footing',
@@ -135,6 +136,13 @@ export function ToolTypeProps({ tool }: { tool: ToolTypeKind }): ReactElement {
       return (
         <TypeSelector categoryLabel={categoryLabel} triggerId="prop-ramptype" label={t('prb_prop_type_ramp')} options={rampOptions(p)} selectedId={rid || null}
           onSelect={(id) => setOpt({ ramp: { ...current, typeId: id } })} onEdit={() => edit('rampType', rid)} />
+      );
+    }
+    case 'railing': {
+      const rid = tipoGuardaCorpoValido(p, o.railingTypeId);
+      return (
+        <TypeSelector categoryLabel={categoryLabel} triggerId="prop-railingtype" label={t('gc6b_type')} options={railingOptions(p, useI18n.getState().lang)} selectedId={rid}
+          onSelect={(id) => setOpt({ railingTypeId: id })} onEdit={() => edit('guardaCorpoType', rid ?? undefined)} />
       );
     }
     case 'column':

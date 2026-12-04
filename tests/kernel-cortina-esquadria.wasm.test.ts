@@ -42,7 +42,8 @@ describe('parede cortina, fase 5: esquadria na célula no Rust real', () => {
     const s = projetoComPorta();
     const m = srv.malha(s.project)!;
     const porPapel = (papel: number) => m.instancias.filter((g) => g.papel === papel).reduce((t, g) => t + g.n, 0);
-    expect(porPapel(PAPEL_MALHA_CORTINA.vidro)).toBe(6);
+    // 6 painéis de fachada mais os 3 de sobra da região da porta (esquerda, direita e em cima).
+    expect(porPapel(PAPEL_MALHA_CORTINA.vidro)).toBe(6 + 3);
     expect(porPapel(PAPEL_MALHA_CORTINA.montante)).toBe(10 + 10);
     const folha = m.grupos.filter((g) => g.papel === PAPEL_MALHA_CORTINA.esquadria);
     const vidro = m.grupos.filter((g) => g.papel === PAPEL_MALHA_CORTINA.vidroEsquadria);
@@ -50,13 +51,13 @@ describe('parede cortina, fase 5: esquadria na célula no Rust real', () => {
     expect(vidro.length).toBeGreaterThan(0);
     expect(folha.every((g) => !g.transparente)).toBe(true);
     expect(vidro.every((g) => g.transparente)).toBe(true);
-    // Tudo da esquadria cabe no vão: x de 1,529 a 2,971 e z de 0 a 2,95 (a cortina vai de x = 0 a 6 em y = 0).
+    // Tudo da esquadria cabe no vão do tipo (0,7 x 2,1, centrado): x de 1,9 a 2,6 e z de 0 a 2,1 (a cortina vai de x = 0 a 6 em y = 0).
     for (const g of [...folha, ...vidro]) {
       for (let k = 0; k < g.vertices.length; k += 3) {
-        expect(g.vertices[k]!).toBeGreaterThanOrEqual(1.529 - 1e-6);
-        expect(g.vertices[k]!).toBeLessThanOrEqual(2.971 + 1e-6);
+        expect(g.vertices[k]!).toBeGreaterThanOrEqual(1.9 - 1e-6);
+        expect(g.vertices[k]!).toBeLessThanOrEqual(2.6 + 1e-6);
         expect(g.vertices[k + 2]!).toBeGreaterThanOrEqual(-1e-6);
-        expect(g.vertices[k + 2]!).toBeLessThanOrEqual(2.95 + 1e-6);
+        expect(g.vertices[k + 2]!).toBeLessThanOrEqual(2.1 + 1e-6);
       }
     }
     srv.encerrar();
@@ -66,11 +67,11 @@ describe('parede cortina, fase 5: esquadria na célula no Rust real', () => {
     const srv = new ServicoCortina(() => ger);
     const q = srv.quantidades(projetoComPorta().project)!;
     const soma = (papel: number, campo: 'area' | 'areaLiquida' | 'n' | 'volume') => q.filter((l) => l.papel === papel).reduce((t, l) => t + l[campo], 0);
-    expect(soma(PAPEL_QUANT_CORTINA.painelVidro, 'n')).toBe(6);
+    expect(soma(PAPEL_QUANT_CORTINA.painelVidro, 'n')).toBe(6 + 3); // fachada e sobra da região da porta
     expect(soma(PAPEL_QUANT_CORTINA.esquadria, 'n')).toBe(1);
-    expect(soma(PAPEL_QUANT_CORTINA.esquadria, 'area')).toBeCloseTo(1.442 * 2.95, 5);
+    expect(soma(PAPEL_QUANT_CORTINA.esquadria, 'area')).toBeCloseTo(0.7 * 2.1, 5);
     expect(soma(PAPEL_QUANT_CORTINA.esquadriaVidro, 'area')).toBeGreaterThan(0);
-    expect(soma(PAPEL_QUANT_CORTINA.esquadriaVidro, 'area')).toBeLessThan(1.442 * 2.95);
+    expect(soma(PAPEL_QUANT_CORTINA.esquadriaVidro, 'area')).toBeLessThan(0.7 * 2.1);
     expect(soma(PAPEL_QUANT_CORTINA.esquadriaFolha, 'volume')).toBeGreaterThan(0);
     srv.encerrar();
   });

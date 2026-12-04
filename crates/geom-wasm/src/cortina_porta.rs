@@ -2,8 +2,9 @@
 //!
 //! A esquadria ocupa a REGIÃO inteira da célula (célula ou retângulo fundido pelos segmentos removidos, fase 2) e substitui o painel dela. Regras:
 //! - **vão virtual**: o retângulo `s0..s1 × z0..z1` (coordenadas da parede: `s` ao longo do eixo da cortina, `z` acima da base da cortina) em que a esquadria
-//!   se inscreve. Preencher a célula (`ajuste` 0): a largura entre as faces dos montantes menos a folga de 4 mm de cada lado, do peitoril à face do montante
-//!   de cima. Grade ajustada (`ajuste` 1): o tamanho nominal do tipo (largura e altura da seção 7, sem a folga de obra) alinhado no centro, no início ou no
+//!   se inscreve. Preencher a célula (`ajuste` 0): o tamanho do tipo (largura e altura nominais, sem esticar) centrado na largura da região e apoiado na base
+//!   (porta, do peitoril) ou centrado na altura (janela sem peitoril); a SOBRA da região recebe painel (`sobras`: vidro ou painel cego da cortina). Tipo
+//!   igual ou maior que o livre da região (entre as faces menos a folga de 4 mm): ocupa o livre inteiro, sem sobra. Grade ajustada (`ajuste` 1): o tamanho nominal do tipo (largura e altura da seção 7, sem a folga de obra) alinhado no centro, no início ou no
 //!   fim da região, limitado ao livre; o TS cria as linhas de grade (ADR §7.4) e o Rust as pede em `linhas`;
 //! - **soleira derivada** (§7.5.1): porta (não janela) com peitoril efetivo 0 omite o segmento horizontal de base sob a região (a borda da base, ou o
 //!   segmento do montante horizontal interior). É derivada a cada resolução: nada é gravado e o montante volta sozinho se a esquadria sai ou vira janela;
@@ -171,6 +172,8 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
         flags |= ESQ_REGIAO_MULTIPLA;
     }
     let (mut s0, mut s1, mut z0, mut z1);
+    let mut lados = lados;
+    let mut larg_folha = larg_livre;
     if p.grade {
         let (w, h) = (p.tipo.largura, p.tipo.altura);
         let (wb, hb) = (bs1 - bs0, bz1 - bz0);
@@ -190,10 +193,31 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
             avisos.push(AvisoC { codigo: AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido, limite, p: g.mundo((bs0 + bs1) / 2.0, 0.0, (bz0 + bz1) / 2.0) });
         }
     } else {
+        // Preencher a célula: o tipo mantém a largura e a altura; só o que passa do livre da região é limitado. A sobra vira painel (`sobras`).
+        let (w, h) = (p.tipo.largura, p.tipo.altura);
         s0 = ls0;
         s1 = ls1;
+        if w > TOL_POS && w < larg_livre - TOL_POS {
+            s0 = (ls0 + ls1) / 2.0 - w / 2.0;
+            s1 = s0 + w;
+            lados[0] = false;
+            lados[1] = false;
+            larg_folha = w;
+        }
+        let livre_z = fz1 - fz0 - peitoril;
         z0 = fz0 + peitoril;
         z1 = fz1;
+        if h > TOL_POS && h < livre_z - TOL_POS {
+            // Janela sem peitoril: centrada na altura; porta (ou peitoril dado): apoiada no peitoril.
+            if p.tipo.janela && peitoril <= 1e-9 {
+                z0 = fz0 + (livre_z - h) / 2.0;
+            }
+            z1 = z0 + h;
+            lados[3] = false;
+            if z0 - fz0 > TOL_POS {
+                lados[2] = false;
+            }
+        }
     }
     if s1 < s0 {
         s0 = (s0 + s1) / 2.0;
@@ -205,9 +229,9 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
     }
     let folha_min = folha_minima(p.tipo);
     let centro = g.mundo((s0 + s1) / 2.0, 0.0, (z0 + z1) / 2.0);
-    if folha_min > 0.0 && larg_livre < folha_min - TOL_POS {
+    if folha_min > 0.0 && larg_folha < folha_min - TOL_POS {
         flags |= ESQ_FOLHA_MINIMA;
-        avisos.push(AvisoC { codigo: AVISO_CORTINA_PORTA_FOLHA_MINIMA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido: larg_livre, limite: folha_min, p: centro });
+        avisos.push(AvisoC { codigo: AVISO_CORTINA_PORTA_FOLHA_MINIMA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido: larg_folha, limite: folha_min, p: centro });
     }
     if derivada && bz0 > TOL_POS {
         flags |= ESQ_FORA_DO_PISO;
@@ -238,6 +262,37 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
         mat_vidro: ID_AUSENTE_MAT,
         linhas: Vec::new(),
     }
+}
+
+/// Retângulo de painel que sobra da região em volta do vão da esquadria (modo preencher): `(s0, s1, z0, z1, lados)`; `lados` diz onde o painel encosta num
+/// montante (a borda da região), nunca no vão. `livre` é o retângulo livre da região `(fs0, fs1, fz0, fz1)` e `lados_regiao` quem tem montante.
+/// Vazio na grade ajustada (a região é do tamanho do vão) e quando o vão ocupa o livre inteiro.
+pub fn sobras(e: &Esquadria, livre: (f64, f64, f64, f64), lados_regiao: [bool; 4]) -> Vec<(f64, f64, f64, f64, [bool; 4])> {
+    let mut v = Vec::new();
+    if e.grade || !e.tem_vao() {
+        return v;
+    }
+    let (fs0, fs1, fz0, fz1) = livre;
+    let [l0, l1, lb, lt] = lados_regiao;
+    // Faixas de baixo e de cima: a largura inteira da região, em volta do vão.
+    let baixo = e.z0 - fz0 > TOL_POS;
+    let cima = fz1 - e.z1 > TOL_POS;
+    if baixo {
+        v.push((fs0, fs1, fz0, e.z0, [l0, l1, lb, false]));
+    }
+    if cima {
+        v.push((fs0, fs1, e.z1, fz1, [l0, l1, false, lt]));
+    }
+    let (zb, zc) = (if baixo { e.z0 } else { fz0 }, if cima { e.z1 } else { fz1 });
+    let (lb2, lt2) = (if baixo { false } else { lb }, if cima { false } else { lt });
+    // A folga de 4 mm de cada lado não é sobra: só a largura que o tipo deixa livre vira painel.
+    if e.s0 - fs0 > FOLGA_FOLHA + TOL_POS {
+        v.push((fs0, e.s0, zb, zc, [l0, false, lb2, lt2]));
+    }
+    if fs1 - e.s1 > FOLGA_FOLHA + TOL_POS {
+        v.push((e.s1, fs1, zb, zc, [false, l1, lb2, lt2]));
+    }
+    v
 }
 
 /// `material_num` ausente (o TS usa o material padrão).

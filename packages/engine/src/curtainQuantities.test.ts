@@ -49,6 +49,22 @@ describe('resumirCortinas (quant_cortina agregada, decisão 0056 §5.7)', () => 
     expect(r!.areaBrutaPorTipoPainel.get(3)).toBeCloseTo(6.2, 9);
   });
 
+  it('esquadria: o vão e o vidro dela ficam à parte do vidro de fachada, que já traz os painéis de sobra', () => {
+    // Porta de 0,8 x 2,1 numa célula de 0,95 x 2,95: o vão (1,68 m²) sai da fachada e os 3 painéis de sobra (1,1225 m²) entram nela.
+    const [r] = resumirCortinas([
+      linha({ cortina: 1, papel: 10, tipo: 3, n: 6, area: 9.5, areaLiquida: 9.0 }),
+      linha({ cortina: 1, papel: 30, tipo: 7, n: 1, area: 1.68, areaLiquida: 1.68 }),
+      linha({ cortina: 1, papel: 31, tipo: 7, n: 1, volume: 0.01 }),
+      linha({ cortina: 1, papel: 32, tipo: 7, n: 1, area: 1.3, areaLiquida: 1.3, volume: 0.01 }),
+    ]);
+    expect(r!.quantidadeEsquadrias).toBe(1);
+    expect(r!.areaVaoEsquadrias).toBeCloseTo(1.68, 9);
+    expect(r!.vidroEsquadria).toBeCloseTo(1.3, 9);
+    expect(r!.vidroVisivel).toBeCloseTo(9.0, 9);
+    expect(r!.quantidadePaineis).toBe(6);
+    expect(r!.quantidadeMontantes).toBe(0);
+  });
+
   it('o sistema traz comprimento e área bruta (L × H), sem entrar nos montantes nem nos painéis', () => {
     const [r] = resumirCortinas([linha({ cortina: 2, papel: 20, n: 1, comprimento: 6, area: 18, areaLiquida: 18 })]);
     expect(r!.comprimento).toBe(6);

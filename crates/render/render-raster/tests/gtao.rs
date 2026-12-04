@@ -40,8 +40,11 @@ enum Scene {
     /// Piso 30×30 m e caixa 4×4×4 m no centro; câmera oblíqua (a parede da face de −X e −Y fica visível).
     /// De cima, a parede some atrás do topo da caixa e o espaço de tela não a enxerga.
     Box,
-    /// Piso e duas paredes de 4 m que formam um canto interno de 90°; câmera oblíqua.
+    /// Piso e duas paredes de 4 m que formam um canto interno de 90°; câmera distante (~20,3 m).
     Corner,
+    /// Mesmo canto interno visto de perto (~5,5 m, escala típica de ambiente interno) para validar
+    /// o escurecimento forte dentro do raio atual do GTAO (`0,5 m`, `AO_RADIUS_M`).
+    CornerClose,
     /// Parede em x = 0 e caixa 3,8 m à frente dela (fora do alcance do GTAO); câmera rasante.
     Halo,
 }
@@ -79,7 +82,7 @@ fn push_box(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, min: [f32; 3], m
 fn scene_parts(scene: Scene) -> Vec<([f32; 3], [f32; 3])> {
     match scene {
         Scene::Box => vec![([-15.0, -15.0, -0.5], [15.0, 15.0, 0.0]), ([-2.0, -2.0, 0.0], [2.0, 2.0, 4.0])],
-        Scene::Corner => vec![
+        Scene::Corner | Scene::CornerClose => vec![
             ([-15.0, -15.0, -0.5], [15.0, 15.0, 0.0]),
             ([-6.0, -6.0, 0.0], [-5.8, 6.0, 4.0]),
             ([-6.0, -6.0, 0.0], [6.0, -5.8, 4.0]),
@@ -99,6 +102,13 @@ fn camera(scene: Scene) -> Camera {
         }
         Scene::Corner => {
             let mut camera = Camera::look_at(Vec3::new(8.0, 8.0, 6.0), Vec3::new(-4.0, -4.0, 1.5), Vec3::new(0.0, 0.0, 1.0));
+            camera.fov_y = 60.0_f32.to_radians();
+            camera.near = 0.1;
+            camera.far = 200.0;
+            camera
+        }
+        Scene::CornerClose => {
+            let mut camera = Camera::look_at(Vec3::new(-2.0, -2.0, 2.5), Vec3::new(-5.75, -5.75, 0.5), Vec3::new(0.0, 0.0, 1.0));
             camera.fov_y = 60.0_f32.to_radians();
             camera.near = 0.1;
             camera.far = 200.0;
@@ -370,7 +380,7 @@ fn piso_colado_a_caixa_e_mais_escuro_que_piso_longe() {
     let (hdr, _) = rig.render(plan(Tier::Medium));
     dump_png("sintetica-caixa-piso.png", &hdr);
     // Piso a ~0,19 m da face da caixa voltada à câmera (x = −2,19) e piso longe em (4, 4): mesma normal,
-    // a mais de 2 m da caixa (fora do alcance de 1 m do GTAO) e o mesmo N·V do topo (0,577).
+    // a mais de 2 m da caixa (fora do alcance de 0,5 m do GTAO) e o mesmo N·V do topo (0,577).
     let vp = rig.view_projection();
     let (near_column, near_row) = pixel_of(&vp, [-2.19, 0.0, 0.0]);
     let (far_column, far_row) = pixel_of(&vp, [4.0, 4.0, 0.0]);
@@ -415,7 +425,27 @@ fn canto_fechado_e_mais_escuro_que_o_meio_da_parede() {
     let wall = luminance(&hdr, wall_column, wall_row);
     assert!(wall > 0.0, "meio da parede sem ambiente");
     let ratio = corner / wall;
-    assert!(ratio < 0.7, "canto {corner} / meio da parede {wall} = {ratio} (esperado < 0,7)");
+    // W53 reduziu `AO_RADIUS_M` de 1,0 m para 0,5 m e aplicou o multi-bounce de Jimenez (`ao.wgsl`).
+    // Nesta câmera (~20,3 m em 256×256) o raio cobre ~5,4 px (2,7 px no blur 4×4 meia-res), resultando
+    // fisicamente em ~0,777; mantemos o teto de 0,82 aqui e cobrimos o limite forte (< 0,70) de perto.
+    assert!(ratio < 0.82, "canto {corner} / meio da parede {wall} = {ratio} (esperado < 0,82)");
+}
+
+#[test]
+fn canto_proximo_escurece_forte_no_alcance_do_gtao() {
+    let Some(mut rig) = Rig::new(Scene::CornerClose) else {
+        eprintln!("sem adaptador wgpu: teste do GTAO pulado");
+        return;
+    };
+    let (hdr, _) = rig.render(plan(Tier::Medium));
+    let vp = rig.view_projection();
+    let (corner_column, corner_row) = pixel_of(&vp, [-5.75, -5.75, 0.05]);
+    let (wall_column, wall_row) = pixel_of(&vp, [-5.799, -2.5, 2.0]);
+    let corner = luminance(&hdr, corner_column, corner_row);
+    let wall = luminance(&hdr, wall_column, wall_row);
+    assert!(wall > 0.0, "parede de referência sem ambiente");
+    let ratio = corner / wall;
+    assert!(ratio < 0.7, "canto próximo {corner} / parede {wall} = {ratio} (esperado < 0,7)");
 }
 
 #[test]

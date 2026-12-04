@@ -208,6 +208,11 @@ pub struct ShadowFrame {
     pub cascades: Vec<ShadowCascade>,
 }
 
+/// Deslocamento máximo tolerado do centro da cascata em NDC da luz (`[-1, 1]`) antes de
+/// forçar atualização imediata da cascata distante em cortes/teleportes de câmera (F6c).
+// fonte: ficha F6c — mantém escalonamento contínuo em órbita e evita defasagem em saltos > 35 %.
+pub const SHADOW_STAGGER_MAX_NDC_SHIFT: f32 = 0.35;
+
 /// Máscara de bits das cascatas atualizadas em um quadro em movimento: sempre mantém a cascata 0
 /// (perto da câmera) e alterna uma cascata distante por quadro (`1..cascade_count`), reduzindo
 /// draws em órbita/caminhada sem desalinhamento de matriz.
@@ -219,6 +224,31 @@ pub const fn staggered_cascade_mask(cascade_count: usize, frame_index: u64) -> u
     let far_count = cascade_count - 1;
     let far_slot = 1 + ((frame_index as usize) % far_count);
     1_u32 | (1_u32 << far_slot)
+}
+
+/// Refina `base_mask` forçando atualização imediata de qualquer cascata distante cujo centro em
+/// espaço de luz ou intervalo de profundidade tenha saltado além da tolerância desde `previous` (F6c).
+#[must_use]
+pub fn staggered_cascade_mask_guarded(fresh: &ShadowFrame, previous: &ShadowFrame, base_mask: u32) -> u32 {
+    let mut mask = base_mask | 1_u32;
+    for (idx, cascade) in fresh.cascades.iter().enumerate() {
+        if idx >= 32 || (mask & (1_u32 << idx)) != 0 {
+            continue;
+        }
+        let stale = match previous.cascades.get(idx) {
+            None => true,
+            Some(prev) => {
+                let shift_x = (cascade.view_proj[3][0] - prev.view_proj[3][0]).abs();
+                let shift_y = (cascade.view_proj[3][1] - prev.view_proj[3][1]).abs();
+                let depth_delta = (cascade.depth_range - prev.depth_range).abs();
+                shift_x.max(shift_y) > SHADOW_STAGGER_MAX_NDC_SHIFT || depth_delta > 0.10 * cascade.depth_range.max(1.0)
+            }
+        };
+        if stale {
+            mask |= 1_u32 << idx;
+        }
+    }
+    mask
 }
 
 /// Combina as cascatas recém-renderizadas (`cascade_mask`) com as cascatas distantes preservadas do
@@ -951,5 +981,14 @@ mod tests {
         assert_eq!(merged.cascades[0], fresh.cascades[0]);
         assert_eq!(merged.cascades[1], fresh.cascades[1]);
         assert_eq!(merged.cascades[2], prev.cascades[2]);
+
+        // Deslocamento pequeno preserva a cascata distante 2; salto grande força atualização no bit 2.
+        let camera_small = camera_at(Vec3::new(0.2, -20.0, 1.5), Vec3::new(0.0, 5.0, 5.0));
+        let fresh_small = build_shadow_frame(&camera_small, 16.0 / 9.0, [0.3, -0.4, 0.85], 1024, 3, None).expect("small");
+        assert_eq!(staggered_cascade_mask_guarded(&fresh_small, &prev, 0b011), 0b011);
+
+        let camera_jump = camera_at(Vec3::new(120.0, 60.0, 1.5), Vec3::new(120.0, 85.0, 5.0));
+        let fresh_jump = build_shadow_frame(&camera_jump, 16.0 / 9.0, [0.3, -0.4, 0.85], 1024, 3, None).expect("jump");
+        assert_ne!(staggered_cascade_mask_guarded(&fresh_jump, &prev, 0b011) & 0b100, 0);
     }
 }

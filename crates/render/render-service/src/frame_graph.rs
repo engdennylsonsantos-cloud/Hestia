@@ -72,9 +72,9 @@ use render_raster::rt::{
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, detect_planar_mirror, has_transparent_draws, light_tan, merge_staggered_shadow_frame, scene_has_reflective_materials,
-    srgb_hex_to_linear, staggered_cascade_mask, AlphaPipelines, AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights, FrameTargets, FrameUniforms, GpuContext,
-    GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines, ShadowFrame, ShadowMap, SsrFrameParams, SsrPass, UploadedEntity,
-    FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    srgb_hex_to_linear, staggered_cascade_mask, staggered_cascade_mask_guarded, AlphaPipelines, AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights,
+    FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines, ShadowFrame, ShadowMap,
+    SsrFrameParams, SsrPass, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -3443,7 +3443,8 @@ impl FrameGraph {
                         (Some(mk), Some(fresh), Some((prev_mk, prev_frame)))
                             if mk == *prev_mk && fresh.cascades.len() > 1 && prev_frame.cascades.len() == fresh.cascades.len() =>
                         {
-                            let mask = staggered_cascade_mask(fresh.cascades.len(), u64::from(self.jitter_frame));
+                            let base_mask = staggered_cascade_mask(fresh.cascades.len(), u64::from(self.jitter_frame));
+                            let mask = staggered_cascade_mask_guarded(fresh, prev_frame, base_mask);
                             let effective = merge_staggered_shadow_frame(fresh, prev_frame, mask);
                             Some((mk, mask, effective))
                         }

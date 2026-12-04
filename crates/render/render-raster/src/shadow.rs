@@ -209,9 +209,9 @@ pub struct ShadowFrame {
 }
 
 /// Deslocamento máximo tolerado do centro da cascata em NDC da luz (`[-1, 1]`) antes de
-/// forçar atualização imediata da cascata distante em movimento rápido (F6c).
-// fonte: ficha F6c — evita sombras atrasadas/desalinhadas nas bordas em órbita brusca.
-pub const SHADOW_STAGGER_MAX_NDC_SHIFT: f32 = 0.10;
+/// forçar atualização imediata da cascata distante em cortes/teleportes de câmera (F6c).
+// fonte: ficha F6c — mantém escalonamento contínuo em órbita e evita defasagem em saltos > 35 %.
+pub const SHADOW_STAGGER_MAX_NDC_SHIFT: f32 = 0.35;
 
 /// Máscara de bits das cascatas atualizadas em um quadro em movimento: sempre mantém a cascata 0
 /// (perto da câmera) e alterna uma cascata distante por quadro (`1..cascade_count`), reduzindo
@@ -987,7 +987,7 @@ mod tests {
         let fresh_small = build_shadow_frame(&camera_small, 16.0 / 9.0, [0.3, -0.4, 0.85], 1024, 3, None).expect("small");
         assert_eq!(staggered_cascade_mask_guarded(&fresh_small, &prev, 0b011), 0b011);
 
-        let camera_jump = camera_at(Vec3::new(40.0, 20.0, 1.5), Vec3::new(40.0, 45.0, 5.0));
+        let camera_jump = camera_at(Vec3::new(120.0, 60.0, 1.5), Vec3::new(120.0, 85.0, 5.0));
         let fresh_jump = build_shadow_frame(&camera_jump, 16.0 / 9.0, [0.3, -0.4, 0.85], 1024, 3, None).expect("jump");
         assert_ne!(staggered_cascade_mask_guarded(&fresh_jump, &prev, 0b011) & 0b100, 0);
     }

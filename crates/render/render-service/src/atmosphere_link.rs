@@ -208,14 +208,7 @@ pub const fn cloud_march_steps(cloud: u32, cloud_light: u32, divisor: u32, fast:
 /// - `camera_moving`: traça a cada 4 quadros (`frame_index % 4 == 0`), reprojetando os demais.
 /// - câmera parada fora de refino após fechar os 16 blocos iniciais (`still_traces >= 16`): traça a cada 4 quadros.
 #[must_use]
-pub const fn cloud_live_reproject_only(
-    reset: bool,
-    fast: bool,
-    idle_refining: bool,
-    camera_moving: bool,
-    frame_index: u32,
-    still_traces: u32,
-) -> bool {
+pub const fn cloud_live_reproject_only(reset: bool, fast: bool, idle_refining: bool, camera_moving: bool, frame_index: u32, still_traces: u32) -> bool {
     if reset || fast || idle_refining {
         return false;
     }
@@ -1983,14 +1976,7 @@ impl AtmosphereLink {
                         let stride_base = if fast { 4_u32 } else { 16_u32 };
                         let moving_flag = if camera_moving && !self.idle_refining { 0x100_u32 } else { 0 };
                         let still_traces = prev.map_or(0, |p| if camera_moving { 0 } else { p.still_traces });
-                        let reproject_only = cloud_live_reproject_only(
-                            reset,
-                            fast,
-                            self.idle_refining,
-                            camera_moving,
-                            frame_index,
-                            still_traces,
-                        );
+                        let reproject_only = cloud_live_reproject_only(reset, fast, self.idle_refining, camera_moving, frame_index, still_traces);
                         let reproject_flag = if reproject_only { 0x200_u32 } else { 0 };
                         let trace_index = prev.map_or(0, |p| if reproject_only { p.trace_index } else { p.trace_index.wrapping_add(1) });
                         let live_frame = LiveCloudsUniform {
@@ -2014,10 +2000,7 @@ impl AtmosphereLink {
                         if shadow_blocks > 0 {
                             let perfil_shadow_live = std::time::Instant::now();
                             clouds.encode_shadow_live(queue, encoder, &frame, shadow_blocks);
-                            self.shadow_live_seeded = self
-                                .shadow_live_seeded
-                                .saturating_add(shadow_blocks as u32)
-                                .min(CLOUD_LIVE_SHADOW_TOTAL_BLOCKS);
+                            self.shadow_live_seeded = self.shadow_live_seeded.saturating_add(shadow_blocks as u32).min(CLOUD_LIVE_SHADOW_TOTAL_BLOCKS);
                             {
                                 let ms = perfil_shadow_live.elapsed().as_secs_f64() * 1e3;
                                 if ms > 50.0 {

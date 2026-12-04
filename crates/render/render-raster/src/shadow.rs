@@ -231,9 +231,9 @@ pub fn merge_staggered_shadow_frame(fresh: &ShadowFrame, previous: &ShadowFrame,
         .enumerate()
         .map(|(idx, cascade)| {
             if idx < 32 && (cascade_mask & (1_u32 << idx)) != 0 {
-                cascade.clone()
+                *cascade
             } else {
-                previous.cascades.get(idx).cloned().unwrap_or_else(|| cascade.clone())
+                previous.cascades.get(idx).copied().unwrap_or(*cascade)
             }
         })
         .collect();

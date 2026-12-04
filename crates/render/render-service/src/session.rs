@@ -1075,7 +1075,10 @@ fn dispatch_message(
         }
         Message::RenderPerfSet(perf) => {
             dispatch.set_perf_override(perf.level, perf.min_scale_pct);
-            logger.debug("settings", &format!("render.perf.set level={:?} minScalePct={:?}", perf.level, perf.min_scale_pct));
+            logger.debug(
+                "settings",
+                &format!("render.perf.set level={:?} minScalePct={:?}", perf.level, perf.min_scale_pct),
+            );
         }
         Message::RenderCancel(cancel) => {
             let requested_active = dispatch.job_id() == Some(cancel.job_id.as_str());

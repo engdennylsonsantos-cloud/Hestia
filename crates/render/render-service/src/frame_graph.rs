@@ -72,9 +72,9 @@ use render_raster::rt::{
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, detect_planar_mirror, has_transparent_draws, light_tan, merge_staggered_shadow_frame, scene_has_reflective_materials,
-    srgb_hex_to_linear, staggered_cascade_mask, AlphaPipelines, AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights, FrameTargets, FrameUniforms,
-    GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines, ShadowFrame, ShadowMap, SsrFrameParams, SsrPass,
-    UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    srgb_hex_to_linear, staggered_cascade_mask, AlphaPipelines, AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights, FrameTargets, FrameUniforms, GpuContext,
+    GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines, ShadowFrame, ShadowMap, SsrFrameParams, SsrPass, UploadedEntity,
+    FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -3583,8 +3583,7 @@ impl FrameGraph {
         };
         // W22b/F4.4: denoise temporal + à-trous da máscara do sol, **só com o RT ligado**. Sem RT
         // (ou se a ligação não puder ser criada) o `fs_direct` segue lendo a máscara branca/RT crua.
-        let any_rt_shadows_executed =
-            !pt_ready && passes.last().is_some_and(|p| p.id == "shadows-rt" && p.status == PassStatus::Executed);
+        let any_rt_shadows_executed = !pt_ready && passes.last().is_some_and(|p| p.id == "shadows-rt" && p.status == PassStatus::Executed);
         let rt_executed = any_rt_shadows_executed && rt_samples > 0 && rt_skip.is_none();
         let rt_denoised = if !pt_ready && !repouso.acumulando && shadow_denoise_enabled(rt_executed) && self.ensure_shadow_denoise() {
             let rt_mask = self.rt.output_view();
@@ -4438,10 +4437,7 @@ impl FrameGraph {
             self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
             passes.push(PassRun::new("exposure", PassStatus::Executed));
         } else {
-            passes.push(PassRun::new(
-                "exposure",
-                PassStatus::NoOp("exposição manual ou congelada em repouso/still"),
-            ));
+            passes.push(PassRun::new("exposure", PassStatus::NoOp("exposição manual ou congelada em repouso/still")));
         }
 
         // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36 + efeitos G-foto sob demanda).

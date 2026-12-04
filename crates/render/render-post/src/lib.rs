@@ -50,8 +50,8 @@ pub use encode_png::{
 };
 pub use exposure::{ExposureParams, ExposurePass, ExposureReadback, EXPOSURE_SHADER};
 pub use fsr1::{
-    fsr1_rcas_stops_from_sharpness, fsr_easu_con, fsr_rcas_con, upscale_rcas_strength_from_sharpness, Fsr1, FsrEasuCon, FsrRcasCon,
-    FSR1_EASU_SHADER, FSR1_RCAS_SHADER, FSR1_SHARPNESS_DEFAULT, FSR1_SHARPNESS_MAX, FSR1_SHARPNESS_MIN,
+    fsr1_rcas_stops_from_sharpness, fsr_easu_con, fsr_rcas_con, upscale_rcas_strength_from_sharpness, Fsr1, FsrEasuCon, FsrRcasCon, FSR1_EASU_SHADER,
+    FSR1_RCAS_SHADER, FSR1_SHARPNESS_DEFAULT, FSR1_SHARPNESS_MAX, FSR1_SHARPNESS_MIN,
 };
 pub use local_tonemap::{LocalTonemapPass, LOCAL_TONEMAP_SHADER};
 pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, EXPOSURE_SETTLE_EV, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};

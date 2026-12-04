@@ -748,10 +748,9 @@ impl PreviewRenderer {
         if native.seen_seq != seq {
             native.seen_seq = seq;
             native.last_frame_ms = now_ms;
-            if let Some(stats) =
-                native
-                    .stats
-                    .on_present(now_ms, native.last_gpu_ms, native.render_scale, size, level, native.last_economy)
+            if let Some(stats) = native
+                .stats
+                .on_present(now_ms, native.last_gpu_ms, native.render_scale, size, level, native.last_economy)
             {
                 (native.link.events)(stats.event());
             }
@@ -863,8 +862,7 @@ impl PreviewRenderer {
             .settings_cache
             .as_ref()
             .map_or(EscolhaNivelMaquina::Auto, |(_, s)| s.quality.machine_level_choice());
-        let (nivel_efetivo, orc_nivel, min_scale_override) =
-            resolver_orcamento_efetivo(self.nivel_detectado, settings_choice, self.perf_override);
+        let (nivel_efetivo, orc_nivel, min_scale_override) = resolver_orcamento_efetivo(self.nivel_detectado, settings_choice, self.perf_override);
         if nivel_efetivo != self.nivel_maquina {
             self.nivel_maquina = nivel_efetivo;
             self.orcamento_nivel = orc_nivel;
@@ -1724,17 +1722,7 @@ mod tests {
         );
         let alto_orc = orcamento(NivelQualidade::Alto);
         assert_eq!(
-            resolver_escala_preview_pct(
-                alto_orc,
-                67,
-                None,
-                1.0,
-                false,
-                100,
-                true,
-                true,
-                render_core::settings::PreviewQuality::Balanced,
-            ),
+            resolver_escala_preview_pct(alto_orc, 67, None, 1.0, false, 100, true, true, render_core::settings::PreviewQuality::Balanced,),
             75
         );
     }

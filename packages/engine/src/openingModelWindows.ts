@@ -135,6 +135,7 @@ function buildSlidingWindow(c: Ctx): void {
 
 /** Vão livre de janela: só a soleira (sem batente, folha ou vidro). */
 export function buildWindowVoid(c: Ctx): void {
+  if (c.omitirLados?.base) return;
   const body = { s0: c.Cd - c.D / 2, s1: c.Cd + c.D / 2 };
   addPart(c, 'sill-frame', 'sillFrame', 'frame', box(-c.hw, c.hw, body.s0, body.s1, 0, c.J));
 }

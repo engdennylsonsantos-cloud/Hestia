@@ -29,9 +29,16 @@ export function buildSidelights(c: Ctx): void {
   if (!s) return;
   // Bandeira lateral de janela só vale na janela fixa; nas demais famílias é ignorada (spec E3 §7).
   if (c.t.kind === 'window' && openingFamilyOf(c.t)?.id !== 'window_fixed') return;
-  const base = { t0: -c.hw + c.J, t1: c.hw - c.J };
-  const z0 = c.t.kind === 'window' ? c.J : 0;
-  const z1 = c.t.kind === 'window' ? windowLayout(c).z1 : c.transom ? Math.min(c.H - c.J, c.H - c.J - c.transom.height - TRANSOM_BAR) : c.H - c.J;
+  const base = innerT(c);
+  const z0 = c.t.kind === 'window' ? (c.omitirLados?.base ? 0 : c.J) : 0;
+  const z1 =
+    c.t.kind === 'window'
+      ? windowLayout(c).z1
+      : c.transom
+        ? Math.min(c.H - c.J, c.H - c.J - c.transom.height - TRANSOM_BAR)
+        : c.omitirLados?.topo
+          ? c.H
+          : c.H - c.J;
   const body = { s0: c.Cd - c.D / 2, s1: c.Cd + c.D / 2 };
   if (s.left) {
     addPart(c, 'sidelight-glass-left', 'glass', 'glass', box(base.t0, base.t0 + s.width, c.Cd - c.G / 2, c.Cd + c.G / 2, z0, z1), { glassKind: c.t.glassKind });

@@ -40,6 +40,17 @@ export const SIDELIGHT_MULLION = 0.04;
 /** Espessura da travessa da bandeira superior (m). */
 export const TRANSOM_BAR = 0.04;
 
+/**
+ * Lados do vão que já encostam num montante/travessa da grade: o marco próprio da esquadria é omitido ali e a folha vai
+ * até a face do vão (decisão 0056 §7.6). Só a parede cortina passa esta opção; ausente = esquadria comum, com todos os lados.
+ */
+export interface OmitirLados {
+  esquerda?: boolean;
+  direita?: boolean;
+  topo?: boolean;
+  base?: boolean;
+}
+
 export interface Ctx {
   p: Project;
   o: Opening;
@@ -67,6 +78,7 @@ export interface Ctx {
   grid: { cols: number; rows: number };
   transom: { height: number; fixed: boolean } | null;
   sidelights: { left: boolean; right: boolean; width: number } | null;
+  omitirLados?: OmitirLados;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -170,7 +182,7 @@ export function jambSection(d: FrameDims, hw: number, side: 1 | -1, j: 1 | -1, o
   ];
 }
 
-export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame): Ctx | null {
+export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, omitirLados?: OmitirLados): Ctx | null {
   const t = openingTypeById(p, o.typeId);
   if (!t) return null;
   const core = openingCore(f);
@@ -203,6 +215,7 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
     grid: openingGrid(t),
     transom: openingTransom(t),
     sidelights: openingSidelights(t),
+    ...(omitirLados ? { omitirLados } : {}),
     parts: [],
     openings: [],
   };
@@ -210,12 +223,18 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
 
 /** Faixa da folha em `t` (centro e meia-largura), já descontadas as bandeiras laterais. */
 export function leafSpan(c: Ctx): { center: number; half: number } {
-  if (c.frameStyle === 'block') return { center: 0, half: c.hw - GAP };
+  if (c.frameStyle === 'block') {
+    const t0 = c.omitirLados?.esquerda ? -c.hw : -c.hw + GAP;
+    const t1 = c.omitirLados?.direita ? c.hw : c.hw - GAP;
+    return { center: (t0 + t1) / 2, half: Math.max(0, (t1 - t0) / 2) };
+  }
   const inner = innerT(c);
-  const center = (inner.t0 + inner.t1) / 2;
-  const innerHalf = Math.max(0, (inner.t1 - inner.t0) / 2);
-  const half = c.frameStyle === 'rebate' || c.frameStyle === 'aduela' ? innerHalf + OVERLAP - GAP : innerHalf - GAP;
-  return { center, half: Math.max(0, half) };
+  const recuo = c.frameStyle === 'rebate' || c.frameStyle === 'aduela';
+  // O lado sem batente (montante da cortina) não tem rebaixo: a folha encosta na face do vão. O vão virtual da cortina já
+  // traz a folga de 4 mm do kernel; nas esquadrias comuns (sem `omitirLados`) o cálculo é o de sempre.
+  const t0 = c.omitirLados?.esquerda ? inner.t0 : inner.t0 + (recuo ? -(OVERLAP - GAP) : GAP);
+  const t1 = c.omitirLados?.direita ? inner.t1 : inner.t1 + (recuo ? OVERLAP - GAP : -GAP);
+  return { center: (t0 + t1) / 2, half: Math.max(0, (t1 - t0) / 2) };
 }
 
 /** Faixa `s` da folha no batente: do lado da abertura ('swing') ou o oposto. */
@@ -230,7 +249,7 @@ export function leafS(c: Ctx): { s0: number; s1: number } {
 export function leafZ(c: Ctx): { z0: number; z1: number } {
   const z0 = 0.008;
   let z1 =
-    c.frameStyle === 'block'
+    c.frameStyle === 'block' || c.omitirLados?.topo
       ? c.H - GAP
       : c.frameStyle === 'simple'
         ? c.H - c.J - GAP
@@ -241,8 +260,8 @@ export function leafZ(c: Ctx): { z0: number; z1: number } {
 
 /** Faixa interna em `t`, já descontadas as bandeiras laterais. */
 export function innerT(c: Ctx): { t0: number; t1: number } {
-  let t0 = -c.hw + c.J;
-  let t1 = c.hw - c.J;
+  let t0 = c.omitirLados?.esquerda ? -c.hw : -c.hw + c.J;
+  let t1 = c.omitirLados?.direita ? c.hw : c.hw - c.J;
   if (c.sidelights) {
     const w = c.sidelights.width + SIDELIGHT_MULLION;
     if (c.sidelights.left) t0 += w;

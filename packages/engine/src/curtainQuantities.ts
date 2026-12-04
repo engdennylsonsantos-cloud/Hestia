@@ -27,6 +27,14 @@ export interface ResumoCortina {
   quantidadePaineis: number;
   areaBrutaPorTipoPainel: Map<number, number>;
   volumePaineis: number;
+  /**
+   * Esquadrias nas células (papéis 30 a 32): quantidade, área do vão (o tamanho do tipo no modo "preencher") e área do vidro da esquadria. O vão não é vidro de
+   * fachada (a região da esquadria não tem painel; a sobra em volta dela é painel de fachada e já está em `vidroBruta`/`vidroVisivel`), então o vidro total
+   * desenhado é `vidroVisivel + vidroEsquadria`.
+   */
+  quantidadeEsquadrias: number;
+  areaVaoEsquadrias: number;
+  vidroEsquadria: number;
 }
 
 const ehMontante = (papel: number): boolean => papel <= PAPEL_QUANT_CORTINA.canto;
@@ -48,6 +56,9 @@ const vazio = (cortina: number): ResumoCortina => ({
   quantidadePaineis: 0,
   areaBrutaPorTipoPainel: new Map(),
   volumePaineis: 0,
+  quantidadeEsquadrias: 0,
+  areaVaoEsquadrias: 0,
+  vidroEsquadria: 0,
 });
 
 const soma = (m: Map<number, number>, chave: number, valor: number): void => {
@@ -72,6 +83,11 @@ export function resumirCortinas(linhas: readonly LinhaQuantCortina[]): ResumoCor
       r.volumeMontantes += l.volume;
       soma(r.metrosPorPapel, l.papel, l.comprimento);
       soma(r.metrosPorTipo, l.tipo, l.comprimento);
+    } else if (l.papel === PAPEL_QUANT_CORTINA.esquadria) {
+      r.quantidadeEsquadrias += l.n;
+      r.areaVaoEsquadrias += l.area;
+    } else if (l.papel === PAPEL_QUANT_CORTINA.esquadriaVidro) {
+      r.vidroEsquadria += l.area;
     } else if (ehPainel(l.papel)) {
       r.quantidadePaineis += l.n;
       r.volumePaineis += l.volume;

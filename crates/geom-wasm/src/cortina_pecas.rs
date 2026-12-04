@@ -24,7 +24,7 @@ use crate::esquema::{
     AVISO_CORTINA_OVERRIDE_ORFAO_CELULA, AVISO_CORTINA_OVERRIDE_ORFAO_LINHA, AVISO_CORTINA_OVERRIDE_ORFAO_SEGMENTO, AVISO_CORTINA_PROFUNDIDADE_MENOR_QUE_PERFIL,
     ENTRADA, ID_AUSENTE, LIMITE, NIVEL_TODOS,
 };
-use crate::cortina_porta::{linhas_do_ajuste, montar_esquadria, peitoril_efetivo, soleira_derivada, Esquadria, Pedido};
+use crate::cortina_porta::{linhas_do_ajuste, montar_esquadria, peitoril_efetivo, soleira_derivada, sobras, Esquadria, Pedido};
 use crate::secoes_a3::SecoesA3;
 use crate::secoes_cortina::SecoesCortina;
 
@@ -900,6 +900,10 @@ fn resolver_uma(sec: &SecoesCortina, a3: &SecoesA3, grades: &IndiceGrades, id: u
                 let limiar = eu.resto_minimo.max(min_cell);
                 let (exu, exv): (Vec<f64>, Vec<f64>) = (g.us[1..g.us.len() - 1].to_vec(), g.vs[1..g.vs.len() - 1].to_vec());
                 e.linhas = linhas_do_ajuste(bruta, ta, peitoril_efetivo(row.soleira), row.alinhamento, limiar, &exu, &exv, l, h);
+            }
+            // Modo preencher: a sobra da região em volta do vão recebe o painel da região (sobrescrita ou padrão da cortina).
+            for (a, b, c0, c1, lad) in sobras(&e, (fs0, fs1, fz0, fz1), lados) {
+                g.paineis.push(PainelPeca { i: reg.canon.0 as u32, j: reg.canon.1 as u32, p: painel, s0: a, s1: b, z0: c0, z1: c1, lados: lad });
             }
             esquadrias.push(e);
             let multi = if (reg.i1 - reg.i0 + 1) * (reg.j1 - reg.j0 + 1) > 1 { CELULA_REGIAO_MULTIPLA } else { 0 };

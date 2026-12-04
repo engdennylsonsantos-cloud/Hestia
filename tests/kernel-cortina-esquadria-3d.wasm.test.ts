@@ -74,13 +74,13 @@ describe('parede cortina: esquadria virtual no 3D, no clique e na planta', () =>
     // Nenhuma malha avulsa da cortina (a folha simples do kernel, papéis 3 e 4): só montantes e painéis instanciados.
     const avulsas = malhas(ms).filter((m) => m.userData.avulsa === true);
     expect(avulsas).toHaveLength(0);
-    // A porta cabe no vão de 1,529 a 2,971 (a folha e o batente dentro das faces dos montantes) e na altura de 2,95.
+    // A porta cabe no vão do tipo, de 1,9 a 2,6 (0,7 m centrado no livre da região) e na altura de 2,1.
     const b = caixaDe(ms, 'door');
-    expect(b.min.x).toBeGreaterThanOrEqual(1.529 - 1e-3);
-    expect(b.max.x).toBeLessThanOrEqual(2.971 + 1e-3);
+    expect(b.min.x).toBeGreaterThanOrEqual(1.9 - 1e-3);
+    expect(b.max.x).toBeLessThanOrEqual(2.6 + 1e-3);
     expect(b.min.z).toBeGreaterThanOrEqual(-1e-3);
-    expect(b.max.z).toBeLessThanOrEqual(2.95 + 1e-3);
-    expect(b.max.x - b.min.x).toBeGreaterThan(1.3); // o batente e a folha ocupam quase todo o vão de 1,442 m
+    expect(b.max.z).toBeLessThanOrEqual(2.1 + 1e-3);
+    expect(b.max.x - b.min.x).toBeGreaterThan(0.6); // o batente e a folha ocupam quase todo o vão de 0,7 m
   });
 
   it.skipIf(!bytes)('"abrir vãos" gira a folha: a caixa da porta cresce na profundidade; fechada, só as maçanetas passam dos 0,1 m do sistema', () => {

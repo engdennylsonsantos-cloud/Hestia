@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ProjectStore, makeWall, type Project } from '@hestia/model';
-import { definirGerenciadorDaCortina, idDoProjetoDoPick, idEsquadriaCortina, mesmoSubelemento, resolveLevel, subelementoDaCortinaEm, type ResolvedLevel } from '../packages/engine/src/index.ts';
+import { definirGerenciadorDaCortina, esquadriasDaCortina, idDoProjetoDoPick, idEsquadriaCortina, mesmoSubelemento, resolveLevel, subelementoDaCortinaEm, type ResolvedLevel } from '../packages/engine/src/index.ts';
 import { projetoComCortina } from '../packages/engine/src/fixtureCortina.ts';
 import { ModelScene, pickElement } from '../packages/render/src/index.ts';
 import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
@@ -71,10 +71,14 @@ const SONDAS = {
 type Sonda = keyof typeof SONDAS;
 
 /** O que cada sonda pega: a parede (id do projeto), a esquadria (`esq:`) ou nada (`null`). */
-function resultados(ms: ModelScene): Record<Sonda, string | null> {
+function resultados(ms: ModelScene, p: Project): Record<Sonda, string | null> {
   const out = {} as Record<Sonda, string | null>;
+  // A porta mantém o tamanho do tipo e fica centrada na região (que cresce ao fundir com a coluna vizinha): a sonda mira o centro do vão atual.
+  const porta = esquadriasDaCortina(p)[0]?.porta;
+  const xPorta = porta ? (porta.s0 + porta.s1) / 2 : 2.25;
   for (const k of Object.keys(SONDAS) as Sonda[]) {
-    const hit = clicar(ms, SONDAS[k].origem, SONDAS[k].alvo);
+    const sonda = k === 'porta' ? { origem: [xPorta, -5, 1.0] as const, alvo: [xPorta, 0, 1.0] as const } : SONDAS[k];
+    const hit = clicar(ms, sonda.origem, sonda.alvo);
     out[k] = hit ? (hit.id.startsWith('cortina-esq|') ? `esq:${idDoProjetoDoPick(hit.id)}` : hit.id) : null;
   }
   return out;
@@ -129,12 +133,12 @@ describe('parede cortina: picking depois de porta, canto e troca de tipo (kernel
       // Antes de qualquer troca: a porta acabou de entrar e a cortina foi encostada.
       let p = s.project;
       ms.update(p, niveis(p), OPCOES);
-      expect(resultados(ms)).toEqual(esperado);
+      expect(resultados(ms, p)).toEqual(esperado);
       for (const tipo of tipos) {
         trocarTipo(s, tipo);
         p = s.project;
         ms.update(p, niveis(p), OPCOES);
-        expect(resultados(ms), `depois de trocar para ${tipo}`).toEqual(esperado);
+        expect(resultados(ms, p), `depois de trocar para ${tipo}`).toEqual(esperado);
       }
     });
   }

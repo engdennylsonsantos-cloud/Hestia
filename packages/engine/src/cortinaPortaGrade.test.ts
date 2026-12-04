@@ -54,14 +54,8 @@ function vao(p: Project): { s0: number; s1: number; z0: number; z1: number; larg
   return { s0: q.s0, s1: q.s1, z0: q.z0, z1: q.z1, largura: q.s1 - q.s0, altura: q.z1 - q.z0 };
 }
 
-/**
- * Largura do vão = largura do tipo, a menos da folga que o Rust perde quando a região é justa: `montar_esquadria`
- * (cortina_porta.rs, modo grade) trata sobra < limiar como alinhamento ao início e mede a folha a partir da borda BRUTA
- * da região, não da face do montante; a esquadria sai meio montante + folga (0,025 + 0,004 m) mais estreita. As linhas do
- * modelo já estão certas (a região livre tem exatamente o tamanho do tipo); a correção é no Rust (ver o relatório).
- */
-const PERDA_RUST = 0.029;
-const larguraDoTipo = (v: { largura: number }, W: number): boolean => Math.abs(v.largura - W) < TOL || Math.abs(v.largura - (W - PERDA_RUST)) < TOL;
+/** Largura do vão = largura exata do tipo (a folha é medida da face livre do montante, também quando a região é justa). */
+const larguraDoTipo = (v: { largura: number }, W: number): boolean => Math.abs(v.largura - W) < TOL;
 
 interface Trecho {
   de: number;
@@ -109,8 +103,9 @@ describe('F1: porta maior que a célula nas duas direções (fusão em 2 x 2)', 
         expect(larguraDoTipo(v, 1.68), `largura ${v.largura}`).toBe(true);
         expect(Math.abs(v.altura - 2.15), 'altura = vão do tipo').toBeLessThan(TOL);
       } else {
-        // Preencher célula: o vão é o livre da região fundida (3,0 m de altura menos meio montante do topo).
-        expect(v.altura, 'altura não é cortada na fileira de baixo').toBeGreaterThan(2.9);
+        // Preencher célula: a porta mantém a altura do tipo (2,15 m), não a da região fundida (3,0 m): a sobra de cima é painel e nada é cortado na fileira de baixo.
+        expect(Math.abs(v.altura - 2.15), 'altura = vão do tipo').toBeLessThan(TOL);
+        expect(larguraDoTipo(v, 1.68), `largura ${v.largura}`).toBe(true);
       }
     }
   });
@@ -238,7 +233,7 @@ describe('F7: janela respeita o peitoril, com linha na base e painel embaixo', (
     colocar(s, 'ot_jm_40x40', { fit: 'cell' });
     const v = vao(s.project);
     expect(Math.abs(v.z0 - 1.5), 'base do vão = peitoril do tipo').toBeLessThan(TOL);
-    expect(Math.abs(v.z1 - 2.375), 'topo = face da linha de 2,4 m').toBeLessThan(TOL);
+    expect(Math.abs(v.altura - 0.4), 'a janela mantém a altura do tipo; a sobra até a linha de 2,4 m é painel').toBeLessThan(TOL);
     const sob = celulasEm(s.project, 2.25, 0.5);
     expect(sob, 'célula sob a janela').toHaveLength(1);
     expect(sob[0]!.esquadria, 'sem esquadria: painel').toBe(false);

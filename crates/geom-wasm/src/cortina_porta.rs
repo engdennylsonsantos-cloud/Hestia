@@ -177,10 +177,12 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
     if p.grade {
         let (w, h) = (p.tipo.largura, p.tipo.altura);
         let (wb, hb) = (bs1 - bs0, bz1 - bz0);
-        let al = if p.alinhamento == 0 && (wb - w) / 2.0 < p.limiar { 1 } else { p.alinhamento };
+        // A sobra e as pontas medem-se no LIVRE (faces dos montantes menos a folga): região justa (as linhas do ajuste a uma distância tipo + meio montante +
+        // folga de cada lado) tem sobra 0 e a folha sai com a largura exata do tipo. O centro continua o da região bruta (as linhas simétricas).
+        let al = if p.alinhamento == 0 && (larg_livre - w) / 2.0 < p.limiar { 1 } else { p.alinhamento };
         let t0 = match al {
-            1 => bs0,
-            2 => bs1 - w,
+            1 => ls0,
+            2 => ls1 - w,
             _ => (bs0 + bs1) / 2.0 - w / 2.0,
         };
         s0 = t0.max(ls0);
@@ -208,8 +210,9 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
         z0 = fz0 + peitoril;
         z1 = fz1;
         if h > TOL_POS && h < livre_z - TOL_POS {
-            // Janela sem peitoril: centrada na altura; porta (ou peitoril dado): apoiada no peitoril.
-            if p.tipo.janela && peitoril <= 1e-9 {
+            // Janela sem peitoril informado (soleira NaN): centrada na altura. Porta, ou peitoril dado (mesmo 0: o modelo já pôs a linha de base no peitoril
+            // do tipo): apoiada no peitoril.
+            if p.tipo.janela && !p.soleira.is_finite() {
                 z0 = fz0 + (livre_z - h) / 2.0;
             }
             z1 = z0 + h;

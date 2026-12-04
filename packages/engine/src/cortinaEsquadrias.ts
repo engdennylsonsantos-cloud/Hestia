@@ -9,12 +9,13 @@
  * vão da célula não são as nominais do tipo no modo "preencher"). O quadro da parede é o da cortina com uma camada de estrutura de uma profundidade só
  * (`curtain.depth`), de modo que o núcleo é o sistema inteiro e o plano central (`sMid`) é o mesmo do kernel.
  */
-import { isWall, openingTypeById, resolverParede, type CellKey, type Id, type Opening, type Project, type SubelementoCortina, type Wall, type WallType } from '@hestia/model';
+import { isWall, openingThreshold, openingTypeById, resolverParede, type CellKey, type Id, type Opening, type OpeningType, type Project, type SubelementoCortina, type Wall, type WallType } from '@hestia/model';
 import { buildFrame, normalAt, pointAt, tangentAt, type WallFrame } from './frame.ts';
 import { temCortina, zDaCortina } from './cortinaProjeto.ts';
 import { servicoCortina, type PortaCortinaProjeto } from './kernelCortinaServico.ts';
 import { PAPEL_PLANTA_CORTINA } from './kernelCortinaTabelas.ts';
 import { buildOpeningModel } from './openingModel.ts';
+import type { OmitirLados } from './openingModelContext.ts';
 import type { OpeningModel } from './openingModelTypes.ts';
 import type { OpeningGeometry } from './types.ts';
 
@@ -53,6 +54,24 @@ export interface EsquadriaCortina {
   altura: number;
   /** Linha do kernel (lados com montante, flags, vão). */
   porta: PortaCortinaProjeto;
+  /** Lados em que o montante/travessa da grade já é o batente: omite o marco próprio (decisão 0056 §7.6). */
+  omitirLados: OmitirLados;
+}
+
+/**
+ * Lados do batente próprio a omitir: os que encostam em montante/travessa da grade (vêm do kernel). Numa porta com
+ * soleira a base nunca é omitida — a soleira é peça da porta, não um batente duplicado.
+ */
+export function omitirLadosDaEsquadria(
+  porta: Pick<PortaCortinaProjeto, 'lados'>,
+  tipo: Pick<OpeningType, 'kind' | 'threshold'>,
+): OmitirLados {
+  return {
+    esquerda: porta.lados.esquerda,
+    direita: porta.lados.direita,
+    topo: porta.lados.topo,
+    base: tipo.kind === 'door' && openingThreshold(tipo) !== null ? false : porta.lados.base,
+  };
 }
 
 /** Quadro da cortina com o núcleo igual ao sistema inteiro (a camada única de `curtain.depth`). `null` para parede degenerada. */
@@ -138,7 +157,8 @@ function montar(p: Project): EsquadriaCortina[] {
       flipFacing: q.flipSentido,
       offset,
     };
-    out.push({ id, wallId: w.id, i: q.i, j: q.j, celula: entrada.key, opening, geometria, quadro: f, baseZ: z.z0, altura: z.height, porta: q });
+    const omitirLados = omitirLadosDaEsquadria(q, tipo);
+    out.push({ id, wallId: w.id, i: q.i, j: q.j, celula: entrada.key, opening, geometria, quadro: f, baseZ: z.z0, altura: z.height, porta: q, omitirLados });
   }
   return out;
 }
@@ -149,7 +169,7 @@ const modelos = new WeakMap<EsquadriaCortina, OpeningModel>();
 export function modeloDaEsquadriaCortina(p: Project, e: EsquadriaCortina): OpeningModel {
   let m = modelos.get(e);
   if (!m) {
-    m = buildOpeningModel(p, e.opening, e.geometria, e.quadro);
+    m = buildOpeningModel(p, e.opening, e.geometria, e.quadro, { omitirLados: e.omitirLados });
     modelos.set(e, m);
   }
   return m;

@@ -32,10 +32,19 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
 }
 ";
 
+/// Decide se a apresentação usa FSR 1.0 (escala interna menor que o alvo da janela).
+/// Quando `src_size == dst_size` (escala `1,0`) devolve `false` e pula qualquer passe FSR.
+#[must_use]
+pub const fn should_use_fsr1(src_size: (u32, u32), dst_size: (u32, u32)) -> bool {
+    src_size.0 > 0 && src_size.1 > 0 && (src_size.0 < dst_size.0 || src_size.1 < dst_size.1)
+}
+
 /// Pipeline do passe `present` para um formato de saída.
 pub struct PresentPass {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+    fsr1: Option<render_post::Fsr1>,
 }
 
 impl PresentPass {
@@ -88,7 +97,34 @@ impl PresentPass {
             multiview_mask: None,
             cache: None,
         });
-        Self { pipeline, layout }
+        Self {
+            pipeline,
+            layout,
+            format: target_format,
+            fsr1: None,
+        }
+    }
+
+    /// Grava o passe escalando via FSR 1 (EASU + RCAS opcional com `rcas_stops`) apenas quando
+    /// `should_use_fsr1(src_size, dst_size)` é verdadeiro; em `1,0` usa o blit direto sem alocar FSR.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_scaled(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        src: &wgpu::TextureView,
+        src_size: (u32, u32),
+        dst: &wgpu::TextureView,
+        dst_size: (u32, u32),
+        rcas_stops: Option<f32>,
+    ) {
+        if !should_use_fsr1(src_size, dst_size) {
+            self.encode(device, encoder, src, dst);
+            return;
+        }
+        let format = self.format;
+        let fsr1 = self.fsr1.get_or_insert_with(|| render_post::Fsr1::new(device, format));
+        fsr1.encode_with_sharpness(encoder, device, src, src_size, dst, dst_size, rcas_stops);
     }
 
     /// Grava o passe: `src` (o `ldr.linear`) vira o conteúdo de `dst`.
@@ -210,5 +246,13 @@ mod tests {
         // Cópia direta do ldr: nada de pow/sRGB aqui (o tonemap já codificou).
         assert!(PRESENT_WGSL.contains("textureLoad"));
         assert!(!PRESENT_WGSL.contains("pow("));
+    }
+
+    #[test]
+    fn fsr1_so_roda_quando_escala_menor_que_um() {
+        assert!(!should_use_fsr1((1_920, 1_080), (1_920, 1_080)));
+        assert!(!should_use_fsr1((0, 0), (1_920, 1_080)));
+        assert!(should_use_fsr1((1_280, 720), (1_920, 1_080)));
+        assert!(should_use_fsr1((960, 1_080), (1_920, 1_080)));
     }
 }

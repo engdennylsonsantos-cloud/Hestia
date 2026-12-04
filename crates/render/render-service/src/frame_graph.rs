@@ -1209,6 +1209,8 @@ pub struct FrameGraph {
     repouso: PlanoRepouso,
     /// F6b (FP-30): orçamento efetivo da máquina na prévia (captura still nunca lê isto).
     preview_orcamento_nivel: Option<render_core::niveis::OrcamentoNivel>,
+    /// F6b (FP-31): nitidez RCAS do FSR 1 em stops quando aplicável na apresentação.
+    last_fsr1_rcas_stops: Option<f32>,
     /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
     idle_frozen_ev: Option<f32>,
     /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
@@ -1624,7 +1626,16 @@ impl FrameGraph {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("hestia.present") });
-        state.pass.encode(&self.gpu.device, &mut encoder, &self.targets.ldr.view, &view);
+        let size = (self.display_width, self.display_height);
+        state.pass.encode_scaled(
+            &self.gpu.device,
+            &mut encoder,
+            &self.targets.ldr.view,
+            size,
+            &view,
+            size,
+            self.last_fsr1_rcas_stops,
+        );
         self.gpu.queue.submit(Some(encoder.finish()));
         self.gpu.queue.present(frame);
         state.has_frame = true;
@@ -1792,6 +1803,7 @@ impl FrameGraph {
             economia: Economia::CHEIO,
             repouso: PlanoRepouso::inativo(),
             preview_orcamento_nivel: None,
+            last_fsr1_rcas_stops: render_post::fsr1_rcas_stops_from_sharpness(true, render_core::settings::SHARPNESS_STRENGTH_DEFAULT as f32),
             idle_frozen_ev: None,
             shadow_cache_key: None,
             last_shadow_frame: None,
@@ -3171,6 +3183,12 @@ impl FrameGraph {
         // reduzida (`upscale`), ativa o RCAS leve direto no tonemap (sem passada extra).
         // fonte: ficha W36 / ficha G-repouso-2 / ficha G-upscale.
         let upscaling_hdr = taa_on && (self.width < self.display_width || self.height < self.display_height) && !still && !repouso.acumulando;
+        let sharpness_enabled = settings.quality.sharpness_enabled();
+        let sharpness_strength = settings.quality.sharpness_strength() as f32;
+        let upscale_rcas_strength = render_post::upscale_rcas_strength_from_sharpness(sharpness_enabled, sharpness_strength);
+        if !still {
+            self.last_fsr1_rcas_stops = render_post::fsr1_rcas_stops_from_sharpness(sharpness_enabled, sharpness_strength);
+        }
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
         let grain_seed = if still || repouso.use_capture_plan || repouso.acumulando {
@@ -3185,7 +3203,7 @@ impl FrameGraph {
                 ..tone
             }
         } else if upscaling_hdr {
-            tone.with_rcas(render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS)
+            tone.with_rcas(upscale_rcas_strength)
         } else if suppress_bayer {
             ToneParams {
                 dither: [0.0, 0.0, 1.0, 0.0],
@@ -4339,7 +4357,7 @@ impl FrameGraph {
             let upscaling = self.width < self.display_width || self.height < self.display_height;
             let mut taa_params = TaaParams::new(self.display_width, self.display_height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj));
             if upscaling && !repouso.acumulando {
-                taa_params = taa_params.with_upscale(self.width, self.height, jitter, render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS);
+                taa_params = taa_params.with_upscale(self.width, self.height, jitter, upscale_rcas_strength);
             } else if repouso.acumulando && !reset {
                 let alpha = if ddgi_ready && !self.idle_ddgi_frozen {
                     repouso.taa_alpha_still.max(0.15)

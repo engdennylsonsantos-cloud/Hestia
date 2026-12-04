@@ -4,11 +4,11 @@ import { ceilingOutline, frameOfWall, pegadaDoComponente } from '@hestia/engine'
 import {
   angularDimensionGeometry, areaPlanOf, beamPolygon, columnPolygon, findBeamType, findColumnType, findFootingType,
   footingPolygon, formatQuantity, isBeam, isCeiling, isColumn, isComponent, isFloor, isFooting, isGuardaCorpo, isOpening, isRamp,
-  isRoof, isSlab, isStair, isWall, resolveViewProfile, unitsOf, type Id, type ProfileLayers, type Project,
+  isRoof, isSlab, isStair, isWall, resolveViewProfile, unitsOf, wallsOfPlan, type Id, type ProfileLayers, type Project,
   type ResolvedUnits, type SubelementoCortina,
 } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
-import { cotaDeCorteCortina, proximoSubelemento, sNaParede, subelementoEmPonto, type ParedeSubelementos } from '@hestia/engine';
+import { contornoDoVaoNaPlanta, cotaDeCorteCortina, esquadriaNoPontoDaPlanta, esquadriasDentroDaCaixa, proximoSubelemento, sNaParede, subelementoEmPonto, vaoDaEsquadria, type ParedeSubelementos } from '@hestia/engine';
 import { ToolBase, viewPlanId } from './base.ts';
 import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews } from './edit.ts';
 import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, columnIdsInBox, beamIdsInBox, footingIdsInBox } from './pick.ts';
@@ -377,6 +377,11 @@ export class SelectTool extends ToolBase {
     const hit = this.hitAt(p.raw);
     this.hover = hit?.id ?? null;
     this.items = this.hover ? [{ kind: 'highlight', ids: [this.hover] }] : [];
+    // Porta ou janela da cortina sob o cursor: o realce é o vão dela, não a parede inteira (o clique seleciona só a esquadria).
+    const daCortina = hit?.kind === 'wall' && this.env.setSubelemento ? this.esquadriaSobCursor(hit.id, p.raw) : null;
+    const paredeDaCortina = daCortina ? this.env.subelementos?.(daCortina.wallId) : null;
+    const vaoDaCortina = daCortina && paredeDaCortina ? vaoDaEsquadria(paredeDaCortina, daCortina) : undefined;
+    if (vaoDaCortina && paredeDaCortina) this.items = [{ kind: 'polygon', ring: contornoDoVaoNaPlanta(paredeDaCortina, vaoDaCortina), dashed: true }];
     const hg = hit?.kind === 'railing' ? pr.elements[hit.id] : undefined;
     if (hg && isGuardaCorpo(hg)) for (const pl of railingPolylines(pr, hg)) for (let i = 1; i < pl.length; i++) this.items.push({ kind: 'line', a: pl[i - 1]!, b: pl[i]!, dashed: true });
     // Na planta de área a alça de modelo nem aparece: sem prévia, o cursor não sinaliza uma edição que não existe.
@@ -545,6 +550,31 @@ export class SelectTool extends ToolBase {
     const parede = this.env.subelementos?.(wallId) ?? null;
     if (!parede) return null;
     return subelementoEmPonto(parede, sNaParede(parede, at.x, at.y), cotaDeCorteCortina(this.env.project(), this.env.levelId()), 6 * this.env.metersPerPixel());
+  }
+
+  /**
+   * Esquadria (porta ou janela) da parede cortina sob o cursor, na planta. A esquadria da cortina não é um elemento do projeto (é a sobrescrita da célula),
+   * então `pickAt` só acha a parede; aqui o vão da região vem da grade. O clique na esquadria seleciona SÓ ela (parede + subelemento `opening`); o clique
+   * no vidro, no montante ou fora do vão continua sendo a parede (e, com ela já selecionada, a linha ou a célula).
+   */
+  private esquadriaSobCursor(wallId: Id, at: Vec2): SubelementoCortina | null {
+    const parede = this.env.subelementos?.(wallId) ?? null;
+    if (!parede) return null;
+    const corte = cotaDeCorteCortina(this.env.project(), this.env.levelId());
+    return esquadriaNoPontoDaPlanta(parede, sNaParede(parede, at.x, at.y), corte - parede.zBase, 6 * this.env.metersPerPixel());
+  }
+
+  /** Seleção por janela (esquerda para a direita) que pega UMA esquadria de cortina inteira e nada mais: a parede dela com o subelemento `opening`. */
+  private esquadriaDaJanela(a: Vec2, b: Vec2, vista: Parameters<typeof podeSelecionar>[0]): { wallId: Id; sub: SubelementoCortina } | null {
+    if (!this.env.subelementos || b.x < a.x) return null;
+    const caixa = boxOf([a, b]);
+    const achadas: Array<{ wallId: Id; sub: SubelementoCortina }> = [];
+    for (const w of wallsOfPlan(this.env.project(), this.env.levelId())) {
+      if (!podeSelecionar(vista, w.id, 'caixa')) continue;
+      const parede = this.env.subelementos(w.id);
+      if (parede) for (const sub of esquadriasDentroDaCaixa(parede, caixa)) achadas.push({ wallId: w.id, sub });
+    }
+    return achadas.length === 1 ? achadas[0]! : null;
   }
 
   down(p: PointerInfo): void {
@@ -878,7 +908,10 @@ export class SelectTool extends ToolBase {
         ].filter((id) => podeSelecionar(vista, id, 'caixa'));
         const cur = this.env.selection();
         const escolhidos = expandirConjuntos(pr, ids);
-        this.env.setSelection(soma(p) ? [...new Set([...cur, ...escolhidos])] : escolhidos);
+        // Janela que cobre só uma porta ou janela de cortina: seleciona a esquadria como elemento próprio (parede + subelemento `opening`).
+        const soEsquadria = escolhidos.length === 0 && !soma(p) ? this.esquadriaDaJanela(this.downPt, p.raw, vista) : null;
+        this.env.setSelection(soEsquadria ? [soEsquadria.wallId] : soma(p) ? [...new Set([...cur, ...escolhidos])] : escolhidos);
+        if (soEsquadria) this.env.setSubelemento?.(soEsquadria.sub);
         break;
       }
       default:
@@ -902,8 +935,10 @@ export class SelectTool extends ToolBase {
         } else {
           // Parede cortina já selecionada sozinha: o clique escolhe a linha ou a célula sob o cursor; sem nada, a parede inteira.
           const sub = membros.length === 1 && cur.length === 1 && cur[0] === hit.id && this.env.setSubelemento ? this.subelementoSobCursor(hit.id, p.raw) : null;
+          // Porta ou janela da cortina: o primeiro clique nela já seleciona só a esquadria (como no 3D); o montante ou a linha escolhidos acima têm prioridade.
+          const daEsquadria = !sub && hit.kind === 'wall' && membros.length === 1 && this.env.setSubelemento ? this.esquadriaSobCursor(hit.id, p.raw) : null;
           this.env.setSelection(membros);
-          this.env.setSubelemento?.(sub);
+          this.env.setSubelemento?.(sub ?? daEsquadria);
         }
       }
     }

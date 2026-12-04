@@ -274,7 +274,7 @@ export function subelementoDaCelula(parede: ParedeSubelementos, i: number, j: nu
 // ───────────── geometria do destaque ─────────────
 
 /** Ponto do plano (m) a `s` ao longo da parede e `n` para fora do eixo (lado +). */
-function pontoPlano(p: ParedeSubelementos, s: number, n: number): PontoCortina {
+export function pontoPlano(p: ParedeSubelementos, s: number, n: number): PontoCortina {
   const ux = p.L > 0 ? (p.b.x - p.a.x) / p.L : 0;
   const uy = p.L > 0 ? (p.b.y - p.a.y) / p.L : 0;
   return { x: p.a.x + ux * s - uy * n, y: p.a.y + uy * s + ux * n };

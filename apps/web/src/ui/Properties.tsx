@@ -273,6 +273,9 @@ function WallProps({ walls }: { walls: Wall[] }): ReactElement {
   // Quantitativos do nível inteiro (cortes entre paredes): custam mais de 1 s num pavimento grande; saem do clique e ficam em cache.
   const doNivel = useAdiado(p, `quant-paredes|${single?.levelId ?? ''}`, () => (single ? quantifyLevel(p, editor.resolved(single.levelId)).walls : []), 400);
   const q = single ? (doNivel?.find((x) => x.wallId === single.id) ?? null) : null;
+  // Porta ou janela da parede cortina selecionada (clique na planta ou no 3D): o painel é o dela, não o da parede (como no Revit, onde a esquadria é um elemento próprio).
+  const esquadriaSelecionada = useUi((s) => single !== null && s.subElemento?.kind === 'opening' && s.subElemento.wallId === single.id);
+  if (single && esquadriaSelecionada && isCurtainType(wt ?? undefined)) return <CurtainSubelementPanel />;
 
   return (
     <>

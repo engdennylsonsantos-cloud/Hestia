@@ -134,6 +134,7 @@ export * from './kernelCortina.ts';
 export * from './kernelCortinaServico.ts';
 export * from './cortinaIssues.ts';
 export * from './cortinaSubelementos.ts';
+export * from './cortinaEsquadriaPick.ts';
 export * from './cortinaEsquadrias.ts';
 export * from './curtainQuantities.ts';
 export * from './curtainSchedule.ts';

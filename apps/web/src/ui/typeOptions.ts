@@ -100,6 +100,11 @@ export function guardaCorpoOptions(p: Project, family: string): TypeOption[] {
   return Object.values(p.tiposGuardaCorpo ?? {}).map((t) => ({ id: t.id, name: t.name, code: t.code, family, subject: { kind: 'railing', type: t } }));
 }
 
+/** Tipos de guarda-corpo da ferramenta ativa, já no grupo traduzido da categoria (mesmo formato das demais famílias). */
+export function railingOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return guardaCorpoOptions(p, traduzir(lang, 'cvn_cat_railing'));
+}
+
 /** Famílias de cota (a Padrão inclusa): a lista do seletor, todas no grupo da categoria `family`. */
 export function dimensionOptions(familias: ReadonlyArray<{ id: string; name: string } & DimensionStyle>, family: string): TypeOption[] {
   return familias.map((f) => ({ id: f.id, name: f.name, code: '', family, subject: { kind: 'dimension', style: f } }));

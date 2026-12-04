@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { montarCenaGC } from '@hestia/engine';
 import { isGuardaCorpo, makeStair, type GuardaCorpo, type Project } from '@hestia/model';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
 import { mensagensDeGuardaCorpo } from './guardaCorpoTool.ts';
@@ -73,6 +74,20 @@ describe('ferramenta Guarda-corpo: caminho manual (decisão 0055, Fase 6a)', () 
     t.confirm();
     const [g] = railings(store.project);
     expect(g!.typeId).toBe(options.railingTypeId);
+  });
+
+  it('cria no nível ativo com elevação 3 m e o caminho sai na cota do nível', () => {
+    const { store, env } = makeEnv(undefined, { levelId: 'lv_1' });
+    const t = tool('railing', env);
+    clickAt(t, 0, 0);
+    clickAt(t, 4, 0);
+    t.confirm();
+    const [g] = railings(store.project);
+    expect(g!.levelId).toBe('lv_1');
+    const cena = montarCenaGC(store.project);
+    // O kernel recebe a cota absoluta: elevação do nível (3) + `cotaBase` relativa (0).
+    expect(cena.secoes.guardas_corpo['cota_base']![0]).toBe(3);
+    expect(cena.secoes.guarda_caminhos_manuais['dz']![0]).toBe(0);
   });
 });
 

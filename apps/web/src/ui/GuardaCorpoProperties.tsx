@@ -3,7 +3,8 @@ import { guardaCorpoIssues, type GuardaCorpo, type HospedeiroGC, type LadoGC, ty
 import { editor, useProject } from '../editor/controller.ts';
 import { useI18n, useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
-import { Check, NumField, Row } from './fields.tsx';
+import { Check, Group, NumField, Row, TextField } from './fields.tsx';
+import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { guardaCorpoOptions } from './typeOptions.ts';
 
@@ -26,6 +27,9 @@ export function GuardaCorpoProperties({ railings }: { railings: GuardaCorpo[] })
   const tipo = p.tiposGuardaCorpo?.[first.typeId];
   const tipoMisto = new Set(railings.map((g) => g.typeId)).size > 1;
   const ids = new Set(railings.map((g) => g.id));
+  const idsArr = railings.map((g) => g.id);
+  const markMisto = new Set(railings.map((g) => g.mark)).size > 1;
+  const commentsMisto = new Set(railings.map((g) => g.comments)).size > 1;
   const issues = guardaCorpoIssues(p, lang).filter((i) => i.elementId !== undefined && ids.has(i.elementId));
   const orphanIds = railings.filter((g) => issues.some((i) => i.elementId === g.id && i.code === 'railing-host-missing')).map((g) => g.id);
   const hostedAll = railings.every((g) => g.hospedeiro.tipo !== 'manual');
@@ -62,59 +66,72 @@ export function GuardaCorpoProperties({ railings }: { railings: GuardaCorpo[] })
         onSelect={(id) => apply(t('gc6b_undo_edit'), () => ({ typeId: id }))}
         onEdit={() => useUi.setState({ dialog: 'guardaCorpoType', dialogArg: first.typeId })}
       />
-      <Row label={t('gc6b_host')}>
-        <span>{hostLabel}{railings.length > 1 ? ` · ${railings.length}` : ''}</span>
-      </Row>
-      {hostedAll && (
-        <Row label={t('gc6b_sides')}>
-          <table className="gc-lados" aria-label={t('gc6b_sides')}>
-            <thead>
-              <tr><th /><th>{t('gc6b_part_flight')}</th><th>{t('gc6b_part_landing')}</th></tr>
-            </thead>
-            <tbody>
-              {LADOS.map((lado) => (
-                <tr key={lado}>
-                  <th scope="row">{lado === 'esquerdo' ? t('gc6b_side_left') : t('gc6b_side_right')}</th>
-                  <td><Check id={`gc-${lado}-lance`} checked={ladoDe(lado).lance} onChange={(v) => setLado(lado, 'lance', v)} /></td>
-                  <td><Check id={`gc-${lado}-patamar`} checked={ladoDe(lado).patamar} onChange={(v) => setLado(lado, 'patamar', v)} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <Group title={t('prb_pgrp_constraints')}>
+        <LevelField ids={idsArr} label={t('ramp_levels_base')} />
+        <Row label={t('gc6b_host')}>
+          <span>{hostLabel}{railings.length > 1 ? ` · ${railings.length}` : ''}</span>
         </Row>
-      )}
-      {hostedAll && (
-        <Row label={t('gc6b_base')} htmlFor="gc-base">
-          <select
-            id="gc-base"
-            className="select"
-            value={first.hospedeiro.tipo !== 'manual' ? first.hospedeiro.posicaoBase : 'degrau'}
-            onChange={(e) => apply(t('gc6b_undo_edit'), (g) => (g.hospedeiro.tipo === 'manual' ? null : { hospedeiro: { ...g.hospedeiro, posicaoBase: e.target.value === 'lateral' ? 'lateral' : 'degrau' } }))}
-          >
-            <option value="degrau">{t('gc6b_base_tread')}</option>
-            <option value="lateral">{t('gc6b_base_side')}</option>
-          </select>
+        {hostedAll && (
+          <Row label={t('gc6b_sides')}>
+            <table className="gc-lados" aria-label={t('gc6b_sides')}>
+              <thead>
+                <tr><th /><th>{t('gc6b_part_flight')}</th><th>{t('gc6b_part_landing')}</th></tr>
+              </thead>
+              <tbody>
+                {LADOS.map((lado) => (
+                  <tr key={lado}>
+                    <th scope="row">{lado === 'esquerdo' ? t('gc6b_side_left') : t('gc6b_side_right')}</th>
+                    <td><Check id={`gc-${lado}-lance`} checked={ladoDe(lado).lance} onChange={(v) => setLado(lado, 'lance', v)} /></td>
+                    <td><Check id={`gc-${lado}-patamar`} checked={ladoDe(lado).patamar} onChange={(v) => setLado(lado, 'patamar', v)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Row>
+        )}
+        {hostedAll && (
+          <Row label={t('gc6b_base')} htmlFor="gc-base">
+            <select
+              id="gc-base"
+              className="select"
+              value={first.hospedeiro.tipo !== 'manual' ? first.hospedeiro.posicaoBase : 'degrau'}
+              onChange={(e) => apply(t('gc6b_undo_edit'), (g) => (g.hospedeiro.tipo === 'manual' ? null : { hospedeiro: { ...g.hospedeiro, posicaoBase: e.target.value === 'lateral' ? 'lateral' : 'degrau' } }))}
+            >
+              <option value="degrau">{t('gc6b_base_tread')}</option>
+              <option value="lateral">{t('gc6b_base_side')}</option>
+            </select>
+          </Row>
+        )}
+        {orphanIds.length > 0 && (
+          <>
+            <p className="hint">{t('gc6b_host_missing')}</p>
+            <button
+              type="button"
+              onClick={() => editor.store.transaction(t('gc6b_undo_delete'), () => { for (const id of orphanIds) editor.store.exec({ type: 'deleteGuardaCorpo', id }, t('gc6b_undo_delete')); })}
+            >
+              {t('gc6b_delete_orphans')}
+            </button>
+          </>
+        )}
+      </Group>
+      <Group title={t('prb_pgrp_geometry')}>
+        <Row label={t('gc6b_offset')} htmlFor="gc-offset">
+          <NumField id="gc-offset" value={first.deslocamento} placeholder={tipo ? String(tipo.deslocamento) : undefined} quantity="smallLength" onCommit={(v) => apply(t('gc6b_undo_edit'), () => ({ deslocamento: v }))} onClear={() => apply(t('gc6b_undo_edit'), () => ({ deslocamento: null }))} />
         </Row>
-      )}
-      <Row label={t('gc6b_offset')} htmlFor="gc-offset">
-        <NumField id="gc-offset" value={first.deslocamento} placeholder={tipo ? String(tipo.deslocamento) : undefined} quantity="smallLength" onCommit={(v) => apply(t('gc6b_undo_edit'), () => ({ deslocamento: v }))} onClear={() => apply(t('gc6b_undo_edit'), () => ({ deslocamento: null }))} />
-      </Row>
-      <Row label={t('gc6b_height')} htmlFor="gc-height">
-        <NumField id="gc-height" value={first.altura} placeholder={tipo ? String(tipo.altura) : undefined} quantity="length" min={0.01} onCommit={(v) => apply(t('gc6b_undo_edit'), () => ({ altura: v }))} onClear={() => apply(t('gc6b_undo_edit'), () => ({ altura: null }))} />
-      </Row>
-      <Check id="gc-invert" checked={first.inverter} onChange={(v) => apply(t('gc6b_undo_edit'), () => ({ inverter: v }))}>{t('gc6b_invert')}</Check>
-      {h.tipo === 'manual' && <p className="hint">{t('gc6b_path_points', { n: h.caminho.length })}</p>}
-      {orphanIds.length > 0 && (
-        <>
-          <p className="hint">{t('gc6b_host_missing')}</p>
-          <button
-            type="button"
-            onClick={() => editor.store.transaction(t('gc6b_undo_delete'), () => { for (const id of orphanIds) editor.store.exec({ type: 'deleteGuardaCorpo', id }, t('gc6b_undo_delete')); })}
-          >
-            {t('gc6b_delete_orphans')}
-          </button>
-        </>
-      )}
+        <Row label={t('gc6b_height')} htmlFor="gc-height">
+          <NumField id="gc-height" value={first.altura} placeholder={tipo ? String(tipo.altura) : undefined} quantity="length" min={0.01} onCommit={(v) => apply(t('gc6b_undo_edit'), () => ({ altura: v }))} onClear={() => apply(t('gc6b_undo_edit'), () => ({ altura: null }))} />
+        </Row>
+        <Check id="gc-invert" checked={first.inverter} onChange={(v) => apply(t('gc6b_undo_edit'), () => ({ inverter: v }))}>{t('gc6b_invert')}</Check>
+        {h.tipo === 'manual' && <p className="hint">{t('gc6b_path_points', { n: h.caminho.length })}</p>}
+      </Group>
+      <Group title={t('prb_pgrp_identity')} open={false}>
+        <Row label={t('prb_fld_mark')} htmlFor="gc-mark">
+          <TextField id="gc-mark" value={first.mark} mixed={markMisto} onCommit={(v) => apply(t('gc6b_undo_edit'), () => ({ mark: v }))} />
+        </Row>
+        <Row label={t('prb_fld_comments')} htmlFor="gc-comments">
+          <TextField id="gc-comments" value={first.comments} mixed={commentsMisto} onCommit={(v) => apply(t('gc6b_undo_edit'), () => ({ comments: v }))} />
+        </Row>
+      </Group>
     </div>
   );
 }

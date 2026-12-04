@@ -85,7 +85,8 @@ export function elementLevelId(e: Element | undefined): Id | null {
  * Valida tudo antes de mexer: nível inexistente, elemento inexistente ou abertura lançam erro e nada muda.
  * Com `keep: 'elevation'`, a cota absoluta fica igual: a parede (e a escada) ganha `baseOffset += cotaAntiga − cotaNova`
  * (o topo vinculado a um nível continua no mesmo nível, com o mesmo deslocamento) e os demais ganham
- * `heightOffset += cotaAntiga − cotaNova`. Com `keep: 'offset'`, só o nível muda.
+ * `heightOffset += cotaAntiga − cotaNova`. Com `keep: 'offset'`, só o nível muda. Guarda-corpo hospedado em
+ * escada ou rampa acompanha o `levelId` do hospedeiro (a cota dele vem do hospedeiro, não de `cotaBase`).
  */
 export function applyElementLevel(p: Project, c: SetElementLevel, lang: Lang = 'pt'): void {
   const target = p.levels.find((l) => l.id === c.levelId);
@@ -113,6 +114,16 @@ export function applyElementLevel(p: Project, c: SetElementLevel, lang: Lang = '
     else if (isTerrain(e) || isTerrainRegion(e) || isLot(e)) continue;
     else if (isComponent(e)) e.z += delta;
     else e.heightOffset += delta;
+  }
+  // Guarda-corpo hospedado em escada ou rampa acompanha o nível do hospedeiro: a cota dele vem do hospedeiro, não de `cotaBase`.
+  for (const id of ids) {
+    const e = p.elements[id];
+    if (!isStair(e) && !isRamp(e)) continue;
+    for (const g of Object.values(p.elements)) {
+      if (!isGuardaCorpo(g)) continue;
+      const hospedeiroId = g.hospedeiro.tipo === 'escada' ? g.hospedeiro.escadaId : g.hospedeiro.tipo === 'rampa' ? g.hospedeiro.rampaId : null;
+      if (hospedeiroId === id) g.levelId = target.id;
+    }
   }
   // Escada com topo explícito cujo desnível mudou: reajusta os espelhos (decisão 0041), sem tocar no croqui fora dos espelhos.
   for (const id of ids) {

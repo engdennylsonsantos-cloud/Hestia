@@ -8,6 +8,7 @@ import { LIMITES_GUARDA_CORPO, type GuardaCorpo, type HospedeiroManual, type Tip
 import { PERFIS_NORMA_PADRAO, normaDe, perfilNormaIssue, perfisNormaPadrao, type PerfilNorma } from './guardaCorpoNorma.ts';
 import { guardaCorpoIssues } from './validateGuardaCorpo.ts';
 import { applyElementLevel } from './elementLevel.ts';
+import { defaultStairTypeId, makeStair } from './stair.ts';
 
 const manual = (): HospedeiroManual => ({
   tipo: 'manual',
@@ -361,5 +362,28 @@ describe('migração, esquema e serialização', () => {
     p.elements[guarda.id] = { ...guarda, cotaBase: 0 };
     applyElementLevel(p, { ids: [guarda.id], levelId: 'lv_9', keep: 'elevation' });
     expect((p.elements[guarda.id] as GuardaCorpo).cotaBase).toBe(-3);
+  });
+
+  it('guarda-corpo hospedado acompanha o nível da escada, e o desfazer restaura os dois', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({
+      type: 'addStair',
+      stair: makeStair({ id: 'st_nivel', typeId: defaultStairTypeId, levelId: 'lv_0', topLevelId: 'lv_1', components: [] }),
+    });
+    const lado = { lance: true, patamar: true };
+    s.exec({
+      type: 'addGuardaCorpo',
+      guardaCorpo: makeGuardaCorpo({
+        id: 'gc_hospedado',
+        levelId: 'lv_0',
+        typeId: DEFAULT_TIPO_GUARDA_CORPO_ID,
+        hospedeiro: { tipo: 'escada', escadaId: 'st_nivel', lados: { esquerdo: lado, direito: lado }, posicaoBase: 'degrau' },
+      }),
+    });
+    expect((s.project.elements['gc_hospedado'] as GuardaCorpo).levelId).toBe('lv_0');
+    s.exec({ type: 'setElementLevel', ids: ['st_nivel'], levelId: 'lv_1', keep: 'offset' });
+    expect((s.project.elements['gc_hospedado'] as GuardaCorpo).levelId).toBe('lv_1');
+    s.undo();
+    expect((s.project.elements['gc_hospedado'] as GuardaCorpo).levelId).toBe('lv_0');
   });
 });

@@ -212,7 +212,7 @@ export const FR_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_migrar_dica: "Ce meuble a des portes par compartiment (ancien système). Vous pouvez les passer à la façade, avec le même recouvrement et le même jeu, en une étape annulable par Ctrl+Z.",
   famf_fach_migrar_nada: "Aucune porte de compartiment n’a pu être convertie (les abattants restent tels quels).",
   famf_fach_aviso_gavetas: "La porte couvre les tiroirs de : {nome}. Ils existent toujours derrière la porte ; supprimez la porte ou le tiroir si vous ne voulez pas les deux.",
-  famf_fach_gaveta_futuro: "Le tiroir complet en façade (caisson et coulisse derrière la façade) arrive en version 0.2.8. Pour l’instant, utilisez l’outil Tiroirs dans le compartiment.",
+  famf_fach_gaveta_futuro: "Le tiroir complet en façade (caisson et coulisse derrière la façade) arrive en version 0.2.9. Pour l’instant, utilisez l’outil Tiroirs dans le compartiment.",
   famf_esvaziar_espaco: "Vider le compartiment (niche)",
   famf_esvaziar_dica: "Retire la porte, les tiroirs ou le remplissage de ce compartiment (Suppr)",
   // Pendente de tradução (0.2.7 E6/E8): texto em inglês até a revisão dos sete idiomas.

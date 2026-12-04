@@ -212,7 +212,7 @@ export const PL_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_migrar_dica: "Ten mebel ma drzwi przypisane do przestrzeni (stary system). Możesz przenieść je na front z tym samym nakładaniem i luzem, jednym krokiem cofanym przez Ctrl+Z.",
   famf_fach_migrar_nada: "Nie udało się przekształcić żadnych drzwi przestrzeni (uchylne zostają bez zmian).",
   famf_fach_aviso_gavetas: "Drzwi zakrywają szuflady w: {nome}. Nadal istnieją za drzwiami; usuń drzwi lub szufladę, jeśli nie chcesz obu.",
-  famf_fach_gaveta_futuro: "Pełna szuflada we froncie (korpus i prowadnice za frontem) pojawi się w wersji 0.2.8. Na razie użyj narzędzia Szuflady w przestrzeni.",
+  famf_fach_gaveta_futuro: "Pełna szuflada we froncie (korpus i prowadnice za frontem) pojawi się w wersji 0.2.9. Na razie użyj narzędzia Szuflady w przestrzeni.",
   famf_esvaziar_espaco: "Opróżnij przestrzeń (nisza)",
   famf_esvaziar_dica: "Usuwa drzwi, szuflady lub wypełnienie tej przestrzeni (Delete)",
   // Pendente de tradução (0.2.7 E6/E8): texto em inglês até a revisão dos sete idiomas.

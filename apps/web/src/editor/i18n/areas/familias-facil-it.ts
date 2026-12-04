@@ -212,7 +212,7 @@ export const IT_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_migrar_dica: "Questo mobile ha ante per vano (sistema vecchio). Puoi passarle alla facciata, con la stessa sovrapposizione e gioco, in un passo che Ctrl+Z annulla.",
   famf_fach_migrar_nada: "Nessuna anta di vano è stata convertita (le a ribalta restano come sono).",
   famf_fach_aviso_gavetas: "L’anta copre i cassetti di: {nome}. Esistono ancora dietro l’anta; elimina l’anta o il cassetto se non vuoi entrambi.",
-  famf_fach_gaveta_futuro: "Il cassetto completo in facciata (cassa e guida dietro il fronte) arriva nella versione 0.2.8. Per ora usa lo strumento Cassetti nel vano.",
+  famf_fach_gaveta_futuro: "Il cassetto completo in facciata (cassa e guida dietro il fronte) arriva nella versione 0.2.9. Per ora usa lo strumento Cassetti nel vano.",
   famf_esvaziar_espaco: "Svuota il vano (nicchia)",
   famf_esvaziar_dica: "Toglie anta, cassetti o riempimento di questo vano (Canc)",
   // Pendente de tradução (0.2.7 E6/E8): texto em inglês até a revisão dos sete idiomas.

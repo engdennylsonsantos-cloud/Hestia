@@ -210,7 +210,7 @@ export const PT_FAMILIAS_FACIL = {
   famf_fach_migrar_dica: "Este móvel tem portas por espaço (sistema antigo). Você pode passá-las para a fachada, com a mesma sobreposição e folga, num passo que o Ctrl+Z desfaz.",
   famf_fach_migrar_nada: "Nenhuma porta de espaço pôde ser convertida (basculantes ficam como estão).",
   famf_fach_aviso_gavetas: "A porta cobre as gavetas de: {nome}. Elas continuam existindo atrás da porta; apague a porta ou a gaveta se não quiser as duas.",
-  famf_fach_gaveta_futuro: "Gaveta completa na fachada (caixa e corrediça atrás da frente) fica para a versão 0.2.8. Por ora, use a ferramenta Gavetas no espaço.",
+  famf_fach_gaveta_futuro: "Gaveta completa na fachada (caixa e corrediça atrás da frente) fica para a versão 0.2.9. Por ora, use a ferramenta Gavetas no espaço.",
   famf_esvaziar_espaco: "Esvaziar o espaço (nicho)",
   famf_esvaziar_dica: "Tira a porta, as gavetas ou o preenchimento deste espaço (Delete)",
   famf_cadeado_acompanha: "Acompanha o tamanho do móvel (clique para fixar)",

@@ -26,8 +26,8 @@ export function definirRenderHabilitadoParaTeste(valor: boolean | null): void {
 
 /** Aviso dos botões e comandos do Render enquanto ele está desligado, no idioma ativo (traduzido pela tabela da faixa). */
 export function avisoRenderEmBreve(lang: Lang): string {
-  const pt = 'Render em tempo real chega na versão 0.2.8';
+  const pt = 'Render em tempo real chega na versão 0.2.9';
   if (lang === 'pt') return pt;
-  if (lang === 'en') return 'Real-time render arrives in version 0.2.8';
-  return ribbonTxt(pt, lang) ?? 'Real-time render arrives in version 0.2.8';
+  if (lang === 'en') return 'Real-time render arrives in version 0.2.9';
+  return ribbonTxt(pt, lang) ?? 'Real-time render arrives in version 0.2.9';
 }

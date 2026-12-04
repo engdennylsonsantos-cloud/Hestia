@@ -212,7 +212,7 @@ export const DE_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_migrar_dica: "Dieses Möbel hat Türen pro Fach (altes System). Sie können sie mit gleicher Überlappung und Fuge in einem Schritt in die Front übernehmen; Strg+Z macht es rückgängig.",
   famf_fach_migrar_nada: "Keine Fachtür konnte umgewandelt werden (Klappen bleiben wie sie sind).",
   famf_fach_aviso_gavetas: "Die Tür verdeckt die Schubladen von: {nome}. Sie bleiben hinter der Tür bestehen; löschen Sie die Tür oder die Schublade, wenn Sie nicht beides wollen.",
-  famf_fach_gaveta_futuro: "Eine komplette Schublade in der Front (Korpus und Auszug hinter der Front) kommt in Version 0.2.8. Verwenden Sie vorerst das Schubladen-Werkzeug im Fach.",
+  famf_fach_gaveta_futuro: "Eine komplette Schublade in der Front (Korpus und Auszug hinter der Front) kommt in Version 0.2.9. Verwenden Sie vorerst das Schubladen-Werkzeug im Fach.",
   famf_esvaziar_espaco: "Fach leeren (Nische)",
   famf_esvaziar_dica: "Entfernt Tür, Schubladen oder Füllung dieses Fachs (Entf)",
   // Pendente de tradução (0.2.7 E6/E8): texto em inglês até a revisão dos sete idiomas.

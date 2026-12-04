@@ -178,7 +178,7 @@ function thinTarget(): { levelId: Id; planId?: Id } | 'section' {
 const sched = (label: Txt, dialog: DialogKind): ActionDef => ({ label, icon: 'schedule', run: openDialog(dialog) });
 /** Motivo dos botões do Render enquanto o recurso está desligado na versão (`editor/recursos.ts`). */
 const renderDesligado = (): Txt | false =>
-  renderHabilitado() ? false : t('Render em tempo real chega na versão 0.2.8', 'Real-time render arrives in version 0.2.8');
+  renderHabilitado() ? false : t('Render em tempo real chega na versão 0.2.9', 'Real-time render arrives in version 0.2.9');
 const collabDisabled = (): Txt | false =>
   lerCollabExperimental() ? false : t('Recurso experimental desativado em Experimentais.', 'Experimental feature disabled in Experiments.');
 

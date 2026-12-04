@@ -292,7 +292,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
     case 'render.state':
       return withEnvelope(raw, pick(raw, ['mode', 'samples', 'targetSamples']));
     case 'render.stats':
-      return withEnvelope(raw, pick(raw, ['fps', 'frameMs', 'gpuMs', 'renderScale', 'width', 'height']));
+      return withEnvelope(raw, pick(raw, ['fps', 'frameMs', 'gpuMs', 'renderScale', 'width', 'height', 'level', 'economy']));
     case 'render.settings.set': {
       const body = pick(raw, ['settingsRev', 'settings']);
       mapChild(body, 'settings', cleanRenderSettings);

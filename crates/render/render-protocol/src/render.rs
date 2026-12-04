@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+pub use render_core::niveis::NivelQualidade;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -1924,6 +1925,12 @@ pub struct RenderStatsMsg {
     pub render_scale: f64,
     pub width: u32,
     pub height: u32,
+    /// Nível efetivo da máquina (`basico|medio|alto|referencia`, aditivo FP-29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<NivelQualidade>,
+    /// Nível de economia do controlador (`0..=3`, aditivo FP-29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy: Option<u8>,
 }
 
 impl RenderStatsMsg {
@@ -1941,6 +1948,11 @@ impl RenderStatsMsg {
         }
         if !self.render_scale.is_finite() || self.render_scale <= 0.0 {
             return Err(ProtocolError::bad_request("render.stats.renderScale invalid"));
+        }
+        if let Some(economy) = self.economy {
+            if economy > 3 {
+                return Err(ProtocolError::bad_request("render.stats.economy invalid"));
+            }
         }
         Ok(())
     }
@@ -2232,11 +2244,15 @@ mod samples_tests {
             render_scale: 0.67,
             width: 1280,
             height: 720,
+            level: Some(NivelQualidade::Alto),
+            economy: Some(2),
         });
         let raw = stats.encode_canonical_string().unwrap();
         assert!(raw.contains("\"t\":\"render.stats\""));
         assert!(raw.contains("\"frameMs\":16.7"));
         assert!(raw.contains("\"gpuMs\":9.5"));
+        assert!(raw.contains("\"level\":\"alto\""));
+        assert!(raw.contains("\"economy\":2"));
         let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
         assert_eq!(decoded, stats);
 
@@ -2248,9 +2264,16 @@ mod samples_tests {
             render_scale: 0.5,
             width: 640,
             height: 360,
+            level: None,
+            economy: None,
         });
         let raw = sem_gpu.encode_canonical_string().unwrap();
         assert!(!raw.contains("gpuMs"));
+        assert!(!raw.contains("\"level\""));
+        assert!(!raw.contains("\"economy\""));
         assert_eq!(crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap(), sem_gpu);
+
+        let errado = r#"{"t":"render.stats","fps":60,"frameMs":16,"renderScale":1,"width":10,"height":10,"economy":4}"#;
+        assert!(crate::envelope::decode_str(errado, &crate::ProtocolLimits::desktop()).is_err());
     }
 }

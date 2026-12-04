@@ -123,6 +123,7 @@ const NULLABLE_OPTIONALS: Record<string, readonly string[]> = {
   welcome: ['render'],
   'scene.snapshot': ['blobs'],
   'scene.delta': ['blobs', 'delta'],
+  'render.stats': ['level', 'economy'],
   'render.still.request': ['cameraRev', 'settingsRev', 'settingsHash', 'output.dir'],
   'render.job.accepted': ['estimatedMs'],
   'render.job.progress': [

@@ -4,7 +4,7 @@
  * O app desktop (feature `render-nativo`) emite três eventos Tauri, formatados em
  * `desktop/src-tauri/src/render_nativo/mod.rs` e `x11.rs`:
  * - `render:state` — `{ mode, samples, targetSamples }` (ciclo do acumulado);
- * - `render:stats` — `{ fps, frameMs, gpuMs, renderScale, width, height }` (medidas por tique);
+ * - `render:stats` — `{ fps, frameMs, gpuMs, renderScale, width, height, level?, economy? }` (medidas por tique);
  * - `render:input` — ponteiro em px CSS **relativos à área da imagem** (a janela filha X cobre o
  *   retângulo reservado e o Rust já divide pela escala): `{ kind, x, y, button, buttons, shift,
  *   ctrl, alt, meta, deltaX, deltaY, t }`, com `kind` em `down|move|up|wheel|enter|leave`.
@@ -41,6 +41,9 @@ export interface EstadoRenderNativo {
   targetSamples: number;
 }
 
+/** Nível efetivo da máquina emitido em `render:stats` (`NivelQualidade`, FP-29). */
+export type NivelRenderNativo = 'basico' | 'medio' | 'alto' | 'referencia';
+
 /** `render:stats` validado (`gpuMs` é `null` quando o backend não tem cronômetro de GPU). */
 export interface StatsRenderNativo {
   fps: number;
@@ -49,6 +52,8 @@ export interface StatsRenderNativo {
   renderScale: number;
   width: number;
   height: number;
+  level?: NivelRenderNativo;
+  economy?: number;
 }
 
 /** `render:input` validado — `evento_mouse` de `mod.rs`, coordenadas relativas à área. */
@@ -162,7 +167,17 @@ export function validarStats(payload: unknown): StatsRenderNativo | null {
     if (!naoNegativo(p.gpuMs)) return null;
     gpuMs = p.gpuMs;
   }
-  return {
+  let level: NivelRenderNativo | undefined;
+  if (p.level !== null && p.level !== undefined) {
+    if (p.level !== 'basico' && p.level !== 'medio' && p.level !== 'alto' && p.level !== 'referencia') return null;
+    level = p.level;
+  }
+  let economy: number | undefined;
+  if (p.economy !== null && p.economy !== undefined) {
+    if (!naoNegativo(p.economy) || !Number.isInteger(p.economy) || p.economy > 3) return null;
+    economy = p.economy;
+  }
+  const out: StatsRenderNativo = {
     fps: p.fps,
     frameMs: p.frameMs,
     gpuMs,
@@ -170,6 +185,9 @@ export function validarStats(payload: unknown): StatsRenderNativo | null {
     width: Math.trunc(p.width),
     height: Math.trunc(p.height),
   };
+  if (level !== undefined) out.level = level;
+  if (economy !== undefined) out.economy = economy;
+  return out;
 }
 
 const TIPOS_INPUT: readonly InputRenderNativo['kind'][] = ['down', 'move', 'up', 'wheel', 'enter', 'leave'];

@@ -31,7 +31,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use render_core::niveis::{escolher_nivel, orcamento, perfil_de_info, OrcamentoNivel};
+use render_core::niveis::{escolher_nivel, orcamento, perfil_de_info, NivelQualidade, OrcamentoNivel};
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
 use render_core::Camera as CoreCamera;
@@ -339,6 +339,7 @@ struct NativeRt {
     last_frame_ms: u64,
     last_gpu_ms: Option<f64>,
     render_scale: f64,
+    last_economy: u8,
     /// Último quadro submetido: `(movendo, acumulando, amostra, alvo)`.
     last_state: Option<(bool, bool, u32, u32)>,
     /// O último quadro submetido ainda estava convergindo (`FrameStats::settling`).
@@ -369,7 +370,9 @@ pub struct PreviewRenderer {
     adaptive: AdaptivePreview,
     /// Orçamento W60: nível 0..3 decidido pelo tempo de GPU dos quadros publicados.
     orcamento: ControladorOrcamento,
-    /// Orçamento estático da máquina selecionado via `render_core::niveis` na abertura.
+    /// Nível efetivo da máquina (`Basico..=Referencia`), atualizado na abertura/settings/override.
+    nivel_maquina: NivelQualidade,
+    /// Orçamento estático da máquina selecionado via `render_core::niveis`.
     orcamento_nivel: OrcamentoNivel,
     /// Escada de refino em repouso (ficha G-repouso).
     repouso: RefinoRepouso,
@@ -482,7 +485,7 @@ impl PreviewRenderer {
         };
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
-        let orcamento_nivel = orcamento_do_sistema(graph.adapter());
+        let (nivel_maquina, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -494,6 +497,7 @@ impl PreviewRenderer {
             adaptativa,
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::novo(),
+            nivel_maquina,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
@@ -533,7 +537,7 @@ impl PreviewRenderer {
         let base = Geometry::preview_1080p();
         let sink = Sink::init(true, None, base);
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
-        let orcamento_nivel = orcamento_do_sistema(graph.adapter());
+        let (nivel_maquina, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -551,6 +555,7 @@ impl PreviewRenderer {
                 last_frame_ms: 0,
                 last_gpu_ms: None,
                 render_scale: 1.0,
+                last_economy: 0,
                 last_state: None,
                 last_settling: false,
                 converged: false,
@@ -559,6 +564,7 @@ impl PreviewRenderer {
             adaptativa,
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::novo(),
+            nivel_maquina,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
@@ -725,10 +731,15 @@ impl PreviewRenderer {
             return;
         };
         let size = native.size;
+        let level = self.nivel_maquina;
         if native.seen_seq != seq {
             native.seen_seq = seq;
             native.last_frame_ms = now_ms;
-            if let Some(stats) = native.stats.on_present(now_ms, native.last_gpu_ms, native.render_scale, size) {
+            if let Some(stats) =
+                native
+                    .stats
+                    .on_present(now_ms, native.last_gpu_ms, native.render_scale, size, level, native.last_economy)
+            {
                 (native.link.events)(stats.event());
             }
         } else if now_ms.saturating_sub(native.last_frame_ms) > 250 {
@@ -966,6 +977,7 @@ impl PreviewRenderer {
         let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo_dims.0, alvo_dims.1, render_scale_pct);
         if let Some(native) = self.native.as_mut() {
             native.render_scale = f64::from(render_scale_pct) / 100.0;
+            native.last_economy = economia.nivel();
         }
         if !settings_uniforme && (alvo_dims != self.geometry_dims || self.graph.as_ref().is_some_and(|graph| graph.render_dimensions() != desired_render_dims))
         {
@@ -1146,11 +1158,18 @@ impl PreviewRenderer {
     }
 }
 
-/// Converte o perfil de máquina conhecido e devolve o orçamento do nível correspondente.
+/// Converte o perfil de máquina conhecido e devolve `(nivel, orcamento)` correspondentes.
 #[must_use]
 pub fn detectar_orcamento_do_adaptador(info: &GpuInfo, ram_total_mb: u32, vram_mb: Option<u32>) -> OrcamentoNivel {
+    detectar_nivel_e_orcamento_do_adaptador(info, ram_total_mb, vram_mb).1
+}
+
+/// Converte o perfil de máquina conhecido e devolve o par `(NivelQualidade, OrcamentoNivel)`.
+#[must_use]
+pub fn detectar_nivel_e_orcamento_do_adaptador(info: &GpuInfo, ram_total_mb: u32, vram_mb: Option<u32>) -> (NivelQualidade, OrcamentoNivel) {
     let perfil = perfil_de_info(&info.name, &info.device_type, &info.backend, ram_total_mb, vram_mb);
-    orcamento(escolher_nivel(&perfil))
+    let nivel = escolher_nivel(&perfil);
+    (nivel, orcamento(nivel))
 }
 
 fn parse_meminfo_total_mb(texto: &str) -> Option<u32> {
@@ -1202,8 +1221,8 @@ fn vram_dedicada_sistema_mb(_info: &GpuInfo) -> Option<u32> {
     None
 }
 
-fn orcamento_do_sistema(info: &GpuInfo) -> OrcamentoNivel {
-    detectar_orcamento_do_adaptador(info, ram_total_sistema_mb(), vram_dedicada_sistema_mb(info))
+fn nivel_e_orcamento_do_sistema(info: &GpuInfo) -> (NivelQualidade, OrcamentoNivel) {
+    detectar_nivel_e_orcamento_do_adaptador(info, ram_total_sistema_mb(), vram_dedicada_sistema_mb(info))
 }
 
 fn to_core_settings(settings: &WireSettings) -> Result<CoreSettings, String> {

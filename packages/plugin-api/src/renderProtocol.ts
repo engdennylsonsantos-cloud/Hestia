@@ -532,6 +532,9 @@ export interface SceneDeltaMsg extends Envelope {
 
 export type RenderStateMode = 'interactive' | 'refining' | 'converged';
 
+/** Nível de qualidade efetivo da máquina (`niveis.rs`, FP-29). */
+export type MachineLevel = 'basico' | 'medio' | 'alto' | 'referencia';
+
 /** `render.state` (render → interface, contrato v2): modo e progresso do refino. */
 export interface RenderStateMsg extends Envelope {
   t: 'render.state';
@@ -549,6 +552,10 @@ export interface RenderStatsMsg extends Envelope {
   renderScale: number;
   width: number;
   height: number;
+  /** Nível efetivo da máquina (`basico|medio|alto|referencia`, aditivo FP-29). */
+  level?: MachineLevel;
+  /** Economia do controlador de orçamento (`0..=3`, aditivo FP-29). */
+  economy?: number;
 }
 
 /** G-materiais-vivo: atualização rápida "uniforme" só de materiais/texturas sem remontar malhas. */

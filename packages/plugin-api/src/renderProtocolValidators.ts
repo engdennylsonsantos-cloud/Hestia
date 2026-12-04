@@ -304,6 +304,15 @@ export function validateRenderStats(value: unknown): RenderValidationIssue[] {
   }
   if (!isU32(value.width)) out.push(issue('bad_request', 'render.stats.width', 'width precisa ser u32'));
   if (!isU32(value.height)) out.push(issue('bad_request', 'render.stats.height', 'height precisa ser u32'));
+  if (
+    value.level !== undefined &&
+    (typeof value.level !== 'string' || !['basico', 'medio', 'alto', 'referencia'].includes(value.level))
+  ) {
+    out.push(issue('bad_request', 'render.stats.level', 'level precisa ser basico|medio|alto|referencia'));
+  }
+  if (value.economy !== undefined && (!isU32(value.economy) || value.economy > 3)) {
+    out.push(issue('bad_request', 'render.stats.economy', 'economy precisa ser inteiro 0..=3'));
+  }
   return out;
 }
 

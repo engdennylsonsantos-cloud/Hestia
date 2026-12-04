@@ -173,11 +173,19 @@ export function partirInstanciaCortina(p: Project, w: Wall, lo: number, hi: numb
   }
   const celEsq: CellOverrideEntry[] = [];
   const celDir: CellOverrideEntry[] = [];
+  /** Segmentos presos da esquadria: os da lista (já repartida) que ficam em linhas presas dela; os gravados antes têm referência velha. */
+  const comLigados = (ov: CellOverrideEntry['override'], segs: SegmentRef[]): CellOverrideEntry['override'] => {
+    if (ov.kind !== 'opening' || !ov.linkedSegments) return ov;
+    const ids = new Set(ov.linkedLines ?? []);
+    const { linkedSegments: _antigos, ...resto } = ov;
+    const ligados = segs.filter((sg) => 'added' in sg.line && ids.has(sg.line.added));
+    return ligados.length > 0 ? { ...resto, linkedSegments: ligados } : resto;
+  };
   for (const e of res.celulas) {
     const cm = e.key.s * res.L;
     const lado = ladoDe(cm);
-    if (lado === 'esq') celEsq.push({ ...e, key: { ...e.key, s: cm / L1, nu: 0, nv: 0 } });
-    if (lado === 'dir') celDir.push({ ...e, key: { ...e.key, s: (cm - hi) / L2, nu: 0, nv: 0 } });
+    if (lado === 'esq') celEsq.push({ override: comLigados(e.override, segEsq), key: { ...e.key, s: cm / L1, nu: 0, nv: 0 } });
+    if (lado === 'dir') celDir.push({ override: comLigados(e.override, segDir), key: { ...e.key, s: (cm - hi) / L2, nu: 0, nv: 0 } });
   }
   if (inst.addedLines !== undefined) {
     esq.addedLines = extrasEsq;

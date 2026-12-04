@@ -269,7 +269,7 @@ export interface ToolOptions {
   wallFitTol?: number;
   doorTypeId: Id;
   windowTypeId: Id;
-  /** Porta/janela na cortina: "preencher célula" (`cell`, padrão) ou "ajustar grade à porta" (`grid`), e o alinhamento da grade. */
+  /** Porta/janela na cortina: "ajustar grade à porta" (`grid`, padrão: a esquadria tem o tamanho do tipo) ou "preencher célula" (`cell`: ela assume o tamanho da célula), e o alinhamento da grade. */
   curtainFit?: 'cell' | 'grid';
   curtainAlign?: 'center' | 'start' | 'end';
   openingFlipHand?: boolean;

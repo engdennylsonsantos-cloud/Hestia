@@ -39,6 +39,7 @@ const novoProjeto = (): Project => {
 const tipoDe = (id: string, base: string, over: Partial<OpeningType>): OpeningType => ({ ...(createEmptyProject().openingTypes[base] as OpeningType), id, ...over });
 
 const PORTA_50 = tipoDe('ot_t50', 'ot_p80', { name: 'Porta 50', width: 0.5, height: 2.1, sill: 0, leaves: 1, plan: 'swing' });
+const PORTA_70 = tipoDe('ot_t70', 'ot_p80', { name: 'Porta 70', width: 0.7, height: 2.1, sill: 0, leaves: 1, plan: 'swing' });
 const PORTA_60 = tipoDe('ot_t60', 'ot_p80', { name: 'Porta 60', width: 0.6, height: 2.1, sill: 0, leaves: 1, plan: 'swing' });
 const JANELA_50 = tipoDe('ot_v50', 'ot_j120', { name: 'Janela 50', width: 0.5, height: 0.8, sill: 0.4, leaves: 1, plan: 'hinged' });
 const PORTA_BAIXA = tipoDe('ot_baixa', 'ot_p80', { name: 'Porta baixa', width: 0.5, height: 1.0, sill: 0, leaves: 1, plan: 'swing' });
@@ -49,7 +50,7 @@ function cenario(inst: CurtainInstance = {}): ProjectStore {
   const tipo: WallType = { ...base(), id: 'wt_ct', name: 'Cortina teste', family: 'curtain', curtain: grade(), layers: [], strips: [], wrapInserts: 'none', wrapEnds: 'none' };
   s.exec({ type: 'upsertWallType', wallType: tipo });
   s.exec({ type: 'addWall', wall: { ...makeWall({ id: 'w_ct', typeId: 'wt_ct', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), curtain: inst } });
-  for (const o of [PORTA_50, PORTA_60, JANELA_50, PORTA_BAIXA]) s.exec({ type: 'upsertOpeningType', openingType: o });
+  for (const o of [PORTA_50, PORTA_60, PORTA_70, JANELA_50, PORTA_BAIXA]) s.exec({ type: 'upsertOpeningType', openingType: o });
   return s;
 }
 
@@ -116,10 +117,10 @@ describe('esquadria na célula: colocar (§7.2, §7.3)', () => {
     const s = cenario();
     s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'center', fundir: true }));
     const linhas = linhasExtras(s);
-    // Largura 0,5 numa célula de 1,0: sobra de 0,25 em cada lado (acima do limiar de 0,15), então centrada.
-    expect(linhas.filter((l) => l.axis === 'u').map((l) => l.pos).sort((a, b) => a - b)).toEqual([1.25, 1.75]);
-    // Altura: topo do vão a 2,10 m; sobra de 0,70 acima.
-    expect(linhas.filter((l) => l.axis === 'v').map((l) => l.pos)).toEqual([2.1]);
+    // Largura 0,5 numa célula de 1,0: as linhas se afastam 0,5 + 2 x 0,025 (meio montante) + 2 x 0,004 (folga) = 0,558; sobra de 0,221 por lado (acima do limiar de 0,15), então centrada.
+    expect(linhas.filter((l) => l.axis === 'u').map((l) => l.pos).sort((a, b) => a - b)).toEqual([1.221, 1.779]);
+    // Altura: topo do vão a 2,10 m mais meio montante da linha nova (2,125); sobra de 0,675 acima.
+    expect(linhas.filter((l) => l.axis === 'v').map((l) => l.pos)).toEqual([2.125]);
     expect(linhas.every((l) => l.boundTo !== undefined)).toBe(true);
     const cel = aberturas(s)[0]!;
     expect(cel.override).toMatchObject({ fit: 'grid', align: 'center' });
@@ -134,33 +135,41 @@ describe('esquadria na célula: colocar (§7.2, §7.3)', () => {
     const s = cenario();
     s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'start', fundir: true }));
     const u = linhasExtras(s).filter((l) => l.axis === 'u');
-    expect(u.map((l) => l.pos)).toEqual([1.5]);
+    // Borda esquerda é a linha em 1,0 (meio montante 0,025): 0,5 + 0,025 + 0,025 + 2 x 0,004 = 0,558 até a linha nova.
+    expect(u.map((l) => l.pos)).toEqual([1.558]);
     expect(aberturas(s)[0]!.override).toMatchObject({ align: 'start' });
   });
 
-  it('ajuste de grade alinhado ao fim: a linha fica a 0,50 m da borda direita da célula', () => {
+  it('ajuste de grade alinhado ao fim: a linha fica a 0,558 m da borda direita da célula', () => {
     const s = cenario();
     s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'end', fundir: true }));
     const u = linhasExtras(s).filter((l) => l.axis === 'u');
-    expect(u.map((l) => l.pos)).toEqual([1.5]);
+    expect(u.map((l) => l.pos)).toEqual([1.442]);
   });
 
   it('sobra abaixo do limiar é absorvida: o centralizado passa à borda e não cria linha do lado pequeno', () => {
     const s = cenario();
-    // Porta de 0,8 numa célula de 1,0: sobra de 0,1 por lado (< 0,15). O centralizado vira alinhado ao início.
-    s.exec(colocar({ openingTypeId: 'ot_p80', fit: 'grid', align: 'center', fundir: true }));
+    // Porta de 0,7 numa célula de 1,0: com meio montante e folgas gasta 0,758, sobra de 0,121 por lado (< 0,15). O centralizado vira alinhado ao início.
+    s.exec(colocar({ openingTypeId: 'ot_t70', fit: 'grid', align: 'center', fundir: true }));
     const u = linhasExtras(s).filter((l) => l.axis === 'u');
-    expect(u.map((l) => l.pos)).toEqual([1.8]);
+    expect(u.map((l) => l.pos)).toEqual([1.758]);
+  });
+
+  it('porta que, com meio montante e folgas, deixa sobra menor que o limiar do lado da linha nova: sem linha de largura', () => {
+    const s = cenario();
+    // Porta de 0,8 numa célula de 1,0: gasta 0,858 e a sobra é 0,142 (< 0,15): a esquadria usa a largura livre da célula.
+    s.exec(colocar({ openingTypeId: 'ot_p80', fit: 'grid', align: 'center', fundir: true }));
+    expect(linhasExtras(s).filter((l) => l.axis === 'u')).toHaveLength(0);
   });
 
   it('linha de grade que já existe na posição não é criada de novo', () => {
     const s = cenario();
-    // Porta de 0,5 com alinhamento no início: a linha em 1,5 não existe antes. Depois, uma linha extra em 1,5 já está
+    // Porta de 0,5 com alinhamento no início: a linha em 1,558 não existe antes. Depois, uma linha extra em 1,558 já está
     // na grade; a porta reaproveita a que existe.
-    s.exec({ type: 'addGridLine', wallId: 'w_ct', line: { id: 'x15', axis: 'u', pos: 1.5 } });
+    s.exec({ type: 'addGridLine', wallId: 'w_ct', line: { id: 'x15', axis: 'u', pos: 1.558 } });
     s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'start', fundir: true }));
     expect(linhasExtras(s).filter((l) => l.axis === 'u')).toHaveLength(1);
-    // Só a horizontal de topo (2,10 m) é criada; a vertical em 1,5 já existia.
+    // Só a horizontal de topo (2,175 m) é criada; a vertical em 1,558 já existia.
     expect((aberturas(s)[0]!.override as { linkedLines?: string[] }).linkedLines ?? []).toHaveLength(1);
   });
 });
@@ -171,7 +180,7 @@ describe('esquadria na célula: trocar, inverter, marcar e remover (§7.2)', () 
     s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'center', fundir: true }));
     s.exec({ type: 'updateCellOpening', wallId: 'w_ct', i: 2, j: 0, patch: { openingTypeId: 'ot_t60', fundir: true } });
     const u = linhasExtras(s).filter((l) => l.axis === 'u').map((l) => l.pos).sort((a, b) => a - b);
-    expect(u).toEqual([1.2, 1.8]);
+    expect(u).toEqual([1.171, 1.829]);
     expect(linhasExtras(s)).toHaveLength(3);
     expect(aberturas(s)[0]!.override).toMatchObject({ openingTypeId: 'ot_t60' });
   });
@@ -195,8 +204,13 @@ describe('esquadria na célula: trocar, inverter, marcar e remover (§7.2)', () 
   it('janela com peitoril por instância: o valor entra na sobrescrita pelo patch', () => {
     const s = cenario();
     s.exec(colocar({ openingTypeId: 'ot_v50', i: 2, j: 1 }));
-    s.exec({ type: 'updateCellOpening', wallId: 'w_ct', i: 2, j: 1, patch: { sillOverride: 0.4 } });
-    expect(aberturas(s)[0]!.override).toMatchObject({ openingTypeId: 'ot_v50', sillOverride: 0.4 });
+    // A janela nasce com o peitoril do tipo (0,4 m sobre a base da célula): linha de base meio montante abaixo, em 1,775 m.
+    expect(linhasExtras(s).map((l) => l.pos)).toEqual([1.775]);
+    const cel = aberturas(s)[0]!.key;
+    s.exec({ type: 'updateCellOpening', wallId: 'w_ct', i: cel.i, j: cel.j, patch: { sillOverride: 0.5 } });
+    expect(aberturas(s)[0]!.override).toMatchObject({ openingTypeId: 'ot_v50', sillOverride: 0.5 });
+    // A linha acompanha o novo peitoril: 1,4 + 0,5 - 0,025.
+    expect(linhasExtras(s).map((l) => l.pos)).toEqual([1.875]);
   });
 
   it('remover: apaga a esquadria e as linhas presas que sobram sem uso', () => {
@@ -255,7 +269,7 @@ describe('esquadria na célula: validação (§5.8, §7.5)', () => {
     const p = novoProjeto();
     applyCommand(p, { type: 'upsertWallType', wallType: { ...base(), id: 'wt_ct', name: 'Cortina teste', family: 'curtain', curtain: grade(), layers: [], strips: [], wrapInserts: 'none', wrapEnds: 'none' } });
     applyCommand(p, { type: 'addWall', wall: { ...makeWall({ id: 'w_ct', typeId: 'wt_ct', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), curtain: {} } });
-    for (const o of [PORTA_50, PORTA_60, JANELA_50, PORTA_BAIXA]) applyCommand(p, { type: 'upsertOpeningType', openingType: o });
+    for (const o of [PORTA_50, PORTA_60, PORTA_70, JANELA_50, PORTA_BAIXA]) applyCommand(p, { type: 'upsertOpeningType', openingType: o });
     return p;
   }
 
@@ -372,5 +386,49 @@ describe('esquadria de embutir numa célula de cortina: recusada no comando, avi
     expect(issues.filter((i) => i.elementId === 'w_ct' && i.severity === 'error')).toEqual([]);
     expect(resolverParede(p, w)).not.toBeNull();
     expect(w.curtain!.cells).toHaveLength(1);
+  });
+});
+
+describe('esquadria na célula: segmentos presos (linkedSegments)', () => {
+  type Ligados = { linkedSegments?: Array<{ line: { added?: string }; k: number }>; linkedLines?: string[] };
+  const ligadosDe = (s: ProjectStore): Ligados => aberturas(s)[0]!.override as Ligados;
+  const removidos = (s: ProjectStore) => instanciaDe(s).removedSegments ?? [];
+
+  it('o ajuste de grade guarda os segmentos que tirou das linhas presas, e todos estão na lista de removidos', () => {
+    const s = cenario();
+    s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'center', fundir: true }));
+    const lig = ligadosDe(s).linkedSegments ?? [];
+    expect(lig.length).toBeGreaterThan(0);
+    for (const sg of lig) {
+      expect(ligadosDe(s).linkedLines).toContain(sg.line.added);
+      expect(removidos(s).some((r) => JSON.stringify(r.line) === JSON.stringify(sg.line) && r.k === sg.k)).toBe(true);
+    }
+  });
+
+  it('uma linha horizontal acrescentada depois remapeia os segmentos presos junto com os removidos; apagar a esquadria limpa tudo', () => {
+    const s = cenario();
+    s.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'center', fundir: true }));
+    s.exec({ type: 'addGridLine', wallId: 'w_ct', line: { id: 'h07', axis: 'v', pos: 0.7 } });
+    const lig = ligadosDe(s).linkedSegments ?? [];
+    expect(lig.length).toBeGreaterThan(0);
+    for (const sg of lig) expect(removidos(s).some((r) => JSON.stringify(r.line) === JSON.stringify(sg.line) && r.k === sg.k)).toBe(true);
+    const cel = aberturas(s)[0]!.key;
+    s.exec({ type: 'removeCellOpening', wallId: 'w_ct', i: cel.i, j: cel.j });
+    // Sobra só a fusão de células que a porta pediu (linha gerada); nenhum segmento de linha presa fica.
+    expect(removidos(s).filter((r) => 'added' in r.line)).toHaveLength(0);
+    expect(linhasExtras(s).map((l) => l.id)).toEqual(['h07']);
+  });
+
+  it('projeto antigo, sem linkedSegments, abre igual e a esquadria some com as linhas presas', () => {
+    const s0 = cenario();
+    s0.exec(colocar({ openingTypeId: 'ot_t50', fit: 'grid', align: 'center', fundir: true }));
+    const raw = structuredClone(s0.project);
+    const parede = raw.elements.w_ct as Wall;
+    for (const e of parede.curtain!.cells ?? []) delete (e.override as Ligados).linkedSegments;
+    const s = new ProjectStore(raw);
+    const cel = aberturas(s)[0]!.key;
+    s.exec({ type: 'removeCellOpening', wallId: 'w_ct', i: cel.i, j: cel.j });
+    expect(linhasExtras(s)).toHaveLength(0);
+    expect(removidos(s).filter((r) => 'added' in r.line)).toHaveLength(0);
   });
 });

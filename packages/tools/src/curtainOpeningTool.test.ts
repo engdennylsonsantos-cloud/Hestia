@@ -189,8 +189,8 @@ describe('destaque da célula ao passar o cursor', () => {
 });
 
 describe('clique: grava a esquadria na célula', () => {
-  it('a porta que cabe é inserida na célula (0, 0) com o comando de célula', () => {
-    const c = ambiente();
+  it('a porta que cabe é inserida na célula (0, 0) com o comando de célula, no modo "preencher célula"', () => {
+    const c = ambiente({ opcoes: { curtainFit: 'cell' } });
     const t = ferramenta(c.env);
     t.move(P(1, 0.02));
     t.click(P(1, 0.02));
@@ -212,6 +212,12 @@ describe('clique: grava a esquadria na célula', () => {
     const t = ferramenta(c.env, 'curtainWindow');
     t.click(P(1, 0.02));
     expect(esquadriasDe(c.store)[0]!.override).toMatchObject({ openingTypeId: 'ot_pq' });
+  });
+
+  it('sem modo escolhido, o padrão é "ajustar grade à porta": a esquadria grava fit grid (tamanho do tipo, não o da célula)', () => {
+    const c = ambiente();
+    ferramenta(c.env).click(P(1, 0.02));
+    expect(esquadriasDe(c.store)[0]!.override).toMatchObject({ kind: 'opening', openingTypeId: 'ot_pq', fit: 'grid', align: 'center' });
   });
 
   it('o modo "ajustar grade à porta" grava fit grid e cria as linhas presas', () => {

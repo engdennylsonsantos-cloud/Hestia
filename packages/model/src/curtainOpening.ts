@@ -32,6 +32,14 @@ export interface FolgasRegiao {
   alturaBruta: number;
   larguraLivre: number;
   alturaLivre: number;
+  /** Quanto o montante de cada lado da região avança sobre o vão (esquerda, direita, topo; meia largura numa linha interna, largura inteira numa borda) e das linhas novas que o ajuste de grade cria (vertical e horizontal), em metros. */
+  meioEsq: number;
+  meioDir: number;
+  meioTopo: number;
+  /** Idem, na base da região (a linha de baixo ou a borda da base). */
+  meioBase: number;
+  meioLinhaV: number;
+  meioLinhaH: number;
 }
 
 /** Retângulo da região que contém a célula (i, j) na grade resolvida. */
@@ -58,6 +66,15 @@ function meiaLargura(p: Project, id: Id | null | undefined): number {
 }
 
 /**
+ * Quanto o montante de um papel avança sobre o vão a partir da linha da grade (m): o de uma linha interna é centrado nela
+ * (meia largura de cada lado); o de borda fica por dentro da cortina (o Rust o centra a meia largura da borda, então a face
+ * livre está a uma largura inteira dela).
+ */
+function avanco(p: Project, id: Id | null | undefined, borda: boolean): number {
+  return borda ? 2 * meiaLargura(p, id) : meiaLargura(p, id);
+}
+
+/**
  * Folgas da região: as faces dos montantes que a margeiam (o papel de borda quando é a borda da cortina; o montante da
  * linha, ou o papel de interior, quando é linha interna). Os lados são lidos da grade já resolvida.
  */
@@ -71,9 +88,11 @@ export function folgasDaRegiao(p: Project, w: Wall, res: ParedeResolvida, r: Ret
   const esquerda = r.i0 === 0 ? papeis?.borderStart : (res.u[r.i0 - 1]?.montante ?? papeis?.interiorVertical);
   const direita = r.i1 + 1 === res.nu ? papeis?.borderEnd : (res.u[r.i1]?.montante ?? papeis?.interiorVertical);
   const topo = r.j1 + 1 === res.nv ? papeis?.borderTop : (res.v[r.j1]?.montante ?? papeis?.interiorHorizontal);
-  const hE = meiaLargura(p, esquerda);
-  const hD = meiaLargura(p, direita);
-  const hT = meiaLargura(p, topo);
+  const base = r.j0 === 0 ? papeis?.borderBottom : (res.v[r.j0 - 1]?.montante ?? papeis?.interiorHorizontal);
+  const hE = avanco(p, esquerda, r.i0 === 0);
+  const hD = avanco(p, direita, r.i1 + 1 === res.nu);
+  const hT = avanco(p, topo, r.j1 + 1 === res.nv);
+  const hB = avanco(p, base, r.j0 === 0);
   const larguraBruta = s1 - s0;
   const alturaBruta = z1 - z0;
   return {
@@ -85,6 +104,12 @@ export function folgasDaRegiao(p: Project, w: Wall, res: ParedeResolvida, r: Ret
     alturaBruta,
     larguraLivre: larguraBruta - hE - hD - 2 * CURTAIN_LEAF_GAP,
     alturaLivre: alturaBruta - hT,
+    meioEsq: hE,
+    meioDir: hD,
+    meioTopo: hT,
+    meioBase: hB,
+    meioLinhaV: meiaLargura(p, papeis?.interiorVertical),
+    meioLinhaH: meiaLargura(p, papeis?.interiorHorizontal),
   };
 }
 

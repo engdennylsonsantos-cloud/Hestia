@@ -171,10 +171,8 @@ export class CurtainOpeningTool extends ToolBase {
     const res = resolverParede(pr, wall);
     if (!res) return null;
     const f = folgasDaRegiao(pr, wall, res, retanguloDaRegiao(res, i, j));
-    const grade = (this.opcoes().curtainFit ?? 'cell') === 'grid';
-    const largura = grade ? f.larguraBruta : f.larguraLivre;
-    const altura = grade ? f.alturaBruta : f.alturaLivre;
-    return { cabe: tipo.width <= largura + TOL && tipo.height <= altura + TOL, larguraLivre: f.larguraLivre, minimo: folhaMinima(tipo) };
+    // Nos dois modos conta o espaço livre entre as faces dos montantes (no ajuste de grade as linhas se afastam para a esquadria ter o tamanho do tipo).
+    return { cabe: tipo.width <= f.larguraLivre + TOL && tipo.height <= f.alturaLivre + TOL, larguraLivre: f.larguraLivre, minimo: folhaMinima(tipo) };
   }
 
   /** Linha da barra de status para a célula: se cabe (ou precisa fundir) e o aviso de folha mínima quando a célula é estreita. */
@@ -239,7 +237,7 @@ export class CurtainOpeningTool extends ToolBase {
       flipHand: o.openingFlipHand ?? false,
       flipFacing: o.openingFlipFacing ?? false,
       mark: o.placementMark ?? '',
-      fit: o.curtainFit ?? 'cell',
+      fit: o.curtainFit ?? 'grid',
       align: o.curtainAlign ?? 'center',
       fundir,
     };

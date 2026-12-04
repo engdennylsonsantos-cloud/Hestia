@@ -167,6 +167,11 @@ fn janela_sem_peitoril_fica_centrada_e_com_peitoril_deixa_painel_embaixo() {
     igual(baixo.z0, 0.05);
     igual(baixo.z1, 0.95);
     assert!(baixo.lados[2], "o painel de baixo encosta no montante da base");
+    // Peitoril 0 informado (o modelo pôs a linha de base no peitoril do tipo): a janela apoia na base da região, sem centrar.
+    linha(&mut c, 1, 1, 0, 2, 1, T_JANELA, false, 0, 0.0);
+    let g = geom(&c);
+    igual(g.esquadrias[0].z0, 0.05);
+    igual(g.esquadrias[0].z1, 1.05);
 }
 
 #[test]
@@ -195,16 +200,17 @@ fn modo_grade_com_tipo_menor_igual_e_maior_alinhado_no_centro_inicio_e_fim() {
     igual(e.z1, 2.1);
     assert_eq!(e.flags & ESQ_LIMITADA, 0);
     assert_eq!(e.linhas, vec![(EIXO_U, 2.6), (EIXO_U, 3.4), (EIXO_V, 2.1)]);
-    // Início: de 2 a 2,8 recortado pela face + folga (2,029): vão de 2,029 a 2,8. Linhas: U em 2,8 (a de 2 já existe) e V em 2,1.
+    // Início: a folha parte da face do montante mais a folga (2,029) e mede a largura do tipo: vão de 2,029 a 2,829. (As linhas aqui são as da referência
+    // simples do Rust; o modelo TS as põe a tipo + meio montante + folga de cada lado.) Linhas: U em 2,8 (a de 2 já existe) e V em 2,1.
     linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, true, 1, f64::NAN);
     let e = geom(&c).esquadrias.remove(0);
     igual(e.s0, 2.029);
-    igual(e.s1, 2.8);
+    igual(e.s1, 2.829);
     assert_eq!(e.linhas, vec![(EIXO_U, 2.8), (EIXO_V, 2.1)]);
-    // Fim: de 3,2 a 4 recortado pela face - folga (3,946): vão de 3,2 a 3,946. Linhas: U em 3,2 e V em 2,1.
+    // Fim: a folha termina na face menos a folga (3,946) e mede a largura do tipo: vão de 3,146 a 3,946. Linhas: U em 3,2 e V em 2,1.
     linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, true, 2, f64::NAN);
     let e = geom(&c).esquadrias.remove(0);
-    igual(e.s0, 3.2);
+    igual(e.s0, 3.146);
     igual(e.s1, 3.946);
     assert_eq!(e.linhas, vec![(EIXO_U, 3.2), (EIXO_V, 2.1)]);
     // Menor (0,5), centro: sobra de 0,75: de 2,75 a 3,25.
@@ -237,6 +243,22 @@ fn modo_grade_com_a_regiao_do_tamanho_do_tipo_nao_limita_nem_pede_linhas() {
     igual(e.s1, 1.971);
     assert_eq!(e.flags & ESQ_LIMITADA, 0);
     assert!(e.linhas.is_empty(), "a grade já está ajustada: {:?}", e.linhas);
+}
+
+#[test]
+fn modo_grade_com_regiao_justa_mede_a_largura_exata_do_tipo() {
+    // Colunas de 1 m (livre de 1,029 a 1,971 = 0,942 entre as folgas): o tipo de 0,942 x 2,1 é do tamanho do livre. A sobra é 0 (< limiar) e a folha parte
+    // da face do montante mais a folga, não da borda bruta: largura exata, nos três alinhamentos.
+    let mut c = cena(4, 1);
+    c.a3.tipos.insert(T_PORTA, ta(0.942, 2.1, false, 1, 0));
+    for al in 0..3 {
+        linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, true, al, f64::NAN);
+        let e = geom(&c).esquadrias.remove(0);
+        igual(e.s0, 1.029);
+        igual(e.s1, 1.971);
+        igual(e.largura(), 0.942);
+        assert_eq!(e.flags & ESQ_LIMITADA, 0, "alinhamento {al}");
+    }
 }
 
 #[test]

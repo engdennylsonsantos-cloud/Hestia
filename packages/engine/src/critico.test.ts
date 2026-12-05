@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTemplate, PERFIL_COMPACTO, PERFIL_PADRAO } from '@hestia/model';
-import { analisarProjetoResolvido, ESPERADO_SOBRADO, ESPERADO_TERREO, geometriaParaCritico, sobradoRuim, terreoRuim } from './index.ts';
+import { analisarProjetoResolvido, ESPERADO_MOVEIS, ESPERADO_PREDIO, ESPERADO_SOBRADO, ESPERADO_TERREO, geometriaParaCritico, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from './index.ts';
 
 describe('crítico sobre projetos reais (motor + modelo)', () => {
   it('térreo ruim: acusa todos os problemas plantados, com o nível certo', () => {
@@ -42,5 +42,32 @@ describe('crítico sobre projetos reais (motor + modelo)', () => {
   it('o perfil compacto acusa menos que o padrão no mesmo projeto', () => {
     const p = terreoRuim();
     expect(analisarProjetoResolvido(p, PERFIL_COMPACTO).problemas.length).toBeLessThan(analisarProjetoResolvido(p, PERFIL_PADRAO).problemas.length);
+  });
+
+  it('prédio: cada apartamento é fechado e entra pelo hall comum; só o do último andar sem porta é grave', () => {
+    const r = analisarProjetoResolvido(predioCritico(), PERFIL_PADRAO);
+    expect(r.planta.pavimentos).toHaveLength(10);
+    const regras = new Set(r.problemas.map((p) => p.regraId));
+    for (const id of ESPERADO_PREDIO) expect(regras.has(id), id).toBe(true);
+    const sem = r.problemas.filter((p) => p.regraId === 'priv.unidade_sem_acesso_comum');
+    expect(sem).toHaveLength(1);
+    expect(sem[0]).toMatchObject({ nivel: 'grave', pavimentoId: 'lv_9' });
+    expect(sem[0]!.ambienteIds.length).toBe(5);
+    // quatro unidades fechadas por andar: nenhum ambiente gigante juntando unidades
+    const maior = Math.max(...r.planta.pavimentos.flatMap((p) => p.ambientes.filter((a) => !a.comum).map((a) => a.area)));
+    expect(maior).toBeLessThan(25);
+    expect(r.planta.pavimentos[0]!.ambientes.filter((a) => a.comum)).toHaveLength(1);
+    expect(r.planta.ligacoes).toHaveLength(9);
+  });
+
+  it('móveis: acusa porta bloqueada, passagem estreita, cama sem acesso e quarto sem espaço para a cama; o quarto bem mobiliado passa', () => {
+    const r = analisarProjetoResolvido(moveisCritico(), PERFIL_PADRAO);
+    const regras = new Set(r.problemas.map((p) => p.regraId));
+    for (const id of ESPERADO_MOVEIS) expect(regras.has(id), id).toBe(true);
+    const doQuartoA = r.problemas.filter((p) => p.familia === 'mobiliario' && p.ambienteIds.includes('M-rA'));
+    expect(doQuartoA).toEqual([]);
+    expect(r.problemas.find((p) => p.regraId === 'mob.cama_casal_acesso')!.ambienteIds).toContain('M-rB');
+    expect(r.problemas.find((p) => p.regraId === 'mob.mobiliabilidade_quarto')!.ambienteIds).toEqual(['M-rC']);
+    expect(r.planta.pavimentos[0]!.moveis).toHaveLength(6);
   });
 });

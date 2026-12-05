@@ -1,5 +1,4 @@
 import {
-  buildTemplate,
   createEmptyProject,
   makeRoom,
   makeStair,
@@ -17,29 +16,29 @@ import {
  * e listado em `ESPERADO_*`. Não são modelos de exemplo para o usuário.
  */
 
-const EXT = 'wt_ext19';
-const INT = 'wt_alv9';
+export const EXT = 'wt_ext19';
+export const INT = 'wt_alv9';
 
-const parede = (id: Id, lv: Id, a: [number, number], b: [number, number], tipo = INT): Command => ({
+export const parede = (id: Id, lv: Id, a: [number, number], b: [number, number], tipo = INT): Command => ({
   type: 'addWall',
   wall: makeWall({ id, typeId: tipo, levelId: lv, a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] } }),
 });
 
-const porta = (id: Id, host: Id, tipo: Id, offset: number, extra: Partial<Opening> = {}): Command => ({
+export const porta = (id: Id, host: Id, tipo: Id, offset: number, extra: Partial<Opening> = {}): Command => ({
   type: 'addOpening',
   opening: { id, kind: 'door', typeId: tipo, hostId: host, offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '', ...extra },
 });
-const janela = (id: Id, host: Id, tipo: Id, offset: number): Command => ({
+export const janela = (id: Id, host: Id, tipo: Id, offset: number): Command => ({
   type: 'addOpening',
   opening: { id, kind: 'window', typeId: tipo, hostId: host, offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' },
 });
 
-const ambiente = (id: Id, lv: Id, nome: string, x: number, y: number): Command => ({
+export const ambiente = (id: Id, lv: Id, nome: string, x: number, y: number): Command => ({
   type: 'addRoom',
   room: makeRoom({ id, levelId: lv, name: nome, number: '', point: { x, y } }),
 });
 
-const tipoPorta = (id: Id, largura: number): OpeningType => ({
+export const tipoPorta = (id: Id, largura: number): OpeningType => ({
   id,
   kind: 'door',
   name: `Porta ${Math.round(largura * 100)}`,
@@ -53,11 +52,14 @@ const tipoPorta = (id: Id, largura: number): OpeningType => ({
   closure: 'inherit',
 });
 
+/** Vão livre (sem folha) de porta, na largura dada: passagem aberta entre dois ambientes. */
+export const tipoVao = (id: Id, largura: number): OpeningType => ({ ...tipoPorta(id, largura), name: `Vão livre ${Math.round(largura * 100)}`, leaves: 0 });
+
 /**
  * Perímetro retangular em sentido horário (face externa à esquerda). Atenção aos offsets: S corre de x = w a 0, L de y = h a 0
  * (offset = w − x e h − y); O corre de y = 0 a h e N de x = 0 a w.
  */
-function perimetro(lv: Id, pre: string, w: number, h: number): Command[] {
+export function perimetro(lv: Id, pre: string, w: number, h: number): Command[] {
   return [
     parede(`${pre}-S`, lv, [w, 0], [0, 0], EXT),
     parede(`${pre}-O`, lv, [0, 0], [0, h], EXT),
@@ -66,7 +68,7 @@ function perimetro(lv: Id, pre: string, w: number, h: number): Command[] {
   ];
 }
 
-function montar(cmds: Command[], nome: string): Project {
+export function montar(cmds: Command[], nome: string): Project {
   const store = new ProjectStore(createEmptyProject(nome));
   for (const c of cmds) store.exec(c);
   return store.project;
@@ -158,7 +160,7 @@ export const ESPERADO_SOBRADO = [
 export function sobradoRuim(): Project {
   const T = 'lv_0';
   const S = 'lv_1';
-  const c: Command[] = [];
+  const c: Command[] = [{ type: 'upsertOpeningType', openingType: tipoVao('ot_vao140', 1.4) }];
   // térreo
   c.push(...perimetro(T, 'T', 8, 9.4));
   c.push(
@@ -241,15 +243,4 @@ export function sobradoRuim(): Project {
     }),
   });
   return montar(c, 'Sobrado ruim (teste do crítico)');
-}
-
-/** Projetos do relatório: os modelos do app e os dois ruins. */
-export function projetosDoCritico(): Array<{ nome: string; projeto: () => Project }> {
-  return [
-    { nome: 'terreo-ruim', projeto: terreoRuim },
-    { nome: 'sobrado-ruim', projeto: sobradoRuim },
-    { nome: 'casa-alto-padrao', projeto: () => buildTemplate('house-premium') },
-    { nome: 'casa-disciplinas', projeto: () => buildTemplate('casa-disciplinas') },
-    { nome: 'predio-10', projeto: () => buildTemplate('predio10') },
-  ];
 }

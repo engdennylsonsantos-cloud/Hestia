@@ -4,14 +4,14 @@
  *   npx vite-node scripts/critico/relatorio.mts -- [projeto ...] [--perfil=residencial-padrao] [--saida=~/hestia-tools/critico]
  *
  * `projeto` é um .json do Hestia, o id de um modelo do app (house-premium, predio10, casa-disciplinas, house2, studio) ou um
- * dos projetos de prova (terreo-ruim, sobrado-ruim). Sem argumentos gera os cinco do lote base. Para cada um grava, em
+ * dos projetos de prova (terreo-ruim, sobrado-ruim, moveis, predio-10). Sem argumentos gera os seis do lote. Para cada um grava, em
  * <saida>/<nome>/, um SVG e um PNG por pavimento e o relatorio.md.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { analisarProjetoResolvido, sobradoRuim, terreoRuim } from '@hestia/engine';
+import { analisarProjetoResolvido, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from '@hestia/engine';
 import {
   buildTemplate,
   FAMILIAS,
@@ -33,19 +33,23 @@ const opt = (nome: string, padrao: string): string => args.find((a) => a.startsW
 const perfil = PERFIS_CRITICO.find((p) => p.id === opt('perfil', PERFIL_PADRAO.id)) ?? PERFIL_PADRAO;
 const saida = opt('saida', path.join(homedir(), 'hestia-tools', 'critico')).replace(/^~/, homedir());
 const alvos = args.filter((a) => !a.startsWith('--'));
-const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'house-premium', 'casa-disciplinas', 'predio10'];
+const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'moveis', 'house-premium', 'casa-disciplinas', 'predio-10'];
 
 const NOMES: Record<string, string> = {
   'terreo-ruim': 'terreo-ruim',
   'sobrado-ruim': 'sobrado-ruim',
+  moveis: 'moveis',
+  'predio-10': 'predio-10',
   'house-premium': 'casa-alto-padrao',
   'casa-disciplinas': 'casa-disciplinas',
-  predio10: 'predio-10',
+  predio10: 'predio-app',
 };
 
 function carregar(alvo: string): { nome: string; projeto: Project } {
   if (alvo === 'terreo-ruim') return { nome: NOMES[alvo]!, projeto: terreoRuim() };
   if (alvo === 'sobrado-ruim') return { nome: NOMES[alvo]!, projeto: sobradoRuim() };
+  if (alvo === 'moveis') return { nome: NOMES[alvo]!, projeto: moveisCritico() };
+  if (alvo === 'predio-10') return { nome: NOMES[alvo]!, projeto: predioCritico() };
   let projeto: Project;
   let chave = alvo;
   if (alvo.endsWith('.json')) {
@@ -64,7 +68,6 @@ function carregar(alvo: string): { nome: string; projeto: Project } {
 const COR: Record<Severidade | 'ok', string> = { grave: '#f1a0a0', importante: '#f8c58a', observacao: '#fae9a1', ok: '#d4ecd8' };
 const COR_BORDA: Record<Severidade | 'ok', string> = { grave: '#c0392b', importante: '#d9822b', observacao: '#c9a521', ok: '#6aa579' };
 const ORDEM: Record<Severidade, number> = { grave: 0, importante: 1, observacao: 2 };
-const ROTULO_NIVEL: Record<Severidade, string> = { grave: 'GRAVE', importante: 'IMPORTANTE', observacao: 'observação' };
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const f = (n: number): string => n.toFixed(1);
@@ -121,9 +124,12 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
     el.push(`<path d="${d}" fill="${COR[w]}" fill-rule="evenodd" stroke="${COR_BORDA[w]}" stroke-width="1"/>`);
   }
   // móveis
+  const movelComProblema = new Set(meus.filter((p) => p.familia === 'mobiliario').flatMap((p) => p.elementoIds));
   for (const m of pv.moveis) {
     if (m.categoria === 'luminaria' || m.categoria === 'ponto_tecnico') continue;
-    el.push(`<path d="${anel(m.retangulo)}" fill="#bbb" fill-opacity="0.55" stroke="#777" stroke-width="0.6"/>`);
+    const ruim = movelComProblema.has(m.id);
+    el.push(`<path d="${anel(m.retangulo)}" fill="${ruim ? '#e8b4a8' : '#bbb'}" fill-opacity="0.65" stroke="${ruim ? '#c0392b' : '#777'}" stroke-width="${ruim ? 1.6 : 0.6}"/>`);
+    if (m.largura * s > 26 && m.profundidade * s > 14) el.push(`<text x="${f(X(m.centro.x))}" y="${f(Y(m.centro.y) + 3)}" font-size="8.5" text-anchor="middle" fill="#444">${esc(m.categoria.replace('_', ' '))}</text>`);
   }
   // escadas
   // escadas que nascem neste pavimento e as que chegam nele (desenhadas mais claras)
@@ -170,6 +176,8 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
     el.push(`<text x="${f(px)}" y="${f(py + tam)}" font-size="${f(tam * 0.9)}" text-anchor="middle" fill="#333">${a.area.toFixed(1)} m²</text>`);
   }
   const posicao = (p: ProblemaCritico): { x: number; y: number; chave: string } | null => {
+    const mv = p.familia === 'mobiliario' ? pv.moveis.find((q) => p.elementoIds.includes(q.id)) : undefined;
+    if (mv) return { x: X(mv.centro.x), y: Y(mv.centro.y), chave: mv.id };
     const a = pv.ambientes.find((q) => q.id === p.ambienteIds[0]);
     if (a) return { x: X(a.centro.x), y: Y(a.centro.y) + 22, chave: a.id };
     const ab = pv.aberturas.find((q) => p.elementoIds.includes(q.id));

@@ -10,7 +10,7 @@ describe('catálogo com forma de vão (docs/estudo-esquadrias/34)', () => {
     expect(COM_FORMA.map((t) => t.code)).toEqual(['P-86', 'P-87', 'P-88', 'P-98', 'P-99', 'J-60', 'J-61', 'J-62', 'J-63', 'J-64', 'J-80', 'J-81', 'J-82', 'J-83', 'J-84', 'J-85', 'J-86']);
     expect(COM_FORMA.filter((t) => t.kind === 'door')).toHaveLength(5);
     expect(COM_FORMA.filter((t) => t.kind === 'window')).toHaveLength(12);
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(195);
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(205);
   });
 
   it('as portas altas em arco P-98 e P-99 existem no catálogo padrão e são válidas', () => {
@@ -51,11 +51,11 @@ describe('catálogo com forma de vão (docs/estudo-esquadrias/34)', () => {
     }
   });
 
-  it('os 178 tipos sem forma de vão ficam como eram, e a lista deles é prefixo da nova', () => {
+  it('os 188 tipos sem forma de vão continuam antes dos 17 com forma de vão', () => {
     const antes = DEFAULT_OPENING_TYPES.filter((t) => !t.shape);
-    expect(antes).toHaveLength(178);
+    expect(antes).toHaveLength(188);
     for (const t of antes) expect('shape' in t, t.id).toBe(false);
-    expect(openingTypeCatalog('pt').slice(0, 178).every((t: OpeningType) => !t.shape)).toBe(true);
+    expect(openingTypeCatalog('pt').slice(0, 188).every((t: OpeningType) => !t.shape)).toBe(true);
   });
 
   it('nomes traduzidos nos 7 idiomas, sem sobra de português', () => {

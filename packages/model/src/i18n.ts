@@ -1362,6 +1362,9 @@ export function textFor(lang: Lang, pt: string, en: string): string {
  * é feita por blocos de vocabulário, do mais longo para o mais curto, sem tocar nas medidas.
  */
 const OPENING_NAME_BLOCKS: ReadonlyArray<readonly [string, string, string, string, string, string, string]> = [
+  ["Cortina — ", "Curtain Wall — ", "Muro cortina — ", "Vorhangfassade — ", "Mur-rideau — ", "Facciata continua — ", "Ściana kurtynowa — "],
+  ["Painel de ventilação veneziana", "Louvered Ventilation Panel", "Panel de ventilación veneciana", "Jalousie-Lüftungspanel", "Panneau de ventilation à persiennes", "Pannello di ventilazione a lamelle", "Panel wentylacyjny żaluzjowy"],
+  ["Janela oscilobatente", "Tilt-and-Turn Window", "Ventana oscilobatiente", "Dreh-Kipp-Fenster", "Fenêtre oscillo-battante", "Finestra a battente-ribalta", "Okno uchylno-obrotowe"],
   ["Porta 120 x 210 pivotante", "Pivot Door 120 x 210", "Puerta pivotante 120 x 210", "Drehtür mit Drehpunkt 120 x 210", "Porte pivotante 120 x 210", "Porta a perno 120 x 210", "Drzwi obrotowe 120 x 210"],
   ["Janela de abrir + fixa + abrir", "Casement + Fixed + Casement", "Practicable + fija + practicable", "Drehfenster + fest + Drehfenster", "Ouvrant + fixe + ouvrant", "Battente + fisso + battente", "Rozwierne + stałe + rozwierne"],
   ["Janela com bandeira fixa superior", "Window with Fixed Transom", "Ventana con banderola fija superior", "Fenster mit festem Oberlicht", "Fenêtre avec imposte fixe", "Finestra con sopraluce fisso", "Okno z naświetlem stałym"],
@@ -1392,6 +1395,7 @@ const OPENING_NAME_BLOCKS: ReadonlyArray<readonly [string, string, string, strin
   ["com ferragem", "with hardware", "con herrajes", "mit Beschlägen", "avec quincaillerie", "con ferramenta", "z okuciami"],
   ["com visor", "with Vision Panel", "con mirilla", "mit Sichtfenster", "avec oculus", "con visiera", "z okienkiem"],
   ["Janela veneziana + vidro de correr", "Louvered Window + Sliding Glass", "Ventana veneciana + vidrio corredera", "Jalousiefenster + Schiebeglas", "Fenêtre à persiennes + verre coulissant", "Finestra a lamelle + vetro scorrevole", "Okno żaluzjowe + szkło przesuwne"],
+  ["de vidro", "Glass", "de vidrio", "aus Glas", "en verre", "in vetro", "ze szkła"],
   ["vidro", "glass", "vidrio", "Glas", "verre", "vetro", "szkło"],
   ["Porta de giro", "Hinged Door", "Puerta batiente", "Drehtür", "Porte à battant", "Porta a battente", "Drzwi skrzydłowe"],
   ["Porta de correr", "Sliding Door", "Puerta corredera", "Schiebetür", "Porte coulissante", "Porta scorrevole", "Drzwi przesuwne"],

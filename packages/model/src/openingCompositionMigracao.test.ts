@@ -41,9 +41,9 @@ function coberto(c: OpeningComposition, kind: 'door' | 'window'): void {
   }
 }
 
-describe('compositionOfType: os tipos do catálogo (195)', () => {
-  it('são 195 tipos (178 sem forma de vão + 17 com forma de vão)', () => {
-    expect(DEFAULT_OPENING_TYPES.length).toBe(195);
+describe('compositionOfType: os tipos do catálogo (205)', () => {
+  it('são 205 tipos (188 sem forma de vão + 17 com forma de vão)', () => {
+    expect(DEFAULT_OPENING_TYPES.length).toBe(205);
   });
   it('cada um vira composição de UMA célula, válida, com vão igual ao do tipo atual e luzes que somam o vão', () => {
     for (const t of DEFAULT_OPENING_TYPES) {
@@ -148,7 +148,7 @@ describe('migração 19 → 20', () => {
     expect(m.schemaVersion).toBe(SCHEMA_VERSION);
     expect(SCHEMA_VERSION).toBe(33);
     const ids = Object.keys(m.openingTypes);
-    expect(ids.length).toBe(195);
+    expect(ids.length).toBe(205);
     for (const t of Object.values(m.openingTypes)) {
       expect(t.composition, t.id).toBeDefined();
       expect(t.composition).toEqual(compositionOfType({ ...t, composition: undefined }));

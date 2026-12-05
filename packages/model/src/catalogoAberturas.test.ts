@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, DEFAULT_OPENING_TYPES, openingFamilyOf, openingLeaves, openingTypeIssue, type OpeningType } from './index.ts';
 import { catalogoPortas } from './catalogoPortas.ts';
+import { ehEsquadriaDeCortina } from './catalogoCortina.ts';
 
 /** Os 24 tipos de antes do catálogo brasileiro: ids, códigos, nomes e medidas (projetos salvos referenciam os ids). */
 const ANTIGOS: Array<[id: string, code: string, name: string, kind: OpeningType['kind'], width: number, height: number, sill: number, leaves: number, plan: string]> = [
@@ -60,11 +61,11 @@ describe('catálogo brasileiro: validade e unicidade', () => {
     expect(new Set(codigos).size).toBe(codigos.length);
   });
 
-  it('os tipos novos usam ids com prefixo ot_ e códigos P-, PF-, J- ou V-', () => {
+  it('os tipos novos usam ids com prefixo ot_ e códigos P-, PF-, PC-, J-, JC- ou V-', () => {
     expect(NOVOS.length).toBeGreaterThan(0);
     for (const t of NOVOS) {
       expect(t.id.startsWith('ot_'), t.id).toBe(true);
-      expect(/^(P|PF|J|V)-/.test(t.code ?? ''), t.id).toBe(true);
+      expect(/^(PF|PC|P|JC|J|V)-/.test(t.code ?? ''), t.id).toBe(true);
     }
   });
 
@@ -90,8 +91,8 @@ describe('catálogo brasileiro: validade e unicidade', () => {
 
 describe('catálogo brasileiro: referência nominal', () => {
   it('portas novas (exceto o portão de garagem e as com forma de vão) são cadastradas pela folha: nominalRef "leaf"', () => {
-    // Portas com forma de vão (catalogoFormas.ts) são medidas pelo vão: `openingShapeOf` dimensiona a forma por width x height do tipo.
-    const portas = NOVOS.filter((t) => t.kind === 'door' && openingFamilyOf(t)?.id !== 'door_garage' && !t.shape);
+    // Portas com forma de vão (catalogoFormas.ts) e as de parede cortina (catalogoCortina.ts) são medidas pelo vão.
+    const portas = NOVOS.filter((t) => t.kind === 'door' && openingFamilyOf(t)?.id !== 'door_garage' && !t.shape && !ehEsquadriaDeCortina(t.id));
     expect(portas.length).toBeGreaterThan(40);
     for (const t of portas) expect(t.nominalRef, t.id).toBe('leaf');
   });

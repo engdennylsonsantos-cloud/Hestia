@@ -332,6 +332,188 @@ fn diag_linha(app: &AppHandle, origem: &str, linha: &str) {
     }
 }
 
+/// Teto do log de `stderr` do sidecar antes da rotação (`<app_data_dir>/logs/render.log`).
+const LOG_RENDER_LIMITE_BYTES: u64 = 2 * 1024 * 1024;
+/// Nome do arquivo de log do sidecar dentro de `<app_data_dir>/logs`.
+const LOG_RENDER_ARQUIVO: &str = "render.log";
+
+/// Caminho do log do sidecar a partir da raiz de dados do app (`<base>/logs/render.log`).
+fn caminho_log_em(base: &Path) -> PathBuf {
+    base.join("logs").join(LOG_RENDER_ARQUIVO)
+}
+
+/// Caminho do log do sidecar da instância atual; `None` quando o Tauri não informa a pasta.
+fn caminho_log_render(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|base| caminho_log_em(&base))
+}
+
+/// Caminho do arquivo rotacionado (`render.log.1`), montado sem exigir UTF-8 no caminho.
+fn caminho_log_rotacionado(caminho: &Path) -> PathBuf {
+    let mut nome = caminho.as_os_str().to_os_string();
+    nome.push(".1");
+    PathBuf::from(nome)
+}
+
+/// Data/hora em UTC no formato `AAAA-MM-DDTHH:MM:SSZ` (sem dependência de crate de data).
+fn agora_iso_utc() -> String {
+    let segundos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let dias = (segundos / 86_400) as i64;
+    let resto = segundos % 86_400;
+    let (ano, mes, dia) = civil_de_dias(dias);
+    format!(
+        "{ano:04}-{mes:02}-{dia:02}T{:02}:{:02}:{:02}Z",
+        resto / 3_600,
+        (resto % 3_600) / 60,
+        resto % 60
+    )
+}
+
+/// Converte dias desde 1970-01-01 para (ano, mês, dia) — algoritmo civil de Howard Hinnant.
+fn civil_de_dias(dias: i64) -> (i64, u32, u32) {
+    let z = dias + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let ano = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let dia = doy - (153 * mp + 2) / 5 + 1;
+    let mes = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if mes <= 2 { ano + 1 } else { ano }, mes as u32, dia as u32)
+}
+
+/// Lê o token de pareamento para mascarar o valor nas linhas do log; ausente/inválido vira `None`.
+fn ler_token_log(caminho: &Path) -> Option<String> {
+    let token = std::fs::read_to_string(caminho).ok()?.trim().to_owned();
+    (!token.is_empty()).then_some(token)
+}
+
+fn eh_nome_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn delimitador_valor(byte: u8) -> bool {
+    byte.is_ascii_whitespace()
+        || matches!(
+            byte,
+            b'"' | b'\'' | b',' | b';' | b'&' | b'}' | b']' | b')' | b'<' | b'>' | b'|'
+        )
+}
+
+/// Mascara segredos em `chave=valor` / `chave: valor` (`token`, `authorization`, `password`,
+/// `secret`) e no esquema `Bearer <segredo>`, além de qualquer ocorrência do token atual.
+fn mascarar_log(linha: &str, token: Option<&str>) -> String {
+    let mut texto = mascarar_valores_sensiveis(linha);
+    if let Some(token) = token.map(str::trim).filter(|t| t.chars().count() >= 8) {
+        texto = texto.replace(token, "***");
+    }
+    texto
+}
+
+fn mascarar_valores_sensiveis(linha: &str) -> String {
+    const CHAVES: [&str; 5] = ["authorization", "bearer", "token", "password", "secret"];
+    let bytes = linha.as_bytes();
+    let mut saida = String::with_capacity(linha.len());
+    let mut copiado = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let Some(chave) = CHAVES.iter().copied().find(|chave| {
+            let fim = i + chave.len();
+            fim <= bytes.len() && bytes[i..fim].eq_ignore_ascii_case(chave.as_bytes())
+        }) else {
+            i += 1;
+            continue;
+        };
+        let mut j = i + chave.len();
+        while j < bytes.len() && matches!(bytes[j], b'"' | b'\'' | b' ' | b'\t') {
+            j += 1;
+        }
+        let com_separador = j < bytes.len() && matches!(bytes[j], b'=' | b':');
+        if com_separador {
+            j += 1;
+            while j < bytes.len() && matches!(bytes[j], b'"' | b'\'' | b' ' | b'\t') {
+                j += 1;
+            }
+        } else if chave != "bearer" {
+            i += 1;
+            continue;
+        }
+
+        let inicio_valor = j;
+        let mut fim = j;
+        // `Authorization: Bearer <segredo>`: o segredo é o campo depois de `Bearer`.
+        if fim + 6 <= bytes.len()
+            && bytes[fim..fim + 6].eq_ignore_ascii_case(b"bearer")
+            && (fim + 6 == bytes.len() || !eh_nome_byte(bytes[fim + 6]))
+        {
+            fim += 6;
+            while fim < bytes.len() && matches!(bytes[fim], b'"' | b'\'' | b' ' | b'\t') {
+                fim += 1;
+            }
+        }
+        while fim < bytes.len() && !delimitador_valor(bytes[fim]) {
+            fim += 1;
+        }
+        if fim <= inicio_valor {
+            i = inicio_valor.max(i + 1);
+            continue;
+        }
+        saida.push_str(&linha[copiado..inicio_valor]);
+        saida.push_str("***");
+        copiado = fim;
+        i = fim;
+    }
+    saida.push_str(&linha[copiado..]);
+    saida
+}
+
+/// Acrescenta uma linha ao log do sidecar, criando `<app_data_dir>/logs`.
+///
+/// Rotação simples: ao somar mais de `limite` bytes, o arquivo atual vira `.1` (sobrescrevendo o
+/// anterior) e o novo começa vazio — no máximo dois arquivos. Erros de IO voltam ao chamador, que
+/// os ignora: o log nunca pode derrubar o render.
+fn anexar_log_em(caminho: &Path, linha: &str, limite: u64) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(pai) = caminho.parent() {
+        std::fs::create_dir_all(pai)?;
+    }
+    let mut texto = String::with_capacity(linha.len() + 1);
+    for caractere in linha.chars() {
+        texto.push(if caractere == '\n' || caractere == '\r' {
+            ' '
+        } else {
+            caractere
+        });
+    }
+    texto.push('\n');
+    let tamanho = std::fs::metadata(caminho).map(|m| m.len()).unwrap_or(0);
+    if tamanho > 0 && tamanho.saturating_add(texto.len() as u64) > limite {
+        let anterior = caminho_log_rotacionado(caminho);
+        let _ = std::fs::remove_file(&anterior);
+        std::fs::rename(caminho, &anterior)?;
+    }
+    let mut arquivo = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(caminho)?;
+    arquivo.write_all(texto.as_bytes())
+}
+
+/// Cabeçalho de abertura de sessão do sidecar (data/hora, versão do app e caminho do binário).
+fn cabecalho_log_render(versao: &str, binario: &Path) -> String {
+    format!(
+        "{} hestia-renderer: início da sessão versão={versao} binário={}",
+        agora_iso_utc(),
+        binario.display()
+    )
+}
+
 /// Registro vindo do front (etapas da sessão, estados e erros não tratados), para achar onde a abertura trava.
 #[tauri::command]
 pub fn render_diag(app: AppHandle, linha: String) -> Result<(), String> {
@@ -437,11 +619,13 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         .arg("0")
         .arg("--parent-pid")
         .arg(std::process::id().to_string())
-        .arg("--log-level")
-        .arg("info")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // O sidecar já lê `RUST_LOG` do ambiente herdado; só fixamos `info` quando ninguém definiu o nível.
+    if std::env::var_os("RUST_LOG").is_none() {
+        comando.arg("--log-level").arg("info");
+    }
     // O `tauri dev` serve o front em `http://127.0.0.1:<porta>` (origem diferente de
     // `tauri://localhost` no app empacotado). O sidecar recebe o Origin real da webview;
     // sem isso o handshake é 403 e a view fica preta em desenvolvimento.
@@ -488,12 +672,44 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         return Err("o sidecar subiu sem stdout/stderr capturáveis".to_owned());
     };
 
-    atualizar(|estado| estado.token_file = Some(token_file));
+    atualizar(|estado| estado.token_file = Some(token_file.clone()));
 
-    // `stderr` vai para o ring de 200 linhas anexado ao diagnóstico; nunca para o log do app.
+    // Log em arquivo do `stderr` (além do ring em memória): cabeçalho por sessão e linhas já
+    // mascaradas. O token compartilhado é atualizado quando o sidecar cria o arquivo no 1º boot.
+    let caminho_log = caminho_log_render(app);
+    let token_log = Arc::new(Mutex::new(ler_token_log(&token_file)));
+    if let Some(caminho) = caminho_log.as_deref() {
+        let versao = app.package_info().version.to_string();
+        let cabecalho = cabecalho_log_render(&versao, &binario);
+        let token = token_log
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner())
+            .clone();
+        let _ = anexar_log_em(
+            caminho,
+            &mascarar_log(&cabecalho, token.as_deref()),
+            LOG_RENDER_LIMITE_BYTES,
+        );
+    }
+    let token_log_stderr = Arc::clone(&token_log);
+    let token_log_stdout = Arc::clone(&token_log);
+    let caminho_log_stderr = caminho_log.clone();
+
+    // `stderr` continua indo para o ring de 200 linhas e agora também para `render.log` (sem token).
     thread::spawn(move || {
         for linha in BufReader::new(stderr).lines().map_while(Result::ok) {
             diag_linha(&app_stderr, "sidecar-stderr", &linha);
+            if let Some(caminho) = caminho_log_stderr.as_deref() {
+                let token = token_log_stderr
+                    .lock()
+                    .unwrap_or_else(|envenenado| envenenado.into_inner())
+                    .clone();
+                let _ = anexar_log_em(
+                    caminho,
+                    &mascarar_log(&linha, token.as_deref()),
+                    LOG_RENDER_LIMITE_BYTES,
+                );
+            }
             let linha = if linha.chars().count() > STDERR_MAX_CHARS {
                 linha.chars().take(STDERR_MAX_CHARS).collect()
             } else {
@@ -528,6 +744,11 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
                 Some("token_created") => {
                     if let Some(caminho) = valor["path"].as_str() {
                         let caminho = PathBuf::from(caminho);
+                        if let Some(token) = ler_token_log(&caminho) {
+                            *token_log_stdout
+                                .lock()
+                                .unwrap_or_else(|envenenado| envenenado.into_inner()) = Some(token);
+                        }
                         atualizar(|estado| estado.token_file = Some(caminho));
                     }
                 }
@@ -2894,6 +3115,75 @@ mod tests {
             false
         )
         .is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn mascarar_log_remove_token_e_campos_sensiveis() {
+        let token = "0123456789abcdef0123456789abcdef";
+        let linha = format!(
+            "conectando token={token} Authorization: Bearer segredo123 e valor solto {token} fim"
+        );
+        let mascarada = mascarar_log(&linha, Some(token));
+        assert!(!mascarada.contains(token));
+        assert!(!mascarada.contains("segredo123"));
+        assert!(mascarada.contains("***"));
+        assert!(mascarada.starts_with("conectando"));
+        assert!(mascarada.ends_with("fim"));
+
+        // JSON do sidecar (`{"token":"..."}`) e `password=...` também são mascarados.
+        let json = mascarar_log(r#"{"token":"abc12345","password":"outro"}"#, None);
+        assert_eq!(json, r#"{"token":"***","password":"***"}"#);
+
+        // Sem token conhecido, o esquema `Bearer` isolado continua protegido.
+        let bearer = mascarar_log("Bearer abc.def-123", None);
+        assert_eq!(bearer, "Bearer ***");
+    }
+
+    #[test]
+    fn anexar_log_cria_pasta_e_rotaciona_ao_passar_do_limite() {
+        let base = pasta_temporaria("render-log");
+        let caminho = caminho_log_em(&base);
+        let pasta_logs = caminho.parent().expect("pasta logs").to_path_buf();
+        assert!(!pasta_logs.exists());
+
+        // A primeira linha cria `<base>/logs` e o arquivo.
+        anexar_log_em(&caminho, "primeira", 20).expect("cria pasta e arquivo");
+        assert!(pasta_logs.is_dir());
+        assert_eq!(
+            std::fs::read_to_string(&caminho).expect("lê log"),
+            "primeira\n"
+        );
+
+        // 9 + 14 bytes passam de 20: o atual vira `.1` e o novo recomeça.
+        anexar_log_em(&caminho, "segunda linha", 20).expect("rotaciona");
+        let anterior = caminho_log_rotacionado(&caminho);
+        assert_eq!(
+            std::fs::read_to_string(&anterior).expect("lê .1"),
+            "primeira\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&caminho).expect("lê novo"),
+            "segunda linha\n"
+        );
+
+        // Nova rotação sobrescreve o `.1`: no máximo dois arquivos.
+        anexar_log_em(&caminho, "terceira", 20).expect("rotaciona de novo");
+        assert_eq!(
+            std::fs::read_to_string(&anterior).expect("lê .1 novo"),
+            "segunda linha\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&caminho).expect("lê atual"),
+            "terceira\n"
+        );
+        let arquivos = std::fs::read_dir(&pasta_logs)
+            .expect("lista logs")
+            .filter_map(Result::ok)
+            .filter(|entrada| entrada.path().is_file())
+            .count();
+        assert_eq!(arquivos, 2);
 
         let _ = std::fs::remove_dir_all(&base);
     }

@@ -5,7 +5,7 @@ import { violacoesDeFerragem } from './openingFerragemContrato.ts';
 import { NOMES_FORMAS, cenaDoTipo, formaDaVarredura, type NomeForma } from './openingFerragemCenas.ts';
 
 /*
- * docs/estudo-esquadrias/42: contrato de posição válida das ferragens, varrido nos 162 tipos do catálogo x 14 formas (os 9 tipos de forma,
+ * docs/estudo-esquadrias/42: contrato de posição válida das ferragens, varrido nos 205 tipos do catálogo x 14 formas (os 9 tipos de forma,
  * com parâmetros extremos) x os dois lados do eixo (flipHand) e, nas formas mais agudas, as duas faces (flipFacing). Dobradiça: dentro do
  * contorno, encostada na folha e no batente, sobre a aresta de articulação que existe, espaçamento >= 2 x altura e regular, quantidade
  * preservada ou reduzida com aviso, lado do eixo. Maçaneta: dentro do contorno, sobre a folha, encostada. Nenhum modelo lança.
@@ -28,9 +28,9 @@ function varre(t: OpeningType, nome: NomeForma, hand: boolean, facing: boolean):
   return { v: violacoesDeFerragem(m, sem, outline(s)).map((x) => `${t.id}/${nome}/hand=${hand}/facing=${facing}: ${x}`), hinges: m.parts.filter((q) => q.role === 'hinge').length, handles: m.parts.filter((q) => q.role === 'handle').length };
 }
 
-describe('contrato das ferragens nos 162 tipos', { timeout: 300000 }, () => {
-  it('o catálogo tem 162 tipos e os com ferragem estão na varredura', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(162);
+describe('contrato das ferragens nos 205 tipos', { timeout: 300000 }, () => {
+  it('o catálogo tem 205 tipos e os com ferragem estão na varredura', () => {
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(205);
     expect(TIPOS.length).toBeGreaterThan(60);
   });
 

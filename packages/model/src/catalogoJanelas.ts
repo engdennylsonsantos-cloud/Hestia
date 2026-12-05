@@ -88,12 +88,12 @@ const CATALOGO_JANELAS_BR_PT: OpeningType[] = [
   janela('ot_jpiso_300x260', 'J-72', 'Janela fixa piso-teto 300 x 260', 3.0, 2.6, 0, 1, 'fixed'),
   // Veneziana em vão quadrado (J-73).
   janela('ot_jven_120x120', 'J-73', 'Janela veneziana 120 x 120', 1.2, 1.2, 1.5, 1, 'louver'),
-  // Colonial: correr com padrão colonial e abrir com padrão prairie (J-74 e J-75).
+  // Colonial: vidro dividido pela grade do caixilho (`grid`), que vale em vão retangular (J-74 e J-75).
   janela('ot_jcol_correr2_150x120', 'J-74', 'Janela colonial de correr 2 folhas 150 x 120', 1.5, 1.2, 1.1, 2, 'sliding', {
-    muntinPattern: { kind: 'colonial', cols: 3, rows: 2 },
+    grid: { cols: 3, rows: 2 },
   }),
-  janela('ot_jcol_abrir2_120x120', 'J-75', 'Janela colonial de abrir 2 folhas 120 x 120 prairie', 1.2, 1.2, 1.1, 2, 'hinged', {
-    muntinPattern: { kind: 'prairie', cols: 4, rows: 2 },
+  janela('ot_jcol_abrir2_120x120', 'J-75', 'Janela colonial de abrir 2 folhas 120 x 120', 1.2, 1.2, 1.1, 2, 'hinged', {
+    grid: { cols: 2, rows: 3 },
   }),
 ];
 

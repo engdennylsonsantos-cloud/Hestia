@@ -327,9 +327,9 @@ const areaComum = (a: PartBox, b: PartBox): number =>
   Math.max(0, Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0)) * Math.max(0, Math.min(a.s1, b.s1) - Math.max(a.s0, b.s0));
 
 describe('catálogo completo: padrões do tipo', () => {
-  it('são 162 tipos, cada um na família esperada e sem problema de tipo', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(162); // 154 antigos + 8 com forma de vão (catalogoFormas.ts)
-    expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(162);
+  it('são 205 tipos, cada um na família esperada e sem problema de tipo', () => {
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(205); // 154 antigos + 8 com forma de vão (catalogoFormas.ts)
+    expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(205);
     for (const t of DEFAULT_OPENING_TYPES) {
       expect(openingFamilyOf(t)?.id, t.id).toBe(familia(t.id));
       expect(openingTypeIssue(t), t.id).toBeNull();

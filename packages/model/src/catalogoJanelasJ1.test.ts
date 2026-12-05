@@ -40,7 +40,7 @@ const SIMPLES: Simples[] = [
   { id: 'ot_jpiso_300x260', code: 'J-72', name: 'Janela fixa piso-teto 300 x 260', width: 3.0, height: 2.6, sill: 0, leaves: 1, plan: 'fixed', family: 'window_fixed' },
   { id: 'ot_jven_120x120', code: 'J-73', name: 'Janela veneziana 120 x 120', width: 1.2, height: 1.2, sill: 1.5, leaves: 1, plan: 'louver', family: 'window_louver' },
   { id: 'ot_jcol_correr2_150x120', code: 'J-74', name: 'Janela colonial de correr 2 folhas 150 x 120', width: 1.5, height: 1.2, sill: 1.1, leaves: 2, plan: 'sliding', family: 'window_sliding' },
-  { id: 'ot_jcol_abrir2_120x120', code: 'J-75', name: 'Janela colonial de abrir 2 folhas 120 x 120 prairie', width: 1.2, height: 1.2, sill: 1.1, leaves: 2, plan: 'hinged', family: 'window_hinged' },
+  { id: 'ot_jcol_abrir2_120x120', code: 'J-75', name: 'Janela colonial de abrir 2 folhas 120 x 120', width: 1.2, height: 1.2, sill: 1.1, leaves: 2, plan: 'hinged', family: 'window_hinged' },
 ];
 
 /** Janelas de composição da ficha J1 (maxim-ar em fita e veneziana + correr). */
@@ -101,8 +101,8 @@ describe('ficha J1: janelas novas do catálogo', () => {
       expect(porId(id).frameMaterialId, id).toBe('mat_aluminio');
     }
     expect(porId('ot_jpiso_200x260').glassMaterialId).toBe('mat_vidro');
-    expect(porId('ot_jcol_correr2_150x120').muntinPattern).toEqual({ kind: 'colonial', cols: 3, rows: 2 });
-    expect(porId('ot_jcol_abrir2_120x120').muntinPattern).toEqual({ kind: 'prairie', cols: 4, rows: 2 });
+    expect(porId('ot_jcol_correr2_150x120').grid).toEqual({ cols: 3, rows: 2 });
+    expect(porId('ot_jcol_abrir2_120x120').grid).toEqual({ cols: 2, rows: 3 });
   });
 });
 
@@ -165,7 +165,7 @@ describe('ficha J1: nomes nos 7 idiomas', () => {
     expect(openingName('Janela basculante 60 x 60 com peitoril alto', 'en')).toBe('Tilt Window 60 x 60 with High Sill');
     expect(openingName('Janela fixa piso-teto 200 x 260', 'en')).toBe('Fixed Window floor-to-ceiling 200 x 260');
     expect(openingName('Janela veneziana + vidro de correr 150 x 120', 'en')).toBe('Louvered Window + Sliding Glass 150 x 120');
-    expect(openingName('Janela colonial de abrir 2 folhas 120 x 120 prairie', 'en')).toBe('Colonial Casement Window 2 Leaves 120 x 120 Prairie');
+    expect(openingName('Janela colonial de abrir 2 folhas 120 x 120', 'en')).toBe('Colonial Casement Window 2 Leaves 120 x 120');
     expect(openingName('Janela em meia-lua 120 x 60', 'en')).toBe('Half-Moon Window 120 x 60');
     expect(openingName('Janela em trapézio 200 x 100', 'en')).toBe('Trapezoid Window 200 x 100');
     for (const s of TODAS) expect(openingName(s.name, 'es'), s.id).not.toBe(s.name);

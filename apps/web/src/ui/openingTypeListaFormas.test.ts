@@ -35,9 +35,9 @@ describe('lista de tipos: os 8 tipos com forma', () => {
   const janelas = openingOptions(projeto, 'window', 'pt');
   const todas = [...portas, ...janelas];
 
-  it('os 162 tipos do catálogo estão na lista (portas e janelas)', () => {
-    expect(DEFAULT_OPENING_TYPES.length).toBe(162);
-    expect(portas.length + janelas.length).toBe(162);
+  it('os 205 tipos do catálogo estão na lista (portas e janelas)', () => {
+    expect(DEFAULT_OPENING_TYPES.length).toBe(205);
+    expect(portas.length + janelas.length).toBe(205);
   });
 
   it.each(NOVOS)('%s (%s) entra na família %s, com a forma e o nome da forma como atributos', (id, codigo, familia) => {

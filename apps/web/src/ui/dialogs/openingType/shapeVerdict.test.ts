@@ -22,7 +22,7 @@ describe('veredito tipo x forma no seletor de forma (matriz de openingShapeCompa
     expect(shapeVerdictOf(j, 'circle').verdict).toBe('incompatível');
   });
 
-  it('todos os 162 tipos x as 9 formas têm veredito, e o retangular nunca é problema', () => {
+  it('todos os 205 tipos x as 9 formas têm veredito, e o retangular nunca é problema', () => {
     for (const d of DEFAULT_OPENING_TYPES) {
       for (const k of OPENING_SHAPE_KINDS) {
         const v = shapeVerdictOf(d, k);

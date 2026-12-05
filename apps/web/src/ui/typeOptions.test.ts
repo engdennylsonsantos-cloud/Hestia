@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyProject } from '@hestia/model';
+import { createEmptyProject, ehEsquadriaDeCortina } from '@hestia/model';
 import { openingOptions, openingOptionsDaCortina } from './typeOptions.ts';
 
 /* Oferta de esquadrias: a parede comum oferece tudo; a célula de cortina não oferece as de embutir (plano `pocket`). */
@@ -21,7 +21,16 @@ describe('esquadrias oferecidas numa célula de cortina', () => {
     expect(cortina).toContain('ot_pc160');
   });
 
-  it('janelas não mudam: a lista da cortina é a mesma da parede', () => {
-    expect(ids(openingOptionsDaCortina(p, 'window', 'pt'))).toEqual(ids(openingOptions(p, 'window', 'pt')));
+  it('os tipos próprios de cortina vêm primeiro na lista da cortina, portas e janelas', () => {
+    for (const kind of ['door', 'window'] as const) {
+      const lista = ids(openingOptionsDaCortina(p, kind, 'pt'));
+      const proprios = lista.filter((id) => ehEsquadriaDeCortina(id));
+      expect(proprios.length, kind).toBeGreaterThan(0);
+      expect(lista.slice(0, proprios.length), kind).toEqual(proprios);
+    }
+  });
+
+  it('janelas não mudam: a lista da cortina tem as mesmas janelas da parede (só a ordem muda)', () => {
+    expect([...ids(openingOptionsDaCortina(p, 'window', 'pt'))].sort()).toEqual([...ids(openingOptions(p, 'window', 'pt'))].sort());
   });
 });

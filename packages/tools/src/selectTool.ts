@@ -2,9 +2,9 @@
 import { add, boxOf, dist, dot, mul, norm, sub, type Vec2 } from '@hestia/geom';
 import { ceilingOutline, frameOfWall, pegadaDoComponente } from '@hestia/engine';
 import {
-  angularDimensionGeometry, areaPlanOf, beamPolygon, columnPolygon, findBeamType, findColumnType, findFootingType,
+  angularDimensionGeometry, areaPlanOf, beamPolygon, columnPolygon, comandoRotacaoDaSetaNorte, findBeamType, findColumnType, findFootingType,
   footingPolygon, formatQuantity, isBeam, isCeiling, isColumn, isComponent, isFloor, isFooting, isGuardaCorpo, isOpening, isRamp,
-  isRoof, isSlab, isStair, isWall, resolveViewProfile, unitsOf, wallsOfPlan, type Id, type ProfileLayers, type Project,
+  isRoof, isSlab, isStair, isWall, northArrowFamilyFor, resolveViewProfile, textoAnguloDaSeta, unitsOf, wallsOfPlan, type Id, type ProfileLayers, type Project,
   type ResolvedUnits, type SubelementoCortina,
 } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
@@ -39,6 +39,7 @@ import { pickStairAt, stairEndpoints, stairIdsInBox } from './stairPick.ts';
 import { pickRampAt, rampEndpoints, rampIdsInBox } from './rampPick.ts';
 import { annotationAt, annotationIdsInBox, detailItemAt, dimBodyAt, dimElbowGripAt, dimGripAt, dimLeaderPath, dimTextGripAt, distToSegment, elementTagGripAt, overlayAnnotationAt, roomTagAt, roomTagIdsInBox, roomTagRing, signedOffset, spotGripAt, symbolGripAt, textAtAcompanhando, textGripAt, viewAnnotationsOf } from './annotationPick.ts';
 import { itemDeTerrenoNoPonto, itensDeTerrenoNaJanela, geometriaDoItemDeTerreno } from './terrainItensPick.ts';
+import { anguloDaSetaGraus, symbolRotationGripAt, symbolRotationHandlePoint, symbolRotationPreview } from './northArrowRotate.ts';
 import { sectionMarkAt, sectionMarkIdsInBox } from './sectionMarkPick.ts';
 import { DIM_MIN_LENGTH, dimensionGeometry, dimensionPoints, sectionPoints } from '@hestia/model';
 import { gridGhosts, gridHandlePreview, gridIdsInBox, moveGrids, pickGridAt, selectedGrids } from './gridGeom.ts';
@@ -54,7 +55,7 @@ registrarAlcasDaRegiao();
 // As alças de vértice do lote (mover, inserir e remover vértice) entram na seleção do mesmo jeito.
 registrarAlcasDoLote();
 
-type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove';
+type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove' | 'symbolrotate';
 
 /** Elemento sob o cursor: parede, abertura ou piso. */
 interface AnyHit {
@@ -133,6 +134,8 @@ export class SelectTool extends ToolBase {
   /** Etiqueta de ambiente (RoomTag) da vista pressionada: arrastar move a etiqueta (grava em RoomTag.at, só desta vista). */
   private tagGrip: Id | null = null;
   private tagAt: Vec2 | null = null;
+  /** Setas de norte: alça de rotação pressionada e o ângulo (graus) que ela assume ao soltar. */
+  private symbolRotateGraus: number | null = null;
   /** Cache do projeto sem os elementos que o perfil da vista oculta (planta de área). */
   private viewCache: { pr: Project; key: string; view: Project } | null = null;
   /** Arrasto de componentes da seleção, com o encaixe na parede/vizinho (criado no início do arrasto). */
@@ -255,6 +258,7 @@ export class SelectTool extends ToolBase {
     this.textAt = null;
     this.tagGrip = null;
     this.tagAt = null;
+    this.symbolRotateGraus = null;
     this.compArrasto = null;
     this.compPoses = null;
     this.compLider = null;
@@ -408,6 +412,7 @@ export class SelectTool extends ToolBase {
     // área ficam só as alças do separador de ambiente (as de modelo não são desenhadas).
     if (this.mode === 'idle') {
       this.items.push(...ringHandlePreview(pr, this.env.selection(), this.focus, !this.somenteLeitura));
+      this.items.push(...symbolRotationPreview(pr, this.env.levelId(), this.env.selection(), this.planId()));
       for (const previa of previasDeAlcas) this.items.push(...previa(this.env));
       if (!this.somenteLeitura) this.items.push(...stairHandlePreview(pr, this.env.selection()), ...stairFreeHandlePreview(pr, this.env.selection()), ...spiralHandlePreview(pr, this.env.selection()), ...gridHandlePreview(pr, this.env.selection()), ...rampHandlePreview(pr, this.env.selection()), ...massHandlePreview(pr, this.env.selection()));
     }
@@ -631,6 +636,9 @@ export class SelectTool extends ToolBase {
     if (etg) { this.tagGrip = etg; this.tagAt = null; this.mode = 'eltagmove'; return; }
     const spg = spotGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
     if (spg) { this.tagGrip = spg; this.tagAt = null; this.mode = 'spotmove'; return; }
+    // A alça de rotação vem antes da de mover: girar a seta muda o norte, mover só muda `at`.
+    const syr = symbolRotationGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
+    if (syr) { this.tagGrip = syr; this.tagAt = null; this.symbolRotateGraus = null; this.mode = 'symbolrotate'; return; }
     const syg = symbolGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
     if (syg) { this.tagGrip = syg; this.tagAt = null; this.mode = 'symbolmove'; return; }
     const areaId = this.areaPlanId();
@@ -726,6 +734,17 @@ export class SelectTool extends ToolBase {
         if (!sy) break;
         this.tagAt = add(sy.at, sub(p.raw, this.downPt));
         this.items.push({ kind: 'line', a: sy.at, b: this.tagAt, dashed: true }, { kind: 'point', at: this.tagAt });
+        break;
+      }
+      case 'symbolrotate': {
+        const sy = this.tagGrip ? viewAnnotationsOf(pr, this.env.levelId(), this.planId()).symbols.find((x) => x.id === this.tagGrip) : undefined;
+        if (!sy) break;
+        const graus = anguloDaSetaGraus(sy.at, p.raw);
+        this.symbolRotateGraus = graus;
+        const alcance = dist(sy.at, symbolRotationHandlePoint(pr, this.env.levelId(), sy, this.planId()));
+        const rad = (graus * Math.PI) / 180;
+        const alca = { x: sy.at.x + Math.sin(rad) * alcance, y: sy.at.y + Math.cos(rad) * alcance };
+        this.items.push({ kind: 'line', a: sy.at, b: alca, dashed: true }, { kind: 'point', at: alca }, { kind: 'label', at: p.raw, text: textoAnguloDaSeta(graus) });
         break;
       }
       case 'tagmove': {
@@ -850,6 +869,19 @@ export class SelectTool extends ToolBase {
         if (this.tagGrip && this.tagAt) this.env.exec({ type: 'updateSymbol', levelId: this.env.levelId(), id: this.tagGrip, patch: { at: this.tagAt }, ...(planId ? { planId } : {}) });
         this.tagGrip = null;
         this.tagAt = null;
+        break;
+      }
+      case 'symbolrotate': {
+        const planId = this.planId();
+        const sy = this.tagGrip ? viewAnnotationsOf(pr, this.env.levelId(), planId).symbols.find((x) => x.id === this.tagGrip) : undefined;
+        if (sy && this.symbolRotateGraus !== null) {
+          const fam = northArrowFamilyFor(pr.settings, sy.familyId);
+          const cmd = comandoRotacaoDaSetaNorte(pr, sy, fam, this.symbolRotateGraus, { levelId: this.env.levelId(), ...(planId ? { planId } : {}) });
+          // Um comando só: desfazer devolve a rotação desenhada e o norte do projeto juntos.
+          this.env.exec(cmd);
+        }
+        this.tagGrip = null;
+        this.symbolRotateGraus = null;
         break;
       }
       case 'tagmove': {

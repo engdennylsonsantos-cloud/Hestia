@@ -381,7 +381,7 @@ describe('atalhos de céu — roteamento do ponteiro (W16c)', () => {
     expect(orbita.cameras).toHaveLength(1);
   });
 
-  it('Ctrl+Shift escolhe a data e Alt+Shift o norte; na órbita o arrasto não dá pan', () => {
+  it('Ctrl+Shift escolhe a data; Alt+Shift não mexe no céu (norte só na Localização); na órbita o arrasto não dá pan', () => {
     const a = acoesIniciais();
     const f = fases();
     a.acoes.aoCeu = f.aoCeu;
@@ -396,14 +396,12 @@ describe('atalhos de céu — roteamento do ponteiro (W16c)', () => {
     entrada.aoPonteiroMove({ button: 2, clientX: 50, clientY: 0, shiftKey: true, altKey: true });
     entrada.aoPonteiroUp();
 
-    expect(a.cameras).toHaveLength(0);
+    // Alt+Shift+direito virou arrasto comum de câmera (um passo), não gesto de céu.
+    expect(a.cameras).toHaveLength(1);
     expect(f.registros).toEqual([
       ['inicio', 'data', 0],
       ['arrasto', 'data', -20],
       ['fim', 'data', -20],
-      ['inicio', 'norte', 0],
-      ['arrasto', 'norte', 50],
-      ['fim', 'norte', 50],
     ]);
   });
 

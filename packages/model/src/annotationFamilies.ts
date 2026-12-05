@@ -1,10 +1,13 @@
-import type { Id, ProjectSettings } from './types.ts';
+import type { Id, Project, ProjectSettings, SymbolAnnotation } from './types.ts';
+import { comandoNorteVerdadeiroGraus, localizacaoDe, type Localizacao } from './localizacao.ts';
 
 export type LeaderArrowStyle = 'arrow' | 'dot' | 'slash' | 'none';
 export type SpotPlanSymbol = 'target-bw' | 'crosshair' | 'circle';
 export type SpotSectionSymbol = 'triangle-bw' | 'triangle-open' | 'arrow';
 export type SpotCoordBase = 'project' | 'survey' | 'relative';
 export type NorthArrowStyle = 'nbr-minimal' | 'compass' | 'wind-rose';
+/** Norte para o qual a seta aponta: o verdadeiro do projeto (`Localizacao`) ou o +y do projeto. */
+export type NorthArrowIndica = 'verdadeiro' | 'projeto';
 
 export interface TextFamily {
   id: Id;
@@ -50,6 +53,13 @@ export interface NorthArrowFamily {
   diameterMm: number;
   showCardinals: boolean;
   color: string;
+  /**
+   * Norte indicado pela seta. Ausente = `'verdadeiro'` (projetos antigos ganham o comportamento novo sem migração);
+   * `'projeto'` aponta para o +y do projeto.
+   */
+  indica?: NorthArrowIndica;
+  /** Escreve o ângulo da seta junto ao símbolo (ex.: `N 23,5°`). Ausente/falso = só o desenho. */
+  mostrarAngulo?: boolean;
 }
 
 export const TEXT_FAMILIES_DEFAULT: TextFamily[] = [
@@ -124,6 +134,58 @@ export function defaultNorthArrowFamilyIdOf(s?: ProjectSettings): Id {
 export function northArrowFamilyFor(s: ProjectSettings | undefined, id?: Id): NorthArrowFamily {
   const fams = northArrowFamiliesOf(s);
   return (id ? fams.find((f) => f.id === id) : undefined) ?? fams.find((f) => f.id === defaultNorthArrowFamilyIdOf(s)) ?? fams[0]!;
+}
+
+/** Norte indicado pela família; campo ausente (projeto antigo) vale `'verdadeiro'`. */
+export const indicaDaSetaNorte = (fam?: Pick<NorthArrowFamily, 'indica'> | null): NorthArrowIndica => fam?.indica ?? 'verdadeiro';
+
+/**
+ * Rotação efetiva (rad, sentido horário a partir do +y) do desenho da seta. Com `'verdadeiro'` a seta acompanha o norte
+ * verdadeiro da Localização (planta, folha e DXF usam este mesmo valor); com `'projeto'` aponta para o +y.
+ */
+export function rotacaoEfetivaDaSeta(p: Pick<Project, 'localizacao'>, fam?: Pick<NorthArrowFamily, 'indica'> | null): number {
+  return indicaDaSetaNorte(fam) === 'projeto' ? 0 : localizacaoDe(p).norteVerdadeiro;
+}
+
+/** Vista dona do símbolo da seta (corte/elevação, planta ou nível), para o comando `updateSymbol`. */
+export interface DonoSetaNorte {
+  levelId: Id;
+  planId?: Id;
+  sectionId?: Id;
+}
+
+/** Comando que gira a seta: `setLocalizacao` (seta verdadeira) ou `updateSymbol` (seta do +y do projeto). */
+export type ComandoRotacaoDaSetaNorte =
+  | { type: 'setLocalizacao'; localizacao: Localizacao }
+  | ({ type: 'updateSymbol'; id: Id; patch: { rotation: number } } & DonoSetaNorte);
+
+/**
+ * Girar a seta para o ângulo dado (graus, horário a partir do +y). É o caminho único do campo das propriedades e do
+ * desenho: a seta `'verdadeiro'` grava a Localização (um passo de desfazer, todas as setas acompanham); a seta
+ * `'projeto'` grava só a rotação da instância. Nunca há conta duplicada fora daqui.
+ */
+export function comandoRotacaoDaSetaNorte(
+  p: Pick<Project, 'localizacao'>,
+  seta: Pick<SymbolAnnotation, 'id' | 'rotation'>,
+  fam: Pick<NorthArrowFamily, 'indica'> | null | undefined,
+  graus: number,
+  dono: DonoSetaNorte,
+): ComandoRotacaoDaSetaNorte {
+  if (indicaDaSetaNorte(fam) === 'verdadeiro') return comandoNorteVerdadeiroGraus(p, graus);
+  return { type: 'updateSymbol', ...dono, id: seta.id, patch: { rotation: graus } };
+}
+
+/** Normaliza um ângulo em graus para [0, 360). */
+export function normalizarGraus360(graus: number): number {
+  if (!Number.isFinite(graus)) return graus;
+  return ((graus % 360) + 360) % 360;
+}
+
+/** Texto do ângulo escrito junto à seta (ex.: `N 23,5°`), arredondado a 0,1°. */
+export function textoAnguloDaSeta(graus: number): string {
+  const arredondado = Math.round(normalizarGraus360(graus) * 10) / 10;
+  const texto = arredondado.toFixed(1).replace('.', ',').replace(/,0$/, '');
+  return `N ${texto}°`;
 }
 
 function upsert<T extends { id: Id }>(list: T[], item: T): T[] {

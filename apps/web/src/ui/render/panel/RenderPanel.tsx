@@ -14,6 +14,7 @@ import {
   type Id,
   type ProjectRender,
   type RenderDeepPartial,
+  type SolDoProjeto,
 } from '@hestia/model';
 import { Icon } from '../../Icon.tsx';
 import { createPreviewScheduler } from './commit.ts';
@@ -74,6 +75,8 @@ export interface RenderPanelRender {
   lighting?: ProjectRender['lighting'];
   textures?: ProjectRender['textures'];
   photo?: ProjectRender['photo'];
+  /** Local/fuso/norte efetivos da Localização (N2); ausente = campos antigos da atmosfera. */
+  sol?: SolDoProjeto;
   localizacaoNaoDefinida?: boolean;
 }
 

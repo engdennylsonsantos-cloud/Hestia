@@ -129,6 +129,14 @@ export interface ToolEnv {
   trocarFerramenta?(id: 'door' | 'window'): void;
   /** Abre uma vista de corte/elevação na área de desenho. Ausente = a interface não abre a vista sozinha. */
   openView?(id: Id): void;
+  /** Ferramenta "Definir norte na planta": recebe o ângulo medido (graus) para reabrir a Localização preenchida. */
+  definirNorteNaPlanta?(anguloGraus: number): void;
+  /** Ferramenta "Definir norte na planta" cancelada: reabre a Localização sem mudar nada. */
+  cancelarDefinirNorte?(): void;
+  /** Ferramenta "Definir norte na planta": recebe o ângulo medido (graus) para reabrir a Localização preenchida. */
+  definirNorteNaPlanta?(anguloGraus: number): void;
+  /** Ferramenta "Definir norte na planta" cancelada (Esc): reabre a Localização sem mudar nada. */
+  cancelarDefinirNorte?(): void;
   /** Opções vindas da barra de opções. */
   options(): ToolOptions;
   /** Altera opções da barra a partir da ferramenta (ex.: inclinação depois do Ajustar). Ausente = a ferramenta grava no objeto de `options()`. */

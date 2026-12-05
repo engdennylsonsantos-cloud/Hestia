@@ -40,7 +40,7 @@ import { RoomSeparatorTool } from './roomSeparatorTool.ts';
 import { DetailLineTool } from './detailLineTool.ts';
 import { DetailRegionTool } from './detailRegionTool.ts';
 import { TagTool } from './tagTool.ts';
-import { NorthArrowTool, RevisionCloudTool, SpotCoordinateTool, SpotElevationTool } from './annotationExtraTools.ts';
+import { DefineNorthTool, NorthArrowTool, RevisionCloudTool, SpotCoordinateTool, SpotElevationTool } from './annotationExtraTools.ts';
 import { GridTool } from './gridTool.ts';
 import { LevelTool } from './levelTool.ts';
 import { PasteTool } from './pasteTool.ts';
@@ -56,7 +56,7 @@ import { MassTool } from './massTool.ts';
 import { ComponentTool } from './componentTool.ts';
 import { FurnitureTool } from './furnitureTool.ts';
 
-export type ToolId = 'select' | 'wall' | 'component' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot';
+export type ToolId = 'select' | 'wall' | 'component' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot';
 
 export const TOOL_GROUPS: Array<{ title: string; tools: ToolId[] }> = [
   { title: 'Construir', tools: ['wall', 'component', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'railing', 'room'] },
@@ -204,6 +204,8 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new SpotCoordinateTool(env);
     case 'northArrow':
       return new NorthArrowTool(env);
+    case 'defineNorth':
+      return new DefineNorthTool(env);
     case 'revisionCloud':
       return new RevisionCloudTool(env);
     case 'mass':
@@ -256,6 +258,7 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   spotElevation: 'Cota de elevação',
   spotCoordinate: 'Coordenada de ponto',
   northArrow: 'Seta norte',
+  defineNorth: 'Definir norte na planta',
   revisionCloud: 'Nuvem de revisão',
   grid: 'Grade',
   text: 'Texto',

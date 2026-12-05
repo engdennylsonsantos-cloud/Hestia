@@ -18,6 +18,7 @@ import { compositionOfType } from './openingCompositionOf.ts';
 import { defaultOpeningProfiles } from './openingProfiles.ts';
 import type { OpeningType } from './openingTypes.ts';
 import { normalizarSobreposicoes } from './sobreposicoes.ts';
+import { unificarLocalizacaoComRender } from './localizacao.ts';
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
@@ -362,5 +363,7 @@ export function migrateProject(raw: unknown): Project {
   if (!p.elements || !p.wallTypes || !p.levels || !p.materials || !p.openingTypes) throw new SchemaError('Arquivo incompleto');
   const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, normalizarMaterial(m)]));
   const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
-  return normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(out)));
+  // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
+  const unificado = unificarLocalizacaoComRender(out);
+  return normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)));
 }

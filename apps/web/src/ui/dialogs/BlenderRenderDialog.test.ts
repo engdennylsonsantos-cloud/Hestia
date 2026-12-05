@@ -41,8 +41,9 @@ afterEach(() => {
 });
 
 describe('BlenderRenderDialog e pontos de entrada', () => {
-  it('mantem RENDER_HABILITADO desligado e nao expoe entradas por padrao', () => {
-    expect(RENDER_HABILITADO).toBe(false);
+  it('com o render desligado (como na 0.2.7) não expõe entradas; a 0.2.8 sai com ele ligado', () => {
+    expect(RENDER_HABILITADO).toBe(true);
+    definirRenderHabilitadoParaTeste(false);
     abrirBlenderRender();
     expect(renderToStaticMarkup(createElement(BlenderRenderDialog))).toBe('');
 

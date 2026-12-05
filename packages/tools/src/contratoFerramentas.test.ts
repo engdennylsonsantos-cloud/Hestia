@@ -66,6 +66,8 @@ const SEM_TRACADO = new Set([
   'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'measure', 'level', 'rehost', 'attachroof', 'detachroof', 'text', 'room', 'tag', 'paste', 'column', 'footing', 'component', 'furniture',
   // Anotações pontuais (um clique): cota de nível, cota de coordenada e seta de norte; e a cota de ponto do terreno.
   'spotElevation', 'spotCoordinate', 'northArrow', 'terrainSpot',
+  // Definir norte (N3): dois cliques só medem o ângulo; não criam elemento no modelo.
+  'defineNorth',
 ]);
 
 function idsDoRegistro(): string[] {

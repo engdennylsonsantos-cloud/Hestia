@@ -36,6 +36,7 @@ export const PT_TAGGING = {
   tool_spotElevation: 'Cota de elevação',
   tool_spotCoordinate: 'Coordenada de ponto',
   tool_northArrow: 'Seta norte',
+  tool_defineNorth: 'Definir norte na planta',
   tool_revisionCloud: 'Nuvem de revisão',
 } as const;
 
@@ -75,6 +76,7 @@ export const EN_TAGGING: Record<keyof typeof PT_TAGGING, string> = {
   tool_spotElevation: 'Spot Elevation',
   tool_spotCoordinate: 'Spot Coordinate',
   tool_northArrow: 'North Arrow',
+  tool_defineNorth: 'Define North on Plan',
   tool_revisionCloud: 'Revision Cloud',
 };
 

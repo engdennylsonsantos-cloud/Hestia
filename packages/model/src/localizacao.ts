@@ -122,6 +122,22 @@ export const LOCALIZACAO_ZERO: Localizacao = { origemE: 0, origemN: 0, cotaZero:
 /** Localização efetiva do projeto (ausente = tudo zero). */
 export const localizacaoDe = (p: Pick<Project, 'localizacao'>): Localizacao => p.localizacao ?? LOCALIZACAO_ZERO;
 
+/** Norte verdadeiro do projeto em graus (sentido horário a partir do +y). */
+export const norteVerdadeiroEmGraus = (p: Pick<Project, 'localizacao'>): number => localizacaoDe(p).norteVerdadeiro / GRAU;
+
+/**
+ * Localização do projeto com o norte verdadeiro novo (graus), preservando origem, cota e demais campos. A rotação da
+ * seta `'verdadeiro'` grava por aqui num ÚNICO comando `setLocalizacao` (um passo de desfazer), nunca só a instância.
+ */
+export function localizacaoComNorteVerdadeiroGraus(p: Pick<Project, 'localizacao'>, graus: number): Localizacao {
+  return { ...localizacaoDe(p), norteVerdadeiro: graus * GRAU };
+}
+
+/** Comando que grava o norte verdadeiro (graus) preservando o resto da Localização; é um só passo de desfazer. */
+export function comandoNorteVerdadeiroGraus(p: Pick<Project, 'localizacao'>, graus: number): { type: 'setLocalizacao'; localizacao: Localizacao } {
+  return { type: 'setLocalizacao', localizacao: localizacaoComNorteVerdadeiroGraus(p, graus) };
+}
+
 /** Cota exibida ao usuário: z do projeto mais a altitude real da cota zero (A.3 item 7). Use com `formatQuantity`. */
 export const cotaExibida = (p: Pick<Project, 'localizacao'>, z: number): number => z + localizacaoDe(p).cotaZero;
 

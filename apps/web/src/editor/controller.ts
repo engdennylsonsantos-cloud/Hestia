@@ -80,6 +80,7 @@ import { FluxoEdicao } from './fluxoEdicao.ts';
 import { hiddenCreationWarning } from './profileWarning.ts';
 import { CacheGeometria } from './geometryCache.ts';
 import { abrirComCache, agendarGravacao, limparCacheDeGeometria, TETO_GEOMETRIA_BYTES, type PortasAbertura, type RestauradoDoCache } from './geometriaAbertura.ts';
+import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/localizacaoAberta.ts';
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
@@ -319,6 +320,9 @@ export class Editor {
     done: () => this.setTool('select'),
     trocarFerramenta: (id) => this.setTool(id),
     openView: (id) => this.openSection(id),
+    // "Definir norte na planta": o diálogo Localização reabre preenchido (ou sem mudança no Esc); nada é gravado aqui.
+    definirNorteNaPlanta: (anguloGraus) => abrirLocalizacaoComNorte(anguloGraus),
+    cancelarDefinirNorte: () => abrirLocalizacao(),
     options: () => useUi.getState().options, setOptions: (patch) => useUi.setState({ options: { ...useUi.getState().options, ...patch } }),
   };
 

@@ -7,7 +7,9 @@ import {
   defaultSpotFamilyIdOf,
   formatQuantity,
   newId,
+  normalizarGraus360,
   planGraphicsOf,
+  textoAnguloDaSeta,
   unitsOf,
   type Id,
   type Project,
@@ -18,6 +20,7 @@ import {
 import { add, type Vec2 } from '@hestia/geom';
 import { addSectionRevisionCloud, addSectionSpot, addSectionSymbol, ToolBase, viewPlanId } from './base.ts';
 import { pickAt } from './pick.ts';
+import { parseQuantityText } from './numeric.ts';
 import type { PointerInfo, ToolEnv } from './types.ts';
 
 function elevationAt(p: Project, levelId: Id, pt: Vec2, mpp: number, env?: ToolEnv): number {
@@ -259,6 +262,91 @@ export class NorthArrowTool extends ToolBase {
       this.env.exec({ type: 'addSymbol', levelId: this.env.levelId(), planId: viewPlanId(this.env), item: symbol });
     }
     this.env.say('Seta norte inserida.');
+  }
+}
+
+/**
+ * Define o norte na planta (ficha N3): o 1º clique marca a origem e o 2º a direção do norte. A linha elástica mostra
+ * o ângulo ao vivo e usa o encaixe existente (linhas, paredes e desenhos DWG); Shift trava em 1°. O resultado volta
+ * para o diálogo Localização com o ângulo preenchido — nada é gravado antes do OK. Esc reabre o diálogo sem mudar.
+ */
+export class DefineNorthTool extends ToolBase {
+  readonly id = 'defineNorth';
+  readonly label = 'Definir norte na planta';
+  override get hint(): string {
+    return this.t('tl_hint_define_north');
+  }
+  private origem: Vec2 | null = null;
+
+  protected reset(): void {
+    this.origem = null;
+    this.items = [];
+    this.inf = null;
+  }
+
+  protected busy(): boolean {
+    return this.origem !== null;
+  }
+
+  override inputPrompt(): string | null {
+    return this.origem ? this.t('tl_inp_angle_deg') : null;
+  }
+
+  /** Ângulo (graus, horário a partir do +y) da origem até o ponto; Shift trava em 1°. */
+  private anguloAte(origem: Vec2, pt: Vec2, travar: boolean): number {
+    const graus = (Math.atan2(pt.x - origem.x, pt.y - origem.y) * 180) / Math.PI;
+    return normalizarGraus360(travar ? Math.round(graus) : graus);
+  }
+
+  override move(p: PointerInfo): void {
+    // Shift aqui trava o ângulo em 1°, não no Orto: a captura é chamada sem o Shift.
+    const pt = this.snap({ ...p, shift: false }).point;
+    if (!this.origem) {
+      this.items = [{ kind: 'point', at: pt }];
+      return;
+    }
+    const angulo = this.anguloAte(this.origem, pt, p.shift);
+    this.items = [
+      { kind: 'point', at: this.origem },
+      { kind: 'line', a: this.origem, b: pt, dashed: true },
+      { kind: 'label', at: pt, text: textoAnguloDaSeta(angulo) },
+    ];
+  }
+
+  override click(p: PointerInfo): void {
+    const pt = this.snap({ ...p, shift: false }).point;
+    if (!this.origem) {
+      this.origem = pt;
+      this.items = [{ kind: 'point', at: pt }];
+      this.env.say(this.t('tl_msg_define_north_direction'));
+      return;
+    }
+    this.concluir(this.anguloAte(this.origem, pt, p.shift));
+  }
+
+  override type(text: string): boolean {
+    if (!this.origem) return false;
+    const rad = parseQuantityText(text, unitsOf(this.env.project()), 'angle');
+    if (rad === null) return false;
+    this.concluir(normalizarGraus360((rad * 180) / Math.PI));
+    return true;
+  }
+
+  private concluir(anguloGraus: number): void {
+    this.reset();
+    this.env.definirNorteNaPlanta?.(anguloGraus);
+    this.env.done();
+  }
+
+  /** Esc reabre a Localização sem mudar o norte (o diálogo tinha sido fechado por "Definir na planta"). */
+  override cancel(): void {
+    if (this.env.cancelarDefinirNorte) {
+      this.reset();
+      this.env.cancelarDefinirNorte();
+      this.env.done();
+      return;
+    }
+    super.cancel();
   }
 }
 

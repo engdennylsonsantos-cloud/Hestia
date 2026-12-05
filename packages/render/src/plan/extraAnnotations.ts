@@ -4,7 +4,9 @@ import {
   formatQuantity,
   northArrowFamilyFor,
   revisionCloudFamilyFor,
+  rotacaoEfetivaDaSeta,
   spotFamilyFor,
+  textoAnguloDaSeta,
   unitsOf,
   type Id,
   type Project,
@@ -243,9 +245,11 @@ export function symbolAnnotationOps(
     const color = isSel ? selectColor : fam.color;
     const strokeStyle = { widthPx: isSel ? 2.0 : 1.3, color, alpha: 1 };
     const r = (fam.diameterMm / 2) * mPerMm;
+    // `'verdadeiro'` acompanha a Localização (planta, folha e DXF); `'projeto'` aponta para o +y do projeto.
+    const rotacao = rotacaoEfetivaDaSeta(p, fam);
     const rot = (pt: Vec2): Vec2 => {
-      const c = Math.cos(sym.rotation);
-      const s = Math.sin(sym.rotation);
+      const c = Math.cos(rotacao);
+      const s = Math.sin(rotacao);
       return add(sym.at, { x: pt.x * c - pt.y * s, y: pt.x * s + pt.y * c });
     };
 
@@ -285,8 +289,13 @@ export function symbolAnnotationOps(
     }
 
     labels.push({ ...noteLabel(rot({ x: 0, y: r + 2.4 * mPerMm }), 'N', 2.4, scale, 0), ...(isSel ? { color: selectColor } : {}) });
+    if (fam.mostrarAngulo) {
+      const texto = textoAnguloDaSeta((rotacao * 180) / Math.PI);
+      labels.push({ ...noteLabel(add(sym.at, { x: 0, y: -(r + 2.4 * mPerMm) }), texto, 2.0, scale, 0), ...(isSel ? { color: selectColor } : {}) });
+    }
     if (fam.showCardinals) {
-      labels.push({ ...noteLabel(rot({ x: 0, y: -(r + 2.2 * mPerMm) }), 'S', 1.8, scale, 0), ...(isSel ? { color: selectColor } : {}) });
+      const sul = -(r + (fam.mostrarAngulo ? 4.8 : 2.2) * mPerMm);
+      labels.push({ ...noteLabel(rot({ x: 0, y: sul }), 'S', 1.8, scale, 0), ...(isSel ? { color: selectColor } : {}) });
       labels.push({ ...noteLabel(rot({ x: r + 2.2 * mPerMm, y: 0 }), 'E', 1.8, scale, 0), ...(isSel ? { color: selectColor } : {}) });
       labels.push({ ...noteLabel(rot({ x: -(r + 2.2 * mPerMm), y: 0 }), 'W', 1.8, scale, 0), ...(isSel ? { color: selectColor } : {}) });
     }

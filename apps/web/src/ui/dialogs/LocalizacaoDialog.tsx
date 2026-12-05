@@ -27,7 +27,7 @@ import {
   type ModoNorte,
   type TipoCoordenada,
 } from './localizacaoForm.ts';
-import { fecharLocalizacao, useLocalizacaoAberta } from './localizacaoAberta.ts';
+import { fecharLocalizacao, nortePendenteDaLocalizacao, useLocalizacaoAberta } from './localizacaoAberta.ts';
 
 /**
  * Diálogo "Localização" (aba Gerenciar › Gerenciar projeto): coordenadas UTM ou geográficas, altitude da cota
@@ -43,7 +43,11 @@ function LocalizacaoCorpo(): ReactElement {
   const p = useProject();
   const levelId = useUi((s) => s.levelId);
   const paredes = useMemo(() => paredesDoNivel(p, levelId), [p, levelId]);
-  const [f, setF] = useState<FormLocalizacao>(() => formDaLocalizacao(p));
+  const [f, setF] = useState<FormLocalizacao>(() => {
+    const base = formDaLocalizacao(p);
+    const pendente = nortePendenteDaLocalizacao();
+    return pendente === null ? base : { ...base, norteGraus: pendente };
+  });
   const [erro, setErro] = useState<string | null>(null);
   const [modoNorte, setModoNorte] = useState<ModoNorte>('verdadeiro');
   const [anguloNorte, setAnguloNorte] = useState(f.norteGraus);
@@ -124,14 +128,19 @@ function LocalizacaoCorpo(): ReactElement {
       footer={
         <Rodape
           esquerda={
-            <Botao
-              onClick={() => {
-                setF(formDaLocalizacao({}));
-                setErro(null);
-              }}
-            >
-              {t('ui_loc_zerar')}
-            </Botao>
+            <>
+              <Botao
+                onClick={() => {
+                  setF(formDaLocalizacao({}));
+                  setErro(null);
+                }}
+              >
+                {t('ui_loc_zerar')}
+              </Botao>
+              <Botao onClick={() => { fecharLocalizacao(); editor.setTool('defineNorth'); }}>
+                {t('ui_loc_definir_na_planta')}
+              </Botao>
+            </>
           }
           onCancelar={fecharLocalizacao}
           onAplicar={aplicar}

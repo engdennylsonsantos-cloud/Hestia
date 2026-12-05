@@ -12,10 +12,13 @@ import {
   dimensionStyleFor,
   dimensionStyleOf,
   dimensionValue,
+  comandoNorteVerdadeiroGraus,
   formatDimension,
+  indicaDaSetaNorte,
   levelDimensions,
   levelTexts,
   northArrowFamiliesOf,
+  norteVerdadeiroEmGraus,
   planAnnotationsOf,
   revisionCloudFamiliesOf,
   sectionAnnotationsOf,
@@ -230,10 +233,9 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
   };
   /** Valor e texto da cota com a família. No corte/elevação o par gravado vale como está (`(t,z)`, sem refs da planta). */
   const cota = (d: Dimension): { valor: string; textoVazio: string } => {
-    const base: Dimension = section ? d : d;
     const paraMedir: Pick<Project, 'elements'> = section ? { elements: {} } : p;
     const estilo = dimensionFormatStyle(dimensionStyleFor(p.settings, d));
-    const valor = formatDimension(base, dimensionValue(paraMedir, d), units, estilo);
+    const valor = formatDimension(d, dimensionValue(paraMedir, d), units, estilo);
     return { valor, textoVazio: valor };
   };
   if (dim) {
@@ -377,20 +379,28 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
   if (symbol) {
     const fams = northArrowFamiliesOf(p.settings);
     const currentId = symbol.familyId ?? defaultNorthArrowFamilyIdOf(p.settings);
-    const previewSubj = { kind: 'dimension' as const, style: dimensionStyleOf(p.settings) };
+    const fam = fams.find((f) => f.id === currentId) ?? fams[0]!;
+    const apontaVerdadeiro = indicaDaSetaNorte(fam) === 'verdadeiro';
+    /** Seta de norte verdadeiro: girar altera a Localização (comando único), não a instância. */
+    const girar = (v: number): void => {
+      if (apontaVerdadeiro) edit(() => editor.store.exec(comandoNorteVerdadeiroGraus(p, v)));
+      else edit(() => nota({ type: 'updateSymbol', levelId, id: symbol.id, patch: { rotation: v } }));
+    };
     return (
       <>
         <TypeSelector
           triggerId="prop-symfamily"
           label="Família"
           categoryLabel="Seta norte"
-          options={fams.map((f) => ({ id: f.id, name: f.name, code: '', family: 'Seta norte', subject: previewSubj }))}
+          options={fams.map((f) => ({ id: f.id, name: f.name, code: '', family: 'Seta norte', subject: { kind: 'dimension' as const, style: dimensionStyleOf(p.settings) } }))}
           selectedId={symbol.familyId && fams.some((f) => f.id === symbol.familyId) ? symbol.familyId : currentId}
           onSelect={(id) => edit(() => nota({ type: 'updateSymbol', levelId, id: symbol.id, patch: { familyId: id } }))}
           onEdit={() => useUi.setState({ dialog: 'northArrowFamilies', dialogArg: currentId })}
         />
         <Group title="Seta norte">
-          <Row label="Rotação" htmlFor="p-sym-rot"><NumField id="p-sym-rot" value={symbol.rotation} decimals={0} unit="°" onCommit={(v) => edit(() => nota({ type: 'updateSymbol', levelId, id: symbol.id, patch: { rotation: v } }))} /></Row>
+          <Row label={apontaVerdadeiro ? t('ui_loc_norte_verdadeiro') : t('pra_fld_rotation')} htmlFor="p-sym-rot">
+            <NumField id="p-sym-rot" value={apontaVerdadeiro ? norteVerdadeiroEmGraus(p) : symbol.rotation} decimals={1} unit="°" onCommit={girar} />
+          </Row>
         </Group>
       </>
     );

@@ -297,7 +297,14 @@ struct CenaSala {
 fn cena_sala(ruido_ligado: bool) -> CenaSala {
     // `HESTIA_DIAG_CENA=<json>` troca a cena do banco (diagnóstico com outras posições do sol).
     let caminho = std::env::var_os("HESTIA_DIAG_CENA").map_or_else(|| raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json"), PathBuf::from);
-    let bruto = std::fs::read_to_string(&caminho).expect("cena do banco");
+    let mut bruto = std::fs::read_to_string(&caminho).expect("cena do banco");
+    // `HESTIA_DIAG_VIDRO=1`: fecha o vão da janela com um vidro (esquadria de verdade) — diagnóstico da prévia.
+    if std::env::var_os("HESTIA_DIAG_VIDRO").is_some() {
+        let mut v: Value = serde_json::from_str(&bruto).expect("json");
+        v["materials"].as_array_mut().unwrap().push(json!({"id": "mat.vidro", "color": "#cfe6ee", "roughness": 0.03, "opacity": 0.12, "doubleSided": true, "ior": 1.5}));
+        v["primitives"].as_array_mut().unwrap().push(json!({"id": "win.vidro", "kind": "box", "materialId": "mat.vidro", "position": [0.0, -3.1, 1.6], "scale": [2.0, 0.02, 1.6]}));
+        bruto = v.to_string();
+    }
     let spec = scene_spec::parse_scene_json(&bruto).expect("spec");
     let (snapshot, mut settings, camera) = convert::to_hestia_scene(&spec, None).expect("cena Hestia");
     settings.quality.ai_denoise = Some(ruido_ligado);
@@ -678,15 +685,29 @@ fn oidn_funciona_na_disposicao_do_appimage_com_ld_library_path() {
     assert!(ruido_em_areas_planas(&c) < 4.0);
 }
 
-/// Sala do banco com um poste fino escuro, levemente inclinado, contra o céu da janela: uma "linha vertical"
-/// de alto contraste como o batente de uma esquadria.
-fn cena_sala_com_poste() -> CenaSala {
+/// Forma da barra fina escura posta contra o céu da janela.
+#[derive(Clone, Copy)]
+enum Barra {
+    /// Poste quase vertical (batente), inclinado 2°.
+    Vertical,
+    /// Viga quase horizontal (verga/peitoril/beiral), inclinada 1,5°.
+    Horizontal,
+    /// Diagonal a ~40° (guarda-corpo, escada, tesoura).
+    Diagonal,
+}
+
+/// Sala do banco com uma barra fina escura contra o céu da janela: aresta de alto contraste como a de um
+/// batente, uma verga ou uma diagonal.
+fn cena_sala_com_barra(barra: Barra) -> CenaSala {
     let caminho = raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json");
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
     v["materials"].as_array_mut().unwrap().push(json!({"id": "mat.poste", "color": "#101010", "roughness": 0.9}));
-    v["primitives"].as_array_mut().unwrap().push(
-        json!({"id": "poste", "kind": "box", "materialId": "mat.poste", "position": [0.1, -2.95, 1.6], "rotationDeg": [0.0, 2.0, 0.0], "scale": [0.05, 0.05, 1.5]}),
-    );
+    let prim = match barra {
+        Barra::Vertical => json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.1, -2.95, 1.6], "rotationDeg": [0.0, 2.0, 0.0], "scale": [0.05, 0.05, 1.5]}),
+        Barra::Horizontal => json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.0, -2.95, 1.7], "rotationDeg": [0.0, 1.5, 0.0], "scale": [1.7, 0.05, 0.05]}),
+        Barra::Diagonal => json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.0, -2.95, 1.6], "rotationDeg": [0.0, 40.0, 0.0], "scale": [0.05, 0.05, 1.5]}),
+    };
+    v["primitives"].as_array_mut().unwrap().push(prim);
     let spec = scene_spec::parse_scene_json(&v.to_string()).expect("spec");
     let (snapshot, mut settings, camera) = convert::to_hestia_scene(&spec, None).expect("cena Hestia");
     settings.quality.ai_denoise = Some(false);
@@ -702,63 +723,53 @@ fn luma_srgb(c: &CapturaFeita, x: u32, y: u32) -> f64 {
     (f64::from(c.rgba[i]) + f64::from(c.rgba[i + 1]) + f64::from(c.rgba[i + 2])) / (3.0 * 255.0)
 }
 
-/// Defeito do rc2: verticais finas (batentes) saíam em degraus que não melhoravam com mais amostras, porque
-/// a captura em blocos usava um único ponto por pixel na visibilidade primária. Mede, no sidecar real e sem
-/// OIDN, (a) a fração de linhas em que a aresta do poste tem pixel de cobertura parcial (antisserrilhado) e
-/// (b) a descontinuidade nas fronteiras dos blocos de 64 px contra o interior.
-#[test]
-fn captura_em_blocos_antisserrilha_verticais_e_nao_tem_costura() {
-    if !gpu_disponivel("antisserrilhado") {
-        return;
-    }
-    let sala = cena_sala_com_poste();
-    let c = capturar_completa("aa", &sala, &[], true, 960, 540, 64);
-    if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
-        salvar_png(&dir, "poste.png", c.largura, c.altura, &c.rgba);
-    }
-    // (a) arestas do poste: em cada linha acha uma corrida escura cercada de claro (céu) e confere os vizinhos.
+/// Fração de "linhas de varredura" em que a aresta de entrada (céu → barra) tem pixel de cobertura parcial.
+/// `por_coluna = false` varre cada linha em x (arestas verticais/diagonais); `true` varre cada coluna em y
+/// (arestas horizontais). Devolve `(varreduras com a barra, com cobertura parcial)`.
+fn cobertura_parcial_da_aresta(c: &CapturaFeita, por_coluna: bool) -> (u32, u32) {
+    let (n_p, n_q) = if por_coluna { (c.altura, c.largura) } else { (c.largura, c.altura) };
+    let lum = |p: u32, q: u32| if por_coluna { luma_srgb(c, q, p) } else { luma_srgb(c, p, q) };
     let (mut linhas, mut com_parcial) = (0_u32, 0_u32);
-    for y in 0..c.altura {
-        let mut x = 6;
-        while x + 6 < c.largura {
-            if luma_srgb(&c, x, y) < 0.12 {
-                let mut fim = x;
-                while fim + 1 < c.largura && luma_srgb(&c, fim + 1, y) < 0.12 {
+    for q in 0..n_q {
+        let mut p = 6;
+        while p + 6 < n_p {
+            if lum(p, q) < 0.12 {
+                let mut fim = p;
+                while fim + 1 < n_p && lum(fim + 1, q) < 0.12 {
                     fim += 1;
                 }
-                let largura = fim - x + 1;
-                let claro_esq = luma_srgb(&c, x.saturating_sub(3), y) > 0.85;
-                let claro_dir = luma_srgb(&c, (fim + 3).min(c.largura - 1), y) > 0.85;
-                if (2..=14).contains(&largura) && claro_esq && claro_dir {
+                let largura = fim - p + 1;
+                let claro_ini = lum(p.saturating_sub(3), q) > 0.85;
+                let claro_fim = lum((fim + 3).min(n_p - 1), q) > 0.85;
+                if (2..=24).contains(&largura) && claro_ini && claro_fim {
                     linhas += 1;
-                    // Cobertura parcial: pixel entre o poste e o céu e visivelmente diferente do céu (o tonemap comprime
-                    // o claro, então 25 % de poste já aparece só como queda de 2–5 % no valor).
-                    let ceu = luma_srgb(&c, x.saturating_sub(6), y);
-                    let parcial = |px: u32| {
-                        let v = luma_srgb(&c, px, y);
+                    // Cobertura parcial: pixel entre a barra e o céu e visivelmente diferente do céu (o
+                    // tonemap comprime o claro, então 25 % de barra já aparece só como queda de 2–5 %).
+                    let ceu = lum(p.saturating_sub(6), q);
+                    let parcial = |pp: u32| {
+                        let v = lum(pp, q);
                         v >= 0.12 && v <= ceu - 0.012
                     };
-                    // Só o lado esquerdo (céu → poste): o direito tem o degradê de sombra própria do poste.
-                    if parcial(x.saturating_sub(1)) || parcial(x.saturating_sub(2)) {
+                    // Só o lado de entrada (céu → barra): o outro tem o degradê de sombra própria da barra.
+                    if parcial(p.saturating_sub(1)) || parcial(p.saturating_sub(2)) {
                         com_parcial += 1;
                     }
                 }
-                x = fim + 1;
+                p = fim + 1;
             } else {
-                x += 1;
+                p += 1;
             }
         }
     }
-    eprintln!("[aa] linhas com o poste={linhas}, com pixel de cobertura parcial={com_parcial}");
-    assert!(linhas >= 60, "o poste não apareceu na imagem (linhas {linhas})");
-    let fracao = f64::from(com_parcial) / f64::from(linhas);
-    assert!(fracao >= 0.7, "aresta sem antisserrilhado: só {:.0}% das linhas têm pixel de cobertura parcial", fracao * 100.0);
+    (linhas, com_parcial)
+}
 
-    // (b) costura nos blocos: diferença média entre colunas/linhas vizinhas nas fronteiras de 64 px versus interior.
+/// Diferença média entre colunas/linhas vizinhas nas fronteiras de 64 px contra o interior (costura de bloco).
+fn razao_costura_blocos(c: &CapturaFeita) -> (f64, f64) {
     let (mut soma_f, mut n_f, mut soma_i, mut n_i) = (0.0_f64, 0_u32, 0.0_f64, 0_u32);
     for y in 0..c.altura {
         for x in 1..c.largura {
-            let d = (luma_srgb(&c, x, y) - luma_srgb(&c, x - 1, y)).abs();
+            let d = (luma_srgb(c, x, y) - luma_srgb(c, x - 1, y)).abs();
             if x % 64 == 0 {
                 soma_f += d;
                 n_f += 1;
@@ -770,7 +781,7 @@ fn captura_em_blocos_antisserrilha_verticais_e_nao_tem_costura() {
     }
     for y in 1..c.altura {
         for x in 0..c.largura {
-            let d = (luma_srgb(&c, x, y) - luma_srgb(&c, x, y - 1)).abs();
+            let d = (luma_srgb(c, x, y) - luma_srgb(c, x, y - 1)).abs();
             if y % 64 == 0 {
                 soma_f += d;
                 n_f += 1;
@@ -780,9 +791,38 @@ fn captura_em_blocos_antisserrilha_verticais_e_nao_tem_costura() {
             }
         }
     }
-    let (media_f, media_i) = (soma_f / f64::from(n_f), soma_i / f64::from(n_i));
-    eprintln!("[aa] diferença média vizinha: fronteira de bloco={media_f:.5} interior={media_i:.5} razão={:.2}", media_f / media_i);
-    assert!(media_f < media_i * 1.35, "costura nas fronteiras dos blocos: {media_f} vs {media_i}");
+    (soma_f / f64::from(n_f), soma_i / f64::from(n_i))
+}
+
+/// Defeito do rc2: verticais finas (batentes) saíam em degraus que não melhoravam com mais amostras, porque
+/// a captura em blocos usava um único ponto por pixel na visibilidade primária. Mede, no sidecar real e sem
+/// OIDN, a fração de varreduras em que a aresta tem pixel de cobertura parcial (antisserrilhado) para uma
+/// vertical, uma horizontal (verga/beiral) e uma diagonal, e a descontinuidade nas fronteiras dos blocos.
+#[test]
+fn captura_em_blocos_antisserrilha_verticais_horizontais_e_diagonais_sem_costura() {
+    if !gpu_disponivel("antisserrilhado") {
+        return;
+    }
+    for (nome, barra, por_coluna) in [
+        ("vertical", Barra::Vertical, false),
+        ("horizontal", Barra::Horizontal, true),
+        ("diagonal", Barra::Diagonal, false),
+    ] {
+        let sala = cena_sala_com_barra(barra);
+        let c = capturar_completa(&format!("aa-{nome}"), &sala, &[], true, 960, 540, 64);
+        if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
+            salvar_png(&dir, &format!("barra-{nome}.png"), c.largura, c.altura, &c.rgba);
+        }
+        let (linhas, parcial) = cobertura_parcial_da_aresta(&c, por_coluna);
+        eprintln!("[aa] {nome}: varreduras com a barra={linhas}, com cobertura parcial={parcial}");
+        let so_medir = std::env::var_os("HESTIA_DIAG_SO_MEDIR").is_some();
+        assert!(so_medir || linhas >= 60, "a barra {nome} não apareceu na imagem (varreduras {linhas})");
+        let fracao = f64::from(parcial) / f64::from(linhas.max(1));
+        assert!(so_medir || fracao >= 0.7, "aresta {nome} sem antisserrilhado: só {:.0}% das varreduras têm pixel de cobertura parcial", fracao * 100.0);
+        let (media_f, media_i) = razao_costura_blocos(&c);
+        eprintln!("[aa] {nome}: diferença média vizinha fronteira={media_f:.5} interior={media_i:.5} razão={:.2}", media_f / media_i);
+        assert!(media_f < media_i * 1.35, "costura nas fronteiras dos blocos ({nome}): {media_f} vs {media_i}");
+    }
 }
 
 /// Luminância linear média (Rec.709) de pixels RGBA8 sRGB.

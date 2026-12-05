@@ -5706,7 +5706,11 @@ tile_pt.reset();
                     let mut needs_aa = false;
                     {
                         loop {
-                            let batch = orc.next_batch_spp(samples_done).min(if needs_aa { CAPTURE_AA_EDGE_BATCH_SPP } else { CAPTURE_AA_BATCH_SPP });
+                            let batch = if needs_aa {
+                                orc.next_batch_spp(samples_done).min(CAPTURE_AA_EDGE_BATCH_SPP)
+                            } else {
+                                orc.next_batch_spp(samples_done)
+                            };
                             let jitter = tile_aa_jitter_ndc(batch_idx, target_w, target_h);
                             if batch == 0 {
                                 break;
@@ -5950,6 +5954,11 @@ tile_pt.reset();
                             self.gpu.queue.submit(Some(pt_enc.finish()));
                             tile_pt.finish_batch(reset_batch, batch);
                             samples_done = samples_done.saturating_add(batch);
+                            // Bloco com arestas ainda sem as posições subpixel mínimas e com lotes por vir: pula a leitura
+                            // (síncrona) do acumulador, que só serviria para decidir a convergência.
+                            if needs_aa && batch_idx < CAPTURE_AA_MIN_BATCHES && orc.next_batch_spp(samples_done) > 0 {
+                                continue;
+                            }
                             match tile_pt.read_accum(&self.gpu.queue) {
                                 Ok(acc) => tile_accum = acc,
                                 Err(e) => {
@@ -6198,10 +6207,10 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
 const AMBIENT_STRENGTH: f32 = 0.35;
 
 /// Lotes mínimos (posições subpixel distintas) de um bloco com arestas antes de poder convergir.
-const CAPTURE_AA_MIN_BATCHES: u32 = 8;
+const CAPTURE_AA_MIN_BATCHES: u32 = 6;
 
 /// Amostras por lote nos blocos com arestas depois do 1º lote: mais posições subpixel por amostra gasta.
-const CAPTURE_AA_EDGE_BATCH_SPP: u32 = 2;
+const CAPTURE_AA_EDGE_BATCH_SPP: u32 = 4;
 
 /// `true` se o bloco (região válida `tile.width × tile.height` de um G-buffer `stride × stride`) tem
 /// descontinuidade de albedo ou de normal entre pixels vizinhos: aresta de geometria, de material ou céu.
@@ -6227,9 +6236,6 @@ fn tile_has_edges(tile: render_raster::pathtrace_tile::BlocoCaptura, stride: u32
     }
     false
 }
-
-/// Amostras por lote na captura em blocos: cada lote usa um deslocamento subpixel próprio (antisserrilhado).
-const CAPTURE_AA_BATCH_SPP: u32 = 4;
 
 /// Lotes cujos guias (albedo/normal do OIDN) são lidos da GPU e promediados; os demais só rasterizam.
 const CAPTURE_AUX_AVG_BATCHES: u32 = 2;

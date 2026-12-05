@@ -108,7 +108,7 @@ fn run_one_capture(
     let mut opts = TiledCaptureOptions {
         target_w: w,
         target_h: h,
-        explicit_samples: None,
+        explicit_samples: std::env::var("HESTIA_BENCH_SAMPLES").ok().and_then(|v| v.parse().ok()),
         live: None,
         cancel: &|| false,
         stop: &|| false,
@@ -154,15 +154,16 @@ fn main() -> Result<(), String> {
     let mut adapter_name = graph.adapter().name.clone();
     let mut backend_name = graph.adapter().backend.clone();
 
+    let reps: u32 = std::env::var("HESTIA_BENCH_REPS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
     let mut praca_times = Vec::with_capacity(3);
     let mut praca_pixels = Vec::new();
-    for i in 1..=3 {
+    for i in 1..=reps {
         let (dt, px, a, b) = run_one_capture(&mut graph, &format!("REF-praca-heavy#{i}"), &praca_snap, &praca_cam, &praca_set, 1920, 1080)?;
         adapter_name = a;
         backend_name = b;
         println!("REF-praca-heavy 1080p tentativa {i}/3: {dt:.3} s");
         praca_times.push(dt);
-        if i == 3 {
+        if i == reps {
             praca_pixels = px;
         }
     }
@@ -171,17 +172,21 @@ fn main() -> Result<(), String> {
 
     let mut interior_times = Vec::with_capacity(3);
     let mut interior_pixels = Vec::new();
-    for i in 1..=3 {
+    for i in 1..=reps {
         let (dt, px, _, _) = run_one_capture(&mut graph, &format!("05-sala-dia-janela#{i}"), &s05_snap, &s05_cam, &s05_set, 1920, 1080)?;
         println!("05-sala-dia-janela 1080p tentativa {i}/3: {dt:.3} s");
         interior_times.push(dt);
-        if i == 3 {
+        if i == reps {
             interior_pixels = px;
         }
     }
     write_png_atomic_srgb_overwriting(&out_dir.join("depois-interior.png"), 1920, 1080, &interior_pixels)
         .map_err(|e| format!("write depois-interior.png: {e}"))?;
 
+    if std::env::var_os("HESTIA_BENCH_SO_1080").is_some() {
+        println!("RESUMO(1080p): REF-praca-heavy {praca_times:?} s | 05-sala-dia-janela {interior_times:?} s");
+        return Ok(());
+    }
     let (vidro_s, vidro_pixels, _, _) = run_one_capture(&mut graph, "03-vidro-agua", &s03_snap, &s03_cam, &s03_set, 1920, 1080)?;
     println!("03-vidro-agua 1080p: {vidro_s:.3} s");
     write_png_atomic_srgb_overwriting(&out_dir.join("depois-vidro.png"), 1920, 1080, &vidro_pixels).map_err(|e| format!("write depois-vidro.png: {e}"))?;

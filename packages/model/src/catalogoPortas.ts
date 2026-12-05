@@ -84,7 +84,7 @@ const variantesDeMaterial: OpeningType[] = (() => {
 })();
 
 /*
- * Portas novas (P-89 a P-94): entrada pivotante alta, giro com visor, veneziana de serviço e camarão de vidro.
+ * Portas novas (P-89 a P-94 e P-101): entrada pivotante alta, giro com visor, veneziana de serviço e camarão de vidro.
  * Códigos a seguir de P-88 (forma de vão); as portas de composição seguem em P-95.
  */
 const PORTAS_NOVAS: OpeningType[] = [
@@ -98,6 +98,8 @@ const PORTAS_NOVAS: OpeningType[] = [
   portaAlta({ id: 'ot_pvenez_80', code: 'P-93', name: 'Porta veneziana 80 x 210', width: 0.8, height: 2.1, leaves: 1, plan: 'swing' }, { handle: 'lever', leafStyle: 'louver' }),
   // Camarão de vidro para varanda: quatro folhas de vidro em batente de alumínio.
   portaAlta({ id: 'ot_pcamarao4_280x220', code: 'P-94', name: 'Porta camarão 4 folhas 280 x 220 vidro', width: 2.8, height: 2.2, leaves: 4, plan: 'bifold' }, { handle: 'pull', leafStyle: 'glass' }, 'mat_aluminio'),
+  // Camarão de vidro de seis folhas (varanda ampla): três pares dobráveis, mesmo batente de alumínio.
+  portaAlta({ id: 'ot_pcamarao6_400x220', code: 'P-101', name: 'Porta camarão 6 folhas 400 x 220 vidro', width: 4.0, height: 2.2, leaves: 6, plan: 'bifold' }, { handle: 'pull', leafStyle: 'glass' }, 'mat_aluminio'),
 ];
 
 const CATALOGO_PORTAS_BR_PT: OpeningType[] = [

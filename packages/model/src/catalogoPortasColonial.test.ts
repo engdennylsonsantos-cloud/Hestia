@@ -48,6 +48,6 @@ describe('catálogo de portas: giro 2 folhas 140 x 210 colonial (P-100)', () => 
   it('o código P-100 e o id não colidem com os outros tipos do catálogo', () => {
     expect(DEFAULT_OPENING_TYPES.filter((x) => x.code === 'P-100')).toHaveLength(1);
     expect(DEFAULT_OPENING_TYPES.filter((x) => x.id === t.id)).toHaveLength(1);
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(206);
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(207);
   });
 });

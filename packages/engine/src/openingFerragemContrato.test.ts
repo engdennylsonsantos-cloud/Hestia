@@ -5,7 +5,7 @@ import { violacoesDeFerragem } from './openingFerragemContrato.ts';
 import { NOMES_FORMAS, cenaDoTipo, formaDaVarredura, type NomeForma } from './openingFerragemCenas.ts';
 
 /*
- * docs/estudo-esquadrias/42: contrato de posição válida das ferragens, varrido nos 206 tipos do catálogo x 14 formas (os 9 tipos de forma,
+ * docs/estudo-esquadrias/42: contrato de posição válida das ferragens, varrido nos 207 tipos do catálogo x 14 formas (os 9 tipos de forma,
  * com parâmetros extremos) x os dois lados do eixo (flipHand) e, nas formas mais agudas, as duas faces (flipFacing). Dobradiça: dentro do
  * contorno, encostada na folha e no batente, sobre a aresta de articulação que existe, espaçamento >= 2 x altura e regular, quantidade
  * preservada ou reduzida com aviso, lado do eixo. Maçaneta: dentro do contorno, sobre a folha, encostada. Nenhum modelo lança.
@@ -18,19 +18,21 @@ const FACE_TAMBEM: ReadonlySet<NomeForma> = new Set<NomeForma>(['ogival-3', 'cir
 function varre(t: OpeningType, nome: NomeForma, hand: boolean, facing: boolean): { v: string[]; hinges: number; handles: number } | null {
   const forma = formaDaVarredura(nome, t.width, t.height);
   const { m } = cenaDoTipo(t, forma, hand, facing);
+  const s = formaDaEsquadria(forma, m.width, m.height);
+  // Forma que não cabe na esquadria: as peças ficam retangulares (aviso forma-esquadria-retangular) e a operação não muda,
+  // então a incompatibilidade da matriz não se aplica.
+  if (!s) return null;
   if (shapeIncompatible(t, forma)) {
     expect(m.parts.filter((q) => q.role === 'hinge' || q.role === 'handle'), `${t.id}/${nome}: esquadria fixa sem ferragem`).toEqual([]);
     return null;
   }
-  const s = formaDaEsquadria(forma, m.width, m.height);
-  if (!s) return null; // a flecha não cabe na esquadria: peças retangulares (aviso forma-esquadria-retangular)
   const sem = cenaDoTipo(t, undefined, hand, facing).m;
   return { v: violacoesDeFerragem(m, sem, outline(s)).map((x) => `${t.id}/${nome}/hand=${hand}/facing=${facing}: ${x}`), hinges: m.parts.filter((q) => q.role === 'hinge').length, handles: m.parts.filter((q) => q.role === 'handle').length };
 }
 
-describe('contrato das ferragens nos 206 tipos', { timeout: 300000 }, () => {
-  it('o catálogo tem 206 tipos e os com ferragem estão na varredura', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(206);
+describe('contrato das ferragens nos 207 tipos', { timeout: 300000 }, () => {
+  it('o catálogo tem 207 tipos e os com ferragem estão na varredura', () => {
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(207);
     expect(TIPOS.length).toBeGreaterThan(60);
   });
 

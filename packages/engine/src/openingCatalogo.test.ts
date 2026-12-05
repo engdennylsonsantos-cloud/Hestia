@@ -234,13 +234,14 @@ const familia = (id: string): string => {
       ['ot_jogival_80x150', 'window_fixed'],
       ['ot_joculo_80x80', 'window_fixed'],
       ['ot_jempena_100x100', 'window_fixed'],
-      // Portas novas P-89 a P-94 (catalogoPortas.ts).
+      // Portas novas P-89 a P-94 e P-101 (catalogoPortas.ts).
       ['ot_ppiv_120x240', 'door_pivot'],
       ['ot_ppiv_150x270', 'door_pivot'],
       ['ot_pvisor_80', 'door_swing'],
       ['ot_pvisor_90', 'door_swing'],
       ['ot_pvenez_80', 'door_swing'],
       ['ot_pcamarao4_280x220', 'door_bifold'],
+      ['ot_pcamarao6_400x220', 'door_bifold'],
       // Janelas J-65 a J-75 (catalogoJanelas.ts).
       ['ot_jg_100x140_madeira', 'window_hung'],
       ['ot_jg_100x140_aluminio', 'window_hung'],
@@ -377,9 +378,9 @@ const areaComum = (a: PartBox, b: PartBox): number =>
   Math.max(0, Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0)) * Math.max(0, Math.min(a.s1, b.s1) - Math.max(a.s0, b.s0));
 
 describe('catálogo completo: padrões do tipo', () => {
-  it('são 206 tipos, cada um na família esperada e sem problema de tipo', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(206); // 189 sem forma + 17 com forma de vão (catalogoFormas.ts)
-    expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(206);
+  it('são 207 tipos, cada um na família esperada e sem problema de tipo', () => {
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(207); // 190 sem forma + 17 com forma de vão (catalogoFormas.ts)
+    expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(207);
     for (const t of DEFAULT_OPENING_TYPES) {
       expect(openingFamilyOf(t)?.id, t.id).toBe(familia(t.id));
       expect(openingTypeIssue(t), t.id).toBeNull();
@@ -409,7 +410,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 120_000); // Catálogo completo (206 tipos) é lento por natureza; passa dos 5 s padrão.
+  }, 120_000); // Catálogo completo (207 tipos) é lento por natureza; passa dos 5 s padrão.
 
   it('folha fechada não tem volume comum com batente/caixilho em nenhuma família', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -423,7 +424,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 60_000); // Com o catálogo completo (206 tipos × 4 combinações): ~10 s isolado; sob carga da suíte passa dos 30 s.
+  }, 60_000); // Com o catálogo completo (207 tipos × 4 combinações): ~10 s isolado; sob carga da suíte passa dos 30 s.
 
   it('movimento aberto preserva o tamanho de cada peça e a folha lateral fica no lado side', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -446,7 +447,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 30_000); // Com o catálogo completo (206 tipos) passa dos 5 s padrão sob carga da suíte.
+  }, 30_000); // Com o catálogo completo (207 tipos) passa dos 5 s padrão sob carga da suíte.
 
   it('correr, guilhotina e dobrável continuam no vão; embutir fica na cavidade; seccionada sobe H', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -483,7 +484,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 30_000); // Com o catálogo completo (206 tipos) passa dos 5 s padrão sob carga da suíte.
+  }, 30_000); // Com o catálogo completo (207 tipos) passa dos 5 s padrão sob carga da suíte.
 });
 
 // Mesmo motivo do bloco anterior: o catálogo brasileiro passa dos 5 s padrão sob a carga da suíte completa.

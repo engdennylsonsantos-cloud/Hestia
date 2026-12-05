@@ -15,8 +15,8 @@ beforeEach(() => definirClienteFuroContorno(clienteFuroContornoFalso()));
 afterEach(() => definirClienteFuroContorno(null));
 
 describe('elevação da prévia com forma: as peças do retangular continuam', () => {
-  it('206 tipos x arco pleno, abatido, ogival, círculo e empena: nunca só o contorno, e a maior parte das peças do retangular fica', () => {
-    expect(DEFAULT_OPENING_TYPES.length).toBe(206);
+  it('207 tipos x arco pleno, abatido, ogival, círculo e empena: nunca só o contorno, e a maior parte das peças do retangular fica', () => {
+    expect(DEFAULT_OPENING_TYPES.length).toBe(207);
     let casos = 0;
     for (const t of DEFAULT_OPENING_TYPES) {
       const base = previewElevationDrawList(t).drawList;

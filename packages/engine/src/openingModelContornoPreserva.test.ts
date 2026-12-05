@@ -9,7 +9,7 @@ import type { OpeningModel, OpeningPart, PartRole } from './openingModelTypes.ts
 
 /*
  * docs/estudo-esquadrias/37: com forma, a esquadria mantém TODAS as peças e configurações que tem sem forma; só o contorno
- * externo acompanha a forma. 206 tipos do catálogo x arco pleno, abatido, ogival e círculo.
+ * externo acompanha a forma. 207 tipos do catálogo x arco pleno, abatido, ogival e círculo.
  */
 
 function cena(t0: OpeningType, shape?: OpeningShape): { p: Project; m: OpeningModel } {
@@ -45,8 +45,8 @@ const porPapel = (m: OpeningModel): Map<string, number> => {
 };
 const pts = (q: OpeningPart): Array<[number, number]> => (q.profile?.plane === 'tz' ? q.profile.pts : [[q.box.t0, q.box.z0], [q.box.t1, q.box.z0], [q.box.t1, q.box.z1], [q.box.t0, q.box.z1]]);
 
-describe('os 206 tipos do catálogo', { timeout: 60000 }, () => {
-  it('o catálogo tem 206 tipos', () => expect(TIPOS).toHaveLength(206));
+describe('os 207 tipos do catálogo', { timeout: 60000 }, () => {
+  it('o catálogo tem 207 tipos', () => expect(TIPOS).toHaveLength(207));
 
   it('com forma nenhuma peça some, a não ser a que fica toda fora do contorno', () => {
     const sumiu: string[] = [];

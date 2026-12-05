@@ -175,11 +175,18 @@ fn janela_sem_peitoril_fica_centrada_e_com_peitoril_deixa_painel_embaixo() {
 }
 
 #[test]
-fn sobra_usa_o_painel_da_regiao_e_a_grade_ajustada_nao_tem_sobra() {
-    // Grade ajustada: a região é do tamanho do vão, sem painel de sobra.
+fn sobra_usa_o_painel_da_regiao_e_a_grade_ajustada_so_tem_sobra_onde_a_regiao_e_maior_que_o_vao() {
+    // Grade ajustada numa região maior que o vão (o ajuste não cria linha quando a sobra é menor que o limiar: coluna estreita, rente ao topo): a sobra
+    // vira painel da região, nunca furo; e nenhum painel invade o vão.
     let mut c = cena(2, 1);
     linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, true, 0, f64::NAN);
-    assert!(geom(&c).paineis.iter().all(|p| !(p.i == 1 && p.j == 0)));
+    let g = geom(&c);
+    let e = &g.esquadrias[0];
+    let padrao = g.paineis.iter().find(|p| p.i == 0 && p.j == 0).expect("vizinha").p.tipo;
+    let da_regiao: Vec<_> = g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).collect();
+    assert!(!da_regiao.is_empty(), "a região maior que o vão tem painel de sobra");
+    assert!(da_regiao.iter().all(|p| p.p.tipo == padrao));
+    assert!(da_regiao.iter().all(|p| p.s1 <= e.s0 + 1e-6 || p.s0 >= e.s1 - 1e-6 || p.z0 >= e.z1 - 1e-6 || p.z1 <= e.z0 + 1e-6), "nenhum painel invade o vão");
     // Preencher: o painel de sobra é o padrão da cortina (o mesmo das células vizinhas).
     linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, false, 0, f64::NAN);
     let g = geom(&c);
@@ -552,5 +559,54 @@ fn casos_do_fixture_conferidos_a_mao() {
         avisos.sort_unstable();
         let certos: Vec<u32> = esperado["avisos"].as_array().expect("avisos").iter().map(|v| n(v) as u32).collect();
         assert_eq!(avisos, certos, "{id}: avisos");
+    }
+}
+
+/// Perfil superior reto e inclinado: de `h0` em `t = 0` a `h1` em `t = 4` (a cortina de teste tem 4 m).
+fn com_topo_inclinado(mut c: Cena, h0: f64, h1: f64) -> Cena {
+    use crate::secoes_cortina::PerfilTopoLinha;
+    c.cortina.perfis_topo.insert(1, PerfilTopoLinha { cortina: 1, ordem: 0, t: 0.0, h: h0 });
+    c.cortina.perfis_topo.insert(2, PerfilTopoLinha { cortina: 1, ordem: 1, t: 4.0, h: h1 });
+    c
+}
+
+#[test]
+fn esquadria_sob_topo_inclinado_leva_a_sobra_ate_o_perfil_sem_furo() {
+    // Topo de 2,3 m (t = 0) a 3,0 m (t = 4): na coluna 0 o perfil sobe 0,175 m por metro. A porta de 2,1 m cabe sob o menor topo (2,39 m menos o montante).
+    for grade in [false, true] {
+        let mut c = com_topo_inclinado(cena(4, 1), 2.3, 3.0);
+        linha(&mut c, 1, 0, 0, 4, 1, T_PORTA, grade, 0, f64::NAN);
+        let r = resolver(&c, 0).expect("resolver").remove(0);
+        let g = r.g.as_ref().expect("g");
+        assert_eq!(g.esquadrias.len(), 1);
+        let e = &g.esquadrias[0];
+        igual(e.z1 - e.z0, 2.1);
+        assert_eq!(e.flags & ESQ_LIMITADA, 0, "grade {grade}: a porta cabe sob o topo e não é limitada");
+        // A faixa entre o vão e o montante do topo é um polígono que sobe com o perfil (um retângulo plano deixaria um furo sob a água).
+        let faixa = g.paineis_pol.iter().find(|p| p.i == 0 && p.j == 0).unwrap_or_else(|| panic!("grade {grade}: sobra poligonal sobre a porta"));
+        let topo_max = faixa.poligono.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max);
+        let topo_min = faixa.poligono.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min);
+        assert!(topo_max - topo_min > 0.05, "grade {grade}: o topo da faixa acompanha a inclinação: {:?}", faixa.poligono);
+        assert!(topo_min >= 2.1 - 1e-9, "grade {grade}: a faixa começa no topo do vão");
+        for q in &faixa.poligono {
+            // Nunca passa do perfil (menos o montante de cima, de 0,05 m).
+            assert!(q[1] <= 2.3 + 0.175 * q[0] - 0.05 + 1e-6, "grade {grade}: ponto {q:?} acima do perfil");
+        }
+    }
+}
+
+#[test]
+fn esquadria_mais_alta_que_o_topo_inclinado_sai_limitada_e_avisa() {
+    // Topo de 1,9 m a 2,6 m: a menor altura livre da coluna 0 é 1,9 + 0,0 - 0,05 (montante) e a porta de 2,1 m não cabe.
+    for grade in [false, true] {
+        let mut c = com_topo_inclinado(cena(4, 1), 1.9, 2.6);
+        linha(&mut c, 1, 0, 0, 4, 1, T_PORTA, grade, 0, f64::NAN);
+        let r = resolver(&c, 0).expect("resolver").remove(0);
+        let e = &r.g.as_ref().expect("g").esquadrias[0];
+        assert_ne!(e.flags & ESQ_LIMITADA, 0, "grade {grade}: vão limitado pelo topo");
+        assert!(e.z1 < 2.1 - 1e-6, "grade {grade}: vão cortado: {}", e.z1);
+        let a = r.avisos.iter().find(|a| a.codigo == AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA).unwrap_or_else(|| panic!("grade {grade}: aviso 13"));
+        assert_eq!((a.i, a.j), (0, 0));
+        igual(a.medido, 2.1);
     }
 }

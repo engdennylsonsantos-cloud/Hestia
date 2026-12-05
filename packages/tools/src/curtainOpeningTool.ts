@@ -2,6 +2,7 @@ import { cotaDeCorteCortina, sNaParede, type ItemSubelementoCortina, type Parede
 import {
   ErroEsquadriaCelula,
   embutirNaCortina,
+  folgaSobOTopo,
   folgasDaRegiao,
   folhaMinima,
   formatQuantity,
@@ -38,6 +39,8 @@ interface Caber {
   cabe: boolean;
   larguraLivre: number;
   minimo: number;
+  /** A esquadria não cabe sob o topo anexado (telhado, laje, perfil) desta célula: o clique é recusado pelo comando. */
+  sobOTopo: boolean;
 }
 
 /**
@@ -172,7 +175,10 @@ export class CurtainOpeningTool extends ToolBase {
     if (!res) return null;
     const f = folgasDaRegiao(pr, wall, res, retanguloDaRegiao(res, i, j));
     // Nos dois modos conta o espaço livre entre as faces dos montantes (no ajuste de grade as linhas se afastam para a esquadria ter o tamanho do tipo).
-    return { cabe: tipo.width <= f.larguraLivre + TOL && tipo.height <= f.alturaLivre + TOL, larguraLivre: f.larguraLivre, minimo: folhaMinima(tipo) };
+    // Topo anexado: o menor topo sobre a célula (o ajuste de grade pode estreitar a região e ganhar um pouco; o comando decide de verdade no clique).
+    const peitoril = tipo.kind === 'window' ? Math.max(0, tipo.sill) : 0;
+    const sob = folgaSobOTopo(pr, wall, res, retanguloDaRegiao(res, i, j), f.z0 + peitoril + tipo.height);
+    return { cabe: tipo.width <= f.larguraLivre + TOL && tipo.height <= f.alturaLivre + TOL, larguraLivre: f.larguraLivre, minimo: folhaMinima(tipo), sobOTopo: sob !== null && sob.folga < -TOL };
   }
 
   /** Linha da barra de status para a célula: se cabe (ou precisa fundir) e o aviso de folha mínima quando a célula é estreita. */
@@ -181,6 +187,7 @@ export class CurtainOpeningTool extends ToolBase {
     if (tipo && embutirNaCortina(tipo)) return tDoModelo(this.uiLang(), 'md_ct_opening_pocket');
     const c = tipo ? this.caber(pr, wall, i, j, tipo) : null;
     if (!tipo || !c) return this.t('tl_msg_curtain_no_type');
+    if (c.sobOTopo) return tDoModelo(this.uiLang(), 'md_ct_opening_under_top');
     if (c.minimo > 0 && c.larguraLivre < c.minimo - TOL) {
       const u = unitsOf(pr, this.uiLang());
       return tDoModelo(this.uiLang(), 'md_ct_w_folha_minima', { i, j, medida: formatQuantity(u, 'length', c.larguraLivre), minimo: formatQuantity(u, 'length', c.minimo) });

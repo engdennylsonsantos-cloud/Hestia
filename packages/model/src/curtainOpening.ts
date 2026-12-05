@@ -10,6 +10,7 @@ import { openingTypeById } from './openingNominal.ts';
 import { resolverParede, type ParedeResolvida } from './curtainRemap.ts';
 import { mullionTypesOf } from './wallCurtain.ts';
 import { TOL_SOLDA } from './curtainGrade.ts';
+import { topoDaCortina, topoMinimoNoTrecho } from './curtainTop.ts';
 import { CURTAIN_LEAF_GAP, CURTAIN_MIN_LEAF, type OpeningCellOverride } from './wallCurtainTypes.ts';
 import type { OpeningType } from './types.ts';
 import type { ValidationIssue } from './validate.ts';
@@ -120,6 +121,24 @@ export function folhaMinima(tipo: OpeningType): number {
   return tipo.plan === 'sliding' || tipo.plan === 'pocket' || tipo.plan === 'garage' ? CURTAIN_MIN_LEAF.sliding : CURTAIN_MIN_LEAF.hinged;
 }
 
+/** Largura (m) do montante da borda de cima: a faixa que a esquadria deixa sob o topo da parede. */
+export function larguraBordaTopo(p: Project, w: Wall): number {
+  return 2 * meiaLargura(p, p.wallTypes[w.typeId]?.curtain?.mullions.borderTop);
+}
+
+/**
+ * Folga (m) da esquadria sob o topo real da parede (telhado, laje ou perfil superior): o menor topo sobre as faces laterais da
+ * região, menos o montante de cima, menos o topo do vão. Positiva ou zero = cabe; `null` = o topo é reto (nada a conferir além da
+ * altura da grade, que a região já considera). `topoVao` é a cota (m sobre a base da parede) do topo do vão.
+ */
+export function folgaSobOTopo(p: Project, w: Wall, res: ParedeResolvida, r: Retangulo, topoVao: number): { folga: number; limite: number } | null {
+  const topo = topoDaCortina(p, w);
+  if (!topo?.profile) return null;
+  const f = folgasDaRegiao(p, w, res, r);
+  const limite = topoMinimoNoTrecho(topo, res.H, f.s0 + f.meioEsq, f.s1 - f.meioDir);
+  return { folga: limite - larguraBordaTopo(p, w) - topoVao, limite };
+}
+
 /** Sobrescritas de esquadria da grade resolvida, com a célula canônica de cada uma. */
 function esquadriasDaParede(res: ParedeResolvida): Array<{ i: number; j: number; ov: OpeningCellOverride }> {
   const out: Array<{ i: number; j: number; ov: OpeningCellOverride }> = [];
@@ -175,6 +194,18 @@ export function curtainOpeningIssues(p: Project, lang: Lang = 'pt'): ValidationI
           severity: 'warning',
           code: 'cortina-porta-folha-minima',
           message: t(lang, 'md_ct_w_folha_minima', { i, j, medida: formatQuantity(u, 'length', f.larguraLivre), minimo: formatQuantity(u, 'length', minimo) }),
+          elementId: e.id,
+        });
+      }
+      // Topo anexado (telhado, laje, perfil): a esquadria que já não cabe sob o topo (o telhado baixou) sai cortada pelo kernel; avisa em vez de calar.
+      const peitoril = ov.sillInRegion ?? ov.sillOverride ?? (tipo.kind === 'window' ? Math.max(0, tipo.sill) : 0);
+      const topoVao = f.z0 + peitoril + tipo.height;
+      const sob = folgaSobOTopo(p, e, res, r, topoVao);
+      if (sob && sob.folga < -TOL_SOLDA) {
+        out.push({
+          severity: 'warning',
+          code: 'cortina-porta-sob-topo',
+          message: t(lang, 'md_ct_w_sob_topo', { i, j, limite: formatQuantity(u, 'length', sob.limite), topo: formatQuantity(u, 'length', topoVao + larguraBordaTopo(p, e)) }),
           elementId: e.id,
         });
       }

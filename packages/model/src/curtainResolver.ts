@@ -1,7 +1,8 @@
 // Resolvedor da parede cortina (decisão 0056, §4.3 e §4.4): grade final, sobrescritas remapeadas e órfãs. Nunca grava; a gravação
 // (normalizar, partir, ajustar) fica em curtainRemap.ts. Regras e decisões de implementação: ver o cabeçalho de curtainRemap.ts.
 
-import { wallHeight, wallLength } from './queries.ts';
+import { alturaDaCortina } from './curtainTop.ts';
+import { wallLength } from './queries.ts';
 import type { Id, Project, Wall } from './types.ts';
 import { isCurtainType } from './wallType.ts';
 import { CURTAIN_MIN_REMAINDER, type AddedGridLine, type CellOverride, type CellOverrideEntry, type CurtainInstance, type GridAxisSpec, type LineOverride, type LineRef, type OpeningCellOverride, type SegmentRef } from './wallCurtainTypes.ts';
@@ -124,7 +125,8 @@ export function resolverParede(p: Project, w: Wall): ParedeResolvida | null {
   const tipo = p.wallTypes[w.typeId];
   if (!isCurtainType(tipo)) return null;
   const L = wallLength(w);
-  const H = wallHeight(p, w);
+  // A altura da grade é a que o kernel recebe: com topo anexado (telhado, piso, laje) ou perfil, a máxima do topo real, não a do modelo.
+  const H = alturaDaCortina(p, w);
   if (!(L > 0) || !(H > 0)) return null;
   const c = tipo.curtain;
   const inst: CurtainInstance = w.curtain ?? {};

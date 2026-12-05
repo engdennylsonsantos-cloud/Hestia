@@ -174,3 +174,4 @@ export { ESPERADO_SOBRADO, ESPERADO_TERREO, sobradoRuim, terreoRuim } from './fi
 export { projetosDoCritico } from './fixtureCriticoLista.ts';
 export { ESPERADO_PREDIO, predioCritico } from './fixtureCriticoPredio.ts';
 export { ESPERADO_MOVEIS, moveisCritico } from './fixtureCriticoMoveis.ts';
+export { ESPERADO_ESCADAS, escadasCritico } from './fixtureCriticoEscadas.ts';

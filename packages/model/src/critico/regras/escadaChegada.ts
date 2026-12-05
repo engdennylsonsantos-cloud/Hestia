@@ -67,7 +67,12 @@ export function profundidadeLivre(pav: PavimentoAnalisavel, p: PontaEscada): num
   return menor;
 }
 
-const onde = (x: ExtremoEscada): string => (x.nome === 'pe' ? `No pé da escada (${x.pavimento.nome})` : `Na chegada da escada (${x.pavimento.nome})`);
+const ambDe = (pav: PavimentoAnalisavel, id: string | null): string => {
+  const a = id ? pav.ambientes.find((q) => q.id === id) : undefined;
+  return a ? `${nomeDe(a)}, ${pav.nome}` : pav.nome;
+};
+
+const onde = (x: ExtremoEscada): string => (x.nome === 'pe' ? `No pé da escada (${ambDe(x.pavimento, x.ambienteId)})` : `Na chegada da escada (${ambDe(x.pavimento, x.ambienteId)})`);
 
 export const ESCADA_PATAMAR: Regra = {
   id: 'vert.escada_patamar',
@@ -299,7 +304,7 @@ export const ESCADA_SEM_GUARDA: Regra = {
           problema(ESCADA_SEM_GUARDA, topo, {
             ambienteIds: e.ambienteTopoId ? [e.ambienteTopoId] : [],
             elementoIds: [e.id],
-            mensagem: `O vão da escada em ${topo.nome} não tem guarda-corpo ${g.esquerdo || g.direito ? 'nos dois lados' : 'cadastrado'}: há desnível livre junto ao furo da laje.`,
+            mensagem: `O vão da escada em ${ambDe(topo, e.ambienteTopoId)} não tem guarda-corpo ${g.esquerdo || g.direito ? 'nos dois lados' : 'cadastrado'}: há desnível livre junto ao furo da laje.`,
             sugestao: 'Cadastrar guarda-corpo nos dois lados da escada ou na borda do furo no pavimento de cima.',
           }),
         );

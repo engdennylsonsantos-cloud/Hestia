@@ -79,7 +79,7 @@ function pavimento(c: Command[], i: number, comDefeito: boolean): void {
       ambiente(id('rC'), nivel, `Cozinha ${num}`, ...M(5.3, 1.7)),
       ambiente(id('rB'), nivel, `Banho ${num}`, ...M(7.6, 1.7)),
       ambiente(id('rS'), nivel, `Sala de estar ${num}`, ...M(3.3, 4.95)),
-      ambiente(id('rE'), nivel, `Entrada da unidade ${num}`, ...M(7.6, 5.2)),
+      ambiente(id('rE'), nivel, `Entrada ${num}`, ...M(7.6, 5.2)),
     );
   });
 
@@ -87,7 +87,7 @@ function pavimento(c: Command[], i: number, comDefeito: boolean): void {
   if (i === 0) vao('porta', `${pre}-pRua`, 'ot_p160', `${pre}-S`, [10, 0]);
   else vao('janela', `${pre}-jHS`, 'ot_j120', `${pre}-S`, [10, 0]);
   vao('janela', `${pre}-jHN`, 'ot_j120', `${pre}-N`, [10, D]);
-  c.push(ambiente(`${pre}-hall`, nivel, `Hall comum ${i + 1}º pavimento`, 10, 2));
+  c.push(ambiente(`${pre}-hall`, nivel, `Hall comum`, 10, 2));
 
   // escada de 1,10 m no hall: 16 espelhos de 17,5 cm e piso de 28 cm
   if (i < N - 1) {

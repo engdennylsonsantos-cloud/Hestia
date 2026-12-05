@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildTemplate, PERFIL_COMPACTO, PERFIL_PADRAO } from '@hestia/model';
-import { analisarProjetoResolvido, ESPERADO_MOVEIS, ESPERADO_PREDIO, ESPERADO_SOBRADO, ESPERADO_TERREO, geometriaParaCritico, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from './index.ts';
+import { analisarProjetoResolvido, ESPERADO_ESCADAS, ESPERADO_MOVEIS, ESPERADO_PREDIO, ESPERADO_SOBRADO, ESPERADO_TERREO, escadasCritico, geometriaParaCritico, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from './index.ts';
 
 describe('crítico sobre projetos reais (motor + modelo)', () => {
   it('térreo ruim: acusa todos os problemas plantados, com o nível certo', () => {
@@ -69,5 +69,24 @@ describe('crítico sobre projetos reais (motor + modelo)', () => {
     expect(r.problemas.find((p) => p.regraId === 'mob.cama_casal_acesso')!.ambienteIds).toContain('M-rB');
     expect(r.problemas.find((p) => p.regraId === 'mob.mobiliabilidade_quarto')!.ambienteIds).toEqual(['M-rC']);
     expect(r.planta.pavimentos[0]!.moveis).toHaveLength(6);
+  });
+
+  it('escadas: a casa A (ruim), a C (pior) são acusadas nos dois extremos; a B (boa) passa em todas as regras de chegada e saída', () => {
+    const r = analisarProjetoResolvido(escadasCritico(), PERFIL_PADRAO);
+    const regras = new Set(r.problemas.map((p) => p.regraId));
+    for (const id of ESPERADO_ESCADAS) expect(regras.has(id), id).toBe(true);
+    const de = (id: string) => r.problemas.filter((p) => p.regraId === id);
+    const patamar = de('vert.escada_patamar');
+    expect(patamar.find((p) => p.elementoIds[0] === 'ES-A')).toMatchObject({ nivel: 'grave', pavimentoId: 'lv_0' });
+    expect(patamar.find((p) => p.elementoIds[0] === 'ES-C')).toMatchObject({ nivel: 'importante', pavimentoId: 'lv_0' });
+    expect(de('vert.porta_junto_escada')).toHaveLength(1);
+    expect(de('vert.porta_junto_escada')[0]!.elementoIds).toContain('AS-pQ1');
+    expect(de('vert.porta_frente_escada')[0]!.elementoIds).toContain('CS-dCl');
+    expect(de('vert.porta_arco_escada')[0]!.elementoIds).toContain('CS-dBa');
+    expect(de('vert.chegada_escada')[0]!.ambienteIds).toEqual(['CS-q']);
+    expect(de('vert.escada_sem_guarda').map((p) => p.elementoIds[0]).sort()).toEqual(['ES-A', 'ES-C']);
+    // a casa B não aparece em nenhuma regra de chegada e saída
+    const daB = r.problemas.filter((p) => (ESPERADO_ESCADAS as readonly string[]).includes(p.regraId) && [...p.elementoIds, ...p.ambienteIds].some((id) => id.startsWith('B') || id === 'ES-B'));
+    expect(daB).toEqual([]);
   });
 });

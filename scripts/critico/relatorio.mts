@@ -11,10 +11,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { analisarProjetoResolvido, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from '@hestia/engine';
+import { analisarProjetoResolvido, escadasCritico, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from '@hestia/engine';
 import {
   buildTemplate,
+  extremosDasEscadas,
   FAMILIAS,
+  patamarExigido,
+  profundidadeLivre,
+  retanguloPatamar,
   migrateProject,
   PERFIS_CRITICO,
   PERFIL_PADRAO,
@@ -33,12 +37,13 @@ const opt = (nome: string, padrao: string): string => args.find((a) => a.startsW
 const perfil = PERFIS_CRITICO.find((p) => p.id === opt('perfil', PERFIL_PADRAO.id)) ?? PERFIL_PADRAO;
 const saida = opt('saida', path.join(homedir(), 'hestia-tools', 'critico')).replace(/^~/, homedir());
 const alvos = args.filter((a) => !a.startsWith('--'));
-const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'moveis', 'house-premium', 'casa-disciplinas', 'predio-10'];
+const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'moveis', 'escadas', 'house-premium', 'casa-disciplinas', 'predio-10'];
 
 const NOMES: Record<string, string> = {
   'terreo-ruim': 'terreo-ruim',
   'sobrado-ruim': 'sobrado-ruim',
   moveis: 'moveis',
+  escadas: 'escadas',
   'predio-10': 'predio-10',
   'house-premium': 'casa-alto-padrao',
   'casa-disciplinas': 'casa-disciplinas',
@@ -48,6 +53,7 @@ const NOMES: Record<string, string> = {
 function carregar(alvo: string): { nome: string; projeto: Project } {
   if (alvo === 'terreo-ruim') return { nome: NOMES[alvo]!, projeto: terreoRuim() };
   if (alvo === 'sobrado-ruim') return { nome: NOMES[alvo]!, projeto: sobradoRuim() };
+  if (alvo === 'escadas') return { nome: NOMES[alvo]!, projeto: escadasCritico() };
   if (alvo === 'moveis') return { nome: NOMES[alvo]!, projeto: moveisCritico() };
   if (alvo === 'predio-10') return { nome: NOMES[alvo]!, projeto: predioCritico() };
   let projeto: Project;
@@ -140,6 +146,18 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
     const cx = (e.caixa.minX + e.caixa.maxX) / 2;
     const cy = (e.caixa.minY + e.caixa.maxY) / 2;
     el.push(`<text x="${f(X(cx))}" y="${f(Y(cy))}" font-size="10" text-anchor="middle" fill="#444">${e.tipo === 'rampa' ? 'rampa' : 'sobe'} ${(e.espelho * 100).toFixed(1)}/${(e.piso * 100).toFixed(1)}</text>`);
+  }
+  // patamares de pé e de chegada de cada escada neste pavimento: verde = livre, vermelho = com problema
+  const comPatamar = new Set(meus.filter((p) => p.regraId === 'vert.escada_patamar').map((p) => p.elementoIds[0]));
+  for (const x of extremosDasEscadas(planta).filter((q) => q.pavimento.id === pv.id)) {
+    const exigido = patamarExigido(x.escada, perfil);
+    const livre = profundidadeLivre(pv, x.ponta);
+    const ruim = comPatamar.has(x.escada.id) && livre < exigido - 0.02;
+    const cor = ruim ? '#c0392b' : '#2e8b57';
+    const r = retanguloPatamar(x.ponta, x.escada.largura, exigido);
+    el.push(`<path d="${anel(r)}" fill="${cor}" fill-opacity="0.18" stroke="${cor}" stroke-width="1.4" stroke-dasharray="5 3"/>`);
+    const c = { x: (r[0].x + r[2].x) / 2, y: (r[0].y + r[2].y) / 2 };
+    el.push(`<text x="${f(X(c.x))}" y="${f(Y(c.y) + 3)}" font-size="9.5" text-anchor="middle" fill="${cor}" font-weight="700">patamar ${livre.toFixed(2)}/${exigido.toFixed(2)} m</text>`);
   }
   // paredes
   for (const w of pv.paredes) {

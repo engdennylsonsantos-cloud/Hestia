@@ -1,4 +1,5 @@
 import { buildTemplate, type Project } from '@hestia/model';
+import { escadasCritico } from './fixtureCriticoEscadas.ts';
 import { moveisCritico } from './fixtureCriticoMoveis.ts';
 import { predioCritico } from './fixtureCriticoPredio.ts';
 import { sobradoRuim, terreoRuim } from './fixtureCriticoRuim.ts';
@@ -9,6 +10,7 @@ export function projetosDoCritico(): Array<{ nome: string; projeto: () => Projec
     { nome: 'terreo-ruim', projeto: terreoRuim },
     { nome: 'sobrado-ruim', projeto: sobradoRuim },
     { nome: 'moveis', projeto: moveisCritico },
+    { nome: 'escadas', projeto: escadasCritico },
     { nome: 'casa-alto-padrao', projeto: () => buildTemplate('house-premium') },
     { nome: 'casa-disciplinas', projeto: () => buildTemplate('casa-disciplinas') },
     { nome: 'predio-10', projeto: predioCritico },

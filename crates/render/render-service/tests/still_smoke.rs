@@ -149,7 +149,7 @@ fn still_1920x1080_gera_png_real_com_hash_e_sem_pixels_no_done() {
     assert!(
         phases
             .iter()
-            .all(|phase| matches!(*phase, "preparing" | "rendering" | "encoding" | "writing" | "done")),
+            .all(|phase| matches!(*phase, "preparing" | "rendering" | "denoising" | "encoding" | "writing" | "done")),
         "fase fora do enum: {phases:?}"
     );
     assert_eq!(state.revision(), applied_revision);

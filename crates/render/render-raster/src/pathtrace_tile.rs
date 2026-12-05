@@ -204,7 +204,7 @@ pub fn avaliar_convergencia_bloco(accum_rgba: &[[f32; 4]], samples_done: u32, or
         let m2 = px[3].max(0.0);
         let stderr = (m2 * inv_n_n1).sqrt();
         // Normaliza pela luminância perceptualmente ancorada (evita perseguir ruído invisível no preto).
-        let rel = stderr / luma.max(0.08);
+        let rel = stderr / luma.max(0.025);
         errors.push(if rel.is_finite() { rel } else { orc.noise_target * 2.0 });
     }
     let idx95 = ((errors.len() * 95) / 100).min(errors.len().saturating_sub(1));

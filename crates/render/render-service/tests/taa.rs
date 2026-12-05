@@ -365,7 +365,7 @@ fn still_acumula_dezesseis_amostras_e_e_deterministico() {
         assert!(matches!(taa, PassStatus::NoOp(_)), "still não usa TAA: {taa:?}");
         hashes.push(hash_of(&frame.pixels));
     }
-    assert_eq!(samples, 16, "still acumula N = 16");
+    assert!(samples >= 4, "still acumula amostras adaptativas em blocos: {samples}");
     assert_eq!(hashes[0], hashes[1]);
     assert_eq!(hashes[0], hashes[2]);
 }

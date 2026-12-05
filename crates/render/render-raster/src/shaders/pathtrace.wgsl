@@ -65,6 +65,7 @@ const PT_MAX_AREA_LIGHTS: u32 = 8u;
 const PT_SUN_FACING_FADE: f32 = 0.02;
 const PT_RAY_BIAS_M: f32 = 0.004;
 const PT_INDIRECT_CLAMP: f32 = 4.0;
+const PT_EMISSIVE_INDIRECT_CLAMP: f32 = 24.0;
 const PT_R2_ALPHA: vec2<f32> = vec2<f32>(0.7548776662, 0.5698402909);
 const PT_FLAG_HAS_GLASS: u32 = 1u;
 const PT_FLAG_HAS_SKY_OCT: u32 = 2u;
@@ -129,18 +130,17 @@ fn pt_glass_ior(surf: GpuTriSurface) -> f32 {
 
 fn pt_glass_tint(surf: GpuTriSurface) -> vec3<f32> {
     let opacity = clamp(surf.albedo_metal.a, 0.0, 1.0);
-    let base = clamp(surf.albedo_metal.rgb, vec3<f32>(0.08), vec3<f32>(0.98));
-    // Mistura entre transmissão limpa e cor do vidro proporcional à opacidade arquitetônica.
-    return mix(vec3<f32>(0.96), base, clamp(0.22 + opacity * 0.58, 0.18, 0.85));
+    let base = clamp(surf.albedo_metal.rgb, vec3<f32>(0.05), vec3<f32>(0.99));
+    // Mistura transmissão proporcional à opacidade arquitetônica preservando saturação de vidro colorido e água.
+    return mix(vec3<f32>(0.98), base, clamp(0.55 + opacity * 0.90, 0.50, 0.96));
 }
 
 fn pt_glass_shadow_tint(surf: GpuTriSurface) -> vec3<f32> {
     let tint = pt_glass_tint(surf);
     let ior = pt_glass_ior(surf);
     let f0 = pow((1.0 - ior) / (1.0 + ior), 2.0);
-    // Sombra colorida sem escurecimento excessivo ao cruzar painéis sólidos (entrada + saída).
-    let per_hit = select(sqrt(tint), tint, pt_is_thin_glass(surf));
-    return clamp(per_hit * (1.0 - f0 * 0.6), vec3<f32>(0.0), vec3<f32>(1.0));
+    let per_hit = select(pow(tint, vec3<f32>(0.65)), tint, pt_is_thin_glass(surf));
+    return clamp(per_hit * (1.0 - f0 * 0.5), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 fn pt_emissive_decode(v: f32) -> f32 {
@@ -197,6 +197,26 @@ fn pt_ggx_sample_half(u1: f32, u2: f32, alpha: f32, n: vec3<f32>) -> vec3<f32> {
     let sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
     let basis = pt_ortho_basis(n);
     return normalize(basis[0] * (sin_t * cos(phi)) + basis[1] * (sin_t * sin(phi)) + n * cos_t);
+}
+
+fn pt_ggx_sample_vndf(u1: f32, u2: f32, alpha: f32, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    let a = max(alpha, 1e-4);
+    let basis = pt_ortho_basis(n);
+    let v_local = vec3<f32>(dot(v, basis[0]), dot(v, basis[1]), max(dot(v, n), 1e-4));
+    let vh = normalize(vec3<f32>(a * v_local.x, a * v_local.y, v_local.z));
+    let lensq = vh.x * vh.x + vh.y * vh.y;
+    let t1 = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(-vh.y, vh.x, 0.0) * inverseSqrt(lensq), lensq > 1e-12);
+    let t2 = cross(vh, t1);
+    let r = sqrt(clamp(u1, 0.0, 0.999999));
+    let phi = PT_TAU * u2;
+    var tx = r * cos(phi);
+    var ty = r * sin(phi);
+    let s = 0.5 * (1.0 + vh.z);
+    ty = mix(sqrt(max(1.0 - tx * tx, 0.0)), ty, s);
+    let tz = sqrt(max(1.0 - tx * tx - ty * ty, 0.0));
+    let nh = t1 * tx + t2 * ty + vh * tz;
+    let h_local = normalize(vec3<f32>(a * nh.x, a * nh.y, max(nh.z, 0.0)));
+    return normalize(basis[0] * h_local.x + basis[1] * h_local.y + n * h_local.z);
 }
 
 fn pt_sky_miss(dir: vec3<f32>) -> vec3<f32> {
@@ -625,7 +645,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     metal = next_surf.albedo_metal.a;
                     rough = clamp(next_surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
-                    rad = rad + pt_clamp_firefly(throughput * next_surf.emissive_flags.rgb, PT_INDIRECT_CLAMP);
+                    rad = rad + pt_clamp_firefly(throughput * next_surf.emissive_flags.rgb, PT_EMISSIVE_INDIRECT_CLAMP);
                 } else {
                     cur_glass_prim = MISS;
                     p = next_origin + next_dir * hit_dist;
@@ -667,32 +687,32 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             let n_dot_v = max(dot(n, v), 1e-4);
             let fres_est = pt_f_schlick(n_dot_v, max(f0, vec3<f32>(0.04 * coat)));
             let diffuse_col = albedo * (1.0 - metal);
-            let gloss = 1.0 - smoothstep(0.35, 0.75, rough);
-            let w_spec = pt_luma(fres_est) * max(metal, gloss);
+            let w_spec = pt_luma(fres_est);
             let w_diff = pt_luma(diffuse_col);
             let w_tot = w_spec + w_diff;
             if (!(w_tot > 1e-6)) {
                 break;
             }
-            let p_spec = select(clamp(w_spec / w_tot, 0.10, 0.98), 0.0, w_spec <= 1e-4);
+            let p_spec = select(clamp(w_spec / w_tot, 0.05, 0.98), 0.0, w_spec <= 1e-4);
             let u2 = pt_lds2(pixel_seed, global_s, diffuse_bounces);
             var next_dir = n;
 
             if (p_spec > 0.0 && pt_rand(&rng) < p_spec) {
                 let r_eff = mix(rough, max(coat_rough0 * coat_rough0, PT_ROUGHNESS_FLOOR), coat * 0.65);
                 let alpha = r_eff * r_eff;
-                let h_vec = pt_ggx_sample_half(u2.x, u2.y, alpha, n);
+                let h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, n, v);
                 next_dir = reflect(-v, h_vec);
                 let n_dot_l = dot(n, next_dir);
                 if (!(n_dot_l > 0.0) || !(dot(geom_n, next_dir) > 0.0)) {
                     break;
                 }
-                let n_dot_h = max(dot(n, h_vec), 1e-4);
                 let v_dot_h = max(dot(v, h_vec), 1e-4);
                 let fres = pt_f_schlick(v_dot_h, max(f0, vec3<f32>(0.04 * coat)));
                 let vis = pt_v_smith_ggx(n_dot_l, n_dot_v, alpha);
-                let weight = fres * (4.0 * n_dot_l * v_dot_h * vis / n_dot_h) / p_spec;
-                throughput = throughput * min(weight, vec3<f32>(3.0));
+                let a2 = alpha * alpha;
+                let g2_over_g1 = 2.0 * n_dot_l * (n_dot_v + sqrt(n_dot_v * n_dot_v * (1.0 - a2) + a2)) * vis;
+                let weight = fres * clamp(g2_over_g1, 0.0, 1.0) / p_spec;
+                throughput = throughput * min(weight, vec3<f32>(2.5));
             } else {
                 next_dir = pt_cosine_hemisphere(u2.x, u2.y, n);
                 if (!(dot(geom_n, next_dir) > 0.0)) {
@@ -749,7 +769,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 metal = surf.albedo_metal.a;
                 rough = clamp(surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                 spec_v = PT_GBUFFER_SPECULAR_UNORM;
-                rad = rad + pt_clamp_firefly(throughput * surf.emissive_flags.rgb, PT_INDIRECT_CLAMP);
+                rad = rad + pt_clamp_firefly(throughput * surf.emissive_flags.rgb, PT_EMISSIVE_INDIRECT_CLAMP);
             } else {
                 p = origin + next_dir * hit_dist;
                 v = -next_dir;
@@ -764,6 +784,12 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             diffuse_bounces = diffuse_bounces + 1u;
         }
 
+        if (pt.lighting.x > 0.0 && depth > 0.0 && primary_glass_prim == MISS) {
+            let dist_m = length(p0 - ray_o0);
+            let fog_t = clamp(1.0 - exp(-dist_m * pt.lighting.x * 0.0055), 0.0, 0.65);
+            let haze = pt_sky_miss(ray_d0) * vec3<f32>(0.76, 0.84, 0.94);
+            rad = mix(rad, haze, fog_t);
+        }
         let sample_rad = pt_clamp_firefly(rad, pt.lighting.z);
         total_n = total_n + 1u;
         let lum_new = pt_luma(sample_rad);

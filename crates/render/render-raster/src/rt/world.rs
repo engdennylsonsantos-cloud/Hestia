@@ -136,6 +136,13 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
             gpu.color[2] = linear[2];
         }
     }
+    // Materiais com textura de cor geralmente usam tint `#ffffff`: reduz o albedo médio de rebote no BVH
+    // para evitar que paredes/pisos texturizados espelhem 100 % da luz nos rebotes secundários.
+    if mat.textures.iter().any(|t| t.slot == render_core::scene::TextureSlot::Color) {
+        for c in &mut gpu.color[..3] {
+            *c *= 0.28;
+        }
+    }
     let e_scale = gpu.emissive[3];
     GpuTriSurface {
         albedo_metal: [gpu.color[0], gpu.color[1], gpu.color[2], gpu.params[1]],

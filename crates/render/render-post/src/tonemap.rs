@@ -312,10 +312,15 @@ impl TonemapPass {
 
     /// Executa o nó `tonemap`: HDR → `ldr.linear` (sRGB 8-bit com dither desde a W36).
     pub fn render(&self, encoder: &mut wgpu::CommandEncoder, targets: &FrameTargets, uniform: &wgpu::BindGroup, texture: &wgpu::BindGroup) {
+        self.render_to_view(encoder, &targets.ldr.view, uniform, texture);
+    }
+
+    /// Executa o nó `tonemap` diretamente para uma `TextureView` RGBA8 sRGB arbitrária (usado na captura final em alta resolução).
+    pub fn render_to_view(&self, encoder: &mut wgpu::CommandEncoder, dst_view: &wgpu::TextureView, uniform: &wgpu::BindGroup, texture: &wgpu::BindGroup) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("tonemap"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &targets.ldr.view,
+                view: dst_view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {

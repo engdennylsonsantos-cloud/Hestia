@@ -19,11 +19,11 @@ use render_protocol::render::{Backend, CapturePreset, JobDoneMsg, OutputFile, St
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Phase, RenderSettings, StillRequest};
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
+use crate::captura_blocos::{coarse_dimensions, PendingTiledOidn, TiledCaptureOptions};
 use crate::frame_graph::{CaptureAccumulation, CapturePrepStage, Frame, FrameError, FrameGraph};
 use crate::job::output::{write_png_atomic_bytes, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
-use crate::job::{CancelToken, LiveFrame, LiveOutput, StillError, StopToken};
-use crate::preview::header::Geometry;
+use crate::job::{CancelToken, LiveOutput, StillError, StopToken};
 
 /// Alvo de amostras da captura (W35a).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +209,8 @@ pub struct GpuStillRenderer {
     state: Option<CaptureAccumulation>,
     /// EV congelado da última captura para a fase final `denoising`.
     last_frozen_ev: Option<f32>,
+    /// Buffers HDR lineares + guias acumulados na captura em blocos aguardando a Pass 2 de OIDN global.
+    pending_oidn: Option<PendingTiledOidn>,
 }
 
 impl std::fmt::Debug for GpuStillRenderer {
@@ -250,6 +252,7 @@ impl GpuStillRenderer {
             graph: None,
             state: None,
             last_frozen_ev: None,
+            pending_oidn: None,
         }
     }
 
@@ -275,6 +278,7 @@ impl GpuStillRenderer {
             graph: None,
             state: None,
             last_frozen_ev: None,
+            pending_oidn: None,
         }
     }
 
@@ -336,30 +340,23 @@ impl StillRenderer for GpuStillRenderer {
             stage: CapturePrepStage::Pipelines,
             progress: 0.0,
         });
-        // Grafo: o emprestado do repouso (quente) > o pré-aquecido (W75) > um novo.
+        let (coarse_w, coarse_h) = coarse_dimensions(width, height);
+        // Nunca redimensiona o grafo para 4K: Pass 0 usa resolução `<= 960×540` e Pass 1 roda em blocos 64×64.
         let mut graph = match self.handoff_graph.take().or_else(|| self.warm_graph.take()) {
             Some(mut graph) => {
-                // O grafo quente tem o tamanho da prévia; o still usa o do pedido.
-                if graph.dimensions() != (width, height) {
-                    graph.resize(width, height);
+                if graph.dimensions() != (coarse_w, coarse_h) {
+                    graph.resize(coarse_w, coarse_h);
                 }
                 graph
             }
-            None => FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?,
+            None => FrameGraph::new(coarse_w, coarse_h).map_err(|error| StillError::from_gpu(error.to_string()))?,
         };
         if control.deadline_at.is_some_and(|at| Instant::now() >= at) {
             self.graph = Some(graph);
             return Err(StillError::Timeout);
         }
-        // Semente do repouso: só vale na resolução exata do pedido e fora do path tracing (que
-        // acumula linearmente na GPU). O repouso já invalida a semente se câmera/cena/settings mudaram.
-        self.seed = if settings.quality.pathtrace_enabled() {
-            None
-        } else {
-            self.seed
-                .take()
-                .filter(|s| s.width == width && s.height == height && s.samples > 0 && s.pixels.len() == (width as usize) * (height as usize) * 4)
-        };
+        self.seed = None;
+        self.pending_oidn = None;
         // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
         let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
         graph.set_capture_cloud_snapshot(snapshot);
@@ -409,63 +406,45 @@ impl StillRenderer for GpuStillRenderer {
             self.prepare_capture(width, height, scene, camera, settings, control)?;
         }
         let mut graph = self.graph.take().ok_or_else(|| StillError::Internal("grafo da captura ausente".to_owned()))?;
-        let mut state = self
+        let state = self
             .state
             .take()
             .ok_or_else(|| StillError::Internal("acumulação da captura ausente".to_owned()))?;
-        let geometry = Geometry::preview_1080p();
-        let mut last_preview: Option<Instant> = None;
-        let live = control.live;
-        let on_sample = &mut *control.on_sample;
-        let acc_opts = AccumulateOptions {
-            target: control.target,
-            cancel,
-            stop: control.stop,
-            deadline_at: control.deadline_at,
-            seed: self.seed.as_ref(),
-            progressive_latest: settings.quality.pathtrace_enabled(),
-        };
-
-        let frame = accumulate_capture_with_options(
-            acc_opts,
-            |_index| {
-                graph
-                    .capture_sample_with_deadline(scene, camera, settings, &mut state, &|| cancel.is_cancelled(), control.deadline_at)
-                    .map_err(map_frame_error)
-            },
-            |accumulated, tick| {
-                let due = last_preview.is_none_or(|at| at.elapsed() >= Duration::from_millis(CAPTURE_PREVIEW_INTERVAL_MS));
-                if due {
-                    let pixels = accumulated.downsample(geometry.width, geometry.height);
-                    live.store(LiveFrame {
-                        width: geometry.width,
-                        height: geometry.height,
-                        pixels,
-                    });
-                    last_preview = Some(Instant::now());
-                }
-                on_sample(tick);
-                Ok(())
-            },
-        );
-        // O grafo volta ao renderer (um novo `render` reusa os pipelines); a acumulação não.
         self.last_frozen_ev = state.frozen_ev();
-        self.state = None;
-        let frame = match frame {
-            Ok(frame) => frame,
-            Err(err) => {
-                graph.clear_still_hdr_accum();
-                self.graph = Some(graph);
-                return Err(err);
-            }
+        let explicit_samples = match control.target {
+            CaptureTarget::Fixed(n) if n != CAPTURE_JITTER_SAMPLES => Some(n),
+            _ => None,
         };
+        let on_sample = &mut *control.on_sample;
+        let run_final_oidn = !self.will_denoise_capture(settings);
+        let tiled = {
+            let mut progress_cb = |done: u32, total: u32| {
+                on_sample(CaptureTick {
+                    samples_done: done,
+                    samples_total: Some(total),
+                });
+            };
+            let mut opts = TiledCaptureOptions {
+                target_w: width,
+                target_h: height,
+                explicit_samples,
+                live: Some(control.live),
+                cancel: &|| cancel.is_cancelled(),
+                stop: &|| control.stop.is_stopped(),
+                deadline_at: control.deadline_at,
+                on_progress: &mut progress_cb,
+                run_final_oidn,
+            };
+            graph.run_tiled_capture(scene, camera, settings, &mut opts)
+        };
+        self.graph = Some(graph);
+        let result = tiled.map_err(map_frame_error)?;
         if cancel.is_cancelled() {
-            graph.clear_still_hdr_accum();
-            self.graph = Some(graph);
+            self.pending_oidn = None;
             return Err(StillError::Cancelled);
         }
-        self.graph = Some(graph);
-        Ok(frame)
+        self.pending_oidn = result.pending_oidn;
+        Ok(result.frame)
     }
 
     fn will_denoise_capture(&self, settings: &CoreSettings) -> bool {
@@ -473,44 +452,52 @@ impl StillRenderer for GpuStillRenderer {
     }
 
     fn denoise_capture(&mut self, settings: &CoreSettings, frame: &mut Frame, cancel: &CancelToken, deadline_at: Option<Instant>) -> Result<bool, StillError> {
-        if !self.will_denoise_capture(settings) {
+        let Some(mut pending) = self.pending_oidn.take() else {
             if let Some(graph) = self.graph.as_mut() {
                 graph.clear_still_hdr_accum();
             }
             return Ok(false);
-        }
+        };
         if cancel.is_cancelled() {
-            if let Some(graph) = self.graph.as_mut() {
-                graph.clear_still_hdr_accum();
-            }
             return Err(StillError::Cancelled);
         }
         if deadline_at.is_some_and(|at| Instant::now() >= at) {
-            if let Some(graph) = self.graph.as_mut() {
-                graph.clear_still_hdr_accum();
-            }
             return Err(StillError::Timeout);
         }
         let mut graph = self.graph.take().ok_or_else(|| StillError::Internal("grafo da captura ausente".to_owned()))?;
         let oidn_started = Instant::now();
-        let res = graph.finalize_still_with_ai_denoise(settings, self.last_frozen_ev);
+        let mut ran_oidn = false;
+        if self.will_denoise_capture(settings) {
+            if let Ok(mut session) = render_post::oidn::OidnSession::open(None) {
+                if session.denoise_hdr(&mut pending.buffers).is_ok() {
+                    ran_oidn = true;
+                }
+            }
+        }
+        let pixels = graph
+            .tonemap_hdr_rgb32_lightweight(
+                pending.width,
+                pending.height,
+                &pending.buffers.color_rgb,
+                settings,
+                pending.frozen_ev.or(self.last_frozen_ev),
+                pending.awb_bytes.as_ref(),
+            )
+            .map_err(map_frame_error);
         graph.clear_still_hdr_accum();
         self.graph = Some(graph);
+        let pixels = pixels?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
         if deadline_at.is_some_and(|at| Instant::now() >= at) {
             return Err(StillError::Timeout);
         }
-        match res {
-            Ok(Some(denoised)) => {
-                frame.pixels = denoised;
-                frame.stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
-                Ok(true)
-            }
-            Ok(None) => Ok(false),
-            Err(err) => Err(map_frame_error(err)),
+        frame.pixels = pixels;
+        if ran_oidn {
+            frame.stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
         }
+        Ok(ran_oidn)
     }
 }
 

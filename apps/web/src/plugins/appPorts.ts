@@ -4,6 +4,8 @@ import { editor } from '../editor/controller.ts';
 import { aplicarCamera3DAoVivo, camera3DAtual, lerCena3D, prepararCena3D } from '../editor/vista3dAoVivo.ts';
 import { safeGet, safeSet } from '../editor/storage.ts';
 import { appDataPort, appModelPort } from './appModelPort.ts';
+import { appActionDeps } from './appActionPorts.ts';
+import { createActionPort, createCapturePort, createSessionPort } from './actionPorts.ts';
 import { fromSceneCamera, toSceneCamera } from './cameraConvert.ts';
 import { buildSceneContent } from './sceneExport.ts';
 import { aoCarregarCatalogo, baseAtual, carregarCatalogo, catalogoEmCache, PREFIXO_CATALOGO } from '../editor/texturasOnline.ts';
@@ -76,7 +78,13 @@ const overridesPort: OverridesPort = {
   },
 };
 
-export const hostPorts: HostPorts = { scene: scenePort, camera: cameraPort, overrides: overridesPort, model: appModelPort, data: appDataPort }; // SUPLEMENTOS:
+export const hostPorts: HostPorts = {
+  scene: scenePort, camera: cameraPort, overrides: overridesPort, model: appModelPort, data: appDataPort, // SUPLEMENTOS:
+  // ADR 0060: ações, sessões e captura, prontas para o protocolo externo (o 1.1 ainda não as transporta).
+  actions: createActionPort(appActionDeps.actions),
+  session: createSessionPort(appActionDeps.sessions),
+  capture: createCapturePort(appActionDeps.capture),
+};
 
 /** Entrada embutida do renderizador arquitetônico independente: endereço padrão, desabilitado até o usuário habilitar. */
 export const RENDERER_ENTRY: PluginEntry = {

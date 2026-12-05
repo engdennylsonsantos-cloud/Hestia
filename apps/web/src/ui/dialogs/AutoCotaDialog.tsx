@@ -12,6 +12,7 @@ import {
 import { useT } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
+import { applyAutoDimensions } from '../ribbon/actions/annotate.ts';
 import { Check, NumField, Row } from '../fields.tsx';
 import { Dialog } from './Dialog.tsx';
 
@@ -43,7 +44,9 @@ export function AutoCotaDialog(): ReactElement {
       offset,
       espacamento,
     };
-    editor.cotasAutomaticasDaPlanta(opts);
+    void applyAutoDimensions(opts).catch((e: unknown) => {
+      useUi.setState({ status: e instanceof Error ? e.message : { key: 'shr_status_op_rejected' } });
+    });
     close();
   };
   return (

@@ -17,7 +17,9 @@ import {
   type WorkerLike,
 } from '@hestia/plugin-api';
 import type { ZipEntryData } from '@hestia/io';
+import type { ActionDef } from '@hestia/action-api';
 import type { PluginInfo } from './appModelPort.ts';
+import { contributedActionDefs, scriptActionPorts, type PluginActionDeps } from './actionPorts.ts'; // ADR 0060
 import { BatchPreview, type BatchOutcome } from './batchPreview.ts'; // SUPLEMENTOS (fase I)
 import { IoBridge, type IoOutcome } from './ioBridge.ts';
 import { Installer, type InstallResult, type PackageStore } from './installer.ts';
@@ -75,6 +77,10 @@ export interface SupplementRuntimeOptions {
   /** Portas da fase C (modelo e dados do suplemento). */
   model: ModelPort;
   data: PluginDataPort;
+  /** ADR 0060: portas de ação, sessão e captura do script (`ctx.actions/session/capture`). Ausente = sem elas. */
+  actionDeps?: PluginActionDeps;
+  /** ADR 0060: publica as ações contribuídas no catálogo do host. Ausente = só as contribuições de interface. */
+  registerActions?: (defs: readonly ActionDef[]) => () => void;
   log?: PluginLog;
   /** Liga o resolvedor de nome e `dataSchema` das portas (padrão do app: `setPluginInfoResolver`). */
   setInfoResolver?: (fn: (pluginId: string) => PluginInfo) => void;
@@ -153,11 +159,23 @@ export class SupplementRuntime {
       store: o.store,
       log: this.log,
       createWorker: o.createWorker,
-      contributions: registrySink(o.registry, (id, info) => {
-        if (info) this.infos.set(id, info);
-        else this.infos.delete(id);
-      }),
-      ports: scriptPortsFactory(o.model, o.data),
+      contributions: registrySink(
+        o.registry,
+        (id, info) => {
+          if (info) this.infos.set(id, info);
+          else this.infos.delete(id);
+        },
+        // ADR 0060: `<pluginId>:<id>` entra no catálogo do host; o `run` chama o handler pelo carregador (nunca aplica).
+        (id, actions) => {
+          const registrar = o.registerActions;
+          if (!registrar) return () => undefined;
+          return registrar(contributedActionDefs(id, actions, (handler, params) => this.loader.call(id, handler, [params])));
+        },
+      ),
+      ports: (id, grants) => {
+        const base = scriptPortsFactory(o.model, o.data)(id, grants);
+        return o.actionDeps ? { ...base, ...scriptActionPorts(o.actionDeps, id, grants) } : base;
+      },
       ...(o.defer ? { defer: o.defer } : {}),
       onChange: (id, state, detail) => this.onState(id, state, detail),
     });

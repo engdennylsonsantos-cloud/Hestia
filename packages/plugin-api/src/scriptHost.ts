@@ -9,7 +9,7 @@
  * (registro/ModelPort); o host só confere a permissão e os limites de lote antes de repassar.
  */
 import { approxBytes, FAILURE_WINDOW_MS, MAX_BATCH_BYTES, MAX_FAILURES_IN_WINDOW, type ScriptLimits } from './limits.ts';
-import { CAPABILITY_REQUIRES_V2, CAP_MODEL_READ, CAP_MODEL_WRITE, CAP_PLUGINDATA, type CapabilityV2 } from './permissions.ts';
+import { CAPABILITY_REQUIRES_V2, CAP_MODEL_READ, CAP_MODEL_WRITE, CAP_PLUGINDATA, CAP_SESSION_OWN, CAP_VIEW_CAPTURE, type CapabilityV2 } from './permissions.ts';
 import type { HostToWorker, PortMethod, WorkerToHost } from './workerRuntime.ts';
 
 const MIB = 1024 * 1024;
@@ -34,6 +34,18 @@ export interface ScriptPorts {
   dataGet?: (key: string) => unknown | Promise<unknown>;
   dataSet?: (key: string, value: unknown) => void | Promise<void>;
   dataDelete?: (key: string) => void | Promise<void>;
+  // AÇÕES COMO CAPACIDADE (ADR 0060): catálogo, sessões próprias e captura. As portas do app já conferem grupo,
+  // posse da sessão e profundidade; o host confere a permissão da porta e os limites de mensagem.
+  actionsList?: () => unknown | Promise<unknown>;
+  actionsDescribe?: (id: string) => unknown | Promise<unknown>;
+  actionsRun?: (id: string, params: unknown) => unknown | Promise<unknown>;
+  sessionOpen?: (options: unknown) => unknown | Promise<unknown>;
+  sessionClose?: (id?: string | null) => unknown | Promise<unknown>;
+  sessionList?: () => unknown | Promise<unknown>;
+  sessionInfo?: (id: string) => unknown | Promise<unknown>;
+  sessionCursor?: (id: string, patch?: unknown) => unknown | Promise<unknown>;
+  sessionSelection?: (id: string, ids?: unknown) => unknown | Promise<unknown>;
+  capture?: (request: unknown) => unknown | Promise<unknown>;
 }
 
 export type ScriptErrorCode = 'timeout' | 'memory' | 'script_error' | 'load_failed' | 'failed' | 'stopped' | 'worker_error';
@@ -75,6 +87,17 @@ const PORT_PERMISSION: Record<PortMethod, CapabilityV2> = {
   'data.get': CAP_PLUGINDATA,
   'data.set': CAP_PLUGINDATA,
   'data.delete': CAP_PLUGINDATA,
+  // Ações: descobrir/executar é ler o modelo; a porta confere o GRUPO da ação a cada `run` (ADR 0060).
+  'actions.list': CAP_MODEL_READ,
+  'actions.describe': CAP_MODEL_READ,
+  'actions.run': CAP_MODEL_READ,
+  'session.open': CAP_SESSION_OWN,
+  'session.close': CAP_SESSION_OWN,
+  'session.list': CAP_SESSION_OWN,
+  'session.info': CAP_SESSION_OWN,
+  'session.cursor': CAP_SESSION_OWN,
+  'session.selection': CAP_SESSION_OWN,
+  capture: CAP_VIEW_CAPTURE,
 };
 
 interface Active {
@@ -284,6 +307,27 @@ export class ScriptHost {
         return p.dataSet ? await p.dataSet(String(a[0]), a[1]) : unavailable();
       case 'data.delete':
         return p.dataDelete ? await p.dataDelete(String(a[0])) : unavailable();
+      // AÇÕES COMO CAPACIDADE (ADR 0060): o host só repassa; o portão fino (grupo, posse, profundidade) é da porta.
+      case 'actions.list':
+        return p.actionsList ? await p.actionsList() : unavailable();
+      case 'actions.describe':
+        return p.actionsDescribe ? await p.actionsDescribe(String(a[0]).slice(0, 200)) : unavailable();
+      case 'actions.run':
+        return p.actionsRun ? await p.actionsRun(String(a[0]).slice(0, 200), a[1] ?? {}) : unavailable();
+      case 'session.open':
+        return p.sessionOpen ? await p.sessionOpen(a[0]) : unavailable();
+      case 'session.close':
+        return p.sessionClose ? await p.sessionClose(a[0] === null || a[0] === undefined ? null : String(a[0])) : unavailable();
+      case 'session.list':
+        return p.sessionList ? await p.sessionList() : unavailable();
+      case 'session.info':
+        return p.sessionInfo ? await p.sessionInfo(String(a[0]).slice(0, 64)) : unavailable();
+      case 'session.cursor':
+        return p.sessionCursor ? await p.sessionCursor(String(a[0]).slice(0, 64), a[1] ?? null) : unavailable();
+      case 'session.selection':
+        return p.sessionSelection ? await p.sessionSelection(String(a[0]).slice(0, 64), a[1] ?? null) : unavailable();
+      case 'capture':
+        return p.capture ? await p.capture(a[0]) : unavailable();
       default:
         return unavailable();
     }

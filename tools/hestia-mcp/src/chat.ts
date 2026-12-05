@@ -1,0 +1,346 @@
+/**
+ * Chat nativo do Hestia no bridge (fase 2, docs/ia/PLANO.md).
+ *
+ * O app guarda a conversa e desenha o painel; o bridge é o único que fala com o provedor (rede/chave). A URL base e
+ * o modelo vêm do painel (`chat.configure`, em memória) ou, como padrão de boot, do ambiente do processo Node. A
+ * chave nunca é devolvida ao app: `info()` expõe só `configured`, `model` e o host. O transporte é SSE
+ * (`stream: true`) de `/chat/completions`, no formato OpenAI-compatible.
+ *
+ * Com um executor injetado, `send` faz o loop de tool calling: envia `tools`, acumula `delta.tool_calls`, emite
+ * `tool` (running/done/error), devolve a mensagem `tool` e repete até o modelo responder só texto (máximo de
+ * `CHAT_MAX_TOOL_ROUNDS` rodadas).
+ */
+
+import { randomBytes } from 'node:crypto';
+import {
+  CHAT_LIMITS,
+  fitChatHistory,
+  type ChatConfigureRequest,
+  type ChatConfigureResult,
+  type ChatEvent,
+  type ChatInfo,
+  type ChatModelsRequest,
+  type ChatModelsResult,
+  type ChatSendRequest,
+} from '../../../packages/action-api/src/chat.ts';
+import { configDoPedido, lerConfig, type ChatConfig } from './chatConfig.ts';
+import { listarModelos } from './chatModels.ts';
+import {
+  CHAT_TOOLS,
+  CHAT_SYSTEM_PROMPT,
+  type ChatToolDefinition,
+  type ChatToolExecutor,
+} from './chatTools.ts';
+import {
+  consumirTurno,
+  executarFerramenta,
+  type RodadaTurno,
+  type SessaoTurno,
+} from './chatTurn.ts';
+import { montarMensagens, type WireBody, type WireMessage, type WireToolCall } from './chatWire.ts';
+
+/** Teto do detalhe de erro do provedor (evita mensagem gigante no evento). */
+const MAX_ERROR_DETAIL = 400;
+/** Rodadas de modelo por pedido: doze chamadas de ferramenta no máximo, depois erro claro. */
+export const CHAT_MAX_TOOL_ROUNDS = 12;
+
+export interface ChatServiceOptions {
+  /** Ambiente injetável nos testes; padrão `process.env`. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** `fetch` injetável nos testes; padrão o global. */
+  readonly fetch?: typeof globalThis.fetch;
+  /** Sem executor, o modo é só texto; se o modelo pedir ferramenta, o pedido falha com erro claro. */
+  readonly executeTool?: ChatToolExecutor;
+}
+
+interface SessaoEnvio {
+  readonly config: ChatConfig;
+  readonly threadId: string;
+  readonly controller: AbortController;
+  readonly ferramentas: readonly ChatToolDefinition[] | undefined;
+  readonly comImagem: boolean;
+  readonly emit: (event: ChatEvent) => void;
+  /** Caracteres já emitidos (texto + argumentos de ferramenta), para o teto de resposta. */
+  readonly total: { chars: number };
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function redigir(texto: string, chave: string): string {
+  const semChave = chave ? texto.split(chave).join('[chave removida]') : texto;
+  return semChave.length > MAX_ERROR_DETAIL ? `${semChave.slice(0, MAX_ERROR_DETAIL)}…` : semChave;
+}
+
+/** O endpoint OpenCode Go exige `x-opencode-session` para rotear a requisição. */
+function ehOpenCodeGo(base: string): boolean {
+  try {
+    const u = new URL(base);
+    return u.hostname === 'opencode.ai' && u.pathname.startsWith('/zen/go');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Serviço de chat do bridge: uma requisição em streaming por thread. `send` nunca rejeita; toda falha vira
+ * `{type:'error'}` sem a chave. Cancelar/superar um thread aborta a requisição anterior em silêncio.
+ */
+export class ChatService {
+  private readonly env: Readonly<Record<string, string | undefined>>;
+  private readonly fetchImpl: typeof globalThis.fetch;
+  private readonly executeTool: ChatToolExecutor | undefined;
+  private readonly ativos = new Map<string, AbortController>();
+  /** Id de sessão exigido pelo OpenCode Go (`x-opencode-session`); estável durante o processo. */
+  private readonly sessao = randomBytes(16).toString('hex');
+  /** Configuração aplicada pelo painel; sobrepõe o ambiente e vive só na memória do bridge. */
+  private configurada: ChatConfig | undefined;
+
+  constructor(options: ChatServiceOptions = {}) {
+    this.env = options.env ?? process.env;
+    this.fetchImpl = options.fetch ?? ((entrada, init) => globalThis.fetch(entrada, init));
+    this.executeTool = options.executeTool;
+  }
+
+  /** Config efetiva: o painel manda; sem ele, o ambiente do boot. */
+  private configEfetiva(): ChatConfig {
+    return this.configurada ?? lerConfig(this.env);
+  }
+
+  info(): ChatInfo {
+    const config = this.configEfetiva();
+    return {
+      configured: this.configurada ? Boolean(config.model) : Boolean(config.key && config.model),
+      model: config.model,
+      ...(config.host === undefined ? {} : { host: config.host }),
+    };
+  }
+
+  /**
+   * Lista os modelos do provedor informado (`GET {base}/models`) para o painel montar um seletor. Não toca na
+   * configuração atual nem nas streams: `baseUrl`/`apiKey` valem só para esta chamada e a chave não volta ao app.
+   */
+  listModels(request: ChatModelsRequest): Promise<ChatModelsResult> {
+    return listarModelos(request, this.fetchImpl);
+  }
+
+  /**
+   * Aplica base/modelo/chave em memória (nunca em disco) e passa a valer no próximo `send`. Trocar a base ou o
+   * modelo cancela as streams em andamento; a chave nunca aparece no resultado. `apiKey` ausente mantém a atual.
+   */
+  configure(request: ChatConfigureRequest): ChatConfigureResult {
+    const atual = this.configEfetiva();
+    const config = configDoPedido(request, atual);
+    if (config.base !== atual.base || config.model !== atual.model) this.abortarStreams();
+    this.configurada = config;
+    return {
+      configured: Boolean(config.model),
+      model: config.model,
+      ...(config.host === undefined ? {} : { host: config.host }),
+    };
+  }
+
+  cancel(threadId: string): void {
+    const controller = this.ativos.get(threadId);
+    if (!controller) return;
+    this.ativos.delete(threadId);
+    controller.abort();
+  }
+
+  /** Aborta todas as streams (encerramento do bridge ou troca de provedor). */
+  private abortarStreams(): void {
+    for (const controller of this.ativos.values()) controller.abort();
+    this.ativos.clear();
+  }
+
+  dispose(): void {
+    this.abortarStreams();
+  }
+
+  async send(request: ChatSendRequest, onEvent: (event: ChatEvent) => void): Promise<void> {
+    const threadId = typeof request?.threadId === 'string' ? request.threadId.trim() : '';
+    if (!threadId) {
+      onEvent({ type: 'error', threadId: '', message: 'threadId obrigatório' });
+      return;
+    }
+    this.cancel(threadId);
+    const config = this.configEfetiva();
+    // Provedor local pode ter chave vazia; a chave só é obrigatória quando a config vem do ambiente.
+    if (!config.model || (this.configurada === undefined && !config.key)) {
+      onEvent({
+        type: 'error',
+        threadId,
+        message:
+          'chat não configurado: informe o provedor no painel ou defina HESTIA_CHAT_API_KEY e HESTIA_CHAT_MODEL ' +
+          'no processo do bridge',
+      });
+      return;
+    }
+    const historico = Array.isArray(request.messages) ? fitChatHistory(request.messages) : [];
+    const comSistema =
+      historico.some((m) => m.role === 'system')
+        ? historico
+        : [{ id: 'system', role: 'system' as const, text: CHAT_SYSTEM_PROMPT, at: Date.now() }, ...historico];
+    const montado = montarMensagens(comSistema);
+    if ('error' in montado) {
+      onEvent({ type: 'error', threadId, message: montado.error });
+      return;
+    }
+    if (montado.messages.length === 0) {
+      onEvent({ type: 'error', threadId, message: 'histórico vazio: nada para enviar ao modelo' });
+      return;
+    }
+
+    const controller = new AbortController();
+    this.ativos.set(threadId, controller);
+    const sessao: SessaoEnvio = {
+      config,
+      threadId,
+      controller,
+      ferramentas: this.executeTool ? CHAT_TOOLS : undefined,
+      comImagem: montado.messages.some((m) => typeof m.content !== 'string'),
+      emit: onEvent,
+      total: { chars: 0 },
+    };
+    const turno: SessaoTurno = { threadId, controller, emit: onEvent, total: sessao.total };
+    const parado = (): boolean => controller.signal.aborted || this.ativos.get(threadId) !== controller;
+    let mensagens = montado.messages;
+    let paralelo = true;
+
+    try {
+      for (let rodada = 0; rodada < CHAT_MAX_TOOL_ROUNDS; rodada++) {
+        const resposta = await this.pedirRodada(sessao, mensagens, paralelo);
+        if (resposta.tipo === 'parado') return;
+        if (resposta.tipo === 'erro') {
+          onEvent({ type: 'error', threadId, message: redigir(resposta.mensagem, config.key) });
+          return;
+        }
+        paralelo = resposta.paralelo;
+        if (resposta.chamadas.length === 0) {
+          onEvent({ type: 'done', threadId });
+          return;
+        }
+        if (!this.executeTool) {
+          onEvent({
+            type: 'error',
+            threadId,
+            message: 'o modelo pediu ferramentas, mas este bridge não tem executor do app: conecte o Hestia',
+          });
+          return;
+        }
+        if (rodada === CHAT_MAX_TOOL_ROUNDS - 1) {
+          onEvent({
+            type: 'error',
+            threadId,
+            message: `limite de ${CHAT_MAX_TOOL_ROUNDS} rodadas de ferramentas atingido: o modelo não concluiu`,
+          });
+          return;
+        }
+        const toolCalls: WireToolCall[] = resposta.chamadas.map((chamada) => ({
+          id: chamada.id,
+          type: 'function',
+          function: { name: chamada.nome, arguments: chamada.argumentos },
+        }));
+        mensagens = [...mensagens, { role: 'assistant', content: resposta.texto || null, tool_calls: toolCalls }];
+        for (const chamada of resposta.chamadas) {
+          if (parado()) return;
+          const conteudo = await executarFerramenta(this.executeTool, chamada, turno);
+          if (parado()) return;
+          mensagens = [...mensagens, { role: 'tool', tool_call_id: chamada.id, content: conteudo }];
+          if (sessao.total.chars >= CHAT_LIMITS.maxReplyChars) {
+            onEvent({ type: 'done', threadId });
+            controller.abort();
+            return;
+          }
+        }
+      }
+      onEvent({
+        type: 'error',
+        threadId,
+        message: `limite de ${CHAT_MAX_TOOL_ROUNDS} rodadas de ferramentas atingido: o modelo não concluiu`,
+      });
+    } catch (erro) {
+      if (controller.signal.aborted) return;
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      onEvent({ type: 'error', threadId, message: redigir(motivo, config.key) });
+    } finally {
+      if (this.ativos.get(threadId) === controller) this.ativos.delete(threadId);
+    }
+  }
+
+  private async pedirRodada(
+    sessao: SessaoEnvio,
+    mensagens: readonly WireMessage[],
+    paralelo: boolean,
+  ): Promise<RodadaTurno> {
+    const corpo = (comParalelo: boolean): WireBody => ({
+      model: sessao.config.model,
+      messages: mensagens,
+      stream: true,
+      ...(sessao.ferramentas
+        ? {
+            tools: sessao.ferramentas,
+            tool_choice: 'auto' as const,
+            ...(comParalelo ? { parallel_tool_calls: true } : {}),
+          }
+        : {}),
+    });
+    try {
+      let resposta = await this.postar(sessao, corpo(paralelo));
+      let efetivo = paralelo;
+      if (!resposta.ok && efetivo && (resposta.status === 400 || resposta.status === 422)) {
+        efetivo = false;
+        resposta = await this.postar(sessao, corpo(false));
+      }
+      if (!resposta.ok) {
+        const detalhe = redigir(await this.corpoDoErro(resposta), sessao.config.key);
+        const dica = sessao.comImagem ? ' (o provedor pode não aceitar imagens neste modelo)' : '';
+        return { tipo: 'erro', mensagem: `o provedor recusou (HTTP ${resposta.status}): ${detalhe}${dica}` };
+      }
+      if (!resposta.body) return { tipo: 'erro', mensagem: 'o provedor respondeu sem corpo SSE' };
+      const turno: SessaoTurno = {
+        threadId: sessao.threadId,
+        controller: sessao.controller,
+        emit: sessao.emit,
+        total: sessao.total,
+      };
+      return await consumirTurno(resposta.body, turno, efetivo);
+    } catch (erro) {
+      if (sessao.controller.signal.aborted) return { tipo: 'parado' };
+      const motivo = erro instanceof Error ? erro.message : String(erro);
+      return { tipo: 'erro', mensagem: redigir(motivo, sessao.config.key) };
+    }
+  }
+
+  private postar(sessao: SessaoEnvio, corpo: WireBody): Promise<Response> {
+    const config = sessao.config;
+    return this.fetchImpl(`${config.base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        ...(config.key ? { authorization: `Bearer ${config.key}` } : {}),
+        ...(ehOpenCodeGo(config.base) ? { 'x-opencode-session': this.sessao } : {}),
+      },
+      body: JSON.stringify(corpo),
+      signal: sessao.controller.signal,
+    });
+  }
+
+  private async corpoDoErro(resposta: Response): Promise<string> {
+    try {
+      const texto = await resposta.text();
+      try {
+        const json: unknown = JSON.parse(texto);
+        if (isRecord(json) && isRecord(json.error) && typeof json.error.message === 'string') {
+          return json.error.message;
+        }
+      } catch {
+        // corpo não-JSON: usa o texto cru
+      }
+      return texto.trim() || `HTTP ${resposta.status}`;
+    } catch {
+      return `HTTP ${resposta.status}`;
+    }
+  }
+}

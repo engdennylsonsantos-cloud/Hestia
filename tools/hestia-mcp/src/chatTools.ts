@@ -1,0 +1,341 @@
+/**
+ * Ferramentas expostas ao modelo no chat nativo (formato OpenAI `tools`).
+ *
+ * Enxutas de propósito: o modelo consulta (`hestia_query`), descobre o registro (`hestia_schema`), executa uma ação
+ * (`hestia_action`, ensaio por padrão) e pede uma captura (`hestia_capture`). Toda execução passa pelas portas do
+ * host (`HostTransport`); nada aqui abre um caminho privilegiado. O resultado é JSON pequeno: captura devolve só
+ * metadados e qualquer texto acima do teto é encurtado antes de voltar ao contexto do modelo.
+ */
+
+import type { CaptureKind, CaptureRequest, CaptureResult } from '../../../packages/action-api/src/capture.ts';
+import { ActionError } from '../../../packages/action-api/src/types.ts';
+import type { DescribedAction, JsonValue } from '../../../packages/action-api/src/types.ts';
+import type { ActionRunOutput, ApplyOptions, ApplyResult } from './host.ts';
+import { diffOf, isRecord, type ProposalDiff } from './support.ts';
+
+/** Teto do texto de um resultado de ferramenta enviado de volta ao modelo. */
+export const CHAT_TOOL_RESULT_MAX = 4096;
+/** Teto do detalhe curto mostrado no painel (`chat.event` tipo `tool`). */
+const DETAIL_MAX = 160;
+
+/** Executor injetável (o bridge liga nas portas do host; os testes usam um spy). */
+export type ChatToolExecutor = (name: string, args: unknown) => Promise<unknown>;
+
+export interface ChatToolDefinition {
+  readonly type: 'function';
+  readonly function: {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Readonly<Record<string, unknown>>;
+  };
+}
+
+export interface ChatToolPorts {
+  readonly query: (kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<JsonValue | undefined>;
+  readonly listActions: () => Promise<readonly DescribedAction[]>;
+  readonly describeAction: (id: string) => Promise<DescribedAction | undefined>;
+  readonly runAction: (id: string, params: Readonly<Record<string, JsonValue>>) => Promise<ActionRunOutput>;
+  readonly apply: (id: string, commands: readonly unknown[], options: ApplyOptions) => Promise<ApplyResult>;
+  readonly capture: (request: CaptureRequest) => Promise<CaptureResult>;
+}
+
+/** `detail` alimenta o evento `tool`; `result` é o JSON pequeno devolvido ao modelo. */
+export interface ChatToolOutcome {
+  readonly detail: string;
+  readonly result: JsonValue;
+}
+
+const PARAMS: Readonly<Record<string, unknown>> = {
+  type: 'object',
+  description: 'parâmetros da ação; o registro do host valida os campos',
+};
+
+export const CHAT_SYSTEM_PROMPT =
+  'Você é o assistente do Hestia e PODE alterar o projeto pelas ferramentas. ' +
+  'Seja direto e NÃO ensaie: quando o usuário pedir para criar/aplicar, chame hestia_action com apply:true. ' +
+  'No máximo UMA consulta (hestia_query) e UM schema por pedido; depois aja. Não repita schema. ' +
+  'Padrões do projeto: nível lv_0 (Térreo), parede wt_alv14, porta ot_p80, janela ot_j120, altura 2.8. ' +
+  'Para uma sala retangular L×P a partir de (0,0): chame hestia_action parede.criar 4 vezes EM PARALELO ' +
+  '(a→b nos cantos, levelId lv_0, typeId wt_alv14, height), com apply:true; depois piso.criar/laje.criar/' +
+  'forro.criar/ambiente.criar em paralelo; depois abertura.criar com hostId da parede e typeId; por último ' +
+  'cotas.automaticas no nível. Responda em português, curto, e diga o que foi aplicado.';
+
+export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_query',
+      description:
+        'Consulta de leitura do projeto (sem alterar nada): resumo, níveis, elementos, tipos, seleção. ' +
+        'Exemplos de kind: "projeto.resumo", "niveis.listar", "elementos.listar", "elemento.ler", ' +
+        '"tipos.listar", "selecao.ler".',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', description: 'id da consulta no registro do host' },
+          params: PARAMS,
+        },
+        required: ['kind'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_schema',
+      description:
+        'Lista o catálogo de ações do host (id, grupo, mutates) ou descreve uma ação com "id", incluindo os ' +
+        'parâmetros aceitos. Use antes de "hestia_action" para não adivinhar campos.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'id da ação; omitido devolve o catálogo' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_action',
+      description:
+        'Executa uma ação headless do registro do host. apply=false (padrão) só ensaia: devolve o diff e NÃO grava. ' +
+        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'id da ação, ex.: "nivel.criar"' },
+          params: PARAMS,
+          apply: {
+            type: 'boolean',
+            description: 'false (padrão) ensaia e devolve o diff; true aplica o lote de verdade',
+          },
+        },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_capture',
+      description:
+        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem não entra no ' +
+        'contexto do chat no MVP. Em "plan" informe levelId; em "section", sectionId; em "sheet", sheetId.',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet'] },
+          levelId: { type: 'string', description: 'nível (plan)' },
+          sectionId: { type: 'string', description: 'seção (section)' },
+          sheetId: { type: 'string', description: 'prancha (sheet)' },
+          width: { type: 'integer', minimum: 64, maximum: 4096 },
+          height: { type: 'integer', minimum: 64, maximum: 4096 },
+        },
+        required: ['kind'],
+        additionalProperties: false,
+      },
+    },
+  },
+];
+
+type Args = Readonly<Record<string, JsonValue>>;
+
+function argsDe(valor: unknown): Args {
+  if (valor === undefined) return {};
+  if (!isRecord(valor)) throw new ActionError('invalid_params', 'argumentos da ferramenta devem ser objeto');
+  return valor as Args;
+}
+
+function textoObrigatorio(args: Args, chave: string, max: number): string {
+  const valor = args[chave];
+  if (typeof valor !== 'string' || valor.trim().length === 0) {
+    throw new ActionError('invalid_params', `"${chave}" deve ser texto não vazio`);
+  }
+  const texto = valor.trim();
+  if (texto.length > max) throw new ActionError('invalid_params', `"${chave}" deve ter no máximo ${max} caracteres`);
+  return texto;
+}
+
+function textoOpcional(args: Args, chave: string, max: number): string | undefined {
+  const valor = args[chave];
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor !== 'string' || valor.trim().length === 0) {
+    throw new ActionError('invalid_params', `"${chave}" deve ser texto não vazio`);
+  }
+  const texto = valor.trim();
+  if (texto.length > max) throw new ActionError('invalid_params', `"${chave}" deve ter no máximo ${max} caracteres`);
+  return texto;
+}
+
+function parametros(args: Args): Readonly<Record<string, JsonValue>> {
+  const valor = args.params;
+  if (valor === undefined || valor === null) return {};
+  if (!isRecord(valor)) throw new ActionError('invalid_params', '"params" deve ser objeto');
+  return valor as Readonly<Record<string, JsonValue>>;
+}
+
+function booleanoOpcional(args: Args, chave: string, padrao: boolean): boolean {
+  const valor = args[chave];
+  if (valor === undefined || valor === null) return padrao;
+  if (typeof valor !== 'boolean') throw new ActionError('invalid_params', `"${chave}" deve ser booleano`);
+  return valor;
+}
+
+function lado(args: Args, chave: string): number | undefined {
+  const valor = args[chave];
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor !== 'number' || !Number.isInteger(valor) || valor < 64 || valor > 4096) {
+    throw new ActionError('invalid_params', `"${chave}" deve ser inteiro entre 64 e 4096`);
+  }
+  return valor;
+}
+
+function limitarTexto(texto: string, max: number): string {
+  return texto.length > max ? `${texto.slice(0, max - 1)}…` : texto;
+}
+
+/** Mantém o JSON abaixo do teto sem devolver base64/lista gigante ao contexto do modelo. */
+function saida(detail: string, result: JsonValue): ChatToolOutcome {
+  const limpo = limitarTexto(detail, DETAIL_MAX);
+  const completo: ChatToolOutcome = { detail: limpo, result };
+  if ((JSON.stringify(completo) ?? '').length <= CHAT_TOOL_RESULT_MAX) return completo;
+  const texto = JSON.stringify(result) ?? 'null';
+  const base = JSON.stringify({ detail: limpo, result: { truncated: true, preview: '' } }).length;
+  let corte = Math.max(0, Math.floor((CHAT_TOOL_RESULT_MAX - base - 8) / 2));
+  while (corte > 0) {
+    const candidato: ChatToolOutcome = { detail: limpo, result: { truncated: true, preview: texto.slice(0, corte) } };
+    if ((JSON.stringify(candidato) ?? '').length <= CHAT_TOOL_RESULT_MAX) return candidato;
+    corte = Math.floor(corte * 0.9);
+  }
+  return { detail: limpo, result: { truncated: true, preview: '' } };
+}
+
+function resumoDiff(diff: ProposalDiff): string {
+  const partes = [`${diff.commands} comandos`];
+  if (diff.created > 0) partes.push(`+${diff.created}`);
+  if (diff.changed > 0) partes.push(`~${diff.changed}`);
+  if (diff.deleted > 0) partes.push(`-${diff.deleted}`);
+  return partes.join(' ');
+}
+
+function resumoConsulta(kind: string, valor: JsonValue | undefined): string {
+  if (isRecord(valor)) {
+    if (typeof valor.total === 'number') return `${valor.total} itens`;
+    if (Array.isArray(valor.levels)) return `${valor.levels.length} níveis`;
+    if (Array.isArray(valor.items)) return `${valor.items.length} itens`;
+    if (typeof valor.elements === 'number') return `${valor.elements} elementos`;
+    if (typeof valor.rev === 'number') return `rev ${valor.rev}`;
+    if (typeof valor.name === 'string') return valor.name;
+  }
+  return kind;
+}
+
+function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionError {
+  const codigo =
+    resultado.code === 'conflict' ? 'conflict' : resultado.code === 'forbidden' ? 'forbidden' : 'invalid_params';
+  return new ActionError(codigo, resultado.message, { hostCode: resultado.code, rev: resultado.rev });
+}
+
+async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const kind = textoObrigatorio(args, 'kind', 120);
+  const resultado = (await portas.query(kind, parametros(args))) ?? null;
+  return saida(resumoConsulta(kind, resultado), { kind, result: resultado });
+}
+
+async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const id = textoOpcional(args, 'id', 160);
+  if (id !== undefined) {
+    const descrita = await portas.describeAction(id);
+    if (!descrita) throw new ActionError('not_found', `ação desconhecida: "${id}"`);
+    return saida(id, descrita as unknown as JsonValue);
+  }
+  const acoes = await portas.listActions();
+  const resumo = acoes.map((acao) => ({ id: acao.id, group: acao.group, mutates: acao.mutates }));
+  return saida(`${resumo.length} ações`, { count: resumo.length, actions: resumo });
+}
+
+async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const id = textoObrigatorio(args, 'id', 160);
+  const aplicar = booleanoOpcional(args, 'apply', false);
+  const saidaAcao = await portas.runAction(id, parametros(args));
+  const commands = [...saidaAcao.commands];
+  const base = {
+    id,
+    rev: saidaAcao.rev,
+    commands: commands.length,
+    ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
+  };
+  if (commands.length === 0) {
+    return saida('sem alterações', { ...base, applied: false } as unknown as JsonValue);
+  }
+  const aplicado = await portas.apply(id, commands, {
+    baseRev: saidaAcao.rev,
+    ...(aplicar ? {} : { dryRun: true }),
+  });
+  if (!aplicado.ok) throw erroDeApply(aplicado);
+  const diff = diffOf(commands, aplicado.rehearsal);
+  if (!aplicar) {
+    return saida(`ensaio: ${resumoDiff(diff)}`, {
+      ...base,
+      dryRun: true,
+      applied: false,
+      diff,
+    } as unknown as JsonValue);
+  }
+  return saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
+    ...base,
+    dryRun: false,
+    applied: true,
+    appliedCommands: aplicado.applied,
+    rev: aplicado.rev,
+    diff,
+  } as unknown as JsonValue);
+}
+
+async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const kind = textoObrigatorio(args, 'kind', 20);
+  if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
+    throw new ActionError('invalid_params', `captura inválida: "${kind}"`);
+  }
+  const levelId = textoOpcional(args, 'levelId', 160);
+  const sectionId = textoOpcional(args, 'sectionId', 160);
+  const sheetId = textoOpcional(args, 'sheetId', 160);
+  const width = lado(args, 'width');
+  const height = lado(args, 'height');
+  const request: CaptureRequest = {
+    kind: kind as CaptureKind,
+    ...(levelId === undefined ? {} : { levelId }),
+    ...(sectionId === undefined ? {} : { sectionId }),
+    ...(sheetId === undefined ? {} : { sheetId }),
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+  };
+  const png = await portas.capture(request);
+  return saida(`png ${png.width}x${png.height}`, {
+    kind: png.kind,
+    mime: png.mime,
+    width: png.width,
+    height: png.height,
+  });
+}
+
+/**
+ * Executa uma ferramenta do chat. Erros de validação/host sobem como `ActionError`; o serviço os devolve ao modelo
+ * como mensagem `tool` de erro, para ele corrigir o pedido. Nome desconhecido nunca vira ação no host.
+ */
+export async function executeChatTool(
+  name: string,
+  args: unknown,
+  portas: ChatToolPorts,
+): Promise<ChatToolOutcome> {
+  const reg = argsDe(args);
+  if (name === 'hestia_query') return consultar(reg, portas);
+  if (name === 'hestia_schema') return descrever(reg, portas);
+  if (name === 'hestia_action') return executar(reg, portas);
+  if (name === 'hestia_capture') return capturar(reg, portas);
+  throw new ActionError('invalid_params', `ferramenta de chat desconhecida: "${name}"`);
+}

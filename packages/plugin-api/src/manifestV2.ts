@@ -61,7 +61,11 @@ const KEY_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 
 /** Permissões que cada runtime NÃO pode pedir (spec 08 §3). `net.fetch` é reservada: nenhum runtime a aceita. */
 const FORBIDDEN: Record<SuplementoRuntime, readonly string[]> = {
-  declarative: ['scene.read', 'camera.read', 'camera.write', 'overrides.write', 'model.write', 'ui.tools', 'io.import', 'net.fetch'],
+  declarative: [
+    'scene.read', 'camera.read', 'camera.write', 'overrides.write', 'model.write', 'ui.tools', 'io.import', 'net.fetch',
+    // ADR 0060: o declarativo não executa código — não chama ações, não abre sessão nem captura.
+    'actions.model', 'actions.project', 'actions.docs', 'actions.content', 'actions.contribute', 'view.capture', 'session.own',
+  ],
   script: ['scene.read', 'camera.read', 'camera.write', 'overrides.write', 'net.fetch'],
   external: ['net.fetch'],
 };

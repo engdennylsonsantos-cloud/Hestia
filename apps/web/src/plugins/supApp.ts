@@ -5,6 +5,7 @@
 import type { WorkerLike } from '@hestia/plugin-api';
 import { pluginRegistry } from './registry.ts';
 import { appDataPort, appModelPort, setPluginInfoResolver } from './appModelPort.ts';
+import { appActionDeps, registerActions } from './appActionPorts.ts';
 import { pluginLog } from './pluginLog.ts';
 import { setPluginResult } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
@@ -63,6 +64,8 @@ export function supplementRuntime(): SupplementRuntime {
     registry: pluginRegistry,
     model: appModelPort,
     data: appDataPort,
+    actionDeps: appActionDeps,
+    registerActions,
     log: pluginLog,
     setInfoResolver: setPluginInfoResolver,
     // Fora do caminho crítico: espera a primeira pintura e um intervalo ocioso (no máximo 2000 ms).

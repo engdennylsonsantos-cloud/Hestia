@@ -1,0 +1,132 @@
+/**
+ * Contrato do chat nativo do Hestia (fase 2, docs/ia/PLANO.md).
+ *
+ * O Hestia guarda a conversa e desenha o painel; o bridge (`tools/hestia-mcp`) é o único que fala com o modelo
+ * (rede/chave). O transporte é o mesmo WS 1.2 já usado pelo agente: `chat.info`, `chat.send`, `chat.cancel` e o
+ * evento `chat.event` empurrado pelo bridge. Sem HTML/markdown cru: o painel renderiza texto simples.
+ */
+
+export const CHAT_LIMITS = {
+  /** Mensagens por pedido (histórico enviado ao modelo). */
+  maxMessages: 200,
+  /** Caracteres por mensagem. */
+  maxMessageChars: 20_000,
+  /** Caracteres no pedido inteiro. */
+  maxRequestChars: 200_000,
+  /** Imagens anexadas a uma mensagem. */
+  maxImages: 8,
+  /** Base64 de uma imagem (PNG). */
+  maxImageBase64: 4_000_000,
+  /** Tamanho do texto acumulado de uma resposta em streaming. */
+  maxReplyChars: 100_000,
+} as const;
+
+export type ChatRole = 'system' | 'user' | 'assistant';
+
+export interface ChatImage {
+  readonly mime: 'image/png';
+  /** PNG em base64, sem prefixo `data:`. */
+  readonly base64: string;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+export interface ChatMessage {
+  readonly id: string;
+  readonly role: ChatRole;
+  readonly text: string;
+  /** Milissegundos desde a época. */
+  readonly at: number;
+  readonly images?: readonly ChatImage[];
+}
+
+/** Conversa persistida pelo app (IndexedDB), uma por projeto no MVP. */
+export interface ChatThread {
+  readonly id: string;
+  readonly projectId: string;
+  readonly title: string;
+  readonly messages: readonly ChatMessage[];
+  readonly updatedAt: number;
+}
+
+export interface ChatInfo {
+  /** O bridge tem provedor configurado? Sem isso, o painel explica como configurar. */
+  readonly configured: boolean;
+  readonly model: string;
+  /** Host do provedor (sem chave), só para diagnóstico. */
+  readonly host?: string;
+}
+
+export interface ChatSendRequest {
+  readonly threadId: string;
+  readonly projectId: string;
+  /** Histórico já truncado pelo app (limites acima). */
+  readonly messages: readonly ChatMessage[];
+}
+
+/**
+ * Configuração do provedor enviada pelo painel ao bridge (RPC `chat.configure`).
+ * A chave fica só no processo do bridge (memória); o app não a persiste.
+ */
+export interface ChatConfigureRequest {
+  readonly baseUrl: string;
+  readonly model: string;
+  /** Vazio para provedores locais (Ollama/LM Studio). */
+  readonly apiKey?: string;
+}
+
+export interface ChatConfigureResult {
+  readonly configured: boolean;
+  readonly model: string;
+  readonly host?: string;
+}
+
+/** Um modelo oferecido pelo provedor (`GET /models`). */
+export interface ChatModel {
+  readonly id: string;
+  /** Dono/fornecedor quando o provedor informa (ex.: `openai`). */
+  readonly ownedBy?: string;
+}
+
+export interface ChatModelsRequest {
+  readonly baseUrl: string;
+  /** Opcional: Ollama/LM Studio não exigem. */
+  readonly apiKey?: string;
+}
+
+export interface ChatModelsResult {
+  readonly models: readonly ChatModel[];
+}
+
+export type ChatEvent =
+  | { readonly type: 'delta'; readonly threadId: string; readonly text: string }
+  | { readonly type: 'done'; readonly threadId: string }
+  | { readonly type: 'error'; readonly threadId: string; readonly message: string }
+  | {
+      readonly type: 'tool';
+      readonly threadId: string;
+      readonly callId: string;
+      readonly name: string;
+      readonly status: 'running' | 'done' | 'error';
+      readonly detail?: string;
+    };
+
+/** Nome do evento de servidor→app no WS do agente. */
+export const CHAT_EVENT_METHOD = 'chat.event';
+
+/** Trunca o histórico para caber nos limites, preservando a mensagem do sistema e as mais recentes. */
+export function fitChatHistory(messages: readonly ChatMessage[]): ChatMessage[] {
+  const dentro = messages
+    .filter((m) => typeof m.text === 'string' && m.text.length <= CHAT_LIMITS.maxMessageChars)
+    .slice(-CHAT_LIMITS.maxMessages);
+  let total = 0;
+  const saida: ChatMessage[] = [];
+  for (let i = dentro.length - 1; i >= 0; i--) {
+    const m = dentro[i];
+    if (!m) continue;
+    if (total + m.text.length > CHAT_LIMITS.maxRequestChars) break;
+    total += m.text.length;
+    saida.push(m);
+  }
+  return saida.reverse();
+}

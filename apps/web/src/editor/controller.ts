@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { useSyncExternalStore } from 'react';
 import type { Vec2 } from '@hestia/geom';
-import { cotasAutomaticas, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { cotasAutomaticas, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -1338,7 +1338,13 @@ export class Editor {
     this.fileName = name;
     this.levels.clear(); const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
-    iniciais.forEach((id) => this.resolved(id));
+    // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"
+    // e resolve quando o kernel avisa; criar projeto logo ao abrir o app não pode estourar erro de runtime.
+    try {
+      iniciais.forEach((id) => this.resolved(id));
+    } catch (e) {
+      if (!(e instanceof KernelPendente)) throw e;
+    }
     if (restaurado) agendarGravacao(this.portasAbertura, p, restaurado);
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();

@@ -15,3 +15,6 @@ tmp-*
 
 # Saída gerada do benchmark de render (docs/render/BENCHMARK.md §6): relatórios/JSONs de run, fora do git.
 tests/render/out/
+
+# Configuração local do agente/chat: contém a chave da IA. NUNCA comitar.
+scripts/ia/ponte-local.env

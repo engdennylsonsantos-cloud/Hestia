@@ -913,6 +913,11 @@ export class IntegracaoRenderView {
       } else {
         const jobDoneAt = snap.result.finishedAt;
         const stats = snap.result.stats;
+        // O OIDN não rodou apesar de pedido: avisa em vez de entregar a imagem crua em silêncio.
+        if (stats.denoiseWarning) {
+          const lang = useI18n.getState().lang;
+          useRenderView.setState({ captureError: traduzirI18n(lang, 'rv_denoise_unavailable') });
+        }
         const saidaPrincipal =
           snap.result.outputs.find((o) => o.kind !== 'thumbnail' && typeof o.path === 'string' && /\.png$/i.test(o.path)) ??
           snap.result.outputs.find((o) => o.kind !== 'thumbnail') ??

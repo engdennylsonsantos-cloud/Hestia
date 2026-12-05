@@ -355,8 +355,30 @@ fn preload_companions(dir: &Path) -> Vec<Library> {
     let candidates = ["tbb12.dll", "OpenImageDenoise_core.dll"];
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let candidates = ["libtbb.so.12", "libOpenImageDenoise_core.so.2"];
-    for file in candidates {
-        let p = dir.join(file);
+    // Os arquivos reais levam a versão no nome (`libOpenImageDenoise_core.so.2.3.3`); o nome sem versão
+    // acima quase nunca existe. Sem pré-carregar o arquivo desta pasta, o ligador dinâmico resolve o
+    // `DT_NEEDED` pelo `LD_LIBRARY_PATH` (AppImage: `usr/lib`) e o OIDN passa a procurar o módulo
+    // `device_cpu` ao lado dessa cópia, onde ele não existe — o filtro falha em silêncio.
+    let mut versioned: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_core = name.starts_with("libOpenImageDenoise_core") || name.starts_with("OpenImageDenoise_core");
+            let is_device = name.starts_with("libOpenImageDenoise_device_cpu") || name.starts_with("OpenImageDenoise_device_cpu");
+            if (is_core || is_device) && entry.path().is_file() {
+                versioned.push(entry.path());
+            }
+        }
+    }
+    // core antes do device (o device depende do core).
+    versioned.sort_by_key(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains("device")));
+    let mut paths: Vec<PathBuf> = candidates.iter().map(|f| dir.join(f)).collect();
+    for p in versioned {
+        if !paths.contains(&p) {
+            paths.push(p);
+        }
+    }
+    for p in paths {
         if p.is_file() {
             // SAFETY: pré-carga opcional de bibliotecas irmãs na mesma pasta empacotada.
             if let Ok(lib) = unsafe { Library::new(&p) } {

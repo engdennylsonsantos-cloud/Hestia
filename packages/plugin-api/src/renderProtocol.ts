@@ -502,7 +502,7 @@ export interface OutputFile {
 }
 export interface JobStats {
   ms: number; wallMs?: number; gpuMs?: number;
-  oidnMs?: number; encodeMs?: number; writeMs?: number; thumbnailMs?: number;
+  oidnMs?: number; denoised?: boolean; denoiseWarning?: 'unavailable' | 'failed'; encodeMs?: number; writeMs?: number; thumbnailMs?: number;
   samples?: number; triangles?: number;
   drawCalls?: number; peakVramMb?: number; backend: Backend; preset?: CapturePreset;
 }

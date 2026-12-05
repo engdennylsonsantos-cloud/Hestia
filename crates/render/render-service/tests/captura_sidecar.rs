@@ -64,11 +64,33 @@ struct Sidecar {
 
 impl Sidecar {
     fn iniciar(nome: &str, envs: &[(&str, &str)]) -> Self {
+        Self::iniciar_com(nome, envs, false)
+    }
+
+    /// `binario_isolado`: roda uma cópia do executável numa pasta vazia, sem `resources/oidn` ao lado
+    /// (o `target/release` de quem já gerou o app tem a pasta e o OIDN seria achado por ela).
+    fn iniciar_com(nome: &str, envs: &[(&str, &str)], binario_isolado: bool) -> Self {
         let dir = std::env::temp_dir().join(format!("hestia-captura-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let log_path = dir.join("sidecar.log");
-        let mut comando = Command::new(env!("CARGO_BIN_EXE_hestia-renderer"));
+        // Diagnóstico: `HESTIA_TEST_SIDECAR_BIN` roda o sidecar de um AppImage extraído (mesma disposição de pastas).
+        let externo = envs
+            .iter()
+            .find(|(k, _)| *k == "HESTIA_TEST_SIDECAR_BIN")
+            .map(|(_, v)| std::ffi::OsString::from(v))
+            .or_else(|| std::env::var_os("HESTIA_TEST_SIDECAR_BIN"));
+        let binario = if let Some(externo) = externo {
+            PathBuf::from(externo)
+        } else if binario_isolado {
+            let destino = dir.join("bin").join("hestia-renderer");
+            std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+            std::fs::copy(env!("CARGO_BIN_EXE_hestia-renderer"), &destino).expect("cópia do sidecar");
+            destino
+        } else {
+            PathBuf::from(env!("CARGO_BIN_EXE_hestia-renderer"))
+        };
+        let mut comando = Command::new(binario);
         comando
             .arg("--port")
             .arg("0")
@@ -156,7 +178,7 @@ impl Drop for Sidecar {
 /// O que chegou do sidecar numa leitura.
 enum Evento {
     Json(Value),
-    Previa(Vec<u8>),
+    Previa,
 }
 
 /// Sessão de teste do lado do host/front: lê, responde `ping`, confirma `seq` e conta quadros.
@@ -206,7 +228,7 @@ impl Sessao {
             Ok(Message::Binary(bytes)) if ws::is_preview_frame(&bytes) => {
                 self.previas += 1;
                 self.ultima_previa = Some(bytes.clone());
-                Some(Evento::Previa(bytes))
+                Some(Evento::Previa)
             }
             Ok(Message::Close(quadro)) => panic!("sidecar fechou a conexão: {quadro:?}"),
             Ok(_) => None,
@@ -308,6 +330,7 @@ fn abrir_sessao(s: &mut Sessao, sala: &CenaSala, nome: &str) -> Duration {
     inicio.elapsed()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn pedido_still(s: &mut Sessao, job: &str, sala: &CenaSala, camera_rev: u32, largura: u32, altura: u32, amostras: u32, basename: &str) -> u32 {
     s.enviar(json!({
         "t": "render.still.request", "id": job, "jobId": job,
@@ -484,6 +507,170 @@ fn cancelar_no_preparo_e_no_denoise_global_tambem_leva_menos_de_1s() {
         assert!(s.esperar_previa_nova(Duration::from_secs(5)).is_some(), "sem prévia depois de cancelar no denoise");
     }
     sidecar_encerra(sidecar, s);
+}
+
+/// Resultado de uma captura completa pelo sidecar real.
+struct CapturaFeita {
+    done: Value,
+    largura: u32,
+    altura: u32,
+    rgba: Vec<u8>,
+}
+
+/// Roda um still completo (`Capturar imagem`) num sidecar novo com o ambiente dado e devolve o PNG decodificado.
+fn capturar_completa(nome: &str, sala: &CenaSala, envs: &[(&str, &str)], isolado: bool, largura: u32, altura: u32, amostras: u32) -> CapturaFeita {
+    let sidecar = Sidecar::iniciar_com(nome, envs, isolado);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, sala, &format!("s_{nome}"));
+    let job = format!("job_{nome}");
+    iniciar_still(&mut s, &job, sala, 1, largura, altura, amostras);
+    let done = esperar_done(&mut s, &job, Duration::from_secs(300));
+    let caminho = done["outputs"][0]["path"].as_str().expect("caminho do PNG").to_owned();
+    let bytes = std::fs::read(&caminho).expect("PNG gravado");
+    let _ = std::fs::remove_file(&caminho);
+    let imagem = render_raster::texture_cpu::decode_png_rgba8(&bytes).expect("PNG válido");
+    sidecar_encerra(sidecar, s);
+    CapturaFeita {
+        done,
+        largura: imagem.width,
+        altura: imagem.height,
+        rgba: imagem.rgba,
+    }
+}
+
+/// Ruído residual: mediana da variância de luminância (janelas 4×4, escala 0..255) entre as 30 % de
+/// janelas mais planas — mede o granulado sem contar bordas e texturas.
+fn ruido_em_areas_planas(c: &CapturaFeita) -> f64 {
+    let luma = |x: u32, y: u32| {
+        let i = ((y * c.largura + x) * 4) as usize;
+        (f64::from(c.rgba[i]) + f64::from(c.rgba[i + 1]) + f64::from(c.rgba[i + 2])) / 3.0
+    };
+    let mut variancias = Vec::new();
+    let mut y = 4;
+    while y + 4 <= c.altura - 4 {
+        let mut x = 4;
+        while x + 4 <= c.largura - 4 {
+            let valores: Vec<f64> = (0..16).map(|k| luma(x + k % 4, y + k / 4)).collect();
+            let media = valores.iter().sum::<f64>() / 16.0;
+            variancias.push(valores.iter().map(|v| (v - media).powi(2)).sum::<f64>() / 16.0);
+            x += 4;
+        }
+        y += 4;
+    }
+    variancias.sort_by(f64::total_cmp);
+    let planas = &variancias[..variancias.len() * 3 / 10];
+    planas[planas.len() / 2]
+}
+
+/// Defeito 2 do app: a imagem final saía granulada. Com o OIDN empacotado (`HESTIA_OIDN_DIR`, o que o
+/// host passa) a captura pelo sidecar real precisa sair denoised e com ruído residual baixo.
+#[test]
+fn captura_final_com_oidn_empacotado_sai_denoised_e_sem_granulado() {
+    if !gpu_disponivel("oidn") {
+        return;
+    }
+    let Some(dir_oidn) = oidn_empacotado() else {
+        eprintln!("captura_sidecar (oidn): pasta resources/oidn ausente; teste ignorado");
+        return;
+    };
+    let dir_oidn = dir_oidn.display().to_string();
+    // Diagnóstico de AppImage extraído: `HESTIA_TEST_SEM_OIDN_DIR=1` não passa HESTIA_OIDN_DIR e deixa o
+    // sidecar achar o OIDN pelas pastas ao lado do executável (como no app empacotado).
+    let envs: Vec<(&str, &str)> = if std::env::var_os("HESTIA_TEST_SEM_OIDN_DIR").is_some() { vec![] } else { vec![("HESTIA_OIDN_DIR", dir_oidn.as_str())] };
+    let com = capturar_completa("oidn-on", &cena_sala(true), &envs, true, 1280, 720, 32);
+    let sem = capturar_completa("oidn-off", &cena_sala(false), &envs, true, 1280, 720, 32);
+    let (r_com, r_sem) = (ruido_em_areas_planas(&com), ruido_em_areas_planas(&sem));
+    eprintln!("[oidn] stats com={} | variância plana com OIDN={r_com:.3} sem OIDN={r_sem:.3}", com.done["stats"]);
+    assert_eq!(com.done["stats"]["denoised"], true, "done sem denoised=true: {}", com.done["stats"]);
+    assert!(com.done["stats"]["oidnMs"].as_f64().is_some_and(|ms| ms > 0.0), "sem oidnMs: {}", com.done["stats"]);
+    assert!(com.done["stats"]["denoiseWarning"].is_null());
+    assert!(sem.done["stats"]["denoised"].is_null(), "OIDN desligado não deve reportar denoised: {}", sem.done["stats"]);
+    assert!(r_com < r_sem * 0.5, "OIDN não reduziu o granulado: {r_com} vs {r_sem}");
+    assert!(r_com < 4.0, "ruído residual alto depois do OIDN: variância {r_com}");
+}
+
+/// Sem a biblioteca (nem empacotada nem instalada) a captura não pode sair crua em silêncio: o `done`
+/// carrega `denoised=false` e `denoiseWarning="unavailable"` para a UI avisar.
+#[test]
+fn sem_oidn_o_done_avisa_que_a_remocao_de_ruido_esta_indisponivel() {
+    if !gpu_disponivel("sem oidn") {
+        return;
+    }
+    let vazio = std::env::temp_dir().join(format!("hestia-sem-oidn-{}", std::process::id()));
+    std::fs::create_dir_all(&vazio).unwrap();
+    let vazio_str = vazio.display().to_string();
+    let c = capturar_completa(
+        "sem-oidn",
+        &cena_sala(true),
+        &[("HESTIA_OIDN_DIR", vazio_str.as_str()), ("XDG_DATA_HOME", vazio_str.as_str()), ("HOME", vazio_str.as_str())],
+        true,
+        640,
+        360,
+        16,
+    );
+    let _ = std::fs::remove_dir_all(&vazio);
+    assert_eq!(c.done["stats"]["denoised"], false, "stats: {}", c.done["stats"]);
+    assert_eq!(c.done["stats"]["denoiseWarning"], "unavailable", "stats: {}", c.done["stats"]);
+}
+
+/// Regressão do AppImage: o `AppRun` põe `usr/lib` no `LD_LIBRARY_PATH` e o empacotador deixa ali uma
+/// cópia de `libOpenImageDenoise_core` (sem o módulo `device_cpu`). Sem pré-carregar o core da pasta
+/// `resources/oidn`, o OIDN procurava o dispositivo ao lado da cópia errada e falhava em silêncio:
+/// captura crua com 500+ amostras. O teste monta essa disposição de pastas e roda o sidecar real.
+#[test]
+fn oidn_funciona_na_disposicao_do_appimage_com_ld_library_path() {
+    if !gpu_disponivel("appimage") {
+        return;
+    }
+    let Some(dir_oidn) = oidn_empacotado() else {
+        eprintln!("captura_sidecar (appimage): resources/oidn ausente; teste ignorado");
+        return;
+    };
+    // `HESTIA_TEST_APPIMAGE_ROOT=<squashfs-root>`: usa um AppImage extraído de verdade (discriminante: com o
+    // binário do app sem a correção do pré-carregamento este teste falha com `denoiseWarning`).
+    if let Some(real) = std::env::var_os("HESTIA_TEST_APPIMAGE_ROOT").map(PathBuf::from) {
+        let bin_str = real.join("usr/bin/hestia-renderer").display().to_string();
+        let lib_str = real.join("usr/lib").display().to_string();
+        let c = capturar_completa(
+            "appimage-real",
+            &cena_sala(true),
+            &[("HESTIA_TEST_SIDECAR_BIN", bin_str.as_str()), ("LD_LIBRARY_PATH", lib_str.as_str())],
+            false,
+            640,
+            360,
+            16,
+        );
+        assert_eq!(c.done["stats"]["denoised"], true, "OIDN não rodou no AppImage real: {}", c.done["stats"]);
+        return;
+    }
+    let raiz_app = std::env::temp_dir().join(format!("hestia-appimage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&raiz_app);
+    let (bin, lib, res) = (raiz_app.join("usr/bin"), raiz_app.join("usr/lib"), raiz_app.join("usr/lib/Hestia/resources/oidn"));
+    for d in [&bin, &lib, &res] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    std::fs::copy(env!("CARGO_BIN_EXE_hestia-renderer"), bin.join("hestia-renderer")).unwrap();
+    for entrada in std::fs::read_dir(&dir_oidn).unwrap().flatten() {
+        std::fs::copy(entrada.path(), res.join(entrada.file_name())).unwrap();
+    }
+    // Cópias soltas em usr/lib (o que o linuxdeploy faz), menos o módulo de dispositivo.
+    for nome in ["libOpenImageDenoise_core.so.2.3.3", "libtbb.so.12"] {
+        std::fs::copy(dir_oidn.join(nome), lib.join(nome)).unwrap();
+    }
+    let bin_str = bin.join("hestia-renderer").display().to_string();
+    let lib_str = lib.display().to_string();
+    let c = capturar_completa(
+        "appimage",
+        &cena_sala(true),
+        &[("HESTIA_TEST_SIDECAR_BIN", bin_str.as_str()), ("LD_LIBRARY_PATH", lib_str.as_str())],
+        false,
+        640,
+        360,
+        16,
+    );
+    let _ = std::fs::remove_dir_all(&raiz_app);
+    assert_eq!(c.done["stats"]["denoised"], true, "OIDN não rodou na disposição do AppImage: {}", c.done["stats"]);
+    assert!(ruido_em_areas_planas(&c) < 4.0);
 }
 
 #[allow(dead_code)]

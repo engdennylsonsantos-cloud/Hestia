@@ -15,7 +15,7 @@ import type { OpeningLeaves, OpeningType, PlanSymbol } from './openingTypes.ts';
  * daqui leva "Dimensão ilustrativa" no campo de nota (`description`), que aparece no painel "Quadro e dados".
  *
  * Ferradura e trapézio NÃO entram no catálogo: as fontes (20, 13, 15) não os tratam como tipo de esquadria; existem no modelo e
- * no diálogo (doc 32), e o usuário os cria a partir de qualquer tipo. Códigos: P-86 a P-88 e J-60 a J-64.
+ * no diálogo (doc 32), e o usuário os cria a partir de qualquer tipo. Códigos: P-86 a P-88, P-98, P-99 e J-60 a J-64.
  *
  * Medida do VÃO (sem `nominalRef`), como as janelas e os portões: a forma é dimensionada pela largura e pela altura do tipo
  * (`openingShapeOf` lê `width` e `height` do tipo, não a folha). Por isso as portas daqui não usam a referência na folha.
@@ -38,6 +38,9 @@ const CATALOGO_FORMAS_PT: OpeningType[] = [
   porta('ot_parcop_90x210', 'P-86', 'Porta em arco pleno 90 x 210', 0.9, 2.1, { kind: 'round', width: 0.9, height: 2.1 }, 'Forma: arco pleno (Lapin, Romanesque).'),
   porta('ot_parcoab_90x210', 'P-87', 'Porta em arco abatido 90 x 210', 0.9, 2.1, { kind: 'segmental', width: 0.9, height: 2.1, rise: 0.15 }, 'Forma: arco abatido, flecha w/6 (Lapin, Victorian).'),
   porta('ot_pogival_90x210', 'P-88', 'Porta em arco ogival 90 x 210', 0.9, 2.1, { kind: 'pointed', width: 0.9, height: 2.1, rise: equilatero(0.9) }, 'Forma: ogival equilátero, flecha w·√3/2 (Lapin, Gothic).'),
+  // Portas altas em arco (P-98 e P-99), madeira: 2,40 m de vão, sem `nominalRef`.
+  porta('ot_parcop_90x240', 'P-98', 'Porta em arco pleno 90 x 240', 0.9, 2.4, { kind: 'round', width: 0.9, height: 2.4 }, 'Forma: arco pleno (Lapin, Romanesque).'),
+  porta('ot_parcoab_120x240', 'P-99', 'Porta em arco abatido 120 x 240', 1.2, 2.4, { kind: 'segmental', width: 1.2, height: 2.4, rise: 0.2 }, 'Forma: arco abatido, flecha w/6 (Lapin, Victorian).'),
   janela('ot_jarcop_120x150', 'J-60', 'Janela em arco pleno 120 x 150', 1.2, 1.5, 0.9, 1, 'fixed', { kind: 'round', width: 1.2, height: 1.5 }, 'Forma: arco pleno (Lapin, Romanesque).'),
   janela('ot_jarcoab_120x150', 'J-61', 'Janela em arco abatido 120 x 150 (2 folhas)', 1.2, 1.5, 0.9, 2, 'hinged', { kind: 'segmental', width: 1.2, height: 1.5, rise: 0.3 }, 'Forma: arco abatido, flecha w/4 (Lapin, Arched casement).'),
   janela('ot_jogival_80x150', 'J-62', 'Janela em arco ogival 80 x 150', 0.8, 1.5, 0.9, 1, 'fixed', { kind: 'pointed', width: 0.8, height: 1.5, rise: equilatero(0.8) }, 'Forma: ogival equilátero, flecha w·√3/2 (Lapin, Gothic).'),

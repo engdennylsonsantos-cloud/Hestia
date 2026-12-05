@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPENING_TYPES } from './index.ts';
+import { DEFAULT_OPENING_TYPES, openingFamilyOf, openingLeaves, openingTypeIssue } from './index.ts';
 import { CATALOGO_COMPOSICOES_BR } from './catalogoComposicoes.ts';
 import { compositionSpan, resolveLayout } from './openingCompositionLayout.ts';
 import { compositionIssue } from './openingCompositionRules.ts';
@@ -9,9 +9,29 @@ const CODIGOS_ATUAIS = new Set(DEFAULT_OPENING_TYPES.filter((t) => !t.compositio
 const IDS_ATUAIS = new Set(DEFAULT_OPENING_TYPES.filter((t) => !t.composition).map((t) => t.id));
 
 describe('catálogo de composições', () => {
-  it('são 24 tipos, todos com composição gravada', () => {
-    expect(NOVOS).toHaveLength(24);
+  it('são 27 tipos, todos com composição gravada', () => {
+    expect(NOVOS).toHaveLength(27);
     for (const t of NOVOS) expect(t.composition, t.id).toBeDefined();
+  });
+
+  it('as portas de correr P-95 a P-97 existem no catálogo padrão e são válidas', () => {
+    const novas: Array<[string, string, string, number]> = [
+      ['ot_pcorrer3_240x210', 'P-95', 'Porta de correr 3 folhas 240 x 210 alumínio', 2.4],
+      ['ot_pcorrer4_320x210', 'P-96', 'Porta de correr 4 folhas 320 x 210 alumínio', 3.2],
+      ['ot_pcorrer4_320x210_min', 'P-97', 'Porta de correr 4 folhas 320 x 210 alumínio minimalista', 3.2],
+    ];
+    for (const [id, code, name, width] of novas) {
+      const t = DEFAULT_OPENING_TYPES.find((x) => x.id === id)!;
+      expect(t, id).toBeDefined();
+      expect(t.code, id).toBe(code);
+      expect(t.name, id).toBe(name);
+      expect(t.width, id).toBeCloseTo(width, 9);
+      expect(t.nominalRef, id).toBe('leaf');
+      expect(openingTypeIssue(t), id).toBeNull();
+      expect(openingFamilyOf(t)?.id, id).toBe('door_sliding');
+      expect(openingLeaves(t), id).toContain(t.leaves);
+      expect(compositionIssue(t.composition!), id).toBeNull();
+    }
   });
 
   it('cada composição passa em compositionIssue (sem problema de regra)', () => {

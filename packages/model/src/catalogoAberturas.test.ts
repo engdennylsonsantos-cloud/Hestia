@@ -211,6 +211,45 @@ describe('catálogo brasileiro: medidas pedidas', () => {
   });
 });
 
+describe('catálogo brasileiro: portas novas P-89 a P-94', () => {
+  const NOVAS: Array<[id: string, code: string, name: string, width: number, height: number, leaves: number, plan: string, familia: string]> = [
+    ['ot_ppiv_120x240', 'P-89', 'Porta pivotante 120 x 240', 1.2, 2.4, 1, 'pivot', 'door_pivot'],
+    ['ot_ppiv_150x270', 'P-90', 'Porta pivotante 150 x 270', 1.5, 2.7, 1, 'pivot', 'door_pivot'],
+    ['ot_pvisor_80', 'P-91', 'Porta de giro 80 x 210 com visor', 0.8, 2.1, 1, 'swing', 'door_swing'],
+    ['ot_pvisor_90', 'P-92', 'Porta de giro 90 x 210 com visor', 0.9, 2.1, 1, 'swing', 'door_swing'],
+    ['ot_pvenez_80', 'P-93', 'Porta veneziana 80 x 210', 0.8, 2.1, 1, 'swing', 'door_swing'],
+    ['ot_pcamarao4_280x220', 'P-94', 'Porta camarão 4 folhas 280 x 220 vidro', 2.8, 2.2, 4, 'bifold', 'door_bifold'],
+  ];
+
+  it('cada id novo existe no catálogo padrão e é válido pelas regras de tipo', () => {
+    for (const [id, code, name, width, height, leaves, plan, familia] of NOVAS) {
+      const t = porId(id);
+      expect(t, id).toBeDefined();
+      expect(t.code, id).toBe(code);
+      expect(t.name, id).toBe(name);
+      expect(t.kind, id).toBe('door');
+      expect(t.width, id).toBeCloseTo(width, 9);
+      expect(t.height, id).toBeCloseTo(height, 9);
+      expect(t.leaves, id).toBe(leaves);
+      expect(t.plan, id).toBe(plan);
+      expect(t.nominalRef, id).toBe('leaf');
+      expect(openingTypeIssue(t), id).toBeNull();
+      expect(openingFamilyOf(t)?.id, id).toBe(familia);
+      expect(openingLeaves(t), id).toContain(leaves);
+    }
+  });
+
+  it('as opções novas usam só campos existentes: puxador/folha lisa, visor, veneziana e vidro no camarão', () => {
+    expect(porId('ot_ppiv_120x240').handle).toBe('pull');
+    expect(porId('ot_ppiv_150x270').leafStyle).toBe('flush');
+    expect(porId('ot_pvisor_80').glassRatio).toBe(0.35);
+    expect(porId('ot_pvisor_90').leafStyle).toBe('panel');
+    expect(porId('ot_pvenez_80').leafStyle).toBe('louver');
+    expect(porId('ot_pcamarao4_280x220').leafStyle).toBe('glass');
+    expect(porId('ot_pcamarao4_280x220').frameMaterialId).toBe('mat_aluminio');
+  });
+});
+
 describe('catálogo brasileiro: variações de material das portas', () => {
   const VARIANTES = DEFAULT_OPENING_TYPES.filter((t) => /_(alu|pvc|vid)$/.test(t.id));
   const tipo = (id: string): OpeningType => VARIANTES.find((t) => t.id === id)!;

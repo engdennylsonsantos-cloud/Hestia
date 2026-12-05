@@ -1,16 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPENING_TYPES, openingFamilyOf, openingShapeOf, openingShapeProblems, openingTypeCatalog, outline, type OpeningType } from './index.ts';
+import { DEFAULT_OPENING_TYPES, openingFamilyOf, openingLeaves, openingShapeOf, openingShapeProblems, openingTypeCatalog, openingTypeIssue, outline, type OpeningType } from './index.ts';
 import { catalogoFormas } from './catalogoFormas.ts';
 import { openingName } from './i18n.ts';
 
 const COM_FORMA = DEFAULT_OPENING_TYPES.filter((t) => t.shape);
 
 describe('catálogo com forma de vão (docs/estudo-esquadrias/34)', () => {
-  it('8 tipos novos: 3 portas e 5 janelas, com os códigos P-86 a P-88 e J-60 a J-64', () => {
-    expect(COM_FORMA.map((t) => t.code)).toEqual(['P-86', 'P-87', 'P-88', 'J-60', 'J-61', 'J-62', 'J-63', 'J-64']);
-    expect(COM_FORMA.filter((t) => t.kind === 'door')).toHaveLength(3);
+  it('10 tipos novos: 5 portas e 5 janelas, com os códigos P-86 a P-88, P-98, P-99 e J-60 a J-64', () => {
+    expect(COM_FORMA.map((t) => t.code)).toEqual(['P-86', 'P-87', 'P-88', 'P-98', 'P-99', 'J-60', 'J-61', 'J-62', 'J-63', 'J-64']);
+    expect(COM_FORMA.filter((t) => t.kind === 'door')).toHaveLength(5);
     expect(COM_FORMA.filter((t) => t.kind === 'window')).toHaveLength(5);
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(162);
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(173);
+  });
+
+  it('as portas altas em arco P-98 e P-99 existem no catálogo padrão e são válidas', () => {
+    const novas: Array<[string, string, string, number, number]> = [
+      ['ot_parcop_90x240', 'P-98', 'Porta em arco pleno 90 x 240', 0.9, 2.4],
+      ['ot_parcoab_120x240', 'P-99', 'Porta em arco abatido 120 x 240', 1.2, 2.4],
+    ];
+    for (const [id, code, name, width, height] of novas) {
+      const t = DEFAULT_OPENING_TYPES.find((x) => x.id === id)!;
+      expect(t, id).toBeDefined();
+      expect(t.code, id).toBe(code);
+      expect(t.name, id).toBe(name);
+      expect(t.width, id).toBeCloseTo(width, 9);
+      expect(t.height, id).toBeCloseTo(height, 9);
+      expect(openingTypeIssue(t), id).toBeNull();
+      expect(openingFamilyOf(t), id).not.toBeNull();
+      expect(openingLeaves(t), id).toContain(t.leaves);
+    }
   });
 
   it('só as formas que as fontes sustentam: arco pleno, abatido, ogival, círculo e empena (sem ferradura nem trapézio)', () => {
@@ -33,11 +51,11 @@ describe('catálogo com forma de vão (docs/estudo-esquadrias/34)', () => {
     }
   });
 
-  it('os 154 tipos de antes ficam como eram: nenhum tem forma, e a lista deles é prefixo da nova', () => {
+  it('os 163 tipos sem forma de vão ficam como eram, e a lista deles é prefixo da nova', () => {
     const antes = DEFAULT_OPENING_TYPES.filter((t) => !t.shape);
-    expect(antes).toHaveLength(154);
+    expect(antes).toHaveLength(163);
     for (const t of antes) expect('shape' in t, t.id).toBe(false);
-    expect(openingTypeCatalog('pt').slice(0, 154).every((t: OpeningType) => !t.shape)).toBe(true);
+    expect(openingTypeCatalog('pt').slice(0, 163).every((t: OpeningType) => !t.shape)).toBe(true);
   });
 
   it('nomes traduzidos nos 7 idiomas, sem sobra de português', () => {

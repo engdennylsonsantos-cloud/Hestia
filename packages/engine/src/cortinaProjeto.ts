@@ -12,6 +12,7 @@
  */
 import {
   curtainPanelTypesOf,
+  definirProvedorTopoCortina,
   isCurtainType,
   isWall,
   mullionTypesOf,
@@ -119,6 +120,17 @@ function zDasCortinas(p: Project, cortinas: readonly ParedeCortina[]): Map<Id, W
 export function zDaCortina(p: Project, w: Wall): WallZ | undefined {
   return zDasCortinas(p, [{ wall: w, tipo: p.wallTypes[w.typeId] as ParedeCortina['tipo'] }]).get(w.id);
 }
+
+// O modelo resolve a grade da cortina com a MESMA altura que o kernel recebe (topo anexado a telhado, piso ou laje, ou perfil editado): quem sabe calcular
+// esse topo é o motor, e o instala aqui. Sem isto a grade do modelo (linhas geradas, células, esquadrias) e a do kernel divergiriam sob um telhado.
+definirProvedorTopoCortina((p, w) => {
+  const tipo = p.wallTypes[w.typeId];
+  if (!isCurtainType(tipo)) return null;
+  const z = zDaCortina(p, w);
+  if (!z) return null;
+  const perfil = z.profile ?? (w.sag === 0 ? w.topProfile : null);
+  return { height: z.height, ...(perfil && perfil.length >= 2 ? { profile: perfil.map((q) => ({ t: q.t, h: q.h })) } : {}) };
+});
 
 const VIDRO = ['clear', 'ribbed', 'smoke', 'green', 'bronze', 'frosted', 'wired', 'laminated', 'tempered'];
 

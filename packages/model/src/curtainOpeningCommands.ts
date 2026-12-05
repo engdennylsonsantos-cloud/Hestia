@@ -10,7 +10,7 @@ import { openingTypeById } from './openingNominal.ts';
 import { TOL_SOLDA, celulaEm, centroEntre, regiaoRetangular, type Eixo } from './curtainGrade.ts';
 import { normalizarParede, refGerada, type ParedeResolvida } from './curtainRemap.ts';
 import { celulaDe, instanciaDe, marcarSegmentoBruto, resolucaoDe } from './curtainCommands.ts';
-import { embutirNaCortina, folgasDaRegiao, retanguloDaRegiao, type FolgasRegiao, type Retangulo } from './curtainOpening.ts';
+import { embutirNaCortina, folgaSobOTopo, folgasDaRegiao, retanguloDaRegiao, type FolgasRegiao, type Retangulo } from './curtainOpening.ts';
 import {
   CURTAIN_LEAF_GAP,
   CURTAIN_LIMITS,
@@ -433,6 +433,12 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
   const ci = celulaEm(res.bu, cx);
   const cj = celulaEm(res.bv, cz);
   if (ci < 0 || cj < 0) throw new Error(t(lang, 'md_ct_cell_missing'));
+  // Topo real (telhado, laje, perfil): a esquadria tem de caber sob o menor topo da região, com o montante de cima. Recusa em vez de cortar o vão
+  // em silêncio ou furar o telhado; o erro desfaz o comando inteiro (linhas, fusão), porque o projeto só é gravado se o comando termina.
+  {
+    const sob = folgaSobOTopo(p, w, res, retanguloDaRegiao(res, ci, cj), f.z0 + plano.inicio + H);
+    if (sob && sob.folga < -TOL_SOLDA) throw new ErroEsquadriaCelula('md_ct_opening_under_top', lang);
+  }
   const rcFinal = res.canon[ci * res.nv + cj] as number;
   const canonI = Math.floor(rcFinal / res.nv);
   const canonJ = rcFinal - canonI * res.nv;

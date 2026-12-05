@@ -272,9 +272,11 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
 /// Vazio na grade ajustada (a região é do tamanho do vão) e quando o vão ocupa o livre inteiro.
 pub fn sobras(e: &Esquadria, livre: (f64, f64, f64, f64), lados_regiao: [bool; 4]) -> Vec<(f64, f64, f64, f64, [bool; 4])> {
     let mut v = Vec::new();
-    if e.grade || !e.tem_vao() {
+    if !e.tem_vao() {
         return v;
     }
+    // Ajuste de grade: a região é justa em volta do vão e não sobra nada; mas o ajuste não cria linha quando a sobra de um lado é menor que o limiar (porta
+    // numa coluna estreita, ou rente ao topo cortado do telhado): a região fica maior que o vão e a sobra também é painel, nunca furo.
     let (fs0, fs1, fz0, fz1) = livre;
     let [l0, l1, lb, lt] = lados_regiao;
     // Faixas de baixo e de cima: a largura inteira da região, em volta do vão.

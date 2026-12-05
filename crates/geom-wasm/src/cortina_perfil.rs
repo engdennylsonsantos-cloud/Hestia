@@ -187,6 +187,42 @@ pub fn clip_panel(ua: f64, ub: f64, z: f64, ya: f64, yb: f64) -> Option<Vec<[f64
     }
 }
 
+/// Perfil `snapped` limitado por tetos planos: `tetos` são `(u0, u1, z)` (colunas em que a fileira de cima da região existe: ali o painel da região para na
+/// linha, não no perfil). Devolve a polilinha `(t, h)` = mínimo entre o perfil e o teto de cada coluna, com degraus onde o teto muda.
+pub fn limitar_perfil(snapped: &[[f64; 2]], tetos: &[(f64, f64, f64)]) -> Vec<[f64; 2]> {
+    if tetos.is_empty() || snapped.len() < 2 {
+        return snapped.to_vec();
+    }
+    let mut ts: Vec<f64> = snapped.iter().map(|q| q[0]).collect();
+    for &(a, b, _) in tetos {
+        ts.push(a);
+        ts.push(b);
+    }
+    ts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let (t_ini, t_fim) = (snapped[0][0], snapped[snapped.len() - 1][0]);
+    ts.retain(|&t| t >= t_ini - 1e-9 && t <= t_fim + 1e-9);
+    let teto_em = |u: f64| tetos.iter().filter(|&&(a, b, _)| u > a - 1e-9 && u < b + 1e-9).map(|&(_, _, z)| z).fold(f64::INFINITY, f64::min);
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    for w in ts.windows(2) {
+        let (t0, t1) = (w[0], w[1]);
+        if t1 - t0 < 1e-9 {
+            continue;
+        }
+        let (y0, y1) = (top_at(snapped, t0, 1), top_at(snapped, t1, -1));
+        let c = teto_em((t0 + t1) / 2.0);
+        let (z0, z1) = (y0.min(c), y1.min(c));
+        out.push([t0, z0]);
+        // O perfil cruza o teto dentro do trecho: um vértice no cruzamento.
+        if (y0 - c) * (y1 - c) < 0.0 {
+            let u = t0 + (t1 - t0) * (c - y0) / (y1 - y0);
+            out.push([u, c]);
+        }
+        out.push([t1, z1]);
+    }
+    simplificar_perfil(&out)
+}
+
 /// Recorte de um painel de região possivelmente multi-vão `[ua, ub]` acima de `za` contra a polilinha de perfil `snapped` (descontando `off_top`).
 pub fn clip_region_under_profile(ua: f64, ub: f64, za: f64, snapped: &[[f64; 2]], off_top: f64) -> Option<Vec<[f64; 2]>> {
     if ub - ua < 1e-6 {

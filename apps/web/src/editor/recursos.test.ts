@@ -21,9 +21,9 @@ describe('recursos — renderNativo (r05)', () => {
     definirRenderNativoParaTeste(null);
   });
 
-  it('padrão da versão: desligado, e RENDER_HABILITADO não é tocado pela ficha', () => {
+  it('padrão da 0.2.8: render ligado (caminho ws), prévia nativa desligada, e RENDER_HABILITADO não é tocado pela ficha', () => {
     expect(RENDER_NATIVO_HABILITADO).toBe(false);
-    expect(RENDER_HABILITADO).toBe(false);
+    expect(RENDER_HABILITADO).toBe(true);
     expect(renderNativo()).toBe(false);
   });
 

@@ -7,10 +7,10 @@ import { ribbonTxt } from '../ui/ribbon/i18n-extra.ts';
  */
 
 /**
- * Render em tempo real (aba Render, galeria, sidecar, componentes opcionais).
+ * A versão 0.2.7 saiu com ele DESLIGADO; a 0.2.8 o liga (caminho ws; a prévia nativa continua desligada).
  * A versão 0.2.7 sai com ele DESLIGADO; a 0.2.8 volta a ligá-lo mudando só esta constante.
  */
-export const RENDER_HABILITADO = false;
+export const RENDER_HABILITADO = true;
 
 /**
  * Render na superfície nativa da janela (r05): a interface reserva a área (`AreaRenderNativa` +

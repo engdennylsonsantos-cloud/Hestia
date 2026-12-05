@@ -115,7 +115,11 @@ impl Sidecar {
         ] {
             let mut cano = cano.expect("cano");
             std::thread::spawn(move || {
+                let mut arquivo = std::env::var_os("HESTIA_TEST_STDERR_FILE").and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
                 for linha in BufReader::new(&mut cano).lines().map_while(Result::ok) {
+                    if let Some(f) = arquivo.as_mut() {
+                        let _ = std::io::Write::write_all(f, format!("{linha}\n").as_bytes());
+                    }
                     destino.lock().unwrap().push(linha);
                 }
             });
@@ -168,7 +172,7 @@ impl Drop for Sidecar {
             let _ = self.child.wait();
         }
         if std::thread::panicking() {
-            let tail = |v: &Mutex<Vec<String>>| v.lock().unwrap().iter().rev().take(25).rev().cloned().collect::<Vec<_>>().join("\n");
+            let tail = |v: &Mutex<Vec<String>>| v.lock().unwrap().iter().rev().take(if std::env::var_os("HESTIA_TEST_STDERR_ALL").is_some() { usize::MAX } else { 25 }).rev().cloned().collect::<Vec<_>>().join("\n");
             eprintln!("--- stderr do sidecar ---\n{}\n--- stdout ---\n{}\n--- log ---\n{}", tail(&self.stderr), tail(&self.stdout), self.log().lines().rev().take(15).collect::<Vec<_>>().join("\n"));
         }
         let _ = std::fs::remove_dir_all(&self.dir);
@@ -291,7 +295,8 @@ struct CenaSala {
 }
 
 fn cena_sala(ruido_ligado: bool) -> CenaSala {
-    let caminho = raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json");
+    // `HESTIA_DIAG_CENA=<json>` troca a cena do banco (diagnóstico com outras posições do sol).
+    let caminho = std::env::var_os("HESTIA_DIAG_CENA").map_or_else(|| raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json"), PathBuf::from);
     let bruto = std::fs::read_to_string(&caminho).expect("cena do banco");
     let spec = scene_spec::parse_scene_json(&bruto).expect("spec");
     let (snapshot, mut settings, camera) = convert::to_hestia_scene(&spec, None).expect("cena Hestia");
@@ -671,6 +676,214 @@ fn oidn_funciona_na_disposicao_do_appimage_com_ld_library_path() {
     let _ = std::fs::remove_dir_all(&raiz_app);
     assert_eq!(c.done["stats"]["denoised"], true, "OIDN não rodou na disposição do AppImage: {}", c.done["stats"]);
     assert!(ruido_em_areas_planas(&c) < 4.0);
+}
+
+/// Sala do banco com um poste fino escuro, levemente inclinado, contra o céu da janela: uma "linha vertical"
+/// de alto contraste como o batente de uma esquadria.
+fn cena_sala_com_poste() -> CenaSala {
+    let caminho = raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json");
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
+    v["materials"].as_array_mut().unwrap().push(json!({"id": "mat.poste", "color": "#101010", "roughness": 0.9}));
+    v["primitives"].as_array_mut().unwrap().push(
+        json!({"id": "poste", "kind": "box", "materialId": "mat.poste", "position": [0.1, -2.95, 1.6], "rotationDeg": [0.0, 2.0, 0.0], "scale": [0.05, 0.05, 1.5]}),
+    );
+    let spec = scene_spec::parse_scene_json(&v.to_string()).expect("spec");
+    let (snapshot, mut settings, camera) = convert::to_hestia_scene(&spec, None).expect("cena Hestia");
+    settings.quality.ai_denoise = Some(false);
+    CenaSala {
+        camera: serde_json::to_value(camera).expect("câmera"),
+        settings: settings.to_wire_value(),
+        snapshot,
+    }
+}
+
+fn luma_srgb(c: &CapturaFeita, x: u32, y: u32) -> f64 {
+    let i = ((y * c.largura + x) * 4) as usize;
+    (f64::from(c.rgba[i]) + f64::from(c.rgba[i + 1]) + f64::from(c.rgba[i + 2])) / (3.0 * 255.0)
+}
+
+/// Defeito do rc2: verticais finas (batentes) saíam em degraus que não melhoravam com mais amostras, porque
+/// a captura em blocos usava um único ponto por pixel na visibilidade primária. Mede, no sidecar real e sem
+/// OIDN, (a) a fração de linhas em que a aresta do poste tem pixel de cobertura parcial (antisserrilhado) e
+/// (b) a descontinuidade nas fronteiras dos blocos de 64 px contra o interior.
+#[test]
+fn captura_em_blocos_antisserrilha_verticais_e_nao_tem_costura() {
+    if !gpu_disponivel("antisserrilhado") {
+        return;
+    }
+    let sala = cena_sala_com_poste();
+    let c = capturar_completa("aa", &sala, &[], true, 960, 540, 64);
+    if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
+        salvar_png(&dir, "poste.png", c.largura, c.altura, &c.rgba);
+    }
+    // (a) arestas do poste: em cada linha acha uma corrida escura cercada de claro (céu) e confere os vizinhos.
+    let (mut linhas, mut com_parcial) = (0_u32, 0_u32);
+    for y in 0..c.altura {
+        let mut x = 6;
+        while x + 6 < c.largura {
+            if luma_srgb(&c, x, y) < 0.12 {
+                let mut fim = x;
+                while fim + 1 < c.largura && luma_srgb(&c, fim + 1, y) < 0.12 {
+                    fim += 1;
+                }
+                let largura = fim - x + 1;
+                let claro_esq = luma_srgb(&c, x.saturating_sub(3), y) > 0.85;
+                let claro_dir = luma_srgb(&c, (fim + 3).min(c.largura - 1), y) > 0.85;
+                if (2..=14).contains(&largura) && claro_esq && claro_dir {
+                    linhas += 1;
+                    // Cobertura parcial: pixel entre o poste e o céu e visivelmente diferente do céu (o tonemap comprime
+                    // o claro, então 25 % de poste já aparece só como queda de 2–5 % no valor).
+                    let ceu = luma_srgb(&c, x.saturating_sub(6), y);
+                    let parcial = |px: u32| {
+                        let v = luma_srgb(&c, px, y);
+                        v >= 0.12 && v <= ceu - 0.012
+                    };
+                    // Só o lado esquerdo (céu → poste): o direito tem o degradê de sombra própria do poste.
+                    if parcial(x.saturating_sub(1)) || parcial(x.saturating_sub(2)) {
+                        com_parcial += 1;
+                    }
+                }
+                x = fim + 1;
+            } else {
+                x += 1;
+            }
+        }
+    }
+    eprintln!("[aa] linhas com o poste={linhas}, com pixel de cobertura parcial={com_parcial}");
+    assert!(linhas >= 60, "o poste não apareceu na imagem (linhas {linhas})");
+    let fracao = f64::from(com_parcial) / f64::from(linhas);
+    assert!(fracao >= 0.7, "aresta sem antisserrilhado: só {:.0}% das linhas têm pixel de cobertura parcial", fracao * 100.0);
+
+    // (b) costura nos blocos: diferença média entre colunas/linhas vizinhas nas fronteiras de 64 px versus interior.
+    let (mut soma_f, mut n_f, mut soma_i, mut n_i) = (0.0_f64, 0_u32, 0.0_f64, 0_u32);
+    for y in 0..c.altura {
+        for x in 1..c.largura {
+            let d = (luma_srgb(&c, x, y) - luma_srgb(&c, x - 1, y)).abs();
+            if x % 64 == 0 {
+                soma_f += d;
+                n_f += 1;
+            } else {
+                soma_i += d;
+                n_i += 1;
+            }
+        }
+    }
+    for y in 1..c.altura {
+        for x in 0..c.largura {
+            let d = (luma_srgb(&c, x, y) - luma_srgb(&c, x, y - 1)).abs();
+            if y % 64 == 0 {
+                soma_f += d;
+                n_f += 1;
+            } else {
+                soma_i += d;
+                n_i += 1;
+            }
+        }
+    }
+    let (media_f, media_i) = (soma_f / f64::from(n_f), soma_i / f64::from(n_i));
+    eprintln!("[aa] diferença média vizinha: fronteira de bloco={media_f:.5} interior={media_i:.5} razão={:.2}", media_f / media_i);
+    assert!(media_f < media_i * 1.35, "costura nas fronteiras dos blocos: {media_f} vs {media_i}");
+}
+
+/// Luminância linear média (Rec.709) de pixels RGBA8 sRGB.
+fn luminancia_linear(rgba: &[u8]) -> f64 {
+    let lin = |b: u8| {
+        let c = f64::from(b) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let n = (rgba.len() / 4) as f64;
+    rgba.chunks_exact(4).map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])).sum::<f64>() / n
+}
+
+/// Deixa a prévia em repouso por `segundos` (a escada de refino sobe sozinha) e devolve o último quadro.
+fn previa_em_repouso(s: &mut Sessao, segundos: u64) -> Vec<u8> {
+    s.drenar(Duration::from_secs(segundos));
+    let bruto = s.ultima_previa.clone().expect("nenhum quadro de prévia");
+    // Cabeçalho do protocolo (32 B) + pixels RGBA8 1920×1080.
+    bruto[32..].to_vec()
+}
+
+/// Mede, no sidecar real, a prévia em repouso (raster + DDGI) contra a captura final da mesma câmera.
+/// Variáveis para explorar cenários: `HESTIA_DIAG_APP_SETTINGS=1` (settings padrão do app),
+/// `HESTIA_DIAG_HORA=<h>`, `HESTIA_DIAG_PNG=<dir>` (grava os PNGs).
+fn medir_previa_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, CapturaFeita) {
+    let sidecar = Sidecar::iniciar_com(nome, &[], true);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, sala, &format!("s_{nome}"));
+    let previa = previa_em_repouso(&mut s, 7);
+    let lum_previa = luminancia_linear(&previa);
+    let job = format!("job_{nome}");
+    iniciar_still(&mut s, &job, sala, 1, 1920, 1080, 64);
+    let done = esperar_done(&mut s, &job, Duration::from_secs(300));
+    let caminho = done["outputs"][0]["path"].as_str().expect("caminho").to_owned();
+    let png = std::fs::read(&caminho).expect("PNG");
+    let _ = std::fs::remove_file(&caminho);
+    let img = render_raster::texture_cpu::decode_png_rgba8(&png).expect("PNG válido");
+    let captura = CapturaFeita {
+        done,
+        largura: img.width,
+        altura: img.height,
+        rgba: img.rgba,
+    };
+    sidecar_encerra(sidecar, s);
+    let lum_captura = luminancia_linear(&captura.rgba);
+    (lum_previa, lum_captura, previa, captura)
+}
+
+fn salvar_png(dir: &str, nome: &str, largura: u32, altura: u32, rgba: &[u8]) {
+    let _ = std::fs::create_dir_all(dir);
+    let _ = render_post::write_png_atomic_srgb_overwriting(&Path::new(dir).join(nome), largura, altura, rgba);
+}
+
+/// Defeito 3 do app: a prévia diurna de interior ficava muito diferente da captura final. Medido no
+/// sidecar real (prévia em repouso 1080p × still 1080p da mesma câmera, EV automático do app): a razão
+/// de luminância precisa ficar dentro de 20 %.
+#[test]
+fn previa_de_interior_diurno_fica_perto_da_captura_final() {
+    if !gpu_disponivel("previa x captura") {
+        return;
+    }
+    let mut sala = cena_sala(true);
+    if std::env::var_os("HESTIA_DIAG_APP_SETTINGS").is_some() {
+        let mut padrao: render_core::settings::RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+        padrao.quality.ai_denoise = Some(true);
+        sala.settings = padrao.to_wire_value();
+    }
+    // Exposição automática como no app (o banco fixa EV manual).
+    if let Some(ev) = std::env::var("HESTIA_DIAG_EV_MANUAL").ok().and_then(|v| v.parse::<f64>().ok()) {
+        sala.settings["atmosphere"]["exposure"]["auto"] = json!(false);
+        sala.settings["atmosphere"]["exposure"]["mode"] = json!("manual");
+        sala.settings["atmosphere"]["exposure"]["ev"] = json!(ev);
+    } else {
+        sala.settings["atmosphere"]["exposure"]["auto"] = json!(true);
+        sala.settings["atmosphere"]["exposure"]["mode"] = json!("auto");
+    }
+    if let Some(h) = std::env::var("HESTIA_DIAG_HORA").ok().and_then(|v| v.parse::<f64>().ok()) {
+        sala.settings["atmosphere"]["timeOfDay"] = json!(h);
+    }
+    // `HESTIA_DIAG_SET="/atmosphere/grade/bloom=0;/ground/mode=\"none\""`: ajustes pontuais por ponteiro JSON.
+    if let Ok(lista) = std::env::var("HESTIA_DIAG_SET") {
+        for item in lista.split(';').filter(|i| !i.is_empty()) {
+            let (caminho, valor) = item.split_once('=').expect("caminho=valor");
+            if let Some(alvo) = sala.settings.pointer_mut(caminho) {
+                *alvo = serde_json::from_str(valor).expect("valor JSON");
+            } else {
+                panic!("caminho {caminho} inexistente nos settings");
+            }
+        }
+    }
+    let (lp, lc, previa, captura) = medir_previa_e_captura("previa-captura", &sala);
+    let razao = lp / lc;
+    eprintln!("[previa x captura] prévia={lp:.5} captura={lc:.5} razão={razao:.3} EV done={}", captura.done["exposureEv"]);
+    if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
+        salvar_png(&dir, "previa.png", 1920, 1080, &previa);
+        salvar_png(&dir, "captura.png", captura.largura, captura.altura, &captura.rgba);
+    }
+    assert!((0.8..=1.2).contains(&razao), "luminância da prévia/captura = {razao:.3} (esperado 0,80–1,20)");
 }
 
 #[allow(dead_code)]

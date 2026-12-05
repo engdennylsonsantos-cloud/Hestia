@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { distanciaAoSegmento, penetracao } from '../geometriaMoveis.ts';
+import { distanciaAoSegmento, penetracaoContorno, penetracao } from '../geometriaMoveis.ts';
 import type { PerfilCritico } from '../perfis.ts';
 import type { AberturaAnalisavel, Ambiente, EscadaResumo, PavimentoAnalisavel, PlantaAnalisavel, PontaEscada, ProblemaCritico, Regra } from '../tipos.ts';
 import { m1, nomeDe, problema } from './util.ts';
@@ -96,6 +96,7 @@ export const ESCADA_PATAMAR: Regra = {
           sugestao: x.nome === 'pe' ? 'Recuar o primeiro degrau ou a parede, ou girar o início da escada, de modo a ter patamar plano antes do primeiro degrau.' : 'Recuar a parede ou a porta à frente do último degrau, ou girar a chegada, de modo a ter patamar plano depois do último degrau.',
           medido: livre,
           recomendado: exigido,
+          sugestaoEstruturada: { acao: 'afastar_obstaculo', elementoId: x.escada.id, parametros: { extremo: x.nome, falta: Math.round((exigido - livre) * 100) / 100, nx: Math.round(x.ponta.fora.x * 100) / 100, ny: Math.round(x.ponta.fora.y * 100) / 100 } },
         }),
       );
     }
@@ -150,7 +151,7 @@ function achadosDePortas(planta: PlantaAnalisavel, perfil: PerfilCritico): Achad
         }
         if (achada) continue;
         // 2. a frente da porta cai sobre os degraus (ou sobre o furo da escada no pavimento de cima)
-        const frenteSobre = [1, -1].some((lado) => contornos.some((c) => penetracao(faixaDaPorta(o, lado as 1 | -1, perfil.escada.portaFrente), c) > 0.1));
+        const frenteSobre = [1, -1].some((lado) => contornos.some((c) => penetracaoContorno(faixaDaPorta(o, lado as 1 | -1, perfil.escada.portaFrente), c) > 0.1));
         if (frenteSobre) {
           out.push({ tipo: 'frente', porta: o, pavimento: pv, escada: e, sobre: 'degraus' });
           continue;
@@ -160,7 +161,7 @@ function achadosDePortas(planta: PlantaAnalisavel, perfil: PerfilCritico): Achad
         let ext: ExtremoEscada | undefined;
         for (const s of o.varredura ?? []) {
           if (s.length < 3) continue;
-          if (contornos.some((c) => penetracao(s, c) > 0.05)) arco = 'degraus';
+          if (contornos.some((c) => penetracaoContorno(s, c) > 0.05)) arco = 'degraus';
           for (const x of meus) {
             if (penetracao(s, retanguloPatamar(x.ponta, e.largura, patamarExigido(e, perfil))) > 0.05) {
               ext = x;
@@ -220,6 +221,7 @@ export const PORTA_ARCO_ESCADA: Regra = {
           elementoIds: [a.porta.id, a.escada.id],
           mensagem: `O arco de giro da porta (${descPorta(a.pavimento, a.porta)}) cai ${a.sobre === 'degraus' ? 'sobre os degraus' : `dentro do patamar de ${a.extremo?.nome === 'pe' ? 'saída' : 'chegada'} da escada`}: quem abre a porta fica sem apoio plano e a folha invade o caminho da escada.`,
           sugestao: 'Fazer a porta abrir para o lado oposto, trocá-la por porta de correr, ou afastá-la até o arco ficar fora dos degraus e do patamar.',
+          sugestaoEstruturada: { acao: 'inverter_sentido', elementoId: a.porta.id, parametros: { alternativa: 'trocar_por_porta_de_correr' } },
         }),
       );
   },
@@ -242,6 +244,7 @@ export const PORTA_JUNTO_ESCADA: Regra = {
           sugestao: 'Prever patamar plano entre o degrau extremo e a porta, afastando a porta ou recuando a escada.',
           medido: a.distancia,
           recomendado: ctx.perfil.escada.portaDistanciaMin,
+          sugestaoEstruturada: { acao: 'afastar_obstaculo', elementoId: a.porta.id, parametros: { falta: Math.round((ctx.perfil.escada.portaDistanciaMin - (a.distancia ?? 0)) * 100) / 100, referenciaId: a.escada.id } },
         }),
       );
   },

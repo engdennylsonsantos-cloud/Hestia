@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERFIL_PADRAO } from './perfis.ts';
+import { ehConvexo, penetracao, penetracaoContorno } from './geometriaMoveis.ts';
 import { amb, escadaReta, ligacao, paredeReta, planta, porta } from './fabrica.ts';
 import type { AberturaAnalisavel, PlantaAnalisavel, Regra } from './tipos.ts';
 import { CHEGADA_INTIMA, ESCADA_PATAMAR, ESCADA_SEM_GUARDA, PORTA_ARCO_ESCADA, PORTA_FRENTE_ESCADA, PORTA_JUNTO_ESCADA } from './regras/index.ts';
@@ -98,5 +99,23 @@ describe('escada: chegada e guarda-corpo', () => {
     expect(roda(ESCADA_SEM_GUARDA, duasPlantas({ y0: 1.6, yFim: 4.4, abertura: 'full', guarda: { esquerdo: true, direito: true, avulsoNoTopo: false } }))).toHaveLength(0);
     expect(roda(ESCADA_SEM_GUARDA, duasPlantas({ y0: 1.6, yFim: 4.4, abertura: 'full', guarda: { esquerdo: false, direito: false, avulsoNoTopo: true } }))).toHaveLength(0);
     expect(roda(ESCADA_SEM_GUARDA, duasPlantas({ y0: 1.6, yFim: 4.4, abertura: 'none', guarda: { esquerdo: false, direito: false, avulsoNoTopo: false } }))).toHaveLength(0);
+  });
+});
+
+describe('contorno côncavo: recorte de polígonos em vez de eixo de separação', () => {
+  // L: a perna horizontal (0..3 × 0..1) e a vertical (0..1 × 0..3); a reentrância é o quadrado 1..3 × 1..3
+  const L = [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 3 }, { x: 0, y: 3 }];
+  const faixa = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  it('faixa dentro da reentrância (sem degrau): zero; o SAT acusaria sobreposição com o fecho convexo', () => {
+    expect(ehConvexo(L)).toBe(false);
+    const naReentrancia = faixa(1.5, 1.5, 2.5, 2.5);
+    expect(penetracao(naReentrancia, L)).toBeGreaterThan(0.2);
+    expect(penetracaoContorno(naReentrancia, L)).toBe(0);
+  });
+  it('faixa sobre a perna do L: penetração real; sobre contorno convexo mantém o SAT', () => {
+    expect(penetracaoContorno(faixa(0.2, 0.2, 2, 0.8), L)).toBeCloseTo(0.6, 2);
+    const ret = faixa(0, 0, 2, 1);
+    expect(ehConvexo(ret)).toBe(true);
+    expect(penetracaoContorno(faixa(0.5, 0.5, 3, 3), ret)).toBeCloseTo(penetracao(faixa(0.5, 0.5, 3, 3), ret), 6);
   });
 });

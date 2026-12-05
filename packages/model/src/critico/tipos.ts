@@ -292,7 +292,8 @@ export interface PlantaAnalisavel {
  *  - `trocar_por_porta_de_correr` {}    - `alinhar_parede` { referenciaId, deslocamento, nx, ny }
  *  - `reposicionar_abertura` { deslocamento? }  - `prolongar_parede` { referenciaId, comprimento }
  *  - `apoiar_parede` { deslocamento, nx, ny }    - `ajustar_ao_modulo` { deslocamento }
- *  - `reduzir_largura` { largura }
+ *  - `reduzir_largura` { largura }   - `agrupar_eixos` { linhas, ambientes, maximo }
+ *  - `afastar_obstaculo` { falta, extremo?, nx?, ny?, referenciaId? }  (escada: recuar parede/porta; falta em metros)
  */
 export interface SugestaoEstruturada {
   acao: string;

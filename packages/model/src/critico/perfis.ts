@@ -229,7 +229,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
     denteMax: 0.2,
     recuoPequeno: 0.3,
     recuosPequenosMax: 2,
-    lacunaContinuidade: 1.2,
+    lacunaContinuidade: 0.6,
     apoioTolerancia: 0.1,
     modulo: 0,
     moduloTolerancia: 0.01,

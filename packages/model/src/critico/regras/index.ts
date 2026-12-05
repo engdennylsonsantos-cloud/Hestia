@@ -6,6 +6,7 @@ import { REGRAS_FUNCIONAIS } from './funcional.ts';
 import { REGRAS_LUZ_AR } from './luzAr.ts';
 import { REGRAS_MOBILIARIO } from './mobiliario.ts';
 import { REGRAS_PORTAS } from './portas.ts';
+import { REGRAS_RACIONALIDADE } from './racionalidade.ts';
 import { REGRAS_PRIVACIDADE } from './privacidade.ts';
 import { REGRAS_VERTICAIS } from './verticais.ts';
 
@@ -19,6 +20,7 @@ export const TODAS_AS_REGRAS: readonly Regra[] = [
   ...REGRAS_ESCADA_CHEGADA,
   ...REGRAS_MOBILIARIO,
   ...REGRAS_PORTAS,
+  ...REGRAS_RACIONALIDADE,
 ];
 
 export * from './dimensoes.ts';
@@ -30,4 +32,5 @@ export * from './verticais.ts';
 export * from './escadaChegada.ts';
 export * from './mobiliario.ts';
 export * from './portas.ts';
+export * from './racionalidade.ts';
 export { moveisDoAmbiente, vizinhos } from './util.ts';

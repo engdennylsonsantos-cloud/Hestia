@@ -233,6 +233,55 @@ const familia = (id: string): string => {
       ['ot_jogival_80x150', 'window_fixed'],
       ['ot_joculo_80x80', 'window_fixed'],
       ['ot_jempena_100x100', 'window_fixed'],
+      // Portas novas P-89 a P-94 (catalogoPortas.ts).
+      ['ot_ppiv_120x240', 'door_pivot'],
+      ['ot_ppiv_150x270', 'door_pivot'],
+      ['ot_pvisor_80', 'door_swing'],
+      ['ot_pvisor_90', 'door_swing'],
+      ['ot_pvenez_80', 'door_swing'],
+      ['ot_pcamarao4_280x220', 'door_bifold'],
+      // Janelas J-65 a J-75 (catalogoJanelas.ts).
+      ['ot_jg_100x140_madeira', 'window_hung'],
+      ['ot_jg_100x140_aluminio', 'window_hung'],
+      ['ot_jg_120x150_madeira', 'window_hung'],
+      ['ot_jg_120x150_aluminio', 'window_hung'],
+      ['ot_jb_60x60_p160', 'window_tilt'],
+      ['ot_jb_80x80_p160', 'window_tilt'],
+      ['ot_jpiso_200x260', 'window_fixed'],
+      ['ot_jpiso_300x260', 'window_fixed'],
+      ['ot_jven_120x120', 'window_louver'],
+      ['ot_jcol_correr2_150x120', 'window_sliding'],
+      ['ot_jcol_abrir2_120x120', 'window_hinged'],
+      // Portas de correr P-95 a P-97 (catalogoComposicoes.ts).
+      ['ot_pcorrer3_240x210', 'door_sliding'],
+      ['ot_pcorrer4_320x210', 'door_sliding'],
+      ['ot_pcorrer4_320x210_min', 'door_sliding'],
+      // Janelas J-76 a J-79 (catalogoComposicoes.ts).
+      ['ot_jfita2_120x60', 'window_casement'],
+      ['ot_jfita3_180x60', 'window_casement'],
+      ['ot_jfita4_240x60', 'window_casement'],
+      ['ot_jvencorrer_150x120', 'window_sliding'],
+      // Esquadrias de parede cortina PC-01 a PC-06 e JC-01 a JC-04 (catalogoCortina.ts).
+      ['ot_cortina_pgiro_vidro_90x210', 'door_swing'],
+      ['ot_cortina_pgiro_vidro_100x240', 'door_swing'],
+      ['ot_cortina_pcorrer_vidro_180x210', 'door_sliding'],
+      ['ot_cortina_pcorrer_vidro_240x240', 'door_sliding'],
+      ['ot_cortina_ppiv_vidro_120x270', 'door_pivot'],
+      ['ot_cortina_pgiro2_vidro_160x240', 'door_double'],
+      ['ot_cortina_jmax_100x80', 'window_casement'],
+      ['ot_cortina_jmax_150x80', 'window_casement'],
+      ['ot_cortina_joscilo_80x120', 'window_hinged'],
+      ['ot_cortina_jven_100x60', 'window_louver'],
+      // Formas novas P-98/P-99 e J-80 a J-86 (catalogoFormas.ts).
+      ['ot_parcop_90x240', 'door_swing'],
+      ['ot_parcoab_120x240', 'door_swing'],
+      ['ot_joculo_60x60', 'window_fixed'],
+      ['ot_joculo_90x90', 'window_fixed'],
+      ['ot_jmeialua_120x60', 'window_fixed'],
+      ['ot_jarcop_100x180', 'window_fixed'],
+      ['ot_jogival_80x200', 'window_fixed'],
+      ['ot_jtrapezio_200x100', 'window_fixed'],
+      ['ot_jempena_150x120', 'window_fixed'],
     ]);
   }
   return expectedFamily.get(id)!;
@@ -328,7 +377,7 @@ const areaComum = (a: PartBox, b: PartBox): number =>
 
 describe('catálogo completo: padrões do tipo', () => {
   it('são 205 tipos, cada um na família esperada e sem problema de tipo', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(205); // 154 antigos + 8 com forma de vão (catalogoFormas.ts)
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(205); // 188 sem forma + 17 com forma de vão (catalogoFormas.ts)
     expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(205);
     for (const t of DEFAULT_OPENING_TYPES) {
       expect(openingFamilyOf(t)?.id, t.id).toBe(familia(t.id));
@@ -359,7 +408,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 120_000); // Catálogo brasileiro completo (154 tipos) é lento por natureza; passa dos 5 s padrão.
+  }, 120_000); // Catálogo completo (205 tipos) é lento por natureza; passa dos 5 s padrão.
 
   it('folha fechada não tem volume comum com batente/caixilho em nenhuma família', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -373,7 +422,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 60_000); // Com o catálogo brasileiro (154 tipos × 4 combinações): ~10 s isolado; sob carga da suíte passa dos 30 s.
+  }, 60_000); // Com o catálogo completo (205 tipos × 4 combinações): ~10 s isolado; sob carga da suíte passa dos 30 s.
 
   it('movimento aberto preserva o tamanho de cada peça e a folha lateral fica no lado side', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -396,7 +445,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 30_000); // Com o catálogo brasileiro (154 tipos) passa dos 5 s padrão sob carga da suíte.
+  }, 30_000); // Com o catálogo completo (205 tipos) passa dos 5 s padrão sob carga da suíte.
 
   it('correr, guilhotina e dobrável continuam no vão; embutir fica na cavidade; seccionada sobe H', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -433,7 +482,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 30_000); // Com o catálogo brasileiro (154 tipos) passa dos 5 s padrão sob carga da suíte.
+  }, 30_000); // Com o catálogo completo (205 tipos) passa dos 5 s padrão sob carga da suíte.
 });
 
 // Mesmo motivo do bloco anterior: o catálogo brasileiro passa dos 5 s padrão sob a carga da suíte completa.

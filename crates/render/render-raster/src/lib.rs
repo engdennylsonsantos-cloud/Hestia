@@ -58,6 +58,7 @@ pub mod octahedral;
 pub mod params;
 pub mod pathtrace;
 pub mod pathtrace_cpu;
+pub mod pathtrace_tile;
 pub mod pipeline;
 pub mod pipeline_cache;
 pub mod planar;

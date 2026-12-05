@@ -258,6 +258,67 @@ impl Camera {
         Some(self.projection_matrix(aspect, reverse_z)?.mul_mat4(&self.view_matrix()?))
     }
 
+    /// Matriz de projeção recortada para um sub-bloco `(tile_x, tile_y, tile_w, tile_h)` dentro de
+    /// `(full_w, full_h)` (renderização por blocos sem alterar o enquadramento nem a perspectiva).
+    ///
+    /// `jitter_ndc_full` está em unidades NDC da **imagem inteira** (`[-1, 1]` ao longo de
+    /// `full_w`/`full_h`), mantendo o jitter subpixel idêntico ao da imagem completa.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn sub_frustum_projection_matrix(
+        &self,
+        full_w: u32,
+        full_h: u32,
+        tile_x: u32,
+        tile_y: u32,
+        tile_w: u32,
+        tile_h: u32,
+        jitter_ndc_full: [f32; 2],
+        reverse_z: bool,
+    ) -> Option<Mat4> {
+        if full_w == 0 || full_h == 0 || tile_w == 0 || tile_h == 0 {
+            return None;
+        }
+        let fw = full_w as f32;
+        let fh = full_h as f32;
+        let tw = tile_w as f32;
+        let th = tile_h as f32;
+        let tx_px = tile_x as f32;
+        let ty_px = tile_y as f32;
+        let mut p = self.jittered_projection_matrix(fw / fh, jitter_ndc_full, reverse_z)?;
+        let sx = fw / tw;
+        let tx = (fw - 2.0 * tx_px - tw) / tw;
+        let sy = fh / th;
+        let ty = (2.0 * ty_px + th - fh) / th;
+        for c in 0..4 {
+            let base = c * 4;
+            let w_row = p.0[base + 3];
+            p.0[base] = sx * p.0[base] + tx * w_row;
+            p.0[base + 1] = sy * p.0[base + 1] + ty * w_row;
+        }
+        Some(p)
+    }
+
+    /// `sub_frustum_projection_matrix · view_matrix` para um bloco da captura final.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn sub_frustum_view_projection(
+        &self,
+        full_w: u32,
+        full_h: u32,
+        tile_x: u32,
+        tile_y: u32,
+        tile_w: u32,
+        tile_h: u32,
+        jitter_ndc_full: [f32; 2],
+        reverse_z: bool,
+    ) -> Option<Mat4> {
+        Some(
+            self.sub_frustum_projection_matrix(full_w, full_h, tile_x, tile_y, tile_w, tile_h, jitter_ndc_full, reverse_z)?
+                .mul_mat4(&self.view_matrix()?),
+        )
+    }
+
     /// Reprojetar um ponto de visão para NDC (`w` dividido).
     #[must_use]
     pub fn project_view_to_ndc(&self, view_pos: Vec3, aspect: f32, reverse_z: bool) -> Option<Vec3> {
@@ -418,5 +479,49 @@ mod tests {
         assert!((ndc[0] - (-0.75 / 1920.0)).abs() < 1e-9, "ndc.x = {}", ndc[0]);
         assert!((ndc[1] - (-0.75 / 1080.0)).abs() < 1e-9, "ndc.y = {}", ndc[1]);
         assert!(taa_grid_jitter_ndc(0, 0, 1080).is_none());
+    }
+
+    #[test]
+    fn sub_frustum_alinha_ndc_com_projecao_completa_em_perspectiva_e_ortografica() {
+        let persp = Camera::default();
+        let full_w = 1920_u32;
+        let full_h = 1080_u32;
+        let (tx, ty, tw, th) = (640_u32, 320_u32, 64_u32, 64_u32);
+        let jitter = taa_grid_jitter_ndc(5, full_w, full_h).expect("jitter");
+        let vp_full = persp
+            .jittered_projection_matrix(full_w as f32 / full_h as f32, jitter, true)
+            .unwrap()
+            .mul_mat4(&persp.view_matrix().unwrap());
+        let vp_tile = persp
+            .sub_frustum_view_projection(full_w, full_h, tx, ty, tw, th, jitter, true)
+            .expect("sub frustum persp");
+
+        let pt = [0.25_f32, -0.3_f32, 0.5_f32, 1.0_f32];
+        let cf = vp_full.mul_vec4(pt);
+        let ct = vp_tile.mul_vec4(pt);
+        let nf = [cf[0] / cf[3], cf[1] / cf[3], cf[2] / cf[3]];
+        let nt = [ct[0] / ct[3], ct[1] / ct[3], ct[2] / ct[3]];
+        let expected_nt_x = (nf[0] + 1.0) * 0.5 * (full_w as f32 / tw as f32) * 2.0 - (2.0 * tx as f32 / tw as f32) - 1.0;
+        let expected_nt_y = 1.0 - ((1.0 - nf[1]) * 0.5 * full_h as f32 - ty as f32) / th as f32 * 2.0;
+        assert!((nt[0] - expected_nt_x).abs() < 1e-4, "persp x: {} vs {}", nt[0], expected_nt_x);
+        assert!((nt[1] - expected_nt_y).abs() < 1e-4, "persp y: {} vs {}", nt[1], expected_nt_y);
+        assert!((nt[2] - nf[2]).abs() < 1e-5);
+
+        let ortho = Camera {
+            projection: Projection::Orthographic,
+            ortho_height: 12.0,
+            ..Camera::default()
+        };
+        let vo_full = ortho.view_projection(full_w as f32 / full_h as f32, true).unwrap();
+        let vo_tile = ortho
+            .sub_frustum_view_projection(full_w, full_h, tx, ty, tw, th, [0.0, 0.0], true)
+            .expect("sub frustum ortho");
+        let cof = vo_full.mul_vec4(pt);
+        let cot = vo_tile.mul_vec4(pt);
+        let expected_ox = (cof[0] + 1.0) * 0.5 * (full_w as f32 / tw as f32) * 2.0 - (2.0 * tx as f32 / tw as f32) - 1.0;
+        let expected_oy = 1.0 - ((1.0 - cof[1]) * 0.5 * full_h as f32 - ty as f32) / th as f32 * 2.0;
+        assert!((cot[0] - expected_ox).abs() < 1e-4);
+        assert!((cot[1] - expected_oy).abs() < 1e-4);
+        assert!((cot[2] - cof[2]).abs() < 1e-5);
     }
 }

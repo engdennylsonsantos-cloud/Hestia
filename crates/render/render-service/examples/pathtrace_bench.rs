@@ -187,10 +187,10 @@ fn main() {
     let ruido_15s = ruido_laplaciano(&f_15s.pixels, LARGURA, ALTURA);
     write_png_atomic_srgb_overwriting(&out_dir.join("depois/pt_15s.png"), LARGURA, ALTURA, &f_15s.pixels).unwrap();
 
-    // 3. Medição do retorno instantâneo ao movimento após repouso no estágio 5 (67 % -> 720p).
+    // 3. O refino em repouso para em RefinoCaptura (sem granulado automático); movimento zera acumulador.
     assert_eq!(
         render_service::repouso::estagio_para_tempo(REFINO_ESTAGIO_5_PATHTRACE_MS, &cfg),
-        EstagioRepouso::PathTracing
+        EstagioRepouso::RefinoCaptura
     );
     graph.resize_with_render_scale(LARGURA, ALTURA, 67);
     let mut cam_mov = camera;

@@ -125,6 +125,16 @@ export interface RenderViewNativoState {
   stats: StatsRenderNativo | null;
 }
 
+export interface RenderViewCompletedCapture {
+  jobId: string;
+  fileName: string;
+  path: string;
+  width: number;
+  height: number;
+  elapsedMs: number | null;
+  finishedAt: number;
+}
+
 export interface RenderViewShellState {
   /** Modo galeria (tela cheia dentro da view; W10c em `ui/render/galeria/`). Abrir pausa a prévia. */
   gallery: boolean;
@@ -151,6 +161,8 @@ export interface RenderViewShellState {
   captureError: string | null;
   /** Captura em andamento (null fora de `rendering-still`). */
   capture: RenderViewCaptureState | null;
+  /** Última captura finalizada exibida sobre a prévia (limpa ao mover a câmera). */
+  completedCapture: RenderViewCompletedCapture | null;
   /** Contagem de elementos do snapshot (null enquanto não houver snapshot). */
   elements: number | null;
   /** Espelho transitório de `render:state`/`render:stats` (r12/FP-05; nunca vai à sessão salva). */
@@ -257,6 +269,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   message: null,
   captureError: null,
   capture: null,
+  completedCapture: null,
   elements: null,
   nativo: { estado: null, stats: null },
   capacidades: capacidadesPadrao(),
@@ -303,6 +316,10 @@ export function limparAvisoVideoRender(): void {
   useRenderView.setState({ videoNotice: null });
 }
 
+export function limparCapturaConcluidaRender(): void {
+  useRenderView.setState({ completedCapture: null });
+}
+
 /** G-materiais-vivo: seleciona uma aba da lateral do Render e lembra em `localStorage`. */
 export function definirAbaPainelRender(tab: RenderPanelTabId): void {
   writeActivePanelTab(tab);
@@ -346,7 +363,7 @@ export function atalhoGlobalNaViewRender(e: Pick<KeyboardEvent, 'key' | 'ctrlKey
 export function abrirGaleriaRender(): void {
   const s = useRenderView.getState();
   if (s.gallery) return;
-  useRenderView.setState({ gallery: true, ...(s.actions ? {} : { paused: true }) });
+  useRenderView.setState({ gallery: true, completedCapture: null, ...(s.actions ? {} : { paused: true }) });
   s.actions?.abrirGaleria?.();
 }
 
@@ -436,6 +453,6 @@ export function fecharAbaRender(confirmar: (mensagem: string) => boolean = confi
   const s = useRenderView.getState();
   if (s.actions?.precisaConfirmacaoFechamento?.() && !confirmar(t(useI18n.getState().lang, 'rv_close_confirm'))) return false;
   s.actions?.fecharSessao?.();
-  useRenderView.setState({ gallery: false });
+  useRenderView.setState({ gallery: false, completedCapture: null });
   return true;
 }

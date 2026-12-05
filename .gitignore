@@ -15,3 +15,10 @@ tmp-*
 
 # Saída gerada do benchmark de render (docs/render/BENCHMARK.md §6): relatórios/JSONs de run, fora do git.
 tests/render/out/
+
+# Binários e licença do Intel OIDN 2.3.3 baixados no empacotamento (mantém NOTICE-OIDN.txt versionado).
+desktop/src-tauri/resources/oidn/*.so
+desktop/src-tauri/resources/oidn/*.so.*
+desktop/src-tauri/resources/oidn/*.dll
+desktop/src-tauri/resources/oidn/*.dylib
+desktop/src-tauri/resources/oidn/LICENSE.txt

@@ -156,6 +156,8 @@ pub struct OptionalComponentStatus {
     pub id: String,
     pub supported: bool,
     pub installed: bool,
+    #[serde(default)]
+    pub bundled: bool,
     pub busy: bool,
     pub version: Option<String>,
     pub size_estimate_mb: u32,
@@ -311,9 +313,35 @@ fn normalize_license_filename(file_name: &str) -> &str {
     }
 }
 
+/// Devolve o diretório do componente empacotado junto ao instalador (`resources/<subdir>`).
+#[must_use]
+pub fn bundled_component_dir(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let spec = find_spec(id)?;
+    let mut candidates = Vec::new();
+    if let Ok(res_dir) = app.path().resource_dir() {
+        candidates.push(res_dir.join("resources").join(spec.subdir));
+        candidates.push(res_dir.join(spec.subdir));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            candidates.push(exe_dir.join("resources").join(spec.subdir));
+            candidates.push(exe_dir.join("../lib/Hestia/resources").join(spec.subdir));
+            candidates.push(exe_dir.join("../Resources/resources").join(spec.subdir));
+        }
+    }
+    candidates
+        .into_iter()
+        .find(|cand| detect_installed_dir(id, cand).is_some())
+}
+
 /// Devolve o diretório instalado quando válido (`None` se ausente ou incompleto).
+///
+/// Prioriza o componente empacotado por padrão (`resources/<subdir>`) e recorre à instalação do usuário.
 #[must_use]
 pub fn installed_component_dir(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    if let Some(bundled) = bundled_component_dir(app, id) {
+        return Some(bundled);
+    }
     let root = component_root(app, id).ok()?;
     detect_installed_dir(id, &root).map(|_| root)
 }
@@ -331,7 +359,8 @@ pub fn detect_installed_dir(id: &str, root: &Path) -> Option<ComponentManifest> 
         }
     }
     let spec = find_spec(id)?;
-    let license_present = root.join("LICENSE.txt").is_file();
+    let license_present =
+        root.join("LICENSE.txt").is_file() || root.join("NOTICE-OIDN.txt").is_file();
     Some(ComponentManifest {
         id: spec.id.to_owned(),
         version: spec.version.to_owned(),
@@ -344,10 +373,26 @@ pub fn detect_installed_dir(id: &str, root: &Path) -> Option<ComponentManifest> 
 
 #[must_use]
 pub fn build_status(spec: &ComponentSpec, root: &Path) -> OptionalComponentStatus {
+    build_status_with_bundled(spec, root, None)
+}
+
+#[must_use]
+pub fn build_status_with_bundled(
+    spec: &ComponentSpec,
+    root: &Path,
+    bundled_dir: Option<&Path>,
+) -> OptionalComponentStatus {
     let rt = runtime_for(spec.id);
     let m = rt.machine.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let manifest = detect_installed_dir(spec.id, root);
-    let installed = manifest.is_some();
+    let user_manifest = detect_installed_dir(spec.id, root);
+    let bundled_manifest = bundled_dir.and_then(|dir| detect_installed_dir(spec.id, dir));
+    let (installed, bundled, manifest, effective_dir) = if let Some(u) = user_manifest {
+        (true, false, Some(u), Some(root))
+    } else if let Some(b) = bundled_manifest {
+        (true, true, Some(b), bundled_dir)
+    } else {
+        (false, false, None, None)
+    };
     let phase = if m.busy || m.last_error.is_some() {
         m.phase.clone()
     } else if installed {
@@ -359,6 +404,7 @@ pub fn build_status(spec: &ComponentSpec, root: &Path) -> OptionalComponentStatu
         id: spec.id.to_owned(),
         supported: true,
         installed,
+        bundled,
         busy: m.busy,
         version: manifest.as_ref().map(|x| x.version.clone()),
         size_estimate_mb: spec.size_estimate_mb,
@@ -371,10 +417,19 @@ pub fn build_status(spec: &ComponentSpec, root: &Path) -> OptionalComponentStatu
         } else {
             m.percent()
         },
-        lib_dir: installed.then(|| root.to_string_lossy().into_owned()),
+        lib_dir: effective_dir.map(|p| p.to_string_lossy().into_owned()),
         license_present: manifest.is_some_and(|x| x.license_present),
         error: m.last_error,
     }
+}
+
+fn build_status_for_app(
+    app: &AppHandle,
+    spec: &ComponentSpec,
+    root: &Path,
+) -> OptionalComponentStatus {
+    let bundled = bundled_component_dir(app, spec.id);
+    build_status_with_bundled(spec, root, bundled.as_deref())
 }
 
 fn emit_status(app: &AppHandle, spec: &ComponentSpec, status: &OptionalComponentStatus) {
@@ -987,7 +1042,9 @@ async fn run_install_pipeline(
 pub fn optional_components_list(app: AppHandle) -> Result<Vec<OptionalComponentStatus>, String> {
     registry()
         .iter()
-        .map(|spec| component_root(&app, spec.id).map(|root| build_status(spec, &root)))
+        .map(|spec| {
+            component_root(&app, spec.id).map(|root| build_status_for_app(&app, spec, &root))
+        })
         .collect()
 }
 
@@ -998,7 +1055,7 @@ pub fn optional_component_status(
 ) -> Result<OptionalComponentStatus, String> {
     let spec = find_spec(&id).ok_or_else(|| format!("componente desconhecido: {id}"))?;
     let root = component_root(&app, spec.id)?;
-    Ok(build_status(spec, &root))
+    Ok(build_status_for_app(&app, spec, &root))
 }
 
 #[tauri::command]
@@ -1027,7 +1084,7 @@ pub fn optional_component_remove(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .reset_idle();
-    let status = build_status(spec, &root);
+    let status = build_status_for_app(&app, spec, &root);
     emit_status(&app, spec, &status);
     Ok(status)
 }
@@ -1050,7 +1107,7 @@ pub async fn optional_component_install(
         rt.cancel.store(false, Ordering::Relaxed);
         m.start();
     }
-    emit_status(&app, spec, &build_status(spec, &root));
+    emit_status(&app, spec, &build_status_for_app(&app, spec, &root));
 
     match run_install_pipeline(
         &app,
@@ -1067,7 +1124,7 @@ pub async fn optional_component_install(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .finish();
-            let status = build_status(spec, &root);
+            let status = build_status_for_app(&app, spec, &root);
             emit_status(&app, spec, &status);
             Ok(status)
         }
@@ -1078,7 +1135,7 @@ pub async fn optional_component_install(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .fail(code.clone());
-            let status = build_status(spec, &root);
+            let status = build_status_for_app(&app, spec, &root);
             emit_status(&app, spec, &status);
             Err(code)
         }
@@ -1185,7 +1242,7 @@ pub async fn optional_component_install_from_file(
         .await
         .map_err(|e| format!("seletor de arquivos falhou: {e}"))?;
         let Some(file) = chosen else {
-            return Ok(build_status(spec, &root));
+            return Ok(build_status_for_app(&app, spec, &root));
         };
         file.into_path()
             .map_err(|e| format!("caminho inválido: {e}"))?
@@ -1201,7 +1258,7 @@ pub async fn optional_component_install_from_file(
         m.start();
         m.set_phase("extracting");
     }
-    emit_status(&app, spec, &build_status(spec, &root));
+    emit_status(&app, spec, &build_status_for_app(&app, spec, &root));
 
     let root_bg = root.clone();
     let cancel = rt.cancel.clone();
@@ -1218,7 +1275,7 @@ pub async fn optional_component_install_from_file(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .finish();
-            let status = build_status(spec, &root);
+            let status = build_status_for_app(&app, spec, &root);
             emit_status(&app, spec, &status);
             Ok(status)
         }
@@ -1232,7 +1289,7 @@ pub async fn optional_component_install_from_file(
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .fail(code.clone());
-            let status = build_status(spec, &root);
+            let status = build_status_for_app(&app, spec, &root);
             emit_status(&app, spec, &status);
             Err(code)
         }
@@ -1717,5 +1774,35 @@ mod tests {
         );
         assert_eq!(sha.len(), 64);
         assert!(sha.bytes().all(|b| b.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn oidn_empacotado_reporta_instalado_e_bundled_sem_download() {
+        let oidn = find_spec("oidn").unwrap();
+        let tmp = unique_tmp("oidn_bundled");
+        let empty_user = tmp.join("user");
+        let bundled = tmp.join("bundled");
+        fs::create_dir_all(&empty_user).unwrap();
+        fs::create_dir_all(&bundled).unwrap();
+
+        let main_lib = expected_main_filenames("oidn")[0];
+        fs::write(bundled.join(main_lib), b"oidn-bundled").unwrap();
+        fs::write(bundled.join("NOTICE-OIDN.txt"), b"Apache-2.0").unwrap();
+
+        let st = build_status_with_bundled(oidn, &empty_user, Some(&bundled));
+        assert!(st.installed);
+        assert!(st.bundled);
+        assert!(st.license_present);
+        assert_eq!(st.phase, "installed");
+        assert_eq!(st.percent, 100);
+        assert_eq!(
+            st.lib_dir.as_deref(),
+            Some(bundled.to_string_lossy().as_ref())
+        );
+
+        let st_absent = build_status_with_bundled(oidn, &empty_user, None);
+        assert!(!st_absent.bundled);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

@@ -14,7 +14,7 @@ use crate::frame_lights::FrameLights;
 use crate::gbuffer::FrameTargets;
 use crate::gpu::GpuContext;
 use crate::lights::{LightsCount, GPU_LIGHT_BYTES};
-use crate::pathtrace_cpu::PATHTRACE_WORKGROUP_SIZE;
+use crate::pathtrace_cpu::{PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_WORKGROUP_SIZE};
 use crate::rt::GpuBvh;
 
 /// Código WGSL composto para o traceador de caminhos (reutiliza BVH, luzes, área e IES).
@@ -50,7 +50,8 @@ pub struct PathTraceUniform {
     pub lighting: [f32; 4],
     /// `x` = largura, `y` = altura, `z` = índice de amostra (`0..`), `w` = `max_bounces`.
     pub counts: [u32; 4],
-    /// `x` = `spp` por disparo, `y` = `reset_accum` (`0/1`), `z` = sombra solar ligada (`0/1`), `w` = 0.
+    /// `x` = `spp` por disparo, `y` = `reset_accum` (`0/1`), `z` = sombra solar ligada (`0/1`),
+    /// `w` = bits (`1 = HAS_GLASS`, `2 = HAS_SKY_OCT`, `4 = SUB_FRUSTUM_TILE`).
     pub flags: [u32; 4],
     /// `x` = `tile_x`, `y` = `tile_y`, `z` = `tile_w`, `w` = `tile_h` (0 = quadro inteiro).
     pub tile: [u32; 4],
@@ -63,6 +64,8 @@ pub struct PathTracerInputs<'a> {
     pub lights: &'a FrameLights,
     pub targets: &'a FrameTargets,
     pub bent_normal_view: &'a wgpu::TextureView,
+    /// Mapa octaédrico Nishita/IBL pré-filtrado (`None` usa fallback analítico de zênite/horizonte).
+    pub sky_oct_view: Option<&'a wgpu::TextureView>,
 }
 
 /// Estado persistente do traceador de caminhos progressivo na GPU.
@@ -74,6 +77,9 @@ pub struct PathTracerPass {
     gbuffer_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     accum: wgpu::Buffer,
+    readback: Option<(wgpu::Buffer, u64)>,
+    sky_oct_sampler: wgpu::Sampler,
+    sky_fallback_view: wgpu::TextureView,
     width: u32,
     height: u32,
     accum_bytes: u64,
@@ -122,6 +128,8 @@ impl PathTracerPass {
                 tex_2d_entry(6, wgpu::TextureSampleType::Float { filterable: false }),
                 storage_tex_write(7, crate::gbuffer::HDR_FORMAT),
                 tex_2d_entry(8, wgpu::TextureSampleType::Float { filterable: false }),
+                tex_2d_entry(9, wgpu::TextureSampleType::Float { filterable: true }),
+                sampler_entry(10),
             ],
         });
 
@@ -151,6 +159,29 @@ impl PathTracerPass {
         });
         gpu.account_buffer(std::mem::size_of::<PathTraceUniform>() as u64);
 
+        let sky_oct_sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("hestia.pathtrace.sky_oct.sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        let sky_fallback_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.pathtrace.sky_fallback"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::gbuffer::HDR_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let sky_fallback_view = sky_fallback_tex.create_view(&wgpu::TextureViewDescriptor::default());
+
         let (accum, accum_bytes) = create_accum_buffer(gpu, width, height);
         Ok(Self {
             device: gpu.device.clone(),
@@ -160,6 +191,9 @@ impl PathTracerPass {
             gbuffer_layout,
             uniform,
             accum,
+            readback: None,
+            sky_oct_sampler,
+            sky_fallback_view,
             width,
             height,
             accum_bytes,
@@ -187,6 +221,7 @@ impl PathTracerPass {
         }
         let (accum, bytes) = create_accum_buffer(gpu, width, height);
         self.accum = accum;
+        self.readback = None;
         self.accum_bytes = bytes;
         self.width = width;
         self.height = height;
@@ -223,6 +258,11 @@ impl PathTracerPass {
         } else {
             uniform.counts[2] = self.samples;
             uniform.flags[1] = 0;
+        }
+        if inputs.sky_oct_view.is_some() {
+            uniform.flags[3] |= PATHTRACE_FLAG_HAS_SKY_OCT;
+        } else {
+            uniform.flags[3] &= !PATHTRACE_FLAG_HAS_SKY_OCT;
         }
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
 
@@ -318,6 +358,14 @@ impl PathTracerPass {
                     binding: 8,
                     resource: wgpu::BindingResource::TextureView(&inputs.targets.gbuffer_geom_normal.view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::TextureView(inputs.sky_oct_view.unwrap_or(&self.sky_fallback_view)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::Sampler(&self.sky_oct_sampler),
+                },
             ],
         });
 
@@ -338,9 +386,57 @@ impl PathTracerPass {
         }
     }
 
-    /// Conclui a amostra atual avançando o contador [`Self::samples`].
+    /// Conclui a amostra atual avançando o contador [`Self::samples`] pelo número de spp deste lote.
     pub fn finish_sample(&mut self, reset: bool) {
         self.samples = if reset { 1 } else { self.samples.saturating_add(1) };
+    }
+
+    /// Conclui um lote de `spp` amostras acumuladas neste passe (captura adaptativa por blocos).
+    pub fn finish_batch(&mut self, reset: bool, spp: u32) {
+        let count = spp.max(1);
+        self.samples = if reset { count } else { self.samples.saturating_add(count) };
+    }
+
+    /// Lê o acumulador linear `(mean.r, mean.g, mean.b, m2_luma)` do bloco atual para avaliar
+    /// convergência Welford e juntar no HDR completo na CPU.
+    pub fn read_accum(&mut self, queue: &wgpu::Queue) -> Result<Vec<[f32; 4]>, String> {
+        let bytes = self.accum_bytes.max(16);
+        let staging = match &self.readback {
+            Some((buf, cap)) if *cap >= bytes => buf,
+            _ => {
+                let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("hestia.pathtrace.accum.readback"),
+                    size: bytes,
+                    usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.readback = Some((buf, bytes));
+                &self.readback.as_ref().expect("staging inserted").0
+            }
+        };
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.pathtrace.read_accum"),
+        });
+        encoder.copy_buffer_to_buffer(&self.accum, 0, staging, 0, bytes);
+        queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..bytes);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        slice.map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| format!("poll accum falhou: {e}"))?;
+        rx.recv()
+            .map_err(|_| "canal map_async accum fechado".to_owned())?
+            .map_err(|e| format!("map_async accum falhou: {e}"))?;
+        let data = slice.get_mapped_range().map_err(|e| format!("map range accum falhou: {e}"))?;
+        let floats: &[[f32; 4]] = bytemuck::cast_slice(&data);
+        let out = floats[..(self.width as usize * self.height as usize)].to_vec();
+        drop(data);
+        staging.unmap();
+        Ok(out)
     }
 }
 
@@ -349,11 +445,20 @@ fn create_accum_buffer(gpu: &mut GpuContext, width: u32, height: u32) -> (wgpu::
     let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("hestia.pathtrace.accum"),
         size: bytes.max(16),
-        usage: wgpu::BufferUsages::STORAGE,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });
     gpu.account_buffer(bytes);
     (buf, bytes)
+}
+
+fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        count: None,
+    }
 }
 
 fn uniform_entry(binding: u32, size: u64) -> wgpu::BindGroupLayoutEntry {

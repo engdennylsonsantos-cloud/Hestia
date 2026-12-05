@@ -2865,7 +2865,10 @@ mod tests {
         let unix_exe = unix_dir.join("hestia-desktop");
         let unix_sidecar = unix_dir.join(nome_binario_sidecar(false));
         std::fs::write(&unix_sidecar, b"").expect("unix sidecar");
-        assert_eq!(resolver_binario_em(&unix_exe, None, false).expect("unix resolve"), unix_sidecar);
+        assert_eq!(
+            resolver_binario_em(&unix_exe, None, false).expect("unix resolve"),
+            unix_sidecar
+        );
 
         // Windows: binário `hestia-renderer.exe` ao lado de `Hestia.exe`.
         let win_dir = base.join("win");
@@ -2873,7 +2876,10 @@ mod tests {
         let win_exe = win_dir.join("Hestia.exe");
         let win_sidecar = win_dir.join(nome_binario_sidecar(true));
         std::fs::write(&win_sidecar, b"").expect("win sidecar");
-        assert_eq!(resolver_binario_em(&win_exe, None, true).expect("win resolve"), win_sidecar);
+        assert_eq!(
+            resolver_binario_em(&win_exe, None, true).expect("win resolve"),
+            win_sidecar
+        );
 
         // Override explícito por variável tem precedência; inexistente devolve erro claro.
         let custom = base.join("custom-renderer");
@@ -2882,7 +2888,12 @@ mod tests {
             resolver_binario_em(&unix_exe, Some(custom.as_os_str()), false).expect("env resolve"),
             custom
         );
-        assert!(resolver_binario_em(&unix_exe, Some(std::ffi::OsStr::new("/nao-existe-hestia")), false).is_err());
+        assert!(resolver_binario_em(
+            &unix_exe,
+            Some(std::ffi::OsStr::new("/nao-existe-hestia")),
+            false
+        )
+        .is_err());
 
         let _ = std::fs::remove_dir_all(&base);
     }

@@ -55,3 +55,12 @@ continua sob a MIT License (ver LICENSE). Os textos completos das licenças MIT 
 Apache-2.0 de cada crate acompanham o pacote publicado no crates.io e podem ser
 lidos em `%USERPROFILE%\.cargo\registry\src\` após `cargo fetch`, ou nos
 repositórios acima.
+
+---
+
+Empacotamento desktop — Intel Open Image Denoise (OIDN) 2.3.3 e oneTBB:
+
+As distribuições desktop do Hestia empacotam por padrão as bibliotecas de execução em CPU do
+**Intel Open Image Denoise (OIDN) 2.3.3** (https://github.com/RenderKit/oidn) e **Intel oneAPI
+Threading Building Blocks (oneTBB)** (https://github.com/oneapi-src/oneTBB), ambas sob a licença
+**Apache-2.0**, em `resources/oidn/` (acompanhadas de `NOTICE-OIDN.txt` e `LICENSE.txt` originais).

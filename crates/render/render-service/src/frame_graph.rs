@@ -50,9 +50,7 @@ use render_post::params::{
 };
 use render_post::sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass};
 use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
-use render_post::{
-    awb::AwbPass, ExposureParams, ExposurePass, LocalTonemapPass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES,
-};
+use render_post::{awb::AwbPass, ExposureParams, ExposurePass, LocalTonemapPass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass};
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
@@ -1230,6 +1228,7 @@ pub struct FrameGraph {
     path_tracer_failed: bool,
     path_tracer_override: Option<bool>,
     path_tracer_state_key: Option<u64>,
+    pt_spp_override: Option<u32>,
     /// Acumulador HDR linear sob demanda para capturar `N` amostras rasterizadas antes do OIDN.
     still_hdr_accum: Option<StillHdrAccumPass>,
     /// Estado da última amostra de captura still para decidir pós-cadeia no OIDN.
@@ -1531,6 +1530,7 @@ struct RtScene {
     bvh: GpuBvh,
     bounds: ([f32; 3], [f32; 3]),
     tri_surfaces: Option<(wgpu::Buffer, u64)>,
+    has_glass: bool,
 }
 
 /// Buffers HDR + GBuffer lidos da GPU para filtragem Intel OIDN em thread de CPU paralela (`G-profissional`).
@@ -1815,6 +1815,7 @@ impl FrameGraph {
             path_tracer_failed: false,
             path_tracer_override: None,
             path_tracer_state_key: None,
+            pt_spp_override: None,
             still_hdr_accum: None,
             still_last_pt_ready: false,
             last_interior_day: false,
@@ -2103,33 +2104,51 @@ impl FrameGraph {
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
-        // W31/W32: as nuvens vivem num cache por direção; `begin_capture` prepara no mesmo estado de
-        // tempo/vento exibido pela prévia no instante do clique (ou no relógio do projeto sem prévia).
-        let mut state = self.begin_capture(scene, camera, settings, cancel)?;
-        let samples = CAPTURE_JITTER_SAMPLES;
-        let mut sums: Vec<u32> = Vec::new();
-        let mut last = None;
-        for _ in 0..samples {
-            if cancel() {
-                return Err(FrameError::Cancelled);
-            }
-            let frame = self.capture_sample(scene, camera, settings, &mut state, cancel)?;
-            if sums.is_empty() {
-                sums = vec![0; frame.pixels.len()];
-            }
-            for (sum, value) in sums.iter_mut().zip(&frame.pixels) {
-                *sum += u32::from(*value);
-            }
-            last = Some(frame);
+        #[cfg(feature = "native")]
+        {
+            let (target_w, target_h) = (self.width, self.height);
+            let mut progress = |_done: u32, _total: u32| {};
+            let mut opts = crate::captura_blocos::TiledCaptureOptions {
+                target_w,
+                target_h,
+                explicit_samples: None,
+                live: None,
+                cancel,
+                stop: &|| false,
+                deadline_at: None,
+                on_progress: &mut progress,
+                run_final_oidn: true,
+            };
+            let res = self.run_tiled_capture(scene, camera, settings, &mut opts)?;
+            Ok(res.frame)
         }
-        let mut frame = last.ok_or(FrameError::EmptyFrame)?;
-        // Média por inteiro, arredondada para a metade para cima: exata e determinística.
-        frame.pixels = sums.iter().map(|sum| ((sum * 2 + samples) / (2 * samples)) as u8).collect();
-        frame.stats.samples = samples;
-        if let Ok(Some(denoised)) = self.finalize_still_with_ai_denoise(settings, state.frozen_ev()) {
-            frame.pixels = denoised;
+        #[cfg(not(feature = "native"))]
+        {
+            let mut state = self.begin_capture(scene, camera, settings, cancel)?;
+            let samples = render_post::CAPTURE_JITTER_SAMPLES;
+            let mut sums: Vec<u32> = Vec::new();
+            let mut last = None;
+            for _ in 0..samples {
+                if cancel() {
+                    return Err(FrameError::Cancelled);
+                }
+                let frame = self.capture_sample(scene, camera, settings, &mut state, cancel)?;
+                if sums.is_empty() {
+                    sums = vec![0; frame.pixels.len()];
+                }
+                for (sum, value) in sums.iter_mut().zip(&frame.pixels) {
+                    *sum += u32::from(*value);
+                }
+                last = Some(frame);
+            }
+            let mut frame = last.ok_or(FrameError::EmptyFrame)?;
+            frame.pixels = sums.iter().map(|sum| ((sum * 2 + samples) / (2 * samples)) as u8).collect();
+            frame.stats.samples = samples;
+            if let Ok(Some(denoised)) = self.finalize_still_with_ai_denoise(settings, state.frozen_ev()) {
+                frame.pixels = denoised;
+            }
+            Ok(frame)
         }
-        Ok(frame)
     }
 
     /// Verdadeiro se o cache de nuvens e as tabelas físicas do céu já estão quentes para a captura.
@@ -2977,7 +2996,13 @@ impl FrameGraph {
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
-            let (world, surfaces_opt) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
+            let (world, surfaces_opt, tri_has_glass) = if pt_wanted && still {
+                let (w, s, hg) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
+                (w, Some(s), hg)
+            } else {
+                let (w, s) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
+                (w, s, false)
+            };
             if world.indices.is_empty() {
                 self.rt_scene = None;
                 self.rt_async.clear_in_flight();
@@ -2997,10 +3022,15 @@ impl FrameGraph {
                             bvh,
                             bounds: finished.world.bounds,
                             tri_surfaces,
+                            has_glass: false,
                         });
                     }
                 }
-                if self.rt_scene.as_ref().is_none_or(|rt_scene| rt_scene.key != world.key) {
+                if self
+                    .rt_scene
+                    .as_ref()
+                    .is_none_or(|rt_scene| rt_scene.key != world.key || rt_scene.has_glass != tri_has_glass)
+                {
                     self.rt_scene = None;
                     if upload_failed {
                         Some("BVH da sombra RT não coube (pilha ou limite de compute)")
@@ -3021,7 +3051,11 @@ impl FrameGraph {
                 }
             } else {
                 self.rt_async.clear_in_flight();
-                if self.rt_scene.as_ref().is_none_or(|rt_scene| rt_scene.key != world.key) {
+                if self
+                    .rt_scene
+                    .as_ref()
+                    .is_none_or(|rt_scene| rt_scene.key != world.key || rt_scene.has_glass != tri_has_glass)
+                {
                     let built = Bvh::build(&world.positions, &world.indices).ok();
                     let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &world.positions, &world.indices).ok());
                     self.rt_builds += 1;
@@ -3030,6 +3064,7 @@ impl FrameGraph {
                         bvh,
                         bounds: world.bounds,
                         tri_surfaces: None,
+                        has_glass: tri_has_glass,
                     });
                 }
                 if need_surfaces {
@@ -3723,7 +3758,7 @@ impl FrameGraph {
         // W21 + W31: IBL especular do céu (preset ≥ medium e céu GPU disponível). A LUT de BRDF
         // constante roda uma única vez; na prévia o pré-filtro usa histerese angular de 5°
         // (`IBL_PREVIEW_MIN_COS`) e só refina ao sol exato depois de estabilizar 4 quadros.
-        let ibl_on = !pt_ready && IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
+        let ibl_on = (pt_ready || IblPlan::from_tier(plan.tier).specular) && self.atmosphere.is_some();
         if ibl_on {
             let sky_scale = settings.sky_intensity();
             let key = SkyIblKey::from_sun_scaled(sun, sky_scale);
@@ -3810,6 +3845,12 @@ impl FrameGraph {
                 &self.targets.gbuffer_normal_rough.view
             };
             let tile_plan = pathtrace_capture_dispatch_plan(self.width, self.height, still);
+            let spp_for_pass = self.pt_spp_override.unwrap_or(tile_plan.spp).max(1);
+            let pt_flags_w = if rt_scene.has_glass {
+                render_raster::pathtrace_cpu::PATHTRACE_FLAG_HAS_GLASS
+            } else {
+                0
+            };
             let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
             let mut pt_uniform = PathTraceUniform {
                 inv_view_proj: mat4_to_uniform(&inv_jittered_vp),
@@ -3821,7 +3862,7 @@ impl FrameGraph {
                 ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
                 lighting: [0.0, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
                 counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
-                flags: [tile_plan.spp, u32::from(reset_pt), u32::from(settings.shadows.enabled), 0],
+                flags: [spp_for_pass, u32::from(reset_pt), u32::from(settings.shadows.enabled), pt_flags_w],
                 tile: [0, 0, self.width, self.height],
             };
             if tile_plan.tiles.len() <= 1 {
@@ -3835,6 +3876,7 @@ impl FrameGraph {
                             lights: &self.lights,
                             targets: &self.targets,
                             bent_normal_view,
+                            sky_oct_view: Some(self.ibl.prefiltered_view()),
                         },
                         pt_uniform,
                     );
@@ -3851,6 +3893,7 @@ impl FrameGraph {
                         lights: &self.lights,
                         targets: &self.targets,
                         bent_normal_view,
+                        sky_oct_view: Some(self.ibl.prefiltered_view()),
                     };
                     for &tile in &tile_plan.tiles {
                         if cancel() {
@@ -4210,7 +4253,8 @@ impl FrameGraph {
         }
         // 5b. alpha-pass (W47): passe forward transparente (vidros e materiais blend) depois da
         // iluminação opaca + DDGI + névoa e antes do pós/TAA. Cena sem transparência fica NoOp (0 custo).
-        let alpha_draw_calls = if has_transparent_draws(&project_draws, &material_set.transparent) {
+        let pt_owns_glass = pt_ready && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.has_glass);
+        let alpha_draw_calls = if has_transparent_draws(&project_draws, &material_set.transparent) && !pt_owns_glass {
             let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do alpha-pass");
             let calls = self.alpha.render(
                 &mut encoder,
@@ -4951,9 +4995,123 @@ impl FrameGraph {
                 depth_or_array_layers: 1,
             },
         );
+        self.encode_hdr_post_and_tonemap_to_ldr(
+            None,
+            None,
+            w,
+            h,
+            self.display_width,
+            self.display_height,
+            settings,
+            frozen_ev,
+            awb_bytes,
+            apply_dof_mb,
+        )?;
+        self.read_ldr()
+    }
+
+    /// Converte HDR Float3 (`width × height × 3`) para LDR `RGBA8` sRGB em alvos temporários mínimos
+    /// (apenas HDR + LDR + pós leve, sem GBuffer/TAA/SSR em 4K na VRAM).
+    #[cfg(feature = "native")]
+    pub fn tonemap_hdr_rgb32_lightweight(
+        &mut self,
+        width: u32,
+        height: u32,
+        hdr_rgb: &[f32],
+        settings: &RenderSettings,
+        frozen_ev: Option<f32>,
+        awb_bytes: Option<&[u8; 16]>,
+    ) -> Result<Vec<u8>, FrameError> {
+        self.ssr.release();
+        if let Some(planar) = self.planar.as_mut() {
+            planar.release();
+        }
+        self.post = PostPasses::default();
+
+        let packed_hdr = crate::captura_blocos::pack_rgb32_to_rgba16f(hdr_rgb, width, height);
+        let hdr_tex = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.captura.final_hdr"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: HDR_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let ldr_tex = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.captura.final_ldr"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LDR_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        self.gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &hdr_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &packed_hdr,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 8),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let hdr_view = hdr_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let ldr_view = ldr_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        self.encode_hdr_post_and_tonemap_to_ldr(
+            Some(&hdr_view),
+            Some(&ldr_view),
+            width,
+            height,
+            width,
+            height,
+            settings,
+            frozen_ev,
+            awb_bytes,
+            false,
+        )?;
+        let out = self.read_texture_tight(&ldr_tex, width, height, 4);
+        self.post = PostPasses::default();
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn encode_hdr_post_and_tonemap_to_ldr(
+        &mut self,
+        custom_hdr: Option<&wgpu::TextureView>,
+        custom_dst_ldr: Option<&wgpu::TextureView>,
+        src_w: u32,
+        src_h: u32,
+        dst_w: u32,
+        dst_h: u32,
+        settings: &RenderSettings,
+        frozen_ev: Option<f32>,
+        awb_bytes: Option<&[u8; 16]>,
+        apply_dof_mb: bool,
+    ) -> Result<(), FrameError> {
         let plan = QualityPlan::for_capture(settings);
         let pos = passes_de_pos(settings, plan.tier);
-        let cas_on = pos.sharpen && self.width == self.display_width && self.height == self.display_height;
+        let cas_on = pos.sharpen && src_w == dst_w && src_h == dst_h && custom_hdr.is_none();
         let depth_ab = (self.last_depth_ab[0], self.last_depth_ab[1]);
 
         if !pos.bloom_down {
@@ -4962,41 +5120,34 @@ impl FrameGraph {
             self.post.ensure_bloom(
                 &self.gpu.device,
                 &self.gpu.queue,
-                self.display_width,
-                self.display_height,
+                dst_w,
+                dst_h,
                 bloom_plan_for(settings, self.last_interior_day),
             );
         }
         if !pos.grade {
             self.post.grade = None;
         } else {
-            self.post.ensure_grade(
-                &self.gpu.device,
-                &self.gpu.queue,
-                self.display_width,
-                self.display_height,
-                grade_params(settings),
-            );
+            self.post.ensure_grade(&self.gpu.device, &self.gpu.queue, dst_w, dst_h, grade_params(settings));
         }
         if !cas_on {
             self.post.sharpen = None;
         } else if let Some(params) = sharpen_params(settings, true) {
-            self.post
-                .ensure_sharpen(&self.gpu.device, &self.gpu.queue, self.display_width, self.display_height, params);
+            self.post.ensure_sharpen(&self.gpu.device, &self.gpu.queue, dst_w, dst_h, params);
         } else {
             self.post.sharpen = None;
         }
         if apply_dof_mb && pos.dof {
             if let Some(params) = dof_params(settings, plan.tier, self.last_depth_ab) {
-                self.post.ensure_dof(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
+                self.post.ensure_dof(&self.gpu.device, &self.gpu.queue, src_w, src_h, params);
             } else {
                 self.post.dof = None;
             }
         }
         if apply_dof_mb && pos.motion_blur {
             if let Some(settings_mb) = motion_blur_settings(settings) {
-                let params = MotionBlurParams::new(self.width, self.height, settings_mb, Some(depth_ab));
-                self.post.ensure_motion_blur(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
+                let params = MotionBlurParams::new(src_w, src_h, settings_mb, Some(depth_ab));
+                self.post.ensure_motion_blur(&self.gpu.device, &self.gpu.queue, src_w, src_h, params);
             } else {
                 self.post.motion_blur = None;
             }
@@ -5021,6 +5172,7 @@ impl FrameGraph {
             label: Some("hestia.still.oidn_tonemap"),
         });
 
+        let base_hdr_view = custom_hdr.unwrap_or(&self.targets.hdr.view);
         let mut has_dof = false;
         if apply_dof_mb && pos.dof {
             if let Some(target) = self.post.dof.as_mut() {
@@ -5028,7 +5180,7 @@ impl FrameGraph {
                     pass.encode(
                         &mut encoder,
                         &DofInputs {
-                            color: &self.targets.hdr.view,
+                            color: base_hdr_view,
                             depth: &self.targets.gbuffer_depth_view,
                         },
                         &DofOutputs { color: &target.view },
@@ -5043,7 +5195,7 @@ impl FrameGraph {
         if apply_dof_mb && pos.motion_blur {
             if let Some(target) = self.post.motion_blur.as_mut() {
                 if let PostPass::MotionBlur(pass) = &mut target.pass {
-                    let color = dof_view.unwrap_or(&self.targets.hdr.view);
+                    let color = dof_view.unwrap_or(base_hdr_view);
                     pass.encode(
                         &mut encoder,
                         &MotionBlurInputs {
@@ -5059,7 +5211,7 @@ impl FrameGraph {
         }
         let mb_view: Option<&wgpu::TextureView> = if has_mb { self.post.motion_blur.as_ref().map(|t| &t.view) } else { None };
 
-        let scene_view: &wgpu::TextureView = mb_view.or(dof_view).unwrap_or(&self.targets.hdr.view);
+        let scene_view: &wgpu::TextureView = mb_view.or(dof_view).unwrap_or(base_hdr_view);
 
         let bloom_active = pos.bloom_down && self.post.bloom.is_some();
         if bloom_active {
@@ -5107,14 +5259,9 @@ impl FrameGraph {
             self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
         }
         let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
-            let _ = self.local_tonemap.encode(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut encoder,
-                color_view,
-                self.display_width,
-                self.display_height,
-            );
+            let _ = self
+                .local_tonemap
+                .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, color_view, dst_w, dst_h);
             Some(self.local_tonemap.output_view())
         } else {
             None
@@ -5127,9 +5274,799 @@ impl FrameGraph {
         let tonemap_input = self
             .tonemap
             .texture_bind_group_for_photo_views(&self.gpu.device, color_view, bloom_view, base_luma_view);
-        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
+        let dst_view = custom_dst_ldr.unwrap_or(&self.targets.ldr.view);
+        self.tonemap.render_to_view(&mut encoder, dst_view, &self.tonemap_uniform_bind, &tonemap_input);
         self.gpu.queue.submit(Some(encoder.finish()));
-        self.read_ldr()
+        Ok(())
+    }
+
+    /// Apresenta um buffer `RGBA8` sRGB diretamente na superfície nativa durante a captura progressiva.
+    #[cfg(feature = "native")]
+    pub fn present_rgba8_to_surface(&mut self, width: u32, height: u32, rgba: &[u8]) {
+        if !self.has_surface() || width == 0 || height == 0 || rgba.len() < (width as usize) * (height as usize) * 4 {
+            return;
+        }
+        let staging_tex = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.captura.present_rgba8"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LDR_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        self.gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &staging_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &rgba[..(width as usize) * (height as usize) * 4],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let src_view = staging_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let (Some(state), Some(surface)) = (self.present.as_mut(), self.gpu.surface.as_mut()) else {
+            return;
+        };
+        surface.configure(&self.gpu.device, self.display_width, self.display_height);
+        let frame = match surface.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                surface.invalidate();
+                frame
+            }
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                surface.invalidate();
+                return;
+            }
+            _ => return,
+        };
+        let dst_view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            label: Some("hestia.present.view"),
+            format: Some(surface.view_format),
+            ..wgpu::TextureViewDescriptor::default()
+        });
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.present.captura"),
+        });
+        state.pass.encode_scaled(
+            &self.gpu.device,
+            &mut encoder,
+            &src_view,
+            (width, height),
+            &dst_view,
+            (self.display_width, self.display_height),
+            self.last_fsr1_rcas_stops,
+        );
+        self.gpu.queue.submit(Some(encoder.finish()));
+        self.gpu.queue.present(frame);
+        state.has_frame = true;
+        state.presented = state.presented.wrapping_add(1);
+    }
+
+    /// Captura progressiva V-Ray em blocos centro-para-fora (`64×64`) com VRAM limitada por bloco:
+    /// Pass 0 (prévia granulada rápida) → Pass 1 (blocos adaptativos + OIDN paralelo) → Pass 2 (OIDN global + tonemap).
+    #[cfg(feature = "native")]
+    pub fn run_tiled_capture(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        opts: &mut crate::captura_blocos::TiledCaptureOptions<'_>,
+    ) -> Result<crate::captura_blocos::TiledCaptureResult, FrameError> {
+        use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
+        use render_raster::pathtrace_cpu::{PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
+        use render_raster::pathtrace_tile::{
+            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, CAPTURE_TILE_SIZE, COARSE_PASS_SPP,
+        };
+
+        let check_guard = |cancel: &dyn Fn() -> bool, deadline: Option<Instant>| -> Result<(), FrameError> {
+            if cancel() {
+                return Err(FrameError::Cancelled);
+            }
+            if deadline.is_some_and(|at| Instant::now() >= at) {
+                return Err(FrameError::Timeout);
+            }
+            Ok(())
+        };
+        check_guard(opts.cancel, opts.deadline_at)?;
+
+        let started = Instant::now();
+        let target_w = opts.target_w.max(2);
+        let target_h = opts.target_h.max(2);
+        let (coarse_w, coarse_h) = crate::captura_blocos::coarse_dimensions(target_w, target_h);
+        let (preview_w, preview_h) = crate::captura_blocos::preview_canvas_dimensions(target_w, target_h);
+        let orig_size = (self.width, self.height);
+
+        if orig_size != (coarse_w, coarse_h) {
+            self.resize(coarse_w, coarse_h);
+        }
+
+        // Pass 0: prévia rápida granulada inteira (aquece IBL, nuvens, BVH/PT e congela exposição;
+        // `path_tracer_override = Some(true)` já ativo evita aquecimento DDGI desnecessário).
+        let prev_pt_override = self.path_tracer_override;
+        let prev_spp_override = self.pt_spp_override;
+        self.path_tracer_override = Some(true);
+        self.pt_spp_override = Some(COARSE_PASS_SPP);
+        let prep_res = self.begin_capture_with_progress_and_deadline(scene, camera, settings, opts.cancel, opts.deadline_at, &mut |_, _| {});
+        let state_prep = match prep_res {
+            Ok(prep) => prep,
+            Err(err) => {
+                self.path_tracer_override = prev_pt_override;
+                self.pt_spp_override = prev_spp_override;
+                return Err(err);
+            }
+        };
+        let initial_ev = state_prep.frozen_ev();
+        let coarse_res = self.render_once_cancellable(
+            scene,
+            camera,
+            settings,
+            &state_prep.plan,
+            FrameOptions {
+                sample: Some(1),
+                taa_on: false,
+                exposure: ExposureFrame::Still { frozen_ev: initial_ev },
+                rt_frame: 1,
+                readback: Readback::Sync,
+                gi_capture_freeze: true,
+                deadline_at: opts.deadline_at,
+            },
+            opts.cancel,
+        );
+        self.path_tracer_override = prev_pt_override;
+        self.pt_spp_override = prev_spp_override;
+        let coarse_frame = coarse_res?;
+
+        let frozen_ev = initial_ev.or_else(|| coarse_frame.stats.exposure_ev.map(|ev| ev as f32));
+        let effective_ev = frozen_ev.unwrap_or(settings.atmosphere.exposure.ev as f32);
+        let awb_bytes = if self.awb_has_result { self.read_awb_bytes().ok() } else { None };
+        let mut live_canvas = crate::captura_blocos::upscale_rgba8_bilinear(&coarse_frame.pixels, coarse_w, coarse_h, preview_w, preview_h);
+        if let Some(live) = opts.live {
+            live.store(crate::job::LiveFrame {
+                width: preview_w,
+                height: preview_h,
+                pixels: live_canvas.clone(),
+            });
+        }
+        self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
+        check_guard(opts.cancel, opts.deadline_at)?;
+
+        // Pass 1: grade centro-para-fora em blocos 64×64 com sub-frustum exato e worker OIDN paralelo.
+        let sky = SkyParams::from_settings(settings);
+        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, state_prep.plan.tier, true).for_production();
+        let fog_density_pt = if atmosphere_plan.fog && settings.atmosphere.fog.density > 0.0 {
+            settings.atmosphere.fog.density as f32
+        } else {
+            0.0
+        };
+        let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
+        let artificial_scale = settings.artificial_light_scale();
+        let mut scaled_lights = Vec::new();
+        let scene_lights = if artificial_scale == 1.0 {
+            scene.lights.as_slice()
+        } else {
+            scaled_lights.clone_from(&scene.lights);
+            render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
+            scaled_lights.as_slice()
+        };
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        if lamp_key != self.lamp_cache_key {
+            if lamp_key == 0 {
+                self.lamp_entities.clear();
+                self.lamp_materials.clear();
+            } else {
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                self.lamp_entities = ents;
+                self.lamp_materials = mats;
+            }
+            self.lamp_cache_key = lamp_key;
+        }
+        let (extra_entities_buf, extra_materials_buf): (Vec<_>, Vec<_>);
+        let (extra_entities, extra_materials) = if self.lamp_entities.is_empty() {
+            (ground.entity.as_slice(), ground.material.as_slice())
+        } else {
+            let mut ents = Vec::with_capacity(usize::from(ground.entity.is_some()) + self.lamp_entities.len());
+            ents.extend(ground.entity.iter().cloned());
+            ents.extend(self.lamp_entities.iter().cloned());
+            let mut mats = Vec::with_capacity(usize::from(ground.material.is_some()) + self.lamp_materials.len());
+            mats.extend(ground.material.iter().cloned());
+            mats.extend(self.lamp_materials.iter().cloned());
+            extra_entities_buf = ents;
+            extra_materials_buf = mats;
+            (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
+        };
+        let tex_cfg = settings.effective_textures();
+        let upload_cfg = render_raster::MaterialUploadConfig {
+            texture_max_side: state_prep.plan.texture_max_side,
+            normal_strength: tex_cfg.normal_strength as f32,
+            global_anti_tiling: tex_cfg.anti_tiling,
+            emissive_scale: settings.lamp_brightness(),
+        };
+        let upload = self
+            .uploader
+            .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
+
+        let full_aspect = target_w as f32 / target_h as f32;
+        let full_vp = camera
+            .view_projection(full_aspect, true)
+            .ok_or_else(|| FrameError::InvalidCamera("projeção cheia singular".to_owned()))?;
+        let full_frustum = render_raster::Frustum::from_view_projection(&full_vp);
+        let mut light_packs = self.lights.upload_in_frustum(
+            &self.gpu.queue,
+            scene_lights,
+            [camera.position.x, camera.position.y, camera.position.z],
+            &full_frustum,
+        );
+        let ies_key = crate::ies_loader::ies_cache_key(scene_lights);
+        if ies_key != 0 {
+            if self.ies_cache_key != Some(ies_key) {
+                self.ies_pack = crate::ies_loader::resolve_scene_ies(scene_lights, None).1;
+                self.lights.upload_ies_texture(&self.gpu.queue, &self.ies_pack);
+                self.ies_cache_key = Some(ies_key);
+            }
+            self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
+        }
+
+        let rt_scene_present = self.rt_scene.as_ref().is_some_and(|rt| rt.tri_surfaces.is_some());
+        if !rt_scene_present {
+            let (pt_world, pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
+            if !pt_world.indices.is_empty() {
+                let built = Bvh::build(&pt_world.positions, &pt_world.indices).ok();
+                let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &pt_world.positions, &pt_world.indices).ok());
+                self.rt_scene = uploaded.map(|bvh| {
+                    let (buf, bytes) = upload_tri_surfaces(&self.gpu, &pt_surfs.surfaces);
+                    RtScene {
+                        key: pt_world.key,
+                        bvh,
+                        bounds: pt_world.bounds,
+                        tri_surfaces: Some((buf, bytes)),
+                        has_glass: hg,
+                    }
+                });
+            }
+        }
+        let Some(rt_scene) = self.rt_scene.as_ref().filter(|rt| rt.tri_surfaces.is_some()) else {
+            // Cena sem triângulos (ex.: projeto vazio só com céu/chão): renderiza no tamanho alvo via raster limpo.
+            let frame_res = if (coarse_w, coarse_h) == (target_w, target_h) {
+                Ok(coarse_frame)
+            } else {
+                self.resize(target_w, target_h);
+                self.render_once_cancellable(
+                    scene,
+                    camera,
+                    settings,
+                    &state_prep.plan,
+                    FrameOptions {
+                        sample: Some(1),
+                        taa_on: false,
+                        exposure: ExposureFrame::Still { frozen_ev },
+                        rt_frame: 1,
+                        readback: Readback::Sync,
+                        gi_capture_freeze: true,
+                        deadline_at: opts.deadline_at,
+                    },
+                    opts.cancel,
+                )
+            };
+            if (self.width, self.height) != orig_size {
+                self.resize(orig_size.0, orig_size.1);
+            }
+            let frame = frame_res?;
+            (opts.on_progress)(1, 1);
+            return Ok(crate::captura_blocos::TiledCaptureResult { frame, pending_oidn: None });
+        };
+        let has_glass = rt_scene.has_glass;
+
+        let interior_day = self.last_interior_day;
+        let sky_visibility_for_frame = if interior_day {
+            let enclosure_faces = render_raster::interior::enclosure_faces(
+                [camera.position.x, camera.position.y, camera.position.z],
+                upload
+                    .entities
+                    .iter()
+                    .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                    .map(|entity| entity.bounds_world),
+            );
+            render_raster::interior::sky_visibility_factor(enclosure_faces)
+        } else {
+            1.0
+        };
+        let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
+        let sun = sky.sun_direction;
+        let (depth_a, depth_b) = camera.depth_reconstruction(true);
+        let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
+
+        let tile_cap = CAPTURE_TILE_SIZE;
+        let saved_tex_bytes = self.gpu.texture_bytes;
+        let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
+        let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;
+        let edges_radius_m = render_raster::edges_cpu::edges_radius_m(&settings.quality);
+        let mut tile_edges = edges_radius_m.map(|_| EdgesPass::new(&mut self.gpu, tile_cap, tile_cap));
+        let focal_px = 0.5 * target_h as f32 / (0.5 * camera.fov_y).tan();
+
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.resize(&self.gpu.device, tile_cap, tile_cap);
+        }
+
+        let tiles = gerar_blocos_centro_para_fora(target_w, target_h, tile_cap);
+        let total_tiles = tiles.len() as u32;
+        let orc = orcamento_adaptativo(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass);
+        let total_px = (target_w as usize).saturating_mul(target_h as usize);
+        let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
+        let mut full_albedo_rgb = vec![0.0_f32; total_px * 3];
+        let mut full_normal_rgb = vec![0.0_f32; total_px * 3];
+
+        let interactive_stream = opts.live.is_some() || self.has_surface();
+        let use_ai_denoise = settings.quality.ai_denoise_enabled() && is_oidn_available();
+        let mut spp_sum: u64 = 0;
+        let mut tiles_completed: u32 = 0;
+        let mut tile_loop_err: Option<FrameError> = None;
+
+        {
+            let rt_owned = self.rt_scene.take().ok_or_else(|| FrameError::Gpu("BVH ausente".to_owned()))?;
+            let (tri_surfaces, _) = rt_owned.tri_surfaces.as_ref().expect("tri_surfaces validado");
+
+            std::thread::scope(|scope| {
+                let (task_tx, task_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::TileDenoiseTask>(4);
+                let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::DenoisedTilePreview>(8);
+
+                let worker = if interactive_stream {
+                    Some(scope.spawn(move || {
+                        let mut session = if use_ai_denoise { OidnSession::open(Some(2)).ok() } else { None };
+                        while let Ok(mut task) = task_rx.recv() {
+                            if let Some(sess) = session.as_mut() {
+                                let _ = sess.denoise_hdr(&mut task.buffers);
+                            }
+                            let rgba8 = crate::captura_blocos::preview_tonemap_tile_rgba8(
+                                &task.buffers.color_rgb,
+                                task.buffers.width,
+                                task.buffers.height,
+                                effective_ev,
+                            );
+                            let _ = done_tx.send(crate::captura_blocos::DenoisedTilePreview { tile: task.tile, rgba8 });
+                        }
+                    }))
+                } else {
+                    drop(task_rx);
+                    drop(done_tx);
+                    None
+                };
+
+                let mut last_publish = Instant::now();
+                'tiles: for tile in tiles.iter().copied() {
+                    if let Err(err) = check_guard(opts.cancel, opts.deadline_at) {
+                        tile_loop_err = Some(err);
+                        break;
+                    }
+                    if tiles_completed > 0 && (opts.stop)() {
+                        break;
+                    }
+
+                    let Some(tile_vp) = camera.sub_frustum_view_projection(target_w, target_h, tile.x, tile.y, tile_cap, tile_cap, [0.0, 0.0], true) else {
+                        tile_loop_err = Some(FrameError::InvalidCamera("sub-frustum singular".to_owned()));
+                        break;
+                    };
+                    let Some(tile_inv_vp) = tile_vp.inverse() else {
+                        tile_loop_err = Some(FrameError::InvalidCamera("inversa sub-frustum singular".to_owned()));
+                        break;
+                    };
+                    let tile_frustum = render_raster::Frustum::from_view_projection(&tile_vp);
+                    let tile_culling = cull(&upload.entities, &tile_frustum);
+                    let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
+                        tile_culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
+                    } else {
+                        (Vec::new(), tile_culling.visible.clone())
+                    };
+
+                    let tile_uniforms = FrameUniforms {
+                        view_proj: mat4_to_uniform(&tile_vp),
+                        inv_view_proj: mat4_to_uniform(&tile_inv_vp),
+                        camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
+                        sun_dir: [sun[0], sun[1], sun[2], 0.0],
+                        sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
+                        sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
+                        sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
+                        depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
+                        lighting: [
+                            AMBIENT_STRENGTH,
+                            sky_visibility_for_frame,
+                            f32::from(u8::from(self.ibl_brdf_ready || self.ibl_key.is_some())),
+                            night_boost,
+                        ],
+                        screen: [tile_cap as f32, tile_cap as f32, 1.0 / tile_cap as f32, 1.0 / tile_cap as f32],
+                        prev_view_proj: mat4_to_uniform(&tile_vp),
+                        jitter: [0.0; 4],
+                    };
+                    self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&tile_uniforms));
+
+                    let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("hestia.tile.gbuffer_sky"),
+                    });
+                    {
+                        let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("tile-gbuffer"),
+                            color_attachments: &[
+                                Some(clear_attachment(&tile_targets.gbuffer_albedo.view)),
+                                Some(clear_attachment(&tile_targets.gbuffer_normal_rough.view)),
+                                Some(clear_attachment(&tile_targets.gbuffer_material.view)),
+                                Some(clear_attachment(&tile_targets.gbuffer_geom_normal.view)),
+                                Some(clear_attachment(&tile_targets.gbuffer_velocity.view)),
+                                Some(clear_attachment(&tile_targets.gbuffer_ext.view)),
+                            ],
+                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                view: &tile_targets.gbuffer_depth_view,
+                                depth_ops: Some(wgpu::Operations {
+                                    load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
+                                    store: wgpu::StoreOp::Store,
+                                }),
+                                stencil_ops: None,
+                            }),
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
+                    }
+                    if !ground_draws.is_empty() {
+                        g_enc.copy_texture_to_texture(
+                            depth_copy(&tile_targets.gbuffer_depth),
+                            depth_copy(&tile_targets.ground_project_depth),
+                            wgpu::Extent3d {
+                                width: tile_cap,
+                                height: tile_cap,
+                                depth_or_array_layers: 1,
+                            },
+                        );
+                        let project_depth_bind = self
+                            .pipelines
+                            .ground_depth_bind_group(&self.gpu.device, &tile_targets.ground_project_depth_view);
+                        let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("tile-gbuffer-ground"),
+                            color_attachments: &[
+                                Some(load_attachment(&tile_targets.gbuffer_albedo.view)),
+                                Some(load_attachment(&tile_targets.gbuffer_normal_rough.view)),
+                                Some(load_attachment(&tile_targets.gbuffer_material.view)),
+                                Some(load_attachment(&tile_targets.gbuffer_geom_normal.view)),
+                                Some(load_attachment(&tile_targets.gbuffer_velocity.view)),
+                                Some(load_attachment(&tile_targets.gbuffer_ext.view)),
+                            ],
+                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                view: &tile_targets.gbuffer_depth_view,
+                                depth_ops: Some(wgpu::Operations {
+                                    load: wgpu::LoadOp::Load,
+                                    store: wgpu::StoreOp::Store,
+                                }),
+                                stencil_ops: None,
+                            }),
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        self.pipelines
+                            .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
+                    }
+                    let used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
+                        let _ = edges.prepare(
+                            &mut self.gpu,
+                            EdgesPrepare {
+                                width: tile_cap,
+                                height: tile_cap,
+                                radius_mm: radius_m * 1_000.0,
+                                enabled: true,
+                                focal_px,
+                                depth_ab: [depth_a, depth_b],
+                            },
+                        );
+                        edges.record(
+                            &mut g_enc,
+                            &tile_targets.gbuffer_normal_rough.view,
+                            &tile_targets.gbuffer_geom_normal.view,
+                            &tile_targets.gbuffer_depth_view,
+                        );
+                        true
+                    } else {
+                        false
+                    };
+
+                    if let Some(link) = self.atmosphere.as_mut() {
+                        link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
+                        link.encode_sky(
+                            &self.gpu.device,
+                            &self.gpu.queue,
+                            &mut g_enc,
+                            &tile_targets,
+                            mat4_to_uniform(&tile_inv_vp),
+                            [camera.position.x, camera.position.y, camera.position.z],
+                            &sky,
+                            settings,
+                            &atmosphere_plan,
+                            true,
+                            1,
+                        );
+                    } else {
+                        let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("tile-sky-fallback"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: &tile_targets.sky_color.view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: None,
+                            timestamp_writes: None,
+                            occlusion_query_set: None,
+                            multiview_mask: None,
+                        });
+                        pass.set_pipeline(&self.pipelines.sky);
+                        pass.set_bind_group(0, &self.frame_bind, &[]);
+                        pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+                    }
+                    self.gpu.queue.submit(Some(g_enc.finish()));
+
+                    let Ok(alb_bytes) = self.read_texture_tight(&tile_targets.gbuffer_albedo.texture, tile_cap, tile_cap, 4) else {
+                        tile_loop_err = Some(FrameError::Gpu("leitura albedo do bloco falhou".to_owned()));
+                        break;
+                    };
+                    let Ok(nrm_bytes) = self.read_texture_tight(&tile_targets.gbuffer_normal_rough.texture, tile_cap, tile_cap, 8) else {
+                        tile_loop_err = Some(FrameError::Gpu("leitura normal do bloco falhou".to_owned()));
+                        break;
+                    };
+                    let tile_albedo_rgb =
+                        unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap).unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                    let tile_normal_rgb = unpack_normal_rgba16f_to_rgb32(&nrm_bytes, tile_cap, tile_cap)
+                        .unwrap_or_else(|_| vec![0.0; (tile_cap as usize) * (tile_cap as usize) * 3]);
+
+                    let mut all_sky = !has_glass;
+                    if all_sky {
+                        'sky_chk: for ly in 0..tile.height {
+                            for lx in 0..tile.width {
+                                let i3 = ((ly * tile_cap + lx) * 3) as usize;
+                                if tile_normal_rgb[i3].abs() > 1e-4 || tile_normal_rgb[i3 + 1].abs() > 1e-4 || tile_normal_rgb[i3 + 2].abs() > 1e-4 {
+                                    all_sky = false;
+                                    break 'sky_chk;
+                                }
+                            }
+                        }
+                    }
+
+                    tile_pt.reset();
+                    let mut samples_done = 0_u32;
+                    let mut tile_accum: Vec<[f32; 4]> = Vec::new();
+                    let base_flags = PATHTRACE_FLAG_SUB_FRUSTUM_TILE | if has_glass { PATHTRACE_FLAG_HAS_GLASS } else { 0 };
+                    {
+                        let bent_view_ref = if used_tile_edges {
+                            tile_edges.as_ref().and_then(|e| e.view()).unwrap_or(&tile_targets.gbuffer_normal_rough.view)
+                        } else {
+                            &tile_targets.gbuffer_normal_rough.view
+                        };
+                        let pt_inputs = PathTracerInputs {
+                            bvh: &rt_owned.bvh,
+                            tri_surfaces,
+                            lights: &self.lights,
+                            targets: &tile_targets,
+                            bent_normal_view: bent_view_ref,
+                            sky_oct_view: Some(self.ibl.prefiltered_view()),
+                        };
+
+                        loop {
+                            let batch = orc.next_batch_spp(samples_done);
+                            if batch == 0 {
+                                break;
+                            }
+                            if let Err(err) = check_guard(opts.cancel, opts.deadline_at) {
+                                tile_loop_err = Some(err);
+                                break 'tiles;
+                            }
+                            let reset_batch = samples_done == 0;
+                            let pt_uniform = PathTraceUniform {
+                                inv_view_proj: mat4_to_uniform(&tile_inv_vp),
+                                camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
+                                sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
+                                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
+                                sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
+                                sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
+                                ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
+                                lighting: [fog_density_pt, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
+                                counts: [tile_cap, tile_cap, 0, orc.max_bounces],
+                                flags: [batch, u32::from(reset_batch), u32::from(settings.shadows.enabled), base_flags],
+                                tile: [tile.x, tile.y, tile.width, tile.height],
+                            };
+                            let mut pt_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                                label: Some("hestia.tile.pathtrace"),
+                            });
+                            tile_pt.encode_tile(&self.gpu.queue, &mut pt_enc, &pt_inputs, pt_uniform, reset_batch);
+                            self.gpu.queue.submit(Some(pt_enc.finish()));
+                            tile_pt.finish_batch(reset_batch, batch);
+                            samples_done = samples_done.saturating_add(batch);
+                            match tile_pt.read_accum(&self.gpu.queue) {
+                                Ok(acc) => tile_accum = acc,
+                                Err(e) => {
+                                    tile_loop_err = Some(FrameError::Gpu(e));
+                                    break 'tiles;
+                                }
+                            }
+                            let valid_acc = crate::captura_blocos::extract_valid_accum(tile, tile_cap, &tile_accum);
+                            let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky);
+                            if converged {
+                                break;
+                            }
+                        }
+                    }
+
+                    spp_sum += u64::from(samples_done);
+                    tiles_completed = tiles_completed.saturating_add(1);
+                    let worker_copy = crate::captura_blocos::extract_tile_to_full_buffers(
+                        tile,
+                        tile_cap,
+                        &tile_accum,
+                        &tile_albedo_rgb,
+                        &tile_normal_rgb,
+                        target_w,
+                        &mut full_hdr_rgb,
+                        &mut full_albedo_rgb,
+                        &mut full_normal_rgb,
+                        interactive_stream,
+                    );
+                    if let Some((th, ta, tn)) = worker_copy {
+                        let _ = task_tx.send(crate::captura_blocos::TileDenoiseTask {
+                            tile,
+                            buffers: OidnBuffers {
+                                width: tile.width,
+                                height: tile.height,
+                                color_rgb: th,
+                                albedo_rgb: Some(ta),
+                                normal_rgb: Some(tn),
+                            },
+                        });
+                        if crate::captura_blocos::drain_tile_previews(
+                            &done_rx,
+                            &mut live_canvas,
+                            target_w,
+                            target_h,
+                            preview_w,
+                            preview_h,
+                            opts.live,
+                            &mut last_publish,
+                            false,
+                        ) {
+                            self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
+                        }
+                    }
+                    (opts.on_progress)(tiles_completed, total_tiles);
+                }
+
+                drop(task_tx);
+                if let Some(handle) = worker {
+                    let _ = handle.join();
+                }
+                if tile_loop_err.is_none()
+                    && interactive_stream
+                    && crate::captura_blocos::drain_tile_previews(
+                        &done_rx,
+                        &mut live_canvas,
+                        target_w,
+                        target_h,
+                        preview_w,
+                        preview_h,
+                        opts.live,
+                        &mut last_publish,
+                        true,
+                    )
+                {
+                    self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
+                }
+            });
+            self.rt_scene = Some(rt_owned);
+        }
+
+        drop(tile_edges);
+        drop(tile_pt);
+        drop(tile_targets);
+        self.gpu.texture_bytes = saved_tex_bytes;
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.resize(&self.gpu.device, self.width, self.height);
+        }
+        if orig_size != self.dimensions() {
+            self.resize(orig_size.0, orig_size.1);
+        }
+
+        if let Some(err) = tile_loop_err {
+            return Err(err);
+        }
+        check_guard(opts.cancel, opts.deadline_at)?;
+
+        // Pass 2: OIDN global sem costuras + pós/tonemap leve.
+        let avg_spp = if tiles_completed > 0 {
+            ((spp_sum / u64::from(tiles_completed)) as u32).max(1)
+        } else {
+            1
+        };
+        let reported_samples = opts.explicit_samples.filter(|&n| n > 0).unwrap_or(avg_spp);
+        let mut stats = coarse_frame.stats.clone();
+        stats.width = target_w;
+        stats.height = target_h;
+        stats.taa = false;
+        stats.samples = reported_samples;
+        stats.settling = false;
+        if let Some(taa_pass) = stats.passes.iter_mut().find(|p| p.id == "taa") {
+            taa_pass.status = PassStatus::NoOp("captura em blocos / path tracing");
+        } else {
+            stats.passes.push(PassRun::new("taa", PassStatus::NoOp("captura em blocos / path tracing")));
+        }
+
+        let mut oidn_buffers = OidnBuffers {
+            width: target_w,
+            height: target_h,
+            color_rgb: full_hdr_rgb,
+            albedo_rgb: Some(full_albedo_rgb),
+            normal_rgb: Some(full_normal_rgb),
+        };
+
+        if opts.run_final_oidn {
+            if use_ai_denoise {
+                let oidn_started = Instant::now();
+                if let Ok(mut session) = OidnSession::open(None) {
+                    if session.denoise_hdr(&mut oidn_buffers).is_ok() {
+                        stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
+                    }
+                }
+            }
+            let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;
+            stats.cpu_ms = started.elapsed().as_secs_f64() * 1000.0;
+            return Ok(crate::captura_blocos::TiledCaptureResult {
+                frame: Frame {
+                    width: target_w,
+                    height: target_h,
+                    pixels,
+                    stats,
+                },
+                pending_oidn: None,
+            });
+        }
+
+        stats.cpu_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let preview_pixels = crate::captura_blocos::upscale_rgba8_bilinear(&live_canvas, preview_w, preview_h, target_w, target_h);
+        Ok(crate::captura_blocos::TiledCaptureResult {
+            frame: Frame {
+                width: target_w,
+                height: target_h,
+                pixels: preview_pixels,
+                stats: stats.clone(),
+            },
+            pending_oidn: Some(crate::captura_blocos::PendingTiledOidn {
+                width: target_w,
+                height: target_h,
+                buffers: oidn_buffers,
+                frozen_ev,
+                awb_bytes,
+                stats_base: stats,
+            }),
+        })
     }
 
     /// Aplica Intel OIDN em runtime sobre `targets.hdr` usando `gbuffer.albedo` e `gbuffer.normalRough`

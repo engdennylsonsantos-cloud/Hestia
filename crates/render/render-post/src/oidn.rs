@@ -14,7 +14,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::{Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 #[cfg(not(target_arch = "wasm32"))]
 use libloading::Library;
@@ -173,6 +173,7 @@ type FnExecuteFilter = unsafe extern "C" fn(*mut c_void);
 type FnReleaseFilter = unsafe extern "C" fn(*mut c_void);
 
 #[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy)]
 struct OidnSymbols {
     new_device: FnNewDevice,
     set_device_int: Option<FnSetDeviceInt>,
@@ -254,7 +255,8 @@ pub fn library_filenames() -> &'static [&'static str] {
     }
 }
 
-/// Diretórios candidatos onde procurar o pacote OIDN (`HESTIA_OIDN_DIR` e diretório padrão de dados).
+/// Diretórios candidatos onde procurar o pacote OIDN (`HESTIA_OIDN_DIR`, recursos empacotados
+/// relativos ao executável e diretório padrão de dados).
 #[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
@@ -272,16 +274,37 @@ pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
             push_with_subdirs(PathBuf::from(env_dir));
         }
     }
+    // Bibliotecas empacotadas junto ao aplicativo/sidecar (Windows, macOS .app e Linux AppImage/.deb).
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            push_with_subdirs(exe_dir.join("resources").join("oidn"));
+            push_with_subdirs(exe_dir.join("oidn"));
+            if let Some(parent) = exe_dir.parent() {
+                push_with_subdirs(parent.join("resources").join("oidn"));
+                push_with_subdirs(parent.join("Resources").join("resources").join("oidn"));
+                push_with_subdirs(parent.join("Resources").join("oidn"));
+                push_with_subdirs(parent.join("lib").join("Hestia").join("resources").join("oidn"));
+                push_with_subdirs(parent.join("lib").join("hestia").join("resources").join("oidn"));
+            }
+            push_with_subdirs(exe_dir.to_path_buf());
+        }
+    }
     #[cfg(target_os = "windows")]
     if let Some(appdata) = std::env::var_os("APPDATA") {
-        push_with_subdirs(PathBuf::from(appdata).join("hestia").join("components").join("oidn"));
+        let base = PathBuf::from(&appdata);
+        push_with_subdirs(base.join("com.hestiabim.app").join("components").join("oidn"));
+        push_with_subdirs(base.join("hestia").join("components").join("oidn"));
     }
     #[cfg(not(target_os = "windows"))]
     {
         if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-            push_with_subdirs(PathBuf::from(xdg).join("hestia").join("components").join("oidn"));
+            let base = PathBuf::from(&xdg);
+            push_with_subdirs(base.join("com.hestiabim.app").join("components").join("oidn"));
+            push_with_subdirs(base.join("hestia").join("components").join("oidn"));
         } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-            push_with_subdirs(PathBuf::from(home).join(".local").join("share").join("hestia").join("components").join("oidn"));
+            let local_share = PathBuf::from(&home).join(".local").join("share");
+            push_with_subdirs(local_share.join("com.hestiabim.app").join("components").join("oidn"));
+            push_with_subdirs(local_share.join("hestia").join("components").join("oidn"));
         }
     }
     dirs
@@ -397,11 +420,12 @@ impl OidnLibrary {
     /// Executa o filtro `"RT"` em `buf.color_rgb` (HDR linear) usando `albedo_rgb` e `normal_rgb`
     /// do GBuffer como guias quando presentes.
     pub fn denoise_hdr(&self, buf: &mut OidnBuffers) -> Result<(), OidnError> {
-        let expected_len = buf.validate()?;
-        let width = buf.width as usize;
-        let height = buf.height as usize;
-        let row_stride = width * OIDN_FLOAT3_PIXEL_BYTES;
+        let mut device = self.open_device(None)?;
+        let mut filter = self.open_rt_filter(&device)?;
+        self.execute_rt_filter(&mut device, &mut filter, buf)
+    }
 
+    fn open_device(&self, threads_override: Option<i32>) -> Result<DeviceGuard, OidnError> {
         // SAFETY: `oidnNewDevice` retorna null ou um dispositivo válido liberado por `DeviceGuard`.
         let mut device_ptr = unsafe { (self.syms.new_device)(OIDN_DEVICE_TYPE_DEFAULT) };
         if device_ptr.is_null() {
@@ -418,120 +442,216 @@ impl OidnLibrary {
         if let Some(set_device_int) = self.syms.set_device_int {
             let cores = std::thread::available_parallelism().map(std::num::NonZeroUsize::get).unwrap_or(2);
             let env_threads = std::env::var(OIDN_THREADS_ENV).ok();
-            let threads = oidn_thread_limit(cores, env_threads.as_deref());
+            let threads = match threads_override.filter(|&n| n > 0) {
+                Some(n) => {
+                    let cap = i32::try_from(cores.max(1)).unwrap_or(OIDN_MAX_THREADS_CAP).max(1);
+                    n.min(cap)
+                }
+                None => oidn_thread_limit(cores, env_threads.as_deref()),
+            };
             let num_threads_name = CString::new("numThreads").expect("numThreads");
             // SAFETY: `device.ptr` válido antes de `oidnCommitDevice`.
             unsafe { (set_device_int)(device.ptr, num_threads_name.as_ptr(), threads) };
         }
         // SAFETY: `device.ptr` é um dispositivo válido.
         unsafe { (self.syms.commit_device)(device.ptr) };
-        self.check_device_error(device.ptr).map_err(OidnError::DeviceFailed)?;
+        check_device_error_with(&self.syms, device.ptr).map_err(OidnError::DeviceFailed)?;
+        Ok(device)
+    }
 
+    fn open_rt_filter(&self, device: &DeviceGuard) -> Result<FilterGuard, OidnError> {
         let rt_name = CString::new("RT").expect("RT literal");
         // SAFETY: `device.ptr` validado acima; filtro liberado via `FilterGuard`.
         let filter_ptr = unsafe { (self.syms.new_filter)(device.ptr, rt_name.as_ptr()) };
         if filter_ptr.is_null() {
             return Err(OidnError::FilterFailed("oidnNewFilter(\"RT\") devolveu null".to_owned()));
         }
-        let filter = FilterGuard {
+        Ok(FilterGuard {
             ptr: filter_ptr,
             release: self.syms.release_filter,
-        };
-
-        let mut output = vec![0.0_f32; expected_len];
-        let color_name = CString::new("color").expect("color");
-        let output_name = CString::new("output").expect("output");
-        let hdr_flag = CString::new("hdr").expect("hdr");
-        let clean_aux_flag = CString::new("cleanAux").expect("cleanAux");
-
-        // SAFETY: os vetores possuem exatamente `width * height * 3` floats válidos durante toda a chamada `ExecuteFilter`.
-        unsafe {
-            (self.syms.set_shared_filter_image)(
-                filter.ptr,
-                color_name.as_ptr(),
-                buf.color_rgb.as_mut_ptr().cast::<c_void>(),
-                OIDN_FORMAT_FLOAT3,
-                width,
-                height,
-                0,
-                OIDN_FLOAT3_PIXEL_BYTES,
-                row_stride,
-            );
-            if let Some(albedo) = buf.albedo_rgb.as_mut() {
-                let name = CString::new("albedo").expect("albedo");
-                (self.syms.set_shared_filter_image)(
-                    filter.ptr,
-                    name.as_ptr(),
-                    albedo.as_mut_ptr().cast::<c_void>(),
-                    OIDN_FORMAT_FLOAT3,
-                    width,
-                    height,
-                    0,
-                    OIDN_FLOAT3_PIXEL_BYTES,
-                    row_stride,
-                );
-            }
-            if let Some(normal) = buf.normal_rgb.as_mut() {
-                let name = CString::new("normal").expect("normal");
-                (self.syms.set_shared_filter_image)(
-                    filter.ptr,
-                    name.as_ptr(),
-                    normal.as_mut_ptr().cast::<c_void>(),
-                    OIDN_FORMAT_FLOAT3,
-                    width,
-                    height,
-                    0,
-                    OIDN_FLOAT3_PIXEL_BYTES,
-                    row_stride,
-                );
-            }
-            (self.syms.set_shared_filter_image)(
-                filter.ptr,
-                output_name.as_ptr(),
-                output.as_mut_ptr().cast::<c_void>(),
-                OIDN_FORMAT_FLOAT3,
-                width,
-                height,
-                0,
-                OIDN_FLOAT3_PIXEL_BYTES,
-                row_stride,
-            );
-            (self.syms.set_filter_bool)(filter.ptr, hdr_flag.as_ptr(), true);
-            (self.syms.set_filter_bool)(filter.ptr, clean_aux_flag.as_ptr(), false);
-            if let Some(set_filter_int) = self.syms.set_filter_int {
-                let env_mem = std::env::var(OIDN_MAX_MEMORY_MB_ENV).ok();
-                let max_mem = oidn_memory_limit_mb(env_mem.as_deref());
-                let max_mem_name = CString::new("maxMemoryMB").expect("maxMemoryMB");
-                (set_filter_int)(filter.ptr, max_mem_name.as_ptr(), max_mem);
-            }
-            (self.syms.commit_filter)(filter.ptr);
-            (self.syms.execute_filter)(filter.ptr);
-        }
-        self.check_device_error(device.ptr).map_err(OidnError::FilterFailed)?;
-        buf.color_rgb.copy_from_slice(&output);
-        Ok(())
+        })
     }
 
-    fn check_device_error(&self, device: *mut c_void) -> Result<(), String> {
-        let mut msg_ptr: *const c_char = std::ptr::null();
-        // SAFETY: `device` válido; OIDN grava ponteiro de string estática em `msg_ptr` se houver erro.
-        let code = unsafe { (self.syms.get_device_error)(device, &mut msg_ptr) };
-        if code == OIDN_ERROR_NONE {
-            return Ok(());
-        }
-        let msg = if msg_ptr.is_null() {
-            format!("erro OIDN código {code}")
-        } else {
-            // SAFETY: ponteiro NUL-terminated retornado pelo OIDN.
-            unsafe { CStr::from_ptr(msg_ptr) }.to_string_lossy().into_owned()
-        };
-        Err(msg)
+    fn execute_rt_filter(&self, device: &mut DeviceGuard, filter: &mut FilterGuard, buf: &mut OidnBuffers) -> Result<(), OidnError> {
+        execute_rt_filter_syms(&self.syms, device.ptr, filter.ptr, buf)
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn global_cache() -> &'static RwLock<Option<Result<OidnLibrary, OidnError>>> {
-    static CACHE: OnceLock<RwLock<Option<Result<OidnLibrary, OidnError>>>> = OnceLock::new();
+fn check_device_error_with(syms: &OidnSymbols, device: *mut c_void) -> Result<(), String> {
+    let mut msg_ptr: *const c_char = std::ptr::null();
+    // SAFETY: `device` válido; OIDN grava ponteiro de string estática em `msg_ptr` se houver erro.
+    let code = unsafe { (syms.get_device_error)(device, &mut msg_ptr) };
+    if code == OIDN_ERROR_NONE {
+        return Ok(());
+    }
+    let msg = if msg_ptr.is_null() {
+        format!("erro OIDN código {code}")
+    } else {
+        // SAFETY: ponteiro NUL-terminated retornado pelo OIDN.
+        unsafe { CStr::from_ptr(msg_ptr) }.to_string_lossy().into_owned()
+    };
+    Err(msg)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn execute_rt_filter_syms(syms: &OidnSymbols, device_ptr: *mut c_void, filter_ptr: *mut c_void, buf: &mut OidnBuffers) -> Result<(), OidnError> {
+    let expected_len = buf.validate()?;
+    let width = buf.width as usize;
+    let height = buf.height as usize;
+    let row_stride = width * OIDN_FLOAT3_PIXEL_BYTES;
+
+    let mut output = vec![0.0_f32; expected_len];
+    let color_name = CString::new("color").expect("color");
+    let output_name = CString::new("output").expect("output");
+    let hdr_flag = CString::new("hdr").expect("hdr");
+    let clean_aux_flag = CString::new("cleanAux").expect("cleanAux");
+
+    // SAFETY: os vetores possuem exatamente `width * height * 3` floats válidos durante toda a chamada `ExecuteFilter`.
+    unsafe {
+        (syms.set_shared_filter_image)(
+            filter_ptr,
+            color_name.as_ptr(),
+            buf.color_rgb.as_mut_ptr().cast::<c_void>(),
+            OIDN_FORMAT_FLOAT3,
+            width,
+            height,
+            0,
+            OIDN_FLOAT3_PIXEL_BYTES,
+            row_stride,
+        );
+        if let Some(albedo) = buf.albedo_rgb.as_mut() {
+            let name = CString::new("albedo").expect("albedo");
+            (syms.set_shared_filter_image)(
+                filter_ptr,
+                name.as_ptr(),
+                albedo.as_mut_ptr().cast::<c_void>(),
+                OIDN_FORMAT_FLOAT3,
+                width,
+                height,
+                0,
+                OIDN_FLOAT3_PIXEL_BYTES,
+                row_stride,
+            );
+        }
+        if let Some(normal) = buf.normal_rgb.as_mut() {
+            let name = CString::new("normal").expect("normal");
+            (syms.set_shared_filter_image)(
+                filter_ptr,
+                name.as_ptr(),
+                normal.as_mut_ptr().cast::<c_void>(),
+                OIDN_FORMAT_FLOAT3,
+                width,
+                height,
+                0,
+                OIDN_FLOAT3_PIXEL_BYTES,
+                row_stride,
+            );
+        }
+        (syms.set_shared_filter_image)(
+            filter_ptr,
+            output_name.as_ptr(),
+            output.as_mut_ptr().cast::<c_void>(),
+            OIDN_FORMAT_FLOAT3,
+            width,
+            height,
+            0,
+            OIDN_FLOAT3_PIXEL_BYTES,
+            row_stride,
+        );
+        (syms.set_filter_bool)(filter_ptr, hdr_flag.as_ptr(), true);
+        (syms.set_filter_bool)(filter_ptr, clean_aux_flag.as_ptr(), false);
+        if let Some(set_filter_int) = syms.set_filter_int {
+            let env_mem = std::env::var(OIDN_MAX_MEMORY_MB_ENV).ok();
+            let max_mem = oidn_memory_limit_mb(env_mem.as_deref());
+            let max_mem_name = CString::new("maxMemoryMB").expect("maxMemoryMB");
+            (set_filter_int)(filter_ptr, max_mem_name.as_ptr(), max_mem);
+        }
+        (syms.commit_filter)(filter_ptr);
+        (syms.execute_filter)(filter_ptr);
+    }
+    check_device_error_with(syms, device_ptr).map_err(OidnError::FilterFailed)?;
+    buf.color_rgb.copy_from_slice(&output);
+    Ok(())
+}
+
+/// Sessão persistente do dispositivo Intel OIDN e filtro `"RT"`, reutilizada entre blocos 64×64
+/// sem pagar a inicialização repetida de dispositivo/filtro por bloco.
+pub struct OidnSession {
+    #[cfg(not(target_arch = "wasm32"))]
+    lib: Arc<OidnLibrary>,
+    #[cfg(not(target_arch = "wasm32"))]
+    device: DeviceGuard,
+    #[cfg(not(target_arch = "wasm32"))]
+    filter: FilterGuard,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+// SAFETY: `OidnSession` encapsula seu próprio dispositivo e filtro OIDN sem compartilhamento concorrente
+// (todas as mutações exigem `&mut self`), podendo ser movido com segurança para o worker de blocos.
+unsafe impl Send for OidnSession {}
+
+impl OidnSession {
+    /// Abre uma sessão persistente usando o catálogo global do processo.
+    pub fn open(num_threads: Option<i32>) -> Result<Self, OidnError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = num_threads;
+            Err(OidnError::NotInstalled)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            ensure_global_loaded();
+            let lib = {
+                let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
+                match guard.as_ref() {
+                    Some(Ok(lib)) => Arc::clone(lib),
+                    Some(Err(err)) => return Err(err.clone()),
+                    None => return Err(OidnError::NotInstalled),
+                }
+            };
+            let device = lib.open_device(num_threads)?;
+            let filter = lib.open_rt_filter(&device)?;
+            Ok(Self { lib, device, filter })
+        }
+    }
+
+    /// Abre uma sessão isolada a partir de `explicit_dir` (útil em testes).
+    pub fn open_with_dir(explicit_dir: Option<&Path>, num_threads: Option<i32>) -> Result<Self, OidnError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (explicit_dir, num_threads);
+            Err(OidnError::NotInstalled)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let lib = Arc::new(OidnLibrary::load_from_dir(explicit_dir)?);
+            let device = lib.open_device(num_threads)?;
+            let filter = lib.open_rt_filter(&device)?;
+            Ok(Self { lib, device, filter })
+        }
+    }
+
+    /// Executa o filtro `"RT"` reaproveitando dispositivo e filtro já inicializados nesta sessão.
+    pub fn denoise_hdr(&mut self, buf: &mut OidnBuffers) -> Result<(), OidnError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = buf;
+            Err(OidnError::NotInstalled)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.lib.execute_rt_filter(&mut self.device, &mut self.filter, buf)
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+type OidnLibrarySlot = RwLock<Option<Result<Arc<OidnLibrary>, OidnError>>>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn global_cache() -> &'static OidnLibrarySlot {
+    static CACHE: OnceLock<OidnLibrarySlot> = OnceLock::new();
     CACHE.get_or_init(|| RwLock::new(None))
 }
 
@@ -551,7 +671,7 @@ fn ensure_global_loaded() {
     }
     let mut write_guard = global_cache().write().unwrap_or_else(|e| e.into_inner());
     if write_guard.is_none() {
-        *write_guard = Some(OidnLibrary::load_from_dir(None));
+        *write_guard = Some(OidnLibrary::load_from_dir(None).map(Arc::new));
     }
 }
 
@@ -567,7 +687,7 @@ pub fn refresh_global_oidn() {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let mut guard = global_cache().write().unwrap_or_else(|e| e.into_inner());
-        *guard = Some(OidnLibrary::load_from_dir(None));
+        *guard = Some(OidnLibrary::load_from_dir(None).map(Arc::new));
     }
 }
 
@@ -851,5 +971,27 @@ mod tests {
         assert_eq!(oidn_memory_limit_mb(Some("1024")), 1024);
         assert_eq!(oidn_memory_limit_mb(Some("99999")), 4096);
         assert_eq!(oidn_memory_limit_mb(Some("abc")), OIDN_DEFAULT_MAX_MEMORY_MB);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn sessao_oidn_reaproveita_dispositivo_ou_recusa_quando_ausente() {
+        let missing = std::env::temp_dir().join("hestia_oidn_sessao_ausente");
+        let err = OidnSession::open_with_dir(Some(&missing), Some(2)).err().expect("ausente");
+        assert_eq!(err, OidnError::NotInstalled);
+
+        if is_oidn_available() {
+            let mut session = OidnSession::open(Some(2)).expect("abre sessão OIDN");
+            let mut bufs = OidnBuffers {
+                width: 8,
+                height: 8,
+                color_rgb: vec![0.35; 8 * 8 * 3],
+                albedo_rgb: Some(vec![0.5; 8 * 8 * 3]),
+                normal_rgb: Some([0.0, 0.0, 1.0].repeat(8 * 8)),
+            };
+            session.denoise_hdr(&mut bufs).expect("primeiro bloco");
+            session.denoise_hdr(&mut bufs).expect("segundo bloco na mesma sessão");
+            assert!(bufs.color_rgb.iter().all(|v| v.is_finite() && *v >= 0.0));
+        }
     }
 }

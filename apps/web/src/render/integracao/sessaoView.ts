@@ -340,7 +340,7 @@ export class IntegracaoRenderView {
     this.assinatura?.();
     this.assinatura = null;
     // A casca não pode continuar anunciando cena/contagem do projeto fechado.
-    useRenderView.setState({ elements: null });
+    useRenderView.setState({ elements: null, completedCapture: null });
     esquecerUltimoQuadro();
     if (this.adaptador) {
       esquecerSessaoPrimeiroFrame(this.adaptador);
@@ -706,6 +706,7 @@ export class IntegracaoRenderView {
     }
     if (this.capturaEmPreparo) return;
     this.capturaEmPreparo = true;
+    useRenderView.setState({ completedCapture: null });
     try {
       // F1.20/D3: o painel grava `output` no projeto; a captura usa o valor de agora, não o da abertura.
       const rascunho = rascunhoDeCaptura(editor.project);
@@ -731,6 +732,9 @@ export class IntegracaoRenderView {
   }
 
   private definirCamera(camera: RenderCamera): void {
+    if (useRenderView.getState().completedCapture !== null) {
+      useRenderView.setState({ completedCapture: null });
+    }
     this.esferas.notificarMovimentoCamera();
     this.store?.definirCamera(camera);
     this.agendarPersistencia();
@@ -861,6 +865,7 @@ export class IntegracaoRenderView {
       ...(snap.state === 'idle' || snap.state === 'preparing' || snap.state === 'done' || snap.error?.scope === 'session'
         ? { captureError: null }
         : {}),
+      ...(snap.state === 'rendering-still' ? { completedCapture: null } : {}),
       ...(falhaDeJob && falha ? { captureError: falha } : {}),
       capacidades: capacidadesDaSessao(snap, this.perfil),
       capture: capturaDoSnapshot(snap),
@@ -874,9 +879,13 @@ export class IntegracaoRenderView {
       this.store?.abaInativa();
     }
     // W35b: metadados ao lado do arquivo no terminal `done` (uma vez por job).
-    if (snap.state === 'done' && snap.job && snap.result && snap.job.jobId !== this.jobMetadadosGravado) {
-      this.jobMetadadosGravado = snap.job.jobId;
-      if (snap.job.kind === 'video') {
+    if (snap.state === 'done' && snap.result && snap.result.jobId !== this.jobMetadadosGravado) {
+      this.jobMetadadosGravado = snap.result.jobId;
+      const ehVideo =
+        snap.job?.kind === 'video' ||
+        snap.result.outputs.some((o) => o.kind === 'video' || o.format === 'png-sequence') ||
+        snap.result.jobId.startsWith('video-');
+      if (ehVideo) {
         const videoCfg = renderOf(editor.project).video ?? DEFAULT_RENDER_VIDEO;
         const framesDir = snap.result.outputs[0]?.path;
         const fps = snap.result.outputs[0]?.fps ?? videoCfg.fps;
@@ -904,6 +913,27 @@ export class IntegracaoRenderView {
       } else {
         const jobDoneAt = snap.result.finishedAt;
         const stats = snap.result.stats;
+        const saidaPrincipal =
+          snap.result.outputs.find((o) => o.kind !== 'thumbnail' && typeof o.path === 'string' && /\.png$/i.test(o.path)) ??
+          snap.result.outputs.find((o) => o.kind !== 'thumbnail') ??
+          snap.result.outputs[0];
+        if (typeof saidaPrincipal?.path === 'string' && saidaPrincipal.path.length > 0) {
+          const corte = Math.max(saidaPrincipal.path.lastIndexOf('/'), saidaPrincipal.path.lastIndexOf('\\'));
+          const fileName = saidaPrincipal.path.slice(corte + 1);
+          if (fileName) {
+            useRenderView.setState({
+              completedCapture: {
+                jobId: snap.result.jobId,
+                fileName,
+                path: saidaPrincipal.path,
+                width: saidaPrincipal.width,
+                height: saidaPrincipal.height,
+                elapsedMs: typeof stats.wallMs === 'number' ? stats.wallMs : typeof stats.ms === 'number' ? stats.ms : null,
+                finishedAt: jobDoneAt,
+              },
+            });
+          }
+        }
         const transferenciaMs = Math.max(0, Date.now() - jobDoneAt);
         const uiSyncMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tMirror0;
         const finalizarPosCaptura = (): void => {

@@ -88,6 +88,14 @@ const folhaGiro = (id: string): CellNode => folha(id, 'door_swing', 'swing', 1, 
 /** Par de folhas de correr (a família desenha sempre duas folhas por célula). */
 const folhaCorrer = (id: string): CellNode => folha(id, 'door_sliding', 'sliding', 2, CORRER);
 
+/** Fita de maxim-ar: módulos de 1 folha lado a lado; o último recebe o que sobra da luz. */
+const fitaMaximar = (n: 2 | 3 | 4): CompositionNode => {
+  const children: Child[] = [];
+  for (let i = 1; i < n; i++) children.push(fixo(0.56, folha(`maximar-${i}`, 'window_casement', 'casement', 1)));
+  children.push(resto(folha(`maximar-${n}`, 'window_casement', 'casement', 1)));
+  return divisao(ALUMINIO, 'raiz', 'cols', children);
+};
+
 const CATALOGO_COMPOSICOES_BR_PT: OpeningType[] = [
   // Giro 90 com bandeira fixa superior (40 e 60 cm).
   portaC(MADEIRA, { id: 'ot_pband40_90', code: 'P-47', name: 'Porta de giro 90 x 210 com bandeira fixa 40', width: 0.9, leaves: 1, plan: 'swing' }, divisao(MADEIRA, 'raiz', 'rows', [resto(folhaGiro('folha')), fixo(0.4, vidro('bandeira'))])),
@@ -160,6 +168,23 @@ const CATALOGO_COMPOSICOES_BR_PT: OpeningType[] = [
   janelaC(MADEIRA, { id: 'ot_jcomb_madeira_150x120', code: 'J-57', name: 'Janela combinada madeira fixa + abrir 1 folha 150 x 120', width: 1.5, height: 1.2, sill: 1.0, leaves: 1, plan: 'hinged' }, divisao(MADEIRA, 'lat', 'cols', [fixo(0.6, vidro('fixa')), resto(folha('abrir', 'window_hinged', 'hinged', 1))])),
   janelaC(PVC, { id: 'ot_jcomb_pvc_150x120', code: 'J-58', name: 'Janela combinada PVC 60 fixa + abrir 1 folha 150 x 120', width: 1.5, height: 1.2, sill: 1.0, leaves: 1, plan: 'hinged' }, divisao(PVC, 'lat', 'cols', [fixo(0.6, vidro('fixa')), resto(folha('abrir', 'window_hinged', 'hinged', 1))])),
   janelaC(MADEIRA, { id: 'ot_jalta_madeira_80x210', code: 'J-59', name: 'Janela alta madeira (fixa + abrir embaixo) 80 x 210', width: 0.8, height: 2.1, sill: 0.5, leaves: 1, plan: 'hinged' }, divisao(MADEIRA, 'raiz', 'rows', [fixo(1.0, folha('abrir', 'window_hinged', 'hinged', 1)), resto(vidro('fixa'))])),
+
+  // Maxim-ar em fita: módulos de maxim-ar (1 folha cada) lado a lado; o último fecha o que sobra (J-76 a J-78).
+  janelaC(ALUMINIO, { id: 'ot_jfita2_120x60', code: 'J-76', name: 'Janela maxim-ar em fita 2 folhas 120 x 60', width: 1.2, height: 0.6, sill: 1.5, leaves: 1, plan: 'casement' }, fitaMaximar(2)),
+  janelaC(ALUMINIO, { id: 'ot_jfita3_180x60', code: 'J-77', name: 'Janela maxim-ar em fita 3 folhas 180 x 60', width: 1.8, height: 0.6, sill: 1.5, leaves: 1, plan: 'casement' }, fitaMaximar(3)),
+  janelaC(ALUMINIO, { id: 'ot_jfita4_240x60', code: 'J-78', name: 'Janela maxim-ar em fita 4 folhas 240 x 60', width: 2.4, height: 0.6, sill: 1.5, leaves: 1, plan: 'casement' }, fitaMaximar(4)),
+  /*
+   * Veneziana + vidro de correr (J-79): 2 folhas de veneziana embaixo (duas células de 1 folha, porque a família
+   * window_louver só aceita uma por célula) e o par de correr em cima, com 2 folhas. A composição tem as 2 folhas de cada.
+   */
+  janelaC(
+    ALUMINIO,
+    { id: 'ot_jvencorrer_150x120', code: 'J-79', name: 'Janela veneziana + vidro de correr 150 x 120', width: 1.5, height: 1.2, sill: 1.5, leaves: 2, plan: 'sliding' },
+    divisao(ALUMINIO, 'raiz', 'rows', [
+      fixo(0.45, divisao(ALUMINIO, 'veneziana', 'cols', [fixo(0.55, folha('venez-esq', 'window_louver', 'louver', 1)), resto(folha('venez-dir', 'window_louver', 'louver', 1))])),
+      resto(folha('correr', 'window_sliding', 'sliding', 2)),
+    ]),
+  ),
 ];
 
 /** Catálogo de composições no idioma pedido (nomes são gerados na criação). */

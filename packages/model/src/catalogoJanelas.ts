@@ -11,7 +11,7 @@ import type { OpeningLeaves, OpeningType, PlanSymbol } from './openingTypes.ts';
 
 type Extra = Partial<Omit<OpeningType, 'id' | 'kind' | 'name' | 'code' | 'width' | 'height' | 'sill' | 'leaves' | 'plan' | 'frameMaterialId' | 'glassMaterialId' | 'closure'>>;
 
-/** Janela de alumínio pelo vão. */
+/** Janela pelo vão; o material do batente é alumínio, salvo pedido em contrário. */
 const janela = (
   id: string,
   code: string,
@@ -22,7 +22,8 @@ const janela = (
   leaves: OpeningLeaves,
   plan: PlanSymbol,
   extra: Extra = {},
-): OpeningType => ot({ id, kind: 'window', name, code, width, height, sill, leaves, plan, ...extra }, 'mat_aluminio');
+  frame = 'mat_aluminio',
+): OpeningType => ot({ id, kind: 'window', name, code, width, height, sill, leaves, plan, ...extra }, frame);
 
 const CATALOGO_JANELAS_BR_PT: OpeningType[] = [
   // Correr: 2, 3 e 4 folhas (símbolo sliding).
@@ -74,6 +75,26 @@ const CATALOGO_JANELAS_BR_PT: OpeningType[] = [
   janela('ot_jban_90x60', 'J-49', 'Bandeira fixa 90 x 60', 0.9, 0.6, 2.1, 1, 'fixed'),
   // Banheiro: maxim-ar com peitoril alto.
   janela('ot_jbanh_100x50', 'J-50', 'Janela de banheiro (peitoril alto) 100 x 50', 1.0, 0.5, 1.8, 1, 'casement'),
+  // Guilhotina em madeira e alumínio (J-65 a J-68).
+  janela('ot_jg_100x140_madeira', 'J-65', 'Janela guilhotina 100 x 140 madeira', 1.0, 1.4, 0.9, 2, 'hung', {}, 'mat_madeira'),
+  janela('ot_jg_100x140_aluminio', 'J-66', 'Janela guilhotina 100 x 140 alumínio', 1.0, 1.4, 0.9, 2, 'hung'),
+  janela('ot_jg_120x150_madeira', 'J-67', 'Janela guilhotina 120 x 150 madeira', 1.2, 1.5, 0.9, 2, 'hung', {}, 'mat_madeira'),
+  janela('ot_jg_120x150_aluminio', 'J-68', 'Janela guilhotina 120 x 150 alumínio', 1.2, 1.5, 0.9, 2, 'hung'),
+  // Basculante com peitoril alto de banheiro/cozinha (J-69 e J-70).
+  janela('ot_jb_60x60_p160', 'J-69', 'Janela basculante 60 x 60 com peitoril alto', 0.6, 0.6, 1.6, 1, 'tilt'),
+  janela('ot_jb_80x80_p160', 'J-70', 'Janela basculante 80 x 80 com peitoril alto', 0.8, 0.8, 1.6, 1, 'tilt'),
+  // Piso-teto fixa, do piso ao teto (J-71 e J-72).
+  janela('ot_jpiso_200x260', 'J-71', 'Janela fixa piso-teto 200 x 260', 2.0, 2.6, 0, 1, 'fixed'),
+  janela('ot_jpiso_300x260', 'J-72', 'Janela fixa piso-teto 300 x 260', 3.0, 2.6, 0, 1, 'fixed'),
+  // Veneziana em vão quadrado (J-73).
+  janela('ot_jven_120x120', 'J-73', 'Janela veneziana 120 x 120', 1.2, 1.2, 1.5, 1, 'louver'),
+  // Colonial: correr com padrão colonial e abrir com padrão prairie (J-74 e J-75).
+  janela('ot_jcol_correr2_150x120', 'J-74', 'Janela colonial de correr 2 folhas 150 x 120', 1.5, 1.2, 1.1, 2, 'sliding', {
+    muntinPattern: { kind: 'colonial', cols: 3, rows: 2 },
+  }),
+  janela('ot_jcol_abrir2_120x120', 'J-75', 'Janela colonial de abrir 2 folhas 120 x 120 prairie', 1.2, 1.2, 1.1, 2, 'hinged', {
+    muntinPattern: { kind: 'prairie', cols: 4, rows: 2 },
+  }),
 ];
 
 /** Catálogo de janelas no idioma pedido (nomes são gerados na criação). */

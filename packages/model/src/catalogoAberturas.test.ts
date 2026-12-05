@@ -134,7 +134,7 @@ describe('catálogo brasileiro: famílias', () => {
   });
 
   it('a basculante (família window_tilt) passa a ter tipos novos', () => {
-    expect(NOVOS.filter((t) => t.kind === 'window' && t.plan === 'tilt').length).toBe(8);
+    expect(NOVOS.filter((t) => t.kind === 'window' && t.plan === 'tilt').length).toBe(10);
   });
 });
 

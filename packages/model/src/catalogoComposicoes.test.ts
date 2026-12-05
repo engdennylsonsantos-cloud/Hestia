@@ -9,8 +9,8 @@ const CODIGOS_ATUAIS = new Set(DEFAULT_OPENING_TYPES.filter((t) => !t.compositio
 const IDS_ATUAIS = new Set(DEFAULT_OPENING_TYPES.filter((t) => !t.composition).map((t) => t.id));
 
 describe('catálogo de composições', () => {
-  it('são 27 tipos, todos com composição gravada', () => {
-    expect(NOVOS).toHaveLength(27);
+  it('são 31 tipos, todos com composição gravada', () => {
+    expect(NOVOS).toHaveLength(31);
     for (const t of NOVOS) expect(t.composition, t.id).toBeDefined();
   });
 

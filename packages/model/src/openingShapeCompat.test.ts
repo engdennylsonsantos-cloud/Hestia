@@ -80,8 +80,8 @@ describe('matriz de compatibilidade operação x forma (docs/estudo-esquadrias/3
     expect(compatibleShapes({ kind: 'door', plan: 'accordion', leaves: 1 })).toEqual(['rect']);
   });
 
-  it('os 173 tipos do catálogo têm família e veredito para as 9 formas', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(173);
+  it('os 195 tipos do catálogo têm família e veredito para as 9 formas', () => {
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(195);
     for (const t of DEFAULT_OPENING_TYPES) {
       expect(openingFamilyOf(t), t.id).not.toBeNull();
       expect(compatibleShapes(t)).toContain('rect');

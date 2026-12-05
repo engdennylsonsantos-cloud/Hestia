@@ -401,6 +401,9 @@ describe('fluxo até o primeiro frame (sem GPU)', () => {
     await avancarAte(() => useRenderView.getState().state === 'error', 3_000);
     expect(useRenderView.getState().state).toBe('error');
     expect(String(useRenderView.getState().message)).toContain('primeiro frame');
+    // Salvaguarda: o host mudo (sem `pong`) foi reiniciado UMA vez (a ~24 s) e o reinício não estendeu o teto de 60 s.
+    expect(bordas.registro.comandos.filter((c) => c === 'render_stop')).toHaveLength(1);
+    expect(bordas.registro.comandos.filter((c) => c === 'render_spawn')).toHaveLength(2);
   });
 });
 

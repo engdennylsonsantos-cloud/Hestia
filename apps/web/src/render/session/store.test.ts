@@ -622,14 +622,17 @@ describe('RenderSessionStore — salvaguarda do renderizador travado (primeiro q
     }
   }
 
-  it('sem primeiro quadro e sem resposta ao ping: reinicia o processo e reenvia a cena sozinho', async () => {
+  it('sem primeiro quadro e sem resposta ao ping, a 40 % do teto reinicia o processo e reenvia a cena sozinho', async () => {
     const backend = new BackendTravavel(false);
     const relogio = new RelogioFalso();
     const store = new RenderSessionStore({ backend, relogio, timeoutPreparoMs: 5_000 });
     const abertura = store.abrir({ cena: cenaDeTeste(), settings: SETTINGS_TESTE, captureDraft: { dir: '/tmp/render' } });
     await assentar();
     expect(backend.de('scene.snapshot')).toHaveLength(1);
-    relogio.avancar(5_001); // estoura o prazo do primeiro quadro
+    relogio.avancar(1_900); // ainda antes do ponto de verificação (2 000 ms)
+    await assentar();
+    expect(backend.reinicios).toHaveLength(0);
+    relogio.avancar(200); // passa dos 40 % do teto sem primeiro quadro
     await assentar();
     // A cena foi reenviada na nova tentativa e o usuário não viu erro.
     expect(backend.reinicios).toHaveLength(1);
@@ -643,28 +646,38 @@ describe('RenderSessionStore — salvaguarda do renderizador travado (primeiro q
     expect(store.estado()).toBe('preview');
   });
 
-  it('o renderizador responde ao ping: não reinicia e o erro de timeout aparece como antes', async () => {
+  it('o renderizador responde ao ping: não reinicia e o erro de timeout aparece no teto', async () => {
     const backend = new BackendTravavel(true);
     const relogio = new RelogioFalso();
     const store = new RenderSessionStore({ backend, relogio, timeoutPreparoMs: 5_000 });
     void store.abrir({ cena: cenaDeTeste(), settings: SETTINGS_TESTE, captureDraft: { dir: '/tmp/render' } });
     await assentar();
-    relogio.avancar(5_001);
+    relogio.avancar(4_900);
+    await assentar();
+    expect(backend.reinicios).toHaveLength(0);
+    expect(store.estado()).toBe('preparing');
+    relogio.avancar(200);
     await assentar();
     expect(backend.reinicios).toHaveLength(0);
     expect(store.estado()).toBe('error');
     expect(store.snapshot().error).toMatchObject({ scope: 'session', code: 'timeout' });
   });
 
-  it('só reinicia uma vez: se a segunda tentativa também estoura, mostra o erro', async () => {
+  it('o reinício acontece uma vez e NÃO zera o relógio: o erro aparece dentro do teto total', async () => {
     const backend = new BackendTravavel(false);
     const relogio = new RelogioFalso();
     const store = new RenderSessionStore({ backend, relogio, timeoutPreparoMs: 5_000 });
     void store.abrir({ cena: cenaDeTeste(), settings: SETTINGS_TESTE, captureDraft: { dir: '/tmp/render' } });
     await assentar();
-    relogio.avancar(5_001);
+    relogio.avancar(2_100);
     await assentar();
-    relogio.avancar(5_001);
+    expect(backend.reinicios).toHaveLength(1);
+    expect(store.estado()).toBe('preparing');
+    // Restante do teto = 5 000 − 2 000 (ponto de verificação) − 2 000 (prazo do ping) = 1 000 ms, nunca mais que isso.
+    relogio.avancar(800);
+    await assentar();
+    expect(store.estado()).toBe('preparing');
+    relogio.avancar(400);
     await assentar();
     expect(backend.reinicios).toHaveLength(1);
     expect(store.estado()).toBe('error');

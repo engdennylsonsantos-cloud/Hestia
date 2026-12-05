@@ -51,6 +51,9 @@ import {
 
 export type { OpcoesSessaoRender, PastaSaidaPreparada };
 
+/** Prazo do `ping` do ponto de verificação do primeiro quadro. */
+const PING_VIGIA_MS = 2_000;
+
 export class RenderSessionBase {
   protected readonly relogio: RelogioSessao;
   protected readonly perfil: 'desktop' | 'web';
@@ -295,7 +298,7 @@ export class RenderSessionBase {
     }
   }
 
-  private async iniciarPreparo(): Promise<void> {
+  private async iniciarPreparo(restanteMs?: number): Promise<void> {
     const cena = this.canal.cenaAtual();
     const settings = this.settings;
     if (!cena || !settings) {
@@ -316,6 +319,13 @@ export class RenderSessionBase {
     }
     this.outputRoots = outputRoots;
     const geracao = ++this.geracao;
+    // Prazo TOTAL do primeiro quadro (`timeoutPreparoMs`, 60 s): o reinício automático passa o que sobrou do
+    // mesmo teto (`restanteMs`) em vez de zerar o relógio, então o erro "o primeiro frame de prévia não chegou a
+    // tempo" aparece sempre dentro do teto, com ou sem reinício. O restante vem da soma dos prazos já gastos
+    // (ponto de verificação + ping), não de `Date.now`, para valer igual com relógio falso/adiantado.
+    if (restanteMs === undefined) this.reinicioAutomaticoFeito = false;
+    const timeoutPreparo = restanteMs ?? this.timeoutPreparoMs;
+    this.vigiarPrimeiroFrame(geracao);
     this.controle.limpar();
     this.backendInfo = { estado: 'iniciando', protocolo: null, contrato: null, previa: null };
     this.etapa = 'backend';
@@ -336,7 +346,7 @@ export class RenderSessionBase {
       cameraRev: Math.max(this.cameraRev, 1),
       outputRoots,
       primeiroFrame: sinal.promessa,
-      timeoutMs: this.timeoutPreparoMs,
+      timeoutMs: timeoutPreparo,
       relogio: this.relogio,
       perfil: this.perfil,
       aindaValido: () => geracao === this.geracao && this.estadoAtual === 'preparing',
@@ -360,7 +370,6 @@ export class RenderSessionBase {
         this.cameraRev = Math.max(this.cameraRev, resultado.cameraRev);
         this.canal.configurarBinario(Boolean(resultado.binarioAtivo), resultado.hashesEnviados);
         this.etapa = null;
-        this.reinicioAutomaticoFeito = false;
         void this.aplicarEvento({ tipo: 'primeiro-frame' });
         // M4: settings/câmera mudados durante `preparing` não podem ficar só no cliente.
         if (
@@ -377,7 +386,6 @@ export class RenderSessionBase {
         if (this.canal.temPendentes()) this.canal.aplicarPendentes();
       },
       aoFalhar: (erro) => {
-        if (this.tentarReinicioAutomatico(erro, geracao)) return;
         this.etapa = null;
         this.backendInfo = { ...this.backendInfo, estado: 'falha' };
         this.definirFalha(falhaDe(erro, 'session'));
@@ -390,33 +398,33 @@ export class RenderSessionBase {
   }
 
   /**
-   * Salvaguarda: o primeiro quadro não chegou a tempo depois de reenviar a cena. Se o renderizador também
-   * não responde a `ping`, ele está travado (a captura cancelada deixou o processo mudo): derruba, sobe
-   * outro e refaz a preparação sem o usuário precisar fechar o app. Uma vez por abertura; se ele
-   * responde, o erro de timeout segue como antes. Devolve `true` quando assumiu o tratamento da falha.
+   * Salvaguarda do renderizador travado (a captura cancelada deixava o processo mudo). Política, com o teto
+   * total do primeiro quadro em `timeoutPreparoMs` (60 s):
+   * - a 40 % do teto (24 s) sem primeiro quadro, manda um `ping` (2 s);
+   * - sem `pong`, derruba o processo, sobe outro e refaz a preparação, no máximo UMA vez por abertura, com o
+   *   que restar do mesmo teto (o reinício não zera o relógio);
+   * - com `pong` não reinicia: o renderizador está vivo, só lento, e segue esperando até o teto;
+   * - no teto o erro "o primeiro frame de prévia não chegou a tempo" aparece, haja reinício ou não.
+   * O usuário nunca espera além de `timeoutPreparoMs` por esta preparação.
    */
-  private tentarReinicioAutomatico(erro: unknown, geracao: number): boolean {
-    if (this.reinicioAutomaticoFeito || !(erro instanceof ErroSessaoRender) || erro.codigo !== 'timeout') return false;
-    const backend = this.transporte.obter();
-    const pingar = backend.pingar?.bind(backend);
-    const reiniciar = backend.reiniciarProcesso?.bind(backend);
-    if (!pingar || !reiniciar) return false;
-    this.reinicioAutomaticoFeito = true;
-    const aindaVale = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing';
-    void (async () => {
-      const vivo = await pingar(2_000).catch(() => false);
+  private vigiarPrimeiroFrame(geracao: number): void {
+    if (this.reinicioAutomaticoFeito) return;
+    this.relogio.setTimeout(() => {
+        const aindaVale = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing' && !this.reinicioAutomaticoFeito;
       if (!aindaVale()) return;
-      if (vivo) {
-        this.etapa = null;
-        this.backendInfo = { ...this.backendInfo, estado: 'falha' };
-        this.definirFalha(falhaDe(erro, 'session'));
-        return;
-      }
-      await reiniciar('o primeiro quadro não chegou e o renderizador não respondeu ao ping').catch(() => undefined);
-      if (!aindaVale()) return;
-      await this.iniciarPreparo();
-    })();
-    return true;
+      const backend = this.transporte.obter();
+      const pingar = backend.pingar?.bind(backend);
+      const reiniciar = backend.reiniciarProcesso?.bind(backend);
+      if (!pingar || !reiniciar) return;
+      void (async () => {
+        const vivo = await pingar(PING_VIGIA_MS).catch(() => false);
+        if (!aindaVale() || vivo) return;
+        this.reinicioAutomaticoFeito = true;
+        await reiniciar('o primeiro quadro não chegou e o renderizador não respondeu ao ping').catch(() => undefined);
+        if (geracao !== this.geracao || this.estadoAtual !== 'preparing') return;
+        await this.iniciarPreparo(Math.max(this.timeoutPreparoMs - Math.round(this.timeoutPreparoMs * 0.4) - PING_VIGIA_MS, 1_000));
+      })();
+    }, Math.round(this.timeoutPreparoMs * 0.4));
   }
 
   private novoSinalPrimeiroFrame(): { promessa: Promise<void>; resolver: () => void } {

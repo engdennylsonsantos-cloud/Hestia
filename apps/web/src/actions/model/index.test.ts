@@ -265,6 +265,34 @@ describe('recusas', () => {
     expect(campoExtra.code).toBe('invalid_params');
   });
 
+  it('recusa parede sobre outra de mesmo eixo e altura, e topo na base ou abaixo (regras da ferramenta 0.2.8)', async () => {
+    const c = cenario();
+    await c.run('parede.criar', { a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, levelId: 'lv_0' });
+    const sobre = await erroDe(c.run('parede.criar', { a: { x: 1, y: 0 }, b: { x: 3, y: 0 }, levelId: 'lv_0' }));
+    expect(sobre.code).toBe('invalid_params');
+    expect(sobre.details).toMatchObject({ conflictWallId: 'w_1' });
+    const topo = await erroDe(c.run('parede.criar', { a: { x: 0, y: 3 }, b: { x: 4, y: 3 }, levelId: 'lv_0', topLevelId: 'lv_0' }));
+    expect(topo.details).toMatchObject({ issue: 'below-base' });
+    // Empilhada (faixas de cota disjuntas) convive.
+    const empilhada = await c.run('parede.criar', { a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, levelId: 'lv_2' });
+    expect(empilhada.id).toBeTruthy();
+  });
+
+  it('recusa porta e janela em parede curva e inclinada ao mesmo tempo (bloqueio da 0.2.7)', async () => {
+    const c = cenario();
+    await c.run('parede.criar', { a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, levelId: 'lv_0' });
+    const w = c.ensaio.elements['w_1'] as { sag?: number; tilt?: number };
+    w.sag = 0.5;
+    w.tilt = 10;
+    const erro = await erroDe(c.run('abertura.criar', { hostId: 'w_1', typeId: 'ot_p80' }));
+    expect(erro.code).toBe('invalid_params');
+    expect(erro.details).toMatchObject({ hostId: 'w_1', sag: 0.5, tilt: 10 });
+    // Só curva (ou só inclinada) continua aceitando.
+    w.tilt = 0;
+    const ok = await c.run('abertura.criar', { hostId: 'w_1', typeId: 'ot_p80' });
+    expect(ok.id).toBeTruthy();
+  });
+
   it('recusa abertura fora da parede, hospedeira que não é parede e tipo inexistente', async () => {
     const c = cenario();
     await c.run('parede.criar', { a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, levelId: 'lv_0' });

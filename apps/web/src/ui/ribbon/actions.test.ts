@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 110 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 112 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -193,7 +193,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
   });
 });
 
-/** Ids da faixa antes da extração por área (paridade da composição). */
+/** Ids da faixa antes da extração por área (paridade da composição); `penSets` e `lightFixture` vieram da release 0.2.8. */
 const IDS_DA_FAIXA = [
   'cotasAuto', 'dimensionFamilies', 'tagFamilies', 'numberMarks', 'tagRoom', 'typeProps',
   'properties', 'browser', 'propsSide', 'tagAll', 'wallTags', 'browserSide', 'resetDock',
@@ -203,8 +203,8 @@ const IDS_DA_FAIXA = [
   'graphicsVisibility', 'view3d', 'renderLive', 'renderGallery', 'genElevations',
   'newSheet', 'addViewSheet', 'publishSheets', 'sheetsPerLevel',
   'materials', 'externalTools', 'pluginManager', 'importCad', 'importFurniture', 'myBlocks', 'manageCad',
-  'levels', 'levelTool', 'lineWeights', 'units', 'shortcutsConfig', 'shortcuts',
-  'familyEditor', 'componentLibrary', 'componentBudget', 'componentRun',
+  'levels', 'levelTool', 'lineWeights', 'penSets', 'units', 'shortcutsConfig', 'shortcuts',
+  'familyEditor', 'componentLibrary', 'componentBudget', 'componentRun', 'lightFixture',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
   'schedRooms', 'schedOpenings', 'schedMass',
   'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost',

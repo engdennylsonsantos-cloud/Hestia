@@ -96,11 +96,25 @@ describe('ações de documentação (frente a2)', () => {
     expect(comandos.length).toBeGreaterThan(0);
     expect(comandos.every((x) => x.type === 'addDimension' && x.levelId === 'lv_0')).toBe(true);
     expect(comandos[0]?.dimension).toMatchObject({ a: { x: expect.any(Number) }, b: { x: expect.any(Number) } });
-    expect(comandos[0]?.dimension.id).toMatch(/^dim_/);
+    // Release 0.2.8: os ids `auto-…` do gerador são mantidos (é por eles que gerar de novo substitui a geração anterior).
+    expect(comandos[0]?.dimension.id).toMatch(/^auto-lv_0-sul-/);
     expect(resultados<{ count: number; levelId: string }>(r)).toMatchObject({ count: comandos.length, levelId: 'lv_0' });
 
     const erro = await erroDe(c.registry.run('cotas.automaticas', { levelId: 'lv_999' }, c.ctx()));
     expect(erro.code).toBe('not_found');
+  });
+
+  it('cotas.automaticas de novo substitui as automáticas dos lados regenerados (como o diálogo da 0.2.8)', async () => {
+    const primeira = await c.registry.run('cotas.automaticas', { levelId: 'lv_0', lados: 'sul' }, c.ctx());
+    aplicar(c, primeira);
+    const antes = c.store.project.levels[0]!.dimensions?.length ?? 0;
+    expect(antes).toBeGreaterThan(0);
+    const segunda = await c.registry.run('cotas.automaticas', { levelId: 'lv_0', lados: 'sul', offsetMm: 15 }, c.ctx());
+    const tipos = ((segunda.commands ?? []) as Array<{ type: string }>).map((x) => x.type);
+    expect(tipos.filter((t) => t === 'removeDimension')).toHaveLength(antes);
+    expect(tipos.indexOf('addDimension')).toBeGreaterThanOrEqual(antes); // remove antes de adicionar
+    aplicar(c, segunda);
+    expect(c.store.project.levels[0]!.dimensions).toHaveLength(antes);
   });
 
   it('cotas.automaticas exige clique no modo maisProximo e planta do mesmo nível', async () => {

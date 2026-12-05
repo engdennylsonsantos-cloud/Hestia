@@ -8,6 +8,8 @@
 import { ActionError, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
 import {
   makeWall,
+  wallConflict,
+  wallTopIssue,
   type LocationLine,
   type Project,
   type Wall,
@@ -122,6 +124,25 @@ function criarParede(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Reco
     topLevelId,
     topOffset,
   });
+  // Regras da ferramenta da 0.2.8: topo na base ou abaixo dela vira parede de 1 cm em silêncio, e parede por cima de outra
+  // (eixos e faixas de cota sobrepostos) duplica a geometria. A ação recusa os dois com o motivo.
+  const topo = wallTopIssue(p, wall);
+  if (topo) {
+    throw new ActionError(
+      'invalid_params',
+      topo === 'level-missing'
+        ? `nível do topo inexistente: "${topLevelId ?? ''}"`
+        : 'o topo da parede ficaria na base ou abaixo dela: aumente "height"/"topOffset" ou use um nível de topo mais alto',
+      { issue: topo, height, baseOffset, topLevelId, topOffset },
+    );
+  }
+  const conflito = wallConflict(p, wall);
+  if (conflito) {
+    throw new ActionError('invalid_params', `a parede ficaria sobre a parede "${conflito.wall.id}" (mesmo eixo e mesma altura)`, {
+      conflictWallId: conflito.wall.id,
+      overlap: conflito.overlap.length,
+    });
+  }
   return { commands: [{ type: 'addWall', wall }], result: { id: wall.id } };
 }
 

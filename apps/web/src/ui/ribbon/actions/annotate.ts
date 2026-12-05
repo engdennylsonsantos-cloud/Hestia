@@ -27,14 +27,15 @@ export async function applyAutoDimensions(opts: AutoCotaOptions): Promise<void> 
   if (planId !== undefined) params.planId = planId;
   for (const campo of [
     'lados', 'clique', 'offset', 'espacamento', 'geral', 'geometria', 'paredes', 'aberturas',
-    'openingRef', 'wallRef', 'somenteExternas',
+    'openingRef', 'wallRef', 'somenteExternas', 'escala', 'offsetMm', 'espacamentoMm', 'espessura',
   ] as const) {
     const valor = opts[campo];
     if (valor !== undefined) params[campo] = valor;
   }
   const result = await callAction('cotas.automaticas', params);
   applyAction(result, 'eds_undo_auto_dimensions');
-  const n = result.commands?.length ?? 0;
+  // Só as cotas novas contam (o lote pode trazer `removeDimension` das automáticas substituídas).
+  const n = (result.commands ?? []).filter((c) => (c as { type?: string }).type === 'addDimension').length;
   useUi.setState({
     status: n === 0
       ? { key: 'eds_msg_auto_dimensions_none' }

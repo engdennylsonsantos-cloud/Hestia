@@ -19,9 +19,13 @@ import {
   DENOMINATORS,
   LENGTH_UNITS,
   VOLUME_UNITS,
+  isRamp,
+  isStair,
+  levelAbove,
   makeLevel,
   type Level,
   type OpeningType,
+  type Project,
   type ProjectDefaults,
   type ProjectSettings,
   type QuantityFormat,
@@ -198,7 +202,17 @@ export const projectActions: readonly ActionDef[] = [
       const elevation = numero(params.elevation, 'elevation');
       const id = ctx.newId('lv');
       const level = makeLevel({ id, name, elevation });
-      return { commands: [{ type: 'upsertLevel', level }], result: { id } };
+      // Como o diálogo (release 0.2.8): inserir um nível no meio não pode trocar o topo automático das escadas e rampas
+      // que já existem; fixa-se cada uma no nível que é o topo AGORA, antes de o nível novo entrar.
+      const p = ctx.read() as unknown as Project;
+      const fixar = Object.values(p.elements)
+        .filter((e) => isStair(e) || isRamp(e))
+        .filter((e) => e.topLevelId === null)
+        .flatMap((e) => {
+          const acima = levelAbove(p, e.levelId);
+          return acima ? [{ type: 'updateElements', ids: [e.id], patch: { topLevelId: acima.id } }] : [];
+        });
+      return { commands: [...fixar, { type: 'upsertLevel', level }], result: { id } };
     },
   },
   {

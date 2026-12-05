@@ -19,7 +19,10 @@ export async function applyUnits(units: UnitsSettings | undefined): Promise<void
   applyAction(await callAction('projeto.unidades', { units }));
 }
 
-/** "Novo nível" do diálogo de níveis → ação `nivel.criar`, no passo de desfazer do diálogo (fixa os topos automáticos antes). */
+/**
+ * "Novo nível" do diálogo de níveis → ação `nivel.criar`, no passo de desfazer do diálogo. A ação já devolve a fixação
+ * dos topos automáticos das escadas e rampas; o `pinAutoTops` aqui só cobre o que mudou entre a chamada e a aplicação.
+ */
 export async function createLevel(name: string, elevation: number): Promise<void> {
   const result = await callAction('nivel.criar', { name, elevation });
   const label = translate(useI18n.getState().lang, 'dlm_undo_level_new');

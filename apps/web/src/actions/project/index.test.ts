@@ -5,7 +5,7 @@ import {
   type ActionContext,
   type ProjectSnapshot,
 } from '@hestia/action-api';
-import { createEmptyProject, type Project } from '@hestia/model';
+import { createEmptyProject, makeStair, type Project } from '@hestia/model';
 import { projectActions } from './index.ts';
 
 const registry = createActionRegistry(projectActions);
@@ -47,6 +47,17 @@ suite('nivel.criar', () => {
       },
     ]);
     expect(resultado.result).toEqual({ id: 'lv_1' });
+  });
+
+  it('fixa o topo automático das escadas antes de inserir um nível no meio (release 0.2.8)', async () => {
+    const project = createEmptyProject('Teste');
+    const acima = project.levels[1]!;
+    project.elements['st1'] = { ...makeStair({ id: 'st1', typeId: Object.keys(project.stairTypes)[0] ?? 'stt', levelId: 'lv_0' }), order: 1 } as never;
+    const resultado = await registry.run('nivel.criar', { name: 'Meio', elevation: acima.elevation / 2 }, contexto(project));
+    expect(resultado.commands).toEqual([
+      { type: 'updateElements', ids: ['st1'], patch: { topLevelId: acima.id } },
+      expect.objectContaining({ type: 'upsertLevel' }),
+    ]);
   });
 
   it('recusa parâmetros fora do schema', async () => {

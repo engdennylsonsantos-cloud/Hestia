@@ -203,6 +203,16 @@ export interface Ambiente {
   temJanelaExterior: boolean;
 }
 
+/** Extremidade de uma escada: onde se pisa o primeiro degrau (pé) ou se sai do último (chegada). */
+export interface PontaEscada {
+  /** Meio da linha do espelho extremo. */
+  ponto: Vec2;
+  /** Direção unitária que se afasta da escada (pé: para trás do primeiro degrau; chegada: para frente do último). */
+  fora: Vec2;
+  /** Extremos da linha do espelho extremo. */
+  risca: [Vec2, Vec2];
+}
+
 export interface EscadaResumo {
   id: Id;
   pavimentoBaseId: Id;
@@ -226,6 +236,13 @@ export interface EscadaResumo {
   tipo: 'escada' | 'rampa';
   /** Inclinação (rampa), em m/m. */
   inclinacao?: number;
+  /** Pé (no pavimento de base) e chegada (no pavimento de topo); ausentes quando o croqui não tem espelhos. */
+  pe?: PontaEscada;
+  chegada?: PontaEscada;
+  /** Como o furo da laje de cima é feito: `none` = sem furo (sem desnível livre). */
+  abertura?: 'headroom' | 'full' | 'none';
+  /** Guarda-corpo cadastrado: nos dois lados da escada, ou avulso junto ao furo no pavimento de cima. */
+  guardaCorpo?: { esquerdo: boolean; direito: boolean; avulsoNoTopo: boolean };
 }
 
 export interface ParedeResumo {

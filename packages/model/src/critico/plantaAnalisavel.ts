@@ -18,8 +18,10 @@ import type {
   Orientacao,
   PavimentoAnalisavel,
   PlantaAnalisavel,
+  PontaEscada,
 } from './tipos.ts';
-import { distancia, divisaComum, medirPoligono, pontoInterno } from './geometria.ts';
+import { distancia, distSeg, divisaComum, medirPoligono, pontoInterno } from './geometria.ts';
+import { guardaDaEscada } from './plantaEscadas.ts';
 import { movelDeComponente, movelImportado } from './plantaMoveis.ts';
 import { ehNomeComum, ehPermanencia, ehUmido, normalizarTexto, usoDoAmbiente, zonaDoUso } from './uso.ts';
 
@@ -415,6 +417,17 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       tipo: ehRampa ? 'rampa' : 'escada',
       inclinacao: ehRampa && piso > 0 ? espelho / piso : undefined,
     };
+    // pé e chegada: o espelho do primeiro e do último degrau e o sentido de afastamento
+    const ponta = (r: { a: Vec2; b: Vec2 }, vizinho: { a: Vec2; b: Vec2 }): PontaEscada => {
+      const m = mid(r);
+      const v = mid(vizinho);
+      const L = distancia(m, v) || 1;
+      return { ponto: m, fora: { x: (m.x - v.x) / L, y: (m.y - v.y) / L }, risca: [r.a, r.b] };
+    };
+    if (primeiro && primeiro.length >= 2) resumo.pe = ponta(primeiro[0]!, primeiro[1]!);
+    if (ultimo && ultimo.length >= 2) resumo.chegada = ponta(ultimo[ultimo.length - 1]!, ultimo[ultimo.length - 2]!);
+    resumo.abertura = el.openingMode;
+    resumo.guardaCorpo = guardaDaEscada(p, el.id, topoNivel?.id ?? null, contorno);
     base.escadas.push(resumo);
     ligacoes.push({ escadaId: el.id, deId: el.levelId, paraId: topoNivel?.id ?? null, ambienteDe: ambBase?.id ?? null, ambientePara: ambTopo?.id ?? null });
   }
@@ -439,12 +452,4 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
   }
 
   return { pavimentos, ligacoes, norteDefinido: p.localizacao !== undefined, entradaPrincipal, avisos };
-}
-
-function distSeg(pt: Vec2, a: Vec2, b: Vec2): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const L2 = dx * dx + dy * dy;
-  const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L2));
-  return Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
 }

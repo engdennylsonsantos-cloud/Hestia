@@ -1,7 +1,7 @@
 import type { Polygon } from '@hestia/geom';
 import type { Id } from '../types.ts';
 import { medirPoligono } from './geometria.ts';
-import type { AberturaAnalisavel, Ambiente, CategoriaMovel, ConexaoAmbientes, EscadaResumo, MovelResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
+import type { AberturaAnalisavel, Ambiente, CategoriaMovel, ConexaoAmbientes, EscadaResumo, MovelResumo, ParedeResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
 import { ehPermanencia, ehUmido, zonaDoUso } from './uso.ts';
 
 /**
@@ -91,6 +91,7 @@ export interface PavimentoFabrica {
   escadas?: EscadaResumo[];
   aberturas?: AberturaAnalisavel[];
   moveis?: MovelResumo[];
+  paredes?: ParedeResumo[];
 }
 
 /** Porta entre dois ambientes (ou um ambiente e o exterior) com a largura dada. */
@@ -174,6 +175,27 @@ export function movel(id: Id, categoria: CategoriaMovel, r: Retangulo, ambienteI
   };
 }
 
+/** Parede reta de a até b, com espessura. */
+export const paredeReta = (id: Id, a: [number, number], b: [number, number], espessura = 0.1): ParedeResumo => ({ id, a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] }, sag: 0, espessura });
+
+/** Escada reta subindo para +y: pé em (x, y0), chegada em (x, yFim); o contorno é o retângulo dos degraus. */
+export function escadaReta(id: Id, base: Id, topo: Id, o: { x: number; y0: number; yFim: number; largura?: number; ambienteBaseId?: Id; ambienteTopoId?: Id; abertura?: EscadaResumo['abertura']; guardaCorpo?: EscadaResumo['guardaCorpo'] }): EscadaResumo {
+  const w = o.largura ?? 1;
+  const h = w / 2;
+  const e = escada(id, base, topo, { espelho: 0.175, piso: 0.28, largura: w });
+  return {
+    ...e,
+    ambienteBaseId: o.ambienteBaseId ?? null,
+    ambienteTopoId: o.ambienteTopoId ?? null,
+    caixa: { minX: o.x - h, minY: o.y0, maxX: o.x + h, maxY: o.yFim },
+    contorno: [[{ x: o.x - h, y: o.y0 }, { x: o.x + h, y: o.y0 }, { x: o.x + h, y: o.yFim }, { x: o.x - h, y: o.yFim }]],
+    pe: { ponto: { x: o.x, y: o.y0 }, fora: { x: 0, y: -1 }, risca: [{ x: o.x - h, y: o.y0 }, { x: o.x + h, y: o.y0 }] },
+    chegada: { ponto: { x: o.x, y: o.yFim }, fora: { x: 0, y: 1 }, risca: [{ x: o.x - h, y: o.yFim }, { x: o.x + h, y: o.yFim }] },
+    abertura: o.abertura,
+    guardaCorpo: o.guardaCorpo,
+  };
+}
+
 export function planta(pavs: PavimentoFabrica[], extra: Partial<Pick<PlantaAnalisavel, 'ligacoes' | 'entradaPrincipal'>> = {}): PlantaAnalisavel {
   const pavimentos: PavimentoAnalisavel[] = pavs.map((p, i) => {
     const id = p.id ?? `p${i}`;
@@ -189,7 +211,7 @@ export function planta(pavs: PavimentoFabrica[], extra: Partial<Pick<PlantaAnali
       adjacencias: [],
       escadas: p.escadas ?? [],
       moveis: (p.moveis ?? []).map((m) => ({ ...m, pavimentoId: id })),
-      paredes: [],
+      paredes: p.paredes ?? [],
       areaAmbientes: ambientes.reduce((s, a) => s + a.area, 0),
       areaCirculacao: ambientes.filter((a) => a.zona === 'circulacao').reduce((s, a) => s + a.area, 0),
     };

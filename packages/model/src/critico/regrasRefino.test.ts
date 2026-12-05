@@ -20,31 +20,36 @@ const roda = (r: Regra, p: PlantaAnalisavel, perfil = PERFIL_PADRAO) => (r.aplic
 
 describe('unidade sem acesso pela circulação comum', () => {
   const hall = amb('h', 'circulacao', [0, 0, 3, 10], 'p0', { comum: true, nome: 'Hall comum' });
-  const unidadeA = [amb('sa', 'sala', [3, 0, 8, 4]), amb('qa', 'quarto', [3, 4, 8, 8])];
-  const unidadeB = [amb('sb', 'sala', [-5, 0, 0, 4]), amb('qb', 'quarto', [-5, 4, 0, 8])];
+  const unidadeA = [amb('sa', 'sala', [3, 0, 8, 4]), amb('qa', 'quarto', [3, 4, 8, 8]), amb('ka', 'cozinha', [8, 0, 11, 4])];
+  const unidadeB = [amb('sb', 'sala', [-5, 0, 0, 4]), amb('qb', 'quarto', [-5, 4, 0, 8]), amb('kb', 'cozinha', [-8, 0, -5, 4])];
 
   it('unidade sem porta para o hall comum é grave; com porta passa', () => {
-    const ruim = planta([{ ambientes: [hall, ...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'h'), ligacao('sb', 'qb')] }]);
+    const ruim = planta([{ ambientes: [hall, ...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'ka'), ligacao('sa', 'h'), ligacao('sb', 'qb'), ligacao('sb', 'kb')] }]);
     const r = roda(UNIDADE_SEM_ACESSO_COMUM, ruim);
     expect(r).toHaveLength(1);
     expect(r[0]!.nivel).toBe('grave');
     expect(r[0]!.ambienteIds).toEqual(expect.arrayContaining(['sb', 'qb']));
     expect(r[0]!.mensagem).toContain('circulação comum');
-    const ok = planta([{ ambientes: [hall, ...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'h'), ligacao('sb', 'qb'), ligacao('sb', 'h')] }]);
+    const ok = planta([{ ambientes: [hall, ...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'ka'), ligacao('sa', 'h'), ligacao('sb', 'qb'), ligacao('sb', 'kb'), ligacao('sb', 'h')] }]);
     expect(roda(UNIDADE_SEM_ACESSO_COMUM, ok)).toHaveLength(0);
   });
 
   it('duas unidades sem nenhum hall e sem saída para fora: grave, e o pavimento não tem circulação coletiva', () => {
-    const p = planta([{ ambientes: [...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sb', 'qb')] }]);
+    const p = planta([{ ambientes: [...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'ka'), ligacao('sb', 'qb'), ligacao('sb', 'kb')] }]);
     const r = roda(UNIDADE_SEM_ACESSO_COMUM, p);
     expect(r).toHaveLength(2);
     expect(r[0]!.mensagem).toContain('não tem hall nem circulação coletiva');
   });
 
+  it('um quarto solto, sem cozinha, não é uma unidade: casa com a entrada só num quarto não dispara esta regra', () => {
+    const p = planta([{ ambientes: [amb('q1', 'quarto', [0, 0, 3, 3]), amb('s', 'sala', [3, 0, 8, 4]), amb('k', 'cozinha', [8, 0, 11, 4])], conexoes: [ligacao('q1', 'exterior'), ligacao('s', 'k')] }]);
+    expect(UNIDADE_SEM_ACESSO_COMUM.aplica({ planta: p, perfil: PERFIL_PADRAO })).toBe(false);
+  });
+
   it('casas geminadas, cada uma com sua porta para a rua, não são acusadas; casa única não aplica', () => {
-    const geminadas = planta([{ ambientes: [...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sb', 'qb'), ligacao('sa', 'exterior'), ligacao('sb', 'exterior')] }]);
+    const geminadas = planta([{ ambientes: [...unidadeA, ...unidadeB], conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'ka'), ligacao('sb', 'qb'), ligacao('sb', 'kb'), ligacao('sa', 'exterior'), ligacao('sb', 'exterior')] }]);
     expect(roda(UNIDADE_SEM_ACESSO_COMUM, geminadas)).toHaveLength(0);
-    const unica = planta([{ ambientes: unidadeA, conexoes: [ligacao('sa', 'qa')] }]);
+    const unica = planta([{ ambientes: unidadeA, conexoes: [ligacao('sa', 'qa'), ligacao('sa', 'ka')] }]);
     expect(UNIDADE_SEM_ACESSO_COMUM.aplica({ planta: unica, perfil: PERFIL_PADRAO })).toBe(false);
   });
 });

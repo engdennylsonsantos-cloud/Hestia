@@ -74,6 +74,12 @@ export interface PerfilCritico {
     faltaGravePiso: number;
     larguraMin: number;
     larguraGrave: number;
+    /** Patamar plano mínimo (m) na chegada e na saída, e ao menos a largura da escada. */
+    patamarMin: number;
+    /** Distância mínima (m) entre o último/primeiro degrau e a soleira de uma porta, sem patamar entre os dois. */
+    portaDistanciaMin: number;
+    /** Profundidade (m) da faixa plana que a frente de uma porta precisa ter. */
+    portaFrente: number;
   };
   prumada: {
     /** Fração mínima da área do ambiente molhado superior que deve cair sobre ambiente molhado do pavimento de baixo. */
@@ -149,6 +155,9 @@ export const PERFIL_PADRAO: PerfilCritico = {
     faltaGravePiso: 0.05,
     larguraMin: 0.9,
     larguraGrave: 0.75,
+    patamarMin: 0.9,
+    portaDistanciaMin: 0.6,
+    portaFrente: 0.9,
   },
   prumada: { coberturaMin: 0.5 },
   mobiliario: {
@@ -208,7 +217,7 @@ export const PERFIL_COMPACTO: PerfilCritico = {
     portaFaltaImportante: 0.1,
     garagemCozinhaMax: 10,
   },
-  escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.19, pisoMin: 0.25, relacaoMin: 0.6, relacaoMax: 0.66, larguraMin: 0.8, larguraGrave: 0.7 },
+  escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.19, pisoMin: 0.25, relacaoMin: 0.6, relacaoMax: 0.66, larguraMin: 0.8, larguraGrave: 0.7, patamarMin: 0.8 },
   mobiliario: {
     ...PERFIL_PADRAO.mobiliario,
     folgaLateralCama: 0.5,
@@ -261,7 +270,7 @@ export const PERFIL_ALTO_PADRAO: PerfilCritico = {
     portaFaltaImportante: 0.1,
     garagemCozinhaMax: 18,
   },
-  escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.175, pisoMin: 0.28, relacaoMin: 0.62, relacaoMax: 0.64, larguraMin: 1.1, larguraGrave: 0.9 },
+  escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.175, pisoMin: 0.28, relacaoMin: 0.62, relacaoMax: 0.64, larguraMin: 1.1, larguraGrave: 0.9, patamarMin: 1 },
   mobiliario: {
     ...PERFIL_PADRAO.mobiliario,
     folgaLateralCama: 0.75,

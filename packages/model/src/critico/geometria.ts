@@ -213,3 +213,12 @@ export const centroDoRetangulo = (r: readonly Vec2[]): Vec2 => ({
   x: r.reduce((s, p) => s + p.x, 0) / r.length,
   y: r.reduce((s, p) => s + p.y, 0) / r.length,
 });
+
+/** Distância de um ponto a um segmento. */
+export function distSeg(pt: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const L2 = dx * dx + dy * dy;
+  const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L2));
+  return Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
+}

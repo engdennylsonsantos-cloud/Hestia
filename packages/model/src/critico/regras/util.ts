@@ -67,8 +67,8 @@ export function unidadesDoPavimento(pav: PavimentoAnalisavel): Ambiente[][] {
   }
   const grupos = new Map<string, Ambiente[]>();
   for (const a of privados) grupos.set(raiz(a.id), [...(grupos.get(raiz(a.id)) ?? []), a]);
-  // unidade = grupo com ambiente de moradia (quarto, sala ou cozinha)
-  return [...grupos.values()].filter((g) => g.some((a) => a.uso === 'quarto' || a.uso === 'sala' || a.uso === 'cozinha'));
+  // unidade = moradia completa: o grupo tem cozinha e quarto ou sala (um quarto solto não é unidade)
+  return [...grupos.values()].filter((g) => g.some((a) => a.uso === 'cozinha') && g.some((a) => a.uso === 'quarto' || a.uso === 'sala'));
 }
 
 /** Menor percurso (soma das distâncias entre centros) por portas e vãos entre dois conjuntos de ambientes do pavimento. */

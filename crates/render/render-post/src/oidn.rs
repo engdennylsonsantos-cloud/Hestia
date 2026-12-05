@@ -647,8 +647,11 @@ impl OidnSession {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn global_cache() -> &'static RwLock<Option<Result<Arc<OidnLibrary>, OidnError>>> {
-    static CACHE: OnceLock<RwLock<Option<Result<Arc<OidnLibrary>, OidnError>>>> = OnceLock::new();
+type OidnLibrarySlot = RwLock<Option<Result<Arc<OidnLibrary>, OidnError>>>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn global_cache() -> &'static OidnLibrarySlot {
+    static CACHE: OnceLock<OidnLibrarySlot> = OnceLock::new();
     CACHE.get_or_init(|| RwLock::new(None))
 }
 

@@ -2120,7 +2120,7 @@ impl FrameGraph {
                 run_final_oidn: true,
             };
             let res = self.run_tiled_capture(scene, camera, settings, &mut opts)?;
-            return Ok(res.frame);
+            Ok(res.frame)
         }
         #[cfg(not(feature = "native"))]
         {
@@ -5547,11 +5547,36 @@ impl FrameGraph {
                 });
             }
         }
-        let rt_scene = self
-            .rt_scene
-            .as_ref()
-            .filter(|rt| rt.tri_surfaces.is_some())
-            .ok_or_else(|| FrameError::Gpu("BVH de path tracing ausente para captura em blocos".to_owned()))?;
+        let Some(rt_scene) = self.rt_scene.as_ref().filter(|rt| rt.tri_surfaces.is_some()) else {
+            // Cena sem triângulos (ex.: projeto vazio só com céu/chão): renderiza no tamanho alvo via raster limpo.
+            let frame_res = if (coarse_w, coarse_h) == (target_w, target_h) {
+                Ok(coarse_frame)
+            } else {
+                self.resize(target_w, target_h);
+                self.render_once_cancellable(
+                    scene,
+                    camera,
+                    settings,
+                    &state_prep.plan,
+                    FrameOptions {
+                        sample: Some(1),
+                        taa_on: false,
+                        exposure: ExposureFrame::Still { frozen_ev },
+                        rt_frame: 1,
+                        readback: Readback::Sync,
+                        gi_capture_freeze: true,
+                        deadline_at: opts.deadline_at,
+                    },
+                    opts.cancel,
+                )
+            };
+            if (self.width, self.height) != orig_size {
+                self.resize(orig_size.0, orig_size.1);
+            }
+            let frame = frame_res?;
+            (opts.on_progress)(1, 1);
+            return Ok(crate::captura_blocos::TiledCaptureResult { frame, pending_oidn: None });
+        };
         let has_glass = rt_scene.has_glass;
 
         let interior_day = self.last_interior_day;

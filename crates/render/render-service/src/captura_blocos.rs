@@ -313,6 +313,9 @@ pub fn drain_tile_previews(
     false
 }
 
+/// Tripla `(cor RGB, albedo RGB, normal RGB)` em f32 linear de uma captura/bloco em blocos.
+pub type BufferAovTriplo = (Vec<f32>, Vec<f32>, Vec<f32>);
+
 /// Núcleo puro testável sem GPU que valida a ordem canônica:
 /// Pass 0 (prévia granulada inteira) → Pass 1 (blocos 64×64 centro-para-fora + worker paralelo) → Pass 2 (final).
 #[allow(clippy::too_many_arguments)]
@@ -329,10 +332,10 @@ pub fn executar_captura_blocos_abstrata<RCoarse, RTile, DTiles, DFinal, PLive, P
     mut denoise_final_fn: DFinal,
     mut on_live: PLive,
     mut on_progress: PProg,
-) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), &'static str>
+) -> Result<BufferAovTriplo, &'static str>
 where
     RCoarse: FnMut(u32, u32) -> Result<Vec<u8>, &'static str>,
-    RTile: FnMut(BlocoCaptura) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>), &'static str>,
+    RTile: FnMut(BlocoCaptura) -> Result<BufferAovTriplo, &'static str>,
     DTiles: FnMut(&mut OidnBuffers) + Send,
     DFinal: FnMut(&mut OidnBuffers) -> Result<(), &'static str>,
     PLive: FnMut(u32, u32, &[u8]),

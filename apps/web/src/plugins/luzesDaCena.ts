@@ -15,7 +15,7 @@
 
 import type { SceneLight, SceneOp, SceneSnapshot } from '@hestia/plugin-api';
 import { diffScene, validateSceneLight } from '@hestia/plugin-api';
-import { familiaDoComponente, isComponent, luzDaInstancia, type Component, type Project } from '@hestia/model';
+import { familiaDoComponente, isComponent, levelElevation, luzDaInstancia, type Component, type Project } from '@hestia/model';
 import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
 
 /** Motivo pelo qual uma luz de instância não chega ao contrato (o restante da cena continua). */
@@ -96,7 +96,12 @@ export function luzesDaCena(
       convertida = null;
     }
     if (!convertida) continue;
-    const candidata: SceneLight = { ...convertida, id: idDaLuz(componente.id) };
+    // `Component.z` é o deslocamento SOBRE o nível; a cena fala em coordenadas de mundo (a malha da instância sai em
+    // `elevação do nível + z`). Sem somar a elevação, a luz de um pavimento acima do térreo ficava na altura local
+    // e nem se movia quando a elevação do nível mudava.
+    const elevacao = levelElevation(project, componente.levelId);
+    const posicao = elevacao === 0 ? convertida.position : { ...convertida.position, z: convertida.position.z + elevacao };
+    const candidata: SceneLight = { ...convertida, position: posicao, id: idDaLuz(componente.id) };
     const problemas = validateSceneLight(candidata);
     if (problemas.length > 0) {
       const primeiro = problemas[0]!;

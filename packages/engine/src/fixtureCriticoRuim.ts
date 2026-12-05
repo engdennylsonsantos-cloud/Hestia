@@ -204,6 +204,7 @@ export function sobradoRuim(): Project {
     janela('S-j_qa', 'S-S', 'ot_j120', 6),
     janela('S-j_qb', 'S-S', 'ot_j120', 1.5),
     porta('S-d_qc', 'S-i3', 'ot_p80', 4.5),
+    porta('S-d_esc', 'S-i3', 'ot_p80', 0.7),
     janela('S-j_qc', 'S-N', 'ot_j200', 5),
     janela('S-j_esc', 'S-O', 'ot_j60', 7.6),
   );

@@ -22,6 +22,10 @@ const porta = (b: Base, extra: Extra = {}, frame = 'mat_madeira'): OpeningType =
 const blindex = (b: Base, mm: 8 | 10): OpeningType =>
   porta(b, { leafStyle: 'glass', frameStyle: 'block', glassKind: 'tempered', glassThickness: mm / 1000, handle: 'pull' }, 'mat_vidro');
 
+/** Porta pela folha com altura própria (as demais usam os 2,10 m do padrão). */
+const portaAlta = (b: Base & { height: number }, extra: Extra = {}, frame = 'mat_madeira'): OpeningType =>
+  ot({ ...b, kind: 'door', sill: 0, nominalRef: 'leaf', ...extra }, frame);
+
 /** Corta-fogo: classe no campo `fireRating` (PF-30 ... PF-120), folha de 80 ou 90 cm, batente de aço. */
 const CORTA_FOGO = ['PF-30', 'PF-60', 'PF-90', 'PF-120'];
 const cortaFogo: OpeningType[] = CORTA_FOGO.flatMap((classe) =>
@@ -79,6 +83,25 @@ const variantesDeMaterial: OpeningType[] = (() => {
   );
 })();
 
+/*
+ * Portas novas (P-89 a P-94 e P-101): entrada pivotante alta, giro com visor, veneziana de serviço e camarão de vidro.
+ * Códigos a seguir de P-88 (forma de vão); as portas de composição seguem em P-95.
+ */
+const PORTAS_NOVAS: OpeningType[] = [
+  // Entrada pivotante, folha alta e puxador de puxar (pull); folha lisa.
+  portaAlta({ id: 'ot_ppiv_120x240', code: 'P-89', name: 'Porta pivotante 120 x 240', width: 1.2, height: 2.4, leaves: 1, plan: 'pivot' }, { handle: 'pull', leafStyle: 'flush' }),
+  portaAlta({ id: 'ot_ppiv_150x270', code: 'P-90', name: 'Porta pivotante 150 x 270', width: 1.5, height: 2.7, leaves: 1, plan: 'pivot' }, { handle: 'pull', leafStyle: 'flush' }),
+  // Giro com visor de vidro no topo da folha (glassRatio; a composição não subdivide a folha).
+  portaAlta({ id: 'ot_pvisor_80', code: 'P-91', name: 'Porta de giro 80 x 210 com visor', width: 0.8, height: 2.1, leaves: 1, plan: 'swing' }, { handle: 'lever', leafStyle: 'panel', glassRatio: 0.35 }),
+  portaAlta({ id: 'ot_pvisor_90', code: 'P-92', name: 'Porta de giro 90 x 210 com visor', width: 0.9, height: 2.1, leaves: 1, plan: 'swing' }, { handle: 'lever', leafStyle: 'panel', glassRatio: 0.35 }),
+  // Veneziana de serviço: folha de lâminas (louver).
+  portaAlta({ id: 'ot_pvenez_80', code: 'P-93', name: 'Porta veneziana 80 x 210', width: 0.8, height: 2.1, leaves: 1, plan: 'swing' }, { handle: 'lever', leafStyle: 'louver' }),
+  // Camarão de vidro para varanda: quatro folhas de vidro em batente de alumínio.
+  portaAlta({ id: 'ot_pcamarao4_280x220', code: 'P-94', name: 'Porta camarão 4 folhas 280 x 220 vidro', width: 2.8, height: 2.2, leaves: 4, plan: 'bifold' }, { handle: 'pull', leafStyle: 'glass' }, 'mat_aluminio'),
+  // Camarão de vidro de seis folhas (varanda ampla): três pares dobráveis, mesmo batente de alumínio.
+  portaAlta({ id: 'ot_pcamarao6_400x220', code: 'P-101', name: 'Porta camarão 6 folhas 400 x 220 vidro', width: 4.0, height: 2.2, leaves: 6, plan: 'bifold' }, { handle: 'pull', leafStyle: 'glass' }, 'mat_aluminio'),
+];
+
 const CATALOGO_PORTAS_BR_PT: OpeningType[] = [
   giro(60, 'P-12'),
   giro(70, 'P-13'),
@@ -89,6 +112,11 @@ const CATALOGO_PORTAS_BR_PT: OpeningType[] = [
   giroDupla({ id: 'ot_pgiro2_140', code: 'P-18', name: 'Porta de giro 2 folhas 140 x 210', width: 1.4, leaves: 2, plan: 'double' }),
   giroDupla({ id: 'ot_pgiro2_160', code: 'P-19', name: 'Porta de giro 2 folhas 160 x 210', width: 1.6, leaves: 2, plan: 'double' }),
   giroDupla({ id: 'ot_pgiro2_180', code: 'P-20', name: 'Porta de giro 2 folhas 180 x 210', width: 1.8, leaves: 2, plan: 'double' }),
+  // Giro colonial: folha de vidro dividida pela grade do caixilho (2 colunas × 4 linhas), em batente de madeira.
+  giroDupla(
+    { id: 'ot_pgiro2_140_colonial', code: 'P-100', name: 'Porta de giro 2 folhas 140 x 210 colonial', width: 1.4, leaves: 2, plan: 'double' },
+    { leafStyle: 'glass', grid: { cols: 2, rows: 4 } },
+  ),
   // Porta-balcão: duas folhas com veneziana e vidro (vidro na metade de cima, `glassRatio`). Só há duas folhas na família.
   giroDupla(
     { id: 'ot_pbalcao120', code: 'P-21', name: 'Porta-balcão 2 folhas 120 x 210', width: 1.2, leaves: 2, plan: 'double' },
@@ -131,6 +159,7 @@ const CATALOGO_PORTAS_BR_PT: OpeningType[] = [
   ot({ id: 'ot_pbasc250', kind: 'door', name: 'Portão de garagem basculante 250 x 210', code: 'P-45', width: 2.5, height: 2.1, sill: 0, leaves: 1, plan: 'garage' }, 'mat_aco'),
   ot({ id: 'ot_penrol280', kind: 'door', name: 'Portão de enrolar 280 x 225', code: 'P-46', width: 2.8, height: 2.25, sill: 0, leaves: 1, plan: 'garage' }, 'mat_aco'),
   ...variantesDeMaterial,
+  ...PORTAS_NOVAS,
 ];
 
 /** Catálogo de portas no idioma pedido (nomes são gerados na criação). */

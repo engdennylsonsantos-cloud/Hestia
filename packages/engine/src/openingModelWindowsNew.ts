@@ -175,7 +175,8 @@ export function addWindowLeaf(
   const gz0 = z0 + lw;
   const gz1 = z1 - lw;
   addPart(c, `glass-${index}`, 'glass', 'glass', box(gt0, gt1, sCenter - c.G / 2, sCenter + c.G / 2, gz0, gz1), { ...opts, glassKind: c.t.glassKind });
-  const depth = Math.min(c.D * 0.6, c.D - 0.001);
+  // A grade pertence à folha: não passa da espessura dela, senão, com a folha aberta a 90°, o excesso em `s` sai do vão em `t`.
+  const depth = Math.min(c.D * 0.6, c.D - 0.001, c.L);
   const half = 0.0125;
   for (let i = 1; i < c.grid.cols; i++) {
     const t = gt0 + ((gt1 - gt0) * i) / c.grid.cols;

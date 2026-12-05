@@ -227,7 +227,7 @@ describe('matriz tipo x forma: todos os tipos do catálogo x as 9 formas', { tim
     expect(TODAS).toHaveLength(0);
   });
 
-  it('o vão retangular é idêntico ao de antes (forma ausente ou rect) nos 162 tipos', () => {
+  it('o vão retangular é idêntico ao de antes (forma ausente ou rect) nos 207 tipos', () => {
     for (const t of TIPOS) {
       const a = cena(t).m;
       const b = cena(t, { kind: 'rect', width: t.width, height: t.height }).m;

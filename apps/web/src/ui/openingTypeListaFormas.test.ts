@@ -10,9 +10,9 @@ import { filterTypeChoices, groupTypeChoices, shapesPresent } from './typeSelect
 import { t } from '../editor/i18n.ts';
 
 /**
- * Lista de tipos do painel de propriedades com os tipos com forma (docs/estudo-esquadrias/40): os 8 tipos novos (P-86 a P-88,
- * J-60 a J-64) entram na família certa, com a forma como atributo filtrável e a miniatura desenhando a forma; os tipos
- * retangulares continuam com o desenho esquemático de antes.
+ * Lista de tipos do painel de propriedades com os tipos com forma (docs/estudo-esquadrias/40): os 17 tipos com forma
+ * (P-86 a P-88, P-98, P-99, J-60 a J-64 e J-80 a J-86) entram na família certa, com a forma como atributo filtrável e a
+ * miniatura desenhando a forma; os tipos retangulares continuam com o desenho esquemático de antes.
  */
 const projeto = createEmptyProject();
 const NOVOS: Array<[string, string, string]> = [
@@ -20,24 +20,33 @@ const NOVOS: Array<[string, string, string]> = [
   ['ot_parcop_90x210', 'P-86', 'door_swing'],
   ['ot_parcoab_90x210', 'P-87', 'door_swing'],
   ['ot_pogival_90x210', 'P-88', 'door_swing'],
+  ['ot_parcop_90x240', 'P-98', 'door_swing'],
+  ['ot_parcoab_120x240', 'P-99', 'door_swing'],
   ['ot_jarcop_120x150', 'J-60', 'window_fixed'],
   ['ot_jarcoab_120x150', 'J-61', 'window_hinged'],
   ['ot_jogival_80x150', 'J-62', 'window_fixed'],
   ['ot_joculo_80x80', 'J-63', 'window_fixed'],
   ['ot_jempena_100x100', 'J-64', 'window_fixed'],
+  ['ot_joculo_60x60', 'J-80', 'window_fixed'],
+  ['ot_joculo_90x90', 'J-81', 'window_fixed'],
+  ['ot_jmeialua_120x60', 'J-82', 'window_fixed'],
+  ['ot_jarcop_100x180', 'J-83', 'window_fixed'],
+  ['ot_jogival_80x200', 'J-84', 'window_fixed'],
+  ['ot_jtrapezio_200x100', 'J-85', 'window_fixed'],
+  ['ot_jempena_150x120', 'J-86', 'window_fixed'],
 ];
 
 beforeEach(() => definirClienteFuroContorno(clienteFuroContornoFalso()));
 afterEach(() => definirClienteFuroContorno(null));
 
-describe('lista de tipos: os 8 tipos com forma', () => {
+describe('lista de tipos: os 17 tipos com forma', () => {
   const portas = openingOptions(projeto, 'door', 'pt');
   const janelas = openingOptions(projeto, 'window', 'pt');
   const todas = [...portas, ...janelas];
 
-  it('os 162 tipos do catálogo estão na lista (portas e janelas)', () => {
-    expect(DEFAULT_OPENING_TYPES.length).toBe(162);
-    expect(portas.length + janelas.length).toBe(162);
+  it('os 207 tipos do catálogo estão na lista (portas e janelas)', () => {
+    expect(DEFAULT_OPENING_TYPES.length).toBe(207);
+    expect(portas.length + janelas.length).toBe(207);
   });
 
   it.each(NOVOS)('%s (%s) entra na família %s, com a forma e o nome da forma como atributos', (id, codigo, familia) => {
@@ -55,7 +64,7 @@ describe('lista de tipos: os 8 tipos com forma', () => {
 
   it('os tipos retangulares ficam com shape "rect" e a mesma família de antes', () => {
     const rect = todas.filter((o) => !NOVOS.some(([id]) => id === o.id));
-    expect(rect.length).toBe(154);
+    expect(rect.length).toBe(190);
     for (const o of rect) {
       expect(o.shape).toBe('rect');
       expect(o.family).toBe(openingFamilyOf(projeto.openingTypes[o.id]!, 'pt')?.name ?? t('pt', 'prc_fam_other'));
@@ -64,18 +73,18 @@ describe('lista de tipos: os 8 tipos com forma', () => {
 
   it('o filtro "Forma do vão" mostra só as formas presentes e restringe a lista', () => {
     expect(shapesPresent(portas, OPENING_SHAPE_KINDS)).toEqual(['rect', 'round', 'segmental', 'pointed']);
-    expect(shapesPresent(janelas, OPENING_SHAPE_KINDS)).toEqual(['rect', 'round', 'segmental', 'pointed', 'circle', 'gable']);
-    expect(filterTypeChoices(janelas, '', 'circle').map((o) => o.code)).toEqual(['J-63']);
-    expect(filterTypeChoices(janelas, '', 'round').map((o) => o.code)).toEqual(['J-60']);
+    expect(shapesPresent(janelas, OPENING_SHAPE_KINDS)).toEqual(['rect', 'round', 'segmental', 'pointed', 'circle', 'gable', 'trapezoid']);
+    expect(filterTypeChoices(janelas, '', 'circle').map((o) => o.code)).toEqual(['J-63', 'J-80', 'J-81']);
+    expect(filterTypeChoices(janelas, '', 'round').map((o) => o.code)).toEqual(['J-60', 'J-82', 'J-83']);
     expect(filterTypeChoices(portas, '', 'pointed').map((o) => o.code)).toEqual(['P-88']);
-    expect(filterTypeChoices(portas, '', 'rect').length).toBe(portas.length - 3);
+    expect(filterTypeChoices(portas, '', 'rect').length).toBe(portas.length - 5);
   });
 
   it('a busca por texto acha pela forma (qualquer idioma ativo) e o agrupamento por família continua', () => {
     expect(filterTypeChoices(janelas, 'empena').map((o) => o.code)).toContain('J-64');
     const g = groupTypeChoices(filterTypeChoices(portas, 'arco'));
     expect(g.map((x) => x.family)).toEqual(['Porta de giro']);
-    expect(g[0]!.items.map((o) => o.code)).toEqual(['P-86', 'P-87', 'P-88']);
+    expect(g[0]!.items.map((o) => o.code)).toEqual(['P-86', 'P-87', 'P-88', 'P-98', 'P-99']);
     const en = openingOptions(projeto, 'window', 'en');
     expect(filterTypeChoices(en, 'gable').map((o) => o.code)).toContain('J-64');
   });

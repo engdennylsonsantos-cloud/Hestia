@@ -30,10 +30,10 @@ describe('sequências de comando (perfis)', () => {
 describe('perfis de atalho', () => {
   const perfis = Object.keys(SHORTCUT_PROFILES) as ShortcutProfile[];
 
-  it('todo comando com ferramenta (exceto Selecionar, Perímetro e Colar) tem atalho nos dois perfis', () => {
+  it('todo comando com ferramenta (exceto Selecionar, Perímetro, Colar e Definir norte) tem atalho nos dois perfis', () => {
     // O perímetro não tem tecla: abre-se pelas ferramentas Telhado, Piso, Laje e Forro.
     // Colar é um modo transitório (Ctrl+V ou o botão Colar), não uma ferramenta da faixa: fica sem sequência de letras.
-    const ferramentas = Object.keys(TOOL_LABEL).filter((id) => id !== 'select' && id !== 'perimeter' && id !== 'paste' && id !== 'plugin'); // 'plugin' (SUPLEMENTOS): aberta pelo botão do suplemento, sem tecla
+    const ferramentas = Object.keys(TOOL_LABEL).filter((id) => id !== 'select' && id !== 'perimeter' && id !== 'paste' && id !== 'plugin' && id !== 'defineNorth'); // 'defineNorth': uso raro (uma vez por projeto), aberta pela faixa e pelo diálogo Localização; decisão do dono: sem atalho // 'plugin' (SUPLEMENTOS): aberta pelo botão do suplemento, sem tecla
     for (const perfil of perfis) {
       for (const id of ferramentas) expect(SHORTCUT_PROFILES[perfil][id as keyof typeof TOOL_LABEL], `${perfil}:${id}`).toBeTruthy();
     }

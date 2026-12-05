@@ -3115,6 +3115,8 @@ impl FrameGraph {
         if reset {
             self.idle_rt_valid = false;
             self.idle_ao_valid = false;
+            self.volumetric_frame = 0;
+            self.ssr_frame = 0;
             if !self.idle_ddgi_frozen {
                 self.idle_ddgi_lock_frame = None;
             }
@@ -4251,18 +4253,18 @@ impl FrameGraph {
             );
             let density = density_for_coverage(base_density, indoor);
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
-            self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
+            let vol_frame = if taa_on || still {
+                self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
+                (self.volumetric_frame % 64) as f32
+            } else {
+                0.0
+            };
             let frame = VolumetricUniform {
                 inv_view_proj: mat4_to_uniform(&inv_view_projection),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
                 sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], if sun_up { 1.0 } else { 0.0 }],
                 sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 0.0],
-                params: [
-                    density,
-                    VOLUMETRIC_ANISOTROPY_DEFAULT,
-                    VOLUMETRIC_MAX_DIST_M,
-                    (self.volumetric_frame % 64) as f32,
-                ],
+                params: [density, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, vol_frame],
                 screen: [0.0; 4],
             };
             let (w, h) = (self.width, self.height);

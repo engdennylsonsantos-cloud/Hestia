@@ -375,38 +375,21 @@ impl PlanoRepouso {
             REFINO_PCSS_PROGRESSIVO_TAPS
         };
         let pcss_filter = REFINO_PCSS_PROGRESSIVO_TAPS;
-        let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, ddgi_boost_tier, ao_boost_tier) =
-            match estagio {
-                EstagioRepouso::Movendo => unreachable!(),
-                EstagioRepouso::ResolucaoCheia => (None, false, pcss_blocker, pcss_filter, false, None, None),
-                EstagioRepouso::RefinoMedio => (
-                    None,
-                    false,
-                    pcss_blocker,
-                    pcss_filter,
-                    ssr_cheio,
-                    Some(Tier::High),
-                    Some(Tier::High),
-                ),
-                EstagioRepouso::RefinoAlto => (
-                    Some(Tier::High),
-                    false,
-                    pcss_blocker,
-                    pcss_filter,
-                    ssr_cheio,
-                    Some(Tier::High),
-                    Some(Tier::High),
-                ),
-                EstagioRepouso::RefinoCaptura | EstagioRepouso::PathTracing => (
-                    Some(Tier::Capture),
-                    true,
-                    pcss_blocker,
-                    pcss_filter,
-                    ssr_cheio,
-                    None,
-                    None,
-                ),
-            };
+        let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, ddgi_boost_tier, ao_boost_tier) = match estagio {
+            EstagioRepouso::Movendo => unreachable!(),
+            EstagioRepouso::ResolucaoCheia => (None, false, pcss_blocker, pcss_filter, false, None, None),
+            EstagioRepouso::RefinoMedio => (None, false, pcss_blocker, pcss_filter, ssr_cheio, Some(Tier::High), Some(Tier::High)),
+            EstagioRepouso::RefinoAlto => (
+                Some(Tier::High),
+                false,
+                pcss_blocker,
+                pcss_filter,
+                ssr_cheio,
+                Some(Tier::High),
+                Some(Tier::High),
+            ),
+            EstagioRepouso::RefinoCaptura | EstagioRepouso::PathTracing => (Some(Tier::Capture), true, pcss_blocker, pcss_filter, ssr_cheio, None, None),
+        };
         Self {
             estagio,
             forca_resolucao_cheia: true,
@@ -640,13 +623,7 @@ impl RefinoRepouso {
             self.tempos_cursor = 0;
             self.quadros_rapidos_seguidos = 0;
         }
-        let plano = PlanoRepouso::para_estado_com_economia(
-            self.estagio_atual,
-            self.quadros_no_estagio,
-            self.amostras_totais,
-            config,
-            self.economia_refino,
-        );
+        let plano = PlanoRepouso::para_estado_com_economia(self.estagio_atual, self.quadros_no_estagio, self.amostras_totais, config, self.economia_refino);
         AcaoRepouso {
             estagio: self.estagio_atual,
             estagio_anterior: anterior,

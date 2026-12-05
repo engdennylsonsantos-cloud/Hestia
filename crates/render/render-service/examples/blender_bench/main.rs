@@ -151,7 +151,14 @@ fn main() {
         let t0 = Instant::now();
         let (width, height, pixels, samples, exposure_ev, tex_warnings) = if cli.preview_converged {
             let (ready, samples) = render_converged_preview(g, &snapshot, &camera, &settings);
-            (ready.width, ready.height, ready.pixels, samples, g.preview_exposure_ev().map(f64::from), 0_usize)
+            (
+                ready.width,
+                ready.height,
+                ready.pixels,
+                samples,
+                g.preview_exposure_ev().map(f64::from),
+                0_usize,
+            )
         } else {
             let frame = g.run_capture_frame(&snapshot, &camera, &settings).expect("render captura Hestia");
             (

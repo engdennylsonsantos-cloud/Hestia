@@ -321,12 +321,22 @@ fn textura_ausente_cai_para_o_fator_com_um_aviso_e_nao_derruba_o_frame() {
 fn tres_renders_da_mesma_cena_com_textura_dao_os_mesmos_bytes() {
     let _serial = lock();
     let Some(mut graph) = graph() else { return };
+    // DDGI e SSR acumulam por fatia/histórico a cada frame em Balanced; este teste mede apenas o
+    // determinismo de carga e amostragem da textura.
+    graph.set_gi_override(Some(false));
+    graph.set_ssr_override(Some(false));
     let dir = scratch_dir("determinismo");
     std::fs::write(dir.join("checker.png"), CHECKER_PNG).expect("grava checker");
     graph.set_texture_roots(vec![dir.clone()]);
     let snapshot = scene("#ffffff", Some(texture(&CHECKER_PNG, "checker.png")));
+    let mut det_settings = settings();
+    // Exposição automática e nuvens vivas (W49) evoluem entre quadros consecutivos; fixa ambas aqui
+    // para verificar o determinismo puro do caminho com textura.
+    det_settings.atmosphere.exposure.auto = false;
+    det_settings.atmosphere.clouds.density = 0.0;
+    det_settings.atmosphere.clouds.cirrus = 0.0;
     let frames: Vec<Vec<u8>> = (0..3)
-        .map(|_| graph.run_frame(&snapshot, &camera(), &settings()).expect("frame").pixels)
+        .map(|_| graph.run_frame(&snapshot, &camera(), &det_settings).expect("frame").pixels)
         .collect();
     assert_eq!(frames[0], frames[1]);
     assert_eq!(frames[1], frames[2]);

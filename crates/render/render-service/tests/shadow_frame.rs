@@ -42,6 +42,9 @@ fn shadows_csm_executa_com_sombra_e_e_noop_sem_ela() {
             return;
         }
     };
+    // DDGI e SSR acumulam por fatia/histórico a cada quadro; o teste mede determinismo apenas do CSM.
+    graph.set_gi_override(Some(false));
+    graph.set_ssr_override(Some(false));
     let (snapshot, settings) = scene_and_settings();
 
     let lit = graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame com sombra");
@@ -64,11 +67,18 @@ fn previa_com_sombra_e_deterministica_em_tres_frames() {
             return;
         }
     };
+    // DDGI e SSR acumulam por fatia/histórico a cada quadro; o teste mede determinismo apenas do CSM.
+    graph.set_gi_override(Some(false));
+    graph.set_ssr_override(Some(false));
     let (snapshot, settings) = scene_and_settings();
     // F4.5: com TAA ligado cada frame tem jitter próprio (acumula); o teste de determinismo de
-    // quadros seguidos mede o caminho sem jitter. O determinismo do TAA está em `tests/taa.rs`.
+    // quadros seguidos mede o caminho sem jitter. Exposição automática e nuvens vivas (W49) também
+    // evoluem quadro a quadro, então ficam desligadas para medir apenas a estabilidade do CSM.
     let mut settings = settings;
     settings.quality.temporal_aa = false;
+    settings.atmosphere.exposure.auto = false;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.clouds.cirrus = 0.0;
     let first = hash_of(&graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame 1").pixels);
     let second = hash_of(&graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame 2").pixels);
     let third = hash_of(&graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame 3").pixels);

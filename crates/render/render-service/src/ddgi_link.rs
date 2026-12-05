@@ -171,6 +171,7 @@ impl DdgiLink {
         self.pass_progress = 0;
         self.full_passes_done = 0;
         self.fast_adapt_probes = 0;
+        self.frame_counter = 0;
     }
 
     /// Prepara o próximo passo de atualização do volume, rastreando grade e histerese.

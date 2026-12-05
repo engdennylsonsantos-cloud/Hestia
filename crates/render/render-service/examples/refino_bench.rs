@@ -58,11 +58,7 @@ fn ler_args() -> Args {
             _ => {}
         }
     }
-    Args {
-        saida,
-        max_s,
-        com_readback,
-    }
+    Args { saida, max_s, com_readback }
 }
 
 fn carregar_cena(caminho: &Path) -> (SceneSnapshot, Camera) {
@@ -311,7 +307,9 @@ fn medir_cena(nome: &str, caminho: &Path, settings: &RenderSettings, max_s: f64,
     let mae_interativo = mae_rgb(&ultimo_mov_pixels, &captura.pixels);
     let mae_quadro0 = quadro0_pixels.as_ref().map_or(mae_interativo, |px| mae_rgb(px, &captura.pixels));
     let mae_convergido = mae_rgb(&ultimo_pixels, &captura.pixels);
-    let mae_1s = quadro_1s.as_ref().map(|(q, sim_ms, real_ms, px)| (*q, *sim_ms, *real_ms, mae_rgb(px, &captura.pixels)));
+    let mae_1s = quadro_1s
+        .as_ref()
+        .map(|(q, sim_ms, real_ms, px)| (*q, *sim_ms, *real_ms, mae_rgb(px, &captura.pixels)));
     let limiar_boa = (mae_convergido + 0.5).max(1.5);
     let boa = quadro_boa_candidatos
         .iter()

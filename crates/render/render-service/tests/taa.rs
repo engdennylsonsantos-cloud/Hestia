@@ -55,11 +55,15 @@ fn scene(parts: Vec<Part<'_>>, colors: &[(&str, &str)]) -> SceneSnapshot {
     snapshot
 }
 
-/// Losango (quadrado de 45°) no plano z = 0, escuro sobre o céu: a borda diagonal do teste (a).
+/// Losango (quadrado de 45°) no plano z = 0 sobre fundo claro em z = −2: a borda diagonal de alto contraste do teste (a).
 fn diamond_scene() -> SceneSnapshot {
     let r = 2.0_f32;
     let corners = [[0.0, -r, 0.0], [r, 0.0, 0.0], [0.0, r, 0.0], [-r, 0.0, 0.0]];
-    scene(vec![("losango", quad(corners, "escuro"), "escuro")], &[("escuro", "#202020")])
+    let backdrop = quad([[-30.0, -30.0, -2.0], [30.0, -30.0, -2.0], [30.0, 30.0, -2.0], [-30.0, 30.0, -2.0]], "claro");
+    scene(
+        vec![("fundo", backdrop, "claro"), ("losango", quad(corners, "escuro"), "escuro")],
+        &[("claro", "#e0e0e0"), ("escuro", "#101010")],
+    )
 }
 
 /// Caixa escura (quad horizontal em z = 1,5) sobre o fundo claro (chão em z = 0).
@@ -322,11 +326,17 @@ fn determinismo_tres_execucoes_mesmo_hash() {
 fn corte_de_cena_zera_o_historico() {
     let _gpu = GPU_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(mut graph) = graph_or_skip() else { return };
+    // DDGI acumula sondas por fatia em quadro a quadro e não zera o atlas inteiro no corte; aqui só
+    // se compara o reset do TAA.
+    graph.set_gi_override(Some(false));
     let camera = camera_at(Vec3::new(0.0, -7.0, 6.0), Vec3::new(0.0, 0.0, 0.0));
     // A exposição fica manual (EV 0): o grafo novo da referência não tem o histórico de adaptação
-    // automática (F2.6b) do grafo já aquecido, e aqui só se compara o reset do TAA.
+    // automática (F2.6b) do grafo já aquecido, e aqui só se compara o reset do TAA. Nuvens vivas (W49)
+    // também avançam a cada quadro, então ficam desligadas para comparar apenas o histórico do TAA.
     let mut settings = settings(true);
     settings.atmosphere.exposure.auto = false;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.clouds.cirrus = 0.0;
     let first_scene = diamond_scene();
     // Oito frames da cena A: o próximo jitter (sample_index(8) = 1) é o do primeiro frame de um grafo novo.
     for _ in 0..8 {
@@ -335,6 +345,7 @@ fn corte_de_cena_zera_o_historico() {
     let cut = box_over_ground(0.0);
     let after_cut = graph.run_frame(&cut, &camera, &settings).expect("frame após corte");
     let mut fresh = graph_or_skip().expect("segunda GPU");
+    fresh.set_gi_override(Some(false));
     let reference = fresh.run_frame(&cut, &camera, &settings).expect("primeiro frame de um grafo novo");
     assert_eq!(hash_of(&after_cut.pixels), hash_of(&reference.pixels), "o corte não zerou o histórico");
 }
@@ -363,6 +374,9 @@ fn still_acumula_dezesseis_amostras_e_e_deterministico() {
 fn draft_nao_liga_taa() {
     let _gpu = GPU_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(mut graph) = graph_or_skip() else { return };
+    // DDGI acumula sondas por fatia em quadro a quadro e não zera o atlas inteiro no corte; aqui só
+    // se compara o reset do TAA.
+    graph.set_gi_override(Some(false));
     let camera = camera_at(Vec3::new(0.0, -7.0, 6.0), Vec3::new(0.0, 0.0, 0.0));
     let mut draft = settings(true);
     draft.quality.preview = render_core::settings::PreviewQuality::Draft;

@@ -32,6 +32,13 @@ describe('crítico: projeto de portas', () => {
     expect(portas.find((p) => p.regraId === 'porta.dobradica')!.sugestaoEstruturada!.acao).toBe('inverter_dobradica');
   });
 
+  it('mensagens e sugestões de porta não trazem ids internos (só o campo estruturado)', () => {
+    for (const p of portas) {
+      const ids = [...p.elementoIds, ...(p.sugestaoEstruturada?.elementoId ? [p.sugestaoEstruturada.elementoId] : [])];
+      for (const id of ids) expect(`${p.mensagem} ${p.sugestao}`, `${p.regraId} ${id}`).not.toContain(id);
+    }
+  });
+
   it('nenhum texto cita norma, código ou lei', () => {
     for (const p of r.problemas) expect(`${p.mensagem} ${p.sugestao}`).not.toMatch(/\b(norma|nbr|lei|código|artigo)\b/i);
   });
@@ -45,6 +52,8 @@ describe('crítico: racionalidade da planta', () => {
     const regras = new Set(ruim.problemas.map((p) => p.regraId));
     for (const id of ESPERADO_RACIONAL) expect(regras.has(id), id).toBe(true);
     expect(ruim.problemas.filter((p) => p.regraId === 'rac.dentes').map((p) => p.medido).sort()).toEqual([0.07, 0.07, 0.08, 0.12, 0.12]);
+    expect(ruim.problemas.filter((p) => p.regraId === 'dim.area_excessiva')).toHaveLength(2);
+    expect(boa.problemas.some((p) => p.regraId === 'dim.area_excessiva')).toBe(false);
     expect(ruim.notaGeral).toBeLessThan(boa.notaGeral);
     expect(ruim.problemas.filter((p) => p.regraId === 'rac.apoio_pavimentos').every((p) => p.pavimentoId === 'lv_1')).toBe(true);
   });

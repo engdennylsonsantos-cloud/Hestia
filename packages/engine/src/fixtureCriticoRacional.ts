@@ -47,31 +47,31 @@ export function racionalCritico(): Project {
   const inter: Muro[] = [
     { id: 'V1', a: [6, 0.6], b: [6, 8] },
     { id: 'H1', a: [0, 4.5], b: [6, 4.5] },
-    { id: 'H2', a: [6, 4], b: [10, 4] },
+    { id: 'H2', a: [6, 5.8], b: [10, 5.8] },
   ];
   monta(c, T, 'RT', [...perim, ...inter], [
     ['porta', 'pRua', 'S1', [3.2, 0], 'ot_p90', true],
     ['janela', 'jS1', 'S1', [1, 0]],
     ['porta', 'pCoz', 'H1', [3, 4.5]],
     ['porta', 'pQ', 'V1', [6, 2.5]],
-    ['porta', 'pBan', 'H2', [8, 4]],
+    ['porta', 'pBan', 'H2', [8, 5.8]],
     ['janela', 'jS', 'S2', [8, 0.6]],
     ['janela', 'jO1', 'W', [0, 2]],
     ['janela', 'jO2', 'W', [0, 6.5]],
     ['janela', 'jN1', 'N', [8, 8], 'ot_j120'],
     ['janela', 'jN2', 'N', [3, 8]],
-  ], [['sala', 'Sala', 3, 2], ['coz', 'Cozinha', 3, 6.5], ['q', 'Quarto', 8, 2.3], ['ban', 'Banho', 8, 6]]);
+  ], [['sala', 'Sala', 3, 2], ['coz', 'Cozinha', 3, 6.5], ['q', 'Quarto', 8, 3], ['ban', 'Banho', 8, 7]]);
   monta(c, S, 'RS', [...perim, ...inter], [
     ['porta', 'pSu', 'H1', [3, 4.5]],
     ['janela', 'jS1', 'S1', [1, 0]],
     ['porta', 'pQ2', 'V1', [6, 2.5]],
-    ['porta', 'pBan', 'H2', [8, 4]],
+    ['porta', 'pBan', 'H2', [8, 5.8]],
     ['janela', 'jS', 'S2', [8, 0.6]],
     ['janela', 'jO1', 'W', [0, 2]],
     ['janela', 'jO2', 'W', [0, 6.5]],
     ['janela', 'jN1', 'N', [8, 8], 'ot_j120'],
     ['janela', 'jN2', 'N', [3, 8]],
-  ], [['q1', 'Sala íntima', 3, 2], ['su', 'Suíte', 3, 6.5], ['q2', 'Quarto 2', 8, 2.3], ['ban', 'Banho', 8, 6]]);
+  ], [['q1', 'Sala íntima', 3, 2], ['su', 'Suíte', 3, 6.5], ['q2', 'Quarto 2', 8, 3], ['ban', 'Banho', 8, 7]]);
   return montar(c, 'Casa racional (teste do crítico)');
 }
 

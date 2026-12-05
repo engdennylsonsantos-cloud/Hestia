@@ -1,12 +1,13 @@
 import { boxOf } from '@hestia/geom';
 import type { Ambiente, EscadaResumo, PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
+import { descreveEscada } from '../descritor.ts';
 import { m1, nomeDe, num, problema } from './util.ts';
 
 const escadas = (ctx: { planta: { pavimentos: PavimentoAnalisavel[] } }): Array<{ pav: PavimentoAnalisavel; e: EscadaResumo }> =>
   ctx.planta.pavimentos.flatMap((pav) => pav.escadas.filter((e) => e.tipo === 'escada' && e.nEspelhos > 0 && e.piso > 0).map((e) => ({ pav, e })));
 
 const aplicaEscada = (c: { planta: { pavimentos: PavimentoAnalisavel[] } }): boolean => escadas(c).length > 0;
-const rotulo = (e: EscadaResumo): string => `Escada ${e.id}`;
+const rotulo = (pav: PavimentoAnalisavel, e: EscadaResumo, todos: PavimentoAnalisavel[]): string => { const t = descreveEscada(todos, pav, e); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 export const ESCADA_CONFORTO: Regra = {
   id: 'vert.escada_conforto',
@@ -24,7 +25,7 @@ export const ESCADA_CONFORTO: Regra = {
           nivel: desvio > s.desvioGraveRelacao ? 'grave' : 'importante',
           ambienteIds: [e.ambienteBaseId, e.ambienteTopoId].filter((x): x is string => !!x),
           elementoIds: [e.id],
-          mensagem: `${rotulo(e)}: 2·espelho + piso = ${num(e.relacao, 3)} m (espelho ${num(e.espelho * 100, 1)} cm, piso ${num(e.piso * 100, 1)} cm); a faixa de conforto do perfil é ${num(s.relacaoMin, 2)} a ${num(s.relacaoMax, 2)} m. Degrau ${e.relacao < s.relacaoMin ? 'curto demais para o espelho (íngreme, cansa e provoca tropeço)' : 'longo demais (passo arrastado)'}.`,
+          mensagem: `${rotulo(pav, e, ctx.planta.pavimentos)}: 2·espelho + piso = ${num(e.relacao, 3)} m (espelho ${num(e.espelho * 100, 1)} cm, piso ${num(e.piso * 100, 1)} cm); a faixa de conforto do perfil é ${num(s.relacaoMin, 2)} a ${num(s.relacaoMax, 2)} m. Degrau ${e.relacao < s.relacaoMin ? 'curto demais para o espelho (íngreme, cansa e provoca tropeço)' : 'longo demais (passo arrastado)'}.`,
           sugestao: e.relacao < s.relacaoMin ? 'Aumentar o piso ou reduzir o espelho (mais degraus, mais comprimento de escada).' : 'Reduzir o piso ou aumentar o espelho.',
           medido: e.relacao,
           recomendado: e.relacao < s.relacaoMin ? s.relacaoMin : s.relacaoMax,
@@ -49,7 +50,7 @@ export const ESCADA_ESPELHO: Regra = {
             nivel: e.espelho > s.espelhoMax + s.excessoGraveEspelho ? 'grave' : 'importante',
             elementoIds: [e.id],
             ambienteIds: [e.ambienteBaseId].filter((x): x is string => !!x),
-            mensagem: `${rotulo(e)}: espelho de ${num(e.espelho * 100, 1)} cm, acima dos ${num(s.espelhoMax * 100, 1)} cm do perfil (${e.nEspelhos} espelhos para ${m1(e.alturaTotal)} de desnível).`,
+            mensagem: `${rotulo(pav, e, ctx.planta.pavimentos)}: espelho de ${num(e.espelho * 100, 1)} cm, acima dos ${num(s.espelhoMax * 100, 1)} cm do perfil (${e.nEspelhos} espelhos para ${m1(e.alturaTotal)} de desnível).`,
             sugestao: 'Acrescentar degraus para baixar o espelho, alongando a escada.',
             medido: e.espelho,
             recomendado: s.espelhoMax,
@@ -62,7 +63,7 @@ export const ESCADA_ESPELHO: Regra = {
             nivel: 'observacao',
             elementoIds: [e.id],
             ambienteIds: [e.ambienteBaseId].filter((x): x is string => !!x),
-            mensagem: `${rotulo(e)}: espelho de ${num(e.espelho * 100, 1)} cm, abaixo dos ${num(s.espelhoMin * 100, 1)} cm do perfil: degrau muito baixo é fácil de tropeçar e gasta comprimento à toa.`,
+            mensagem: `${rotulo(pav, e, ctx.planta.pavimentos)}: espelho de ${num(e.espelho * 100, 1)} cm, abaixo dos ${num(s.espelhoMin * 100, 1)} cm do perfil: degrau muito baixo é fácil de tropeçar e gasta comprimento à toa.`,
             sugestao: 'Reduzir o número de degraus.',
             medido: e.espelho,
             recomendado: s.espelhoMin,
@@ -89,7 +90,7 @@ export const ESCADA_PISO: Regra = {
           nivel: e.piso < s.pisoMin - s.faltaGravePiso ? 'grave' : 'importante',
           elementoIds: [e.id],
           ambienteIds: [e.ambienteBaseId].filter((x): x is string => !!x),
-          mensagem: `${rotulo(e)}: piso de ${num(e.piso * 100, 1)} cm, abaixo dos ${num(s.pisoMin * 100, 1)} cm do perfil: o pé não apoia inteiro.`,
+          mensagem: `${rotulo(pav, e, ctx.planta.pavimentos)}: piso de ${num(e.piso * 100, 1)} cm, abaixo dos ${num(s.pisoMin * 100, 1)} cm do perfil: o pé não apoia inteiro.`,
           sugestao: 'Alongar o lance ou usar mais lances/patamar para ganhar piso.',
           medido: e.piso,
           recomendado: s.pisoMin,
@@ -114,7 +115,7 @@ export const ESCADA_LARGURA: Regra = {
           nivel: e.largura < s.larguraGrave ? 'grave' : 'importante',
           elementoIds: [e.id],
           ambienteIds: [e.ambienteBaseId].filter((x): x is string => !!x),
-          mensagem: `${rotulo(e)}: largura de ${m1(e.largura)}, abaixo dos ${m1(s.larguraMin)} do perfil: dois adultos não se cruzam e a mobília não sobe.`,
+          mensagem: `${rotulo(pav, e, ctx.planta.pavimentos)}: largura de ${m1(e.largura)}, abaixo dos ${m1(s.larguraMin)} do perfil: dois adultos não se cruzam e a mobília não sobe.`,
           sugestao: `Alargar o lance em ao menos ${m1(s.larguraMin - e.largura)}.`,
           medido: e.largura,
           recomendado: s.larguraMin,

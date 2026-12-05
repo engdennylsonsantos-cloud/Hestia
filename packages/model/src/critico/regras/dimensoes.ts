@@ -1,6 +1,6 @@
 import type { Ambiente, PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
 import { ehPermanencia } from '../uso.ts';
-import { m1, m2, nomeDe, num, porPavimento, problema, unidadesDoPavimento } from './util.ts';
+import { m1, m2, nomeDe, num, porPavimento, problema, unidadesDoPavimento, vizinhos } from './util.ts';
 
 const chaveMinimo = (a: { uso: string; principal: boolean }): string => (a.uso === 'quarto' && a.principal ? 'quartoPrincipal' : a.uso);
 
@@ -181,4 +181,70 @@ export const HIERARQUIA_AREAS: Regra = {
   },
 };
 
-export const REGRAS_DIMENSOES: Regra[] = [AREA_MINIMA, MENOR_DIMENSAO, PROPORCAO, PE_DIREITO, USO_INDEFINIDO, HIERARQUIA_AREAS];
+const TRANSITORIOS = new Set(['banho', 'lavabo', 'servico', 'despensa', 'closet']);
+const arred2 = (v: number): number => Math.round(v * 100) / 100;
+
+export const AREA_EXCESSIVA: Regra = {
+  id: 'dim.area_excessiva',
+  familia: 'dimensoes',
+  titulo: 'Ambiente com área muito acima do usual para o uso',
+  nivelPadrao: 'observacao',
+  aplica: (c) => c.planta.pavimentos.some((p) => p.ambientes.length > 0),
+  verifica(ctx) {
+    const { transitorio, permanencia, circulacaoFracao, circulacaoMinima } = ctx.perfil.dimensoes.excesso;
+    return porPavimento(ctx, (pav) => {
+      const out: ProblemaCritico[] = [];
+      for (const a of pav.ambientes) {
+        const min = ctx.perfil.dimensoes.minimos[chaveMinimo(a) as keyof typeof ctx.perfil.dimensoes.minimos];
+        const fator = TRANSITORIOS.has(a.uso) ? transitorio : permanencia;
+        const limite = min ? min.area * fator : Infinity;
+        // banho ou lavabo maior que o quarto que ele atende
+        const quarto = TRANSITORIOS.has(a.uso) && (a.uso === 'banho' || a.uso === 'lavabo')
+          ? vizinhos(pav, a.id).flatMap((v) => (v.outro === 'exterior' || v.via === 'escada' ? [] : [pav.ambientes.find((x) => x.id === v.outro)])).filter((x): x is Ambiente => !!x && x.uso === 'quarto' && x.area < a.area).sort((x, y) => x.area - y.area)[0]
+          : undefined;
+        if (min && a.area > limite) {
+          const alvo = arred2(limite);
+          out.push(
+            problema(AREA_EXCESSIVA, pav, {
+              ambienteIds: quarto ? [a.id, quarto.id] : [a.id],
+              medido: a.area,
+              recomendado: alvo,
+              mensagem: `${nomeDe(a)} tem ${m2(a.area)}, ${num(a.area / min.area, 1)} vezes os ${m2(min.area)} recomendados para ${a.uso} no perfil (o perfil estranha acima de ${num(fator, 1)} vezes, ${m2(limite)})${quarto ? `, e é maior que ${nomeDe(quarto)}, que ele atende (${m2(quarto.area)})` : ''}: área desproporcional ao uso.`,
+              sugestao: `Redistribuir: reduzir ${nomeDe(a)} para cerca de ${m2(alvo)} e passar os ${m2(a.area - alvo)} restantes a ambientes de permanência que estão no mínimo, ou subdividir em ambientes com uso próprio.`,
+              sugestaoEstruturada: { acao: 'redistribuir_area', elementoId: a.id, parametros: { excesso: arred2(a.area - alvo), alvo } },
+            }),
+          );
+        } else if (quarto) {
+          out.push(
+            problema(AREA_EXCESSIVA, pav, {
+              ambienteIds: [a.id, quarto.id],
+              medido: a.area,
+              recomendado: quarto.area,
+              mensagem: `${nomeDe(a)} (${m2(a.area)}) é maior que ${nomeDe(quarto)} (${m2(quarto.area)}), o quarto que ele atende: o programa dá mais área ao banho que ao repouso.`,
+              sugestao: `Redistribuir: reduzir ${nomeDe(a)} para menos que ${m2(quarto.area)} e passar a diferença ao quarto.`,
+              sugestaoEstruturada: { acao: 'redistribuir_area', elementoId: a.id, parametros: { excesso: arred2(a.area - quarto.area), alvo: arred2(quarto.area) } },
+            }),
+          );
+        }
+        if (a.zona === 'circulacao' && !a.comum && a.uso !== 'escada') {
+          const lim = Math.max(circulacaoMinima, circulacaoFracao * pav.areaAmbientes);
+          if (a.area > lim) {
+            out.push(
+              problema(AREA_EXCESSIVA, pav, {
+                ambienteIds: [a.id],
+                medido: a.area,
+                recomendado: arred2(lim),
+                mensagem: `${nomeDe(a)} (circulação) tem ${m2(a.area)}, mais que ${m2(lim)} (${num(circulacaoFracao * 100, 0)} % da área do pavimento, no mínimo ${m2(circulacaoMinima)}): área de passagem desproporcional, que não rende uso.`,
+                sugestao: `Redistribuir: reduzir ${nomeDe(a)} para cerca de ${m2(lim)} e ceder a diferença aos ambientes que dão para ele, ou dar a ele um uso (estar, escritório).`,
+                sugestaoEstruturada: { acao: 'redistribuir_area', elementoId: a.id, parametros: { excesso: arred2(a.area - lim), alvo: arred2(lim) } },
+              }),
+            );
+          }
+        }
+      }
+      return out;
+    });
+  },
+};
+
+export const REGRAS_DIMENSOES: Regra[] = [AREA_MINIMA, MENOR_DIMENSAO, PROPORCAO, PE_DIREITO, USO_INDEFINIDO, HIERARQUIA_AREAS, AREA_EXCESSIVA];

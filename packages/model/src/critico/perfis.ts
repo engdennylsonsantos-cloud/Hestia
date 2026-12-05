@@ -29,6 +29,8 @@ export interface PerfilCritico {
     /** Pé-direito mínimo (m) de ambiente de permanência e de ambiente transitório/úmido. */
     peDireitoPermanencia: number;
     peDireitoTransitorio: number;
+    /** Área acima de N vezes o mínimo do uso é desproporcional: banho/lavabo/serviço/despensa/closet (`transitorio`) e demais (`permanencia`); circulação: fração da área do pavimento e piso absoluto (m²). */
+    excesso: { transitorio: number; permanencia: number; circulacaoFracao: number; circulacaoMinima: number };
   };
   luzAr: {
     /** Área de janela ÷ área de piso mínima: permanência e transitório (cozinha, serviço, banho…). */
@@ -145,6 +147,8 @@ export interface PerfilCritico {
     lacunaContinuidade: number;
     /** Parede de cima fora de qualquer eixo inferior por mais que isto (m) fica sem apoio. */
     apoioTolerancia: number;
+    /** Sem leitura de vigas, o trecho sem apoio é observação; acima deste comprimento (m), ou em parede externa, é importante. */
+    apoioTrechoImportante: number;
     /** Módulo de projeto (m); 0 = desligado. */
     modulo: number;
     moduloTolerancia: number;
@@ -177,6 +181,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
     proporcaoGrave: 3,
     peDireitoPermanencia: 2.5,
     peDireitoTransitorio: 2.3,
+    excesso: { transitorio: 2.5, permanencia: 3.5, circulacaoFracao: 0.2, circulacaoMinima: 6 },
   },
   luzAr: { razaoPermanencia: 0.125, razaoTransitorio: 0.0625, fracaoImportante: 0.6, larguraEmprestimo: 1.4, profundidadeMax: 2.5, profundidadeImportante: 3.2 },
   circulacao: {
@@ -231,6 +236,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
     recuosPequenosMax: 2,
     lacunaContinuidade: 0.6,
     apoioTolerancia: 0.1,
+    apoioTrechoImportante: 3,
     modulo: 0,
     moduloTolerancia: 0.01,
   },
@@ -277,6 +283,7 @@ export const PERFIL_COMPACTO: PerfilCritico = {
     proporcaoGrave: 3.2,
     peDireitoPermanencia: 2.4,
     peDireitoTransitorio: 2.2,
+    excesso: { transitorio: 2.5, permanencia: 3, circulacaoFracao: 0.15, circulacaoMinima: 5 },
   },
   luzAr: { razaoPermanencia: 0.1, razaoTransitorio: 0.05, fracaoImportante: 0.6, larguraEmprestimo: 1.2, profundidadeMax: 3, profundidadeImportante: 3.6 },
   circulacao: {
@@ -332,6 +339,7 @@ export const PERFIL_ALTO_PADRAO: PerfilCritico = {
     proporcaoGrave: 2.8,
     peDireitoPermanencia: 2.7,
     peDireitoTransitorio: 2.5,
+    excesso: { transitorio: 3, permanencia: 4, circulacaoFracao: 0.25, circulacaoMinima: 8 },
   },
   luzAr: { razaoPermanencia: 0.15, razaoTransitorio: 0.08, fracaoImportante: 0.6, larguraEmprestimo: 1.6, profundidadeMax: 2.2, profundidadeImportante: 2.8 },
   circulacao: {

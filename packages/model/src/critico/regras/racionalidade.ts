@@ -1,4 +1,5 @@
 import { pointInPolygon, type Vec2 } from '@hestia/geom';
+import { ambientesDaParede, cardinal, descreveParede } from '../descritor.ts';
 import { distanciaAoEixo, eixoDaParede, folgaAoLongo, idsDe, linhasDeEixo, paralelas, type ParedeEixo } from '../geometriaParedes.ts';
 import type { PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
 import { m1, num, porPavimento, problema } from './util.ts';
@@ -59,13 +60,15 @@ export const RAC_DENTES: Regra = {
           if (folgaAoLongo(A, B) > 1) continue;
           const [mover, ref] = A.comprimento <= B.comprimento ? [A, B] : [B, A];
           const desloc = (ref.d - mover.d) * Math.sign(mover.n.x * ref.n.x + mover.n.y * ref.n.y);
+          const dM = descreveParede(pav, mover.parede);
+          const dR = descreveParede(pav, ref.parede);
           out.push(
             problema(RAC_DENTES, pav, {
               elementoIds: [mover.parede.id, ref.parede.id],
               medido: arred(dif),
               recomendado: 0,
-              mensagem: `As paredes ${mover.parede.id} e ${ref.parede.id} são paralelas e ficam ${m1(dif, 3)} fora de alinhamento: nem formam uma linha só, nem a diferença parece intencional (dente).`,
-              sugestao: `Alinhar a parede ${mover.parede.id} com o eixo de ${ref.parede.id} (deslocar ${m1(Math.abs(desloc), 3)}).`,
+              mensagem: `A ${dM} e a ${dR} são paralelas e ficam ${m1(dif, 3)} fora de alinhamento: nem formam uma linha só, nem a diferença parece intencional (dente).`,
+              sugestao: `Alinhar a ${dM} com o eixo da ${dR} (deslocar ${m1(Math.abs(desloc), 3)}).`,
               sugestaoEstruturada: { acao: 'alinhar_parede', elementoId: mover.parede.id, parametros: { referenciaId: ref.parede.id, deslocamento: arred(Math.abs(desloc) * 1000) / 1000, nx: arred(mover.n.x * Math.sign(desloc || 1)), ny: arred(mover.n.y * Math.sign(desloc || 1)) } },
             }),
           );
@@ -102,13 +105,15 @@ export const RAC_CONTINUIDADE: Regra = {
           const meio = { x: tm * A.u.x + A.d * A.n.x, y: tm * A.u.y + A.d * A.n.y };
           const cruzam = todos.some((c) => !paralelas(A, c) && distanciaAoEixo(meio, c.parede) < c.parede.espessura);
           if (cruzam) continue;
+          const dAnt = descreveParede(pav, ant.parede);
+          const dPos = descreveParede(pav, pos.parede);
           out.push(
             problema(RAC_CONTINUIDADE, pav, {
               elementoIds: [ant.parede.id, pos.parede.id],
               medido: arred(lacuna),
               recomendado: 0,
-              mensagem: `As paredes ${ant.parede.id} e ${pos.parede.id} estão na mesma linha e se interrompem por ${m1(lacuna)}: um trecho curto demais para ser passagem (o perfil trata como passagem a partir de ${m1(lacunaContinuidade)}).`,
-              sugestao: `Prolongar a parede ${ant.parede.id} por ${m1(lacuna)} até ${pos.parede.id}, formando uma só linha.`,
+              mensagem: `A ${dAnt} e a ${dPos} estão na mesma linha e se interrompem por ${m1(lacuna)}: um trecho curto demais para ser passagem (o perfil trata como passagem a partir de ${m1(lacunaContinuidade)}).`,
+              sugestao: `Prolongar a ${dAnt} por ${m1(lacuna)} até a ${dPos}, formando uma só linha.`,
               sugestaoEstruturada: { acao: 'prolongar_parede', elementoId: ant.parede.id, parametros: { referenciaId: pos.parede.id, comprimento: arred(lacuna) } },
             }),
           );
@@ -143,10 +148,10 @@ export const RAC_APOIO: Regra = {
   id: 'rac.apoio_pavimentos',
   familia: 'racionalidade',
   titulo: 'Parede de cima sem apoio embaixo',
-  nivelPadrao: 'importante',
+  nivelPadrao: 'observacao',
   aplica: (c) => c.planta.pavimentos.some((p, i) => i > 0 && temParedes(p) && c.planta.pavimentos[i - 1]!.paredes.length >= 3),
   verifica(ctx) {
-    const { apoioTolerancia } = ctx.perfil.racionalidade;
+    const { apoioTolerancia, apoioTrechoImportante } = ctx.perfil.racionalidade;
     const ps = ctx.planta.pavimentos;
     return porPavimento(ctx, (pav) => {
       const abaixo = ps[ps.indexOf(pav) - 1];
@@ -170,13 +175,20 @@ export const RAC_APOIO: Regra = {
         // parede de baixo na mesma linha mas que não cobre o trecho: não há o que deslocar, o trecho precisa de viga
         const desloc = cand ? (Math.abs(cand.d - w.d) < 0.005 ? 0 : cand.d - w.d) : 0;
         const cobre = !!cand && desloc !== 0;
+        const dW = descreveParede(pav, w.parede);
+        const lados = ambientesDaParede(pav, w.parede);
+        const externa = !(lados.esquerda && lados.direita);
+        // sem leitura de vigas, o trecho sem apoio é só um aviso de verificação; passa a importante se for longo ou de fachada
+        const nivel = semComp > apoioTrechoImportante || externa ? 'importante' : 'observacao';
+        const sentido = cardinal({ x: w.n.x * Math.sign(desloc || 1), y: w.n.y * Math.sign(desloc || 1) });
         out.push(
           problema(RAC_APOIO, pav, {
+            nivel,
             elementoIds: [w.parede.id, ...(cand ? [cand.parede.id] : [])],
             medido: arred(semComp),
-            recomendado: 0,
-            mensagem: `A parede ${w.parede.id} de ${pav.nome} tem ${m1(semComp)} (de ${m1(w.comprimento)}) sem parede nem viga a menos de ${m1(apoioTolerancia)} em ${abaixo.nome}: a carga fica sem apoio.`,
-            sugestao: cobre ? `Mover a parede ${w.parede.id} ${m1(Math.abs(desloc), 3)} para cair sobre ${cand.parede.id}, ou prever viga de transição.` : `Levar a parede para cima de uma parede do pavimento de baixo, ou prever viga de transição para os ${m1(semComp)} sem apoio.`,
+            recomendado: externa ? 0 : apoioTrechoImportante,
+            mensagem: `A ${dW} (${pav.nome}) tem ${m1(semComp)} de ${m1(w.comprimento)} sem parede a menos de ${m1(apoioTolerancia)} embaixo, em ${abaixo.nome}${externa ? ', e é parede externa' : ''}: verifique viga de transição (o crítico ainda não lê vigas).`,
+            sugestao: cobre ? `Verifique viga de transição ou mover a ${dW} ${m1(Math.abs(desloc), 3)} para o ${sentido}, para cair sobre a ${descreveParede(abaixo, cand!.parede)} do pavimento de baixo.` : `Verifique viga de transição para os ${m1(semComp)} sem apoio, ou leve a parede para cima de uma parede do pavimento de baixo.`,
             sugestaoEstruturada: cobre ? { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { referenciaId: cand!.parede.id, deslocamento: arred(Math.abs(desloc) * 1000) / 1000, nx: arred(w.n.x * Math.sign(desloc || 1)), ny: arred(w.n.y * Math.sign(desloc || 1)) } } : { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { viga: true, trecho: arred(semComp) } },
           }),
         );
@@ -206,7 +218,7 @@ export const RAC_MODULO: Regra = {
             elementoIds: idsDe(l.paredes),
             medido: arred(Math.abs(dif) * 1000) / 1000,
             recomendado: 0,
-            mensagem: `O eixo das paredes ${idsDe(l.paredes).join(', ')} cai a ${m1(Math.abs(dif), 3)} do módulo de ${m1(modulo)} do perfil.`,
+            mensagem: `O eixo d${l.paredes.length > 1 ? 'as' : 'a'} ${l.paredes.slice(0, 3).map((q) => descreveParede(pav, q.parede)).join(', ')}${l.paredes.length > 3 ? ' e outras' : ''} cai a ${m1(Math.abs(dif), 3)} do módulo de ${m1(modulo)} do perfil.`,
             sugestao: `Deslocar o eixo ${m1(Math.abs(dif), 3)} para a posição modular ${m1(alvo, 3)}.`,
             sugestaoEstruturada: { acao: 'ajustar_ao_modulo', elementoId: l.paredes[0]!.parede.id, parametros: { deslocamento: arred(dif * 1000) / 1000, nx: arred(l.n.x), ny: arred(l.n.y) } },
           }),

@@ -3,6 +3,7 @@ import type { Id } from '../../types.ts';
 import { arestasDoAnel, distanciaAoSegmento, ladosDoRetangulo, penetracao } from '../geometriaMoveis.ts';
 import { folgasDaPorta, relacaoDeSetores, varreduraDaFolha } from '../geometriaPortas.ts';
 import type { AberturaAnalisavel, Ambiente, PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
+import { cardinal, descreveAbertura, descrevePar } from '../descritor.ts';
 import { m1, nomeDe, num, porPavimento, problema } from './util.ts';
 
 const portasDe = (pav: PavimentoAnalisavel): AberturaAnalisavel[] => pav.aberturas.filter((a) => a.tipo === 'porta');
@@ -10,6 +11,8 @@ const comFolha = (a: AberturaAnalisavel): boolean => a.giraPara !== null && !!a.
 const ambDe = (pav: PavimentoAnalisavel, id: Id | undefined): Ambiente | undefined => (id ? pav.ambientes.find((x) => x.id === id) : undefined);
 const ladoAmb = (pav: PavimentoAnalisavel, l: { tipo: string; ambienteId?: Id }): Ambiente | undefined => (l.tipo === 'ambiente' ? ambDe(pav, l.ambienteId) : undefined);
 const arred = (v: number): number => Math.round(v * 100) / 100;
+/** Sentido cardeal de andar `s` metros (sinal) ao longo do eixo da abertura. */
+const rumo = (u: Vec2, s: number): string => cardinal({ x: u.x * Math.sign(s || 1), y: u.y * Math.sign(s || 1) });
 const dot = (a: Vec2, b: Vec2): number => a.x * b.x + a.y * b.y;
 
 /** Setores da porta com o giro ou a dobradiça trocados (para testar a correção antes de sugeri-la). */
@@ -44,7 +47,7 @@ export const PORTA_CANTO: Regra = {
       for (const ab of portasDe(pav)) {
         const f = folgasDaPorta(pav, ab, 0);
         if (!f) continue;
-        const nome = ladoAmb(pav, ab.esquerda) ?? ladoAmb(pav, ab.direita);
+        const desc = descreveAbertura(pav, ab);
         const amb = [ab.esquerda, ab.direita].flatMap((l) => (l.tipo === 'ambiente' && l.ambienteId ? [l.ambienteId] : []));
         const curta = f.a <= f.b ? { lado: 'a' as const, g: f.a } : { lado: 'b' as const, g: f.b };
         if (curta.g < jambaMin) {
@@ -59,8 +62,8 @@ export const PORTA_CANTO: Regra = {
               elementoIds: [ab.id],
               medido: arred(curta.g),
               recomendado: jambaMin,
-              mensagem: `A porta${nome ? ` de ${nomeDe(nome)}` : ''} deixa ${m1(curta.g)} de parede entre o vão e a parede perpendicular (o perfil recomenda ao menos ${m1(jambaMin)}): sem batente, a guarnição e a folha ficam coladas no canto.`,
-              sugestao: cabe ? `Mover a porta ${m1(falta)} para ${curta.lado === 'a' ? 'o lado de b' : 'o lado de a'}, afastando-a do canto.` : Number.isFinite(soma) ? `Reduzir a largura do vão em ${m1(Math.max(0.05, 2 * jambaAlvo - soma))} ou deslocar a porta para outra parede: não há trecho livre nos dois lados.` : `Mover a porta ${m1(falta)} para longe do canto.`,
+              mensagem: `A ${desc} deixa ${m1(curta.g)} de parede entre o vão e a parede perpendicular (o perfil recomenda ao menos ${m1(jambaMin)}): sem batente, a guarnição e a folha ficam coladas no canto.`,
+              sugestao: cabe ? `Mover a ${desc} ${m1(falta)} para o ${rumo(ab.u, sinal)}, afastando-a do canto.` : Number.isFinite(soma) ? `Reduzir a largura do vão em ${m1(Math.max(0.05, 2 * jambaAlvo - soma))} ou deslocar a porta para outra parede: não há trecho livre nos dois lados.` : `Mover a porta ${m1(falta)} para longe do canto.`,
               sugestaoEstruturada: cabe || !Number.isFinite(soma)
                 ? { acao: 'mover_abertura', elementoId: ab.id, parametros: { deslocamento: arred(sinal * falta) } }
                 : { acao: 'reduzir_largura', elementoId: ab.id, parametros: { largura: arred(Math.max(0.6, ab.largura - Math.max(0.05, 2 * jambaAlvo - soma))) } },
@@ -83,8 +86,8 @@ export const PORTA_CANTO: Regra = {
               elementoIds: [ab.id],
               medido: arred(maior),
               recomendado: tocoEstreito,
-              mensagem: `A porta${nome ? ` de ${nomeDe(nome)}` : ''} fica no meio de uma parede curta e deixa trechos de ${m1(f.a)} e ${m1(f.b)} dos lados: nenhum comporta móvel nem painel (o perfil pede ao menos ${m1(tocoEstreito)} de um lado).`,
-              sugestao: `Mover a porta ${m1(desloc)} para ${curta.lado === 'a' ? 'o lado de a' : 'o lado de b'}, até restarem ${m1(jambaAlvo)} de batente, concentrando a parede livre do outro lado.`,
+              mensagem: `A ${desc} fica no meio de uma parede curta e deixa trechos de ${m1(f.a)} e ${m1(f.b)} dos lados: nenhum comporta móvel nem painel (o perfil pede ao menos ${m1(tocoEstreito)} de um lado).`,
+              sugestao: `Mover a ${desc} ${m1(desloc)} para o ${rumo(ab.u, sinal)}, até restarem ${m1(jambaAlvo)} de batente, concentrando a parede livre do outro lado.`,
               sugestaoEstruturada: { acao: 'mover_abertura', elementoId: ab.id, parametros: { deslocamento: arred(sinal * desloc) } },
             }),
           );
@@ -116,6 +119,7 @@ export const PORTA_DOBRADICA: Regra = {
         if (!Number.isFinite(gO) || gO + dobradicaDiferenca >= gH) continue;
         const dif = gH - gO;
         const rec = ladoAmb(pav, ab.giraPara === 'esquerda' ? ab.esquerda : ab.direita);
+        const desc = descreveAbertura(pav, ab);
         out.push(
           problema(PORTA_DOBRADICA, pav, {
             nivel: dif >= dobradicaImportante ? 'importante' : 'observacao',
@@ -123,8 +127,8 @@ export const PORTA_DOBRADICA: Regra = {
             elementoIds: [ab.id],
             medido: Number.isFinite(gH) ? arred(gH) : alcanceParede,
             recomendado: arred(gO),
-            mensagem: `A folha da porta${rec ? ` de ${nomeDe(rec)}` : ''} tem a dobradiça ${Number.isFinite(gH) ? `a ${m1(gH)}` : `longe`} da parede mais próxima de um lado, enquanto a parede do outro lado está a ${m1(gO)}: aberta, a folha fica no meio do ambiente em vez de encostar na parede.`,
-            sugestao: `Inverter a dobradiça para o lado ${ab.dobradica === 'a' ? 'de b' : 'de a'} (a folha passa a encostar na parede a ${m1(gO)}).`,
+            mensagem: `A folha da ${desc} tem a dobradiça ${Number.isFinite(gH) ? `a ${m1(gH)}` : `longe`} da parede mais próxima de um lado, enquanto a parede do outro lado está a ${m1(gO)}: aberta, a folha fica no meio do ambiente em vez de encostar na parede.`,
+            sugestao: `Inverter a dobradiça da ${desc} para o lado ${rumo(ab.u, ab.dobradica === 'a' ? 1 : -1)} (a folha passa a encostar na parede a ${m1(gO)}).`,
             sugestaoEstruturada: { acao: 'inverter_dobradica', elementoId: ab.id, parametros: { dobradica: ab.dobradica === 'a' ? 'b' : 'a' } },
           }),
         );
@@ -163,6 +167,8 @@ export const PORTA_ARCOS: Regra = {
           // correção que resolve o par: tenta trocar a mão e o sentido de cada porta, na ordem
           const tentativas: Array<[AberturaAnalisavel, AberturaAnalisavel, 'mao' | 'sentido']> = [[A, B, 'mao'], [B, A, 'mao'], [A, B, 'sentido'], [B, A, 'sentido']];
           const ok = A.folhas === 1 || B.folhas === 1 ? tentativas.find(([x, y, t]) => x.folhas === 1 && !ocupaSetor(varreduraTrocada(x, t), y.varredura!, arcoToque)) : undefined;
+          const [dA, dB] = descrevePar(pav, A, B);
+          const dOf = (x: AberturaAnalisavel): string => (x === A ? dA : dB);
           const ambs = [...new Set([A.ambienteQueRecebeFolha, B.ambienteQueRecebeFolha].filter((x): x is Id => !!x))];
           const sug = ok
             ? { acao: ok[2] === 'mao' ? 'inverter_dobradica' : 'inverter_sentido', elementoId: ok[0].id, parametros: {} }
@@ -175,13 +181,13 @@ export const PORTA_ARCOS: Regra = {
               medido: bate ? arred(pen) : arred(pen > 0 ? 0 : dist),
               recomendado: arcoToque,
               mensagem: bate
-                ? `Os arcos das portas ${A.id} e ${B.id} se cruzam em ${m1(pen)}: as duas folhas se chocam quando abertas ao mesmo tempo.`
-                : `Os arcos das portas ${A.id} e ${B.id} se tocam (folga ${m1(Math.max(0, dist))}, o perfil recomenda mais de ${m1(arcoToque)}): as folhas abertas se encostam.`,
+                ? `Os arcos da ${dA} e da ${dB} se cruzam em ${m1(pen)}: as duas folhas se chocam quando abertas ao mesmo tempo.`
+                : `Os arcos da ${dA} e da ${dB} se tocam (folga ${m1(Math.max(0, dist))}, o perfil recomenda mais de ${m1(arcoToque)}): as folhas abertas se encostam.`,
               sugestao: ok
                 ? ok[2] === 'mao'
-                  ? `Inverter a dobradiça da porta ${ok[0].id}: o arco deixa de cruzar o da porta ${ok[1].id}.`
-                  : `Inverter o sentido de abertura da porta ${ok[0].id}: o arco deixa de cruzar o da porta ${ok[1].id}.`
-                : `Trocar a porta ${B.id} por porta de correr ou afastar as duas portas.`,
+                  ? `Inverter a dobradiça da ${dOf(ok[0])}: o arco deixa de cruzar o da ${dOf(ok[1])}.`
+                  : `Inverter o sentido de abertura da ${dOf(ok[0])}: o arco deixa de cruzar o da ${dOf(ok[1])}.`
+                : `Trocar a ${dB} por porta de correr ou afastar as duas portas.`,
               sugestaoEstruturada: sug,
             }),
           );
@@ -270,14 +276,15 @@ export const PORTA_ALINHAMENTO: Regra = {
             vistos.add(chave);
             // mover B para o eixo de A: deslocamento ao longo de B.u
             const desloc = -lat * dot(A.u, B.u);
+            const [dA, dB] = descrevePar(pav, A, B);
             out.push(
               problema(PORTA_ALINHAMENTO, pav, {
                 ambienteIds: [amb.id],
                 elementoIds: [A.id, B.id],
                 medido: arred(Math.abs(lat)),
                 recomendado: 0,
-                mensagem: `As portas ${A.id} e ${B.id}, uma de frente para a outra em ${nomeDe(amb)}, têm os eixos deslocados ${m1(Math.abs(lat))}: a diferença é grande demais para parecer alinhamento e pequena demais para parecer intencional.`,
-                sugestao: `Alinhar o eixo da porta ${B.id} com o da ${A.id} (mover ${m1(Math.abs(desloc))}) ou afastá-las mais que ${m1(alinhamentoMax)}.`,
+                mensagem: `A ${dA} e a ${dB}, uma de frente para a outra em ${nomeDe(amb)}, têm os eixos deslocados ${m1(Math.abs(lat))}: a diferença é grande demais para parecer alinhamento e pequena demais para parecer intencional.`,
+                sugestao: `Alinhar o eixo da ${dB} com o da ${dA} (mover ${m1(Math.abs(desloc))} para o ${rumo(B.u, desloc)}) ou afastá-las mais que ${m1(alinhamentoMax)}.`,
                 sugestaoEstruturada: { acao: 'mover_abertura', elementoId: B.id, parametros: { deslocamento: arred(desloc), referenciaId: A.id } },
               }),
             );
@@ -359,7 +366,7 @@ export const PORTA_CABECEIRA: Regra = {
             medido: arred(melhor),
             recomendado: cabeceiraMin,
             mensagem: `${nomeDe(q)} não tem um trecho contínuo de parede livre de ${m1(cabeceiraMin)} para a cabeceira da cama: o maior tem ${m1(melhor)}, cortado pela posição das portas.`,
-            sugestao: sug ? `Mover a porta ${sug.porta.id} ${m1(Math.abs(sug.desloc))} para junto do canto, liberando o trecho contínuo para a cabeceira.` : 'Reposicionar a porta para junto de um canto (ou para outra parede) de modo a liberar um trecho contínuo para a cabeceira.',
+            sugestao: sug ? `Mover a ${descreveAbertura(pav, sug.porta)} ${m1(Math.abs(sug.desloc))} para o ${rumo(sug.porta.u, sug.desloc)}, junto do canto, liberando o trecho contínuo para a cabeceira.` : 'Reposicionar a porta para junto de um canto (ou para outra parede) de modo a liberar um trecho contínuo para a cabeceira.',
             sugestaoEstruturada: sug ? { acao: 'mover_abertura', elementoId: sug.porta.id, parametros: { deslocamento: arred(sug.desloc) } } : { acao: 'reposicionar_abertura', elementoId: t.flatMap((x) => x.portas)[0]?.id ?? q.id },
           }),
         );
@@ -419,7 +426,7 @@ export const PORTA_VISTA_DIRETA: Regra = {
               medido: arred(achado.d),
               recomendado: vistaAlcance,
               mensagem: `Da ${nomeDe(V)}, olhando pela porta aberta de ${nomeDe(P)}, vê-se ${alvoTxt} em linha reta, a ${m1(achado.d)}.`,
-              sugestao: `Deslocar a porta ${m1(Math.abs(desloc))} para ${desloc >= 0 ? 'o lado de b' : 'o lado de a'}, tirando ${alvoTxt} da linha de visão, ou girar a peça / criar um anteparo.`,
+              sugestao: `Deslocar a ${descreveAbertura(pav, ab)} ${m1(Math.abs(desloc))} para o ${rumo(ab.u, desloc)}, tirando ${alvoTxt} da linha de visão, ou girar a peça / criar um anteparo.`,
               sugestaoEstruturada: { acao: 'mover_abertura', elementoId: ab.id, parametros: { deslocamento: arred(desloc) } },
             }),
           );

@@ -1,0 +1,24 @@
+import type { Regra } from '../tipos.ts';
+import { REGRAS_CIRCULACAO } from './circulacao.ts';
+import { REGRAS_DIMENSOES } from './dimensoes.ts';
+import { REGRAS_LUZ_AR } from './luzAr.ts';
+import { REGRAS_MOBILIARIO } from './mobiliario.ts';
+import { REGRAS_PRIVACIDADE } from './privacidade.ts';
+import { REGRAS_VERTICAIS } from './verticais.ts';
+
+export const TODAS_AS_REGRAS: readonly Regra[] = [
+  ...REGRAS_DIMENSOES,
+  ...REGRAS_LUZ_AR,
+  ...REGRAS_PRIVACIDADE,
+  ...REGRAS_CIRCULACAO,
+  ...REGRAS_VERTICAIS,
+  ...REGRAS_MOBILIARIO,
+];
+
+export * from './dimensoes.ts';
+export * from './luzAr.ts';
+export * from './privacidade.ts';
+export * from './circulacao.ts';
+export * from './verticais.ts';
+export * from './mobiliario.ts';
+export { moveisDoAmbiente, vizinhos } from './util.ts';

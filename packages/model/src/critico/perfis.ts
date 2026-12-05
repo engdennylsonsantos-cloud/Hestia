@@ -1,0 +1,272 @@
+import type { UsoAmbiente } from './tipos.ts';
+
+/** Mínimos de um uso: área (m²) e menor dimensão útil (m). */
+export interface MinimoUso {
+  area: number;
+  menorDimensao: number;
+}
+
+/**
+ * Perfil de parâmetros do crítico. Todas as grandezas em unidades SI (m, m², fração, grau não usado).
+ * Os valores são pontos de partida editáveis: cada perfil descreve um padrão de projeto, não uma exigência externa.
+ */
+export interface PerfilCritico {
+  id: string;
+  nome: string;
+  descricao: string;
+  dimensoes: {
+    /** Mínimos por uso; `quartoPrincipal` vale para suíte/quarto principal. */
+    minimos: Partial<Record<UsoAmbiente | 'quartoPrincipal', MinimoUso>>;
+    /** Perda relativa abaixo do mínimo a partir da qual o problema passa de importante a grave. */
+    toleranciaGrave: number;
+    /** Perda relativa até a qual o déficit é só observação (arredondamento de projeto). */
+    toleranciaLeve: number;
+    /** Proporção (lado maior ÷ menor) acima da qual o ambiente de permanência fica ruim; e a de gravidade. */
+    proporcaoMax: number;
+    proporcaoGrave: number;
+    /** Pé-direito mínimo (m) de ambiente de permanência e de ambiente transitório/úmido. */
+    peDireitoPermanencia: number;
+    peDireitoTransitorio: number;
+  };
+  luzAr: {
+    /** Área de janela ÷ área de piso mínima: permanência e transitório (cozinha, serviço, banho…). */
+    razaoPermanencia: number;
+    razaoTransitorio: number;
+    /** Abaixo desta fração do mínimo (ex.: 0,6 = 60 %) o déficit é importante; acima, observação. */
+    fracaoImportante: number;
+    /** Largura mínima (m) de passagem aberta para o ambiente contar iluminação/ventilação por empréstimo. */
+    larguraEmprestimo: number;
+  };
+  circulacao: {
+    /** Fração máxima da área do pavimento ocupada por circulação. */
+    razaoMax: number;
+    /** Excesso sobre o máximo (múltiplo) a partir do qual passa de observação a importante. */
+    excessoImportante: number;
+    /** Largura útil mínima (m) de corredor e a que torna o corredor grave. */
+    corredorMin: number;
+    corredorGrave: number;
+    /** Menor proporção (comprimento ÷ largura) para um ambiente de circulação contar como corredor. */
+    corredorProporcao: number;
+    /** Vão mínimo (m): porta de ambiente comum, de banho/serviço, e entrada principal. */
+    portaInterna: number;
+    portaUmida: number;
+    portaEntrada: number;
+    /** Falta (m) para o recomendado a partir da qual a porta passa de observação a importante. */
+    portaFaltaImportante: number;
+  };
+  escada: {
+    espelhoMax: number;
+    espelhoMin: number;
+    pisoMin: number;
+    /** Faixa de conforto de 2·espelho + piso (m). */
+    relacaoMin: number;
+    relacaoMax: number;
+    /** Desvio (m) fora da faixa/limite a partir do qual passa de importante a grave. */
+    desvioGraveRelacao: number;
+    excessoGraveEspelho: number;
+    faltaGravePiso: number;
+    larguraMin: number;
+    larguraGrave: number;
+  };
+  prumada: {
+    /** Fração mínima da área do ambiente molhado superior que deve cair sobre ambiente molhado do pavimento de baixo. */
+    coberturaMin: number;
+  };
+  /**
+   * Reservado para o próximo lote (regras de mobiliário): folgas de uso e conjuntos mínimos de "mobiliabilidade".
+   * Os valores já fazem parte do perfil para serem editados, mas nenhuma regra os lê ainda.
+   */
+  mobiliario: {
+    folgaLateralCama: number;
+    folgaPeCama: number;
+    folgaFrenteArmario: number;
+    folgaFrenteBancada: number;
+    folgaFrenteLouca: number;
+    folgaLateralLouca: number;
+    recuoCadeira: number;
+    passagemMinima: number;
+    camaCasal: { largura: number; comprimento: number };
+    criadoMudo: { largura: number; profundidade: number };
+    sofa: { largura: number; profundidade: number };
+    distanciaTv: { min: number; max: number };
+    mesa4: { largura: number; profundidade: number };
+    mesa6: { largura: number; profundidade: number };
+  };
+}
+
+const m = (area: number, menorDimensao: number): MinimoUso => ({ area, menorDimensao });
+
+export const PERFIL_PADRAO: PerfilCritico = {
+  id: 'residencial-padrao',
+  nome: 'Residencial — padrão',
+  descricao: 'Casa ou apartamento de padrão médio, com boa prática de conforto e funcionalidade.',
+  dimensoes: {
+    minimos: {
+      quarto: m(9, 2.6),
+      quartoPrincipal: m(12, 3),
+      sala: m(12, 3),
+      jantar: m(8, 2.4),
+      cozinha: m(6, 2),
+      banho: m(3.6, 1.5),
+      lavabo: m(1.6, 1),
+      servico: m(3, 1.4),
+      escritorio: m(6, 2),
+      garagem: m(12, 2.4),
+    },
+    toleranciaGrave: 0.25,
+    toleranciaLeve: 0.05,
+    proporcaoMax: 2.2,
+    proporcaoGrave: 3,
+    peDireitoPermanencia: 2.5,
+    peDireitoTransitorio: 2.3,
+  },
+  luzAr: { razaoPermanencia: 0.125, razaoTransitorio: 0.0625, fracaoImportante: 0.6, larguraEmprestimo: 1.4 },
+  circulacao: {
+    razaoMax: 0.15,
+    excessoImportante: 1.35,
+    corredorMin: 0.9,
+    corredorGrave: 0.75,
+    corredorProporcao: 2.5,
+    portaInterna: 0.8,
+    portaUmida: 0.7,
+    portaEntrada: 0.9,
+    portaFaltaImportante: 0.1,
+  },
+  escada: {
+    espelhoMax: 0.18,
+    espelhoMin: 0.15,
+    pisoMin: 0.27,
+    relacaoMin: 0.62,
+    relacaoMax: 0.65,
+    desvioGraveRelacao: 0.04,
+    excessoGraveEspelho: 0.02,
+    faltaGravePiso: 0.05,
+    larguraMin: 0.9,
+    larguraGrave: 0.75,
+  },
+  prumada: { coberturaMin: 0.5 },
+  mobiliario: {
+    folgaLateralCama: 0.6,
+    folgaPeCama: 0.9,
+    folgaFrenteArmario: 0.8,
+    folgaFrenteBancada: 1,
+    folgaFrenteLouca: 0.6,
+    folgaLateralLouca: 0.2,
+    recuoCadeira: 0.75,
+    passagemMinima: 0.6,
+    camaCasal: { largura: 1.6, comprimento: 2 },
+    criadoMudo: { largura: 0.45, profundidade: 0.4 },
+    sofa: { largura: 2.1, profundidade: 0.9 },
+    distanciaTv: { min: 1.8, max: 3.5 },
+    mesa4: { largura: 1.2, profundidade: 0.8 },
+    mesa6: { largura: 1.6, profundidade: 0.9 },
+  },
+};
+
+export const PERFIL_COMPACTO: PerfilCritico = {
+  ...PERFIL_PADRAO,
+  id: 'residencial-compacto',
+  nome: 'Residencial — compacto',
+  descricao: 'Habitação de área reduzida: mínimos enxutos, mantendo funcionalidade básica.',
+  dimensoes: {
+    minimos: {
+      quarto: m(7.5, 2.3),
+      quartoPrincipal: m(9, 2.6),
+      sala: m(9, 2.6),
+      jantar: m(6, 2.2),
+      cozinha: m(4.5, 1.6),
+      banho: m(2.8, 1.3),
+      lavabo: m(1.2, 0.9),
+      servico: m(2, 1.2),
+      escritorio: m(4.5, 1.8),
+      garagem: m(10, 2.2),
+    },
+    toleranciaGrave: 0.25,
+    toleranciaLeve: 0.05,
+    proporcaoMax: 2.4,
+    proporcaoGrave: 3.2,
+    peDireitoPermanencia: 2.4,
+    peDireitoTransitorio: 2.2,
+  },
+  luzAr: { razaoPermanencia: 0.1, razaoTransitorio: 0.05, fracaoImportante: 0.6, larguraEmprestimo: 1.2 },
+  circulacao: {
+    razaoMax: 0.12,
+    excessoImportante: 1.35,
+    corredorMin: 0.8,
+    corredorGrave: 0.7,
+    corredorProporcao: 2.5,
+    portaInterna: 0.7,
+    portaUmida: 0.6,
+    portaEntrada: 0.8,
+    portaFaltaImportante: 0.1,
+  },
+  escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.19, pisoMin: 0.25, relacaoMin: 0.6, relacaoMax: 0.66, larguraMin: 0.8, larguraGrave: 0.7 },
+  mobiliario: {
+    ...PERFIL_PADRAO.mobiliario,
+    folgaLateralCama: 0.5,
+    folgaPeCama: 0.7,
+    folgaFrenteArmario: 0.7,
+    folgaFrenteBancada: 0.9,
+    camaCasal: { largura: 1.4, comprimento: 1.9 },
+    sofa: { largura: 1.8, profundidade: 0.85 },
+    distanciaTv: { min: 1.5, max: 3 },
+    mesa4: { largura: 0.9, profundidade: 0.9 },
+  },
+};
+
+export const PERFIL_ALTO_PADRAO: PerfilCritico = {
+  ...PERFIL_PADRAO,
+  id: 'residencial-alto-padrao',
+  nome: 'Residencial — alto padrão',
+  descricao: 'Residência de alto padrão: ambientes generosos, circulação confortável, escada amena.',
+  dimensoes: {
+    minimos: {
+      quarto: m(12, 3),
+      quartoPrincipal: m(16, 3.4),
+      sala: m(20, 3.6),
+      jantar: m(12, 3),
+      cozinha: m(10, 2.4),
+      banho: m(5, 1.8),
+      lavabo: m(2.4, 1.2),
+      servico: m(5, 1.8),
+      escritorio: m(9, 2.4),
+      garagem: m(15, 2.7),
+    },
+    toleranciaGrave: 0.25,
+    toleranciaLeve: 0.05,
+    proporcaoMax: 2,
+    proporcaoGrave: 2.8,
+    peDireitoPermanencia: 2.7,
+    peDireitoTransitorio: 2.5,
+  },
+  luzAr: { razaoPermanencia: 0.15, razaoTransitorio: 0.08, fracaoImportante: 0.6, larguraEmprestimo: 1.6 },
+  circulacao: {
+    razaoMax: 0.18,
+    excessoImportante: 1.35,
+    corredorMin: 1.1,
+    corredorGrave: 0.9,
+    corredorProporcao: 2.5,
+    portaInterna: 0.9,
+    portaUmida: 0.8,
+    portaEntrada: 1,
+    portaFaltaImportante: 0.1,
+  },
+  escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.175, pisoMin: 0.28, relacaoMin: 0.62, relacaoMax: 0.64, larguraMin: 1.1, larguraGrave: 0.9 },
+  mobiliario: {
+    ...PERFIL_PADRAO.mobiliario,
+    folgaLateralCama: 0.75,
+    folgaPeCama: 1,
+    folgaFrenteArmario: 0.9,
+    folgaFrenteBancada: 1.2,
+    folgaFrenteLouca: 0.7,
+    camaCasal: { largura: 1.9, comprimento: 2.1 },
+    sofa: { largura: 2.4, profundidade: 1 },
+    distanciaTv: { min: 2.2, max: 4 },
+    mesa4: { largura: 1.4, profundidade: 0.9 },
+    mesa6: { largura: 1.8, profundidade: 1 },
+  },
+};
+
+export const PERFIS_CRITICO: readonly PerfilCritico[] = [PERFIL_PADRAO, PERFIL_COMPACTO, PERFIL_ALTO_PADRAO];
+
+export const perfilPorId = (id: string): PerfilCritico | undefined => PERFIS_CRITICO.find((p) => p.id === id);

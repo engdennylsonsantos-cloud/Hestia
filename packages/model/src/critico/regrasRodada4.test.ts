@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardinal, descreveAbertura, descreveParede, deNome } from './descritor.ts';
 import { amb, ligacao, paredeReta, planta, portaNaParede } from './fabrica.ts';
-import { PERFIL_PADRAO } from './perfis.ts';
+import { PERFIL_ALTO_PADRAO, PERFIL_PADRAO } from './perfis.ts';
 import type { PlantaAnalisavel, Regra } from './tipos.ts';
 import { AREA_EXCESSIVA, PORTA_ALINHAMENTO, PORTA_ARCOS, PORTA_CANTO, PORTA_DOBRADICA, RAC_APOIO, RAC_DENTES } from './regras/index.ts';
 
@@ -95,7 +95,10 @@ describe('rac.apoio_pavimentos: observação por padrão', () => {
 });
 
 describe('dim.area_excessiva', () => {
-  const pav = (ambs: ReturnType<typeof amb>[], con: ReturnType<typeof ligacao>[] = []) => planta([{ ambientes: ambs, conexoes: con }]);
+  // o pavimento precisa ter 3 ambientes de permanência ligados entre si (senão é casa de um cômodo só e nada é desproporcional)
+  const resto = [amb('cz', 'cozinha', [20, 0, 24, 3], 'p0', { nome: 'Cozinha' }), amb('sl', 'sala', [20, 3, 26, 8], 'p0', { nome: 'Sala' }), amb('q2', 'quarto', [26, 3, 30, 7], 'p0', { nome: 'Quarto 2' })];
+  const pav = (ambs: ReturnType<typeof amb>[], con: ReturnType<typeof ligacao>[] = []) =>
+    planta([{ ambientes: [...ambs, ...resto], conexoes: [...con, ligacao(ambs[0]!.id, 'sl'), ligacao('sl', 'cz'), ligacao('sl', 'q2')] }]);
   it('banho de 11 m² (3 vezes o recomendado): observação com redistribuição estruturada', () => {
     const r = roda(AREA_EXCESSIVA, pav([amb('b', 'banho', [0, 0, 4, 2.75], 'p0', { nome: 'Banho' })]));
     expect(r).toHaveLength(1);
@@ -103,16 +106,36 @@ describe('dim.area_excessiva', () => {
     expect(r[0]!.medido).toBeCloseTo(11, 2);
     expect(r[0]!.recomendado).toBeCloseTo(9, 2);
     expect(r[0]!.sugestaoEstruturada).toMatchObject({ acao: 'redistribuir_area', elementoId: 'b', parametros: { excesso: 2, alvo: 9 } });
+    expect(r[0]!.mensagem).toContain('banheiro');
   });
-  it('banho de 8 m² ligado a um quarto de 7,5 m²: maior que o quarto que atende', () => {
-    const r = roda(AREA_EXCESSIVA, pav([amb('b', 'banho', [0, 0, 2, 4], 'p0', { nome: 'Banho' }), amb('q', 'quarto', [2, 0, 5, 2.5], 'p0', { nome: 'Quarto' })], [ligacao('q', 'b')]));
+  it('banho de 8 m² ligado a um quarto de 5,5 m²: maior que o quarto que atende', () => {
+    const r = roda(AREA_EXCESSIVA, pav([amb('b', 'banho', [0, 0, 2, 4], 'p0', { nome: 'Banho' }), amb('q', 'quarto', [2, 0, 4.2, 2.5], 'p0', { nome: 'Quarto' })], [ligacao('q', 'b')]));
     expect(r).toHaveLength(1);
     expect(r[0]!.mensagem).toContain('o quarto que ele atende');
   });
-  it('banho de 4 m² e quarto de 12 m²: nada; hall de 14 m² numa casa de 50 m²: observação', () => {
+  it('margem mínima: 9,07 m² contra 9,00 m², ou banho 8 m² contra quarto de 7,5 m², não são apontados', () => {
+    expect(roda(AREA_EXCESSIVA, pav([amb('b', 'banho', [0, 0, 3.02, 3.005], 'p0', { nome: 'Banho' })]))).toHaveLength(0);
+    expect(roda(AREA_EXCESSIVA, pav([amb('b', 'banho', [0, 0, 2, 4], 'p0', { nome: 'Banho' }), amb('q', 'quarto', [2, 0, 5, 2.5], 'p0', { nome: 'Quarto' })], [ligacao('q', 'b')]))).toHaveLength(0);
+  });
+  it('perfil alto padrão: banho de suíte de 9 m² e escritório de 34 m² são normais', () => {
+    const p = pav([amb('b', 'banho', [0, 0, 3, 3], 'p0', { nome: 'Banho da suíte' }), amb('e', 'escritorio', [0, 3, 8, 7.25], 'p0', { nome: 'Escritório' })], [ligacao('e', 'b')]);
+    expect(PERFIL_ALTO_PADRAO.id).toBe('residencial-alto-padrao');
+    expect(AREA_EXCESSIVA.verifica({ planta: p, perfil: PERFIL_ALTO_PADRAO })).toHaveLength(0);
+  });
+  it('casa de um cômodo só ou com até 2 ambientes de permanência: ignora', () => {
+    const sala = amb('s', 'sala', [0, 0, 10, 8], 'p0', { nome: 'Sala' });
+    expect(roda(AREA_EXCESSIVA, planta([{ ambientes: [sala], conexoes: [] }]))).toHaveLength(0);
+    expect(roda(AREA_EXCESSIVA, planta([{ ambientes: [sala, amb('q', 'quarto', [10, 0, 13, 3], 'p0', { nome: 'Quarto' })], conexoes: [ligacao('s', 'q')] }]))).toHaveLength(0);
+  });
+  it('uso com acento nos textos: serviço e escritório', () => {
+    const r = roda(AREA_EXCESSIVA, pav([amb('l', 'servico', [0, 0, 5, 4], 'p0', { nome: 'Área' })]));
+    expect(r[0]!.mensagem).toContain('serviço');
+    const r2 = roda(AREA_EXCESSIVA, pav([amb('e', 'escritorio', [0, 0, 8, 7], 'p0', { nome: 'Sala de trabalho' })]));
+    expect(r2[0]!.mensagem).toContain('escritório');
+  });
+  it('banho de 4 m² e quarto de 12 m²: nada; hall de 20 m² numa casa de 78 m²: observação', () => {
     expect(roda(AREA_EXCESSIVA, pav([amb('b', 'banho', [0, 0, 2, 2], 'p0', { nome: 'Banho' }), amb('q', 'quarto', [2, 0, 6, 3], 'p0', { nome: 'Quarto' })], [ligacao('q', 'b')]))).toHaveLength(0);
-    const r = roda(AREA_EXCESSIVA, pav([amb('h', 'circulacao', [0, 0, 7, 2], 'p0', { nome: 'Hall' }), amb('s', 'sala', [0, 2, 8, 6], 'p0', { nome: 'Sala' }), amb('q', 'quarto', [8, 0, 12, 4], 'p0', { nome: 'Quarto' })]));
-    expect(r).toHaveLength(1);
-    expect(r[0]!.mensagem).toContain('circulação');
+    const r = roda(AREA_EXCESSIVA, pav([amb('h', 'circulacao', [0, 0, 10, 2], 'p0', { nome: 'Hall' })]));
+    expect(r.filter((x) => x.mensagem.includes('circulação'))).toHaveLength(1);
   });
 });

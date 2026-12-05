@@ -31,12 +31,18 @@ import {
   type ResultadoAnalise,
   type PlantaAnalisavel,
   type Severidade,
+  rotuloUso,
 } from '@hestia/model';
 import { comandosAutomaticos, comandosDeRotulos } from './rotulos.mts';
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const opt = (nome: string, padrao: string): string => args.find((a) => a.startsWith(`--${nome}=`))?.split('=').slice(1).join('=') ?? padrao;
-const perfil = PERFIS_CRITICO.find((p) => p.id === opt('perfil', PERFIL_PADRAO.id)) ?? PERFIL_PADRAO;
+const perfilPedido = opt('perfil', '');
+const acharPerfil = (id: string): typeof PERFIL_PADRAO => PERFIS_CRITICO.find((p) => p.id === id) ?? PERFIL_PADRAO;
+/** O projeto não guarda o padrão construtivo; sem --perfil, o relatório usa o perfil que cada projeto de teste pretende ser. */
+const PERFIL_DO_PROJETO: Record<string, string> = { 'house-premium': 'residencial-alto-padrao' };
+const perfilDe = (alvo: string): typeof PERFIL_PADRAO => acharPerfil(perfilPedido || PERFIL_DO_PROJETO[alvo] || PERFIL_PADRAO.id);
+let perfil = PERFIL_PADRAO;
 const saida = opt('saida', path.join(homedir(), 'hestia-tools', 'critico')).replace(/^~/, homedir());
 const alvos = args.filter((a) => !a.startsWith('--'));
 const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'moveis', 'escadas', 'portas', 'casa-aleatoria', 'casa-racional', 'geradores', 'house-premium', 'casa-disciplinas', 'predio-10'];
@@ -313,7 +319,7 @@ function markdown(nome: string, p: Project, res: ResultadoAnalise, planta: Plant
   L.push('', '| Pavimento | Nota | Graves | Importantes | Observações |', '|---|---|---|---|---|');
   for (const x of res.porPavimento) L.push(`| ${x.nome} | ${x.nota.toFixed(1)} | ${x.grave} | ${x.importante} | ${x.observacao} |`);
   for (const pv of planta.pavimentos.filter((q) => q.ambientes.length > 0)) {
-    L.push('', `## ${pv.nome} (cota ${pv.elevacao.toFixed(2)} m)`, '', 'Ambientes: ' + pv.ambientes.map((a) => `${a.nome} [${a.uso}] ${a.area.toFixed(1)} m²`).join('; '), '');
+    L.push('', `## ${pv.nome} (cota ${pv.elevacao.toFixed(2)} m)`, '', 'Ambientes: ' + pv.ambientes.map((a) => `${a.nome} (${rotuloUso(a.uso)}) ${a.area.toFixed(1)} m²`).join('; '), '');
     const meus = res.problemas.filter((x) => x.pavimentoId === pv.id);
     meus.forEach((x, i) => L.push(`${i + 1}. **${x.nivel}** \`${x.regraId}\` — ${x.mensagem} _Sugestão: ${x.sugestao}_${x.sugestaoEstruturada ? ` · \`sugestaoEstruturada\`: \`${JSON.stringify(x.sugestaoEstruturada)}\`` : ''}`));
     if (meus.length === 0) L.push('Sem problemas apontados.');
@@ -328,6 +334,7 @@ const lista = alvos.length ? alvos : PADRAO;
 const resumo: string[] = [];
 for (const alvo of lista) {
   const { nome, projeto } = carregar(alvo);
+  perfil = perfilDe(alvo);
   const res = analisarProjetoResolvido(projeto, perfil);
   const dir = path.join(saida, nome);
   mkdirSync(dir, { recursive: true });

@@ -7,6 +7,13 @@ export const m2 = (v: number): string => `${num(v, 2)} m²`;
 export const m1 = (v: number, d = 2): string => `${num(v, d)} m`;
 export const pct = (v: number): string => `${num(v * 100, 1)} %`;
 
+/** Nome legível do uso, para os textos ("serviço", "escritório"). */
+export const ROTULO_USO: Record<string, string> = {
+  quarto: 'quarto', sala: 'sala', jantar: 'sala de jantar', cozinha: 'cozinha', banho: 'banheiro', lavabo: 'lavabo', servico: 'serviço',
+  despensa: 'despensa', closet: 'closet', escritorio: 'escritório', circulacao: 'circulação', escada: 'escada', garagem: 'garagem', varanda: 'varanda', outro: 'outro uso',
+};
+export const rotuloUso = (uso: string): string => ROTULO_USO[uso] ?? uso;
+
 export const nomeDe = (a: Ambiente): string => (a.numero ? `${a.nome} (${a.numero})` : a.nome);
 
 export interface CamposProblema {

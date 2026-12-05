@@ -33,4 +33,4 @@ export * from './escadaChegada.ts';
 export * from './mobiliario.ts';
 export * from './portas.ts';
 export * from './racionalidade.ts';
-export { moveisDoAmbiente, vizinhos } from './util.ts';
+export { moveisDoAmbiente, rotuloUso, vizinhos } from './util.ts';

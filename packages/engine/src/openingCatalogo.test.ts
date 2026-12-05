@@ -100,6 +100,7 @@ const familia = (id: string): string => {
       ['ot_pgiro100', 'door_swing'],
       ['ot_pgiro2_120', 'door_double'],
       ['ot_pgiro2_140', 'door_double'],
+      ['ot_pgiro2_140_colonial', 'door_double'],
       ['ot_pgiro2_160', 'door_double'],
       ['ot_pgiro2_180', 'door_double'],
       ['ot_pbalcao120', 'door_double'],
@@ -376,9 +377,9 @@ const areaComum = (a: PartBox, b: PartBox): number =>
   Math.max(0, Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0)) * Math.max(0, Math.min(a.s1, b.s1) - Math.max(a.s0, b.s0));
 
 describe('catálogo completo: padrões do tipo', () => {
-  it('são 205 tipos, cada um na família esperada e sem problema de tipo', () => {
-    expect(DEFAULT_OPENING_TYPES).toHaveLength(205); // 188 sem forma + 17 com forma de vão (catalogoFormas.ts)
-    expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(205);
+  it('são 206 tipos, cada um na família esperada e sem problema de tipo', () => {
+    expect(DEFAULT_OPENING_TYPES).toHaveLength(206); // 189 sem forma + 17 com forma de vão (catalogoFormas.ts)
+    expect(new Set(DEFAULT_OPENING_TYPES.map((t) => t.id)).size).toBe(206);
     for (const t of DEFAULT_OPENING_TYPES) {
       expect(openingFamilyOf(t)?.id, t.id).toBe(familia(t.id));
       expect(openingTypeIssue(t), t.id).toBeNull();
@@ -408,7 +409,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 120_000); // Catálogo completo (205 tipos) é lento por natureza; passa dos 5 s padrão.
+  }, 120_000); // Catálogo completo (206 tipos) é lento por natureza; passa dos 5 s padrão.
 
   it('folha fechada não tem volume comum com batente/caixilho em nenhuma família', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -422,7 +423,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 60_000); // Com o catálogo completo (205 tipos × 4 combinações): ~10 s isolado; sob carga da suíte passa dos 30 s.
+  }, 60_000); // Com o catálogo completo (206 tipos × 4 combinações): ~10 s isolado; sob carga da suíte passa dos 30 s.
 
   it('movimento aberto preserva o tamanho de cada peça e a folha lateral fica no lado side', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -445,7 +446,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 30_000); // Com o catálogo completo (205 tipos) passa dos 5 s padrão sob carga da suíte.
+  }, 30_000); // Com o catálogo completo (206 tipos) passa dos 5 s padrão sob carga da suíte.
 
   it('correr, guilhotina e dobrável continuam no vão; embutir fica na cavidade; seccionada sobe H', () => {
     for (const base of DEFAULT_OPENING_TYPES.map((t) => t.id)) {
@@ -482,7 +483,7 @@ describe('catálogo completo: modelo único', () => {
         }
       }
     }
-  }, 30_000); // Com o catálogo completo (205 tipos) passa dos 5 s padrão sob carga da suíte.
+  }, 30_000); // Com o catálogo completo (206 tipos) passa dos 5 s padrão sob carga da suíte.
 });
 
 // Mesmo motivo do bloco anterior: o catálogo brasileiro passa dos 5 s padrão sob a carga da suíte completa.

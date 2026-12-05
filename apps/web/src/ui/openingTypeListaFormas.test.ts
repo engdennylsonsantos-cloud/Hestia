@@ -44,9 +44,9 @@ describe('lista de tipos: os 17 tipos com forma', () => {
   const janelas = openingOptions(projeto, 'window', 'pt');
   const todas = [...portas, ...janelas];
 
-  it('os 205 tipos do catálogo estão na lista (portas e janelas)', () => {
-    expect(DEFAULT_OPENING_TYPES.length).toBe(205);
-    expect(portas.length + janelas.length).toBe(205);
+  it('os 206 tipos do catálogo estão na lista (portas e janelas)', () => {
+    expect(DEFAULT_OPENING_TYPES.length).toBe(206);
+    expect(portas.length + janelas.length).toBe(206);
   });
 
   it.each(NOVOS)('%s (%s) entra na família %s, com a forma e o nome da forma como atributos', (id, codigo, familia) => {
@@ -64,7 +64,7 @@ describe('lista de tipos: os 17 tipos com forma', () => {
 
   it('os tipos retangulares ficam com shape "rect" e a mesma família de antes', () => {
     const rect = todas.filter((o) => !NOVOS.some(([id]) => id === o.id));
-    expect(rect.length).toBe(188);
+    expect(rect.length).toBe(189);
     for (const o of rect) {
       expect(o.shape).toBe('rect');
       expect(o.family).toBe(openingFamilyOf(projeto.openingTypes[o.id]!, 'pt')?.name ?? t('pt', 'prc_fam_other'));

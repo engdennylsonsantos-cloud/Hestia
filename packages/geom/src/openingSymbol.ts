@@ -18,8 +18,8 @@ export interface OpeningSymbolInput {
   /** Faixa s da parede em que o vão está. */
   sHi: number;
   sLo: number;
-  /** 0 = vão livre: só o recorte e a soleira. Portas: 1 ou 2. Janelas de correr: 1 a 3 folhas. */
-  leaves: 0 | 1 | 2 | 3 | 4;
+  /** 0 = vão livre: só o recorte e a soleira. Portas: 1 ou 2 (camarão: 2, 4 ou 6). Janelas de correr: 1 a 4 folhas. */
+  leaves: 0 | 1 | 2 | 3 | 4 | 6;
   plan: OpeningPlanFamily;
   flipHand: boolean;
   flipFacing: boolean;
@@ -106,12 +106,13 @@ export function openingSymbolPaths(input: OpeningSymbolInput): OpeningSymbolStro
 
 /**
  * Normaliza a entrada antes do desenho. `double` não tem desenho próprio: é o giro (`swing`) com duas folhas, então
- * vira `swing` com `leaves: 2`. O valor `double` continua no tipo só para ler arquivos antigos (`migrate.ts`). Porta
- * tem no máximo duas folhas.
+ * vira `swing` com `leaves: 2`. O valor `double` continua no tipo só para ler arquivos antigos (`migrate.ts`). As demais
+ * portas têm no máximo duas folhas; a camarão (`bifold`) mantém 2, 4 ou 6 para desenhar os pares dobrados.
  */
 function normalize(g: OpeningSymbolInput): OpeningSymbolInput {
   if (g.kind !== 'door') return g;
   if (g.plan === 'double' && g.leaves > 0) return { ...g, plan: 'swing', leaves: 2 };
+  if (g.plan === 'bifold') return g;
   return g.leaves > 2 ? { ...g, leaves: 2 } : g;
 }
 
@@ -175,10 +176,39 @@ function windowSymbol(g: OpeningSymbolInput, line: Line, rel: Rel, hw: number, s
   }
 }
 
+/**
+ * Camarão (`bifold`): um V por par de folhas, com o vértice para o lado de abertura. Os pares ficam lado a lado e cada
+ * painel tem o comprimento de uma folha (vão dividido pelo número de folhas), então 2, 4 e 6 folhas geram 1, 2 e 3
+ * pares com o mesmo desenho, simétrico em relação ao eixo do vão.
+ */
+function bifoldDoor(g: OpeningSymbolInput, line: Line, rel: Rel, hw: number): void {
+  const swing = g.flipFacing ? -1 : 1;
+  const faceS = swing > 0 ? g.sHi : g.sLo;
+  const folhas = Math.max(2, g.leaves);
+  const pares = Math.max(1, Math.floor(folhas / 2));
+  const painel = g.width / folhas;
+  const cell = g.width / pares;
+  // Painel dobrado a 60° do trilho: a projeção horizontal é `painel · cos 60°` e a altura do vértice, `painel · sen 60°`.
+  const passo = painel / 2;
+  const alturaDobra = (painel * Math.sqrt(3)) / 2;
+  for (let k = 0; k < pares; k++) {
+    const tCentro = -hw + (k + 0.5) * cell;
+    const t0 = tCentro - passo;
+    const t1 = tCentro + passo;
+    const apice = rel(tCentro, faceS + swing * alturaDobra);
+    line([rel(t0, faceS), apice], false, 1.3);
+    line([apice, rel(t1, faceS)], false, 1.3);
+  }
+}
+
 function doorSymbol(g: OpeningSymbolInput, line: Line, rel: Rel, hw: number, out: OpeningSymbolStroke[]): void {
   const sMid = (g.sHi + g.sLo) / 2;
   if (g.plan === 'sliding') {
     slidingPanels(g, line, rel, hw, sMid);
+    return;
+  }
+  if (g.plan === 'bifold') {
+    bifoldDoor(g, line, rel, hw);
     return;
   }
   if (g.plan === 'pivot') {

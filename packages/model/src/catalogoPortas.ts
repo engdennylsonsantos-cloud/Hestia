@@ -110,6 +110,11 @@ const CATALOGO_PORTAS_BR_PT: OpeningType[] = [
   giroDupla({ id: 'ot_pgiro2_140', code: 'P-18', name: 'Porta de giro 2 folhas 140 x 210', width: 1.4, leaves: 2, plan: 'double' }),
   giroDupla({ id: 'ot_pgiro2_160', code: 'P-19', name: 'Porta de giro 2 folhas 160 x 210', width: 1.6, leaves: 2, plan: 'double' }),
   giroDupla({ id: 'ot_pgiro2_180', code: 'P-20', name: 'Porta de giro 2 folhas 180 x 210', width: 1.8, leaves: 2, plan: 'double' }),
+  // Giro colonial: folha de vidro dividida pela grade do caixilho (2 colunas × 4 linhas), em batente de madeira.
+  giroDupla(
+    { id: 'ot_pgiro2_140_colonial', code: 'P-100', name: 'Porta de giro 2 folhas 140 x 210 colonial', width: 1.4, leaves: 2, plan: 'double' },
+    { leafStyle: 'glass', grid: { cols: 2, rows: 4 } },
+  ),
   // Porta-balcão: duas folhas com veneziana e vidro (vidro na metade de cima, `glassRatio`). Só há duas folhas na família.
   giroDupla(
     { id: 'ot_pbalcao120', code: 'P-21', name: 'Porta-balcão 2 folhas 120 x 210', width: 1.2, leaves: 2, plan: 'double' },

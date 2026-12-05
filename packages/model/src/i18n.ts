@@ -1435,6 +1435,7 @@ const OPENING_NAME_BLOCKS: ReadonlyArray<readonly [string, string, string, strin
   ["madeira", "Wood", "madera", "Holz", "bois", "legno", "drewno"],
   ["alumínio", "Aluminum", "aluminio", "Aluminium", "aluminium", "alluminio", "aluminium"],
   ["minimalista", "Minimalist", "minimalista", "minimalistisch", "minimaliste", "minimalista", "minimalistyczne"],
+  ["colonial", "Colonial", "colonial", "Kolonial", "coloniale", "coloniale", "kolonialne"],
   ["prairie", "Prairie", "pradera", "Prärie", "prairie", "prateria", "preria"],
   ["pivotante", "Pivot", "pivotante", "drehbar", "pivotant", "pivotante", "obrotowe"],
   ["Janelão", "Large Window", "Ventanal", "Großfenster", "Grande fenêtre", "Finestrone", "Okno wielkoformatowe"],

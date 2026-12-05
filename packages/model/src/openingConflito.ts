@@ -50,7 +50,7 @@ interface Moldura {
   n: Vec2;
 }
 
-interface Setor {
+export interface Setor {
   centro: Vec2;
   /** Ângulo da folha fechada (rad). */
   inicio: number;
@@ -59,13 +59,13 @@ interface Setor {
   raio: number;
 }
 
-interface Faixa {
+export interface Faixa {
   t0: number;
   t1: number;
   poligono: Vec2[];
 }
 
-interface Movimento {
+export interface Movimento {
   tipo: 'giro' | 'correr' | 'nenhum';
   setores: Setor[];
   faixas: Faixa[];
@@ -341,7 +341,7 @@ function setorDaFolha(m: Moldura, hingeT: number, latchT: number, lado: 1 | -1, 
 }
 
 /** Região ocupada pela esquadria quando aberta, na planta do nível. */
-function movimentoDaEsquadria(p: Project, o: Opening, t: OpeningType): Movimento {
+export function movimentoDaEsquadria(p: Project, o: Opening, t: OpeningType): Movimento {
   const vaio = openingSpanOf(t).width;
   const raio = larguraDaFolha(t, vaio);
   const meio = vaio / 2;
@@ -393,9 +393,23 @@ function movimentoDaEsquadria(p: Project, o: Opening, t: OpeningType): Movimento
 
   if (plano === 'bifold') {
     const setores: Setor[] = [];
-    if (t.leaves >= 4) {
+    // Cada par de folhas é uma unidade dobrada: gira até o ângulo de planta em torno da sua dobradiça, com raio igual
+    // à largura de UMA folha. A camarão de 6 folhas tem 3 pares: dois ancorados numa ombreira e um na outra.
+    const pares = Math.max(1, Math.floor(t.leaves / 2));
+    if (pares === 2) {
       setores.push(...setorDaFolha(m, o.offset - meio, o.offset - meio + raio, lado, raio, angulo));
       setores.push(...setorDaFolha(m, o.offset + meio, o.offset + meio - raio, lado, raio, angulo));
+    } else if (pares > 2) {
+      const naEsquerda = Math.ceil(pares / 2);
+      const naDireita = pares - naEsquerda;
+      for (let k = 0; k < naEsquerda; k++) {
+        const hinge = o.offset - meio + k * 2 * raio;
+        setores.push(...setorDaFolha(m, hinge, hinge + raio, lado, raio, angulo));
+      }
+      for (let k = 0; k < naDireita; k++) {
+        const hinge = o.offset + meio - k * 2 * raio;
+        setores.push(...setorDaFolha(m, hinge, hinge - raio, lado, raio, angulo));
+      }
     } else {
       const hinge = o.offset + mao * meio;
       setores.push(...setorDaFolha(m, hinge, hinge - mao * raio, lado, raio, angulo));

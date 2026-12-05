@@ -12,7 +12,7 @@ export type PlanSymbol =
   | 'dblact' | 'pocket' | 'bifold' | 'accordion' | 'garage' | 'hinged' | 'hung' | 'pivotwin' | 'louver';
 
 /** Contagem de folhas de uma abertura. 0 = vão livre (sem folha nem caixilho). As famílias aceitas estão em `opening.ts`. */
-export type OpeningLeaves = 0 | 1 | 2 | 3 | 4;
+export type OpeningLeaves = 0 | 1 | 2 | 3 | 4 | 6;
 
 /** Sistema de assentamento da esquadria (folga por lado, `openingSettingClearance`). */
 export type OpeningSettingSystem = 'grapa' | 'espuma' | 'contramarco';

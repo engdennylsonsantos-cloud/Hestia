@@ -326,10 +326,51 @@ function addFoldChains(c: Ctx, panels: number, chains: Array<1 | -1>, firstLeaf:
   return leaf;
 }
 
-/** Dobrável: 2 painéis em uma cadeia ou 4 em duas cadeias (uma em cada ombreira). */
+/**
+ * Camarão de 6 folhas: três pares, cada um uma cadeia de 2 painéis ancorada no trilho. Os pares ficam lado a lado,
+ * cobrindo a largura útil sem sobreposição; as dobradiças entre folhas são as juntas da cadeia `fold` e o puxador vai
+ * na ponta livre do segundo painel de cada par.
+ */
+function addFoldPairs(c: Ctx, pairs: number, firstLeaf: number): number {
+  buildSimpleFrame(c);
+  const z = leafZ(c);
+  const inner = innerDoorT(c);
+  const panelWidth = (inner.t1 - inner.t0) / (pairs * 2);
+  const dir = c.h as 1 | -1;
+  const sign = (dir * c.side) as 1 | -1;
+  let leaf = firstLeaf;
+  for (let k = 0; k < pairs; k++) {
+    const tAnchor = c.h < 0 ? inner.t1 - k * 2 * panelWidth : inner.t0 + k * 2 * panelWidth;
+    let motion: PartMotion | null = null;
+    for (let i = 0; i < 2; i++) {
+      const a = tAnchor + dir * i * panelWidth;
+      const b = a + dir * panelWidth;
+      motion = { kind: 'fold', tAnchor, dir, s: c.Cd, sign, index: i, panelWidth };
+      addPart(c, `leaf-${leaf}`, 'leaf', 'leaf', box(a, b, c.Cd - c.L / 2, c.Cd + c.L / 2, z.z0, z.z1), motion, leaf);
+      leaf++;
+    }
+    const latchT = tAnchor + dir * 2 * panelWidth;
+    if (motion) addHandle(c, leaf - 1, tAnchor + dir * 1.5 * panelWidth, { s0: c.Cd - c.L / 2, s1: c.Cd + c.L / 2 }, z.z0, z.z1, latchT, motion);
+    c.openings.push({
+      leaf: leaf - 2,
+      kind: 'fold',
+      side: c.side,
+      hingeT: tAnchor,
+      latchT,
+      pivot: { t: tAnchor, s: c.Cd },
+      radius: 2 * panelWidth,
+      z0: z.z0,
+      z1: z.z1,
+    });
+  }
+  addPart(c, 'track-head', 'track', 'metal', box(-c.hw + c.J, c.hw - c.J, c.Cd - c.D / 2, c.Cd + c.D / 2, c.H - c.J - GAP - 0.01, c.H - c.J - GAP));
+  return leaf;
+}
+
+/** Dobrável: 2 painéis em uma cadeia, 4 em duas cadeias (uma em cada ombreira) ou 6 em três pares. */
 function buildBifoldDoor(c: Ctx): void {
-  const panels = c.g.leaves >= 4 ? 4 : 2;
-  if (panels === 4) addFoldChains(c, 4, [1, -1], 0);
+  if (c.g.leaves >= 6) addFoldPairs(c, 3, 0);
+  else if (c.g.leaves >= 4) addFoldChains(c, 4, [1, -1], 0);
   else addFoldChains(c, 2, [c.h], 0);
 }
 

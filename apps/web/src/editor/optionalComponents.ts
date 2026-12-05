@@ -24,6 +24,7 @@ export interface OidnComponentStatus {
   id?: OptionalComponentId;
   supported: boolean;
   installed: boolean;
+  bundled?: boolean;
   busy: boolean;
   version: string | null;
   sizeEstimateMb: number;
@@ -120,6 +121,7 @@ export const DEFAULT_OIDN_STATUS: OidnComponentStatus = {
   id: 'oidn',
   supported: false,
   installed: false,
+  bundled: false,
   busy: false,
   version: null,
   sizeEstimateMb: 48,
@@ -137,6 +139,7 @@ export const DEFAULT_FFMPEG_STATUS: OidnComponentStatus = {
   id: 'ffmpeg',
   supported: false,
   installed: false,
+  bundled: false,
   busy: false,
   version: null,
   sizeEstimateMb: 47,
@@ -177,6 +180,7 @@ export function normalizeOidnStatus(
     id: raw.id ?? base.id,
     supported: Boolean(raw.supported),
     installed: Boolean(raw.installed),
+    bundled: Boolean(raw.bundled),
     busy: Boolean(raw.busy),
     version: typeof raw.version === 'string' ? raw.version : null,
     sizeEstimateMb:

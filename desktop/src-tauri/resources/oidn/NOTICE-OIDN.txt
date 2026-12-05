@@ -1,0 +1,20 @@
+Intel Open Image Denoise (OIDN) 2.3.3 — Third-Party Notice
+============================================================
+
+The desktop distributions of Hestia bundle CPU runtime libraries from:
+
+1. Intel(R) Open Image Denoise (OIDN) v2.3.3
+   Copyright 2009-2024 Intel Corporation
+   Website: https://www.openimagedenoise.org
+   Source: https://github.com/RenderKit/oidn
+   License: Apache License, Version 2.0 (see LICENSE.txt alongside the binaries or http://www.apache.org/licenses/LICENSE-2.0)
+
+2. Intel(R) oneAPI Threading Building Blocks (oneTBB)
+   Copyright 2005-2024 Intel Corporation
+   Website: https://github.com/oneapi-src/oneTBB
+   License: Apache License, Version 2.0
+
+In accordance with Section 4 of the Apache License, Version 2.0, Hestia redistributes the
+unmodified OIDN CPU runtime libraries (`OpenImageDenoise`, `OpenImageDenoise_core`,
+`OpenImageDenoise_device_cpu`) and `tbb12`/`libtbb` solely for noise removal during final
+render capture, preserving original copyright notices and license text.

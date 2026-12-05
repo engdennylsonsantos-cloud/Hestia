@@ -59,7 +59,7 @@ function ComponentCard(props: CardProps): ReactElement {
           ? `${t('comp_oidn_downloading')} (${formatComponentMb(status.downloadedBytes, lang)} / ${formatComponentMb(status.totalBytes, lang)})`
           : `${t('comp_oidn_downloading')} (${formatComponentMb(status.downloadedBytes, lang)})`
     : status.installed
-      ? `${t('comp_oidn_installed')} · v${status.version ?? defaultVersion}`
+      ? `${status.bundled ? t('comp_oidn_bundled') : t('comp_oidn_installed')} · v${status.version ?? defaultVersion}`
       : status.supported
         ? t('comp_oidn_not_installed')
         : t('comp_desktop_only');
@@ -82,7 +82,9 @@ function ComponentCard(props: CardProps): ReactElement {
         {status.busy ? (
           <Botao id={`${domPrefix}-cancel`} icone="close" onClick={onCancel}>{t('comp_btn_cancel')}</Botao>
         ) : status.installed ? (
-          <Botao id={`${domPrefix}-remove`} icone="trash" onClick={onRemove}>{t('comp_btn_remove')}</Botao>
+          status.bundled ? null : (
+            <Botao id={`${domPrefix}-remove`} icone="trash" onClick={onRemove}>{t('comp_btn_remove')}</Botao>
+          )
         ) : (
           <>
             <Botao

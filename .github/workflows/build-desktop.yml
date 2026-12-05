@@ -77,6 +77,73 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      - name: Baixar Intel OIDN 2.3.3 CPU (resources/oidn)
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="desktop/src-tauri/resources/oidn"
+          mkdir -p "$dest"
+          stage="$(mktemp -d)"
+          trap 'rm -rf "$stage"' EXIT
+          case "$PLATFORM" in
+            ubuntu-22.04)
+              url="https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz"
+              sha="3c385230d9e6f63527ba72f2229594dbac5051674219d72e0044b5d0b841796f"
+              curl -fsSL "$url" -o "$stage/oidn.tar.gz"
+              echo "$sha  $stage/oidn.tar.gz" | sha256sum -c -
+              tar -xzf "$stage/oidn.tar.gz" -C "$stage"
+              find "$stage" -type f -o -type l | grep -E '/(libOpenImageDenoise(|_core|_device_cpu)\.so(\..*)?|libtbb[^/]*\.so(\..*)?)$' | while read -r f; do
+                cp -a "$f" "$dest/"
+              done
+              lic="$(find "$stage" -type f -iname 'LICENSE.txt' | head -n 1 || true)"
+              [ -n "$lic" ] && cp "$lic" "$dest/LICENSE.txt"
+              ;;
+            windows-latest)
+              url="https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x64.windows.zip"
+              sha="30e41f6fe648536ef5657b45bccd2b27c6caed6461c832bde4949b0f965be0e0"
+              curl -fsSL "$url" -o "$stage/oidn.zip"
+              echo "$sha  $stage/oidn.zip" | sha256sum -c -
+              unzip -q "$stage/oidn.zip" -d "$stage/ext"
+              find "$stage/ext" -type f \( -iname 'OpenImageDenoise.dll' -o -iname 'OpenImageDenoise_core.dll' -o -iname 'OpenImageDenoise_device_cpu.dll' -o -iname 'tbb12.dll' \) -exec cp {} "$dest/" \;
+              lic="$(find "$stage/ext" -type f -iname 'LICENSE.txt' | head -n 1 || true)"
+              [ -n "$lic" ] && cp "$lic" "$dest/LICENSE.txt"
+              ;;
+            macos-latest)
+              url_arm="https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.arm64.macos.tar.gz"
+              sha_arm="b3c005ed437547fca5460ae43c8631ff46bc4ec4f9d5f219940ef941601a9d81"
+              url_x64="https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.macos.tar.gz"
+              sha_x64="3ed832b24b3d2c7da3e4c59436df56c2566bc83e86b1252a681ee26757d391a6"
+              curl -fsSL "$url_arm" -o "$stage/arm.tar.gz"
+              curl -fsSL "$url_x64" -o "$stage/x64.tar.gz"
+              echo "$sha_arm  $stage/arm.tar.gz" | shasum -a 256 -c -
+              echo "$sha_x64  $stage/x64.tar.gz" | shasum -a 256 -c -
+              mkdir -p "$stage/arm" "$stage/x64"
+              tar -xzf "$stage/arm.tar.gz" -C "$stage/arm"
+              tar -xzf "$stage/x64.tar.gz" -C "$stage/x64"
+              find "$stage/arm" \( -type f -o -type l \) | grep -E '/(libOpenImageDenoise(|_core|_device_cpu)|libtbb)(\.[0-9]+)*\.dylib$' | while IFS= read -r f; do
+                base="$(basename "$f")"
+                if [ -L "$f" ]; then
+                  cp -a "$f" "$dest/$base"
+                else
+                  mate="$(find "$stage/x64" -type f -name "$base" | head -n 1 || true)"
+                  if [ -n "$mate" ]; then
+                    lipo -create -output "$dest/$base" "$f" "$mate"
+                  else
+                    cp "$f" "$dest/$base"
+                  fi
+                fi
+              done
+              lic="$(find "$stage/arm" -type f -iname 'LICENSE.txt' | head -n 1 || true)"
+              [ -n "$lic" ] && cp "$lic" "$dest/LICENSE.txt"
+              ;;
+            *)
+              echo "::error::Plataforma não mapeada para OIDN: $PLATFORM"
+              exit 1
+              ;;
+          esac
+
       - name: Compilar sidecar hestia-renderer (externalBin)
         env:
           PLATFORM: ${{ matrix.platform }}

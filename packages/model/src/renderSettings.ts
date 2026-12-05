@@ -341,8 +341,7 @@ export interface RenderOutputDefaults {
   formats: RenderFormat[];
   samples: RenderSamples;
   /**
-   * Nível da imagem final (0.2.8). Aditivo: ausente = derivado de `samples` na leitura (o antigo padrão 64
-   * sem nível passa a `good`/128). Sempre coerente com `samples` depois de normalizado.
+   * Nível da imagem final (0.2.8). Aditivo: ausente = derivado de `samples` na leitura (64 sem nível é `good`). Sempre coerente com `samples` depois de normalizado.
    */
   level?: RenderOutputLevel;
   /** "Até eu parar" (W35a): sem alvo; ausente = `false` e o `settingsHash` antigo não muda. */
@@ -720,19 +719,17 @@ export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
   lensFlare: 0.15,
   chromaticAberration: 0.12,
 };
-export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 128, level: 'good', alpha: true };
+export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, level: 'good', alpha: true };
 
 /** Níveis da imagem final em ordem crescente: amostras por pixel e tempo-base em Full HD (RX 580, estimativa). */
 export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel, 'custom'>; samples: number; baseSeconds: number }> = [
-  { id: 'draft', samples: 32, baseSeconds: 5 },
-  { id: 'good', samples: 128, baseSeconds: 12 },
-  { id: 'high', samples: 256, baseSeconds: 25 },
-  { id: 'max', samples: 512, baseSeconds: 45 },
+  { id: 'draft', samples: 32, baseSeconds: 12 },
+  { id: 'good', samples: 64, baseSeconds: 25 },
+  { id: 'high', samples: 128, baseSeconds: 40 },
+  { id: 'max', samples: 256, baseSeconds: 75 },
 ];
 /** Nível padrão da captura final. */
 export const RENDER_DEFAULT_OUTPUT_LEVEL: RenderOutputLevel = 'good';
-/** Antigo padrão de amostras (anterior aos níveis): sem nível explícito, vira o nível padrão. */
-export const RENDER_LEGACY_DEFAULT_SAMPLES = 64;
 
 /** Amostras de um nível; `custom` não tem valor próprio (`null`). */
 export function renderLevelSamples(level: RenderOutputLevel): number | null {
@@ -1439,17 +1436,15 @@ function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): Render
 }
 
 /**
- * Amostras da captura na leitura (0.2.8): ausente = padrão (128); inteiro de 0 a 1024 passa; inteiro
- * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024; o antigo padrão 64 sem `level`
- * explícito vira o padrão novo (128); qualquer outra coisa é inválida (aviso + padrão).
+ * Amostras da captura na leitura (0.2.8): ausente = padrão (64); inteiro de 0 a 1024 passa; inteiro
+ * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024 (o antigo padrão 64 já é o nível
+ * "Boa"); qualquer outra coisa é inválida (aviso + padrão).
  */
-function normalizeSamples(raw: unknown, level: unknown, path: string, ctx: NormalizeCtx): number {
+function normalizeSamples(raw: unknown, path: string, ctx: NormalizeCtx): number {
   const padrao = DEFAULT_RENDER_OUTPUT.samples;
   if (raw === undefined) return padrao;
   if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= RENDER_MAX_STILL_SAMPLES) {
     if (raw > RENDER_MAX_OUTPUT_SAMPLES) return RENDER_MAX_OUTPUT_SAMPLES;
-    const nivelExplicito = typeof level === 'string' && (level === 'custom' || RENDER_OUTPUT_LEVELS.some((l) => l.id === level));
-    if (raw === RENDER_LEGACY_DEFAULT_SAMPLES && !nivelExplicito) return padrao;
     return raw;
   }
   markInvalid(ctx, path);
@@ -1463,7 +1458,7 @@ function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderO
     width: pixelOf(s.width, 1920, `${path}.width`, ctx),
     height: pixelOf(s.height, 1080, `${path}.height`, ctx),
     formats: normalizeFormats(s.formats, path, ctx),
-    samples: normalizeSamples(s.samples, s.level, `${path}.samples`, ctx),
+    samples: normalizeSamples(s.samples, `${path}.samples`, ctx),
     alpha: boolOf(s.alpha, true, `${path}.alpha`, ctx),
   };
   // Nível coerente com as amostras já normalizadas (o valor lido de `level` só serve de marca "explícito").

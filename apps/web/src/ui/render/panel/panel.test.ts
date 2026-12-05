@@ -99,7 +99,7 @@ describe('estrutura e fases do painel em abas', () => {
     expect(q).toContain('>sessão<');
     expect(q).toContain('>projeto<');
     const out = html({ ui: { ...DEFAULT_PANEL_UI, activeTab: 'output' } });
-    expect(out).toContain('1920×1080 · 16:9 · Captura · PNG · 128 amostras · 2,1 MP');
+    expect(out).toContain('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
   });
 
   it('Avançado revela TAA, maxFps, alpha e mantém o Básico sem controles mortos', () => {

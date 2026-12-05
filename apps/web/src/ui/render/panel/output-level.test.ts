@@ -29,13 +29,13 @@ describe('0.2.8 — níveis da imagem final no painel Saída', () => {
     const html = markup({});
     expect(html).toContain('role="radiogroup"');
     expect(botao(html, 'draft')).toContain('Rascunho');
-    expect(botao(html, 'draft')).toContain('≈ 5 s');
+    expect(botao(html, 'draft')).toContain('≈ 12 s');
     expect(botao(html, 'good')).toContain('Boa');
-    expect(botao(html, 'good')).toContain('≈ 12 s');
+    expect(botao(html, 'good')).toContain('≈ 25 s');
     expect(botao(html, 'high')).toContain('Alta');
-    expect(botao(html, 'high')).toContain('≈ 25 s');
+    expect(botao(html, 'high')).toContain('≈ 40 s');
     expect(botao(html, 'max')).toContain('Máxima');
-    expect(botao(html, 'max')).toContain('≈ 45 s');
+    expect(botao(html, 'max')).toContain('≈ 75 s');
     expect(botao(html, 'good')).toContain('aria-checked="true"');
     for (const id of ['draft', 'high', 'max']) expect(botao(html, id)).toContain('aria-checked="false"');
     expect(html).not.toContain('data-testid="quality-custom"');
@@ -49,13 +49,13 @@ describe('0.2.8 — níveis da imagem final no painel Saída', () => {
 
   it('o tempo escala com a resolução escolhida', () => {
     const html = markup({ width: 3840, height: 2160 });
-    expect(botao(html, 'draft')).toContain('≈ 20 s');
-    expect(botao(html, 'good')).toContain('≈ 48 s');
-    expect(botao(html, 'max')).toContain('≈ 180 s');
+    expect(botao(html, 'draft')).toContain('≈ 48 s');
+    expect(botao(html, 'good')).toContain('≈ 100 s');
+    expect(botao(html, 'max')).toContain('≈ 300 s');
   });
 
   it('cada nível marca o seu quando as amostras casam', () => {
-    for (const [samples, id] of [[32, 'draft'], [128, 'good'], [256, 'high'], [512, 'max']] as const) {
+    for (const [samples, id] of [[32, 'draft'], [64, 'good'], [128, 'high'], [256, 'max']] as const) {
       expect(botao(markup({ samples, level: undefined }), id)).toContain('aria-checked="true"');
     }
   });

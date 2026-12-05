@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
+use render_core::hash::scene_hash_field;
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
     DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
@@ -336,7 +337,7 @@ impl SceneState {
         if !self.mirror.has_snapshot {
             return None;
         }
-        Some(SceneSnapshot {
+        let mut snapshot = SceneSnapshot {
             contract: meta.contract.clone(),
             project_id: self.mirror.project_id.clone(),
             project_name: self.mirror.project_name.clone(),
@@ -352,7 +353,25 @@ impl SceneState {
             terrain: self.terrain.clone().unwrap_or_default(),
             visibility: self.visibility.clone().unwrap_or_default(),
             overrides: self.overrides.clone(),
-        })
+        };
+        snapshot.scene_hash = Self::content_scene_hash(&mut snapshot);
+        Some(snapshot)
+    }
+
+    /// `sceneHash` de conteúdo (`CONTRATO-CENA §5.3`) do que o espelho tem AGORA (entidades, luzes e terreno).
+    ///
+    /// O host manda um hash fixo (`DV-74`: zeros) e `deltas` nunca o trocam, mas os caches do quadro (cascatas de sombra do
+    /// sol, corte do TAA, sondas de GI, BVH das luzes) são chaveados por ele: mover uma luz ou mudar a altura de uma parede
+    /// não invalidava nenhum, e a imagem ficava com a luz/sombra antigas (só somar ou tirar uma luz aparecia, porque a GI
+    /// olha a contagem). Materiais e texturas ficam de fora: têm caminho próprio (`material_revision` e o `materials_fold`
+    /// do grafo) e arrastar uma cor não pode zerar a GI.
+    fn content_scene_hash(snapshot: &mut SceneSnapshot) -> SceneHash {
+        let materials = std::mem::take(&mut snapshot.materials);
+        let textures = std::mem::take(&mut snapshot.textures);
+        let hash = scene_hash_field(snapshot);
+        snapshot.materials = materials;
+        snapshot.textures = textures;
+        hash
     }
 
     /// Cópia da entidade com os arrays da malha preenchidos a partir do cache por `mesh.hash`.
@@ -616,6 +635,12 @@ impl SceneState {
                 } else {
                     DeltaOp::LightAdd { light: light.clone() }
                 });
+            }
+        }
+        // Luz removida/desligada na planta: sem este laço o `remove` v2 ignorava a luz e ela continuava acesa no render.
+        for id in &removes {
+            if self.mirror.lights.contains_key(id) {
+                ops.push(DeltaOp::LightRemove { id: id.clone() });
             }
         }
         for id in &removes {
@@ -1527,6 +1552,90 @@ mod scene_delta_v2_tests {
         // O que não apareceu no delta continua intacto (o uploader o reusa pelo hash/assinatura).
         assert_eq!(state.mirror().entities.get("e2").expect("e2").transform.0[12], 1.0);
         assert_eq!(state.mirror().materials.get("m2").expect("m2").color, "#000000");
+    }
+
+    fn luz(id: &str, z: f32) -> Value {
+        serde_json::json!({
+            "id": id,
+            "kind": "point",
+            "position": { "x": 1.0, "y": 2.0, "z": z },
+            "color": "#fff5e4",
+            "intensity": 64.0,
+            "unit": "cd"
+        })
+    }
+
+    fn snapshot_com_luz(revision: u64) -> SceneSnapshot {
+        let mut snap = snapshot(revision, vec![entidade("e1", 0.0)], Vec::new());
+        snap.lights = vec![serde_json::from_value(luz("luz:c1", 2.5)).expect("luz")];
+        snap
+    }
+
+    #[test]
+    fn luz_alterada_por_upsert_move_a_luz_existente() {
+        let mut state = SceneState::default();
+        state.apply_snapshot(snapshot_com_luz(1), &BlobSet::new()).expect("snapshot");
+        state
+            .apply_scene_delta_v2(2, vec![luz("luz:c1", 1.8)], Vec::new(), &BlobSet::new())
+            .expect("upsert de luz");
+        assert_eq!(state.mirror().lights.len(), 1);
+        assert_eq!(state.mirror().lights.get("luz:c1").expect("luz").position.z, 1.8);
+        let visao = state.render_snapshot().expect("visão de render");
+        assert_eq!(visao.lights[0].position.z, 1.8);
+    }
+
+    #[test]
+    fn remove_v2_apaga_a_luz_por_id() {
+        // Regressão: `removes` do delta v2 só tratava entidade/material/textura; a luz desligada ou apagada na
+        // planta ficava acesa no render (a contagem de luzes do app caía, a do sidecar não).
+        let mut state = SceneState::default();
+        state.apply_snapshot(snapshot_com_luz(1), &BlobSet::new()).expect("snapshot");
+        let outcome = state
+            .apply_scene_delta_v2(2, Vec::new(), vec!["luz:c1".to_owned()], &BlobSet::new())
+            .expect("remove da luz");
+        assert_eq!(outcome, ApplyOutcome::Applied { revision: 2 });
+        assert!(state.mirror().lights.is_empty(), "a luz removida não pode continuar no espelho");
+        assert!(state.render_snapshot().expect("visão de render").lights.is_empty());
+        assert_eq!(state.dirty_elements().iter().map(String::as_str).collect::<Vec<_>>(), vec!["luz:c1"]);
+    }
+
+    #[test]
+    fn scene_hash_da_visao_de_render_acompanha_o_conteudo_da_cena() {
+        // O host manda um `sceneHash` fixo (DV-74) e os caches do quadro (sombra do sol, TAA, GI) são chaveados por ele:
+        // sem um hash que acompanhe entidades e luzes, mover uma luz ou uma parede não invalidava nenhum deles.
+        let mut state = SceneState::default();
+        state.apply_snapshot(snapshot_com_luz(1), &BlobSet::new()).expect("snapshot");
+        let h1 = state.render_snapshot().expect("visão").scene_hash;
+        assert_eq!(h1, state.render_snapshot().expect("visão").scene_hash, "mesmo conteúdo, mesmo hash");
+
+        state
+            .apply_scene_delta_v2(2, vec![luz("luz:c1", 1.8)], Vec::new(), &BlobSet::new())
+            .expect("mover a luz");
+        let h2 = state.render_snapshot().expect("visão").scene_hash;
+        assert_ne!(h1, h2, "mover a luz muda o hash");
+
+        state
+            .apply_scene_delta_v2(3, vec![upsert(&entidade("e1", 7.0))], Vec::new(), &BlobSet::new())
+            .expect("mover a entidade");
+        let h3 = state.render_snapshot().expect("visão").scene_hash;
+        assert_ne!(h2, h3, "mover a entidade muda o hash");
+
+        state
+            .apply_scene_delta_v2(4, vec![upsert(&entidade("e1", 0.0)), luz("luz:c1", 2.5)], Vec::new(), &BlobSet::new())
+            .expect("voltar ao início");
+        assert_eq!(
+            h1,
+            state.render_snapshot().expect("visão").scene_hash,
+            "o hash é função do conteúdo, não da revisão"
+        );
+
+        // Material e textura ficam fora do hash: têm caminho próprio (`material_revision`/`materials_fold`) e não devem
+        // zerar a GI a cada ajuste de cor.
+        state
+            .update_materials_in_place(vec![material("m9", "#123456")], Vec::new())
+            .expect("material ao vivo");
+        assert_eq!(h1, state.render_snapshot().expect("visão").scene_hash);
+        assert!(h1.is_sha256() && h1.value.len() == 64);
     }
 
     #[test]

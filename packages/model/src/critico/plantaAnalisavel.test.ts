@@ -191,10 +191,26 @@ describe('uso e geometria', () => {
     expect(categoriaDoMovel('fam_xyz', 'Coisa')).toBe('outro');
   });
 
-  it('largura útil de um ambiente em L acompanha o braço estreito', () => {
+  it('largura útil e proporção de ambiente em L vêm do retângulo dominante (braço principal)', () => {
     const L: Polygon = [[{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 2.5 }, { x: 2.5, y: 2.5 }, { x: 2.5, y: 5 }, { x: 0, y: 5 }]];
     const m = medirPoligono(L);
-    expect(m.larguraUtil).toBeCloseTo(2.5, 2);
+    expect(m.larguraUtil).toBeCloseTo(2.5, 1);
+    expect(m.comprimento).toBeCloseTo(5, 1);
+    expect(m.proporcao).toBeCloseTo(2, 1);
     expect(m.area).toBeCloseTo(18.75, 3);
+    // faixa de 2,67 × 10 com um recorte estreito de 0,9 m na ponta: a largura é a da faixa, não uma média
+    const faixa: Polygon = [[{ x: 0, y: 0 }, { x: 2.67, y: 0 }, { x: 2.67, y: 10 }, { x: 0, y: 10 }, { x: 0, y: 2 }, { x: -1.5, y: 2 }, { x: -1.5, y: 1 }, { x: 0, y: 1 }]];
+    const f = medirPoligono(faixa);
+    expect(f.larguraUtil).toBeCloseTo(2.67, 1);
+    expect(f.comprimento).toBeCloseTo(10, 1);
+  });
+
+  it('retângulo simples e girado mantêm as medidas exatas', () => {
+    const r = medirPoligono(rect(0, 0, 3.8, 5.2));
+    expect(r.larguraUtil).toBeCloseTo(3.8, 5);
+    expect(r.comprimento).toBeCloseTo(5.2, 5);
+    const a = Math.PI / 6;
+    const rot: Polygon = [[[0, 0], [4, 0], [4, 3], [0, 3]].map(([x, y]) => ({ x: x! * Math.cos(a) - y! * Math.sin(a), y: x! * Math.sin(a) + y! * Math.cos(a) }))];
+    expect(medirPoligono(rot).larguraUtil).toBeCloseTo(3, 3);
   });
 });

@@ -141,7 +141,7 @@ describe('migração N2 — render antigo vira Localização na abertura', () =>
 
   it('só o render: copia lat/lon e converte o norte de graus para radianos', () => {
     const raw = base();
-    (raw as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: -23.55, longitude: -46.63, trueNorthOffset: 90 } };
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: -23.55, longitude: -46.63, trueNorthOffset: 90 } };
     const p = migrateProject(raw);
     expect(p.localizacao?.latitude).toBe(-23.55);
     expect(p.localizacao?.longitude).toBe(-46.63);
@@ -151,7 +151,7 @@ describe('migração N2 — render antigo vira Localização na abertura', () =>
   it('só a Localização: nada é sobrescrito', () => {
     const raw = base();
     raw.localizacao = { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0.1, latitude: -3.7172, longitude: -38.5434 };
-    (raw as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: 0, longitude: 0, trueNorthOffset: 0 } };
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: 0, longitude: 0, trueNorthOffset: 0 } };
     const p = migrateProject(raw);
     expect(p.localizacao).toEqual(raw.localizacao);
   });
@@ -159,7 +159,7 @@ describe('migração N2 — render antigo vira Localização na abertura', () =>
   it('ambos divergentes: mantém a Localização e registra o aviso de projeto', () => {
     const raw = base();
     raw.localizacao = { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0.1, latitude: -3.7172, longitude: -38.5434 };
-    (raw as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: 10, longitude: 20, trueNorthOffset: 30 } };
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: 10, longitude: 20, trueNorthOffset: 30 } };
     const p = migrateProject(raw);
     expect(p.localizacao).toEqual(raw.localizacao);
     expect(renderIssues(p).map((i) => i.code)).toContain('render-localizacao-unificada');
@@ -167,7 +167,7 @@ describe('migração N2 — render antigo vira Localização na abertura', () =>
 
   it('é idempotente', () => {
     const raw = base();
-    (raw as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: -23.55, longitude: -46.63, trueNorthOffset: 90 } };
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: -23.55, longitude: -46.63, trueNorthOffset: 90 } };
     const uma = unificarLocalizacaoComRender(raw);
     const duas = unificarLocalizacaoComRender(uma);
     expect(duas.localizacao).toEqual(uma.localizacao);

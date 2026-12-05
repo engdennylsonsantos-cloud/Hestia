@@ -74,7 +74,7 @@ export const TAB_ANOTAR: RibbonTab = {
     panel('detalhe', t('Detalhe', 'Detail'), tool('detailLine'), tool('filledRegion'), soon(t('Componente de detalhe', 'Detail Component'), 'component'), tool('revisionCloud', 'large', { label: t('Nuvem de revisão', 'Revision Cloud'), icon: 'revisionCloud' })),
     panel('texto', t('Texto', 'Text'), tool('text'), stack(soonS(t('Verificar ortografia', 'Spelling'), 'soon'), soonS(t('Localizar/substituir', 'Find/Replace'), 'search'))),
     panel('etiqueta', t('Etiqueta', 'Tag'), tool('tag', 'large', { label: t('Etiquetar por categoria', 'Tag by Category') }), act('tagAll'), act('wallTags'), stack(act('tagFamilies', 'small'), act('numberMarks', 'small'))),
-    panel('simbolo', t('Símbolo', 'Symbol'), tool('northArrow', 'large', { label: t('Seta norte', 'North Arrow'), icon: 'northArrow' }), stack(soonS(t('Caminho da escada', 'Stair Path'), 'soon'))),
+    panel('simbolo', t('Símbolo', 'Symbol'), tool('northArrow', 'large', { label: t('Seta norte', 'North Arrow'), icon: 'northArrow' }), stack(tool('defineNorth', 'small', { label: t('Definir norte', 'Define North'), icon: 'northArrow' }), soonS(t('Caminho da escada', 'Stair Path'), 'soon'))),
   ],
 };
 

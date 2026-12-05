@@ -153,6 +153,6 @@ describe('activateView com o Render desligado na versão', () => {
   it('o aviso existe nos sete idiomas e não cai no inglês fora de en', () => {
     const textos = (['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const).map((l) => avisoRenderEmBreve(l));
     expect(new Set(textos).size).toBe(7);
-    expect(textos[0]).toBe('Render em tempo real chega na versão 0.2.8');
+    expect(textos[0]).toBe('Render em tempo real chega na versão 0.2.9');
   });
 });

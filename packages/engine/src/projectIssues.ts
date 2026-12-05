@@ -10,6 +10,8 @@ import {
   unitsOf,
   wallBaseElevation,
   wallMaxHeight,
+  wallTopElevation,
+  wallTopIssue,
   type Id,
   type Project,
   type Slab,
@@ -45,6 +47,7 @@ const label = (e: { id: string; mark: string }): string => (e.mark ? `"${e.mark}
 export function projectIssues(p: Project, lang: Lang = 'pt'): ValidationIssue[] {
   const out = openingOutside(p, lang);
   out.push(...wallTopIssues(p, lang));
+  out.push(...wallTopConstraintIssues(p, lang));
   if (hasPassaLayer(p)) {
     const floors = resolveAllFloors(p);
     const slabs = resolveAllSlabs(p);
@@ -170,6 +173,40 @@ function wallTopIssues(p: Project, lang: Lang): ValidationIssue[] {
       }),
       elementId: a.wall.id,
       ids: [a.wall.id, b.wall.id],
+    });
+  }
+  return out;
+}
+
+/**
+ * Restrição superior incoerente (ficha r17, D2): topo na base ou abaixo, ou nível de topo inexistente. Antes, a
+ * altura recortada para 1 cm escondia os dois casos; o aviso torna o defeito visível em projetos já existentes.
+ */
+function wallTopConstraintIssues(p: Project, lang: Lang): ValidationIssue[] {
+  const out: ValidationIssue[] = [];
+  for (const w of Object.values(p.elements).filter(isWall)) {
+    const issue = wallTopIssue(p, w);
+    if (!issue) continue;
+    if (issue === 'level-missing') {
+      out.push({
+        severity: 'warning',
+        code: 'parede-topo-nivel-ausente',
+        message: t(lang, 'egb_issue_wall_top_level_missing', { wall: label(w), level: w.topLevelId ?? '' }),
+        elementId: w.id,
+        ids: [w.id],
+      });
+      continue;
+    }
+    out.push({
+      severity: 'warning',
+      code: 'parede-topo-na-base',
+      message: t(lang, 'egb_issue_wall_top_below_base', {
+        wall: label(w),
+        base: formatQuantity(unitsOf(p), 'length', wallBaseElevation(p, w)),
+        top: formatQuantity(unitsOf(p), 'length', wallTopElevation(p, w)),
+      }),
+      elementId: w.id,
+      ids: [w.id],
     });
   }
   return out;

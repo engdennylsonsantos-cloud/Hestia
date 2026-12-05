@@ -143,8 +143,8 @@ export interface OpeningFamily {
   /** Símbolo de planta da família. */
   plan: PlanSymbol;
   /**
-   * Contagens de folhas aceitas pela família. Porta: 1 (giro e pivotante), 2 (dupla e correr) ou 0 (vão livre). Janela:
-   * 1 (fixa, basculante e maxim-ar), 2 ou 3 (correr) ou 0 (vão livre).
+   * Contagens de folhas aceitas pela família. Porta: 1 (giro e pivotante), 2 (dupla e correr), 2/4/6 (camarão) ou 0
+   * (vão livre). Janela: 1 (fixa, basculante e maxim-ar), 2, 3 ou 4 (correr) ou 0 (vão livre).
    */
   leaves: readonly OpeningLeaves[];
   /** Nome para a interface. */
@@ -164,7 +164,7 @@ export function openingFamilyList(lang: Lang = 'pt'): readonly OpeningFamily[] {
     { id: 'door_pivot', kind: 'door', plan: 'pivot', leaves: [1], name: t(lang, 'md_of_door_pivot') },
     { id: 'door_dblact', kind: 'door', plan: 'dblact', leaves: [1, 2], name: t(lang, 'md_of_door_dblact') },
     { id: 'door_pocket', kind: 'door', plan: 'pocket', leaves: [1], name: t(lang, 'md_of_door_pocket') },
-    { id: 'door_bifold', kind: 'door', plan: 'bifold', leaves: [2, 4], name: t(lang, 'md_of_door_bifold') },
+    { id: 'door_bifold', kind: 'door', plan: 'bifold', leaves: [2, 4, 6], name: t(lang, 'md_of_door_bifold') },
     { id: 'door_accordion', kind: 'door', plan: 'accordion', leaves: [1], name: t(lang, 'md_of_door_accordion') },
     { id: 'door_garage', kind: 'door', plan: 'garage', leaves: [1], name: t(lang, 'md_of_door_garage') },
     { id: 'door_void', kind: 'door', plan: 'swing', leaves: [0], name: t(lang, 'md_of_door_void') },

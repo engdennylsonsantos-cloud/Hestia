@@ -58,13 +58,17 @@ describe('porta pivotante', () => {
     for (const [fh, ff] of [[false, false], [true, true], [false, true], [true, false]] as const) {
       it(`${t.id} (flipHand=${fh}, flipFacing=${ff}): a folha não varre as ombreiras de −90° a 90° e a folga é de poucos mm`, () => {
         const m = modelo(t.id, fh, ff);
-        const folha = m.parts.find((q) => q.role === 'leaf')!;
+        // Folha de vidro com moldura (cortina) vem em várias peças (montantes, travessas): a varredura vale para cada uma e a folga, para o conjunto.
+        const pecas = m.parts.filter((q) => q.role === 'leaf');
+        const folha = { box: { t0: Math.min(...pecas.map((q) => q.box.t0)), t1: Math.max(...pecas.map((q) => q.box.t1)) } };
         const eixo = m.openings[0]!.pivot;
         const ombreiras = m.parts.filter((q) => q.role === 'jamb');
         expect(ombreiras).toHaveLength(2);
         for (let g = -90; g <= 90; g += 1) {
-          const poly = cantos(folha.box, eixo.t, eixo.s, (g * Math.PI) / 180);
-          for (const j of ombreiras) expect(penetracao(poly, j.box), `${t.id} ${g}°`).toBeLessThanOrEqual(1e-9);
+          for (const q of pecas) {
+            const poly = cantos(q.box, eixo.t, eixo.s, (g * Math.PI) / 180);
+            for (const j of ombreiras) expect(penetracao(poly, j.box), `${t.id} ${g}°`).toBeLessThanOrEqual(1e-9);
+          }
         }
         // Folga entre cada ponta da folha fechada e a face interna da ombreira: entre 3 e 7 mm.
         const faceInterna = [ombreiras.map((j) => j.box.t1).sort((a, b) => a - b)[0]!, ombreiras.map((j) => j.box.t0).sort((a, b) => b - a)[0]!];

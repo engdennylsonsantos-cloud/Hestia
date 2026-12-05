@@ -163,7 +163,7 @@ export function inserirEscadas(store: ProjectStore, op: OpcoesEscadas): EscadasI
     const g = `gm_${k}`;
     cmds.push({
       type: 'addGuardaCorpo',
-      guardaCorpo: makeGuardaCorpo({ id: g, levelId: lv, typeId: 'gct_balaustres', cotaBase: levelElevation(p, lv), altura: 1.1, hospedeiro: { tipo: 'manual', uso: 'varanda', caminho: [{ x: 14, y: 12, dz: 0 }, { x: 22, y: 12, dz: 0 }], fechado: false, ladoDeslocamento: 'esquerdo' } }),
+      guardaCorpo: makeGuardaCorpo({ id: g, levelId: lv, typeId: 'gct_balaustres', cotaBase: 0, altura: 1.1, hospedeiro: { tipo: 'manual', uso: 'varanda', caminho: [{ x: 14, y: 12, dz: 0 }, { x: 22, y: 12, dz: 0 }], fechado: false, ladoDeslocamento: 'esquerdo' } }),
     });
     out.guardas.push(g);
   });

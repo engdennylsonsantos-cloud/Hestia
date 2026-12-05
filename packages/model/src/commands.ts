@@ -487,7 +487,21 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
 }
 
 /** Comandos que podem mudar o comprimento ou a altura de uma parede cortina (§4.9: aparar, estender, altura, nível). */
-const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>(['setWallEnds', 'updateElements', 'setElementLevel', 'upsertLevel', 'deleteLevel']);
+const COMANDOS_DE_GEOMETRIA = new Set<Command['type']>([
+  'setWallEnds',
+  'updateElements',
+  'setElementLevel',
+  'upsertLevel',
+  'deleteLevel',
+  // Telhado, piso e laje (e os tipos deles) mudam o topo de uma cortina anexada: a grade acompanha, as chaves se regravam.
+  'addRoof',
+  'addSlab',
+  'addFloor',
+  'deleteElements',
+  'upsertRoofType',
+  'upsertSlabType',
+  'upsertFloorType',
+]);
 
 /**
  * Aplica um comando ao projeto (único ponto de escrita, docs/01 §5). Depois de um comando que muda L ou H de uma

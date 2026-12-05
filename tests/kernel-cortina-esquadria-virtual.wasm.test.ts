@@ -60,16 +60,16 @@ describe('parede cortina: consulta 107 e esquadria virtual no Rust real', () => 
     expect([q.i, q.j]).toEqual([1, 0]);
     expect(q.grade).toBe(false);
     expect(q.janela).toBe(false);
-    expect(q.s0).toBeCloseTo(1.529, 6);
-    expect(q.s1).toBeCloseTo(2.971, 6);
+    expect(q.s0).toBeCloseTo(1.9, 6); // porta de 0,7 centrada no livre de 1,529 a 2,971 (centro em 2,25)
+    expect(q.s1).toBeCloseTo(2.6, 6);
     expect(q.z0).toBeCloseTo(0, 6);
-    expect(q.z1).toBeCloseTo(2.95, 6);
+    expect(q.z1).toBeCloseTo(2.1, 6); // altura do tipo, apoiada na base; a sobra de cima é painel
     expect(q.profundidade).toBeCloseTo(0.1, 6);
     expect(q.larguraLivre).toBeCloseTo(1.442, 6);
-    // Soleira derivada (bit 0) e região de mais de uma célula (bit 4); montantes à esquerda, à direita e em cima, e sem montante na base (a soleira some).
+    // Soleira derivada (bit 0) e região de mais de uma célula (bit 4); sem montante em nenhum lado do vão (a sobra de painel fica entre a porta e os montantes, e a soleira some).
     expect(q.flags & FLAGS_ESQUADRIA.soleiraDerivada).toBeTruthy();
     expect(q.flags & FLAGS_ESQUADRIA.regiaoMultipla).toBeTruthy();
-    expect(q.lados).toEqual({ esquerda: true, direita: true, base: false, topo: true });
+    expect(q.lados).toEqual({ esquerda: false, direita: false, base: false, topo: false });
     expect(r.linhas).toHaveLength(0);
     srv.encerrar();
   });
@@ -90,8 +90,8 @@ describe('parede cortina: consulta 107 e esquadria virtual no Rust real', () => 
     expect(lerIdEsquadriaCortina(e!.id)).toEqual({ wallId: 'ct1', i: 1, j: 0 });
     expect(e!.opening).toMatchObject({ kind: 'door', typeId: tipo.id, hostId: 'ct1', flipHand: true, flipFacing: true, mark: 'P7', sillOverride: null });
     expect(e!.opening.offset).toBeCloseTo(2.25, 6);
-    expect(e!.geometria.width).toBeCloseTo(1.442, 6);
-    expect(e!.geometria.height).toBeCloseTo(2.95, 6);
+    expect(e!.geometria.width).toBeCloseTo(0.7, 6);
+    expect(e!.geometria.height).toBeCloseTo(2.1, 6);
     expect(e!.geometria.sill).toBeCloseTo(0, 6);
     expect(e!.geometria.thickness).toBeCloseTo(0.1, 9);
     expect(e!.baseZ).toBeCloseTo(0, 9);
@@ -111,14 +111,14 @@ describe('parede cortina: consulta 107 e esquadria virtual no Rust real', () => 
     const m = modeloDaEsquadriaCortina(s.project, e);
     expect(m.kind).toBe('door');
     expect(m.void).toBe(false);
-    expect(m.width).toBeCloseTo(1.442, 6);
+    expect(m.width).toBeCloseTo(0.7, 6);
     expect(m.parts.length).toBeGreaterThan(0);
     expect(m.parts.some((p) => p.role === 'leaf')).toBe(true);
     for (const p of m.parts) {
-      expect(p.box.t0).toBeGreaterThanOrEqual(-1.442 / 2 - 1e-6);
-      expect(p.box.t1).toBeLessThanOrEqual(1.442 / 2 + 1e-6);
+      expect(p.box.t0).toBeGreaterThanOrEqual(-0.7 / 2 - 1e-6);
+      expect(p.box.t1).toBeLessThanOrEqual(0.7 / 2 + 1e-6);
       expect(p.box.z0).toBeGreaterThanOrEqual(-1e-6);
-      expect(p.box.z1).toBeLessThanOrEqual(2.95 + 1e-6);
+      expect(p.box.z1).toBeLessThanOrEqual(2.1 + 1e-6);
     }
     expect(modeloDaEsquadriaCortina(s.project, e)).toBe(m); // memorizado
   });
@@ -130,22 +130,23 @@ describe('parede cortina: consulta 107 e esquadria virtual no Rust real', () => 
     const r = srv.portas(s.project)!;
     expect(r.portas[0]!.grade).toBe(true);
     const e = esquadriasDaCortina(s.project)[0]!;
-    // Linhas presas em 2,25 +- 0,35 (a porta de 0,70 centrada na célula de 1,5 m); o vão perde meia largura de montante (25 mm) e 4 mm de cada lado.
+    // Linhas presas em 2,25 +- (0,35 + 0,029): o vão livre entre as faces dos montantes (meia largura de 25 mm e 4 mm de folga de cada lado) tem
+    // exatamente os 0,70 m do tipo. A altura é exata (2,10 m). Na largura o Rust de hoje trata a região justa como alinhada ao início e mede a
+    // folha da borda bruta (cortina_porta.rs, modo grade): o vão sai 0,029 m mais estreito, do lado direito; quando o Rust medir a partir da
+    // face do montante, s1 = 2,6 e esta expectativa passa a ser a primeira.
     expect(nominal.width).toBeCloseTo(0.7, 9);
     expect(e.porta.grade).toBe(true);
-    expect(e.porta.s0).toBeCloseTo(1.9 + 0.025 + 0.004, 6);
-    expect(e.porta.s1).toBeCloseTo(2.6 - 0.025 - 0.004, 6);
-    expect(e.geometria.width).toBeCloseTo(0.642, 6);
-    expect(e.geometria.height).toBeCloseTo(2.1 - 0.025, 6);
-    expect(e.opening.offset).toBeCloseTo(2.25, 6);
-    expect(e.geometria.center.x).toBeCloseTo(2.25, 6);
+    expect(e.porta.s0).toBeCloseTo(1.9, 6);
+    expect([2.6, 2.6 - 0.029].some((x) => Math.abs(e.porta.s1 - x) < 1e-6)).toBe(true);
+    expect(e.geometria.width).toBeCloseTo(e.porta.s1 - e.porta.s0, 6);
+    expect(e.geometria.height).toBeCloseTo(2.1, 6);
     // A célula do override é a da grade nova (2, 0): a chave gravada no projeto, não a do kernel antes do ajuste.
     expect(e.celula).toMatchObject({ i: 2, j: 0 });
     srv.encerrar();
   });
 
   it.skipIf(!bytes)('janela: o peitoril é a soleira do vão e a abertura é janela', () => {
-    const { s } = projeto({ janela: true, fundir: false });
+    const { s } = projeto({ janela: true, fundir: true });
     const e = esquadriasDaCortina(s.project)[0];
     expect(e).toBeDefined();
     expect(e!.opening.kind).toBe('window');

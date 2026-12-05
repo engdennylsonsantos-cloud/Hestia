@@ -2,7 +2,7 @@ import { openingMuntinPattern, type Opening, type Project } from '@hestia/model'
 import type { WallFrame } from './frame.ts';
 import type { OpeningGeometry } from './types.ts';
 import type { OpeningModel } from './openingModelTypes.ts';
-import { makeCtx, openingCore } from './openingModelContext.ts';
+import { makeCtx, openingCore, type OmitirLados } from './openingModelContext.ts';
 import { buildDoor } from './openingModelDoors.ts';
 import { buildWindow, buildVoid } from './openingModelWindows.ts';
 import { buildCompositionModel, usesComposition } from './openingModelComposition.ts';
@@ -29,15 +29,20 @@ export * from './openingModelTransforms.ts';
  * Modelo único da esquadria. Com forma e operação incompatível (`shapeCompat`, docs/estudo-esquadrias/39) a esquadria sai FIXA
  * dentro do contorno: ver `openingModelFixa.ts`. O resto é o caminho de sempre.
  */
-export function buildOpeningModel(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame): OpeningModel {
-  if (esquadriaIncompativel(p.openingTypes[o.typeId], g)) {
-    return congelar(montar(projetoComTipoFixo(p, o.typeId), o, { ...g, leaves: 1 }, f, false));
-  }
-  return montar(p, o, g, f, true);
+export interface BuildOpeningOptions {
+  /** Lados encostados em montante/travessa da grade: o marco próprio é omitido ali (decisão 0056 §7.6). */
+  omitirLados?: OmitirLados;
 }
 
-function montar(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, composicao: boolean): OpeningModel {
-  const c = makeCtx(p, o, g, f);
+export function buildOpeningModel(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, opts: BuildOpeningOptions = {}): OpeningModel {
+  if (esquadriaIncompativel(p.openingTypes[o.typeId], g)) {
+    return congelar(montar(projetoComTipoFixo(p, o.typeId), o, { ...g, leaves: 1 }, f, false, opts.omitirLados));
+  }
+  return montar(p, o, g, f, true, opts.omitirLados);
+}
+
+function montar(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, composicao: boolean, omitirLados?: OmitirLados): OpeningModel {
+  const c = makeCtx(p, o, g, f, omitirLados);
   if (!c) {
     return {
       kind: o.kind,

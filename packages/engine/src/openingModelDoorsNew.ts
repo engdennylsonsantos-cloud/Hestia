@@ -21,6 +21,7 @@ import {
   type Project,
 } from '@hestia/model';
 import type { WallFrame } from './frame.ts';
+import type { OmitirLados } from './openingModelContext.ts';
 import { revealedCenter } from './openingReveal.ts';
 import type { OpeningGeometry } from './types.ts';
 import type { LeafOpening, OpeningPart, PartBox, PartMaterial, PartMotion, PartProfile, PartRole } from './openingModelTypes.ts';
@@ -57,6 +58,7 @@ interface Ctx {
   handle: OpeningHandle;
   /** Face inferior da folha (m do piso): soleira mais folga inferior (portão: folga antiga). */
   zBottom: number;
+  omitirLados?: OmitirLados;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -107,7 +109,7 @@ function addPart(
   });
 }
 
-function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame): Ctx | null {
+function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, omitirLados?: OmitirLados): Ctx | null {
   const t = openingTypeById(p, o.typeId);
   if (!t) return null;
   const core = coreOf(f);
@@ -147,6 +149,7 @@ function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame): Ctx 
     leafStyle: openingLeafStyle(t),
     handle: openingHandle(t),
     zBottom: t.plan === 'garage' ? PORTAO_FOLGA : openingLeafBottom(t),
+    ...(omitirLados ? { omitirLados } : {}),
     parts: [],
     openings: [],
   };
@@ -156,13 +159,19 @@ function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame): Ctx 
 function buildSimpleFrame(c: Ctx, jambs: Array<1 | -1> = [-1, 1]): void {
   const body = { s0: c.Cd - c.D / 2, s1: c.Cd + c.D / 2 };
   for (const j of jambs) {
+    if (j < 0 ? c.omitirLados?.esquerda : c.omitirLados?.direita) continue;
     addPart(c, `jamb-${j < 0 ? 'left' : 'right'}`, 'jamb', 'frame', box(j * (c.hw - c.J), j * c.hw, body.s0, body.s1, 0, c.H));
   }
-  addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
+  if (!c.omitirLados?.topo) addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
 }
 
 const leafS = (c: Ctx): { s0: number; s1: number } => ({ s0: c.Cd - c.L / 2, s1: c.Cd + c.L / 2 });
-const leafZ = (c: Ctx): { z0: number; z1: number } => ({ z0: c.zBottom, z1: Math.max(c.zBottom, c.H - c.J - GAP) });
+const leafZ = (c: Ctx): { z0: number; z1: number } => ({ z0: c.zBottom, z1: Math.max(c.zBottom, c.H - (c.omitirLados?.topo ? 0 : c.J) - GAP) });
+/** Faixa interna em `t`: o lado com montante da cortina não reserva a ombreira própria (`omitirLados`, ADR §7.6). */
+const innerDoorT = (c: Ctx): { t0: number; t1: number } => ({
+  t0: c.omitirLados?.esquerda ? -c.hw : -c.hw + c.J,
+  t1: c.omitirLados?.direita ? c.hw : c.hw - c.J,
+});
 
 /**
  * Maçaneta presa à folha (mesmo movimento), a `handleInset` do lado do trinco e na `handleHeight` do tipo. Com alavanca
@@ -206,16 +215,16 @@ function addLeaf(
 function buildDoubleAction(c: Ctx): void {
   buildSimpleFrame(c);
   const z = leafZ(c);
-  const half = c.hw - c.J;
+  const inner = innerDoorT(c);
   const n = c.g.leaves >= 2 ? 2 : 1;
   // Vai-e-vem gira nos dois sentidos a partir do plano médio: a folga lateral `L/2 + 0,004` recua o eixo para a
   // espessura não varrer a ombreira (spec E3 §5).
   const folga = c.L / 2 + GAP;
-  const width = n === 1 ? 2 * half - folga : half - folga - 0.002;
+  const width = n === 1 ? inner.t1 - inner.t0 - folga : (inner.t1 - inner.t0) / 2 - folga - 0.002;
   for (let i = 0; i < n; i++) {
     const j = n === 1 ? c.h : i === 0 ? -1 : 1;
-    const hingeT = j * (half - folga);
-    const latchT = hingeT - j * width;
+    const hingeT = j < 0 ? inner.t0 + folga : inner.t1 - folga;
+    const latchT = j < 0 ? hingeT + width : hingeT - width;
     const sign = (c.side * (hingeT < latchT ? 1 : -1)) as 1 | -1;
     const motion: PartMotion = { kind: 'rotate', axis: 'z', t: hingeT, s: c.Cd, sign };
     addLeaf(c, i, hingeT, latchT, z, motion, latchT);
@@ -246,7 +255,8 @@ function buildDoubleAction(c: Ctx): void {
 function buildPocketDoor(c: Ctx): void {
   buildSimpleFrame(c, [-c.h as 1 | -1]);
   const z = leafZ(c);
-  const width = 2 * (c.hw - c.J);
+  const inner = innerDoorT(c);
+  const width = inner.t1 - inner.t0;
   const travel = width;
   const motion: PartMotion = { kind: 'slide', dt: c.h, ds: 0, dz: 0, travel };
   addLeaf(c, 0, -width / 2, width / 2, z, motion, c.h * width, false);
@@ -258,7 +268,7 @@ function buildPocketDoor(c: Ctx): void {
     pocketIn = Math.max(-half, Math.min(pocketIn, c.Cd - c.L / 2 - 0.005));
     pocketOut = Math.min(half, Math.max(pocketOut, c.Cd + c.L / 2 + 0.005));
   }
-  const inicio = c.h * (c.hw - c.J);
+  const inicio = c.h < 0 ? inner.t0 : inner.t1;
   addPart(c, 'pocket', 'pocket', 'frame', box(inicio, inicio + c.h * width, pocketIn, pocketOut, z.z0, z.z1), undefined, undefined, true);
   c.openings.push({
     leaf: 0,
@@ -278,16 +288,17 @@ function buildPocketDoor(c: Ctx): void {
 function addFoldChains(c: Ctx, panels: number, chains: Array<1 | -1>, firstLeaf: number): number {
   buildSimpleFrame(c);
   const z = leafZ(c);
-  const half = c.hw - c.J;
+  const inner = innerDoorT(c);
+  const centro = (inner.t0 + inner.t1) / 2;
   const recuo = c.L / 2 + GAP;
   const perChain = panels / chains.length;
-  // A cadeia recua `L/2 + folga` da ombreira de ancoragem e termina na ombreira oposta (uma cadeia) ou no centro (duas).
-  const comprimento = chains.length === 1 ? 2 * half - recuo : half - recuo;
-  const panelWidth = comprimento / perChain;
   let leaf = firstLeaf;
   for (const anchorSide of chains) {
     // A cadeia recua `L/2 + folga` da face interna do batente: a espessura do painel não varre o batente ao dobrar.
-    const tAnchor = anchorSide * (c.hw - c.J - (c.L / 2 + GAP));
+    const tAnchor = anchorSide < 0 ? inner.t0 + recuo : inner.t1 - recuo;
+    // Termina na ombreira oposta (uma cadeia) ou no centro (duas).
+    const comprimento = chains.length === 1 ? Math.abs((anchorSide < 0 ? inner.t1 : inner.t0) - tAnchor) : Math.abs(centro - tAnchor);
+    const panelWidth = comprimento / perChain;
     const dir = (-anchorSide) as 1 | -1;
     const sign = (dir * c.side) as 1 | -1;
     for (let i = 0; i < perChain; i++) {
@@ -315,10 +326,51 @@ function addFoldChains(c: Ctx, panels: number, chains: Array<1 | -1>, firstLeaf:
   return leaf;
 }
 
-/** Dobrável: 2 painéis em uma cadeia ou 4 em duas cadeias (uma em cada ombreira). */
+/**
+ * Camarão de 6 folhas: três pares, cada um uma cadeia de 2 painéis ancorada no trilho. Os pares ficam lado a lado,
+ * cobrindo a largura útil sem sobreposição; as dobradiças entre folhas são as juntas da cadeia `fold` e o puxador vai
+ * na ponta livre do segundo painel de cada par.
+ */
+function addFoldPairs(c: Ctx, pairs: number, firstLeaf: number): number {
+  buildSimpleFrame(c);
+  const z = leafZ(c);
+  const inner = innerDoorT(c);
+  const panelWidth = (inner.t1 - inner.t0) / (pairs * 2);
+  const dir = c.h as 1 | -1;
+  const sign = (dir * c.side) as 1 | -1;
+  let leaf = firstLeaf;
+  for (let k = 0; k < pairs; k++) {
+    const tAnchor = c.h < 0 ? inner.t1 - k * 2 * panelWidth : inner.t0 + k * 2 * panelWidth;
+    let motion: PartMotion | null = null;
+    for (let i = 0; i < 2; i++) {
+      const a = tAnchor + dir * i * panelWidth;
+      const b = a + dir * panelWidth;
+      motion = { kind: 'fold', tAnchor, dir, s: c.Cd, sign, index: i, panelWidth };
+      addPart(c, `leaf-${leaf}`, 'leaf', 'leaf', box(a, b, c.Cd - c.L / 2, c.Cd + c.L / 2, z.z0, z.z1), motion, leaf);
+      leaf++;
+    }
+    const latchT = tAnchor + dir * 2 * panelWidth;
+    if (motion) addHandle(c, leaf - 1, tAnchor + dir * 1.5 * panelWidth, { s0: c.Cd - c.L / 2, s1: c.Cd + c.L / 2 }, z.z0, z.z1, latchT, motion);
+    c.openings.push({
+      leaf: leaf - 2,
+      kind: 'fold',
+      side: c.side,
+      hingeT: tAnchor,
+      latchT,
+      pivot: { t: tAnchor, s: c.Cd },
+      radius: 2 * panelWidth,
+      z0: z.z0,
+      z1: z.z1,
+    });
+  }
+  addPart(c, 'track-head', 'track', 'metal', box(-c.hw + c.J, c.hw - c.J, c.Cd - c.D / 2, c.Cd + c.D / 2, c.H - c.J - GAP - 0.01, c.H - c.J - GAP));
+  return leaf;
+}
+
+/** Dobrável: 2 painéis em uma cadeia, 4 em duas cadeias (uma em cada ombreira) ou 6 em três pares. */
 function buildBifoldDoor(c: Ctx): void {
-  const panels = c.g.leaves >= 4 ? 4 : 2;
-  if (panels === 4) addFoldChains(c, 4, [1, -1], 0);
+  if (c.g.leaves >= 6) addFoldPairs(c, 3, 0);
+  else if (c.g.leaves >= 4) addFoldChains(c, 4, [1, -1], 0);
   else addFoldChains(c, 2, [c.h], 0);
 }
 
@@ -331,21 +383,22 @@ function buildAccordionDoor(c: Ctx): void {
 function buildGarageDoor(c: Ctx): void {
   buildSimpleFrame(c);
   const z = leafZ(c);
+  const inner = innerDoorT(c);
   const band = (z.z1 - z.z0) / 5;
   const s = leafS(c);
   const motion: PartMotion = { kind: 'slide', dt: 0, ds: 0, dz: 1, travel: c.H };
   for (let i = 0; i < 5; i++) {
     const z0 = z.z0 + i * band;
     const z1 = i === 4 ? z.z1 : z0 + band;
-    addPart(c, `leaf-${i}`, 'leaf', 'leaf', box(-c.hw + c.J, c.hw - c.J, s.s0, s.s1, z0, z1), motion, i);
+    addPart(c, `leaf-${i}`, 'leaf', 'leaf', box(inner.t0, inner.t1, s.s0, s.s1, z0, z1), motion, i);
     const mz = Math.min(0.03, (z1 - z0) * 0.15);
-    const mt = Math.min(0.06, (2 * (c.hw - c.J)) * 0.05);
+    const mt = Math.min(0.06, (inner.t1 - inner.t0) * 0.05);
     addPart(
       c,
       `leaf-${i}-panel`,
       'leafPanel',
       'leaf',
-      box(-c.hw + c.J + mt, c.hw - c.J - mt, s.s0 - 0.006, s.s1 + 0.006, z0 + mz, z1 - mz),
+      box(inner.t0 + mt, inner.t1 - mt, s.s0 - 0.006, s.s1 + 0.006, z0 + mz, z1 - mz),
       motion,
       i,
     );
@@ -384,8 +437,9 @@ export function buildNewDoorParts(
   o: Opening,
   g: OpeningGeometry,
   f: WallFrame,
+  omitirLados?: OmitirLados,
 ): { parts: OpeningPart[]; openings: LeafOpening[] } | null {
-  const c = makeCtx(p, o, g, f);
+  const c = makeCtx(p, o, g, f, omitirLados);
   if (!c) return null;
   switch (c.t.plan) {
     case 'dblact':
@@ -406,8 +460,10 @@ export function buildNewDoorParts(
     default:
       return null;
   }
-  // Soleira da família (tabela): peça fixa entre as ombreiras; o portão não tem.
-  const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
-  if (sill) c.parts.push(sill);
+  // Soleira da família (tabela): peça fixa entre as ombreiras; o portão não tem e o lado base omitido não a desenha.
+  if (!c.omitirLados?.base) {
+    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
+    if (sill) c.parts.push(sill);
+  }
   return { parts: c.parts, openings: c.openings };
 }

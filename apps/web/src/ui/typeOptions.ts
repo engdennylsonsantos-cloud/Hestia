@@ -1,6 +1,7 @@
 import {
   beamTypeMap,
   columnTypeMap,
+  ehEsquadriaDeCortina,
   embutirNaCortina,
   footingTypeMap,
   type DimensionStyle,
@@ -92,12 +93,19 @@ export function openingOptions(p: Project, kind: 'door' | 'window', lang: Lang =
 
 /** Esquadrias oferecidas numa célula de parede cortina: sem as de embutir (a cavidade de parede não existe na cortina). */
 export function openingOptionsDaCortina(p: Project, kind: 'door' | 'window', lang: Lang = useI18n.getState().lang): TypeOption[] {
-  return openingOptions(p, kind, lang, (t) => !embutirNaCortina(t));
+  const opcoes = openingOptions(p, kind, lang, (t) => !embutirNaCortina(t));
+  // Os tipos próprios de cortina (perfil fino, sem guarnição) vêm primeiro; a ordem dos demais se mantém.
+  return [...opcoes.filter((o) => ehEsquadriaDeCortina(o.id)), ...opcoes.filter((o) => !ehEsquadriaDeCortina(o.id))];
 }
 
 /** Tipos de guarda-corpo: a lista do seletor, todos no grupo `family` (o rótulo vem de quem chama, no idioma ativo). */
 export function guardaCorpoOptions(p: Project, family: string): TypeOption[] {
   return Object.values(p.tiposGuardaCorpo ?? {}).map((t) => ({ id: t.id, name: t.name, code: t.code, family, subject: { kind: 'railing', type: t } }));
+}
+
+/** Tipos de guarda-corpo da ferramenta ativa, já no grupo traduzido da categoria (mesmo formato das demais famílias). */
+export function railingOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return guardaCorpoOptions(p, traduzir(lang, 'cvn_cat_railing'));
 }
 
 /** Famílias de cota (a Padrão inclusa): a lista do seletor, todas no grupo da categoria `family`. */

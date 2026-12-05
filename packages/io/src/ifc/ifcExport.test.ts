@@ -175,8 +175,10 @@ describe('exportIfc: catálogo completo no mostruário', () => {
     expect(danglingRefs(text)).toEqual([]);
     expect(p.levels).toHaveLength(1);
     // Uma abertura por tipo do catálogo: 94 portas (12 antigas + 67 brasileiras, das quais 24 variantes de material, + 15 composições) e 60 janelas (12 antigas + 39 + 9 composições).
-    expect(portas.length).toBe(97); // 94 + 3 portas com forma (P-86 a P-88, catalogoFormas)
-    expect(janelas.length).toBe(65); // 60 + 5 janelas com forma (J-60 a J-64)
+    // Catálogo da 0.2.8 (207 tipos, um vão por tipo): 97 portas anteriores + as portas novas (catalogoPortas, camarão de 4 e 6 folhas,
+    // PC-01 a PC-06 da cortina) = 116; 65 janelas anteriores + as janelas novas (catalogoJanelas, JC-01 a JC-05 da cortina) = 91.
+    expect(portas.length).toBe(116);
+    expect(janelas.length).toBe(91);
     expect(count(text, 'IFCDOOR')).toBe(portas.length);
     expect(count(text, 'IFCWINDOW')).toBe(janelas.length);
     expect(count(text, 'IFCOPENINGELEMENT')).toBe(opens.length);

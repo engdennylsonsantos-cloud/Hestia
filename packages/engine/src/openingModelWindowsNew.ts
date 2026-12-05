@@ -1,4 +1,5 @@
 import { openingFamilyOf, type OpeningGlassKind, type OpeningHandle, type OpeningLeafStyle, type OpeningType } from '@hestia/model';
+import type { OmitirLados } from './openingModelContext.ts';
 import type { OpeningGeometry } from './types.ts';
 import type {
   LeafOpening,
@@ -43,6 +44,7 @@ export interface WindowCtx {
   grid: { cols: number; rows: number };
   transom: { height: number; fixed: boolean } | null;
   sidelights: { left: boolean; right: boolean; width: number } | null;
+  omitirLados?: OmitirLados;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -76,10 +78,11 @@ function addPart(c: WindowCtx, id: string, role: PartRole, material: PartMateria
 export function buildWindowFrame(c: WindowCtx): void {
   const body = { s0: c.Cd - c.D / 2, s1: c.Cd + c.D / 2 };
   for (const j of [-1, 1] as const) {
+    if (j < 0 ? c.omitirLados?.esquerda : c.omitirLados?.direita) continue;
     addPart(c, `jamb-${j < 0 ? 'left' : 'right'}`, 'jamb', 'frame', box(j * (c.hw - c.J), j * c.hw, body.s0, body.s1, 0, c.H));
   }
-  addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
-  addPart(c, 'sill-frame', 'sillFrame', 'frame', box(-c.hw, c.hw, body.s0, body.s1, 0, c.J));
+  if (!c.omitirLados?.topo) addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
+  if (!c.omitirLados?.base) addPart(c, 'sill-frame', 'sillFrame', 'frame', box(-c.hw, c.hw, body.s0, body.s1, 0, c.J));
 }
 
 /** Famílias de janela que aceitam bandeira superior (spec E3 §7). Guilhotina, veneziana e vão livre ignoram. */
@@ -114,10 +117,10 @@ export interface WindowLayout {
   transom: { barZ0: number; barZ1: number; bandZ0: number; bandZ1: number; fixed: boolean } | null;
 }
 
-export function windowLayout(c: Pick<WindowCtx, 't' | 'hw' | 'H' | 'J' | 'transom' | 'sidelights'>): WindowLayout {
+export function windowLayout(c: Pick<WindowCtx, 't' | 'hw' | 'H' | 'J' | 'transom' | 'sidelights' | 'omitirLados'>): WindowLayout {
   const family = openingFamilyOf(c.t)?.id;
-  const fullT0 = -c.hw + c.J;
-  const fullT1 = c.hw - c.J;
+  const fullT0 = c.omitirLados?.esquerda ? -c.hw : -c.hw + c.J;
+  const fullT1 = c.omitirLados?.direita ? c.hw : c.hw - c.J;
   let t0 = fullT0;
   let t1 = fullT1;
   if (family === 'window_fixed' && c.sidelights) {
@@ -125,8 +128,8 @@ export function windowLayout(c: Pick<WindowCtx, 't' | 'hw' | 'H' | 'J' | 'transo
     if (c.sidelights.left) t0 += w;
     if (c.sidelights.right) t1 -= w;
   }
-  const z0 = c.J;
-  let z1 = c.H - c.J;
+  const z0 = c.omitirLados?.base ? 0 : c.J;
+  let z1 = c.omitirLados?.topo ? c.H : c.H - c.J;
   let transom: WindowLayout['transom'] = null;
   if (c.transom && windowTransomApplies(c.t)) {
     const th = Math.min(c.transom.height, z1 - z0 - c.J - GAP);
@@ -172,7 +175,8 @@ export function addWindowLeaf(
   const gz0 = z0 + lw;
   const gz1 = z1 - lw;
   addPart(c, `glass-${index}`, 'glass', 'glass', box(gt0, gt1, sCenter - c.G / 2, sCenter + c.G / 2, gz0, gz1), { ...opts, glassKind: c.t.glassKind });
-  const depth = Math.min(c.D * 0.6, c.D - 0.001);
+  // A grade pertence à folha: não passa da espessura dela, senão, com a folha aberta a 90°, o excesso em `s` sai do vão em `t`.
+  const depth = Math.min(c.D * 0.6, c.D - 0.001, c.L);
   const half = 0.0125;
   for (let i = 1; i < c.grid.cols; i++) {
     const t = gt0 + ((gt1 - gt0) * i) / c.grid.cols;

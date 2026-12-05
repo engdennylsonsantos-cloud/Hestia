@@ -21,6 +21,7 @@ import { isWall, type Id, type Project, type Wall } from './types.ts';
 import type { AddedGridLine, CellOverrideEntry, CurtainInstance, LineOverride, LineRef, SegmentRef } from './wallCurtainTypes.ts';
 import { TOL_SOLDA, type Eixo } from './curtainGrade.ts';
 import { resolverParede } from './curtainResolver.ts';
+import { alturaDaCortina, topoDerivado } from './curtainTop.ts';
 
 export * from './curtainResolver.ts';
 
@@ -43,25 +44,43 @@ export function normalizarParede(p: Project, id: Id): number {
 }
 
 /** Comprimento e altura de cada parede cortina (antes de um comando que muda a geometria). */
-export function dimensoesCortinas(p: Project): Map<Id, { L: number; H: number }> {
-  const m = new Map<Id, { L: number; H: number }>();
-  for (const e of Object.values(p.elements)) if (isWall(e) && e.curtain) m.set(e.id, { L: wallLength(e), H: wallHeight(p, e) });
+export interface DimensoesCortina {
+  L: number;
+  /** Altura do modelo (`wallHeight`): é a que escala as linhas quando o usuário muda a altura de uma parede de topo reto. */
+  H: number;
+  /** Altura da grade (a que o kernel recebe): com topo anexado ou perfil é a do topo real. Ausente = igual a `H`. */
+  He?: number;
+  /** O topo vem de telhado, piso, laje ou perfil: as linhas ficam nas cotas em que estão (a altura é do outro elemento). */
+  derivado?: boolean;
+}
+
+export function dimensoesCortinas(p: Project): Map<Id, DimensoesCortina> {
+  const m = new Map<Id, DimensoesCortina>();
+  for (const e of Object.values(p.elements)) {
+    if (isWall(e) && e.curtain) m.set(e.id, { L: wallLength(e), H: wallHeight(p, e), He: alturaDaCortina(p, e), derivado: topoDerivado(e) });
+  }
   return m;
 }
 
 /**
  * Depois de um comando que mudou L ou H de uma parede cortina (aparar, estender, esticar, altura, nível): as linhas
  * extras e as sobrescritas de linha sem `locked` acompanham a fração da posição (§4.3), e as chaves são remapeadas.
+ * Com o topo derivado de telhado, piso, laje ou perfil, uma mudança de altura (mover o telhado, anexar o topo) NÃO escala as
+ * linhas (a porta e o resto da grade ficam nas cotas em que estão); só as chaves são regravadas para a grade nova.
  */
-export function ajustarCortinasAlteradas(p: Project, antes: Map<Id, { L: number; H: number }>): void {
+export function ajustarCortinasAlteradas(p: Project, antes: Map<Id, DimensoesCortina>): void {
   for (const [id, d0] of antes) {
     const w = p.elements[id];
     if (!isWall(w) || !w.curtain) continue;
     const L = wallLength(w);
     const H = wallHeight(p, w);
+    const derivado = topoDerivado(w);
     const fU = Math.abs(L - d0.L) > 1e-9 && d0.L > 0 ? L / d0.L : 1;
-    const fV = Math.abs(H - d0.H) > 1e-9 && d0.H > 0 ? H / d0.H : 1;
-    if (fU === 1 && fV === 1) continue;
+    // Só o topo reto escala por fração: antes e depois sem topo derivado.
+    const fV = !derivado && d0.derivado !== true && Math.abs(H - d0.H) > 1e-9 && d0.H > 0 ? H / d0.H : 1;
+    const He = alturaDaCortina(p, w);
+    const mudouTopo = (derivado || d0.derivado === true) && Math.abs(He - (d0.He ?? d0.H)) > 1e-9;
+    if (fU === 1 && fV === 1 && !mudouTopo) continue;
     escalarLinhas(w, { u: fU, v: fV });
     normalizarParede(p, id);
   }
@@ -173,11 +192,19 @@ export function partirInstanciaCortina(p: Project, w: Wall, lo: number, hi: numb
   }
   const celEsq: CellOverrideEntry[] = [];
   const celDir: CellOverrideEntry[] = [];
+  /** Segmentos presos da esquadria: os da lista (já repartida) que ficam em linhas presas dela; os gravados antes têm referência velha. */
+  const comLigados = (ov: CellOverrideEntry['override'], segs: SegmentRef[]): CellOverrideEntry['override'] => {
+    if (ov.kind !== 'opening' || !ov.linkedSegments) return ov;
+    const ids = new Set(ov.linkedLines ?? []);
+    const { linkedSegments: _antigos, ...resto } = ov;
+    const ligados = segs.filter((sg) => 'added' in sg.line && ids.has(sg.line.added));
+    return ligados.length > 0 ? { ...resto, linkedSegments: ligados } : resto;
+  };
   for (const e of res.celulas) {
     const cm = e.key.s * res.L;
     const lado = ladoDe(cm);
-    if (lado === 'esq') celEsq.push({ ...e, key: { ...e.key, s: cm / L1, nu: 0, nv: 0 } });
-    if (lado === 'dir') celDir.push({ ...e, key: { ...e.key, s: (cm - hi) / L2, nu: 0, nv: 0 } });
+    if (lado === 'esq') celEsq.push({ override: comLigados(e.override, segEsq), key: { ...e.key, s: cm / L1, nu: 0, nv: 0 } });
+    if (lado === 'dir') celDir.push({ override: comLigados(e.override, segDir), key: { ...e.key, s: (cm - hi) / L2, nu: 0, nv: 0 } });
   }
   if (inst.addedLines !== undefined) {
     esq.addedLines = extrasEsq;

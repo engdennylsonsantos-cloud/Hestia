@@ -64,6 +64,9 @@ const PT = {
     'Abertura {opening} está fora da parede {wall}: offset {offset} + largura {width} = {end}, mas o eixo tem {length}.',
   egb_issue_wall_top_uneven:
     'Paredes {a} e {b} estão alinhadas no nível "{level}", mas os topos estão desnivelados: {topA} e {topB}.',
+  egb_issue_wall_top_below_base:
+    'Parede {wall}: a restrição superior está na base ou abaixo dela (base {base}, topo {top}).',
+  egb_issue_wall_top_level_missing: 'Parede {wall}: o nível de topo "{level}" não existe no projeto.',
   egb_issue_wall_inside_slab:
     'Parede {wall} está dentro da laje {slab} (camada {layer}, término "passa"): o trecho comum de {length} pode ser contado duas vezes.',
 
@@ -86,6 +89,11 @@ const PT = {
   egb_issue_opening_shape_operation: 'Abertura "{id}": a operação "{op}" não é construtiva na forma "{shape}" do vão; a esquadria é gerada FIXA (aro e vidro) dentro do contorno. Troque a operação ou a forma.',
   egb_issue_opening_hinges: 'Abertura "{id}": na forma do vão a folha "{leaf}" só comporta {placed} de {wanted} dobradiças presas (a aresta de articulação é curta); as demais saem para nenhuma ficar solta da folha. Aumente a altura ou use uma forma menos aguda.',
   egb_issue_opening_handle: 'Abertura "{id}": na forma do vão a maçaneta da folha "{leaf}" não tem onde ficar sobre a folha; ela sai para não ficar solta. Aumente a largura ou use uma forma menos aguda.',
+  egb_issue_opening_conflict_outside: 'Abertura "{id}": o vão passa do fim da parede "{elemento}"; o batente precisa caber dentro do eixo.',
+  egb_issue_opening_conflict_intrude: 'Abertura "{id}": o vão invade a espessura da parede "{elemento}"; afaste a esquadria do canto ou da parede que cruza.',
+  egb_issue_opening_conflict_swing_wall: 'Abertura "{id}": a folha aberta bate na parede "{elemento}"; mude o sentido de abertura ou afaste a esquadria.',
+  egb_issue_opening_conflict_swing_opening: 'Abertura "{id}": a folha aberta bate na esquadria "{elemento}"; mude o sentido de abertura ou afaste as esquadrias.',
+  egb_issue_opening_conflict_slide: 'Abertura "{id}": a folha não tem espaço para correr em "{elemento}"; aumente a parede ou mude o lado de abertura.',
   egb_issue_wall_roof_over:
     'Parede "{id}" passa {length} da face inferior do telhado; ative o topo ajustado ao telhado ou baixe a parede.',
   egb_issue_termino_camada_sem_funcao:
@@ -350,6 +358,9 @@ const EN: Record<DictKey, string> = {
     'Opening {opening} is outside wall {wall}: offset {offset} + width {width} = {end}, but the axis is {length}.',
   egb_issue_wall_top_uneven:
     'Walls {a} and {b} are aligned on level "{level}", but their tops are uneven: {topA} and {topB}.',
+  egb_issue_wall_top_below_base:
+    'Wall {wall}: the top constraint is at or below its base (base {base}, top {top}).',
+  egb_issue_wall_top_level_missing: 'Wall {wall}: the top level "{level}" does not exist in the project.',
   egb_issue_wall_inside_slab:
     'Wall {wall} is inside slab {slab} (layer {layer}, "passes" end): the shared {length} stretch may be counted twice.',
 
@@ -371,6 +382,11 @@ const EN: Record<DictKey, string> = {
   egb_issue_opening_shape_operation: 'Opening "{id}": the operation "{op}" is not constructible in the "{shape}" opening shape; the unit is generated FIXED (frame and glass) inside the outline. Change the operation or the shape.',
   egb_issue_opening_hinges: 'Opening "{id}": in the opening shape leaf "{leaf}" only takes {placed} of {wanted} attached hinges (the hinge edge is short); the rest are removed so none floats off the leaf. Increase the height or use a less sharp shape.',
   egb_issue_opening_handle: 'Opening "{id}": in the opening shape the handle of leaf "{leaf}" has nowhere to sit on the leaf; it is removed so it does not float. Increase the width or use a less sharp shape.',
+  egb_issue_opening_conflict_outside: 'Opening "{id}": the opening runs past the end of wall "{elemento}"; the frame must fit inside the axis.',
+  egb_issue_opening_conflict_intrude: 'Opening "{id}": the opening enters the thickness of wall "{elemento}"; move the opening away from the corner or the crossing wall.',
+  egb_issue_opening_conflict_swing_wall: 'Opening "{id}": the open leaf hits wall "{elemento}"; change the opening side or move the opening away.',
+  egb_issue_opening_conflict_swing_opening: 'Opening "{id}": the open leaf hits opening "{elemento}"; change the opening side or move the openings apart.',
+  egb_issue_opening_conflict_slide: 'Opening "{id}": the leaf has no room to slide in "{elemento}"; lengthen the wall or change the opening side.',
   egb_issue_wall_roof_over:
     'Wall "{id}" extends {length} past the roof underside; enable the roof-adjusted top or lower the wall.',
   egb_issue_termino_camada_sem_funcao:

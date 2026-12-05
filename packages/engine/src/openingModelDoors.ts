@@ -60,6 +60,7 @@ function buildDoorFrame(c: Ctx): void {
   const zTop = c.frameStyle === 'simple' ? c.H : c.H - c.J;
   for (const j of [-1, 1] as const) {
     const name = j < 0 ? 'left' : 'right';
+    if (j < 0 ? c.omitirLados?.esquerda : c.omitirLados?.direita) continue;
     if (c.frameStyle === 'simple') {
       addPart(c, `jamb-${name}`, 'jamb', 'frame', box(j * (c.hw - c.J), j * c.hw, body.s0, body.s1, 0, c.H));
       continue;
@@ -68,6 +69,7 @@ function buildDoorFrame(c: Ctx): void {
       profile: jambProfile(c, j),
     });
   }
+  if (c.omitirLados?.topo) return;
   if (c.frameStyle === 'simple') {
     addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
     return;
@@ -275,16 +277,19 @@ function buildPivotDoor(c: Ctx): void {
   // face interna do batente para o giro não varrer o batente do lado oposto (spec E3 §5).
   const lside = c.leafSide === 'opposite' ? -c.side : c.side;
   const inicio = c.Cd + lside * (c.D / 2 - (c.L + GAP));
-  const contact = c.leafSide === 'opposite' ? inicio + lside * c.L : inicio;
+  // Batente `simple`/`block` (cortina, vidro): a folha fica centrada em `Cd` (`leafS`), sem lábio nem rebaixo; o eixo vai na face do lado oposto à abertura.
+  const centrada = c.frameStyle === 'simple' || c.frameStyle === 'block';
+  const contact = centrada ? c.Cd - c.side * (c.L / 2) : c.leafSide === 'opposite' ? inicio + lside * c.L : inicio;
   const sign = (c.side * c.h) as 1 | -1;
   const motion: PartMotion = { kind: 'rotate', axis: 'z', t: axis, s: contact, sign };
   // A folha ocupa quase todo o vão: a ponta do lado do eixo recua só o necessário para o canto não varrer a ombreira no giro
   // (o eixo está na face da folha, então o canto fica a √(braço² + L²) do eixo), e a do outro lado deixa a folga mínima.
-  const face = c.hw - c.J;
+  // A folha é simétrica: sem as duas ombreiras próprias a face útil vai até o montante da grade.
+  const face = c.hw - (c.omitirLados?.esquerda && c.omitirLados?.direita ? 0 : c.J);
   const braco = Math.sqrt(Math.max(0, (face - Math.abs(axis) - PIVOT_MARGIN) ** 2 - c.L ** 2));
   const half = Math.max(0, Math.min(face - GAP, Math.abs(axis) + braco));
   // O topo da folha fica abaixo da face inferior da travessa: o giro para o lado oposto não varre o batedor da verga.
-  const zPivot = { z0: z.z0, z1: Math.min(z.z1, c.H - c.J) };
+  const zPivot = { z0: z.z0, z1: Math.min(z.z1, c.H - (c.omitirLados?.topo ? 0 : c.J)) };
   addDoorLeaf(c, 0, span.center - half, span.center + half, sSpan, zPivot, motion, -axis);
   c.openings.push({
     leaf: 0,
@@ -303,9 +308,10 @@ function buildPivotDoor(c: Ctx): void {
 function buildSlidingDoorFrame(c: Ctx): void {
   const body = { s0: c.Cd - c.D / 2, s1: c.Cd + c.D / 2 };
   for (const j of [-1, 1] as const) {
+    if (j < 0 ? c.omitirLados?.esquerda : c.omitirLados?.direita) continue;
     addPart(c, `jamb-${j < 0 ? 'left' : 'right'}`, 'jamb', 'frame', box(j * (c.hw - c.J), j * c.hw, body.s0, body.s1, 0, c.H));
   }
-  addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
+  if (!c.omitirLados?.topo) addPart(c, 'head', 'head', 'frame', box(-c.hw, c.hw, body.s0, body.s1, c.H - c.J, c.H));
   const inner = c.hw - c.J;
   addPart(c, 'track-head', 'track', 'metal', box(-inner, inner, body.s0, body.s1, c.H - c.J - GAP - 0.01, c.H - c.J - GAP));
   addPart(c, 'track-floor', 'track', 'metal', box(-inner, inner, body.s0, body.s1, 0, 0.01));
@@ -323,7 +329,8 @@ function buildSlidingDoor(c: Ctx): void {
   const spacing = leafW - 0.06;
   const travel = leafW - 0.06;
   const z0 = openingLeafBottom(c.t);
-  const z1 = c.transom ? c.H - c.J - c.transom.height - TRANSOM_BAR - GAP : c.H - c.J - GAP;
+  const zTopo = c.H - (c.omitirLados?.topo ? 0 : c.J);
+  const z1 = c.transom ? zTopo - c.transom.height - TRANSOM_BAR - GAP : zTopo - GAP;
   const moving = c.h === 1 ? 0 : 1;
   for (let k = 0; k < 2; k++) {
     const center = center0 + (k - 0.5) * spacing;
@@ -348,7 +355,7 @@ function buildSlidingDoor(c: Ctx): void {
 
 export function buildDoor(c: Ctx): void {
   const family = openingFamilyOf(c.t)?.id;
-  const novas = buildNewDoorParts(c.p, c.o, c.g, c.f);
+  const novas = buildNewDoorParts(c.p, c.o, c.g, c.f, c.omitirLados);
   if (novas) {
     c.parts.push(...novas.parts);
     c.openings.push(...novas.openings);
@@ -370,7 +377,8 @@ export function buildDoor(c: Ctx): void {
     default:
       buildSwingDoor(c);
   }
-  // Soleira da família (tabela): peça fixa entre as ombreiras. Vão livre e portão não têm.
+  // Soleira da família (tabela): peça fixa entre as ombreiras. Vão livre e portão não têm; o lado base omitido não a desenha.
+  if (c.omitirLados?.base) return;
   const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
   if (sill) c.parts.push(sill);
 }

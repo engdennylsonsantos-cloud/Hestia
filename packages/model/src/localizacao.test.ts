@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject } from './defaults.ts';
 import { ProjectStore } from './history.ts';
-import { cotaDoProjeto, cotaExibida, coordenadaDoProjeto, coordenadaReal, localizacaoDe, localizacaoIssue, LOCALIZACAO_ZERO } from './localizacao.ts';
+import { cotaDoProjeto, cotaExibida, coordenadaDoProjeto, coordenadaReal, localizacaoDe, localizacaoIssue, LOCALIZACAO_ZERO, solDoProjeto, unificarLocalizacaoComRender } from './localizacao.ts';
+import { migrateProject } from './migrate.ts';
+import { renderIssues, renderSettingsOf } from './renderSettings.ts';
 
 describe('cotaExibida e cotaDoProjeto (A.3 item 7)', () => {
   it('sem localizacao, a cota exibida é o próprio z', () => {
@@ -102,5 +104,88 @@ describe('coordenadaReal e coordenadaDoProjeto (norte verdadeiro, sentido horár
 
   it('cota exibida com cota zero 760 e z 2,5 vale 762,5 (literal)', () => {
     expect(cotaExibida(loc(0), 2.5)).toBe(762.5);
+  });
+});
+
+describe('solDoProjeto — Localização manda, atmosphere é compatibilidade (N2)', () => {
+  const atmosfera = { latitude: 10, longitude: 20, timeZone: 1, trueNorthOffset: 30 };
+
+  it('com latitude/longitude na Localização, usa o local, o fuso e o norte dela', () => {
+    const p = {
+      localizacao: { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: Math.PI / 2, latitude: -3.7172, longitude: -38.5434, fusoHoras: -3 },
+      render: { atmosphere: atmosfera },
+    };
+    const sol = solDoProjeto(p as never);
+    expect(sol.latitude).toBe(-3.7172);
+    expect(sol.longitude).toBe(-38.5434);
+    expect(sol.fusoHoras).toBe(-3);
+    expect(sol.norteVerdadeiroGraus).toBeCloseTo(90, 9);
+  });
+
+  it('sem fuso gravado, o fuso é o automático round(longitude/15)', () => {
+    const p = {
+      localizacao: { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0, latitude: -3.7172, longitude: -46.63 },
+      render: { atmosphere: atmosfera },
+    };
+    expect(solDoProjeto(p as never).fusoHoras).toBe(-3);
+  });
+
+  it('sem latitude/longitude na Localização, cai nos campos antigos da atmosfera (compatibilidade)', () => {
+    const p = { localizacao: { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0 }, render: { atmosphere: atmosfera } };
+    expect(solDoProjeto(p as never)).toEqual({ latitude: 10, longitude: 20, fusoHoras: 1, norteVerdadeiroGraus: 30 });
+  });
+});
+
+describe('migração N2 — render antigo vira Localização na abertura', () => {
+  const base = () => JSON.parse(JSON.stringify(createEmptyProject())) as ReturnType<typeof createEmptyProject>;
+
+  it('só o render: copia lat/lon e converte o norte de graus para radianos', () => {
+    const raw = base();
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: -23.55, longitude: -46.63, trueNorthOffset: 90 } };
+    const p = migrateProject(raw);
+    expect(p.localizacao?.latitude).toBe(-23.55);
+    expect(p.localizacao?.longitude).toBe(-46.63);
+    expect(p.localizacao?.norteVerdadeiro).toBeCloseTo(Math.PI / 2, 12);
+  });
+
+  it('só a Localização: nada é sobrescrito', () => {
+    const raw = base();
+    raw.localizacao = { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0.1, latitude: -3.7172, longitude: -38.5434 };
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: 0, longitude: 0, trueNorthOffset: 0 } };
+    const p = migrateProject(raw);
+    expect(p.localizacao).toEqual(raw.localizacao);
+  });
+
+  it('ambos divergentes: mantém a Localização e registra o aviso de projeto', () => {
+    const raw = base();
+    raw.localizacao = { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0.1, latitude: -3.7172, longitude: -38.5434 };
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: 10, longitude: 20, trueNorthOffset: 30 } };
+    const p = migrateProject(raw);
+    expect(p.localizacao).toEqual(raw.localizacao);
+    expect(renderIssues(p).map((i) => i.code)).toContain('render-localizacao-unificada');
+  });
+
+  it('é idempotente', () => {
+    const raw = base();
+    (raw as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { latitude: -23.55, longitude: -46.63, trueNorthOffset: 90 } };
+    const uma = unificarLocalizacaoComRender(raw);
+    const duas = unificarLocalizacaoComRender(uma);
+    expect(duas.localizacao).toEqual(uma.localizacao);
+  });
+});
+
+describe('o sol do fio muda quando o norte da Localização muda (N2)', () => {
+  const projeto = (norte: number) => ({
+    ...createEmptyProject(),
+    localizacao: { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: norte, latitude: -3.7172, longitude: -38.5434 },
+  });
+
+  it('norte 0 e norte π/2 dão verdadeiros 0° e 90° no sol e no settings do render', () => {
+    const a = projeto(0);
+    const b = projeto(Math.PI / 2);
+    expect(solDoProjeto(a).norteVerdadeiroGraus).toBe(0);
+    expect(solDoProjeto(b).norteVerdadeiroGraus).toBeCloseTo(90, 9);
+    expect(renderSettingsOf(a).atmosphere.trueNorthOffset).toBe(0);
+    expect(renderSettingsOf(b).atmosphere.trueNorthOffset).toBeCloseTo(90, 9);
   });
 });

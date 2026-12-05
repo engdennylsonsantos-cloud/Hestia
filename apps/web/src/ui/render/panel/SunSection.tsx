@@ -17,8 +17,11 @@ import {
   type ProjectRender,
   type RenderAtmosphere,
   type RenderDeepPartial,
+  type SolDoProjeto,
 } from '@hestia/model';
-import { fmtNum, t, useI18n, useT } from '../../../editor/i18n.ts';
+import { fmtNum, t, useI18n, useT, type Lang } from '../../../editor/i18n.ts';
+import { abrirLocalizacao } from '../../dialogs/localizacaoAberta.ts';
+import { rotuloUtc } from '../../dialogs/localizacaoForm.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { TextField } from './fields.tsx';
 import { dateProblem, SUN_LIMITS } from './limits.ts';
@@ -49,19 +52,52 @@ export function formatHora(hora: number): string {
   return `${String(horas).padStart(2, '0')}:${String(minutos).padStart(2, '0')}`;
 }
 
-const posicaoDe = (atmosphere: SunAtmosphere): PosicaoSol =>
-  posicaoDoSol(atmosphere.latitude, atmosphere.longitude, atmosphere.date, atmosphere.timeOfDay, atmosphere.timeZone);
+/** Sol efetivo quando a seção é usada sem o projeto (testes e chamadas antigas). */
+export function solDaAtmosfera(atmosphere: SunAtmosphere): SolDoProjeto {
+  return {
+    latitude: atmosphere.latitude,
+    longitude: atmosphere.longitude,
+    fusoHoras: atmosphere.timeZone,
+    norteVerdadeiroGraus: atmosphere.trueNorthOffset,
+  };
+}
 
-const janelaDe = (atmosphere: SunAtmosphere): JanelaSol =>
-  janelaDoSol(atmosphere.latitude, atmosphere.longitude, atmosphere.date, atmosphere.timeZone);
+const posicaoDe = (atmosphere: SunAtmosphere, sol: SolDoProjeto): PosicaoSol =>
+  posicaoDoSol(sol.latitude, sol.longitude, atmosphere.date, atmosphere.timeOfDay, sol.fusoHoras);
+
+const janelaDe = (atmosphere: SunAtmosphere, sol: SolDoProjeto): JanelaSol =>
+  janelaDoSol(sol.latitude, sol.longitude, atmosphere.date, sol.fusoHoras);
 
 const posicaoValida = (posicao: PosicaoSol): boolean =>
   Number.isFinite(posicao.elevacaoGraus) && Number.isFinite(posicao.azimuteGraus);
 
+/** Letras do hemisfério oeste por idioma (o português usa O, o inglês e o polonês W). */
+const OESTE: Record<Lang, string> = { pt: 'O', en: 'W', es: 'O', de: 'O', fr: 'O', it: 'O', pl: 'W' };
+
+/** Coordenada em graus e minutos, com hemisfério: `3°43' S`, `38°32' O`. */
+export function formatarCoordenada(valor: number, eixo: 'latitude' | 'longitude', lang: Lang): string {
+  if (!Number.isFinite(valor)) return '—';
+  const totalMinutos = Math.floor(Math.abs(valor) * 60);
+  const graus = Math.floor(totalMinutos / 60);
+  const minutos = totalMinutos % 60;
+  const letra = eixo === 'latitude' ? (valor < 0 ? 'S' : 'N') : valor < 0 ? OESTE[lang] : 'E';
+  return `${graus}°${String(minutos).padStart(2, '0')}' ${letra}`;
+}
+
+/** “Local: 3°43' S, 38°32' O · UTC−3 · Norte 23,5°” — a leitura só leitura da Localização. */
+export function locationReadout(atmosphere: SunAtmosphere, lang: Lang, sol?: SolDoProjeto): string {
+  const s = sol ?? solDaAtmosfera(atmosphere);
+  return t(lang, 'render.sun.location.readout', {
+    local: `${formatarCoordenada(s.latitude, 'latitude', lang)}, ${formatarCoordenada(s.longitude, 'longitude', lang)}`,
+    fuso: rotuloUtc(s.fusoHoras),
+    norte: fmtNum(s.norteVerdadeiroGraus, 1, lang),
+  });
+}
+
 /** “Elevação X°, azimute Y°” — a leitura que acompanha a hora (W10a §2). */
-export function sunReadout(atmosphere: SunAtmosphere): string {
+export function sunReadout(atmosphere: SunAtmosphere, sol?: SolDoProjeto): string {
   const lang = useI18n.getState().lang;
-  const posicao = posicaoDe(atmosphere);
+  const posicao = posicaoDe(atmosphere, sol ?? solDaAtmosfera(atmosphere));
   if (!posicaoValida(posicao)) return t(lang, 'render.sun.readout.unavailable');
   return t(lang, 'render.sun.readout', {
     elev: fmtNum(posicao.elevacaoGraus, 1, lang),
@@ -70,9 +106,9 @@ export function sunReadout(atmosphere: SunAtmosphere): string {
 }
 
 /** Resumo de uma linha do cabeçalho da seção. */
-export function sunSummary(atmosphere: SunAtmosphere): string {
+export function sunSummary(atmosphere: SunAtmosphere, sol?: SolDoProjeto): string {
   const lang = useI18n.getState().lang;
-  const posicao = posicaoDe(atmosphere);
+  const posicao = posicaoDe(atmosphere, sol ?? solDaAtmosfera(atmosphere));
   const hora = formatHora(atmosphere.timeOfDay);
   if (!posicaoValida(posicao)) return hora;
   return t(lang, 'render.sun.summary', {
@@ -83,18 +119,20 @@ export function sunSummary(atmosphere: SunAtmosphere): string {
 }
 
 /** Texto da janela do dia; sem nascer/pôr, explica o dia ou a noite polar. */
-export function sunWindowText(atmosphere: SunAtmosphere): string {
+export function sunWindowText(atmosphere: SunAtmosphere, sol?: SolDoProjeto): string {
   const lang = useI18n.getState().lang;
-  const janela = janelaDe(atmosphere);
+  const janela = janelaDe(atmosphere, sol ?? solDaAtmosfera(atmosphere));
   if (janela.nascer === null || janela.por === null) return t(lang, 'render.sun.window.none');
   return t(lang, 'render.sun.window', { rise: formatHora(janela.nascer), set: formatHora(janela.por) });
 }
 
 export interface SunSectionProps {
   atmosphere: SunAtmosphere;
+  /** Local/fuso/norte efetivos da Localização do projeto (N2). Ausente = campos antigos da atmosfera. */
+  sol?: SolDoProjeto;
   disabled?: boolean;
   disabledReason?: string;
-  /** Sem localização gravada no projeto: a dica oferece fixar as coordenadas em uso (W45). */
+  /** Sem localização gravada no projeto: mostra a dica do local padrão (W45). */
   localizacaoNaoDefinida?: boolean;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
   /** Prévia contínua do deslizador (nunca grava no projeto). */
@@ -102,15 +140,13 @@ export interface SunSectionProps {
 }
 
 /** A localização efetiva é exatamente São Paulo (o padrão da semeadura no fuso −3). */
-export function localizacaoEhSaoPaulo(atmosphere: SunAtmosphere): boolean {
-  return (
-    atmosphere.latitude === LOCALIZACAO_PADRAO_FUSO_3.latitude &&
-    atmosphere.longitude === LOCALIZACAO_PADRAO_FUSO_3.longitude
-  );
+export function localizacaoEhSaoPaulo(sol: SolDoProjeto): boolean {
+  return sol.latitude === LOCALIZACAO_PADRAO_FUSO_3.latitude && sol.longitude === LOCALIZACAO_PADRAO_FUSO_3.longitude;
 }
 
-export const SunSection = memo(function SunSection({ atmosphere, disabled, disabledReason, localizacaoNaoDefinida, onCommit, onPreview }: SunSectionProps): ReactElement {
-  const { t: tr } = useT();
+export const SunSection = memo(function SunSection({ atmosphere, sol, disabled, disabledReason, localizacaoNaoDefinida, onCommit, onPreview }: SunSectionProps): ReactElement {
+  const { t: tr, lang } = useT();
+  const solEfetivo = sol ?? solDaAtmosfera(atmosphere);
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const [arrastando, setArrastando] = useState(false);
@@ -122,6 +158,8 @@ export const SunSection = memo(function SunSection({ atmosphere, disabled, disab
   commitRef.current = onCommit;
   const atmosRef = useRef(atmosphere);
   atmosRef.current = atmosphere;
+  const solRef = useRef(solEfetivo);
+  solRef.current = solEfetivo;
   const loopRef = useRef(loop);
   loopRef.current = loop;
 
@@ -132,7 +170,7 @@ export const SunSection = memo(function SunSection({ atmosphere, disabled, disab
   // Estudo solar: um passo por 100 ms (10/s), sempre pelo mesmo patch de settings do painel.
   useEffect(() => {
     if (!playing) return;
-    const janelaInicial = janelaDe(atmosRef.current);
+    const janelaInicial = janelaDe(atmosRef.current, solRef.current);
     if (janelaInicial.nascer === null || janelaInicial.por === null) {
       setPlaying(false);
       return;
@@ -144,7 +182,7 @@ export const SunSection = memo(function SunSection({ atmosphere, disabled, disab
       progressoDoEstudo.current = atual >= inicio && atual < fim ? atual : inicio;
     }
     const id = setInterval(() => {
-      const janela = janelaDe(atmosRef.current);
+      const janela = janelaDe(atmosRef.current, solRef.current);
       if (janela.nascer === null || janela.por === null) {
         progressoDoEstudo.current = null;
         setPlaying(false);
@@ -185,7 +223,7 @@ export const SunSection = memo(function SunSection({ atmosphere, disabled, disab
     return () => document.removeEventListener('visibilitychange', aoTrocarVisibilidade);
   }, []);
 
-  const janela = janelaDe(atmosphere);
+  const janela = janelaDe(atmosphere, solEfetivo);
   const temJanela = janela.nascer !== null && janela.por !== null;
 
   const encerrarArrasto = (valor: number): void => {
@@ -261,100 +299,29 @@ export const SunSection = memo(function SunSection({ atmosphere, disabled, disab
         onCommit={(date) => onCommit(sunPatch({ date }), 'render.undo.sunDate')}
         onReset={() => onCommit(sunPatch({ date: DEFAULT_RENDER_ATMOSPHERE.date }), 'render.undo.resetSunDate')}
       />
-      <DecimalField
-        id="rp-sun-time-zone"
-        label={tr('render.sun.timeZone')}
-        scope="project"
-        value={atmosphere.timeZone}
-        min={SUN_LIMITS.timeZoneMin}
-        max={SUN_LIMITS.timeZoneMax}
-        step={SUN_LIMITS.timeZoneStep}
-        unit="h"
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onCommit={(timeZone) => onCommit(sunPatch({ timeZone }), 'render.undo.sunTimeZone')}
-        onPreview={(timeZone) => onPreview?.(sunPatch({ timeZone }))}
-        onReset={() =>
-          onCommit(sunPatch({ timeZone: DEFAULT_RENDER_ATMOSPHERE.timeZone }), 'render.undo.resetSunTimeZone')
-        }
-      />
-      {/* units-ok: latitude geográfica em graus, valor cru do projeto */}
-      <DecimalField id="rp-sun-latitude" unit="°"
-        label={tr('render.sun.latitude')}
-        scope="project"
-        value={atmosphere.latitude}
-        min={SUN_LIMITS.latitudeMin}
-        max={SUN_LIMITS.latitudeMax}
-        step={SUN_LIMITS.coordinateStep}
-        slider={false}
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onCommit={(latitude) => onCommit(sunPatch({ latitude }), 'render.undo.sunLatitude')}
-        onPreview={(latitude) => onPreview?.(sunPatch({ latitude }))}
-        onReset={() =>
-          onCommit(sunPatch({ latitude: DEFAULT_RENDER_ATMOSPHERE.latitude }), 'render.undo.resetSunLatitude')
-        }
-      />
-      {/* units-ok: longitude geográfica em graus, valor cru do projeto */}
-      <DecimalField id="rp-sun-longitude" unit="°"
-        label={tr('render.sun.longitude')}
-        scope="project"
-        value={atmosphere.longitude}
-        min={SUN_LIMITS.longitudeMin}
-        max={SUN_LIMITS.longitudeMax}
-        step={SUN_LIMITS.coordinateStep}
-        slider={false}
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onCommit={(longitude) => onCommit(sunPatch({ longitude }), 'render.undo.sunLongitude')}
-        onPreview={(longitude) => onPreview?.(sunPatch({ longitude }))}
-        onReset={() =>
-          onCommit(sunPatch({ longitude: DEFAULT_RENDER_ATMOSPHERE.longitude }), 'render.undo.resetSunLongitude')
-        }
-      />
-      {localizacaoNaoDefinida ? (
-        <div className="rp-field" data-field="rp-sun-location-default">
+      <div className="rp-field" data-field="rp-sun-location">
+        <p className="rp-readout">{locationReadout(atmosphere, lang, solEfetivo)}</p>
+        <p className="rp-hint">{tr('render.sun.location.hint')}</p>
+        {localizacaoNaoDefinida ? (
           <p className="rp-hint" role="note">
-            {tr(localizacaoEhSaoPaulo(atmosphere) ? 'render.sun.location.defaultSaoPaulo' : 'render.sun.location.defaultZoned')}
+            {tr(localizacaoEhSaoPaulo(solEfetivo) ? 'render.sun.location.defaultSaoPaulo' : 'render.sun.location.defaultZoned')}
           </p>
-          <button
-            type="button"
-            className="rp-btn"
-            disabled={disabled}
-            title={disabled ? disabledReason : undefined}
-            onClick={() =>
-              onCommit(
-                sunPatch({ latitude: atmosphere.latitude, longitude: atmosphere.longitude }),
-                'render.undo.sunLocation',
-              )
-            }
-          >
-            {tr('render.sun.location.define')}
-          </button>
-        </div>
-      ) : null}
-      {/* units-ok: norte verdadeiro em graus, valor cru do projeto */}
-      <DecimalField id="rp-sun-north" unit="°"
-        label={tr('render.sun.north')}
-        scope="project"
-        value={atmosphere.trueNorthOffset}
-        min={SUN_LIMITS.northMin}
-        max={SUN_LIMITS.northMax}
-        step={SUN_LIMITS.northStep}
-        hint={tr('render.sun.north.hint')}
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onCommit={(trueNorthOffset) => onCommit(sunPatch({ trueNorthOffset }), 'render.undo.sunNorth')}
-        onPreview={(trueNorthOffset) => onPreview?.(sunPatch({ trueNorthOffset }))}
-        onReset={() =>
-          onCommit(sunPatch({ trueNorthOffset: DEFAULT_RENDER_ATMOSPHERE.trueNorthOffset }), 'render.undo.resetSunNorth')
-        }
-      />
+        ) : null}
+        <button
+          type="button"
+          className="rp-btn"
+          disabled={disabled}
+          title={disabled ? disabledReason : undefined}
+          onClick={abrirLocalizacao}
+        >
+          {tr('render.sun.location.edit')}
+        </button>
+      </div>
 
       <p className="rp-readout" role="status" aria-live="off">
-        {sunReadout(atmosphere)}
+        {sunReadout(atmosphere, solEfetivo)}
       </p>
-      <p className="rp-hint">{sunWindowText(atmosphere)}</p>
+      <p className="rp-hint">{sunWindowText(atmosphere, solEfetivo)}</p>
 
       <div className="rp-field" data-field="rp-sun-study">
         <div className="rp-field-head">

@@ -5,19 +5,24 @@ import {
   defaultSpotFamilyIdOf,
   defaultTextFamilyIdOf,
   northArrowFamiliesOf,
+  norteVerdadeiroEmGraus,
   revisionCloudFamiliesOf,
   spotFamiliesOf,
   textFamiliesOf,
   type NorthArrowFamily,
+  type NorthArrowIndica,
   type RevisionCloudFamily,
   type SpotFamily,
   type TextFamily,
 } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
+import { fmtNum, useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Lista } from '../kit/index.ts';
+import { Alternar, Botao, Dica, Lista, Secao } from '../kit/index.ts';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { convergenciaDaLocalizacao, formDaLocalizacao, normalizarAngulo180 } from './localizacaoForm.ts';
+import { abrirLocalizacao } from './localizacaoAberta.ts';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const uid = (prefix: string): string => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
@@ -248,7 +253,12 @@ export function RevisionCloudFamiliesDialog(): ReactElement {
 
 /** Diálogo de edição de famílias/tipos de Seta Norte (Revit: North Arrow). */
 export function NorthArrowFamiliesDialog(): ReactElement {
+  const { t, lang } = useT();
   const p = useProject();
+  const form = formDaLocalizacao(p);
+  const convergencia = convergenciaDaLocalizacao(form);
+  const norteAtual = norteVerdadeiroEmGraus(p);
+  const norteQuadricula = convergencia === null ? null : normalizarAngulo180(norteAtual - convergencia);
   const initialId = useUi.getState().dialogArg || defaultNorthArrowFamilyIdOf(p.settings);
   const [list, setList] = useState<NorthArrowFamily[]>(() => northArrowFamiliesOf(p.settings));
   const [selId, setSelId] = useState<string>(() => list.find((x) => x.id === initialId)?.id ?? list[0]!.id);
@@ -297,9 +307,41 @@ export function NorthArrowFamiliesDialog(): ReactElement {
           ]}
         />
       </FamilyRow>
+      <FamilyRow label={t('ui_loc_na_indica')} htmlFor="na-indica">
+        <Lista
+          id="na-indica"
+          value={draft.indica ?? 'verdadeiro'}
+          onChange={(v) => patch({ indica: v as NorthArrowIndica })}
+          opcoes={[
+            { valor: 'verdadeiro', rotulo: t('ui_loc_na_indica_verdadeiro') },
+            { valor: 'projeto', rotulo: t('ui_loc_na_indica_projeto') },
+          ]}
+        />
+      </FamilyRow>
+      <FamilyRow label={t('ui_loc_na_mostrar_angulo')} htmlFor="na-ang">
+        <Alternar id="na-ang" checked={draft.mostrarAngulo === true} onChange={(v) => patch({ mostrarAngulo: v })} ariaLabel={t('ui_loc_na_mostrar_angulo')} />
+      </FamilyRow>
       <FamilyRow label="Diâmetro no papel" htmlFor="na-d"><NumField id="na-d" value={draft.diameterMm} decimals={1} unit="mm" min={4} onCommit={(v) => patch({ diameterMm: v })} /></FamilyRow>
       <FamilyRow label="Cor do símbolo" htmlFor="na-col"><input id="na-col" className="input" type="color" value={draft.color} onChange={(e) => patch({ color: e.target.value })} /></FamilyRow>
       <FamilyCheck id="na-card" checked={draft.showCardinals} onChange={(v) => patch({ showCardinals: v })}>Exibir pontos cardeais (S / L / O)</FamilyCheck>
+      <Secao titulo={t('ui_loc_na_localizacao')}>
+        <Dica>{t('ui_loc_na_norte_atual', { graus: fmtNum(norteAtual, 1, lang) })}</Dica>
+        {convergencia !== null && norteQuadricula !== null ? (
+          <>
+            <Dica>{t('ui_loc_na_quadricula', { graus: fmtNum(norteQuadricula, 1, lang) })}</Dica>
+            <Dica>{t('ui_loc_na_convergencia', { graus: fmtNum(convergencia, 4, lang) })}</Dica>
+          </>
+        ) : (
+          <Dica>{t('ui_loc_norte_sem_utm')}</Dica>
+        )}
+        {form.latitude !== null && form.longitude !== null ? (
+          <Dica>{t('ui_loc_na_latlon', { lat: fmtNum(form.latitude, 6, lang), lon: fmtNum(form.longitude, 6, lang) })}</Dica>
+        ) : (
+          <Dica>{t('ui_loc_na_sem_latlon')}</Dica>
+        )}
+        <Botao onClick={() => { close(); abrirLocalizacao(); }}>{t('ui_loc_na_editar_localizacao')}</Botao>
+        <Dica>{t('ui_loc_na_dica')}</Dica>
+      </Secao>
     </FamilyTypeDialog>
   );
 }

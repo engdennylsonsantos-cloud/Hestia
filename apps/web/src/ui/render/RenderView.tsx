@@ -15,6 +15,7 @@ import {
   localizacaoNaoDefinida,
   renderBlockStatus,
   renderOf,
+  solDoProjeto,
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
@@ -243,6 +244,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     lighting: render.lighting,
     textures: render.textures,
     photo: render.photo,
+    sol: solDoProjeto(projeto, render.atmosphere),
     localizacaoNaoDefinida: localizacaoNaoDefinida(projeto),
   }), [render, projeto]);
   const gruposLuminarias = useMemo(() => agruparLuminarias(projeto), [projeto]);

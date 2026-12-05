@@ -9,11 +9,18 @@ type Opcoes = Parameters<typeof CurtainOpeningModes>[0]['opcoes'];
 const render = (opcoes: Opcoes, onChange = (): void => {}): string => renderToStaticMarkup(createElement(CurtainOpeningModes, { opcoes, onChange }));
 
 describe('barra de opções da porta/janela na cortina', () => {
-  it('modo padrão "preencher célula": o seletor de modo traz as duas opções e não mostra o alinhamento', () => {
+  it('modo padrão "ajustar grade à porta": o seletor traz as duas opções, com a grade escolhida e o alinhamento à mostra', () => {
     const html = render({});
     expect(html).toContain('id="opt-curtain-fit"');
     expect(html).toContain(t('pt', 'pct_fit_cell'));
     expect(html).toContain(t('pt', 'pct_fit_grid'));
+    expect(html).toMatch(/<option value="grid" selected/);
+    expect(html).toContain('id="opt-curtain-align"');
+  });
+
+  it('modo "preencher célula" continua como opção: sem alinhamento', () => {
+    const html = render({ curtainFit: 'cell' });
+    expect(html).toMatch(/<option value="cell" selected/);
     expect(html).not.toContain('id="opt-curtain-align"');
   });
 

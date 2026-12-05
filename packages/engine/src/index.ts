@@ -37,6 +37,7 @@ export { ARC_PLANE_RATIO, inclinedFitsArc, openingTiltGeom, tiltCutZ, type Openi
 export { openingPlaneIssues } from './openingPlaneIssues.ts';
 export { openingShapeIssues } from './openingShapeIssues.ts';
 export { openingHostIssues } from './openingHostIssues.ts';
+export { openingConflitoIssues } from './openingConflitoIssues.ts';
 export { formaDaEsquadria, problemasDaEsquadria } from './openingShapeEsquadria.ts';
 export { cutHalfWidth, elevationOutline, openingPlanSymbolPaths, verticalCutProfile } from './openingShapeViews.ts';
 export { contornoDoVaoNaSecao, idsDeContorno, simboloPlantaDoContorno, vaosDeContornoDaParede, type ContornoDoVaoSecao, type SecaoSegmento } from './vaoContornoVistas.ts';
@@ -134,6 +135,7 @@ export * from './kernelCortina.ts';
 export * from './kernelCortinaServico.ts';
 export * from './cortinaIssues.ts';
 export * from './cortinaSubelementos.ts';
+export * from './cortinaEsquadriaPick.ts';
 export * from './cortinaEsquadrias.ts';
 export * from './curtainQuantities.ts';
 export * from './curtainSchedule.ts';

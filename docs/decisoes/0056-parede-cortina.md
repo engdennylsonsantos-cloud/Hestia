@@ -489,6 +489,7 @@ Os avisos da cortina são **medidas** que o Rust devolve (`cortina_avisos`: medi
 | `cortina-juncao-sem-vizinha` | 3 | Extremidade marcada com encosto sem parede no nó |
 | `cortina-faceta-grande` | 4 | §5.4 |
 | `cortina-porta-folha-minima`, `cortina-porta-funde-celulas`, `cortina-porta-fora-do-piso` | 5 | §7.5 |
+| `cortina-porta-sob-topo` | 5 | §7.5.4: esquadria que não cabe sob o topo anexado (telhado, laje, perfil); o comando recusa (`md_ct_opening_under_top`) e, se o telhado baixar depois, o projeto avisa e o kernel marca o vão como limitado (aviso 13) |
 | `cortina-hospedeiro-ausente`, `cortina-colide-abertura`, `cortina-recorte-fora-do-hospedeiro` | 5 | §8 |
 | `cortina-vidro-grande` | 7 | Painel de vidro com área maior que o limite configurável do tipo (a conferir) |
 
@@ -608,6 +609,7 @@ Comportamento do cursor (a **célula** é o alvo, não o ponto):
 2. **Porta maior que a célula:** quando o modo é "Preencher célula" e o usuário pede o tamanho **nominal** do tipo (ou o ajuste de grade está desligado) e o tipo é **maior que a célula livre** (largura ou altura), o comando propõe a **fusão com as vizinhas** (como no ArchiCAD, que mescla painéis [R4/R5]) numa **confirmação** ("A porta P-01 (0,90 × 2,10) não cabe na célula (0,80 × 2,10). Fundir com a célula da direita?"). Aceita, grava `removedSegments` dos segmentos entre as células fundidas (regra do retângulo, §5.2) e o aviso `cortina-porta-funde-celulas`. A confirmação é um só desfazer.
 3. **Célula menor que a folha mínima:** se a largura livre da célula (já com as folgas) é menor que a **folha mínima** do tipo (porta de giro 0,60 m, correr 0,50 m, janela 0,30 m [A CONFIRMAR], valores de um `curtainOpeningMinimums` editável), aviso `cortina-porta-folha-minima`; o comando **não bloqueia**.
 4. **Porta fora do piso:** porta em fileira com `z0` maior que a tolerância do piso e `sill = 0` gera `cortina-porta-fora-do-piso`; não bloqueia (balcão elevado, passarela).
+4a. **Topo anexado (telhado, laje, perfil editado):** a grade que o modelo resolve usa a MESMA altura que o kernel recebe (`curtainTop.ts`: o motor instala o cálculo do topo real; sem ele vale a altura do modelo). O comando recusa a esquadria que não cabe sob o menor topo da região, com o montante de cima (`md_ct_opening_under_top`), sem gravar nada; a esquadria que o telhado cortou depois de baixar gera `cortina-porta-sob-topo` e o kernel a devolve como limitada (aviso 13). As linhas da grade ficam nas cotas em que estão quando o telhado se move (a altura vem do telhado, não escala a grade).
 5. **Conflito de células:** célula com `PanelCellOverride` e depois `OpeningCellOverride` **substitui** a anterior (um painel por célula). Sobrescrita de painel em célula-porta é **recusada** (a célula já é uma esquadria).
 
 ### 7.6 Geometria da esquadria na célula

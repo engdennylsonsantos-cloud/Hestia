@@ -24,7 +24,7 @@ export const PERFIL_REVIT: ShortcutMap = {
   move: 'MV', copy: 'CO', rotate: 'RO', mirror: 'MM', array: 'AR', offset: 'OF', parallel: 'PP', trim: 'TR', align: 'AL', joins: 'UG',
   split: 'SL', measure: 'ME', level: 'LL', section: 'CT', rehost: 'TH', atalhos: 'KS', unidades: 'UN', createSimilar: 'CS',
   detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO',
-  spotElevation: 'EL', spotCoordinate: 'SC', revisionCloud: 'RC', northArrow: 'NA',
+  spotElevation: 'EL', spotCoordinate: 'SC', revisionCloud: 'RC', northArrow: 'NA', defineNorth: 'ND',
   terrain: 'TP', terrainEdit: 'ET', terrainLabel: 'RL', terrainSpot: 'PC', terrainRegion: 'RG', lot: 'LP',
   // Visibilidade (Revit): HH/HC/HI/IC/HR são temporários; EH/VH são permanentes na vista; RH revela; EU/VU reexibe.
   temporaryHide: 'HH', temporaryCategory: 'HC', temporaryIsolate: 'HI', isolateCategory: 'IC', resetTemporary: 'HR',
@@ -36,6 +36,7 @@ export const PERFIL_REVIT: ShortcutMap = {
  * Sem letra livre para as ferramentas novas (forro, inclinação, seta, extrusão, anexar/desanexar, separador de ambiente) e para o atalho da tela:
  * usam os dígitos 1 a 8, que não conflitam com as letras (o "K" da Corte impediria "KS" por prefixo).
  * Etiqueta (VT), Grade (VG), Unidades (VU) e Criar semelhante (VS) dividem a letra V: acabaram as teclas livres, então usam duas teclas.
+ * Seta de norte (VAS) e Definir norte na planta (VAD) são a família VA: com todas as combinações V+letra ocupadas, a seta deixou o VA para abrir espaço ao irmão.
  */
 export const PERFIL_SIMPLES: ShortcutMap = {
   wall: 'W', floor: 'F', slab: 'B', roof: 'U', door: 'D', window: 'J', curtainDoor: 'VK', curtainWindow: 'VJ', curtainGridLine: 'VR', move: 'M', copy: 'C', rotate: 'R', mirror: 'S', array: 'A', offset: 'O',
@@ -44,7 +45,7 @@ export const PERFIL_SIMPLES: ShortcutMap = {
   ceiling: '1', slope: '2', roofarrow: '3', roofextrusion: '4', attachroof: '5', detachroof: '6', roomsep: '7', atalhos: '8', unidades: 'VU', createSimilar: 'VS',
   // Móvel paramétrico (Componente) e móvel importado: VC era do guarda-corpo e VW do terreno (conflitos de sequência), então ficam em VH e VI.
   detailLine: '9', filledRegion: '0', tag: 'VT', grid: 'VG', mass: 'VM', component: 'VH', furniture: 'VI',
-  spotElevation: 'VO', spotCoordinate: 'VN', revisionCloud: 'VV', northArrow: 'VA',
+  spotElevation: 'VO', spotCoordinate: 'VN', revisionCloud: 'VV', northArrow: 'VAS', defineNorth: 'VAD',
   // Terreno e lote: V + letra livre (VP, VB, VO e VA já são pilar, viga, cota pontual e norte).
   terrain: 'VW', terrainEdit: 'VE', terrainLabel: 'VQ', terrainSpot: 'VX', terrainRegion: 'VY', lot: 'VZ',
   // Visibilidade: o perfil simples não tem H livre (H = reancorar); usa V + dígito para não conflitar.

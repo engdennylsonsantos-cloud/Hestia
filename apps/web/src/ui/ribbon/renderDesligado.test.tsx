@@ -34,7 +34,7 @@ describe('faixa com o Render desligado', () => {
     const motivo = def.disabled?.(ctx());
     expect(motivo).toBeTruthy();
     const textos = LANGS.map((l) => txt(motivo as never, l));
-    expect(textos[0]).toBe('Render em tempo real chega na versão 0.2.8');
+    expect(textos[0]).toBe('Render em tempo real chega na versão 0.2.9');
     expect(new Set(textos).size).toBe(7);
   });
 
@@ -42,7 +42,7 @@ describe('faixa com o Render desligado', () => {
     const html = renderToStaticMarkup(<ItemView item={act(id, 'large')} ctx={ctx()} lang="pt" />);
     expect(html).toContain('disabled=""');
     expect(html).toContain('soon');
-    expect(html).toContain('Render em tempo real chega na versão 0.2.8');
+    expect(html).toContain('Render em tempo real chega na versão 0.2.9');
   });
 
   it('clicar (rodar) a ação não abre aba Render nem a galeria', () => {

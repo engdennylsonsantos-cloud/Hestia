@@ -212,7 +212,7 @@ export const ES_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_migrar_dica: "Este mueble tiene puertas por espacio (sistema antiguo). Puede pasarlas a la fachada, con el mismo solapado y holgura, en un paso que Ctrl+Z deshace.",
   famf_fach_migrar_nada: "No se pudo convertir ninguna puerta de espacio (las basculantes se quedan como están).",
   famf_fach_aviso_gavetas: "La puerta cubre los cajones de: {nome}. Siguen existiendo detrás de la puerta; borre la puerta o el cajón si no quiere ambos.",
-  famf_fach_gaveta_futuro: "El cajón completo en la fachada (caja y guía detrás del frente) llega en la versión 0.2.8. Por ahora, use la herramienta Cajones en el espacio.",
+  famf_fach_gaveta_futuro: "El cajón completo en la fachada (caja y guía detrás del frente) llega en la versión 0.2.9. Por ahora, use la herramienta Cajones en el espacio.",
   famf_esvaziar_espaco: "Vaciar el espacio (nicho)",
   famf_esvaziar_dica: "Quita la puerta, los cajones o el relleno de este espacio (Supr)",
   // Pendiente de traducción (0.2.7 E6/E8): texto en inglés hasta la revisión de los siete idiomas.

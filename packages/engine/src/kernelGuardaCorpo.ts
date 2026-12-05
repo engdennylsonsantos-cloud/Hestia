@@ -11,6 +11,7 @@
  */
 import {
   isGuardaCorpo,
+  levelElevation,
   normaDe,
   perfisNormaDo,
   type Id,
@@ -272,7 +273,8 @@ export function montarCenaGC(p: Project, opcoes: OpcoesCenaGC = {}): CenaGC {
       inverter: g.inverter ? 1 : 0,
       fechado: h.tipo === 'manual' && h.fechado ? 1 : 0,
       lado_desloc: h.tipo === 'manual' ? (h.ladoDeslocamento === 'esquerdo' ? 0 : h.ladoDeslocamento === 'direito' ? 1 : 2) : 0,
-      cota_base: h.tipo === 'manual' ? g.cotaBase : 0,
+      // `cotaBase` é relativa ao nível (ADR 0055, §4.1): o kernel recebe a cota absoluta já somada à elevação do nível.
+      cota_base: h.tipo === 'manual' ? levelElevation(p, g.levelId) + g.cotaBase : 0,
       flags: ((so?.postesIntermediarios ?? true) ? 1 : 0) | ((so?.preenchimentoAtivo ?? true) ? 2 : 0) | ((so?.corrimaoAtivo ?? true) ? 4 : 0),
     });
     if (h.tipo === 'manual') {

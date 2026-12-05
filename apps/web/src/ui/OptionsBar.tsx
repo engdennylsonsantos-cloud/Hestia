@@ -118,7 +118,7 @@ export function CurtainOpeningOptions({ tool }: { tool: 'curtainDoor' | 'curtain
 /** Modo (preencher a célula ou ajustar a grade), alinhamento da grade e inversões. Puro: as opções entram e o patch sai. */
 export function CurtainOpeningModes({ opcoes, onChange }: { opcoes: Pick<ToolOptions, 'curtainFit' | 'curtainAlign' | 'openingFlipHand' | 'openingFlipFacing'>; onChange: (patch: Partial<ToolOptions>) => void }): ReactElement {
   const { t } = useT();
-  const fit = opcoes.curtainFit ?? 'cell';
+  const fit = opcoes.curtainFit ?? 'grid';
   return (
     <>
       <label>

@@ -16,7 +16,7 @@
  */
 
 import { blake3OfText } from './blake3.ts';
-import { localizacaoDe } from './localizacao.ts';
+import { localizacaoDe, solDoProjeto } from './localizacao.ts';
 import type { Id, Project } from './types.ts';
 import type { ValidationIssue } from './validate.ts';
 
@@ -1963,9 +1963,20 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   }
   const render = renderOf(p, host);
   const sq = sessionQualityOf(session);
+  // N2: o fio lê o sol da Localização (uma única fonte), com compatibilidade para o render antigo.
+  const sol = solDoProjeto(p, render.atmosphere);
+  const norteFio = ((((sol.norteVerdadeiroGraus + 180) % 360) + 360) % 360) - 180;
+  const atmosphereFio = projectAtmosphere({
+    ...render.atmosphere,
+    latitude: sol.latitude,
+    longitude: sol.longitude,
+    // O fio declara timeZone inteiro; a Localização pode ter fuso fracionário, mas o sun do render usa horas.
+    timeZone: Math.round(sol.fusoHoras),
+    trueNorthOffset: norteFio === -180 ? 180 : norteFio,
+  });
   const settings: RenderSettings = {
     version: RENDER_SETTINGS_VERSION,
-    atmosphere: projectAtmosphere(render.atmosphere),
+    atmosphere: atmosphereFio,
     quality: {
       preview: sq.preview,
       atmosphere: render.quality.atmosphere,
@@ -2148,6 +2159,25 @@ export function renderIssues(p: Pick<Project, 'render' | 'localizacao' | 'elemen
   }
   for (const id of Object.keys(normalized.render.materialOverrides)) {
     if (!p.materials[id]) out.push(renderIssue('render-override-orphan', `Há uma substituição de material para "${id}", que não existe no projeto; ela foi mantida.`));
+  }
+  // N2: a Localização é a fonte única; se o render guardou outro local/norte, o valor do render foi unificado.
+  const l = p.localizacao;
+  const rawAtmosfera = isObject(p.render) ? p.render.atmosphere : undefined;
+  if (
+    isObject(rawAtmosfera) &&
+    typeof l?.latitude === 'number' && Number.isFinite(l.latitude) &&
+    typeof l.longitude === 'number' && Number.isFinite(l.longitude)
+  ) {
+    const norteLocal = (l.norteVerdadeiro * 180) / Math.PI;
+    const divergeNumero = (v: unknown, alvo: number): boolean =>
+      typeof v === 'number' && Number.isFinite(v) && Math.abs(v - alvo) > 1e-6;
+    const divergiu =
+      divergeNumero(rawAtmosfera.latitude, l.latitude) ||
+      divergeNumero(rawAtmosfera.longitude, l.longitude) ||
+      divergeNumero(rawAtmosfera.trueNorthOffset, norteLocal);
+    if (divergiu) {
+      out.push(renderIssue('render-localizacao-unificada', 'O norte/local do render foi unificado com o da Localização.'));
+    }
   }
   return out;
 }

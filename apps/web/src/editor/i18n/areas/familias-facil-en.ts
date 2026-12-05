@@ -212,7 +212,7 @@ export const EN_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_migrar_dica: "This cabinet has per-compartment doors (old system). You can move them to the front, with the same overlay and gap, in one step that Ctrl+Z undoes.",
   famf_fach_migrar_nada: "No compartment door could be converted (tilting doors stay as they are).",
   famf_fach_aviso_gavetas: "The door covers the drawers of: {nome}. They still exist behind the door; delete the door or the drawer if you do not want both.",
-  famf_fach_gaveta_futuro: "A complete drawer on the front (box and runner behind the front) comes in version 0.2.8. For now, use the Drawers tool in the compartment.",
+  famf_fach_gaveta_futuro: "A complete drawer on the front (box and runner behind the front) comes in version 0.2.9. For now, use the Drawers tool in the compartment.",
   famf_esvaziar_espaco: "Empty the compartment (niche)",
   famf_esvaziar_dica: "Removes the door, drawers or filling of this compartment (Delete)",
   famf_cadeado_acompanha: "Follows the cabinet size (click to lock)",

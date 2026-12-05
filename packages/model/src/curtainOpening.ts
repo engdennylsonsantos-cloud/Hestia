@@ -10,6 +10,7 @@ import { openingTypeById } from './openingNominal.ts';
 import { resolverParede, type ParedeResolvida } from './curtainRemap.ts';
 import { mullionTypesOf } from './wallCurtain.ts';
 import { TOL_SOLDA } from './curtainGrade.ts';
+import { topoDaCortina, topoMinimoNoTrecho } from './curtainTop.ts';
 import { CURTAIN_LEAF_GAP, CURTAIN_MIN_LEAF, type OpeningCellOverride } from './wallCurtainTypes.ts';
 import type { OpeningType } from './types.ts';
 import type { ValidationIssue } from './validate.ts';
@@ -32,6 +33,14 @@ export interface FolgasRegiao {
   alturaBruta: number;
   larguraLivre: number;
   alturaLivre: number;
+  /** Quanto o montante de cada lado da região avança sobre o vão (esquerda, direita, topo; meia largura numa linha interna, largura inteira numa borda) e das linhas novas que o ajuste de grade cria (vertical e horizontal), em metros. */
+  meioEsq: number;
+  meioDir: number;
+  meioTopo: number;
+  /** Idem, na base da região (a linha de baixo ou a borda da base). */
+  meioBase: number;
+  meioLinhaV: number;
+  meioLinhaH: number;
 }
 
 /** Retângulo da região que contém a célula (i, j) na grade resolvida. */
@@ -58,6 +67,15 @@ function meiaLargura(p: Project, id: Id | null | undefined): number {
 }
 
 /**
+ * Quanto o montante de um papel avança sobre o vão a partir da linha da grade (m): o de uma linha interna é centrado nela
+ * (meia largura de cada lado); o de borda fica por dentro da cortina (o Rust o centra a meia largura da borda, então a face
+ * livre está a uma largura inteira dela).
+ */
+function avanco(p: Project, id: Id | null | undefined, borda: boolean): number {
+  return borda ? 2 * meiaLargura(p, id) : meiaLargura(p, id);
+}
+
+/**
  * Folgas da região: as faces dos montantes que a margeiam (o papel de borda quando é a borda da cortina; o montante da
  * linha, ou o papel de interior, quando é linha interna). Os lados são lidos da grade já resolvida.
  */
@@ -71,9 +89,11 @@ export function folgasDaRegiao(p: Project, w: Wall, res: ParedeResolvida, r: Ret
   const esquerda = r.i0 === 0 ? papeis?.borderStart : (res.u[r.i0 - 1]?.montante ?? papeis?.interiorVertical);
   const direita = r.i1 + 1 === res.nu ? papeis?.borderEnd : (res.u[r.i1]?.montante ?? papeis?.interiorVertical);
   const topo = r.j1 + 1 === res.nv ? papeis?.borderTop : (res.v[r.j1]?.montante ?? papeis?.interiorHorizontal);
-  const hE = meiaLargura(p, esquerda);
-  const hD = meiaLargura(p, direita);
-  const hT = meiaLargura(p, topo);
+  const base = r.j0 === 0 ? papeis?.borderBottom : (res.v[r.j0 - 1]?.montante ?? papeis?.interiorHorizontal);
+  const hE = avanco(p, esquerda, r.i0 === 0);
+  const hD = avanco(p, direita, r.i1 + 1 === res.nu);
+  const hT = avanco(p, topo, r.j1 + 1 === res.nv);
+  const hB = avanco(p, base, r.j0 === 0);
   const larguraBruta = s1 - s0;
   const alturaBruta = z1 - z0;
   return {
@@ -85,6 +105,12 @@ export function folgasDaRegiao(p: Project, w: Wall, res: ParedeResolvida, r: Ret
     alturaBruta,
     larguraLivre: larguraBruta - hE - hD - 2 * CURTAIN_LEAF_GAP,
     alturaLivre: alturaBruta - hT,
+    meioEsq: hE,
+    meioDir: hD,
+    meioTopo: hT,
+    meioBase: hB,
+    meioLinhaV: meiaLargura(p, papeis?.interiorVertical),
+    meioLinhaH: meiaLargura(p, papeis?.interiorHorizontal),
   };
 }
 
@@ -93,6 +119,24 @@ export function folhaMinima(tipo: OpeningType): number {
   if (tipo.leaves === 0) return 0;
   if (tipo.kind === 'window') return CURTAIN_MIN_LEAF.window;
   return tipo.plan === 'sliding' || tipo.plan === 'pocket' || tipo.plan === 'garage' ? CURTAIN_MIN_LEAF.sliding : CURTAIN_MIN_LEAF.hinged;
+}
+
+/** Largura (m) do montante da borda de cima: a faixa que a esquadria deixa sob o topo da parede. */
+export function larguraBordaTopo(p: Project, w: Wall): number {
+  return 2 * meiaLargura(p, p.wallTypes[w.typeId]?.curtain?.mullions.borderTop);
+}
+
+/**
+ * Folga (m) da esquadria sob o topo real da parede (telhado, laje ou perfil superior): o menor topo sobre as faces laterais da
+ * região, menos o montante de cima, menos o topo do vão. Positiva ou zero = cabe; `null` = o topo é reto (nada a conferir além da
+ * altura da grade, que a região já considera). `topoVao` é a cota (m sobre a base da parede) do topo do vão.
+ */
+export function folgaSobOTopo(p: Project, w: Wall, res: ParedeResolvida, r: Retangulo, topoVao: number): { folga: number; limite: number } | null {
+  const topo = topoDaCortina(p, w);
+  if (!topo?.profile) return null;
+  const f = folgasDaRegiao(p, w, res, r);
+  const limite = topoMinimoNoTrecho(topo, res.H, f.s0 + f.meioEsq, f.s1 - f.meioDir);
+  return { folga: limite - larguraBordaTopo(p, w) - topoVao, limite };
 }
 
 /** Sobrescritas de esquadria da grade resolvida, com a célula canônica de cada uma. */
@@ -150,6 +194,18 @@ export function curtainOpeningIssues(p: Project, lang: Lang = 'pt'): ValidationI
           severity: 'warning',
           code: 'cortina-porta-folha-minima',
           message: t(lang, 'md_ct_w_folha_minima', { i, j, medida: formatQuantity(u, 'length', f.larguraLivre), minimo: formatQuantity(u, 'length', minimo) }),
+          elementId: e.id,
+        });
+      }
+      // Topo anexado (telhado, laje, perfil): a esquadria que já não cabe sob o topo (o telhado baixou) sai cortada pelo kernel; avisa em vez de calar.
+      const peitoril = ov.sillInRegion ?? ov.sillOverride ?? (tipo.kind === 'window' ? Math.max(0, tipo.sill) : 0);
+      const topoVao = f.z0 + peitoril + tipo.height;
+      const sob = folgaSobOTopo(p, e, res, r, topoVao);
+      if (sob && sob.folga < -TOL_SOLDA) {
+        out.push({
+          severity: 'warning',
+          code: 'cortina-porta-sob-topo',
+          message: t(lang, 'md_ct_w_sob_topo', { i, j, limite: formatQuantity(u, 'length', sob.limite), topo: formatQuantity(u, 'length', topoVao + larguraBordaTopo(p, e)) }),
           elementId: e.id,
         });
       }

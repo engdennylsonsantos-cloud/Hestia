@@ -494,7 +494,7 @@ O Rust constrói, por guarda-corpo e por lado ligado, uma **cadeia de nós 3D** 
 
 **Rampa.** Usa `flights` (início e fim com cotas `z0`, `z1`, bordas `startEdge`/`endEdge`) e `landings` (anel com `z` constante). O lado esquerdo/direito do lance vem das bordas; a cota é linear entre `z0` e `z1`. Patamares seguem a mesma regra do item 3. A altura vem do piso do lance (não há quinas), igual ao patamar.
 
-**Manual.** `caminho` + `cotaBase` + `dz` por vértice; o eixo é o caminho deslocado `deslocamento` para o lado `ladoDeslocamento`. `fechado` liga o último ao primeiro com nó de canto.
+**Manual.** `caminho` + `cotaBase` + `dz` por vértice; `cotaBase` é relativa ao nível e o adaptador envia ao Rust a cota absoluta `elevação do nível + cotaBase`. O eixo é o caminho deslocado `deslocamento` para o lado `ladoDeslocamento`. `fechado` liga o último ao primeiro com nó de canto.
 
 **Deslocamento lateral:** o eixo é a cadeia da borda deslocada de `deslocamento` na normal à esquerda da cadeia orientada (para a direita, a normal à direita), com **esquadria nos vértices** e limite de esquadria 2,5× (acima disso, chanfro). Deslocamento que faria a cadeia se auto-cruzar (largura de lance menor que `2·deslocamento`) é recusado com o aviso `gc-deslocamento-excede-largura`.
 
@@ -567,7 +567,7 @@ Guarda-corpo, tipo e norma:
 
 | id | `nome` | colunas principais |
 |---|---|---|
-| 70 | `guardas_corpo` | `id_num u32, nivel_num u32, tipo_num u32, hosp u8 (0 manual, 1 escada, 2 rampa), hosp_num u32 (ID_AUSENTE no manual), lados u8 (bit0 esq-lance, bit1 esq-patamar, bit2 dir-lance, bit3 dir-patamar), pos_base u8, desloc f64, altura f64 (NaN = do tipo), inverter u8, fechado u8, lado_desloc u8 (0 esq, 1 dir, 2 centro), cota_base f64, flags u8 (bit0 postes intermediários, bit1 preenchimento, bit2 corrimão)` |
+| 70 | `guardas_corpo` | `id_num u32, nivel_num u32, tipo_num u32, hosp u8 (0 manual, 1 escada, 2 rampa), hosp_num u32 (ID_AUSENTE no manual), lados u8 (bit0 esq-lance, bit1 esq-patamar, bit2 dir-lance, bit3 dir-patamar), pos_base u8, desloc f64, altura f64 (NaN = do tipo), inverter u8, fechado u8, lado_desloc u8 (0 esq, 1 dir, 2 centro), cota_base f64 (absoluta, já somada à elevação do nível), flags u8 (bit0 postes intermediários, bit1 preenchimento, bit2 corrimão)` |
 | 71 | `guarda_caminhos_manuais` | `id_num u32, guarda_num u32, indice u32, x f64, y f64, dz f64` |
 | 72 | `tipos_guarda` | `id_num u32, altura f64, desloc f64, ajuste_patamar f64, folga_inferior f64, junc_angular u8, junc_tangente u8, conexao u8, tol_corda f64, norma_num u32` |
 | 73 | `perfis_guarda` | `id_num u32, forma u8, largura f64, altura f64, n_pontos u32, lados u32` |
@@ -806,6 +806,8 @@ Estado: **Fase 1 implementada** (modelo, tipos padrão, perfis de norma, comando
 Estado: **Fase 2 implementada** em `feat/gc-f2`. O JSON do contrato (`cena-v11.json`, versão 13) fica **congelado** a partir do primeiro commit da fase; as fases 3 a 5 leem esse contrato.
 
 **Conferência de colisão (§6):** nenhuma branch remota (`origin/*`) usa ids de seção acima de 25 nem de consulta acima de 16; os ids 60 a 81 e 60 a 65 estão livres. As branches 0051 a 0053 ainda estão em `VERSAO_ESQUEMA` 10 a 12; quem mesclar depois da `feat/guarda-corpo` precisa renumerar a versão para 14 em diante.
+
+**Atualização r16 (cota do guarda-corpo manual):** `cotaBase` no modelo é relativa ao nível (como já diziam o tipo, `applyElementLevel` e o importador IFC). O adaptador passa a enviar `cota_base = elevação do nível + cotaBase`; o Rust e a referência TS continuam recebendo a cota absoluta. Guarda-corpo hospedado em escada ou rampa acompanha o `levelId` do hospedeiro quando ele muda de nível.
 
 **Ajustes ao contrato feitos na Fase 2:**
 - `rampa_patamares_gc` ganhou a coluna `componente` (índice do patamar na rampa, `ResolvedRampLanding.componentIndex`).

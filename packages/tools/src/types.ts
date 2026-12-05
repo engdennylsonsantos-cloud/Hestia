@@ -129,6 +129,14 @@ export interface ToolEnv {
   trocarFerramenta?(id: 'door' | 'window'): void;
   /** Abre uma vista de corte/elevação na área de desenho. Ausente = a interface não abre a vista sozinha. */
   openView?(id: Id): void;
+  /** Ferramenta "Definir norte na planta": recebe o ângulo medido (graus) para reabrir a Localização preenchida. */
+  definirNorteNaPlanta?(anguloGraus: number): void;
+  /** Ferramenta "Definir norte na planta" cancelada: reabre a Localização sem mudar nada. */
+  cancelarDefinirNorte?(): void;
+  /** Ferramenta "Definir norte na planta": recebe o ângulo medido (graus) para reabrir a Localização preenchida. */
+  definirNorteNaPlanta?(anguloGraus: number): void;
+  /** Ferramenta "Definir norte na planta" cancelada (Esc): reabre a Localização sem mudar nada. */
+  cancelarDefinirNorte?(): void;
   /** Opções vindas da barra de opções. */
   options(): ToolOptions;
   /** Altera opções da barra a partir da ferramenta (ex.: inclinação depois do Ajustar). Ausente = a ferramenta grava no objeto de `options()`. */
@@ -269,7 +277,7 @@ export interface ToolOptions {
   wallFitTol?: number;
   doorTypeId: Id;
   windowTypeId: Id;
-  /** Porta/janela na cortina: "preencher célula" (`cell`, padrão) ou "ajustar grade à porta" (`grid`), e o alinhamento da grade. */
+  /** Porta/janela na cortina: "ajustar grade à porta" (`grid`, padrão: a esquadria tem o tamanho do tipo) ou "preencher célula" (`cell`: ela assume o tamanho da célula), e o alinhamento da grade. */
   curtainFit?: 'cell' | 'grid';
   curtainAlign?: 'center' | 'start' | 'end';
   openingFlipHand?: boolean;

@@ -46,7 +46,8 @@ export interface AtalhoCeu {
 export const ATALHOS_CEU: readonly AtalhoCeu[] = [
   { tipo: 'hora', botao: 2, shift: true, ctrl: false, alt: false, pxPorVolta: 4000, rotulo: 'rv_ceu_time', desfazer: 'render.undo.sunTime' },
   { tipo: 'data', botao: 2, shift: true, ctrl: true, alt: false, pxPorVolta: 4000, rotulo: 'rv_ceu_date', desfazer: 'render.undo.sunDate' },
-  { tipo: 'norte', botao: 2, shift: true, ctrl: false, alt: true, pxPorVolta: 1000, rotulo: 'rv_ceu_north', desfazer: 'render.undo.sunNorth' },
+  // Norte: sem gesto no render. O norte verdadeiro mora em Gerenciar → Localização (fonte única, N2); arrastar aqui gravaria
+  // num campo que o render já não lê.
 ];
 
 /** Envios do gesto por segundo (ficha W16c: ≈30 Hz). */

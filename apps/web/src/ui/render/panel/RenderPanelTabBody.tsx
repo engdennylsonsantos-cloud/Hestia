@@ -196,10 +196,11 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
           <TabSubSection
             id="sun"
             title={t('render.section.sun')}
-            summary={sunSummary(render.atmosphere)}
+            summary={sunSummary(render.atmosphere, render.sol)}
           >
             <SunSection
               atmosphere={render.atmosphere}
+              sol={render.sol}
               localizacaoNaoDefinida={render.localizacaoNaoDefinida}
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}

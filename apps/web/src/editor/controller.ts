@@ -33,7 +33,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
@@ -80,6 +80,7 @@ import { FluxoEdicao } from './fluxoEdicao.ts';
 import { hiddenCreationWarning } from './profileWarning.ts';
 import { CacheGeometria } from './geometryCache.ts';
 import { abrirComCache, agendarGravacao, limparCacheDeGeometria, TETO_GEOMETRIA_BYTES, type PortasAbertura, type RestauradoDoCache } from './geometriaAbertura.ts';
+import { abrirLocalizacao, abrirLocalizacaoComNorte } from '../ui/dialogs/localizacaoAberta.ts';
 import { aceitaCaractereNumerico } from './entradaNumerica.ts';
 import { ligarMassa } from './massaLigacao.ts';
 import { collabManager, useCollab } from '../collab/session.ts';
@@ -319,6 +320,9 @@ export class Editor {
     done: () => this.setTool('select'),
     trocarFerramenta: (id) => this.setTool(id),
     openView: (id) => this.openSection(id),
+    // "Definir norte na planta": o diálogo Localização reabre preenchido (ou sem mudança no Esc); nada é gravado aqui.
+    definirNorteNaPlanta: (anguloGraus) => abrirLocalizacaoComNorte(anguloGraus),
+    cancelarDefinirNorte: () => abrirLocalizacao(),
     options: () => useUi.getState().options, setOptions: (patch) => useUi.setState({ options: { ...useUi.getState().options, ...patch } }),
   };
 
@@ -1457,7 +1461,7 @@ export class Editor {
   selectLevel(id: Id, kind: PlanKind = 'floor', areaPlanId: Id | null = null, planViewId?: Id | null): void {
     if (this.perimetro.bloqueiaNavegacao()) return;
     const pv = normalizaPlanViewId(this.project, id, kind, this.plantaAoTrocarDeNivel(id, kind, planViewId));
-    useUi.setState((s) => ({ levelId: id, planKind: kind, areaPlanId: kind === 'area' ? areaPlanId : null, planViewId: pv, selection: [], hover: null, view: 'plan', sectionId: null, previewTick: s.previewTick + 1 }));
+    useUi.setState((s) => ({ levelId: id, planKind: kind, areaPlanId: kind === 'area' ? areaPlanId : null, planViewId: pv, selection: [], hover: null, view: 'plan', sectionId: null, previewTick: s.previewTick + 1, options: resetWallPlacementOptions(s.options) }));
     this.setTool('select');
   }
 

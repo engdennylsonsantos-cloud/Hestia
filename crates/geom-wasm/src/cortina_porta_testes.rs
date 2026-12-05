@@ -13,6 +13,8 @@ const T_JANELA: u32 = 2;
 const T_LARGA: u32 = 3;
 const T_ESTREITA: u32 = 4;
 const T_VAO_LIVRE: u32 = 5;
+/// Tipo maior que qualquer região dos testes: no modo preencher ocupa o livre inteiro (sem sobra), como antes de a esquadria manter o tamanho do tipo.
+const T_CHEIA: u32 = 6;
 
 fn ta(largura: f64, altura: f64, janela: bool, folhas: u8, plano: u8) -> TipoAbertura {
     TipoAbertura {
@@ -51,6 +53,7 @@ fn com_tipos(mut c: Cena) -> Cena {
     t.insert(T_LARGA, ta(1.5, 2.1, false, 1, 0));
     t.insert(T_ESTREITA, ta(0.5, 2.1, false, 1, 0));
     t.insert(T_VAO_LIVRE, ta(0.9, 2.1, false, 0, 4));
+    t.insert(T_CHEIA, ta(5.0, 5.0, false, 1, 0));
     c
 }
 
@@ -70,23 +73,125 @@ fn base_removida(g: &Geom, k: u32) -> bool {
 }
 
 #[test]
-fn modo_celula_ignora_o_tipo_menor_igual_ou_maior_que_a_celula() {
-    // Célula (1, 0): s de 1 a 2; faces dos montantes em 1,025 e 1,975. Vão = faces menos 4 mm de cada lado: 1,029 a 1,971, e de z = 0 (soleira derivada) à
-    // face do montante de cima (3 - 0,05 = 2,95).
-    for tipo in [T_ESTREITA, T_PORTA, T_LARGA] {
+fn modo_celula_mantem_o_tamanho_do_tipo_e_so_limita_ao_livre() {
+    // Célula (1, 0): s de 1 a 2; faces dos montantes em 1,025 e 1,975, livre entre as folgas de 1,029 a 1,971 (0,942), centro em 1,5. Livre de z: de 0
+    // (soleira derivada) à face do montante de cima (2,95).
+    // Tipo menor que o livre: largura e altura do tipo, centrado, apoiado na base; lados sem montante onde há sobra de painel.
+    for (tipo, w) in [(T_ESTREITA, 0.5), (T_PORTA, 0.8)] {
         let mut c = cena(4, 1);
         linha(&mut c, 1, 1, 0, 4, 1, tipo, false, 0, f64::NAN);
         let g = geom(&c);
         assert_eq!(g.esquadrias.len(), 1);
         let e = &g.esquadrias[0];
-        igual(e.s0, 1.029);
-        igual(e.s1, 1.971);
+        igual(e.s0, 1.5 - w / 2.0);
+        igual(e.s1, 1.5 + w / 2.0);
         igual(e.z0, 0.0);
-        igual(e.z1, 2.95);
-        assert_eq!(e.lados, [true, true, false, true]);
+        igual(e.z1, 2.1);
+        assert_eq!(e.lados, [false, false, false, false], "tipo {tipo}: a esquadria não toca montante e leva o próprio batente");
         assert_eq!(e.flags & ESQ_LIMITADA, 0, "tipo {tipo}: o modo célula nunca limita");
-        assert!(g.paineis.iter().all(|p| !(p.i == 1 && p.j == 0)), "a região da esquadria não tem painel");
+        // Sobra: esquerda, direita (do chão ao topo da porta) e a faixa de cima, na largura inteira.
+        assert_eq!(g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).count(), 3, "tipo {tipo}: três painéis de sobra");
     }
+    // Tipo mais largo que o livre: ocupa o livre inteiro (sem sobra dos lados); a altura do tipo (2,1) deixa a faixa de cima.
+    let mut c = cena(4, 1);
+    linha(&mut c, 1, 1, 0, 4, 1, T_LARGA, false, 0, f64::NAN);
+    let g = geom(&c);
+    let e = &g.esquadrias[0];
+    igual(e.s0, 1.029);
+    igual(e.s1, 1.971);
+    igual(e.z1, 2.1);
+    assert_eq!(e.lados, [true, true, false, false]);
+    assert_eq!(g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).count(), 1, "só a faixa de cima");
+    // Tipo maior que a região nos dois sentidos: nada sobra e a região não tem painel.
+    let mut c = cena(4, 1);
+    linha(&mut c, 1, 1, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
+    let g = geom(&c);
+    let e = &g.esquadrias[0];
+    igual(e.s0, 1.029);
+    igual(e.s1, 1.971);
+    igual(e.z0, 0.0);
+    igual(e.z1, 2.95);
+    assert_eq!(e.lados, [true, true, false, true]);
+    assert!(g.paineis.iter().all(|p| !(p.i == 1 && p.j == 0)), "a região da esquadria não tem painel");
+}
+
+#[test]
+fn sobra_da_celula_vira_painel_e_fecha_a_area_da_regiao() {
+    // Porta 0,8 x 2,1 na célula (1, 0): livre 1,025 a 1,975 por 0 a 2,95 (0,95 x 2,95). Vão 1,1 a 1,9 por 0 a 2,1.
+    let mut c = cena(4, 1);
+    linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+    let g = geom(&c);
+    let e = &g.esquadrias[0];
+    let sobra: Vec<&crate::cortina_pecas::PainelPeca> = g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).collect();
+    assert_eq!(sobra.len(), 3);
+    // Em cima: a largura inteira (1,025 a 1,975) de 2,1 a 2,95, com montante em cima e dos lados, nunca embaixo.
+    let cima = sobra.iter().find(|p| p.z0 > 2.0).expect("faixa de cima");
+    igual(cima.s0, 1.025);
+    igual(cima.s1, 1.975);
+    igual(cima.z0, 2.1);
+    igual(cima.z1, 2.95);
+    assert_eq!(cima.lados, [true, true, false, true]);
+    // Esquerda: de 1,025 ao vão (1,1), do chão ao topo da porta; encosta no montante só à esquerda (a base da porta foi derivada).
+    let esq = sobra.iter().find(|p| p.s1 < 1.2).expect("esquerda");
+    igual(esq.s0, 1.025);
+    igual(esq.s1, 1.1);
+    igual(esq.z0, 0.0);
+    igual(esq.z1, 2.1);
+    assert_eq!(esq.lados, [true, false, false, false]);
+    let dir = sobra.iter().find(|p| p.s0 > 1.8).expect("direita");
+    assert_eq!(dir.lados, [false, true, false, false]);
+    // A área livre da região é a do vão mais a dos painéis de sobra.
+    let livre = (1.975 - 1.025) * 2.95;
+    let soma: f64 = e.largura() * e.altura() + sobra.iter().map(|p| p.area_visivel()).sum::<f64>();
+    igual(soma, livre);
+}
+
+#[test]
+fn janela_sem_peitoril_fica_centrada_e_com_peitoril_deixa_painel_embaixo() {
+    // Janela 1,0 x 1,0 numa célula de 2 m (livre 2,025 a 3,95 por 0,05 a 2,95): sem peitoril, centrada na altura (z de 1,0 a 2,0) e na largura.
+    let mut c = cena(2, 1);
+    linha(&mut c, 1, 1, 0, 2, 1, T_JANELA, false, 0, f64::NAN);
+    let g = geom(&c);
+    let e = &g.esquadrias[0];
+    igual(e.z0, 1.0);
+    igual(e.z1, 2.0);
+    igual((e.s0 + e.s1) / 2.0, (2.029 + 3.946) / 2.0);
+    igual(e.largura(), 1.0);
+    assert_eq!(e.lados, [false, false, false, false]);
+    assert_eq!(g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).count(), 4, "esquerda, direita, embaixo e em cima");
+    // Peitoril de 0,9: a janela sobe a 0,95 e o painel de baixo cobre os 0,9 abaixo dela (antes ficava um buraco).
+    linha(&mut c, 1, 1, 0, 2, 1, T_JANELA, false, 0, 0.9);
+    let g = geom(&c);
+    igual(g.esquadrias[0].z0, 0.95);
+    let baixo = g.paineis.iter().find(|p| p.i == 1 && p.j == 0 && p.z1 < 1.0).expect("painel de baixo");
+    igual(baixo.z0, 0.05);
+    igual(baixo.z1, 0.95);
+    assert!(baixo.lados[2], "o painel de baixo encosta no montante da base");
+    // Peitoril 0 informado (o modelo pôs a linha de base no peitoril do tipo): a janela apoia na base da região, sem centrar.
+    linha(&mut c, 1, 1, 0, 2, 1, T_JANELA, false, 0, 0.0);
+    let g = geom(&c);
+    igual(g.esquadrias[0].z0, 0.05);
+    igual(g.esquadrias[0].z1, 1.05);
+}
+
+#[test]
+fn sobra_usa_o_painel_da_regiao_e_a_grade_ajustada_so_tem_sobra_onde_a_regiao_e_maior_que_o_vao() {
+    // Grade ajustada numa região maior que o vão (o ajuste não cria linha quando a sobra é menor que o limiar: coluna estreita, rente ao topo): a sobra
+    // vira painel da região, nunca furo; e nenhum painel invade o vão.
+    let mut c = cena(2, 1);
+    linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, true, 0, f64::NAN);
+    let g = geom(&c);
+    let e = &g.esquadrias[0];
+    let padrao = g.paineis.iter().find(|p| p.i == 0 && p.j == 0).expect("vizinha").p.tipo;
+    let da_regiao: Vec<_> = g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).collect();
+    assert!(!da_regiao.is_empty(), "a região maior que o vão tem painel de sobra");
+    assert!(da_regiao.iter().all(|p| p.p.tipo == padrao));
+    assert!(da_regiao.iter().all(|p| p.s1 <= e.s0 + 1e-6 || p.s0 >= e.s1 - 1e-6 || p.z0 >= e.z1 - 1e-6 || p.z1 <= e.z0 + 1e-6), "nenhum painel invade o vão");
+    // Preencher: o painel de sobra é o padrão da cortina (o mesmo das células vizinhas).
+    linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, false, 0, f64::NAN);
+    let g = geom(&c);
+    let padrao = g.paineis.iter().find(|p| p.i == 0 && p.j == 0).expect("vizinha").p.tipo;
+    assert!(g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).all(|p| p.p.tipo == padrao));
 }
 
 #[test]
@@ -102,16 +207,17 @@ fn modo_grade_com_tipo_menor_igual_e_maior_alinhado_no_centro_inicio_e_fim() {
     igual(e.z1, 2.1);
     assert_eq!(e.flags & ESQ_LIMITADA, 0);
     assert_eq!(e.linhas, vec![(EIXO_U, 2.6), (EIXO_U, 3.4), (EIXO_V, 2.1)]);
-    // Início: de 2 a 2,8 recortado pela face + folga (2,029): vão de 2,029 a 2,8. Linhas: U em 2,8 (a de 2 já existe) e V em 2,1.
+    // Início: a folha parte da face do montante mais a folga (2,029) e mede a largura do tipo: vão de 2,029 a 2,829. (As linhas aqui são as da referência
+    // simples do Rust; o modelo TS as põe a tipo + meio montante + folga de cada lado.) Linhas: U em 2,8 (a de 2 já existe) e V em 2,1.
     linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, true, 1, f64::NAN);
     let e = geom(&c).esquadrias.remove(0);
     igual(e.s0, 2.029);
-    igual(e.s1, 2.8);
+    igual(e.s1, 2.829);
     assert_eq!(e.linhas, vec![(EIXO_U, 2.8), (EIXO_V, 2.1)]);
-    // Fim: de 3,2 a 4 recortado pela face - folga (3,946): vão de 3,2 a 3,946. Linhas: U em 3,2 e V em 2,1.
+    // Fim: a folha termina na face menos a folga (3,946) e mede a largura do tipo: vão de 3,146 a 3,946. Linhas: U em 3,2 e V em 2,1.
     linha(&mut c, 1, 1, 0, 2, 1, T_PORTA, true, 2, f64::NAN);
     let e = geom(&c).esquadrias.remove(0);
-    igual(e.s0, 3.2);
+    igual(e.s0, 3.146);
     igual(e.s1, 3.946);
     assert_eq!(e.linhas, vec![(EIXO_U, 3.2), (EIXO_V, 2.1)]);
     // Menor (0,5), centro: sobra de 0,75: de 2,75 a 3,25.
@@ -147,6 +253,22 @@ fn modo_grade_com_a_regiao_do_tamanho_do_tipo_nao_limita_nem_pede_linhas() {
 }
 
 #[test]
+fn modo_grade_com_regiao_justa_mede_a_largura_exata_do_tipo() {
+    // Colunas de 1 m (livre de 1,029 a 1,971 = 0,942 entre as folgas): o tipo de 0,942 x 2,1 é do tamanho do livre. A sobra é 0 (< limiar) e a folha parte
+    // da face do montante mais a folga, não da borda bruta: largura exata, nos três alinhamentos.
+    let mut c = cena(4, 1);
+    c.a3.tipos.insert(T_PORTA, ta(0.942, 2.1, false, 1, 0));
+    for al in 0..3 {
+        linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, true, al, f64::NAN);
+        let e = geom(&c).esquadrias.remove(0);
+        igual(e.s0, 1.029);
+        igual(e.s1, 1.971);
+        igual(e.largura(), 0.942);
+        assert_eq!(e.flags & ESQ_LIMITADA, 0, "alinhamento {al}");
+    }
+}
+
+#[test]
 fn soleira_derivada_some_sob_a_porta_e_volta_ao_trocar_ou_remover() {
     let mut c = cena(4, 1);
     let sem = geom(&c);
@@ -170,9 +292,12 @@ fn soleira_derivada_some_sob_a_porta_e_volta_ao_trocar_ou_remover() {
     assert!(!base_removida(&g, 1));
     igual(g.esquadrias[0].z0, 0.95);
     assert_eq!(g.esquadrias[0].flags & ESQ_SOLEIRA_DERIVADA, 0);
-    // Janela sem soleira por instância: a base da região.
+    // Janela sem soleira por instância (1,0 de altura no livre de 0,05 a 2,95): centrada na altura, com painel embaixo e em cima.
     linha(&mut c, 1, 1, 0, 4, 1, T_JANELA, false, 0, f64::NAN);
-    igual(geom(&c).esquadrias[0].z0, 0.05);
+    let g = geom(&c);
+    igual(g.esquadrias[0].z0, 1.0);
+    igual(g.esquadrias[0].z1, 2.0);
+    assert!(!base_removida(&g, 1), "janela não tem soleira derivada");
     // Removida a esquadria: o painel e o montante da base voltam (nada foi gravado).
     c.cortina.aberturas_celula.clear();
     let g = geom(&c);
@@ -186,7 +311,7 @@ fn porta_funde_com_a_vizinha_por_segmento_removido_e_ocupa_a_regiao_inteira() {
     let mut c = cena(4, 1);
     // Segmento da linha 2 (s = 2) removido: as células (1,0) e (2,0) viram uma região de 1 a 3.
     c.cortina.segmentos_removidos.insert(1, SegmentoRemovidoLinha { cortina: 1, eixo: EIXO_U, extra: false, linha: 2, pos_norm: 0.5, n: 4, k: 0, nk: 1, mid: 0.5 });
-    linha(&mut c, 1, 1, 0, 4, 1, T_LARGA, false, 0, f64::NAN);
+    linha(&mut c, 1, 1, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
     let g = geom(&c);
     let e = &g.esquadrias[0];
     // Faces em 1,025 e (3 - 0,025 = 2,975): vão de 1,029 a 2,971.
@@ -235,7 +360,7 @@ fn batente_so_onde_nao_ha_montante() {
     let mut e = Espec::novo(EixoEfetivo::numero(4), EixoEfetivo::numero(1));
     e.mont[2] = ID_AUSENTE;
     let mut c = com_tipos(cena_simples(&e, 4.0, 3.0));
-    linha(&mut c, 1, 0, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+    linha(&mut c, 1, 0, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
     let g = geom(&c);
     let q = &g.esquadrias[0];
     assert_eq!(q.lados, [false, true, false, true]);
@@ -246,7 +371,7 @@ fn batente_so_onde_nao_ha_montante() {
     igual(jamba[0].t1, 0.054);
     // Com os quatro lados com montante (célula (1, 0)), não há caixa de profundidade total.
     let mut c = cena(4, 1);
-    linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+    linha(&mut c, 1, 1, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
     let g = geom(&c);
     assert!(caixas(&g.esquadrias[0], g.d).iter().all(|x| (x.y1 - x.y0 - 0.12).abs() > 1e-9));
 }
@@ -255,7 +380,7 @@ fn batente_so_onde_nao_ha_montante() {
 fn quantitativo_separa_o_vidro_da_porta_do_vidro_de_fachada() {
     use crate::cortina_quant::quant_cortina;
     let mut c = cena(4, 1);
-    linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+    linha(&mut c, 1, 1, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
     let q = quant_cortina(&resolver(&c, 0).expect("r"));
     let acha = |papel: u32| q.iter().find(|x| x.papel == papel);
     // Três painéis de fachada (a célula da porta não tem painel); o vidro da porta é outro papel.
@@ -278,12 +403,38 @@ fn quantitativo_separa_o_vidro_da_porta_do_vidro_de_fachada() {
 }
 
 #[test]
+fn quantitativo_de_vidro_desconta_o_vao_e_soma_os_paineis_de_sobra() {
+    use crate::cortina_quant::quant_cortina;
+    let mut c = cena(4, 1);
+    linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+    let g = geom(&c);
+    let q = quant_cortina(&resolver(&c, 0).expect("r"));
+    let acha = |papel: u32| q.iter().find(|x| x.papel == papel).expect("papel");
+    // Painéis de fachada: as três células vizinhas mais os três painéis de sobra da região da porta.
+    let fachada = acha(PAPEL_PAINEL_VIDRO);
+    assert_eq!(fachada.n, 6);
+    let soma_visivel: f64 = g.paineis.iter().map(|p| p.area_visivel()).sum();
+    assert!((fachada.area_liquida - soma_visivel).abs() < 1e-6, "{} != {soma_visivel}", fachada.area_liquida);
+    // Sem a porta, a célula (1, 0) tem um painel inteiro; com a porta ele sai (o vão de 0,8 x 2,1 não é vidro de fachada) e só a sobra volta. A soleira
+    // derivada tira o montante da base e o painel de sobra desce 0,05 m (da face do montante ao chão).
+    let sem = geom(&cena(4, 1));
+    let visivel_sem: f64 = sem.paineis.iter().map(|p| p.area_visivel()).sum();
+    let da_celula = sem.paineis.iter().find(|p| p.i == 1 && p.j == 0).expect("painel").area_visivel();
+    let sobras: f64 = g.paineis.iter().filter(|p| p.i == 1 && p.j == 0).map(|p| p.area_visivel()).sum();
+    assert!((visivel_sem - da_celula + sobras - fachada.area_liquida).abs() < 1e-6);
+    let e = &g.esquadrias[0];
+    assert!((da_celula - sobras - e.largura() * e.altura() + 0.05 * 0.95).abs() < 1e-6, "o vão sai do vidro de fachada");
+    // O vão da esquadria continua em papel à parte (área do vão = tamanho do tipo).
+    assert!((acha(PAPEL_ESQUADRIA).area - 0.8 * 2.1).abs() < 1e-6);
+}
+
+#[test]
 fn simbolo_de_planta_gira_com_as_inversoes_e_fica_no_mesmo_lado_com_a_cortina_invertida() {
     for invertida in [false, true] {
         for (mao, sentido) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut c = cena(4, 1);
             c.cortina.cortinas.get_mut(&1).expect("c").invertida = invertida;
-            linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+            linha(&mut c, 1, 1, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
             let k = c.cortina.aberturas_celula.get_mut(&1).expect("k");
             (k.flip_mao, k.flip_sentido) = (mao, sentido);
             let g = geom(&c);
@@ -316,7 +467,7 @@ fn janela_na_planta_e_um_traco_so() {
 fn malha_leva_a_folha_e_o_vidro_da_esquadria_em_grupos_a_parte() {
     use crate::cortina_malha::{montar, testes::fechada_e_orientada};
     let mut c = cena(4, 1);
-    linha(&mut c, 1, 1, 0, 4, 1, T_PORTA, false, 0, f64::NAN);
+    linha(&mut c, 1, 1, 0, 4, 1, T_CHEIA, false, 0, f64::NAN);
     let m = montar(&resolver(&c, 0).expect("r"), 1).expect("malha");
     let papeis: Vec<(u32, u32)> = m.grupos.iter().map(|g| (g.papel, g.transparente)).collect();
     assert_eq!(papeis, vec![(MALHA_ESQUADRIA, 0), (MALHA_VIDRO_ESQUADRIA, 1)]);
@@ -408,5 +559,54 @@ fn casos_do_fixture_conferidos_a_mao() {
         avisos.sort_unstable();
         let certos: Vec<u32> = esperado["avisos"].as_array().expect("avisos").iter().map(|v| n(v) as u32).collect();
         assert_eq!(avisos, certos, "{id}: avisos");
+    }
+}
+
+/// Perfil superior reto e inclinado: de `h0` em `t = 0` a `h1` em `t = 4` (a cortina de teste tem 4 m).
+fn com_topo_inclinado(mut c: Cena, h0: f64, h1: f64) -> Cena {
+    use crate::secoes_cortina::PerfilTopoLinha;
+    c.cortina.perfis_topo.insert(1, PerfilTopoLinha { cortina: 1, ordem: 0, t: 0.0, h: h0 });
+    c.cortina.perfis_topo.insert(2, PerfilTopoLinha { cortina: 1, ordem: 1, t: 4.0, h: h1 });
+    c
+}
+
+#[test]
+fn esquadria_sob_topo_inclinado_leva_a_sobra_ate_o_perfil_sem_furo() {
+    // Topo de 2,3 m (t = 0) a 3,0 m (t = 4): na coluna 0 o perfil sobe 0,175 m por metro. A porta de 2,1 m cabe sob o menor topo (2,39 m menos o montante).
+    for grade in [false, true] {
+        let mut c = com_topo_inclinado(cena(4, 1), 2.3, 3.0);
+        linha(&mut c, 1, 0, 0, 4, 1, T_PORTA, grade, 0, f64::NAN);
+        let r = resolver(&c, 0).expect("resolver").remove(0);
+        let g = r.g.as_ref().expect("g");
+        assert_eq!(g.esquadrias.len(), 1);
+        let e = &g.esquadrias[0];
+        igual(e.z1 - e.z0, 2.1);
+        assert_eq!(e.flags & ESQ_LIMITADA, 0, "grade {grade}: a porta cabe sob o topo e não é limitada");
+        // A faixa entre o vão e o montante do topo é um polígono que sobe com o perfil (um retângulo plano deixaria um furo sob a água).
+        let faixa = g.paineis_pol.iter().find(|p| p.i == 0 && p.j == 0).unwrap_or_else(|| panic!("grade {grade}: sobra poligonal sobre a porta"));
+        let topo_max = faixa.poligono.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max);
+        let topo_min = faixa.poligono.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min);
+        assert!(topo_max - topo_min > 0.05, "grade {grade}: o topo da faixa acompanha a inclinação: {:?}", faixa.poligono);
+        assert!(topo_min >= 2.1 - 1e-9, "grade {grade}: a faixa começa no topo do vão");
+        for q in &faixa.poligono {
+            // Nunca passa do perfil (menos o montante de cima, de 0,05 m).
+            assert!(q[1] <= 2.3 + 0.175 * q[0] - 0.05 + 1e-6, "grade {grade}: ponto {q:?} acima do perfil");
+        }
+    }
+}
+
+#[test]
+fn esquadria_mais_alta_que_o_topo_inclinado_sai_limitada_e_avisa() {
+    // Topo de 1,9 m a 2,6 m: a menor altura livre da coluna 0 é 1,9 + 0,0 - 0,05 (montante) e a porta de 2,1 m não cabe.
+    for grade in [false, true] {
+        let mut c = com_topo_inclinado(cena(4, 1), 1.9, 2.6);
+        linha(&mut c, 1, 0, 0, 4, 1, T_PORTA, grade, 0, f64::NAN);
+        let r = resolver(&c, 0).expect("resolver").remove(0);
+        let e = &r.g.as_ref().expect("g").esquadrias[0];
+        assert_ne!(e.flags & ESQ_LIMITADA, 0, "grade {grade}: vão limitado pelo topo");
+        assert!(e.z1 < 2.1 - 1e-6, "grade {grade}: vão cortado: {}", e.z1);
+        let a = r.avisos.iter().find(|a| a.codigo == AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA).unwrap_or_else(|| panic!("grade {grade}: aviso 13"));
+        assert_eq!((a.i, a.j), (0, 0));
+        igual(a.medido, 2.1);
     }
 }

@@ -28,27 +28,25 @@ import {
 const BASE = { timeOfDay: 14, date: '2026-03-12', trueNorthOffset: 0 } as const;
 
 describe('ATALHOS_CEU — combinações canônicas', () => {
-  it('define as três combinações uma única vez (direito + Shift, +Ctrl, +Alt)', () => {
+  it('define as duas combinações uma única vez (direito + Shift, +Ctrl); norte não tem gesto (mora na Localização)', () => {
     expect(ATALHOS_CEU.map((a) => [a.tipo, a.botao, a.shift, a.ctrl, a.alt, a.pxPorVolta])).toEqual([
       ['hora', 2, true, false, false, 4000],
       ['data', 2, true, true, false, 4000],
-      ['norte', 2, true, false, true, 1000],
     ]);
     expect(ATALHOS_CEU.map((a) => a.desfazer)).toEqual([
       'render.undo.sunTime',
       'render.undo.sunDate',
-      'render.undo.sunNorth',
     ]);
   });
 
   it('resolve a combinação pelo evento e ignora o botão direito sozinho', () => {
     expect(atalhoCeuDoEvento({ button: 2, shiftKey: true })?.tipo).toBe('hora');
     expect(atalhoCeuDoEvento({ button: 2, shiftKey: true, ctrlKey: true })?.tipo).toBe('data');
-    expect(atalhoCeuDoEvento({ button: 2, shiftKey: true, altKey: true })?.tipo).toBe('norte');
+    expect(atalhoCeuDoEvento({ button: 2, shiftKey: true, altKey: true })).toBe(null);
     expect(atalhoCeuDoEvento({ button: 2 })).toBe(null);
     expect(atalhoCeuDoEvento({ button: 0, shiftKey: true })).toBe(null);
     expect(atalhoCeuDoEvento({ button: 2, shiftKey: true, ctrlKey: true, altKey: true })).toBe(null);
-    expect(atalhoDoTipo('norte')?.rotulo).toBe('rv_ceu_north');
+    expect(atalhoDoTipo('norte')).toBeUndefined();
   });
 });
 
@@ -160,18 +158,12 @@ describe('GestoCeu — teto de 30 Hz e sessão única', () => {
     expect(gesto.ativo()).toBe(null);
   });
 
-  it('data e norte usam a mesma sessão e o rótulo do painel', () => {
+  it('data usa a sessão e o rótulo do painel', () => {
     const { acoes, aplicados } = dublê();
     const gesto = new GestoCeu(acoes);
     gesto.iniciar('data');
     gesto.encerrar(1000 * 4);
-    gesto.iniciar('norte');
-    gesto.encerrar(250);
-    expect(aplicados.map((a) => [a.patch, a.rotulo])).toEqual([
-      [{ atmosphere: { date: '2027-03-12' } }, 'render.undo.sunDate'],
-      [{ atmosphere: { trueNorthOffset: 90 } }, 'render.undo.sunNorth'],
-    ]);
-    expect(new Set(aplicados.map((a) => a.sessao)).size).toBe(2);
+    expect(aplicados.map((a) => [a.patch, a.rotulo])).toEqual([[{ atmosphere: { date: '2027-03-12' } }, 'render.undo.sunDate']]);
   });
 
   it('um gesto inteiro vira UMA entrada de desfazer no store real', () => {

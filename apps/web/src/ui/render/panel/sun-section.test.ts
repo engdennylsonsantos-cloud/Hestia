@@ -139,21 +139,20 @@ describe('W10a — reset e contagem de campos alterados', () => {
 });
 
 describe('W10a — markup da seção', () => {
-  it('mostra os sete campos, o deslizador, a leitura e o estudo solar', () => {
+  it('mostra hora, data, leitura da localização, leitura do sol e o estudo solar', () => {
     const chunk = sectionOf(html(), 'sun');
     expect(chunk).toContain('Sol e localização');
-    for (const id of [
-      'rp-sun-hour',
-      'rp-sun-hour-slider',
-      'rp-sun-date',
-      'rp-sun-time-zone',
-      'rp-sun-latitude',
-      'rp-sun-longitude',
-      'rp-sun-north',
-      'rp-sun-intensity',
-    ]) {
+    for (const id of ['rp-sun-hour', 'rp-sun-hour-slider', 'rp-sun-date', 'rp-sun-intensity']) {
       expect(chunk).toContain(`id="${id}"`);
     }
+    expect(chunk).not.toContain('id="rp-sun-latitude"');
+    expect(chunk).not.toContain('id="rp-sun-longitude"');
+    expect(chunk).not.toContain('id="rp-sun-time-zone"');
+    expect(chunk).not.toContain('id="rp-sun-north"');
+    expect(chunk).toContain('data-field="rp-sun-location"');
+    expect(chunk).toContain('Local:');
+    expect(chunk).toContain('Editar localização');
+    expect(chunk).toMatch(/<button[^>]*type="button"[^>]*>Editar localização<\/button>/);
     expect(chunk).toMatch(/id="rp-sun-hour-slider"[^>]*type="range"/);
     expect(chunk).toContain('min="0"');
     expect(chunk).toContain('max="24"');
@@ -166,12 +165,31 @@ describe('W10a — markup da seção', () => {
     expect(chunk).toContain('aria-pressed="false"');
   });
 
+  it('a leitura mostra o local da Localização (DMS, UTC e norte) e muda com o norte', () => {
+    const comSol = (norte: number): string =>
+      html({
+        render: {
+          ...props().render,
+          sol: { latitude: -3.7172, longitude: -38.5434, fusoHoras: -3, norteVerdadeiroGraus: norte },
+        },
+      });
+    const zero = sectionOf(comSol(0), 'sun');
+    expect(zero).toContain('3°43');
+    expect(zero).toContain('38°32');
+    expect(zero).toContain(' S, ');
+    expect(zero).toContain(' O · ');
+    expect(zero).toContain('UTC−3');
+    expect(zero).toContain('Norte 0,0°');
+    expect(sectionOf(comSol(23.5), 'sun')).toContain('Norte 23,5°');
+  });
+
   it('readOnly desabilita os campos com motivo', () => {
     const markup = html({ readOnly: true });
     const chunk = sectionOf(markup, 'sun');
-    for (const id of ['rp-sun-hour', 'rp-sun-hour-slider', 'rp-sun-date', 'rp-sun-latitude']) {
+    for (const id of ['rp-sun-hour', 'rp-sun-hour-slider', 'rp-sun-date']) {
       expect(chunk).toMatch(new RegExp(`id="${id}"[^>]*disabled`));
     }
+    expect(chunk).toMatch(/<button[^>]*disabled[^>]*>Editar localização<\/button>/);
     expect(markup).toContain('Configuração de uma versão mais nova: somente leitura.');
   });
 
@@ -190,7 +208,7 @@ describe('W10a — markup da seção', () => {
     expect(p.onSession).not.toHaveBeenCalled();
   });
 
-  it('W45: sem localização, mostra a dica de São Paulo (fuso −3) e o atalho para definir', () => {
+  it('W45: sem localização, mostra a dica de São Paulo (fuso −3) e o atalho para editar', () => {
     const markup = html({
       render: {
         ...props().render,
@@ -199,9 +217,9 @@ describe('W10a — markup da seção', () => {
       },
     });
     const chunk = sectionOf(markup, 'sun');
-    expect(chunk).toContain('data-field="rp-sun-location-default"');
+    expect(chunk).toContain('data-field="rp-sun-location"');
     expect(chunk).toContain('Localização não definida — usando São Paulo.');
-    expect(chunk).toMatch(/<button[^>]*type="button"[^>]*>Definir localização<\/button>/);
+    expect(chunk).toMatch(/<button[^>]*type="button"[^>]*>Editar localização<\/button>/);
   });
 
   it('W45: em outro fuso, a dica fala da longitude do fuso (literal)', () => {
@@ -223,6 +241,6 @@ describe('W10a — markup da seção', () => {
         localizacaoNaoDefinida: false,
       },
     });
-    expect(sectionOf(markup, 'sun')).not.toContain('rp-sun-location-default');
+    expect(sectionOf(markup, 'sun')).not.toContain('Localização não definida — usando');
   });
 });

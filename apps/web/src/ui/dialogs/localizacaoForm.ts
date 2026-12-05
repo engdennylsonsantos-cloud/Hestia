@@ -1,5 +1,6 @@
 import {
   LOCALIZACAO_ZERO,
+  convergenciaMeridiana,
   geoParaUtm,
   localizacaoDe,
   localizacaoIssue,
@@ -7,9 +8,11 @@ import {
   zonaUtmDeLongitude,
   type Command,
   type Hemisferio,
+  type Id,
   type Localizacao,
   type Project,
   type ProjectStore,
+  type Wall,
 } from '@hestia/model';
 import type { Lang } from '../../editor/i18n.ts';
 
@@ -54,11 +57,101 @@ export const grausParaRad = (g: number): number => g * GRAU;
 /** Radianos → graus, sem o ruído de ponto flutuante (arredonda a 1e-9). */
 export const radParaGraus = (r: number): number => Math.round((r / GRAU) * 1e9) / 1e9;
 
+/** Normaliza um ângulo para (−180, 180]. */
+export function normalizarAngulo180(graus: number): number {
+  if (!Number.isFinite(graus)) return graus;
+  const v = ((((graus + 180) % 360) + 360) % 360) - 180;
+  return v === -180 ? 180 : v;
+}
+
+/** Normaliza um ângulo para [0, 360). */
+export function normalizarAngulo360(graus: number): number {
+  if (!Number.isFinite(graus)) return graus;
+  return ((graus % 360) + 360) % 360;
+}
+
+/** Modo de entrada do bloco "Norte verdadeiro". */
+export type ModoNorte = 'verdadeiro' | 'quadricula' | 'parede';
+
+/** Convergência meridiana (graus) do ponto UTM do formulário, ou null quando não há UTM válida. */
+export function convergenciaDaLocalizacao(f: FormLocalizacao): number | null {
+  if (
+    f.latitude === null ||
+    f.longitude === null ||
+    !Number.isFinite(f.latitude) ||
+    !Number.isFinite(f.longitude) ||
+    !zonaValida(f.utmZona)
+  ) {
+    return null;
+  }
+  return convergenciaMeridiana(f.latitude, f.longitude, f.utmZona);
+}
+
+/**
+ * Norte verdadeiro (graus) a partir do ângulo digitado. Na quadrícula UTM, o verdadeiro é o ângulo da
+ * quadrícula + a convergência meridiana; no norte verdadeiro o valor já é o final.
+ */
+export function norteVerdadeiroDeAngulo(angulo: number, modo: ModoNorte, convergencia: number | null): number {
+  if (modo === 'quadricula') return normalizarAngulo180(angulo + (convergencia ?? 0));
+  return normalizarAngulo180(angulo);
+}
+
+/** Parede do nível com o comprimento (m) e o ângulo do eixo em relação ao +y do projeto (graus, horário). */
+export interface ParedeDoNivel {
+  id: Id;
+  nome: string;
+  comprimento: number;
+  /** Ângulo do eixo a→b a partir do +y do projeto, sentido horário. */
+  anguloGraus: number;
+}
+
+/** Paredes retas do nível, na ordem do projeto (paredes curvas entram pelo eixo a→b). */
+export function paredesDoNivel(p: Pick<Project, 'elements'>, levelId: Id): ParedeDoNivel[] {
+  const out: ParedeDoNivel[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!e || e.kind !== 'wall') continue;
+    const w = e as Wall;
+    if (w.levelId !== levelId) continue;
+    const dx = w.b.x - w.a.x;
+    const dy = w.b.y - w.a.y;
+    out.push({
+      id: w.id,
+      nome: w.mark && w.mark.trim() !== '' ? w.mark : w.id,
+      comprimento: Math.hypot(dx, dy),
+      anguloGraus: normalizarAngulo360((Math.atan2(dx, dy) * 180) / Math.PI),
+    });
+  }
+  return out;
+}
+
+/**
+ * Azimute verdadeiro atual da parede (graus, [0, 360)): direção no projeto = azimute + norte
+ * (convenção da emenda E4), logo azimute = ângulo do projeto − norte.
+ */
+export function azimuteDaParede(parede: ParedeDoNivel, norteGraus: number): number {
+  return normalizarAngulo360(parede.anguloGraus - norteGraus);
+}
+
+/**
+ * Norte verdadeiro (graus) a partir do azimute medido de uma parede: direção no projeto = azimute + norte,
+ * então norte = ângulo do projeto − azimute.
+ */
+export function norteDeAzimuteDaParede(parede: ParedeDoNivel, azimuteGraus: number): number {
+  return normalizarAngulo180(parede.anguloGraus - azimuteGraus);
+}
+
 /** Zona UTM utilizável (inteiro de 1 a 60). */
 export const zonaValida = (zona: number): boolean => Number.isInteger(zona) && zona >= 1 && zona <= 60;
 
 /** Fuso horário automático de uma longitude: `round(longitude/15)` (Brasil −38,5° ⇒ −3 h). */
 export const fusoAutomatico = (longitude: number): number => (Number.isFinite(longitude) ? Math.round(longitude / 15) : 0);
+
+/** Rótulo curto do fuso: `UTC−3`, `UTC+0`, `UTC+5,5`. */
+export function rotuloUtc(horas: number): string {
+  if (!Number.isFinite(horas)) return '—';
+  const absoluto = String(Math.abs(horas)).replace('.', ',');
+  return `UTC${horas < 0 ? '−' : '+'}${absoluto}`;
+}
 
 /** Número finito ou `null` (para carregar um projeto antigo com campo opcional ausente/inválido). */
 const numeroOuNulo = (v: number | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);

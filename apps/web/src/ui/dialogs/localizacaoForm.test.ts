@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, localizacaoDe } from '@hestia/model';
 import {
   aplicarLocalizacao,
+  azimuteDaParede,
   comandoDeLocalizacao,
+  convergenciaDaLocalizacao,
   definirTipo,
   editarFuso,
   editarGeo,
@@ -13,9 +15,14 @@ import {
   formatarGraus,
   grausParaRad,
   localizacaoDoForm,
+  normalizarAngulo180,
+  norteDeAzimuteDaParede,
+  norteVerdadeiroDeAngulo,
+  paredesDoNivel,
   parseGraus,
   problemaDoForm,
   radParaGraus,
+  rotuloUtc,
   type FormLocalizacao,
 } from './localizacaoForm.ts';
 
@@ -284,5 +291,46 @@ describe('aplicar', () => {
     expect(s.project.localizacao).toBeUndefined();
     s.undo();
     expect(s.project.localizacao).toBeUndefined();
+  });
+});
+
+describe('bloco Norte verdadeiro (N2)', () => {
+  it('normaliza ângulos em (−180, 180]', () => {
+    expect(normalizarAngulo180(190)).toBe(-170);
+    expect(normalizarAngulo180(-180)).toBe(180);
+    expect(normalizarAngulo180(0)).toBe(0);
+  });
+
+  it('rótulo do fuso e convergência zero no meridiano central', () => {
+    expect(rotuloUtc(-3)).toBe('UTC−3');
+    expect(rotuloUtc(5.5)).toBe('UTC+5,5');
+    expect(convergenciaDaLocalizacao(form({ latitude: -3.7172, longitude: -45, utmZona: 23 }))).toBeCloseTo(0, 12);
+    expect(convergenciaDaLocalizacao(form({ latitude: null, longitude: null }))).toBeNull();
+  });
+
+  it('quadrícula UTM vira norte verdadeiro somando a convergência; verdadeiro fica como está', () => {
+    expect(norteVerdadeiroDeAngulo(10, 'verdadeiro', 2)).toBe(10);
+    expect(norteVerdadeiroDeAngulo(10, 'quadricula', 2)).toBe(12);
+    expect(norteVerdadeiroDeAngulo(179, 'quadricula', 2)).toBe(-179);
+  });
+
+  it('azimute de uma parede: norte = ângulo do projeto − azimute medido', () => {
+    const parede = { id: 'w1', nome: 'P1', comprimento: 10, anguloGraus: 30 };
+    expect(norteDeAzimuteDaParede(parede, 45)).toBe(-15);
+    expect(azimuteDaParede(parede, -15)).toBe(45);
+  });
+
+  it('lista só as paredes do nível, com comprimento e ângulo do eixo', () => {
+    const p = {
+      elements: {
+        w1: { id: 'w1', kind: 'wall', levelId: 'lv1', mark: 'P1', a: { x: 0, y: 0 }, b: { x: 10, y: 0 } },
+        w2: { id: 'w2', kind: 'wall', levelId: 'lv2', mark: 'P2', a: { x: 0, y: 0 }, b: { x: 0, y: 10 } },
+      },
+    };
+    const paredes = paredesDoNivel(p as never, 'lv1');
+    expect(paredes).toHaveLength(1);
+    expect(paredes[0]?.nome).toBe('P1');
+    expect(paredes[0]?.comprimento).toBe(10);
+    expect(paredes[0]?.anguloGraus).toBe(90);
   });
 });

@@ -1,7 +1,8 @@
 /**
  * Seção Saída do painel Render (F1.15; `UI §7.11`).
  *
- * Só o mínimo da F1: resolução, formatos, amostras 32/64, alpha e pasta. Valores são conferidos contra
+ * Resolução, formatos, nível de qualidade da imagem final (Rascunho/Boa/Alta/Máxima; amostras exatas em
+ * "Avançado"), alpha e pasta. Valores são conferidos contra
  * os limites **anunciados** pelo host (`SCHEMAS §2.3`) e recusados com erro abaixo do campo — nunca
  * aproximados. Formato/amostra não anunciados aparecem desabilitados com motivo (`T-V1-051`). A escrita
  * é um patch de `Project.render` (`setRender`, F1.16); a seção não envia nada por conta própria.
@@ -12,6 +13,7 @@ import { t, useI18n, useT } from '../../../editor/i18n.ts';
 import { renderHabilitado } from '../../../editor/recursos.ts';
 import {
   DEFAULT_RENDER_OUTPUT,
+  renderLevelOfSamples,
   type ProjectRender,
   type RenderDeepPartial,
   type RenderFormat,
@@ -19,6 +21,7 @@ import {
   type RenderOutputDefaults,
   type RenderQualityPreset,
 } from '@hestia/model';
+import { OutputLevelField } from './OutputLevelField.tsx';
 import { FormatsField, NumberField, SelectField, TextField, ToggleField } from './fields.tsx';
 import {
   RESOLUTIONS,
@@ -93,6 +96,8 @@ export const OutputSection = memo(function OutputSection(props: OutputSectionPro
   const announced = announcedFormats(capabilities);
   const formats = visibleFormats(output.formats, announced);
   const sideInvalid = sizeProblem?.level === 'error';
+  // Nível sempre coerente com as amostras; 0 (auto legado) e valores sem nível são "Personalizado".
+  const levelValue = renderLevelOfSamples(output.samples);
 
   const pairProblem = (width: number, height: number): string | null => {
     const problem = outputProblem({ width, height }, limits);
@@ -182,32 +187,49 @@ export const OutputSection = memo(function OutputSection(props: OutputSectionPro
         onCommit={commitFormats}
         onReset={onResetField ? () => onResetField({ output: { formats: resetFormats(announced) } }, 'render.undo.resetFormats') : undefined}
       />
-      <NumberField
-        id="rp-samples"
-        label={tr('render.output.samples')}
-        scope="project"
-        value={output.samples === 0 ? SAMPLES_LIMITS.padrao : output.samples}
-        min={SAMPLES_LIMITS.min}
-        max={SAMPLES_LIMITS.max}
-        step={1}
-        hint={tr('render.output.samples.hint', { min: SAMPLES_LIMITS.min, max: SAMPLES_LIMITS.max })}
+      <OutputLevelField
+        level={levelValue}
+        samples={output.samples}
+        width={output.width}
+        height={output.height}
         disabled={disabled || output.untilStopped === true}
         disabledReason={output.untilStopped ? tr('render.output.samples.untilStopped.on') : disabledReason}
-        validate={samplesProblem}
-        onCommit={(samples) => onCommit({ output: { samples, untilStopped: false } }, 'render.undo.samples')}
-        onReset={onResetField ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples } }, 'render.undo.resetSamples') : undefined}
+        onSelect={(level, samples) => onCommit({ output: { samples, level, untilStopped: false } }, 'render.undo.quality')}
+        onReset={
+          onResetField
+            ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples, level: DEFAULT_RENDER_OUTPUT.level } }, 'render.undo.resetQuality')
+            : undefined
+        }
       />
-      <ToggleField
-        id="rp-samples-until"
-        label={tr('render.output.samples.untilStopped')}
-        scope="project"
-        checked={output.untilStopped === true}
-        hint={tr('render.output.samples.untilStopped.hint')}
-        disabled={disabled}
-        disabledReason={disabledReason}
-        onCommit={(untilStopped) => onCommit({ output: { untilStopped } }, 'render.undo.samples')}
-        onReset={onResetField ? () => onResetField({ output: { untilStopped: false } }, 'render.undo.resetSamples') : undefined}
-      />
+      <details className="rp-advanced" id="rp-output-advanced">
+        <summary className="rp-advanced-summary">{tr('render.output.quality.advanced')}</summary>
+        <NumberField
+          id="rp-samples"
+          label={tr('render.output.samples')}
+          scope="project"
+          value={output.samples === 0 ? SAMPLES_LIMITS.padrao : output.samples}
+          min={SAMPLES_LIMITS.min}
+          max={SAMPLES_LIMITS.max}
+          step={1}
+          hint={tr('render.output.samples.hint', { min: SAMPLES_LIMITS.min, max: SAMPLES_LIMITS.max })}
+          disabled={disabled || output.untilStopped === true}
+          disabledReason={output.untilStopped ? tr('render.output.samples.untilStopped.on') : disabledReason}
+          validate={samplesProblem}
+          onCommit={(samples) => onCommit({ output: { samples, level: renderLevelOfSamples(samples), untilStopped: false } }, 'render.undo.samples')}
+          onReset={onResetField ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples, level: DEFAULT_RENDER_OUTPUT.level } }, 'render.undo.resetSamples') : undefined}
+        />
+        <ToggleField
+          id="rp-samples-until"
+          label={tr('render.output.samples.untilStopped')}
+          scope="project"
+          checked={output.untilStopped === true}
+          hint={tr('render.output.samples.untilStopped.hint')}
+          disabled={disabled}
+          disabledReason={disabledReason}
+          onCommit={(untilStopped) => onCommit({ output: { untilStopped } }, 'render.undo.samples')}
+          onReset={onResetField ? () => onResetField({ output: { untilStopped: false } }, 'render.undo.resetSamples') : undefined}
+        />
+      </details>
       {advanced ? (
         <ToggleField
           id="rp-alpha"

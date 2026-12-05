@@ -411,6 +411,8 @@ export function RenderStage({
   const gestosPalcoRef = useRef({ eyedropperActive, onPickPixel, onDropMaterial, preparando });
   gestosPalcoRef.current = { eyedropperActive, onPickPixel, onDropMaterial, preparando };
 
+  // 0.2.8: com a captura da imagem final em andamento só a faixa de progresso conta o avanço (sem o contador de amostras da prévia).
+  const capturaFinalAtiva = captura !== null && captura.kind !== 'video';
   const [fps, setFps] = useState(0);
   // W33a: buffer de exibição = área real do palco × DPR, limitado a 1920×1080. O palco adota a
   // resolução do quadro (base ou meia) no apresentador; este tamanho é o alvo de apresentação.
@@ -919,6 +921,7 @@ export function RenderStage({
           estado={nativoDados.estado?.mode ?? 'interactive'}
           amostras={nativoDados.estado?.samples ?? 0}
           amostrasAlvo={nativoDados.estado?.targetSamples ?? 0}
+          ocultarAmostras={capturaFinalAtiva}
           fps={nativoDados.stats?.fps ?? 0}
           aoMudarRetangulo={aoMudarRetanguloNativo}
           refDaArea={(elemento) => {
@@ -989,6 +992,7 @@ export function RenderStage({
           estado={nativoDados.estado ? nativoDados.estado.mode : null}
           amostras={nativoDados.estado?.samples ?? 0}
           amostrasAlvo={nativoDados.estado?.targetSamples ?? 0}
+          ocultarAmostras={capturaFinalAtiva}
           desempenho={{
             fps: nativoDados.stats?.fps ?? 0,
             frameMs: nativoDados.stats?.frameMs ?? null,

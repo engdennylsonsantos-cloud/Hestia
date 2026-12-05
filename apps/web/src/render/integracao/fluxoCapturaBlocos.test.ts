@@ -20,6 +20,7 @@ import {
   useRenderView,
 } from '../../editor/renderView.ts';
 import { DEFAULT_OPTIONS, useUi } from '../../editor/state.ts';
+import { CaptureProgressBar } from '../../ui/render/CaptureProgressBar.tsx';
 import { ResultadoCaptura } from '../../ui/render/ResultadoCaptura.tsx';
 import { criarHostGaleria } from '../../ui/render/galeria/host.ts';
 import { criarApresentacaoDesktop } from '../present/desktop.ts';
@@ -397,6 +398,15 @@ describe('fluxo de captura em blocos com OIDN empacotado (sem GPU)', () => {
 
     useRenderView.getState().actions?.capturar();
     await avancarAte(() => useRenderView.getState().capture?.phase === 'rendering');
+    // 0.2.8: durante os blocos há UM indicador ("Refinando… NN %", da fração do evento de progresso) e
+    // nenhuma linha de amostras acumuladas na faixa.
+    const emCurso = useRenderView.getState().capture!;
+    const faixa = renderToStaticMarkup(
+      createElement(CaptureProgressBar, { captura: emCurso, onCancel: () => undefined, onStopAndSave: () => undefined }),
+    );
+    expect(faixa).toContain(`Refinando… ${Math.round(emCurso.fraction * 100)} %`);
+    expect(faixa.match(/data-testid="capture-refining"/g)).toHaveLength(1);
+    expect(faixa).not.toContain('data-testid="capture-samples"');
     useRenderView.getState().actions?.cancelarCaptura?.();
     await avancarAte(() => useRenderView.getState().state === 'preview');
 

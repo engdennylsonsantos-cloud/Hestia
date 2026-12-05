@@ -10,12 +10,17 @@ import {
   DEFAULT_RENDER_SHARPNESS,
   DEFAULT_RENDER_VIDEO,
   RECOMMENDED_RENDER_PHOTO,
+  RENDER_MAX_OUTPUT_SAMPLES,
   RENDER_MAX_SAVED_VIEWS,
+  RENDER_OUTPUT_LEVELS,
   RENDER_WEB_LIMITS,
   SCHEMA_VERSION,
   canonicalJson,
   createEmptyProject,
   localizacaoNaoDefinida,
+  renderLevelOfSamples,
+  renderLevelSamples,
+  renderLevelSeconds,
   migrateProject,
   renderBlockStatus,
   renderIssues,
@@ -172,7 +177,9 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(r.output.width).toBe(2560);
     expect(r.output.height).toBe(1440);
     expect(r.output.formats).toEqual(['png', 'exr']);
-    expect(r.output.samples).toBe(64);
+    // Antigo padrão 64 sem nível explícito passa a "Boa" (128).
+    expect(r.output.samples).toBe(128);
+    expect(r.output.level).toBe('good');
     expect(JSON.parse(JSON.stringify(p.render))).toEqual((fixture('fixtures/project.render.partial.json') as { render: unknown }).render);
   });
 
@@ -187,7 +194,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(paths.some((m) => m.includes('render.output.samples'))).toBe(true);
 
     const r = renderOf(p, HOST);
-    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 65 537 amostras → 64.
+    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 65 537 amostras → padrão (128).
     expect(r.atmosphere.timeOfDay).toBe(14);
     expect(r.atmosphere.latitude).toBe(0);
     expect(r.atmosphere.longitude).toBe(0);
@@ -206,7 +213,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(codes).toContain('render-output-limit');
     // `jpg` não é formato da v1: é descartado com aviso; o `png` válido permanece.
     expect(r.output.formats).toEqual(['png']);
-    expect(r.output.samples).toBe(64);
+    expect(r.output.samples).toBe(128);
     expect(r.output.basename).toBeUndefined();
     // Conhecidos inválidos caem no default; os desconhecidos sobrevivem.
     expect((r as unknown as Record<string, unknown>).futureBlock).toEqual({ kept: true });
@@ -837,5 +844,91 @@ describe('G-video — vistas até 24 slots com thumb/order e bloco video fora do
     expect(v?.samplesPerFrame).toBeLessThanOrEqual(64);
     expect(v?.clips[0]?.transition).toBe('smooth');
     expect(v?.clips[0]?.durationS).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
+  const comOutput = (output: Record<string, unknown>) => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, output };
+    return p;
+  };
+  const lido = (output: Record<string, unknown>) => renderOf(comOutput(output), HOST).output;
+
+  it('mapeia nível → amostras e amostras → nível', () => {
+    expect(RENDER_OUTPUT_LEVELS.map((l) => [l.id, l.samples])).toEqual([
+      ['draft', 32],
+      ['good', 128],
+      ['high', 256],
+      ['max', 512],
+    ]);
+    expect(renderLevelSamples('draft')).toBe(32);
+    expect(renderLevelSamples('good')).toBe(128);
+    expect(renderLevelSamples('high')).toBe(256);
+    expect(renderLevelSamples('max')).toBe(512);
+    expect(renderLevelSamples('custom')).toBeNull();
+    expect(renderLevelOfSamples(128)).toBe('good');
+    expect(renderLevelOfSamples(300)).toBe('custom');
+    expect(RENDER_MAX_OUTPUT_SAMPLES).toBe(1024);
+  });
+
+  it('padrão novo é Boa (128)', () => {
+    expect(DEFAULT_RENDER_OUTPUT.samples).toBe(128);
+    expect(DEFAULT_RENDER_OUTPUT.level).toBe('good');
+  });
+
+  it('estimativa em Full HD e escalada pela resolução', () => {
+    expect(renderLevelSeconds('draft', 1920, 1080)).toBe(5);
+    expect(renderLevelSeconds('good', 1920, 1080)).toBe(12);
+    expect(renderLevelSeconds('high', 1920, 1080)).toBe(25);
+    expect(renderLevelSeconds('max', 1920, 1080)).toBe(45);
+    expect(renderLevelSeconds('good', 3840, 2160)).toBe(48);
+    expect(renderLevelSeconds('draft', 320, 320)).toBe(1);
+  });
+
+  it('projeto antigo com 64 e sem nível passa a Boa (128)', () => {
+    const o = lido({ samples: 64 });
+    expect(o.samples).toBe(128);
+    expect(o.level).toBe('good');
+  });
+
+  it('64 com nível explícito "custom" (escolha deliberada) é respeitado', () => {
+    const o = lido({ samples: 64, level: 'custom' });
+    expect(o.samples).toBe(64);
+    expect(o.level).toBe('custom');
+  });
+
+  it('valores acima de 1024 são limitados a 1024, sem aviso', () => {
+    const p = comOutput({ samples: 4096 });
+    expect(renderOf(p, HOST).output.samples).toBe(1024);
+    expect(renderOf(p, HOST).output.level).toBe('custom');
+    expect(renderIssues(p, HOST).some((i) => i.message.includes('output.samples'))).toBe(false);
+    expect(lido({ samples: 65_536 }).samples).toBe(1024);
+  });
+
+  it('valores antigos que casam com um nível ganham o nível; o resto é Personalizado', () => {
+    expect(lido({ samples: 32 }).level).toBe('draft');
+    expect(lido({ samples: 128 }).level).toBe('good');
+    expect(lido({ samples: 256 }).level).toBe('high');
+    expect(lido({ samples: 512 }).level).toBe('max');
+    expect(lido({ samples: 200 }).level).toBe('custom');
+  });
+
+  it('nível divergente das amostras não manda: valem as amostras', () => {
+    const o = lido({ samples: 256, level: 'draft' });
+    expect(o.samples).toBe(256);
+    expect(o.level).toBe('high');
+  });
+
+  it('ausente = padrão; lixo = padrão com aviso; a leitura é idempotente e não grava', () => {
+    expect(lido({}).samples).toBe(128);
+    const p = comOutput({ samples: 'muitas' });
+    expect(renderOf(p, HOST).output.samples).toBe(128);
+    expect(renderIssues(p, HOST).some((i) => i.message.includes('render.output.samples'))).toBe(true);
+    const q = comOutput({ samples: 64 });
+    const antes = JSON.stringify(q.render);
+    const a = renderOf(q, HOST).output;
+    expect(renderOf(q, HOST).output).toEqual(a);
+    expect(JSON.stringify(q.render)).toBe(antes);
   });
 });

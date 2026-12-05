@@ -84,6 +84,15 @@ describe('textoBarra — estado, amostras, desempenho e nível (pt)', () => {
     );
   });
 
+  it('0.2.8: durante a captura final as amostras saem da linha e ficam só no tooltip', () => {
+    expect(textoBarra('pt', { ...props(), ocultarAmostras: true })).toBe(
+      'Refinando · 59 fps · 16,8 ms · GPU 12,3 ms · 75% · Nível Equilibrada',
+    );
+    const html = markup({ ocultarAmostras: true });
+    expect(html).toContain('title="320/1024 amostras"');
+    expect(html).not.toMatch(/>[^<]*320\/1024[^<]*</);
+  });
+
   it('sem alvo de amostras, só a contagem; converged e draft têm rótulos próprios', () => {
     expect(
       textoBarra('pt', props({ estado: 'converged', amostras: 1024, amostrasAlvo: 0, nivel: 'draft' })),

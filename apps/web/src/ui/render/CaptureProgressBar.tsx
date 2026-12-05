@@ -1,6 +1,6 @@
 /**
- * Faixa da captura em andamento (W35a): barra, amostras feitas/total, tempo decorrido e
- * estimado, **Cancelar** (`render.cancel`) e **Parar e salvar** (`render.job.stop`).
+ * Faixa da captura em andamento (W35a): barra, UM indicador "Refinando… NN %" (0.2.8; as amostras
+ * feitas/total ficam só no tooltip), tempo decorrido e estimado, **Cancelar** (`render.cancel`) e **Parar e salvar** (`render.job.stop`).
  *
  * O quadro exibido no canvas é o acumulado que o sidecar publica no canal da prévia; esta faixa
  * só lê o snapshot da sessão (sem pixel, sem segundo canal). O relógio local só atualiza o
@@ -67,6 +67,7 @@ export function CaptureProgressBar({
   const isVideo = captura.kind === 'video';
   const total = captura.totalSamples === null ? '—' : String(captura.totalSamples);
   const feitas = captura.samplesDone === null ? '—' : String(captura.samplesDone);
+  const percentual = Math.round(Math.max(0, Math.min(1, captura.fraction)) * 100);
   const quadroFeito = captura.frame ?? 0;
   const quadroTotal = captura.totalFrames ?? 0;
   // W75: durante a preparação ou denoising por IA a linha mostra a etapa correspondente.
@@ -96,9 +97,13 @@ export function CaptureProgressBar({
           {t('rv_video_progress_frames', { frame: quadroFeito, total: quadroTotal })}
         </p>
       ) : (
-        <p className="rv-capture-line" data-testid="capture-samples">
-          {t('rv_capture_samples', { done: feitas, total })}
-        </p>
+        // 0.2.8: um indicador só. Durante a preparação e o filtro de ruído a linha da etapa acima já diz
+        // o que está acontecendo; nas amostras mostra o percentual (a mesma fração da barra).
+        !preparando ? (
+          <p className="rv-capture-line" data-testid="capture-refining" title={t('rv_capture_samples', { done: feitas, total })}>
+            {t('rv_capture_refining', { n: percentual })}
+          </p>
+        ) : null
       )}
       <p className="rv-capture-line" data-testid="capture-times">
         {t('rv_capture_elapsed', { time: formatarDuracao(decorrido) })} · {t('rv_capture_eta', { time: formatarDuracao(captura.etaMs) })}

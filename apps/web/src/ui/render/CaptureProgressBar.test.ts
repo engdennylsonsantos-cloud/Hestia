@@ -5,6 +5,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { t } from '../../editor/i18n.ts';
 import { CaptureProgressBar, formatarDuracao, type CaptureProgressState } from './CaptureProgressBar.tsx';
 
 const captura = (over: Partial<CaptureProgressState> = {}): CaptureProgressState => ({
@@ -24,9 +25,14 @@ const markup = (state: CaptureProgressState, onCancel = vi.fn(), onStopAndSave =
   renderToStaticMarkup(createElement(CaptureProgressBar, { captura: state, onCancel, onStopAndSave, agora: () => 8_000 }));
 
 describe('W35a — faixa de progresso da captura', () => {
-  it('mostra amostras, tempos e os botões', () => {
+  it('mostra UM indicador "Refinando… NN %", tempos e os botões', () => {
     const html = markup(captura());
-    expect(html).toContain('Amostras: 3 / 100');
+    // Indicador único: o percentual da barra; as amostras só no tooltip, nunca como linha de texto.
+    expect(html).toContain('Refinando… 53 %');
+    expect(html.match(/data-testid="capture-refining"/g)).toHaveLength(1);
+    expect(html).not.toContain('data-testid="capture-samples"');
+    expect(html).not.toMatch(/>Amostras: 3 \/ 100</);
+    expect(html).toContain('title="Amostras: 3 / 100"');
     expect(html).toContain('Decorrido: 0:07');
     // r12/FP-09: a faixa fica sobre a área de render — marcada como oclusor interino.
     expect(html).toContain('class="rv-capture" data-sobre-render=""');
@@ -38,7 +44,8 @@ describe('W35a — faixa de progresso da captura', () => {
 
   it('sem alvo mostra "—" no total e ETA, e o botão vira "Salvando…" após o clique', () => {
     const html = markup(captura({ totalSamples: null, etaMs: null, stopRequested: true }));
-    expect(html).toContain('Amostras: 3 / —');
+    expect(html).toContain('title="Amostras: 3 / —"');
+    expect(html).toContain('Refinando… 53 %');
     expect(html).toContain('Estimado: —');
     expect(html).toContain('Salvando…');
     expect(html).toMatch(/disabled/);
@@ -51,6 +58,8 @@ describe('W35a — faixa de progresso da captura', () => {
     expect(preparando).toMatch(/<progress[^>]*value="0.125"/);
     // Backend antigo: fase `preparing` sem `stage` ainda rende a mensagem genérica.
     expect(markup(captura({ phase: 'preparing', stage: null }))).toContain('Preparando…');
+    // Na preparação não há percentual de refino (só a etapa): nunca dois indicadores juntos.
+    expect(preparando).not.toContain('capture-refining');
     // Nas amostras a linha da etapa não existe mais.
     expect(markup(captura({ stage: null }))).not.toContain('data-testid="capture-stage"');
     expect(markup(captura({ stage: 'gi' }))).toContain('Preparando… (luz indireta)');
@@ -58,6 +67,21 @@ describe('W35a — faixa de progresso da captura', () => {
     const denoising = markup(captura({ phase: 'denoising', fraction: 0.86, stage: null }));
     expect(denoising).toContain('data-testid="capture-stage"');
     expect(denoising).toContain('Removendo ruído (IA)…');
+    expect(denoising).not.toContain('capture-refining');
+  });
+
+  it('percentual arredonda a fração e fica entre 0 e 100', () => {
+    expect(markup(captura({ fraction: 0.2 }))).toContain('Refinando… 20 %');
+    expect(markup(captura({ fraction: 0.865 }))).toContain('Refinando… 87 %');
+    expect(markup(captura({ fraction: 7 }))).toContain('Refinando… 100 %');
+    expect(markup(captura({ fraction: -1 }))).toContain('Refinando… 0 %');
+  });
+
+  it('o indicador existe nos 7 idiomas', () => {
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      expect(t(lang, 'rv_capture_refining', { n: 40 })).toContain('40');
+    }
+    expect(t('en', 'rv_capture_refining', { n: 40 })).toBe('Refining… 40%');
   });
 
   it('formata a duração literal em m:ss', () => {

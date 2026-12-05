@@ -110,11 +110,11 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     expect(exr?.disabled).toBe(true);
     expect(exr?.reason).toContain('F4');
 
-    // W35a: amostras são inteiro livre de 1 a 65 536 (sem menu de presets).
+    // W35a: amostras são inteiro livre de 1 a 1024 (0.2.8) (sem menu de presets).
     expect(samplesProblem(1)).toBeNull();
-    expect(samplesProblem(65_536)).toBeNull();
+    expect(samplesProblem(1_024)).toBeNull();
     expect(samplesProblem(0)).toContain('1');
-    expect(samplesProblem(65_537)).toContain('65536');
+    expect(samplesProblem(1_025)).toContain('1024');
   });
 
   const props = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => ({
@@ -171,7 +171,7 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     expect(markup).toContain('EXR — F4');
     expect(markup).toContain('PNG');
     // O default do schema (`png` + `exr`) não liga EXR na F1.
-    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
+    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 128 amostras · 2,1 MP');
     expect(markup).not.toContain('PNG + EXR');
   });
 

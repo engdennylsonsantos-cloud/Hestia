@@ -3,17 +3,41 @@ import { ProjectStore, createEmptyProject, localizacaoDe } from '@hestia/model';
 import {
   aplicarLocalizacao,
   comandoDeLocalizacao,
+  definirTipo,
+  editarFuso,
+  editarGeo,
+  editarUtm,
   formDaLocalizacao,
   formEhZero,
   formMudou,
+  formatarGraus,
   grausParaRad,
   localizacaoDoForm,
+  parseGraus,
   problemaDoForm,
   radParaGraus,
   type FormLocalizacao,
 } from './localizacaoForm.ts';
 
-const form = (patch: Partial<FormLocalizacao> = {}): FormLocalizacao => ({ origemE: 333000, origemN: 7394000, cotaZero: 740.5, norteGraus: 30, sistema: 'SIRGAS 2000 / UTM 23S', ...patch });
+const FORTALEZA = { latitude: -3.7172, longitude: -38.5434 };
+const FORTALEZA_E = 550702.5070359219;
+const FORTALEZA_N = 9589118.830781749;
+
+const form = (patch: Partial<FormLocalizacao> = {}): FormLocalizacao => ({
+  tipo: 'utm',
+  origemE: 333000,
+  origemN: 7394000,
+  utmZona: 23,
+  hemisferio: 'S',
+  latitude: null,
+  longitude: null,
+  cotaZero: 740.5,
+  norteGraus: 30,
+  sistema: 'SIRGAS 2000 / UTM 23S',
+  fusoHoras: 0,
+  fusoManual: false,
+  ...patch,
+});
 
 describe('graus e radianos', () => {
   it('converte nos dois sentidos', () => {
@@ -32,9 +56,63 @@ describe('graus e radianos', () => {
   });
 });
 
+describe('graus decimais e GMS', () => {
+  it('lê graus decimais com ponto ou vírgula e o sinal explícito', () => {
+    expect(parseGraus('-3.7172')).toBeCloseTo(-3.7172, 10);
+    expect(parseGraus('-3,7172')).toBeCloseTo(-3.7172, 10);
+    expect(parseGraus('+12.5')).toBeCloseTo(12.5, 10);
+  });
+
+  it('lê graus, minutos e segundos com S/N e O/L', () => {
+    expect(parseGraus('3°43\'02" S')).toBeCloseTo(-3.7172222222, 9);
+    expect(parseGraus('3°43′02″ S')).toBeCloseTo(-3.7172222222, 9);
+    expect(parseGraus('38°32\'36" O')).toBeCloseTo(-38.5433333333, 9);
+    expect(parseGraus('38°32\'36" L')).toBeCloseTo(-38.5433333333, 9);
+    expect(parseGraus('3 43 2 N')).toBeCloseTo(3.7172222222, 9);
+  });
+
+  it('recusa texto inválido e minutos/segundos fora da faixa', () => {
+    expect(parseGraus('')).toBeNull();
+    expect(parseGraus('abc')).toBeNull();
+    expect(parseGraus('3°61\'00" S')).toBeNull();
+    expect(parseGraus('3°43\'60" S')).toBeNull();
+    expect(parseGraus('1°2\'3" N lixo')).toBeNull();
+  });
+
+  it('formata em graus decimais sem zeros à direita', () => {
+    expect(formatarGraus(-3.7172)).toBe('-3.7172');
+    expect(formatarGraus(0)).toBe('0');
+  });
+});
+
 describe('formulário da localização', () => {
-  it('projeto sem localização começa com tudo zero', () => {
-    expect(formDaLocalizacao(createEmptyProject())).toEqual({ origemE: 0, origemN: 0, cotaZero: 0, norteGraus: 0, sistema: '' });
+  it('projeto sem localização começa com tudo zero e UTM padrão', () => {
+    expect(formDaLocalizacao(createEmptyProject())).toEqual({
+      tipo: 'utm',
+      origemE: 0,
+      origemN: 0,
+      utmZona: 23,
+      hemisferio: 'S',
+      latitude: null,
+      longitude: null,
+      cotaZero: 0,
+      norteGraus: 0,
+      sistema: '',
+      fusoHoras: 0,
+      fusoManual: false,
+    });
+  });
+
+  it('projeto antigo só com leste/norte continua abrindo, sem geográficas inventadas', () => {
+    const p = { localizacao: { origemE: 333000, origemN: 7394000, cotaZero: 740, norteVerdadeiro: 0 } };
+    const f = formDaLocalizacao(p);
+    expect(f.utmZona).toBe(23);
+    expect(f.hemisferio).toBe('S');
+    expect(f.latitude).toBeNull();
+    expect(f.longitude).toBeNull();
+    expect(f.fusoHoras).toBe(0);
+    expect(f.fusoManual).toBe(false);
+    expect(formEhZero(f)).toBe(false);
   });
 
   it('o sistema só entra no modelo se tiver texto', () => {
@@ -49,12 +127,104 @@ describe('formulário da localização', () => {
     expect(problemaDoForm(form({ cotaZero: Number.NaN }), 'en')).toEqual(expect.any(String));
   });
 
+  it('valida a zona (1..60) e as faixas de latitude e longitude', () => {
+    expect(problemaDoForm(form({ utmZona: 0 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ utmZona: 61 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ utmZona: 23.5 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ latitude: 91 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ latitude: -91 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ longitude: 181 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ longitude: -181 }))).toEqual(expect.any(String));
+    expect(problemaDoForm(form({ utmZona: 24, latitude: FORTALEZA.latitude, longitude: FORTALEZA.longitude }))).toBeNull();
+  });
+
   it('formEhZero e formMudou', () => {
     const p = createEmptyProject();
     expect(formEhZero(formDaLocalizacao(p))).toBe(true);
     expect(formMudou(formDaLocalizacao(p), p)).toBe(false);
     expect(formMudou(form(), p)).toBe(true);
     expect(formEhZero(form())).toBe(false);
+  });
+});
+
+describe('coordenadas UTM e geográficas', () => {
+  it('editar as geográficas recalcula o UTM, a zona e o hemisfério', () => {
+    const f = editarGeo(form({ origemE: 0, origemN: 0, utmZona: 23, hemisferio: 'S' }), FORTALEZA);
+    expect(f.origemE).toBeCloseTo(FORTALEZA_E, 3);
+    expect(f.origemN).toBeCloseTo(FORTALEZA_N, 3);
+    expect(f.utmZona).toBe(24);
+    expect(f.hemisferio).toBe('S');
+    expect(f.latitude).toBeCloseTo(FORTALEZA.latitude, 12);
+    expect(f.longitude).toBeCloseTo(FORTALEZA.longitude, 12);
+  });
+
+  it('editar o UTM recalcula as geográficas', () => {
+    const f = editarUtm(
+      form({ origemE: 0, origemN: 0, latitude: null, longitude: null }),
+      { origemE: FORTALEZA_E, origemN: FORTALEZA_N, utmZona: 24, hemisferio: 'S' },
+    );
+    expect(f.latitude).toBeCloseTo(FORTALEZA.latitude, 9);
+    expect(f.longitude).toBeCloseTo(FORTALEZA.longitude, 9);
+  });
+
+  it('zerar o UTM limpa as geográficas, sem deixar o ponto antigo', () => {
+    const comGeo = editarGeo(form({ origemE: 0, origemN: 0, latitude: null, longitude: null }), FORTALEZA);
+    const zerado = editarUtm(comGeo, { origemE: 0, origemN: 0 });
+    expect(zerado.latitude).toBeNull();
+    expect(zerado.longitude).toBeNull();
+    expect(zerado.fusoHoras).toBe(0);
+  });
+
+  it('alternar o tipo mantém o ponto', () => {
+    const utm = editarGeo(form({ origemE: 0, origemN: 0, latitude: null, longitude: null, utmZona: 23, hemisferio: 'S' }), FORTALEZA);
+    const geo = definirTipo(utm, 'geo');
+    expect(geo.tipo).toBe('geo');
+    expect(geo.origemE).toBeCloseTo(utm.origemE, 9);
+    expect(geo.origemN).toBeCloseTo(utm.origemN, 9);
+
+    const volta = definirTipo(geo, 'utm');
+    expect(volta.tipo).toBe('utm');
+    expect(volta.origemE).toBeCloseTo(utm.origemE, 9);
+    expect(volta.origemN).toBeCloseTo(utm.origemN, 9);
+    expect(volta.latitude).toBeCloseTo(FORTALEZA.latitude, 12);
+    expect(volta.longitude).toBeCloseTo(FORTALEZA.longitude, 12);
+  });
+
+  it('o fuso é automático pela longitude e vira manual quando digitado', () => {
+    const auto = editarGeo(form({ origemE: 0, origemN: 0, latitude: null, longitude: null }), FORTALEZA);
+    expect(auto.fusoHoras).toBe(-3);
+    expect(auto.fusoManual).toBe(false);
+
+    const manual = editarFuso(auto, -2);
+    expect(manual.fusoHoras).toBe(-2);
+    expect(manual.fusoManual).toBe(true);
+
+    const depois = editarGeo(manual, { longitude: -46.6333 });
+    expect(depois.fusoHoras).toBe(-2);
+    expect(depois.fusoManual).toBe(true);
+  });
+
+  it('o modelo guarda os dois tipos e reabre coerente; o fuso manual persiste', () => {
+    const p = createEmptyProject();
+    p.localizacao = localizacaoDoForm(
+      form({
+        origemE: FORTALEZA_E,
+        origemN: FORTALEZA_N,
+        utmZona: 24,
+        hemisferio: 'S',
+        latitude: FORTALEZA.latitude,
+        longitude: FORTALEZA.longitude,
+        fusoHoras: -2,
+        fusoManual: true,
+      }),
+    );
+    const f = formDaLocalizacao(p);
+    expect(f.utmZona).toBe(24);
+    expect(f.hemisferio).toBe('S');
+    expect(f.latitude).toBeCloseTo(FORTALEZA.latitude, 12);
+    expect(f.longitude).toBeCloseTo(FORTALEZA.longitude, 12);
+    expect(f.fusoHoras).toBe(-2);
+    expect(f.fusoManual).toBe(true);
   });
 });
 
@@ -68,10 +238,34 @@ describe('aplicar', () => {
     expect(l.cotaZero).toBe(740.5);
     expect(l.norteVerdadeiro).toBeCloseTo(Math.PI / 6, 12);
     expect(l.sistema).toBe('SIRGAS 2000 / UTM 23S');
+    expect(l.utmZona).toBe(23);
+    expect(l.hemisferio).toBe('S');
     s.undo();
     expect(s.project.localizacao).toBeUndefined();
     s.redo();
     expect(s.project.localizacao?.origemE).toBe(333000);
+  });
+
+  it('grava também as coordenadas geográficas e o fuso quando o formulário os tem', () => {
+    const s = new ProjectStore(createEmptyProject());
+    const f = form({
+      origemE: FORTALEZA_E,
+      origemN: FORTALEZA_N,
+      utmZona: 24,
+      hemisferio: 'S',
+      latitude: FORTALEZA.latitude,
+      longitude: FORTALEZA.longitude,
+      fusoHoras: -3,
+      fusoManual: true,
+    });
+    expect(aplicarLocalizacao(s, f, 'Definir')).toBeNull();
+    const l = localizacaoDe(s.project);
+    expect(l.utmZona).toBe(24);
+    expect(l.hemisferio).toBe('S');
+    expect(l.latitude).toBeCloseTo(FORTALEZA.latitude, 12);
+    expect(l.longitude).toBeCloseTo(FORTALEZA.longitude, 12);
+    expect(l.fusoHoras).toBe(-3);
+    expect(l.fusoManual).toBe(true);
   });
 
   it('tudo zero e sem sistema remove a localização (volta a ausente), também com desfazer', () => {

@@ -1,5 +1,6 @@
 import type { Project } from './types.ts';
 import { t, type Lang } from './i18n.ts';
+import type { Hemisferio } from './coordenadasUtm.ts';
 
 export interface Localizacao {
   /** Coordenada real (leste, norte), em metros, do ponto (0, 0) do projeto. */
@@ -9,6 +10,18 @@ export interface Localizacao {
   cotaZero: number;
   /** Norte verdadeiro: ângulo (rad) medido do eixo +y do projeto, sentido horário. 0 = o norte é +y. */
   norteVerdadeiro: number;
+  /** Zona UTM (1..60) da origem. Opcional: projeto antigo só tem `origemE`/`origemN`. */
+  utmZona?: number;
+  /** Hemisfério da origem UTM. Opcional, pela mesma compatibilidade. */
+  hemisferio?: Hemisferio;
+  /** Latitude geográfica da origem, em graus decimais (negativa ao sul). Opcional. */
+  latitude?: number;
+  /** Longitude geográfica da origem, em graus decimais (negativa a oeste). Opcional. */
+  longitude?: number;
+  /** Fuso horário em horas (ex.: −3). Só entra quando o usuário o define manualmente. */
+  fusoHoras?: number;
+  /** O fuso foi digitado pelo usuário (senão vale o automático `round(longitude/15)`). */
+  fusoManual?: boolean;
   /** Texto livre do sistema de referência (ex.: "SIRGAS 2000 / UTM 23S"). Só informação. */
   sistema?: string;
 }
@@ -49,8 +62,20 @@ export function coordenadaDoProjeto(p: Pick<Project, 'localizacao'>, real: { les
   return { x: dE * c + dN * s, y: -dE * s + dN * c };
 }
 
-/** Problema da localização, ou null se estiver válida (todos os números finitos). */
+/** Problema da localização, ou null se estiver válida (números finitos e faixas dos campos opcionais). */
 export function localizacaoIssue(l: Localizacao, lang: Lang = 'pt'): string | null {
-  const ok = [l?.origemE, l?.origemN, l?.cotaZero, l?.norteVerdadeiro].every((n) => typeof n === 'number' && Number.isFinite(n));
-  return ok ? null : t(lang, 'md_loc_invalida');
+  const obrigatorios = [l?.origemE, l?.origemN, l?.cotaZero, l?.norteVerdadeiro];
+  const opcionais = [l?.utmZona, l?.latitude, l?.longitude, l?.fusoHoras];
+  const obrigatoriosOk = obrigatorios.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const opcionaisOk = opcionais.every((n) => n === undefined || (typeof n === 'number' && Number.isFinite(n)));
+  if (!obrigatoriosOk || !opcionaisOk) return t(lang, 'md_loc_invalida');
+  if (l?.utmZona !== undefined && (!Number.isInteger(l.utmZona) || l.utmZona < 1 || l.utmZona > 60)) {
+    return t(lang, 'md_loc_zona_invalida');
+  }
+  if (l?.hemisferio !== undefined && l.hemisferio !== 'N' && l.hemisferio !== 'S') {
+    return t(lang, 'md_loc_hemisferio_invalido');
+  }
+  if (l?.latitude !== undefined && Math.abs(l.latitude) > 90) return t(lang, 'md_loc_latitude_invalida');
+  if (l?.longitude !== undefined && Math.abs(l.longitude) > 180) return t(lang, 'md_loc_longitude_invalida');
+  return null;
 }

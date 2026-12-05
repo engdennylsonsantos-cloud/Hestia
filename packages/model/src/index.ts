@@ -78,6 +78,7 @@ export * from './lotTypes.ts';
 export * from './lot.ts';
 export * from './validateLot.ts';
 export * from './localizacao.ts';
+export * from './coordenadasUtm.ts';
 export * from './massTypes.ts';
 export * from './mass.ts';
 export * from './validateMass.ts';

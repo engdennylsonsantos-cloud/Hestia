@@ -126,6 +126,10 @@ npm run check
 
 Veja [docs/07-STATUS-V1.md](docs/07-STATUS-V1.md) para o estado atual e o roteiro de teste.
 
+## Agradecimentos
+
+A importação de móveis do SketchUp (`.skp`) usa o [OpenSKP](https://github.com/iamahsanmehmood/openskp), de Ahsan Mehmood.
+
 ## Licença e contribuições
 
 MIT. Veja [LICENSE](LICENSE). As regras de contribuição, licenciamento e marca

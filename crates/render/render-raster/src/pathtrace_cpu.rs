@@ -47,6 +47,12 @@ pub const PATHTRACE_MAX_POINT_LIGHTS: u32 = 32;
 /// Limite de luzes de área avaliadas por NEE em cada vértice do caminho.
 // spec: ficha G-pathtrace (2026-11-28) — espelho de `DDGI_MAX_AREA_LIGHTS`.
 pub const PATHTRACE_MAX_AREA_LIGHTS: u32 = 8;
+/// Bit de `PathTraceUniform.flags.w`: cena contém vidro/transparência no BVH do path tracer.
+pub const PATHTRACE_FLAG_HAS_GLASS: u32 = 1;
+/// Bit de `PathTraceUniform.flags.w`: mapa octaédrico Nishita/IBL ligado no slot `@group(2) @binding(9)`.
+pub const PATHTRACE_FLAG_HAS_SKY_OCT: u32 = 2;
+/// Bit de `PathTraceUniform.flags.w`: alvos dimensionados exatamente no bloco (`sub-frustum` 64×64).
+pub const PATHTRACE_FLAG_SUB_FRUSTUM_TILE: u32 = 4;
 
 /// Hash determinístico PCG32 sobre `u32`.
 #[must_use]

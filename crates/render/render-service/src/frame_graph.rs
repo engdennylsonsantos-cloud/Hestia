@@ -3835,6 +3835,7 @@ impl FrameGraph {
                             lights: &self.lights,
                             targets: &self.targets,
                             bent_normal_view,
+                            sky_oct_view: Some(self.ibl.prefiltered_view()),
                         },
                         pt_uniform,
                     );
@@ -3851,6 +3852,7 @@ impl FrameGraph {
                         lights: &self.lights,
                         targets: &self.targets,
                         bent_normal_view,
+                        sky_oct_view: Some(self.ibl.prefiltered_view()),
                     };
                     for &tile in &tile_plan.tiles {
                         if cancel() {

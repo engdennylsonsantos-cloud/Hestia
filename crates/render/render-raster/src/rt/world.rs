@@ -439,6 +439,9 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
         mix_bytes(hash, &m.gloss.to_bits().to_le_bytes());
         mix_bytes(hash, &m.metalness.to_bits().to_le_bytes());
         mix_bytes(hash, &[u8::from(m.double_sided), m.alpha_mode as u8]);
+        if let Some(ior) = m.ior {
+            mix_bytes(hash, &ior.to_bits().to_le_bytes());
+        }
         if let Some(em) = &m.emissive {
             mix_bytes(hash, em.color.as_bytes());
             mix_bytes(hash, &em.intensity.to_bits().to_le_bytes());
@@ -497,7 +500,24 @@ struct CachedEntityOpaque {
     surfaces: Vec<GpuTriSurface>,
 }
 
-fn extract_entity_opaque(scene: &SceneSnapshot, entity: &SceneEntity) -> Option<CachedEntityOpaque> {
+fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> (GpuTriSurface, bool) {
+    let mut surf = resolve_tri_surface(scene, material);
+    let Some(mat) = material else {
+        return (surf, false);
+    };
+    let opacity = scene.overrides.get(&mat.id).and_then(|ov| ov.opacity).unwrap_or(mat.opacity).clamp(0.0, 1.0);
+    if is_transparent_material(mat.alpha_mode, opacity) {
+        let ior = mat.ior.unwrap_or(1.5).clamp(1.02, 2.5);
+        // `emissive_flags.w > 1.5` marca dielétrico/vidro: `[2..5]` = sólido fechando entrada/saída,
+        // `>= 6.0` = lâmina fina (`double_sided`) sem refração de saída dupla; `albedo_metal.a` = opacidade.
+        surf.emissive_flags[3] = if mat.double_sided { 6.0 + ior } else { 2.0 + ior };
+        surf.albedo_metal[3] = opacity;
+        return (surf, true);
+    }
+    (surf, false)
+}
+
+fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include_transparent: bool) -> Option<(CachedEntityOpaque, bool)> {
     if !entity.visible {
         return None;
     }
@@ -517,12 +537,18 @@ fn extract_entity_opaque(scene: &SceneSnapshot, entity: &SceneEntity) -> Option<
     let mut surfaces: Vec<GpuTriSurface> = Vec::new();
     let mut remap = vec![u32::MAX; vertex_count];
     let flip = entity.transform.determinant() < 0.0;
+    let mut has_glass = false;
 
     for (start, end, mat) in ranges {
-        if !is_material_opaque_with_override(scene, mat) {
+        if !include_transparent && !is_material_opaque_with_override(scene, mat) {
             continue;
         }
-        let mut surf = resolve_tri_surface(scene, mat);
+        let (mut surf, glass) = if include_transparent {
+            resolve_pt_surface(scene, mat)
+        } else {
+            (resolve_tri_surface(scene, mat), false)
+        };
+        has_glass |= glass;
         let tri_start = start / 3;
         let tri_end = end / 3;
         for tri in tri_start..tri_end {
@@ -551,12 +577,15 @@ fn extract_entity_opaque(scene: &SceneSnapshot, entity: &SceneEntity) -> Option<
             surfaces.push(surf);
         }
     }
-    Some(CachedEntityOpaque {
-        sig: 0,
-        positions,
-        local_indices,
-        surfaces,
-    })
+    Some((
+        CachedEntityOpaque {
+            sig: 0,
+            positions,
+            local_indices,
+            surfaces,
+        },
+        has_glass,
+    ))
 }
 
 /// Cache incremental por entidade dos triângulos opacos e superfícies em coordenadas de mundo.
@@ -566,6 +595,7 @@ fn extract_entity_opaque(scene: &SceneSnapshot, entity: &SceneEntity) -> Option<
 #[derive(Debug, Default)]
 pub struct WorldTriCache {
     entries: HashMap<String, CachedEntityOpaque>,
+    pt_entries: HashMap<String, (CachedEntityOpaque, bool)>,
     pub cache_hits: usize,
     pub cache_misses: usize,
 }
@@ -588,6 +618,7 @@ impl WorldTriCache {
 
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.pt_entries.clear();
         self.cache_hits = 0;
         self.cache_misses = 0;
     }
@@ -608,11 +639,16 @@ impl WorldTriCache {
                 existing
             } else {
                 self.cache_misses += 1;
-                let mut rebuilt = extract_entity_opaque(scene, entity).unwrap_or(CachedEntityOpaque {
-                    sig,
-                    positions: Vec::new(),
-                    local_indices: Vec::new(),
-                    surfaces: Vec::new(),
+                let (mut rebuilt, _) = extract_entity_triangles(scene, entity, false).unwrap_or_else(|| {
+                    (
+                        CachedEntityOpaque {
+                            sig,
+                            positions: Vec::new(),
+                            local_indices: Vec::new(),
+                            surfaces: Vec::new(),
+                        },
+                        false,
+                    )
                 });
                 rebuilt.sig = sig;
                 self.entries.insert(entity.id.clone(), rebuilt);
@@ -663,6 +699,84 @@ impl WorldTriCache {
         });
         (world, world_surfaces)
     }
+
+    /// Monta triângulos e superfícies para o path tracer (inclui vidro/transparência com IOR e
+    /// transmissão codificados em `GpuTriSurface`), retornando também se a cena possui vidro.
+    pub fn pathtrace_triangles_and_surfaces(&mut self, scene: &SceneSnapshot) -> (WorldTriangles, WorldSurfaces, bool) {
+        let mut active_ids: HashSet<String> = HashSet::with_capacity(scene.entities.len());
+        let mut positions: Vec<[f32; 3]> = Vec::new();
+        let mut indices: Vec<u32> = Vec::new();
+        let mut surfaces: Vec<GpuTriSurface> = Vec::new();
+        let mut any_glass = false;
+
+        for entity in &scene.entities {
+            active_ids.insert(entity.id.clone());
+            let sig = entity_opaque_signature(scene, entity);
+            let (cached, entity_glass) = if let Some(existing) = self.pt_entries.get(&entity.id).filter(|entry| entry.0.sig == sig) {
+                existing
+            } else {
+                let (mut rebuilt, glass) = extract_entity_triangles(scene, entity, true).unwrap_or_else(|| {
+                    (
+                        CachedEntityOpaque {
+                            sig,
+                            positions: Vec::new(),
+                            local_indices: Vec::new(),
+                            surfaces: Vec::new(),
+                        },
+                        false,
+                    )
+                });
+                rebuilt.sig = sig;
+                self.pt_entries.insert(entity.id.clone(), (rebuilt, glass));
+                self.pt_entries.get(&entity.id).expect("cached pt entry inserted")
+            };
+            any_glass |= *entity_glass;
+            if cached.positions.is_empty() || cached.local_indices.is_empty() {
+                continue;
+            }
+            let base = positions.len() as u32;
+            positions.extend_from_slice(&cached.positions);
+            indices.extend(cached.local_indices.iter().map(|&idx| base + idx));
+            surfaces.extend_from_slice(&cached.surfaces);
+        }
+
+        if self.pt_entries.len() != active_ids.len() {
+            self.pt_entries.retain(|id, _| active_ids.contains(id));
+        }
+
+        let bounds = positions.iter().fold(None::<([f32; 3], [f32; 3])>, |acc, p| match acc {
+            None => Some((*p, *p)),
+            Some((lo, hi)) => Some((
+                [lo[0].min(p[0]), lo[1].min(p[1]), lo[2].min(p[2])],
+                [hi[0].max(p[0]), hi[1].max(p[1]), hi[2].max(p[2])],
+            )),
+        });
+        let key = fnv_key(&positions, &indices);
+        let world = WorldTriangles {
+            positions,
+            indices,
+            bounds: bounds.unwrap_or(([0.0; 3], [0.0; 3])),
+            key,
+        };
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let mut mix = |word: u32| {
+            for byte in word.to_le_bytes() {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        for s in &surfaces {
+            for v in s.albedo_metal.iter().chain(s.emissive_flags.iter()).chain(s.normal_pad.iter()) {
+                mix(v.to_bits());
+            }
+        }
+        (world, WorldSurfaces { surfaces, key: hash }, any_glass)
+    }
+}
+
+/// Construtor direto (sem cache) de triângulos + superfícies do path tracer (inclui vidro/IOR).
+#[must_use]
+pub fn scene_pathtrace_triangles_and_surfaces(scene: &SceneSnapshot) -> (WorldTriangles, WorldSurfaces, bool) {
+    WorldTriCache::new().pathtrace_triangles_and_surfaces(scene)
 }
 
 #[cfg(test)]
@@ -839,5 +953,96 @@ mod tests {
         scene.entities.pop();
         let _ = cache.opaque_triangles_and_surfaces(&scene, false);
         assert_eq!(cache.len(), 3);
+    }
+
+    #[test]
+    fn pathtrace_codifica_vidro_solido_e_fino_com_ior_e_opacidade() {
+        use render_core::scene::AlphaMode;
+
+        let mut scene = empty_scene();
+        let mut solid_glass = SceneMaterial::renderer_default();
+        solid_glass.id = "vidro-solido".into();
+        solid_glass.color = "#88ddee".into();
+        solid_glass.alpha_mode = AlphaMode::Blend;
+        solid_glass.opacity = 0.25;
+        solid_glass.ior = Some(1.52);
+        solid_glass.double_sided = false;
+        scene.materials.push(solid_glass);
+
+        let mut thin_glass = SceneMaterial::renderer_default();
+        thin_glass.id = "vidro-fino".into();
+        thin_glass.color = "#cceeff".into();
+        thin_glass.alpha_mode = AlphaMode::Blend;
+        thin_glass.opacity = 0.4;
+        thin_glass.ior = Some(1.45);
+        thin_glass.double_sided = true;
+        scene.materials.push(thin_glass);
+
+        let mut emissive = SceneMaterial::renderer_default();
+        emissive.id = "led".into();
+        emissive.color = "#ffffff".into();
+        emissive.emissive = Some(render_core::scene::SceneEmissive {
+            color: "#ffaa44".into(),
+            intensity: 5.0,
+        });
+        scene.materials.push(emissive);
+
+        let mut e1 = SceneEntity::new("g1", "glass");
+        e1.material_ids = vec!["vidro-solido".into()];
+        e1.mesh = Some(SceneMesh {
+            positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
+            indices: vec![0, 1, 2],
+            groups: vec![MeshGroup {
+                start: 0,
+                count: 3,
+                material_id: Some("vidro-solido".into()),
+            }],
+            ..SceneMesh::default()
+        });
+
+        let mut e2 = SceneEntity::new("g2", "glass");
+        e2.material_ids = vec!["vidro-fino".into()];
+        e2.mesh = Some(SceneMesh {
+            positions: vec![2.0, 0.0, 0.0, 3.0, 0.0, 0.0, 3.0, 1.0, 0.0],
+            indices: vec![0, 1, 2],
+            groups: vec![MeshGroup {
+                start: 0,
+                count: 3,
+                material_id: Some("vidro-fino".into()),
+            }],
+            ..SceneMesh::default()
+        });
+
+        let mut e3 = SceneEntity::new("em", "light");
+        e3.material_ids = vec!["led".into()];
+        e3.mesh = Some(SceneMesh {
+            positions: vec![4.0, 0.0, 0.0, 5.0, 0.0, 0.0, 5.0, 1.0, 0.0],
+            indices: vec![0, 1, 2],
+            groups: vec![MeshGroup {
+                start: 0,
+                count: 3,
+                material_id: Some("led".into()),
+            }],
+            ..SceneMesh::default()
+        });
+
+        scene.entities = vec![e1, e2, e3];
+        let mut cache = WorldTriCache::new();
+        let (tris, surfs, has_glass) = cache.pathtrace_triangles_and_surfaces(&scene);
+        assert!(has_glass);
+        assert_eq!(tris.indices.len(), 9);
+        assert_eq!(surfs.surfaces.len(), 3);
+
+        // Vidro sólido: emissive_flags[3] = 2.0 + ior, albedo_metal[3] = opacidade.
+        assert!((surfs.surfaces[0].emissive_flags[3] - 3.52).abs() < 1e-4);
+        assert!((surfs.surfaces[0].albedo_metal[3] - 0.25).abs() < 1e-4);
+
+        // Vidro fino double_sided: emissive_flags[3] = 6.0 + ior.
+        assert!((surfs.surfaces[1].emissive_flags[3] - 7.45).abs() < 1e-4);
+        assert!((surfs.surfaces[1].albedo_metal[3] - 0.4).abs() < 1e-4);
+
+        // Emissivo preservado e não classificado como vidro.
+        assert!(surfs.surfaces[2].emissive_flags[0] > 2.0);
+        assert!(surfs.surfaces[2].emissive_flags[3] <= 1.0);
     }
 }

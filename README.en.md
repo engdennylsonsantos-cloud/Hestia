@@ -93,6 +93,10 @@ The technical documentation (in Portuguese) is in [docs/](docs/) and is indexed 
 [main README](README.md#documentação-técnica). Contribution rules are in
 [CONTRIBUTING.md](CONTRIBUTING.md), security reports in [SECURITY.md](SECURITY.md).
 
+## Acknowledgements
+
+SketchUp (`.skp`) furniture import uses [OpenSKP](https://github.com/iamahsanmehmood/openskp) by Ahsan Mehmood.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

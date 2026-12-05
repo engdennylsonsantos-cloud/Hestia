@@ -114,6 +114,34 @@ pub const CAPTURE_PREVIEW_INTERVAL_MS: u64 = 250;
 // spec: ficha W35a (2026-11-26) — fração assintótica para a captura sem alvo.
 const CAPTURE_PROGRESS_HALF_SAMPLES: f64 = 32.0;
 
+/// Resultado da remoção de ruído (OIDN) da última captura, para o `done` dizer a verdade ao usuário
+/// em vez de entregar uma imagem crua em silêncio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DenoiseReport {
+    /// O usuário desligou a remoção de ruído (ou o renderer não faz esse passo).
+    #[default]
+    NotRequested,
+    /// O filtro rodou na imagem final.
+    Applied,
+    /// Pedida, mas a biblioteca Intel OIDN não carregou neste computador.
+    Unavailable,
+    /// Pedida e carregada, mas o filtro falhou na execução.
+    Failed,
+}
+
+impl DenoiseReport {
+    /// `(denoised, denoise_warning)` do `stats` do `done`.
+    #[must_use]
+    pub const fn wire(self) -> (Option<bool>, Option<&'static str>) {
+        match self {
+            Self::NotRequested => (None, None),
+            Self::Applied => (Some(true), None),
+            Self::Unavailable => (Some(false), Some("unavailable")),
+            Self::Failed => (Some(false), Some("failed")),
+        }
+    }
+}
+
 /// Renderer abstrato do still: recebe o alvo no tamanho do pedido e devolve o LDR RGBA8 (sRGB).
 pub trait StillRenderer {
     fn render(
@@ -170,6 +198,11 @@ pub trait StillRenderer {
     ) -> Result<bool, StillError> {
         Ok(false)
     }
+
+    /// O que aconteceu com a remoção de ruído na última captura (vai no `stats` do `done`).
+    fn denoise_report(&self) -> DenoiseReport {
+        DenoiseReport::NotRequested
+    }
 }
 
 /// Amostras já acumuladas pelo repouso estacionário na mesma resolução do pedido (G-repouso-2).
@@ -211,6 +244,8 @@ pub struct GpuStillRenderer {
     last_frozen_ev: Option<f32>,
     /// Buffers HDR lineares + guias acumulados na captura em blocos aguardando a Pass 2 de OIDN global.
     pending_oidn: Option<PendingTiledOidn>,
+    /// Resultado do OIDN da captura corrente (`done.stats.denoised`).
+    denoise_report: DenoiseReport,
 }
 
 impl std::fmt::Debug for GpuStillRenderer {
@@ -253,6 +288,7 @@ impl GpuStillRenderer {
             state: None,
             last_frozen_ev: None,
             pending_oidn: None,
+            denoise_report: DenoiseReport::NotRequested,
         }
     }
 
@@ -279,6 +315,7 @@ impl GpuStillRenderer {
             state: None,
             last_frozen_ev: None,
             pending_oidn: None,
+            denoise_report: DenoiseReport::NotRequested,
         }
     }
 
@@ -416,6 +453,13 @@ impl StillRenderer for GpuStillRenderer {
             _ => None,
         };
         let on_sample = &mut *control.on_sample;
+        // Remoção de ruído pedida (padrão) mas sem a biblioteca: avisa em vez de entregar crua em silêncio.
+        self.denoise_report = if settings.quality.ai_denoise_enabled() && !render_post::oidn::is_oidn_available() {
+            eprintln!("[hestia-render] aviso: remoção de ruído (Intel OIDN) indisponível; a captura sai sem filtro");
+            DenoiseReport::Unavailable
+        } else {
+            DenoiseReport::NotRequested
+        };
         let run_final_oidn = !self.will_denoise_capture(settings);
         let tiled = {
             let mut progress_cb = |done: u32, total: u32| {
@@ -451,6 +495,10 @@ impl StillRenderer for GpuStillRenderer {
         settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available()
     }
 
+    fn denoise_report(&self) -> DenoiseReport {
+        self.denoise_report
+    }
+
     fn denoise_capture(&mut self, settings: &CoreSettings, frame: &mut Frame, cancel: &CancelToken, deadline_at: Option<Instant>) -> Result<bool, StillError> {
         let Some(mut pending) = self.pending_oidn.take() else {
             if let Some(graph) = self.graph.as_mut() {
@@ -468,9 +516,23 @@ impl StillRenderer for GpuStillRenderer {
         let oidn_started = Instant::now();
         let mut ran_oidn = false;
         if self.will_denoise_capture(settings) {
-            if let Ok(mut session) = render_post::oidn::OidnSession::open(None) {
-                if session.denoise_hdr(&mut pending.buffers).is_ok() {
-                    ran_oidn = true;
+            self.denoise_report = DenoiseReport::Failed;
+            match render_post::oidn::OidnSession::open(None) {
+                Ok(mut session) => match session.denoise_hdr_cancellable(&mut pending.buffers, &|| cancel.is_cancelled()) {
+                    Ok(()) => {
+                        ran_oidn = true;
+                        self.denoise_report = DenoiseReport::Applied;
+                    }
+                    Err(render_post::oidn::OidnError::Cancelled) => {
+                        graph.clear_still_hdr_accum();
+                        self.graph = Some(graph);
+                        return Err(StillError::Cancelled);
+                    }
+                    Err(error) => eprintln!("[hestia-render] aviso: a remoção de ruído (OIDN) falhou ({error}); a captura sai sem filtro"),
+                },
+                Err(error) => {
+                    self.denoise_report = DenoiseReport::Unavailable;
+                    eprintln!("[hestia-render] aviso: remoção de ruído (OIDN) indisponível ({error}); a captura sai sem filtro");
                 }
             }
         }
@@ -958,6 +1020,8 @@ pub fn run_still_with(
                 wall_ms: Some(wall_ms),
                 gpu_ms: None,
                 oidn_ms: frame.stats.oidn_ms,
+                denoised: renderer.denoise_report().wire().0,
+                denoise_warning: renderer.denoise_report().wire().1.map(str::to_owned),
                 encode_ms: Some(encode_ms),
                 write_ms: Some(write_ms),
                 thumbnail_ms: Some(thumbnail_ms),

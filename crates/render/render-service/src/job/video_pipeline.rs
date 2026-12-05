@@ -787,6 +787,8 @@ pub fn run_video_with_mode(
                 wall_ms: Some(wall_ms),
                 gpu_ms: None,
                 oidn_ms: None,
+                denoised: None,
+                denoise_warning: None,
                 encode_ms: None,
                 write_ms: None,
                 thumbnail_ms: None,

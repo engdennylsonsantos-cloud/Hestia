@@ -91,6 +91,8 @@ export class RenderSessionBase {
   protected geracao = 0;
   protected primeiraFrame: { promessa: Promise<void>; resolver: () => void } | null = null;
   protected encerrando = false;
+  /** Salvaguarda de abertura: o renderizador travado só é reiniciado uma vez por tentativa de preparo. */
+  protected reinicioAutomaticoFeito = false;
   protected reqSeq = 0;
   protected picksPendentes = new Map<string, (res: RenderPickResultMsg | null) => void>();
   protected esferasPendentes = new Map<string, (res: RenderMaterialPreviewResultMsg | null) => void>();
@@ -358,6 +360,7 @@ export class RenderSessionBase {
         this.cameraRev = Math.max(this.cameraRev, resultado.cameraRev);
         this.canal.configurarBinario(Boolean(resultado.binarioAtivo), resultado.hashesEnviados);
         this.etapa = null;
+        this.reinicioAutomaticoFeito = false;
         void this.aplicarEvento({ tipo: 'primeiro-frame' });
         // M4: settings/câmera mudados durante `preparing` não podem ficar só no cliente.
         if (
@@ -374,6 +377,7 @@ export class RenderSessionBase {
         if (this.canal.temPendentes()) this.canal.aplicarPendentes();
       },
       aoFalhar: (erro) => {
+        if (this.tentarReinicioAutomatico(erro, geracao)) return;
         this.etapa = null;
         this.backendInfo = { ...this.backendInfo, estado: 'falha' };
         this.definirFalha(falhaDe(erro, 'session'));
@@ -383,6 +387,36 @@ export class RenderSessionBase {
     // W46: um preparo antigo (view fechada durante `Preparando…` e reaberta na mesma volta) não
     // pode zerar o sinal da preparação nova — sem isto o 1º quadro chega e a view fica em `preparing`.
     if (this.primeiraFrame === sinal) this.primeiraFrame = null;
+  }
+
+  /**
+   * Salvaguarda: o primeiro quadro não chegou a tempo depois de reenviar a cena. Se o renderizador também
+   * não responde a `ping`, ele está travado (a captura cancelada deixou o processo mudo): derruba, sobe
+   * outro e refaz a preparação sem o usuário precisar fechar o app. Uma vez por abertura; se ele
+   * responde, o erro de timeout segue como antes. Devolve `true` quando assumiu o tratamento da falha.
+   */
+  private tentarReinicioAutomatico(erro: unknown, geracao: number): boolean {
+    if (this.reinicioAutomaticoFeito || !(erro instanceof ErroSessaoRender) || erro.codigo !== 'timeout') return false;
+    const backend = this.transporte.obter();
+    const pingar = backend.pingar?.bind(backend);
+    const reiniciar = backend.reiniciarProcesso?.bind(backend);
+    if (!pingar || !reiniciar) return false;
+    this.reinicioAutomaticoFeito = true;
+    const aindaVale = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing';
+    void (async () => {
+      const vivo = await pingar(2_000).catch(() => false);
+      if (!aindaVale()) return;
+      if (vivo) {
+        this.etapa = null;
+        this.backendInfo = { ...this.backendInfo, estado: 'falha' };
+        this.definirFalha(falhaDe(erro, 'session'));
+        return;
+      }
+      await reiniciar('o primeiro quadro não chegou e o renderizador não respondeu ao ping').catch(() => undefined);
+      if (!aindaVale()) return;
+      await this.iniciarPreparo();
+    })();
+    return true;
   }
 
   private novoSinalPrimeiroFrame(): { promessa: Promise<void>; resolver: () => void } {

@@ -35,6 +35,10 @@ const OIDN_FORMAT_FLOAT3: c_int = 3;
 // fonte: Intel Open Image Denoise C99 API (`include/OpenImageDenoise/oidn.h`).
 #[cfg(not(target_arch = "wasm32"))]
 const OIDN_ERROR_NONE: c_int = 0;
+/// Execução interrompida pelo monitor de progresso (`OIDN_ERROR_CANCELLED = 4`).
+// fonte: Intel Open Image Denoise C99 API (`include/OpenImageDenoise/oidn.h`).
+#[cfg(not(target_arch = "wasm32"))]
+const OIDN_ERROR_CANCELLED: c_int = 4;
 
 /// Bytes por pixel de imagem Float3 (`3 × f32 = 12`).
 // spec: G-ia-denoise §Parte B.2 — stride de pixel Float3 do OIDN.
@@ -95,6 +99,8 @@ pub enum OidnError {
     SymbolMissing(String),
     DeviceFailed(String),
     FilterFailed(String),
+    /// A execução foi interrompida a pedido (cancelamento da captura); o buffer fica como estava.
+    Cancelled,
 }
 
 impl fmt::Display for OidnError {
@@ -106,6 +112,7 @@ impl fmt::Display for OidnError {
             Self::SymbolMissing(sym) => write!(f, "símbolo OIDN ausente: {sym}"),
             Self::DeviceFailed(msg) => write!(f, "falha ao inicializar dispositivo OIDN: {msg}"),
             Self::FilterFailed(msg) => write!(f, "falha ao executar filtro OIDN: {msg}"),
+            Self::Cancelled => write!(f, "remoção de ruído OIDN cancelada"),
         }
     }
 }
@@ -171,6 +178,11 @@ type FnCommitFilter = unsafe extern "C" fn(*mut c_void);
 type FnExecuteFilter = unsafe extern "C" fn(*mut c_void);
 #[cfg(not(target_arch = "wasm32"))]
 type FnReleaseFilter = unsafe extern "C" fn(*mut c_void);
+/// `bool (*OIDNProgressMonitorFunction)(void* userPtr, double n)`: devolver `false` cancela a execução.
+#[cfg(not(target_arch = "wasm32"))]
+type ProgressMonitorFn = unsafe extern "C" fn(*mut c_void, f64) -> bool;
+#[cfg(not(target_arch = "wasm32"))]
+type FnSetProgressMonitor = unsafe extern "C" fn(*mut c_void, Option<ProgressMonitorFn>, *mut c_void);
 
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy)]
@@ -187,6 +199,8 @@ struct OidnSymbols {
     commit_filter: FnCommitFilter,
     execute_filter: FnExecuteFilter,
     release_filter: FnReleaseFilter,
+    /// Opcional: sem ele a execução não é interrompível (OIDN muito antigo).
+    set_progress_monitor: Option<FnSetProgressMonitor>,
 }
 
 /// Instância carregada dinamicamente da biblioteca compartilhada Intel OIDN.
@@ -376,6 +390,7 @@ impl OidnLibrary {
             commit_filter: load_symbol(&lib, b"oidnCommitFilter\0")?,
             execute_filter: load_symbol(&lib, b"oidnExecuteFilter\0")?,
             release_filter: load_symbol(&lib, b"oidnReleaseFilter\0")?,
+            set_progress_monitor: load_optional_symbol(&lib, b"oidnSetFilterProgressMonitorFunction\0"),
         };
         Ok(Self {
             _companions: companions,
@@ -422,7 +437,7 @@ impl OidnLibrary {
     pub fn denoise_hdr(&self, buf: &mut OidnBuffers) -> Result<(), OidnError> {
         let mut device = self.open_device(None)?;
         let mut filter = self.open_rt_filter(&device)?;
-        self.execute_rt_filter(&mut device, &mut filter, buf)
+        self.execute_rt_filter(&mut device, &mut filter, buf, None)
     }
 
     fn open_device(&self, threads_override: Option<i32>) -> Result<DeviceGuard, OidnError> {
@@ -472,9 +487,45 @@ impl OidnLibrary {
         })
     }
 
-    fn execute_rt_filter(&self, device: &mut DeviceGuard, filter: &mut FilterGuard, buf: &mut OidnBuffers) -> Result<(), OidnError> {
-        execute_rt_filter_syms(&self.syms, device.ptr, filter.ptr, buf)
+    fn execute_rt_filter(
+        &self,
+        device: &mut DeviceGuard,
+        filter: &mut FilterGuard,
+        buf: &mut OidnBuffers,
+        cancel: Option<&CancelFn<'_>>,
+    ) -> Result<(), OidnError> {
+        execute_rt_filter_syms(&self.syms, device.ptr, filter.ptr, buf, cancel)
     }
+}
+
+/// Função de cancelamento consultada pelo OIDN durante a execução (pode vir de várias threads).
+pub type CancelFn<'a> = dyn Fn() -> bool + Sync + 'a;
+
+/// Monitor de progresso entregue ao OIDN: `false` cancela a execução em curso.
+#[cfg(not(target_arch = "wasm32"))]
+unsafe extern "C" fn monitor_de_cancelamento(user: *mut c_void, _progresso: f64) -> bool {
+    // SAFETY: `user` aponta para um `&CancelFn` que vive na pilha de `execute_rt_filter_syms` durante o
+    // `oidnExecuteFilter`; o monitor é desligado antes de a função retornar.
+    let cancel = unsafe { &*user.cast::<&CancelFn<'_>>() };
+    !cancel()
+}
+
+/// Erro do dispositivo: `Ok` sem erro; `Err((código, mensagem))` caso contrário.
+#[cfg(not(target_arch = "wasm32"))]
+fn device_error_code(syms: &OidnSymbols, device: *mut c_void) -> Result<(), (c_int, String)> {
+    let mut msg_ptr: *const c_char = std::ptr::null();
+    // SAFETY: `device` válido; OIDN grava ponteiro de string estática em `msg_ptr` se houver erro.
+    let code = unsafe { (syms.get_device_error)(device, &mut msg_ptr) };
+    if code == OIDN_ERROR_NONE {
+        return Ok(());
+    }
+    let msg = if msg_ptr.is_null() {
+        format!("erro OIDN código {code}")
+    } else {
+        // SAFETY: ponteiro NUL-terminated retornado pelo OIDN.
+        unsafe { CStr::from_ptr(msg_ptr) }.to_string_lossy().into_owned()
+    };
+    Err((code, msg))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -495,7 +546,13 @@ fn check_device_error_with(syms: &OidnSymbols, device: *mut c_void) -> Result<()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn execute_rt_filter_syms(syms: &OidnSymbols, device_ptr: *mut c_void, filter_ptr: *mut c_void, buf: &mut OidnBuffers) -> Result<(), OidnError> {
+fn execute_rt_filter_syms(
+    syms: &OidnSymbols,
+    device_ptr: *mut c_void,
+    filter_ptr: *mut c_void,
+    buf: &mut OidnBuffers,
+    cancel: Option<&CancelFn<'_>>,
+) -> Result<(), OidnError> {
     let expected_len = buf.validate()?;
     let width = buf.width as usize;
     let height = buf.height as usize;
@@ -568,22 +625,41 @@ fn execute_rt_filter_syms(syms: &OidnSymbols, device_ptr: *mut c_void, filter_pt
             (set_filter_int)(filter_ptr, max_mem_name.as_ptr(), max_mem);
         }
         (syms.commit_filter)(filter_ptr);
+        // O monitor aponta para `cancel_ref` (pilha desta função) e é desligado logo depois do execute.
+        let cancel_ref: Option<&CancelFn<'_>> = cancel;
+        let monitor = syms.set_progress_monitor.zip(cancel_ref.as_ref());
+        if let Some((set_monitor, cancel_ref)) = monitor {
+            let user = std::ptr::from_ref::<&CancelFn<'_>>(cancel_ref).cast_mut().cast::<c_void>();
+            (set_monitor)(filter_ptr, Some(monitor_de_cancelamento), user);
+        }
         (syms.execute_filter)(filter_ptr);
+        if let Some((set_monitor, _)) = monitor {
+            (set_monitor)(filter_ptr, None, std::ptr::null_mut());
+        }
     }
-    check_device_error_with(syms, device_ptr).map_err(OidnError::FilterFailed)?;
+    match device_error_code(syms, device_ptr) {
+        Ok(()) => {}
+        Err((OIDN_ERROR_CANCELLED, _)) => return Err(OidnError::Cancelled),
+        Err((_, msg)) => return Err(OidnError::FilterFailed(msg)),
+    }
     buf.color_rgb.copy_from_slice(&output);
     Ok(())
 }
 
 /// Sessão persistente do dispositivo Intel OIDN e filtro `"RT"`, reutilizada entre blocos 64×64
 /// sem pagar a inicialização repetida de dispositivo/filtro por bloco.
+///
+/// A ordem dos campos importa (o Rust solta na ordem de declaração): filtro e dispositivo chamam
+/// funções da biblioteca ao serem liberados, então precisam cair **antes** de `lib`. Com a
+/// biblioteca isolada (`open_with_dir`) a última referência fechava o `.so` antes de o dispositivo
+/// ser liberado e o processo morria com SIGSEGV.
 pub struct OidnSession {
     #[cfg(not(target_arch = "wasm32"))]
-    lib: Arc<OidnLibrary>,
+    filter: FilterGuard,
     #[cfg(not(target_arch = "wasm32"))]
     device: DeviceGuard,
     #[cfg(not(target_arch = "wasm32"))]
-    filter: FilterGuard,
+    lib: Arc<OidnLibrary>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -641,7 +717,22 @@ impl OidnSession {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.lib.execute_rt_filter(&mut self.device, &mut self.filter, buf)
+            self.lib.execute_rt_filter(&mut self.device, &mut self.filter, buf, None)
+        }
+    }
+
+    /// Como [`Self::denoise_hdr`], mas interrompível: `cancel` é consultado várias vezes por segundo
+    /// durante a execução e, devolvendo `true`, a chamada termina logo com [`OidnError::Cancelled`]
+    /// (o filtro de 1080p leva ~3 s na CPU; sem isto o cancelamento da captura esperava tudo).
+    pub fn denoise_hdr_cancellable(&mut self, buf: &mut OidnBuffers, cancel: &CancelFn<'_>) -> Result<(), OidnError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (buf, cancel);
+            Err(OidnError::NotInstalled)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.lib.execute_rt_filter(&mut self.device, &mut self.filter, buf, Some(cancel))
         }
     }
 }

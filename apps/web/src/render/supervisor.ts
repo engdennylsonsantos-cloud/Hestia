@@ -176,6 +176,7 @@ export class SupervisorRender {
   /** Identifica cada tentativa de conexão; uma queda só pode ser tratada uma vez por tentativa. */
   private tentativasConexao = 0;
   private ultimaQuedaTratada = 0;
+  private pingN = 0;
 
   constructor(opcoes: OpcoesSupervisor) {
     this.porta = opcoes.porta;
@@ -242,6 +243,62 @@ export class SupervisorRender {
       this.timerEncerramento = null;
       void this.desligar();
     }, 0);
+  }
+
+  /**
+   * Salvaguarda de sessão: o renderizador está vivo mas travado (não responde a `ping`). Derruba o
+   * processo (ou o host embutido) e sobe outro; quem chamou reenvia cena/settings/câmera.
+   */
+  async reiniciarProcesso(motivo: string): Promise<void> {
+    if (this.referencias === 0 || this.desligando) return;
+    diag(`sup: reinício automático do renderizador (${motivo})`);
+    this.parando = true;
+    this.cancelarTimers();
+    this.geracao += 1;
+    const transporte = this.transporte;
+    this.transporte = null;
+    this.definir({ fase: 'encerrando', proximaTentativaMs: null });
+    try {
+      try {
+        transporte?.bye('reinicio_automatico');
+      } catch {
+        // A conexão já caiu; o `render_stop` abaixo ainda encerra o processo.
+      }
+      await this.porta.parar().catch(() => undefined);
+    } finally {
+      this.parando = false;
+    }
+    this.crashes = [];
+    this.definir({ fase: 'parada', tentativa: 0, porta: null, pid: null, protocolo: null, contrato: null, previa: null, ...CAPACIDADES_INICIAIS, mensagens: 0, diagnostico: null });
+    await this.executarInicio();
+  }
+
+  /** `true` se o renderizador respondeu `pong` dentro de `ms`; `false` se travou/sem conexão. */
+  pingar(ms: number): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      if (!this.transporte) {
+        resolve(false);
+        return;
+      }
+      this.pingN += 1;
+      const n = 1_000_000 + this.pingN;
+      let timer: unknown = null;
+      const parar = this.aoMensagem((mensagem) => {
+        if (mensagem.t === 'pong' && mensagem.n === n) fim(true);
+      });
+      const fim = (vivo: boolean): void => {
+        if (timer !== null) this.relogio.clearTimeout(timer);
+        timer = null;
+        parar();
+        resolve(vivo);
+      };
+      timer = this.relogio.setTimeout(() => fim(false), ms);
+      try {
+        this.transporte.enviar({ t: 'ping', n });
+      } catch {
+        fim(false);
+      }
+    });
   }
 
   /** “Tentar de novo” da UI depois de `falha`: zera o histórico de crashes e sobe outra vez. */

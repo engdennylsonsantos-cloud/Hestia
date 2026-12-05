@@ -440,6 +440,12 @@ impl PreviewRenderer {
         Some(CaptureHandoff { graph: Some(graph), seed })
     }
 
+    /// `true` enquanto a prévia tem o `FrameGraph` (a captura o empresta e devolve ao terminar).
+    #[must_use]
+    pub fn has_graph(&self) -> bool {
+        self.graph.is_some()
+    }
+
     /// Recebe o `FrameGraph` de volta ao fim da captura still para reutilizar BVH, texturas e cache.
     pub fn restore_capture_graph(&mut self, graph: FrameGraph) {
         self.graph = Some(graph);

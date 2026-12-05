@@ -49,6 +49,10 @@ export interface BackendRender {
   hello(): RenderHelloResumo | null;
   /** `bye` + encerramento do processo/worker. */
   fechar(motivo?: string): void | Promise<void>;
+  /** Salvaguarda: `true` se o renderizador respondeu a um `ping` em `ms`; `false` se travou. */
+  pingar?(ms: number): Promise<boolean>;
+  /** Salvaguarda: derruba o renderizador travado e sobe outro (a sessão reenvia a cena). */
+  reiniciarProcesso?(motivo: string): Promise<void>;
 }
 
 /**
@@ -66,7 +70,7 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
   let sequencia = 0;
   const enviar = (mensagem: Record<string, unknown>): number => {
     const tipo = String(mensagem.t);
-    const transiente = tipo === 'ack' || tipo === 'pong' || tipo === 'bye';
+    const transiente = tipo === 'ack' || tipo === 'pong' || tipo === 'bye' || tipo === 'ping';
     const fio = transiente || mensagem.seq !== undefined ? mensagem : { ...mensagem, seq: ++sequencia };
     const seq = typeof fio.seq === 'number' ? fio.seq : 0;
     supervisor.enviar(fio);
@@ -118,6 +122,11 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
       });
     },
     hello,
+    pingar: (ms) => supervisor.pingar(ms),
+    reiniciarProcesso: async (motivo) => {
+      sequencia = 0;
+      await supervisor.reiniciarProcesso(motivo);
+    },
     fechar: async () => {
       if (!iniciado) return;
       iniciado = false;

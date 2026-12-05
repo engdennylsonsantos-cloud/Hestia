@@ -494,6 +494,13 @@ fn render_preview(
         }
         return None;
     }
+    // Rede de segurança: sem job ativo a prévia sempre tem o grafo da GPU. Se ele se perdeu (captura
+    // que terminou sem devolvê-lo, falha de GPU), o renderer é reaberto em vez de ficar mudo para
+    // sempre — foi o que congelava a vista depois de cancelar a captura.
+    if peer.job.is_none() && preview.as_ref().is_some_and(|renderer| !renderer.has_graph()) {
+        logger.warn("preview", "prévia sem o grafo da GPU e sem job ativo; reabrindo a prévia");
+        *preview = None;
+    }
     if preview.is_none() {
         if let Some(link) = &native {
             // Sem retângulo da interface ainda: espera (não é falha, só não há onde desenhar).
@@ -1145,7 +1152,12 @@ fn dispatch_message(
 
             // Cancela a thread (join) para que nenhum `.part` sobreviva ao terminal; só então
             // aplica os deltas bufferizados e libera a sessão (`PROTOCOLO §5.2` #4/#10).
-            let outcome = active.cancel();
+            let (outcome, returned_graph) = active.cancel_with_graph();
+            // O grafo emprestado à captura volta à prévia: sem ele a prévia fica sem GPU e a vista
+            // congela depois do cancelamento (defeito do AppImage 0.2.8-rc).
+            if let (Some(graph), Some(renderer)) = (returned_graph, preview.as_mut()) {
+                renderer.restore_capture_graph(graph);
+            }
             let buffered = dispatch.finish_job(scene);
             match &buffered {
                 Some(outcome) => logger.info(
@@ -2117,6 +2129,8 @@ mod tests {
                 wall_ms: None,
                 gpu_ms: None,
                 oidn_ms: None,
+                denoised: None,
+                denoise_warning: None,
                 encode_ms: None,
                 write_ms: None,
                 thumbnail_ms: None,

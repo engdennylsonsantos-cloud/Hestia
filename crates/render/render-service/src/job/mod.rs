@@ -418,6 +418,14 @@ impl ActiveJob {
         self.join_with_graph().0
     }
 
+    /// Como [`Self::cancel`], devolvendo também o `FrameGraph` quente. A prévia emprestou o grafo ao
+    /// job; sem devolvê-lo ao cancelar a prévia ficava sem GPU para sempre (vista congelada).
+    #[must_use]
+    pub fn cancel_with_graph(mut self) -> (StillOutcome, Option<crate::frame_graph::FrameGraph>) {
+        self.cancel.cancel();
+        self.join_with_graph()
+    }
+
     fn join_with_graph(&mut self) -> (StillOutcome, Option<crate::frame_graph::FrameGraph>) {
         let Some(handle) = self.handle.take() else {
             return (internal_failure(&self.job_id, self.re.as_deref(), "job sem thread"), None);

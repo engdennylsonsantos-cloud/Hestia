@@ -1241,6 +1241,14 @@ pub struct Stats {
     pub gpu_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oidn_ms: Option<f64>,
+    /// `true` quando a remoção de ruído (OIDN) rodou na imagem final; `false` quando foi pedida e não
+    /// rodou (ver `denoise_warning`); ausente quando o usuário a desligou.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub denoised: Option<bool>,
+    /// `"unavailable"` (biblioteca não carregou) ou `"failed"` (o filtro falhou): a UI avisa
+    /// "Remoção de ruído indisponível" em vez de deixar a imagem crua passar despercebida.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub denoise_warning: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encode_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

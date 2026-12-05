@@ -5369,6 +5369,24 @@ impl FrameGraph {
         settings: &RenderSettings,
         opts: &mut crate::captura_blocos::TiledCaptureOptions<'_>,
     ) -> Result<crate::captura_blocos::TiledCaptureResult, FrameError> {
+        let orig_size = (self.width, self.height);
+        let result = self.run_tiled_capture_inner(scene, camera, settings, opts);
+        if result.is_err() && self.dimensions() != orig_size {
+            // Cancelamento/erro depois da Pass 0: o grafo ficou na resolução da prévia granulada. Devolve
+            // o tamanho original para a prévia não herdar alvos com a geometria errada.
+            self.resize(orig_size.0, orig_size.1);
+        }
+        result
+    }
+
+    #[cfg(feature = "native")]
+    fn run_tiled_capture_inner(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        opts: &mut crate::captura_blocos::TiledCaptureOptions<'_>,
+    ) -> Result<crate::captura_blocos::TiledCaptureResult, FrameError> {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
         use render_raster::pathtrace_cpu::{PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
         use render_raster::pathtrace_tile::{
@@ -5628,6 +5646,10 @@ impl FrameGraph {
             let rt_owned = self.rt_scene.take().ok_or_else(|| FrameError::Gpu("BVH ausente".to_owned()))?;
             let (tri_surfaces, _) = rt_owned.tri_surfaces.as_ref().expect("tri_surfaces validado");
 
+            // Cancelamento/erro no laço: o worker de OIDN por bloco descarta o que sobrou na fila em vez de
+            // filtrar blocos que ninguém vai ver (o `join` do job esperava cada um deles).
+            let abort_workers = std::sync::atomic::AtomicBool::new(false);
+            let abort_workers = &abort_workers;
             std::thread::scope(|scope| {
                 let (task_tx, task_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::TileDenoiseTask>(4);
                 let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<crate::captura_blocos::DenoisedTilePreview>(8);
@@ -5636,6 +5658,9 @@ impl FrameGraph {
                     Some(scope.spawn(move || {
                         let mut session = if use_ai_denoise { OidnSession::open(Some(2)).ok() } else { None };
                         while let Ok(mut task) = task_rx.recv() {
+                            if abort_workers.load(std::sync::atomic::Ordering::Relaxed) {
+                                continue;
+                            }
                             if let Some(sess) = session.as_mut() {
                                 let _ = sess.denoise_hdr(&mut task.buffers);
                             }
@@ -5960,6 +5985,9 @@ impl FrameGraph {
                     (opts.on_progress)(tiles_completed, total_tiles);
                 }
 
+                if tile_loop_err.is_some() {
+                    abort_workers.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
                 drop(task_tx);
                 if let Some(handle) = worker {
                     let _ = handle.join();

@@ -397,6 +397,31 @@ describe('supervisor do sidecar', () => {
     cancelarEstado();
   });
 
+  it('pingar responde true com o pong e false quando o renderizador não responde (travado)', async () => {
+    const { supervisor, transportes, relogio } = criar();
+    await supervisor.iniciar();
+    const vivo = supervisor.pingar(2_000);
+    const ping = transportes[0]!.enviados.find((m) => m.t === 'ping')!;
+    transportes[0]!.receber({ t: 'pong', n: ping.n });
+    expect(await vivo).toBe(true);
+
+    const travado = supervisor.pingar(2_000);
+    await relogio.avancar(2_001);
+    expect(await travado).toBe(false);
+  });
+
+  it('reiniciarProcesso derruba o processo travado e sobe outro com o mesmo supervisor', async () => {
+    const { supervisor, transportes, porta } = criar();
+    await supervisor.iniciar();
+    expect(porta.iniciarChamadas).toBe(1);
+    await supervisor.reiniciarProcesso('teste');
+    expect(porta.pararChamadas).toBe(1);
+    expect(porta.iniciarChamadas).toBe(2);
+    expect(transportes).toHaveLength(2);
+    expect(transportes[0]!.enviados.some((m) => m.t === 'bye')).toBe(true);
+    expect(supervisor.estado().fase).toBe('pronta');
+  });
+
   it('o registro devolve a mesma instância por view', () => {
     const a = supervisorDaView('teste-f18');
     const b = supervisorDaView('teste-f18');

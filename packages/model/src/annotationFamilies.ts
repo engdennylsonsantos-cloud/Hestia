@@ -1,5 +1,5 @@
-import type { Id, Project, ProjectSettings } from './types.ts';
-import { localizacaoDe } from './localizacao.ts';
+import type { Id, Project, ProjectSettings, SymbolAnnotation } from './types.ts';
+import { comandoNorteVerdadeiroGraus, localizacaoDe, type Localizacao } from './localizacao.ts';
 
 export type LeaderArrowStyle = 'arrow' | 'dot' | 'slash' | 'none';
 export type SpotPlanSymbol = 'target-bw' | 'crosshair' | 'circle';
@@ -145,6 +145,34 @@ export const indicaDaSetaNorte = (fam?: Pick<NorthArrowFamily, 'indica'> | null)
  */
 export function rotacaoEfetivaDaSeta(p: Pick<Project, 'localizacao'>, fam?: Pick<NorthArrowFamily, 'indica'> | null): number {
   return indicaDaSetaNorte(fam) === 'projeto' ? 0 : localizacaoDe(p).norteVerdadeiro;
+}
+
+/** Vista dona do símbolo da seta (corte/elevação, planta ou nível), para o comando `updateSymbol`. */
+export interface DonoSetaNorte {
+  levelId: Id;
+  planId?: Id;
+  sectionId?: Id;
+}
+
+/** Comando que gira a seta: `setLocalizacao` (seta verdadeira) ou `updateSymbol` (seta do +y do projeto). */
+export type ComandoRotacaoDaSetaNorte =
+  | { type: 'setLocalizacao'; localizacao: Localizacao }
+  | ({ type: 'updateSymbol'; id: Id; patch: { rotation: number } } & DonoSetaNorte);
+
+/**
+ * Girar a seta para o ângulo dado (graus, horário a partir do +y). É o caminho único do campo das propriedades e do
+ * desenho: a seta `'verdadeiro'` grava a Localização (um passo de desfazer, todas as setas acompanham); a seta
+ * `'projeto'` grava só a rotação da instância. Nunca há conta duplicada fora daqui.
+ */
+export function comandoRotacaoDaSetaNorte(
+  p: Pick<Project, 'localizacao'>,
+  seta: Pick<SymbolAnnotation, 'id' | 'rotation'>,
+  fam: Pick<NorthArrowFamily, 'indica'> | null | undefined,
+  graus: number,
+  dono: DonoSetaNorte,
+): ComandoRotacaoDaSetaNorte {
+  if (indicaDaSetaNorte(fam) === 'verdadeiro') return comandoNorteVerdadeiroGraus(p, graus);
+  return { type: 'updateSymbol', ...dono, id: seta.id, patch: { rotation: graus } };
 }
 
 /** Normaliza um ângulo em graus para [0, 360). */

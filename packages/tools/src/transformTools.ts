@@ -3,6 +3,7 @@ import { angleOf, dist, len, sub, type Vec2 } from '@hestia/geom';
 import { frameOfWall } from '@hestia/engine';
 import { annotationIdsIn, annotationMoveCommands, formatQuantity, isOpening, isRamp, isStair, isWall, unitsOf, type Id } from '@hestia/model';
 import { ToolBase, viewPlanId } from './base.ts';
+import { comandosGiroDasSetasNorte, setasNorteDaVista } from './northArrowRotate.ts';
 import { avisaGuardaCorpoHospedado, guardaCorposBloqueados } from './guardaCorpoEdicao.ts';
 import { gridGhosts, moveGrids, selectedGrids } from './gridGeom.ts';
 import { copyWalls, ghostBands, ghostOpenings, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews, transformWalls } from './edit.ts';
@@ -391,6 +392,9 @@ export class RotateTool extends SelectionTool {
 
   private commit(angle: number): void {
     if (!this.center || Math.abs(angle) < 1e-6) return;
+    const p = this.env.project();
+    const levelId = this.env.levelId();
+    const planId = viewPlanId(this.env);
     const els = this.movables();
     const views = this.views();
     const t = { kind: 'rotate', about: this.center, angle } as const;
@@ -401,12 +405,16 @@ export class RotateTool extends SelectionTool {
       this.reset(); // recusa não deixa centro/referência presos
       return;
     }
+    // Setas de norte na mesma seleção: o giro leva o norte do projeto junto (só na rotação no lugar; copiar não muda o norte).
+    const setas = copy ? [] : setasNorteDaVista(p, levelId, this.env.selection(), planId);
+    const dono = { levelId, ...(planId ? { planId } : {}) };
     this.env.transaction(copy ? 'Rotacionar e copiar' : 'Rotacionar', () => {
       if (els.length) {
         if (copy) copyWalls(this.env, els, t);
         else transformWalls(this.env, els, t, 'Rotacionar', !disjoin);
       }
       if (views.length) transformViews(this.env, views, t, copy);
+      for (const c of comandosGiroDasSetasNorte(p, setas, (angle * 180) / Math.PI, dono)) this.env.exec(c);
     });
     this.reset();
     this.env.done();

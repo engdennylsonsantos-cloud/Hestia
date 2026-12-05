@@ -12,7 +12,7 @@ import {
   dimensionStyleFor,
   dimensionStyleOf,
   dimensionValue,
-  comandoNorteVerdadeiroGraus,
+  comandoRotacaoDaSetaNorte,
   formatDimension,
   indicaDaSetaNorte,
   levelDimensions,
@@ -382,10 +382,7 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
     const fam = fams.find((f) => f.id === currentId) ?? fams[0]!;
     const apontaVerdadeiro = indicaDaSetaNorte(fam) === 'verdadeiro';
     /** Seta de norte verdadeiro: girar altera a Localização (comando único), não a instância. */
-    const girar = (v: number): void => {
-      if (apontaVerdadeiro) edit(() => editor.store.exec(comandoNorteVerdadeiroGraus(p, v)));
-      else edit(() => nota({ type: 'updateSymbol', levelId, id: symbol.id, patch: { rotation: v } }));
-    };
+    const girar = (v: number): void => edit(() => editor.store.exec(comandoRotacaoDaSetaNorte(p, symbol, fam, v, { levelId, ...(planId ? { planId } : {}), ...(sectionId ? { sectionId } : {}) })));
     return (
       <>
         <TypeSelector

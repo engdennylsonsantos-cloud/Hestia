@@ -52,9 +52,11 @@ const IDLE_LEVEL_KEYS: Record<RenderIdleRefinementLevel, keyof Dict> = {
   pathtrace: 'render.quality.idleRefinement.level.pathtrace',
 };
 
-export const idleRefinementLevelOptions = (): Array<Choice<RenderIdleRefinementLevel>> => {
+export const idleRefinementLevelOptions = (atual?: RenderIdleRefinementLevel): Array<Choice<RenderIdleRefinementLevel>> => {
   const lang = useI18n.getState().lang;
-  return RENDER_IDLE_REFINEMENT_LEVELS.map((level) => ({ value: level, label: t(lang, IDLE_LEVEL_KEYS[level]), disabled: false }));
+  // Prévia sem granulado: `pathtrace` fica exclusivo da captura final; só aparece aqui se o projeto legado já estiver nele.
+  const levels = RENDER_IDLE_REFINEMENT_LEVELS.filter((level) => level !== 'pathtrace' || atual === 'pathtrace');
+  return levels.map((level) => ({ value: level, label: t(lang, IDLE_LEVEL_KEYS[level]), disabled: false }));
 };
 
 export const previewQualityOptions = (): Array<Choice<RenderPreviewPreset>> => {
@@ -231,7 +233,7 @@ export const QualitySection = memo(function QualitySection({
         label={tr('render.quality.idleRefinement.maxLevel')}
         scope="project"
         value={idleRefinement.maxLevel}
-        options={idleRefinementLevelOptions()}
+        options={idleRefinementLevelOptions(idleRefinement.maxLevel)}
         hint={tr('render.quality.idleRefinement.maxLevel.hint')}
         disabled={disabled || !idleRefinement.enabled}
         disabledReason={!idleRefinement.enabled ? tr('render.quality.idleRefinement.disabled') : disabledReason}

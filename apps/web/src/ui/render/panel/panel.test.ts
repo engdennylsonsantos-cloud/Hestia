@@ -263,14 +263,14 @@ describe('Qualidade — subgrupo Refino em repouso (G-repouso / G-pathtrace)', (
       },
     });
 
-  it('mostra o subgrupo ligado por padrão até Captura e oferece a opção Traçado (path tracing)', () => {
+  it('mostra o subgrupo ligado por padrão até Captura e mantém path tracing fora da prévia padrão', () => {
     const chunk = sectionOf(html(), 'quality');
     expect(chunk).toContain('data-group="idle-refinement"');
     expect(chunk).toContain('Refino em repouso');
     expect(chunk).toContain('id="rp-idle-refinement-enabled"');
     expect(chunk).toContain('id="rp-idle-refinement-max-level"');
     expect(chunk).toContain('Captura');
-    expect(chunk).toContain('Traçado (path tracing)');
+    expect(chunk).not.toContain('value="pathtrace"');
     const pathtraceHtml = sectionOf(withIdle(true, 'pathtrace'), 'quality');
     expect(pathtraceHtml).toContain('value="pathtrace"');
   });

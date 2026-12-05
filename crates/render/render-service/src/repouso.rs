@@ -160,8 +160,9 @@ impl RefinoConfig {
         let max_quadros = match nivel_maximo {
             IdleRefinementLevel::Preview => base_max.min(64),
             IdleRefinementLevel::High => base_max.min(128),
-            IdleRefinementLevel::Capture => base_max,
-            IdleRefinementLevel::Pathtrace => base_max.max(REFINO_MAX_QUADROS_PATHTRACE),
+            // Frente G-captura-blocos: path tracing fica exclusivo da captura por blocos; o refino
+            // em repouso para no último estágio limpo (`RefinoCaptura`) sem entrar no granulado.
+            IdleRefinementLevel::Capture | IdleRefinementLevel::Pathtrace => base_max,
         };
         Self {
             ativo: quality.idle_refinement_enabled(),
@@ -181,29 +182,31 @@ impl RefinoConfig {
         }
         match estagio {
             EstagioRepouso::Movendo => Some(self.atraso_inicial_ms),
-            EstagioRepouso::ResolucaoCheia | EstagioRepouso::RefinoMedio | EstagioRepouso::RefinoAlto | EstagioRepouso::RefinoCaptura => {
-                (self.nivel_maximo == IdleRefinementLevel::Pathtrace).then_some(self.estagio_5_ms)
-            }
-            EstagioRepouso::PathTracing => None,
+            EstagioRepouso::ResolucaoCheia
+            | EstagioRepouso::RefinoMedio
+            | EstagioRepouso::RefinoAlto
+            | EstagioRepouso::RefinoCaptura
+            | EstagioRepouso::PathTracing => None,
         }
     }
 }
 
-/// Estágio máximo permitido pelo patamar escolhido na UI (`Prévia | Alto | Captura | Traçado`).
+/// Estágio máximo permitido pelo patamar escolhido na UI (`Prévia | Alto | Captura`).
+/// Projetos legados com `maxLevel = pathtrace` param no último estágio limpo (`RefinoCaptura`),
+/// deixando o traçado de caminhos exclusivamente para a captura final por blocos.
 #[must_use]
 pub const fn max_estagio_para(nivel: IdleRefinementLevel) -> EstagioRepouso {
     match nivel {
         IdleRefinementLevel::Preview => EstagioRepouso::ResolucaoCheia,
         IdleRefinementLevel::High => EstagioRepouso::RefinoAlto,
-        IdleRefinementLevel::Capture => EstagioRepouso::RefinoCaptura,
-        IdleRefinementLevel::Pathtrace => EstagioRepouso::PathTracing,
+        IdleRefinementLevel::Capture | IdleRefinementLevel::Pathtrace => EstagioRepouso::RefinoCaptura,
     }
 }
 
 /// Determina o estágio alvo dado o tempo contínuo em repouso (`parado_ms`) e a configuração.
 ///
-/// Frente F6: entra direto na acumulação progressiva única ao vencer `atraso_inicial_ms`, sem
-/// degraus intermediários que zerariam o histórico do TAA.
+/// Frente F6 / G-captura-blocos: entra direto na acumulação progressiva única ao vencer
+/// `atraso_inicial_ms` e nunca entra em path tracing granulado durante a prévia.
 #[must_use]
 pub fn estagio_para_tempo(parado_ms: u64, config: &RefinoConfig) -> EstagioRepouso {
     if !config.ativo || parado_ms < config.atraso_inicial_ms {
@@ -212,14 +215,7 @@ pub fn estagio_para_tempo(parado_ms: u64, config: &RefinoConfig) -> EstagioRepou
     match config.nivel_maximo {
         IdleRefinementLevel::Preview => EstagioRepouso::ResolucaoCheia,
         IdleRefinementLevel::High => EstagioRepouso::RefinoAlto,
-        IdleRefinementLevel::Capture => EstagioRepouso::RefinoCaptura,
-        IdleRefinementLevel::Pathtrace => {
-            if parado_ms >= config.estagio_5_ms {
-                EstagioRepouso::PathTracing
-            } else {
-                EstagioRepouso::RefinoCaptura
-            }
-        }
+        IdleRefinementLevel::Capture | IdleRefinementLevel::Pathtrace => EstagioRepouso::RefinoCaptura,
     }
 }
 
@@ -343,6 +339,8 @@ impl PlanoRepouso {
         let limite = limite_quadros_estagio(estagio, config.max_quadros);
         let teto = max_estagio_para(config.nivel_maximo);
         let concluido = estagio >= teto && quadros_no_estagio >= limite;
+        // A máquina de estados do repouso para em `RefinoCaptura` (sem `PathTracing` automático);
+        // `EstagioRepouso::PathTracing` explícito fica restrito a benchmarks isolados.
         let use_path_tracer = matches!(estagio, EstagioRepouso::PathTracing);
         let limpar_acumulacao = use_path_tracer && quadros_no_estagio == 0;
         let alpha = peso_acumulacao_progressivo(quadros_no_estagio, limite, !use_path_tracer);
@@ -819,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn pathtrace_entra_no_estagio_5_e_zera_no_mesmo_quadro_ao_mover() {
+    fn pathtrace_fica_fora_do_refino_em_repouso_e_zera_ao_mover() {
         let cfg = RefinoConfig {
             nivel_maximo: IdleRefinementLevel::Pathtrace,
             ..RefinoConfig::default()
@@ -830,15 +828,16 @@ mod tests {
         assert_eq!(a4.estagio, EstagioRepouso::RefinoCaptura);
         assert!(!a4.plano.use_path_tracer);
 
-        let a5 = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS, false, &cfg);
-        assert_eq!(a5.estagio, EstagioRepouso::PathTracing);
-        assert!(a5.plano.use_path_tracer);
-        assert!(a5.plano.limpar_acumulacao);
+        // Mesmo muito além de estagio_5_ms, o refino em repouso não liga path tracing granulado.
+        let a5 = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS + 10_000, false, &cfg);
+        assert_eq!(a5.estagio, EstagioRepouso::RefinoCaptura);
+        assert!(!a5.plano.use_path_tracer);
+        assert!(!a5.plano.limpar_acumulacao);
         assert!(a5.plano.forca_resolucao_cheia);
         assert!(a5.plano.congelar_exposicao);
 
-        // Movimento zera para Movendo imediatamente sem passar pelos estágios anteriores.
-        let reset = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS + 16, true, &cfg);
+        // Movimento zera para Movendo imediatamente.
+        let reset = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS + 10_016, true, &cfg);
         assert_eq!(reset.estagio, EstagioRepouso::Movendo);
         assert!(reset.saiu_do_repouso);
         assert!(!reset.plano.use_path_tracer);

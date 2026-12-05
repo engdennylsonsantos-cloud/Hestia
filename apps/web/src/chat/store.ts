@@ -1,0 +1,403 @@
+/**
+ * Estado do painel de chat (Zustand).
+ *
+ * A thread é uma por projeto e vive na memória + persistência; o transporte é o WS do bridge. Eventos de outra
+ * thread são ignorados. O histórico enviado já sai truncado por `fitChatHistory` (contrato congelado).
+ */
+
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import { newId } from '@hestia/model';
+import { createChatTransport, type ChatTransport } from './client.ts';
+import { createChatPersistence, type ChatPersistence } from './persistence.ts';
+import { baixarMarkdown, threadToMarkdown } from './exportar.ts';
+import { aplicarFerramenta, type FerramentaChat } from './ferramentas.ts';
+import { normalizarModelos } from './modelos.ts';
+import {
+  CHAT_LIMITS,
+  fitChatHistory,
+  type ChatConfigureRequest,
+  type ChatEvent,
+  type ChatInfo,
+  type ChatMessage,
+  type ChatModel,
+  type ChatModelsRequest,
+  type ChatThread,
+} from './types.ts';
+import { armazenamentoDePrefs, lerProvedor, salvarProvedor, type ChatPrefsStorage } from './prefs.ts';
+import type { AgentClient } from '../session/wsClient.ts';
+
+export interface ChatState {
+  readonly projectId: string | null;
+  readonly thread: ChatThread | null;
+  readonly streaming: boolean;
+  readonly error: string | null;
+  readonly info: ChatInfo | null;
+  readonly infoError: string | null;
+  readonly infoLoading: boolean;
+  /** Wizard do provedor visível (abre sozinho quando `chat.info` diz que falta configurar). */
+  readonly configOpen: boolean;
+  readonly saving: boolean;
+  readonly configError: string | null;
+  /** Último provedor salvo (ou lembrado do `localStorage`); só URL base e modelo, nunca a chave. */
+  readonly configBaseUrl: string;
+  readonly configModel: string;
+  /** Ferramentas da resposta atual (`chat.event` tipo `tool`); transiente, nunca persistido. */
+  readonly tools: readonly FerramentaChat[];
+  /** Catálogo da última busca (nunca persistido); o painel monta o `<datalist>` com ele. */
+  readonly modelos: readonly ChatModel[];
+  readonly buscandoModelos: boolean;
+  readonly erroModelos: string | null;
+  /** Base da última busca: trocar de provedor/URL invalida a lista. */
+  readonly modelosBaseUrl: string | null;
+  /** Anexa (ou remove) o transporte do bridge; assina o `chat.event` enquanto durar. */
+  setTransport(transport: ChatTransport | null): void;
+  openConfig(): void;
+  closeConfig(): void;
+  /** Envia o provedor ao bridge (`chat.configure`) e atualiza o `info` com a resposta. */
+  configurar(request: ChatConfigureRequest): Promise<boolean>;
+  /** Pede a lista ao bridge (`chat.models`); falha vira `erroModelos` e o campo manual continua valendo. */
+  buscarModelos(request: ChatModelsRequest): Promise<void>;
+  /** Esquece o catálogo (troca de provedor/base) e descarta respostas de buscas em voo. */
+  limparModelos(): void;
+  /** Troca de projeto: carrega a thread guardada ou abre uma vazia. */
+  load(projectId: string): Promise<void>;
+  refreshInfo(): Promise<void>;
+  /** Envia o texto como mensagem do humano e deixa o assistente em streaming. */
+  send(text: string): Promise<void>;
+  /** Pede ao bridge para parar; o texto já recebido fica. */
+  stop(): Promise<void>;
+  /** Apaga a thread do projeto (o painel abre uma vazia). */
+  clear(): Promise<void>;
+  /** Baixa a conversa como `.md`. */
+  exportar(): void;
+  /** Markdown da thread atual (vazio sem thread). */
+  markdown(): string;
+}
+
+export interface ChatStoreOptions {
+  readonly persistence?: ChatPersistence;
+  readonly transport?: ChatTransport | null;
+  /** Onde lembrar URL base/modelo; `null` desliga. A chave nunca é gravada. */
+  readonly prefs?: ChatPrefsStorage | null;
+  readonly now?: () => number;
+  readonly createId?: (prefix: string) => string;
+}
+
+const mensagemDe = (erro: unknown): string => (erro instanceof Error ? erro.message : String(erro)).slice(0, 300);
+
+export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<StoreApi<ChatState>> {
+  const persistencia = options.persistence ?? createChatPersistence();
+  const prefs = options.prefs !== undefined ? options.prefs : armazenamentoDePrefs();
+  const lembrado = lerProvedor(prefs);
+  const agora = options.now ?? (() => Date.now());
+  const criarId = options.createId ?? newId;
+  let transporte: ChatTransport | null = null;
+  let cancelarEventos: (() => void) | null = null;
+  let geracao = 0;
+  /** Invalida buscas de modelos antigas quando a base/provedor muda. */
+  let geracaoModelos = 0;
+  /** Id devolvido pelo bridge no `chat.send`; os eventos dele podem chegar antes da resposta. */
+  let remoto: string | null = null;
+
+  const novaThread = (projectId: string): ChatThread => ({
+    id: criarId('chat'),
+    projectId,
+    title: 'Conversa',
+    messages: [],
+    updatedAt: agora(),
+  });
+
+  const loja = create<ChatState>((set, get) => {
+    const gravar = (thread: ChatThread): void => {
+      set({ thread });
+      void persistencia.save(thread).catch(() => undefined);
+    };
+
+    const trocarMensagens = (thread: ChatThread, messages: readonly ChatMessage[], salvar: boolean): void => {
+      const atualizada: ChatThread = { ...thread, messages, updatedAt: agora() };
+      if (salvar) gravar(atualizada);
+      else set({ thread: atualizada });
+    };
+
+    const aplicarEvento = (evento: ChatEvent): void => {
+      const { thread, streaming } = get();
+      if (!thread) return;
+      if (evento.threadId !== (remoto ?? thread.id)) return;
+      if (evento.type === 'delta') {
+        if (!streaming) return;
+        let indice = -1;
+        for (let i = thread.messages.length - 1; i >= 0; i--) {
+          if (thread.messages[i]?.role === 'assistant') {
+            indice = i;
+            break;
+          }
+        }
+        const alvo = indice >= 0 ? thread.messages[indice] : undefined;
+        if (!alvo) return;
+        const texto = (alvo.text + evento.text).slice(0, CHAT_LIMITS.maxReplyChars);
+        const messages = thread.messages.map((m, i) => (i === indice ? { ...m, text: texto } : m));
+        trocarMensagens(thread, messages, false);
+        return;
+      }
+      // Fora da resposta atual (depois de parar/concluir) o status de ferramenta não interessa mais.
+      if (evento.type === 'tool') {
+        if (!streaming) return;
+        set({ tools: aplicarFerramenta(get().tools, evento, agora()) });
+        return;
+      }
+      if (evento.type === 'done') {
+        remoto = null;
+        set({ streaming: false, tools: [] });
+        gravar({ ...(get().thread ?? thread), updatedAt: agora() });
+        return;
+      }
+      remoto = null;
+      const messages = thread.messages.filter((m) => !(m.role === 'assistant' && m.text === ''));
+      set({ streaming: false, tools: [], error: evento.message.slice(0, 300) || 'O bridge devolveu um erro.' });
+      gravar({ ...thread, messages, updatedAt: agora() });
+    };
+
+    const anexar = (novo: ChatTransport | null): void => {
+      cancelarEventos?.();
+      cancelarEventos = null;
+      transporte = novo;
+      // Outro bridge (ou nenhum) é outro provedor: o catálogo antigo não vale mais.
+      get().limparModelos();
+      if (!novo) {
+        remoto = null;
+        set({ info: null, infoError: null, infoLoading: false, tools: [] });
+        if (get().streaming) set({ streaming: false, error: 'Conexão com o bridge encerrada; a resposta parou.' });
+        return;
+      }
+      cancelarEventos = novo.onEvent(aplicarEvento);
+      void get().refreshInfo();
+    };
+
+    return {
+      projectId: null,
+      thread: null,
+      streaming: false,
+      error: null,
+      info: null,
+      infoError: null,
+      infoLoading: false,
+      configOpen: false,
+      saving: false,
+      configError: null,
+      configBaseUrl: lembrado?.baseUrl ?? '',
+      configModel: lembrado?.model ?? '',
+      tools: [],
+      modelos: [],
+      buscandoModelos: false,
+      erroModelos: null,
+      modelosBaseUrl: null,
+      setTransport: anexar,
+      openConfig() {
+        set({ configOpen: true, configError: null });
+      },
+      closeConfig() {
+        set({ configOpen: false, configError: null });
+      },
+      async configurar(request) {
+        const atual = transporte;
+        if (!atual) {
+          set({ configOpen: true, saving: false, configError: 'Conecte o bridge em loopback para configurar o provedor.' });
+          return false;
+        }
+        const baseDoCatalogo = get().modelosBaseUrl;
+        set({ saving: true, configError: null });
+        try {
+          const info = await atual.configure(request);
+          if (transporte !== atual) return false;
+          const baseUrl = request.baseUrl.trim();
+          set({
+            info,
+            saving: false,
+            configError: null,
+            configOpen: !info.configured,
+            configBaseUrl: baseUrl,
+            configModel: info.model,
+          });
+          // Outra base é outro catálogo: some com a lista antiga (a chave fica fora disso).
+          if (baseDoCatalogo !== null && baseDoCatalogo !== baseUrl) get().limparModelos();
+          if (info.configured) salvarProvedor(prefs, { baseUrl, model: info.model });
+          return info.configured;
+        } catch (erro) {
+          if (transporte === atual) set({ saving: false, configOpen: true, configError: mensagemDe(erro) });
+          return false;
+        }
+      },
+      async buscarModelos(request) {
+        const atual = transporte;
+        const baseUrl = request.baseUrl.trim();
+        if (!atual) {
+          set({ buscandoModelos: false, erroModelos: 'Conecte o bridge em loopback para buscar os modelos.' });
+          return;
+        }
+        const apiKey = request.apiKey?.trim();
+        const minha = ++geracaoModelos;
+        set({
+          buscandoModelos: true,
+          erroModelos: null,
+          // Base nova é catálogo novo: não mostra a lista do provedor anterior (nem durante a busca).
+          modelos: baseUrl === get().modelosBaseUrl ? get().modelos : [],
+          modelosBaseUrl: baseUrl,
+        });
+        try {
+          const resultado = await atual.models({ baseUrl, ...(apiKey ? { apiKey } : {}) });
+          if (minha !== geracaoModelos || transporte !== atual) return;
+          set({
+            modelos: normalizarModelos(resultado.models),
+            buscandoModelos: false,
+            erroModelos: null,
+            modelosBaseUrl: baseUrl,
+          });
+        } catch (erro) {
+          if (minha !== geracaoModelos || transporte !== atual) return;
+          // Sem lista, o campo de modelo continua aceitando o nome digitado (fallback manual).
+          set({ modelos: [], buscandoModelos: false, erroModelos: mensagemDe(erro), modelosBaseUrl: baseUrl });
+        }
+      },
+      limparModelos() {
+        geracaoModelos += 1;
+        set({ modelos: [], buscandoModelos: false, erroModelos: null, modelosBaseUrl: null });
+      },
+      async load(projectId) {
+        const atual = get();
+        if (atual.streaming) {
+          const id = remoto ?? atual.thread?.id;
+          if (transporte && id) void transporte.cancel(id).catch(() => undefined);
+        }
+        const minha = ++geracao;
+        remoto = null;
+        set({
+          projectId,
+          thread: null,
+          streaming: false,
+          error: null,
+          tools: [],
+          info: null,
+          infoError: null,
+          infoLoading: false,
+        });
+        let carregada: ChatThread | null = null;
+        try {
+          carregada = await persistencia.load(projectId);
+        } catch {
+          carregada = null;
+        }
+        if (minha !== geracao) return;
+        set({ thread: carregada ?? novaThread(projectId) });
+        void get().refreshInfo();
+      },
+      async refreshInfo() {
+        const atual = transporte;
+        if (!atual) {
+          set({ info: null, infoLoading: false, infoError: null });
+          return;
+        }
+        set({ infoLoading: true });
+        try {
+          const info = await atual.info();
+          if (transporte !== atual) return;
+          set({
+            info,
+            infoError: null,
+            infoLoading: false,
+            ...(info.configured ? {} : { configOpen: true }),
+            configModel: info.model || get().configModel,
+          });
+        } catch (erro) {
+          if (transporte !== atual) return;
+          set({ info: null, infoError: mensagemDe(erro), infoLoading: false });
+        }
+      },
+      async send(texto) {
+        const limpo = texto.replace(/\r\n?/g, '\n').slice(0, CHAT_LIMITS.maxMessageChars);
+        if (!limpo.trim()) return;
+        const { thread, projectId, streaming } = get();
+        if (!thread || !projectId) {
+          set({ error: 'Abra um projeto para conversar.' });
+          return;
+        }
+        if (streaming) return;
+        if (!transporte) {
+          set({ error: 'Conecte o bridge em loopback para enviar.' });
+          return;
+        }
+        const agoraMs = agora();
+        const usuario: ChatMessage = { id: criarId('msg'), role: 'user', text: limpo, at: agoraMs };
+        const assistente: ChatMessage = { id: criarId('msg'), role: 'assistant', text: '', at: agoraMs };
+        const historico = fitChatHistory([...thread.messages, usuario]);
+        const comMensagens: ChatThread = {
+          ...thread,
+          messages: [...thread.messages, usuario, assistente],
+          updatedAt: agoraMs,
+        };
+        remoto = null;
+        set({ thread: comMensagens, streaming: true, error: null, tools: [] });
+        void persistencia.save(comMensagens).catch(() => undefined);
+        try {
+          const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
+          if (get().thread?.id === thread.id) remoto = resposta.threadId;
+        } catch (erro) {
+          const atual = get().thread;
+          if (atual && atual.id === thread.id) {
+            const messages = atual.messages.filter((m) => !(m.id === assistente.id && m.text === ''));
+            set({ streaming: false, error: mensagemDe(erro), tools: [] });
+            gravar({ ...atual, messages, updatedAt: agora() });
+          }
+          remoto = null;
+        }
+      },
+      async stop() {
+        const { thread, streaming } = get();
+        if (!thread || !streaming) return;
+        const id = remoto ?? thread.id;
+        remoto = null;
+        // O que já estava em execução não vai terminar: some com o status "running" (o "done" fica como histórico).
+        set({ streaming: false, tools: get().tools.filter((f) => f.status !== 'running') });
+        if (!transporte) return;
+        try {
+          await transporte.cancel(id);
+        } catch (erro) {
+          set({ error: mensagemDe(erro) });
+        }
+        const atual = get().thread;
+        if (atual && atual.id === thread.id) gravar({ ...atual, updatedAt: agora() });
+      },
+      async clear() {
+        const { projectId, streaming } = get();
+        if (!projectId) return;
+        if (streaming) await get().stop();
+        const nova = novaThread(projectId);
+        remoto = null;
+        set({ thread: nova, streaming: false, error: null, tools: [] });
+        try {
+          await persistencia.clear(projectId);
+        } catch {
+          // Sem armazenamento, limpar é só trocar a thread em memória.
+        }
+      },
+      exportar() {
+        const thread = get().thread;
+        if (thread) baixarMarkdown(thread);
+      },
+      markdown() {
+        const thread = get().thread;
+        return thread ? threadToMarkdown(thread) : '';
+      },
+    };
+  });
+
+  loja.getState().setTransport(options.transport ?? null);
+  return loja;
+}
+
+/** Store padrão do app (uma instância; o painel lê daqui). */
+export const useChat = createChatStore();
+
+/** Liga/desliga o transporte do chat ao cliente WS ativo (o painel chama ao conectar). */
+export function bindChatAgent(agent: AgentClient | null): void {
+  useChat.getState().setTransport(agent ? createChatTransport(agent) : null);
+}

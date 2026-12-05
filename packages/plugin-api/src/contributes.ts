@@ -1,6 +1,7 @@
 import {
   CONTRIBUTES_LIMITS as L, POINT_CAPABILITY,
-  type CheckContribution, type CommandContribution, type Contributes, type DialogContribution, type DialogField, type DialogFieldType,
+  ACTION_CONTRIBUTION_GROUPS,
+  type ActionContribution, type CheckContribution, type CommandContribution, type Contributes, type DialogContribution, type DialogField, type DialogFieldType,
   type ExporterContribution, type FamilyContribution, type ImporterContribution, type JsonValue, type MaterialContribution, type PanelContribution,
   type PluginAction, type PluginActionType, type PluginText, type RibbonContribution, type ScheduleContribution, type ToolContribution,
 } from './contributesTypes.ts';
@@ -19,6 +20,8 @@ export type ContributesIssue =
 export type I18nTable = Record<string, Record<string, string>>;
 
 const CONTRIB_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+/** Id de ação: minúsculas com pontos (`cotas.nbr`), o mesmo formato de `@hestia/action-api` (`ID_ACAO`). */
+const ACTION_ID = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 const ICON_RE = /^[a-z][A-Za-z0-9-]{0,39}$/;
 const EXT_RE = /^[a-z0-9]{1,10}$/;
@@ -233,6 +236,22 @@ const ribbonOf = (cx: Cx, v: unknown, path: string): RibbonContribution | undefi
   return panels ? { panels } : undefined;
 };
 
+const actionOf = (cx: Cx) => (o: Record<string, unknown>, p: string): ActionContribution | undefined => {
+  const id = typeof o.id === 'string' && o.id.length <= 64 && ACTION_ID.test(o.id) ? o.id : cx.bad(`${p}.id`);
+  const title = cx.text(o.title, `${p}.title`);
+  const group = (ACTION_CONTRIBUTION_GROUPS as readonly unknown[]).includes(o.group)
+    ? (o.group as ActionContribution['group'])
+    : cx.bad(`${p}.group`);
+  const params = cx.opt(o.params, (x) => cx.json(x, `${p}.params`));
+  const mutates = typeof o.mutates === 'boolean' ? o.mutates : cx.bad(`${p}.mutates`);
+  const handler = cx.str(o.handler, `${p}.handler`, 100);
+  // Consulta nunca muta (mesma regra do registro de ações do host).
+  if (mutates === true && o.group === 'query') cx.bad(`${p}.mutates`);
+  return id && title && group && mutates !== undefined && handler
+    ? { id, title, group, mutates, handler, ...(params !== undefined ? { params } : {}) }
+    : undefined;
+};
+
 const countEntries = (c: Contributes): number =>
   (Object.keys(POINT_CAPABILITY) as Array<keyof Contributes>).reduce((n, k) => n + (k === 'ribbon' ? (c.ribbon?.panels.length ?? 0) : ((c[k] as unknown[] | undefined)?.length ?? 0)), 0);
 
@@ -265,6 +284,7 @@ export function validateContributes(raw: unknown, chk: ContributesCheck): { valu
   list('materials', materialOf(cx));
   list('schedules', scheduleOf(cx));
   list('checks', checkOf(cx));
+  list('actions', actionOf(cx));
   if (countEntries(out) > L.maxEntries) cx.issues.push({ code: 'too_many', path: 'contributes' });
   crossRules(cx, out, chk);
   return { value: out, issues: cx.issues };
@@ -280,6 +300,7 @@ function crossRules(cx: Cx, c: Contributes, chk: ContributesCheck): void {
   if (declarative) {
     if (c.tools) cx.issues.push({ code: 'runtime_conflict', path: 'contributes.tools' });
     if (c.importers) cx.issues.push({ code: 'runtime_conflict', path: 'contributes.importers' });
+    if (c.actions) cx.issues.push({ code: 'runtime_conflict', path: 'contributes.actions' }); // ação exige código
     c.exporters?.forEach((e, i) => { if (e.handler !== undefined) cx.issues.push({ code: 'runtime_conflict', path: `contributes.exporters[${i}].handler` }); });
     c.checks?.forEach((e, i) => { if (e.handler !== undefined) cx.issues.push({ code: 'runtime_conflict', path: `contributes.checks[${i}].handler` }); });
   }

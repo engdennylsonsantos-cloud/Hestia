@@ -264,7 +264,7 @@ export class PluginHost {
         e.manifest = ev.manifest;
         this.save();
         if (ev.authenticated) this.locks.delete(key);
-        this.setRuntime(key, { ...prev, state: 'connected', error: undefined, authenticated: ev.authenticated, granted: ev.granted, pending: ev.denied, cameraMode: this.sessions.get(key)?.mode ?? 'follow-hestia', attempt: 0 });
+        this.setRuntime(key, { ...prev, state: 'connected', error: undefined, authenticated: ev.authenticated, granted: ev.granted.filter(isCapability), pending: ev.denied.filter(isCapability), cameraMode: this.sessions.get(key)?.mode ?? 'follow-hestia', attempt: 0 });
         break;
       case 'incompatible':
         if (ev.code === 'auth_failed') this.lockOf(key).fail();

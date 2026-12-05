@@ -19,6 +19,7 @@ export * from './sceneSync.ts';
 export * from './pairing.ts';
 export * from './hostSession.ts';
 export * from './pluginHost.ts';
+export * from './rpc.ts';
 export * from './testkit.ts';
 // SUPLEMENTOS (fase B): manifesto 2.0, pontos de contribuição e registro.
 export * from './contributesTypes.ts';
@@ -34,3 +35,5 @@ export * from './workerRuntime.ts';
 export * from './dialogValues.ts';
 export * from './panelView.ts';
 export * from './toolReply.ts';
+// AÇÕES COMO CAPACIDADE (ADR 0060): portas de ação, sessão e captura (tipos + portão de permissões).
+export * from './actionPorts.ts';

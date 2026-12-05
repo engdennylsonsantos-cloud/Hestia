@@ -1,5 +1,6 @@
-import type { Capability } from './permissions.ts';
+import type { Capability, CapabilityV2 } from './permissions.ts';
 import type { PluginManifest } from './manifest.ts';
+import type { PluginManifestV2 } from './manifestV2.ts';
 import type { CameraMode, MaterialId, SceneCamera, SceneDelta, SceneSnapshot, ViewMaterialOverride } from './scene.ts';
 
 /**
@@ -22,8 +23,13 @@ export type ErrorCode =
 
 export interface ProtocolError { code: ErrorCode; message: string; fatal: boolean; detail?: Record<string, unknown> }
 
+/** Protocolo 1.2: erro de um método RPC (não fecha a conexão). */
+export const RPC_ERROR_CODES = ['not_found', 'invalid_params', 'forbidden', 'internal'] as const;
+export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
+export interface RpcError { code: RpcErrorCode; message: string; detail?: Record<string, unknown> }
+
 // ---- plugin → host ----
-export interface HelloMsg extends Envelope { t: 'hello'; protocol: { min: string; max: string }; manifest: PluginManifest; resume?: { sessionId: string; lastRevision: number }; /** Protocolo 1.1: nonce do plugin para o pareamento por token. */ auth?: { nonce: string } }
+export interface HelloMsg extends Envelope { t: 'hello'; protocol: { min: string; max: string }; manifest: PluginManifest | PluginManifestV2; resume?: { sessionId: string; lastRevision: number }; /** Protocolo 1.1: nonce do plugin para o pareamento por token. */ auth?: { nonce: string } }
 export interface ResyncMsg extends Envelope { t: 'scene.resync' }
 export interface CameraModeSetMsg extends Envelope { t: 'camera.mode.set'; mode: CameraMode }
 export interface CameraSetMsg extends Envelope { t: 'camera.set'; camera: SceneCamera; cameraRev: number }
@@ -39,8 +45,8 @@ export interface WelcomeMsg extends Envelope {
   protocol: string;
   api: string;
   sessionId: string;
-  granted: Capability[];
-  denied: Capability[];
+  granted: CapabilityV2[];
+  denied: CapabilityV2[];
   heartbeatMs: number;
   cameraMode: CameraMode;
   resumed: boolean;
@@ -52,6 +58,10 @@ export interface DeltaMsg extends Envelope { t: 'scene.delta'; delta: SceneDelta
 export interface ConnectionEventMsg extends Envelope { t: 'event.connection'; state: 'connected' | 'closing'; reason?: string }
 
 // ---- ambos ----
+/** Protocolo 1.2: pedido RPC. `id` correlaciona a resposta; os métodos são os das portas do host. */
+export interface RequestMsg extends Envelope { t: 'request'; id: string; method: string; params?: Record<string, unknown> }
+/** Protocolo 1.2: resposta RPC. `id` repete o pedido; um dos dois (`result`/`error`) vem preenchido. */
+export interface ResponseMsg extends Envelope { t: 'response'; id: string; result?: unknown; error?: RpcError }
 export interface CameraUpdateMsg extends Envelope { t: 'camera.update'; camera: SceneCamera; cameraRev: number; origin: 'hestia' | 'plugin' }
 export interface CameraModeMsg extends Envelope { t: 'camera.mode'; mode: CameraMode }
 export interface OverridesStateMsg extends Envelope { t: 'overrides.state'; overrides: Record<MaterialId, ViewMaterialOverride> }
@@ -61,14 +71,15 @@ export interface PongMsg extends Envelope { t: 'pong'; n: number }
 export interface ByeMsg extends Envelope { t: 'bye'; reason?: string }
 export interface ErrorMsg extends Envelope { t: 'error'; error: ProtocolError }
 
-export type PluginToHost = HelloMsg | ResyncMsg | CameraModeSetMsg | CameraSetMsg | OverridesSetMsg | OverridesClearMsg | CancelMsg | AuthOkMsg | CameraUpdateMsg | AckMsg | PingMsg | PongMsg | ByeMsg | ErrorMsg;
-export type HostToPlugin = AuthMsg | WelcomeMsg | SnapshotMsg | DeltaMsg | ConnectionEventMsg | CameraUpdateMsg | CameraModeMsg | OverridesStateMsg | AckMsg | PingMsg | PongMsg | ByeMsg | ErrorMsg;
+export type PluginToHost = HelloMsg | ResyncMsg | CameraModeSetMsg | CameraSetMsg | OverridesSetMsg | OverridesClearMsg | CancelMsg | AuthOkMsg | RequestMsg | ResponseMsg | CameraUpdateMsg | AckMsg | PingMsg | PongMsg | ByeMsg | ErrorMsg;
+export type HostToPlugin = AuthMsg | WelcomeMsg | SnapshotMsg | DeltaMsg | ConnectionEventMsg | RequestMsg | ResponseMsg | CameraUpdateMsg | CameraModeMsg | OverridesStateMsg | AckMsg | PingMsg | PongMsg | ByeMsg | ErrorMsg;
 export type Message = PluginToHost | HostToPlugin;
 
 /** Tipos que consomem `seq` e exigem `ack`. */
 export const ACKED_TYPES: ReadonlySet<string> = new Set([
   'hello', 'scene.resync', 'camera.mode.set', 'camera.set', 'overrides.set', 'overrides.clear', 'cancel', 'auth.ok',
   'auth', 'welcome', 'scene.snapshot', 'scene.delta', 'event.connection', 'camera.update', 'camera.mode', 'overrides.state',
+  'request', 'response',
 ]);
 
 export const KNOWN_TYPES: ReadonlySet<string> = new Set([...ACKED_TYPES, 'bye', 'ack', 'ping', 'pong', 'error']);
@@ -220,6 +231,18 @@ export function validateMessage(m: Message): string | null {
       return isObj(r.overrides) ? null : '"overrides" precisa ser objeto';
     case 'cancel':
       return isStr(r.target, 64) ? null : '"target" inválido';
+    case 'request':
+      if (!isStr(r.id, 64)) return '"id" obrigatório';
+      if (!isStr(r.method, 200)) return '"method" inválido';
+      return r.params === undefined || isObj(r.params) ? null : '"params" precisa ser objeto';
+    case 'response': {
+      if (!isStr(r.id, 64)) return '"id" obrigatório';
+      if (r.error !== undefined) {
+        if (r.result !== undefined) return '"result" e "error" são exclusivos';
+        return isObj(r.error) && RPC_ERROR_CODES.includes(r.error.code as RpcErrorCode) && isStr(r.error.message, 300) ? null : '"error" inválido';
+      }
+      return r.result !== undefined ? null : '"result" ou "error" obrigatório';
+    }
     case 'ack':
       return isInt(r.ack, 1) ? null : '"ack" inválido';
     case 'ping': case 'pong':

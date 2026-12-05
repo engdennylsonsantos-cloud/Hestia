@@ -744,12 +744,18 @@ fn shader_module(device: &wgpu::Device, label: &'static str, source: &'static st
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn validate(name: &str, source: &str) -> Result<(), String> {
     let module = wgpu::naga::front::wgsl::parse_str(source).map_err(|error| format!("{name}: parse WGSL falhou:\n{}", error.emit_to_string(source)))?;
     wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), wgpu::naga::valid::Capabilities::empty())
         .validate(&module)
         .map(|_| ())
         .map_err(|error| format!("{name}: validação naga falhou:\n{}", error.emit_to_string(source)))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn validate(_name: &str, _source: &str) -> Result<(), String> {
+    Ok(())
 }
 
 fn size_uniform(device: &wgpu::Device, label: &'static str) -> wgpu::Buffer {

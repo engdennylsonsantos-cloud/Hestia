@@ -24,8 +24,12 @@ fn default_settings() -> RenderSettings {
     let raw = std::fs::read_to_string(root().join("tests/render/contract/fixtures/settings.default.json")).expect("settings default");
     let mut settings: RenderSettings = serde_json::from_str(&raw).expect("settings canônico");
     // F4.5: com TAA ligado cada frame tem jitter próprio; estes testes comparam pixels do chão sem AA
-    // temporal. O comportamento do TAA está em `tests/taa.rs`.
+    // temporal. Exposição automática e nuvens vivas (W49) também evoluem entre quadros consecutivos e
+    // são desligadas aqui para medir o determinismo do plano de chão.
     settings.quality.temporal_aa = false;
+    settings.atmosphere.exposure.auto = false;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.clouds.cirrus = 0.0;
     settings
 }
 
@@ -83,7 +87,13 @@ fn reference_scene() -> SceneSnapshot {
 
 fn graph() -> Option<FrameGraph> {
     match FrameGraph::new(WIDTH, HEIGHT) {
-        Ok(graph) => Some(graph),
+        Ok(mut graph) => {
+            // DDGI e SSR evoluem em fatias/histórico quadro a quadro em prévia; os testes abaixo
+            // medem apenas o determinismo e o matiz do plano de chão.
+            graph.set_gi_override(Some(false));
+            graph.set_ssr_override(Some(false));
+            Some(graph)
+        }
         Err(error) => {
             eprintln!("sem adaptador de GPU, teste pulado: {error}");
             None

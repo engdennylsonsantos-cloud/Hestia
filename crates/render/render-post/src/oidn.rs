@@ -7,28 +7,38 @@
 //! - Se ausente ou com falha de carregamento, registra um aviso discreto único e devolve
 //!   `Ok(false)` em [`try_denoise_hdr_optional`], permitindo recuo silencioso para o caminho sem IA.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fmt;
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, Once, OnceLock, RwLock};
+use std::sync::Once;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Mutex, OnceLock, RwLock};
 
+#[cfg(not(target_arch = "wasm32"))]
 use libloading::Library;
 
 /// Tipo de dispositivo padrão do Intel OIDN (`OIDN_DEVICE_TYPE_DEFAULT = 0`).
 // fonte: Intel Open Image Denoise C99 API (`include/OpenImageDenoise/oidn.h`).
+#[cfg(not(target_arch = "wasm32"))]
 const OIDN_DEVICE_TYPE_DEFAULT: c_int = 0;
 /// Dispositivo CPU de reserva do Intel OIDN (`OIDN_DEVICE_TYPE_CPU = 1`).
 // fonte: Intel Open Image Denoise C99 API (`include/OpenImageDenoise/oidn.h`).
+#[cfg(not(target_arch = "wasm32"))]
 const OIDN_DEVICE_TYPE_CPU: c_int = 1;
 /// Formato 3×float32 linear (`OIDN_FORMAT_FLOAT3 = 3`).
 // fonte: Intel Open Image Denoise C99 API (`include/OpenImageDenoise/oidn.h`).
+#[cfg(not(target_arch = "wasm32"))]
 const OIDN_FORMAT_FLOAT3: c_int = 3;
 /// Código de sucesso (`OIDN_ERROR_NONE = 0`).
 // fonte: Intel Open Image Denoise C99 API (`include/OpenImageDenoise/oidn.h`).
+#[cfg(not(target_arch = "wasm32"))]
 const OIDN_ERROR_NONE: c_int = 0;
 
 /// Bytes por pixel de imagem Float3 (`3 × f32 = 12`).
 // spec: G-ia-denoise §Parte B.2 — stride de pixel Float3 do OIDN.
+#[cfg(not(target_arch = "wasm32"))]
 const OIDN_FLOAT3_PIXEL_BYTES: usize = 12;
 
 /// Variável de ambiente opcional para limitar threads do OIDN em CPU.
@@ -137,19 +147,32 @@ impl OidnBuffers {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 type FnNewDevice = unsafe extern "C" fn(c_int) -> *mut c_void;
+#[cfg(not(target_arch = "wasm32"))]
 type FnSetDeviceInt = unsafe extern "C" fn(*mut c_void, *const c_char, c_int);
+#[cfg(not(target_arch = "wasm32"))]
 type FnCommitDevice = unsafe extern "C" fn(*mut c_void);
+#[cfg(not(target_arch = "wasm32"))]
 type FnReleaseDevice = unsafe extern "C" fn(*mut c_void);
+#[cfg(not(target_arch = "wasm32"))]
 type FnGetDeviceError = unsafe extern "C" fn(*mut c_void, *mut *const c_char) -> c_int;
+#[cfg(not(target_arch = "wasm32"))]
 type FnNewFilter = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
+#[cfg(not(target_arch = "wasm32"))]
 type FnSetSharedFilterImage = unsafe extern "C" fn(*mut c_void, *const c_char, *mut c_void, c_int, usize, usize, usize, usize, usize);
+#[cfg(not(target_arch = "wasm32"))]
 type FnSetFilterBool = unsafe extern "C" fn(*mut c_void, *const c_char, bool);
+#[cfg(not(target_arch = "wasm32"))]
 type FnSetFilterInt = unsafe extern "C" fn(*mut c_void, *const c_char, c_int);
+#[cfg(not(target_arch = "wasm32"))]
 type FnCommitFilter = unsafe extern "C" fn(*mut c_void);
+#[cfg(not(target_arch = "wasm32"))]
 type FnExecuteFilter = unsafe extern "C" fn(*mut c_void);
+#[cfg(not(target_arch = "wasm32"))]
 type FnReleaseFilter = unsafe extern "C" fn(*mut c_void);
 
+#[cfg(not(target_arch = "wasm32"))]
 struct OidnSymbols {
     new_device: FnNewDevice,
     set_device_int: Option<FnSetDeviceInt>,
@@ -166,6 +189,7 @@ struct OidnSymbols {
 }
 
 /// Instância carregada dinamicamente da biblioteca compartilhada Intel OIDN.
+#[cfg(not(target_arch = "wasm32"))]
 pub struct OidnLibrary {
     _companions: Vec<Library>,
     _lib: Library,
@@ -175,14 +199,18 @@ pub struct OidnLibrary {
 
 // O `libloading::Library` e ponteiros de função `extern "C"` são imutáveis após carregamento;
 // todo acesso ao dispositivo OIDN cria e libera handles próprios por execução.
+#[cfg(not(target_arch = "wasm32"))]
 unsafe impl Send for OidnLibrary {}
+#[cfg(not(target_arch = "wasm32"))]
 unsafe impl Sync for OidnLibrary {}
 
+#[cfg(not(target_arch = "wasm32"))]
 struct DeviceGuard {
     ptr: *mut c_void,
     release: FnReleaseDevice,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for DeviceGuard {
     fn drop(&mut self) {
         if !self.ptr.is_null() {
@@ -192,11 +220,13 @@ impl Drop for DeviceGuard {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct FilterGuard {
     ptr: *mut c_void,
     release: FnReleaseFilter,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for FilterGuard {
     fn drop(&mut self) {
         if !self.ptr.is_null() {
@@ -207,6 +237,7 @@ impl Drop for FilterGuard {
 }
 
 /// Nomes esperados da biblioteca dinâmica por sistema operacional.
+#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn library_filenames() -> &'static [&'static str] {
     #[cfg(target_os = "windows")]
@@ -224,6 +255,7 @@ pub fn library_filenames() -> &'static [&'static str] {
 }
 
 /// Diretórios candidatos onde procurar o pacote OIDN (`HESTIA_OIDN_DIR` e diretório padrão de dados).
+#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
@@ -255,17 +287,20 @@ pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
     dirs
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn load_optional_symbol<T: Copy>(lib: &Library, name: &[u8]) -> Option<T> {
     // SAFETY: assinatura opcional da ABI C pública do Intel OIDN 2.x.
     unsafe { lib.get::<T>(name) }.ok().map(|sym| *sym)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn load_symbol<T: Copy>(lib: &Library, name: &[u8]) -> Result<T, OidnError> {
     // SAFETY: assinaturas correspondem exatamente à ABI C pública do Intel OIDN 2.x.
     let sym = unsafe { lib.get::<T>(name) }.map_err(|_| OidnError::SymbolMissing(String::from_utf8_lossy(name).trim_end_matches('\0').to_owned()))?;
     Ok(*sym)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn preload_companions(dir: &Path) -> Vec<Library> {
     let mut loaded = Vec::new();
     // Ordem importa: a dependência (tbb) antes do core, o core antes do device_cpu.
@@ -295,6 +330,7 @@ fn preload_companions(dir: &Path) -> Vec<Library> {
     loaded
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl OidnLibrary {
     /// Carrega a biblioteca dinamicamente a partir de um arquivo `.so`/`.dll`.
     pub fn load_from_path(path: &Path) -> Result<Self, OidnError> {
@@ -493,16 +529,19 @@ impl OidnLibrary {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn global_cache() -> &'static RwLock<Option<Result<OidnLibrary, OidnError>>> {
     static CACHE: OnceLock<RwLock<Option<Result<OidnLibrary, OidnError>>>> = OnceLock::new();
     CACHE.get_or_init(|| RwLock::new(None))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn denoise_exec_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn ensure_global_loaded() {
     {
         let read_guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
@@ -525,41 +564,59 @@ fn warn_once(msg: &str) {
 
 /// Força reconsulta de `HESTIA_OIDN_DIR`/caminhos padrão (útil após instalação em runtime/testes).
 pub fn refresh_global_oidn() {
-    let mut guard = global_cache().write().unwrap_or_else(|e| e.into_inner());
-    *guard = Some(OidnLibrary::load_from_dir(None));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut guard = global_cache().write().unwrap_or_else(|e| e.into_inner());
+        *guard = Some(OidnLibrary::load_from_dir(None));
+    }
 }
 
 /// `true` quando a biblioteca dinâmica Intel OIDN pôde ser carregada neste processo.
 /// Não bloqueia enquanto outro denoise estiver em andamento.
 #[must_use]
 pub fn is_oidn_available() -> bool {
-    ensure_global_loaded();
-    let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
-    guard.as_ref().is_some_and(Result::is_ok)
+    #[cfg(target_arch = "wasm32")]
+    {
+        false
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        ensure_global_loaded();
+        let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().is_some_and(Result::is_ok)
+    }
 }
 
 /// Executa o denoiser IA caso a biblioteca esteja disponível; quando ausente ou falhar, registra
 /// apenas um aviso discreto e devolve `Ok(false)` preservando `buf` intacto.
 pub fn try_denoise_hdr_optional(buf: &mut OidnBuffers) -> Result<bool, OidnError> {
     let _ = buf.validate()?;
-    ensure_global_loaded();
-    let _exec = denoise_exec_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
-    match guard.as_ref() {
-        Some(Ok(lib)) => match lib.denoise_hdr(buf) {
-            Ok(()) => Ok(true),
-            Err(err) => {
-                warn_once(&format!("denoiser IA falhou ({err}); mantendo saída padrão"));
+    #[cfg(target_arch = "wasm32")]
+    {
+        warn_once("denoiser Intel OIDN indisponível no alvo WebAssembly; usando caminho sem IA");
+        Ok(false)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        ensure_global_loaded();
+        let _exec = denoise_exec_lock().lock().unwrap_or_else(|e| e.into_inner());
+        let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
+        match guard.as_ref() {
+            Some(Ok(lib)) => match lib.denoise_hdr(buf) {
+                Ok(()) => Ok(true),
+                Err(err) => {
+                    warn_once(&format!("denoiser IA falhou ({err}); mantendo saída padrão"));
+                    Ok(false)
+                }
+            },
+            Some(Err(OidnError::NotInstalled)) | None => {
+                warn_once("componente opcional Intel OIDN não instalado; usando caminho sem IA");
                 Ok(false)
             }
-        },
-        Some(Err(OidnError::NotInstalled)) | None => {
-            warn_once("componente opcional Intel OIDN não instalado; usando caminho sem IA");
-            Ok(false)
-        }
-        Some(Err(err)) => {
-            warn_once(&format!("não foi possível carregar Intel OIDN ({err}); usando caminho sem IA"));
-            Ok(false)
+            Some(Err(err)) => {
+                warn_once(&format!("não foi possível carregar Intel OIDN ({err}); usando caminho sem IA"));
+                Ok(false)
+            }
         }
     }
 }
@@ -714,6 +771,7 @@ pub fn pack_rgb32_into_rgba16f(rgb: &[f32], original_rgba16f: &[u8]) -> Result<V
 mod tests {
     use super::*;
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn biblioteca_ausente_faz_fallback_silencioso_sem_panico() {
         let missing = std::env::temp_dir().join("hestia_oidn_nao_existe_teste");
@@ -736,6 +794,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn arquivo_corrompido_devolve_load_failed() {
         let dir = std::env::temp_dir().join("hestia_oidn_corrupt_test");

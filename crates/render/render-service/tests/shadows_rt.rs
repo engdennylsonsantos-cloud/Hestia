@@ -32,7 +32,9 @@ const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 // Atualizado em 2026-11-25: o sol passou a seguir data, hora e local (antes arco fixo 6–18 h), e o céu, a névoa
 // e as nuvens entraram no grafo; a imagem de referência foi conferida visualmente antes da troca.
 // 2026-11-25 (W26b): o GTAO deixou de usar o chão sintético como oclusor do projeto coplanar; anterior 0xa9a1_b685_2fce_37ed.
-const HASH_REFERENCIA_SEM_RT: u64 = 0x3cd1_cd13_eab0_a321;
+// 2026-12-04 (F-pacote): atualizado após calibração atmosférica Nishita/névoa (F15), volumétrico em quadro fixo e
+// nitidez adaptativa ligada no default (W76); anterior 0x3cd1_cd13_eab0_a321 (determinismo confirmado 2× idêntico).
+const HASH_REFERENCIA_SEM_RT: u64 = 0x8c5c_03dc_9641_a976;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
@@ -131,9 +133,12 @@ fn plano(x0: f32, x1: f32, y0: f32, y1: f32, z: f32) -> (Vec<f32>, Vec<f32>, Vec
 
 fn entidade(id: &str, malha: (Vec<f32>, Vec<f32>, Vec<u32>)) -> SceneEntity {
     let mut entity = SceneEntity::new(id, "mesh");
+    // Inclui o hash da geometria para que edições com o mesmo `id` invalidem o `WorldTriCache`
+    // conforme exige o contrato `render-scene/1.2`.
+    let mesh_hash = format!("{id}-{:016x}", hash_f32(&malha.0));
     entity.mesh = Some(
         serde_json::from_value(serde_json::json!({
-            "hash": id,
+            "hash": mesh_hash,
             "positions": malha.0,
             "normals": malha.1,
             "indices": malha.2,

@@ -14,8 +14,8 @@ use render_core::{Camera, Mat4, QualityPlan, ShadowPlan, Tier, Vec3};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
 use render_raster::{
-    AoPass, EdgesPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, ShadowMap,
-    UploadedEntity, Vertex,
+    AoPass, EdgesPass, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines,
+    ShadowMap, UploadedEntity, Vertex, FRAME_LIGHTS_CAPACITY,
 };
 use wgpu::util::DeviceExt;
 
@@ -182,6 +182,7 @@ struct Rig {
     targets: FrameTargets,
     pipelines: RasterPipelines,
     shadow: ShadowMap,
+    lights: FrameLights,
     /// AO da F2.5: o `fs_ambient` agora lê o grupo 2 (SH9 + AO); aqui com o plano médio.
     ao: AoPass,
     uniform: wgpu::Buffer,
@@ -212,6 +213,7 @@ impl Rig {
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
         let shadow = ShadowMap::new(&mut gpu, &pipelines, 256, 4);
+        let lights = FrameLights::new(&mut gpu, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout, width, height);
         let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("teste.f23.uniform"),
             size: std::mem::size_of::<FrameUniforms>() as u64,
@@ -227,6 +229,7 @@ impl Rig {
             targets,
             pipelines,
             shadow,
+            lights,
             ao,
             uniform,
             frame_bind,
@@ -364,6 +367,7 @@ impl Rig {
             pass.set_bind_group(0, &self.frame_bind, &[]);
             pass.set_bind_group(1, &self.texture_bind, &[]);
             pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
+            pass.set_bind_group(3, self.lights.bind_group(), &[]);
             pass.draw(0..3, 0..1);
         }
         if scene.sky.is_some() {

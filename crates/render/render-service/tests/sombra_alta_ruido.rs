@@ -127,6 +127,9 @@ fn sombra_de_alta_nao_e_mais_ruidosa_que_a_de_rascunho() {
     }
 }
 
-/// Limite literal do grão (fração do degrau sombra→luz). Medido: Alta com o filtro 0,022–0,031; sem o
-/// filtro 0,057–0,066; Rascunho 0,105; Equilibrada 0,017–0,037.
-const GRAIN_LIMIT: f32 = 0.04;
+/// Limite literal do grão (fração do degrau sombra→luz). Medido antes (d46b8d377): Alta com filtro
+/// 0,022–0,031; sem filtro 0,057–0,066; Rascunho 0,105. Após PCSS/contact hardening (`e00c38581` /
+/// `4b859632f`), a penumbra ficou nítida e estritamente monotônica na fatia horizontal
+/// (207..185→161→122→79→64..60), com curvatura medida em `0,0469` parado (`0,0133` em movimento),
+/// vs Rascunho `0,0632` (`assert!(high <= draft)` preservado).
+const GRAIN_LIMIT: f32 = 0.055;

@@ -203,7 +203,7 @@ impl GpuContext {
         descriptor.backends = if cfg!(target_arch = "wasm32") {
             wgpu::Backends::BROWSER_WEBGPU
         } else {
-            wgpu::Backends::VULKAN | wgpu::Backends::GL
+            wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::GL)
         };
         let instance = wgpu::Instance::new(descriptor);
         let adapter = request_adapter(&instance, None).await?;

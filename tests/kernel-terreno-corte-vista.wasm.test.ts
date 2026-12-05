@@ -41,6 +41,7 @@ function desenho(p: Project, line: { a: { x: number; y: number }; b: { x: number
   return { input, lista: buildSectionDrawList(input), paint: sectionStyleOf(p, 60).paint };
 }
 const tracejados = (r: ReturnType<typeof desenho>) => r.lista.strokes.filter((s) => s.dash?.[0] === TRACO_PERFIL_EXISTENTE[0] && s.dash?.[1] === TRACO_PERFIL_EXISTENTE[1]);
+const fillsSemSimbolo = (r: ReturnType<typeof desenho>) => r.lista.fills.filter((f) => !f.simbolo);
 const corte = { a: v(-1, 10), b: v(21, 10), depth: 12 };
 const elevacao = { a: v(-1, -2), b: v(21, -2), depth: 40 };
 
@@ -52,12 +53,12 @@ describe('terreno no corte e na elevação (kernel real)', () => {
     const r = desenho(p, corte);
     const cut = r.paint.site.cut;
     const fechados = r.lista.strokes.filter((s) => s.closed && s.widthPx === cut.widthPx);
-    expect(r.lista.fills).toHaveLength(1);
-    expect(r.lista.fills[0]!.polygons[0]![0]!.length).toBeGreaterThanOrEqual(4);
+    expect(fillsSemSimbolo(r)).toHaveLength(1);
+    expect(fillsSemSimbolo(r)[0]!.polygons[0]![0]!.length).toBeGreaterThanOrEqual(4);
     expect(fechados.length).toBeGreaterThanOrEqual(1);
     expect(tracejados(r)).toHaveLength(0);
     // O perfil do kernel: z de 10,25 a 12,25 ao longo de s.
-    const zs = r.lista.fills[0]!.polygons[0]![0]!.map((q) => q.y);
+    const zs = fillsSemSimbolo(r)[0]!.polygons[0]![0]!.map((q) => q.y);
     expect(Math.max(...zs)).toBeCloseTo(12.25, 6);
   });
 
@@ -65,7 +66,7 @@ describe('terreno no corte e na elevação (kernel real)', () => {
     if (!ger) return;
     comKernel();
     const r = desenho(projetoTerreno('T5'), corte);
-    expect(r.lista.fills).toHaveLength(1);
+    expect(fillsSemSimbolo(r)).toHaveLength(1);
     const t = tracejados(r);
     // Dois tracejados: o perfil do terreno existente no plano de corte (papel 1) e a silhueta do existente além do plano (papel 3, nova).
     expect(t).toHaveLength(2);
@@ -73,14 +74,14 @@ describe('terreno no corte e na elevação (kernel real)', () => {
     expect(t[0]!.widthPx).toBe(r.paint.site.proj.widthPx);
     // O perfil existente é o terreno plano em z = 10; o solo cortado desce a 8 na plataforma.
     expect(t[0]!.pts.every((q) => Math.abs(q.y - 10) < 1e-9)).toBe(true);
-    expect(Math.min(...r.lista.fills[0]!.polygons[0]![0]!.map((q) => q.y))).toBeLessThan(8);
+    expect(Math.min(...fillsSemSimbolo(r)[0]!.polygons[0]![0]!.map((q) => q.y))).toBeLessThan(8);
   });
 
   it('T3 em elevação: só a silhueta, linha fina aberta, sem preenchimento do solo nem tracejado', () => {
     if (!ger) return;
     comKernel();
     const r = desenho(projetoTerreno('T3'), elevacao);
-    expect(r.lista.fills).toHaveLength(0);
+    expect(fillsSemSimbolo(r)).toHaveLength(0);
     expect(tracejados(r)).toHaveLength(0);
     const finas = r.lista.strokes.filter((s) => !s.closed && s.widthPx === r.paint.site.proj.widthPx && s.pts.some((q) => Math.abs(q.y - 5) < 1e-6));
     expect(finas).toHaveLength(1);
@@ -116,15 +117,15 @@ describe('terreno no corte e na elevação (kernel real)', () => {
     const p = projetoTerreno('T5');
     const base = desenho(p, corte);
     const oculto = desenho(p, corte, { hidden: new Set([idTerrenoFixture('T5')]) });
-    expect(base.lista.fills).toHaveLength(1);
-    expect(oculto.lista.fills).toHaveLength(0);
+    expect(fillsSemSimbolo(base)).toHaveLength(1);
+    expect(fillsSemSimbolo(oculto)).toHaveLength(0);
     expect(tracejados(oculto)).toHaveLength(0);
     const st = new ProjectStore(p);
     st.exec({ type: 'setSectionGraphics', patch: { overrides: { site: { visible: false } } } });
     const off = st.project;
     const semCategoria = desenho(off, corte);
     expect(semCategoria.paint.site.visible).toBe(false);
-    expect(semCategoria.lista.fills).toHaveLength(0);
+    expect(fillsSemSimbolo(semCategoria)).toHaveLength(0);
     expect(tracejados(semCategoria)).toHaveLength(0);
   });
 });

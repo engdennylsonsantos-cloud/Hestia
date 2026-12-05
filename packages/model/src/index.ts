@@ -101,6 +101,7 @@ export * from './openingReveal.ts';
 export * from './openingTypeLibrary.ts';
 export * from './openingExtras.ts';
 export * from './openingNominal.ts';
+export * from './openingConflito.ts';
 export * from './openingComposition.ts';
 export * from './openingCompositionLayout.ts';
 export * from './openingCompositionOf.ts';

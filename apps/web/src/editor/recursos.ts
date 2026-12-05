@@ -32,14 +32,40 @@ export function definirRenderHabilitadoParaTeste(valor: boolean | null): void {
   sobrescritaDeTeste = valor;
 }
 
+/**
+ * O que o HOST respondeu no `render_spawn`: `true` = render embutido com janela nativa; `false` = caiu no sidecar
+ * (WebSocket/canvas); `null` = ainda não sabe. A opção da interface só vale enquanto o host não disser `false`:
+ * app com `RENDER_NATIVO_HABILITADO` mas sem a feature `render-nativo`/`HESTIA_RENDER_NATIVO=1` deixava a área
+ * nativa vazia e o primeiro frame nunca chegava (timeout de 60 s).
+ */
+let hostNativo: boolean | null = null;
+const ouvintesNativo = new Set<() => void>();
+
 /** A área de render usa a superfície nativa da janela (em vez do canvas)? */
 export function renderNativo(): boolean {
-  return sobrescritaNativaDeTeste ?? RENDER_NATIVO_HABILITADO;
+  return (sobrescritaNativaDeTeste ?? RENDER_NATIVO_HABILITADO) && hostNativo !== false;
+}
+
+/** Registra o modo que o host realmente subiu (`null` = desconhecido, volta a valer só a opção). */
+export function definirHostNativo(valor: boolean | null): void {
+  if (hostNativo === valor) return;
+  hostNativo = valor;
+  for (const ouvinte of [...ouvintesNativo]) ouvinte();
+}
+
+/** Assinatura de mudança de `renderNativo()` (para `useSyncExternalStore`). */
+export function assinarRenderNativo(ouvinte: () => void): () => void {
+  ouvintesNativo.add(ouvinte);
+  return () => {
+    ouvintesNativo.delete(ouvinte);
+  };
 }
 
 /** Só teste: força o valor de `renderNativo` (`null` volta ao valor da constante). */
 export function definirRenderNativoParaTeste(valor: boolean | null): void {
   sobrescritaNativaDeTeste = valor;
+  hostNativo = null;
+  for (const ouvinte of [...ouvintesNativo]) ouvinte();
 }
 
 /** Aviso dos botões e comandos do Render enquanto ele está desligado, no idioma ativo (traduzido pela tabela da faixa). */

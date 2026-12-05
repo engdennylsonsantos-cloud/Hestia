@@ -18,6 +18,8 @@
 import { conectar, type Assinador, type Fechamento, type Transporte } from './transport.ts';
 import { ErroSupervisor } from './erros.ts';
 import { portaRenderDoDesktop } from './portaTauri.ts';
+import { definirHostNativo, renderNativo } from '../editor/recursos.ts';
+import { diag } from './integracao/diagRender.ts';
 
 // A porta e o erro ficam em módulos próprios (limite de linhas e sem ciclo de execução); seguem
 // exportados daqui para quem já consome o supervisor.
@@ -59,6 +61,8 @@ export interface ProntoSidecar {
   protocolo: string;
   contrato: string;
   previa: string;
+  /** `true` = o host subiu o render embutido com janela nativa; `false` = sidecar (ws); ausente = não informado. */
+  nativo?: boolean;
 }
 
 /** Resultado de `render_status`. */
@@ -308,6 +312,13 @@ export class SupervisorRender {
         await this.porta.parar().catch(() => undefined);
         this.definir({ fase: 'parada', porta: null, pid: null });
         return;
+      }
+      // O host é quem sabe se subiu o nativo: se caiu no sidecar, a interface volta ao canvas (senão a área nativa
+      // ficaria vazia e o primeiro frame nunca chegaria).
+      if (typeof pronto.nativo === 'boolean') {
+        const pedido = renderNativo();
+        definirHostNativo(pronto.nativo);
+        diag(`sup: host respondeu nativo=${pronto.nativo} previa=${pronto.previa} (interface pedia nativo=${pedido})`);
       }
       this.definir({
         fase: 'conectando',

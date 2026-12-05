@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RenderCamera } from '@hestia/plugin-api';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
-import { definirRenderNativoParaTeste } from '../../editor/recursos.ts';
+import { definirHostNativo, definirRenderNativoParaTeste } from '../../editor/recursos.ts';
 import { definirNativo, limparNativo } from '../../editor/renderView.ts';
 import { CAMERA_TESTE } from '../../render/session/testkit.ts';
 import {
@@ -34,6 +34,7 @@ import {
   apresentadorParaStage,
   criarEnvioRetanguloPalco,
   criarGanchosStage,
+  alvoQuadroNativo,
   criarPonteEventosNativos,
   type AlvoPonteNativa,
   type MontarEntradaCamera,
@@ -329,6 +330,16 @@ describe('RenderStage — render nativo (r05; barra da r12)', () => {
     expect(markup).not.toContain('bpn-barra');
   });
 
+  it('opção ligada mas host que subiu o sidecar (nativo=false): o palco volta ao canvas e ao HUD flutuante', () => {
+    definirRenderNativoParaTeste(true);
+    definirHostNativo(false);
+    const markup = markupStage();
+    expect(markup).toContain('<canvas class="rv-canvas"');
+    expect(markup).not.toContain('arn-area');
+    expect(markup).not.toContain('data-render-nativo');
+    expect(markup).toContain('class="rv-hud"');
+  });
+
   it('opção ligada: AreaRenderNativa no lugar do canvas, sem apresentador e sem .rv-hud sobre a área', () => {
     definirRenderNativoParaTeste(true);
     const markup = markupStage();
@@ -548,6 +559,32 @@ describe('RenderStage — ponte de eventos nativos (r09)', () => {
     expect(dupla).not.toHaveBeenCalled();
     p.ouvintes.onInput(input({ kind: 'up', x: 101, y: 50, t: 1240 }));
     expect(dupla).toHaveBeenCalledWith({ clientX: 113, clientY: 190 });
+  });
+
+  it('primeiro frame nativo: render:state e render:stats chamam `aoQuadro` (sem canvas, é o único sinal de frame)', () => {
+    const captured: { ouvintes?: OuvintesEventosNativos } = {};
+    const sessao = { primeiroFrameApresentado: vi.fn() };
+    criarPonteEventosNativos(
+      {
+        entrada: () => null,
+        retangulo: () => null,
+        aoEstado: () => undefined,
+        aoStats: () => undefined,
+        ...alvoQuadroNativo(() => sessao),
+      },
+      (ouvintes) => {
+        captured.ouvintes = ouvintes;
+        return () => undefined;
+      },
+    );
+    expect(sessao.primeiroFrameApresentado).not.toHaveBeenCalled();
+    captured.ouvintes?.onState?.({ mode: 'interactive', samples: 1, targetSamples: 64 });
+    expect(sessao.primeiroFrameApresentado).toHaveBeenCalledTimes(1);
+    captured.ouvintes?.onStats?.({ fps: 30, frameMs: 33, gpuMs: null, renderScale: 1, width: 800, height: 450 });
+    expect(sessao.primeiroFrameApresentado).toHaveBeenCalledTimes(2);
+    // `input` não é frame.
+    captured.ouvintes?.onInput?.(input({ kind: 'move', x: 1, y: 1, button: null }));
+    expect(sessao.primeiroFrameApresentado).toHaveBeenCalledTimes(2);
   });
 
   it('o cancelamento devolvido pela ponte é o do host', () => {

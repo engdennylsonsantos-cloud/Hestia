@@ -6,10 +6,12 @@
  * só para documentar que os dois interruptores são independentes.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   RENDER_HABILITADO,
   RENDER_NATIVO_HABILITADO,
+  assinarRenderNativo,
+  definirHostNativo,
   definirRenderNativoParaTeste,
   renderNativo,
 } from './recursos.ts';
@@ -32,5 +34,40 @@ describe('recursos — renderNativo (r05)', () => {
     expect(renderNativo()).toBe(false);
     definirRenderNativoParaTeste(null);
     expect(renderNativo()).toBe(false);
+  });
+});
+
+describe('recursos — o host manda no modo nativo (0.2.8)', () => {
+  afterEach(() => {
+    definirRenderNativoParaTeste(null);
+  });
+
+  it('opção ligada + host que subiu o sidecar (nativo=false) = canvas; host nativo ou desconhecido mantém a opção', () => {
+    definirRenderNativoParaTeste(true);
+    expect(renderNativo()).toBe(true); // host ainda não disse nada
+    definirHostNativo(false);
+    expect(renderNativo()).toBe(false);
+    definirHostNativo(true);
+    expect(renderNativo()).toBe(true);
+    definirHostNativo(null);
+    expect(renderNativo()).toBe(true);
+  });
+
+  it('com a opção desligada o host nunca liga o nativo', () => {
+    definirRenderNativoParaTeste(false);
+    definirHostNativo(true);
+    expect(renderNativo()).toBe(false);
+  });
+
+  it('assinatura avisa só quando o valor do host muda e cancela', () => {
+    definirRenderNativoParaTeste(true);
+    const ouvinte = vi.fn();
+    const cancelar = assinarRenderNativo(ouvinte);
+    definirHostNativo(false);
+    definirHostNativo(false);
+    expect(ouvinte).toHaveBeenCalledTimes(1);
+    cancelar();
+    definirHostNativo(true);
+    expect(ouvinte).toHaveBeenCalledTimes(1);
   });
 });

@@ -352,6 +352,12 @@ pub fn ligada_por_ambiente(valor: Option<&str>) -> bool {
         && matches!(valor.map(str::trim), Some("1" | "true" | "TRUE" | "yes"))
 }
 
+/// A feature `render-nativo` foi compilada neste build (e a plataforma suporta o apresentador).
+#[must_use]
+pub const fn compilado() -> bool {
+    cfg!(all(feature = "render-nativo", target_os = "linux"))
+}
+
 /// Estado para a interface decidir o desenho (`render_nativo_status`).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -383,7 +389,7 @@ pub fn render_viewport_rect(rect: RectCss) -> Result<bool, String> {
 #[tauri::command]
 pub fn render_nativo_status() -> StatusNativo {
     StatusNativo {
-        compilado: cfg!(all(feature = "render-nativo", target_os = "linux")),
+        compilado: compilado(),
         pedido: ligada_por_ambiente(std::env::var(ENV_LIGAR).ok().as_deref()),
         ativo: esta_ativo(),
         plataforma: std::env::consts::OS,

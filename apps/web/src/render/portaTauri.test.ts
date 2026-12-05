@@ -33,7 +33,14 @@ describe('porta Tauri do render', () => {
 
     const pronto = await portaRenderDoDesktop().iniciar();
     expect(chamadas).toEqual([{ comando: 'render_spawn' }]);
-    expect(pronto).toEqual({ pid: 99, porta: 50123, protocolo: '1.2', contrato: 'render-scene/1.2', previa: 'none' });
+    expect(pronto).toEqual({ pid: 99, porta: 50123, protocolo: '1.2', contrato: 'render-scene/1.2', previa: 'none', nativo: false });
+  });
+
+  it('repassa `nativo` do render_spawn: só `true` literal conta (o host é quem sabe se subiu a janela nativa)', async () => {
+    instalarTauri({ render_spawn: { pid: 99, porta: 50123, previa: 'none', nativo: true } });
+    expect((await portaRenderDoDesktop().iniciar()).nativo).toBe(true);
+    instalarTauri({ render_spawn: { pid: 99, porta: 50123, previa: 'ws', nativo: 'sim' } });
+    expect((await portaRenderDoDesktop().iniciar()).nativo).toBe(false);
   });
 
   it('rejeita ready sem porta em vez de seguir com NaN', async () => {

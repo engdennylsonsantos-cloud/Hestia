@@ -66,6 +66,7 @@ class PortaTauriRender implements PortaRender {
       protocolo: typeof pronto.protocolo === 'string' ? pronto.protocolo : '1.2',
       contrato: typeof pronto.contrato === 'string' ? pronto.contrato : 'render-scene/1.2',
       previa: typeof pronto.previa === 'string' ? pronto.previa : 'none',
+      nativo: pronto.nativo === true,
     };
   }
 

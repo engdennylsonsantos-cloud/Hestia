@@ -388,6 +388,20 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         estado.previa = None;
     }
 
+    // Diagnóstico: a interface pode estar pedindo a área nativa; se o host vai de sidecar, o log diz por quê.
+    let pedido_nativo = std::env::var(crate::render_nativo::ENV_LIGAR).ok();
+    if !crate::render_nativo::ligada_por_ambiente(pedido_nativo.as_deref()) {
+        diag_linha(
+            app,
+            "host",
+            &format!(
+                "prévia nativa desligada: feature render-nativo compilada={}, {}={:?} (usando o sidecar com prévia por WebSocket)",
+                crate::render_nativo::compilado(),
+                crate::render_nativo::ENV_LIGAR,
+                pedido_nativo
+            ),
+        );
+    }
     if crate::render_nativo::ligada_por_ambiente(
         std::env::var(crate::render_nativo::ENV_LIGAR)
             .ok()
@@ -793,7 +807,10 @@ pub async fn render_spawn(app: AppHandle) -> Result<ProntoSidecar, String> {
         Ok(pronto) => diag_linha(
             &app_diag,
             "host",
-            &format!("render_spawn: devolveu porta={}", pronto.porta),
+            &format!(
+                "render_spawn: devolveu porta={} nativo={} previa={}",
+                pronto.porta, pronto.nativo, pronto.previa
+            ),
         ),
         Err(erro) => diag_linha(&app_diag, "host", &format!("render_spawn: ERRO {erro}")),
     }

@@ -33,7 +33,7 @@
  * overlays) levam `data-sobre-render` para o compositor recortar atrás delas (FP-09).
  */
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type Ref } from 'react';
 import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
 import type { Caixa3 } from '../../render/camera/orbit.ts';
 import type { CenaPick } from '../../render/camera/pick.ts';
@@ -56,7 +56,7 @@ import type { ControladorApresentacao } from '../../render/present/controlador.t
 import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/frame.ts';
 import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
-import { renderNativo } from '../../editor/recursos.ts';
+import { assinarRenderNativo, renderNativo } from '../../editor/recursos.ts';
 import { definirNativo, limparNativo, useRenderView } from '../../editor/renderView.ts';
 import { enviarViewportRect } from '../../render/viewport/enviarViewportRect.ts';
 import type { ViewportRect } from '../../render/viewport/useViewportRect.ts';
@@ -303,10 +303,24 @@ export interface AlvoPonteNativa {
   /** Medidas do tique (`render:stats`): fps, buffer real da prévia nativa. */
   aoStats(stats: StatsRenderNativo): void;
   /**
+   * O host apresentou um quadro na janela (`render:state` ou `render:stats`). No nativo não há canvas nem pixels no
+   * fio, então este é o único "primeiro frame" que existe: o palco o repassa à sessão (`primeiroFrameApresentado`).
+   */
+  aoQuadro?(): void;
+  /**
    * r14/FP-12: antes de a entrada de câmera ver o evento, o palco pode consumi-lo (conta-gotas,
    * overlay de preparo) — o equivalente do `onPointerDownCapture` do canvas. `true` = consumido.
    */
   interceptar?(input: InputRenderNativo, area: ViewportRect): boolean;
+}
+
+/**
+ * Sem canvas não há "quadro desenhado" no front: o primeiro `render:state`/`render:stats` do host é o primeiro
+ * frame da sessão (sem isto a preparação ficava em `Preparando…` até o timeout de 60 s). `primeiroFrameApresentado`
+ * ignora o que chega fora de `preparing`/`preview`, então repetir a cada evento é inofensivo.
+ */
+export function alvoQuadroNativo(sessao: () => Pick<RenderStageSessao, 'primeiroFrameApresentado'>): Pick<AlvoPonteNativa, 'aoQuadro'> {
+  return { aoQuadro: () => sessao().primeiroFrameApresentado() };
 }
 
 /**
@@ -322,8 +336,14 @@ export function criarPonteEventosNativos(
   // r14/FP-10: o repassador guarda o gesto em andamento (duplo clique, botão solto fora).
   const repassador = criarRepassadorInput();
   const cancelar = assinar({
-    onState: (estado) => alvo.aoEstado(estado.mode, estado.samples, estado.targetSamples),
-    onStats: (stats) => alvo.aoStats(stats),
+    onState: (estado) => {
+      alvo.aoEstado(estado.mode, estado.samples, estado.targetSamples);
+      alvo.aoQuadro?.();
+    },
+    onStats: (stats) => {
+      alvo.aoStats(stats);
+      alvo.aoQuadro?.();
+    },
     onInput: (input) => {
       const entrada = alvo.entrada();
       const rect = alvo.retangulo();
@@ -359,7 +379,8 @@ export function RenderStage({
 }: RenderStageProps): ReactElement {
   const { t } = useT();
   // r05: opção da ficha — com ela ligada, o palco reserva a área nativa em vez de apresentar pixels.
-  const nativo = renderNativo();
+  // O host pode responder que subiu o sidecar (sem janela nativa): então `renderNativo()` vira `false` e o canvas volta.
+  const nativo = useSyncExternalStore(assinarRenderNativo, renderNativo, renderNativo);
   const [matDropHover, setMatDropHover] = useState(false);
   const palcoRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -542,6 +563,8 @@ export function RenderStage({
     viewId,
     // M2: sem o nome do segmento o canal cai em `ws` e não volta quando o nome aparece.
     previa?.nomeShm,
+    // O host caiu no sidecar depois do palco montar: o canvas aparece agora e precisa do apresentador.
+    nativo,
   ]);
 
   // Buffer de exibição: enquanto nada foi apresentado, a área real do palco manda; depois o
@@ -755,6 +778,7 @@ export function RenderStage({
       {
         entrada: () => entradaRef.current,
         retangulo: () => rectNativoRef.current,
+        ...alvoQuadroNativo(() => sessaoRef.current),
         // r14/FP-12: o que o `onPointerDownCapture` do canvas faz — preparando engole o clique e o
         // conta-gotas troca o clique esquerdo pelo ponto normalizado na área.
         interceptar: (input, area) => {

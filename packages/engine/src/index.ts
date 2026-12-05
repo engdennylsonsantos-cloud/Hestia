@@ -169,3 +169,5 @@ export * from './massaDerivaParedes.ts';
 export * from './componentes/index.ts';
 export * from './faceUnwrap.ts';
 export * from './facePaintQuantities.ts';
+export * from './critico.ts';
+export * from './fixtureCriticoRuim.ts';

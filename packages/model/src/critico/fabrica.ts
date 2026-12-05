@@ -1,6 +1,7 @@
 import type { Polygon } from '@hestia/geom';
 import type { Id } from '../types.ts';
 import { medirPoligono } from './geometria.ts';
+import { varreduraDaFolha } from './geometriaPortas.ts';
 import type { AberturaAnalisavel, Ambiente, CategoriaMovel, ConexaoAmbientes, EscadaResumo, MovelResumo, ParedeResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
 import { ehPermanencia, ehUmido, zonaDoUso } from './uso.ts';
 
@@ -123,6 +124,39 @@ export function porta(id: Id, esquerda: Id | 'exterior', direita: Id | 'exterior
     ambienteInterno: ext ? (esquerda === 'exterior' ? (direita as Id) : (esquerda as Id)) : undefined,
     giraPara: 'esquerda',
     dobradica: 'a',
+  };
+}
+
+/**
+ * Porta apoiada numa parede da fábrica: centro a `s` metros do início (a), esquerda/direita de a→b, folha para um lado
+ * (`giraPara`; nulo = correr), dobradiça (`flipHand`: perto de b) e varredura calculada como no motor.
+ */
+export function portaNaParede(id: Id, w: ParedeResumo, s: number, esquerda: Id | 'exterior', direita: Id | 'exterior', o: { largura?: number; giraPara?: 'esquerda' | 'direita' | null; flipHand?: boolean; folhas?: number } = {}): AberturaAnalisavel {
+  const largura = o.largura ?? 0.8;
+  const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+  const n = { x: -u.y, y: u.x };
+  const c = { x: w.a.x + u.x * s, y: w.a.y + u.y * s };
+  const giraPara = o.giraPara === undefined ? 'esquerda' : o.giraPara;
+  const folhas = o.folhas ?? 1;
+  const base = porta(id, esquerda, direita, largura);
+  const lado = giraPara === 'esquerda' ? base.esquerda : giraPara === 'direita' ? base.direita : null;
+  return {
+    ...base,
+    paredeId: w.id,
+    centro: c,
+    u,
+    n,
+    espessuraParede: w.espessura,
+    folhas,
+    plano: giraPara ? 'swing' : 'sliding',
+    giraPara,
+    ambienteQueRecebeFolha: lado?.tipo === 'ambiente' ? lado.ambienteId : undefined,
+    dobradica: giraPara && folhas === 1 ? (o.flipHand ? 'b' : 'a') : null,
+    varredura: giraPara ? varreduraDaFolha({ c, u, n, espessura: w.espessura, largura, giraPara, folhas, flipHand: !!o.flipHand }) : undefined,
+    offset: s,
+    flipHand: !!o.flipHand,
+    flipFacing: giraPara === 'direita',
   };
 }
 

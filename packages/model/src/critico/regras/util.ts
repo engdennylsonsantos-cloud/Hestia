@@ -1,5 +1,5 @@
 import type { Id } from '../../types.ts';
-import type { Ambiente, ContextoRegra, PavimentoAnalisavel, ProblemaCritico, Regra, Severidade } from '../tipos.ts';
+import type { Ambiente, ContextoRegra, PavimentoAnalisavel, ProblemaCritico, Regra, Severidade, SugestaoEstruturada } from '../tipos.ts';
 
 /** Número em pt com `d` casas e vírgula decimal. */
 export const num = (v: number, d = 2): string => v.toFixed(d).replace('.', ',');
@@ -15,6 +15,7 @@ export interface CamposProblema {
   elementoIds?: Id[];
   mensagem: string;
   sugestao: string;
+  sugestaoEstruturada?: SugestaoEstruturada;
   medido?: number;
   recomendado?: number;
 }
@@ -30,6 +31,7 @@ export function problema(regra: Pick<Regra, 'id' | 'familia' | 'nivelPadrao'>, p
     pavimentoNome: pav.nome,
     mensagem: c.mensagem,
     sugestao: c.sugestao,
+    sugestaoEstruturada: c.sugestaoEstruturada,
     medido: c.medido,
     recomendado: c.recomendado,
   };

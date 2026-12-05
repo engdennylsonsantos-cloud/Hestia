@@ -25,9 +25,9 @@ export type UsoAmbiente =
 export type ZonaAmbiente = 'social' | 'intima' | 'servico' | 'circulacao' | 'molhada' | 'externa' | 'indefinida';
 
 /** Família (grupo) de regras; também agrupa as notas. */
-export type FamiliaRegra = 'dimensoes' | 'luz_ar' | 'privacidade' | 'circulacao' | 'verticais' | 'mobiliario';
+export type FamiliaRegra = 'dimensoes' | 'luz_ar' | 'privacidade' | 'circulacao' | 'verticais' | 'mobiliario' | 'portas' | 'racionalidade';
 
-export const FAMILIAS: readonly FamiliaRegra[] = ['dimensoes', 'luz_ar', 'privacidade', 'circulacao', 'verticais', 'mobiliario'];
+export const FAMILIAS: readonly FamiliaRegra[] = ['dimensoes', 'luz_ar', 'privacidade', 'circulacao', 'verticais', 'mobiliario', 'portas', 'racionalidade'];
 
 /** O que há do outro lado de uma parede com abertura. */
 export interface LadoAbertura {
@@ -82,6 +82,11 @@ export interface AberturaAnalisavel {
   dobradica: 'a' | 'b' | null;
   /** Setores aproximados da varredura da folha aberta (um por folha), em planta. */
   varredura?: Vec2[][];
+  /** Distância (m) do início da parede (a) ao centro do vão, medida sobre o eixo. */
+  offset?: number;
+  /** Dobradiça trocada (para o fim da parede) e sentido de abertura trocado, como cadastrados na abertura. */
+  flipHand?: boolean;
+  flipFacing?: boolean;
 }
 
 export interface MovelResumo {
@@ -280,6 +285,21 @@ export interface PlantaAnalisavel {
   avisos: string[];
 }
 
+/**
+ * Correção legível por máquina (para a IA que projeta). `acao` é de um vocabulário fechado; `elementoId` diz em quê agir;
+ * `parametros` leva as medidas, em metros (sinal: positivo no sentido a→b da parede, ou ao longo de `direcao`).
+ *  - `mover_abertura` { deslocamento }   - `inverter_dobradica` {}   - `inverter_sentido` { alternativa? }
+ *  - `trocar_por_porta_de_correr` {}    - `alinhar_parede` { referenciaId, deslocamento, nx, ny }
+ *  - `reposicionar_abertura` { deslocamento? }  - `prolongar_parede` { referenciaId, comprimento }
+ *  - `apoiar_parede` { deslocamento, nx, ny }    - `ajustar_ao_modulo` { deslocamento }
+ *  - `reduzir_largura` { largura }
+ */
+export interface SugestaoEstruturada {
+  acao: string;
+  elementoId?: Id;
+  parametros?: Record<string, number | string | boolean>;
+}
+
 export interface ProblemaCritico {
   regraId: string;
   familia: FamiliaRegra;
@@ -291,6 +311,8 @@ export interface ProblemaCritico {
   pavimentoNome: string;
   mensagem: string;
   sugestao: string;
+  /** Mesma sugestão em campos (ação + medidas), quando a regra sabe a correção exata. */
+  sugestaoEstruturada?: SugestaoEstruturada;
   medido?: number;
   recomendado?: number;
 }

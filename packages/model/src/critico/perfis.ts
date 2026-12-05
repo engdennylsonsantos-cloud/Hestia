@@ -102,6 +102,53 @@ export interface PerfilCritico {
     mesa4: { largura: number; profundidade: number };
     mesa6: { largura: number; profundidade: number };
   };
+  /** Portas: batentes, sentido de abertura, arcos, alinhamento e parede útil. Medidas em metros. */
+  portas: {
+    /** Trecho de parede livre mínimo entre a borda do vão e a parede perpendicular (batente). */
+    jambaMin: number;
+    /** Trecho livre desejado (alvo das sugestões de deslocamento). */
+    jambaAlvo: number;
+    /** Abaixo disto (e acima de `jambaMin`) o trecho vira um "toco" estreito, sem uso como parede nem como batente. */
+    tocoEstreito: number;
+    /** Diferença (m) entre as folgas das duas pontas a partir da qual a dobradiça deve trocar de lado; e a que a torna importante. */
+    dobradicaDiferenca: number;
+    dobradicaImportante: number;
+    /** Distância máxima (m) em que uma parede perpendicular conta para a folha encostar. */
+    alcanceParede: number;
+    /** Sobreposição (m) entre arcos a partir da qual as folhas colidem; abaixo disso (ou a esta distância) só se tocam. */
+    arcoColisao: number;
+    arcoToque: number;
+    /** Banho com área menor que esta (m²) não comporta porta abrindo sobre o vaso. */
+    banhoPequenoArea: number;
+    /** Faixa (m) de desalinhamento entre portas frente a frente que vale observação. */
+    alinhamentoMin: number;
+    alinhamentoMax: number;
+    /** Trecho contínuo mínimo (m) de parede livre para a cabeceira da cama de casal. */
+    cabeceiraMin: number;
+    /** Distância (m) até onde a vista direta para vaso ou cama conta. */
+    vistaAlcance: number;
+  };
+  /** Racionalidade da planta: alinhamento de paredes, eixos, continuidade e apoio entre pavimentos. */
+  racionalidade: {
+    /** Faces/eixos dentro desta distância (m) são o mesmo alinhamento. */
+    toleranciaEixo: number;
+    /** Linhas distintas por direção, por ambiente: acima disso a planta é fragmentada. */
+    eixosPorAmbienteMax: number;
+    /** Diferença de eixo entre paredes paralelas que é "dente": faixa (m). */
+    denteMin: number;
+    denteMax: number;
+    /** Recuo/avanço de fachada abaixo deste valor (m) é pequeno demais para ter função. */
+    recuoPequeno: number;
+    /** Quantidade de recuos pequenos numa fachada a partir da qual há observação. */
+    recuosPequenosMax: number;
+    /** Lacuna máxima (m) entre duas paredes de mesmo eixo que deveriam ser uma só. */
+    lacunaContinuidade: number;
+    /** Parede de cima fora de qualquer eixo inferior por mais que isto (m) fica sem apoio. */
+    apoioTolerancia: number;
+    /** Módulo de projeto (m); 0 = desligado. */
+    modulo: number;
+    moduloTolerancia: number;
+  };
 }
 
 const m = (area: number, menorDimensao: number): MinimoUso => ({ area, menorDimensao });
@@ -160,6 +207,33 @@ export const PERFIL_PADRAO: PerfilCritico = {
     portaFrente: 0.9,
   },
   prumada: { coberturaMin: 0.5 },
+  portas: {
+    jambaMin: 0.1,
+    jambaAlvo: 0.15,
+    tocoEstreito: 0.4,
+    dobradicaDiferenca: 0.15,
+    dobradicaImportante: 0.6,
+    alcanceParede: 2,
+    arcoColisao: 0.05,
+    arcoToque: 0.03,
+    banhoPequenoArea: 2.5,
+    alinhamentoMin: 0.05,
+    alinhamentoMax: 0.3,
+    cabeceiraMin: 1.4,
+    vistaAlcance: 4,
+  },
+  racionalidade: {
+    toleranciaEixo: 0.01,
+    eixosPorAmbienteMax: 1.6,
+    denteMin: 0.02,
+    denteMax: 0.2,
+    recuoPequeno: 0.3,
+    recuosPequenosMax: 2,
+    lacunaContinuidade: 1.2,
+    apoioTolerancia: 0.1,
+    modulo: 0,
+    moduloTolerancia: 0.01,
+  },
   mobiliario: {
     folgaLateralCama: 0.6,
     folgaPeCama: 0.9,
@@ -229,6 +303,8 @@ export const PERFIL_COMPACTO: PerfilCritico = {
     distanciaTv: { min: 1.5, max: 3 },
     mesa4: { largura: 0.9, profundidade: 0.9 },
   },
+  portas: { ...PERFIL_PADRAO.portas, jambaMin: 0.08, jambaAlvo: 0.12, banhoPequenoArea: 2.2, alcanceParede: 1.8, cabeceiraMin: 1.4 },
+  racionalidade: { ...PERFIL_PADRAO.racionalidade, eixosPorAmbienteMax: 1.8 },
 };
 
 export const PERFIL_ALTO_PADRAO: PerfilCritico = {
@@ -284,6 +360,8 @@ export const PERFIL_ALTO_PADRAO: PerfilCritico = {
     mesa4: { largura: 1.4, profundidade: 0.9 },
     mesa6: { largura: 1.8, profundidade: 1 },
   },
+  portas: { ...PERFIL_PADRAO.portas, jambaMin: 0.12, jambaAlvo: 0.2, banhoPequenoArea: 3, cabeceiraMin: 1.8, alinhamentoMax: 0.35 },
+  racionalidade: { ...PERFIL_PADRAO.racionalidade, eixosPorAmbienteMax: 1.5, recuoPequeno: 0.4 },
 };
 
 export const PERFIS_CRITICO: readonly PerfilCritico[] = [PERFIL_PADRAO, PERFIL_COMPACTO, PERFIL_ALTO_PADRAO];

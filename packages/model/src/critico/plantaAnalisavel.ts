@@ -20,6 +20,7 @@ import type {
   PlantaAnalisavel,
   PontaEscada,
 } from './tipos.ts';
+import { varreduraDaFolha } from './geometriaPortas.ts';
 import { distancia, distSeg, divisaComum, medirPoligono, pontoInterno } from './geometria.ts';
 import { guardaDaEscada } from './plantaEscadas.ts';
 import { movelDeComponente, movelImportado } from './plantaMoveis.ts';
@@ -82,20 +83,6 @@ const FATOR_VENTILACAO: Record<string, number> = {
 };
 
 const PLANOS_DE_GIRO = new Set(['swing', 'double', 'pivot', 'hinged']);
-
-function setorDaFolha(h: Vec2, dirFechada: Vec2, dirAberta: Vec2, r: number): Vec2[] {
-  // arco de 90° em torno da dobradiça, da direção fechada à aberta
-  const a0 = Math.atan2(dirFechada.y, dirFechada.x);
-  let da = Math.atan2(dirAberta.y, dirAberta.x) - a0;
-  while (da > Math.PI) da -= 2 * Math.PI;
-  while (da < -Math.PI) da += 2 * Math.PI;
-  const pts: Vec2[] = [h];
-  for (let i = 0; i <= 8; i++) {
-    const a = a0 + (da * i) / 8;
-    pts.push({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r });
-  }
-  return pts;
-}
 
 export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnalisavel {
   const avisos: string[] = [];
@@ -188,21 +175,7 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       const giraPara: 'esquerda' | 'direita' | null = ehPorta && !vaoLivre && PLANOS_DE_GIRO.has(tipo.plan) ? (o.flipFacing ? 'direita' : 'esquerda') : null;
       const ladoFolha = giraPara === 'esquerda' ? esquerda : giraPara === 'direita' ? direita : null;
       const dobradica: 'a' | 'b' | null = giraPara && tipo.leaves === 1 ? (o.flipHand ? 'b' : 'a') : null;
-      let varredura: Vec2[][] | undefined;
-      if (giraPara) {
-        const s = giraPara === 'esquerda' ? 1 : -1;
-        const hw = largura / 2;
-        const faceN = (s * esp) / 2;
-        const aberta = { x: n.x * s, y: n.y * s };
-        const mk = (hx: number, dirFechada: Vec2, len: number): Vec2[] =>
-          setorDaFolha({ x: c.x + u.x * hx + n.x * faceN, y: c.y + u.y * hx + n.y * faceN }, dirFechada, aberta, len);
-        if (tipo.leaves === 2) {
-          varredura = [mk(-hw, u, hw), mk(hw, { x: -u.x, y: -u.y }, hw)];
-        } else {
-          const h = o.flipHand ? 1 : -1;
-          varredura = [mk(h * hw, { x: -h * u.x, y: -h * u.y }, largura)];
-        }
-      }
+      const varredura = giraPara ? varreduraDaFolha({ c, u, n, espessura: esp, largura, giraPara, folhas: tipo.leaves, flipHand: !!o.flipHand }) : undefined;
       // Porta cega não ventila; porta envidraçada conta metade; vão livre para o exterior (ex.: para a varanda) ventila inteiro.
       const fator = ehPorta ? (vaoLivre ? 1 : tipo.leafStyle === 'glass' || tipo.leafStyle === 'fullglass' ? 0.5 : 0) : (FATOR_VENTILACAO[tipo.plan] ?? 0.5);
       aberturas.push({
@@ -234,6 +207,9 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
         ambienteQueRecebeFolha: ladoFolha?.tipo === 'ambiente' ? ladoFolha.ambienteId : undefined,
         dobradica,
         varredura,
+        offset: o.offset,
+        flipHand: !!o.flipHand,
+        flipFacing: !!o.flipFacing,
       });
     }
     const porAmb = new Map(ambientes.map((a) => [a.id, a]));

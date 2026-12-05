@@ -105,7 +105,7 @@ describe('perfis', () => {
     expect(new Set(PERFIS_CRITICO.map((p) => p.id)).size).toBe(3);
     const visita = (o: unknown, caminho: string): void => {
       if (typeof o === 'number') {
-        expect(Number.isFinite(o) && o > 0, caminho).toBe(true);
+        expect(Number.isFinite(o) && (o > 0 || caminho.endsWith('racionalidade.modulo')), caminho).toBe(true);
       } else if (o && typeof o === 'object') {
         for (const [k, v] of Object.entries(o)) visita(v, `${caminho}.${k}`);
       }

@@ -110,11 +110,11 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     expect(exr?.disabled).toBe(true);
     expect(exr?.reason).toContain('F4');
 
-    // W35a: amostras são inteiro livre de 1 a 65 536 (sem menu de presets).
+    // W35a: amostras são inteiro livre de 1 a 1024 (0.2.8) (sem menu de presets).
     expect(samplesProblem(1)).toBeNull();
-    expect(samplesProblem(65_536)).toBeNull();
+    expect(samplesProblem(1_024)).toBeNull();
     expect(samplesProblem(0)).toContain('1');
-    expect(samplesProblem(65_537)).toContain('65536');
+    expect(samplesProblem(1_025)).toContain('1024');
   });
 
   const props = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => ({

@@ -45,6 +45,7 @@ const INVARIANTES: ReadonlySet<string> = new Set([
   'GPU {n} ms',
   '{n}%',
   '{n} %',
+  '≈ {n} s',
 ]);
 
 /** Cognatos aprovados (`lang/chave`): o idioma usa naturalmente a mesma palavra que o pt. */
@@ -107,6 +108,11 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'fr/render.materials.contrast', // "Contraste"
   'it/render.materials.anisotropy', // "Anisotropia"
   'pl/render.materials.type.metal', // "Metal"
+  // Níveis da imagem final (0.2.8): cognatos naturais.
+  'es/render.output.quality.high', // "Alta"
+  'it/render.output.quality.high', // "Alta"
+  'es/render.output.quality.max', // "Máxima"
+  'es/render.output.quality.custom', // "Personalizado"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

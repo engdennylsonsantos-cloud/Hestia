@@ -68,6 +68,8 @@ export interface BarraPalcoNativaProps {
   /** Amostras acumuladas e alvo (`render:state`); sem estado, não aparecem. */
   amostras: number;
   amostrasAlvo: number;
+  /** 0.2.8: captura final em andamento — o contador de amostras sai do texto (só tooltip) para não duplicar o "Refinando… NN %". */
+  ocultarAmostras?: boolean;
   /** Medidas do tique (`render:stats`). */
   desempenho: DesempenhoPalco;
   /** Nível de prévia escolhido no painel (Qualidade). */
@@ -80,19 +82,22 @@ export interface BarraPalcoNativaProps {
   capturaBloqueada?: string | null;
 }
 
+/** Amostras acumuladas e alvo (`render:state`), no idioma. */
+export function textoAmostras(lang: Lang, p: Pick<BarraPalcoNativaProps, 'amostras' | 'amostrasAlvo'>): string {
+  return p.amostrasAlvo > 0
+    ? t(lang, 'rv_area_amostras_alvo', { n: p.amostras, m: p.amostrasAlvo })
+    : t(lang, 'rv_area_amostras', { n: p.amostras });
+}
+
 /** Linha de texto da barra: estado, amostras/alvo, desempenho e nível, unidos por ` · `. */
 export function textoBarra(
   lang: Lang,
-  p: Pick<BarraPalcoNativaProps, 'estado' | 'amostras' | 'amostrasAlvo' | 'desempenho' | 'nivel'>,
+  p: Pick<BarraPalcoNativaProps, 'estado' | 'amostras' | 'amostrasAlvo' | 'desempenho' | 'nivel'> & { ocultarAmostras?: boolean },
 ): string {
   const partes: string[] = [];
   if (p.estado) {
     partes.push(t(lang, ROTULO_ESTADO[p.estado]));
-    partes.push(
-      p.amostrasAlvo > 0
-        ? t(lang, 'rv_area_amostras_alvo', { n: p.amostras, m: p.amostrasAlvo })
-        : t(lang, 'rv_area_amostras', { n: p.amostras }),
-    );
+    if (!p.ocultarAmostras) partes.push(textoAmostras(lang, p));
   } else {
     partes.push(t(lang, 'rv_barra_espera'));
   }
@@ -108,7 +113,9 @@ export function BarraPalcoNativa(props: BarraPalcoNativaProps): ReactElement {
   const rotuloCapturar = t(lang, 'rv_capture_still');
   return (
     <div className="bpn-barra" role="group" aria-label={t(lang, 'rv_barra_aria')} data-pausado={props.pausado}>
-      <span className="bpn-estado">{textoBarra(lang, props)}</span>
+      <span className="bpn-estado" title={props.ocultarAmostras && props.estado ? textoAmostras(lang, props) : undefined}>
+        {textoBarra(lang, props)}
+      </span>
       {/* Os mesmos três alvos do HUD (32 px, 44 no toque), agora fora do retângulo nativo. */}
       <div className="bpn-acoes" role="group" aria-label={t(lang, 'rv_aria_hud_actions')}>
         <button

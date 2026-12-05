@@ -47,6 +47,13 @@ export type RenderFormat = 'png' | 'exr';
 export type RenderSamples = number;
 /** Teto literal das amostras (W35a). */
 export const RENDER_MAX_STILL_SAMPLES = 65_536;
+/** Teto das amostras que o projeto guarda e o painel aceita (0.2.8: acima disso a leitura limita a 1024). */
+export const RENDER_MAX_OUTPUT_SAMPLES = 1024;
+/**
+ * Nível de qualidade da imagem final (0.2.8): `draft`/`good`/`high`/`max` fixam o teto de amostras por
+ * pixel; `custom` é qualquer outro valor digitado no campo avançado. Campo aditivo e opcional.
+ */
+export type RenderOutputLevel = 'draft' | 'good' | 'high' | 'max' | 'custom';
 /** Limite de FPS da prévia (sessão); 0 = ilimitado. */
 export type RenderMaxFps = 0 | 30 | 60;
 
@@ -333,6 +340,10 @@ export interface RenderOutputDefaults {
   height: number;
   formats: RenderFormat[];
   samples: RenderSamples;
+  /**
+   * Nível da imagem final (0.2.8). Aditivo: ausente = derivado de `samples` na leitura (64 sem nível é `good`). Sempre coerente com `samples` depois de normalizado.
+   */
+  level?: RenderOutputLevel;
   /** "Até eu parar" (W35a): sem alvo; ausente = `false` e o `settingsHash` antigo não muda. */
   untilStopped?: boolean;
   alpha: boolean;
@@ -708,7 +719,34 @@ export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
   lensFlare: 0.15,
   chromaticAberration: 0.12,
 };
-export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
+export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, level: 'good', alpha: true };
+
+/** Níveis da imagem final em ordem crescente: amostras por pixel e tempo-base em Full HD (RX 580, estimativa). */
+export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel, 'custom'>; samples: number; baseSeconds: number }> = [
+  { id: 'draft', samples: 32, baseSeconds: 12 },
+  { id: 'good', samples: 64, baseSeconds: 25 },
+  { id: 'high', samples: 128, baseSeconds: 40 },
+  { id: 'max', samples: 256, baseSeconds: 75 },
+];
+/** Nível padrão da captura final. */
+export const RENDER_DEFAULT_OUTPUT_LEVEL: RenderOutputLevel = 'good';
+
+/** Amostras de um nível; `custom` não tem valor próprio (`null`). */
+export function renderLevelSamples(level: RenderOutputLevel): number | null {
+  return RENDER_OUTPUT_LEVELS.find((l) => l.id === level)?.samples ?? null;
+}
+
+/** Nível que corresponde exatamente ao número de amostras; qualquer outro valor é `custom`. */
+export function renderLevelOfSamples(samples: number): RenderOutputLevel {
+  return RENDER_OUTPUT_LEVELS.find((l) => l.samples === samples)?.id ?? 'custom';
+}
+
+/** Tempo estimado em segundos (≥ 1) de um nível na resolução dada; base Full HD, proporcional aos pixels. */
+export function renderLevelSeconds(level: Exclude<RenderOutputLevel, 'custom'>, width: number, height: number): number {
+  const base = RENDER_OUTPUT_LEVELS.find((l) => l.id === level)?.baseSeconds ?? 0;
+  const ratio = (Math.max(1, width) * Math.max(1, height)) / (1920 * 1080);
+  return Math.max(1, Math.round(base * ratio));
+}
 /** Constantes e padrões aditivos de vídeo por cenas (`G-video`). */
 export const RENDER_VIDEO_TRANSITIONS: readonly RenderVideoTransition[] = ['smooth', 'cut', 'hold'];
 export const RENDER_VIDEO_EASINGS: readonly RenderVideoEasing[] = ['ease-in-out', 'ease-in', 'ease-out', 'linear'];
@@ -1397,6 +1435,22 @@ function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): Render
   return [...DEFAULT_RENDER_OUTPUT.formats];
 }
 
+/**
+ * Amostras da captura na leitura (0.2.8): ausente = padrão (64); inteiro de 0 a 1024 passa; inteiro
+ * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024 (o antigo padrão 64 já é o nível
+ * "Boa"); qualquer outra coisa é inválida (aviso + padrão).
+ */
+function normalizeSamples(raw: unknown, path: string, ctx: NormalizeCtx): number {
+  const padrao = DEFAULT_RENDER_OUTPUT.samples;
+  if (raw === undefined) return padrao;
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= RENDER_MAX_STILL_SAMPLES) {
+    if (raw > RENDER_MAX_OUTPUT_SAMPLES) return RENDER_MAX_OUTPUT_SAMPLES;
+    return raw;
+  }
+  markInvalid(ctx, path);
+  return padrao;
+}
+
 function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderOutputDefaults {
   const s = objectOf(raw, DEFAULT_RENDER_OUTPUT, path, ctx);
   const out: RenderOutputDefaults = {
@@ -1404,15 +1458,11 @@ function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderO
     width: pixelOf(s.width, 1920, `${path}.width`, ctx),
     height: pixelOf(s.height, 1080, `${path}.height`, ctx),
     formats: normalizeFormats(s.formats, path, ctx),
-    samples: (() => {
-      const v = s.samples === undefined ? 64 : s.samples;
-      // W35a: 0 = auto (legado) e 1..=65 536 = alvo livre; o enum antigo continua aceito.
-      if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= RENDER_MAX_STILL_SAMPLES) return v;
-      markInvalid(ctx, `${path}.samples`);
-      return 64;
-    })(),
+    samples: normalizeSamples(s.samples, `${path}.samples`, ctx),
     alpha: boolOf(s.alpha, true, `${path}.alpha`, ctx),
   };
+  // Nível coerente com as amostras já normalizadas (o valor lido de `level` só serve de marca "explícito").
+  out.level = renderLevelOfSamples(out.samples);
   delete out.untilStopped;
   if (s.untilStopped !== undefined) {
     if (typeof s.untilStopped === 'boolean') out.untilStopped = s.untilStopped;

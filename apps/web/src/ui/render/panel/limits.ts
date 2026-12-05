@@ -9,7 +9,7 @@
 import { fmtNum, t, useI18n, type Dict, type Lang } from '../../../editor/i18n.ts';
 import {
   RENDER_FORMATS,
-  RENDER_MAX_STILL_SAMPLES,
+  RENDER_MAX_OUTPUT_SAMPLES,
   type RenderFormat,
   type RenderHostLimits,
   type RenderOutputDefaults,
@@ -21,10 +21,10 @@ import { dataCivilValida } from './sunPosition.ts';
 export const MIN_OUTPUT_SIDE = 320;
 /** Acima disto a UI avisa, mas ainda aplica (aviso amarelo de `UI §7.11`). */
 export const WARN_MEGAPIXELS = 32;
-/** Faixa das amostras da captura (W35a): inteiro livre de 1 a 65 536, além de "até eu parar". */
+/** Faixa das amostras da captura (0.2.8): inteiro livre de 1 a 1024, além de "até eu parar". */
 export const SAMPLES_LIMITS = {
   min: 1,
-  max: RENDER_MAX_STILL_SAMPLES,
+  max: RENDER_MAX_OUTPUT_SAMPLES,
   /** `0` é auto no contrato legado; o campo mostra o default do still. */
   padrao: 16,
 } as const;

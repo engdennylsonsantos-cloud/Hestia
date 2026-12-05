@@ -1,6 +1,6 @@
 /**
- * W35a — Saída: campo livre de amostras (1..65 536) e "Até eu parar". Sem clamp: valor fora da
- * faixa vira erro; a opção sem alvo desabilita o número.
+ * W35a — Saída: campo livre de amostras e "Até eu parar" (0.2.8: faixa 1..1024, dentro de "Avançado").
+ * Sem clamp: valor fora da faixa vira erro; a opção sem alvo desabilita o número.
  */
 
 import { createElement } from 'react';
@@ -38,9 +38,9 @@ describe('W35a — amostras livres no painel', () => {
 
   it('recusa 0, 65 537 e fração sem arredondar', () => {
     expect(samplesProblem(1)).toBeNull();
-    expect(samplesProblem(65_536)).toBeNull();
+    expect(samplesProblem(1_024)).toBeNull();
     expect(samplesProblem(0)).not.toBeNull();
-    expect(samplesProblem(65_537)).not.toBeNull();
+    expect(samplesProblem(1_025)).not.toBeNull();
     expect(samplesProblem(1.5)).not.toBeNull();
   });
 

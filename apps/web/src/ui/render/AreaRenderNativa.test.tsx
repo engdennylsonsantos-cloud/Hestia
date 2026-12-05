@@ -56,6 +56,13 @@ describe('AreaRenderNativa — markup', () => {
     expect(markup({ amostras: 128, amostrasAlvo: 0 })).toContain('128 amostras');
   });
 
+  it('0.2.8: durante a captura final o contador de amostras sai do texto (só no tooltip)', () => {
+    const html = markup({ estado: 'refining', amostras: 510, amostrasAlvo: 1024, fps: 30, ocultarAmostras: true });
+    expect(html).toContain('>Refinando · 30 fps<');
+    expect(html).not.toMatch(/>[^<]*510[^<]*</);
+    expect(html).toContain('title="510/1024 amostras"');
+  });
+
   it('r09: o div é focável (a entrada de câmera monta nele no modo nativo)', () => {
     expect(markup()).toContain('tabindex="0"');
   });

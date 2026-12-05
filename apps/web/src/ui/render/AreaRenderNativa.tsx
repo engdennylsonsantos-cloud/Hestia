@@ -25,6 +25,11 @@ export interface AreaRenderNativaProps {
   amostras: number;
   /** r09: alvo de amostras do acumulado (`render:state.targetSamples`); 0/ausente = só a contagem. */
   amostrasAlvo?: number;
+  /**
+   * 0.2.8: durante a captura final a faixa de progresso já mostra "Refinando… NN %"; o contador de
+   * amostras da prévia sai do texto (fica só no tooltip) para não haver dois indicadores.
+   */
+  ocultarAmostras?: boolean;
   /** Quadros por segundo medidos (r12/FP-07: `render:stats.fps` no nativo; 0 quando parado). */
   fps: number;
   /** Recebe o retângulo reservado sempre que ele muda (montagem incluída). */
@@ -50,6 +55,7 @@ export function AreaRenderNativa({
   estado,
   amostras,
   amostrasAlvo,
+  ocultarAmostras = false,
   fps,
   aoMudarRetangulo,
   refDaArea,
@@ -73,8 +79,8 @@ export function AreaRenderNativa({
       // r09: a entrada de câmera monta aqui no lugar do canvas — foco por clique/Tab como no canvas.
       tabIndex={0}
     >
-      <span className="arn-estado" aria-live="polite">
-        {`${estadoTxt} · ${amostrasTxt} · ${formatarFpsArea(fps)}`}
+      <span className="arn-estado" aria-live="polite" title={ocultarAmostras ? amostrasTxt : undefined}>
+        {ocultarAmostras ? `${estadoTxt} · ${formatarFpsArea(fps)}` : `${estadoTxt} · ${amostrasTxt} · ${formatarFpsArea(fps)}`}
       </span>
     </div>
   );

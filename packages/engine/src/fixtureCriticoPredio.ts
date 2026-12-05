@@ -69,7 +69,7 @@ function pavimento(c: Command[], i: number, comDefeito: boolean): void {
     vao('porta', id('vC'), 'ot_vao140', id('W3'), M(4.8, 3.3));
     vao('porta', id('pB'), 'ot_p80', id('W3'), M(7.6, 3.3));
     vao('porta', id('pE'), 'ot_p90', id('W4'), M(6.7, 4.95));
-    if (!(comDefeito && k === 3)) vao('porta', id('pEnt'), 'ot_p90', hall, M(8.5, 5));
+    if (!(comDefeito && k === 3)) vao('porta', id('pEnt'), 'ot_p90', hall, M(8.5, 4.95));
     vao('janela', id('jD'), 'ot_j200', fachada, M(1.95, 0));
     vao('janela', id('jC'), 'ot_j120', fachada, M(5.3, 0));
     vao('janela', id('jB'), 'ot_jg90', fachada, M(7.6, 0));

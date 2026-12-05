@@ -164,18 +164,20 @@ export const RAC_APOIO: Regra = {
           if (!inf.some((l) => distanciaAoEixo(p, l) <= apoioTolerancia)) sem++;
         }
         const semComp = (sem / (n + 1)) * w.comprimento;
-        if (semComp < 0.6 || sem / (n + 1) < 0.5) continue;
+        if (semComp < 0.6) continue;
         // parede de baixo paralela mais próxima (com trecho em comum) para dizer quanto mover
         const cand = inf.flatMap((l) => { const e = eixoDaParede(l); return e && paralelas(e, w) && folgaAoLongo(e, w) === 0 && Math.abs(e.d - w.d) <= 1 ? [e] : []; }).sort((a, b) => Math.abs(a.d - w.d) - Math.abs(b.d - w.d))[0];
-        const desloc = cand ? cand.d - w.d : 0;
+        // parede de baixo na mesma linha mas que não cobre o trecho: não há o que deslocar, o trecho precisa de viga
+        const desloc = cand ? (Math.abs(cand.d - w.d) < 0.005 ? 0 : cand.d - w.d) : 0;
+        const cobre = !!cand && desloc !== 0;
         out.push(
           problema(RAC_APOIO, pav, {
             elementoIds: [w.parede.id, ...(cand ? [cand.parede.id] : [])],
             medido: arred(semComp),
             recomendado: 0,
             mensagem: `A parede ${w.parede.id} de ${pav.nome} tem ${m1(semComp)} (de ${m1(w.comprimento)}) sem parede nem viga a menos de ${m1(apoioTolerancia)} em ${abaixo.nome}: a carga fica sem apoio.`,
-            sugestao: cand ? `Mover a parede ${w.parede.id} ${m1(Math.abs(desloc), 3)} para cair sobre ${cand.parede.id}, ou prever viga de transição.` : 'Levar a parede para cima de uma parede do pavimento de baixo, ou prever viga de transição.',
-            sugestaoEstruturada: cand ? { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { referenciaId: cand.parede.id, deslocamento: arred(Math.abs(desloc) * 1000) / 1000, nx: arred(w.n.x * Math.sign(desloc || 1)), ny: arred(w.n.y * Math.sign(desloc || 1)) } } : { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { viga: true } },
+            sugestao: cobre ? `Mover a parede ${w.parede.id} ${m1(Math.abs(desloc), 3)} para cair sobre ${cand.parede.id}, ou prever viga de transição.` : `Levar a parede para cima de uma parede do pavimento de baixo, ou prever viga de transição para os ${m1(semComp)} sem apoio.`,
+            sugestaoEstruturada: cobre ? { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { referenciaId: cand!.parede.id, deslocamento: arred(Math.abs(desloc) * 1000) / 1000, nx: arred(w.n.x * Math.sign(desloc || 1)), ny: arred(w.n.y * Math.sign(desloc || 1)) } } : { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { viga: true, trecho: arred(semComp) } },
           }),
         );
       }

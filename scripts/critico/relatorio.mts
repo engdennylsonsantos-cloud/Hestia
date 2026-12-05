@@ -11,11 +11,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { analisarProjetoResolvido, escadasCritico, moveisCritico, predioCritico, sobradoRuim, terreoRuim } from '@hestia/engine';
+import { aleatoriaCritico, analisarProjetoResolvido, escadasCritico, geradoresCritico, moveisCritico, portasCritico, predioCritico, racionalCritico, sobradoRuim, terreoRuim } from '@hestia/engine';
 import {
   buildTemplate,
+  eixoDaParede,
   extremosDasEscadas,
   FAMILIAS,
+  linhasDeEixo,
   patamarExigido,
   profundidadeLivre,
   retanguloPatamar,
@@ -37,13 +39,17 @@ const opt = (nome: string, padrao: string): string => args.find((a) => a.startsW
 const perfil = PERFIS_CRITICO.find((p) => p.id === opt('perfil', PERFIL_PADRAO.id)) ?? PERFIL_PADRAO;
 const saida = opt('saida', path.join(homedir(), 'hestia-tools', 'critico')).replace(/^~/, homedir());
 const alvos = args.filter((a) => !a.startsWith('--'));
-const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'moveis', 'escadas', 'house-premium', 'casa-disciplinas', 'predio-10'];
+const PADRAO = ['terreo-ruim', 'sobrado-ruim', 'moveis', 'escadas', 'portas', 'casa-aleatoria', 'casa-racional', 'geradores', 'house-premium', 'casa-disciplinas', 'predio-10'];
 
 const NOMES: Record<string, string> = {
   'terreo-ruim': 'terreo-ruim',
   'sobrado-ruim': 'sobrado-ruim',
   moveis: 'moveis',
   escadas: 'escadas',
+  portas: 'portas',
+  geradores: 'geradores',
+  'casa-aleatoria': 'casa-aleatoria',
+  'casa-racional': 'casa-racional',
   'predio-10': 'predio-10',
   'house-premium': 'casa-alto-padrao',
   'casa-disciplinas': 'casa-disciplinas',
@@ -54,6 +60,10 @@ function carregar(alvo: string): { nome: string; projeto: Project } {
   if (alvo === 'terreo-ruim') return { nome: NOMES[alvo]!, projeto: terreoRuim() };
   if (alvo === 'sobrado-ruim') return { nome: NOMES[alvo]!, projeto: sobradoRuim() };
   if (alvo === 'escadas') return { nome: NOMES[alvo]!, projeto: escadasCritico() };
+  if (alvo === 'portas') return { nome: NOMES[alvo]!, projeto: portasCritico() };
+  if (alvo === 'geradores') return { nome: NOMES[alvo]!, projeto: geradoresCritico() };
+  if (alvo === 'casa-aleatoria') return { nome: NOMES[alvo]!, projeto: aleatoriaCritico() };
+  if (alvo === 'casa-racional') return { nome: NOMES[alvo]!, projeto: racionalCritico() };
   if (alvo === 'moveis') return { nome: NOMES[alvo]!, projeto: moveisCritico() };
   if (alvo === 'predio-10') return { nome: NOMES[alvo]!, projeto: predioCritico() };
   let projeto: Project;
@@ -159,6 +169,26 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
     const c = { x: (r[0].x + r[2].x) / 2, y: (r[0].y + r[2].y) / 2 };
     el.push(`<text x="${f(X(c.x))}" y="${f(Y(c.y) + 3)}" font-size="9.5" text-anchor="middle" fill="${cor}" font-weight="700">patamar ${livre.toFixed(2)}/${exigido.toFixed(2)} m</text>`);
   }
+  // eixos principais das paredes (linha fina tracejada): onde duas paredes estão quase na mesma linha, o dente aparece como degrau
+  const eixos = pv.paredes.flatMap((w) => { const e = eixoDaParede(w); return e && e.comprimento >= 0.3 ? [e] : []; });
+  for (const l of linhasDeEixo(eixos, perfil.racionalidade.toleranciaEixo)) {
+    // trechos da mesma linha: paredes separadas por mais de 1,5 m não formam um eixo contínuo
+    const ord = [...l.paredes].sort((a, b) => a.t0 - b.t0);
+    const trechos: Array<{ t0: number; t1: number; comp: number }> = [];
+    for (const w of ord) {
+      const ult = trechos[trechos.length - 1];
+      if (ult && w.t0 <= ult.t1 + 1.5) {
+        ult.t1 = Math.max(ult.t1, w.t1);
+        ult.comp += w.comprimento;
+      } else trechos.push({ t0: w.t0, t1: w.t1, comp: w.comprimento });
+    }
+    for (const tr of trechos.filter((q) => q.comp >= 3)) {
+      const P = (t: number) => ({ x: l.u.x * t + l.n.x * l.d, y: l.u.y * t + l.n.y * l.d });
+      const a = P(tr.t0 - 0.4);
+      const b = P(tr.t1 + 0.4);
+      el.push(`<line x1="${f(X(a.x))}" y1="${f(Y(a.y))}" x2="${f(X(b.x))}" y2="${f(Y(b.y))}" stroke="#3b6fb6" stroke-width="0.7" stroke-dasharray="7 4" opacity="0.65"/>`);
+    }
+  }
   // paredes
   for (const w of pv.paredes) {
     const t = Math.max(1.5, w.espessura * s);
@@ -169,6 +199,19 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
     } else {
       el.push(`<line x1="${f(X(w.a.x))}" y1="${f(Y(w.a.y))}" x2="${f(X(w.b.x))}" y2="${f(Y(w.b.y))}" stroke="#3b3b3b" stroke-width="${f(t)}" stroke-linecap="butt"/>`);
     }
+  }
+  // problemas de racionalidade: paredes envolvidas em laranja e, nos dentes, um círculo com a medida
+  const paredesRac = new Set(meus.filter((q) => q.familia === 'racionalidade').flatMap((q) => q.elementoIds));
+  for (const w of pv.paredes.filter((q) => paredesRac.has(q.id))) el.push(`<line x1="${f(X(w.a.x))}" y1="${f(Y(w.a.y))}" x2="${f(X(w.b.x))}" y2="${f(Y(w.b.y))}" stroke="#e8590c" stroke-opacity="0.55" stroke-width="${f(Math.max(3, w.espessura * s * 0.7))}"/>`);
+  for (const q of meus.filter((x) => x.regraId === 'rac.dentes')) {
+    const [A, B] = q.elementoIds.map((i) => pv.paredes.find((w) => w.id === i)).filter((w): w is NonNullable<typeof w> => !!w);
+    if (!A || !B) continue;
+    let best: [{ x: number; y: number }, { x: number; y: number }] | null = null;
+    for (const a of [A.a, A.b]) for (const b of [B.a, B.b]) if (!best || Math.hypot(a.x - b.x, a.y - b.y) < Math.hypot(best[0].x - best[1].x, best[0].y - best[1].y)) best = [a, b];
+    const mx = (best![0].x + best![1].x) / 2;
+    const my = (best![0].y + best![1].y) / 2;
+    el.push(`<circle cx="${f(X(mx))}" cy="${f(Y(my))}" r="13" fill="none" stroke="#c0392b" stroke-width="1.6"/>`);
+    el.push(`<text x="${f(X(mx) + 16)}" y="${f(Y(my) - 12)}" font-size="10.5" fill="#c0392b" font-weight="700">dente ${((q.medido ?? 0) * 100).toFixed(0)} cm</text>`);
   }
   // aberturas
   const comProblema = new Set(meus.flatMap((p) => p.elementoIds));
@@ -195,7 +238,14 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
   }
   const posicao = (p: ProblemaCritico): { x: number; y: number; chave: string } | null => {
     const mv = p.familia === 'mobiliario' ? pv.moveis.find((q) => p.elementoIds.includes(q.id)) : undefined;
-    if (mv) return { x: X(mv.centro.x), y: Y(mv.centro.y), chave: mv.id };
+    // a bolinha vai para o canto do móvel (e não para o centro), senão esconde o rótulo da peça
+    if (mv) {
+      const cx = Math.max(...mv.retangulo.map((q) => q.x));
+      const cy = Math.max(...mv.retangulo.map((q) => q.y));
+      return { x: X(cx) + 7, y: Y(cy) - 7, chave: mv.id };
+    }
+    const pw = p.familia === 'racionalidade' ? pv.paredes.find((q) => p.elementoIds.includes(q.id)) : undefined;
+    if (pw) return { x: X((pw.a.x + pw.b.x) / 2) + 8, y: Y((pw.a.y + pw.b.y) / 2) - 8, chave: pw.id };
     const a = pv.ambientes.find((q) => q.id === p.ambienteIds[0]);
     if (a) return { x: X(a.centro.x), y: Y(a.centro.y) + 22, chave: a.id };
     const ab = pv.aberturas.find((q) => p.elementoIds.includes(q.id));
@@ -232,13 +282,17 @@ function svgDoPavimento(planta: PlantaAnalisavel, nomeProjeto: string, pv: Pavim
   for (const p of meus) {
     const txt = `${numero.get(p)}. ${p.mensagem}`;
     const q = quebrar(txt, 72);
+    const se = p.sugestaoEstruturada;
+    const sug = se ? `→ ${se.acao}${se.elementoId ? ` ${se.elementoId}` : ''} ${Object.entries(se.parametros ?? {}).filter(([, v]) => typeof v === 'number' || typeof v === 'string').map(([k, v]) => `${k}=${v}`).join(' ')}`.trim() : '';
+    if (sug) q.push(sug);
     if (linhas + q.length + 1 > maxLinhas) {
       omitidos++;
       continue;
     }
     el.push(`<rect x="${lx}" y="${ly - 10}" width="8" height="${q.length * 15 - 2}" fill="${COR_BORDA[p.nivel]}"/>`);
     q.forEach((l, i) => {
-      el.push(`<text x="${lx + 14}" y="${ly + i * 15}" font-size="12" fill="#222"${i === 0 ? ' font-weight="600"' : ''}>${esc(i === 0 ? `${l}` : l)}</text>`);
+      const ehSug = !!sug && i === q.length - 1;
+      el.push(`<text x="${lx + 14}" y="${ly + i * 15}" font-size="${ehSug ? 11 : 12}" fill="${ehSug ? '#3b6fb6' : '#222'}"${i === 0 ? ' font-weight="600"' : ''}>${esc(l)}</text>`);
     });
     ly += q.length * 15 + 5;
     linhas += q.length + 0.4;
@@ -261,7 +315,7 @@ function markdown(nome: string, p: Project, res: ResultadoAnalise, planta: Plant
   for (const pv of planta.pavimentos.filter((q) => q.ambientes.length > 0)) {
     L.push('', `## ${pv.nome} (cota ${pv.elevacao.toFixed(2)} m)`, '', 'Ambientes: ' + pv.ambientes.map((a) => `${a.nome} [${a.uso}] ${a.area.toFixed(1)} m²`).join('; '), '');
     const meus = res.problemas.filter((x) => x.pavimentoId === pv.id);
-    meus.forEach((x, i) => L.push(`${i + 1}. **${x.nivel}** \`${x.regraId}\` — ${x.mensagem} _Sugestão: ${x.sugestao}_`));
+    meus.forEach((x, i) => L.push(`${i + 1}. **${x.nivel}** \`${x.regraId}\` — ${x.mensagem} _Sugestão: ${x.sugestao}_${x.sugestaoEstruturada ? ` · \`sugestaoEstruturada\`: \`${JSON.stringify(x.sugestaoEstruturada)}\`` : ''}`));
     if (meus.length === 0) L.push('Sem problemas apontados.');
   }
   if (planta.avisos.length) L.push('', '## Avisos da leitura', '', ...planta.avisos.map((a) => `- ${a}`));

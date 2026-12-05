@@ -27,14 +27,17 @@ describe('porta.canto', () => {
     const r = roda(PORTA_CANTO, um([sala], caixa, [portaNaParede('d', caixa[0]!, 3.5, 'q', 'exterior')]));
     expect((r[0]!.sugestaoEstruturada!.parametros as { deslocamento: number }).deslocamento).toBeCloseTo(-0.1, 2);
   });
-  it('toco de 0,30 m: observação; vão estreito demais para os dois lados pede reduzir a largura', () => {
-    const toco = roda(PORTA_CANTO, um([sala], caixa, [portaNaParede('d', caixa[0]!, 0.75, 'q', 'exterior')]));
-    expect(toco).toHaveLength(1);
-    expect(toco[0]!.nivel).toBe('observacao');
-    expect(toco[0]!.sugestaoEstruturada!.parametros).toMatchObject({ deslocamento: -0.15 });
-    const curta = [paredeReta('s', [0, 0], [1.1, 0]), paredeReta('o', [0, 0], [0, 3]), paredeReta('l', [1.1, 0], [1.1, 3])];
-    const apertada = roda(PORTA_CANTO, um([amb('q', 'quarto', [0, 0, 1.1, 3])], curta, [portaNaParede('d', curta[0]!, 0.55, 'q', 'exterior', { largura: 0.9 })]));
-    expect(apertada[0]!.sugestaoEstruturada!.acao).toBe('reduzir_largura');
+  it('porta no meio de parede curta (dois trechos de 0,50 m): observação; reduzir a largura quando não cabe nos dois lados', () => {
+    const curta = [paredeReta('s', [0, 0], [1.9, 0]), paredeReta('o', [0, 0], [0, 3]), paredeReta('l', [1.9, 0], [1.9, 3])];
+    const r = roda(PORTA_CANTO, um([amb('q', 'quarto', [0, 0, 1.9, 3])], curta, [portaNaParede('d', curta[0]!, 0.95, 'q', 'exterior')]));
+    expect(r).toHaveLength(1);
+    expect(r[0]!.nivel).toBe('observacao');
+    expect(r[0]!.sugestaoEstruturada!.parametros).toMatchObject({ deslocamento: 0.35 });
+    // um trecho de 0,30 m com o outro de 2,8 m é uma porta normal junto ao canto
+    expect(roda(PORTA_CANTO, um([sala], caixa, [portaNaParede('d', caixa[0]!, 0.75, 'q', 'exterior')]))).toHaveLength(0);
+    const apertada = [paredeReta('s', [0, 0], [1.1, 0]), paredeReta('o', [0, 0], [0, 3]), paredeReta('l', [1.1, 0], [1.1, 3])];
+    const r2 = roda(PORTA_CANTO, um([amb('q', 'quarto', [0, 0, 1.1, 3])], apertada, [portaNaParede('d', apertada[0]!, 0.55, 'q', 'exterior', { largura: 0.9 })]));
+    expect(r2[0]!.sugestaoEstruturada!.acao).toBe('reduzir_largura');
   });
 });
 

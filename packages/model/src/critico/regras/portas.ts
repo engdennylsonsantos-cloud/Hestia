@@ -68,21 +68,23 @@ export const PORTA_CANTO: Regra = {
           );
           continue;
         }
-        const toco = curta.g > jambaAlvo + 0.05 && curta.g < tocoEstreito ? curta : null;
-        const tocoOutra = f.a <= f.b ? f.b : f.a;
-        const tocoLado = toco ?? (tocoOutra > jambaAlvo + 0.05 && tocoOutra < tocoEstreito ? { lado: curta.lado === 'a' ? ('b' as const) : ('a' as const), g: tocoOutra } : null);
-        if (tocoLado) {
-          const sinal = tocoLado.lado === 'a' ? -1 : 1;
-          const desloc = tocoLado.g - jambaAlvo;
+        // porta no meio de uma parede curta: os dois trechos laterais ficam estreitos demais para qualquer uso
+        // (portas de banho, closet e despensa em parede estreita são o normal: só vale quando um dos lados é ambiente de permanência)
+        const maior = Math.max(f.a, f.b);
+        const ladosAmb = [ab.esquerda, ab.direita].map((l) => ladoAmb(pav, l)).filter((x): x is Ambiente => !!x);
+        const reservado = ladosAmb.some((x) => x.uso === 'banho' || x.uso === 'lavabo' || x.uso === 'closet' || x.uso === 'despensa' || x.uso === 'servico');
+        if (Number.isFinite(maior) && maior >= jambaAlvo + 0.1 && maior < tocoEstreito && !reservado && ladosAmb.some((x) => x.permanencia)) {
+          const desloc = curta.g - jambaAlvo;
+          const sinal = curta.lado === 'a' ? -1 : 1;
           out.push(
             problema(PORTA_CANTO, pav, {
               nivel: 'observacao',
               ambienteIds: amb,
               elementoIds: [ab.id],
-              medido: arred(tocoLado.g),
-              recomendado: jambaAlvo,
-              mensagem: `A porta${nome ? ` de ${nomeDe(nome)}` : ''} deixa um toco de ${m1(tocoLado.g)} de parede junto ao canto: largo demais para ser batente e estreito demais para ser parede útil.`,
-              sugestao: `Mover a porta ${m1(desloc)} para ${tocoLado.lado === 'a' ? 'o lado de a' : 'o lado de b'}, até restarem ${m1(jambaAlvo)} de batente.`,
+              medido: arred(maior),
+              recomendado: tocoEstreito,
+              mensagem: `A porta${nome ? ` de ${nomeDe(nome)}` : ''} fica no meio de uma parede curta e deixa trechos de ${m1(f.a)} e ${m1(f.b)} dos lados: nenhum comporta móvel nem painel (o perfil pede ao menos ${m1(tocoEstreito)} de um lado).`,
+              sugestao: `Mover a porta ${m1(desloc)} para ${curta.lado === 'a' ? 'o lado de a' : 'o lado de b'}, até restarem ${m1(jambaAlvo)} de batente, concentrando a parede livre do outro lado.`,
               sugestaoEstruturada: { acao: 'mover_abertura', elementoId: ab.id, parametros: { deslocamento: arred(sinal * desloc) } },
             }),
           );

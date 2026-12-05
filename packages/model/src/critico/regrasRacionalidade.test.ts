@@ -71,6 +71,15 @@ describe('rac.apoio_pavimentos', () => {
     const viga = roda(RAC_APOIO, duas([w('s2', [0, 0], [6, 0]), w('o2', [0, 0], [0, 4]), w('x', [1, 2.2], [5, 2.2])]));
     expect(viga[0]!.sugestaoEstruturada!.parametros).toMatchObject({ viga: true });
   });
+  it('parede de cima na mesma linha da de baixo, mas mais comprida: pede viga para o trecho sem apoio, sem "mover 0 m"', () => {
+    const baixo = [w('s', [0, 0], [3, 0]), w('o', [0, 0], [0, 4]), w('l', [3, 0], [3, 4])];
+    const p = planta([{ ambientes: [amb('a', 'sala', [0, 0, 3, 4])], paredes: baixo }, { ambientes: [amb('b', 'quarto', [0, 0, 6, 4])], paredes: [w('s2', [0, 0], [6, 0]), w('o2', [0, 0], [0, 4]), w('l2', [3, 0], [3, 4])] }]);
+    const r = roda(RAC_APOIO, p);
+    expect(r).toHaveLength(1);
+    expect(r[0]!.sugestaoEstruturada!.parametros).toMatchObject({ viga: true });
+    expect(r[0]!.medido!).toBeGreaterThan(2.8);
+    expect(r[0]!.sugestao).toContain('viga de transição para os');
+  });
   it('desvio de 8 cm ainda conta como apoiada', () => {
     expect(roda(RAC_APOIO, duas([w('s2', [0, 0.08], [6, 0.08]), w('o2', [0.06, 0], [0.06, 4]), w('l2', [6, 0], [6, 4])]))).toHaveLength(0);
   });

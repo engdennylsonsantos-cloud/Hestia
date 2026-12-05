@@ -108,7 +108,7 @@ export interface PerfilCritico {
     jambaMin: number;
     /** Trecho livre desejado (alvo das sugestões de deslocamento). */
     jambaAlvo: number;
-    /** Abaixo disto (e acima de `jambaMin`) o trecho vira um "toco" estreito, sem uso como parede nem como batente. */
+    /** Porta no meio de parede curta: se o MAIOR dos dois trechos laterais também fica abaixo disto, nenhum lado comporta móvel ou painel. */
     tocoEstreito: number;
     /** Diferença (m) entre as folgas das duas pontas a partir da qual a dobradiça deve trocar de lado; e a que a torna importante. */
     dobradicaDiferenca: number;
@@ -210,7 +210,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
   portas: {
     jambaMin: 0.1,
     jambaAlvo: 0.15,
-    tocoEstreito: 0.4,
+    tocoEstreito: 0.6,
     dobradicaDiferenca: 0.15,
     dobradicaImportante: 0.6,
     alcanceParede: 2,

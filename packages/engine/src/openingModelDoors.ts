@@ -277,7 +277,9 @@ function buildPivotDoor(c: Ctx): void {
   // face interna do batente para o giro não varrer o batente do lado oposto (spec E3 §5).
   const lside = c.leafSide === 'opposite' ? -c.side : c.side;
   const inicio = c.Cd + lside * (c.D / 2 - (c.L + GAP));
-  const contact = c.leafSide === 'opposite' ? inicio + lside * c.L : inicio;
+  // Batente `simple`/`block` (cortina, vidro): a folha fica centrada em `Cd` (`leafS`), sem lábio nem rebaixo; o eixo vai na face do lado oposto à abertura.
+  const centrada = c.frameStyle === 'simple' || c.frameStyle === 'block';
+  const contact = centrada ? c.Cd - c.side * (c.L / 2) : c.leafSide === 'opposite' ? inicio + lside * c.L : inicio;
   const sign = (c.side * c.h) as 1 | -1;
   const motion: PartMotion = { kind: 'rotate', axis: 'z', t: axis, s: contact, sign };
   // A folha ocupa quase todo o vão: a ponta do lado do eixo recua só o necessário para o canto não varrer a ombreira no giro

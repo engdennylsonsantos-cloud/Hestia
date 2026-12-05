@@ -77,8 +77,11 @@ const PORTA_VIDRO: LeafOptions = {
   handle: 'pull',
 };
 
-/** Folha de vidro de janela (sem maçaneta). */
-const JANELA_VIDRO: LeafOptions = { leafStyle: 'glass', leafMaterialId: 'mat_vidro', glassThickness: 0.01 };
+/**
+ * Folha de vidro de janela (sem maçaneta). A espessura da folha (25 mm) não passa da largura do perfil fino: com a folha
+ * aberta a 90° a dobradiça fica a `J + folga` (29 mm) da borda do vão, e os 30 mm padrão a levariam 1 mm para fora dele.
+ */
+const JANELA_VIDRO: LeafOptions = { leafStyle: 'glass', leafMaterialId: 'mat_vidro', glassThickness: 0.01, leafThickness: LARGURA_PERFIL };
 
 /** Painel fixo de veneziana (lâminas), para ventilação. */
 const PAINEL_VENEZIANA: LeafOptions = { leafStyle: 'louver' };

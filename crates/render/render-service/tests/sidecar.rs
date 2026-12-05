@@ -1912,11 +1912,7 @@ fn abrir_e_fechar_sessao_20_vezes_primeiro_quadro_em_ate_3000ms_sem_processo_pre
         ack_numbered(&mut ws, &hello);
         let mut seq_conn = 1_u32;
         let elapsed = enviar_abertura_sessao(&mut ws, &mut seq_conn, &format!("s_reconn_{i}"), 1);
-        assert!(
-            elapsed <= limit,
-            "reconexão {i}/3 estourou {} ms: {elapsed:?}",
-            limit.as_millis()
-        );
+        assert!(elapsed <= limit, "reconexão {i}/3 estourou {} ms: {elapsed:?}", limit.as_millis());
     }
 
     encerra_pelo_bye(&mut sidecar, &mut ws);

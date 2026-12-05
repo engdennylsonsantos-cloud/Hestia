@@ -1,5 +1,5 @@
 import type { Ambiente, PavimentoAnalisavel, Regra } from '../tipos.ts';
-import { nomeDe, porPavimento, problema, vizinhos } from './util.ts';
+import { nomeDe, porPavimento, problema, unidadesDoPavimento, vizinhos } from './util.ts';
 
 const direto = (v: { via: string }): boolean => v.via !== 'escada';
 
@@ -126,4 +126,76 @@ export const ENTRADA_INTIMA: Regra = {
   },
 };
 
-export const REGRAS_PRIVACIDADE: Regra[] = [BANHO_COZINHA_JANTAR, QUARTO_PASSAGEM, SERVICO_PELO_SOCIAL, ENTRADA_INTIMA];
+
+export const UNIDADE_SEM_ACESSO_COMUM: Regra = {
+  id: 'priv.unidade_sem_acesso_comum',
+  familia: 'privacidade',
+  titulo: 'Unidade sem acesso pela circulação comum',
+  nivelPadrao: 'grave',
+  aplica: (c) => c.planta.pavimentos.some((p) => unidadesDoPavimento(p).length >= 2 || (p.ambientes.some((a) => a.comum) && unidadesDoPavimento(p).length >= 1)),
+  verifica(ctx) {
+    return porPavimento(ctx, (pav) => {
+      const unidades = unidadesDoPavimento(pav);
+      const comuns = pav.ambientes.filter((a) => a.comum);
+      if (unidades.length < 2 && comuns.length === 0) return [];
+      const out = [];
+      for (const u of unidades) {
+        const ids = new Set(u.map((a) => a.id));
+        const naRua = pav.conexoes.some((c) => c.b === 'exterior' && ids.has(c.a));
+        const chegaAoComum = pav.conexoes.some((c) => c.via !== 'escada' && ((ids.has(c.a) && comuns.some((k) => k.id === c.b)) || (ids.has(c.b) && comuns.some((k) => k.id === c.a))));
+        if (chegaAoComum || naRua) continue;
+        const nomes = u
+          .filter((a) => a.uso !== 'banho' && a.uso !== 'lavabo')
+          .slice(0, 3)
+          .map(nomeDe)
+          .join(', ');
+        out.push(
+          problema(UNIDADE_SEM_ACESSO_COMUM, pav, {
+            ambienteIds: u.map((a) => a.id),
+            mensagem:
+              comuns.length === 0
+                ? `A unidade com ${nomes} não tem acesso por circulação comum: o pavimento não tem hall nem circulação coletiva, e a unidade não abre para o exterior.`
+                : `A unidade com ${nomes} não tem porta de entrada para a circulação comum (${comuns.map(nomeDe).join(', ')}): seus moradores só chegam a ela passando por outra unidade ou não chegam.`,
+            sugestao: 'Prever porta de entrada da unidade abrindo para o hall ou corredor comum, que leve à escada e aos elevadores.',
+          }),
+        );
+      }
+      return out;
+    });
+  },
+};
+
+export const BANHO_VISIVEL: Regra = {
+  id: 'priv.banho_a_vista',
+  familia: 'privacidade',
+  titulo: 'Porta de banho ou lavabo à vista da entrada ou da sala',
+  nivelPadrao: 'observacao',
+  aplica: (c) => c.planta.pavimentos.some((p) => p.ambientes.some((a) => a.uso === 'banho' || a.uso === 'lavabo')),
+  verifica(ctx) {
+    const entrada = ctx.planta.entradaPrincipal;
+    return porPavimento(ctx, (pav) => {
+      const out = [];
+      for (const b of pav.ambientes.filter((a) => a.uso === 'banho' || a.uso === 'lavabo')) {
+        for (const v of vizinhos(pav, b.id)) {
+          if (v.outro === 'exterior' || v.via !== 'porta') continue;
+          const o = pav.ambientes.find((x) => x.id === v.outro);
+          if (!o) continue;
+          const ehEntrada = !!entrada && entrada.ambienteId === o.id && entrada.pavimentoId === pav.id;
+          if (!ehEntrada && o.uso !== 'sala' && o.uso !== 'jantar') continue;
+          // banho de suíte aberto no próprio quarto não passa por aqui (o vizinho é o quarto)
+          out.push(
+            problema(BANHO_VISIVEL, pav, {
+              ambienteIds: [b.id, o.id],
+              elementoIds: v.aberturaId ? [v.aberturaId] : [],
+              mensagem: `A porta de ${nomeDe(b)} abre para ${nomeDe(o)}${ehEntrada ? ', onde fica a entrada principal' : ''}: o sanitário fica à vista de quem chega e de quem está ${o.uso === 'jantar' ? 'à mesa' : 'na sala'}.`,
+              sugestao: 'Deslocar a porta para um corredor ou criar uma antecâmara/vestíbulo, ou virar a porta para fora do eixo de visão da entrada.',
+            }),
+          );
+        }
+      }
+      return out;
+    });
+  },
+};
+
+export const REGRAS_PRIVACIDADE: Regra[] = [BANHO_COZINHA_JANTAR, QUARTO_PASSAGEM, SERVICO_PELO_SOCIAL, ENTRADA_INTIMA, UNIDADE_SEM_ACESSO_COMUM, BANHO_VISIVEL];

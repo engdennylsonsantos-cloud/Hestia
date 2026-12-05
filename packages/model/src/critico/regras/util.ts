@@ -51,3 +51,58 @@ export function vizinhos(pav: PavimentoAnalisavel, id: Id): Array<{ outro: Id | 
 export const moveisDoAmbiente = (pav: PavimentoAnalisavel, amb: Ambiente) => pav.moveis.filter((m) => m.ambienteId === amb.id);
 
 export const porPavimento = (ctx: ContextoRegra, fn: (pav: PavimentoAnalisavel) => ProblemaCritico[]): ProblemaCritico[] => ctx.planta.pavimentos.flatMap(fn);
+
+/** Unidades: grupos de ambientes ligados entre si sem passar pela circulação comum nem pelo exterior. */
+export function unidadesDoPavimento(pav: PavimentoAnalisavel): Ambiente[][] {
+  const privados = pav.ambientes.filter((a) => !a.comum);
+  const pai = new Map<string, string>(privados.map((a) => [a.id, a.id]));
+  const raiz = (x: string): string => {
+    let r = x;
+    while (pai.get(r) !== r) r = pai.get(r)!;
+    return r;
+  };
+  for (const c of pav.conexoes) {
+    if (c.b === 'exterior' || c.via === 'escada' || !pai.has(c.a) || !pai.has(c.b)) continue;
+    pai.set(raiz(c.a), raiz(c.b));
+  }
+  const grupos = new Map<string, Ambiente[]>();
+  for (const a of privados) grupos.set(raiz(a.id), [...(grupos.get(raiz(a.id)) ?? []), a]);
+  // unidade = grupo com ambiente de moradia (quarto, sala ou cozinha)
+  return [...grupos.values()].filter((g) => g.some((a) => a.uso === 'quarto' || a.uso === 'sala' || a.uso === 'cozinha'));
+}
+
+/** Menor percurso (soma das distâncias entre centros) por portas e vãos entre dois conjuntos de ambientes do pavimento. */
+export function menorPercurso(pav: PavimentoAnalisavel, origens: Id[], destinos: Set<Id>): { distancia: number; caminho: Id[] } | null {
+  const centro = new Map(pav.ambientes.map((a) => [a.id, a.centro]));
+  const dist = new Map<Id, number>();
+  const veio = new Map<Id, Id>();
+  const fila: Id[] = [];
+  for (const o of origens) {
+    dist.set(o, 0);
+    fila.push(o);
+  }
+  const feito = new Set<Id>();
+  while (fila.length > 0) {
+    fila.sort((a, b) => dist.get(a)! - dist.get(b)!);
+    const u = fila.shift()!;
+    if (feito.has(u)) continue;
+    feito.add(u);
+    if (destinos.has(u)) {
+      const caminho = [u];
+      while (veio.has(caminho[0]!)) caminho.unshift(veio.get(caminho[0]!)!);
+      return { distancia: dist.get(u)!, caminho };
+    }
+    for (const v of vizinhos(pav, u)) {
+      if (v.outro === 'exterior' || v.via === 'escada' || !centro.has(v.outro)) continue;
+      const cu = centro.get(u)!;
+      const cv = centro.get(v.outro)!;
+      const nd = dist.get(u)! + Math.hypot(cu.x - cv.x, cu.y - cv.y);
+      if (nd < (dist.get(v.outro) ?? Infinity)) {
+        dist.set(v.outro, nd);
+        veio.set(v.outro, u);
+        fila.push(v.outro);
+      }
+    }
+  }
+  return null;
+}

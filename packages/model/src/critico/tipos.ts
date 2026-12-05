@@ -182,6 +182,8 @@ export interface Ambiente {
   principal: boolean;
   /** Sem categoria nem nome reconhecível. */
   usoIndefinido: boolean;
+  /** Circulação de uso coletivo (hall comum, lobby, núcleo): serve a várias unidades. */
+  comum: boolean;
   poligono: Polygon;
   centro: Vec2;
   area: number;

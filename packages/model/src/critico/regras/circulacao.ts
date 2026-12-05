@@ -10,14 +10,19 @@ export const RAZAO_CIRCULACAO: Regra = {
   verifica(ctx) {
     const c = ctx.perfil.circulacao;
     return porPavimento(ctx, (pav) => {
-      if (pav.ambientes.length < 3 || pav.areaAmbientes <= 0) return [];
-      const r = pav.areaCirculacao / pav.areaAmbientes;
+      // o hall e a circulação comuns do edifício não entram na conta das unidades
+      const comum = pav.ambientes.filter((a) => a.comum).reduce((t, a) => t + a.area, 0);
+      const comumCirc = pav.ambientes.filter((a) => a.comum && a.zona === 'circulacao').reduce((t, a) => t + a.area, 0);
+      const total = pav.areaAmbientes - comum;
+      const circ = pav.areaCirculacao - comumCirc;
+      if (pav.ambientes.length < 3 || total <= 0) return [];
+      const r = circ / total;
       if (r <= c.razaoMax) return [];
       return [
         problema(RAZAO_CIRCULACAO, pav, {
           nivel: r > c.razaoMax * c.excessoImportante ? 'importante' : 'observacao',
-          ambienteIds: pav.ambientes.filter((a) => a.zona === 'circulacao').map((a) => a.id),
-          mensagem: `A circulação ocupa ${m2(pav.areaCirculacao)} de ${m2(pav.areaAmbientes)} (${pct(r)}), acima dos ${pct(c.razaoMax)} do perfil: área que não rende uso.`,
+          ambienteIds: pav.ambientes.filter((a) => a.zona === 'circulacao' && !a.comum).map((a) => a.id),
+          mensagem: `A circulação ocupa ${m2(circ)} de ${m2(total)} (${pct(r)}), acima dos ${pct(c.razaoMax)} do perfil: área que não rende uso.`,
           sugestao: 'Encurtar corredores, integrar o hall a um ambiente ou reorganizar as portas para acessar os ambientes por menos percurso.',
           medido: r,
           recomendado: c.razaoMax,

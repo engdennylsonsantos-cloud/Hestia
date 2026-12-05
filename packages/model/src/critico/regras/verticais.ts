@@ -132,6 +132,22 @@ function pares(pavs: PavimentoAnalisavel[]): Array<[PavimentoAnalisavel, Pavimen
   return com.slice(1).map((c, i) => [com[i]!, c]);
 }
 
+const SOB_EXTERNO = new Set(['garagem', 'varanda']);
+const SOB_HABITAVEL = new Set(['quarto', 'sala', 'jantar', 'escritorio', 'closet']);
+
+/** Maior ambiente do pavimento de baixo sob o retângulo envolvente do ambiente de cima. */
+function ambienteEmbaixo(baixo: PavimentoAnalisavel, u: Ambiente): Ambiente | undefined {
+  const bu = boxOf(u.poligono[0]!);
+  let melhor: { a: Ambiente; area: number } | undefined;
+  for (const a of baixo.ambientes) {
+    const b = boxOf(a.poligono[0]!);
+    const w = Math.min(bu.maxX, b.maxX) - Math.max(bu.minX, b.minX);
+    const h = Math.min(bu.maxY, b.maxY) - Math.max(bu.minY, b.minY);
+    if (w > 0 && h > 0 && (!melhor || w * h > melhor.area)) melhor = { a, area: w * h };
+  }
+  return melhor?.a;
+}
+
 export const PRUMADA: Regra = {
   id: 'vert.prumada',
   familia: 'verticais',
@@ -140,6 +156,7 @@ export const PRUMADA: Regra = {
   aplica: (c) => pares(c.planta.pavimentos).length > 0 && c.planta.pavimentos.some((p) => p.ambientes.some((a) => a.umido)),
   verifica(ctx) {
     const out: ProblemaCritico[] = [];
+    // o pavimento mais baixo não entra como "de cima": só os que têm outro pavimento embaixo
     for (const [baixo, alto] of pares(ctx.planta.pavimentos)) {
       const molhadasBaixo = baixo.ambientes.filter((a) => a.umido);
       for (const u of alto.ambientes.filter((a) => a.umido)) {
@@ -154,12 +171,22 @@ export const PRUMADA: Regra = {
         }
         const cobertura = areaBox > 0 ? Math.min(1, cobre / areaBox) : 1;
         if (cobertura >= ctx.perfil.prumada.coberturaMin) continue;
-        const sob = baixo.ambientes.find((a: Ambiente) => a.poligono[0] && boxOf(a.poligono[0]).minX <= u.centro.x && boxOf(a.poligono[0]).maxX >= u.centro.x && boxOf(a.poligono[0]).minY <= u.centro.y && boxOf(a.poligono[0]).maxY >= u.centro.y);
+        const sob = ambienteEmbaixo(baixo, u);
+        const ext = !sob || SOB_EXTERNO.has(sob.uso);
+        const cruza = !!sob && SOB_HABITAVEL.has(sob.uso);
+        const onde = sob ? `embaixo: ${nomeDe(sob)}` : 'embaixo não há ambiente fechado';
+        const quanto = cobertura < 0.05 ? 'não fica sobre área molhada' : `fica só ${num(cobertura * 100, 0)} % sobre área molhada`;
+        const fim = ext
+          ? 'a tubulação pode correr aparente sob a laje; confirmar o caminho'
+          : cruza
+            ? 'exige desvio de tubulação pelo forro de um ambiente de permanência, com risco de vazamento e ruído'
+            : 'exige desvio de tubulação';
         out.push(
           problema(PRUMADA, alto, {
+            nivel: cruza ? 'importante' : 'observacao',
             ambienteIds: [u.id, ...(sob ? [sob.id] : [])],
-            mensagem: `${nomeDe(u)} (${alto.nome}) tem só ${num(cobertura * 100, 0)} % da área sobre ambientes molhados do pavimento de baixo${sob ? `; embaixo fica ${nomeDe(sob)}` : '; embaixo não há ambiente fechado'}: a prumada hidráulica não é contínua.`,
-            sugestao: 'Alinhar as áreas molhadas entre pavimentos, ou prever shaft/forro rebaixado para as tubulações.',
+            mensagem: `${nomeDe(u)} ${quanto} do pavimento de baixo (${onde}); ${fim}.`,
+            sugestao: ext ? 'Prever o caminho da tubulação (forro rebaixado, shaft ou trecho aparente) e a manutenção.' : 'Alinhar as áreas molhadas entre pavimentos, ou prever shaft/forro rebaixado para as tubulações.',
             medido: cobertura,
             recomendado: ctx.perfil.prumada.coberturaMin,
           }),

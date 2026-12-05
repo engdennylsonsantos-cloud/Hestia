@@ -21,7 +21,7 @@ import type {
 } from './tipos.ts';
 import { distancia, divisaComum, medirPoligono, pontoInterno } from './geometria.ts';
 import { movelDeComponente, movelImportado } from './plantaMoveis.ts';
-import { ehPermanencia, ehUmido, normalizarTexto, usoDoAmbiente, zonaDoUso } from './uso.ts';
+import { ehNomeComum, ehPermanencia, ehUmido, normalizarTexto, usoDoAmbiente, zonaDoUso } from './uso.ts';
 
 /**
  * Geometria que só o motor sabe calcular (contornos de ambiente a partir das paredes). O modelo não importa o motor:
@@ -125,6 +125,7 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
         suite: u.uso === 'quarto' && /suite/.test(normalizarTexto(r.name)),
         principal: u.uso === 'quarto' && u.principalPeloNome,
         usoIndefinido: !u.reconhecido,
+        comum: ehNomeComum(r.name),
         poligono: poly,
         centro: pontoInterno(poly),
         area: med.area,

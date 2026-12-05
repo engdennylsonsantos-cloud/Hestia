@@ -1,7 +1,7 @@
 import type { Polygon } from '@hestia/geom';
 import type { Id } from '../types.ts';
 import { medirPoligono } from './geometria.ts';
-import type { AberturaAnalisavel, Ambiente, ConexaoAmbientes, EscadaResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
+import type { AberturaAnalisavel, Ambiente, CategoriaMovel, ConexaoAmbientes, EscadaResumo, MovelResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
 import { ehPermanencia, ehUmido, zonaDoUso } from './uso.ts';
 
 /**
@@ -17,6 +17,8 @@ export interface OpcoesAmbiente {
   principal?: boolean;
   suite?: boolean;
   nome?: string;
+  /** Circulação de uso coletivo (hall comum). */
+  comum?: boolean;
 }
 
 export function amb(id: Id, uso: UsoAmbiente, r: Retangulo, pavimentoId: Id = 'p0', o: OpcoesAmbiente = {}): Ambiente {
@@ -40,6 +42,7 @@ export function amb(id: Id, uso: UsoAmbiente, r: Retangulo, pavimentoId: Id = 'p
     suite: o.suite ?? false,
     principal: o.principal ?? false,
     usoIndefinido: uso === 'outro',
+    comum: o.comum ?? false,
     poligono,
     centro: { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 },
     area: m.area,
@@ -87,6 +90,7 @@ export interface PavimentoFabrica {
   conexoes?: ConexaoAmbientes[];
   escadas?: EscadaResumo[];
   aberturas?: AberturaAnalisavel[];
+  moveis?: MovelResumo[];
 }
 
 /** Porta entre dois ambientes (ou um ambiente e o exterior) com a largura dada. */
@@ -121,6 +125,55 @@ export function porta(id: Id, esquerda: Id | 'exterior', direita: Id | 'exterior
   };
 }
 
+/** Janela para o exterior: `normalExterior` sai do ambiente; `peitoril` e `altura` em metros. */
+export function janelaExt(id: Id, ambienteId: Id, centro: { x: number; y: number }, normalExterior: { x: number; y: number }, o: { largura?: number; peitoril?: number; altura?: number } = {}): AberturaAnalisavel {
+  const largura = o.largura ?? 1.2;
+  const altura = o.altura ?? 1.2;
+  const n = { x: -normalExterior.x, y: -normalExterior.y };
+  return {
+    ...porta(id, ambienteId, 'exterior', largura),
+    tipo: 'janela',
+    centro,
+    u: { x: -normalExterior.y, y: normalExterior.x },
+    n,
+    peitoril: o.peitoril ?? 1,
+    altura,
+    areaVao: largura * altura,
+    fatorVentilacao: 0.5,
+    giraPara: null,
+    dobradica: null,
+    normalExterior,
+    ambienteInterno: ambienteId,
+    paraExterior: true,
+  };
+}
+
+/** Móvel retangular em planta ([x0, y0, x1, y1]); a "frente" é o lado de menor y. */
+export function movel(id: Id, categoria: CategoriaMovel, r: Retangulo, ambienteId: Id | null, o: { nome?: string; z?: number; altura?: number } = {}): MovelResumo {
+  const ret: MovelResumo['retangulo'] = [{ x: r[0], y: r[1] }, { x: r[2], y: r[1] }, { x: r[2], y: r[3] }, { x: r[0], y: r[3] }];
+  return {
+    id,
+    origem: 'componente',
+    nome: o.nome ?? id,
+    familiaId: id,
+    categoriaFamilia: '',
+    categoria,
+    pavimentoId: 'p0',
+    ambienteId,
+    retangulo: ret,
+    centro: { x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2 },
+    largura: r[2] - r[0],
+    profundidade: r[3] - r[1],
+    rotacao: 0,
+    espelhado: false,
+    z: o.z ?? 0,
+    altura: o.altura ?? 0.5,
+    frente: { x: 0, y: -1 },
+    naParede: false,
+    fonteCaixa: 'parametros',
+  };
+}
+
 export function planta(pavs: PavimentoFabrica[], extra: Partial<Pick<PlantaAnalisavel, 'ligacoes' | 'entradaPrincipal'>> = {}): PlantaAnalisavel {
   const pavimentos: PavimentoAnalisavel[] = pavs.map((p, i) => {
     const id = p.id ?? `p${i}`;
@@ -135,7 +188,7 @@ export function planta(pavs: PavimentoFabrica[], extra: Partial<Pick<PlantaAnali
       conexoes: (p.conexoes ?? []).map((c) => ({ ...c, pavimentoId: id })),
       adjacencias: [],
       escadas: p.escadas ?? [],
-      moveis: [],
+      moveis: (p.moveis ?? []).map((m) => ({ ...m, pavimentoId: id })),
       paredes: [],
       areaAmbientes: ambientes.reduce((s, a) => s + a.area, 0),
       areaCirculacao: ambientes.filter((a) => a.zona === 'circulacao').reduce((s, a) => s + a.area, 0),

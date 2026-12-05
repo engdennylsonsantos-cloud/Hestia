@@ -12,6 +12,7 @@ import {
   ESCADA_ESPELHO,
   ESCADA_LARGURA,
   ESCADA_PISO,
+  ILUMINACAO_INDIRETA,
   MENOR_DIMENSAO,
   PE_DIREITO,
   PORTA_ESTREITA,
@@ -112,9 +113,11 @@ describe('luz e ar', () => {
     const p = planta([
       { ambientes: [amb('j', 'jantar', [0, 0, 3, 3]), amb('s', 'sala', [3, 0, 8, 4], 'p0', { janela: 3 })], conexoes: [ligacao('j', 's', 'aberta', 3)] },
     ]);
-    const r = roda(SEM_JANELA, p);
+    expect(roda(SEM_JANELA, p)).toHaveLength(0);
+    const r = roda(ILUMINACAO_INDIRETA, p);
     expect(r).toHaveLength(1);
     expect(r[0]!.nivel).toBe('importante');
+    expect(r[0]!.mensagem).toContain('Iluminação indireta');
   });
 
   it('abertura por porta comum não empresta luz', () => {
@@ -287,14 +290,16 @@ describe('verticais', () => {
     expect(roda(ESCADA_ESPELHO, p, PERFIL_ALTO_PADRAO)).toHaveLength(1);
   });
 
-  it('prumada: banho em cima de quarto é observação; em cima de banho passa', () => {
+  it('prumada: banho em cima de quarto é importante e fala do desvio; em cima de banho passa', () => {
     const desalinhado = planta([
       { ambientes: [amb('q0', 'quarto', [0, 0, 4, 4])] },
       { ambientes: [amb('b1', 'banho', [0, 0, 2, 3])] },
     ]);
     const r = roda(PRUMADA, desalinhado);
     expect(r).toHaveLength(1);
-    expect(r[0]!.nivel).toBe('observacao');
+    expect(r[0]!.nivel).toBe('importante');
+    expect(r[0]!.mensagem).toContain('não fica sobre área molhada do pavimento de baixo (embaixo: q0)');
+    expect(r[0]!.mensagem).toContain('desvio de tubulação');
     expect(r[0]!.pavimentoId).toBe('p1');
     const alinhado = planta([
       { ambientes: [amb('b0', 'banho', [0, 0, 2, 3])] },

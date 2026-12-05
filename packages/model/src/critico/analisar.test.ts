@@ -47,7 +47,8 @@ describe('analisarPlanta', () => {
 
   it('a nota por família é nula quando a família não se aplica e piora quando há problema', () => {
     const r = analisarPlanta(casaBoa(), PERFIL_PADRAO);
-    expect(r.notasPorFamilia.mobiliario).toBeNull();
+    expect(analisarPlanta(planta([{ ambientes: [amb('s', 'sala', [0, 0, 5, 4], 'p0', { janela: 3 })] }]), PERFIL_PADRAO).notasPorFamilia.mobiliario).toBeNull();
+    expect(r.notasPorFamilia.mobiliario).toBe(10);
     expect(r.notasPorFamilia.verticais).not.toBeNull();
     const ruim = analisarPlanta(planta([{ ambientes: [amb('q', 'quarto', [0, 0, 2, 2])] }]), PERFIL_PADRAO);
     expect(ruim.notasPorFamilia.dimensoes!).toBeLessThan(r.notasPorFamilia.dimensoes!);

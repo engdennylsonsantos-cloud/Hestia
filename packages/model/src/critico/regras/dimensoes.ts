@@ -1,6 +1,6 @@
-import type { Regra } from '../tipos.ts';
+import type { Ambiente, PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
 import { ehPermanencia } from '../uso.ts';
-import { m1, m2, nomeDe, num, porPavimento, problema } from './util.ts';
+import { m1, m2, nomeDe, num, porPavimento, problema, unidadesDoPavimento } from './util.ts';
 
 const chaveMinimo = (a: { uso: string; principal: boolean }): string => (a.uso === 'quarto' && a.principal ? 'quartoPrincipal' : a.uso);
 
@@ -136,4 +136,49 @@ export const USO_INDEFINIDO: Regra = {
   },
 };
 
-export const REGRAS_DIMENSOES: Regra[] = [AREA_MINIMA, MENOR_DIMENSAO, PROPORCAO, PE_DIREITO, USO_INDEFINIDO];
+export const HIERARQUIA_AREAS: Regra = {
+  id: 'dim.hierarquia_areas',
+  familia: 'dimensoes',
+  titulo: 'Hierarquia de áreas do programa',
+  nivelPadrao: 'observacao',
+  aplica: (c) => c.planta.pavimentos.some((p) => p.ambientes.some((a) => a.uso === 'quarto' && a.principal)),
+  verifica(ctx) {
+    const folga = 1 + ctx.perfil.dimensoes.hierarquiaFolga;
+    const out: ProblemaCritico[] = [];
+    // grupo = unidade de cada pavimento quando há circulação comum; senão, a casa inteira
+    const temComum = ctx.planta.pavimentos.some((p) => p.ambientes.some((a) => a.comum));
+    const grupos: Array<{ pav: PavimentoAnalisavel; ambientes: Ambiente[] }> = [];
+    if (temComum) {
+      for (const pav of ctx.planta.pavimentos) for (const u of unidadesDoPavimento(pav)) grupos.push({ pav, ambientes: u });
+    } else {
+      const pavs = ctx.planta.pavimentos.filter((p) => p.ambientes.length > 0);
+      if (pavs.length > 0) grupos.push({ pav: pavs[pavs.length - 1]!, ambientes: pavs.flatMap((p) => p.ambientes) });
+    }
+    for (const g of grupos) {
+      const principais = g.ambientes.filter((a) => a.uso === 'quarto' && a.principal);
+      if (principais.length === 0) continue;
+      const master = principais.reduce((m, a) => (a.area > m.area ? a : m));
+      const pavDe = (a: Ambiente): PavimentoAnalisavel => ctx.planta.pavimentos.find((p) => p.id === a.pavimentoId) ?? g.pav;
+      for (const o of g.ambientes) {
+        if (o.id === master.id || o.principal) continue;
+        const ehQuarto = o.uso === 'quarto';
+        if (!ehQuarto && o.uso !== 'escritorio') continue;
+        if (o.area <= master.area * folga) continue;
+        out.push(
+          problema(HIERARQUIA_AREAS, pavDe(o), {
+            ambienteIds: [o.id, master.id],
+            mensagem: ehQuarto
+              ? `${nomeDe(o)} (${m2(o.area)}) é maior que a suíte principal, ${nomeDe(master)} (${m2(master.area)}): a hierarquia do programa fica invertida.`
+              : `${nomeDe(o)} (${m2(o.area)}) é maior que a suíte principal, ${nomeDe(master)} (${m2(master.area)}): o programa dá mais área ao trabalho que ao repouso principal.`,
+            sugestao: `Ampliar a suíte principal para ao menos ${m2(o.area)} ou reduzir ${nomeDe(o)}, de modo que a suíte principal seja o maior ambiente íntimo.`,
+            medido: master.area,
+            recomendado: o.area,
+          }),
+        );
+      }
+    }
+    return out;
+  },
+};
+
+export const REGRAS_DIMENSOES: Regra[] = [AREA_MINIMA, MENOR_DIMENSAO, PROPORCAO, PE_DIREITO, USO_INDEFINIDO, HIERARQUIA_AREAS];

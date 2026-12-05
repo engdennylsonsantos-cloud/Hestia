@@ -21,6 +21,8 @@ export interface PerfilCritico {
     toleranciaGrave: number;
     /** Perda relativa até a qual o déficit é só observação (arredondamento de projeto). */
     toleranciaLeve: number;
+    /** Folga (fração) para um ambiente "maior que o principal" contar na hierarquia de áreas. */
+    hierarquiaFolga: number;
     /** Proporção (lado maior ÷ menor) acima da qual o ambiente de permanência fica ruim; e a de gravidade. */
     proporcaoMax: number;
     proporcaoGrave: number;
@@ -36,6 +38,9 @@ export interface PerfilCritico {
     fracaoImportante: number;
     /** Largura mínima (m) de passagem aberta para o ambiente contar iluminação/ventilação por empréstimo. */
     larguraEmprestimo: number;
+    /** Profundidade do ambiente (m, medida da janela para dentro) ÷ altura do topo da janela: acima de `profundidadeMax` a luz não chega ao fundo; acima de `profundidadeImportante` o fundo fica escuro. */
+    profundidadeMax: number;
+    profundidadeImportante: number;
   };
   circulacao: {
     /** Fração máxima da área do pavimento ocupada por circulação. */
@@ -53,6 +58,8 @@ export interface PerfilCritico {
     portaEntrada: number;
     /** Falta (m) para o recomendado a partir da qual a porta passa de observação a importante. */
     portaFaltaImportante: number;
+    /** Percurso máximo (m) entre a garagem ou a entrada de serviço e a cozinha. */
+    garagemCozinhaMax: number;
   };
   escada: {
     espelhoMax: number;
@@ -72,10 +79,7 @@ export interface PerfilCritico {
     /** Fração mínima da área do ambiente molhado superior que deve cair sobre ambiente molhado do pavimento de baixo. */
     coberturaMin: number;
   };
-  /**
-   * Reservado para o próximo lote (regras de mobiliário): folgas de uso e conjuntos mínimos de "mobiliabilidade".
-   * Os valores já fazem parte do perfil para serem editados, mas nenhuma regra os lê ainda.
-   */
+  /** Folgas de uso e conjuntos mínimos de "mobiliabilidade": o perfil recomenda estes valores às regras de mobiliário. */
   mobiliario: {
     folgaLateralCama: number;
     folgaPeCama: number;
@@ -115,12 +119,13 @@ export const PERFIL_PADRAO: PerfilCritico = {
     },
     toleranciaGrave: 0.25,
     toleranciaLeve: 0.05,
+    hierarquiaFolga: 0.05,
     proporcaoMax: 2.2,
     proporcaoGrave: 3,
     peDireitoPermanencia: 2.5,
     peDireitoTransitorio: 2.3,
   },
-  luzAr: { razaoPermanencia: 0.125, razaoTransitorio: 0.0625, fracaoImportante: 0.6, larguraEmprestimo: 1.4 },
+  luzAr: { razaoPermanencia: 0.125, razaoTransitorio: 0.0625, fracaoImportante: 0.6, larguraEmprestimo: 1.4, profundidadeMax: 2.5, profundidadeImportante: 3.2 },
   circulacao: {
     razaoMax: 0.15,
     excessoImportante: 1.35,
@@ -131,6 +136,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
     portaUmida: 0.7,
     portaEntrada: 0.9,
     portaFaltaImportante: 0.1,
+    garagemCozinhaMax: 12,
   },
   escada: {
     espelhoMax: 0.18,
@@ -154,7 +160,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
     folgaLateralLouca: 0.2,
     recuoCadeira: 0.75,
     passagemMinima: 0.6,
-    camaCasal: { largura: 1.6, comprimento: 2 },
+    camaCasal: { largura: 1.4, comprimento: 1.9 },
     criadoMudo: { largura: 0.45, profundidade: 0.4 },
     sofa: { largura: 2.1, profundidade: 0.9 },
     distanciaTv: { min: 1.8, max: 3.5 },
@@ -183,12 +189,13 @@ export const PERFIL_COMPACTO: PerfilCritico = {
     },
     toleranciaGrave: 0.25,
     toleranciaLeve: 0.05,
+    hierarquiaFolga: 0.05,
     proporcaoMax: 2.4,
     proporcaoGrave: 3.2,
     peDireitoPermanencia: 2.4,
     peDireitoTransitorio: 2.2,
   },
-  luzAr: { razaoPermanencia: 0.1, razaoTransitorio: 0.05, fracaoImportante: 0.6, larguraEmprestimo: 1.2 },
+  luzAr: { razaoPermanencia: 0.1, razaoTransitorio: 0.05, fracaoImportante: 0.6, larguraEmprestimo: 1.2, profundidadeMax: 3, profundidadeImportante: 3.6 },
   circulacao: {
     razaoMax: 0.12,
     excessoImportante: 1.35,
@@ -199,6 +206,7 @@ export const PERFIL_COMPACTO: PerfilCritico = {
     portaUmida: 0.6,
     portaEntrada: 0.8,
     portaFaltaImportante: 0.1,
+    garagemCozinhaMax: 10,
   },
   escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.19, pisoMin: 0.25, relacaoMin: 0.6, relacaoMax: 0.66, larguraMin: 0.8, larguraGrave: 0.7 },
   mobiliario: {
@@ -234,12 +242,13 @@ export const PERFIL_ALTO_PADRAO: PerfilCritico = {
     },
     toleranciaGrave: 0.25,
     toleranciaLeve: 0.05,
+    hierarquiaFolga: 0.05,
     proporcaoMax: 2,
     proporcaoGrave: 2.8,
     peDireitoPermanencia: 2.7,
     peDireitoTransitorio: 2.5,
   },
-  luzAr: { razaoPermanencia: 0.15, razaoTransitorio: 0.08, fracaoImportante: 0.6, larguraEmprestimo: 1.6 },
+  luzAr: { razaoPermanencia: 0.15, razaoTransitorio: 0.08, fracaoImportante: 0.6, larguraEmprestimo: 1.6, profundidadeMax: 2.2, profundidadeImportante: 2.8 },
   circulacao: {
     razaoMax: 0.18,
     excessoImportante: 1.35,
@@ -250,6 +259,7 @@ export const PERFIL_ALTO_PADRAO: PerfilCritico = {
     portaUmida: 0.8,
     portaEntrada: 1,
     portaFaltaImportante: 0.1,
+    garagemCozinhaMax: 18,
   },
   escada: { ...PERFIL_PADRAO.escada, espelhoMax: 0.175, pisoMin: 0.28, relacaoMin: 0.62, relacaoMax: 0.64, larguraMin: 1.1, larguraGrave: 0.9 },
   mobiliario: {

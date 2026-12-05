@@ -80,6 +80,9 @@ export function zonaDoUso(uso: UsoAmbiente): ZonaAmbiente {
   }
 }
 
+/** O nome indica circulação de uso coletivo da edificação (hall comum, lobby, núcleo, circulação condominial). */
+export const ehNomeComum = (nome: string): boolean => /\bcomum\b|\bcomuns\b|common|lobby|coletiv|condomin|nucleo|hall social|hall dos? elevador|hall de elevador/.test(normalizarTexto(nome));
+
 export const ehPermanencia = (uso: UsoAmbiente): boolean => uso === 'quarto' || uso === 'sala' || uso === 'jantar' || uso === 'escritorio' || uso === 'cozinha';
 
 export const ehUmido = (uso: UsoAmbiente): boolean => uso === 'banho' || uso === 'lavabo' || uso === 'cozinha' || uso === 'servico';

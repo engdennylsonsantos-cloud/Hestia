@@ -62,6 +62,9 @@ describe('os 207 tipos do catálogo', { timeout: 60000 }, () => {
           if (ids.has(q.id)) continue;
           if (k === 'circle' && MOLDURA.has(q.role)) continue; // viram as metades do anel (grupo 'frame-ring')
           if (q.role === 'casing' && k === 'circle') continue;
+          // Exceção documentada: o puxador de barra alto da PC-06 (porta de giro 2 folhas da cortina) cruza a curva do topo nas
+          // formas em arco e é retirado de propósito em vez de ficar cortado; a porta mantém o puxador na forma retangular.
+          if (t.code === 'PC-06' && q.id.startsWith('handle-') && (k === 'round' || k === 'segmental' || k === 'pointed')) continue;
           const b = q.box;
           const dentro = ring ? clipRect(ring, b.t0, b.t1, b.z0, b.z1) : [];
           if (dentro.length >= 3 && Math.abs(ringSignedArea(dentro)) > 2e-5) sumiu.push(`${t.id}/${k}: ${q.id}`);

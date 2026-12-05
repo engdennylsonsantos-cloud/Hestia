@@ -77,9 +77,6 @@ const PORTA_VIDRO: LeafOptions = {
   handle: 'pull',
 };
 
-/** Folha de vidro de porta de duas folhas, sem puxador de catálogo (ver o tipo PC-06). */
-const PORTA_VIDRO_SEM_PUXADOR: LeafOptions = { ...PORTA_VIDRO, handle: 'none' };
-
 /** Folha de vidro de janela (sem maçaneta). */
 const JANELA_VIDRO: LeafOptions = { leafStyle: 'glass', leafMaterialId: 'mat_vidro', glassThickness: 0.01 };
 
@@ -169,7 +166,7 @@ const CATALOGO_CORTINA_PT: OpeningType[] = [
     leaves: 2,
     plan: 'double',
     family: 'door_double',
-    leaf: PORTA_VIDRO_SEM_PUXADOR,
+    leaf: PORTA_VIDRO,
   }),
   // Janelas e painel de ventilação: maxim-ar, oscilobatente e veneziana fixa.
   tipo({

@@ -3136,7 +3136,14 @@ impl FrameGraph {
             sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
             sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
             depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
-            lighting: [AMBIENT_STRENGTH, sky_visibility_for_frame, 0.0, (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0)],
+            // Sem GI no quadro (BVH/volume ainda não prontos: abertura ou 1ª prévia depois de carregar o projeto) o
+            // preenchimento de céu do interior é a única luz indireta (e o volume só vale depois da 1ª passada completa); com os 12 % da W66 (calibrados para o
+            // interior COM sondas) a sala aparecia a ~63 % do brilho final por 1–2 s, bem mais em cenas grandes.
+            lighting: [AMBIENT_STRENGTH, interior_sky_visibility_without_gi(
+                sky_visibility_for_frame,
+                interior_day,
+                ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1),
+            ), 0.0, (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0)],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
@@ -6256,6 +6263,20 @@ fn tile_aa_jitter_ndc(batch: u32, full_w: u32, full_h: u32) -> [f32; 2] {
     let jx = halton(batch + 1, 2) - 0.5;
     let jy = halton(batch + 1, 3) - 0.5;
     [jx * 2.0 / full_w.max(1) as f32, jy * 2.0 / full_h.max(1) as f32]
+}
+
+/// Ganho da visibilidade de céu de um interior fechado de dia enquanto o GI (DDGI) ainda não está pronto.
+// spec: ficha item 3 (2026-12) — medido no sidecar real: com 2,5× o primeiro quadro fica em ~100 % do brilho
+// final (antes 63 %) e a rampa até o GI pronto deixa de escurecer a sala.
+const INTERIOR_NO_GI_SKY_GAIN: f32 = 2.5;
+
+/// Visibilidade de céu efetiva do quadro: igual à da W66 com GI; maior só no interior de dia sem GI.
+fn interior_sky_visibility_without_gi(sky_visibility: f32, interior_day: bool, gi_ready: bool) -> f32 {
+    if interior_day && !gi_ready {
+        (sky_visibility * INTERIOR_NO_GI_SKY_GAIN).min(1.0)
+    } else {
+        sky_visibility
+    }
 }
 
 /// Alimenta o DDGI durante o dia em interiores com o resumo difuso Nishita (sem alterar o exterior).

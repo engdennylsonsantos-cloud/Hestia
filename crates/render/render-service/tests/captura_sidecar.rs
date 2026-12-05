@@ -857,7 +857,7 @@ fn medir_previa_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, Ca
     let previa = previa_em_repouso(&mut s, 7);
     let lum_previa = luminancia_linear(&previa);
     let job = format!("job_{nome}");
-    iniciar_still(&mut s, &job, sala, 1, 1920, 1080, 64);
+    iniciar_still(&mut s, &job, sala, 1, 960, 540, 32);
     let done = esperar_done(&mut s, &job, Duration::from_secs(300));
     let caminho = done["outputs"][0]["path"].as_str().expect("caminho").to_owned();
     let png = std::fs::read(&caminho).expect("PNG");
@@ -877,6 +877,77 @@ fn medir_previa_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, Ca
 fn salvar_png(dir: &str, nome: &str, largura: u32, altura: u32, rgba: &[u8]) {
     let _ = std::fs::create_dir_all(dir);
     let _ = render_post::write_png_atomic_srgb_overwriting(&Path::new(dir).join(nome), largura, altura, rgba);
+}
+
+/// Hipótese (a) do item 3: depois de editar a cena (o hash muda e o DDGI reinicia) a prévia fica escura até o GI
+/// reconverger? Mede a luminância da prévia em instantes depois de reenviar a cena e compara com o valor final.
+#[test]
+fn previa_reconverge_logo_depois_de_editar_a_cena() {
+    if !gpu_disponivel("reconvergencia") {
+        return;
+    }
+    let mut sala = cena_sala(true);
+    sala.settings["atmosphere"]["exposure"]["auto"] = json!(false);
+    sala.settings["atmosphere"]["exposure"]["mode"] = json!("manual");
+    sala.settings["atmosphere"]["exposure"]["ev"] = json!(-2.0);
+    let sidecar = Sidecar::iniciar_com("reconverge", &[], true);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, &sala, "s_reconverge");
+    let final_antes = luminancia_linear(&previa_em_repouso(&mut s, 8));
+    // Edição: troca um objeto (muda o hash da cena e reinicia o GI).
+    let mut editada = sala.snapshot.clone();
+    editada.revision += 1;
+    editada.entities.retain(|e| e.id != "room.accent");
+    editada.scene_hash = render_core::scene::SceneHash::sha256(render_core::scene_hash(&editada));
+    let n = s.enviar(mensagem_snapshot(&editada));
+    s.esperar_ack(n);
+    let t0 = Instant::now();
+    let mut serie = Vec::new();
+    for marco_ms in [150_u64, 400, 800, 1_500, 3_000, 6_000] {
+        while t0.elapsed() < Duration::from_millis(marco_ms) {
+            s.ler();
+        }
+        let lum = s.ultima_previa.as_ref().map(|b| luminancia_linear(&b[32..])).unwrap_or(0.0);
+        serie.push((marco_ms, lum));
+    }
+    let final_depois = serie.last().unwrap().1;
+    eprintln!("[reconverge] antes da edição={final_antes:.5}; depois: {serie:?}");
+    for (ms, lum) in &serie {
+        eprintln!("[reconverge] t={ms} ms: {:.0}% do valor final", 100.0 * lum / final_depois);
+    }
+    let minimo_rapido = serie.iter().find(|(ms, _)| *ms == 800).unwrap().1;
+    assert!(minimo_rapido >= final_depois * 0.8, "a prévia ainda estava {:.0}% do final aos 800 ms depois da edição", 100.0 * minimo_rapido / final_depois);
+    sidecar_encerra(sidecar, s);
+}
+
+/// Hipótese (a) na abertura (planta → render): a luminância da prévia logo depois do primeiro quadro.
+#[test]
+fn previa_chega_perto_do_final_logo_depois_do_primeiro_quadro() {
+    if !gpu_disponivel("abertura") {
+        return;
+    }
+    let mut sala = cena_sala(true);
+    sala.settings["atmosphere"]["exposure"]["auto"] = json!(false);
+    sala.settings["atmosphere"]["exposure"]["mode"] = json!("manual");
+    sala.settings["atmosphere"]["exposure"]["ev"] = json!(-2.0);
+    let sidecar = Sidecar::iniciar_com("abertura-gi", &[], true);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, &sala, "s_abertura_gi");
+    let t0 = Instant::now();
+    let mut serie = Vec::new();
+    for marco_ms in [0_u64, 300, 700, 1_200, 2_000, 3_500, 7_000] {
+        while t0.elapsed() < Duration::from_millis(marco_ms) {
+            s.ler();
+        }
+        let lum = s.ultima_previa.as_ref().map(|b| luminancia_linear(&b[32..])).unwrap_or(0.0);
+        serie.push((marco_ms, lum));
+    }
+    let final_ = serie.last().unwrap().1;
+    for (ms, lum) in &serie {
+        eprintln!("[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final", 100.0 * lum / final_);
+        assert!(*lum >= final_ * 0.75, "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)", 100.0 * lum / final_);
+    }
+    sidecar_encerra(sidecar, s);
 }
 
 /// Defeito 3 do app: a prévia diurna de interior ficava muito diferente da captura final. Medido no

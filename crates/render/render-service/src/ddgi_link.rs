@@ -174,6 +174,15 @@ impl DdgiLink {
         self.frame_counter = 0;
     }
 
+    /// Troca de cena sem mudar a grade: recomeça a varredura das sondas com adaptação rápida, sem apagar o volume.
+    pub fn soft_reset(&mut self, total_probes: u32) {
+        self.cursor = 0;
+        self.pass_progress = 0;
+        self.full_passes_done = 0;
+        self.fast_adapt_probes = total_probes;
+        self.frame_counter = 0;
+    }
+
     /// Prepara o próximo passo de atualização do volume, rastreando grade e histerese.
     ///
     /// `rays_divisor` reduz os raios por sonda: `1` mantém o orçamento do preset e `4` é o traço
@@ -192,10 +201,16 @@ impl DdgiLink {
         let target_grid = DdgiGrid::from_scene(info.scene_bounds, [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z]);
         let scene_changed = self.scene_hash.as_ref() != Some(info.scene_hash);
         let grid_shifted = self.grid.is_none_or(|cur| grid_needs_recenter(cur, target_grid));
-        if scene_changed || grid_shifted {
+        if grid_shifted {
             self.grid = Some(target_grid);
             self.scene_hash = Some(info.scene_hash.clone());
             self.reset(queue);
+        } else if scene_changed {
+            // Edição na mesma casa (grade igual): mantém sondas e irradiância e só relê o volume na histerese
+            // rápida. Zerar as sondas deixava a prévia a ~60 % do brilho por ~1,5 s a cada edição, porque as
+            // sondas ainda não revisitadas saíam do cálculo (a cena escurecia e depois "acendia").
+            self.scene_hash = Some(info.scene_hash.clone());
+            self.soft_reset(total_probes_of(target_grid));
         }
         let grid = self.grid.expect("grade DDGI definida logo acima");
         let total = grid.total_probes();
@@ -291,6 +306,10 @@ impl DdgiLink {
             },
         );
     }
+}
+
+fn total_probes_of(grid: DdgiGrid) -> u32 {
+    grid.total_probes()
 }
 
 fn grid_needs_recenter(cur: DdgiGrid, target: DdgiGrid) -> bool {

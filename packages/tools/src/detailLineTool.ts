@@ -1,5 +1,5 @@
 import { angleOf, dist, sub, type Vec2 } from '@hestia/geom';
-import { newId, unitsOf, type DetailLine } from '@hestia/model';
+import { LINE_STYLE_FINA, newId, unitsOf, type DetailLine } from '@hestia/model';
 import { addSectionDetailLine, ToolBase, viewPlanId } from './base.ts';
 import { connectedSegmentAmong, draftAngleItems, draftAngleItemsForConnection } from './anglePreview.ts';
 import { detailLinePreviewDim } from './dims/providers/line.ts';
@@ -200,13 +200,15 @@ export class DetailLineTool extends ToolBase {
   }
 
   private commit(segs: readonly DetailSeg[]): void {
-    const style = this.env.options().detailLineStyle ?? 'solid';
+    const opts = this.env.options();
+    const styleId = opts.detailLineStyleId ?? LINE_STYLE_FINA;
+    const showLength = opts.detailLineShowLength;
     const levelId = this.env.levelId();
     const planId = viewPlanId(this.env);
     const session = (this.session ??= {});
     this.env.transaction('Linha de detalhe', () => {
       for (const s of segs) {
-        const item: DetailLine = { id: newId('dl'), a: s.a, b: s.b, style, ...(s.sag ? { sag: s.sag } : {}) };
+        const item: DetailLine = { id: newId('dl'), a: s.a, b: s.b, styleId, ...(showLength === undefined ? {} : { showLength }), ...(s.sag ? { sag: s.sag } : {}) };
         if (!addSectionDetailLine(this.env, item)) this.env.exec({ type: 'addDetailLine', levelId, planId, item });
       }
     }, session);

@@ -163,6 +163,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Alterar intervalo de vista';
     case 'setProjectGraphics':
       return 'Alterar gráficos do projeto';
+    case 'upsertLineStyle':
+      return 'Editar estilo de linha';
+    case 'removeLineStyle':
+      return 'Excluir estilo de linha';
     case 'savePenSet':
       return 'Salvar conjunto de penas';
     case 'deletePenSet':

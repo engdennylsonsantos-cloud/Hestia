@@ -331,7 +331,10 @@ export interface ToolOptions {
   tagOrientation?: 'horizontal' | 'vertical';
   regionMask?: boolean;
   regionColor?: string;
-  detailLineStyle?: 'solid' | 'dashed' | 'dotted';
+  /** Estilo de linha (`Project.lineStyles`) das linhas de detalhe novas; ausente = Fina. */
+  detailLineStyleId?: Id;
+  /** Rótulo de comprimento das linhas novas: ausente herda do estilo. */
+  detailLineShowLength?: boolean;
   detailLineShape?: WallDrawShape;
   /** Lados do polígono da linha de detalhe (3..64; padrão 6). */
   detailLinePolygonSides?: number;

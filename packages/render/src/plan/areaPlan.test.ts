@@ -239,7 +239,11 @@ describe('planta de área · desenho', () => {
     expect(textos).toContain('NOTA A');
     expect(textos).toContain('PA-14');
     // Linha de detalhe tracejada de (0,1) a (4,1).
-    expect(ops.strokes.some((st) => st.dash && st.pts[0]?.x === 0 && st.pts[0]?.y === 1 && st.pts[1]?.x === 4)).toBe(true);
+    // (`style: 'dashed'` de arquivo antigo = estilo Oculta: pedaços do padrão de a até b, não mais um traço com `dash` em px.)
+    const pedacos = ops.strokes.filter((st) => !st.closed && st.pts.length === 2 && st.pts.every((q) => q.y === 1 && q.x >= 0 && q.x <= 4) && !st.dash);
+    expect(pedacos.length).toBeGreaterThan(5);
+    expect(Math.min(...pedacos.map((st) => st.pts[0]!.x))).toBe(0);
+    expect(Math.max(...pedacos.map((st) => st.pts[1]!.x))).toBeLessThanOrEqual(4);
   });
 
   it('duas plantas do mesmo nível não misturam as anotações da vista', () => {

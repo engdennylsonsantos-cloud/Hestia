@@ -1114,10 +1114,6 @@ exports[`caracterização do render (golden) > (b) planta de área com anotaçõ
       "alpha": 1,
       "closed": false,
       "color": "#16181c",
-      "dash": [
-        7,
-        4,
-      ],
       "papel": {
         "escala": 50,
         "mm": 0.18,
@@ -1125,6 +1121,266 @@ exports[`caracterização do render (golden) > (b) planta de área com anotaçõ
       "pts": [
         {
           "x": 0,
+          "y": 1,
+        },
+        {
+          "x": 0.2,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 0.30000000000000004,
+          "y": 1,
+        },
+        {
+          "x": 0.5,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 0.6,
+          "y": 1,
+        },
+        {
+          "x": 0.8,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 0.9,
+          "y": 1,
+        },
+        {
+          "x": 1.1,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 1.2000000000000002,
+          "y": 1,
+        },
+        {
+          "x": 1.4000000000000001,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 1.5000000000000002,
+          "y": 1,
+        },
+        {
+          "x": 1.7000000000000002,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 1.8000000000000003,
+          "y": 1,
+        },
+        {
+          "x": 2.0000000000000004,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 2.1000000000000005,
+          "y": 1,
+        },
+        {
+          "x": 2.3000000000000007,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 2.400000000000001,
+          "y": 1,
+        },
+        {
+          "x": 2.600000000000001,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 2.700000000000001,
+          "y": 1,
+        },
+        {
+          "x": 2.9000000000000012,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 3.0000000000000013,
+          "y": 1,
+        },
+        {
+          "x": 3.2000000000000015,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 3.3000000000000016,
+          "y": 1,
+        },
+        {
+          "x": 3.5000000000000018,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 3.600000000000002,
+          "y": 1,
+        },
+        {
+          "x": 3.800000000000002,
+          "y": 1,
+        },
+      ],
+      "widthPx": 1,
+    },
+    {
+      "alpha": 1,
+      "closed": false,
+      "color": "#16181c",
+      "papel": {
+        "escala": 50,
+        "mm": 0.18,
+      },
+      "pts": [
+        {
+          "x": 3.900000000000002,
           "y": 1,
         },
         {

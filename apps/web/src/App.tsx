@@ -87,6 +87,7 @@ import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.
 import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
 import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
 import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
+import { LineStylesDialog } from './ui/dialogs/LineStylesDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
 import { ImportTerrenoDialog } from './ui/dialogs/ImportTerrenoDialog.tsx';
@@ -252,6 +253,8 @@ function Dialogs(): ReactElement | null {
       return <LineWeightsDialog />;
     case 'penSets':
       return <PenSetsDialog />;
+    case 'lineStyles':
+      return <LineStylesDialog />;
     case 'dxfLayers':
       return <DxfExportDialog />;
     case 'importCad':

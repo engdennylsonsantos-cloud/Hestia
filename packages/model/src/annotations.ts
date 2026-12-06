@@ -116,7 +116,7 @@ export const levelTexts = (p: Pick<Project, 'levels'>, levelId: Id): TextNote[] 
   p.levels.find((l) => l.id === levelId)?.texts ?? [];
 
 /** Leitura e escrita de uma família de anotações na vista (nível ou planta de área). */
-interface AnnotationList<T> {
+export interface AnnotationList<T> {
   get(): T[];
   set(next: T[]): void;
 }
@@ -133,7 +133,7 @@ interface AnnotationScope {
 }
 
 /** Anotações do nível (planta de piso). */
-const levelScope = (level: Level): AnnotationScope => ({
+export const levelScope = (level: Level): AnnotationScope => ({
   dimensions: { get: () => level.dimensions ?? [], set: (next) => { level.dimensions = next; } },
   texts: { get: () => level.texts ?? [], set: (next) => { level.texts = next; } },
   detailLines: { get: () => level.detailLines ?? [], set: (next) => { level.detailLines = next; } },
@@ -145,7 +145,7 @@ const levelScope = (level: Level): AnnotationScope => ({
 });
 
 /** Anotações da planta de área ou da planta de disciplina: cada escrita reatribui o conjunto, sem mutar o array atual. */
-const planScope = (plan: AreaPlan | PlanView): AnnotationScope => {
+export const planScope = (plan: AreaPlan | PlanView): AnnotationScope => {
   const write = (patch: Partial<AreaPlanAnnotations>): void => {
     plan.annotations = { ...planAnnotationsOf(plan), ...patch };
   };
@@ -180,7 +180,7 @@ function viewSection(p: Project, sectionId: Id, lang: Lang): SectionView {
  * Anotações de uma vista de corte/elevação: cada escrita reatribui o conjunto da vista (o desfazer guarda a vista
  * inteira) e o conjunto vazio volta a `undefined`, como o comando antigo `setSectionAnnotations`.
  */
-const sectionScope = (view: SectionView): AnnotationScope => {
+export const sectionScope = (view: SectionView): AnnotationScope => {
   const write = (patch: Partial<SectionAnnotations>): void => {
     view.annotations = cleanSectionAnnotations({ ...sectionAnnotationsOf(view), ...patch });
   };

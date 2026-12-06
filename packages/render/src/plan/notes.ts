@@ -1,4 +1,4 @@
-import { angularDimensionGeometry, dimensionFormatStyle, dimensionPoints, dimensionStyleFor, dimensionValue, DIM_TEXT_MM, formatDimension, isElementRef, levelDimensions, levelRoomSeparators, levelTexts, planAnnotationsOf, planOwnsAnnotations, planViewFor, resolveViewProfile, textFamilyFor, unitsOf, type AreaPlan, type AreaPlanAnnotations, type Dimension, type DimensionStyle, type Id, type Project, type TextNote, detailLinePoints } from '@hestia/model';
+import { angularDimensionGeometry, dimensionFormatStyle, dimensionPoints, dimensionStyleFor, dimensionValue, DIM_TEXT_MM, formatDimension, isElementRef, levelDimensions, levelRoomSeparators, levelTexts, planAnnotationsOf, planOwnsAnnotations, planViewFor, resolveViewProfile, textFamilyFor, unitsOf, type AreaPlan, type AreaPlanAnnotations, type Dimension, type DimensionStyle, type Id, type Project, type TextNote } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import type { Viewport } from '../viewport.ts';
@@ -8,6 +8,7 @@ import { elementTagOps, noteLabel } from './tags.ts';
 import { drawDimension, layoutDimensions, type DimItem } from './dimDraw.ts';
 import { espessuraDeCorte, espessuraDeProjecao, type PlanPaint } from './style.ts';
 import { espessuraVezes } from './espessura.ts';
+import { detailLineStyledOps } from './lineStyleOps.ts';
 import { type FillOp, type LabelOp, type StrokeOp } from './types.ts';
 
 /** Cores e seleção para desenhar as anotações. */
@@ -310,8 +311,9 @@ export function noteOps(p: Project, levelId: Id, pt: PlanPaint, look: NoteLook, 
     out.labels.push({ ...label, whiteSpace: 'pre-wrap', bold: effBold, italic: effItalic, underline: effUnderline, align: t.align, ...(selecionado ? { color: look.select } : {}) });
   }
   for (const line of detailLines) {
-    const selected = picked(line.id);
-    out.strokes.push({ pts: detailLinePoints(line), closed: false, ...(selected ? espessuraVezes(projecao, 1.7) : projecao), color: selected ? look.select : color, alpha: 1, dash: line.style === 'dashed' ? [7, 4] : line.style === 'dotted' ? [1, 3] : undefined });
+    const d = detailLineStyledOps({ p, line, scale, projecao, ink: color, select: look.select, selected: picked(line.id) });
+    out.strokes.push(...d.strokes);
+    out.labels.push(...d.labels);
   }
   for (const region of detailRegions) {
     const ink = picked(region.id) ? look.select : color;

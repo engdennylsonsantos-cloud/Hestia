@@ -1,11 +1,10 @@
-import { dist, type MultiPolygon } from '@hestia/geom';
 import type { ResolvedRoof } from '@hestia/engine';
 import { isRoof, type Project } from '@hestia/model';
-import { boundaryKindsOf } from '@hestia/engine/src/roofShapes.ts';
+import type { MultiPolygon } from '@hestia/geom';
 import type { FloorOps } from './floors.ts';
 import { corDaAresta, tomDaAgua } from './roofsAgua.ts';
 import { arcoDoTelhado } from './roofsArco.ts';
-import { gableSymbolOps } from './roofsEmpena.ts';
+import { empenasDoTelhado } from './roofsEmpena.ts';
 import type { EspessurasDoTelhado } from './roofsTracos.ts';
 import type { PlanTheme, StrokeOp } from './types.ts';
 
@@ -59,15 +58,10 @@ export function projecaoDoTelhado(
     const dash = ln.kind === 'valley' ? TRACO_RINCAO : TRACO_PROJECAO;
     out.strokes.push({ pts: [ln.a, ln.b], closed: false, ...esp.projecao, color: aresta, alpha: ALPHA_LINHA_PROJECAO, dash });
   }
-  // Símbolo de perfil de cada empena do contorno, como no cortado (um por aresta, não por trecho partido).
+  // Símbolo de perfil de cada empena sobrevivente à união/corte, como no telhado cortado.
   const model = p.elements[r.roofId];
   if (isRoof(model)) {
-    const kinds = boundaryKindsOf(model);
-    model.boundary.forEach((a, i) => {
-      const c = model.boundary[(i + 1) % model.boundary.length]!;
-      if (kinds[i] !== 'gable' || dist(a, c) < 1e-6) return;
-      out.strokes.push(...gableSymbolOps(a, c, foot, theme, esp.empena, scale));
-    });
+    out.strokes.push(...empenasDoTelhado(r, model, foot, theme, esp.empena, scale));
   }
   return out;
 }

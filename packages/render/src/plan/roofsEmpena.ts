@@ -1,4 +1,7 @@
-import { add, mid, norm, perp, pointInMulti, sub, type MultiPolygon, type Vec2 } from '@hestia/geom';
+import { add, cross, dist, dot, mid, norm, perp, pointInMulti, sub, type MultiPolygon, type Vec2 } from '@hestia/geom';
+import type { ResolvedRoof } from '@hestia/engine';
+import { boundaryKindsOf } from '@hestia/engine/src/roofShapes.ts';
+import type { Roof } from '@hestia/model';
 import { mmNoModelo } from './roofsRotulos.ts';
 import type { Espessura, PlanTheme, StrokeOp } from './types.ts';
 
@@ -37,4 +40,49 @@ export function gableSymbolOps(a: Vec2, b: Vec2, foot: MultiPolygon, theme: Plan
   const base2 = add(m, { x: t.x * meiaBase, y: t.y * meiaBase });
   const ponta = add(m, { x: n.x * altura, y: n.y * altura });
   return [{ pts: [base1, ponta, base2], closed: true, ...espessura, color: theme.ink, alpha: 1 }];
+}
+
+/** Tolerância (m) para associar trechos `gable` resolvidos à aresta original do contorno. */
+const GABLE_TOL = 2e-6;
+
+/**
+ * Símbolos de perfil de empena para um telhado resolvido: só desenha sobre os trechos da aresta de empena que
+ * sobreviveram à união/corte (em `r.lines`), fundindo trechos adjacentes partidos por uma cumeeira.
+ */
+export function empenasDoTelhado(r: ResolvedRoof, model: Roof, foot: MultiPolygon, theme: PlanTheme, espessura: Espessura, escala: number): StrokeOp[] {
+  const gables = r.lines.filter((ln) => ln.kind === 'gable');
+  if (gables.length === 0) return [];
+  const kinds = boundaryKindsOf(model);
+  const out: StrokeOp[] = [];
+  model.boundary.forEach((a, i) => {
+    if (kinds[i] !== 'gable') return;
+    const c = model.boundary[(i + 1) % model.boundary.length]!;
+    const L = dist(a, c);
+    if (L < 1e-6) return;
+    const u = { x: (c.x - a.x) / L, y: (c.y - a.y) / L };
+    const spans: Array<[number, number]> = [];
+    for (const ln of gables) {
+      if (Math.abs(cross(u, sub(ln.a, a))) > GABLE_TOL || Math.abs(cross(u, sub(ln.b, a))) > GABLE_TOL) continue;
+      const ta = dot(sub(ln.a, a), u);
+      const tb = dot(sub(ln.b, a), u);
+      const lo = Math.max(0, Math.min(ta, tb));
+      const hi = Math.min(L, Math.max(ta, tb));
+      if (hi - lo > 1e-6) spans.push([lo, hi]);
+    }
+    if (spans.length === 0) return;
+    spans.sort((x, y) => x[0] - y[0]);
+    const merged: Array<[number, number]> = [spans[0]!];
+    for (let k = 1; k < spans.length; k++) {
+      const prev = merged[merged.length - 1]!;
+      const cur = spans[k]!;
+      if (cur[0] <= prev[1] + 1e-4) prev[1] = Math.max(prev[1], cur[1]);
+      else merged.push(cur);
+    }
+    for (const [lo, hi] of merged) {
+      const p = { x: a.x + u.x * lo, y: a.y + u.y * lo };
+      const q = { x: a.x + u.x * hi, y: a.y + u.y * hi };
+      out.push(...gableSymbolOps(p, q, foot, theme, espessura, escala));
+    }
+  });
+  return out;
 }

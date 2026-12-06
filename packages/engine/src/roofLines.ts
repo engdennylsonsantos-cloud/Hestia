@@ -6,6 +6,8 @@ import { extrusionLines } from './roofExtrusion.ts';
 
 /** Afastamento (1e-5 m) do ponto médio de uma divisa para testar de que lado está cada água. */
 const SIDE_OFFSET = 1e-5;
+/** Tolerância (m) para colinearidade entre águas e contorno após quantização de 1 µm no kernel. */
+const LINE_TOL = 2e-6;
 /** Declive (m/m) abaixo disso conta como nulo (ex.: cumeeira horizontal). */
 const FLAT = 1e-9;
 
@@ -43,7 +45,7 @@ export function sharedKind(A: ResolvedRoofPlane, B: ResolvedRoofPlane, p: Vec2, 
 function boundaryLines(boundary: Vec2[], kinds: RoofLine['kind'][], planes: ResolvedRoofPlane[]): RoofLine[] {
   return boundary.flatMap((a, i) => {
     const c = boundary[(i + 1) % boundary.length]!;
-    return planes.flatMap((pl) => segmentOverlaps(a, c, pl.polygon)).map(([p, q]): RoofLine => ({ kind: kinds[i] ?? 'eave', a: p, b: q }));
+    return planes.flatMap((pl) => segmentOverlaps(a, c, pl.polygon, LINE_TOL)).map(([p, q]): RoofLine => ({ kind: kinds[i] ?? 'eave', a: p, b: q }));
   });
 }
 
@@ -54,7 +56,7 @@ export function interiorLines(planes: ResolvedRoofPlane[]): RoofLine[] {
     for (let j = i + 1; j < planes.length; j++) {
       const A = planes[i]!;
       const B = planes[j]!;
-      for (const [p, q] of collinearOverlaps(A.polygon, B.polygon)) {
+      for (const [p, q] of collinearOverlaps(A.polygon, B.polygon, LINE_TOL)) {
         if (dist(p, q) < 1e-7) continue;
         const kind = sharedKind(A, B, p, q);
         if (kind) out.push({ kind, a: p, b: q });

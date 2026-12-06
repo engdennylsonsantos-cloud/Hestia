@@ -35,7 +35,7 @@ import { createQueryActions } from './query/index.ts';
 import { RevisionHost } from './rev.ts';
 import { siteActions } from './site/index.ts';
 
-/** Revisão monotônica do host (reusa `ProjectStore.version`) e ids tocados por lote. */
+/** Revisão monotônica do host (reusa `ProjectStore.contentVersion`: o Salvar não a muda) e ids tocados por lote. */
 export const revision = new RevisionHost(editor.store);
 
 /** Captura PNG determinística (planta, corte, 3D; prancha ainda não ligada). */

@@ -72,3 +72,17 @@ describe('REPRO bridge: uma sessão por bridge', () => {
     expect(transport.host.sessions.list()).toHaveLength(0);
   });
 });
+
+describe('bridge: app desconectado', () => {
+  it('esquece a sessão e a próxima chamada abre outra no app que voltou', async () => {
+    const transport = new MockContado();
+    const bridge = new McpBridge(transport);
+    await bridge.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+    expect(transport.abertas).toBe(1);
+    bridge.appDesconectado();
+    expect(bridge.initialized).toBe(false);
+    await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
+    expect(transport.abertas).toBe(2);
+    await bridge.dispose();
+  });
+});

@@ -244,14 +244,14 @@ export class WsTransport implements HostTransport {
     };
   }
 
-  /** Cursor da sessão corrente do pareamento (o app conhece a sessão aberta). */
-  async setCursor(_sessionId: string, patch: Partial<Cursor>): Promise<SessionInfo> {
-    return (await this.rpc('cursor', { ...patch })) as SessionInfo;
+  /** Cursor da sessão do bridge; o app exige `sessionId` assim que há mais de uma sessão aberta. */
+  async setCursor(sessionId: string, patch: Partial<Cursor>): Promise<SessionInfo> {
+    return (await this.rpc('cursor', { ...patch, sessionId })) as SessionInfo;
   }
 
-  /** Seleção da sessão corrente; `mode` fica reservado para `set`/`add`/`remove` no app. */
-  async setSelection(_sessionId: string, ids: readonly string[]): Promise<SessionInfo> {
-    return (await this.rpc('selection', { ids })) as SessionInfo;
+  /** Seleção da sessão do bridge; `mode` fica reservado para `set`/`add`/`remove` no app. */
+  async setSelection(sessionId: string, ids: readonly string[]): Promise<SessionInfo> {
+    return (await this.rpc('selection', { ids, sessionId })) as SessionInfo;
   }
 
   async setView(sessionId: string, patch: Partial<SessionView>): Promise<SessionInfo> {

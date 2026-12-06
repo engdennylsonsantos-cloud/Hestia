@@ -25,6 +25,7 @@ import {
 } from '../../../packages/action-api/src/chat.ts';
 import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig } from './chatConfig.ts';
 import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
+import { MemoriaDeIds } from './chatMemoria.ts';
 import { listarModelos } from './chatModels.ts';
 import { ActionError } from '../../../packages/action-api/src/types.ts';
 import {
@@ -32,6 +33,7 @@ import {
   CHAT_SYSTEM_PROMPT,
   type ChatToolDefinition,
   type ChatToolExecutor,
+  type ChatToolOutcome,
 } from './chatTools.ts';
 import {
   consumirTurno,
@@ -93,6 +95,8 @@ export class ChatService {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly executeTool: ChatToolExecutor | undefined;
   private readonly ativos = new Map<string, AbortController>();
+  /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
+  private readonly memoria = new MemoriaDeIds();
   /** Id de sessão exigido pelo OpenCode Go (`x-opencode-session`); estável durante o processo. */
   private readonly sessao = randomBytes(16).toString('hex');
   /** Configuração aplicada pelo painel; sobrepõe o ambiente e vive só na memória do bridge. */
@@ -211,10 +215,20 @@ export class ChatService {
       return;
     }
     const historico = Array.isArray(request.messages) ? fitChatHistory(request.messages) : [];
+    // Histórico vazio (nova conversa/limpar) esquece os ids antigos; senão o lembrete acompanha o prompt do sistema.
+    if (historico.length <= 1) this.memoria.esquecer(threadId);
     const comSistema =
       historico.some((m) => m.role === 'system')
         ? historico
-        : [{ id: 'system', role: 'system' as const, text: CHAT_SYSTEM_PROMPT, at: Date.now() }, ...historico];
+        : [
+            {
+              id: 'system',
+              role: 'system' as const,
+              text: CHAT_SYSTEM_PROMPT + this.memoria.lembrete(threadId),
+              at: Date.now(),
+            },
+            ...historico,
+          ];
     const montado = montarMensagens(comSistema);
     if ('error' in montado) {
       onEvent({ type: 'error', threadId, message: montado.error });
@@ -238,6 +252,14 @@ export class ChatService {
     };
     const turno: SessaoTurno = { threadId, controller, emit: onEvent, total: sessao.total };
     const parado = (): boolean => controller.signal.aborted || this.ativos.get(threadId) !== controller;
+    const executeTool = this.executeTool;
+    const executor: ChatToolExecutor | undefined = executeTool
+      ? async (nome, args) => {
+          const saida = await executeTool(nome, args);
+          if (isRecord(saida) && 'result' in saida) this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
+          return saida;
+        }
+      : undefined;
     let mensagens = montado.messages;
     let paralelo = true;
 
@@ -254,7 +276,7 @@ export class ChatService {
           onEvent({ type: 'done', threadId });
           return;
         }
-        if (!this.executeTool) {
+        if (!executor) {
           onEvent({
             type: 'error',
             threadId,
@@ -278,7 +300,7 @@ export class ChatService {
         mensagens = [...mensagens, { role: 'assistant', content: resposta.texto || null, tool_calls: toolCalls }];
         for (const chamada of resposta.chamadas) {
           if (parado()) return;
-          const conteudo = await executarFerramenta(this.executeTool, chamada, turno);
+          const conteudo = await executarFerramenta(executor, chamada, turno);
           if (parado()) return;
           mensagens = [...mensagens, { role: 'tool', tool_call_id: chamada.id, content: conteudo }];
           if (sessao.total.chars >= CHAT_LIMITS.maxReplyChars) {

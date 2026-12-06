@@ -75,7 +75,7 @@ export function installAgentUi(): void {
   if (instalado) return;
   instalado = true;
   configureSessions({
-    rev: () => editor.store.version,
+    rev: () => editor.store.contentVersion,
     applyView: aplicarVistaDaSessao,
     info: () => ({
       levels: editor.project.levels.map((nivel) => ({ id: nivel.id, name: nivel.name, elevation: nivel.elevation })),

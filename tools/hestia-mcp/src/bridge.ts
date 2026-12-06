@@ -75,6 +75,8 @@ function failureFrom(id: JsonRpcId, erro: unknown): JsonRpcFailure {
 /** Estado do bridge: sessão única (aberta no initialize), propostas em memória, catálogo e chat. */
 export class McpBridge {
   private conn: HostConnection | undefined;
+  /** Abertura em andamento: chamadas concorrentes esperam a mesma sessão em vez de abrir outra. */
+  private abrindo: Promise<HostConnection> | undefined;
   private proposals: Proposal[] = [];
   private seq = 0;
   private readonly chat: ChatService;
@@ -102,9 +104,22 @@ export class McpBridge {
 
   /** Encerra recursos (servidor WS) e a sessão em memória; idempotente. */
   async dispose(): Promise<void> {
+    const conn = this.conn ?? (await this.abrindo?.catch(() => undefined));
+    this.conn = undefined;
+    this.abrindo = undefined;
+    this.chat.dispose();
+    // A sessão do agente não pode sobreviver ao bridge: sem isto ela fica aberta no host a cada reconexão.
+    if (conn) await conn.transport.closeSession(conn.sessionId).catch(() => undefined);
+    await this.transport.dispose?.();
+  }
+
+  /**
+   * O app pareado caiu: as sessões dele morreram junto e ninguém mais recebe `chat.event`. Para as respostas em
+   * andamento (não há quem as veja) e esquece a sessão, para a próxima ferramenta abrir uma nova no app que voltar.
+   */
+  appDesconectado(): void {
     this.conn = undefined;
     this.chat.dispose();
-    await this.transport.dispose?.();
   }
 
   /** Registra o destino dos eventos servidor→app (chamado pelo `main` no modo WS). */
@@ -153,8 +168,15 @@ export class McpBridge {
     return executeChatTool(name, args, this.portasDoChat(conn));
   }
 
-  /** Sessão única do bridge (idempotente); sem app pareado, o transporte lança erro com instrução clara. */
-  private async garantirConexao(): Promise<HostConnection> {
+  /** Sessão única do bridge (idempotente e serializada); sem app pareado, o transporte lança erro com instrução clara. */
+  private garantirConexao(): Promise<HostConnection> {
+    this.abrindo ??= this.abrirConexao().finally(() => {
+      this.abrindo = undefined;
+    });
+    return this.abrindo;
+  }
+
+  private async abrirConexao(): Promise<HostConnection> {
     const atual = this.conn;
     if (atual) {
       try {
@@ -163,6 +185,8 @@ export class McpBridge {
         return atual;
       } catch {
         this.conn = undefined;
+        // Se a sessão ainda existir (falha só de rede), fecha para não deixar fantasma; se sumiu, o erro é ignorado.
+        await atual.transport.closeSession(atual.sessionId).catch(() => undefined);
       }
     }
     this.conn = await HostConnection.connect(this.transport, this.connectOptions);

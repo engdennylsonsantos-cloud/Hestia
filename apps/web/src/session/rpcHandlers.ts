@@ -29,7 +29,12 @@ import { editor } from '../editor/controller.ts';
 import { sessions, type RpcHandler, type SessionService } from './host.ts';
 
 /** Parte do `ProjectStore` que a aplicação usa (permite um dublê nos testes). */
-export type ApplyStore = Pick<ProjectStore, 'version' | 'canUndo' | 'exec' | 'transaction' | 'undo'>;
+export type ApplyStore = Pick<ProjectStore, 'version' | 'canUndo' | 'exec' | 'transaction' | 'undo'> & {
+  /** Versão do conteúdo (o Salvar não a muda); o dublê dos testes pode omitir e cair em `version`. */
+  readonly contentVersion?: number;
+};
+
+const versaoDe = (store: ApplyStore): number => store.contentVersion ?? store.version;
 
 /** Portas do app; os testes trocam por dublês. */
 export interface RpcPorts {
@@ -131,7 +136,7 @@ function aplicar(
     return { ok: true, applied: 0, rev: atual, diff };
   }
   const store = portas.store;
-  const antes = store.version;
+  const antes = versaoDe(store);
   let aplicados = 0;
   try {
     store.transaction(rotulo, () => {
@@ -142,10 +147,10 @@ function aplicar(
     });
   } catch (erro) {
     // A transação já pode ter gravado patches antes de falhar: desfaz para manter "tudo ou nada".
-    if (store.version !== antes) store.undo();
+    if (versaoDe(store) !== antes) store.undo();
     throw new ActionError('internal', `falha ao aplicar o lote: ${mensagemDe(erro)}`, { rev: portas.rev() });
   }
-  lembrete.topo = store.version === antes ? lembrete.topo : { versao: store.version, dono: sessaoId };
+  lembrete.topo = versaoDe(store) === antes ? lembrete.topo : { versao: versaoDe(store), dono: sessaoId };
   portas.sessions.audit.record({
     sessionId: sessaoId,
     pluginId: portas.sessions.pluginOf(sessaoId),
@@ -167,7 +172,7 @@ function desfazer(
     return { ok: false, code: 'empty', message: 'não há nada para desfazer no projeto' };
   }
   const topo = lembrete.topo;
-  if (!topo || topo.dono !== sessaoId || topo.versao !== store.version) {
+  if (!topo || topo.dono !== sessaoId || topo.versao !== versaoDe(store)) {
     return {
       ok: false,
       code: 'undo_not_mine',

@@ -69,6 +69,7 @@ export class WsServer {
   private seq = 0;
   private readonly inbound: RpcInbound;
   private readonly pendentes = new Map<string, Pending>();
+  private aoDesconectar: (() => void) | undefined;
 
   constructor(options: WsServerOptions = {}) {
     // Valida bind/token já na construção (falha cedo, antes de abrir porta).
@@ -76,6 +77,11 @@ export class WsServer {
     this.options = options;
     this.inbound = new RpcInbound(options.rpcHandler);
     this.atualPort = options.port ?? WS_DEFAULT_PORT;
+  }
+
+  /** Chamado quando o app PAREADO se desconecta (queda, recarga, fechamento); as sessões dele morreram junto. */
+  setDisconnectHandler(handler: (() => void) | undefined): void {
+    this.aoDesconectar = handler;
   }
 
   /** Define (ou limpa) o handler dos pedidos app→bridge. Pode ser chamado antes do `start`. */
@@ -386,6 +392,13 @@ export class WsServer {
     if (conn.pairingTimer) clearTimeout(conn.pairingTimer);
     conn.gate.reset();
     this.rejeitarPendentes(`conexão com o app encerrada (${motivo})`);
+    if (conn.paired) {
+      try {
+        this.aoDesconectar?.();
+      } catch {
+        // O aviso é só limpeza do bridge; nunca derruba o servidor.
+      }
+    }
   }
 
   private rejeitarPendentes(motivo: string): void {

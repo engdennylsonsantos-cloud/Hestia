@@ -45,6 +45,8 @@ export class ProjectStore {
   version = 0;
   /** Versão do último salvamento, para o aviso de alterações não salvas. */
   savedVersion = 0;
+  /** Quantas subidas de `version` vieram de `markSaved` (avisam a UI, mas não mudam o projeto). */
+  private semMudanca = 0;
 
   /** Identidade do autor local aplicada às alterações gravadas por `exec` e `transaction`. */
   authorId = 'local';
@@ -100,7 +102,13 @@ export class ProjectStore {
     this.authorName = name ?? id;
   }
 
+  /** Como `version`, sem as subidas de `markSaved`: só muda quando o PROJETO muda (base da revisão otimista do agente). */
+  get contentVersion(): number {
+    return this.version - this.semMudanca;
+  }
+
   markSaved(): void {
+    this.semMudanca += 1;
     // Avisa os ouvintes primeiro (o `emit` sobe a versão) e só então grava a versão salva; ao contrário, o projeto salvo continuaria "sujo".
     this.emit();
     this.savedVersion = this.version;

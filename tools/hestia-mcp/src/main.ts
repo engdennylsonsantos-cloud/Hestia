@@ -27,6 +27,7 @@ try {
   if (transport instanceof WsTransport) {
     const servidor = transport.server;
     servidor.setRpcHandler((method, params) => bridge.handleRpc(method, params));
+    servidor.setDisconnectHandler(() => bridge.appDesconectado());
     bridge.setEventSink((name, data) => {
       servidor.sendEvent(name, data);
     });

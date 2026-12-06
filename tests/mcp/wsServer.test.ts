@@ -267,6 +267,26 @@ describe('servidor WS: RPC e framing', () => {
     expect(outra.status).toBe(101);
   });
 
+  it('avisa o bridge quando o app pareado se desconecta (e só então)', async () => {
+    const server = await servidor();
+    let avisos = 0;
+    server.setDisconnectHandler(() => {
+      avisos += 1;
+    });
+    const semPareamento = await Cliente.abrir(server.port);
+    clientes.push(semPareamento);
+    semPareamento.fechar();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(avisos).toBe(0);
+
+    const cliente = await Cliente.abrir(server.port);
+    clientes.push(cliente);
+    await cliente.parear();
+    cliente.fechar();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(avisos).toBe(1);
+  });
+
   it('recusa mensagem acima do teto com close 1009', async () => {
     const server = await servidor();
     const cliente = await Cliente.abrir(server.port);

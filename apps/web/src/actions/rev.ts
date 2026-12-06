@@ -8,10 +8,16 @@
 
 import { ActionError } from '@hestia/action-api';
 
-/** Fonte da revisão viva do host (`ProjectStore` satisfaz: tem `version`). */
+/**
+ * Fonte da revisão viva do host (`ProjectStore` satisfaz). `contentVersion` ignora o Salvar (que sobe `version` sem
+ * mudar o projeto); sem ela, cai em `version`.
+ */
 export interface RevisionSource {
   readonly version: number;
+  readonly contentVersion?: number;
 }
+
+const versaoDe = (source: RevisionSource): number => source.contentVersion ?? source.version;
 
 /** Extrai ids de um comando (ou de uma lista) sem depender do tipo fechado de `Command`. */
 function idDe(valor: unknown): string | null {
@@ -73,12 +79,12 @@ export class RevisionHost {
   private loteSet = new Set<string>();
 
   constructor(private readonly source: RevisionSource) {
-    this.maior = Number.isFinite(source.version) ? source.version : 0;
+    this.maior = Number.isFinite(versaoDe(source)) ? versaoDe(source) : 0;
   }
 
   /** Revisão corrente, nunca menor que um valor já observado (o contador do host é monotônico). */
   rev(): number {
-    const v = this.source.version;
+    const v = versaoDe(this.source);
     if (Number.isFinite(v) && v > this.maior) this.maior = v;
     return this.maior;
   }

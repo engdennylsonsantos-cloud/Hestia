@@ -96,6 +96,8 @@ export class RenderSessionBase {
   protected encerrando = false;
   /** Salvaguarda de abertura: o renderizador travado só é reiniciado uma vez por tentativa de preparo. */
   protected reinicioAutomaticoFeito = false;
+  /** Ponto de verificação (40 % do teto) do primeiro quadro; sempre cancelado ao sair de `preparing`. */
+  private timerVigia: unknown = null;
   protected reqSeq = 0;
   protected picksPendentes = new Map<string, (res: RenderPickResultMsg | null) => void>();
   protected esferasPendentes = new Map<string, (res: RenderMaterialPreviewResultMsg | null) => void>();
@@ -355,6 +357,7 @@ export class RenderSessionBase {
         this.notificar();
       },
       aoConcluir: (resultado) => {
+        this.cancelarVigia();
         this.backendInfo = {
           estado: 'pronta',
           protocolo: resultado.hello.protocolo,
@@ -386,6 +389,7 @@ export class RenderSessionBase {
         if (this.canal.temPendentes()) this.canal.aplicarPendentes();
       },
       aoFalhar: (erro) => {
+        this.cancelarVigia();
         this.etapa = null;
         this.backendInfo = { ...this.backendInfo, estado: 'falha' };
         this.definirFalha(falhaDe(erro, 'session'));
@@ -408,9 +412,11 @@ export class RenderSessionBase {
    * O usuário nunca espera além de `timeoutPreparoMs` por esta preparação.
    */
   private vigiarPrimeiroFrame(geracao: number): void {
+    this.cancelarVigia();
     if (this.reinicioAutomaticoFeito) return;
-    this.relogio.setTimeout(() => {
-        const aindaVale = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing' && !this.reinicioAutomaticoFeito;
+    this.timerVigia = this.relogio.setTimeout(() => {
+      this.timerVigia = null;
+      const aindaVale = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing' && !this.reinicioAutomaticoFeito;
       if (!aindaVale()) return;
       const backend = this.transporte.obter();
       const pingar = backend.pingar?.bind(backend);
@@ -425,6 +431,13 @@ export class RenderSessionBase {
         await this.iniciarPreparo(Math.max(this.timeoutPreparoMs - Math.round(this.timeoutPreparoMs * 0.4) - PING_VIGIA_MS, 1_000));
       })();
     }, Math.round(this.timeoutPreparoMs * 0.4));
+  }
+
+  /** Cancela o ponto de verificação do primeiro quadro (1º quadro, falha, fechamento, reinício ou nova preparação). */
+  protected cancelarVigia(): void {
+    if (this.timerVigia === null) return;
+    this.relogio.clearTimeout(this.timerVigia);
+    this.timerVigia = null;
   }
 
   private novoSinalPrimeiroFrame(): { promessa: Promise<void>; resolver: () => void } {
@@ -515,6 +528,7 @@ export class RenderSessionBase {
   // ── encerramento ─────────────────────────────────────────────────────────
 
   protected async desligarBackend(): Promise<void> {
+    this.cancelarVigia();
     this.backendInfo = { estado: 'ausente', protocolo: null, contrato: null, previa: null };
     this.etapa = null;
     this.primeiraFrame?.resolver();
@@ -528,6 +542,7 @@ export class RenderSessionBase {
   }
 
   protected limparTimers(): void {
+    this.cancelarVigia();
     this.pausas.limpar();
     this.envioCamera.limpar();
   }

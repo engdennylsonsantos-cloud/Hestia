@@ -15,13 +15,16 @@ import { arcoDoTelhado, ladosComSimbolo } from './roofsArco.ts';
 import { aplicarCorte, telhadoOriginal } from './roofsCorte.ts';
 import { gripsDoTelhado } from './roofsArcoEdge.ts';
 import { corDaAresta, emPrancha, tomDaAgua } from './roofsAgua.ts';
-import { empenasDoTelhado } from './roofsEmpena.ts';
-import { evitarSobreposicao } from './roofsRotulos.ts';
+import { targetBwGeometry } from './extraAnnotations.ts';
+import { evitarSobreposicao, mmNoModelo } from './roofsRotulos.ts';
 import { projecaoDoTelhado } from './roofsProjecao.ts';
 import { espessurasDoTelhado } from './roofsTracos.ts';
-import type { Espessura, PapelRotulo, PlanTheme, StrokeOp } from './types.ts';
+import type { Espessura, LabelOp, PapelRotulo, PlanTheme, StrokeOp } from './types.ts';
 
 const empty = (): FloorOps => ({ fills: [], strokes: [], labels: [] });
+
+/** Diâmetro em mm de papel do alvo P&B NBR 6492 da cota da cumeeira. */
+const RIDGE_TARGET_MM = 2.8;
 
 /** Afastamento (m) para testar de que lado de uma divisa está cada água. */
 const SIDE = 1e-5;
@@ -145,9 +148,8 @@ export function highestRidge(r: ResolvedRoof): { at: Vec2; z: number; a: Vec2; b
 }
 
 /**
- * Empena (aresta sem inclinação, kind 'gable'): traço cheio e mais escuro que as arestas internas. O símbolo de perfil
- * (triângulo) é desenhado uma vez por aresta do contorno (`gableSymbolOps`), e não por trecho que o motor parte nas
- * águas.
+ * Empena (aresta sem inclinação, kind 'gable'): traço cheio e mais escuro que as arestas internas, sem triângulo na
+ * vista pronta (os triângulos "define inclinação" aparecem apenas com o telhado selecionado).
  */
 function gableLineOps(a: Vec2, b: Vec2, theme: PlanTheme, espessura: Espessura): StrokeOp[] {
   return [{ pts: [a, b], closed: false, ...espessura, color: theme.ink, alpha: 1 }];
@@ -279,12 +281,13 @@ export interface RoofOpsOptions {
  * planta de cobertura), para a grade da planta não competir com o tom. Fora do grosseiro: o contorno do beiral segue o
  * intervalo de vista (`beiralOps`): tracejado de projeção na cor da aresta acima do corte, cheio no corte; cumeeira,
  * espigão e rincão como arestas finas (rincão tracejado); empena em traço cheio mais escuro; por água, seta de caimento
- * (da subida para a descida) com o percentual. Não há rosa na planta pronta (a pegada rosa é só do modo de edição). A cumeeira mais alta leva a cota absoluta ("▲ +5,70") afastada da linha, com etiquetas ligadas ou na planta de
+ * (da subida para a descida) com o percentual. Não há rosa na planta pronta (a pegada rosa é só do modo de edição). A cumeeira mais alta leva alvo P&B NBR 6492 sobre a linha e a cota absoluta ("+5,70") ao lado, com etiquetas ligadas ou na planta de
  * cobertura; com etiquetas ligadas, código e área real no centroide da água maior. Os rótulos são posicionados sem
  * sobreposição (`evitarSobreposicao`).
  */
 export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dark: boolean, detail: DetailLevel, v: Viewport, opts: RoofOpsOptions = {}, scale = 100): FloorOps {
   const out = empty();
+  const cotasCumeeira: Array<{ at: Vec2; rAlvo: number; label: LabelOp }> = [];
   const fillBase = dark ? theme.bg : '#ffffff';
   const coarse = detail === 'coarse';
   const fine = detail === 'fine';
@@ -306,7 +309,6 @@ export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dar
     const hatch = cp.padrao ? { ...cp.padrao, alpha: 0.26, ...(fine ? {} : { zoomMin: 40 }) } : undefined;
     const aresta = emPrancha(paint) ? theme.ink : corDaAresta(base);
     for (const pl of r.planes) out.fills.push({ polygons: pl.polygon, color: emPrancha(paint) ? base : tomDaAgua(base, pl.up, pl.percent, sunAzimuth), alpha, hatch });
-    const model = p.elements[r.roofId];
     const cls = opts.classes?.get(r.roofId);
     const foot = roofFootprint(r);
     if (!coarse) {
@@ -326,10 +328,6 @@ export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dar
         const dash: [number, number] | undefined = ln.kind === 'valley' ? [6, 3] : undefined;
         out.strokes.push({ pts: [ln.a, ln.b], closed: false, ...esp.projecao, color: aresta, alpha: 1, ...(dash ? { dash } : {}) });
       }
-      // Símbolo de perfil da empena: só nos trechos sobreviventes após a união/corte.
-      if (isRoof(model)) {
-        out.strokes.push(...empenasDoTelhado(r, model, foot, theme, esp.empena, scale));
-      }
       for (const [k, pl] of r.planes.entries()) {
         const at = labelPoint(pl.polygon);
         if (!at || !arco.comSinal(k) || pl.percent === 0) continue; // telhado plano: sem seta nem "0,0 %"
@@ -342,11 +340,20 @@ export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dar
     }
     if (planMode || p.settings.showTags) {
       const rd = highestRidge(r);
-      // Cota afastada da linha da cumeeira, deslocada na normal: não encosta no traço nem no rótulo da área.
+      // Alvo P&B NBR 6492 exatamente sobre a cumeeira e cota ao lado (com chamada se o texto precisar ser afastado).
       if (rd) {
+        const rAlvo = mmNoModelo(RIDGE_TARGET_MM / 2, scale);
+        const alvo = targetBwGeometry(rd.at, rAlvo);
+        const ext = rAlvo * 1.35;
+        for (const q of alvo.quadrants) out.fills.push({ polygons: [[q]], color: theme.ink, alpha: 1, simbolo: true });
+        out.strokes.push({ pts: alvo.circle, closed: true, ...esp.projecao, color: theme.ink, alpha: 1, role: 'cota-cumeeira' });
+        out.strokes.push({ pts: [{ x: rd.at.x - ext, y: rd.at.y }, { x: rd.at.x + ext, y: rd.at.y }], closed: false, ...esp.projecao, color: theme.ink, alpha: 1, role: 'cota-cumeeira' });
+        out.strokes.push({ pts: [{ x: rd.at.x, y: rd.at.y - ext }, { x: rd.at.x, y: rd.at.y + ext }], closed: false, ...esp.projecao, color: theme.ink, alpha: 1, role: 'cota-cumeeira' });
         const n = perp(norm(sub(rd.b, rd.a)));
         const lado = Math.abs(n.y) > 1e-9 ? (n.y >= 0 ? n : { x: -n.x, y: -n.y }) : n.x >= 0 ? n : { x: -n.x, y: -n.y };
-        out.labels.push({ at: rd.at, text: `▲ ${fmtElevation(unitsOf(p), rd.z)}`, papel: { escala: scale, fontMm: SURFACE_TEXT_MM, desvio: { mm: 3.0, ux: lado.x, uy: -lado.y } } });
+        const label: LabelOp = { at: rd.at, text: fmtElevation(unitsOf(p), rd.z), papel: { escala: scale, fontMm: SURFACE_TEXT_MM, desvio: { mm: 3.0, ux: lado.x, uy: -lado.y } } };
+        out.labels.push(label);
+        cotasCumeeira.push({ at: rd.at, rAlvo, label });
       }
     }
     if (p.settings.showTags) {
@@ -360,6 +367,19 @@ export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dar
     }
   }
   evitarSobreposicao(out.labels);
+  for (const { at, rAlvo, label } of cotasCumeeira) {
+    const d = label.papel?.desvio;
+    if (!d || d.mm <= 3.5) continue;
+    const fim = {
+      x: at.x + (d.ux ?? 0) * mmNoModelo(d.mm, scale),
+      y: at.y - (d.uy ?? 0) * mmNoModelo(d.mm, scale),
+    };
+    const vChamada = sub(fim, at);
+    const L = Math.hypot(vChamada.x, vChamada.y);
+    if (L <= rAlvo + 1e-6) continue;
+    const inicio = { x: at.x + (vChamada.x / L) * rAlvo, y: at.y + (vChamada.y / L) * rAlvo };
+    out.strokes.push({ pts: [inicio, fim], closed: false, ...esp.projecao, color: theme.ink, alpha: 0.75, role: 'cota-cumeeira-chamada' });
+  }
   return out;
 }
 

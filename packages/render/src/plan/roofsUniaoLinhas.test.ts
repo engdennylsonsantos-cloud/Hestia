@@ -9,7 +9,6 @@ import {
   dot,
   mid,
   norm,
-  pointInMulti,
   sub,
   type Vec2,
 } from '@hestia/geom';
@@ -17,7 +16,7 @@ import { resolveRoofs, type RoofLine } from '@hestia/engine';
 import { ProjectStore, createEmptyProject, makeRoof, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { labelPoint } from './floors.ts';
-import { roofFills, roofFootprint, roofOps } from './roofs.ts';
+import { highestRidge, roofFills, roofOps } from './roofs.ts';
 import { LIGHT, type StrokeOp } from './types.ts';
 import { resolverZoom } from './zoomOps.ts';
 
@@ -139,7 +138,7 @@ describe('linhas, empenas e setas de inclinação na planta com telhados unidos 
     expect(sec.lines.some((l) => l.kind === 'gable' && Math.abs((l.a.x + l.b.x) / 2 - 5.907) < 0.05)).toBe(false);
   });
 
-  it('projeção da cobertura: todas as arestas internas aparecem e não há triângulo de empena solto', () => {
+  it('projeção da cobertura: todas as arestas internas aparecem e sem triângulos nos oitões', () => {
     const proj = loadBugProject();
     const roofs = resolveRoofs(proj, 'lv_0');
     const out = resolverZoom(
@@ -156,18 +155,10 @@ describe('linhas, empenas e setas de inclinação na planta com telhados unidos 
       expect(out.strokes.some((s) => sameSegment(s, ln.a, ln.b)), `${ln.kind} ausente`).toBe(true);
     }
 
-    const tris = gableTriangles(out.strokes);
-    expect(tris).toHaveLength(2);
-    expect(tris.some((t) => Math.abs(t.pts[0]!.x - 5.907) < 0.2)).toBe(false);
-
-    const combinedFoot = [...roofFootprint(roofs[0]!), ...roofFootprint(roofs[1]!)];
-    for (const t of tris) {
-      const tip = t.pts[1]!;
-      expect(pointInMulti(tip, combinedFoot)).toBe(true);
-    }
+    expect(gableTriangles(out.strokes)).toHaveLength(0);
   });
 
-  it('planta de cobertura: todas as 5 águas têm seta de inclinação no sentido certo, 5 percentuais, 2 cotas e 2 empenas', () => {
+  it('planta de cobertura: 5 setas no sentido certo, 5 percentuais, 2 cotas NBR 6492 sobre as cumeeiras e sem triângulos nos oitões', () => {
     const proj = loadBugProject();
     const roofs = resolveRoofs(proj, 'lv_0');
     const out = resolverZoom(roofOps(roofs, proj, LIGHT, false, 'medium', VIEW, { planMode: true }), VIEW.zoom);
@@ -194,17 +185,26 @@ describe('linhas, empenas e setas de inclinação na planta com telhados unidos 
     expect(pcts.filter((t) => t === '80 %')).toHaveLength(3);
     expect(pcts.filter((t) => t === '30 %')).toHaveLength(2);
 
-    const ridges = out.labels.filter((l) => l.text.startsWith('▲')).map((l) => l.text);
+    const ridges = out.labels.filter((l) => l.text.startsWith('+')).map((l) => l.text);
     expect(ridges).toHaveLength(2);
-    expect(ridges).toContain('▲ +5,77');
-    expect(ridges).toContain('▲ +3,43');
+    expect(ridges).toContain('+5,77');
+    expect(ridges).toContain('+3,43');
+    expect(out.labels.some((l) => l.text.includes('▲'))).toBe(false);
 
-    const tris = gableTriangles(out.strokes);
-    expect(tris).toHaveLength(2);
-    expect(tris.some((t) => Math.abs(t.pts[0]!.x - 5.907) < 0.2)).toBe(false);
+    // Alvos P&B NBR 6492 centrados exatamente no ponto médio das duas cumeeiras (círculo + 2 traços de cruzeta por alvo).
+    const alvos = out.strokes.filter((s) => s.role === 'cota-cumeeira');
+    expect(alvos).toHaveLength(6);
+    expect(out.fills.filter((f) => f.simbolo === true)).toHaveLength(4);
+    for (const r of roofs) {
+      const rd = highestRidge(r)!;
+      const circ = alvos.find((s) => s.closed && dist(s.pts.reduce((a, q) => ({ x: a.x + q.x / s.pts.length, y: a.y + q.y / s.pts.length }), P(0, 0)), rd.at) < 1e-6);
+      expect(circ, `alvo ausente em (${rd.at.x.toFixed(2)}, ${rd.at.y.toFixed(2)})`).toBeDefined();
+    }
+
+    expect(gableTriangles(out.strokes)).toHaveLength(0);
   });
 
-  it('empena parcialmente cortada pela união: triângulos só nos trechos sobreviventes, nunca sobre o trecho cortado', () => {
+  it('empena parcialmente cortada pela união: só os trechos sobreviventes da linha de empena permanecem, sem triângulo', () => {
     const s = new ProjectStore(createEmptyProject());
     // Telhado principal: beiral baixo (2,80 m), empena na borda inferior (y = 0, x = 0..10).
     s.exec({
@@ -240,13 +240,17 @@ describe('linhas, empenas e setas de inclinação na planta com telhados unidos 
     });
     const proj = s.project;
     const roofs = resolveRoofs(proj, 'lv_0');
+    const gables = roofs[0]!.lines.filter((l) => l.kind === 'gable');
+    // Sobram dois trechos da empena inferior: [0, 3] e [7, 10], nenhum sobre [3, 7].
+    expect(gables).toHaveLength(2);
+    const spans = gables.map((g) => [Math.min(g.a.x, g.b.x), Math.max(g.a.x, g.b.x)] as const).sort((a, b) => a[0] - b[0]);
+    expect(spans[0]![0]).toBeCloseTo(0, 4);
+    expect(spans[0]![1]).toBeCloseTo(3, 4);
+    expect(spans[1]![0]).toBeCloseTo(7, 4);
+    expect(spans[1]![1]).toBeCloseTo(10, 4);
+
     const out = resolverZoom(roofOps([roofs[0]!], proj, LIGHT, false, 'medium', VIEW, { planMode: true }), VIEW.zoom);
-    const tris = gableTriangles(out.strokes);
-    // Sobram dois trechos da empena inferior: [0, 3] (meio em x = 1,5) e [7, 10] (meio em x = 8,5).
-    expect(tris).toHaveLength(2);
-    const xs = tris.map((t) => (t.pts[0]!.x + t.pts[2]!.x) / 2).sort((a, b) => a - b);
-    expect(xs[0]).toBeCloseTo(1.5, 2);
-    expect(xs[1]).toBeCloseTo(8.5, 2);
+    expect(gableTriangles(out.strokes)).toHaveLength(0);
   });
 
   it('telhado com arco unido a outro telhado: águas retas com beiral cortado no meio mantêm seta; facetas do arco continuam suprimidas', () => {

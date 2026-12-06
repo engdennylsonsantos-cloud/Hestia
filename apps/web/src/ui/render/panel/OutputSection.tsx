@@ -53,8 +53,6 @@ export interface OutputSectionProps {
   capture: RenderQualityPreset;
   capabilities: RenderPanelCapabilities;
   advanced: boolean;
-  /** Remoção de ruído com IA (`G-ia-denoise`): campo de projeto (`undefined` = ligado quando instalado). */
-  aiDenoise?: boolean;
   /** `true` quando Intel OIDN está instalado (`G-ia-denoise`). */
   aiDenoiseInstalled?: boolean;
   /** Abre `Configurações › Componentes opcionais` quando o OIDN ainda não está instalado. */
@@ -82,10 +80,9 @@ const resolutionChoices = (): Array<Choice<string>> => [
 ];
 
 export const OutputSection = memo(function OutputSection(props: OutputSectionProps): ReactElement {
-  const { output, capture, capabilities, advanced, aiDenoise, aiDenoiseInstalled, onOpenOptionalComponents, onOpenBlenderRender, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
+  const { output, capture, capabilities, advanced, aiDenoiseInstalled, onOpenOptionalComponents, onOpenBlenderRender, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
   const { t: tr } = useT();
   const aiInstalled = Boolean(aiDenoiseInstalled);
-  const aiChecked = aiInstalled && (aiDenoise ?? true);
   const [formatsError, setFormatsError] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
   const limits = capabilities.limits;
@@ -259,17 +256,6 @@ export const OutputSection = memo(function OutputSection(props: OutputSectionPro
           onCommit({ output: { dir: dir === '' ? undefined : dir } }, 'render.undo.dir');
         }}
         onReset={onResetField ? () => onResetField({ output: { dir: undefined } }, 'render.undo.resetDir') : undefined}
-      />
-      <ToggleField
-        id="rp-ai-denoise"
-        label={tr('render.quality.aiDenoise.label')}
-        scope="project"
-        checked={aiChecked}
-        hint={tr('render.quality.aiDenoise.hint')}
-        disabled={disabled || !aiInstalled}
-        disabledReason={disabledReason ?? (!aiInstalled ? tr('render.quality.aiDenoise.notInstalled') : undefined)}
-        onCommit={(enabled) => onCommit({ quality: { aiDenoise: enabled } }, 'render.undo.aiDenoise')}
-        onReset={onResetField ? () => onResetField({ quality: { aiDenoise: true } }, 'render.undo.aiDenoise') : undefined}
       />
       {!aiInstalled && onOpenOptionalComponents ? (
         <div className="rp-action-row">

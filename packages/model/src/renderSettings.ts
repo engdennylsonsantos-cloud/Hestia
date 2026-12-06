@@ -211,7 +211,7 @@ export interface RenderQualitySettings {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4 e hash antigo preservado. */
   sharpness?: RenderSharpnessSettings;
-  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  /** Remoção de ruído com IA (`G-ia-denoise`): sempre ligada na captura final; `false` é ignorado. */
   aiDenoise?: boolean;
   /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
   machineLevel?: 'auto' | 'basico' | 'medio' | 'alto' | 'referencia';
@@ -232,7 +232,7 @@ export interface ProjectRenderQuality {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4. */
   sharpness?: RenderSharpnessSettings;
-  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  /** Remoção de ruído com IA (`G-ia-denoise`): sempre ligada na captura final; `false` é ignorado. */
   aiDenoise?: boolean;
 }
 
@@ -719,7 +719,7 @@ export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
   lensFlare: 0.15,
   chromaticAberration: 0.12,
 };
-export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, level: 'good', alpha: true };
+export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 128, level: 'high', alpha: true };
 
 /** Níveis da imagem final em ordem crescente: amostras por pixel e tempo-base em Full HD (RX 580, estimativa). */
 export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel, 'custom'>; samples: number; baseSeconds: number }> = [
@@ -729,7 +729,9 @@ export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel
   { id: 'max', samples: 256, baseSeconds: 75 },
 ];
 /** Nível padrão da captura final. */
-export const RENDER_DEFAULT_OUTPUT_LEVEL: RenderOutputLevel = 'good';
+export const RENDER_DEFAULT_OUTPUT_LEVEL: RenderOutputLevel = 'high';
+/** Antigo padrão de amostras (anterior aos níveis): sem nível salvo, vira o novo padrão (Alta). */
+export const RENDER_LEGACY_DEFAULT_SAMPLES = 64;
 
 /** Amostras de um nível; `custom` não tem valor próprio (`null`). */
 export function renderLevelSamples(level: RenderOutputLevel): number | null {
@@ -1210,11 +1212,12 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
       };
     }
   }
-  // G-ia-denoise: campo booleano aditivo; ausente = ligado quando instalado e hash antigo preservado.
+  // G-ia-denoise (0.2.8): a remoção de ruído da imagem final é SEMPRE ligada. `false` de projeto antigo é
+  // ignorado em silêncio (o campo some); ausente/`true` = ligada e hash antigo preservado.
   delete out.aiDenoise;
   if (s.aiDenoise !== undefined) {
-    if (typeof s.aiDenoise === 'boolean') out.aiDenoise = s.aiDenoise;
-    else markInvalid(ctx, `${path}.aiDenoise`);
+    if (s.aiDenoise === true) out.aiDenoise = true;
+    else if (s.aiDenoise !== false) markInvalid(ctx, `${path}.aiDenoise`);
   }
   return out;
 }
@@ -1436,15 +1439,17 @@ function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): Render
 }
 
 /**
- * Amostras da captura na leitura (0.2.8): ausente = padrão (64); inteiro de 0 a 1024 passa; inteiro
- * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024 (o antigo padrão 64 já é o nível
- * "Boa"); qualquer outra coisa é inválida (aviso + padrão).
+ * Amostras da captura na leitura (0.2.8): ausente = padrão (128, Alta); inteiro de 0 a 1024 passa; inteiro
+ * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024 (o antigo padrão 64 sem `level` salvo
+ * vira o novo padrão, 128/Alta; com `level` salvo é respeitado); qualquer outra coisa é inválida (aviso + padrão).
  */
-function normalizeSamples(raw: unknown, path: string, ctx: NormalizeCtx): number {
+function normalizeSamples(raw: unknown, level: unknown, path: string, ctx: NormalizeCtx): number {
   const padrao = DEFAULT_RENDER_OUTPUT.samples;
   if (raw === undefined) return padrao;
   if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= RENDER_MAX_STILL_SAMPLES) {
     if (raw > RENDER_MAX_OUTPUT_SAMPLES) return RENDER_MAX_OUTPUT_SAMPLES;
+    const nivelSalvo = typeof level === 'string' && (level === 'custom' || RENDER_OUTPUT_LEVELS.some((l) => l.id === level));
+    if (raw === RENDER_LEGACY_DEFAULT_SAMPLES && !nivelSalvo) return padrao;
     return raw;
   }
   markInvalid(ctx, path);
@@ -1458,7 +1463,7 @@ function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderO
     width: pixelOf(s.width, 1920, `${path}.width`, ctx),
     height: pixelOf(s.height, 1080, `${path}.height`, ctx),
     formats: normalizeFormats(s.formats, path, ctx),
-    samples: normalizeSamples(s.samples, `${path}.samples`, ctx),
+    samples: normalizeSamples(s.samples, s.level, `${path}.samples`, ctx),
     alpha: boolOf(s.alpha, true, `${path}.alpha`, ctx),
   };
   // Nível coerente com as amostras já normalizadas (o valor lido de `level` só serve de marca "explícito").
@@ -2064,10 +2069,8 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   ) {
     settings.quality.sharpness = { enabled: sharpness.enabled, strength: sharpness.strength };
   }
-  // Aditivo (`G-ia-denoise`): só entra no fio quando `false` explícito; `undefined`/`true` preserva hash antigo.
-  if (render.quality.aiDenoise === false) {
-    settings.quality.aiDenoise = false;
-  }
+  // `G-ia-denoise` (0.2.8): a redução de ruído é sempre ligada; o fio nunca leva `aiDenoise: false`
+  // (ausente = ligada, e o hash antigo não muda).
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {
     settings.lens = {

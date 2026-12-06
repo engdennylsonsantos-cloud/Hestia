@@ -136,21 +136,21 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     ...over,
   });
 
-  it('FP-17: remoção de ruído com IA vive na Saída; Camadas/JPEG mortos saíram', () => {
+  it('0.2.8: remoção de ruído sempre ligada (sem toggle); Camadas/JPEG mortos saíram', () => {
     const markup = renderToStaticMarkup(
       createElement(OutputSection, {
         output: { ...DEFAULT_RENDER_OUTPUT },
         capture: 'capture',
         capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
         advanced: true,
-        aiDenoise: true,
         aiDenoiseInstalled: true,
         onOpenOptionalComponents: vi.fn(),
         onCommit: vi.fn(),
       }),
     );
-    expect(markup).toContain('id="rp-ai-denoise"');
-    expect(markup).toMatch(/id="rp-ai-denoise"[^>]*checked/);
+    // 0.2.8: a remoção de ruído é sempre ligada — sem controle na Saída.
+    expect(markup).not.toContain('rp-ai-denoise"');
+    expect(markup).not.toContain('data-field="rp-ai-denoise"');
     expect(markup).not.toContain('data-field="rp-layers"');
     expect(markup).not.toContain('data-field="rp-jpeg"');
   });
@@ -171,7 +171,7 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     expect(markup).toContain('EXR — F4');
     expect(markup).toContain('PNG');
     // O default do schema (`png` + `exr`) não liga EXR na F1.
-    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
+    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 128 amostras · 2,1 MP');
     expect(markup).not.toContain('PNG + EXR');
   });
 

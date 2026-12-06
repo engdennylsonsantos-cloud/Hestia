@@ -121,6 +121,7 @@ fn run_one_capture(
             }
         },
         run_final_oidn: true,
+        base: None,
     };
     let res = graph
         .run_tiled_capture(snapshot, camera, settings, &mut opts)

@@ -199,6 +199,16 @@ pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) 
     clouds || exposure || temporal_warmup > 0
 }
 
+/// `ToneParams` do tonemap da captura: EV congelado quando a exposição é automática, senão o EV dos settings.
+/// O tonemap final e o tonemap rápido dos blocos ao vivo usam a MESMA função (exposição e cor idênticas).
+fn capture_tone_params(settings: &RenderSettings, frozen_ev: Option<f32>) -> ToneParams {
+    let auto_exposure = settings.atmosphere.exposure.effective_mode().is_auto();
+    match frozen_ev {
+        Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
+        _ => ToneParams::from_settings(settings),
+    }
+}
+
 /// Limite de EV-alvo do frame: interpola do teto noturno ao diurno e, no modo interior, aplica o
 /// teto menor da ficha W52 (`EXPOSURE_INTERIOR_EV_LIMIT`).
 fn exposure_ev_limit_for(mode: render_core::settings::ExposureMode, daylight: f32) -> f32 {
@@ -2118,6 +2128,7 @@ impl FrameGraph {
                 deadline_at: None,
                 on_progress: &mut progress,
                 run_final_oidn: true,
+                base: None,
             };
             let res = self.run_tiled_capture(scene, camera, settings, &mut opts)?;
             Ok(res.frame)
@@ -5169,12 +5180,7 @@ impl FrameGraph {
             }
         }
 
-        let exposure_mode = settings.atmosphere.exposure.effective_mode();
-        let auto_exposure = exposure_mode.is_auto();
-        let tone = match frozen_ev {
-            Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
-            _ => ToneParams::from_settings(settings),
-        };
+        let tone = capture_tone_params(settings, frozen_ev);
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
@@ -5468,9 +5474,27 @@ impl FrameGraph {
         let coarse_frame = coarse_res?;
 
         let frozen_ev = initial_ev.or_else(|| coarse_frame.stats.exposure_ev.map(|ev| ev as f32));
-        let effective_ev = frozen_ev.unwrap_or(settings.atmosphere.exposure.ev as f32);
         let awb_bytes = if self.awb_has_result { self.read_awb_bytes().ok() } else { None };
-        let mut live_canvas = crate::captura_blocos::upscale_rgba8_bilinear(&coarse_frame.pixels, coarse_w, coarse_h, preview_w, preview_h);
+        // Blocos ao vivo com a mesma exposição, AWB, curva e estilo do tonemap final (o EV MAIOR escurece).
+        let live_tone = crate::captura_blocos::LiveTone::from_tone(
+            &capture_tone_params(settings, frozen_ev),
+            settings.effective_photo().color_look,
+            awb_bytes.as_ref(),
+        );
+        // Fundo do canvas ao vivo: a prévia congelada (o que o usuário já via) quando a proporção bate com a imagem;
+        // senão, o quadro granulado da Pass 0 suavizado (nunca o ruído cru, que mostra pontos roxos/brancos).
+        let mut live_canvas = match opts.base.filter(|b| {
+            b.width > 0
+                && b.height > 0
+                && b.pixels.len() == (b.width as usize) * (b.height as usize) * 4
+                && ((b.width as f64 / b.height as f64) / (target_w as f64 / target_h as f64) - 1.0).abs() < 0.02
+        }) {
+            Some(base) => crate::captura_blocos::upscale_rgba8_bilinear(&base.pixels, base.width, base.height, preview_w, preview_h),
+            None => {
+                let suave = crate::captura_blocos::suavizar_quadro_granulado(&coarse_frame.pixels, coarse_w, coarse_h, 3);
+                crate::captura_blocos::upscale_rgba8_bilinear(&suave, coarse_w, coarse_h, preview_w, preview_h)
+            }
+        };
         if let Some(live) = opts.live {
             live.store(crate::job::LiveFrame {
                 width: preview_w,
@@ -5680,12 +5704,8 @@ impl FrameGraph {
                             if let Some(sess) = session.as_mut() {
                                 let _ = sess.denoise_hdr(&mut task.buffers);
                             }
-                            let rgba8 = crate::captura_blocos::preview_tonemap_tile_rgba8(
-                                &task.buffers.color_rgb,
-                                task.buffers.width,
-                                task.buffers.height,
-                                effective_ev,
-                            );
+                            let rgba8 =
+                                crate::captura_blocos::preview_tonemap_tile_rgba8(&task.buffers.color_rgb, task.buffers.width, task.buffers.height, &live_tone);
                             let _ = done_tx.send(crate::captura_blocos::DenoisedTilePreview { tile: task.tile, rgba8 });
                         }
                     }))

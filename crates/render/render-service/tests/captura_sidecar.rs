@@ -321,7 +321,17 @@ struct CenaSala {
 /// (`exportarCenaDeProjeto.diag.test.ts` grava `cena.json` e `settings.json`).
 fn cena_do_projeto(dir: &Path, ruido_ligado: bool) -> CenaSala {
     let cena: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("cena.json")).expect("cena.json")).expect("JSON da cena");
-    let snapshot: SceneSnapshot = serde_json::from_value(cena["snapshot"].clone()).expect("snapshot do projeto");
+    let mut snapshot_json = cena["snapshot"].clone();
+    // `HESTIA_DIAG_LUZ_ESCALA=<k>`: multiplica a intensidade das luminárias do projeto (0 = apaga) para comparar com/sem luz.
+    if let Some(k) = std::env::var("HESTIA_DIAG_LUZ_ESCALA").ok().and_then(|v| v.parse::<f64>().ok()) {
+        if let Some(luzes) = snapshot_json["lights"].as_array_mut() {
+            for luz in luzes {
+                let i = luz["intensity"].as_f64().unwrap_or(0.0);
+                luz["intensity"] = json!(i * k);
+            }
+        }
+    }
+    let snapshot: SceneSnapshot = serde_json::from_value(snapshot_json).expect("snapshot do projeto");
     let mut settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("settings.json")).expect("settings.json")).expect("JSON dos settings");
     if !ruido_ligado {
         settings["quality"]["aiDenoise"] = json!(false);
@@ -1057,6 +1067,171 @@ fn still_com_o_settings_hash_do_front_e_aceito_e_o_log_registra_o_job() {
     assert!(log.contains("job job_hash: rendering"), "log sem a fase de renderização:\n{log}");
     assert!(log.contains("job job_hash concluído em"), "log sem o fim do job:\n{log}");
     sidecar_encerra(sidecar, s);
+}
+
+/// Razões médias por canal (R/G, B/G) de pixels RGBA8: denuncia dominante de cor (magenta/roxo) sem depender do brilho.
+fn razoes_de_cor(rgba: &[u8]) -> (f64, f64) {
+    let (mut r, mut g, mut b) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for p in rgba.chunks_exact(4) {
+        r += f64::from(p[0]);
+        g += f64::from(p[1]);
+        b += f64::from(p[2]);
+    }
+    (r / g.max(1.0), b / g.max(1.0))
+}
+
+/// Granulado local: diferença média (0..255) entre a luminância de cada pixel e a média dos 4 vizinhos. Quadro liso
+/// (prévia, bloco limpo, quadro suavizado) fica abaixo de ~1; o quadro cru de poucas amostras passa de 4.
+fn granulado_local(rgba: &[u8], largura: usize, altura: usize) -> f64 {
+    let luma = |x: usize, y: usize| {
+        let i = (y * largura + x) * 4;
+        0.2126 * f64::from(rgba[i]) + 0.7152 * f64::from(rgba[i + 1]) + 0.0722 * f64::from(rgba[i + 2])
+    };
+    let mut soma = 0.0;
+    let mut n = 0.0;
+    for y in 1..altura - 1 {
+        for x in 1..largura - 1 {
+            let viz = (luma(x - 1, y) + luma(x + 1, y) + luma(x, y - 1) + luma(x, y + 1)) / 4.0;
+            soma += (luma(x, y) - viz).abs();
+            n += 1.0;
+        }
+    }
+    soma / n
+}
+
+/// Instantâneo do que o front mostra durante a captura (quadro de prévia publicado pelo job).
+struct QuadroAoVivo {
+    fracao: f64,
+    rgba: Vec<u8>,
+}
+
+/// Roda um still e guarda ~`quantos` quadros ao vivo espaçados pelo progresso de blocos, mais o PNG final.
+fn capturar_acompanhando_ao_vivo(nome: &str, sala: &CenaSala, largura: u32, altura: u32, amostras: u32, quantos: usize) -> (Vec<QuadroAoVivo>, CapturaFeita) {
+    let sidecar = Sidecar::iniciar_com(nome, &[], true);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, sala, &format!("s_{nome}"));
+    s.drenar(Duration::from_secs(2));
+    let job = format!("job_{nome}");
+    iniciar_still(&mut s, &job, sala, 1, largura, altura, amostras);
+    let mut fracao = 0.0_f64;
+    let mut rendering = false;
+    let mut proximo = 0.0_f64;
+    let mut quadros: Vec<QuadroAoVivo> = Vec::new();
+    let limite = Instant::now() + Duration::from_secs(900);
+    let terminal = loop {
+        assert!(Instant::now() < limite, "o job {job} não terminou em 900 s");
+        match s.ler() {
+            Some(Evento::Json(v)) if v["jobId"] == job.as_str() => {
+                if v["t"] == "render.job.progress" {
+                    rendering = v["phase"] == "rendering";
+                    if let (Some(d), Some(t)) = (v["done"].as_f64(), v["total"].as_f64()) {
+                        if t > 0.0 {
+                            fracao = d / t;
+                        }
+                    }
+                }
+                if v["t"] == "render.job.done" || v["t"] == "render.job.error" {
+                    break v;
+                }
+            }
+            Some(Evento::Previa) if rendering || fracao > 0.0 => {
+                if let Some(b) = s.ultima_previa.as_ref() {
+                    if fracao >= proximo && quadros.len() < quantos {
+                        quadros.push(QuadroAoVivo {
+                            fracao,
+                            rgba: b[32..].to_vec(),
+                        });
+                        proximo = fracao + 0.8 / quantos as f64;
+                    }
+                }
+            }
+            _ => {}
+        }
+    };
+    assert_eq!(terminal["t"], "render.job.done", "terminal: {terminal}");
+    let caminho = terminal["outputs"][0]["path"].as_str().expect("caminho do PNG").to_owned();
+    let bytes = std::fs::read(&caminho).expect("PNG gravado");
+    let _ = std::fs::remove_file(&caminho);
+    let imagem = render_raster::texture_cpu::decode_png_rgba8(&bytes).expect("PNG válido");
+    sidecar_encerra(sidecar, s);
+    (
+        quadros,
+        CapturaFeita {
+            done: terminal,
+            largura: imagem.width,
+            altura: imagem.height,
+            rgba: imagem.rgba,
+        },
+    )
+}
+
+/// Defeito do rc5: durante a captura o quadro mostrado ficava ESCURO (e com ruído roxo nas bordas ainda não
+/// prontas), enquanto a imagem final saía correta. Acompanha os quadros ao vivo do sidecar real e exige que
+/// exposição e cor sejam as da imagem final e que as áreas ainda não refinadas não mostrem ruído do caminho bruto.
+/// `HESTIA_DIAG_PROJETO=<dir>` usa o projeto real; `HESTIA_DIAG_AO_VIVO_PNG=<dir>` grava os quadros.
+#[test]
+fn captura_ao_vivo_tem_a_exposicao_e_a_cor_da_imagem_final() {
+    if !gpu_disponivel("captura ao vivo") {
+        return;
+    }
+    let sala = cena_sala(true);
+    let (largura, altura, amostras) = (
+        2560,
+        1440,
+        std::env::var("HESTIA_DIAG_AMOSTRAS").ok().and_then(|v| v.parse().ok()).unwrap_or(16),
+    );
+    let (quadros, final_) = capturar_acompanhando_ao_vivo("ao-vivo", &sala, largura, altura, amostras, 6);
+    let dir = std::env::var("HESTIA_DIAG_AO_VIVO_PNG").ok();
+    if let Some(dir) = &dir {
+        salvar_png(dir, "final.png", final_.largura, final_.altura, &final_.rgba);
+    }
+    let lum_final = luminancia_linear(&final_.rgba);
+    let (rg_final, bg_final) = razoes_de_cor(&final_.rgba);
+    eprintln!(
+        "[ao-vivo] final: lum={lum_final:.4} R/G={rg_final:.3} B/G={bg_final:.3} quadros={}",
+        quadros.len()
+    );
+    assert!(quadros.len() >= 3, "poucos quadros ao vivo ({})", quadros.len());
+    for (i, q) in quadros.iter().enumerate() {
+        let lum = luminancia_linear(&q.rgba);
+        let (rg, bg) = razoes_de_cor(&q.rgba);
+        let ruido = ruido_em_areas_planas(&CapturaFeita {
+            done: Value::Null,
+            largura: 1920,
+            altura: 1080,
+            rgba: q.rgba.clone(),
+        });
+        eprintln!(
+            "[ao-vivo] quadro {i} ({:.0} % dos blocos): lum={lum:.4} (x{:.2} do final) R/G={rg:.3} B/G={bg:.3} ruído plano={ruido:.2} granulado={:.2}",
+            q.fracao * 100.0,
+            lum / lum_final,
+            granulado_local(&q.rgba, 1920, 1080)
+        );
+        if let Some(dir) = &dir {
+            salvar_png(dir, &format!("ao-vivo-{i}.png"), 1920, 1080, &q.rgba);
+        }
+    }
+    for q in &quadros {
+        let lum = luminancia_linear(&q.rgba);
+        let (rg, bg) = razoes_de_cor(&q.rgba);
+        let granulado = granulado_local(&q.rgba, 1920, 1080);
+        assert!(
+            granulado < 2.5,
+            "quadro ao vivo a {:.0} % com granulado {granulado:.2} (ruído do caminho bruto na tela)",
+            q.fracao * 100.0
+        );
+        assert!(
+            (0.7..1.4).contains(&(lum / lum_final)),
+            "quadro ao vivo a {:.0} %: luminância x{:.2} da final",
+            q.fracao * 100.0,
+            lum / lum_final
+        );
+        assert!(
+            (rg / rg_final - 1.0).abs() < 0.15 && (bg / bg_final - 1.0).abs() < 0.15,
+            "dominante de cor a {:.0} %: R/G={rg:.3} B/G={bg:.3} (final {rg_final:.3}/{bg_final:.3})",
+            q.fracao * 100.0
+        );
+    }
 }
 
 /// Luminância linear média (Rec.709) de pixels RGBA8 sRGB.

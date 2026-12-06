@@ -375,6 +375,7 @@ fn main() {
         Some(CaptureHandoff {
             graph: Some(graph),
             seed: Some(seed),
+            base: None,
         }),
         None,
     );
@@ -400,7 +401,16 @@ fn main() {
     );
     let (w_4k, h_4k) = (3_840, 2_160);
     let warm_graph = renderer.take_graph();
-    let mut renderer_4k = GpuStillRenderer::new_with_handoff(clouds_pos_repouso, ev_pos_repouso, Some(CaptureHandoff { graph: warm_graph, seed: None }), None);
+    let mut renderer_4k = GpuStillRenderer::new_with_handoff(
+        clouds_pos_repouso,
+        ev_pos_repouso,
+        Some(CaptureHandoff {
+            graph: warm_graph,
+            seed: None,
+            base: None,
+        }),
+        None,
+    );
     let t_d2 = Instant::now();
     let mut first_sample_d2 = None;
     let mut on_sample_d2 = |tick: render_service::job::still::CaptureTick| {

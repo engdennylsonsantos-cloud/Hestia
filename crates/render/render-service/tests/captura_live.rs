@@ -71,6 +71,7 @@ fn quadro_ao_vivo_final_da_captura_em_blocos_sai_sem_granulado_com_oidn() {
         deadline_at: None,
         on_progress: &mut |_, _| {},
         run_final_oidn: false,
+        base: None,
     };
     let res = graph.run_tiled_capture(&snapshot, &camera, &settings, &mut opts).expect("captura");
     assert!(res.pending_oidn.is_some(), "com OIDN a Pass 2 fica pendente para a fase denoising");

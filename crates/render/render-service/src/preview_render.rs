@@ -38,6 +38,7 @@ use render_core::Camera as CoreCamera;
 use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
 use render_raster::GpuInfo;
 
+use crate::captura_blocos::QuadroBase;
 use crate::capture_warmup::Aquecimento;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
@@ -406,6 +407,8 @@ pub struct PreviewRenderer {
     aquecimento_armado: bool,
     /// `true` quando a abertura reutilizou um `FrameGraph` pré-compilado na subida do sidecar.
     warmup_hit: bool,
+    /// Último quadro lido da prévia (pixels RGBA8 como publicados); a captura o usa como fundo.
+    ultimo_quadro: Option<QuadroBase>,
 }
 
 impl PreviewRenderer {
@@ -437,7 +440,11 @@ impl PreviewRenderer {
                     && seed.samples > 0
             })
             .map(|(_, seed)| seed.clone());
-        Some(CaptureHandoff { graph: Some(graph), seed })
+        Some(CaptureHandoff {
+            graph: Some(graph),
+            seed,
+            base: self.ultimo_quadro.take(),
+        })
     }
 
     /// `true` enquanto a prévia tem o `FrameGraph` (a captura o empresta e devolve ao terminar).
@@ -516,6 +523,7 @@ impl PreviewRenderer {
             proxima_seq: 0,
             descartar_antes_seq: 0,
             idle_capture_seed: None,
+            ultimo_quadro: None,
             ultima_chave: None,
             ultima_pose: None,
             gate: PreviewGate::default(),
@@ -585,6 +593,7 @@ impl PreviewRenderer {
             proxima_seq: 0,
             descartar_antes_seq: 0,
             idle_capture_seed: None,
+            ultimo_quadro: None,
             ultima_chave: None,
             ultima_pose: None,
             gate: PreviewGate::default(),
@@ -831,8 +840,14 @@ impl PreviewRenderer {
                     // Sem pixels para publicar: o quadro já está na janela.
                     self.rendered = self.rendered.saturating_add(1);
                 } else {
-                    self.publish_ready(ready, input.timestamp_ns)?;
+                    self.publish_ready(&ready, input.timestamp_ns)?;
                 }
+                // Último quadro mostrado: vira o fundo da captura em blocos (as áreas ainda não refinadas mostram a prévia).
+                self.ultimo_quadro = Some(QuadroBase {
+                    width: ready.width,
+                    height: ready.height,
+                    pixels: ready.pixels,
+                });
                 pronto = Some(captured);
             } else {
                 // Descarta amostra antiga da fila sem publicar frame obsoleto após retomar movimento.
@@ -1139,7 +1154,7 @@ impl PreviewRenderer {
     /// Publica um quadro do anel já lido, na geometria em que ele foi renderizado. No `ws` o
     /// `payloadLen` carrega a escala (o app deduz o tamanho); no `shm` a geometria é fixa por
     /// sessão, então ela sempre coincide.
-    fn publish_ready(&mut self, ready: ReadbackFrame, timestamp_ns: u64) -> Result<(), String> {
+    fn publish_ready(&mut self, ready: &ReadbackFrame, timestamp_ns: u64) -> Result<(), String> {
         let geometry = Geometry::with_format(ready.width, ready.height, self.base.format, self.base.color_space).map_err(|error| error.detail().to_owned())?;
         let preview = PreviewFrame::new(geometry, &ready.pixels).map_err(|error| format!("frame {}×{}: {}", ready.width, ready.height, error.detail()))?;
         let _ = self.sink.publish(&preview, timestamp_ns);

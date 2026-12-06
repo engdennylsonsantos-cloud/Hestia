@@ -54,9 +54,20 @@ O render volta nesta versão, refeito para ficar fluido e estável.
 - **Aviso de conflito com paredes**, com a porta aberta e fechada.
 - **Pavimentos superiores.** O caixilho das portas e janelas volta a aparecer na planta dos pavimentos acima do térreo (#62).
 
+## Linhas de detalhe
+
+- **Família com tipos.** A linha de detalhe ganhou tipos, como as outras famílias: escolha no painel e na paleta, e "Editar tipo" abre a janela com prévia. Vêm prontos Fina, Média, Grossa, Oculta, Eixo, Projeção acima, Demolir, Limite de lote e Medida.
+- **Aparência por tipo.** Peso (que acompanha a escala), cor e padrão: contínua, tracejada, traço-ponto, pontilhada e oculta.
+- **Comprimento na linha.** O tipo pode mostrar o comprimento em cima da linha, girando junto e atualizando ao editar, com altura, fonte, unidade, casas, prefixo, sufixo e afastamento configuráveis. Funciona em arcos e sai na impressão e no PDF.
+
+## Criador de móveis
+
+- **Painel de medidas organizado.** Largura, altura e profundidade com as medidas prontas legíveis embaixo de cada campo.
+
 ## Telhados
 
 - **União de telhados limpa.** Telhados unidos com inclinações e alturas diferentes não deixam mais faixas aparecendo por baixo do telhado principal.
+- **Planta de cobertura completa.** Espigões, rincões e cumeeiras aparecem inteiros, cada água tem a sua seta de caimento, e a cota da cumeeira usa o símbolo de cota de nível. O triângulo solto nas empenas saiu da vista pronta.
 
 ## Agradecimentos
 

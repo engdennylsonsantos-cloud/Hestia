@@ -1,3 +1,5 @@
+import { NumField } from '../fields.tsx';
+import { ListaSuspensa } from '../kit/ListaSuspensa.tsx';
 import { memo, type ReactElement } from 'react';
 import {
   RENDER_VIDEO_EASINGS,
@@ -63,15 +65,12 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
         {selectedIdx < directKeyframes.length - 1 ? (
           <label className="rv-video-field">
             <span>{t('rv_video_duration_s')}</span>
-            <input
-              type="number"
+            <NumField
               min={RENDER_VIDEO_LIMITS.minDurationS}
               max={RENDER_VIDEO_LIMITS.maxDurationS}
-              step={0.5}
-              // units-ok: duracao de trecho em segundos para input type="number"
+              suffix="s"
               value={Number((directKeyframes[selectedIdx + 1]!.timeS - selectedKf.timeS).toFixed(2))}
-              onChange={(e) => {
-                const dur = Number(e.target.value);
+              onCommit={(dur) => {
                 if (Number.isFinite(dur) && dur >= 0.25) {
                   onCommitKeyframes(atualizarDuracaoTrecho(directKeyframes, selectedIdx, dur));
                 }
@@ -82,48 +81,44 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
 
         <label className="rv-video-field">
           <span>{t('rv_video_easing')}</span>
-          <select
+          <ListaSuspensa
+            ariaLabel={t('rv_video_easing')}
             value={selectedKf.easing ?? 'ease-in-out'}
-            onChange={(e) => {
-              const easing = e.target.value as RenderVideoEasing;
+            opcoes={RENDER_VIDEO_EASINGS.map((ease) => ({ valor: ease, rotulo: t(EASING_KEYS[ease]) }))}
+            onChange={(v) => {
+              const easing = v as RenderVideoEasing;
               onCommitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, easing } : k)));
             }}
-          >
-            {RENDER_VIDEO_EASINGS.map((ease) => (
-              <option key={ease} value={ease}>
-                {t(EASING_KEYS[ease])}
-              </option>
-            ))}
-          </select>
+          />
         </label>
 
         <label className="rv-video-field">
           <span>{t('rv_video_transition')}</span>
-          <select
+          <ListaSuspensa
+            ariaLabel={t('rv_video_transition')}
             value={selectedKf.transition ?? 'smooth'}
-            onChange={(e) => {
-              const transition = e.target.value as RenderVideoTransition;
+            opcoes={[
+              { valor: 'smooth', rotulo: t('rv_video_trans_smooth') },
+              { valor: 'cut', rotulo: t('rv_video_trans_cut') },
+              { valor: 'hold', rotulo: t('rv_video_trans_hold') },
+            ]}
+            onChange={(v) => {
+              const transition = v as RenderVideoTransition;
               onCommitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, transition } : k)));
             }}
-          >
-            <option value="smooth">{t('rv_video_trans_smooth')}</option>
-            <option value="cut">{t('rv_video_trans_cut')}</option>
-            <option value="hold">{t('rv_video_trans_hold')}</option>
-          </select>
+          />
         </label>
 
         {hourTrackEnabled ? (
           <label className="rv-video-field">
             <span>{t('rv_video_hour_label')}</span>
-            <input
-              type="number"
+            <NumField
               min={0}
               max={24}
-              step={0.25}
-              // units-ok: hora decimal do dia para input type="number"
+              suffix="h"
               value={Number((selectedKf.hour ?? horaAtual).toFixed(2))}
-              onChange={(e) => {
-                const h = Math.max(0, Math.min(24, Number(e.target.value) || 0));
+              onCommit={(v) => {
+                const h = Math.max(0, Math.min(24, v || 0));
                 onCommitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, hour: h } : k)));
               }}
             />
@@ -133,15 +128,14 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
         {dofTrackEnabled ? (
           <label className="rv-video-field">
             <span>{t('rv_video_focus_m')}</span>
-            <input
-              type="number"
+            <NumField
               min={0.1}
               max={1000}
-              step={0.5}
-              // units-ok: valor numerico de entrada de foco em metros para input type="number"
+              decimals={1}
+              suffix="m"
               value={Number((selectedKf.focusDistanceM ?? focoAtual).toFixed(1))}
-              onChange={(e) => {
-                const dist = Math.max(0.1, Math.min(1000, Number(e.target.value) || 1));
+              onCommit={(v) => {
+                const dist = Math.max(0.1, Math.min(1000, v || 1));
                 onCommitKeyframes(
                   directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, focusDistanceM: dist } : k)),
                 );

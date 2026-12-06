@@ -1,3 +1,5 @@
+import { NumField } from '../fields.tsx';
+import { ListaSuspensa } from '../kit/ListaSuspensa.tsx';
 import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_VIDEO,
@@ -67,57 +69,51 @@ export const VideoExportBar = memo(function VideoExportBar({
         </label>
         <label className="rv-video-field">
           <span>{t('rv_video_resolution')}</span>
-          <select
+          <ListaSuspensa
             id="rv-video-resolution"
+            ariaLabel={t('rv_video_resolution')}
             value={resValue}
-            onChange={(e) => {
-              const [w, h] = e.target.value.split('x').map(Number);
+            opcoes={RENDER_VIDEO_LIMITS.resolutions.map(([w, h]) => ({ valor: `${w}x${h}`, rotulo: `${w}×${h}` }))}
+            onChange={(v) => {
+              const [w, h] = v.split('x').map(Number);
               if (w && h) onChangeVideo({ ...video, width: w, height: h });
             }}
-          >
-            {RENDER_VIDEO_LIMITS.resolutions.map(([w, h]) => (
-              <option key={`${w}x${h}`} value={`${w}x${h}`}>
-                {w}×{h}
-              </option>
-            ))}
-          </select>
+          />
         </label>
         <label className="rv-video-field">
           <span>{t('rv_video_fps')}</span>
-          <select
+          <ListaSuspensa
             id="rv-video-fps"
-            value={video.fps}
-            onChange={(e) => onChangeVideo({ ...video, fps: Number(e.target.value) as RenderVideoFps })}
-          >
-            {RENDER_VIDEO_FPS.map((f) => (
-              <option key={f} value={f}>
-                {f} fps
-              </option>
-            ))}
-          </select>
+            ariaLabel={t('rv_video_fps')}
+            value={String(video.fps)}
+            opcoes={RENDER_VIDEO_FPS.map((f) => ({ valor: String(f), rotulo: `${f} fps` }))}
+            onChange={(v) => onChangeVideo({ ...video, fps: Number(v) as RenderVideoFps })}
+          />
         </label>
         <label className="rv-video-field">
           <span>{t('rv_video_quality')}</span>
-          <select
+          <ListaSuspensa
             id="rv-video-quality"
+            ariaLabel={t('rv_video_quality')}
             value={video.quality}
-            onChange={(e) => onChangeVideo({ ...video, quality: e.target.value as RenderVideoQuality })}
-          >
-            <option value="fast">{t('rv_video_quality_fast')}</option>
-            <option value="final">{t('rv_video_quality_final')}</option>
-          </select>
+            opcoes={[
+              { valor: 'fast', rotulo: t('rv_video_quality_fast') },
+              { valor: 'final', rotulo: t('rv_video_quality_final') },
+            ]}
+            onChange={(v) => onChangeVideo({ ...video, quality: v as RenderVideoQuality })}
+          />
         </label>
         {video.quality === 'final' ? (
           <label className="rv-video-field">
             <span>{t('rv_video_samples')}</span>
-            <input
-              type="number"
+            <NumField
               id="rv-video-samples"
               min={RENDER_VIDEO_LIMITS.minSamples}
               max={RENDER_VIDEO_LIMITS.maxSamples}
+              decimals={0}
               value={video.samplesPerFrame ?? DEFAULT_RENDER_VIDEO.samplesPerFrame ?? 16}
-              onChange={(e) => {
-                const n = Math.max(1, Math.min(256, Math.round(Number(e.target.value) || 16)));
+              onCommit={(v) => {
+                const n = Math.max(1, Math.min(256, Math.round(v || 16)));
                 onChangeVideo({ ...video, samplesPerFrame: n });
               }}
             />
@@ -125,19 +121,13 @@ export const VideoExportBar = memo(function VideoExportBar({
         ) : null}
         <label className="rv-video-field">
           <span>{t('rv_video_format')}</span>
-          <select
+          <ListaSuspensa
             id="rv-video-format"
+            ariaLabel={t('rv_video_format')}
             value={outputFormat}
-            onChange={(e) =>
-              onChangeVideo({ ...video, outputFormat: e.target.value as RenderVideoOutputFormat })
-            }
-          >
-            {RENDER_VIDEO_OUTPUT_FORMATS.map((fmt) => (
-              <option key={fmt} value={fmt}>
-                {t(fmt === 'png' ? 'rv_video_format_png' : 'rv_video_format_mp4')}
-              </option>
-            ))}
-          </select>
+            opcoes={RENDER_VIDEO_OUTPUT_FORMATS.map((fmt) => ({ valor: fmt, rotulo: t(fmt === 'png' ? 'rv_video_format_png' : 'rv_video_format_mp4') }))}
+            onChange={(v) => onChangeVideo({ ...video, outputFormat: v as RenderVideoOutputFormat })}
+          />
         </label>
 
         {totalFrames > 0 ? (

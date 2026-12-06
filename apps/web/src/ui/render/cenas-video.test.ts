@@ -6,7 +6,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_RENDER_VIDEO, type RenderSavedView } from '@hestia/model';
+import { DEFAULT_RENDER_VIDEO, RENDER_VIDEO_LIMITS, type RenderSavedView } from '@hestia/model';
 import { t, useI18n, type Dict } from '../../editor/i18n.ts';
 import type { Lang } from '../../editor/i18n/tipos.ts';
 import { CenasLista } from './CenasLista.tsx';
@@ -190,9 +190,10 @@ describe('G-video UI — CenasLista, VideoStrip e CaptureProgressBar', () => {
       }),
     );
     expect(completo).not.toContain('data-testid="video-ffmpeg-hint"');
-    expect(completo).toContain('1280×720');
+    // Listas próprias (ListaSuspensa): fechadas mostram só a opção escolhida; as demais abrem num portal ao clicar.
+    expect(completo).toContain('id="rv-video-resolution"');
     expect(completo).toContain('1920×1080');
-    expect(completo).toContain('3840×2160');
+    expect(RENDER_VIDEO_LIMITS.resolutions.map(([w, h]) => `${w}×${h}`)).toEqual(expect.arrayContaining(['1280×720', '1920×1080', '3840×2160']));
     expect(completo).not.toMatch(/<button(?![^>]*type="button")/);
   });
 

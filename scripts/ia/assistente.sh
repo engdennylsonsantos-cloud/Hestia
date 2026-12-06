@@ -5,6 +5,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+# Chave da IA fora da pasta do projeto (gravada por guardar-chave-ia.sh, permissão 600).
+if [ -f "$HOME/.config/hestia-ia/ponte.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$HOME/.config/hestia-ia/ponte.env"
+  set +a
+fi
+
 if [ -f scripts/ia/ponte-local.env ]; then
   set -a
   # shellcheck disable=SC1091
@@ -30,7 +38,7 @@ limpar() {
 }
 trap limpar INT TERM EXIT
 
-echo "[assistente] app  : http://127.0.0.1:${PORTA_APP}/?token=${TOKEN}&port=${PORTA_AGENTE}"
+echo "[assistente] app  : http://127.0.0.1:${PORTA_APP}/?agent=1&token=${TOKEN}&port=${PORTA_AGENTE}"
 echo "[assistente] ponte: ws://127.0.0.1:${PORTA_AGENTE}/agent"
 
 # Bridge (stdin aberto por um sleep; o bridge encerra quando o stdin fecha).
@@ -51,7 +59,7 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 
-URL="http://127.0.0.1:${PORTA_APP}/?token=${TOKEN}&port=${PORTA_AGENTE}"
+URL="http://127.0.0.1:${PORTA_APP}/?agent=1&token=${TOKEN}&port=${PORTA_AGENTE}"
 if command -v xdg-open >/dev/null 2>&1; then
   xdg-open "$URL" >/dev/null 2>&1 || true
 elif command -v open >/dev/null 2>&1; then

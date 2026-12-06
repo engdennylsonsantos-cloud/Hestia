@@ -54,6 +54,10 @@ O render volta nesta versão, refeito para ficar fluido e estável.
 - **Aviso de conflito com paredes**, com a porta aberta e fechada.
 - **Pavimentos superiores.** O caixilho das portas e janelas volta a aparecer na planta dos pavimentos acima do térreo (#62).
 
+## Telhados
+
+- **União de telhados limpa.** Telhados unidos com inclinações e alturas diferentes não deixam mais faixas aparecendo por baixo do telhado principal.
+
 ## Agradecimentos
 
 O README agora agradece ao projeto OpenSKP, usado na importação de arquivos do SketchUp.

@@ -20,6 +20,7 @@ import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
 import type { UserPenSet } from './penSets.ts';
+import type { LineStyle } from './lineStyles.ts';
 import type { SectionAnnotations, SectionDimRef } from './sectionAnnotations.ts';
 import type { Opening, OpeningLineConvention, OpeningType } from './openingTypes.ts';
 import type { ProfilePreset } from './openingComposition.ts';
@@ -381,7 +382,13 @@ export interface TextNote {
 
 /** Linha gráfica de detalhamento, vista-específica. */
 export interface DetailLine {
-  id: Id; a: Vec2; b: Vec2; style?: 'solid' | 'dashed' | 'dotted';
+  id: Id; a: Vec2; b: Vec2;
+  /** Estilo de linha do projeto (`Project.lineStyles`); ausente = o equivalente ao `style` antigo (ver `detailLineStyleId`). */
+  styleId?: Id;
+  /** Rótulo de comprimento desta linha: `true`/`false` força; ausente herda do estilo. */
+  showLength?: boolean;
+  /** Obsoleto (arquivos antigos): lido como estilo Fina/Oculta/Demolir quando falta `styleId`. Não é mais gravado. */
+  style?: 'solid' | 'dashed' | 'dotted';
   /**
    * Flecha do arco (m), como `Wall.sag`: distância do meio do arco à corda, positiva à ESQUERDA de a→b.
    * Ausente (ou ~0) = linha reta. Limitada a metade da corda (arco de até 180°); ver `detailLineSegments`.
@@ -1167,6 +1174,11 @@ export interface Project {
    * Conjuntos de penas do usuário (EP-10). Opcional: ausente = nenhum. Não muda SCHEMA_VERSION.
    */
   penSets?: Record<Id, UserPenSet>;
+  /**
+   * Estilos de linha do projeto (Revit: Line Styles): peso, cor e padrão das linhas de detalhe. Ausente = os embutidos
+   * (`LINE_STYLES_DEFAULT`); a primeira edição grava a lista inteira. Opcional e aditivo: não muda SCHEMA_VERSION.
+   */
+  lineStyles?: LineStyle[];
   /** Gráficos do modelo 3D (decisão 0015); ausente = padrão. */
   view3d?: View3DSettings;
   /** ID estável do projeto e substituições de visualização de plugins (pluginData.ts); ausente = nenhum. */

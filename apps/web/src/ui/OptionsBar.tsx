@@ -7,6 +7,7 @@ import { type Dict, type Lang, t, toolLabel, useT } from '../editor/i18n.ts';
 import { perimeterActions, usePerimeter } from '../editor/perimeter.ts';
 import { PerimeterOptionsBar } from './perimeter/PerimeterOptionsBar.tsx';
 import { Check, NumField } from './fields.tsx';
+import { LineStyleSelect } from './LineStyleFields.tsx';
 import { DetailShapeFields, WallShapeFields } from './ShapeOptionFields.tsx';
 import { useUnits } from './useUnits.ts';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
@@ -26,7 +27,7 @@ import { GridOptionsBar } from './GridOptionsBar.tsx';
 import { TerrainOptionsBar } from './TerrainOptionsBar.tsx';
 import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
-import { formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
+import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
 
 /** Inclinação das paredes novas (graus no campo; o mesmo valor `wallTilt` do painel de Propriedades). Exportado para os testes. */
 export function WallTiltField({ o, set }: { o: ToolOptions; set: (patch: Partial<ToolOptions>) => void }): ReactElement {
@@ -295,7 +296,7 @@ export function OptionsBar(): ReactElement {
       )}
       {tool === 'filledRegion' && <Check id="opt-region-mask" checked={o.regionMask === true} onChange={(v) => set({ regionMask: v })}>{t('pro_region_mask')}</Check>}
       {tool === 'filledRegion' && <label>{t('pro_color')}<input className="input" type="color" value={o.regionColor ?? '#f5d782'} onChange={(e) => set({ regionColor: e.target.value })} /></label>}
-      {tool === 'detailLine' && <label>{t('pro_line_style')}<select className="select" value={o.detailLineStyle ?? 'solid'} onChange={(e) => set({ detailLineStyle: e.target.value as 'solid' | 'dashed' | 'dotted' })}><option value="solid">{t('pro_line_solid')}</option><option value="dashed">{t('pro_line_dashed')}</option><option value="dotted">{t('pro_line_dotted')}</option></select></label>}
+      {tool === 'detailLine' && <label>{t('ls_field_style')}<LineStyleSelect p={p} id="opt-dl-style" value={o.detailLineStyleId ?? LINE_STYLE_FINA} onChange={(v) => set({ detailLineStyleId: v })} /></label>}
       {tool === 'detailLine' && <DetailShapeFields o={o} set={set} />}
       {tool === 'tag' && (
         <>

@@ -64,7 +64,11 @@ describe('anotações da vista de corte/elevação', () => {
       detailLines: [{ id: 'l1', a: v(0.5, 2), b: v(4.5, 2), style: 'dashed' }],
       detailRegions: [{ id: 'r1', boundary }],
     }));
-    expect(draw.strokes.some((s) => !s.closed && s.dash?.[0] === 7 && s.pts.length === 2 && near(s.pts[0]!, v(0.5, 2)) && near(s.pts[1]!, v(4.5, 2)))).toBe(true);
+    // Linha `style: 'dashed'` de arquivo antigo = estilo Oculta: pedaços do padrão (mm de papel) de a até b.
+    const pedacos = draw.strokes.filter((s) => !s.closed && s.pts.length === 2 && s.pts.every((q) => q.y === 2));
+    expect(pedacos.length).toBeGreaterThan(5);
+    expect(near(pedacos[0]!.pts[0]!, v(0.5, 2))).toBe(true);
+    expect(pedacos.at(-1)!.pts[1]!.x).toBeLessThanOrEqual(4.5 + 1e-9);
     expect(draw.fills.some((f) => f.polygons.length === 1 && f.polygons[0]!.length === 1 && f.polygons[0]![0]!.length === boundary.length && f.color === '#f5d782')).toBe(true);
     expect(draw.strokes.some((s) => s.closed && s.pts.length === boundary.length && near(s.pts[0]!, boundary[0]!))).toBe(true);
   });

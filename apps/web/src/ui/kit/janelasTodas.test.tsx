@@ -61,6 +61,7 @@ import { OpeningScheduleDialog } from '../dialogs/OpeningScheduleDialog.tsx';
 import { OptionalComponentsDialog } from '../dialogs/OptionalComponentsDialog.tsx';
 import { LevelsDialog, OpeningTypeDialog, ShortcutsDialog, StartDialog } from '../dialogs/OtherDialogs.tsx';
 import { PenSetsDialog } from '../dialogs/PenSetsDialog.tsx';
+import { LineStylesDialog } from '../dialogs/LineStylesDialog.tsx';
 import { PluginResultDialog } from '../dialogs/PluginResultDialog.tsx';
 import { PublishDialog } from '../dialogs/PublishDialog.tsx';
 import { RampScheduleDialog } from '../dialogs/RampScheduleDialog.tsx';
@@ -217,6 +218,7 @@ function casos(): Caso[] {
     { nome: 'disciplineConfig', el: () => h(DisciplineConfigDialog) },
     { nome: 'lineWeights', el: () => h(LineWeightsDialog) },
     { nome: 'penSets', el: () => h(PenSetsDialog) },
+    { nome: 'lineStyles', el: () => h(LineStylesDialog) },
     { nome: 'dxfLayers', el: () => h(DxfExportDialog) },
     { nome: 'importCad', el: () => h(ImportCadDialog) },
     { nome: 'importFurniture', el: () => h(ImportFurnitureDialog, { importFn: (() => Promise.reject(new Error('x'))) as never }) },
@@ -269,7 +271,7 @@ const KINDS_DO_SWITCH = [
   'rampSchedule', 'guardaCorpoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',
   'units', 'hostedLoss', 'confirmacao', 'roofStep', 'alerta', 'areaMerge', 'dimensions', 'dimensionFamilies', 'start', 'shortcuts',
   'shortcutsConfig', 'schedule', 'sheet', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
-  'disciplineConfig', 'lineWeights', 'penSets', 'dxfLayers', 'importCad', 'importFurniture', 'manageCad', 'experimentos', 'optionalComponents',
+  'disciplineConfig', 'lineWeights', 'lineStyles', 'penSets', 'dxfLayers', 'importCad', 'importFurniture', 'manageCad', 'experimentos', 'optionalComponents',
   'about', 'externalTools', 'pluginDialog', 'pluginManager', 'pluginResult', 'pluginBatchPreview', 'pluginSchedule', 'updatePrompt', 'moveLevel',
   'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',

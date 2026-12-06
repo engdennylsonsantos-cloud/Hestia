@@ -1,12 +1,13 @@
 import type { ReactElement } from 'react';
 import { wallModeOf, wallModePatch, type WallMode } from './wallModes.ts';
-import { areaPlanOf, DEFAULT_FOOTING_TYPES, isOpeningDimRef, isWallDimRef, type LocationLine } from '@hestia/model';
+import { LINE_STYLE_FINA, areaPlanOf, DEFAULT_FOOTING_TYPES, isOpeningDimRef, isWallDimRef, type LocationLine } from '@hestia/model';
 import { gravarFormaUltima } from '../editor/formaUltima.ts';
 import { DEFAULT_RAMP_OPTIONS, roofAutoOffset, stairTypeForShape, type ToolId } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { clearDimOverride, setDimOverride, useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
+import { LineStyleFields } from './LineStyleFields.tsx';
 import { FootingEccentricityRows, StructuralAnchorCard, footingPresetOffset, matchingFootingPreset } from './footingEccentricity.tsx';
 import { useFormat } from './useUnits.ts';
 import { OPENING_OPTIONS, WALL_OPTIONS, sessionChoice } from './dialogs/dimensionSettingsModel.ts';
@@ -297,13 +298,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
             </select>
           </Row>
           {o.detailLineShape === 'poly-inscribed' || o.detailLineShape === 'poly-circumscribed' ? <Row label={t('pro_poly_sides')} htmlFor="place-dl-sides"><NumField id="place-dl-sides" value={o.detailLinePolygonSides ?? 6} decimals={0} min={3} max={64} onCommit={(v) => set({ detailLinePolygonSides: Math.min(64, Math.max(3, Math.round(v))) })} /></Row> : null}
-          <Row label={t('pra_fld_line_style')} htmlFor="place-dl-style">
-            <select id="place-dl-style" className="select" value={o.detailLineStyle ?? 'solid'} onChange={(e) => set({ detailLineStyle: e.target.value as typeof o.detailLineStyle })}>
-              <option value="solid">{t('pra_opt_continuous')}</option>
-              <option value="dashed">{t('pra_opt_dashed')}</option>
-              <option value="dotted">{t('pra_opt_dotted')}</option>
-            </select>
-          </Row>
+          <LineStyleFields p={p} idPrefix="place-dl" styleId={o.detailLineStyleId ?? LINE_STYLE_FINA} showLength={o.detailLineShowLength} onStyle={(id) => set({ detailLineStyleId: id })} onShowLength={(v) => set({ detailLineShowLength: v })} />
         </Group>
       )}
       {tool === 'tag' && (

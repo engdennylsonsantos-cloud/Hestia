@@ -103,6 +103,8 @@ import {
 import { applyRender, resetRender } from './renderCommands.ts';
 import type { ProjectRender, RenderDeepPartial } from './renderSettings.ts';
 import type { UserPenSet } from './penSets.ts';
+import type { LineStyle } from './lineStyles.ts';
+import { applyRemoveLineStyle, applyUpsertLineStyle } from './lineStyleCommands.ts';
 
 import { newId } from './ids.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
@@ -276,6 +278,8 @@ export type Command =
   | { type: 'deleteLevel'; id: Id }
   | { type: 'setLevelViewRange'; levelId: Id; patch: Partial<ViewRange> }
   | { type: 'setProjectGraphics'; patch: DeepPartial<ProjectGraphics> }
+  | { type: 'upsertLineStyle'; style: LineStyle }
+  | { type: 'removeLineStyle'; id: Id; reassignTo?: Id }
   | { type: 'savePenSet'; penSet: UserPenSet }
   | { type: 'deletePenSet'; id: Id }
   | { type: 'setLevelGraphics'; levelId: Id; patch: DeepPartial<ViewGraphics> }
@@ -874,6 +878,12 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'setProjectGraphics':
       applyProjectGraphics(p, c.patch, lang);
+      break;
+    case 'upsertLineStyle':
+      applyUpsertLineStyle(p, c.style, lang);
+      break;
+    case 'removeLineStyle':
+      applyRemoveLineStyle(p, c.id, c.reassignTo, lang);
       break;
     case 'savePenSet':
       applySavePenSet(p, c.penSet, lang);

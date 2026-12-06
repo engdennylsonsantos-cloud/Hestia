@@ -11,6 +11,7 @@ import {
   lineStyleFor,
   lineStyleIssues,
   lineStyleUsage,
+  lineLabelSpec,
   lineStylesOf,
   migrateProject,
   serializeProject,
@@ -174,5 +175,47 @@ describe('estilos de linha: rótulo de comprimento', () => {
     expect(r.mid.x).toBeCloseTo(1, 1);
     expect(r.mid.y).toBeCloseTo(1, 1);
     expect(Math.abs(r.rotation)).toBeLessThan(10);
+  });
+});
+
+describe('tipo de linha: texto do comprimento configurado como o de uma cota', () => {
+  const unidades = unitsOf(createEmptyProject());
+  const base = LINE_STYLES_DEFAULT.find((x) => x.id === 'ls_medida')!;
+
+  it('unidade, casas, prefixo e sufixo do tipo valem; o sufixo substitui a unidade', () => {
+    const l = linha('a');
+    expect(detailLineLengthText(l, unidades, base)).toBe('4,00 m');
+    expect(detailLineLengthText(l, unidades, { ...base, unit: 'cm', precision: 1 })).toBe('400,0 cm');
+    expect(detailLineLengthText(l, unidades, { ...base, unit: 'mm', precision: 0 })).toBe('4000 mm');
+    expect(detailLineLengthText(l, unidades, { ...base, prefix: 'L=', precision: 3 })).toBe('L=4,000 m');
+    expect(detailLineLengthText(l, unidades, { ...base, suffix: ' (ref.)', precision: 1 })).toBe('4,0 (ref.)');
+  });
+
+  it('tamanho, fonte e afastamento herdam do estilo de cotas do projeto e o tipo sobrepõe', () => {
+    const p = createEmptyProject();
+    const dim = p.settings.dimensionStyle;
+    const herdado = lineLabelSpec(p, base);
+    expect(herdado.textMm).toBe(dim?.textHeight ?? 2.5);
+    expect(herdado.font).toBeTruthy();
+    expect(herdado.offsetMm).toBe(0.8);
+    expect(lineLabelSpec(p, { ...base, textMm: 4, font: 'monospace', textOffsetMm: 2 })).toEqual({ textMm: 4, font: 'monospace', offsetMm: 2 });
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'setSettings', patch: { dimensionStyle: { textHeight: 3.5, font: 'serif' } } });
+    expect(lineLabelSpec(s.project, base)).toMatchObject({ textMm: 3.5, font: 'serif' });
+  });
+
+  it('valida os campos do texto e grava o tipo completo (ida e volta)', () => {
+    expect(lineStyleIssues({ ...base, textMm: 0 }).length).toBe(1);
+    expect(lineStyleIssues({ ...base, textMm: 13 }).length).toBe(1);
+    expect(lineStyleIssues({ ...base, unit: 'km' as never }).length).toBe(1);
+    expect(lineStyleIssues({ ...base, precision: 4 as never }).length).toBe(1);
+    expect(lineStyleIssues({ ...base, prefix: 'x'.repeat(13) }).length).toBe(1);
+    expect(lineStyleIssues({ ...base, textOffsetMm: -1 }).length).toBe(1);
+    expect(lineStyleIssues({ ...base, textMm: 3, unit: 'cm', precision: 0, prefix: 'L=', suffix: 'm', textOffsetMm: 0, font: 'serif' })).toEqual([]);
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'upsertLineStyle', style: { ...base, id: 'ls_u1', name: 'Texto', textMm: 3, unit: 'cm', precision: 1, prefix: 'L=', textOffsetMm: 1.5, font: 'serif' } });
+    const volta = migrateProject(JSON.parse(serializeProject(s.project)));
+    expect(volta.lineStyles!.find((x) => x.id === 'ls_u1')).toMatchObject({ textMm: 3, unit: 'cm', precision: 1, prefix: 'L=', textOffsetMm: 1.5, font: 'serif' });
+    expect(() => s.exec({ type: 'upsertLineStyle', style: { ...base, id: 'ls_u2', name: 'Ruim', textMm: 99 } })).toThrow();
   });
 });

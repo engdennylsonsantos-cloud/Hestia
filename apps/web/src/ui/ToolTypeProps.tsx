@@ -2,6 +2,7 @@ import { useUi, type DialogKind } from '../editor/state.ts';
 import { useProject } from '../editor/controller.ts';
 import { useI18n, useT, type Dict } from '../editor/i18n.ts';
 import {
+  LINE_STYLE_FINA,
   defaultDimensionFamilyIdOf,
   defaultNorthArrowFamilyIdOf,
   defaultRevisionCloudFamilyIdOf,
@@ -19,11 +20,12 @@ import {
 import { DEFAULT_RAMP_OPTIONS, DEFAULT_STAIR_RUN_OPTIONS, stairTypeForShape, stairTypeId, stairTypesForShape, tipoGuardaCorpoValido } from '@hestia/tools';
 import type { ReactElement } from 'react';
 import { TypeSelector } from './TypeSelector.tsx';
+import { LineTypeSelector } from './LineStyleFields.tsx';
 import { beamOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, openingOptions, openingOptionsDaCortina, railingOptions, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
 import { setStairOpt } from './StairOptionsBar.tsx';
 
 /** Ferramentas de colocação com tipo: a paleta mostra o tipo escolhido antes de desenhar (o mesmo valor da barra de opções). */
-export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'column' | 'beam' | 'footing' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag';
+export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'column' | 'beam' | 'footing' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag' | 'detailLine';
 const TOOL_TYPE_LABEL = {
   wall: 'prb_place_wall',
   door: 'prb_place_door',
@@ -50,6 +52,7 @@ const TOOL_TYPE_LABEL = {
   revisionCloud: 'pra_pgrp_detail_line',
   northArrow: 'pra_pgrp_detail_line',
   tag: 'tg_pgrp_tag',
+  detailLine: 'pra_pgrp_detail_line',
 } as const satisfies Record<ToolTypeKind, keyof Dict>;
 
 export function isToolTypeKind(tool: string): tool is ToolTypeKind {
@@ -207,6 +210,8 @@ export function ToolTypeProps({ tool }: { tool: ToolTypeKind }): ReactElement {
           onSelect={(v) => setOpt({ northArrowFamilyId: v })} onEdit={() => edit('northArrowFamilies', id)} />
       );
     }
+    case 'detailLine':
+      return <LineTypeSelector p={p} triggerId="prop-linetype" styleId={o.detailLineStyleId ?? LINE_STYLE_FINA} onSelect={(v) => setOpt({ detailLineStyleId: v })} />;
     case 'tag': {
       const fams = tagFamiliesOf(p.settings, useI18n.getState().lang);
       const id = o.tagFamilyId ?? defaultTagFamilyIdOf(p.settings);

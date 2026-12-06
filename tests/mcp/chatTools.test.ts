@@ -265,6 +265,12 @@ describe('prompt de modelagem', () => {
     expect(CHAT_SYSTEM_PROMPT).toMatch(/ambienteId/);
   });
 
+  it('manda agir em paralelo, com os parâmetros no prompt, para caber no teto de rodadas', () => {
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/em paralelo/);
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/parede\.criar[^{]*\{a:/);
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/abertura\.criar \{hostId/);
+  });
+
   it('não limita a uma consulta só (alterar o que existe exige ler antes)', () => {
     expect(CHAT_SYSTEM_PROMPT).not.toMatch(/UMA consulta/);
     expect(CHAT_SYSTEM_PROMPT).toMatch(/elementos\.listar/);

@@ -46,8 +46,8 @@ import { montarMensagens, type WireBody, type WireMessage, type WireToolCall } f
 
 /** Teto do detalhe de erro do provedor (evita mensagem gigante no evento). */
 const MAX_ERROR_DETAIL = 400;
-/** Rodadas de modelo por pedido: doze chamadas de ferramenta no máximo, depois erro claro. */
-export const CHAT_MAX_TOOL_ROUNDS = 12;
+/** Rodadas de modelo por pedido: 24 chamadas de ferramenta no máximo (uma casa completa leva ~6 com ações em paralelo), depois erro claro. */
+export const CHAT_MAX_TOOL_ROUNDS = 24;
 
 export interface ChatServiceOptions {
   /** Ambiente injetável nos testes; padrão `process.env`. */

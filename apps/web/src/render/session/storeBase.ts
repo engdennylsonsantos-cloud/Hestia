@@ -16,6 +16,7 @@ import {
 import { type Caixa3, cameraInicial } from '../camera/orbit.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { backendDoSupervisor, relogioSessaoPadrao, type RelogioSessao } from './boot.ts';
+import { agendarVigia } from './vigiaPrimeiroFrame.ts';
 import { CanalCena } from './canalCena.ts';
 import { EnvioCamera } from './cameraSender.ts';
 import { ControlePausas } from './controlePausas.ts';
@@ -50,9 +51,6 @@ import {
 } from './types.ts';
 
 export type { OpcoesSessaoRender, PastaSaidaPreparada };
-
-/** Prazo do `ping` do ponto de verificação do primeiro quadro. */
-const PING_VIGIA_MS = 2_000;
 
 export class RenderSessionBase {
   protected readonly relogio: RelogioSessao;
@@ -96,8 +94,8 @@ export class RenderSessionBase {
   protected encerrando = false;
   /** Salvaguarda de abertura: o renderizador travado só é reiniciado uma vez por tentativa de preparo. */
   protected reinicioAutomaticoFeito = false;
-  /** Ponto de verificação (40 % do teto) do primeiro quadro; sempre cancelado ao sair de `preparing`. */
-  private timerVigia: unknown = null;
+  /** Cancelamento do ponto de verificação do primeiro quadro; chamado ao sair de `preparing`. */
+  private cancelarTimerVigia: (() => void) | null = null;
   protected reqSeq = 0;
   protected picksPendentes = new Map<string, (res: RenderPickResultMsg | null) => void>();
   protected esferasPendentes = new Map<string, (res: RenderMaterialPreviewResultMsg | null) => void>();
@@ -321,10 +319,7 @@ export class RenderSessionBase {
     }
     this.outputRoots = outputRoots;
     const geracao = ++this.geracao;
-    // Prazo TOTAL do primeiro quadro (`timeoutPreparoMs`, 60 s): o reinício automático passa o que sobrou do
-    // mesmo teto (`restanteMs`) em vez de zerar o relógio, então o erro "o primeiro frame de prévia não chegou a
-    // tempo" aparece sempre dentro do teto, com ou sem reinício. O restante vem da soma dos prazos já gastos
-    // (ponto de verificação + ping), não de `Date.now`, para valer igual com relógio falso/adiantado.
+    // Teto TOTAL do 1º quadro: o reinício automático passa o que sobrou (`restanteMs`), sem zerar o relógio.
     if (restanteMs === undefined) this.reinicioAutomaticoFeito = false;
     const timeoutPreparo = restanteMs ?? this.timeoutPreparoMs;
     this.vigiarPrimeiroFrame(geracao);
@@ -401,43 +396,18 @@ export class RenderSessionBase {
     if (this.primeiraFrame === sinal) this.primeiraFrame = null;
   }
 
-  /**
-   * Salvaguarda do renderizador travado (a captura cancelada deixava o processo mudo). Política, com o teto
-   * total do primeiro quadro em `timeoutPreparoMs` (60 s):
-   * - a 40 % do teto (24 s) sem primeiro quadro, manda um `ping` (2 s);
-   * - sem `pong`, derruba o processo, sobe outro e refaz a preparação, no máximo UMA vez por abertura, com o
-   *   que restar do mesmo teto (o reinício não zera o relógio);
-   * - com `pong` não reinicia: o renderizador está vivo, só lento, e segue esperando até o teto;
-   * - no teto o erro "o primeiro frame de prévia não chegou a tempo" aparece, haja reinício ou não.
-   * O usuário nunca espera além de `timeoutPreparoMs` por esta preparação.
-   */
+  /** Salvaguarda do 1º quadro (`agendarVigia`): ping a 40 % do teto, no máximo um reinício, sempre dentro do teto. */
   private vigiarPrimeiroFrame(geracao: number): void {
     this.cancelarVigia();
     if (this.reinicioAutomaticoFeito) return;
-    this.timerVigia = this.relogio.setTimeout(() => {
-      this.timerVigia = null;
-      const aindaVale = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing' && !this.reinicioAutomaticoFeito;
-      if (!aindaVale()) return;
-      const backend = this.transporte.obter();
-      const pingar = backend.pingar?.bind(backend);
-      const reiniciar = backend.reiniciarProcesso?.bind(backend);
-      if (!pingar || !reiniciar) return;
-      void (async () => {
-        const vivo = await pingar(PING_VIGIA_MS).catch(() => false);
-        if (!aindaVale() || vivo) return;
-        this.reinicioAutomaticoFeito = true;
-        await reiniciar('o primeiro quadro não chegou e o renderizador não respondeu ao ping').catch(() => undefined);
-        if (geracao !== this.geracao || this.estadoAtual !== 'preparing') return;
-        await this.iniciarPreparo(Math.max(this.timeoutPreparoMs - Math.round(this.timeoutPreparoMs * 0.4) - PING_VIGIA_MS, 1_000));
-      })();
-    }, Math.round(this.timeoutPreparoMs * 0.4));
+    const b = this.transporte.obter();
+    const preparando = (): boolean => geracao === this.geracao && this.estadoAtual === 'preparing';
+    this.cancelarTimerVigia = agendarVigia({ relogio: this.relogio, timeoutPreparoMs: this.timeoutPreparoMs, aindaVale: () => preparando() && !this.reinicioAutomaticoFeito, pingar: b.pingar?.bind(b), reiniciar: b.reiniciarProcesso?.bind(b), marcarReinicio: () => (this.reinicioAutomaticoFeito = true), seguePreparando: preparando, aoReiniciar: (prazo) => this.iniciarPreparo(prazo) });
   }
 
-  /** Cancela o ponto de verificação do primeiro quadro (1º quadro, falha, fechamento, reinício ou nova preparação). */
   protected cancelarVigia(): void {
-    if (this.timerVigia === null) return;
-    this.relogio.clearTimeout(this.timerVigia);
-    this.timerVigia = null;
+    this.cancelarTimerVigia?.();
+    this.cancelarTimerVigia = null;
   }
 
   private novoSinalPrimeiroFrame(): { promessa: Promise<void>; resolver: () => void } {

@@ -97,6 +97,8 @@ jobs:
               lib="$(find "$stage" -type d -name lib | head -n 1)"
               for n in libOpenImageDenoise.so.2 libOpenImageDenoise_core.so.2.3.3 libOpenImageDenoise_device_cpu.so.2.3.3 libtbb.so.12; do
                 cp -L "$lib/$n" "$dest/$n"
+                # O pacote original procura as vizinhas em $ORIGIN/../lib; aqui elas ficam na mesma pasta.
+                patchelf --force-rpath --set-rpath '$ORIGIN' "$dest/$n"
               done
               lic="$(find "$stage" -type f -iname 'LICENSE.txt' | head -n 1 || true)"
               [ -n "$lic" ] && cp "$lic" "$dest/LICENSE.txt"

@@ -66,7 +66,7 @@ interface SessaoEnvio {
   readonly comImagem: boolean;
   readonly emit: (event: ChatEvent) => void;
   /** Caracteres já emitidos (texto + argumentos de ferramenta), para o teto de resposta. */
-  readonly total: { chars: number };
+  readonly total: { chars: number; emitiuTexto?: boolean };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

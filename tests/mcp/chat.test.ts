@@ -721,6 +721,29 @@ describe('chat.send com ferramentas', () => {
     });
   });
 
+  it('o texto de rodadas diferentes sai em parágrafos separados', async () => {
+    let rodada = 0;
+    const prov = await provedor((_pedido, res) => {
+      abrirSse(res);
+      rodada += 1;
+      if (rodada === 1) {
+        res.end(`${delta('Vou ler o projeto.')}${chamadaDeFerramenta('call_q1', 'hestia_query', '{"kind":"projeto.resumo"}')}`);
+        return;
+      }
+      res.end(`${delta('Pronto.')}data: [DONE]\n\n`);
+    });
+    provedores.push(prov);
+    const chat = new ChatService({ env: envDo(prov), executeTool: async () => ({ detail: 'ok', result: {} }) });
+    servicos.push(chat);
+    const eventos: ChatEvent[] = [];
+    await chat.send({ threadId: 't1', projectId: 'p1', messages: [MENSAGEM] }, (evento) => eventos.push(evento));
+    const texto = eventos
+      .filter((evento): evento is Extract<ChatEvent, { type: 'delta' }> => evento.type === 'delta')
+      .map((evento) => evento.text)
+      .join('');
+    expect(texto).toBe('Vou ler o projeto.\n\nPronto.');
+  });
+
   it('hestia_action com apply=true chega ao executor e o resultado volta ao modelo', async () => {
     let rodada = 0;
     const prov = await provedor((_pedido, res) => {

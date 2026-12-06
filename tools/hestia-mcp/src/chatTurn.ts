@@ -24,7 +24,7 @@ export interface SessaoTurno {
   readonly controller: AbortController;
   readonly emit: (event: ChatEvent) => void;
   /** Caracteres já emitidos (texto + argumentos de ferramenta). */
-  readonly total: { chars: number };
+  readonly total: { chars: number; /** Já saiu texto em alguma rodada deste pedido (a próxima começa em novo parágrafo). */ emitiuTexto?: boolean };
 }
 
 export type RodadaTurno =
@@ -97,6 +97,7 @@ export async function consumirTurno(
     sessao.controller.abort();
     return { tipo: 'parado' };
   };
+  let abriuTexto = false;
   try {
     for await (const linha of linhasSse(body)) {
       if (!linha.startsWith('data:')) continue;
@@ -111,7 +112,11 @@ export async function consumirTurno(
         const pedaco = evento.text.slice(0, restante);
         sessao.total.chars += pedaco.length;
         texto += pedaco;
-        sessao.emit({ type: 'delta', threadId: sessao.threadId, text: pedaco });
+        // O texto de cada rodada vem colado ao da anterior ("…mexer.Vou alargar…"): separa em parágrafos.
+        const separador = !abriuTexto && sessao.total.emitiuTexto ? '\n\n' : '';
+        abriuTexto = true;
+        sessao.total.emitiuTexto = true;
+        sessao.emit({ type: 'delta', threadId: sessao.threadId, text: separador + pedaco });
         if (sessao.total.chars >= CHAT_LIMITS.maxReplyChars) return encerrarNoTeto();
       }
       for (const delta of evento.toolCalls ?? []) {

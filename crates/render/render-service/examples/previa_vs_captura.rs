@@ -34,12 +34,18 @@ fn lum_linear(px: &[u8]) -> f64 {
         }
     };
     let n = (px.len() / 4) as f64;
-    px.chunks_exact(4).map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])).sum::<f64>() / n
+    px.chunks_exact(4)
+        .map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2]))
+        .sum::<f64>()
+        / n
 }
 
 fn lum_srgb(px: &[u8]) -> f64 {
     let n = (px.len() / 4) as f64;
-    px.chunks_exact(4).map(|p| (f64::from(p[0]) + f64::from(p[1]) + f64::from(p[2])) / 3.0).sum::<f64>() / n
+    px.chunks_exact(4)
+        .map(|p| (f64::from(p[0]) + f64::from(p[1]) + f64::from(p[2])) / 3.0)
+        .sum::<f64>()
+        / n
 }
 
 fn main() -> Result<(), String> {
@@ -137,7 +143,11 @@ fn main() -> Result<(), String> {
     // `--settings-app`: usa os settings padrão do app (nuvens, chão, exposição automática, foto) em vez dos do banco.
     let photo_banco = settings.photo.clone();
     if args.iter().any(|a| a == "--settings-app") {
-        let hora = args.iter().position(|a| a == "--hora").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f64>().ok());
+        let hora = args
+            .iter()
+            .position(|a| a == "--hora")
+            .and_then(|i| args.get(i + 1))
+            .and_then(|v| v.parse::<f64>().ok());
         settings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).map_err(|e| e.to_string())?;
         settings.quality.ai_denoise = Some(true);
         if let Some(h) = hora {
@@ -147,16 +157,31 @@ fn main() -> Result<(), String> {
     if args.iter().any(|a| a == "--photo-banco") {
         settings.photo = photo_banco;
     }
-    if let Some(h) = args.iter().position(|a| a == "--hora-banco").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f64>().ok()) {
+    if let Some(h) = args
+        .iter()
+        .position(|a| a == "--hora-banco")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse::<f64>().ok())
+    {
         settings.atmosphere.time_of_day = h;
     }
-    if let Some(ev) = args.iter().position(|a| a == "--ev").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f64>().ok()) {
+    if let Some(ev) = args
+        .iter()
+        .position(|a| a == "--ev")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse::<f64>().ok())
+    {
         settings.atmosphere.exposure.auto = false;
         settings.atmosphere.exposure.mode = Some(render_core::settings::ExposureMode::Manual);
         settings.atmosphere.exposure.ev = ev;
     }
     for (flag, sol) in [("--sol", true), ("--ceu", false)] {
-        if let Some(v) = args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f64>().ok()) {
+        if let Some(v) = args
+            .iter()
+            .position(|a| a == flag)
+            .and_then(|i| args.get(i + 1))
+            .and_then(|v| v.parse::<f64>().ok())
+        {
             if let Some(l) = settings.lighting.as_mut() {
                 if sol {
                     l.sun_intensity = v;
@@ -182,12 +207,22 @@ fn main() -> Result<(), String> {
     // Prévia: 200 quadros (repouso) e tempo médio dos últimos 60.
     let mut ultimo = None;
     let mut tempos = Vec::new();
-    let total_quadros: usize = args.iter().position(|a| a == "--quadros").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(260);
+    let total_quadros: usize = args
+        .iter()
+        .position(|a| a == "--quadros")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(260);
     for i in 0..total_quadros {
         let t = Instant::now();
         let f = graph.run_frame(&snapshot, &camera, &settings).map_err(|e| e.to_string())?;
         if [1, 15, 30, 60, 120, 240, 480, 960, 1920].contains(&(i + 1)) {
-            println!("  quadro {:>4}: lum_linear={:.5} ev={:?}", i + 1, lum_linear(&f.pixels), graph.preview_exposure_ev());
+            println!(
+                "  quadro {:>4}: lum_linear={:.5} ev={:?}",
+                i + 1,
+                lum_linear(&f.pixels),
+                graph.preview_exposure_ev()
+            );
         }
         if i + 60 >= total_quadros {
             tempos.push(t.elapsed().as_secs_f64() * 1000.0);
@@ -197,7 +232,12 @@ fn main() -> Result<(), String> {
     let previa = ultimo.ok_or("sem quadro")?;
     tempos.sort_by(f64::total_cmp);
     let ev_previa = previa.stats.exposure_ev.or_else(|| graph.preview_exposure_ev().map(f64::from));
-    println!("PREVIA  {w}x{h}: lum_linear={:.5} lum_srgb={:.2} ev={ev_previa:?} tempo mediano={:.2} ms", lum_linear(&previa.pixels), lum_srgb(&previa.pixels), tempos[tempos.len() / 2]);
+    println!(
+        "PREVIA  {w}x{h}: lum_linear={:.5} lum_srgb={:.2} ev={ev_previa:?} tempo mediano={:.2} ms",
+        lum_linear(&previa.pixels),
+        lum_srgb(&previa.pixels),
+        tempos[tempos.len() / 2]
+    );
     render_post::write_png_atomic_srgb_overwriting(&out.join(format!("{cena}-previa{sufixo}.png")), w, h, &previa.pixels).map_err(|e| e.to_string())?;
 
     // Captura final (mesma rota do botão), reaproveitando o grafo quente da prévia como o app faz.

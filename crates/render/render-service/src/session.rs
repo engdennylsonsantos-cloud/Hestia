@@ -763,7 +763,11 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
         // (quase não loga o resto) sem inundar o arquivo.
         let marca = format!("{}/{}", event.phase, event.stage.unwrap_or("-"));
         let (marca_antiga, inicio) = peer.job_log.clone().unwrap_or_else(|| (String::new(), Instant::now()));
-        let decimo = event.done.zip(event.total).filter(|&(_, total)| total > 0).map(|(done, total)| done * 10 / total);
+        let decimo = event
+            .done
+            .zip(event.total)
+            .filter(|&(_, total)| total > 0)
+            .map(|(done, total)| done * 10 / total);
         let marca_completa = format!("{marca}#{}", decimo.map_or_else(String::new, |d| d.to_string()));
         if marca_antiga != marca_completa {
             logger.info(

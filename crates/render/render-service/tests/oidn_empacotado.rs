@@ -45,7 +45,10 @@ fn variancia_local(rgb: &[f32], largura: u32, x0: u32, x1: u32, y0: u32, y1: u32
 fn oidn_do_diretorio_empacotado_carrega_e_reduz_a_variancia_de_area_plana() {
     let dir = pasta_empacotada();
     if !dir.join("libOpenImageDenoise.so.2").is_file() && !dir.join("OpenImageDenoise.dll").is_file() && !dir.join("libOpenImageDenoise.2.dylib").is_file() {
-        eprintln!("oidn_empacotado: pasta {} sem a biblioteca (não baixada nesta máquina); teste ignorado", dir.display());
+        eprintln!(
+            "oidn_empacotado: pasta {} sem a biblioteca (não baixada nesta máquina); teste ignorado",
+            dir.display()
+        );
         return;
     }
     let (w, h) = (128_u32, 128_u32);
@@ -100,6 +103,9 @@ fn oidn_do_diretorio_empacotado_filtra_1080p_com_os_limites_padrao() {
     let mut sessao = OidnSession::open_with_dir(Some(&dir), None).expect("sessão");
     sessao.denoise_hdr(&mut buf).expect("OIDN falhou em 1080p com os limites padrão");
     let depois = variancia_local(&buf.color_rgb, w, 64, 1856, 64, 1016);
-    eprintln!("oidn_empacotado 1080p: {:.2} s, variância {antes:.6} -> {depois:.8}", inicio.elapsed().as_secs_f64());
+    eprintln!(
+        "oidn_empacotado 1080p: {:.2} s, variância {antes:.6} -> {depois:.8}",
+        inicio.elapsed().as_secs_f64()
+    );
     assert!(depois < antes * 0.05, "variância {antes} -> {depois}");
 }

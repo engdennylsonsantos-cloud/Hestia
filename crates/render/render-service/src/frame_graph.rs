@@ -3139,11 +3139,16 @@ impl FrameGraph {
             // Sem GI no quadro (BVH/volume ainda não prontos: abertura ou 1ª prévia depois de carregar o projeto) o
             // preenchimento de céu do interior é a única luz indireta (e o volume só vale depois da 1ª passada completa); com os 12 % da W66 (calibrados para o
             // interior COM sondas) a sala aparecia a ~63 % do brilho final por 1–2 s, bem mais em cenas grandes.
-            lighting: [AMBIENT_STRENGTH, interior_sky_visibility_without_gi(
-                sky_visibility_for_frame,
-                interior_day,
-                ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1),
-            ), 0.0, (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0)],
+            lighting: [
+                AMBIENT_STRENGTH,
+                interior_sky_visibility_without_gi(
+                    sky_visibility_for_frame,
+                    interior_day,
+                    ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1),
+                ),
+                0.0,
+                (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0),
+            ],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
@@ -5700,7 +5705,7 @@ impl FrameGraph {
                         break;
                     }
 
-tile_pt.reset();
+                    tile_pt.reset();
                     let mut samples_done = 0_u32;
                     let mut tile_accum: Vec<[f32; 4]> = Vec::new();
                     let base_flags = PATHTRACE_FLAG_SUB_FRUSTUM_TILE | if has_glass { PATHTRACE_FLAG_HAS_GLASS } else { 0 };
@@ -5903,8 +5908,8 @@ tile_pt.reset();
                                     tile_loop_err = Some(FrameError::Gpu("leitura normal do bloco falhou".to_owned()));
                                     break 'tiles;
                                 };
-                                let batch_albedo =
-                                    unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap).unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                                let batch_albedo = unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap)
+                                    .unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
                                 let batch_normal = unpack_normal_rgba16f_to_rgb32(&nrm_bytes, tile_cap, tile_cap)
                                     .unwrap_or_else(|_| vec![0.0; (tile_cap as usize) * (tile_cap as usize) * 3]);
 

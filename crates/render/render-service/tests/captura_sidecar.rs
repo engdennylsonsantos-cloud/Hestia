@@ -172,8 +172,27 @@ impl Drop for Sidecar {
             let _ = self.child.wait();
         }
         if std::thread::panicking() {
-            let tail = |v: &Mutex<Vec<String>>| v.lock().unwrap().iter().rev().take(if std::env::var_os("HESTIA_TEST_STDERR_ALL").is_some() { usize::MAX } else { 25 }).rev().cloned().collect::<Vec<_>>().join("\n");
-            eprintln!("--- stderr do sidecar ---\n{}\n--- stdout ---\n{}\n--- log ---\n{}", tail(&self.stderr), tail(&self.stdout), self.log().lines().rev().take(15).collect::<Vec<_>>().join("\n"));
+            let tail = |v: &Mutex<Vec<String>>| {
+                v.lock()
+                    .unwrap()
+                    .iter()
+                    .rev()
+                    .take(if std::env::var_os("HESTIA_TEST_STDERR_ALL").is_some() {
+                        usize::MAX
+                    } else {
+                        25
+                    })
+                    .rev()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+            eprintln!(
+                "--- stderr do sidecar ---\n{}\n--- stdout ---\n{}\n--- log ---\n{}",
+                tail(&self.stderr),
+                tail(&self.stdout),
+                self.log().lines().rev().take(15).collect::<Vec<_>>().join("\n")
+            );
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
@@ -324,8 +343,14 @@ fn cena_sala(ruido_ligado: bool) -> CenaSala {
     // `HESTIA_DIAG_VIDRO=1`: fecha o vão da janela com um vidro (esquadria de verdade) — diagnóstico da prévia.
     if std::env::var_os("HESTIA_DIAG_VIDRO").is_some() {
         let mut v: Value = serde_json::from_str(&bruto).expect("json");
-        v["materials"].as_array_mut().unwrap().push(json!({"id": "mat.vidro", "color": "#cfe6ee", "roughness": 0.03, "opacity": 0.12, "doubleSided": true, "ior": 1.5}));
-        v["primitives"].as_array_mut().unwrap().push(json!({"id": "win.vidro", "kind": "box", "materialId": "mat.vidro", "position": [0.0, -3.1, 1.6], "scale": [2.0, 0.02, 1.6]}));
+        v["materials"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "mat.vidro", "color": "#cfe6ee", "roughness": 0.03, "opacity": 0.12, "doubleSided": true, "ior": 1.5}));
+        v["primitives"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "win.vidro", "kind": "box", "materialId": "mat.vidro", "position": [0.0, -3.1, 1.6], "scale": [2.0, 0.02, 1.6]}));
         bruto = v.to_string();
     }
     let spec = scene_spec::parse_scene_json(&bruto).expect("spec");
@@ -399,7 +424,9 @@ fn cancelar(s: &mut Sessao, job: &str) -> (Duration, Value) {
     let inicio = Instant::now();
     s.enviar(json!({"t": "render.cancel", "id": format!("cancel_{job}"), "jobId": job}));
     let terminal = s
-        .esperar_json(Duration::from_secs(30), |v| (v["t"] == "render.job.error" || v["t"] == "render.job.done") && v["jobId"] == job)
+        .esperar_json(Duration::from_secs(30), |v| {
+            (v["t"] == "render.job.error" || v["t"] == "render.job.done") && v["jobId"] == job
+        })
         .unwrap_or_else(|| panic!("o cancelamento do job {job} não terminou em 30 s"));
     (inicio.elapsed(), terminal)
 }
@@ -417,7 +444,10 @@ fn sidecar_encerra(mut sidecar: Sidecar, mut s: Sessao) {
     let limite = Instant::now() + Duration::from_secs(10);
     while Instant::now() < limite && sidecar.vivo() {
         // Depois do `bye` o sidecar fecha o socket: erro de leitura aqui é o fim esperado.
-        if matches!(s.ws.read(), Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::Protocol(_) | tungstenite::Error::AlreadyClosed)) {
+        if matches!(
+            s.ws.read(),
+            Err(tungstenite::Error::ConnectionClosed | tungstenite::Error::Protocol(_) | tungstenite::Error::AlreadyClosed)
+        ) {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -449,7 +479,11 @@ fn cancelar_a_captura_nao_trava_a_previa_e_a_proxima_captura_funciona() {
     // 2) Sem mexer em nada, a prévia precisa voltar sozinha (quadro de prévia depois do terminal).
     s.drenar(Duration::from_millis(300));
     let volta = s.esperar_previa_nova(Duration::from_secs(5));
-    assert!(volta.is_some(), "depois do cancelamento nenhum quadro de prévia chegou em 5 s (vista congelada)\nlog:\n{}", sidecar.log());
+    assert!(
+        volta.is_some(),
+        "depois do cancelamento nenhum quadro de prévia chegou em 5 s (vista congelada)\nlog:\n{}",
+        sidecar.log()
+    );
     eprintln!("[cancelar] prévia voltou em {:?}", volta.unwrap());
 
     // 3) Câmera nova → quadro de prévia em poucos segundos.
@@ -527,7 +561,10 @@ fn cancelar_no_preparo_e_no_denoise_global_tambem_leva_menos_de_1s() {
     assert_eq!(terminal["code"], "cancelled");
     assert!(tempo < Duration::from_secs(1), "cancelar no preparo levou {tempo:?}");
     s.drenar(Duration::from_millis(200));
-    assert!(s.esperar_previa_nova(Duration::from_secs(5)).is_some(), "sem prévia depois de cancelar no preparo");
+    assert!(
+        s.esperar_previa_nova(Duration::from_secs(5)).is_some(),
+        "sem prévia depois de cancelar no preparo"
+    );
 
     // Denoise global (só existe com o OIDN carregado).
     if dir_oidn.is_some() {
@@ -539,7 +576,10 @@ fn cancelar_no_preparo_e_no_denoise_global_tambem_leva_menos_de_1s() {
         assert_eq!(terminal["code"], "cancelled");
         assert!(tempo < Duration::from_secs(1), "cancelar no denoise global levou {tempo:?}");
         s.drenar(Duration::from_millis(200));
-        assert!(s.esperar_previa_nova(Duration::from_secs(5)).is_some(), "sem prévia depois de cancelar no denoise");
+        assert!(
+            s.esperar_previa_nova(Duration::from_secs(5)).is_some(),
+            "sem prévia depois de cancelar no denoise"
+        );
     }
     sidecar_encerra(sidecar, s);
 }
@@ -611,15 +651,30 @@ fn captura_final_com_oidn_empacotado_sai_denoised_e_sem_granulado() {
     let dir_oidn = dir_oidn.display().to_string();
     // Diagnóstico de AppImage extraído: `HESTIA_TEST_SEM_OIDN_DIR=1` não passa HESTIA_OIDN_DIR e deixa o
     // sidecar achar o OIDN pelas pastas ao lado do executável (como no app empacotado).
-    let envs: Vec<(&str, &str)> = if std::env::var_os("HESTIA_TEST_SEM_OIDN_DIR").is_some() { vec![] } else { vec![("HESTIA_OIDN_DIR", dir_oidn.as_str())] };
+    let envs: Vec<(&str, &str)> = if std::env::var_os("HESTIA_TEST_SEM_OIDN_DIR").is_some() {
+        vec![]
+    } else {
+        vec![("HESTIA_OIDN_DIR", dir_oidn.as_str())]
+    };
     let com = capturar_completa("oidn-on", &cena_sala(true), &envs, true, 1280, 720, 32);
     let sem = capturar_completa("oidn-off", &cena_sala(false), &envs, true, 1280, 720, 32);
     let (r_com, r_sem) = (ruido_em_areas_planas(&com), ruido_em_areas_planas(&sem));
-    eprintln!("[oidn] stats com={} | variância plana com OIDN={r_com:.3} sem OIDN={r_sem:.3}", com.done["stats"]);
+    eprintln!(
+        "[oidn] stats com={} | variância plana com OIDN={r_com:.3} sem OIDN={r_sem:.3}",
+        com.done["stats"]
+    );
     assert_eq!(com.done["stats"]["denoised"], true, "done sem denoised=true: {}", com.done["stats"]);
-    assert!(com.done["stats"]["oidnMs"].as_f64().is_some_and(|ms| ms > 0.0), "sem oidnMs: {}", com.done["stats"]);
+    assert!(
+        com.done["stats"]["oidnMs"].as_f64().is_some_and(|ms| ms > 0.0),
+        "sem oidnMs: {}",
+        com.done["stats"]
+    );
     assert!(com.done["stats"]["denoiseWarning"].is_null());
-    assert!(sem.done["stats"]["denoised"].is_null(), "OIDN desligado não deve reportar denoised: {}", sem.done["stats"]);
+    assert!(
+        sem.done["stats"]["denoised"].is_null(),
+        "OIDN desligado não deve reportar denoised: {}",
+        sem.done["stats"]
+    );
     assert!(r_com < r_sem * 0.5, "OIDN não reduziu o granulado: {r_com} vs {r_sem}");
     assert!(r_com < 4.0, "ruído residual alto depois do OIDN: variância {r_com}");
 }
@@ -637,7 +692,11 @@ fn sem_oidn_o_done_avisa_que_a_remocao_de_ruido_esta_indisponivel() {
     let c = capturar_completa(
         "sem-oidn",
         &cena_sala(true),
-        &[("HESTIA_OIDN_DIR", vazio_str.as_str()), ("XDG_DATA_HOME", vazio_str.as_str()), ("HOME", vazio_str.as_str())],
+        &[
+            ("HESTIA_OIDN_DIR", vazio_str.as_str()),
+            ("XDG_DATA_HOME", vazio_str.as_str()),
+            ("HOME", vazio_str.as_str()),
+        ],
         true,
         640,
         360,
@@ -680,7 +739,11 @@ fn oidn_funciona_na_disposicao_do_appimage_com_ld_library_path() {
     }
     let raiz_app = std::env::temp_dir().join(format!("hestia-appimage-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&raiz_app);
-    let (bin, lib, res) = (raiz_app.join("usr/bin"), raiz_app.join("usr/lib"), raiz_app.join("usr/lib/Hestia/resources/oidn"));
+    let (bin, lib, res) = (
+        raiz_app.join("usr/bin"),
+        raiz_app.join("usr/lib"),
+        raiz_app.join("usr/lib/Hestia/resources/oidn"),
+    );
     for d in [&bin, &lib, &res] {
         std::fs::create_dir_all(d).unwrap();
     }
@@ -704,7 +767,11 @@ fn oidn_funciona_na_disposicao_do_appimage_com_ld_library_path() {
         16,
     );
     let _ = std::fs::remove_dir_all(&raiz_app);
-    assert_eq!(c.done["stats"]["denoised"], true, "OIDN não rodou na disposição do AppImage: {}", c.done["stats"]);
+    assert_eq!(
+        c.done["stats"]["denoised"], true,
+        "OIDN não rodou na disposição do AppImage: {}",
+        c.done["stats"]
+    );
     assert!(ruido_em_areas_planas(&c) < 4.0);
 }
 
@@ -724,11 +791,20 @@ enum Barra {
 fn cena_sala_com_barra(barra: Barra) -> CenaSala {
     let caminho = raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json");
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
-    v["materials"].as_array_mut().unwrap().push(json!({"id": "mat.poste", "color": "#101010", "roughness": 0.9}));
+    v["materials"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "mat.poste", "color": "#101010", "roughness": 0.9}));
     let prim = match barra {
-        Barra::Vertical => json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.1, -2.95, 1.6], "rotationDeg": [0.0, 2.0, 0.0], "scale": [0.05, 0.05, 1.5]}),
-        Barra::Horizontal => json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.0, -2.95, 1.7], "rotationDeg": [0.0, 1.5, 0.0], "scale": [1.7, 0.05, 0.05]}),
-        Barra::Diagonal => json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.0, -2.95, 1.6], "rotationDeg": [0.0, 40.0, 0.0], "scale": [0.05, 0.05, 1.5]}),
+        Barra::Vertical => {
+            json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.1, -2.95, 1.6], "rotationDeg": [0.0, 2.0, 0.0], "scale": [0.05, 0.05, 1.5]})
+        }
+        Barra::Horizontal => {
+            json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.0, -2.95, 1.7], "rotationDeg": [0.0, 1.5, 0.0], "scale": [1.7, 0.05, 0.05]})
+        }
+        Barra::Diagonal => {
+            json!({"id": "barra", "kind": "box", "materialId": "mat.poste", "position": [0.0, -2.95, 1.6], "rotationDeg": [0.0, 40.0, 0.0], "scale": [0.05, 0.05, 1.5]})
+        }
     };
     v["primitives"].as_array_mut().unwrap().push(prim);
     let spec = scene_spec::parse_scene_json(&v.to_string()).expect("spec");
@@ -841,9 +917,16 @@ fn captura_em_blocos_antisserrilha_verticais_horizontais_e_diagonais_sem_costura
         let so_medir = std::env::var_os("HESTIA_DIAG_SO_MEDIR").is_some();
         assert!(so_medir || linhas >= 60, "a barra {nome} não apareceu na imagem (varreduras {linhas})");
         let fracao = f64::from(parcial) / f64::from(linhas.max(1));
-        assert!(so_medir || fracao >= 0.7, "aresta {nome} sem antisserrilhado: só {:.0}% das varreduras têm pixel de cobertura parcial", fracao * 100.0);
+        assert!(
+            so_medir || fracao >= 0.7,
+            "aresta {nome} sem antisserrilhado: só {:.0}% das varreduras têm pixel de cobertura parcial",
+            fracao * 100.0
+        );
         let (media_f, media_i) = razao_costura_blocos(&c);
-        eprintln!("[aa] {nome}: diferença média vizinha fronteira={media_f:.5} interior={media_i:.5} razão={:.2}", media_f / media_i);
+        eprintln!(
+            "[aa] {nome}: diferença média vizinha fronteira={media_f:.5} interior={media_i:.5} razão={:.2}",
+            media_f / media_i
+        );
         assert!(media_f < media_i * 1.35, "costura nas fronteiras dos blocos ({nome}): {media_f} vs {media_i}");
     }
 }
@@ -888,7 +971,14 @@ fn captura_do_projeto_real_com_a_config_salva_progride_e_termina() {
         }
         if let Some(Evento::Json(v)) = s.ler() {
             if v["t"] == "render.job.progress" {
-                let linha = format!("{} {:.3} done={} total={} stage={}", v["phase"], v["fraction"].as_f64().unwrap_or(0.0), v["done"], v["total"], v["stage"]);
+                let linha = format!(
+                    "{} {:.3} done={} total={} stage={}",
+                    v["phase"],
+                    v["fraction"].as_f64().unwrap_or(0.0),
+                    v["done"],
+                    v["total"],
+                    v["stage"]
+                );
                 if linha != ultimo {
                     eprintln!("[real] t={:>6.1}s {linha}", inicio.elapsed().as_secs_f64());
                     ultimo = linha;
@@ -902,7 +992,11 @@ fn captura_do_projeto_real_com_a_config_salva_progride_e_termina() {
             }
         }
     };
-    eprintln!("[real] terminal em {:.1}s: {}", inicio.elapsed().as_secs_f64(), terminal.to_string().chars().take(400).collect::<String>());
+    eprintln!(
+        "[real] terminal em {:.1}s: {}",
+        inicio.elapsed().as_secs_f64(),
+        terminal.to_string().chars().take(400).collect::<String>()
+    );
     assert!(primeiro_bloco.is_some_and(|t| t < Duration::from_secs(30)), "1º bloco só em {primeiro_bloco:?}");
     assert_eq!(terminal["t"], "render.job.done", "terminal: {terminal}");
     if let Some(outs) = terminal["outputs"].as_array() {
@@ -940,7 +1034,9 @@ fn still_com_o_settings_hash_do_front_e_aceito_e_o_log_registra_o_job() {
         "deterministic": true, "seed": 42, "deadlineMs": 300_000
     }));
     let resp = s
-        .esperar_json(Duration::from_secs(20), |v| v["t"] == "render.job.accepted" || v["t"] == "render.job.error" || v["t"] == "error")
+        .esperar_json(Duration::from_secs(20), |v| {
+            v["t"] == "render.job.accepted" || v["t"] == "render.job.error" || v["t"] == "error"
+        })
         .expect("sem resposta ao still");
     assert_eq!(resp["t"], "render.job.accepted", "still recusado: {resp}");
     s.esperar_ack(n);
@@ -949,7 +1045,10 @@ fn still_com_o_settings_hash_do_front_e_aceito_e_o_log_registra_o_job() {
         let _ = std::fs::remove_file(p);
     }
     let log = sidecar.log();
-    assert!(log.contains("job job_hash admitido (still 640×360, 16 amostras, alfa=true"), "log sem a admissão detalhada:\n{log}");
+    assert!(
+        log.contains("job job_hash admitido (still 640×360, 16 amostras, alfa=true"),
+        "log sem a admissão detalhada:\n{log}"
+    );
     assert!(log.contains("job job_hash: rendering"), "log sem a fase de renderização:\n{log}");
     assert!(log.contains("job job_hash concluído em"), "log sem o fim do job:\n{log}");
     sidecar_encerra(sidecar, s);
@@ -966,7 +1065,10 @@ fn luminancia_linear(rgba: &[u8]) -> f64 {
         }
     };
     let n = (rgba.len() / 4) as f64;
-    rgba.chunks_exact(4).map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])).sum::<f64>() / n
+    rgba.chunks_exact(4)
+        .map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2]))
+        .sum::<f64>()
+        / n
 }
 
 /// Deixa a prévia em repouso por `segundos` (a escada de refino sobe sozinha) e devolve o último quadro.
@@ -1046,7 +1148,11 @@ fn previa_reconverge_logo_depois_de_editar_a_cena() {
         eprintln!("[reconverge] t={ms} ms: {:.0}% do valor final", 100.0 * lum / final_depois);
     }
     let minimo_rapido = serie.iter().find(|(ms, _)| *ms == 800).unwrap().1;
-    assert!(minimo_rapido >= final_depois * 0.8, "a prévia ainda estava {:.0}% do final aos 800 ms depois da edição", 100.0 * minimo_rapido / final_depois);
+    assert!(
+        minimo_rapido >= final_depois * 0.8,
+        "a prévia ainda estava {:.0}% do final aos 800 ms depois da edição",
+        100.0 * minimo_rapido / final_depois
+    );
     sidecar_encerra(sidecar, s);
 }
 
@@ -1075,7 +1181,11 @@ fn previa_chega_perto_do_final_logo_depois_do_primeiro_quadro() {
     let final_ = serie.last().unwrap().1;
     for (ms, lum) in &serie {
         eprintln!("[abertura] t={ms} ms depois do 1º quadro: {:.0}% do valor final", 100.0 * lum / final_);
-        assert!(*lum >= final_ * 0.75, "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)", 100.0 * lum / final_);
+        assert!(
+            *lum >= final_ * 0.75,
+            "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)",
+            100.0 * lum / final_
+        );
     }
     sidecar_encerra(sidecar, s);
 }
@@ -1109,19 +1219,29 @@ fn previa_em_repouso_nao_fica_com_dominante_de_cor_nem_mais_escura_que_a_captura
         return;
     }
     let mut sala = cena_sala(true);
-    sala.settings["photo"] = json!({"autoWhiteBalance": true, "toneCurve": "agx", "colorLook": "architectural", "colorLookStrength": 0.65, "localTonemap": 0.5});
+    sala.settings["photo"] =
+        json!({"autoWhiteBalance": true, "toneCurve": "agx", "colorLook": "architectural", "colorLookStrength": 0.65, "localTonemap": 0.5});
     sala.settings["atmosphere"]["exposure"]["auto"] = json!(true);
     sala.settings["atmosphere"]["exposure"]["mode"] = json!("auto");
     let (lp, lc, previa, captura) = medir_previa_e_captura("dominante", &sala);
     let (mp, mc) = (media_linear_por_canal(&previa), media_linear_por_canal(&captura.rgba));
     let razoes = [mp[0] / mc[0], mp[1] / mc[1], mp[2] / mc[2]];
-    eprintln!("[dominante] luminância prévia/captura={:.3}; razão por canal R,G,B = {:.2}, {:.2}, {:.2}", lp / lc, razoes[0], razoes[1], razoes[2]);
+    eprintln!(
+        "[dominante] luminância prévia/captura={:.3}; razão por canal R,G,B = {:.2}, {:.2}, {:.2}",
+        lp / lc,
+        razoes[0],
+        razoes[1],
+        razoes[2]
+    );
     if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
         salvar_png(&dir, "previa.png", 1920, 1080, &previa);
         salvar_png(&dir, "captura.png", captura.largura, captura.altura, &captura.rgba);
     }
     for (nome, r) in ["R", "G", "B"].iter().zip(razoes) {
-        assert!((0.8..=1.25).contains(&r), "canal {nome}: prévia/captura = {r:.2} (dominante de cor ou escurecimento)");
+        assert!(
+            (0.8..=1.25).contains(&r),
+            "canal {nome}: prévia/captura = {r:.2} (dominante de cor ou escurecimento)"
+        );
     }
     assert!((0.8..=1.2).contains(&(lp / lc)), "luminância prévia/captura = {:.3}", lp / lc);
 }
@@ -1136,7 +1256,8 @@ fn previa_de_interior_diurno_fica_perto_da_captura_final() {
     }
     let mut sala = cena_sala(true);
     if std::env::var_os("HESTIA_DIAG_APP_SETTINGS").is_some() {
-        let mut padrao: render_core::settings::RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+        let mut padrao: render_core::settings::RenderSettings =
+            serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
         padrao.quality.ai_denoise = Some(true);
         sala.settings = padrao.to_wire_value();
     }
@@ -1165,7 +1286,10 @@ fn previa_de_interior_diurno_fica_perto_da_captura_final() {
     }
     let (lp, lc, previa, captura) = medir_previa_e_captura("previa-captura", &sala);
     let razao = lp / lc;
-    eprintln!("[previa x captura] prévia={lp:.5} captura={lc:.5} razão={razao:.3} EV done={}", captura.done["exposureEv"]);
+    eprintln!(
+        "[previa x captura] prévia={lp:.5} captura={lc:.5} razão={razao:.3} EV done={}",
+        captura.done["exposureEv"]
+    );
     if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
         salvar_png(&dir, "previa.png", 1920, 1080, &previa);
         salvar_png(&dir, "captura.png", captura.largura, captura.altura, &captura.rgba);
@@ -1188,7 +1312,7 @@ fn luminancia_srgb_pixel(p: &[u8]) -> f64 {
 /// Média linear dos pixels internos (`captura < 0,50`, excluindo a abertura clara do céu na janela).
 fn razao_interior_sem_ceu(previa: &[u8], pw: u32, ph: u32, captura: &CapturaFeita) -> f64 {
     let (cw, ch) = (captura.largura, captura.altura);
-    assert!(pw >= cw && ph >= ch && pw % cw == 0 && ph % ch == 0, "{pw}x{ph} vs {cw}x{ch}");
+    assert!(pw >= cw && ph >= ch && pw.is_multiple_of(cw) && ph.is_multiple_of(ch), "{pw}x{ph} vs {cw}x{ch}");
     let escala_x = pw / cw;
     let escala_y = ph / ch;
     let mut soma_p = 0.0_f64;
@@ -1225,12 +1349,10 @@ fn previa_de_interior_iluminado_so_pelo_ceu_fica_perto_da_captura_final() {
     if !gpu_disponivel("interior só pelo céu") {
         return;
     }
-    let base: render_core::settings::RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+    let base: render_core::settings::RenderSettings =
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
 
-    for (rotulo, sun_intensity, faixa_interior) in [
-        ("so-ceu-sol-oculto", 1.0_f64, 0.85..=1.15),
-        ("ceu-puro-sun-zero", 0.0_f64, 0.80..=1.20),
-    ] {
+    for (rotulo, sun_intensity, faixa_interior) in [("so-ceu-sol-oculto", 1.0_f64, 0.85..=1.15), ("ceu-puro-sun-zero", 0.0_f64, 0.80..=1.20)] {
         let mut sala = cena_sala(true);
         let mut settings = base.clone();
         settings.quality.ai_denoise = Some(true);
@@ -1242,9 +1364,18 @@ fn previa_de_interior_iluminado_so_pelo_ceu_fica_perto_da_captura_final() {
         let (lp, lc, previa, captura) = medir_previa_e_captura(rotulo, &sala);
         let razao = lp / lc;
         let razao_int = razao_interior_sem_ceu(&previa, 1920, 1080, &captura);
-        eprintln!("[{rotulo}] prévia={lp:.5} captura={lc:.5} razão={razao:.3} interior={razao_int:.3} EV done={}", captura.done["exposureEv"]);
-        assert!((0.85..=1.15).contains(&razao), "{rotulo}: luminância global prévia/captura = {razao:.3} (esperado 0,85–1,15)");
-        assert!(faixa_interior.contains(&razao_int), "{rotulo}: luminância interna prévia/captura = {razao_int:.3} (esperado {faixa_interior:?})");
+        eprintln!(
+            "[{rotulo}] prévia={lp:.5} captura={lc:.5} razão={razao:.3} interior={razao_int:.3} EV done={}",
+            captura.done["exposureEv"]
+        );
+        assert!(
+            (0.85..=1.15).contains(&razao),
+            "{rotulo}: luminância global prévia/captura = {razao:.3} (esperado 0,85–1,15)"
+        );
+        assert!(
+            faixa_interior.contains(&razao_int),
+            "{rotulo}: luminância interna prévia/captura = {razao_int:.3} (esperado {faixa_interior:?})"
+        );
     }
 }
 

@@ -94,8 +94,12 @@ fn cs_ddgi_irradiance(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invo
         let ray_base = local_probe * ddgi.dispatch.z;
         var sum = vec3<f32>(0.0);
         var w_sum = 0.0;
+        var back_count = 0u;
         for (var r = 0u; r < ddgi.dispatch.z; r = r + 1u) {
             let sample = ray_hits[ray_base + r];
+            if (sample.rad_dist.w < 0.0) {
+                back_count = back_count + 1u;
+            }
             let ray_dir = sample.dir_pad.xyz;
             let w = max(dot(dir, ray_dir), 0.0) * sample.dir_pad.w;
             if (w > 1e-4) {
@@ -103,12 +107,18 @@ fn cs_ddgi_irradiance(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invo
                 w_sum = w_sum + w;
             }
         }
-        let curr_lin = select(vec3<f32>(0.0), sum / w_sum, w_sum > 1e-5);
-        let curr = sqrt(max(curr_lin, vec3<f32>(0.0)));
-        let prev_count = abs(probe_offsets[probe_idx].w);
-        let hyst = min(prev_count / (prev_count + 1.0), ddgi.params.x);
+        let back_frac = f32(back_count) / max(f32(ddgi.dispatch.z), 1.0);
+        let prev_count = floor(abs(probe_offsets[probe_idx].w));
         let prev = textureLoad(irradiance_prev, vec2<i32>(texel), 0).rgb;
-        tile_irrad[lid.y * DDGI_IRRAD_TILE + lid.x] = vec4<f32>(mix(curr, prev, hyst), 1.0);
+        if (back_frac > DDGI_BACKFACE_THRESHOLD) {
+            let keep = select(vec3<f32>(0.0), prev, prev_count >= 1.0);
+            tile_irrad[lid.y * DDGI_IRRAD_TILE + lid.x] = vec4<f32>(keep, 1.0);
+        } else {
+            let curr_lin = select(vec3<f32>(0.0), sum / w_sum, w_sum > 1e-5);
+            let curr = sqrt(max(curr_lin, vec3<f32>(0.0)));
+            let hyst = min(prev_count / (prev_count + 1.0), ddgi.params.x);
+            tile_irrad[lid.y * DDGI_IRRAD_TILE + lid.x] = vec4<f32>(mix(curr, prev, hyst), 1.0);
+        }
     }
     workgroupBarrier();
 
@@ -151,7 +161,7 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
             }
         }
         let curr = select(vec2<f32>(max_d, max_d * max_d), vec2<f32>(sum_d / w_sum, sum_d2 / w_sum), w_sum > 1e-6);
-        let prev_count = abs(probe_offsets[probe_idx].w);
+        let prev_count = floor(abs(probe_offsets[probe_idx].w));
         let hyst = min(prev_count / (prev_count + 1.0), ddgi.params.x);
         let prev = textureLoad(depth_prev, vec2<i32>(texel), 0).rg;
         tile_depth[lid.y * DDGI_DEPTH_TILE + lid.x] = vec4<f32>(mix(curr, prev, hyst), 0.0, 1.0);
@@ -201,7 +211,8 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
                 closest_front_dir = sample.dir_pad.xyz;
             }
         }
-        var offset = probe_offsets[probe_idx].xyz;
+        let prev_offset = probe_offsets[probe_idx].xyz;
+        var offset = prev_offset;
         let back_frac = f32(back_count) / max(f32(ddgi.dispatch.z), 1.0);
         let limit = ddgi.grid_spacing.xyz * DDGI_RELOCATE_MAX_FRAC;
         let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
@@ -218,7 +229,10 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
         // face de costas (sólido mais grosso que ±0,45 do espaçamento). Uma sonda realocada para
         // fora volta a valer no mesmo passo, sem célula morta no teto/laje.
         let crossed = back_frac <= DDGI_BACKFACE_THRESHOLD || dot(offset, closest_back_dir) >= closest_back_t + 1e-3;
-        let next_count = min(abs(probe_offsets[probe_idx].w) + 1.0, 48.0);
+        let moved = offset - prev_offset;
+        let reset_history = back_frac > DDGI_BACKFACE_THRESHOLD && crossed && dot(moved, moved) > 4e-4;
+        // 0,4: floor(0,4)=0 força hyst=0 no passo seguinte após realocar e <=0,5 oculta o cache vazio até lá.
+        let next_count = select(min(floor(abs(probe_offsets[probe_idx].w)) + 1.0, 48.0), 0.4, reset_history);
         let active_state = select(next_count, -next_count, !crossed);
         probe_offsets[probe_idx] = vec4<f32>(offset, active_state);
     }

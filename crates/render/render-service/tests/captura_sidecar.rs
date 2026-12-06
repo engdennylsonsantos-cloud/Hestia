@@ -1173,5 +1173,80 @@ fn previa_de_interior_diurno_fica_perto_da_captura_final() {
     assert!((0.8..=1.2).contains(&razao), "luminância da prévia/captura = {razao:.3} (esperado 0,80–1,20)");
 }
 
+fn luminancia_srgb_pixel(p: &[u8]) -> f64 {
+    let lin = |b: u8| {
+        let c = f64::from(b) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])
+}
+
+/// Média linear dos pixels internos (`captura < 0,50`, excluindo a abertura clara do céu na janela).
+fn razao_interior_sem_ceu(previa: &[u8], pw: u32, ph: u32, captura: &CapturaFeita) -> f64 {
+    let (cw, ch) = (captura.largura, captura.altura);
+    assert!(pw >= cw && ph >= ch && pw % cw == 0 && ph % ch == 0, "{pw}x{ph} vs {cw}x{ch}");
+    let escala_x = pw / cw;
+    let escala_y = ph / ch;
+    let mut soma_p = 0.0_f64;
+    let mut soma_c = 0.0_f64;
+    let mut n = 0_u64;
+    for cy in 0..ch {
+        for cx in 0..cw {
+            let ic = ((cy * cw + cx) * 4) as usize;
+            let lc = luminancia_srgb_pixel(&captura.rgba[ic..ic + 4]);
+            if lc >= 0.50 {
+                continue;
+            }
+            let mut bloco_p = 0.0_f64;
+            for dy in 0..escala_y {
+                for dx in 0..escala_x {
+                    let ip = (((cy * escala_y + dy) * pw + (cx * escala_x + dx)) * 4) as usize;
+                    bloco_p += luminancia_srgb_pixel(&previa[ip..ip + 4]);
+                }
+            }
+            soma_p += bloco_p / f64::from(escala_x * escala_y);
+            soma_c += lc;
+            n += 1;
+        }
+    }
+    assert!(n > 0, "nenhum pixel interno abaixo do limiar de céu");
+    (soma_p / n as f64) / (soma_c / n as f64)
+}
+
+/// Frente g-previa-ceu: interior iluminado só pelo céu (sem sol direto entrando pela janela, tanto com o
+/// sol atrás da parede quanto com `sun.intensity = 0`) não pode vazar céu pelas paredes/laje no DDGI e
+/// precisa ficar a no máximo ~15 % da captura final na prévia em repouso.
+#[test]
+fn previa_de_interior_iluminado_so_pelo_ceu_fica_perto_da_captura_final() {
+    if !gpu_disponivel("interior só pelo céu") {
+        return;
+    }
+    let base: render_core::settings::RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+
+    for (rotulo, sun_intensity, faixa_interior) in [
+        ("so-ceu-sol-oculto", 1.0_f64, 0.85..=1.15),
+        ("ceu-puro-sun-zero", 0.0_f64, 0.80..=1.20),
+    ] {
+        let mut sala = cena_sala(true);
+        let mut settings = base.clone();
+        settings.quality.ai_denoise = Some(true);
+        sala.settings = settings.to_wire_value();
+        sala.settings["atmosphere"]["exposure"]["auto"] = json!(true);
+        sala.settings["atmosphere"]["exposure"]["mode"] = json!("auto");
+        sala.settings["atmosphere"]["sun"]["intensity"] = json!(sun_intensity);
+
+        let (lp, lc, previa, captura) = medir_previa_e_captura(rotulo, &sala);
+        let razao = lp / lc;
+        let razao_int = razao_interior_sem_ceu(&previa, 1920, 1080, &captura);
+        eprintln!("[{rotulo}] prévia={lp:.5} captura={lc:.5} razão={razao:.3} interior={razao_int:.3} EV done={}", captura.done["exposureEv"]);
+        assert!((0.85..=1.15).contains(&razao), "{rotulo}: luminância global prévia/captura = {razao:.3} (esperado 0,85–1,15)");
+        assert!(faixa_interior.contains(&razao_int), "{rotulo}: luminância interna prévia/captura = {razao_int:.3} (esperado {faixa_interior:?})");
+    }
+}
+
 #[allow(dead_code)]
 fn _usa(_: &Path) {}

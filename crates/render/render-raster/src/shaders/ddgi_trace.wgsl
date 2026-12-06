@@ -57,6 +57,8 @@ const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
 // spec: ficha W73 §sondas — mesmo teste de lado da composição (`params.rs::DDGI_PROBE_SIDE_EPS`): o rebote
 // entre sondas não pode atravessar uma parede fina por uma direção rasante.
 const DDGI_TRACE_SIDE_EPS: f32 = 0.005;
+// spec: ficha W73 §sondas (rodada 2 + fix g-027-fix) — mesmo limiar de sonda externa da composição (`params.rs::DDGI_EXTERNAL_PROBE_SKY_MIN`).
+const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.1;
 
 fn ddgi_fibonacci(index: u32, count: u32, probe_idx: u32) -> vec3<f32> {
     let n = max(f32(count), 1.0);
@@ -107,8 +109,11 @@ fn ddgi_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     return (sky_rad + moonlight) * ddgi.params.w;
 }
 
-fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
-    let rel = (world_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
+fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
+    let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
+    let bias_step = min(min_step, 1.2);
+    let sample_pos = world_pos + (normal * ddgi.bias.x + view * ddgi.bias.y) * bias_step;
+    let rel = (sample_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
     let max_idx = vec3<f32>(ddgi.grid_counts.xyz) - vec3<f32>(1.0);
     if (any(rel < vec3<f32>(0.0)) || any(rel > max_idx)) {
         return ddgi_sky_miss(normal);
@@ -119,34 +124,101 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     let gy = i32(ddgi.grid_counts.y);
     var sum_irr = vec3<f32>(0.0);
     var sum_w = 0.0;
+
+    var depth_samples: array<vec4<f32>, 8>;
+    var probe_positions: array<vec3<f32>, 8>;
+    var gates: array<f32, 8>;
+    var tris: array<f32, 8>;
+    var dists: array<f32, 8>;
+    var actives: array<bool, 8>;
+    var min_front_sky = 1.0;
+
     for (var i = 0u; i < 8u; i = i + 1u) {
         let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
         let p_coord = base + off;
         let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
         let po = probe_offsets[probe_idx];
         if (po.w <= 0.5) {
+            actives[i] = false;
             continue;
         }
+        actives[i] = true;
         let probe_pos = ddgi.grid_origin.xyz + vec3<f32>(p_coord) * ddgi.grid_spacing.xyz + po.xyz;
-        let to_probe = probe_pos - world_pos;
-        let dist = length(to_probe);
-        let dir_to_probe = select(normal, to_probe / dist, dist > 1e-4);
+        probe_positions[i] = probe_pos;
+        let unbias_to_probe = probe_pos - world_pos;
+        let dir_unbias = select(normal, unbias_to_probe / max(length(unbias_to_probe), 1e-4), dot(unbias_to_probe, unbias_to_probe) > 1e-8);
+        let bias_to_probe = probe_pos - sample_pos;
+        let dist = length(bias_to_probe);
+        let dir_bias = select(-dir_unbias, -bias_to_probe / dist, dist > 1e-4);
         let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
-        let front_plane = clamp((dot(dir_to_probe, normal) + DDGI_TRACE_SIDE_EPS) / (2.0 * DDGI_TRACE_SIDE_EPS), 0.0, 1.0);
+        let front_plane = clamp((dot(dir_unbias, normal) + DDGI_TRACE_SIDE_EPS) / (2.0 * DDGI_TRACE_SIDE_EPS), 0.0, 1.0);
         let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
-        let backface = max(dot(dir_to_probe, normal) * 0.5 + 0.5, 0.0);
-        var w = (backface * backface) * plane_gate;
-        let uv_d = ddgi_atlas_uv(probe_idx, -dir_to_probe, DDGI_DEPTH_INNER, ddgi.atlas.w);
-        let moments = textureSampleLevel(prev_depth, atlas_sampler, uv_d, 0.0).rg;
-        if (dist > moments.x) {
+        let backface = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
+        let gate = (backface * backface) * plane_gate;
+
+        let uv_d = ddgi_atlas_uv(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
+        let ds = textureSampleLevel(prev_depth, atlas_sampler, uv_d, 0.0);
+        depth_samples[i] = ds;
+        gates[i] = gate;
+        tris[i] = trilinear;
+        dists[i] = dist;
+        if (gate > 1e-3 && trilinear > 1e-4) {
+            min_front_sky = min(min_front_sky, clamp(ds.a, 0.0, 1.0));
+        }
+    }
+
+    let has_sky = dot(ddgi.sky_zenith.rgb + ddgi.sky_horizon.rgb, vec3<f32>(1.0)) > 0.02;
+    let interior_has_closed_probe = has_sky && min_front_sky < 0.18;
+
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        if (!actives[i]) {
+            continue;
+        }
+        let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
+        let p_coord = base + off;
+        let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
+        let trilinear = tris[i];
+        let gate = gates[i];
+        let dist = dists[i];
+        let depth_sample = depth_samples[i];
+        let moments = depth_sample.rg;
+        let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
+
+        let blocked = dist > moments.x;
+        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
+        let sky_gap = probe_sky - min_front_sky;
+        let exterior_wall_leak = interior_has_closed_probe && probe_sky > 0.26 && sky_gap > 0.22;
+        let sky_leak_fade = select(1.0, 1.0 - smoothstep(0.12, 0.22, sky_gap), interior_has_closed_probe && probe_sky > 0.20 && sky_gap > 0.12);
+        if (external_blocked || exterior_wall_leak) {
+            continue;
+        }
+
+        var w = gate * sky_leak_fade;
+        if (blocked) {
             let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
             let cheb = variance / (variance + delta * delta);
             w = w * max(cheb * cheb * cheb, 0.0);
         }
+        let crush = 0.12;
+        if (w < crush) {
+            w = w * (w / crush);
+        }
         w = w * trilinear;
+        if (w <= 1e-5) {
+            continue;
+        }
+        let p_vis = world_pos + normal * 0.015;
+        let to_probe_v = probe_positions[i] - p_vis;
+        let dist_v = length(to_probe_v);
+        if (dist_v > 0.05) {
+            let vis = traverse(p_vis, to_probe_v / dist_v, 1e-3, dist_v - 0.03, true);
+            if (vis.hit.prim != MISS) {
+                continue;
+            }
+        }
         let uv_i = ddgi_atlas_uv(probe_idx, normal, DDGI_IRRAD_INNER, ddgi.atlas.z);
         let irr_enc = max(textureSampleLevel(prev_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
         let irr = irr_enc * irr_enc;
@@ -282,7 +354,7 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // 4. Multi-rebote sobre o cache anterior de sondas (conservando energia < 1).
-    let prev_irr = sample_prev_ddgi(p_hit + n_hit * 0.08, n_hit);
+    let prev_irr = sample_prev_ddgi(p_hit, n_hit, -dir);
     rad = rad + diffuse * prev_irr * ddgi.params.y;
     rad = min(max(rad, vec3<f32>(0.0)), vec3<f32>(ddgi.params.z));
     ray_hits[idx] = DdgiRayHit(vec4<f32>(rad, hit_dist), vec4<f32>(dir, 1.0));

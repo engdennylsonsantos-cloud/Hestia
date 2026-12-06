@@ -80,7 +80,7 @@ class TransporteFalso implements ChatTransport {
   }
 }
 
-type PersistenciaFalsa = ChatPersistence & { readonly dados: Map<string, ChatThread>; readonly limpezas: string[] };
+type PersistenciaFalsa = ChatPersistence & { readonly dados: Map<string, ChatThread>; readonly limpezas: string[]; readonly remocoes: string[] };
 
 type PrefsFalsa = ChatPrefsStorage & { readonly dados: Map<string, string> };
 
@@ -96,19 +96,31 @@ function prefsFalsa(): PrefsFalsa {
 }
 
 function persistenciaFalsa(): PersistenciaFalsa {
+  // Uma linha por sessão (chave = id da thread), como a persistência real.
   const dados = new Map<string, ChatThread>();
   const limpezas: string[] = [];
+  const remocoes: string[] = [];
+  const doProjeto = (projectId: string): ChatThread[] =>
+    [...dados.values()].filter((t) => t.projectId === projectId).sort((a, b) => b.updatedAt - a.updatedAt);
   return {
     dados,
     limpezas,
+    remocoes,
     async load(projectId) {
-      return dados.get(projectId) ?? null;
+      return doProjeto(projectId)[0] ?? null;
+    },
+    async list(projectId) {
+      return doProjeto(projectId);
     },
     async save(thread) {
-      dados.set(thread.projectId, thread);
+      dados.set(thread.id, thread);
+    },
+    async remove(projectId, threadId) {
+      if (dados.get(threadId)?.projectId === projectId) dados.delete(threadId);
+      remocoes.push(threadId);
     },
     async clear(projectId) {
-      dados.delete(projectId);
+      for (const t of doProjeto(projectId)) dados.delete(t.id);
       limpezas.push(projectId);
     },
   };
@@ -138,7 +150,7 @@ suite('histórico e streaming', () => {
     const transporte = new TransporteFalso();
     const persistencia = persistenciaFalsa();
     const antigas = Array.from({ length: 205 }, (_, i) => mensagem(`m${i}`, `texto ${i}`));
-    persistencia.dados.set('p', thread('p', 't', antigas));
+    persistencia.dados.set('t', thread('p', 't', antigas));
     const loja = lojaDeTeste(transporte, persistencia);
     await loja.getState().load('p');
     await loja.getState().send('nova');
@@ -170,7 +182,7 @@ suite('histórico e streaming', () => {
 
     transporte.emitir({ type: 'done', threadId: id });
     expect(loja.getState().streaming).toBe(false);
-    expect(persistencia.dados.get('p')?.messages.at(-1)?.text).toBe('Olá, mundo');
+    expect(persistencia.dados.get(loja.getState().thread?.id ?? '')?.messages.at(-1)?.text).toBe('Olá, mundo');
   });
 
   it('ignora eventos de outra thread', async () => {
@@ -248,8 +260,8 @@ suite('erro, cancelamento e troca de thread', () => {
   it('troca de projeto carrega outra thread e não mistura mensagens', async () => {
     const transporte = new TransporteFalso();
     const persistencia = persistenciaFalsa();
-    persistencia.dados.set('a', thread('a', 'ta', [mensagem('a1', 'do A')]));
-    persistencia.dados.set('b', thread('b', 'tb', [mensagem('b1', 'do B')]));
+    persistencia.dados.set('ta', thread('a', 'ta', [mensagem('a1', 'do A')]));
+    persistencia.dados.set('tb', thread('b', 'tb', [mensagem('b1', 'do B')]));
     const loja = lojaDeTeste(transporte, persistencia);
     await loja.getState().load('a');
     await loja.getState().send('no A');
@@ -261,7 +273,7 @@ suite('erro, cancelamento e troca de thread', () => {
     expect(loja.getState().thread?.messages.map((m) => m.text)).toEqual(['do B']);
   });
 
-  it('limpar apaga a thread guardada e abre uma vazia', async () => {
+  it('limpar apaga só a sessão aberta e abre uma vazia', async () => {
     const transporte = new TransporteFalso();
     const persistencia = persistenciaFalsa();
     const loja = lojaDeTeste(transporte, persistencia);
@@ -269,10 +281,119 @@ suite('erro, cancelamento e troca de thread', () => {
     await loja.getState().send('oi');
     const antes = loja.getState().thread?.id;
     await loja.getState().clear();
-    expect(persistencia.limpezas).toEqual(['p']);
+    expect(persistencia.remocoes).toEqual([antes]);
+    expect(persistencia.dados.size).toBe(0);
     expect(loja.getState().thread?.id).not.toBe(antes);
     expect(loja.getState().thread?.messages).toEqual([]);
+    expect(loja.getState().sessoes).toEqual([]);
     expect(loja.getState().error).toBeNull();
+  });
+});
+
+suite('sessões por projeto', () => {
+  it('nova sessão guarda a atual e abre uma vazia no mesmo projeto', async () => {
+    const transporte = new TransporteFalso();
+    const persistencia = persistenciaFalsa();
+    const loja = lojaDeTeste(transporte, persistencia);
+    await loja.getState().load('p');
+    await loja.getState().send('primeira conversa');
+    transporte.emitir({ type: 'done', threadId: loja.getState().thread?.id ?? '' });
+    const primeira = loja.getState().thread?.id ?? '';
+    await loja.getState().novaSessao();
+    const atual = loja.getState().thread;
+    expect(atual?.id).not.toBe(primeira);
+    expect(atual?.projectId).toBe('p');
+    expect(atual?.messages).toEqual([]);
+    expect(loja.getState().sessoes.map((s) => s.id)).toEqual([primeira]);
+    expect(persistencia.dados.get(primeira)?.messages[0]?.text).toBe('primeira conversa');
+    // Já numa sessão vazia: não acumula sessões em branco.
+    await loja.getState().novaSessao();
+    expect(loja.getState().thread?.id).toBe(atual?.id);
+  });
+
+  it('a sessão ganha o título da primeira mensagem e entra na lista', async () => {
+    const loja = lojaDeTeste(new TransporteFalso());
+    await loja.getState().load('p');
+    await loja.getState().send('crie uma casa térrea de 8x10 m com sala e cozinha e dois quartos e banheiro completo');
+    const [s] = loja.getState().sessoes;
+    expect(s?.title.startsWith('crie uma casa térrea')).toBe(true);
+    expect(s?.title.length).toBeLessThanOrEqual(48);
+    expect(s?.mensagens).toBe(2);
+  });
+
+  it('abre outra sessão do projeto e para a resposta em curso', async () => {
+    const transporte = new TransporteFalso();
+    const persistencia = persistenciaFalsa();
+    persistencia.dados.set('t1', { ...thread('p', 't1', [mensagem('a', 'antiga')]), updatedAt: 1 });
+    persistencia.dados.set('t2', { ...thread('p', 't2', [mensagem('b', 'recente')]), updatedAt: 2 });
+    const loja = lojaDeTeste(transporte, persistencia);
+    await loja.getState().load('p');
+    expect(loja.getState().thread?.id).toBe('t2');
+    expect(loja.getState().sessoes.map((s) => s.id)).toEqual(['t2', 't1']);
+    await loja.getState().send('mais uma');
+    expect(loja.getState().streaming).toBe(true);
+    await loja.getState().abrirSessao('t1');
+    expect(transporte.cancelados).toContain('t2');
+    expect(loja.getState().streaming).toBe(false);
+    expect(loja.getState().thread?.id).toBe('t1');
+    expect(loja.getState().thread?.messages.map((m) => m.text)).toEqual(['antiga']);
+  });
+
+  it('as sessões de um projeto NUNCA aparecem em outro', async () => {
+    const persistencia = persistenciaFalsa();
+    persistencia.dados.set('ta', thread('a', 'ta', [mensagem('a1', 'segredo do A')]));
+    const loja = lojaDeTeste(new TransporteFalso(), persistencia);
+    await loja.getState().load('b');
+    expect(loja.getState().sessoes).toEqual([]);
+    expect(loja.getState().thread?.projectId).toBe('b');
+    expect(loja.getState().thread?.messages).toEqual([]);
+    await loja.getState().abrirSessao('ta');
+    expect(loja.getState().thread?.projectId).toBe('b');
+    expect(loja.getState().error).toMatch(/sessão/);
+  });
+
+  it('apagar a sessão aberta abre a mais recente restante; apagar outra só a tira da lista', async () => {
+    const persistencia = persistenciaFalsa();
+    persistencia.dados.set('t1', { ...thread('p', 't1', [mensagem('a', 'um')]), updatedAt: 1 });
+    persistencia.dados.set('t2', { ...thread('p', 't2', [mensagem('b', 'dois')]), updatedAt: 2 });
+    persistencia.dados.set('t3', { ...thread('p', 't3', [mensagem('c', 'tres')]), updatedAt: 3 });
+    const loja = lojaDeTeste(new TransporteFalso(), persistencia);
+    await loja.getState().load('p');
+    expect(loja.getState().thread?.id).toBe('t3');
+    await loja.getState().apagarSessao('t1');
+    expect(loja.getState().thread?.id).toBe('t3');
+    expect(loja.getState().sessoes.map((s) => s.id)).toEqual(['t3', 't2']);
+    await loja.getState().apagarSessao('t3');
+    expect(loja.getState().thread?.id).toBe('t2');
+    await loja.getState().apagarSessao('t2');
+    expect(loja.getState().thread?.messages).toEqual([]);
+    expect(loja.getState().sessoes).toEqual([]);
+    expect(persistencia.dados.size).toBe(0);
+  });
+
+  it('trocar de projeto recarrega as sessões do projeto novo', async () => {
+    const persistencia = persistenciaFalsa();
+    persistencia.dados.set('ta', thread('a', 'ta', [mensagem('a1', 'do A')]));
+    const loja = lojaDeTeste(new TransporteFalso(), persistencia);
+    await loja.getState().load('a');
+    expect(loja.getState().sessoes.map((s) => s.id)).toEqual(['ta']);
+    await loja.getState().load('novo');
+    expect(loja.getState().sessoes).toEqual([]);
+    expect(loja.getState().thread?.messages).toEqual([]);
+  });
+
+  it('o projeto ganha identidade estável: a conversa aberta e as sessões vão junto', async () => {
+    const persistencia = persistenciaFalsa();
+    const loja = lojaDeTeste(new TransporteFalso(), persistencia);
+    await loja.getState().load('rascunho:1');
+    await loja.getState().send('oi');
+    loja.getState().renomearProjeto('uid-1');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loja.getState().projectId).toBe('uid-1');
+    expect(loja.getState().thread?.projectId).toBe('uid-1');
+    expect([...persistencia.dados.values()].every((t) => t.projectId === 'uid-1')).toBe(true);
+    expect((await persistencia.list('rascunho:1'))).toEqual([]);
+    expect((await persistencia.list('uid-1')).length).toBe(1);
   });
 });
 

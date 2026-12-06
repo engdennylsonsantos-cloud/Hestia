@@ -1,5 +1,5 @@
 /**
- * Persistência do chat: uma thread por projeto.
+ * Persistência do chat: várias sessões (threads) por projeto.
  *
  * IndexedDB (`hestia-chat`) é o caminho principal; `localStorage` é o reserva quando o banco não existe, falha ou a
  * cota estoura. Nada aqui lança para a UI: leitura corrompida vira `null`, escrita recusada é ignorada (o chat segue
@@ -9,9 +9,15 @@
 import { CHAT_LIMITS, type ChatImage, type ChatMessage, type ChatRole, type ChatThread } from './types.ts';
 
 const DB_NAME = 'hestia-chat';
-const DB_VERSION = 1;
-const STORE = 'threads';
-const LOCAL_PREFIX = 'hestia.chat.thread.';
+const DB_VERSION = 2;
+/** Armazém antigo (uma thread por projeto, chave = projectId); só é LIDO, para não perder conversas já gravadas. */
+const STORE_LEGADO = 'threads';
+/** Armazém atual: uma linha por sessão (chave = id da thread, índice por projeto). */
+const STORE = 'sessoes';
+const INDICE_PROJETO = 'projectId';
+/** Reserva local antigo (uma thread por projeto) e atual (lista de sessões do projeto). */
+const LOCAL_LEGADO = 'hestia.chat.thread.';
+const LOCAL_PREFIX = 'hestia.chat.sessoes.';
 
 /** O mínimo de `Storage` usado (permite memória nos testes). */
 export interface ChatStorage {
@@ -21,8 +27,14 @@ export interface ChatStorage {
 }
 
 export interface ChatPersistence {
+  /** Sessão mais recente do projeto (ou `null`). */
   load(projectId: string): Promise<ChatThread | null>;
+  /** Todas as sessões do projeto, da mais recente para a mais antiga. Nunca devolve sessão de outro projeto. */
+  list(projectId: string): Promise<ChatThread[]>;
   save(thread: ChatThread): Promise<void>;
+  /** Apaga UMA sessão. */
+  remove(projectId: string, threadId: string): Promise<void>;
+  /** Apaga todas as sessões do projeto. */
   clear(projectId: string): Promise<void>;
 }
 
@@ -87,7 +99,8 @@ function armazenamentoPadrao(): ChatStorage | null {
   }
 }
 
-export function createChatPersistence(options: ChatPersistenceOptions = {}): ChatPersistence {  const idb = options.idb !== undefined ? options.idb : typeof indexedDB === 'undefined' ? null : indexedDB;
+export function createChatPersistence(options: ChatPersistenceOptions = {}): ChatPersistence {
+  const idb = options.idb !== undefined ? options.idb : typeof indexedDB === 'undefined' ? null : indexedDB;
   const storage = options.storage !== undefined ? options.storage : armazenamentoPadrao();
   let banco: Promise<IDBDatabase | null> | null = null;
 
@@ -105,7 +118,11 @@ export function createChatPersistence(options: ChatPersistenceOptions = {}): Cha
         const pedido = idb.open(DB_NAME, DB_VERSION);
         pedido.onupgradeneeded = () => {
           const db = pedido.result;
-          if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'projectId' });
+          if (!db.objectStoreNames.contains(STORE_LEGADO)) db.createObjectStore(STORE_LEGADO, { keyPath: 'projectId' });
+          if (!db.objectStoreNames.contains(STORE)) {
+            const loja = db.createObjectStore(STORE, { keyPath: 'id' });
+            loja.createIndex(INDICE_PROJETO, 'projectId', { unique: false });
+          }
         };
         pedido.onsuccess = () => fim(pedido.result);
         pedido.onerror = () => fim(null);
@@ -117,108 +134,165 @@ export function createChatPersistence(options: ChatPersistenceOptions = {}): Cha
     return banco;
   };
 
-  const lerBanco = async (projectId: string): Promise<unknown> => {
+  /** Executa um pedido numa transação e devolve o resultado (ou `fallback` em qualquer falha). */
+  const transacao = async <T>(modo: IDBTransactionMode, lojas: string[], fn: (tx: IDBTransaction) => IDBRequest<T> | null, fallback: T): Promise<T> => {
     const db = await abrirBanco();
-    if (!db) return null;
-    return new Promise<unknown>((resolve) => {
-      try {
-        const tx = db.transaction(STORE, 'readonly');
-        const pedido = tx.objectStore(STORE).get(projectId);
-        pedido.onsuccess = () => resolve(pedido.result ?? null);
-        pedido.onerror = () => resolve(null);
-        tx.onabort = () => resolve(null);
-      } catch {
-        resolve(null);
-      }
-    });
-  };
-
-  const gravarBanco = async (thread: ChatThread): Promise<boolean> => {
-    const db = await abrirBanco();
-    if (!db) return false;
-    return new Promise<boolean>((resolve) => {
+    if (!db) return fallback;
+    return new Promise<T>((resolve) => {
       let concluido = false;
-      const fim = (ok: boolean): void => {
+      const fim = (v: T): void => {
         if (concluido) return;
         concluido = true;
-        resolve(ok);
+        resolve(v);
       };
       try {
-        const tx = db.transaction(STORE, 'readwrite');
-        tx.oncomplete = () => fim(true);
-        tx.onerror = () => fim(false);
-        tx.onabort = () => fim(false);
-        tx.objectStore(STORE).put(thread);
+        const tx = db.transaction(lojas, modo);
+        const pedido = fn(tx);
+        if (modo === 'readonly') {
+          if (pedido) {
+            pedido.onsuccess = () => fim(pedido.result);
+            pedido.onerror = () => fim(fallback);
+          } else fim(fallback);
+          tx.onabort = () => fim(fallback);
+        } else {
+          tx.oncomplete = () => fim(true as unknown as T);
+          tx.onerror = () => fim(false as unknown as T);
+          tx.onabort = () => fim(false as unknown as T);
+        }
       } catch {
-        fim(false);
+        fim(fallback);
       }
     });
   };
 
-  const apagarBanco = async (projectId: string): Promise<boolean> => {
-    const db = await abrirBanco();
-    if (!db) return false;
-    return new Promise<boolean>((resolve) => {
-      let concluido = false;
-      const fim = (ok: boolean): void => {
-        if (concluido) return;
-        concluido = true;
-        resolve(ok);
-      };
-      try {
-        const tx = db.transaction(STORE, 'readwrite');
-        tx.oncomplete = () => fim(true);
-        tx.onerror = () => fim(false);
-        tx.onabort = () => fim(false);
-        tx.objectStore(STORE).delete(projectId);
-      } catch {
-        fim(false);
-      }
-    });
-  };
+  const lerBancoLista = (projectId: string): Promise<unknown[]> =>
+    transacao<unknown[]>('readonly', [STORE], (tx) => tx.objectStore(STORE).index(INDICE_PROJETO).getAll(projectId), []);
 
-  const lerLocal = (projectId: string): unknown => {
-    if (!storage) return null;
+  const lerBancoLegado = (projectId: string): Promise<unknown> =>
+    transacao<unknown>('readonly', [STORE_LEGADO], (tx) => tx.objectStore(STORE_LEGADO).get(projectId), null);
+
+  const gravarBanco = (thread: ChatThread): Promise<boolean> =>
+    transacao<boolean>('readwrite', [STORE], (tx) => {
+      tx.objectStore(STORE).put(thread);
+      return null;
+    }, false);
+
+  const apagarBanco = (projectId: string, threadId: string | null): Promise<boolean> =>
+    transacao<boolean>('readwrite', [STORE, STORE_LEGADO], (tx) => {
+      const sessoes = tx.objectStore(STORE);
+      if (threadId === null) {
+        const cursor = sessoes.index(INDICE_PROJETO).openKeyCursor(IDBKeyRange.only(projectId));
+        cursor.onsuccess = () => {
+          const c = cursor.result;
+          if (!c) return;
+          sessoes.delete(c.primaryKey);
+          c.continue();
+        };
+        tx.objectStore(STORE_LEGADO).delete(projectId);
+      } else {
+        sessoes.delete(threadId);
+        // A thread antiga (uma por projeto) só some se for esta mesma.
+        const legado = tx.objectStore(STORE_LEGADO).get(projectId);
+        legado.onsuccess = () => {
+          const r = legado.result as { id?: unknown } | undefined;
+          if (r && r.id === threadId) tx.objectStore(STORE_LEGADO).delete(projectId);
+        };
+      }
+      return null;
+    }, false);
+
+  const lerListaLocal = (projectId: string): unknown[] => {
+    if (!storage) return [];
     try {
       const bruto = storage.getItem(LOCAL_PREFIX + projectId);
+      const v = bruto === null ? null : (JSON.parse(bruto) as unknown);
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const lerLegadoLocal = (projectId: string): unknown => {
+    if (!storage) return null;
+    try {
+      const bruto = storage.getItem(LOCAL_LEGADO + projectId);
       return bruto === null ? null : (JSON.parse(bruto) as unknown);
     } catch {
       return null;
     }
   };
 
-  const gravarLocal = (thread: ChatThread): void => {
+  const gravarListaLocal = (projectId: string, lista: readonly ChatThread[]): void => {
     if (!storage) return;
     try {
-      storage.setItem(LOCAL_PREFIX + thread.projectId, JSON.stringify(thread));
+      if (lista.length === 0) storage.removeItem(LOCAL_PREFIX + projectId);
+      else storage.setItem(LOCAL_PREFIX + projectId, JSON.stringify(lista));
     } catch {
       // Cota cheia ou armazenamento bloqueado: a conversa continua só em memória.
     }
   };
 
-  const apagarLocal = (projectId: string): void => {
+  const gravarLocal = (thread: ChatThread): void => {
+    const outras = lerListaLocal(thread.projectId)
+      .map((v) => normalizarThread(v, thread.projectId))
+      .filter((t): t is ChatThread => t !== null && t.id !== thread.id);
+    gravarListaLocal(thread.projectId, [thread, ...outras]);
+  };
+
+  const apagarLocal = (projectId: string, threadId: string | null): void => {
     if (!storage) return;
     try {
-      storage.removeItem(LOCAL_PREFIX + projectId);
+      if (threadId === null) {
+        storage.removeItem(LOCAL_PREFIX + projectId);
+        storage.removeItem(LOCAL_LEGADO + projectId);
+        return;
+      }
+      const restantes = lerListaLocal(projectId)
+        .map((v) => normalizarThread(v, projectId))
+        .filter((t): t is ChatThread => t !== null && t.id !== threadId);
+      gravarListaLocal(projectId, restantes);
+      const legado = normalizarThread(lerLegadoLocal(projectId), projectId);
+      if (legado && legado.id === threadId) storage.removeItem(LOCAL_LEGADO + projectId);
     } catch {
       // Nada a fazer: sem armazenamento não há cópia para apagar.
     }
   };
 
+  const listar = async (projectId: string): Promise<ChatThread[]> => {
+    const porId = new Map<string, ChatThread>();
+    const fontes: unknown[] = [
+      ...(await lerBancoLista(projectId)),
+      await lerBancoLegado(projectId),
+      ...lerListaLocal(projectId),
+      lerLegadoLocal(projectId),
+    ];
+    for (const bruto of fontes) {
+      const t = normalizarThread(bruto, projectId);
+      if (!t) continue;
+      const existente = porId.get(t.id);
+      if (!existente || t.updatedAt > existente.updatedAt) porId.set(t.id, t);
+    }
+    return [...porId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  };
+
   return {
+    async list(projectId) {
+      return listar(projectId);
+    },
     async load(projectId) {
-      const doBanco = normalizarThread(await lerBanco(projectId), projectId);
-      const local = normalizarThread(lerLocal(projectId), projectId);
-      if (doBanco && local) return local.updatedAt > doBanco.updatedAt ? local : doBanco;
-      return doBanco ?? local;
+      return (await listar(projectId))[0] ?? null;
     },
     async save(thread) {
       const ok = await gravarBanco(thread);
       if (!ok) gravarLocal(thread);
     },
+    async remove(projectId, threadId) {
+      await apagarBanco(projectId, threadId);
+      apagarLocal(projectId, threadId);
+    },
     async clear(projectId) {
-      await apagarBanco(projectId);
-      apagarLocal(projectId);
+      await apagarBanco(projectId, null);
+      apagarLocal(projectId, null);
     },
   };
 }

@@ -1,8 +1,8 @@
 /**
  * Estado do painel de chat (Zustand).
  *
- * A thread é uma por projeto e vive na memória + persistência; o transporte é o WS do bridge. Eventos de outra
- * thread são ignorados. O histórico enviado já sai truncado por `fitChatHistory` (contrato congelado).
+ * Um projeto tem VÁRIAS sessões (threads); a aberta vive na memória + persistência e a lista é só leitura do que está
+ * guardado para ESTE projeto (nunca de outro). O transporte é o WS do bridge. Eventos de outra thread são ignorados. O histórico enviado já sai truncado por `fitChatHistory` (contrato congelado).
  */
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
@@ -11,7 +11,11 @@ import { createChatTransport, type ChatTransport } from './client.ts';
 import { createChatPersistence, type ChatPersistence } from './persistence.ts';
 import { baixarMarkdown, threadToMarkdown } from './exportar.ts';
 import { aplicarFerramenta, type FerramentaChat } from './ferramentas.ts';
-import { normalizarModelos } from './modelos.ts';
+import { CONVERSA_ZERADA, juntarSessoes, resumoDe, tituloDe, type ChatSessaoResumo } from './sessoes.ts';
+import { criarAcoesDeSessao } from './sessoesStore.ts';
+import { criarAcoesDeModelos } from './modelosStore.ts';
+
+export type { ChatSessaoResumo } from './sessoes.ts';
 import {
   CHAT_LIMITS,
   fitChatHistory,
@@ -36,6 +40,8 @@ import type { AgentClient } from '../session/wsClient.ts';
 export interface ChatState {
   readonly projectId: string | null;
   readonly thread: ChatThread | null;
+  /** Sessões guardadas do projeto atual (a aberta entra assim que tem mensagem), da mais recente para a mais antiga. */
+  readonly sessoes: readonly ChatSessaoResumo[];
   readonly streaming: boolean;
   readonly error: string | null;
   readonly info: ChatInfo | null;
@@ -81,14 +87,22 @@ export interface ChatState {
   buscarModelos(request: ChatModelsRequest): Promise<void>;
   /** Esquece o catálogo (troca de provedor/base) e descarta respostas de buscas em voo. */
   limparModelos(): void;
-  /** Troca de projeto: carrega a thread guardada ou abre uma vazia. */
+  /** Troca de projeto: carrega a sessão mais recente guardada ou abre uma vazia. */
   load(projectId: string): Promise<void>;
+  /** Abre uma sessão nova e vazia no projeto (a atual fica guardada; parar o que estiver respondendo). */
+  novaSessao(): Promise<void>;
+  /** Abre outra sessão guardada do projeto atual. */
+  abrirSessao(threadId: string): Promise<void>;
+  /** Apaga uma sessão do projeto; se era a aberta, abre a mais recente restante ou uma vazia. */
+  apagarSessao(threadId: string): Promise<void>;
+  /** O projeto ganhou uma identidade estável (uid): a sessão aberta e a lista passam a pertencer a ela. */
+  renomearProjeto(novoId: string): void;
   refreshInfo(): Promise<void>;
   /** Envia o texto como mensagem do humano e deixa o assistente em streaming. */
   send(text: string): Promise<void>;
   /** Pede ao bridge para parar; o texto já recebido fica. */
   stop(): Promise<void>;
-  /** Apaga a thread do projeto (o painel abre uma vazia). */
+  /** Apaga a sessão aberta (o painel abre uma vazia). As outras sessões do projeto ficam. */
   clear(): Promise<void>;
   /** Baixa a conversa como `.md`. */
   exportar(): void;
@@ -116,8 +130,6 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
   let transporte: ChatTransport | null = null;
   let cancelarEventos: (() => void) | null = null;
   let geracao = 0;
-  /** Invalida buscas de modelos antigas quando a base/provedor muda. */
-  let geracaoModelos = 0;
   /** Id devolvido pelo bridge no `chat.send`; os eventos dele podem chegar antes da resposta. */
   let remoto: string | null = null;
 
@@ -131,14 +143,21 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
 
   const loja = create<ChatState>((set, get) => {
     const gravar = (thread: ChatThread): void => {
-      set({ thread });
-      void persistencia.save(thread).catch(() => undefined);
+      set({ thread, sessoes: juntarSessoes(get().sessoes, thread) });
+      if (thread.messages.length > 0) void persistencia.save(thread).catch(() => undefined);
     };
 
     const trocarMensagens = (thread: ChatThread, messages: readonly ChatMessage[], salvar: boolean): void => {
       const atualizada: ChatThread = { ...thread, messages, updatedAt: agora() };
       if (salvar) gravar(atualizada);
       else set({ thread: atualizada });
+    };
+
+    const cancelarEmCurso = (): void => {
+      const atual = get();
+      if (!atual.streaming) return;
+      const id = remoto ?? atual.thread?.id;
+      if (transporte && id) void transporte.cancel(id).catch(() => undefined);
     };
 
     const aplicarEvento = (evento: ChatEvent): void => {
@@ -206,9 +225,27 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       void get().refreshInfo();
     };
 
+    const acoesDeSessao = criarAcoesDeSessao<ChatState>({
+      get,
+      set,
+      persistencia,
+      novaThread,
+      zerarConversa: () => CONVERSA_ZERADA,
+      // Troca a conversa aberta: para a resposta em curso e invalida carregamentos antigos; devolve a geração nova.
+      interromper: () => {
+        cancelarEmCurso();
+        remoto = null;
+        return ++geracao;
+      },
+      geracaoAtual: () => geracao,
+    });
+
+    const acoesDeModelos = criarAcoesDeModelos({ get, set, transporte: () => transporte });
+
     return {
       projectId: null,
       thread: null,
+      sessoes: [],
       streaming: false,
       error: null,
       info: null,
@@ -294,75 +331,34 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           return false;
         }
       },
-      async buscarModelos(request) {
-        const atual = transporte;
-        const baseUrl = request.baseUrl?.trim() ?? '';
-        if (!atual) {
-          set({ buscandoModelos: false, erroModelos: 'Conecte o bridge em loopback para buscar os modelos.' });
-          return;
-        }
-        const apiKey = request.apiKey?.trim();
-        const minha = ++geracaoModelos;
-        set({
-          buscandoModelos: true,
-          erroModelos: null,
-          // Base nova é catálogo novo: não mostra a lista do provedor anterior (nem durante a busca).
-          modelos: baseUrl !== '' && baseUrl === get().modelosBaseUrl ? get().modelos : [],
-          modelosBaseUrl: baseUrl || null,
-          modelosProvedor: null,
-        });
-        try {
-          const resultado = await atual.models({ ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}) });
-          if (minha !== geracaoModelos || transporte !== atual) return;
-          set({
-            modelos: normalizarModelos(resultado.models),
-            buscandoModelos: false,
-            erroModelos: null,
-            // Base detectada pelo bridge (ou a pedida): é a que o `chat.configure` seguinte usa, sem reenviar a chave.
-            modelosBaseUrl: resultado.baseUrl ?? (baseUrl || null),
-            modelosProvedor: resultado.provider ?? null,
-          });
-        } catch (erro) {
-          if (minha !== geracaoModelos || transporte !== atual) return;
-          // Sem lista, o campo de modelo continua aceitando o nome digitado (fallback manual).
-          set({ modelos: [], buscandoModelos: false, erroModelos: mensagemDe(erro), modelosBaseUrl: baseUrl || null });
-        }
-      },
-      limparModelos() {
-        geracaoModelos += 1;
-        set({ modelos: [], buscandoModelos: false, erroModelos: null, modelosBaseUrl: null, modelosProvedor: null });
-      },
+      ...acoesDeModelos,
       async load(projectId) {
-        const atual = get();
-        if (atual.streaming) {
-          const id = remoto ?? atual.thread?.id;
-          if (transporte && id) void transporte.cancel(id).catch(() => undefined);
-        }
+        cancelarEmCurso();
         const minha = ++geracao;
         remoto = null;
         set({
           projectId,
           thread: null,
-          streaming: false,
-          error: null,
-          tools: [],
-          proposta: null,
-          pedidoAplicado: 0,
-          avisoDesfazer: null,
+          sessoes: [],
+          ...CONVERSA_ZERADA,
           info: null,
           infoError: null,
           infoLoading: false,
         });
-        let carregada: ChatThread | null = null;
+        let guardadas: ChatThread[] = [];
         try {
-          carregada = await persistencia.load(projectId);
+          guardadas = await persistencia.list(projectId);
         } catch {
-          carregada = null;
+          guardadas = [];
         }
         if (minha !== geracao) return;
-        set({ thread: carregada ?? novaThread(projectId) });
+        // Só entram sessões deste projeto (a persistência já filtra; a checagem aqui é um cinto a mais).
+        guardadas = guardadas.filter((t) => t.projectId === projectId && t.messages.length > 0);
+        const aberta = guardadas[0] ?? novaThread(projectId);
+        set({ thread: aberta, sessoes: guardadas.map(resumoDe) });
         void get().refreshInfo();
       },
+      ...acoesDeSessao,
       async refreshInfo() {
         const atual = transporte;
         if (!atual) {
@@ -404,11 +400,12 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         const historico = fitChatHistory([...thread.messages, usuario]);
         const comMensagens: ChatThread = {
           ...thread,
+          title: thread.messages.length === 0 ? tituloDe(limpo) : thread.title,
           messages: [...thread.messages, usuario, assistente],
           updatedAt: agoraMs,
         };
         remoto = null;
-        set({ thread: comMensagens, streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null });
+        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null });
         void persistencia.save(comMensagens).catch(() => undefined);
         try {
           const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
@@ -440,14 +437,17 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         if (atual && atual.id === thread.id) gravar({ ...atual, updatedAt: agora() });
       },
       async clear() {
-        const { projectId, streaming } = get();
+        const { projectId, thread, streaming } = get();
         if (!projectId) return;
         if (streaming) await get().stop();
         const nova = novaThread(projectId);
         remoto = null;
-        set({ thread: nova, streaming: false, error: null, tools: [] });
+        ++geracao;
+        const resto = get().sessoes.filter((r) => r.id !== thread?.id);
+        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null });
+        if (!thread) return;
         try {
-          await persistencia.clear(projectId);
+          await persistencia.remove(projectId, thread.id);
         } catch {
           // Sem armazenamento, limpar é só trocar a thread em memória.
         }

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { pluginProjectUid } from '@hestia/model';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from 'react';
+import { newId, pluginProjectUid } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
@@ -10,6 +10,8 @@ import { ChatConfigForm } from './ChatConfigForm.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { formatarData } from '../../chat/exportar.ts';
 import { ChatConnect } from './ChatConnect.tsx';
+import { ChatSessoes } from './ChatSessoes.tsx';
+import { identidadeDoProjeto } from '../../chat/identidade.ts';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
 
 /*
@@ -72,11 +74,43 @@ function Mensagem({ mensagem }: { readonly mensagem: ChatMessage }): ReactElemen
   );
 }
 
-/** Id estável por projeto (a chave da thread). Não grava nada no projeto: só lê o uid quando existe. */
-function idDoProjeto(): string {
+/** Muda a cada carregamento do app: rascunhos (projeto sem pasta nem uid) não herdam conversa de outro carregamento. */
+const PAGINA = newId('pg');
+
+/** Identidade do projeto aberto (a chave das sessões). Não grava nada no projeto: só lê. */
+function identidadeAtual(): string {
   const projeto = editor.project;
-  const uid = projeto ? pluginProjectUid(projeto) : null;
-  return editor.pastaNaBiblioteca ?? uid ?? `projeto:${projeto?.name ?? 'sem-titulo'}`;
+  return identidadeDoProjeto(
+    { pasta: editor.pastaNaBiblioteca, uid: projeto ? pluginProjectUid(projeto) : undefined, geracao: editor.geracaoDoProjeto },
+    PAGINA,
+  ).id;
+}
+
+/** Assina a identidade: o painel re-renderiza ao abrir/criar projeto (o `App` não assina o projeto inteiro). */
+function useIdentidadeDoProjeto(): string {
+  return useSyncExternalStore(
+    (cb) => {
+      const a = editor.assinarIdentidade(cb);
+      const b = editor.store.subscribe(cb);
+      return () => {
+        a();
+        b();
+      };
+    },
+    identidadeAtual,
+  );
+}
+
+/**
+ * Rascunho sem uid: grava um `projectUid` (o mesmo que os suplementos usam) para a conversa sobreviver ao F5 e a
+ * "Salvar como". Só no primeiro envio: o assistente vai alterar o projeto de qualquer modo.
+ */
+function fixarIdentidade(): string {
+  const projeto = editor.project;
+  if (projeto && !editor.pastaNaBiblioteca && !pluginProjectUid(projeto)) {
+    editor.store.exec({ type: 'ensurePluginProjectUid', uid: newId('prj') });
+  }
+  return identidadeAtual();
 }
 
 /** Auto-conexão só uma vez por carregamento, inclusive com o duplo mount do StrictMode em DEV. */
@@ -102,7 +136,8 @@ export function ChatPanel(): ReactElement {
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
   const portaRef = useRef<HTMLInputElement | null>(null);
   const autoConexao = useRef<ReturnType<typeof criarAutoConexao> | null>(null);
-  const projectId = idDoProjeto();
+  const projectId = useIdentidadeDoProjeto();
+  const anterior = useRef<{ readonly id: string; readonly geracao: number } | null>(null);
 
   const conectado = client.status === 'ready';
   const ocupado = client.status === 'connecting' || client.status === 'pairing';
@@ -137,8 +172,24 @@ export function ChatPanel(): ReactElement {
 
   // A thread acompanha o projeto aberto (uma por projeto).
   useEffect(() => {
-    void useChat.getState().load(projectId);
+    const geracao = editor.geracaoDoProjeto;
+    const ant = anterior.current;
+    anterior.current = { id: projectId, geracao };
+    const chat = useChat.getState();
+    // Mesmo projeto ganhando identidade estável (uid no primeiro envio, ou "Salvar" numa pasta) com conversa aberta:
+    // as sessões vão junto. Projeto diferente (outra geração) ou conversa ainda vazia: carrega o que for dele.
+    if (ant && ant.geracao === geracao && chat.projectId === ant.id && chat.thread && chat.thread.messages.length > 0) {
+      chat.renomearProjeto(projectId);
+      return;
+    }
+    void chat.load(projectId);
   }, [projectId]);
+
+  // Painel aberto reserva a coluna da direita (não cobre faixa, abas nem os botões dos diálogos).
+  useEffect(() => {
+    document.body.classList.toggle('chat-aberto', aberto);
+    return () => document.body.classList.remove('chat-aberto');
+  }, [aberto]);
 
   // O chat usa o cliente WS ativo; sem pareamento não há transporte e os botões de envio ficam desligados.
   useEffect(() => {
@@ -183,6 +234,9 @@ export function ChatPanel(): ReactElement {
     if (!thread || streaming || !conectado || !texto.trim()) return;
     const mensagem = texto;
     setTexto('');
+    const id = fixarIdentidade();
+    if (id !== useChat.getState().projectId) useChat.getState().renomearProjeto(id);
+    anterior.current = { id, geracao: editor.geracaoDoProjeto };
     void useChat.getState().send(mensagem);
   };
 
@@ -193,7 +247,7 @@ export function ChatPanel(): ReactElement {
         onClick={abrirPainel}
         aria-expanded={false}
         aria-label="Abrir o assistente"
-        style={{ ...botao, position: 'fixed', right: 16, bottom: 16, zIndex: 70, boxShadow: '0 3px 10px rgba(0,0,0,.2)' }}
+        style={{ ...botao, position: 'fixed', right: 16, bottom: 44, zIndex: 45, boxShadow: '0 3px 10px rgba(0,0,0,.2)' }}
       >
         Assistente{streaming ? ' •' : ''}
       </button>
@@ -207,11 +261,12 @@ export function ChatPanel(): ReactElement {
       data-testid="chat-panel"
       style={{
         position: 'fixed',
-        top: 52,
+        top: 0,
         right: 0,
         bottom: 0,
         width: 'min(360px, 100vw)',
-        zIndex: 70,
+        // Abaixo dos diálogos (.overlay z 50) e do menu Arquivo: nada do app fica coberto pelo painel.
+        zIndex: 45,
         display: 'flex',
         flexDirection: 'column',
         background: 'var(--sheet, #fff)',
@@ -285,6 +340,8 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
+      {conectado && <ChatSessoes conectado={conectado} />}
+
       {infoError ? <div role="alert" style={{ ...falha, padding: '0 10px 6px' }}>{infoError}</div> : null}
       {erro ? <div role="alert" style={{ ...falha, padding: '0 10px 6px' }}>{erro}</div> : null}
 
@@ -298,7 +355,7 @@ export function ChatPanel(): ReactElement {
         {thread && thread.messages.length > 0 ? (
           thread.messages.map((m) => <Mensagem key={m.id} mensagem={m} />)
         ) : (
-          <div style={legenda}>Nenhuma mensagem neste projeto. Pergunte algo sobre o modelo em edição.</div>
+          <div style={legenda}>Sessão vazia. Pergunte algo ou peça uma alteração no modelo em edição (ex.: “crie uma sala 4×5 com porta e janela”).</div>
         )}
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? (
@@ -338,7 +395,7 @@ export function ChatPanel(): ReactElement {
           )}
           {confirmando ? (
             <>
-              <span style={legenda}>Limpar a conversa deste projeto?</span>
+              <span style={legenda}>Apagar esta sessão?</span>
               <button
                 type="button"
                 style={{ ...botao, color: '#b53a2a' }}
@@ -348,7 +405,7 @@ export function ChatPanel(): ReactElement {
                   void useChat.getState().clear();
                 }}
               >
-                Sim, limpar
+                Sim, apagar
               </button>
               <button type="button" style={botao} onClick={() => setConfirmando(false)}>
                 Não
@@ -361,7 +418,7 @@ export function ChatPanel(): ReactElement {
               disabled={!thread || (thread.messages.length === 0 && !streaming)}
               onClick={() => setConfirmando(true)}
             >
-              Limpar
+              Apagar sessão
             </button>
           )}
           <button

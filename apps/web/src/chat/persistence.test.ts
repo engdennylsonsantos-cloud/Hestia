@@ -29,6 +29,37 @@ const thread: ChatThread = {
 };
 
 suite('persistência do chat', () => {
+  it('guarda várias sessões por projeto, separadas por projeto (memória)', async () => {
+    const storage = new Memoria();
+    const persistencia = createChatPersistence({ idb: null, storage });
+    await persistencia.save({ ...thread, id: 'a', updatedAt: 1 });
+    await persistencia.save({ ...thread, id: 'b', updatedAt: 3 });
+    await persistencia.save({ ...thread, id: 'c', projectId: 'p2', updatedAt: 9 });
+    expect((await persistencia.list('p1')).map((t) => t.id)).toEqual(['b', 'a']);
+    expect((await persistencia.list('p2')).map((t) => t.id)).toEqual(['c']);
+    expect((await persistencia.list('p3'))).toEqual([]);
+    expect((await persistencia.load('p1'))?.id).toBe('b');
+    await persistencia.save({ ...thread, id: 'a', updatedAt: 5, title: 'novo' });
+    expect((await persistencia.list('p1')).map((t) => t.id)).toEqual(['a', 'b']);
+    await persistencia.remove('p1', 'a');
+    expect((await persistencia.list('p1')).map((t) => t.id)).toEqual(['b']);
+    await persistencia.clear('p1');
+    expect(await persistencia.list('p1')).toEqual([]);
+    expect((await persistencia.list('p2')).length).toBe(1);
+  });
+
+  it('lê a thread única do formato antigo (hestia.chat.thread.<projeto>) e a migra ao salvar', async () => {
+    const storage = new Memoria();
+    storage.setItem('hestia.chat.thread.p1', JSON.stringify(thread));
+    const persistencia = createChatPersistence({ idb: null, storage });
+    expect((await persistencia.list('p1')).map((t) => t.id)).toEqual(['t1']);
+    await persistencia.save({ ...thread, id: 't2', updatedAt: thread.updatedAt + 1 });
+    expect((await persistencia.list('p1')).map((t) => t.id)).toEqual(['t2', 't1']);
+    await persistencia.remove('p1', 't1');
+    expect((await persistencia.list('p1')).map((t) => t.id)).toEqual(['t2']);
+    expect(storage.getItem('hestia.chat.thread.p1')).toBeNull();
+  });
+
   it('guarda, carrega e limpa uma thread por projeto (memória)', async () => {
     const storage = new Memoria();
     const persistencia = createChatPersistence({ idb: null, storage });

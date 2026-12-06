@@ -618,6 +618,20 @@ export class Editor {
   /** Sobe a cada carga de projeto (novo ou aberto): quem guarda estado derivado do projeto anterior o descarta. */
   geracaoDoProjeto = 0;
 
+  private readonly ouvintesDaIdentidade = new Set<() => void>();
+
+  /** Avisa quando o projeto aberto muda de identidade (carga, abrir/salvar numa pasta). Quem guarda dados POR projeto (o chat). */
+  assinarIdentidade(ouvinte: () => void): () => void {
+    this.ouvintesDaIdentidade.add(ouvinte);
+    return () => {
+      this.ouvintesDaIdentidade.delete(ouvinte);
+    };
+  }
+
+  private avisarIdentidade(): void {
+    for (const ouvinte of [...this.ouvintesDaIdentidade]) ouvinte();
+  }
+
   /** Pasta do projeto aberto na biblioteca. `null`: arquivo avulso, projeto novo ou ambiente sem pastas. */
   private pastaDaBiblioteca: string | null = null;
 
@@ -1511,6 +1525,7 @@ export class Editor {
     useUi.setState({ selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
     this.setTool('select');
     this.aquecerCorteSeInclinada(true);
+    this.avisarIdentidade();
   }
 
   openFromText(text: string, name: string): { ok: true } | { ok: false; error: string } {
@@ -1618,6 +1633,7 @@ export class Editor {
       safeSet(AUTOSAVE_KEY, texto);
       safeSet(AUTOSAVE_SALVO_KEY, texto);
       this.pastaDaBiblioteca = pasta;
+      this.avisarIdentidade();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : t(useI18n.getState().lang, 'bib_open_error') };
@@ -1641,6 +1657,7 @@ export class Editor {
       const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura };
       const { projeto, renomearFalhou } = destino ? await biblioteca.salvarEm(destino, doc) : await biblioteca.salvar(doc);
       this.pastaDaBiblioteca = projeto.pasta;
+      this.avisarIdentidade();
       // Escolher a própria raiz no "Salvar como" é gravar na biblioteca.
       this.localExterno = destino && destino !== biblioteca.estado.raiz ? destino : null;
       // A tela inicial e o menu Arquivo mostram a mesma lista: publica a entrada nova.

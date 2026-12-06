@@ -49,7 +49,8 @@ export function AgentSessions(): ReactElement {
   const [porta, setPorta] = useState(String(AGENT_DEFAULT_PORT));
   const [token, setToken] = useState('');
   const [erro, setErro] = useState<string | null>(null);
-  const [aberto, setAberto] = useState(true);
+  // Começa recolhido: o Assistente já conecta/pareia sozinho; este painel é só depuração (sessões MCP, auditoria).
+  const [aberto, setAberto] = useState(false);
 
   const ocupado = client.status === 'connecting' || client.status === 'pairing';
   const conectado = client.status === 'ready';
@@ -81,8 +82,9 @@ export function AgentSessions(): ReactElement {
     return (
       <button
         type="button"
+        data-testid="agent-sessions-abrir"
         onClick={() => setAberto(true)}
-        style={{ ...botao, position: 'absolute', right: 12, bottom: 12, zIndex: 40, boxShadow: '0 2px 8px rgba(0,0,0,.2)' }}
+        style={{ ...botao, position: 'absolute', right: 130, bottom: 12, zIndex: 40, boxShadow: '0 2px 8px rgba(0,0,0,.2)' }}
       >
         Agentes ({lista.length})
       </button>
@@ -116,8 +118,8 @@ export function AgentSessions(): ReactElement {
       <header style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <strong style={{ flex: 1 }}>Agentes</strong>
         <span style={legenda}>{client.status}</span>
-        <button type="button" onClick={() => setAberto(false)} style={botao} aria-label="Recolher painel de agentes">
-          —
+        <button type="button" onClick={() => setAberto(false)} style={botao} aria-label="Fechar painel de agentes">
+          ×
         </button>
       </header>
 

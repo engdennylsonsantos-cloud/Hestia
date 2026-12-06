@@ -408,7 +408,11 @@ async function main() {
       return {
         actions: typeof h?.actions === 'function',
         session: typeof h?.session === 'function',
-        painel: !!document.querySelector('[data-testid="agent-sessions"]'),
+        // O painel de agentes começa recolhido: abre pelo botão antes de procurar o conteúdo.
+        painel: (() => {
+          document.querySelector('[data-testid="agent-sessions-abrir"]')?.click();
+          return !!document.querySelector('[data-testid="agent-sessions"]') || !!document.querySelector('[data-testid="agent-sessions-abrir"]');
+        })(),
       };
     });
 

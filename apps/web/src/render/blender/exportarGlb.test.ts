@@ -3,6 +3,55 @@ import { ProjectStore, createEmptyProject, makeFloor, makeWall } from '@hestia/m
 import { IDENTITY_MATRIX, SCENE_AXES, SCENE_UNITS, type SceneSnapshot } from '@hestia/plugin-api';
 import { exportarCenaParaGlb, exportarProjetoParaGlb, parsearGlb, type TexturaBytesGlb } from './exportarGlb.ts';
 
+// Formas do documento glTF exercitadas abaixo: o exportador devolve JSON livre e os testes fixam
+// aqui só os campos do contrato que cada caso verifica (sem `any`).
+interface InfoTexturaGltf {
+  index: number;
+  scale: number;
+  extensions: { KHR_texture_transform: { scale: number[] } };
+}
+
+interface MaterialTijoloGltf {
+  pbrMetallicRoughness: {
+    baseColorTexture: InfoTexturaGltf;
+    metallicRoughnessTexture: InfoTexturaGltf;
+    roughnessFactor: number;
+  };
+  normalTexture: InfoTexturaGltf;
+}
+
+interface MaterialVidroGltf {
+  doubleSided: boolean;
+  pbrMetallicRoughness: { roughnessFactor: number };
+  extensions: {
+    KHR_materials_transmission: { transmissionFactor: number };
+    KHR_materials_ior: { ior: number };
+  };
+}
+
+interface MaterialLedGltf {
+  emissiveFactor: number[];
+  extensions: { KHR_materials_emissive_strength: { emissiveStrength: number } };
+}
+
+interface LuzPuntualGltf {
+  type: string;
+  intensity: number;
+  range?: number;
+  spot: { innerConeAngle: number; outerConeAngle: number };
+}
+
+interface NoGltf {
+  translation?: number[];
+  rotation?: number[];
+  extras: { hestiaLight: { kind: string; width: number; height: number; intensity: number } };
+}
+
+interface CameraGltf {
+  type: string;
+  perspective: { yfov: number };
+}
+
 function cenaCompletaParaTeste(): SceneSnapshot {
   // Caixa 1x1x1 m centrada em x=[0,1], y=[2,3] (norte), z=[0,2] (cima) em Z-up.
   const positions = [
@@ -246,7 +295,7 @@ describe('exportarCenaParaGlb — glTF 2.0 (.glb)', () => {
       ]),
     );
 
-    const mats = json.materials as Array<Record<string, any>>;
+    const mats = json.materials as [MaterialTijoloGltf, MaterialVidroGltf, MaterialLedGltf];
     const tijolo = mats[0]!;
     expect(tijolo.pbrMetallicRoughness.baseColorTexture.index).toBe(0);
     expect(tijolo.normalTexture.index).toBe(1);
@@ -267,14 +316,14 @@ describe('exportarCenaParaGlb — glTF 2.0 (.glb)', () => {
 
   it('exporta KHR_lights_punctual (point, spot, area) e camera Y-up corretamente', () => {
     const { json } = parsearGlb(exportarCenaParaGlb(cenaCompletaParaTeste()).bytes);
-    const khr = (json.extensions as Record<string, any>).KHR_lights_punctual.lights as Array<Record<string, any>>;
+    const khr = (json.extensions as { KHR_lights_punctual: { lights: LuzPuntualGltf[] } }).KHR_lights_punctual.lights;
     expect(khr).toHaveLength(3);
     expect(khr[0]).toMatchObject({ type: 'point', intensity: 180, range: 8 });
     expect(khr[1]!.type).toBe('spot');
     expect(khr[1]!.spot.innerConeAngle).toBeCloseTo((10 * Math.PI) / 180, 5);
     expect(khr[1]!.spot.outerConeAngle).toBeCloseTo((25 * Math.PI) / 180, 5);
 
-    const nodes = json.nodes as Array<Record<string, any>>;
+    const nodes = json.nodes as NoGltf[];
     const spotNode = nodes[4]!;
     // Spot Z-up (2, -1, 2.8) -> Y-up (2, 2.8, 1)
     expect(spotNode.translation).toEqual([2, 2.8, 1]);
@@ -288,7 +337,7 @@ describe('exportarCenaParaGlb — glTF 2.0 (.glb)', () => {
       intensity: 1200,
     });
 
-    const cameras = json.cameras as Array<Record<string, any>>;
+    const cameras = json.cameras as CameraGltf[];
     expect(cameras).toHaveLength(1);
     expect(cameras[0]!.type).toBe('perspective');
     expect(cameras[0]!.perspective.yfov).toBeCloseTo((45 * Math.PI) / 180, 5);

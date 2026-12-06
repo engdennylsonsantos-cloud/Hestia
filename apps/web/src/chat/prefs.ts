@@ -50,3 +50,22 @@ export function salvarProvedor(storage: ChatPrefsStorage | null, provedor: Prove
     // Cota cheia ou modo privado: o painel segue sem lembrar; nada da chave passa por aqui.
   }
 }
+
+const CHAVE_CONFIRMAR = 'hestia.chat.confirmarAntes';
+
+/** "Confirmar antes de aplicar": ligado por padrão; só `'0'` desliga. */
+export function lerConfirmarAntes(storage: ChatPrefsStorage | null): boolean {
+  try {
+    return storage?.getItem(CHAVE_CONFIRMAR) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function salvarConfirmarAntes(storage: ChatPrefsStorage | null, valor: boolean): void {
+  try {
+    storage?.setItem(CHAVE_CONFIRMAR, valor ? '1' : '0');
+  } catch {
+    // Sem armazenamento, o painel só não lembra a escolha.
+  }
+}

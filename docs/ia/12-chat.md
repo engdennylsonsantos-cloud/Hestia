@@ -84,6 +84,9 @@ npx vite-node tools/hestia-mcp/src/main.ts
 |---|---|---|
 | `chat.info` | `{}` | `{ configured, model, host? }` |
 | `chat.models` | `{ baseUrl?, apiKey? }` | `{ models: [{ id, ownedBy? }], baseUrl?, provider? }` (`invalid_params`/`internal` se a base, a chave ou a resposta forem inválidas). Só `apiKey`: o bridge detecta o provedor (OpenCode Go/Zen, OpenRouter via `GET /key`, OpenAI, DeepSeek, Groq, Mistral, Gemini), um por vez em HTTPS, e devolve base + nome; sem nada: usa a chave que o bridge já tem (ambiente), só na base dela |
+| `chat.policy` | `{ confirmBeforeApply: boolean }` | `ChatInfo` (inclui `confirmBeforeApply`); o painel reenvia a escolha a cada conexão (padrão: ligado) |
+| `chat.decide` | `{ proposalId, apply }` | `{ decided }`; resposta ao cartão do evento `proposal` |
+| `chat.undo` | `{}` | `{ ok: true, rev }` ou `{ ok: false, code: 'empty' \| 'undo_not_mine', message }`; desfaz o pedido inteiro |
 | `chat.configure` | `{ baseUrl, model, apiKey? }` | `{ configured, model, host?, baseUrl?, keyOnBridge?, provider? }` (`invalid_params` se a URL/modelo/chave forem inválidos) |
 | `chat.send` | `{ threadId, projectId, messages }` | `{ threadId }` (a resposta vem por evento) |
 | `chat.cancel` | `{ threadId }` | `{ threadId, cancelled: true }` |
@@ -153,3 +156,14 @@ Eventos servidor→app:
   prefixo característico (`sk-or-`, `gsk_`, `AIza`) tentam o provedor provável primeiro.
 - Permissões do RPC bridge→app (`apps/web/src/session/bridgeGuard.ts`): só métodos do contrato do agente, só em sessões
   abertas pelo próprio bridge, sem `pluginId` forjado; as sessões fecham quando a conexão cai.
+
+## Gravação: confirmar antes de aplicar e um passo de desfazer por pedido
+
+- Toda gravação do chat é precedida de um ensaio (`dryRun`) do mesmo lote; o prompt não manda mais pular o ensaio.
+- "Confirmar antes de aplicar" (ligado por padrão, lembrado no `localStorage`): na primeira gravação do pedido o bridge
+  emite `chat.event` `proposal` e espera `chat.decide`. **Aplicar** vale para o pedido inteiro (os passos seguintes dependem
+  dos anteriores); **Descartar** (ou parar/cancelar/5 min sem resposta) bloqueia as gravações restantes do pedido e o modelo
+  recebe `discarded:true`. Desligado, grava direto depois do ensaio.
+- Todos os lotes de um `chat.send` levam o mesmo `group` no `apply`; o app os junta num único passo de Desfazer enquanto
+  forem o topo do histórico. O evento `applied` habilita "Desfazer este pedido" (`chat.undo`), que o app recusa
+  (`undo_not_mine`) se o humano editou depois. O modelo também tem `hestia_undo`.

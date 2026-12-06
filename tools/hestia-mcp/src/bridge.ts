@@ -11,7 +11,7 @@ import { ChatService } from './chat.ts';
 import { parseChatConfigureRequest } from './chatConfig.ts';
 import { parseChatModelsRequest } from './chatModels.ts';
 import { parseChatSendRequest } from './chatRequest.ts';
-import { executeChatTool, type ChatToolPorts } from './chatTools.ts';
+import { executeChatTool, type ChatToolContext, type ChatToolPorts } from './chatTools.ts';
 import { HostConnection, type ConnectOptions, type HostKind, type HostTransport } from './host.ts';
 import { isRecord, toolError } from './support.ts';
 import { TOOLS, toTool } from './tools.ts';
@@ -90,7 +90,7 @@ export class McpBridge {
     this.chat =
       options.chat ??
       new ChatService({
-        executeTool: (name, args) => this.executarFerramentaDoChat(name, args),
+        executeTool: (name, args, contexto) => this.executarFerramentaDoChat(name, args, contexto),
       });
   }
 
@@ -147,6 +147,24 @@ export class McpBridge {
       }, 0);
       return { threadId: pedido.threadId };
     }
+    if (method === 'chat.policy') {
+      const valor = params.confirmBeforeApply;
+      if (typeof valor !== 'boolean') throw new ActionError('invalid_params', '"confirmBeforeApply" deve ser booleano');
+      this.chat.politica.definirConfirmarAntes(valor);
+      return this.chat.info();
+    }
+    if (method === 'chat.decide') {
+      const proposalId = params.proposalId;
+      if (typeof proposalId !== 'string' || proposalId.length === 0 || proposalId.length > 64) {
+        throw new ActionError('invalid_params', '"proposalId" deve ter 1..64 caracteres');
+      }
+      if (typeof params.apply !== 'boolean') throw new ActionError('invalid_params', '"apply" deve ser booleano');
+      return { decided: this.chat.politica.decidir(proposalId, params.apply) };
+    }
+    if (method === 'chat.undo') {
+      const conn = await this.garantirConexao();
+      return conn.transport.undo(conn.sessionId);
+    }
     if (method === 'chat.cancel') {
       const threadId = params.threadId;
       if (typeof threadId !== 'string' || threadId.length === 0 || threadId.length > 128) {
@@ -163,9 +181,9 @@ export class McpBridge {
   }
 
   /** Executor do chat: abre a sessão do app sob demanda (o chat pode rodar antes de um cliente MCP inicializar). */
-  private async executarFerramentaDoChat(name: string, args: unknown): Promise<unknown> {
+  private async executarFerramentaDoChat(name: string, args: unknown, contexto?: ChatToolContext): Promise<unknown> {
     const conn = await this.garantirConexao();
-    return executeChatTool(name, args, this.portasDoChat(conn));
+    return executeChatTool(name, args, this.portasDoChat(conn, contexto));
   }
 
   /** Sessão única do bridge (idempotente e serializada); sem app pareado, o transporte lança erro com instrução clara. */
@@ -194,7 +212,7 @@ export class McpBridge {
   }
 
   /** Portas das ferramentas do chat sobre a sessão única do bridge (mesmo caminho de escrita das tools MCP). */
-  private portasDoChat(conn: HostConnection): ChatToolPorts {
+  private portasDoChat(conn: HostConnection, contexto?: ChatToolContext): ChatToolPorts {
     const transport = conn.transport;
     return {
       query: (kind, params) =>
@@ -207,6 +225,8 @@ export class McpBridge {
       apply: (id, commands, options) =>
         transport.apply(conn.sessionId, options.dryRun ? `${id} (ensaio)` : id, commands, options),
       capture: (request) => transport.capture(request),
+      undo: () => transport.undo(conn.sessionId),
+      ...(contexto ? { contexto } : {}),
     };
   }
 

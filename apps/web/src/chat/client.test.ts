@@ -214,3 +214,31 @@ suite('transporte do chat', () => {
     await expect(transporte.models({ baseUrl: 'https://x/v1' })).rejects.toThrow(/nenhum modelo válido/);
   });
 });
+
+suite('gravação: eventos e RPC do cartão', () => {
+  it('lê proposal e applied e descarta formatos inválidos', () => {
+    expect(parseChatEvent({ type: 'proposal', threadId: 't', proposalId: 'p1', title: 'parede.criar', summary: '4 comandos' })).toEqual({
+      type: 'proposal',
+      threadId: 't',
+      proposalId: 'p1',
+      title: 'parede.criar',
+      summary: '4 comandos',
+    });
+    expect(parseChatEvent({ type: 'proposal', threadId: 't' })).toBeNull();
+    expect(parseChatEvent({ type: 'applied', threadId: 't', count: 2 })).toEqual({ type: 'applied', threadId: 't', count: 2 });
+    expect(parseChatEvent({ type: 'applied', threadId: 't', count: 0 })).toBeNull();
+  });
+
+  it('policy, decide e undo falam os métodos do bridge', async () => {
+    const agente = agenteFalso();
+    agente.responder('chat.policy', { configured: true, model: 'm', confirmBeforeApply: false });
+    agente.responder('chat.decide', { decided: true });
+    agente.responder('chat.undo', { ok: false, code: 'undo_not_mine', message: 'não é do assistente' });
+    const t = createChatTransport(agente);
+    expect(await t.policy(false)).toMatchObject({ confirmBeforeApply: false });
+    await t.decide(' prop_1 ', true);
+    expect(await t.undo()).toEqual({ ok: false, code: 'undo_not_mine', message: 'não é do assistente' });
+    expect(agente.pedidos.map((p) => p.method)).toEqual(['chat.policy', 'chat.decide', 'chat.undo']);
+    expect(agente.pedidos[1]?.params).toEqual({ proposalId: 'prop_1', apply: true });
+  });
+});

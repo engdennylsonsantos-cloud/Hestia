@@ -693,6 +693,7 @@ describe('chat.send com ferramentas', () => {
       'hestia_query',
       'hestia_schema',
       'hestia_action',
+      'hestia_undo',
       'hestia_capture',
     ]);
     expect(primeiro?.tool_choice).toBe('auto');

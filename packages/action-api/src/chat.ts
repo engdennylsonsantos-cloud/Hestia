@@ -61,6 +61,8 @@ export interface ChatInfo {
   readonly keyOnBridge?: boolean;
   /** Nome amigável do provedor quando `baseUrl` é um dos conhecidos (ex.: `OpenRouter`). */
   readonly provider?: string;
+  /** "Confirmar antes de aplicar" está ligado no bridge (padrão: sim)? */
+  readonly confirmBeforeApply?: boolean;
 }
 
 export interface ChatSendRequest {
@@ -121,7 +123,22 @@ export type ChatEvent =
       readonly name: string;
       readonly status: 'running' | 'done' | 'error';
       readonly detail?: string;
-    };
+    }
+  /** Cartão "Confirmar antes de aplicar": o pedido só grava depois de `chat.decide`. */
+  | {
+      readonly type: 'proposal';
+      readonly threadId: string;
+      readonly proposalId: string;
+      readonly title: string;
+      readonly summary: string;
+    }
+  /** Mais um lote do pedido foi gravado (`count` acumulado); habilita "Desfazer este pedido". */
+  | { readonly type: 'applied'; readonly threadId: string; readonly count: number };
+
+/** Resultado de `chat.undo` (desfazer o pedido) — recusa vem como resultado, não como erro de RPC. */
+export type ChatUndoResult =
+  | { readonly ok: true; readonly rev: number }
+  | { readonly ok: false; readonly code: 'empty' | 'undo_not_mine'; readonly message: string };
 
 /** Nome do evento de servidor→app no WS do agente. */
 export const CHAT_EVENT_METHOD = 'chat.event';

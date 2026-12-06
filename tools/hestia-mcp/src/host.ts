@@ -72,6 +72,8 @@ export interface ActionRunOutput {
 export interface ApplyOptions {
   readonly dryRun?: boolean;
   readonly baseRev?: number;
+  /** Lotes com o mesmo `group` (da mesma sessão) entram num único passo de desfazer, enquanto forem o topo. */
+  readonly group?: string;
 }
 
 /** Porta mínima que o bridge consome. O host real implementa a mesma interface sobre RPC. */
@@ -304,6 +306,7 @@ export class WsTransport implements HostTransport {
       rev,
       sessionId,
       ...(options.dryRun ? { dryRun: true } : {}),
+      ...(options.group ? { group: options.group } : {}),
     });
     const dados = isRegistro(bruto) ? bruto : {};
     if (dados.ok === false) {

@@ -23,7 +23,14 @@ import {
   type ChatModelsRequest,
   type ChatThread,
 } from './types.ts';
-import { armazenamentoDePrefs, lerProvedor, salvarProvedor, type ChatPrefsStorage } from './prefs.ts';
+import {
+  armazenamentoDePrefs,
+  lerConfirmarAntes,
+  lerProvedor,
+  salvarConfirmarAntes,
+  salvarProvedor,
+  type ChatPrefsStorage,
+} from './prefs.ts';
 import type { AgentClient } from '../session/wsClient.ts';
 
 export interface ChatState {
@@ -51,6 +58,19 @@ export interface ChatState {
   readonly modelosBaseUrl: string | null;
   /** Provedor detectado/conhecido da última busca (só o nome; vem do bridge). */
   readonly modelosProvedor: string | null;
+  /** "Confirmar antes de aplicar" (ligado por padrão); o bridge pede o cartão na primeira gravação do pedido. */
+  readonly confirmarAntes: boolean;
+  /** Cartão pendente (Aplicar/Descartar); o bridge espera a decisão. */
+  readonly proposta: { readonly proposalId: string; readonly title: string; readonly summary: string } | null;
+  /** Lotes gravados pelo pedido atual/último (>0 habilita "Desfazer este pedido"). */
+  readonly pedidoAplicado: number;
+  readonly desfazendo: boolean;
+  readonly avisoDesfazer: string | null;
+  definirConfirmar(valor: boolean): void;
+  /** Responde ao cartão do pedido. */
+  decidir(aplicar: boolean): Promise<void>;
+  /** Desfaz o pedido inteiro (um único passo de Desfazer no projeto). */
+  desfazerPedido(): Promise<void>;
   /** Anexa (ou remove) o transporte do bridge; assina o `chat.event` enquanto durar. */
   setTransport(transport: ChatTransport | null): void;
   openConfig(): void;
@@ -147,15 +167,24 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ tools: aplicarFerramenta(get().tools, evento, agora()) });
         return;
       }
+      if (evento.type === 'proposal') {
+        if (!streaming) return;
+        set({ proposta: { proposalId: evento.proposalId, title: evento.title, summary: evento.summary } });
+        return;
+      }
+      if (evento.type === 'applied') {
+        set({ pedidoAplicado: evento.count, avisoDesfazer: null });
+        return;
+      }
       if (evento.type === 'done') {
         remoto = null;
-        set({ streaming: false, tools: [] });
+        set({ streaming: false, tools: [], proposta: null });
         gravar({ ...(get().thread ?? thread), updatedAt: agora() });
         return;
       }
       remoto = null;
       const messages = thread.messages.filter((m) => !(m.role === 'assistant' && m.text === ''));
-      set({ streaming: false, tools: [], error: evento.message.slice(0, 300) || 'O bridge devolveu um erro.' });
+      set({ streaming: false, tools: [], proposta: null, error: evento.message.slice(0, 300) || 'O bridge devolveu um erro.' });
       gravar({ ...thread, messages, updatedAt: agora() });
     };
 
@@ -167,11 +196,13 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       get().limparModelos();
       if (!novo) {
         remoto = null;
-        set({ info: null, infoError: null, infoLoading: false, tools: [] });
+        set({ info: null, infoError: null, infoLoading: false, tools: [], proposta: null });
         if (get().streaming) set({ streaming: false, error: 'Conexão com o bridge encerrada; a resposta parou.' });
         return;
       }
       cancelarEventos = novo.onEvent(aplicarEvento);
+      // O bridge guarda a política só em memória: reenvia a escolha do painel a cada conexão.
+      void novo.policy(get().confirmarAntes).catch(() => undefined);
       void get().refreshInfo();
     };
 
@@ -189,6 +220,39 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       configBaseUrl: lembrado?.baseUrl ?? '',
       configModel: lembrado?.model ?? '',
       tools: [],
+      confirmarAntes: lerConfirmarAntes(prefs),
+      proposta: null,
+      pedidoAplicado: 0,
+      desfazendo: false,
+      avisoDesfazer: null,
+      definirConfirmar(valor) {
+        set({ confirmarAntes: valor });
+        salvarConfirmarAntes(prefs, valor);
+        void transporte?.policy(valor).catch((erro: unknown) => set({ error: mensagemDe(erro) }));
+      },
+      async decidir(aplicar) {
+        const { proposta } = get();
+        if (!proposta || !transporte) return;
+        set({ proposta: null });
+        try {
+          await transporte.decide(proposta.proposalId, aplicar);
+        } catch (erro) {
+          set({ error: mensagemDe(erro) });
+        }
+      },
+      async desfazerPedido() {
+        const atual = transporte;
+        if (!atual || get().pedidoAplicado <= 0 || get().desfazendo) return;
+        set({ desfazendo: true, avisoDesfazer: null });
+        try {
+          const r = await atual.undo();
+          if (transporte !== atual) return;
+          if (r.ok) set({ desfazendo: false, pedidoAplicado: 0, avisoDesfazer: 'Pedido desfeito.' });
+          else set({ desfazendo: false, avisoDesfazer: r.message });
+        } catch (erro) {
+          if (transporte === atual) set({ desfazendo: false, avisoDesfazer: mensagemDe(erro) });
+        }
+      },
       modelos: [],
       buscandoModelos: false,
       erroModelos: null,
@@ -282,6 +346,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           streaming: false,
           error: null,
           tools: [],
+          proposta: null,
+          pedidoAplicado: 0,
+          avisoDesfazer: null,
           info: null,
           infoError: null,
           infoLoading: false,
@@ -341,7 +408,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           updatedAt: agoraMs,
         };
         remoto = null;
-        set({ thread: comMensagens, streaming: true, error: null, tools: [] });
+        set({ thread: comMensagens, streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null });
         void persistencia.save(comMensagens).catch(() => undefined);
         try {
           const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
@@ -362,7 +429,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         const id = remoto ?? thread.id;
         remoto = null;
         // O que já estava em execução não vai terminar: some com o status "running" (o "done" fica como histórico).
-        set({ streaming: false, tools: get().tools.filter((f) => f.status !== 'running') });
+        set({ streaming: false, proposta: null, tools: get().tools.filter((f) => f.status !== 'running') });
         if (!transporte) return;
         try {
           await transporte.cancel(id);

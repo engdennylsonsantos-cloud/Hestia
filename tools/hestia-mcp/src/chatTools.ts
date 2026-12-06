@@ -10,7 +10,7 @@
 import type { CaptureKind, CaptureRequest, CaptureResult } from '../../../packages/action-api/src/capture.ts';
 import { ActionError } from '../../../packages/action-api/src/types.ts';
 import type { DescribedAction, JsonValue } from '../../../packages/action-api/src/types.ts';
-import type { ActionRunOutput, ApplyOptions, ApplyResult } from './host.ts';
+import type { ActionRunOutput, ApplyOptions, ApplyResult, UndoResult } from './host.ts';
 import { diffOf, isRecord, type ProposalDiff } from './support.ts';
 
 /** Teto do texto de um resultado de ferramenta enviado de volta ao modelo. */
@@ -18,8 +18,24 @@ export const CHAT_TOOL_RESULT_MAX = 4096;
 /** Teto do detalhe curto mostrado no painel (`chat.event` tipo `tool`). */
 const DETAIL_MAX = 160;
 
+/** O que o humano vê no cartão "Confirmar antes de aplicar". */
+export interface ChatProposta {
+  readonly title: string;
+  readonly summary: string;
+}
+
+/**
+ * Contexto de UM pedido do chat: o grupo que junta os lotes num único passo de desfazer, a permissão de gravar
+ * (cartão Aplicar/Descartar, quando ligado) e o aviso de lote aplicado.
+ */
+export interface ChatToolContext {
+  readonly group: string;
+  readonly permitir: (proposta: ChatProposta) => Promise<boolean>;
+  readonly aoAplicar: () => void;
+}
+
 /** Executor injetável (o bridge liga nas portas do host; os testes usam um spy). */
-export type ChatToolExecutor = (name: string, args: unknown) => Promise<unknown>;
+export type ChatToolExecutor = (name: string, args: unknown, contexto?: ChatToolContext) => Promise<unknown>;
 
 export interface ChatToolDefinition {
   readonly type: 'function';
@@ -37,6 +53,10 @@ export interface ChatToolPorts {
   readonly runAction: (id: string, params: Readonly<Record<string, JsonValue>>) => Promise<ActionRunOutput>;
   readonly apply: (id: string, commands: readonly unknown[], options: ApplyOptions) => Promise<ApplyResult>;
   readonly capture: (request: CaptureRequest) => Promise<CaptureResult>;
+  /** Desfaz o último passo desta sessão (o app só desfaz o que o próprio agente gravou). */
+  readonly undo?: () => Promise<UndoResult>;
+  /** Contexto do pedido: sem ele (testes/MCP), grava direto, depois do ensaio. */
+  readonly contexto?: ChatToolContext;
 }
 
 /** `detail` alimenta o evento `tool`; `result` é o JSON pequeno devolvido ao modelo. */
@@ -52,7 +72,10 @@ const PARAMS: Readonly<Record<string, unknown>> = {
 
 export const CHAT_SYSTEM_PROMPT =
   'Você é o assistente do Hestia e PODE alterar o projeto pelas ferramentas. ' +
-  'Seja direto e NÃO ensaie: quando o usuário pedir para criar/aplicar, chame hestia_action com apply:true. ' +
+  'Seja direto: quando o usuário pedir para criar/aplicar, chame hestia_action com apply:true; o bridge ensaia o lote ' +
+  'antes de gravar e, se o usuário ligou "Confirmar antes de aplicar", ele vê um cartão e decide. Se a ferramenta ' +
+  'responder discarded:true, o usuário recusou: pare, não tente de outro jeito e pergunte o que prefere. ' +
+  'Para desfazer o que você aplicou, use hestia_undo (um passo por vez; o pedido inteiro é um único passo). ' +
   'No máximo UMA consulta (hestia_query) e UM schema por pedido; depois aja. Não repita schema. ' +
   'Padrões do projeto: nível lv_0 (Térreo), parede wt_alv14, porta ot_p80, janela ot_j120, altura 2.8. ' +
   'Para uma sala retangular L×P a partir de (0,0): chame hestia_action parede.criar 4 vezes EM PARALELO ' +
@@ -116,6 +139,16 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
         required: ['id'],
         additionalProperties: false,
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_undo',
+      description:
+        'Desfaz o último passo que VOCÊ aplicou (todo o pedido anterior é um único passo). Recusa se o usuário ' +
+        'alterou o projeto depois; nesse caso aplique um lote corretivo em vez de desfazer.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },
   {
@@ -272,12 +305,10 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
   if (commands.length === 0) {
     return saida('sem alterações', { ...base, applied: false } as unknown as JsonValue);
   }
-  const aplicado = await portas.apply(id, commands, {
-    baseRev: saidaAcao.rev,
-    ...(aplicar ? {} : { dryRun: true }),
-  });
-  if (!aplicado.ok) throw erroDeApply(aplicado);
-  const diff = diffOf(commands, aplicado.rehearsal);
+  // Toda gravação passa antes por um ensaio do MESMO lote (valida e dá o diff); só então grava.
+  const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
+  if (!ensaio.ok) throw erroDeApply(ensaio);
+  const diff = diffOf(commands, ensaio.rehearsal);
   if (!aplicar) {
     return saida(`ensaio: ${resumoDiff(diff)}`, {
       ...base,
@@ -286,6 +317,22 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
       diff,
     } as unknown as JsonValue);
   }
+  const contexto = portas.contexto;
+  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff) }))) {
+    return saida('descartado pelo usuário', {
+      ...base,
+      dryRun: false,
+      applied: false,
+      discarded: true,
+      message: 'o usuário não autorizou a gravação; pare e pergunte o que ele prefere',
+    } as unknown as JsonValue);
+  }
+  const aplicado = await portas.apply(id, commands, {
+    baseRev: saidaAcao.rev,
+    ...(contexto ? { group: contexto.group } : {}),
+  });
+  if (!aplicado.ok) throw erroDeApply(aplicado);
+  contexto?.aoAplicar();
   return saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
     ...base,
     dryRun: false,
@@ -294,6 +341,13 @@ async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     rev: aplicado.rev,
     diff,
   } as unknown as JsonValue);
+}
+
+async function desfazer(portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  if (!portas.undo) throw new ActionError('internal', 'este host não oferece desfazer ao chat');
+  const resultado = await portas.undo();
+  if (resultado.ok) return saida(`desfeito (rev ${resultado.rev})`, { undone: true, rev: resultado.rev });
+  return saida(resultado.message, { undone: false, code: resultado.code, message: resultado.message });
 }
 
 async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
@@ -337,5 +391,6 @@ export async function executeChatTool(
   if (name === 'hestia_schema') return descrever(reg, portas);
   if (name === 'hestia_action') return executar(reg, portas);
   if (name === 'hestia_capture') return capturar(reg, portas);
+  if (name === 'hestia_undo') return desfazer(portas);
   throw new ActionError('invalid_params', `ferramenta de chat desconhecida: "${name}"`);
 }

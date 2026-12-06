@@ -111,10 +111,34 @@ interface Topo {
   readonly dono: string;
 }
 
+/** Chaves de agrupamento (`group`): lotes da mesma sessão e do mesmo grupo viram um único passo de desfazer. */
+type Grupos = Map<string, object>;
+const GRUPOS_MAX = 32;
+
+function chaveDoGrupo(grupos: Grupos, sessaoId: string, params: Readonly<Record<string, unknown>>): object | undefined {
+  const bruto = params.group;
+  if (bruto === undefined) return undefined;
+  if (typeof bruto !== 'string' || !bruto.trim() || bruto.length > 64) {
+    throw new ActionError('invalid_params', '"group" precisa ser texto de 1..64 caracteres');
+  }
+  const id = `${sessaoId}:${bruto}`;
+  let chave = grupos.get(id);
+  if (!chave) {
+    chave = {};
+    grupos.set(id, chave);
+    if (grupos.size > GRUPOS_MAX) {
+      const primeiro = grupos.keys().next().value;
+      if (primeiro !== undefined) grupos.delete(primeiro);
+    }
+  }
+  return chave;
+}
+
 function aplicar(
   portas: RpcPorts,
   params: Readonly<Record<string, unknown>>,
   lembrete: { topo: Topo | null },
+  grupos: Grupos,
 ): { ok: true; applied: number; rev: number; diff: RehearsalDiff } {
   const sessaoId = sessaoDe(portas, params);
   const rotulo = texto(params, 'label', 120);
@@ -137,14 +161,19 @@ function aplicar(
   }
   const store = portas.store;
   const antes = versaoDe(store);
+  const grupo = chaveDoGrupo(grupos, sessaoId, params);
   let aplicados = 0;
   try {
-    store.transaction(rotulo, () => {
-      for (const comando of comandos) {
-        store.exec(comando as Command);
-        aplicados += 1;
-      }
-    });
+    store.transaction(
+      rotulo,
+      () => {
+        for (const comando of comandos) {
+          store.exec(comando as Command);
+          aplicados += 1;
+        }
+      },
+      grupo,
+    );
   } catch (erro) {
     // A transação já pode ter gravado patches antes de falhar: desfaz para manter "tudo ou nada".
     if (versaoDe(store) !== antes) store.undo();
@@ -262,6 +291,7 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
 /** Constrói os handlers com as portas dadas; cada instância tem o próprio lembrete de desfazer. */
 export function createRpcHandlers(portas: RpcPorts): Readonly<Record<string, RpcHandler>> {
   const lembrete: { topo: Topo | null } = { topo: null };
+  const grupos: Grupos = new Map();
   return {
     'schema.list': () => ({ actions: portas.list() }),
     'schema.describe': (params) => {
@@ -281,7 +311,7 @@ export function createRpcHandlers(portas: RpcPorts): Readonly<Record<string, Rpc
         ...(saida.result === undefined ? {} : { result: saida.result }),
       };
     },
-    apply: (params) => aplicar(portas, params, lembrete),
+    apply: (params) => aplicar(portas, params, lembrete, grupos),
     query: async (params) => {
       const kind = texto(params, 'kind', 200);
       const descrita = portas.describe(kind);

@@ -3,7 +3,7 @@ import { createChatStore } from './store.ts';
 import type { ChatPersistence } from './persistence.ts';
 import type { ChatTransport } from './client.ts';
 import type { ChatPrefsStorage } from './prefs.ts';
-import type { ChatConfigureRequest, ChatConfigureResult, ChatEvent, ChatInfo, ChatMessage, ChatModelsRequest, ChatModelsResult, ChatSendRequest, ChatThread } from './types.ts';
+import type { ChatConfigureRequest, ChatConfigureResult, ChatEvent, ChatInfo, ChatMessage, ChatModelsRequest, ChatModelsResult, ChatSendRequest, ChatThread, ChatUndoResult } from './types.ts';
 
 class TransporteFalso implements ChatTransport {
   readonly envios: ChatSendRequest[] = [];
@@ -30,6 +30,25 @@ class TransporteFalso implements ChatTransport {
     this.configuracoes.push(request);
     if (this.configureErro) throw this.configureErro;
     return this.configureValue ?? { configured: true, model: request.model };
+  }
+
+  readonly politicas: boolean[] = [];
+  readonly decisoes: Array<{ proposalId: string; apply: boolean }> = [];
+  undoValue: ChatUndoResult = { ok: true, rev: 5 };
+  undos = 0;
+
+  async policy(confirmBeforeApply: boolean): Promise<ChatInfo> {
+    this.politicas.push(confirmBeforeApply);
+    return { ...this.infoValue, confirmBeforeApply };
+  }
+
+  async decide(proposalId: string, apply: boolean): Promise<void> {
+    this.decisoes.push({ proposalId, apply });
+  }
+
+  async undo(): Promise<ChatUndoResult> {
+    this.undos += 1;
+    return this.undoValue;
   }
 
   async models(request: ChatModelsRequest): Promise<ChatModelsResult> {
@@ -536,5 +555,73 @@ suite('ferramentas do assistente', () => {
     transporte.emitir(evento(id, 'c1', 'running'));
     await loja.getState().clear();
     expect(loja.getState().tools).toEqual([]);
+  });
+});
+
+suite('gravação: confirmar antes de aplicar e desfazer o pedido', () => {
+  async function conversando(): Promise<{ transporte: TransporteFalso; loja: ReturnType<typeof createChatStore>; id: string }> {
+    const transporte = new TransporteFalso();
+    const loja = lojaDeTeste(transporte);
+    await loja.getState().load('p');
+    await loja.getState().send('crie uma sala');
+    return { transporte, loja, id: loja.getState().thread?.id ?? '' };
+  }
+
+  it('começa ligado e reenvia a política ao anexar o bridge', async () => {
+    const transporte = new TransporteFalso();
+    const loja = lojaDeTeste(transporte);
+    expect(loja.getState().confirmarAntes).toBe(true);
+    await Promise.resolve();
+    expect(transporte.politicas).toEqual([true]);
+    loja.getState().definirConfirmar(false);
+    expect(loja.getState().confirmarAntes).toBe(false);
+    await Promise.resolve();
+    expect(transporte.politicas).toEqual([true, false]);
+  });
+
+  it('cartão: proposta aparece, Aplicar responde ao bridge e limpa o cartão', async () => {
+    const { transporte, loja, id } = await conversando();
+    transporte.emitir({ type: 'proposal', threadId: id, proposalId: 'prop_1', title: 'parede.criar', summary: '4 comandos +4' });
+    expect(loja.getState().proposta).toEqual({ proposalId: 'prop_1', title: 'parede.criar', summary: '4 comandos +4' });
+    await loja.getState().decidir(true);
+    expect(transporte.decisoes).toEqual([{ proposalId: 'prop_1', apply: true }]);
+    expect(loja.getState().proposta).toBeNull();
+  });
+
+  it('Descartar responde apply:false; parar o pedido some com o cartão', async () => {
+    const { transporte, loja, id } = await conversando();
+    transporte.emitir({ type: 'proposal', threadId: id, proposalId: 'prop_2', title: 't', summary: 's' });
+    await loja.getState().decidir(false);
+    expect(transporte.decisoes).toEqual([{ proposalId: 'prop_2', apply: false }]);
+    transporte.emitir({ type: 'proposal', threadId: id, proposalId: 'prop_3', title: 't', summary: 's' });
+    await loja.getState().stop();
+    expect(loja.getState().proposta).toBeNull();
+  });
+
+  it('lotes aplicados habilitam "Desfazer este pedido", que desfaz uma vez e recusa avisa', async () => {
+    const { transporte, loja, id } = await conversando();
+    transporte.emitir({ type: 'applied', threadId: id, count: 3 });
+    transporte.emitir({ type: 'done', threadId: id });
+    expect(loja.getState().pedidoAplicado).toBe(3);
+    await loja.getState().desfazerPedido();
+    expect(transporte.undos).toBe(1);
+    expect(loja.getState().pedidoAplicado).toBe(0);
+    expect(loja.getState().avisoDesfazer).toMatch(/desfeito/i);
+    await loja.getState().desfazerPedido();
+    expect(transporte.undos).toBe(1);
+
+    transporte.emitir({ type: 'applied', threadId: id, count: 1 });
+    transporte.undoValue = { ok: false, code: 'undo_not_mine', message: 'o topo não é do assistente' };
+    await loja.getState().desfazerPedido();
+    expect(loja.getState().pedidoAplicado).toBe(1);
+    expect(loja.getState().avisoDesfazer).toBe('o topo não é do assistente');
+  });
+
+  it('um novo pedido zera o contador de lotes aplicados', async () => {
+    const { transporte, loja, id } = await conversando();
+    transporte.emitir({ type: 'applied', threadId: id, count: 2 });
+    transporte.emitir({ type: 'done', threadId: id });
+    await loja.getState().send('outra coisa');
+    expect(loja.getState().pedidoAplicado).toBe(0);
   });
 });

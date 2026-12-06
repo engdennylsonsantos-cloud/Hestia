@@ -7,6 +7,7 @@ import { bindChatAgent, useChat } from '../../chat/store.ts';
 import { criarAutoConexao } from '../../chat/autoConnect.ts';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
 import { ChatConfigForm } from './ChatConfigForm.tsx';
+import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { formatarData } from '../../chat/exportar.ts';
 import { ChatConnect } from './ChatConnect.tsx';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
@@ -305,8 +306,11 @@ export function ChatPanel(): ReactElement {
         ) : null}
       </div>
 
+      <CartaoProposta />
+
       <footer style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, borderTop: '1px solid var(--line, #e4e4e4)' }}>
-        <div style={legenda}>O assistente pode alterar o projeto; cada lote é um passo de Desfazer.</div>
+        <div style={legenda}>O assistente pode alterar o projeto; cada pedido aplicado é um único passo de Desfazer.</div>
+        <ControlesDeGravacao conectado={conectado} />
         <textarea
           ref={entradaRef}
           aria-label="Mensagem para o assistente"

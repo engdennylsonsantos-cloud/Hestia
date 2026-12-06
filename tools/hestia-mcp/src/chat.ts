@@ -26,6 +26,7 @@ import {
 import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig } from './chatConfig.ts';
 import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
 import { MemoriaDeIds } from './chatMemoria.ts';
+import { PoliticaDeGravacao } from './chatPolitica.ts';
 import { listarModelos } from './chatModels.ts';
 import { ActionError } from '../../../packages/action-api/src/types.ts';
 import {
@@ -97,6 +98,8 @@ export class ChatService {
   private readonly ativos = new Map<string, AbortController>();
   /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
   private readonly memoria = new MemoriaDeIds();
+  /** "Confirmar antes de aplicar" e o agrupamento do pedido em um passo de desfazer. */
+  readonly politica = new PoliticaDeGravacao();
   /** Id de sessão exigido pelo OpenCode Go (`x-opencode-session`); estável durante o processo. */
   private readonly sessao = randomBytes(16).toString('hex');
   /** Configuração aplicada pelo painel; sobrepõe o ambiente e vive só na memória do bridge. */
@@ -124,6 +127,7 @@ export class ChatService {
       ...(config.host === undefined ? {} : { host: config.host }),
       baseUrl: config.base,
       keyOnBridge: chaveParaEnvio(config) !== '',
+      confirmBeforeApply: this.politica.confirmarAntes,
       ...(provedor ? { provider: provedor.label } : {}),
     };
   }
@@ -253,9 +257,10 @@ export class ChatService {
     const turno: SessaoTurno = { threadId, controller, emit: onEvent, total: sessao.total };
     const parado = (): boolean => controller.signal.aborted || this.ativos.get(threadId) !== controller;
     const executeTool = this.executeTool;
+    const contexto = this.politica.contexto(threadId, onEvent, controller.signal);
     const executor: ChatToolExecutor | undefined = executeTool
       ? async (nome, args) => {
-          const saida = await executeTool(nome, args);
+          const saida = await executeTool(nome, args, contexto);
           if (isRecord(saida) && 'result' in saida) this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
           return saida;
         }

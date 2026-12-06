@@ -15,6 +15,7 @@ import {
   type ChatModelsRequest,
   type ChatModelsResult,
   type ChatSendRequest,
+  type ChatUndoResult,
 } from './types.ts';
 import { normalizarModelos } from './modelos.ts';
 
@@ -35,6 +36,12 @@ export interface ChatTransport {
   models(request: ChatModelsRequest): Promise<ChatModelsResult>;
   send(request: ChatSendRequest): Promise<{ threadId: string }>;
   cancel(threadId: string): Promise<void>;
+  /** Liga/desliga "Confirmar antes de aplicar" no bridge. */
+  policy(confirmBeforeApply: boolean): Promise<ChatInfo>;
+  /** Resposta ao cartão do pedido (Aplicar/Descartar). */
+  decide(proposalId: string, apply: boolean): Promise<void>;
+  /** Desfaz o último passo gravado pelo assistente (o pedido inteiro); recusa vem como resultado. */
+  undo(): Promise<ChatUndoResult>;
   onEvent(listener: (event: ChatEvent) => void): () => void;
 }
 
@@ -63,6 +70,17 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
   if (data.type === 'error' && typeof data.message === 'string') {
     return { type: 'error', threadId, message: data.message.slice(0, 500) };
   }
+  if (data.type === 'proposal') {
+    if (typeof data.proposalId !== 'string' || !data.proposalId.trim()) return null;
+    const title = typeof data.title === 'string' ? data.title.trim().slice(0, 160) : '';
+    const summary = typeof data.summary === 'string' ? data.summary.trim().slice(0, 500) : '';
+    return { type: 'proposal', threadId, proposalId: data.proposalId.trim().slice(0, 64), title, summary };
+  }
+  if (data.type === 'applied') {
+    return typeof data.count === 'number' && Number.isInteger(data.count) && data.count > 0
+      ? { type: 'applied', threadId, count: Math.min(data.count, 1000) }
+      : null;
+  }
   if (data.type === 'tool') {
     const ferramenta = lerFerramenta(data);
     return ferramenta ? { type: 'tool', threadId, ...ferramenta } : null;
@@ -81,6 +99,7 @@ function lerProvedor(v: unknown, metodo: string): ChatConfigureResult {
     ...(typeof v.baseUrl === 'string' ? { baseUrl: v.baseUrl.slice(0, 500) } : {}),
     ...(typeof v.keyOnBridge === 'boolean' ? { keyOnBridge: v.keyOnBridge } : {}),
     ...(typeof v.provider === 'string' ? { provider: v.provider.slice(0, 80) } : {}),
+    ...(typeof v.confirmBeforeApply === 'boolean' ? { confirmBeforeApply: v.confirmBeforeApply } : {}),
   };
 }
 
@@ -147,6 +166,21 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
       const id = threadId.trim();
       if (!id) return;
       await agent.request('chat.cancel', { threadId: id });
+    },
+    async policy(confirmBeforeApply) {
+      return lerProvedor(await agent.request('chat.policy', { confirmBeforeApply }), 'chat.policy');
+    },
+    async decide(proposalId, apply) {
+      const id = proposalId.trim();
+      if (!id) return;
+      await agent.request('chat.decide', { proposalId: id, apply });
+    },
+    async undo() {
+      const r = await agent.request('chat.undo', {});
+      if (!isRecord(r) || typeof r.ok !== 'boolean') throw new Error('O bridge respondeu "chat.undo" num formato inesperado.');
+      if (r.ok) return { ok: true, rev: typeof r.rev === 'number' ? r.rev : 0 };
+      const code = r.code === 'undo_not_mine' ? 'undo_not_mine' : 'empty';
+      return { ok: false, code, message: typeof r.message === 'string' ? r.message.slice(0, 300) : 'Nada para desfazer.' };
     },
     onEvent(listener) {
       return agent.subscribe((event, data) => {

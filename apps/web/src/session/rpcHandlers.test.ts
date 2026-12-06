@@ -17,6 +17,7 @@ interface LojaFake {
   readonly store: ApplyStore;
   readonly aplicados: unknown[];
   readonly rotulos: string[];
+  readonly chaves: Array<object | undefined>;
 }
 
 const ACOES: readonly DescribedAction[] = [
@@ -56,6 +57,7 @@ function lojaFake(inicial = 5): LojaFake {
   let podeDesfazer = false;
   const aplicados: unknown[] = [];
   const rotulos: string[] = [];
+  const chaves: Array<object | undefined> = [];
   const store: ApplyStore = {
     get version() {
       return versao;
@@ -63,8 +65,9 @@ function lojaFake(inicial = 5): LojaFake {
     get canUndo() {
       return podeDesfazer;
     },
-    transaction(rotulo, fn) {
+    transaction(rotulo, fn, sessao) {
       rotulos.push(rotulo);
+      chaves.push(sessao);
       const antes = aplicados.length;
       fn();
       if (aplicados.length === antes) return;
@@ -79,7 +82,7 @@ function lojaFake(inicial = 5): LojaFake {
       podeDesfazer = false;
     },
   };
-  return { store, aplicados, rotulos };
+  return { store, aplicados, rotulos, chaves };
 }
 
 interface Bancada {
@@ -324,4 +327,22 @@ it('installRpcHandlers registra uma vez só e atende pelo serviço de sessões',
   installRpcHandlers();
   expect(await b.sessoes.rpc('schema.list')).toEqual({ actions: ACOES });
   expect(b.sessoes.audit.list('bridge').some((e) => e.action === 'schema.list' && e.ok)).toBe(true);
+});
+
+it('apply com o mesmo group (mesma sessão) reaproveita a chave de agrupamento: o pedido vira um passo de desfazer', async () => {
+  const b = montar();
+  const sessao = b.sessoes.open({ name: 'Bridge', agent: 'a' });
+  const aplicar = (extra: Record<string, unknown>): Promise<unknown> =>
+    b.rpc('apply', { sessionId: sessao.id, label: 'lote', commands: [{ type: 'addWall' }], rev: b.loja.store.version, ...extra });
+  await aplicar({ group: 'g1' });
+  await aplicar({ group: 'g1' });
+  await aplicar({ group: 'g2' });
+  await aplicar({});
+  const [a, c, d, e] = b.loja.chaves;
+  expect(a).toBeDefined();
+  expect(c).toBe(a);
+  expect(d).toBeDefined();
+  expect(d).not.toBe(a);
+  expect(e).toBeUndefined();
+  await expect(aplicar({ group: '' })).rejects.toMatchObject({ code: 'invalid_params' });
 });

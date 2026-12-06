@@ -30,11 +30,12 @@ function corpo(valor: unknown): string {
 }
 
 describe('CHAT_TOOLS', () => {
-  it('expõe as quatro ferramentas enxutas no formato OpenAI', () => {
+  it('expõe as cinco ferramentas enxutas no formato OpenAI', () => {
     expect(CHAT_TOOLS.map((tool) => tool.function.name)).toEqual([
       'hestia_query',
       'hestia_schema',
       'hestia_action',
+      'hestia_undo',
       'hestia_capture',
     ]);
     for (const tool of CHAT_TOOLS) {
@@ -131,9 +132,11 @@ describe('executeChatTool', () => {
         },
       }),
     );
-    expect(chamadas).toHaveLength(1);
-    expect(chamadas[0]?.id).toBe('parede.criar');
-    expect(chamadas[0]?.options).toEqual({ baseRev: 7 });
+    // Toda gravação é precedida do ensaio do MESMO lote.
+    expect(chamadas).toHaveLength(2);
+    expect(chamadas[0]?.options).toEqual({ baseRev: 7, dryRun: true });
+    expect(chamadas[1]?.id).toBe('parede.criar');
+    expect(chamadas[1]?.options).toEqual({ baseRev: 7 });
     expect(resultado.detail).toBe('aplicado: 1 (rev 8)');
     expect(resultado.result).toMatchObject({ dryRun: false, applied: true, appliedCommands: 1, rev: 8 });
   });
@@ -186,5 +189,69 @@ describe('executeChatTool', () => {
     );
     expect(corpo(resultado.result).length).toBeLessThanOrEqual(CHAT_TOOL_RESULT_MAX);
     expect(resultado.result).toMatchObject({ truncated: true });
+  });
+});
+
+
+describe('política de gravação do chat', () => {
+  const comando = { wall: { id: 'w1' } };
+  const aplicarPortas = (extra: Partial<ChatToolPorts>, chamadas: ApplyOptions[]): ChatToolPorts =>
+    portas({
+      runAction: async () => ({ rev: 7, commands: [comando] }),
+      apply: async (_id, _c, options) => {
+        chamadas.push(options);
+        return { ok: true, applied: options.dryRun ? 0 : 1, rev: 8, rehearsal: { created: 1, changed: 0, deleted: 0, errors: [] } };
+      },
+      ...extra,
+    });
+
+  it('cartão recusado: ensaia, não grava e avisa o modelo (discarded)', async () => {
+    const chamadas: ApplyOptions[] = [];
+    const perguntas: string[] = [];
+    const r = await executeChatTool(
+      'hestia_action',
+      { id: 'parede.criar', apply: true },
+      aplicarPortas(
+        { contexto: { group: 'g1', permitir: async (p) => { perguntas.push(p.summary); return false; }, aoAplicar: () => { throw new Error('não deveria'); } } },
+        chamadas,
+      ),
+    );
+    expect(chamadas).toEqual([{ baseRev: 7, dryRun: true }]);
+    expect(perguntas).toEqual(['1 comandos +1']);
+    expect(r.result).toMatchObject({ applied: false, discarded: true });
+  });
+
+  it('cartão aceito: grava com o mesmo group e avisa o lote aplicado', async () => {
+    const chamadas: ApplyOptions[] = [];
+    let avisos = 0;
+    await executeChatTool(
+      'hestia_action',
+      { id: 'parede.criar', apply: true },
+      aplicarPortas({ contexto: { group: 'g1', permitir: async () => true, aoAplicar: () => { avisos += 1; } } }, chamadas),
+    );
+    expect(chamadas).toEqual([{ baseRev: 7, dryRun: true }, { baseRev: 7, group: 'g1' }]);
+    expect(avisos).toBe(1);
+  });
+
+  it('apply=false só ensaia e nunca pergunta', async () => {
+    const chamadas: ApplyOptions[] = [];
+    await executeChatTool(
+      'hestia_action',
+      { id: 'parede.criar' },
+      aplicarPortas({ contexto: { group: 'g1', permitir: async () => { throw new Error('não deveria'); }, aoAplicar: () => undefined } }, chamadas),
+    );
+    expect(chamadas).toEqual([{ baseRev: 7, dryRun: true }]);
+  });
+
+  it('hestia_undo usa a porta de desfazer e devolve a recusa como resultado', async () => {
+    const ok = await executeChatTool('hestia_undo', {}, portas({ undo: async () => ({ ok: true, rev: 3 }) }));
+    expect(ok.result).toEqual({ undone: true, rev: 3 });
+    const recusa = await executeChatTool(
+      'hestia_undo',
+      {},
+      portas({ undo: async () => ({ ok: false, code: 'undo_not_mine', message: 'o topo não é seu' }) }),
+    );
+    expect(recusa.result).toMatchObject({ undone: false, code: 'undo_not_mine' });
+    await expect(executeChatTool('hestia_undo', {}, portas())).rejects.toBeInstanceOf(ActionError);
   });
 });

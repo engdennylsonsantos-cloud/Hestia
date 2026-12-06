@@ -962,3 +962,58 @@ class ClienteWs {
     this.socket?.destroy();
   }
 }
+
+describe('chave presa à base em que foi informada', () => {
+  const sse = (): Response =>
+    new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode('data: [DONE]\n\n')); c.close(); } }), {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  const pedido = { threadId: 't1', projectId: 'p1', messages: [{ id: 'm1', role: 'user' as const, text: 'oi', at: 1 }] };
+
+  it('mantém a chave do ambiente quando a base não muda (com barra final/maiúsculas)', async () => {
+    const auth: Array<string | undefined> = [];
+    const s = new ChatService({
+      env: { HESTIA_CHAT_API_KEY: 'sk-a', HESTIA_CHAT_BASE_URL: 'https://API.exemplo.com/v1', HESTIA_CHAT_MODEL: 'm' },
+      fetch: async (_u, init) => {
+        auth.push((init?.headers as Record<string, string>).authorization);
+        return sse();
+      },
+    });
+    s.configure({ baseUrl: 'https://api.exemplo.com/v1/', model: 'm2' });
+    await s.send(pedido, () => undefined);
+    expect(auth).toEqual(['Bearer sk-a']);
+  });
+
+  it('chave digitada para a base B vale para B e é descartada ao ir para C', async () => {
+    const auth: Array<string | undefined> = [];
+    const s = new ChatService({
+      env: {},
+      fetch: async (_u, init) => {
+        auth.push((init?.headers as Record<string, string>).authorization);
+        return sse();
+      },
+    });
+    s.configure({ baseUrl: 'https://b.exemplo/v1', model: 'm', apiKey: 'sk-b' });
+    await s.send(pedido, () => undefined);
+    s.configure({ baseUrl: 'https://c.exemplo/v1', model: 'm' });
+    await s.send(pedido, () => undefined);
+    expect(auth).toEqual(['Bearer sk-b', undefined]);
+  });
+
+  it('nunca manda a chave por http fora do loopback', async () => {
+    const auth: Array<string | undefined> = [];
+    const s = new ChatService({
+      env: {},
+      fetch: async (_u, init) => {
+        auth.push((init?.headers as Record<string, string>).authorization);
+        return sse();
+      },
+    });
+    s.configure({ baseUrl: 'http://remoto.exemplo/v1', model: 'm', apiKey: 'sk-x' });
+    await s.send(pedido, () => undefined);
+    s.configure({ baseUrl: 'http://127.0.0.1:11434/v1', model: 'm', apiKey: 'sk-y' });
+    await s.send(pedido, () => undefined);
+    expect(auth).toEqual([undefined, 'Bearer sk-y']);
+  });
+});

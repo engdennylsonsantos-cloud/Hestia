@@ -23,7 +23,7 @@ import {
   type ChatModelsResult,
   type ChatSendRequest,
 } from '../../../packages/action-api/src/chat.ts';
-import { configDoPedido, lerConfig, type ChatConfig } from './chatConfig.ts';
+import { chaveParaEnvio, configDoPedido, lerConfig, type ChatConfig } from './chatConfig.ts';
 import { listarModelos } from './chatModels.ts';
 import {
   CHAT_TOOLS,
@@ -319,7 +319,7 @@ export class ChatService {
       headers: {
         'content-type': 'application/json',
         accept: 'text/event-stream',
-        ...(config.key ? { authorization: `Bearer ${config.key}` } : {}),
+        ...(chaveParaEnvio(config) ? { authorization: `Bearer ${chaveParaEnvio(config)}` } : {}),
         ...(ehOpenCodeGo(config.base) ? { 'x-opencode-session': this.sessao } : {}),
       },
       body: JSON.stringify(corpo),

@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import type { SessionInfo, SessionView } from '@hestia/action-api';
 import { agentAudit, type AuditEntry } from './audit.ts';
 import { configureSessions, sessions } from './host.ts';
+import { createBridgeGuard, type BridgeGuard } from './bridgeGuard.ts';
 import { installRpcHandlers } from './rpcHandlers.ts';
 import {
   agentUrl,
@@ -93,6 +94,7 @@ export function installAgentUi(): void {
 }
 
 let cliente: AgentClient | null = null;
+let guarda: BridgeGuard | null = null;
 
 /** Cliente WS ativo (o painel usa para mostrar o estado; o teste injeta o seu). */
 export function agentClient(): AgentClient | null {
@@ -107,12 +109,19 @@ export async function connectAgent(port: number, token: string): Promise<void> {
   if (status === 'connecting' || status === 'pairing' || status === 'ready') {
     throw new Error('Já existe uma conexão com o bridge; desconecte antes de tentar de novo.');
   }
+  const minhaGuarda = createBridgeGuard(sessions);
+  guarda?.closeAll();
+  guarda = minhaGuarda;
   const novo = createAgentClient({
     token,
     port,
     url: agentUrl(port),
-    serve: (method, params) => sessions.rpc(method, params),
-    onState: (client) => useAgentUi.setState({ client }),
+    serve: (method, params) => minhaGuarda.serve(method, params),
+    onState: (client) => {
+      useAgentUi.setState({ client });
+      // Queda/erro/desconexão: as sessões abertas por esta conexão não sobrevivem a ela (sem sessão-fantasma).
+      if (client.status === 'closed' || client.status === 'error') minhaGuarda.closeAll();
+    },
   });
   cliente = novo;
   await novo.connect();
@@ -122,6 +131,8 @@ export async function connectAgent(port: number, token: string): Promise<void> {
 export function disconnectAgent(reason = 'Desconectado do bridge.'): void {
   cliente?.disconnect(reason);
   cliente = null;
+  guarda?.closeAll();
+  guarda = null;
 }
 
 /** Kill switch: derruba o agente (sessões de agente fechadas, lock solto, bridge desconectado). */

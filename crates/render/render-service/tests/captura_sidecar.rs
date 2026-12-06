@@ -230,6 +230,10 @@ impl Sessao {
                 Some(Evento::Json(valor))
             }
             Ok(Message::Binary(bytes)) if ws::is_preview_frame(&bytes) => {
+                // Diagnóstico: `HESTIA_TEST_LEITOR_LENTO_MS` simula o webview consumindo cada quadro de prévia devagar.
+                if let Some(ms) = std::env::var("HESTIA_TEST_LEITOR_LENTO_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+                    std::thread::sleep(Duration::from_millis(ms));
+                }
                 self.previas += 1;
                 self.ultima_previa = Some(bytes.clone());
                 Some(Evento::Previa)
@@ -842,6 +846,113 @@ fn captura_em_blocos_antisserrilha_verticais_horizontais_e_diagonais_sem_costura
         eprintln!("[aa] {nome}: diferença média vizinha fronteira={media_f:.5} interior={media_i:.5} razão={:.2}", media_f / media_i);
         assert!(media_f < media_i * 1.35, "costura nas fronteiras dos blocos ({nome}): {media_f} vs {media_i}");
     }
+}
+
+/// Projeto real do dono no AppImage rc3: "Capturar imagem" com a config salva (2560×1440, 64 amostras, png+exr,
+/// alfa, `denoise: false`, AWB) ficava em 0 %. Roda a captura pelo sidecar real com a cena e os settings exatos e exige
+/// progresso rápido (1º evento de blocos em poucos segundos) e o terminal. Só roda com `HESTIA_DIAG_PROJETO`.
+#[test]
+fn captura_do_projeto_real_com_a_config_salva_progride_e_termina() {
+    let Some(dir) = std::env::var_os("HESTIA_DIAG_PROJETO") else {
+        eprintln!("captura_sidecar (projeto real): sem HESTIA_DIAG_PROJETO; ignorado");
+        return;
+    };
+    if !gpu_disponivel("projeto real") {
+        return;
+    }
+    let sala = cena_do_projeto(Path::new(&dir), false);
+    let sidecar = Sidecar::iniciar_com("projeto-real", &[], true);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, &sala, "s_projeto_real");
+    s.drenar(Duration::from_secs(2));
+    let inicio = Instant::now();
+    let n = s.enviar(json!({
+        "t": "render.still.request", "id": "job_real", "jobId": "job_real",
+        "sceneRevision": sala.snapshot.revision, "cameraRev": 1, "camera": sala.camera,
+        "settingsRev": 1, "settings": sala.settings,
+        "output": {"dir": std::env::temp_dir().display().to_string(), "basename": format!("hestia_real_{}", std::process::id()), "width": 2560, "height": 1440,
+                   "formats": ["png"], "samples": 64, "alpha": true, "layers": [], "layerFormat": "exr", "objectIdMap": false},
+        "deterministic": true, "seed": 42, "deadlineMs": 600_000
+    }));
+    let resp = s.esperar_json(Duration::from_secs(20), |v| v["t"] == "render.job.accepted" || v["t"] == "render.job.error");
+    let resp = resp.expect("sem resposta ao pedido");
+    eprintln!("[real] resposta ao pedido: {}", resp);
+    assert_eq!(resp["t"], "render.job.accepted", "pedido recusado: {resp}");
+    s.esperar_ack(n);
+    let mut ultimo = String::new();
+    let mut primeiro_bloco = None;
+    let limite = Instant::now() + Duration::from_secs(400);
+    let terminal = loop {
+        if Instant::now() > limite {
+            panic!("o job não terminou em 400 s; último progresso: {ultimo}\nlog:\n{}", sidecar.log());
+        }
+        if let Some(Evento::Json(v)) = s.ler() {
+            if v["t"] == "render.job.progress" {
+                let linha = format!("{} {:.3} done={} total={} stage={}", v["phase"], v["fraction"].as_f64().unwrap_or(0.0), v["done"], v["total"], v["stage"]);
+                if linha != ultimo {
+                    eprintln!("[real] t={:>6.1}s {linha}", inicio.elapsed().as_secs_f64());
+                    ultimo = linha;
+                }
+                if v["phase"] == "rendering" && v["done"].as_u64().unwrap_or(0) > 0 && primeiro_bloco.is_none() {
+                    primeiro_bloco = Some(inicio.elapsed());
+                }
+            }
+            if v["jobId"] == "job_real" && (v["t"] == "render.job.done" || v["t"] == "render.job.error") {
+                break v;
+            }
+        }
+    };
+    eprintln!("[real] terminal em {:.1}s: {}", inicio.elapsed().as_secs_f64(), terminal.to_string().chars().take(400).collect::<String>());
+    assert!(primeiro_bloco.is_some_and(|t| t < Duration::from_secs(30)), "1º bloco só em {primeiro_bloco:?}");
+    assert_eq!(terminal["t"], "render.job.done", "terminal: {terminal}");
+    if let Some(outs) = terminal["outputs"].as_array() {
+        for o in outs {
+            if let Some(p) = o["path"].as_str() {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+    sidecar_encerra(sidecar, s);
+}
+
+/// Regressão do rc3 (captura em 0 %): o still com o `settingsHash` calculado pelo front (TS) para o settings do projeto
+/// real tem de ser ACEITO e o `render.log` precisa registrar admissão, fase e fim do job. Usa o settings salvo em
+/// `tests/render/fixtures` (tem `timeOfDay = 14.651275390625003`, que o `serde_json` sem `float_roundtrip` lia
+/// com 1 ULP de erro, divergindo do hash do front e recusando o pedido com `bad_request`).
+#[test]
+fn still_com_o_settings_hash_do_front_e_aceito_e_o_log_registra_o_job() {
+    if !gpu_disponivel("hash do front") {
+        return;
+    }
+    let mut sala = cena_sala(false);
+    let fixture = raiz().join("tests/render/fixtures/settings.projeto-escuro.json");
+    sala.settings = serde_json::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+    let hash_do_front = "blake3:f6efe6ac270fe397601752f69694d76c91cb23ff7c1f42739dd9370f64cf4d13";
+    let sidecar = Sidecar::iniciar_com("hash-front", &[], true);
+    let mut s = Sessao::nova(&sidecar);
+    abrir_sessao(&mut s, &sala, "s_hash_front");
+    let n = s.enviar(json!({
+        "t": "render.still.request", "id": "job_hash", "jobId": "job_hash",
+        "sceneRevision": sala.snapshot.revision, "cameraRev": 1, "camera": sala.camera,
+        "settingsRev": 1, "settingsHash": hash_do_front, "settings": sala.settings,
+        "output": {"dir": std::env::temp_dir().display().to_string(), "basename": format!("hestia_hash_{}", std::process::id()), "width": 640, "height": 360,
+                   "formats": ["png"], "samples": 16, "alpha": true, "layers": [], "layerFormat": "exr", "objectIdMap": false},
+        "deterministic": true, "seed": 42, "deadlineMs": 300_000
+    }));
+    let resp = s
+        .esperar_json(Duration::from_secs(20), |v| v["t"] == "render.job.accepted" || v["t"] == "render.job.error" || v["t"] == "error")
+        .expect("sem resposta ao still");
+    assert_eq!(resp["t"], "render.job.accepted", "still recusado: {resp}");
+    s.esperar_ack(n);
+    let feito = esperar_done(&mut s, "job_hash", Duration::from_secs(120));
+    if let Some(p) = feito["outputs"][0]["path"].as_str() {
+        let _ = std::fs::remove_file(p);
+    }
+    let log = sidecar.log();
+    assert!(log.contains("job job_hash admitido (still 640×360, 16 amostras, alfa=true"), "log sem a admissão detalhada:\n{log}");
+    assert!(log.contains("job job_hash: rendering"), "log sem a fase de renderização:\n{log}");
+    assert!(log.contains("job job_hash concluído em"), "log sem o fim do job:\n{log}");
+    sidecar_encerra(sidecar, s);
 }
 
 /// Luminância linear média (Rec.709) de pixels RGBA8 sRGB.

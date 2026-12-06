@@ -107,6 +107,8 @@ struct Peer {
     /// `jobId` já admitidos nesta conexão (inclusive terminais). Um `render.cancel` para um id
     /// daqui é idempotente (`PROTOCOLO §3.12`): só `ack`, sem `unknown_job`.
     known_jobs: BTreeSet<String>,
+    /// Última `(fase, etapa)` do job registrada no log e o instante em que o job começou (diagnóstico do `render.log`).
+    job_log: Option<(String, Instant)>,
     /// Fila de baixa prioridade para esferas PBR (`G-materiais-vivo`).
     material_queue: MaterialPreviewQueue,
     /// Grafo leve dedicado às esferas 96/256 px (nunca disputa o canvas principal da prévia).
@@ -261,6 +263,7 @@ fn run_connection_inner(
         output_roots: Vec::new(),
         job: None,
         known_jobs: BTreeSet::new(),
+        job_log: None,
         material_queue: MaterialPreviewQueue::new(),
         studio_graph: None,
         sphere_cache: std::env::var_os("HESTIA_SPHERE_CACHE_DIR").map(|dir| SphereDiskCache::new(PathBuf::from(dir))),
@@ -755,6 +758,28 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
         }
     }
     let events = peer.job.as_ref().map(ActiveJob::drain_progress).unwrap_or_default();
+    for event in &events {
+        // Log em `info` só nas trocas de fase/etapa e a cada ~10 % dos blocos: o `render.log` conta onde o job está
+        // (quase não loga o resto) sem inundar o arquivo.
+        let marca = format!("{}/{}", event.phase, event.stage.unwrap_or("-"));
+        let (marca_antiga, inicio) = peer.job_log.clone().unwrap_or_else(|| (String::new(), Instant::now()));
+        let decimo = event.done.zip(event.total).filter(|&(_, total)| total > 0).map(|(done, total)| done * 10 / total);
+        let marca_completa = format!("{marca}#{}", decimo.map_or_else(String::new, |d| d.to_string()));
+        if marca_antiga != marca_completa {
+            logger.info(
+                "job",
+                &format!(
+                    "job {}: {} (fração {:.2}{}) +{:.1}s",
+                    event.job_id,
+                    marca,
+                    event.fraction,
+                    event.done.zip(event.total).map_or_else(String::new, |(d, t)| format!(", blocos {d}/{t}")),
+                    inicio.elapsed().as_secs_f64()
+                ),
+            );
+            peer.job_log = Some((marca_completa, inicio));
+        }
+    }
     for event in events {
         let value = job_progress_json(&event);
         if let Err(e) = peer.send_value(value) {
@@ -794,10 +819,19 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
             terminal_error = job_terminal_error(buffered, &job_id, None);
         }
     }
-    if outcome.is_done() {
-        logger.info("job", &format!("job {job_id} concluído (done com hash)"));
-    } else {
-        logger.warn("job", &format!("job {job_id} terminou em erro"));
+    let duracao = peer.job_log.take().map_or(0.0, |(_, inicio)| inicio.elapsed().as_secs_f64());
+    match &outcome {
+        StillOutcome::Done(done) => logger.info(
+            "job",
+            &format!(
+                "job {job_id} concluído em {duracao:.1}s (done com hash; denoised={:?} aviso={:?})",
+                done.stats.denoised, done.stats.denoise_warning
+            ),
+        ),
+        StillOutcome::Failed(error) => logger.warn(
+            "job",
+            &format!("job {job_id} terminou em erro após {duracao:.1}s: {:?} — {}", error.code, error.message),
+        ),
     }
     let message = terminal_error.unwrap_or_else(|| outcome.to_value());
     if let Err(e) = peer.send_numbered(message, dispatch) {
@@ -1153,6 +1187,7 @@ fn dispatch_message(
             // Cancela a thread (join) para que nenhum `.part` sobreviva ao terminal; só então
             // aplica os deltas bufferizados e libera a sessão (`PROTOCOLO §5.2` #4/#10).
             let (outcome, returned_graph) = active.cancel_with_graph();
+            peer.job_log = None;
             // O grafo emprestado à captura volta à prévia: sem ele a prévia fica sem GPU e a vista
             // congela depois do cancelamento (defeito do AppImage 0.2.8-rc).
             if let (Some(graph), Some(renderer)) = (returned_graph, preview.as_mut()) {
@@ -1343,7 +1378,17 @@ fn dispatch_message(
             }
             logger.info(
                 "job",
-                &format!("job {} admitido (still {}×{})", request.job_id, request.output.width, request.output.height),
+                &format!(
+                    "job {} admitido (still {}×{}, {} amostras, alfa={}, denoise={:?}, preset={:?}, formatos={:?})",
+                    request.job_id,
+                    request.output.width,
+                    request.output.height,
+                    request.output.samples,
+                    request.output.alpha,
+                    request.settings.quality.ai_denoise,
+                    request.settings.quality.capture,
+                    request.output.formats
+                ),
             );
             let accepted = Message::JobAccepted(JobAcceptedMsg {
                 // `PROTOCOLO §3.6/§3.9`: respostas ecoam o `id` do pedido em `re`; `id` é o

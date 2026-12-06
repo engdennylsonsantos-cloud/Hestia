@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cleanRenderSettings, renderSettingsHash, type RenderSettings } from '@hestia/plugin-api';
 import type { BackendRender, RelogioSessao } from './boot.ts';
 import { RenderSessionStore, PAUSA_OCULTA_MS } from './store.ts';
-import { CANCELAMENTO_SEGURO_MS, MARGEM_TIMEOUT_JOB_MS, PARAR_SALVAR_SEGURO_MS } from './jobController.ts';
+import { CANCELAMENTO_SEGURO_MS, MARGEM_TIMEOUT_JOB_MS, PARAR_SALVAR_SEGURO_MS, PRAZO_ACEITE_JOB_MS } from './jobController.ts';
 import type { RenderHelloResumo } from './types.ts';
 import { cenaDeTeste, SETTINGS_TESTE } from './testkit.ts';
 import pinsFixture from '../../../../../tests/render/fixtures/job.pins.json';
@@ -436,6 +436,32 @@ describe('RenderSessionStore — still (T-V1-008/T-V1-010)', () => {
     await assentar();
     expect(store.estado()).toBe('preview');
     expect(store.snapshot().error).toBeNull();
+  });
+
+  it('pedido de captura que o renderizador nunca aceita falha em 15 s em vez de ficar em 0 %', async () => {
+    const { store, backend, relogio } = await abrirPronta({ deadlineMs: 600_000 });
+    store.iniciarStill();
+    await assentar();
+    expect(store.estado()).toBe('rendering-still');
+    relogio.avancar(PRAZO_ACEITE_JOB_MS - 100);
+    await assentar();
+    expect(store.estado()).toBe('rendering-still');
+    relogio.avancar(200);
+    await assentar();
+    expect(store.estado()).toBe('error');
+    expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'timeout' });
+    expect(String(store.snapshot().error?.message)).toContain('não aceitou');
+    expect(backend.de('render.cancel').length).toBe(1);
+  });
+
+  it('com o `accepted` o prazo de aceite não dispara (a captura longa segue)', async () => {
+    const { store, backend, relogio } = await abrirPronta({ deadlineMs: 600_000 });
+    const id = store.iniciarStill()!;
+    backend.emitir({ t: 'render.job.accepted', jobId: id, kind: 'still' });
+    relogio.avancar(PRAZO_ACEITE_JOB_MS * 3);
+    await assentar();
+    expect(store.estado()).toBe('rendering-still');
+    expect(backend.de('render.cancel').length).toBe(0);
   });
 
   it('timeout local pede cancelamento e reporta timeout', async () => {

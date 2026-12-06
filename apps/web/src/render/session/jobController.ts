@@ -13,6 +13,8 @@ import { falhaDe, falhaDeJob, type RenderFailure, type RenderJob, type StillPins
 
 /** Margem local sobre o `deadlineMs` pedido ao backend (o watchdog não preempta o backend). */
 export const MARGEM_TIMEOUT_JOB_MS = 10_000;
+/** Prazo para o renderizador ACEITAR o pedido de captura (`render.job.accepted`); sem ele a barra ficava em 0 % para sempre. */
+export const PRAZO_ACEITE_JOB_MS = 15_000;
 /** W71: se o backend não confirmar o cancelamento, o front encerra o diálogo sozinho. */
 export const CANCELAMENTO_SEGURO_MS = 8_000;
 /** W71: idem para "Parar e salvar" — parar nunca pode deixar a faixa presa. */
@@ -49,6 +51,7 @@ export class ControladorStill {
   private timer: unknown = null;
   private timerCancelamento: unknown = null;
   private timerParar: unknown = null;
+  private timerAceite: unknown = null;
   private sequencia = 0;
   /** Último job encerrado por `error cancelled`; um `done` seguinte é descartado com registro (R3). */
   private ultimoCancelado: string | null = null;
@@ -218,6 +221,7 @@ export class ControladorStill {
       case 'render.job.accepted':
         if (!this.job || this.job.terminal || mensagem.jobId !== this.job.jobId) return true;
         this.job.accepted = true;
+        this.cancelarTimerAceite();
         if (typeof mensagem.estimatedMs === 'number') this.job.estimatedMs = mensagem.estimatedMs;
         this.acoes.notificar();
         return true;
@@ -340,6 +344,14 @@ export class ControladorStill {
       this.acoes.enviar({ t: 'render.cancel', jobId: this.job.jobId });
       this.encerrarComErro('timeout', 'o job não terminou dentro do prazo', true);
     }, job.deadlineMs + MARGEM_TIMEOUT_JOB_MS);
+    // Pedido que o sidecar recusa antes de virar job (ex.: `bad_request` de hash) não gera `render.job.error`: sem este
+    // prazo a UI ficava em "Capturando 0 %" até o teto de minutos do job.
+    this.timerAceite = this.acoes.relogio.setTimeout(() => {
+      this.timerAceite = null;
+      if (!this.job || this.job.terminal || this.job.accepted) return;
+      this.acoes.enviar({ t: 'render.cancel', jobId: this.job.jobId });
+      this.encerrarComErro('timeout', 'o renderizador não aceitou o pedido de captura (veja o render.log)', true);
+    }, PRAZO_ACEITE_JOB_MS);
   }
 
   /**
@@ -385,6 +397,14 @@ export class ControladorStill {
     }
     this.cancelarTimerCancelamento();
     this.cancelarTimerParar();
+    this.cancelarTimerAceite();
+  }
+
+  private cancelarTimerAceite(): void {
+    if (this.timerAceite !== null) {
+      this.acoes.relogio.clearTimeout(this.timerAceite);
+      this.timerAceite = null;
+    }
   }
 
   private cancelarTimerCancelamento(): void {

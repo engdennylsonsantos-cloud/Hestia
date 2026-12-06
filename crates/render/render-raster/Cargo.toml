@@ -31,4 +31,4 @@ pollster = "1"
 
 [dev-dependencies]
 # Leitura do grafo canônico no teste de ordem (sem dependência nova de produção).
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }

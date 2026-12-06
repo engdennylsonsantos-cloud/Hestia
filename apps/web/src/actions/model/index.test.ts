@@ -510,6 +510,23 @@ describe('superfícies pelas paredes (face, não eixo)', () => {
     expect((await erroDe(c.run('piso.criar', { levelId: 'lv_0', modo: 'perimetro', contorno: CONTORNO_LOSANGO }))).message).toMatch(/OU/);
   });
 
+  it('piso sobreLaje apoia o piso na face de cima da laje: sem aviso de sobreposição laje×piso', async () => {
+    const c = cenario();
+    const sala = await salaComParedes(c);
+    await c.run('laje.criar', { levelId: 'lv_0', modo: 'perimetro' });
+    // Mesmo nível, sem apoiar: o modelo avisa (é o que a IA fazia).
+    const ruim = cenario();
+    const salaRuim = await salaComParedes(ruim);
+    await ruim.run('laje.criar', { levelId: 'lv_0', modo: 'perimetro' });
+    await ruim.run('piso.criar', { levelId: 'lv_0', modo: 'ambiente', ambienteId: salaRuim, typeId: 'ft_acab' });
+    expect([...validateProject(ruim.ensaio).map((i) => i.code)]).toContain('slab-floor-overlap');
+
+    const piso = await c.run('piso.criar', { levelId: 'lv_0', modo: 'ambiente', ambienteId: sala, typeId: 'ft_acab', sobreLaje: true });
+    const pf = piso.comandos[0] as Extract<Command, { type: 'addFloor' }>;
+    expect(pf.floor.heightOffset).toBeCloseTo(0.04, 3);
+    expect(validateProject(c.ensaio).map((i) => i.code)).not.toContain('slab-floor-overlap');
+  });
+
   it('o contorno literal continua valendo', async () => {
     const c = cenario();
     const laje = await c.run('laje.criar', { levelId: 'lv_0', contorno: CONTORNO_LOSANGO });

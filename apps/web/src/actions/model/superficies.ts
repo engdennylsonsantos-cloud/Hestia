@@ -7,6 +7,7 @@
 
 import { type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
 import {
+  floorTypeThickness,
   makeCeiling,
   makeFloor,
   makeSlab,
@@ -29,6 +30,15 @@ const PARAMS: ParamSchema = {
     contorno: CONTORNO_SCHEMA,
     modo: MODO_CONTORNO_SCHEMA,
     ambienteId: AMBIENTE_ID_SCHEMA,
+    sobreLaje: {
+      type: 'boolean',
+      description: {
+        pt:
+          'Só piso: apoia o piso SOBRE a laje do nível (a face de baixo do piso fica na face de cima da laje, no nível). ' +
+          'Use com um tipo de acabamento (ex.: ft_acab). Sem isso, piso e laje no mesmo nível se sobrepõem e o modelo avisa.',
+        en: 'Floor only: rests the floor ON the level slab (floor bottom at the slab top, at the level). Use with a finish type (e.g. ft_acab).',
+      },
+    },
     typeId: {
       type: 'string',
       minLength: 1,
@@ -44,11 +54,13 @@ function criarPiso(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
   const nivel = nivelDe(p, params.levelId);
   const typeId = tipoDe(p.floorTypes, params.typeId, 'typeId', 'tipo de piso');
   const c = resolverContorno(p, nivel, params);
+  const sobreLaje = params.sobreLaje === true;
   const floor = makeFloor({
     id: ctx.newId('fl'),
     typeId,
     levelId: nivel.id,
     boundary: c.boundary,
+    ...(sobreLaje ? { heightOffset: floorTypeThickness(p.floorTypes[typeId]!) } : {}),
     ...(c.holes.length ? { holes: c.holes } : {}),
     ...(c.outlineSource ? { outlineSource: c.outlineSource } : {}),
   });

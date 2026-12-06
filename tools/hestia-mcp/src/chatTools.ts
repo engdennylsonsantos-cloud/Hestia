@@ -91,7 +91,9 @@ export const CHAT_SYSTEM_PROMPT =
   '(2) juntas: ambiente.criar {levelId, nome, contorno:[{x,y}...]} um por cômodo (contorno aproximado DENTRO do cômodo; ' +
   'devolve o id), laje.criar {levelId, modo:"perimetro"} e, se pedido, cobertura.criar {levelId, modo:"perimetro", ' +
   'beiral:0.5, params:{shape:"gable"}} (duas águas); ' +
-  '(3) juntas: piso.criar {levelId, modo:"ambiente", ambienteId} por cômodo, forro.criar idem, e as aberturas ' +
+  '(3) juntas: piso.criar {levelId, modo:"ambiente", ambienteId, typeId:"ft_acab", sobreLaje:true} por cômodo (o ' +
+  'piso fica SOBRE a laje; sem laje use o tipo ft_ceram sem sobreLaje), forro.criar {levelId, modo:"ambiente", ' +
+  'ambienteId} idem, e as aberturas ' +
   'abertura.criar {hostId (id da parede), typeId, offset (m desde o ponto a da parede)}; ' +
   '(4) cotas.automaticas {levelId}; (5) confira com hestia_query projeto.resumo e responda. ' +
   'REGRA: NUNCA use o eixo das paredes como contorno de piso, laje ou telhado: laje e telhado seguem a face EXTERNA ' +

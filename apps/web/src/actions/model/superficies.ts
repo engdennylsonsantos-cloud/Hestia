@@ -13,10 +13,12 @@ import {
   type Project,
 } from '@hestia/model';
 import {
+  AMBIENTE_ID_SCHEMA,
   CONTORNO_SCHEMA,
-  contorno,
+  MODO_CONTORNO_SCHEMA,
   lerProjeto,
   nivelDe,
+  resolverContorno,
   tipoDe,
 } from './common.ts';
 
@@ -25,13 +27,15 @@ const PARAMS: ParamSchema = {
   properties: {
     levelId: { type: 'string', minLength: 1 },
     contorno: CONTORNO_SCHEMA,
+    modo: MODO_CONTORNO_SCHEMA,
+    ambienteId: AMBIENTE_ID_SCHEMA,
     typeId: {
       type: 'string',
       minLength: 1,
       description: { pt: 'Tipo da superfície; ausente = primeiro tipo do projeto.', en: 'Surface type; absent = first project type.' },
     },
   },
-  required: ['levelId', 'contorno'],
+  required: ['levelId'],
   additionalProperties: false,
 };
 
@@ -39,24 +43,49 @@ function criarPiso(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record
   const p: Project = lerProjeto(ctx);
   const nivel = nivelDe(p, params.levelId);
   const typeId = tipoDe(p.floorTypes, params.typeId, 'typeId', 'tipo de piso');
-  const floor = makeFloor({ id: ctx.newId('fl'), typeId, levelId: nivel.id, boundary: contorno(params.contorno) });
-  return { commands: [{ type: 'addFloor', floor }], result: { id: floor.id } };
+  const c = resolverContorno(p, nivel, params);
+  const floor = makeFloor({
+    id: ctx.newId('fl'),
+    typeId,
+    levelId: nivel.id,
+    boundary: c.boundary,
+    ...(c.holes.length ? { holes: c.holes } : {}),
+    ...(c.outlineSource ? { outlineSource: c.outlineSource } : {}),
+  });
+  return { commands: [{ type: 'addFloor', floor }], result: { id: floor.id, ...c.info } };
 }
 
 function criarLaje(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {
   const p: Project = lerProjeto(ctx);
   const nivel = nivelDe(p, params.levelId);
   const typeId = tipoDe(p.slabTypes, params.typeId, 'typeId', 'tipo de laje');
-  const slab = makeSlab({ id: ctx.newId('sl'), typeId, levelId: nivel.id, boundary: contorno(params.contorno) });
-  return { commands: [{ type: 'addSlab', slab }], result: { id: slab.id } };
+  const c = resolverContorno(p, nivel, params);
+  const slab = makeSlab({
+    id: ctx.newId('sl'),
+    typeId,
+    levelId: nivel.id,
+    boundary: c.boundary,
+    ...(c.holes.length ? { holes: c.holes } : {}),
+    ...(c.outlineSource ? { outlineSource: c.outlineSource } : {}),
+  });
+  return { commands: [{ type: 'addSlab', slab }], result: { id: slab.id, ...c.info } };
 }
 
 function criarForro(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<string, JsonValue>>): ActionResult {
   const p: Project = lerProjeto(ctx);
   const nivel = nivelDe(p, params.levelId);
   const typeId = tipoDe(p.ceilingTypes, params.typeId, 'typeId', 'tipo de forro');
-  const ceiling = makeCeiling({ id: ctx.newId('cl'), typeId, levelId: nivel.id, boundary: contorno(params.contorno) });
-  return { commands: [{ type: 'addCeiling', ceiling }], result: { id: ceiling.id } };
+  const c = resolverContorno(p, nivel, params);
+  const ceiling = makeCeiling({
+    id: ctx.newId('cl'),
+    typeId,
+    levelId: nivel.id,
+    boundary: c.boundary,
+    ...(c.holes.length ? { holes: c.holes } : {}),
+    // Forro de um ambiente acompanha o ambiente (como o forro "No ambiente" do app).
+    ...(params.modo === 'ambiente' && typeof params.ambienteId === 'string' ? { roomId: params.ambienteId } : {}),
+  });
+  return { commands: [{ type: 'addCeiling', ceiling }], result: { id: ceiling.id, ...c.info } };
 }
 
 /** Ações de piso, laje e forro registradas no host. */
@@ -66,7 +95,7 @@ export const surfaceActions: readonly ActionDef[] = [
     group: 'model',
     title: { pt: 'Criar piso', en: 'Create floor' },
     description: {
-      pt: 'Cria um piso no nível pedido, com as camadas do tipo e o contorno informado.',
+      pt: 'Cria um piso no nível pedido, com as camadas do tipo. O contorno vem de "contorno" (pontos) ou das paredes: modo "ambiente" (face interna de um cômodo) ou "perimetro" (face externa da edificação).',
       en: 'Creates a floor on the requested level, with the type layers and the given boundary.',
     },
     params: PARAMS,
@@ -79,7 +108,7 @@ export const surfaceActions: readonly ActionDef[] = [
     group: 'model',
     title: { pt: 'Criar laje', en: 'Create slab' },
     description: {
-      pt: 'Cria uma laje no nível pedido, com as camadas do tipo e o contorno informado.',
+      pt: 'Cria uma laje no nível pedido, com as camadas do tipo. Prefira modo "perimetro" (face externa das paredes, acompanha as paredes) a digitar o contorno pelo eixo.',
       en: 'Creates a slab on the requested level, with the type layers and the given boundary.',
     },
     params: PARAMS,

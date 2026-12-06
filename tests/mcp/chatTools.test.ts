@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ActionError } from '../../packages/action-api/src/types.ts';
 import {
+  CHAT_SYSTEM_PROMPT,
   CHAT_TOOLS,
   CHAT_TOOL_RESULT_MAX,
   executeChatTool,
@@ -253,5 +254,19 @@ describe('política de gravação do chat', () => {
     );
     expect(recusa.result).toMatchObject({ undone: false, code: 'undo_not_mine' });
     await expect(executeChatTool('hestia_undo', {}, portas())).rejects.toBeInstanceOf(ActionError);
+  });
+});
+
+describe('prompt de modelagem', () => {
+  it('manda laje/telhado pela face externa e piso/forro pela face interna, nunca pelo eixo', () => {
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/NUNCA use o eixo/);
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/laje\.criar[\s\S]{0,60}modo:"perimetro"/);
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/piso\.criar[\s\S]{0,60}modo:"ambiente"/);
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/ambienteId/);
+  });
+
+  it('não limita a uma consulta só (alterar o que existe exige ler antes)', () => {
+    expect(CHAT_SYSTEM_PROMPT).not.toMatch(/UMA consulta/);
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/elementos\.listar/);
   });
 });

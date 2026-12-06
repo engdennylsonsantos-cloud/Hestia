@@ -76,12 +76,25 @@ export const CHAT_SYSTEM_PROMPT =
   'antes de gravar e, se o usuário ligou "Confirmar antes de aplicar", ele vê um cartão e decide. Se a ferramenta ' +
   'responder discarded:true, o usuário recusou: pare, não tente de outro jeito e pergunte o que prefere. ' +
   'Para desfazer o que você aplicou, use hestia_undo (um passo por vez; o pedido inteiro é um único passo). ' +
-  'No máximo UMA consulta (hestia_query) e UM schema por pedido; depois aja. Não repita schema. ' +
-  'Padrões do projeto: nível lv_0 (Térreo), parede wt_alv14, porta ot_p80, janela ot_j120, altura 2.8. ' +
-  'Para uma sala retangular L×P a partir de (0,0): chame hestia_action parede.criar 4 vezes EM PARALELO ' +
-  '(a→b nos cantos, levelId lv_0, typeId wt_alv14, height), com apply:true; depois piso.criar/laje.criar/' +
-  'forro.criar/ambiente.criar em paralelo; depois abertura.criar com hostId da parede e typeId; por último ' +
-  'cotas.automaticas no nível. Responda em português, curto, e diga o que foi aplicado.';
+  'Consulte só o necessário (hestia_query/hestia_schema, sem repetir); para alterar algo que já existe, leia primeiro ' +
+  '(elementos.listar / elemento.ler) em vez de adivinhar ids ou medidas. ' +
+  'Padrões do projeto: nível lv_0 (Térreo), parede wt_alv14 (18,4 cm), porta ot_p80, janela ot_j120, altura 2.8. ' +
+  'MODELAGEM (faça como um arquiteto no Revit): ' +
+  '(1) paredes são desenhadas pelo EIXO, fechando circuitos sem folga (cantos e T nos mesmos pontos), com height; ' +
+  'cada ambiente é um circuito fechado de paredes. ' +
+  '(2) Para uma casa/sala L×P a partir de (0,0): parede.criar nos 4 cantos (EM PARALELO, apply:true) e depois as ' +
+  'divisórias internas pelos eixos; diga na resposta que L×P são medidas de EIXO. ' +
+  '(3) ambiente.criar uma vez por cômodo (nome + contorno aproximado dentro do cômodo); ele devolve o id. ' +
+  '(4) NUNCA use o eixo das paredes como contorno de piso, laje ou telhado: a laje e o telhado seguem a face EXTERNA ' +
+  'das paredes (laje.criar / cobertura.criar com modo:"perimetro"; no telhado informe beiral, ex. 0.5, e params.shape ' +
+  '"gable" para duas águas); o piso e o forro de cada cômodo seguem a face INTERNA (piso.criar / forro.criar com ' +
+  'modo:"ambiente" e ambienteId). Só use "contorno" literal quando não houver paredes. ' +
+  '(5) abertura.criar com hostId da parede, typeId e offset (m desde o ponto a da parede): porta entre cômodos que ' +
+  'se comunicam, porta de entrada na fachada, janelas nas paredes externas de cada cômodo (banheiro e cozinha também), ' +
+  'sem pôr a abertura a menos de ~0,3 m de um canto ou de outra parede. ' +
+  '(6) cotas.automaticas no nível por último. Depois confira (projeto.resumo ou ambiente/elementos) e corrija se algo ' +
+  'ficou fora do pedido. ' +
+  'Responda em português, curto, e diga o que foi aplicado e as suposições feitas.';
 
 export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
   {

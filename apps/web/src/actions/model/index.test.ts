@@ -441,3 +441,80 @@ describe('edição e remoção', () => {
     });
   });
 });
+
+describe('superfícies pelas paredes (face, não eixo)', () => {
+  async function salaComParedes(c: Cenario): Promise<string> {
+    const cantos = [
+      [{ x: 0, y: 0 }, { x: 8, y: 0 }],
+      [{ x: 8, y: 0 }, { x: 8, y: 6 }],
+      [{ x: 8, y: 6 }, { x: 0, y: 6 }],
+      [{ x: 0, y: 6 }, { x: 0, y: 0 }],
+    ] as const;
+    for (const [a, b] of cantos) await c.run('parede.criar', { a, b, levelId: 'lv_0', typeId: 'wt_alv14' });
+    const sala = await c.run('ambiente.criar', {
+      levelId: 'lv_0',
+      nome: 'Sala',
+      contorno: [{ x: 1, y: 1 }, { x: 7, y: 1 }, { x: 7, y: 5 }, { x: 1, y: 5 }],
+    });
+    return sala.id ?? '';
+  }
+
+  const caixa = (anel: readonly { x: number; y: number }[]): { x0: number; x1: number; y0: number; y1: number } => ({
+    x0: Math.min(...anel.map((q) => q.x)),
+    x1: Math.max(...anel.map((q) => q.x)),
+    y0: Math.min(...anel.map((q) => q.y)),
+    y1: Math.max(...anel.map((q) => q.y)),
+  });
+
+  it('laje por perímetro usa a face EXTERNA das paredes (fora do eixo) e acompanha as paredes', async () => {
+    const c = cenario();
+    await salaComParedes(c);
+    const laje = await c.run('laje.criar', { levelId: 'lv_0', modo: 'perimetro' });
+    const comando = laje.comandos[0] as Extract<Command, { type: 'addSlab' }>;
+    const b = caixa(comando.slab.boundary);
+    // alv14 = 18,4 cm no total: a face externa fica 9,2 cm além do eixo, não no eixo (0..8 x 0..6).
+    expect(b.x0).toBeLessThan(-0.05);
+    expect(b.x0).toBeGreaterThan(-0.15);
+    expect(b.x1).toBeGreaterThan(8.05);
+    expect(b.y0).toBeLessThan(-0.05);
+    expect(b.y1).toBeGreaterThan(6.05);
+    expect(comando.slab.outlineSource).toMatchObject({ mode: 'perimeter', linked: true });
+  });
+
+  it('piso por ambiente usa a face INTERNA (dentro do eixo) e o forro acompanha o ambiente', async () => {
+    const c = cenario();
+    const sala = await salaComParedes(c);
+    const piso = await c.run('piso.criar', { levelId: 'lv_0', modo: 'ambiente', ambienteId: sala });
+    const pf = piso.comandos[0] as Extract<Command, { type: 'addFloor' }>;
+    const b = caixa(pf.floor.boundary);
+    expect(b.x0).toBeGreaterThan(0.05);
+    expect(b.x1).toBeLessThan(7.95);
+    expect(b.y0).toBeGreaterThan(0.05);
+    expect(b.y1).toBeLessThan(5.95);
+    const forro = await c.run('forro.criar', { levelId: 'lv_0', modo: 'ambiente', ambienteId: sala });
+    const cf = forro.comandos[0] as Extract<Command, { type: 'addCeiling' }>;
+    expect(cf.ceiling.roomId).toBe(sala);
+  });
+
+  it('telhado por perímetro parte da face externa; sem paredes ou sem contorno, recusa com o motivo', async () => {
+    const c = cenario();
+    await salaComParedes(c);
+    const tel = await c.run('cobertura.criar', { levelId: 'lv_0', modo: 'perimetro', beiral: 0.5, params: { shape: 'gable' } });
+    const cr = tel.comandos[0] as Extract<Command, { type: 'addRoof' }>;
+    expect(caixa(cr.roof.boundary).x0).toBeLessThan(-0.05);
+
+    const vazio = cenario();
+    expect((await erroDe(vazio.run('laje.criar', { levelId: 'lv_0', modo: 'perimetro' }))).message).toMatch(/paredes/);
+    expect((await erroDe(vazio.run('piso.criar', { levelId: 'lv_0' }))).message).toMatch(/contorno/);
+    expect((await erroDe(c.run('piso.criar', { levelId: 'lv_0', modo: 'ambiente', ambienteId: 'rm_nao_existe' }))).code).toBe('not_found');
+    expect((await erroDe(c.run('piso.criar', { levelId: 'lv_0', modo: 'perimetro', contorno: CONTORNO_LOSANGO }))).message).toMatch(/OU/);
+  });
+
+  it('o contorno literal continua valendo', async () => {
+    const c = cenario();
+    const laje = await c.run('laje.criar', { levelId: 'lv_0', contorno: CONTORNO_LOSANGO });
+    const comando = laje.comandos[0] as Extract<Command, { type: 'addSlab' }>;
+    expect(comando.slab.boundary).toHaveLength(4);
+    expect(comando.slab.outlineSource).toBeUndefined();
+  });
+});

@@ -12,7 +12,9 @@ import {
   type ParamSchema,
 } from '@hestia/action-api';
 import { ringArea, type Vec2 } from '@hestia/geom';
-import type { Level, Project } from '@hestia/model';
+import { outerPerimeter, resolveRooms } from '@hestia/engine';
+import { interiorPoint } from '@hestia/tools';
+import type { Level, OutlineSource, Project } from '@hestia/model';
 
 /** Recorte do projeto que estas ações leem; o host entrega o projeto como dado opaco. */
 export function lerProjeto(ctx: ActionContext): Project {
@@ -146,3 +148,87 @@ export function tipoDe(
   if (!Object.prototype.hasOwnProperty.call(tipos, id)) inexistente(rotulo, campo, id);
   return id;
 }
+
+export const MODO_CONTORNO_SCHEMA: ParamSchema = {
+  type: 'string',
+  enum: ['perimetro', 'ambiente'],
+  description: {
+    pt:
+      'Deriva o contorno das PAREDES já aplicadas no nível, em vez de "contorno": "perimetro" = face EXTERNA da edificação ' +
+      '(laje, telhado, piso geral; não use o eixo das paredes); "ambiente" = face INTERNA do ambiente "ambienteId" ' +
+      '(piso e forro de cada cômodo).',
+    en:
+      'Derives the boundary from the walls already applied on the level instead of "contorno": "perimetro" = OUTER face of ' +
+      'the building (slab, roof, whole-building floor; do not use wall axes); "ambiente" = INNER face of room "ambienteId".',
+  },
+};
+
+export const AMBIENTE_ID_SCHEMA: ParamSchema = {
+  type: 'string',
+  minLength: 1,
+  description: { pt: 'Id do ambiente (retorno de ambiente.criar), com modo "ambiente".', en: 'Room id (from ambiente.criar), with mode "ambiente".' },
+};
+
+export interface ContornoResolvido {
+  readonly boundary: Vec2[];
+  readonly holes: Vec2[][];
+  /** Só no perímetro: o piso/laje acompanha as paredes (como a ferramenta "Por perímetro" do app). */
+  readonly outlineSource?: OutlineSource;
+  /** Informação devolvida ao modelo (área, origem), para ele conferir o que foi gerado. */
+  readonly info: Readonly<Record<string, JsonValue>>;
+}
+
+const semFechamento = (anel: readonly Vec2[]): Vec2[] => {
+  const a = anel.map((q) => ({ x: q.x, y: q.y }));
+  const ult = a[a.length - 1];
+  if (ult && a.length > 3 && iguais(a[0]!, ult)) a.pop();
+  return a;
+};
+
+/**
+ * Contorno de uma superfície: o `contorno` literal OU derivado das paredes (`modo`). Sem nenhum dos dois, recusa dizendo
+ * o que fazer. Pelas paredes o resultado respeita a face (externa no perímetro, interna no ambiente), nunca o eixo.
+ */
+export function resolverContorno(p: Project, nivel: Level, params: Readonly<Record<string, JsonValue>>): ContornoResolvido {
+  const modo = params.modo;
+  if (modo === undefined) {
+    if (params.contorno === undefined) {
+      throw new ActionError('invalid_params', 'informe "contorno" (pontos) ou "modo": "perimetro" | "ambiente" para derivar das paredes');
+    }
+    return { boundary: contorno(params.contorno), holes: [], info: {} };
+  }
+  if (params.contorno !== undefined) throw new ActionError('invalid_params', 'use "contorno" OU "modo", não os dois');
+  if (modo === 'perimetro') {
+    const anel = outerPerimeter(p, nivel.id);
+    if (!anel) {
+      throw new ActionError('invalid_params', `não há paredes aplicadas no nível "${nivel.id}": crie as paredes antes do contorno por perímetro`, { levelId: nivel.id });
+    }
+    const boundary = semFechamento(anel);
+    // A semente localiza a edificação no vínculo (a ferramenta "Por perímetro" faz o mesmo); sem ponto interior, não vincula.
+    const semente = interiorPoint([boundary]);
+    return {
+      boundary,
+      holes: [],
+      ...(semente ? { outlineSource: { mode: 'perimeter' as const, seed: { x: semente.x, y: semente.y }, linked: true, reference: 'base' as const } } : {}),
+      info: { origem: 'perimetro (face externa das paredes)', area: Math.abs(ringArea(boundary)), vertices: boundary.length },
+    };
+  }
+  if (modo === 'ambiente') {
+    const roomId = texto(params.ambienteId, 'ambienteId');
+    const sala = resolveRooms(p, nivel.id).find((r) => r.roomId === roomId);
+    if (!sala) throw new ActionError('not_found', `ambiente inexistente neste nível: "${roomId}"`, { ambienteId: roomId });
+    if (!sala.polygon || sala.problem !== null) {
+      throw new ActionError('invalid_params', `o ambiente "${sala.name}" não fecha um circuito de paredes (${sala.problem ?? 'sem contorno'}): feche as paredes e tente de novo`, {
+        ambienteId: roomId,
+        problema: sala.problem ?? 'sem contorno',
+      });
+    }
+    return {
+      boundary: semFechamento(sala.polygon[0]!),
+      holes: sala.polygon.slice(1).map(semFechamento),
+      info: { origem: `ambiente "${sala.name}" (face interna das paredes)`, area: sala.area },
+    };
+  }
+  throw new ActionError('invalid_params', `"modo" inválido: "${String(modo)}" (use "perimetro" ou "ambiente")`);
+}
+

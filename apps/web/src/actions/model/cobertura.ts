@@ -20,14 +20,15 @@ import {
 } from '@hestia/model';
 import {
   CONTORNO_SCHEMA,
+  MODO_CONTORNO_SCHEMA,
   PONTO_SCHEMA,
   booleano,
-  contorno,
   lerProjeto,
   nivelDe,
   numeroOpcional,
   objeto,
   ponto,
+  resolverContorno,
   texto,
   tipoDe,
   type JsonObject,
@@ -41,6 +42,7 @@ const PARAMS: ParamSchema = {
   properties: {
     levelId: { type: 'string', minLength: 1 },
     contorno: CONTORNO_SCHEMA,
+    modo: MODO_CONTORNO_SCHEMA,
     typeId: {
       type: 'string',
       minLength: 1,
@@ -79,7 +81,7 @@ const PARAMS: ParamSchema = {
       additionalProperties: false,
     },
   },
-  required: ['levelId', 'contorno'],
+  required: ['levelId'],
   additionalProperties: false,
 };
 
@@ -133,7 +135,7 @@ function criarCobertura(ctx: Parameters<ActionDef['run']>[0], params: Readonly<R
   const p: Project = lerProjeto(ctx);
   const nivel = nivelDe(p, params.levelId);
   const typeId = tipoDe(p.roofTypes, params.typeId, 'typeId', 'tipo de telhado');
-  const boundary = contorno(params.contorno);
+  const boundary = resolverContorno(p, nivel, params).boundary;
   const beiral = numeroOpcional(params.beiral, 'beiral') ?? 0;
   const extras = params.params === undefined ? {} : objeto(params.params, 'params');
   const shape = formaDe(extras);

@@ -66,7 +66,7 @@ interface FormApi {
 
 function PanelCard({ p, els, units, lang, ids }: { p: RegisteredPanel; els: Elementos; units: ResolvedUnits; lang: Lang; ids: string[] }): ReactElement {
   const parsed = useMemo(() => parseView(p.view), [p.view]);
-  const view = parsed.ok ? parsed.view : [];
+  const view = useMemo<ViewNode[]>(() => (parsed.ok ? parsed.view : []), [parsed]);
   const campos = useMemo(() => viewInputs(view), [view]);
   const [values, setValues] = useState<FormApi['values']>(() => Object.fromEntries(campos.map((f) => [f.key, initialFieldValue(f)])));
   const [errors, setErrors] = useState<FormErrors>({});

@@ -14,13 +14,12 @@ import {
   type SceneSnapshot,
 } from '@hestia/plugin-api';
 import { type Caixa3, cameraInicial } from '../camera/orbit.ts';
-import { supervisorDaView } from '../supervisor.ts';
-import { backendDoSupervisor, relogioSessaoPadrao, type RelogioSessao } from './boot.ts';
+import { relogioSessaoPadrao, type RelogioSessao } from './boot.ts';
 import { agendarVigia } from './vigiaPrimeiroFrame.ts';
 import { CanalCena } from './canalCena.ts';
 import { EnvioCamera } from './cameraSender.ts';
 import { ControlePausas } from './controlePausas.ts';
-import { camerasIguais, copiarCamera, normalizarCaminhoSaida, pastaDentroDaRaiz, rascunhoPadrao } from './helpers.ts';
+import { camerasIguais, copiarCamera, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
 import { ControladorStill } from './jobController.ts';
 import {
@@ -32,11 +31,16 @@ import {
 } from './pastaCaptura.ts';
 import { etapaDoPreparoDeMensagem, prepararDaSessao } from './preparo.ts';
 import { RecuperadorDePins } from './pinsVelhos.ts';
+import {
+  criarServicosDaSessao,
+  criarSinalPrimeiroFrame,
+  pastaDentroDasRaizes,
+  raizesSaidaDaCaptura,
+} from './servicosSessao.ts';
 import { criarSnapshot } from './snapshot.ts';
 import { TransporteSessao } from './transporteSessao.ts';
 import { transitar, type ContextoTransicao, type EfeitoSessao, type EventoSessao } from './machine.ts';
 import {
-  ErroSessaoRender,
   falhaDe,
   falhaFatalDeMensagem,
   type RenderBackendInfo,
@@ -108,56 +112,35 @@ export class RenderSessionBase {
     this.nomeShm = opcoes.nomeShm ?? null;
     this.resolverPastaPadrao = opcoes.pastaSaidaPadrao ?? null;
     this.prepararPastaSaida = opcoes.prepararPastaSaida ?? null;
-    this.transporte = new TransporteSessao({
-      backend: opcoes.backend ?? null,
-      obterPadrao: () => backendDoSupervisor(supervisorDaView(this.viewId)),
-      aoMensagem: (mensagem) => this.aoMensagem(mensagem),
-      aoFechar: (motivo) => this.aoFecharBackend(motivo),
-    });
-    this.canal = new CanalCena({
-      estado: () => this.estadoAtual,
-      enviar: (mensagem) => this.transporte.enviar(mensagem),
-      enviarBinario: (dados) => this.transporte.enviarBinario(dados),
-      notificar: () => this.notificar(),
-    });
-    this.pausas = new ControlePausas(this.relogio, {
-      estado: () => this.estadoAtual,
-      aplicar: (evento) => {
-        void this.aplicarEvento(evento);
-      },
-      forcarCamera: () => this.envioCamera.forcar(),
-    });
-    this.recuperadorPins = new RecuperadorDePins({
-      canal: this.canal, enviar: (mensagem) => this.transporte.enviar(mensagem), camera: () => this.camera, settings: () => this.settings,
-      novaCameraRev: () => ++this.cameraRev, novaSettingsRev: () => ++this.settingsRev,
-    });
-    this.controle = new ControladorStill({
+    const servicos = criarServicosDaSessao({
+      opcoes,
       relogio: this.relogio,
       perfil: this.perfil,
-      deadlineMs: opcoes.deadlineMs,
-      criarJobId: opcoes.criarJobId,
-      enviar: (mensagem) => this.transporte.enviar(mensagem),
+      viewId: this.viewId,
+      estado: () => this.estadoAtual,
+      cameraEnviavel: () => this.estadoAtual === 'preview' && this.backendInfo.estado === 'pronta',
+      camera: () => this.camera,
+      settings: () => this.settings,
+      aoMensagem: (mensagem) => this.aoMensagem(mensagem),
+      aoFechar: (motivo) => this.aoFecharBackend(motivo),
+      aoEvento: (evento) => void this.aplicarEvento(evento),
       notificar: () => this.notificar(),
-      aoFalhar: (falha) => (this.tentarRecuperarPinVelho(falha) ? undefined : this.definirFalha(falha)),
-      aoConcluir: (resultado) => {
+      aoFalharJob: (falha) => (this.tentarRecuperarPinVelho(falha) ? undefined : this.definirFalha(falha)),
+      aoConcluirJob: (resultado) => {
         this.resultado = resultado;
         this.erro = null;
         void this.aplicarEvento({ tipo: 'job-done' });
       },
-      aoCancelar: () => {
-        void this.aplicarEvento({ tipo: 'job-cancelado' });
-      },
+      aoCancelarJob: () => void this.aplicarEvento({ tipo: 'job-cancelado' }),
+      novaCameraRev: () => ++this.cameraRev,
+      novaSettingsRev: () => ++this.settingsRev,
     });
-    this.envioCamera = new EnvioCamera(
-      this.relogio,
-      () => this.estadoAtual === 'preview' && this.backendInfo.estado === 'pronta',
-      () => {
-        this.cameraRev += 1;
-        this.transporte.enviar({ t: 'camera.update', camera: this.camera, cameraRev: this.cameraRev, origin: 'hestia' });
-      },
-      undefined,
-      () => this.camera,
-    );
+    this.transporte = servicos.transporte;
+    this.canal = servicos.canal;
+    this.pausas = servicos.pausas;
+    this.recuperadorPins = servicos.recuperadorPins;
+    this.controle = servicos.controle;
+    this.envioCamera = servicos.envioCamera;
   }
 
   // ── leitura ──────────────────────────────────────────────────────────────
@@ -258,19 +241,12 @@ export class RenderSessionBase {
    * precisa ser absoluta; no web não há raiz e o campo é omitido.
    */
   protected raizesSaidaAtuais(): string[] {
-    if (this.perfil !== 'desktop' || !this.captureDraft.dir) return [];
-    const normalizado = normalizarCaminhoSaida(this.captureDraft.dir);
-    if (!normalizado) {
-      throw new ErroSessaoRender('bad_output', `pasta de saída precisa ser absoluta e sem '..' acima da raiz: ${this.captureDraft.dir}`, false);
-    }
-    this.captureDraft.dir = normalizado;
-    return [normalizado];
+    return raizesSaidaDaCaptura(this.perfil, this.captureDraft);
   }
 
   /** Troca de pasta depois de abrir só vale dentro das raízes negociadas no `welcome` (R1). */
   protected pastaSaidaPermitida(dir: string): boolean {
-    if (this.perfil !== 'desktop') return true;
-    return this.outputRoots.length > 0 && this.outputRoots.some((raiz) => pastaDentroDaRaiz(dir, raiz));
+    return pastaDentroDasRaizes(this.perfil, this.outputRoots, dir);
   }
 
   protected async aplicarEvento(evento: EventoSessao): Promise<void> {
@@ -411,11 +387,7 @@ export class RenderSessionBase {
   }
 
   private novoSinalPrimeiroFrame(): { promessa: Promise<void>; resolver: () => void } {
-    let resolver = (): void => undefined;
-    const promessa = new Promise<void>((resolve) => {
-      resolver = resolve;
-    });
-    return { promessa, resolver };
+    return criarSinalPrimeiroFrame();
   }
 
   /** Rede de segurança de `stale_*`: reenvia o pin recusado e refaz o pedido UMA vez; na 2ª falha o erro aparece. */

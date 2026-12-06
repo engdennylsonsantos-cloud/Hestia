@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type CSSProperties, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, type CSSProperties, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { frameOfWall } from '@hestia/engine';
 import { openingTypeById, isOpening, type Id } from '@hestia/model';
 import { worldToScreen } from '@hestia/render';
@@ -47,7 +47,6 @@ const conterSeEsquerdo = (e: RPointerEvent<HTMLElement>): void => {
 export function OpeningFlipGrips({ openingId }: { openingId: Id }): ReactElement | null {
   const { t } = useT();
   const p = useProject();
-  const tick = useUi((s) => s.previewTick);
   const apply = useCallback((kind: OpeningFlipKind): void => {
     const current = editor.project.elements[openingId];
     if (!current || !isOpening(current)) return;
@@ -79,7 +78,8 @@ export function OpeningFlipGrips({ openingId }: { openingId: Id }): ReactElement
     return () => window.removeEventListener('keydown', onKey, true);
   }, [openingId, apply]);
 
-  const viewport = useMemo(() => editor.viewport(), [tick]);
+  useUi((s) => s.previewTick); // pan/zoom e mudanças do preview repintam as alças
+  const viewport = editor.viewport();
   const opening = p.elements[openingId];
   if (!opening || !isOpening(opening) || !viewport) return null;
   const frame = frameOfWall(p, opening.hostId);

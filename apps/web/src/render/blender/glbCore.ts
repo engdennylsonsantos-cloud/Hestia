@@ -6,44 +6,20 @@
  * Preserva malhas compartilhadas (`mesh.hash`), materiais PBR metallic-roughness, vidro com
  * `KHR_materials_transmission` + `KHR_materials_ior`, emissivos com `KHR_materials_emissive_strength`,
  * luzes via `KHR_lights_punctual` (mais metadados completos de area em `extras.hestiaLight`) e camera ativa.
+ *
+ * Matemática em `glbMatematica.ts`, buffers em `glbBuffers.ts` e materiais em `glbMateriais.ts`
+ * (limite de linhas de `docs/01 §9`).
  */
 
-import type {
-  RenderCamera,
-  SceneCamera,
-  SceneLight,
-  SceneMaterial,
-  SceneMesh,
-  SceneSnapshot,
-  SceneTexture,
-} from '@hestia/plugin-api';
+import type { SceneLight, SceneMesh, SceneSnapshot } from '@hestia/plugin-api';
 import type { SceneContentComLuzes } from '../../plugins/sceneExport.ts';
-/** Bytes brutos de imagem embutidos no chunk BIN do .glb. */
-export interface TexturaBytesGlb {
-  bytes: Uint8Array;
-  mime: 'image/png' | 'image/jpeg' | 'image/webp';
-}
+import { BinBuilder, f32Bytes, gerarUvsPlanares, u16Bytes, u32Bytes } from './glbBuffers.ts';
+import { construirMateriais } from './glbMateriais.ts';
+import { ehIdentidade, hexSrgbParaLinear, matrizZupParaYup, quatParaDirecao, zupParaYup } from './glbMatematica.ts';
+import type { GltfJson, OpcoesGlb, ResultadoGlb } from './glbTipos.ts';
 
-export interface OpcoesGlb {
-  camera?: RenderCamera | SceneCamera;
-  texturasBytes?: ReadonlyMap<string, TexturaBytesGlb>;
-  generator?: string;
-}
-
-export interface ResumoGlb {
-  malhas: number;
-  nos: number;
-  materiais: number;
-  texturas: number;
-  luzes: number;
-  triangulos: number;
-  temCamera: boolean;
-}
-
-export interface ResultadoGlb {
-  bytes: Uint8Array;
-  resumo: ResumoGlb;
-}
+export type { OpcoesGlb, ResumoGlb, ResultadoGlb, TexturaBytesGlb } from './glbTipos.ts';
+export { hexSrgbParaLinear } from './glbMatematica.ts';
 
 const GLB_MAGIC = 0x46546c67; // "glTF"
 const GLB_VERSION = 2;
@@ -57,389 +33,36 @@ const COMP_FLOAT = 5126;
 const TARGET_ARRAY_BUFFER = 34962;
 const TARGET_ELEMENT_ARRAY_BUFFER = 34963;
 
-const TEXTURE_MAG_LINEAR = 9729;
-const TEXTURE_MIN_LINEAR_MIPMAP_LINEAR = 9987;
-const WRAP_REPEAT = 10497;
-const WRAP_CLAMP_TO_EDGE = 33071;
-
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
-
-function srgbByteToLinear(v8: number): number {
-  const c = v8 / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-export function hexSrgbParaLinear(hex: string, fallback: [number, number, number] = [0.8, 0.8, 0.8]): [number, number, number] {
-  const h = hex.trim().replace(/^#/, '');
-  const full = h.length === 3 ? `${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}` : h;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return fallback;
-  return [
-    srgbByteToLinear(parseInt(full.slice(0, 2), 16)),
-    srgbByteToLinear(parseInt(full.slice(2, 4), 16)),
-    srgbByteToLinear(parseInt(full.slice(4, 6), 16)),
-  ];
-}
-
-const zero = (v: number): number => (Object.is(v, -0) ? 0 : v);
-
-/** Z-up (Hestia) -> Y-up (glTF 2.0): (x, y, z) -> (x, z, -y). */
-function zupParaYup(x: number, y: number, z: number): [number, number, number] {
-  return [zero(x), zero(z), zero(-y)];
-}
-
-function normalizarVec3(x: number, y: number, z: number, fallback: [number, number, number]): [number, number, number] {
-  const len = Math.hypot(x, y, z);
-  if (!Number.isFinite(len) || len < 1e-8) return fallback;
-  return [x / len, y / len, z / len];
-}
-
-function cross(a: readonly [number, number, number], b: readonly [number, number, number]): [number, number, number] {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-/** Quaternion [x, y, z, w] para base ortonormal com eixos locais X=right, Y=up, Z=back. */
-function quatDeBase(
-  right: readonly [number, number, number],
-  up: readonly [number, number, number],
-  back: readonly [number, number, number],
-): [number, number, number, number] {
-  const m00 = right[0], m01 = up[0], m02 = back[0];
-  const m10 = right[1], m11 = up[1], m12 = back[1];
-  const m20 = right[2], m21 = up[2], m22 = back[2];
-  const trace = m00 + m11 + m22;
-  let qx: number, qy: number, qz: number, qw: number;
-  if (trace > 0) {
-    const s = Math.sqrt(trace + 1.0) * 2;
-    qw = 0.25 * s;
-    qx = (m21 - m12) / s;
-    qy = (m02 - m20) / s;
-    qz = (m10 - m01) / s;
-  } else if (m00 > m11 && m00 > m22) {
-    const s = Math.sqrt(1.0 + m00 - m11 - m22) * 2;
-    qw = (m21 - m12) / s;
-    qx = 0.25 * s;
-    qy = (m01 + m10) / s;
-    qz = (m02 + m20) / s;
-  } else if (m11 > m22) {
-    const s = Math.sqrt(1.0 + m11 - m00 - m22) * 2;
-    qw = (m02 - m20) / s;
-    qx = (m01 + m10) / s;
-    qy = 0.25 * s;
-    qz = (m12 + m21) / s;
-  } else {
-    const s = Math.sqrt(1.0 + m22 - m00 - m11) * 2;
-    qw = (m10 - m01) / s;
-    qx = (m02 + m20) / s;
-    qy = (m12 + m21) / s;
-    qz = 0.25 * s;
-  }
-  const n = Math.hypot(qx, qy, qz, qw) || 1;
-  return [qx / n, qy / n, qz / n, qw / n];
-}
-
-/** Orientacao glTF (-Z = direcao, +Y = upRef). */
-function quatParaDirecao(
-  dirYup: readonly [number, number, number],
-  upPreferidoYup: readonly [number, number, number] = [0, 1, 0],
-): [number, number, number, number] {
-  const fwd = normalizarVec3(dirYup[0], dirYup[1], dirYup[2], [0, 0, -1]);
-  let upRef = normalizarVec3(upPreferidoYup[0], upPreferidoYup[1], upPreferidoYup[2], [0, 1, 0]);
-  const dot = Math.abs(fwd[0] * upRef[0] + fwd[1] * upRef[1] + fwd[2] * upRef[2]);
-  if (dot > 0.998) {
-    upRef = Math.abs(fwd[2]) < 0.9 ? [0, 0, -1] : [1, 0, 0];
-  }
-  const rightRaw = cross(fwd, upRef);
-  const right = normalizarVec3(rightRaw[0], rightRaw[1], rightRaw[2], [1, 0, 0]);
-  const realUpRaw = cross(right, fwd);
-  const realUp = normalizarVec3(realUpRaw[0], realUpRaw[1], realUpRaw[2], [0, 1, 0]);
-  const back: [number, number, number] = [-fwd[0], -fwd[1], -fwd[2]];
-  return quatDeBase(right, realUp, back);
-}
-
-function ehIdentidade(m: readonly number[]): boolean {
-  if (m.length !== 16) return true;
-  const id = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  for (let i = 0; i < 16; i += 1) {
-    if (Math.abs((m[i] ?? 0) - id[i]!) > 1e-6) return false;
-  }
-  return true;
-}
-
-/** Converte matriz 4x4 column-major de Z-up para Y-up: M' = R * M * R^T. */
-function matrizZupParaYup(m: readonly number[]): number[] {
-  // R_3x3 em colunas: [1,0,0], [0,0,-1], [0,1,0]
-  // R * A transforma cada coluna c -> [c0, c2, -c1]
-  // A * R^T transforma cada linha r -> [r0, r2, -r1]
-  const out = new Array<number>(16).fill(0);
-  const colPerm = [0, 2, 1, 3];
-  const colSign = [1, 1, -1, 1];
-  const rowPerm = [0, 2, 1, 3];
-  const rowSign = [1, 1, -1, 1];
-  for (let c = 0; c < 4; c += 1) {
-    const srcC = colPerm[c]!;
-    const cs = colSign[c]!;
-    for (let r = 0; r < 4; r += 1) {
-      const srcR = rowPerm[r]!;
-      const rs = rowSign[r]!;
-      out[c * 4 + r] = zero((m[srcC * 4 + srcR] ?? 0) * rs * cs);
-    }
-  }
-  return out;
-}
-
-/** Construtor de buffer binario alinhado a 4 bytes. */
-class BinBuilder {
-  private chunks: Uint8Array[] = [];
-  private offset = 0;
-
-  appendAligned(bytes: Uint8Array): { byteOffset: number; byteLength: number } {
-    const pad = (4 - (this.offset % 4)) % 4;
-    if (pad > 0) {
-      this.chunks.push(new Uint8Array(pad));
-      this.offset += pad;
-    }
-    const byteOffset = this.offset;
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    this.chunks.push(copy);
-    this.offset += copy.byteLength;
-    return { byteOffset, byteLength: copy.byteLength };
-  }
-
-  finish(): Uint8Array {
-    const pad = (4 - (this.offset % 4)) % 4;
-    const total = this.offset + pad;
-    const out = new Uint8Array(total);
-    let cursor = 0;
-    for (const chunk of this.chunks) {
-      out.set(chunk, cursor);
-      cursor += chunk.byteLength;
-    }
-    return out;
-  }
-}
-
-function u16Bytes(arr: readonly number[]): Uint8Array {
-  const buf = new ArrayBuffer(arr.length * 2);
-  const view = new DataView(buf);
-  for (let i = 0; i < arr.length; i += 1) view.setUint16(i * 2, arr[i]!, true);
-  return new Uint8Array(buf);
-}
-
-function u32Bytes(arr: readonly number[]): Uint8Array {
-  const buf = new ArrayBuffer(arr.length * 4);
-  const view = new DataView(buf);
-  for (let i = 0; i < arr.length; i += 1) view.setUint32(i * 4, arr[i]!, true);
-  return new Uint8Array(buf);
-}
-
-function f32Bytes(arr: readonly number[]): Uint8Array {
-  const buf = new ArrayBuffer(arr.length * 4);
-  const view = new DataView(buf);
-  for (let i = 0; i < arr.length; i += 1) view.setFloat32(i * 4, arr[i]!, true);
-  return new Uint8Array(buf);
-}
-
-/** Gera UVs planares simples em coordenadas Y-up quando o material tem textura e a malha nao trouxe `uvs`. */
-function gerarUvsPlanares(positionsYup: readonly number[], indices: readonly number[]): number[] {
-  const count = Math.floor(positionsYup.length / 3);
-  const uvs = new Array<number>(count * 2).fill(0);
-  const atribuido = new Uint8Array(count);
-  for (let i = 0; i + 2 < indices.length; i += 3) {
-    const i0 = indices[i]!, i1 = indices[i + 1]!, i2 = indices[i + 2]!;
-    if (i0 >= count || i1 >= count || i2 >= count) continue;
-    const ax = positionsYup[i0 * 3]!, ay = positionsYup[i0 * 3 + 1]!, az = positionsYup[i0 * 3 + 2]!;
-    const bx = positionsYup[i1 * 3]! - ax, by = positionsYup[i1 * 3 + 1]! - ay, bz = positionsYup[i1 * 3 + 2]! - az;
-    const cx = positionsYup[i2 * 3]! - ax, cy = positionsYup[i2 * 3 + 1]! - ay, cz = positionsYup[i2 * 3 + 2]! - az;
-    const nx = Math.abs(by * cz - bz * cy);
-    const ny = Math.abs(bz * cx - bx * cz);
-    const nz = Math.abs(bx * cy - by * cx);
-    for (const vi of [i0, i1, i2]) {
-      if (atribuido[vi]) continue;
-      const vx = positionsYup[vi * 3]!, vy = positionsYup[vi * 3 + 1]!, vz = positionsYup[vi * 3 + 2]!;
-      if (ny >= nx && ny >= nz) {
-        // Face horizontal (piso/teto): usa plano X, -Z (= X, Y do Z-up)
-        uvs[vi * 2] = vx;
-        uvs[vi * 2 + 1] = -vz;
-      } else if (nz >= nx) {
-        // Parede voltada para norte/sul
-        uvs[vi * 2] = vx;
-        uvs[vi * 2 + 1] = vy;
-      } else {
-        // Parede voltada para leste/oeste
-        uvs[vi * 2] = -vz;
-        uvs[vi * 2 + 1] = vy;
-      }
-      atribuido[vi] = 1;
-    }
-  }
-  return uvs;
-}
-
 /** Exporta `SceneContentComLuzes` ou `SceneSnapshot` para glTF 2.0 binario (.glb). */
 export function exportarCenaParaGlb(cena: SceneContentComLuzes | SceneSnapshot, opcoes: OpcoesGlb = {}): ResultadoGlb {
   const bin = new BinBuilder();
-  const bufferViews: Array<Record<string, unknown>> = [];
-  const accessors: Array<Record<string, unknown>> = [];
-  const images: Array<Record<string, unknown>> = [];
-  const samplers: Array<Record<string, unknown>> = [];
-  const textures: Array<Record<string, unknown>> = [];
-  const materials: Array<Record<string, unknown>> = [];
-  const meshes: Array<Record<string, unknown>> = [];
-  const nodes: Array<Record<string, unknown>> = [];
-  const cameras: Array<Record<string, unknown>> = [];
-  const khrLights: Array<Record<string, unknown>> = [];
+  const bufferViews: GltfJson[] = [];
+  const accessors: GltfJson[] = [];
+  const images: GltfJson[] = [];
+  const samplers: GltfJson[] = [];
+  const textures: GltfJson[] = [];
+  const materials: GltfJson[] = [];
+  const meshes: GltfJson[] = [];
+  const nodes: GltfJson[] = [];
+  const cameras: GltfJson[] = [];
+  const khrLights: GltfJson[] = [];
   const extensionsUsed = new Set<string>();
   const sceneNodeIndices: number[] = [];
 
   const addBufferView = (bytes: Uint8Array, target?: number): number => {
     const { byteOffset, byteLength } = bin.appendAligned(bytes);
-    const view: Record<string, unknown> = { buffer: 0, byteOffset, byteLength };
+    const view: GltfJson = { buffer: 0, byteOffset, byteLength };
     if (target !== undefined) view.target = target;
     bufferViews.push(view);
     return bufferViews.length - 1;
   };
 
-  // Samplers (0 = repeat, 1 = clamp) apenas se houver imagens carregadas.
-  const samplerPorRepeat = new Map<boolean, number>();
-  const samplerPara = (repeat: boolean): number => {
-    const existente = samplerPorRepeat.get(repeat);
-    if (existente !== undefined) return existente;
-    const wrap = repeat ? WRAP_REPEAT : WRAP_CLAMP_TO_EDGE;
-    samplers.push({
-      magFilter: TEXTURE_MAG_LINEAR,
-      minFilter: TEXTURE_MIN_LINEAR_MIPMAP_LINEAR,
-      wrapS: wrap,
-      wrapT: wrap,
-    });
-    const idx = samplers.length - 1;
-    samplerPorRepeat.set(repeat, idx);
-    return idx;
-  };
-
-  const sceneTexturePorId = new Map<string, SceneTexture>();
-  for (const t of cena.textures) sceneTexturePorId.set(t.id, t);
-
-  const imageIdxPorId = new Map<string, number>();
-  const texBytesMap = opcoes.texturasBytes;
-  if (texBytesMap && texBytesMap.size > 0) {
-    for (const st of cena.textures) {
-      const payload = texBytesMap.get(st.id);
-      if (!payload || payload.bytes.byteLength === 0) continue;
-      const bv = addBufferView(payload.bytes);
-      images.push({ name: st.id, bufferView: bv, mimeType: payload.mime });
-      imageIdxPorId.set(st.id, images.length - 1);
-    }
-  }
-
-  const gltfTexPorChave = new Map<string, number>();
-  const texturaPara = (texId: string, repeat: boolean): number | null => {
-    const image = imageIdxPorId.get(texId);
-    if (image === undefined) return null;
-    const chave = `${texId}|${repeat ? 1 : 0}`;
-    const existe = gltfTexPorChave.get(chave);
-    if (existe !== undefined) return existe;
-    textures.push({ sampler: samplerPara(repeat), source: image, name: texId });
-    const idx = textures.length - 1;
-    gltfTexPorChave.set(chave, idx);
-    return idx;
-  };
-
-  const materialPorId = new Map<string, SceneMaterial>();
-  for (const m of cena.materials) materialPorId.set(m.id, m);
-
-  const materialIdxPorId = new Map<string, number>();
-  for (const mat of cena.materials) {
-    const rgb = hexSrgbParaLinear(mat.color);
-    const repeat = mat.textureMapping?.repeat ?? true;
-    const ehVidro = mat.opacity < 0.999 && mat.alphaMode !== 'mask';
-    const slots = mat.textures ?? [];
-    const slotId = (s: 'color' | 'normal' | 'roughness' | 'metalness' | 'ao' | 'emissive' | 'height'): string | undefined =>
-      slots.find((item) => item.slot === s)?.textureId;
-
-    const colorTexId = slotId('color');
-    const normalTexId = slotId('normal');
-    const roughTexId = slotId('roughness');
-    const aoTexId = slotId('ao');
-    const emissiveTexId = slotId('emissive');
-
-    const baseColorTex = colorTexId ? texturaPara(colorTexId, repeat) : null;
-    const normalTex = normalTexId ? texturaPara(normalTexId, repeat) : null;
-    const roughTex = roughTexId ? texturaPara(roughTexId, repeat) : null;
-    const aoTex = aoTexId ? texturaPara(aoTexId, repeat) : null;
-    const emissiveTex = emissiveTexId ? texturaPara(emissiveTexId, repeat) : null;
-
-    let textureTransform: Record<string, unknown> | null = null;
-    if (mat.textureMapping && (baseColorTex !== null || normalTex !== null || roughTex !== null || aoTex !== null || emissiveTex !== null)) {
-      const m = mat.textureMapping;
-      const sx = Math.abs(m.scaleMeters) > 1e-6 ? 1 / m.scaleMeters : 1;
-      const rotRad = ((m.rotationDeg ?? 0) * Math.PI) / 180;
-      const ox = (m.offsetMeters?.[0] ?? 0) * sx;
-      const oy = (m.offsetMeters?.[1] ?? 0) * sx;
-      if (Math.abs(sx - 1) > 1e-6 || Math.abs(rotRad) > 1e-6 || Math.abs(ox) > 1e-6 || Math.abs(oy) > 1e-6) {
-        extensionsUsed.add('KHR_texture_transform');
-        textureTransform = {
-          KHR_texture_transform: {
-            scale: [sx, sx],
-            ...(Math.abs(rotRad) > 1e-6 ? { rotation: rotRad } : {}),
-            ...(Math.abs(ox) > 1e-6 || Math.abs(oy) > 1e-6 ? { offset: [ox, oy] } : {}),
-          },
-        };
-      }
-    }
-
-    const wrapTexInfo = (index: number, extras: Record<string, unknown> = {}): Record<string, unknown> => ({
-      index,
-      ...extras,
-      ...(textureTransform ? { extensions: textureTransform } : {}),
-    });
-
-    const pbr: Record<string, unknown> = {
-      baseColorFactor: [rgb[0], rgb[1], rgb[2], ehVidro ? 1.0 : clamp01(mat.opacity)],
-      metallicFactor: clamp01(mat.metalness ?? 0),
-      roughnessFactor: roughTex !== null ? 1.0 : clamp01(1 - mat.gloss),
-    };
-    if (baseColorTex !== null) pbr.baseColorTexture = wrapTexInfo(baseColorTex);
-    if (roughTex !== null) pbr.metallicRoughnessTexture = wrapTexInfo(roughTex);
-
-    const gltfMat: Record<string, unknown> = {
-      name: mat.name || mat.id,
-      pbrMetallicRoughness: pbr,
-      ...(mat.doubleSided ? { doubleSided: true } : {}),
-    };
-    if (normalTex !== null) {
-      gltfMat.normalTexture = wrapTexInfo(normalTex, mat.normalScale !== undefined ? { scale: mat.normalScale } : {});
-    }
-    if (aoTex !== null) gltfMat.occlusionTexture = wrapTexInfo(aoTex);
-    if (emissiveTex !== null) gltfMat.emissiveTexture = wrapTexInfo(emissiveTex);
-
-    if (mat.alphaMode === 'mask') {
-      gltfMat.alphaMode = 'MASK';
-      gltfMat.alphaCutoff = mat.alphaCutoff ?? 0.5;
-    } else if (ehVidro) {
-      extensionsUsed.add('KHR_materials_transmission');
-      extensionsUsed.add('KHR_materials_ior');
-      gltfMat.extensions = {
-        KHR_materials_transmission: { transmissionFactor: clamp01(1 - mat.opacity) },
-        KHR_materials_ior: { ior: mat.ior && mat.ior >= 1 ? mat.ior : 1.5 },
-      };
-    }
-
-    if (mat.emissive && mat.emissive.intensity > 0) {
-      const er = hexSrgbParaLinear(mat.emissive.color);
-      gltfMat.emissiveFactor = er;
-      if (Math.abs(mat.emissive.intensity - 1) > 1e-4) {
-        extensionsUsed.add('KHR_materials_emissive_strength');
-        gltfMat.extensions = {
-          ...(gltfMat.extensions as Record<string, unknown> | undefined),
-          KHR_materials_emissive_strength: { emissiveStrength: mat.emissive.intensity },
-        };
-      }
-    }
-
-    materials.push(gltfMat);
-    materialIdxPorId.set(mat.id, materials.length - 1);
-  }
+  const { materialPorId, materialIdxPorId } = construirMateriais(
+    cena,
+    opcoes.texturasBytes,
+    { bufferViews, images, samplers, textures, materials, extensionsUsed },
+    addBufferView,
+  );
 
   // Indice de malhas completas por hash para resolver instancias `shared: true`.
   const malhaFontePorHash = new Map<string, SceneMesh>();
@@ -519,7 +142,7 @@ export function exportarCenaParaGlb(cena: SceneContentComLuzes | SceneSnapshot, 
     }
 
     const usarU16 = vertCount <= 65535;
-    const primitives: Array<Record<string, unknown>> = [];
+    const primitives: GltfJson[] = [];
     for (const g of grupos) {
       if (g.count < 3) continue;
       const slice = src.indices.slice(g.start, g.start + g.count);
@@ -555,7 +178,7 @@ export function exportarCenaParaGlb(cena: SceneContentComLuzes | SceneSnapshot, 
     const fonte = entity.mesh.shared ? (malhaFontePorHash.get(entity.mesh.hash) ?? entity.mesh) : entity.mesh;
     const meshIdx = construirMeshGltf(entity.name || entity.id, fonte);
     if (meshIdx === null) continue;
-    const node: Record<string, unknown> = {
+    const node: GltfJson = {
       name: entity.name || entity.id,
       mesh: meshIdx,
       extras: { hestiaId: entity.id, hestiaKind: entity.kind },
@@ -574,7 +197,7 @@ export function exportarCenaParaGlb(cena: SceneContentComLuzes | SceneSnapshot, 
     for (const luz of luzes) {
       const rgb = hexSrgbParaLinear(luz.color, [1, 1, 1]);
       const posYup = zupParaYup(luz.position.x, luz.position.y, luz.position.z);
-      const gltfLight: Record<string, unknown> = {
+      const gltfLight: GltfJson = {
         name: luz.id,
         color: rgb,
         intensity: Math.max(0, luz.intensity),
@@ -663,7 +286,7 @@ export function exportarCenaParaGlb(cena: SceneContentComLuzes | SceneSnapshot, 
   }
 
   const binBytes = bin.finish();
-  const gltf: Record<string, unknown> = {
+  const gltf: GltfJson = {
     asset: {
       version: '2.0',
       generator: opcoes.generator ?? 'Hestia BIM glTF 2.0 Exporter',

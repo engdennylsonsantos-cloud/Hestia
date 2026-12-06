@@ -6291,9 +6291,9 @@ fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, in
         let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
         let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
         let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
-        // `ddgi_trace.wgsl` multiplica `ddgi_sky_miss` por `AMBIENT_STRENGTH` (0,35); calibra a
-        // contribuição difusa pela janela contra a referência do Cycles em `05-sala-dia-janela`.
-        let scale = (0.58 / AMBIENT_STRENGTH) * settings.sky_intensity() * daylight;
+        // `ddgi_trace.wgsl` multiplica `ddgi_sky_miss` por `AMBIENT_STRENGTH` (0,35); sem o vazamento
+        // através das paredes no multi-rebote, o céu difuso físico (1,0×) bate com o path tracer.
+        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity() * daylight;
         for c in 0..3 {
             out.zenith[c] = out.zenith[c] * (1.0 - daylight) + summary.zenith[c] * scale;
             out.horizon[c] = out.horizon[c] * (1.0 - daylight) + summary.horizon[c] * scale;

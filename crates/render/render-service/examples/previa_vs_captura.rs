@@ -251,6 +251,7 @@ fn main() -> Result<(), String> {
         deadline_at: None,
         on_progress: &mut |_, _| {},
         run_final_oidn: true,
+        base: None,
     };
     graph.set_gi_override(None);
     graph.set_capture_exposure_ev(ev_previa.map(|e| e as f32));

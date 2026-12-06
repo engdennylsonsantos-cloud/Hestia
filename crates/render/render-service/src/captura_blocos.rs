@@ -25,6 +25,14 @@ pub const CAPTURE_LIVE_PREVIEW_MAX_W: u32 = 1920;
 /// Altura máxima da prévia ao vivo durante captura 4K.
 pub const CAPTURE_LIVE_PREVIEW_MAX_H: u32 = 1080;
 
+/// Quadro `RGBA8` da prévia usado como fundo da captura em blocos até cada bloco ficar pronto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuadroBase {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
 /// Estado retido quando a Pass 2 (OIDN global + tonemap final) corre numa fase separada do job (`Denoising`).
 pub struct PendingTiledOidn {
     pub width: u32,
@@ -50,6 +58,9 @@ pub struct TiledCaptureOptions<'a> {
     /// Se `true`, executa a Pass 2 (OIDN global + tonemap final) antes de retornar `frame`.
     /// Se `false` (quando `GpuStillRenderer` rodará `denoise_capture`), retorna `pending_oidn`.
     pub run_final_oidn: bool,
+    /// Último quadro da prévia: fundo do canvas ao vivo (as áreas ainda não refinadas mostram a prévia congelada em vez
+    /// do quadro granulado da Pass 0). `None` ou proporção diferente do alvo: usa a Pass 0 suavizada.
+    pub base: Option<&'a QuadroBase>,
 }
 
 /// Resultado de `FrameGraph::run_tiled_capture`.
@@ -122,24 +133,135 @@ pub fn upscale_rgba8_bilinear(src: &[u8], src_w: u32, src_h: u32, dst_w: u32, ds
     out
 }
 
-/// Curva fílmica rápida para exibição ao vivo dos blocos 64×64 limpos enquanto a captura progride.
-/// A imagem final usa o [`render_post::TonemapPass`] completo do Hestia (LUT/grade/bloom/local tonemap).
+/// Parâmetros do tonemap rápido (CPU) dos blocos mostrados ao vivo. Reproduzem o que o tonemap final aplica ao
+/// HDR da captura: exposição `1/(1,2·2^EV)` (EV maior ESCURECE), ganho do balanço de branco, saturação, curva
+/// (ACES Hill ou AgX) e o estilo de cor. Ficam de fora o bloom, o tonemap local e o grão (dependem da imagem inteira).
+#[derive(Debug, Clone, Copy)]
+pub struct LiveTone {
+    /// Multiplicador linear de exposição (`ToneParams::exposure`).
+    pub exposure: f32,
+    /// Ganho RGB do AWB congelado da captura (`[1, 1, 1]` sem AWB).
+    pub awb_gain: [f32; 3],
+    pub saturation: f32,
+    pub tone_map_scale: f32,
+    /// `true` = curva AgX; `false` = ACES Hill.
+    pub agx: bool,
+    pub look: render_core::settings::ColorLook,
+    pub look_strength: f32,
+}
+
+impl LiveTone {
+    /// Deriva do mesmo `ToneParams` que o tonemap final usa (`awb_bytes` = 4 × f32 do resultado do AWB).
+    #[must_use]
+    pub fn from_tone(tone: &render_post::ToneParams, look: render_core::settings::ColorLook, awb_bytes: Option<&[u8; 16]>) -> Self {
+        let awb_gain = awb_bytes.map_or([1.0; 3], |b| {
+            let f = |i: usize| f32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
+            [f(0), f(1), f(2)].map(|g| if g.is_finite() && g > 0.0 { g } else { 1.0 })
+        });
+        Self {
+            exposure: tone.exposure,
+            awb_gain,
+            saturation: tone.saturation,
+            tone_map_scale: tone.tone_map_scale,
+            agx: tone.photo[1] >= 0.5,
+            look,
+            look_strength: tone.photo[2],
+        }
+    }
+
+    /// Só exposição por EV (convenção do tonemap: `1/(1,2·2^EV)`), ACES, sem AWB nem estilo.
+    #[must_use]
+    pub fn com_ev(ev: f32) -> Self {
+        let ev = if ev.is_finite() { ev } else { 0.0 };
+        Self {
+            exposure: 1.0 / (render_post::params::EXPOSURE_CALIBRATION * ev.exp2()),
+            awb_gain: [1.0; 3],
+            saturation: 1.0,
+            tone_map_scale: render_post::TONE_MAP_SCALE_DEFAULT,
+            agx: false,
+            look: render_core::settings::ColorLook::Neutral,
+            look_strength: 0.0,
+        }
+    }
+
+    fn pixel(&self, rgb: &[f32]) -> [u8; 3] {
+        let mut c = [0.0_f32; 3];
+        for i in 0..3 {
+            c[i] = (rgb[i].max(0.0) * self.exposure * self.awb_gain[i]).min(65_504.0);
+        }
+        if (self.saturation - 1.0).abs() > 1e-4 {
+            let luma = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+            c = c.map(|v| (luma + (v - luma) * self.saturation).max(0.0));
+        }
+        let ldr = if self.agx {
+            render_post::photo_cpu::agx_tonemap(c)
+        } else {
+            render_post::aces_hill(c, self.tone_map_scale)
+        };
+        let mut srgb = ldr.map(render_post::srgb_oetf);
+        if self.look_strength > 1e-4 && self.look != render_core::settings::ColorLook::Neutral {
+            let graded = render_post::photo_cpu::evaluate_look_srgb(self.look, srgb);
+            let k = self.look_strength.clamp(0.0, 1.0);
+            for i in 0..3 {
+                srgb[i] += (graded[i] - srgb[i]) * k;
+            }
+        }
+        srgb.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+    }
+}
+
+/// Tonemap rápido (CPU) dos blocos 64×64 limpos mostrados enquanto a captura progride; mesma exposição, cor e curva
+/// do tonemap final ([`LiveTone`]). A imagem final usa o [`render_post::TonemapPass`] completo (grade/bloom/tonemap local).
 #[must_use]
-pub fn preview_tonemap_tile_rgba8(hdr_rgb: &[f32], w: u32, h: u32, exposure_ev: f32) -> Vec<u8> {
+pub fn preview_tonemap_tile_rgba8(hdr_rgb: &[f32], w: u32, h: u32, tone: &LiveTone) -> Vec<u8> {
     let pixels = (w as usize).saturating_mul(h as usize);
     let mut out = Vec::with_capacity(pixels * 4);
-    let ev_scale = if exposure_ev.is_finite() { 2.0_f32.powf(exposure_ev) } else { 1.0 };
     for px in hdr_rgb.chunks_exact(3).take(pixels) {
-        for &ch in px {
-            let x = (ch.max(0.0) * ev_scale).min(65_504.0);
-            // Curva ACES filmic aproximada (Narkowicz) para manter contraste coerente na prévia por bloco.
-            let mapped = ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0);
-            let srgb = if mapped <= 0.003_130_8 {
-                12.92 * mapped
-            } else {
-                1.055 * mapped.powf(1.0 / 2.4) - 0.055
-            };
-            out.push((srgb.clamp(0.0, 1.0) * 255.0).round() as u8);
+        let [r, g, b] = tone.pixel(px);
+        out.extend_from_slice(&[r, g, b, 255]);
+    }
+    out
+}
+
+/// Suaviza o quadro granulado da Pass 0 (poucas amostras: pontos brilhantes isolados e dominante de cor) com um
+/// desfoque de caixa separável em luz aproximadamente linear, para a área ainda não refinada mostrar a média da luz
+/// em vez de ruído.
+#[must_use]
+pub fn suavizar_quadro_granulado(rgba: &[u8], w: u32, h: u32, raio: u32) -> Vec<u8> {
+    let (w, h, r) = (w as usize, h as usize, raio as usize);
+    if r == 0 || w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return rgba.to_vec();
+    }
+    let mut a: Vec<f32> = rgba
+        .chunks_exact(4)
+        .take(w * h)
+        .flat_map(|p| [0, 1, 2].map(|i| (f32::from(p[i]) / 255.0).powi(2)))
+        .collect();
+    let mut b = vec![0.0_f32; a.len()];
+    for y in 0..h {
+        for x in 0..w {
+            let (lo, hi) = (x.saturating_sub(r), (x + r).min(w - 1));
+            let n = (hi - lo + 1) as f32;
+            for c in 0..3 {
+                let soma: f32 = (lo..=hi).map(|xx| a[(y * w + xx) * 3 + c]).sum();
+                b[(y * w + x) * 3 + c] = soma / n;
+            }
+        }
+    }
+    for y in 0..h {
+        let (lo, hi) = (y.saturating_sub(r), (y + r).min(h - 1));
+        let n = (hi - lo + 1) as f32;
+        for x in 0..w {
+            for c in 0..3 {
+                let soma: f32 = (lo..=hi).map(|yy| b[(yy * w + x) * 3 + c]).sum();
+                a[(y * w + x) * 3 + c] = soma / n;
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(w * h * 4);
+    for px in a.chunks_exact(3) {
+        for v in px {
+            out.push((v.max(0.0).sqrt().clamp(0.0, 1.0) * 255.0).round() as u8);
         }
         out.push(255);
     }
@@ -365,7 +487,7 @@ where
         let worker = scope.spawn(move || {
             while let Ok(mut task) = task_rx.recv() {
                 denoise_tile_fn(&mut task.buffers);
-                let rgba8 = preview_tonemap_tile_rgba8(&task.buffers.color_rgb, task.buffers.width, task.buffers.height, exposure_ev);
+                let rgba8 = preview_tonemap_tile_rgba8(&task.buffers.color_rgb, task.buffers.width, task.buffers.height, &LiveTone::com_ev(exposure_ev));
                 let _ = done_tx.send(DenoisedTilePreview { tile: task.tile, rgba8 });
             }
         });
@@ -444,6 +566,87 @@ where
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    fn luma8(rgba: &[u8]) -> f64 {
+        let n = (rgba.len() / 4) as f64;
+        rgba.chunks_exact(4).map(|p| f64::from(p[1])).sum::<f64>() / n
+    }
+
+    /// Defeito do rc5: o bloco ao vivo multiplicava o HDR por `2^EV` (EV maior CLAREAVA), o inverso do tonemap final
+    /// (`1/(1,2·2^EV)`). Interior de dia com EV negativo saía quase preto na tela e a imagem final saía clara.
+    #[test]
+    fn bloco_ao_vivo_segue_a_convencao_de_exposicao_do_tonemap_final() {
+        let hdr = vec![0.18_f32; 3 * 16];
+        let escuro = luma8(&preview_tonemap_tile_rgba8(&hdr, 4, 4, &LiveTone::com_ev(3.0)));
+        let neutro = luma8(&preview_tonemap_tile_rgba8(&hdr, 4, 4, &LiveTone::com_ev(0.0)));
+        let claro = luma8(&preview_tonemap_tile_rgba8(&hdr, 4, 4, &LiveTone::com_ev(-3.0)));
+        assert!(escuro < neutro && neutro < claro, "EV maior tem de escurecer: {escuro} {neutro} {claro}");
+        // Mesmo multiplicador que `ToneParams::with_exposure_ev` (o do tonemap final).
+        for ev in [-4.0_f32, -1.5, 0.0, 2.0] {
+            let final_ = render_post::ToneParams::from_settings(&render_core::settings::RenderSettings::default()).with_exposure_ev(ev);
+            assert!((LiveTone::com_ev(ev).exposure - final_.exposure).abs() < 1e-6, "EV {ev}");
+        }
+    }
+
+    /// O bloco ao vivo tem o mesmo resultado do oráculo em CPU do tonemap final (ACES Hill + OETF sRGB) num cinza.
+    #[test]
+    fn bloco_ao_vivo_casa_com_o_oraculo_aces_do_tonemap() {
+        let tone = LiveTone::com_ev(-2.0);
+        let hdr = [0.05_f32, 0.05, 0.05];
+        let esperado = render_post::srgb_oetf(render_post::aces_hill([hdr[0] * tone.exposure; 3], tone.tone_map_scale)[0]);
+        let px = preview_tonemap_tile_rgba8(&hdr, 1, 1, &tone);
+        assert_eq!(px[0], (esperado * 255.0).round() as u8);
+        assert_eq!(px[3], 255);
+    }
+
+    /// O AWB congelado (ganho RGB em 16 B) e a curva AgX entram no bloco ao vivo, como no tonemap final.
+    #[test]
+    fn bloco_ao_vivo_aplica_awb_e_agx() {
+        let mut ganhos = [0_u8; 16];
+        for (i, g) in [1.0_f32, 0.5, 2.0, 1.0].iter().enumerate() {
+            ganhos[i * 4..i * 4 + 4].copy_from_slice(&g.to_le_bytes());
+        }
+        let mut base = render_post::ToneParams::from_settings(&render_core::settings::RenderSettings::default()).with_exposure_ev(0.0);
+        let sem_awb = LiveTone::from_tone(&base, render_core::settings::ColorLook::Neutral, None);
+        let com_awb = LiveTone::from_tone(&base, render_core::settings::ColorLook::Neutral, Some(&ganhos));
+        assert_eq!(com_awb.awb_gain, [1.0, 0.5, 2.0]);
+        let hdr = [0.3_f32, 0.3, 0.3];
+        let a = preview_tonemap_tile_rgba8(&hdr, 1, 1, &sem_awb);
+        let b = preview_tonemap_tile_rgba8(&hdr, 1, 1, &com_awb);
+        assert!(b[1] < a[1] && b[2] > a[2], "AWB deve reduzir o verde e subir o azul: {a:?} {b:?}");
+        base.photo[1] = 1.0;
+        let agx = LiveTone::from_tone(&base, render_core::settings::ColorLook::Neutral, None);
+        assert!(agx.agx);
+        let c = preview_tonemap_tile_rgba8(&hdr, 1, 1, &agx);
+        assert_eq!(
+            c[0],
+            (render_post::srgb_oetf(render_post::photo_cpu::agx_tonemap([0.3 * agx.exposure; 3])[0]) * 255.0).round() as u8
+        );
+    }
+
+    /// O quadro granulado da Pass 0 (pontos brilhantes isolados) fica liso e mantém a média da luz.
+    #[test]
+    fn suavizar_quadro_granulado_remove_pontos_e_preserva_a_media() {
+        let (w, h) = (64_u32, 64_u32);
+        let mut rgba = vec![0_u8; (w * h * 4) as usize];
+        for (i, p) in rgba.chunks_exact_mut(4).enumerate() {
+            p[3] = 255;
+            if i % 7 == 0 {
+                p[0] = 255;
+                p[1] = 200;
+                p[2] = 255;
+            }
+        }
+        let suave = suavizar_quadro_granulado(&rgba, w, h, 3);
+        let variancia = |v: &[u8]| {
+            let m = luma8(v);
+            v.chunks_exact(4).map(|p| (f64::from(p[1]) - m).powi(2)).sum::<f64>() / (v.len() / 4) as f64
+        };
+        assert!(variancia(&suave) < variancia(&rgba) * 0.05, "{} vs {}", variancia(&suave), variancia(&rgba));
+        // A média é feita em luz (quadrado do valor sRGB), então os pontos isolados clareiam o fundo em vez de sumir.
+        assert!(luma8(&suave) > luma8(&rgba) && luma8(&suave) < 255.0 * (1.0 / 7.0_f64).sqrt() * (200.0 / 255.0) * 1.05);
+        assert!(suave.chunks_exact(4).all(|p| p[3] == 255));
+    }
 
     #[test]
     fn dimensoes_coarse_preservam_proporcao_e_teto() {

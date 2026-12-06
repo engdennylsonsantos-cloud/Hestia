@@ -218,6 +218,8 @@ pub struct CaptureSeed {
 pub struct CaptureHandoff {
     pub graph: Option<FrameGraph>,
     pub seed: Option<CaptureSeed>,
+    /// Último quadro mostrado pela prévia (fundo do canvas ao vivo da captura em blocos).
+    pub base: Option<crate::captura_blocos::QuadroBase>,
 }
 
 /// Renderer real. Fontes do grafo, por prioridade: (1) o `FrameGraph` quente emprestado pelo
@@ -234,6 +236,8 @@ pub struct GpuStillRenderer {
     handoff_graph: Option<FrameGraph>,
     /// Amostras acumuladas em repouso na resolução exata do still (mesma câmera/cena/settings).
     seed: Option<CaptureSeed>,
+    /// Último quadro da prévia: fundo do canvas ao vivo.
+    base_previa: Option<crate::captura_blocos::QuadroBase>,
     /// W75: grafo criado em segundo plano na sessão; consumido uma vez na preparação.
     warm_graph: Option<FrameGraph>,
     /// Grafo em uso pela captura (o emprestado, o pré-aquecido ou um criado aqui).
@@ -283,6 +287,7 @@ impl GpuStillRenderer {
             exposure_ev,
             handoff_graph: None,
             seed: None,
+            base_previa: None,
             warm_graph,
             graph: None,
             state: None,
@@ -301,15 +306,16 @@ impl GpuStillRenderer {
         handoff: Option<CaptureHandoff>,
         warm_graph: Option<FrameGraph>,
     ) -> Self {
-        let (handoff_graph, seed) = match handoff {
-            Some(h) => (h.graph, h.seed),
-            None => (None, None),
+        let (handoff_graph, seed, base_previa) = match handoff {
+            Some(h) => (h.graph, h.seed, h.base),
+            None => (None, None, None),
         };
         Self {
             cloud_snapshot,
             exposure_ev,
             handoff_graph,
             seed,
+            base_previa,
             warm_graph,
             graph: None,
             state: None,
@@ -478,6 +484,7 @@ impl StillRenderer for GpuStillRenderer {
                 deadline_at: control.deadline_at,
                 on_progress: &mut progress_cb,
                 run_final_oidn,
+                base: self.base_previa.as_ref(),
             };
             graph.run_tiled_capture(scene, camera, settings, &mut opts)
         };

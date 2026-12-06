@@ -3195,8 +3195,12 @@ impl FrameGraph {
         } else {
             self.economia
         };
+        // O EV (e, por tabela, o balanço de branco) só congela depois que o GI assentou: congelar no 1º degrau do
+        // repouso (0,25 s) fixava a exposição/cor medidas com o volume DDGI ainda vazio (cena azulada e sem
+        // rebatimento) e a imagem final, já com GI, ficava quente e escura em relação à captura.
+        let gi_assentado = self.ddgi.as_ref().is_none_or(|ddgi| ddgi.full_passes_done() >= 2);
         if !still && repouso.congelar_exposicao && self.idle_frozen_ev.is_none() {
-            if let Some(ev) = self.preview_exposure_ev.filter(|value| value.is_finite()) {
+            if let Some(ev) = self.preview_exposure_ev.filter(|value| value.is_finite() && gi_assentado) {
                 self.idle_frozen_ev = Some(ev);
             }
         } else if still || !repouso.congelar_exposicao {

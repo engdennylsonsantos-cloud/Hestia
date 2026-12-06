@@ -294,7 +294,26 @@ struct CenaSala {
     camera: Value,
 }
 
+/// `HESTIA_DIAG_PROJETO=<dir>`: usa a cena e os settings exportados de um projeto REAL pelo caminho do app
+/// (`exportarCenaDeProjeto.diag.test.ts` grava `cena.json` e `settings.json`).
+fn cena_do_projeto(dir: &Path, ruido_ligado: bool) -> CenaSala {
+    let cena: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("cena.json")).expect("cena.json")).expect("JSON da cena");
+    let snapshot: SceneSnapshot = serde_json::from_value(cena["snapshot"].clone()).expect("snapshot do projeto");
+    let mut settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("settings.json")).expect("settings.json")).expect("JSON dos settings");
+    if !ruido_ligado {
+        settings["quality"]["aiDenoise"] = json!(false);
+    }
+    CenaSala {
+        snapshot,
+        settings,
+        camera: cena["camera"].clone(),
+    }
+}
+
 fn cena_sala(ruido_ligado: bool) -> CenaSala {
+    if let Some(dir) = std::env::var_os("HESTIA_DIAG_PROJETO") {
+        return cena_do_projeto(Path::new(&dir), ruido_ligado);
+    }
     // `HESTIA_DIAG_CENA=<json>` troca a cena do banco (diagnóstico com outras posições do sol).
     let caminho = std::env::var_os("HESTIA_DIAG_CENA").map_or_else(|| raiz().join("tests/render/blender-bench/scenes/05-sala-dia-janela.json"), PathBuf::from);
     let mut bruto = std::fs::read_to_string(&caminho).expect("cena do banco");
@@ -948,6 +967,52 @@ fn previa_chega_perto_do_final_logo_depois_do_primeiro_quadro() {
         assert!(*lum >= final_ * 0.75, "aos {ms} ms a prévia estava a {:.0}% do brilho final (mínimo 75%)", 100.0 * lum / final_);
     }
     sidecar_encerra(sidecar, s);
+}
+
+/// Média linear por canal (R, G, B) de pixels RGBA8 sRGB.
+fn media_linear_por_canal(rgba: &[u8]) -> [f64; 3] {
+    let lin = |b: u8| {
+        let c = f64::from(b) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let n = (rgba.len() / 4) as f64;
+    let mut soma = [0.0_f64; 3];
+    for p in rgba.chunks_exact(4) {
+        for (c, s) in soma.iter_mut().enumerate() {
+            *s += lin(p[c]);
+        }
+    }
+    [soma[0] / n, soma[1] / n, soma[2] / n]
+}
+
+/// Projeto real do dono ("projeto escuro"): a prévia em repouso saía quente/escura (R 1,23× · B 0,61× da captura)
+/// porque o EV e o balanço de branco congelavam no 1º degrau do repouso, com o GI ainda vazio. Com AWB e exposição
+/// automática ligados (como no app) as médias por canal da prévia precisam ficar perto das da captura.
+#[test]
+fn previa_em_repouso_nao_fica_com_dominante_de_cor_nem_mais_escura_que_a_captura() {
+    if !gpu_disponivel("dominante de cor") {
+        return;
+    }
+    let mut sala = cena_sala(true);
+    sala.settings["photo"] = json!({"autoWhiteBalance": true, "toneCurve": "agx", "colorLook": "architectural", "colorLookStrength": 0.65, "localTonemap": 0.5});
+    sala.settings["atmosphere"]["exposure"]["auto"] = json!(true);
+    sala.settings["atmosphere"]["exposure"]["mode"] = json!("auto");
+    let (lp, lc, previa, captura) = medir_previa_e_captura("dominante", &sala);
+    let (mp, mc) = (media_linear_por_canal(&previa), media_linear_por_canal(&captura.rgba));
+    let razoes = [mp[0] / mc[0], mp[1] / mc[1], mp[2] / mc[2]];
+    eprintln!("[dominante] luminância prévia/captura={:.3}; razão por canal R,G,B = {:.2}, {:.2}, {:.2}", lp / lc, razoes[0], razoes[1], razoes[2]);
+    if let Ok(dir) = std::env::var("HESTIA_DIAG_PNG") {
+        salvar_png(&dir, "previa.png", 1920, 1080, &previa);
+        salvar_png(&dir, "captura.png", captura.largura, captura.altura, &captura.rgba);
+    }
+    for (nome, r) in ["R", "G", "B"].iter().zip(razoes) {
+        assert!((0.8..=1.25).contains(&r), "canal {nome}: prévia/captura = {r:.2} (dominante de cor ou escurecimento)");
+    }
+    assert!((0.8..=1.2).contains(&(lp / lc)), "luminância prévia/captura = {:.3}", lp / lc);
 }
 
 /// Defeito 3 do app: a prévia diurna de interior ficava muito diferente da captura final. Medido no

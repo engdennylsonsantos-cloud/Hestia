@@ -7,7 +7,7 @@ Painel: `apps/web/src/ui/agent/ChatPanel.tsx`.
 
 Um painel de conversa **do host** (não é plugin) que:
 
-- guarda o histórico **por projeto** (IndexedDB `hestia-chat`, com fallback `localStorage`);
+- guarda o histórico em **várias sessões por projeto** (IndexedDB `hestia-chat` v2, armazém `sessoes`, com fallback `localStorage`); o seletor do painel lista só as sessões do projeto aberto e **Nova sessão** abre uma conversa vazia;
 - mostra a conversa inteira, com autor e hora, e sobrevive a recarregar o app;
 - recebe a resposta em **streaming** (`chat.event` → `delta` → `done`);
 - permite parar, limpar e **exportar `.md`**;
@@ -127,8 +127,8 @@ Eventos servidor→app:
 
 ## Limites do MVP
 
-- **Uma conversa por projeto** (sem múltiplas threads, renomear ou busca).
-- **Sem tool calling**: o chat ainda não executa ações; isso é a fase 2.5 (o bridge já tem as tools MCP, falta ligar).
+- Sessões: criar, abrir, apagar; sem renomear nem busca. A identidade do projeto é pasta da biblioteca > `projectUid` > rascunho (único por abertura; o primeiro envio grava um `projectUid`, então a conversa sobrevive ao F5 e a "Salvar como").
+- Tool calling funciona (ver "Gravação" abaixo); o prompt de modelagem está em `tools/hestia-mcp/src/chatTools.ts`.
 - **Sem renderização de markdown/HTML**; texto simples com quebras.
 - **Imagens**: o contrato aceita `ChatImage` e o bridge envia `image_url`, mas o painel ainda não anexa nem mostra.
 - **Sem reconexão automática**; o token não é persistido.
@@ -167,3 +167,11 @@ Eventos servidor→app:
 - Todos os lotes de um `chat.send` levam o mesmo `group` no `apply`; o app os junta num único passo de Desfazer enquanto
   forem o topo do histórico. O evento `applied` habilita "Desfazer este pedido" (`chat.undo`), que o app recusa
   (`undo_not_mine`) se o humano editou depois. O modelo também tem `hestia_undo`.
+
+## Modelagem: contorno pelas paredes (face, não eixo)
+
+`piso.criar`, `laje.criar`, `forro.criar` e `cobertura.criar` aceitam `modo:"perimetro"` (face EXTERNA da edificação; laje e
+piso acompanham as paredes como a ferramenta "Por perímetro") ou `modo:"ambiente"` + `ambienteId` (face INTERNA do cômodo;
+o forro acompanha o ambiente). `contorno` literal continua valendo, mas a IA é instruída a nunca usar o eixo das paredes.
+`piso.criar` aceita `sobreLaje:true` (piso apoiado na face de cima da laje; evita o aviso `slab-floor-overlap`).
+Timeouts do bridge: app 30 s por pedido, pareamento 15 s; teto de 24 rodadas de ferramentas por pedido.

@@ -59,7 +59,7 @@ erro aparece normalmente e os campos continuam para a conexão manual.
 5. Envie “Olá, o que você consegue fazer?”. A resposta deve aparecer **aos poucos** (streaming).
 6. Recarregue a página: a conversa deve voltar (histórico por projeto). O campo da chave nunca volta preenchido; se o
    **bridge** reiniciou, cole a chave de novo (URL base e modelo são lembrados pelo app).
-7. **Exportar** deve baixar um `.md`; **Limpar** apaga a conversa.
+7. **Exportar** deve baixar um `.md`; **Apagar sessão** apaga só a sessão aberta; **Nova sessão** abre outra no mesmo projeto; trocar/criar projeto mostra só as sessões dele.
 8. Se aparecer “modelo não configurado”, configure pelo wizard (ou, sem painel, use `HESTIA_CHAT_MODEL`/
    `HESTIA_CHAT_API_KEY` no bridge).
 
@@ -96,7 +96,8 @@ o cursor aparece; a prévia pede confirmação. Use `capture` para receber plant
 | “Já existe conexão” | dois bridges na mesma porta; feche um |
 | “Modelo não configurado” | use a engrenagem (⚙) e o wizard; sem painel, falta `HESTIA_CHAT_MODEL`/`HESTIA_CHAT_API_KEY` no bridge |
 | Nada acontece ao conectar | bridge não está rodando ou porta diferente |
-| Chat responde mas não mexe no projeto | esperado: tool calling é a fase 2.5; use o agente MCP |
+| Chat responde mas não mexe no projeto | o modelo precisa de tool calling; confira o modelo escolhido e se o cartão "Confirmar antes de aplicar" está esperando você |
+| "Nenhum bridge atende" ao recarregar | só uma conexão por bridge: a aba/janela anterior ainda segura a vaga; feche-a (ou reinicie o bridge) |
 | 404 no console | favicon; ignorar |
 
 > Tudo é loopback. O token prova identidade, não cifra o canal. Não use o token de teste em produção.

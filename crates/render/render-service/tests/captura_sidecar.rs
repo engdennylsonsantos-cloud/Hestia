@@ -1002,6 +1002,11 @@ fn captura_do_projeto_real_com_a_config_salva_progride_e_termina() {
     if let Some(outs) = terminal["outputs"].as_array() {
         for o in outs {
             if let Some(p) = o["path"].as_str() {
+                // `HESTIA_DIAG_MANTER=<dir>`: guarda a imagem do projeto real para conferência visual.
+                if let Some(dir) = std::env::var_os("HESTIA_DIAG_MANTER") {
+                    let destino = Path::new(&dir).join(Path::new(p).file_name().unwrap_or_default());
+                    let _ = std::fs::copy(p, destino);
+                }
                 let _ = std::fs::remove_file(p);
             }
         }

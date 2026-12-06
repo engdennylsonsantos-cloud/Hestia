@@ -23,7 +23,7 @@ function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): R
     setErro(motivo);
   };
   return (
-    <div className="fam-ctl-reset">
+    <div className="fam-medida">
       <LinhaCampo rotulo={`${rotulo} (mm)`}>
         {(lid, desc) => (
           <CampoNumero id={lid} describedBy={desc} invalid={erro !== null} decimals={0} value={faixa.padrao} onCommit={aplicar} />
@@ -49,8 +49,10 @@ export function FamiliaMedidasFinais(): ReactElement | null {
   return (
     <div className="fam-grp"><div className="fam-gh">Medidas finais</div>
       {CAMPOS.map(([id, rotulo]) => <CampoMedida key={id} id={id} rotulo={rotulo} />)}
-      {total !== null && <Dica>{t('famf_tamanho_total', { l: Math.round(total.x), a: Math.round(total.z), p: Math.round(total.y) })}</Dica>}
-      <Dica>Estas medidas são as do módulo ao inserir</Dica>
+      <div className="fam-medidas-notas">
+        {total !== null && <Dica>{t('famf_tamanho_total', { l: Math.round(total.x), a: Math.round(total.z), p: Math.round(total.y) })}</Dica>}
+        <Dica>Estas medidas são as do módulo ao inserir</Dica>
+      </div>
     </div>
   );
 }

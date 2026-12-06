@@ -120,4 +120,7 @@
 .fam-avancado { margin: 6px 0; border-top: 1px solid var(--line); }
 .fam-avancado > summary, .fam-avancado-li > details > summary { cursor: pointer; padding: 4px 8px; font-size: 11.5px; color: var(--fg-soft); }
 .fam-avancado-li { list-style: none; }
-.fam-medidas-padrao { padding: 0 8px 4px; flex-wrap: wrap; gap: 3px; }
+.fam-medida { padding: 3px 8px 0; }
+.fam-medida .kit-linha { margin-bottom: 3px; }
+.fam-medidas-padrao { padding: 0 0 4px; flex-wrap: wrap; gap: 3px; }
+.fam-medidas-notas { padding: 2px 8px 6px; }

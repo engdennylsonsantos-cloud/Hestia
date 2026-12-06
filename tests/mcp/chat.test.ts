@@ -143,21 +143,21 @@ describe('chat.info', () => {
       HESTIA_CHAT_MODEL: 'gpt-teste',
       HESTIA_CHAT_BASE_URL: 'https://api.exemplo.com/v1/',
     });
-    expect(semChave.info()).toEqual({ configured: false, model: 'gpt-teste', host: 'api.exemplo.com' });
+    expect(semChave.info()).toMatchObject({ configured: false, model: 'gpt-teste', host: 'api.exemplo.com' });
 
     const completo = novoChat({
       HESTIA_CHAT_MODEL: 'gpt-teste',
       HESTIA_CHAT_API_KEY: 'chave-secreta',
       HESTIA_CHAT_BASE_URL: 'https://api.exemplo.com/v1/',
     });
-    expect(completo.info()).toEqual({ configured: true, model: 'gpt-teste', host: 'api.exemplo.com' });
+    expect(completo.info()).toMatchObject({ configured: true, model: 'gpt-teste', host: 'api.exemplo.com' });
     expect(JSON.stringify(completo.info())).not.toContain('chave-secreta');
   });
 
   it('é servido pelo RPC do bridge mesmo no transporte mock', async () => {
     const chat = novoChat({});
     const bridge = new McpBridge(new MockTransport(), {}, { chat });
-    await expect(bridge.handleRpc('chat.info')).resolves.toEqual({
+    await expect(bridge.handleRpc('chat.info')).resolves.toMatchObject({
       configured: false,
       model: '',
       host: 'api.openai.com',
@@ -174,14 +174,14 @@ describe('chat.configure', () => {
     });
     provedores.push(prov);
     const chat = novoChat({});
-    expect(chat.info()).toEqual({ configured: false, model: '', host: 'api.openai.com' });
+    expect(chat.info()).toMatchObject({ configured: false, model: '', host: 'api.openai.com' });
 
     const resultado = chat.configure({
       baseUrl: `${prov.baseUrl}/`,
       model: 'modelo-novo',
       apiKey: 'chave-nova',
     });
-    expect(resultado).toEqual({ configured: true, model: 'modelo-novo', host: new URL(prov.baseUrl).host });
+    expect(resultado).toMatchObject({ configured: true, model: 'modelo-novo', host: new URL(prov.baseUrl).host });
     expect(chat.info()).toEqual(resultado);
     expect(JSON.stringify(chat.info())).not.toContain('chave-nova');
 
@@ -213,7 +213,7 @@ describe('chat.configure', () => {
     provedores.push(prov);
     const chat = novoChat({});
 
-    expect(chat.configure({ baseUrl: prov.baseUrl, model: 'modelo-local' })).toEqual({
+    expect(chat.configure({ baseUrl: prov.baseUrl, model: 'modelo-local' })).toMatchObject({
       configured: true,
       model: 'modelo-local',
       host: new URL(prov.baseUrl).host,
@@ -261,7 +261,7 @@ describe('chat.configure', () => {
         model: 'gpt-painel',
         apiKey: 'chave-painel',
       }),
-    ).resolves.toEqual({ configured: true, model: 'gpt-painel', host: 'api.exemplo.com' });
+    ).resolves.toMatchObject({ configured: true, model: 'gpt-painel', host: 'api.exemplo.com' });
     await expect(
       bridge.handleRpc('chat.configure', { baseUrl: 'file:///tmp/v1', model: 'gpt-painel' }),
     ).rejects.toMatchObject({ code: 'invalid_params' });
@@ -859,7 +859,7 @@ describe('chat no WS', () => {
     const cliente = await ClienteWs.abrir(server.port, 'token-de-teste-com-32-caracteres!!');
     try {
       cliente.enviar({ rpc: '1.2', id: '1', method: 'chat.info', params: {} });
-      await expect(cliente.proximo()).resolves.toEqual({
+      await expect(cliente.proximo()).resolves.toMatchObject({
         rpc: '1.2',
         id: '1',
         result: { configured: false, model: '', host: 'api.openai.com' },

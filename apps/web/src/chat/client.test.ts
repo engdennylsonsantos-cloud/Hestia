@@ -166,6 +166,40 @@ suite('transporte do chat', () => {
     });
   });
 
+  it('só com a chave (detecção) ou sem nada (chave salva no bridge): sem baseUrl no pedido, lê base e provedor', async () => {
+    const agente = agenteFalso();
+    agente.responder('chat.models', { models: [{ id: 'm1' }], baseUrl: 'https://api.deepseek.com/v1', provider: 'DeepSeek' });
+    const transporte = createChatTransport(agente);
+    expect(await transporte.models({ apiKey: ' sk-x ' })).toEqual({
+      models: [{ id: 'm1' }],
+      baseUrl: 'https://api.deepseek.com/v1',
+      provider: 'DeepSeek',
+    });
+    expect(agente.pedidos.at(-1)).toEqual({ method: 'chat.models', params: { apiKey: 'sk-x' } });
+    await transporte.models({});
+    expect(agente.pedidos.at(-1)).toEqual({ method: 'chat.models', params: {} });
+  });
+
+  it('chat.info expõe baseUrl, keyOnBridge e provider (nunca a chave)', async () => {
+    const agente = agenteFalso();
+    agente.responder('chat.info', {
+      configured: false,
+      model: '',
+      host: 'openrouter.ai',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      keyOnBridge: true,
+      provider: 'OpenRouter',
+    });
+    expect(await createChatTransport(agente).info()).toEqual({
+      configured: false,
+      model: '',
+      host: 'openrouter.ai',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      keyOnBridge: true,
+      provider: 'OpenRouter',
+    });
+  });
+
   it('busca sem chave em provedor local e recusa URL/resposta inválidas', async () => {
     const agente = agenteFalso();
     agente.responder('chat.models', { models: [] });

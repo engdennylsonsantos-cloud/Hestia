@@ -55,6 +55,12 @@ export interface ChatInfo {
   readonly model: string;
   /** Host do provedor (sem chave), só para diagnóstico. */
   readonly host?: string;
+  /** URL base atual do bridge (não é segredo): o painel lista os modelos dela sem pedir chave. */
+  readonly baseUrl?: string;
+  /** O bridge já tem uma chave (ambiente ou painel) válida para `baseUrl`? A chave em si nunca sai do bridge. */
+  readonly keyOnBridge?: boolean;
+  /** Nome amigável do provedor quando `baseUrl` é um dos conhecidos (ex.: `OpenRouter`). */
+  readonly provider?: string;
 }
 
 export interface ChatSendRequest {
@@ -75,11 +81,7 @@ export interface ChatConfigureRequest {
   readonly apiKey?: string;
 }
 
-export interface ChatConfigureResult {
-  readonly configured: boolean;
-  readonly model: string;
-  readonly host?: string;
-}
+export type ChatConfigureResult = ChatInfo;
 
 /** Um modelo oferecido pelo provedor (`GET /models`). */
 export interface ChatModel {
@@ -88,14 +90,24 @@ export interface ChatModel {
   readonly ownedBy?: string;
 }
 
+/**
+ * Pedido de catálogo. Três formas:
+ * - `baseUrl` (+ `apiKey` opcional): lista aquela base; sem `apiKey` usa a chave do bridge SE ela é dessa mesma base;
+ * - só `apiKey`: o bridge detecta o provedor entre os conhecidos e lista os modelos que a chave libera;
+ * - nada: usa a chave que o bridge já tem (ambiente) na base dela.
+ */
 export interface ChatModelsRequest {
-  readonly baseUrl: string;
+  readonly baseUrl?: string;
   /** Opcional: Ollama/LM Studio não exigem. */
   readonly apiKey?: string;
 }
 
 export interface ChatModelsResult {
   readonly models: readonly ChatModel[];
+  /** Base listada/detectada; o painel a usa em `chat.configure` (sem reenviar a chave). */
+  readonly baseUrl?: string;
+  /** Nome do provedor detectado, quando conhecido. */
+  readonly provider?: string;
 }
 
 export type ChatEvent =

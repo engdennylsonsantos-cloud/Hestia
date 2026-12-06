@@ -27,12 +27,12 @@ function redigir(texto: string, chave: string): string {
   return limpo.length > MAX_ERROR_DETAIL ? `${limpo.slice(0, MAX_ERROR_DETAIL)}…` : limpo;
 }
 
-/** Valida o envelope de `chat.models`: base http(s) sem credenciais e chave opcional (até 4096). */
+/** Valida o envelope de `chat.models`: base http(s) sem credenciais (opcional) e chave opcional (até 4096). */
 export function parseChatModelsRequest(valor: unknown): ChatModelsRequest {
   if (!isRecord(valor)) throw new ActionError('invalid_params', '"params" de chat.models deve ser objeto');
-  const { base: baseUrl } = baseDoPainel(valor.baseUrl);
+  const baseUrl = valor.baseUrl === undefined ? undefined : baseDoPainel(valor.baseUrl).base;
   const apiKey = valor.apiKey === undefined ? undefined : chaveDoPainel(valor.apiKey);
-  return { baseUrl, ...(apiKey === undefined ? {} : { apiKey }) };
+  return { ...(baseUrl === undefined ? {} : { baseUrl }), ...(apiKey === undefined ? {} : { apiKey }) };
 }
 
 /** `GET {base}/models` com join tolerante a barra final (a base já vem normalizada). */
@@ -88,7 +88,7 @@ function normalizarModelos(json: unknown): ChatModel[] {
  * `apiKey` valem só para esta chamada (o painel pode listar antes de salvar a configuração).
  */
 export async function listarModelos(
-  request: ChatModelsRequest,
+  request: ChatModelsRequest & { readonly baseUrl: string },
   fetchImpl: typeof globalThis.fetch,
 ): Promise<ChatModelsResult> {
   const { base } = baseDoPainel(request.baseUrl);

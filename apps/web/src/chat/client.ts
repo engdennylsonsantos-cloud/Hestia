@@ -20,7 +20,7 @@ import { normalizarModelos } from './modelos.ts';
 
 /** O mínimo do `AgentClient` que o chat usa (um dublê nos testes basta). */
 export interface ChatAgent {
-  request(method: string, params?: Readonly<Record<string, unknown>>): Promise<unknown>;
+  request(method: string, params?: Readonly<Record<string, unknown>>, timeoutMs?: number): Promise<unknown>;
   subscribe(listener: (event: string, data: unknown) => void): () => void;
 }
 
@@ -28,7 +28,10 @@ export interface ChatTransport {
   info(): Promise<ChatInfo>;
   /** Configura o provedor no bridge (a chave, se houver, vai uma vez e não é guardada pelo app). */
   configure(request: ChatConfigureRequest): Promise<ChatConfigureResult>;
-  /** Lista os modelos do provedor; a chave, se houver, vale só para esta chamada. */
+  /**
+   * Lista os modelos. Com `baseUrl`, aquela base (sem `apiKey` o bridge usa a chave salva, se for da mesma base); só
+   * com `apiKey`, o bridge detecta o provedor; sem nada, usa a chave salva na base dela. A chave não volta.
+   */
   models(request: ChatModelsRequest): Promise<ChatModelsResult>;
   send(request: ChatSendRequest): Promise<{ threadId: string }>;
   cancel(threadId: string): Promise<void>;
@@ -75,8 +78,14 @@ function lerProvedor(v: unknown, metodo: string): ChatConfigureResult {
     configured: v.configured,
     model: v.model.slice(0, 120),
     ...(typeof v.host === 'string' ? { host: v.host.slice(0, 200) } : {}),
+    ...(typeof v.baseUrl === 'string' ? { baseUrl: v.baseUrl.slice(0, 500) } : {}),
+    ...(typeof v.keyOnBridge === 'boolean' ? { keyOnBridge: v.keyOnBridge } : {}),
+    ...(typeof v.provider === 'string' ? { provider: v.provider.slice(0, 80) } : {}),
   };
 }
+
+/** Detectar o provedor testa vários hosts em sequência: o `chat.models` ganha mais tempo que o RPC comum. */
+const TEMPO_MODELOS_MS = 60_000;
 
 export function createChatTransport(agent: ChatAgent): ChatTransport {
   return {
@@ -97,12 +106,16 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
       );
     },
     async models(request) {
-      const baseUrl = request.baseUrl.trim();
-      if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) {
+      const baseUrl = request.baseUrl?.trim();
+      if (baseUrl !== undefined && baseUrl !== '' && (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500)) {
         throw new Error('Informe a URL base do provedor (http:// ou https://) para buscar os modelos.');
       }
       const apiKey = request.apiKey?.trim();
-      const resposta = await agent.request('chat.models', { baseUrl, ...(apiKey ? { apiKey } : {}) });
+      const resposta = await agent.request(
+        'chat.models',
+        { ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}) },
+        TEMPO_MODELOS_MS,
+      );
       if (!isRecord(resposta) || !Array.isArray(resposta.models)) {
         throw new Error('O bridge respondeu "chat.models" num formato inesperado.');
       }
@@ -110,7 +123,11 @@ export function createChatTransport(agent: ChatAgent): ChatTransport {
       if (models.length === 0 && resposta.models.length > 0) {
         throw new Error('O bridge respondeu "chat.models" sem nenhum modelo válido.');
       }
-      return { models };
+      return {
+        models,
+        ...(typeof resposta.baseUrl === 'string' ? { baseUrl: resposta.baseUrl.slice(0, 500) } : {}),
+        ...(typeof resposta.provider === 'string' ? { provider: resposta.provider.slice(0, 80) } : {}),
+      };
     },
     async send(request) {
       const threadId = request.threadId.trim();

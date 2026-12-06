@@ -6,8 +6,7 @@ import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
 import { criarAutoConexao } from '../../chat/autoConnect.ts';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
-import { PROVEDORES, presetDe, presetParaBaseUrl, type ProvedorId } from '../../chat/presets.ts';
-import { CampoModelo } from '../../chat/CampoModelo.tsx';
+import { ChatConfigForm } from './ChatConfigForm.tsx';
 import { formatarData } from '../../chat/exportar.ts';
 import { ChatConnect } from './ChatConnect.tsx';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
@@ -79,14 +78,6 @@ function idDoProjeto(): string {
   return editor.pastaNaBiblioteca ?? uid ?? `projeto:${projeto?.name ?? 'sem-titulo'}`;
 }
 
-/** Campos do wizard: retomam base/model lembrados ou começam no primeiro preset. */
-function provedorInicial(): { id: ProvedorId; baseUrl: string; model: string } {
-  const { configBaseUrl, configModel } = useChat.getState();
-  if (configBaseUrl) return { id: presetParaBaseUrl(configBaseUrl), baseUrl: configBaseUrl, model: configModel };
-  const primeiro = presetDe('openai');
-  return { id: primeiro.id, baseUrl: primeiro.baseUrl, model: primeiro.model };
-}
-
 /** Auto-conexão só uma vez por carregamento, inclusive com o duplo mount do StrictMode em DEV. */
 let autoConexaoTentada = false;
 
@@ -99,8 +90,6 @@ export function ChatPanel(): ReactElement {
   const infoError = useChat((s) => s.infoError);
   const infoLoading = useChat((s) => s.infoLoading);
   const configOpen = useChat((s) => s.configOpen);
-  const saving = useChat((s) => s.saving);
-  const configError = useChat((s) => s.configError);
   const client = useAgentUi((s) => s.client);
   const [aberto, setAberto] = useState(false);
   const [porta, setPorta] = useState(String(AGENT_DEFAULT_PORT));
@@ -108,10 +97,6 @@ export function ChatPanel(): ReactElement {
   const [erroConexao, setErroConexao] = useState<string | null>(null);
   const [texto, setTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
-  const [provedor, setProvedor] = useState<ProvedorId>(() => provedorInicial().id);
-  const [baseUrl, setBaseUrl] = useState(() => provedorInicial().baseUrl);
-  const [modelo, setModelo] = useState(() => provedorInicial().model);
-  const [chave, setChave] = useState('');
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
   const portaRef = useRef<HTMLInputElement | null>(null);
@@ -191,22 +176,6 @@ export function ChatPanel(): ReactElement {
   const abrirPainel = (): void => {
     setAberto(true);
     if (useChat.getState().info?.configured === false) useChat.getState().openConfig();
-  };
-
-  const escolherProvedor = (id: string): void => {
-    const preset = presetDe(id);
-    setProvedor(preset.id);
-    useChat.getState().limparModelos();
-    if (!preset.baseUrl) return; // Custom: mantém o que já foi digitado.
-    setBaseUrl(preset.baseUrl);
-    setModelo(preset.model);
-  };
-
-  const salvarProvedor = (): void => {
-    const req = { baseUrl, model: modelo, ...(chave.trim() ? { apiKey: chave.trim() } : {}) };
-    void useChat.getState().configurar(req).then((ok) => {
-      if (ok) setChave(''); // Salvou: a chave sai da tela e não fica em lugar nenhum do app.
-    });
   };
 
   const enviar = (): void => {
@@ -307,65 +276,7 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
-      {conectado && configOpen && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            salvarProvedor();
-          }}
-          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderBottom: '1px solid var(--line, #e4e4e4)' }}
-        >
-          <div style={legenda}>Provedor OpenAI-compatible do bridge. A chave vai uma vez ao processo local, nunca ao app.</div>
-          <select aria-label="Provedor do modelo" value={provedor} onChange={(e) => escolherProvedor(e.target.value)} style={campo}>
-            {PROVEDORES.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="URL base do provedor"
-            value={baseUrl}
-            onChange={(e) => {
-              setBaseUrl(e.target.value);
-              useChat.getState().limparModelos();
-            }}
-            placeholder="https://api.openai.com/v1"
-            style={campo}
-          />
-          <CampoModelo provedor={provedor} baseUrl={baseUrl} chave={chave} modelo={modelo} onModelo={setModelo} />
-          <div style={legenda}>
-            <strong>2) Chave da IA:</strong> é a chave do provedor (OpenAI/OpenRouter/etc.). Fica só no bridge — não é o
-            token de conexão local.
-          </div>
-          <input
-            aria-label="Chave da IA (provedor)"
-            type="password"
-            autoComplete="off"
-            value={chave}
-            onChange={(e) => setChave(e.target.value)}
-            placeholder={presetDe(provedor).local ? 'vazio neste provedor local' : 'cole a chave aqui'}
-            style={campo}
-          />
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button type="submit" style={botao} disabled={saving}>
-              {saving ? 'Salvando…' : 'Salvar'}
-            </button>
-            <button
-              type="button"
-              style={{ ...botao, border: 'none', background: 'transparent', textDecoration: 'underline', padding: '4px 2px' }}
-              onClick={() => {
-                setChave('');
-                useChat.getState().closeConfig();
-              }}
-            >
-              configurar depois
-            </button>
-          </div>
-          {configError ? <div role="alert" style={falha}>{configError}</div> : null}
-          <div style={legenda}>Só a URL base e o modelo ficam lembrados; a chave não é guardada no app.</div>
-        </form>
-      )}
+      {conectado && configOpen && <ChatConfigForm />}
 
       {conectado && !configOpen && info && !info.configured && (
         <div role="status" style={{ ...aviso, margin: '0 10px 6px' }}>

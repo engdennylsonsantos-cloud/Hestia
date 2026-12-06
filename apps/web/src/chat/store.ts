@@ -49,6 +49,8 @@ export interface ChatState {
   readonly erroModelos: string | null;
   /** Base da última busca: trocar de provedor/URL invalida a lista. */
   readonly modelosBaseUrl: string | null;
+  /** Provedor detectado/conhecido da última busca (só o nome; vem do bridge). */
+  readonly modelosProvedor: string | null;
   /** Anexa (ou remove) o transporte do bridge; assina o `chat.event` enquanto durar. */
   setTransport(transport: ChatTransport | null): void;
   openConfig(): void;
@@ -191,6 +193,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       buscandoModelos: false,
       erroModelos: null,
       modelosBaseUrl: null,
+      modelosProvedor: null,
       setTransport: anexar,
       openConfig() {
         set({ configOpen: true, configError: null });
@@ -229,7 +232,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       },
       async buscarModelos(request) {
         const atual = transporte;
-        const baseUrl = request.baseUrl.trim();
+        const baseUrl = request.baseUrl?.trim() ?? '';
         if (!atual) {
           set({ buscandoModelos: false, erroModelos: 'Conecte o bridge em loopback para buscar os modelos.' });
           return;
@@ -240,27 +243,30 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           buscandoModelos: true,
           erroModelos: null,
           // Base nova é catálogo novo: não mostra a lista do provedor anterior (nem durante a busca).
-          modelos: baseUrl === get().modelosBaseUrl ? get().modelos : [],
-          modelosBaseUrl: baseUrl,
+          modelos: baseUrl !== '' && baseUrl === get().modelosBaseUrl ? get().modelos : [],
+          modelosBaseUrl: baseUrl || null,
+          modelosProvedor: null,
         });
         try {
-          const resultado = await atual.models({ baseUrl, ...(apiKey ? { apiKey } : {}) });
+          const resultado = await atual.models({ ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}) });
           if (minha !== geracaoModelos || transporte !== atual) return;
           set({
             modelos: normalizarModelos(resultado.models),
             buscandoModelos: false,
             erroModelos: null,
-            modelosBaseUrl: baseUrl,
+            // Base detectada pelo bridge (ou a pedida): é a que o `chat.configure` seguinte usa, sem reenviar a chave.
+            modelosBaseUrl: resultado.baseUrl ?? (baseUrl || null),
+            modelosProvedor: resultado.provider ?? null,
           });
         } catch (erro) {
           if (minha !== geracaoModelos || transporte !== atual) return;
           // Sem lista, o campo de modelo continua aceitando o nome digitado (fallback manual).
-          set({ modelos: [], buscandoModelos: false, erroModelos: mensagemDe(erro), modelosBaseUrl: baseUrl });
+          set({ modelos: [], buscandoModelos: false, erroModelos: mensagemDe(erro), modelosBaseUrl: baseUrl || null });
         }
       },
       limparModelos() {
         geracaoModelos += 1;
-        set({ modelos: [], buscandoModelos: false, erroModelos: null, modelosBaseUrl: null });
+        set({ modelos: [], buscandoModelos: false, erroModelos: null, modelosBaseUrl: null, modelosProvedor: null });
       },
       async load(projectId) {
         const atual = get();

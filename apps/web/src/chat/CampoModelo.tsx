@@ -33,10 +33,12 @@ export interface CampoModeloProps {
   readonly baseUrl: string;
   readonly chave: string;
   readonly modelo: string;
+  /** O bridge já tem uma chave salva: ele a usa se a base for a mesma, então o campo pode ficar vazio. */
+  readonly chaveNoBridge?: boolean;
   readonly onModelo: (valor: string) => void;
 }
 
-export function CampoModelo({ provedor, baseUrl, chave, modelo, onModelo }: CampoModeloProps): ReactElement {
+export function CampoModelo({ provedor, baseUrl, chave, modelo, chaveNoBridge = false, onModelo }: CampoModeloProps): ReactElement {
   const modelos = useChat((s) => s.modelos);
   const buscando = useChat((s) => s.buscandoModelos);
   const erroStore = useChat((s) => s.erroModelos);
@@ -54,7 +56,7 @@ export function CampoModelo({ provedor, baseUrl, chave, modelo, onModelo }: Camp
       setErroLocal('Informe a URL base do provedor antes de buscar os modelos.');
       return;
     }
-    if (exigeChave(provedor) && !chave.trim()) {
+    if (exigeChave(provedor) && !chave.trim() && !chaveNoBridge) {
       setErroLocal(`Informe a chave do ${presetDe(provedor).label} para buscar os modelos (ela fica só no bridge).`);
       return;
     }

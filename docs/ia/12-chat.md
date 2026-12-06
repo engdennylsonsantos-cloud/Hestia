@@ -83,8 +83,8 @@ npx vite-node tools/hestia-mcp/src/main.ts
 | Método | Envia | Recebe |
 |---|---|---|
 | `chat.info` | `{}` | `{ configured, model, host? }` |
-| `chat.models` | `{ baseUrl, apiKey? }` | `{ models: [{ id, ownedBy? }] }` (`invalid_params`/`internal` se a base, a chave ou a resposta forem inválidas) |
-| `chat.configure` | `{ baseUrl, model, apiKey? }` | `{ configured, model, host? }` (`invalid_params` se a URL/modelo/chave forem inválidos) |
+| `chat.models` | `{ baseUrl?, apiKey? }` | `{ models: [{ id, ownedBy? }], baseUrl?, provider? }` (`invalid_params`/`internal` se a base, a chave ou a resposta forem inválidas). Só `apiKey`: o bridge detecta o provedor (OpenCode Go/Zen, OpenRouter via `GET /key`, OpenAI, DeepSeek, Groq, Mistral, Gemini), um por vez em HTTPS, e devolve base + nome; sem nada: usa a chave que o bridge já tem (ambiente), só na base dela |
+| `chat.configure` | `{ baseUrl, model, apiKey? }` | `{ configured, model, host?, baseUrl?, keyOnBridge?, provider? }` (`invalid_params` se a URL/modelo/chave forem inválidos) |
 | `chat.send` | `{ threadId, projectId, messages }` | `{ threadId }` (a resposta vem por evento) |
 | `chat.cancel` | `{ threadId }` | `{ threadId, cancelled: true }` |
 
@@ -139,3 +139,17 @@ Eventos servidor→app:
   app **não a persiste** (nem `localStorage`, nem IndexedDB, nem projeto, nem histórico). `chat.info` nunca a devolve.
 - O que sai da máquina é o histórico enviado ao provedor escolhido por você.
 - O WS é loopback com pareamento 1.1; o token prova identidade, não cifra o canal.
+
+
+## Chave presa à base e escolha do modelo só com a chave
+
+- A chave (ambiente ou painel) vale **somente para a base em que foi informada** e só segue por HTTPS (ou loopback).
+  `chat.configure` com outra base e sem `apiKey` descarta a chave anterior; ela nunca vai ao novo host.
+- Painel: se `chat.info` traz `keyOnBridge: true`, a lista de modelos aparece direto, sem digitar chave. Sem chave
+  salva, o painel só pede a **chave**; o bridge detecta o provedor e lista os modelos que ela libera; a chave detectada
+  fica presa à base detectada até o `chat.configure` seguinte (que a efetiva sem reenviá-la). "Avançado: endereço
+  personalizado" mantém o formulário completo. As respostas ao app trazem só ids, base e nome do provedor.
+- Detectar por tentativa envia a chave aos hosts conhecidos, um por vez, parando no primeiro que a aceita; chaves com
+  prefixo característico (`sk-or-`, `gsk_`, `AIza`) tentam o provedor provável primeiro.
+- Permissões do RPC bridge→app (`apps/web/src/session/bridgeGuard.ts`): só métodos do contrato do agente, só em sessões
+  abertas pelo próprio bridge, sem `pluginId` forjado; as sessões fecham quando a conexão cai.

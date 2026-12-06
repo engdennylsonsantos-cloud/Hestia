@@ -23,8 +23,10 @@ import {
   type ChatModelsResult,
   type ChatSendRequest,
 } from '../../../packages/action-api/src/chat.ts';
-import { chaveParaEnvio, configDoPedido, lerConfig, type ChatConfig } from './chatConfig.ts';
+import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig } from './chatConfig.ts';
+import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
 import { listarModelos } from './chatModels.ts';
+import { ActionError } from '../../../packages/action-api/src/types.ts';
 import {
   CHAT_TOOLS,
   CHAT_SYSTEM_PROMPT,
@@ -95,6 +97,8 @@ export class ChatService {
   private readonly sessao = randomBytes(16).toString('hex');
   /** Configuração aplicada pelo painel; sobrepõe o ambiente e vive só na memória do bridge. */
   private configurada: ChatConfig | undefined;
+  /** Chave achada por `chat.models` (detecção), presa à base detectada, até o `chat.configure` que a efetiva. */
+  private candidata: { readonly key: string; readonly base: string } | undefined;
 
   constructor(options: ChatServiceOptions = {}) {
     this.env = options.env ?? process.env;
@@ -109,35 +113,65 @@ export class ChatService {
 
   info(): ChatInfo {
     const config = this.configEfetiva();
+    const provedor = provedorDaBase(config.base);
     return {
       configured: this.configurada ? Boolean(config.model) : Boolean(config.key && config.model),
       model: config.model,
       ...(config.host === undefined ? {} : { host: config.host }),
+      baseUrl: config.base,
+      keyOnBridge: chaveParaEnvio(config) !== '',
+      ...(provedor ? { provider: provedor.label } : {}),
     };
   }
 
   /**
-   * Lista os modelos do provedor informado (`GET {base}/models`) para o painel montar um seletor. Não toca na
-   * configuração atual nem nas streams: `baseUrl`/`apiKey` valem só para esta chamada e a chave não volta ao app.
+   * Lista os modelos para o painel montar um seletor. Não toca na configuração atual nem nas streams.
+   * - com `baseUrl`: lista essa base; sem `apiKey` usa a chave do bridge SÓ se ela é dessa mesma base;
+   * - só `apiKey`: detecta o provedor entre os conhecidos (a chave fica guardada como candidata para o
+   *   `chat.configure` seguinte, presa à base detectada);
+   * - sem nada: usa a chave que o bridge já tem, na base dela.
+   * A chave nunca volta ao app: a resposta tem só ids, a base e o nome do provedor.
    */
-  listModels(request: ChatModelsRequest): Promise<ChatModelsResult> {
-    return listarModelos(request, this.fetchImpl);
+  async listModels(request: ChatModelsRequest): Promise<ChatModelsResult> {
+    const atual = this.configEfetiva();
+    if (request.baseUrl !== undefined) {
+      const salva = mesmaBase(atual.keyBase, request.baseUrl) ? chaveParaEnvio(atual, request.baseUrl) : '';
+      const resultado = await listarModelos(
+        { baseUrl: request.baseUrl, apiKey: request.apiKey ?? salva },
+        this.fetchImpl,
+      );
+      return resultado;
+    }
+    if (request.apiKey !== undefined && request.apiKey.trim() !== '') {
+      const achado = await detectarProvedor(request.apiKey, this.fetchImpl);
+      this.candidata = { key: request.apiKey, base: achado.baseUrl };
+      return { models: achado.models, baseUrl: achado.baseUrl, provider: achado.provider };
+    }
+    const salva = chaveParaEnvio(atual);
+    if (!salva) {
+      throw new ActionError('invalid_params', 'informe a chave da IA (o bridge ainda não tem uma salva)');
+    }
+    const resultado = await listarModelos({ baseUrl: atual.base, apiKey: salva }, this.fetchImpl);
+    const nome = provedorDaBase(atual.base)?.label;
+    return { ...resultado, baseUrl: atual.base, ...(nome ? { provider: nome } : {}) };
   }
 
   /**
    * Aplica base/modelo/chave em memória (nunca em disco) e passa a valer no próximo `send`. Trocar a base ou o
-   * modelo cancela as streams em andamento; a chave nunca aparece no resultado. `apiKey` ausente mantém a atual.
+   * modelo cancela as streams em andamento. A chave só segue para a base em que foi informada: `apiKey` ausente
+   * mantém a atual apenas se a base é a mesma, ou usa a chave detectada por `chat.models` para essa base.
    */
   configure(request: ChatConfigureRequest): ChatConfigureResult {
     const atual = this.configEfetiva();
-    const config = configDoPedido(request, atual);
+    let pedido = request;
+    if (request.apiKey === undefined && this.candidata && mesmaBase(this.candidata.base, request.baseUrl)) {
+      pedido = { ...request, apiKey: this.candidata.key };
+    }
+    this.candidata = undefined;
+    const config = configDoPedido(pedido, atual);
     if (config.base !== atual.base || config.model !== atual.model) this.abortarStreams();
     this.configurada = config;
-    return {
-      configured: Boolean(config.model),
-      model: config.model,
-      ...(config.host === undefined ? {} : { host: config.host }),
-    };
+    return this.info();
   }
 
   cancel(threadId: string): void {

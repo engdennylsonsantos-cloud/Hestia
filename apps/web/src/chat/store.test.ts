@@ -359,6 +359,27 @@ suite('lista de modelos', () => {
     expect(loja.getState().buscandoModelos).toBe(false);
   });
 
+  it('só com a chave: guarda a base e o provedor detectados para o configure seguinte', async () => {
+    const transporte = new TransporteFalso();
+    transporte.modelosValue = { models: [{ id: 'm1' }], baseUrl: 'https://api.deepseek.com/v1', provider: 'DeepSeek' };
+    const loja = lojaDeTeste(transporte);
+    await loja.getState().buscarModelos({ apiKey: 'sk-x' });
+    expect(transporte.buscas).toEqual([{ apiKey: 'sk-x' }]);
+    expect(loja.getState().modelosBaseUrl).toBe('https://api.deepseek.com/v1');
+    expect(loja.getState().modelosProvedor).toBe('DeepSeek');
+    await loja.getState().configurar({ baseUrl: 'https://api.deepseek.com/v1', model: 'm1' });
+    expect(transporte.configuracoes).toEqual([{ baseUrl: 'https://api.deepseek.com/v1', model: 'm1' }]);
+  });
+
+  it('chave salva no bridge: busca sem nada e a lista aparece direto', async () => {
+    const transporte = new TransporteFalso();
+    transporte.modelosValue = { models: [{ id: 'b' }, { id: 'a' }], baseUrl: 'https://openrouter.ai/api/v1', provider: 'OpenRouter' };
+    const loja = lojaDeTeste(transporte);
+    await loja.getState().buscarModelos({});
+    expect(transporte.buscas).toEqual([{}]);
+    expect(loja.getState().modelos.map((m) => m.id)).toEqual(['a', 'b']);
+  });
+
   it('falha vira erroModelos, lista vazia e o nome digitado continua valendo', async () => {
     const transporte = new TransporteFalso();
     transporte.modelosErro = new Error('chave recusada pelo provedor');

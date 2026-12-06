@@ -297,18 +297,23 @@ describe('aresta de empena e símbolo "define inclinação" (A10/A11)', () => {
 });
 
 describe('cota da cumeeira e planta de cobertura (D6)', () => {
-  it('cota absoluta da cumeeira no ponto médio, só com etiquetas ligadas', () => {
-    expect(ops([gable()]).labels.some((l) => l.text.startsWith('▲'))).toBe(false);
+  it('cota absoluta da cumeeira com alvo P&B NBR 6492 no ponto médio, só com etiquetas ligadas', () => {
+    const sem = ops([gable()]);
+    expect(sem.labels.some((l) => l.text.startsWith('+'))).toBe(false);
+    expect(sem.strokes.some((s) => s.role === 'cota-cumeeira')).toBe(false);
     const o = roofOps([gable()], projectWithRoof(true), LIGHT, false, 'medium', VIEW(100));
-    const rd = o.labels.find((l) => l.text.startsWith('▲'))!;
-    expect(rd.text).toBe('▲ +3,70');
+    const rd = o.labels.find((l) => l.text.startsWith('+'))!;
+    expect(rd.text).toBe('+3,70');
     expect(rd.at).toEqual(P(4, 3));
+    expect(o.strokes.filter((s) => s.role === 'cota-cumeeira')).toHaveLength(3);
+    expect(o.fills.filter((f) => f.simbolo === true)).toHaveLength(2);
   });
 
   it('planta de cobertura: água opaca (alpha 1) e cota da cumeeira mesmo sem etiquetas', () => {
     const o = roofOps([gable()], createEmptyProject(), LIGHT, false, 'medium', VIEW(100), { planMode: true });
     expect(o.fills.filter((f) => f.alpha !== 1)).toHaveLength(0);
-    expect(o.labels.map((l) => l.text)).toContain('▲ +3,70');
+    expect(o.labels.map((l) => l.text)).toContain('+3,70');
+    expect(o.strokes.filter((s) => s.role === 'cota-cumeeira')).toHaveLength(3);
   });
 
   it('roofPlanMode na lista: telhado opaco, paredes só como contorno fino por cima, sem traços de piso por baixo', () => {
@@ -319,7 +324,7 @@ describe('cota da cumeeira e planta de cobertura (D6)', () => {
     const p = s.project;
     const dl = buildPlanDrawList(input(p, { roofPlanMode: true }));
     expect(dl.fills.filter((f) => f.alpha < 1)).toHaveLength(0);
-    expect(dl.labels.some((l) => /^▲ \+\d,\d\d$/.test(l.text))).toBe(true);
+    expect(dl.labels.some((l) => /^\+\d,\d\d$/.test(l.text))).toBe(true);
     // paredes: contorno fino de 1 px, e nenhum contorno grosso de parede (2,2 px fechado) sobra
     expect(dl.strokes.some((st) => st.widthPx === defaultPaint('wall', 100).projPx && st.closed && st.color === LIGHT.inkSoft && st.alpha === 0.8)).toBe(true);
     expect(dl.strokes.some((st) => st.widthPx === defaultPaint('wall', 100).cutPx && st.closed)).toBe(false);
@@ -431,14 +436,21 @@ describe('anotações numa só camada, sem sobreposição', () => {
     for (let i = 0; i < caixas.length; i++) for (let j = i + 1; j < caixas.length; j++) expect(caixasSobrepostas(caixas[i]!, caixas[j]!)).toBe(false);
   });
 
-  it('a cota da cumeeira sai deslocada na normal da linha', () => {
+  it('a cota da cumeeira sai deslocada na normal da linha e o alvo P&B fica centrado em rd.at', () => {
     const { p, r } = quatroAguas();
     const o = roofOps([r], p, LIGHT, false, 'medium', VIEW(100));
-    const cota = o.labels.find((l) => l.text.startsWith('▲'))!;
+    const cota = o.labels.find((l) => l.text.startsWith('+'))!;
     const rd = highestRidge(r)!;
     expect(cota.at).toEqual(rd.at);
     expect(cota.papel!.desvio!.mm).toBeGreaterThanOrEqual(3);
     expect(Math.hypot(cota.papel!.desvio!.ux ?? 0, cota.papel!.desvio!.uy ?? 1)).toBeCloseTo(1, 9);
+    const alvos = o.strokes.filter((s) => s.role === 'cota-cumeeira');
+    expect(alvos).toHaveLength(3);
+    const circulo = alvos.find((s) => s.closed)!;
+    const cx = circulo.pts.reduce((a, q) => a + q.x, 0) / circulo.pts.length;
+    const cy = circulo.pts.reduce((a, q) => a + q.y, 0) / circulo.pts.length;
+    expect(cx).toBeCloseTo(rd.at.x, 9);
+    expect(cy).toBeCloseTo(rd.at.y, 9);
   });
 
   it('o rótulo da área fica no centroide da água maior', () => {

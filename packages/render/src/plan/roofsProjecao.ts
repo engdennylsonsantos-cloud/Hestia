@@ -1,11 +1,9 @@
-import { dist, type MultiPolygon } from '@hestia/geom';
 import type { ResolvedRoof } from '@hestia/engine';
-import { isRoof, type Project } from '@hestia/model';
-import { boundaryKindsOf } from '@hestia/engine/src/roofShapes.ts';
+import type { Project } from '@hestia/model';
+import type { MultiPolygon } from '@hestia/geom';
 import type { FloorOps } from './floors.ts';
 import { corDaAresta, tomDaAgua } from './roofsAgua.ts';
 import { arcoDoTelhado } from './roofsArco.ts';
-import { gableSymbolOps } from './roofsEmpena.ts';
 import type { EspessurasDoTelhado } from './roofsTracos.ts';
 import type { PlanTheme, StrokeOp } from './types.ts';
 
@@ -35,7 +33,7 @@ export function projecaoDoTelhado(
   theme: PlanTheme,
   esp: EspessurasDoTelhado,
   sunAzimuth: number,
-  scale: number,
+  _scale: number,
   opts: { rica: boolean; coarse: boolean; prancha?: boolean },
 ): FloorOps {
   const out: FloorOps = { fills: [], strokes: [], labels: [] };
@@ -58,16 +56,6 @@ export function projecaoDoTelhado(
     // Cumeeira, espigão e desnível tracejados; o rincão com pontilhado para se distinguir.
     const dash = ln.kind === 'valley' ? TRACO_RINCAO : TRACO_PROJECAO;
     out.strokes.push({ pts: [ln.a, ln.b], closed: false, ...esp.projecao, color: aresta, alpha: ALPHA_LINHA_PROJECAO, dash });
-  }
-  // Símbolo de perfil de cada empena do contorno, como no cortado (um por aresta, não por trecho partido).
-  const model = p.elements[r.roofId];
-  if (isRoof(model)) {
-    const kinds = boundaryKindsOf(model);
-    model.boundary.forEach((a, i) => {
-      const c = model.boundary[(i + 1) % model.boundary.length]!;
-      if (kinds[i] !== 'gable' || dist(a, c) < 1e-6) return;
-      out.strokes.push(...gableSymbolOps(a, c, foot, theme, esp.empena, scale));
-    });
   }
   return out;
 }

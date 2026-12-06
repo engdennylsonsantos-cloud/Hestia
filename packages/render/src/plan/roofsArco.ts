@@ -1,5 +1,6 @@
 import { mid, norm, perp, pointInMulti, ringArea, sub, type Vec2 } from '@hestia/geom';
 import { expandRoofArcs, type ResolvedRoof, type RoofLine } from '@hestia/engine';
+import { segmentOverlaps } from '@hestia/engine/src/roofGeom.ts';
 import { edgeSlopesOf } from '@hestia/engine/src/roofShapes.ts';
 import { isRoof, type Project, type Roof } from '@hestia/model';
 import { ARC_TURN_DEG, edgeGroupsOf } from '@hestia/tools/src/roofGeom.ts';
@@ -57,6 +58,8 @@ export function arcoDoTelhado(p: Project, r: ResolvedRoof): { deArco: (ln: RoofL
   const slopes = edgeSlopesOf(model);
   const groups = edgeGroupsOf(b, slopes, model.edgeOverhangs);
   const visivel = ladosComSimbolo(model);
+  // Sem trecho curvo no telhado, toda água recebe seta e nenhuma divisa é geratriz de arco.
+  if (visivel.every(Boolean)) return padrao;
   const ccw = ringArea(b) > 0;
   // Cada lado de beiral: o ponto um pouco para dentro do contorno (acha a água que o encosta) e o trecho a que pertence.
   const eaves = b.flatMap((a, i) => {
@@ -65,16 +68,24 @@ export function arcoDoTelhado(p: Project, r: ResolvedRoof): { deArco: (ln: RoofL
     const left = perp(norm(sub(c, a)));
     const inward = ccw ? left : { x: -left.x, y: -left.y };
     const m = mid(a, c);
-    return [{ i, group: groups[i] ?? 0, probe: { x: m.x + inward.x * SIDE, y: m.y + inward.y * SIDE } }];
+    return [{ i, a, c, group: groups[i] ?? 0, probe: { x: m.x + inward.x * SIDE, y: m.y + inward.y * SIDE } }];
   });
   const planeAt = (q: Vec2): number => r.planes.findIndex((pl) => pointInMulti(q, pl.polygon));
-  // Trechos de cada água (pelos lados de beiral que ela encosta).
-  const groupsOfPlane = r.planes.map((pl) => new Set(eaves.filter((e) => pointInMulti(e.probe, pl.polygon)).map((e) => e.group)));
-  const comSinal = new Set<number>();
-  for (const e of eaves) {
-    if (!visivel[e.i]) continue;
+  const planeFor = (e: (typeof eaves)[number]): number => {
     const k = planeAt(e.probe);
-    if (k >= 0) comSinal.add(k);
+    return k >= 0 ? k : r.planes.findIndex((pl) => segmentOverlaps(e.a, e.c, pl.polygon, 2e-6).length > 0);
+  };
+  // Trechos de cada água (pelos lados de beiral que ela encosta, tolerando beirais cujo ponto médio foi cortado pela união).
+  const groupsOfPlane = r.planes.map(
+    (pl) => new Set(eaves.filter((e) => pointInMulti(e.probe, pl.polygon) || segmentOverlaps(e.a, e.c, pl.polygon, 2e-6).length > 0).map((e) => e.group)),
+  );
+  const temVisivel = new Set<number>();
+  const temOculto = new Set<number>();
+  for (const e of eaves) {
+    const k = planeFor(e);
+    if (k < 0) continue;
+    if (visivel[e.i]) temVisivel.add(k);
+    else temOculto.add(k);
   }
 
   const deArco = (ln: RoofLine): boolean => {
@@ -87,5 +98,5 @@ export function arcoDoTelhado(p: Project, r: ResolvedRoof): { deArco: (ln: RoofL
     if (![...groupsOfPlane[ia]!].some((g) => groupsOfPlane[ib]!.has(g))) return false;
     return degOf(r.planes[ia]!.up, r.planes[ib]!.up) < ARC_TURN_DEG;
   };
-  return { deArco, comSinal: (k) => comSinal.has(k) };
+  return { deArco, comSinal: (k) => temVisivel.has(k) || !temOculto.has(k) };
 }

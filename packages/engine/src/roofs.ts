@@ -148,7 +148,7 @@ function computeStepGaps(planes: ResolvedRoofPlane[]): RoofStepGap[] {
     for (let j = i + 1; j < planes.length; j++) {
       const A = planes[i]!;
       const B = planes[j]!;
-      for (const [p, q] of collinearOverlaps(A.polygon, B.polygon)) {
+      for (const [p, q] of collinearOverlaps(A.polygon, B.polygon, 2e-6)) {
         if (dist(p, q) <= 1e-6) continue;
         const m = mid(p, q);
         const l = norm(sub(q, p));

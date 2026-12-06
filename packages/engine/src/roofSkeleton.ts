@@ -185,7 +185,7 @@ export function holeGableLines(holes: Vec2[][], planes: ResolvedRoofPlane[], hol
       const b = h[(i + 1) % h.length]!;
       if (weightOf(slopes?.[i]) > 0) {
         for (const pl of planes) {
-          for (const [p, q] of segmentOverlaps(a, b, pl.polygon)) out.push({ kind: 'eave', a: p, b: q });
+          for (const [p, q] of segmentOverlaps(a, b, pl.polygon, 2e-6)) out.push({ kind: 'eave', a: p, b: q });
         }
         continue;
       }

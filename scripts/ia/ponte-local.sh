@@ -6,7 +6,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# Configuração local opcional (contém a chave da IA; fora do git). Arquivo vence o ambiente.
+# Chave da IA fora da pasta do projeto (gravada por guardar-chave-ia.sh, permissão 600).
+if [ -f "$HOME/.config/hestia-ia/ponte.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$HOME/.config/hestia-ia/ponte.env"
+  set +a
+fi
+
+# Configuração local opcional (fora do git). Arquivo vence o ambiente.
 if [ -f scripts/ia/ponte-local.env ]; then
   set -a
   # shellcheck disable=SC1091

@@ -93,10 +93,6 @@ export function resetarSecaoRender(
       { type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } },
       'rv_panel_title',
     );
-    // r13/FP-17: a remoção de ruído com IA agora vive na Saída; o ↺ da aba restaura o padrão dela.
-    if (renderOf(editor.project).quality.aiDenoise === false) {
-      editor.store.exec({ type: 'setRender', patch: { quality: { aiDenoise: true } } }, 'rv_panel_title');
-    }
     integracao.atualizarSettings();
     return;
   }

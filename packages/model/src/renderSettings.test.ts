@@ -177,9 +177,10 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(r.output.width).toBe(2560);
     expect(r.output.height).toBe(1440);
     expect(r.output.formats).toEqual(['png', 'exr']);
-    // 64 sem nível é naturalmente "Boa" (64).
-    expect(r.output.samples).toBe(64);
-    expect(r.output.level).toBe('good');
+    // O antigo padrão 64 sem nível salvo vira o novo padrão (Alta, 128).
+    expect(r.output.samples).toBe(128);
+    expect(r.output.level).toBe('high');
+    expect(r.output.level).toBe('high');
     expect(JSON.parse(JSON.stringify(p.render))).toEqual((fixture('fixtures/project.render.partial.json') as { render: unknown }).render);
   });
 
@@ -194,7 +195,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(paths.some((m) => m.includes('render.output.samples'))).toBe(true);
 
     const r = renderOf(p, HOST);
-    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 65 537 amostras → padrão (64).
+    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 65 537 amostras → padrão (128).
     expect(r.atmosphere.timeOfDay).toBe(14);
     expect(r.atmosphere.latitude).toBe(0);
     expect(r.atmosphere.longitude).toBe(0);
@@ -213,7 +214,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(codes).toContain('render-output-limit');
     // `jpg` não é formato da v1: é descartado com aviso; o `png` válido permanece.
     expect(r.output.formats).toEqual(['png']);
-    expect(r.output.samples).toBe(64);
+    expect(r.output.samples).toBe(128);
     expect(r.output.basename).toBeUndefined();
     // Conhecidos inválidos caem no default; os desconhecidos sobrevivem.
     expect((r as unknown as Record<string, unknown>).futureBlock).toEqual({ kept: true });
@@ -751,16 +752,21 @@ describe('Project.render.quality.aiDenoise — denoise IA opcional (G-ia-denoise
     return p;
   };
 
-  it('ausente ou true preserva o hash antigo; false entra no fio', () => {
+  it('0.2.8: sempre ligado — ausente, true e false (projeto antigo) dão o mesmo fio e o mesmo hash, sem aviso', () => {
     const base = renderSettingsOf(createEmptyProject(), {}, HOST);
     expect(base.quality).not.toHaveProperty('aiDenoise');
     const onSettings = renderSettingsOf(withAi(true), {}, HOST);
     expect(onSettings.quality).not.toHaveProperty('aiDenoise');
     expect(renderSettingsHash(onSettings)).toBe(renderSettingsHash(base));
 
-    const offSettings = renderSettingsOf(withAi(false), {}, HOST);
-    expect(offSettings.quality.aiDenoise).toBe(false);
-    expect(renderSettingsHash(offSettings)).not.toBe(renderSettingsHash(base));
+    const offProject = withAi(false);
+    const offSettings = renderSettingsOf(offProject, {}, HOST);
+    expect(offSettings.quality).not.toHaveProperty('aiDenoise');
+    expect(renderSettingsHash(offSettings)).toBe(renderSettingsHash(base));
+    expect(renderOf(offProject, HOST).quality).not.toHaveProperty('aiDenoise');
+    expect(renderIssues(offProject, HOST).some((i) => i.message.includes('aiDenoise'))).toBe(false);
+    // O fio da captura nunca leva a remoção de ruído desligada, e o `denoise` reservado segue false.
+    expect(offSettings.quality.denoise).toBe(false);
   });
 
   it('valor não booleano gera aviso e remove o campo inválido', () => {
@@ -872,9 +878,9 @@ describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
     expect(RENDER_MAX_OUTPUT_SAMPLES).toBe(1024);
   });
 
-  it('padrão é Boa (64)', () => {
-    expect(DEFAULT_RENDER_OUTPUT.samples).toBe(64);
-    expect(DEFAULT_RENDER_OUTPUT.level).toBe('good');
+  it('padrão é Alta (128)', () => {
+    expect(DEFAULT_RENDER_OUTPUT.samples).toBe(128);
+    expect(DEFAULT_RENDER_OUTPUT.level).toBe('high');
   });
 
   it('estimativa em Full HD e escalada pela resolução', () => {
@@ -886,10 +892,16 @@ describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
     expect(renderLevelSeconds('draft', 320, 320)).toBe(1);
   });
 
-  it('projeto antigo com 64 e sem nível já é Boa (sem migração de valor)', () => {
+  it('projeto antigo com 64 e sem nível salvo vira o novo padrão (Alta, 128)', () => {
     const o = lido({ samples: 64 });
-    expect(o.samples).toBe(64);
-    expect(o.level).toBe('good');
+    expect(o.samples).toBe(128);
+    expect(o.level).toBe('high');
+  });
+
+  it('64 com nível salvo é respeitado (Boa); sem a marca vira Alta', () => {
+    expect(lido({ samples: 64, level: 'good' })).toMatchObject({ samples: 64, level: 'good' });
+    expect(lido({ samples: 64, level: 'custom' })).toMatchObject({ samples: 64, level: 'good' });
+    expect(lido({ samples: 64, level: 'lixo' })).toMatchObject({ samples: 128, level: 'high' });
   });
 
   it('valores acima de 1024 são limitados a 1024, sem aviso', () => {
@@ -902,7 +914,7 @@ describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
 
   it('valores antigos que casam com um nível ganham o nível; o resto é Personalizado', () => {
     expect(lido({ samples: 32 }).level).toBe('draft');
-    expect(lido({ samples: 64 }).level).toBe('good');
+    expect(lido({ samples: 64, level: 'good' }).level).toBe('good');
     expect(lido({ samples: 128 }).level).toBe('high');
     expect(lido({ samples: 256 }).level).toBe('max');
     expect(lido({ samples: 200 }).level).toBe('custom');
@@ -917,9 +929,9 @@ describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
   });
 
   it('ausente = padrão; lixo = padrão com aviso; a leitura é idempotente e não grava', () => {
-    expect(lido({}).samples).toBe(64);
+    expect(lido({}).samples).toBe(128);
     const p = comOutput({ samples: 'muitas' });
-    expect(renderOf(p, HOST).output.samples).toBe(64);
+    expect(renderOf(p, HOST).output.samples).toBe(128);
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.output.samples'))).toBe(true);
     const q = comOutput({ samples: 64, level: 'custom' });
     const antes = JSON.stringify(q.render);

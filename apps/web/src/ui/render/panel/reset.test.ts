@@ -71,7 +71,7 @@ describe('M3 — reset total e de seção pedem confirmação', () => {
     expect(countChanged({ ...defaults, preview: 'high', maxFps: 30 }, defaults, chaves)).toBe(2);
   });
 
-  it('r13/FP-17: IA desligada conta na Saída, não na Qualidade', () => {
+  it('0.2.8: IA desligada (projeto antigo) não conta mais como alteração', () => {
     const base: RenderPanelRender = {
       output: { ...DEFAULT_RENDER_OUTPUT },
       quality: { ...DEFAULT_PROJECT_RENDER_QUALITY },
@@ -83,6 +83,6 @@ describe('M3 — reset total e de seção pedem confirmação', () => {
     const desligada = { ...base, quality: { ...base.quality, aiDenoise: false } };
     const contagem = panelChangedBySection(desligada, { ...DEFAULT_PANEL_SESSION });
     expect(contagem.quality).toBe(0);
-    expect(contagem.output).toBe(1);
+    expect(contagem.output).toBe(0);
   });
 });

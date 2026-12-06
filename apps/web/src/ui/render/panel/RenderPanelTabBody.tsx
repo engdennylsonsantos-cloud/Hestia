@@ -289,7 +289,6 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
             capture={render.quality.capture}
             capabilities={capabilities}
             advanced={ui.advanced}
-            aiDenoise={render.quality.aiDenoise}
             aiDenoiseInstalled={aiDenoiseInstalled}
             onOpenOptionalComponents={onOpenOptionalComponents}
             onOpenBlenderRender={onOpenBlenderRender}

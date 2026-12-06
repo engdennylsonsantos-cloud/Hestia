@@ -25,7 +25,7 @@ const markup = (output: Partial<typeof DEFAULT_RENDER_OUTPUT>, onCommit = vi.fn(
 const botao = (html: string, id: string): string => html.match(new RegExp(`<button[^>]*id="rp-quality-${id}"[^>]*>.*?</button>`))?.[0] ?? '';
 
 describe('0.2.8 — níveis da imagem final no painel Saída', () => {
-  it('mostra os 4 níveis com o tempo estimado em Full HD e "Boa" marcada por padrão', () => {
+  it('mostra os 4 níveis com o tempo estimado em Full HD e "Alta" marcada por padrão', () => {
     const html = markup({});
     expect(html).toContain('role="radiogroup"');
     expect(botao(html, 'draft')).toContain('Rascunho');
@@ -36,8 +36,8 @@ describe('0.2.8 — níveis da imagem final no painel Saída', () => {
     expect(botao(html, 'high')).toContain('≈ 40 s');
     expect(botao(html, 'max')).toContain('Máxima');
     expect(botao(html, 'max')).toContain('≈ 75 s');
-    expect(botao(html, 'good')).toContain('aria-checked="true"');
-    for (const id of ['draft', 'high', 'max']) expect(botao(html, id)).toContain('aria-checked="false"');
+    expect(botao(html, 'high')).toContain('aria-checked="true"');
+    for (const id of ['draft', 'good', 'max']) expect(botao(html, id)).toContain('aria-checked="false"');
     expect(html).not.toContain('data-testid="quality-custom"');
   });
 

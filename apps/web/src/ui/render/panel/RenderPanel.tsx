@@ -155,7 +155,7 @@ export function panelChangedBySection(
       ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1) +
       countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS),
     output:
-      countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS) + ((render.quality.aiDenoise ?? true) ? 0 : 1),
+      countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
     sun: changedInProjectSection(render, 'sun'),
     shadows: changedInProjectSection(render, 'shadows'),
     ground: changedInProjectSection(render, 'ground'),

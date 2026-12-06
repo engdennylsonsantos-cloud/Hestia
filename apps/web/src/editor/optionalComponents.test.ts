@@ -210,20 +210,19 @@ describe('UI do diálogo e do painel Render para remoção de ruído com IA', ()
     expect(installed).toContain('v2.3.3');
   });
 
-  it('OutputSection expõe o toggle de IA e a dica instalável com type="button" (r13/FP-17)', () => {
+  it('OutputSection não tem toggle de IA (sempre ligada) e expõe a dica instalável com type="button" (r13/FP-17)', () => {
     const outNotInstalled = renderToStaticMarkup(
       createElement(OutputSection, {
         output: { ...DEFAULT_RENDER_OUTPUT },
         capture: DEFAULT_PROJECT_RENDER_QUALITY.capture,
         capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
         advanced: true,
-        aiDenoise: true,
         aiDenoiseInstalled: false,
         onOpenOptionalComponents: vi.fn(),
         onCommit: vi.fn(),
       }),
     );
-    expect(outNotInstalled).toContain('id="rp-ai-denoise"');
+    expect(outNotInstalled).not.toContain('id="rp-ai-denoise"');
     expect(outNotInstalled).toContain('id="rp-output-ai-denoise-install"');
     expect(outNotInstalled).not.toMatch(/<button(?![^>]*type="button")/);
 
@@ -233,13 +232,12 @@ describe('UI do diálogo e do painel Render para remoção de ruído com IA', ()
         capture: DEFAULT_PROJECT_RENDER_QUALITY.capture,
         capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
         advanced: false,
-        aiDenoise: true,
         aiDenoiseInstalled: true,
         onOpenOptionalComponents: vi.fn(),
         onCommit: vi.fn(),
       }),
     );
-    expect(outInstalled).toContain('id="rp-ai-denoise"');
+    expect(outInstalled).not.toContain('id="rp-ai-denoise"');
     expect(outInstalled).not.toContain('id="rp-output-ai-denoise-install"');
   });
 

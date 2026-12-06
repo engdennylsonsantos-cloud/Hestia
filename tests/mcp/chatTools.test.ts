@@ -271,6 +271,10 @@ describe('prompt de modelagem', () => {
     expect(CHAT_SYSTEM_PROMPT).toMatch(/abertura\.criar \{hostId/);
   });
 
+  it('manda prender o topo das paredes ao telhado', () => {
+    expect(CHAT_SYSTEM_PROMPT).toMatch(/attachTopToRoof:true/);
+  });
+
   it('não limita a uma consulta só (alterar o que existe exige ler antes)', () => {
     expect(CHAT_SYSTEM_PROMPT).not.toMatch(/UMA consulta/);
     expect(CHAT_SYSTEM_PROMPT).toMatch(/elementos\.listar/);

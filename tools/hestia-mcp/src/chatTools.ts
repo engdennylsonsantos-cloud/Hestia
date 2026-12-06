@@ -86,7 +86,7 @@ export const CHAT_SYSTEM_PROMPT =
   'ligados por um corredor de ~1,1 m) e respeite áreas mínimas: sala ≥ 12 m², cozinha ≥ 7 m², quarto ≥ 9 m² (lado ≥ ' +
   '2,8 m), banheiro ≥ 3,5 m² (lado ≥ 1,5 m); sem cômodos em lasca e sem repartir uma faixa em partes desiguais ' +
   'demais. Divisórias internas em wt_alv9, externas em wt_alv14. ' +
-  'ETAPAS para uma casa/sala (6 rodadas): ' +
+  'ETAPAS para uma casa/sala (6 a 7 rodadas): ' +
   '(1) TODAS as parede.criar juntas {a:{x,y}, b:{x,y}, levelId, typeId, height}: 4 externas + divisórias; ' +
   '(2) juntas: ambiente.criar {levelId, nome, contorno:[{x,y}...]} um por cômodo (contorno aproximado DENTRO do cômodo; ' +
   'devolve o id), laje.criar {levelId, modo:"perimetro"} e, se pedido, cobertura.criar {levelId, modo:"perimetro", ' +
@@ -95,7 +95,9 @@ export const CHAT_SYSTEM_PROMPT =
   'piso fica SOBRE a laje; sem laje use o tipo ft_ceram sem sobreLaje), forro.criar {levelId, modo:"ambiente", ' +
   'ambienteId} idem, e as aberturas ' +
   'abertura.criar {hostId (id da parede), typeId, offset (m desde o ponto a da parede)}; ' +
-  '(4) cotas.automaticas {levelId}; (5) confira com hestia_query projeto.resumo e responda. ' +
+  '(4) com telhado: parede.editar {id, patch:{attachTopToRoof:true}} em TODAS as paredes do nível, juntas (o topo ' +
+  'acompanha o telhado; sem isso as paredes atravessam o telhado e o modelo avisa); ' +
+  '(5) cotas.automaticas {levelId}; (6) confira com hestia_query projeto.resumo e responda. ' +
   'REGRA: NUNCA use o eixo das paredes como contorno de piso, laje ou telhado: laje e telhado seguem a face EXTERNA ' +
   '(modo:"perimetro"), piso e forro de cada cômodo seguem a face INTERNA (modo:"ambiente" com ambienteId). Só use ' +
   '"contorno" literal sem paredes. Aberturas: porta entre cômodos que se comunicam e na fachada, janelas nas paredes ' +

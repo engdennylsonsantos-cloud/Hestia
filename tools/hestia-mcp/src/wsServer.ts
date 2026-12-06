@@ -22,8 +22,8 @@ export type { RpcHandler };
 
 /** Payload JSON máximo de uma mensagem (o app usa 256 KiB; o teto do quadro é 1 MiB). */
 export const WS_MESSAGE_LIMIT = 4 * 1024 * 1024;
-const DEFAULT_PAIRING_TIMEOUT_MS = 5_000;
-const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+const DEFAULT_PAIRING_TIMEOUT_MS = 15_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const RPC = '1.2' as const;
 export interface WsServerOptions extends GateOptions {
   /** Tempo para o app provar o token depois do desafio. */

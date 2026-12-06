@@ -5,6 +5,7 @@ import {
   embutirNaCortina,
   footingTypeMap,
   type DimensionStyle,
+  type LineStyle,
   type OpeningType,
   type Project,
   type TagFamily,
@@ -116,4 +117,9 @@ export function dimensionOptions(familias: ReadonlyArray<{ id: string; name: str
 /** Famílias de etiqueta: a lista do seletor, todas no grupo da categoria `family`. */
 export function tagOptions(familias: readonly TagFamily[], family: string): TypeOption[] {
   return familias.map((f) => ({ id: f.id, name: f.name, code: '', family, subject: { kind: 'tag', family: f } }));
+}
+
+/** Tipos de linha de detalhe: a lista do seletor, todos no grupo `family`. */
+export function lineTypeOptions(tipos: readonly LineStyle[], family: string): TypeOption[] {
+  return tipos.map((tp) => ({ id: tp.id, name: tp.name, code: '', family, subject: { kind: 'line', type: tp } }));
 }

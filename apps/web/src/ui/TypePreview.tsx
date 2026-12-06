@@ -13,6 +13,7 @@ import {
   type DimensionStyle,
   type FloorType,
   type FootingType,
+  type LineStyle,
   type Material,
   type OpeningType,
   type RampType,
@@ -28,6 +29,7 @@ import { RampSectionPreview } from './dialogs/RampSectionPreview.tsx';
 import { RoofSectionPreview } from './dialogs/RoofSectionPreview.tsx';
 import { SectionPreview } from './dialogs/SectionPreview.tsx';
 import { DimensionStylePreview } from './dialogs/dimensionStylePreview.tsx';
+import { LineTypePreview } from './dialogs/LineTypePreview.tsx';
 import { TagFamilyPreview } from './dialogs/TagFamilyPreview.tsx';
 import { formatQuantity, type ResolvedUnits } from '@hestia/model';
 import { useUnits } from './useUnits.ts';
@@ -48,6 +50,7 @@ export type PreviewSubject =
   | { kind: 'railing'; type: TipoGuardaCorpo }
   /** Família de cota: a miniatura desenha a cota com o estilo da família (sem tipo nem código). */
   | { kind: 'dimension'; style: DimensionStyle }
+  | { kind: 'line'; type: LineStyle }
   /** Família de etiqueta: a miniatura desenha o contorno, o fundo e o modelo preenchido. */
   | { kind: 'tag'; family: TagFamily }
   | { kind: 'column'; type: ColumnType }
@@ -58,7 +61,7 @@ export type PreviewSubject =
 
 /** Código do tipo (P-02, PA-14…), ou null quando o tipo não tem código. */
 function codeOf(s: PreviewSubject): string | null {
-  if (s.kind === 'dimension' || s.kind === 'tag') return null;
+  if (s.kind === 'dimension' || s.kind === 'tag' || s.kind === 'line') return null;
   const c = s.type.code;
   return c ? c : null;
 }
@@ -93,12 +96,13 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
     case 'railing':
     case 'dimension':
     case 'tag':
+    case 'line':
       return null;
   }
 }
 
 /** Desenho do tipo: reaproveita os cortes das abas dos diálogos; porta e janela são elevações ilustrativas. */
-function Drawing({ subject }: { subject: PreviewSubject }): ReactElement {
+function Drawing({ subject, compact = false }: { subject: PreviewSubject; compact?: boolean }): ReactElement {
   // Id estável por instância: as definições de padrão e marcador do SVG não colidem entre prévias na mesma tela.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   switch (subject.kind) {
@@ -120,6 +124,8 @@ function Drawing({ subject }: { subject: PreviewSubject }): ReactElement {
       return <RailingThumb type={subject.type} />;
     case 'dimension':
       return <DimensionStylePreview style={subject.style} />;
+    case 'line':
+      return <LineTypePreview type={subject.type} compact={compact} />;
     case 'tag':
       return <TagFamilyPreview family={subject.family} compact />;
     case 'column':
@@ -174,7 +180,7 @@ export function TypePreview({ subject }: { subject: PreviewSubject }): ReactElem
 export function TypeThumb({ subject }: { subject: PreviewSubject }): ReactElement {
   return (
     <span className="rv-thumb" aria-hidden="true">
-      <Drawing subject={subject} />
+      <Drawing subject={subject} compact />
     </span>
   );
 }

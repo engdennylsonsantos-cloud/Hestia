@@ -11,7 +11,8 @@ export const PT_ESTILOS_LINHA = {
   ls_weight: 'Peso (1–16)',
   ls_weight_mm: '{mm} mm no papel em 1:100',
   ls_color: 'Cor',
-  ls_color_auto: 'Automática (tinta do tema)',
+  ls_color_auto: 'Do tema',
+  ls_color_custom: 'Própria',
   ls_pattern: 'Padrão',
   ls_pat_solid: 'Contínua',
   ls_pat_dashed: 'Tracejada',
@@ -32,6 +33,13 @@ export const PT_ESTILOS_LINHA = {
   ls_undo_edit: 'Editar estilo de linha',
   ls_undo_delete: 'Excluir estilo de linha',
   ls_a11y_color: 'Cor do estilo de linha',
+  ls_sec_line: 'Linha',
+  ls_sec_text: 'Texto do comprimento',
+  ls_text_inherit: 'Padrão ({value})',
+  ls_font_inherit: 'Das cotas',
+  ls_inherit: 'Do projeto',
+  ls_offset: 'Afastamento da linha',
+  ls_a11y_preview: 'Prévia do tipo de linha {name}',
 } as const;
 
 type D = Record<keyof typeof PT_ESTILOS_LINHA, string>;
@@ -47,7 +55,8 @@ export const EN_ESTILOS_LINHA: D = {
   ls_weight: 'Weight (1–16)',
   ls_weight_mm: '{mm} mm on paper at 1:100',
   ls_color: 'Color',
-  ls_color_auto: 'Automatic (theme ink)',
+  ls_color_auto: 'Theme',
+  ls_color_custom: 'Custom',
   ls_pattern: 'Pattern',
   ls_pat_solid: 'Solid',
   ls_pat_dashed: 'Dashed',
@@ -68,6 +77,13 @@ export const EN_ESTILOS_LINHA: D = {
   ls_undo_edit: 'Edit line style',
   ls_undo_delete: 'Delete line style',
   ls_a11y_color: 'Line style color',
+  ls_sec_line: 'Line',
+  ls_sec_text: 'Length text',
+  ls_text_inherit: 'Default ({value})',
+  ls_font_inherit: 'Dimension',
+  ls_inherit: 'From project',
+  ls_offset: 'Offset from line',
+  ls_a11y_preview: 'Preview of line type {name}',
 };
 
 export const ES_ESTILOS_LINHA: D = {
@@ -81,7 +97,8 @@ export const ES_ESTILOS_LINHA: D = {
   ls_weight: 'Grosor (1–16)',
   ls_weight_mm: '{mm} mm en papel a 1:100',
   ls_color: 'Color',
-  ls_color_auto: 'Automático (tinta del tema)',
+  ls_color_auto: 'Del tema',
+  ls_color_custom: 'Propio',
   ls_pattern: 'Patrón',
   ls_pat_solid: 'Continua',
   ls_pat_dashed: 'Trazos',
@@ -102,6 +119,13 @@ export const ES_ESTILOS_LINHA: D = {
   ls_undo_edit: 'Editar estilo de línea',
   ls_undo_delete: 'Eliminar estilo de línea',
   ls_a11y_color: 'Color del estilo de línea',
+  ls_sec_line: 'Línea',
+  ls_sec_text: 'Texto de la longitud',
+  ls_text_inherit: 'Predet. ({value})',
+  ls_font_inherit: 'De cotas',
+  ls_inherit: 'Del proyecto',
+  ls_offset: 'Separación de la línea',
+  ls_a11y_preview: 'Vista previa del tipo de línea {name}',
 };
 
 export const DE_ESTILOS_LINHA: D = {
@@ -115,7 +139,8 @@ export const DE_ESTILOS_LINHA: D = {
   ls_weight: 'Stärke (1–16)',
   ls_weight_mm: '{mm} mm auf Papier bei 1:100',
   ls_color: 'Farbe',
-  ls_color_auto: 'Automatisch (Themenfarbe)',
+  ls_color_auto: 'Vom Thema',
+  ls_color_custom: 'Eigene',
   ls_pattern: 'Muster',
   ls_pat_solid: 'Durchgehend',
   ls_pat_dashed: 'Gestrichelt',
@@ -136,6 +161,13 @@ export const DE_ESTILOS_LINHA: D = {
   ls_undo_edit: 'Linienstil bearbeiten',
   ls_undo_delete: 'Linienstil löschen',
   ls_a11y_color: 'Farbe des Linienstils',
+  ls_sec_line: 'Linie',
+  ls_sec_text: 'Längentext',
+  ls_text_inherit: 'Standard ({value})',
+  ls_font_inherit: 'Bemaßung',
+  ls_inherit: 'Vom Projekt',
+  ls_offset: 'Abstand zur Linie',
+  ls_a11y_preview: 'Vorschau des Linientyps {name}',
 };
 
 export const FR_ESTILOS_LINHA: D = {
@@ -149,7 +181,8 @@ export const FR_ESTILOS_LINHA: D = {
   ls_weight: 'Épaisseur (1–16)',
   ls_weight_mm: '{mm} mm sur papier à 1:100',
   ls_color: 'Couleur',
-  ls_color_auto: 'Automatique (encre du thème)',
+  ls_color_auto: 'Du thème',
+  ls_color_custom: 'Propre',
   ls_pattern: 'Motif',
   ls_pat_solid: 'Continue',
   ls_pat_dashed: 'Tirets',
@@ -170,6 +203,13 @@ export const FR_ESTILOS_LINHA: D = {
   ls_undo_edit: 'Modifier le style de ligne',
   ls_undo_delete: 'Supprimer le style de ligne',
   ls_a11y_color: 'Couleur du style de ligne',
+  ls_sec_line: 'Ligne',
+  ls_sec_text: 'Texte de la longueur',
+  ls_text_inherit: 'Défaut ({value})',
+  ls_font_inherit: 'Des cotes',
+  ls_inherit: 'Du projet',
+  ls_offset: 'Écart à la ligne',
+  ls_a11y_preview: 'Aperçu du type de ligne {name}',
 };
 
 export const IT_ESTILOS_LINHA: D = {
@@ -183,7 +223,8 @@ export const IT_ESTILOS_LINHA: D = {
   ls_weight: 'Spessore (1–16)',
   ls_weight_mm: '{mm} mm su carta a 1:100',
   ls_color: 'Colore',
-  ls_color_auto: 'Automatico (inchiostro del tema)',
+  ls_color_auto: 'Dal tema',
+  ls_color_custom: 'Propria',
   ls_pattern: 'Motivo',
   ls_pat_solid: 'Continua',
   ls_pat_dashed: 'Tratteggiata',
@@ -204,6 +245,13 @@ export const IT_ESTILOS_LINHA: D = {
   ls_undo_edit: 'Modifica stile di linea',
   ls_undo_delete: 'Elimina stile di linea',
   ls_a11y_color: 'Colore dello stile di linea',
+  ls_sec_line: 'Linea',
+  ls_sec_text: 'Testo della lunghezza',
+  ls_text_inherit: 'Predef. ({value})',
+  ls_font_inherit: 'Delle quote',
+  ls_inherit: 'Dal progetto',
+  ls_offset: 'Distanza dalla linea',
+  ls_a11y_preview: 'Anteprima del tipo di linea {name}',
 };
 
 export const PL_ESTILOS_LINHA: D = {
@@ -217,7 +265,8 @@ export const PL_ESTILOS_LINHA: D = {
   ls_weight: 'Grubość (1–16)',
   ls_weight_mm: '{mm} mm na papierze w 1:100',
   ls_color: 'Kolor',
-  ls_color_auto: 'Automatyczny (kolor motywu)',
+  ls_color_auto: 'Z motywu',
+  ls_color_custom: 'Własny',
   ls_pattern: 'Wzór',
   ls_pat_solid: 'Ciągła',
   ls_pat_dashed: 'Kreskowa',
@@ -238,4 +287,11 @@ export const PL_ESTILOS_LINHA: D = {
   ls_undo_edit: 'Edytuj styl linii',
   ls_undo_delete: 'Usuń styl linii',
   ls_a11y_color: 'Kolor stylu linii',
+  ls_sec_line: 'Linia',
+  ls_sec_text: 'Tekst długości',
+  ls_text_inherit: 'Domyśl. ({value})',
+  ls_font_inherit: 'Wymiarów',
+  ls_inherit: 'Z projektu',
+  ls_offset: 'Odsunięcie od linii',
+  ls_a11y_preview: 'Podgląd typu linii {name}',
 };

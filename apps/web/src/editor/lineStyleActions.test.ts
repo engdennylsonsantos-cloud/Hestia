@@ -8,7 +8,7 @@ const KEYS = [
   'ls_dlg_title', 'ls_dlg_sub', 'ls_style', 'ls_new', 'ls_duplicate', 'ls_delete', 'ls_name', 'ls_weight', 'ls_weight_mm', 'ls_color',
   'ls_color_auto', 'ls_pattern', 'ls_pat_solid', 'ls_pat_dashed', 'ls_pat_dash_dot', 'ls_pat_dotted', 'ls_pat_hidden', 'ls_show_length',
   'ls_len_inherit', 'ls_len_yes', 'ls_len_no', 'ls_usage', 'ls_reassign', 'ls_delete_reassign', 'ls_copy_suffix', 'ls_new_name',
-  'ls_field_style', 'ls_manage', 'ls_undo_edit', 'ls_undo_delete', 'ls_a11y_color',
+  'ls_field_style', 'ls_manage', 'ls_sec_line', 'ls_sec_text', 'ls_text_inherit', 'ls_font_inherit', 'ls_inherit', 'ls_offset', 'ls_a11y_preview', 'ls_color_custom', 'ls_undo_edit', 'ls_undo_delete', 'ls_a11y_color',
 ] as const;
 
 const linha = (id: string, extra: Partial<DetailLine> = {}): DetailLine => ({ id, a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, ...extra });
@@ -24,6 +24,8 @@ describe('estilos de linha: textos em todos os idiomas', () => {
       expect(t(lang, 'ls_usage', { n: '3' })).toContain('3');
       expect(t(lang, 'ls_weight_mm', { mm: '0.25' })).toContain('0.25');
       expect(t(lang, 'ls_len_inherit', { value: 'X' })).toContain('X');
+      expect(t(lang, 'ls_text_inherit', { value: '2,5' })).toContain('2,5');
+      expect(t(lang, 'ls_a11y_preview', { name: 'Eixo' })).toContain('Eixo');
     }
   });
 

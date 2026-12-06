@@ -3,7 +3,7 @@ import { LINE_STYLES_DEFAULT, ProjectStore, createEmptyProject, lineWeightMm, gr
 import { resolverRotulo } from './zoomOps.ts';
 import { noteOps } from './notes.ts';
 import { defaultPaint } from './style.ts';
-import { LINE_PATTERN_CYCLES, pedacosDoPadrao } from './lineStyleOps.ts';
+import { LINE_PATTERN_CYCLES, lengthLabelOffsetM, pedacosDoPadrao } from './lineStyleOps.ts';
 
 const LV0 = 'lv_0';
 const ZOOM = 40;
@@ -141,5 +141,52 @@ describe('linha de detalhe: rótulo de comprimento', () => {
 
   it('o estilo Medida embutido é o único com rótulo por padrão', () => {
     expect(LINE_STYLES_DEFAULT.filter((x) => x.showLength).map((x) => x.id)).toEqual(['ls_medida']);
+  });
+});
+
+describe('linha de detalhe: texto configurado pelo tipo e afastamento da caixa girada', () => {
+  const comTipo = (extra: Record<string, unknown>, b = { x: 4, y: 0 }, mutate?: (s: ProjectStore) => void) =>
+    ops(linha('a', { styleId: 'ls_u1', b }), LOOK, (s) => {
+      s.exec({ type: 'upsertLineStyle', style: { id: 'ls_u1', name: 'T', weight: 1, color: 'auto', pattern: 'solid', showLength: true, ...extra } });
+      mutate?.(s);
+    });
+
+  it('prefixo, sufixo, unidade e casas do tipo chegam ao texto; altura e fonte ao rótulo', () => {
+    const l = comTipo({ prefix: 'L=', unit: 'cm', precision: 1, textMm: 4, font: 'monospace' }).labels[0]!;
+    expect(l.text).toBe('L=400,0 cm');
+    expect(l.fontFamily).toBe('monospace');
+    expect(l.papel!.fontMm).toBe(4);
+  });
+
+  it('sem ajuste no tipo, vale a altura e a fonte do estilo de cotas do projeto', () => {
+    const l = comTipo({}, { x: 4, y: 0 }, (s) => s.exec({ type: 'setSettings', patch: { dimensionStyle: { textHeight: 3.5, font: 'serif' } } })).labels[0]!;
+    expect(l.papel!.fontMm).toBe(3.5);
+    expect(l.fontFamily).toBe('serif');
+  });
+
+  it('afastamento do tipo move o texto para longe da linha', () => {
+    const perto = comTipo({ textOffsetMm: 0 }).labels[0]!;
+    const longe = comTipo({ textOffsetMm: 5 }).labels[0]!;
+    expect(longe.at.y - perto.at.y).toBeCloseTo(5 * MM_M, 9);
+  });
+
+  it('a distância ao longo da normal respeita a caixa girada: cresce com a inclinação (0 e 90 graus iguais, 45 graus maior)', () => {
+    const spec = { textMm: 2.5, offsetMm: 0.8 };
+    const d0 = lengthLabelOffsetM(spec, 0, SCALE);
+    expect(lengthLabelOffsetM(spec, 90, SCALE)).toBeCloseTo(d0, 12);
+    expect(lengthLabelOffsetM(spec, -90, SCALE)).toBeCloseTo(d0, 12);
+    const d45 = lengthLabelOffsetM(spec, 45, SCALE);
+    expect(d45).toBeGreaterThan(d0);
+    expect(lengthLabelOffsetM(spec, -45, SCALE)).toBeCloseTo(d45, 12);
+    // meia altura da caixa (1,2 x corpo) mais o afastamento, em mm de papel na escala 1:100
+    expect(d0).toBeCloseTo((2.5 * 0.6 + 0.8) * MM_M, 9);
+  });
+
+  it('na linha a 45 graus o centro do texto fica a essa distância do meio, sobre a normal', () => {
+    const l = comTipo({}, { x: 3, y: 3 }).labels[0]!;
+    const d = Math.hypot(l.at.x - 1.5, l.at.y - 1.5);
+    expect(d).toBeCloseTo(lengthLabelOffsetM({ textMm: 2.5, offsetMm: 0.8 }, 45, SCALE), 6);
+    const horizontal = comTipo({}).labels[0]!;
+    expect(d).toBeGreaterThan(Math.hypot(horizontal.at.x - 2, horizontal.at.y));
   });
 });

@@ -344,6 +344,7 @@ const PT = {
   md_ls_missing: 'Estilo de linha inexistente.',
   md_ls_last: 'Não é possível excluir o único estilo de linha.',
   md_ls_in_use: 'O estilo está em uso: escolha outro estilo para as linhas.',
+  md_ls_text: 'Texto do comprimento inválido (altura 0–12 mm, unidade m/cm/mm, 0–3 casas, prefixo e sufixo até 12 caracteres).',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nível inexistente',
@@ -1013,6 +1014,7 @@ const EN: Record<Key, string> = {
   md_ls_missing: 'Line style does not exist.',
   md_ls_last: 'The only line style cannot be deleted.',
   md_ls_in_use: 'The style is in use: choose another style for its lines.',
+  md_ls_text: 'Invalid length text (height 0–12 mm, unit m/cm/mm, 0–3 decimals, prefix and suffix up to 12 characters).',
 
   md_level_missing: 'Level does not exist',
   md_area_plan_missing: 'Area plan does not exist',
@@ -1817,6 +1819,7 @@ const ES: Record<Key, string> = {
   md_ls_missing: 'El estilo de línea no existe.',
   md_ls_last: 'No se puede eliminar el único estilo de línea.',
   md_ls_in_use: 'El estilo está en uso: elija otro estilo para sus líneas.',
+  md_ls_text: 'Texto de longitud no válido (altura 0–12 mm, unidad m/cm/mm, 0–3 decimales, prefijo y sufijo hasta 12 caracteres).',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nivel inexistente',
@@ -2508,6 +2511,7 @@ const DE: Record<Key, string> = {
   md_ls_missing: 'Linienstil nicht vorhanden.',
   md_ls_last: 'Der einzige Linienstil kann nicht gelöscht werden.',
   md_ls_in_use: 'Der Stil wird verwendet: Wählen Sie einen anderen Stil für seine Linien.',
+  md_ls_text: 'Ungültiger Längentext (Höhe 0–12 mm, Einheit m/cm/mm, 0–3 Dezimalstellen, Präfix und Suffix bis 12 Zeichen).',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Ebene nicht vorhanden',
@@ -3199,6 +3203,7 @@ const FR: Record<Key, string> = {
   md_ls_missing: 'Style de ligne inexistant.',
   md_ls_last: 'Le seul style de ligne ne peut pas être supprimé.',
   md_ls_in_use: 'Le style est utilisé : choisissez un autre style pour ses lignes.',
+  md_ls_text: 'Texte de longueur invalide (hauteur 0–12 mm, unité m/cm/mm, 0–3 décimales, préfixe et suffixe jusqu\'à 12 caractères).',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Niveau inexistant',
@@ -3890,6 +3895,7 @@ const IT: Record<Key, string> = {
   md_ls_missing: 'Stile di linea inesistente.',
   md_ls_last: 'Non è possibile eliminare l\'unico stile di linea.',
   md_ls_in_use: 'Lo stile è in uso: scegli un altro stile per le sue linee.',
+  md_ls_text: 'Testo della lunghezza non valido (altezza 0–12 mm, unità m/cm/mm, 0–3 decimali, prefisso e suffisso fino a 12 caratteri).',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Livello inesistente',
@@ -4594,6 +4600,7 @@ const PL: Record<Key, string> = {
   md_ls_missing: 'Styl linii nie istnieje.',
   md_ls_last: 'Nie można usunąć jedynego stylu linii.',
   md_ls_in_use: 'Styl jest używany: wybierz inny styl dla jego linii.',
+  md_ls_text: 'Nieprawidłowy tekst długości (wysokość 0–12 mm, jednostka m/cm/mm, 0–3 miejsca po przecinku, prefiks i sufiks do 12 znaków).',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Poziom nie istnieje',

@@ -1,6 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
 import {
-  DIM_TEXT_MM,
   LINE_STYLE_AUTO_COLOR,
   detailLineLabelPlacement,
   detailLineLength,
@@ -8,6 +7,7 @@ import {
   detailLinePoints,
   detailLineShowsLength,
   graphicsOf,
+  lineLabelSpec,
   lineStyleFor,
   lineWeightMm,
   unitsOf,
@@ -33,8 +33,21 @@ export const LINE_PATTERN_CYCLES: Record<Exclude<LineStylePattern, 'solid'>, rea
 
 /** Teto de pedaços por linha: acima disso a linha sai contínua, para não virar milhares de operações. */
 const MAX_PEDACOS = 4000;
-/** Folga entre o rótulo de comprimento e a linha, em mm de papel. */
-export const LENGTH_LABEL_GAP_MM = 0.8;
+/** Altura da caixa do texto em relação ao corpo da fonte (entrelinha). */
+const CAIXA_ALTURA = 1.2;
+/** Folga extra a 45°, em corpo de fonte. */
+const INCLINACAO_FOLGA = 0.3;
+
+/**
+ * Distância (m) do meio da linha ao centro do texto, ao longo da normal "para cima" do texto. A caixa do texto gira com a
+ * linha: a normal é o eixo da altura da caixa, então o centro fica a meia altura mais o afastamento. Em inclinação o texto
+ * girado parece colado à linha (o olho mede a folga na vertical e as pontas da caixa avançam sobre ela): soma-se uma folga
+ * que cresce com a inclinação (zero na horizontal e na vertical, máxima a 45°), medida em corpo de fonte.
+ */
+export function lengthLabelOffsetM(spec: { textMm: number; offsetMm: number }, rotationDeg: number, scale: number): number {
+  const inclinacao = Math.abs(Math.sin((2 * rotationDeg * Math.PI) / 180));
+  return ((spec.textMm * CAIXA_ALTURA) / 2 + spec.offsetMm + spec.textMm * INCLINACAO_FOLGA * inclinacao) * (scale / 1000);
+}
 
 /** Pedaços desenhados do padrão ao longo da polilinha; `solid` (ou excesso de pedaços) devolve a polilinha inteira. */
 export function pedacosDoPadrao(pts: readonly Vec2[], pattern: LineStylePattern, mmM: number): Vec2[][] {
@@ -55,6 +68,7 @@ export function pedacosDoPadrao(pts: readonly Vec2[], pattern: LineStylePattern,
   }
   return out;
 }
+
 
 export interface DetailLineOpsInput {
   p: Project;
@@ -83,9 +97,13 @@ export function detailLineStyledOps(i: DetailLineOpsInput): { strokes: StrokeOp[
   const labels: LabelOp[] = [];
   if (detailLineShowsLength(line, style) && detailLineLength(line) > 1e-6) {
     const place = detailLineLabelPlacement(line);
-    const off = (LENGTH_LABEL_GAP_MM + DIM_TEXT_MM / 2) * mmM;
+    const spec = lineLabelSpec(p, style);
+    const text = detailLineLengthText(line, unitsOf(p), style);
+    const off = lengthLabelOffsetM(spec, place.rotation, scale);
     const at = { x: place.mid.x + place.up.x * off, y: place.mid.y + place.up.y * off };
-    labels.push({ ...noteLabel(at, detailLineLengthText(line, unitsOf(p)), DIM_TEXT_MM, scale, place.rotation), color });
+    const label: LabelOp = { ...noteLabel(at, text, spec.textMm, scale, place.rotation), color };
+    if (spec.font) label.fontFamily = spec.font;
+    labels.push(label);
   }
   return { strokes, labels };
 }

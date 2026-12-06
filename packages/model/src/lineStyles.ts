@@ -4,6 +4,7 @@ import type { DetailLine, Id, Project } from './types.ts';
 import { unitsOf, type ResolvedUnits } from './units.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { t, type Lang } from './i18n.ts';
+import { dimensionStyleOf } from './dimensionStyle.ts';
 
 /** Padrão de traço do estilo de linha; comprimentos em mm de papel (ver `LINE_PATTERN_CYCLES`). */
 export type LineStylePattern = 'solid' | 'dashed' | 'dash-dot' | 'dotted' | 'hidden';
@@ -25,7 +26,25 @@ export interface LineStyle {
   color: string;
   pattern: LineStylePattern;
   showLength?: boolean;
+  /** Texto do comprimento, configurado como o de uma cota; campo ausente = herda do estilo de cotas e das unidades do projeto. */
+  /** Altura do texto em mm de papel. */
+  textMm?: number;
+  /** Unidade do valor; ausente = a das unidades do projeto. */
+  unit?: 'm' | 'cm' | 'mm';
+  /** Casas decimais do valor; ausente = as das unidades do projeto. */
+  precision?: 0 | 1 | 2 | 3;
+  prefix?: string;
+  suffix?: string;
+  /** Afastamento entre a linha e o texto, em mm de papel (padrão `LINE_LABEL_OFFSET_MM`). */
+  textOffsetMm?: number;
+  /** Fonte do texto; ausente = a do estilo de cotas do projeto. */
+  font?: string;
 }
+
+/** Afastamento padrão entre a linha e o texto do comprimento (mm de papel). */
+export const LINE_LABEL_OFFSET_MM = 0.8;
+export const LINE_STYLE_TEXT_MAX = 12;
+export const LINE_STYLE_UNITS: readonly NonNullable<LineStyle['unit']>[] = ['m', 'cm', 'mm'];
 
 export const LINE_STYLE_FINA = 'ls_fina';
 export const LINE_STYLE_OCULTA = 'ls_oculta';
@@ -89,9 +108,26 @@ export function detailLineShowsLength(line: Pick<DetailLine, 'showLength'>, styl
   return line.showLength ?? style.showLength ?? false;
 }
 
-/** Texto do comprimento (arco = comprimento do arco) com as unidades e casas decimais do projeto. */
-export function detailLineLengthText(line: DetailLine, units: ResolvedUnits): string {
-  return formatQuantity(units, 'length', detailLineLength(line));
+/**
+ * Texto do comprimento (arco = comprimento do arco). Sem `style`, usa as unidades e casas do projeto; com ele, valem a
+ * unidade, as casas, o prefixo e o sufixo do tipo (o sufixo substitui a unidade, como na cota).
+ */
+export function detailLineLengthText(line: DetailLine, units: ResolvedUnits, style?: Pick<LineStyle, 'unit' | 'precision' | 'prefix' | 'suffix'>): string {
+  const suffix = style?.suffix ?? '';
+  const text = formatQuantity(units, 'length', detailLineLength(line), {
+    ...(style?.unit ? { unit: style.unit } : {}),
+    ...(style?.precision !== undefined ? { decimals: style.precision } : {}),
+    withUnit: !suffix,
+  });
+  return `${style?.prefix ?? ''}${text}${suffix}`;
+}
+
+export interface LineLabelSpec { textMm: number; font: string; offsetMm: number }
+
+/** Tamanho, fonte e afastamento do texto: os do tipo, ou os do estilo de cotas do projeto. */
+export function lineLabelSpec(p: Pick<Project, 'settings'>, style: Pick<LineStyle, 'textMm' | 'font' | 'textOffsetMm'>): LineLabelSpec {
+  const dim = dimensionStyleOf(p.settings);
+  return { textMm: style.textMm ?? dim.textHeight, font: style.font ?? dim.font, offsetMm: style.textOffsetMm ?? LINE_LABEL_OFFSET_MM };
 }
 
 /** Conveniência: texto do comprimento com as unidades do projeto. */
@@ -151,5 +187,10 @@ export function lineStyleIssues(s: LineStyle, lang: Lang = 'pt'): string[] {
   if (!Number.isInteger(s.weight) || s.weight < 1 || s.weight > 16) out.push(t(lang, 'md_ls_weight'));
   if (s.color !== LINE_STYLE_AUTO_COLOR && !HEX.test(s.color)) out.push(t(lang, 'md_ls_color'));
   if (!LINE_STYLE_PATTERNS.includes(s.pattern)) out.push(t(lang, 'md_ls_pattern'));
+  const num = (v: unknown, lo: number, hi: number): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > lo && v <= hi);
+  if (!num(s.textMm, 0, 12) || (s.textOffsetMm !== undefined && !(Number.isFinite(s.textOffsetMm) && s.textOffsetMm >= 0 && s.textOffsetMm <= 20))) out.push(t(lang, 'md_ls_text'));
+  if (s.unit !== undefined && !LINE_STYLE_UNITS.includes(s.unit)) out.push(t(lang, 'md_ls_text'));
+  if (s.precision !== undefined && ![0, 1, 2, 3].includes(s.precision)) out.push(t(lang, 'md_ls_text'));
+  if ((s.prefix?.length ?? 0) > LINE_STYLE_TEXT_MAX || (s.suffix?.length ?? 0) > LINE_STYLE_TEXT_MAX || (s.font?.length ?? 0) > 120) out.push(t(lang, 'md_ls_text'));
   return out;
 }

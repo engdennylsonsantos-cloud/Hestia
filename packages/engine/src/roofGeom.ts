@@ -118,7 +118,7 @@ export const planeHas = (m: MultiPolygon, p: Vec2): boolean => pointInMulti(p, m
  * Trechos de p–q que coincidem com arestas de B colineares à reta (dentro de 1e-7 e com sobreposição de comprimento),
  * em ordem de p para q. Quem decide o que o trecho significa é quem chama.
  */
-export function segmentOverlaps(p: Vec2, q: Vec2, B: MultiPolygon): Array<[Vec2, Vec2]> {
+export function segmentOverlaps(p: Vec2, q: Vec2, B: MultiPolygon, tol = EDGE_TOL): Array<[Vec2, Vec2]> {
   const out: Array<[Vec2, Vec2]> = [];
   const L = dist(p, q);
   if (L < 1e-9) return out;
@@ -127,12 +127,12 @@ export function segmentOverlaps(p: Vec2, q: Vec2, B: MultiPolygon): Array<[Vec2,
     for (const ringB of rb) {
       ringB.forEach((r, j) => {
         const s = ringB[(j + 1) % ringB.length]!;
-        if (Math.abs(cross(u, sub(r, p))) > EDGE_TOL || Math.abs(cross(u, sub(s, p))) > EDGE_TOL) return;
+        if (Math.abs(cross(u, sub(r, p))) > tol || Math.abs(cross(u, sub(s, p))) > tol) return;
         const tr = dot(sub(r, p), u);
         const ts = dot(sub(s, p), u);
         const lo = Math.max(0, Math.min(tr, ts));
         const hi = Math.min(L, Math.max(tr, ts));
-        if (hi - lo > EDGE_TOL) out.push([{ x: p.x + u.x * lo, y: p.y + u.y * lo }, { x: p.x + u.x * hi, y: p.y + u.y * hi }]);
+        if (hi - lo > tol) out.push([{ x: p.x + u.x * lo, y: p.y + u.y * lo }, { x: p.x + u.x * hi, y: p.y + u.y * hi }]);
       });
     }
   }
@@ -143,11 +143,11 @@ export function segmentOverlaps(p: Vec2, q: Vec2, B: MultiPolygon): Array<[Vec2,
  * Trechos de borda em comum entre duas áreas: segmentos colineares que se sobrepõem (mesma reta, dentro de 1e-7).
  * Cada par de arestas colineares dá um trecho; quem decide se é divisa interna é quem chama.
  */
-export function collinearOverlaps(A: MultiPolygon, B: MultiPolygon): Array<[Vec2, Vec2]> {
+export function collinearOverlaps(A: MultiPolygon, B: MultiPolygon, tol = EDGE_TOL): Array<[Vec2, Vec2]> {
   const out: Array<[Vec2, Vec2]> = [];
   for (const ra of A) {
     for (const ringA of ra) {
-      ringA.forEach((p, i) => out.push(...segmentOverlaps(p, ringA[(i + 1) % ringA.length]!, B)));
+      ringA.forEach((p, i) => out.push(...segmentOverlaps(p, ringA[(i + 1) % ringA.length]!, B, tol)));
     }
   }
   return out;

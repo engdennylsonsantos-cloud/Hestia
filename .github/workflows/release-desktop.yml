@@ -230,7 +230,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Hestia ${{ github.ref_name }}
           releaseBody: ${{ steps.notas.outputs.body }}
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
 

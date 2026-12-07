@@ -2,12 +2,13 @@
  * Miniatura de uma captura (W10c): `<img>` com Blob URL e `object-fit`, carregada só quando o
  * cartão entra na tela (IntersectionObserver) — uma grade de 500 capturas não lê 500 PNGs de uma vez.
  *
- * EXR é HDR linear e não abre em `<img>`: o cartão mostra o selo `EXR` e a galeria avisa.
+ * EXR é HDR linear e MP4 é vídeo: nenhum dos dois abre em `<img>`. O cartão mostra o selo `EXR`
+ * ou o selo ▶ de vídeo, sem decodificar o arquivo para gerar miniatura.
  */
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../../editor/i18n.ts';
-import { formatarResolucao, medidaDaCaptura, previsualizavel, type Captura } from './capturas.ts';
+import { extensaoDaCaptura, formatarResolucao, medidaDaCaptura, type Captura } from './capturas.ts';
 import type { GaleriaHost } from './host.ts';
 import { useMiniaturaCaptura } from './imagens.ts';
 
@@ -38,14 +39,20 @@ export function Miniatura({ captura, host }: MiniaturaProps): ReactElement {
     return () => observador.disconnect();
   }, [visivel]);
 
-  const exr = !previsualizavel(captura.nome);
-  const imagem = useMiniaturaCaptura(host, captura, visivel && !exr);
+  const extensao = extensaoDaCaptura(captura.nome);
+  const video = extensao === 'mp4';
+  const exr = extensao === 'exr';
+  const imagem = useMiniaturaCaptura(host, captura, visivel && !exr && !video);
   const medida = imagem.medida ?? medidaDaCaptura(captura);
 
   return (
     <span className="rv-gal-thumb" ref={alvo}>
       {imagem.url ? (
         <img className="rv-gal-thumb-img" src={imagem.url} alt="" loading="lazy" decoding="async" draggable={false} />
+      ) : video ? (
+        <span className="rv-gal-thumb-vazia rv-gal-thumb-video" aria-hidden="true">
+          <span className="rv-gal-video-selo">▶ {t('rv_gallery_video_badge')}</span>
+        </span>
       ) : (
         <span className={exr ? 'rv-gal-thumb-vazia rv-gal-thumb-exr' : 'rv-gal-thumb-vazia'} aria-hidden="true" />
       )}

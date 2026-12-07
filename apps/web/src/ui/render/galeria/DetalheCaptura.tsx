@@ -22,6 +22,7 @@ export interface DetalheCapturaProps {
   onSalvarSemPerguntar?: (valor: boolean) => void;
   aviso?: string | null;
   erroAcao?: string | null;
+  onTelaCheia?: () => void;
 }
 
 export function DetalheCaptura({
@@ -36,9 +37,12 @@ export function DetalheCaptura({
   onSalvarSemPerguntar,
   aviso,
   erroAcao,
+  onTelaCheia,
 }: DetalheCapturaProps): ReactElement {
   const { t, lang } = useT();
-  const exr = extensaoDaCaptura(captura.nome) === 'exr';
+  const extensao = extensaoDaCaptura(captura.nome);
+  const exr = extensao === 'exr';
+  const video = extensao === 'mp4';
   const medida = medidaDaCaptura(captura);
   const meta = captura.metadados ?? null;
   return (
@@ -74,6 +78,7 @@ export function DetalheCaptura({
         ) : null}
       </dl>
       {exr ? <p className="rv-gal-nota">{t('rv_gallery_exr_note')}</p> : null}
+      {video ? <p className="rv-gal-nota">{t('rv_gallery_video_note')}</p> : null}
       {erroExclusao ? (
         <p className="rv-gal-erro" role="alert">
           {erroExclusao}
@@ -103,6 +108,11 @@ export function DetalheCaptura({
             onClick={onRefazer}
           >
             {t('rv_gallery_refazer')}
+          </button>
+        ) : null}
+        {onTelaCheia && !exr && !video ? (
+          <button type="button" className="rv-btn" onClick={onTelaCheia}>
+            {t('rv_viewer_open')}
           </button>
         ) : null}
         <button type="button" className="rv-btn secondary" onClick={onExcluir}>

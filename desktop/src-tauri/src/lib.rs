@@ -114,6 +114,7 @@ pub fn run() {
             // W10c — galeria da pasta de saída (só metadados/bytes de .png/.exr dentro da pasta).
             render::render_listar_capturas,
             render::render_ler_captura,
+            render::render_caminho_captura,
             render::render_ler_miniatura,
             render::render_gerar_miniaturas_faltantes,
             render::render_excluir_captura,

@@ -11,7 +11,7 @@ import { fmtNum, type Lang } from '../../../editor/i18n.ts';
 import type { MetadadosCaptura } from '../../../render/captura/metadados.ts';
 
 /** Extensões que a galeria aceita (as mesmas de `validar_nome_captura` no host). */
-export type ExtensaoCaptura = 'png' | 'exr';
+export type ExtensaoCaptura = 'png' | 'exr' | 'mp4';
 
 /** Uma captura no disco, como o host a descreve. */
 export interface Captura {
@@ -56,12 +56,17 @@ export function extensaoDaCaptura(nome: string): ExtensaoCaptura | null {
   const ponto = nome.lastIndexOf('.');
   if (ponto <= 0 || ponto === nome.length - 1) return null;
   const extensao = nome.slice(ponto + 1).toLowerCase();
-  return extensao === 'png' || extensao === 'exr' ? extensao : null;
+  return extensao === 'png' || extensao === 'exr' || extensao === 'mp4' ? extensao : null;
 }
 
-/** `true` quando a captura pode ser exibida em `<img>` (só PNG; EXR é HDR linear). */
+/** `true` quando a captura pode ser exibida em `<img>` (só PNG; EXR é HDR linear e MP4 é vídeo). */
 export function previsualizavel(nome: string): boolean {
   return extensaoDaCaptura(nome) === 'png';
+}
+
+/** `true` quando a captura é um vídeo MP4 (abre no player, nunca em `<img>`). */
+export function ehVideo(nome: string): boolean {
+  return extensaoDaCaptura(nome) === 'mp4';
 }
 
 function lerU32(bytes: Uint8Array, inicio: number): number {

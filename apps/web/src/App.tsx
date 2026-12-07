@@ -98,6 +98,13 @@ import { LoteScheduleDialog } from './ui/dialogs/LoteScheduleDialog.tsx';
 import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
+import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
+import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
+import { SistemasDialog } from './ui/dialogs/SistemasDialog.tsx';
+import { EtiquetasMepDialog } from './ui/dialogs/EtiquetasMepDialog.tsx';
+import { QuantitativosEletricosDialog } from './ui/dialogs/QuantitativosEletricosDialog.tsx';
+import { QuantitativosHidraulicosDialog } from './ui/dialogs/QuantitativosHidraulicosDialog.tsx';
+import { QuadroDeCargasDialog } from './ui/dialogs/QuadroDeCargasDialog.tsx';
 import { ExperimentosDialog } from './ui/dialogs/ExperimentosDialog.tsx';
 import { renderHabilitado } from './editor/recursos.ts';
 import { OptionalComponentsDialog } from './ui/dialogs/OptionalComponentsDialog.tsx';
@@ -263,6 +270,20 @@ function Dialogs(): ReactElement | null {
       return <ImportFurnitureDialog />;
     case 'manageCad':
       return <ManageCadDialog />;
+    case 'redeDiagnostico':
+      return <RedeDiagnosticoDialog />;
+    case 'circuitos':
+      return <CircuitosDialog />;
+    case 'quantitativosEletricos':
+      return <QuantitativosEletricosDialog />;
+    case 'quantitativosHidraulicos':
+      return <QuantitativosHidraulicosDialog />;
+    case 'quadroDeCargas':
+      return <QuadroDeCargasDialog />;
+    case 'sistemas':
+      return <SistemasDialog />;
+    case 'etiquetasMep':
+      return <EtiquetasMepDialog />;
     case 'experimentos':
       return <ExperimentosDialog />;
     case 'optionalComponents':

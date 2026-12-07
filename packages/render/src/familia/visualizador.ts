@@ -1,8 +1,18 @@
-import { malhaDasPecas, type PecaResolvida } from '@hestia/engine';
+/* eslint-disable max-lines -- integração MEP: o visualizador junta peças, corpos e ligações; dividir (cena dos corpos/ligações em classe própria) na 0.2.9. */
+import { malhaDasPecas, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
-import { corDaPeca, deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
+import {
+  corDaPeca,
+  deslocamentoDeExplosao,
+  esferaDeEnquadramento,
+  geometriaDaMalha,
+  pecaVisivel,
+  type NivelDetalhe3d,
+} from './logica.ts';
+import { CorposNaCena } from './visualizadorCorpos.ts';
+import { LigacoesNaCena } from './visualizadorLigacoes.ts';
 import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
 import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
@@ -63,6 +73,8 @@ export class VisualizadorFamilia {
   private readonly indiceDoObjeto = new WeakMap<THREE.Object3D, number>();
   private readonly vaosOverlay = new VaosOverlay();
   private auxiliarLuz: THREE.Group | null = null;
+  private readonly corposCena = new CorposNaCena();
+  private readonly ligacoesCena = new LigacoesNaCena();
   private visuais: PecaNaCena[] = [];
   private pecas: readonly PecaResolvida[] = [];
   private esfera: { centro: [number, number, number]; raio: number } = { centro: [0, 0, 0], raio: 1 };
@@ -100,7 +112,7 @@ export class VisualizadorFamilia {
     const hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
     const direcional = new THREE.DirectionalLight(0xffffff, 2.4);
     direcional.position.set(3, -4, 6);
-    this.raiz.add(this.vaosOverlay.grupo);
+    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo);
     this.cena.add(hemisferica, direcional, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
@@ -119,7 +131,7 @@ export class VisualizadorFamilia {
     const selecionadaAnterior = this.selecionada;
     this.limparPecas();
     this.pecas = [...pecas];
-    this.esfera = esferaDeEnquadramento(this.pecas);
+    this.esfera = this.esferaAtual();
     const { solidas, vazios } = malhaDasPecas(this.pecas);
     this.pecas.forEach((peca, indice) => {
       const geometria = geometriaDaMalha(malhaDaPeca(peca.vazio ? vazios : solidas, indice));
@@ -146,6 +158,27 @@ export class VisualizadorFamilia {
       this.vista('iso');
     }
     this.agendarDesenho();
+  }
+
+  /** Malhas dos corpos (ficha B2): sólidos em cor do material, vazios em azul translúcido. Lista vazia limpa. Não mexe na câmera de peças. */
+  definirCorpos(corpos: readonly CorpoResolvido[]): void {
+    if (this.destruido) return;
+    this.corposCena.definir(corpos, this.materiais, this.opacidade, this.detalhe);
+    this.esfera = this.esferaAtual();
+    if (!this.enquadrou && (this.visuais.length > 0 || this.corposCena.temMalha())) {
+      this.enquadrou = true;
+      this.vista('iso');
+    }
+    this.agendarDesenho();
+  }
+
+  /** Marcadores das ligações (ficha C2b): disco na seção e seta na direção, na cor do domínio; a selecionada fica realçada. Lista vazia limpa. */
+  definirLigacoes(ligacoes: readonly LigacaoResolvida[], selecionada: string | null): void { this.ligacoesCena.definir(ligacoes, selecionada); this.agendarDesenho(); }
+
+  /** Esfera de enquadramento: das peças quando há peças; sem peças, dos corpos (se houver). */
+  private esferaAtual(): { centro: [number, number, number]; raio: number } {
+    if (this.pecas.length > 0) return esferaDeEnquadramento(this.pecas);
+    return this.corposCena.esfera() ?? esferaDeEnquadramento(this.pecas);
   }
 
   /** Realça a peça de índice `indice` da lista passada a `definirPecas` (arestas azuis e brilho); `null` limpa. */
@@ -323,6 +356,7 @@ export class VisualizadorFamilia {
     if (this.destruido) return;
     this.opacidade = Math.max(0.1, Math.min(1, Number.isFinite(opacidade) ? opacidade : 1));
     aplicarOpacidadeNasPecas(this.visuais, this.opacidade);
+    this.corposCena.definirOpacidade(this.opacidade);
     this.agendarDesenho();
   }
 
@@ -377,6 +411,7 @@ export class VisualizadorFamilia {
     this.detalhe = detalhe;
     this.portas = portas;
     for (const visual of this.visuais) visual.mesh.visible = pecaVisivel(visual.peca, detalhe, portas);
+    this.corposCena.definirDetalhe(detalhe);
     this.aplicarSelecao();
     this.agendarDesenho();
   }
@@ -425,6 +460,8 @@ export class VisualizadorFamilia {
     this.gizmoAninhado.destruir();
     this.alcasPeca.destruir();
     this.limparPecas();
+    this.corposCena.destruir();
+    this.ligacoesCena.destruir();
     this.vaosOverlay.destruir();
     this.raiz.remove(this.vaosOverlay.grupo);
     this.auxiliarLuz = trocarAuxiliarLuz(this.raiz, this.auxiliarLuz, null);

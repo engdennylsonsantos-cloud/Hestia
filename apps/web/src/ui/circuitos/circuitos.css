@@ -1,0 +1,43 @@
+/* Painel Circuitos (ficha C4): cartões por circuito, linhas de controles e totais. */
+.circ-painel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.circ-painel h3 { margin: 8px 0 0; font-size: 13px; }
+.circ-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.circ-linha label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--fg-soft); }
+.circ-cartao { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.circ-cab { display: flex; align-items: center; gap: 8px; }
+.circ-cab .input { flex: 1; min-width: 0; }
+.circ-cor { width: 32px; height: 28px; padding: 0; border: 1px solid var(--line); background: none; flex-shrink: 0; }
+.circ-total { white-space: nowrap; }
+.circ-pontos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.circ-ponto { display: flex; align-items: center; gap: 8px; }
+.circ-ponto-nome { flex: 1; min-width: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.circ-quadros { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.circ-quadro { display: flex; align-items: center; gap: 8px; }
+.circ-quadro .input { max-width: 160px; }
+.circ-vazio, .circ-dica { color: var(--fg-soft); font-size: 12px; margin: 0; }
+.circ-alerta { color: var(--warn, #b45309); font-size: 12px; margin: 0; }
+.circ-erro { color: var(--danger, #b42318); font-size: 12px; margin: 0; }
+.circ-aviso { color: var(--fg-soft); font-size: 12px; margin: 0; }
+.circ-quant-wrap { overflow-x: auto; max-width: 100%; }
+.circ-quant { border-collapse: collapse; width: 100%; font-size: 12px; }
+.circ-quant th, .circ-quant td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; white-space: nowrap; }
+.circ-quant th { color: var(--fg-soft); font-weight: 600; }
+.circ-quant .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Janela flutuante do painel Circuitos (ficha C8b, defeito J): não modal, ancorada à direita; a planta segue clicável. */
+.circ-janela { position: fixed; z-index: 65; display: flex; flex-direction: column; max-height: calc(100vh - 170px); border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); box-shadow: var(--shadow); overflow: hidden; font: inherit; }
+.circ-janela.recolhida { max-height: none; }
+.circ-janela-titulo { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
+.circ-janela-corpo { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: auto; min-height: 0; }
+
+/* Espaçador da barra de título das janelas flutuantes (substitui style inline). */
+.circ-esp { flex: 1; }
+/* Quadro de cargas: rótulo + lista do quadro. */
+.circ-linha-quadro { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.circ-msg { flex: 1; }
+/* Etiquetas MEP: janela flutuante ancorada à direita. */
+.etq-mep-janela { top: 150px; right: 16px; width: min(300px, calc(100vw - 32px)); z-index: 60; }
+.etq-mep-dica { margin: 4px 0 8px; font-size: 12px; }
+.etq-mep-grupo { border: 0; padding: 0; margin: 0 0 8px; }
+.etq-mep-titulo { font-weight: 600; font-size: 12px; }
+.etq-mep-item { margin: 2px 0; font-size: 12px; }

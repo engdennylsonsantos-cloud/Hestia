@@ -25,6 +25,9 @@ import type { SectionAnnotations, SectionDimRef } from './sectionAnnotations.ts'
 import type { Opening, OpeningLineConvention, OpeningType } from './openingTypes.ts';
 import type { ProfilePreset } from './openingComposition.ts';
 import type { Familia } from './familia/tipos.ts';
+import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
+import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
+import type { EtiquetasMep } from './etiquetasMep.ts';
 import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
@@ -54,7 +57,9 @@ export type Id = string;
 /** v28: tríade estrutural (pilar, viga, sapata): a migração 27 → 28 popula os tipos padrão ausentes. */
 /** v27: `Wall.tilt` (parede inclinada, opcional; ausente = vertical): a migração 26 → 27 só avança a versão. */
 /** v26: massa conceitual (`Mass`, kind 'mass'). Arquivo antigo não tem massas: a migração 25 → 26 só avança a versão. */
-export const SCHEMA_VERSION = 33;
+/** v34: `Component.inclinacao`, `Component.ligacoes` e `Project.sistemasMep` (ADR 0061, ficha B1). A migração 33 → 34 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos e os apagaria ao salvar. */
+/** v35: `Project.circuitosEletricos` e `Project.quadrosEletricos` (ficha C4), `Corpo.furar` (D2) e `Ligacao.flexivel` (F2). A migração 34 → 35 é identidade: tudo é opcional e aditivo; o bump existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar (agora o recusa). */
+export const SCHEMA_VERSION = 35;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
@@ -937,6 +942,15 @@ export interface Component {
    * (`comp_corpo`, `comp_nogueira`…); ausente = nenhuma. Campo aditivo, sem bump de esquema.
    */
   sobreposicoes?: SobreposicoesDe;
+  /**
+   * Inclinação 3D (rad), ADR 0061 §D6: `inclinacao = [inclinação, giro]` e
+   * `mundo = Rz(rotation) · E · Ry(inclinação) · Rz(giro) · local + (x, y, z)`: o `giro` roda a peça em torno do PRÓPRIO eixo Z
+   * local (duto retangular), a `inclinação` a inclina para +X local (0 = vertical, π/2 = deitada). Ausente = `[0, 0]`
+   * (comportamento de sempre). Tubo com caimento e peça inclinada usam este campo.
+   */
+  inclinacao?: [number, number];
+  /** Conexões desta instância por id de ligação da família (MEP); simétricas com a outra ponta. Ausente = nenhuma. */
+  ligacoes?: Record<string, ConexaoComponente>;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -1028,6 +1042,8 @@ export interface ProjectSettings {
   units?: UnitsSettings;
   /** Perfil de norma do guarda-corpo do projeto (ausente = `nbr-br`). Só gera avisos. */
   normaGuardaCorpoId?: Id;
+  /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
+  etiquetasMep?: Partial<EtiquetasMep>;
 }
 
 /** Direção de uma elevação gerada automaticamente. A identidade fica no papel, não no nome editável. */
@@ -1139,6 +1155,12 @@ export interface Project {
   componentFamilies?: Record<Id, Familia>;
   /** Conjuntos e filas de componentes (modelagem fluida), por id; ausente = nenhum. */
   componentGroups?: Record<Id, ComponentGroup>;
+  /** Sistemas de MEP (redes) por id (ADR 0061 §D6); ausente = nenhum. */
+  sistemasMep?: Record<Id, SistemaMep>;
+  /** Circuitos elétricos por id (ficha C4); ausente = nenhum. Aditivo e opcional: `SCHEMA_VERSION` não mudou (ver ESTADO). */
+  circuitosEletricos?: Record<Id, CircuitoEletrico>;
+  /** Nomes dos quadros de distribuição, pelo id do componente (ficha C4); ausente = nomes automáticos. */
+  quadrosEletricos?: Record<Id, QuadroEletrico>;
   /** Catálogo de marcenaria (chapas, fitas, ferragens) do projeto; ausente = o catálogo padrão. */
   catalog?: Catalogo;
   /** Presets de perfil das esquadrias (editáveis); a migração 19 → 20 semeia os iniciais. Ausente = os iniciais por leitura. */

@@ -1,11 +1,15 @@
-import type { MultiPolygon } from '@hestia/geom';
-import { caixaDoComponente, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
-import { levelElevation, type Component, type Project } from '@hestia/model';
+import type { MultiPolygon, Ring } from '@hestia/geom';
+import { caixaDoComponente, montarArvoreSistemas, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
+import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
-import { anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
+import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
-import type { FillOp, PlanTheme, StrokeOp } from './types.ts';
+import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
+import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, resolverColisoesEtiquetas, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { simbolosDePlanta } from './planComponentsSimbolos.ts';
+import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
+import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -113,26 +117,36 @@ function desenharFrentes(c: Component, pecas: readonly PecaResolvida[], color: s
   }
 }
 
+/** Silhueta dos corpos (ficha B3): fill no estilo das peças + contorno; as peças da família, se houver, são desenhadas por cima. */
+function desenharSilhuetaDosCorpos(aneis: Ring[], theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean, c: Component): void {
+  if (aneis.length === 0) return;
+  const cor = sombreado ? corDoPapel(c, 'lateral') : undefined;
+  fills.push({ polygons: aneis.map((r) => [r]), color: cor ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: cor ? 1 : 0.85 });
+  for (const ring of aneis) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
+}
+
 /**
- * Desenha um componente paramétrico (marcenaria/mobiliário) na planta 2D de forma fiel às peças 3D:
+ * Geometria automática do componente na planta (projeção das peças e silhueta dos corpos), sem os símbolos.
  * - Aéreo elevado (`zMin >= 1,1 m`): contornos tracejados (`dash: [4, 3]`), sem fill opaco sobre os balcões abaixo.
  * - Piso/torre: contorno sólido + fill sutil, destaque de tampo (`papel === 'tampo'`), recortes/cubas/cooktops e
  *   marcação frontal de portas/gavetas (`papel === 'porta' | 'frente_gaveta'`).
  * Famílias com bloco `luz` recebem, por cima, o símbolo 2D de luminária (círculo com raios) — só no editor/planta.
  */
-export function desenharComponenteEmPlanta(
+function desenharGeometriaDoComponente(
   p: Project,
   c: Component,
   theme: PlanTheme,
   fills: FillOp[],
   strokes: StrokeOp[],
-  sombreado = false,
-  fillsAereos: FillOp[] = fills,
-  detalhe: DetalhePlanta = 'medium',
-  aramado = false,
+  sombreado: boolean,
+  fillsAereos: FillOp[],
+  detalhe: DetalhePlanta,
+  aramado: boolean,
+  labels: LabelOp[],
+  tubo: OpcoesTubo,
 ): void {
   const res = resolverComponente(p, c);
-  desenharCorpoDoComponente(p, c, res, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado);
+  desenharCorpoDoComponente(p, c, res, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado, labels, tubo);
   const luz = p.componentFamilies?.[c.familyId]?.luz;
   if (luz !== undefined) strokes.push(...simboloLuminariaEmPlanta(c, luz, res.pecas, theme));
 }
@@ -148,9 +162,28 @@ function desenharCorpoDoComponente(
   fillsAereos: FillOp[],
   detalhe: DetalhePlanta,
   aramado: boolean,
+  labels: LabelOp[],
+  tubo: OpcoesTubo,
 ): void {
+  // Tubo e conexão MEP (ficha D1): contorno técnico pelos corpos; `null` = não é tubo, segue o desenho de antes.
+  const tec = tuboNaPlanta(c, res, theme, detalhe, sombreado, aramado, tubo);
+  if (tec) {
+    fills.push(...tec.fills);
+    strokes.push(...tec.strokes);
+    labels.push(...tec.labels);
+    // Conexão com etiqueta ligada (ficha F8): nome da família e DN, no ponto do componente.
+    if (tubo.etiquetas?.conexao && tubo.escala !== undefined && res.corpos?.some((q) => q.papel === 'conexao')) {
+      const et = etiquetaDaConexao(p, c, tubo.escala);
+      if (et && tubo.sink) tubo.sink.push({ label: et, prioridade: PRIORIDADE_ETIQUETA.conexao });
+      else if (et) labels.push(et);
+    }
+    return;
+  }
+  const silhuetas = aneisDosCorpos(c, res, detalhe);
+  desenharSilhuetaDosCorpos(silhuetas, theme, fills, strokes, sombreado, c);
+  if (res.pecas.length === 0) return;
   const caixa = caixaDoComponente(p, c, res);
-  if (!caixa || res.pecas.length === 0) return;
+  if (!caixa) return;
   const pegada = pegadaDoComponente(p, c, res);
   if (pegada.length === 0) return;
 
@@ -189,7 +222,51 @@ function desenharCorpoDoComponente(
   desenharTamposERecortes(c, res.pecas, theme, fills, strokes, sombreado);
 }
 
-/** Gera fills e strokes de todos os componentes visíveis do nível para `build.ts`. */
+/**
+ * Desenha um componente na planta: a geometria automática (ver `desenharGeometriaDoComponente`) e os símbolos 2D da família
+ * (ficha D2). Um símbolo com `substituiGeometria` que vale na planta tira a geometria automática; os símbolos entram por
+ * cima. Os textos dos símbolos vão para `labels`.
+ */
+export function desenharComponenteEmPlanta(
+  p: Project,
+  c: Component,
+  theme: PlanTheme,
+  fills: FillOp[],
+  strokes: StrokeOp[],
+  sombreado = false,
+  fillsAereos: FillOp[] = fills,
+  detalhe: DetalhePlanta = 'medium',
+  aramado = false,
+  labels: LabelOp[] = [],
+  tubo: OpcoesTubo = {},
+): void {
+  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe);
+  labels.push(...simb.labels);
+  if (!simb.substituiGeometria) desenharGeometriaDoComponente(p, c, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado, labels, tubo);
+  strokes.push(...simb.strokes);
+}
+
+/** Nome curto da conexão ou do aparelho: família e DN (ex.: 'Joelho 90° DN 100'); vazio = sem etiqueta. */
+function etiquetaDaConexao(p: Project, c: Component, escala: number): LabelOp | null {
+  const nome = familiaDoComponente(p, c)?.nome?.trim() ?? '';
+  const dn = c.values?.DN;
+  const texto = [nome, typeof dn === 'number' ? `DN ${Math.round(dn)}` : ''].filter((t) => t !== '').join(' ');
+  if (texto === '') return null;
+  return { at: { x: c.x, y: c.y }, text: texto, tone: 'soft', center: true, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } } };
+}
+
+/** Nome do sistema de cada elemento (árvore de sistemas, F7); o primeiro sistema que o contém vale. */
+function sistemaPorElemento(p: Project): Map<string, string> {
+  const out = new Map<string, string>();
+  const percorre = (no: NoArvore): void => {
+    if (no.tipo === 'sistema') for (const id of no.ids) if (!out.has(id)) out.set(id, no.rotulo);
+    for (const f of no.filhos) percorre(f);
+  };
+  for (const raiz of montarArvoreSistemas(p).raizes) percorre(raiz);
+  return out;
+}
+
+/** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
   p: Project,
   levelId: string,
@@ -198,14 +275,26 @@ export function componentsPlanOps(
   sombreado = false,
   detalhe: DetalhePlanta = 'medium',
   aramado = false,
-): { fills: FillOp[]; strokes: StrokeOp[] } {
+  tubo: OpcoesTubo = {},
+): { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] } {
   const fills: FillOp[] = [];
   const aereos: FillOp[] = [];
   const strokes: StrokeOp[] = [];
+  const labels: LabelOp[] = [];
+  // Etiquetas MEP (ficha F8): ligadas, vão para `etq` e a colisão as resolve no fim. Desligadas, o caminho é o de sempre.
+  const ligadas = tubo.etiquetas !== undefined && algumaEtiquetaLigada(tubo.etiquetas) && tubo.escala !== undefined;
+  const etq: EtiquetaMep[] = [];
+  const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
   for (const e of Object.values(p.elements)) {
     if (e.kind === 'component' && e.levelId === levelId && !hidden?.has(e.id)) {
-      desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado);
+      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
+      desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
     }
   }
-  return { fills: [...aereos, ...fills], strokes };
+  if (ligadas) {
+    etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!));
+    labels.push(...resolverColisoesEtiquetas(etq));
+  }
+  const circuitos = destaquesDeCircuitos(p, levelId, hidden);
+  return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels };
 }

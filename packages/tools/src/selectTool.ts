@@ -16,11 +16,13 @@ import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
 import { registrarAlcasDoLote, removerVerticeDoFocoDoLote } from './lotHandles.ts';
+import { registrarPegadoresDoTrecho } from './tuboPegadores.ts';
 import { lotIdsInBox, pickLoteAt } from './lotPick.ts';
 import { massIdsInBox, pickMassAt } from './massPick.ts';
 import { massHandlePreview } from './massHandles.ts';
 import { componentGhostItemsNasPoses } from './componentGhost.ts';
 import { ArrastoComponentes, textoStatusArrastoComponentes, type ResultadoArrastoComponentes } from './componentDrag.ts';
+import { aplicarPlanoDoGesto, itensDoPlano, planoDoGesto } from './movimentoLigadoTools.ts';
 import { floorIdsInBox, pickFloorAt, ringRemoveVertex } from './floorPick.ts';
 import { pickRoomAt, roomIdsInBox } from './roomPick.ts';
 import { pickRoomSeparatorAt } from './roomSeparatorPick.ts';
@@ -54,6 +56,8 @@ import type { PointerInfo } from './types.ts';
 registrarAlcasDaRegiao();
 // As alças de vértice do lote (mover, inserir e remover vértice) entram na seleção do mesmo jeito.
 registrarAlcasDoLote();
+// Os pegadores do trecho de tubo ou eletroduto selecionado (pontas e meio) entram do mesmo jeito (`tuboPegadores.ts`).
+registrarPegadoresDoTrecho();
 
 type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove' | 'symbolrotate';
 
@@ -137,7 +141,7 @@ export class SelectTool extends ToolBase {
   /** Setas de norte: alça de rotação pressionada e o ângulo (graus) que ela assume ao soltar. */
   private symbolRotateGraus: number | null = null;
   /** Cache do projeto sem os elementos que o perfil da vista oculta (planta de área). */
-  private viewCache: { pr: Project; key: string; view: Project } | null = null;
+  private viewCache: { pr: Project; key: string; sets: readonly unknown[]; view: Project } | null = null;
   /** Arrasto de componentes da seleção, com o encaixe na parede/vizinho (criado no início do arrasto). */
   private compArrasto: ArrastoComponentes | null = null;
   /** Última prévia do arrasto de componentes: é ela que o `up` aplica. */
@@ -164,7 +168,11 @@ export class SelectTool extends ToolBase {
     const temFiltro = temNaoSelecionavel(vista);
     if (!temFiltro && (!ly || (ly.walls !== 'hidden' && ly.openings && ly.floors))) return pr;
     const key = `${ly?.walls ?? ''}|${ly?.openings ?? ''}|${ly?.floors ?? ''}`;
-    if (!temFiltro && this.viewCache && this.viewCache.pr === pr && this.viewCache.key === key) return this.viewCache.view;
+    // Ficha N3: com ocultos, meio-tom ou bloqueados (tubos e conexões de outra disciplina) a cópia filtrada também é guardada, enquanto o
+    // projeto, as camadas e os TRÊS conjuntos da vista forem os mesmos objetos (a visibilidade é memoizada por projeto e vista).
+    const conjuntos: readonly unknown[] = [ocultosNaVista(vista), meioTomNaVista(vista), bloqueadosNaVista(vista)];
+    const c = this.viewCache;
+    if (c && c.pr === pr && c.key === key && c.sets.length === conjuntos.length && c.sets.every((x, i) => x === conjuntos[i])) return c.view;
     const elements: Project['elements'] = {};
     for (const [id, e] of Object.entries(pr.elements)) {
       if (!podeSelecionar(vista, id, 'clique')) continue;
@@ -174,7 +182,7 @@ export class SelectTool extends ToolBase {
       elements[id] = e;
     }
     const view = { ...pr, elements };
-    if (!temFiltro) this.viewCache = { pr, key, view };
+    this.viewCache = { pr, key, sets: conjuntos, view };
     return view;
   }
 
@@ -776,8 +784,10 @@ export class SelectTool extends ToolBase {
         this.items.push(...ghostBands(pr, els, t), ...ghostViews(pr, sel, t), ...gridGhosts(pr, grids, this.delta));
         if (comps.length) {
           const resultado = this.calcularArrastoComponentes(pr, comps, p.alt);
-          this.items.push(...componentGhostItemsNasPoses(pr, resultado.poses));
-          this.env.say(textoStatusArrastoComponentes(pr, resultado));
+          // F4: as ligações acompanham no arrasto (Alt solta): tubos esticados em fantasma, ou o trecho bloqueado em vermelho.
+          const plano = planoDoGesto(pr, resultado.poses, !p.alt);
+          this.items.push(...componentGhostItemsNasPoses(pr, resultado.poses), ...itensDoPlano(pr, plano));
+          this.env.say(plano?.bloqueado !== undefined ? `Bloqueado: ${plano.bloqueado}` : textoStatusArrastoComponentes(pr, resultado));
         }
         break;
       }
@@ -903,7 +913,7 @@ export class SelectTool extends ToolBase {
           if (els.length) moveWalls(this.env, els, this.delta, true, p.alt);
           if (views.length) transformViews(this.env, views, { kind: 'translate', d: this.delta });
           if (grids.length) this.env.transaction('Mover grade', () => moveGrids(this.env, grids, this.delta, false));
-          if (comps.length && this.compPoses && this.compArrasto) this.compArrasto.aplicar(this.env, this.compPoses.poses);
+          if (comps.length && this.compPoses && this.compArrasto) this.soltarComponentes(pr, p.alt);
         }
         break;
       }
@@ -992,6 +1002,21 @@ export class SelectTool extends ToolBase {
     const resultado = this.compArrasto.mover(this.delta, enc.semEncaixe, enc.encaixeVizinho);
     this.compPoses = resultado;
     return resultado;
+  }
+
+  /** Grava o arrasto de componentes e o plano das ligações (Alt solta) num só passo de desfazer (ficha F4); plano bloqueado grava nada. */
+  private soltarComponentes(pr: Project, alt: boolean): void {
+    const poses = this.compPoses?.poses;
+    if (!poses || !this.compArrasto) return;
+    const plano = planoDoGesto(pr, poses, !alt);
+    if (plano?.bloqueado !== undefined) {
+      this.env.say(`Bloqueado: ${plano.bloqueado}`);
+      return;
+    }
+    this.env.transaction('Mover componente', () => {
+      this.compArrasto?.aplicar(this.env, poses);
+      if (plano) aplicarPlanoDoGesto(this.env, plano, [...poses.keys()]);
+    });
   }
 
   /** Caixa envolvente da seleção, para zoom e dimensões. */

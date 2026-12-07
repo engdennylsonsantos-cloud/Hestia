@@ -189,6 +189,12 @@ export * from './openingShapePolyInset.ts';
 export { horseshoeGeometry } from './openingShapeHorseshoe.ts';
 export * from './pluginScheduleUnits.ts'; // SUPLEMENTOS: quantitativos nas unidades do projeto
 export * from './familia/index.ts';
+export * from './sistemasMep.ts';
+export * from './mepCommands.ts';
+export * from './circuitosEletricos.ts';
+export * from './etiquetasMep.ts';
+export * from './circuitosEletricosConsulta.ts';
+export * from './circuitosCommands.ts';
 export * from './furniture/index.ts';
 export * from './facePaint.ts';
 export * from './collabTypes.ts';

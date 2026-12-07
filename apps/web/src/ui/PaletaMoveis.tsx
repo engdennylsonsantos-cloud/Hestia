@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import type { Familia } from '@hestia/model';
 import { create } from 'zustand';
 import { useProject } from '../editor/controller.ts';
@@ -6,7 +6,9 @@ import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useFamilia } from './familia/familiaStore.ts';
 import { tm } from './moveisTextos.ts';
+import { Icon } from './Icon.tsx';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familia/familiaMiniatura.ts';
+import { ehFamiliaMep, silhuetaMep } from './miniaturaMep.ts';
 import { ABAS_PALETA, filtrarItensDaPaleta, montarItensDaPaleta, type CategoriaPaleta, type ItemPaleta } from './paletaMoveis.ts';
 import {
   cancelarInsercaoBloco,
@@ -16,6 +18,14 @@ import {
 } from './viewport/inserirBloco.ts';
 import './paletaMoveis.css';
 
+/** Emblema de cada grupo de sistema na aba da paleta (16 px, à esquerda do rótulo). */
+const ICONE_GRUPO_ABA: Partial<Record<string, string>> = {
+  'grupo:hidraulica': 'mepAguaFria',
+  'grupo:eletrico': 'mepEletrico',
+  'grupo:hvac': 'mepHvac',
+  'grupo:estrutura': 'mepEstrutura',
+};
+
 /*
  * Paleta de móveis (F3-biblioteca): janela flutuante aberta pelo botão "Biblioteca" da faixa.
  * Ao clicar ou arrastar um cartão para a planta ou 3D, o módulo real entra em inserção ao vivo
@@ -24,6 +34,10 @@ import './paletaMoveis.css';
 
 interface PaletaState {
   aberta: boolean;
+  /** Aba a mostrar ao abrir pela faixa (ex.: o grupo Hidráulica); `null` mantém a que a pessoa deixou. */
+  abaPedida: { aba: CategoriaPaleta; n: number } | null;
+  /** Abre a paleta já na aba pedida (botões das abas Sistemas, Aço e Estrutura). */
+  abrirEm: (aba: CategoriaPaleta) => void;
   abrir: () => void;
   fechar: () => void;
   alternar: () => void;
@@ -31,6 +45,8 @@ interface PaletaState {
 
 export const usePaletaMoveis = create<PaletaState>((set) => ({
   aberta: false,
+  abaPedida: null,
+  abrirEm: (aba) => set((s) => ({ aberta: true, abaPedida: { aba, n: (s.abaPedida?.n ?? 0) + 1 } })),
   abrir: () => set({ aberta: true }),
   fechar: () => set({ aberta: false }),
   alternar: () => set((s) => ({ aberta: !s.aberta })),
@@ -65,6 +81,18 @@ function corDoRetangulo(r: RetanguloMiniatura): string {
 }
 
 function Miniatura({ familia }: { familia: Familia }): ReactElement {
+  // Famílias MEP guardam a geometria em corpos: a silhueta real (ficha B7) substitui o retângulo de peças.
+  const silhueta = ehFamiliaMep(familia) ? silhuetaMep(familia, 120, 64) : null;
+  if (silhueta !== null) {
+    return (
+      <svg viewBox={`0 0 ${silhueta.largura} ${silhueta.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })}>
+        {silhueta.triangulos.map((t, i) => (
+          <path key={i} d={t.d} fill={t.cor} stroke={t.cor} strokeWidth={0.35} strokeLinejoin="round" />
+        ))}
+        <path d={silhueta.arestas} fill="none" stroke="var(--line-strong)" strokeWidth={0.6} strokeLinecap="round" />
+      </svg>
+    );
+  }
   const miniatura = miniaturaDaFamilia(familia, 120, 64);
   return (
     <svg viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })}>
@@ -145,7 +173,12 @@ export function PaletaMoveis(): ReactElement | null {
   const fechar = usePaletaMoveis((s) => s.fechar);
   const ativoId = useInsercaoBloco((s) => s.ativo?.familiaId ?? null);
   const p = useProject();
-  const [categoria, setCategoria] = useState<CategoriaPaleta>('todas');
+  const abaPedida = usePaletaMoveis((s) => s.abaPedida);
+  const [categoria, setCategoria] = useState<CategoriaPaleta>(abaPedida?.aba ?? 'todas');
+  // Cada pedido da faixa (mesmo repetido) leva a paleta à aba pedida; escolher uma aba à mão volta a mandar.
+  useEffect(() => {
+    if (abaPedida !== null) setCategoria(abaPedida.aba);
+  }, [abaPedida]);
   const [busca, setBusca] = useState('');
   const [posicao, setPosicao] = useState(POSICAO_INICIAL);
   const arrasteJanela = useRef<{ dx: number; dy: number } | null>(null);
@@ -204,6 +237,11 @@ export function PaletaMoveis(): ReactElement | null {
               className={categoria === aba.id ? 'sel' : ''}
               onClick={() => setCategoria(aba.id)}
             >
+              {ICONE_GRUPO_ABA[aba.id] && (
+                <span style={{ display: 'inline-flex', verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true">
+                  <Icon name={ICONE_GRUPO_ABA[aba.id] ?? ''} size={16} />
+                </span>
+              )}
               {aba.id === 'meus' ? tm('mov_no_projeto') : rotuloDaAba(aba.id, aba.rotulo)}
             </button>
           ))}

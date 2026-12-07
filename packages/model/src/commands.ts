@@ -113,6 +113,7 @@ import { applyPluginDataCommand, type PluginDataCommand } from './pluginData.ts'
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
 import { applyStructuralCommand, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
 import { ajustarLinhasDeGrupos, applyComponentCommand, removerMembrosExcluidos, type ComponentCommand } from './componentCommands.ts';
 import { transformComponent } from './componentes.ts';
 import { applyViewCommand } from './viewCommands.ts';
@@ -275,6 +276,7 @@ export type Command =
   | SobreposicaoCommand
   | GridCommand
   | ComponentCommand
+  | CircuitoCommand
   | { type: 'deleteLevel'; id: Id }
   | { type: 'setLevelViewRange'; levelId: Id; patch: Partial<ViewRange> }
   | { type: 'setProjectGraphics'; patch: DeepPartial<ProjectGraphics> }
@@ -429,7 +431,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   transformEach(p, c, isCad, (cad, t) => transformCad(cad, t, !!c.copy?.idMap));
   // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
   transformEach(p, c, isFurniture, transformFurniture);
-  transformEach(p, c, isComponent, transformComponent, ({ groupId: _grupo, ...solto }) => solto);
+  transformEach(p, c, isComponent, transformComponent, ({ groupId: _grupo, ligacoes: _ligacoes, ...solto }) => solto);
   transformEach(p, c, isFloor, (f, t) => transformFloor(f, t, !!c.copy?.idMap));
   transformEach(p, c, isCeiling, (f, t) => transformCeiling(f, t, !!c.copy?.idMap));
   transformEach(p, c, isColumn, transformColumn);
@@ -837,13 +839,27 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'addComponent':
     case 'updateComponent':
+    case 'setComponentInclination':
     case 'upsertFamily':
     case 'deleteFamily':
     case 'upsertComponentGroup':
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'connectComponents':
+    case 'disconnectComponents':
+    case 'renameMepSystem':
       applyComponentCommand(p, c);
+      break;
+    case 'addCircuitoEletrico':
+    case 'renameCircuitoEletrico':
+    case 'updateCircuitoEletrico':
+    case 'removeCircuitoEletrico':
+    case 'assignPontoCircuito':
+    case 'removePontoCircuito':
+    case 'moveCircuitoEletrico':
+    case 'renameQuadroEletrico':
+      applyCircuitoCommand(p, c);
       break;
     case 'addGrid':
     case 'updateGrid':

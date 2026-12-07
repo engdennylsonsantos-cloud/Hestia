@@ -3,6 +3,7 @@ import { useFamilia } from './familiaStore.ts';
 import { FamiliaAninhado } from './FamiliaAninhado.tsx';
 import { FamiliaArquivo } from './FamiliaArquivo.tsx';
 import { FamiliaCatalogo } from './FamiliaCatalogo.tsx';
+import { FamiliaCatalogoMep } from './FamiliaCatalogoMep.tsx';
 import { FamiliaLista } from './FamiliaLista.tsx';
 import { DialogoLuz } from './FamiliaLuz.tsx';
 import { FamiliaNovo } from './FamiliaNovo.tsx';
@@ -21,6 +22,7 @@ export function FamiliaDialogos(): ReactElement | null {
   if (d === 'pecas') return <FamiliaLista />;
   if (d === 'luz') return <DialogoLuz />;
   if (d === 'catalogo') return <FamiliaCatalogo />;
+  if (d === 'catalogoMep') return <FamiliaCatalogoMep />;
   if (d === 'novo') return <FamiliaNovo />;
   if (d === 'arquivo') return <FamiliaArquivo />;
   return null;

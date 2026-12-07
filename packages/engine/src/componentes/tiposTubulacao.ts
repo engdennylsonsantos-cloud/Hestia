@@ -172,10 +172,18 @@ export function tipoTemAlinhamentoExcentrica(tuboId: string): boolean {
  * Troca o alinhamento da redução excêntrica do tipo do trecho `tuboId` ('fundo' ou 'topo'). Vale para os próximos traçados, trocas de
  * bitola e movimentos; o que já está desenhado não muda. Devolve falso se o tipo não tem o campo.
  */
+/**
+ * Contador das edições dos tipos (os `definir*` abaixo mudam a tabela em memória sem mexer no projeto): quem guarda resultados por projeto
+ * (`diagnosticarRede`) inclui o número na chave para não devolver um resultado de antes da edição.
+ */
+let geracaoDosTipos = 0;
+export const geracaoDosTiposDeTubulacao = (): number => geracaoDosTipos;
+
 export function definirAlinhamentoExcentrica(tuboId: string, valor: AlinhamentoExcentrica): boolean {
   const tipo = tipoDaFamiliaDeTubo(tuboId);
   if (!tipo || tipo.alinhamentoExcentrica === undefined) return false;
   tipo.alinhamentoExcentrica = valor;
+  geracaoDosTipos++;
   return true;
 }
 
@@ -185,6 +193,7 @@ export function definirComprimentoBarra(tuboId: string, mm: number | undefined):
   if (!tipo || tipo.semConexoes) return false;
   if (mm === undefined) delete tipo.comprimentoBarra;
   else tipo.comprimentoBarra = { padrao: mm };
+  geracaoDosTipos++;
   return true;
 }
 
@@ -194,6 +203,7 @@ export function definirEmendaDeBarra(tuboId: string, emenda: EmendaDeBarra | und
   if (!tipo || tipo.semConexoes) return false;
   if (emenda === undefined) delete tipo.emendaDeBarra;
   else tipo.emendaDeBarra = emenda;
+  geracaoDosTipos++;
   return true;
 }
 

@@ -1,10 +1,10 @@
-import { useMemo, useState, type ReactElement } from 'react';
-import { LIMITE_CURVAS_ENTRE_CAIXAS, type Diagnostico } from '@hestia/engine';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { LIMITE_CURVAS_ENTRE_CAIXAS, planejarCorrecao, type Diagnostico, type ResultadoCorrecao } from '@hestia/engine';
 import type { ValidationIssue } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import { useUi } from '../editor/state.ts';
-import { acaoDoItem, corrigirTudo, corrigirUm, itensDaRede } from './redeCorrecao.ts';
+import { acaoDoItem, avisosDaRede, corrigirTudo, corrigirUm, planejarEmLotes } from './redeCorrecao.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { useT, type Lang } from '../editor/i18n.ts';
 
@@ -15,6 +15,9 @@ import { useT, type Lang } from '../editor/i18n.ts';
  */
 
 type Tradutor = ReturnType<typeof useT>['t'];
+
+/** Até este número de avisos os planos saem todos na montagem do painel (poucas dezenas de ms); acima disso, em lotes. */
+const AVISOS_PLANEJADOS_DE_UMA_VEZ = 40;
 
 /** Motivos fixos de `ligacoesCompativeis` (engine, português) para a chave de tradução. Outro texto cai em `rede_motivo_outro`. */
 const CHAVE_MOTIVO: Record<string, 'rede_motivo_dominio' | 'rede_motivo_secao' | 'rede_motivo_bitola' | 'rede_motivo_direcao' | 'rede_motivo_fluxo'> = {
@@ -75,12 +78,35 @@ export function RedeDiagnostico(): ReactElement {
   const { t, lang } = useT();
   const project = useProject();
   const [status, setStatus] = useState('');
-  const itens = useMemo(() => {
+  const avisos = useMemo(() => {
     const nomes = Object.fromEntries(Object.values(project.circuitosEletricos ?? {}).map((c) => [c.id, c.nome]));
-    return itensDaRede(project, (d) => textoDoDiagnostico(d, t, lang, nomes));
+    return avisosDaRede(project, (d) => textoDoDiagnostico(d, t, lang, nomes));
   }, [project, t, lang]);
+  // O plano de cada aviso (ensaio num projeto descartável) é o custo grande. Listas curtas planejam de uma vez (como sempre); as longas rodam em
+  // lotes depois de o painel aparecer, e os botões 'Corrigir' entram conforme chegam (antes: todos os planos antes de abrir, 16 s com 750 avisos).
+  const curta = avisos.length <= AVISOS_PLANEJADOS_DE_UMA_VEZ;
+  const imediatos = useMemo(() => (curta ? new Map(avisos.map((a, i) => [i, planejarCorrecao(project, a.d)] as const)) : null), [curta, avisos, project]);
+  const [planos, setPlanos] = useState<{ de: unknown; porIndice: Map<number, ResultadoCorrecao> }>({ de: null, porIndice: new Map() });
+  useEffect(() => {
+    if (curta) return undefined;
+    const acumulado = new Map<number, ResultadoCorrecao>();
+    setPlanos({ de: avisos, porIndice: acumulado });
+    // A lista só é redesenhada a cada 400 ms (e no fim): redesenhar centenas de linhas a cada lote custaria mais que o planejamento.
+    let ultimo = performance.now();
+    return planejarEmLotes(
+      project,
+      avisos,
+      (novos) => {
+        for (const [i, r] of novos) acumulado.set(i, r);
+        if (performance.now() - ultimo >= 400) { ultimo = performance.now(); setPlanos({ de: avisos, porIndice: new Map(acumulado) }); }
+      },
+      () => setPlanos({ de: avisos, porIndice: new Map(acumulado) }),
+    );
+  }, [curta, project, avisos]);
+  const planosDestes = imediatos ?? (planos.de === avisos ? planos.porIndice : new Map<number, ResultadoCorrecao>());
+  const itens = avisos.map((a, i) => ({ d: a.d, texto: a.texto, correcao: planosDestes.get(i) ?? null }));
   const aviso = status === '' ? null : <p className="issues-ok rede-status" role="status">{status}</p>;
-  const algumAutomatico = itens.some((i) => i.correcao.ok && i.correcao.plano.automatico);
+  const algumAutomatico = itens.some((i) => i.correcao?.ok === true && i.correcao.plano.automatico);
   const tracar = (id: string): void => {
     const erro = criarTuboAPartirDaqui(editor, [id]);
     if (erro === null) useUi.setState({ dialog: null });
@@ -98,17 +124,17 @@ export function RedeDiagnostico(): ReactElement {
       {aviso}
       <ul>
         {itens.map(({ d, texto, correcao }, i) => {
-          const acao = acaoDoItem(correcao);
+          const acao = correcao ? acaoDoItem(correcao) : null;
           return (
             <li key={`${d.codigo}-${d.elementId}-${d.ligacaoId ?? ''}-${i}`} className="issues-item">
               <span className="issues-msg">{texto}</span>
-              {acao === 'corrigir' && correcao.ok && (
+              {acao === 'corrigir' && correcao?.ok === true && (
                 <button type="button" className="chiplink rede-corrigir" title={correcao.plano.descricao} onClick={() => setStatus(corrigirUm(editor.store, d, t as never))} aria-label={t('rede_corrigir_aria', { msg: texto })}>
                   {t('rede_corrigir')}
                 </button>
               )}
               {acao === 'tracar' && (
-                <button type="button" className="chiplink rede-tracar" title={correcao.ok ? undefined : correcao.motivo} onClick={() => tracar(d.elementId)} aria-label={t('rede_tracar')}>
+                <button type="button" className="chiplink rede-tracar" title={correcao?.ok === false ? correcao.motivo : undefined} onClick={() => tracar(d.elementId)} aria-label={t('rede_tracar')}>
                   {t('rede_tracar')}
                 </button>
               )}

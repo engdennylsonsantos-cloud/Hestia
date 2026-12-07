@@ -27,6 +27,49 @@ export function itensDaRede<T>(p: Project, texto: (d: Diagnostico) => T): Array<
   return diagnosticarRede(p).map((d) => ({ d, texto: texto(d), correcao: planejarCorrecao(p, d) }));
 }
 
+/** Item ainda sem plano: a lista aparece já com o diagnóstico e o texto; o plano de cada aviso chega depois (`planejarEmLotes`). */
+export interface ItemSemPlano<T> {
+  d: Diagnostico;
+  texto: T;
+}
+
+/** Só o diagnóstico e o texto (barato: o painel abre na hora); o plano de cada aviso é o custo grande (ensaio num projeto descartável). */
+export function avisosDaRede<T>(p: Project, texto: (d: Diagnostico) => T): Array<ItemSemPlano<T>> {
+  return diagnosticarRede(p).map((d) => ({ d, texto: texto(d) }));
+}
+
+/**
+ * Planeja as correções em lotes de no máximo `orcamentoMs` cada, devolvendo o controle ao navegador entre um lote e outro (o painel abre e
+ * responde enquanto os botões 'Corrigir' vão aparecendo). `aoLote` recebe os planos novos (índice do aviso -> plano); `aoFim` roda no
+ * último lote. Devolve o cancelamento (projeto mudou ou painel fechado).
+ */
+export function planejarEmLotes(
+  p: Project,
+  avisos: ReadonlyArray<{ d: Diagnostico }>,
+  aoLote: (novos: Map<number, ResultadoCorrecao>) => void,
+  aoFim: () => void,
+  orcamentoMs = 12,
+  agendar: (fn: () => void) => () => void = (fn) => { const id = setTimeout(fn, 0); return () => clearTimeout(id); },
+): () => void {
+  let proximo = 0;
+  let cancelar: () => void = () => undefined;
+  let ativo = true;
+  const passo = (): void => {
+    if (!ativo) return;
+    const novos = new Map<number, ResultadoCorrecao>();
+    const limite = performance.now() + orcamentoMs;
+    while (proximo < avisos.length && (novos.size === 0 || performance.now() < limite)) {
+      novos.set(proximo, planejarCorrecao(p, avisos[proximo]!.d));
+      proximo++;
+    }
+    if (novos.size > 0) aoLote(novos);
+    if (proximo >= avisos.length) { aoFim(); return; }
+    cancelar = agendar(passo);
+  };
+  cancelar = agendar(passo);
+  return () => { ativo = false; cancelar(); };
+}
+
 export const ambienteDe = (store: ProjectStore): AmbienteCorrecao => ({ project: () => store.project, exec: (c) => store.exec(c), transaction: (rotulo, fn) => store.transaction(rotulo, fn) });
 
 /** Corrige um aviso e devolve a mensagem de status (a descrição e os alertas, ou o motivo de não ter corrigido). */

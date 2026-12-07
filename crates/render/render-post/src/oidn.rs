@@ -10,8 +10,9 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fmt;
+use std::path::Path;
 #[cfg(not(target_arch = "wasm32"))]
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Once;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, OnceLock, RwLock};

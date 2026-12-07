@@ -85,6 +85,7 @@ if (new URLSearchParams(location.search).has('debug')) {
         : {}),
       model: m,
       engine: e,
+      tools: t,
       useFamilia: f.useFamilia,
     };
   });

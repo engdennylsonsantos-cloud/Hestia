@@ -66,10 +66,11 @@ function familia(d: DadosIluminacao): Familia {
 export const FAMILIA_LUZ_SPOT_EMBUTIR: Familia = familia({
   id: 'fam_luz_spot_embutir',
   nome: 'Spot de embutir',
-  descricao: 'Spot redondo de embutir no teto, Ø 90 mm, com aro flangeado e corpo de dissipação; feixe de 25° a 45°.',
+  descricao: 'Spot redondo de embutir no teto, Ø 90 mm, com aro flangeado, lente difusora e corpo de dissipação; feixe de 25° a 45°.',
   parametros: [fixo('L', 'Diâmetro do aro', 90), fixo('A', 'Altura do corpo', 85), fixo('P', 'Profundidade do aro', 90)],
   pecas: [
-    chapaZ('aro', 'Aro flangeado', 'generica', '0', '0', '0', 'L', 'P', '5', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
+    chapaZ('lente', 'Lente difusora', 'generica', '10', '10', '0', '(L - 20)', '(P - 20)', '1', MATERIAL_DIFUSOR, { contorno: contornoElipse('(L - 20)', '(P - 20)') }),
+    chapaZ('aro', 'Aro flangeado', 'generica', '0', '0', '1', 'L', 'P', '4', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
     bloco('corpo', 'Corpo do spot', '10', '10', '5', '(L - 20)', '(P - 20)', 'A - 5', MATERIAL_CORPO, { contorno: contornoElipse('(L - 20)', '(P - 20)') }),
   ],
   luz: {
@@ -78,6 +79,7 @@ export const FAMILIA_LUZ_SPOT_EMBUTIR: Familia = familia({
     fluxoLm: 800,
     conesGraus: { interno: 25, externo: 45 },
     projetaSombra: true,
+    lampadaVisivel: true,
     // 10 mm abaixo do aro (o corpo sobe para dentro do forro); fora do volume da peça.
     posicaoLocalMm: { x: 45, y: 45, z: -10 },
     direcaoLocal: { x: 0, y: 0, z: -1 },

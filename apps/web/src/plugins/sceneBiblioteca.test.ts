@@ -32,7 +32,7 @@ const REPRESENTANTES = [
   { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aluminio'] },
   { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
-  { familiaId: 'fam_luz_spot_embutir', categoria: 'iluminacao', grupos: ['comp_aluminio'] },
+  { familiaId: 'fam_luz_spot_embutir', categoria: 'iluminacao', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffed8e_18.00'] },
 ] as const;
 
 interface Instancia {
@@ -150,8 +150,8 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
         expect(ids.has(g.materialId!), `${e.id} → ${g.materialId}`).toBe(true);
       }
     }
-    // 5 + 6 + 3 + 1 + 3 + 2 + 1 grupos dos representantes (nada a mais: sem móveis importados no projeto).
-    expect(grupos).toBe(18);
+    // 5 + 6 + 1 + 3 + 2 + 2 grupos dos representantes (nada a mais: sem móveis importados no projeto).
+    expect(grupos).toBe(19);
   });
 
   it('família/peça ⇒ cor literal no material do grupo (armário baixo, uma cor por papel)', () => {

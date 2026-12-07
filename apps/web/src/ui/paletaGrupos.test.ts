@@ -44,7 +44,7 @@ import { DESTINO_DA_CATEGORIA } from '@hestia/model';
 import { CATEGORIAS } from './familia/familiaNovo.ts';
 
 describe('uma só lista de categorias (ficha J4)', () => {
-  it('a galeria do editor lista exatamente as categorias da tabela de destinos (mais "Meus modelos")', () => {
-    expect(CATEGORIAS.map((c) => c.id).filter((c) => c !== 'meus').sort()).toEqual(Object.keys(DESTINO_DA_CATEGORIA).sort());
+  it('a galeria do editor lista exatamente as categorias da tabela de destinos (mais "Meus modelos" e "Modelos de partida")', () => {
+    expect(CATEGORIAS.map((c) => c.id).filter((c) => c !== 'meus' && c !== 'partida').sort()).toEqual(Object.keys(DESTINO_DA_CATEGORIA).sort());
   });
 });

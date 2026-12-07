@@ -21,6 +21,7 @@ export const CATEGORIAS: readonly OpcaoCategoria[] = [
   { id: 'equipamento', rotulo: 'Equipamentos' },
   { id: 'generico', rotulo: 'Genéricos' },
   { id: 'iluminacao', rotulo: 'Iluminação' },
+  { id: 'decoracao', rotulo: ROTULO_CATEGORIA.decoracao },
   // ADR 0061: categorias novas, agrupadas por disciplina (hidrossanitário, elétrico, HVAC, estrutura).
   { id: 'tubulacao', rotulo: ROTULO_CATEGORIA.tubulacao },
   { id: 'conexao_tubo', rotulo: ROTULO_CATEGORIA.conexao_tubo },

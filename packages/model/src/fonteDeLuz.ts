@@ -85,6 +85,12 @@ export const CHAVES_LUZ = {
 
 export type ValoresDaInstancia = Record<string, number | string | boolean>;
 
+/**
+ * Famílias do catálogo cujo difusor brilha mesmo quando o arquivo antigo não gravou `lampadaVisivel`: ausente = ligado.
+ * `true` e `false` explícitos continuam mandando (o usuário que desligou gravou `false`).
+ */
+export const FAMILIAS_LAMPADA_VISIVEL_PADRAO: ReadonlySet<string> = new Set(['fam_luz_spot_embutir']);
+
 const TIPOS: readonly string[] = ['pontual', 'spot', 'hemisferica', 'area'];
 const FORMAS: readonly string[] = ['retangulo', 'linha', 'disco', 'esfera'];
 
@@ -228,10 +234,17 @@ function numeroDosValores(valores: ValoresDaInstancia | undefined, chave: string
  * Fonte de luz da instância: o bloco da família com os `luz.*` de `Component.values` aplicados. Override fora da faixa
  * é ignorado (vale o da família). Não altera `familia` nem `valoresDaInstancia`.
  */
-export function resolverFonteDeLuz(familia: { luz?: FonteDeLuz }, valoresDaInstancia?: ValoresDaInstancia): FonteDeLuz {
+export function resolverFonteDeLuz(
+  familia: { id?: string; luz?: FonteDeLuz },
+  valoresDaInstancia?: ValoresDaInstancia,
+): FonteDeLuz {
   const base = familia.luz;
   if (!base) throw new Error('A família não tem fonte de luz (bloco luz ausente).');
   const luz = copiarFonteDeLuz(base);
+  // Arquivo antigo gravou a família sem `lampadaVisivel`: nas famílias com difusor visível por padrão, ausente = ligado.
+  if (luz.lampadaVisivel === undefined && familia.id !== undefined && FAMILIAS_LAMPADA_VISIVEL_PADRAO.has(familia.id)) {
+    luz.lampadaVisivel = true;
+  }
 
   const fluxo = numeroDosValores(valoresDaInstancia, CHAVES_LUZ.fluxoLm);
   if (fluxo !== undefined && fluxo > 0 && fluxo <= LUZ_LIMITES.fluxoLmMax) luz.fluxoLm = fluxo;

@@ -192,7 +192,7 @@ function raioLampadaEmMetros(luz: FonteDeLuz, kind: Exclude<SceneLightKind, 'uns
  */
 export function luzDaInstancia(
   componente: ComponenteDeLuz,
-  familia: { luz?: FonteDeLuz },
+  familia: { id?: string; luz?: FonteDeLuz },
 ): SceneLightDados | null {
   if (!familia.luz) return null;
   if (!luzDaInstanciaAcesa(componente)) return null;

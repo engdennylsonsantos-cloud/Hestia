@@ -6,7 +6,7 @@
  */
 
 import { ActionError, type ActionContext, type JsonValue, type ParamSchema } from '@hestia/action-api';
-import type { StairLandingSketch, StairRunSketch } from '@hestia/engine';
+import type { SpiralParams, StairLandingSketch, StairRunSketch } from '@hestia/engine';
 import {
   levelAbove,
   type Id,
@@ -152,7 +152,7 @@ const copiarCurva = (c: StairCurve): StairCurve => ({ a: { ...c.a }, b: { ...c.b
  * Lance do rascunho do motor com a origem que o planejador grava. `StairRunSketch` do motor ainda não declara
  * `generatedBy` (o `tagRuns` de `planRamp` o acrescenta), então a ação tipa o acréscimo aqui.
  */
-export type LanceSketch = StairRunSketch & { generatedBy?: StairGenerator };
+export type LanceSketch = StairRunSketch & { generatedBy?: StairGenerator; spiral?: SpiralParams };
 
 /** Componente do rascunho do motor, com o lance já tipado com `generatedBy`. */
 export type ParteSketch =
@@ -180,6 +180,15 @@ export function componentesDe(
       path: parte.run.path.map(copiarCurva),
     };
     if (parte.run.generatedBy) lance.generatedBy = parte.run.generatedBy;
+    if (parte.run.spiral) {
+      lance.spiral = {
+        center: { x: parte.run.spiral.center.x, y: parte.run.spiral.center.y },
+        rInner: parte.run.spiral.rInner,
+        rOuter: parte.run.spiral.rOuter,
+        startAngle: parte.run.spiral.startAngle,
+        sweep: parte.run.spiral.sweep,
+      };
+    }
     return lance;
   });
 }

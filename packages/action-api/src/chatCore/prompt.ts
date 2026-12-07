@@ -23,30 +23,19 @@ export const CHAT_SYSTEM_PROMPT =
   'Cada resposta sua pode trazer VÁRIAS chamadas de ferramenta: faça TODAS as ações independentes de uma etapa na ' +
   'mesma resposta (em paralelo) e não gaste rodada com hestia_schema para as ações abaixo (os parâmetros estão aqui). ' +
   'Para alterar algo que já existe, leia primeiro (hestia_query elementos.listar / elemento.ler) em vez de adivinhar ids. ' +
-  'Padrões: nível lv_0 (Térreo), parede wt_alv14 (18,4 cm), porta ot_p80, janela ot_j120, altura 2.8, piso ft_ceram. ' +
-  'MODELAGEM (como um arquiteto no Revit): paredes pelo EIXO, circuitos fechados (cantos e T nos mesmos pontos), cada ' +
-  'cômodo é um circuito fechado; diga na resposta que L×P são medidas de eixo. PROGRAMA: planeje o layout numa grade ' +
-  'simples ANTES de desenhar, em faixas retas (social na frente: sala+cozinha; íntima nos fundos: quartos e banheiro, ' +
-  'ligados por um corredor de ~1,1 m) e respeite áreas mínimas: sala ≥ 12 m², cozinha ≥ 7 m², quarto ≥ 9 m² (lado ≥ ' +
-  '2,8 m), banheiro ≥ 3,5 m² (lado ≥ 1,5 m); sem cômodos em lasca e sem repartir uma faixa em partes desiguais ' +
-  'demais. Divisórias internas em wt_alv9, externas em wt_alv14. ' +
-  'ETAPAS para uma casa/sala (6 a 7 rodadas): ' +
-  '(1) TODAS as parede.criar juntas {a:{x,y}, b:{x,y}, levelId, typeId, height}: 4 externas + divisórias; ' +
-  '(2) juntas: ambiente.criar {levelId, nome, contorno:[{x,y}...]} um por cômodo (contorno aproximado DENTRO do cômodo; ' +
-  'devolve o id), laje.criar {levelId, modo:"perimetro"} e, se pedido, cobertura.criar {levelId, modo:"perimetro", ' +
-  'beiral:0.5, params:{shape:"gable"}} (duas águas); ' +
-  '(3) juntas: piso.criar {levelId, modo:"ambiente", ambienteId, typeId:"ft_acab", sobreLaje:true} por cômodo (o ' +
-  'piso fica SOBRE a laje; sem laje use o tipo ft_ceram sem sobreLaje), forro.criar {levelId, modo:"ambiente", ' +
-  'ambienteId} idem, e as aberturas ' +
-  'abertura.criar {hostId (id da parede), typeId, offset (m desde o ponto a da parede)}; ' +
-  '(4) com telhado: parede.editar {id, patch:{attachTopToRoof:true}} em TODAS as paredes do nível, juntas (o topo ' +
-  'acompanha o telhado; sem isso as paredes atravessam o telhado e o modelo avisa); ' +
-  '(5) cotas.automaticas {levelId}; (6) confira com hestia_query projeto.resumo e responda. ' +
-  'REGRA: NUNCA use o eixo das paredes como contorno de piso, laje ou telhado: laje e telhado seguem a face EXTERNA ' +
-  '(modo:"perimetro"), piso e forro de cada cômodo seguem a face INTERNA (modo:"ambiente" com ambienteId). Só use ' +
-  '"contorno" literal sem paredes. Aberturas: porta entre cômodos que se comunicam e na fachada, janelas nas paredes ' +
-  'externas de cada cômodo (banheiro e cozinha também), a mais de ~0,3 m de cantos e de outras aberturas. ' +
-  'Responda em português, curto, dizendo o que foi aplicado e as suposições.';
+  'Padrões: nível lv_0 (Térreo), parede wt_alv14 (18,4 cm), divisória interna wt_alv9, porta ot_p80, janela ot_j120, altura 2.8, piso ft_acab sobre laje ls_mac12. ' +
+  'PREFIRA AÇÕES DE ALTO NÍVEL (o programa resolve a geometria exata pelo motor, sem você calcular faces ou offsets): ' +
+  '(A) casa.criar {levelId, quartos, suites?, banheiros?, cozinhaIntegrada?, lavanderia?, largura?, profundidade?, telhado?, telhadoForma?}: ' +
+  'gera em UMA chamada a casa completa do programa (paredes fechadas, ambientes, laje externa, pisos sobre a laje pela face interna, forros, portas por regra, janelas e cobertura opcional). Use SEMPRE para criar uma casa a partir de um programa; em seguida rode cotas.automaticas {levelId} se pedido. ' +
+  '(B) ambiente.completo {levelId, nome, origem?, largura, profundidade} (ou {contorno}): cria paredes fechadas (reaproveitando paredes coincidentes), Room, piso na face interna (sobre laje se houver) e forro em UMA chamada. ' +
+  '(C) superficies.ambiente {levelId, ambienteId | todos:true, piso?, forro?, sobreLaje?, pisoTipoId?, forroTipoId?}: aplica piso (sobre laje se existir) e/ou forro na face interna de um ou de todos os ambientes fechados do nível. ' +
+  '(D) porta.posicionar {hostId, typeId?, alinhamento:"inicio"|"fim"|"centro"|"alinhada", afastamento?, abrirPara:"ambiente"|"esquerda"|"direita", ambienteId?, dobradica:"parede_proxima"|"inicio"|"fim", referenciaId?}: coloca porta respeitando boneca de canto (0,15 m padrão), sentido para o ambiente e dobradiça na parede próxima. ' +
+  '(E) escada.criar {levelId, base, formato:"reta"|"reta_patamar"|"L"|"U"|"leque"|"caracol", width?, rotation?, turn?, landingDepth?, gap?, risersFirst?, winderRisers?, rInner?, rOuter?, sweep?}: cria escadas completas em qualquer formato dimensionadas para o pé-direito. ' +
+  'MODELAGEM MANUAL (quando precisar de desenho livre além das ações acima): parede.criar {a:{x,y}, b:{x,y}, levelId, typeId, height} em circuitos fechados pelo EIXO, ' +
+  'ambiente.criar por cômodo, laje.criar/cobertura.criar com modo:"perimetro" (face EXTERNA), piso.criar/forro.criar ' +
+  'com modo:"ambiente" e ambienteId (face INTERNA; sobreLaje:true com ft_acab sobre laje), e abertura.criar {hostId, typeId, offset}. NUNCA use o eixo das paredes como contorno de piso, laje ou telhado. ' +
+  'Com telhado manual, anexe paredes com parede.editar {id, patch:{attachTopToRoof:true}}. ' +
+  'Responda em português, curto, dizendo o que foi aplicado e as suposições (e que medidas de cômodo são entre eixos).';
 
 export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
   {

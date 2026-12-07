@@ -89,7 +89,9 @@ describe('modelActions: catálogo', () => {
   it('expõe só ações headless e mutantes de modelagem', () => {
     expect(modelActions.map((a) => a.id).sort()).toEqual([
       'abertura.criar',
+      'ambiente.completo',
       'ambiente.criar',
+      'casa.criar',
       'cobertura.criar',
       'elemento.apagar',
       'forro.criar',
@@ -97,6 +99,8 @@ describe('modelActions: catálogo', () => {
       'parede.criar',
       'parede.editar',
       'piso.criar',
+      'porta.posicionar',
+      'superficies.ambiente',
     ]);
     for (const acao of modelActions) {
       expect(acao.group).toBe('model');

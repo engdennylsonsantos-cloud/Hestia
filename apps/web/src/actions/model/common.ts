@@ -14,7 +14,7 @@ import {
 import { ringArea, type Vec2 } from '@hestia/geom';
 import { outerPerimeter, resolveRooms } from '@hestia/engine';
 import { interiorPoint } from '@hestia/tools';
-import type { Level, OutlineSource, Project } from '@hestia/model';
+import { applyCommand, validateProject, type Level, type OutlineSource, type Project } from '@hestia/model';
 
 /** Recorte do projeto que estas ações leem; o host entrega o projeto como dado opaco. */
 export function lerProjeto(ctx: ActionContext): Project {
@@ -178,7 +178,7 @@ export interface ContornoResolvido {
   readonly info: Readonly<Record<string, JsonValue>>;
 }
 
-const semFechamento = (anel: readonly Vec2[]): Vec2[] => {
+export const semFechamento = (anel: readonly Vec2[]): Vec2[] => {
   const a = anel.map((q) => ({ x: q.x, y: q.y }));
   const ult = a[a.length - 1];
   if (ult && a.length > 3 && iguais(a[0]!, ult)) a.pop();
@@ -231,4 +231,21 @@ export function resolverContorno(p: Project, nivel: Level, params: Readonly<Reco
   }
   throw new ActionError('invalid_params', `"modo" inválido: "${String(modo)}" (use "perimetro" ou "ambiente")`);
 }
+
+const chaveErro = (i: { code: string; elementId?: string }): string => `${i.code}:${i.elementId ?? ''}`;
+
+/** Ensaia `commands` numa cópia de `p` ou valida `sim` já mutado contra erros novos de `validateProject`. */
+export function afirmarSemErrosNovos(antes: Project, sim: Project, rotulo: string): void {
+  const errosAntes = new Set(validateProject(antes).filter((i) => i.severity === 'error').map(chaveErro));
+  const novos = validateProject(sim).filter((i) => i.severity === 'error' && !errosAntes.has(chaveErro(i)));
+  if (novos.length > 0) {
+    throw new ActionError(
+      'invalid_params',
+      `${rotulo} gerou erro(s) de validação: ${novos.map((i) => i.message).join('; ')}`,
+      { issues: novos.map((i) => ({ code: i.code, message: i.message })) },
+    );
+  }
+}
+
+export { applyCommand };
 

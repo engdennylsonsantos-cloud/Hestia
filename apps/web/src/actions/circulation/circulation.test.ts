@@ -6,9 +6,11 @@ import {
   type JsonValue,
   type ProjectSnapshot,
 } from '@hestia/action-api';
+import { resolveStairOne } from '@hestia/engine';
 import {
   applyCommand,
   createEmptyProject,
+  isStair,
   validateProject,
   type Command,
   type Project,
@@ -348,5 +350,70 @@ describe('recusas da circulação', () => {
       c.run('guardacorpo.criar', { levelId: 'lv_0', path: [{ x: 0, y: 0 }, { x: 1, y: 0 }], height: 0 }),
     );
     expect(alturaZero.code).toBe('invalid_params');
+  });
+});
+
+describe('escada.criar completa (formatos com patamar, leque e caracol)', () => {
+  const casos: Array<{
+    formato: string;
+    landings: number;
+    runs: number;
+    generator: string;
+    extra: Readonly<Record<string, JsonValue>>;
+  }> = [
+    { formato: 'reta_patamar', landings: 1, runs: 2, generator: 'straight', extra: { width: 1.2, landingDepth: 1.2 } },
+    { formato: 'L', landings: 1, runs: 2, generator: 'lshape', extra: { turn: 'right', width: 1.1 } },
+    { formato: 'U', landings: 1, runs: 2, generator: 'ushape', extra: { turn: 'left', gap: 0.15 } },
+    { formato: 'leque', landings: 0, runs: 3, generator: 'winder', extra: { turn: 'left', winderRisers: 3 } },
+    { formato: 'caracol', landings: 0, runs: 1, generator: 'spiral', extra: { rInner: 0.25, rOuter: 1.1 } },
+  ];
+
+  it.each(casos)('cria escada $formato que vence exatamente o pé-direito sem erros', async ({ formato, landings, runs, generator, extra }) => {
+    const c = cenario();
+    const res = await c.run('escada.criar', {
+      levelId: 'lv_0',
+      base: { x: 2, y: 3 },
+      formato,
+      ...extra,
+    });
+    expect(res.id).toBe('st_1');
+    const cmd = res.comandos[0] as Extract<Command, { type: 'addStair' }>;
+    const lances = cmd.stair.components.filter((x) => x.kind === 'run');
+    const patamares = cmd.stair.components.filter((x) => x.kind === 'landing');
+    expect(lances).toHaveLength(runs);
+    expect(patamares).toHaveLength(landings);
+    if (formato === 'leque') {
+      expect(lances[1]!.generatedBy).toBe('winder');
+    } else {
+      expect(lances[0]!.generatedBy).toBe(generator);
+    }
+
+    // Verifica diretamente aplicando num projeto limpo (c.base continua vazio):
+    expect(Object.values(c.base.elements)).toEqual([]);
+    const p = structuredClone(c.base);
+    applyCommand(p, cmd);
+    const stairAplicada = p.elements[cmd.stair.id];
+    expect(isStair(stairAplicada)).toBe(true);
+    const rs = isStair(stairAplicada) ? resolveStairOne(p, stairAplicada)! : null;
+    expect(rs).not.toBeNull();
+    // lv_0 (0 m) -> lv_1 (3 m): altura vence exatamente os 3 m entre pavimentos com espelho <= maxRiser.
+    expect(rs!.baseZ).toBeCloseTo(0, 6);
+    expect(rs!.topZ).toBeCloseTo(3, 6);
+    expect(rs!.riserCount * rs!.riserHeight).toBeCloseTo(3, 6);
+    expect(rs!.riserHeight).toBeLessThanOrEqual(p.stairTypes[cmd.stair.typeId]!.maxRiser + 1e-6);
+    expect(rs!.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    semErrosNovos(c.base, p);
+  });
+
+  it('recusa parâmetros inválidos em formatos complexos', async () => {
+    const c = cenario();
+    const lCurto = await erroDe(c.run('escada.criar', { levelId: 'lv_0', base: { x: 0, y: 0 }, formato: 'L', width: 1.2, landingDepth: 0.9 }));
+    expect(lCurto.code).toBe('invalid_params');
+
+    const compNaoReto = await erroDe(c.run('escada.criar', { levelId: 'lv_0', base: { x: 0, y: 0 }, formato: 'U', length: 4 }));
+    expect(compNaoReto.code).toBe('invalid_params');
+
+    const rInternoMinimo = await erroDe(c.run('escada.criar', { levelId: 'lv_0', base: { x: 0, y: 0 }, formato: 'caracol', rInner: 0.02 }));
+    expect(rInternoMinimo.code).toBe('invalid_params');
   });
 });

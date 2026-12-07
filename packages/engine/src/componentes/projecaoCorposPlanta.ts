@@ -1,6 +1,8 @@
-import { union, type MultiPolygon, type Ring } from '@hestia/geom';
+import type { Ring } from '@hestia/geom';
 import type { CorpoResolvido } from './corposTipos.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
+import type { Malha } from './malha.ts';
+import { gradeDaSilhueta, silhuetaDeAneis } from './silhuetaDeTriangulos.ts';
 import type { DetalhePlanta } from './projecaoPlanta.ts';
 
 /*
@@ -13,8 +15,7 @@ import type { DetalhePlanta } from './projecaoPlanta.ts';
 
 const RANGO: Record<'grosso' | 'medio' | 'fino', number> = { grosso: 0, medio: 1, fino: 2 };
 const RANGO_PLANTA: Record<DetalhePlanta, number> = { coarse: 0, medium: 1, fine: 2 };
-/** Grade de arredondamento (m) que estabiliza a união de triângulos que se tocam. */
-const GRADE = 1e-7;
+
 const AREA_MINIMA = 1e-12;
 
 /** O corpo desenha na planta neste nível de detalhe? Vazio e `vistas` sem `planta` nunca; `detalhe3d` vale o menor nível listado. */
@@ -27,9 +28,9 @@ export function corpoNaPlanta(corpo: CorpoResolvido, detalhe: DetalhePlanta): bo
   return true;
 }
 
-const arredonda = (v: number): number => Math.round(v / GRADE) * GRADE;
 
-function triangulosProjetados(positions: number[], indices: number[]): Ring[] {
+function triangulosProjetados(positions: number[], indices: number[], grade: number, soFrente = false): Ring[] {
+  const arredonda = (v: number): number => Math.round(v / grade) * grade;
   const vistos = new Set<string>();
   const saida: Ring[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
@@ -42,9 +43,11 @@ function triangulosProjetados(positions: number[], indices: number[]): Ring[] {
     const c = pt(2);
     const area = ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
     if (Math.abs(area) < AREA_MINIMA) continue;
+    // Só um lado: num corpo FECHADO a união das faces voltadas para o observador cobre a silhueta inteira (as de trás repetem a área com outra triangulação).
+    if (soFrente && area < 0) continue;
     const anel: Ring = area > 0 ? [a, b, c] : [a, c, b];
     const chave = anel
-      .map((v) => `${Math.round(v.x / GRADE)},${Math.round(v.y / GRADE)}`)
+      .map((v) => `${Math.round(v.x / grade)},${Math.round(v.y / grade)}`)
       .sort()
       .join('|');
     if (vistos.has(chave)) continue;
@@ -52,20 +55,6 @@ function triangulosProjetados(positions: number[], indices: number[]): Ring[] {
     saida.push(anel);
   }
   return saida;
-}
-
-function uniaoEmArvore(partes: MultiPolygon[]): MultiPolygon {
-  let nivel = partes;
-  while (nivel.length > 1) {
-    const prox: MultiPolygon[] = [];
-    for (let i = 0; i < nivel.length; i += 2) {
-      const a = nivel[i] ?? [];
-      const b = nivel[i + 1];
-      prox.push(b === undefined ? a : union(a, b));
-    }
-    nivel = prox;
-  }
-  return nivel[0] ?? [];
 }
 
 /** Vértices (x, y, z) pela matriz 4×4 da instância, em ordem de coluna (como `matrizDoComponente`). */
@@ -87,19 +76,50 @@ function aplicarMatriz(positions: number[], m: readonly number[]): number[] {
  * da família. Com `matriz` (a `matrizDoComponente` da instância, ficha B3b), os vértices passam por ela e os polígonos saem no MUNDO,
  * com a inclinação 3D. `coarse` devolve `[]` (só a pegada, como hoje). Corpos vazios, fora de `vistas: planta` ou fora do `detalhe3d` não contam.
  */
-export function projetarCorposPlanta(corpos: CorpoResolvido[], detalhe: DetalhePlanta, matriz?: readonly number[]): number[][] {
-  const visiveis = corpos.filter((c) => corpoNaPlanta(c, detalhe));
-  if (visiveis.length === 0) return [];
-  const { solidas } = malhaDosCorpos(visiveis);
-  const pontos = matriz ? aplicarMatriz(solidas.positions, matriz) : solidas.positions;
-  const triangulos = triangulosProjetados(pontos, solidas.indices);
-  if (triangulos.length === 0) return [];
-  const uniao = uniaoEmArvore(triangulos.map((t): MultiPolygon => [[t]]));
-  const saida: number[][] = [];
-  for (const poligono of uniao) {
-    const externo = poligono[0];
-    if (externo === undefined || externo.length < 3) continue;
-    saida.push(externo.flatMap((v) => [v.x, v.y]));
+/**
+ * O que a silhueta de uma lista de corpos tem de reaproveitável entre instâncias: os corpos visíveis, a malha sólida (calculada uma vez
+ * por lista de corpos, que `resolverComponente` devolve igual enquanto família, tipo e valores não mudam) e a silhueta SEM translação por
+ * parte linear da matriz. Duas instâncias com a mesma rotação, espelho e inclinação (todos os tubos de um trecho, todos os tês virados
+ * para o mesmo lado) só diferem por um deslocamento em x e y: dividem uma única união de triângulos (antes, uma por instância; no clique
+ * de seleção, o primeiro de cada pavimento levava segundos num prédio com centenas de tubos e conexões).
+ */
+interface Cache {
+  solidas: Malha | null;
+  porMatriz: Map<string, number[][]>;
+}
+const CACHE = new WeakMap<CorpoResolvido[], Map<DetalhePlanta, Cache>>();
+
+function cacheDe(corpos: CorpoResolvido[], detalhe: DetalhePlanta): Cache {
+  let porDetalhe = CACHE.get(corpos);
+  if (!porDetalhe) { porDetalhe = new Map(); CACHE.set(corpos, porDetalhe); }
+  let c = porDetalhe.get(detalhe);
+  if (!c) {
+    const visiveis = corpos.filter((x) => corpoNaPlanta(x, detalhe));
+    c = { solidas: visiveis.length === 0 ? null : malhaDosCorpos(visiveis).solidas, porMatriz: new Map() };
+    porDetalhe.set(detalhe, c);
   }
-  return saida;
+  return c;
+}
+
+const IDENTIDADE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const arred9 = (v: number): number => Math.round(v * 1e9) / 1e9;
+
+export function projetarCorposPlanta(corpos: CorpoResolvido[], detalhe: DetalhePlanta, matriz?: readonly number[]): number[][] {
+  const cache = cacheDe(corpos, detalhe);
+  if (cache.solidas === null) return [];
+  const m = matriz ?? IDENTIDADE;
+  const chave = [0, 1, 2, 4, 5, 6, 8, 9, 10].map((i) => arred9(m[i] ?? 0)).join(',');
+  let sem = cache.porMatriz.get(chave);
+  if (!sem) {
+    const semTranslacao = [...m]; semTranslacao[12] = 0; semTranslacao[13] = 0; semTranslacao[14] = 0;
+    const pontos = aplicarMatriz(cache.solidas.positions, semTranslacao);
+    const grade = gradeDaSilhueta(cache.solidas.indices.length / 3);
+    const triangulos = triangulosProjetados(pontos, cache.solidas.indices, grade, true);
+    // Por contorno (`silhuetaDeTriangulos.ts`): o mesmo resultado da união dos triângulos, sem a explosão de interseções dela.
+    sem = triangulos.length > 0 ? silhuetaDeAneis(triangulos, grade) : [];
+    cache.porMatriz.set(chave, sem);
+  }
+  const dx = m[12] ?? 0;
+  const dy = m[13] ?? 0;
+  return sem.map((flat) => flat.map((v, i) => v + (i % 2 === 0 ? dx : dy)));
 }

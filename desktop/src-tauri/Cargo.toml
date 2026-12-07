@@ -41,6 +41,9 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "h
 flate2 = "1"
 tar = "0.4"
 png = "0.18"
+# 0.2.9 (E1): chave do provedor de IA guardada no cofre de senhas do sistema operacional
+# (Keychain no macOS, Credential Manager no Windows, Secret Service puro Rust via zbus no Linux — sem libsecret/openssl).
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 
 [target.'cfg(unix)'.dependencies]
 # SIGTERM antes do kill no encerramento do sidecar (`ARQUITETURA-RUST §3.2`).

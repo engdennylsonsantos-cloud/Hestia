@@ -1,0 +1,276 @@
+/**
+ * Executor das ferramentas do chat (`hestia_query`, `hestia_schema`, `hestia_action`, `hestia_undo`, `hestia_capture`).
+ *
+ * Compartilhado entre o transporte nativo no app (E1) e o bridge MCP externo (`tools/hestia-mcp`).
+ */
+
+import type { CaptureKind, CaptureRequest, CaptureResult } from '../capture.ts';
+import type { ChatCriticReport } from '../chat.ts';
+import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
+import {
+  diffOf,
+  isRecord,
+  type ActionRunOutput,
+  type ApplyOptions,
+  type ApplyResult,
+  type ProposalDiff,
+  type UndoResult,
+} from './util.ts';
+
+export { CHAT_SYSTEM_PROMPT, CHAT_TOOLS, type ChatToolDefinition } from './prompt.ts';
+
+/** Teto do texto de um resultado de ferramenta enviado de volta ao modelo. */
+export const CHAT_TOOL_RESULT_MAX = 4096;
+/** Teto do detalhe curto mostrado no painel (`chat.event` tipo `tool`). */
+const DETAIL_MAX = 160;
+
+/** O que o humano vê no cartão "Confirmar antes de aplicar". */
+export interface ChatProposta {
+  readonly title: string;
+  readonly summary: string;
+}
+
+/**
+ * Contexto de UM pedido do chat: o grupo que junta os lotes num único passo de desfazer, a permissão de gravar
+ * (cartão Aplicar/Descartar, quando ligado) e o aviso de lote aplicado.
+ */
+export interface ChatToolContext {
+  readonly group: string;
+  readonly permitir: (proposta: ChatProposta) => Promise<boolean>;
+  readonly aoAplicar: () => void;
+}
+
+/** Executor injetável (o transporte liga nas portas do host; os testes usam um spy). */
+export type ChatToolExecutor = (name: string, args: unknown, contexto?: ChatToolContext) => Promise<unknown>;
+
+export interface ChatToolPorts {
+  readonly query: (kind: string, params: Readonly<Record<string, JsonValue>>) => Promise<JsonValue | undefined>;
+  readonly listActions: () => Promise<readonly DescribedAction[]>;
+  readonly describeAction: (id: string) => Promise<DescribedAction | undefined>;
+  readonly runAction: (id: string, params: Readonly<Record<string, JsonValue>>) => Promise<ActionRunOutput>;
+  readonly apply: (id: string, commands: readonly unknown[], options: ApplyOptions) => Promise<ApplyResult>;
+  readonly capture: (request: CaptureRequest) => Promise<CaptureResult>;
+  readonly undo?: () => Promise<UndoResult>;
+  readonly criticar?: () => Promise<ChatCriticReport | null>;
+  readonly contexto?: ChatToolContext;
+}
+
+/** `detail` alimenta o evento `tool`; `result` é o JSON pequeno devolvido ao modelo. */
+export interface ChatToolOutcome {
+  readonly detail: string;
+  readonly result: JsonValue;
+}
+
+type Args = Readonly<Record<string, JsonValue>>;
+
+function argsDe(valor: unknown): Args {
+  if (valor === undefined) return {};
+  if (!isRecord(valor)) throw new ActionError('invalid_params', 'argumentos da ferramenta devem ser objeto');
+  return valor as Args;
+}
+
+function textoObrigatorio(args: Args, chave: string, max: number): string {
+  const valor = args[chave];
+  if (typeof valor !== 'string' || valor.trim().length === 0) {
+    throw new ActionError('invalid_params', `"${chave}" deve ser texto não vazio`);
+  }
+  const texto = valor.trim();
+  if (texto.length > max) throw new ActionError('invalid_params', `"${chave}" deve ter no máximo ${max} caracteres`);
+  return texto;
+}
+
+function textoOpcional(args: Args, chave: string, max: number): string | undefined {
+  const valor = args[chave];
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor !== 'string' || valor.trim().length === 0) {
+    throw new ActionError('invalid_params', `"${chave}" deve ser texto não vazio`);
+  }
+  const texto = valor.trim();
+  if (texto.length > max) throw new ActionError('invalid_params', `"${chave}" deve ter no máximo ${max} caracteres`);
+  return texto;
+}
+
+function parametros(args: Args): Readonly<Record<string, JsonValue>> {
+  const valor = args.params;
+  if (valor === undefined || valor === null) return {};
+  if (!isRecord(valor)) throw new ActionError('invalid_params', '"params" deve ser objeto');
+  return valor as Readonly<Record<string, JsonValue>>;
+}
+
+function booleanoOpcional(args: Args, chave: string, padrao: boolean): boolean {
+  const valor = args[chave];
+  if (valor === undefined || valor === null) return padrao;
+  if (typeof valor !== 'boolean') throw new ActionError('invalid_params', `"${chave}" deve ser booleano`);
+  return valor;
+}
+
+function lado(args: Args, chave: string): number | undefined {
+  const valor = args[chave];
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor !== 'number' || !Number.isInteger(valor) || valor < 64 || valor > 4096) {
+    throw new ActionError('invalid_params', `"${chave}" deve ser inteiro entre 64 e 4096`);
+  }
+  return valor;
+}
+
+function limitarTexto(texto: string, max: number): string {
+  return texto.length > max ? `${texto.slice(0, max - 1)}…` : texto;
+}
+
+function saida(detail: string, result: JsonValue): ChatToolOutcome {
+  const limpo = limitarTexto(detail, DETAIL_MAX);
+  const completo: ChatToolOutcome = { detail: limpo, result };
+  if ((JSON.stringify(completo) ?? '').length <= CHAT_TOOL_RESULT_MAX) return completo;
+  const texto = JSON.stringify(result) ?? 'null';
+  const base = JSON.stringify({ detail: limpo, result: { truncated: true, preview: '' } }).length;
+  let corte = Math.max(0, Math.floor((CHAT_TOOL_RESULT_MAX - base - 8) / 2));
+  while (corte > 0) {
+    const candidato: ChatToolOutcome = { detail: limpo, result: { truncated: true, preview: texto.slice(0, corte) } };
+    if ((JSON.stringify(candidato) ?? '').length <= CHAT_TOOL_RESULT_MAX) return candidato;
+    corte = Math.floor(corte * 0.9);
+  }
+  return { detail: limpo, result: { truncated: true, preview: '' } };
+}
+
+function resumoDiff(diff: ProposalDiff): string {
+  const partes = [`${diff.commands} comandos`];
+  if (diff.created > 0) partes.push(`+${diff.created}`);
+  if (diff.changed > 0) partes.push(`~${diff.changed}`);
+  if (diff.deleted > 0) partes.push(`-${diff.deleted}`);
+  return partes.join(' ');
+}
+
+function resumoConsulta(kind: string, resultado: JsonValue | undefined): string {
+  if (isRecord(resultado)) {
+    if (typeof resultado.notaGeral === 'number') return `nota ${resultado.notaGeral}/10`;
+    if (typeof resultado.total === 'number') return `${resultado.total} itens`;
+    if (Array.isArray(resultado.levels)) return `${resultado.levels.length} níveis`;
+    if (Array.isArray(resultado.items)) return `${resultado.items.length} itens`;
+    if (typeof resultado.elements === 'number') return `${resultado.elements} elementos`;
+    if (typeof resultado.rev === 'number') return `rev ${resultado.rev}`;
+    if (typeof resultado.name === 'string') return resultado.name;
+  }
+  return kind;
+}
+
+function erroDeApply(resultado: Extract<ApplyResult, { ok: false }>): ActionError {
+  const codigo = resultado.code === 'unsupported' ? 'invalid_params' : resultado.code;
+  return new ActionError(codigo, resultado.message, { rev: resultado.rev });
+}
+
+async function consultar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const kind = textoObrigatorio(args, 'kind', 160);
+  const resultado = (await portas.query(kind, parametros(args))) ?? null;
+  return saida(resumoConsulta(kind, resultado), { kind, result: resultado });
+}
+
+async function descrever(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const id = textoOpcional(args, 'id', 160);
+  if (id !== undefined) {
+    const descrita = await portas.describeAction(id);
+    if (!descrita) throw new ActionError('not_found', `ação desconhecida: "${id}"`);
+    return saida(id, descrita as unknown as JsonValue);
+  }
+  const acoes = await portas.listActions();
+  const resumo = acoes.map((acao) => ({ id: acao.id, group: acao.group, mutates: acao.mutates }));
+  return saida(`${resumo.length} ações`, { count: resumo.length, actions: resumo });
+}
+
+async function executar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const id = textoObrigatorio(args, 'id', 160);
+  const aplicar = booleanoOpcional(args, 'apply', false);
+  const saidaAcao = await portas.runAction(id, parametros(args));
+  const commands = [...saidaAcao.commands];
+  const base = {
+    id,
+    rev: saidaAcao.rev,
+    commands: commands.length,
+    ...(saidaAcao.result !== undefined ? { result: saidaAcao.result } : {}),
+  };
+  if (commands.length === 0) {
+    return saida('sem alterações', { ...base, applied: false } as unknown as JsonValue);
+  }
+  const ensaio = await portas.apply(id, commands, { baseRev: saidaAcao.rev, dryRun: true });
+  if (!ensaio.ok) throw erroDeApply(ensaio);
+  const diff = diffOf(commands, ensaio.rehearsal);
+  if (!aplicar) {
+    return saida(`ensaio: ${resumoDiff(diff)}`, {
+      ...base,
+      dryRun: true,
+      applied: false,
+      diff,
+    } as unknown as JsonValue);
+  }
+  const contexto = portas.contexto;
+  if (contexto && !(await contexto.permitir({ title: id, summary: resumoDiff(diff) }))) {
+    return saida('descartado pelo usuário', {
+      ...base,
+      dryRun: false,
+      applied: false,
+      discarded: true,
+      message: 'o usuário não autorizou a gravação; pare e pergunte o que ele prefere',
+    } as unknown as JsonValue);
+  }
+  const aplicado = await portas.apply(id, commands, {
+    baseRev: saidaAcao.rev,
+    ...(contexto ? { group: contexto.group } : {}),
+  });
+  if (!aplicado.ok) throw erroDeApply(aplicado);
+  contexto?.aoAplicar();
+  return saida(`aplicado: ${aplicado.applied} (rev ${aplicado.rev})`, {
+    ...base,
+    dryRun: false,
+    applied: true,
+    appliedCommands: aplicado.applied,
+    rev: aplicado.rev,
+    diff,
+  } as unknown as JsonValue);
+}
+
+async function desfazer(portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  if (!portas.undo) throw new ActionError('internal', 'este host não oferece desfazer ao chat');
+  const resultado = await portas.undo();
+  if (resultado.ok) return saida(`desfeito (rev ${resultado.rev})`, { undone: true, rev: resultado.rev });
+  return saida(resultado.message, { undone: false, code: resultado.code, message: resultado.message });
+}
+
+async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
+  const kind = textoObrigatorio(args, 'kind', 20);
+  if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
+    throw new ActionError('invalid_params', `captura inválida: "${kind}"`);
+  }
+  const levelId = textoOpcional(args, 'levelId', 160);
+  const sectionId = textoOpcional(args, 'sectionId', 160);
+  const sheetId = textoOpcional(args, 'sheetId', 160);
+  const width = lado(args, 'width');
+  const height = lado(args, 'height');
+  const request: CaptureRequest = {
+    kind: kind as CaptureKind,
+    ...(levelId === undefined ? {} : { levelId }),
+    ...(sectionId === undefined ? {} : { sectionId }),
+    ...(sheetId === undefined ? {} : { sheetId }),
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+  };
+  const png = await portas.capture(request);
+  return saida(`png ${png.width}x${png.height}`, {
+    kind: png.kind,
+    mime: png.mime,
+    width: png.width,
+    height: png.height,
+  });
+}
+
+export async function executeChatTool(
+  name: string,
+  args: unknown,
+  portas: ChatToolPorts,
+): Promise<ChatToolOutcome> {
+  const reg = argsDe(args);
+  if (name === 'hestia_query') return consultar(reg, portas);
+  if (name === 'hestia_schema') return descrever(reg, portas);
+  if (name === 'hestia_action') return executar(reg, portas);
+  if (name === 'hestia_capture') return capturar(reg, portas);
+  if (name === 'hestia_undo') return desfazer(portas);
+  throw new ActionError('invalid_params', `ferramenta de chat desconhecida: "${name}"`);
+}

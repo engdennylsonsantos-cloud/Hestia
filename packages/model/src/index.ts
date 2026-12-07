@@ -201,3 +201,4 @@ export * from './collabTypes.ts';
 export * from './collabHistory.ts';
 export * from './blake3.ts';
 export * from './meshHash.ts';
+export * from './critico/index.ts';

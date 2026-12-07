@@ -1,0 +1,106 @@
+/**
+ * Ciclo de vida do chat no editor (0.2.9 · E2).
+ *
+ * Mantém transporte (nativo Tauri no app instalado; bridge WS opcional no navegador) e sincronia com o projeto aberto
+ * mesmo quando o painel lateral está recolhido.
+ */
+
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { newId, pluginProjectUid } from '@hestia/model';
+import { criarAutoConexao } from '../../chat/autoConnect.ts';
+import { identidadeDoProjeto } from '../../chat/identidade.ts';
+import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
+import { criarTransporteNativo } from '../../chat/nativo/transporteNativo.ts';
+import { bindChatAgent, useChat } from '../../chat/store.ts';
+import { editor } from '../../editor/controller.ts';
+import { agentClient, connectAgent, useAgentUi } from '../../session/store.ts';
+import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
+
+const PAGINA = newId('pg');
+
+export function identidadeAtual(): string {
+  const projeto = editor.project;
+  return identidadeDoProjeto(
+    { pasta: editor.pastaNaBiblioteca, uid: projeto ? pluginProjectUid(projeto) : undefined, geracao: editor.geracaoDoProjeto },
+    PAGINA,
+  ).id;
+}
+
+function useIdentidadeDoProjeto(): string {
+  return useSyncExternalStore(
+    (cb) => {
+      const a = editor.assinarIdentidade(cb);
+      const b = editor.store.subscribe(cb);
+      return () => {
+        a();
+        b();
+      };
+    },
+    identidadeAtual,
+  );
+}
+
+/** Grava `projectUid` no rascunho ao enviar a 1ª mensagem para preservar o histórico entre recargas. */
+export function fixarIdentidade(): string {
+  const projeto = editor.project;
+  if (projeto && !editor.pastaNaBiblioteca && !pluginProjectUid(projeto)) {
+    editor.store.exec({ type: 'ensurePluginProjectUid', uid: newId('prj') });
+  }
+  return identidadeAtual();
+}
+
+let autoConexaoTentada = false;
+
+export function ChatRuntime(): null {
+  const client = useAgentUi((s) => s.client);
+  const autoConexao = useRef<ReturnType<typeof criarAutoConexao> | null>(null);
+  const projectId = useIdentidadeDoProjeto();
+  const anterior = useRef<{ readonly id: string; readonly geracao: number } | null>(null);
+  const desktop = emAppDesktop();
+
+  if (!autoConexao.current && !desktop) {
+    autoConexao.current = criarAutoConexao({
+      conectar: (port, tok) => connectAgent(port, tok),
+      preencher: () => undefined,
+      jaConectado: () => agentClient()?.state.status === 'ready',
+    });
+  }
+
+  useEffect(() => {
+    if (!desktop) return undefined;
+    useChat.getState().setTransport(criarTransporteNativo());
+    return () => useChat.getState().setTransport(null);
+  }, [desktop]);
+
+  useEffect(() => {
+    if (desktop || typeof window === 'undefined' || autoConexaoTentada) return;
+    autoConexaoTentada = true;
+    const params = new URLSearchParams(window.location.search);
+    const search = params.get('token')
+      ? window.location.search
+      : import.meta.env.DEV
+        ? `?token=dev-local-hestia-token&port=${AGENT_DEFAULT_PORT}`
+        : window.location.search;
+    void autoConexao.current?.(search, window.location.hostname).catch(() => undefined);
+  }, [desktop]);
+
+  useEffect(() => {
+    if (desktop) return undefined;
+    bindChatAgent(client.status === 'ready' ? agentClient() : null);
+    return () => bindChatAgent(null);
+  }, [desktop, client.status]);
+
+  useEffect(() => {
+    const geracao = editor.geracaoDoProjeto;
+    const ant = anterior.current;
+    anterior.current = { id: projectId, geracao };
+    const chat = useChat.getState();
+    if (ant && ant.geracao === geracao && chat.projectId === ant.id && chat.thread && chat.thread.messages.length > 0) {
+      chat.renomearProjeto(projectId);
+      return;
+    }
+    void chat.load(projectId);
+  }, [projectId]);
+
+  return null;
+}

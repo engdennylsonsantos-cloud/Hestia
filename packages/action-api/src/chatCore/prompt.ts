@@ -1,0 +1,134 @@
+/** Definição das ferramentas expostas ao modelo e prompt de sistema do assistente. */
+
+export interface ChatToolDefinition {
+  readonly type: 'function';
+  readonly function: {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Readonly<Record<string, unknown>>;
+  };
+}
+
+const PARAMS: Readonly<Record<string, unknown>> = {
+  type: 'object',
+  description: 'parâmetros da ação; o registro do host valida os campos',
+};
+
+export const CHAT_SYSTEM_PROMPT =
+  'Você é o assistente do Hestia e PODE alterar o projeto pelas ferramentas. ' +
+  'Seja direto: quando o usuário pedir para criar/aplicar, chame hestia_action com apply:true; o bridge ensaia o lote ' +
+  'antes de gravar e, se o usuário ligou "Confirmar antes de aplicar", ele vê um cartão e decide. Se a ferramenta ' +
+  'responder discarded:true, o usuário recusou: pare, não tente de outro jeito e pergunte o que prefere. ' +
+  'Para desfazer o que você aplicou, use hestia_undo (um passo por vez; o pedido inteiro é um único passo). ' +
+  'Cada resposta sua pode trazer VÁRIAS chamadas de ferramenta: faça TODAS as ações independentes de uma etapa na ' +
+  'mesma resposta (em paralelo) e não gaste rodada com hestia_schema para as ações abaixo (os parâmetros estão aqui). ' +
+  'Para alterar algo que já existe, leia primeiro (hestia_query elementos.listar / elemento.ler / projeto.criticar) em vez de adivinhar ids. ' +
+  'Padrões: nível lv_0 (Térreo), parede wt_alv14 (18,4 cm), divisória interna wt_alv9, porta ot_p80, janela ot_j120, altura 2.8, piso ft_acab sobre laje ls_mac12. ' +
+  'PREFIRA AÇÕES DE ALTO NÍVEL (o programa resolve a geometria exata pelo motor, sem você calcular faces ou offsets): ' +
+  '(A) casa.criar {levelId, quartos, suites?, banheiros?, cozinhaIntegrada?, lavanderia?, largura?, profundidade?, telhado?, telhadoForma?}: ' +
+  'gera em UMA chamada uma casa térrea completa (quartos: 0 permitido para térreo social; paredes fechadas, ambientes, laje externa, pisos sobre a laje pela face interna, forros, portas por regra, janelas e cobertura opcional). Use para casas térreas; em seguida rode cotas.automaticas {levelId} se pedido. ' +
+  '(A2) sobrado.criar {terreoLevelId?, superiorLevelId?, quartosSuperior, suites?, banheirosSuperior?, cozinhaIntegrada?, lavabo?, lavanderia?, quartosTerreo?, escadaFormato?:"auto"|"reta"|"L"|"U", largura?, profundidade?, telhado?, telhadoForma?}: ' +
+  'gera em UMA chamada um sobrado completo de 2 pavimentos alinhados (térreo social + superior íntimo, escada no pé-direito, vão aberto automaticamente na laje superior, guarda-corpo e prumadas de banheiro empilhadas). Use SEMPRE para criar um sobrado ou casa de 2 pavimentos; se necessário, cria Pavimento 2 automaticamente. ' +
+  '(B) ambiente.completo {levelId, nome, origem?, largura, profundidade} (ou {contorno}): cria paredes fechadas (reaproveitando paredes coincidentes), Room, piso na face interna (sobre laje se houver) e forro em UMA chamada. ' +
+  '(C) superficies.ambiente {levelId, ambienteId | todos:true, piso?, forro?, sobreLaje?, pisoTipoId?, forroTipoId?}: aplica piso (sobre laje se existir) e/ou forro na face interna de um ou de todos os ambientes fechados do nível. ' +
+  '(D) porta.posicionar {hostId, typeId?, alinhamento:"inicio"|"fim"|"centro"|"alinhada", afastamento?, abrirPara:"ambiente"|"esquerda"|"direita", ambienteId?, dobradica:"parede_proxima"|"inicio"|"fim", referenciaId?}: coloca porta respeitando boneca de canto (0,15 m padrão), sentido para o ambiente e dobradiça na parede próxima. ' +
+  '(E) escada.criar {levelId, base, formato:"reta"|"reta_patamar"|"L"|"U"|"leque"|"caracol", width?, rotation?, turn?, landingDepth?, gap?, risersFirst?, winderRisers?, rInner?, rOuter?, sweep?}: cria escadas completas em qualquer formato dimensionadas para o pé-direito. ' +
+  'MULTI-PAVIMENTO (sobrados): use lv_1 (ou nivel.criar {nome, elevacao} para novos pavimentos), ligue os pavimentos com escada.criar no pavimento inferior e tente alinhar áreas molhadas (banheiros/cozinha) na mesma prumada. Preveja banheiro no pavimento com quartos e janelas para iluminação/ventilação natural. ' +
+  'REVISÃO AUTOMÁTICA: após alterações aplicadas, o crítico arquitetônico roda automaticamente; se houver achados graves ou importantes, você receberá a lista por até 2 rodadas para corrigir o que for viável. ' +
+  'MODELAGEM MANUAL (quando precisar de desenho livre além das ações acima): parede.criar {a:{x,y}, b:{x,y}, levelId, typeId, height} em circuitos fechados pelo EIXO, ' +
+  'ambiente.criar por cômodo, laje.criar/cobertura.criar com modo:"perimetro" (face EXTERNA), piso.criar/forro.criar ' +
+  'com modo:"ambiente" e ambienteId (face INTERNA; sobreLaje:true com ft_acab sobre laje), e abertura.criar {hostId, typeId, offset}. NUNCA use o eixo das paredes como contorno de piso, laje ou telhado. ' +
+  'Com telhado manual, anexe paredes com parede.editar {id, patch:{attachTopToRoof:true}}. ' +
+  'Responda em português, curto, dizendo o que foi aplicado e as suposições (e que medidas de cômodo são entre eixos).';
+
+export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_query',
+      description:
+        'Consulta de leitura do projeto (sem alterar nada): resumo, níveis, elementos, tipos, seleção. ' +
+        'Exemplos de kind: "projeto.resumo", "niveis.listar", "elementos.listar", "elemento.ler", ' +
+        '"tipos.listar", "selecao.ler".',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', description: 'id da consulta no registro do host' },
+          params: PARAMS,
+        },
+        required: ['kind'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_schema',
+      description:
+        'Lista o catálogo de ações do host (id, grupo, mutates) ou descreve uma ação com "id", incluindo os ' +
+        'parâmetros aceitos. Use antes de "hestia_action" para não adivinhar campos.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'id da ação; omitido devolve o catálogo' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_action',
+      description:
+        'Executa uma ação headless do registro do host. apply=false (padrão) só ensaia: devolve o diff e NÃO grava. ' +
+        'apply=true grava o lote atômico (um único desfazer). Use "hestia_schema" para descobrir id e parâmetros.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'id da ação, ex.: "nivel.criar"' },
+          params: PARAMS,
+          apply: {
+            type: 'boolean',
+            description: 'false (padrão) ensaia e devolve o diff; true aplica o lote de verdade',
+          },
+        },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_undo',
+      description:
+        'Desfaz o último passo que VOCÊ aplicou (todo o pedido anterior é um único passo). Recusa se o usuário ' +
+        'alterou o projeto depois; nesse caso aplique um lote corretivo em vez de desfazer.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'hestia_capture',
+      description:
+        'Captura determinística da vista e devolve metadados (kind, mime, largura, altura). A imagem não entra no ' +
+        'contexto do chat no MVP. Em "plan" informe levelId; em "section", sectionId; em "sheet", sheetId.',
+      parameters: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: ['plan', '3d', 'section', 'sheet'] },
+          levelId: { type: 'string', description: 'nível (plan)' },
+          sectionId: { type: 'string', description: 'seção (section)' },
+          sheetId: { type: 'string', description: 'prancha (sheet)' },
+          width: { type: 'integer', minimum: 64, maximum: 4096 },
+          height: { type: 'integer', minimum: 64, maximum: 4096 },
+        },
+        required: ['kind'],
+        additionalProperties: false,
+      },
+    },
+  },
+];

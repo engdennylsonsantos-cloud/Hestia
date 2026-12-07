@@ -4,7 +4,7 @@ import { disciplinaParaTracar } from './disciplinaDoTraco.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { cotasAutomaticas, cotasAutomaticasSubstituidas, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { cotasAutomaticas, cotasAutomaticasSubstituidas, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -624,6 +624,20 @@ export class Editor {
 
   /** Sobe a cada carga de projeto (novo ou aberto): quem guarda estado derivado do projeto anterior o descarta. */
   geracaoDoProjeto = 0;
+
+  private readonly ouvintesDaIdentidade = new Set<() => void>();
+
+  /** Avisa quando o projeto aberto muda de identidade (carga, abrir/salvar numa pasta). Quem guarda dados POR projeto (o chat). */
+  assinarIdentidade(ouvinte: () => void): () => void {
+    this.ouvintesDaIdentidade.add(ouvinte);
+    return () => {
+      this.ouvintesDaIdentidade.delete(ouvinte);
+    };
+  }
+
+  private avisarIdentidade(): void {
+    for (const ouvinte of [...this.ouvintesDaIdentidade]) ouvinte();
+  }
 
   /** Pasta do projeto aberto na biblioteca. `null`: arquivo avulso, projeto novo ou ambiente sem pastas. */
   private pastaDaBiblioteca: string | null = null;
@@ -1506,7 +1520,13 @@ export class Editor {
     this.fileName = name;
     this.levels.clear(); const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
-    iniciais.forEach((id) => this.resolved(id));
+    // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"
+    // e resolve quando o kernel avisa; criar projeto logo ao abrir o app não pode estourar erro de runtime.
+    try {
+      iniciais.forEach((id) => this.resolved(id));
+    } catch (e) {
+      if (!(e instanceof KernelPendente)) throw e;
+    }
     if (restaurado) agendarGravacao(this.portasAbertura, p, restaurado);
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
@@ -1515,6 +1535,7 @@ export class Editor {
     useUi.setState({ selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
     this.setTool('select');
     this.aquecerCorteSeInclinada(true);
+    this.avisarIdentidade();
   }
 
   openFromText(text: string, name: string): { ok: true } | { ok: false; error: string } {
@@ -1622,6 +1643,7 @@ export class Editor {
       safeSet(AUTOSAVE_KEY, texto);
       safeSet(AUTOSAVE_SALVO_KEY, texto);
       this.pastaDaBiblioteca = pasta;
+      this.avisarIdentidade();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : t(useI18n.getState().lang, 'bib_open_error') };
@@ -1645,6 +1667,7 @@ export class Editor {
       const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura };
       const { projeto, renomearFalhou } = destino ? await biblioteca.salvarEm(destino, doc) : await biblioteca.salvar(doc);
       this.pastaDaBiblioteca = projeto.pasta;
+      this.avisarIdentidade();
       // Escolher a própria raiz no "Salvar como" é gravar na biblioteca.
       this.localExterno = destino && destino !== biblioteca.estado.raiz ? destino : null;
       // A tela inicial e o menu Arquivo mostram a mesma lista: publica a entrada nova.

@@ -1,0 +1,197 @@
+/**
+ * Cliente do chat sobre o WS 1.2 já existente (o mesmo do agente).
+ *
+ * O app é cliente: manda `chat.info`, `chat.send` e `chat.cancel` e escuta o evento `chat.event`. Evento de outra
+ * thread é ignorado. O bridge continua sendo o único que fala com o modelo (rede/chave).
+ */
+
+import {
+  CHAT_EVENT_METHOD,
+  fitChatHistory,
+  type ChatConfigureRequest,
+  type ChatConfigureResult,
+  type ChatEvent,
+  type ChatInfo,
+  type ChatModelsRequest,
+  type ChatModelsResult,
+  type ChatSendRequest,
+  type ChatUndoResult,
+} from './types.ts';
+import { normalizarModelos } from './modelos.ts';
+
+/** O mínimo do `AgentClient` que o chat usa (um dublê nos testes basta). */
+export interface ChatAgent {
+  request(method: string, params?: Readonly<Record<string, unknown>>, timeoutMs?: number): Promise<unknown>;
+  subscribe(listener: (event: string, data: unknown) => void): () => void;
+}
+
+export interface ChatTransport {
+  /** Verdadeiro quando o chat roda direto no app desktop (sem bridge WS). */
+  readonly nativo?: boolean;
+  info(): Promise<ChatInfo>;
+  /** Configura o provedor (a chave vai para o cofre do sistema no app nativo ou memória no bridge). */
+  configure(request: ChatConfigureRequest): Promise<ChatConfigureResult>;
+  /**
+   * Lista os modelos. Com `baseUrl`, aquela base (sem `apiKey` usa a chave salva, se for da mesma base); só
+   * com `apiKey`, detecta o provedor; sem nada, usa a chave salva na base dela. A chave não volta.
+   */
+  models(request: ChatModelsRequest): Promise<ChatModelsResult>;
+  /** Remove a chave salva do cofre do sistema (apenas no transporte nativo). */
+  esquecerChave?(): Promise<ChatInfo>;
+  send(request: ChatSendRequest): Promise<{ threadId: string }>;
+  cancel(threadId: string): Promise<void>;
+  /** Liga/desliga "Confirmar antes de aplicar" no bridge. */
+  policy(confirmBeforeApply: boolean): Promise<ChatInfo>;
+  /** Resposta ao cartão do pedido (Aplicar/Descartar). */
+  decide(proposalId: string, apply: boolean): Promise<void>;
+  /** Desfaz o último passo gravado pelo assistente (o pedido inteiro); recusa vem como resultado. */
+  undo(): Promise<ChatUndoResult>;
+  onEvent(listener: (event: ChatEvent) => void): () => void;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Campos do `tool`; status/ids inválidos descartam o evento (o painel nunca mostra lixo). */
+function lerFerramenta(data: Record<string, unknown>): Omit<Extract<ChatEvent, { type: 'tool' }>, 'type' | 'threadId'> | null {
+  if (typeof data.callId !== 'string' || !data.callId.trim()) return null;
+  if (typeof data.name !== 'string' || !data.name.trim()) return null;
+  if (data.status !== 'running' && data.status !== 'done' && data.status !== 'error') return null;
+  const detail = typeof data.detail === 'string' ? data.detail.trim() : '';
+  return {
+    callId: data.callId.trim().slice(0, 128),
+    name: data.name.trim().slice(0, 80),
+    status: data.status,
+    ...(detail ? { detail: detail.slice(0, 500) } : {}),
+  };
+}
+
+/** Valida o `data` do evento; formato desconhecido é ignorado (nunca derruba o painel). */
+export function parseChatEvent(data: unknown): ChatEvent | null {
+  if (!isRecord(data) || typeof data.threadId !== 'string' || data.threadId.length === 0) return null;
+  const threadId = data.threadId.slice(0, 128);
+  if (data.type === 'delta' && typeof data.text === 'string') return { type: 'delta', threadId, text: data.text };
+  if (data.type === 'done') return { type: 'done', threadId };
+  if (data.type === 'error' && typeof data.message === 'string') {
+    return { type: 'error', threadId, message: data.message.slice(0, 500) };
+  }
+  if (data.type === 'proposal') {
+    if (typeof data.proposalId !== 'string' || !data.proposalId.trim()) return null;
+    const title = typeof data.title === 'string' ? data.title.trim().slice(0, 160) : '';
+    const summary = typeof data.summary === 'string' ? data.summary.trim().slice(0, 500) : '';
+    return { type: 'proposal', threadId, proposalId: data.proposalId.trim().slice(0, 64), title, summary };
+  }
+  if (data.type === 'applied') {
+    return typeof data.count === 'number' && Number.isInteger(data.count) && data.count > 0
+      ? { type: 'applied', threadId, count: Math.min(data.count, 1000) }
+      : null;
+  }
+  if (data.type === 'tool') {
+    const ferramenta = lerFerramenta(data);
+    return ferramenta ? { type: 'tool', threadId, ...ferramenta } : null;
+  }
+  return null;
+}
+
+function lerProvedor(v: unknown, metodo: string): ChatConfigureResult {
+  if (!isRecord(v) || typeof v.configured !== 'boolean' || typeof v.model !== 'string') {
+    throw new Error(`O bridge respondeu "${metodo}" num formato inesperado.`);
+  }
+  return {
+    configured: v.configured,
+    model: v.model.slice(0, 120),
+    ...(typeof v.host === 'string' ? { host: v.host.slice(0, 200) } : {}),
+    ...(typeof v.baseUrl === 'string' ? { baseUrl: v.baseUrl.slice(0, 500) } : {}),
+    ...(typeof v.keyOnBridge === 'boolean' ? { keyOnBridge: v.keyOnBridge } : {}),
+    ...(typeof v.provider === 'string' ? { provider: v.provider.slice(0, 80) } : {}),
+    ...(typeof v.confirmBeforeApply === 'boolean' ? { confirmBeforeApply: v.confirmBeforeApply } : {}),
+  };
+}
+
+/** Detectar o provedor testa vários hosts em sequência: o `chat.models` ganha mais tempo que o RPC comum. */
+const TEMPO_MODELOS_MS = 60_000;
+
+export function createChatTransport(agent: ChatAgent): ChatTransport {
+  return {
+    async info() {
+      return lerProvedor(await agent.request('chat.info'), 'chat.info');
+    },
+    async configure(request) {
+      const baseUrl = request.baseUrl.trim();
+      const model = request.model.trim();
+      if (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500) {
+        throw new Error('Informe a URL base do provedor (http:// ou https://).');
+      }
+      if (!model) throw new Error('Informe o modelo do provedor.');
+      const apiKey = request.apiKey?.trim();
+      return lerProvedor(
+        await agent.request('chat.configure', { baseUrl, model, ...(apiKey ? { apiKey } : {}) }),
+        'chat.configure',
+      );
+    },
+    async models(request) {
+      const baseUrl = request.baseUrl?.trim();
+      if (baseUrl !== undefined && baseUrl !== '' && (!/^https?:\/\//.test(baseUrl) || baseUrl.length > 500)) {
+        throw new Error('Informe a URL base do provedor (http:// ou https://) para buscar os modelos.');
+      }
+      const apiKey = request.apiKey?.trim();
+      const resposta = await agent.request(
+        'chat.models',
+        { ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}) },
+        TEMPO_MODELOS_MS,
+      );
+      if (!isRecord(resposta) || !Array.isArray(resposta.models)) {
+        throw new Error('O bridge respondeu "chat.models" num formato inesperado.');
+      }
+      const models = normalizarModelos(resposta.models);
+      if (models.length === 0 && resposta.models.length > 0) {
+        throw new Error('O bridge respondeu "chat.models" sem nenhum modelo válido.');
+      }
+      return {
+        models,
+        ...(typeof resposta.baseUrl === 'string' ? { baseUrl: resposta.baseUrl.slice(0, 500) } : {}),
+        ...(typeof resposta.provider === 'string' ? { provider: resposta.provider.slice(0, 80) } : {}),
+      };
+    },
+    async send(request) {
+      const threadId = request.threadId.trim();
+      const projectId = request.projectId.trim();
+      if (!threadId || !projectId) throw new Error('Thread ou projeto vazio: o chat não pode enviar.');
+      const resposta = await agent.request('chat.send', {
+        threadId,
+        projectId,
+        messages: fitChatHistory(request.messages),
+      });
+      if (!isRecord(resposta) || typeof resposta.threadId !== 'string' || !resposta.threadId) {
+        throw new Error('O bridge aceitou "chat.send" mas não devolveu o threadId.');
+      }
+      return { threadId: resposta.threadId.slice(0, 128) };
+    },
+    async cancel(threadId) {
+      const id = threadId.trim();
+      if (!id) return;
+      await agent.request('chat.cancel', { threadId: id });
+    },
+    async policy(confirmBeforeApply) {
+      return lerProvedor(await agent.request('chat.policy', { confirmBeforeApply }), 'chat.policy');
+    },
+    async decide(proposalId, apply) {
+      const id = proposalId.trim();
+      if (!id) return;
+      await agent.request('chat.decide', { proposalId: id, apply });
+    },
+    async undo() {
+      const r = await agent.request('chat.undo', {});
+      if (!isRecord(r) || typeof r.ok !== 'boolean') throw new Error('O bridge respondeu "chat.undo" num formato inesperado.');
+      if (r.ok) return { ok: true, rev: typeof r.rev === 'number' ? r.rev : 0 };
+      const code = r.code === 'undo_not_mine' ? 'undo_not_mine' : 'empty';
+      return { ok: false, code, message: typeof r.message === 'string' ? r.message.slice(0, 300) : 'Nada para desfazer.' };
+    },
+    onEvent(listener) {
+      return agent.subscribe((event, data) => {
+        if (event !== CHAT_EVENT_METHOD) return;
+        const parsed = parseChatEvent(data);
+        if (parsed) listener(parsed);
+      });
+    },
+  };
+}

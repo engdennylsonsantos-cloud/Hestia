@@ -13,6 +13,7 @@ import { DimValueEditor } from './dims/DimValueEditor.tsx';
 import { NavBar } from './NavBar.tsx';
 import { CanvasContextMenu } from './CanvasContextMenu.tsx';
 import { FurniturePlanOverlay } from './FurniturePlanOverlay.tsx';
+import { AgentLayer } from './agent/AgentLayer.tsx';
 
 /** Sobreposições HTML do canvas, na mesma ordem em que entram na árvore da vista. */
 export function ViewportOverlays({
@@ -52,6 +53,7 @@ export function ViewportOverlays({
       <CanvasContextMenu model={model} host={host} />
       {ui.view === '3d' && ui.gpu !== 'cpu' ? <ViewCube model={model} /> : null}
       {ui.view === 'section' ? <SectionBadge /> : null}
+      <AgentLayer />
       {(ui.view === 'plan' || ui.view === 'section') && ui.prompt ? (
         <div className="typebox" role="status">
           <span className="cap">{ui.prompt}</span>

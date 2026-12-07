@@ -7,6 +7,7 @@ import { toggleFileMenu, useUi } from '../editor/state.ts';
 import type { PlanKind } from '../editor/openViews.ts';
 import { Icon } from './Icon.tsx';
 import { InfoCenter } from './InfoCenter.tsx';
+import { ChatToggleButton } from './agent/ChatToggleButton.tsx';
 import { act, tool, type RibbonItem } from './ribbon/model.ts';
 import { QuickButton } from './ribbon/parts.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
@@ -86,6 +87,7 @@ export function TitleBar(): ReactElement {
       <input ref={fileRef} id="file-open" type="file" accept=".json,.hestia,application/json" hidden onChange={(e) => { void openProjectFile(e.target.files?.[0]); e.target.value = ''; }} />
       <span className="tb-title" title={title}>{title}</span>
       <InfoCenter />
+      <ChatToggleButton />
     </header>
   );
 }

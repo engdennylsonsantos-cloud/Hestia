@@ -4,9 +4,9 @@ import {
   quantityUnits,
   type QuantityUnit,
 } from '@hestia/model';
-import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
+import { applyUnits } from '../ribbon/actions/project.ts';
 import { useUnits } from '../useUnits.ts';
 import { Alternar, Aviso, Botao, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
@@ -49,8 +49,9 @@ export function UnitsDialog(): ReactElement {
       setErro(problema);
       return;
     }
-    editor.store.exec({ type: 'setSettings', patch: { units: applyDraft(draft) } });
-    close();
+    void applyUnits(applyDraft(draft))
+      .then(close)
+      .catch((e: unknown) => setErro(e instanceof Error ? e.message : String(e)));
   };
   return (
     <Dialog

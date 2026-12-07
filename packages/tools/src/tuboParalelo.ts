@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { resolverFamilia } from '@hestia/engine';
+import { resolverFamiliaEmCache } from '@hestia/engine';
 import type { Id, Project } from '@hestia/model';
 import { planejarCopia, planejarTransformacao } from './mepConjunto.ts';
 import { bloqueio, planoVazio, type PlanoTrecho } from './tuboPegadoresPlano.ts';
@@ -17,7 +17,7 @@ export type MedidaParalelo = 'face' | 'eixo';
 /** Diâmetro externo (mm) do trecho pelo catálogo da família; o DN se a família não informa `De`. */
 export function diametroExterno(p: Project, t: TrechoAlvo): number {
   const f = p.componentFamilies?.[t.tubo.c.familyId];
-  const de = f ? resolverFamilia(f, { valores: { DN: t.tubo.dn, L: 1000 } }).env.De : undefined;
+  const de = f ? resolverFamiliaEmCache(f, { valores: { DN: t.tubo.dn, L: 1000 } }).env.De : undefined;
   return typeof de === 'number' && de > 0 ? de : t.tubo.dn;
 }
 

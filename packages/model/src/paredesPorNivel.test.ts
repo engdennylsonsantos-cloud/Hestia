@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject } from './defaults.ts';
 import { makeWall } from './wall.ts';
-import { wallTypeUsage, wallsOnLevel } from './queries.ts';
+import { floorsOnLevel, makeFloor } from './floor.ts';
+import { wallTypeUsage, wallsCrossingCut, wallsOnLevel } from './queries.ts';
 import type { Project, Wall } from './types.ts';
 
 function comParedes(): Project {
@@ -36,5 +37,31 @@ describe('wallsOnLevel em índice por projeto', () => {
     expect(wallsOnLevel(q, 'lv_1')).toHaveLength(0);
     expect(wallTypeUsage(q, q.defaults.wallTypeId)).toBe(3);
     expect(wallTypeUsage(p, p.defaults.wallTypeId)).toBe(4);
+  });
+});
+
+describe('pisos por nível e paredes que cruzam o corte, em cache por projeto', () => {
+  it('floorsOnLevel agrupa por nível, ordena por `order` e devolve cópia', () => {
+    const base = createEmptyProject('t');
+    const mk = (id: string, levelId: string, order: number) => ({ ...makeFloor({ id, typeId: Object.keys(base.floorTypes)[0]!, levelId, boundary: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }] }), order });
+    const pisos = [mk('f2', 'lv_0', 2), mk('f1', 'lv_0', 1), mk('g', 'lv_1', 1)];
+    const p: Project = { ...base, elements: { ...base.elements, ...Object.fromEntries(pisos.map((f) => [f.id, f])) } };
+    expect(floorsOnLevel(p, 'lv_0').map((f) => f.id)).toEqual(['f1', 'f2']);
+    expect(floorsOnLevel(p, 'lv_1').map((f) => f.id)).toEqual(['g']);
+    floorsOnLevel(p, 'lv_0').length = 0;
+    expect(floorsOnLevel(p, 'lv_0')).toHaveLength(2);
+  });
+
+  it('wallsCrossingCut dá o mesmo na segunda chamada e a lista é cópia', () => {
+    const base = comParedes();
+    // Parede alta do térreo (lv_0), que atravessa o plano de corte do pavimento de cima.
+    const alta: Wall = { ...(base.elements.a as Wall), height: 30 };
+    const p: Project = { ...base, elements: { ...base.elements, a: alta } };
+    const a = wallsCrossingCut(p, 'lv_1');
+    expect(a.map((w) => w.id)).toContain('a');
+    expect(wallsCrossingCut(p, 'lv_1').map((w) => w.id)).toEqual(a.map((w) => w.id));
+    a.length = 0;
+    expect(wallsCrossingCut(p, 'lv_1').map((w) => w.id)).not.toEqual([]);
+    expect(wallsCrossingCut(p, 'lv_inexistente')).toEqual([]);
   });
 });

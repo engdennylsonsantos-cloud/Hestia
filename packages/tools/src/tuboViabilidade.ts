@@ -1,4 +1,4 @@
-import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, listarProblemasDeViabilidade, posicionarConexao, resolverFamilia, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
+import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Familia, type Project } from '@hestia/model';
 import { extremosDoTubo, tuboSob, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
 
@@ -47,7 +47,7 @@ function familiaDaConexao(p: Project, id: string): Familia | undefined {
 
 /** Diâmetro externo (mm) da peça do tubo: o parâmetro `De` da família (Krona) ou, sem ele, o DN. */
 export function diametroExterno(familia: Familia, dn: number): number {
-  const de = resolverFamilia(familia, { valores: { DN: dn, L: 1000 } }).env.De;
+  const de = resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).env.De;
   return typeof de === 'number' && de > 0 ? de : dn;
 }
 

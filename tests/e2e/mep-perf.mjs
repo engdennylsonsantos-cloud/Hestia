@@ -157,7 +157,7 @@ async function medirColocar(nome, ferramenta, opc, a, b) {
 
 // ---------- 2. mover o mouse com a ferramenta ativa ----------
 async function medirMouse(nome, ferramenta, opc, comInicio, familia) {
-  const am = await page.evaluate(async ({ f, opc, comInicio, familia, N }) => {
+  const am = await comPerfil(nome, () => page.evaluate(async ({ f, opc, comInicio, familia, N }) => {
     const mp = window.__mp; const { editor } = window.__hestia;
     mp.enquadra(9, 6, 40);
     mp.ferramenta(f, { ...opc, familia });
@@ -168,11 +168,12 @@ async function medirMouse(nome, ferramenta, opc, comInicio, familia) {
       await mp.raf();
       const t0 = performance.now(); mp.dispatch('pointermove', x, y, { buttons: 0 }); const sync = performance.now() - t0;
       await mp.raf(); const total = performance.now() - t0;
-      out.push({ sync, total });
+      out.push({ sync, total, x, y });
     }
     mp.esc(); mp.esc(); editor.setTool('select');
     return out;
-  }, { f: ferramenta, opc, comInicio, familia, N: REPS * 4 });
+  }, { f: ferramenta, opc, comInicio, familia, N: REPS * 4 }));
+  if (process.env.VERBOSO) console.log('  lentos:', am.filter((a) => a.sync > 50).map((a) => `${Math.round(a.sync)}@(${a.x.toFixed(1)},${a.y.toFixed(1)})`).join(' '));
   guardar(nome, am);
 }
 

@@ -38,8 +38,21 @@ export const wallsOnLevel = (p: Project, levelId: Id): Wall[] => {
  * cruza o corte do N2: ali ela é cortada como as paredes do N2, embora o dono (`levelId`) continue sendo o N1.
  * Ficam de fora as paredes cuja base ou topo dependem de piso/telhado do próprio nível (`attachBottomToFloor`,
  * `attachTopToRoof`): a cota real delas sai do nível dono e a faixa nominal não vale.
+ * O resultado fica em cache por projeto e nível (a planta pergunta a cada movimento do mouse); a lista devolvida é cópia.
  */
+const cruzamCorte = new WeakMap<Project, Map<Id, Wall[]>>();
 export function wallsCrossingCut(p: Project, levelId: Id): Wall[] {
+  let porNivel = cruzamCorte.get(p);
+  if (!porNivel) cruzamCorte.set(p, (porNivel = new Map()));
+  let lista = porNivel.get(levelId);
+  if (!lista) {
+    lista = paredesCruzandoOCorte(p, levelId);
+    porNivel.set(levelId, lista);
+  }
+  return [...lista];
+}
+
+function paredesCruzandoOCorte(p: Project, levelId: Id): Wall[] {
   if (!p.levels.some((l) => l.id === levelId)) return [];
   const cut = levelElevation(p, levelId) + viewRangeOf(p, levelId).cut;
   const EPS = 1e-9;

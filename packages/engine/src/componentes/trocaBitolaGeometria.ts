@@ -1,7 +1,7 @@
 import { type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { ligacaoNoMundo } from './ligacoesEncaixe.ts';
 import { resolverComponente } from './instancia.ts';
-import { resolverFamilia } from './resolver.ts';
+import { resolverFamilia, resolverFamiliaEmCache } from './resolver.ts';
 import type { DeclividadeViabilidade, PrumadaViabilidade, TrechoViabilidade } from './viabilidadeNo.ts';
 import type { Ctx, EstadoTubo, Tubo, V3 } from './trocaBitolaTipos.ts';
 
@@ -91,7 +91,7 @@ export function extremosFinais(e: EstadoTubo): { a: V3; b: V3; entreCentros: num
 
 /** Diâmetro externo (mm) da peça do tubo: parâmetro `De` da família ou, sem ele, o DN. */
 function diametroExterno(familia: Familia, dn: number): number {
-  const de = resolverFamilia(familia, { valores: { DN: dn, L: 1000 } }).env.De;
+  const de = resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).env.De;
   return typeof de === 'number' && de > 0 ? de : dn;
 }
 

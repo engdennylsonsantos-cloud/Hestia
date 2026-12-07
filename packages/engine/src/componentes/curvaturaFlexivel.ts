@@ -1,7 +1,7 @@
 import { isComponent, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { resolverComponente } from './instancia.ts';
 import { ligacaoNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
-import { resolverFamilia } from './resolver.ts';
+import { resolverFamiliaEmCache } from './resolver.ts';
 import { tipoDaFamiliaDeTubo, type TipoTubulacao } from './tiposTubulacao.ts';
 
 /*
@@ -27,7 +27,7 @@ export function tipoSemConexoes(familyId: string): TipoTubulacao | undefined {
 
 /** Diâmetro externo (mm) do trecho: o parâmetro `De` da família na bitola `dn`; sem ele, o próprio DN. */
 export function diametroExternoDoTrecho(familia: Familia, dn: number): number {
-  const de = resolverFamilia(familia, { valores: { DN: dn, L: 1000 } }).env.De;
+  const de = resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).env.De;
   return typeof de === 'number' && de > 0 ? de : dn;
 }
 

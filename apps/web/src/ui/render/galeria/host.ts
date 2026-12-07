@@ -2,7 +2,7 @@
  * Host da galeria (W10c/W35b): comandos Tauri de `desktop/src-tauri/src/render.rs`.
  *
  * O webview só manda o **nome** do arquivo; o Rust valida (sem separadores, sem `..`, ≤120
- * caracteres, extensão `.png`/`.exr`), resolve tudo dentro de `<projeto>/Renders` (ou de
+ * caracteres, extensão `.png`/`.exr`/`.mp4`), resolve tudo dentro de `<projeto>/Renders` (ou de
  * `<Documentos>/Hestia/Renderizacoes` quando o projeto ainda não foi salvo) e limita a leitura a
  * 64 MiB. No navegador não há disco: `disponivel() === false` e a galeria mostra a nota honesta.
  *
@@ -39,6 +39,8 @@ export interface GaleriaHost {
   listar(): Promise<CapturaDoHost[]>;
   /** Bytes crus da captura (`Response` do Tauri chega como `ArrayBuffer`). */
   ler(nome: string): Promise<Uint8Array>;
+  /** Caminho absoluto validado dentro da pasta de renders (usado para tocar MP4). */
+  caminho?(nome: string): Promise<string | null>;
   /** Bytes da miniatura ≤ 256 px (`.thumbs/<nome>`), gerada sob demanda no host. */
   lerMiniatura?(nome: string): Promise<Uint8Array>;
   /** Preenche em segundo plano miniaturas ausentes de capturas antigas. */
@@ -62,9 +64,11 @@ export interface GaleriaHost {
 type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
 export type ContextoProjeto = () => PastaProjeto | null;
 
+type ConverterFileSrc = (caminho: string, protocolo?: string) => string;
+
 interface JanelaTauri {
-  __TAURI__?: { core?: { invoke?: Invoke } };
-  __TAURI_INTERNALS__?: { invoke?: Invoke };
+  __TAURI__?: { core?: { invoke?: Invoke; convertFileSrc?: ConverterFileSrc } };
+  __TAURI_INTERNALS__?: { invoke?: Invoke; convertFileSrc?: ConverterFileSrc };
 }
 
 /** `invoke` do Tauri da webview atual (`null` no navegador). */
@@ -72,6 +76,18 @@ export function invokeDoTauri(): Invoke | null {
   const janela = globalThis as JanelaTauri;
   const invoke = janela.__TAURI__?.core?.invoke ?? janela.__TAURI_INTERNALS__?.invoke;
   return typeof invoke === 'function' ? invoke : null;
+}
+
+/**
+ * `convertFileSrc` do Tauri (protocolo `asset`) quando a webview o expõe; no SSR/teste devolve a
+ * mesma forma de URL que o Tauri usa no Linux/macOS, sem tocar em disco.
+ */
+export function converterCaminhoParaSrc(caminho: string): string | null {
+  if (caminho === '') return null;
+  const janela = globalThis as JanelaTauri;
+  const converter = janela.__TAURI__?.core?.convertFileSrc ?? janela.__TAURI_INTERNALS__?.convertFileSrc;
+  if (typeof converter === 'function') return converter(caminho, 'asset');
+  return `asset://localhost/${encodeURIComponent(caminho)}`;
 }
 
 function numero(valor: unknown): number {
@@ -148,6 +164,9 @@ export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri(), contex
       const bytes = bytesDe(await invoke('render_ler_captura', comProjeto({ nome })));
       if (!bytes) throw new Error(`render_ler_captura não devolveu bytes para ${nome}`);
       return bytes;
+    },
+    async caminho(nome) {
+      return texto(await invoke('render_caminho_captura', comProjeto({ nome })));
     },
     async lerMiniatura(nome) {
       const bytes = bytesDe(await invoke('render_ler_miniatura', comProjeto({ nome })));

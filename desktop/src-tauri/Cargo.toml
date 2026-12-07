@@ -23,7 +23,7 @@ render-nativo = ["dep:render-service", "dep:x11-dl", "dep:raw-window-handle", "d
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-process = "2"

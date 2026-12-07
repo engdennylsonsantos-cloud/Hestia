@@ -13,10 +13,6 @@ import { useT } from '../../../editor/i18n.ts';
 import { capturarRender, fecharGaleriaRender, refazerRender } from '../../../editor/renderView.ts';
 import {
   extensaoDaCaptura,
-  formatarData,
-  formatarResolucao,
-  formatarTamanho,
-  medidaDaCaptura,
   ordenarCapturas,
   previsualizavel,
   type Captura,
@@ -24,6 +20,7 @@ import {
 } from './capturas.ts';
 import { alvoDoEsc, alternarSelecao } from './estado.ts';
 import { GaleriaCabecalho, type FiltroVista } from './GaleriaCabecalho.tsx';
+import { DetalheCaptura } from './DetalheCaptura.tsx';
 import { GaleriaGrade } from './GaleriaGrade.tsx';
 import { hostDaGaleria, type GaleriaHost, type PreferenciasSaida } from './host.ts';
 import { ComparadorLadoALado } from './ComparadorLadoALado.tsx';
@@ -31,6 +28,8 @@ import { filtrarPorVista, vistasDisponiveis } from '../../../render/captura/meta
 import { VisualizadorCaptura } from './VisualizadorCaptura.tsx';
 import { abrirVisualizador, itemDeCaptura } from './visualizador/index.ts';
 import './galeria.css';
+
+export { DetalheCaptura };
 
 export interface GaleriaRenderProps {
   /** Porta do host; em produção é `hostDaGaleria()` (comandos Tauri), nos testes um dublê. */
@@ -54,121 +53,6 @@ const PREFERENCIAS_PADRAO: PreferenciasSaida = { salvarSemPerguntar: false };
 /** Diálogo nativo de confirmação; sem `confirm` (SSR/teste) confirma direto para nunca travar. */
 function confirmarNativo(mensagem: string): boolean {
   return typeof globalThis.confirm === 'function' ? globalThis.confirm(mensagem) : true;
-}
-
-/** Detalhe da captura selecionada: metadados, resolução do IHDR e ações `UI §8.2`/W35b. */
-export function DetalheCaptura({
-  captura,
-  host: _host,
-  erroExclusao,
-  onAbrir,
-  onExcluir,
-  onSalvarComo,
-  onRefazer,
-  salvarSemPerguntar,
-  onSalvarSemPerguntar,
-  aviso,
-  erroAcao,
-  onTelaCheia,
-}: {
-  captura: Captura;
-  host: GaleriaHost;
-  erroExclusao: string | null;
-  onAbrir: () => void;
-  onExcluir: () => void;
-  onSalvarComo?: () => void;
-  onRefazer?: () => void;
-  salvarSemPerguntar?: boolean;
-  onSalvarSemPerguntar?: (valor: boolean) => void;
-  aviso?: string | null;
-  erroAcao?: string | null;
-  onTelaCheia?: () => void;
-}): ReactElement {
-  const { t, lang } = useT();
-  const exr = extensaoDaCaptura(captura.nome) === 'exr';
-  const medida = medidaDaCaptura(captura);
-  const meta = captura.metadados ?? null;
-  return (
-    <section className="rv-gal-detalhe" aria-label={t('rv_gallery_detail_aria')}>
-      <dl className="rv-gal-detalhe-lista">
-        <div>
-          <dt>{t('rv_gallery_meta_name')}</dt>
-          <dd>{captura.nome}</dd>
-        </div>
-        <div>
-          <dt>{t('rv_gallery_meta_date')}</dt>
-          <dd>{formatarData(captura.modificadoEpochMs, lang)}</dd>
-        </div>
-        <div>
-          <dt>{t('rv_gallery_meta_size')}</dt>
-          <dd>{formatarTamanho(captura.tamanhoBytes, lang)}</dd>
-        </div>
-        <div>
-          <dt>{t('rv_gallery_meta_resolution')}</dt>
-          <dd>{formatarResolucao(medida)}</dd>
-        </div>
-        {meta ? (
-          <div>
-            <dt>{t('rv_gallery_meta_view')}</dt>
-            <dd>{meta.vista ? t('rv_gallery_filter_saved', { n: meta.vista.slot }) : '—'}</dd>
-          </div>
-        ) : null}
-        {meta ? (
-          <div>
-            <dt>{t('rv_gallery_meta_samples')}</dt>
-            <dd>{meta.qualidade.samples}</dd>
-          </div>
-        ) : null}
-      </dl>
-      {exr ? <p className="rv-gal-nota">{t('rv_gallery_exr_note')}</p> : null}
-      {erroExclusao ? (
-        <p className="rv-gal-erro" role="alert">
-          {erroExclusao}
-        </p>
-      ) : null}
-      {erroAcao ? (
-        <p className="rv-gal-erro" role="alert">
-          {erroAcao}
-        </p>
-      ) : null}
-      {aviso ? <p className="rv-gal-aviso" role="status">{aviso}</p> : null}
-      <div className="rv-gal-acoes">
-        <button type="button" className="rv-btn rv-btn-primary" disabled={exr} onClick={onAbrir}>
-          {t('rv_gallery_view')}
-        </button>
-        {onSalvarComo ? (
-          <button type="button" className="rv-btn" onClick={onSalvarComo}>
-            {t('rv_gallery_save_as')}
-          </button>
-        ) : null}
-        {onRefazer ? (
-          <button
-            type="button"
-            className="rv-btn"
-            disabled={!meta}
-            title={meta ? t('rv_gallery_refazer') : t('rv_gallery_refazer_hint')}
-            onClick={onRefazer}
-          >
-            {t('rv_gallery_refazer')}
-          </button>
-        ) : null}
-        {onTelaCheia && !exr ? (
-          <button type="button" className="rv-btn" onClick={onTelaCheia}>
-            {t('rv_viewer_open')}
-          </button>
-        ) : null}
-        <button type="button" className="rv-btn secondary" onClick={onExcluir}>
-          {t('rv_gallery_delete')}
-        </button>
-      </div>
-      {onSalvarSemPerguntar ? (
-        <label className="rv-gal-auto">
-          <input type="checkbox" checked={salvarSemPerguntar === true} onChange={(e) => onSalvarSemPerguntar(e.currentTarget.checked)} />
-          {t('rv_gallery_auto_save')}
-        </label>
-      ) : null}
-    </section>
-  );
 }
 
 export function GaleriaRender({
@@ -290,7 +174,9 @@ export function GaleriaRender({
       return;
     }
     const captura = lista[indice];
-    if (captura && previsualizavel(captura.nome)) abrirTelaCheia(captura);
+    if (!captura) return;
+    if (previsualizavel(captura.nome)) abrirTelaCheia(captura);
+    else if (extensaoDaCaptura(captura.nome) === 'mp4') setAberta(captura.nome);
   };
 
   const excluir = async (captura: Captura): Promise<void> => {

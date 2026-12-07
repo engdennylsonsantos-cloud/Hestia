@@ -9,11 +9,28 @@ export const getWall = (p: Project, id: Id): Wall | undefined => {
   return isWall(e) ? e : undefined;
 };
 
-export const wallsOnLevel = (p: Project, levelId: Id): Wall[] =>
-  Object.values(p.elements)
-    .filter(isWall)
-    .filter((w) => w.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+/**
+ * Paredes por nível, agrupadas e ordenadas numa passada e guardadas por objeto de projeto (imutável: cada edição troca o objeto). O motor
+ * pergunta as paredes de um nível dezenas de vezes por edição (montagem das cenas do kernel, cotas, junções); uma varredura de todos os
+ * elementos por pergunta custava ~30 ms por clique com centenas de tubos no projeto (fase 5, P2).
+ */
+const paredesPorNivel = new WeakMap<Project, Map<Id, Wall[]>>();
+export const wallsOnLevel = (p: Project, levelId: Id): Wall[] => {
+  let porNivel = paredesPorNivel.get(p);
+  if (!porNivel) {
+    porNivel = new Map();
+    for (const e of Object.values(p.elements)) {
+      if (!isWall(e)) continue;
+      const lista = porNivel.get(e.levelId);
+      if (lista) lista.push(e);
+      else porNivel.set(e.levelId, [e]);
+    }
+    for (const lista of porNivel.values()) lista.sort((a, b) => a.order - b.order);
+    paredesPorNivel.set(p, porNivel);
+  }
+  // Lista nova: quem recebe pode ordená-la ou alterá-la sem mexer no índice.
+  return [...(porNivel.get(levelId) ?? [])];
+};
 
 /**
  * Paredes de OUTRO nível cuja faixa nominal de cota (base até o topo mais alto) atravessa o plano de corte da planta de
@@ -120,8 +137,17 @@ export const openingHeight = (t: OpeningType, o: Opening): number => {
 };
 
 /** Quantos elementos usam o tipo de parede. */
-export const wallTypeUsage = (p: Project, typeId: Id): number =>
-  Object.values(p.elements).filter((e) => isWall(e) && e.typeId === typeId).length;
+/** Paredes por tipo, contadas numa passada e guardadas por objeto de projeto (o navegador pergunta o uso de cada tipo a cada edição). */
+const paredesPorTipo = new WeakMap<Project, Map<Id, number>>();
+export const wallTypeUsage = (p: Project, typeId: Id): number => {
+  let n = paredesPorTipo.get(p);
+  if (!n) {
+    n = new Map();
+    for (const e of Object.values(p.elements)) if (isWall(e)) n.set(e.typeId, (n.get(e.typeId) ?? 0) + 1);
+    paredesPorTipo.set(p, n);
+  }
+  return n.get(typeId) ?? 0;
+};
 
 export const materialUsage = (p: Project, materialId: Id): number => {
   let n = 0;

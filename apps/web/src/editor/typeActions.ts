@@ -28,7 +28,8 @@ export function levelOfElement(p: Project, e: Element): Id | undefined {
   return undefined;
 }
 
-function usesType(e: Element, kind: TypeKind, typeId: Id): boolean {
+/** Se o elemento usa o tipo (a definição que `usoDosTipos` indexa; o teste confere os dois). */
+export function usesType(e: Element, kind: TypeKind, typeId: Id): boolean {
   if (kind === 'wall') return isWall(e) && e.typeId === typeId;
   if (kind === 'floor') return isFloor(e) && e.typeId === typeId;
   if (kind === 'slab') return isSlab(e) && e.typeId === typeId;
@@ -42,11 +43,52 @@ function usesType(e: Element, kind: TypeKind, typeId: Id): boolean {
   return isOpening(e) && e.kind === kind && e.typeId === typeId;
 }
 
-/** Ids de todos os elementos que usam o tipo, em todos os níveis. */
+/** Espécie de tipo que o elemento usa, ou null (o espelho de `usesType`, para indexar o projeto numa passada só). */
+function kindOfUse(e: Element): TypeKind | null {
+  if (isWall(e)) return 'wall';
+  if (isFloor(e)) return 'floor';
+  if (isSlab(e)) return 'slab';
+  if (e.kind === 'ceiling') return 'ceiling';
+  if (isRoof(e)) return 'roof';
+  if (isStair(e)) return 'stair';
+  if (isRamp(e)) return 'ramp';
+  if (isColumn(e)) return 'column';
+  if (isBeam(e)) return 'beam';
+  if (isFooting(e)) return 'footing';
+  if (isOpening(e)) return e.kind as TypeKind;
+  return null;
+}
+
+/**
+ * Índice "espécie|tipo -> ids" do projeto, feito numa passada e guardado por objeto de projeto (imutável: cada edição troca o objeto).
+ * O navegador de projeto pergunta o uso de CADA tipo a cada mudança do projeto; uma varredura por tipo custava dezenas de ms com
+ * centenas de tubos (fase 5, P2).
+ */
+const USO_POR_PROJETO = new WeakMap<Project, Map<string, Id[]>>();
+function usoDosTipos(p: Project): Map<string, Id[]> {
+  let idx = USO_POR_PROJETO.get(p);
+  if (idx) return idx;
+  idx = new Map();
+  for (const e of Object.values(p.elements)) {
+    const k = kindOfUse(e);
+    if (k === null) continue;
+    const typeId = (e as { typeId?: Id }).typeId;
+    if (typeId === undefined) continue;
+    const chave = `${k}|${typeId}`;
+    const lista = idx.get(chave);
+    if (lista) lista.push(e.id);
+    else idx.set(chave, [e.id]);
+  }
+  USO_POR_PROJETO.set(p, idx);
+  return idx;
+}
+
+/** Quantas instâncias usam o tipo (sem montar a lista). */
+export const countInstancesOfType = (p: Project, kind: TypeKind, typeId: Id): number => usoDosTipos(p).get(`${kind}|${typeId}`)?.length ?? 0;
+
+/** Ids de todos os elementos que usam o tipo, em todos os níveis (na ordem do projeto). Lista nova a cada chamada. */
 export function instancesOfType(p: Project, kind: TypeKind, typeId: Id): Id[] {
-  return Object.values(p.elements)
-    .filter((e) => usesType(e, kind, typeId))
-    .map((e) => e.id);
+  return [...(usoDosTipos(p).get(`${kind}|${typeId}`) ?? [])];
 }
 
 /** Separa as instâncias do nível atual das de outros níveis. */

@@ -107,12 +107,15 @@ function tabelaDoPerfil(profile) {
   const pai = new Map();
   for (const n of profile.nodes) for (const c of n.children ?? []) pai.set(c, n.id);
   const chave = (n) => `${n.callFrame.functionName || '(anônima)'} ${n.callFrame.url.split('/').slice(-3).join('/').replace(/\?.*$/, '')}:${n.callFrame.lineNumber + 1}`;
-  const proprio = new Map(); const inclusivo = new Map();
+  const proprio = new Map(); const inclusivo = new Map(); const chamadores = new Map();
   const dt = profile.timeDeltas;
   profile.samples.forEach((id, i) => {
     const d = (dt[i] ?? 0) / 1000;
     const n = nos.get(id);
     proprio.set(chave(n), (proprio.get(chave(n)) ?? 0) + d);
+    // Responsável: a cadeia de chamadores do trecho (até 4 quadros acima), para cada função em custo próprio.
+    const cadeia = []; for (let k = pai.get(id); k !== undefined && cadeia.length < 4; k = pai.get(k)) cadeia.push(nos.get(k).callFrame.functionName || '(anônima)');
+    const mc = chamadores.get(chave(n)) ?? new Map(); const kc = cadeia.join(' < '); mc.set(kc, (mc.get(kc) ?? 0) + d); chamadores.set(chave(n), mc);
     const visto = new Set();
     for (let k = id; k !== undefined; k = pai.get(k)) { const kk = chave(nos.get(k)); if (visto.has(kk)) continue; visto.add(kk); inclusivo.set(kk, (inclusivo.get(kk) ?? 0) + d); }
   });
@@ -120,7 +123,8 @@ function tabelaDoPerfil(profile) {
   const total = [...proprio.values()].reduce((a, b) => a + b, 0);
   const doApp = (m) => new Map([...m.entries()].filter(([f]) => /\/(src|packages)\/|\/(model|engine|geom|render|tools|io)\/src\//.test(f) && !/react/.test(f)));
   const semOciosa = (m) => new Map([...m.entries()].filter(([f]) => !/^\(idle\)|^\(root\)|^\(program\)/.test(f)));
-  return { totalMs: round(total), proprio: topo(semOciosa(proprio), 14), inclusivo: topo(doApp(inclusivo), 40) };
+  const propriosTopo = topo(semOciosa(proprio), 14).map((x) => ({ ...x, chamadores: [...(chamadores.get(x.f) ?? new Map()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, ms]) => `${round(ms)} ms: ${c}`) }));
+  return { totalMs: round(total), proprio: propriosTopo, inclusivo: topo(doApp(inclusivo), 40) };
 }
 
 // ---------- 1. colocar tubo (2º clique) ----------
@@ -377,7 +381,7 @@ if (quer('sistemas')) await medirSistemas();
 if (quer('panzoom')) await medirPanZoom();
 
 const saida = { rotulo: ROTULO, data: new Date().toISOString().slice(0, 10), cenario: { tamanho: TAM, ...contagem }, reps: REPS, chrome: await browser.version(), resultados: R, ...(PERFIL ? { perfis } : {}), erros: erros.slice(0, 10) };
-if (PERFIL) for (const [n, t] of Object.entries(perfis)) { console.log(`\n== perfil: ${n} (${t.totalMs} ms de CPU amostrada)`); for (const x of t.inclusivo.slice(0, 12)) console.log(`  ${String(x.ms).padStart(8)} ms incl  ${x.f}`); for (const x of t.proprio.slice(0, 6)) console.log(`  ${String(x.ms).padStart(8)} ms próp  ${x.f}`); }
+if (PERFIL) for (const [n, t] of Object.entries(perfis)) { console.log(`\n== perfil: ${n} (${t.totalMs} ms de CPU amostrada)`); for (const x of t.inclusivo.slice(0, 12)) console.log(`  ${String(x.ms).padStart(8)} ms incl  ${x.f}`); for (const x of t.proprio.slice(0, 8)) { console.log(`  ${String(x.ms).padStart(8)} ms próp  ${x.f}`); if (process.env.CHAMADORES) for (const c of x.chamadores) console.log(`              <- ${c}`); } }
 if (erros.length) console.log('ERROS DA PÁGINA:', erros.slice(0, 5));
 if (process.env.SAVE === '1') {
   const dest = path.resolve(`scripts/perf-baselines/mep-${PAV}pav-${ROTULO}.json`);

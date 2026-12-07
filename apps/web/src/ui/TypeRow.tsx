@@ -7,7 +7,7 @@ import {
   compatibleTypes,
   duplicateFloorType,
   floorTypeDeleteBlock,
-  instancesOfType,
+  countInstancesOfType,
   renameFloorType,
   replaceStatus,
   replaceType,
@@ -84,7 +84,7 @@ export function TypeRow({ kind, typeId, name, icon, active, onUse, onEdit }: Typ
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState(name);
   const crud = CRUD[kind];
-  const uses = instancesOfType(p, kind, typeId).length;
+  const uses = countInstancesOfType(p, kind, typeId);
   const choices = compatibleTypes(p, kind, typeId);
   const chosen = choices.some((c) => c.id === target) ? target : (choices[0]?.id ?? '');
   const deletable = Boolean(crud);

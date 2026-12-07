@@ -333,9 +333,9 @@ export function createRpcHandlers(portas: RpcPorts): Readonly<Record<string, Rpc
 }
 
 /** Portas reais do app (registro, captura e projeto vivos). */
-function portasDoApp(): RpcPorts {
+export function portasDoApp(sessoes: SessionService = sessions): RpcPorts {
   return {
-    sessions,
+    sessions: sessoes,
     list,
     describe,
     run,

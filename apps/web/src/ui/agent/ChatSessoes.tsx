@@ -1,52 +1,42 @@
-import type { CSSProperties, ReactElement } from 'react';
-import { useChat } from '../../chat/store.ts';
+import type { ReactElement } from 'react';
 import { formatarData } from '../../chat/exportar.ts';
+import { useChatI18n } from '../../chat/i18n.ts';
+import { useChat } from '../../chat/store.ts';
+import { Botao, ListaSuspensa, type OpcaoSeletor } from '../kit/index.ts';
 
 /*
- * Sessões (conversas) DO PROJETO ABERTO: seletor + "Nova sessão". A lista vem só do que está guardado para este
- * projeto (o store filtra por `projectId`); sessão vazia não entra na lista até a primeira mensagem.
+ * Sessões (conversas) DO PROJETO ABERTO: seletor + "Nova sessão".
  */
 
-const botao: CSSProperties = {
-  font: 'inherit',
-  fontSize: 11,
-  padding: '4px 9px',
-  border: '1px solid var(--line, #c9c9c9)',
-  borderRadius: 4,
-  background: 'var(--sheet, #fff)',
-  color: 'inherit',
-  cursor: 'pointer',
-};
-
 export function ChatSessoes({ conectado }: { readonly conectado: boolean }): ReactElement {
-  const sessoes = useChat((s) => s.sessoes);
-  const thread = useChat((s) => s.thread);
+  const s = useChatI18n();
+  const sessoes = useChat((st) => st.sessoes);
+  const thread = useChat((st) => st.thread);
   const aberta = thread?.id ?? '';
   const vazia = !thread || thread.messages.length === 0;
+  const opcoes: OpcaoSeletor[] = [
+    ...(vazia ? [{ valor: aberta, rotulo: s.newSessionOption }] : []),
+    ...sessoes.map((item) => ({ valor: item.id, rotulo: `${item.title} · ${formatarData(item.updatedAt)}` })),
+  ];
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderBottom: '1px solid var(--line, #e4e4e4)' }}>
-      <select
-        aria-label="Sessões deste projeto"
-        value={aberta}
-        onChange={(e) => void useChat.getState().abrirSessao(e.target.value)}
-        style={{ ...botao, flex: 1, minWidth: 0 }}
-      >
-        {vazia ? <option value={aberta}>Nova sessão</option> : null}
-        {sessoes.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.title} · {formatarData(s.updatedAt)}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
+    <div className="chat-sessoes">
+      <div className="chat-grow">
+        <ListaSuspensa
+          ariaLabel={s.sessionsLabel}
+          value={aberta}
+          opcoes={opcoes}
+          onChange={(id) => void useChat.getState().abrirSessao(id)}
+          className="chat-lista-ctl"
+        />
+      </div>
+      <Botao
+        variante="small"
         onClick={() => void useChat.getState().novaSessao()}
         disabled={!conectado || vazia}
-        title={vazia ? 'Esta sessão ainda está vazia' : 'Começar uma conversa nova neste projeto (a atual fica guardada)'}
-        style={botao}
+        title={vazia ? s.newSessionEmptyHint : s.newSessionHint}
       >
-        Nova sessão
-      </button>
+        {s.newSessionButton}
+      </Botao>
     </div>
   );
 }

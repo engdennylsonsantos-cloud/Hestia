@@ -1,0 +1,74 @@
+import type { ChatTransport } from './client.ts';
+import type { FerramentaChat } from './ferramentas.ts';
+import type { ChatPersistence } from './persistence.ts';
+import type { ChatPrefsStorage } from './prefs.ts';
+import type { ChatSessaoResumo } from './sessoes.ts';
+import type { ChatConfigureRequest, ChatInfo, ChatModel, ChatModelsRequest, ChatThread } from './types.ts';
+
+export interface ChatState {
+  readonly projectId: string | null;
+  readonly thread: ChatThread | null;
+  /** Sessões guardadas do projeto atual (a aberta entra assim que tem mensagem), da mais recente para a mais antiga. */
+  readonly sessoes: readonly ChatSessaoResumo[];
+  readonly streaming: boolean;
+  readonly error: string | null;
+  readonly info: ChatInfo | null;
+  readonly infoError: string | null;
+  readonly infoLoading: boolean;
+  readonly modoNativo: boolean;
+  /** Wizard do provedor visível (abre sozinho quando `chat.info` diz que falta configurar). */
+  readonly configOpen: boolean;
+  readonly saving: boolean;
+  readonly configError: string | null;
+  /** Último provedor salvo (ou lembrado do `localStorage`); só URL base e modelo, nunca a chave. */
+  readonly configBaseUrl: string;
+  readonly configModel: string;
+  /** Ferramentas da resposta atual (`chat.event` tipo `tool`); transiente, nunca persistido. */
+  readonly tools: readonly FerramentaChat[];
+  /** Catálogo da última busca (nunca persistido). */
+  readonly modelos: readonly ChatModel[];
+  readonly buscandoModelos: boolean;
+  readonly erroModelos: string | null;
+  /** Base da última busca: trocar de provedor/URL invalida a lista. */
+  readonly modelosBaseUrl: string | null;
+  /** Provedor detectado/conhecido da última busca. */
+  readonly modelosProvedor: string | null;
+  /** "Confirmar antes de aplicar" (ligado por padrão). */
+  readonly confirmarAntes: boolean;
+  /** Cartão pendente (Aplicar/Descartar). */
+  readonly proposta: { readonly proposalId: string; readonly title: string; readonly summary: string } | null;
+  /** Lotes gravados pelo pedido atual/último (>0 habilita "Desfazer este pedido"). */
+  readonly pedidoAplicado: number;
+  readonly desfazendo: boolean;
+  readonly avisoDesfazer: string | null;
+  definirConfirmar(valor: boolean): void;
+  decidir(aplicar: boolean): Promise<void>;
+  desfazerPedido(): Promise<void>;
+  setTransport(transport: ChatTransport | null): void;
+  openConfig(): void;
+  closeConfig(): void;
+  configurar(request: ChatConfigureRequest): Promise<boolean>;
+  esquecerChave(): Promise<void>;
+  buscarModelos(request: ChatModelsRequest): Promise<void>;
+  limparModelos(): void;
+  load(projectId: string): Promise<void>;
+  novaSessao(): Promise<void>;
+  abrirSessao(threadId: string): Promise<void>;
+  apagarSessao(threadId: string): Promise<void>;
+  renomearProjeto(novoId: string): void;
+  refreshInfo(): Promise<void>;
+  send(text: string): Promise<void>;
+  stop(): Promise<void>;
+  clear(): Promise<void>;
+  exportar(): void;
+  markdown(): string;
+}
+
+export interface ChatStoreOptions {
+  readonly persistence?: ChatPersistence;
+  readonly transport?: ChatTransport | null;
+  /** Onde lembrar URL base/modelo; `null` desliga. A chave nunca é gravada. */
+  readonly prefs?: ChatPrefsStorage | null;
+  readonly now?: () => number;
+  readonly createId?: (prefix: string) => string;
+}

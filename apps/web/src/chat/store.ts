@@ -8,23 +8,21 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { newId } from '@hestia/model';
 import { createChatTransport, type ChatTransport } from './client.ts';
-import { createChatPersistence, type ChatPersistence } from './persistence.ts';
+import { createChatPersistence } from './persistence.ts';
 import { baixarMarkdown, threadToMarkdown } from './exportar.ts';
-import { aplicarFerramenta, type FerramentaChat } from './ferramentas.ts';
-import { CONVERSA_ZERADA, juntarSessoes, resumoDe, tituloDe, type ChatSessaoResumo } from './sessoes.ts';
+import { aplicarFerramenta } from './ferramentas.ts';
+import { CONVERSA_ZERADA, juntarSessoes, resumoDe, tituloDe } from './sessoes.ts';
 import { criarAcoesDeSessao } from './sessoesStore.ts';
 import { criarAcoesDeModelos } from './modelosStore.ts';
+import type { ChatState, ChatStoreOptions } from './storeTypes.ts';
 
 export type { ChatSessaoResumo } from './sessoes.ts';
+export type { ChatState, ChatStoreOptions } from './storeTypes.ts';
 import {
   CHAT_LIMITS,
   fitChatHistory,
-  type ChatConfigureRequest,
   type ChatEvent,
-  type ChatInfo,
   type ChatMessage,
-  type ChatModel,
-  type ChatModelsRequest,
   type ChatThread,
 } from './types.ts';
 import {
@@ -33,91 +31,8 @@ import {
   lerProvedor,
   salvarConfirmarAntes,
   salvarProvedor,
-  type ChatPrefsStorage,
 } from './prefs.ts';
 import type { AgentClient } from '../session/wsClient.ts';
-
-export interface ChatState {
-  readonly projectId: string | null;
-  readonly thread: ChatThread | null;
-  /** Sessões guardadas do projeto atual (a aberta entra assim que tem mensagem), da mais recente para a mais antiga. */
-  readonly sessoes: readonly ChatSessaoResumo[];
-  readonly streaming: boolean;
-  readonly error: string | null;
-  readonly info: ChatInfo | null;
-  readonly infoError: string | null;
-  readonly infoLoading: boolean;
-  /** Wizard do provedor visível (abre sozinho quando `chat.info` diz que falta configurar). */
-  readonly configOpen: boolean;
-  readonly saving: boolean;
-  readonly configError: string | null;
-  /** Último provedor salvo (ou lembrado do `localStorage`); só URL base e modelo, nunca a chave. */
-  readonly configBaseUrl: string;
-  readonly configModel: string;
-  /** Ferramentas da resposta atual (`chat.event` tipo `tool`); transiente, nunca persistido. */
-  readonly tools: readonly FerramentaChat[];
-  /** Catálogo da última busca (nunca persistido); o painel monta o `<datalist>` com ele. */
-  readonly modelos: readonly ChatModel[];
-  readonly buscandoModelos: boolean;
-  readonly erroModelos: string | null;
-  /** Base da última busca: trocar de provedor/URL invalida a lista. */
-  readonly modelosBaseUrl: string | null;
-  /** Provedor detectado/conhecido da última busca (só o nome; vem do bridge). */
-  readonly modelosProvedor: string | null;
-  /** "Confirmar antes de aplicar" (ligado por padrão); o bridge pede o cartão na primeira gravação do pedido. */
-  readonly confirmarAntes: boolean;
-  /** Cartão pendente (Aplicar/Descartar); o bridge espera a decisão. */
-  readonly proposta: { readonly proposalId: string; readonly title: string; readonly summary: string } | null;
-  /** Lotes gravados pelo pedido atual/último (>0 habilita "Desfazer este pedido"). */
-  readonly pedidoAplicado: number;
-  readonly desfazendo: boolean;
-  readonly avisoDesfazer: string | null;
-  definirConfirmar(valor: boolean): void;
-  /** Responde ao cartão do pedido. */
-  decidir(aplicar: boolean): Promise<void>;
-  /** Desfaz o pedido inteiro (um único passo de Desfazer no projeto). */
-  desfazerPedido(): Promise<void>;
-  /** Anexa (ou remove) o transporte do bridge; assina o `chat.event` enquanto durar. */
-  setTransport(transport: ChatTransport | null): void;
-  openConfig(): void;
-  closeConfig(): void;
-  /** Envia o provedor ao bridge (`chat.configure`) e atualiza o `info` com a resposta. */
-  configurar(request: ChatConfigureRequest): Promise<boolean>;
-  /** Pede a lista ao bridge (`chat.models`); falha vira `erroModelos` e o campo manual continua valendo. */
-  buscarModelos(request: ChatModelsRequest): Promise<void>;
-  /** Esquece o catálogo (troca de provedor/base) e descarta respostas de buscas em voo. */
-  limparModelos(): void;
-  /** Troca de projeto: carrega a sessão mais recente guardada ou abre uma vazia. */
-  load(projectId: string): Promise<void>;
-  /** Abre uma sessão nova e vazia no projeto (a atual fica guardada; parar o que estiver respondendo). */
-  novaSessao(): Promise<void>;
-  /** Abre outra sessão guardada do projeto atual. */
-  abrirSessao(threadId: string): Promise<void>;
-  /** Apaga uma sessão do projeto; se era a aberta, abre a mais recente restante ou uma vazia. */
-  apagarSessao(threadId: string): Promise<void>;
-  /** O projeto ganhou uma identidade estável (uid): a sessão aberta e a lista passam a pertencer a ela. */
-  renomearProjeto(novoId: string): void;
-  refreshInfo(): Promise<void>;
-  /** Envia o texto como mensagem do humano e deixa o assistente em streaming. */
-  send(text: string): Promise<void>;
-  /** Pede ao bridge para parar; o texto já recebido fica. */
-  stop(): Promise<void>;
-  /** Apaga a sessão aberta (o painel abre uma vazia). As outras sessões do projeto ficam. */
-  clear(): Promise<void>;
-  /** Baixa a conversa como `.md`. */
-  exportar(): void;
-  /** Markdown da thread atual (vazio sem thread). */
-  markdown(): string;
-}
-
-export interface ChatStoreOptions {
-  readonly persistence?: ChatPersistence;
-  readonly transport?: ChatTransport | null;
-  /** Onde lembrar URL base/modelo; `null` desliga. A chave nunca é gravada. */
-  readonly prefs?: ChatPrefsStorage | null;
-  readonly now?: () => number;
-  readonly createId?: (prefix: string) => string;
-}
 
 const mensagemDe = (erro: unknown): string => (erro instanceof Error ? erro.message : String(erro)).slice(0, 300);
 
@@ -211,14 +126,15 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       cancelarEventos?.();
       cancelarEventos = null;
       transporte = novo;
-      // Outro bridge (ou nenhum) é outro provedor: o catálogo antigo não vale mais.
+      // Outro transporte (ou nenhum) é outro provedor: o catálogo antigo não vale mais.
       get().limparModelos();
       if (!novo) {
         remoto = null;
-        set({ info: null, infoError: null, infoLoading: false, tools: [], proposta: null });
+        set({ modoNativo: false, info: null, infoError: null, infoLoading: false, tools: [], proposta: null });
         if (get().streaming) set({ streaming: false, error: 'Conexão com o bridge encerrada; a resposta parou.' });
         return;
       }
+      set({ modoNativo: novo.nativo === true });
       cancelarEventos = novo.onEvent(aplicarEvento);
       // O bridge guarda a política só em memória: reenvia a escolha do painel a cada conexão.
       void novo.policy(get().confirmarAntes).catch(() => undefined);
@@ -251,6 +167,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       info: null,
       infoError: null,
       infoLoading: false,
+      modoNativo: false,
       configOpen: false,
       saving: false,
       configError: null,
@@ -329,6 +246,19 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         } catch (erro) {
           if (transporte === atual) set({ saving: false, configOpen: true, configError: mensagemDe(erro) });
           return false;
+        }
+      },
+      async esquecerChave() {
+        const atual = transporte;
+        if (!atual?.esquecerChave) return;
+        set({ saving: true, configError: null });
+        try {
+          const info = await atual.esquecerChave();
+          if (transporte !== atual) return;
+          get().limparModelos();
+          set({ info, saving: false, configError: null, configOpen: true });
+        } catch (erro) {
+          if (transporte === atual) set({ saving: false, configError: mensagemDe(erro) });
         }
       },
       ...acoesDeModelos,

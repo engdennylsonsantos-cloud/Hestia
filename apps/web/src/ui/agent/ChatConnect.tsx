@@ -1,21 +1,9 @@
-/** Formulário curto de conexão local (porta + senha do bridge). Extraído para o ChatPanel caber no limite. */
+/** Formulário de conexão local (porta + senha do bridge) — usado apenas no navegador / desenvolvimento. */
 
-import type { CSSProperties, ReactElement, RefObject } from 'react';
+import type { ReactElement, RefObject } from 'react';
+import { useChatI18n } from '../../chat/i18n.ts';
 import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
-
-const campo: CSSProperties = {
-  font: 'inherit',
-  fontSize: 11,
-  padding: '4px 6px',
-  border: '1px solid var(--line, #c9c9c9)',
-  borderRadius: 4,
-  background: 'var(--sheet, #fff)',
-  color: 'inherit',
-  minWidth: 0,
-};
-const botao: CSSProperties = { ...campo, padding: '4px 9px', cursor: 'pointer' };
-const legenda: CSSProperties = { fontSize: 10, opacity: 0.75 };
-const falha: CSSProperties = { fontSize: 11, color: '#b53a2a' };
+import { Botao } from '../kit/index.ts';
 
 export interface ChatConnectProps {
   readonly porta: string;
@@ -42,54 +30,54 @@ export function ChatConnect({
   onConectar,
   onLimparErro,
 }: ChatConnectProps): ReactElement {
+  const s = useChatI18n();
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         onConectar();
       }}
-      style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 10px', borderBottom: '1px solid var(--line, #e4e4e4)' }}
+      className="chat-connect"
     >
-      <div style={{ flexBasis: '100%', ...legenda }}>
-        <strong>1) Conexão local:</strong> conecte o bridge (o app não abre porta). O token abaixo é a
-        <em> senha local do bridge</em> — <strong>não</strong> é a chave da IA; a chave vai no ⚙.
+      <div className="chat-connect-full chat-legenda">
+        <strong>{s.connectTitle}</strong> {s.connectBody}
       </div>
       <input
-        aria-label="Porta do bridge"
+        aria-label={s.bridgePortLabel}
         value={porta}
         onChange={(e) => onPorta(e.target.value)}
         inputMode="numeric"
         ref={portaRef}
-        style={{ ...campo, width: 62 }}
+        className="chat-input chat-input-porta"
       />
       <input
-        aria-label="Token do bridge (senha local)"
+        aria-label={s.bridgeTokenLabel}
         value={token}
         onChange={(e) => onToken(e.target.value)}
         type="password"
         autoComplete="off"
-        placeholder="senha local do bridge"
-        style={{ ...campo, flex: 1 }}
+        placeholder={s.bridgeTokenPlaceholder}
+        className="chat-input chat-grow"
       />
-      <button type="submit" style={botao} disabled={ocupado}>
-        {ocupado ? 'Conectando…' : 'Conectar'}
-      </button>
+      <Botao type="submit" variante="small" disabled={ocupado}>
+        {ocupado ? s.connectingButton : s.connectButton}
+      </Botao>
       {import.meta.env.DEV ? (
         <button
           type="button"
-          style={{ ...botao, border: 'none', background: 'transparent', textDecoration: 'underline', padding: '4px 2px' }}
+          className="chat-link"
           onClick={() => {
             onPorta(String(AGENT_DEFAULT_PORT));
             onToken('dev-local-hestia-token');
             onLimparErro();
           }}
         >
-          usar token de desenvolvimento
+          {s.useDevToken}
         </button>
       ) : null}
-      <div style={{ flexBasis: '100%', ...legenda }}>{mensagem}</div>
+      <div className="chat-connect-full chat-legenda">{mensagem}</div>
       {erro ? (
-        <div role="alert" style={{ flexBasis: '100%', ...falha }}>
+        <div role="alert" className="chat-connect-full chat-falha-inline">
           {erro}
         </div>
       ) : null}

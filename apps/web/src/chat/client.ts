@@ -26,14 +26,18 @@ export interface ChatAgent {
 }
 
 export interface ChatTransport {
+  /** Verdadeiro quando o chat roda direto no app desktop (sem bridge WS). */
+  readonly nativo?: boolean;
   info(): Promise<ChatInfo>;
-  /** Configura o provedor no bridge (a chave, se houver, vai uma vez e não é guardada pelo app). */
+  /** Configura o provedor (a chave vai para o cofre do sistema no app nativo ou memória no bridge). */
   configure(request: ChatConfigureRequest): Promise<ChatConfigureResult>;
   /**
-   * Lista os modelos. Com `baseUrl`, aquela base (sem `apiKey` o bridge usa a chave salva, se for da mesma base); só
-   * com `apiKey`, o bridge detecta o provedor; sem nada, usa a chave salva na base dela. A chave não volta.
+   * Lista os modelos. Com `baseUrl`, aquela base (sem `apiKey` usa a chave salva, se for da mesma base); só
+   * com `apiKey`, detecta o provedor; sem nada, usa a chave salva na base dela. A chave não volta.
    */
   models(request: ChatModelsRequest): Promise<ChatModelsResult>;
+  /** Remove a chave salva do cofre do sistema (apenas no transporte nativo). */
+  esquecerChave?(): Promise<ChatInfo>;
   send(request: ChatSendRequest): Promise<{ threadId: string }>;
   cancel(threadId: string): Promise<void>;
   /** Liga/desliga "Confirmar antes de aplicar" no bridge. */

@@ -7,9 +7,12 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createZip, type ZipFile } from '@hestia/io';
 import { createEmptyProject, ProjectStore, wallsOnLevel } from '@hestia/model';
+import { createActionRegistry } from '@hestia/action-api';
 import { installWorkerRuntime, type WorkerLike } from '@hestia/plugin-api';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createModelPort, setPluginInfoResolver } from './appModelPort.ts';
+import type { PluginActionDeps } from './actionPorts.ts';
+import { modelActions } from '../actions/model/index.ts';
 import { BatchPreview, parseProposal, type BatchOutcome } from './batchPreview.ts';
 import { pluginRegistry, runPluginAction } from './registry.ts';
 import { SupplementRuntime } from './supRuntime.ts';
@@ -17,7 +20,7 @@ import { KvPackageStore, MemoryKv } from './supStore.ts';
 
 const RAIZ = path.resolve(import.meta.dirname, '../../../..');
 const ID = 'dev.hestia.assistente-ia';
-const TODAS = ['model.read', 'model.write', 'ui.commands', 'ui.ribbon', 'ui.dialogs'];
+const TODAS = ['model.read', 'model.write', 'actions.model', 'ui.commands', 'ui.ribbon', 'ui.dialogs'];
 
 function inMemoryWorker(): WorkerLike {
   const scope = { postMessage: (_m: unknown) => undefined, onmessage: null as ((e: { data: unknown }) => void) | null };
@@ -54,11 +57,30 @@ function montar() {
   const store = new ProjectStore(createEmptyProject());
   const { model, data } = createModelPort(() => store);
   const saidas: BatchOutcome[] = [];
+  // ADR 0060: o exemplo agora consome `ctx.actions.run('parede.criar')`; o teste injeta o registro real de modelagem.
+  const catalogo = createActionRegistry(modelActions);
+  const actionDeps: PluginActionDeps = {
+    actions: {
+      list: () => catalogo.list(),
+      describe: (id) => catalogo.describe(id),
+      run: (id, params) =>
+        catalogo.run(id, params, {
+          sessionId: 'ses_teste',
+          pluginId: ID,
+          rev: store.version,
+          read: () => structuredClone(store.project) as unknown as { readonly [k: string]: unknown },
+          newId: (prefixo) => model.newId(ID, prefixo),
+        }),
+    },
+    sessions: {} as unknown as PluginActionDeps['sessions'],
+    capture: { capture: async () => Promise.reject(new Error('captura indisponível no teste')) },
+  };
   const rt = new SupplementRuntime({
     store: new KvPackageStore(new MemoryKv()),
     createWorker: inMemoryWorker,
     registry: pluginRegistry,
     model, data,
+    actionDeps,
     setInfoResolver: setPluginInfoResolver,
     defer: (fn) => fn(),
     batch: { version: () => store.version, undo: () => store.undo(), onOutcome: (o) => saidas.push(o) },
@@ -93,6 +115,7 @@ describe('assistente-ia: frase -> proposta -> ensaio e prévia -> Aplicar -> Des
     const versao = c.store.version;
     await pedir(c, 'sala 4x5');
     const st = c.rt.batch!.snapshot();
+    process.stderr.write(`REHEARSAL ${JSON.stringify(st.pending?.rehearsal)}\n`);
     expect(st.pending).toMatchObject({ pluginId: ID, label: 'Sala 4 x 5 m', rehearsal: { ok: true, commands: 4, created: 4, changed: 0, deleted: 0, errors: [] } });
     expect(c.saidas.map((o) => o.kind)).toEqual(['proposed']);
     expect(paredes(c.store)).toBe(antes); // o ensaio roda numa cópia

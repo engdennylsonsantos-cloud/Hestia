@@ -66,7 +66,9 @@ export function createModelPort(getStore: () => ProjectStore, issuer = new Plugi
   return { model, data };
 }
 
-const app = createModelPort(() => editor.store);
+/** Emissor de ids do app: as ações chamadas por um suplemento emitem ids por ele (o ensaio do lote exige). */
+export const appIdIssuer = new PluginIdIssuer();
+const app = createModelPort(() => editor.store, appIdIssuer);
 
 /** Portas de modelo do app, para entrar em `HostPorts` (`model` e `data`). */
 export const appModelPort: ModelPort = app.model;

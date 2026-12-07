@@ -1,0 +1,121 @@
+{
+  "manifestVersion": 2,
+  "id": "com.hestia.assistente",
+  "name": "Assistente de Ambientes",
+  "version": "1.0.0",
+  "hestiaApi": "1.0",
+  "runtime": "script",
+  "entry": "main.js",
+  "description": "Assistente de ambientes: um diálogo simples (tipo, largura, profundidade e o que incluir) vira um lote de ações do host — paredes, piso/laje/forro, ambiente, porta, janela e cotas automáticas — mostrado na prévia antes de aplicar.",
+  "author": "Equipe Hestia",
+  "license": "MIT",
+  "capabilities": [
+    "model.read",
+    "model.write",
+    "actions.model",
+    "actions.project",
+    "actions.docs",
+    "actions.contribute",
+    "ui.commands",
+    "ui.ribbon",
+    "ui.dialogs"
+  ],
+  "limits": { "timeoutMs": 5000, "memoryMiB": 64, "maxCommandsPerAction": 2000 },
+  "contributes": {
+    "commands": [
+      {
+        "id": "abrir",
+        "title": { "pt": "Assistente: criar ambiente...", "en": "Assistant: create room..." },
+        "keywords": ["assistente", "ambiente", "sala", "room", "assistant"],
+        "run": { "type": "dialog", "ref": "ambiente" }
+      }
+    ],
+    "ribbon": {
+      "panels": [
+        {
+          "id": "assistente",
+          "title": { "pt": "Assistente", "en": "Assistant" },
+          "items": [{ "command": "abrir", "size": "large", "icon": "wall" }]
+        }
+      ]
+    },
+    "dialogs": [
+      {
+        "id": "ambiente",
+        "title": { "pt": "Assistente de Ambientes", "en": "Room Assistant" },
+        "fields": [
+          {
+            "key": "tipo",
+            "label": { "pt": "Tipo de ambiente", "en": "Room type" },
+            "type": "choice",
+            "options": ["sala", "cozinha", "banheiro", "escritorio"],
+            "default": "sala"
+          },
+          {
+            "key": "largura",
+            "label": { "pt": "Largura (m)", "en": "Width (m)" },
+            "type": "length",
+            "min": 0.5,
+            "max": 20,
+            "default": 4
+          },
+          {
+            "key": "profundidade",
+            "label": { "pt": "Profundidade (m)", "en": "Depth (m)" },
+            "type": "length",
+            "min": 0.5,
+            "max": 20,
+            "default": 5
+          },
+          {
+            "key": "peDireito",
+            "label": { "pt": "Pé-direito (m)", "en": "Ceiling height (m)" },
+            "type": "length",
+            "min": 0.5,
+            "max": 20,
+            "default": 2.8
+          },
+          { "key": "piso", "label": { "pt": "Criar piso", "en": "Create floor" }, "type": "bool", "default": true },
+          { "key": "laje", "label": { "pt": "Criar laje", "en": "Create slab" }, "type": "bool", "default": true },
+          { "key": "forro", "label": { "pt": "Criar forro", "en": "Create ceiling" }, "type": "bool", "default": false },
+          { "key": "porta", "label": { "pt": "Criar porta", "en": "Create door" }, "type": "bool", "default": true },
+          { "key": "janela", "label": { "pt": "Criar janela", "en": "Create window" }, "type": "bool", "default": true },
+          { "key": "cotas", "label": { "pt": "Gerar cotas", "en": "Generate dimensions" }, "type": "bool", "default": true }
+        ],
+        "actions": [
+          {
+            "id": "criar",
+            "label": { "pt": "Criar", "en": "Create" },
+            "run": { "type": "handler", "ref": "criar" }
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "ambiente.criar",
+        "title": { "pt": "Criar ambiente completo", "en": "Create complete room" },
+        "group": "model",
+        "mutates": true,
+        "handler": "ambiente",
+        "params": {
+          "type": "object",
+          "properties": {
+            "tipo": { "type": "string", "enum": ["sala", "cozinha", "banheiro", "escritorio"] },
+            "largura": { "type": "number", "minimum": 0.5, "maximum": 20 },
+            "profundidade": { "type": "number", "minimum": 0.5, "maximum": 20 },
+            "peDireito": { "type": "number", "minimum": 0.5, "maximum": 20 },
+            "piso": { "type": "boolean" },
+            "laje": { "type": "boolean" },
+            "forro": { "type": "boolean" },
+            "porta": { "type": "boolean" },
+            "janela": { "type": "boolean" },
+            "cotas": { "type": "boolean" }
+          },
+          "required": ["tipo", "largura", "profundidade"],
+          "additionalProperties": false
+        }
+      }
+    ]
+  }
+}

@@ -1,13 +1,12 @@
 import { useState, type ReactElement } from 'react';
 import { COMANDOS_COM_ATALHO, TOOL_GROUPS, type ShortcutCommand } from '@hestia/tools';
 import { nomeComandoLang, useT, type Dict } from '../../editor/i18n.ts';
-import { makeLevel, newId } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
-import { pinAutoTops } from '../../editor/levelActions.ts';
 import { commitLevelElevation } from '../../editor/commitLevelElevation.ts';
 import { hasAutosave } from '../../editor/storage.ts';
 import { useUi } from '../../editor/state.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
+import { createLevel, renameLevel } from '../ribbon/actions/project.ts';
 import { NumField, TextField } from '../fields.tsx';
 import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
@@ -25,9 +24,16 @@ export function LevelsDialog(): ReactElement {
   // Destaque da linha: o nível selecionado no 3D manda; sem ele, vale o `dialogArg` (clique na linha de nível do 3D).
   const destaque = useUi((s) => s.selectedLevel) ?? arg;
   const [err, setErr] = useState('');
-  const run = (fn: () => void): void => {
+  const run = (fn: () => void | Promise<void>): void => {
     try {
-      fn();
+      const r = fn();
+      if (r instanceof Promise) {
+        void r.then(
+          () => setErr(''),
+          (e: unknown) => setErr(e instanceof Error ? e.message : t('dlm_error')),
+        );
+        return;
+      }
       setErr('');
     } catch (e) {
       setErr(e instanceof Error ? e.message : t('dlm_error'));
@@ -40,7 +46,7 @@ export function LevelsDialog(): ReactElement {
         <tbody>
           {p.levels.map((l) => (
             <tr key={l.id} className={l.id === destaque ? 'lv-row-sel' : undefined} data-selected={l.id === destaque ? 'true' : undefined}>
-              <td><TextField value={l.name} onCommit={(v) => run(() => editor.store.exec({ type: 'upsertLevel', level: { ...l, name: v || l.name } }))} /></td>
+              <td><TextField value={l.name} onCommit={(v) => run(() => renameLevel(l.id, v || l.name))} /></td>
               <td><NumField value={l.elevation} quantity="length" onCommit={(v) => run(() => {
                 if (!commitLevelElevation(l.id, v)) {
                   const st = useUi.getState().status;
@@ -54,13 +60,10 @@ export function LevelsDialog(): ReactElement {
       </table>
       {err ? <Aviso nivel="erro">{err}</Aviso> : null}
       <p>
-        <Botao variante="small" onClick={() => run(() => {
-          // Inserir um nível no meio não pode trocar o topo automático das escadas que já existem: fixa antes.
-          editor.store.transaction(t('dlm_undo_level_new'), () => {
-            pinAutoTops(editor.store);
-            editor.store.exec({ type: 'upsertLevel', level: makeLevel({ id: newId('lv'), name: t('dlm_default_level', { n: p.levels.length + 1 }), elevation: (p.levels[p.levels.length - 1]?.elevation ?? 0) + 3 }) });
-          });
-        })}>{t('dlm_levels_new')}</Botao>
+        <Botao variante="small" onClick={() => run(() => createLevel(
+          t('dlm_default_level', { n: p.levels.length + 1 }),
+          (p.levels[p.levels.length - 1]?.elevation ?? 0) + 3,
+        ))}>{t('dlm_levels_new')}</Botao>
       </p>
     </Dialog>
   );

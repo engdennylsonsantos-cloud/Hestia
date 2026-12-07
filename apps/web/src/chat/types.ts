@@ -1,0 +1,24 @@
+/**
+ * Reexporta o contrato congelado do chat (`packages/action-api/src/chat.ts`) para o app.
+ *
+ * Nada de formato novo aqui: o painel, a persistência e o cliente falam exatamente os tipos que o bridge recebe.
+ */
+
+export {
+  CHAT_EVENT_METHOD,
+  CHAT_LIMITS,
+  fitChatHistory,
+  type ChatConfigureRequest,
+  type ChatConfigureResult,
+  type ChatEvent,
+  type ChatImage,
+  type ChatInfo,
+  type ChatMessage,
+  type ChatModel,
+  type ChatModelsRequest,
+  type ChatModelsResult,
+  type ChatRole,
+  type ChatUndoResult,
+  type ChatSendRequest,
+  type ChatThread,
+} from '@hestia/action-api';

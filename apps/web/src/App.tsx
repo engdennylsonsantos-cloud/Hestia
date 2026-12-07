@@ -107,6 +107,8 @@ import { PluginBatchPreviewDialog } from './ui/dialogs/PluginBatchPreviewDialog.
 import { ExternalToolsDialog } from './ui/dialogs/ExternalToolsDialog.tsx';
 import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
+import { ChatPanel } from './ui/agent/ChatPanel.tsx';
+import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
 import { isManagerShortcut } from './plugins/supShortcut.ts'; // SUPLEMENTOS: fase J
 import { alternarPerf, isPerfShortcut } from './debug/perf/index.ts'; // WP-A0: diagnóstico 3D (Ctrl+Shift+P)
@@ -552,6 +554,9 @@ export function App(): ReactElement {
       </div>
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
+      <ChatBoundary>
+        <ChatPanel /> {/* Chat nativo: host-owned, aparece sempre no editor (botão flutuante). */}
+      </ChatBoundary>
       <Dialogs />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />

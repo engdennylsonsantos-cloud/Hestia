@@ -1,9 +1,11 @@
 import type { PluginManifest } from './manifest.ts';
+import type { PluginManifestV2 } from './manifestV2.ts';
 import { Peer, type Transport } from './transport.ts';
 import type { Message, ProtocolError } from './protocol.ts';
 import type { CameraMode, MaterialId, SceneCamera, SceneSnapshot, ViewMaterialOverride } from './scene.ts';
 import { applyDelta } from './sceneSync.ts';
 import { authProof, randomNonce, verifyAuthProof } from './pairing.ts';
+import { RpcClient, type RpcMethod, type RpcParamsMap, type RpcResultsMap } from './rpc.ts';
 import { API_VERSION, AUTH_PROTOCOL_VERSION, formatVersion } from './version.ts';
 
 /** Manifesto de um renderizador de teste que pede só o necessário (sem escrita geral). */
@@ -17,7 +19,7 @@ export const TEST_RENDERER_MANIFEST: PluginManifest = {
 };
 
 export interface TestPluginOptions {
-  manifest?: PluginManifest;
+  manifest?: PluginManifest | PluginManifestV2;
   protocol?: { min: string; max: string };
   /** Reenvia hello com `resume` (plugin que reconecta). */
   resume?: { sessionId: string; lastRevision: number };
@@ -35,6 +37,8 @@ export interface TestPluginOptions {
  */
 export class TestPlugin {
   readonly peer: Peer;
+  /** Protocolo 1.2: cliente RPC (as portas do host). */
+  readonly rpc: RpcClient;
   snapshot: SceneSnapshot | null = null;
   welcome: Extract<Message, { t: 'welcome' }> | null = null;
   cameras: Array<{ camera: SceneCamera; origin: string; rev: number }> = [];
@@ -50,13 +54,15 @@ export class TestPlugin {
   private nonceP = '';
 
   constructor(transport: Transport, readonly opts: TestPluginOptions = {}) {
+    const rpc = new RpcClient((m) => this.peer.send(m));
     this.peer = new Peer(transport, {
       heartbeatMs: opts.heartbeatMs ?? 5000,
       ackTimeoutMs: (opts.heartbeatMs ?? 5000) * 4,
       onMessage: (m) => this.onMessage(m),
       onFatal: (e) => this.errors.push(e),
-      onClose: (r) => { this.closed = r; },
+      onClose: (r) => { this.closed = r; rpc.close(r); },
     });
+    this.rpc = rpc;
   }
 
   hello(): void {
@@ -105,6 +111,8 @@ export class TestPlugin {
       case 'camera.update': this.cameras.push({ camera: m.camera, origin: m.origin, rev: m.cameraRev }); break;
       case 'camera.mode': this.mode = m.mode; break;
       case 'overrides.state': this.overrides = m.overrides; break;
+      case 'response': this.rpc.onMessage(m); break;
+      case 'request': break; // o host não inicia RPC nesta versão
       case 'error': this.errors.push(m.error); break;
       default: break;
     }
@@ -118,5 +126,9 @@ export class TestPlugin {
   setOverride(materialId: MaterialId, override: ViewMaterialOverride): void { this.peer.send({ t: 'overrides.set', materialId, override }); }
   clearOverride(materialId: MaterialId): void { this.peer.send({ t: 'overrides.clear', materialId }); }
   cancel(target: string): void { this.peer.send({ t: 'cancel', target }); }
+  /** Protocolo 1.2: chama um método RPC do host (as portas de ação, sessão e captura). */
+  call<M extends RpcMethod>(method: M, params?: RpcParamsMap[M]): Promise<RpcResultsMap[M]> {
+    return this.rpc.call(method, params);
+  }
   bye(): void { this.peer.send({ t: 'bye', reason: 'plugin' }); this.peer.close('bye'); }
 }

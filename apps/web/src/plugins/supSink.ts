@@ -8,6 +8,7 @@ import {
   pluginDataApi,
   pluginModelApi,
   validateManifestAny,
+  type ActionContribution,
   type CapabilityV2,
   type ModelPort,
   type PluginDataPort,
@@ -32,16 +33,31 @@ export const validateManifestForInstall: ManifestValidator = (raw) => {
  * Ponte `ContributionSink` -> `ContributionRegistry`. Revalida o manifesto na ativação (o pacote pode ter sido gravado
  * por uma versão antiga). Lançar aqui faz o carregador marcar o suplemento como `failed`, sem afetar o app.
  * `onInfo` informa nome, `dataSchema` e versão para o passo de desfazer e para o espaço de dados (fase C).
+ * `onActions` (ADR 0060) publica `contributes.actions[]` no catálogo do host quando `actions.contribute` foi concedida;
+ * a função devolvida retira essas ações junto com as demais contribuições.
  */
-export function registrySink(registry: ContributionRegistry, onInfo: (pluginId: string, info: PluginInfo | null) => void): ContributionSink {
+export function registrySink(
+  registry: ContributionRegistry,
+  onInfo: (pluginId: string, info: PluginInfo | null) => void,
+  onActions?: (pluginId: string, actions: readonly ActionContribution[]) => () => void,
+): ContributionSink {
   return {
     register(pluginId, raw, grants) {
       const r = validateManifestAny(raw);
       if (!r.ok) throw new Error(`manifesto inválido: ${resumoDosProblemas(r.issues as ReadonlyArray<{ code: string }>)}`);
       const m = r.manifest;
-      registry.register(m, grants.filter((g): g is CapabilityV2 => isCapabilityV2(g)));
-      onInfo(pluginId, { name: m.name, dataSchema: m.dataSchema, version: m.version });
+      const acoes = m.contributes.actions ?? [];
+      // Publica as ações ANTES do registro de contribuições: se o catálogo recusar, nada fica pela metade.
+      const semAcoes = grants.includes('actions.contribute') && acoes.length > 0 && onActions ? onActions(pluginId, acoes) : () => undefined;
+      try {
+        registry.register(m, grants.filter((g): g is CapabilityV2 => isCapabilityV2(g)));
+        onInfo(pluginId, { name: m.name, dataSchema: m.dataSchema, version: m.version });
+      } catch (e) {
+        semAcoes();
+        throw e;
+      }
       return () => {
+        semAcoes();
         registry.unregister(pluginId);
         onInfo(pluginId, null);
       };

@@ -22,3 +22,6 @@ desktop/src-tauri/resources/oidn/*.so.*
 desktop/src-tauri/resources/oidn/*.dll
 desktop/src-tauri/resources/oidn/*.dylib
 desktop/src-tauri/resources/oidn/LICENSE.txt
+
+# Configuração local do agente/chat: contém a chave da IA. NUNCA comitar.
+scripts/ia/ponte-local.env

@@ -6,10 +6,10 @@
   "hestiaApi": "1.0",
   "runtime": "script",
   "entry": "main.js",
-  "description": "Exemplo do fluxo de IA com prévia: transforma uma frase simples (\"sala 4x5\") em comandos por regra fixa, sem chamar nenhuma IA real. O Hestia ensaia o lote, mostra a prévia e só aplica depois do clique em Aplicar.",
+  "description": "Exemplo do fluxo de IA com prévia: transforma uma frase simples (\"sala 4x5\") em quatro chamadas à ação parede.criar do host, sem chamar nenhuma IA real. O Hestia ensaia o lote, mostra a prévia e só aplica depois do clique em Aplicar.",
   "author": "Equipe Hestia",
   "license": "MIT",
-  "capabilities": ["model.read", "model.write", "ui.commands", "ui.ribbon", "ui.dialogs"],
+  "capabilities": ["model.read", "model.write", "actions.model", "ui.commands", "ui.ribbon", "ui.dialogs"],
   "limits": { "timeoutMs": 5000, "memoryMiB": 64, "maxCommandsPerAction": 200 },
   "contributes": {
     "commands": [

@@ -1,0 +1,71 @@
+/**
+ * Lembrança do provedor no app: **só** URL base e modelo.
+ *
+ * A chave nunca entra aqui (nem em IndexedDB, nem no localStorage): ela vai do painel ao bridge uma vez por loopback e
+ * fica só na memória do processo do bridge. Armazenamento indisponível ou corrompido vira "nada lembrado".
+ */
+
+export interface ChatPrefsStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export interface ProvedorLembrado {
+  readonly baseUrl: string;
+  readonly model: string;
+}
+
+const CHAVE = 'hestia.chat.provedor';
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** `localStorage` só no navegador; em Node (testes) não toca em nada. */
+export function armazenamentoDePrefs(): ChatPrefsStorage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function lerProvedor(storage: ChatPrefsStorage | null): ProvedorLembrado | null {
+  if (!storage) return null;
+  try {
+    const bruto = storage.getItem(CHAVE);
+    if (!bruto) return null;
+    const v: unknown = JSON.parse(bruto);
+    if (!isRecord(v) || typeof v.baseUrl !== 'string' || typeof v.model !== 'string') return null;
+    return { baseUrl: v.baseUrl.slice(0, 500), model: v.model.slice(0, 120) };
+  } catch {
+    return null;
+  }
+}
+
+export function salvarProvedor(storage: ChatPrefsStorage | null, provedor: ProvedorLembrado): void {
+  if (!storage) return;
+  try {
+    storage.setItem(CHAVE, JSON.stringify({ baseUrl: provedor.baseUrl.slice(0, 500), model: provedor.model.slice(0, 120) }));
+  } catch {
+    // Cota cheia ou modo privado: o painel segue sem lembrar; nada da chave passa por aqui.
+  }
+}
+
+const CHAVE_CONFIRMAR = 'hestia.chat.confirmarAntes';
+
+/** "Confirmar antes de aplicar": ligado por padrão; só `'0'` desliga. */
+export function lerConfirmarAntes(storage: ChatPrefsStorage | null): boolean {
+  try {
+    return storage?.getItem(CHAVE_CONFIRMAR) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function salvarConfirmarAntes(storage: ChatPrefsStorage | null, valor: boolean): void {
+  try {
+    storage?.setItem(CHAVE_CONFIRMAR, valor ? '1' : '0');
+  } catch {
+    // Sem armazenamento, o painel só não lembra a escolha.
+  }
+}

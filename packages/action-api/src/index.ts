@@ -16,4 +16,5 @@ export * from './registry.ts';
 export * from './session.ts';
 export * from './capture.ts';
 export * from './chat.ts';
+export * from './chatCore/index.ts';
 export * from './mock.ts';

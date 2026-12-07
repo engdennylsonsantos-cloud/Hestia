@@ -313,4 +313,23 @@ describe('casa.criar', () => {
     const pequeno = await erroDe(c.run('casa.criar', { levelId: 'lv_0', quartos: 3, banheiros: 2, largura: 4 }));
     expect(pequeno.code).toBe('invalid_params');
   });
+
+  it('permite quartos: 0 (térreo social com sala, cozinha, lavabo e lavanderia opcional)', async () => {
+    const c = cenario();
+    const res = await c.run('casa.criar', {
+      levelId: 'lv_0',
+      quartos: 0,
+      banheiros: 1,
+      lavanderia: true,
+    });
+    expect((res.result.ambientes as Array<{ nome: string }>).map((a) => a.nome)).toEqual([
+      'Sala',
+      'Lavabo',
+      'Cozinha',
+      'Área de Serviço',
+    ]);
+    const resolvidos = resolveRooms(c.ensaio, 'lv_0');
+    expect(resolvidos.every((r) => r.problem === null)).toBe(true);
+    expect(errosDe(c.ensaio)).toEqual([]);
+  });
 });

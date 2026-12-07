@@ -19,14 +19,23 @@ export interface ProgramaCasa {
   readonly profundidade?: number;
 }
 
-export interface AmbientePlanejado {
+export interface CelulaGrid {
   readonly chave: string;
-  readonly nome: string;
-  readonly uso: 'sala' | 'cozinha' | 'servico' | 'circulacao' | 'quarto' | 'banho';
   readonly x0: number;
   readonly y0: number;
   readonly x1: number;
   readonly y1: number;
+}
+
+export interface AmbientePlanejado {
+  readonly chave: string;
+  readonly nome: string;
+  readonly uso: 'sala' | 'cozinha' | 'servico' | 'circulacao' | 'quarto' | 'banho' | 'lavabo' | 'jantar' | 'escritorio' | 'closet';
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly semente?: Vec2;
 }
 
 export interface ParedePlanejada {
@@ -69,9 +78,9 @@ interface SlotLargura {
   readonly suiteLigadaA?: string;
 }
 
-const r4 = (v: number): number => Math.round(v * 10000) / 10000;
+export const r4 = (v: number): number => Math.round(v * 10000) / 10000;
 
-function distribuir(itens: readonly { pref: number; min: number }[], total: number): number[] {
+export function distribuir(itens: readonly { pref: number; min: number }[], total: number): number[] {
   const sumMin = itens.reduce((s, i) => s + i.min, 0);
   const sumPref = itens.reduce((s, i) => s + i.pref, 0);
   const cru = itens.map((i) => {
@@ -162,14 +171,135 @@ function unicosOrdenados(nums: readonly number[]): number[] {
   return out;
 }
 
-function retanguloNoPonto(ambs: readonly AmbientePlanejado[], x: number, y: number): AmbientePlanejado | undefined {
-  return ambs.find((a) => x > a.x0 + 1e-5 && x < a.x1 - 1e-5 && y > a.y0 + 1e-5 && y < a.y1 - 1e-5);
+function retanguloNoPonto(celulas: readonly CelulaGrid[], x: number, y: number): CelulaGrid | undefined {
+  return celulas.find((a) => x > a.x0 + 1e-5 && x < a.x1 - 1e-5 && y > a.y0 + 1e-5 && y < a.y1 - 1e-5);
+}
+
+/** Subdivide todas as bordas entre células ortogonais nas junções em T, evitando sobreposições. */
+export function subdividirParedes(celulas: readonly CelulaGrid[]): ParedePlanejada[] {
+  const paredes: ParedePlanejada[] = [];
+  let seqP = 0;
+  const xs = unicosOrdenados(celulas.flatMap((a) => [a.x0, a.x1]));
+  const ys = unicosOrdenados(celulas.flatMap((a) => [a.y0, a.y1]));
+
+  for (const y of ys) {
+    const splits = unicosOrdenados(celulas.filter((a) => Math.abs(a.y0 - y) < 1e-4 || Math.abs(a.y1 - y) < 1e-4).flatMap((a) => [a.x0, a.x1]));
+    for (let i = 0; i < splits.length - 1; i++) {
+      const xa = splits[i]!;
+      const xb = splits[i + 1]!;
+      const mx = (xa + xb) / 2;
+      const baixo = retanguloNoPonto(celulas, mx, y - 0.05)?.chave;
+      const cima = retanguloNoPonto(celulas, mx, y + 0.05)?.chave;
+      if (!baixo && !cima) continue;
+      if (baixo && baixo === cima) continue;
+      paredes.push({ chave: `pw_${++seqP}`, a: { x: xa, y }, b: { x: xb, y }, externa: !baixo || !cima, entre: [baixo ?? 'exterior', cima ?? 'exterior'] });
+    }
+  }
+
+  for (const x of xs) {
+    const splits = unicosOrdenados(celulas.filter((a) => Math.abs(a.x0 - x) < 1e-4 || Math.abs(a.x1 - x) < 1e-4).flatMap((a) => [a.y0, a.y1]));
+    for (let i = 0; i < splits.length - 1; i++) {
+      const ya = splits[i]!;
+      const yb = splits[i + 1]!;
+      const my = (ya + yb) / 2;
+      const esq = retanguloNoPonto(celulas, x - 0.05, my)?.chave;
+      const dir = retanguloNoPonto(celulas, x + 0.05, my)?.chave;
+      if (!esq && !dir) continue;
+      if (esq && esq === dir) continue;
+      paredes.push({ chave: `pw_${++seqP}`, a: { x, y: ya }, b: { x, y: yb }, externa: !esq || !dir, entre: [esq ?? 'exterior', dir ?? 'exterior'] });
+    }
+  }
+  return paredes;
+}
+
+export function acharParedeEntre(paredes: readonly ParedePlanejada[], a: string, b: string): ParedePlanejada | undefined {
+  const cands = paredes.filter((p) => (p.entre[0] === a && p.entre[1] === b) || (p.entre[0] === b && p.entre[1] === a));
+  return cands.sort((p1, p2) => Math.hypot(p2.b.x - p2.a.x, p2.b.y - p2.a.y) - Math.hypot(p1.b.x - p1.a.x, p1.b.y - p1.a.y))[0];
+}
+
+function planejarTerreoSocial(prog: ProgramaCasa): PlantaCasa {
+  const socialFront = prog.cozinhaIntegrada && prog.banheiros === 0 && !prog.lavanderia;
+  const slotsTras: SlotLargura[] = [];
+  if (prog.banheiros >= 1) slotsTras.push({ chave: 'lavabo', nome: 'Lavabo', uso: 'lavabo', prefW: 1.75, minW: 1.5 });
+  if (prog.banheiros >= 2) slotsTras.push({ chave: 'banho_social', nome: 'Banheiro', uso: 'banho', prefW: 1.85, minW: 1.55 });
+  if (!socialFront) slotsTras.push({ chave: 'cozinha', nome: 'Cozinha', uso: 'cozinha', prefW: 3.8, minW: 2.8 });
+  if (prog.lavanderia) slotsTras.push({ chave: 'servico', nome: 'Área de Serviço', uso: 'servico', prefW: 2.1, minW: 1.65 });
+
+  const W = prog.largura ?? r4(Math.max(6.2, slotsTras.reduce((s, i) => s + i.prefW, 0)));
+  const minW = Math.max(4.5, slotsTras.reduce((s, i) => s + i.minW, 0));
+  if (W + 1e-4 < minW) {
+    throw new ActionError('invalid_params', `largura (${W.toFixed(2)} m) menor que o mínimo (${minW.toFixed(2)} m) para o programa`, { largura: W, minima: r4(minW) });
+  }
+  const hasTras = slotsTras.length > 0;
+  const faixas = hasTras ? [{ pref: 3.9, min: 3.3 }, { pref: 2.55, min: 2.25 }] : [{ pref: 4.5, min: 3.5 }];
+  const minD = faixas.reduce((s, f) => s + f.min, 0);
+  const D = prog.profundidade ?? r4(faixas.reduce((s, f) => s + f.pref, 0));
+  if (D + 1e-4 < minD) {
+    throw new ActionError('invalid_params', `profundidade (${D.toFixed(2)} m) menor que o mínimo (${minD.toFixed(2)} m) para o programa`, { profundidade: D, minima: r4(minD) });
+  }
+
+  const ds = distribuir(faixas, D);
+  const y0 = r4(prog.origem.y);
+  const y1 = r4(y0 + ds[0]!);
+  const y2 = r4(y0 + D);
+  const x0 = r4(prog.origem.x);
+  const x1 = r4(x0 + W);
+
+  const ambientes: AmbientePlanejado[] = [
+    { chave: 'sala', nome: socialFront ? 'Sala e Cozinha' : 'Sala', uso: 'sala', x0, y0, x1, y1 },
+  ];
+  if (hasTras) {
+    const ws = distribuir(slotsTras.map((s) => ({ pref: s.prefW, min: s.minW })), W);
+    let cx = x0;
+    slotsTras.forEach((s, i) => {
+      const rx1 = i === slotsTras.length - 1 ? x1 : r4(cx + ws[i]!);
+      ambientes.push({ chave: s.chave, nome: s.nome, uso: s.uso, x0: cx, y0: y1, x1: rx1, y1: y2 });
+      cx = rx1;
+    });
+  }
+
+  const paredes = subdividirParedes(ambientes);
+  const portas: PortaPlanejada[] = [];
+  const pEntrada = acharParedeEntre(paredes, 'sala', 'exterior');
+  if (pEntrada) portas.push({ paredeChave: pEntrada.chave, ambienteDestino: 'sala', tipoPreferido: 'entrada', alinhamento: 'inicio', afastamento: 0.25 });
+  const pCoz = acharParedeEntre(paredes, 'sala', 'cozinha');
+  if (pCoz) portas.push({ paredeChave: pCoz.chave, ambienteDestino: 'cozinha', tipoPreferido: 'vao', alinhamento: 'centro', afastamento: 0.15 });
+  for (const b of slotsTras.filter((s) => s.uso === 'lavabo' || s.uso === 'banho')) {
+    const pB = acharParedeEntre(paredes, b.chave, 'sala');
+    if (pB) portas.push({ paredeChave: pB.chave, ambienteDestino: b.chave, tipoPreferido: 'banho', alinhamento: 'inicio', afastamento: 0.15 });
+  }
+  if (prog.lavanderia) {
+    const pServ = acharParedeEntre(paredes, 'cozinha', 'servico') ?? acharParedeEntre(paredes, 'sala', 'servico');
+    if (pServ) portas.push({ paredeChave: pServ.chave, ambienteDestino: 'servico', tipoPreferido: 'interna', alinhamento: 'centro', afastamento: 0.15 });
+  }
+
+  const janelas: JanelaPlanejada[] = [];
+  for (const amb of ambientes) {
+    const pw = paredes.find((p) => p.externa && Math.abs(p.a.y - p.b.y) < 1e-4 && (p.entre[0] === amb.chave || p.entre[1] === amb.chave))
+      ?? paredes.find((p) => p.externa && (p.entre[0] === amb.chave || p.entre[1] === amb.chave));
+    if (!pw) continue;
+    janelas.push({
+      paredeChave: pw.chave,
+      ambienteChave: amb.chave,
+      tipoPreferido: amb.uso === 'banho' || amb.uso === 'lavabo' ? 'banho' : amb.uso === 'sala' ? 'sala' : 'padrao',
+    });
+  }
+  return { largura: W, profundidade: D, ambientes, paredes, portas, janelas };
 }
 
 /** Resolve um programa residencial em uma planta ortogonal fechada sem conflitos de parede. */
 export function planejarCasa(prog: ProgramaCasa): PlantaCasa {
-  if (!Number.isInteger(prog.quartos) || prog.quartos < 1 || prog.quartos > 4) {
-    throw new ActionError('invalid_params', '"quartos" deve ser um inteiro entre 1 e 4');
+  if (!Number.isInteger(prog.quartos) || prog.quartos < 0 || prog.quartos > 4) {
+    throw new ActionError('invalid_params', '"quartos" deve ser um inteiro entre 0 e 4');
+  }
+  if (prog.quartos === 0) {
+    if (prog.suites !== 0) {
+      throw new ActionError('invalid_params', 'com "quartos: 0", "suites" deve ser 0');
+    }
+    if (!Number.isInteger(prog.banheiros) || prog.banheiros < 0 || prog.banheiros > 2) {
+      throw new ActionError('invalid_params', 'com "quartos: 0", "banheiros" deve ser um inteiro entre 0 e 2');
+    }
+    return planejarTerreoSocial(prog);
   }
   if (!Number.isInteger(prog.suites) || prog.suites < 0 || prog.suites > prog.quartos) {
     throw new ActionError('invalid_params', '"suites" deve ser um inteiro entre 0 e "quartos"');
@@ -241,56 +371,8 @@ export function planejarCasa(prog: ProgramaCasa): PlantaCasa {
     cx = x1;
   });
 
-  const paredes: ParedePlanejada[] = [];
-  let seqP = 0;
-
-  const xs = unicosOrdenados(ambientes.flatMap((a) => [a.x0, a.x1]));
-  const ys = unicosOrdenados(ambientes.flatMap((a) => [a.y0, a.y1]));
-
-  for (const y of ys) {
-    const splits = unicosOrdenados(ambientes.filter((a) => Math.abs(a.y0 - y) < 1e-4 || Math.abs(a.y1 - y) < 1e-4).flatMap((a) => [a.x0, a.x1]));
-    for (let i = 0; i < splits.length - 1; i++) {
-      const xa = splits[i]!;
-      const xb = splits[i + 1]!;
-      const mx = (xa + xb) / 2;
-      const baixo = retanguloNoPonto(ambientes, mx, y - 0.05)?.chave;
-      const cima = retanguloNoPonto(ambientes, mx, y + 0.05)?.chave;
-      if (!baixo && !cima) continue;
-      if (baixo && baixo === cima) continue;
-      const externa = !baixo || !cima;
-      paredes.push({
-        chave: `pw_${++seqP}`,
-        a: { x: xa, y },
-        b: { x: xb, y },
-        externa,
-        entre: [baixo ?? 'exterior', cima ?? 'exterior'],
-      });
-    }
-  }
-
-  for (const x of xs) {
-    const splits = unicosOrdenados(ambientes.filter((a) => Math.abs(a.x0 - x) < 1e-4 || Math.abs(a.x1 - x) < 1e-4).flatMap((a) => [a.y0, a.y1]));
-    for (let i = 0; i < splits.length - 1; i++) {
-      const ya = splits[i]!;
-      const yb = splits[i + 1]!;
-      const my = (ya + yb) / 2;
-      const esq = retanguloNoPonto(ambientes, x - 0.05, my)?.chave;
-      const dir = retanguloNoPonto(ambientes, x + 0.05, my)?.chave;
-      if (!esq && !dir) continue;
-      if (esq && esq === dir) continue;
-      const externa = !esq || !dir;
-      paredes.push({
-        chave: `pw_${++seqP}`,
-        a: { x, y: ya },
-        b: { x, y: yb },
-        externa,
-        entre: [esq ?? 'exterior', dir ?? 'exterior'],
-      });
-    }
-  }
-
-  const acharParede = (a: string, b: string): ParedePlanejada | undefined =>
-    paredes.find((p) => (p.entre[0] === a && p.entre[1] === b) || (p.entre[0] === b && p.entre[1] === a));
+  const paredes = subdividirParedes(ambientes);
+  const acharParede = (a: string, b: string): ParedePlanejada | undefined => acharParedeEntre(paredes, a, b);
 
   const portas: PortaPlanejada[] = [];
   const pEntrada = acharParede('sala', 'exterior');

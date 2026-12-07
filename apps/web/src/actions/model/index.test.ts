@@ -100,6 +100,7 @@ describe('modelActions: catálogo', () => {
       'parede.editar',
       'piso.criar',
       'porta.posicionar',
+      'sobrado.criar',
       'superficies.ambiente',
     ]);
     for (const acao of modelActions) {

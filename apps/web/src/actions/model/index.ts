@@ -15,6 +15,7 @@ import { roofActions } from './cobertura.ts';
 import { elementActions } from './elementos.ts';
 import { wallActions } from './paredes.ts';
 import { positionedDoorActions } from './portaRegra.ts';
+import { sobradoActions } from './sobradoPrograma.ts';
 import { surfaceActions } from './superficies.ts';
 import { roomSurfaceActions } from './superficiesAmbiente.ts';
 
@@ -29,5 +30,6 @@ export const modelActions: readonly ActionDef[] = [
   ...roomActions,
   ...completeRoomActions,
   ...houseActions,
+  ...sobradoActions,
   ...elementActions,
 ];

@@ -112,6 +112,39 @@ export interface ChatModelsResult {
   readonly provider?: string;
 }
 
+export type ChatCriticSeverity = 'grave' | 'importante' | 'observacao';
+
+export interface ChatCriticFinding {
+  readonly regraId: string;
+  readonly familia: string;
+  readonly nivel: ChatCriticSeverity;
+  readonly pavimentoId: string;
+  readonly pavimentoNome: string;
+  readonly titulo: string;
+  readonly mensagem: string;
+  readonly sugestao: string;
+  readonly elementoIds: readonly string[];
+}
+
+export interface ChatCriticFloorSummary {
+  readonly pavimentoId: string;
+  readonly nome: string;
+  readonly nota: number;
+  readonly grave: number;
+  readonly importante: number;
+  readonly observacao: number;
+}
+
+export interface ChatCriticReport {
+  readonly notaGeral: number;
+  readonly grave: number;
+  readonly importante: number;
+  readonly observacao: number;
+  readonly porPavimento: readonly ChatCriticFloorSummary[];
+  readonly achados: readonly ChatCriticFinding[];
+  readonly rodada?: number;
+}
+
 export type ChatEvent =
   | { readonly type: 'delta'; readonly threadId: string; readonly text: string }
   | { readonly type: 'done'; readonly threadId: string }
@@ -133,7 +166,9 @@ export type ChatEvent =
       readonly summary: string;
     }
   /** Mais um lote do pedido foi gravado (`count` acumulado); habilita "Desfazer este pedido". */
-  | { readonly type: 'applied'; readonly threadId: string; readonly count: number };
+  | { readonly type: 'applied'; readonly threadId: string; readonly count: number }
+  /** Resultado da revisão arquitetônica automática sobre o projeto atual. */
+  | { readonly type: 'critic'; readonly threadId: string; readonly report: ChatCriticReport };
 
 /** Resultado de `chat.undo` (desfazer o pedido) — recusa vem como resultado, não como erro de RPC. */
 export type ChatUndoResult =

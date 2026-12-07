@@ -259,4 +259,91 @@ describe('transporteNativo', () => {
     await t.cancel('th_cancel');
     expect(fake.cancelados).toContain(ativoSid);
   });
+
+  it('aciona o crítico como fiscal após aplicar e limita autocorreção a 2 rodadas', async () => {
+    const fake = criarPortaFake();
+    const locais = criarLocaisFake();
+    let criticas = 0;
+    const portsComCritico: Omit<ChatToolPorts, 'contexto'> = {
+      ...locais.ports,
+      criticar: async () => {
+        criticas += 1;
+        // Mantém 1 achado grave sempre para confirmar o teto exato de 2 rodadas do fiscal.
+        return {
+          notaGeral: 6.0,
+          grave: 1,
+          importante: 0,
+          observacao: 0,
+          porPavimento: [{ pavimentoId: 'lv_0', nome: 'Térreo', nota: 6.0, grave: 1, importante: 0, observacao: 0 }],
+          achados: [
+            {
+              regraId: 'porta.canto',
+              familia: 'portas',
+              nivel: 'grave',
+              pavimentoId: 'lv_0',
+              pavimentoNome: 'Térreo',
+              titulo: 'Porta encostada no canto',
+              mensagem: 'A porta precisa de batente livre.',
+              sugestao: 'Afastar 15 cm.',
+              elementoIds: ['o_1'],
+            },
+          ],
+        };
+      },
+    };
+
+    const t = criarTransporteNativo({ porta: fake.porta, portasLocais: portsComCritico });
+    await t.policy(false); // aplica direto sem cartão de confirmação
+    const eventos: ChatEvent[] = [];
+    t.onEvent((e) => eventos.push(e));
+
+    let chamadas = 0;
+    fake.aoIniciarStream((sid, body) => {
+      chamadas += 1;
+      const msgs = (body.messages ?? []) as Array<{ role: string; content?: string }>;
+      queueMicrotask(() => {
+        if (chamadas === 1 || chamadas === 3 || chamadas === 5) {
+          if (chamadas > 1) {
+            const ultima = msgs[msgs.length - 1]?.content ?? '';
+            expect(ultima).toContain('Revisão arquitetônica automática');
+            expect(ultima).not.toMatch(/\b(norma|nbr|abnt)\b/i);
+          }
+          fake.emitir({
+            kind: 'line',
+            streamId: sid,
+            line: `data: ${JSON.stringify({
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [{ index: 0, id: `c_${chamadas}`, function: { name: 'hestia_action', arguments: '{"id":"parede.criar","params":{},"apply":true}' } }],
+                  },
+                },
+              ],
+            })}`,
+          });
+        } else {
+          fake.emitir({
+            kind: 'line',
+            streamId: sid,
+            line: `data: ${JSON.stringify({ choices: [{ delta: { content: `Resposta ${chamadas}.` } }] })}`,
+          });
+        }
+        fake.emitir({ kind: 'line', streamId: sid, line: 'data: [DONE]' });
+        fake.emitir({ kind: 'done', streamId: sid });
+      });
+    });
+
+    await t.send({
+      threadId: 'th_fiscal',
+      projectId: 'p_1',
+      messages: [{ id: 'm1', role: 'user', text: 'faça uma sala', at: 1 }],
+    });
+
+    await esperar(() => eventos.some((e) => e.type === 'done'));
+    // Chamada 1 (aplica) -> 2 (responde) -> fiscal 1 -> 3 (corrige) -> 4 (responde) -> fiscal 2 -> 5 (corrige) -> 6 (responde) -> avaliação final sem nova rodada.
+    expect(criticas).toBe(3);
+    expect(chamadas).toBe(6);
+    const critEventos = eventos.filter((e): e is Extract<ChatEvent, { type: 'critic' }> => e.type === 'critic');
+    expect(critEventos.map((e) => e.report.rodada)).toEqual([0, 1, 2]);
+  });
 });

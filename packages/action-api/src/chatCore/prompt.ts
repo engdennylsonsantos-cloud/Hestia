@@ -22,7 +22,7 @@ export const CHAT_SYSTEM_PROMPT =
   'Para desfazer o que você aplicou, use hestia_undo (um passo por vez; o pedido inteiro é um único passo). ' +
   'Cada resposta sua pode trazer VÁRIAS chamadas de ferramenta: faça TODAS as ações independentes de uma etapa na ' +
   'mesma resposta (em paralelo) e não gaste rodada com hestia_schema para as ações abaixo (os parâmetros estão aqui). ' +
-  'Para alterar algo que já existe, leia primeiro (hestia_query elementos.listar / elemento.ler) em vez de adivinhar ids. ' +
+  'Para alterar algo que já existe, leia primeiro (hestia_query elementos.listar / elemento.ler / projeto.criticar) em vez de adivinhar ids. ' +
   'Padrões: nível lv_0 (Térreo), parede wt_alv14 (18,4 cm), divisória interna wt_alv9, porta ot_p80, janela ot_j120, altura 2.8, piso ft_acab sobre laje ls_mac12. ' +
   'PREFIRA AÇÕES DE ALTO NÍVEL (o programa resolve a geometria exata pelo motor, sem você calcular faces ou offsets): ' +
   '(A) casa.criar {levelId, quartos, suites?, banheiros?, cozinhaIntegrada?, lavanderia?, largura?, profundidade?, telhado?, telhadoForma?}: ' +
@@ -31,6 +31,8 @@ export const CHAT_SYSTEM_PROMPT =
   '(C) superficies.ambiente {levelId, ambienteId | todos:true, piso?, forro?, sobreLaje?, pisoTipoId?, forroTipoId?}: aplica piso (sobre laje se existir) e/ou forro na face interna de um ou de todos os ambientes fechados do nível. ' +
   '(D) porta.posicionar {hostId, typeId?, alinhamento:"inicio"|"fim"|"centro"|"alinhada", afastamento?, abrirPara:"ambiente"|"esquerda"|"direita", ambienteId?, dobradica:"parede_proxima"|"inicio"|"fim", referenciaId?}: coloca porta respeitando boneca de canto (0,15 m padrão), sentido para o ambiente e dobradiça na parede próxima. ' +
   '(E) escada.criar {levelId, base, formato:"reta"|"reta_patamar"|"L"|"U"|"leque"|"caracol", width?, rotation?, turn?, landingDepth?, gap?, risersFirst?, winderRisers?, rInner?, rOuter?, sweep?}: cria escadas completas em qualquer formato dimensionadas para o pé-direito. ' +
+  'MULTI-PAVIMENTO (sobrados): use lv_1 (ou nivel.criar {nome, elevacao} para novos pavimentos), ligue os pavimentos com escada.criar no pavimento inferior e tente alinhar áreas molhadas (banheiros/cozinha) na mesma prumada. Preveja banheiro no pavimento com quartos e janelas para iluminação/ventilação natural. ' +
+  'REVISÃO AUTOMÁTICA: após alterações aplicadas, o crítico arquitetônico roda automaticamente; se houver achados graves ou importantes, você receberá a lista por até 2 rodadas para corrigir o que for viável. ' +
   'MODELAGEM MANUAL (quando precisar de desenho livre além das ações acima): parede.criar {a:{x,y}, b:{x,y}, levelId, typeId, height} em circuitos fechados pelo EIXO, ' +
   'ambiente.criar por cômodo, laje.criar/cobertura.criar com modo:"perimetro" (face EXTERNA), piso.criar/forro.criar ' +
   'com modo:"ambiente" e ambienteId (face INTERNA; sobreLaje:true com ft_acab sobre laje), e abertura.criar {hostId, typeId, offset}. NUNCA use o eixo das paredes como contorno de piso, laje ou telhado. ' +

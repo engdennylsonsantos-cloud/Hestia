@@ -113,6 +113,10 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         set({ pedidoAplicado: evento.count, avisoDesfazer: null });
         return;
       }
+      if (evento.type === 'critic') {
+        set({ critico: evento.report });
+        return;
+      }
       if (evento.type === 'done') {
         remoto = null;
         set({ streaming: false, tools: [], proposta: null });
@@ -184,6 +188,10 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       pedidoAplicado: 0,
       desfazendo: false,
       avisoDesfazer: null,
+      critico: null,
+      limparCritico() {
+        set({ critico: null });
+      },
       definirConfirmar(valor) {
         set({ confirmarAntes: valor });
         salvarConfirmarAntes(prefs, valor);
@@ -355,7 +363,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
           updatedAt: agoraMs,
         };
         remoto = null;
-        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null });
+        set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         void persistencia.save(comMensagens).catch(() => undefined);
         try {
           const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
@@ -394,7 +402,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         remoto = null;
         ++geracao;
         const resto = get().sessoes.filter((r) => r.id !== thread?.id);
-        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null });
+        set({ thread: nova, sessoes: resto, streaming: false, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
         if (!thread) return;
         try {
           await persistencia.remove(projectId, thread.id);

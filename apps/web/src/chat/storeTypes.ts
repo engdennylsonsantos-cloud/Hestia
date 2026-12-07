@@ -3,7 +3,14 @@ import type { FerramentaChat } from './ferramentas.ts';
 import type { ChatPersistence } from './persistence.ts';
 import type { ChatPrefsStorage } from './prefs.ts';
 import type { ChatSessaoResumo } from './sessoes.ts';
-import type { ChatConfigureRequest, ChatInfo, ChatModel, ChatModelsRequest, ChatThread } from './types.ts';
+import type {
+  ChatConfigureRequest,
+  ChatCriticReport,
+  ChatInfo,
+  ChatModel,
+  ChatModelsRequest,
+  ChatThread,
+} from './types.ts';
 
 export interface ChatState {
   readonly projectId: string | null;
@@ -43,9 +50,11 @@ export interface ChatState {
   readonly pedidoAplicado: number;
   readonly desfazendo: boolean;
   readonly avisoDesfazer: string | null;
+  readonly critico: ChatCriticReport | null;
   definirConfirmar(valor: boolean): void;
   decidir(aplicar: boolean): Promise<void>;
   desfazerPedido(): Promise<void>;
+  limparCritico(): void;
   setTransport(transport: ChatTransport | null): void;
   abrirPainel(): void;
   fecharPainel(): void;

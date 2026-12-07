@@ -116,6 +116,20 @@ export const EN: ChatStrings = {
   badgeEquilibrado: 'Balanced',
   badgeRapido: 'Fast',
   resizePanelAria: 'Resize assistant panel',
+
+  criticTitle: 'Architectural review',
+  criticAria: 'Architectural review findings',
+  criticScore: (score) => `Score ${score}/10`,
+  criticRound: (round, max) => `Round ${round}/${max}`,
+  criticNoIssues: 'No architectural findings.',
+  criticShowFindings: (count) => `Show findings (${count})`,
+  criticHideFindings: 'Collapse',
+  criticGrave: 'Critical',
+  criticImportant: 'Important',
+  criticNote: 'Note',
+  criticFloorsLabel: 'Floors',
+  criticSuggestionPrefix: 'Suggestion:',
+  criticDismissAria: 'Dismiss architectural review',
 };
 
 export const ES: ChatStrings = {
@@ -234,4 +248,18 @@ export const ES: ChatStrings = {
   badgeEquilibrado: 'Equilibrado',
   badgeRapido: 'Rápido',
   resizePanelAria: 'Redimensionar panel del asistente',
+
+  criticTitle: 'Revisión arquitectónica',
+  criticAria: 'Hallazgos de la revisión arquitectónica',
+  criticScore: (score) => `Nota ${score}/10`,
+  criticRound: (round, max) => `Ronda ${round}/${max}`,
+  criticNoIssues: 'Sin hallazgos arquitectónicos.',
+  criticShowFindings: (count) => `Ver hallazgos (${count})`,
+  criticHideFindings: 'Contraer',
+  criticGrave: 'Grave',
+  criticImportant: 'Importante',
+  criticNote: 'Observación',
+  criticFloorsLabel: 'Plantas',
+  criticSuggestionPrefix: 'Sugerencia:',
+  criticDismissAria: 'Ocultar revisión arquitectónica',
 };

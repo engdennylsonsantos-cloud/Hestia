@@ -10,6 +10,7 @@ import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
 import { Botao } from '../kit/index.ts';
 import { ChatConfigForm } from './ChatConfigForm.tsx';
 import { ChatConnect } from './ChatConnect.tsx';
+import { ChatCritico } from './ChatCritico.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
 import { ChatSessoes } from './ChatSessoes.tsx';
@@ -249,6 +250,8 @@ export function ChatPanel(): ReactElement {
         <FerramentasStatus ferramentas={ferramentas} />
         {streaming && ferramentas.length === 0 ? <div className="chat-legenda-italico">{s.assistantTyping}</div> : null}
       </div>
+
+      <ChatCritico />
 
       <CartaoProposta />
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ActionError, createActionRegistry, type ActionContext, type JsonValue } from '@hestia/action-api';
-import { ProjectStore } from '@hestia/model';
+import { makeLevel, makeRoom, makeStair, makeWall, ProjectStore } from '@hestia/model';
 import { createEmptyProject } from '@hestia/model';
-import { makeWall } from '@hestia/model';
+import { generateStraightRun } from '@hestia/engine';
 import { createQueryActions } from './index.ts';
 
 interface Cenario {
@@ -159,5 +159,63 @@ describe('consultas do contrato', () => {
     await expect(c.registry.run('tipos.listar', { category: 'x' }, c.ctx())).rejects.toMatchObject({
       code: 'invalid_params',
     });
+  });
+
+  it('projeto.criticar analisa multi-pavimento, acusa ausência de escada e não cita norma', async () => {
+    const p = createEmptyProject('sobrado');
+    p.levels[1] = makeLevel({ id: 'lv_1', name: 'Pavimento 2', elevation: 3 });
+    const store = new ProjectStore(p);
+    const wt = store.project.defaults.wallTypeId;
+
+    const fechar = (levelId: string, prefix: string, nome: string) => {
+      store.exec({ type: 'addWall', wall: makeWall({ id: `${prefix}_1`, typeId: wt, levelId, a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }) });
+      store.exec({ type: 'addWall', wall: makeWall({ id: `${prefix}_2`, typeId: wt, levelId, a: { x: 4, y: 0 }, b: { x: 4, y: 4 } }) });
+      store.exec({ type: 'addWall', wall: makeWall({ id: `${prefix}_3`, typeId: wt, levelId, a: { x: 4, y: 4 }, b: { x: 0, y: 4 } }) });
+      store.exec({ type: 'addWall', wall: makeWall({ id: `${prefix}_4`, typeId: wt, levelId, a: { x: 0, y: 4 }, b: { x: 0, y: 0 } }) });
+      store.exec({
+        type: 'addRoom',
+        room: makeRoom({ id: `rm_${prefix}`, levelId, name: nome, number: prefix, point: { x: 2, y: 2 } }),
+      });
+    };
+
+    fechar('lv_0', 't', 'Sala');
+    fechar('lv_1', 's', 'Quarto');
+
+    const reg = createActionRegistry(createQueryActions());
+    const ctx = (): ActionContext => ({
+      sessionId: 'ui',
+      pluginId: null,
+      rev: store.version,
+      read: () => structuredClone(store.project) as unknown as { readonly [key: string]: unknown },
+      newId: () => 'novo',
+    });
+
+    const semEscada = (await reg.run('projeto.criticar', {}, ctx())).result as {
+      notaGeral: number;
+      grave: number;
+      porPavimento: Array<{ nome: string }>;
+      achados: Array<{ regraId: string; mensagem: string; sugestao: string }>;
+    };
+    expect(semEscada.porPavimento.map((pv) => pv.nome)).toEqual(['Térreo', 'Pavimento 2']);
+    expect(semEscada.achados.some((a) => a.regraId === 'vert.sem_ligacao')).toBe(true);
+    expect(semEscada.grave).toBeGreaterThanOrEqual(1);
+    for (const a of semEscada.achados) {
+      expect(`${a.mensagem} ${a.sugestao}`).not.toMatch(/\b(norma|nbr|abnt)\b/i);
+    }
+
+    // Adiciona escada ligando lv_0 -> lv_1 e verifica remoção de vert.sem_ligacao.
+    const lance = generateStraightRun({ start: { x: 1, y: 1 }, dir: { x: 1, y: 0 }, width: 1.0, risers: 17, tread: 0.28 });
+    store.exec({
+      type: 'addStair',
+      stair: makeStair({
+        id: 'st_1',
+        typeId: 'stt_monolitica',
+        levelId: 'lv_0',
+        topLevelId: 'lv_1',
+        components: [{ id: 'r_1', kind: 'run', ...lance }],
+      }),
+    });
+    const comEscada = (await reg.run('projeto.criticar', {}, ctx())).result as typeof semEscada;
+    expect(comEscada.achados.some((a) => a.regraId === 'vert.sem_ligacao')).toBe(false);
   });
 });

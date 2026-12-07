@@ -779,4 +779,41 @@ suite('painel lateral docado (E2)', () => {
     const outra = createChatStore({ persistence: persistenciaFalsa(), prefs });
     expect(outra.getState().larguraPainel).toBe(440);
   });
+
+  it('guarda o relatório do crítico arquitetônico após done e limpa sob demanda', async () => {
+    const tr = new TransporteFalso();
+    const loja = createChatStore({ persistence: persistenciaFalsa(), transport: tr, prefs: null });
+    await loja.getState().load('p1');
+
+    const report = {
+      notaGeral: 8.2,
+      grave: 0,
+      importante: 1,
+      observacao: 0,
+      porPavimento: [{ pavimentoId: 'lv_0', nome: 'Térreo', nota: 8.2, grave: 0, importante: 1, observacao: 0 }],
+      achados: [
+        {
+          regraId: 'porta.canto',
+          familia: 'portas',
+          nivel: 'importante' as const,
+          pavimentoId: 'lv_0',
+          pavimentoNome: 'Térreo',
+          titulo: 'Porta no canto',
+          mensagem: 'Folga curta.',
+          sugestao: 'Afastar.',
+          elementoIds: ['o_1'],
+        },
+      ],
+      rodada: 1,
+    };
+
+    await loja.getState().send('ajusta porta');
+    const threadId = tr.envios[0]!.threadId;
+    tr.emitir({ type: 'critic', threadId, report });
+    tr.emitir({ type: 'done', threadId });
+
+    expect(loja.getState().critico).toEqual(report);
+    loja.getState().limparCritico();
+    expect(loja.getState().critico).toBeNull();
+  });
 });

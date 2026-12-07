@@ -125,6 +125,21 @@ export interface ChatStrings {
   readonly badgeEquilibrado: string;
   readonly badgeRapido: string;
   readonly resizePanelAria: string;
+
+  // Crítico arquitetônico (fiscal da IA)
+  readonly criticTitle: string;
+  readonly criticAria: string;
+  readonly criticScore: (score: string) => string;
+  readonly criticRound: (round: number, max: number) => string;
+  readonly criticNoIssues: string;
+  readonly criticShowFindings: (count: number) => string;
+  readonly criticHideFindings: string;
+  readonly criticGrave: string;
+  readonly criticImportant: string;
+  readonly criticNote: string;
+  readonly criticFloorsLabel: string;
+  readonly criticSuggestionPrefix: string;
+  readonly criticDismissAria: string;
 }
 
 const PT: ChatStrings = {
@@ -243,6 +258,20 @@ const PT: ChatStrings = {
   badgeEquilibrado: 'Equilibrado',
   badgeRapido: 'Rápido',
   resizePanelAria: 'Redimensionar painel do assistente',
+
+  criticTitle: 'Revisão arquitetônica',
+  criticAria: 'Achados da revisão arquitetônica',
+  criticScore: (score) => `Nota ${score}/10`,
+  criticRound: (round, max) => `Rodada ${round}/${max}`,
+  criticNoIssues: 'Sem achados arquitetônicos.',
+  criticShowFindings: (count) => `Ver achados (${count})`,
+  criticHideFindings: 'Recolher',
+  criticGrave: 'Grave',
+  criticImportant: 'Importante',
+  criticNote: 'Observação',
+  criticFloorsLabel: 'Pavimentos',
+  criticSuggestionPrefix: 'Sugestão:',
+  criticDismissAria: 'Ocultar revisão arquitetônica',
 };
 
 const DICTS: Partial<Record<Lang, ChatStrings>> = { pt: PT, en: EN, es: ES };

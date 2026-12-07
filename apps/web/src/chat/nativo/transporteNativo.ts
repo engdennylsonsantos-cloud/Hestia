@@ -11,6 +11,8 @@ import {
   CHAT_TOOLS,
   MemoriaDeIds,
   PoliticaDeGravacao,
+  aplicacaoEfetiva,
+  avaliarPosRespostaFiscal,
   consumirLinhasSse,
   executarFerramenta,
   executeChatTool,
@@ -232,9 +234,12 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
     const turno: SessaoTurno = { threadId, controller, emit: emitir, total };
     const contexto: ChatToolContext = politica.contexto(threadId, emitir, controller.signal);
     const comImagem = montado.messages.some((m) => typeof m.content !== 'string');
+    let aplicouDesdeCritico = false;
+    let rodadaCritico = 0;
     const executor = async (nome: string, args: unknown): Promise<ChatToolOutcome> => {
       const saida = await executeChatTool(nome, args, { ...locais, contexto });
       memoria.registrar(threadId, nome, saida);
+      if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
       return saida;
     };
 
@@ -253,6 +258,21 @@ export function criarTransporteNativo(opcoes: TransporteNativoOpcoes = {}): Chat
         }
         paralelo = resposta.paralelo;
         if (resposta.chamadas.length === 0) {
+          const fiscal = await avaliarPosRespostaFiscal({
+            criticar: locais.criticar,
+            aplicouDesdeCritico,
+            rodadaCritico,
+            stopped: parado,
+            emitCritic: (report) => emitir({ type: 'critic', threadId, report }),
+            assistantText: resposta.texto,
+          });
+          if (fiscal.acao === 'parado') return;
+          if (fiscal.acao === 'corrigir' && rodada < NATIVO_MAX_TOOL_ROUNDS - 1) {
+            rodadaCritico = fiscal.rodadaCritico;
+            aplicouDesdeCritico = false;
+            mensagens = [...mensagens, ...fiscal.extraMessages];
+            continue;
+          }
           emitir({ type: 'done', threadId });
           return;
         }

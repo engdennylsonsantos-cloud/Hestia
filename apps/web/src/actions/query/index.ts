@@ -14,6 +14,7 @@ import {
   type JsonValue,
 } from '@hestia/action-api';
 import type { Element, Id, Project } from '@hestia/model';
+import { criticoQueryAction } from './criticoQuery.ts';
 import {
   CATEGORIAS_DE_TIPO,
   PARAMS_DE_ID,
@@ -221,6 +222,7 @@ export function createQueryActions(ports: QueryPorts = {}): readonly ActionDef[]
         };
       },
     },
+    criticoQueryAction,
   ];
 }
 

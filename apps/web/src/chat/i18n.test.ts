@@ -28,6 +28,14 @@ describe('chat i18n (pt, en, es)', () => {
       expect(s.keySavedKeyring('OpenAI')).toContain('OpenAI');
       expect(s.missingKeyForModels('OpenAI', true)).toContain('OpenAI');
       expect(s.moreModels(12)).toContain('12');
+      expect(s.criticScore('8.5')).toContain('8.5');
+      expect(s.criticRound(1, 2)).toContain('1/2');
+      expect(s.criticShowFindings(4)).toContain('4');
+      for (const texto of Object.values(s)) {
+        if (typeof texto === 'string') {
+          expect(texto, lang).not.toMatch(/\b(norma|nbr|abnt)\b/i);
+        }
+      }
     }
     expect(chatStrings('pt').newSessionButton).toBe('Nova conversa');
     expect(chatStrings('en').newSessionButton).toBe('New conversation');

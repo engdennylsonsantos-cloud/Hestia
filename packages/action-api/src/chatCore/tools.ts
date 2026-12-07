@@ -5,6 +5,7 @@
  */
 
 import type { CaptureKind, CaptureRequest, CaptureResult } from '../capture.ts';
+import type { ChatCriticReport } from '../chat.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
 import {
   diffOf,
@@ -50,6 +51,7 @@ export interface ChatToolPorts {
   readonly apply: (id: string, commands: readonly unknown[], options: ApplyOptions) => Promise<ApplyResult>;
   readonly capture: (request: CaptureRequest) => Promise<CaptureResult>;
   readonly undo?: () => Promise<UndoResult>;
+  readonly criticar?: () => Promise<ChatCriticReport | null>;
   readonly contexto?: ChatToolContext;
 }
 
@@ -140,6 +142,7 @@ function resumoDiff(diff: ProposalDiff): string {
 
 function resumoConsulta(kind: string, resultado: JsonValue | undefined): string {
   if (isRecord(resultado)) {
+    if (typeof resultado.notaGeral === 'number') return `nota ${resultado.notaGeral}/10`;
     if (typeof resultado.total === 'number') return `${resultado.total} itens`;
     if (Array.isArray(resultado.levels)) return `${resultado.levels.length} níveis`;
     if (Array.isArray(resultado.items)) return `${resultado.items.length} itens`;

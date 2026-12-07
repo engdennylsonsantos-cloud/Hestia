@@ -17,12 +17,14 @@ import {
   fitChatHistory,
   type ChatConfigureRequest,
   type ChatConfigureResult,
+  type ChatCriticReport,
   type ChatEvent,
   type ChatInfo,
   type ChatModelsRequest,
   type ChatModelsResult,
   type ChatSendRequest,
 } from '../../../packages/action-api/src/chat.ts';
+import { aplicacaoEfetiva, avaliarPosRespostaFiscal } from '../../../packages/action-api/src/chatCore/criticoFiscal.ts';
 import { chaveParaEnvio, configDoPedido, lerConfig, mesmaBase, type ChatConfig } from './chatConfig.ts';
 import { detectarProvedor, provedorDaBase } from './chatDetect.ts';
 import { MemoriaDeIds } from './chatMemoria.ts';
@@ -56,6 +58,8 @@ export interface ChatServiceOptions {
   readonly fetch?: typeof globalThis.fetch;
   /** Sem executor, o modo é só texto; se o modelo pedir ferramenta, o pedido falha com erro claro. */
   readonly executeTool?: ChatToolExecutor;
+  /** Crítico arquitetônico automático pós-aplicação (E4). */
+  readonly criticar?: () => Promise<ChatCriticReport | null>;
 }
 
 interface SessaoEnvio {
@@ -95,6 +99,7 @@ export class ChatService {
   private readonly env: Readonly<Record<string, string | undefined>>;
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly executeTool: ChatToolExecutor | undefined;
+  private readonly criticar: (() => Promise<ChatCriticReport | null>) | undefined;
   private readonly ativos = new Map<string, AbortController>();
   /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
   private readonly memoria = new MemoriaDeIds();
@@ -111,6 +116,7 @@ export class ChatService {
     this.env = options.env ?? process.env;
     this.fetchImpl = options.fetch ?? ((entrada, init) => globalThis.fetch(entrada, init));
     this.executeTool = options.executeTool;
+    this.criticar = options.criticar;
   }
 
   /** Config efetiva: o painel manda; sem ele, o ambiente do boot. */
@@ -258,10 +264,15 @@ export class ChatService {
     const parado = (): boolean => controller.signal.aborted || this.ativos.get(threadId) !== controller;
     const executeTool = this.executeTool;
     const contexto = this.politica.contexto(threadId, onEvent, controller.signal);
+    let aplicouDesdeCritico = false;
+    let rodadaCritico = 0;
     const executor: ChatToolExecutor | undefined = executeTool
       ? async (nome, args) => {
           const saida = await executeTool(nome, args, contexto);
-          if (isRecord(saida) && 'result' in saida) this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
+          if (isRecord(saida) && 'result' in saida) {
+            this.memoria.registrar(threadId, nome, saida as unknown as ChatToolOutcome);
+            if (aplicacaoEfetiva(nome, saida)) aplicouDesdeCritico = true;
+          }
           return saida;
         }
       : undefined;
@@ -278,6 +289,21 @@ export class ChatService {
         }
         paralelo = resposta.paralelo;
         if (resposta.chamadas.length === 0) {
+          const fiscal = await avaliarPosRespostaFiscal({
+            criticar: this.criticar,
+            aplicouDesdeCritico,
+            rodadaCritico,
+            stopped: parado,
+            emitCritic: (report) => onEvent({ type: 'critic', threadId, report }),
+            assistantText: resposta.texto,
+          });
+          if (fiscal.acao === 'parado') return;
+          if (fiscal.acao === 'corrigir' && rodada < CHAT_MAX_TOOL_ROUNDS - 1) {
+            rodadaCritico = fiscal.rodadaCritico;
+            aplicouDesdeCritico = false;
+            mensagens = [...mensagens, ...fiscal.extraMessages];
+            continue;
+          }
           onEvent({ type: 'done', threadId });
           return;
         }

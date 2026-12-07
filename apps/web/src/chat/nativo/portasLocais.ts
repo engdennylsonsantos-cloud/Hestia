@@ -7,6 +7,7 @@
 
 import {
   ActionError,
+  normalizarRelatorioCritico,
   type ApplyOptions,
   type ApplyResult,
   type ChatToolPorts,
@@ -94,5 +95,13 @@ export function criarPortasLocais(criarRpc?: (sessoes: ReturnType<typeof createS
     },
     capture: async (request) => (await chamar('capture', request as unknown as Record<string, unknown>)) as ReturnType<ChatToolPorts['capture']> extends Promise<infer R> ? R : never,
     undo: async (): Promise<UndoResult> => (await chamar('undo', { sessionId: sessao.id })) as UndoResult,
+    criticar: async () => {
+      try {
+        const res = (await chamar('query', { sessionId: sessao.id, kind: 'projeto.criticar', params: {} })) as { result?: JsonValue };
+        return normalizarRelatorioCritico(res.result);
+      } catch {
+        return null;
+      }
+    },
   };
 }

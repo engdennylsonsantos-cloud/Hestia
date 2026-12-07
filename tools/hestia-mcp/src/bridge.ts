@@ -3,7 +3,8 @@
  * Usada tanto pelo stdio (`main.ts`) quanto pelos testes em processo.
  */
 
-import { CHAT_EVENT_METHOD, type ChatEvent } from '../../../packages/action-api/src/chat.ts';
+import { CHAT_EVENT_METHOD, type ChatCriticReport, type ChatEvent } from '../../../packages/action-api/src/chat.ts';
+import { normalizarRelatorioCritico } from '../../../packages/action-api/src/chatCore/criticoFiscal.ts';
 import { validateParams } from '../../../packages/action-api/src/params.ts';
 import type { JsonValue } from '../../../packages/action-api/src/types.ts';
 import { ActionError } from '../../../packages/action-api/src/types.ts';
@@ -91,6 +92,7 @@ export class McpBridge {
       options.chat ??
       new ChatService({
         executeTool: (name, args, contexto) => this.executarFerramentaDoChat(name, args, contexto),
+        criticar: () => this.criticarProjeto(),
       });
   }
 
@@ -184,6 +186,19 @@ export class McpBridge {
   private async executarFerramentaDoChat(name: string, args: unknown, contexto?: ChatToolContext): Promise<unknown> {
     const conn = await this.garantirConexao();
     return executeChatTool(name, args, this.portasDoChat(conn, contexto));
+  }
+
+  private async criticarProjeto(): Promise<ChatCriticReport | null> {
+    try {
+      const conn = await this.garantirConexao();
+      const transport = conn.transport;
+      const bruto = transport.query
+        ? await transport.query('projeto.criticar', {})
+        : (await transport.runAction(conn.sessionId, 'projeto.criticar', {})).result;
+      return normalizarRelatorioCritico(bruto);
+    } catch {
+      return null;
+    }
   }
 
   /** Sessão única do bridge (idempotente e serializada); sem app pareado, o transporte lança erro com instrução clara. */

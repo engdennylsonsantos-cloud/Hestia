@@ -148,7 +148,7 @@ export function FamilyEditor(): ReactElement | null {
   const set = useFamilia.getState().set;
   const tipo = familia.tipos.find((x) => x.id === tipoId);
   const dividida = frontalLado && (vista === '3d' || vista === 'frente');
-  const vista3d = <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />;
+  const vista3d = <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} corpos={res.corpos ?? []} ligacoes={res.ligacoes ?? []} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />;
   const frontal = <FamiliaFrontal key={familia.id} familia={familia} env={res.env} pecas={res.pecas} portas={portas} />;
   const detChave = DETALHES.find(([d]) => d === detalhe)?.[1] ?? 'fame_detalhe_fino';
   return (

@@ -1,4 +1,6 @@
 /* eslint-disable max-lines */
+import { criarTuboAPartirDaqui } from './tuboAqui.ts';
+import { disciplinaParaTracar } from './disciplinaDoTraco.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
@@ -298,6 +300,7 @@ export class Editor {
     halftoneInView: () => this.meioTomDaPlanta(),
     bloqueados: () => this.bloqueadosDaVista(),
     mensagemBloqueado: (id) => this.mensagemBloqueado(id),
+    abrirTracado: (id) => { queueMicrotask(() => { criarTuboAPartirDaqui(this, [id]); }); },
     underlayLevelId: () => { const st = useUi.getState(); return underlayIdOf(this.store.project, st.levelId, st.showUnderlay, st.underlayLevel); },
     selection: () => useUi.getState().selection,
     setSelection: (ids) => useUi.setState({ selection: ids, ...(ids.length ? { selectedLevel: null } : {}) }),
@@ -778,7 +781,10 @@ export class Editor {
       return;
     }
     if (clearSelectionForTool(id)) useUi.setState({ selection: [] });
+    const avisarRede = disciplinaParaTracar(id, st, this.store.project) !== null;
     this.activate(id);
+    // Decisão do dono (B9): a disciplina NÃO muda; só avisa que a rede fica em meio-tom e não se seleciona.
+    if (avisarRede) useUi.setState({ status: { key: 'eds_msg_trace_discipline_halftone' } });
   }
 
   /** SUPLEMENTOS (fase H): ativa a ferramenta interativa de um suplemento; respeita as mesmas restrições de vista de `setTool`. */

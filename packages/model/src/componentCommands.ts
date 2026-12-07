@@ -1,6 +1,9 @@
 import { applyTransform, type Transform, type Vec2 } from '@hestia/geom';
 import { componentIssue, componentesDaFamilia, componentesDoGrupo, familyIssue, transformComponent } from './componentes.ts';
 import type { Familia } from './familia/tipos.ts';
+import { conexoesIssue } from './sistemasMep.ts';
+import { limparCircuitosExcluidos } from './circuitosCommands.ts';
+import { applyMepCommand, desconectarExcluidas, mepCommandLabel, type MepCommand } from './mepCommands.ts';
 import type { Component, ComponentGroup, Id, Project } from './types.ts';
 
 /*
@@ -11,6 +14,8 @@ import type { Component, ComponentGroup, Id, Project } from './types.ts';
 export type ComponentCommand =
   | { type: 'addComponent'; component: Omit<Component, 'order'> }
   | { type: 'updateComponent'; id: Id; patch: Partial<Omit<Component, 'id' | 'kind' | 'order'>> }
+  /** Define a inclinação 3D `[inclinação, giro]` (rad) da instância (ADR 0061). */
+  | { type: 'setComponentInclination'; id: Id; inclinacao: [number, number] }
   /** Grava (ou troca) a família no projeto; as instâncias existentes passam a usar a versão nova. */
   | { type: 'upsertFamily'; family: Familia }
   /** Remove a família; recusa se alguma instância ainda a usa. */
@@ -22,7 +27,9 @@ export type ComponentCommand =
   /** Move os membros e a linha do conjunto. */
   | { type: 'moveComponentGroup'; id: Id; dx: number; dy: number }
   /** Gira os membros em torno de `centro`, soma o ângulo à rotação e gira a linha junto. */
-  | { type: 'rotateComponentGroup'; id: Id; centro: Vec2; angulo: number };
+  | { type: 'rotateComponentGroup'; id: Id; centro: Vec2; angulo: number }
+  /** Redes de MEP: conectar, desconectar e renomear sistema (ver `mepCommands.ts`). */
+  | MepCommand;
 
 /** Motivo pelo qual o conjunto não pode entrar no projeto, ou `null`. */
 function groupIssue(p: Project, g: ComponentGroup): string | null {
@@ -47,6 +54,8 @@ function groupIssue(p: Project, g: ComponentGroup): string | null {
 
 /** Tira dos conjuntos os componentes que saíram do projeto e apaga o conjunto que ficou sem membros. */
 export function removerMembrosExcluidos(p: Project, excluidos: ReadonlySet<Id>): void {
+  desconectarExcluidas(p, excluidos);
+  limparCircuitosExcluidos(p, excluidos);
   const grupos = p.componentGroups;
   if (!grupos) return;
   for (const [id, grupo] of Object.entries(grupos)) {
@@ -113,6 +122,18 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       const next: Component = { ...e, ...c.patch };
       const issue = componentIssue(p, next);
       if (issue) throw new Error(issue);
+      // Trocar `ligacoes` por aqui só vale se continuar recíproco (a conexão normal é `connectComponents`).
+      const conexoes = c.patch.ligacoes !== undefined ? conexoesIssue(p, next) : null;
+      if (conexoes) throw new Error(conexoes);
+      p.elements[c.id] = next;
+      break;
+    }
+    case 'setComponentInclination': {
+      const e = p.elements[c.id];
+      if (e?.kind !== 'component') throw new Error('Componente inexistente: ' + c.id);
+      const next: Component = { ...e, inclinacao: [c.inclinacao[0], c.inclinacao[1]] };
+      const issue = componentIssue(p, next);
+      if (issue) throw new Error(issue);
       p.elements[c.id] = next;
       break;
     }
@@ -167,6 +188,11 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
     case 'rotateComponentGroup':
       girarGrupo(p, c.id, c.centro, c.angulo);
       break;
+    case 'connectComponents':
+    case 'disconnectComponents':
+    case 'renameMepSystem':
+      applyMepCommand(p, c);
+      break;
   }
 }
 
@@ -174,11 +200,15 @@ export function componentCommandLabel(c: ComponentCommand): string {
   switch (c.type) {
     case 'addComponent': return 'Inserir componente';
     case 'updateComponent': return 'Alterar componente';
+    case 'setComponentInclination': return 'Inclinar componente';
     case 'upsertFamily': return 'Carregar família';
     case 'deleteFamily': return 'Excluir família';
     case 'upsertComponentGroup': return 'Criar conjunto';
     case 'deleteComponentGroup': return 'Desfazer conjunto';
     case 'moveComponentGroup': return 'Mover conjunto';
     case 'rotateComponentGroup': return 'Girar conjunto';
+    case 'connectComponents':
+    case 'disconnectComponents':
+    case 'renameMepSystem': return mepCommandLabel(c);
   }
 }

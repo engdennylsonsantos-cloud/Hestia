@@ -43,6 +43,18 @@ export { effectiveWallTop, resetWallPlacementOptions, type EffectiveWallTop } fr
 export * from './clipboard.ts';
 export * from './pasteTool.ts';
 export * from './furnitureTool.ts';
+export * from './tuboTool.ts';
+export * from './eletrodutoTool.ts';
+export { DOMINIOS_DE_TUBO, origemDoComponente, type OrigemDoTraco, type SemOrigem } from './tuboOrigem.ts';
+export type { PontoTubo } from './tuboGeometria.ts';
+export type { ModoCota } from './tuboPrumada.ts';
+export * from './trocaBitolaAplicar.ts';
+export { corrigirAviso, corrigirTudoSeguro, type AmbienteCorrecao, type ResultadoCorrecaoAplicada, type ResumoCorrigirTudo } from './corrigirRede.ts';
+export * from './tuboComprimento.ts';
+export { replanejarBarras, renormalizar, type ResultadoReplanejar } from './tuboReplanejar.ts';
+export { sequenciaDe, expandirSequencias, type Sequencia } from './tuboSequencia.ts';
+export * from './mepConjunto.ts';
+export * from './tuboParalelo.ts';
 export * from './furnitureFootprint.ts';
 export * from './pasteLevels/types.ts';
 export * from './pasteLevels/command.ts';

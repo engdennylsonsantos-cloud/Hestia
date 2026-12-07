@@ -1,5 +1,5 @@
-import { levelElevation, type Component, type Familia, type Project } from '@hestia/model';
-import { ringArea, union, v2, type MultiPolygon } from '@hestia/geom';
+import { levelElevation, matrizDoComponente, type Component, type Familia, type Project } from '@hestia/model';
+import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
 import { resolverFamilia } from './resolver.ts';
@@ -69,29 +69,32 @@ function pontoNoPlano(t: Transformacao, x: number, y: number): [number, number] 
   return [t.x + lx * t.cos - y * t.sen, t.y + lx * t.sen + y * t.cos];
 }
 
-/** Normal local (nx, ny) → mundo; a componente Z não muda. */
-function normalNoPlano(t: Transformacao, nx: number, ny: number): [number, number] {
-  const ax = t.espelha ? -nx : nx;
-  return [ax * t.cos - ny * t.sen, ax * t.sen + ny * t.cos];
-}
-
-function transformarMalha(m: Malha, t: Transformacao, baseZ: number): Malha {
+/**
+ * Malha local → mundo pela matriz 4×4 da instância (CONTRATO §7; ficha B3b): a posição leva a translação, a normal só a parte linear
+ * (a matriz é ortogonal, então a normal segue a mesma rotação). Espelhada, troca dois índices de cada triângulo.
+ */
+function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
+  const g = (i: number): number => mat[i] ?? 0;
   const positions = new Array<number>(m.positions.length);
   for (let i = 0; i < m.positions.length; i += 3) {
-    const [x, y] = pontoNoPlano(t, m.positions[i]!, m.positions[i + 1]!);
-    positions[i] = x;
-    positions[i + 1] = y;
-    positions[i + 2] = baseZ + m.positions[i + 2]!;
+    const x = m.positions[i]!;
+    const y = m.positions[i + 1]!;
+    const z = m.positions[i + 2]!;
+    positions[i] = g(0) * x + g(4) * y + g(8) * z + g(12);
+    positions[i + 1] = g(1) * x + g(5) * y + g(9) * z + g(13);
+    positions[i + 2] = g(2) * x + g(6) * y + g(10) * z + g(14);
   }
   const normals = new Array<number>(m.normals.length);
   for (let i = 0; i < m.normals.length; i += 3) {
-    const [nx, ny] = normalNoPlano(t, m.normals[i]!, m.normals[i + 1]!);
-    normals[i] = nx;
-    normals[i + 1] = ny;
-    normals[i + 2] = m.normals[i + 2]!;
+    const x = m.normals[i]!;
+    const y = m.normals[i + 1]!;
+    const z = m.normals[i + 2]!;
+    normals[i] = g(0) * x + g(4) * y + g(8) * z;
+    normals[i + 1] = g(1) * x + g(5) * y + g(9) * z;
+    normals[i + 2] = g(2) * x + g(6) * y + g(10) * z;
   }
   const indices = m.indices.slice();
-  if (t.espelha) {
+  if (espelha) {
     for (let i = 0; i < indices.length; i += 3) {
       const troca = indices[i]!;
       indices[i] = indices[i + 1]!;
@@ -103,17 +106,17 @@ function transformarMalha(m: Malha, t: Transformacao, baseZ: number): Malha {
 
 /**
  * Malha triangular da instância no MUNDO (mesmas malhas de `malhaDasPecas`, `solidas` e `vazios`, com `pecaDoTriangulo` apontando para o índice
- * da peça em `res.pecas`). Cada vértice é transformado pela fórmula do cabeçalho; as normais giram junto (rotação e espelho: a normal de X
- * muda de sinal quando `mirrored`). Quando `mirrored`, a transformação inverte a orientação: troque dois índices de cada triângulo para as normais
- * continuarem saindo para FORA e o volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
+ * da peça em `res.pecas`). A transformação é a `matrizDoComponente` da instância (ficha B3b): rotação, espelho e inclinação 3D, com a altura do
+ * nível (`levelElevation + c.z`) como translação em Z; sem `inclinacao` é a mesma transformação de sempre. As normais giram junto. Quando
+ * `mirrored`, a transformação inverte a orientação: troque dois índices de cada triângulo para as normais continuarem saindo para FORA e o
+ * volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
  */
 export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
   const local = malhaDasPecas(res.pecas);
-  const t = transformacaoDe(c);
-  const baseZ = levelElevation(p, c.levelId) + c.z;
+  const mat = matrizDoComponente({ ...c, z: levelElevation(p, c.levelId) + c.z });
   return {
-    solidas: transformarMalha(local.solidas, t, baseZ),
-    vazios: transformarMalha(local.vazios, t, baseZ),
+    solidas: transformarMalha(local.solidas, mat, c.mirrored),
+    vazios: transformarMalha(local.vazios, mat, c.mirrored),
   };
 }
 
@@ -140,19 +143,96 @@ function limparAneis(m: MultiPolygon): MultiPolygon {
   return saida;
 }
 
+/** Caixa (m) no mundo: `min`/`max` de três eixos. */
+type Caixa = { min: [number, number, number]; max: [number, number, number] };
+
+/**
+ * Matriz do componente para os corpos (CONTRATO §7: `Rz(rotation) · E · Ry · Rz · local + (x, y, z)`), SEM a altura do nível: `z` vai
+ * a zero e a altura (`levelElevation + c.z`) é somada à parte. Sem `inclinacao` coincide com `transformacaoDe`.
+ */
+function matrizDosCorpos(c: Component): number[] {
+  return matrizDoComponente({ ...c, z: 0 });
+}
+
+/**
+ * Caixa dos corpos (`caixaCorpos`, no sistema da família) levada ao mundo pelos 8 cantos. Para giros múltiplos de 90° é exata; para
+ * outros ângulos é a caixa envolvente do cubo girado (um pouco maior que o sólido, nunca menor). `null` sem corpos sólidos.
+ */
+function caixaDosCorposNoMundo(p: Project, c: Component, res: ResolucaoFamilia): Caixa | null {
+  const cc = res.caixaCorpos;
+  if (!cc) return null;
+  const m = matrizDosCorpos(c);
+  const baseZ = levelElevation(p, c.levelId) + c.z;
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const x of [cc.min[0], cc.max[0]]) {
+    for (const y of [cc.min[1], cc.max[1]]) {
+      for (const z of [cc.min[2], cc.max[2]]) {
+        const w: [number, number, number] = [
+          m[0]! * x + m[4]! * y + m[8]! * z + m[12]!,
+          m[1]! * x + m[5]! * y + m[9]! * z + m[13]!,
+          baseZ + m[2]! * x + m[6]! * y + m[10]! * z,
+        ];
+        for (let k = 0; k < 3; k++) {
+          min[k] = Math.min(min[k]!, w[k]!);
+          max[k] = Math.max(max[k]!, w[k]!);
+        }
+      }
+    }
+  }
+  return { min, max };
+}
+
+/**
+ * Projeção em planta da caixa dos corpos: fecho convexo das projeções XY dos 8 cantos, pela matriz do componente (com `z`, para que um
+ * tubo inclinado não vire uma linha). Sem inclinação dá o retângulo girado; com giro de 90° de inclinação, o retângulo certo.
+ */
+function retanguloDosCorpos(c: Component, cc: Caixa): MultiPolygon {
+  const m = matrizDosCorpos(c);
+  const pts: Vec2[] = [];
+  for (const x of [cc.min[0], cc.max[0]]) {
+    for (const y of [cc.min[1], cc.max[1]]) {
+      for (const z of [cc.min[2], cc.max[2]]) {
+        pts.push(v2(m[0]! * x + m[4]! * y + m[8]! * z + c.x, m[1]! * x + m[5]! * y + m[9]! * z + c.y));
+      }
+    }
+  }
+  const casco = convexHull(pts);
+  return casco.length >= 3 ? [[casco]] : [];
+}
+
 /**
  * Pegada em planta (vista de cima): união, via `union` de `@hestia/geom`, dos retângulos (no mundo) de todas as peças NÃO vazias (caixa local
- * `origem` a `origem + extensao` em X e Y, ignorando o contorno). Devolve o `MultiPolygon` da união, sem anel degenerado. Sem peças: `[]`.
+ * `origem` a `origem + extensao` em X e Y, ignorando o contorno) e do retângulo XY da caixa dos corpos (ficha A7b). Devolve o `MultiPolygon`
+ * da união, sem anel degenerado. Sem peças nem corpos: `[]`.
  */
 export function pegadaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MultiPolygon {
   const t = transformacaoDe(c);
   const retangulos = res.pecas.filter((q) => !q.vazio).map((q) => retanguloDaPeca(q, t));
+  // Só entram os corpos sólidos que aparecem na planta (`vistas` ausente = todas).
+  const corposNaPlanta = (res.corpos ?? []).some((k) => !k.vazio && (k.vistas === null || k.vistas.includes('planta')));
+  if (res.caixaCorpos && corposNaPlanta) { const casco = retanguloDosCorpos(c, res.caixaCorpos); if (casco.length > 0) retangulos.push(casco); }
   if (retangulos.length === 0) return [];
   return limparAneis(union(...retangulos));
 }
 
+/**
+ * Caixa envolvente (m) no mundo das peças não vazias e dos corpos sólidos (ficha A7b), ou `null` sem nenhum dos dois. As peças vêm dos
+ * vértices da malha, não de uma estimativa; os corpos vêm de `res.caixaCorpos`. Família sem corpos: igual à caixa só das peças.
+ */
+export function caixaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): Caixa | null {
+  const daPeca = caixaDasPecas(p, c, res);
+  const dosCorpos = caixaDosCorposNoMundo(p, c, res);
+  if (!dosCorpos) return daPeca;
+  if (!daPeca) return dosCorpos;
+  return {
+    min: [Math.min(daPeca.min[0], dosCorpos.min[0]), Math.min(daPeca.min[1], dosCorpos.min[1]), Math.min(daPeca.min[2], dosCorpos.min[2])],
+    max: [Math.max(daPeca.max[0], dosCorpos.max[0]), Math.max(daPeca.max[1], dosCorpos.max[1]), Math.max(daPeca.max[2], dosCorpos.max[2])],
+  };
+}
+
 /** Caixa envolvente (m) das peças não vazias no mundo, ou `null` sem peças. Vem dos vértices da malha, não de uma estimativa. */
-export function caixaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): { min: [number, number, number]; max: [number, number, number] } | null {
+function caixaDasPecas(p: Project, c: Component, res: ResolucaoFamilia): Caixa | null {
   const m = malhaDoComponente(p, c, res).solidas;
   const positions = m.positions;
   if (positions.length === 0) return null;

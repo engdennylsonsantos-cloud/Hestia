@@ -13,6 +13,7 @@ import {
   type FerramentaCamada,
 } from './camadas.ts';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
+import { FamiliaFaixaSistemas } from './FamiliaFaixaSistemas.tsx';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { useConferencia } from './FamiliaConferencia.tsx';
 import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
@@ -272,6 +273,7 @@ export function FamiliaFaixa(): ReactElement {
         ))}
       </div>
       <BarraContexto />
+      <FamiliaFaixaSistemas />
     </>
   );
 }

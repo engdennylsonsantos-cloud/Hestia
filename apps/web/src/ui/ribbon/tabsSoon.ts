@@ -41,8 +41,8 @@ export const SUPLEMENTOS_TAB: RibbonTab = tab('suplementos', t('Suplementos', 'A
 
 export const TABS_SOON: RibbonTab[] = [
   tab('aco', t('Aço', 'Steel'),
-    p('aco-conexoes', t('Conexões', 'Connections'), [t('Conexão', 'Connection')], [t('Chapa', 'Plate')], [t('Ancoragem', 'Anchor')]),
-    p('aco-elementos', t('Elementos de aço', 'Steel Elements'), [t('Parafuso', 'Bolt')], [t('Solda', 'Weld')], [t('Pino', 'Stud')]),
+    panel('aco-conexoes', t('Conexões', 'Connections'), soon(t('Conexão', 'Connection')), act('familiasEstrutura', 'large'), soon(t('Ancoragem', 'Anchor'))),
+    panel('aco-elementos', t('Elementos de aço', 'Steel Elements'), act('familiasEstrutura', 'large', t('Parafuso e chapa', 'Bolt & plate')), soon(t('Solda', 'Weld')), soon(t('Pino', 'Stud'))),
     panel('aco-modificar', t('Modificar', 'Modify'), stack(soonS(t('Entalhe', 'Cope'), 'soon'), soonS(t('Corte', 'Cut'), 'cut'), soonS(t('Chanfro', 'Chamfer'), 'soon'))),
   ),
   tab('premoldado', t('Pré-moldado', 'Precast'),
@@ -50,13 +50,19 @@ export const TABS_SOON: RibbonTab[] = [
     p('pre-divisao', t('Divisão', 'Divide'), [t('Dividir peça', 'Divide Part')], [t('Juntas', 'Joints')]),
   ),
   tab('sistemas', t('Sistemas', 'Systems'),
-    p('sis-hvac', t('HVAC', 'HVAC'), [t('Duto', 'Duct')], [t('Tubo flexível', 'Flex Duct')], [t('Difusor', 'Air Terminal')]),
-    p('sis-mecanico', t('Mecânico', 'Mechanical'), [t('Equipamento', 'Equipment')], [t('Componente', 'Component'), 'component']),
-    p('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'), [t('Tubo', 'Pipe')], [t('Conexão', 'Fitting')], [t('Aparelho sanitário', 'Fixture')]),
-    // Elétrico (L4 · LUMINARIA §1): a Luminária deixa de ser "em breve" e vira a ferramenta que coloca uma instância
-    // da categoria Iluminação pelo caminho da Biblioteca (inserção ao vivo: R gira 90°, Esc cancela); o resto da aba
-    // segue o roteiro do Revit (Eletroduto, Bandeja).
-    panel('sis-eletrico', t('Elétrico', 'Electrical'), soon(t('Eletroduto', 'Conduit')), soon(t('Bandeja', 'Cable Tray')), act('lightFixture', 'large', t('Luminária', 'Lighting'))),
+    // Cada painel lê a tabela de destinos (J1): o que a pessoa classifica no editor de famílias aparece aqui sozinho.
+    panel('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'),
+      tool('tubo', 'large', { label: t('Tubo', 'Pipe'), icon: 'mepTubo' }),
+      act('familiasHidro', 'large'),
+      act('verificarRede', 'large', t('Verificar rede', 'Check network')),
+      act('catalogoMep', 'large'),
+      act('quantitativosHidraulicos', 'large'),
+      act('navegadorSistemas', 'large'),
+      act('etiquetasMep', 'large'),
+      soon(t('Aparelho sanitário', 'Fixture'), 'mepAparelhoSanitario')),
+    panel('sis-eletrico', t('Elétrico', 'Electrical'), tool('eletroduto', 'large', { label: t('Eletroduto', 'Conduit'), icon: 'mepEletroduto' }), act('familiasEletrico', 'large'), act('circuitos', 'large'), act('quantitativosEletricos', 'large'), act('quadroDeCargas', 'large'), act('lightFixture', 'large', t('Luminária', 'Lighting')), soon(t('Bandeja', 'Cable Tray'), 'mepBandeja')),
+    panel('sis-hvac', t('HVAC', 'HVAC'), act('familiasHvac', 'large'), soon(t('Tubo flexível', 'Flex Duct'), 'mepTuboFlexivel')),
+    panel('sis-mecanico', t('Mecânico', 'Mechanical'), soon(t('Equipamento', 'Equipment'), 'mepEquipamento'), tool('component', 'large', { label: t('Componente', 'Component'), icon: 'component' })),
   ),
   tab('analisar', t('Analisar', 'Analyze'),
     p('ana-espacos', t('Espaços e zonas', 'Spaces & Zones'), [t('Espaço', 'Space')], [t('Zona', 'Zone')]),

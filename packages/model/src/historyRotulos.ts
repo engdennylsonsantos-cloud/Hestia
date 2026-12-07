@@ -3,6 +3,7 @@
 // fim faz um comando novo sem rótulo não compilar.
 import type { Command } from './commands.ts';
 import { componentCommandLabel } from './componentCommands.ts';
+import { circuitoCommandLabel } from './circuitosCommands.ts';
 import type { Lang } from './i18n.ts';
 import { furnitureLabel, isFurnitureCommand } from './furniture/commands.ts';
 import { isSobreposicaoCommand, sobreposicaoLabel } from './sobreposicaoCommands.ts';
@@ -491,13 +492,26 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Definir família de seta norte padrão';
     case 'addComponent':
     case 'updateComponent':
+    case 'setComponentInclination':
     case 'upsertFamily':
     case 'deleteFamily':
     case 'upsertComponentGroup':
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'connectComponents':
+    case 'disconnectComponents':
+    case 'renameMepSystem':
       return componentCommandLabel(c);
+    case 'addCircuitoEletrico':
+    case 'renameCircuitoEletrico':
+    case 'updateCircuitoEletrico':
+    case 'removeCircuitoEletrico':
+    case 'assignPontoCircuito':
+    case 'removePontoCircuito':
+    case 'moveCircuitoEletrico':
+    case 'renameQuadroEletrico':
+      return circuitoCommandLabel(c);
     case 'setFacePaint':
       return 'Pintar face';
     case 'removeFacePaint':

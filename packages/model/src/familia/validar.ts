@@ -5,6 +5,11 @@ import { validarEncaixe } from './validarEncaixe.ts';
 import { validarFormulas } from './validarFormulas.ts';
 import { validarParametros } from './validarParametros.ts';
 import { validarReferencias } from './validarReferencias.ts';
+import { validarCorpos } from './validarCorpos.ts';
+import { validarLigacoes } from './validarLigacoes.ts';
+import { validarRepresentacao } from './validarRepresentacao.ts';
+import { validarSimbolos } from './validarSimbolos.ts';
+import { validarDetalhes } from './validarDetalhes.ts';
 import { criarProblema, ehObjeto } from './validarComum.ts';
 
 /*
@@ -74,6 +79,11 @@ export function validarFamilia(f: Familia): Problema[] {
     ...validarParametros(f),
     ...validarFormulas(f),
     ...validarReferencias(f),
+    ...validarCorpos(f),
+    ...validarLigacoes(f),
+    ...validarRepresentacao(f),
+    ...validarSimbolos(f),
+    ...validarDetalhes(f),
     ...validarCiclo(f),
     ...validarEncaixe(f),
     ...validarDisciplina(f),

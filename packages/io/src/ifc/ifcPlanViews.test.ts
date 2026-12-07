@@ -65,6 +65,7 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // padrão (catálogo de materiais extras, blocos de luz) e as esquadrias trouxeram os tipos com forma.
     // Re-medido na mescla do estilo de prancha (13 tipos de parede novos no projeto padrão, hachuras de material novas).
     // Re-medido no catálogo de esquadrias da 0.2.8 (207 tipos de vão no projeto padrão, 116 portas e 91 janelas; antes ~100 tipos): só tipos novos, sem duplicata nem referência solta.
+    // Re-medido na integração MEP (SchemaVersion 33 → 35: o único byte a mais que muda é esse; o tamanho não muda).
     expect([texto.length, fnv(texto)]).toEqual([135905, '54a20273']);
   });
 
@@ -82,5 +83,23 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     const texto = exportIfc({ ...s.project, levels: s.project.levels.filter((l) => l.id !== 'lv_9') }, VAZIA, { timestamp: TS });
     expect(texto).toContain("'PlanViewsJSON'");
     expect(importIfc(texto).project.planViews).toBeUndefined();
+  });
+});
+
+describe('IFC e a versão do esquema (35)', () => {
+  it('o IFC exportado carrega SchemaVersion 35 no Pset_Hestia_Project', () => {
+    const p = new ProjectStore(buildTemplate('house2')).project;
+    expect(p.schemaVersion).toBe(35);
+    expect(exportIfc(p, VAZIA, { timestamp: TS })).toContain("'SchemaVersion',$,IFCINTEGER(35)");
+  });
+
+  it('IFC legado gravado com SchemaVersion 34 continua abrindo, com os elementos e níveis', () => {
+    const p = new ProjectStore(buildTemplate('house2')).project;
+    const texto = exportIfc(p, VAZIA, { timestamp: TS });
+    const legado = texto.replace("IFCINTEGER(35)", 'IFCINTEGER(34)');
+    expect(legado).not.toBe(texto);
+    const { project } = importIfc(legado);
+    expect(project.levels.map((l) => l.id)).toEqual(p.levels.map((l) => l.id));
+    expect(project.settings).toEqual(p.settings);
   });
 });

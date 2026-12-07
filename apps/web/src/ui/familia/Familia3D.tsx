@@ -1,4 +1,4 @@
-import { diagnosticoDeGeometria, type PecaResolvida } from '@hestia/engine';
+import { diagnosticoDeGeometria, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
 import {
   cortesDaFachada,
   gradeDaCaixaria,
@@ -16,6 +16,7 @@ import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3
 import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
+import { useLigacaoSel } from './FamiliaLigacoesPainel.tsx';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
@@ -32,10 +33,19 @@ import './familiaCaixaria.css';
  * materiais (E9), luz, fachada e alças de redimensionamento. Cliques e sondas vivem em `familia3dSonda.ts`.
  */
 
+/** Sem corpos: lista fixa, para o efeito de corpos não rodar a cada render. */
+const SEM_CORPOS: readonly CorpoResolvido[] = [];
+/** Sem ligações: lista fixa, para o efeito das ligações não rodar a cada render. */
+const SEM_LIGACOES: readonly LigacaoResolvida[] = [];
+
 export interface Familia3DProps {
   familia: Familia;
   env: Record<string, unknown>;
   pecas: readonly PecaResolvida[];
+  /** Corpos resolvidos (`res.corpos`); ausente = nenhum corpo. */
+  corpos?: readonly CorpoResolvido[];
+  /** Ligações resolvidas (`res.ligacoes`, ficha C2b); ausente = nenhuma. */
+  ligacoes?: readonly LigacaoResolvida[];
   sel: string | null;
   onSel: (id: string | null) => void;
   explodir: number;
@@ -49,6 +59,8 @@ export function Familia3D({
   familia,
   env,
   pecas,
+  corpos = SEM_CORPOS,
+  ligacoes = SEM_LIGACOES,
   sel,
   onSel,
   explodir,
@@ -70,6 +82,7 @@ export function Familia3D({
 
   const materiais = useMateriaisFamilia();
   const modo3d = useFamilia((s) => s.modo3d);
+  const ligacaoSel = useLigacaoSel((s) => s.id);
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const vaoSel = useFamilia((s) => s.vaoSel);
   const hoverVao = useFamilia((s) => s.hoverVao);
@@ -177,6 +190,14 @@ export function Familia3D({
   }, [familia, env, gradeFrentes]);
 
   useEffect(() => {
+    visualizadorRef.current?.definirCorpos(corpos);
+  }, [corpos]);
+
+  useEffect(() => {
+    visualizadorRef.current?.definirLigacoes(ligacoes, ligacaoSel);
+  }, [ligacoes, ligacaoSel]);
+
+  useEffect(() => {
     const cx = familia.caixaria;
     if (cx === undefined || parteSel === null) {
       visualizadorRef.current?.definirParteFachadaSelecionada(null);
@@ -223,7 +244,7 @@ export function Familia3D({
   };
 
   return (
-    <div ref={containerRef} className="fam3d-root">
+    <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length}>
       {indisponivel ? (
         <p className="fam3d-aviso" role="alert">3D indisponível neste navegador (WebGL)</p>
       ) : (

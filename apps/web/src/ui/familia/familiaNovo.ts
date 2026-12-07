@@ -1,4 +1,4 @@
-import type { CategoriaFamilia, Familia } from '@hestia/model';
+import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, DISCIPLINA_DA_CATEGORIA, ROTULO_CATEGORIA, type CategoriaFamilia, type Familia } from '@hestia/model';
 
 /*
  * Apoio puro do diálogo "Novo módulo": filtro da galeria, ids das cópias do usuário e o registro dos ids já abertos
@@ -21,19 +21,52 @@ export const CATEGORIAS: readonly OpcaoCategoria[] = [
   { id: 'equipamento', rotulo: 'Equipamentos' },
   { id: 'generico', rotulo: 'Genéricos' },
   { id: 'iluminacao', rotulo: 'Iluminação' },
+  // ADR 0061: categorias novas, agrupadas por disciplina (hidrossanitário, elétrico, HVAC, estrutura).
+  { id: 'tubulacao', rotulo: ROTULO_CATEGORIA.tubulacao },
+  { id: 'conexao_tubo', rotulo: ROTULO_CATEGORIA.conexao_tubo },
+  { id: 'terminal_hidraulico', rotulo: ROTULO_CATEGORIA.terminal_hidraulico },
+  { id: 'reservatorio', rotulo: ROTULO_CATEGORIA.reservatorio },
+  { id: 'eletroduto', rotulo: ROTULO_CATEGORIA.eletroduto },
+  { id: 'dispositivo_eletrico', rotulo: ROTULO_CATEGORIA.dispositivo_eletrico },
+  { id: 'luminaria', rotulo: ROTULO_CATEGORIA.luminaria },
+  { id: 'duto', rotulo: ROTULO_CATEGORIA.duto },
+  { id: 'terminal_ar', rotulo: ROTULO_CATEGORIA.terminal_ar },
+  { id: 'perfil_estrutural', rotulo: ROTULO_CATEGORIA.perfil_estrutural },
+  { id: 'chapa_estrutural', rotulo: ROTULO_CATEGORIA.chapa_estrutural },
   { id: 'meus', rotulo: 'Meus modelos' },
 ];
+
+/** Disciplinas da galeria, na ordem em que aparecem em DISCIPLINA_DA_CATEGORIA. */
+export const DISCIPLINAS_GALERIA: readonly string[] = [...new Set(Object.values(DISCIPLINA_DA_CATEGORIA))];
+
+/** Filtro de disciplina da galeria: "todas" ou uma das disciplinas de `DISCIPLINAS_GALERIA`. */
+export type DisciplinaGaleria = 'todas' | string;
+
+/** Disciplina de uma família: a dela, ou a padrão da categoria quando ela não tem (`arquitetura` nos móveis antigos). */
+export function disciplinaDaFamilia(f: Familia): string {
+  return f.disciplina ?? DISCIPLINA_DA_CATEGORIA[f.categoria];
+}
+
+/** Ordena por disciplina (ordem de `DISCIPLINAS_GALERIA`); a ordem interna de cada disciplina é mantida. */
+export function agruparPorDisciplina(familias: readonly Familia[]): Familia[] {
+  const posicao = (f: Familia): number => DISCIPLINAS_GALERIA.indexOf(disciplinaDaFamilia(f));
+  return [...familias].sort((a, b) => posicao(a) - posicao(b));
+}
+
+/** Galeria da biblioteca: os móveis (ordem de sempre) e, depois, as famílias MEP agrupadas por disciplina. */
+export const FAMILIAS_GALERIA: readonly Familia[] = [...BIBLIOTECA_BASE, ...agruparPorDisciplina(BIBLIOTECA_MEP)];
 
 /** Minúsculas e sem acento, para busca por nome ou descrição. */
 export function normalizarTexto(texto: string): string {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
-/** Filtra por categoria (ou todas/meus) e por busca em nome e descrição, sem acento e sem diferenciar maiúscula. */
-export function filtrarFamilias(lista: readonly Familia[], categoria: CategoriaGaleria, busca: string): Familia[] {
+/** Filtra por categoria (ou todas/meus), por disciplina (ou todas) e por busca em nome e descrição, sem acento e sem diferenciar maiúscula. */
+export function filtrarFamilias(lista: readonly Familia[], categoria: CategoriaGaleria, busca: string, disciplina: DisciplinaGaleria = 'todas'): Familia[] {
   const termo = normalizarTexto(busca);
   return lista.filter((f) => {
     if (categoria !== 'todas' && categoria !== 'meus' && categoria !== 'partida' && f.categoria !== categoria) return false;
+    if (disciplina !== 'todas' && disciplinaDaFamilia(f) !== disciplina) return false;
     if (termo === '') return true;
     return normalizarTexto(f.nome).includes(termo) || normalizarTexto(f.descricao ?? '').includes(termo);
   });

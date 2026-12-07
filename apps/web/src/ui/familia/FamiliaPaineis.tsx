@@ -4,6 +4,12 @@ import type { ReactElement, ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { familiasParaAninhar, nomeDaFamilia } from './familiaAninhado.ts';
+import { FamiliaCorpoLista } from './FamiliaCorpoLista.tsx';
+import { FamiliaCorpoPainel } from './FamiliaCorpoPainel.tsx';
+import { FamiliaLigacoesPainel } from './FamiliaLigacoesPainel.tsx';
+import { FamiliaDetalhePainel } from './FamiliaDetalhePainel.tsx';
+import { FamiliaSimboloPainel } from './FamiliaSimboloPainel.tsx';
+import { useCorpoSel } from './familiaCorpo.ts';
 import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
 import { FamiliaPecaAcoes } from './FamiliaPecaAcoes.tsx';
 import { PainelContexto } from './FamiliaPainelContexto.tsx';
@@ -19,7 +25,7 @@ import './familiaPeca.css';
 const Li = ({ cls = '', id, children, onClick }: { cls?: string; id?: string; children: ReactNode; onClick?: () => void }): ReactElement => {
   const sel = useFamilia((s) => s.sel);
   return (
-    <li className={`${cls}${id !== undefined && id === sel ? ' sel' : ''}`} onClick={onClick ?? (id !== undefined ? () => useFamilia.getState().selecionarPeca(id) : undefined)}>{children}</li>
+    <li className={`${cls}${id !== undefined && id === sel ? ' sel' : ''}`} onClick={onClick ?? (id !== undefined ? () => { useCorpoSel.getState().selecionar(null); useFamilia.getState().selecionarPeca(id); } : undefined)}>{children}</li>
   );
 };
 
@@ -65,6 +71,10 @@ export function NavegadorFamilia(): ReactElement {
           </Li>
         );
       })}
+      <FamiliaCorpoLista />
+      <li className="l2 fam-lig-li"><FamiliaLigacoesPainel /></li>
+      <li className="l2 fam-lig-li"><FamiliaDetalhePainel /></li>
+      <li className="l2 fam-lig-li"><FamiliaSimboloPainel /></li>
       <Li cls="h">▾ {t('famc_nav_aninhados', { n: aninhados.length })}</Li>
       {aninhados.length === 0 && (
         <Li cls="l2"><span className="fam-mut">{t('famc_nav_nenhum_aninhado')}</span></Li>
@@ -108,6 +118,16 @@ export function NavegadorFamilia(): ReactElement {
 /** Propriedades contextuais: o aviso de recusa, os atalhos da peça e o painel que a seleção e a camada pedem. */
 export function PropriedadesFamilia(): ReactElement {
   const erro = useAvisoPeca((s) => s.erro);
+  const sel = useFamilia((s) => s.sel);
+  const corpoSel = useCorpoSel((s) => s.id);
+  if (corpoSel !== null && sel === null) {
+    return (
+      <>
+        {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+        <FamiliaCorpoPainel corpoId={corpoSel} />
+      </>
+    );
+  }
   return (
     <>
       <AtalhosPeca />

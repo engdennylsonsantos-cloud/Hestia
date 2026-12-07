@@ -1,7 +1,7 @@
-import { arcFromSagitta, arcSample, dist, boxesOverlap, boxOf, intersectSegments, type Vec2 } from '@hestia/geom';
+import { arcFromSagitta, arcSample, dist, boxesOverlap, boxOf, intersectSegments, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { wallMid } from './wallGeom.ts';
-import { isComponent, isFurniture, isGeneric, wallsOfPlan, type Id, type Project } from '@hestia/model';
-import { pegadaDoComponente, toLocal, wallEndCorners } from '@hestia/engine';
+import { isComponent, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
+import { pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
 import { cadDrawingIdsInBox as cadBoxIds, cadNear, cadSnapIndexes } from './snapCad.ts';
 import { candidatesAt, wallIndexOf } from './pickIndex.ts';
 import { furnitureOutline } from './furnitureFootprint.ts';
@@ -170,6 +170,47 @@ export function genericAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?: 
 }
 
 /**
+ * Pegada usada no clique e na caixa (ficha B5). Família sem corpos: exatamente a pegada de sempre. Com corpos, a caixa
+ * dos corpos sai e entra a silhueta de B3 (projeção em XY, detalhe médio, como a planta desenha por padrão), para o
+ * clique dentro da caixa mas fora do corpo não selecionar a instância.
+ */
+/**
+ * Pegadas já calculadas (ficha N2): a silhueta dos corpos é uma união de triângulos e saía recalculada por componente a CADA movimento do
+ * mouse. A pegada só depende da resolução da família (memoizada por `resolverComponente`, mesma referência enquanto família, tipo e
+ * valores não mudam) e da posição e orientação da instância; mudar qualquer um dá outra chave, então o cache nunca devolve pegada velha.
+ */
+const PEGADAS = new WeakMap<ResolucaoFamilia, Map<string, MultiPolygon>>();
+
+function pegadaParaClique(p: Project, c: Component): MultiPolygon {
+  const res = resolverComponente(p, c);
+  const chave = `${c.x},${c.y},${c.z},${c.rotation},${c.mirrored ? 1 : 0},${c.inclinacao?.join(',') ?? ''}`;
+  let porChave = PEGADAS.get(res);
+  if (!porChave) {
+    porChave = new Map();
+    PEGADAS.set(res, porChave);
+  }
+  const guardada = porChave.get(chave);
+  if (guardada) return guardada;
+  const pegada = calcularPegadaParaClique(p, c, res);
+  porChave.set(chave, pegada);
+  return pegada;
+}
+
+function calcularPegadaParaClique(p: Project, c: Component, res: ResolucaoFamilia): MultiPolygon {
+  const corpos = res.corpos ?? [];
+  if (corpos.length === 0) return pegadaDoComponente(p, c, res);
+  const pecas = pegadaDoComponente(p, c, { ...res, caixaCorpos: null });
+  const partes: MultiPolygon[] = pecas.length > 0 ? [pecas] : [];
+  // A silhueta já sai no MUNDO: a matriz do componente inclui rotação, espelho e inclinação 3D (B3b).
+  for (const poly of projetarCorposPlanta(corpos, 'medium', matrizDoComponente(c))) {
+    const anel: Vec2[] = [];
+    for (let i = 0; i + 1 < poly.length; i += 2) anel.push({ x: poly[i]!, y: poly[i + 1]! });
+    if (anel.length >= 3) partes.push([[anel]]);
+  }
+  return partes.length === 0 ? [] : union(...partes);
+}
+
+/**
  * Componente sob o ponto: qualquer anel externo da pegada em planta o contém (com a mesma tolerância de borda da
  * seleção). Entre sobrepostos vence o de menor área, como no objeto genérico. Componentes de outros níveis ficam fora.
  */
@@ -180,7 +221,7 @@ export function componentAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?
     if (!isComponent(e) || e.levelId !== levelId || !selecionavel(env, e.id, 'clique')) continue;
     let area = 0;
     let hit = false;
-    for (const poly of pegadaDoComponente(p, e)) {
+    for (const poly of pegadaParaClique(p, e)) {
       const ring = poly[0];
       if (!ring) continue;
       area += Math.abs(ringArea(ring));
@@ -198,7 +239,7 @@ export function componentIdsInBox(p: Project, levelId: Id, a: Vec2, b: Vec2, env
   const ids: Id[] = [];
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || e.levelId !== levelId || !selecionavel(env, e.id, 'caixa')) continue;
-    const pegada = pegadaDoComponente(p, e);
+    const pegada = pegadaParaClique(p, e);
     if (pegada.length === 0) continue;
     const dentro = pegada.every((poly) => {
       const ring = poly[0];

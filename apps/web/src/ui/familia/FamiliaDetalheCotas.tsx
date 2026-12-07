@@ -2,6 +2,7 @@ import type { CotaResolvida } from '@hestia/engine';
 import { adicionarCota, editarCota, editarCotaDirigida, excluirCota, type DetalheFamilia, type Familia, type ReferenciaCota } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import { proximoId, refParaTexto, textoParaRef } from './familiaDetalhe.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -31,19 +32,16 @@ export function FamiliaDetalheCotas({ familia, detalhe, resolvidas, aoErro }: Pr
     ...(familia.ligacoes ?? []).map((l) => ({ valor: `ligacao:${l.id}`, rotulo: t('fam_det_ref_ligacao', { nome: l.nome }) })),
   ];
   const seletor = (id: string, valor: ReferenciaCota, aoMudar: (r: ReferenciaCota) => void): ReactElement => (
-    <select
+    <Lista
       id={id}
-      aria-label={id}
-      className="fam-f"
+      ariaLabel={id}
       value={refParaTexto(valor)}
-      onChange={(e) => {
-        const r = textoParaRef(e.target.value);
+      opcoes={[...(valor.tipo === 'ponto' ? [{ valor: 'ponto', rotulo: `(${valor.ponto.join(', ')})` }] : []), ...opcoes]}
+      onChange={(v) => {
+        const r = textoParaRef(v);
         if (r !== null) aoMudar(r);
       }}
-    >
-      {valor.tipo === 'ponto' && <option value="ponto">{`(${valor.ponto.join(', ')})`}</option>}
-      {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
-    </select>
+    />
   );
 
   const nova = (): void => {
@@ -73,15 +71,12 @@ export function FamiliaDetalheCotas({ familia, detalhe, resolvidas, aoErro }: Pr
                   <td>{seletor(`fdc-${c.id}-de`, c.de, (de) => executar('Editar cota', (f) => editarCota(f, detalhe.id, c.id, { de })))}</td>
                   <td>{seletor(`fdc-${c.id}-ate`, c.ate, (ate) => executar('Editar cota', (f) => editarCota(f, detalhe.id, c.id, { ate })))}</td>
                   <td>
-                    <select
-                      aria-label={t('fam_det_cota_parametro')}
-                      className="fam-f"
+                    <Lista
+                      ariaLabel={t('fam_det_cota_parametro')}
                       value={c.parametro ?? ''}
-                      onChange={(e) => executar('Editar cota', (f) => editarCota(f, detalhe.id, c.id, { parametro: e.target.value === '' ? undefined : e.target.value }))}
-                    >
-                      <option value="">{t('fam_det_cota_sem_parametro')}</option>
-                      {parametros.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}
-                    </select>
+                      opcoes={[{ valor: '', rotulo: t('fam_det_cota_sem_parametro') }, ...parametros.map((p) => ({ valor: p.id, rotulo: p.id }))]}
+                      onChange={(v) => executar('Editar cota', (f) => editarCota(f, detalhe.id, c.id, { parametro: v === '' ? undefined : v }))}
+                    />
                   </td>
                   <td>
                     {c.parametro !== undefined ? (

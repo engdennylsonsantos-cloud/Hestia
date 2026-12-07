@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- integração MEP: o visualizador junta peças, corpos e ligações; dividir (cena dos corpos/ligações em classe própria) na 0.2.9. */
 import { malhaDasPecas, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';

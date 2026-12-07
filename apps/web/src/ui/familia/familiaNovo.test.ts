@@ -26,7 +26,8 @@ describe('categorias novas da galeria (ADR 0061)', () => {
   it('aparecem na árvore, antes de "Meus modelos", e as antigas seguem na frente', () => {
     const ids = CATEGORIAS.map((c) => c.id);
     for (const id of NOVAS) expect(ids).toContain(id);
-    expect(ids.slice(0, 5)).toEqual(['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']);
+    // 'partida' (Modelos de partida, da 0.2.8) abre a árvore; depois vêm as categorias antigas, na frente das novas.
+    expect(ids.slice(0, 6)).toEqual(['partida', 'marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']);
     expect(ids[ids.length - 1]).toBe('meus');
   });
 

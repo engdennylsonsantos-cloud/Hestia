@@ -13,6 +13,7 @@ import type { Familia } from '@hestia/model';
 import { corCssDoDominio } from '@hestia/render';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Lista, vars } from '../kit/index.ts';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import type { ChaveI18n } from './familiaCorpo.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -128,20 +129,14 @@ export function FamiliaLigacoesForm({ ligacao, aoErro, aoExcluir }: Props): Reac
         <div className="fam-gh">{ligacao.nome}</div>
         <CampoCorpo key={`nome:${ligacao.nome}`} id={`fln-${id}-nome`} rotulo={t('fam_lig_nome')} valor={ligacao.nome} formula={false} gravar={(texto) => aplicar('Renomear ligação', { nome: texto })} />
         <div className="fam-row"><label htmlFor={`fln-${id}-dominio`}>{t('fam_lig_escolha_dominio')}</label>
-          <span className="fam-lig-amostra" aria-hidden="true" style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: corCssDoDominio(ligacao.dominio) }} />
-          <select id={`fln-${id}-dominio`} className="fam-f" value={ligacao.dominio} onChange={(e) => aoErro(aplicar('Trocar domínio', { dominio: e.target.value as DominioLigacao }))}>
-            {DOMINIOS_LIGACAO_UI.map((d) => <option key={d} value={d}>{t(ROTULO_DOMINIO[d])}</option>)}
-          </select>
+          <span className="fam-lig-amostra" aria-hidden="true" style={vars({ '--cor': corCssDoDominio(ligacao.dominio) })} />
+          <Lista id={`fln-${id}-dominio`} value={ligacao.dominio} opcoes={DOMINIOS_LIGACAO_UI.map((d) => ({ valor: d, rotulo: t(ROTULO_DOMINIO[d]) }))} onChange={(v) => aoErro(aplicar('Trocar domínio', { dominio: v as DominioLigacao }))} />
         </div>
         <div className="fam-row"><label htmlFor={`fln-${id}-secao`}>{t('fam_lig_secao_campo')}</label>
-          <select id={`fln-${id}-secao`} className="fam-f" value={ligacao.secao} onChange={(e) => trocarSecao(e.target.value as SecaoLigacao)}>
-            {SECOES_LIGACAO_UI.map((s) => <option key={s} value={s}>{t(ROTULO_SECAO_LIGACAO[s])}</option>)}
-          </select>
+          <Lista id={`fln-${id}-secao`} value={ligacao.secao} opcoes={SECOES_LIGACAO_UI.map((x) => ({ valor: x, rotulo: t(ROTULO_SECAO_LIGACAO[x]) }))} onChange={(v) => trocarSecao(v as SecaoLigacao)} />
         </div>
         <div className="fam-row"><label htmlFor={`fln-${id}-fluxo`}>{t('fam_lig_fluxo')}</label>
-          <select id={`fln-${id}-fluxo`} className="fam-f" value={ligacao.fluxo} onChange={(e) => aoErro(aplicar('Trocar fluxo', { fluxo: e.target.value as FluxoLigacao }))}>
-            {FLUXOS_LIGACAO_UI.map((f) => <option key={f} value={f}>{t(ROTULO_FLUXO_LIGACAO[f])}</option>)}
-          </select>
+          <Lista id={`fln-${id}-fluxo`} value={ligacao.fluxo} opcoes={FLUXOS_LIGACAO_UI.map((x) => ({ valor: x, rotulo: t(ROTULO_FLUXO_LIGACAO[x]) }))} onChange={(v) => aoErro(aplicar('Trocar fluxo', { fluxo: v as FluxoLigacao }))} />
         </div>
       </div>
 

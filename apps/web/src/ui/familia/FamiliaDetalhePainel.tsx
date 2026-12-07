@@ -3,6 +3,7 @@ import { adicionarDetalhe, criarDetalhePadrao, editarDetalhe, excluirDetalhe, ty
 import { useMemo, useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import { instanciaParaDetalhe, inserirDetalheDeFamilia } from '../../editor/sheetInsert.ts';
 import { useUi } from '../../editor/state.ts';
 import { FamiliaDetalheCotas } from './FamiliaDetalheCotas.tsx';
@@ -92,9 +93,7 @@ export function FamiliaDetalhePainel(): ReactElement {
             <div className="fam-gh">{atual.nome}</div>
             <CampoCorpo key={`nome:${atual.nome}`} id={`fdp-${atual.id}-nome`} rotulo={t('fam_det_nome')} valor={atual.nome} formula={false} gravar={(nome) => executar('Renomear detalhe', (f) => editarDetalhe(f, atual.id, { nome }))} />
             <div className="fam-row"><label htmlFor={`fdp-${atual.id}-vista`}>{t('fam_det_vista')}</label>
-              <select id={`fdp-${atual.id}-vista`} className="fam-f" value={atual.vista} onChange={(e) => trocarVista(e.target.value as VistaSimbolo)}>
-                {VISTAS_DETALHE.map((v) => <option key={v} value={v}>{t(ROTULO_VISTA_DETALHE[v])}</option>)}
-              </select>
+              <Lista id={`fdp-${atual.id}-vista`} value={atual.vista} opcoes={VISTAS_DETALHE.map((v) => ({ valor: v, rotulo: t(ROTULO_VISTA_DETALHE[v]) }))} onChange={(v) => trocarVista(v as VistaSimbolo)} />
             </div>
             <CampoCorpo key={`escala:${atual.escala}`} id={`fdp-${atual.id}-escala`} rotulo={t('fam_det_escala')} valor={String(atual.escala)} formula={false} gravar={(texto) => {
               const n = Number(texto.replace(',', '.'));
@@ -103,13 +102,16 @@ export function FamiliaDetalhePainel(): ReactElement {
             {atual.vista !== 'planta' && atual.plano !== undefined && (
               <>
                 <div className="fam-row"><label htmlFor={`fdp-${atual.id}-eixo`}>{t('fam_det_plano_eixo')}</label>
-                  <select id={`fdp-${atual.id}-eixo`} className="fam-f" value={atual.plano.eixo} onChange={(e) => {
-                    const eixo = e.target.value as Eixo;
-                    const posicao = atual.plano?.posicao ?? '0';
-                    executar('Mudar plano', (f) => editarDetalhe(f, atual.id, { plano: { ...atual.plano, eixo, posicao } }));
-                  }}>
-                    {EIXOS_DETALHE.map((e) => <option key={e} value={e}>{e.toUpperCase()}</option>)}
-                  </select>
+                  <Lista
+                    id={`fdp-${atual.id}-eixo`}
+                    value={atual.plano.eixo}
+                    opcoes={EIXOS_DETALHE.map((x) => ({ valor: x, rotulo: x.toUpperCase() }))}
+                    onChange={(v) => {
+                      const eixo = v as Eixo;
+                      const posicao = atual.plano?.posicao ?? '0';
+                      executar('Mudar plano', (f) => editarDetalhe(f, atual.id, { plano: { ...atual.plano, eixo, posicao } }));
+                    }}
+                  />
                 </div>
                 <CampoCorpo key={`pos:${atual.plano.posicao}`} id={`fdp-${atual.id}-pos`} rotulo={t('fam_det_plano_posicao')} valor={atual.plano.posicao} gravar={(posicao) => {
                   const eixo = atual.plano?.eixo ?? 'y';

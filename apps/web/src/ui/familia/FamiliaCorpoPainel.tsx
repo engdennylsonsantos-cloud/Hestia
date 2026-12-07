@@ -1,6 +1,7 @@
 import { editarCorpo, excluirCorpo, criarCorpoPadrao, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar, Lista } from '../kit/index.ts';
 import { FamiliaCorpoForma } from './FamiliaCorpoForma.tsx';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import { FamiliaCorpoMaterial } from './FamiliaCorpoMaterial.tsx';
@@ -93,14 +94,10 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         <div className="fam-gh">{t('fam_corpo_identidade')}</div>
         <CampoCorpo key={`nome:${corpo.nome}`} id={`fcn-${corpo.id}-nome`} rotulo={t('fam_corpo_nome')} valor={corpo.nome} formula={false} gravar={(texto) => aplicar('Renomear corpo', { nome: texto })} />
         <div className="fam-row"><label htmlFor={`fcn-${corpo.id}-papel`}>{t('fam_corpo_papel')}</label>
-          <select id={`fcn-${corpo.id}-papel`} className="fam-f" value={corpo.papel} onChange={(e) => setErro(aplicar('Alterar papel', { papel: e.target.value as PapelCorpo }))}>
-            {PAPEIS_CORPO.map((p) => <option key={p} value={p}>{t(ROTULO_PAPEL[p])}</option>)}
-          </select>
+          <Lista id={`fcn-${corpo.id}-papel`} value={corpo.papel} opcoes={PAPEIS_CORPO.map((p) => ({ valor: p, rotulo: t(ROTULO_PAPEL[p]) }))} onChange={(v) => setErro(aplicar('Alterar papel', { papel: v as PapelCorpo }))} />
         </div>
         <div className="fam-row"><label htmlFor={`fcn-${corpo.id}-forma`}>{t('fam_corpo_forma')}</label>
-          <select id={`fcn-${corpo.id}-forma`} className="fam-f" value={corpo.forma.tipo} onChange={(e) => trocarForma(e.target.value as TipoForma)}>
-            {TIPOS_FORMA.map((tipo) => <option key={tipo} value={tipo}>{t(ROTULO_FORMA[tipo])}</option>)}
-          </select>
+          <Lista id={`fcn-${corpo.id}-forma`} value={corpo.forma.tipo} opcoes={TIPOS_FORMA.map((tipo) => ({ valor: tipo, rotulo: t(ROTULO_FORMA[tipo]) }))} onChange={(v) => trocarForma(v as TipoForma)} />
         </div>
       </div>
 
@@ -140,20 +137,14 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         <div className="fam-gh">{t('fam_corpo_vistas')}</div>
         <div className="fam-corpo-marcas">
           {VISTAS_CORPO.map((v: VistaCorpo) => (
-            <label key={v}>
-              <input type="checkbox" checked={vistas.includes(v)} onChange={() => alternarVista(v)} />
-              {' '}{t(ROTULO_VISTA[v])}
-            </label>
+            <Alternar key={v} checked={vistas.includes(v)} onChange={() => alternarVista(v)}>{t(ROTULO_VISTA[v])}</Alternar>
           ))}
         </div>
         <div className="fam-hint">{corpo.vistas === undefined ? t('fam_corpo_vistas_todas') : ''}</div>
         <div className="fam-gh">{t('fam_corpo_detalhe')}</div>
         <div className="fam-corpo-marcas">
           {NIVEIS_CORPO.map((n: NivelDetalhe) => (
-            <label key={n}>
-              <input type="checkbox" checked={detalhes.includes(n)} onChange={() => alternarDetalhe(n)} />
-              {' '}{n}
-            </label>
+            <Alternar key={n} checked={detalhes.includes(n)} onChange={() => alternarDetalhe(n)}>{n}</Alternar>
           ))}
         </div>
         <div className="fam-hint">{corpo.detalhe3d === undefined ? t('fam_corpo_detalhe_todos') : ''}</div>

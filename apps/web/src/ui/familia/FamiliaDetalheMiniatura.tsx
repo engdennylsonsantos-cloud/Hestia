@@ -38,11 +38,11 @@ export function FamiliaDetalheMiniatura({ detalhe }: { detalhe: DetalheResolvido
   const traco = q.traco;
   return (
     <svg
+      className="fam-det-miniatura"
       role="img"
       aria-label={t('fam_det_miniatura')}
       viewBox={q.viewBox}
       preserveAspectRatio="xMidYMid meet"
-      style={{ width: '100%', maxHeight: 220, background: 'var(--fam-bg, transparent)' }}
       fill="none"
       stroke="currentColor"
       strokeWidth={traco}
@@ -51,7 +51,7 @@ export function FamiliaDetalheMiniatura({ detalhe }: { detalhe: DetalheResolvido
       {detalhe.contornos.map((c, k) => <path key={`o${k}`} d={caminhoSvg(c, true)} />)}
       {detalhe.simbolos.map((s) => <g key={s.id} strokeOpacity={0.75}>{s.primitivos.map((p, k) => primitivoSvg(p, k))}</g>)}
       {detalhe.cotas.map((c) => (
-        <g key={c.id} stroke="var(--fam-cota, #c0392b)">
+        <g key={c.id} stroke="var(--fam-cota)">
           <path d={caminhoSvg([...c.de, ...c.linha.de], false)} strokeWidth={traco / 2} />
           <path d={caminhoSvg([...c.ate, ...c.linha.ate], false)} strokeWidth={traco / 2} />
           <path d={caminhoSvg([...c.linha.de, ...c.linha.ate], false)} />
@@ -60,7 +60,7 @@ export function FamiliaDetalheMiniatura({ detalhe }: { detalhe: DetalheResolvido
             y={-(c.linha.de[1] + c.linha.ate[1]) / 2}
             fontSize={c.alturaTexto}
             textAnchor="middle"
-            fill="var(--fam-cota, #c0392b)"
+            fill="var(--fam-cota)"
             stroke="none"
           >
             {c.texto}

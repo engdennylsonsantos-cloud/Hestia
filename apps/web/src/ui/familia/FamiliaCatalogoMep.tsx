@@ -19,6 +19,7 @@ import {
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { PainelConferencia } from './FamiliaCatalogoMepConferencia.tsx';
+import { Alternar, Lista } from '../kit/index.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import {
   aplicarConferencias,
@@ -222,9 +223,12 @@ export function FamiliaCatalogoMep(): ReactElement {
 
       <div className="fam-cmep-linha">
         <label>Item
-          <select value={item?.id ?? ''} onChange={(e) => { setItemId(e.target.value); setConfirmando(false); }} aria-label="Item do catálogo">
-            {itens.map((i) => <option key={i.id} value={i.id}>{i.nome} — {i.estado === 'conferido' ? 'conferido' : 'CONFERIR'}{i.pagina ? ` (p. ${i.pagina})` : ''}</option>)}
-          </select>
+          <Lista
+            ariaLabel="Item do catálogo"
+            value={item?.id ?? ''}
+            opcoes={itens.map((i) => ({ valor: i.id, rotulo: `${i.nome} — ${i.estado === 'conferido' ? 'conferido' : 'CONFERIR'}${i.pagina ? ` (p. ${i.pagina})` : ''}` }))}
+            onChange={(v) => { setItemId(v); setConfirmando(false); }}
+          />
         </label>
         {editavel && item && <button className="fam-bt" onClick={() => { setMeus(removerItemDoNavegador(item.id)); setItemId(''); }}>Excluir item</button>}
         {!editavel && item && <button className="fam-bt" onClick={copiarParaMeus}>Copiar para Meus catálogos</button>}
@@ -259,7 +263,7 @@ export function FamiliaCatalogoMep(): ReactElement {
                   <tr key={l.bitola}>
                     <td>{l.bitola}</td>
                     <td>{l.codigo ?? ''}</td>
-                    <td><input type="checkbox" aria-label={`Conferida ${l.bitola}`} checked={l.conferida !== undefined || item.estado === 'conferido'} onChange={(e) => marcarLinha(l.bitola, e.target.checked)} /></td>
+                    <td><Alternar ariaLabel={`Conferida ${l.bitola}`} checked={l.conferida !== undefined || item.estado === 'conferido'} onChange={(v) => marcarLinha(l.bitola, v)} /></td>
                     {letras.map((c) => (
                       <td key={c}>
                         {editavel
@@ -304,21 +308,13 @@ export function FamiliaCatalogoMep(): ReactElement {
             {editavel ? (
               <div className="fam-cmep-linha">
                 <label>Peça
-                  <select value={receita} onChange={(e) => setReceita(e.target.value)} aria-label="Receita de geometria">
-                    {RECEITAS_MEP.map((r) => <option key={r.id} value={r.id}>{r.rotulo}</option>)}
-                  </select>
+                  <Lista ariaLabel="Receita de geometria" value={receita} opcoes={RECEITAS_MEP.map((r) => ({ valor: r.id, rotulo: r.rotulo }))} onChange={setReceita} />
                 </label>
                 <label>Sistema
-                  <select value={dominio} onChange={(e) => setDominio(e.target.value as DominioMep)} aria-label="Domínio">
-                    <option value="esgoto">Esgoto</option>
-                    <option value="agua_fria">Água fria</option>
-                  </select>
+                  <Lista ariaLabel="Domínio" value={dominio} opcoes={[{ valor: 'esgoto', rotulo: 'Esgoto' }, { valor: 'agua_fria', rotulo: 'Água fria' }]} onChange={(v) => setDominio(v as DominioMep)} />
                 </label>
                 <label>Material
-                  <select value={material} onChange={(e) => setMaterial(e.target.value)} aria-label="Material da família">
-                    <option value="">Padrão do sistema</option>
-                    {OPCOES_MATERIAL_CORPO.map((o) => <option key={o.apelido} value={o.apelido}>{o.nome}</option>)}
-                  </select>
+                  <Lista ariaLabel="Material da família" value={material} opcoes={[{ valor: '', rotulo: 'Padrão do sistema' }, ...OPCOES_MATERIAL_CORPO.map((o) => ({ valor: o.apelido, rotulo: o.nome }))]} onChange={setMaterial} />
                 </label>
                 <label>Nome <input value={nomeFamilia} onChange={(e) => setNomeFamilia(e.target.value)} placeholder="opcional" /></label>
                 <button className="fam-bt pri" onClick={criarFamilia}>Criar família</button>

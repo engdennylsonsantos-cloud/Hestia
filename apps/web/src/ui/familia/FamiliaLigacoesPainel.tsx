@@ -2,6 +2,7 @@ import { adicionarLigacao, criarLigacaoPadrao, type DominioLigacao, type SecaoLi
 import { useState, type ReactElement } from 'react';
 import { create } from 'zustand';
 import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import {
   DOMINIOS_LIGACAO_UI,
   FamiliaLigacoesForm,
@@ -82,14 +83,10 @@ export function FamiliaLigacoesPainel(): ReactElement {
         <div className="fam-gh">{t('fam_lig_nova')}</div>
         <p className="fam-hint">{t('fam_lig_nova_dica')}</p>
         <div className="fam-row"><label htmlFor="fln-novo-dominio">{t('fam_lig_escolha_dominio')}</label>
-          <select id="fln-novo-dominio" className="fam-f" value={dominio} onChange={(e) => setDominio(e.target.value as DominioLigacao)}>
-            {DOMINIOS_LIGACAO_UI.map((d) => <option key={d} value={d}>{t(ROTULO_DOMINIO[d])}</option>)}
-          </select>
+          <Lista id="fln-novo-dominio" value={dominio} opcoes={DOMINIOS_LIGACAO_UI.map((d) => ({ valor: d, rotulo: t(ROTULO_DOMINIO[d]) }))} onChange={(v) => setDominio(v as DominioLigacao)} />
         </div>
         <div className="fam-row"><label htmlFor="fln-novo-secao">{t('fam_lig_secao_campo')}</label>
-          <select id="fln-novo-secao" className="fam-f" value={secao} onChange={(e) => setSecao(e.target.value as SecaoLigacao)}>
-            {SECOES_LIGACAO_UI.map((s) => <option key={s} value={s}>{t(ROTULO_SECAO_LIGACAO[s])}</option>)}
-          </select>
+          <Lista id="fln-novo-secao" value={secao} opcoes={SECOES_LIGACAO_UI.map((x) => ({ valor: x, rotulo: t(ROTULO_SECAO_LIGACAO[x]) }))} onChange={(v) => setSecao(v as SecaoLigacao)} />
         </div>
         <button type="button" className="fam-bt" onClick={criar}>{t('fam_lig_nova')}</button>
       </div>

@@ -1,6 +1,7 @@
 import { definirPerfil, editarCorpo, type Corpo, type FormaCorpo, type Perfil, type Ponto2 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import { FamiliaCorpoCaminho } from './FamiliaCorpoCaminho.tsx';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import {
@@ -151,9 +152,7 @@ function PerfilEditor({ corpoId, titulo, perfil, lado }: PerfilProps): ReactElem
     <div className="fam-grp">
       <div className="fam-gh">{titulo}</div>
       <div className="fam-row"><label htmlFor={`${prefixo}-tipo`}>{t('fam_corpo_tipo_perfil')}</label>
-        <select id={`${prefixo}-tipo`} className="fam-f" value={perfil.tipo} onChange={(e) => trocarTipo(e.target.value as TipoPerfil)}>
-          {TIPOS_PERFIL.map((tipo) => <option key={tipo} value={tipo}>{t(ROTULO_PERFIL[tipo])}</option>)}
-        </select>
+        <Lista id={`${prefixo}-tipo`} value={perfil.tipo} opcoes={TIPOS_PERFIL.map((tipo) => ({ valor: tipo, rotulo: t(ROTULO_PERFIL[tipo]) }))} onChange={(v) => trocarTipo(v as TipoPerfil)} />
       </div>
       {CAMPOS_PERFIL[perfil.tipo].map((nome) => (
         <CampoCorpo

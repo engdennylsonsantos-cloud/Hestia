@@ -29,3 +29,15 @@
 .circ-janela.recolhida { max-height: none; }
 .circ-janela-titulo { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); cursor: move; user-select: none; touch-action: none; }
 .circ-janela-corpo { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow: auto; min-height: 0; }
+
+/* Espaçador da barra de título das janelas flutuantes (substitui style inline). */
+.circ-esp { flex: 1; }
+/* Quadro de cargas: rótulo + lista do quadro. */
+.circ-linha-quadro { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.circ-msg { flex: 1; }
+/* Etiquetas MEP: janela flutuante ancorada à direita. */
+.etq-mep-janela { top: 150px; right: 16px; width: min(300px, calc(100vw - 32px)); z-index: 60; }
+.etq-mep-dica { margin: 4px 0 8px; font-size: 12px; }
+.etq-mep-grupo { border: 0; padding: 0; margin: 0 0 8px; }
+.etq-mep-titulo { font-weight: 600; font-size: 12px; }
+.etq-mep-item { margin: 2px 0; font-size: 12px; }

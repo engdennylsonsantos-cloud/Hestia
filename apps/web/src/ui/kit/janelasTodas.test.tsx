@@ -58,6 +58,10 @@ import { MassScheduleDialog } from '../dialogs/MassScheduleDialog.tsx';
 import { MassSecoesDialog } from '../dialogs/MassSecoesDialog.tsx';
 import { MaterialsDialog } from '../dialogs/MaterialsDialog.tsx';
 import { OpeningScheduleDialog } from '../dialogs/OpeningScheduleDialog.tsx';
+import { QuadroDeCargasDialog } from '../dialogs/QuadroDeCargasDialog.tsx';
+import { QuantitativosEletricosDialog } from '../dialogs/QuantitativosEletricosDialog.tsx';
+import { QuantitativosHidraulicosDialog } from '../dialogs/QuantitativosHidraulicosDialog.tsx';
+import { RedeDiagnosticoDialog } from '../dialogs/RedeDiagnosticoDialog.tsx';
 import { OptionalComponentsDialog } from '../dialogs/OptionalComponentsDialog.tsx';
 import { LevelsDialog, OpeningTypeDialog, ShortcutsDialog, StartDialog } from '../dialogs/OtherDialogs.tsx';
 import { PenSetsDialog } from '../dialogs/PenSetsDialog.tsx';
@@ -240,6 +244,10 @@ function casos(): Caso[] {
       el: () => h(SelectLevelsDialog, { levels: editor.project.levels.map((l) => ({ id: l.id, name: l.name, elevation: l.elevation })), originLevelIds: [], elementCount: 3, initialSelected: [], initialLink: false, onCancel: noop, onPreview: noop, onPaste: noop }),
     },
     { nome: 'salvarSemPasta', el: () => h(SalvarSemPastaDialog) },
+    { nome: 'redeDiagnostico', el: () => h(RedeDiagnosticoDialog) },
+    { nome: 'quantitativosEletricos', el: () => h(QuantitativosEletricosDialog) },
+    { nome: 'quantitativosHidraulicos', el: () => h(QuantitativosHidraulicosDialog) },
+    { nome: 'quadroDeCargas', el: () => h(QuadroDeCargasDialog) },
     // DialogoExtra: famílias de anotação, terreno/lote, tríade estrutural, colaboração.
     ...(['tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies', 'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab'] as const).map((k): Caso => ({ nome: k, el: () => h(DialogoExtra, { kind: k, arg: null }) })),
     { nome: 'columnType', el: () => h(DialogoExtra, { kind: 'columnType', arg: tipo(editor.project.columnTypes) }) },
@@ -261,6 +269,9 @@ function casos(): Caso[] {
 
 /** Janelas do switch que não renderizam sozinhas no servidor, e por quê. Cada uma tem de ser real (o teste confere). */
 const NAO_RENDERIZAVEIS: Record<string, string> = {
+  circuitos: 'painel FLUTUANTE e não modal (a planta segue clicável), sem a moldura `Janela` do kit; classificado em MOLDURAS_PROPRIAS (kitAdocao).',
+  sistemas: 'painel FLUTUANTE e não modal (navegador de sistemas), sem a moldura `Janela` do kit; classificado em MOLDURAS_PROPRIAS (kitAdocao).',
+  etiquetasMep: 'painel FLUTUANTE e não modal (etiquetas da planta), sem a moldura `Janela` do kit; classificado em MOLDURAS_PROPRIAS (kitAdocao).',
   pluginBatchPreview: 'só existe com uma proposta pendente de um suplemento de script em execução (Worker); sem ela devolve null. Coberta pela regra de código (kitAdocao: Dialog + Rodape).',
 };
 
@@ -276,6 +287,8 @@ const KINDS_DO_SWITCH = [
   'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',
   'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab',
+  // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
+  'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'circuitos', 'sistemas', 'etiquetasMep',
 ] as const;
 
 // ---- Análise do HTML -------------------------------------------------------------------------------------------------

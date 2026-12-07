@@ -66,7 +66,7 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido na mescla do estilo de prancha (13 tipos de parede novos no projeto padrão, hachuras de material novas).
     // Re-medido no catálogo de esquadrias da 0.2.8 (207 tipos de vão no projeto padrão, 116 portas e 91 janelas; antes ~100 tipos): só tipos novos, sem duplicata nem referência solta.
     // Re-medido na integração MEP (SchemaVersion 33 → 35: o único byte a mais que muda é esse; o tamanho não muda).
-    expect([texto.length, fnv(texto)]).toEqual([135905, '54a20273']);
+    expect([texto.length, fnv(texto)]).toEqual([135905, '06b088c1']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

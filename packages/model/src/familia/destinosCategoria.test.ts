@@ -28,7 +28,7 @@ describe('destino das categorias na faixa', () => {
     expect(categoriasDoPainel('hvac')).toEqual(['duto', 'terminal_ar']);
     expect(categoriasDoPainel('perfis')).toEqual(['perfil_estrutural']);
     expect(categoriasDoPainel('chapas')).toEqual(['chapa_estrutural']);
-    expect(categoriasDoPainel('componentes')).toEqual(['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']);
+    expect(categoriasDoPainel('componentes')).toEqual(['marcenaria', 'mobiliario', 'decoracao', 'iluminacao', 'loucas', 'equipamento', 'generico']);
     expect(categoriasDaAba('sistemas')).toHaveLength(9);
   });
   it('destinoDaFamilia lê a mesma tabela', () => {

@@ -2,10 +2,10 @@ import { listarOpcoesQuadroDeCargas, montarQuadroDeCargas } from '@hestia/engine
 import type { Id } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
-import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { QuadroDeCargasView } from '../circuitos/quadroDeCargasView.tsx';
 import { csvQuadroDeCargas } from '../circuitos/quadroDeCargasTexto.ts';
+import { Botao, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /** Chave do seletor: o id do quadro, ou `sem-quadro` para o quadro virtual "Sem quadro". */
@@ -17,7 +17,6 @@ const chaveDe = (id: Id | null): string => (id === null ? CHAVE_SEM_QUADRO : id)
  * cópia e download do CSV. Só LISTA o que foi informado: o programa não dimensiona. Texto fixo em português.
  */
 export function QuadroDeCargasDialog(): ReactElement {
-  const { t } = useT();
   const project = useProject();
   const [escolha, setEscolha] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -58,28 +57,26 @@ export function QuadroDeCargasDialog(): ReactElement {
       onClose={close}
       size="wide"
       footer={
-        <>
-          <span className="circ-msg" role="status" style={{ flex: 1 }}>{mensagem ?? ''}</span>
-          <button className="btn" disabled={quadro === null} onClick={() => { void copiar(); }}>Copiar CSV</button>
-          <button className="btn" disabled={quadro === null} onClick={baixar}>Baixar CSV</button>
-          <button className="btn" onClick={close}>{t('dlc_btn_close')}</button>
-        </>
+        <Rodape
+          esquerda={<span className="circ-msg" role="status">{mensagem ?? ''}</span>}
+          extras={<><Botao disabled={quadro === null} onClick={() => { void copiar(); }}>Copiar CSV</Botao><Botao disabled={quadro === null} onClick={baixar}>Baixar CSV</Botao></>}
+          onFechar={close}
+        />
       }
     >
       {opcoes.length === 0 || quadro === null ? (
         <p className="circ-vazio">Nenhum quadro nem circuito no projeto: crie um quadro e um circuito para listar as cargas.</p>
       ) : (
         <>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <div className="circ-linha-quadro">
             <span>Quadro</span>
-            <select className="circ-sel" value={chaveAtiva ?? ''} onChange={(e) => { setEscolha(e.target.value); setMensagem(null); }}>
-              {opcoes.map((o) => (
-                <option key={chaveDe(o.quadroId)} value={chaveDe(o.quadroId)}>
-                  {o.nome}
-                </option>
-              ))}
-            </select>
-          </label>
+            <Lista
+              ariaLabel="Quadro"
+              value={chaveAtiva ?? ''}
+              opcoes={opcoes.map((o) => ({ valor: chaveDe(o.quadroId), rotulo: o.nome }))}
+              onChange={(v) => { setEscolha(v); setMensagem(null); }}
+            />
+          </div>
           <QuadroDeCargasView quadro={quadro} />
         </>
       )}

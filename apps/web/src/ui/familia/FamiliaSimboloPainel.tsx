@@ -13,6 +13,7 @@ import {
 } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar, Lista } from '../kit/index.ts';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import { FamiliaSimboloPrimitivos } from './FamiliaSimboloPrimitivo.tsx';
 import { FamiliaSimboloTela } from './FamiliaSimboloTela.tsx';
@@ -92,17 +93,12 @@ export function FamiliaSimboloPainel(): ReactElement {
             <div className="fam-row"><span>{t('fam_sim_vistas')}</span>
               <div className="fam-sim-checks">
                 {VISTAS_SIMBOLO.map((v) => (
-                  <label key={v}>
-                    <input type="checkbox" checked={atual.vistas.includes(v)} onChange={() => alternarVista(v)} />
-                    {t(ROTULO_VISTA_SIMBOLO[v])}
-                  </label>
+                  <Alternar key={v} checked={atual.vistas.includes(v)} onChange={() => alternarVista(v)}>{t(ROTULO_VISTA_SIMBOLO[v])}</Alternar>
                 ))}
               </div>
             </div>
             <div className="fam-row"><label htmlFor={`fsy-${atual.id}-plano`}>{t('fam_sim_plano')}</label>
-              <select id={`fsy-${atual.id}-plano`} className="fam-f" value={atual.plano} onChange={(e) => executar('Mudar plano do símbolo', (f) => editarSimbolo(f, atual.id, { plano: e.target.value as PlanoSimbolo }))}>
-                {PLANOS_SIMBOLO.map((p) => <option key={p} value={p}>{p.toUpperCase()}</option>)}
-              </select>
+              <Lista id={`fsy-${atual.id}-plano`} value={atual.plano} opcoes={PLANOS_SIMBOLO.map((p) => ({ valor: p, rotulo: p.toUpperCase() }))} onChange={(v) => executar('Mudar plano do símbolo', (f) => editarSimbolo(f, atual.id, { plano: v as PlanoSimbolo }))} />
             </div>
             <button type="button" className="fam-bt" aria-pressed={atual.substituiGeometria === true} title={t('fam_sim_substituir_dica')}
               onClick={() => executar('Substituir geometria', (f) => editarSimbolo(f, atual.id, { substituiGeometria: atual.substituiGeometria !== true }))}>

@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { CHAVES_ETIQUETAS_MEP, etiquetasMepDe, type EtiquetasMep } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
+import { Alternar } from '../kit/index.ts';
 import '../circuitos/circuitos.css';
 
 /*
@@ -44,7 +45,6 @@ export function EtiquetasMepDialog(): ReactElement {
       className={`circ-janela etq-mep-janela${aberta ? '' : ' recolhida'}`}
       role="dialog"
       aria-label="Etiquetas MEP"
-      style={{ position: 'fixed', top: 150, right: 16, width: 'min(300px, calc(100vw - 32px))', zIndex: 60 }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -61,20 +61,16 @@ export function EtiquetasMepDialog(): ReactElement {
       </div>
       {aberta && (
         <div className="circ-janela-corpo">
-          <p style={{ margin: '4px 0 8px', fontSize: 12 }}>Etiquetas da planta. Cada categoria liga e desliga sozinha; tudo começa desligado.</p>
+          <p className="etq-mep-dica">Etiquetas da planta. Cada categoria liga e desliga sozinha; tudo começa desligado.</p>
           {GRUPOS.map((g) => (
-            <fieldset key={g.titulo} style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
-              <legend style={{ fontWeight: 600, fontSize: 12 }}>{g.titulo}</legend>
+            <fieldset key={g.titulo} className="etq-mep-grupo">
+              <legend className="etq-mep-titulo">{g.titulo}</legend>
               {g.itens.map((it) => (
-                <label key={it.chave} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, margin: '2px 0' }}>
-                  <input
-                    type="checkbox"
-                    id={`etq-${it.chave}`}
-                    checked={atuais[it.chave]}
-                    onChange={(e) => alternar(it.chave, e.currentTarget.checked)}
-                  />
-                  {it.rotulo}
-                </label>
+                <div key={it.chave} className="etq-mep-item">
+                  <Alternar id={`etq-${it.chave}`} checked={atuais[it.chave]} onChange={(ligada) => alternar(it.chave, ligada)}>
+                    {it.rotulo}
+                  </Alternar>
+                </div>
               ))}
             </fieldset>
           ))}

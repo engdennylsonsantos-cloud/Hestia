@@ -1,16 +1,15 @@
 import { quantitativosHidraulicosDoProjeto } from '@hestia/engine';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
-import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { CABECALHO_QUANTITATIVO_HIDRAULICO, csvQuantitativoHidraulico, linhasQuantitativoHidraulico } from '../circuitos/quantitativosHidraulicosTexto.ts';
 import { numeroMep } from '../orcamentoMep.ts';
+import { Botao, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import '../circuitos/circuitos.css';
 
 /** Diálogo "Quantitativos hidráulicos" (ficha F6c): tubos por bitola com as barras reais e as sobras, conexões por tipo e bitola, CSV. Texto fixo em português. */
 export function QuantitativosHidraulicosDialog(): ReactElement {
-  const { t } = useT();
   const project = useProject();
   const [mensagem, setMensagem] = useState<string | null>(null);
   const close = (): void => useUi.setState({ dialog: null });
@@ -45,12 +44,11 @@ export function QuantitativosHidraulicosDialog(): ReactElement {
       onClose={close}
       size="wide"
       footer={
-        <>
-          <span className="circ-msg" role="status" style={{ flex: 1 }}>{mensagem ?? ''}</span>
-          <button className="btn" disabled={linhas.length === 0} onClick={() => { void copiar(); }}>Copiar CSV</button>
-          <button className="btn" disabled={linhas.length === 0} onClick={baixar}>Baixar CSV</button>
-          <button className="btn" onClick={close}>{t('dlc_btn_close')}</button>
-        </>
+        <Rodape
+          esquerda={<span className="circ-msg" role="status">{mensagem ?? ''}</span>}
+          extras={<><Botao disabled={linhas.length === 0} onClick={() => { void copiar(); }}>Copiar CSV</Botao><Botao disabled={linhas.length === 0} onClick={baixar}>Baixar CSV</Botao></>}
+          onFechar={close}
+        />
       }
     >
       {linhas.length === 0 ? (

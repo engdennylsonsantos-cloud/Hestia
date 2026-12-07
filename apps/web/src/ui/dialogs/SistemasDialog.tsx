@@ -56,7 +56,7 @@ export function SistemasDialog(): ReactElement {
     >
       <div className="circ-janela-titulo" onPointerDown={iniciar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}>
         <strong>Navegador de sistemas</strong>
-        <span style={{ flex: 1 }} />
+        <span className="circ-esp" />
         <button type="button" className="ibtn" aria-expanded={!recolhida} aria-label={recolhida ? 'Expandir navegador de sistemas' : 'Recolher navegador de sistemas'} onClick={() => setRecolhida((v) => !v)}>
           {recolhida ? '▸' : '▾'}
         </button>

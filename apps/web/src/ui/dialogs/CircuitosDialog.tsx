@@ -64,7 +64,7 @@ export function CircuitosDialog(): ReactElement {
     >
       <div className="circ-janela-titulo" onPointerDown={iniciar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}>
         <strong>Circuitos elétricos</strong>
-        <span style={{ flex: 1 }} />
+        <span className="circ-esp" />
         <button type="button" className="ibtn" aria-expanded={!recolhida} aria-label={recolhida ? 'Expandir painel Circuitos' : 'Recolher painel Circuitos'} onClick={() => setRecolhida((v) => !v)}>
           {recolhida ? '▸' : '▾'}
         </button>

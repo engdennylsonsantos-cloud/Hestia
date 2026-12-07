@@ -1,22 +1,18 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
-import { newId, pluginProjectUid } from '@hestia/model';
-import { editor } from '../../editor/controller.ts';
-import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
-import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
-import { bindChatAgent, useChat } from '../../chat/store.ts';
-import { criarAutoConexao } from '../../chat/autoConnect.ts';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
+import { formatarData } from '../../chat/exportar.ts';
 import { useChatI18n, type ChatStrings } from '../../chat/i18n.ts';
 import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
-import { criarTransporteNativo } from '../../chat/nativo/transporteNativo.ts';
-import { ChatConfigForm } from './ChatConfigForm.tsx';
-import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
-import { formatarData } from '../../chat/exportar.ts';
-import { ChatConnect } from './ChatConnect.tsx';
-import { ChatSessoes } from './ChatSessoes.tsx';
-import { identidadeDoProjeto } from '../../chat/identidade.ts';
+import { bindChatAgent, useChat } from '../../chat/store.ts';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
+import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
+import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
 import { Botao } from '../kit/index.ts';
+import { ChatConfigForm } from './ChatConfigForm.tsx';
+import { ChatConnect } from './ChatConnect.tsx';
+import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
+import { fixarIdentidade } from './ChatRuntime.tsx';
+import { ChatSessoes } from './ChatSessoes.tsx';
 import './chatPanel.css';
 
 function rotuloRole(role: ChatRole, s: ChatStrings): string {
@@ -41,40 +37,7 @@ function Mensagem({ mensagem, s }: { readonly mensagem: ChatMessage; readonly s:
   );
 }
 
-const PAGINA = newId('pg');
-
-function identidadeAtual(): string {
-  const projeto = editor.project;
-  return identidadeDoProjeto(
-    { pasta: editor.pastaNaBiblioteca, uid: projeto ? pluginProjectUid(projeto) : undefined, geracao: editor.geracaoDoProjeto },
-    PAGINA,
-  ).id;
-}
-
-function useIdentidadeDoProjeto(): string {
-  return useSyncExternalStore(
-    (cb) => {
-      const a = editor.assinarIdentidade(cb);
-      const b = editor.store.subscribe(cb);
-      return () => {
-        a();
-        b();
-      };
-    },
-    identidadeAtual,
-  );
-}
-
-function fixarIdentidade(): string {
-  const projeto = editor.project;
-  if (projeto && !editor.pastaNaBiblioteca && !pluginProjectUid(projeto)) {
-    editor.store.exec({ type: 'ensurePluginProjectUid', uid: newId('prj') });
-  }
-  return identidadeAtual();
-}
-
-let autoConexaoTentada = false;
-
+/** Painel único do assistente, docado na lateral direita da área de trabalho. */
 export function ChatPanel(): ReactElement {
   const s = useChatI18n();
   const thread = useChat((st) => st.thread);
@@ -86,8 +49,8 @@ export function ChatPanel(): ReactElement {
   const infoLoading = useChat((st) => st.infoLoading);
   const configOpen = useChat((st) => st.configOpen);
   const modoNativo = useChat((st) => st.modoNativo);
+  const largura = useChat((st) => st.larguraPainel);
   const client = useAgentUi((st) => st.client);
-  const [aberto, setAberto] = useState(false);
   const [porta, setPorta] = useState(String(AGENT_DEFAULT_PORT));
   const [token, setToken] = useState('');
   const [erroConexao, setErroConexao] = useState<string | null>(null);
@@ -96,74 +59,16 @@ export function ChatPanel(): ReactElement {
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
   const portaRef = useRef<HTMLInputElement | null>(null);
-  const autoConexao = useRef<ReturnType<typeof criarAutoConexao> | null>(null);
-  const projectId = useIdentidadeDoProjeto();
-  const anterior = useRef<{ readonly id: string; readonly geracao: number } | null>(null);
 
   const desktop = emAppDesktop();
   const conectado = desktop ? modoNativo : client.status === 'ready';
   const ocupado = client.status === 'connecting' || client.status === 'pairing';
   const erroDe = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-  if (!autoConexao.current && !desktop) {
-    autoConexao.current = criarAutoConexao({
-      conectar: (port, tok) => connectAgent(port, tok),
-      preencher: (alvo) => {
-        setPorta(String(alvo.port));
-        setToken(alvo.token);
-      },
-      jaConectado: () => agentClient()?.state.status === 'ready',
-    });
-  }
-
   useEffect(() => {
-    if (desktop) {
-      useChat.getState().setTransport(criarTransporteNativo());
-      return () => useChat.getState().setTransport(null);
-    }
-    return undefined;
-  }, [desktop]);
-
-  useEffect(() => {
-    if (desktop || typeof window === 'undefined' || autoConexaoTentada) return;
-    autoConexaoTentada = true;
-    const params = new URLSearchParams(window.location.search);
-    const search = params.get('token')
-      ? window.location.search
-      : import.meta.env.DEV
-        ? `?token=dev-local-hestia-token&port=${AGENT_DEFAULT_PORT}`
-        : window.location.search;
-    void autoConexao.current?.(search, window.location.hostname).catch((e: unknown) => setErroConexao(erroDe(e)));
-  }, [desktop]);
-
-  useEffect(() => {
-    const geracao = editor.geracaoDoProjeto;
-    const ant = anterior.current;
-    anterior.current = { id: projectId, geracao };
-    const chat = useChat.getState();
-    if (ant && ant.geracao === geracao && chat.projectId === ant.id && chat.thread && chat.thread.messages.length > 0) {
-      chat.renomearProjeto(projectId);
-      return;
-    }
-    void chat.load(projectId);
-  }, [projectId]);
-
-  useEffect(() => {
-    document.body.classList.toggle('chat-aberto', aberto);
-    return () => document.body.classList.remove('chat-aberto');
-  }, [aberto]);
-
-  useEffect(() => {
-    if (desktop) return undefined;
-    bindChatAgent(client.status === 'ready' ? agentClient() : null);
-    return () => bindChatAgent(null);
-  }, [desktop, client.status]);
-
-  useEffect(() => {
-    if (!aberto) return;
     if (conectado) entradaRef.current?.focus();
     else portaRef.current?.focus();
-  }, [aberto, conectado]);
+  }, [conectado]);
 
   useEffect(() => {
     const lista = listaRef.current;
@@ -186,34 +91,36 @@ export function ChatPanel(): ReactElement {
       .catch((e: unknown) => setErroConexao(erroDe(e)));
   };
 
-  const abrirPainel = (): void => {
-    setAberto(true);
-    if (useChat.getState().info?.configured === false) useChat.getState().openConfig();
-  };
-
   const enviar = (): void => {
     if (!thread || streaming || !conectado || !texto.trim()) return;
     const mensagem = texto;
     setTexto('');
     const id = fixarIdentidade();
     if (id !== useChat.getState().projectId) useChat.getState().renomearProjeto(id);
-    anterior.current = { id, geracao: editor.geracaoDoProjeto };
     void useChat.getState().send(mensagem);
   };
 
-  if (!aberto) {
-    return (
-      <div className="chat-fab">
-        <Botao variante="secondary" onClick={abrirPainel} aria-expanded={false} aria-label={s.openAssistant}>
-          {s.title}
-          {streaming ? ' •' : ''}
-        </Botao>
-      </div>
-    );
-  }
+  const redimensionar = (e: ReactPointerEvent): void => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = largura;
+    const onMove = (m: PointerEvent): void => useChat.getState().definirLarguraPainel(w0 - (m.clientX - x0), false);
+    const onUp = (m: PointerEvent): void => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      useChat.getState().definirLarguraPainel(w0 - (m.clientX - x0), true);
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+  };
 
   return (
     <aside
+      id="chat-panel"
       role="complementary"
       aria-label={s.title}
       data-testid="chat-panel"
@@ -222,12 +129,27 @@ export function ChatPanel(): ReactElement {
         if (e.key !== 'Escape') return;
         if (configOpen) useChat.getState().closeConfig();
         else if (confirmando) setConfirmando(false);
-        else setAberto(false);
+        else useChat.getState().fecharPainel();
       }}
     >
+      <div
+        className="dock-split v right"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={s.resizePanelAria}
+        tabIndex={0}
+        onPointerDown={redimensionar}
+        onKeyDown={(e) => {
+          const d = e.key === 'ArrowLeft' ? 16 : e.key === 'ArrowRight' ? -16 : 0;
+          if (d) useChat.getState().definirLarguraPainel(largura + d);
+        }}
+      />
       <header className="chat-head">
         <strong className="chat-head-title">{s.title}</strong>
-        <span className="chat-legenda" title={desktop ? s.nativeReady : client.message}>
+        <span
+          className="chat-legenda chat-head-status"
+          title={conectado ? (info?.model || s.notConfiguredStatus) : client.message}
+        >
           {conectado
             ? info?.configured
               ? s.configuredStatus(info.model || s.modelSelectLabel)
@@ -250,7 +172,7 @@ export function ChatPanel(): ReactElement {
         >
           ⚙
         </Botao>
-        <Botao variante="small" onClick={() => setAberto(false)} aria-label={s.closeAssistant}>
+        <Botao variante="small" onClick={() => useChat.getState().fecharPainel()} aria-label={s.closeAssistant}>
           ×
         </Botao>
       </header>
@@ -336,7 +258,7 @@ export function ChatPanel(): ReactElement {
         <textarea
           ref={entradaRef}
           aria-label={s.inputLabel}
-          rows={3}
+          rows={2}
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => {

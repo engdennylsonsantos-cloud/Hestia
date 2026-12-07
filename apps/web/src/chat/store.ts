@@ -28,10 +28,13 @@ import {
 import {
   armazenamentoDePrefs,
   lerConfirmarAntes,
+  lerLarguraPainel,
   lerProvedor,
   salvarConfirmarAntes,
+  salvarLarguraPainel,
   salvarProvedor,
 } from './prefs.ts';
+import { clampLarguraChat } from './layoutPainel.ts';
 import type { AgentClient } from '../session/wsClient.ts';
 
 const mensagemDe = (erro: unknown): string => (erro instanceof Error ? erro.message : String(erro)).slice(0, 300);
@@ -168,6 +171,8 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       infoError: null,
       infoLoading: false,
       modoNativo: false,
+      painelAberto: false,
+      larguraPainel: lerLarguraPainel(prefs),
       configOpen: false,
       saving: false,
       configError: null,
@@ -213,6 +218,21 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       modelosBaseUrl: null,
       modelosProvedor: null,
       setTransport: anexar,
+      abrirPainel() {
+        set({ painelAberto: true, ...(get().info?.configured === false ? { configOpen: true, configError: null } : {}) });
+      },
+      fecharPainel() {
+        set({ painelAberto: false });
+      },
+      alternarPainel() {
+        if (get().painelAberto) get().fecharPainel();
+        else get().abrirPainel();
+      },
+      definirLarguraPainel(px, salvar = true) {
+        const clamped = clampLarguraChat(px);
+        set({ larguraPainel: clamped });
+        if (salvar) salvarLarguraPainel(prefs, clamped);
+      },
       openConfig() {
         set({ configOpen: true, configError: null });
       },

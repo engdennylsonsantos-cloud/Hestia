@@ -746,3 +746,37 @@ suite('gravação: confirmar antes de aplicar e desfazer o pedido', () => {
     expect(loja.getState().pedidoAplicado).toBe(0);
   });
 });
+
+suite('painel lateral docado (E2)', () => {
+  it('abre/fecha/alterna e abre configuração automaticamente quando falta configurar', async () => {
+    const transporte = new TransporteFalso();
+    transporte.infoValue = { configured: false, model: '' };
+    const loja = createChatStore({ persistence: persistenciaFalsa(), transport: transporte, createId: (p) => `${p}_1` });
+    await loja.getState().refreshInfo();
+    expect(loja.getState().painelAberto).toBe(false);
+    expect(loja.getState().confirmarAntes).toBe(true);
+    loja.getState().abrirPainel();
+    expect(loja.getState().painelAberto).toBe(true);
+    expect(loja.getState().configOpen).toBe(true);
+    loja.getState().fecharPainel();
+    expect(loja.getState().painelAberto).toBe(false);
+    loja.getState().alternarPainel();
+    expect(loja.getState().painelAberto).toBe(true);
+  });
+
+  it('limita e lembra a largura do painel lateral nas preferências', () => {
+    const mapa = new Map<string, string>();
+    const prefs = {
+      getItem: (k: string) => mapa.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mapa.set(k, v);
+      },
+    };
+    const loja = createChatStore({ persistence: persistenciaFalsa(), prefs });
+    expect(loja.getState().larguraPainel).toBe(320);
+    loja.getState().definirLarguraPainel(500);
+    expect(loja.getState().larguraPainel).toBe(440);
+    const outra = createChatStore({ persistence: persistenciaFalsa(), prefs });
+    expect(outra.getState().larguraPainel).toBe(440);
+  });
+});

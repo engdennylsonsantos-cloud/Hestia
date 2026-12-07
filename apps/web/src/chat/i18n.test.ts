@@ -27,7 +27,11 @@ describe('chat i18n (pt, en, es)', () => {
       expect(s.batchesApplied(3)).toContain('3');
       expect(s.keySavedKeyring('OpenAI')).toContain('OpenAI');
       expect(s.missingKeyForModels('OpenAI', true)).toContain('OpenAI');
+      expect(s.moreModels(12)).toContain('12');
     }
+    expect(chatStrings('pt').newSessionButton).toBe('Nova conversa');
+    expect(chatStrings('en').newSessionButton).toBe('New conversation');
+    expect(chatStrings('es').newSessionButton).toBe('Nueva conversación');
   });
 
   it('cai para inglês em idiomas não listados', () => {

@@ -109,6 +109,9 @@ import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
 import { ChatPanel } from './ui/agent/ChatPanel.tsx';
 import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
+import { ChatRuntime } from './ui/agent/ChatRuntime.tsx';
+import { useChat } from './chat/store.ts';
+import { larguraChatEfetiva } from './chat/layoutPainel.ts';
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
 import { isManagerShortcut } from './plugins/supShortcut.ts'; // SUPLEMENTOS: fase J
 import { alternarPerf, isPerfShortcut } from './debug/perf/index.ts'; // WP-A0: diagnóstico 3D (Ctrl+Shift+P)
@@ -369,6 +372,16 @@ export function App(): ReactElement {
   // Com a aba de família à frente, as teclas do projeto (atalhos de ferramenta) não disparam por baixo dela.
   const familiaAberta = useFamilia((s) => s.aberta);
   const narrow = useNarrow();
+  const chatAberto = useChat((s) => s.painelAberto);
+  const chatLargura = useChat((s) => s.larguraPainel);
+  const [viewportW, setViewportW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1366));
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const aoRedim = (): void => setViewportW(window.innerWidth);
+    window.addEventListener('resize', aoRedim);
+    return () => window.removeEventListener('resize', aoRedim);
+  }, []);
+  const chatW = !renderAtivo && !narrow ? larguraChatEfetiva(viewportW, widths.left, widths.right, chatLargura, chatAberto) : 0;
   // A restauração do projeto só acontece na montagem; a dica de status acompanha o idioma.
   const initialized = useRef(false);
   // Sessão da aba (F5): enquanto a retomada não termina, fica na tela neutra — nunca na Home.
@@ -544,19 +557,22 @@ export function App(): ReactElement {
       <Ribbon />
       {/* View Render: opções, docks, gizmos e controles de edição saem do DOM (UI §4), não só ficam transparentes. */}
       {chromeDoEditorVisivel(renderAtivo ? 'render' : vista) && <OptionsBar />}
-      <div className="workspace" style={{ gridTemplateColumns: renderAtivo ? 'minmax(0, 1fr)' : `${widths.left}px minmax(0, 1fr) ${widths.right}px` }}>
+      <div className="workspace" style={{ gridTemplateColumns: renderAtivo ? 'minmax(0, 1fr)' : chatAberto && !narrow ? `${widths.left}px minmax(0, 1fr) ${widths.right}px ${chatW}px` : `${widths.left}px minmax(0, 1fr) ${widths.right}px` }}>
         {!renderAtivo && <Dock side="left" />}
         <Palco />
         {!renderAtivo && <Dock side="right" />}
-        {!renderAtivo && narrow && (propsOpen || browserOpen) && (
-          <div className="dock-scrim" aria-hidden="true" onPointerDown={() => useUi.setState({ propsOpen: false, browserOpen: false })} />
+        {!renderAtivo && chatAberto && (
+          <ChatBoundary>
+            <ChatPanel />
+          </ChatBoundary>
+        )}
+        {!renderAtivo && narrow && (propsOpen || browserOpen || chatAberto) && (
+          <div className="dock-scrim" aria-hidden="true" onPointerDown={() => { useUi.setState({ propsOpen: false, browserOpen: false }); useChat.getState().fecharPainel(); }} />
         )}
       </div>
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
-      <ChatBoundary>
-        <ChatPanel /> {/* Chat nativo: host-owned, aparece sempre no editor (botão flutuante). */}
-      </ChatBoundary>
+      <ChatRuntime />
       <Dialogs />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />

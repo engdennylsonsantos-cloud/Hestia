@@ -16,6 +16,8 @@ export interface ChatState {
   readonly infoError: string | null;
   readonly infoLoading: boolean;
   readonly modoNativo: boolean;
+  readonly painelAberto: boolean;
+  readonly larguraPainel: number;
   /** Wizard do provedor visível (abre sozinho quando `chat.info` diz que falta configurar). */
   readonly configOpen: boolean;
   readonly saving: boolean;
@@ -45,6 +47,10 @@ export interface ChatState {
   decidir(aplicar: boolean): Promise<void>;
   desfazerPedido(): Promise<void>;
   setTransport(transport: ChatTransport | null): void;
+  abrirPainel(): void;
+  fecharPainel(): void;
+  alternarPainel(): void;
+  definirLarguraPainel(px: number, salvar?: boolean): void;
   openConfig(): void;
   closeConfig(): void;
   configurar(request: ChatConfigureRequest): Promise<boolean>;

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { CampoModelo } from '../../chat/CampoModelo.tsx';
-import { useChatI18n } from '../../chat/i18n.ts';
+import { useChatI18n, type ChatStrings } from '../../chat/i18n.ts';
 import { contarModelos } from '../../chat/modelos.ts';
 import { PROVEDORES, presetDe, presetParaBaseUrl, type ProvedorId } from '../../chat/presets.ts';
+import { separarModelosRecomendados, type PerfilModelo } from '../../chat/recomendados.ts';
 import { useChat } from '../../chat/store.ts';
 import { Botao, ListaSuspensa } from '../kit/index.ts';
 
@@ -11,6 +12,12 @@ function provedorInicial(): { id: ProvedorId; baseUrl: string; model: string } {
   if (configBaseUrl) return { id: presetParaBaseUrl(configBaseUrl), baseUrl: configBaseUrl, model: configModel };
   const primeiro = presetDe('openai');
   return { id: primeiro.id, baseUrl: primeiro.baseUrl, model: primeiro.model };
+}
+
+function seloDe(perfil: PerfilModelo, s: ChatStrings): string {
+  if (perfil === 'principal') return s.badgePrincipal;
+  if (perfil === 'equilibrado') return s.badgeEquilibrado;
+  return s.badgeRapido;
 }
 
 export function ChatConfigForm(): ReactElement {
@@ -27,12 +34,23 @@ export function ChatConfigForm(): ReactElement {
   const [avancado, setAvancado] = useState(false);
   const [chave, setChave] = useState('');
   const [escolhido, setEscolhido] = useState('');
+  const [mostrarMais, setMostrarMais] = useState(false);
+  const [filtroOutros, setFiltroOutros] = useState('');
   const [provedor, setProvedor] = useState<ProvedorId>(() => provedorInicial().id);
   const [baseUrl, setBaseUrl] = useState(() => provedorInicial().baseUrl);
   const [modelo, setModelo] = useState(() => provedorInicial().model);
   const listouSalva = useRef(false);
 
   const chaveSalva = info?.keyOnBridge === true;
+  const { recomendados, outros } = useMemo(
+    () => separarModelosRecomendados(modelos, baseDaLista ?? info?.baseUrl, provedorDaLista ?? info?.provider),
+    [modelos, baseDaLista, info?.baseUrl, provedorDaLista, info?.provider],
+  );
+  const outrosFiltrados = useMemo(() => {
+    const q = filtroOutros.trim().toLowerCase();
+    if (!q) return outros;
+    return outros.filter((m) => m.id.toLowerCase().includes(q));
+  }, [outros, filtroOutros]);
 
   useEffect(() => {
     if (!chaveSalva || avancado || listouSalva.current) return;
@@ -43,14 +61,18 @@ export function ChatConfigForm(): ReactElement {
   useEffect(() => {
     if (modelos.length === 0) {
       setEscolhido('');
+      setMostrarMais(false);
+      setFiltroOutros('');
       return;
     }
+    const dele = info?.model ?? '';
     setEscolhido((atual) => {
       if (modelos.some((m) => m.id === atual)) return atual;
-      const dele = info?.model ?? '';
-      return modelos.some((m) => m.id === dele) ? dele : (modelos[0]?.id ?? '');
+      if (dele && modelos.some((m) => m.id === dele)) return dele;
+      return recomendados[0]?.model.id ?? modelos[0]?.id ?? '';
     });
-  }, [modelos, info?.model]);
+    if (dele && outros.some((m) => m.id === dele)) setMostrarMais(true);
+  }, [modelos, recomendados, outros, info?.model]);
 
   const detectar = (): void => {
     if (!chave.trim()) return;
@@ -94,6 +116,7 @@ export function ChatConfigForm(): ReactElement {
 
   if (!avancado) {
     const pronto = modelos.length > 0 && (chaveSalva || baseDaLista !== null);
+    const valorOutros = outrosFiltrados.some((m) => m.id === escolhido) ? escolhido : (outrosFiltrados[0]?.id ?? '');
     return (
       <form
         aria-label={s.configFormAria}
@@ -155,13 +178,58 @@ export function ChatConfigForm(): ReactElement {
             <div className="chat-legenda" aria-live="polite">
               {s.modelsReleased(provedorDaLista ?? info?.provider, contarModelos(modelos.length))}
             </div>
-            <ListaSuspensa
-              ariaLabel={s.modelSelectLabel}
-              value={escolhido}
-              opcoes={modelos.map((m) => ({ valor: m.id, rotulo: m.id }))}
-              onChange={setEscolhido}
-              className="chat-lista-ctl"
-            />
+            <div className="chat-legenda">{s.recommendedModels}</div>
+            <div className="chat-rec-list" role="group" aria-label={s.recommendedModels}>
+              {recomendados.map((item) => {
+                const ativo = escolhido === item.model.id;
+                return (
+                  <button
+                    key={item.model.id}
+                    type="button"
+                    className={`chat-rec-item${ativo ? ' on' : ''}`}
+                    aria-pressed={ativo}
+                    onClick={() => setEscolhido(item.model.id)}
+                  >
+                    <span className="chat-rec-id">{item.model.id}</span>
+                    <span className="chat-rec-badge">{seloDe(item.perfil, s)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {outros.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  className="chat-link chat-link-esq"
+                  aria-expanded={mostrarMais}
+                  onClick={() => setMostrarMais((v) => !v)}
+                >
+                  {mostrarMais ? s.hideMoreModels : s.moreModels(outros.length)}
+                </button>
+                {mostrarMais ? (
+                  <div className="chat-col">
+                    <input
+                      aria-label={s.filterModelsPlaceholder}
+                      value={filtroOutros}
+                      onChange={(e) => setFiltroOutros(e.target.value)}
+                      placeholder={s.filterModelsPlaceholder}
+                      className="chat-input"
+                    />
+                    {outrosFiltrados.length > 0 ? (
+                      <ListaSuspensa
+                        ariaLabel={s.modelSelectLabel}
+                        value={valorOutros}
+                        opcoes={outrosFiltrados.map((m) => ({ valor: m.id, rotulo: m.id }))}
+                        onChange={(id) => setEscolhido(id)}
+                        className="chat-lista-ctl"
+                      />
+                    ) : (
+                      <div className="chat-legenda">{s.noModelsMatch}</div>
+                    )}
+                  </div>
+                ) : null}
+              </>
+            ) : null}
             <div className="chat-row">
               <Botao type="submit" variante="primary" disabled={saving || !escolhido}>
                 {saving ? s.saving : s.useThisModel}

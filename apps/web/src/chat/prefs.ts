@@ -51,7 +51,10 @@ export function salvarProvedor(storage: ChatPrefsStorage | null, provedor: Prove
   }
 }
 
+import { clampLarguraChat } from './layoutPainel.ts';
+
 const CHAVE_CONFIRMAR = 'hestia.chat.confirmarAntes';
+const CHAVE_LARGURA = 'hestia.chat.largura';
 
 /** "Confirmar antes de aplicar": ligado por padrão; só `'0'` desliga. */
 export function lerConfirmarAntes(storage: ChatPrefsStorage | null): boolean {
@@ -67,5 +70,22 @@ export function salvarConfirmarAntes(storage: ChatPrefsStorage | null, valor: bo
     storage?.setItem(CHAVE_CONFIRMAR, valor ? '1' : '0');
   } catch {
     // Sem armazenamento, o painel só não lembra a escolha.
+  }
+}
+
+export function lerLarguraPainel(storage: ChatPrefsStorage | null): number {
+  try {
+    const bruto = storage?.getItem(CHAVE_LARGURA);
+    return bruto ? clampLarguraChat(Number(bruto)) : clampLarguraChat(NaN);
+  } catch {
+    return clampLarguraChat(NaN);
+  }
+}
+
+export function salvarLarguraPainel(storage: ChatPrefsStorage | null, largura: number): void {
+  try {
+    storage?.setItem(CHAVE_LARGURA, String(clampLarguraChat(largura)));
+  } catch {
+    // Sem armazenamento, a largura segue apenas na sessão atual.
   }
 }

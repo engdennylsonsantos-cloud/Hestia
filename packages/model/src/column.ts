@@ -1,5 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from './i18n.ts';
+import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
 import { isColumn, type Id, type Project } from './types.ts';
 
@@ -98,12 +99,7 @@ export function findColumnType(p: Project, typeId: Id): ColumnType {
   return map[typeId] ?? DEFAULT_COLUMN_TYPES[0]!;
 }
 
-export function columnsOnLevel(p: Project, levelId: Id): Column[] {
-  return Object.values(p.elements)
-    .filter(isColumn)
-    .filter((c) => c.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
-}
+export const columnsOnLevel = criarCachePorNivel(isColumn);
 
 export function makeColumn(
   input: { id: Id; typeId: Id; levelId: Id; at: Vec2 } & Partial<Omit<Column, 'id' | 'kind' | 'order'>>,

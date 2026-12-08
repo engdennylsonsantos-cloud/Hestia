@@ -1,0 +1,194 @@
+{
+  "rotulo": "depois",
+  "data": "2026-12-08",
+  "cenario": {
+    "componentes": 1240,
+    "elementos": 1272,
+    "porFamilia": {
+      "fam_krona_esgoto_tubo_corte": 672,
+      "fam_krona_soldavel_tubo_corte": 360,
+      "fam_quadro_distribuicao_eletrico": 4,
+      "fam_krona_eletrica_caixa_4x4": 60,
+      "fam_interruptor_simples": 20,
+      "fam_tomada_2p_t": 40,
+      "fam_krona_eletrica_tubo_corte": 72,
+      "fam_krona_eletrica_curva90": 12
+    },
+    "pavimentos": 4,
+    "circuitos": 40,
+    "sistemas": 206
+  },
+  "reps": 10,
+  "chrome": "157.0.8103.78",
+  "resultados": {
+    "colocar tubo (2º clique)": {
+      "sync": {
+        "n": 10,
+        "p50": 208.6,
+        "p95": 443.8,
+        "max": 443.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 333.6,
+        "p95": 626,
+        "max": 626
+      }
+    },
+    "mover mouse com Tubo (prévia)": {
+      "sync": {
+        "n": 30,
+        "p50": 4.7,
+        "p95": 18.4,
+        "max": 27.1
+      },
+      "total": {
+        "n": 30,
+        "p50": 21.8,
+        "p95": 87.6,
+        "max": 89.1
+      }
+    },
+    "mover mouse com Eletroduto (prévia)": {
+      "sync": {
+        "n": 30,
+        "p50": 6,
+        "p95": 28.5,
+        "max": 34.1
+      },
+      "total": {
+        "n": 30,
+        "p50": 23.4,
+        "p95": 119.1,
+        "max": 128.6
+      }
+    },
+    "selecionar (clique em tubo)": {
+      "sync": {
+        "n": 10,
+        "p50": 106.9,
+        "p95": 185.7,
+        "max": 185.7
+      },
+      "total": {
+        "n": 10,
+        "p50": 192.3,
+        "p95": 570.9,
+        "max": 570.9
+      }
+    },
+    "trocar de pavimento (planta)": {
+      "sync": {
+        "n": 10,
+        "p50": 124.6,
+        "p95": 130,
+        "max": 130
+      },
+      "total": {
+        "n": 10,
+        "p50": 301.9,
+        "p95": 566.4,
+        "max": 566.4
+      }
+    },
+    "planta -> corte": {
+      "sync": {
+        "n": 10,
+        "p50": 144.8,
+        "p95": 169.8,
+        "max": 169.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 351.3,
+        "p95": 614.6,
+        "max": 614.6
+      }
+    },
+    "corte -> planta": {
+      "sync": {
+        "n": 10,
+        "p50": 112.2,
+        "p95": 132.4,
+        "max": 132.4
+      },
+      "total": {
+        "n": 10,
+        "p50": 298.2,
+        "p95": 308.7,
+        "max": 308.7
+      }
+    },
+    "planta -> elevação": {
+      "sync": {
+        "n": 10,
+        "p50": 135.2,
+        "p95": 151.9,
+        "max": 151.9
+      },
+      "total": {
+        "n": 10,
+        "p50": 363.8,
+        "p95": 1051,
+        "max": 1051
+      }
+    },
+    "planta -> 3D": {
+      "sync": {
+        "n": 10,
+        "p50": 130.3,
+        "p95": 153.9,
+        "max": 153.9
+      },
+      "total": {
+        "n": 10,
+        "p50": 2115.3,
+        "p95": 8971,
+        "max": 8971
+      }
+    },
+    "3D -> planta": {
+      "sync": {
+        "n": 10,
+        "p50": 122.1,
+        "p95": 477.3,
+        "max": 477.3
+      },
+      "total": {
+        "n": 10,
+        "p50": 368.6,
+        "p95": 698.1,
+        "max": 698.1
+      }
+    },
+    "Verificar rede": {
+      "sync": {
+        "n": 10,
+        "p50": 238.5,
+        "p95": 441.1,
+        "max": 441.1
+      },
+      "total": {
+        "n": 10,
+        "p50": 17385.6,
+        "p95": 19124.2,
+        "max": 19124.2
+      }
+    },
+    "Navegador de sistemas": {
+      "sync": {
+        "n": 10,
+        "p50": 195.4,
+        "p95": 302.8,
+        "max": 302.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 326.7,
+        "p95": 430.7,
+        "max": 430.7
+      }
+    }
+  },
+  "erros": []
+}

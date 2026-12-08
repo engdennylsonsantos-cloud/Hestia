@@ -1,0 +1,993 @@
+{
+  "rotulo": "base",
+  "data": "2026-12-08",
+  "cenario": {
+    "componentes": 1240,
+    "elementos": 1272,
+    "porFamilia": {
+      "fam_krona_esgoto_tubo_corte": 672,
+      "fam_krona_soldavel_tubo_corte": 360,
+      "fam_quadro_distribuicao_eletrico": 4,
+      "fam_krona_eletrica_caixa_4x4": 60,
+      "fam_interruptor_simples": 20,
+      "fam_tomada_2p_t": 40,
+      "fam_krona_eletrica_tubo_corte": 72,
+      "fam_krona_eletrica_curva90": 12
+    },
+    "pavimentos": 4,
+    "circuitos": 40,
+    "sistemas": 206
+  },
+  "reps": 10,
+  "chrome": "157.0.8103.78",
+  "resultados": {
+    "colocar tubo (2º clique)": {
+      "sync": {
+        "n": 10,
+        "p50": 249,
+        "p95": 1067.2,
+        "max": 1067.2
+      },
+      "total": {
+        "n": 10,
+        "p50": 786.7,
+        "p95": 1252.8,
+        "max": 1252.8
+      }
+    },
+    "mover mouse com Tubo (prévia)": {
+      "sync": {
+        "n": 30,
+        "p50": 8,
+        "p95": 63.3,
+        "max": 86.4
+      },
+      "total": {
+        "n": 30,
+        "p50": 33.5,
+        "p95": 379.8,
+        "max": 397.8
+      }
+    },
+    "mover mouse com Eletroduto (prévia)": {
+      "sync": {
+        "n": 30,
+        "p50": 10.1,
+        "p95": 85.1,
+        "max": 85.9
+      },
+      "total": {
+        "n": 30,
+        "p50": 62.5,
+        "p95": 428.6,
+        "max": 481.1
+      }
+    },
+    "selecionar (clique em tubo)": {
+      "sync": {
+        "n": 10,
+        "p50": 204.5,
+        "p95": 843,
+        "max": 843
+      },
+      "total": {
+        "n": 10,
+        "p50": 291,
+        "p95": 1076.2,
+        "max": 1076.2
+      }
+    },
+    "trocar de pavimento (planta)": {
+      "sync": {
+        "n": 10,
+        "p50": 175.8,
+        "p95": 680.7,
+        "max": 680.7
+      },
+      "total": {
+        "n": 10,
+        "p50": 574.8,
+        "p95": 1203.7,
+        "max": 1203.7
+      }
+    },
+    "planta -> corte": {
+      "sync": {
+        "n": 10,
+        "p50": 418.6,
+        "p95": 830.9,
+        "max": 830.9
+      },
+      "total": {
+        "n": 10,
+        "p50": 1075.7,
+        "p95": 2279.7,
+        "max": 2279.7
+      }
+    },
+    "corte -> planta": {
+      "sync": {
+        "n": 10,
+        "p50": 634.4,
+        "p95": 1063.4,
+        "max": 1063.4
+      },
+      "total": {
+        "n": 10,
+        "p50": 879.5,
+        "p95": 1289.8,
+        "max": 1289.8
+      }
+    },
+    "planta -> elevação": {
+      "sync": {
+        "n": 10,
+        "p50": 714.4,
+        "p95": 861.9,
+        "max": 861.9
+      },
+      "total": {
+        "n": 10,
+        "p50": 1081.2,
+        "p95": 1815.2,
+        "max": 1815.2
+      }
+    },
+    "planta -> 3D": {
+      "sync": {
+        "n": 10,
+        "p50": 588.5,
+        "p95": 1014.3,
+        "max": 1014.3
+      },
+      "total": {
+        "n": 10,
+        "p50": 4666.8,
+        "p95": 16945.3,
+        "max": 16945.3
+      }
+    },
+    "3D -> planta": {
+      "sync": {
+        "n": 10,
+        "p50": 513.7,
+        "p95": 1075.2,
+        "max": 1075.2
+      },
+      "total": {
+        "n": 10,
+        "p50": 811.1,
+        "p95": 1729.2,
+        "max": 1729.2
+      }
+    },
+    "Verificar rede": {
+      "sync": {
+        "n": 10,
+        "p50": 472.5,
+        "p95": 932.8,
+        "max": 932.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 32778.1,
+        "p95": 34297.3,
+        "max": 34297.3
+      }
+    },
+    "Navegador de sistemas": {
+      "sync": {
+        "n": 10,
+        "p50": 347.4,
+        "p95": 614.8,
+        "max": 614.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 477,
+        "p95": 829.7,
+        "max": 829.7
+      }
+    }
+  },
+  "top3Gargalos": [
+    {
+      "f": "matrizDoComponente model/src/componentes.ts:10",
+      "ms": 15800.9
+    },
+    {
+      "f": "limparSistemasVazios model/src/mepCommands.ts:55",
+      "ms": 9980.2
+    },
+    {
+      "f": "isComponent model/src/types.ts:16",
+      "ms": 4671.3
+    }
+  ],
+  "perfis": {
+    "colocar tubo (2º clique)": {
+      "totalMs": 43389.3,
+      "proprio": [
+        {
+          "ms": 989.2,
+          "f": "serializeProject model/src/meshArrays.ts:117"
+        },
+        {
+          "ms": 142.5,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 139.9,
+          "f": "partsOfLevel tools/src/componentSnap.ts:56"
+        },
+        {
+          "ms": 103.1,
+          "f": "slabsOnLevel model/src/slab.ts:7"
+        },
+        {
+          "ms": 97.7,
+          "f": "stairs model/src/queries.ts:127"
+        },
+        {
+          "ms": 80.9,
+          "f": "dependenciasDoNivel engine/src/resolveLevels.ts:13"
+        },
+        {
+          "ms": 74.4,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 58.4,
+          "f": "roofsOnLevel model/src/roof.ts:26"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 1032.2,
+          "f": "ponto tools/src/tuboTool.ts:97"
+        },
+        {
+          "ms": 1007.8,
+          "f": "serializeProject model/src/meshArrays.ts:117"
+        },
+        {
+          "ms": 971,
+          "f": "move tools/src/tuboTool.ts:149"
+        },
+        {
+          "ms": 844.5,
+          "f": "snap tools/src/base.ts:139"
+        },
+        {
+          "ms": 603.8,
+          "f": "emit model/src/history.ts:81"
+        },
+        {
+          "ms": 499,
+          "f": "ctx tools/src/base.ts:77"
+        },
+        {
+          "ms": 495.5,
+          "f": "undo model/src/history.ts:306"
+        },
+        {
+          "ms": 446.4,
+          "f": "click tools/src/tuboTool.ts:171"
+        }
+      ]
+    },
+    "mover mouse com Tubo (prévia)": {
+      "totalMs": 6226.2,
+      "proprio": [
+        {
+          "ms": 144.6,
+          "f": "slabsOnLevel model/src/slab.ts:7"
+        },
+        {
+          "ms": 114,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 68.8,
+          "f": "cadSnapIndexes tools/src/snapCad.ts:66"
+        },
+        {
+          "ms": 59.6,
+          "f": "ligacaoProxima tools/src/tuboApoio.ts:30"
+        },
+        {
+          "ms": 50.9,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 20.5,
+          "f": "infer tools/src/infer.ts:142"
+        },
+        {
+          "ms": 11.3,
+          "f": "(anon) tools/src/tuboApoio.ts:14"
+        },
+        {
+          "ms": 7.9,
+          "f": "semOrigem tools/src/tuboApoio.ts:12"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 499.3,
+          "f": "move tools/src/tuboTool.ts:149"
+        },
+        {
+          "ms": 387.3,
+          "f": "ponto tools/src/tuboTool.ts:97"
+        },
+        {
+          "ms": 307.8,
+          "f": "snap tools/src/base.ts:139"
+        },
+        {
+          "ms": 249.6,
+          "f": "ctx tools/src/base.ts:77"
+        },
+        {
+          "ms": 150.6,
+          "f": "floorEdges tools/src/floorPick.ts:77"
+        },
+        {
+          "ms": 150.6,
+          "f": "(anon) tools/src/base.ts:130"
+        },
+        {
+          "ms": 148.5,
+          "f": "slabsOnLevel model/src/slab.ts:7"
+        },
+        {
+          "ms": 121.9,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:233"
+        }
+      ]
+    },
+    "mover mouse com Eletroduto (prévia)": {
+      "totalMs": 5937.4,
+      "proprio": [
+        {
+          "ms": 142.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 136.3,
+          "f": "slabsOnLevel model/src/slab.ts:7"
+        },
+        {
+          "ms": 83.4,
+          "f": "meioDeTubo tools/src/tuboMeio.ts:6"
+        },
+        {
+          "ms": 71,
+          "f": "cadSnapIndexes tools/src/snapCad.ts:66"
+        },
+        {
+          "ms": 63.7,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 41.1,
+          "f": "ligacaoProxima tools/src/tuboApoio.ts:30"
+        },
+        {
+          "ms": 32.3,
+          "f": "matrizDoComponente model/src/componentes.ts:10"
+        },
+        {
+          "ms": 18.3,
+          "f": "semOrigem tools/src/tuboApoio.ts:12"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 622.7,
+          "f": "move tools/src/tuboTool.ts:149"
+        },
+        {
+          "ms": 567,
+          "f": "ponto tools/src/tuboTool.ts:97"
+        },
+        {
+          "ms": 286.2,
+          "f": "snap tools/src/base.ts:139"
+        },
+        {
+          "ms": 240.4,
+          "f": "ctx tools/src/base.ts:77"
+        },
+        {
+          "ms": 203,
+          "f": "meioSob tools/src/tuboTool.ts:136"
+        },
+        {
+          "ms": 193.1,
+          "f": "meioDeTubo tools/src/tuboMeio.ts:6"
+        },
+        {
+          "ms": 147.8,
+          "f": "floorEdges tools/src/floorPick.ts:77"
+        },
+        {
+          "ms": 147.8,
+          "f": "(anon) tools/src/base.ts:130"
+        }
+      ]
+    },
+    "selecionar (clique em tubo)": {
+      "totalMs": 9862.8,
+      "proprio": [
+        {
+          "ms": 78,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 40.6,
+          "f": "footingsOnLevel model/src/footing.ts:49"
+        },
+        {
+          "ms": 37.7,
+          "f": "componentAt tools/src/pick.ts:145"
+        },
+        {
+          "ms": 36.6,
+          "f": "columnsOnLevel model/src/column.ts:62"
+        },
+        {
+          "ms": 36.6,
+          "f": "beamsOnLevel model/src/beam.ts:52"
+        },
+        {
+          "ms": 31.2,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 28.8,
+          "f": "massasNaPlanta engine/src/massaPlanta.ts:56"
+        },
+        {
+          "ms": 27.7,
+          "f": "lotesDoNivel tools/src/lotPick.ts:3"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 614.2,
+          "f": "hitAt tools/src/selectTool.ts:268"
+        },
+        {
+          "ms": 289.1,
+          "f": "down tools/src/selectTool.ts:532"
+        },
+        {
+          "ms": 183.2,
+          "f": "up tools/src/selectTool.ts:790"
+        },
+        {
+          "ms": 165.4,
+          "f": "move tools/src/selectTool.ts:348"
+        },
+        {
+          "ms": 141.6,
+          "f": "hitBloqueadoAt tools/src/selectTool.ts:342"
+        },
+        {
+          "ms": 131.9,
+          "f": "componentAt tools/src/pick.ts:145"
+        },
+        {
+          "ms": 80.6,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 80.2,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        }
+      ]
+    },
+    "trocar de pavimento": {
+      "totalMs": 8639.1,
+      "proprio": [
+        {
+          "ms": 17.4,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 13.7,
+          "f": "columnsOnLevel model/src/column.ts:62"
+        },
+        {
+          "ms": 12.4,
+          "f": "beamsOnLevel model/src/beam.ts:52"
+        },
+        {
+          "ms": 12.1,
+          "f": "footingsOnLevel model/src/footing.ts:49"
+        },
+        {
+          "ms": 9.2,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 8.1,
+          "f": "matrizDoComponente model/src/componentes.ts:10"
+        },
+        {
+          "ms": 4.2,
+          "f": "massasNaPlanta engine/src/massaPlanta.ts:56"
+        },
+        {
+          "ms": 3.3,
+          "f": "roofsOnLevel model/src/roof.ts:26"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 46.2,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 28.3,
+          "f": "consultarB engine/src/kernelDespachoB.ts:295"
+        },
+        {
+          "ms": 27.5,
+          "f": "union geom/src/operacoesKernel.ts:84"
+        },
+        {
+          "ms": 26.5,
+          "f": "medir geom/src/operacoesKernel.ts:42"
+        },
+        {
+          "ms": 26.5,
+          "f": "noKernel geom/src/operacoesKernel.ts:56"
+        },
+        {
+          "ms": 24.4,
+          "f": "resolverJuncao engine/src/kernelDespacho.ts:74"
+        },
+        {
+          "ms": 24.4,
+          "f": "juncao engine/src/kernelDespacho.ts:255"
+        },
+        {
+          "ms": 24.4,
+          "f": "junctionLevel engine/src/junctionLevel.ts:55"
+        }
+      ]
+    },
+    "planta -> corte": {
+      "totalMs": 21655.5,
+      "proprio": [
+        {
+          "ms": 71.1,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 27.2,
+          "f": "footingsOnLevel model/src/footing.ts:49"
+        },
+        {
+          "ms": 25.7,
+          "f": "beamsOnLevel model/src/beam.ts:52"
+        },
+        {
+          "ms": 25.5,
+          "f": "columnsOnLevel model/src/column.ts:62"
+        },
+        {
+          "ms": 20.1,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 18.6,
+          "f": "matrizDoComponente model/src/componentes.ts:10"
+        },
+        {
+          "ms": 11.4,
+          "f": "levelElevation model/src/queries.ts:78"
+        },
+        {
+          "ms": 7.5,
+          "f": "isColumn model/src/types.ts:13"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 438.5,
+          "f": "noKernel geom/src/operacoesKernel.ts:56"
+        },
+        {
+          "ms": 436.6,
+          "f": "medir geom/src/operacoesKernel.ts:42"
+        },
+        {
+          "ms": 433.2,
+          "f": "(anon) geom/src/operacoesKernel.ts:65"
+        },
+        {
+          "ms": 395.1,
+          "f": "union geom/src/operacoesKernel.ts:84"
+        },
+        {
+          "ms": 152.2,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 73.2,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 50.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:233"
+        },
+        {
+          "ms": 34.5,
+          "f": "Palco 127.0.0.1:46619/src/App.tsx:643"
+        }
+      ]
+    },
+    "corte -> planta": {
+      "totalMs": 18469.1,
+      "proprio": [
+        {
+          "ms": 59.2,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 23.7,
+          "f": "footingsOnLevel model/src/footing.ts:49"
+        },
+        {
+          "ms": 20.2,
+          "f": "columnsOnLevel model/src/column.ts:62"
+        },
+        {
+          "ms": 20.1,
+          "f": "beamsOnLevel model/src/beam.ts:52"
+        },
+        {
+          "ms": 16.1,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 5.1,
+          "f": "numberText model/src/unitsFormat.ts:22"
+        },
+        {
+          "ms": 4.6,
+          "f": "isTerrain model/src/terrain.ts:3"
+        },
+        {
+          "ms": 4.4,
+          "f": "mergeOverrides model/src/graphics.ts:154"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 178.3,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 62.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 48.6,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:233"
+        },
+        {
+          "ms": 31.2,
+          "f": "Palco 127.0.0.1:46619/src/App.tsx:643"
+        },
+        {
+          "ms": 26.9,
+          "f": "start tools/src/base.ts:32"
+        },
+        {
+          "ms": 25,
+          "f": "footingsOnLevel model/src/footing.ts:49"
+        },
+        {
+          "ms": 21.8,
+          "f": "beamsOnLevel model/src/beam.ts:52"
+        },
+        {
+          "ms": 21.5,
+          "f": "columnsOnLevel model/src/column.ts:62"
+        }
+      ]
+    },
+    "planta -> elevação": {
+      "totalMs": 21095.6,
+      "proprio": [
+        {
+          "ms": 35,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 13.5,
+          "f": "footingsOnLevel model/src/footing.ts:49"
+        },
+        {
+          "ms": 13.5,
+          "f": "columnsOnLevel model/src/column.ts:62"
+        },
+        {
+          "ms": 13.1,
+          "f": "beamsOnLevel model/src/beam.ts:52"
+        },
+        {
+          "ms": 9.5,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 5.8,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 5.6,
+          "f": "numberText model/src/unitsFormat.ts:22"
+        },
+        {
+          "ms": 4.7,
+          "f": "matrizDoComponente model/src/componentes.ts:10"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 214.3,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 55,
+          "f": "medir geom/src/operacoesKernel.ts:42"
+        },
+        {
+          "ms": 55,
+          "f": "noKernel geom/src/operacoesKernel.ts:56"
+        },
+        {
+          "ms": 55,
+          "f": "union geom/src/operacoesKernel.ts:84"
+        },
+        {
+          "ms": 53.6,
+          "f": "(anon) geom/src/operacoesKernel.ts:87"
+        },
+        {
+          "ms": 53.6,
+          "f": "(anon) geom/src/operacoesKernel.ts:65"
+        },
+        {
+          "ms": 36.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 30.2,
+          "f": "start tools/src/base.ts:32"
+        }
+      ]
+    },
+    "planta -> 3D": {
+      "totalMs": 67081.2,
+      "proprio": [
+        {
+          "ms": 723.1,
+          "f": "roofsOnLevel model/src/roof.ts:26"
+        },
+        {
+          "ms": 289.1,
+          "f": "assinaturasDoProjeto engine/src/assinaturasNivel.ts:48"
+        },
+        {
+          "ms": 61.5,
+          "f": "textoDoElemento engine/src/assinaturasNivel.ts:34"
+        },
+        {
+          "ms": 41.2,
+          "f": "hashTexto engine/src/assinaturasNivel.ts:2"
+        },
+        {
+          "ms": 27.9,
+          "f": "mergeOverrides model/src/graphics.ts:154"
+        },
+        {
+          "ms": 24.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 8.3,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 5.3,
+          "f": "stairs model/src/queries.ts:127"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 723.1,
+          "f": "roofsOnLevel model/src/roof.ts:26"
+        },
+        {
+          "ms": 723.1,
+          "f": "resolveRoofs engine/src/roofs.ts:122"
+        },
+        {
+          "ms": 391.1,
+          "f": "assinaturasDoProjeto engine/src/assinaturasNivel.ts:48"
+        },
+        {
+          "ms": 177.6,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 61.5,
+          "f": "textoDoElemento engine/src/assinaturasNivel.ts:34"
+        },
+        {
+          "ms": 41.2,
+          "f": "hashTexto engine/src/assinaturasNivel.ts:2"
+        },
+        {
+          "ms": 31.8,
+          "f": "Palco 127.0.0.1:46619/src/App.tsx:643"
+        },
+        {
+          "ms": 28.3,
+          "f": "mergeOverrides model/src/graphics.ts:154"
+        }
+      ]
+    },
+    "3D -> planta": {
+      "totalMs": 52673.9,
+      "proprio": [
+        {
+          "ms": 27,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 25.6,
+          "f": "mergeOverrides model/src/graphics.ts:154"
+        },
+        {
+          "ms": 9.1,
+          "f": "isColumn model/src/types.ts:13"
+        },
+        {
+          "ms": 5.8,
+          "f": "temGuardaCorpo engine/src/kernelGuardaCorpoServico.ts:118"
+        },
+        {
+          "ms": 4.4,
+          "f": "isFooting model/src/types.ts:15"
+        },
+        {
+          "ms": 3.7,
+          "f": "isBeam model/src/types.ts:14"
+        },
+        {
+          "ms": 2.9,
+          "f": "isTerrain model/src/terrain.ts:3"
+        },
+        {
+          "ms": 2.8,
+          "f": "formatQuantity model/src/unitsFormat.ts:28"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 111,
+          "f": "App 127.0.0.1:46619/src/App.tsx:730"
+        },
+        {
+          "ms": 30.9,
+          "f": "Palco 127.0.0.1:46619/src/App.tsx:643"
+        },
+        {
+          "ms": 28.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:63"
+        },
+        {
+          "ms": 28.3,
+          "f": "temTerreno engine/src/kernelTerrenoServico.ts:233"
+        },
+        {
+          "ms": 26,
+          "f": "mergeOverrides model/src/graphics.ts:154"
+        },
+        {
+          "ms": 18.3,
+          "f": "view3dOf model/src/graphics.ts:286"
+        },
+        {
+          "ms": 11,
+          "f": "planGraphicsOf model/src/graphics.ts:263"
+        },
+        {
+          "ms": 9.1,
+          "f": "isColumn model/src/types.ts:13"
+        }
+      ]
+    },
+    "Verificar rede e Sistemas": {
+      "totalMs": 326597.3,
+      "proprio": [
+        {
+          "ms": 15737.2,
+          "f": "matrizDoComponente model/src/componentes.ts:10"
+        },
+        {
+          "ms": 9980.2,
+          "f": "limparSistemasVazios model/src/mepCommands.ts:55"
+        },
+        {
+          "ms": 4671.3,
+          "f": "isComponent model/src/types.ts:16"
+        },
+        {
+          "ms": 1964.4,
+          "f": "temCortinaEmbutida model/src/curtainHost.ts:7"
+        },
+        {
+          "ms": 1620,
+          "f": "temLigacao model/src/sistemasMep.ts:1"
+        },
+        {
+          "ms": 1496,
+          "f": "pontoNoMundo model/src/componentes.ts:39"
+        },
+        {
+          "ms": 1389.5,
+          "f": "conexoesIssue model/src/sistemasMep.ts:2"
+        },
+        {
+          "ms": 1378,
+          "f": "listarQuadros model/src/circuitosEletricosConsulta.ts:18"
+        }
+      ],
+      "inclusivo": [
+        {
+          "ms": 26465.4,
+          "f": "exec model/src/history.ts:96"
+        },
+        {
+          "ms": 22440.1,
+          "f": "(anon) model/src/history.ts:103"
+        },
+        {
+          "ms": 22437.4,
+          "f": "applyCommand model/src/commands.ts:224"
+        },
+        {
+          "ms": 22432.1,
+          "f": "applyCommandCortinas model/src/commands.ts:244"
+        },
+        {
+          "ms": 17475.7,
+          "f": "applyCommandBase model/src/commands.ts:254"
+        },
+        {
+          "ms": 17452.5,
+          "f": "applyComponentCommand model/src/componentCommands.ts:73"
+        },
+        {
+          "ms": 17450.3,
+          "f": "applyMepCommand model/src/mepCommands.ts:135"
+        },
+        {
+          "ms": 17447.1,
+          "f": "desconectar model/src/mepCommands.ts:109"
+        }
+      ]
+    }
+  },
+  "erros": [
+    "WebSocket connection to 'ws://127.0.0.1:8791/agent' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+  ]
+}

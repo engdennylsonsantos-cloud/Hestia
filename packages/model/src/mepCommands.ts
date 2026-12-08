@@ -90,12 +90,16 @@ function propagar(p: Project, c: Component, l: Ligacao, diametro: number | undef
 function limparSistemasVazios(p: Project, candidatos: Iterable<Id | undefined>): void {
   const sistemas = p.sistemasMep;
   if (!sistemas) return;
-  const usados = new Set<Id>();
+  const faltam = new Set<Id>();
+  for (const id of candidatos) if (id !== undefined && sistemas[id] !== undefined) faltam.add(id);
+  if (faltam.size === 0) return;
   for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'component') continue;
-    for (const cx of Object.values(e.ligacoes ?? {})) if (cx.sistemaId !== undefined) usados.add(cx.sistemaId);
+    if (e.kind !== 'component' || !e.ligacoes) continue;
+    for (const cx of Object.values(e.ligacoes)) {
+      if (cx.sistemaId !== undefined && faltam.delete(cx.sistemaId) && faltam.size === 0) return;
+    }
   }
-  for (const id of candidatos) if (id !== undefined && !usados.has(id)) delete sistemas[id];
+  for (const id of faltam) delete sistemas[id];
 }
 
 /** Reaponta toda conexão do sistema `de` para o sistema `para` e apaga `de`. */

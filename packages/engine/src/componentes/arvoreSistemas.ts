@@ -2,6 +2,7 @@ import { consultarCircuitos, type CircuitoConsultado, type Component, type Domin
 import { comprimentoDaPeca } from '../eletrica/comprimentoCircuito.ts';
 import { diagnosticarRede, type CodigoDiagnostico } from './diagnosticoRede.ts';
 import { classeDe, type Classe } from './movimentoLigadoRede.ts';
+import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 
 /*
  * NAVEGADOR DE SISTEMAS (ficha F7): árvore pura do projeto, para o painel. Não lê a interface e não muda nada.
@@ -157,7 +158,18 @@ function redeDoQuadro(p: Project, quadroId: Id, infos: Map<Id, Info>, usados: Se
   return out;
 }
 
+const ARVORE_POR_PROJETO = new WeakMap<Project, { geracao: number; arvore: ArvoreSistemas }>();
+
 export function montarArvoreSistemas(p: Project): ArvoreSistemas {
+  const g = geracaoDosTiposDeTubulacao();
+  const guardado = ARVORE_POR_PROJETO.get(p);
+  if (guardado && guardado.geracao === g) return guardado.arvore;
+  const arvore = montarArvoreSistemasSemMemoria(p);
+  ARVORE_POR_PROJETO.set(p, { geracao: g, arvore });
+  return arvore;
+}
+
+function montarArvoreSistemasSemMemoria(p: Project): ArvoreSistemas {
   const diag = new Map<Id, CodigoDiagnostico[]>();
   for (const d of diagnosticarRede(p)) diag.set(d.elementId, [...(diag.get(d.elementId) ?? []), d.codigo]);
   const infos = new Map<Id, Info>();

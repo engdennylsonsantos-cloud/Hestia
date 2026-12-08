@@ -1,6 +1,6 @@
 import { isComponent, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { resolverComponente } from './instancia.ts';
-import { ligacaoNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { ligacaoNoMundo, ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { categoriaDaFamilia } from './categoriaPeca.ts';
 import { tipoSemConexoes } from './curvaturaFlexivel.ts';
 
@@ -73,7 +73,7 @@ export function classeDe(p: Project, c: Component): Classe {
 
 /** Ligações resolvidas de `c`, já no mundo, na ordem da família. */
 export function portasNoMundo(p: Project, c: Component): LigacaoNoMundo[] {
-  const base = (resolverComponente(p, c).ligacoes ?? []).map((l) => ligacaoNoMundo(l, c));
+  const base = ligacoesDoComponenteNoMundo(resolverComponente(p, c), c);
   // F6c: tubo gravado com `L` acima do máximo (esticado antes de as barras serem recalculadas) tem a ponta B no comprimento gravado.
   if (typeof c.values?.L !== 'number' || base.length !== 2) return base;
   const t = lerTuboMov(p, c);

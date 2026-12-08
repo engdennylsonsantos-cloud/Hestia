@@ -1,5 +1,6 @@
-import { pontoNoMundo, type Component, type PontoXYZ } from '@hestia/model';
+import { matrizDoComponente, type Component } from '@hestia/model';
 import type { LigacaoResolvida } from './corposTipos.ts';
+import type { ResolucaoFamilia } from './pecas.ts';
 
 /*
  * Compatibilidade e encaixe de LIGAÇÕES (CONTRATO §3, ficha C4). Funções puras e determinísticas: sem estado, sem relógio,
@@ -156,17 +157,46 @@ export function encaixarLigacoes(
   return { candidata: melhor, deslocamento };
 }
 
-/** Componente sem translação: a matriz que só gira, usada para as direções. */
-function componenteSemTranslacao(componente: Component): Component {
-  return { ...componente, x: 0, y: 0, z: 0 };
+function transformarLigacao(lig: LigacaoResolvida, m: readonly number[]): LigacaoNoMundo {
+  const px = lig.posicao[0], py = lig.posicao[1], pz = lig.posicao[2];
+  const dx = lig.direcao[0], dy = lig.direcao[1], dz = lig.direcao[2];
+  const g = (i: number): number => m[i] ?? 0;
+  return {
+    ...lig,
+    posicaoMundo: [g(0) * px + g(4) * py + g(8) * pz + g(12), g(1) * px + g(5) * py + g(9) * pz + g(13), g(2) * px + g(6) * py + g(10) * pz + g(14)],
+    direcaoMundo: [g(0) * dx + g(4) * dy + g(8) * dz, g(1) * dx + g(5) * dy + g(9) * dz, g(2) * dx + g(6) * dy + g(10) * dz],
+  };
 }
 
 /**
- * Leva uma ligação resolvida ao mundo pela matriz do componente. A posição passa pela matriz inteira (translação incluída);
- * a direção só gira (a mesma matriz sem translação).
+ * Leva uma ligação resolvida ao mundo pela matriz do componente (calculada uma vez).
  */
 export function ligacaoNoMundo(lig: LigacaoResolvida, componente: Component): LigacaoNoMundo {
-  const p: PontoXYZ = pontoNoMundo(componente, { x: lig.posicao[0], y: lig.posicao[1], z: lig.posicao[2] });
-  const d: PontoXYZ = pontoNoMundo(componenteSemTranslacao(componente), { x: lig.direcao[0], y: lig.direcao[1], z: lig.direcao[2] });
-  return { ...lig, posicaoMundo: [p.x, p.y, p.z], direcaoMundo: [d.x, d.y, d.z] };
+  return transformarLigacao(lig, matrizDoComponente(componente));
+}
+
+const LIGACOES_CACHE = new WeakMap<ResolucaoFamilia, WeakMap<Component, LigacaoNoMundo[]>>();
+
+/**
+ * Todas as ligações resolvidas do componente no mundo, cacheadas por `(ResolucaoFamilia, Component)`.
+ */
+export function ligacoesDoComponenteNoMundo(res: ResolucaoFamilia, componente: Component): LigacaoNoMundo[] {
+  let porComp = LIGACOES_CACHE.get(res);
+  if (porComp) {
+    const hit = porComp.get(componente);
+    if (hit) return hit;
+  } else {
+    porComp = new WeakMap();
+    LIGACOES_CACHE.set(res, porComp);
+  }
+  const bruto = res.ligacoes ?? [];
+  if (bruto.length === 0) {
+    const vazio: LigacaoNoMundo[] = [];
+    porComp.set(componente, vazio);
+    return vazio;
+  }
+  const m = matrizDoComponente(componente);
+  const saida = bruto.map((l) => transformarLigacao(l, m));
+  porComp.set(componente, saida);
+  return saida;
 }

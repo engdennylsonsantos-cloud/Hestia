@@ -6,7 +6,7 @@ import { parDiretoPermitido, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { trechosAcimaDoLimite } from './curvasEntreCaixas.ts';
 import { curvaturasFechadas } from './curvaturaFlexivel.ts';
 import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
-import { afastamentoDoPar, ligacaoNoMundo, ligacoesCompativeis, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { afastamentoDoPar, ligacoesCompativeis, ligacoesDoComponenteNoMundo, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 
 /*
@@ -86,9 +86,13 @@ function ehPontaCanonica(idA: Id, ligA: string, idB: Id, ligB: string): boolean 
   return `${idA}\n${ligA}` < `${idB}\n${ligB}`;
 }
 
-/** Ligações de cada instância já no mundo (uma vez por instância). */
+/** Ligações de cada instância já no mundo (uma vez por instância, com reuso via `WeakMap`). */
 function ligacoesDoProjeto(p: Project, instancias: Component[]): Map<Id, LigacaoNoMundo[]> {
-  return new Map<Id, LigacaoNoMundo[]>(instancias.map((c): [Id, LigacaoNoMundo[]] => [c.id, (resolverComponente(p, c).ligacoes ?? []).map((l) => ligacaoNoMundo(l, c))]));
+  const mapa = new Map<Id, LigacaoNoMundo[]>();
+  for (const c of instancias) {
+    mapa.set(c.id, ligacoesDoComponenteNoMundo(resolverComponente(p, c), c));
+  }
+  return mapa;
 }
 
 /**

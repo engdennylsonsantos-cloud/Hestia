@@ -1,4 +1,5 @@
 import { arcFromSagitta, dist } from '@hestia/geom';
+import { criarCacheLista, criarCachePorNivel } from './nivelCache.ts';
 import { spanTypeOf } from './openingNominal.ts';
 import { profileMax } from './profile.ts';
 import { DEFAULT_VIEW_RANGE, type ViewRange } from './viewRange.ts';
@@ -196,9 +197,9 @@ export function stairTopZ(p: Project, s: Stair): number {
   return top ? top.elevation + s.topOffset : stairBaseZ(p, s) + s.height;
 }
 
-export const stairs = (p: Project): Stair[] => Object.values(p.elements).filter(isStair).sort((a, b) => a.order - b.order);
+export const stairs = criarCacheLista(isStair);
 
-export const stairsOnLevel = (p: Project, levelId: Id): Stair[] => stairs(p).filter((s) => s.levelId === levelId);
+export const stairsOnLevel = criarCachePorNivel(isStair);
 
 /** Quantas escadas usam o tipo de escada. */
 export const stairTypeUsage = (p: Project, typeId: Id): number => stairs(p).filter((s) => s.typeId === typeId).length;
@@ -218,9 +219,9 @@ export function rampTopZ(p: Project, r: Ramp): number {
   return top ? top.elevation + r.topOffset : rampBaseZ(p, r) + r.height;
 }
 
-export const ramps = (p: Project): Ramp[] => Object.values(p.elements).filter(isRamp).sort((a, b) => a.order - b.order);
+export const ramps = criarCacheLista(isRamp);
 
-export const rampsOnLevel = (p: Project, levelId: Id): Ramp[] => ramps(p).filter((r) => r.levelId === levelId);
+export const rampsOnLevel = criarCachePorNivel(isRamp);
 
 /** Quantas rampas usam o tipo de rampa. */
 export const rampTypeUsage = (p: Project, typeId: Id): number => ramps(p).filter((r) => r.typeId === typeId).length;

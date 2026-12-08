@@ -117,39 +117,16 @@ function partsOfLevel(p: Project, levelId: Id): ComponentSnapGeometry[] {
   const parts: ComponentSnapGeometry[] = [];
   // A planta mostra a escada/rampa que nasce, a que chega e a que atravessa a cota do nível (helper componentLevels).
   for (const e of planComponentsInLevel(p, levelId)) parts.push(geometryOfComponent(p, e));
-  // Guarda-corpo do nível (manual ou hospedado): eixo e peças. Sem a geometria do kernel, só o eixo do manual.
+  // Passagem única sobre elementos para guarda-corpos, lotes, terrenos, estrutura e massas (M03 P2).
   for (const e of Object.values(p.elements)) {
-    if (!isGuardaCorpo(e) || e.levelId !== levelId) continue;
-    const apoio = apoioDoElemento(p, e);
-    if (apoio) parts.push(geometryOfApoio(e.id, apoio));
-  }
-  // Lote do nível (contorno e área edificável): vértices, meios e arestas, pelo mesmo apoio do guarda-corpo.
-  for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'lot' || e.levelId !== levelId) continue;
-    const apoio = apoioDoElemento(p, e);
-    if (apoio) parts.push(geometryOfApoio(e.id, apoio));
-  }
-  // Terreno e região de terreno do nível (ficha V2): borda, fontes e contorno, pelo mesmo apoio.
-  for (const e of Object.values(p.elements)) {
-    if ((e.kind !== 'terrain' && e.kind !== 'terrainRegion') || e.levelId !== levelId) continue;
-    const apoio = apoioDoElemento(p, e);
-    if (apoio) parts.push(geometryOfApoio(e.id, apoio));
-  }
-  // Elementos estruturais: pilar, viga e sapata (pontos e arestas pelo apoioDoElemento).
-  for (const e of Object.values(p.elements)) {
+    if (e.kind === 'component' || e.kind === 'wall') continue;
     if (isColumn(e)) {
-      if (e.levelId === levelId || e.topLevelId === levelId) {
-        const apoio = apoioDoElemento(p, e);
-        if (apoio) parts.push(geometryOfApoio(e.id, apoio));
-      }
-    } else if ((isBeam(e) || isFooting(e)) && e.levelId === levelId) {
-      const apoio = apoioDoElemento(p, e);
-      if (apoio) parts.push(geometryOfApoio(e.id, apoio));
+      if (e.levelId !== levelId && e.topLevelId !== levelId) continue;
+    } else if (isGuardaCorpo(e) || e.kind === 'lot' || e.kind === 'terrain' || e.kind === 'terrainRegion' || isBeam(e) || isFooting(e) || isMass(e)) {
+      if (e.levelId !== levelId) continue;
+    } else {
+      continue;
     }
-  }
-  // Massa do nível: vértices, meios de aresta e arestas do anel cortado (o kernel; sem ele o apoio sai vazio, A.5), pela mesma fonte das cotas.
-  for (const e of Object.values(p.elements)) {
-    if (!isMass(e) || e.levelId !== levelId) continue;
     const apoio = apoioDoElemento(p, e);
     if (apoio) parts.push(geometryOfApoio(e.id, apoio));
   }

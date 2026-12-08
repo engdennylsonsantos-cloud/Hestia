@@ -75,6 +75,7 @@ export function ligacaoProxima(x: number, y: number, ponta: LigacaoResolvida, ab
   // Empate em planta (topo e base de um dispositivo ficam no mesmo ponto): vale a de cota mais perto de `zRef` (a altura do ponto na ferramenta).
   const dz = (c: LigacaoAberta): number => (zRef === undefined ? 0 : Math.abs(c.lig.posicaoMundo[2] - zRef));
   for (const c of abertas) {
+    if (Math.abs(c.lig.posicaoMundo[0] - x) > tolerancia || Math.abs(c.lig.posicaoMundo[1] - y) > tolerancia) continue;
     const alvo: LigacaoNoMundo = { ...ponta, ...(bitolaLivre ? { diametro: c.lig.diametro } : {}), posicaoMundo: [x, y, c.lig.posicaoMundo[2]], direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]] };
     const r = encaixarLigacoes(alvo, [c.lig], tolerancia);
     if (r === null) continue;

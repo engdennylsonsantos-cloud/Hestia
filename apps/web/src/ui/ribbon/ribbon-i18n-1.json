@@ -702,5 +702,21 @@
     "fr": "Incendie",
     "it": "Antincendio",
     "pl": "Ochrona przeciwpożarowa"
+  },
+  {
+    "pt": "Notas de projeto",
+    "es": "Project notes",
+    "de": "Project notes",
+    "fr": "Project notes",
+    "it": "Project notes",
+    "pl": "Project notes"
+  },
+  {
+    "pt": "Valores padrão que as ferramentas usam (alturas, diâmetros, declividades, circuitos): veja, edite e marque como conferido. Valores típicos de mercado, a conferir.",
+    "es": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "de": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "fr": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "it": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "pl": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked."
   }
 ]

@@ -1,0 +1,11 @@
+/* Tela "Notas de projeto" (ficha M71) e seus botões de arquivo (ficha M72). */
+.notas-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; }
+.notas-barra .input.wide { flex: 1 1 220px; min-width: 160px; }
+.notas-acoes { display: inline-flex; gap: 6px; margin-left: 12px; }
+.notas-tab { border-collapse: collapse; width: 100%; font-size: 12px; }
+.notas-tab th, .notas-tab td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: middle; }
+.notas-tab th { color: var(--fg-soft); font-weight: 600; white-space: nowrap; }
+.notas-valor { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.notas-padrao { color: var(--fg-soft); white-space: nowrap; }
+.notas-alterada { background: var(--accent-soft, var(--panel-2, transparent)); font-weight: 600; }
+.notas-nome { display: inline-flex; align-items: center; gap: 6px; }

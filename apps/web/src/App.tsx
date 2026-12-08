@@ -105,6 +105,7 @@ import { EtiquetasMepDialog } from './ui/dialogs/EtiquetasMepDialog.tsx';
 import { QuantitativosEletricosDialog } from './ui/dialogs/QuantitativosEletricosDialog.tsx';
 import { QuantitativosHidraulicosDialog } from './ui/dialogs/QuantitativosHidraulicosDialog.tsx';
 import { QuadroDeCargasDialog } from './ui/dialogs/QuadroDeCargasDialog.tsx';
+import { NotasProjetoDialog } from './ui/dialogs/NotasProjetoDialog.tsx';
 import { ExperimentosDialog } from './ui/dialogs/ExperimentosDialog.tsx';
 import { renderHabilitado } from './editor/recursos.ts';
 import { OptionalComponentsDialog } from './ui/dialogs/OptionalComponentsDialog.tsx';
@@ -285,6 +286,8 @@ function Dialogs(): ReactElement | null {
       return <QuantitativosHidraulicosDialog />;
     case 'quadroDeCargas':
       return <QuadroDeCargasDialog />;
+    case 'notasProjeto':
+      return <NotasProjetoDialog />;
     case 'sistemas':
       return <SistemasDialog />;
     case 'etiquetasMep':

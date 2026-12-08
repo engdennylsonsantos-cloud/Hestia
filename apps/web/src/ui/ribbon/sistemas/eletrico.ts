@@ -8,6 +8,7 @@ export function painelEletrico(): RibbonPanel {
     act('circuitos', 'large'),
     act('quantitativosEletricos', 'large'),
     act('quadroDeCargas', 'large'),
+    act('notasProjeto', 'large'),
     act('lightFixture', 'large', t('Luminária', 'Lighting')),
     soon(t('Bandeja', 'Cable Tray'), 'mepBandeja'));
 }

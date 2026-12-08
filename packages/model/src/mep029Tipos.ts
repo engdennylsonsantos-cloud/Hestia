@@ -49,6 +49,8 @@ export interface ComandoEletrico {
   interruptorId: Id;
   luminariaIds: Id[];
   tipo: TipoComandoEletrico;
+  /** Outros interruptores do mesmo comando (M56): o paralelo tem um, o intermediário um ou mais. Ausente = só o principal. */
+  interruptoresExtras?: Id[];
 }
 
 /** Como um sistema aparece numa vista. Ausente = comportamento normal. */

@@ -142,6 +142,13 @@ function validarComando(p: Project, c: ComandoEletrico): void {
   if (new Set(c.luminariaIds).size !== c.luminariaIds.length) throw new Error('Luminária repetida no comando.');
   for (const id of c.luminariaIds) componente(p, id, 'Luminária');
   if (c.luminariaIds.includes(c.interruptorId)) throw new Error('O interruptor não pode ser também luminária do comando.');
+  const extras = c.interruptoresExtras ?? [];
+  if (new Set(extras).size !== extras.length) throw new Error('Interruptor repetido no comando.');
+  for (const id of extras) {
+    componente(p, id, 'Interruptor');
+    if (id === c.interruptorId) throw new Error('O interruptor principal não pode repetir nos extras.');
+    if (c.luminariaIds.includes(id)) throw new Error('O interruptor não pode ser também luminária do comando.');
+  }
   if (!TIPOS_COMANDO_ELETRICO.includes(c.tipo)) throw new Error('Tipo de comando inválido: ' + String(c.tipo));
 }
 
@@ -360,7 +367,17 @@ export function limparMep029Excluidos(p: Project, excluidos: ReadonlySet<Id>): v
       if (excluidos.has(cmd.interruptorId)) continue;
       const luminariaIds = cmd.luminariaIds.filter((l) => !excluidos.has(l));
       if (luminariaIds.length === 0) continue;
-      novo[id] = luminariaIds.length === cmd.luminariaIds.length ? cmd : { ...cmd, luminariaIds };
+      const extras = (cmd.interruptoresExtras ?? []).filter((x) => !excluidos.has(x));
+      const extrasMudaram = extras.length !== (cmd.interruptoresExtras ?? []).length;
+      if (luminariaIds.length === cmd.luminariaIds.length && !extrasMudaram) {
+        novo[id] = cmd;
+        continue;
+      }
+      const { interruptoresExtras: _antigos, ...base } = cmd;
+      // Perdeu um interruptor: o tipo acompanha o que sobrou (um simples, dois paralelo, três ou mais intermediário).
+      const n = 1 + extras.length;
+      const tipo = extrasMudaram ? (n >= 3 ? 'intermediario' : n === 2 ? 'paralelo' : 'simples') : base.tipo;
+      novo[id] = { ...base, tipo, luminariaIds, ...(extras.length > 0 ? { interruptoresExtras: extras } : {}) };
     }
     atribuir(p, 'comandosEletricos', Object.keys(novo).length === 0 ? undefined : novo);
   }

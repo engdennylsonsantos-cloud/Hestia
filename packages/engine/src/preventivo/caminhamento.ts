@@ -270,3 +270,24 @@ export function caminhoAteOrigem(g: Grade, i: number): Vec2[] {
   for (let k = i, guarda = 0; k >= 0 && guarda <= g.dist.length; k = g.anterior[k]!, guarda++) out.push(centroDaCelula(g, k));
   return out;
 }
+
+/**
+ * Distância a pé (mm) até o ponto (m), pela célula andável mais próxima num raio de 3 células (o ponto de um equipamento de parede
+ * fica sobre a parede, fora do piso). `Infinity` quando a grade está vazia, nada andável por perto ou o ponto não é alcançado.
+ */
+export function distanciaAPe(g: Grade, x: number, y: number): number {
+  if (g.nx === 0 || !Number.isFinite(x) || !Number.isFinite(y)) return Infinity;
+  const h = g.passoMm / 1000;
+  const cx = Math.floor((x - g.origemX) / h);
+  const cy = Math.floor((y - g.origemY) / h);
+  let melhor = Infinity;
+  let melhorD = Infinity;
+  for (let iy = cy - 3; iy <= cy + 3; iy++) {
+    for (let ix = cx - 3; ix <= cx + 3; ix++) {
+      if (ix < 0 || iy < 0 || ix >= g.nx || iy >= g.ny || g.andavel[iy * g.nx + ix] === 0) continue;
+      const d = (g.origemX + (ix + 0.5) * h - x) ** 2 + (g.origemY + (iy + 0.5) * h - y) ** 2;
+      if (d < melhorD) { melhorD = d; melhor = g.dist[iy * g.nx + ix]!; }
+    }
+  }
+  return melhor;
+}

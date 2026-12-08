@@ -43,6 +43,8 @@ export type ActionId =
   // 0.2.9, M95: hidrantes e mangotinhos
   // 0.2.9, M96: conferir chuveiros e detectores (a grade é a ferramenta `gradeAmbiente`)
   | 'incConferirChuveiros'
+  // 0.2.9, M97: alarme de incêndio e iluminação de emergência (colocar à mão e conferir)
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';

@@ -27,6 +27,10 @@ describe('painel Incêndio', () => {
     expect(todos).toContain('incConferirChuveiros');
   });
 
+  it('M97: dispositivos de alarme e emergência e a conferência', () => {
+    for (const id of ['incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme']) expect(todos).toContain(id);
+  });
+
   it('M98: Rota de fuga (ferramenta), Sugerir placas e Conferir rotas', () => {
     const itens = painelIncendio().items;
     const ferramentas = itens.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []));

@@ -3,6 +3,7 @@ import { familiaDaBiblioteca, newId } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type ExtrasInsercaoBloco } from '../viewport/inserirBloco.ts';
+import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
 import { abrirPainelPreventivo, alternarCoberturaPreventivo, definirSugestaoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
 
 /*
@@ -63,6 +64,16 @@ export function iniciarPlaca(tipo: TipoPlaca): boolean {
   if (!item) return false;
   const extras: ExtrasInsercaoBloco = 'notaAltura' in item ? { values: { hInst: notaPreventivo(editor.project, item.notaAltura) } } : {};
   return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
+}
+
+/**
+ * Entra na colocação de um dispositivo de alarme ou emergência (M92). A altura vem da nota da família (`ALTURAS_PREVENTIVO`); o
+ * detector, no teto, segue o `hInst` do tipo. Nada é posto pelo programa: o usuário clica onde quer.
+ */
+export function iniciarDispositivoDeAlarme(familiaId: string): boolean {
+  const nota = ALTURAS_PREVENTIVO[familiaId];
+  const extras: ExtrasInsercaoBloco = nota ? { values: { hInst: notaPreventivo(editor.project, nota) } } : {};
+  return iniciarInsercaoBloco(familiaId, 'clique', editor.store, extras);
 }
 
 /** Liga ou desliga a pintura da cobertura (alterna). */

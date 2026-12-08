@@ -2110,5 +2110,85 @@
     "fr": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
     "it": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
     "pl": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them."
+  },
+  {
+    "pt": "Alarme",
+    "es": "Alarm",
+    "de": "Alarm",
+    "fr": "Alarm",
+    "it": "Alarm",
+    "pl": "Alarm"
+  },
+  {
+    "pt": "Detector de fumaça",
+    "es": "Smoke detector",
+    "de": "Smoke detector",
+    "fr": "Smoke detector",
+    "it": "Smoke detector",
+    "pl": "Smoke detector"
+  },
+  {
+    "pt": "Detector de temperatura",
+    "es": "Heat detector",
+    "de": "Heat detector",
+    "fr": "Heat detector",
+    "it": "Heat detector",
+    "pl": "Heat detector"
+  },
+  {
+    "pt": "Acionador manual",
+    "es": "Manual call point",
+    "de": "Manual call point",
+    "fr": "Manual call point",
+    "it": "Manual call point",
+    "pl": "Manual call point"
+  },
+  {
+    "pt": "Avisador sonoro",
+    "es": "Sounder",
+    "de": "Sounder",
+    "fr": "Sounder",
+    "it": "Sounder",
+    "pl": "Sounder"
+  },
+  {
+    "pt": "Central de alarme",
+    "es": "Alarm control panel",
+    "de": "Alarm control panel",
+    "fr": "Alarm control panel",
+    "it": "Alarm control panel",
+    "pl": "Alarm control panel"
+  },
+  {
+    "pt": "Bloco de emergência",
+    "es": "Emergency light unit",
+    "de": "Emergency light unit",
+    "fr": "Emergency light unit",
+    "it": "Emergency light unit",
+    "pl": "Emergency light unit"
+  },
+  {
+    "pt": "Conferir alarme e emergência",
+    "es": "Check alarm and emergency lighting",
+    "de": "Check alarm and emergency lighting",
+    "fr": "Check alarm and emergency lighting",
+    "it": "Check alarm and emergency lighting",
+    "pl": "Check alarm and emergency lighting"
+  },
+  {
+    "pt": "Coloca o dispositivo onde você clicar, na altura da nota do projeto. O programa nunca sugere a posição. Depois crie o circuito de alarme ou de emergência com a seleção.",
+    "es": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
+    "de": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
+    "fr": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
+    "it": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
+    "pl": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection."
+  },
+  {
+    "pt": "Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.",
+    "es": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
+    "de": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
+    "fr": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
+    "it": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
+    "pl": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions."
   }
 ]

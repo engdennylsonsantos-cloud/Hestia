@@ -26,6 +26,12 @@ export function painelIncendio(): RibbonPanel {
     // M96: a grade só coloca chuveiros (hidráulica); detector é ponto elétrico, o programa só confere
     tool('gradeAmbiente', 'large', { label: t('Grade no ambiente', 'Room grid'), icon: 'mepEquipamento' }),
     act('incConferirChuveiros', 'large'),
+    // M97: o usuário coloca cada dispositivo; o programa só confere distâncias e lista o que falta
+    split(act('incAcionador', 'large', t('Alarme', 'Alarm')), [
+      act('incDetectorFumaca', 'small'), act('incDetectorTemperatura', 'small'), act('incAcionador', 'small'),
+      act('incAvisador', 'small'), act('incCentralAlarme', 'small'), act('incBlocoEmergencia', 'small'),
+    ]),
+    act('incConferirAlarme', 'large'),
     // M98: o usuário desenha a rota e o programa mede; a sugestão automática vale só para placas de sinalização
     tool('rotaFuga', 'large', { label: t('Rota de fuga', 'Escape route'), icon: 'mepEquipamento' }),
     act('incSugerirPlacas', 'large'),

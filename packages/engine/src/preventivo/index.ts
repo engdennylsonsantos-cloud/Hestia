@@ -7,6 +7,7 @@ export * from './ambientes.ts';
 export * from './hidrantes.ts';
 export * from './gradeSprinkler.ts';
 export * from './sprinklersDetectores.ts';
+export * from './alarmeEmergencia.ts';
 export * from './rotaFuga.ts';
 export * from './placasSugeridas.ts';
 export * from './fixturePreventivo.ts';

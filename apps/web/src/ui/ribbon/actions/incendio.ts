@@ -1,4 +1,4 @@
-import { conferirPreventivo, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -27,6 +27,13 @@ const hidrante = (tipo: TipoHidrante, pt: string, en: string): ActionDef => ({
   icon: 'mepEquipamento',
   hint: t('Coloca o equipamento na parede, com o registro na altura da nota "Altura do registro". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.', 'Places the equipment on the wall, with the valve at the "Valve height" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.'),
   run: () => { iniciarHidrante(tipo); },
+});
+
+const alarme = (familiaId: string, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca o dispositivo onde você clicar, na altura da nota do projeto. O programa nunca sugere a posição. Depois crie o circuito de alarme ou de emergência com a seleção.', 'Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.'),
+  run: () => { iniciarDispositivoDeAlarme(familiaId); },
 });
 
 export const incendioActions = {
@@ -92,9 +99,23 @@ export const incendioActions = {
     hint: t('Lista espaçamento, afastamento da parede, chuveiro sem rede e ambiente sem chuveiro ou sem detector. Detectores são só conferidos: o programa não os coloca.', 'Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.'),
     run: () => { conferirPreventivo('sprinklers'); },
   },
+  // M97: alarme de incêndio e iluminação de emergência (o usuário coloca; o programa só confere)
+  incDetectorFumaca: alarme('fam_inc_detector_fumaca', 'Detector de fumaça', 'Smoke detector'),
+  incDetectorTemperatura: alarme('fam_inc_detector_temperatura', 'Detector de temperatura', 'Heat detector'),
+  incAcionador: alarme('fam_inc_acionador_manual', 'Acionador manual', 'Manual call point'),
+  incAvisador: alarme('fam_inc_avisador_sonoro', 'Avisador sonoro', 'Sounder'),
+  incCentralAlarme: alarme('fam_inc_central_alarme', 'Central de alarme', 'Alarm control panel'),
+  incBlocoEmergencia: alarme('fam_inc_bloco_emergencia', 'Bloco de emergência', 'Emergency light unit'),
+  incConferirAlarme: {
+    label: t('Conferir alarme e emergência', 'Check alarm and emergency lighting'),
+    icon: 'check',
+    hint: t('Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.', 'Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.'),
+    run: () => { conferirPreventivo('alarme'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
-  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros',
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme',
   ActionDef
 >;

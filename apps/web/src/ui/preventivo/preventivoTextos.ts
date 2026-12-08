@@ -51,6 +51,18 @@ export function textoDoAvisoPreventivo(a: AvisoPreventivo, t: Tradutor, lang: La
       return t('m96_det_longe', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
     case 'ambiente_sem_detector':
       return t('m96_ambiente_sem_det', { ambientes: nomesDeAmbientes(p, a.ambientes) });
+    case 'sem_central':
+      return t('m97_sem_central');
+    case 'sem_saida_marcada':
+      return t('m97_sem_saida');
+    case 'acionador_longe_da_saida':
+      return a.valor !== undefined ? t('m97_acionador_longe', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) }) : t('m97_acionador_sem_caminho', { limite: numero(a.limite, lang) });
+    case 'bloco_emergencia_afastado':
+      return t('m97_bloco_afastado', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'ambiente_sem_emergencia':
+      return t('m97_ambiente_sem_bloco', { ambientes: nomesDeAmbientes(p, a.ambientes) });
+    case 'alarme_sem_circuito':
+      return t('m97_sem_circuito');
     case 'rota_acima_da_distancia':
       return t('m98_rota_longa', { metros: numero((a.valor ?? 0) / 1000, lang), limite: numero((a.limite ?? 0) / 1000, lang) });
     case 'saida_estreita':

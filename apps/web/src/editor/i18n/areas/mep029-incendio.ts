@@ -45,6 +45,13 @@ export const PT_MEP029_INCENDIO = {
   m96_det_espacamento: 'Detector a {mm} mm do vizinho mais próximo, espaçamento acima de {limite} mm.',
   m96_det_longe: 'Detector a {mm} mm da parede, acima do afastamento máximo de {limite} mm.',
   m96_ambiente_sem_det: 'Ambiente sem detector enquanto outros têm: {ambientes}. O programa não coloca detectores.',
+  m97_sem_central: 'Há detector ou acionador e nenhuma central de alarme no projeto.',
+  m97_sem_saida: 'Marque a saída na Rota de fuga para conferir a distância do acionador até ela.',
+  m97_acionador_longe: 'Acionador a {mm} mm a pé da saída, acima do limite de {limite} mm.',
+  m97_acionador_sem_caminho: 'Acionador sem caminho a pé até a saída marcada (limite de {limite} mm).',
+  m97_bloco_afastado: 'Blocos de emergência a {mm} mm um do outro, acima do limite de {limite} mm.',
+  m97_ambiente_sem_bloco: 'A rota de fuga passa por ambiente sem bloco de emergência: {ambientes}.',
+  m97_sem_circuito: 'Dispositivo fora de circuito de alarme ou de emergência: crie o circuito com a seleção.',
 };
 
 export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -93,6 +100,13 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_det_espacamento: 'Detector {mm} mm from the nearest neighbor, spacing above {limite} mm.',
   m96_det_longe: 'Detector {mm} mm from the wall, above the maximum distance of {limite} mm.',
   m96_ambiente_sem_det: 'Room without a detector while others have one: {ambientes}. The program does not place detectors.',
+  m97_sem_central: 'There is a detector or call point and no alarm control panel in the project.',
+  m97_sem_saida: 'Mark the exit on the Escape route to check the call point distance to it.',
+  m97_acionador_longe: 'Call point {mm} mm on foot from the exit, above the limit of {limite} mm.',
+  m97_acionador_sem_caminho: 'Call point with no walking path to the marked exit (limit of {limite} mm).',
+  m97_bloco_afastado: 'Emergency units {mm} mm apart, above the limit of {limite} mm.',
+  m97_ambiente_sem_bloco: 'The escape route crosses a room without an emergency unit: {ambientes}.',
+  m97_sem_circuito: 'Device outside an alarm or emergency circuit: create the circuit from the selection.',
 };
 
 export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = { ...EN_MEP029_INCENDIO };

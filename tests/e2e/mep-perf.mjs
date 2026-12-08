@@ -119,12 +119,22 @@ function tabelaDoPerfil(profile) {
     const visto = new Set();
     for (let k = id; k !== undefined; k = pai.get(k)) { const kk = chave(nos.get(k)); if (visto.has(kk)) continue; visto.add(kk); inclusivo.set(kk, (inclusivo.get(kk) ?? 0) + d); }
   });
+  // PERFIL_FUNC=nome: as cadeias de chamadores (até 12 quadros acima) das amostras que passam pela função, por custo.
+  const cadeias = new Map();
+  if (process.env.PERFIL_FUNC) {
+    profile.samples.forEach((id, i) => {
+      const d = (dt[i] ?? 0) / 1000; const pilha = [];
+      for (let k = id; k !== undefined; k = pai.get(k)) pilha.push(nos.get(k).callFrame.functionName || '(anônima)');
+      const ix = pilha.findIndex((f) => f === process.env.PERFIL_FUNC); if (ix < 0) return;
+      const c = pilha.slice(ix + 1, ix + 13).join(' < '); cadeias.set(c, (cadeias.get(c) ?? 0) + d);
+    });
+  }
   const topo = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([f, ms]) => ({ ms: round(ms), f }));
   const total = [...proprio.values()].reduce((a, b) => a + b, 0);
   const doApp = (m) => new Map([...m.entries()].filter(([f]) => /\/(src|packages)\/|\/(model|engine|geom|render|tools|io)\/src\//.test(f) && !/react/.test(f)));
   const semOciosa = (m) => new Map([...m.entries()].filter(([f]) => !/^\(idle\)|^\(root\)|^\(program\)/.test(f)));
   const propriosTopo = topo(semOciosa(proprio), 14).map((x) => ({ ...x, chamadores: [...(chamadores.get(x.f) ?? new Map()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, ms]) => `${round(ms)} ms: ${c}`) }));
-  return { totalMs: round(total), proprio: propriosTopo, inclusivo: topo(doApp(inclusivo), 40) };
+  return { totalMs: round(total), ...(cadeias.size ? { cadeiasDe: [...cadeias.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, ms]) => `${round(ms)} ms: ${c}`) } : {}), proprio: propriosTopo, inclusivo: topo(doApp(inclusivo), 40) };
 }
 
 // ---------- 1. colocar tubo (2º clique) ----------

@@ -162,12 +162,12 @@ describe('tubulação de incêndio: fórmulas e ligações por tipo', () => {
     const env65 = ambiente(FAMILIA_TUBO_INCENDIO, 'dn65');
     expect(numero('De', env65)).toBe(65);
     expect(numero('e', env65)).toBe(5.2);
-    expect(numero('Lf', env65)).toBe(27);
+    expect(numero('Lf', ambiente(porId('fam_inc_joelho90'), 'dn65'))).toBe(27);
     for (const l of FAMILIA_TUBO_INCENDIO.ligacoes ?? []) expect(numero(l.diametro ?? '0', env65)).toBe(65);
     const env25 = ambiente(FAMILIA_TUBO_INCENDIO, 'dn25');
     expect(numero('De', env25)).toBe(25);
     expect(numero('e', env25)).toBe(3.4);
-    expect(numero('Lf', env25)).toBe(17);
+    expect(numero('Lf', ambiente(porId('fam_inc_joelho90'), 'dn25'))).toBe(17);
     expect(numero('De - 2 * e', env25)).toBeCloseTo(18.2, 9);
   });
 

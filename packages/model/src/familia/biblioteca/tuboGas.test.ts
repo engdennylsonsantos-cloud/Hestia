@@ -6,6 +6,7 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import { validarFamilia } from '../validar.ts';
 import { BIBLIOTECA_MEP } from './index.ts';
 import { FAMILIA_TUBO_GAS, TUBULACAO_GAS } from './tuboGas.ts';
+import { FAMILIA_GAS_JOELHO90 } from './tuboGasCurvas.ts';
 import { FAMILIA_GAS_PONTO } from './tuboGasRegistro.ts';
 import { FAMILIA_TUBO_GAS_PADRAO } from './tuboGasApoio.ts';
 
@@ -163,12 +164,12 @@ describe('tubulação de gás: fórmulas e ligações por tipo', () => {
     const env20 = ambiente(FAMILIA_TUBO_GAS, 'dn20');
     expect(numero('De', env20)).toBe(20);
     expect(numero('e', env20)).toBe(2.25);
-    expect(numero('Lf', env20)).toBe(22);
+    expect(numero('Lf', ambiente(FAMILIA_GAS_JOELHO90, 'dn20'))).toBe(22);
     for (const l of FAMILIA_TUBO_GAS.ligacoes ?? []) expect(numero(l.diametro ?? '0', env20)).toBe(20);
     const env16 = ambiente(FAMILIA_TUBO_GAS, 'dn16');
     expect(numero('De', env16)).toBe(16);
     expect(numero('e', env16)).toBe(2.0);
-    expect(numero('Lf', env16)).toBe(20);
+    expect(numero('Lf', ambiente(FAMILIA_GAS_JOELHO90, 'dn16'))).toBe(20);
     expect(numero('De - 2 * e', env16)).toBeCloseTo(12.0, 9);
   });
 

@@ -137,9 +137,10 @@ const POR_CHAVE = new Map(NOTAS_PADRAO.map((n) => [n.chave, n] as const));
  * Chave desconhecida devolve `NaN` (não lança): o chamador decide como avisar.
  */
 export function notaDe(p: Pick<Project, 'notasProjeto'>, chave: string): number {
+  const padrao = POR_CHAVE.get(chave);
+  if (padrao === undefined) return NaN;
   const editada = p.notasProjeto?.[chave]?.valor;
-  if (typeof editada === 'number' && Number.isFinite(editada)) return editada;
-  return POR_CHAVE.get(chave)?.valor ?? NaN;
+  return typeof editada === 'number' && Number.isFinite(editada) ? editada : padrao.valor;
 }
 
 /** Selo de conferência da nota editada: `undefined` quando não há nota ou ninguém a conferiu. */

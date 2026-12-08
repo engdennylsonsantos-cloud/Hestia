@@ -61,10 +61,6 @@ function materialDaFerragem(t: Pick<OpeningType, 'hardwareMaterialId'>, materiai
   if ((frameId === 'mat_aluminio_branco' || frameId === 'mat_pvc_branco') && materiais['mat_aluminio_branco']) return 'mat_aluminio_branco';
   if (frameId === 'mat_aluminio_bronze' && materiais['mat_aluminio_bronze']) return 'mat_aluminio_bronze';
   if (frameId === 'mat_aluminio_anodizado' && materiais['mat_aluminio_anodizado']) return 'mat_aluminio_anodizado';
-  if (frameId === 'mat_aluminio') {
-    if (materiais['mat_aluminio_anodizado']) return 'mat_aluminio_anodizado';
-    if (materiais['mat_inox']) return 'mat_inox';
-  }
   if (materiais['mat_aco']) return 'mat_aco';
   if (materiais['mat_perfil']) return 'mat_perfil';
   return frameId;

@@ -90,6 +90,14 @@
       "doubleSided": true
     },
     {
+      "id": "mat_acm_fachada",
+      "name": "ACM Metálico de Fachada",
+      "color": "#c5cad0",
+      "gloss": 0.75,
+      "opacity": 1,
+      "metalness": 0.92
+    },
+    {
       "id": "mat_aco",
       "name": "Aço",
       "color": "#7b8189",
@@ -104,6 +112,53 @@
       "gloss": 0.525,
       "opacity": 1,
       "metalness": 1
+    },
+    {
+      "id": "mat_aluminio_anodizado",
+      "name": "Alumínio Anodizado",
+      "color": "#b8bec4",
+      "gloss": 0.72,
+      "opacity": 1,
+      "metalness": 0.94,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-8180690bdd6f3103"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.6,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
+      "id": "mat_aluminio_branco",
+      "name": "Alumínio Branco",
+      "color": "#edeff2",
+      "gloss": 0.6799999999999999,
+      "opacity": 1,
+      "metalness": 0.92
+    },
+    {
+      "id": "mat_aluminio_bronze",
+      "name": "Alumínio Bronze",
+      "color": "#6e5642",
+      "gloss": 0.7,
+      "opacity": 1,
+      "metalness": 0.94
+    },
+    {
+      "id": "mat_aluminio_preto",
+      "name": "Alumínio Preto",
+      "color": "#282c32",
+      "gloss": 0.6599999999999999,
+      "opacity": 1,
+      "metalness": 0.94
     },
     {
       "id": "mat_areia",
@@ -368,7 +423,7 @@
       "id": "mat_granito_sao_gabriel",
       "name": "Granito Cinza",
       "color": "#b4b1ac",
-      "gloss": 0.75,
+      "gloss": 0.5800000000000001,
       "opacity": 1,
       "textures": [
         {
@@ -387,10 +442,47 @@
       }
     },
     {
+      "id": "mat_inox",
+      "name": "Aço Inox",
+      "color": "#cdd2d6",
+      "gloss": 0.76,
+      "opacity": 1,
+      "metalness": 0.96,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-8180690bdd6f3103"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.6,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
       "id": "mat_la",
       "name": "Lã mineral",
       "color": "#e5d27a",
       "gloss": 0.075,
+      "opacity": 1
+    },
+    {
+      "id": "mat_laca_branca",
+      "name": "Laca Branca",
+      "color": "#f0f1f3",
+      "gloss": 0.78,
+      "opacity": 1
+    },
+    {
+      "id": "mat_laca_preta",
+      "name": "Laca Preta",
+      "color": "#282b30",
+      "gloss": 0.78,
       "opacity": 1
     },
     {
@@ -399,6 +491,28 @@
       "color": "#a9794a",
       "gloss": 0.075,
       "opacity": 1
+    },
+    {
+      "id": "mat_madeira_fachada",
+      "name": "Madeira de Fachada",
+      "color": "#9c6e46",
+      "gloss": 0.38,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-6691ca3e834bfa91"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.4,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_madeira_topo",
@@ -428,6 +542,13 @@
         ],
         "repeat": true
       }
+    },
+    {
+      "id": "mat_mdf_branco",
+      "name": "MDF Branco",
+      "color": "#eceae4",
+      "gloss": 0.52,
+      "opacity": 1
     },
     {
       "id": "mat_metal_escovado",
@@ -484,6 +605,28 @@
       "color": "#8a847a",
       "gloss": 0.075,
       "opacity": 1
+    },
+    {
+      "id": "mat_pedra_fachada",
+      "name": "Pedra Natural de Fachada",
+      "color": "#7a756c",
+      "gloss": 0.14,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-1867e2b5c14665b8"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.5,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_perfil",
@@ -582,9 +725,31 @@
       }
     },
     {
+      "id": "mat_porcelanato_fachada",
+      "name": "Porcelanato de Fachada",
+      "color": "#e0dbd2",
+      "gloss": 0.78,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-804489d595bb9ab5"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
       "id": "mat_preto_fosco",
       "name": "Tinta Preto Fosco",
-      "color": "#222426",
+      "color": "#26292e",
       "gloss": 0.07999999999999996,
       "opacity": 1
     },
@@ -593,6 +758,42 @@
       "name": "PVC",
       "color": "#e8e6df",
       "gloss": 0.3,
+      "opacity": 1
+    },
+    {
+      "id": "mat_pvc_amadeirado",
+      "name": "PVC Amadeirado",
+      "color": "#b88b58",
+      "gloss": 0.52,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-5c81c0e3a34c60cd"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.8,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
+      "id": "mat_pvc_branco",
+      "name": "PVC Branco",
+      "color": "#ebeae4",
+      "gloss": 0.55,
+      "opacity": 1
+    },
+    {
+      "id": "mat_quartzo_branco",
+      "name": "Quartzo Branco",
+      "color": "#e6e4de",
+      "gloss": 0.86,
       "opacity": 1
     },
     {
@@ -794,6 +995,13 @@
       "colorSpace": "srgb"
     },
     {
+      "id": "proc-1867e2b5c14665b8",
+      "mime": "image/png",
+      "hash": "proc:basica:Rock020@1",
+      "uri": "proc-1867e2b5c14665b8.png",
+      "colorSpace": "srgb"
+    },
+    {
       "id": "proc-31ef96e9559d93f4",
       "mime": "image/png",
       "hash": "proc:basica:Wood051@1",
@@ -812,6 +1020,13 @@
       "mime": "image/png",
       "hash": "proc:basica:Wood022@1",
       "uri": "proc-5c81c0e3a34c60cd.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-6691ca3e834bfa91",
+      "mime": "image/png",
+      "hash": "proc:basica:WoodSiding008@1",
+      "uri": "proc-6691ca3e834bfa91.png",
       "colorSpace": "srgb"
     },
     {
@@ -1181,7 +1396,11 @@
     },
     {
       "id": "d1",
-      "materialIds": null,
+      "materialIds": [
+        "mat_madeira",
+        "mat_vidro",
+        "mat_granito_sao_gabriel"
+      ],
       "groups": [
         {
           "start": 0,
@@ -1192,9 +1411,14 @@
           "start": 216,
           "count": 1164,
           "materialId": "mat_aco"
+        },
+        {
+          "start": 1380,
+          "count": 36,
+          "materialId": "mat_granito_sao_gabriel"
         }
       ],
-      "meshHash": "blake3:9362d471a534b2b414029f927b97344f329a5261f8bc6ccce989a38b4ea2b919"
+      "meshHash": "blake3:2bf5b9b9aff338a7fbafa144ba27c339ffd812a22418ed19b9877edf30d0fb77"
     },
     {
       "id": "f",
@@ -1224,7 +1448,10 @@
     },
     {
       "id": "j1",
-      "materialIds": null,
+      "materialIds": [
+        "mat_aluminio",
+        "mat_vidro"
+      ],
       "groups": [
         {
           "start": 0,
@@ -1240,9 +1467,14 @@
           "start": 504,
           "count": 72,
           "materialId": "mat_vidro"
+        },
+        {
+          "start": 576,
+          "count": 36,
+          "materialId": "mat_granito_sao_gabriel"
         }
       ],
-      "meshHash": "blake3:8ec0ee44b068fbc85af0e5c19f509cd1587792f28ad5b2d4d2daf2f267456937"
+      "meshHash": "blake3:b5f1f8bbdb30d6337d589d123c084002f38db39a7aaedf477b617721c86a24a9"
     },
     {
       "id": "sofa1",

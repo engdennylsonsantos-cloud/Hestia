@@ -140,19 +140,19 @@ function pecasDaMalha(m: THREE.Mesh): THREE.Mesh[] {
 const lotesParede = (p: Project): number => buildLevelSolids(niveis(p)[0]!).batches.length;
 
 describe('ModelScene: padrão da vista 3D (mesmo resultado de antes)', () => {
-  it('a fixture padrão tem 11 malhas, 1 linha e os materiais do modelo único', () => {
-    // Uma malha por material e categoria do nível (e por material das esquadrias); uma linha só para as arestas do nível.
+  it('a fixture padrão tem 13 malhas, 1 linha e os materiais do modelo único', () => {
+    // Uma malha por material e categoria do nível (e por material das esquadrias, +2 pedras granito); uma linha só para as arestas do nível.
     const ms = cena(casa());
-    expect(malhas(ms)).toHaveLength(11);
+    expect(malhas(ms)).toHaveLength(13);
     expect(linhas(ms)).toHaveLength(1);
     const materiais = new Set<THREE.Material>();
     modelo(ms).traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (m) materiais.add(m);
     });
-    expect(materiais.size).toBe(12);
+    expect(materiais.size).toBe(14);
     const tipos = [...materiais].map((m) => m.type);
-    expect(tipos.filter((t) => t === 'MeshStandardMaterial')).toHaveLength(11);
+    expect(tipos.filter((t) => t === 'MeshStandardMaterial')).toHaveLength(13);
     expect(tipos.filter((t) => t === 'LineBasicMaterial')).toHaveLength(1);
   });
 
@@ -177,7 +177,7 @@ describe('estilos visuais', () => {
   it('sombreado: MeshLambertMaterial nas faces e sem sombras', () => {
     const ms = cena(comVista(casa(), { style: 'shaded' }));
     const faces = malhas(ms);
-    expect(faces.length).toBe(11);
+    expect(faces.length).toBe(13);
     expect(faces.every((m) => m.material instanceof THREE.MeshLambertMaterial)).toBe(true);
     expect(faces.every((m) => !m.castShadow && !m.receiveShadow)).toBe(true);
     expect(luz(ms).castShadow).toBe(false);
@@ -195,7 +195,7 @@ describe('estilos visuais', () => {
   it('linhas ocultas: faces do papel (branco), com polygonOffset, e arestas sempre, mesmo com edges desligado', () => {
     const ms = cena(comVista(casa(), { style: 'hiddenLine', edges: false }));
     const faces = malhas(ms);
-    expect(faces).toHaveLength(11);
+    expect(faces).toHaveLength(13);
     for (const m of faces) {
       const mat = m.material as THREE.MeshBasicMaterial;
       expect(mat).toBeInstanceOf(THREE.MeshBasicMaterial);
@@ -264,17 +264,17 @@ describe('caminho instanciado: todas as categorias em lotes globais', () => {
 });
 
 describe('exibição por categoria (substituições)', () => {
-  it('ocultar porta tira as 15 peças da porta (batente em L, folha, ferragens e dobradiças); janela tira 16; a linha não muda', () => {
+  it('ocultar porta tira as 16 peças da porta (batente em L, folha, soleira, ferragens e dobradiças); janela tira 17; a linha não muda', () => {
     const p = casa();
     const base = cena(p);
     const semPorta = cena(comVista(p, { overrides: { ...defaultsOverrides(), door: { visible: false, transparency: 0, halftone: false } } }));
     const semJanela = cena(comVista(p, { overrides: { ...defaultsOverrides(), window: { visible: false, transparency: 0, halftone: false } } }));
-    expect(pecasDe(base, 'door')).toHaveLength(15);
-    expect(pecasDe(base, 'window')).toHaveLength(16);
+    expect(pecasDe(base, 'door')).toHaveLength(16);
+    expect(pecasDe(base, 'window')).toHaveLength(17);
     expect(pecasDe(semPorta, 'door')).toHaveLength(0);
-    expect(pecasDe(semPorta, 'window')).toHaveLength(16);
+    expect(pecasDe(semPorta, 'window')).toHaveLength(17);
     expect(pecasDe(semJanela, 'window')).toHaveLength(0);
-    expect(pecasDe(semJanela, 'door')).toHaveLength(15);
+    expect(pecasDe(semJanela, 'door')).toHaveLength(16);
     expect(linhas(semPorta)).toHaveLength(linhas(base).length);
   });
 
@@ -432,8 +432,8 @@ describe('esquadrias no 3D: folhas e espessuras do tipo', () => {
   it('porta de 1 folha: batente em L de 5 cm por lado (peça única), folha de 4 cm de espessura', () => {
     const ms = cena(casa());
     const portas = pecas(ms, 'door');
-    // 2 ombreiras + cabeça + folha + 8 de ferragem (maçaneta: roseta, pescoço e braço nas duas faces, e fechadura) + 3 dobradiças (E2b).
-    expect(portas).toHaveLength(15);
+    // 2 ombreiras + cabeça + folha + soleira granito + 8 de ferragem (maçaneta: roseta, pescoço e braço nas duas faces, e fechadura) + 3 dobradiças (E2b).
+    expect(portas).toHaveLength(16);
     const [f] = folhas(ms);
     expect(f).toBeDefined();
     expect(folhas(ms)).toHaveLength(1);
@@ -448,8 +448,8 @@ describe('esquadrias no 3D: folhas e espessuras do tipo', () => {
   it('porta dupla: duas folhas de lh − 0,002, centros em ±lh/2, dobradiças nas ombreiras', () => {
     const p = comTipo(casa(), DEFAULT_OPENING_TYPES.find((t) => t.id === 'ot_p160')!);
     const ms = cena(p);
-    // 2 ombreiras + cabeça + 2 folhas + 16 de ferragem (2 × maçaneta e fechadura, 8 cada) + 6 dobradiças (3 por folha).
-    expect(pecas(ms, 'door')).toHaveLength(27);
+    // 2 ombreiras + cabeça + 2 folhas + soleira granito + 16 de ferragem (2 × maçaneta e fechadura, 8 cada) + 6 dobradiças (3 por folha).
+    expect(pecas(ms, 'door')).toHaveLength(28);
     const dupla = folhas(ms);
     expect(dupla).toHaveLength(2);
     const lh = 1.6 / 2 - 0.05 + 0.015 - 0.004;
@@ -462,8 +462,8 @@ describe('esquadrias no 3D: folhas e espessuras do tipo', () => {
   it('janela de correr de 2 folhas: caixilho, duas folhas com moldura e vidro, trilhos', () => {
     const ms = cena(casa());
     const janelas = pecas(ms, 'window');
-    // 4 do caixilho + 2 folhas × 4 molduras + 2 vidros + 2 trilhos.
-    expect(janelas).toHaveLength(16);
+    // 4 do caixilho + 2 folhas × 4 molduras + 2 vidros + 2 trilhos + peitoril granito.
+    expect(janelas).toHaveLength(17);
     const vidros = janelas.filter((m) => Math.abs(medida(m).y - 0.012) < 1e-6);
     expect(vidros).toHaveLength(2);
     // As folhas ficam em trilhos distintos, defasadas na profundidade.
@@ -506,8 +506,8 @@ describe('esquadrias no 3D: folhas e espessuras do tipo', () => {
   it('porta de correr: dois painéis de (2·(hw − J) + 0,06)/2, um em cada face da parede (defasados na profundidade)', () => {
     const p = comTipo(casa(), DEFAULT_OPENING_TYPES.find((t) => t.id === 'ot_pc160')!);
     const ms = cena(p);
-    // 3 peças do caixilho (2 ombreiras + verga), 2 trilhos e 2 painéis.
-    expect(pecas(ms, 'door')).toHaveLength(7);
+    // 3 peças do caixilho (2 ombreiras + verga), 2 trilhos, 2 painéis e soleira granito.
+    expect(pecas(ms, 'door')).toHaveLength(8);
     const paineis = folhas(ms);
     expect(paineis).toHaveLength(2);
     const innerHalf = 1.6 / 2 - 0.05;
@@ -528,8 +528,8 @@ describe('esquadrias no 3D: folhas e espessuras do tipo', () => {
     const p = casa();
     const tres = comTipo(p, DEFAULT_OPENING_TYPES.find((t) => t.id === 'ot_j240')!, 'j1');
     const janelas = pecas(cena(tres), 'window');
-    // 4 do caixilho + 3 folhas × 4 molduras + 3 vidros + 2 trilhos.
-    expect(janelas).toHaveLength(21);
+    // 4 do caixilho + 3 folhas × 4 molduras + 3 vidros + 2 trilhos + peitoril granito.
+    expect(janelas).toHaveLength(22);
     const vidros = janelas.filter((m) => Math.abs(medida(m).y - 0.012) < 1e-6);
     expect(vidros).toHaveLength(3);
     const ys = vidros.map((m) => centroDa(m).y).sort((a, b) => a - b);
@@ -553,8 +553,8 @@ describe('esquadrias no 3D: folhas e espessuras do tipo', () => {
   it('porta pivotante: uma folha no vão interno mais o rebaixo, apoiada no batedor', () => {
     const p = comTipo(casa(), DEFAULT_OPENING_TYPES.find((t) => t.id === 'ot_pp80')!);
     const ms = cena(p);
-    // 2 ombreiras + cabeça + folha (sem dobradiça de batente: o pivô fica no eixo).
-    expect(pecas(ms, 'door')).toHaveLength(4);
+    // 2 ombreiras + cabeça + folha + soleira granito (sem dobradiça de batente: o pivô fica no eixo).
+    expect(pecas(ms, 'door')).toHaveLength(5);
     const [f] = folhas(ms);
     expect(f).toBeDefined();
     // Folha quase do tamanho do vão: metade = eixo (W/4) + braço sem varrer a ombreira, √((face − eixo − 0,5 mm)² − L²).

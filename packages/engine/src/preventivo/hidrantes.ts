@@ -78,7 +78,7 @@ export function coberturaDeHidrantes(p: Project, nivelId: Id, opcoes?: OpcoesCam
 }
 
 /** A instância tem a ligação `entrada` na família e ela está sem conexão? */
-function entradaAberta(p: Project, c: Component): boolean {
+export function entradaAberta(p: Project, c: Component): boolean {
   const f = p.componentFamilies?.[c.familyId];
   const temEntrada = (f?.ligacoes ?? []).some((l) => l.id === 'entrada');
   return temEntrada && c.ligacoes?.entrada === undefined;

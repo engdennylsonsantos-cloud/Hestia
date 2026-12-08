@@ -23,6 +23,9 @@ export function painelIncendio(): RibbonPanel {
     split(act('incHidranteAbrigo', 'large', t('Hidrante', 'Hydrant')), [act('incHidranteAbrigo', 'small'), act('incHidranteMangotinho', 'small'), act('incHidranteRecalque', 'small')]),
     act('incMostrarAlcance', 'large'),
     act('incConferirHidrantes', 'large'),
+    // M96: a grade só coloca chuveiros (hidráulica); detector é ponto elétrico, o programa só confere
+    tool('gradeAmbiente', 'large', { label: t('Grade no ambiente', 'Room grid'), icon: 'mepEquipamento' }),
+    act('incConferirChuveiros', 'large'),
     // M98: o usuário desenha a rota e o programa mede; a sugestão automática vale só para placas de sinalização
     tool('rotaFuga', 'large', { label: t('Rota de fuga', 'Escape route'), icon: 'mepEquipamento' }),
     act('incSugerirPlacas', 'large'),

@@ -37,6 +37,14 @@ export const PT_MEP029_INCENDIO = {
   m95_registro: 'Registro a {mm} mm, fora da altura da nota ({limite} mm, tolerância de 100 mm).',
   m95_fora_escopo: 'Dimensionamento hidráulico fora do escopo: vazão, pressão e diâmetro não são calculados.',
   m95_alcance_ligado: 'Alcance ligado: azul chega a pé, vermelho não chega (sem atravessar parede).',
+  m96_spk_espacamento: 'Chuveiro a {mm} mm do vizinho mais próximo, espaçamento acima de {limite} mm.',
+  m96_spk_longe: 'Chuveiro a {mm} mm da parede, acima do afastamento máximo de {limite} mm.',
+  m96_spk_perto: 'Chuveiro a {mm} mm da parede, abaixo do afastamento mínimo de {limite} mm.',
+  m96_spk_sem_rede: 'Chuveiro sem ligação à rede de incêndio (entrada aberta).',
+  m96_ambiente_sem_spk: 'Ambiente sem chuveiro enquanto outros têm: {ambientes}.',
+  m96_det_espacamento: 'Detector a {mm} mm do vizinho mais próximo, espaçamento acima de {limite} mm.',
+  m96_det_longe: 'Detector a {mm} mm da parede, acima do afastamento máximo de {limite} mm.',
+  m96_ambiente_sem_det: 'Ambiente sem detector enquanto outros têm: {ambientes}. O programa não coloca detectores.',
 };
 
 export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -77,6 +85,14 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m95_registro: 'Valve at {mm} mm, off the note height ({limite} mm, tolerance of 100 mm).',
   m95_fora_escopo: 'Hydraulic sizing is out of scope: flow, pressure and diameter are not calculated.',
   m95_alcance_ligado: 'Reach on: blue is reached on foot, red is not (without crossing walls).',
+  m96_spk_espacamento: 'Sprinkler {mm} mm from the nearest neighbor, spacing above {limite} mm.',
+  m96_spk_longe: 'Sprinkler {mm} mm from the wall, above the maximum distance of {limite} mm.',
+  m96_spk_perto: 'Sprinkler {mm} mm from the wall, below the minimum distance of {limite} mm.',
+  m96_spk_sem_rede: 'Sprinkler not connected to the fire network (open inlet).',
+  m96_ambiente_sem_spk: 'Room without a sprinkler while others have one: {ambientes}.',
+  m96_det_espacamento: 'Detector {mm} mm from the nearest neighbor, spacing above {limite} mm.',
+  m96_det_longe: 'Detector {mm} mm from the wall, above the maximum distance of {limite} mm.',
+  m96_ambiente_sem_det: 'Room without a detector while others have one: {ambientes}. The program does not place detectors.',
 };
 
 export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = { ...EN_MEP029_INCENDIO };

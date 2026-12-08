@@ -83,6 +83,23 @@ export function casaDeTresComodos(opcoes: OpcoesCasa = {}): ProjectStore {
   return s;
 }
 
+/**
+ * Uma sala retangular isolada de `largura` × `altura` m (canto em 0,0; paredes pela face interna) com 1 ambiente `sala`. As famílias
+ * de teste vão em `familias`. Usada pela grade de chuveiros e pelas conferências de detector.
+ */
+export function salaIsolada(largura: number, altura: number, familias: Familia[] = []): ProjectStore {
+  const base = createEmptyProject('t');
+  base.componentFamilies = { ...(base.componentFamilies ?? {}), ...Object.fromEntries(familias.map((f) => [f.id, f])) };
+  const s = new ProjectStore(base);
+  const anel = anelRetangularDeTeste(0, 0, largura, altura);
+  anel.forEach((a, i) => {
+    const b = anel[(i + 1) % anel.length]!;
+    s.exec({ type: 'addWall', wall: makeWall({ id: `s_${i}`, typeId: 'wt_alv14', levelId: 'lv_0', a, b, locationLine: 'finishInterior' }) });
+  });
+  s.exec({ type: 'addRoom', room: makeRoom({ id: 'sala', levelId: 'lv_0', name: 'Sala', number: '1', point: { x: largura / 2, y: altura / 2 } }) });
+  return s;
+}
+
 /** Componente de teste no nível 0 (x e y em metros). */
 export const componenteDeTeste = (id: string, familyId: string, x: number, y: number, values?: Component['values']): Omit<Component, 'order'> => ({
   id, kind: 'component', familyId, typeId: null, levelId: 'lv_0', x, y, z: 0, rotation: 0, mirrored: false, mark: '', ...(values ? { values } : {}),

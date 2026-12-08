@@ -85,9 +85,16 @@ export const incendioActions = {
     hint: t('Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.', 'Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.'),
     run: () => { conferirPreventivo('hidrantes'); },
   },
+  // M96: a grade de chuveiros é a ferramenta; aqui só a conferência de chuveiros e detectores (detector nunca é colocado pelo programa)
+  incConferirChuveiros: {
+    label: t('Conferir chuveiros e detectores', 'Check sprinklers and detectors'),
+    icon: 'check',
+    hint: t('Lista espaçamento, afastamento da parede, chuveiro sem rede e ambiente sem chuveiro ou sem detector. Detectores são só conferidos: o programa não os coloca.', 'Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.'),
+    run: () => { conferirPreventivo('sprinklers'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
-  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes',
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros',
   ActionDef
 >;

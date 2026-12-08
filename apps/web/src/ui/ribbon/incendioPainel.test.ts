@@ -22,6 +22,11 @@ describe('painel Incêndio', () => {
     for (const id of ['incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes']) expect(todos).toContain(id);
   });
 
+  it('M96: Grade no ambiente (ferramenta) e Conferir chuveiros e detectores', () => {
+    expect(painelIncendio().items.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []))).toContain('gradeAmbiente');
+    expect(todos).toContain('incConferirChuveiros');
+  });
+
   it('M98: Rota de fuga (ferramenta), Sugerir placas e Conferir rotas', () => {
     const itens = painelIncendio().items;
     const ferramentas = itens.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []));

@@ -2086,5 +2086,29 @@
     "fr": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
     "it": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
     "pl": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope."
+  },
+  {
+    "pt": "Grade no ambiente",
+    "es": "Room grid",
+    "de": "Room grid",
+    "fr": "Room grid",
+    "it": "Room grid",
+    "pl": "Room grid"
+  },
+  {
+    "pt": "Conferir chuveiros e detectores",
+    "es": "Check sprinklers and detectors",
+    "de": "Check sprinklers and detectors",
+    "fr": "Check sprinklers and detectors",
+    "it": "Check sprinklers and detectors",
+    "pl": "Check sprinklers and detectors"
+  },
+  {
+    "pt": "Lista espaçamento, afastamento da parede, chuveiro sem rede e ambiente sem chuveiro ou sem detector. Detectores são só conferidos: o programa não os coloca.",
+    "es": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
+    "de": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
+    "fr": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
+    "it": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
+    "pl": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them."
   }
 ]

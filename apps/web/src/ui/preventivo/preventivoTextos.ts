@@ -35,6 +35,22 @@ export function textoDoAvisoPreventivo(a: AvisoPreventivo, t: Tradutor, lang: La
       return t('m95_reserva', { litros: numero(a.valor, lang), nota: numero(a.limite, lang) });
     case 'registro_acima_do_limite':
       return t('m95_registro', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'sprinkler_espacamento_acima':
+      return t('m96_spk_espacamento', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'sprinkler_longe_da_parede':
+      return t('m96_spk_longe', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'sprinkler_perto_da_parede':
+      return t('m96_spk_perto', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'sprinkler_sem_rede':
+      return t('m96_spk_sem_rede');
+    case 'ambiente_sem_sprinkler':
+      return t('m96_ambiente_sem_spk', { ambientes: nomesDeAmbientes(p, a.ambientes) });
+    case 'detector_espacamento_acima':
+      return t('m96_det_espacamento', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'detector_longe_da_parede':
+      return t('m96_det_longe', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'ambiente_sem_detector':
+      return t('m96_ambiente_sem_det', { ambientes: nomesDeAmbientes(p, a.ambientes) });
     case 'rota_acima_da_distancia':
       return t('m98_rota_longa', { metros: numero((a.valor ?? 0) / 1000, lang), limite: numero((a.limite ?? 0) / 1000, lang) });
     case 'saida_estreita':

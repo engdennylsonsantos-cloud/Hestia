@@ -60,8 +60,8 @@ describe('faixa guiada por dados', () => {
     // `terrainEdit` entra pelo botão "Editar terreno" (ação `editTerreno`: grava `terrenoEdicao` e depois liga a ferramenta; ver ribbonTerreno.test.ts).
     // 0.2.5: a massa está escondida da faixa (`MASSA_NA_FAIXA` = false): a ferramenta `mass` fica sem botão de propósito.
     // 0.2.9 (ficha M01): Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga são placeholders do
-    // registro, sem botão na faixa até as fichas donas (M12, M15, M53, M56, M96 e M98); por isso ficam pendentes aqui.
-    const pendente = ['perimeter', 'paste', 'plugin', 'terrainEdit', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', ...(MASSA_NA_FAIXA ? [] : (['mass'] as const))] as const;
+    // registro, sem botão na faixa até as fichas donas (M12, M15, M53 e M56; a Grade no ambiente ganhou botão na M96 e a Rota de fuga na M98); por isso ficam pendentes aqui.
+    const pendente = ['perimeter', 'paste', 'plugin', 'terrainEdit', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', ...(MASSA_NA_FAIXA ? [] : (['mass'] as const))] as const;
     for (const id of Object.keys(TOOL_LABEL)) {
       if ((ctx as readonly string[]).includes(id) || (pendente as readonly string[]).includes(id)) continue;
       expect(naFaixa.has(id as never), id).toBe(true);

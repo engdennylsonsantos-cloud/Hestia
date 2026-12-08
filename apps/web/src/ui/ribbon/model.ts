@@ -41,6 +41,8 @@ export type ActionId =
   // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
   | 'incSugerirPlacas' | 'incConferirRotas'
   // 0.2.9, M95: hidrantes e mangotinhos
+  // 0.2.9, M96: conferir chuveiros e detectores (a grade é a ferramenta `gradeAmbiente`)
+  | 'incConferirChuveiros'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';

@@ -178,7 +178,7 @@ export interface ThresholdBuildOpts {
   pedra?: ContextoPedraAbertura;
 }
 
-/** Relevo sutil (2 mm) da soleira embutida acima do piso acabado: visualmente rente (degrau 0 na NBR 9050, abaixo da folga de 7 mm da folha), evita z-fighting e ambiguidade de picking com piso/laje coplanar em z = 0. */
+/** Relevo sutil (2 mm) da soleira embutida acima do piso acabado: visualmente rente (degrau 0 para acessibilidade, abaixo da folga de 7 mm da folha), evita z-fighting e ambiguidade de picking com piso/laje coplanar em z = 0. */
 const FLUSH_THRESHOLD_RELIEF = 0.002;
 /** Projeção mínima (2 mm) em cada face quando `depthMode === 'wall'` para evitar faces coplanares com paredes adjacentes/inferiores. */
 const WALL_THRESHOLD_PROUD = 0.002;

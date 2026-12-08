@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { beamTypeMap, columnTypeMap, footingTypeMap, openingFamilies, openingFamilyOf, type OpeningType } from '@hestia/model';
 import { DEFAULT_RAMP_OPTIONS } from '@hestia/tools';
 import { useProject } from '../../editor/controller.ts';
@@ -36,11 +36,14 @@ export function FamiliesTree(): ReactElement {
   const o = useUi((s) => s.options);
   const set = (patch: Partial<typeof o>): void => useUi.setState((st) => ({ options: { ...st.options, ...patch } }));
   const dialog = (d: DialogKind, id: string): void => useUi.setState({ dialog: d, dialogArg: id });
-  const doors = Object.values(p.openingTypes).filter((t) => t.kind === 'door');
-  const windows = Object.values(p.openingTypes).filter((t) => t.kind === 'window');
+  // Os grupos de esquadrias só mudam com os tipos de abertura (ou o idioma), não a cada edição do projeto: antes eram refeitos a cada tubo colocado.
+  const grupos = useMemo(() => {
+    const tipos = Object.values(p.openingTypes);
+    return { door: openingGroups('door', tipos.filter((t) => t.kind === 'door'), lang), window: openingGroups('window', tipos.filter((t) => t.kind === 'window'), lang) };
+  }, [p.openingTypes, lang]);
 
-  const openings = (kind: 'door' | 'window', types: OpeningType[], activeId: string, key: 'doorTypeId' | 'windowTypeId'): ReactElement[] =>
-    openingGroups(kind, types, lang).map((g) => (
+  const openings = (kind: 'door' | 'window', activeId: string, key: 'doorTypeId' | 'windowTypeId'): ReactElement[] =>
+    grupos[kind].map((g) => (
       <Node key={g.id} id={`fam:${kind}:${g.id}`} label={g.name} group>
         {g.types.map((tipo) => (
           <TypeRow key={tipo.id} kind={kind} typeId={tipo.id} name={tipo.name} icon={kind} active={activeId === tipo.id} onUse={() => set({ [key]: tipo.id })} onEdit={() => dialog('openingType', tipo.id)} />
@@ -71,7 +74,7 @@ export function FamiliesTree(): ReactElement {
           ))}
         </Node>
       </Category>
-      <Category id="window" name={t('cvn_br_cat_windows')}>{openings('window', windows, o.windowTypeId, 'windowTypeId')}</Category>
+      <Category id="window" name={t('cvn_br_cat_windows')}>{openings('window', o.windowTypeId, 'windowTypeId')}</Category>
       <Category id="slab" name={t('cvn_br_cat_slabs')}>
         <Node id="fam:slab" label={FAMILY.slab} group>
           {Object.values(p.slabTypes).map((tipo) => (
@@ -93,7 +96,7 @@ export function FamiliesTree(): ReactElement {
           ))}
         </Node>
       </Category>
-      <Category id="door" name={t('cvn_br_cat_doors')}>{openings('door', doors, o.doorTypeId, 'doorTypeId')}</Category>
+      <Category id="door" name={t('cvn_br_cat_doors')}>{openings('door', o.doorTypeId, 'doorTypeId')}</Category>
       <Category id="roof" name={t('cvn_br_cat_roofs')}>
         <Node id="fam:roof" label={FAMILY.roof} group>
           {Object.values(p.roofTypes).map((tipo) => (

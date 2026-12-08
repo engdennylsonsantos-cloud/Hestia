@@ -12,7 +12,7 @@ import { aplicarKitNoAmbiente, ambientePreferido, ambientesDoNivel, kitsDaPaleta
  * o ligador da M13 registrado e vem desligado.
  */
 export function PaletaKits({ aoAplicar }: { aoAplicar: () => void }): ReactElement {
-  const { t } = useT();
+  const { t: tr } = useT();
   const p = useProject();
   const levelId = useUi((s) => s.levelId);
   const selecao = useUi((s) => s.selection);
@@ -24,8 +24,8 @@ export function PaletaKits({ aoAplicar }: { aoAplicar: () => void }): ReactEleme
   const [ligar, setLigar] = useState(false);
   const kit = kits.find((k) => k.id === kitId);
   const ambienteId = escolhido !== null && ambientes.some((r) => r.id === escolhido) ? escolhido : ambientePreferido(p, levelId, selecao);
-  if (!kit) return <Aviso nivel="aviso">{t('m45_sem_kits')}</Aviso>;
-  if (ambienteId === null) return <Aviso nivel="aviso">{t('m45_sem_ambiente')}</Aviso>;
+  if (!kit) return <Aviso nivel="aviso">{tr('m45_sem_kits')}</Aviso>;
+  if (ambienteId === null) return <Aviso nivel="aviso">{tr('m45_sem_ambiente')}</Aviso>;
   const resumo = resumoDoKit(p, kit, ambienteId, { giros });
   const aplicar = (): void => {
     const r = aplicarKitNoAmbiente(editor.store, kit, ambienteId, { giros }, ligar);
@@ -34,19 +34,19 @@ export function PaletaKits({ aoAplicar }: { aoAplicar: () => void }): ReactEleme
   };
   return (
     <div data-aba="kits">
-      <Secao titulo={t('m45_kit')}>
-        <Lista value={kitId} ariaLabel={t('m45_kit')} opcoes={kits.map((k) => ({ valor: k.id, rotulo: k.nome }))} onChange={setKitId} />
+      <Secao titulo={tr('m45_kit')}>
+        <Lista value={kitId} ariaLabel={tr('m45_kit')} opcoes={kits.map((k) => ({ valor: k.id, rotulo: k.nome }))} onChange={setKitId} />
       </Secao>
-      <Secao titulo={t('m45_ambiente')}>
-        <Lista value={ambienteId} ariaLabel={t('m45_ambiente')} opcoes={ambientes.map((r) => ({ valor: r.id, rotulo: `${r.number} ${r.name}`.trim() }))} onChange={setAmbiente} />
+      <Secao titulo={tr('m45_ambiente')}>
+        <Lista value={ambienteId} ariaLabel={tr('m45_ambiente')} opcoes={ambientes.map((r) => ({ valor: r.id, rotulo: `${r.number} ${r.name}`.trim() }))} onChange={setAmbiente} />
       </Secao>
-      <Dica>{t('m45_resumo', { n: resumo.couberam, total: resumo.total })}</Dica>
+      <Dica>{tr('m45_resumo', { n: resumo.couberam, total: resumo.total })}</Dica>
       {resumo.avisos.map((a) => <Aviso key={`${a.codigo}-${a.indice ?? 'k'}`} nivel="aviso">{a.mensagem}</Aviso>)}
-      {temLigadorDeRede() ? <Alternar checked={ligar} onChange={setLigar}>{t('m45_ligar_rede')}</Alternar> : null}
-      <Dica>{t('m45_sem_eletrico')}</Dica>
+      {temLigadorDeRede() ? <Alternar checked={ligar} onChange={setLigar}>{tr('m45_ligar_rede')}</Alternar> : null}
+      <Dica>{tr('m45_sem_eletrico')}</Dica>
       <div className="apar-ultimo">
-        <Botao onClick={() => setGiros((g) => (g + 1) % 4)}>{t('m45_girar')}</Botao>
-        <Botao variante="primary" disabled={!resumo.ok} onClick={aplicar}>{t('m45_aplicar')}</Botao>
+        <Botao onClick={() => setGiros((g) => (g + 1) % 4)}>{tr('m45_girar')}</Botao>
+        <Botao variante="primary" disabled={!resumo.ok} onClick={aplicar}>{tr('m45_aplicar')}</Botao>
       </div>
     </div>
   );

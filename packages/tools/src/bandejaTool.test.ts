@@ -60,12 +60,15 @@ describe('M53: ferramenta Bandeja', () => {
     expect(calhas.length).toBeGreaterThanOrEqual(1);
   });
 
-  it.skipIf(!temTipo)('em L entra a curva 90° e um Ctrl+Z desfaz a linha inteira', () => {
+  it.skipIf(!temTipo)('em L entra a curva 90°; cada trecho é um passo de desfazer (como no Tubo): o primeiro Ctrl+Z tira a curva e o segundo trecho', () => {
     const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 3, 0);
     clickAt(t, 3, 3);
     expect(comps(ctx).some((c) => c.familyId === 'fam_eletrocalha_curva')).toBe(true);
+    ctx.store.undo();
+    expect(comps(ctx).some((c) => c.familyId === 'fam_eletrocalha_curva')).toBe(false);
+    expect(comps(ctx).filter((c) => c.familyId.startsWith('fam_eletrocalha')).length).toBeGreaterThanOrEqual(1);
     ctx.store.undo();
     expect(comps(ctx).filter((c) => c.familyId.startsWith('fam_eletrocalha'))).toHaveLength(0);
   });

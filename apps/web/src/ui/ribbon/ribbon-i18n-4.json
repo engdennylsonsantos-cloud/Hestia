@@ -2214,5 +2214,109 @@
     "fr": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
     "it": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
     "pl": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here."
+  },
+  {
+    "pt": "Família ainda não disponível na biblioteca.",
+    "es": "Familia aún no disponible en la biblioteca.",
+    "de": "Familie in der Bibliothek noch nicht verfügbar.",
+    "fr": "Famille pas encore disponible dans la bibliothèque.",
+    "it": "Famiglia non ancora disponibile nella libreria.",
+    "pl": "Rodzina nie jest jeszcze dostępna w bibliotece."
+  },
+  {
+    "pt": "Quadro de distribuição",
+    "es": "Cuadro de distribución",
+    "de": "Verteilerschrank",
+    "fr": "Tableau de distribution",
+    "it": "Quadro di distribuzione",
+    "pl": "Rozdzielnica"
+  },
+  {
+    "pt": "Clique na parede: o quadro entra na altura da nota de projeto e ganha o nome QD1, QD2... R gira e Esc cancela.",
+    "es": "Haz clic en la pared: el cuadro entra a la altura de la nota de proyecto y recibe el nombre QD1, QD2... R gira y Esc cancela.",
+    "de": "Auf die Wand klicken: Der Schrank wird in der Höhe der Projektnotiz gesetzt und heißt QD1, QD2... R dreht, Esc bricht ab.",
+    "fr": "Cliquez sur le mur : le tableau se place à la hauteur de la note de projet et s'appelle QD1, QD2... R pivote, Échap annule.",
+    "it": "Clicca sulla parete: il quadro viene posto all'altezza della nota di progetto e si chiama QD1, QD2... R ruota, Esc annulla.",
+    "pl": "Kliknij ścianę: rozdzielnica trafia na wysokość z notatki projektu i dostaje nazwę QD1, QD2... R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Conferir elétrica",
+    "es": "Revisar eléctrica",
+    "de": "Elektrik prüfen",
+    "fr": "Vérifier l'électrique",
+    "it": "Verifica impianto elettrico",
+    "pl": "Sprawdź elektrykę"
+  },
+  {
+    "pt": "Abre o painel Circuitos na aba Conferir: dispositivo sem caixa, circuito sem quadro, luminária sem comando e limites das notas. Só avisa.",
+    "es": "Abre el panel Circuitos en la pestaña Revisar: dispositivo sin caja, circuito sin cuadro, luminaria sin mando y límites de las notas. Solo avisa.",
+    "de": "Öffnet das Schaltkreis-Fenster im Reiter Prüfen: Gerät ohne Dose, Stromkreis ohne Verteiler, Leuchte ohne Schalter und Grenzwerte der Notizen. Nur Hinweise.",
+    "fr": "Ouvre le panneau Circuits dans l'onglet Vérifier : appareil sans boîte, circuit sans tableau, luminaire sans commande et limites des notes. Avertit seulement.",
+    "it": "Apre il pannello Circuiti nella scheda Verifica: dispositivo senza scatola, circuito senza quadro, apparecchio senza comando e limiti delle note. Solo avvisi.",
+    "pl": "Otwiera panel Obwody na karcie Sprawdź: urządzenie bez puszki, obwód bez rozdzielnicy, oprawa bez sterowania i limity z notatek. Tylko ostrzega."
+  },
+  {
+    "pt": "Estilos de linha",
+    "es": "Estilos de línea",
+    "de": "Linienstile",
+    "fr": "Styles de ligne",
+    "it": "Stili di linea",
+    "pl": "Style linii"
+  },
+  {
+    "pt": "Cria e edita estilos de linha: peso, cor, padrão de traço e rótulo de comprimento.",
+    "es": "Crea y edita estilos de línea: grosor, color, patrón de trazo y rótulo de longitud.",
+    "de": "Erstellt und bearbeitet Linienstile: Stärke, Farbe, Strichmuster und Längenbeschriftung.",
+    "fr": "Crée et modifie des styles de ligne : épaisseur, couleur, motif de tracé et étiquette de longueur.",
+    "it": "Crea e modifica stili di linea: spessore, colore, motivo del tratto ed etichetta di lunghezza.",
+    "pl": "Tworzy i edytuje style linii: grubość, kolor, wzór kreski i etykietę długości."
+  },
+  {
+    "pt": "Criador de componentes",
+    "es": "Creador de componentes",
+    "de": "Komponenten-Ersteller",
+    "fr": "Créateur de composants",
+    "it": "Creatore di componenti",
+    "pl": "Kreator komponentów"
+  },
+  {
+    "pt": "Crie e edite componentes e móveis paramétricos: caixaria, portas, gavetas, ferragens e acabamento (Meus modelos).",
+    "es": "Crea y edita componentes y muebles paramétricos: carpintería, puertas, cajones, herrajes y acabados (Mis modelos).",
+    "de": "Erstellen und bearbeiten Sie parametrische Komponenten und Möbel: Korpus, Türen, Schubladen, Beschläge und Oberflächen (Meine Modelle).",
+    "fr": "Créez et modifiez des composants et meubles paramétriques : caisson, portes, tiroirs, quincaillerie et finitions (Mes modèles).",
+    "it": "Crea e modifica componenti e mobili parametrici: struttura, ante, cassetti, ferramenta e finiture (I miei modelli).",
+    "pl": "Twórz i edytuj parametryczne komponenty i meble: korpusy, drzwi, szuflady, okucia i wykończenia (Moje modele)."
+  },
+  {
+    "pt": "Ponto elétrico",
+    "es": "Punto eléctrico",
+    "de": "Elektropunkt",
+    "fr": "Point électrique",
+    "it": "Punto elettrico",
+    "pl": "Punkt elektryczny"
+  },
+  {
+    "pt": "Comando de luz",
+    "es": "Mando de luz",
+    "de": "Lichtschaltung",
+    "fr": "Commande d'éclairage",
+    "it": "Comando luce",
+    "pl": "Sterowanie światłem"
+  },
+  {
+    "pt": "Definir norte",
+    "es": "Definir norte",
+    "de": "Norden festlegen",
+    "fr": "Définir le nord",
+    "it": "Definisci nord",
+    "pl": "Ustaw północ"
+  },
+  {
+    "pt": "Clique na parede: o ponto entra dentro de uma caixa. Ctrl cria caixa nova, Alt usa a altura de bancada, Shift empilha; R gira e Esc cancela.",
+    "es": "Haz clic en la pared: el punto entra dentro de una caja. Ctrl crea una caja nueva, Alt usa la altura de encimera, Shift apila; R gira y Esc cancela.",
+    "de": "Auf die Wand klicken: Der Punkt kommt in eine Dose. Strg erzeugt eine neue Dose, Alt nutzt die Arbeitsplattenhöhe, Umschalt stapelt; R dreht, Esc bricht ab.",
+    "fr": "Cliquez sur le mur : le point se place dans une boîte. Ctrl crée une nouvelle boîte, Alt utilise la hauteur de plan de travail, Maj empile ; R pivote, Échap annule.",
+    "it": "Clicca sulla parete: il punto entra in una scatola. Ctrl crea una scatola nuova, Alt usa l'altezza del piano di lavoro, Maiusc impila; R ruota, Esc annulla.",
+    "pl": "Kliknij ścianę: punkt trafia do puszki. Ctrl tworzy nową puszkę, Alt używa wysokości blatu, Shift układa w stos; R obraca, Esc anuluje."
   }
 ]

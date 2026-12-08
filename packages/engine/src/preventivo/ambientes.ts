@@ -11,7 +11,7 @@ export interface AmbienteDoNivel {
   id: Id;
   nome: string;
   polygon: Polygon;
-  /** Área líquida (m²). */
+  /** Área líquida (em metros quadrados). */
   area: number;
   /** Pé-direito (m). */
   peDireito: number;

@@ -58,7 +58,7 @@ export const ROTULOS_TABELAS: Readonly<Record<keyof TabelasDimensionamento, stri
   secaoMinimaPorTipo: 'Seção mínima por uso',
   disjuntoresA: 'Disjuntores comerciais',
   quedaMaximaPct: 'Queda de tensão máxima (%)',
-  resistividade: 'Resistividade do cobre (ohm·mm²/m)',
+  resistividade: 'Resistividade do cobre (ohm·mm²/m)', // units-ok: rótulo da unidade da resistividade, não é formatação de valor
   fatorTemperatura: 'Fator de temperatura',
 };
 

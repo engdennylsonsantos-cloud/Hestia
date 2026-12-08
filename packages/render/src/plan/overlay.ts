@@ -136,7 +136,10 @@ function bandRing(a: Vec2, b: Vec2, thickness: number, sMid: number, sag = 0): V
 export function toneColor(tone: PreviewTone | undefined, theme: PlanTheme): string {
   switch (tone) {
     case 'invalid':
+    case 'uncovered':
       return '#dc2626';
+    case 'covered':
+      return '#16a34a';
     case 'boundary':
       return theme.stairBoundary;
     case 'riser':
@@ -163,6 +166,11 @@ export function previewOverlay(items: PreviewItem[], theme: PlanTheme, highlight
         o.strokes.push({ pts: [it.a, it.b], closed: false, widthPx: it.halo ? 2.25 : 1.5, color: toneColor(it.tone, theme), alpha: 0.95, dash: it.dashed ? [7, 5] : undefined });
         break;
       case 'polygon':
+        if (it.tone === 'covered' || it.tone === 'uncovered') {
+          // Cobertura do preventivo (M94): véu translúcido sem contorno, para pintar muitas células sem poluir a planta.
+          o.fills.push({ polygons: [[it.ring]], color: toneColor(it.tone, theme), alpha: 0.3 });
+          break;
+        }
         if (it.tone === 'tread') {
           // Degraus calculados: preenchimento translúcido e contorno fino, sem competir com os limites e espelhos.
           o.fills.push({ polygons: [[it.ring]], color: theme.stairTread, alpha: 0.2 });

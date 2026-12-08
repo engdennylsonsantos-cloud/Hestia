@@ -1,0 +1,55 @@
+import { conferirPreventivo, iniciarExtintor, iniciarPlaca, mostrarCobertura, type TipoExtintor, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
+import { t } from '../model.ts';
+import type { ActionDef } from './ctx.ts';
+
+/*
+ * Botões do painel Incêndio (fichas M94 a M98; cada ficha acrescenta o seu bloco ao FIM). Colocar equipamento é a colocação normal
+ * da Biblioteca com o tipo escolhido: nada é sugerido nem posto pelo programa. Conferir só LISTA avisos; não corrige.
+ */
+
+const extintor = (tipo: TipoExtintor, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca o extintor na planta (a base na altura da nota "Altura da base"). Clique para posicionar, R gira, Esc cancela.', 'Places the extinguisher on the plan (base at the "Base height" note). Click to place, R rotates, Esc cancels.'),
+  run: () => { iniciarExtintor(tipo); },
+});
+
+const placa = (tipo: TipoPlaca, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca a placa de sinalização na parede. Clique para posicionar, Esc cancela.', 'Places the safety sign on the wall. Click to place, Esc cancels.'),
+  run: () => { iniciarPlaca(tipo); },
+});
+
+export const incendioActions = {
+  // M94: extintores
+  incExtintorPqs4: extintor('pqs4', 'Pó químico 4 kg', 'Dry powder 4 kg'),
+  incExtintorPqs6: extintor('pqs6', 'Pó químico 6 kg', 'Dry powder 6 kg'),
+  incExtintorPqs12: extintor('pqs12', 'Pó químico 12 kg', 'Dry powder 12 kg'),
+  incExtintorCo2_4: extintor('co2_4', 'CO2 4 kg', 'CO2 4 kg'),
+  incExtintorCo2_6: extintor('co2_6', 'CO2 6 kg', 'CO2 6 kg'),
+  incExtintorAgua10: extintor('agua10', 'Água 10 L', 'Water 10 L'),
+  incPlacaSaida: placa('saida', 'Placa de saída', 'Exit sign'),
+  incPlacaExtintor: placa('extintor', 'Placa de extintor', 'Extinguisher sign'),
+  incPlacaHidrante: placa('hidrante', 'Placa de hidrante', 'Hydrant sign'),
+  incPlacaAlarme: placa('alarme', 'Placa de acionador', 'Alarm call point sign'),
+  incPlacaSeta: placa('seta', 'Placa de seta', 'Arrow sign'),
+  incMostrarCobertura: {
+    label: t('Mostrar cobertura', 'Show coverage'),
+    icon: 'eye',
+    hint: t('Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.', 'Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.'),
+    run: () => { mostrarCobertura('extintores'); },
+    pressed: () => usePreventivoUi.getState().cobertura === 'extintores',
+  },
+  incConferirExtintores: {
+    label: t('Conferir extintores', 'Check extinguishers'),
+    icon: 'check',
+    hint: t('Lista o que está fora do alcance e extintor com alça alta, base baixa ou sem placa. Só confere; não corrige nem sugere onde colocar.', 'Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.'),
+    run: () => { conferirPreventivo('extintores'); },
+  },
+} satisfies Record<
+  | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores',
+  ActionDef
+>;

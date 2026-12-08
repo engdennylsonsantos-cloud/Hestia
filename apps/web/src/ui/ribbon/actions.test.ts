@@ -194,7 +194,12 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
 });
 
 /** 0.2.9, frente D (RC11, registrado em ESTADO.md): plantas por disciplina (M61) e os botões do painel Incêndio (M94 a M98). */
-const IDS_MEP029_FRENTE_D = ['plantaHidro', 'plantaEletrico', 'plantaHvac', 'incendioPreparar'] as const;
+const IDS_MEP029_FRENTE_D = [
+  'plantaHidro', 'plantaEletrico', 'plantaHvac', 'incendioPreparar',
+  // M94
+  'incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10',
+  'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incMostrarCobertura', 'incConferirExtintores',
+] as const;
 
 /** Ids da faixa antes da extração por área (paridade da composição); `penSets` e `lightFixture` vieram da release 0.2.8; as 12 do MEP (famílias por sistema, circuitos, quantitativos, etiquetas, navegador e verificar rede) da junção 0.2.9. */
 const IDS_DA_FAIXA = [

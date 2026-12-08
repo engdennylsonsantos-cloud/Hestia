@@ -1758,5 +1758,221 @@
     "fr": "Active et désactive les étiquettes du plan : DN, cote et pente du tube, nom du système, raccord, circuit et tableau. Fenêtre flottante, non modale.",
     "it": "Attiva e disattiva le etichette della pianta: DN, quota e pendenza del tubo, nome del sistema, raccordo, circuito e quadro. Finestra mobile, non modale.",
     "pl": "Włącza i wyłącza etykiety rzutu: DN, rzędną i spadek rury, nazwę systemu, kształtkę, obwód i rozdzielnicę. Okno pływające, niemodalne."
+  },
+  {
+    "pt": "Planta de Hidrossanitário",
+    "es": "Plumbing plan",
+    "de": "Plumbing plan",
+    "fr": "Plumbing plan",
+    "it": "Plumbing plan",
+    "pl": "Plumbing plan"
+  },
+  {
+    "pt": "Planta de Elétrico",
+    "es": "Electrical plan",
+    "de": "Electrical plan",
+    "fr": "Electrical plan",
+    "it": "Electrical plan",
+    "pl": "Electrical plan"
+  },
+  {
+    "pt": "Planta de HVAC",
+    "es": "HVAC plan",
+    "de": "HVAC plan",
+    "fr": "HVAC plan",
+    "it": "HVAC plan",
+    "pl": "HVAC plan"
+  },
+  {
+    "pt": "Preparar projeto de incêndio",
+    "es": "Prepare fire protection plan",
+    "de": "Prepare fire protection plan",
+    "fr": "Prepare fire protection plan",
+    "it": "Prepare fire protection plan",
+    "pl": "Prepare fire protection plan"
+  },
+  {
+    "pt": "Cria (ou reabre) a planta do pavimento com a hidráulica normal, a arquitetura em meio-tom e a elétrica oculta.",
+    "es": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
+    "de": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
+    "fr": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
+    "it": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
+    "pl": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden."
+  },
+  {
+    "pt": "Cria (ou reabre) a planta do pavimento com a elétrica normal, a arquitetura em meio-tom e a hidráulica e o incêndio ocultos.",
+    "es": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
+    "de": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
+    "fr": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
+    "it": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
+    "pl": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden."
+  },
+  {
+    "pt": "Cria (ou reabre) a planta do pavimento com o ar condicionado normal e a arquitetura em meio-tom.",
+    "es": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
+    "de": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
+    "fr": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
+    "it": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
+    "pl": "Creates (or reopens) the level plan with HVAC normal and architecture halftone."
+  },
+  {
+    "pt": "Cria (ou reabre) a planta \"<Pavimento> - Incêndio\" só com o sistema de incêndio normal. Repetir não duplica nada.",
+    "es": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
+    "de": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
+    "fr": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
+    "it": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
+    "pl": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything."
+  },
+  {
+    "pt": "Extintor",
+    "es": "Extinguisher",
+    "de": "Extinguisher",
+    "fr": "Extinguisher",
+    "it": "Extinguisher",
+    "pl": "Extinguisher"
+  },
+  {
+    "pt": "Placa",
+    "es": "Sign",
+    "de": "Sign",
+    "fr": "Sign",
+    "it": "Sign",
+    "pl": "Sign"
+  },
+  {
+    "pt": "Pó químico 4 kg",
+    "es": "Dry powder 4 kg",
+    "de": "Dry powder 4 kg",
+    "fr": "Dry powder 4 kg",
+    "it": "Dry powder 4 kg",
+    "pl": "Dry powder 4 kg"
+  },
+  {
+    "pt": "Pó químico 6 kg",
+    "es": "Dry powder 6 kg",
+    "de": "Dry powder 6 kg",
+    "fr": "Dry powder 6 kg",
+    "it": "Dry powder 6 kg",
+    "pl": "Dry powder 6 kg"
+  },
+  {
+    "pt": "Pó químico 12 kg",
+    "es": "Dry powder 12 kg",
+    "de": "Dry powder 12 kg",
+    "fr": "Dry powder 12 kg",
+    "it": "Dry powder 12 kg",
+    "pl": "Dry powder 12 kg"
+  },
+  {
+    "pt": "CO2 4 kg",
+    "es": "CO2 4 kg",
+    "de": "CO2 4 kg",
+    "fr": "CO2 4 kg",
+    "it": "CO2 4 kg",
+    "pl": "CO2 4 kg"
+  },
+  {
+    "pt": "CO2 6 kg",
+    "es": "CO2 6 kg",
+    "de": "CO2 6 kg",
+    "fr": "CO2 6 kg",
+    "it": "CO2 6 kg",
+    "pl": "CO2 6 kg"
+  },
+  {
+    "pt": "Água 10 L",
+    "es": "Water 10 L",
+    "de": "Water 10 L",
+    "fr": "Water 10 L",
+    "it": "Water 10 L",
+    "pl": "Water 10 L"
+  },
+  {
+    "pt": "Placa de saída",
+    "es": "Exit sign",
+    "de": "Exit sign",
+    "fr": "Exit sign",
+    "it": "Exit sign",
+    "pl": "Exit sign"
+  },
+  {
+    "pt": "Placa de extintor",
+    "es": "Extinguisher sign",
+    "de": "Extinguisher sign",
+    "fr": "Extinguisher sign",
+    "it": "Extinguisher sign",
+    "pl": "Extinguisher sign"
+  },
+  {
+    "pt": "Placa de hidrante",
+    "es": "Hydrant sign",
+    "de": "Hydrant sign",
+    "fr": "Hydrant sign",
+    "it": "Hydrant sign",
+    "pl": "Hydrant sign"
+  },
+  {
+    "pt": "Placa de acionador",
+    "es": "Alarm call point sign",
+    "de": "Alarm call point sign",
+    "fr": "Alarm call point sign",
+    "it": "Alarm call point sign",
+    "pl": "Alarm call point sign"
+  },
+  {
+    "pt": "Placa de seta",
+    "es": "Arrow sign",
+    "de": "Arrow sign",
+    "fr": "Arrow sign",
+    "it": "Arrow sign",
+    "pl": "Arrow sign"
+  },
+  {
+    "pt": "Coloca o extintor na planta (a base na altura da nota \"Altura da base\"). Clique para posicionar, R gira, Esc cancela.",
+    "es": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
+    "de": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
+    "fr": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
+    "it": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
+    "pl": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels."
+  },
+  {
+    "pt": "Coloca a placa de sinalização na parede. Clique para posicionar, Esc cancela.",
+    "es": "Places the safety sign on the wall. Click to place, Esc cancels.",
+    "de": "Places the safety sign on the wall. Click to place, Esc cancels.",
+    "fr": "Places the safety sign on the wall. Click to place, Esc cancels.",
+    "it": "Places the safety sign on the wall. Click to place, Esc cancels.",
+    "pl": "Places the safety sign on the wall. Click to place, Esc cancels."
+  },
+  {
+    "pt": "Mostrar cobertura",
+    "es": "Show coverage",
+    "de": "Show coverage",
+    "fr": "Show coverage",
+    "it": "Show coverage",
+    "pl": "Show coverage"
+  },
+  {
+    "pt": "Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.",
+    "es": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
+    "de": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
+    "fr": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
+    "it": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
+    "pl": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off."
+  },
+  {
+    "pt": "Conferir extintores",
+    "es": "Check extinguishers",
+    "de": "Check extinguishers",
+    "fr": "Check extinguishers",
+    "it": "Check extinguishers",
+    "pl": "Check extinguishers"
+  },
+  {
+    "pt": "Lista o que está fora do alcance e extintor com alça alta, base baixa ou sem placa. Só confere; não corrige nem sugere onde colocar.",
+    "es": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
+    "de": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
+    "fr": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
+    "it": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
+    "pl": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place."
   }
 ]

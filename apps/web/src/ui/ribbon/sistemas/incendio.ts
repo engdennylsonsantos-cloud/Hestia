@@ -1,4 +1,4 @@
-import { act, panel, t, type RibbonPanel } from '../model.ts';
+import { act, panel, split, t, type RibbonPanel } from '../model.ts';
 
 /**
  * Painel Incêndio da aba Sistemas (ficha M01 abriu o arquivo; M61 o coloca na aba; M94 a M98 acrescentam os botões ao FIM da
@@ -8,5 +8,16 @@ export function painelIncendio(): RibbonPanel {
   return panel('sis-incendio', t('Incêndio', 'Fire Protection'),
     // M61
     act('incendioPreparar', 'large'),
+    // M94: o usuário coloca e o programa confere; nenhum botão sugere posições
+    split(act('incExtintorPqs6', 'large', t('Extintor', 'Extinguisher')), [
+      act('incExtintorPqs4', 'small'), act('incExtintorPqs6', 'small'), act('incExtintorPqs12', 'small'),
+      act('incExtintorCo2_4', 'small'), act('incExtintorCo2_6', 'small'), act('incExtintorAgua10', 'small'),
+    ]),
+    split(act('incPlacaExtintor', 'large', t('Placa', 'Sign')), [
+      act('incPlacaSaida', 'small'), act('incPlacaExtintor', 'small'), act('incPlacaHidrante', 'small'),
+      act('incPlacaAlarme', 'small'), act('incPlacaSeta', 'small'),
+    ]),
+    act('incMostrarCobertura', 'large'),
+    act('incConferirExtintores', 'large'),
   );
 }

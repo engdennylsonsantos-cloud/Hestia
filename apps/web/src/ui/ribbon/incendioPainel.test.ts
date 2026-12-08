@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { ACTIONS } from './actions/index.ts';
+import type { RibbonItem } from './model.ts';
+import { painelIncendio } from './sistemas/incendio.ts';
+
+/* Fichas M94 a M98: o painel Incêndio só tem botões que colocam, mostram e conferem; nenhum sugere posição. */
+
+const ids = (items: readonly RibbonItem[]): string[] =>
+  items.flatMap((i) => (i.kind === 'action' ? [i.action] : i.kind === 'split' ? ids([i.main, ...i.menu]) : i.kind === 'stack' ? ids(i.items) : []));
+
+describe('painel Incêndio', () => {
+  const todos = ids(painelIncendio().items);
+
+  it('M94: extintores (6 tipos), placas (5), cobertura e conferência', () => {
+    for (const id of ['incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10']) expect(todos).toContain(id);
+    for (const id of ['incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta']) expect(todos).toContain(id);
+    expect(todos).toContain('incMostrarCobertura');
+    expect(todos).toContain('incConferirExtintores');
+  });
+
+  it('todo botão tem ação registrada e nenhum sugere ou gera posições', () => {
+    for (const id of todos) {
+      const def = ACTIONS[id as keyof typeof ACTIONS];
+      expect(def, id).toBeDefined();
+      expect(JSON.stringify(def.label).toLowerCase(), id).not.toMatch(/sugerir|sugest|suggest|auto|gerar|generate/);
+    }
+  });
+});

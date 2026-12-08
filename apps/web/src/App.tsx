@@ -29,6 +29,7 @@ import { EmptyViews } from './ui/EmptyViews.tsx';
 import { OptionsBar } from './ui/OptionsBar.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
+import { PainelPreventivo } from './ui/preventivo/PainelPreventivo.tsx';
 import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
@@ -597,6 +598,8 @@ export function App(): ReactElement {
       <Dialogs />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />
+      {/* Preventivo de incêndio (0.2.9, M94 a M98): painel de conferência e cobertura na planta, com store próprio (fora do DialogKind). */}
+      <PainelPreventivo />
       {/* Diálogos do terreno têm mini-store próprio (não entram no DialogKind): abertos pela faixa e pelas propriedades. */}
       <ImportTerrenoDialog />
       <LocalizacaoDialog />

@@ -35,6 +35,9 @@ export type ActionId =
   | 'lightFixture'
   // 0.2.9, frente D (fichas M61, M94 a M98): plantas por disciplina e painel Incêndio.
   | 'plantaHidro' | 'plantaEletrico' | 'plantaHvac' | 'incendioPreparar'
+  // 0.2.9, M94: extintores e placas (painel Incêndio)
+  | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

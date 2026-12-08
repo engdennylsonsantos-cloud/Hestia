@@ -2,6 +2,7 @@ import { planAnnotationsOf, type AreaPlanAnnotations } from './areaPlan.ts';
 import { graphicsIssues, planGraphicsOf, planHiddenOf, viewHiddenIssues, type ViewGraphics, type ViewHidden } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
 import { newId } from './ids.ts';
+import type { FiltroSistemasVista } from './mep029Tipos.ts';
 import type { Id, Project } from './types.ts';
 
 /**
@@ -90,6 +91,8 @@ export interface PlanView {
   graphics?: ViewGraphics;
   /** Hide in View desta planta. */
   hidden?: ViewHidden;
+  /** Filtro de sistemas desta planta (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
   /** Desvios do predefinido de tons da disciplina (a tabela de predefinidos entra na etapa 3.1). */
   tones?: Partial<Record<Discipline, TomOuApresentacao>>;
   /** Cotas, textos, detalhes e etiquetas da própria planta. */

@@ -114,6 +114,7 @@ import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints
 import { applyGridCommand, type GridCommand } from './grid.ts';
 import { applyStructuralCommand, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
 import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
+import { applyMep029Command, limparRotasDoNivel, type Mep029Command } from './mep029Commands.ts';
 import { ajustarLinhasDeGrupos, applyComponentCommand, removerMembrosExcluidos, type ComponentCommand } from './componentCommands.ts';
 import { transformComponent } from './componentes.ts';
 import { applyViewCommand } from './viewCommands.ts';
@@ -277,6 +278,7 @@ export type Command =
   | GridCommand
   | ComponentCommand
   | CircuitoCommand
+  | Mep029Command
   | { type: 'deleteLevel'; id: Id }
   | { type: 'setLevelViewRange'; levelId: Id; patch: Partial<ViewRange> }
   | { type: 'setProjectGraphics'; patch: DeepPartial<ProjectGraphics> }
@@ -795,6 +797,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       p.levels = p.levels.filter((l) => l.id !== c.id);
       dropAreaPlansOfLevel(p, c.id);
       dropPlanViewsOfLevel(p, c.id);
+      limparRotasDoNivel(p, c.id);
       dropOrphanViewports(p);
       break;
     }
@@ -860,6 +863,22 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'moveCircuitoEletrico':
     case 'renameQuadroEletrico':
       applyCircuitoCommand(p, c);
+      break;
+    case 'setTipoTubulacaoEdicao':
+    case 'setNotaProjeto':
+    case 'resetNotaProjeto':
+    case 'addComandoEletrico':
+    case 'updateComandoEletrico':
+    case 'removeComandoEletrico':
+    case 'setProximoPassoIgnorado':
+    case 'setCaixaDoDispositivo':
+    case 'setTabelasDimensionamento':
+    case 'setEscolhaCircuito':
+    case 'addRotaFuga':
+    case 'updateRotaFuga':
+    case 'removeRotaFuga':
+    case 'setFiltroSistemaVista':
+      applyMep029Command(p, c);
       break;
     case 'addGrid':
     case 'updateGrid':

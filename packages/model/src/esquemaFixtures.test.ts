@@ -65,7 +65,7 @@ describe('esquema: fixtures de ida e volta (esquema 33)', () => {
   it('projeto com graphics, hidden, prancha, anotações e perfis: serializar → abrir → serializar é idêntico', () => {
     const texto = JSON.stringify(projetoComCampos());
     const volta = migrateProject(JSON.parse(texto));
-    expect(volta.schemaVersion).toBe(36);
+    expect(volta.schemaVersion).toBe(37);
     expect(JSON.stringify(volta)).toBe(texto);
     // Segunda volta: a estabilidade vale para mais de uma ida e volta.
     expect(JSON.stringify(migrateProject(JSON.parse(JSON.stringify(volta))))).toBe(texto);
@@ -95,16 +95,16 @@ describe('esquema: fixtures de ida e volta (esquema 33)', () => {
   });
 
   it('a versão atual é 33 e um arquivo de versão 33 abre e permanece na 33', () => {
-    expect(SCHEMA_VERSION).toBe(36);
+    expect(SCHEMA_VERSION).toBe(37);
     const raw = JSON.parse(JSON.stringify(projetoComCampos())) as Record<string, unknown>;
-    expect(raw.schemaVersion).toBe(36);
-    expect(migrateProject(raw).schemaVersion).toBe(36);
+    expect(raw.schemaVersion).toBe(37);
+    expect(migrateProject(raw).schemaVersion).toBe(37);
   });
 
-  it('versão futura (37 = atual + 1) é recusada com SchemaError citando 37 e 36', () => {
-    const raw = { ...(JSON.parse(JSON.stringify(projetoComCampos())) as Record<string, unknown>), schemaVersion: 37 };
+  it('versão futura (38 = atual + 1) é recusada com SchemaError citando 38 e 37', () => {
+    const raw = { ...(JSON.parse(JSON.stringify(projetoComCampos())) as Record<string, unknown>), schemaVersion: 38 };
     expect(() => migrateProject(raw)).toThrow(SchemaError);
-    expect(() => migrateProject(raw)).toThrow('versão 37');
-    expect(() => migrateProject(raw)).toThrow('(36)');
+    expect(() => migrateProject(raw)).toThrow('versão 38');
+    expect(() => migrateProject(raw)).toThrow('(37)');
   });
 });

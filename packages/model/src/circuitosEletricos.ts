@@ -7,7 +7,7 @@ import type { Id } from './types.ts';
  * comandos do histórico em `circuitosCommands.ts`.
  */
 
-export const TIPOS_CIRCUITO = ['iluminacao', 'tomadas_uso_geral', 'tomadas_uso_especifico'] as const;
+export const TIPOS_CIRCUITO = ['iluminacao', 'tomadas_uso_geral', 'tomadas_uso_especifico', 'alarme', 'emergencia'] as const;
 export type TipoCircuito = (typeof TIPOS_CIRCUITO)[number];
 
 /** Rótulo (português) de cada tipo de circuito. */
@@ -15,6 +15,8 @@ export const ROTULO_TIPO_CIRCUITO: Readonly<Record<TipoCircuito, string>> = {
   iluminacao: 'Iluminação',
   tomadas_uso_geral: 'Tomadas de uso geral',
   tomadas_uso_especifico: 'Tomadas de uso específico',
+  alarme: 'Alarme',
+  emergencia: 'Iluminação de emergência',
 };
 
 /** Tipo que todo circuito novo recebe (ficha C8b: o tipo só é sugerido pelo ponto enquanto ele ficar neste padrão). */

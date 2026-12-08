@@ -182,8 +182,8 @@ describe('migração', () => {
     antigo.schemaVersion = 24;
     delete antigo.componentGroups;
     const p = migrateProject(antigo);
-    expect(SCHEMA_VERSION).toBe(36);
-    expect(p.schemaVersion).toBe(36);
+    expect(SCHEMA_VERSION).toBe(37);
+    expect(p.schemaVersion).toBe(37);
     expect(p.componentGroups).toBeUndefined();
   });
 });

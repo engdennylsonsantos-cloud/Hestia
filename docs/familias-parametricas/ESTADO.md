@@ -438,3 +438,7 @@ ABERTO ou limitado:
 7. Cinco blocos do roteiro `fase4-completo.mjs` sem verificação própria (tê e redução por nome, troca de bitola pelo painel, prumada, pegadores/Aparar/Estender/Unir, elétrico completo e salvar/recarregar): cobertos por roteiros individuais que passam.
 8. Nunca verificado em nenhuma fase: 3D em detalhe, IFC com as peças novas e circuitos (o IFC não exporta circuito), celular, e o Artifact dentro do visualizador (o WASM carrega no build local; link privado não aberto daqui).
 9. Arquivos acima de 420 linhas já existentes e não divididos: `ribbon/actions.ts`, `transformTools.ts`, `ViewportCanvas.tsx`.
+
+## Testes atualizados por decisão (0.2.9)
+
+M00 (esquema 36 → 37): só o número da versão gravada mudou nos testes que o fixavam (`esquema*.test.ts`, `esquemaMepIntegracao`, `esquemaFixtures`, `componentes`, `componentGroups`, `caracterizacao`, `copyLink`, `furniture`, `guardaCorpo`, `openingComposition*`, `ramp`, `viewProfile`, `viewRange`, `wallCurtain*`, `disciplineProfileTolerancia`, `ifcPlanViews`); nos de "versão futura" o arquivo recusado passou de 37 para 38. No `ifcPlanViews` o hash do IFC sem plantas mudou de `d474537c` para `7f788da7` (o tamanho não muda: só o dígito de `SchemaVersion`). A lista `TIPOS_CIRCUITO` ganhou `alarme` e `emergencia`; nenhum teste fixava a lista.

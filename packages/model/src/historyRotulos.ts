@@ -4,6 +4,7 @@
 import type { Command } from './commands.ts';
 import { componentCommandLabel } from './componentCommands.ts';
 import { circuitoCommandLabel } from './circuitosCommands.ts';
+import { mep029CommandLabel } from './mep029Commands.ts';
 import type { Lang } from './i18n.ts';
 import { furnitureLabel, isFurnitureCommand } from './furniture/commands.ts';
 import { isSobreposicaoCommand, sobreposicaoLabel } from './sobreposicaoCommands.ts';
@@ -512,6 +513,21 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'moveCircuitoEletrico':
     case 'renameQuadroEletrico':
       return circuitoCommandLabel(c);
+    case 'setTipoTubulacaoEdicao':
+    case 'setNotaProjeto':
+    case 'resetNotaProjeto':
+    case 'addComandoEletrico':
+    case 'updateComandoEletrico':
+    case 'removeComandoEletrico':
+    case 'setProximoPassoIgnorado':
+    case 'setCaixaDoDispositivo':
+    case 'setTabelasDimensionamento':
+    case 'setEscolhaCircuito':
+    case 'addRotaFuga':
+    case 'updateRotaFuga':
+    case 'removeRotaFuga':
+    case 'setFiltroSistemaVista':
+      return mep029CommandLabel(c);
     case 'setFacePaint':
       return 'Pintar face';
     case 'removeFacePaint':

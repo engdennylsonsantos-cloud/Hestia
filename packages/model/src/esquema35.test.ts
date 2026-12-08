@@ -25,23 +25,23 @@ function arquivoV34(): Record<string, unknown> {
 
 describe('esquema 35 (circuitos e quadros elétricos)', () => {
   it('a versão atual é 35 e o projeto novo sai na 35 sem circuitos nem quadros', () => {
-    expect(SCHEMA_VERSION).toBe(36);
+    expect(SCHEMA_VERSION).toBe(37);
     const p = createEmptyProject();
-    expect(p.schemaVersion).toBe(36);
+    expect(p.schemaVersion).toBe(37);
     expect('circuitosEletricos' in p).toBe(false);
     expect('quadrosEletricos' in p).toBe(false);
   });
 
   it('arquivo 34 com circuitos e quadros abre como 35 e preserva tudo', () => {
     const p = migrateProject(arquivoV34());
-    expect(p.schemaVersion).toBe(36);
+    expect(p.schemaVersion).toBe(37);
     expect(p.circuitosEletricos).toEqual(circuitos);
     expect(p.quadrosEletricos).toEqual(quadros);
   });
 
   it('a migração 34 → 35 só troca a versão: o resto do arquivo é byte a byte o mesmo', () => {
     const raw = arquivoV34();
-    const esperado = JSON.stringify({ ...raw, schemaVersion: 36 });
+    const esperado = JSON.stringify({ ...raw, schemaVersion: 37 });
     expect(JSON.stringify(migrateProject(raw))).toBe(esperado);
   });
 
@@ -50,7 +50,7 @@ describe('esquema 35 (circuitos e quadros elétricos)', () => {
     delete raw.circuitosEletricos;
     delete raw.quadrosEletricos;
     const p = migrateProject(raw);
-    expect(p.schemaVersion).toBe(36);
+    expect(p.schemaVersion).toBe(37);
     expect(p.circuitosEletricos).toBeUndefined();
     expect(p.quadrosEletricos).toBeUndefined();
   });
@@ -64,7 +64,7 @@ describe('esquema 35 (circuitos e quadros elétricos)', () => {
   it('ida e volta JSON do arquivo 35 não perde circuitos nem quadros', () => {
     const p = migrateProject(arquivoV34());
     const volta = migrateProject(JSON.parse(JSON.stringify(p)));
-    expect(volta.schemaVersion).toBe(36);
+    expect(volta.schemaVersion).toBe(37);
     expect(volta.circuitosEletricos).toEqual(circuitos);
     expect(volta.quadrosEletricos).toEqual(quadros);
     expect(volta.circuitosEletricos!.cir_2!.quadroId).toBeUndefined();
@@ -73,21 +73,21 @@ describe('esquema 35 (circuitos e quadros elétricos)', () => {
   it('arquivo gravado já na 35 abre sem perda', () => {
     const raw = { ...arquivoV34(), schemaVersion: 35 };
     const p = migrateProject(raw);
-    expect(p.schemaVersion).toBe(36);
+    expect(p.schemaVersion).toBe(37);
     expect(p.circuitosEletricos).toEqual(circuitos);
   });
 
-  it('arquivo de versão futura (37) é recusado com SchemaError citando 37 e 36', () => {
-    const raw = { ...arquivoV34(), schemaVersion: 37 };
+  it('arquivo de versão futura (38) é recusado com SchemaError citando 38 e 37', () => {
+    const raw = { ...arquivoV34(), schemaVersion: 38 };
     expect(() => migrateProject(raw)).toThrow(SchemaError);
-    expect(() => migrateProject(raw)).toThrow('versão 37');
-    expect(() => migrateProject(raw)).toThrow('(36)');
+    expect(() => migrateProject(raw)).toThrow('versão 38');
+    expect(() => migrateProject(raw)).toThrow('(37)');
   });
 
   it('migra em cadeia: arquivo 33 com circuitos chega à 35 com os circuitos intactos', () => {
     const raw = { ...arquivoV34(), schemaVersion: 33 };
     const p = migrateProject(raw);
-    expect(p.schemaVersion).toBe(36);
+    expect(p.schemaVersion).toBe(37);
     expect(p.circuitosEletricos).toEqual(circuitos);
   });
 });

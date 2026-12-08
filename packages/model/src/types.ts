@@ -27,6 +27,7 @@ import type { ProfilePreset } from './openingComposition.ts';
 import type { Familia } from './familia/tipos.ts';
 import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
 import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
+import type { ComandoEletrico, DimensionamentoEletrico, EdicaoTipoTubulacao, FiltroSistemasVista, NotaProjetoEditada, RotaFuga } from './mep029Tipos.ts';
 import type { EtiquetasMep } from './etiquetasMep.ts';
 import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
@@ -59,7 +60,8 @@ export type Id = string;
 /** v26: massa conceitual (`Mass`, kind 'mass'). Arquivo antigo não tem massas: a migração 25 → 26 só avança a versão. */
 /** v34: `Component.inclinacao`, `Component.ligacoes` e `Project.sistemasMep` (ADR 0061, ficha B1). A migração 33 → 34 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos e os apagaria ao salvar. */
 /** v35: `Project.circuitosEletricos` e `Project.quadrosEletricos` (ficha C4), `Corpo.furar` (D2) e `Ligacao.flexivel` (F2). A migração 34 → 35 é identidade: tudo é opcional e aditivo; o bump existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar (agora o recusa). */
-export const SCHEMA_VERSION = 36;
+/** v37: campos novos da 0.2.9, todos opcionais e aditivos (ficha M00): `Project.tiposTubulacaoEdicoes`, `notasProjeto`, `comandosEletricos`, `proximoPassoIgnorados`, `dimensionamentoEletrico`, `rotasFuga`, `Component.caixaId` e o filtro `sistemas` em `Level`, `PlanView`, `SectionView` e `View3DSettings`. A migração 36 → 37 é identidade; o bump existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar (agora o recusa). Número final decidido na junção com a main. */
+export const SCHEMA_VERSION = 37;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
@@ -245,6 +247,8 @@ export interface Level {
   graphics?: ViewGraphics;
   /** Elementos/categorias ocultos na planta de piso deste nível (Hide in View). */
   hidden?: ViewHidden;
+  /** Filtro de sistemas da planta padrão deste nível (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
   /**
    * Disciplina da planta PADRÃO deste nível (ausente = `DEFAULT_DISCIPLINE`, arquitetura, que é o comportamento de
    * hoje). Dado inválido é ignorado na leitura (cai na padrão), nunca quebra.
@@ -932,6 +936,8 @@ export interface Component {
   mark: string;
   /** Conjunto ou fila a que o componente pertence (`Project.componentGroups`); ausente = solto. Um componente está em no máximo um. */
   groupId?: Id;
+  /** Dispositivo elétrico (tomada, interruptor...) que está DENTRO desta caixa (instância de família de caixa); ausente = solto (ficha M00). */
+  caixaId?: Id;
   /**
    * Liga/desliga a luz DESTA instância (só tem efeito na família com bloco `luz`); ausente = acesa (ficha W67).
    * Campo aditivo, sem bump de esquema.
@@ -1108,6 +1114,8 @@ export interface SectionView {
   auto?: true;
   /** Elementos/categorias ocultos nesta vista de corte/elevação (Hide in View). */
   hidden?: ViewHidden;
+  /** Filtro de sistemas desta vista de corte/elevação (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
   /** Cotas, textos e detalhes pertencentes só a esta vista de corte/elevação. */
   annotations?: SectionAnnotations;
   /**
@@ -1163,6 +1171,18 @@ export interface Project {
   circuitosEletricos?: Record<Id, CircuitoEletrico>;
   /** Nomes dos quadros de distribuição, pelo id do componente (ficha C4); ausente = nomes automáticos. */
   quadrosEletricos?: Record<Id, QuadroEletrico>;
+  /** Edições do usuário sobre os tipos de tubulação, por id do tipo (ficha M00); ausente = os tipos padrão. */
+  tiposTubulacaoEdicoes?: Record<string, EdicaoTipoTubulacao>;
+  /** Notas de projeto editadas, por chave (ficha M00); ausente = os valores padrão, marcados "conferir". */
+  notasProjeto?: Record<string, NotaProjetoEditada>;
+  /** Comandos de iluminação (interruptor liga luminárias), por id (ficha M00); ausente = nenhum. */
+  comandosEletricos?: Record<Id, ComandoEletrico>;
+  /** Chaves das sugestões de "próximo passo" que o usuário ignorou (ficha M00); ausente = nenhuma. */
+  proximoPassoIgnorados?: string[];
+  /** Tabelas do dimensionamento básico editadas e escolhas manuais por circuito (ficha M00); ausente = padrão e sugestão. */
+  dimensionamentoEletrico?: DimensionamentoEletrico;
+  /** Rotas de fuga desenhadas pelo usuário, por id (ficha M00); ausente = nenhuma. */
+  rotasFuga?: Record<Id, RotaFuga>;
   /** Catálogo de marcenaria (chapas, fitas, ferragens) do projeto; ausente = o catálogo padrão. */
   catalog?: Catalogo;
   /** Presets de perfil das esquadrias (editáveis); a migração 19 → 20 semeia os iniciais. Ausente = os iniciais por leitura. */

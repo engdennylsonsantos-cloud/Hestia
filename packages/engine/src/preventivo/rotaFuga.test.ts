@@ -1,6 +1,6 @@
-import type { ProjectStore } from '@hestia/model';
+import type { Familia, ProjectStore } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
-import { casaDeTresComodos, comComponentes, componenteDeTeste } from './fixturePreventivo.ts';
+import { casaDeTresComodos, comComponentes, componenteDeTeste, familiaPlacaTeste } from './fixturePreventivo.ts';
 import { portasDoNivel } from './portas.ts';
 import { comprimentoDaPolilinhaMm, larguraLivreMinimaMm, medirRota, pontosDaRotaEmMetros, verificarRotasDeFuga } from './rotaFuga.ts';
 
@@ -10,8 +10,8 @@ const porta = (s: ProjectStore, id: string, hostId: string, offset: number): voi
   void s.exec({ type: 'addOpening', opening: { id, kind: 'door', typeId: 'ot_p90', hostId, offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } });
 
 /** Casa com a porta de saída na parede oeste e a rota marcada até ela. */
-function casaComSaida(pontosMm: [number, number][] = [[4000, 4000], [0, 4000]], comSaida = true): ProjectStore {
-  const s = casaDeTresComodos();
+function casaComSaida(pontosMm: [number, number][] = [[4000, 4000], [0, 4000]], comSaida = true, familias: Familia[] = []): ProjectStore {
+  const s = casaDeTresComodos({ familias });
   porta(s, 'saida', 'ext_0', 4);
   s.exec({ type: 'addRotaFuga', rota: { id: 'rf1', nivelId: 'lv_0', nome: 'Rota 1', pontos: pontosMm, ...(comSaida ? { saidaId: 'saida' } : {}) } });
   return s;
@@ -42,7 +42,7 @@ describe('medirRota', () => {
     const s = casaDeTresComodos({ portaDivisoriaY: 3 });
     s.exec({ type: 'addRotaFuga', rota: { id: 'rf1', nivelId: 'lv_0', nome: 'R', pontos: [[2000, 3000], [8000, 3000]] } });
     expect(medirRota(s.project, 'rf1').atravessaParede).toBe(false);
-    const t = casaDeTresComodos({ portaDivisoriaY: 3 });
+    const t = casaDeTresComodos({ portaDivisoriaY: 3, portaLesteX: 8 }); // a rota termina no ambiente norte: a pé, pelas duas portas
     t.exec({ type: 'addRotaFuga', rota: { id: 'rf1', nivelId: 'lv_0', nome: 'R', pontos: [[2000, 2000], [8000, 6000]] } });
     const m = medirRota(t.project, 'rf1');
     expect(m.atravessaParede).toBe(true);
@@ -104,7 +104,7 @@ describe('verificarRotasDeFuga', () => {
   });
 
   it('saida_sem_placa some com uma placa de saída a menos de 2 m da porta', () => {
-    const s = casaComSaida();
+    const s = casaComSaida(undefined, true, [familiaPlacaTeste('fam_inc_placa_saida')]);
     const centro = portasDoNivel(s.project, 'lv_0')[0]!.centro;
     comComponentes(s, [componenteDeTeste('pl', 'fam_inc_placa_saida', centro.x + 0.5, centro.y)]);
     expect(codigos(s)).not.toContain('saida_sem_placa');

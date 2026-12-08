@@ -92,11 +92,11 @@ describe('planejarKit', () => {
 
   it('família de ponto elétrico é ignorada com aviso', () => {
     const s = retangulo(2, 2.4);
-    const eletrico: Kit = { ...KIT_BANHO, itens: [{ familiaId: 'fam_tomada', ancora: 'parede_fundo', deslocamentoMm: [300, 0], rotacaoRelativa: 0 }, ...KIT_BANHO.itens.slice(0, 1)] };
+    const eletrico: Kit = { ...KIT_BANHO, itens: [{ familiaId: 'fam_tomada_2p_t', ancora: 'parede_fundo', deslocamentoMm: [300, 0], rotacaoRelativa: 0 }, ...KIT_BANHO.itens.slice(0, 1)] };
     const plano = planejarKit(s.project, eletrico, 'r');
-    const cat = String(familiaDaBiblioteca('fam_tomada')?.categoria);
-    if (cat === 'dispositivo_eletrico') expect(plano.avisos.some((a) => a.codigo === 'item_eletrico_ignorado')).toBe(true);
-    expect(plano.itens.every((i) => i.familiaId !== 'fam_tomada')).toBe(true);
+    expect(String(familiaDaBiblioteca('fam_tomada_2p_t')?.categoria)).toBe('dispositivo_eletrico');
+    expect(plano.avisos.some((a) => a.codigo === 'item_eletrico_ignorado')).toBe(true);
+    expect(plano.itens.every((i) => i.familiaId !== 'fam_tomada_2p_t')).toBe(true);
   });
 
   it('girar o kit (R) muda a pose sem perder itens num ambiente quadrado', () => {

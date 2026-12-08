@@ -144,11 +144,12 @@ describe('verificarRedeEletrica: limites configuráveis', () => {
   });
 
   it('eletroduto reto de 16 m sem caixa: trecho_sem_caixa_longo (limite 15 m)', () => {
-    const base = ligar([comp('qd', 'fam_quadro_distribuicao_eletrico'), eletroduto('t1', 16000), comp('cx', 'fam_caixa_4x4')], [['qd', 'a', 't1', 'a'], ['t1', 'b', 'cx', 'a']]);
-    const p = projeto(base, []);
-    expect(verificarRedeEletrica(p).find((a) => a.codigo === 'trecho_sem_caixa_longo')).toMatchObject({ elementId: 't1', valor: 16000, limite: 15000 });
-    const curto = projeto(ligar([comp('qd', 'fam_quadro_distribuicao_eletrico'), eletroduto('t1', 14000), comp('cx', 'fam_caixa_4x4')], [['qd', 'a', 't1', 'a'], ['t1', 'b', 'cx', 'a']]), []);
-    expect(codigos(curto)).not.toContain('trecho_sem_caixa_longo');
+    // A peça de eletroduto vai até 6 m: o trecho reto de 16 m é uma corrida de três peças ligadas.
+    const trecho = (a: number, b: number, c: number): Project => projeto(
+      ligar([comp('qd', 'fam_quadro_distribuicao_eletrico'), eletroduto('t1', a), eletroduto('t2', b), eletroduto('t3', c), comp('cx', 'fam_caixa_4x4')],
+        [['qd', 'a', 't1', 'a'], ['t1', 'b', 't2', 'a'], ['t2', 'b', 't3', 'a'], ['t3', 'b', 'cx', 'a']]), []);
+    expect(verificarRedeEletrica(trecho(6000, 6000, 4000)).find((a) => a.codigo === 'trecho_sem_caixa_longo')).toMatchObject({ elementId: 't1', valor: 16000, limite: 15000 });
+    expect(codigos(trecho(6000, 6000, 2000))).not.toContain('trecho_sem_caixa_longo');
   });
 
   it('4 curvas entre caixas (limite 3): curvas_entre_caixas', () => {

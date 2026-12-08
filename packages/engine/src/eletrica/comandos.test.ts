@@ -100,11 +100,12 @@ describe('M56: paralelo e intermediário', () => {
 
   it('recusa extra repetido, que já comanda outra coisa ou que não é interruptor', () => {
     const s = cena();
-    const r = planejarLigarLuminarias(s.project, 'i1', ['l1'], ids());
+    const novoId = ids();
+    const r = planejarLigarLuminarias(s.project, 'i1', ['l1'], novoId);
     gravar(s, r.comandos);
     expect(planejarInterruptorExtra(s.project, r.comandoId!, 'i1').ok).toBe(false);
     expect(planejarInterruptorExtra(s.project, r.comandoId!, 't1').ok).toBe(false);
-    gravar(s, planejarLigarLuminarias(s.project, 'i2', ['l2'], ids()).comandos);
+    gravar(s, planejarLigarLuminarias(s.project, 'i2', ['l2'], novoId).comandos);
     expect(planejarInterruptorExtra(s.project, r.comandoId!, 'i2').motivo).toMatch(/já comanda/);
     expect(planejarInterruptorExtra(s.project, 'nada', 'i3').ok).toBe(false);
   });

@@ -24,10 +24,10 @@ describe('distanciasAPartirDe', () => {
   });
 
   it('parede COM porta: o vizinho é alcançado e a distância a pé passa a da linha reta', () => {
-    const g = distanciasAPartirDe(casaDeTresComodos({ portaDivisoriaY: 7 }).project, 'lv_0', [[1, 1]]);
+    const g = distanciasAPartirDe(casaDeTresComodos({ portaDivisoriaY: 7, portaLesteX: 8 }).project, 'lv_0', [[1, 1]]);
     const aPe = dist(g, 9, 1);
     expect(Number.isFinite(aPe)).toBe(true);
-    // Linha reta 8 m; indo pela porta em y = 7 m, o caminho passa de 12 m.
+    // Linha reta 8 m; indo pela porta em y = 7 m e pela da divisória leste (x = 8 m), o caminho passa de 12 m.
     expect(aPe).toBeGreaterThan(12000);
     expect(aPe).toBeLessThan(16500);
   });
@@ -55,7 +55,7 @@ describe('distanciasAPartirDe', () => {
   });
 
   it('caminho de volta termina na origem e acompanha a porta', () => {
-    const g = distanciasAPartirDe(casaDeTresComodos({ portaDivisoriaY: 7 }).project, 'lv_0', [[1, 1]]);
+    const g = distanciasAPartirDe(casaDeTresComodos({ portaDivisoriaY: 7, portaLesteX: 8 }).project, 'lv_0', [[1, 1]]);
     const rota = caminhoAteOrigem(g, celulaDoPonto(g, 9, 1));
     expect(rota.length).toBeGreaterThan(20);
     const ultimo = rota[rota.length - 1]!;

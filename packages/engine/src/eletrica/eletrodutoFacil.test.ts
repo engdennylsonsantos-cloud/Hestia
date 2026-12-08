@@ -44,14 +44,15 @@ describe('M55: DN do eletroduto', () => {
 
 describe('M55: cota horizontal', () => {
   it('sem pavimento acima: piso + pé-direito padrão menos o desconto da laje', () => {
-    const p = projeto();
+    const base = projeto();
+    const p = { ...base, levels: [base.levels[0]!] }; // o projeto vazio já tem um pavimento acima
     const lv = p.levels[0]!;
     expect(cotaHorizontal(p, lv.id)).toBeCloseTo(lv.elevation + p.defaults.wallHeight - 0.1, 6);
   });
 
   it('com pavimento acima: a cota dele menos o desconto, que a nota muda', () => {
     const base = projeto();
-    const p = { ...base, levels: [...base.levels, makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3.2 })] };
+    const p = { ...base, levels: [base.levels[0]!, makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3.2 })] };
     expect(cotaHorizontal(p, p.levels[0]!.id)).toBeCloseTo(3.1, 6);
     const q = { ...p, notasProjeto: { 'eletroduto.descontoLaje': { valor: 150 } } };
     expect(cotaHorizontal(q, p.levels[0]!.id)).toBeCloseTo(3.05, 6);

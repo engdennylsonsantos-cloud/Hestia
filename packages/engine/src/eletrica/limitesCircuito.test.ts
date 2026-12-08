@@ -73,9 +73,9 @@ describe('M52: limites de circuito', () => {
   });
 
   it('alarme e emergência não têm limite de pontos', () => {
-    const s = cena(0, 3);
+    const s = cena(0, 4);
     circuito(s, 'c1', 'alarme', ['ts0', 'ts1', 'ts2']);
-    circuito(s, 'c2', 'emergencia', ['ts0']);
+    circuito(s, 'c2', 'emergencia', ['ts3']);
     expect(codigos(s.project)).toEqual([]);
   });
 

@@ -141,13 +141,15 @@ describe('resolverNo: derivação', () => {
 });
 
 describe('resolverNo: propriedades', () => {
+  // O tipo de tubulação leva funções (declividadeNota.chave, ficha M30): não é clonável; clona-se só o nó.
+  const clonar = (x: EntradaNo): EntradaNo => ({ ...x, no: structuredClone(x.no) });
   it('é determinístico e não altera a entrada', () => {
     const e = encontro(esgoto, 135);
-    const copia = structuredClone(e);
+    const copia = clonar(e);
     expect(resolverNo(e)).toEqual(resolverNo(e));
     expect(e).toEqual(copia);
     const d = derivacao(esgoto, 90);
-    expect(resolverNo(d)).toEqual(resolverNo(structuredClone(d)));
+    expect(resolverNo(d)).toEqual(resolverNo(clonar(d)));
   });
   it('a cota informada não muda a decisão', () => {
     const e = encontro(esgoto, 90);

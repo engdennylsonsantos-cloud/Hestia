@@ -49,7 +49,8 @@ describe('M54: planejar a ligação de um circuito', () => {
   });
 
   it('DN do alimentador e cota da laje vêm das notas', () => {
-    const p = projeto([qd, cx1, tom1], [circuito('C1', ['tom1'])]);
+    const p0 = projeto([qd, cx1, tom1], [circuito('C1', ['tom1'])]);
+    const p = { ...p0, levels: [p0.levels[0]!] }; // o projeto vazio já tem um pavimento acima
     const plano = planejarLigacaoDoCircuito(p, 'C1');
     expect(plano.cotaM).toBeCloseTo(p.levels[0]!.elevation + p.defaults.wallHeight - 0.1, 6);
     expect(plano.dn).toBe(20);

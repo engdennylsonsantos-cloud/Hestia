@@ -21,6 +21,7 @@ import { editor, useProject } from '../../../editor/controller.ts';
 import { useUi } from '../../../editor/state.ts';
 import { useT, type Lang } from '../../../editor/i18n.ts';
 import { changeOpeningType } from '../../../editor/openingTypeActions.ts';
+import { combinarMateriaisComPacote, garantirMateriaisDoPacoteNoStore } from '../../../editor/garantirMateriaisPacote.ts';
 import { openingFamilyName } from '../../typeFamilies.ts';
 import { Aviso, Botao, Dica } from '../../kit/index.ts';
 import {
@@ -134,13 +135,30 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
   };
   /** Forma do vão inválida (validação ao vivo do painel "Forma do vão"): Aplicar, OK e duplicar ficam bloqueados. */
   const formaInvalida = shapeIssues(d).length > 0;
+  const salvarRascunho = (): boolean =>
+    run(() => {
+      garantirMateriaisDoPacoteNoStore(
+        editor.store,
+        [
+          d.frameMaterialId,
+          d.leafMaterialId,
+          d.glassMaterialId,
+          d.hardwareMaterialId,
+          d.threshold?.materialId,
+          (d.sillBoard as { materialId?: string } | undefined)?.materialId,
+        ],
+        lang,
+      );
+      editor.store.exec({ type: 'upsertOpeningType', openingType: d }, t('dlo_cmd_edit'));
+    });
   const apply = (): void => {
     if (formaInvalida) return;
-    run(() => editor.store.exec({ type: 'upsertOpeningType', openingType: d }, t('dlo_cmd_edit')));
+    salvarRascunho();
   };
   const ok = (): void => {
-    if (!formaInvalida && run(() => editor.store.exec({ type: 'upsertOpeningType', openingType: d }, t('dlo_cmd_edit')))) close();
+    if (!formaInvalida && salvarRascunho()) close();
   };
+  const materiaisComPacote = combinarMateriaisComPacote(p.materials, lang);
   /** Executa e mostra o erro do modelo no diálogo (ele continua aberto); devolve null quando recusa. */
   const tentar = <R,>(fn: () => R): R | null => {
     try {
@@ -245,7 +263,7 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
             onDuplicated={aoDuplicar}
           />
           <div className="op-center">
-            <OpeningTypeSections d={d} onChange={change} family={family} leaves={leaves} materials={p.materials} active={componentToShow(d.kind, family?.id ?? null, active)} onActive={setActive} />
+            <OpeningTypeSections d={d} onChange={change} family={family} leaves={leaves} materials={materiaisComPacote} active={componentToShow(d.kind, family?.id ?? null, active)} onActive={setActive} />
             {err ? <Aviso nivel="erro">{err}</Aviso> : null}
             {formaInvalida ? <Aviso nivel="erro"><span data-shape-blocked>{t('dsh_blocked')}</span></Aviso> : null}
             {comAlturaPropria > 0 ? <Dica>{t('dlo_own_height_count', { n: comAlturaPropria })}</Dica> : null}
@@ -258,7 +276,7 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
           </div>
           <OpeningTypePreview
             d={d}
-            materials={p.materials}
+            materials={materiaisComPacote}
             tab={tab}
             onTab={setTab}
             flipHand={flipHand}

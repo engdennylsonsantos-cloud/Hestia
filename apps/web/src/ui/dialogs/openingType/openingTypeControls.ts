@@ -96,6 +96,7 @@ export const GLASS_KINDS: ReadonlyArray<readonly [OpeningGlassKind, keyof Dict]>
   ['wired', 'dlo_o_glass_wired'],
   ['laminated', 'dlo_o_glass_laminated'],
   ['tempered', 'dlo_o_glass_tempered'],
+  ['reflective', 'dlo_o_glass_reflective'],
 ];
 
 /** Tipo de vidro: 'clear' (liso) é o padrão por leitura e tira o campo. */

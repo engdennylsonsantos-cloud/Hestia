@@ -314,7 +314,17 @@ export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot
     const ap = ctx.vidro[alvo.vidro];
     if (ap) {
       const gloss = ap.gloss ?? r.material.gloss;
-      r = { ...r, material: { ...r.material, cor: ap.color, opacidade: ap.opacity, gloss }, sufixo: `${r.sufixo}#${alvo.vidro}` };
+      r = {
+        ...r,
+        material: {
+          ...r.material,
+          cor: ap.color,
+          opacidade: ap.opacity,
+          gloss,
+          ...(ap.metal !== undefined ? { metal: ap.metal } : {}),
+        },
+        sufixo: `${r.sufixo}#${alvo.vidro}`,
+      };
     }
   }
 

@@ -117,6 +117,8 @@ export interface OpeningType {
   manufacturer?: string;
   /** Material da folha (ausente = o do batente, `frameMaterialId`). */
   leafMaterialId?: Id;
+  /** Material das ferragens/puxadores (ausente = acompanha a cor do perfil). */
+  hardwareMaterialId?: Id;
   /** Tipo de vidro (ausente = liso). Muda a cor/transparência no 3D e a legenda do quadro. */
   glassKind?: OpeningGlassKind;
   /** Janela basculante: altura do eixo horizontal como fração do vão (0,2 a 0,8; padrão 0,5, eixo central). */
@@ -158,8 +160,8 @@ export interface OpeningType {
 
 /** Vínculo da profundidade do batente com a espessura da parede. */
 export type OpeningFrameDepthMode = 'wall' | 'core' | 'fixed';
-/** Vidro: liso/cristal, canelado, fumê, verde, bronze, jateado/fosco, aramado, laminado, temperado. */
-export type OpeningGlassKind = 'clear' | 'ribbed' | 'smoke' | 'green' | 'bronze' | 'frosted' | 'wired' | 'laminated' | 'tempered';
+/** Vidro: liso/cristal, canelado, fumê, verde, bronze, jateado/fosco, aramado, laminado, temperado, refletivo. */
+export type OpeningGlassKind = 'clear' | 'ribbed' | 'smoke' | 'green' | 'bronze' | 'frosted' | 'wired' | 'laminated' | 'tempered' | 'reflective';
 export type OpeningLeafStyle = 'flush' | 'panel' | 'glass' | 'louver' | 'grille' | 'boards' | 'fullglass';
 export type OpeningHandle = 'none' | 'lever' | 'knob' | 'pull';
 export type OpeningFrameStyle = 'rebate' | 'simple' | 'aduela' | 'block';

@@ -647,6 +647,11 @@ select option, select optgroup { line-height: 1.4; }
 .dialog.xl .op-choice { width: 60px; height: 46px; padding: 1px; overflow: hidden; border: 1px solid var(--line-strong); background: var(--sheet); }
 .dialog.xl .op-choice:hover { border-color: var(--accent); background: var(--accent-soft); }
 .dialog.xl .op-choice.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.op-swatches { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.op-swatch-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel); color: var(--fg); font-size: 11px; cursor: pointer; }
+.op-swatch-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+.op-swatch-btn.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.op-swatch-dot { width: 11px; height: 11px; border-radius: 999px; background: var(--swatch, var(--line-strong)); border: 1px solid var(--line-strong); flex: 0 0 auto; }
 .op-pv-soon { color: var(--fg-faint); font-size: 12px; }
 .op-pv-svg { width: 100%; height: 100%; min-height: 0; }
 .op-thumb { display: block; width: 100%; height: 100%; overflow: hidden; }

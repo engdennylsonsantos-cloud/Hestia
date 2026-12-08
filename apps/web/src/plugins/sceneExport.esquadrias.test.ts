@@ -139,4 +139,50 @@ describe('materiais de esquadrias em 3D e na cena exportada', () => {
     expect(picksComMat).toContain('mat_pvc');
     cena3d.dispose();
   });
+
+  it('ferragens acompanham a cor do perfil e vidro refletivo exporta com metalness/brilho', () => {
+    const p = createEmptyProject('vidros-e-ferragens');
+    p.elements.w1 = makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 14, y: 0 }, height: 3 });
+    const basePorta = openingTypeById(p, 'ot_p90')!;
+    const baseJanela = openingTypeById(p, 'ot_j120')!;
+
+    applyCommand(p, {
+      type: 'upsertOpeningType',
+      openingType: { ...basePorta, id: 'ot_p_preto', code: 'P-PT', name: 'Porta Preto', frameMaterialId: 'mat_aluminio_preto', leafMaterialId: 'mat_aluminio_preto' },
+    });
+    applyCommand(p, {
+      type: 'upsertOpeningType',
+      openingType: { ...basePorta, id: 'ot_p_bronze_hw', code: 'P-BRZ', name: 'Porta Bronze Inox', frameMaterialId: 'mat_aluminio_bronze', hardwareMaterialId: 'mat_inox' },
+    });
+    applyCommand(p, {
+      type: 'upsertOpeningType',
+      openingType: { ...baseJanela, id: 'ot_j_refl', code: 'J-REFL', name: 'Janela Refletiva', frameMaterialId: 'mat_aluminio_branco', glassKind: 'reflective' },
+    });
+
+    const add = (id: string, kind: 'door' | 'window', typeId: string, offset: number): Opening => {
+      const o: Opening = { id, kind, typeId, hostId: 'w1', offset, flipHand: false, flipFacing: false, sillOverride: null, mark: id };
+      applyCommand(p, { type: 'addOpening', opening: o });
+      return o;
+    };
+    const oPreto = add('d_preto', 'door', 'ot_p_preto', 2);
+    const oBronze = add('d_bronze', 'door', 'ot_p_bronze_hw', 6);
+    add('w_refl', 'window', 'ot_j_refl', 10);
+
+    const f = frameOfWall(p, 'w1')!;
+    const hwPreto = openingPieces(p, oPreto, openingGeometry(p, oPreto, f), f, 3, false).filter((x) => x.role === 'handle' || x.role === 'hinge');
+    expect(hwPreto.length).toBeGreaterThan(0);
+    for (const h of hwPreto) expect(h.materialId).toBe('mat_aluminio_preto');
+
+    const hwBronze = openingPieces(p, oBronze, openingGeometry(p, oBronze, f), f, 3, false).filter((x) => x.role === 'handle' || x.role === 'hinge');
+    expect(hwBronze.length).toBeGreaterThan(0);
+    for (const h of hwBronze) expect(h.materialId).toBe('mat_inox');
+
+    const { cena } = exportarCenaDoProjeto(p);
+    const matRefl = cena.materials.find((m) => m.id === 'mat_vidro#reflective');
+    expect(matRefl).toBeDefined();
+    expect(matRefl!.metalness).toBeGreaterThan(0.4);
+    expect(matRefl!.alphaMode).toBe('blend');
+    const entJan = cena.entities.find((x) => x.id === 'w_refl')!;
+    expect(entJan.mesh?.groups.some((g) => g.materialId === 'mat_vidro#reflective')).toBe(true);
+  });
 });

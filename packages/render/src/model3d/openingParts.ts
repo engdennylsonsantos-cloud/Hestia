@@ -54,17 +54,29 @@ function mostraNoDetalhe(part: OpeningPart, detail: ReturnType<typeof openingDet
   return true;
 }
 
+/** Ferragem (maçaneta/dobradiça/trilho): respeita escolha explícita no tipo ou acompanha o perfil. */
+function materialDaFerragem(t: Pick<OpeningType, 'hardwareMaterialId'>, materiais: Project['materials'], frameId: Id): Id {
+  if (t.hardwareMaterialId && materiais[t.hardwareMaterialId]) return t.hardwareMaterialId;
+  if (frameId === 'mat_aluminio_preto' && materiais['mat_aluminio_preto']) return 'mat_aluminio_preto';
+  if ((frameId === 'mat_aluminio_branco' || frameId === 'mat_pvc_branco') && materiais['mat_aluminio_branco']) return 'mat_aluminio_branco';
+  if (frameId === 'mat_aluminio_bronze' && materiais['mat_aluminio_bronze']) return 'mat_aluminio_bronze';
+  if (frameId === 'mat_aluminio_anodizado' && materiais['mat_aluminio_anodizado']) return 'mat_aluminio_anodizado';
+  if (frameId === 'mat_aluminio') {
+    if (materiais['mat_aluminio_anodizado']) return 'mat_aluminio_anodizado';
+    if (materiais['mat_inox']) return 'mat_inox';
+  }
+  if (materiais['mat_aco']) return 'mat_aco';
+  if (materiais['mat_perfil']) return 'mat_perfil';
+  return frameId;
+}
+
 /** Material do projeto para o papel lógico da peça: esquadria, folha, vidro, concreto ou metal. */
-function materialIdOf(part: OpeningPart, p: Project, frameId: Id, glassId: Id, leafId: Id): Id {
+function materialIdOf(part: OpeningPart, p: Project, t: Pick<OpeningType, 'hardwareMaterialId'>, frameId: Id, glassId: Id, leafId: Id): Id {
   if (part.material === 'glass') return materialDoVidro(part.materialId ?? glassId, part.glassKind);
   if (part.materialId) return part.materialId;
   if (part.material === 'leaf') return leafId;
   if (part.material === 'concrete') return p.materials['mat_concreto'] ? 'mat_concreto' : frameId;
-  if (part.material === 'metal') {
-    if (p.materials['mat_aco']) return 'mat_aco';
-    if (p.materials['mat_perfil']) return 'mat_perfil';
-    return frameId;
-  }
+  if (part.material === 'metal') return materialDaFerragem(t, p.materials, frameId);
   // 'frame' (batente, montantes, travessas, baguetes) e 'casing' usam o material do batente do tipo.
   return frameId;
 }
@@ -108,7 +120,7 @@ export function pecasDoModelo(p: Project, t: OpeningType, model: OpeningModel, o
       x: (b.t0 + b.t1) / 2,
       y: (b.s0 + b.s1) / 2,
       z: (b.z0 + b.z1) / 2,
-      materialId: materialIdOf(part, p, frameId, t.glassMaterialId, leafId),
+      materialId: materialIdOf(part, p, t, frameId, t.glassMaterialId, leafId),
       material: part.material,
       role: part.role,
       ...(part.profile ? { profile: part.profile } : {}),

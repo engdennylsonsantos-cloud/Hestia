@@ -206,6 +206,7 @@ function materialIdsOf(p: Project, e: Typed): string[] {
       ot.frameMaterialId,
       ot.leafMaterialId,
       ot.glassMaterialId,
+      ot.hardwareMaterialId,
       ot.threshold?.materialId,
     ].filter((id): id is string => typeof id === 'string' && id.length > 0);
     return [...new Set(list)];

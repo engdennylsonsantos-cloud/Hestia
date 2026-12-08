@@ -174,12 +174,14 @@ function coletarMateriaisDeElemento(project: Project, el: Element): Array<{ mate
     const rt = project.rampTypes[el.typeId] as { materialId?: string } | undefined;
     push(rt?.materialId, 'projeto');
   } else if (el.kind === 'door' || el.kind === 'window') {
-    const ot = project.openingTypes[el.typeId] as { frameMaterialId?: string; panelMaterialId?: string; glassMaterialId?: string; threshold?: { materialId?: string } } | undefined;
+    const ot = project.openingTypes[el.typeId];
     if (ot) {
       push(ot.frameMaterialId, 'projeto');
-      push(ot.panelMaterialId, 'projeto');
+      push(ot.leafMaterialId, 'projeto');
       push(ot.glassMaterialId, 'projeto');
+      push(ot.hardwareMaterialId, 'projeto');
       push(ot.threshold?.materialId, 'projeto');
+      push((ot.sillBoard as { materialId?: string } | undefined)?.materialId, 'projeto');
     }
   } else if (el.kind === 'terrain') {
     push((el as { materialId?: string }).materialId, 'projeto');

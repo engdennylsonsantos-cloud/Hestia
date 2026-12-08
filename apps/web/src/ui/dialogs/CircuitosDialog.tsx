@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { useUi } from '../../editor/state.ts';
 import { CircuitosPainel } from '../circuitos/CircuitosPainel.tsx';
+import { CircuitosFacil } from '../circuitos/CircuitosFacil.tsx';
 import { ComandosSecao } from '../circuitos/ComandosSecao.tsx';
 import '../circuitos/circuitos.css';
 
@@ -74,6 +75,7 @@ export function CircuitosDialog(): ReactElement {
       {recolhida ? null : (
         <div className="circ-janela-corpo">
           <p className="circ-dica">Os valores de potência são seus: o programa não aplica norma aqui.</p>
+          <CircuitosFacil />
           <CircuitosPainel />
           <ComandosSecao />
         </div>

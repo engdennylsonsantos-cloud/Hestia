@@ -41,3 +41,6 @@
 .etq-mep-grupo { border: 0; padding: 0; margin: 0 0 8px; }
 .etq-mep-titulo { font-weight: 600; font-size: 12px; }
 .etq-mep-item { margin: 2px 0; font-size: 12px; }
+
+/* Pintar circuito (M52): cursor de mira na planta e no 3D enquanto a pintura está ligada. */
+body.pintando-circuito canvas { cursor: crosshair; }

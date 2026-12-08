@@ -101,6 +101,7 @@ import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
 import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
 import { SistemasDialog } from './ui/dialogs/SistemasDialog.tsx';
+import { GuiaDialog } from './ui/guia/GuiaPainel.tsx';
 import { EtiquetasMepDialog } from './ui/dialogs/EtiquetasMepDialog.tsx';
 import { QuantitativosEletricosDialog } from './ui/dialogs/QuantitativosEletricosDialog.tsx';
 import { QuantitativosHidraulicosDialog } from './ui/dialogs/QuantitativosHidraulicosDialog.tsx';
@@ -287,6 +288,8 @@ function Dialogs(): ReactElement | null {
       return <QuadroDeCargasDialog />;
     case 'sistemas':
       return <SistemasDialog />;
+    case 'guia':
+      return <GuiaDialog />;
     case 'etiquetasMep':
       return <EtiquetasMepDialog />;
     case 'experimentos':

@@ -213,3 +213,12 @@ describe('exportIfc: classe por categoria, portas e corpos (ficha E2)', () => {
     expect(text).toMatch(/IFCPIPESEGMENT\(.*#\d+,#\d+,.*\);/);
   });
 });
+
+describe('exportIfc: classe IFC declarada pela família (ficha M02)', () => {
+  it('família com `ifc: { classe: IFCPUMP }` sai como IFCPUMP', () => {
+    const bomba: Familia = { ...structuredClone(FAMILIA_ARMARIO), ifc: { classe: 'IFCPUMP' } };
+    const text = exportIfc(projetoComFamilias([bomba], component('c1', 'lv_0', { familyId: bomba.id })), EMPTY, { timestamp: TS });
+    expect(count(text, 'IFCPUMP')).toBe(1);
+    expect(count(text, 'IFCFURNITURE')).toBe(0);
+  });
+});

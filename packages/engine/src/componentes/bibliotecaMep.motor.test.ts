@@ -20,6 +20,24 @@ function volume(positions: number[], indices: number[]): number {
   return v;
 }
 
+/** Menor número de ligações esperado por família: tampão, ralos, difusores, terminais e pontos têm uma; extintor e placa, nenhuma. */
+const MINIMO_LIGACOES: ReadonlyArray<{ quando: (id: string) => boolean; minimo: number }> = [
+  { quando: (id) => id.endsWith('tampao'), minimo: 1 },
+  {
+    quando: (id) =>
+      ['fam_ralo', 'fam_difusor', 'fam_vent_terminal', 'fam_torneira', 'fam_pluvial_ralo', 'fam_gas_ponto', 'fam_inc_sprinkler', 'fam_inc_detector', 'fam_inc_acionador', 'fam_inc_avisador', 'fam_inc_central', 'fam_inc_bloco_emergencia'].some(
+        (prefixo) => id.startsWith(prefixo),
+      ),
+    minimo: 1,
+  },
+  { quando: (id) => id === 'fam_grelha', minimo: 1 },
+  { quando: (id) => id.startsWith('fam_inc_extintor') || id.startsWith('fam_inc_placa'), minimo: 0 },
+];
+
+function minimoLigacoes(id: string): number {
+  return MINIMO_LIGACOES.find((linha) => linha.quando(id))?.minimo ?? 2;
+}
+
 describe('biblioteca MEP no motor', () => {
   it('há famílias MEP registradas', () => {
     expect(BIBLIOTECA_MEP.length).toBeGreaterThan(0);
@@ -45,8 +63,7 @@ describe('biblioteca MEP no motor', () => {
           if (l.secao === 'redonda') expect(l.diametro).toBeGreaterThan(0);
           else { expect(l.largura).toBeGreaterThan(0); expect(l.altura).toBeGreaterThan(0); }
         }
-        // Tampão, ralos, difusores e grelha têm uma única ligação (ponta fechada, saída, ou a conexão ao duto); as demais têm ao menos duas.
-        expect((r.ligacoes ?? []).length).toBeGreaterThanOrEqual(f.id.endsWith('tampao') || f.id.startsWith('fam_ralo') || f.id.startsWith('fam_difusor') || f.id === 'fam_grelha' ? 1 : 2);
+        expect((r.ligacoes ?? []).length).toBeGreaterThanOrEqual(minimoLigacoes(f.id));
       });
     }
   }

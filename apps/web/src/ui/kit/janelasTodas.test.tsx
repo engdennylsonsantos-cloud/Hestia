@@ -61,6 +61,7 @@ import { OpeningScheduleDialog } from '../dialogs/OpeningScheduleDialog.tsx';
 import { QuadroDeCargasDialog } from '../dialogs/QuadroDeCargasDialog.tsx';
 import { NotasProjetoDialog } from '../dialogs/NotasProjetoDialog.tsx';
 import { TabelasDimensionamentoDialog } from '../circuitos/TabelasDimensionamentoDialog.tsx';
+import { PecasDoTipoDialog } from '../dialogs/PecasDoTipoDialog.tsx';
 import { QuantitativosEletricosDialog } from '../dialogs/QuantitativosEletricosDialog.tsx';
 import { QuantitativosHidraulicosDialog } from '../dialogs/QuantitativosHidraulicosDialog.tsx';
 import { RedeDiagnosticoDialog } from '../dialogs/RedeDiagnosticoDialog.tsx';
@@ -252,6 +253,7 @@ function casos(): Caso[] {
     { nome: 'quadroDeCargas', el: () => h(QuadroDeCargasDialog) },
     { nome: 'notasProjeto', el: () => h(NotasProjetoDialog) },
     { nome: 'tabelasDimensionamento', el: () => h(TabelasDimensionamentoDialog) },
+    { nome: 'pecasDoTipo', el: () => h(PecasDoTipoDialog) },
     // DialogoExtra: famílias de anotação, terreno/lote, tríade estrutural, colaboração.
     ...(['tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies', 'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab'] as const).map((k): Caso => ({ nome: k, el: () => h(DialogoExtra, { kind: k, arg: null }) })),
     { nome: 'columnType', el: () => h(DialogoExtra, { kind: 'columnType', arg: tipo(editor.project.columnTypes) }) },
@@ -294,7 +296,7 @@ const KINDS_DO_SWITCH = [
   // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
   'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'circuitos', 'sistemas', 'etiquetasMep',
   // MEP 0.2.9: notas de projeto.
-  'notasProjeto', 'tabelasDimensionamento',
+  'notasProjeto', 'tabelasDimensionamento', 'pecasDoTipo',
 ] as const;
 
 // ---- Análise do HTML -------------------------------------------------------------------------------------------------

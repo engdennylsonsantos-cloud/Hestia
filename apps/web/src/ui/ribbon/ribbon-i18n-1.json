@@ -742,5 +742,21 @@
     "fr": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
     "it": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
     "pl": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV."
+  },
+  {
+    "pt": "Peças do tipo",
+    "es": "Type fittings",
+    "de": "Type fittings",
+    "fr": "Type fittings",
+    "it": "Type fittings",
+    "pl": "Type fittings"
+  },
+  {
+    "pt": "Escolhe a peça de cada função (curva, tê, luva, redução, registro) do tipo de tubulação, por faixa de DN, e reaplica na rede. Valores típicos de mercado, a conferir.",
+    "es": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "de": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "fr": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "it": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "pl": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked."
   }
 ]

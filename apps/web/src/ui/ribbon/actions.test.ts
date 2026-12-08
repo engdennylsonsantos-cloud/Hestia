@@ -196,7 +196,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
 /** Ids da faixa antes da extração por área (paridade da composição); `penSets` e `lightFixture` vieram da release 0.2.8; as 12 do MEP (famílias por sistema, circuitos, quantitativos, etiquetas, navegador e verificar rede) da junção 0.2.9. */
 const IDS_DA_FAIXA = [
   'lineStyles', 'familiasHidro', 'familiasEletrico', 'familiasHvac', 'familiasEstrutura', 'catalogoMep', 'circuitos',
-  'quantitativosEletricos', 'quadroDeCargas', 'notasProjeto', 'tabelasDimensionamento', 'quantitativosHidraulicos', 'etiquetasMep', 'navegadorSistemas', 'verificarRede',
+  'quantitativosEletricos', 'quadroDeCargas', 'notasProjeto', 'tabelasDimensionamento', 'pecasDoTipo', 'quantitativosHidraulicos', 'etiquetasMep', 'navegadorSistemas', 'verificarRede',
   'cotasAuto', 'dimensionFamilies', 'tagFamilies', 'numberMarks', 'tagRoom', 'typeProps',
   'properties', 'browser', 'propsSide', 'tagAll', 'wallTags', 'browserSide', 'resetDock',
   'sameType', 'sameName', 'createSimilar', 'groupComponents', 'ungroupComponents', 'moveLevel', 'editPerimeter',

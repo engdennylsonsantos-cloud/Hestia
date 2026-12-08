@@ -1,0 +1,12 @@
+/* Tela "Peças do tipo" (ficha M31): tabela função x faixa de DN com rolagem horizontal. */
+.pdt-rolagem { overflow-x: auto; margin: 8px 0; }
+.pdt-tab { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+.pdt-tab th, .pdt-tab td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: middle; }
+.pdt-tab th { color: var(--fg-soft); font-weight: 600; white-space: nowrap; }
+.pdt-tab td.pdt-celula { min-width: 180px; }
+.pdt-tab td.pdt-alterada { background: var(--accent-soft); }
+.pdt-cab { display: inline-flex; align-items: center; gap: 6px; }
+.pdt-faixa-nova { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; font-size: 12px; }
+.pdt-pergunta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.pdt-campos { display: flex; flex-direction: column; gap: 4px; }
+.pdt-campo-linha { display: flex; align-items: center; gap: 8px; }

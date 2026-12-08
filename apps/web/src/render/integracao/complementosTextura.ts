@@ -11,7 +11,7 @@
  * de cor no fio (web/WASM com `procedurais: false`) e categorias sem textura de origem (concreto/tecido do projeto).
  */
 import type { TexturasCatalogo } from '@hestia/io';
-import { TEXTURAS_BASICAS_MAPAS, type Project } from '@hestia/model';
+import { TEXTURAS_BASICAS_MAPAS, materialProjetoDoAcabamento, type Project } from '@hestia/model';
 import type { SceneContent, SceneMaterial } from '@hestia/plugin-api';
 import { idTexturaProcedural, texturaProcedural, texturasDaImagem } from '../../plugins/sceneTexturas.ts';
 
@@ -86,10 +86,12 @@ export function completarMapasDaBiblioteca<T extends SceneContent>(
     if (m.uvSource === 'mesh') return m;
     const existentes = new Set((m.textures ?? []).map((t) => t.slot));
     const extras: Array<{ slot: 'normal' | 'roughness' | 'ao'; textureId: string }> = [];
-    const projMat = projeto.materials[idBase(m.id)];
+    const baseMatId = idBase(m.id);
+    const equivId = materialProjetoDoAcabamento(baseMatId);
+    const projMat = projeto.materials[baseMatId] ?? (equivId ? projeto.materials[equivId] : undefined);
     const explicitNormal = opcoes.locais && projMat?.aparencia?.relevoMapa?.startsWith(PREFIXO_BASICA) ? projMat.aparencia.relevoMapa.slice(PREFIXO_BASICA.length) : undefined;
     const explicitRough = opcoes.locais && projMat?.aparencia?.rugosidadeMapa?.startsWith(PREFIXO_BASICA) ? projMat.aparencia.rugosidadeMapa.slice(PREFIXO_BASICA.length) : undefined;
-    const decl = declaracoes.get(idBase(m.id));
+    const decl = declaracoes.get(baseMatId) ?? (equivId ? declaracoes.get(equivId) : undefined);
     if (!decl && !explicitNormal && !explicitRough) return m;
     // Só completa mapas automáticos quem já tem a cor no fio; mapas explícitos (`relevoMapa`/`rugosidadeMapa`) entram em `locais: true`.
     if (!existentes.has('color') && !explicitNormal && !explicitRough) return m;

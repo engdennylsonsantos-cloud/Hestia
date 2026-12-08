@@ -82,9 +82,11 @@ export function materialDaInstalacao(m: MaterialInstalacao): Material {
  */
 export function resolverMaterialVisualCorpo(material: string | null | undefined, materiaisDoProjeto: Readonly<Record<string, unknown>> = {}, conhecidos: (id: string) => boolean = () => false): string {
   if (material === null || material === undefined || material.trim() === '') return MATERIAL_NEUTRO;
+  const apelido = APELIDOS_MATERIAL_CORPO[material];
+  // `mat_pvc_branco` existe também no pacote de esquadrias; em corpos MEP antigos ele continua mapeando para `comp_pvc_branco`.
+  if (material === 'mat_pvc_branco' && apelido !== undefined) return apelido;
   if (materiaisDoProjeto[material] !== undefined) return material;
   if (POR_ID[material] !== undefined || conhecidos(material)) return material;
-  const apelido = APELIDOS_MATERIAL_CORPO[material];
   return apelido !== undefined ? apelido : MATERIAL_NEUTRO;
 }
 

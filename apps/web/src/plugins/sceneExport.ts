@@ -434,12 +434,13 @@ export function buildSceneContent(
   for (const e of entities) {
     for (const g of e.mesh?.groups ?? []) {
       const id = g.materialId;
-      if (id && !materiais.has(id) && MATERIAIS_DE_COMPONENTE[id]) componentesUsados.add(id);
+      if (id && !materiais.has(id) && (MATERIAIS_DE_COMPONENTE[id] || project.materials[id])) componentesUsados.add(id);
     }
   }
   for (const id of [...componentesUsados].sort()) {
-    const m = MATERIAIS_DE_COMPONENTE[id]!;
-    const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
+    const m = project.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    if (!m) continue;
+    const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
     if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
     guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
   }

@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a cena 3D reúne o port GPU (faixas/sombras) e o alizar/esquadrias do plano; extrair depois. */
 import * as THREE from 'three';
 import { servicoMassa, entradaMassaDoProjeto, massasDoProjeto, servicoCortina, temTerreno, type MalhaTerreno, esquadriasDaCortina, modeloDaEsquadriaCortina, paredesCortina, temCortina, servicoGuardaCorpo, ServicoGuardaCorpo, applyPartialStructure, frameOfWall, openingGeometry, junctionOfWalls, pisoOuLajeNaFaixa, type JunctionLevel, type ResolvedWall, resolveCeilings, junctionLevel, resolveFloors, resolveRamps, resolveRoofs, resolveSlabs, resolveStairs, stairArrivalTop, type ResolvedLevel } from '@hestia/engine';
-import { apresentacaoDe, massIssue, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
+import { aplicarTexturaDoMaterial, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
 import { DARK, LIGHT } from '../plan/types.ts';
 import { AVISO } from '../aviso.ts';
 import { projetoDaJuncao } from '../plan/viewContext.ts';
@@ -62,6 +62,23 @@ export interface VetoresDaCena {
   edges: Float32Array;
   /** Caixa do modelo (sem datum, chão ou grade). */
   box: THREE.Box3;
+}
+
+function materialDaCena(mats: Project['materials'] | undefined, id: Id): Material | undefined {
+  if (!mats) return undefined;
+  const direta = materialNoProjeto(mats, id);
+  if (direta) return direta;
+  const dec = decodificarChaveMaterialDaCamada(id);
+  if (dec.baseId !== id) {
+    const base = materialNoProjeto(mats, dec.baseId);
+    if (base) return { ...aplicarTexturaDoMaterial(base, dec), id };
+  }
+  const projId = materialProjetoDoAcabamento(id);
+  if (projId) {
+    const pbr = materialNoProjeto(mats, projId);
+    if (pbr) return { ...pbr, id };
+  }
+  return undefined;
 }
 
 /**
@@ -362,7 +379,10 @@ export class ModelScene {
     this.sombraMaxTriangulos = opcoes.sombraMaxTriangulos ?? SOMBRA_MAX_TRIANGULOS;
     this.lotes = new LotesPorFaixa({
       caixaUnitaria: this.caixaUnitaria,
-      material: (categoria, materialId, extras) => this.mats.face(extras ?? (this.projeto ? materialNoProjeto(this.projeto.materials, materialId) : undefined) ?? MATERIAIS_DE_COMPONENTE[materialId], categoria),
+      material: (categoria, materialId, extras) => {
+        if (extras) return this.mats.face(extras, categoria);
+        return this.mats.face(materialDaCena(this.projeto?.materials, materialId) ?? MATERIAIS_DE_COMPONENTE[materialId], categoria);
+      },
       materialArestas: () => this.mats.edge(),
       niveisPorFaixa: opcoes.niveisPorFaixa,
       faixasMax: opcoes.faixasMax,
@@ -790,7 +810,7 @@ export class ModelScene {
         m.visible = false;
         entrada.grupo.add(m);
       }
-      m.userData = { kind: g.categoria, ranges: faixasDosIds(g.ids), caixasPick: true };
+      m.userData = { kind: g.categoria, materialId: g.materialId, ranges: faixasDosIds(g.ids), caixasPick: true };
     });
     const lotes = [...entrada.lotes.filter((b) => !(b.ids.length && b.ids.every((r) => ids.has(r.id)))), ...prismas];
     // Arestas (padrão da vista): trocam só as das paredes alteradas; as de sólidos e esquadrias não mudam.
@@ -1537,7 +1557,8 @@ export class ModelScene {
       const revComponentes = buildComponentSolids(this.soRevelados ?? p, lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
-    const materialOf = (id: Id): Material | undefined => materialNoProjeto(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialOf = (id: Id): Material | undefined =>
+      materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
     // Caminho de referência (`instanciar: false`): cada nível tem as suas malhas. Caminho padrão: os sólidos vão para os
     // lotes globais por categoria/material (o gestor de GPU os junta e atualiza por faixa).
     const lotes: LoteSolido[] = [];

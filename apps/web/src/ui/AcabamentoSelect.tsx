@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
-import { ACABAMENTOS_MOVEIS } from '@hestia/model';
+import { ACABAMENTOS_MOVEIS, MATERIAIS_PACOTE_MOVEIS } from '@hestia/model';
+import { useProject } from '../editor/controller.ts';
+import { combinarMateriaisComPacote } from '../editor/garantirMateriaisPacote.ts';
 import { useT } from '../editor/i18n.ts';
 import { nomeDoAcabamento, tm } from './moveisTextos.ts';
 import './acabamentoSelect.css';
@@ -29,11 +31,21 @@ interface Item {
  */
 export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props): ReactElement {
   const { lang } = useT();
-  // Lista derivada do catálogo e do idioma: mesma identidade entre re-renders do painel.
-  const itens = useMemo<Item[]>(() => [
-    { id: '', nome: tm('mov_padrao_movel'), cor: null },
-    ...ACABAMENTOS_MOVEIS.map((a) => ({ id: a.id, nome: nomeDoAcabamento(a.id, a.nome), cor: a.cor })),
-  ], [lang]); // eslint-disable-line react-hooks/exhaustive-deps -- `tm` lê o idioma do store
+  const materiais = useProject().materials;
+  // Lista derivada do pacote PBR + catálogo de acabamentos no idioma ativo.
+  const itens = useMemo<Item[]>(() => {
+    const mapa = combinarMateriaisComPacote(materiais, lang);
+    const pbr: Item[] = [];
+    for (const matId of MATERIAIS_PACOTE_MOVEIS) {
+      const m = mapa[matId];
+      if (m) pbr.push({ id: m.id, nome: m.name, cor: m.color });
+    }
+    return [
+      { id: '', nome: tm('mov_padrao_movel'), cor: null },
+      ...pbr,
+      ...ACABAMENTOS_MOVEIS.map((a) => ({ id: a.id, nome: nomeDoAcabamento(a.id, a.nome), cor: a.cor })),
+    ];
+  }, [lang, materiais]);
   const [aberto, setAberto] = useState(false);
   const [ativo, setAtivo] = useState(0);
   const [pos, setPos] = useState<CSSProperties>({});

@@ -28,31 +28,60 @@ export interface AcabamentoMovel {
   cor: string;
   gloss: number;
   opacity: number;
+  /** Material PBR equivalente no catálogo padrão do projeto (pacote CC0). */
+  materialProjetoId?: string;
 }
 
+/** Os 10 materiais PBR do pacote de móveis (trocáveis na aba Acabamento e nas propriedades do móvel). */
+export const MATERIAIS_PACOTE_MOVEIS: readonly string[] = [
+  'mat_mdf_branco',
+  'mat_carvalho_claro',
+  'mat_nogueira',
+  'mat_freijo',
+  'mat_laca_preta',
+  'mat_laca_branca',
+  'mat_granito_sao_gabriel',
+  'mat_quartzo_branco',
+  'mat_inox',
+  'mat_vidro_fume',
+];
+
 export const ACABAMENTOS_MOVEIS: readonly AcabamentoMovel[] = [
-  { id: 'comp_carvalho', nome: 'MDF Carvalho Natural', grupo: 'madeira', cor: '#c9a176', gloss: 0.25, opacity: 1 },
-  { id: 'comp_freijo', nome: 'MDF Louro Freijó', grupo: 'madeira', cor: '#9e6b43', gloss: 0.28, opacity: 1 },
-  { id: 'comp_nogueira', nome: 'MDF Nogueira Escura', grupo: 'madeira', cor: '#5c3c28', gloss: 0.28, opacity: 1 },
-  { id: 'comp_branco', nome: 'Laca Branca Acetinada', grupo: 'laca', cor: '#f4f4f1', gloss: 0.42, opacity: 1 },
-  { id: 'comp_offwhite', nome: 'Laca Off-White', grupo: 'laca', cor: '#e6dfd3', gloss: 0.4, opacity: 1 },
-  { id: 'comp_grafite', nome: 'Laca Grafite Fosca', grupo: 'laca', cor: '#3c4046', gloss: 0.3, opacity: 1 },
+  { id: 'comp_carvalho', nome: 'MDF Carvalho Natural', grupo: 'madeira', cor: '#c9a176', gloss: 0.25, opacity: 1, materialProjetoId: 'mat_carvalho_claro' },
+  { id: 'comp_freijo', nome: 'MDF Louro Freijó', grupo: 'madeira', cor: '#9e6b43', gloss: 0.28, opacity: 1, materialProjetoId: 'mat_freijo' },
+  { id: 'comp_nogueira', nome: 'MDF Nogueira Escura', grupo: 'madeira', cor: '#5c3c28', gloss: 0.28, opacity: 1, materialProjetoId: 'mat_nogueira' },
+  { id: 'comp_branco', nome: 'Laca Branca Acetinada', grupo: 'laca', cor: '#f4f4f1', gloss: 0.42, opacity: 1, materialProjetoId: 'mat_laca_branca' },
+  { id: 'comp_offwhite', nome: 'Laca Off-White', grupo: 'laca', cor: '#e6dfd3', gloss: 0.4, opacity: 1, materialProjetoId: 'mat_mdf_branco' },
+  { id: 'comp_grafite', nome: 'Laca Grafite Fosca', grupo: 'laca', cor: '#3c4046', gloss: 0.3, opacity: 1, materialProjetoId: 'mat_laca_preta' },
   { id: 'comp_sage', nome: 'Laca Verde Sage', grupo: 'laca', cor: '#7d8f82', gloss: 0.35, opacity: 1 },
-  { id: 'comp_calacatta', nome: 'Quartzo Calacatta', grupo: 'pedra', cor: '#f0ede6', gloss: 0.65, opacity: 1 },
-  { id: 'comp_preto_sg', nome: 'Granito Preto São Gabriel', grupo: 'pedra', cor: '#25272b', gloss: 0.68, opacity: 1 },
-  { id: 'comp_vidro_fume', nome: 'Vidro Reflecta Fumê', grupo: 'vidro', cor: '#49525c', gloss: 0.9, opacity: 0.42 },
-  { id: 'comp_vidro_incolor', nome: 'Vidro Incolor', grupo: 'vidro', cor: '#cfe6ea', gloss: 0.9, opacity: 0.3 },
-  { id: 'comp_vidro_bronze', nome: 'Vidro Bronze', grupo: 'vidro', cor: '#8a6a4a', gloss: 0.9, opacity: 0.4 },
-  { id: 'comp_vidro_verde', nome: 'Vidro Verde', grupo: 'vidro', cor: '#5f8f7f', gloss: 0.9, opacity: 0.4 },
-  { id: 'comp_marmore_escuro', nome: 'Mármore Nero Marquina', grupo: 'pedra', cor: '#2b2d31', gloss: 0.7, opacity: 1 },
-  { id: 'comp_madeira_clara', nome: 'MDF Madeira Clara', grupo: 'madeira', cor: '#e2c9a0', gloss: 0.25, opacity: 1 },
-  { id: 'comp_aluminio', nome: 'Alumínio Escovado', grupo: 'metal', cor: '#b9bec4', gloss: 0.78, opacity: 1 },
-  { id: 'comp_cobre', nome: 'Bronze / Cobre', grupo: 'metal', cor: '#b47a4c', gloss: 0.78, opacity: 1 },
+  { id: 'comp_calacatta', nome: 'Quartzo Calacatta', grupo: 'pedra', cor: '#f0ede6', gloss: 0.65, opacity: 1, materialProjetoId: 'mat_quartzo_branco' },
+  { id: 'comp_preto_sg', nome: 'Granito Preto São Gabriel', grupo: 'pedra', cor: '#25272b', gloss: 0.68, opacity: 1, materialProjetoId: 'mat_granito_sao_gabriel' },
+  { id: 'comp_vidro_fume', nome: 'Vidro Reflecta Fumê', grupo: 'vidro', cor: '#49525c', gloss: 0.9, opacity: 0.42, materialProjetoId: 'mat_vidro_fume' },
+  { id: 'comp_vidro_incolor', nome: 'Vidro Incolor', grupo: 'vidro', cor: '#cfe6ea', gloss: 0.9, opacity: 0.3, materialProjetoId: 'mat_vidro' },
+  { id: 'comp_vidro_bronze', nome: 'Vidro Bronze', grupo: 'vidro', cor: '#8a6a4a', gloss: 0.9, opacity: 0.4, materialProjetoId: 'mat_vidro_bronze' },
+  { id: 'comp_vidro_verde', nome: 'Vidro Verde', grupo: 'vidro', cor: '#5f8f7f', gloss: 0.9, opacity: 0.4, materialProjetoId: 'mat_vidro_verde' },
+  { id: 'comp_marmore_escuro', nome: 'Mármore Nero Marquina', grupo: 'pedra', cor: '#2b2d31', gloss: 0.7, opacity: 1, materialProjetoId: 'mat_granito_sao_gabriel' },
+  { id: 'comp_madeira_clara', nome: 'MDF Madeira Clara', grupo: 'madeira', cor: '#e2c9a0', gloss: 0.25, opacity: 1, materialProjetoId: 'mat_carvalho_claro' },
+  { id: 'comp_aluminio', nome: 'Alumínio Escovado', grupo: 'metal', cor: '#b9bec4', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_inox' },
+  { id: 'comp_cobre', nome: 'Bronze / Cobre', grupo: 'metal', cor: '#b47a4c', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_aluminio_bronze' },
 ];
 
 export const MAPA_ACABAMENTOS: Readonly<Record<string, AcabamentoMovel>> = Object.fromEntries(
   ACABAMENTOS_MOVEIS.map((a) => [a.id, a]),
 );
+
+const PAPEL_PARA_PROJETO: Readonly<Record<string, string>> = {
+  comp_corpo: 'mat_carvalho_claro',
+  comp_porta: 'mat_mdf_branco',
+  comp_tampo: 'mat_granito_sao_gabriel',
+  comp_fundo: 'mat_mdf_branco',
+  comp_rodape: 'mat_laca_preta',
+};
+
+/** Material PBR do pacote associado a um id de acabamento ou papel base de componente (`comp_*`). */
+export function materialProjetoDoAcabamento(id: string): string | undefined {
+  return MAPA_ACABAMENTOS[id]?.materialProjetoId ?? PAPEL_PARA_PROJETO[id];
+}
 
 /** Chaves opcionais gravadas em `component.values` para escolher o acabamento no projeto. */
 export type ChaveAcabamentoInstancia = 'acabCorpo' | 'acabPorta' | 'acabTampo';
@@ -101,6 +130,10 @@ const MATERIAL_ESPECIAL: Readonly<Record<string, IdAcabamentoMovel>> = {
   mat_metal_escovado: 'comp_aluminio',
 };
 
+const MATERIAIS_PACOTE_SET = new Set<string>(MATERIAIS_PACOTE_MOVEIS);
+const acabamentoValido = (v: unknown): v is string =>
+  typeof v === 'string' && (Boolean(MAPA_ACABAMENTOS[v]) || v.startsWith('mat_'));
+
 /** Resolve o material visual de uma peça do componente considerando overrides de instância e material da peça. */
 export function resolverMaterialVisualPeca(
   c: Component,
@@ -108,30 +141,29 @@ export function resolverMaterialVisualPeca(
   materialPeca?: string,
 ): string {
   const vals = c.values;
+  const chave = papel === 'tampo' ? 'acabTampo' : papel === 'porta' || papel === 'frente_gaveta' ? 'acabPorta' : 'acabCorpo';
+  const ov = vals?.[chave];
+  if (materialPeca !== undefined && MATERIAIS_PACOTE_SET.has(materialPeca)) {
+    return acabamentoValido(ov) ? ov : materialPeca;
+  }
   const especial = materialPeca === undefined ? undefined : MATERIAL_ESPECIAL[materialPeca];
   if (especial !== undefined) {
     // Material especial das famílias novas (vidro, mármore, quartzo): o acabamento da instância da mesma zona vence o padrão.
-    const chave = papel === 'tampo' ? 'acabTampo' : papel === 'porta' || papel === 'frente_gaveta' ? 'acabPorta' : 'acabCorpo';
-    const v = vals?.[chave];
-    return typeof v === 'string' && MAPA_ACABAMENTOS[v] ? v : especial;
+    return acabamentoValido(ov) ? ov : especial;
   }
-  if (materialPeca === 'mat_vidro' || materialPeca === 'vidro') return 'comp_vidro_fume';
+  if (materialPeca === 'mat_vidro' || materialPeca === 'vidro') return acabamentoValido(ov) && papel === 'porta' ? ov : 'comp_vidro_fume';
   if (materialPeca === 'mat_metal' || materialPeca === 'mat_aluminio') return 'comp_aluminio';
   if (materialPeca === 'mat_cobre') return 'comp_cobre';
   if (materialPeca === 'mat_pedra_escura') {
-    const v = vals?.acabTampo;
-    return typeof v === 'string' && MAPA_ACABAMENTOS[v] ? v : 'comp_preto_sg';
+    return acabamentoValido(vals?.acabTampo) ? vals!.acabTampo : 'comp_preto_sg';
   }
   if (papel === 'tampo') {
-    const v = vals?.acabTampo;
-    return typeof v === 'string' && MAPA_ACABAMENTOS[v] ? v : 'comp_tampo';
+    return acabamentoValido(vals?.acabTampo) ? vals!.acabTampo : 'comp_tampo';
   }
   if (papel === 'porta' || papel === 'frente_gaveta') {
-    const v = vals?.acabPorta;
-    return typeof v === 'string' && MAPA_ACABAMENTOS[v] ? v : 'comp_porta';
+    return acabamentoValido(vals?.acabPorta) ? vals!.acabPorta : 'comp_porta';
   }
   if (papel === 'fundo') return 'comp_fundo';
   if (papel === 'rodape') return 'comp_rodape';
-  const v = vals?.acabCorpo;
-  return typeof v === 'string' && MAPA_ACABAMENTOS[v] ? v : 'comp_corpo';
+  return acabamentoValido(vals?.acabCorpo) ? vals!.acabCorpo : 'comp_corpo';
 }

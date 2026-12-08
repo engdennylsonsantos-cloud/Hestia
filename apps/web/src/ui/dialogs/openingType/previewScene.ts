@@ -49,9 +49,10 @@ export function previewScene(
   dark = false,
   flipHand = false,
   flipFacing = false,
+  materials?: Project['materials'],
 ): ModelScene {
   const withAngle: OpeningType = { ...type, angle3d: clampAngle(angle ?? type.angle3d ?? 90) };
-  const project = previewProject(withAngle, flipHand, flipFacing);
+  const project = previewProject(withAngle, flipHand, flipFacing, 'pt', materials);
   const scene = buildPreviewScene(project, style, dark);
   const opening = previewOpening(project);
   // Enquadra a esquadria (folha aberta e alizar), não a parede inteira: o vão ocupa ~70% da altura da prévia.

@@ -77,7 +77,7 @@ export function buildCompositionModel(p: Project, o: Opening, g: OpeningGeometry
 
   buildMembers(c, layout);
   if (c.frameStyle !== 'block' && c.t.kind === 'door' && !layout.members.some((m) => m.role === 'threshold')) {
-    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
+    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D, { wallThickness: c.thickness, o: c.o, pedra: c.pedra });
     if (sill) c.parts.push(sill);
   }
   let leaves = 0;
@@ -85,8 +85,8 @@ export function buildCompositionModel(p: Project, o: Opening, g: OpeningGeometry
     const x = cell.content;
     if (x.kind === 'leaf') leaves += buildLeafCell(c, cell, x, leaves);
     else if (x.kind === 'glass') buildGlassCell(c, layout, cell, x);
-    else if (x.kind === 'panel') buildPanelCell(c, layout, cell, x.thickness);
-    else buildLouverCell(c, cell, x.blades);
+    else if (x.kind === 'panel') buildPanelCell(c, layout, cell, x.thickness, x.materialId);
+    else buildLouverCell(c, cell, x.blades, x.materialId);
   }
   buildCasing(c, { comp, layout });
   buildSillBoard(c);

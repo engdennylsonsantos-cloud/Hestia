@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { CURTAIN_PRESET_ID, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, wallThicknessOf, wallTypeUsage, type Layer, type WallType, type WrapMode } from '@hestia/model';
+import { CURTAIN_PRESET_ID, PACOTE_FACHADA_MATERIAIS, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, wallThicknessOf, wallTypeUsage, type Layer, type WallType, type WrapMode } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
+import { combinarMateriaisComPacote, garantirMateriaisDoPacoteNoStore } from '../../editor/garantirMateriaisPacote.ts';
 import { useUi } from '../../editor/state.ts';
 import { TextField } from '../fields.tsx';
 import { Botao, Dica, Lista } from '../kit/index.ts';
@@ -50,6 +51,23 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
     setDraft(p.wallTypes[typeId] ? structuredClone(p.wallTypes[typeId]!) : null);
   }
   const usage = useMemo(() => (draft ? wallTypeUsage(p, draft.id) : 0), [p, draft]);
+  const materiaisDisponiveis = useMemo(() => combinarMateriaisComPacote(p.materials, lang), [p.materials, lang]);
+  const opcoesFachada = (atual: string | undefined): Array<{ valor: string; rotulo: string }> => {
+    const vistas = new Set<string>();
+    const out: Array<{ valor: string; rotulo: string }> = [];
+    if (atual && !PACOTE_FACHADA_MATERIAIS.includes(atual)) {
+      vistas.add(atual);
+      out.push({ valor: atual, rotulo: materiaisDisponiveis[atual]?.name ?? atual });
+    }
+    for (const id of PACOTE_FACHADA_MATERIAIS) {
+      if (vistas.has(id)) continue;
+      const m = materiaisDisponiveis[id];
+      if (!m) continue;
+      vistas.add(id);
+      out.push({ valor: id, rotulo: m.name });
+    }
+    return out;
+  };
   if (!draft) return null;
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const stripsInvalid = draft.strips.some((s) => stripError(s, lang) !== null);
@@ -63,6 +81,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
   const gravar = (fechar: boolean): void => {
     if (stripsInvalid) return;
     try {
+      garantirMateriaisDoPacoteNoStore(editor.store, draft.layers.map((l) => l.materialId), lang);
       editor.store.exec({ type: 'upsertWallType', wallType: draft }, 'undo_edit_wall_type');
       if (fechar) close();
     } catch (e) {
@@ -147,10 +166,32 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
             proporcao={1.7}
             config={
               <>
-                <TabelaCamadas key={draft.id} tipo="wall" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="wt-layer" faceTopo={t('dlt_face_exterior')} faceFundo={t('dlt_face_interior')} rotuloAdicionar={t('dlt_add_layer')}>
+                <TabelaCamadas key={draft.id} tipo="wall" layers={draft.layers} materials={materiaisDisponiveis} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="wt-layer" faceTopo={t('dlt_face_exterior')} faceFundo={t('dlt_face_interior')} rotuloAdicionar={t('dlt_add_layer')}>
                 <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', wallThicknessOf(draft))}</strong></div>
                 </TabelaCamadas>
                 <div className="fam-gap" />
+                {draft.layers.length > 0 && (
+                  <FamilyRow label={t('dlt_wall_quick_ext')} htmlFor="wt-quick-ext">
+                    <Lista
+                      ajustar
+                      id="wt-quick-ext"
+                      value={draft.layers[0]!.materialId}
+                      opcoes={opcoesFachada(draft.layers[0]?.materialId)}
+                      onChange={(v) => setLayer(0, { materialId: v })}
+                    />
+                  </FamilyRow>
+                )}
+                {draft.layers.length > 1 && (
+                  <FamilyRow label={t('dlt_wall_quick_int')} htmlFor="wt-quick-int">
+                    <Lista
+                      ajustar
+                      id="wt-quick-int"
+                      value={draft.layers[draft.layers.length - 1]!.materialId}
+                      opcoes={opcoesFachada(draft.layers[draft.layers.length - 1]?.materialId)}
+                      onChange={(v) => setLayer(draft.layers.length - 1, { materialId: v })}
+                    />
+                  </FamilyRow>
+                )}
                 <FamilyRow label={t('dlt_wrap_inserts')} htmlFor="wt-wrap-ins" title={t('dlt_tt_wrap_inserts')}>
                   <Lista
                     ajustar
@@ -173,7 +214,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
             }
             previa={
               <>
-                <SectionPreview type={draft} materials={p.materials} />
+                <SectionPreview type={draft} materials={materiaisDisponiveis} />
                 <Dica>
                   {t('dlt_wall_core_help')}
                 </Dica>

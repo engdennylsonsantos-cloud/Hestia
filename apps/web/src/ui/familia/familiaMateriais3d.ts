@@ -1,11 +1,14 @@
 import {
   ACABAMENTOS_MOVEIS,
   CATALOGO_PADRAO,
+  MATERIAIS_PACOTE_MOVEIS,
   materialDoAcabamento,
   type Material,
 } from '@hestia/model';
 import { useMemo } from 'react';
 import { useProject } from '../../editor/controller.ts';
+import { combinarMateriaisComPacote } from '../../editor/garantirMateriaisPacote.ts';
+import { useI18n } from '../../editor/i18n.ts';
 
 /*
  * Integra o catálogo de acabamentos de marcenaria (`ACABAMENTOS_MOVEIS`) e os materiais do projeto ao editor 3D
@@ -33,6 +36,15 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
   for (const ch of CATALOGO_PADRAO.chapas) {
     if (ch.cor !== undefined) cores[ch.id] = ch.cor;
   }
+  const mapaProj = new Map(materiaisProjeto.map((m) => [m.id, m]));
+  // Materiais PBR do pacote de móveis aparecem logo no topo do seletor Acabamento.
+  for (const id of MATERIAIS_PACOTE_MOVEIS) {
+    const m = mapaProj.get(id);
+    if (m) {
+      porId.set(m.id, m);
+      cores[m.id] = m.color;
+    }
+  }
   for (const a of ACABAMENTOS_MOVEIS) {
     const m = materialDoAcabamento(a);
     porId.set(m.id, m);
@@ -49,10 +61,11 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
   };
 }
 
-/** Hook React que mantém a lista e o mapa de cores sincronizados com os materiais do projeto ativo. */
+/** Hook React que mantém a lista e o mapa de cores sincronizados com os materiais do projeto ativo (inclui pacote PBR). */
 export function useMateriaisFamilia(): MapaMateriaisFamilia {
   const projetoMats = useProject().materials;
-  return useMemo(() => montarMateriaisFamilia(Object.values(projetoMats)), [projetoMats]);
+  const lang = useI18n((s) => s.lang);
+  return useMemo(() => montarMateriaisFamilia(Object.values(combinarMateriaisComPacote(projetoMats, lang))), [projetoMats, lang]);
 }
 
 /** Nome legível de um id de acabamento ou material. */

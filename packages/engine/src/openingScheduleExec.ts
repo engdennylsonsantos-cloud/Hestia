@@ -114,6 +114,7 @@ const TEXT: { pt: ExecText; en: ExecText } = {
     glass_wired: 'Aramado',
     glass_laminated: 'Laminado',
     glass_tempered: 'Temperado',
+    glass_reflective: 'Refletivo',
   },
   en: {
     contourArea: 'Contour area per unit',
@@ -148,6 +149,7 @@ const TEXT: { pt: ExecText; en: ExecText } = {
     glass_wired: 'Wired',
     glass_laminated: 'Laminated',
     glass_tempered: 'Tempered',
+    glass_reflective: 'Reflective',
   },
 };
 
@@ -164,6 +166,7 @@ const GLASS_KEY: Record<OpeningGlassKind, keyof ExecText> = {
   wired: 'glass_wired',
   laminated: 'glass_laminated',
   tempered: 'glass_tempered',
+  reflective: 'glass_reflective',
 };
 
 /** Rótulo do sistema de assentamento ('' sem sistema). */

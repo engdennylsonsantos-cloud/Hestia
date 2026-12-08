@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {
+  aplicarTexturaDoMaterial,
+  decodificarChaveMaterialDaCamada,
   dimmerDaLuzDaInstancia,
   familiaDoComponente,
   isComponent,
@@ -131,6 +133,8 @@ export function extractElementMeshes(
   const materialDoGrupo = (chave: string, id: string): string | null => {
     if (chave === '') return materialIdOf(id);
     if (!materialIdsValidos || materialIdsValidos.has(chave)) return chave;
+    const dec = decodificarChaveMaterialDaCamada(chave);
+    if (dec.baseId !== chave && materialIdsValidos.has(dec.baseId)) return chave;
     const i = chave.lastIndexOf('#');
     if (i > 0) {
       const base = chave.slice(0, i);
@@ -197,8 +201,20 @@ export function extractElementMeshes(
 
 type Typed = { typeId?: string; levelId?: string; kind: string; id: string; name?: string };
 
-/** Materiais das camadas do tipo do elemento (em ordem, sem repetir). */
+/** Materiais das camadas (ou da esquadria) do tipo do elemento (em ordem, sem repetir). */
 function materialIdsOf(p: Project, e: Typed): string[] {
+  if (e.kind === 'door' || e.kind === 'window') {
+    const ot = e.typeId ? p.openingTypes[e.typeId] : undefined;
+    if (!ot) return [];
+    const list = [
+      ot.frameMaterialId,
+      ot.leafMaterialId,
+      ot.glassMaterialId,
+      ot.hardwareMaterialId,
+      ot.threshold?.materialId,
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+    return [...new Set(list)];
+  }
   const tipos = [p.wallTypes, p.floorTypes, p.slabTypes, p.ceilingTypes, p.roofTypes, p.stairTypes, p.rampTypes] as unknown as Array<Record<string, { layers?: Array<{ materialId: string }> } | undefined>>;
   const t = e.typeId ? tipos.map((m) => m[e.typeId!]).find(Boolean) : undefined;
   return [...new Set((t?.layers ?? []).map((l) => l.materialId))];
@@ -422,12 +438,13 @@ export function buildSceneContent(
   for (const e of entities) {
     for (const g of e.mesh?.groups ?? []) {
       const id = g.materialId;
-      if (id && !materiais.has(id) && MATERIAIS_DE_COMPONENTE[id]) componentesUsados.add(id);
+      if (id && !materiais.has(id) && (MATERIAIS_DE_COMPONENTE[id] || project.materials[id])) componentesUsados.add(id);
     }
   }
   for (const id of [...componentesUsados].sort()) {
-    const m = MATERIAIS_DE_COMPONENTE[id]!;
-    const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
+    const m = project.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    if (!m) continue;
+    const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
     if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
     guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
   }
@@ -463,6 +480,19 @@ export function buildSceneContent(
     const materialId = id.slice(0, i);
     if (!ctx.materiais[materialId] || !aparenciaDoTipo(id.slice(i + 1))) continue;
     guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId, vidro: id.slice(i + 1) }));
+  }
+  // Variantes por camada com escala/rotação de textura (`<baseId>@tx:<escala>:<rotacao>`).
+  const camadasTx = new Set<string>();
+  for (const e of entities) for (const g of e.mesh?.groups ?? []) if (g.materialId?.includes('@tx:')) camadasTx.add(g.materialId);
+  for (const id of [...camadasTx].sort()) {
+    if (materiais.has(id)) continue;
+    const dec = decodificarChaveMaterialDaCamada(id);
+    const base = project.materials[dec.baseId];
+    if (!base) continue;
+    const ajustado = aplicarTexturaDoMaterial(base, dec);
+    const tx = texturasDoMaterial(ajustado, texturas.catalogo, texturas.base);
+    if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
+    guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: id }));
   }
   const doBloco = blocosDaCena(project, ctx, blocos, visibilidade);
   entities.push(...doBloco.entities);

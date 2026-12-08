@@ -60,6 +60,24 @@ export function openingHinges(t: Pick<OpeningType, 'kind' | 'hinges'>): number {
   return typeof t.hinges === 'number' && Number.isInteger(t.hinges) && dentro(t.hinges, HARDWARE_LIMITS.hinges) ? t.hinges : HARDWARE_DEFAULTS.hinges;
 }
 
+export interface OpeningThresholdSpec {
+  thickness: number;
+  materialId?: Id;
+  overhang: number;
+  depthMode: 'wall' | 'frame';
+  flush: boolean;
+  autoRule: 'always' | 'external_or_floor_change';
+}
+
+export const OPENING_THRESHOLD_DEFAULT: OpeningThresholdSpec = {
+  thickness: 0.02,
+  materialId: 'mat_granito_sao_gabriel',
+  overhang: 0.03,
+  depthMode: 'wall',
+  flush: true,
+  autoRule: 'external_or_floor_change',
+};
+
 /**
  * Soleira do tipo (espessura em m e material opcional), ou null quando ausente, zerada ou fora da faixa. Só porta. A
  * família que a desenha é decidida pelo motor (`openingSupport.threshold`).
@@ -71,11 +89,31 @@ export function openingThreshold(t: Pick<OpeningType, 'kind' | 'threshold'>): { 
   return t.threshold.materialId !== undefined ? { thickness: e, materialId: t.threshold.materialId } : { thickness: e };
 }
 
+/** Especificação completa da soleira da porta com defaults retrocompatíveis (`overhang: 0`, `depthMode: 'frame'`, `flush: false`, `autoRule: 'always'`). */
+export function openingThresholdSpec(t: Pick<OpeningType, 'kind' | 'threshold'>, fallbackDefault = false): OpeningThresholdSpec | null {
+  if (t.kind !== 'door') return null;
+  const th = t.threshold;
+  if (!th) return fallbackDefault ? { ...OPENING_THRESHOLD_DEFAULT } : null;
+  const e = th.thickness;
+  if (!dentro(e, HARDWARE_LIMITS.threshold) || e <= 0) return null;
+  const overhang = dentro(th.overhang, HARDWARE_LIMITS.threshold) ? th.overhang : 0;
+  return {
+    thickness: e,
+    ...(th.materialId !== undefined ? { materialId: th.materialId } : {}),
+    overhang,
+    depthMode: th.depthMode ?? 'frame',
+    flush: th.flush ?? false,
+    autoRule: th.autoRule ?? 'always',
+  };
+}
+
 /**
- * Altura (m) da face inferior da folha: acima da soleira (quando há) mais a folga inferior. Piso sem soleira: só a folga.
+ * Altura (m) da face inferior da folha: acima da soleira saliente (quando há e não é embutida) mais a folga inferior.
  */
 export function openingLeafBottom(t: Pick<OpeningType, 'kind' | 'leafUndercut' | 'threshold'>): number {
-  return (openingThreshold(t)?.thickness ?? 0) + openingLeafUndercut(t);
+  const th = openingThreshold(t);
+  const hSoleira = th && !t.threshold?.flush ? th.thickness : 0;
+  return hSoleira + openingLeafUndercut(t);
 }
 
 /**
@@ -112,6 +150,9 @@ export function openingHardwareIssue(t: OpeningHardwareRules, sup: OpeningOption
   }
   if (t.threshold !== undefined && sup.threshold && !dentro(t.threshold?.thickness, HARDWARE_LIMITS.threshold)) {
     return 'Soleira: use uma altura de 0 a 15 cm.';
+  }
+  if (t.threshold?.overhang !== undefined && sup.threshold && !dentro(t.threshold.overhang, HARDWARE_LIMITS.threshold)) {
+    return 'Soleira, orelha: use um valor de 0 a 15 cm.';
   }
   return null;
 }

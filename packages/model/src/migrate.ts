@@ -323,6 +323,34 @@ const migrations: Record<number, Migration> = {
   // `Ligacao.flexivel` (F2). Identidade e idempotente: tudo é opcional e aditivo, e o que o arquivo já traz fica como está. O bump
   // existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar; agora ele recusa o arquivo.
   34: (raw) => ({ ...raw }),
+  // v35 → v36: pedras de esquadria (`OpeningType.sillBoard` e `threshold` expandidos; `Opening.sillStoneEnabled` /
+  // `thresholdEnabled`). Projetos v35 preservam aparência antiga: janelas sem `sillBoard` ficam sem peitoril; portas com
+  // `threshold` antigo recebem defaults legados (`overhang: 0`, `depthMode: 'frame'`, `flush: false`, `autoRule: 'always'`).
+  35: (raw) => {
+    const src = raw.openingTypes;
+    if (!src || typeof src !== 'object') return { ...raw };
+    const openingTypes: Record<string, unknown> = { ...(src as Record<string, unknown>) };
+    let changed = false;
+    for (const [id, item] of Object.entries(openingTypes)) {
+      if (!item || typeof item !== 'object') continue;
+      const ot = item as Record<string, unknown>;
+      const th = ot.threshold as Record<string, unknown> | undefined;
+      if (!th || typeof th !== 'object') continue;
+      if ('overhang' in th && 'depthMode' in th && 'flush' in th && 'autoRule' in th) continue;
+      changed = true;
+      openingTypes[id] = {
+        ...ot,
+        threshold: {
+          ...th,
+          overhang: th.overhang ?? 0,
+          depthMode: th.depthMode ?? 'frame',
+          flush: th.flush ?? false,
+          autoRule: th.autoRule ?? 'always',
+        },
+      };
+    }
+    return changed ? { ...raw, openingTypes } : { ...raw };
+  },
 };
 
 import { normalizeProjectMeshes } from './meshArrays.ts';

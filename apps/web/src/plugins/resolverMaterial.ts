@@ -1,6 +1,8 @@
 import {
   aplicarSobreposicao,
+  aplicarTexturaDoMaterial,
   chaveDeConteudo,
+  decodificarChaveMaterialDaCamada,
   deMaterialDeBloco,
   deMaterialDeComponente,
   deMaterialDoProjeto,
@@ -95,7 +97,7 @@ export interface ContextoMaterial {
   /** `MATERIAIS_DE_COMPONENTE` (injetado por `@hestia/render`). */
   componentes: Readonly<Record<Id, Material>>;
   /** `APARENCIA_VIDRO` (injetado): tipos de vidro tingido por nome. */
-  vidro: Readonly<Record<string, { color: string; opacity: number; gloss?: number }>>;
+  vidro: Readonly<Record<string, { color: string; opacity: number; gloss?: number; metal?: number }>>;
   /** Assets de móveis do projeto (blocos). */
   assets: Readonly<Record<Id, FurnitureAsset>>;
   /** Catálogo de texturas online (como `TexturasDaCena`). */
@@ -211,7 +213,12 @@ function camposDeTextura(m: MaterialUnico, ctx: ContextoMaterial): Pick<SceneMat
 /** Passo 1 — material base de cada alvo (projeto, componente ou bloco), como o 3D lê hoje. `null` = chamador usa o principal. */
 function materialBase(ctx: ContextoMaterial, alvo: AlvoMaterial): Resolucao | null {
   if (alvo.tipo === 'projeto') {
-    const m = ctx.materiais[alvo.materialId];
+    let m = ctx.materiais[alvo.materialId];
+    if (!m) {
+      const dec = decodificarChaveMaterialDaCamada(alvo.materialId);
+      const base = dec.baseId !== alvo.materialId ? ctx.materiais[dec.baseId] : undefined;
+      if (base) m = aplicarTexturaDoMaterial(base, dec);
+    }
     if (!m) return null;
     return { material: deMaterialDoProjeto(m), idBase: alvo.materialId, sufixo: '', semUv: false, duplaFace: false };
   }
@@ -314,7 +321,17 @@ export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot
     const ap = ctx.vidro[alvo.vidro];
     if (ap) {
       const gloss = ap.gloss ?? r.material.gloss;
-      r = { ...r, material: { ...r.material, cor: ap.color, opacidade: ap.opacity, gloss }, sufixo: `${r.sufixo}#${alvo.vidro}` };
+      r = {
+        ...r,
+        material: {
+          ...r.material,
+          cor: ap.color,
+          opacidade: ap.opacity,
+          gloss,
+          ...(ap.metal !== undefined ? { metal: ap.metal } : {}),
+        },
+        sufixo: `${r.sufixo}#${alvo.vidro}`,
+      };
     }
   }
 

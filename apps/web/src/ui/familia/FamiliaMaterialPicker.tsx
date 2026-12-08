@@ -23,7 +23,7 @@ export function FamiliaMaterialPicker({
   atual,
   rotulo,
   permitirPadrao = true,
-  limite = 18,
+  limite = 80,
   aoEscolher,
 }: PropsPicker): ReactElement {
   const { t } = useT();

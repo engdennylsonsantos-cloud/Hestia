@@ -379,6 +379,6 @@ export function buildDoor(c: Ctx): void {
   }
   // Soleira da família (tabela): peça fixa entre as ombreiras. Vão livre e portão não têm; o lado base omitido não a desenha.
   if (c.omitirLados?.base) return;
-  const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
+  const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D, { wallThickness: c.thickness, o: c.o, pedra: c.pedra });
   if (sill) c.parts.push(sill);
 }

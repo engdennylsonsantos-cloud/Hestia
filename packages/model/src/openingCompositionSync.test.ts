@@ -177,7 +177,7 @@ describe('duplicar e editar pelo comando (como o diálogo)', () => {
 
 describe('camposTravadosPelaComposicao', () => {
   it('composição autoral trava só o que não tem mapeamento', () => {
-    expect([...camposTravadosPelaComposicao(tipo('ot_pband40_90'))].sort()).toEqual(['frameMaterialId', 'frameStyle', 'sidelights', 'transom']);
+    expect([...camposTravadosPelaComposicao(tipo('ot_pband40_90'))].sort()).toEqual(['frameStyle', 'sidelights', 'transom']);
   });
   it('tipo simples e composição só derivada: nada travado', () => {
     expect(camposTravadosPelaComposicao(tipo('ot_p80')).size).toBe(0);
@@ -189,7 +189,7 @@ describe('camposTravadosPelaComposicao', () => {
 
 describe('esquema', () => {
   it('SCHEMA_VERSION é 32', () => {
-    expect(SCHEMA_VERSION).toBe(35);
-    expect(createEmptyProject().schemaVersion).toBe(35);
+    expect(SCHEMA_VERSION).toBe(36);
+    expect(createEmptyProject().schemaVersion).toBe(36);
   });
 });

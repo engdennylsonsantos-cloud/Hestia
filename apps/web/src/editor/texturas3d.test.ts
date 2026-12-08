@@ -56,13 +56,13 @@ describe('provedor de texturas do 3D', () => {
     const p = new TexturasApp3D(async (uri) => { pedidos.push(uri); return new THREE.Texture(); });
     let avisos = 0;
     p.aoMudar(() => avisos++);
-    expect(p.obter('basica:Bricks051')).toBeUndefined();
-    expect(p.obter('basica:Bricks051')).toBeUndefined();
+    expect(p.obter('basica:Bricks060')).toBeUndefined();
+    expect(p.obter('basica:Bricks060')).toBeUndefined();
     await espera(); await espera();
-    expect(pedidos).toEqual(['/texturas-basicas/Bricks051.webp']);
+    expect(pedidos).toEqual(['/texturas-basicas/Bricks060.webp']);
     expect(p.versao).toBe(1);
     expect(avisos).toBe(1);
-    const m = p.obter('basica:Bricks051')!;
+    const m = p.obter('basica:Bricks060')!;
     expect(m.cor?.colorSpace).toBe(THREE.SRGBColorSpace);
     expect(m.cor?.wrapS).toBe(THREE.RepeatWrapping);
     expect(m.cor?.wrapT).toBe(THREE.RepeatWrapping);
@@ -83,5 +83,6 @@ describe('provedor de texturas do 3D', () => {
     expect(m.cor?.colorSpace).toBe(THREE.SRGBColorSpace);
     expect(m.normal?.colorSpace).toBe(THREE.NoColorSpace);
     expect(m.rugosidade?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(m.convencaoNormal).toBe('gl');
   });
 });

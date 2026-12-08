@@ -12,6 +12,8 @@ import {
   type Valor,
 } from '@hestia/model';
 import { alinharFrenteEProfundidade } from './viewport/gizmoComponenteOps.ts';
+import { garantirMateriaisDoPacoteNoStore } from '../editor/garantirMateriaisPacote.ts';
+import { useI18n } from '../editor/i18n.ts';
 
 /*
  * Ações do painel de propriedades de um componente colocado (E8-web-b). Ficam fora do JSX para poderem ser testadas
@@ -150,6 +152,7 @@ export function aplicarAcabamentoComponentes(
   if (candidatos.length === 0) return;
   const rotulo = acabamentoId === '' ? 'mov_undo_acab_padrao' : 'mov_undo_acab';
   store.transaction(rotulo, () => {
+    if (acabamentoId !== '') garantirMateriaisDoPacoteNoStore(store, [acabamentoId], useI18n.getState().lang);
     for (const c of candidatos) store.exec({ type: 'updateComponent', id: c.id, patch: { values: c.values } });
   });
 }

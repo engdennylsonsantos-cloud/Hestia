@@ -50,7 +50,7 @@ export class TexturasApp3D implements TexturasProvedor3D {
         const uriNormal = `${raiz}/${id}_NormalGL.webp`;
         const uriRough = `${raiz}/${id}_Roughness.webp`;
         mapas.push(
-          { slot: 'normal', textureId: `${id}:normal`, caminho: uriNormal, uri: uriNormal, mime: 'image/jpeg', hash: `${id}:n` },
+          { slot: 'normal', textureId: `${id}:normal`, caminho: uriNormal, uri: uriNormal, mime: 'image/jpeg', hash: `${id}:n`, convencaoNormal: 'gl' },
           { slot: 'roughness', textureId: `${id}:roughness`, caminho: uriRough, uri: uriRough, mime: 'image/jpeg', hash: `${id}:r` },
         );
       }
@@ -103,6 +103,7 @@ export class TexturasApp3D implements TexturasProvedor3D {
           const tex = await this.carregarImagem(m.uri);
           const slot = m.slot === 'color' ? 'cor' : m.slot === 'normal' ? 'normal' : 'rugosidade';
           pronto[slot] = prepararMapa(tex, slot === 'cor');
+          if (m.slot === 'normal' && m.convencaoNormal) pronto.convencaoNormal = m.convencaoNormal;
         } catch {
           if (m.slot === 'color') falhou = true;
         }

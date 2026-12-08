@@ -22,7 +22,7 @@ const tipo = (id: string): OpeningType => {
 
 describe('leitura das ferragens com padrão por campo ausente', () => {
   it('sem os campos novos: folga 7 mm, maçaneta a 1,00 m com recuo de 6 cm, 3 dobradiças, sem soleira', () => {
-    const t = tipo('ot_p90');
+    const t: OpeningType = { ...tipo('ot_p90'), threshold: undefined };
     expect(openingLeafUndercut(t)).toBe(0.007);
     expect(openingHandleHeight(t)).toBe(1);
     expect(openingHandleInset(t)).toBe(0.06);

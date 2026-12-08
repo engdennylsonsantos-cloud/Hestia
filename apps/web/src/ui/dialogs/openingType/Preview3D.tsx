@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import type * as THREE from 'three';
-import type { OpeningType } from '@hestia/model';
+import type { OpeningType, Project } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
 import { previewScene, type Preview3DStyle } from './previewScene.ts';
 import { previewTypeSignature } from './previewViews.ts';
@@ -9,6 +9,7 @@ interface Preview3DProps {
   /** Renderizador único do diálogo (criado ao abrir e descartado ao fechar). */
   renderer: THREE.WebGLRenderer | null;
   type: OpeningType;
+  materials?: Project['materials'];
   style: Preview3DStyle;
   angle: number;
   flipHand: boolean;
@@ -25,6 +26,7 @@ interface Preview3DProps {
 export function Preview3D({
   renderer,
   type,
+  materials,
   style,
   angle,
   flipHand,
@@ -41,7 +43,7 @@ export function Preview3D({
   useEffect(() => {
     const el = host.current;
     if (!renderer || !el || !active) return;
-    const scene = previewScene(type, style, angle, dark, flipHand, flipFacing);
+    const scene = previewScene(type, style, angle, dark, flipHand, flipFacing, materials);
     const fit = scene.orbit.distance;
     const kept = camera.current;
     if (kept && kept.typeId === type.id && fit > 0) {

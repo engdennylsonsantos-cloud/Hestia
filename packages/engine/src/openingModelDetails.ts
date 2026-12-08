@@ -178,6 +178,11 @@ export interface ThresholdBuildOpts {
   pedra?: ContextoPedraAbertura;
 }
 
+/** Relevo sutil (2 mm) da soleira embutida acima do piso acabado: visualmente rente (degrau 0 na NBR 9050, abaixo da folga de 7 mm da folha), evita z-fighting e ambiguidade de picking com piso/laje coplanar em z = 0. */
+const FLUSH_THRESHOLD_RELIEF = 0.002;
+/** Projeção mínima (2 mm) em cada face quando `depthMode === 'wall'` para evitar faces coplanares com paredes adjacentes/inferiores. */
+const WALL_THRESHOLD_PROUD = 0.002;
+
 /**
  * Soleira de porta (peça fixa): prisma sob a folha. Suporta transpasse (orelhas), profundidade na parede inteira ou
  * só no batente, embutimento no piso (`flush`: topo em z = 0 sem degrau), regra automática (`external_or_floor_change`)
@@ -189,10 +194,10 @@ export function thresholdPart(t: OpeningType, hw: number, J: number, Cd: number,
   if (!sill) return null;
   const t0 = sill.overhang > 0 ? -hw - sill.overhang : -(hw - J);
   const t1 = sill.overhang > 0 ? hw + sill.overhang : hw - J;
-  const s0 = sill.depthMode === 'wall' && opts.wallThickness ? -opts.wallThickness / 2 : Cd - D / 2;
-  const s1 = sill.depthMode === 'wall' && opts.wallThickness ? opts.wallThickness / 2 : Cd + D / 2;
-  const z0 = sill.flush ? -sill.thickness : 0;
-  const z1 = sill.flush ? 0 : sill.thickness;
+  const s0 = sill.depthMode === 'wall' && opts.wallThickness ? -opts.wallThickness / 2 - WALL_THRESHOLD_PROUD : Cd - D / 2;
+  const s1 = sill.depthMode === 'wall' && opts.wallThickness ? opts.wallThickness / 2 + WALL_THRESHOLD_PROUD : Cd + D / 2;
+  const z0 = sill.flush ? -sill.thickness + FLUSH_THRESHOLD_RELIEF : 0;
+  const z1 = sill.flush ? FLUSH_THRESHOLD_RELIEF : sill.thickness;
   return {
     id: 'threshold',
     role: 'threshold',

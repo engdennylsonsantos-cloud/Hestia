@@ -1,6 +1,6 @@
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
 import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
-import { chaveMaterialDaCamada, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { chaveMaterialDaCamada, wallLayerTexturaOf, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { cunhasDoNivel3d } from './cunhaSolid.ts';
 import { chaveFuroContorno, emitirCamadaFurada } from './wallContornoSolid.ts';
 import { buildPaintedFloorSolids, buildPaintedSlabSolids } from './facePaintPlanar.ts';
@@ -376,10 +376,7 @@ function estimatedCacheEntryBytes(key: string, batch: SolidBatch): number {
 
 export function wallLayerRenderMaterialId(p: Project | undefined, rw: ResolvedWall, l: ResolvedWall['layers'][number]): Id {
   if (!p || l.layerIndex < 0) return l.materialId;
-  const w = p.elements[rw.wallId];
-  if (!w || w.kind !== 'wall') return l.materialId;
-  const layer = p.wallTypes[w.typeId]?.layers[l.layerIndex];
-  return chaveMaterialDaCamada(l.materialId, layer?.textura);
+  return chaveMaterialDaCamada(l.materialId, wallLayerTexturaOf(p, rw.wallId, l.layerIndex));
 }
 
 /**

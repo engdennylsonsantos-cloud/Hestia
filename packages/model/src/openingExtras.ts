@@ -1,5 +1,5 @@
 import { t as translate, type Lang } from './i18n.ts';
-import type { OpeningSettingSystem, OpeningType } from './types.ts';
+import type { Id, OpeningSettingSystem, OpeningStoneDepthMode, OpeningType } from './types.ts';
 
 /**
  * Acabamentos e vão bruto do tipo de abertura. Todos os campos são opcionais no `OpeningType`; aqui ficam o padrão por
@@ -22,7 +22,41 @@ export interface OpeningCasing {
 export interface OpeningSillBoard {
   projection: number;
   thickness: number;
+  overhang?: number;
+  depthMode?: OpeningStoneDepthMode;
+  onlyExternal?: boolean;
+  materialId?: Id;
 }
+
+/** Especificação resolvida do peitoril de pedra com padrões aplicados. */
+export interface OpeningSillBoardSpec {
+  projection: number;
+  thickness: number;
+  overhang: number;
+  depthMode: OpeningStoneDepthMode;
+  onlyExternal: boolean;
+  materialId?: Id;
+}
+
+export const OPENING_SILL_BOARD_DEFAULT: OpeningSillBoardSpec = {
+  projection: 0.025,
+  thickness: 0.02,
+  overhang: 0.03,
+  depthMode: 'wall',
+  onlyExternal: true,
+  materialId: 'mat_granito_sao_gabriel',
+};
+
+/** Lista ordenada de materiais minerais/pedra sugeridos para peitoril e soleira. */
+export const PACOTE_PEDRAS_MATERIAIS: readonly Id[] = [
+  'mat_granito_sao_gabriel',
+  'mat_marmore_carrara',
+  'mat_quartzo_branco',
+  'mat_concreto_aparente',
+  'mat_pedra_fachada',
+  'mat_concreto',
+  'mat_ceramica_revestimento',
+];
 
 /** Verga ou contraverga: transpasse para cada lado do vão e altura da peça (m). */
 export interface OpeningLintel {
@@ -97,7 +131,30 @@ export function openingSillBoard(t: Pick<OpeningType, 'kind' | 'sillBoard'>): Op
   if (!s) return null;
   const projection = positive(s.projection);
   const thickness = positive(s.thickness);
-  return projection > 0 && thickness > 0 ? { projection, thickness } : null;
+  if (projection <= 0 || thickness <= 0) return null;
+  return {
+    projection,
+    thickness,
+    ...(s.overhang !== undefined ? { overhang: s.overhang } : {}),
+    ...(s.depthMode !== undefined ? { depthMode: s.depthMode } : {}),
+    ...(s.onlyExternal !== undefined ? { onlyExternal: s.onlyExternal } : {}),
+    ...(s.materialId !== undefined ? { materialId: s.materialId } : {}),
+  };
+}
+
+/** Peitoril resolvido com orelhas, modo de profundidade e regra externa preenchidos. */
+export function openingSillBoardSpec(t: Pick<OpeningType, 'kind' | 'sillBoard'>, fallbackDefault = false): OpeningSillBoardSpec | null {
+  if (t.kind !== 'window') return null;
+  const base = openingSillBoard(t);
+  if (!base) return fallbackDefault ? { ...OPENING_SILL_BOARD_DEFAULT } : null;
+  return {
+    projection: base.projection,
+    thickness: base.thickness,
+    overhang: defaulted(base.overhang, 0.03),
+    depthMode: base.depthMode ?? 'wall',
+    onlyExternal: base.onlyExternal ?? false,
+    ...(base.materialId !== undefined ? { materialId: base.materialId } : {}),
+  };
 }
 
 /** Verga do tipo, ou null quando o campo está ausente. Presente sem valores usa o transpasse e a altura padrão. */
@@ -125,6 +182,7 @@ export const ACABAMENTO_LIMITES = {
   alizarEspessura: 0.05,
   soleiraProjecao: 0.1,
   soleiraEspessura: 0.05,
+  soleiraOrelha: 0.15,
   transpasse: 1,
   alturaVerga: 0.6,
   folgaAssentamento: 0.05,
@@ -147,6 +205,7 @@ export function acabamentoIssue(t: OpeningAcabamento): string | null {
     faixa('Alizar, espessura', t.casing?.thickness, ACABAMENTO_LIMITES.alizarEspessura) ??
     faixa('Soleira, projeção', t.sillBoard?.projection, ACABAMENTO_LIMITES.soleiraProjecao) ??
     faixa('Soleira, espessura', t.sillBoard?.thickness, ACABAMENTO_LIMITES.soleiraEspessura) ??
+    faixa('Peitoril, orelha', t.sillBoard?.overhang, ACABAMENTO_LIMITES.soleiraOrelha) ??
     faixa('Verga, transpasse', t.lintel?.over, ACABAMENTO_LIMITES.transpasse) ??
     faixa('Verga, altura', t.lintel?.height, ACABAMENTO_LIMITES.alturaVerga) ??
     faixa('Contraverga, transpasse', t.sillBeam?.over, ACABAMENTO_LIMITES.transpasse) ??

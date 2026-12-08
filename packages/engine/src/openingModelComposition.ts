@@ -77,7 +77,7 @@ export function buildCompositionModel(p: Project, o: Opening, g: OpeningGeometry
 
   buildMembers(c, layout);
   if (c.frameStyle !== 'block' && c.t.kind === 'door' && !layout.members.some((m) => m.role === 'threshold')) {
-    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
+    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D, { wallThickness: c.thickness, o: c.o, pedra: c.pedra });
     if (sill) c.parts.push(sill);
   }
   let leaves = 0;

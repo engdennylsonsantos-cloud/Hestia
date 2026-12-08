@@ -103,7 +103,7 @@ describe('regra do tipo no comando', () => {
 
 describe('vão bruto, alizar, peitoril e vergas do tipo', () => {
   it('sem os campos, o vão bruto é o do tipo e os acabamentos não existem', () => {
-    const t = tipo('ot_j120');
+    const t: OpeningType = { ...tipo('ot_j120'), sillBoard: undefined };
     expect(openingRough(t)).toEqual({ width: 1.2, height: 1.2 });
     expect(openingCasing(t)).toBeNull();
     expect(openingSillBoard(t)).toBeNull();

@@ -6,10 +6,15 @@ import {
   openingLintel,
   openingOptionSupport,
   openingSillBeam,
-  openingSillBoard,
-  openingThreshold,
+  type Opening,
   type OpeningType,
 } from '@hestia/model';
+import {
+  SEM_CONTEXTO_PEDRA,
+  resolverPeitorilDaAbertura,
+  resolverSoleiraDaAbertura,
+  type ContextoPedraAbertura,
+} from './openingStoneContext.ts';
 import {
   GAP,
   SIDELIGHT_MULLION,
@@ -109,12 +114,21 @@ export function buildTransom(c: Ctx): void {
   addPart(c, 'transom-glass', 'glass', 'glass', box(inner.t0, inner.t1, c.Cd - c.G / 2, c.Cd + c.G / 2, barZ1, c.H - c.J), { glassKind: c.t.glassKind });
 }
 
-/** Peitoril saliente de janela: projeta além das duas faces, abaixo do vão. */
+/** Peitoril saliente de janela: projeta além das faces (paredes ou batente) com orelhas e material de pedra. */
 export function buildSillBoard(c: Ctx): void {
-  const sill = openingSillBoard(c.t);
+  const sill = resolverPeitorilDaAbertura(c.t, c.o, c.pedra);
   if (!sill) return;
-  const half = c.thickness / 2 + sill.projection;
-  addPart(c, 'sill-board', 'sillBoard', 'casing', box(-c.hw - 0.03, c.hw + 0.03, -half, half, -sill.thickness, 0));
+  const sSpan = sill.depthMode === 'frame' ? c.D / 2 : c.thickness / 2;
+  const half = sSpan + sill.projection;
+  const overhang = sill.overhang;
+  addPart(
+    c,
+    'sill-board',
+    'sillBoard',
+    'concrete',
+    box(-c.hw - overhang, c.hw + overhang, -half, half, -sill.thickness, 0),
+    sill.materialId ? { materialId: sill.materialId } : {},
+  );
 }
 
 /** Verga e contraverga de concreto, com transpasse além do vão. */
@@ -158,15 +172,34 @@ const HINGE_HALF_T = 0.006;
 const HINGE_HALF_S = 0.004;
 const HINGE_HALF_Z = 0.05;
 
+export interface ThresholdBuildOpts {
+  wallThickness?: number;
+  o?: Pick<Opening, 'thresholdEnabled'>;
+  pedra?: ContextoPedraAbertura;
+}
+
 /**
- * Soleira de porta (peça fixa): prisma sob a folha, entre as ombreiras (`t` de −(hw − J) a hw − J), de z = 0 a
- * `espessura`, na profundidade do batente (`Cd` ± `D/2`). Só as famílias que a tabela marca têm soleira; null quando o
- * tipo não tem soleira ou a família não a desenha.
+ * Soleira de porta (peça fixa): prisma sob a folha. Suporta transpasse (orelhas), profundidade na parede inteira ou
+ * só no batente, embutimento no piso (`flush`: topo em z = 0 sem degrau), regra automática (`external_or_floor_change`)
+ * e material explícito de pedra.
  */
-export function thresholdPart(t: OpeningType, hw: number, J: number, Cd: number, D: number): OpeningPart | null {
-  const sill = openingThreshold(t);
-  if (!sill || !openingOptionSupport(openingFamilyOf(t)?.id).threshold) return null;
-  return { id: 'threshold', role: 'threshold', material: 'concrete', box: box(-(hw - J), hw - J, Cd - D / 2, Cd + D / 2, 0, sill.thickness) };
+export function thresholdPart(t: OpeningType, hw: number, J: number, Cd: number, D: number, opts: ThresholdBuildOpts = {}): OpeningPart | null {
+  if (!openingOptionSupport(openingFamilyOf(t)?.id).threshold) return null;
+  const sill = resolverSoleiraDaAbertura(t, opts.o, opts.pedra ?? SEM_CONTEXTO_PEDRA);
+  if (!sill) return null;
+  const t0 = sill.overhang > 0 ? -hw - sill.overhang : -(hw - J);
+  const t1 = sill.overhang > 0 ? hw + sill.overhang : hw - J;
+  const s0 = sill.depthMode === 'wall' && opts.wallThickness ? -opts.wallThickness / 2 : Cd - D / 2;
+  const s1 = sill.depthMode === 'wall' && opts.wallThickness ? opts.wallThickness / 2 : Cd + D / 2;
+  const z0 = sill.flush ? -sill.thickness : 0;
+  const z1 = sill.flush ? 0 : sill.thickness;
+  return {
+    id: 'threshold',
+    role: 'threshold',
+    material: 'concrete',
+    box: box(t0, t1, s0, s1, z0, z1),
+    ...(sill.materialId ? { materialId: sill.materialId } : {}),
+  };
 }
 
 /**

@@ -411,6 +411,27 @@ function OpeningProps({ items }: { items: Opening[] }): ReactElement {
         )}
         <Row label={t('prc_fld_flip_hand')} htmlFor="p-hand"><Check id="p-hand" checked={hand.value} mixed={hand.mixed} onChange={(v) => patch(ids, { flipHand: v })} /></Row>
         <Row label={t('prc_fld_flip_facing')} htmlFor="p-facing"><Check id="p-facing" checked={facing.value} mixed={facing.mixed} onChange={(v) => patch(ids, { flipFacing: v })} /></Row>
+        {single && (
+          <Row label={t(single.kind === 'window' ? 'prc_fld_sill_stone' : 'prc_fld_threshold_stone')} htmlFor="p-stone-ov">
+            <select
+              id="p-stone-ov"
+              className="select"
+              value={(() => {
+                const v = single.kind === 'window' ? single.sillStoneEnabled : single.thresholdEnabled;
+                return v === true ? 'on' : v === false ? 'off' : '';
+              })()}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const val = raw === 'on' ? true : raw === 'off' ? false : undefined;
+                patch(ids, single.kind === 'window' ? { sillStoneEnabled: val } : { thresholdEnabled: val });
+              }}
+            >
+              <option value="">{t('prc_opt_stone_default')}</option>
+              <option value="on">{t('prc_opt_stone_on')}</option>
+              <option value="off">{t('prc_opt_stone_off')}</option>
+            </select>
+          </Row>
+        )}
       </Group>
       <Group title={t('prc_pgrp_dimensions')} stateKey="dimensions" open={!!single}>
         {type && single && (

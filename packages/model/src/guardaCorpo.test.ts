@@ -322,7 +322,7 @@ describe('validação do modelo', () => {
 
 describe('migração, esquema e serialização', () => {
   it('o esquema vai para 24', () => {
-    expect(SCHEMA_VERSION).toBe(35);
+    expect(SCHEMA_VERSION).toBe(36);
   });
 
   it('projeto 23 ganha os tipos padrão e preserva os do arquivo', () => {
@@ -330,7 +330,7 @@ describe('migração, esquema e serialização', () => {
     delete raw.tiposGuardaCorpo;
     raw.schemaVersion = 23;
     const p = migrateProject(raw);
-    expect(p.schemaVersion).toBe(35);
+    expect(p.schemaVersion).toBe(36);
     expect(Object.keys(p.tiposGuardaCorpo).sort()).toEqual(tiposGuardaCorpo('pt').map((t) => t.id).sort());
     expect(p.elements).toEqual({});
   });

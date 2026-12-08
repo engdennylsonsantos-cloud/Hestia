@@ -462,7 +462,7 @@ export function buildNewDoorParts(
   }
   // Soleira da família (tabela): peça fixa entre as ombreiras; o portão não tem e o lado base omitido não a desenha.
   if (!c.omitirLados?.base) {
-    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
+    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D, { wallThickness: c.thickness, o: c.o, pedra: c.pedra });
     if (sill) c.parts.push(sill);
   }
   return { parts: c.parts, openings: c.openings };

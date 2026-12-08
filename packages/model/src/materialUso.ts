@@ -181,7 +181,7 @@ function coletarMateriaisDeElemento(project: Project, el: Element): Array<{ mate
       push(ot.glassMaterialId, 'projeto');
       push(ot.hardwareMaterialId, 'projeto');
       push(ot.threshold?.materialId, 'projeto');
-      push((ot.sillBoard as { materialId?: string } | undefined)?.materialId, 'projeto');
+      push(ot.sillBoard?.materialId, 'projeto');
     }
   } else if (el.kind === 'terrain') {
     push((el as { materialId?: string }).materialId, 'projeto');

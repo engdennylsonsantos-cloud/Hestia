@@ -60,7 +60,14 @@ export interface OpeningType {
    */
   roughOversize?: { w: number; h: number };
   casing?: { width: number; thickness: number; sides?: 'both' | 'swing' | 'opposite' };
-  sillBoard?: { projection: number; thickness: number };
+  sillBoard?: {
+    projection: number;
+    thickness: number;
+    overhang?: number;
+    depthMode?: OpeningStoneDepthMode;
+    onlyExternal?: boolean;
+    materialId?: Id;
+  };
   lintel?: { over?: number; height?: number };
   sillBeam?: { over?: number; height?: number };
   /*
@@ -134,8 +141,15 @@ export interface OpeningType {
   glassRatio?: number;
   /** Dobradiças: quantidade (0 a 6; padrão 3 em porta de giro, dupla e vai-e-vem) — peças de ferragem na face do batente do lado da folha. */
   hinges?: number;
-  /** Soleira/limiar da porta: espessura (m) e material (padrão pedra). Ausente = sem soleira. */
-  threshold?: { thickness: number; materialId?: Id };
+  /** Soleira/limiar da porta: espessura (m), transpasse, profundidade, embutida no piso, regra automática e material. Ausente = sem soleira. */
+  threshold?: {
+    thickness: number;
+    materialId?: Id;
+    overhang?: number;
+    depthMode?: OpeningStoneDepthMode;
+    flush?: boolean;
+    autoRule?: OpeningThresholdAutoRule;
+  };
   /** Recuo do batente em relação à face da parede (ArchiCAD: Reveal) e a âncora do recuo: na face acabada ou no núcleo. */
   reveal?: { depth: number; anchor?: 'face' | 'core' };
   /*
@@ -178,6 +192,8 @@ export interface OpeningLineConvention {
   dashed: 'toward' | 'away';
 }
 
+export type OpeningStoneDepthMode = 'wall' | 'frame';
+export type OpeningThresholdAutoRule = 'always' | 'external_or_floor_change';
 export type OpeningPlane = 'vertical' | 'inclinado';
 
 export interface Opening {
@@ -199,6 +215,10 @@ export interface Opening {
    * em prumo. Ausente = padrão do tipo (janela inclinado, porta vertical). Só importa com a parede hospedeira com tilt ≠ 0.
    */
   plano?: OpeningPlane;
+  /** Override por instância do peitoril de pedra em janela (`true` força ligar, `false` força desligar, ausente = padrão do tipo). */
+  sillStoneEnabled?: boolean;
+  /** Override por instância da soleira em porta (`true` força ligar, `false` força desligar, ausente = padrão do tipo). */
+  thresholdEnabled?: boolean;
   mark: string;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];

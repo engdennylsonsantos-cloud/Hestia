@@ -145,7 +145,7 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
           d.glassMaterialId,
           d.hardwareMaterialId,
           d.threshold?.materialId,
-          (d.sillBoard as { materialId?: string } | undefined)?.materialId,
+          d.sillBoard?.materialId,
         ],
         lang,
       );

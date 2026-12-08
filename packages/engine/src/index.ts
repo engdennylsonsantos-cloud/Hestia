@@ -118,6 +118,7 @@ export * from './autoCotas.ts';
 export * from './projectIssues.ts';
 export * from './resolveLevels.ts';
 export * from './wallPlanes.ts';
+export * from './openingStoneContext.ts';
 export * from './openingExtents.ts';
 export * from './angularDimension.ts';
 export * from './assinaturasNivel.ts';

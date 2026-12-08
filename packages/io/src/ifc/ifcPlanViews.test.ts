@@ -66,7 +66,8 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido na mescla do estilo de prancha (13 tipos de parede novos no projeto padrão, hachuras de material novas).
     // Re-medido no catálogo de esquadrias da 0.2.8 (207 tipos de vão no projeto padrão, 116 portas e 91 janelas; antes ~100 tipos): só tipos novos, sem duplicata nem referência solta.
     // Re-medido na integração MEP (SchemaVersion 33 → 35: o único byte a mais que muda é esse; o tamanho não muda).
-    expect([texto.length, fnv(texto)]).toEqual([135905, '06b088c1']);
+    // Re-medido em 0.2.9 (pacote de materiais PBR + peitoril/soleira padrão de esquadria + SchemaVersion 36).
+    expect([texto.length, fnv(texto)]).toEqual([167403, 'd474537c']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {
@@ -86,17 +87,17 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
   });
 });
 
-describe('IFC e a versão do esquema (35)', () => {
-  it('o IFC exportado carrega SchemaVersion 35 no Pset_Hestia_Project', () => {
+describe('IFC e a versão do esquema (36)', () => {
+  it('o IFC exportado carrega SchemaVersion 36 no Pset_Hestia_Project', () => {
     const p = new ProjectStore(buildTemplate('house2')).project;
-    expect(p.schemaVersion).toBe(35);
-    expect(exportIfc(p, VAZIA, { timestamp: TS })).toContain("'SchemaVersion',$,IFCINTEGER(35)");
+    expect(p.schemaVersion).toBe(36);
+    expect(exportIfc(p, VAZIA, { timestamp: TS })).toContain("'SchemaVersion',$,IFCINTEGER(36)");
   });
 
   it('IFC legado gravado com SchemaVersion 34 continua abrindo, com os elementos e níveis', () => {
     const p = new ProjectStore(buildTemplate('house2')).project;
     const texto = exportIfc(p, VAZIA, { timestamp: TS });
-    const legado = texto.replace("IFCINTEGER(35)", 'IFCINTEGER(34)');
+    const legado = texto.replace("IFCINTEGER(36)", 'IFCINTEGER(34)');
     expect(legado).not.toBe(texto);
     const { project } = importIfc(legado);
     expect(project.levels.map((l) => l.id)).toEqual(p.levels.map((l) => l.id));

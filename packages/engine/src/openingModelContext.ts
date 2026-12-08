@@ -21,6 +21,7 @@ import {
 } from '@hestia/model';
 import type { WallFrame } from './frame.ts';
 import { revealedCenter } from './openingReveal.ts';
+import { contextoPedraDaAbertura, type ContextoPedraAbertura } from './openingStoneContext.ts';
 import type { OpeningGeometry } from './types.ts';
 import type {
   LeafOpening,
@@ -80,6 +81,8 @@ export interface Ctx {
   transom: { height: number; fixed: boolean } | null;
   sidelights: { left: boolean; right: boolean; width: number } | null;
   omitirLados?: OmitirLados;
+  /** Classificação de face externa / troca de piso na posição da abertura para peitoril e soleira automáticos. */
+  pedra: ContextoPedraAbertura;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -218,6 +221,7 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
     transom: openingTransom(t),
     sidelights: openingSidelights(t),
     ...(omitirLados ? { omitirLados } : {}),
+    pedra: contextoPedraDaAbertura(p, o, f),
     parts: [],
     openings: [],
   };

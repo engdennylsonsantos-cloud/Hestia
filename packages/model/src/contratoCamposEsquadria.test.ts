@@ -94,6 +94,7 @@ const LEITORES: Readonly<Record<string, readonly Leitor[]>> = {
   cost: ['quadro'],
   manufacturer: ['quadro', 'ifc'],
   leafMaterialId: ['3D', 'quadro'],
+  hardwareMaterialId: ['3D'],
   glassKind: ['resolve', '3D', 'quadro'],
   tiltAxis: ['resolve', '3D'],
   nominalRef: ['resolve', 'vao'],

@@ -64,8 +64,10 @@ export function thresholdKind(t: Pick<OpeningType, 'threshold'>): OpeningThresho
   return t.threshold.thickness >= THRESHOLD_THICKNESS.step ? 'step' : 'flat';
 }
 
-const soleira = (t: Pick<OpeningType, 'threshold'>, thickness: number): OpeningType['threshold'] =>
-  t.threshold?.materialId === undefined ? { thickness } : { thickness, materialId: t.threshold.materialId };
+const soleira = (t: Pick<OpeningType, 'threshold'>, thickness: number): OpeningType['threshold'] => ({
+  ...(t.threshold ?? {}),
+  thickness,
+});
 
 /** Troca o tipo da soleira; "Nenhuma" tira o campo e o material é preservado ao religar. */
 export function setThresholdKind(t: OpeningType, kind: OpeningThresholdKind): OpeningType {

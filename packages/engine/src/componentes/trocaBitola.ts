@@ -3,7 +3,8 @@ import { resolverComponente } from './instancia.ts';
 import { trechoDeTubo } from './orientarSegmento.ts';
 import { motivoColada, motivoColadas, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { type RegrasConexao } from './posicaoConexao.ts';
-import { bitolasDoTubo, bitolaPermitida, regrasDoTubo, tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { bitolasDoTubo, bitolaPermitida, tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { regrasDoTuboParaDn } from './tiposTubulacaoFaixas.ts';
 import { listarProblemasDeViabilidade } from './viabilidadeNo.ts';
 import { dot, entradasDeViabilidade, estadoDe, extremosFinais, lerTubo, norma, semErrosNovos, soma, subtrai, tipoComDn, unitario } from './trocaBitolaGeometria.ts';
 import { tratarNo } from './trocaBitolaNo.ts';
@@ -131,7 +132,7 @@ export function planejarTrocaDeBitola(projeto: Project, tuboId: Id, novoDn: numb
   if (Math.abs(novoDn - tubo.dn) < 0.5) return { ok: true, ...vazio() };
 
   const dominio = resolverComponente(projeto, tubo.comp).ligacoes?.[0]?.dominio ?? '';
-  const regras = regrasDoTubo(tubo.comp.familyId, dominio) ?? SEM_REGRAS;
+  const regras = regrasDoTuboParaDn(tubo.comp.familyId, dominio, novoDn, projeto) ?? SEM_REGRAS;
   let forcados = new Map<string, string>();
   let ctx = montar(projeto, tubo, novoDn, regras, forcados);
   for (let i = 0; i < MAX_RODADAS; i++) {

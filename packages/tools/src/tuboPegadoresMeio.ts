@@ -109,7 +109,7 @@ function prumada(p: Project, t: TrechoAlvo, A0: V3, B0: V3): PlanoTrecho {
       const feito = pose ? projetoCom(p, [...soltar, pose]) : null;
       if (!feito || feito.p === null) break;
       const para = pontoDaPorta(extremo, t.id, lig.ligId, saida);
-      const e: EntradaRota = { projeto: feito.p, ctx, regras: regrasDoTrecho(t.tubo), levelId: c.levelId, dn, modo: opcoesDoDominio(f).modoCota, declividade: 0, luvaEmLinha: f === 'eletroduto', respeitaEntradas: true };
+      const e: EntradaRota = { projeto: feito.p, ctx, regras: regrasDoTrecho(t.tubo, feito.p), levelId: c.levelId, dn, modo: opcoesDoDominio(f).modoCota, declividade: 0, luvaEmLinha: f === 'eletroduto', respeitaEntradas: true };
       const avisos: string[] = [];
       const v = verificarTraco(e, de, para, avisos);
       // Rota que não sai e chega de frente para as portas não vale (a rede acusaria ligação incompatível).

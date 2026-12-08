@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { avaliarEncontro, bitolaPermitida, idTuboDoProjeto, regrasDoTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, regrasDoTuboParaDn, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
@@ -30,7 +30,7 @@ export const FAMILIA_TUBO_BIBLIOTECA = 'fam_tubo_esgoto';
 export const opcoesTubo: OpcoesTraco = { dn: 50, z: 0, declividade: 0, modoCota: 'subir_primeiro' };
 
 /** Ajustes do traçado (o painel edita): `familiaId` só vale para ferramentas com família própria (Eletroduto). */
-export interface OpcoesTraco { dn: number; z: number; declividade: number; modoCota: ModoCota; familiaId?: string }
+export interface OpcoesTraco { dn: number; z: number; declividade: number; modoCota: ModoCota; familiaId?: string; /** Ficha M30: vale a declividade padrão do tipo (notas de projeto) no lugar de `declividade`. O painel liga; digitar um valor desliga. */ usarDeclividadePadrao?: boolean }
 
 /**
  * O que muda de uma ferramenta de traçado para outra (ficha C3): Tubo e Eletroduto usam o MESMO motor (`TuboTool`). `luvaEmLinha`:
@@ -60,9 +60,9 @@ export const CONFIG_TUBO: ConfigTraco = {
 /** Tolerância mínima (m) da captura de ligação aberta; cresce com o zoom (8 px). */
 const TOLERANCIA_MINIMA = 0.05;
 
-/** Regras de conexão do trecho: as do tipo de tubulação da família (Krona etc.) ou as fixas do domínio; null se não há. */
-function regrasDoDominio(ctx: ContextoTraco): RegrasConexao | null {
-  return regrasDoTubo(ctx.familia.id, ctx.pontas.inicio.dominio);
+/** Regras de conexão do trecho: as do tipo de tubulação da família (Krona etc.) para o DN, com as edições do projeto (ficha M30), ou as fixas do domínio; null se não há. */
+function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
+  return regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
 }
 
 /**
@@ -140,7 +140,7 @@ export class TuboTool extends ToolBase {
 
   /** Há redução no projeto: a captura de porta ignora a bitola. */
   private bitolaLivre(ctx: ContextoTraco): boolean {
-    const regras = regrasDoDominio(ctx);
+    const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
     return regras !== null && this.env.project().componentFamilies?.[regras.reducao] !== undefined;
   }
 
@@ -153,7 +153,7 @@ export class TuboTool extends ToolBase {
     }
     const tol = Math.max(TOLERANCIA_MINIMA, 8 * this.env.metersPerPixel());
     const projeto = this.env.project();
-    const regras = regrasDoDominio(ctx);
+    const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
     const achada = ligacaoProxima(at.x, at.y, ehFim ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(projeto), this.inicio?.xyz), tol, this.bitolaLivre(ctx), this.opc.z);
     this.porta = achada;
     this.meio = null;
@@ -173,7 +173,7 @@ export class TuboTool extends ToolBase {
     this.meio = sob;
     if (sob) return { xyz: sob.xyz, alvo: null, derivacao: true };
     // Declividade (M2): o ponto FINAL livre sobe ou desce em % da distância em planta; ponto encaixado ou derivação mantém a cota do alvo.
-    const z = ehFim && this.inicio && this.opc.declividade !== 0 ? this.inicio.xyz[2] + (this.opc.declividade / 100) * Math.hypot(at.x - this.inicio.xyz[0], at.y - this.inicio.xyz[1]) : this.cotaLivre(ctx, ehFim);
+    const z = ehFim && this.inicio && this.declividade(ctx) !== 0 ? this.inicio.xyz[2] + (this.declividade(ctx) / 100) * Math.hypot(at.x - this.inicio.xyz[0], at.y - this.inicio.xyz[1]) : this.cotaLivre(ctx, ehFim);
     return { xyz: [at.x, at.y, z], alvo: null };
   }
 
@@ -185,7 +185,7 @@ export class TuboTool extends ToolBase {
     const projeto = this.env.project();
     const dono = ehFim && this.inicio?.alvo ? projeto.elements[this.inicio.alvo.componentId] : undefined;
     if (!isComponent(dono) || dono.familyId !== ctx.familia.id || !this.inicio) return this.opc.z;
-    const tol = dxMaximoDaReducao(projeto, regrasDoDominio(ctx));
+    const tol = dxMaximoDaReducao(projeto, regrasDoDominio(ctx, this.env.project(), this.opc.dn));
     return tol > 0 && Math.abs(this.opc.z - this.inicio.xyz[2]) <= tol + 1e-4 ? this.inicio.xyz[2] : this.opc.z;
   }
 
@@ -213,7 +213,7 @@ export class TuboTool extends ToolBase {
     const pt = this.ponto(p, ctx, this.inicio !== null);
     this.items.push(...itensDePortas(p.raw, this.inicio ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz), this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx)), { kind: 'point', at: { x: pt.xyz[0], y: pt.xyz[1] } });
     if (this.meio) {
-      const sem = semDerivacao(ctx.familia.id, regrasDoDominio(ctx), ctx.pontas.inicio.dominio);
+      const sem = semDerivacao(ctx.familia.id, regrasDoDominio(ctx, this.env.project(), this.opc.dn), ctx.pontas.inicio.dominio);
       this.items.push(...itensDoMeio(this.meio, this.env.metersPerPixel(), sem ? 'Sem derivação neste tipo' : `Derivar aqui (DN ${this.meio.ext.dn})`));
     }
     // Prévia: o trecho que seria bloqueado fica VERMELHO com o motivo (mesma conta do clique, sem gravar); senão a ROTA inteira em fantasma
@@ -224,7 +224,7 @@ export class TuboTool extends ToolBase {
     else if (this.inicio && v) {
       const rota = v.pts.length > 2 ? v.pts : [this.inicio, pt];
       rota.slice(1).forEach((q, k) => this.items.push(...fantasmaDoTrecho(this.env.project(), v.dns?.[k] ?? this.opc.dn, (rota[k] as PontoTubo).xyz, q.xyz)));
-      const angulo = alertaDeAngulo(this.env.project(), ctx.familia.id, this.opc.dn, regrasDoDominio(ctx), this.inicio, pt);
+      const angulo = alertaDeAngulo(this.env.project(), ctx.familia.id, this.opc.dn, regrasDoDominio(ctx, this.env.project(), this.opc.dn), this.inicio, pt);
       if (angulo) this.items.push({ kind: 'label', at: { x: this.inicio.xyz[0], y: this.inicio.xyz[1] }, text: angulo });
     }
     if (this.bloqueio && !hover) this.items.push(...itensDoBloqueio(this.bloqueio));
@@ -246,7 +246,7 @@ export class TuboTool extends ToolBase {
   protected ligarPonta(ctx: ContextoTraco, id: Id, ponta: 'a' | 'b', pt: PontoTubo, novo: TrechoEncontro, avisos: string[]): void {
     const minha = ponta === 'a' ? ctx.pontas.inicio.id : ctx.pontas.fim.id;
     const projeto = this.env.project();
-    const regras = regrasDoDominio(ctx);
+    const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
     if (pt.derivacao) {
       if (regras) derivarNoMeio(this.env, ctx, id, minha, ponta, pt, novo, regras, this.aparos, avisos);
       return;
@@ -280,9 +280,18 @@ export class TuboTool extends ToolBase {
     this.items = itensDoBloqueio(this.bloqueio);
   }
 
+  /**
+   * Declividade (%) do traçado: com `usarDeclividadePadrao`, a padrão do tipo para o DN (notas de projeto ou edição do tipo, ficha M30;
+   * 0 se o tipo não tem); senão a digitada em `opc.declividade`. Digitar um valor desliga o padrão (ver `TuboProperties`).
+   */
+  private declividade(ctx: ContextoTraco): number {
+    if (this.opc.usarDeclividadePadrao !== true) return this.opc.declividade;
+    return declividadePadraoDoTubo(ctx.familia.id, this.opc.dn, this.env.project()) ?? 0;
+  }
+
   /** Entrada da conferência (ficha F5, `tuboRota.ts`): o que a ferramenta sabe agora, sem gravar nada. */
   private entrada(ctx: ContextoTraco): EntradaRota {
-    return { projeto: this.env.project(), ctx, regras: regrasDoDominio(ctx), levelId: this.env.levelId(), dn: this.opc.dn, modo: this.opc.modoCota, declividade: this.opc.declividade, luvaEmLinha: this.cfg.luvaEmLinha, respeitaEntradas: this.cfg.respeitaEntradas === true };
+    return { projeto: this.env.project(), ctx, regras: regrasDoDominio(ctx, this.env.project(), this.opc.dn), levelId: this.env.levelId(), dn: this.opc.dn, modo: this.opc.modoCota, declividade: this.declividade(ctx), luvaEmLinha: this.cfg.luvaEmLinha, respeitaEntradas: this.cfg.respeitaEntradas === true };
   }
 
   /**
@@ -334,7 +343,7 @@ export class TuboTool extends ToolBase {
     });
     try {
       this.env.transaction(`Desenhar ${this.cfg.nome.toLowerCase()}`, () => {
-        garantirFamilias(this.env, ctx, regrasDoDominio(ctx), a.derivacao === true || b.derivacao === true);
+        garantirFamilias(this.env, ctx, regrasDoDominio(ctx, this.env.project(), this.opc.dn), a.derivacao === true || b.derivacao === true);
         this.aparos = [];
         cadeia.forEach((c, k) => {
           // Pontos REAIS do trecho: o eixo do projeto mais o deslocamento das reduções excêntricas (B6b); sem elas são os pontos clicados.
@@ -383,7 +392,7 @@ export class TuboTool extends ToolBase {
     const h = Math.hypot(ref.x - a[0], ref.y - a[1]);
     const ux = h < 1e-9 ? 1 : (ref.x - a[0]) / h;
     const uy = h < 1e-9 ? 0 : (ref.y - a[1]) / h;
-    this.criar(ctx, this.inicio, { xyz: [a[0] + ux * v, a[1] + uy * v, a[2] + (this.opc.declividade / 100) * v], alvo: null });
+    this.criar(ctx, this.inicio, { xyz: [a[0] + ux * v, a[1] + uy * v, a[2] + (this.declividade(ctx) / 100) * v], alvo: null });
     return true;
   }
 }

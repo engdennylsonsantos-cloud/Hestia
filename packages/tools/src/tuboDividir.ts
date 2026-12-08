@@ -41,7 +41,7 @@ function passoDividir(T: TrechoAlvo, X: V3, opcao: SplitTuboInserir, idSegundo: 
     const c = pr0.elements[T.id];
     const fam = isComponent(c) ? pr0.componentFamilies?.[c.familyId] : undefined;
     const pontas = fam ? pontasDoTubo(fam, T.tubo.dn) : null;
-    const regras = regrasDoTrecho(T.tubo);
+    const regras = regrasDoTrecho(T.tubo, pr0);
     if (!isComponent(c) || !fam || !pontas) return false;
     if (regras && opcao !== 'livre') garantirFamilias(env, { familia: fam, pontas }, regras, true);
     const primeiro = comandoDePose(pr0, T, T.a, X);
@@ -108,7 +108,7 @@ export function planejarDivisao(p: Project, id: Id, at: Vec2, opcao: SplitTuboIn
   if (!c) return bloqueio('o trecho vertical não tem corte em planta.', 'Sugestão: divida o trecho com a ferramenta Tubo (ponto intermediário).', T.a, T.b);
   const marco = { a: T.a, b: T.b };
   if (c.s < MARGEM || c.L - c.s < MARGEM) return bloqueio('o corte fica colado numa ponta do trecho.', 'Sugestão: clique mais para o meio do trecho.', marco.a, marco.b);
-  const regras = regrasDoTrecho(T.tubo);
+  const regras = regrasDoTrecho(T.tubo, p);
   if (opcao !== 'livre' && ehCorrugado(T.tubo)) return bloqueio('o eletroduto corrugado não tem luva, união nem tê: o corte só deixa as duas pontas livres.', 'Sugestão: escolha "Pontas livres" ou derive de uma caixa.', marco.a, c.X);
   if (opcao === 'uniao') return bloqueio(`o tipo de tubulação da família não tem união no catálogo transcrito.`, 'Sugestão: escolha "Luva" (emenda do tipo) ou "Pontas livres".', marco.a, c.X);
   if (opcao === 'luva' && regras && regras.luva === '') return bloqueio('o tipo de tubulação não tem luva neste catálogo.', 'Sugestão: escolha "Pontas livres".', marco.a, c.X);
@@ -164,7 +164,7 @@ export class DivideTubo {
     }
     this.env.say(plano.nota && opcao !== 'te' ? plano.nota : `Trecho dividido (${opcao === 'livre' ? 'pontas livres' : opcao}). ${r.avisos.join(' ')}`.trim());
     if (opcao !== 'te') return;
-    const regras = regrasDoTrecho(t.tubo);
+    const regras = regrasDoTrecho(t.tubo, this.env.project());
     const c = corte(t, p.raw);
     const pr = this.env.project();
     const te = Object.values(pr.elements).find((e) => isComponent(e) && regras && e.familyId === regras.te && c && Math.hypot(e.x - c.X[0], e.y - c.X[1]) < 1e-3);

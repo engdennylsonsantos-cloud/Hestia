@@ -1,4 +1,4 @@
-import { comprimentoBarraDoTipo, recuosDaEmenda, regrasDoTubo, tipoDaFamiliaDeTubo } from '@hestia/engine';
+import { comprimentoBarraDoTipo, recuosDaEmenda, regrasDoTuboParaDn, tipoDaFamiliaDeTubo } from '@hestia/engine';
 import { isComponent, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
 import type { PontoTubo } from './tuboGeometria.ts';
 import { bloqueio, planoVazio, projetoCom, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
@@ -65,7 +65,7 @@ export function replanejarBarras(p: Project, ids: readonly Id[], novoEixo?: { a:
   if (v.bloqueio) return { ok: false, motivo: v.bloqueio.motivo, sugestao: v.bloqueio.sugestao };
   const nos = v.pts.filter((q) => q.emenda);
   const emenda = nos.length === 0 ? null : (nos[0] as PontoTubo).emenda === 'bolsa_direta' ? 'bolsa_direta' : 'luva';
-  const rem = emenda === 'luva' ? (recuosDaEmenda(p, regrasDoTubo(c.familyId, t.tubo.a.dominio), t.tubo.dn) ?? [0, 0]) : [0, 0];
+  const rem = emenda === 'luva' ? (recuosDaEmenda(p, regrasDoTuboParaDn(c.familyId, t.tubo.a.dominio, t.tubo.dn, p), t.tubo.dn) ?? [0, 0]) : [0, 0];
   const bordas = [a.xyz, ...nos.map((q) => q.xyz), b.xyz];
   const cortes = bordas.slice(1).map((q, k) => mm(dist(bordas[k] as V3, q) - (k > 0 ? (rem[1] ?? 0) : 0) - (k < nos.length ? (rem[0] ?? 0) : 0)));
   const depois = cortes.length;
@@ -104,7 +104,7 @@ export function renormalizar(env: AmbienteReplanejar, repId: Id, reuso: readonly
   // O projeto pode ter o tubo sem as conexões do tipo (projeto de exemplo): a luva de emenda entra junto, como no Tubo.
   const familia = env.project().componentFamilies?.[c.familyId];
   const pontas = familia ? pontasDoTubo(familia, t.tubo.dn) : null;
-  if (familia && pontas) garantirFamilias(completo, { familia, pontas }, regrasDoTrecho(t.tubo), true);
+  if (familia && pontas) garantirFamilias(completo, { familia, pontas }, regrasDoTrecho(t.tubo, env.project()), true);
   const ok = ferramentaDeRota(completo, c, t.tubo).gravarRota(a, b, antigas);
   if (ok) avisos.push(`Trecho lógico refeito em ${r.depois} barra(s)${r.depois > 1 ? ` (${r.cortes.map((x) => `${x} mm`).join(' + ')}) com ${r.emenda === 'bolsa_direta' ? 'bolsa direta' : 'luva'}` : ''}.`);
   return ok;

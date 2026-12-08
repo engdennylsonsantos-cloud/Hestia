@@ -1,5 +1,5 @@
 import { closestOnSegment, dist, type Vec2 } from '@hestia/geom';
-import { lerTuboMov, regrasDoTubo, tipoSemConexoes, type RegrasConexao, type TuboLido } from '@hestia/engine';
+import { lerTuboMov, regrasDoTuboParaDn, tipoSemConexoes, type RegrasConexao, type TuboLido } from '@hestia/engine';
 import { isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { CONFIG_ELETRODUTO, EletrodutoTool, opcoesEletroduto } from './eletrodutoTool.ts';
 import { CONFIG_TUBO, opcoesTubo, TuboTool, type OpcoesTraco } from './tuboTool.ts';
@@ -71,9 +71,9 @@ export function trechoEm(p: Project, levelId: Id, at: Vec2, tol: number, zRef?: 
   return melhor;
 }
 
-/** Regras de conexão do tipo do trecho (`null` no corrugado e em família sem tipo nem domínio). */
-export function regrasDoTrecho(t: TuboLido): RegrasConexao | null {
-  return regrasDoTubo(t.c.familyId, t.a.dominio);
+/** Regras de conexão do tipo do trecho para o DN dele, com as edições do projeto `p` (ficha M30) quando dado (`null` no corrugado e em família sem tipo nem domínio). */
+export function regrasDoTrecho(t: TuboLido, p?: Project): RegrasConexao | null {
+  return regrasDoTuboParaDn(t.c.familyId, t.a.dominio, t.dn, p);
 }
 
 /** O trecho é corrugado (sem conexões): muda de direção e de cota livremente. */

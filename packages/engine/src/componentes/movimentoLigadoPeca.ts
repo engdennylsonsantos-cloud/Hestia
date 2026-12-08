@@ -1,7 +1,8 @@
 import type { Component, Project } from '@hestia/model';
 import { posicionarConexao, type PosicaoConexao } from './posicaoConexao.ts';
 import { resolverNo, type TipoParaNo, type TrechoNo } from './resolvedorNo.ts';
-import { regrasDoTubo, tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { regrasDoTuboParaDn } from './tiposTubulacaoFaixas.ts';
 import type { LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { dotV, type TuboLido, type V3 } from './movimentoLigadoRede.ts';
 
@@ -30,7 +31,7 @@ const falha = (motivo: string): ResultadoPeca => ({ ok: false, motivo });
 export function resolverPecaDoMovimento(p: Project, peca: Component, centro: V3, pernas: readonly PernaDaPeca[], portas: readonly LigacaoNoMundo[]): ResultadoPeca {
   if (pernas.length !== portas.length || pernas.length < 2 || pernas.length > 3) return falha('a conexão tem saída aberta, é um tampão ou está ligada a outra conexão: ela não acompanha o ângulo novo.');
   const primeiro = pernas[0];
-  const regras = primeiro ? regrasDoTubo(primeiro.tubo.c.familyId, primeiro.porta.dominio) : null;
+  const regras = primeiro ? regrasDoTuboParaDn(primeiro.tubo.c.familyId, primeiro.porta.dominio, primeiro.tubo.dn, p) : null;
   if (!primeiro || !regras) return falha('este tipo de tubulação não tem conexões automáticas para o ângulo novo.');
   const tipoT = tipoDaFamiliaDeTubo(primeiro.tubo.c.familyId);
   const tipo: TipoParaNo = { regras, bitolas: tipoT?.bitolas ?? null, ...(tipoT ? { linha: tipoT.linha, trechoMinimoEntreConexoes: tipoT.trechoMinimoEntreConexoes, paresDiretos: tipoT.paresDiretos, ...(tipoT.alinhamentoExcentrica ? { alinhamentoExcentrica: tipoT.alinhamentoExcentrica } : {}) } : {}) };

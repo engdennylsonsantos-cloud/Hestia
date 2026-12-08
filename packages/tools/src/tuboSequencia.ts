@@ -105,7 +105,7 @@ function caminhar(p: Project, t: TrechoAlvo, lig: string, luvaDoTipo: string, vi
 export function sequenciaDe(p: Project, id: Id): Sequencia | null {
   const t = trechoDoProjeto(p, id);
   if (!t || ehCorrugado(t.tubo)) return null;
-  const regras = regrasDoTrecho(t.tubo);
+  const regras = regrasDoTrecho(t.tubo, p);
   if (!regras) return null;
   const visto = new Set<Id>([id]);
   const adiante = caminhar(p, t, t.tubo.idB, regras.luva, visto);

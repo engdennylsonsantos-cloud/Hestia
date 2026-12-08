@@ -112,7 +112,7 @@ function gravar(env: ToolEnv, plano: PlanoTrecho, rotulo: string, avisos: string
       // O projeto pode ter o tubo sem as conexões do tipo (projeto de exemplo): elas entram junto com a rota, como no Tubo.
       const familia = env.project().componentFamilies?.[c.familyId];
       const pontas = familia ? pontasDoTubo(familia, t.tubo.dn) : null;
-      if (familia && pontas) garantirFamilias(env, { familia, pontas }, regrasDoTrecho(t.tubo), true);
+      if (familia && pontas) garantirFamilias(env, { familia, pontas }, regrasDoTrecho(t.tubo, env.project()), true);
       if (!ferramentaDeRota(env, c, t.tubo).gravarRota(r.de, r.para)) { ok = false; return; }
     }
     for (const passo of plano.finais ?? []) {

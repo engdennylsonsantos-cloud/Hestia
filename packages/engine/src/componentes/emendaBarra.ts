@@ -3,7 +3,8 @@ import { avaliarEncontro, type RegrasConexao } from './conexoesAutomaticas.ts';
 import { posicionarConexao } from './posicaoConexao.ts';
 import { escolherEmenda } from './barras.ts';
 import { lerTuboMov } from './movimentoLigadoRede.ts';
-import { regrasDoTubo, tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
+import { regrasDoTuboParaDn } from './tiposTubulacaoFaixas.ts';
 
 /*
  * Emenda de barra no projeto (fase 4, ficha F6c): recuos da luva de emenda e a pergunta 'este tubo pode ser emendado em barras?'. As
@@ -27,9 +28,9 @@ export function recuosDaEmenda(p: Project, regras: RegrasConexao | null, dn: num
 /** Emenda do tipo para o tubo `c` (trecho reto): 'luva' (com a luva da bitola), 'bolsa_direta', ou `null` se não há emenda possível. */
 export function emendaDoTubo(p: Project, c: Component): 'luva' | 'bolsa_direta' | null {
   const t = lerTuboMov(p, c);
-  const tipo = tipoDaFamiliaDeTubo(c.familyId);
+  const tipo = tipoDaFamiliaDeTubo(c.familyId, p);
   if (!t || !tipo || tipo.semConexoes) return null;
-  const regras = regrasDoTubo(c.familyId, t.a.dominio);
+  const regras = regrasDoTuboParaDn(c.familyId, t.a.dominio, t.dn, p);
   if (!regras) return null;
   const encaixes = [t.a.encaixe?.tipo, t.b.encaixe?.tipo];
   const e = escolherEmenda(tipo, encaixes.includes('bolsa') && encaixes.includes('ponta'));

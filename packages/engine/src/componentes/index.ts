@@ -41,6 +41,8 @@ export * from './resolvedorNo.ts';
 export * from './viabilidadeNo.ts';
 export * from './sugestaoCota.ts';
 export * from './tiposTubulacao.ts';
+export * from './tiposTubulacaoEdicao.ts';
+export * from './tiposTubulacaoFaixas.ts';
 export * from './barras.ts';
 export * from './desvioNo.ts';
 export { ALINHAMENTO_PADRAO, alinhamentoDaReducao, direcaoDoDeslocamento } from './alinhamentoExcentrica.ts';

@@ -90,7 +90,7 @@ function passoDerivar(T: TrechoAlvo, fim: 'a' | 'b', a: V3, b: V3, X: V3): Passo
   return (env, avisos) => {
     const pr0 = env.project();
     const ctx = contextoDe(pr0, T);
-    const regras = regrasDoTrecho(T.tubo);
+    const regras = regrasDoTrecho(T.tubo, pr0);
     const pose = comandoDePose(pr0, T, a, b);
     if (!ctx || !regras || !pose) return false;
     garantirFamilias(env, ctx, regras, true);
@@ -117,7 +117,7 @@ function passoCanto(A: TrechoAlvo, fimA: 'a' | 'b', poseA: [V3, V3], B: TrechoAl
     const cmdA = comandoDePose(pr0, A, poseA[0], poseA[1]);
     const cmdB = comandoDePose(pr0, B, poseB[0], poseB[1]);
     if (!ctx || !cmdA || !cmdB) return false;
-    const regras = regrasDoTrecho(A.tubo);
+    const regras = regrasDoTrecho(A.tubo, pr0);
     if (regras) garantirFamilias(env, ctx, regras, true);
     env.exec(cmdA);
     env.exec(cmdB);
@@ -151,7 +151,7 @@ function passoCanto(A: TrechoAlvo, fimA: 'a' | 'b', poseA: [V3, V3], B: TrechoAl
 const fantasma = (t: TrechoAlvo, a: V3, b: V3): PlanoTrecho['fantasmas'][number] => ({ a, b, dn: t.tubo.dn });
 
 function entradaDe(p: Project, t: TrechoAlvo, ctx: ContextoTraco, respeitaEntradas: boolean): EntradaRota {
-  return { projeto: p, ctx, regras: regrasDoTrecho(t.tubo), levelId: t.tubo.c.levelId, dn: t.tubo.dn, modo: opcoesDoDominio(t.ferramenta).modoCota, declividade: 0, luvaEmLinha: t.ferramenta === 'eletroduto', respeitaEntradas };
+  return { projeto: p, ctx, regras: regrasDoTrecho(t.tubo, p), levelId: t.tubo.c.levelId, dn: t.tubo.dn, modo: opcoesDoDominio(t.ferramenta).modoCota, declividade: 0, luvaEmLinha: t.ferramenta === 'eletroduto', respeitaEntradas };
 }
 
 /** Rota a partir da ponta livre de `T` até `b` (derivação no meio de um tubo ou porta de uma peça): a MESMA conta do Tubo (F5), gravada pela ferramenta. */
@@ -200,7 +200,7 @@ function planejarAteReferenciaDoTubo(p: Project, alvoId: Id, at: Vec2, ref: Refe
   const [a, b] = levarPonta(T, fim, c.X);
   const mesmoDN = T.tubo.dn === R.tubo.dn;
   const corrugado = ehCorrugado(T.tubo) || ehCorrugado(R.tubo);
-  const regras = regrasDoTrecho(T.tubo);
+  const regras = regrasDoTrecho(T.tubo, p);
   const sem = corrugado ? (semDerivacao(T.tubo.c.familyId, regras, T.tubo.a.dominio) ?? semDerivacao(R.tubo.c.familyId, null, R.tubo.a.dominio)) : semDerivacao(T.tubo.c.familyId, regras, T.tubo.a.dominio);
   if (corrugado || sem) return bloqueio(sem?.motivo ?? 'o eletroduto corrugado não tem tê: não deriva no meio de outro tubo.', sem?.sugestao ?? 'Sugestão: derive de uma caixa (ela tem as entradas).', ponta, X);
   if (dz <= TOL_COTA && mesmoDN) {

@@ -2,6 +2,8 @@ import { CONEXOES_POR_DOMINIO, type RegrasConexao } from './conexoesAutomaticas.
 import { TRECHO_MINIMO_ENTRE_CONEXOES, type ParDireto } from './conformidadeConexoes.ts';
 import type { ComprimentoBarra, EmendaDeBarra } from './barras.ts';
 import { ALINHAMENTO_PADRAO, registrarFonteDeAlinhamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
+import type { DominioLigacao, FuncaoPecaTubulacao, Project } from '@hestia/model';
+import { edicaoAtivaDoTipo, tipoComEdicao, usarEdicoesDoProjeto } from './tiposTubulacaoEdicao.ts';
 import { TIPOS_VENTILACAO } from './tiposTubulacaoVentilacao.ts';
 import { TIPOS_PLUVIAL } from './tiposTubulacaoPluvial.ts';
 import { TIPOS_AGUA_QUENTE } from './tiposTubulacaoAguaQuente.ts';
@@ -35,7 +37,7 @@ export interface RaioMinimoCurvatura {
 export interface TipoTubulacao {
   id: string;
   rotulo: string;
-  dominio: 'esgoto' | 'agua_fria' | 'eletroduto';
+  dominio: DominioLigacao;
   regras: RegrasConexao;
   /** DN (mm) permitidos para o trecho; `null` = qualquer. */
   bitolas: readonly number[] | null;
@@ -66,6 +68,21 @@ export interface TipoTubulacao {
   comprimentoBarra?: ComprimentoBarra;
   /** Emenda entre barras (F6b): 'bolsa_direta', 'luva' ou 'uniao'. Ausente: bolsa direta se o tubo tem bolsa numa ponta, senão luva. DADO EDITÁVEL, CONFERIR. */
   emendaDeBarra?: EmendaDeBarra;
+  /** `comprimentoBarra.padrao` segue a nota `barra.comprimentoTubo` do projeto (ficha M30); a edição do tipo ainda vale sobre a nota. */
+  comprimentoBarraDaNota?: boolean;
+  /** Declividade padrão (%; negativa desce no sentido do traçado, da peça rumo à prumada). Valor fixo do tipo; a nota `declividadeNota` e a edição do projeto valem sobre ele. */
+  declividadePadrao?: number;
+  /** Chave da nota de projeto (por DN, em mm) que dá a declividade padrão e o sinal que ela leva no traçado (-1 desce). CONFERIR: valor típico de mercado, nota editável. */
+  declividadeNota?: { chave: (dn: number) => string; sinal: 1 | -1 };
+  /** Preferência por faixa de DN (ficha M30): as regras da faixa valem sobre as do tipo para o DN dentro de [dnMin, dnMax]. */
+  faixas?: readonly FaixaDeDn[];
+}
+
+/** Faixa de DN (mm, intervalo fechado) com regras próprias; função ausente deixa valer a do tipo e texto vazio = o tipo não oferece nessa faixa. */
+export interface FaixaDeDn {
+  dnMin: number;
+  dnMax: number;
+  regras: Partial<Record<FuncaoPecaTubulacao, string>>;
 }
 
 /** Regra provisória do raio mínimo (CONFERIR): vezes o diâmetro externo. NÃO é dado de catálogo nem de norma; é o valor editável de partida. */
@@ -81,6 +98,8 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
     alinhamentoExcentrica: 'fundo',
+    // Declividade padrão do esgoto pelas notas `decl.esgoto.*` (ficha M30); desce no sentido do traçado. CONFERIR: valor típico de mercado.
+    declividadeNota: { chave: (dn) => (dn <= 75 ? 'decl.esgoto.ateDn75' : 'decl.esgoto.dn100ouMais'), sinal: -1 },
     regras: {
       tubo: 'fam_krona_esgoto_tubo_corte',
       curva90: 'fam_krona_esgoto_joelho90',
@@ -173,7 +192,10 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
 export const alinhamentoDoTipo = (tipo: TipoTubulacao | undefined): AlinhamentoExcentrica => tipo?.alinhamentoExcentrica ?? ALINHAMENTO_PADRAO;
 
 // O motor (`posicionarConexao`) lê o alinhamento do tipo pela família da redução: o campo do tipo é a única fonte.
-registrarFonteDeAlinhamento((reducaoId) => TIPOS_TUBULACAO.find((t) => t.regras.reducao === reducaoId)?.alinhamentoExcentrica);
+registrarFonteDeAlinhamento((reducaoId) => {
+  const tipo = TIPOS_TUBULACAO.find((t) => t.regras.reducao === reducaoId);
+  return tipo ? (edicaoAtivaDoTipo(tipo.id)?.alinhamentoExcentrica ?? tipo.alinhamentoExcentrica) : undefined;
+});
 
 /** O tipo de tubulação do trecho `tuboId` tem redução excêntrica com alinhamento editável? (o seletor do painel só aparece nele). */
 export function tipoTemAlinhamentoExcentrica(tuboId: string): boolean {
@@ -219,14 +241,22 @@ export function definirEmendaDeBarra(tuboId: string, emenda: EmendaDeBarra | und
   return true;
 }
 
-/** Tipo cujo trecho de tubo é a família `tuboId`. */
-export function tipoDaFamiliaDeTubo(tuboId: string): TipoTubulacao | undefined {
-  return TIPOS_TUBULACAO.find((t) => t.regras.tubo === tuboId);
+/**
+ * Tipo cujo trecho de tubo é a família `tuboId`. Com o projeto `p` (ficha M30), o tipo vem com as edições do projeto por cima (uma cópia;
+ * a tabela não muda) e o espelho de edições do motor é atualizado de passagem.
+ */
+export function tipoDaFamiliaDeTubo(tuboId: string, p?: Pick<Project, 'tiposTubulacaoEdicoes' | 'notasProjeto'>): TipoTubulacao | undefined {
+  if (p) usarEdicoesDoProjeto(p);
+  const tipo = TIPOS_TUBULACAO.find((t) => t.regras.tubo === tuboId);
+  return tipo && p ? tipoComEdicao(tipo, p) : tipo;
 }
 
-/** Regras de conexão para o trecho de tubo `tuboId`: as do tipo (`null` se o tipo é `semConexoes`), senão as fixas do domínio (esgoto genérico), senão `null`. */
-export function regrasDoTubo(tuboId: string, dominio: string): RegrasConexao | null {
-  const tipo = tipoDaFamiliaDeTubo(tuboId);
+/**
+ * Regras de conexão para o trecho de tubo `tuboId`: as do tipo (`null` se o tipo é `semConexoes`), senão as fixas do domínio (esgoto
+ * genérico), senão `null`. Com `p`, valem as edições do projeto; para a preferência por faixa de DN use `regrasDoTuboParaDn`.
+ */
+export function regrasDoTubo(tuboId: string, dominio: string, p?: Pick<Project, 'tiposTubulacaoEdicoes' | 'notasProjeto'>): RegrasConexao | null {
+  const tipo = tipoDaFamiliaDeTubo(tuboId, p);
   if (tipo?.semConexoes) return null; // corrugado: nenhuma peça (ficha F2)
   return tipo?.regras ?? CONEXOES_POR_DOMINIO[dominio] ?? null;
 }
@@ -234,8 +264,8 @@ export function regrasDoTubo(tuboId: string, dominio: string): RegrasConexao | n
 export type ResultadoBitola = { ok: true } | { ok: false; motivo: string };
 
 /** O DN está na lista do tipo? Fora da lista é recusado com o motivo (e as bitolas que valem). */
-export function bitolaPermitida(tuboId: string, dn: number): ResultadoBitola {
-  const tipo = tipoDaFamiliaDeTubo(tuboId);
+export function bitolaPermitida(tuboId: string, dn: number, p?: Pick<Project, 'tiposTubulacaoEdicoes' | 'notasProjeto'>): ResultadoBitola {
+  const tipo = tipoDaFamiliaDeTubo(tuboId, p);
   if (!tipo?.bitolas || tipo.bitolas.includes(dn)) return { ok: true };
   return { ok: false, motivo: `DN ${dn} não existe na linha ${tipo.linha}. Bitolas: ${tipo.bitolas.join(', ')}.` };
 }

@@ -1,4 +1,7 @@
 import { t } from '../model.ts';
+import { iniciarQuadroEletrico } from '../quadroEletrico.ts';
+import { familiaDaBiblioteca, ID_QUADRO_ELETRICO } from '@hestia/model';
+import { editor } from '../../../editor/controller.ts';
 import { definicaoDoPonto, familiaDoPontoDisponivel, iniciarPontoEletrico, ITENS_PONTO_ELETRICO, type ItemPontoEletrico } from '../pontoEletrico.ts';
 import type { ActionDef } from './ctx.ts';
 
@@ -21,7 +24,20 @@ function definir(id: ItemPontoEletrico): ActionDef {
   };
 }
 
-/** Ações do menu "Ponto elétrico" da faixa Elétrico (M51). */
-export const eletricaActions = Object.fromEntries(
-  ITENS_PONTO_ELETRICO.map((d) => [d.id, definir(d.id)]),
-) as Record<ItemPontoEletrico, ActionDef>;
+/** Quadro de distribuição na parede (M54), item do mesmo menu. */
+const pontoQuadro: ActionDef = {
+  label: t('Quadro de distribuição', 'Distribution board'),
+  icon: 'mepQuadro',
+  hint: t('Clique na parede: o quadro entra na altura da nota de projeto e ganha o nome QD1, QD2... R gira e Esc cancela.', 'Click on the wall: the board goes in at the project-note height and is named QD1, QD2... R rotates and Esc cancels.'),
+  run: () => { iniciarQuadroEletrico(); },
+  disabled: (c) => {
+    if (c.view !== 'plan' && c.view !== '3d') return t('Só em planta ou 3D.', 'Plan or 3D views only.');
+    return editor.project.componentFamilies?.[ID_QUADRO_ELETRICO] ?? familiaDaBiblioteca(ID_QUADRO_ELETRICO) ? false : t('Família ainda não disponível na biblioteca.', 'Family not yet available in the library.');
+  },
+};
+
+/** Ações do menu "Ponto elétrico" da faixa Elétrico (M51 e M54). */
+export const eletricaActions = {
+  ...(Object.fromEntries(ITENS_PONTO_ELETRICO.map((d) => [d.id, definir(d.id)])) as Record<ItemPontoEletrico, ActionDef>),
+  pontoQuadro,
+};

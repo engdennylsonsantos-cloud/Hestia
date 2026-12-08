@@ -158,3 +158,4 @@ export * from './beamTool.ts';
 export * from './footingTool.ts';
 export * from './structuralPresets.ts';
 export * from './wallShapes.ts';
+export * from './ligarQuadro.ts';

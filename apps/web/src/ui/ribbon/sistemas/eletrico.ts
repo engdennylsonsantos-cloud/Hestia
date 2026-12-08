@@ -7,7 +7,7 @@ export function painelEletrico(): RibbonPanel {
     split(act('pontoTomada', 'large'), [
       act('pontoTomada', 'small'), act('pontoTomadaDupla', 'small'), act('pontoTomadaEspecifica', 'small'),
       act('pontoInterruptor', 'small'), act('pontoInterruptorParalelo', 'small'),
-      act('pontoTv', 'small'), act('pontoDados', 'small'), act('pontoTelefone', 'small'), act('pontoSensor', 'small'),
+      act('pontoTv', 'small'), act('pontoDados', 'small'), act('pontoTelefone', 'small'), act('pontoSensor', 'small'), act('pontoQuadro', 'small'),
     ], t('Ponto elétrico', 'Electrical point')),
     act('familiasEletrico', 'large'),
     act('circuitos', 'large'),

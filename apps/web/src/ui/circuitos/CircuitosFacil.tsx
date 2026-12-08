@@ -6,6 +6,7 @@ import { useUi } from '../../editor/state.ts';
 import { Aviso, Botao, Lista, Secao, type OpcaoSeletor } from '../kit/index.ts';
 import { iniciarPintura, pararPintura, useCircuitoAtivo } from './circuitoAtivo.ts';
 import * as acao from './circuitosAcoes.ts';
+import { irParaElemento, ligarCircuitoAoQuadro, ligarTodosAoQuadro, type LinhaResumoLigacao } from './ligarQuadroAcoes.ts';
 
 /*
  * Circuitos fáceis (ficha M52): "Novo circuito com a seleção", "Pintar" pontos num circuito, mover circuitos para um quadro e os
@@ -28,6 +29,7 @@ export function CircuitosFacil(): ReactElement {
   const [tipo, setTipo] = useState<TipoCircuito>('iluminacao');
   const [quadro, setQuadro] = useState<string>(SEM_QUADRO);
   const [msg, setMsg] = useState<string | null>(null);
+  const [resumo, setResumo] = useState<LinhaResumoLigacao[]>([]);
   const circuitos = useMemo(() => Object.values(project.circuitosEletricos ?? {}), [project]);
   const opcoesQuadro = useMemo(() => opcoesDeQuadro(project), [project]);
 
@@ -47,6 +49,11 @@ export function CircuitosFacil(): ReactElement {
       return quadro === SEM_QUADRO ? 'Circuitos sem quadro.' : 'Circuitos movidos para o quadro.';
     });
 
+  const ligar = (fn: () => { linhas: LinhaResumoLigacao[] }): void => {
+    const erro = acao.tentarAcao(() => { setResumo(fn().linhas); });
+    setMsg(erro);
+  };
+
   return (
     <Secao titulo="Circuitos rápidos" recolhivel estadoId="circuitos.facil">
       <div className="circ-linha">
@@ -63,6 +70,7 @@ export function CircuitosFacil(): ReactElement {
                 <Botao variante="small" ligado={pintando && ativo === c.id} onClick={() => (pintando && ativo === c.id ? pararPintura() : iniciarPintura(c.id))}>
                   {pintando && ativo === c.id ? 'Parar' : 'Pintar'}
                 </Botao>
+                <Botao variante="small" onClick={() => ligar(() => ligarCircuitoAoQuadro(c.id))}>Ligar ao quadro</Botao>
                 {limitesDoCircuito(project, c.id).map((a) => (
                   <Aviso key={a.codigo} nivel="aviso">{textoDoAvisoLimite(a)}</Aviso>
                 ))}
@@ -73,6 +81,19 @@ export function CircuitosFacil(): ReactElement {
             <Lista value={quadro} opcoes={opcoesQuadro} onChange={setQuadro} ariaLabel="Quadro dos circuitos" />
             <Botao onClick={moverTodos}>Mover circuitos para o quadro</Botao>
           </div>
+          <div className="circ-linha">
+            <Botao onClick={() => ligar(() => ligarTodosAoQuadro())}>Ligar todos os circuitos ao quadro</Botao>
+          </div>
+          {resumo.length > 0 ? (
+            <ul className="circ-pontos" aria-label="Resumo da ligação ao quadro">
+              {resumo.map((l) => (
+                <li key={l.circuitoId} className="circ-ponto" data-ligacao={l.circuitoId}>
+                  <span className="circ-ponto-nome">{l.texto}</span>
+                  {l.irPara !== undefined ? <Botao variante="small" onClick={() => irParaElemento(l.irPara!, l.texto)}>Ir para</Botao> : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </>
       ) : null}
     </Secao>

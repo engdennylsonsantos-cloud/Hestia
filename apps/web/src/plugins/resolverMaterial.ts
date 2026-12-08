@@ -97,7 +97,7 @@ export interface ContextoMaterial {
   /** `MATERIAIS_DE_COMPONENTE` (injetado por `@hestia/render`). */
   componentes: Readonly<Record<Id, Material>>;
   /** `APARENCIA_VIDRO` (injetado): tipos de vidro tingido por nome. */
-  vidro: Readonly<Record<string, { color: string; opacity: number; gloss?: number }>>;
+  vidro: Readonly<Record<string, { color: string; opacity: number; gloss?: number; metal?: number }>>;
   /** Assets de móveis do projeto (blocos). */
   assets: Readonly<Record<Id, FurnitureAsset>>;
   /** Catálogo de texturas online (como `TexturasDaCena`). */

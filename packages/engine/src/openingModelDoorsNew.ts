@@ -27,6 +27,7 @@ import type { OpeningGeometry } from './types.ts';
 import type { LeafOpening, OpeningPart, PartBox, PartMaterial, PartMotion, PartProfile, PartRole } from './openingModelTypes.ts';
 import { hingeBoxes, thresholdPart } from './openingModelDetails.ts';
 import { handleParts } from './openingModelHandles.ts';
+import { contextoPedraDaAbertura, type ContextoPedraAbertura } from './openingStoneContext.ts';
 
 /** Folga do vão do portão seccionado (m): o portão não tem folga inferior de tabela e mantém o valor antigo. */
 const PORTAO_FOLGA = 0.008;
@@ -59,6 +60,7 @@ interface Ctx {
   /** Face inferior da folha (m do piso): soleira mais folga inferior (portão: folga antiga). */
   zBottom: number;
   omitirLados?: OmitirLados;
+  pedra: ContextoPedraAbertura;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -150,6 +152,7 @@ function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, omiti
     handle: openingHandle(t),
     zBottom: t.plan === 'garage' ? PORTAO_FOLGA : openingLeafBottom(t),
     ...(omitirLados ? { omitirLados } : {}),
+    pedra: contextoPedraDaAbertura(p, o, f),
     parts: [],
     openings: [],
   };

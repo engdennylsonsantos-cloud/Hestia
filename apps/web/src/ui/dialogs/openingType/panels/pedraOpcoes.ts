@@ -1,4 +1,5 @@
-import type { Id, Lang, Material } from '@hestia/model';
+import type { Id, Material } from '@hestia/model';
+import type { Lang } from '../../../../editor/i18n.ts';
 import { combinarMateriaisComPacote } from '../../../../editor/garantirMateriaisPacote.ts';
 
 export function combinerOrSame(materials: Record<string, Material>, lang: Lang): Record<string, Material> {

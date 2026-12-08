@@ -20,7 +20,7 @@ import { exportarCenaDoProjeto } from '../render/integracao/exportarCenaProjeto.
 
 function projetoEsquadrias(): Project {
   const p = createEmptyProject('esquadrias-perfis');
-  p.elements.w1 = makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 18, y: 0 }, height: 3 });
+  p.elements.w1 = { ...makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 18, y: 0 }, height: 3 }), order: 1 };
 
   // Clona tipos de porta com perfil trocado mantendo propositalmente frameMaterialId antigo ('mat_madeira')
   const basePorta = openingTypeById(p, 'ot_p90')!;
@@ -142,7 +142,7 @@ describe('materiais de esquadrias em 3D e na cena exportada', () => {
 
   it('ferragens acompanham a cor do perfil e vidro refletivo exporta com metalness/brilho', () => {
     const p = createEmptyProject('vidros-e-ferragens');
-    p.elements.w1 = makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 14, y: 0 }, height: 3 });
+    p.elements.w1 = { ...makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 14, y: 0 }, height: 3 }), order: 1 };
     const basePorta = openingTypeById(p, 'ot_p90')!;
     const baseJanela = openingTypeById(p, 'ot_j120')!;
 

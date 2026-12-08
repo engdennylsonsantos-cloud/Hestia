@@ -134,7 +134,7 @@ export function QuickMaterialSection({ d, materials, support, onChange }: QuickM
         })}
       </div>
 
-      {support.leaf ? (
+      {support.leafThickness ? (
         <LinhaCampo rotulo={t('dlo_q_leaf')} id="op-q-leaf">
           <Lista
             id="op-q-leaf"
@@ -151,15 +151,15 @@ export function QuickMaterialSection({ d, materials, support, onChange }: QuickM
       ) : null}
 
       <LinhaCampo rotulo={t('dlo_q_glass')} id="op-q-glass">
-        <Segmentado
+        <Segmentado<OpeningGlassKind | ''>
           ariaLabel={t('dlo_q_glass')}
-          valor={VIDROS_RAPIDOS.includes(d.glassKind ?? 'clear') ? (d.glassKind ?? 'clear') : undefined}
-          aoMudar={(v) => onChange(setGlassKind(d, v))}
+          value={VIDROS_RAPIDOS.includes(d.glassKind ?? 'clear') ? (d.glassKind ?? 'clear') : ''}
+          onChange={(v) => { if (v) onChange(setGlassKind(d, v)); }}
           opcoes={VIDROS_RAPIDOS.map((kind) => ({ valor: kind, rotulo: vidrosLabel[kind] }))}
         />
       </LinhaCampo>
 
-      {d.kind === 'door' || support.hardware ? (
+      {d.kind === 'door' || support.hinges || support.handle ? (
         <LinhaCampo rotulo={t('dlo_q_hardware')} id="op-q-hw">
           <Lista
             id="op-q-hw"

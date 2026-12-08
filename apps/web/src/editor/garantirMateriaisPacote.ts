@@ -1,4 +1,5 @@
-import { materiaisExtras, type Id, type Lang, type Material, type ProjectStore } from '@hestia/model';
+import { materiaisExtras, type Id, type Material, type ProjectStore } from '@hestia/model';
+import type { Lang } from './i18n.ts';
 
 /** Mapa por id dos materiais do pacote PBR embutido no idioma pedido. */
 export function catalogoExtrasMapa(lang: Lang = 'pt'): Record<Id, Material> {

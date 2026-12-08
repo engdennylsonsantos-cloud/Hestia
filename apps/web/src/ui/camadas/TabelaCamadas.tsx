@@ -29,7 +29,7 @@ export interface TabelaCamadasProps {
   /** Tipo de elemento: decide as colunas (ver `COLUNAS_CAMADAS`). */
   tipo: TipoCamadas;
   layers: readonly Layer[];
-  materials: Readonly<Record<string, Pick<Material, 'name' | 'color'>>>;
+  materials: Readonly<Record<string, Pick<Material, 'name' | 'color' | 'aparencia'>>>;
   /** Recebe a lista inteira de camadas depois de qualquer edição, movimento, remoção ou inserção. */
   onChange: (next: Layer[]) => void;
   /** Abre o navegador de materiais para a camada `i`. */

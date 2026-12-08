@@ -56,3 +56,4 @@ export {
   type ImportedMaterial as FurnitureImportedMaterial,
   type ImportCategory as FurnitureImportCategory,
 } from './furniture/types.ts';
+export * from './notasPadraoArquivo.ts';

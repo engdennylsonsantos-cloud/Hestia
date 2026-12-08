@@ -25,6 +25,12 @@ export const PT_MEP029_VISTAS = {
   m71_sim: 'Sim',
   m71_nao: 'Não',
   m71_nenhuma: 'Nenhuma nota encontrada.',
+  m72_salvar_padrao: 'Salvar como padrão',
+  m72_carregar_padrao: 'Carregar padrão',
+  m72_resumo: 'O arquivo traz {n} notas e {m} tabelas. Aplicar ao projeto?',
+  m72_aplicar: 'Aplicar',
+  m72_aplicado: 'Carregado: {n} notas e {m} tabelas. Ctrl+Z desfaz.',
+  m72_erro_leitura: 'Não foi possível ler o arquivo.',
 };
 
 export const EN_MEP029_VISTAS: Record<keyof typeof PT_MEP029_VISTAS, string> = {
@@ -53,6 +59,12 @@ export const EN_MEP029_VISTAS: Record<keyof typeof PT_MEP029_VISTAS, string> = {
   m71_sim: 'Yes',
   m71_nao: 'No',
   m71_nenhuma: 'No notes found.',
+  m72_salvar_padrao: 'Save as default',
+  m72_carregar_padrao: 'Load default',
+  m72_resumo: 'The file has {n} notes and {m} tables. Apply to the project?',
+  m72_aplicar: 'Apply',
+  m72_aplicado: 'Loaded: {n} notes and {m} tables. Ctrl+Z undoes it.',
+  m72_erro_leitura: 'The file could not be read.',
 };
 
 export const ES_MEP029_VISTAS: Record<keyof typeof PT_MEP029_VISTAS, string> = { ...EN_MEP029_VISTAS };

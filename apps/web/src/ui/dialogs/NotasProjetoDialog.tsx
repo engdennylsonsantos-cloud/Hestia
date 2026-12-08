@@ -5,6 +5,7 @@ import { useUi } from '../../editor/state.ts';
 import { Alternar, Aviso, Botao, CampoNumero, Dica, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { numeroMep } from '../orcamentoMep.ts';
 import { Dialog } from './Dialog.tsx';
+import { NotasArquivoBarra } from './NotasArquivoBarra.tsx';
 import {
   agruparNotas, dataDeHoje, desmarcarConferida, editarNota, FILTRO_NOTAS_VAZIO, linhasDeNotas, marcarConferida, resumoDasNotas, restaurarTodas, validarValorNota, voltarAoPadrao,
   type FiltroNotas, type LinhaNota,
@@ -102,6 +103,7 @@ export function NotasProjetoDialog(): ReactElement {
         <Alternar checked={filtro.soNaoConferidas} onChange={(v) => setFiltro({ ...filtro, soNaoConferidas: v })}>{t('m71_so_nao_conferidas')}</Alternar>
         <Dica>{t('m71_resumo', { n: resumo.total, a: resumo.alteradas, c: resumo.conferidas })}</Dica>
       </div>
+      <NotasArquivoBarra />
       {erro !== null ? <Aviso nivel="erro">{erro}</Aviso> : null}
       {pendente !== null ? (
         <Aviso nivel="aviso">

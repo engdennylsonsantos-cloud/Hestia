@@ -718,5 +718,29 @@
     "fr": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
     "it": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
     "pl": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked."
+  },
+  {
+    "pt": "Tabelas de cálculo",
+    "es": "Calculation tables",
+    "de": "Calculation tables",
+    "fr": "Calculation tables",
+    "it": "Calculation tables",
+    "pl": "Calculation tables"
+  },
+  {
+    "pt": "Tabelas do dimensionamento básico dos circuitos (corrente por seção, agrupamento, disjuntores, queda de tensão): veja e edite. Valores típicos de mercado, a conferir.",
+    "es": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "de": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "fr": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "it": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "pl": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked."
+  },
+  {
+    "pt": "Lista por quadro: um circuito por linha, com pontos por tipo, potência em VA, comprimento pelo traçado, posições livres e a sugestão de condutor e disjuntor (a conferir por responsável técnico), com tabela e CSV.",
+    "es": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "de": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "fr": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "it": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "pl": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV."
   }
 ]

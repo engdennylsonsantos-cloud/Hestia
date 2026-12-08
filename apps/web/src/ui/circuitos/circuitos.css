@@ -15,7 +15,7 @@
 .circ-quadro { display: flex; align-items: center; gap: 8px; }
 .circ-quadro .input { max-width: 160px; }
 .circ-vazio, .circ-dica { color: var(--fg-soft); font-size: 12px; margin: 0; }
-.circ-alerta { color: var(--warn, #b45309); font-size: 12px; margin: 0; }
+.circ-alerta { color: var(--warn); font-size: 12px; margin: 0; }
 .circ-erro { color: var(--danger, #b42318); font-size: 12px; margin: 0; }
 .circ-aviso { color: var(--fg-soft); font-size: 12px; margin: 0; }
 .circ-quant-wrap { overflow-x: auto; max-width: 100%; }
@@ -41,3 +41,18 @@
 .etq-mep-grupo { border: 0; padding: 0; margin: 0 0 8px; }
 .etq-mep-titulo { font-weight: 600; font-size: 12px; }
 .etq-mep-item { margin: 2px 0; font-size: 12px; }
+
+/* Dimensionamento básico no quadro de cargas (ficha M67): sugestão em cinza, escolha manual em negrito, situação fora do ok em amarelo. */
+.dim-sug { color: var(--fg-soft); }
+.dim-sufixo { font-size: 11px; opacity: 0.8; }
+.dim-manual { font-weight: 700; }
+.dim-amarela { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.dim-marca { color: var(--warn); font-weight: 700; }
+.dim-linha { cursor: pointer; }
+.dim-linha:hover, .dim-linha-sel { background: var(--accent-soft); }
+.dim-conta { margin: 4px 0 8px; padding-left: 20px; font-size: 12px; }
+.dim-escolha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
+.dim-escolha-campo { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--fg-soft); }
+.dim-alertas { width: 100%; margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--warn); }
+.dim-tabela { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.dim-minimas { display: flex; flex-wrap: wrap; gap: 8px 16px; }

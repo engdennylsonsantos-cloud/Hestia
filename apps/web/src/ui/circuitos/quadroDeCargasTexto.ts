@@ -1,10 +1,13 @@
-import type { LinhaQuadroDeCargas, QuadroDeCargas } from '@hestia/engine';
+import type { DimensionamentoDoCircuito, LinhaQuadroDeCargas, QuadroDeCargas } from '@hestia/engine';
+import type { Id } from '@hestia/model';
 import { numeroMep } from '../orcamentoMep.ts';
+import { AVISO_DIMENSIONAMENTO, CABECALHO_DIMENSIONAMENTO, camposCsvDoDimensionamento } from './dimensionamentoTexto.ts';
 
 /*
  * Parte pura do diálogo "Quadro de cargas" (ficha F9): texto e CSV da listagem por circuito. Mesmo padrão do CSV dos quantitativos
- * elétricos (separador `;`, decimal com vírgula, campo entre aspas quando preciso). Texto fixo em português. LISTAGEM do que foi
- * informado: nenhuma coluna de corrente, seção, disjuntor, queda de tensão ou demanda existe aqui.
+ * elétricos (separador `;`, decimal com vírgula, campo entre aspas quando preciso). Texto fixo em português. Além da listagem do que foi
+ * informado, o CSV traz as colunas do dimensionamento básico (corrente, condutor, disjuntor, queda e situação; ficha M67) como
+ * SUGESTÃO, e a primeira e a última linha são sempre o aviso de conferência por responsável técnico. Não há demanda.
  */
 
 export const CABECALHO_QUADRO_DE_CARGAS: readonly string[] = [
@@ -17,6 +20,7 @@ export const CABECALHO_QUADRO_DE_CARGAS: readonly string[] = [
   'Outros pontos',
   'Potência (VA)',
   'Comprimento (m)',
+  ...CABECALHO_DIMENSIONAMENTO,
   'Cor',
   'Alertas',
 ];
@@ -65,7 +69,7 @@ function campoCsv(valor: string): string {
 }
 
 /** Campos de uma linha do circuito, na ordem do cabeçalho. */
-function camposDaLinha(l: LinhaQuadroDeCargas): string[] {
+function camposDaLinha(l: LinhaQuadroDeCargas, d: DimensionamentoDoCircuito | undefined): string[] {
   return [
     l.nome,
     descricaoDoCircuito(l),
@@ -76,18 +80,20 @@ function camposDaLinha(l: LinhaQuadroDeCargas): string[] {
     String(l.pontos.outros),
     numeroMep(l.potenciaVA, 0),
     l.comprimentoM === null ? 'sem caminho' : numeroMep(l.comprimentoM, 3),
+    ...camposCsvDoDimensionamento(d),
     l.cor,
     textoAlertas(l),
   ];
 }
 
 /**
- * CSV da listagem: cabeçalho, uma linha por circuito e, ao fim, o rodapé (rótulo na primeira coluna e valor na segunda).
- * Decimal com vírgula e quebra `\n`, como o CSV dos quantitativos.
+ * CSV da listagem: o aviso de conferência, o cabeçalho, uma linha por circuito, o rodapé (rótulo na primeira coluna e valor na
+ * segunda) e o aviso de novo na última linha. Decimal com vírgula e quebra `\n`, como o CSV dos quantitativos. `dimensionamento`
+ * (`dimensionarProjeto`) preenche as colunas de condutor e disjuntor; sem ele ficam com traço.
  */
-export function csvQuadroDeCargas(q: QuadroDeCargas): string {
-  const corpo = q.linhas.map((l) => camposDaLinha(l).map(campoCsv).join(';'));
+export function csvQuadroDeCargas(q: QuadroDeCargas, dimensionamento: Readonly<Record<Id, DimensionamentoDoCircuito>> = {}): string {
+  const corpo = q.linhas.map((l) => camposDaLinha(l, dimensionamento[l.circuitoId]).map(campoCsv).join(';'));
   const pares: Array<[string, string]> = [['Quadro', q.nome], ...resumoDoQuadroDeCargas(q)];
   const rodape = pares.map(([rotulo, valor]) => [campoCsv(rotulo), campoCsv(valor)].join(';'));
-  return [CABECALHO_QUADRO_DE_CARGAS.map(campoCsv).join(';'), ...corpo, ...rodape].join('\n');
+  return [campoCsv(AVISO_DIMENSIONAMENTO), CABECALHO_QUADRO_DE_CARGAS.map(campoCsv).join(';'), ...corpo, ...rodape, campoCsv(AVISO_DIMENSIONAMENTO)].join('\n');
 }

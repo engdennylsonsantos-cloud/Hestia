@@ -7,5 +7,5 @@
 .notas-tab th { color: var(--fg-soft); font-weight: 600; white-space: nowrap; }
 .notas-valor { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .notas-padrao { color: var(--fg-soft); white-space: nowrap; }
-.notas-alterada { background: var(--accent-soft, var(--panel-2, transparent)); font-weight: 600; }
+.notas-alterada { background: var(--accent-soft); font-weight: 600; }
 .notas-nome { display: inline-flex; align-items: center; gap: 6px; }

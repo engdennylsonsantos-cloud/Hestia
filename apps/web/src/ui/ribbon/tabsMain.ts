@@ -140,7 +140,7 @@ export const TAB_GERENCIAR: RibbonTab = {
       stack(soonS(t('Informações do projeto', 'Project Information'), 'soon'), soonS(t('Parâmetros do projeto', 'Project Parameters'), 'soon'), act('units', 'small')),
       stack(soonS(t('Transferir padrões', 'Transfer Standards'), 'soon'), soonS(t('Limpar não usados', 'Purge Unused'), 'soon')),
       stack(act('lineWeights', 'small'), act('lineStyles', 'small'), act('penSets', 'small')),
-      act('notasProjeto', 'large'),
+      stack(act('notasProjeto', 'small'), act('tabelasDimensionamento', 'small')),
     ),
     panel('gerenciar-projeto', t('Gerenciar projeto', 'Manage Project'), act('manageCad', 'large', t('Gerenciar CAD', 'Manage CAD')), act('localizacao', 'large'), soon(t('Gerenciar links', 'Manage Links'), 'link'), soon(t('Gerenciar imagens', 'Manage Images'), 'sheet'), soon(t('Vista inicial', 'Starting View'), 'eye')),
     panel('fases', t('Fases', 'Phasing'), soon(t('Fases', 'Phases'), 'soon')),

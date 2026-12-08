@@ -63,6 +63,9 @@ export interface DimensionamentoDoCircuito {
 
 const finito = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
+/** Número para as mensagens (até `casas` decimais, vírgula decimal). */
+const fmt = (n: number, casas = 2): string => String(Math.round(n * 10 ** casas) / 10 ** casas).replace(/\./, ',');
+
 /** Fator da linha com o maior número de circuitos que não passa de `agrupados`; acima da última linha vale a última; sem linha aplicável, 1. */
 function fatorDeAgrupamento(t: TabelasDimensionamento, agrupados: number): number {
   let melhor: { circuitos: number; fator: number } | undefined;
@@ -159,13 +162,13 @@ export function verificarEscolha(e: EntradaDimensionamento, t: TabelasDimensiona
   const linha = secao === null ? undefined : t.correntePorSecao.find((l) => l.secaoMm2 === secao);
   const iz = linha === undefined ? null : linha.correnteA * sugestao.fatorAgrupamento * t.fatorTemperatura;
   if (secao === null) avisos.push(AVISO_EXCEDE);
-  else if (iz === null) avisos.push(`Seção ${secao} mm² fora da tabela de corrente: capacidade do condutor não conferida.`);
-  if (iz !== null && ib > iz + 1e-9) avisos.push(`Condutor não suporta a corrente: ${ib.toFixed(2)} A contra ${iz.toFixed(2)} A admissíveis.`);
-  if (disjuntor !== null && disjuntor < ib - 1e-9) avisos.push(`Disjuntor menor que a corrente de projeto: ${disjuntor} A contra ${ib.toFixed(2)} A.`);
-  if (disjuntor !== null && iz !== null && disjuntor > iz + 1e-9) avisos.push(`Disjuntor acima da capacidade do condutor: ${disjuntor} A contra ${iz.toFixed(2)} A.`);
-  if (secao !== null && secao < sugestao.secaoMinimaMm2) avisos.push(`Seção abaixo do mínimo do uso (${sugestao.secaoMinimaMm2} mm²).`);
+  else if (iz === null) avisos.push(`Seção ${secao} mm² fora da tabela de corrente: capacidade do condutor não conferida.`); // units-ok: seção do condutor (mm²), grandeza elétrica
+  if (iz !== null && ib > iz + 1e-9) avisos.push(`Condutor não suporta a corrente: ${fmt(ib)} A contra ${fmt(iz)} A admissíveis.`);
+  if (disjuntor !== null && disjuntor < ib - 1e-9) avisos.push(`Disjuntor menor que a corrente de projeto: ${disjuntor} A contra ${fmt(ib)} A.`);
+  if (disjuntor !== null && iz !== null && disjuntor > iz + 1e-9) avisos.push(`Disjuntor acima da capacidade do condutor: ${disjuntor} A contra ${fmt(iz)} A.`);
+  if (secao !== null && secao < sugestao.secaoMinimaMm2) avisos.push(`Seção abaixo do mínimo do uso (${sugestao.secaoMinimaMm2} mm²).`); // units-ok: seção do condutor (mm²), grandeza elétrica
   const queda = secao === null || e.comprimentoM === null ? null : quedaDe(t, e.comprimentoM, ib, secao, e.tensaoV);
-  if (queda !== null && queda > t.quedaMaximaPct + 1e-9) avisos.push(`Queda de tensão acima do limite: ${queda.toFixed(2)} % contra ${t.quedaMaximaPct} %.`);
+  if (queda !== null && queda > t.quedaMaximaPct + 1e-9) avisos.push(`Queda de tensão acima do limite: ${fmt(queda)} % contra ${t.quedaMaximaPct} %.`);
   if (e.comprimentoM === null) avisos.push(AVISO_SEM_COMPRIMENTO);
   return {
     situacao: secao === null ? 'excede_tabela' : e.comprimentoM === null ? 'sem_comprimento' : 'ok',

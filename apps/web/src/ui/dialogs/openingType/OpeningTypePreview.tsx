@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as THREE from 'three';
 import type { OpeningCheck } from '@hestia/engine';
-import type { OpeningLineConvention, OpeningType } from '@hestia/model';
+import type { OpeningLineConvention, OpeningType, Project } from '@hestia/model';
 import { useT, type Dict, type Lang } from '../../../editor/i18n.ts';
 import { Abas, Botao, CampoNumero, Dica } from '../../kit/index.ts';
 import { Preview3D } from './Preview3D.tsx';
@@ -19,6 +19,7 @@ const TABS: ReadonlyArray<readonly [PreviewTab, keyof Dict]> = [
 
 interface OpeningTypePreviewProps {
   d: OpeningType;
+  materials?: Project['materials'];
   tab: PreviewTab;
   onTab: (tab: PreviewTab) => void;
   flipHand: boolean;
@@ -63,6 +64,7 @@ function previewSvg(
  */
 export function OpeningTypePreview({
   d,
+  materials,
   tab,
   onTab,
   flipHand,
@@ -142,6 +144,7 @@ export function OpeningTypePreview({
             <Preview3D
               renderer={renderer}
               type={debounced}
+              materials={materials}
               style={tab === 'lines3d' ? 'lines' : 'shaded'}
               angle={angle}
               flipHand={flipHand}

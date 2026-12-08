@@ -10,6 +10,7 @@ import {
   openingLeafStyle,
   openingSidelights,
   openingTransom,
+  type Id,
   type Opening,
   type OpeningFrameStyle,
   type OpeningHandle,
@@ -139,6 +140,7 @@ export interface AddOptions {
   profile?: PartProfile;
   group?: string;
   glassKind?: OpeningGlassKind;
+  materialId?: Id;
 }
 
 export function addPart(c: Ctx, id: string, role: PartRole, material: PartMaterial, b: PartBox, opts: AddOptions = {}): void {

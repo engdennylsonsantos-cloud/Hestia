@@ -23,10 +23,10 @@ export const OPTION_KEYS = [
 ] as const satisfies readonly (keyof LeafOptions)[];
 
 /**
- * Campos que a composição autoral NÃO acompanha (estrutura ou perfil sem mapeamento 1:1): o diálogo deve travá-los com aviso.
- * `transom`/`sidelights` são células da composição; `frameStyle` troca a seção do perfil; `frameMaterialId` o material dos perfis.
+ * Campos que a composição autoral NÃO acompanha (estrutura ou estilo de perfil sem mapeamento 1:1): o diálogo deve travá-los com aviso.
+ * `transom`/`sidelights` são células da composição; `frameStyle` troca a seção do perfil.
  */
-export const CAMPOS_SEM_MAPEAMENTO = ['transom', 'sidelights', 'frameStyle', 'frameMaterialId'] as const satisfies readonly (keyof OpeningType)[];
+export const CAMPOS_SEM_MAPEAMENTO = ['transom', 'sidelights', 'frameStyle'] as const satisfies readonly (keyof OpeningType)[];
 
 type Presets = Readonly<Record<Id, ProfilePreset>>;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

@@ -148,7 +148,7 @@ export function withBridgedComposition(next: OpeningType, prev: OpeningType | un
 export const isAuthoredComposition = (t: OpeningType): boolean => !!t.composition && canonComposition(t.composition) !== canonComposition(compositionOfType(t));
 
 /**
- * Campos planos do tipo que a composição AUTORAL não acompanha (bandeira, laterais, estilo e material do batente): o diálogo
+ * Campos planos do tipo que a composição AUTORAL não acompanha (bandeira, laterais e estilo do batente): o diálogo
  * deve travá-los com aviso e remeter aos módulos. Vazio para tipo sem composição ou com composição só derivada dos campos.
  */
 export function camposTravadosPelaComposicao(t: OpeningType): Set<keyof OpeningType> {

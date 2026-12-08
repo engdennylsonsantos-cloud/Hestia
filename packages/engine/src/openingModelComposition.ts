@@ -85,8 +85,8 @@ export function buildCompositionModel(p: Project, o: Opening, g: OpeningGeometry
     const x = cell.content;
     if (x.kind === 'leaf') leaves += buildLeafCell(c, cell, x, leaves);
     else if (x.kind === 'glass') buildGlassCell(c, layout, cell, x);
-    else if (x.kind === 'panel') buildPanelCell(c, layout, cell, x.thickness);
-    else buildLouverCell(c, cell, x.blades);
+    else if (x.kind === 'panel') buildPanelCell(c, layout, cell, x.thickness, x.materialId);
+    else buildLouverCell(c, cell, x.blades, x.materialId);
   }
   buildCasing(c, { comp, layout });
   buildSillBoard(c);

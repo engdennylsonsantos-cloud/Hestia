@@ -143,7 +143,8 @@ export class Materiais3D {
             metalness: tex.metalness,
           }));
         }
-        const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? (m && m.id === 'mat_aluminio' ? 0.5 : 0) });
+        const metalPadrao = m && (m.category === 'metal' || m.id.startsWith('mat_aluminio') || m.id === 'mat_aco' || m.id === 'mat_inox') ? 0.5 : 0;
+        const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
         const textura = m?.aparencia?.textura;
         const mapas = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
         return mapas && textura ? aplicarTexturaTriplanar(mat, mapas, textura) : mat;

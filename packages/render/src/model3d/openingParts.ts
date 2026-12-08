@@ -10,7 +10,7 @@ import {
   type PartRole,
   type WallFrame,
 } from '@hestia/engine';
-import { openingTypeById, openingAngle3d, openingDetail3d, type Id, type Opening, type OpeningType, type Project } from '@hestia/model';
+import { materialEfetivoDoBatente, openingTypeById, openingAngle3d, openingDetail3d, openingProfilesOf, type Id, type Opening, type OpeningType, type Project } from '@hestia/model';
 import { materialDoVidro } from './glassAppearance.ts';
 
 /**
@@ -56,7 +56,8 @@ function mostraNoDetalhe(part: OpeningPart, detail: ReturnType<typeof openingDet
 
 /** Material do projeto para o papel lógico da peça: esquadria, folha, vidro, concreto ou metal. */
 function materialIdOf(part: OpeningPart, p: Project, frameId: Id, glassId: Id, leafId: Id): Id {
-  if (part.material === 'glass') return materialDoVidro(glassId, part.glassKind);
+  if (part.material === 'glass') return materialDoVidro(part.materialId ?? glassId, part.glassKind);
+  if (part.materialId) return part.materialId;
   if (part.material === 'leaf') return leafId;
   if (part.material === 'concrete') return p.materials['mat_concreto'] ? 'mat_concreto' : frameId;
   if (part.material === 'metal') {
@@ -94,6 +95,8 @@ export function pecasDoModelo(p: Project, t: OpeningType, model: OpeningModel, o
   const abertura = t.plan === 'louver' ? Math.min(70, openingAngle3d(t)) : openingAngle3d(t);
   const angle = open ? (abertura * Math.PI) / 180 : 0;
   const state = { angle, slide: open ? 1 : 0 };
+  const frameId = materialEfetivoDoBatente(t, openingProfilesOf(p));
+  const leafId = t.leafMaterialId ?? frameId;
   const out: OpeningPiece[] = [];
   for (const part of model.parts) {
     if (!mostraNoDetalhe(part, detail)) continue;
@@ -105,7 +108,7 @@ export function pecasDoModelo(p: Project, t: OpeningType, model: OpeningModel, o
       x: (b.t0 + b.t1) / 2,
       y: (b.s0 + b.s1) / 2,
       z: (b.z0 + b.z1) / 2,
-      materialId: materialIdOf(part, p, t.frameMaterialId, t.glassMaterialId, t.leafMaterialId ?? t.frameMaterialId),
+      materialId: materialIdOf(part, p, frameId, t.glassMaterialId, leafId),
       material: part.material,
       role: part.role,
       ...(part.profile ? { profile: part.profile } : {}),

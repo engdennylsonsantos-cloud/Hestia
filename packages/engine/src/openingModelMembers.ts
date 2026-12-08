@@ -1,4 +1,12 @@
-import type { ResolvedCell, ResolvedLayout, ResolvedMember } from '@hestia/model';
+import {
+  PROFILE_MATERIAL_IDS,
+  materialEfetivoDoBatente,
+  openingProfilesOf,
+  profileMaterialOf,
+  type ResolvedCell,
+  type ResolvedLayout,
+  type ResolvedMember,
+} from '@hestia/model';
 import { GAP, OVERLAP, addPart, box, type Ctx } from './openingModelContext.ts';
 import type { PartProfile } from './openingModelTypes.ts';
 
@@ -129,7 +137,12 @@ function addMember(c: Ctx, l: ResolvedLayout, m: ResolvedMember, id: string, rol
     const pa = pocketsOf(c, m, sideFlags(l, m, true, c.G));
     profile = vertical(m) ? sectionOf('ts', r.t0, r.t1, pb, pa, s0, s1) : sectionOf('sz', r.z0, r.z1, pb, pa, s0, s1);
   }
-  addPart(c, id, role, 'frame', b, profile ? { profile } : {});
+  const frameMat = profileMaterialOf(materialEfetivoDoBatente(c.t, openingProfilesOf(c.p)));
+  const materialId = m.profile.material !== frameMat ? PROFILE_MATERIAL_IDS[m.profile.material] : undefined;
+  addPart(c, id, role, 'frame', b, {
+    ...(profile ? { profile } : {}),
+    ...(materialId ? { materialId } : {}),
+  });
 }
 
 /**

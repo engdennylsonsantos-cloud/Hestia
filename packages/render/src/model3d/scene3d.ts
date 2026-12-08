@@ -790,7 +790,7 @@ export class ModelScene {
         m.visible = false;
         entrada.grupo.add(m);
       }
-      m.userData = { kind: g.categoria, ranges: faixasDosIds(g.ids), caixasPick: true };
+      m.userData = { kind: g.categoria, materialId: g.materialId, ranges: faixasDosIds(g.ids), caixasPick: true };
     });
     const lotes = [...entrada.lotes.filter((b) => !(b.ids.length && b.ids.every((r) => ids.has(r.id)))), ...prismas];
     // Arestas (padrão da vista): trocam só as das paredes alteradas; as de sólidos e esquadrias não mudam.

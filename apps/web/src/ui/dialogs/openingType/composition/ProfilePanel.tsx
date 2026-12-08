@@ -4,6 +4,7 @@ import {
   STOP_WIDTH_DEFAULT,
   compositionIssue,
   formatQuantity,
+  materialIdDoPerfil,
   openingCompositionOf,
   openingProfilesOf,
   resolveProfile,
@@ -112,10 +113,26 @@ export function ProfilePanel({ d, onChange }: PanelProps): ReactElement {
   const perfis = useOpeningProfiles();
   const c: OpeningComposition = openingCompositionOf(d);
   const grava = (next: OpeningComposition): void => onChange({ ...d, composition: next });
+  const gravaBatente = (r: ProfileRef | undefined): void => {
+    if (!r) return;
+    const matAnt = materialIdDoPerfil(c.frame.profile, perfis);
+    const matNovo = materialIdDoPerfil(r, perfis);
+    const trocarMat = matNovo && (matNovo !== matAnt || (d.frameMaterialId === 'mat_madeira' && matNovo !== 'mat_madeira'));
+    onChange({
+      ...d,
+      composition: comBatente(c, r),
+      ...(trocarMat
+        ? {
+            frameMaterialId: matNovo,
+            ...(d.leafMaterialId === d.frameMaterialId ? { leafMaterialId: matNovo } : {}),
+          }
+        : {}),
+    });
+  };
   const erro = compositionIssue(c, perfis);
   return (
     <>
-      <PerfilRows id="op-pf-batente" titulo={t('oc_frame')} papel="frame" valor={c.frame.profile} perfis={perfis} units={units} onChange={(r) => r && grava(comBatente(c, r))} />
+      <PerfilRows id="op-pf-batente" titulo={t('oc_frame')} papel="frame" valor={c.frame.profile} perfis={perfis} units={units} onChange={gravaBatente} />
       {divisores(c.layout).map((s, i) => (
         <PerfilRows
           key={s.id}

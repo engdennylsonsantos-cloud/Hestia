@@ -197,8 +197,19 @@ export function extractElementMeshes(
 
 type Typed = { typeId?: string; levelId?: string; kind: string; id: string; name?: string };
 
-/** Materiais das camadas do tipo do elemento (em ordem, sem repetir). */
+/** Materiais das camadas (ou da esquadria) do tipo do elemento (em ordem, sem repetir). */
 function materialIdsOf(p: Project, e: Typed): string[] {
+  if (e.kind === 'door' || e.kind === 'window') {
+    const ot = e.typeId ? p.openingTypes[e.typeId] : undefined;
+    if (!ot) return [];
+    const list = [
+      ot.frameMaterialId,
+      ot.leafMaterialId,
+      ot.glassMaterialId,
+      ot.threshold?.materialId,
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+    return [...new Set(list)];
+  }
   const tipos = [p.wallTypes, p.floorTypes, p.slabTypes, p.ceilingTypes, p.roofTypes, p.stairTypes, p.rampTypes] as unknown as Array<Record<string, { layers?: Array<{ materialId: string }> } | undefined>>;
   const t = e.typeId ? tipos.map((m) => m[e.typeId!]).find(Boolean) : undefined;
   return [...new Set((t?.layers ?? []).map((l) => l.materialId))];

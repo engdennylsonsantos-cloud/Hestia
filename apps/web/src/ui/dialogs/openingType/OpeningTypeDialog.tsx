@@ -258,6 +258,7 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
           </div>
           <OpeningTypePreview
             d={d}
+            materials={p.materials}
             tab={tab}
             onTab={setTab}
             flipHand={flipHand}

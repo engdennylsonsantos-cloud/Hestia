@@ -1,4 +1,4 @@
-import type { OpeningGlassKind } from '@hestia/model';
+import type { Id, OpeningGlassKind } from '@hestia/model';
 /**
  * Modelo único da esquadria (docs/aberturas/E-spec-modelo-unico.md). Planta, corte, elevação, 3D e prévia do diálogo
  * desenham as MESMAS peças; nenhuma vista recalcula posição de batente, folha, vidro ou maçaneta por conta própria.
@@ -96,6 +96,8 @@ export interface OpeningPart {
   dashed?: boolean;
   /** Tipo de vidro da peça de vidro (`role` 'glass'): simples = o do tipo; composição = o da célula. Ausente = incolor. */
   glassKind?: OpeningGlassKind;
+  /** Material explícito da peça (quando difere do papel lógico do tipo, ex.: divisor de outro perfil, alizar próprio, folha de vidro). */
+  materialId?: Id;
 }
 
 /** Como a folha se abre, para as linhas de abertura (V) e o arco de giro. */

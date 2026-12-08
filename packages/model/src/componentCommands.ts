@@ -3,6 +3,7 @@ import { componentIssue, componentesDaFamilia, componentesDoGrupo, familyIssue, 
 import type { Familia } from './familia/tipos.ts';
 import { conexoesIssue } from './sistemasMep.ts';
 import { limparCircuitosExcluidos } from './circuitosCommands.ts';
+import { limparMep029Excluidos } from './mep029Commands.ts';
 import { applyMepCommand, desconectarExcluidas, mepCommandLabel, type MepCommand } from './mepCommands.ts';
 import type { Component, ComponentGroup, Id, Project } from './types.ts';
 
@@ -56,6 +57,7 @@ function groupIssue(p: Project, g: ComponentGroup): string | null {
 export function removerMembrosExcluidos(p: Project, excluidos: ReadonlySet<Id>): void {
   desconectarExcluidas(p, excluidos);
   limparCircuitosExcluidos(p, excluidos);
+  limparMep029Excluidos(p, excluidos);
   const grupos = p.componentGroups;
   if (!grupos) return;
   for (const [id, grupo] of Object.entries(grupos)) {

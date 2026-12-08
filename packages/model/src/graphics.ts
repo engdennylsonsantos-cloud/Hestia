@@ -1,6 +1,7 @@
 import { disciplineOfElement } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
+import type { FiltroSistemasVista } from './mep029Tipos.ts';
 import type { DetailLevel, Element, Id, Project } from './types.ts';
 
 /**
@@ -179,6 +180,8 @@ export interface View3DSettings {
   showLevels?: boolean;
   /** Elementos e categorias ocultos permanentemente nesta vista 3D (Hide in View). */
   hidden?: ViewHidden;
+  /** Filtro de sistemas desta vista 3D (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
 }
 
 /** Tabela do template padrão do Revit (mm de papel, 1:50 | 1:100 | 1:200). Fonte: docs/visualizacao/C-relatorio-pesquisa.md (c) [SECUNDÁRIO]. */

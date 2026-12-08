@@ -17,13 +17,13 @@ function projeto028(): Record<string, unknown> {
 
 describe('esquema: integração MEP com a 0.2.8', () => {
   it('a versão atual é 35 (a main parou em 33; o MEP traz 34 e 35)', () => {
-    expect(SCHEMA_VERSION).toBe(36);
+    expect(SCHEMA_VERSION).toBe(37);
   });
 
   it('projeto da 0.2.8 (versão 33) abre como 35 e preserva os estilos de linha', () => {
     const raw = projeto028();
     const p = migrateProject(raw);
-    expect(p.schemaVersion).toBe(36);
+    expect(p.schemaVersion).toBe(37);
     expect(p.lineStyles).toEqual(LINE_STYLES_DEFAULT);
   });
 
@@ -52,13 +52,13 @@ describe('esquema: integração MEP com a 0.2.8', () => {
     for (let v = 1; v <= 34; v += 1) {
       const raw = JSON.parse(JSON.stringify(createEmptyProject())) as Record<string, unknown>;
       raw.schemaVersion = v;
-      expect(migrateProject(raw).schemaVersion, `versão ${v}`).toBe(36);
+      expect(migrateProject(raw).schemaVersion, `versão ${v}`).toBe(37);
     }
   });
 
-  it('arquivo de versão futura (37) é recusado', () => {
+  it('arquivo de versão futura (38) é recusado', () => {
     const raw = JSON.parse(JSON.stringify(createEmptyProject())) as Record<string, unknown>;
-    raw.schemaVersion = 37;
-    expect(() => migrateProject(raw)).toThrow(/37/);
+    raw.schemaVersion = 38;
+    expect(() => migrateProject(raw)).toThrow(/38/);
   });
 });

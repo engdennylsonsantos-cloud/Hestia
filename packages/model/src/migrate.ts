@@ -351,6 +351,11 @@ const migrations: Record<number, Migration> = {
     }
     return changed ? { ...raw, openingTypes } : { ...raw };
   },
+  // v36 → v37: campos novos da 0.2.9 (ficha M00): edições de tipo de tubulação, notas de projeto, comandos de iluminação, sugestões
+  // ignoradas, dimensionamento elétrico, rotas de fuga, `Component.caixaId` e filtro de sistemas por vista. Identidade: tudo é
+  // opcional e aditivo, e ausente vale o comportamento anterior. O bump existe porque um programa antigo ignoraria esses campos
+  // e os apagaria ao salvar; agora ele recusa o arquivo.
+  36: (raw) => ({ ...raw }),
 };
 
 import { normalizeProjectMeshes } from './meshArrays.ts';

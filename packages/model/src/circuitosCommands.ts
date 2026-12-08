@@ -13,6 +13,7 @@ import {
   type PontoCircuito,
 } from './circuitosEletricos.ts';
 import { ehQuadro } from './circuitosEletricosConsulta.ts';
+import { limparEscolhaDoCircuito } from './mep029Commands.ts';
 import type { Id, Project } from './types.ts';
 
 /*
@@ -49,6 +50,7 @@ export function applyCircuitoCommand(p: Project, c: CircuitoCommand): void {
       break;
     case 'removeCircuitoEletrico':
       p.circuitosEletricos = apagarCircuito(cs, c.id);
+      limparEscolhaDoCircuito(p, c.id);
       break;
     case 'assignPontoCircuito': {
       const comp = p.elements[c.ponto.componenteId];

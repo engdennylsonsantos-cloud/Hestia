@@ -1,6 +1,6 @@
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
 import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
-import type { GraphicsCategory, Id, Project } from '@hestia/model';
+import { chaveMaterialDaCamada, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { cunhasDoNivel3d } from './cunhaSolid.ts';
 import { chaveFuroContorno, emitirCamadaFurada } from './wallContornoSolid.ts';
 import { buildPaintedFloorSolids, buildPaintedSlabSolids } from './facePaintPlanar.ts';
@@ -374,19 +374,29 @@ function estimatedCacheEntryBytes(key: string, batch: SolidBatch): number {
   return estimatedBatchBytes(batch) + 128 + key.length * 2;
 }
 
+export function wallLayerRenderMaterialId(p: Project | undefined, rw: ResolvedWall, l: ResolvedWall['layers'][number]): Id {
+  if (!p || l.layerIndex < 0) return l.materialId;
+  const w = p.elements[rw.wallId];
+  if (!w || w.kind !== 'wall') return l.materialId;
+  const layer = p.wallTypes[w.typeId]?.layers[l.layerIndex];
+  return chaveMaterialDaCamada(l.materialId, layer?.textura);
+}
+
 /**
  * Chave de conteúdo de uma camada: o que a extrusão lê (id da parede, material, cota da base e faixas). Parede que não
  * mudou (sem anexo de telhado, sem edição) dá a mesma chave e reaproveita o sólido, em vez de refazer as uniões.
  */
 function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], faixas: LayerBand[], jl?: JunctionLevel, p?: Project): string {
+  const matId = wallLayerRenderMaterialId(p, rw, l);
   const tj = tiltJoinOf(rw, l, jl);
   const tilt = (rw.tilt ? `|tilt=${rw.tilt}|${rw.sag ?? 0}` : '') + (tj ? `|tj=${tj.all.H}:${JSON.stringify(tj.layer)}:${tiltLevelsSignature(tj, !!rw.sag)}${tj.all.nodes ? `:n=${JSON.stringify(tj.all.nodes)}` : ''}${tj.all.vizinhas?.length ? `:v=${tj.all.vizinhas.map((nj) => nj.layers.map((nl) => `${nl.raw.length}/${tiltLevelsSignature({ all: nj, layer: nl }, true)}`).join(',')).join(';')}` : ''}` : '') + (rw.tiltCuts ? `|tc=${JSON.stringify(rw.tiltCuts)}` : '');
-  return `${rw.wallId}|${l.materialId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
+  return `${rw.wallId}|${matId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
 }
 
 /** Sólido da camada (do cache, ou extrudado agora e guardado). Quem chama copia os dados; o cache não é alterado. */
 export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][number], jl?: JunctionLevel, p?: Project): SolidBatch {
   const faixas = faixas3dDaCamada(jl, rw, l);
+  const matId = wallLayerRenderMaterialId(p, rw, l);
   const key = wallLayerKey(rw, l, faixas, jl, p);
   const hit = wallLayerCache.get(key);
   if (hit) {
@@ -396,7 +406,7 @@ export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][numbe
     return hit;
   }
   wallLayerStats.misses++;
-  const local: SolidBatch = { materialId: l.materialId, category: 'wall', positions: [], normals: [], indices: [], ids: [] };
+  const local: SolidBatch = { materialId: matId, category: 'wall', positions: [], normals: [], indices: [], ids: [] };
   const fused = fuseBands(faixas);
   const tj = tiltJoinOf(rw, l, jl);
   const tilted = (!!rw.tilt || !!tj) && !fused.some((x) => x.slope);
@@ -463,7 +473,7 @@ export function buildLevelSolids(r: ResolvedLevel, jl?: JunctionLevel, p?: Proje
   if (p && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
   const byMat = new Map<Id, SolidBatch>();
   for (const rw of Object.values(r.walls)) {
-    for (const l of rw.layers) appendSolid(batchOf(byMat, l.materialId, 'wall'), wallLayerSolid(rw, l, jl, p));
+    for (const l of rw.layers) appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p));
   }
   appendCunhas(byMat, r, jl);
   return { batches: [...byMat.values()] };

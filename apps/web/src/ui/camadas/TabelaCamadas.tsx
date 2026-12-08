@@ -190,6 +190,8 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
                       layer={l}
                       onChange={(next) => aplicar(trocarCamada(layers, i, next), false)}
                       termino={cols.termino}
+                      textura={tipo === 'wall'}
+                      materialEscala={m?.aparencia?.textura?.escalaMetros}
                       onPreset={cols.termino ? (pid) => aplicar(aplicarPredefinicao(pid, layers), false) : undefined}
                     />
                   </div>

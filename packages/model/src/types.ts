@@ -128,6 +128,8 @@ export interface Layer {
    * como antes. Só pisos e lajes.
    */
   limiteExterno?: LayerLimiteExterno;
+  /** Ajuste opcional da textura PBR na camada (escala em m e rotação em graus, ex. 0/45/90). Sem migração de esquema. */
+  textura?: { escalaMetros?: number; rotacao?: number };
 }
 
 /**

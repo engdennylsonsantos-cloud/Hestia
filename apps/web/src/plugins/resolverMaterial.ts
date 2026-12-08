@@ -1,6 +1,8 @@
 import {
   aplicarSobreposicao,
+  aplicarTexturaDoMaterial,
   chaveDeConteudo,
+  decodificarChaveMaterialDaCamada,
   deMaterialDeBloco,
   deMaterialDeComponente,
   deMaterialDoProjeto,
@@ -211,7 +213,12 @@ function camposDeTextura(m: MaterialUnico, ctx: ContextoMaterial): Pick<SceneMat
 /** Passo 1 — material base de cada alvo (projeto, componente ou bloco), como o 3D lê hoje. `null` = chamador usa o principal. */
 function materialBase(ctx: ContextoMaterial, alvo: AlvoMaterial): Resolucao | null {
   if (alvo.tipo === 'projeto') {
-    const m = ctx.materiais[alvo.materialId];
+    let m = ctx.materiais[alvo.materialId];
+    if (!m) {
+      const dec = decodificarChaveMaterialDaCamada(alvo.materialId);
+      const base = dec.baseId !== alvo.materialId ? ctx.materiais[dec.baseId] : undefined;
+      if (base) m = aplicarTexturaDoMaterial(base, dec);
+    }
     if (!m) return null;
     return { material: deMaterialDoProjeto(m), idBase: alvo.materialId, sufixo: '', semUv: false, duplaFace: false };
   }

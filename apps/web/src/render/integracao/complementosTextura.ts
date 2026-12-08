@@ -57,10 +57,12 @@ function declaracoesBasicas(projeto: Project): Map<string, DeclaracaoBasica> {
   return out;
 }
 
-/** Id do material sem os sufixos de variante (`#smoke`, `#nu`, `~hash`). */
+/** Id do material sem os sufixos de variante (`#smoke`, `#nu`, `~hash`, `@tx:...`). */
 function idBase(id: string): string {
-  const i = id.search(/[#~]/);
-  return i > 0 ? id.slice(0, i) : id;
+  const tx = id.indexOf('@tx:');
+  const s = tx > 0 ? id.slice(0, tx) : id;
+  const i = s.search(/[#~]/);
+  return i > 0 ? s.slice(0, i) : s;
 }
 
 /**

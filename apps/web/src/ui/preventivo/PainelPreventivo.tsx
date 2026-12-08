@@ -7,7 +7,9 @@ import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Aviso, Botao, Dica, Janela, Rodape, Vazio } from '../kit/index.ts';
 import { COBERTURAS_PREVENTIVO } from './coberturasPreventivo.ts';
-import { definirPreviasPreventivo, fecharPainelPreventivo, usePreventivoUi, type EscopoPreventivo } from './preventivoStore.ts';
+import { definirPreviasPreventivo, definirRotasPreventivo, fecharPainelPreventivo, usePreventivoUi, type EscopoPreventivo } from './preventivoStore.ts';
+import { aplicarSugestaoDePlacas, cancelarSugestaoDePlacas } from './preventivoAcoes.ts';
+import { previasDasRotas } from './rotasNaPlanta.ts';
 import { textoDoAvisoPreventivo } from './preventivoTextos.ts';
 import { VERIFICADORES_PREVENTIVO } from './verificadoresPreventivo.ts';
 import './preventivo.css';
@@ -40,7 +42,59 @@ function useCoberturaPreventivo(): void {
   }, [cobertura, levelId, versao]);
 }
 
+/** Desenho das rotas de fuga do nível ativo (M98): recalcula depois de mudar a cena, sem botão de ligar. */
+function useRotasDeFuga(): void {
+  const levelId = useUi((s) => s.levelId);
+  const versao = useProjectVersion();
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const temRotas = Object.values(editor.project.rotasFuga ?? {}).some((r) => r.nivelId === levelId);
+      if (!temRotas && usePreventivoUi.getState().rotas.length === 0) return;
+      definirRotasPreventivo(temRotas ? previasDasRotas(editor.project, levelId) : [], levelId);
+    }, ATRASO_COBERTURA_MS);
+    return () => clearTimeout(id);
+  }, [levelId, versao]);
+}
+
 const comoAviso = (a: AvisoPreventivo, texto: string): ValidationIssue => ({ severity: 'warning', code: `preventivo-${a.codigo}`, message: texto, elementId: a.elementId });
+
+/** "Ir para" de um aviso: o elemento, quando há, senão o início da rota de fuga (a rota não é elemento do modelo). */
+function irParaAviso(a: AvisoPreventivo, texto: string): void {
+  fecharPainelPreventivo();
+  if (a.elementId !== undefined) { goToIssue(comoAviso(a, texto)); return; }
+  const r = a.rotaId !== undefined ? editor.project.rotasFuga?.[a.rotaId] : undefined;
+  const v = editor.viewport();
+  if (!r || !v) return;
+  if (r.nivelId !== useUi.getState().levelId) editor.selectLevel(r.nivelId);
+  const xs = r.pontos.map((q) => q[0] / 1000);
+  const ys = r.pontos.map((q) => q[1] / 1000);
+  editor.setViewport({ ...v, cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2 });
+}
+
+/** Barra da sugestão de placas: a prévia em cinza fica na planta até o usuário aplicar (Enter) ou cancelar (Esc). */
+function BarraSugestao(): ReactElement | null {
+  const { t } = useT();
+  const sug = usePreventivoUi((s) => s.sugestao);
+  useEffect(() => {
+    if (!sug) return undefined;
+    const tecla = (e: KeyboardEvent): void => {
+      const alvo = e.target as HTMLElement | null;
+      if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)) return;
+      if (e.key === 'Enter') { e.preventDefault(); aplicarSugestaoDePlacas(); }
+      else if (e.key === 'Escape') { e.preventDefault(); cancelarSugestaoDePlacas(); }
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [sug]);
+  if (!sug) return null;
+  return (
+    <div className="prv-barra" role="status">
+      <span>{sug.placas.length === 0 ? t('m98_sugestao_vazia') : t('m98_sugestao', { n: sug.placas.length })}</span>
+      <Botao variante="primary" disabled={sug.placas.length === 0} onClick={aplicarSugestaoDePlacas}>{t('m98_aplicar')}</Botao>
+      <Botao onClick={cancelarSugestaoDePlacas}>{t('m98_cancelar')}</Botao>
+    </div>
+  );
+}
 
 function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
   const { t, lang } = useT();
@@ -53,7 +107,6 @@ function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
   // `versao` entra de propósito: o projeto muda por mutação interna do store.
   }, [escopo, levelId, t, lang, versao]);
   const nivel = editor.project.levels.find((l) => l.id === levelId)?.name ?? levelId;
-  const irPara = (a: AvisoPreventivo, texto: string): void => { fecharPainelPreventivo(); goToIssue(comoAviso(a, texto)); };
   return (
     <Janela id={`preventivo-${escopo}`} titulo={t(`m94_titulo_${escopo}`)} sub={nivel} tamanho="P" onFechar={fecharPainelPreventivo} rodape={<Rodape onFechar={fecharPainelPreventivo} />}>
       <Dica>{t('m94_aviso_responsavel')}</Dica>
@@ -65,7 +118,7 @@ function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
             {itens.map(({ a, texto }, i) => (
               <li key={`${a.codigo}-${a.elementId ?? ''}-${i}`} className="prv-item" data-codigo={a.codigo}>
                 <span className="prv-msg">{texto}</span>
-                {a.elementId !== undefined ? <Botao variante="small" onClick={() => irPara(a, texto)} aria-label={t('m94_ir_aria', { msg: texto })}>{t('m94_ir')}</Botao> : null}
+                {a.elementId !== undefined || a.rotaId !== undefined ? <Botao variante="small" onClick={() => irParaAviso(a, texto)} aria-label={t('m94_ir_aria', { msg: texto })}>{t('m94_ir')}</Botao> : null}
               </li>
             ))}
           </ul>
@@ -77,6 +130,7 @@ function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
 
 export function PainelPreventivo(): ReactElement | null {
   useCoberturaPreventivo();
+  useRotasDeFuga();
   const escopo = usePreventivoUi((s) => s.painel);
-  return escopo === null ? null : <Conferencia escopo={escopo} />;
+  return <>{escopo === null ? null : <Conferencia escopo={escopo} />}<BarraSugestao /></>;
 }

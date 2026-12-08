@@ -1,7 +1,7 @@
 import { pointInPolygon, boxOf, type Polygon, type Vec2 } from '@hestia/geom';
-import { isOpening, type Id, type Project } from '@hestia/model';
-import { openingGeometry, levelFrames } from '../resolve.ts';
+import type { Id, Project } from '@hestia/model';
 import { resolveRooms } from '../rooms.ts';
+import { portasDoNivel } from './portas.ts';
 
 /*
  * CAMINHAMENTO do preventivo (fichas M94 e M98): distância A PÉ, em mm, de cada célula de uma grade do nível até o ponto de
@@ -111,20 +111,6 @@ function ambientesDoNivel(p: Project, nivelId: Id): AmbienteGrade[] {
   return out;
 }
 
-/** Retângulos (centro, u, n, meia-largura, meia-espessura; metros) dos vãos de porta do nível. */
-function vaosDePorta(p: Project, nivelId: Id): { c: Vec2; u: Vec2; n: Vec2; hw: number; ht: number }[] {
-  const frames = new Map(levelFrames(p, nivelId).map((f) => [f.wall.id, f] as const));
-  const out: { c: Vec2; u: Vec2; n: Vec2; hw: number; ht: number }[] = [];
-  for (const o of Object.values(p.elements)) {
-    if (!isOpening(o) || o.kind !== 'door') continue;
-    const f = frames.get(o.hostId);
-    if (!f) continue;
-    const g = openingGeometry(p, o, f);
-    out.push({ c: g.center, u: g.u, n: g.n, hw: g.roughWidth / 2, ht: g.thickness / 2 });
-  }
-  return out;
-}
-
 /** Grade vazia (sem ambiente): `dist` todo `Infinity`. */
 function gradeVazia(nivelId: Id, passoMm: number): Grade {
   return {
@@ -136,10 +122,10 @@ function gradeVazia(nivelId: Id, passoMm: number): Grade {
 export function distanciasAPartirDe(p: Project, nivelId: Id, pontos: readonly (readonly [number, number])[], opcoes: OpcoesCaminhamento = {}): Grade {
   const pedido = opcoes.passoMm !== undefined && opcoes.passoMm > 0 ? opcoes.passoMm : PASSO_PADRAO_MM;
   let ambientes: AmbienteGrade[] = [];
-  let portas: ReturnType<typeof vaosDePorta> = [];
+  let portas: ReturnType<typeof portasDoNivel> = [];
   try {
     ambientes = ambientesDoNivel(p, nivelId);
-    portas = vaosDePorta(p, nivelId);
+    portas = portasDoNivel(p, nivelId);
   } catch {
     return gradeVazia(nivelId, pedido);
   }
@@ -181,18 +167,20 @@ export function distanciasAPartirDe(p: Project, nivelId: Id, pontos: readonly (r
   });
   // Portas: células cujo centro cai no vão (largura útil × espessura da parede, com meio passo a mais para sempre pegar uma célula).
   for (const v of portas) {
-    const raio = v.hw + h + Math.max(v.ht, h / 2);
-    const ix0 = Math.max(0, Math.floor((v.c.x - raio - minX) / h));
-    const ix1 = Math.min(nx - 1, Math.ceil((v.c.x + raio - minX) / h));
-    const iy0 = Math.max(0, Math.floor((v.c.y - raio - minY) / h));
-    const iy1 = Math.min(ny - 1, Math.ceil((v.c.y + raio - minY) / h));
+    const hw = v.vao / 2;
+    const ht = v.espessura / 2;
+    const raio = hw + h + Math.max(ht, h / 2);
+    const ix0 = Math.max(0, Math.floor((v.centro.x - raio - minX) / h));
+    const ix1 = Math.min(nx - 1, Math.ceil((v.centro.x + raio - minX) / h));
+    const iy0 = Math.max(0, Math.floor((v.centro.y - raio - minY) / h));
+    const iy1 = Math.min(ny - 1, Math.ceil((v.centro.y + raio - minY) / h));
     for (let iy = iy0; iy <= iy1; iy++) {
       for (let ix = ix0; ix <= ix1; ix++) {
-        const dx = minX + (ix + 0.5) * h - v.c.x;
-        const dy = minY + (iy + 0.5) * h - v.c.y;
+        const dx = minX + (ix + 0.5) * h - v.centro.x;
+        const dy = minY + (iy + 0.5) * h - v.centro.y;
         const along = dx * v.u.x + dy * v.u.y;
         const across = dx * v.n.x + dy * v.n.y;
-        if (Math.abs(along) <= v.hw && Math.abs(across) <= Math.max(v.ht, h / 2) + h / 2) {
+        if (Math.abs(along) <= hw && Math.abs(across) <= Math.max(ht, h / 2) + h / 2) {
           const i = iy * nx + ix;
           andavel[i] = 1;
           porta[i] = 1; // a célula de porta liga qualquer vizinha andável; `sala` guarda o ambiente, se havia

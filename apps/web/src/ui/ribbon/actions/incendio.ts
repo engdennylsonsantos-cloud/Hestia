@@ -1,4 +1,4 @@
-import { conferirPreventivo, iniciarExtintor, iniciarPlaca, mostrarCobertura, type TipoExtintor, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { conferirPreventivo, iniciarExtintor, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -48,8 +48,21 @@ export const incendioActions = {
     hint: t('Lista o que está fora do alcance e extintor com alça alta, base baixa ou sem placa. Só confere; não corrige nem sugere onde colocar.', 'Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.'),
     run: () => { conferirPreventivo('extintores'); },
   },
+  // M98: rota de fuga (o botão da ferramenta fica na faixa; aqui só a sugestão de placas e a conferência)
+  incSugerirPlacas: {
+    label: t('Sugerir placas', 'Suggest signs'),
+    icon: 'eye',
+    hint: t('Mostra em cinza as placas de saída e as setas ao longo da rota de fuga. Enter aplica numa só operação; Esc cancela. Só placas de sinalização: nunca luminária, tomada nem bloco de emergência.', 'Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.'),
+    run: () => { sugerirPlacasDaRota(); },
+  },
+  incConferirRotas: {
+    label: t('Conferir rotas', 'Check routes'),
+    icon: 'check',
+    hint: t('Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.', 'Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.'),
+    run: () => { conferirPreventivo('rotaFuga'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
-  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores',
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas',
   ActionDef
 >;

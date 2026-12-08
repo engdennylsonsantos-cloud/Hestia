@@ -1,4 +1,4 @@
-import { act, panel, split, t, type RibbonPanel } from '../model.ts';
+import { act, panel, split, t, tool, type RibbonPanel } from '../model.ts';
 
 /**
  * Painel Incêndio da aba Sistemas (ficha M01 abriu o arquivo; M61 o coloca na aba; M94 a M98 acrescentam os botões ao FIM da
@@ -19,5 +19,9 @@ export function painelIncendio(): RibbonPanel {
     ]),
     act('incMostrarCobertura', 'large'),
     act('incConferirExtintores', 'large'),
+    // M98: o usuário desenha a rota e o programa mede; a sugestão automática vale só para placas de sinalização
+    tool('rotaFuga', 'large', { label: t('Rota de fuga', 'Escape route'), icon: 'mepEquipamento' }),
+    act('incSugerirPlacas', 'large'),
+    act('incConferirRotas', 'large'),
   );
 }

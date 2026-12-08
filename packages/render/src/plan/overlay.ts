@@ -140,6 +140,8 @@ export function toneColor(tone: PreviewTone | undefined, theme: PlanTheme): stri
       return '#dc2626';
     case 'covered':
       return '#16a34a';
+    case 'suggested':
+      return '#6b7280';
     case 'boundary':
       return theme.stairBoundary;
     case 'riser':

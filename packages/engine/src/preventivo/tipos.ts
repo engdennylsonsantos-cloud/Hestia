@@ -14,4 +14,6 @@ export interface AvisoPreventivo {
   limite?: number;
   /** Ambientes envolvidos (ex.: os sem cobertura), pelo id do ambiente. */
   ambientes?: Id[];
+  /** Rota de fuga a que o aviso se refere (M98); a rota não é elemento do modelo, por isso o "Ir para" usa este id. */
+  rotaId?: Id;
 }

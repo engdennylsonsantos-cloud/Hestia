@@ -38,6 +38,8 @@ export type ActionId =
   // 0.2.9, M94: extintores e placas (painel Incêndio)
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
+  // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
+  | 'incSugerirPlacas' | 'incConferirRotas'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

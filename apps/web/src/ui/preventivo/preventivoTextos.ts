@@ -27,6 +27,18 @@ export function textoDoAvisoPreventivo(a: AvisoPreventivo, t: Tradutor, lang: La
       return t('m94_base', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
     case 'extintor_sem_placa':
       return t('m94_sem_placa', { mm: numero(a.limite, lang) });
+    case 'rota_acima_da_distancia':
+      return t('m98_rota_longa', { metros: numero((a.valor ?? 0) / 1000, lang), limite: numero((a.limite ?? 0) / 1000, lang) });
+    case 'saida_estreita':
+      return t('m98_saida_estreita', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'rota_estreita':
+      return t('m98_rota_estreita', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
+    case 'rota_atravessa_parede':
+      return a.valor !== undefined ? t('m98_atravessa_parede_alt', { metros: numero(a.valor / 1000, lang) }) : t('m98_atravessa_parede');
+    case 'rota_sem_saida':
+      return t('m98_sem_saida');
+    case 'saida_sem_placa':
+      return t('m98_saida_sem_placa', { mm: numero(a.limite, lang) });
     default:
       return a.codigo;
   }

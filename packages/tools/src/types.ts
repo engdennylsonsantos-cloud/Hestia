@@ -30,7 +30,7 @@ export interface Inference {
 }
 
 /** Tom da prévia: os da escada, o de erro (abertura sem espaço, em vermelho) e os da cobertura do preventivo (M94: verde alcançado, vermelho não alcançado). */
-export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered';
+export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested';
 
 /** O que a ferramenta mostra antes do clique (docs/03 §5: pré-visualização sempre). */
 export type PreviewItem =

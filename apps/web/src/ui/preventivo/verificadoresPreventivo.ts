@@ -1,4 +1,4 @@
-import { verificarExtintores, type AvisoPreventivo } from '@hestia/engine';
+import { verificarExtintores, verificarRotasDeFuga, type AvisoPreventivo } from '@hestia/engine';
 import type { Id, Project } from '@hestia/model';
 import type { EscopoPreventivo } from './preventivoStore.ts';
 
@@ -11,5 +11,5 @@ export const VERIFICADORES_PREVENTIVO: Record<EscopoPreventivo, (p: Project, niv
   hidrantes: () => [],
   sprinklers: () => [],
   alarme: () => [],
-  rotaFuga: () => [],
+  rotaFuga: verificarRotasDeFuga,
 };

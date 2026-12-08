@@ -3,7 +3,7 @@ import { ACTIONS } from './actions/index.ts';
 import type { RibbonItem } from './model.ts';
 import { painelIncendio } from './sistemas/incendio.ts';
 
-/* Fichas M94 a M98: o painel Incêndio só tem botões que colocam, mostram e conferem; nenhum sugere posição. */
+/* Fichas M94 a M98: o painel Incêndio só tem botões que colocam, mostram e conferem; só as placas de sinalização têm sugestão. */
 
 const ids = (items: readonly RibbonItem[]): string[] =>
   items.flatMap((i) => (i.kind === 'action' ? [i.action] : i.kind === 'split' ? ids([i.main, ...i.menu]) : i.kind === 'stack' ? ids(i.items) : []));
@@ -18,8 +18,17 @@ describe('painel Incêndio', () => {
     expect(todos).toContain('incConferirExtintores');
   });
 
+  it('M98: Rota de fuga (ferramenta), Sugerir placas e Conferir rotas', () => {
+    const itens = painelIncendio().items;
+    const ferramentas = itens.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []));
+    expect(ferramentas).toContain('rotaFuga');
+    expect(todos).toContain('incSugerirPlacas');
+    expect(todos).toContain('incConferirRotas');
+  });
+
   it('todo botão tem ação registrada e nenhum sugere ou gera posições', () => {
-    for (const id of todos) {
+    // A única sugestão automática é a de placas de sinalização (M98); não são pontos elétricos.
+    for (const id of todos.filter((x) => x !== 'incSugerirPlacas')) {
       const def = ACTIONS[id as keyof typeof ACTIONS];
       expect(def, id).toBeDefined();
       expect(JSON.stringify(def.label).toLowerCase(), id).not.toMatch(/sugerir|sugest|suggest|auto|gerar|generate/);

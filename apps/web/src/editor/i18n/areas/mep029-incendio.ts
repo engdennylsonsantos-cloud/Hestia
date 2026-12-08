@@ -17,6 +17,20 @@ export const PT_MEP029_INCENDIO = {
   m94_sem_placa: 'Extintor sem placa de sinalização a menos de {mm} mm.',
   m94_cobertura_ligada: 'Cobertura dos extintores ligada: verde alcança, vermelho não alcança (a pé, sem atravessar parede).',
   m94_cobertura_desligada: 'Cobertura desligada.',
+  m98_rota_longa: 'Rota de {metros} m, acima da distância máxima de {limite} m até a saída.',
+  m98_saida_estreita: 'Saída com {mm} mm, mínimo {limite} mm.',
+  m98_rota_estreita: 'Rota com largura livre de {mm} mm entre paredes, mínimo {limite} mm (móveis não entram na medida).',
+  m98_atravessa_parede: 'A rota desenhada atravessa parede fora de porta.',
+  m98_atravessa_parede_alt: 'A rota desenhada atravessa parede fora de porta; andando pelas portas o caminho é de {metros} m.',
+  m98_sem_saida: 'Rota sem porta de saída marcada: termine o desenho clicando na porta.',
+  m98_saida_sem_placa: 'Porta de saída sem placa de saída a menos de {mm} mm.',
+  m98_sugestao: '{n} placa(s) sugerida(s), em cinza na planta. Enter aplica, Esc cancela.',
+  m98_sugestao_vazia: 'Nenhuma placa a sugerir para esta rota.',
+  m98_aplicar: 'Aplicar (Enter)',
+  m98_cancelar: 'Cancelar (Esc)',
+  m98_sem_rota: 'Desenhe uma rota de fuga neste pavimento antes de sugerir placas.',
+  m98_sugestao_status: 'Sugestão de placas na planta: Enter aplica, Esc cancela.',
+  m98_sugestao_aplicada: 'Placas colocadas.',
 };
 
 export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -37,6 +51,20 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m94_sem_placa: 'Extinguisher without a sign within {mm} mm.',
   m94_cobertura_ligada: 'Extinguisher coverage on: green is reached, red is not (on foot, without crossing walls).',
   m94_cobertura_desligada: 'Coverage off.',
+  m98_rota_longa: 'Route of {metros} m, above the maximum distance of {limite} m to the exit.',
+  m98_saida_estreita: 'Exit with {mm} mm, minimum {limite} mm.',
+  m98_rota_estreita: 'Route with clear width of {mm} mm between walls, minimum {limite} mm (furniture is not measured).',
+  m98_atravessa_parede: 'The drawn route crosses a wall outside a door.',
+  m98_atravessa_parede_alt: 'The drawn route crosses a wall outside a door; walking through doors the path is {metros} m.',
+  m98_sem_saida: 'Route without an exit door: finish the drawing by clicking the door.',
+  m98_saida_sem_placa: 'Exit door without an exit sign within {mm} mm.',
+  m98_sugestao: '{n} suggested sign(s), in gray on the plan. Enter applies, Esc cancels.',
+  m98_sugestao_vazia: 'No signs to suggest for this route.',
+  m98_aplicar: 'Apply (Enter)',
+  m98_cancelar: 'Cancel (Esc)',
+  m98_sem_rota: 'Draw an escape route on this level before suggesting signs.',
+  m98_sugestao_status: 'Sign suggestion on the plan: Enter applies, Esc cancels.',
+  m98_sugestao_aplicada: 'Signs placed.',
 };
 
 export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = { ...EN_MEP029_INCENDIO };

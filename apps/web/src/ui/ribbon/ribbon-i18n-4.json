@@ -1974,5 +1974,45 @@
     "fr": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
     "it": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
     "pl": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place."
+  },
+  {
+    "pt": "Rota de fuga",
+    "es": "Escape route",
+    "de": "Escape route",
+    "fr": "Escape route",
+    "it": "Escape route",
+    "pl": "Escape route"
+  },
+  {
+    "pt": "Sugerir placas",
+    "es": "Suggest signs",
+    "de": "Suggest signs",
+    "fr": "Suggest signs",
+    "it": "Suggest signs",
+    "pl": "Suggest signs"
+  },
+  {
+    "pt": "Conferir rotas",
+    "es": "Check routes",
+    "de": "Check routes",
+    "fr": "Check routes",
+    "it": "Check routes",
+    "pl": "Check routes"
+  },
+  {
+    "pt": "Mostra em cinza as placas de saída e as setas ao longo da rota de fuga. Enter aplica numa só operação; Esc cancela. Só placas de sinalização: nunca luminária, tomada nem bloco de emergência.",
+    "es": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
+    "de": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
+    "fr": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
+    "it": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
+    "pl": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks."
+  },
+  {
+    "pt": "Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.",
+    "es": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
+    "de": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
+    "fr": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
+    "it": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
+    "pl": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix."
   }
 ]

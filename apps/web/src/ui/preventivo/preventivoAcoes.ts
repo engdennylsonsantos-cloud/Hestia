@@ -1,8 +1,9 @@
-import { notaPreventivo } from '@hestia/engine';
+import { notaPreventivo, sugerirPlacas } from '@hestia/engine';
+import { familiaDaBiblioteca, newId } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type ExtrasInsercaoBloco } from '../viewport/inserirBloco.ts';
-import { abrirPainelPreventivo, alternarCoberturaPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+import { abrirPainelPreventivo, alternarCoberturaPreventivo, definirSugestaoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
 
 /*
  * Ações dos botões do painel Incêndio (fichas M94 a M98). Colocar é a colocação normal da Biblioteca (`iniciarInsercaoBloco`) com
@@ -58,4 +59,51 @@ export function mostrarCobertura(c: CoberturaPreventivo): void {
 /** Abre o painel de conferência do escopo, listando os avisos do nível ativo. */
 export function conferirPreventivo(escopo: EscopoPreventivo): void {
   abrirPainelPreventivo(escopo);
+}
+
+/**
+ * "Sugerir placas" (M98): calcula a sugestão para a rota (a do nível ativo que tiver mais pontos; ou a selecionada não existe porque a rota
+ * não é elemento) e a deixa na planta em cinza. NADA é gravado até `aplicarSugestaoDePlacas` (Enter).
+ */
+export function sugerirPlacasDaRota(): void {
+  const p = editor.project;
+  const nivelId = useUi.getState().levelId;
+  const rotas = Object.values(p.rotasFuga ?? {}).filter((r) => r.nivelId === nivelId);
+  if (rotas.length === 0) { useUi.setState({ status: { key: 'm98_sem_rota' } }); return; }
+  const placas = rotas.flatMap((r) => sugerirPlacas(p, r.id));
+  definirSugestaoPreventivo({ rotaId: rotas[0]!.id, nivelId, placas });
+  useUi.setState({ status: { key: 'm98_sugestao_status' } });
+}
+
+export function cancelarSugestaoDePlacas(): void {
+  definirSugestaoPreventivo(null);
+}
+
+/** Grava as placas sugeridas numa transação (1 Ctrl+Z). Traz a família da biblioteca quando o projeto ainda não a tem. */
+export function aplicarSugestaoDePlacas(): void {
+  const sug = usePreventivoUi.getState().sugestao;
+  if (!sug || sug.placas.length === 0) { definirSugestaoPreventivo(null); return; }
+  try {
+    editor.store.transaction('Colocar placas de saída sugeridas', () => {
+      for (const familiaId of new Set(sug.placas.map((x) => x.familiaId))) {
+        if (editor.project.componentFamilies?.[familiaId]) continue;
+        const f = familiaDaBiblioteca(familiaId);
+        if (!f) throw new Error(`Família não encontrada: ${familiaId}.`);
+        editor.store.exec({ type: 'upsertFamily', family: structuredClone(f) });
+      }
+      for (const x of sug.placas) {
+        editor.store.exec({
+          type: 'addComponent',
+          component: {
+            id: newId('cm'), kind: 'component', familyId: x.familiaId, typeId: null, levelId: sug.nivelId, x: x.posicao.x, y: x.posicao.y, z: 0,
+            rotation: x.rotation, mirrored: false, mark: '', values: { hInst: x.hInstMm },
+          },
+        });
+      }
+    });
+    useUi.setState({ status: { key: 'm98_sugestao_aplicada' } });
+  } catch (e) {
+    useUi.setState({ status: e instanceof Error ? e.message : String(e) });
+  }
+  definirSugestaoPreventivo(null);
 }

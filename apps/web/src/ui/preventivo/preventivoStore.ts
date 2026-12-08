@@ -1,4 +1,5 @@
 import type { PreviewItem } from '@hestia/tools';
+import type { PlacaSugerida } from '@hestia/engine';
 import type { Id } from '@hestia/model';
 import { create } from 'zustand';
 import { useUi } from '../../editor/state.ts';
@@ -25,6 +26,12 @@ interface EstadoPreventivo {
   previasChave: string;
   /** Cobertura que não coube na grade (passo aumentado). */
   passoAumentado: boolean;
+  /** Desenho fixo das rotas de fuga do nível (M98): linha, seta e comprimento. Sempre visível, sem botão. */
+  rotas: PreviewItem[];
+  rotasNivel: Id | null;
+  rotasChave: string;
+  /** Placas sugeridas à espera do Enter (M98); `null` = nenhuma sugestão aberta. */
+  sugestao: { rotaId: Id; nivelId: Id; placas: PlacaSugerida[] } | null;
 }
 
 export const usePreventivoUi = create<EstadoPreventivo>(() => ({
@@ -34,6 +41,10 @@ export const usePreventivoUi = create<EstadoPreventivo>(() => ({
   previasNivel: null,
   previasChave: '',
   passoAumentado: false,
+  rotas: [],
+  rotasNivel: null,
+  rotasChave: '',
+  sugestao: null,
 }));
 
 const pedirQuadro = (): void => useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
@@ -57,5 +68,17 @@ let versaoDasPrevias = 0;
 
 export function definirPreviasPreventivo(previas: PreviewItem[], nivelId: Id | null, passoAumentado: boolean): void {
   usePreventivoUi.setState({ previas, previasNivel: nivelId, passoAumentado, previasChave: `${nivelId ?? ''}#${++versaoDasPrevias}` });
+  pedirQuadro();
+}
+
+let versaoDasRotas = 0;
+
+export function definirRotasPreventivo(rotas: PreviewItem[], nivelId: Id | null): void {
+  usePreventivoUi.setState({ rotas, rotasNivel: nivelId, rotasChave: `${nivelId ?? ''}#${++versaoDasRotas}` });
+  pedirQuadro();
+}
+
+export function definirSugestaoPreventivo(sugestao: EstadoPreventivo['sugestao']): void {
+  usePreventivoUi.setState({ sugestao });
   pedirQuadro();
 }

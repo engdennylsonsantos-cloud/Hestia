@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, encaixarLigacoes, ligacaoNoMundo, resolverComponente, resolverFamilia, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { comprimentoDoSegmento, encaixarLigacoes, ligacaoNoMundo, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -30,7 +30,7 @@ export interface LigacaoAberta {
 
 /** Pontas da família para o DN pedido (resolve com `L` de 1 m só para achar as posições); null se não tem duas ligações. */
 export function pontasDoTubo(familia: Familia, dn: number): PontasDoTubo | null {
-  const ligs = [...resolverFamilia(familia, { valores: { DN: dn, L: 1000 } }).ligacoes ?? []].sort((a, b) => a.posicao[2] - b.posicao[2]);
+  const ligs = [...resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).ligacoes ?? []].sort((a, b) => a.posicao[2] - b.posicao[2]);
   const inicio = ligs[0];
   const fim = ligs[ligs.length - 1];
   return ligs.length >= 2 && inicio && fim ? { inicio, fim } : null;

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { areaPlansOf, planViewsOfLevel, projectSheets, projectView3DPoints, view3DPointOf, view3DPointsUsage, view3dViewOf, view3dViewsOf, type Element, type SectionView, type SheetViewSource, type View3DPoint, type View3DView } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { fmtNum, t, useI18n, useT } from '../../editor/i18n.ts';
@@ -332,7 +332,13 @@ export function ViewsTree(): ReactElement {
 export function SchedulesTree(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
-  const count = (...kinds: Array<Element['kind']>): number => Object.values(p.elements).filter((e) => kinds.includes(e.kind)).length;
+  // Uma passada por versão dos elementos (a tabela pedia a contagem com 15 varreduras a cada edição do projeto).
+  const porKind = useMemo(() => {
+    const m = new Map<Element['kind'], number>();
+    for (const e of Object.values(p.elements)) m.set(e.kind, (m.get(e.kind) ?? 0) + 1);
+    return m;
+  }, [p.elements]);
+  const count = (...kinds: Array<Element['kind']>): number => kinds.reduce((s, k) => s + (porKind.get(k) ?? 0), 0);
   const rows: Array<{ label: string; dialog: DialogKind; n: number }> = [
     { label: t('cvn_br_sched_rooms'), dialog: 'roomSchedule', n: count('room') },
     { label: t('cvn_br_sched_stairs'), dialog: 'stairSchedule', n: count('stair') },

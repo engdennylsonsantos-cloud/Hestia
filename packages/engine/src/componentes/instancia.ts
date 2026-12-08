@@ -207,6 +207,20 @@ function retanguloDosCorpos(c: Component, cc: Caixa): MultiPolygon {
  * da união, sem anel degenerado. Sem peças nem corpos: `[]`.
  */
 export function pegadaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MultiPolygon {
+  // A pegada só depende da instância e da resolução dela (`res` é a mesma enquanto a família e os valores não mudam): guardada por par, a
+  // derivação das elevações automáticas (que mede a obra inteira a cada edição) não refaz a união de cada um dos 900 componentes.
+  let porInstancia = PEGADAS.get(res);
+  if (!porInstancia) PEGADAS.set(res, (porInstancia = new WeakMap()));
+  const guardada = porInstancia.get(c);
+  if (guardada) return guardada;
+  const pegada = pegadaSemCache(c, res);
+  porInstancia.set(c, pegada);
+  return pegada;
+}
+
+const PEGADAS = new WeakMap<ResolucaoFamilia, WeakMap<Component, MultiPolygon>>();
+
+function pegadaSemCache(c: Component, res: ResolucaoFamilia): MultiPolygon {
   const t = transformacaoDe(c);
   const retangulos = res.pecas.filter((q) => !q.vazio).map((q) => retanguloDaPeca(q, t));
   // Só entram os corpos sólidos que aparecem na planta (`vistas` ausente = todas).

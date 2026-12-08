@@ -20,6 +20,7 @@ import { fatiaEfetiva, ativarKernelExperimental, desativarKernelExperimental, ex
 import { wallsOnLevel, openingsOfWall, type Id, type Project } from '@hestia/model';
 import { montarCenaA1 } from './kernelA1.ts';
 import { semCortina } from './cortinaProjeto.ts';
+import { projetoParaGeometriaDoNivel } from './projetoDaObra.ts';
 import { projetoTemParedeInclinada } from './wallTiltJoinLevel.ts';
 import { projetoTemContornoNoTopo } from './outlineBound.ts';
 import { DespachoB, ErroDespachoKernel, type ContextoB, type DivergenciaB } from './kernelDespachoB.ts';
@@ -154,26 +155,31 @@ export class DespachoKernel {
 
   /** O despachante de `resolveFloors` (fatia B). */
   resolverPisos(p: Project, levelId: Id, ts: () => ResolvedFloor[]): ResolvedFloor[] {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p) || projetoTemContornoNoTopo(p)) ? this.b.resolverPisos(p, levelId, ts) : ts();
   }
 
   /** O despachante de `resolveSlabs` (fatia B). */
   resolverLajes(p: Project, levelId: Id, ts: () => ResolvedSlab[]): ResolvedSlab[] {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p) || projetoTemContornoNoTopo(p)) ? this.b.resolverLajes(p, levelId, ts) : ts();
   }
 
   /** O despachante de `junctionLevel` (fatia B): só o modo sombra consulta a B3. */
   resolverJuncao(p: Project, levelId: Id, ts: () => JunctionLevel): JunctionLevel {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p)) ? this.b.resolverJuncao(p, levelId, ts) : ts();
   }
 
   /** O despachante das quantidades (fatia B, esquema v12). */
   quantificar(p: Project, levelId: Id, tipo: TipoQuant): QuantidadesRust | null {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p) || projetoTemContornoNoTopo(p)) ? this.b.quantificar(p, levelId, tipo) : null;
   }
 
   /** O despachante de `resolveLevel`. */
   resolver(p: Project, levelId: Id, opts: PlanResolveOptions, ts: () => ResolvedLevel): ResolvedLevel {
+    p = projetoParaGeometriaDoNivel(p);
     const cfg = this.opcoes.config();
     if (!fatiaEfetiva(cfg.fatiaA, projetoTemParedeInclinada(p))) return ts(); // parede inclinada: sempre TS (E5)
     const ger = this.opcoes.gerenciador();

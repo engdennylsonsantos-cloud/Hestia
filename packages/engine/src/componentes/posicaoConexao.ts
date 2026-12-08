@@ -2,7 +2,7 @@ import type { Familia } from '@hestia/model';
 import type { LigacaoResolvida } from './corposTipos.ts';
 import type { PontoSegmento } from './orientarSegmento.ts';
 import { alinhamentoDaReducao, direcaoDoDeslocamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
-import { resolverFamilia } from './resolver.ts';
+import { resolverFamiliaEmCache } from './resolver.ts';
 
 /*
  * Posicionamento de conexões de tubo (extraído de `conexoesAutomaticas.ts` na ficha B2 para desfazer o import circular com
@@ -289,7 +289,7 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
   const tipo = composta ? tipoDoPar(familia, conexao) : null;
   if (composta && tipo === null) return null;
   const values = { ...valoresDaConexao(familia, conexao), ...(tipo ? { COD: tipo.codigo } : {}) };
-  const ligs: LigacaoResolvida[] = resolverFamilia(familia, { ...(tipo ? { tipoId: tipo.typeId } : {}), valores: { ...values, L: 1000 } }).ligacoes ?? [];
+  const ligs: LigacaoResolvida[] = resolverFamiliaEmCache(familia, { ...(tipo ? { tipoId: tipo.typeId } : {}), valores: { ...values, L: 1000 } }).ligacoes ?? [];
   const n = conexao.direcoes.length;
   if (ligs.length !== n) return null;
   const criterios: Array<'dn' | 'ordem' | 'livre'> = composta ? ['ordem', 'livre'] : ['dn', 'livre'];

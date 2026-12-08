@@ -259,3 +259,19 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
   }
   return { pecas, ferragens, erros, env, corpos: corposR.corpos, ligacoes: corposR.ligacoes, caixaCorpos: corposR.caixaCorpos, simbolos };
 }
+
+/**
+ * `resolverFamilia` guardado por objeto de família e por entrada (tipo e valores), para quem só LÊ o resultado (posição das ligações, `De`, bolsa):
+ * a ferramenta Tubo pergunta a mesma peça (um tê DN 100 × 50, o joelho) a cada movimento do mouse, e cada resolução refaz os corpos da família
+ * (CSG do tê: dezenas de ms). A família é imutável (cada edição troca o objeto); quem recebe o resultado não o altera. Sem `biblioteca`: aninhados
+ * não se resolvem aqui (use `resolverFamilia`).
+ */
+const RESOLUCOES_DA_FAMILIA = new WeakMap<Familia, Map<string, ResolucaoFamilia>>();
+export function resolverFamiliaEmCache(f: Familia, entrada: Pick<EntradaResolucao, 'tipoId' | 'valores'> = {}): ResolucaoFamilia {
+  let porEntrada = RESOLUCOES_DA_FAMILIA.get(f);
+  if (!porEntrada) RESOLUCOES_DA_FAMILIA.set(f, (porEntrada = new Map()));
+  const chave = JSON.stringify([entrada.tipoId ?? null, entrada.valores ? Object.entries(entrada.valores).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null]);
+  let r = porEntrada.get(chave);
+  if (!r) porEntrada.set(chave, (r = resolverFamilia(f, entrada)));
+  return r;
+}

@@ -7,6 +7,7 @@ import { trechosAcimaDoLimite } from './curvasEntreCaixas.ts';
 import { curvaturasFechadas } from './curvaturaFlexivel.ts';
 import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
 import { afastamentoDoPar, ligacaoNoMundo, ligacoesCompativeis, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
 
 /*
  * Diagnóstico da REDE MEP (ficha C7, CONTRATO §3 e §7). Função pura: lê o projeto e devolve a lista de problemas com CÓDIGOS e
@@ -209,6 +210,22 @@ function diagnosticarRedes(p: Project, instancias: Component[], noMundo: Map<Id,
  * rede sem saída e trecho de eletroduto com curvas demais entre caixas. Lista vazia = rede sem avisos.
  */
 export function diagnosticarRede(p: Project): Diagnostico[] {
+  const g = geracaoDosTiposDeTubulacao();
+  const guardado = DIAGNOSTICO_POR_PROJETO.get(p);
+  if (guardado && guardado.geracao === g) return guardado.lista;
+  const lista = diagnosticarRedeSemMemoria(p);
+  DIAGNOSTICO_POR_PROJETO.set(p, { geracao: g, lista });
+  return lista;
+}
+
+/**
+ * Resultado por objeto de projeto (imutável: cada edição troca o objeto e invalida sozinha). Quem confere uma correção (`conferirCorrecao`),
+ * a árvore de sistemas e o painel Verificar rede pedem o diagnóstico do MESMO projeto várias vezes (uma por aviso): era o diagnóstico
+ * inteiro de novo a cada vez. Quem recebe a lista não a altera.
+ */
+const DIAGNOSTICO_POR_PROJETO = new WeakMap<Project, { geracao: number; lista: Diagnostico[] }>();
+
+function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
   const instancias = Object.values(p.elements).filter((e): e is Component => e.kind === 'component');
   const noMundo = ligacoesDoProjeto(p, instancias);
   const out: Diagnostico[] = [];

@@ -9,11 +9,23 @@ export function makeFloor(f: FloorInput): Omit<Floor, 'order'> {
   return { kind: 'floor', holes: [], heightOffset: 0, mark: '', comments: '', ...f };
 }
 
-export const floorsOnLevel = (p: Project, levelId: Id): Floor[] =>
-  Object.values(p.elements)
-    .filter(isFloor)
-    .filter((f) => f.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+/** Pisos por nível, agrupados numa passada e guardados por objeto de projeto (a captura da ferramenta os pede a cada movimento do mouse). */
+const pisosPorNivel = new WeakMap<Project, Map<Id, Floor[]>>();
+export const floorsOnLevel = (p: Project, levelId: Id): Floor[] => {
+  let porNivel = pisosPorNivel.get(p);
+  if (!porNivel) {
+    porNivel = new Map();
+    for (const e of Object.values(p.elements)) {
+      if (!isFloor(e)) continue;
+      const lista = porNivel.get(e.levelId);
+      if (lista) lista.push(e);
+      else porNivel.set(e.levelId, [e]);
+    }
+    for (const lista of porNivel.values()) lista.sort((a, b) => a.order - b.order);
+    pisosPorNivel.set(p, porNivel);
+  }
+  return [...(porNivel.get(levelId) ?? [])];
+};
 
 export const floorTypeThickness = (t: FloorType): number => t.layers.reduce((s, l) => s + l.thickness, 0);
 

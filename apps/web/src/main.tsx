@@ -87,6 +87,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       engine: e,
       actions: () => import('./actions/registry.ts'),
       session: () => import('./session/host.ts'),
+      tools: t,
       useFamilia: f.useFamilia,
     };
   });

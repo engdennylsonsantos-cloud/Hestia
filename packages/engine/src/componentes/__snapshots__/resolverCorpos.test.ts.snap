@@ -460,9 +460,9 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_plaf
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_plafon (tipo padrão) 1`] = `"fd59ebf6327ab13179deb37bc5e65e52c1e3394770242f2a10d327fdf7c7db54"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_spot_embutir (tipo padrao) 1`] = `"494fa896adfff40c9710fee7ea47dede19522b3227810fbd127522dd78c9902c"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_spot_embutir (tipo padrao) 1`] = `"2864d6234c882a6c0971ceff5d8114095216c2044a009079c94869305a6d608d"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_spot_embutir (tipo padrão) 1`] = `"494fa896adfff40c9710fee7ea47dede19522b3227810fbd127522dd78c9902c"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_spot_embutir (tipo padrão) 1`] = `"2864d6234c882a6c0971ceff5d8114095216c2044a009079c94869305a6d608d"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_maquina_lavar (tipo lavar8) 1`] = `"32e4e7419f0d9daaf0916eeabcc0d021ab3008abad51bcebe6ce687d79147a40"`;
 

@@ -1,4 +1,4 @@
-import { comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamilia, tipoDaFamiliaDeTubo, trechoMinimoDe } from '@hestia/engine';
+import { comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe } from '@hestia/engine';
 import { familiaDaBiblioteca, type Familia, type Project } from '@hestia/model';
 import type { PontoTubo } from './tuboGeometria.ts';
 import type { BloqueioRota, EntradaRota, PlanoCadeia } from './tuboRota.ts';
@@ -28,7 +28,7 @@ function profundidadeDaBolsa(e: EntradaRota, dn: number): number {
   const proprio = [e.ctx.pontas.inicio, e.ctx.pontas.fim].find((l) => l.encaixe?.tipo === 'bolsa')?.encaixe?.profundidade;
   if (proprio !== undefined) return proprio;
   const fam = e.regras ? famDe(e.projeto, e.regras.luva) : undefined;
-  return fam ? (resolverFamilia(fam, { valores: { DN: dn } }).ligacoes?.find((l) => l.encaixe?.tipo === 'bolsa')?.encaixe?.profundidade ?? 0) : 0;
+  return fam ? (resolverFamiliaEmCache(fam, { valores: { DN: dn } }).ligacoes?.find((l) => l.encaixe?.tipo === 'bolsa')?.encaixe?.profundidade ?? 0) : 0;
 }
 
 /** O tubo tem bolsa numa ponta e ponta lisa na outra (padrão da emenda: bolsa direta)? */

@@ -3,7 +3,7 @@ import { ehQuadro, ROTULO_TIPO_CIRCUITO, TIPOS_CIRCUITO, type Project, type Tipo
 import { useMemo, useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
-import { Aviso, Botao, Lista, Secao, type OpcaoSeletor } from '../kit/index.ts';
+import { Aviso, Botao, Lista, Secao, vars, type OpcaoSeletor } from '../kit/index.ts';
 import { iniciarPintura, pararPintura, useCircuitoAtivo } from './circuitoAtivo.ts';
 import * as acao from './circuitosAcoes.ts';
 import { irParaElemento, ligarCircuitoAoQuadro, ligarTodosAoQuadro, type LinhaResumoLigacao } from './ligarQuadroAcoes.ts';
@@ -66,7 +66,7 @@ export function CircuitosFacil(): ReactElement {
           <ul className="circ-pontos" aria-label="Pintar circuitos">
             {circuitos.map((c) => (
               <li key={c.id} className="circ-ponto" data-circuito-facil={c.id}>
-                <span className="circ-ponto-nome" style={{ borderLeft: `4px solid ${c.cor}` }}>{c.nome}: {c.pontos.length} pt</span>
+                <span className="circ-ponto-nome circ-ponto-cor" style={vars({ '--cor': c.cor })}>{c.nome}: {c.pontos.length} pt</span>
                 <Botao variante="small" ligado={pintando && ativo === c.id} onClick={() => (pintando && ativo === c.id ? pararPintura() : iniciarPintura(c.id))}>
                   {pintando && ativo === c.id ? 'Parar' : 'Pintar'}
                 </Botao>

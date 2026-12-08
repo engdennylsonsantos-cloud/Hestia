@@ -44,3 +44,4 @@
 
 /* Pintar circuito (M52): cursor de mira na planta e no 3D enquanto a pintura está ligada. */
 body.pintando-circuito canvas { cursor: crosshair; }
+.circ-ponto-cor { border-left: 4px solid var(--cor); }

@@ -2,7 +2,7 @@ import { createEmptyProject, familiaDaBiblioteca, ProjectStore, type Component, 
 import { describe, expect, it } from 'vitest';
 import {
   comandoDaLuminaria, comandoDoInterruptor, ligacoesDeComando, planejarApagarComandoDoInterruptor, planejarInterruptorExtra,
-  planejarLigarLuminarias, planejarSoltarLuminaria, resumoDoComando, tipoPorQuantidade,
+  planejarLigarLuminarias, planejarSoltarLuminaria, resumoDoComando, tipoPorQuantidade, verificarComandos,
 } from './comandos.ts';
 
 /*
@@ -142,5 +142,14 @@ describe('M56: linhas do desenho', () => {
     expect(l).toHaveLength(4);
     expect(l[0]).toMatchObject({ tipo: 'paralelo', de: { x: 0, y: 0 }, para: { x: 2, y: 2 } });
     expect(ligacoesDeComando(s.project, 'outro')).toEqual([]);
+  });
+});
+
+describe('M56: luminária sem comando', () => {
+  it('lista as luminárias sem interruptor e some quando o usuário liga', () => {
+    const s = cena();
+    expect(verificarComandos(s.project)).toEqual([{ codigo: 'luminaria_sem_comando', elementId: 'l1' }, { codigo: 'luminaria_sem_comando', elementId: 'l2' }]);
+    gravar(s, planejarLigarLuminarias(s.project, 'i1', ['l1'], ids()).comandos);
+    expect(verificarComandos(s.project).map((a) => a.elementId)).toEqual(['l2']);
   });
 });

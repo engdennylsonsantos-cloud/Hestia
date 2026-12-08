@@ -11,6 +11,7 @@ export function painelEletrico(): RibbonPanel {
     ], t('Ponto elétrico', 'Electrical point')),
     act('familiasEletrico', 'large'),
     act('circuitos', 'large'),
+    act('conferirEletrica', 'large'),
     act('quantitativosEletricos', 'large'),
     act('quadroDeCargas', 'large'),
     act('lightFixture', 'large', t('Luminária', 'Lighting')),

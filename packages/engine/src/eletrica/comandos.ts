@@ -137,3 +137,18 @@ export function ligacoesDeComando(p: Project, levelId: Id): LigacaoDeComando[] {
 export function resumoDoComando(c: ComandoEletrico): { tipo: TipoComandoEletrico; interruptores: number; luminarias: number } {
   return { tipo: c.tipo, interruptores: interruptoresDoComando(c).length, luminarias: c.luminariaIds.length };
 }
+
+export interface AvisoComando {
+  codigo: 'luminaria_sem_comando';
+  /** A luminária que nenhum interruptor acende. */
+  elementId: Id;
+}
+
+/** Luminárias do projeto que não respondem a nenhum interruptor (só avisa; quem liga é o usuário, com a ferramenta Interruptor). */
+export function verificarComandos(p: Project): AvisoComando[] {
+  const comandadas = new Set(todos(p).flatMap((c) => c.luminariaIds));
+  return Object.values(p.elements)
+    .filter((e): e is Component => e.kind === 'component' && classeDoPonto(p, e) === 'luminaria' && !comandadas.has(e.id))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((e) => ({ codigo: 'luminaria_sem_comando' as const, elementId: e.id }));
+}

@@ -33,7 +33,7 @@ export type ActionId =
   | 'loteDesenhar' | 'lotePorTabela' | 'indicesLote'
   | 'groupComponents' | 'ungroupComponents' | 'familyEditor' | 'componentBudget' | 'componentLibrary' | 'componentRun' | 'importFurniture' | 'myBlocks'
   | 'lightFixture'
-  | 'pontoTomada' | 'pontoTomadaDupla' | 'pontoTomadaEspecifica' | 'pontoInterruptor' | 'pontoInterruptorParalelo' | 'pontoTv' | 'pontoDados' | 'pontoTelefone' | 'pontoSensor' | 'pontoQuadro'
+  | 'pontoTomada' | 'pontoTomadaDupla' | 'pontoTomadaEspecifica' | 'pontoInterruptor' | 'pontoInterruptorParalelo' | 'pontoTv' | 'pontoDados' | 'pontoTelefone' | 'pontoSensor' | 'pontoQuadro' | 'conferirEletrica'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

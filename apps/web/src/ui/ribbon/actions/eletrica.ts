@@ -2,6 +2,7 @@ import { t } from '../model.ts';
 import { iniciarQuadroEletrico } from '../quadroEletrico.ts';
 import { familiaDaBiblioteca, ID_QUADRO_ELETRICO } from '@hestia/model';
 import { editor } from '../../../editor/controller.ts';
+import { openDialog } from './helpers.ts';
 import { definicaoDoPonto, familiaDoPontoDisponivel, iniciarPontoEletrico, ITENS_PONTO_ELETRICO, type ItemPontoEletrico } from '../pontoEletrico.ts';
 import type { ActionDef } from './ctx.ts';
 
@@ -40,4 +41,10 @@ const pontoQuadro: ActionDef = {
 export const eletricaActions = {
   ...(Object.fromEntries(ITENS_PONTO_ELETRICO.map((d) => [d.id, definir(d.id)])) as Record<ItemPontoEletrico, ActionDef>),
   pontoQuadro,
+  conferirEletrica: {
+    label: t('Conferir elétrica', 'Check electrical'),
+    icon: 'mepVerificarRede',
+    hint: t('Abre o painel Circuitos na aba Conferir: dispositivo sem caixa, circuito sem quadro, luminária sem comando e limites das notas. Só avisa.', 'Opens the Circuits panel on the Check tab: device without box, circuit without panel, luminaire without switch and project-note limits. Warnings only.'),
+    run: openDialog('circuitos', 'conferir'),
+  } as ActionDef,
 };

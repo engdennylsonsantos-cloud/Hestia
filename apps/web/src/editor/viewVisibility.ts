@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- visibilidade, tons, apresentação, bloqueio de edição, Hide/Reveal e temporários no mesmo dono. */
+import { efeitosDoFiltro, filtroDaVista } from '@hestia/engine';
 import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -277,6 +278,14 @@ export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets 
   return resultado;
 }
 
+/** Filtro de sistemas da vista ativa (ficha M60): planta padrão ou de disciplina, corte/elevação, 3D padrão ou salvo. Planta de área não tem. */
+function filtroDeSistemasDaVista(p: Project, st: EstadoDaVista): ReturnType<typeof filtroDaVista> {
+  if (st.view === 'plan') return st.planKind === 'area' ? undefined : filtroDaVista(p, { tipo: 'planta', nivelId: st.levelId, plantaId: planViewIdDe(st) ?? null });
+  if (st.view === 'section') return st.sectionId ? filtroDaVista(p, { tipo: 'corte', id: st.sectionId }) : undefined;
+  if (st.view === '3d') return filtroDaVista(p, { tipo: '3d', id: st.view3dViewId ?? null });
+  return undefined;
+}
+
 function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets {
   const target = viewHiddenTargetOf(st);
   const key = visibilityKeyOf(st);
@@ -335,13 +344,20 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
   } else {
     baseHidden = uniq([...permanentIds, ...tempIds, ...toneHidden]);
   }
+  // Filtro de sistemas (ficha M60): o que o filtro da vista oculta some como qualquer outro oculto (não seleciona, não dá snap); o meio-tom
+  // entra no conjunto de meio-tom da planta. Sem filtro, nada muda.
+  const porSistema = efeitosDoFiltro(p, filtroDeSistemasDaVista(p, st));
+  if (porSistema.ocultos.size > 0) {
+    const jaOculto = new Set(baseHidden);
+    for (const id of porSistema.ocultos) if (!jaOculto.has(id)) baseHidden.push(id);
+  }
   const baseHiddenSet = new Set(baseHidden);
   // Reveal mostra tudo o que está fora da vista: ocultos (permanente/temporário/tom), isolados-fora e categorias.
   const revealedIds = reveal ? baseHidden : [];
   const revealed = new Set(revealedIds);
   const hidden = new Set(baseHidden.filter((id) => !revealed.has(id)));
   // O meio-tom só vale para quem não caiu na etapa 1 (oculto vence o tom, inclusive no Reveal).
-  const halftone = new Set([...(tons?.halftone ?? [])].filter((id) => !baseHiddenSet.has(id)));
+  const halftone = new Set([...(tons?.halftone ?? []), ...porSistema.meioTom].filter((id) => !baseHiddenSet.has(id)));
   // Bloqueados de edição: visíveis na vista (não ocultos), independentemente do tom. Não entram em hidden/halftone.
   const bloqueados = new Set<Id>();
   for (const id of bloqueadosDaDisciplina(p, trabalho, st.liberarEdicao)) if (!hidden.has(id)) bloqueados.add(id);

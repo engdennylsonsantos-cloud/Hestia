@@ -7,11 +7,12 @@ import type { Material, MaterialTextura } from '@hestia/model';
  * metros: não depende de UV nas malhas (que o modelo não tem) e vale para malhas comuns e instanciadas.
  */
 
-/** Mapas já carregados de uma textura (cada um opcional). `cor` em sRGB; `normal` no padrão DirectX (Y para baixo). */
+/** Mapas já carregados de uma textura (cada um opcional). `cor` em sRGB; `normal` em DirectX ('dx', padrão) ou OpenGL ('gl'). */
 export interface MapasTextura3D {
   cor?: THREE.Texture;
   normal?: THREE.Texture;
   rugosidade?: THREE.Texture;
+  convencaoNormal?: 'gl' | 'dx';
 }
 
 export interface TexturasProvedor3D {
@@ -48,10 +49,19 @@ export function mapeamentoDaTextura(t: Pick<MaterialTextura, 'escalaMetros' | 'r
 /** Parte da chave do material que identifica a textura aplicada (vazia sem textura carregada). */
 export function chaveDaTextura(m: Material | undefined, provedor: TexturasProvedor3D | null): string {
   const t = m?.aparencia?.textura;
-  if (!t || !provedor) return '';
+  if (!t || !provedor) {
+    const rm = m?.aparencia?.relevoMapa;
+    const rg = m?.aparencia?.rugosidadeMapa;
+    if (!provedor || (!rm && !rg)) return '';
+    const mn = rm ? provedor.obter(rm) : undefined;
+    const mr = rg ? provedor.obter(rg) : undefined;
+    if (!mn?.normal && !mr?.rugosidade) return '';
+    return `txm:${rm ?? ''}:${rg ?? ''}:${mn?.normal ? 'n' : ''}${mr?.rugosidade ? 'r' : ''}`;
+  }
   const mapas = provedor.obter(t.imagemId);
   if (!mapas) return '';
-  return `tx:${t.imagemId}:${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}:${t.escalaMetros}:${t.rotacao}:${t.deslocamento[0]},${t.deslocamento[1]}:${t.repetir ? 1 : 0}`;
+  const conv = mapas.convencaoNormal === 'gl' ? ':gl' : '';
+  return `tx:${t.imagemId}:${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}:${t.escalaMetros}:${t.rotacao}:${t.deslocamento[0]},${t.deslocamento[1]}:${t.repetir ? 1 : 0}${conv}`;
 }
 
 const GLSL_VERTEX_DECL = `
@@ -88,7 +98,7 @@ varying vec3 vTpR0;
 varying vec3 vTpR1;
 varying vec3 vTpR2;
 #endif
-uniform vec4 tpMap; // frequência, cos, sen, (não usado)
+uniform vec4 tpMap; // frequência, cos, sen, flipY do mapa normal (+1 OpenGL, -1 DirectX)
 uniform vec2 tpOff;
 #ifdef USE_TP_COLOR
   uniform sampler2D tpColor;
@@ -139,11 +149,11 @@ const GLSL_NORMAL = `
 {
   vec3 tpN = normalize(cross(dFdx(vTpPos), dFdy(vTpPos)));
   vec3 tpW = tpBlend(tpN);
-  // Mapa DirectX: o verde aponta para baixo; troca o sinal para o padrão OpenGL.
+  // Mapa normal: tpMap.w = -1 em DirectX (Y invertido) e +1 em OpenGL (_NormalGL).
   vec3 tx = texture2D(tpNormal, tpUv(vTpPos.yz)).xyz * 2.0 - 1.0;
   vec3 ty = texture2D(tpNormal, tpUv(vTpPos.xz)).xyz * 2.0 - 1.0;
   vec3 tz = texture2D(tpNormal, tpUv(vTpPos.xy)).xyz * 2.0 - 1.0;
-  tx.y = -tx.y; ty.y = -ty.y; tz.y = -tz.y;
+  tx.y *= tpMap.w; ty.y *= tpMap.w; tz.y *= tpMap.w;
   // Mistura UDN: soma a inclinação do mapa à normal geométrica e leva cada projeção para o mundo.
   tx = vec3(tx.xy + tpN.yz, tpN.x);
   ty = vec3(ty.xy + tpN.xz, tpN.y);
@@ -197,7 +207,8 @@ function criarUniformes(mapas: MapasTextura3D, map: MapeamentoTextura): Uniforme
 }
 
 function atualizarUniformes(u: UniformesTriplanar, mapas: MapasTextura3D, map: MapeamentoTextura): void {
-  u.tpMap.value.set(map.frequencia, map.cos, map.sen, 0);
+  const flipY = mapas.convencaoNormal === 'gl' ? 1 : -1;
+  u.tpMap.value.set(map.frequencia, map.cos, map.sen, flipY);
   u.tpOff.value.set(map.deslocamento[0], map.deslocamento[1]);
   if (u.tpColor && mapas.cor) u.tpColor.value = mapas.cor;
   if (u.tpNormal && mapas.normal) u.tpNormal.value = mapas.normal;

@@ -75,26 +75,32 @@ export function completarMapasDaBiblioteca<T extends SceneContent>(
 ): T {
   if (!opcoes.catalogo && !opcoes.locais) return conteudo;
   const declaracoes = declaracoesBasicas(projeto);
-  if (declaracoes.size === 0) return conteudo;
+  const temExplicitos = Object.values(projeto.materials).some(
+    (m) => m.aparencia?.relevoMapa?.startsWith(PREFIXO_BASICA) || m.aparencia?.rugosidadeMapa?.startsWith(PREFIXO_BASICA),
+  );
+  if (declaracoes.size === 0 && (!opcoes.locais || !temExplicitos)) return conteudo;
 
   const texturas = new Map(conteudo.textures.map((t) => [t.id, t]));
   let mudou = false;
   const materiais = conteudo.materials.map((m): SceneMaterial => {
     if (m.uvSource === 'mesh') return m;
-    const decl = declaracoes.get(idBase(m.id));
-    if (!decl) return m;
-    // Só completa quem já tem a cor no fio (a procedural `basica:`); sem cor, os mapas extras não têm a que se colar.
     const existentes = new Set((m.textures ?? []).map((t) => t.slot));
-    if (!existentes.has('color')) return m;
-    const mapeamento = m.textureMapping ?? {
-      scaleMeters: decl.escalaMetros,
-      rotationDeg: decl.rotacao,
-      offsetMeters: decl.deslocamento,
-      repeat: decl.repetir,
-      ...(decl.variacao ? { variation: true } : {}),
-    };
     const extras: Array<{ slot: 'normal' | 'roughness' | 'ao'; textureId: string }> = [];
-    if (opcoes.catalogo) {
+    const projMat = projeto.materials[idBase(m.id)];
+    const explicitNormal = opcoes.locais && projMat?.aparencia?.relevoMapa?.startsWith(PREFIXO_BASICA) ? projMat.aparencia.relevoMapa.slice(PREFIXO_BASICA.length) : undefined;
+    const explicitRough = opcoes.locais && projMat?.aparencia?.rugosidadeMapa?.startsWith(PREFIXO_BASICA) ? projMat.aparencia.rugosidadeMapa.slice(PREFIXO_BASICA.length) : undefined;
+    const decl = declaracoes.get(idBase(m.id));
+    if (!decl && !explicitNormal && !explicitRough) return m;
+    // Só completa mapas automáticos quem já tem a cor no fio; mapas explícitos (`relevoMapa`/`rugosidadeMapa`) entram em `locais: true`.
+    if (!existentes.has('color') && !explicitNormal && !explicitRough) return m;
+    const mapeamento = m.textureMapping ?? {
+      scaleMeters: decl?.escalaMetros ?? 0.6,
+      rotationDeg: decl?.rotacao ?? 0,
+      offsetMeters: decl?.deslocamento ?? [0, 0],
+      repeat: decl?.repetir ?? true,
+      ...(decl?.variacao ? { variation: true } : {}),
+    };
+    if (decl && opcoes.catalogo && existentes.has('color')) {
       const r = texturasDaImagem(`${PREFIXO_CATALOGO}${decl.id}`, {
         escalaMetros: mapeamento.scaleMeters,
         rotacao: mapeamento.rotationDeg,
@@ -116,20 +122,20 @@ export function completarMapasDaBiblioteca<T extends SceneContent>(
       }
     }
     if (opcoes.locais) {
-      const local = TEXTURAS_BASICAS_MAPAS[decl.id];
-      if (local) {
-        const candidatos: Array<{ slot: 'normal' | 'roughness' | 'ao'; receita: string; normalConv?: 'gl' }> = [
-          { slot: 'normal', receita: `${PREFIXO_BASICA}${decl.id}_NormalGL`, normalConv: 'gl' },
-          { slot: 'roughness', receita: `${PREFIXO_BASICA}${decl.id}_Roughness` },
-          ...(local.ao ? [{ slot: 'ao' as const, receita: `${PREFIXO_BASICA}${decl.id}_AO` }] : []),
-        ];
-        for (const c of candidatos) {
-          if (existentes.has(c.slot)) continue;
-          const texId = idTexturaProcedural(c.receita);
-          extras.push({ slot: c.slot, textureId: texId });
-          if (!texturas.has(texId)) texturas.set(texId, texturaProcedural(c.receita, 'linear', c.normalConv));
-          existentes.add(c.slot);
-        }
+      const normalBase = explicitNormal && TEXTURAS_BASICAS_MAPAS[explicitNormal] ? explicitNormal : decl && TEXTURAS_BASICAS_MAPAS[decl.id] ? decl.id : undefined;
+      const roughBase = explicitRough && TEXTURAS_BASICAS_MAPAS[explicitRough] ? explicitRough : decl && TEXTURAS_BASICAS_MAPAS[decl.id] ? decl.id : undefined;
+      const aoBase = decl && TEXTURAS_BASICAS_MAPAS[decl.id]?.ao ? decl.id : undefined;
+      const candidatos: Array<{ slot: 'normal' | 'roughness' | 'ao'; receita: string; normalConv?: 'gl' }> = [
+        ...(normalBase ? [{ slot: 'normal' as const, receita: `${PREFIXO_BASICA}${normalBase}_NormalGL`, normalConv: 'gl' as const }] : []),
+        ...(roughBase ? [{ slot: 'roughness' as const, receita: `${PREFIXO_BASICA}${roughBase}_Roughness` }] : []),
+        ...(aoBase ? [{ slot: 'ao' as const, receita: `${PREFIXO_BASICA}${aoBase}_AO` }] : []),
+      ];
+      for (const c of candidatos) {
+        if (existentes.has(c.slot)) continue;
+        const texId = idTexturaProcedural(c.receita);
+        extras.push({ slot: c.slot, textureId: texId });
+        if (!texturas.has(texId)) texturas.set(texId, texturaProcedural(c.receita, 'linear', c.normalConv));
+        existentes.add(c.slot);
       }
     }
     if (extras.length === 0) return m;

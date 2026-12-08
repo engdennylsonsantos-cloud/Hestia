@@ -38,7 +38,7 @@ export * from './hostedOffset.ts';
 export * from './ids.ts';
 export * from './defaults.ts';
 export * from './catalogoCortina.ts';
-export { TEXTURAS_BASICAS_MAPAS, type MapasTexturaBasica } from './catalogoMateriaisExtras.ts';
+export { TEXTURAS_BASICAS_MAPAS, materiaisExtras, type MapasTexturaBasica } from './catalogoMateriaisExtras.ts';
 export * from './commands.ts';
 export * from './copyLink.ts';
 export * from './copyLinkCommands.ts';

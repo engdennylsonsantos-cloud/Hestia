@@ -147,7 +147,22 @@ export class Materiais3D {
         const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
         const textura = m?.aparencia?.textura;
         const mapas = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
-        return mapas && textura ? aplicarTexturaTriplanar(mat, mapas, textura) : mat;
+        if (mapas && textura) return aplicarTexturaTriplanar(mat, mapas, textura);
+        if (tx && this.texturas && (m?.aparencia?.relevoMapa || m?.aparencia?.rugosidadeMapa)) {
+          const mn = m.aparencia.relevoMapa ? this.texturas.obter(m.aparencia.relevoMapa) : undefined;
+          const mr = m.aparencia.rugosidadeMapa ? this.texturas.obter(m.aparencia.rugosidadeMapa) : undefined;
+          if (mn?.normal || mr?.rugosidade) {
+            return aplicarTexturaTriplanar(
+              mat,
+              {
+                ...(mn?.normal ? { normal: mn.normal, convencaoNormal: mn.convencaoNormal } : {}),
+                ...(mr?.rugosidade ? { rugosidade: mr.rugosidade } : {}),
+              },
+              { imagemId: m.aparencia.relevoMapa ?? m.aparencia.rugosidadeMapa!, escalaMetros: 0.6, rotacao: 0, deslocamento: [0, 0], repetir: true },
+            );
+          }
+        }
+        return mat;
       }
       if (style === 'shaded' && usarMapa && tex?.map) {
         return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: tex.map }));

@@ -64,3 +64,12 @@ As distribuições desktop do Hestia empacotam por padrão as bibliotecas de exe
 **Intel Open Image Denoise (OIDN) 2.3.3** (https://github.com/RenderKit/oidn) e **Intel oneAPI
 Threading Building Blocks (oneTBB)** (https://github.com/oneapi-src/oneTBB), ambas sob a licença
 **Apache-2.0**, em `resources/oidn/` (acompanhadas de `NOTICE-OIDN.txt` e `LICENSE.txt` originais).
+
+---
+
+Pacote de texturas PBR embutido (`apps/web/public/texturas-basicas/`):
+
+Os mapas PBR 1K empacotados em `/texturas-basicas/*.webp` (albedo, NormalGL, Roughness, AO e
+Metalness) provêm de **ambientCG** (https://ambientcg.com) sob licença de domínio público
+**CC0 1.0 Universal** (https://creativecommons.org/publicdomain/zero/1.0/). A relação completa de
+ativos, mapas e links encontra-se em `apps/web/public/texturas-basicas/LICENCAS.md`.

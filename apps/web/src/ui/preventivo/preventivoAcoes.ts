@@ -33,6 +33,22 @@ export const PLACAS_PALETA = [
 
 export type TipoPlaca = (typeof PLACAS_PALETA)[number]['id'];
 
+/**
+ * Hidrantes da M91. O abrigo grava o registro na altura da nota e a base 600 mm abaixo dela, mantendo a relação do tipo padrão
+ * (registro 1300, base 700). // CONFERIR: valor típico de mercado (conferir)
+ */
+const DESCIDA_REGISTRO_ATE_BASE_MM = 600;
+export type TipoHidrante = 'abrigo' | 'mangotinho' | 'recalque';
+
+/** Entra na colocação do abrigo, mangotinho ou registro de recalque. O mangotinho e o recalque seguem o padrão da própria família. */
+export function iniciarHidrante(tipo: TipoHidrante): boolean {
+  if (tipo === 'abrigo') {
+    const reg = notaPreventivo(editor.project, 'incendio.hidrante.alturaRegistro');
+    return iniciarInsercaoBloco('fam_inc_hidrante_abrigo', 'clique', editor.store, { typeId: 'hid_65', values: { hReg: reg, hInst: Math.max(0, reg - DESCIDA_REGISTRO_ATE_BASE_MM) } });
+  }
+  return iniciarInsercaoBloco(tipo === 'mangotinho' ? 'fam_inc_hidrante_mangotinho' : 'fam_inc_hidrante_recalque', 'clique', editor.store);
+}
+
 /** Entra na colocação do extintor do tipo pedido, com a base na altura da nota. `false` se a família não existe. */
 export function iniciarExtintor(tipo: TipoExtintor): boolean {
   const item = EXTINTORES_PALETA.find((x) => x.id === tipo);
@@ -53,7 +69,7 @@ export function iniciarPlaca(tipo: TipoPlaca): boolean {
 export function mostrarCobertura(c: CoberturaPreventivo): void {
   alternarCoberturaPreventivo(c);
   const ligada = usePreventivoUi.getState().cobertura === c;
-  useUi.setState({ status: ligada ? { key: 'm94_cobertura_ligada' } : { key: 'm94_cobertura_desligada' } });
+  useUi.setState({ status: { key: !ligada ? 'm94_cobertura_desligada' : c === 'hidrantes' ? 'm95_alcance_ligado' : 'm94_cobertura_ligada' } });
 }
 
 /** Abre o painel de conferência do escopo, listando os avisos do nível ativo. */

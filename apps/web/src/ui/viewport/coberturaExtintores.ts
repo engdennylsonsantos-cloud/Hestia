@@ -8,12 +8,16 @@ import type { PreviewItem } from '@hestia/tools';
  * baixo quando iguais) para a planta desenhar dezenas de polígonos, e não milhares. Molde do overlay: `planCircuitos`.
  */
 
-type Classe = 'covered' | 'uncovered';
+type Classe = 'sim' | 'nao';
+
+/** Tons da pintura: o de "alcança" e o de "não alcança" (extintores: verde e vermelho; hidrantes: azul e vermelho). */
+export interface TonsCobertura { sim: 'covered' | 'reached'; nao: 'uncovered' }
+const TONS_PADRAO: TonsCobertura = { sim: 'covered', nao: 'uncovered' };
 
 interface Retangulo { ix0: number; ix1: number; iy0: number; iy1: number; classe: Classe }
 
 /** Retângulos de células andáveis agrupados por classe. `alcance` devolve verdadeiro quando a célula `i` é coberta. */
-export function previasDeCobertura(g: Grade, alcance: (i: number) => boolean): PreviewItem[] {
+export function previasDeCobertura(g: Grade, alcance: (i: number) => boolean, tons: TonsCobertura = TONS_PADRAO): PreviewItem[] {
   const prontos: Retangulo[] = [];
   let abertos = new Map<string, Retangulo>();
   for (let iy = 0; iy < g.ny; iy++) {
@@ -22,11 +26,11 @@ export function previasDeCobertura(g: Grade, alcance: (i: number) => boolean): P
     while (ix < g.nx) {
       const i0 = iy * g.nx + ix;
       if (g.andavel[i0] === 0) { ix++; continue; }
-      const classe: Classe = alcance(i0) ? 'covered' : 'uncovered';
+      const classe: Classe = alcance(i0) ? 'sim' : 'nao';
       let fim = ix;
       while (fim + 1 < g.nx) {
         const j = iy * g.nx + fim + 1;
-        if (g.andavel[j] === 0 || (alcance(j) ? 'covered' : 'uncovered') !== classe) break;
+        if (g.andavel[j] === 0 || (alcance(j) ? 'sim' : 'nao') !== classe) break;
         fim++;
       }
       const chave = `${ix}:${fim}:${classe}`;
@@ -45,7 +49,7 @@ export function previasDeCobertura(g: Grade, alcance: (i: number) => boolean): P
     const x1 = g.origemX + (r.ix1 + 1) * h;
     const y0 = g.origemY + r.iy0 * h;
     const y1 = g.origemY + (r.iy1 + 1) * h;
-    return { kind: 'polygon' as const, ring: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], tone: r.classe };
+    return { kind: 'polygon' as const, ring: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], tone: r.classe === 'sim' ? tons.sim : tons.nao };
   });
 }
 

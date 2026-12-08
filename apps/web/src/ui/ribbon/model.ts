@@ -40,6 +40,8 @@ export type ActionId =
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
   // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
   | 'incSugerirPlacas' | 'incConferirRotas'
+  // 0.2.9, M95: hidrantes e mangotinhos
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

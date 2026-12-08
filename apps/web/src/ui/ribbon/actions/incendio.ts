@@ -1,4 +1,4 @@
-import { conferirPreventivo, iniciarExtintor, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { conferirPreventivo, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -20,6 +20,13 @@ const placa = (tipo: TipoPlaca, pt: string, en: string): ActionDef => ({
   icon: 'mepEquipamento',
   hint: t('Coloca a placa de sinalização na parede. Clique para posicionar, Esc cancela.', 'Places the safety sign on the wall. Click to place, Esc cancels.'),
   run: () => { iniciarPlaca(tipo); },
+});
+
+const hidrante = (tipo: TipoHidrante, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca o equipamento na parede, com o registro na altura da nota "Altura do registro". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.', 'Places the equipment on the wall, with the valve at the "Valve height" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.'),
+  run: () => { iniciarHidrante(tipo); },
 });
 
 export const incendioActions = {
@@ -61,8 +68,26 @@ export const incendioActions = {
     hint: t('Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.', 'Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.'),
     run: () => { conferirPreventivo('rotaFuga'); },
   },
+  // M95: hidrantes e mangotinhos (colocar, ver o alcance e conferir; sem dimensionamento hidráulico)
+  incHidranteAbrigo: hidrante('abrigo', 'Abrigo de hidrante', 'Hydrant cabinet'),
+  incHidranteMangotinho: hidrante('mangotinho', 'Mangotinho', 'Hose reel'),
+  incHidranteRecalque: hidrante('recalque', 'Registro de recalque', 'Fire department connection'),
+  incMostrarAlcance: {
+    label: t('Mostrar alcance', 'Show reach'),
+    icon: 'eye',
+    hint: t('Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.', 'Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.'),
+    run: () => { mostrarCobertura('hidrantes'); },
+    pressed: () => usePreventivoUi.getState().cobertura === 'hidrantes',
+  },
+  incConferirHidrantes: {
+    label: t('Conferir hidrantes', 'Check hydrants'),
+    icon: 'check',
+    hint: t('Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.', 'Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.'),
+    run: () => { conferirPreventivo('hidrantes'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
-  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas',
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes',
   ActionDef
 >;

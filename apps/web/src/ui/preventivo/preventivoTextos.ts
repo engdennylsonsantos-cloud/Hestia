@@ -27,6 +27,14 @@ export function textoDoAvisoPreventivo(a: AvisoPreventivo, t: Tradutor, lang: La
       return t('m94_base', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
     case 'extintor_sem_placa':
       return t('m94_sem_placa', { mm: numero(a.limite, lang) });
+    case 'area_fora_do_alcance':
+      return t('m95_fora_alcance', { pct: numero(a.valor, lang), metros: numero((a.limite ?? 0) / 1000, lang), ambientes: nomesDeAmbientes(p, a.ambientes) });
+    case 'hidrante_sem_rede':
+      return t('m95_sem_rede');
+    case 'reserva_tecnica_baixa':
+      return t('m95_reserva', { litros: numero(a.valor, lang), nota: numero(a.limite, lang) });
+    case 'registro_acima_do_limite':
+      return t('m95_registro', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
     case 'rota_acima_da_distancia':
       return t('m98_rota_longa', { metros: numero((a.valor ?? 0) / 1000, lang), limite: numero((a.limite ?? 0) / 1000, lang) });
     case 'saida_estreita':

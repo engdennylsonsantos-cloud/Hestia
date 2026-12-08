@@ -31,6 +31,12 @@ export const PT_MEP029_INCENDIO = {
   m98_sem_rota: 'Desenhe uma rota de fuga neste pavimento antes de sugerir placas.',
   m98_sugestao_status: 'Sugestão de placas na planta: Enter aplica, Esc cancela.',
   m98_sugestao_aplicada: 'Placas colocadas.',
+  m95_fora_alcance: '{pct} % do piso fora do alcance da mangueira ({metros} m a pé). Ambientes: {ambientes}.',
+  m95_sem_rede: 'Abrigo ou mangotinho sem ligação à rede de incêndio (entrada aberta).',
+  m95_reserva: 'Reserva técnica abaixo da nota: {litros} L no reservatório, a nota pede {nota} L.',
+  m95_registro: 'Registro a {mm} mm, fora da altura da nota ({limite} mm, tolerância de 100 mm).',
+  m95_fora_escopo: 'Dimensionamento hidráulico fora do escopo: vazão, pressão e diâmetro não são calculados.',
+  m95_alcance_ligado: 'Alcance ligado: azul chega a pé, vermelho não chega (sem atravessar parede).',
 };
 
 export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -65,6 +71,12 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m98_sem_rota: 'Draw an escape route on this level before suggesting signs.',
   m98_sugestao_status: 'Sign suggestion on the plan: Enter applies, Esc cancels.',
   m98_sugestao_aplicada: 'Signs placed.',
+  m95_fora_alcance: '{pct} % of the floor is out of hose reach ({metros} m on foot). Rooms: {ambientes}.',
+  m95_sem_rede: 'Cabinet or hose reel not connected to the fire network (open inlet).',
+  m95_reserva: 'Fire reserve below the note: {litros} L in the tank, the note asks for {nota} L.',
+  m95_registro: 'Valve at {mm} mm, off the note height ({limite} mm, tolerance of 100 mm).',
+  m95_fora_escopo: 'Hydraulic sizing is out of scope: flow, pressure and diameter are not calculated.',
+  m95_alcance_ligado: 'Reach on: blue is reached on foot, red is not (without crossing walls).',
 };
 
 export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = { ...EN_MEP029_INCENDIO };

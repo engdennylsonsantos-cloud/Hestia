@@ -201,6 +201,8 @@ const IDS_MEP029_FRENTE_D = [
   'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incMostrarCobertura', 'incConferirExtintores',
   // M98
   'incSugerirPlacas', 'incConferirRotas',
+  // M95
+  'incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes',
 ] as const;
 
 /** Ids da faixa antes da extração por área (paridade da composição); `penSets` e `lightFixture` vieram da release 0.2.8; as 12 do MEP (famílias por sistema, circuitos, quantitativos, etiquetas, navegador e verificar rede) da junção 0.2.9. */

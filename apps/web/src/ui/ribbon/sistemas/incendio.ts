@@ -19,6 +19,10 @@ export function painelIncendio(): RibbonPanel {
     ]),
     act('incMostrarCobertura', 'large'),
     act('incConferirExtintores', 'large'),
+    // M95: hidrantes e mangotinhos (a ligação à rede é a de Ligar todas as portas)
+    split(act('incHidranteAbrigo', 'large', t('Hidrante', 'Hydrant')), [act('incHidranteAbrigo', 'small'), act('incHidranteMangotinho', 'small'), act('incHidranteRecalque', 'small')]),
+    act('incMostrarAlcance', 'large'),
+    act('incConferirHidrantes', 'large'),
     // M98: o usuário desenha a rota e o programa mede; a sugestão automática vale só para placas de sinalização
     tool('rotaFuga', 'large', { label: t('Rota de fuga', 'Escape route'), icon: 'mepEquipamento' }),
     act('incSugerirPlacas', 'large'),

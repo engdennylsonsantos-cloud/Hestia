@@ -2014,5 +2014,77 @@
     "fr": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
     "it": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
     "pl": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix."
+  },
+  {
+    "pt": "Hidrante",
+    "es": "Hydrant",
+    "de": "Hydrant",
+    "fr": "Hydrant",
+    "it": "Hydrant",
+    "pl": "Hydrant"
+  },
+  {
+    "pt": "Abrigo de hidrante",
+    "es": "Hydrant cabinet",
+    "de": "Hydrant cabinet",
+    "fr": "Hydrant cabinet",
+    "it": "Hydrant cabinet",
+    "pl": "Hydrant cabinet"
+  },
+  {
+    "pt": "Mangotinho",
+    "es": "Hose reel",
+    "de": "Hose reel",
+    "fr": "Hose reel",
+    "it": "Hose reel",
+    "pl": "Hose reel"
+  },
+  {
+    "pt": "Registro de recalque",
+    "es": "Fire department connection",
+    "de": "Fire department connection",
+    "fr": "Fire department connection",
+    "it": "Fire department connection",
+    "pl": "Fire department connection"
+  },
+  {
+    "pt": "Mostrar alcance",
+    "es": "Show reach",
+    "de": "Show reach",
+    "fr": "Show reach",
+    "it": "Show reach",
+    "pl": "Show reach"
+  },
+  {
+    "pt": "Conferir hidrantes",
+    "es": "Check hydrants",
+    "de": "Check hydrants",
+    "fr": "Check hydrants",
+    "it": "Check hydrants",
+    "pl": "Check hydrants"
+  },
+  {
+    "pt": "Coloca o equipamento na parede, com o registro na altura da nota \"Altura do registro\". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.",
+    "es": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
+    "de": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
+    "fr": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
+    "it": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
+    "pl": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports."
+  },
+  {
+    "pt": "Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.",
+    "es": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
+    "de": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
+    "fr": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
+    "it": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
+    "pl": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off."
+  },
+  {
+    "pt": "Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.",
+    "es": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
+    "de": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
+    "fr": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
+    "it": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
+    "pl": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope."
   }
 ]

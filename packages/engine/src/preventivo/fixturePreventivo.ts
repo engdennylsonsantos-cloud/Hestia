@@ -27,6 +27,25 @@ export function familiaPlacaTeste(id: string): Familia {
   return { ...familiaExtintorTeste(id), parametros: [], hospedagem: 'parede' } as unknown as Familia;
 }
 
+/** Família de abrigo ou mangotinho de teste: `hReg` (altura do registro) e a ligação `entrada`. */
+export function familiaHidranteTeste(id: string, hReg = 1300): Familia {
+  const base = familiaExtintorTeste(id) as unknown as Record<string, unknown>;
+  return {
+    ...base,
+    hospedagem: 'parede',
+    parametros: [{ id: 'hReg', nome: 'Altura do registro', tipo: 'comprimento', escopo: 'instancia', padrao: hReg, min: 0, max: 3000, passo: 10, grupo: 'Dimensões' }],
+    ligacoes: [{ id: 'entrada', nome: 'Entrada', dominio: 'incendio', sistema: 'Incêndio', secao: 'redonda', posicao: ['0', '0', '0'], direcao: ['0', '1', '0'], diametro: '65', fluxo: 'entrada' }],
+  } as unknown as Familia;
+}
+
+/** Caixa d'água de teste com o parâmetro `reservaIncendioL`. */
+export function familiaCaixaTeste(id = 'fam_caixa_dagua'): Familia {
+  return {
+    ...(familiaExtintorTeste(id) as unknown as Record<string, unknown>),
+    parametros: [{ id: 'reservaIncendioL', nome: 'Reserva técnica de incêndio (L)', tipo: 'comprimento', escopo: 'instancia', padrao: 0, min: 0, max: 100000, passo: 100, grupo: 'Incêndio' }],
+  } as unknown as Familia;
+}
+
 export interface OpcoesCasa {
   /** Y (m) do centro da porta da divisória x = 5; ausente = divisória SEM porta. */
   portaDivisoriaY?: number;

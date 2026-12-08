@@ -142,6 +142,8 @@ export function toneColor(tone: PreviewTone | undefined, theme: PlanTheme): stri
       return '#16a34a';
     case 'suggested':
       return '#6b7280';
+    case 'reached':
+      return '#2563eb';
     case 'boundary':
       return theme.stairBoundary;
     case 'riser':
@@ -168,7 +170,7 @@ export function previewOverlay(items: PreviewItem[], theme: PlanTheme, highlight
         o.strokes.push({ pts: [it.a, it.b], closed: false, widthPx: it.halo ? 2.25 : 1.5, color: toneColor(it.tone, theme), alpha: 0.95, dash: it.dashed ? [7, 5] : undefined });
         break;
       case 'polygon':
-        if (it.tone === 'covered' || it.tone === 'uncovered') {
+        if (it.tone === 'covered' || it.tone === 'uncovered' || it.tone === 'reached') {
           // Cobertura do preventivo (M94): véu translúcido sem contorno, para pintar muitas células sem poluir a planta.
           o.fills.push({ polygons: [[it.ring]], color: toneColor(it.tone, theme), alpha: 0.3 });
           break;

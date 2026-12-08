@@ -110,6 +110,7 @@ function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
   return (
     <Janela id={`preventivo-${escopo}`} titulo={t(`m94_titulo_${escopo}`)} sub={nivel} tamanho="P" onFechar={fecharPainelPreventivo} rodape={<Rodape onFechar={fecharPainelPreventivo} />}>
       <Dica>{t('m94_aviso_responsavel')}</Dica>
+      {escopo === 'hidrantes' ? <Dica>{t('m95_fora_escopo')}</Dica> : null}
       {passoAumentado ? <Aviso nivel="aviso">{t('m94_grade_grossa')}</Aviso> : null}
       {itens.length === 0 ? <Vazio>{t('m94_nenhum_aviso')}</Vazio> : (
         <>

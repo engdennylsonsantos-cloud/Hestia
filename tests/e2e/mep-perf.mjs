@@ -134,7 +134,7 @@ function tabelaDoPerfil(profile) {
   const doApp = (m) => new Map([...m.entries()].filter(([f]) => /\/(src|packages)\/|\/(model|engine|geom|render|tools|io)\/src\//.test(f) && !/react/.test(f)));
   const semOciosa = (m) => new Map([...m.entries()].filter(([f]) => !/^\(idle\)|^\(root\)|^\(program\)/.test(f)));
   const propriosTopo = topo(semOciosa(proprio), 14).map((x) => ({ ...x, chamadores: [...(chamadores.get(x.f) ?? new Map()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, ms]) => `${round(ms)} ms: ${c}`) }));
-  return { totalMs: round(total), ...(cadeias.size ? { cadeiasDe: [...cadeias.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, ms]) => `${round(ms)} ms: ${c}`) } : {}), proprio: propriosTopo, inclusivo: topo(doApp(inclusivo), 40) };
+  return { totalMs: round(total), ...(cadeias.size ? { cadeiasDe: [...cadeias.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, ms]) => `${round(ms)} ms: ${c}`) } : {}), proprio: propriosTopo, inclusivo: topo(doApp(inclusivo), 90) };
 }
 
 // ---------- 1. colocar tubo (2º clique) ----------

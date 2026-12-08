@@ -1,0 +1,263 @@
+{
+  "rotulo": "antes",
+  "data": "2026-12-07",
+  "cenario": {
+    "tamanho": {
+      "pavimentos": 4,
+      "filasEsgoto": 3,
+      "filasAgua": 2,
+      "caixas": 6
+    },
+    "componentes": 922,
+    "elementos": 958,
+    "porFamilia": {
+      "fam_krona_esgoto_tubo_corte": 306,
+      "fam_krona_esgoto_te": 72,
+      "fam_krona_esgoto_reducao_excentrica": 72,
+      "fam_krona_esgoto_joelho90": 18,
+      "fam_krona_soldavel_tubo_corte": 228,
+      "fam_krona_soldavel_te": 48,
+      "fam_krona_soldavel_luva_reducao": 48,
+      "fam_krona_soldavel_joelho90": 30,
+      "fam_quadro_distribuicao_eletrico": 4,
+      "fam_krona_eletrica_caixa_4x4": 24,
+      "fam_tomada_2p_t": 24,
+      "fam_krona_eletrica_tubo_corte": 36,
+      "fam_krona_eletrica_curva90": 12
+    }
+  },
+  "reps": 10,
+  "chrome": "157.0.8103.78",
+  "resultados": {
+    "colocar tubo de esgoto (2º clique, cadeia livre)": {
+      "sync": {
+        "n": 10,
+        "p50": 124.8,
+        "p95": 171.7,
+        "max": 171.7
+      },
+      "total": {
+        "n": 10,
+        "p50": 292.7,
+        "p95": 477.5,
+        "max": 477.5
+      }
+    },
+    "colocar tubo de água fria (2º clique)": {
+      "sync": {
+        "n": 10,
+        "p50": 121.4,
+        "p95": 135.9,
+        "max": 135.9
+      },
+      "total": {
+        "n": 10,
+        "p50": 303.9,
+        "p95": 336,
+        "max": 336
+      }
+    },
+    "colocar eletroduto (2º clique)": {
+      "sync": {
+        "n": 10,
+        "p50": 104.4,
+        "p95": 124.1,
+        "max": 124.1
+      },
+      "total": {
+        "n": 10,
+        "p50": 263.7,
+        "p95": 294.7,
+        "max": 294.7
+      }
+    },
+    "colocar tubo derivando de tronco (tê)": {
+      "sync": {
+        "n": 10,
+        "p50": 95.1,
+        "p95": 125,
+        "max": 125
+      },
+      "total": {
+        "n": 10,
+        "p50": 231.2,
+        "p95": 259.2,
+        "max": 259.2
+      }
+    },
+    "mover mouse com Tubo (sem início)": {
+      "sync": {
+        "n": 40,
+        "p50": 11.6,
+        "p95": 14.8,
+        "max": 18.9
+      },
+      "total": {
+        "n": 40,
+        "p50": 19.7,
+        "p95": 26.3,
+        "max": 77.1
+      }
+    },
+    "mover mouse com Tubo (com início, prévia)": {
+      "sync": {
+        "n": 40,
+        "p50": 16.3,
+        "p95": 197.9,
+        "max": 266.1
+      },
+      "total": {
+        "n": 40,
+        "p50": 25,
+        "p95": 205.2,
+        "max": 272.7
+      }
+    },
+    "mover mouse com Eletroduto (sem início)": {
+      "sync": {
+        "n": 40,
+        "p50": 9.7,
+        "p95": 13.3,
+        "max": 14.2
+      },
+      "total": {
+        "n": 40,
+        "p50": 21.8,
+        "p95": 28.9,
+        "max": 45.2
+      }
+    },
+    "mover mouse com Eletroduto (com início)": {
+      "sync": {
+        "n": 40,
+        "p50": 13.5,
+        "p95": 15,
+        "max": 15.9
+      },
+      "total": {
+        "n": 40,
+        "p50": 23.3,
+        "p95": 26.4,
+        "max": 26.6
+      }
+    },
+    "selecionar (clique em tubo)": {
+      "sync": {
+        "n": 10,
+        "p50": 92.5,
+        "p95": 8202.9,
+        "max": 8202.9
+      },
+      "total": {
+        "n": 10,
+        "p50": 295.4,
+        "p95": 8616.7,
+        "max": 8616.7
+      }
+    },
+    "mover mouse com Selecionar (hover)": {
+      "sync": {
+        "n": 40,
+        "p50": 9.3,
+        "p95": 11.8,
+        "max": 12.9
+      },
+      "total": {
+        "n": 40,
+        "p50": 21.2,
+        "p95": 27.4,
+        "max": 38.1
+      }
+    },
+    "trocar de pavimento (planta)": {
+      "sync": {
+        "n": 10,
+        "p50": 58.6,
+        "p95": 70.8,
+        "max": 70.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 230.6,
+        "p95": 531.9,
+        "max": 531.9
+      }
+    },
+    "Verificar rede (abrir o painel)": {
+      "sync": {
+        "n": 10,
+        "p50": 15905.3,
+        "p95": 16652.8,
+        "max": 16652.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 16249.9,
+        "p95": 16797.6,
+        "max": 16797.6
+      }
+    },
+    "Verificar rede (só diagnosticarRede)": {
+      "sync": {
+        "n": 10,
+        "p50": 40.5,
+        "p95": 42.8,
+        "max": 42.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 40.5,
+        "p95": 42.8,
+        "max": 42.8
+      }
+    },
+    "Navegador de sistemas (abrir)": {
+      "sync": {
+        "n": 10,
+        "p50": 109.9,
+        "p95": 125.8,
+        "max": 125.8
+      },
+      "total": {
+        "n": 10,
+        "p50": 129.1,
+        "p95": 430,
+        "max": 430
+      }
+    },
+    "pan (intervalo entre quadros)": {
+      "sync": {
+        "n": 90,
+        "p50": 32.9,
+        "p95": 45.8,
+        "max": 101.5
+      },
+      "total": {
+        "n": 90,
+        "p50": 32.9,
+        "p95": 45.8,
+        "max": 101.5
+      }
+    },
+    "zoom (intervalo entre quadros)": {
+      "sync": {
+        "n": 90,
+        "p50": 34.1,
+        "p95": 41.1,
+        "max": 43.1
+      },
+      "total": {
+        "n": 90,
+        "p50": 34.1,
+        "p95": 41.1,
+        "max": 43.1
+      }
+    }
+  },
+  "erros": [],
+  "observacoes": {
+    "build": "producao (vite build + vite preview), Chrome headless, GL por software (swiftshader), 922 componentes em 4 pavimentos; roteiro tests/e2e/mep-perf.mjs",
+    "primeira_abertura_de_corte_e_elevacao_dev": "medida no build de desenvolvimento (a producao nao terminava em tempo util): corte esgoto 205,7 s; corte transversal 103,9 s; elevacao sul 625,1 s; elevacao oeste 501,3 s (total); com a memoria de resolucao perdida, a mesma abertura voltava a custar 214 s (p95 de planta -> corte)",
+    "planta_para_3D_dev": "sync p50 167 ms, total p50 2652 ms, p95 8765 ms (antes-3d.json, 5 repeticoes)"
+  }
+}

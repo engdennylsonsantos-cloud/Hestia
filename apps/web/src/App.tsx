@@ -30,6 +30,7 @@ import { OptionsBar } from './ui/OptionsBar.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
 import { PainelPreventivo } from './ui/preventivo/PainelPreventivo.tsx';
+import { ProximoPassoBarra } from './ui/guia/ProximoPassoBarra.tsx';
 import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
@@ -592,6 +593,8 @@ export function App(): ReactElement {
           <div className="dock-scrim" aria-hidden="true" onPointerDown={() => { useUi.setState({ propsOpen: false, browserOpen: false }); useChat.getState().fecharPainel(); }} />
         )}
       </div>
+      {/* Barra "Próximo passo" (0.2.9, M62): uma sugestão por vez, sem animação; some com "Ocultar guia". */}
+      {!renderAtivo && <ProximoPassoBarra />}
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
       <ChatRuntime />

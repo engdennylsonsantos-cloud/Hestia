@@ -205,6 +205,8 @@ const IDS_MEP029_FRENTE_D = [
   'incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes',
   // M96
   'incConferirChuveiros',
+  // M62
+  'proximoPasso',
   // M97
   'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme',
 ] as const;

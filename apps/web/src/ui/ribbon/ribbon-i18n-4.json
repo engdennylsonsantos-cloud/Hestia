@@ -2190,5 +2190,29 @@
     "fr": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
     "it": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
     "pl": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions."
+  },
+  {
+    "pt": "Guia",
+    "es": "Guide",
+    "de": "Guide",
+    "fr": "Guide",
+    "it": "Guide",
+    "pl": "Guide"
+  },
+  {
+    "pt": "Próximo passo",
+    "es": "Next step",
+    "de": "Next step",
+    "fr": "Next step",
+    "it": "Next step",
+    "pl": "Next step"
+  },
+  {
+    "pt": "Mostra o próximo passo do projeto na disciplina em que você está trabalhando e faz a ação dele. O guia pode ser ocultado e mostrado de novo aqui.",
+    "es": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
+    "de": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
+    "fr": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
+    "it": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
+    "pl": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here."
   }
 ]

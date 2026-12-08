@@ -5,6 +5,7 @@ import { painelHidraulica } from './sistemas/hidraulica.ts';
 import { painelEletrico } from './sistemas/eletrico.ts';
 import { painelHvac } from './sistemas/hvac.ts';
 import { painelIncendio } from './sistemas/incendio.ts';
+import { painelGuia } from './sistemas/guia.ts';
 import { painelMecanico } from './sistemas/mecanico.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
@@ -57,6 +58,7 @@ export const TABS_SOON: RibbonTab[] = [
   tab('sistemas', t('Sistemas', 'Systems'),
     // Cada painel lê a tabela de destinos (J1): o que a pessoa classifica no editor de famílias aparece aqui sozinho.
     // Os painéis vivem em `sistemas/` desde a ficha M01; o painel Incêndio entra na aba pela M61 (feito).
+    painelGuia(),
     painelHidraulica(),
     painelEletrico(),
     painelHvac(),

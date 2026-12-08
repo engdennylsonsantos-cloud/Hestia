@@ -50,7 +50,7 @@ export interface AvisoRede {
 
 /** Tipo do nó de um componente (`outro` = não é da rede elétrica). */
 export function tipoDoNoEletrico(p: Project, c: Component): TipoNoRede {
-  if (ehQuadro(c)) return 'quadro';
+  if (ehQuadro(c as unknown)) return 'quadro';
   const categoria = p.componentFamilies?.[c.familyId]?.categoria;
   if (categoria === 'eletroduto' && /calha/.test(c.familyId)) return 'eletrocalha';
   const k = classeEletrica(p, c);

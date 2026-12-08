@@ -5,6 +5,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row } from './fields.tsx';
+import { Lista, type OpcaoSeletor } from './kit/index.ts';
 import { TuboSistema } from './TuboSistema.tsx';
 import { SISTEMAS_DO_TUBO } from './tuboSistemaModelo.ts';
 
@@ -60,21 +61,22 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
     else useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: id, componentTypeId: null } }));
     redesenhar((n) => n + 1);
   };
+  // Opções da família: a atual primeiro se não estiver na lista; no Tubo, agrupadas por sistema (as sem sistema conhecido vão no fim).
+  const opcoesFamilia: OpcaoSeletor[] = [
+    ...(familias.some((f) => f.id === atual) ? [] : [{ valor: atual, rotulo: atual }]),
+    ...(eletrico
+      ? familias.map((f) => ({ valor: f.id, rotulo: f.nome }))
+      : [
+        ...SISTEMAS_DO_TUBO.flatMap((sis) => familias.filter((f) => grupoDaFamilia(f.id) === sis.dominio).map((f) => ({ valor: f.id, rotulo: f.nome, grupo: t(sis.rotulo) }))),
+        ...familias.filter((f) => !SISTEMAS_DO_TUBO.some((sis) => sis.dominio === grupoDaFamilia(f.id))).map((f) => ({ valor: f.id, rotulo: f.nome })),
+      ]),
+  ];
   return (
     <Group title={eletrico ? 'Eletroduto' : t('tubo_grupo')}>
       {familias.length === 0 ? <p className="hint">{t('tubo_sem_familia')}</p> : null}
       {eletrico ? null : <TuboSistema atual={atual} dnAtual={opc.dn} onEscolher={(id, dn) => { opc.dn = dn; trocarTipo(id); opc.dn = dn; }} />}
       <Row label={t('tubo_familia')} htmlFor="place-tubo-familia">
-        <select id="place-tubo-familia" className="select" value={atual} onChange={(e) => trocarTipo(e.target.value)}>
-          {familias.some((f) => f.id === atual) ? null : <option value={atual}>{atual}</option>}
-          {eletrico
-            ? familias.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)
-            : SISTEMAS_DO_TUBO.map((sis) => {
-              const doSistema = familias.filter((f) => grupoDaFamilia(f.id) === sis.dominio);
-              return doSistema.length === 0 ? null : <optgroup key={sis.dominio} label={t(sis.rotulo)}>{doSistema.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</optgroup>;
-            })}
-          {eletrico ? null : familias.filter((f) => !SISTEMAS_DO_TUBO.some((sis) => sis.dominio === grupoDaFamilia(f.id))).map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-        </select>
+        <Lista id="place-tubo-familia" value={atual} ariaLabel={t('tubo_familia')} opcoes={opcoesFamilia} onChange={trocarTipo} />
       </Row>
       <Row label={t('tubo_dn')} htmlFor="place-tubo-dn">
         <select id="place-tubo-dn" className="select" value={opc.dn} onChange={(e) => { opc.dn = Number(e.target.value); redesenhar((n) => n + 1); }}>

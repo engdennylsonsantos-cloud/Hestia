@@ -1,42 +1,37 @@
-import type { Project } from '@hestia/model';
+import { notaDe, type Project } from '@hestia/model';
 
 /*
- * Notas de projeto do PREVENTIVO (ficha M70 e NOTAS-PROJETO.md, seção 6). Enquanto `notaDe` da M70 não chega nesta base, este
- * adaptador lê `p.notasProjeto?.[chave]?.valor` e cai no padrão abaixo. Quando a M70 entrar, trocar o corpo de `notaPreventivo`
- * por `notaDe(p, chave)` e apagar a tabela local; nenhum chamador muda.
+ * Notas de projeto do PREVENTIVO (ficha M70 e NOTAS-PROJETO.md, seção 6). Os valores padrão moram na tabela `NOTAS_PADRAO` do
+ * modelo; este adaptador só lê pela `notaDe` e mantém o contrato do preventivo (valor negativo ou inválido cai no padrão).
  */
 
-// CONFERIR: valor típico de mercado (conferir). Todos em mm.
-export const PADRAO_PREVENTIVO = {
-  'incendio.extintor.raioCaminhamento': 20000,
-  'incendio.extintor.alturaAlca': 1600,
-  'incendio.extintor.alturaBase': 150,
-  'incendio.hidrante.alturaRegistro': 1300,
-  'incendio.hidrante.alcanceMangueira': 30000,
-  'incendio.mangotinho.alcance': 30000,
-  'incendio.reservaTecnicaL': 0,
-  'incendio.sprinkler.espacamentoMax': 3000,
-  'incendio.sprinkler.afastamentoParedeMax': 1500,
-  'incendio.sprinkler.afastamentoParedeMin': 100,
-  'incendio.sprinkler.distanciaForro': 150,
-  'incendio.detector.espacamento': 8000,
-  'incendio.detector.afastamentoParede': 4000,
-  'incendio.acionador.altura': 1200,
-  'incendio.acionador.distanciaSaida': 5000,
-  'incendio.avisador.altura': 2200,
-  'incendio.central.altura': 1500,
-  'incendio.emergencia.altura': 2200,
-  'incendio.emergencia.distanciaMax': 15000,
-  'incendio.placaSaida.altura': 2300,
-  'incendio.fuga.distanciaMax': 30000,
-  'incendio.fuga.larguraMinSaida': 1100,
-  'incendio.fuga.larguraMinRota': 1200,
-} as const;
-
-export type ChaveNotaPreventivo = keyof typeof PADRAO_PREVENTIVO;
+export type ChaveNotaPreventivo =
+  | 'incendio.extintor.raioCaminhamento'
+  | 'incendio.extintor.alturaAlca'
+  | 'incendio.extintor.alturaBase'
+  | 'incendio.hidrante.alturaRegistro'
+  | 'incendio.hidrante.alcanceMangueira'
+  | 'incendio.mangotinho.alcance'
+  | 'incendio.reservaTecnicaL'
+  | 'incendio.sprinkler.espacamentoMax'
+  | 'incendio.sprinkler.afastamentoParedeMax'
+  | 'incendio.sprinkler.afastamentoParedeMin'
+  | 'incendio.sprinkler.distanciaForro'
+  | 'incendio.detector.espacamento'
+  | 'incendio.detector.afastamentoParede'
+  | 'incendio.acionador.altura'
+  | 'incendio.acionador.distanciaSaida'
+  | 'incendio.avisador.altura'
+  | 'incendio.central.altura'
+  | 'incendio.emergencia.altura'
+  | 'incendio.emergencia.distanciaMax'
+  | 'incendio.placaSaida.altura'
+  | 'incendio.fuga.distanciaMax'
+  | 'incendio.fuga.larguraMinSaida'
+  | 'incendio.fuga.larguraMinRota';
 
 /** Valor da nota do projeto (ou o padrão). Valor ausente, não numérico ou negativo cai no padrão; nunca lança. */
-export function notaPreventivo(p: Project, chave: ChaveNotaPreventivo): number {
-  const guardado = p.notasProjeto?.[chave]?.valor;
-  return typeof guardado === 'number' && Number.isFinite(guardado) && guardado >= 0 ? guardado : PADRAO_PREVENTIVO[chave];
+export function notaPreventivo(p: Pick<Project, 'notasProjeto'>, chave: ChaveNotaPreventivo): number {
+  const v = notaDe(p, chave);
+  return Number.isFinite(v) && v >= 0 ? v : notaDe({}, chave);
 }

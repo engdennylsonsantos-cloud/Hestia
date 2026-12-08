@@ -167,9 +167,9 @@ export interface ResultadoReaplicar {
 export function reaplicarNaRede(alvo: AlvoDeComandos, tipoId: string): ResultadoReaplicar {
   const tipo = TIPOS_TUBULACAO.find((t) => t.id === tipoId);
   if (!tipo) return { ok: false, trocas: 0, motivo: '' };
-  const plano = reaplicarTipoNaRede(alvo.project, tipo.regras.tubo) as unknown as { ok: boolean; comandos?: readonly Command[]; motivo?: string };
+  const plano = reaplicarTipoNaRede(alvo.project, tipo.regras.tubo) as unknown as { ok: boolean; comandos?: readonly Command[]; motivo?: string; recusa?: string };
   const comandos = plano.comandos ?? [];
-  if (!plano.ok) return { ok: false, trocas: 0, motivo: plano.motivo ?? '' };
+  if (!plano.ok) return { ok: false, trocas: 0, motivo: plano.motivo ?? plano.recusa ?? '' };
   if (comandos.length > 0) alvo.transaction('Reaplicar tipo de tubulação na rede', () => { for (const c of comandos) alvo.exec(c); });
   return { ok: true, trocas: comandos.length, motivo: '' };
 }

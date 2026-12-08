@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createEmptyProject, isComponent, makeWall, ProjectStore, type Id } from '@hestia/model';
+import { createEmptyProject, isComponent, makeWall, ProjectStore, type Id, type Project } from '@hestia/model';
 import { useUi } from '../../editor/state.ts';
 import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { txt, type RibbonItem } from './model.ts';
@@ -14,6 +14,8 @@ import { ITENS_PONTO_ELETRICO, iniciarPontoEletrico, opcoesDasTeclas, gravarPont
 
 const folhas = (items: RibbonItem[]): RibbonItem[] =>
   items.flatMap((it) => (it.kind === 'stack' ? folhas(it.items) : it.kind === 'split' ? [it.main, ...folhas(it.menu)] : [it]));
+
+const componentes = (p: Project) => Object.values(p.elements).filter(isComponent);
 
 const ctx = (view: string): RibbonCtx => ({ view } as unknown as RibbonCtx);
 
@@ -52,28 +54,28 @@ describe('faixa: Ponto elétrico (M51)', () => {
 
   it('clicar na parede grava caixa e tomada numa transação e um undo desfaz tudo', () => {
     const { store } = projetoComParede();
-    const antes = store.project.components.length;
+    const antes = componentes(store.project).length;
     expect(iniciarPontoEletrico('pontoTomada', store)).toBe(true);
     moverInsercaoBloco({ x: 2, y: 0.05 }, { semEncaixe: true });
     const id = confirmarInsercaoBloco(false, store);
     expect(id).not.toBeNull();
-    const comps = store.project.components;
+    const comps = componentes(store.project);
     expect(comps.length).toBe(antes + 2);
     const disp = comps.find((c) => c.id === id)!;
     expect(isComponent(disp)).toBe(true);
     expect(disp.caixaId).toBeTruthy();
     expect(useInsercaoBloco.getState().ativo).toBeNull();
     store.undo();
-    expect(store.project.components.length).toBe(antes);
+    expect(componentes(store.project).length).toBe(antes);
   });
 
   it('fora de qualquer parede não grava nada e a inserção continua ativa', () => {
     const { store } = projetoComParede();
     iniciarPontoEletrico('pontoTomada', store);
     moverInsercaoBloco({ x: 2, y: 5 }, { semEncaixe: true });
-    const antes = store.project.components.length;
+    const antes = componentes(store.project).length;
     expect(confirmarInsercaoBloco(false, store)).toBeNull();
-    expect(store.project.components.length).toBe(antes);
+    expect(componentes(store.project).length).toBe(antes);
     expect(useInsercaoBloco.getState().ativo).not.toBeNull();
   });
 
@@ -87,7 +89,7 @@ describe('faixa: Ponto elétrico (M51)', () => {
     const a = useInsercaoBloco.getState().ativo!;
     const id = gravarPontoEletrico(definicaoDoPonto('pontoTomada'), { ponto: { x: 2.02, y: 0.05 }, rascunho: a.rascunho, levelId, store, familia: a.familia }, { ctrl: true, alt: false, shift: false });
     expect(id).not.toBeNull();
-    const caixas = store.project.components.filter((c) => c.familyId.startsWith('fam_caixa'));
+    const caixas = componentes(store.project).filter((c) => c.familyId.startsWith('fam_caixa'));
     expect(caixas).toHaveLength(2);
   });
 });

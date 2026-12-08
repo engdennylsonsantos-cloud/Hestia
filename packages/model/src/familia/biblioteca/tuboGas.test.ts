@@ -6,6 +6,7 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import { validarFamilia } from '../validar.ts';
 import { BIBLIOTECA_MEP } from './index.ts';
 import { FAMILIA_TUBO_GAS, TUBULACAO_GAS } from './tuboGas.ts';
+import { FAMILIA_GAS_PONTO } from './tuboGasRegistro.ts';
 import { FAMILIA_TUBO_GAS_PADRAO } from './tuboGasApoio.ts';
 
 /*

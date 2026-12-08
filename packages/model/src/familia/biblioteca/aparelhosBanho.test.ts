@@ -77,7 +77,8 @@ describe('aparelhos de banho (ficha M41): cadastro', () => {
       expect(f.categoria).toBe('loucas');
       expect(f.disciplina).toBe('hidrossanitario');
       expect(f.hospedagem).toBe('parede');
-      expect(f.etiqueta).toBe('louca');
+      expect((f.conectores ?? []).length).toBeGreaterThan(0);
+      expect((f.conectores ?? []).every((c) => c.etiqueta === 'louca')).toBe(true);
       expect(f.ifc?.classe).toBe('IFCSANITARYTERMINAL');
       expect((f.ligacoes ?? []).length).toBeGreaterThan(0);
     });

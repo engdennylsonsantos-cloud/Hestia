@@ -74,7 +74,7 @@ export class InterruptorTool extends ToolBase {
     return itens;
   }
 
-  move(pi: PointerInfo): void {
+  override move(pi: PointerInfo): void {
     this.ultimoPonteiro = pi;
     this.raw = pi.raw;
     const itens = this.linhasDosComandos();
@@ -98,7 +98,7 @@ export class InterruptorTool extends ToolBase {
     return true;
   }
 
-  click(pi: PointerInfo): void {
+  override click(pi: PointerInfo): void {
     const p = this.env.project();
     const alvo = pecaEletricaEm(p, this.env.levelId(), pi.raw, this.env.metersPerPixel(), pi.hit3d);
     if (!alvo) {

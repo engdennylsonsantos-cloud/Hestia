@@ -31,7 +31,7 @@ export function geracaoDasEdicoes(p: ProjetoComEdicoes | undefined): string {
 
 /** Cópia de `base` com as funções de `extra` que têm valor (texto, mesmo vazio: vazio = o tipo não oferece). */
 export function sobreporRegras<R extends object>(base: R, extra: Partial<Record<string, string | undefined>> | undefined): R {
-  const r: Record<string, unknown> = { ...base };
+  const r: Record<string, unknown> = { ...(base as Record<string, unknown>) };
   for (const [fn, fam] of Object.entries(extra ?? {})) if (fam !== undefined) r[fn] = fam;
   return r as unknown as R;
 }

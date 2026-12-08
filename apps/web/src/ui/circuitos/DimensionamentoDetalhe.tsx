@@ -1,5 +1,5 @@
 import type { DimensionamentoDoCircuito } from '@hestia/engine';
-import type { EscolhaCircuito, TabelasDimensionamento } from '@hestia/model';
+import type { EscolhaCircuito as EscolhaDoCircuitoModelo, TabelasDimensionamento } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Secao } from '../kit/index.ts';
@@ -11,7 +11,7 @@ export interface DimensionamentoDetalheProps {
   nome: string;
   entrada: EntradaDaConta;
   dimensionamento: DimensionamentoDoCircuito;
-  escolha: EscolhaCircuito | undefined;
+  escolha: EscolhaDoCircuitoModelo | undefined;
   tabelas: TabelasDimensionamento;
   onEscolher: (campo: CampoEscolha, valor: number | null) => void;
   onVoltar: () => void;

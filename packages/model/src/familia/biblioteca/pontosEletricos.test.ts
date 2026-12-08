@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tentar, type Env } from '../../expressao.ts';
+import { tentar, type Env } from '../expressao.ts';
 import type { Familia, Valor } from '../tipos.ts';
 import { validarFamilia } from '../validar.ts';
 import { BIBLIOTECA_MEP } from './index.ts';

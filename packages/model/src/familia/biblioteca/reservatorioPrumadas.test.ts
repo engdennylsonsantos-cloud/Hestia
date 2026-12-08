@@ -292,7 +292,6 @@ describe('marcadores de prumada (ficha M42)', () => {
       expect(f.tipoPadrao, id).toBe(`dn${dnPadrao}`);
       for (const tipo of f.tipos) {
         for (const l of f.ligacoes ?? []) {
-          const env = ambiente(f, tipo.id);
           expect(l.dominio, `${id}/${tipo.id}.${l.id}`).toBe(dominio);
           expect(l.sistema, `${id}/${tipo.id}.${l.id}`).toBe(sistema);
         }

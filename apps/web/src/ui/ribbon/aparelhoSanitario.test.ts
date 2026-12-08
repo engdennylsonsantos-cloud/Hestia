@@ -50,7 +50,7 @@ describe('paleta de aparelhos', () => {
 
   it('o botão abre a paleta e só vale em planta ou 3D', () => {
     useUi.setState({ dialog: null });
-    ACTIONS.aparelhoSanitario.run({} as never);
+    ACTIONS.aparelhoSanitario.run();
     expect(useUi.getState().dialog).toBe('aparelhoSanitario');
     expect(ACTIONS.aparelhoSanitario.disabled?.({ view: 'plan' } as never)).toBe(false);
     expect(ACTIONS.aparelhoSanitario.disabled?.({ view: 'sheet' } as never)).not.toBe(false);

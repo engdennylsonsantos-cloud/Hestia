@@ -1,5 +1,5 @@
 import type { NoArvore } from '@hestia/engine';
-import { applyCommand, createEmptyProject, ID_VISTA_3D_PADRAO, migrateProject, type Mep029Command, type Project } from '@hestia/model';
+import { applyCommand, createEmptyProject, ID_VISTA_3D_PADRAO, migrateProject, type Command, type Mep029Command, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { alvoDaVistaAtiva, alvosDasPlantasDoNivel, chaveDoFiltroDoNo, chavesDaArvore, estadoDaChave, filtroDoAlvo, nomeDaVistaAtiva, planejarCopiarParaPlantas, planejarCor, planejarIsolar, planejarMeioTom, planejarMostrarTodos, planejarOcultar } from './filtroSistemasAcoes.ts';
 
@@ -7,7 +7,7 @@ import { alvoDaVistaAtiva, alvosDasPlantasDoNivel, chaveDoFiltroDoNo, chavesDaAr
 
 const base = { view: 'plan', levelId: 'lv_0', planKind: 'floor', planViewId: null, sectionId: null, view3dViewId: null } as const;
 
-const aplicar = (p: Project, cmds: readonly Mep029Command[]): Project => {
+const aplicar = (p: Project, cmds: readonly (Command | Mep029Command)[]): Project => {
   const q = structuredClone(p);
   for (const c of cmds) applyCommand(q, c);
   return q;

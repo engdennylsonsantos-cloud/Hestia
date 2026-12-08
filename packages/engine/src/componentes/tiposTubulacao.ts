@@ -2,6 +2,12 @@ import { CONEXOES_POR_DOMINIO, type RegrasConexao } from './conexoesAutomaticas.
 import { TRECHO_MINIMO_ENTRE_CONEXOES, type ParDireto } from './conformidadeConexoes.ts';
 import type { ComprimentoBarra, EmendaDeBarra } from './barras.ts';
 import { ALINHAMENTO_PADRAO, registrarFonteDeAlinhamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
+import { TIPOS_VENTILACAO } from './tiposTubulacaoVentilacao.ts';
+import { TIPOS_PLUVIAL } from './tiposTubulacaoPluvial.ts';
+import { TIPOS_AGUA_QUENTE } from './tiposTubulacaoAguaQuente.ts';
+import { TIPOS_GAS } from './tiposTubulacaoGas.ts';
+import { TIPOS_INCENDIO } from './tiposTubulacaoIncendio.ts';
+import { TIPOS_ELETROCALHA } from './tiposTubulacaoEletrocalha.ts';
 
 export type { AlinhamentoExcentrica };
 export type { ComprimentoBarra, EmendaDeBarra };
@@ -155,6 +161,12 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
     regras: { tubo: 'fam_tigre_tigreflex_reforcado', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
   },
+  ...TIPOS_VENTILACAO,
+  ...TIPOS_PLUVIAL,
+  ...TIPOS_AGUA_QUENTE,
+  ...TIPOS_GAS,
+  ...TIPOS_INCENDIO,
+  ...TIPOS_ELETROCALHA,
 ];
 
 /** Alinhamento da redução excêntrica do tipo (o padrão 'fundo' se o tipo não declara). */

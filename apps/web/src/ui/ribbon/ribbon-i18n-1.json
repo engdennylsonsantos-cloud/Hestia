@@ -694,5 +694,13 @@
     "fr": "Choisissez un jeu de plumes et de hachures prêt (standard, planche technique, fin, fort).",
     "it": "Scegli un set pronto di penne e tratteggi (predefinito, tavola tecnica, leggero, forte).",
     "pl": "Wybierz gotowy zestaw piór i kreskowań (domyślny, arkusz techniczny, lekki, mocny)."
+  },
+  {
+    "pt": "Incêndio",
+    "es": "Incendio",
+    "de": "Brandschutz",
+    "fr": "Incendie",
+    "it": "Antincendio",
+    "pl": "Ochrona przeciwpożarowa"
   }
 ]

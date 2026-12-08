@@ -2116,6 +2116,12 @@ export const TOOL_LABEL_EN: Record<string, string> = {
   column: 'Column',
   beam: 'Beam',
   footing: 'Footing',
+  ligar: 'Connect',
+  pecaLinha: 'Inline part',
+  bandeja: 'Cable tray',
+  interruptor: 'Switch link',
+  gradeAmbiente: 'Room grid',
+  rotaFuga: 'Escape route',
 };
 
 const ES: Record<DictKey, string> = {

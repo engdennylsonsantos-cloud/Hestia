@@ -9,6 +9,7 @@ import { usePerimeter } from '../editor/perimeter.ts';
 import { Icon } from './Icon.tsx';
 import { IssuesButton } from './IssuesButton.tsx';
 import { FurnitureBudgetChip } from './FurnitureBudgetChip.tsx';
+import { MudarParaDisciplinaBotao } from './MudarParaDisciplinaBotao.tsx';
 import { SnapButton } from './SnapButton.tsx';
 import { OrthoButton } from './OrthoButton.tsx';
 import { GravidadeButton } from './GravidadeButton.tsx';
@@ -87,6 +88,7 @@ function EditorStatusBar(): ReactElement {
   return (
     <footer className="statusbar" role="status">
       <span className="msg" title={statusText}>{statusText}</span>
+      <MudarParaDisciplinaBotao />
       {pendente ? <span className="mono" aria-label={t('shc_sb_shortcut_pending')}>{pendente}…</span> : null}
       {view === 'plan' && cursor ? <span className="mono sb-coords">x {formatQuantity(units, 'length', cursor.x, { lang })}  y {formatQuantity(units, 'length', cursor.y, { lang })}</span> : null}
       {zTerreno !== null ? <span className="mono sb-coords" title={t('ui_tn_sb_z_tip')}>{t('ui_tn_sb_z', { v: textoDaCotaDoTerreno(editor.project, units, zTerreno, lang) })}</span> : null}

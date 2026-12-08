@@ -446,3 +446,5 @@ ABERTO ou limitado:
 ## Testes atualizados por decisão (0.2.9)
 
 M00 (esquema 36 → 37): só o número da versão gravada mudou nos testes que o fixavam (`esquema*.test.ts`, `esquemaMepIntegracao`, `esquemaFixtures`, `componentes`, `componentGroups`, `caracterizacao`, `copyLink`, `furniture`, `guardaCorpo`, `openingComposition*`, `ramp`, `viewProfile`, `viewRange`, `wallCurtain*`, `disciplineProfileTolerancia`, `ifcPlanViews`); nos de "versão futura" o arquivo recusado passou de 37 para 38. No `ifcPlanViews` o hash do IFC sem plantas mudou de `d474537c` para `7f788da7` (o tamanho não muda: só o dígito de `SchemaVersion`). A lista `TIPOS_CIRCUITO` ganhou `alarme` e `emergencia`; nenhum teste fixava a lista.
+
+M61 (frente D): `actions.test.ts` passou a somar a lista `IDS_MEP029_FRENTE_D` (quatro ações novas: `plantaHidro`, `plantaEletrico`, `plantaHvac`, `incendioPreparar`) ao conjunto esperado, e `faixaSistemas.test.ts` acrescentou `plantaHidro` ao fim do painel Hidráulica e tubulação. O painel Incêndio entrou na aba Sistemas (`tabsSoon.ts`). A intenção dos dois testes (nenhuma ação some nem duplica; painel com os botões esperados) não mudou.

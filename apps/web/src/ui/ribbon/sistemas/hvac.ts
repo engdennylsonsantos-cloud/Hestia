@@ -4,5 +4,6 @@ import { act, panel, soon, t, type RibbonPanel } from '../model.ts';
 export function painelHvac(): RibbonPanel {
   return panel('sis-hvac', t('HVAC', 'HVAC'),
     act('familiasHvac', 'large'),
+    act('plantaHvac', 'large'),
     soon(t('Tubo flexível', 'Flex Duct'), 'mepTuboFlexivel'));
 }

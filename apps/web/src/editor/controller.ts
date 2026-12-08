@@ -1,6 +1,7 @@
 /* eslint-disable max-lines */
 import { criarTuboAPartirDaqui } from './tuboAqui.ts';
 import { disciplinaParaTracar } from './disciplinaDoTraco.ts';
+import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
@@ -467,7 +468,10 @@ export class Editor {
       : isBuiltinDiscipline(dono)
         ? disciplineLabel(lang, dono)
         : (disciplinasDoProjeto(p).find((d) => d.id === dono)?.name ?? dono);
-    return t(lang, 'eds_msg_blocked_discipline', { disciplina });
+    const msg = t(lang, 'eds_msg_blocked_discipline', { disciplina });
+    // Ficha M61: o aviso vem com o botão "Mudar para <disciplina>" na barra (a troca mantém este elemento na seleção).
+    if (dono !== 'geral') ofertarMudancaDeDisciplina(dono, msg, [id]);
+    return msg;
   }
 
   /** Avisa na barra que o elemento clicado pertence a outra disciplina. */
@@ -795,10 +799,15 @@ export class Editor {
       return;
     }
     if (clearSelectionForTool(id)) useUi.setState({ selection: [] });
-    const avisarRede = disciplinaParaTracar(id, st, this.store.project) !== null;
+    const disciplinaRede = disciplinaParaTracar(id, st, this.store.project);
+    const avisarRede = disciplinaRede !== null;
     this.activate(id);
-    // Decisão do dono (B9): a disciplina NÃO muda; só avisa que a rede fica em meio-tom e não se seleciona.
-    if (avisarRede) useUi.setState({ status: { key: 'eds_msg_trace_discipline_halftone' } });
+    // Decisão do dono (B9): a disciplina NÃO muda; só avisa que a rede fica em meio-tom e não se seleciona. A barra oferece o botão
+    // "Mudar para <disciplina>" (ficha M61), que continua sendo uma escolha do usuário.
+    if (avisarRede) {
+      useUi.setState({ status: { key: 'eds_msg_trace_discipline_halftone' } });
+      ofertarMudancaDeDisciplina(disciplinaRede, { key: 'eds_msg_trace_discipline_halftone' });
+    }
   }
 
   /** SUPLEMENTOS (fase H): ativa a ferramenta interativa de um suplemento; respeita as mesmas restrições de vista de `setTool`. */

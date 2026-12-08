@@ -10,5 +10,6 @@ export function painelHidraulica(): RibbonPanel {
     act('quantitativosHidraulicos', 'large'),
     act('navegadorSistemas', 'large'),
     act('etiquetasMep', 'large'),
+    act('plantaHidro', 'large'),
     soon(t('Aparelho sanitário', 'Fixture'), 'mepAparelhoSanitario'));
 }

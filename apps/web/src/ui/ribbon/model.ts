@@ -33,6 +33,8 @@ export type ActionId =
   | 'loteDesenhar' | 'lotePorTabela' | 'indicesLote'
   | 'groupComponents' | 'ungroupComponents' | 'familyEditor' | 'componentBudget' | 'componentLibrary' | 'componentRun' | 'importFurniture' | 'myBlocks'
   | 'lightFixture'
+  // 0.2.9, frente D (fichas M61, M94 a M98): plantas por disciplina e painel Incêndio.
+  | 'plantaHidro' | 'plantaEletrico' | 'plantaHvac' | 'incendioPreparar'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

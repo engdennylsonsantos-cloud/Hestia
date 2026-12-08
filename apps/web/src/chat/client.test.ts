@@ -58,6 +58,18 @@ suite('evento do chat', () => {
     expect(parseChatEvent({ type: 'delta', threadId: 't1' })).toBeNull();
     expect(parseChatEvent({ type: 'delta', threadId: '', text: 'x' })).toBeNull();
     expect(parseChatEvent({ type: 'outro', threadId: 't1' })).toBeNull();
+    expect(
+      parseChatEvent({
+        type: 'critic',
+        threadId: 't1',
+        report: { notaGeral: 8.5, grave: 0, importante: 0, observacao: 0, porPavimento: [], achados: [], rodada: 1 },
+      }),
+    ).toEqual({
+      type: 'critic',
+      threadId: 't1',
+      report: { notaGeral: 8.5, grave: 0, importante: 0, observacao: 0, porPavimento: [], achados: [], rodada: 1 },
+    });
+    expect(parseChatEvent({ type: 'critic', threadId: 't1', report: { ruim: true } })).toBeNull();
     expect(parseChatEvent(null)).toBeNull();
     expect(parseChatEvent('delta')).toBeNull();
   });

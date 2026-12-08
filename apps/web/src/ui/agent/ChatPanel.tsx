@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
+import { lerParametrosConexaoDaUrl } from '../../chat/autoConnect.ts';
 import { formatarData } from '../../chat/exportar.ts';
 import { useChatI18n, type ChatStrings } from '../../chat/i18n.ts';
 import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
@@ -22,7 +23,15 @@ function rotuloRole(role: ChatRole, s: ChatStrings): string {
   return s.roleAssistant;
 }
 
-function Mensagem({ mensagem, s }: { readonly mensagem: ChatMessage; readonly s: ChatStrings }): ReactElement {
+function Mensagem({
+  mensagem,
+  ativo,
+  s,
+}: {
+  readonly mensagem: ChatMessage;
+  readonly ativo: boolean;
+  readonly s: ChatStrings;
+}): ReactElement {
   const minha = mensagem.role === 'user';
   const papel = rotuloRole(mensagem.role, s);
   return (
@@ -33,9 +42,18 @@ function Mensagem({ mensagem, s }: { readonly mensagem: ChatMessage; readonly s:
       <div className="chat-legenda">
         {papel} · {formatarData(mensagem.at)}
       </div>
-      <div className="chat-msg-texto">{mensagem.text || (mensagem.role === 'assistant' ? '…' : ' ')}</div>
+      <div className="chat-msg-texto">{mensagem.text || (mensagem.role === 'assistant' && ativo ? '…' : ' ')}</div>
     </article>
   );
+}
+
+function conexoesIniciaisDaUrl(): { readonly port: string; readonly token: string } {
+  if (typeof window === 'undefined') return { port: String(AGENT_DEFAULT_PORT), token: '' };
+  const p = lerParametrosConexaoDaUrl(window.location.search, window.location.hostname);
+  return {
+    port: String(p.port ?? AGENT_DEFAULT_PORT),
+    token: p.token ?? '',
+  };
 }
 
 /** Painel único do assistente, docado na lateral direita da área de trabalho. */
@@ -52,8 +70,9 @@ export function ChatPanel(): ReactElement {
   const modoNativo = useChat((st) => st.modoNativo);
   const largura = useChat((st) => st.larguraPainel);
   const client = useAgentUi((st) => st.client);
-  const [porta, setPorta] = useState(String(AGENT_DEFAULT_PORT));
-  const [token, setToken] = useState('');
+  const [iniciais] = useState(conexoesIniciaisDaUrl);
+  const [porta, setPorta] = useState(iniciais.port);
+  const [token, setToken] = useState(iniciais.token);
   const [erroConexao, setErroConexao] = useState<string | null>(null);
   const [texto, setTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
@@ -243,7 +262,9 @@ export function ChatPanel(): ReactElement {
 
       <div ref={listaRef} role="log" aria-live="polite" aria-label={s.title} className="chat-log">
         {thread && thread.messages.length > 0 ? (
-          thread.messages.map((m) => <Mensagem key={m.id} mensagem={m} s={s} />)
+          thread.messages.map((m, i) => (
+            <Mensagem key={m.id} mensagem={m} ativo={streaming && i === thread.messages.length - 1} s={s} />
+          ))
         ) : (
           <div className="chat-legenda">{s.emptyThread}</div>
         )}

@@ -7,13 +7,13 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { newId, pluginProjectUid } from '@hestia/model';
-import { criarAutoConexao } from '../../chat/autoConnect.ts';
+import { criarAutoConexao, lerParametrosConexaoDaUrl } from '../../chat/autoConnect.ts';
 import { identidadeDoProjeto } from '../../chat/identidade.ts';
 import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
 import { criarTransporteNativo } from '../../chat/nativo/transporteNativo.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
 import { editor } from '../../editor/controller.ts';
-import { agentClient, connectAgent, useAgentUi } from '../../session/store.ts';
+import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { AGENT_DEFAULT_PORT } from '../../session/wsClient.ts';
 
 const PAGINA = newId('pg');
@@ -75,13 +75,24 @@ export function ChatRuntime(): null {
   useEffect(() => {
     if (desktop || typeof window === 'undefined' || autoConexaoTentada) return;
     autoConexaoTentada = true;
-    const params = new URLSearchParams(window.location.search);
-    const search = params.get('token')
+    const urlParams = lerParametrosConexaoDaUrl(window.location.search, window.location.hostname);
+    const search = urlParams.token
       ? window.location.search
       : import.meta.env.DEV
-        ? `?token=dev-local-hestia-token&port=${AGENT_DEFAULT_PORT}`
+        ? `?token=dev-local-hestia-token&port=${urlParams.port ?? AGENT_DEFAULT_PORT}`
         : window.location.search;
     void autoConexao.current?.(search, window.location.hostname).catch(() => undefined);
+  }, [desktop]);
+
+  useEffect(() => {
+    if (desktop || typeof window === 'undefined') return undefined;
+    const fechar = (): void => disconnectAgent('Página recarregada.');
+    window.addEventListener('pagehide', fechar);
+    window.addEventListener('beforeunload', fechar);
+    return () => {
+      window.removeEventListener('pagehide', fechar);
+      window.removeEventListener('beforeunload', fechar);
+    };
   }, [desktop]);
 
   useEffect(() => {
@@ -95,6 +106,8 @@ export function ChatRuntime(): null {
     const ant = anterior.current;
     anterior.current = { id: projectId, geracao };
     const chat = useChat.getState();
+    // `enviar()` já renomeou `chat.projectId` na mesma geração: não recarrega nem cancela o stream em andamento.
+    if (ant && ant.geracao === geracao && chat.projectId === projectId && chat.thread) return;
     if (ant && ant.geracao === geracao && chat.projectId === ant.id && chat.thread && chat.thread.messages.length > 0) {
       chat.renomearProjeto(projectId);
       return;

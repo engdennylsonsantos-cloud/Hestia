@@ -9,6 +9,18 @@ export const PT_MEP029_APARELHOS = {
   m44_ultimo: 'Último aparelho:',
   m44_outra_disciplina: 'Aparelhos hidráulicos são da disciplina Hidrossanitário.',
   m44_mudar_disciplina: 'Mudar para Hidrossanitário',
+  m44_aba_aparelhos: 'Aparelhos',
+  m45_aba_kits: 'Kits',
+  m45_kit: 'Kit',
+  m45_ambiente: 'Ambiente',
+  m45_resumo: '{n} de {total} itens cabem no ambiente.',
+  m45_sem_kits: 'Nenhum kit disponível.',
+  m45_sem_ambiente: 'Crie um ambiente no pavimento ativo para usar um kit.',
+  m45_sem_eletrico: 'O kit traz só aparelhos: os pontos elétricos são colocados por você.',
+  m45_ligar_rede: 'Ligar à rede',
+  m45_girar: 'Girar 90°',
+  m45_aplicar: 'Aplicar kit',
+  m45_status_aplicado: '{n} aparelhos criados ({kit}). Ctrl+Z desfaz.',
 };
 
 export const EN_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, string> = {
@@ -21,6 +33,18 @@ export const EN_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, strin
   m44_ultimo: 'Last fixture:',
   m44_outra_disciplina: 'Plumbing fixtures belong to the Plumbing discipline.',
   m44_mudar_disciplina: 'Switch to Plumbing',
+  m44_aba_aparelhos: 'Fixtures',
+  m45_aba_kits: 'Kits',
+  m45_kit: 'Kit',
+  m45_ambiente: 'Room',
+  m45_resumo: '{n} of {total} items fit in the room.',
+  m45_sem_kits: 'No kits available.',
+  m45_sem_ambiente: 'Create a room on the active level to use a kit.',
+  m45_sem_eletrico: 'The kit has fixtures only: you place the electrical points yourself.',
+  m45_ligar_rede: 'Connect to the network',
+  m45_girar: 'Rotate 90°',
+  m45_aplicar: 'Apply kit',
+  m45_status_aplicado: '{n} fixtures created ({kit}). Ctrl+Z undoes.',
 };
 
 export const ES_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, string> = { ...EN_MEP029_APARELHOS };

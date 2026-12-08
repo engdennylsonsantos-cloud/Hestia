@@ -1,11 +1,12 @@
 import type { Familia } from '@hestia/model';
 import { familiaDaBiblioteca } from '@hestia/model';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Dialog } from '../dialogs/Dialog.tsx';
-import { Aviso, Botao, Rodape, Secao } from '../kit/index.ts';
+import { Abas, Aviso, Botao, Rodape, Secao } from '../kit/index.ts';
+import { PaletaKits } from './PaletaKits.tsx';
 import { Miniatura } from '../PaletaMoveis.tsx';
 import { aparelhoLiberadoNaDisciplina, DISCIPLINA_HIDRAULICA, iniciarInsercaoDeAparelho, PALETA_APARELHOS, ultimoAparelho } from './aparelhoSanitario.ts';
 import './aparelhoSanitario.css';
@@ -28,6 +29,7 @@ export function PaletaAparelhos(): ReactElement {
     fechar();
     iniciarInsercaoDeAparelho(id, editor.store);
   };
+  const [aba, setAba] = useState<string>('aparelhos');
   const repetir = ultimoAparelho();
   const familiaRepetir = repetir === null ? undefined : familiaDe(repetir);
   return (
@@ -40,6 +42,8 @@ export function PaletaAparelhos(): ReactElement {
           </div>
         </Aviso>
       )}
+      <Abas ariaLabel={t('m44_titulo')} ativa={aba} onChange={setAba} abas={[{ id: 'aparelhos', rotulo: t('m44_aba_aparelhos') }, { id: 'kits', rotulo: t('m45_aba_kits') }]}>
+      {aba === 'kits' ? <PaletaKits aoAplicar={fechar} /> : (<>
       {familiaRepetir ? (
         <div className="apar-ultimo" data-ultimo={familiaRepetir.id}>
           <span>{t('m44_ultimo')}</span>
@@ -62,6 +66,8 @@ export function PaletaAparelhos(): ReactElement {
           </div>
         </Secao>
       ))}
+      </>)}
+      </Abas>
     </Dialog>
   );
 }

@@ -210,4 +210,5 @@ export * from './critico/index.ts';
 export * from './wallLayerMaterial.ts';
 export * from './familia/biblioteca/kitsDados.ts';
 export * from './familia/biblioteca/legendaEletrica.ts';
+export * from './familia/biblioteca/legendaIncendio.ts';
 export * from './notasProjetoPadrao.ts';

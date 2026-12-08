@@ -39,11 +39,12 @@ import {
   type ChatToolOutcome,
 } from './chatTools.ts';
 import {
-  consumirTurno,
+  consumirLinhasSse,
   executarFerramenta,
   type RodadaTurno,
   type SessaoTurno,
 } from './chatTurn.ts';
+import { CHAT_DEFAULT_REQUEST_TIMEOUT_MS, consumirRespostaJson, linhasSseComTimeout } from './chatStream.ts';
 import { montarMensagens, type WireBody, type WireMessage, type WireToolCall } from './chatWire.ts';
 
 /** Teto do detalhe de erro do provedor (evita mensagem gigante no evento). */
@@ -60,6 +61,8 @@ export interface ChatServiceOptions {
   readonly executeTool?: ChatToolExecutor;
   /** Crítico arquitetônico automático pós-aplicação (E4). */
   readonly criticar?: () => Promise<ChatCriticReport | null>;
+  /** Tempo máximo (ms) aguardando resposta inicial ou entre chunks SSE (padrão 90s). */
+  readonly requestTimeoutMs?: number;
 }
 
 interface SessaoEnvio {
@@ -100,6 +103,7 @@ export class ChatService {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly executeTool: ChatToolExecutor | undefined;
   private readonly criticar: (() => Promise<ChatCriticReport | null>) | undefined;
+  private readonly requestTimeoutMs: number;
   private readonly ativos = new Map<string, AbortController>();
   /** Ids que a IA criou por conversa (o histórico do app só guarda texto). */
   private readonly memoria = new MemoriaDeIds();
@@ -117,6 +121,7 @@ export class ChatService {
     this.fetchImpl = options.fetch ?? ((entrada, init) => globalThis.fetch(entrada, init));
     this.executeTool = options.executeTool;
     this.criticar = options.criticar;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? CHAT_DEFAULT_REQUEST_TIMEOUT_MS;
   }
 
   /** Config efetiva: o painel manda; sem ele, o ambiente do boot. */
@@ -372,12 +377,34 @@ export class ChatService {
           }
         : {}),
     });
+    if (sessao.controller.signal.aborted) return { tipo: 'parado' };
+    const roundController = new AbortController();
+    const aoAbortarPai = (): void => roundController.abort();
+    sessao.controller.signal.addEventListener('abort', aoAbortarPai, { once: true });
+    let motivoTimeout: 'connect' | 'idle' | null = null;
+    const timeoutMs = this.requestTimeoutMs;
+    let connectTimer: ReturnType<typeof setTimeout> | undefined;
     try {
-      let resposta = await this.postar(sessao, corpo(paralelo));
+      const postarComSinal = (b: WireBody): Promise<Response> => {
+        if (connectTimer !== undefined) clearTimeout(connectTimer);
+        if (timeoutMs > 0) {
+          connectTimer = setTimeout(() => {
+            motivoTimeout = 'connect';
+            roundController.abort();
+          }, timeoutMs);
+        }
+        return this.postar(sessao, b, roundController.signal).finally(() => {
+          if (connectTimer !== undefined) {
+            clearTimeout(connectTimer);
+            connectTimer = undefined;
+          }
+        });
+      };
+      let resposta = await postarComSinal(corpo(paralelo));
       let efetivo = paralelo;
       if (!resposta.ok && efetivo && (resposta.status === 400 || resposta.status === 422)) {
         efetivo = false;
-        resposta = await this.postar(sessao, corpo(false));
+        resposta = await postarComSinal(corpo(false));
       }
       if (!resposta.ok) {
         const detalhe = redigir(await this.corpoDoErro(resposta), sessao.config.key);
@@ -387,19 +414,49 @@ export class ChatService {
       if (!resposta.body) return { tipo: 'erro', mensagem: 'o provedor respondeu sem corpo SSE' };
       const turno: SessaoTurno = {
         threadId: sessao.threadId,
-        controller: sessao.controller,
+        controller: roundController,
         emit: sessao.emit,
         total: sessao.total,
       };
-      return await consumirTurno(resposta.body, turno, efetivo);
+      const ct = (resposta.headers.get('content-type') ?? '').toLowerCase();
+      if (ct.includes('application/json') && !ct.includes('text/event-stream')) {
+        return await consumirRespostaJson(resposta, turno, efetivo);
+      }
+      const linhas =
+        timeoutMs > 0
+          ? linhasSseComTimeout(
+              resposta.body,
+              timeoutMs,
+              () => {
+                motivoTimeout = 'idle';
+                roundController.abort();
+              },
+              roundController.signal,
+            )
+          : linhasSseComTimeout(resposta.body, 24 * 60 * 60 * 1000, () => undefined, roundController.signal);
+      const res = await consumirLinhasSse(linhas, turno, efetivo);
+      if (sessao.controller.signal.aborted) return { tipo: 'parado' };
+      if (motivoTimeout === 'idle') {
+        return { tipo: 'erro', mensagem: `a resposta do provedor parou de enviar dados por ${Math.round(timeoutMs / 1000)}s` };
+      }
+      return res;
     } catch (erro) {
       if (sessao.controller.signal.aborted) return { tipo: 'parado' };
+      if (motivoTimeout === 'connect') {
+        return { tipo: 'erro', mensagem: `o provedor não respondeu em ${Math.round(timeoutMs / 1000)}s` };
+      }
+      if (motivoTimeout === 'idle') {
+        return { tipo: 'erro', mensagem: `a resposta do provedor parou de enviar dados por ${Math.round(timeoutMs / 1000)}s` };
+      }
       const motivo = erro instanceof Error ? erro.message : String(erro);
       return { tipo: 'erro', mensagem: redigir(motivo, sessao.config.key) };
+    } finally {
+      if (connectTimer !== undefined) clearTimeout(connectTimer);
+      sessao.controller.signal.removeEventListener('abort', aoAbortarPai);
     }
   }
 
-  private postar(sessao: SessaoEnvio, corpo: WireBody): Promise<Response> {
+  private postar(sessao: SessaoEnvio, corpo: WireBody, signal: AbortSignal = sessao.controller.signal): Promise<Response> {
     const config = sessao.config;
     return this.fetchImpl(`${config.base}/chat/completions`, {
       method: 'POST',
@@ -410,7 +467,7 @@ export class ChatService {
         ...(ehOpenCodeGo(config.base) ? { 'x-opencode-session': this.sessao } : {}),
       },
       body: JSON.stringify(corpo),
-      signal: sessao.controller.signal,
+      signal,
     });
   }
 

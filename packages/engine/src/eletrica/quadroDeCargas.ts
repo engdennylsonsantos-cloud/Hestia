@@ -4,8 +4,9 @@ import { classeDoPonto } from './classeEletrica.ts';
 
 /*
  * QUADRO DE CARGAS (ficha F9): LISTAGEM por quadro de distribuição, uma linha por circuito, com o que o usuário informou
- * (tipo, tensão, pontos por classe, potência em VA = potência × fator, comprimento pelo traçado e cor). Função PURA, sem norma:
- * o programa NÃO dimensiona. Não há corrente, seção, disjuntor, queda de tensão nem demanda aqui, de propósito.
+ * (tipo, tensão, pontos por classe, potência em VA = potência × fator, comprimento pelo traçado e cor). Função PURA: a LISTAGEM
+ * não calcula. Não há corrente, seção, disjuntor, queda de tensão nem demanda aqui, de propósito; o dimensionamento básico (sugestão
+ * editável, com aviso de conferência técnica) mora em `dimensionamento.ts` e a tela do quadro de cargas liga os dois.
  * Circuito cujo quadro não existe (ou sem quadro) cai no quadro virtual `null` ("Sem quadro").
  */
 

@@ -241,7 +241,7 @@ function listaBarras(p: Project, m: Acumulador['cortes']): LinhaBarras[] {
   const saida: LinhaBarras[] = [];
   for (const g of m.values()) {
     const max = p.componentFamilies?.[g.familiaId]?.parametros.find((q) => q.id === 'L')?.max;
-    const barraMm = comprimentoBarraDoTipo(tipoDaFamiliaDeTubo(g.familiaId), g.bitola ?? 0, max);
+    const barraMm = comprimentoBarraDoTipo(tipoDaFamiliaDeTubo(g.familiaId, p), g.bitola ?? 0, max);
     if (barraMm === null) continue;
     const e = empacotarBarras(g.cortesM, barraMm * MM_PARA_M);
     saida.push({ familiaId: g.familiaId, nome: nomeDaFamilia(p, g.familiaId), bitola: g.bitola, comprimentoBarraM: barraMm * MM_PARA_M, barras: e.barras, sobraM: e.sobra, cortesM: [...g.cortesM].sort((x, y) => y - x) });

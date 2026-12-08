@@ -702,5 +702,77 @@
     "fr": "Incendie",
     "it": "Antincendio",
     "pl": "Ochrona przeciwpożarowa"
+  },
+  {
+    "pt": "Notas de projeto",
+    "es": "Project notes",
+    "de": "Project notes",
+    "fr": "Project notes",
+    "it": "Project notes",
+    "pl": "Project notes"
+  },
+  {
+    "pt": "Valores padrão que as ferramentas usam (alturas, diâmetros, declividades, circuitos): veja, edite e marque como conferido. Valores típicos de mercado, a conferir.",
+    "es": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "de": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "fr": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "it": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
+    "pl": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked."
+  },
+  {
+    "pt": "Tabelas de cálculo",
+    "es": "Calculation tables",
+    "de": "Calculation tables",
+    "fr": "Calculation tables",
+    "it": "Calculation tables",
+    "pl": "Calculation tables"
+  },
+  {
+    "pt": "Tabelas do dimensionamento básico dos circuitos (corrente por seção, agrupamento, disjuntores, queda de tensão): veja e edite. Valores típicos de mercado, a conferir.",
+    "es": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "de": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "fr": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "it": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
+    "pl": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked."
+  },
+  {
+    "pt": "Lista por quadro: um circuito por linha, com pontos por tipo, potência em VA, comprimento pelo traçado, posições livres e a sugestão de condutor e disjuntor (a conferir por responsável técnico), com tabela e CSV.",
+    "es": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "de": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "fr": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "it": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
+    "pl": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV."
+  },
+  {
+    "pt": "Peças do tipo",
+    "es": "Type fittings",
+    "de": "Type fittings",
+    "fr": "Type fittings",
+    "it": "Type fittings",
+    "pl": "Type fittings"
+  },
+  {
+    "pt": "Escolhe a peça de cada função (curva, tê, luva, redução, registro) do tipo de tubulação, por faixa de DN, e reaplica na rede. Valores típicos de mercado, a conferir.",
+    "es": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "de": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "fr": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "it": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
+    "pl": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked."
+  },
+  {
+    "pt": "Aparelho sanitário",
+    "es": "Fixture",
+    "de": "Fixture",
+    "fr": "Fixture",
+    "it": "Fixture",
+    "pl": "Fixture"
+  },
+  {
+    "pt": "Paleta de aparelhos e equipamentos hidráulicos (vaso, lavatório, pia, tanque, chuveiro, reservatório, bomba): clique na planta para colocar, com os pontos de água e esgoto nas alturas das notas de projeto.",
+    "es": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "de": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "fr": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "it": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "pl": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes."
   }
 ]

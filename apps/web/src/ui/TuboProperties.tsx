@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { alinhamentoDoTipo, bitolasDoTubo, definirAlinhamentoExcentrica, TIPOS_TUBULACAO, tipoDaFamiliaDeTubo, tipoTemAlinhamentoExcentrica, type AlinhamentoExcentrica } from '@hestia/engine';
+import { alinhamentoDoTipo, bitolasDoTubo, comandoEditarTipo, declividadePadraoDoTubo, TIPOS_TUBULACAO, tipoDaFamiliaDeTubo, tipoTemAlinhamentoExcentrica, type AlinhamentoExcentrica } from '@hestia/engine';
 import { FAMILIA_ELETRODUTO, FAMILIA_TUBO_PADRAO, opcoesEletroduto, opcoesTubo, type ModoCota } from '@hestia/tools';
-import { useProject } from '../editor/controller.ts';
+import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row } from './fields.tsx';
+import { TuboSistema } from './TuboSistema.tsx';
+import { SISTEMAS_DO_TUBO } from './tuboSistemaModelo.ts';
 
 /** Diâmetros nominais (mm) oferecidos no painel; o DN fica em `opcoesTubo`, lido pela ferramenta a cada clique. */
 const DN_COMUNS = [32, 40, 50, 75, 100, 150, 200];
@@ -35,6 +37,8 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   const daBiblioteca = TIPOS_TUBULACAO.filter((tp) => (tp.dominio === 'eletroduto') === eletrico && !doProjeto.some((f) => f.id === tp.regras.tubo)).map((tp) => ({ id: tp.regras.tubo, nome: tp.rotulo }));
   const familias = [...doProjeto.map((f) => ({ id: f.id, nome: tipoDaFamiliaDeTubo(f.id)?.rotulo ?? f.nome })), ...daBiblioteca];
   const atual = escolhida ?? (eletrico ? FAMILIA_ELETRODUTO : FAMILIA_TUBO_PADRAO);
+  // Sistema (ficha M31) de cada família da lista: o do tipo de tubulação; sem tipo, o domínio da primeira ligação da família do projeto.
+  const grupoDaFamilia = (id: string): string => tipoDaFamiliaDeTubo(id)?.dominio ?? p.componentFamilies?.[id]?.ligacoes?.[0]?.dominio ?? 'esgoto';
   const bitolas = bitolasDoTubo(atual);
   const base = bitolas ?? DN_COMUNS;
   const dns = base.includes(opc.dn) ? base : [...base, opc.dn].sort((a, b) => a - b);
@@ -43,7 +47,12 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
     if (!eletrico && escolhida === undefined && doProjeto.length === 0) useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_krona_esgoto_tubo_corte', componentTypeId: null } }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Ficha M30: no Tubo o tipo traz a declividade padrão (notas de projeto); digitar um valor vale sobre ela até trocar de tipo.
+  const padraoDoTipo = eletrico ? null : declividadePadraoDoTubo(atual, opc.dn, p);
+  if (!eletrico && opcoesTubo.usarDeclividadePadrao === undefined) opcoesTubo.usarDeclividadePadrao = true;
+  const declividadeMostrada = !eletrico && opcoesTubo.usarDeclividadePadrao === true ? (padraoDoTipo ?? 0) : opc.declividade;
   const trocarTipo = (id: string): void => {
+    if (!eletrico) opcoesTubo.usarDeclividadePadrao = true;
     const lista = bitolasDoTubo(id);
     // A bitola atual pode não existir no tipo novo (ex.: DN 63 na Krona): vai para 100 ou para a primeira da lista.
     if (lista && !lista.includes(opc.dn)) opc.dn = lista.includes(100) ? 100 : (lista[0] ?? opc.dn);
@@ -54,10 +63,17 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   return (
     <Group title={eletrico ? 'Eletroduto' : t('tubo_grupo')}>
       {familias.length === 0 ? <p className="hint">{t('tubo_sem_familia')}</p> : null}
+      {eletrico ? null : <TuboSistema atual={atual} dnAtual={opc.dn} onEscolher={(id, dn) => { opc.dn = dn; trocarTipo(id); opc.dn = dn; }} />}
       <Row label={t('tubo_familia')} htmlFor="place-tubo-familia">
         <select id="place-tubo-familia" className="select" value={atual} onChange={(e) => trocarTipo(e.target.value)}>
           {familias.some((f) => f.id === atual) ? null : <option value={atual}>{atual}</option>}
-          {familias.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+          {eletrico
+            ? familias.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)
+            : SISTEMAS_DO_TUBO.map((sis) => {
+              const doSistema = familias.filter((f) => grupoDaFamilia(f.id) === sis.dominio);
+              return doSistema.length === 0 ? null : <optgroup key={sis.dominio} label={t(sis.rotulo)}>{doSistema.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</optgroup>;
+            })}
+          {eletrico ? null : familias.filter((f) => !SISTEMAS_DO_TUBO.some((sis) => sis.dominio === grupoDaFamilia(f.id))).map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
         </select>
       </Row>
       <Row label={t('tubo_dn')} htmlFor="place-tubo-dn">
@@ -66,14 +82,14 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
         </select>
       </Row>
       <Row label={t('mi_declividade')} htmlFor="place-tubo-decl">
-        <NumField id="place-tubo-decl" value={opc.declividade} suffix="%" decimals={2} onCommit={(v) => { opc.declividade = v; redesenhar((n) => n + 1); }} />
+        <NumField id="place-tubo-decl" value={declividadeMostrada} suffix="%" decimals={2} onCommit={(v) => { opc.declividade = v; if (!eletrico) opcoesTubo.usarDeclividadePadrao = false; redesenhar((n) => n + 1); }} />
       </Row>
       <Row label={t('tubo_altura')} htmlFor="place-tubo-z">
         <NumField id="place-tubo-z" quantity="length" value={opc.z} onCommit={(v) => { opc.z = v; redesenhar((n) => n + 1); }} />
       </Row>
       {!eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
         <Row label="Alinh. excêntrica" htmlFor="place-tubo-alinhamento">
-          <select id="place-tubo-alinhamento" className="select" title={DICA_ALINHAMENTO} value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual))} onChange={(e) => { definirAlinhamentoExcentrica(atual, e.target.value as AlinhamentoExcentrica); redesenhar((n) => n + 1); }}>
+          <select id="place-tubo-alinhamento" className="select" title={DICA_ALINHAMENTO} value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} onChange={(e) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: e.target.value as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }}>
             {ALINHAMENTOS.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
           </select>
         </Row>

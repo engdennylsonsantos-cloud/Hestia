@@ -8,6 +8,7 @@ import { curvaturasFechadas } from './curvaturaFlexivel.ts';
 import { diagnosticarEletrica } from '../eletrica/diagnosticoEletrico.ts';
 import { afastamentoDoPar, ligacaoNoMundo, ligacoesCompativeis, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { geracaoDosTiposDeTubulacao } from './tiposTubulacao.ts';
+import { usarEdicoesDoProjeto } from './tiposTubulacaoEdicao.ts';
 
 /*
  * Diagnóstico da REDE MEP (ficha C7, CONTRATO §3 e §7). Função pura: lê o projeto e devolve a lista de problemas com CÓDIGOS e
@@ -213,6 +214,7 @@ export function diagnosticarRede(p: Project): Diagnostico[] {
   const g = geracaoDosTiposDeTubulacao();
   const guardado = DIAGNOSTICO_POR_PROJETO.get(p);
   if (guardado && guardado.geracao === g) return guardado.lista;
+  usarEdicoesDoProjeto(p); // as edições dos tipos (ficha M30) valem para o alinhamento da redução; o projeto novo já tem chave nova no cache
   const lista = diagnosticarRedeSemMemoria(p);
   DIAGNOSTICO_POR_PROJETO.set(p, { geracao: g, lista });
   return lista;

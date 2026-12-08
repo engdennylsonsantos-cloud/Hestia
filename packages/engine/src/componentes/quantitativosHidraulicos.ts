@@ -91,7 +91,7 @@ export function quantitativosHidraulicosDoProjeto(p: Project): QuantitativosHidr
   }
   const linhasTubo: LinhaTuboHidraulico[] = [...tubos.values()].map((g): LinhaTuboHidraulico => {
     const max = p.componentFamilies?.[g.c.familyId]?.parametros.find((q) => q.id === 'L')?.max;
-    const barraMm = tipoSemConexoes(g.c.familyId) !== undefined ? null : comprimentoBarraDoTipo(tipoDaFamiliaDeTubo(g.c.familyId), g.bitola ?? 0, max);
+    const barraMm = tipoSemConexoes(g.c.familyId) !== undefined ? null : comprimentoBarraDoTipo(tipoDaFamiliaDeTubo(g.c.familyId, p), g.bitola ?? 0, max);
     const e = barraMm === null ? null : empacotarBarras(g.cortes, barraMm * MM_PARA_M);
     return { familiaId: g.c.familyId, nome: p.componentFamilies?.[g.c.familyId]?.nome ?? g.c.familyId, bitola: g.bitola, trechos: g.cortes.length, comprimentoM: g.cortes.reduce((s, v) => s + v, 0), comprimentoBarraM: barraMm === null ? null : barraMm * MM_PARA_M, barras: e?.barras ?? null, sobraM: e?.sobra ?? null, cortesM: [...g.cortes].sort((x, y) => y - x) };
   }).sort((x, y) => x.nome.localeCompare(y.nome) || ordem(x.bitola, y.bitola));

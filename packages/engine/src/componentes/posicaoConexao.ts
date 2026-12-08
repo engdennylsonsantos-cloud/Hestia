@@ -21,6 +21,10 @@ export interface RegrasConexao {
   luva: string;
   reducao: string;
   tampao: string;
+  /** Registro (ficha M30): id de família; ausente ou vazio = o tipo não oferece. Só o catálogo e a lista de peças do tipo leem; o encontro de trechos não usa. */
+  registro?: string;
+  /** Válvula (ficha M30): como `registro`. */
+  valvula?: string;
 }
 
 export type TipoConexao = 'luva' | 'curva90' | 'curva45' | 'reducao' | 'te' | 'juncao45';

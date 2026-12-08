@@ -48,7 +48,7 @@ export interface Emendado {
  * barra e o tipo não tem emenda possível.
  */
 export function emendarCadeia(e: EntradaRota, plano: PlanoCadeia): Emendado | BloqueioRota {
-  const tipo = tipoDaFamiliaDeTubo(e.ctx.familia.id);
+  const tipo = tipoDaFamiliaDeTubo(e.ctx.familia.id, e.projeto);
   const regras = e.regras;
   if (!tipo || tipo.semConexoes || !regras) return { plano, avisos: [] };
   const max = e.ctx.familia.parametros.find((q) => q.id === 'L')?.max;

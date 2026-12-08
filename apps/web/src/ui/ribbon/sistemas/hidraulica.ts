@@ -1,4 +1,4 @@
-import { act, panel, soon, t, tool, type RibbonPanel } from '../model.ts';
+import { act, panel, t, tool, type RibbonPanel } from '../model.ts';
 
 /** Painel Hidráulica e tubulação da aba Sistemas (ficha M01: extraído de `tabsSoon.ts`, mesmo conteúdo). */
 export function painelHidraulica(): RibbonPanel {
@@ -10,5 +10,7 @@ export function painelHidraulica(): RibbonPanel {
     act('quantitativosHidraulicos', 'large'),
     act('navegadorSistemas', 'large'),
     act('etiquetasMep', 'large'),
-    soon(t('Aparelho sanitário', 'Fixture'), 'mepAparelhoSanitario'));
+    act('notasProjeto', 'large'),
+    act('pecasDoTipo', 'large'),
+    act('aparelhoSanitario', 'large'));
 }

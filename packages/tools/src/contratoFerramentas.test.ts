@@ -51,6 +51,8 @@ const LINEARES: Record<string, string> = {
   tubo: 'tuboTool.ts',
   // Eletroduto (ficha C3): mesmo motor de traço do Tubo, configurado para o contexto elétrico.
   eletroduto: 'tuboTool.ts',
+  // Rota de fuga (ficha M98): polilinha de cliques pelo núcleo comum (RascunhoPolilinha).
+  rotaFuga: 'rotaFugaTool.ts',
   // SUPLEMENTOS (fase H): a ferramenta de suplemento recebe os pontos já com os snaps do núcleo comum.
   plugin: 'pluginTool.ts',
 };
@@ -74,7 +76,7 @@ const SEM_TRACADO = new Set([
   'defineNorth',
   // Ficha M01: placeholders do registro (Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga)
   // ainda não traçam nada; cada ficha dona os classifica quando implementar o traçado.
-  'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga',
+  'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente',
 ]);
 
 function idsDoRegistro(): string[] {

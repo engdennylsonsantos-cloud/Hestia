@@ -15,6 +15,7 @@ import { faceSetOf, tessellatedShape } from './ifcGeneric.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { localPlacement } from './ifcSolids.ts';
 import { addConexoesDePortas, addPortas } from './ifcPortas.ts';
+import { addSistemasECircuitos } from './ifcSistemas.ts';
 import { en, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos componentes de marcenaria e equipamentos colocados no projeto. */
@@ -106,9 +107,9 @@ function malhaLocal(malha: { positions: ArrayLike<number>; indices: ArrayLike<nu
  * com o tipo (spot = `.DIRECTIONSOURCE.`, demais = `.POINTSOURCE.`), posição/rotação no `IfcLocalPlacement` e o corpo
  * local. O `Pset_LightFixtureTypeCommon` leva fluxo (lm), temperatura (K), feixe (°), fontes (1) e sombra.
  */
-function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: ResolucaoFamilia): void {
+function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: ResolucaoFamilia): number | undefined {
   const st = storeyOf(c, comp.levelId);
-  if (!st) return;
+  if (!st) return undefined;
   const malha = malhaDoComponenteParaIfc(c.p, comp, res);
   const faceSet = faceSetOf(c.w, malhaLocal(malha, comp, st.elev), 0);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));
@@ -127,6 +128,7 @@ function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: Resoluca
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
   addPropertySet(c, `pset:luz:${comp.id}`, PSET_LUZ, propriedadesDaLuz(comp, luz), produto);
+  return produto;
 }
 
 /** Malha no mundo com a transformação da instância (`matrizDoComponente`, coluna a coluna); espelho troca dois índices, como em `malhaDoComponente`. */
@@ -198,15 +200,12 @@ function classeDoProduto(f: Familia): string {
  * existe (senão omitido) e o corpo em `IFCTRIANGULATEDFACESET` com a malha das peças e dos corpos sólidos (metros, cota local do
  * nível). Componente sem malha sai como produto sem forma. Família com ligações ganha `Pset_HestiaFamilia` e as portas.
  */
-function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>): void {
+function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>): number | undefined {
   const st = storeyOf(c, comp.levelId);
-  if (!st) return;
+  if (!st) return undefined;
   const familia = c.p.componentFamilies?.[comp.familyId];
   const res = resolverComponente(c.p, comp);
-  if (familia?.luz) {
-    addLuminaria(c, comp, resolverFonteDeLuz(familia, comp.values), res);
-    return;
-  }
+  if (familia?.luz) return addLuminaria(c, comp, resolverFonteDeLuz(familia, comp.values), res);
   const malha = malhaDoComponenteParaIfc(c.p, comp, res);
   const faceSet = faceSetOf(c.w, malha, st.elev);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));
@@ -226,6 +225,7 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>):
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
   addPortas(c, comp, res, st, produto, portas);
+  return produto;
 }
 
 /** Ordem estável dos componentes: a ordem de criação e, no empate, o id. */
@@ -234,6 +234,12 @@ const byOrderAndId = (a: Component, b: Component): number => a.order - b.order |
 /** Componentes do projeto, depois dos elementos nativos e dos importados, contidos no pavimento pelo exportador. */
 export function addComponents(c: IfcCtx): void {
   const portas = new Map<string, number>();
-  for (const comp of Object.values(c.p.elements).filter(isComponent).sort(byOrderAndId)) addComponente(c, comp, portas);
+  const produtos = new Map<string, number>();
+  for (const comp of Object.values(c.p.elements).filter(isComponent).sort(byOrderAndId)) {
+    const produto = addComponente(c, comp, portas);
+    if (produto !== undefined) produtos.set(comp.id, produto);
+  }
   addConexoesDePortas(c, portas);
+  // Sistemas, circuitos e caixas (ficha M80): agrupam os produtos já escritos; sem sistema, circuito nem caixa não escrevem nada.
+  addSistemasECircuitos(c, produtos);
 }

@@ -42,6 +42,7 @@ import { resolverZoom } from './zoomOps.ts';
 import { anotacoesDePlantaSemOcultos, anotacoesSemOcultos, planContext, semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
+import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
 
 import { buildPlanHalftone } from './halftone.ts';
@@ -603,6 +604,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     // neles; a ocultação da categoria deles já chega por `hidden`.
     const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z), etiquetas: etiquetasMepDe(p.settings), escala: scale });
     fills.push(...surfaces(comp.fills)); strokes.push(...comp.strokes); labels.push(...comp.labels);
+    // Cor por sistema da planta (ficha M60): véu e contorno dos componentes que o filtro de sistemas da vista pinta.
+    const porSistema = destaquesDeFiltroSistemas(p, input.levelId, input.planId, hidden);
+    fills.push(...surfaces(porSistema.fills)); strokes.push(...porSistema.strokes);
   }
 
   // Planta de área: separador, etiquetas de ambiente, legenda e quadro por cima de tudo.

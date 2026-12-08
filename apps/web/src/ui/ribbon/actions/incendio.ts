@@ -1,0 +1,121 @@
+import { conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
+import { t } from '../model.ts';
+import type { ActionDef } from './ctx.ts';
+
+/*
+ * Botões do painel Incêndio (fichas M94 a M98; cada ficha acrescenta o seu bloco ao FIM). Colocar equipamento é a colocação normal
+ * da Biblioteca com o tipo escolhido: nada é sugerido nem posto pelo programa. Conferir só LISTA avisos; não corrige.
+ */
+
+const extintor = (tipo: TipoExtintor, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca o extintor na planta (a base na altura da nota "Altura da base"). Clique para posicionar, R gira, Esc cancela.', 'Places the extinguisher on the plan (base at the "Base height" note). Click to place, R rotates, Esc cancels.'),
+  run: () => { iniciarExtintor(tipo); },
+});
+
+const placa = (tipo: TipoPlaca, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca a placa de sinalização na parede. Clique para posicionar, Esc cancela.', 'Places the safety sign on the wall. Click to place, Esc cancels.'),
+  run: () => { iniciarPlaca(tipo); },
+});
+
+const hidrante = (tipo: TipoHidrante, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca o equipamento na parede, com o registro na altura da nota "Altura do registro". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.', 'Places the equipment on the wall, with the valve at the "Valve height" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.'),
+  run: () => { iniciarHidrante(tipo); },
+});
+
+const alarme = (familiaId: string, pt: string, en: string): ActionDef => ({
+  label: t(pt, en),
+  icon: 'mepEquipamento',
+  hint: t('Coloca o dispositivo onde você clicar, na altura da nota do projeto. O programa nunca sugere a posição. Depois crie o circuito de alarme ou de emergência com a seleção.', 'Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.'),
+  run: () => { iniciarDispositivoDeAlarme(familiaId); },
+});
+
+export const incendioActions = {
+  // M94: extintores
+  incExtintorPqs4: extintor('pqs4', 'Pó químico 4 kg', 'Dry powder 4 kg'),
+  incExtintorPqs6: extintor('pqs6', 'Pó químico 6 kg', 'Dry powder 6 kg'),
+  incExtintorPqs12: extintor('pqs12', 'Pó químico 12 kg', 'Dry powder 12 kg'),
+  incExtintorCo2_4: extintor('co2_4', 'CO2 4 kg', 'CO2 4 kg'),
+  incExtintorCo2_6: extintor('co2_6', 'CO2 6 kg', 'CO2 6 kg'),
+  incExtintorAgua10: extintor('agua10', 'Água 10 L', 'Water 10 L'),
+  incPlacaSaida: placa('saida', 'Placa de saída', 'Exit sign'),
+  incPlacaExtintor: placa('extintor', 'Placa de extintor', 'Extinguisher sign'),
+  incPlacaHidrante: placa('hidrante', 'Placa de hidrante', 'Hydrant sign'),
+  incPlacaAlarme: placa('alarme', 'Placa de acionador', 'Alarm call point sign'),
+  incPlacaSeta: placa('seta', 'Placa de seta', 'Arrow sign'),
+  incMostrarCobertura: {
+    label: t('Mostrar cobertura', 'Show coverage'),
+    icon: 'eye',
+    hint: t('Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.', 'Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.'),
+    run: () => { mostrarCobertura('extintores'); },
+    pressed: () => usePreventivoUi.getState().cobertura === 'extintores',
+  },
+  incConferirExtintores: {
+    label: t('Conferir extintores', 'Check extinguishers'),
+    icon: 'check',
+    hint: t('Lista o que está fora do alcance e extintor com alça alta, base baixa ou sem placa. Só confere; não corrige nem sugere onde colocar.', 'Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.'),
+    run: () => { conferirPreventivo('extintores'); },
+  },
+  // M98: rota de fuga (o botão da ferramenta fica na faixa; aqui só a sugestão de placas e a conferência)
+  incSugerirPlacas: {
+    label: t('Sugerir placas', 'Suggest signs'),
+    icon: 'eye',
+    hint: t('Mostra em cinza as placas de saída e as setas ao longo da rota de fuga. Enter aplica numa só operação; Esc cancela. Só placas de sinalização: nunca luminária, tomada nem bloco de emergência.', 'Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.'),
+    run: () => { sugerirPlacasDaRota(); },
+  },
+  incConferirRotas: {
+    label: t('Conferir rotas', 'Check routes'),
+    icon: 'check',
+    hint: t('Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.', 'Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.'),
+    run: () => { conferirPreventivo('rotaFuga'); },
+  },
+  // M95: hidrantes e mangotinhos (colocar, ver o alcance e conferir; sem dimensionamento hidráulico)
+  incHidranteAbrigo: hidrante('abrigo', 'Abrigo de hidrante', 'Hydrant cabinet'),
+  incHidranteMangotinho: hidrante('mangotinho', 'Mangotinho', 'Hose reel'),
+  incHidranteRecalque: hidrante('recalque', 'Registro de recalque', 'Fire department connection'),
+  incMostrarAlcance: {
+    label: t('Mostrar alcance', 'Show reach'),
+    icon: 'eye',
+    hint: t('Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.', 'Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.'),
+    run: () => { mostrarCobertura('hidrantes'); },
+    pressed: () => usePreventivoUi.getState().cobertura === 'hidrantes',
+  },
+  incConferirHidrantes: {
+    label: t('Conferir hidrantes', 'Check hydrants'),
+    icon: 'check',
+    hint: t('Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.', 'Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.'),
+    run: () => { conferirPreventivo('hidrantes'); },
+  },
+  // M96: a grade de chuveiros é a ferramenta; aqui só a conferência de chuveiros e detectores (detector nunca é colocado pelo programa)
+  incConferirChuveiros: {
+    label: t('Conferir chuveiros e detectores', 'Check sprinklers and detectors'),
+    icon: 'check',
+    hint: t('Lista espaçamento, afastamento da parede, chuveiro sem rede e ambiente sem chuveiro ou sem detector. Detectores são só conferidos: o programa não os coloca.', 'Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.'),
+    run: () => { conferirPreventivo('sprinklers'); },
+  },
+  // M97: alarme de incêndio e iluminação de emergência (o usuário coloca; o programa só confere)
+  incDetectorFumaca: alarme('fam_inc_detector_fumaca', 'Detector de fumaça', 'Smoke detector'),
+  incDetectorTemperatura: alarme('fam_inc_detector_temperatura', 'Detector de temperatura', 'Heat detector'),
+  incAcionador: alarme('fam_inc_acionador_manual', 'Acionador manual', 'Manual call point'),
+  incAvisador: alarme('fam_inc_avisador_sonoro', 'Avisador sonoro', 'Sounder'),
+  incCentralAlarme: alarme('fam_inc_central_alarme', 'Central de alarme', 'Alarm control panel'),
+  incBlocoEmergencia: alarme('fam_inc_bloco_emergencia', 'Bloco de emergência', 'Emergency light unit'),
+  incConferirAlarme: {
+    label: t('Conferir alarme e emergência', 'Check alarm and emergency lighting'),
+    icon: 'check',
+    hint: t('Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.', 'Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.'),
+    run: () => { conferirPreventivo('alarme'); },
+  },
+} satisfies Record<
+  | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme',
+  ActionDef
+>;

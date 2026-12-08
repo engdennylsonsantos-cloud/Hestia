@@ -1,0 +1,136 @@
+import { notaPreventivo, sugerirPlacas } from '@hestia/engine';
+import { familiaDaBiblioteca, newId } from '@hestia/model';
+import { editor } from '../../editor/controller.ts';
+import { useUi } from '../../editor/state.ts';
+import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
+import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
+import { abrirPainelPreventivo, alternarCoberturaPreventivo, definirSugestaoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+
+/*
+ * Ações dos botões do painel Incêndio (fichas M94 a M98). Colocar é a colocação normal da Biblioteca (`iniciarInsercaoBloco`) com
+ * o tipo e as alturas já escolhidos; nada é sugerido nem posto pelo programa. Funções sem texto de interface além do status.
+ */
+
+/** Extintores da M90: família e tipo de cada botão da paleta. */
+export const EXTINTORES_PALETA = [
+  { id: 'pqs4', familia: 'fam_inc_extintor_pqs' },
+  { id: 'pqs6', familia: 'fam_inc_extintor_pqs' },
+  { id: 'pqs12', familia: 'fam_inc_extintor_pqs' },
+  { id: 'co2_4', familia: 'fam_inc_extintor_co2' },
+  { id: 'co2_6', familia: 'fam_inc_extintor_co2' },
+  { id: 'agua10', familia: 'fam_inc_extintor_agua' },
+] as const;
+
+export type TipoExtintor = (typeof EXTINTORES_PALETA)[number]['id'];
+
+/** Placas da M93: família de cada botão e, quando há, a nota que dá a altura de instalação (`hInst`). */
+export const PLACAS_PALETA = [
+  { id: 'saida', familia: 'fam_inc_placa_saida', notaAltura: 'incendio.placaSaida.altura' },
+  { id: 'extintor', familia: 'fam_inc_placa_extintor' },
+  { id: 'hidrante', familia: 'fam_inc_placa_hidrante' },
+  { id: 'alarme', familia: 'fam_inc_placa_alarme' },
+  { id: 'seta', familia: 'fam_inc_placa_seta', notaAltura: 'incendio.placaSaida.altura' },
+] as const;
+
+export type TipoPlaca = (typeof PLACAS_PALETA)[number]['id'];
+
+/**
+ * Hidrantes da M91. O abrigo grava o registro na altura da nota e a base 600 mm abaixo dela, mantendo a relação do tipo padrão
+ * (registro 1300, base 700). // CONFERIR: valor típico de mercado (conferir)
+ */
+const DESCIDA_REGISTRO_ATE_BASE_MM = 600;
+export type TipoHidrante = 'abrigo' | 'mangotinho' | 'recalque';
+
+/** Entra na colocação do abrigo, mangotinho ou registro de recalque. O mangotinho e o recalque seguem o padrão da própria família. */
+export function iniciarHidrante(tipo: TipoHidrante): boolean {
+  if (tipo === 'abrigo') {
+    const reg = notaPreventivo(editor.project, 'incendio.hidrante.alturaRegistro');
+    return iniciarInsercaoBloco('fam_inc_hidrante_abrigo', 'clique', editor.store, { tipoId: 'hid_65', values: { hReg: reg, hInst: Math.max(0, reg - DESCIDA_REGISTRO_ATE_BASE_MM) } });
+  }
+  return iniciarInsercaoBloco(tipo === 'mangotinho' ? 'fam_inc_hidrante_mangotinho' : 'fam_inc_hidrante_recalque', 'clique', editor.store);
+}
+
+/** Entra na colocação do extintor do tipo pedido, com a base na altura da nota. `false` se a família não existe. */
+export function iniciarExtintor(tipo: TipoExtintor): boolean {
+  const item = EXTINTORES_PALETA.find((x) => x.id === tipo);
+  if (!item) return false;
+  const extras: OpcoesInsercaoBloco = { tipoId: tipo, values: { hBase: notaPreventivo(editor.project, 'incendio.extintor.alturaBase') } };
+  return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
+}
+
+/** Entra na colocação da placa pedida. */
+export function iniciarPlaca(tipo: TipoPlaca): boolean {
+  const item = PLACAS_PALETA.find((x) => x.id === tipo);
+  if (!item) return false;
+  const extras: OpcoesInsercaoBloco = 'notaAltura' in item ? { values: { hInst: notaPreventivo(editor.project, item.notaAltura) } } : {};
+  return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
+}
+
+/**
+ * Entra na colocação de um dispositivo de alarme ou emergência (M92). A altura vem da nota da família (`ALTURAS_PREVENTIVO`); o
+ * detector, no teto, segue o `hInst` do tipo. Nada é posto pelo programa: o usuário clica onde quer.
+ */
+export function iniciarDispositivoDeAlarme(familiaId: string): boolean {
+  const nota = ALTURAS_PREVENTIVO[familiaId];
+  const extras: OpcoesInsercaoBloco = nota ? { values: { hInst: notaPreventivo(editor.project, nota) } } : {};
+  return iniciarInsercaoBloco(familiaId, 'clique', editor.store, extras);
+}
+
+/** Liga ou desliga a pintura da cobertura (alterna). */
+export function mostrarCobertura(c: CoberturaPreventivo): void {
+  alternarCoberturaPreventivo(c);
+  const ligada = usePreventivoUi.getState().cobertura === c;
+  useUi.setState({ status: { key: !ligada ? 'm94_cobertura_desligada' : c === 'hidrantes' ? 'm95_alcance_ligado' : 'm94_cobertura_ligada' } });
+}
+
+/** Abre o painel de conferência do escopo, listando os avisos do nível ativo. */
+export function conferirPreventivo(escopo: EscopoPreventivo): void {
+  abrirPainelPreventivo(escopo);
+}
+
+/**
+ * "Sugerir placas" (M98): calcula a sugestão para a rota (a do nível ativo que tiver mais pontos; ou a selecionada não existe porque a rota
+ * não é elemento) e a deixa na planta em cinza. NADA é gravado até `aplicarSugestaoDePlacas` (Enter).
+ */
+export function sugerirPlacasDaRota(): void {
+  const p = editor.project;
+  const nivelId = useUi.getState().levelId;
+  const rotas = Object.values(p.rotasFuga ?? {}).filter((r) => r.nivelId === nivelId);
+  if (rotas.length === 0) { useUi.setState({ status: { key: 'm98_sem_rota' } }); return; }
+  const placas = rotas.flatMap((r) => sugerirPlacas(p, r.id));
+  definirSugestaoPreventivo({ rotaId: rotas[0]!.id, nivelId, placas });
+  useUi.setState({ status: { key: 'm98_sugestao_status' } });
+}
+
+export function cancelarSugestaoDePlacas(): void {
+  definirSugestaoPreventivo(null);
+}
+
+/** Grava as placas sugeridas numa transação (1 Ctrl+Z). Traz a família da biblioteca quando o projeto ainda não a tem. */
+export function aplicarSugestaoDePlacas(): void {
+  const sug = usePreventivoUi.getState().sugestao;
+  if (!sug || sug.placas.length === 0) { definirSugestaoPreventivo(null); return; }
+  try {
+    editor.store.transaction('Colocar placas de saída sugeridas', () => {
+      for (const familiaId of new Set(sug.placas.map((x) => x.familiaId))) {
+        if (editor.project.componentFamilies?.[familiaId]) continue;
+        const f = familiaDaBiblioteca(familiaId);
+        if (!f) throw new Error(`Família não encontrada: ${familiaId}.`);
+        editor.store.exec({ type: 'upsertFamily', family: structuredClone(f) });
+      }
+      for (const x of sug.placas) {
+        editor.store.exec({
+          type: 'addComponent',
+          component: {
+            id: newId('cm'), kind: 'component', familyId: x.familiaId, typeId: null, levelId: sug.nivelId, x: x.posicao.x, y: x.posicao.y, z: 0,
+            rotation: x.rotation, mirrored: false, mark: '', values: { hInst: x.hInstMm },
+          },
+        });
+      }
+    });
+    useUi.setState({ status: { key: 'm98_sugestao_aplicada' } });
+  } catch (e) {
+    useUi.setState({ status: e instanceof Error ? e.message : String(e) });
+  }
+  definirSugestaoPreventivo(null);
+}

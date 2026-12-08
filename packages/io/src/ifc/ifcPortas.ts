@@ -25,7 +25,7 @@ const FLUXO_IFC: Record<LigacaoResolvida['fluxo'], string> = {
  * Domínio → `SystemType` (`IfcDistributionSystemEnum`). CONFERIR: nomes do enum de memória (eletroduto e eletrocalha caem em
  * ELECTRICAL; estrutural não tem sistema e sai NOTDEFINED).
  */
-const SISTEMA_IFC: Record<LigacaoResolvida['dominio'], string> = {
+export const SISTEMA_IFC: Record<LigacaoResolvida['dominio'], string> = {
   agua_fria: 'DOMESTICCOLDWATER',
   agua_quente: 'DOMESTICHOTWATER',
   esgoto: 'SEWAGE',

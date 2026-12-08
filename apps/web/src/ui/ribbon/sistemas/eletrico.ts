@@ -18,5 +18,6 @@ export function painelEletrico(): RibbonPanel {
     act('notasProjeto', 'large'),
     act('lightFixture', 'large', t('Luminária', 'Lighting')),
     tool('interruptor', 'large', { label: t('Comando de luz', 'Light switching'), icon: 'mepInterruptor' }),
+    act('plantaEletrico', 'large'),
     tool('bandeja', 'large', { label: t('Bandeja', 'Cable Tray'), icon: 'mepBandeja' }));
 }

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import type { NoArvore } from '@hestia/engine';
 import { irParaNo, selecionarNo } from './sistemasAcoes.ts';
 import { resumoDoNo, rotuloTipo } from './sistemasFiltro.ts';
@@ -12,20 +12,22 @@ interface Props {
   nos: readonly NoArvore[];
   abertas: ReadonlySet<string>;
   onAlternar: (chave: string) => void;
+  /** Botões extras de cada linha (filtro de sistemas da vista, ficha M60); ausente = só o que já existia. */
+  acoesDaLinha?: (no: NoArvore) => ReactNode;
 }
 
-export function SistemasPainel({ nos, abertas, onAlternar }: Props): ReactElement {
+export function SistemasPainel({ nos, abertas, onAlternar, acoesDaLinha }: Props): ReactElement {
   if (nos.length === 0) return <p className="sis-vazio">Nenhum sistema ou elemento encontrado.</p>;
   return (
     <ul className="sis-arvore" role="tree">
       {nos.map((n) => (
-        <Linha key={n.chave} no={n} nivel={0} abertas={abertas} onAlternar={onAlternar} />
+        <Linha key={n.chave} no={n} nivel={0} abertas={abertas} onAlternar={onAlternar} acoesDaLinha={acoesDaLinha} />
       ))}
     </ul>
   );
 }
 
-function Linha({ no, nivel, abertas, onAlternar }: { no: NoArvore; nivel: number; abertas: ReadonlySet<string>; onAlternar: (chave: string) => void }): ReactElement {
+function Linha({ no, nivel, abertas, onAlternar, acoesDaLinha }: { no: NoArvore; nivel: number; abertas: ReadonlySet<string>; onAlternar: (chave: string) => void; acoesDaLinha?: (no: NoArvore) => ReactNode }): ReactElement {
   const temFilhos = no.filhos.length > 0;
   const aberta = temFilhos && abertas.has(no.chave);
   return (
@@ -43,6 +45,7 @@ function Linha({ no, nivel, abertas, onAlternar }: { no: NoArvore; nivel: number
           </span>
         ) : null}
         <span className="sis-contador">{resumoDoNo(no)}</span>
+        {acoesDaLinha?.(no)}
         {no.ids.length > 0 ? (
           <button type="button" className="chiplink sis-ir" aria-label={`Ir para ${no.rotulo}`} onClick={() => irParaNo(no)}>
             Ir para
@@ -52,7 +55,7 @@ function Linha({ no, nivel, abertas, onAlternar }: { no: NoArvore; nivel: number
       {aberta ? (
         <ul role="group">
           {no.filhos.map((f) => (
-            <Linha key={f.chave} no={f} nivel={nivel + 1} abertas={abertas} onAlternar={onAlternar} />
+            <Linha key={f.chave} no={f} nivel={nivel + 1} abertas={abertas} onAlternar={onAlternar} acoesDaLinha={acoesDaLinha} />
           ))}
         </ul>
       ) : null}

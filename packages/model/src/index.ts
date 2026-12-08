@@ -198,6 +198,7 @@ export * from './circuitosEletricosConsulta.ts';
 export * from './circuitosCommands.ts';
 export * from './mep029Tipos.ts';
 export * from './mep029Commands.ts';
+export * from './preventivoPreset.ts';
 export * from './tabelasDimensionamento.ts';
 export * from './tabelasDimensionamentoPadrao.ts';
 export * from './furniture/index.ts';

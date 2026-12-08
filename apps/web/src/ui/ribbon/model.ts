@@ -34,6 +34,21 @@ export type ActionId =
   | 'groupComponents' | 'ungroupComponents' | 'familyEditor' | 'componentBudget' | 'componentLibrary' | 'componentRun' | 'importFurniture' | 'myBlocks'
   | 'lightFixture'
   | 'pontoTomada' | 'pontoTomadaDupla' | 'pontoTomadaEspecifica' | 'pontoInterruptor' | 'pontoInterruptorParalelo' | 'pontoTv' | 'pontoDados' | 'pontoTelefone' | 'pontoSensor' | 'pontoQuadro' | 'conferirEletrica'
+  // 0.2.9, frente D (fichas M61, M94 a M98): plantas por disciplina e painel Incêndio.
+  | 'plantaHidro' | 'plantaEletrico' | 'plantaHvac' | 'incendioPreparar'
+  // 0.2.9, M94: extintores e placas (painel Incêndio)
+  | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
+  // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
+  | 'incSugerirPlacas' | 'incConferirRotas'
+  // 0.2.9, M95: hidrantes e mangotinhos
+  // 0.2.9, M96: conferir chuveiros e detectores (a grade é a ferramenta `gradeAmbiente`)
+  | 'incConferirChuveiros'
+  // 0.2.9, M62: botão Próximo passo da aba Sistemas
+  | 'proximoPasso'
+  // 0.2.9, M97: alarme de incêndio e iluminação de emergência (colocar à mão e conferir)
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

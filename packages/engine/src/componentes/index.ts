@@ -65,3 +65,4 @@ export { centroDaPeca, classeDe, lerTuboMov, portasNoMundo, type TuboLido } from
 export { planejarTrocaDeBitola, type AlertaTroca, type CodigoAlertaTroca, type Comando, type ConexaoRemovida, type ConexaoTrocada, type PlanoTrocaBitola, type RecusaTroca, type ReducaoInserida } from './trocaBitola.ts';
 export * from './emendaBarra.ts';
 export * from './quantitativosHidraulicos.ts';
+export * from './filtroSistemas.ts';

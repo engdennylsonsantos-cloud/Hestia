@@ -12,5 +12,6 @@ export function painelHidraulica(): RibbonPanel {
     act('etiquetasMep', 'large'),
     act('notasProjeto', 'large'),
     act('pecasDoTipo', 'large'),
+    act('plantaHidro', 'large'),
     act('aparelhoSanitario', 'large'));
 }

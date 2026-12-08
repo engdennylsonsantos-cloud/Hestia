@@ -2,6 +2,9 @@ import type { ActionId } from '../model.ts';
 import { annotateActions } from './annotate.ts';
 import { aparelhosActions } from './aparelhos.ts';
 import { collabActions } from './collab.ts';
+import { disciplinasActions } from './disciplinas.ts';
+import { guiaActions } from './guia.ts';
+import { incendioActions } from './incendio.ts';
 import type { ActionDef } from './ctx.ts';
 import { eletricaActions } from './eletrica.ts';
 import { manageActions } from './manage.ts';
@@ -28,4 +31,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   ...collabActions,
   ...aparelhosActions,
   ...eletricaActions,
+  ...disciplinasActions,
+  ...incendioActions,
+  ...guiaActions,
 };

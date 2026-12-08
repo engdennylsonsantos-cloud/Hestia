@@ -46,10 +46,19 @@ export interface ContextoConfirmacaoBloco {
  */
 export type AoConfirmarBloco = (ctx: ContextoConfirmacaoBloco) => Id | null;
 
+/** Opções de quem inicia a inserção: gancho de gravação (M51) e tipo/valores já escolhidos (paletas do preventivo, M94). */
 export interface OpcoesInsercaoBloco {
   aoConfirmar?: AoConfirmarBloco;
-  /** Tipo da família a usar no rascunho (padrão: o `tipoPadrao`). */
+  /** Tipo da família a usar no rascunho e em cada cópia seguinte (padrão: o `tipoPadrao`). */
   tipoId?: Id;
+  /** Valores de instância já escolhidos: entram no rascunho e em cada cópia seguinte. */
+  values?: NonNullable<Component['values']>;
+}
+
+/** Tipo e valores guardados na inserção ativa (derivados das opções). */
+export interface ExtrasInsercaoBloco {
+  typeId?: Id;
+  values?: NonNullable<Component['values']>;
 }
 
 export interface InsercaoBlocoAtiva {
@@ -60,6 +69,8 @@ export interface InsercaoBlocoAtiva {
   origem: OrigemInsercaoBloco;
   rotacaoBase: number;
   mirrored: boolean;
+  /** Tipo e valores injetados na instância (M94); ausente = padrão da família. */
+  extras?: ExtrasInsercaoBloco;
   levelId: Id;
   projetoPrevia: Project;
   rascunho: Component;
@@ -95,12 +106,12 @@ function comFamiliasNoProjeto(p: Project, familias: readonly Familia[]): Project
   return { ...p, componentFamilies };
 }
 
-function criarRascunho(id: Id, familyId: Id, levelId: Id): Component {
+function criarRascunho(id: Id, familyId: Id, levelId: Id, extras?: ExtrasInsercaoBloco): Component {
   return {
     id,
     kind: 'component',
     familyId,
-    typeId: null,
+    typeId: extras?.typeId ?? null,
     levelId,
     order: 0,
     x: 0,
@@ -109,6 +120,7 @@ function criarRascunho(id: Id, familyId: Id, levelId: Id): Component {
     rotation: 0,
     mirrored: false,
     mark: '',
+    ...(extras?.values ? { values: { ...extras.values } } : {}),
   };
 }
 
@@ -147,8 +159,10 @@ export function iniciarInsercaoBloco(
   const dependencias = existente ? [] : faltantes(store, familia);
   const projetoPrevia = comFamiliasNoProjeto(projeto, [...dependencias, ...(existente ? [] : [familia])]);
   const id = newId('cm');
-  const rascunho = criarRascunho(id, familia.id, levelId);
-  if (opcoes.tipoId) rascunho.typeId = opcoes.tipoId;
+  const extras: ExtrasInsercaoBloco | undefined = opcoes.tipoId || opcoes.values
+    ? { ...(opcoes.tipoId ? { typeId: opcoes.tipoId } : {}), ...(opcoes.values ? { values: opcoes.values } : {}) }
+    : undefined;
+  const rascunho = criarRascunho(id, familia.id, levelId, extras);
   const caixa = caixaLocalDoComponente(projetoPrevia, rascunho) ?? CAIXA_VAZIA;
   const outros = corposDoNivel(projetoPrevia, levelId, new Set([id]));
   const faces = facesDasParedes(projetoPrevia, levelId);
@@ -166,6 +180,7 @@ export function iniciarInsercaoBloco(
       origem,
       rotacaoBase: 0,
       mirrored: false,
+      ...(extras ? { extras } : {}),
       levelId,
       projetoPrevia,
       rascunho,
@@ -327,7 +342,7 @@ export function confirmarInsercaoBloco(manterAtivo = false, store: ProjectStore 
 
   const novoId = newId('cm');
   const novoProjeto = store.project;
-  const novoRascunho = { ...criarRascunho(novoId, cur.familia.id, cur.levelId), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  const novoRascunho = { ...criarRascunho(novoId, cur.familia.id, cur.levelId, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
   const outros = corposDoNivel(novoProjeto, cur.levelId, new Set([novoId]));
   useInsercaoBloco.setState({
     ativo: {

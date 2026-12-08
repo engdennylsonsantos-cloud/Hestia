@@ -1,9 +1,14 @@
-import { act, panel, soon, t, tool, type RibbonPanel } from '../model.ts';
+import { act, panel, soon, split, t, tool, type RibbonPanel } from '../model.ts';
 
 /** Painel Elétrico da aba Sistemas (ficha M01: extraído de `tabsSoon.ts`, mesmo conteúdo). */
 export function painelEletrico(): RibbonPanel {
   return panel('sis-eletrico', t('Elétrico', 'Electrical'),
     tool('eletroduto', 'large', { label: t('Eletroduto', 'Conduit'), icon: 'mepEletroduto' }),
+    split(act('pontoTomada', 'large'), [
+      act('pontoTomada', 'small'), act('pontoTomadaDupla', 'small'), act('pontoTomadaEspecifica', 'small'),
+      act('pontoInterruptor', 'small'), act('pontoInterruptorParalelo', 'small'),
+      act('pontoTv', 'small'), act('pontoDados', 'small'), act('pontoTelefone', 'small'), act('pontoSensor', 'small'),
+    ], t('Ponto elétrico', 'Electrical point')),
     act('familiasEletrico', 'large'),
     act('circuitos', 'large'),
     act('quantitativosEletricos', 'large'),

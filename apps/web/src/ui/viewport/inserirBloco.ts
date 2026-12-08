@@ -29,6 +29,29 @@ const CAIXA_VAZIA: CaixaLocal = { min: [0, 0, 0], max: [0, 0, 0] };
 
 export type OrigemInsercaoBloco = 'arrasto' | 'clique';
 
+/** O que o gancho `aoConfirmar` recebe ao confirmar: o ponto do cursor (e na parede, no 3D), o rascunho e o projeto. */
+export interface ContextoConfirmacaoBloco {
+  ponto: Vec2;
+  pontoNaParede?: Vec2;
+  rascunho: Component;
+  levelId: Id;
+  store: ProjectStore;
+  /** Família em inserção (a da biblioteca ou a já presente no projeto). */
+  familia: Familia;
+}
+
+/**
+ * Gancho opcional (M51): quem inicia a inserção assume a gravação (ex.: ponto elétrico dentro de caixa). Devolve o id
+ * do elemento principal criado ou `null` quando não confirmou (a inserção continua ativa, com o status já explicado).
+ */
+export type AoConfirmarBloco = (ctx: ContextoConfirmacaoBloco) => Id | null;
+
+export interface OpcoesInsercaoBloco {
+  aoConfirmar?: AoConfirmarBloco;
+  /** Tipo da família a usar no rascunho (padrão: o `tipoPadrao`). */
+  tipoId?: Id;
+}
+
 export interface InsercaoBlocoAtiva {
   familiaId: Id;
   familia: Familia;
@@ -49,6 +72,7 @@ export interface InsercaoBlocoAtiva {
   ultimoCamPos?: Vec2;
   paredeSnap?: number;
   vizinhoSnap?: Id;
+  aoConfirmar?: AoConfirmarBloco;
 }
 
 export interface OpcoesMoverInsercao {
@@ -104,6 +128,7 @@ export function iniciarInsercaoBloco(
   familiaId: Id,
   origem: OrigemInsercaoBloco,
   store: ProjectStore = editor.store,
+  opcoes: OpcoesInsercaoBloco = {},
 ): boolean {
   const projeto = store.project;
   const levelId = useUi.getState().levelId;
@@ -123,6 +148,7 @@ export function iniciarInsercaoBloco(
   const projetoPrevia = comFamiliasNoProjeto(projeto, [...dependencias, ...(existente ? [] : [familia])]);
   const id = newId('cm');
   const rascunho = criarRascunho(id, familia.id, levelId);
+  if (opcoes.tipoId) rascunho.typeId = opcoes.tipoId;
   const caixa = caixaLocalDoComponente(projetoPrevia, rascunho) ?? CAIXA_VAZIA;
   const outros = corposDoNivel(projetoPrevia, levelId, new Set([id]));
   const faces = facesDasParedes(projetoPrevia, levelId);
@@ -148,6 +174,7 @@ export function iniciarInsercaoBloco(
       faces,
       ultimoPonto: null,
       ultimoSemEncaixe: false,
+      ...(opcoes.aoConfirmar ? { aoConfirmar: opcoes.aoConfirmar } : {}),
     },
   });
   useUi.setState((s) => ({
@@ -236,6 +263,37 @@ export function confirmarInsercaoBloco(manterAtivo = false, store: ProjectStore 
   if (!cur || !cur.ultimoPonto) {
     cancelarInsercaoBloco();
     return null;
+  }
+
+  if (cur.aoConfirmar) {
+    const idCriado = cur.aoConfirmar({
+      ponto: cur.ultimoPonto,
+      ...(cur.ultimoPontoParede ? { pontoNaParede: cur.ultimoPontoParede } : {}),
+      rascunho: cur.rascunho,
+      levelId: cur.levelId,
+      store,
+      familia: cur.familia,
+    });
+    if (idCriado === null) return null;
+    if (!manterAtivo) {
+      useInsercaoBloco.setState({ ativo: null });
+      return idCriado;
+    }
+    const projetoNovo = store.project;
+    const novoId = newId('cm');
+    const rascunhoNovo = { ...criarRascunho(novoId, cur.familia.id, cur.levelId), typeId: cur.rascunho.typeId, rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+    useInsercaoBloco.setState({
+      ativo: {
+        ...cur,
+        jaNoProjeto: true,
+        dependencias: [],
+        origem: 'clique',
+        projetoPrevia: projetoNovo,
+        rascunho: rascunhoNovo,
+        outros: corposDoNivel(projetoNovo, cur.levelId, new Set([novoId])),
+      },
+    });
+    return idCriado;
   }
 
   const componente = structuredClone(cur.rascunho);

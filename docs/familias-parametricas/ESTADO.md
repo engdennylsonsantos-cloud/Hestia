@@ -446,3 +446,9 @@ ABERTO ou limitado:
 ## Testes atualizados por decisão (0.2.9)
 
 M00 (esquema 36 → 37): só o número da versão gravada mudou nos testes que o fixavam (`esquema*.test.ts`, `esquemaMepIntegracao`, `esquemaFixtures`, `componentes`, `componentGroups`, `caracterizacao`, `copyLink`, `furniture`, `guardaCorpo`, `openingComposition*`, `ramp`, `viewProfile`, `viewRange`, `wallCurtain*`, `disciplineProfileTolerancia`, `ifcPlanViews`); nos de "versão futura" o arquivo recusado passou de 37 para 38. No `ifcPlanViews` o hash do IFC sem plantas mudou de `d474537c` para `7f788da7` (o tamanho não muda: só o dígito de `SchemaVersion`). A lista `TIPOS_CIRCUITO` ganhou `alarme` e `emergencia`; nenhum teste fixava a lista.
+
+## Testes atualizados por decisão (MEP 0.2.9, frente B)
+
+1. `apps/web/src/ui/ribbon/actions.test.ts`, lista `IDS_DA_FAIXA`: a ficha M51 acrescentou nove ações do menu "Ponto elétrico" (`pontoTomada`, `pontoTomadaDupla`, `pontoTomadaEspecifica`, `pontoInterruptor`, `pontoInterruptorParalelo`, `pontoTv`, `pontoDados`, `pontoTelefone`, `pontoSensor`). O teste exige que a lista bata com o registro, então os ids entraram na lista. Nenhuma asserção foi enfraquecida.
+2. M51, alturas: a ficha dizia `hInst = 300`; as notas de projeto definem a altura do CENTRO do ponto (`altura.tomadaBaixa` = 300, `altura.interruptor` = 1100). Vale a nota: `hInst = centro − A/2` (`hInstDoCentro`). Valores de mercado, a conferir.
+3. M51, caixa: o dispositivo se liga à caixa só por `Component.caixaId` (sem usar as portas laterais da caixa), e a rede (M59) enxerga essa ligação como vizinhança.

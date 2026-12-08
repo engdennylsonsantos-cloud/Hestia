@@ -428,6 +428,10 @@ Entregue (ledger em PLANO-FASE-4.md): F1 conformidade entre conexões (tubo curt
 
 Decisões do dono: o programa só TRAÇA (nenhum dimensionamento elétrico nem hidráulico); excêntrica com fundo alinhado por padrão e opção editável; a troca automática de disciplina saiu (só avisa); bump do esquema autorizado; corte e elevação ficam para a fase seguinte.
 
+## Testes atualizados por decisão (0.2.9)
+
+- **M02** — `packages/engine/src/componentes/bibliotecaMep.motor.test.ts`: a condição mínima de ligações por família virou a tabela `MINIMO_LIGACOES`. Tampão, ralos, difusores, terminais, torneiras, pontos e as famílias de incêndio com uma ligação pedem 1; extintor e placa pedem 0; as demais seguem pedindo 2. A intenção do teste (ligação coerente por família) não mudou; a edição é autorizada pela ficha M02 e registrada aqui (RC11).
+
 ABERTO ou limitado:
 1. F5b (melhorias de visibilidade da cota: campo na barra, rótulo de cota): só se o dono pedir; a cota por trecho já funciona desde a F3.
 2. Valores provisórios CONFERIR (norma/fabricante): mínimo de 10 mm entre conexões, raio mínimo do corrugado (6 × diâmetro externo), cores do Tigreflex, limite de 3 curvas entre caixas, posição das entradas dos dispositivos, bolsa da luva da Krona (45 mm contra 39,5 mm de meia luva), faixa de declividade do esgoto (1 a 5 %), comprimento da barra (provisório). A conferência dos catálogos contra os PDFs (Krona e Tigre) é trabalho humano.

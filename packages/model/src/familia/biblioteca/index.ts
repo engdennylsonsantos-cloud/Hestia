@@ -23,6 +23,21 @@ import { KRONA_SOLDAVEL_FAMILIAS } from './kronaSoldavel.ts';
 import { KRONA_ELETRICA_FAMILIAS } from './kronaEletrica.ts';
 import { TIGREFLEX_ELETRICA_FAMILIAS } from './tigreflexEletrica.ts';
 import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
+import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
+import { APARELHOS_BANHO } from './aparelhosBanho.ts';
+import { RESERVATORIO_PRUMADAS } from './reservatorioPrumadas.ts';
+import { EQUIPAMENTOS_HIDRO } from './equipamentosHidro.ts';
+import { PECAS_EM_LINHA } from './pecasEmLinha.ts';
+import { TUBULACAO_VENTILACAO } from './tuboVentilacao.ts';
+import { TUBULACAO_PLUVIAL } from './tuboPluvial.ts';
+import { TUBULACAO_AGUA_QUENTE } from './tuboAguaQuente.ts';
+import { TUBULACAO_GAS } from './tuboGas.ts';
+import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
+import { PONTOS_ELETRICOS } from './pontosEletricos.ts';
+import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
+import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
+import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
+import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este
@@ -65,6 +80,21 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...KRONA_ELETRICA_FAMILIAS,
   ...TIGREFLEX_ELETRICA_FAMILIAS,
   ...QUADROS_ELETRICOS,
+  ...APARELHOS_COZINHA_SERVICO,
+  ...APARELHOS_BANHO,
+  ...RESERVATORIO_PRUMADAS,
+  ...EQUIPAMENTOS_HIDRO,
+  ...PECAS_EM_LINHA,
+  ...TUBULACAO_VENTILACAO,
+  ...TUBULACAO_PLUVIAL,
+  ...TUBULACAO_AGUA_QUENTE,
+  ...TUBULACAO_GAS,
+  ...TUBULACAO_INCENDIO,
+  ...PONTOS_ELETRICOS,
+  ...INCENDIO_EXTINTORES,
+  ...INCENDIO_HIDRANTES,
+  ...INCENDIO_DETECCAO,
+  ...INCENDIO_SINALIZACAO,
 ];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */

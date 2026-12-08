@@ -72,6 +72,9 @@ const SEM_TRACADO = new Set([
   'spotElevation', 'spotCoordinate', 'northArrow', 'terrainSpot',
   // Definir norte (N3): dois cliques só medem o ângulo; não criam elemento no modelo.
   'defineNorth',
+  // Ficha M01: placeholders do registro (Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga)
+  // ainda não traçam nada; cada ficha dona os classifica quando implementar o traçado.
+  'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga',
 ]);
 
 function idsDoRegistro(): string[] {

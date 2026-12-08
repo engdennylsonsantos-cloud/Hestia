@@ -34,8 +34,15 @@ describe('perfis de atalho', () => {
     // O perímetro não tem tecla: abre-se pelas ferramentas Telhado, Piso, Laje e Forro.
     // Colar é um modo transitório (Ctrl+V ou o botão Colar), não uma ferramenta da faixa: fica sem sequência de letras.
     const ferramentas = Object.keys(TOOL_LABEL).filter((id) => id !== 'select' && id !== 'perimeter' && id !== 'paste' && id !== 'plugin' && id !== 'defineNorth'); // 'defineNorth': uso raro (uma vez por projeto), aberta pela faixa e pelo diálogo Localização; decisão do dono: sem atalho // 'plugin' (SUPLEMENTOS): aberta pelo botão do suplemento, sem tecla
+    // Ficha M01: no perfil simples as 26 letras e os 10 dígitos já são comandos e a letra V esgotou as combinações de
+    // duas teclas; as ferramentas novas (Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga)
+    // recebem sequência só no perfil Revit até alguma tecla ser liberada.
+    const semTeclaNoSimples = new Set(['ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga']);
     for (const perfil of perfis) {
-      for (const id of ferramentas) expect(SHORTCUT_PROFILES[perfil][id as keyof typeof TOOL_LABEL], `${perfil}:${id}`).toBeTruthy();
+      for (const id of ferramentas) {
+        if (perfil === 'simples' && semTeclaNoSimples.has(id)) continue;
+        expect(SHORTCUT_PROFILES[perfil][id as keyof typeof TOOL_LABEL], `${perfil}:${id}`).toBeTruthy();
+      }
     }
     expect(COMANDOS_COM_ATALHO).toEqual(expect.arrayContaining([...ferramentas, 'atalhos']));
   });

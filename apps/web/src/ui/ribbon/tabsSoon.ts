@@ -1,6 +1,10 @@
 import { ALTURA_PADRAO, LADOS_PADRAO, type ModoMassa, type ToolOptions } from '@hestia/tools';
 import { useUi } from '../../editor/state.ts';
 import { MASSA_NA_FAIXA } from './massaNaFaixa.ts';
+import { painelHidraulica } from './sistemas/hidraulica.ts';
+import { painelEletrico } from './sistemas/eletrico.ts';
+import { painelHvac } from './sistemas/hvac.ts';
+import { painelMecanico } from './sistemas/mecanico.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
 /**
@@ -51,18 +55,11 @@ export const TABS_SOON: RibbonTab[] = [
   ),
   tab('sistemas', t('Sistemas', 'Systems'),
     // Cada painel lê a tabela de destinos (J1): o que a pessoa classifica no editor de famílias aparece aqui sozinho.
-    panel('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'),
-      tool('tubo', 'large', { label: t('Tubo', 'Pipe'), icon: 'mepTubo' }),
-      act('familiasHidro', 'large'),
-      act('verificarRede', 'large', t('Verificar rede', 'Check network')),
-      act('catalogoMep', 'large'),
-      act('quantitativosHidraulicos', 'large'),
-      act('navegadorSistemas', 'large'),
-      act('etiquetasMep', 'large'),
-      soon(t('Aparelho sanitário', 'Fixture'), 'mepAparelhoSanitario')),
-    panel('sis-eletrico', t('Elétrico', 'Electrical'), tool('eletroduto', 'large', { label: t('Eletroduto', 'Conduit'), icon: 'mepEletroduto' }), act('familiasEletrico', 'large'), act('circuitos', 'large'), act('quantitativosEletricos', 'large'), act('quadroDeCargas', 'large'), act('lightFixture', 'large', t('Luminária', 'Lighting')), soon(t('Bandeja', 'Cable Tray'), 'mepBandeja')),
-    panel('sis-hvac', t('HVAC', 'HVAC'), act('familiasHvac', 'large'), soon(t('Tubo flexível', 'Flex Duct'), 'mepTuboFlexivel')),
-    panel('sis-mecanico', t('Mecânico', 'Mechanical'), soon(t('Equipamento', 'Equipment'), 'mepEquipamento'), tool('component', 'large', { label: t('Componente', 'Component'), icon: 'component' })),
+    // Os painéis vivem em `sistemas/` desde a ficha M01; o painel Incêndio entra na aba pela M61.
+    painelHidraulica(),
+    painelEletrico(),
+    painelHvac(),
+    painelMecanico(),
   ),
   tab('analisar', t('Analisar', 'Analyze'),
     p('ana-espacos', t('Espaços e zonas', 'Spaces & Zones'), [t('Espaço', 'Space')], [t('Zona', 'Zone')]),

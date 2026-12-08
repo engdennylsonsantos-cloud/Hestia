@@ -57,11 +57,17 @@ import { ComponentTool } from './componentTool.ts';
 import { FurnitureTool } from './furnitureTool.ts';
 import { TuboTool } from './tuboTool.ts';
 import { EletrodutoTool } from './eletrodutoTool.ts';
+import { LigarTool } from './ligarTool.ts';
+import { PecaLinhaTool } from './pecaLinhaTool.ts';
+import { BandejaTool } from './bandejaTool.ts';
+import { InterruptorTool } from './interruptorTool.ts';
+import { GradeAmbienteTool } from './gradeAmbienteTool.ts';
+import { RotaFugaTool } from './rotaFugaTool.ts';
 
-export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot';
+export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
 
 export const TOOL_GROUPS: Array<{ title: string; tools: ToolId[] }> = [
-  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'railing', 'room'] },
+  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'railing', 'room'] },
   { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof'] },
   { title: 'Anotar', tools: ['level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'tag', 'northArrow'] },
   { title: 'Medir', tools: ['measure'] },
@@ -92,6 +98,18 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new TuboTool(env);
     case 'eletroduto':
       return new EletrodutoTool(env);
+    case 'ligar':
+      return new LigarTool(env);
+    case 'pecaLinha':
+      return new PecaLinhaTool(env);
+    case 'bandeja':
+      return new BandejaTool(env);
+    case 'interruptor':
+      return new InterruptorTool(env);
+    case 'gradeAmbiente':
+      return new GradeAmbienteTool(env);
+    case 'rotaFuga':
+      return new RotaFugaTool(env);
     case 'paste':
       return new PasteTool(env);
     case 'terrain':
@@ -228,6 +246,12 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   component: 'Componente',
   tubo: 'Tubo',
   eletroduto: 'Eletroduto',
+  ligar: 'Ligar',
+  pecaLinha: 'Peça em linha',
+  bandeja: 'Bandeja',
+  interruptor: 'Interruptor',
+  gradeAmbiente: 'Grade no ambiente',
+  rotaFuga: 'Rota de fuga',
   floor: 'Piso',
   slab: 'Laje',
   ceiling: 'Forro',

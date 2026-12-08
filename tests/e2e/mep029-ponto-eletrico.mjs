@@ -45,6 +45,7 @@ await rep.step('4. um Ctrl+Z desfaz o último ponto inteiro (caixa e tomada)', a
   const c = await comps();
   rep.check('uma caixa e uma tomada', c.filter((x) => x.f.startsWith('fam_caixa')).length === 1 && c.filter((x) => x.f === 'fam_tomada_2p_t').length === 1, '');
 });
-rep.check('sem erros de página', erros.length === 0, erros.join(' | '));
+await rep.step('5. sem erros de página', async () => { rep.check('sem erros', erros.length === 0, erros.join(' | ').slice(0, 300)); });
 await browser.close();
-rep.finish?.();
+rep.summary();
+process.exit(rep.steps.some((x) => x.status === 'FAIL') ? 1 : 0);

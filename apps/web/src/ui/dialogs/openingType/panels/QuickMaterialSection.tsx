@@ -11,7 +11,7 @@ import {
 } from '@hestia/model';
 import { useProject } from '../../../../editor/controller.ts';
 import { useT } from '../../../../editor/i18n.ts';
-import { LinhaCampo, Lista, Secao, Segmentado, vars } from '../../../kit/index.ts';
+import { LinhaCampo, Lista, Secao, vars } from '../../../kit/index.ts';
 import { setGlassKind } from '../openingTypeControls.ts';
 
 interface QuickProfileItem {
@@ -151,11 +151,11 @@ export function QuickMaterialSection({ d, materials, support, onChange }: QuickM
       ) : null}
 
       <LinhaCampo rotulo={t('dlo_q_glass')} id="op-q-glass">
-        <Segmentado<OpeningGlassKind | ''>
-          ariaLabel={t('dlo_q_glass')}
-          value={VIDROS_RAPIDOS.includes(d.glassKind ?? 'clear') ? (d.glassKind ?? 'clear') : ''}
-          onChange={(v) => { if (v) onChange(setGlassKind(d, v)); }}
-          opcoes={VIDROS_RAPIDOS.map((kind) => ({ valor: kind, rotulo: vidrosLabel[kind] }))}
+        <Lista
+          id="op-q-glass"
+          value={d.glassKind ?? 'clear'}
+          onChange={(v) => onChange(setGlassKind(d, v as OpeningGlassKind))}
+          opcoes={(VIDROS_RAPIDOS.includes(d.glassKind ?? 'clear') ? VIDROS_RAPIDOS : [...VIDROS_RAPIDOS, d.glassKind ?? 'clear']).map((kind) => ({ valor: kind, rotulo: vidrosLabel[kind] }))}
         />
       </LinhaCampo>
 

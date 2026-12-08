@@ -1,0 +1,259 @@
+import { familiaDaBiblioteca, isComponent, newId, notaDe, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { alturaDoCentro, hInstDoCentro, valorDaFamilia, type NivelAltura } from './alturasPontos.ts';
+import { aoLongoDaPeca, faceDaParede, poseNaFace, type FaceDaParede, type LadoDaParede } from './paredeEletrica.ts';
+
+/*
+ * Ponto elétrico na parede, dentro de uma caixa (ficha M51). `planejarPontoNaParede` é PURA: devolve o plano (famílias a gravar,
+ * instâncias a criar, caixa 4x2 a trocar por 4x4) sem tocar o projeto; `comandosDoPlano` o transforma em comandos, que a interface
+ * grava numa transação (um Ctrl+Z desfaz tudo). A caixa é física: o dispositivo recebe `caixaId`, e dispositivos de circuitos
+ * diferentes podem dividir a mesma caixa. O programa só coloca o ponto que o usuário clicou: nada aqui escolhe posição.
+ */
+
+export const FAMILIA_CAIXA_4X2 = 'fam_caixa_4x2';
+export const FAMILIA_CAIXA_4X4 = 'fam_caixa_4x4';
+
+/** Folga (mm) da caixa em torno dos dispositivos que ela guarda. CONFERIR: valor típico de mercado (conferir). */
+const FOLGA_CAIXA_MM = 20;
+/** Passo (mm) entre dispositivos empilhados na mesma caixa (altura + 100 mm). CONFERIR: valor típico de mercado (conferir). */
+const PASSO_EMPILHAR_MM = 100;
+
+export interface OpcoesPontoNaParede {
+  familiaId: Id;
+  tipoId?: Id | null;
+  paredeId: Id;
+  /** Distância (m) do início `a` da parede até o centro do ponto, medida no eixo. */
+  posicaoAoLongo: number;
+  nivelId: Id;
+  /** Falso (tecla Ctrl) nunca agrupa: sempre cria caixa nova. */
+  agrupar: boolean;
+  /** Face da parede onde o ponto entra (padrão: a da esquerda de a→b). */
+  lado?: LadoDaParede;
+  /** Altura da nota de projeto (padrão), de bancada ou alta. */
+  nivelAltura?: NivelAltura;
+  /** Ao entrar numa caixa existente: empilha acima (altura + 100 mm) em vez de pôr ao lado. */
+  empilhar?: boolean;
+  /** Cota (mm) do clique quando a vista a conhece (3D e elevação): também conta na distância até a caixa existente. */
+  alturaCliqueMm?: number;
+  /** Gerador de ids (testes); o padrão é `newId`. */
+  novoId?: (prefixo: string) => Id;
+}
+
+export interface PlanoPontoNaParede {
+  ok: boolean;
+  /** Motivo da recusa quando `ok` é falso. */
+  motivo?: string;
+  /** Avisos que não impedem o plano (caixa cheia, caixa com eletroduto mantida, etc.). */
+  avisos: string[];
+  /** Famílias que ainda não estão no projeto e precisam ser gravadas antes das instâncias. */
+  familias: Familia[];
+  /** Instâncias a criar, na ordem: caixa nova (se houver) e dispositivo. */
+  criar: Component[];
+  /** Alterações em instâncias existentes (caixa 4x2 trocada por 4x4 e redimensionada). */
+  trocar: { id: Id; patch: Partial<Omit<Component, 'id' | 'kind' | 'order'>> }[];
+  dispositivoId?: Id;
+  caixaId?: Id;
+  /** Cota (mm) do centro do dispositivo. */
+  alturaMm?: number;
+  /** O dispositivo entrou numa caixa que já existia. */
+  agrupou: boolean;
+  /** A caixa 4x2 foi trocada por 4x4. */
+  trocouCaixa: boolean;
+}
+
+const recusa = (motivo: string): PlanoPontoNaParede => ({ ok: false, motivo, avisos: [], familias: [], criar: [], trocar: [], agrupou: false, trocouCaixa: false });
+
+function familiaDoProjeto(p: Project, id: Id): Familia | undefined {
+  return p.componentFamilies?.[id] ?? familiaDaBiblioteca(id);
+}
+
+function limiteDaCaixa(p: Project, familiaId: Id): number {
+  const v = notaDe(p, familiaId === FAMILIA_CAIXA_4X2 ? 'eletrica.maxDispositivosCaixa4x2' : 'eletrica.maxDispositivosCaixa4x4');
+  return Number.isFinite(v) ? v : 1;
+}
+
+/** Um dispositivo já posto na parede: posição ao longo do eixo (m), cota do centro e tamanho (mm). */
+interface Ocupante {
+  id: Id;
+  aoLongo: number;
+  centroMm: number;
+  L: number;
+  A: number;
+}
+
+function ocupantesDaCaixa(p: Project, caixaId: Id, face: FaceDaParede): Ocupante[] {
+  const out: Ocupante[] = [];
+  for (const c of Object.values(p.elements)) {
+    if (!isComponent(c) || c.caixaId !== caixaId) continue;
+    const f = p.componentFamilies?.[c.familyId];
+    if (!f) continue;
+    const L = valorDaFamilia(f, c.typeId, 'L', 80);
+    const A = valorDaFamilia(f, c.typeId, 'A', 80);
+    const aoLongo = aoLongoDaPeca(face, c, L);
+    const hInst = typeof c.values?.hInst === 'number' ? c.values.hInst : valorDaFamilia(f, c.typeId, 'hInst', 300);
+    out.push({ id: c.id, aoLongo: aoLongo ?? 0, centroMm: hInst + A / 2, L, A });
+  }
+  return out.sort((a, b) => a.aoLongo - b.aoLongo);
+}
+
+/** Caixa 4x2 ou 4x4 desta face mais perto do clique (distância até a borda), dentro do raio das notas; `null` se nenhuma. */
+function caixaPerto(p: Project, face: FaceDaParede, aoLongo: number, alturaClique: number | undefined, raioMm: number): { caixa: Component; familia: Familia; aoLongo: number } | null {
+  let melhor: { caixa: Component; familia: Familia; aoLongo: number; custo: number } | null = null;
+  for (const c of Object.values(p.elements)) {
+    if (!isComponent(c) || (c.familyId !== FAMILIA_CAIXA_4X2 && c.familyId !== FAMILIA_CAIXA_4X4) || c.levelId !== face.parede.levelId) continue;
+    const f = p.componentFamilies?.[c.familyId];
+    if (!f) continue;
+    const L = typeof c.values?.L === 'number' ? c.values.L : valorDaFamilia(f, c.typeId, 'L', 100);
+    const A = typeof c.values?.A === 'number' ? c.values.A : valorDaFamilia(f, c.typeId, 'A', 50);
+    const s = aoLongoDaPeca(face, c, L);
+    if (s === null) continue;
+    // Distância do clique à caixa (0 dentro dela): medida até a borda, porque a caixa cresce ao receber mais dispositivos.
+    const dAlong = Math.max(0, Math.abs(s - aoLongo) * 1000 - L / 2);
+    const dAlt = alturaClique === undefined ? 0 : Math.max(0, Math.abs(c.z * 1000 + A / 2 - alturaClique) - A / 2);
+    if (dAlong > raioMm || dAlt > raioMm) continue;
+    const custo = Math.hypot(dAlong, dAlt);
+    if (!melhor || custo < melhor.custo) melhor = { caixa: c, familia: f, aoLongo: s, custo };
+  }
+  return melhor ? { caixa: melhor.caixa, familia: melhor.familia, aoLongo: melhor.aoLongo } : null;
+}
+
+/**
+ * Planeja a colocação de UM dispositivo na parede. Nunca lança e nunca altera `p`. Parede curva ou inclinada, posição fora da parede
+ * ou família ausente recusam com o motivo (`ok` falso). Com `agrupar` e uma caixa a até `eletrica.raioAgruparNaCaixa` do clique na
+ * mesma face, com vaga, o dispositivo entra nela; a 4x2 vira 4x4 ao passar de 1 para 2 dispositivos, desde que não haja eletroduto
+ * ligado a ela (com eletroduto a caixa é mantida e o plano avisa). Sem vaga, entra caixa nova.
+ */
+export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): PlanoPontoNaParede {
+  const rf = faceDaParede(p, o.paredeId, o.nivelId, o.lado ?? 'esquerda');
+  if (!rf.ok) return recusa(rf.motivo);
+  const face = rf.face;
+  if (!Number.isFinite(o.posicaoAoLongo) || o.posicaoAoLongo < 0 || o.posicaoAoLongo > face.comprimento) return recusa('A posição está fora da parede.');
+  const familia = familiaDoProjeto(p, o.familiaId);
+  if (!familia) return recusa(`Família não encontrada: ${o.familiaId}.`);
+  if (familia.hospedagem !== 'parede') return recusa('Este ponto elétrico não é de parede.');
+  const fam2 = familiaDoProjeto(p, FAMILIA_CAIXA_4X2);
+  const fam4 = familiaDoProjeto(p, FAMILIA_CAIXA_4X4);
+  if (!fam2 || !fam4) return recusa('As caixas 4x2 e 4x4 não estão na biblioteca.');
+
+  const novoId = o.novoId ?? newId;
+  const tipoId = o.tipoId ?? null;
+  const L = valorDaFamilia(familia, tipoId, 'L', 80);
+  const A = valorDaFamilia(familia, tipoId, 'A', 80);
+  const avisos: string[] = [];
+  const raio = notaDe(p, 'eletrica.raioAgruparNaCaixa');
+  const existente = o.agrupar && Number.isFinite(raio) ? caixaPerto(p, face, o.posicaoAoLongo, o.alturaCliqueMm, raio) : null;
+
+  let caixaId: Id;
+  let aoLongo = o.posicaoAoLongo;
+  let centroMm = alturaDoCentro(p, familia, tipoId, o.nivelAltura ?? 'padrao');
+  const criar: Component[] = [];
+  const trocar: PlanoPontoNaParede['trocar'] = [];
+  let agrupou = false;
+  let trocouCaixa = false;
+  let caixaFamilia = fam2;
+  let caixaVai: { aoLongo: number; centroMm: number; L: number; A: number } | null = null;
+
+  const base = (id: Id, familyId: Id, typeId: Id | null, pose: { x: number; y: number; rotation: number }, z: number, values?: Component['values']): Component => ({
+    id, kind: 'component', familyId, typeId, levelId: o.nivelId, order: 0, x: pose.x, y: pose.y, z, rotation: pose.rotation, mirrored: false, mark: '', ...(values ? { values } : {}),
+  });
+
+  // Caixa com vaga? Senão cria caixa nova.
+  let aproveita = existente;
+  if (aproveita) {
+    const ocupantes = ocupantesDaCaixa(p, aproveita.caixa.id, face);
+    const quer = ocupantes.length + 1;
+    const ehQuatroPorDois = aproveita.caixa.familyId === FAMILIA_CAIXA_4X2;
+    const ligada = Object.keys(aproveita.caixa.ligacoes ?? {}).length > 0;
+    const trocaria = ehQuatroPorDois && quer >= 2 && !ligada;
+    const limite = trocaria ? limiteDaCaixa(p, FAMILIA_CAIXA_4X4) : limiteDaCaixa(p, aproveita.caixa.familyId);
+    if (quer > limite) {
+      avisos.push(`A caixa já tem ${ocupantes.length} dispositivo(s) (limite ${limite}): entrou numa caixa nova.`);
+      aproveita = null;
+    } else {
+      agrupou = true;
+      caixaId = aproveita.caixa.id;
+      // Mesma altura da caixa: o centro do primeiro dispositivo dela (ou o da própria caixa quando está vazia).
+      const ref = ocupantes[0];
+      const Acaixa = typeof aproveita.caixa.values?.A === 'number' ? aproveita.caixa.values.A : valorDaFamilia(aproveita.familia, aproveita.caixa.typeId, 'A', 50);
+      centroMm = ref ? ref.centroMm : aproveita.caixa.z * 1000 + Acaixa / 2;
+      if (o.empilhar && ocupantes.length > 0) {
+        aoLongo = ref?.aoLongo ?? aoLongo;
+        centroMm = Math.max(...ocupantes.map((x) => x.centroMm)) + PASSO_EMPILHAR_MM;
+      } else if (ocupantes.length === 0) {
+        aoLongo = aproveita.aoLongo;
+      } else {
+        const ultimo = ocupantes[ocupantes.length - 1]!;
+        aoLongo = ultimo.aoLongo + (ultimo.L / 2 + L / 2) / 1000;
+      }
+      if (aoLongo > face.comprimento) {
+        avisos.push('Não há espaço ao lado na parede: o ponto entrou numa caixa nova.');
+        agrupou = false;
+        aproveita = null;
+        aoLongo = o.posicaoAoLongo;
+        centroMm = alturaDoCentro(p, familia, tipoId, o.nivelAltura ?? 'padrao');
+      } else {
+        if (ehQuatroPorDois && quer >= 2 && ligada) avisos.push('A caixa 4x2 tem eletroduto ligado e foi mantida (não foi trocada por 4x4).');
+        if (trocaria || !ehQuatroPorDois) {
+          const todos = [...ocupantes, { id: '', aoLongo, centroMm, L, A }];
+          caixaFamilia = trocaria ? fam4 : aproveita.familia;
+          caixaVai = envolvente(todos, caixaFamilia, aproveita.caixa.typeId);
+          if (trocaria) trocouCaixa = true;
+        }
+      }
+    }
+  }
+  if (!agrupou) {
+    caixaId = novoId('cm');
+    const L2 = valorDaFamilia(fam2, null, 'L', 100);
+    const A2 = valorDaFamilia(fam2, null, 'A', 50);
+    criar.push(base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), (centroMm - A2 / 2) / 1000));
+  } else {
+    caixaId = aproveita!.caixa.id;
+    if (caixaVai) {
+      const casa = caixaFamilia.tipos.some((t) => t.id === aproveita!.caixa.typeId);
+      trocar.push({
+        id: caixaId,
+        patch: {
+          familyId: caixaFamilia.id,
+          typeId: casa ? aproveita!.caixa.typeId : null,
+          ...poseNaFace(face, caixaVai.aoLongo, caixaVai.L),
+          z: (caixaVai.centroMm - caixaVai.A / 2) / 1000,
+          values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A },
+        },
+      });
+    }
+  }
+
+  const dispositivoId = novoId('cm');
+  criar.push(base(dispositivoId, familia.id, tipoId, poseNaFace(face, aoLongo, L), 0, { hInst: hInstDoCentro(centroMm, A) }));
+
+  const familias = [familia, ...(criar.some((c) => c.familyId === fam2.id) ? [fam2] : []), ...(trocouCaixa ? [fam4] : [])].filter((f, i, todas) => p.componentFamilies?.[f.id] === undefined && todas.findIndex((x) => x.id === f.id) === i);
+  return { ok: true, avisos, familias: structuredClone(familias), criar, trocar, dispositivoId, caixaId, alturaMm: centroMm, agrupou, trocouCaixa };
+}
+
+/** Posição, largura e altura (mm) da caixa que envolve os dispositivos, com a folga; nunca menor que o tamanho da família. */
+function envolvente(todos: { aoLongo: number; centroMm: number; L: number; A: number }[], familia: Familia, tipoId: Id | null): { aoLongo: number; centroMm: number; L: number; A: number } {
+  const esq = Math.min(...todos.map((d) => d.aoLongo * 1000 - d.L / 2));
+  const dir = Math.max(...todos.map((d) => d.aoLongo * 1000 + d.L / 2));
+  const baixo = Math.min(...todos.map((d) => d.centroMm - d.A / 2));
+  const cima = Math.max(...todos.map((d) => d.centroMm + d.A / 2));
+  return {
+    aoLongo: (esq + dir) / 2000,
+    centroMm: (baixo + cima) / 2,
+    L: Math.max(valorDaFamilia(familia, tipoId, 'L', 100), Math.round(dir - esq + FOLGA_CAIXA_MM)),
+    A: Math.max(valorDaFamilia(familia, tipoId, 'A', 100), Math.round(cima - baixo + FOLGA_CAIXA_MM)),
+  };
+}
+
+/** Comandos do plano, na ordem que o modelo aceita: famílias, caixa nova, troca da caixa, dispositivo e o vínculo dispositivo → caixa. */
+export function comandosDoPlano(plano: PlanoPontoNaParede): Command[] {
+  if (!plano.ok) return [];
+  const cmds: Command[] = plano.familias.map((family): Command => ({ type: 'upsertFamily', family }));
+  for (const c of plano.criar) {
+    const { order: _ordem, ...component } = c;
+    void _ordem;
+    cmds.push({ type: 'addComponent', component });
+  }
+  for (const t of plano.trocar) cmds.push({ type: 'updateComponent', id: t.id, patch: t.patch });
+  if (plano.dispositivoId !== undefined && plano.caixaId !== undefined) cmds.push({ type: 'setCaixaDoDispositivo', dispositivoId: plano.dispositivoId, caixaId: plano.caixaId });
+  return cmds;
+}

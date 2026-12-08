@@ -26,7 +26,10 @@ export function comprimentoDaPeca(p: Project, c: Component): number {
   return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) : 0;
 }
 
-/** Vizinhos por conexão gravada, nos dois sentidos (só instâncias que existem). */
+/**
+ * Vizinhos por conexão gravada, nos dois sentidos (só instâncias que existem). Ficha M59: o dispositivo que está DENTRO de uma caixa
+ * (`Component.caixaId`) também é vizinho da caixa, mesmo sem eletroduto entre os dois; o custo desse passo é zero (dispositivo vale 0 m).
+ */
 function vizinhos(p: Project): Map<Id, Set<Id>> {
   const mapa = new Map<Id, Set<Id>>();
   const liga = (a: Id, b: Id): void => {
@@ -41,6 +44,10 @@ function vizinhos(p: Project): Map<Id, Set<Id>> {
         liga(e.id, cx.componenteId);
         liga(cx.componenteId, e.id);
       }
+    }
+    if (e.caixaId !== undefined && e.caixaId !== e.id && isComponent(p.elements[e.caixaId])) {
+      liga(e.id, e.caixaId);
+      liga(e.caixaId, e.id);
     }
   }
   return mapa;
@@ -105,3 +112,8 @@ export function comprimentoDoCircuito(p: Project, circuito: { quadroId?: Id; pon
     semCaminho: circuito.pontos.map((x) => x.componenteId).filter((id) => porPonto[id] === null),
   };
 }
+
+/** Vizinhança da rede física (ficha M59): o mesmo grafo do comprimento, com a caixa do dispositivo. */
+export const vizinhosDaRede = vizinhos;
+/** Caminhos mais curtos a partir de `origem` (ficha M59): distância (m) e nó anterior de cada peça alcançada. */
+export const caminhosDoQuadro = caminhos;

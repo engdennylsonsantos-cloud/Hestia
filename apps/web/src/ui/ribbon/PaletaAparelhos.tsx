@@ -1,0 +1,67 @@
+import type { Familia } from '@hestia/model';
+import { familiaDaBiblioteca } from '@hestia/model';
+import type { ReactElement } from 'react';
+import { editor, useProject } from '../../editor/controller.ts';
+import { useT } from '../../editor/i18n.ts';
+import { useUi } from '../../editor/state.ts';
+import { Dialog } from '../dialogs/Dialog.tsx';
+import { Aviso, Botao, Rodape, Secao } from '../kit/index.ts';
+import { Miniatura } from '../PaletaMoveis.tsx';
+import { aparelhoLiberadoNaDisciplina, DISCIPLINA_HIDRAULICA, iniciarInsercaoDeAparelho, PALETA_APARELHOS, ultimoAparelho } from './aparelhoSanitario.ts';
+import './aparelhoSanitario.css';
+
+/**
+ * Paleta "Aparelho sanitário" (ficha M44): os aparelhos e equipamentos hidráulicos em quatro grupos, com a miniatura da Biblioteca. Clicar
+ * num cartão fecha a paleta e entra na inserção ao vivo (R gira, Esc cancela); o último aparelho fica no alto para repetir com 1 clique.
+ * Fora da disciplina Hidrossanitário a paleta oferece "Mudar para Hidrossanitário".
+ */
+export function PaletaAparelhos(): ReactElement {
+  const { t } = useT();
+  const p = useProject();
+  const minha = useUi((s) => s.minhaDisciplina);
+  const planViewId = useUi((s) => s.planViewId);
+  const daVista = planViewId === null ? null : (p.planViews?.find((v) => v.id === planViewId)?.discipline ?? null);
+  const liberado = aparelhoLiberadoNaDisciplina(minha, daVista);
+  const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
+  const familiaDe = (id: string): Familia | undefined => p.componentFamilies?.[id] ?? familiaDaBiblioteca(id);
+  const colocar = (id: string): void => {
+    fechar();
+    iniciarInsercaoDeAparelho(id, editor.store);
+  };
+  const repetir = ultimoAparelho();
+  const familiaRepetir = repetir === null ? undefined : familiaDe(repetir);
+  return (
+    <Dialog id="aparelho-sanitario" title={t('m44_titulo')} sub={t('m44_sub')} size="M" onClose={fechar} footer={<Rodape onFechar={fechar} />}>
+      {liberado ? null : (
+        <Aviso nivel="aviso">
+          <div className="apar-ultimo">
+            <span>{t('m44_outra_disciplina')}</span>
+            <Botao variante="primary" onClick={() => useUi.setState((s) => ({ minhaDisciplina: DISCIPLINA_HIDRAULICA, previewTick: s.previewTick + 1 }))}>{t('m44_mudar_disciplina')}</Botao>
+          </div>
+        </Aviso>
+      )}
+      {familiaRepetir ? (
+        <div className="apar-ultimo" data-ultimo={familiaRepetir.id}>
+          <span>{t('m44_ultimo')}</span>
+          <Botao disabled={!liberado} onClick={() => colocar(familiaRepetir.id)}>{familiaRepetir.nome}</Botao>
+        </div>
+      ) : null}
+      {PALETA_APARELHOS.map((g) => (
+        <Secao key={g.id} titulo={t(g.rotulo)}>
+          <div className="apar-grupo" data-grupo={g.id}>
+            {g.familias.map((id) => {
+              const familia = familiaDe(id);
+              if (!familia) return null;
+              return (
+                <button key={id} type="button" className="apar-cartao" data-familia={id} disabled={!liberado} onClick={() => colocar(id)}>
+                  <Miniatura familia={familia} />
+                  <span>{familia.nome}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Secao>
+      ))}
+    </Dialog>
+  );
+}

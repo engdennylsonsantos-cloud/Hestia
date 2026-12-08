@@ -758,5 +758,21 @@
     "fr": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
     "it": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
     "pl": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked."
+  },
+  {
+    "pt": "Aparelho sanitário",
+    "es": "Fixture",
+    "de": "Fixture",
+    "fr": "Fixture",
+    "it": "Fixture",
+    "pl": "Fixture"
+  },
+  {
+    "pt": "Paleta de aparelhos e equipamentos hidráulicos (vaso, lavatório, pia, tanque, chuveiro, reservatório, bomba): clique na planta para colocar, com os pontos de água e esgoto nas alturas das notas de projeto.",
+    "es": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "de": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "fr": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "it": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
+    "pl": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes."
   }
 ]

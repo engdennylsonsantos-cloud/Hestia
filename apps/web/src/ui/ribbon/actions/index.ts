@@ -1,5 +1,6 @@
 import type { ActionId } from '../model.ts';
 import { annotateActions } from './annotate.ts';
+import { aparelhosActions } from './aparelhos.ts';
 import { collabActions } from './collab.ts';
 import type { ActionDef } from './ctx.ts';
 import { manageActions } from './manage.ts';
@@ -24,4 +25,5 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   ...structureActions,
   ...terrainActions,
   ...collabActions,
+  ...aparelhosActions,
 };

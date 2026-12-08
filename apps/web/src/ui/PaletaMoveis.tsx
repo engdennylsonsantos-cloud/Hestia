@@ -80,7 +80,7 @@ function corDoRetangulo(r: RetanguloMiniatura): string {
   return 'var(--fam-corpo)';
 }
 
-function Miniatura({ familia }: { familia: Familia }): ReactElement {
+export function Miniatura({ familia }: { familia: Familia }): ReactElement {
   // Famílias MEP guardam a geometria em corpos: a silhueta real (ficha B7) substitui o retângulo de peças.
   const silhueta = ehFamiliaMep(familia) ? silhuetaMep(familia, 120, 64) : null;
   if (silhueta !== null) {

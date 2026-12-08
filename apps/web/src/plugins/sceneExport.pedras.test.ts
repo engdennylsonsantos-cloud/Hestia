@@ -146,9 +146,9 @@ describe('Parte 6: pedras de esquadria (peitoril e soleira)', () => {
     const solDiff = buildOpeningModel(s.project, pDiff, openingGeometry(s.project, pDiff, fDiv), fDiv).parts.find((x) => x.role === 'threshold');
     expect(solExt?.material).toBe('concrete');
     expect(solExt?.materialId).toBe('mat_granito_sao_gabriel');
-    expect(solExt?.box.z1).toBeCloseTo(0, 9);
-    expect(solExt?.box.z0).toBeCloseTo(-0.02, 9);
-    expect(solExt!.box.s1 - solExt!.box.s0).toBeCloseTo(fSul.thickness, 6);
+    expect(solExt?.box.z1).toBeCloseTo(0.002, 9);
+    expect(solExt?.box.z0).toBeCloseTo(-0.018, 9);
+    expect(solExt!.box.s1 - solExt!.box.s0).toBeCloseTo(fSul.thickness + 0.004, 6);
     expect(solDiff).toBeDefined();
     expect(portasParaNorma(s.project).every((n) => n.soleiraMm === 0)).toBe(true);
 

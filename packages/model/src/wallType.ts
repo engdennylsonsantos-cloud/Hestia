@@ -1,4 +1,4 @@
-import type { Layer, WallType } from './types.ts';
+import type { Id, Layer, Project, WallType } from './types.ts';
 import type { CurtainSpec } from './wallCurtainTypes.ts';
 
 export const totalThickness = (t: { layers: readonly Layer[] }): number => t.layers.reduce((s, l) => s + l.thickness, 0);
@@ -58,4 +58,18 @@ export function coreSpan(t: { layers: readonly Layer[] }): { from: number; to: n
   const spans = layerSpans(t);
   const { first, last } = coreRange(t);
   return { from: spans[first]?.from ?? 0, to: spans[last]?.to ?? totalThickness(t) };
+}
+
+/** Textura/acabamento de uma camada de parede básica (parede cortina não usa camadas). */
+export function wallLayerTexturaOf(
+  p: Pick<Project, 'elements' | 'wallTypes'>,
+  wallId: Id,
+  layerIndex: number,
+): Layer['textura'] | undefined {
+  if (layerIndex < 0) return undefined;
+  const w = p.elements[wallId];
+  if (!w || w.kind !== 'wall') return undefined;
+  const wt = p.wallTypes[w.typeId];
+  if (!wt || isCurtainType(wt)) return undefined;
+  return wt.layers[layerIndex]?.textura;
 }

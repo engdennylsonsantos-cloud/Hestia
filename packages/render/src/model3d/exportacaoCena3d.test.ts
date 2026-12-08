@@ -66,7 +66,7 @@ describe('exportação de cena: o que a cena 3D marca nas malhas', () => {
       const m = o as THREE.Mesh;
       if (m.isMesh && m.userData.ranges && !m.userData.semRealce) marcas.push(`${m.userData.kind}:${String(m.userData.materialId)}`);
     });
-    // paredes (3 camadas), piso (3 camadas) e porta (madeira, aço): todas com o id do material do grupo
-    expect(marcas.sort()).toEqual(['door:mat_aco', 'door:mat_madeira', 'floor:mat_argamassa', 'floor:mat_ceramica', 'floor:mat_concreto', 'wall:mat_bloco14', 'wall:mat_reboco', 'wall:mat_tinta']);
+    // paredes (3 camadas), piso (3 camadas) e porta (madeira, aço, soleira de granito): todas com o id do material do grupo
+    expect(marcas.sort()).toEqual(['door:mat_aco', 'door:mat_granito_sao_gabriel', 'door:mat_madeira', 'floor:mat_argamassa', 'floor:mat_ceramica', 'floor:mat_concreto', 'wall:mat_bloco14', 'wall:mat_reboco', 'wall:mat_tinta']);
   });
 });

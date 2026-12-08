@@ -1,10 +1,11 @@
-import { pointInPolygon } from '@hestia/geom';
+import { pointInPolygon, type Polygon } from '@hestia/geom';
 import {
   floorPolygon,
   floorsOnLevel,
   openingSillBoardSpec,
   openingThresholdSpec,
   type Floor,
+  type Id,
   type Opening,
   type OpeningSillBoardSpec,
   type OpeningThresholdSpec,
@@ -23,6 +24,32 @@ export interface ContextoPedraAbertura {
 }
 
 export const SEM_CONTEXTO_PEDRA: ContextoPedraAbertura = { externa: false, trocaPiso: false };
+
+interface NivelStoneCache {
+  pisos: Floor[];
+  rooms: Polygon[] | null;
+}
+
+const stoneLevelCache = new WeakMap<Project, Map<Id, NivelStoneCache>>();
+
+function levelStoneData(p: Project, levelId: Id): NivelStoneCache {
+  let porNivel = stoneLevelCache.get(p);
+  if (!porNivel) {
+    porNivel = new Map();
+    stoneLevelCache.set(p, porNivel);
+  }
+  let entry = porNivel.get(levelId);
+  if (!entry) {
+    entry = { pisos: floorsOnLevel(p, levelId), rooms: null };
+    porNivel.set(levelId, entry);
+  }
+  return entry;
+}
+
+function getRooms(p: Project, levelId: Id, cache: NivelStoneCache): Polygon[] {
+  if (cache.rooms === null) cache.rooms = enclosedRooms(p, levelId);
+  return cache.rooms;
+}
 
 function floorFinishKey(p: Project, fl: Floor | undefined): string | null {
   if (!fl) return null;
@@ -43,9 +70,9 @@ export function contextoPedraDaAbertura(
 ): ContextoPedraAbertura {
   if (!p || !o || !f) return SEM_CONTEXTO_PEDRA;
   const levelId = f.wall.levelId;
-  const pisos = floorsOnLevel(p, levelId);
-  const rooms = enclosedRooms(p, levelId);
-  if (pisos.length === 0 && rooms.length === 0) return SEM_CONTEXTO_PEDRA;
+  const cache = levelStoneData(p, levelId);
+  const pisos = cache.pisos;
+  if (pisos.length === 0 && getRooms(p, levelId, cache).length === 0) return SEM_CONTEXTO_PEDRA;
 
   const folga = 0.15;
   const atA = pointAt(f, o.offset, f.sHi + folga);
@@ -53,8 +80,9 @@ export function contextoPedraDaAbertura(
 
   const floorA = pisos.find((fl) => pointInPolygon(atA, floorPolygon(fl)));
   const floorB = pisos.find((fl) => pointInPolygon(atB, floorPolygon(fl)));
-  const roomA = roomAt(rooms, atA);
-  const roomB = roomAt(rooms, atB);
+  const rooms = floorA === undefined || floorB === undefined ? getRooms(p, levelId, cache) : null;
+  const roomA = floorA !== undefined ? null : roomAt(rooms!, atA);
+  const roomB = floorB !== undefined ? null : roomAt(rooms!, atB);
 
   const insideA = floorA !== undefined || roomA !== null;
   const insideB = floorB !== undefined || roomB !== null;

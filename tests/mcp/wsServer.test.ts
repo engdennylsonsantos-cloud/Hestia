@@ -222,13 +222,55 @@ describe('servidor WS: handshake e pareamento', () => {
     expect(host.status).toBe(403);
   });
 
-  it('aceita uma conexão por vez (a segunda recebe 503)', async () => {
+  it('aceita uma conexão por vez antes do pareamento (a segunda recebe 503)', async () => {
     const server = await servidor();
     const primeira = await Cliente.abrir(server.port);
     const segunda = await Cliente.abrir(server.port);
     clientes.push(primeira, segunda);
     expect(primeira.status).toBe(101);
     expect(segunda.status).toBe(503);
+  });
+
+  it('permite reconexão imediata após close do cliente e substitui conexão pareada após HMAC válido', async () => {
+    const server = await servidor();
+    let desconectou = 0;
+    server.setDisconnectHandler(() => {
+      desconectou += 1;
+    });
+    const primeira = await Cliente.abrir(server.port);
+    clientes.push(primeira);
+    await primeira.parear();
+
+    // Nova aba / recarga abre conexão com o mesmo token válido enquanto a anterior ainda está fechando: substitui.
+    const recarga = await Cliente.abrir(server.port);
+    clientes.push(recarga);
+    expect(recarga.status).toBe(101);
+    await recarga.parear();
+    expect(desconectou).toBe(1);
+    expect(server.paired).toBe(true);
+    expect(await primeira.proximoClose()).toBe(1001);
+
+    // Tentativa com token inválido enquanto já existe conexão pareada é recusada sem derrubar a ativa.
+    const intrusa = await Cliente.abrir(server.port);
+    clientes.push(intrusa);
+    const desafio = await intrusa.proximoJson();
+    intrusa.enviar({
+      rpc: '1.2',
+      clientNonce: CLIENT_NONCE,
+      proof: pairingProof('token-errado-de-32-caracteres!!', String(desafio.serverNonce), CLIENT_NONCE),
+    });
+    expect(await intrusa.proximoClose()).toBe(1008);
+    expect(server.paired).toBe(true);
+    expect(desconectou).toBe(1);
+
+    // Close limpo libera o slot imediatamente para a próxima conexão.
+    recarga.enviarDados(Buffer.from([0x03, 0xe8]), WS_OPCODES.close);
+    expect(await recarga.proximoClose()).toBe(1000);
+    const terceira = await Cliente.abrir(server.port);
+    clientes.push(terceira);
+    expect(terceira.status).toBe(101);
+    await terceira.parear();
+    expect(server.paired).toBe(true);
   });
 });
 

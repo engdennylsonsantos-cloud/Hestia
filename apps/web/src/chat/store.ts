@@ -11,7 +11,7 @@ import { createChatTransport, type ChatTransport } from './client.ts';
 import { createChatPersistence } from './persistence.ts';
 import { baixarMarkdown, threadToMarkdown } from './exportar.ts';
 import { aplicarFerramenta } from './ferramentas.ts';
-import { CONVERSA_ZERADA, juntarSessoes, resumoDe, tituloDe } from './sessoes.ts';
+import { CONVERSA_ZERADA, juntarSessoes, resumoDe, semPlaceholderVazio, tituloDe } from './sessoes.ts';
 import { criarAcoesDeSessao } from './sessoesStore.ts';
 import { criarAcoesDeModelos } from './modelosStore.ts';
 import type { ChatState, ChatStoreOptions } from './storeTypes.ts';
@@ -138,7 +138,17 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
       if (!novo) {
         remoto = null;
         set({ modoNativo: false, info: null, infoError: null, infoLoading: false, tools: [], proposta: null });
-        if (get().streaming) set({ streaming: false, error: 'Conexão com o bridge encerrada; a resposta parou.' });
+        if (get().streaming) {
+          const t = get().thread;
+          if (t) {
+            const messages = semPlaceholderVazio(t.messages);
+            const atualizada = { ...t, messages, updatedAt: agora() };
+            set({ streaming: false, error: 'Conexão com o bridge encerrada; a resposta parou.', thread: atualizada, sessoes: juntarSessoes(get().sessoes, atualizada) });
+            if (messages.length > 0) void persistencia.save(atualizada).catch(() => undefined);
+          } else {
+            set({ streaming: false, error: 'Conexão com o bridge encerrada; a resposta parou.' });
+          }
+        }
         return;
       }
       set({ modoNativo: novo.nativo === true });
@@ -311,7 +321,9 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         }
         if (minha !== geracao) return;
         // Só entram sessões deste projeto (a persistência já filtra; a checagem aqui é um cinto a mais).
-        guardadas = guardadas.filter((t) => t.projectId === projectId && t.messages.length > 0);
+        guardadas = guardadas
+          .map((t) => ({ ...t, messages: semPlaceholderVazio(t.messages) }))
+          .filter((t) => t.projectId === projectId && t.messages.length > 0);
         const aberta = guardadas[0] ?? novaThread(projectId);
         set({ thread: aberta, sessoes: guardadas.map(resumoDe) });
         void get().refreshInfo();
@@ -364,7 +376,7 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         };
         remoto = null;
         set({ thread: comMensagens, sessoes: juntarSessoes(get().sessoes, comMensagens), streaming: true, error: null, tools: [], proposta: null, pedidoAplicado: 0, avisoDesfazer: null, critico: null });
-        void persistencia.save(comMensagens).catch(() => undefined);
+        void persistencia.save({ ...comMensagens, messages: [...thread.messages, usuario] }).catch(() => undefined);
         try {
           const resposta = await transporte.send({ threadId: thread.id, projectId, messages: historico });
           if (get().thread?.id === thread.id) remoto = resposta.threadId;
@@ -385,14 +397,13 @@ export function createChatStore(options: ChatStoreOptions = {}): UseBoundStore<S
         remoto = null;
         // O que já estava em execução não vai terminar: some com o status "running" (o "done" fica como histórico).
         set({ streaming: false, proposta: null, tools: get().tools.filter((f) => f.status !== 'running') });
+        gravar({ ...thread, messages: semPlaceholderVazio(thread.messages), updatedAt: agora() });
         if (!transporte) return;
         try {
           await transporte.cancel(id);
         } catch (erro) {
           set({ error: mensagemDe(erro) });
         }
-        const atual = get().thread;
-        if (atual && atual.id === thread.id) gravar({ ...atual, updatedAt: agora() });
       },
       async clear() {
         const { projectId, thread, streaming } = get();

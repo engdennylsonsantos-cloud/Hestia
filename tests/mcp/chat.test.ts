@@ -1041,3 +1041,92 @@ describe('chave presa à base em que foi informada', () => {
     expect(auth).toEqual([undefined, 'Bearer sk-y']);
   });
 });
+
+describe('resiliência de timeout, JSON não-SSE e erro no bridge', () => {
+  const pedido = { threadId: 't1', projectId: 'p1', messages: [{ id: 'm1', role: 'user' as const, text: 'oi', at: 1 }] };
+
+  it('emite error se o provedor não responder ao POST no prazo', async () => {
+    const eventos: ChatEvent[] = [];
+    const s = new ChatService({
+      env: { HESTIA_CHAT_API_KEY: 'sk-timeout', HESTIA_CHAT_BASE_URL: 'https://api.exemplo/v1', HESTIA_CHAT_MODEL: 'm' },
+      requestTimeoutMs: 40,
+      fetch: async (_u, init) =>
+        await new Promise<Response>((_res, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        }),
+    });
+    servicos.push(s);
+    await s.send(pedido, (e) => eventos.push(e));
+    const err = eventos.find((e) => e.type === 'error');
+    expect(err).toBeDefined();
+    expect(err && err.type === 'error' ? err.message : '').toMatch(/não respondeu/i);
+  });
+
+  it('emite error se o stream SSE ficar inativo no meio da resposta', async () => {
+    const eventos: ChatEvent[] = [];
+    const s = new ChatService({
+      env: { HESTIA_CHAT_API_KEY: 'sk-idle', HESTIA_CHAT_BASE_URL: 'https://api.exemplo/v1', HESTIA_CHAT_MODEL: 'm' },
+      requestTimeoutMs: 40,
+      fetch: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"oi"}}]}\n\n'));
+              // Fica aberto sem enviar [DONE]
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
+    });
+    servicos.push(s);
+    await s.send(pedido, (e) => eventos.push(e));
+    const err = eventos.find((e) => e.type === 'error');
+    expect(err).toBeDefined();
+    expect(err && err.type === 'error' ? err.message : '').toMatch(/inativ|parou/i);
+  });
+
+  it('trata HTTP 200 application/json com erro ou mensagem completa', async () => {
+    const eventosErro: ChatEvent[] = [];
+    const s = new ChatService({
+      env: { HESTIA_CHAT_API_KEY: 'sk-json', HESTIA_CHAT_BASE_URL: 'https://api.exemplo/v1', HESTIA_CHAT_MODEL: 'm' },
+      fetch: async () =>
+        new Response(JSON.stringify({ error: { message: 'cota excedida' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    });
+    servicos.push(s);
+    await s.send(pedido, (e) => eventosErro.push(e));
+    expect(eventosErro).toContainEqual({ type: 'error', threadId: 't1', message: 'cota excedida' });
+
+    const eventosOk: ChatEvent[] = [];
+    const s2 = new ChatService({
+      env: { HESTIA_CHAT_API_KEY: 'sk-json2', HESTIA_CHAT_BASE_URL: 'https://api.exemplo/v1', HESTIA_CHAT_MODEL: 'm' },
+      fetch: async () =>
+        new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'resposta única' } }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    });
+    servicos.push(s2);
+    await s2.send(pedido, (e) => eventosOk.push(e));
+    expect(eventosOk).toContainEqual({ type: 'delta', threadId: 't1', text: 'resposta única' });
+    expect(eventosOk.at(-1)).toEqual({ type: 'done', threadId: 't1' });
+  });
+
+  it('emite evento error se chat.send rejeitar inesperadamente no bridge', async () => {
+    const fakeChat = {
+      send: async () => {
+        throw new Error('falha interna inesperada');
+      },
+      dispose: () => undefined,
+    } as unknown as ChatService;
+    const bridge = new McpBridge(new MockTransport(), {}, { chat: fakeChat });
+    const emitidos: unknown[] = [];
+    bridge.setEventSink((_name, data) => emitidos.push(data));
+    await bridge.handleRpc('chat.send', pedido);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(emitidos).toContainEqual({ type: 'error', threadId: 't1', message: 'falha interna inesperada' });
+    await bridge.dispose();
+  });
+});

@@ -8,6 +8,7 @@
 import {
   CHAT_EVENT_METHOD,
   fitChatHistory,
+  normalizarRelatorioCritico,
   type ChatConfigureRequest,
   type ChatConfigureResult,
   type ChatEvent,
@@ -16,7 +17,7 @@ import {
   type ChatModelsResult,
   type ChatSendRequest,
   type ChatUndoResult,
-} from './types.ts';
+} from '@hestia/action-api';
 import { normalizarModelos } from './modelos.ts';
 
 /** O mínimo do `AgentClient` que o chat usa (um dublê nos testes basta). */
@@ -88,6 +89,14 @@ export function parseChatEvent(data: unknown): ChatEvent | null {
   if (data.type === 'tool') {
     const ferramenta = lerFerramenta(data);
     return ferramenta ? { type: 'tool', threadId, ...ferramenta } : null;
+  }
+  if (data.type === 'critic') {
+    const rodada =
+      isRecord(data.report) && typeof data.report.rodada === 'number' && Number.isInteger(data.report.rodada)
+        ? data.report.rodada
+        : undefined;
+    const report = normalizarRelatorioCritico(data.report, rodada);
+    return report ? { type: 'critic', threadId, report } : null;
   }
   return null;
 }

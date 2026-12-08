@@ -145,7 +145,10 @@ export class McpBridge {
       // O stream só começa no próximo tick: a resposta `{threadId}` sai antes de qualquer `chat.event`
       // (inclusive o erro síncrono de configuração).
       setTimeout(() => {
-        void this.chat.send(pedido, (evento) => this.emitirChat(evento)).catch(() => undefined);
+        void this.chat.send(pedido, (evento) => this.emitirChat(evento)).catch((erro: unknown) => {
+          const msg = erro instanceof Error ? erro.message : String(erro);
+          this.emitirChat({ type: 'error', threadId: pedido.threadId, message: msg });
+        });
       }, 0);
       return { threadId: pedido.threadId };
     }
@@ -179,6 +182,9 @@ export class McpBridge {
   }
 
   private emitirChat(evento: ChatEvent): void {
+    if (evento.type === 'error') {
+      process.stderr.write(`[hestia-mcp] erro no chat (${evento.threadId}): ${evento.message}\n`);
+    }
     this.eventSink?.(CHAT_EVENT_METHOD, evento);
   }
 

@@ -50,6 +50,12 @@ export async function lerSessao(persistencia: ChatPersistence, projectId: string
   }
 }
 
+/** Remove placeholder vazio de assistente no fim da lista para nunca persistir bolha "…" órfã. */
+export function semPlaceholderVazio(messages: readonly ChatThread['messages'][number][]): ChatThread['messages'] {
+  const ultima = messages[messages.length - 1];
+  return ultima && ultima.role === 'assistant' && ultima.text === '' ? messages.slice(0, -1) : messages;
+}
+
 /** O projeto ganhou outra identidade: passa as sessões guardadas (e a aberta) para ela. Sem armazenamento, não faz nada. */
 export async function moverSessoes(
   persistencia: ChatPersistence,
@@ -63,7 +69,10 @@ export async function moverSessoes(
       await persistencia.remove(de, t.id);
     }
     const atual = aberta();
-    if (atual && atual.messages.length > 0) await persistencia.save(atual);
+    if (atual) {
+      const limpas = semPlaceholderVazio(atual.messages);
+      if (limpas.length > 0) await persistencia.save({ ...atual, projectId: para, messages: limpas });
+    }
   } catch {
     // Sem armazenamento, a conversa continua na memória.
   }

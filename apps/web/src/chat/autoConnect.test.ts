@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from 'vitest';
-import { criarAutoConexao, lerConexaoDaUrl, type ConexaoDaUrl } from './autoConnect.ts';
+import { criarAutoConexao, lerConexaoDaUrl, lerParametrosConexaoDaUrl, type ConexaoDaUrl } from './autoConnect.ts';
 
 const TOKEN = 'dev-local-hestia-token';
 
@@ -10,6 +10,13 @@ suite('conexão vinda da URL', () => {
     expect(lerConexaoDaUrl(`?token=${TOKEN}`, 'hestia.example.com')).toBeNull();
     expect(lerConexaoDaUrl('?agent=1', 'localhost')).toBeNull();
     expect(lerConexaoDaUrl('?token=curto', 'localhost')).toBeNull();
+  });
+
+  it('lê porta independente de token (e ignora fora de loopback ou inválida)', () => {
+    expect(lerParametrosConexaoDaUrl(`?agent=1&port=8795&token=${TOKEN}`, '127.0.0.1')).toEqual({ port: 8795, token: TOKEN });
+    expect(lerParametrosConexaoDaUrl('?agent=1&port=8795', '127.0.0.1')).toEqual({ port: 8795 });
+    expect(lerParametrosConexaoDaUrl('?agent=1&port=abc', '127.0.0.1')).toEqual({});
+    expect(lerParametrosConexaoDaUrl(`?agent=1&port=8795&token=${TOKEN}`, 'hestia.example.com')).toEqual({});
   });
 
   it('porta inválida cai na padrão', () => {

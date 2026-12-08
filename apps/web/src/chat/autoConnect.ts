@@ -8,6 +8,11 @@
 
 import { AGENT_DEFAULT_PORT, AGENT_MAX_TOKEN, AGENT_MIN_TOKEN } from '../session/wsProtocol.ts';
 
+export interface ParametrosConexaoDaUrl {
+  readonly port?: number;
+  readonly token?: string;
+}
+
 export interface ConexaoDaUrl {
   readonly port: number;
   readonly token: string;
@@ -15,14 +20,31 @@ export interface ConexaoDaUrl {
 
 const HOSTS_LOCAIS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
-export function lerConexaoDaUrl(search: string, host: string): ConexaoDaUrl | null {
-  if (!HOSTS_LOCAIS.has(host)) return null;
+/**
+ * Extrai `?port=` e `?token=` da URL apenas em endereço local (loopback).
+ * A porta válida é lida mesmo quando o token não vem na URL.
+ */
+export function lerParametrosConexaoDaUrl(search: string, host: string): ParametrosConexaoDaUrl {
+  if (!HOSTS_LOCAIS.has(host)) return {};
   const params = new URLSearchParams(search);
-  const token = params.get('token')?.trim() ?? '';
-  if (token.length < AGENT_MIN_TOKEN || token.length > AGENT_MAX_TOKEN || /\s/.test(token)) return null;
-  const bruto = Number(params.get('port') ?? AGENT_DEFAULT_PORT);
-  const port = Number.isInteger(bruto) && bruto >= 1024 && bruto <= 65535 ? bruto : AGENT_DEFAULT_PORT;
-  return { port, token };
+  const bruto = params.get('port');
+  const numero = bruto !== null && bruto.trim() !== '' ? Number(bruto) : NaN;
+  const port = Number.isInteger(numero) && numero >= 1024 && numero <= 65535 ? numero : undefined;
+  const rawToken = params.get('token')?.trim() ?? '';
+  const token =
+    rawToken.length >= AGENT_MIN_TOKEN && rawToken.length <= AGENT_MAX_TOKEN && !/\s/.test(rawToken)
+      ? rawToken
+      : undefined;
+  return {
+    ...(port !== undefined ? { port } : {}),
+    ...(token !== undefined ? { token } : {}),
+  };
+}
+
+export function lerConexaoDaUrl(search: string, host: string): ConexaoDaUrl | null {
+  const { port, token } = lerParametrosConexaoDaUrl(search, host);
+  if (!token) return null;
+  return { port: port ?? AGENT_DEFAULT_PORT, token };
 }
 
 export interface AutoConexaoPortas {

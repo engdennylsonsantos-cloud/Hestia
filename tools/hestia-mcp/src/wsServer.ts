@@ -63,6 +63,8 @@ export class WsServer {
   readonly options: WsServerOptions;
   private server: Server | undefined;
   private conn: Connection | undefined;
+  /** Nova conexão aguardando pareamento 1.1 para substituir uma sessão pareada após recarga. */
+  private candidate: Connection | undefined;
   private readonly sockets = new Set<Socket>();
   private startPromise: Promise<number> | null = null;
   private atualPort = 0;
@@ -130,7 +132,9 @@ export class WsServer {
   /** Derruba a conexão e para de escutar (idempotente). */
   async stop(): Promise<void> {
     const conn = this.conn;
+    const cand = this.candidate;
     if (conn) this.encerrar(conn, WS_CLOSE.goingAway, 'bridge encerrando');
+    if (cand) this.encerrar(cand, WS_CLOSE.goingAway, 'bridge encerrando');
     for (const socket of this.sockets) socket.destroy();
     this.sockets.clear();
     const server = this.server;
@@ -181,14 +185,30 @@ export class WsServer {
     return true;
   }
 
+  private ativaOuObsoleta(c: Connection | undefined): Connection | undefined {
+    if (!c) return undefined;
+    if (c.closing || c.socket.destroyed || !c.socket.writable) {
+      this.liberar(c, 'conexão obsoleta');
+      return undefined;
+    }
+    return c;
+  }
+
   private onConnection(socket: Socket): void {
     this.sockets.add(socket);
     socket.on('close', () => this.sockets.delete(socket));
-    if (this.conn) {
-      socket.end(httpResponse(503, 'já existe uma conexão com o app'));
-      return;
+    const principal = this.ativaOuObsoleta(this.conn);
+    const candidata = this.ativaOuObsoleta(this.candidate);
+    let comoCandidata = false;
+    if (principal) {
+      if (!principal.paired || candidata) {
+        socket.end(httpResponse(503, 'já existe uma conexão com o app'));
+        return;
+      }
+      comoCandidata = true;
     }
     socket.setNoDelay(true);
+    socket.setKeepAlive(true, 10_000);
     const pairingTimer =
       (this.options.pairingTimeoutMs ?? DEFAULT_PAIRING_TIMEOUT_MS) > 0
         ? setTimeout(() => this.semPareamento(socket), this.options.pairingTimeoutMs ?? DEFAULT_PAIRING_TIMEOUT_MS)
@@ -204,8 +224,10 @@ export class WsServer {
       fragment: undefined,
       pairingTimer,
     };
-    this.conn = conn;
+    if (comoCandidata) this.candidate = conn;
+    else this.conn = conn;
     socket.on('data', (pedaco: Buffer) => this.onData(conn, pedaco));
+    socket.on('end', () => this.liberar(conn, 'fim do stream'));
     socket.on('error', () => this.liberar(conn, 'erro de socket'));
     socket.on('close', () => this.liberar(conn, 'conexão encerrada'));
   }
@@ -285,7 +307,15 @@ export class WsServer {
     if (opcode === WS_OPCODES.pong) return;
     if (opcode === WS_OPCODES.close) {
       conn.closing = true;
-      conn.socket.end(controlFrame(WS_OPCODES.close, payload));
+      try {
+        conn.socket.end(controlFrame(WS_OPCODES.close, payload));
+      } catch {
+        conn.socket.destroy();
+      }
+      this.liberar(conn, 'close do cliente');
+      setTimeout(() => {
+        if (!conn.socket.destroyed) conn.socket.destroy();
+      }, 200).unref();
       return;
     }
     if (opcode === WS_OPCODES.binary) {
@@ -350,6 +380,14 @@ export class WsServer {
     } catch (erro) {
       throw new WsFrameError(erro instanceof Error ? erro.message : String(erro), WS_CLOSE.policy);
     }
+    if (this.candidate === conn) {
+      this.candidate = undefined;
+      const anterior = this.conn;
+      if (anterior && anterior !== conn) {
+        this.encerrar(anterior, WS_CLOSE.goingAway, 'substituída por nova conexão');
+      }
+      this.conn = conn;
+    }
     conn.paired = true;
     if (conn.pairingTimer) clearTimeout(conn.pairingTimer);
     this.enviar(conn, { rpc: RPC, connected: true });
@@ -368,25 +406,35 @@ export class WsServer {
     if (conn.closing) return;
     conn.closing = true;
     if (conn.pairingTimer) clearTimeout(conn.pairingTimer);
-    for (const [id, pendente] of this.pendentes) {
-      clearTimeout(pendente.timer);
-      pendente.reject(new ActionError('internal', `conexão com o app encerrada: ${motivo}`, { id }));
-      this.pendentes.delete(id);
-    }
+    this.liberar(conn, motivo);
     try {
       conn.socket.end(controlFrame(WS_OPCODES.close, closePayload(code, motivo)));
     } catch {
       conn.socket.destroy();
     }
+    setTimeout(() => {
+      if (!conn.socket.destroyed) conn.socket.destroy();
+    }, 200).unref();
   }
 
   private semPareamento(socket: Socket): void {
-    const conn = this.conn;
-    if (!conn || conn.socket !== socket || conn.paired) return;
+    const conn =
+      this.conn?.socket === socket
+        ? this.conn
+        : this.candidate?.socket === socket
+          ? this.candidate
+          : undefined;
+    if (!conn || conn.paired) return;
     this.encerrar(conn, WS_CLOSE.policy, 'o app não concluiu o pareamento 1.1 a tempo');
   }
 
   private liberar(conn: Connection, motivo: string): void {
+    if (this.candidate === conn) {
+      this.candidate = undefined;
+      if (conn.pairingTimer) clearTimeout(conn.pairingTimer);
+      conn.gate.reset();
+      return;
+    }
     if (this.conn !== conn) return;
     this.conn = undefined;
     if (conn.pairingTimer) clearTimeout(conn.pairingTimer);
@@ -417,6 +465,7 @@ export class WsServer {
   private responderErro(conn: Connection, status: number, motivo: string): void {
     conn.closing = true;
     if (conn.pairingTimer) clearTimeout(conn.pairingTimer);
+    this.liberar(conn, motivo);
     conn.socket.end(httpResponse(status, motivo));
   }
 }

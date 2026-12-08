@@ -254,7 +254,7 @@ suite('erro, cancelamento e troca de thread', () => {
     expect(transporte.cancelados).toEqual(['remoto']);
     expect(loja.getState().streaming).toBe(false);
     transporte.emitir({ type: 'delta', threadId: 'remoto', text: 'atrasado' });
-    expect(loja.getState().thread?.messages.at(-1)?.text).toBe('');
+    expect(loja.getState().thread?.messages.map((m) => m.text)).toEqual(['oi']);
   });
 
   it('troca de projeto carrega outra thread e não mistura mensagens', async () => {
@@ -815,5 +815,29 @@ suite('painel lateral docado (E2)', () => {
     expect(loja.getState().critico).toEqual(report);
     loja.getState().limparCritico();
     expect(loja.getState().critico).toBeNull();
+  });
+
+  it('send não persiste placeholder vazio e stop/desconexão limpam mensagem vazia do assistente', async () => {
+    const tr = new TransporteFalso();
+    const p = persistenciaFalsa();
+    const loja = createChatStore({ persistence: p, transport: tr, prefs: null });
+    await loja.getState().load('rascunho_1');
+    loja.getState().renomearProjeto('uid_1');
+    await loja.getState().send('crie uma casa');
+    expect(loja.getState().streaming).toBe(true);
+    // Persistência não guarda a bolha vazia "…" do assistente enquanto espera resposta.
+    expect(p.dados.get(loja.getState().thread!.id)?.messages.map((m) => m.role)).toEqual(['user']);
+
+    // Stop remove placeholder vazio e mantém o envio do usuário limpo.
+    await loja.getState().stop();
+    expect(loja.getState().streaming).toBe(false);
+    expect(loja.getState().thread?.messages.map((m) => m.role)).toEqual(['user']);
+
+    // Desconexão no meio de um stream também remove placeholder vazio.
+    await loja.getState().send('segunda');
+    expect(loja.getState().thread?.messages.at(-1)?.role).toBe('assistant');
+    loja.getState().setTransport(null);
+    expect(loja.getState().streaming).toBe(false);
+    expect(loja.getState().thread?.messages.at(-1)?.role).toBe('user');
   });
 });

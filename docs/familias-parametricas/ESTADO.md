@@ -446,3 +446,15 @@ ABERTO ou limitado:
 ## Testes atualizados por decisão (0.2.9)
 
 M00 (esquema 36 → 37): só o número da versão gravada mudou nos testes que o fixavam (`esquema*.test.ts`, `esquemaMepIntegracao`, `esquemaFixtures`, `componentes`, `componentGroups`, `caracterizacao`, `copyLink`, `furniture`, `guardaCorpo`, `openingComposition*`, `ramp`, `viewProfile`, `viewRange`, `wallCurtain*`, `disciplineProfileTolerancia`, `ifcPlanViews`); nos de "versão futura" o arquivo recusado passou de 37 para 38. No `ifcPlanViews` o hash do IFC sem plantas mudou de `d474537c` para `7f788da7` (o tamanho não muda: só o dígito de `SchemaVersion`). A lista `TIPOS_CIRCUITO` ganhou `alarme` e `emergencia`; nenhum teste fixava a lista.
+
+## Testes atualizados por decisão (0.2.9) — frente C
+
+- **M67** — `apps/web/src/ui/circuitos/quadroDeCargasTexto.test.ts`: o CSV do quadro de cargas agora leva o aviso permanente na primeira e na última linha e 16 colunas (condutor, disjuntor, queda e situação do dimensionamento); a expectativa antiga de CSV sem dimensionamento foi trocada, não contornada.
+- **M71/M67/M31/M44** — `apps/web/src/ui/ribbon/faixaSistemas.test.ts` e `actions.test.ts`: a lista de botões do painel Hidráulica passa a terminar em `notasProjeto`, `pecasDoTipo`, `aparelhoSanitario` (o botão "em breve" virou ação); `tabelasDimensionamento`, `notasProjeto`, `pecasDoTipo` e `aparelhoSanitario` entram na lista de ids de ação e em `janelasTodas.test.tsx`.
+- **M30** — nenhum teste existente foi editado. `TuboProperties` grava o alinhamento da excêntrica no projeto (`setTipoTubulacaoEdicao`); os `definir*` globais seguem exportados e `TuboPropertiesAlinhamento.test.ts` continua valendo, porque sem edição no projeto o tipo vem da tabela.
+
+## Decisões da frente C (0.2.9)
+
+- Dimensionamento (M65/M67): sugestão editável, sempre com o aviso permanente de conferência por responsável técnico; só circuitos residenciais; tabelas "valor típico de mercado (conferir)" em `TabelasDimensionamento`.
+- Tipos de tubulação (M30): o padrão fica na tabela do motor; edição, faixas de DN e declividade padrão ficam em `Project.tiposTubulacaoEdicoes` (`comandoEditarTipo`, 1 Ctrl+Z). `regrasDoTubo`/`tipoDaFamiliaDeTubo`/`bitolaPermitida` ganharam parâmetro opcional de projeto; as ferramentas passam o projeto e o DN (`regrasDoTuboParaDn`). A declividade padrão do esgoto/pluvial/ventilação vem das notas `decl.*`; digitar valor no painel vale sobre ela.
+- Kits (M45): escolha do ambiente por lista na aba Kits da paleta (em vez de clique na planta) e giro por botão; "Ligar à rede" só aparece com o ligador da M13 registrado (`definirLigadorDeRede`). Portas coloridas na prévia (M44 item 3) ficam para a M12.

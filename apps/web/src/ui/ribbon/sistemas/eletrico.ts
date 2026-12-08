@@ -1,4 +1,4 @@
-import { act, panel, soon, split, t, tool, type RibbonPanel } from '../model.ts';
+import { act, panel, split, t, tool, type RibbonPanel } from '../model.ts';
 
 /** Painel Elétrico da aba Sistemas (ficha M01: extraído de `tabsSoon.ts`, mesmo conteúdo). */
 export function painelEletrico(): RibbonPanel {
@@ -15,5 +15,5 @@ export function painelEletrico(): RibbonPanel {
     act('quadroDeCargas', 'large'),
     act('lightFixture', 'large', t('Luminária', 'Lighting')),
     tool('interruptor', 'large', { label: t('Comando de luz', 'Light switching'), icon: 'mepInterruptor' }),
-    soon(t('Bandeja', 'Cable Tray'), 'mepBandeja'));
+    tool('bandeja', 'large', { label: t('Bandeja', 'Cable Tray'), icon: 'mepBandeja' }));
 }

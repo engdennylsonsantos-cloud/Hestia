@@ -207,3 +207,4 @@ export * from './meshHash.ts';
 export * from './critico/index.ts';
 export * from './wallLayerMaterial.ts';
 export * from './familia/biblioteca/kitsDados.ts';
+export * from './familia/biblioteca/legendaEletrica.ts';

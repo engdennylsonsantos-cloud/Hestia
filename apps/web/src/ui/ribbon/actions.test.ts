@@ -207,6 +207,8 @@ const IDS_DA_FAIXA = [
   'materials', 'externalTools', 'pluginManager', 'importCad', 'importFurniture', 'myBlocks', 'manageCad',
   'levels', 'levelTool', 'lineWeights', 'penSets', 'units', 'shortcutsConfig', 'shortcuts',
   'familyEditor', 'componentLibrary', 'componentBudget', 'componentRun', 'lightFixture',
+  'pontoTomada', 'pontoTomadaDupla', 'pontoTomadaEspecifica', 'pontoInterruptor', 'pontoInterruptorParalelo',
+  'pontoTv', 'pontoDados', 'pontoTelefone', 'pontoSensor', 'pontoQuadro', 'conferirEletrica',
   'schedWalls', 'schedFloors', 'schedSlabs', 'schedCeilings', 'schedRoofs', 'schedStairs', 'schedRamps',
   'schedRooms', 'schedOpenings', 'schedMass',
   'stairSketch', 'stairTypes', 'rampTypes', 'wallTilt', 'tiltFollow', 'tiltWedge', 'railingForHost',

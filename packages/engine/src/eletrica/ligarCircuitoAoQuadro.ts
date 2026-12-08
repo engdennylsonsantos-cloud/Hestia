@@ -1,0 +1,223 @@
+import { ehQuadro, isComponent, type Component, type Id, type Project } from '@hestia/model';
+import { ligacaoNoMundo } from '../componentes/ligacoesEncaixe.ts';
+import { resolverComponente } from '../componentes/instancia.ts';
+import { caminhosDoQuadro } from './comprimentoCircuito.ts';
+import { cotaHorizontal, dnDoEletroduto } from './eletrodutoFacil.ts';
+import { tipoDoNoEletrico } from './redeEletrica.ts';
+
+/*
+ * Ligar circuito ao quadro (ficha M54): planeja, SEM alterar o projeto, os trechos de eletroduto que faltam para cada ponto do
+ * circuito chegar ao quadro. A rede física é compartilhada: um ponto (ou a caixa em que ele está) que já alcança o quadro por
+ * eletroduto não ganha trecho novo, e cada trecho novo parte para a porta livre mais próxima de quem JÁ está ligado (o quadro
+ * ou uma caixa ligada), então circuitos que passam pelo mesmo lugar reaproveitam o que existe. A gravação é da ferramenta
+ * (`gravarLigacoes`, em `@hestia/tools`). Nada é criado sem a ação do usuário e nenhum ponto é sugerido.
+ */
+
+export interface PortaDeEletroduto {
+  componentId: Id;
+  ligacaoId: string;
+  /** Posição no mundo (m). */
+  xyz: [number, number, number];
+  /** Direção unitária para fora da porta. */
+  direcao: [number, number, number];
+}
+
+export interface RotaPlanejada {
+  circuitoId: Id;
+  /** Porta do ponto (ou da caixa dele) a ligar. */
+  de: PortaDeEletroduto;
+  /** Porta do quadro ou da caixa já ligada, a mais perto. */
+  para: PortaDeEletroduto;
+  /** Distância em linha reta (m) entre as duas portas; o comprimento real vem do traçado. */
+  distanciaM: number;
+}
+
+export type MotivoSemCaminho = 'sem_quadro' | 'quadro_sem_porta' | 'sem_porta_livre' | 'nivel_diferente';
+
+export interface PontoSemLigacao {
+  circuitoId: Id;
+  /** Ponto do circuito (dispositivo ou luminária). */
+  componenteId: Id;
+  motivo: MotivoSemCaminho;
+}
+
+export interface PlanoLigacao {
+  circuitoId: Id;
+  quadroId?: Id;
+  rotas: RotaPlanejada[];
+  /** Pontos que já alcançavam o quadro: nada a fazer. */
+  jaLigados: Id[];
+  semLigacao: PontoSemLigacao[];
+  /** DN (mm) do eletroduto, pela nota (alimentador quando a ponta é o quadro). */
+  dn: number;
+  /** Cota (m) do trecho horizontal: topo da laje menos o desconto da nota. */
+  cotaM: number;
+}
+
+export interface OpcoesLigacao {
+  /** Quadro de destino; sem ele vale o do circuito, ou o único quadro do projeto. */
+  quadroId?: Id;
+}
+
+const UNIDADE: readonly [number, number, number] = [0, 0, 0];
+
+function portasLivres(p: Project, c: Component): PortaDeEletroduto[] {
+  const res = resolverComponente(p, c);
+  return (res.ligacoes ?? [])
+    .filter((l) => l.dominio === 'eletroduto' && c.ligacoes?.[l.id] === undefined)
+    .map((l) => {
+      const m = ligacaoNoMundo(l, c);
+      const d = m.direcaoMundo;
+      return {
+        componentId: c.id,
+        ligacaoId: l.id,
+        xyz: [m.posicaoMundo[0], m.posicaoMundo[1], m.posicaoMundo[2]] as [number, number, number],
+        direcao: [d[0] ?? UNIDADE[0], d[1] ?? UNIDADE[1], d[2] ?? UNIDADE[2]] as [number, number, number],
+      };
+    });
+}
+
+/** Custo de ligar duas portas: distância mais um castigo para porta que aponta para longe da outra. */
+function custo(a: PortaDeEletroduto, b: PortaDeEletroduto): number {
+  const dx = b.xyz[0] - a.xyz[0];
+  const dy = b.xyz[1] - a.xyz[1];
+  const dz = b.xyz[2] - a.xyz[2];
+  const d = Math.hypot(dx, dy, dz);
+  if (d < 1e-9) return 0;
+  const ux = dx / d;
+  const uy = dy / d;
+  const uz = dz / d;
+  const alinhaA = a.direcao[0] * ux + a.direcao[1] * uy + a.direcao[2] * uz;
+  const alinhaB = -(b.direcao[0] * ux + b.direcao[1] * uy + b.direcao[2] * uz);
+  return d + 0.25 * (2 - alinhaA - alinhaB);
+}
+
+function quadroDoProjeto(p: Project, preferido?: Id): Component | null {
+  if (preferido !== undefined) {
+    const q = p.elements[preferido];
+    return isComponent(q) && ehQuadro(q) ? q : null;
+  }
+  const quadros = Object.values(p.elements).filter(isComponent).filter(ehQuadro);
+  return quadros.length === 1 ? quadros[0]! : null;
+}
+
+/** Nó físico de um ponto: a caixa em que ele está (`caixaId`) ou ele mesmo. */
+function noDoPonto(p: Project, c: Component): Component {
+  const caixa = c.caixaId === undefined ? undefined : p.elements[c.caixaId];
+  return isComponent(caixa) ? caixa : c;
+}
+
+interface Estado {
+  /** Nós já ligados ao quadro (existentes ou planejados neste lote). */
+  ligados: Set<Id>;
+  /** Portas livres de caixas e do quadro já ligados: onde um trecho novo pode terminar. */
+  pool: PortaDeEletroduto[];
+}
+
+function estadoInicial(p: Project, quadro: Component): Estado {
+  const { dist } = caminhosDoQuadro(p, quadro.id);
+  const ligados = new Set<Id>([quadro.id, ...dist.keys()]);
+  const pool: PortaDeEletroduto[] = [];
+  for (const id of ligados) {
+    const c = p.elements[id];
+    if (!isComponent(c)) continue;
+    const t = tipoDoNoEletrico(p, c);
+    if (t === 'quadro' || t === 'caixa') pool.push(...portasLivres(p, c));
+  }
+  return { ligados, pool };
+}
+
+function planejarComEstado(p: Project, circuitoId: Id, opcoes: OpcoesLigacao, st: Map<Id, Estado>): PlanoLigacao {
+  const circuito = p.circuitosEletricos?.[circuitoId];
+  if (!circuito) throw new Error('Circuito inexistente: ' + circuitoId);
+  const quadro = quadroDoProjeto(p, opcoes.quadroId ?? circuito.quadroId);
+  const plano: PlanoLigacao = { circuitoId, rotas: [], jaLigados: [], semLigacao: [], dn: 20, cotaM: 0 };
+  if (!quadro) {
+    for (const pt of circuito.pontos) plano.semLigacao.push({ circuitoId, componenteId: pt.componenteId, motivo: 'sem_quadro' });
+    return plano;
+  }
+  plano.quadroId = quadro.id;
+  let estado = st.get(quadro.id);
+  if (!estado) {
+    estado = estadoInicial(p, quadro);
+    st.set(quadro.id, estado);
+  }
+  const primeiro = circuito.pontos.map((pt) => p.elements[pt.componenteId]).find(isComponent);
+  plano.dn = dnDoEletroduto(p, primeiro ? noDoPonto(p, primeiro) : undefined, undefined);
+  plano.cotaM = cotaHorizontal(p, quadro.levelId);
+
+  // Pontos mais perto do quadro primeiro: os mais longes aproveitam os trechos já planejados.
+  const alvos = circuito.pontos
+    .map((pt) => p.elements[pt.componenteId])
+    .filter(isComponent)
+    .sort((a, b) => Math.hypot(a.x - quadro.x, a.y - quadro.y) - Math.hypot(b.x - quadro.x, b.y - quadro.y));
+
+  for (const ponto of alvos) {
+    const no = noDoPonto(p, ponto);
+    if (estado.ligados.has(no.id) || estado.ligados.has(ponto.id)) {
+      plano.jaLigados.push(ponto.id);
+      continue;
+    }
+    if (no.levelId !== quadro.levelId) {
+      plano.semLigacao.push({ circuitoId, componenteId: ponto.id, motivo: 'nivel_diferente' });
+      continue;
+    }
+    const proprias = portasLivres(p, no);
+    if (proprias.length === 0) {
+      plano.semLigacao.push({ circuitoId, componenteId: ponto.id, motivo: 'sem_porta_livre' });
+      continue;
+    }
+    if (estado.pool.length === 0) {
+      plano.semLigacao.push({ circuitoId, componenteId: ponto.id, motivo: 'quadro_sem_porta' });
+      continue;
+    }
+    let melhor: { de: PortaDeEletroduto; para: PortaDeEletroduto; c: number } | null = null;
+    for (const de of proprias) {
+      for (const para of estado.pool) {
+        const c = custo(de, para);
+        if (!melhor || c < melhor.c) melhor = { de, para, c };
+      }
+    }
+    const { de, para } = melhor!;
+    plano.rotas.push({ circuitoId, de, para, distanciaM: Math.hypot(para.xyz[0] - de.xyz[0], para.xyz[1] - de.xyz[1], para.xyz[2] - de.xyz[2]) });
+    // A porta usada sai do pool; o nó novo entra ligado, e as portas livres dele (se for caixa) passam a servir aos próximos.
+    estado.pool = estado.pool.filter((q) => !(q.componentId === para.componentId && q.ligacaoId === para.ligacaoId));
+    estado.ligados.add(no.id);
+    if (tipoDoNoEletrico(p, no) === 'caixa') {
+      estado.pool.push(...proprias.filter((q) => q.ligacaoId !== de.ligacaoId));
+    }
+  }
+  return plano;
+}
+
+/** Planeja a ligação de UM circuito ao quadro. Só lê o projeto. */
+export function planejarLigacaoDoCircuito(p: Project, circuitoId: Id, opcoes: OpcoesLigacao = {}): PlanoLigacao {
+  return planejarComEstado(p, circuitoId, opcoes, new Map());
+}
+
+/** Planeja todos os circuitos, em ordem de id, compartilhando os trechos entre eles ("Ligar todos os circuitos ao quadro"). */
+export function planejarLigacaoDeTodos(p: Project): PlanoLigacao[] {
+  const estado = new Map<Id, Estado>();
+  return Object.values(p.circuitosEletricos ?? {})
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((c) => planejarComEstado(p, c.id, {}, estado));
+}
+
+/** Texto do resumo de um circuito: "C1: 8,4 m ligado" ou o motivo de não ter caminho. */
+export function resumoDaLigacao(p: Project, plano: PlanoLigacao): string {
+  const nome = p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId;
+  const falhas = plano.semLigacao;
+  if (falhas.length > 0) {
+    const motivo = {
+      sem_quadro: 'sem quadro',
+      quadro_sem_porta: 'quadro sem porta livre',
+      sem_porta_livre: 'sem porta livre no ponto',
+      nivel_diferente: 'outro pavimento',
+    }[falhas[0]!.motivo];
+    return `${nome}: sem caminho (${motivo})`;
+  }
+  const m = plano.rotas.reduce((s, r) => s + r.distanciaM, 0);
+  // units-ok: metros de eletroduto só para o texto do resumo
+  const texto = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(m);
+  return plano.rotas.length === 0 ? `${nome}: já ligado` : `${nome}: ${texto} m a ligar`;
+}

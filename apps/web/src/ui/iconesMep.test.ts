@@ -40,7 +40,7 @@ describe('ícones MEP (ICONES_MEP ligado a Icon.tsx)', () => {
   it('(c) os botões MEP usam chaves mep* registradas; só as combinações deliberadas se repetem', () => {
     const tubo = itensDoPainel('sis-hidraulica').find((it) => it.kind === 'tool' && it.tool === 'tubo');
     const aparelho = itensDoPainel('sis-hidraulica').find((it) => it.kind === 'soon');
-    const bandeja = itensDoPainel('sis-eletrico').find((it) => it.kind === 'soon');
+    const bandeja = itensDoPainel('sis-eletrico').find((it) => it.kind === 'soon' || (it.kind === 'tool' && it.tool === 'bandeja'));
     const tuboFlexivel = itensDoPainel('sis-hvac').find((it) => it.kind === 'soon');
     const equipamento = itensDoPainel('sis-mecanico').find((it) => it.kind === 'soon');
     expect(tubo, 'botão Tubo').toBeDefined();

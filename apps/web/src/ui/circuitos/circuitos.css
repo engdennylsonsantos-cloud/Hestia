@@ -56,3 +56,6 @@
 .dim-alertas { width: 100%; margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--warn); }
 .dim-tabela { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .dim-minimas { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+/* Pintar circuito (M52): cursor de mira na planta e no 3D enquanto a pintura está ligada. */
+body.pintando-circuito canvas { cursor: crosshair; }
+.circ-ponto-cor { border-left: 4px solid var(--cor); }

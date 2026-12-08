@@ -1,6 +1,11 @@
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { useUi } from '../../editor/state.ts';
 import { CircuitosPainel } from '../circuitos/CircuitosPainel.tsx';
+import { CircuitosFacil } from '../circuitos/CircuitosFacil.tsx';
+import { ComandosSecao } from '../circuitos/ComandosSecao.tsx';
+import { textoDoContador } from '../circuitos/conferirEletrica.ts';
+import { ConferirEletricaView, useConferirEletrica } from '../circuitos/ConferirEletricaView.tsx';
+import { Abas } from '../kit/index.ts';
 import '../circuitos/circuitos.css';
 
 /*
@@ -18,6 +23,8 @@ const MARGEM_DIREITA = 16;
 const LARGURA_UTIL = `min(${LARGURA}px, calc(100vw - 32px))`;
 
 export function CircuitosDialog(): ReactElement {
+  const [aba, setAba] = useState<'circuitos' | 'conferir'>(() => (useUi.getState().dialogArg === 'conferir' ? 'conferir' : 'circuitos'));
+  const conferir = useConferirEletrica();
   const close = (): void => useUi.setState({ dialog: null });
   const [recolhida, setRecolhida] = useState(false);
   // Posição só depois de arrastar; antes, a janela fica ancorada à direita (não cobre a planta por padrão).
@@ -72,8 +79,23 @@ export function CircuitosDialog(): ReactElement {
       </div>
       {recolhida ? null : (
         <div className="circ-janela-corpo">
-          <p className="circ-dica">Os valores de potência são seus: o programa não aplica norma aqui.</p>
-          <CircuitosPainel />
+          <Abas
+            abas={[{ id: 'circuitos', rotulo: 'Circuitos' }, { id: 'conferir', rotulo: `Conferir (${textoDoContador(conferir.itens)})` }]}
+            ativa={aba}
+            onChange={(id) => setAba(id === 'conferir' ? 'conferir' : 'circuitos')}
+            ariaLabel="Painel de circuitos"
+          >
+            {aba === 'conferir' ? (
+              <ConferirEletricaView itens={conferir.itens} reverificar={conferir.reverificar} />
+            ) : (
+              <>
+                <p className="circ-dica">Os valores de potência são seus: o programa não aplica norma aqui.</p>
+                <CircuitosFacil />
+                <CircuitosPainel />
+                <ComandosSecao />
+              </>
+            )}
+          </Abas>
         </div>
       )}
     </div>

@@ -1,4 +1,6 @@
+import { classeDoPonto } from '@hestia/engine';
 import {
+  notaDe,
   ehPontoEletrico,
   ehQuadro,
   proximaCorCircuito,
@@ -44,12 +46,12 @@ export function novoCircuito(alvo: AlvoDeComandos, quadroId?: Id): Id {
 }
 
 /** Atribui os pontos elétricos selecionados (tomada, interruptor, luminária, dispositivo; ficha C8a) ao circuito, todos com a mesma potência inicial. Num só passo de desfazer. */
-export function atribuirSelecionados(alvo: AlvoDeComandos, circuitoId: Id, selecao: readonly Id[], potenciaVA: number): ResultadoAtribuicao {
+export function atribuirSelecionados(alvo: AlvoDeComandos, circuitoId: Id, selecao: readonly Id[], potenciaVA: number | ((componenteId: Id) => number)): ResultadoAtribuicao {
   const p = alvo.project;
   const validos = selecao.filter((id) => ehPontoEletrico(p, p.elements[id]));
   if (validos.length === 0) return { atribuidos: 0, ignorados: selecao.length };
   alvo.transaction('Atribuir pontos ao circuito', () => {
-    for (const id of validos) alvo.exec({ type: 'assignPontoCircuito', circuitoId, ponto: { componenteId: id, potenciaVA } });
+    for (const id of validos) alvo.exec({ type: 'assignPontoCircuito', circuitoId, ponto: { componenteId: id, potenciaVA: typeof potenciaVA === 'function' ? potenciaVA(id) : potenciaVA } });
   });
   return { atribuidos: validos.length, ignorados: selecao.length - validos.length };
 }
@@ -89,4 +91,86 @@ export function mensagemDeAtribuicao(r: ResultadoAtribuicao): string {
 export function textoVA(va: number): string {
   // units-ok: VA não é grandeza do sistema de unidades do projeto (comprimento, área...); o texto já traz a unidade
   return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(va)} VA`;
+}
+
+// --- Circuitos fáceis (ficha M52): potência de partida pelas notas, circuito com a seleção, pintura e quadro --------------------
+
+function notaOuPadrao(p: Project, chave: string, padrao: number): number {
+  const v = notaDe(p, chave);
+  return Number.isFinite(v) ? v : padrao;
+}
+
+/**
+ * Potência (VA) de partida de um ponto novo, pela nota do que ele é: luminária = `circuito.potenciaPontoIluminacao`; tomada de uso
+ * específico (família "especifica") = `...Tue`; outra tomada = `...Tug`. Quando a peça não diz (ou não é tomada nem luminária), vale o
+ * tipo do circuito. Sem nota, 100 VA (`POTENCIA_INICIAL_VA`). É só ponto de partida: o usuário edita ponto a ponto.
+ */
+export function potenciaDePartida(p: Project, componenteId: Id | undefined, tipo: TipoCircuito): number {
+  const e = componenteId === undefined ? undefined : p.elements[componenteId];
+  const classe = e?.kind === 'component' ? classeDoPonto(p, e) : null;
+  const chaveIlum = 'circuito.potenciaPontoIluminacao';
+  const chaveTug = 'circuito.potenciaPontoTug';
+  const chaveTue = 'circuito.potenciaPontoTue';
+  let chave: string;
+  if (classe === 'luminaria') chave = chaveIlum;
+  else if (classe === 'tomada') chave = e?.kind === 'component' && /especifica/.test(e.familyId) ? chaveTue : chaveTug;
+  else chave = tipo === 'iluminacao' ? chaveIlum : tipo === 'tomadas_uso_especifico' ? chaveTue : chaveTug;
+  return notaOuPadrao(p, chave, POTENCIA_INICIAL_VA);
+}
+
+export interface ResultadoNovoComSelecao extends ResultadoAtribuicao {
+  circuitoId: Id;
+}
+
+/**
+ * "Novo circuito com a seleção": cria o circuito do tipo escolhido (tensão `circuito.tensaoPadrao`, nome e cor em rodízio) e atribui
+ * os pontos elétricos selecionados com a potência de partida de cada um. Tudo numa transação (um Ctrl+Z desfaz o circuito e os pontos).
+ */
+export function novoCircuitoComSelecao(alvo: AlvoDeComandos, tipo: TipoCircuito, selecao: readonly Id[], quadroId?: Id): ResultadoNovoComSelecao {
+  let resultado: ResultadoNovoComSelecao = { circuitoId: '', atribuidos: 0, ignorados: 0 };
+  alvo.transaction('Novo circuito com a seleção', () => {
+    const p = alvo.project;
+    const cs = p.circuitosEletricos ?? {};
+    const quadros = Object.values(p.elements).filter(ehQuadro);
+    const quadro = quadroId ?? (quadros.length === 1 ? quadros[0]!.id : undefined);
+    const circuito: CircuitoEletrico = {
+      id: proximoIdCircuito(cs), nome: proximoNomeCircuito(cs), tipo, tipoManual: true, tensao: notaOuPadrao(p, 'circuito.tensaoPadrao', 127),
+      pontos: [], cor: proximaCorCircuito(cs), ...(quadro !== undefined ? { quadroId: quadro } : {}),
+    };
+    alvo.exec({ type: 'addCircuitoEletrico', circuito });
+    const r = atribuirSelecionados(alvo, circuito.id, selecao, (id) => potenciaDePartida(alvo.project, id, tipo));
+    resultado = { circuitoId: circuito.id, ...r };
+  });
+  return resultado;
+}
+
+export type ResultadoPintura = 'adicionado' | 'retirado' | 'ignorado';
+
+/** Pintura: clique num ponto do circuito o retira; fora dele, o adiciona (saindo de outro circuito, se estava). Peça que não é ponto elétrico é ignorada. */
+export function pintarPonto(alvo: AlvoDeComandos, circuitoId: Id, componenteId: Id): ResultadoPintura {
+  const p = alvo.project;
+  const circuito = p.circuitosEletricos?.[circuitoId];
+  if (!circuito) throw new Error('Circuito inexistente: ' + circuitoId);
+  if (!ehPontoEletrico(p, p.elements[componenteId])) return 'ignorado';
+  if (circuito.pontos.some((x) => x.componenteId === componenteId)) {
+    tirarPonto(alvo, componenteId);
+    return 'retirado';
+  }
+  alvo.exec({ type: 'assignPontoCircuito', circuitoId, ponto: { componenteId, potenciaVA: potenciaDePartida(p, componenteId, circuito.tipo) } });
+  return 'adicionado';
+}
+
+/** "Pintando C2: 4 pontos, 400 VA" (texto da barra de status). */
+export function textoDaPintura(p: Project, circuitoId: Id): string {
+  const c = p.circuitosEletricos?.[circuitoId];
+  if (!c) return '';
+  const va = c.pontos.reduce((s, x) => s + x.potenciaVA * (x.fator ?? 1), 0);
+  return `Pintando ${c.nome}: ${c.pontos.length} ${c.pontos.length === 1 ? 'ponto' : 'pontos'}, ${textoVA(va)} · clique num ponto para pôr ou tirar · Esc sai`;
+}
+
+/** Move vários circuitos para um quadro (ou tira do quadro, com `undefined`) numa transação. */
+export function moverCircuitosParaQuadro(alvo: AlvoDeComandos, ids: readonly Id[], quadroId: Id | undefined): void {
+  alvo.transaction('Mover circuitos para o quadro', () => {
+    for (const id of ids) mudarQuadro(alvo, id, quadroId);
+  });
 }

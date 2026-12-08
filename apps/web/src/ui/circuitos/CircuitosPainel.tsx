@@ -31,7 +31,7 @@ export function CircuitosPainel(): ReactElement {
     onQuadro: (id, quadroId) => rodar(() => acao.mudarQuadro(alvo, id, quadroId)),
     onAtribuir: (id) =>
       rodar(() => {
-        const r = acao.atribuirSelecionados(alvo, id, selecao, acao.POTENCIA_INICIAL_VA);
+        const r = acao.atribuirSelecionados(alvo, id, selecao, (cid) => acao.potenciaDePartida(alvo.project, cid, alvo.project.circuitosEletricos?.[id]?.tipo ?? 'iluminacao'));
         setAviso(acao.mensagemDeAtribuicao(r));
       }),
     onApagar: (id) => rodar(() => acao.apagarCircuitoPorId(alvo, id)),

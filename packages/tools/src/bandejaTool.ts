@@ -1,20 +1,43 @@
-import { ToolBase } from './base.ts';
+import { TIPOS_TUBULACAO, type TipoTubulacao } from '@hestia/engine';
+import { TuboTool, type ConfigTraco, type OpcoesTraco } from './tuboTool.ts';
+import type { ToolEnv } from './types.ts';
 
-/**
- * Ferramenta Bandeja (ficha M53): a M01 só abre o arquivo; o traçado de eletrocalha com curvas e derivações entra na
- * ficha dona. Sem botão na faixa, a ferramenta ainda não é acionada pelo usuário.
+/*
+ * Ferramenta Bandeja (ficha M53): o MESMO motor de traçado do Tubo e do Eletroduto (`TuboTool`), configurado para o primeiro tipo
+ * de eletrocalha (`TIPOS_ELETROCALHA`, via `TIPOS_TUBULACAO`) (a M30 define as regras: reta, curva 90° e tê). Cliques sucessivos desenham a linha; cada mudança de
+ * direção ganha curva, cada derivação ganha tê, partir de uma ponta aberta liga na peça. Larguras e cota vêm da barra de opções
+ * (`opcoesBandeja`): aqui o campo `dn` do motor carrega a LARGURA da bandeja (mm), a bitola do tipo; a altura segue o tipo.
+ * Sem tipo de eletrocalha registrado (M30 ausente), o motor não acha regras e o traçado é recusado com a explicação padrão.
  */
-export class BandejaTool extends ToolBase {
-  readonly id = 'bandeja';
-  readonly label = 'Bandeja';
-  readonly hint = 'Bandeja: ferramenta em preparação. Esc sai.';
 
-  protected reset(): void {
-    this.items = [];
-    this.inf = null;
-  }
+/** Família da bandeja reta (a mesma da biblioteca de eletrocalhas). */
+export const FAMILIA_BANDEJA = 'fam_eletrocalha_reta';
 
-  protected busy(): boolean {
-    return false;
+/** Largura (mm) inicial: a primeira bitola do primeiro tipo de eletrocalha; 100 mm se o tipo ainda não existe. */
+export function larguraInicialDaBandeja(): number {
+  return tipoDeEletrocalha()?.bitolas?.[0] ?? 100;
+}
+
+/** Primeiro tipo de tubulação de eletrocalha (o que a M30 registra); `undefined` enquanto ele não existe. */
+export function tipoDeEletrocalha(): TipoTubulacao | undefined {
+  return TIPOS_TUBULACAO.find((t) => /eletrocalha/.test(t.id) || String(t.dominio) === 'eletrocalha');
+}
+
+/** Ajustes que a barra de opções edita: largura (mm), cota (m, 0 = a do ponto) e modo de cota. */
+export const opcoesBandeja: OpcoesTraco = { dn: larguraInicialDaBandeja(), z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_BANDEJA };
+
+export const CONFIG_BANDEJA: ConfigTraco = {
+  id: 'bandeja',
+  nome: 'Bandeja',
+  hint: 'Bandeja: clique o ponto inicial e o seguinte (cada mudança de direção ganha curva; clique numa bandeja para derivar com tê; Shift trava no eixo). Esc encerra a cadeia.',
+  opcoes: opcoesBandeja,
+  familiaInicial: (_fams, escolhida) => escolhida ?? FAMILIA_BANDEJA,
+  luvaEmLinha: false,
+  respeitaEntradas: true,
+};
+
+export class BandejaTool extends TuboTool {
+  constructor(env: ToolEnv, cfg: ConfigTraco = CONFIG_BANDEJA) {
+    super(env, cfg);
   }
 }

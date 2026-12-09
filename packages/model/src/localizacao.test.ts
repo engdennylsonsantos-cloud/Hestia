@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject } from './defaults.ts';
 import { ProjectStore } from './history.ts';
-import { cotaDoProjeto, cotaExibida, coordenadaDoProjeto, coordenadaReal, localizacaoDe, localizacaoIssue, LOCALIZACAO_ZERO, solDoProjeto, unificarLocalizacaoComRender } from './localizacao.ts';
+import { anguloQuadricula, cotaDoProjeto, cotaExibida, coordenadaDoProjeto, coordenadaReal, localizacaoDe, localizacaoIssue, LOCALIZACAO_ZERO, solDoProjeto, unificarLocalizacaoComRender } from './localizacao.ts';
 import { migrateProject } from './migrate.ts';
 import { renderIssues, renderSettingsOf } from './renderSettings.ts';
 
@@ -187,5 +187,28 @@ describe('o sol do fio muda quando o norte da Localização muda (N2)', () => {
     expect(solDoProjeto(b).norteVerdadeiroGraus).toBeCloseTo(90, 9);
     expect(renderSettingsOf(a).atmosphere.trueNorthOffset).toBe(0);
     expect(renderSettingsOf(b).atmosphere.trueNorthOffset).toBeCloseTo(90, 9);
+  });
+});
+
+describe('ângulo da quadrícula (θ + γ), referência PROJ', () => {
+  // São Paulo (−23,55; −46,63), SIRGAS 2000 / UTM 23S (EPSG:31983). 100 m geodésicos para o norte verdadeiro dão
+  // (dE, dN) = (−1,1368; 99,9877) na quadrícula; para leste verdadeiro, (99,9877; 1,1368) (pyproj, γ ≈ +0,65°).
+  const SP = { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: 0, utmZona: 23, hemisferio: 'S' as const, latitude: -23.55, longitude: -46.63 };
+  it('com θ = 0, o +y do projeto (norte verdadeiro) cai na quadrícula como o PROJ', () => {
+    const r = coordenadaReal({ localizacao: SP }, { x: 0, y: 100 });
+    expect(r.leste).toBeCloseTo(-1.1368, 2);
+    expect(r.norte).toBeCloseTo(99.99, 1);
+  });
+  it('sem zona ou sem latitude/longitude não corrige: o ângulo é o próprio norte verdadeiro', () => {
+    const { latitude: _la, ...semLat } = SP;
+    expect(anguloQuadricula(semLat)).toBe(0);
+    expect(anguloQuadricula({ ...SP, utmZona: undefined })).toBe(0);
+    expect(anguloQuadricula({ ...SP, norteVerdadeiro: 0.3 })).toBeCloseTo(0.3 + (0.6514 * Math.PI) / 180, 4);
+  });
+  it('coordenadaDoProjeto desfaz coordenadaReal com a correção', () => {
+    const p = { localizacao: { ...SP, origemE: 333000, origemN: 7394000, norteVerdadeiro: 0.5 } };
+    const back = coordenadaDoProjeto(p, coordenadaReal(p, { x: 12.5, y: -7 }));
+    expect(back.x).toBeCloseTo(12.5, 9);
+    expect(back.y).toBeCloseTo(-7, 9);
   });
 });

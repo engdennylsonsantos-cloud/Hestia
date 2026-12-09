@@ -4,12 +4,12 @@
  *
  * - `IfcGeometricRepresentationContext.TrueNorth`: o norte verdadeiro no plano XY do projeto, (sen θ, cos θ).
  * - `IfcProjectedCRS` + `IfcMapConversion`: só quando a Localização define o CRS (`crsDaLocalizacao`). O eixo X do projeto
- *   no mapa é (cos θ, sen θ): é exatamente `coordenadaReal` do modelo, então a coordenada de mapa de um ponto no IFC é a
- *   mesma que o Hestia mostra. Como o Revit, o ângulo vale para os dois e não se corrige a convergência meridiana
- *   (fase 2, opcional: ver `docs/ifc/ESTADO-validacao.md`).
+ *   no mapa é (cos θg, sen θg), com θg = θ + γ (`anguloQuadricula`: γ = convergência meridiana, quando há zona e latitude/longitude):
+ *   é exatamente `coordenadaReal` do modelo, então a coordenada de mapa de um ponto no IFC é a mesma que o Hestia mostra, e
+ *   confere com a projeção (PROJ). `TrueNorth` continua sendo o norte verdadeiro θ, sem correção.
  * - Sem CRS não se escreve nada além do `TrueNorth`: nada é inventado (o aviso GRF003 da buildingSMART permanece).
  */
-import { crsDaLocalizacao, localizacaoDe, type Project } from '@hestia/model';
+import { anguloQuadricula, crsDaLocalizacao, localizacaoDe, type Project } from '@hestia/model';
 import { num, OMIT, ref, type StepWriter, stepString } from './ifcStep.ts';
 
 /** Norte verdadeiro no plano do projeto: o ângulo θ vai do +y do projeto até o norte, sentido horário. */
@@ -23,6 +23,7 @@ export function addGeorreferencia(w: StepWriter, p: Project, context: number, le
   const crs = crsDaLocalizacao(p.localizacao);
   if (!crs || !p.localizacao) return false;
   const l = p.localizacao;
+  const angulo = anguloQuadricula(l); // θ + γ: o eixo X no mapa segue a quadrícula do CRS (a coordenadaReal do modelo)
   const projected = w.add('IFCPROJECTEDCRS', [
     stepString(crs.codigo),
     stepString(crs.nome),
@@ -38,8 +39,8 @@ export function addGeorreferencia(w: StepWriter, p: Project, context: number, le
     num(l.origemE),
     num(l.origemN),
     num(l.cotaZero),
-    num(Math.cos(l.norteVerdadeiro)),
-    num(Math.sin(l.norteVerdadeiro)),
+    num(Math.cos(angulo)),
+    num(Math.sin(angulo)),
     OMIT,
   ]);
   return true;

@@ -62,4 +62,22 @@ describe('georreferência do IFC (como o Revit: um ângulo, coordenadas comparti
     expect(x).toBeCloseTo(0.5, 6);
     expect(y).toBeCloseTo(Math.sqrt(3) / 2, 6);
   });
+
+  it('com latitude/longitude, a conversão de mapa usa θ + γ e o TrueNorth continua θ (SP: γ ≈ +0,6514°)', () => {
+    const geo: Localizacao = { ...SP, latitude: -23.55, longitude: -46.63 };
+    const t = ifcDe(projeto(geo));
+    const [, , , abscissa, ordenada] = /^#\d+=IFCMAPCONVERSION\(#\d+,#\d+,(.*),\$\);$/m.exec(t)![1]!.split(',').map(Number);
+    const gama = (0.6514 * Math.PI) / 180;
+    const thetaG = geo.norteVerdadeiro + gama;
+    expect(abscissa).toBeCloseTo(Math.cos(thetaG), 4);
+    expect(ordenada).toBeCloseTo(Math.sin(thetaG), 4);
+    const [x, y] = trueNorth(t);
+    expect(x).toBeCloseTo(0.5, 6);
+    expect(y).toBeCloseTo(Math.sqrt(3) / 2, 6);
+    const p = projeto(geo);
+    const [e, n] = [333000, 7394000];
+    const real = coordenadaReal(p, { x: 10, y: 4 });
+    expect(e + 10 * abscissa! - 4 * ordenada!).toBeCloseTo(real.leste, 3);
+    expect(n + 10 * ordenada! + 4 * abscissa!).toBeCloseTo(real.norte, 3);
+  });
 });

@@ -27,6 +27,7 @@ import { addTerrenos, refElevationDoSitio } from './ifcTerreno.ts';
 import { addHestiaPsets } from './ifcHestia.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { externalWalls, outwardNormal, wallAxis } from './ifcExterior.ts';
+import { addGeorreferencia, trueNorthOf } from './ifcGeorref.ts';
 import { addGrids } from './ifcGrids.ts';
 import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
@@ -300,9 +301,10 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   const angleUnit = w.add('IFCSIUNIT', ['*', en('PLANEANGLEUNIT'), OMIT, en('RADIAN')]);
   const units = w.add('IFCUNITASSIGNMENT', [list([lengthUnit, areaUnit, volumeUnit, angleUnit].map(ref))]);
   const world = axis3(w, [0, 0, 0]);
-  // Norte verdadeiro: o modelo ainda não tem georreferência, então (0, 1) é o norte do mundo.
-  const trueNorth = w.add('IFCDIRECTION', [list([num(0), num(1)])]);
+  // Norte verdadeiro da Localização (sem localização, (0, 1)); o CRS e a conversão de mapa vêm logo após o contexto.
+  const trueNorth = w.add('IFCDIRECTION', [list(trueNorthOf(p).map(num))]);
   const context = w.add('IFCGEOMETRICREPRESENTATIONCONTEXT', [OMIT, "'Model'", '3', num(1e-5), ref(world), ref(trueNorth)]);
+  addGeorreferencia(w, p, context, lengthUnit);
   // Subcontexto "Body" (MODEL_VIEW): é nele que os corpos dos produtos se representam (GEM052).
   const bodyContext = w.add('IFCGEOMETRICREPRESENTATIONSUBCONTEXT', [
     "'Body'", "'Model'", '*', '*', '*', '*', ref(context), OMIT, en('MODEL_VIEW'), OMIT,

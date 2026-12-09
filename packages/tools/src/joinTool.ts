@@ -167,9 +167,15 @@ export class JoinTool extends ToolBase {
     this.move(p);
   }
 
-  override tab(): void {
+  override tab(reverso = false): void {
+    if (this.tubos.busy() && this.tubos.tab(reverso)) return;
     if (this.node?.status === 'pair') this.apply(this.node.kind, !this.node.flip);
     else if (this.node?.status === 'tee') this.toCorner(this.node);
+  }
+
+  override confirm(): void {
+    if (this.tubos.busy() && this.tubos.confirm()) return;
+    super.confirm();
   }
 
   /**

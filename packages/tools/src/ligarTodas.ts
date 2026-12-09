@@ -196,7 +196,7 @@ function destinosParaPorta(
     if (orig.lig.fluxo !== 'ambos' && l.lig.fluxo !== 'ambos' && orig.lig.fluxo === l.lig.fluxo) return false;
     if (aparelhoIds.has(l.componentId)) {
       const cat = p.componentFamilies?.[c.familyId]?.categoria;
-      if (cat === 'loucas' || cat === 'equipamentos') return false;
+      if (cat === 'loucas' || cat === 'equipamento') return false;
     }
     return true;
   });

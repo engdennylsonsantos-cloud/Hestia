@@ -22,11 +22,7 @@ export function LigarResumo({ resultado, onSelecionar, onFechar }: PropsResumo):
       sub={sub}
       tamanho="M"
       onFechar={onFechar}
-      rodape={
-        <Rodape>
-          <Botao variante="primary" onClick={onFechar}>{t('m13_fechar')}</Botao>
-        </Rodape>
-      }
+      rodape={<Rodape onFechar={onFechar} />}
     >
       {resultado.itens.length === 0 ? (
         <Vazio>{t('m13_nenhuma_porta')}</Vazio>

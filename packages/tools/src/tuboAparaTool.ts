@@ -26,7 +26,12 @@ export class AparaTubo {
 
   reset(): void {
     this.primeiro = null;
+    this.alts = [];
+    this.indice = 0;
   }
+
+  private alts: PlanoTrecho[] = [];
+  private indice = 0;
 
   private tubo(p: Project, at: Vec2): Id | null {
     return trechoEm(p, this.env.levelId(), at, Math.max(0.02, 6 * this.env.metersPerPixel()))?.id ?? null;
@@ -43,14 +48,33 @@ export class AparaTubo {
     return c ? { tipo: 'peca', id: c, at } : null;
   }
 
-  /** O plano do 2º clique, ou `null` se o cursor não está sobre um alvo válido. */
-  private plano(p: Project, at: Vec2): PlanoTrecho | null {
+  private planos(p: Project, at: Vec2): PlanoTrecho[] {
     const alvo = this.tubo(p, at);
     const a = this.primeiro;
-    if (!a || !alvo) return null;
-    if (this.modo() === 'canto') return a.tipo === 'tubo' && a.id !== alvo ? planejarCanto(p, { id: a.id, at: a.at }, { id: alvo, at }) : null;
-    if (a.id === alvo) return null;
-    return planejarAteReferencia(p, alvo, at, { tipo: a.tipo, id: a.id, at: a.at } as Referencia);
+    if (!a || !alvo) return [];
+    if (this.modo() === 'canto') return a.tipo === 'tubo' && a.id !== alvo ? [planejarCanto(p, { id: a.id, at: a.at }, { id: alvo, at })] : [];
+    if (a.id === alvo) return [];
+    return [planejarAteReferencia(p, alvo, at, { tipo: a.tipo, id: a.id, at: a.at } as Referencia)];
+  }
+
+  private plano(p: Project, at: Vec2): PlanoTrecho | null {
+    this.alts = this.planos(p, at);
+    if (this.indice >= this.alts.length) this.indice = 0;
+    return this.alts[this.indice] ?? null;
+  }
+
+  tab(reverso = false): boolean {
+    if (!this.primeiro || this.alts.length <= 1) return false;
+    const n = this.alts.length;
+    this.indice = reverso ? (this.indice - 1 + n) % n : (this.indice + 1) % n;
+    this.env.say(`Aparar/Estender: Opção ${this.indice + 1} de ${n}. Tab alterna; Enter confirma.`);
+    return true;
+  }
+
+  confirm(): boolean {
+    const cur = this.alts[this.indice];
+    if (!this.primeiro || !cur) return false;
+    return this.aplicar(cur);
   }
 
   /** O cursor está sobre algo que esta parte trata (tubo, ou o 2º passo já iniciado)? */
@@ -81,15 +105,20 @@ export class AparaTubo {
       this.env.say('Escolha outro tubo.');
       return;
     }
+    this.aplicar(plano);
+  }
+
+  private aplicar(plano: PlanoTrecho): boolean {
     const r = aplicarPlanoTrecho(this.env, plano, 'Aparar/Estender tubo');
     if (!r.ok) {
       this.env.say(`Bloqueado: ${r.motivo}`);
-      return;
+      return false;
     }
-    this.primeiro = null;
+    this.reset();
     const texto = [...r.avisos].join(' ');
     this.env.say(`Tubo ajustado. ${texto}`.trim());
     const alerta = textoDoPlanoTrecho(plano);
     if (alerta !== '' && this.env.alert) this.env.alert(alerta);
+    return true;
   }
 }

@@ -101,7 +101,7 @@ export function opcoesDeTrocaComum(p: Project, ids: readonly Id[]): PecaCompativ
   return comum;
 }
 
-function tipoRamalDaFamilia(p: Project, f: Familia): 'te' | 'juncao45' | null {
+function tipoRamalDaFamilia(_p: Project, f: Familia): 'te' | 'juncao45' | null {
   const cat = categoriaDaFamilia(f.id)?.categoria;
   if (cat === 'te' || cat === 'juncao45') return cat;
   if ((f.ligacoes?.length ?? 0) !== 3) return null;
@@ -272,7 +272,7 @@ function executarRefazerRamalNoRascunho(
     const portaRamoObj = portaRamoId ? mapa.get(portaRamoId) : undefined;
     if (tipoNovo === 'juncao45' && portaRamoObj && extR && isComponent(compR)) {
       const rules = regrasDoTubo(compR.familyId, lR.dominio);
-      const fam45Id = rules?.joelho45 ?? rules?.curva45;
+      const fam45Id = rules?.curva45;
       const fam45 = fam45Id ? (rascunho.project.componentFamilies?.[fam45Id] ?? familiaDaBiblioteca(fam45Id)) : undefined;
       const famTubo = rascunho.project.componentFamilies?.[compR.familyId];
       if (!fam45 || !famTubo) { motivos.push('sem_fam45'); continue; }

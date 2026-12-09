@@ -1,14 +1,15 @@
 import { comLogico } from './tuboReplanejar.ts';
 import { intersectLines, type Vec2 } from '@hestia/geom';
-import { avaliarEncontro, frameOfWall, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
-import { isComponent, isWall, type Component, type Id, type Project } from '@hestia/model';
-import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
+import { frameOfWall, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { isComponent, isWall, type Id, type Project } from '@hestia/model';
+import { aparar, derivarNoMeio, garantirFamilias, type Aparo } from './tuboDerivacao.ts';
 import { pontasDoTubo, ligacoesAbertas, type ContextoTraco } from './tuboApoio.ts';
-import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
+import { type PontoTubo } from './tuboGeometria.ts';
 import { verificarTraco, type EntradaRota } from './tuboRota.ts';
 import { bloqueio, comandoDePose, planoVazio, vizinhoDaPonta, type PassoDoPlano, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
 import { semDerivacao } from './tuboMeio.ts';
 import { ehCorrugado, opcoesDoDominio, pontoDaPorta, regrasDoTrecho, trechoDoProjeto, type TrechoAlvo } from './tuboTrecho.ts';
+export { planejarCanto } from './tuboAparaCanto.ts';
 import type { ToolEnv } from './types.ts';
 
 /*
@@ -109,43 +110,6 @@ function derivar(env: ToolEnv, ctx: ContextoTraco, T: TrechoAlvo, fim: 'a' | 'b'
   return isComponent(c) && c.ligacoes?.[ligDe(T, fim)] !== undefined;
 }
 
-/** Passo: leva as pontas `fimA` de `A` e `fimB` de `B` ao canto `X` e as liga (joelho do tipo com recuos, luva em linha reta; corrugado: ligação direta). */
-function passoCanto(A: TrechoAlvo, fimA: 'a' | 'b', poseA: [V3, V3], B: TrechoAlvo, fimB: 'a' | 'b', poseB: [V3, V3], X: V3): PassoDoPlano {
-  return (env, avisos) => {
-    const pr0 = env.project();
-    const ctx = contextoDe(pr0, A);
-    const cmdA = comandoDePose(pr0, A, poseA[0], poseA[1]);
-    const cmdB = comandoDePose(pr0, B, poseB[0], poseB[1]);
-    if (!ctx || !cmdA || !cmdB) return false;
-    const regras = regrasDoTrecho(A.tubo);
-    if (regras) garantirFamilias(env, ctx, regras, true);
-    env.exec(cmdA);
-    env.exec(cmdB);
-    const ligA = ligDe(A, fimA);
-    const ligB = ligDe(B, fimB);
-    if (!regras) {
-      env.exec({ type: 'connectComponents', a: A.id, ligacaoA: ligA, b: B.id, ligacaoB: ligB });
-      return true;
-    }
-    const pr = env.project();
-    const extA = extremosDoTubo(pr, pr.elements[A.id] as Component);
-    const extB = extremosDoTubo(pr, pr.elements[B.id] as Component);
-    if (!extA || !extB) return false;
-    const r = avaliarEncontro({ a: extA.a, b: extA.b, dn: extA.dn }, fimA, { a: extB.a, b: extB.b, dn: extB.dn }, fimB, regras, pr.componentFamilies);
-    if (r.aviso) avisos.push(r.aviso);
-    if (!r.conexao) return false;
-    if (r.conexao.tipo === 'luva' && A.ferramenta !== 'eletroduto') {
-      env.exec({ type: 'connectComponents', a: A.id, ligacaoA: ligA, b: B.id, ligacaoB: ligB });
-      return true;
-    }
-    const pos = inserirConexao(env, r.conexao, X, [{ componentId: A.id, ligacaoId: ligA }, { componentId: B.id, ligacaoId: ligB }], avisos);
-    if (!pos) return false;
-    aparar(env, A.id, fimA, pos.recuos[0] ?? 0, avisos);
-    aparar(env, B.id, fimB, pos.recuos[1] ?? 0, avisos);
-    return true;
-  };
-}
-
 // ---- planos ------------------------------------------------------------------------------------------------------------------
 
 const fantasma = (t: TrechoAlvo, a: V3, b: V3): PlanoTrecho['fantasmas'][number] => ({ a, b, dn: t.tubo.dn });
@@ -242,29 +206,4 @@ function ateAPeca(p: Project, T: TrechoAlvo, fim: 'a' | 'b', ref: Referencia): P
   const cat = isComponent(dono) ? p.componentFamilies?.[dono.familyId]?.categoria : undefined;
   const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
   return planoDeRota(p, T, fim, pontoDaPorta(porta.lig.posicaoMundo, ref.id, porta.lig.id, comEntrada ? porta.lig.direcaoMundo : undefined), true);
-}
-
-/** Aparar/Estender ao CANTO: as pontas de fora dos dois tubos vão ao cruzamento e se ligam com o joelho do tipo (corrugado: ligação direta). */
-export function planejarCanto(p: Project, a: { id: Id; at: Vec2 }, b: { id: Id; at: Vec2 }): PlanoTrecho {
-  const A = trechoDoProjeto(p, a.id);
-  const B = trechoDoProjeto(p, b.id);
-  if (!A || !B || A.id === B.id) return planoVazio();
-  const fimA = fimQueSai(A, a.at);
-  const fimB = fimQueSai(B, b.at);
-  const vermelho = (motivo: string, sugestao: string | null, X?: V3): PlanoTrecho => bloqueio(motivo, sugestao, (fimA === 'a' ? A.a : A.b), X ?? (fimB === 'a' ? B.a : B.b));
-  if (!horizontal(A) || !horizontal(B)) return vermelho('um dos trechos é vertical: não há canto em planta.', null);
-  const ocA = pontaOcupada(p, A, fimA);
-  const ocB = pontaOcupada(p, B, fimB);
-  if (ocA ?? ocB) return vermelho((ocA ?? ocB) as string, SUGESTAO_OCUPADA);
-  const c = cruzar(A, B);
-  if (!c) return vermelho('os dois eixos são paralelos em planta: não há canto.', 'Sugestão: use Alinhar ou a ferramenta Tubo.');
-  const zA = cotaEm(A, c.sT);
-  const zB = cotaEm(B, c.sR);
-  const X: V3 = [c.X.x, c.X.y, zA];
-  if (!ladoCerto(A, fimA, a.at, c.sT) || !ladoCerto(B, fimB, b.at, c.sR)) return vermelho('o canto fica do lado de um trecho que deve ficar.', 'Sugestão: clique, em cada trecho, na parte que deve ficar.', X);
-  if (Math.abs(zA - zB) > TOL_COTA) return vermelho(`os eixos estão em cotas diferentes no cruzamento (${mm(Math.abs(zA - zB))} mm): o canto não fecha com joelho.`, 'Sugestão: iguale a cota dos dois trechos (pegador do meio com a tecla de cota gera a prumada).', X);
-  if (ehCorrugado(A.tubo) !== ehCorrugado(B.tubo)) return vermelho('o canto mistura eletroduto corrugado e rígido.', 'Sugestão: use dois trechos do mesmo tipo.', X);
-  const poseA = levarPonta(A, fimA, c.X);
-  const poseB = levarPonta(B, fimB, c.X);
-  return planoVazio({ passos: [passoCanto(A, fimA, poseA, B, fimB, poseB, X)], fantasmas: [fantasma(A, poseA[0], poseA[1]), fantasma(B, poseB[0], poseB[1])] });
 }

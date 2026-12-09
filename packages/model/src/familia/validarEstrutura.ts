@@ -1,4 +1,4 @@
-import { isDiscipline } from '../planView.ts';
+import { isDisciplineId } from '../planView.ts';
 import { FAMILIA_VERSAO, LIMITES, PARAMETROS_PADRAO, type Familia } from './tipos.ts';
 import { listarCamposDeExpressao } from './validarCampos.ts';
 import { comoArray, criarProblema, ehObjeto, texto } from './validarComum.ts';
@@ -182,9 +182,12 @@ export function validarDuplicados(f: Familia): Problema[] {
 
 // ───────────────────────── regra 9: disciplina (adendo 1 do ADR 0060) ─────────────────────────
 
-/** A `disciplina` é opcional; presente, tem de ser uma das cinco das plantas. Ausente = `arquitetura`. */
+/**
+ * A `disciplina` é opcional; presente, é o id de uma das cinco embutidas OU de uma disciplina do projeto (0.2.9, disciplinas por
+ * configuração). A família não conhece o projeto: se ele não declara a disciplina, a derivação recua para a disciplina base. Ausente = `arquitetura`.
+ */
 export function validarDisciplina(f: Familia): Problema[] {
   if (f.disciplina === undefined) return [];
-  if (isDiscipline(f.disciplina)) return [];
-  return [criarProblema('tipo', `a disciplina da família precisa ser uma das cinco disciplinas (recebeu “${texto(f.disciplina)}”)`, 'familia')];
+  if (isDisciplineId(f.disciplina)) return [];
+  return [criarProblema('tipo', `a disciplina da família precisa ser o id de uma disciplina: texto de 1 a 40 caracteres, sem espaços nas pontas (recebeu “${texto(f.disciplina)}”)`, 'familia')];
 }

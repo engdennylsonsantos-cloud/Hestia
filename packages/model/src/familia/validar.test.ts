@@ -159,7 +159,7 @@ describe('validarFamilia', () => {
     expect(c[0]!.mensagem).toContain('esp');
     expect(c[0]!.mensagem).toContain('zBase');
   });
-  it('9 disciplina: ausente é válida; fora das cinco é erro em familia', () => {
+  it('9 disciplina: ausente é válida; id de disciplina (embutida ou do projeto) é válido; id malformado é erro em familia', () => {
     const f = nova();
     expect(validarFamilia(f)).toEqual([]);
     for (const d of ['arquitetura', 'estrutura', 'hidrossanitario', 'eletrico', 'hvac'] as const) {
@@ -167,11 +167,17 @@ describe('validarFamilia', () => {
       g.disciplina = d;
       expect(validarFamilia(g)).toEqual([]);
     }
-    const h = nova();
-    (h as { disciplina?: string }).disciplina = 'piscina';
-    const erros = achar(h, 'tipo', 'familia');
-    expect(erros).toHaveLength(1);
-    expect(erros[0]!.mensagem).toContain('disciplina');
+    // 0.2.9 (decisão do dono: disciplinas por configuração): o id de uma disciplina do projeto também vale.
+    const piscina = nova();
+    (piscina as { disciplina?: string }).disciplina = 'piscina';
+    expect(validarFamilia(piscina)).toEqual([]);
+    for (const ruim of ['', ' piscina', 'x'.repeat(41)]) {
+      const h = nova();
+      (h as { disciplina?: string }).disciplina = ruim;
+      const erros = achar(h, 'tipo', 'familia');
+      expect(erros, JSON.stringify(ruim)).toHaveLength(1);
+      expect(erros[0]!.mensagem).toContain('disciplina');
+    }
   });
   it('todos os problemas vêm com nível, código, mensagem e onde preenchidos', () => {
     const f = nova();

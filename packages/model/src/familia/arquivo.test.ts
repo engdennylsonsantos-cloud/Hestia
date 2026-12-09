@@ -123,9 +123,13 @@ describe('disciplina da família atravessa o arquivo (adendo 1 do ADR 0060)', ()
     expect(r.familias).toEqual(familias);
   });
 
-  it('disciplina fora das cinco é erro: a família é ignorada com o motivo', () => {
+  it('disciplina de projeto (id válido) é aceita no arquivo; id malformado é erro: a família é ignorada com o motivo', () => {
+    // 0.2.9 (decisão do dono, ESTADO.md): a família pode apontar para uma disciplina do projeto; o projeto de destino recua para a base se não a tem.
+    const ok = clone(FAMILIA_ARMARIO);
+    (ok as { disciplina?: string }).disciplina = 'piscina';
+    expect(importarFamilias(arquivo([ok])).familias).toHaveLength(1);
     const f = clone(FAMILIA_ARMARIO);
-    (f as { disciplina?: string }).disciplina = 'piscina';
+    (f as { disciplina?: string }).disciplina = ' piscina';
     const r = importarFamilias(arquivo([f]));
     expect(r.familias).toEqual([]);
     expect(r.ignoradas).toHaveLength(1);

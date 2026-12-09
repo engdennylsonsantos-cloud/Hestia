@@ -1,9 +1,15 @@
 import {
+  CATEGORIAS_DE_PECA,
+  CATEGORY_REGISTRY,
   DISCIPLINE_ORDER,
   DISCIPLINES,
+  GRAPHICS_CATEGORIES,
   apresentacaoDaCategoria,
   categoriasPorDisciplina,
+  chaveDePeca,
   disciplinaDaCategoria,
+  disciplinaExiste,
+  disciplinaPadraoDaPeca,
   disciplinasDoProjeto,
   isDisciplineId,
   perfilDaDisciplina,
@@ -11,6 +17,7 @@ import {
   type Apresentacao,
   type Discipline,
   type DisciplineProfile,
+  type ChaveDePeca,
   type ElementDiscipline,
   type GraphicsCategory,
   type Project,
@@ -253,9 +260,57 @@ export function restaurarPerfil(store: ProjectStore, disciplina: Discipline): Di
 }
 
 /** Remapeia a disciplina de origem de uma categoria; sem disciplina, volta ao registro padrão. */
-export function definirOrigemDaCategoria(store: ProjectStore, categoria: GraphicsCategory, disciplina?: Discipline): DisciplineEdit {
+export function definirOrigemDaCategoria(store: ProjectStore, categoria: GraphicsCategory | ChaveDePeca, disciplina?: Discipline): DisciplineEdit {
   try {
     store.exec({ type: 'setCategoryDiscipline', category: categoria, ...(disciplina === undefined ? {} : { discipline: disciplina }) }, undefined, idioma());
+    return OK;
+  } catch (e) {
+    return falhou(e);
+  }
+}
+
+/** Uma categoria (gráfica ou de peça) na tela de origens: o padrão, a origem em vigor e se o projeto a remapeou. */
+export interface LinhaDeOrigem {
+  chave: GraphicsCategory | ChaveDePeca;
+  tipo: 'grafica' | 'peca';
+  /** Id da categoria de peça (`extintor`...) ou a própria categoria gráfica; serve de chave de rótulo. */
+  id: string;
+  padrao: ElementDiscipline;
+  atual: ElementDiscipline;
+  remapeada: boolean;
+}
+
+/**
+ * Linhas da tela "Origens": as categorias gráficas e as categorias de peça da biblioteca, cada uma com a disciplina padrão e a
+ * efetiva. Remapeamento para disciplina que não existe (mais) conta como não remapeado, como na leitura do modelo.
+ */
+export function linhasDeOrigem(p: Pick<Project, 'disciplines' | 'categoryDiscipline'>): { graficas: LinhaDeOrigem[]; pecas: LinhaDeOrigem[] } {
+  const graficas = GRAPHICS_CATEGORIES.map((c): LinhaDeOrigem => {
+    const padrao = CATEGORY_REGISTRY[c].disciplina;
+    const atual = disciplinaDaCategoria(p, c);
+    return { chave: c, tipo: 'grafica', id: c, padrao, atual, remapeada: atual !== padrao };
+  });
+  const pecas = CATEGORIAS_DE_PECA.map((cat): LinhaDeOrigem => {
+    const chave = chaveDePeca(cat.id);
+    const padrao = disciplinaPadraoDaPeca(chave);
+    const remap = p.categoryDiscipline?.[chave];
+    const atual = isDisciplineId(remap) && disciplinaExiste(p, remap) ? remap : padrao;
+    return { chave, tipo: 'peca', id: cat.id, padrao, atual, remapeada: atual !== padrao };
+  });
+  return { graficas, pecas };
+}
+
+/** Quantas categorias o projeto remapeia hoje (chaves gravadas, válidas ou não). */
+export const totalDeRemapeamentos = (p: Pick<Project, 'categoryDiscipline'>): number => Object.keys(p.categoryDiscipline ?? {}).length;
+
+/** Tira TODOS os remapeamentos de categoria (gráficas e de peça) num só passo de desfazer: tudo volta ao padrão. */
+export function restaurarOrigens(store: ProjectStore): DisciplineEdit {
+  try {
+    const chaves = Object.keys(store.project.categoryDiscipline ?? {}) as Array<GraphicsCategory | ChaveDePeca>;
+    if (chaves.length === 0) return OK;
+    store.transaction('dsc_restore_origins', () => {
+      for (const category of chaves) store.exec({ type: 'setCategoryDiscipline', category }, undefined, idioma());
+    });
     return OK;
   } catch (e) {
     return falhou(e);

@@ -5,6 +5,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
+import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
 import { comumDe } from './componentPropAcoes.ts';
 import {
   aplicarInclinacao,
@@ -154,6 +155,7 @@ export function ComponentePropriedadesMep({ familia, components }: PropsMep): Re
               </Row>
             </>
           )}
+          <BotaoLigarTodas ids={ids} />
         </Group>
       )}
       {(verificacoes.length > 0 || tabelas.length > 0) && !unica && (

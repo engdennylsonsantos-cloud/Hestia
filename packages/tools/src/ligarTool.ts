@@ -40,7 +40,8 @@ function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirC
 function meioDeTuboSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id): MeioDeTubo | null {
   const fams = new Set<string>();
   for (const e of Object.values(p.elements)) {
-    if (isComponent(e) && e.levelId === levelId && e.id !== excluirCompId && extremosDoTubo(p, e)) fams.add(e.familyId);
+    const cat = isComponent(e) ? p.componentFamilies?.[e.familyId]?.categoria : undefined;
+    if (isComponent(e) && e.levelId === levelId && e.id !== excluirCompId && (cat === 'tubulacao' || cat === 'eletroduto') && extremosDoTubo(p, e)) fams.add(e.familyId);
   }
   let melhor: MeioDeTubo | null = null;
   let dMin = Infinity;

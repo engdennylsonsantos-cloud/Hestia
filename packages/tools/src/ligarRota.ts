@@ -63,12 +63,17 @@ function dnNominal(p: Project, compId: Id, lig: LigacaoNoMundo): number {
   return Math.round(lig.diametro * 1000);
 }
 
+const ehTuboDeProjeto = (p: Project, c: { familyId: string } & Parameters<typeof extremosDoTubo>[1]): boolean => {
+  const cat = p.componentFamilies?.[c.familyId]?.categoria;
+  return (cat === 'tubulacao' || cat === 'eletroduto') && extremosDoTubo(p, c) !== null;
+};
+
 function familiaDeTuboPara(p: Project, origId: Id, destId: Id | null, dominio: string, diamOrig: number): string | null {
   const cO = p.elements[origId];
-  if (isComponent(cO) && extremosDoTubo(p, cO)) return cO.familyId;
+  if (isComponent(cO) && ehTuboDeProjeto(p, cO)) return cO.familyId;
   if (destId) {
     const cD = p.elements[destId];
-    if (isComponent(cD) && extremosDoTubo(p, cD)) return cD.familyId;
+    if (isComponent(cD) && ehTuboDeProjeto(p, cD)) return cD.familyId;
   }
   const dn = Math.round(diamOrig * 1000);
   const compativel = (id: string): boolean => {
@@ -102,7 +107,7 @@ function projetoComFamilias(p: Project, regras: RegrasConexao | null): Project {
 function pontoDaLigacao(p: Project, l: LigacaoAberta, famTuboId: string): PontoTubo {
   const dono = p.elements[l.componentId];
   const cat = isComponent(dono) ? p.componentFamilies?.[dono.familyId]?.categoria : undefined;
-  const ehTubo = isComponent(dono) && dono.familyId === famTuboId && extremosDoTubo(p, dono) !== null;
+  const ehTubo = isComponent(dono) && dono.familyId === famTuboId && ehTuboDeProjeto(p, dono);
   const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
   const dir = l.lig.direcaoMundo;
   return {
@@ -176,13 +181,13 @@ const chaveRota = (pts: readonly PontoTubo[]): string =>
 function saidasEChegadas(p: Project, a: PontoTubo, b: PontoTubo, orig: LigacaoAberta, dest: LigacaoAberta | null, famTuboId: string): { saidas: readonly Eixo[] | null; chegadas: readonly Eixo[] | null } {
   const eixoA = eixoDaDirecao(orig.lig.direcaoMundo);
   const cO = p.elements[orig.componentId];
-  const ehTuboO = isComponent(cO) && cO.familyId === famTuboId && extremosDoTubo(p, cO) !== null;
+  const ehTuboO = isComponent(cO) && cO.familyId === famTuboId && ehTuboDeProjeto(p, cO);
   const saidas = a.direcao ? (eixoA ? [eixoA] : null) : ehTuboO && eixoA ? EIXOS.filter((e) => e !== eixoOposto(eixoA)) : null;
   let chegadas: readonly Eixo[] | null = null;
   if (dest) {
     const eixoB = eixoDaDirecao(dest.lig.direcaoMundo);
     const cD = p.elements[dest.componentId];
-    const ehTuboD = isComponent(cD) && cD.familyId === famTuboId && extremosDoTubo(p, cD) !== null;
+    const ehTuboD = isComponent(cD) && cD.familyId === famTuboId && ehTuboDeProjeto(p, cD);
     if (b.direcao) chegadas = eixoB ? [eixoOposto(eixoB)] : null;
     else if (ehTuboD && eixoB) chegadas = EIXOS.filter((e) => e !== eixoB);
   }

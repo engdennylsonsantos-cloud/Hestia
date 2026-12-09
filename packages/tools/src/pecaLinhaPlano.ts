@@ -17,6 +17,7 @@ import {
   type Project,
 } from '@hestia/model';
 import { aplicarRemoverPlanoPeca, passoInserirPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
+import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { MARGEM } from './tuboDividir.ts';
 import {
   bloqueio,
@@ -151,6 +152,42 @@ export function alvoDeTuboEm(p: Project, levelId: Id, at: Vec2, tol: number): Tr
   if (!T) return null;
   const f = p.componentFamilies?.[T.tubo.c.familyId];
   return f && ehTuboRealFam(f) ? T : null;
+}
+
+/** Localiza `TrechoAlvo` em `(t, z)` para `PecaLinhaTool` (inclui prumadas verticais e tubos de qualquer nível na vista). */
+export function alvoDeTuboNaVista(
+  p: Project,
+  q: QuadroVista,
+  tz: Vec2,
+  tol: number,
+  hidden?: ReadonlySet<Id>,
+): { alvo: TrechoAlvo; xyz: [number, number, number] } | null {
+  let melhor: { alvo: TrechoAlvo; xyz: [number, number, number]; d: number; prof: number } | null = null;
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || hidden?.has(e.id)) continue;
+    const fam = p.componentFamilies?.[e.familyId];
+    if (!fam || !ehTuboRealFam(fam)) continue;
+    const T = trechoDoProjeto(p, e.id);
+    if (!T) continue;
+    const a = mundoParaVista(q, T.a);
+    const b = mundoParaVista(q, T.b);
+    if (Math.max(a.prof, b.prof) < -0.08 || Math.min(a.prof, b.prof) > q.depth + 0.08) continue;
+    const dt = b.t - a.t;
+    const dz = b.z - a.z;
+    const len2 = dt * dt + dz * dz;
+    const u = len2 > 1e-9 ? Math.max(0, Math.min(1, ((tz.x - a.t) * dt + (tz.y - a.z) * dz) / len2)) : 0.5;
+    const d = Math.hypot(tz.x - (a.t + u * dt), tz.y - (a.z + u * dz));
+    const prof = a.prof + u * (b.prof - a.prof);
+    if (d <= tol && (!melhor || d < melhor.d - 1e-6 || (Math.abs(d - melhor.d) <= 1e-6 && prof < melhor.prof))) {
+      melhor = {
+        alvo: T,
+        xyz: [T.a[0] + u * (T.b[0] - T.a[0]), T.a[1] + u * (T.b[1] - T.a[1]), T.a[2] + u * (T.b[2] - T.a[2])],
+        d,
+        prof,
+      };
+    }
+  }
+  return melhor ? { alvo: melhor.alvo, xyz: melhor.xyz } : null;
 }
 
 /** Pontos notáveis no eixo do trecho: meio (1/2) e terços (1/3, 2/3). */

@@ -1,8 +1,9 @@
 import { resolverComponente } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { newId, normalizarAngulo, zInicialNoNivel, type Component, type Familia } from '@hestia/model';
+import { levelElevation, newId, normalizarAngulo, zInicialNoNivel, type Component, type Familia } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
+import { pontoDaVista } from './planoVista.ts';
 import type { PointerInfo } from './types.ts';
 
 /** Passo do giro por tecla: 90° anti-horário. */
@@ -64,7 +65,7 @@ export class ComponentTool extends ToolBase {
    * Instância de prévia (id fixo) ou a que será inserida, na posição e com a rotação/espelho correntes. Luminária de
    * teto nasce presa ao forro do nível (`zInicialNoNivel`); piso, parede e móveis continuam em z = 0.
    */
-  private draft(familia: Familia, at: Vec2, id: string): Component {
+  private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number): Component {
     const base: Component = {
       id,
       kind: 'component',
@@ -73,13 +74,14 @@ export class ComponentTool extends ToolBase {
       levelId: this.env.levelId(),
       x: at.x,
       y: at.y,
-      z: 0,
+      z: zRelOverride ?? 0,
       rotation: this.rotation,
       mirrored: this.mirrored,
       values: undefined,
       mark: '',
       order: 0,
     };
+    if (zRelOverride !== undefined) return base;
     const z = zInicialNoNivel(this.env.project(), familia, base.levelId, resolverComponente(this.env.project(), base).env);
     return z === null ? base : { ...base, z };
   }
@@ -99,6 +101,23 @@ export class ComponentTool extends ToolBase {
       return;
     }
     const inf = this.snap(p);
+    if (this.env.section?.()?.line) {
+      const m = 0.15;
+      this.items.push(
+        {
+          kind: 'polygon',
+          ring: [
+            { x: inf.point.x - m, y: inf.point.y - m },
+            { x: inf.point.x + m, y: inf.point.y - m },
+            { x: inf.point.x + m, y: inf.point.y + m },
+            { x: inf.point.x - m, y: inf.point.y + m },
+          ],
+          dashed: true,
+        },
+        { kind: 'point', at: inf.point },
+      );
+      return;
+    }
     const c = this.draft(familia, inf.point, 'preview');
     this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: inf.point });
   }
@@ -108,7 +127,14 @@ export class ComponentTool extends ToolBase {
     const familia = this.familia();
     if (!familia) return;
     const at = this.inf?.point ?? p.raw;
-    const c = this.draft(familia, at, newId('cm'));
+    let c: Component;
+    if (this.env.section?.()?.line) {
+      const pt = pontoDaVista(this.env, at);
+      const zRel = pt.z - levelElevation(this.env.project(), this.env.levelId());
+      c = this.draft(familia, { x: pt.x, y: pt.y }, newId('cm'), zRel);
+    } else {
+      c = this.draft(familia, at, newId('cm'));
+    }
     try {
       this.env.transaction('Inserir componente', () => this.env.exec({ type: 'addComponent', component: c }));
     } catch (e) {

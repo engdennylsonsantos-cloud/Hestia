@@ -54,6 +54,10 @@ export interface SectionToolContext {
   setAnnotations(annotations: SectionAnnotations | undefined): void;
   /** Contexto de inferência em coordenadas (t, z) da seção, usando só o que está visível. */
   inferContext(extra?: Partial<InferContext>): InferContext;
+  /** Geometria da linha de corte/elevação em planta (`a -> b`, profundidade `depth`). */
+  line?: { a: Vec2; b: Vec2; depth: number };
+  /** Verdadeiro quando a vista ativa é uma elevação (plano frontal). */
+  elevation?: boolean;
   /** Resultado cacheado da seção ativa (geometria já ocluída/visível), em (t,z). */
   result(): SectionResult;
   /** Elementos ocultos nesta vista (Hide in View, isolar, categorias): não são alvo de clique nem de alinhamento. Ausente = nenhum. */
@@ -433,6 +437,8 @@ export interface ToolOptions {
   /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
   pecaLinhaFamilyId?: Id;
   pecaLinhaGiro?: number;
+  /** Profundidade de trabalho (m) em relação ao plano de corte/elevação. */
+  vistaProfundidade?: number;
 }
 
 export interface PointerInfo {

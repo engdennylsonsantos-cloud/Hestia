@@ -5,6 +5,7 @@ import type { ExtraTrack, InferContext, SnapPoint } from './infer.ts';
 import { sectionSnapIndexDoProjeto } from './sectionSnapComGuardaCorpo.ts';
 import type { SectionSnapIndex, SectionSnapSegment } from './sectionSnapIndex.ts';
 import { detailSnapDeLinhas } from './detailSnap.ts';
+import { snapsMepNaVista } from './planoVista.ts';
 import { registrarCauda } from './snapAccel.ts';
 
 /**
@@ -108,6 +109,9 @@ export function sectionInferContext(
   // Linhas de detalhe: listas memoizadas pela referência do array de anotações (não recria a cada movimento).
   const detalhe = detailSnapDeLinhas(detailLines, hidden);
 
+  // Portas livres e eixos de tubos MEP na vista de corte/elevação.
+  const mep = line ? snapsMepNaVista(project, { a: line.a, b: line.b, depth: line.depth ?? 10 }, hidden) : { points: [], segments: [] };
+
   return {
     ...runtime,
     ...extra,
@@ -124,8 +128,8 @@ export function sectionInferContext(
     orthoLock: (extra.orthoLock ?? runtime.orthoLock) ?? false,
     polar: (extra.polar ?? runtime.polar) ?? false,
     snap: extra.snap ?? runtime.snap,
-    extraPoints: concat<SnapPoint>(visiblePoints, detalhe.points, runtime.extraPoints, extra.extraPoints),
-    extraSegments: concat<SectionSnapSegment>(visibleSegments, gridSegments, detalhe.segments, runtime.extraSegments as SectionSnapSegment[] | undefined, extra.extraSegments as SectionSnapSegment[] | undefined),
+    extraPoints: concat<SnapPoint>(visiblePoints, detalhe.points, mep.points, runtime.extraPoints, extra.extraPoints),
+    extraSegments: concat<SectionSnapSegment>(visibleSegments, gridSegments, detalhe.segments, mep.segments, runtime.extraSegments as SectionSnapSegment[] | undefined, extra.extraSegments as SectionSnapSegment[] | undefined),
     // Trilhas de alinhamento (todas as arestas da seção, h/v e inclinadas): o rastreamento estende a linha além das
     // pontas, como nas faces da planta.
     extraTracks: concat<ExtraTrack>(visibleTracks, runtime.extraTracks, extra.extraTracks),

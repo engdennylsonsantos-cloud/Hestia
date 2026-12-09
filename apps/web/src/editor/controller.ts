@@ -159,8 +159,8 @@ const VIS_SEQUENCES: Record<string, VisCommand> = {
   V6: 'hideInView', V7: 'hideCategoryInView', V8: 'revealHidden', V9: 'unhideInView', V0: 'unhideCategoryInView',
 };
 
-/** Ferramentas que fazem sentido na vista de corte/elevação. As demais continuam exclusivas da planta. */
-const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy']);
+/** Ferramentas que funcionam na vista de corte/elevação. As demais continuam exclusivas da planta. */
+const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component']);
 
 export class Editor {
   readonly store = new ProjectStore(createEmptyProject(useI18n.getState().lang));
@@ -289,6 +289,8 @@ export class Editor {
           ...extra,
         }),
         result: () => result,
+        line: { a: view.a, b: view.b, depth: view.depth },
+        elevation: view.kind === 'elevation',
         hidden: () => visibilityOf(this.project, useUi.getState()).hidden,
       };
     },
@@ -788,10 +790,10 @@ export class Editor {
       return;
     }
     if (this.perimetro.intercepta(id)) return;
-    // No corte/elevação só entram as ferramentas de leitura e anotação. As de desenho de planta não devem expulsar
-    // o usuário da vista: apenas explicam por que não estão disponíveis ali.
+    // No corte/elevação só entram as ferramentas suportadas ali. As de planta não devem expulsar o usuário da vista.
     if (st.view === 'section' && !SECTION_TOOLS.has(id)) {
-      useUi.setState({ status: { key: 'eds_msg_section_tools_only' } });
+      const view = st.sectionId ? this.project.views.find((v) => v.id === st.sectionId) : undefined;
+      useUi.setState({ status: { key: view?.kind === 'elevation' ? 'm20_ferramenta_nao_elevacao' : 'eds_msg_section_tools_only' } });
       return;
     }
     if (clearSelectionForTool(id)) useUi.setState({ selection: [] });

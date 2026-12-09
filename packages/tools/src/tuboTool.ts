@@ -12,6 +12,7 @@ import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } f
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
+import { pontoDigitadoNaVista, previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, ToolEnv } from './types.ts';
 
 export { pontasDoTubo };
@@ -155,6 +156,13 @@ export class TuboTool extends ToolBase {
 
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
+    const q = quadroAtivo(this.env);
+    if (q) {
+      const tol = Math.max(TOLERANCIA_MINIMA, 8 * this.env.metersPerPixel());
+      const r = resolvePontoTuboNaVista(this.env, q, p, ctx, this.inicio, ehFim, (pt, ex) => this.snap(pt as PointerInfo, ex).point, tol, this.bitolaLivre(ctx), this.opc.declividade, true);
+      this.porta = r.porta; this.meio = r.meio;
+      return r.pt;
+    }
     const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
     let at: Vec2 = this.snap(p, de ? { from: de } : {}).point;
     if (de && (p.shift || this.env.options().orthoLock)) {
@@ -220,6 +228,12 @@ export class TuboTool extends ToolBase {
     const ctx = this.contexto();
     if (!ctx) return;
     const pt = this.ponto(p, ctx, this.inicio !== null);
+    const q = quadroAtivo(this.env);
+    if (q) {
+      const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
+      this.items = previewTuboNaVista(this.env.project(), q, ctx, this.inf?.point ?? p.raw, this.inicio, pt, this.porta, this.meio, v, this.bloqueio, this.opc.dn, this.env.metersPerPixel(), this.bitolaLivre(ctx), this.env.section?.()?.hidden?.());
+      return;
+    }
     this.items.push(...itensDePortas(p.raw, this.inicio ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz), this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx)), { kind: 'point', at: { x: pt.xyz[0], y: pt.xyz[1] } });
     if (this.meio) {
       const sem = semDerivacao(ctx.familia.id, regrasDoDominio(ctx), ctx.pontas.inicio.dominio);
@@ -389,6 +403,11 @@ export class TuboTool extends ToolBase {
     if (v === null || v <= 0) return false;
     const a = this.inicio.xyz;
     const ref = this.inf?.point ?? this.raw;
+    const q = quadroAtivo(this.env);
+    if (q) {
+      this.criar(ctx, this.inicio, { xyz: pontoDigitadoNaVista(q, a, ref, v), alvo: null });
+      return true;
+    }
     const h = Math.hypot(ref.x - a[0], ref.y - a[1]);
     const ux = h < 1e-9 ? 1 : (ref.x - a[0]) / h;
     const uy = h < 1e-9 ? 0 : (ref.y - a[1]) / h;

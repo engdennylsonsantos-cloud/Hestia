@@ -2,11 +2,14 @@ import { ToolBase } from './base.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
 import {
   alvoDeTuboEm,
+  alvoDeTuboNaVista,
   pecasDeLinhaCompativeis,
   planejarPecaEmLinha,
   snapsDoEixoPecaLinha,
   type RefPecaLinha,
 } from './pecaLinhaPlano.ts';
+import { mundoParaVista } from './planoVista.ts';
+import { itensPlanoNaVista, quadroAtivo } from './tuboCorteHelper.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho, type PlanoTrecho } from './tuboPegadoresPlano.ts';
 import { type TrechoAlvo } from './tuboTrecho.ts';
 import type { PointerInfo, PreviewItem } from './types.ts';
@@ -74,7 +77,9 @@ export class PecaLinhaTool extends ToolBase {
     this.ultimoPonteiro = p;
     this.raw = p.raw;
     const proj = this.env.project();
-    const T = alvoDeTuboEm(proj, this.env.levelId(), p.raw, this.tolTubo());
+    const q = quadroAtivo(this.env);
+    const emVista = q ? alvoDeTuboNaVista(proj, q, p.raw, this.tolTubo(), this.env.section?.()?.hidden?.()) : null;
+    const T = q ? (emVista?.alvo ?? null) : alvoDeTuboEm(proj, this.env.levelId(), p.raw, this.tolTubo());
     if (!T) {
       this.alvo = null;
       this.plano = null;
@@ -86,18 +91,23 @@ export class PecaLinhaTool extends ToolBase {
     this.alvo = T;
     const giro = this.env.options().pecaLinhaGiro ?? this.giro;
     const famId = this.familiaEscolhida(T.id);
+    const atAlvo = emVista ? { x: emVista.xyz[0], y: emVista.xyz[1] } : p.raw;
+    const zAlvo = emVista ? emVista.xyz[2] : p.hitZ;
     const pl = planejarPecaEmLinha(proj, T.id, famId, {
-      at: p.raw,
+      at: atAlvo,
       giro,
-      ...(p.hitZ !== undefined ? { zAlvo: p.hitZ } : {}),
+      ...(zAlvo !== undefined ? { zAlvo } : {}),
     });
     this.plano = pl;
     this.motivoBloq = pl.bloqueado ?? null;
-    const snaps: PreviewItem[] = snapsDoEixoPecaLinha(T).map((s) => ({
-      kind: 'point',
-      at: { x: s.xyz[0], y: s.xyz[1] },
-    }));
-    const itens = itensDoPlanoTrecho(proj, pl);
+    const snaps: PreviewItem[] = snapsDoEixoPecaLinha(T).map((s) => {
+      if (q) {
+        const mv = mundoParaVista(q, s.xyz);
+        return { kind: 'point', at: { x: mv.t, y: mv.z } };
+      }
+      return { kind: 'point', at: { x: s.xyz[0], y: s.xyz[1] } };
+    });
+    const itens = q ? itensPlanoNaVista(proj, q, pl) : itensDoPlanoTrecho(proj, pl);
     this.items = [{ kind: 'highlight', ids: [T.id] }, ...snaps, ...itens];
     if (pl.bloqueado !== undefined) {
       this.env.say(`Bloqueado: ${pl.bloqueado}`);

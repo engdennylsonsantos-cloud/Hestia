@@ -2,8 +2,10 @@ import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
+import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
+import { itensPlanoNaVista, meioDeTuboNaVista, portaNaVistaEm, quadroAtivo } from './tuboCorteHelper.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
@@ -119,27 +121,45 @@ export class LigarTool extends ToolBase {
     this.env.say(`Ligar: Opção ${this.indice + 1} de ${n} (${peca}). ${sufixo}`);
   }
 
+  private quadroVista(): QuadroVista | null {
+    return quadroAtivo(this.env);
+  }
+
   private montarPrevia(): void {
     const p = this.env.project();
     const mpp = this.env.metersPerPixel();
+    const q = this.quadroVista();
     const itens: PreviewItem[] = [];
     if (this.origem) {
-      itens.push(halo({ x: this.origem.lig.posicaoMundo[0], y: this.origem.lig.posicaoMundo[1] }, RAIO_HALO * mpp));
+      const c = q ? (() => { const mv = mundoParaVista(q, this.origem!.lig.posicaoMundo); return { x: mv.t, y: mv.z }; })() : { x: this.origem.lig.posicaoMundo[0], y: this.origem.lig.posicaoMundo[1] };
+      itens.push(halo(c, RAIO_HALO * mpp));
       itens.push({ kind: 'highlight', ids: [this.origem.componentId] });
     }
     const alt = this.atual();
-    if (alt) itens.push(...itensDoPlanoTrecho(p, alt));
+    if (alt) itens.push(...(q ? itensPlanoNaVista(p, q, alt) : itensDoPlanoTrecho(p, alt)));
     this.items = itens;
+  }
+
+  private buscarPorta(p: Project, at: Vec2, excluirCompId?: Id): LigacaoAberta | null {
+    const q = this.quadroVista();
+    if (q) {
+      return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, { excluirCompId, hidden: this.env.section?.()?.hidden?.() });
+    }
+    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId);
   }
 
   private resolverDestino(p: Project, at: Vec2, permitirAmbiente: boolean): DestinoLigacao | null {
     if (!this.origem) return null;
     const tol = this.tolerancia();
     const levelId = this.env.levelId();
-    const porta = portaSobCursor(p, at, levelId, tol, this.origem.componentId);
+    const q = this.quadroVista();
+    const porta = this.buscarPorta(p, at, this.origem.componentId);
     if (porta) return { tipo: 'porta', alvo: porta };
-    const meio = meioDeTuboSobCursor(p, at, levelId, tol, this.origem.componentId);
+    const meio = q
+      ? meioDeTuboNaVista(p, q, at, tol, { excluirCompId: this.origem.componentId, hidden: this.env.section?.()?.hidden?.() })
+      : meioDeTuboSobCursor(p, at, levelId, tol, this.origem.componentId);
     if (meio) return { tipo: 'meio', meio };
+    if (q) return null;
     if (permitirAmbiente || pickRoomAt(p, levelId, at) !== null) {
       return { tipo: 'ambiente', at, levelId };
     }
@@ -173,8 +193,10 @@ export class LigarTool extends ToolBase {
     const proj = this.env.project();
     const mpp = this.env.metersPerPixel();
     if (!this.origem) {
-      const sob = portaSobCursor(proj, p.raw, this.env.levelId(), this.tolerancia());
-      this.items = sob ? [halo({ x: sob.lig.posicaoMundo[0], y: sob.lig.posicaoMundo[1] }, RAIO_HALO * mpp), { kind: 'label', at: { x: sob.lig.posicaoMundo[0], y: sob.lig.posicaoMundo[1] }, text: `Porta: ${sob.lig.nome}` }] : [];
+      const sob = this.buscarPorta(proj, p.raw);
+      const q = this.quadroVista();
+      const pos = sob && q ? (() => { const mv = mundoParaVista(q, sob.lig.posicaoMundo); return { x: mv.t, y: mv.z }; })() : sob ? { x: sob.lig.posicaoMundo[0], y: sob.lig.posicaoMundo[1] } : null;
+      this.items = sob && pos ? [halo(pos, RAIO_HALO * mpp), { kind: 'label', at: pos, text: `Porta: ${sob.lig.nome}` }] : [];
       return;
     }
     if (!this.travado) {
@@ -188,7 +210,7 @@ export class LigarTool extends ToolBase {
     this.raw = p.raw;
     const proj = this.env.project();
     if (!this.origem) {
-      const orig = portaSobCursor(proj, p.raw, this.env.levelId(), this.tolerancia());
+      const orig = this.buscarPorta(proj, p.raw);
       if (!orig) {
         this.env.say('Ligar: clique numa ponta aberta de tubo ou porta livre compatível.');
         return;

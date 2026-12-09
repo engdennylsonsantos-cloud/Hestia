@@ -1,14 +1,14 @@
 import { useEffect, useState, Fragment, type ReactElement } from 'react';
 import {
-  DISCIPLINES,
   GRAPHICS_CATEGORIES,
-  disciplineLabel,
+  disciplinasDoProjeto,
   graphicsOf,
   planGraphicsOf,
   planOf,
   planTonesOf,
   planViewById,
   presetTone,
+  rotuloDaDisciplina,
   sectionGraphicsOf,
   tDoModelo,
   type CategoryOverride,
@@ -94,13 +94,15 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
   const failed = GRAPHICS_CATEGORIES.filter((c) => errors[c]);
   // Sem plantas de disciplina no projeto, o diálogo fica idêntico ao de hoje (sem abas); a aba entra quando o recurso existe.
   const showPlanTabs = !is3d && !isSection && plan !== undefined && (p.planViews?.length ?? 0) > 0;
-  const tones = plan ? planTonesOf(plan) : null;
+  // As disciplinas criadas no gerenciador entram na tabela de tons como as embutidas (0.2.9, disciplinas por configuração).
+  const disciplinas = disciplinasDoProjeto(p).map((d) => d.id);
+  const tones = plan ? planTonesOf(plan, p) : null;
   const presets: Record<string, Tone> | null = plan
-    ? Object.fromEntries(DISCIPLINES.map((d): [string, Tone] => [d, presetTone(plan.discipline, d)]))
+    ? Object.fromEntries(disciplinas.map((d): [string, Tone] => [d, presetTone(plan.discipline, d)]))
     : null;
   const readOnly = plan?.isDefault === true;
-  const deviations = plan && presets ? DISCIPLINES.filter((d) => plan.tones[d] !== undefined && tones![d] !== presets[d]) : [];
-  const failedTones = plan && presets ? DISCIPLINES.filter((d) => toneErrors[d]) : [];
+  const deviations = plan && presets ? disciplinas.filter((d) => plan.tones[d] !== undefined && tones![d] !== presets[d]) : [];
+  const failedTones = plan && presets ? disciplinas.filter((d) => toneErrors[d]) : [];
   const runTone = (discipline: Discipline, tone: Tone): void => {
     if (!plan?.planId) return;
     const r = editPlanTone(editor.store, plan.planId, discipline, tone);
@@ -143,18 +145,18 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
               </tr>
             </thead>
             <tbody>
-              {DISCIPLINES.map((d) => {
+              {disciplinas.map((d) => {
                 const deviation = !readOnly && plan!.tones[d] !== undefined && tones![d] !== presets![d];
                 return (
                   <tr key={d} data-disc={d} data-deviation={deviation ? 'true' : 'false'}>
-                    <td>{disciplineLabel(lang, d)}</td>
+                    <td>{rotuloDaDisciplina(p, lang, d)}</td>
                     <td>
                       {readOnly ? (
                         <span className="val">{toneLabel(lang, tones![d]!)}</span>
                       ) : (
                         <Lista
                           id={`gv-tone-${d}`}
-                          ariaLabel={t('dlt_a11y_tone_of', { discipline: disciplineLabel(lang, d) })}
+                          ariaLabel={t('dlt_a11y_tone_of', { discipline: rotuloDaDisciplina(p, lang, d) })}
                           value={tones![d]!}
                           onChange={(v) => runTone(d, v as Tone)}
                           opcoes={TONE_ORDER.map((tone) => ({ valor: tone, rotulo: toneLabel(lang, tone) }))}
@@ -168,7 +170,7 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
                         <button
                           className="chiplink"
                           disabled={!deviation}
-                          aria-label={t('dlt_a11y_restore_tone_of', { discipline: disciplineLabel(lang, d) })}
+                          aria-label={t('dlt_a11y_restore_tone_of', { discipline: rotuloDaDisciplina(p, lang, d) })}
                           onClick={() => restoreTone(d)}
                         >
                           {t('dlt_ton_restore_one')}
@@ -182,7 +184,7 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
           </table>
           {failedTones.length > 0 && (
             <div className="vr-error" role="alert">
-              {failedTones.map((d) => <div key={d}>{disciplineLabel(lang, d)}: {toneErrors[d]}</div>)}
+              {failedTones.map((d) => <div key={d}>{rotuloDaDisciplina(p, lang, d)}: {toneErrors[d]}</div>)}
             </div>
           )}
           {toneError && <div className="vr-error" role="alert">{toneError}</div>}

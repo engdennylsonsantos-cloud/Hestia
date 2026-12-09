@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactElement } from 'react';
-import { disciplineLabel, DISCIPLINES, formatQuantity, type Discipline, type Id, type Level, type PlanView } from '@hestia/model';
+import { disciplinasDoProjeto, formatQuantity, type Discipline, type Id, type Level, type PlanView } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { pedirConfirmacao } from '../../editor/confirmacaoPrompt.ts';
+import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
 import { t, useT, type Lang } from '../../editor/i18n.ts';
 import { criarPlantaDeDisciplina, duplicarPlanta, excluirPlanta, renomearPlanta, rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { beginSheetDrag, endSheetDrag, SHEET_VIEW_MIME } from '../../editor/sheetDrag.ts';
@@ -43,15 +44,6 @@ export function plantaDeDisciplinaAtiva(v: CamposDaVistaAtiva, plan: PlanView): 
   return v.view === 'plan' && (v.planKind ?? 'floor') === 'floor' && v.levelId === plan.levelId && v.planViewId === plan.id;
 }
 
-/** Ícone de cada disciplina no navegador (o rótulo vem de `disciplineLabel`, traduzido nos sete idiomas). */
-const ICONE_DA_DISCIPLINA: Record<Discipline, string> = {
-  arquitetura: 'plan',
-  estrutura: 'column',
-  hidrossanitario: 'mepAguaFria',
-  eletrico: 'mepEletrico',
-  hvac: 'mepHvac',
-};
-
 /**
  * Menu de um nível no navegador: abrir a planta padrão, "Nova planta de disciplina" (submenu das cinco disciplinas)
  * e os níveis. A criação passa por `planViewActions`, que grava um passo de desfazer e abre a planta nova.
@@ -61,8 +53,9 @@ export function menuDoNivel(levelId: Id, lang: Lang): MenuItem[] {
     { label: t(lang, 'btn_open'), run: () => activateView({ kind: 'plan', levelId }) },
     {
       label: t(lang, 'cvn_br_new_discipline_plan'),
-      submenu: DISCIPLINES.map((discipline) => ({
-        label: disciplineLabel(lang, discipline),
+      // Todas as disciplinas do projeto (as embutidas e as criadas no gerenciador), com o mesmo menu.
+      submenu: disciplinasDoProjeto(editor.project).map(({ id: discipline }) => ({
+        label: rotuloDaDisciplina(editor.project, lang, discipline),
         run: () => criarPlantaDeDisciplina(editor.store, levelId, discipline),
       })),
     },
@@ -143,9 +136,9 @@ function PlantaDeDisciplinaNode({ plan }: { plan: PlanView }): ReactElement {
     <Node
       id={viewKey({ kind: 'plan', levelId: plan.levelId, planViewId: plan.id })}
       label={label}
-      icon={ICONE_DA_DISCIPLINA[plan.discipline]}
+      icon={iconeDaDisciplina(plan.discipline)}
       bold={active}
-      title={t('cvn_br_discipline_plan_title', { discipline: disciplineLabel(lang, plan.discipline) })}
+      title={t('cvn_br_discipline_plan_title', { discipline: rotuloDaDisciplina(editor.project, lang, plan.discipline) })}
       onOpen={open}
       drag={arrastarVista({ kind: 'plan', levelId: plan.levelId, planId: plan.id }, t('cvn_br_drag_discipline_plan', { name: plan.name }))}
       menu={menuDaPlantaDeDisciplina(plan, lang, start)}
@@ -210,7 +203,7 @@ export function NivelDePlantas({ level, plans }: { level: Level; plans: readonly
         <PlantaDeDisciplinaNode plan={plans[0]!} />
       ) : (
         agruparPorDisciplina(plans).map(([discipline, lista]) => (
-          <Node key={discipline} id={`g:disc:${level.id}:${discipline}`} label={rotuloDaDisciplina(p, lang, discipline) || `Disciplina ${discipline}`} icon={ICONE_DA_DISCIPLINA[discipline]} group open>
+          <Node key={discipline} id={`g:disc:${level.id}:${discipline}`} label={rotuloDaDisciplina(p, lang, discipline) || `Disciplina ${discipline}`} icon={iconeDaDisciplina(discipline)} group open>
             {lista.map((plan) => <PlantaDeDisciplinaNode key={plan.id} plan={plan} />)}
           </Node>
         ))

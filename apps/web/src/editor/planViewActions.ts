@@ -1,10 +1,8 @@
 import {
-  disciplineLabel,
-  disciplinasDoProjeto,
-  isBuiltinDiscipline,
   planViewById,
   planViewsOf,
   planViewForDiscipline,
+  rotuloDaDisciplina as rotuloDoModelo,
   type Discipline,
   type Id,
   type Project,
@@ -16,8 +14,7 @@ import { useUi } from './state.ts';
 
 /** Rótulo da disciplina: as embutidas usam o texto traduzido; as do projeto, o nome declarado (id como último recurso). */
 export function rotuloDaDisciplina(p: Pick<Project, 'disciplines'>, lang: Lang, id: Discipline): string {
-  if (isBuiltinDiscipline(id)) return disciplineLabel(lang, id);
-  return disciplinasDoProjeto(p).find((d) => d.id === id)?.name ?? id;
+  return rotuloDoModelo(p, lang, id);
 }
 
 /**

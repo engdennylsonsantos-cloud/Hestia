@@ -21,10 +21,8 @@ import {
   serializeProject,
   newId,
   isComponent,
-  disciplineLabel,
   disciplineOfElement,
-  disciplinasDoProjeto,
-  isBuiltinDiscipline,
+  rotuloDaDisciplina,
   sectionAnnotationsOf,
   setSectionDimensionResolver,
   type SectionAnnotations,
@@ -463,14 +461,10 @@ export class Editor {
     if (!el) return null;
     const lang = useI18n.getState().lang;
     const dono = disciplineOfElement(el, p);
-    const disciplina = dono === 'geral'
-      ? t(lang, 'cvn_catgrp_general')
-      : isBuiltinDiscipline(dono)
-        ? disciplineLabel(lang, dono)
-        : (disciplinasDoProjeto(p).find((d) => d.id === dono)?.name ?? dono);
+    const disciplina = dono === 'geral' ? t(lang, 'cvn_catgrp_general') : rotuloDaDisciplina(p, lang, dono);
     const msg = t(lang, 'eds_msg_blocked_discipline', { disciplina });
     // Ficha M61: o aviso vem com o botão "Mudar para <disciplina>" na barra (a troca mantém este elemento na seleção).
-    if (dono !== 'geral') ofertarMudancaDeDisciplina(dono, msg, [id]);
+    if (dono !== 'geral') ofertarMudancaDeDisciplina(dono, msg, [id], p);
     return msg;
   }
 
@@ -806,7 +800,7 @@ export class Editor {
     // "Mudar para <disciplina>" (ficha M61), que continua sendo uma escolha do usuário.
     if (avisarRede) {
       useUi.setState({ status: { key: 'eds_msg_trace_discipline_halftone' } });
-      ofertarMudancaDeDisciplina(disciplinaRede, { key: 'eds_msg_trace_discipline_halftone' });
+      ofertarMudancaDeDisciplina(disciplinaRede, { key: 'eds_msg_trace_discipline_halftone' }, [], this.store.project);
     }
   }
 

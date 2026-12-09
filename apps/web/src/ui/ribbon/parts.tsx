@@ -10,7 +10,11 @@ import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { estadoNoEsboco } from './perimeterFace.ts';
 import { FERRAMENTAS_SO_CORTINA, temParedeCortina } from './paredeCortina.ts';
 import { toolDisabledOnSheet } from './sheetTools.ts';
-import { txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
+import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
+import { abrirPlantaDaDisciplina } from './plantaDaDisciplina.ts';
+import { disciplinasComPlanta } from '@hestia/model';
 import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
 
 /** Tudo que um botão da faixa precisa para se desenhar e reagir; vem de `useFace` a partir do item do modelo. */
@@ -113,6 +117,7 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
     }
     case 'split':
     case 'stack':
+    case 'plantasDisciplina':
       return { icon: 'soon', label: '', title: '', on: false, soon: true, disabled: true, onClick: () => undefined };
   }
 }
@@ -204,7 +209,40 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
   );
 }
 
+/**
+ * Plantas por disciplina (0.2.9): botão com menu GERADO das disciplinas do projeto. Cada entrada cria, ou reabre se já existe, a planta
+ * da disciplina no pavimento ativo; as embutidas e as criadas no gerenciador aparecem iguais, sem lista fixa na faixa.
+ */
+function PlantasDisciplina({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'plantasDisciplina' }>; ctx: RibbonCtx; lang: Lang }): ReactElement {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const rotulo = txt(t2('Plantas por disciplina', 'Plans by discipline'), lang);
+  const open = (): void => setAnchor(box.current?.getBoundingClientRect() ?? null);
+  const menu = anchor && (
+    <Menu anchor={anchor} onClose={() => setAnchor(null)}>
+      {disciplinasComPlanta(ctx.p).map((d) => (
+        <button key={d.id} role="menuitem" className="rb-menuitem" data-discipline={d.id} onClick={() => { setAnchor(null); abrirPlantaDaDisciplina(d.id); }}>
+          <Icon name={iconeDaDisciplina(d.id)} size={20} />
+          <span>{rotuloDaDisciplina(ctx.p, lang, d.id)}</span>
+        </button>
+      ))}
+    </Menu>
+  );
+  return (
+    <div ref={box} className="rb-split large">
+      <button className="rb-btn rb-large rb-top" title={rotulo} aria-label={rotulo} aria-haspopup="menu" onClick={open}>
+        <Icon name={item.icon} size={28} />
+      </button>
+      <button className="rb-btn rb-bottom" aria-haspopup="menu" title={rotulo} onClick={open}>
+        <span className="rb-lbl">{rotulo} ▾</span>
+      </button>
+      {menu}
+    </div>
+  );
+}
+
 export function ItemView({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
+  if (item.kind === 'plantasDisciplina') return <PlantasDisciplina item={item} ctx={ctx} lang={lang} />;
   if (item.kind === 'stack') {
     return <div className="rb-stack">{item.items.slice(0, 3).map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>;
   }

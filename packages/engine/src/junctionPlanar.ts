@@ -115,6 +115,19 @@ const pairCuts = (c: PlanarPiece, t: PlanarPiece): boolean => {
   return !(c.owner !== undefined && c.owner === t.owner) && !(c.meta.kind === 'wall' && t.meta.kind === 'wall');
 };
 
+/** Mesma região, vértice a vértice (mesmos anéis, mesma ordem e coordenadas iguais a 1e-9): não depende de área nem de tolerância de forma. */
+function samePoly(a: MultiPolygon, b: MultiPolygon): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((pa, i) => {
+    const pb = b[i]!;
+    return pa.length === pb.length && pa.every((ra, j) => {
+      const rb = pb[j]!;
+      return ra.length === rb.length && ra.every((q, k) => Math.abs(q.x - rb[k]!.x) <= 1e-9 && Math.abs(q.y - rb[k]!.y) <= 1e-9);
+    });
+  });
+}
+
 export function resolveJunction(pieces: readonly PlanarPiece[]): ResolvedPrism[][] {
   // Caixa de cada camada: pré-filtro barato para o par não entrar no `difference` quando não há sobreposição em planta.
   const boxes = pieces.map((t) => (t.poly.length ? boxOf(multiPoints(t.poly)) : null));
@@ -139,7 +152,12 @@ export function resolveJunction(pieces: readonly PlanarPiece[]): ResolvedPrism[]
       const mid = (z0 + z1) / 2;
       const active = winners.filter((w) => w.z0 < mid && w.z1 > mid).map((w) => w.poly);
       const poly = active.length === 0 ? t.poly : difference(t.poly, ...active);
-      if (poly.length > 0) out.push({ poly, z0, z1 });
+      if (poly.length === 0) continue;
+      // Faixas vizinhas com a MESMA região em planta são um só sólido: uma vencedora cuja caixa toca a da camada sem sobrepor (fronteira em comum, ou
+      // uma sobra de arredondamento de 1e-7 na grade) só marcaria uma cota de corte a mais, sem tirar nada.
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.z1 - z0) <= Z_EPS && samePoly(last.poly, poly)) last.z1 = z1;
+      else out.push({ poly, z0, z1 });
     }
     return out;
   });

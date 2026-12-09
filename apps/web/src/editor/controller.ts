@@ -1767,6 +1767,8 @@ export function useProjectVersion(): number {
   return useSyncExternalStore(
     (cb) => editor.store.subscribe(cb),
     () => editor.store.version,
+    // Renderização no servidor (testes de marcação): o mesmo número, sem erro de "getServerSnapshot ausente".
+    () => editor.store.version,
   );
 }
 export const useProject = (): Project => {

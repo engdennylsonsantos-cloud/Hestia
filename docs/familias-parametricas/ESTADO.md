@@ -492,3 +492,25 @@ M97 (frente D): `actions.test.ts` somou sete ações a `IDS_MEP029_FRENTE_D` (se
 M62 (frente D): `actions.test.ts` somou `proximoPasso` a `IDS_MEP029_FRENTE_D`. A aba Sistemas ganhou o painel "Guia" (botão Próximo passo, `sistemas/guia.ts`) antes de Hidráulica. As regras usam só o que existe nesta base: o passo "Ligar todas as portas" aponta para o botão Verificar rede enquanto a M13 não chega, `ele.sem_ligacao` abre a ferramenta Eletroduto e `geral.notas` fica sem painel (a M71 ainda não existe: o clique só avisa). `geral.sem_paredes` é sempre o primeiro passo, antes da numeração das disciplinas, porque sem paredes nenhuma outra regra faz sentido. A preferência "Ocultar guia" fica no navegador (`localStorage`), fora do projeto.
 
 M80 (frente D): `ifcSistemas.ts` agrupa sistemas (`IFCDISTRIBUTIONSYSTEM`), circuitos (`IFCDISTRIBUTIONCIRCUIT` com `Pset_Hestia_Circuito`) e caixas (`IFCRELCONNECTSELEMENTS`) depois das portas; sem nada disso o arquivo não muda. Divergência da ficha: o `PredefinedType` do sistema usa a tabela que as portas já usam (`SISTEMA_IFC`: esgoto `SEWAGE`, ventilação `VENT`, pluvial `RAINWATER`), todos valores do IFC4, e não os `SANITARY`/`VENTILATION`/`STORMWATER` da ficha (`SANITARY` não existe no IFC4 declarado no cabeçalho); assim o sistema e as suas portas dizem o mesmo. `addComponente` e `addLuminaria` passaram a devolver o id STEP do produto para o agrupamento. Verificação manual com um leitor aberto (ifcopenshell) NÃO foi feita.
+
+## Junção MEP 0.2.9 (frentes B, C, D e E): testes ajustados e decisões
+
+Testes existentes alterados na junção (cada um por causa de uma decisão das fichas ou de um erro do próprio teste):
+
+- `packages/model/src/familia/biblioteca/aparelhosBanho.test.ts`: `etiqueta` não é campo de `Familia` (só entra em `nova()` para gerar os conectores); o teste confere os conectores. O chuveiro elétrico ganhou a ligação `eletroduto` (regra F3: todo elemento elétrico tem saída de eletroduto).
+- `tuboGas.test.ts` e `tuboIncendio.test.ts`: `Lf` existe só nas conexões; o tubo reto não o leva. O teste lê `Lf` do joelho 90 do mesmo DN. `pontosEletricos.test.ts`: caminho do import. `reservatorioPrumadas.test.ts`: variável sem uso.
+- `notasProjetoPadrao.ts` (`notaDe`): chave desconhecida devolve NaN mesmo que o projeto traga valor (contrato da M70).
+- `resolvedorNo.test.ts`: o tipo de tubulação leva funções (`declividadeNota.chave`, M30) e não é clonável; o teste clona só o nó.
+- `eletrodutoFacil.test.ts`, `ligarCircuitoAoQuadro.test.ts`: o projeto vazio já tem um pavimento acima; os testes usam um pavimento só quando querem "sem pavimento acima". `limitesCircuito.test.ts`: um ponto não pode estar em dois circuitos. `comandos.test.ts`: o gerador de ids não reinicia no meio do teste. `redeEletrica.test.ts`: a peça de eletroduto vai até 6 m, o trecho de 16 m é uma corrida de três peças.
+- `caminhamento.test.ts` e `rotaFuga.test.ts`: a casa de teste tem três ambientes; para ir do oeste ao leste-sul (ou ao leste-norte, partindo do sul) são precisas as duas portas (`portaDivisoriaY` e `portaLesteX`). A placa de saída do teste registra a família de teste.
+- `kits.test.ts`: `fam_tomada` é categoria `equipamento` na biblioteca de exemplo; o teste usa `fam_tomada_2p_t` (dispositivo elétrico).
+- `bandejaTool.test.ts`: cada trecho é um passo de desfazer (igual ao Tubo); o primeiro Ctrl+Z tira a curva e o segundo trecho.
+- `iconesMep.test.ts`, `lightFixture.test.ts`, `aparelhoSanitario.test.ts`: Aparelho sanitário e Bandeja deixaram de ser "em breve"; os aparelhos moram também na biblioteca de exemplo (`familiaDaBiblioteca`).
+- `janelasTodas.test.tsx`: entrou o diálogo `guia`. `filtroSistemasAcoes.test.ts`, `pontoEletrico.test.ts`, `aparelhoSanitario.test.ts`: só tipos.
+- `paletaFamiliasNovas.test.ts`: contagens da paleta após as famílias MEP novas: equipamento 32 (aplicado) e louças 16 (PENDENTE: a edição de louças 10 para 16 foi negada pelo classificador; falta o dono liberar).
+
+Código: `notaDe` do crítico passou a ser exportada como `notaCriticaDe` (colidia com a `notaDe` da M70); `notaPreventivo` lê pela `notaDe`; `OpcoesInsercaoBloco` reúne `aoConfirmar`, `tipoId` e `values`; `useProjectVersion` tem `getServerSnapshot`; o painel do Tubo usa `Lista` do kit; o painel do guia saiu do `style` inline.
+
+Stub: `packages/engine/src/componentes/trocaPeca.ts` (M10, frente A ainda não entregue): `reaplicarTipo` recusa sempre. A frente A substitui o arquivo mantendo os nomes.
+
+Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git diff` contra `integra/029` e, no `ouroZoom`, rodando com o `build.ts` da base): `ouroZoom.test.ts` (ouro do desenho da planta, 51 casos), `openingSchedule*`, `openingModelOmitirLados` (soleira), `OpeningTypeDialog`, `camposPorTipo`, `camposTravados` (aba Soleira), `paletaIluminacao` (spot embutido), `check-units` (28 arquivos fora do MEP).

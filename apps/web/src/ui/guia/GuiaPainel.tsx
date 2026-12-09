@@ -4,6 +4,7 @@ import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Abas, Botao, Rodape } from '../kit/index.ts';
 import { Dialog } from '../dialogs/Dialog.tsx';
+import './guia.css';
 import { TRILHAS_GUIA, type PassoGuia, type TrilhaGuia } from './guiaPassos.ts';
 
 /*
@@ -58,14 +59,14 @@ export function GuiaPainel({ executarAcaoDoPasso }: GuiaPainelProps = {}): React
       ativa={trilha.id}
       onChange={(id) => setTrilhaId(id as TrilhaGuia['id'])}
     >
-      <div style={{ display: 'grid', gap: 10 }}>
-        <p style={{ margin: 0 }}>{t('m63_progresso', { feitos: feitosNaTrilha, total: trilha.passos.length })}</p>
-        <ol style={{ margin: 0, paddingLeft: 22, display: 'grid', gap: 12 }}>
+      <div className="guia-trilha">
+        <p>{t('m63_progresso', { feitos: feitosNaTrilha, total: trilha.passos.length })}</p>
+        <ol className="guia-passos">
           {trilha.passos.map((p) => {
             const feito = feitos.has(p.id);
             return (
-              <li key={p.id} style={{ display: 'grid', gap: 6 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+              <li key={p.id} className="guia-passo">
+                <div className="guia-passo-cab">
                   <strong>{t(p.chaveTitulo as never)}</strong>
                   <Botao
                     variante="small"
@@ -86,7 +87,7 @@ export function GuiaPainel({ executarAcaoDoPasso }: GuiaPainelProps = {}): React
                     </Botao>
                   ) : null}
                 </div>
-                <p style={{ margin: 0 }}>{t(p.chaveTexto as never)}</p>
+                <p>{t(p.chaveTexto as never)}</p>
               </li>
             );
           })}

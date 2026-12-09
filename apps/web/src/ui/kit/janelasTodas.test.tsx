@@ -60,6 +60,7 @@ import { MaterialsDialog } from '../dialogs/MaterialsDialog.tsx';
 import { OpeningScheduleDialog } from '../dialogs/OpeningScheduleDialog.tsx';
 import { QuadroDeCargasDialog } from '../dialogs/QuadroDeCargasDialog.tsx';
 import { NotasProjetoDialog } from '../dialogs/NotasProjetoDialog.tsx';
+import { GuiaDialog } from '../guia/GuiaPainel.tsx';
 import { TabelasDimensionamentoDialog } from '../circuitos/TabelasDimensionamentoDialog.tsx';
 import { PecasDoTipoDialog } from '../dialogs/PecasDoTipoDialog.tsx';
 import { PaletaAparelhos } from '../ribbon/PaletaAparelhos.tsx';
@@ -253,6 +254,7 @@ function casos(): Caso[] {
     { nome: 'quantitativosHidraulicos', el: () => h(QuantitativosHidraulicosDialog) },
     { nome: 'quadroDeCargas', el: () => h(QuadroDeCargasDialog) },
     { nome: 'notasProjeto', el: () => h(NotasProjetoDialog) },
+    { nome: 'guia', el: () => h(GuiaDialog) },
     { nome: 'tabelasDimensionamento', el: () => h(TabelasDimensionamentoDialog) },
     { nome: 'pecasDoTipo', el: () => h(PecasDoTipoDialog) },
     { nome: 'aparelhoSanitario', el: () => h(PaletaAparelhos) },
@@ -294,7 +296,7 @@ const KINDS_DO_SWITCH = [
   'about', 'externalTools', 'pluginDialog', 'pluginManager', 'pluginResult', 'pluginBatchPreview', 'pluginSchedule', 'updatePrompt', 'moveLevel',
   'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',
-  'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab',
+  'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab', 'guia',
   // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
   'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'circuitos', 'sistemas', 'etiquetasMep',
   // MEP 0.2.9: notas de projeto.

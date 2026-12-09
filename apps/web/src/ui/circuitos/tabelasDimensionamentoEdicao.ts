@@ -104,6 +104,11 @@ export function errosDoRascunho(t: TabelasDimensionamento): string[] {
 /** Tipos de circuito na ordem da tabela, para a tela. */
 export const TIPOS_DA_TABELA: readonly TipoCircuito[] = TIPOS_CIRCUITO;
 
+/** JSON com as chaves em ordem, para comparar tabelas por valor. */
+function estavel(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+}
+
 /** Grava o rascunho como `setTabelasDimensionamento` (só a diferença; sem diferença volta ao padrão). Lança se o rascunho é inválido. */
 export function salvarTabelas(alvo: AlvoDeComandos, rascunho: TabelasDimensionamento): void {
   const erros = errosDoRascunho(rascunho);
@@ -111,6 +116,8 @@ export function salvarTabelas(alvo: AlvoDeComandos, rascunho: TabelasDimensionam
   const dif = diferencasDoPadrao(rascunho);
   const atual = alvo.project.dimensionamentoEletrico?.tabelas;
   if (Object.keys(dif).length === 0 && (atual === undefined || Object.keys(atual).length === 0)) return;
+  // Rascunho igual ao que o projeto já guarda: nada a gravar (nenhum passo de desfazer à toa).
+  if (atual !== undefined && estavel(dif) === estavel(atual)) return;
   alvo.transaction('Editar tabelas de dimensionamento', () => {
     alvo.exec({ type: 'setTabelasDimensionamento', tabelas: Object.keys(dif).length === 0 ? null : dif });
   });

@@ -1,0 +1,6 @@
+/* Guia de uso (M63): só a disposição; cores e tipografia vêm do kit. */
+.guia-trilha { display: grid; gap: 10px; }
+.guia-trilha p { margin: 0; }
+.guia-passos { margin: 0; padding-left: 22px; display: grid; gap: 12px; }
+.guia-passo { display: grid; gap: 6px; }
+.guia-passo-cab { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }

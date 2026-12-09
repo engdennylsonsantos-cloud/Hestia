@@ -33,8 +33,8 @@ beforeEach(() => { cancelarInsercaoBloco(); esquecerUltimoAparelho(); });
 
 describe('paleta de aparelhos', () => {
   it('todo id da paleta existe na biblioteca MEP e nenhum se repete', () => {
-    const existentes = new Set(BIBLIOTECA_MEP.map((f) => f.id));
-    for (const id of IDS_DA_PALETA) expect(existentes.has(id), id).toBe(true);
+    // Os aparelhos moram na biblioteca MEP e nas famílias de exemplo de hidrossanitário: basta a biblioteca achar o id.
+    for (const id of IDS_DA_PALETA) expect(familiaDaBiblioteca(id), id).toBeDefined();
     expect(new Set(IDS_DA_PALETA).size).toBe(IDS_DA_PALETA.length);
     expect(PALETA_APARELHOS.map((g) => g.id)).toEqual(['banho', 'cozinha', 'reservatorio', 'equipamentos']);
   });

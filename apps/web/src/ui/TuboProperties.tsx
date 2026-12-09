@@ -79,9 +79,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
         <Lista id="place-tubo-familia" value={atual} ariaLabel={t('tubo_familia')} opcoes={opcoesFamilia} onChange={trocarTipo} />
       </Row>
       <Row label={t('tubo_dn')} htmlFor="place-tubo-dn">
-        <select id="place-tubo-dn" className="select" value={opc.dn} onChange={(e) => { opc.dn = Number(e.target.value); redesenhar((n) => n + 1); }}>
-          {dns.map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
+        <Lista id="place-tubo-dn" value={String(opc.dn)} ariaLabel={t('tubo_dn')} opcoes={dns.map((d) => ({ valor: String(d), rotulo: String(d) }))} onChange={(v) => { opc.dn = Number(v); redesenhar((n) => n + 1); }} />
       </Row>
       <Row label={t('mi_declividade')} htmlFor="place-tubo-decl">
         <NumField id="place-tubo-decl" value={declividadeMostrada} suffix="%" decimals={2} onCommit={(v) => { opc.declividade = v; if (!eletrico) opcoesTubo.usarDeclividadePadrao = false; redesenhar((n) => n + 1); }} />
@@ -91,15 +89,11 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
       </Row>
       {!eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
         <Row label="Alinh. excêntrica" htmlFor="place-tubo-alinhamento">
-          <select id="place-tubo-alinhamento" className="select" title={DICA_ALINHAMENTO} value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} onChange={(e) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: e.target.value as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }}>
-            {ALINHAMENTOS.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
-          </select>
+          <Lista id="place-tubo-alinhamento" ariaLabel="Alinh. excêntrica" value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} opcoes={ALINHAMENTOS.map((a) => ({ valor: a.id, rotulo: a.nome }))} onChange={(v) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: v as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }} />
         </Row>
       ) : null}
       <Row label="Mudança de cota" htmlFor="place-tubo-modocota">
-        <select id="place-tubo-modocota" className="select" value={opc.modoCota} onChange={(e) => { opc.modoCota = e.target.value as ModoCota; redesenhar((n) => n + 1); }}>
-          {MODOS_COTA.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-        </select>
+        <Lista id="place-tubo-modocota" ariaLabel="Mudança de cota" value={opc.modoCota} opcoes={MODOS_COTA.map((m) => ({ valor: m.id, rotulo: m.nome }))} onChange={(v) => { opc.modoCota = v as ModoCota; redesenhar((n) => n + 1); }} />
       </Row>
     </Group>
   );

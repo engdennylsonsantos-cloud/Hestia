@@ -188,7 +188,7 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
 
   if (geo.comprimentoDesenvolvido !== undefined && Number.isFinite(geo.comprimentoDesenvolvido)) {
     const q = c.w.add('IFCQUANTITYLENGTH', [stepString('Length'), OMIT, OMIT, num(geo.comprimentoDesenvolvido), OMIT]);
-    const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:railing:${el.id}`), OMIT, stepString('Qto_RailingBaseQuantities'), OMIT, OMIT, list([ref(q)])]);
+    const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:railing:${el.id}`), OMIT, stepString('Qto_RailingBaseQuantities'), OMIT, stepString('BaseQuantities'), list([ref(q)])]);
     c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:railing:${el.id}:rel`), OMIT, OMIT, OMIT, list([ref(railing)]), ref(set)]);
   }
 

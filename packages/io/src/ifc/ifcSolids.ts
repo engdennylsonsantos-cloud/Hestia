@@ -118,8 +118,9 @@ export function localPlacement(w: StepWriter, relTo: number | null, loc: readonl
 /** Perfil de área do polígono (contorno e furos). Espera o polígono já normalizado. */
 function profileOf(w: StepWriter, polygon: IfcPolygon): number {
   const curve = (ring: IfcRing): number => {
-    const pts = [...ring, ring[0]!].map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
-    return w.add('IFCPOLYLINE', [list(pts)]);
+    // O ponto de fechamento é a MESMA entidade do primeiro (regra GEM111 da buildingSMART: idêntico por referência).
+    const pts = ring.map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
+    return w.add('IFCPOLYLINE', [list(pts.length > 0 ? [...pts, pts[0]!] : pts)]);
   };
   const [outer, ...holes] = polygon;
   const outerCurve = curve(outer ?? []);

@@ -36,6 +36,8 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [ ] Corrigir as regras acima, uma por commit
   - [x] PSE001: `Pset_Hestia_*` → `Hestia_*` (import lê os dois; `Hestia_Generic` para o objeto genérico)
   - [x] IFC102: `IfcWall` `NOTDEFINED`; BLT001/BLT002/OJT001: ocorrência de porta/janela sem `PredefinedType`/`OperationType`/`PartitioningType` (ficam no tipo; porta de mão invertida usa tipo `(mirrored)`) → `house2` 68→20 erros
+  - [x] QTY001 (`MethodOfMeasurement='BaseQuantities'`), GEM111 (polilinha fecha com a mesma referência), IFC106 (sem `IFCMATERIAL` órfão: material só de peça ganha só o `IFCSURFACESTYLE`) → `house2`, `studio`, `esquadrias`: **0 erros** (restam GEM052 e GRF003, avisos)
+  - [ ] Erros novos em outros modelos: IFC102 (valor 17 em `predio10`/`house-premium`), OJP001 (placement agregado), QTY001 em `Qto_StairBaseQuantities`/`Qto_CeilingBaseQuantities`, SPS002/SPS005/SPS007 (contenção espacial)
 - [ ] Topo de parede anexada ao telhado por semiespaços + teste de oitão + interferência parede × telhado
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)

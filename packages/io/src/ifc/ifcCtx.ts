@@ -31,6 +31,8 @@ export interface IfcCtx {
   external: Set<Id>;
   /** `IFCSURFACESTYLE` de cada material (preenchido por `addStyles`), reutilizado nos `IFCSTYLEDITEM` das peças. */
   styles?: Map<Id, number>;
+  /** Materiais que só dão cor a peças (sem `IFCMATERIAL`): ver `addStyles`. */
+  styleOnly?: Set<Id>;
   /** Itens de geometria que recebem estilo por peça (esquadrias), emitidos depois de `addStyles`. */
   itemStyles?: Array<{ item: number; materialId: Id }>;
   /**

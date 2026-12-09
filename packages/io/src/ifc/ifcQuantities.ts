@@ -48,7 +48,7 @@ export function addSet(c: IfcCtx, key: string, setName: string, objectId: number
     values.push(c.w.add(QUANTITY_TYPE[kind], [stepString(name), OMIT, OMIT, num(value), OMIT]));
   }
   if (values.length === 0) return;
-  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString(setName), OMIT, OMIT, list(values.map(ref))]);
+  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString(setName), OMIT, stepString('BaseQuantities'), list(values.map(ref))]);
   c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:${key}:rel`), OMIT, OMIT, OMIT, list([ref(objectId)]), ref(set)]);
 }
 

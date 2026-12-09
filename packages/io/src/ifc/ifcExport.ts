@@ -229,7 +229,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     if (g.parts !== undefined) {
       for (const part of g.parts) {
         if (!(part.t1 - part.t0 > EPS && part.s1 - part.s0 > EPS && part.z1 - part.z0 > EPS)) continue;
-        materialOf(c, part.materialId);
+        (c.styleOnly ??= new Set()).add(part.materialId);
         const solid = openingPartSolid(c.w, part);
         c.itemStyles?.push({ item: solid, materialId: part.materialId });
         items.push(solid);
@@ -272,24 +272,6 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     addPropertySet(c, `pset:glazing:${g.openingId}`, 'Pset_DoorWindowGlazingType', openingGlazingProps(t), fillId);
   }
   addTypeRelations(c);
-}
-
-/**
- * Materiais citados por tipos que não escrevem `IFCMATERIAL` por conta própria: esquadrias (batente e vidro de cada
- * tipo de abertura) e tipos de piso, laje, forro, telhado e escada (camadas e material estrutural). Só entram no arquivo
- * para receberem estilo; nenhuma geometria é escrita aqui.
- */
-function registerTypeMaterials(c: IfcCtx): void {
-  for (const t of Object.values(c.p.openingTypes)) {
-    materialOf(c, t.frameMaterialId);
-    materialOf(c, t.glassMaterialId);
-  }
-  for (const types of [c.p.floorTypes, c.p.slabTypes, c.p.ceilingTypes, c.p.roofTypes]) {
-    for (const t of Object.values(types)) {
-      for (const layer of t.layers) materialOf(c, layer.materialId);
-    }
-  }
-  for (const t of Object.values(c.p.stairTypes)) materialOf(c, t.materialId);
 }
 
 /** Exporta o projeto como IFC4 (texto STEP): IfcProject > IfcSite > IfcBuilding > IfcBuildingStorey (um por nível) e os elementos. */
@@ -362,8 +344,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
       w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', [gid(`contain:${lv.id}`), OMIT, OMIT, OMIT, list(st.contained.map(ref)), ref(st.id)]);
     }
   }
-  // Estilos por último: os materiais das esquadrias e dos tipos sem geometria própria entram só para receber cor.
-  registerTypeMaterials(c);
+  // Estilos por último: o `IFCMATERIAL` só existe se um produto o associa (regra IFC106); peças só ganham o estilo.
   addStyles(c);
   addItemStyles(c);
   return w.text({ fileName: `${p.name}.ifc`, timestamp: opts.timestamp ?? '1970-01-01T00:00:00' });

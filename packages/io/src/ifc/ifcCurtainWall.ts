@@ -98,7 +98,7 @@ function quantidadesDaCortina(c: IfcCtx, curtain: number, key: string, g: IfcCur
     refs.push(ref(c.w.add(tipo, [stepString(nome), OMIT, OMIT, num(valor), OMIT])));
   }
   if (refs.length === 0) return;
-  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString('Qto_CurtainWallBaseQuantities'), OMIT, OMIT, list(refs)]);
+  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString('Qto_CurtainWallBaseQuantities'), OMIT, stepString('BaseQuantities'), list(refs)]);
   c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:${key}:rel`), OMIT, OMIT, OMIT, list([ref(curtain)]), ref(set)]);
 }
 

@@ -28,6 +28,7 @@ import { addHestiaPsets } from './ifcHestia.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { externalWalls, outwardNormal, wallAxis } from './ifcExterior.ts';
 import { addGeorreferencia, trueNorthOf } from './ifcGeorref.ts';
+export { avisoSemGeorreferencia } from './ifcGeorref.ts';
 import { addLotes } from './ifcLote.ts';
 import { addMoveis } from './ifcMovel.ts';
 import { addGrids } from './ifcGrids.ts';

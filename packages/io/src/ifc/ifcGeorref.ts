@@ -10,6 +10,7 @@
  * - Sem CRS não se escreve nada além do `TrueNorth`: nada é inventado (o aviso GRF003 da buildingSMART permanece).
  */
 import { anguloQuadricula, crsDaLocalizacao, localizacaoDe, type Project } from '@hestia/model';
+import { t, type Lang } from '../i18n.ts';
 import { num, OMIT, ref, type StepWriter, stepString } from './ifcStep.ts';
 
 /** Norte verdadeiro no plano do projeto: o ângulo θ vai do +y do projeto até o norte, sentido horário. */
@@ -44,4 +45,9 @@ export function addGeorreferencia(w: StepWriter, p: Project, context: number, le
     OMIT,
   ]);
   return true;
+}
+
+/** Aviso de exportação quando o IFC sai sem sistema de coordenadas (sem zona UTM na Localização); `null` se há CRS a declarar. */
+export function avisoSemGeorreferencia(p: Pick<Project, 'localizacao'>, lang: Lang): string | null {
+  return crsDaLocalizacao(p.localizacao) ? null : t(lang, 'io_ifc_no_georef');
 }

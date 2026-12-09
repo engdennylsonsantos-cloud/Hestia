@@ -31,6 +31,7 @@ import {
   juncaoInclinadaDaParede,
 } from '@hestia/engine';
 import {
+  avisoSemGeorreferencia,
   exportIfc,
   type IfcCurtainGeo,
   type IfcCurtainPrototypeGeo,
@@ -395,6 +396,9 @@ export function projectIfc(p: Project, now: Date = new Date(), lang: Lang = useI
 export async function saveProjectIfc(p: Project, lang: Lang = useI18n.getState().lang): Promise<string> {
   const base = p.name.trim() || (lang === 'en' ? 'project' : 'projeto');
   const { texto, avisos } = projectIfcComAvisos(p, new Date(), lang);
+  // Só ao salvar (o que o usuário vê): sem Localização com zona UTM o IFC não leva CRS e a buildingSMART acusa GRF003.
+  const semGeo = avisoSemGeorreferencia(p, lang);
+  if (semGeo) avisos.push(semGeo);
   const status = await saveText(`${base}.ifc`, texto);
   return avisos.length > 0 ? `${status} ${avisos.join(' ')}` : status;
 }

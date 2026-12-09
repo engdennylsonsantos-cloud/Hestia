@@ -81,3 +81,12 @@ describe('georreferência do IFC (como o Revit: um ângulo, coordenadas comparti
     expect(n + 10 * ordenada! + 4 * abscissa!).toBeCloseTo(real.norte, 3);
   });
 });
+
+describe('aviso de exportação sem georreferência', () => {
+  it('avisa sem Localização com zona e fica calado com CRS', async () => {
+    const { avisoSemGeorreferencia } = await import('./ifcGeorref.ts');
+    expect(avisoSemGeorreferencia(projeto(), 'pt')).toContain('Localização');
+    expect(avisoSemGeorreferencia(projeto(), 'en')).toContain('Location');
+    expect(avisoSemGeorreferencia(projeto(SP), 'pt')).toBeNull();
+  });
+});

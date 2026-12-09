@@ -61,3 +61,5 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [ ] Upload manual no serviço oficial (usuário)
 
 Licenças: CreaBIM/ConstructCraft/Arch3D são GPL-3.0 (o Hestia é MIT): só técnicas do padrão IFC, nada de código copiado.
+
+- [x] GRF003 sem localização: decisão mantida (como Revit, BIMCraft, CreaBIM, BimCraft: só se escreve CRS quando o usuário o define; nada é inventado). Ao salvar o IFC, o app avisa que o arquivo sai sem georreferência (`avisoSemGeorreferencia`). Conferido nos repositórios abertos: o BimCraft (getcadcraft) também corrige o `TrueNorth` pela convergência da grade, como a opção (b).

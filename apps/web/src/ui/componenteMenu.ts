@@ -17,6 +17,7 @@ import {
   aplicarRemoverPecaEmLinha,
   aplicarTrocaDePeca,
   desagruparSelecao,
+  extremosDoTubo,
   opcoesDeTrocaComum,
   podeRemoverPecaEmLinha,
   type ToolEnv,
@@ -52,6 +53,8 @@ export const ID_PECA = `${PREFIXO_COMPONENTE}peca`;
 export const ID_PECA_FILHO = `${ID_PECA}:`;
 export const ID_REAPLICAR_TIPO = `${PREFIXO_COMPONENTE}reaplicar`;
 export const ID_REMOVER_PECA_LINHA = `${PREFIXO_COMPONENTE}removerPecaLinha`;
+export const FAMILIA_CAIXA_PASSAGEM = 'fam_caixa_passagem';
+export const ID_CAIXA_PASSAGEM_AQUI = `${PREFIXO_COMPONENTE}caixaPassagemAqui`;
 
 /** Textos PT-BR e EN, no padrão de `editor/contextMenu.ts`. */
 const TEXTOS = {
@@ -72,6 +75,7 @@ const TEXTOS = {
   refazRamal: 'm11_refaz_ramal',
   reaplicarTipo: 'm11_reaplicar_tipo',
   removerPecaLinha: 'm15_remover_peca_linha',
+  caixaPassagemAqui: 'm55_inserir_caixa_passagem',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -160,12 +164,15 @@ export function comComponente(
 ): MenuEntry[] {
   if (!soComponentes(ctx, componentes)) return entradas;
   const T = rotulos(lang);
-  const tubo = componentes.length === 1 ? podeCriarTuboAqui(familias, componentes[0] as Component) : null;
+  const c0 = componentes.length === 1 ? componentes[0]! : null;
+  const tubo = c0 ? podeCriarTuboAqui(familias, c0) : null;
+  const ehEletroduto = Boolean(c0 && familias?.[c0.familyId]?.categoria === 'eletroduto' && projeto && extremosDoTubo(projeto, c0) !== null);
   const pecas = entradaTrocarPeca(componentes, projeto, T);
-  const podeRemoverLinha = Boolean(projeto && componentes.length === 1 && podeRemoverPecaEmLinha(projeto, componentes[0]!.id));
-  const ehRede = componentes.length === 1 && (tipoDaFamiliaDeTubo(componentes[0]!.familyId) !== undefined || pecas !== null);
+  const podeRemoverLinha = Boolean(projeto && c0 && podeRemoverPecaEmLinha(projeto, c0.id));
+  const ehRede = Boolean(c0 && (tipoDaFamiliaDeTubo(c0.familyId) !== undefined || pecas !== null));
   const grupo: MenuEntry[] = [
     ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), separatorBefore: true }] : []),
+    ...(ehEletroduto ? [{ id: ID_CAIXA_PASSAGEM_AQUI, label: T('caixaPassagemAqui'), ...(!tubo ? { separatorBefore: true } : {}) }] : []),
     ...(pecas ? [pecas] : []),
     ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
     ...(ehRede ? [{ id: ID_REAPLICAR_TIPO, label: T('reaplicarTipo') }] : []),

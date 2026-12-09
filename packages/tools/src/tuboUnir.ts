@@ -47,7 +47,8 @@ export function cadeiaEntre(p: Project, A: TrechoAlvo, fimA: 'a' | 'b', B: Trech
     if (v.comp.id === B.id) return v.ligacaoId === ligDe(B, fimB) ? meio : null;
     meio.push(v.comp.id);
     const portas = portasNoMundo(p, v.comp);
-    const saida = portas.length === 2 ? portas.find((x) => x.id !== v.ligacaoId) : undefined;
+    const conectadas = portas.length === 2 ? portas : portas.filter((x) => vizinhoDaPonta(p, v.comp, x.id) !== undefined);
+    const saida = (portas.length === 2 || conectadas.length === 2) ? conectadas.find((x) => x.id !== v.ligacaoId) : undefined;
     if (!saida) return null;
     comp = v.comp;
     lig = saida.id;

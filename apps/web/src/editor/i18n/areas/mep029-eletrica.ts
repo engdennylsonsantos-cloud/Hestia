@@ -52,6 +52,7 @@ export const PT_MEP029_ELETRICA = {
   m67_col_circuitos: 'Circuitos',
   m67_col_fator: 'Fator',
   m67_col_disjuntor_a: 'Disjuntor (A)',
+  m55_inserir_caixa_passagem: 'Inserir caixa de passagem aqui',
 };
 
 export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -107,6 +108,7 @@ export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m67_col_circuitos: 'Circuits',
   m67_col_fator: 'Factor',
   m67_col_disjuntor_a: 'Breaker (A)',
+  m55_inserir_caixa_passagem: 'Insert junction box here',
 };
 
 export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = { ...EN_MEP029_ELETRICA };

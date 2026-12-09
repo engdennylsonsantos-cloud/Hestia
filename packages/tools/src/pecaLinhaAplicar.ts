@@ -52,20 +52,81 @@ function rotEixo(e: V3, ang: number): M3 {
   ];
 }
 
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+export const ehCaixaPassagem = (id: string): boolean => /caixa_passagem/i.test(id);
+
+const temParametroL = (fam: Familia): boolean => fam.parametros.some((q) => q.id === 'L');
+const aplicaM = (m: M3, v: V3): V3 => [
+  m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+  m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+  m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
+];
+
+/** Posiciona peça em linha de 2 ou N ligações (ex.: caixa de passagem de 4 bocas) alinhando um par oposto a `dirA`/`dirB`. */
+export function posicionarPecaEmLinha(
+  fam: Familia,
+  X: V3,
+  dirA: V3,
+  dirB: V3,
+  dnPeca: number,
+  diamAlvoMm?: number,
+): ReturnType<typeof posicionarConexao> {
+  const temDEntrada = fam.parametros.some((q) => q.id === 'dEntrada');
+  const valoresRes = (vals: Record<string, number | string | boolean>): Record<string, number | string | boolean> =>
+    temParametroL(fam) ? { ...vals } : { ...vals, L: 1000 };
+  const finalizar = (pos: NonNullable<ReturnType<typeof posicionarConexao>>) => {
+    let out = pos;
+    if (temParametroL(fam)) {
+      const ligs = resolverFamiliaEmCache(fam, { ...(out.typeId ? { tipoId: out.typeId } : {}), valores: out.values }).ligacoes ?? [];
+      const l0 = ligs.find((x) => x.id === out.ligacoes[0]);
+      const l1 = ligs.find((x) => x.id === out.ligacoes[1]);
+      if (l0 && l1) {
+        const cReal: V3 = [0, 1, 2].map((i) => ((l0.posicao[i] ?? 0) + (l1.posicao[i] ?? 0)) / 2) as V3;
+        const r = mulM(rotZ(out.rotation), mulM(rotY(out.inclinacao[0]), rotZ(out.inclinacao[1])));
+        const d = aplicaM(r, cReal);
+        out = { ...out, x: X[0] - d[0], y: X[1] - d[1], z: X[2] - d[2] };
+      }
+    }
+    if (!diamAlvoMm || !temDEntrada) return out;
+    const res = resolverFamiliaEmCache(fam, { ...(out.typeId ? { tipoId: out.typeId } : {}), valores: valoresRes(out.values) }).ligacoes ?? [];
+    const l0 = res.find((x) => x.id === out.ligacoes[0]);
+    const diamMm = l0 ? Math.round(l0.diametro * 1000) : dnPeca;
+    return Math.abs(diamMm - diamAlvoMm) > 0.5 ? { ...out, values: { ...out.values, dEntrada: diamAlvoMm } } : out;
+  };
+  const direto = posicionarConexao(fam, X, { tipo: 'luva', familiaId: fam.id, direcoes: [dirA, dirB], diametros: [dnPeca, dnPeca] });
+  if (direto) return finalizar(direto);
+  const brutos = fam.ligacoes ?? [];
+  if (brutos.length <= 2) return null;
+  const dnTeste = typeof fam.tipos[0]?.valores.DN === 'number' ? fam.tipos[0].valores.DN : dnPeca;
+  const res = resolverFamiliaEmCache(fam, { valores: valoresRes({ DN: dnTeste }) }).ligacoes ?? [];
+  for (let i = 0; i < brutos.length; i++) {
+    for (let j = i + 1; j < brutos.length; j++) {
+      const la = res[i];
+      const lb = res[j];
+      if (!la || !lb || dot(unit(la.direcao), unit(lb.direcao)) >= -0.95) continue;
+      const par = posicionarConexao({ ...fam, ligacoes: [brutos[i]!, brutos[j]!] }, X, {
+        tipo: 'luva', familiaId: fam.id, direcoes: [dirA, dirB], diametros: [dnPeca, dnPeca],
+      });
+      if (par) return finalizar(par);
+    }
+  }
+  return null;
+}
+
 /** Calcula recuos efetivos (m): usa `recuosComSinal` e, quando ausente (sem `encaixe`), a distância real do centro até cada boca. */
 export function recuosEfetivosDaPeca(fam: Familia, pos: ReturnType<typeof posicionarConexao>): [number, number] {
   if (!pos) return [0, 0];
   const r0 = pos.recuosComSinal[0] ?? 0;
   const r1 = pos.recuosComSinal[1] ?? 0;
   if (Math.abs(r0) > 1e-6 || Math.abs(r1) > 1e-6) return [r0, r1];
-  const ligs = resolverFamiliaEmCache(fam, { ...(pos.typeId ? { tipoId: pos.typeId } : {}), valores: { ...pos.values, L: 1000 } }).ligacoes ?? [];
-  if (ligs.length !== 2) return [r0, r1];
-  const centro: V3 = [0, 1, 2].map((i) => ((ligs[0]!.posicao[i] ?? 0) + (ligs[1]!.posicao[i] ?? 0)) / 2) as V3;
-  const distDe = (id: string | undefined): number => {
-    const l = ligs.find((x) => x.id === id);
-    return l ? norma(sub(l.posicao, centro)) : 0;
-  };
-  return [distDe(pos.ligacoes[0]), distDe(pos.ligacoes[1])];
+  const vals = temParametroL(fam) ? pos.values : { ...pos.values, L: 1000 };
+  const ligs = resolverFamiliaEmCache(fam, { ...(pos.typeId ? { tipoId: pos.typeId } : {}), valores: vals }).ligacoes ?? [];
+  const l0 = ligs.find((x) => x.id === pos.ligacoes[0]);
+  const l1 = ligs.find((x) => x.id === pos.ligacoes[1]);
+  if (!l0 || !l1) return [r0, r1];
+  const centro: V3 = [0, 1, 2].map((i) => ((l0.posicao[i] ?? 0) + (l1.posicao[i] ?? 0)) / 2) as V3;
+  return [norma(sub(l0.posicao, centro)), norma(sub(l1.posicao, centro))];
 }
 
 /** Gira orientação Euler `Rz(rot)·Ry(inc[0])·Rz(inc[1])` em `passos90` × 90° em torno do eixo unitário `u`. */
@@ -107,6 +168,7 @@ export function passoInserirPecaEmLinha(
 
     const u = unit(sub(T.b, T.a));
     const negU: V3 = [-u[0], -u[1], -u[2]];
+    const diamAlvoMm = Math.round(T.tubo.a.diametro * 1000);
     const precisaRed = Math.abs(dnPeca - T.tubo.dn) > 0.5;
     if (precisaRed) {
       if (!regras?.reducao || !idRedA || !idRedB) return false;
@@ -129,7 +191,7 @@ export function passoInserirPecaEmLinha(
       env.exec({ type: 'addComponent', component: { ...segundo, values: { ...c.values, L: segundo.values?.L ?? 0 } } });
       if (antigoFim) env.exec({ type: 'connectComponents', a: idSegundo, ligacaoA: T.tubo.idB, b: antigoFim.componenteId, ligacaoB: antigoFim.ligacaoId });
 
-      const posF = posicionarConexao(fam, X, { tipo: 'luva', familiaId: fam.id, direcoes: [negU, u], diametros: [dnPeca, dnPeca] });
+      const posF = posicionarPecaEmLinha(fam, X, negU, u, dnPeca, dnPeca);
       const rA = inserirConexao(env, { tipo: 'reducao', familiaId: famRed.id, direcoes: [negU, u], diametros: [T.tubo.dn, dnPeca] }, XredA, [{ componentId: T.id, ligacaoId: T.tubo.idB }, { componentId: idRedA, ligacaoId: T.tubo.idA }], avisos);
       const rB = inserirConexao(env, { tipo: 'reducao', familiaId: famRed.id, direcoes: [negU, u], diametros: [dnPeca, T.tubo.dn] }, XredB, [{ componentId: idRedB, ligacaoId: T.tubo.idB }, { componentId: idSegundo, ligacaoId: T.tubo.idA }], avisos);
       if (!posF || !rA || !rB) return false;
@@ -148,7 +210,7 @@ export function passoInserirPecaEmLinha(
       return true;
     }
 
-    const pos = posicionarConexao(fam, X, { tipo: 'luva', familiaId: fam.id, direcoes: [negU, u], diametros: [dnPeca, dnPeca] });
+    const pos = posicionarPecaEmLinha(fam, X, negU, u, dnPeca, diamAlvoMm);
     if (!pos) return false;
     const primeiro = comandoDePose(pr0, T, T.a, X);
     const segundo = trechoDeTubo(X, T.b, famTubo, T.tubo.dn, { id: idSegundo, levelId: c.levelId });
@@ -191,5 +253,11 @@ export function passoInserirPecaEmLinha(
 /** Executa remoção da peça em linha e fusão dos tubos adjacentes em uma única transação do histórico. */
 export function aplicarRemoverPlanoPeca(env: ToolEnv, plano: PlanoTrecho): { ok: boolean; motivo?: string } {
   const r = aplicarPlanoTrecho(env, plano, 'Remover peça de linha');
+  return r.ok ? { ok: true } : { ok: false, motivo: r.motivo };
+}
+
+/** Executa a inserção de uma peça em linha (incluindo caixa de passagem) em uma única transação do histórico. */
+export function aplicarPlanoPecaEmLinha(env: ToolEnv, plano: PlanoTrecho, rotulo = 'Inserir peça em linha'): { ok: boolean; motivo?: string } {
+  const r = aplicarPlanoTrecho(env, plano, rotulo);
   return r.ok ? { ok: true } : { ok: false, motivo: r.motivo };
 }

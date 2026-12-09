@@ -49,7 +49,7 @@ export * from './ligarRota.ts';
 export * from './ligarTodas.ts';
 export { LigarTool } from './ligarTool.ts';
 export { DOMINIOS_DE_TUBO, origemDoComponente, type OrigemDoTraco, type SemOrigem } from './tuboOrigem.ts';
-export type { PontoTubo } from './tuboGeometria.ts';
+export { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';
 export * from './trocaPecaAplicar.ts';

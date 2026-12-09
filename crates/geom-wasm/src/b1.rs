@@ -28,7 +28,7 @@ use crate::b2::{Carregador, Escopo, Regra, RegraCamada};
 use crate::consultas::Saida;
 use crate::esquema::{ENTRADA, NIVEL_TODOS};
 use crate::itens::marcas_de_nucleo;
-use crate::ops::{diferenca_com_escala, interseccao_com_escala, offset_clipper, ESCALA_FINA};
+use crate::ops::{diferenca_com_escala, furo_sai_do_contorno, interseccao_com_escala, offset_clipper, ESCALA_FINA};
 use crate::secoes_b::*;
 use crate::{Anel, MultiPoligono};
 
@@ -174,6 +174,11 @@ pub fn como_o_polygon_clipping(m: &MultiPoligono) -> Result<MultiPoligono, u32> 
 /// `cutStairOpenings(polygon, openings)`: sem furos, ou com a caixa dos furos longe da do contorno, devolve o próprio contorno.
 fn cortar_furos(m: &MultiPoligono, furos: &MultiPoligono) -> Result<MultiPoligono, u32> {
     if furos.is_empty() || !caixas_se_tocam(&caixa_total(m), &caixa_total(furos)) {
+        // Sem booleana o polígono sairia como veio. Furo manual que atravessa o anel externo é representação inválida (a área "contorno menos furo" desconta o
+        // que está fora do contorno): só nesse caso o polígono é refeito como `contorno - furos`; os demais saem como entraram, bit a bit.
+        if furo_sai_do_contorno(m, ESCALA_FINA) {
+            return como_o_polygon_clipping(m);
+        }
         return Ok(m.clone());
     }
     diferenca_com_escala(&[como_o_polygon_clipping(m)?, furos.clone()], ESCALA_FINA)
@@ -808,13 +813,14 @@ pub(crate) mod testes {
         let u = u32s(&s[0]);
         assert_eq!(u[8], 1, "uma só peça");
         assert!((area_da_saida(&s, u[7], u[8]) - (4.0 - 0.5 - 0.04)).abs() < 1e-9, "área = contorno - (furo dentro) - furo de escada");
-        // sem booleana nenhuma o TS devolve o polígono como veio (com o furo que passa) e o Rust também
+        // sem booleana nenhuma (furo de escada longe) o polígono continua sendo "contorno menos furos": o furo manual que passa da borda não desconta o que
+        // está fora (docs/decisoes/0062-paridade-rust-ts.md, caso D). Antes o Rust devolvia o polígono cru, com o furo atravessando o anel (área 4 - 1 = 3, errada).
         let mut m = montar(&[el(1)], &ceramico(), &[], &[], &est, &[], &longe);
         let s = consulta(&mut m);
         let u = u32s(&s[0]);
         assert_eq!(u[8], 1);
         assert_eq!(u32s(&s[1]).len(), 0);
-        assert!((area_da_saida(&s, u[7], u[8]) - (4.0 - 1.0)).abs() < 1e-9, "sem booleana: área do polígono cru");
+        assert!((area_da_saida(&s, u[7], u[8]) - (4.0 - 0.5)).abs() < 1e-9, "sem booleana: área = contorno - (furo dentro do contorno)");
     }
 
     #[test]

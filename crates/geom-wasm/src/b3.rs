@@ -33,6 +33,11 @@ use crate::ops::{diferenca_de_preparadas, normalizar_na_grade, preparar_forma, u
 use crate::pintor::area_da_forma;
 use crate::MultiPoligono;
 
+/// Folga (m) do pré-filtro de caixas da junção (`BOX_PAD` de `junctionPlanar.ts`): caixas que se encostam a menos de 1 µm contam como sobrepostas. Peças que só
+/// se tocam saem das grades de arredondamento com ruído de nanômetros; sem folga o mesmo contato entrava ou não como vencedora conforme o ruído, e a faixa de cota
+/// se dividia em duas partes iguais num motor e não no outro.
+pub(crate) const PAD_DA_CAIXA: f64 = 1e-6;
+
 /// `Z_EPS` de `junctionNet.ts` e de `junctionPlanar.ts`.
 pub(crate) const Z_EPS: f64 = 1e-6;
 /// Espessura (m) abaixo da qual a peça plana é descartada (`planarOf`: `z1 - z0 > 1e-9`).
@@ -228,7 +233,7 @@ pub fn resolver_juncao_ref(pecas: &[PecaRef]) -> Result<Vec<Vec<Prisma>>, u32> {
         let vencedoras: Vec<usize> = match &caixas[i] {
             None => Vec::new(),
             Some(bi) => {
-                indice.buscar(&crate::indice::Caixa { minx: bi[0], miny: bi[1], maxx: bi[2], maxy: bi[3] }, &mut candidatas);
+                indice.buscar(&crate::indice::Caixa { minx: bi[0], miny: bi[1], maxx: bi[2], maxy: bi[3] }.expandida(PAD_DA_CAIXA), &mut candidatas);
                 candidatas
                     .iter()
                     .map(|&c| ids[c as usize] as usize)
@@ -978,6 +983,22 @@ pub(crate) mod testes {
         assert_eq!(vence(&explicita, &m(Tipo::Parede, 5.0, true)), None);
         assert_eq!(vence(&m(Tipo::Parede, 5.0, true), &explicita), None);
         assert_eq!(vence(&explicita, &m(Tipo::Piso, 5.0, true)), Some(true));
+    }
+
+    /// Caso B da paridade (docs/decisoes/0062-paridade-rust-ts.md): a parede que só encosta na borda do piso não deve entrar ou sair como vencedora conforme o ruído
+    /// de nanômetros da grade (o TS arredonda a 1e-7, o `i_overlay` deixa meio nanômetro). Encostar, ficar a 5e-10 m e sobrepor por 3e-8 m dão o mesmo resultado; a
+    /// 5e-6 m a parede está de fato afastada e não conta.
+    #[test]
+    fn contato_a_menos_de_1_micrometro_conta_como_toque_e_nao_depende_do_ruido_da_grade() {
+        let piso = peca(Tipo::Piso, 4.0, true, ret(0.0, 0.0, 4.0, 2.0), 0.0, 0.12, 1);
+        let partes = |folga: f64| {
+            let parede = peca(Tipo::Parede, 1.0, true, ret(1.0, -0.5, 2.0, -folga), 0.05, 2.8, 2);
+            resolver_juncao(&[piso.clone(), parede]).expect("juncao")[0].len()
+        };
+        assert_eq!(partes(0.0), 2, "encostada");
+        assert_eq!(partes(5e-10), partes(0.0), "separada por 5e-10 m");
+        assert_eq!(partes(-3e-8), partes(0.0), "sobreposta por 3e-8 m");
+        assert_eq!(partes(5e-6), 1, "afastada 5 µm: não é vencedora");
     }
 
     #[test]

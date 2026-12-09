@@ -14,6 +14,8 @@ python3 scripts/ifc-quality/bsi-rules.py arquivo.ifc --verbose
 É o mesmo motor das camadas *Normative IFC Rules* e *Industry Practices* do `validate.buildingsmart.org`
 (modo TESTING, sem banco). Falta só o envio manual final para conferir a versão das regras do serviço.
 
+> **Situação (2026-12-09):** 0 erros nos 6 modelos de partida; restam 2 avisos (GEM052 subcontexto, GRF003 CRS) e o topo de parede anexada.
+
 ## Linha de base (2026-12-09, `house2.ifc`): 68 erros, 12 avisos
 
 | Regra | Problema | Correção planejada |
@@ -37,7 +39,7 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
   - [x] PSE001: `Pset_Hestia_*` → `Hestia_*` (import lê os dois; `Hestia_Generic` para o objeto genérico)
   - [x] IFC102: `IfcWall` `NOTDEFINED`; BLT001/BLT002/OJT001: ocorrência de porta/janela sem `PredefinedType`/`OperationType`/`PartitioningType` (ficam no tipo; porta de mão invertida usa tipo `(mirrored)`) → `house2` 68→20 erros
   - [x] QTY001 (`MethodOfMeasurement='BaseQuantities'`), GEM111 (polilinha fecha com a mesma referência), IFC106 (sem `IFCMATERIAL` órfão: material só de peça ganha só o `IFCSURFACESTYLE`) → `house2`, `studio`, `esquadrias`: **0 erros** (restam GEM052 e GRF003, avisos)
-  - [ ] Erros novos em outros modelos: IFC102 (valor 17 em `predio10`/`house-premium`), OJP001 (placement agregado), QTY001 em `Qto_StairBaseQuantities`/`Qto_CeilingBaseQuantities`, SPS002/SPS005/SPS007 (contenção espacial)
+  - [x] Estrutura e quantidades: `IfcSpace` agregado ao pavimento (SPS002); `IfcGrid` contido no edifício (SPS007); águas de telhado e lances de escada com placement relativo ao todo e fora da contenção (OJP001, SPS005); atributos obsoletos do `IfcStairFlight` → `Pset_StairFlightCommon` (IFC102); `Qto_CoveringBaseQuantities` no forro, `Width` na laje, `Hestia_StairQuantities`/`Hestia_RoofQuantities` para o que não é padrão (QTY001) → **os 6 modelos de partida: 0 erros**
 - [ ] Topo de parede anexada ao telhado por semiespaços + teste de oitão + interferência parede × telhado
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)

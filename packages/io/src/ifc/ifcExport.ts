@@ -295,6 +295,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   const buildingPlace = localPlacement(w, sitePlace, [0, 0, 0]);
   const building = w.add('IFCBUILDING', [gid('building'), OMIT, stepString(p.name), OMIT, OMIT, ref(buildingPlace), OMIT, OMIT, en('ELEMENT'), OMIT, OMIT, OMIT]);
   const c: IfcCtx = {
+    buildingId: building,
     p,
     w,
     ctx: context,
@@ -340,6 +341,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addHestiaPsets(c);
   for (const lv of p.levels) {
     const st = c.storeys.get(lv.id);
+    if (st && st.spaces && st.spaces.length > 0) w.add('IFCRELAGGREGATES', [gid(`agg:spaces:${lv.id}`), OMIT, OMIT, OMIT, ref(st.id), list(st.spaces.map(ref))]);
     if (st && st.contained.length > 0) {
       w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', [gid(`contain:${lv.id}`), OMIT, OMIT, OMIT, list(st.contained.map(ref)), ref(st.id)]);
     }

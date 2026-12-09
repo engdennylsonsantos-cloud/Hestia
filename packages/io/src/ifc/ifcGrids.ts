@@ -72,7 +72,7 @@ export function axisFamily(name: string): 'U' | 'V' | 'W' {
 /**
  * Grades: um `IFCGRID` para o sistema de eixos do projeto, com um `IFCGRIDAXIS(AxisTag, AxisCurve, SameSense)` por grade
  * (`Grid.name` é o `AxisTag`) e o eixo em `UAxes` (letras), `VAxes` (números) ou `WAxes` (nomes fora do padrão), como o
- * Revit e o ArchiCAD exportam. Os eixos vão em coordenadas de mundo; não há containment (grade é do projeto, não do
+ * Revit e o ArchiCAD exportam. Os eixos vão em coordenadas de mundo; a grade é contida no edifício (é do projeto, não do
  * pavimento). O `GlobalId` do sistema sai da primeira grade, na ordem de criação.
  */
 export function addGrids(c: IfcCtx): void {
@@ -88,7 +88,7 @@ export function addGrids(c: IfcCtx): void {
     else w.push(axis);
   }
   const place = localPlacement(c.w, null, [0, 0, 0]);
-  c.w.add('IFCGRID', [
+  const grid = c.w.add('IFCGRID', [
     gid(`grid:${grids[0]!.id}`),
     OMIT,
     stepString('Eixos'),
@@ -101,4 +101,6 @@ export function addGrids(c: IfcCtx): void {
     w.length > 0 ? list(w.map(ref)) : OMIT,
     OMIT,
   ]);
+  // `IfcGrid` precisa estar contido numa estrutura espacial (regra SPS007): o eixo é do projeto, então vai ao edifício.
+  if (c.buildingId !== undefined) c.w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', [gid('contain:grids'), OMIT, OMIT, OMIT, list([ref(grid)]), ref(c.buildingId)]);
 }

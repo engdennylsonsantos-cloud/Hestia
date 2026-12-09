@@ -9,6 +9,8 @@ export interface IfcStorey {
   place: number;
   elev: number;
   contained: number[];
+  /** `IfcSpace` do pavimento: agregados a ele (`IfcRelAggregates`), não contidos (regra SPS002 da buildingSMART). */
+  spaces?: number[];
 }
 
 /** Estado da montagem: arquivo, contexto de geometria, pavimentos, materiais e paredes já escritas (id por `wallId`). */
@@ -19,6 +21,8 @@ export interface IfcCtx {
   /** Idioma dos nomes padrão gravados no arquivo; ausente = `'pt'`. */
   lang?: Lang;
   storeys: Map<Id, IfcStorey>;
+  /** Id STEP do `IFCBUILDING`: alvo da contenção do `IFCGRID` (SPS007). */
+  buildingId?: number;
   materials: Map<Id, number>;
   walls: Map<Id, number>;
   /** `IFCMATERIALLAYERSET` por tipo de parede (um conjunto de camadas serve a todas as paredes do tipo). */

@@ -111,7 +111,7 @@ export function addSpaces(c: IfcCtx): void {
         // Elevação do piso acabado, absoluta no projeto (nível + deslocamento da base).
         num(level.elevation + baseZ),
       ]);
-      st.contained.push(id);
+      (st.spaces ??= []).push(id);
       const props: Array<[string, string | number | boolean]> = [['IsExternal', false]];
       if (cat) props.push(['Category', cat]);
       if (room.number) props.push(['Reference', room.number]);

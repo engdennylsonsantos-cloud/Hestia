@@ -108,7 +108,7 @@ export function addQuantities(c: IfcCtx, geo: IfcGeometry): void {
         ['area', 'NetArea', fq.netArea],
         ['volume', 'GrossVolume', fq.grossVolume],
         ['volume', 'NetVolume', fq.volume],
-        ['length', 'Thickness', fq.thickness],
+        ['length', 'Width', fq.thickness],
       ]);
     }
     for (const sq of quantifySlabs(c.p, levelId).slabs) {
@@ -120,7 +120,7 @@ export function addQuantities(c: IfcCtx, geo: IfcGeometry): void {
         ['area', 'GrossArea', sq.faceArea],
         ['area', 'NetArea', sq.planArea],
         ['volume', 'NetVolume', sq.volume],
-        ['length', 'Thickness', sq.thickness],
+        ['length', 'Width', sq.thickness],
       ]);
     }
 
@@ -130,11 +130,11 @@ export function addQuantities(c: IfcCtx, geo: IfcGeometry): void {
       if (!isCeiling(element)) continue;
       const objectId = productOf(cq.ceilingId, `ceiling:${cq.ceilingId}`);
       if (objectId === undefined) continue;
-      addSet(c, `ceiling:${cq.ceilingId}`, 'Qto_CeilingBaseQuantities', objectId, [
+      // `IfcCovering` usa `Qto_CoveringBaseQuantities` (Width, GrossArea, NetArea); `Qto_CeilingBaseQuantities` não existe (QTY001).
+      addSet(c, `ceiling:${cq.ceilingId}`, 'Qto_CoveringBaseQuantities', objectId, [
+        ['length', 'Width', cq.thickness],
         ['area', 'GrossArea', cq.area],
         ['area', 'NetArea', cq.area],
-        ['volume', 'NetVolume', cq.volume],
-        ['length', 'Thickness', cq.thickness],
       ]);
     }
 
@@ -146,6 +146,9 @@ export function addQuantities(c: IfcCtx, geo: IfcGeometry): void {
       addSet(c, `roof:${rq.roofId}`, 'Qto_RoofBaseQuantities', objectId, [
         ['area', 'GrossArea', rq.faceArea],
         ['area', 'ProjectedArea', rq.planArea],
+      ]);
+      // Volume e espessura não existem no `Qto_RoofBaseQuantities` padrão (QTY001): conjunto próprio, sem o prefixo reservado.
+      addSet(c, `roof:${rq.roofId}:extra`, 'Hestia_RoofQuantities', objectId, [
         ['volume', 'GrossVolume', rq.volume],
         ['length', 'Thickness', rq.thickness],
       ]);
@@ -160,7 +163,8 @@ export function addQuantities(c: IfcCtx, geo: IfcGeometry): void {
     if (!element || element.kind !== 'stair') continue;
     const objectId = productOf(stair.id, `stair:${stair.id}`);
     if (objectId === undefined) continue;
-    addSet(c, `stair:${stair.id}`, 'Qto_StairBaseQuantities', objectId, [
+    // O IFC4 não tem `Qto_` para `IfcStair` (só para o lance); o conjunto próprio não usa o prefixo reservado.
+    addSet(c, `stair:${stair.id}`, 'Hestia_StairQuantities', objectId, [
       ['count', 'NumberOfRisers', sq.riserCount],
       ['count', 'NumberOfTreads', sq.treadCount],
       ['length', 'Length', stairLength(sq.runs)],

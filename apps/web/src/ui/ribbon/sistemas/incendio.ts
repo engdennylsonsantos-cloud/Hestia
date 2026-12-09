@@ -2,12 +2,13 @@ import { act, panel, split, t, tool, type RibbonPanel } from '../model.ts';
 
 /**
  * Painel Incêndio da aba Sistemas (ficha M01 abriu o arquivo; M61 o coloca na aba; M94 a M98 acrescentam os botões ao FIM da
- * lista, um bloco por ficha). Incêndio NÃO é disciplina: o painel só reúne as famílias de incêndio e a planta preparada.
+ * lista, um bloco por ficha). O Preventivo de incêndio é uma disciplina de CONFIGURAÇÃO do projeto (0.2.9): o painel reúne as peças de incêndio, a planta preparada e a ação que adiciona a disciplina.
  */
 export function painelIncendio(): RibbonPanel {
   return panel('sis-incendio', t('Incêndio', 'Fire Protection'),
     // M61
     act('incendioPreparar', 'large'),
+    act('incendioAdicionarDisciplina', 'large'),
     // M94: o usuário coloca e o programa confere; nenhum botão sugere posições
     split(act('incExtintorPqs6', 'large', t('Extintor', 'Extinguisher')), [
       act('incExtintorPqs4', 'small'), act('incExtintorPqs6', 'small'), act('incExtintorPqs12', 'small'),

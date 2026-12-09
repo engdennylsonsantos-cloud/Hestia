@@ -195,7 +195,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
 
 /** 0.2.9, frente D (RC11, registrado em ESTADO.md): plantas por disciplina (M61) e os botões do painel Incêndio (M94 a M98). */
 const IDS_MEP029_FRENTE_D = [
-  'plantaHidro', 'plantaEletrico', 'plantaHvac', 'incendioPreparar',
+  'plantaHidro', 'plantaEletrico', 'plantaHvac', 'incendioPreparar', 'incendioAdicionarDisciplina',
   // M94
   'incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10',
   'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incMostrarCobertura', 'incConferirExtintores',

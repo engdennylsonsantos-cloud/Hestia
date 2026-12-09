@@ -199,6 +199,8 @@ export * from './circuitosCommands.ts';
 export * from './mep029Tipos.ts';
 export * from './mep029Commands.ts';
 export * from './preventivoPreset.ts';
+export * from './categoriasDePeca.ts';
+export * from './plantaDisciplina.ts';
 export * from './tabelasDimensionamento.ts';
 export * from './tabelasDimensionamentoPadrao.ts';
 export * from './furniture/index.ts';

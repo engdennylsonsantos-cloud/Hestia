@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
-import { disciplineLabel } from '@hestia/model';
+import { rotuloDaDisciplina } from '@hestia/model';
+import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { mudarParaDisciplina, ofertaVisivel, useOfertaDisciplina } from '../editor/ofertaDisciplina.ts';
 import { useUi } from '../editor/state.ts';
@@ -13,7 +14,7 @@ export function MudarParaDisciplinaBotao(): ReactElement | null {
   if (!oferta || !ofertaVisivel(oferta, status, lang)) return null;
   return (
     <Botao variante="small" onClick={() => mudarParaDisciplina(oferta.disciplina)}>
-      {t('m61_mudar_para', { disciplina: disciplineLabel(lang, oferta.disciplina) })}
+      {t('m61_mudar_para', { disciplina: rotuloDaDisciplina(editor.project, lang, oferta.disciplina) })}
     </Botao>
   );
 }

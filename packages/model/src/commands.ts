@@ -81,6 +81,7 @@ import {
 } from './terrainLotFamilies.ts';
 import type { MarkAssignment } from './marks.ts';
 import { dimensionFamilyIssue, dimensionFamiliesOf, removeDimensionFamilyFrom, writeDimensionFamily, type DimensionFamily } from './dimensionFamily.ts';
+import type { ChaveDePeca } from './categoriasDePeca.ts';
 import type { DeepPartial, GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
 import { applyViewHidden } from './viewHiddenCommands.ts';
 import { applySectionAnnotations } from './sectionAnnotationCommands.ts';
@@ -351,7 +352,7 @@ export type Command =
   | { type: 'setPlanGraphics'; planId: Id; patch: DeepPartial<ViewGraphics> }
   | { type: 'resetPlanGraphics'; planId: Id }
   | { type: 'setDisciplineProfile'; discipline: Discipline; tones: DisciplineProfile | null }
-  | { type: 'setCategoryDiscipline'; category: GraphicsCategory; discipline?: Discipline }
+  | { type: 'setCategoryDiscipline'; category: GraphicsCategory | ChaveDePeca; discipline?: Discipline }
   | { type: 'addProjectDiscipline'; discipline: ProjectDiscipline }
   | { type: 'updateProjectDiscipline'; id: Discipline; name?: string; color?: string }
   | { type: 'removeProjectDiscipline'; id: Discipline }

@@ -37,6 +37,7 @@ import type { ProjectRender } from './renderSettings.ts';
 import type { Discipline, PlanView } from './planView.ts';
 import type { View3DView } from './view3dViews.ts';
 import type { DisciplineProfile, ProjectDiscipline } from './disciplineProfile.ts';
+import type { ChaveDePeca } from './categoriasDePeca.ts';
 import type { DxfLayerStyle } from './dxfLayerStyle.ts';
 import type { CadDrawing } from './cad.ts';
 import type { CopyLink } from './copyLink.ts';
@@ -1267,9 +1268,11 @@ export interface Project {
   disciplineProfiles?: Record<string, DisciplineProfile>;
   /**
    * Remapeamento da disciplina de origem de uma categoria (adendo 3, decisão 3). Ausente = origem do registro
-   * (`registroCategorias.ts`); valor inválido é ignorado na leitura, nunca quebra.
+   * (`registroCategorias.ts`); valor inválido é ignorado na leitura, nunca quebra. As chaves `peca:<categoria>`
+   * (`categoriasDePeca.ts`) mandam as famílias de uma categoria de peça para outra disciplina (0.2.9, disciplinas por
+   * configuração); são chaves de texto novas dentro do mesmo campo, então não há campo nem versão de esquema novos.
    */
-  categoryDiscipline?: Partial<Record<GraphicsCategory, Discipline>>;
+  categoryDiscipline?: Partial<Record<GraphicsCategory | ChaveDePeca, Discipline>>;
   /** Categorias de ambiente; ausente = as padrão (`DEFAULT_ROOM_CATEGORIES`). */
   roomCategories?: RoomCategory[];
   /** Esquemas de cores das plantas de área; ausente = nenhum. */

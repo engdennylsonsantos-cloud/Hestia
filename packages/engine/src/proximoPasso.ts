@@ -1,4 +1,4 @@
-import { acharPlantaIncendio, isComponent, type Component, type Familia, type Id, type Project } from '@hestia/model';
+import { acharPlantaIncendio, disciplinaExiste, disciplineOfElement, isComponent, PRESET_PREVENTIVO, rotuloDaDisciplina, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { diagnosticarRede, type Diagnostico } from './componentes/diagnosticoRede.ts';
 import { classeDoPonto, classeEletrica } from './eletrica/classeEletrica.ts';
 import { resolveRooms } from './rooms.ts';
@@ -27,12 +27,16 @@ export interface PassoSugerido {
   args?: Record<string, string | number>;
   /** O que um clique faz: abre uma ferramenta (`ToolId`), roda um botão da faixa (`ActionId`) ou abre um painel (diálogo ou conferência do preventivo). */
   acao: { tipo: TipoAcaoProximoPasso; alvo: string };
-  /** Disciplina de trabalho a que a regra pertence (`geral` vale para todas). */
-  disciplina: 'hidrossanitario' | 'eletrico' | 'incendio' | 'geral';
+  /** Disciplina de trabalho a que a regra pertence (`geral` vale para todas); qualquer id de disciplina do projeto. */
+  disciplina: string;
 }
 
 export interface ContextoProximoPasso {
-  /** Disciplina de trabalho ativa: `hidrossanitario`, `eletrico`, `incendio` (planta de incêndio ativa) ou outra (só as regras gerais). */
+  /**
+   * Disciplina de trabalho ativa: qualquer id de disciplina do projeto (embutida ou criada no gerenciador) ou `incendio` (planta de
+   * incêndio ativa, do caminho antigo ou da disciplina Preventivo). As disciplinas sem regra própria recebem as regras genéricas
+   * (peças e avisos da rede); `arquitetura` e `estrutura` só as gerais.
+   */
   disciplina: string;
   nivelId: Id;
 }
@@ -56,11 +60,36 @@ function ehAparelho(p: Project, c: Component): boolean {
   return dominiosDe(f).some((d) => DOMINIOS_APARELHO.includes(d));
 }
 
-function disciplinaDoDiagnostico(p: Project, d: Diagnostico): 'hidrossanitario' | 'eletrico' | null {
+/** Disciplina EFETIVA do elemento do diagnóstico (a da família, ou a que a configuração do projeto deu à peça); `null` sem elemento. */
+function disciplinaDoDiagnostico(p: Project, d: Diagnostico): string | null {
   if (CODIGOS_ELETRICOS.has(d.codigo)) return 'eletrico';
   const e = p.elements[d.elementId];
-  const f = isComponent(e) ? familiaDe(p, e) : undefined;
-  return f?.disciplina === 'eletrico' ? 'eletrico' : f?.disciplina === 'hidrossanitario' ? 'hidrossanitario' : null;
+  if (!isComponent(e)) return null;
+  const dono = disciplineOfElement(e, p);
+  return dono === 'geral' ? null : dono;
+}
+
+/** Disciplinas que têm regras próprias abaixo; as demais (HVAC e as criadas no projeto) usam as regras genéricas. */
+const COM_REGRAS_PROPRIAS = new Set(['arquitetura', 'estrutura', 'hidrossanitario', 'eletrico', 'incendio', PRESET_PREVENTIVO.id]);
+
+/** O contexto é o do preventivo: planta de incêndio ativa ou a disciplina Preventivo configurada. */
+const ehContextoPreventivo = (disciplina: string): boolean => disciplina === 'incendio' || disciplina === PRESET_PREVENTIVO.id;
+
+/**
+ * Regras genéricas de uma disciplina qualquer do projeto (as mesmas para HVAC e para as criadas no gerenciador): sem peças da disciplina, pede
+ * as peças; com peças, aponta os avisos da rede que são delas. Não conhece disciplina nenhuma pelo nome.
+ */
+function generica(p: Project, ctx: ContextoProximoPasso, aviso: Diagnostico[]): PassoSugerido[] {
+  if (!disciplinaExiste(p, ctx.disciplina)) return [];
+  const nome = rotuloDaDisciplina(p, 'pt', ctx.disciplina);
+  const proprios = Object.values(p.elements).filter((e) => disciplineOfElement(e, p) === ctx.disciplina);
+  if (proprios.length === 0) {
+    return [passo(`disc.${ctx.disciplina}.sem_pecas`, 'disc_sem_pecas', `Coloque as peças de ${nome}.`, { tipo: 'botao', alvo: 'componentLibrary' }, ctx.disciplina, { disciplina: nome })];
+  }
+  const ids = new Set(proprios.map((e) => e.id));
+  const meus = aviso.filter((d) => ids.has(d.elementId));
+  if (meus.length === 0) return [];
+  return [passo(`disc.${ctx.disciplina}.avisos`, 'disc_avisos', `Confira ${meus.length} aviso(s) da rede de ${nome}.`, { tipo: 'painel', alvo: 'redeDiagnostico' }, ctx.disciplina, { n: meus.length, disciplina: nome })];
 }
 
 function hidrossanitario(p: Project, ctx: ContextoProximoPasso, todos: Component[], aviso: Diagnostico[]): PassoSugerido[] {
@@ -147,10 +176,12 @@ export function listarProximosPassos(p: Project, ctx: ContextoProximoPasso): Pas
     if (!Object.values(p.elements).some((e) => e.kind === 'wall')) {
       passos.push(passo('geral.sem_paredes', 'geral_sem_paredes', 'Desenhe as paredes primeiro.', { tipo: 'ferramenta', alvo: 'wall' }, 'geral'));
     } else {
-      const aviso = ctx.disciplina === 'hidrossanitario' || ctx.disciplina === 'eletrico' ? diagnosticarRede(p) : [];
+      const generico = !COM_REGRAS_PROPRIAS.has(ctx.disciplina);
+      const aviso = ctx.disciplina === 'hidrossanitario' || ctx.disciplina === 'eletrico' || generico ? diagnosticarRede(p) : [];
       if (ctx.disciplina === 'hidrossanitario') passos.push(...hidrossanitario(p, ctx, todos, aviso));
       if (ctx.disciplina === 'eletrico') passos.push(...eletrico(p, ctx, todos, aviso));
-      if (ctx.disciplina === 'hidrossanitario' || ctx.disciplina === 'incendio') passos.push(...incendio(p, ctx, todos));
+      if (generico) passos.push(...generica(p, ctx, aviso));
+      if (ctx.disciplina === 'hidrossanitario' || ehContextoPreventivo(ctx.disciplina)) passos.push(...incendio(p, ctx, todos));
       const temAlgo = todos.some((c) => ehAparelho(p, c)) || Object.keys(p.circuitosEletricos ?? {}).length > 0;
       const conferida = Object.values(p.notasProjeto ?? {}).some((n) => n.conferidoPor !== undefined && n.conferidoPor !== '');
       if (temAlgo && !conferida) passos.push(passo('geral.notas', 'geral_notas', 'Revise as notas de projeto.', { tipo: 'painel', alvo: 'notasProjeto' }, 'geral'));

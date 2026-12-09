@@ -1,4 +1,4 @@
-import { isBuiltinDiscipline, type BuiltinDiscipline, type Id } from '@hestia/model';
+import { disciplinaExiste, type Discipline, type Id, type Project } from '@hestia/model';
 import { create } from 'zustand';
 import { resolveText, useI18n, type TextLike } from './i18n.ts';
 import { useUi } from './state.ts';
@@ -11,7 +11,7 @@ import { useUi } from './state.ts';
  */
 
 export interface OfertaDeDisciplina {
-  disciplina: BuiltinDiscipline;
+  disciplina: Discipline;
   /** O aviso que a oferta acompanha (o botão só aparece enquanto a barra mostra este texto). */
   mensagem: TextLike;
   /** Elementos que o usuário tentou usar: entram na seleção depois da troca. */
@@ -30,9 +30,12 @@ export const useOfertaDisciplina = create<OfertaState>((set) => ({
   limpar: () => set({ oferta: null }),
 }));
 
-/** Oferece a troca, só para as disciplinas embutidas (as do projeto e `geral` não têm botão). */
-export function ofertarMudancaDeDisciplina(disciplina: string, mensagem: TextLike, ids: readonly Id[] = []): void {
-  if (!isBuiltinDiscipline(disciplina)) {
+/**
+ * Oferece a troca para qualquer disciplina que exista (as embutidas e as criadas no gerenciador, vistas em `p`; `geral` não tem botão).
+ * Sem `p`, só as embutidas existem. O botão e a troca são os mesmos para todas.
+ */
+export function ofertarMudancaDeDisciplina(disciplina: string, mensagem: TextLike, ids: readonly Id[] = [], p: Pick<Project, 'disciplines'> = {}): void {
+  if (!disciplinaExiste(p, disciplina)) {
     useOfertaDisciplina.getState().limpar();
     return;
   }
@@ -48,7 +51,7 @@ export function ofertaVisivel(oferta: OfertaDeDisciplina | null, status: TextLik
  * Troca a disciplina de trabalho da vista e mantém a seleção (o clique que foi recusado entra nela). Só a disciplina pessoal muda:
  * o projeto não é tocado, então nada vai para o histórico.
  */
-export function mudarParaDisciplina(disciplina: BuiltinDiscipline): void {
+export function mudarParaDisciplina(disciplina: Discipline): void {
   const oferta = useOfertaDisciplina.getState().oferta;
   const ids = oferta?.ids ?? [];
   useUi.setState((s) => ({

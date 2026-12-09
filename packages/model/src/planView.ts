@@ -185,7 +185,7 @@ export function planViewIssues(p: Pick<Project, 'levels'> & Partial<Pick<Project
     if (plan.tones === null || typeof plan.tones !== 'object' || Array.isArray(plan.tones)) out.push('Os tons da planta precisam ser um objeto disciplina → tom.');
     else
       for (const [d, tone] of Object.entries(plan.tones)) {
-        if (!isDiscipline(d)) out.push(`Tom para disciplina inválida: "${d}".`);
+        if (!disciplinaConhecida(p, d)) out.push(`Tom para disciplina inválida: "${d}".`);
         else if (!isTomOuApresentacao(tone)) out.push(`Tom inválido para ${d}: "${String(tone)}".`);
       }
   }

@@ -2318,5 +2318,45 @@
     "fr": "Cliquez sur le mur : le point se place dans une boîte. Ctrl crée une nouvelle boîte, Alt utilise la hauteur de plan de travail, Maj empile ; R pivote, Échap annule.",
     "it": "Clicca sulla parete: il punto entra in una scatola. Ctrl crea una scatola nuova, Alt usa l'altezza del piano di lavoro, Maiusc impila; R ruota, Esc annulla.",
     "pl": "Kliknij ścianę: punkt trafia do puszki. Ctrl tworzy nową puszkę, Alt używa wysokości blatu, Shift układa w stos; R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Plantas por disciplina",
+    "es": "Plantas por disciplina",
+    "de": "Pläne nach Disziplin",
+    "fr": "Plans par discipline",
+    "it": "Piante per disciplina",
+    "pl": "Rzuty wg dyscypliny"
+  },
+  {
+    "pt": "Plantas",
+    "es": "Plantas",
+    "de": "Pläne",
+    "fr": "Plans",
+    "it": "Piante",
+    "pl": "Rzuty"
+  },
+  {
+    "pt": "Adicionar disciplina Preventivo",
+    "es": "Añadir disciplina de protección contra incendios",
+    "de": "Disziplin Brandschutz hinzufügen",
+    "fr": "Ajouter la discipline Protection incendie",
+    "it": "Aggiungi la disciplina Antincendio",
+    "pl": "Dodaj dyscyplinę Ochrona przeciwpożarowa"
+  },
+  {
+    "pt": "Cria a disciplina \"Preventivo de incêndio\" no projeto e manda para ela as peças de incêndio (extintores, hidrantes, chuveiros, detectores, alarme, emergência e placas). Depois você pode renomear, mudar a cor ou apagar em Configurar disciplinas. A tubulação de incêndio continua na hidráulica.",
+    "es": "Crea la disciplina \"Protección contra incendios\" en el proyecto y le asigna las piezas de incendio (extintores, hidrantes, rociadores, detectores, alarma, emergencia y señales). Después puede renombrarla, cambiar el color o borrarla en Configurar disciplinas. La tubería de incendio sigue en la hidráulica.",
+    "de": "Legt die Disziplin \"Brandschutz\" im Projekt an und ordnet ihr die Brandschutzteile zu (Feuerlöscher, Hydranten, Sprinkler, Melder, Alarm, Notbeleuchtung und Schilder). Danach können Sie sie unter Disziplinen konfigurieren umbenennen, einfärben oder löschen. Die Löschleitungen bleiben in der Sanitärtechnik.",
+    "fr": "Crée la discipline \"Protection incendie\" dans le projet et lui attribue les pièces d'incendie (extincteurs, bouches d'incendie, sprinklers, détecteurs, alarme, éclairage de secours et panneaux). Vous pouvez ensuite la renommer, changer sa couleur ou la supprimer dans Configurer les disciplines. Les canalisations d'incendie restent dans la plomberie.",
+    "it": "Crea la disciplina \"Antincendio\" nel progetto e vi assegna i pezzi antincendio (estintori, idranti, sprinkler, rivelatori, allarme, emergenza e cartelli). Poi puoi rinominarla, cambiarne il colore o eliminarla in Configura discipline. Le tubazioni antincendio restano nell'idrosanitario.",
+    "pl": "Tworzy w projekcie dyscyplinę \"Ochrona przeciwpożarowa\" i przypisuje do niej elementy ppoż. (gaśnice, hydranty, tryskacze, czujki, alarm, oświetlenie awaryjne i znaki). Potem możesz ją zmienić, zmienić kolor lub usunąć w Konfiguruj dyscypliny. Rury ppoż. zostają w instalacjach sanitarnych."
+  },
+  {
+    "pt": "O projeto já tem a disciplina Preventivo configurada.",
+    "es": "El proyecto ya tiene la disciplina de protección contra incendios configurada.",
+    "de": "Das Projekt hat die Disziplin Brandschutz bereits eingerichtet.",
+    "fr": "Le projet a déjà la discipline Protection incendie configurée.",
+    "it": "Il progetto ha già la disciplina Antincendio configurata.",
+    "pl": "Projekt ma już skonfigurowaną dyscyplinę Ochrona przeciwpożarowa."
   }
 ]

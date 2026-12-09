@@ -35,7 +35,7 @@ export type ActionId =
   | 'lightFixture'
   | 'pontoTomada' | 'pontoTomadaDupla' | 'pontoTomadaEspecifica' | 'pontoInterruptor' | 'pontoInterruptorParalelo' | 'pontoTv' | 'pontoDados' | 'pontoTelefone' | 'pontoSensor' | 'pontoQuadro' | 'conferirEletrica'
   // 0.2.9, frente D (fichas M61, M94 a M98): plantas por disciplina e painel Incêndio.
-  | 'plantaHidro' | 'plantaEletrico' | 'plantaHvac' | 'incendioPreparar'
+  | 'plantaHidro' | 'plantaEletrico' | 'plantaHvac' | 'incendioPreparar' | 'incendioAdicionarDisciplina'
   // 0.2.9, M94: extintores e placas (painel Incêndio)
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
@@ -66,7 +66,9 @@ export type RibbonItem =
   /** Botão dividido: clicar no ícone roda `main`; o rótulo com ▾ abre `menu`. */
   | { kind: 'split'; main: RibbonItem; menu: RibbonItem[]; size: Size; label?: Txt }
   /** Pilha de até 3 botões pequenos, da altura de um botão grande. */
-  | { kind: 'stack'; items: RibbonItem[] };
+  | { kind: 'stack'; items: RibbonItem[] }
+  /** Plantas por disciplina (0.2.9): menu GERADO das disciplinas do projeto (embutidas e criadas no gerenciador); cada entrada cria ou reabre a planta. */
+  | { kind: 'plantasDisciplina'; size: Size; icon: string };
 
 export interface RibbonPanel {
   id: string;
@@ -88,6 +90,7 @@ export const act = (action: ActionId, size: Size = 'large', label?: Txt): Ribbon
 export const soon = (label: Txt, icon?: string, size: Size = 'large'): RibbonItem => ({ kind: 'soon', label, size, ...(icon ? { icon } : {}) });
 export const soonS = (label: Txt, icon?: string): RibbonItem => soon(label, icon, 'small');
 export const split = (main: RibbonItem, menu: RibbonItem[], label?: Txt): RibbonItem => ({ kind: 'split', main, menu, size: main.kind === 'stack' ? 'large' : main.size, ...(label ? { label } : {}) });
+export const plantasDisciplina = (size: Size = 'large'): RibbonItem => ({ kind: 'plantasDisciplina', size, icon: 'plan' });
 export const stack = (...items: RibbonItem[]): RibbonItem => ({ kind: 'stack', items });
 export const option = (label: Txt, icon: string, test: (o: ToolOptions) => boolean, patch: Partial<ToolOptions>, restart?: ToolId): RibbonItem => ({ kind: 'option', label, icon, size: 'small', test, patch, ...(restart ? { restart } : {}) });
 export const panel = (id: string, title: Txt, ...items: RibbonItem[]): RibbonPanel => ({ id, title, items });

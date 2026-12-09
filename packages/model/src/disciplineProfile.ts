@@ -1,4 +1,4 @@
-import { disciplineOfElement, presetTone, type Discipline, type ElementDiscipline } from './discipline.ts';
+import { disciplineOfElement, presetTone, type Discipline, type ElementDiscipline, type FonteDaDisciplina } from './discipline.ts';
 import { GRAPHICS_CATEGORIES, type GraphicsCategory } from './graphics.ts';
 import {
   DEFAULT_DISCIPLINE,
@@ -154,7 +154,7 @@ export function tomDaCategoria(
  * disciplina dona do elemento (terreno e lote agora são de Arquitetura; `geral` só edita em `geral`). Nunca lança.
  */
 export function podeEditar(
-  p: Pick<Project, 'componentFamilies'>,
+  p: FonteDaDisciplina,
   el: Element,
   trabalho: Discipline | 'todas',
   liberar: boolean,

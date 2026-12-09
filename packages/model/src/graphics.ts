@@ -1,4 +1,4 @@
-import { disciplineOfElement } from './discipline.ts';
+import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
@@ -346,7 +346,7 @@ type PlanSource = Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews'>>;
  * compartilhar a categoria da parede/laje/piso/escada, para que ocultar um não oculte o outro. Componentes ganham uma
  * categoria POR DISCIPLINA da família (adendo 1): arquitetura e estrutura = `component`, hidrossanitário =
  * `plumbingFixture`, elétrico = `electricalFixture`, HVAC = `mechanicalEquipment`. Sem o projeto, a disciplina usa só a
- * biblioteca base (família do projeto não é encontrada), como em `disciplineOfElement`.
+ * biblioteca base (família do projeto não é encontrada), como em `disciplinaBaseDoElemento`. A categoria é do TIPO de objeto e não muda com o remapeamento de disciplina por configuração (disciplina e categoria são eixos ortogonais).
  *
  * Importado do IFC (`generic`, e `cad` com `sourceClass`) segue a disciplina da classe de origem (adendo 3, fase 7):
  * hidrossanitário = `plumbingFixture`, elétrico = `electricalFixture`, HVAC = `mechanicalEquipment`; o resto = `generic`.
@@ -354,10 +354,10 @@ type PlanSource = Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews'>>;
  */
 export function categoriaDoElemento(
   e: { kind: string; familyId?: Id; sourceClass?: string; predefinedType?: string; objectType?: string },
-  p?: Pick<Project, 'componentFamilies'>,
+  p?: Pick<Project, 'componentFamilies'> & Partial<Pick<Project, 'disciplines'>>,
 ): GraphicsCategory | null {
   const categoriaDoImportado = (): GraphicsCategory => {
-    const disciplina = disciplineOfElement(e as unknown as Element, p ?? {});
+    const disciplina = disciplinaBaseDoElemento(e as unknown as Element, p ?? {});
     switch (disciplina) {
       case 'hidrossanitario': return 'plumbingFixture';
       case 'eletrico': return 'electricalFixture';
@@ -389,7 +389,7 @@ export function categoriaDoElemento(
     case 'generic': return categoriaDoImportado();
     case 'furniture': return 'component';
     case 'component': {
-      const disciplina = disciplineOfElement(e as unknown as Element, p ?? {});
+      const disciplina = disciplinaBaseDoElemento(e as unknown as Element, p ?? {});
       switch (disciplina) {
         case 'hidrossanitario': return 'plumbingFixture';
         case 'eletrico': return 'electricalFixture';

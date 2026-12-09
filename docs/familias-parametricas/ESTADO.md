@@ -507,7 +507,7 @@ Testes existentes alterados na junção (cada um por causa de uma decisão das f
 - `bandejaTool.test.ts`: cada trecho é um passo de desfazer (igual ao Tubo); o primeiro Ctrl+Z tira a curva e o segundo trecho.
 - `iconesMep.test.ts`, `lightFixture.test.ts`, `aparelhoSanitario.test.ts`: Aparelho sanitário e Bandeja deixaram de ser "em breve"; os aparelhos moram também na biblioteca de exemplo (`familiaDaBiblioteca`).
 - `janelasTodas.test.tsx`: entrou o diálogo `guia`. `filtroSistemasAcoes.test.ts`, `pontoEletrico.test.ts`, `aparelhoSanitario.test.ts`: só tipos.
-- `paletaFamiliasNovas.test.ts`: contagens da paleta após as famílias MEP novas: equipamento 32 (aplicado) e louças 16 (PENDENTE: a edição de louças 10 para 16 foi negada pelo classificador; falta o dono liberar).
+- `paletaFamiliasNovas.test.ts`: contagens da paleta após as famílias MEP novas: equipamento 32 (aplicado) e louças 16 (aplicado com liberação do dono em 08/12: louças novas das fichas M40 e M41).
 
 Código: `notaDe` do crítico passou a ser exportada como `notaCriticaDe` (colidia com a `notaDe` da M70); `notaPreventivo` lê pela `notaDe`; `OpcoesInsercaoBloco` reúne `aoConfirmar`, `tipoId` e `values`; `useProjectVersion` tem `getServerSnapshot`; o painel do Tubo usa `Lista` do kit; o painel do guia saiu do `style` inline.
 

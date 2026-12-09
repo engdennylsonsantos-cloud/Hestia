@@ -16,9 +16,9 @@ describe('paleta com as famílias novas', () => {
     }
   });
 
-  it('contagem por categoria: equipamento 32, louças 10, genéricos 5', () => {
+  it('contagem por categoria: equipamento 32, louças 16, genéricos 5', () => {
     expect(filtrarItensDaPaleta(itens, 'equipamento', '')).toHaveLength(32);
-    expect(filtrarItensDaPaleta(itens, 'loucas', '')).toHaveLength(10);
+    expect(filtrarItensDaPaleta(itens, 'loucas', '')).toHaveLength(16);
     expect(filtrarItensDaPaleta(itens, 'generico', '')).toHaveLength(5);
   });
 

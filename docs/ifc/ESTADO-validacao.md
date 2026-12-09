@@ -1,0 +1,42 @@
+# Estado — exportação IFC até 0 erros (retomada)
+
+Objetivo: o IFC do Hestia passar **sem erro e sem aviso** nas regras normativas da buildingSMART, e as paredes
+anexadas ao telhado saírem aparadas (oitão). Branch de trabalho: `claude/intelligent-feynman-7x0hnm`.
+
+## Como medir (local, sem login)
+
+```bash
+scripts/ifc-quality/bsi-setup.sh          # 1x: clona ifc-gherkin-rules + instala ifcopenshell/behave (BSI_GHERKIN_DIR)
+npm run ifc:bsi                            # exporta os 6 modelos e roda as regras da buildingSMART em cada um
+python3 scripts/ifc-quality/bsi-rules.py arquivo.ifc --verbose
+```
+
+É o mesmo motor das camadas *Normative IFC Rules* e *Industry Practices* do `validate.buildingsmart.org`
+(modo TESTING, sem banco). Falta só o envio manual final para conferir a versão das regras do serviço.
+
+## Linha de base (2026-12-09, `house2.ifc`): 68 erros, 12 avisos
+
+| Regra | Problema | Correção planejada |
+|---|---|---|
+| PSE001 | `Pset_Hestia_*` não é conjunto padrão | renomear para `Hestia_*`; importador aceita os dois |
+| IFC102 | `IfcWall.PredefinedType = STANDARD` obsoleto | `NOTDEFINED` (importador aceita os dois) |
+| BLT001/BLT002/OJT001 | porta/janela com tipo repetem `OperationType`/`PartitioningType`/`PredefinedType` | ocorrência com `$` quando há tipo |
+| QTY001 | `Qto_*` sem `MethodOfMeasurement = 'BaseQuantities'` | preencher |
+| GEM111 | polilinha com primeiro e último ponto distintos por referência | reutilizar a mesma `IfcCartesianPoint` |
+| IFC106 | recurso (ponto/estilo) sem referência de entidade raiz | achar quem fica órfão |
+| GEM052 | contexto geométrico sem subcontexto | subcontexto `Body` |
+| GRF003 | `IfcBuilding` sem `IfcProjectedCRS` | decidir (aviso) |
+
+Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao exportador (`apps/web/src/editor/ifcExport.ts`
+`wallsOfLevel`); corrigir com semiespaços (`IfcBooleanClippingResult` + `IfcPolygonalBoundedHalfSpace`).
+
+## Progresso
+
+- [x] Validador local montado (`bsi-setup.sh`, `bsi-rules.py`, `npm run ifc:bsi`)
+- [ ] Corrigir as regras acima, uma por commit
+- [ ] Topo de parede anexada ao telhado por semiespaços + teste de oitão + interferência parede × telhado
+- [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
+- [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)
+- [ ] Upload manual no serviço oficial (usuário)
+
+Licenças: CreaBIM/ConstructCraft/Arch3D são GPL-3.0 (o Hestia é MIT): só técnicas do padrão IFC, nada de código copiado.

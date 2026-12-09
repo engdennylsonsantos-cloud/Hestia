@@ -7,6 +7,9 @@
  * Esta tabela é só dado: nenhuma regra aqui conhece uma disciplina; quem decide é a configuração do projeto.
  */
 
+import { familiaDaBiblioteca } from './familia/biblioteca/index.ts';
+import { DEFAULT_DISCIPLINE, isBuiltinDiscipline } from './planView.ts';
+
 /** Chave de uma categoria de peça em `Project.categoryDiscipline` (sempre com o prefixo `peca:`). */
 export type ChaveDePeca = `peca:${string}`;
 
@@ -47,3 +50,16 @@ const POR_FAMILIA: ReadonlyMap<string, ChaveDePeca> = new Map(CATEGORIAS_DE_PECA
 
 /** Chave da categoria de peça da família, ou `undefined` quando a família não está em nenhuma. */
 export const chaveDePecaDaFamilia = (familyId: string): ChaveDePeca | undefined => POR_FAMILIA.get(familyId);
+
+/**
+ * Disciplina PADRÃO de uma categoria de peça (sem remapeamento): a disciplina base da primeira família dela na biblioteca,
+ * ou Arquitetura. É o que o configurador mostra como "padrão" e para onde a categoria volta ao tirar o remapeamento.
+ */
+export function disciplinaPadraoDaPeca(chave: ChaveDePeca): string {
+  const categoria = CATEGORIAS_DE_PECA.find((c) => chaveDePeca(c.id) === chave);
+  for (const id of categoria?.familias ?? []) {
+    const d = familiaDaBiblioteca(id)?.disciplina;
+    if (isBuiltinDiscipline(d)) return d;
+  }
+  return DEFAULT_DISCIPLINE;
+}

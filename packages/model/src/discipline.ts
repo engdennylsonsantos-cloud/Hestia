@@ -144,13 +144,13 @@ function disciplinaDeclarada(p: Partial<Pick<Project, 'disciplines'>>, d: unknow
 }
 
 /**
- * Disciplina de um elemento SEM o remapeamento por configuração: a da tabela por kind, a da classe IFC importada ou a da
- * família do componente (adendo 1 do ADR 0060). Para `component`, a disciplina vem de `Familia.disciplina`, procurada primeiro
- * nas famílias do projeto e, se não houver, na biblioteca base. Família ausente (órfã), sem o campo ou valor malformado =
- * Arquitetura, que é o comportamento dos arquivos antigos; uma disciplina do projeto na família vale quando está declarada em
- * `Project.disciplines`. Nunca lança.
+ * Disciplina BASE de um elemento: a da tabela por kind, a da classe IFC importada ou a da família do componente (adendo 1 do ADR 0060),
+ * sempre uma das cinco EMBUTIDAS. Para `component`, a disciplina vem de `Familia.disciplina`, procurada primeiro nas famílias do projeto
+ * e, se não houver, na biblioteca base. Família sem o campo ou com disciplina que não é embutida (uma disciplina do projeto, que esta
+ * função não conhece) recua para a da mesma família na biblioteca, e sem ela para Arquitetura (o comportamento dos arquivos antigos).
+ * É a base da categoria gráfica (linhas, DXF, ocultar categoria): nunca muda com a configuração do projeto. Nunca lança.
  */
-export function disciplinaBaseDoElemento(el: Element, p: Pick<Project, 'componentFamilies'> & Partial<Pick<Project, 'disciplines'>>): ElementDiscipline {
+export function disciplinaBaseDoElemento(el: Element, p: Pick<Project, 'componentFamilies'>): ElementDiscipline {
   if (el.kind === 'generic' || el.kind === 'cad') {
     const importado = el as { sourceClass?: unknown; predefinedType?: unknown; objectType?: unknown };
     if (typeof importado.sourceClass === 'string' && importado.sourceClass.trim() !== '') {
@@ -162,20 +162,27 @@ export function disciplinaBaseDoElemento(el: Element, p: Pick<Project, 'componen
     }
   }
   if (el.kind !== 'component') return DISCIPLINE_OF_KIND[el.kind];
-  const familia = familiaDoComponente(p, el) ?? familiaDaBiblioteca(el.familyId);
-  const disciplina = familia?.disciplina;
-  return disciplinaDeclarada(p, disciplina) ? disciplina : DEFAULT_DISCIPLINE;
+  const doProjeto = familiaDoComponente(p, el)?.disciplina;
+  if (isDiscipline(doProjeto)) return doProjeto;
+  const dabiblioteca = familiaDaBiblioteca(el.familyId)?.disciplina;
+  return isDiscipline(dabiblioteca) ? dabiblioteca : DEFAULT_DISCIPLINE;
 }
 
 /**
- * Disciplina de um elemento: a base (`disciplinaBaseDoElemento`) e, para componente de uma família que está numa categoria de
- * peça (`categoriasDePeca.ts`), o remapeamento do projeto (`Project.categoryDiscipline['peca:<categoria>']`) quando aponta para
- * uma disciplina que existe. É assim que uma disciplina CRIADA no projeto (ex.: Preventivo de incêndio) recebe peças sem tocar
- * nas famílias. Sem remapeamento (todo projeto antigo) = a base. Nunca lança.
+ * Disciplina de um elemento, por configuração do projeto, na ordem do mais específico ao mais geral:
+ * 1. a disciplina do PROJETO que a própria família escolheu (`Familia.disciplina` com id declarado em `Project.disciplines`);
+ * 2. o remapeamento da categoria de peça da família (`Project.categoryDiscipline['peca:<categoria>']`, `categoriasDePeca.ts`) quando
+ *    aponta para uma disciplina que existe;
+ * 3. a disciplina base (`disciplinaBaseDoElemento`).
+ * Disciplina da família que o projeto não declara (ex.: família importada de outro projeto) é ignorada e cai na base. Sem configuração
+ * (todo projeto antigo) = a base. Nunca lança.
  */
 export function disciplineOfElement(el: Element, p: FonteDaDisciplina): ElementDiscipline {
   const base = disciplinaBaseDoElemento(el, p);
-  if (el.kind !== 'component' || p.categoryDiscipline === undefined) return base;
+  if (el.kind !== 'component') return base;
+  const propria = familiaDoComponente(p, el)?.disciplina;
+  if (!isDiscipline(propria) && disciplinaDeclarada(p, propria)) return propria;
+  if (p.categoryDiscipline === undefined) return base;
   const chave = chaveDePecaDaFamilia(el.familyId);
   if (chave === undefined) return base;
   const remapeada: unknown = (p.categoryDiscipline as Record<string, unknown>)[chave];

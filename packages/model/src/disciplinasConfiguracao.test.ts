@@ -8,6 +8,8 @@ import { planViewsOf } from './planView.ts';
 import { planejarPlantaPreventivo, planejarPlantaDaDisciplina } from './plantaDisciplina.ts';
 import { PRESET_PREVENTIVO, acharPlantaIncendio, aplicarPresetPreventivo, comandosDoPresetPreventivo } from './preventivoPreset.ts';
 import { chaveDePeca, chaveDePecaDaFamilia, CATEGORIAS_DE_PECA } from './categoriasDePeca.ts';
+import { categoriaDoElemento } from './graphics.ts';
+import { familiaDaBiblioteca } from './familia/biblioteca/index.ts';
 import type { Component, Element } from './types.ts';
 
 /* Disciplinas por configuração (0.2.9): o preventivo é uma disciplina comum do projeto, e as peças de incêndio vão para ela por dado. */
@@ -110,5 +112,40 @@ describe('planta do preventivo', () => {
     for (const plan of plano.novas) s.exec({ type: 'addPlanView', plan });
     s.exec({ type: 'updateProjectDiscipline', id: 'preventivo', name: 'Incêndio 2' });
     expect(planejarPlantaPreventivo(s.project, nivel.id, 'pt')!).toMatchObject({ criada: false, plantaId: 'pv_prev' });
+  });
+});
+
+describe('família que aponta para disciplina do projeto', () => {
+  const comFamilia = (disciplina: string | undefined, declarar: boolean): ProjectStore => {
+    const s = new ProjectStore(createEmptyProject('t'));
+    if (declarar) s.exec({ type: 'addProjectDiscipline', discipline: { id: 'gas', name: 'Gás' } });
+    s.exec({ type: 'upsertFamily', family: { ...familiaDaBiblioteca('fam_gas_registro')!, ...(disciplina === undefined ? {} : { disciplina }) } });
+    return s;
+  };
+
+  it('com a disciplina declarada no projeto, a peça é da disciplina do projeto; a categoria gráfica segue a disciplina base', () => {
+    const s = comFamilia('gas', true);
+    const peca = comp('g1', 'fam_gas_registro') as Element;
+    expect(disciplineOfElement(peca, s.project)).toBe('gas');
+    expect(categoriaDoElemento(peca as never, s.project)).toBe('plumbingFixture');
+  });
+
+  it('disciplina que o projeto não declara (família de outro projeto) recua para a base, sem erro', () => {
+    const s = comFamilia('gas', false);
+    expect(disciplineOfElement(comp('g1', 'fam_gas_registro') as Element, s.project)).toBe('hidrossanitario');
+    expect(categoriaDoElemento(comp('g1', 'fam_gas_registro') as never, s.project)).toBe('plumbingFixture');
+  });
+
+  it('a escolha da família vale mais que o remapeamento da categoria de peça', () => {
+    const s = comFamilia('gas', true);
+    s.exec({ type: 'addProjectDiscipline', discipline: { id: 'outra', name: 'Outra' } });
+    s.exec({ type: 'setCategoryDiscipline', category: 'peca:gas', discipline: 'outra' });
+    expect(disciplineOfElement(comp('g1', 'fam_gas_registro') as Element, s.project)).toBe('gas');
+  });
+
+  it('apagar a disciplina tira a família dela (volta à padrão) e a peça deixa de ser da disciplina apagada', () => {
+    const s = comFamilia('gas', true);
+    s.exec({ type: 'removeProjectDiscipline', id: 'gas' });
+    expect(disciplineOfElement(comp('g1', 'fam_gas_registro') as Element, s.project)).not.toBe('gas');
   });
 });

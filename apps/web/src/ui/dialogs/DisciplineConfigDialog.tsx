@@ -20,15 +20,19 @@ import {
   definirOrigemDaCategoria,
   excluirDisciplina,
   linhasDaMatriz,
+  linhasDeOrigem,
   linhasSimples,
   renomearDisciplina,
+  restaurarOrigens,
   restaurarPerfil,
+  totalDeRemapeamentos,
   type DisciplineEdit,
   type LinhaDaMatriz,
+  type LinhaDeOrigem,
 } from '../../editor/disciplineConfig.ts';
 import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { useUi } from '../../editor/state.ts';
-import { useT, type Lang } from '../../editor/i18n.ts';
+import { useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import { categoryLabel } from '../graphicsLabels.ts';
 import { Abas, Aviso, Botao, CampoNumero, Dica, Lista, Rodape, vars } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
@@ -81,7 +85,7 @@ export function DisciplineConfigDialog(): ReactElement {
   const selecionada = disciplinas.find((d) => d.id === selecionadaId) ?? disciplinas[0]!;
   const builtin = isBuiltinDiscipline(selecionada.id);
   const [erro, setErro] = useState<string | null>(null);
-  const [aba, setAba] = useState<'simples' | 'avancado'>('simples');
+  const [aba, setAba] = useState<'simples' | 'avancado' | 'origens'>('simples');
   const [opacidadeManual, setOpacidadeManual] = useState<number | null>(null);
   const [modo, setModo] = useState<'novo' | 'editar' | null>(null);
   const [nome, setNome] = useState('');
@@ -98,6 +102,36 @@ export function DisciplineConfigDialog(): ReactElement {
     ? 50
     : Math.round((referencias.reduce((acc, l) => acc + (l.apresentacao.opacidade ?? 1), 0) / referencias.length) * 100);
   const opacidade = opacidadeManual ?? opacidadeAtual;
+
+  const origens = aba === 'origens' ? linhasDeOrigem(p) : null;
+  const rotuloDaOrigem = (linha: LinhaDeOrigem): string =>
+    linha.tipo === 'peca' ? t(`dsc_peca_${linha.id}` as keyof Dict) : categoryLabel(linha.id as Parameters<typeof categoryLabel>[0], lang);
+  const listaDeOrigem = (linha: LinhaDeOrigem): ReactElement => (
+    <Lista
+      ariaLabel={`${t('dsc_origin')}: ${rotuloDaOrigem(linha)}`}
+      value={linha.remapeada ? linha.atual : ''}
+      onChange={(v) => run(() => definirOrigemDaCategoria(editor.store, linha.chave, v === '' ? undefined : v))}
+      opcoes={[
+        { valor: '', rotulo: t('dsc_origins_default_is', { disciplina: linha.padrao === 'geral' ? t('cvn_catgrp_general') : rotuloDaDisciplina(p, lang, linha.padrao) }) },
+        ...disciplinas.map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(p, lang, d.id) })),
+      ]}
+    />
+  );
+  const tabelaDeOrigens = (titulo: string, linhas: LinhaDeOrigem[]): ReactElement => (
+    <table className="layers" aria-label={titulo} data-origins={linhas[0]?.tipo}>
+      <thead>
+        <tr><th>{titulo}</th><th>{t('dsc_origin')}</th></tr>
+      </thead>
+      <tbody>
+        {linhas.map((linha) => (
+          <tr key={linha.chave} data-category={linha.chave} data-remapped={linha.remapeada ? 'true' : 'false'}>
+            <td>{rotuloDaOrigem(linha)}</td>
+            <td>{listaDeOrigem(linha)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 
   const run = (acao: () => DisciplineEdit): void => {
     const r = acao();
@@ -212,11 +246,24 @@ export function DisciplineConfigDialog(): ReactElement {
             abas={[
               { id: 'simples', rotulo: t('dsc_tab_simple') },
               { id: 'avancado', rotulo: t('dsc_tab_advanced') },
+              { id: 'origens', rotulo: t('dsc_tab_origins') },
             ]}
             ativa={aba}
-            onChange={(id) => { setErro(null); setAba(id as 'simples' | 'avancado'); }}
+            onChange={(id) => { setErro(null); setAba(id as 'simples' | 'avancado' | 'origens'); }}
           >
-          {aba === 'simples' ? (
+          {aba === 'origens' ? (
+            <>
+              <Dica>{t('dsc_origins_help')}</Dica>
+              <div className="dlg-row dlg-mb-sm">
+                <span className="dlg-grow" />
+                <Botao variante="small" disabled={totalDeRemapeamentos(p) === 0} onClick={() => run(() => restaurarOrigens(editor.store))}>
+                  {t('dsc_origins_restore')}
+                </Botao>
+              </div>
+              {origens && tabelaDeOrigens(t('dsc_origins_pieces'), origens.pecas)}
+              {origens && tabelaDeOrigens(t('dsc_origins_graphic'), origens.graficas)}
+            </>
+          ) : aba === 'simples' ? (
             <>
               <table className="layers" aria-label={t('dsc_simple_table')}>
                 <thead>

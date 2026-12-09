@@ -227,8 +227,9 @@ export interface Familia {
   nome: string;
   categoria: CategoriaFamilia;
   /**
-   * Disciplina dos componentes desta família (decisão 0060, adendo 1): as cinco das plantas. Ausente = `arquitetura`,
-   * então família e arquivo antigos não mudam; só os componentes a consultam (`disciplineOfElement`).
+   * Disciplina dos componentes desta família (decisão 0060, adendo 1): uma das cinco das plantas ou o id de uma disciplina do
+   * projeto (0.2.9, disciplinas por configuração). Ausente = `arquitetura`, então família e arquivo antigos não mudam; só os
+   * componentes a consultam (`disciplineOfElement`). Id que o projeto não declara recua para a disciplina base.
    */
   disciplina?: Discipline;
   descricao?: string;

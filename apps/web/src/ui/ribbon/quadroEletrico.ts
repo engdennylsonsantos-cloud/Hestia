@@ -1,6 +1,7 @@
 import { comandosDoQuadro, localizarParedeNoPonto, planejarQuadroNaParede } from '@hestia/engine';
 import { familiaDaBiblioteca, ID_QUADRO_ELETRICO, type Id, type ProjectStore } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { t as traduzir, useI18n } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type ContextoConfirmacaoBloco } from '../viewport/inserirBloco.ts';
 
@@ -12,9 +13,10 @@ import { iniciarInsercaoBloco, type ContextoConfirmacaoBloco } from '../viewport
 
 /** Grava o quadro na parede sob o cursor. Devolve o id ou `null` (com o motivo na barra de estado). */
 export function gravarQuadroEletrico(ctx: ContextoConfirmacaoBloco, posicoes?: number): Id | null {
+  const lang = useI18n.getState().lang;
   const achada = localizarParedeNoPonto(ctx.store.project, ctx.levelId, ctx.pontoNaParede ?? ctx.ponto);
   if (!achada) {
-    useUi.setState({ status: 'Leve o cursor até uma parede reta para colocar o quadro.' });
+    useUi.setState({ status: traduzir(lang, 'm54_status_sem_parede') });
     return null;
   }
   const plano = planejarQuadroNaParede(ctx.store.project, {
@@ -25,23 +27,24 @@ export function gravarQuadroEletrico(ctx: ContextoConfirmacaoBloco, posicoes?: n
     ...(posicoes !== undefined ? { posicoes } : {}),
   });
   if (!plano.ok || plano.quadroId === undefined) {
-    useUi.setState({ status: plano.motivo ?? 'Não foi possível colocar o quadro aqui.' });
+    useUi.setState({ status: plano.motivo ?? traduzir(lang, 'm54_status_nao_colocou') });
     return null;
   }
-  ctx.store.transaction('Quadro de distribuição', () => {
+  ctx.store.transaction(traduzir(lang, 'm54_transacao'), () => {
     for (const c of comandosDoQuadro(plano)) ctx.store.exec(c);
   });
-  useUi.setState((s) => ({ selection: [plano.quadroId!], selectedLevel: null, status: `${plano.nome} colocado.`, previewTick: s.previewTick + 1 }));
+  useUi.setState((s) => ({ selection: [plano.quadroId!], selectedLevel: null, status: traduzir(lang, 'm54_colocado', { nome: plano.nome ?? '' }), previewTick: s.previewTick + 1 }));
   return plano.quadroId;
 }
 
 /** Entra na colocação ao vivo do quadro. `false` quando a família não existe. */
 export function iniciarQuadroEletrico(store: ProjectStore = editor.store): boolean {
+  const lang = useI18n.getState().lang;
   if (!store.project.componentFamilies?.[ID_QUADRO_ELETRICO] && !familiaDaBiblioteca(ID_QUADRO_ELETRICO)) {
-    useUi.setState({ status: 'A família do quadro não está na biblioteca.' });
+    useUi.setState({ status: traduzir(lang, 'm54_familia_ausente') });
     return false;
   }
   const ok = iniciarInsercaoBloco(ID_QUADRO_ELETRICO, 'clique', store, { aoConfirmar: (ctx) => gravarQuadroEletrico(ctx) });
-  if (ok) useUi.setState({ status: 'Quadro: clique na parede · R gira · Esc cancela' });
+  if (ok) useUi.setState({ status: traduzir(lang, 'm54_status_insercao') });
   return ok;
 }

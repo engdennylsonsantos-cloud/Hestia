@@ -1,6 +1,7 @@
 import type { Id, ProjectStore } from '@hestia/model';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
+import { useI18n } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { pintarPonto, textoDaPintura, tentarAcao } from './circuitosAcoes.ts';
 
@@ -27,7 +28,7 @@ let cancelar: (() => void) | null = null;
 export function pintarSelecionados(store: ProjectStore, circuitoId: Id, ids: readonly Id[]): string | null {
   if (ids.length === 0) return null;
   return tentarAcao(() => {
-    store.transaction('Pintar circuito', () => {
+    store.transaction('m52_transacao_pintar', () => {
       for (const id of ids) pintarPonto(store, circuitoId, id);
     });
   });
@@ -46,7 +47,7 @@ export function iniciarPintura(circuitoId: Id, store: ProjectStore = editor.stor
     if (novos.length === 0) return;
     const erro = pintarSelecionados(store, circuitoId, novos);
     anterior = [];
-    useUi.setState({ selection: [], status: erro ?? textoDaPintura(store.project, circuitoId) });
+    useUi.setState({ selection: [], status: erro ?? textoDaPintura(store.project, circuitoId, useI18n.getState().lang) });
   });
   const aoTeclar = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') pararPintura();
@@ -58,7 +59,7 @@ export function iniciarPintura(circuitoId: Id, store: ProjectStore = editor.stor
     if (typeof window !== 'undefined') window.removeEventListener('keydown', aoTeclar, true);
     if (typeof document !== 'undefined') document.body.classList.remove(CLASSE_PINTANDO);
   };
-  useUi.setState({ status: textoDaPintura(store.project, circuitoId) });
+  useUi.setState({ status: textoDaPintura(store.project, circuitoId, useI18n.getState().lang) });
 }
 
 /** Desliga a pintura (o circuito escolhido continua ativo). */

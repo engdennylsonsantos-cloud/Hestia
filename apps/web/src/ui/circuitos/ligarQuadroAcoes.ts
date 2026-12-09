@@ -2,6 +2,7 @@ import { planejarLigacaoDeTodos, planejarLigacaoDoCircuito, resumoDaLigacao, typ
 import { gravarLigacoes } from '@hestia/tools';
 import type { Id, ProjectStore } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { t as traduzir, useI18n, type Lang } from '../../editor/i18n.ts';
 import { goToIssue } from '../../editor/goToIssue.ts';
 import { useUi } from '../../editor/state.ts';
 
@@ -22,13 +23,15 @@ export interface ResultadoLigarQuadro {
   linhas: LinhaResumoLigacao[];
 }
 
-function linhas(store: ProjectStore, planos: readonly PlanoLigacao[], recusados: ReadonlySet<Id>): LinhaResumoLigacao[] {
+function linhas(store: ProjectStore, planos: readonly PlanoLigacao[], recusados: ReadonlySet<Id>, lang: Lang): LinhaResumoLigacao[] {
   const p = store.project;
   return planos.map((plano) => {
     const semCaminho = plano.semLigacao[0]?.componenteId;
     const recusada = recusados.has(plano.circuitoId);
     const base = resumoDaLigacao(p, plano);
-    const texto = recusada ? `${p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId}: sem caminho (o traçado foi recusado)` : base.replace('a ligar', 'ligado');
+    const texto = recusada
+      ? traduzir(lang, 'm54_sem_caminho_recusado', { nome: p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId })
+      : base.replace('a ligar', 'ligado');
     const primeiro = semCaminho ?? p.circuitosEletricos?.[plano.circuitoId]?.pontos[0]?.componenteId;
     return { circuitoId: plano.circuitoId, texto, ...(primeiro !== undefined ? { irPara: primeiro } : {}) };
   });
@@ -36,7 +39,7 @@ function linhas(store: ProjectStore, planos: readonly PlanoLigacao[], recusados:
 
 function gravar(store: ProjectStore, planos: PlanoLigacao[]): ResultadoLigarQuadro {
   const r = gravarLigacoes(store, useUi.getState().levelId, planos);
-  return { gravados: r.gravados, linhas: linhas(store, planos, new Set(r.recusados.map((x) => x.circuitoId))) };
+  return { gravados: r.gravados, linhas: linhas(store, planos, new Set(r.recusados.map((x) => x.circuitoId)), useI18n.getState().lang) };
 }
 
 /** Liga TODOS os circuitos ao quadro numa transação (Ctrl+Z desfaz o conjunto). */

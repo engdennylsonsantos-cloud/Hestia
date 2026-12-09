@@ -2,6 +2,7 @@ import { comprimentoDoCircuito } from '@hestia/engine';
 import { consultarCircuitos, ehPontoEletrico } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
+import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { CircuitosView, type AcoesCircuitos } from './CircuitosView.tsx';
 import * as acao from './circuitosAcoes.ts';
@@ -9,6 +10,7 @@ import * as acao from './circuitosAcoes.ts';
 /** Painel Circuitos (ficha C4): liga a vista aos comandos do projeto. Seleção do desenho = componentes a atribuir. */
 export function CircuitosPainel(): ReactElement {
   const project = useProject();
+  const { lang } = useT();
   const selecao = useUi((s) => s.selection);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function CircuitosPainel(): ReactElement {
     onAtribuir: (id) =>
       rodar(() => {
         const r = acao.atribuirSelecionados(alvo, id, selecao, (cid) => acao.potenciaDePartida(alvo.project, cid, alvo.project.circuitosEletricos?.[id]?.tipo ?? 'iluminacao'));
-        setAviso(acao.mensagemDeAtribuicao(r));
+        setAviso(acao.mensagemDeAtribuicao(r, lang));
       }),
     onApagar: (id) => rodar(() => acao.apagarCircuitoPorId(alvo, id)),
     onPotencia: (circuitoId, componenteId, potenciaVA, fator) => rodar(() => acao.definirPotencia(alvo, circuitoId, { componenteId, potenciaVA, ...(fator !== undefined ? { fator } : {}) })),

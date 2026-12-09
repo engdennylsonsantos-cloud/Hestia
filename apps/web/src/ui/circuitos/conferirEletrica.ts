@@ -2,6 +2,7 @@ import {
   diagnosticarEletrica, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica,
 } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
+import { t as traduzir, type Lang } from '../../editor/i18n.ts';
 
 /*
  * Conferir elétrica (ficha M58): UMA lista com tudo que a parte elétrica pede de atenção, juntando `diagnosticarEletrica`, a rede
@@ -23,45 +24,47 @@ export interface ItemConferir {
 
 const ORDEM: Record<Gravidade, number> = { erro: 0, aviso: 1, info: 2 };
 
-const textos = (codigo: string, valor?: number, limite?: number): { gravidade: Gravidade; texto: string } | null => {
+const textos = (codigo: string, lang: Lang, valor?: number, limite?: number): { gravidade: Gravidade; texto: string } | null => {
+  const texto = (chave: Parameters<typeof traduzir>[1], args?: Record<string, string | number>): string => traduzir(lang, chave, args);
+  const numeros = { valor: valor ?? 0, limite: limite ?? 0 };
   switch (codigo) {
     case 'dispositivo_sem_caixa':
-      return { gravidade: 'aviso', texto: 'Dispositivo fora de caixa. Selecione-o e use Ponto elétrico para colocá-lo numa caixa.' };
+      return { gravidade: 'aviso', texto: texto('m58_dispositivo_sem_caixa') };
     case 'caixa_vazia':
-      return { gravidade: 'info', texto: 'Caixa sem nenhum dispositivo.' };
+      return { gravidade: 'info', texto: texto('m58_caixa_vazia') };
     case 'caixa_acima_do_limite':
-      return { gravidade: 'aviso', texto: `Caixa com ${valor} dispositivos (limite ${limite}). Use uma caixa maior ou divida os pontos.` };
+      return { gravidade: 'aviso', texto: texto('m58_caixa_acima_do_limite', numeros) };
     case 'eletroduto_acima_do_limite':
-      return { gravidade: 'aviso', texto: `Eletroduto com ${valor} circuitos (limite ${limite}). Separe o traçado ou ajuste o limite nas notas de projeto.` };
+      return { gravidade: 'aviso', texto: texto('m58_eletroduto_acima_do_limite', numeros) };
     case 'caixa_passagem_acima_do_limite':
-      return { gravidade: 'aviso', texto: `Caixa de passagem com ${valor} circuitos (limite ${limite}).` };
+      return { gravidade: 'aviso', texto: texto('m58_caixa_passagem_acima_do_limite', numeros) };
     case 'trecho_sem_caixa_longo':
-      return { gravidade: 'aviso', texto: `Trecho reto de ${valor} mm sem caixa de passagem (limite ${limite} mm). Insira uma caixa de passagem.` };
+      return { gravidade: 'aviso', texto: texto('m58_trecho_sem_caixa_longo', numeros) };
     case 'curvas_entre_caixas':
-      return { gravidade: 'aviso', texto: `${valor} curvas entre caixas (limite ${limite}). Insira uma caixa de passagem.` };
+      return { gravidade: 'aviso', texto: texto('m58_curvas_entre_caixas', numeros) };
     case 'caixa_sem_eletroduto':
-      return { gravidade: 'aviso', texto: 'Caixa sem eletroduto ligado.' };
+      return { gravidade: 'aviso', texto: texto('m58_caixa_sem_eletroduto') };
     case 'circuito_sem_quadro':
-      return { gravidade: 'aviso', texto: 'Circuito sem quadro. Escolha o quadro no painel Circuitos.' };
+      return { gravidade: 'aviso', texto: texto('m58_circuito_sem_quadro') };
     case 'ponto_sem_eletroduto':
-      return { gravidade: 'aviso', texto: 'Ponto sem caminho de eletroduto até o quadro. Ligue o circuito ao quadro.' };
+      return { gravidade: 'aviso', texto: texto('m58_ponto_sem_eletroduto') };
     case 'quadro_sem_posicao':
-      return { gravidade: 'erro', texto: `Quadro com ${valor} circuitos e só ${limite} posições. Aumente as posições do quadro.` };
+      return { gravidade: 'erro', texto: texto('m58_quadro_sem_posicao', numeros) };
     case 'ponto_potencia_zero':
-      return { gravidade: 'info', texto: 'Ponto com potência zero.' };
+      return { gravidade: 'info', texto: texto('m58_ponto_potencia_zero') };
     case 'luminaria_sem_comando':
-      return { gravidade: 'aviso', texto: 'Luminária sem interruptor. Use Comando de luz para ligá-la.' };
+      return { gravidade: 'aviso', texto: texto('m58_luminaria_sem_comando') };
     default:
       return null;
   }
 };
 
 /** Junta todas as fontes numa lista única, sem repetir `(codigo, elementId, circuitoId)`, ordenada por gravidade, tipo e elemento. */
-export function conferirEletrica(p: Project): ItemConferir[] {
+export function conferirEletrica(p: Project, lang: Lang = 'pt'): ItemConferir[] {
   const itens: ItemConferir[] = [];
   const vistos = new Set<string>();
   const adicionar = (codigo: string, elementId: Id | undefined, circuitoId: Id | undefined, valor?: number, limite?: number): void => {
-    const t = textos(codigo, valor, limite);
+    const t = textos(codigo, lang, valor, limite);
     if (!t) return;
     const chave = `${codigo}|${elementId ?? ''}|${circuitoId ?? ''}`;
     if (vistos.has(chave)) return;
@@ -95,9 +98,11 @@ export function conferirEletrica(p: Project): ItemConferir[] {
 export const contarAvisos = (itens: readonly ItemConferir[]): number => itens.filter((i) => i.gravidade !== 'info').length;
 
 /** "3 avisos", "1 aviso", "Sem avisos". */
-export function textoDoContador(itens: readonly ItemConferir[]): string {
+export function textoDoContador(itens: readonly ItemConferir[], lang: Lang = 'pt'): string {
   const n = contarAvisos(itens);
-  return n === 0 ? 'Sem avisos' : n === 1 ? '1 aviso' : `${n} avisos`;
+  return n === 0 ? traduzir(lang, 'm58_contador_sem') : n === 1 ? traduzir(lang, 'm58_contador_um') : traduzir(lang, 'm58_contador_n', { n });
 }
 
-export const ROTULO_GRAVIDADE: Record<Gravidade, string> = { erro: 'Erros', aviso: 'Avisos', info: 'Informações' };
+/** Rótulo da gravidade na lista ("Erros", "Avisos", "Informações"). */
+export const rotuloGravidade = (g: Gravidade, lang: Lang = 'pt'): string =>
+  traduzir(lang, g === 'erro' ? 'm58_gravidade_erro' : g === 'aviso' ? 'm58_gravidade_aviso' : 'm58_gravidade_info');

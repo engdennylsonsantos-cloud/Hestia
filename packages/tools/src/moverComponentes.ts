@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import type { PlanoMovimento } from '@hestia/engine';
+import { expandirMovimentoComCaixa, type PlanoMovimento } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { componentGhostItemsNasPoses } from './componentGhost.ts';
 import { ArrastoComponentes, textoStatusArrastoComponentes, type ResultadoArrastoComponentes } from './componentDrag.ts';
@@ -16,9 +16,12 @@ export class MovimentoComponentes {
   private arrasto: ArrastoComponentes | null = null;
   private poses: ResultadoArrastoComponentes | null = null;
 
-  /** Ids da seleção que são componentes de família (na ordem da seleção). */
+  /**
+   * Ids da seleção que são componentes de família (na ordem da seleção). Um dispositivo elétrico leva a caixa e os demais
+   * dispositivos dela; a caixa leva os dispositivos (ficha M51), todos no mesmo passo de desfazer do gesto.
+   */
   static selecionados(p: Project, selecao: readonly Id[]): Id[] {
-    return selecao.filter((id) => isComponent(p.elements[id]));
+    return expandirMovimentoComCaixa(p, selecao.filter((id) => isComponent(p.elements[id])));
   }
 
   constructor(private readonly env: Pick<ToolEnv, 'project' | 'levelId' | 'opcoesEncaixe' | 'say' | 'options'>, private readonly ids: readonly Id[]) {}

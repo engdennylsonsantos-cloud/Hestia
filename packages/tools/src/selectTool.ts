@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- seleção reúne alças, arrastes e as etiquetas de ambiente da vista (decisão 0039). */
 import { add, boxOf, dist, dot, mul, norm, sub, type Vec2 } from '@hestia/geom';
-import { ceilingOutline, frameOfWall, pegadaDoComponente } from '@hestia/engine';
+import { ceilingOutline, expandirMovimentoComCaixa, frameOfWall, pegadaDoComponente } from '@hestia/engine';
 import {
   angularDimensionGeometry, areaPlanOf, beamPolygon, columnPolygon, comandoRotacaoDaSetaNorte, findBeamType, findColumnType, findFootingType,
   footingPolygon, formatQuantity, isBeam, isCeiling, isColumn, isComponent, isFloor, isFooting, isGuardaCorpo, isOpening, isRamp,
@@ -771,7 +771,7 @@ export class SelectTool extends ToolBase {
         const sel = this.env.selection();
         const els = selectedMovables(pr, sel);
         const grids = selectedGrids(pr, sel);
-        const comps = sel.filter((id) => isComponent(pr.elements[id]));
+        const comps = expandirMovimentoComCaixa(pr, sel.filter((id) => isComponent(pr.elements[id])));
         // Sem `ignore`: arrastar uma escada/rampa também captura os vértices dela como base e destino.
         // Móveis fora da captura no arrasto: o deslocamento deles vem do encaixe de `ArrastoComponentes` (parede e vizinhos), e
         // os cantos dos móveis (inclusive os do próprio e os do conjunto) não podem puxar o cursor de quem se move.

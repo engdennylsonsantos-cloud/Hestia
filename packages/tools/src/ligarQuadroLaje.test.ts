@@ -31,7 +31,7 @@ function montarCenaM54(comAbertura = false, famCaixa = 'fam_krona_eletrica_caixa
     const doorType = Object.values(store.project.openingTypes).find((t) => t.kind === 'door')!;
     const porta: Opening = {
       id: 'op_porta', kind: 'door', typeId: doorType.id, hostId: 'w_div', offset: 2.0,
-      flipHand: false, flipFacing: false, sillOverride: null,
+      flipHand: false, flipFacing: false, sillOverride: null, mark: '',
     };
     store.exec({ type: 'addOpening', opening: porta });
   }

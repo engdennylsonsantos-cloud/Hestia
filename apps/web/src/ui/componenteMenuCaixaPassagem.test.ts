@@ -31,7 +31,7 @@ function projetoTeste() {
   s.exec({ type: 'addComponent', component: trechoDeTubo([0, 1, 2], [4, 1, 2], fRig, 20, { id: 'rig_2', levelId: 'lv_0' })! });
   s.exec({ type: 'addComponent', component: trechoDeTubo([0, 2, 2], [4, 2, 2], fCor, 20, { id: 'cor_1', levelId: 'lv_0' })! });
   s.exec({ type: 'addComponent', component: trechoDeTubo([0, 3, 0.5], [4, 3, 0.5], fEsg, 100, { id: 'esg_1', levelId: 'lv_0' })! });
-  s.exec({ type: 'addComponent', component: { id: 'cx_1', kind: 'component', familyId: CAIXA, typeId: null, levelId: 'lv_0', order: 5, x: 0, y: 4, z: 1, rotation: 0, mirrored: false, mark: '' } });
+  s.exec({ type: 'addComponent', component: { id: 'cx_1', kind: 'component', familyId: CAIXA, typeId: null, levelId: 'lv_0', x: 0, y: 4, z: 1, rotation: 0, mirrored: false, mark: '' } });
   return s.project;
 }
 

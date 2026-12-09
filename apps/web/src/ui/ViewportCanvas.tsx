@@ -14,7 +14,8 @@ import { transfer } from '../editor/transfer.ts';
 import { consumirManterCameraDaPrevia, guardarCamera, limparPreviaPreparada, montarPrevia, previaPreparada, restaurarCamera, type CameraDaPrevia } from '../editor/pastePreview.ts';
 import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
-import { hoverSectionAt, sectionPickAt } from '../editor/sectionPick.ts';
+import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
+import { selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
@@ -592,6 +593,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         m.eixosOrigem.definir(st.showOrigemEixos);
         m.highlight(st.selection, st.hover, st.avisoParede ? [st.avisoParede] : []);
         m.highlightSubelemento(p, st.subElemento);
+        sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada);
         if (st.facePaint.active && st.facePaint.hoverHit) {
           const hit = st.facePaint.hoverHit;
           const hlKey = `${editor.store.version}|${st.facePaint.mode}|${st.facePaint.layerMode}|${hit.elementId}|${hit.face}|${hit.layerIndex}`;
@@ -1980,14 +1982,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           }
         } else {
           // Um elemento sob o cursor tem prioridade: a anotação do nível (texto/bolha) não pode bloquear parede/telhado.
-          if (el) {
+          const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
+          const vis3d = visibilityOf(editor.project, paneState());
+          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados)) {
+            /* ligação selecionada no 3D */
+          } else if (el) {
             const antes = paneState().selection;
-            const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
             editor.selecionarNaVista(el.id, !comum);
             // Esquadria da célula da cortina: o clique nela escolhe a esquadria (subelemento `opening`) de uma vez, sem a parede antes.
             // Parede cortina já selecionada sozinha: o clique sobre a linha ou o painel escolhe o subelemento (sem nada, a parede inteira).
             const daEsquadria = comum && bruto ? alvoDoPickDaMalha(bruto.id, (id) => subelementoDaEsquadriaCortina(editor.project, id)).sub : null;
-            useUi.setState({ subElemento: daEsquadria ?? (comum && antes.length === 1 && antes[0] === el.id ? subelementoDaCortinaEm(editor.project, el.id, el.point, TOLERANCIA_SUB_3D) : null) });
+            useUi.setState({ ligacaoSelecionada: null, subElemento: daEsquadria ?? (comum && antes.length === 1 && antes[0] === el.id ? subelementoDaCortinaEm(editor.project, el.id, el.point, TOLERANCIA_SUB_3D) : null) });
           }
           else if (!selecionarNivelNoClique(model.current, host.current!.getBoundingClientRect(), s)) clickSelect3d(null, e.shiftKey || e.ctrlKey || e.metaKey);
         }
@@ -1996,10 +2001,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).
     if (!d.moved && d.pick && paneState().view === 'section') {
       const aditivo = e.shiftKey || e.ctrlKey || e.metaKey;
-      // Elementos vencem a linha de nível; o nível vence o terreno e o vazio e vai para o painel de Propriedades.
-      const alvo = resolveSectionClick(sectionPickAt(s), sectionLevelAt(s), aditivo);
-      if (alvo.kind === 'level') selectLevel(alvo.id);
-      else editor.selecionarNaVista(alvo.id, aditivo);
+      const ligSec = !aditivo ? pickSectionLigacaoAt(s) : null;
+      if (ligSec) {
+        useUi.setState({ selection: [ligSec.componentId], selectedLevel: null, ligacaoSelecionada: { componentId: ligSec.componentId, ligacaoId: ligSec.ligacaoId } });
+      } else {
+        // Elementos vencem a linha de nível; o nível vence o terreno e o vazio e vai para o painel de Propriedades.
+        const alvo = resolveSectionClick(sectionPickAt(s), sectionLevelAt(s), aditivo);
+        if (alvo.kind === 'level') selectLevel(alvo.id);
+        else editor.selecionarNaVista(alvo.id, aditivo);
+      }
     }
     // Duplo clique em cota permanente (Selecionar, planta ou corte): abre o editor de valor (dimEditId, frente I3).
     if (!d.moved && e.button === 0 && editor.activeTool.id === 'select' && paneState().view !== '3d') {

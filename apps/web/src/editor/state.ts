@@ -168,6 +168,8 @@ export interface UiState {
    * segmento ou a célula dentro dela. null = a parede inteira. Sessão, não vai para o projeto.
    */
   subElemento: SubelementoCortina | null;
+  /** Ligação MEP selecionada no corte/elevação ou no 3D (M21). Sessão, não vai para o projeto. */
+  ligacaoSelecionada: { componentId: Id; ligacaoId: string } | null;
 }
 
 const SNAP_KEY = 'hestia.snap';
@@ -476,6 +478,7 @@ export const useUi = create<UiState>(() => ({
   ifcImport: null,
   openViews: DEFAULT_OPEN_VIEWS.map((v) => ({ ...v })),
   subElemento: null,
+  ligacaoSelecionada: null,
 }));
 
 /** Mesmos ids, na mesma ordem. */
@@ -539,17 +542,14 @@ export function setDimTarget(dimKey: string, target: DimCustomTarget): void {
 export function clearDimTarget(dimKey: string): void {
   useUi.setState((s) => {
     if (!(dimKey in s.dimTargets)) return s;
-    const { [dimKey]: _removida, ...resto } = s.dimTargets;
+    const { [dimKey]: _r, ...resto } = s.dimTargets;
     return { dimTargets: resto };
   });
 }
 
 /** Remove a troca de uma ponta (volta ao padrão do projeto). */
 export function clearDimOverride(key: string): void {
-  useUi.setState((s) => {
-    const { [key]: _removida, ...resto } = s.dimOverrides;
-    return { dimOverrides: resto };
-  });
+  useUi.setState((s) => { const { [key]: _r, ...resto } = s.dimOverrides; return { dimOverrides: resto }; });
 }
 
 /** Limpa as referências de sessão (volta ao padrão do projeto). */

@@ -3,12 +3,16 @@ export const PT_MEP029_VISTAS = {
   m20_ferramenta_nao_elevacao: 'Esta ferramenta ainda não funciona na elevação.',
   m20_profundidade: 'Profundidade',
   m20_profundidade_dica: 'Distância ao plano da vista (m)',
+  m21_ligacao_livre: 'Ligação livre',
+  m21_ligacao_conectada: 'Ligação conectada',
 };
 
 const EN_MEP029_VISTAS_BASE: Record<keyof typeof PT_MEP029_VISTAS, string> = {
   m20_ferramenta_nao_elevacao: 'This tool is not yet available in elevation view.',
   m20_profundidade: 'Depth',
   m20_profundidade_dica: 'Offset from view plane (m)',
+  m21_ligacao_livre: 'Free connection',
+  m21_ligacao_conectada: 'Connected port',
 };
 
 export const EN_MEP029_VISTAS: Record<keyof typeof PT_MEP029_VISTAS, string> = EN_MEP029_VISTAS_BASE;

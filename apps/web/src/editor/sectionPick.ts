@@ -1,5 +1,5 @@
 import type { SectionResult } from '@hestia/engine';
-import { pickGuardaCorpoNoCorte, pickMassaNoCorte, pickSection, pickSectionAnnotation, pickTerrenoNoCorte, screenToWorld, sectionStyleOf, type SectionAnnotationPick, type SectionPick } from '@hestia/render';
+import { pickGuardaCorpoNoCorte, pickMassaNoCorte, pickSection, pickSectionAnnotation, pickSectionLigacao, pickTerrenoNoCorte, screenToWorld, sectionStyleOf, type SectionAnnotationPick, type SectionLigacaoPick, type SectionPick } from '@hestia/render';
 import { sectionAnnotationsOf, type Id, type Project } from '@hestia/model';
 import { editor } from './controller.ts';
 import { resolveSectionLevelHover, sectionLevelAt } from './sectionLevel.ts';
@@ -47,7 +47,8 @@ export function sectionPickAt(s: ScreenPt): SectionHit | null {
   const view = editor.project.views.find((x) => x.id === id);
   // A escala é a da vista: o mesmo tamanho de papel da cota/texto que o desenho usa (antes ficava fixo em 1:100).
   // Oculto na vista não é alvo de clique (o mesmo conjunto efetivo que o desenho usa), nem as anotações ocultas.
-  const hidden = visibilityOf(editor.project, useUi.getState()).hidden;
+  const vis = visibilityOf(editor.project, useUi.getState());
+  const hidden = vis.hidden;
   const note = pickSectionAnnotation(anotacoesSemOcultas(sectionAnnotationsOf(view), hidden), point, NOTE_LINE_PX / v.zoom, editor.viewScale(), NOTE_TEXT_PX / v.zoom);
   if (note) return note;
   // Guarda-corpo: as mesmas linhas que o corte desenha (kernel); oculto ou fora do isolamento nao e alvo.
@@ -56,10 +57,21 @@ export function sectionPickAt(s: ScreenPt): SectionHit | null {
   // Massa (ficha V3): o contorno cortado ou projetado do kernel é a região clicável; oculta ou categoria desligada não é alvo.
   const massa = pickMassaNoCorte(editor.project, result, hidden, point, TOLERANCE_PX / v.zoom);
   if (massa) return { id: massa, kind: 'mass' };
-  const elemento = pickSection(result, point, TOLERANCE_PX / v.zoom, hidden, editor.project);
+  const elemento = pickSection(result, point, TOLERANCE_PX / v.zoom, hidden, editor.project, vis.bloqueados);
   if (elemento) return elemento;
   // O terreno fica atrás do edifício: só vale quando nenhum elemento foi achado.
   return terrenoNoPontoDoCorte(editor.project, result, hidden, v.zoom, point);
+}
+
+/** Ligação MEP sob o cursor no corte ou elevação (M21), respeitando ocultos e disciplina bloqueada. */
+export function pickSectionLigacaoAt(s: ScreenPt): SectionLigacaoPick | null {
+  const v = editor.viewport();
+  const id = useUi.getState().sectionId;
+  const result = editor.sectionOf(id);
+  if (!v || !result?.plano) return null;
+  const point = screenToWorld(v, s);
+  const vis = visibilityOf(editor.project, useUi.getState());
+  return pickSectionLigacao(editor.project, result.plano, point, 10 / v.zoom, vis.hidden, vis.bloqueados);
 }
 
 let frame = 0;

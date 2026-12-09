@@ -32,7 +32,7 @@ export interface SectionFrameInput {
   textoCotaOculto?: ReadonlySet<Id>;
   levelExtents?: Record<Id, { a: number; b: number }>;
   levelHeads?: Record<Id, { dx: number; dy: number }>;
-  highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[] };
+  highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[]; ligacao?: { componentId: Id; ligacaoId: string } | null };
   thinLines?: boolean;
   /** Tom por categoria da disciplina de trabalho: muda as cores/visibilidade do desenho, então entra na chave. */
   toneCategories?: Partial<Record<GraphicsCategory, Tone>>;
@@ -111,7 +111,8 @@ export class SectionFrame {
     const tons = i.toneCategories ? Object.entries(i.toneCategories).sort(([a], [b]) => a.localeCompare(b)).map(([c, tom]) => `${c}:${tom}`).join(',') : '';
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
     const aps = i.apresentacoes ? Object.entries(i.apresentacoes).sort(([a], [b]) => a.localeCompare(b)).map(([c, ap]) => `${c}:${ap.tone}:${ap.clareamento ?? ''}:${ap.opacidade ?? ''}`).join(',') : '';
-    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(',')].join('|');
+    const lig = hl?.ligacao ? `${hl.ligacao.componentId}:${hl.ligacao.ligacaoId}` : '';
+    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
   }
 
   /**

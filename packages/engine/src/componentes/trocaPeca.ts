@@ -37,12 +37,8 @@ export interface PlanoTrocaPeca {
   alertas: string[];
 }
 
-export interface PlanoReaplicarTipo {
-  ok: boolean;
+export interface PlanoReaplicarTipo extends PlanoTrocaPeca {
   trocadas: number;
-  comandos: Command[];
-  alertas: string[];
-  motivo?: string;
 }
 
 const TUBO_MINIMO_FALLBACK = 0.02;
@@ -263,7 +259,14 @@ export function reaplicarTipo(p: Project, tipoOuElementoId?: Id): PlanoReaplicar
   }
 
   if (!tipoAlvo && tipoOuElementoId) {
-    return { ok: false, trocadas: 0, comandos: [], alertas: [], motivo: 'Não foi possível identificar o tipo de tubulação da rede.' };
+    return {
+      ok: false,
+      trocadas: 0,
+      comandos: [],
+      alertas: [],
+      recusa: 'inexistente',
+      motivo: 'Não foi possível identificar o tipo de tubulação da rede.',
+    };
   }
 
   const rede = coletarRede(p, sementes);

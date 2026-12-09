@@ -994,7 +994,10 @@ export class Editor {
     })) { alternarModoGizmo(); return true; }
     // Na 3D, Esc segue o da planta (cancela a operação, senão volta à Selecionar; decisão 0016 §5). Ferramenta de escolha (Anexar topo): Enter e Tab seguem para a planta, senão a etapa não avança.
     // Tab com a Selecionar passa ao da planta (percorre o subelemento da cortina também na 3D).
-    if (ui.view === '3d' && k !== 'Escape' && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
+    const emEntrada3d =
+      this.tool.preview3d !== undefined
+      && (k === 'Enter' || k === 'Tab' || k === ' ' || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
+    if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
     if (k === 'Escape' && ui.view === '3d' && ui.facePaint.active) {
       useUi.setState({ facePaint: { ...ui.facePaint, active: false, mode: 'paint', hoverHit: null } });
       return true;

@@ -1,0 +1,360 @@
+import { closestOnSegment } from '@hestia/geom';
+import { regrasDoTubo, tipoSemConexoes } from '@hestia/engine';
+import {
+  floorTypeThickness,
+  isComponent,
+  isFloor,
+  isSlab,
+  isWall,
+  levelElevation,
+  slabTypeThickness,
+  wallHeight,
+  wallThicknessOf,
+  wallType,
+  type Component,
+  type Id,
+  type Project,
+} from '@hestia/model';
+import { ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { portaCompativelCom } from './tuboCorteHelper.ts';
+import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
+import { type MeioDeTubo } from './tuboMeio.ts';
+import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
+import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo, ToolEnv } from './types.ts';
+import type { Verificacao } from './tuboRota.ts';
+
+/*
+ * Plano de trabalho sob o cursor na vista 3D (M22): resolve ponto no mundo a partir de um raio 3D,
+ * priorizando snaps (portas livres, eixos de tubo, aparelhos), trava Ctrl na cota do último ponto,
+ * superfície visível mais próxima fora de disciplina bloqueada e plano horizontal padrão.
+ */
+
+export type Raio3D = Raio3DInfo;
+export type SuperficieHit3D = Superficie3DInfo;
+export type V3 = [number, number, number];
+
+export interface ModoPonto3D {
+  ultimoPonto?: readonly [number, number, number];
+  travarZ?: boolean;
+  cotaPadrao?: number;
+  toleranciaSnapM?: number;
+  excluirCompId?: Id;
+  excluirOrigem?: readonly number[];
+  candidatosSuperficie?: readonly SuperficieHit3D[];
+  semSnaps?: boolean;
+}
+
+export interface ResultadoPonto3D {
+  ponto: V3;
+  origem: 'porta' | 'tubo' | 'aparelho' | 'superficie' | 'plano';
+  elementId?: Id;
+  ligacao?: LigacaoAberta;
+  meio?: MeioDeTubo;
+}
+
+const EPS = 1e-9;
+
+function normalizarDir(d: readonly [number, number, number]): V3 {
+  const n = Math.hypot(d[0], d[1], d[2]) || 1;
+  return [d[0] / n, d[1] / n, d[2] / n];
+}
+
+/** Interseção do raio com o plano horizontal `z = cota` (ou projeção quando paralelo). */
+export function intersectarPlanoHorizontal(raio: Raio3D, z: number): V3 {
+  const d = normalizarDir(raio.direcao);
+  if (Math.abs(d[2]) > 1e-6) {
+    const t = (z - raio.origem[2]) / d[2];
+    if (t >= 0) return [raio.origem[0] + d[0] * t, raio.origem[1] + d[1] * t, z];
+  }
+  return [raio.origem[0], raio.origem[1], z];
+}
+
+function distPontoAoRaio(raio: Raio3D, p: readonly [number, number, number]): { dRaio: number; tRaio: number } {
+  const d = normalizarDir(raio.direcao);
+  const wx = p[0] - raio.origem[0];
+  const wy = p[1] - raio.origem[1];
+  const wz = p[2] - raio.origem[2];
+  const t = Math.max(0, wx * d[0] + wy * d[1] + wz * d[2]);
+  const qx = raio.origem[0] + d[0] * t;
+  const qy = raio.origem[1] + d[1] * t;
+  const qz = raio.origem[2] + d[2] * t;
+  return { dRaio: Math.hypot(p[0] - qx, p[1] - qy, p[2] - qz), tRaio: t };
+}
+
+function distSegmentoAoRaio(
+  raio: Raio3D,
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+): { d: number; u: number; ponto: V3; tRaio: number } {
+  const d = normalizarDir(raio.direcao);
+  const v: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const w: V3 = [raio.origem[0] - a[0], raio.origem[1] - a[1], raio.origem[2] - a[2]];
+  const A = 1;
+  const B = d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
+  const C = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+  const D = d[0] * w[0] + d[1] * w[1] + d[2] * w[2];
+  const E = v[0] * w[0] + v[1] * w[1] + v[2] * w[2];
+  const denom = A * C - B * B;
+  let sc = 0;
+  let tc = 0;
+  if (denom < EPS) {
+    sc = 0;
+    tc = C > EPS ? Math.max(0, Math.min(1, E / C)) : 0;
+  } else {
+    sc = Math.max(0, (B * E - C * D) / denom);
+    tc = (A * E - B * D) / denom;
+    if (tc < 0) {
+      tc = 0;
+      sc = Math.max(0, -D);
+    } else if (tc > 1) {
+      tc = 1;
+      sc = Math.max(0, B - D);
+    }
+  }
+  const pr: V3 = [raio.origem[0] + d[0] * sc, raio.origem[1] + d[1] * sc, raio.origem[2] + d[2] * sc];
+  const ps: V3 = [a[0] + v[0] * tc, a[1] + v[1] * tc, a[2] + v[2] * tc];
+  return { d: Math.hypot(pr[0] - ps[0], pr[1] - ps[1], pr[2] - ps[2]), u: tc, ponto: ps, tRaio: sc };
+}
+
+function pontoEmPoligono2D(pt: { x: number; y: number }, poly: readonly { x: number; y: number }[]): boolean {
+  let dentro = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i]!.x, yi = poly[i]!.y;
+    const xj = poly[j]!.x, yj = poly[j]!.y;
+    if (((yi > pt.y) !== (yj > pt.y)) && pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi) + xi) dentro = !dentro;
+  }
+  return dentro;
+}
+
+/** Interseção analítica de raio 3D contra lajes, pisos, paredes e tubos (fallback para testes e CPU). */
+function intersectarSuperficieSintetica(p: Project, raio: Raio3D, permitido: (id: Id) => boolean): SuperficieHit3D | null {
+  const d = normalizarDir(raio.direcao);
+  let melhor: SuperficieHit3D | null = null;
+  const aceitar = (id: Id, ponto: V3, dist: number): void => {
+    if (dist < 0) return;
+    if (!melhor || dist < melhor.distancia) melhor = { elementId: id, ponto, distancia: dist };
+  };
+
+  for (const e of Object.values(p.elements)) {
+    if (!permitido(e.id)) continue;
+    if ((isSlab(e) || isFloor(e)) && Math.abs(d[2]) > 1e-6) {
+      const topZ = levelElevation(p, e.levelId) + e.heightOffset;
+      const esp = isSlab(e)
+        ? (p.slabTypes[e.typeId] ? slabTypeThickness(p.slabTypes[e.typeId]!) : 0.12)
+        : (p.floorTypes[e.typeId] ? floorTypeThickness(p.floorTypes[e.typeId]!) : 0.05);
+      const botZ = topZ - esp;
+      const poly = e.boundary;
+      for (const zFace of [topZ, botZ]) {
+        const t = (zFace - raio.origem[2]) / d[2];
+        if (t <= 0) continue;
+        const hx = raio.origem[0] + d[0] * t;
+        const hy = raio.origem[1] + d[1] * t;
+        if (poly.length >= 3 && pontoEmPoligono2D({ x: hx, y: hy }, poly)) aceitar(e.id, [hx, hy, zFace], t);
+      }
+    } else if (isWall(e) && e.sag === 0) {
+      const zMin = levelElevation(p, e.levelId) + (e.baseOffset ?? 0);
+      const zMax = zMin + wallHeight(p, e);
+      const half = wallThicknessOf(wallType(p, e)) / 2 + 0.01;
+      for (const zTry of [zMax, zMin]) {
+        if (Math.abs(d[2]) > 1e-6) {
+          const t = (zTry - raio.origem[2]) / d[2];
+          if (t > 0) {
+            const hx = raio.origem[0] + d[0] * t;
+            const hy = raio.origem[1] + d[1] * t;
+            const c = closestOnSegment({ x: hx, y: hy }, e.a, e.b);
+            if (Math.hypot(hx - c.x, hy - c.y) <= half) aceitar(e.id, [hx, hy, zTry], t);
+          }
+        }
+      }
+      // Face vertical aproximada pelo segmento ao longo da parede
+      const hitSeg = distSegmentoAoRaio(raio, [e.a.x, e.a.y, (zMin + zMax) / 2], [e.b.x, e.b.y, (zMin + zMax) / 2]);
+      if (hitSeg.d <= Math.max(half, (zMax - zMin) / 2)) {
+        const pr = [raio.origem[0] + d[0] * hitSeg.tRaio, raio.origem[1] + d[1] * hitSeg.tRaio, raio.origem[2] + d[2] * hitSeg.tRaio] as V3;
+        if (pr[2] >= zMin - 0.05 && pr[2] <= zMax + 0.05) aceitar(e.id, [hitSeg.ponto[0], hitSeg.ponto[1], pr[2]], hitSeg.tRaio);
+      }
+    } else if (isComponent(e)) {
+      const ext = extremosDoTubo(p, e);
+      if (!ext) continue;
+      const r = (ext.dn > 0 ? ext.dn / 2000 : 0.05) + 0.03;
+      const hitTubo = distSegmentoAoRaio(raio, ext.a, ext.b);
+      if (hitTubo.d <= r) aceitar(e.id, hitTubo.ponto, hitTubo.tRaio);
+    }
+  }
+  return melhor;
+}
+
+/**
+ * Resolve o ponto 3D sob o cursor na vista 3D:
+ * 1) Snaps 3D (portas livres, eixo/pontas de tubo, centro de aparelho) excluindo ocultos/bloqueados;
+ * 2) Ctrl trava Z no plano horizontal do último ponto;
+ * 3) Superfície mais próxima que não pertença à disciplina bloqueada;
+ * 4) Plano horizontal fallback na cota do último ponto / nível ativo.
+ */
+export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3D = {}): ResultadoPonto3D {
+  const p = env.project();
+  const hidden = env.hiddenInView?.();
+  const bloqueados = env.bloqueados?.();
+  const permitido = (id: Id): boolean => !hidden?.has(id) && !bloqueados?.has(id);
+  const tolSnap = modo.toleranciaSnapM ?? 0.15;
+  const travarZ = Boolean(modo.travarZ && modo.ultimoPonto);
+  const zTravado = modo.ultimoPonto?.[2];
+
+  if (!modo.semSnaps) {
+    let bestPorta: { ab: LigacaoAberta; d: number; t: number } | null = null;
+    for (const ab of semOrigem(ligacoesAbertas(p), modo.excluirOrigem)) {
+      if (!permitido(ab.componentId) || ab.componentId === modo.excluirCompId) continue;
+      const r = distPontoAoRaio(raioDoMouse, ab.lig.posicaoMundo);
+      if (r.dRaio <= tolSnap && (!bestPorta || r.dRaio < bestPorta.d - 1e-4 || (Math.abs(r.dRaio - bestPorta.d) <= 1e-4 && r.tRaio < bestPorta.t))) {
+        bestPorta = { ab, d: r.dRaio, t: r.tRaio };
+      }
+    }
+    if (bestPorta) {
+      const pos = bestPorta.ab.lig.posicaoMundo;
+      const ponto: V3 = [pos[0], pos[1], travarZ && zTravado !== undefined ? zTravado : pos[2]];
+      return { ponto, origem: 'porta', elementId: bestPorta.ab.componentId, ligacao: bestPorta.ab };
+    }
+
+    let bestTubo: { c: Component; ext: NonNullable<ReturnType<typeof extremosDoTubo>>; xyz: V3; d: number } | null = null;
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e) || !permitido(e.id) || e.id === modo.excluirCompId) continue;
+      const ext = extremosDoTubo(p, e);
+      if (!ext) continue;
+      const hit = distSegmentoAoRaio(raioDoMouse, ext.a, ext.b);
+      if (hit.d <= tolSnap && (!bestTubo || hit.d < bestTubo.d)) {
+        const snapPt: V3 = hit.u < 0.05 ? [...ext.a] : hit.u > 0.95 ? [...ext.b] : hit.ponto;
+        bestTubo = { c: e, ext, xyz: snapPt, d: hit.d };
+      }
+    }
+    if (bestTubo) {
+      const ponto: V3 = [bestTubo.xyz[0], bestTubo.xyz[1], travarZ && zTravado !== undefined ? zTravado : bestTubo.xyz[2]];
+      return { ponto, origem: 'tubo', elementId: bestTubo.c.id, meio: { c: bestTubo.c, ext: bestTubo.ext, xyz: bestTubo.xyz } };
+    }
+
+    let bestAp: { c: Component; pos: V3; d: number } | null = null;
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e) || !permitido(e.id) || e.id === modo.excluirCompId) continue;
+      if (extremosDoTubo(p, e)) continue;
+      const pos: V3 = [e.x, e.y, e.z + levelElevation(p, e.levelId)];
+      const r = distPontoAoRaio(raioDoMouse, pos);
+      if (r.dRaio <= tolSnap && (!bestAp || r.dRaio < bestAp.d)) bestAp = { c: e, pos, d: r.dRaio };
+    }
+    if (bestAp) {
+      const ponto: V3 = [bestAp.pos[0], bestAp.pos[1], travarZ && zTravado !== undefined ? zTravado : bestAp.pos[2]];
+      return { ponto, origem: 'aparelho', elementId: bestAp.c.id };
+    }
+  }
+
+  if (travarZ && zTravado !== undefined) {
+    return { ponto: intersectarPlanoHorizontal(raioDoMouse, zTravado), origem: 'plano' };
+  }
+
+  if (modo.candidatosSuperficie && modo.candidatosSuperficie.length > 0) {
+    const validos = modo.candidatosSuperficie.filter((c) => permitido(c.elementId)).sort((a, b) => a.distancia - b.distancia);
+    if (validos[0]) {
+      return { ponto: [validos[0].ponto[0], validos[0].ponto[1], validos[0].ponto[2]], origem: 'superficie', elementId: validos[0].elementId };
+    }
+  } else {
+    const sint = intersectarSuperficieSintetica(p, raioDoMouse, permitido);
+    if (sint) return { ponto: [sint.ponto[0], sint.ponto[1], sint.ponto[2]], origem: 'superficie', elementId: sint.elementId };
+  }
+
+  const zFallback = modo.ultimoPonto?.[2] ?? modo.cotaPadrao ?? levelElevation(p, env.levelId());
+  return { ponto: intersectarPlanoHorizontal(raioDoMouse, zFallback), origem: 'plano' };
+}
+
+function raioDoPonteiro(env: ToolEnv, p: PointerInfo): Raio3D {
+  if (p.ray3d) return p.ray3d;
+  const zRef = p.hitZ ?? levelElevation(env.project(), env.levelId());
+  return { origem: [p.raw.x, p.raw.y, zRef + 10], direcao: [0, 0, -1] };
+}
+
+/** Resolve ponto de `TuboTool` / `EletrodutoTool` no espaço 3D (M22). */
+export function resolvePontoTubo3d(
+  env: ToolEnv,
+  p: PointerInfo,
+  ctx: ContextoTraco,
+  inicio: PontoTubo | null,
+  ehFim: boolean,
+  tol: number,
+  bitolaLivre: boolean,
+  declividade: number,
+  padraoZ: number,
+): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3 } {
+  const proj = env.project();
+  const raio = raioDoPonteiro(env, p);
+  const res = pontoDoTresD(env, raio, {
+    ultimoPonto: inicio?.xyz,
+    travarZ: p.ctrl,
+    cotaPadrao: padraoZ,
+    toleranciaSnapM: tol,
+    excluirOrigem: inicio?.xyz,
+    excluirCompId: inicio?.alvo?.componentId,
+    candidatosSuperficie: p.superficies3d,
+  });
+
+  if (res.origem === 'porta' && res.ligacao && portaCompativelCom(ehFim ? ctx.pontas.fim : ctx.pontas.inicio, res.ligacao, bitolaLivre) && DOMINIOS_DE_TUBO.has(res.ligacao.lig.dominio)) {
+    const dono = proj.elements[res.ligacao.componentId] as { familyId: string } | undefined;
+    const cat = dono ? proj.componentFamilies?.[dono.familyId]?.categoria : undefined;
+    const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
+    const dir = res.ligacao.lig.direcaoMundo;
+    const daFamilia = dono?.familyId === ctx.familia.id && extremosDoTubo(proj, proj.elements[res.ligacao.componentId] as never) !== null;
+    const [wx, wy, wz] = res.ligacao.lig.posicaoMundo;
+    return {
+      porta: res.ligacao,
+      meio: null,
+      cursor3d: [wx, wy, wz],
+      pt: {
+        xyz: [wx, wy, wz],
+        alvo: { componentId: res.ligacao.componentId, ligacaoId: res.ligacao.lig.id },
+        ...(comEntrada ? { direcao: dir } : {}),
+        ...(daFamilia ? { saidaDeTubo: [dir[0] ?? 0, dir[1] ?? 0, dir[2] ?? 0] as V3 } : {}),
+      },
+    };
+  }
+
+  const regras = regrasDoTubo(ctx.familia.id, ctx.pontas.inicio.dominio);
+  const podeDerivar = tipoSemConexoes(ctx.familia.id) !== undefined || Boolean(regras && temConexoes(proj, regras));
+  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && res.meio.c.familyId === ctx.familia.id) {
+    return { porta: null, meio: res.meio, cursor3d: res.meio.xyz, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
+  }
+
+  let wz = res.ponto[2];
+  if (ehFim && inicio && declividade !== 0 && !p.ctrl) {
+    wz = inicio.xyz[2] + (declividade / 100) * Math.hypot(res.ponto[0] - inicio.xyz[0], res.ponto[1] - inicio.xyz[1]);
+  }
+  const finalPt: V3 = [res.ponto[0], res.ponto[1], wz];
+  return { porta: null, meio: null, cursor3d: finalPt, pt: { xyz: finalPt, alvo: null } };
+}
+
+/** Ponto final digitado ao longo do segmento 3D atual. */
+export function pontoDigitado3d(inicio: readonly [number, number, number], cursor3d: readonly [number, number, number], distM: number): V3 {
+  const dx = cursor3d[0] - inicio[0];
+  const dy = cursor3d[1] - inicio[1];
+  const dz = cursor3d[2] - inicio[2];
+  const h = Math.hypot(dx, dy, dz);
+  if (h < EPS) return [inicio[0] + distM, inicio[1], inicio[2]];
+  return [inicio[0] + (dx / h) * distM, inicio[1] + (dy / h) * distM, inicio[2] + (dz / h) * distM];
+}
+
+/** Porta aberta ou meio de tubo sob cursor 3D para `LigarTool`. */
+export function alvoLigar3d(env: ToolEnv, p: PointerInfo, tol: number, excluirCompId?: Id): { porta: LigacaoAberta | null; meio: MeioDeTubo | null } {
+  const res = pontoDoTresD(env, raioDoPonteiro(env, p), { toleranciaSnapM: tol, excluirCompId, candidatosSuperficie: p.superficies3d });
+  if (res.origem === 'porta' && res.ligacao && DOMINIOS_DE_TUBO.has(res.ligacao.lig.dominio)) return { porta: res.ligacao, meio: null };
+  if (res.origem === 'tubo' && res.meio) return { porta: null, meio: res.meio };
+  return { porta: null, meio: null };
+}
+
+/** Prévia 3D dos segmentos planejados para `TuboTool`, `LigarTool` e `PecaLinhaTool`. */
+export function segmentosVerificacao3d(inicio: PontoTubo | null, pt: PontoTubo, v: Verificacao | null): SegmentoPrevia3D[] {
+  const out: SegmentoPrevia3D[] = [{ a: pt.xyz, b: pt.xyz, point: pt.xyz }];
+  if (!inicio) return out;
+  if (v?.bloqueio) {
+    out.push({ a: inicio.xyz, b: pt.xyz, dashed: true, invalid: true });
+    return out;
+  }
+  const rota = v && v.pts.length > 2 ? v.pts : [inicio, pt];
+  for (let k = 1; k < rota.length; k++) {
+    out.push({ a: rota[k - 1]!.xyz, b: rota[k]!.xyz, dashed: true });
+  }
+  return out;
+}

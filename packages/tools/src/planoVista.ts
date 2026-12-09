@@ -7,6 +7,8 @@ import { extremosDoTubo, type ExtremosTubo } from './tuboGeometria.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
 
+export { pontoDoTresD, type ModoPonto3D, type Raio3D, type ResultadoPonto3D, type SuperficieHit3D } from './planoTresD.ts';
+
 /*
  * Plano de trabalho da vista de corte/elevação (M20): converte ponteiro (t, z) <-> mundo 3D usando apenas a geometria
  * da linha do corte (`section.line`), sem depender do cache de polígonos do worker (`section.result()`).

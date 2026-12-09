@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
+import { alvoLigar3d } from './planoTresD.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
@@ -10,7 +11,7 @@ import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho } from './tuboPegadoresPlano.ts';
-import type { PointerInfo, PreviewItem } from './types.ts';
+import type { PointerInfo, PreviewItem, SegmentoPrevia3D } from './types.ts';
 
 /**
  * Ferramenta Ligar (ficha M12): 2 cliques com rota automática e prévia fantasma.
@@ -79,6 +80,8 @@ export class LigarTool extends ToolBase {
   readonly id = 'ligar';
   readonly label = 'Ligar';
   readonly hint = 'Ligar: clique na ponta aberta ou porta de origem. Esc sai.';
+  readonly pick3d = true;
+  readonly hover3d = true;
 
   private origem: LigacaoAberta | null = null;
   private alternativas: AlternativaLigacao[] = [];
@@ -140,19 +143,29 @@ export class LigarTool extends ToolBase {
     this.items = itens;
   }
 
-  private buscarPorta(p: Project, at: Vec2, excluirCompId?: Id): LigacaoAberta | null {
+  private buscarPorta(p: Project, at: Vec2, excluirCompId?: Id, ptr?: PointerInfo): LigacaoAberta | null {
     const q = this.quadroVista();
     if (q) {
       return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, { excluirCompId, hidden: this.env.section?.()?.hidden?.() });
     }
+    if (ptr && (ptr.ray3d || ptr.hitZ !== undefined)) {
+      return alvoLigar3d(this.env, ptr, this.tolerancia(), excluirCompId).porta;
+    }
     return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId);
   }
 
-  private resolverDestino(p: Project, at: Vec2, permitirAmbiente: boolean): DestinoLigacao | null {
+  private resolverDestino(p: Project, ptr: PointerInfo, permitirAmbiente: boolean): DestinoLigacao | null {
     if (!this.origem) return null;
+    const at = ptr.raw;
     const tol = this.tolerancia();
     const levelId = this.env.levelId();
     const q = this.quadroVista();
+    if (!q && (ptr.ray3d || ptr.hitZ !== undefined)) {
+      const a3d = alvoLigar3d(this.env, ptr, tol, this.origem.componentId);
+      if (a3d.porta) return { tipo: 'porta', alvo: a3d.porta };
+      if (a3d.meio) return { tipo: 'meio', meio: a3d.meio };
+      return null;
+    }
     const porta = this.buscarPorta(p, at, this.origem.componentId);
     if (porta) return { tipo: 'porta', alvo: porta };
     const meio = q
@@ -193,24 +206,40 @@ export class LigarTool extends ToolBase {
     const proj = this.env.project();
     const mpp = this.env.metersPerPixel();
     if (!this.origem) {
-      const sob = this.buscarPorta(proj, p.raw);
+      const sob = this.buscarPorta(proj, p.raw, undefined, p);
       const q = this.quadroVista();
       const pos = sob && q ? (() => { const mv = mundoParaVista(q, sob.lig.posicaoMundo); return { x: mv.t, y: mv.z }; })() : sob ? { x: sob.lig.posicaoMundo[0], y: sob.lig.posicaoMundo[1] } : null;
       this.items = sob && pos ? [halo(pos, RAIO_HALO * mpp), { kind: 'label', at: pos, text: `Porta: ${sob.lig.nome}` }] : [];
       return;
     }
     if (!this.travado) {
-      const dest = this.resolverDestino(proj, p.raw, false);
+      const dest = this.resolverDestino(proj, p, false);
       this.atualizarAlternativas(dest);
     }
     this.montarPrevia();
+  }
+
+  preview3d(): SegmentoPrevia3D[] {
+    const out: SegmentoPrevia3D[] = [];
+    if (this.origem) {
+      const o = this.origem.lig.posicaoMundo;
+      out.push({ a: o, b: o, point: o });
+    }
+    const alt = this.atual();
+    if (!alt) return out;
+    if (alt.bloqueado !== undefined && alt.trechoBloqueado) {
+      out.push({ a: alt.trechoBloqueado.a, b: alt.trechoBloqueado.b, dashed: true, invalid: true });
+      return out;
+    }
+    for (const s of [...alt.esticados, ...alt.fantasmas]) out.push({ a: s.a, b: s.b, dashed: true });
+    return out;
   }
 
   override click(p: PointerInfo): void {
     this.raw = p.raw;
     const proj = this.env.project();
     if (!this.origem) {
-      const orig = this.buscarPorta(proj, p.raw);
+      const orig = this.buscarPorta(proj, p.raw, undefined, p);
       if (!orig) {
         this.env.say('Ligar: clique numa ponta aberta de tubo ou porta livre compatível.');
         return;
@@ -228,7 +257,7 @@ export class LigarTool extends ToolBase {
       this.aplicarAtual();
       return;
     }
-    const dest = this.resolverDestino(proj, p.raw, true);
+    const dest = this.resolverDestino(proj, p, true);
     if (!dest) {
       this.env.say('Ligar: clique numa porta compatível, no meio de um tubo ou em um ambiente com pontos.');
       return;

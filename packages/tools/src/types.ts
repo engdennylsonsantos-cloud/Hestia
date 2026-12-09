@@ -454,6 +454,28 @@ export interface PointerInfo {
   hit3d?: Id | null;
   /** Vista 3D: altura absoluta (m) do ponto da superfície sob o cursor (com `hit3d`). Ausente na planta. */
   hitZ?: number;
+  /** Vista 3D: raio do mouse no mundo e candidatos de superfície em ordem. */
+  ray3d?: Raio3DInfo;
+  superficies3d?: readonly Superficie3DInfo[];
+}
+
+export interface Raio3DInfo {
+  origem: readonly [number, number, number];
+  direcao: readonly [number, number, number];
+}
+
+export interface Superficie3DInfo {
+  elementId: Id;
+  ponto: readonly [number, number, number];
+  distancia: number;
+}
+
+export interface SegmentoPrevia3D {
+  a: readonly [number, number, number];
+  b: readonly [number, number, number];
+  dashed?: boolean;
+  invalid?: boolean;
+  point?: readonly [number, number, number];
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */
@@ -498,6 +520,8 @@ export interface Tool {
   drag?(p: PointerInfo): void;
   up?(p: PointerInfo): void;
   preview(): PreviewItem[];
+  /** Prévia em 3D (M22): segmentos e marcador de snap no espaço 3D do mundo. Ausente fora das ferramentas 3D. */
+  preview3d?(): SegmentoPrevia3D[];
   /** Cursor "não permitido": verdadeiro quando o clique agora não grava nada (sem alvo válido). Ausente = nunca. */
   blocked?(): boolean;
   /** Recalcula a prévia no último ponteiro (ex.: o resultado do corte foi publicado depois da última passada). */

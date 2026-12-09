@@ -16,6 +16,7 @@ import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
 import { selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
+import { montarPointer3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
@@ -594,6 +595,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         m.highlight(st.selection, st.hover, st.avisoParede ? [st.avisoParede] : []);
         m.highlightSubelemento(p, st.subElemento);
         sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada);
+        sincronizarPrevia3d(m.scene, editor.activeTool, true);
         if (st.facePaint.active && st.facePaint.hoverHit) {
           const hit = st.facePaint.hoverHit;
           const hlKey = `${editor.store.version}|${st.facePaint.mode}|${st.facePaint.layerMode}|${hit.elementId}|${hit.face}|${hit.layerIndex}`;
@@ -1116,7 +1118,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /**
    * Realce ao passar o cursor sobre o 3D. Um raio por quadro (não por evento de ponteiro): o último ponto ganha.
    */
-  const hover3d = useRef<{ at: Pt | null; frame: number; gizmo: AlcaGizmoComponente | null }>({ at: null, frame: 0, gizmo: null });
+  const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; gizmo: AlcaGizmoComponente | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, gizmo: null });
   const DICA_GIZMO: Record<AlcaGizmoComponente, string> = {
     mover_xy: 'Mover livre no piso/parede · R gira · Alt livre',
     mover_x: 'Deslizar lateralmente (Shift precisão 1 mm)',
@@ -1126,8 +1128,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     dim_P: 'Profundidade (P): arraste para ajustar ou clique para digitar mm',
     dim_A: 'Altura (A): arraste para ajustar ou clique para digitar mm',
   };
-  const pickHover3d = (s: Pt): void => {
+  const pickHover3d = (s: Pt, mods: Mods): void => {
     hover3d.current.at = s;
+    hover3d.current.mods = mods;
     if (hover3d.current.frame) return;
     hover3d.current.frame = requestAnimationFrame(() => {
       hover3d.current.frame = 0;
@@ -1147,6 +1150,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             facePaint: sameHit ? u.facePaint : { ...u.facePaint, hoverHit: hit },
           }));
         }
+        return;
+      }
+      if (editor.activeTool.hover3d && editor.activeTool.preview3d) {
+        editor.pointer('move', infoDe(at, hover3d.current.mods));
         return;
       }
       const r = host.current?.getBoundingClientRect();
@@ -1172,9 +1179,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey,
   });
   /** `info` a partir de ponto e modificadores já capturados (o `down` adiado sai depois do evento original). */
-  // Ferramenta que declara `hover3d` (Porta na cortina) recebe, na 3D, o ponto e a altura da superfície sob o cursor.
+  // Ferramenta que declara `hover3d` (Porta na cortina ou traçado 3D M22) recebe, na 3D, o ponto/raio sob o cursor.
   const infoDe = (s: Pt, m: Mods) => {
     if (paneState().view === '3d' && editor.activeTool.hover3d) {
+      const r = host.current?.getBoundingClientRect();
+      if (editor.activeTool.preview3d && r && r.width > 0 && r.height > 0) {
+        const elev = levelElevation(editor.project, paneState().levelId);
+        return montarPointer3d(model.current.orbit.camera, model.current.scene, r, s, m, (id) => editor.bloqueadoNaVista(id), elev);
+      }
       const el = elementoSelecionavel3d(s);
       return { raw: el ? { x: el.point.x, y: el.point.y } : { x: 0, y: 0 }, ...m, hit3d: el?.id ?? null, hitZ: el?.point.z };
     }
@@ -1657,7 +1669,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (d.mode !== 'none') {
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
         d.last = s;
-      } else if (!paneState().pastePreview) pickHover3d(s);
+      } else if (!paneState().pastePreview) pickHover3d(s, modsDe(e));
       return;
     }
     if (d.mode === 'pan') {
@@ -1965,6 +1977,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             });
           }
         }
+      } else if (editor.activeTool.pick3d && editor.activeTool.preview3d) {
+        editor.pointer('click', infoDe(s, modsDe(e)));
       } else {
         const hit = pick3dAt(s);
         const bruto = elementBrutoAt3d(s);

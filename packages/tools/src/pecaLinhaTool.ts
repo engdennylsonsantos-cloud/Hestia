@@ -1,6 +1,7 @@
 import { ToolBase } from './base.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
 import {
+  alvoDeTubo3d,
   alvoDeTuboEm,
   alvoDeTuboNaVista,
   pecasDeLinhaCompativeis,
@@ -12,7 +13,7 @@ import { mundoParaVista } from './planoVista.ts';
 import { itensPlanoNaVista, quadroAtivo } from './tuboCorteHelper.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho, type PlanoTrecho } from './tuboPegadoresPlano.ts';
 import { type TrechoAlvo } from './tuboTrecho.ts';
-import type { PointerInfo, PreviewItem } from './types.ts';
+import type { PointerInfo, PreviewItem, SegmentoPrevia3D } from './types.ts';
 
 const REFS: readonly RefPecaLinha[] = ['pontaA', 'pontaB', 'centro', 'ultimaConexao'];
 const ROTULO_REF: Readonly<Record<RefPecaLinha, string>> = {
@@ -28,6 +29,8 @@ const ROTULO_REF: Readonly<Record<RefPecaLinha, string>> = {
 export class PecaLinhaTool extends ToolBase {
   readonly id = 'pecaLinha';
   readonly label = 'Peça em linha';
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return 'Peça em linha: passe sobre um tubo e clique, ou digite a distância + Enter (Tab muda ponta; Espaço gira 90°).';
   }
@@ -36,13 +39,24 @@ export class PecaLinhaTool extends ToolBase {
   private giro = 0;
   private alvo: TrechoAlvo | null = null;
   private plano: PlanoTrecho | null = null;
+  private pontoSnap3d: readonly [number, number, number] | null = null;
   private motivoBloq: string | null = null;
+
+  preview3d(): SegmentoPrevia3D[] {
+    const base = this.pontoSnap3d ? [{ a: this.pontoSnap3d, b: this.pontoSnap3d, point: this.pontoSnap3d }] : [];
+    if (!this.plano) return base;
+    if (this.plano.bloqueado !== undefined && this.plano.trechoBloqueado) {
+      return [...base, { a: this.plano.trechoBloqueado.a, b: this.plano.trechoBloqueado.b, dashed: true, invalid: true }];
+    }
+    return [...base, ...[...this.plano.esticados, ...this.plano.fantasmas].map((s) => ({ a: s.a, b: s.b, dashed: true }))];
+  }
 
   protected reset(): void {
     this.items = [];
     this.inf = null;
     this.alvo = null;
     this.plano = null;
+    this.pontoSnap3d = null;
     this.motivoBloq = null;
   }
 
@@ -79,20 +93,23 @@ export class PecaLinhaTool extends ToolBase {
     const proj = this.env.project();
     const q = quadroAtivo(this.env);
     const emVista = q ? alvoDeTuboNaVista(proj, q, p.raw, this.tolTubo(), this.env.section?.()?.hidden?.()) : null;
-    const T = q ? (emVista?.alvo ?? null) : alvoDeTuboEm(proj, this.env.levelId(), p.raw, this.tolTubo());
+    const em3d = !q && (p.ray3d || p.hitZ !== undefined) ? alvoDeTubo3d(this.env, p.raw, this.tolTubo(), p) : null;
+    const T = q ? (emVista?.alvo ?? null) : em3d ? em3d.alvo : alvoDeTuboEm(proj, this.env.levelId(), p.raw, this.tolTubo());
     if (!T) {
       this.alvo = null;
       this.plano = null;
+      this.pontoSnap3d = null;
       this.motivoBloq = null;
       this.items = [];
       this.env.say(this.hint);
       return;
     }
     this.alvo = T;
+    this.pontoSnap3d = em3d ? em3d.xyz : null;
     const giro = this.env.options().pecaLinhaGiro ?? this.giro;
     const famId = this.familiaEscolhida(T.id);
-    const atAlvo = emVista ? { x: emVista.xyz[0], y: emVista.xyz[1] } : p.raw;
-    const zAlvo = emVista ? emVista.xyz[2] : p.hitZ;
+    const atAlvo = emVista ? { x: emVista.xyz[0], y: emVista.xyz[1] } : em3d ? { x: em3d.xyz[0], y: em3d.xyz[1] } : p.raw;
+    const zAlvo = emVista ? emVista.xyz[2] : em3d ? em3d.xyz[2] : p.hitZ;
     const pl = planejarPecaEmLinha(proj, T.id, famId, {
       at: atAlvo,
       giro,

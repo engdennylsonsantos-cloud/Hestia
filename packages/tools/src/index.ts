@@ -160,6 +160,18 @@ export { sectionSnapIndex, type SectionSnapIndex } from './sectionSnapIndex.ts';
 export { sectionSnapIndexDoProjeto } from './sectionSnapComGuardaCorpo.ts';
 export { resolveSectionAnnotations, resolveSectionDimensions, resolveSectionDimRef, sectionDimRefAt } from './sectionDimRefs.ts';
 export * from './planoVista.ts';
+export {
+  pontoDoTresD,
+  intersectarPlanoHorizontal,
+  resolvePontoTubo3d,
+  pontoDigitado3d,
+  alvoLigar3d,
+  segmentosVerificacao3d,
+  type Raio3D,
+  type SuperficieHit3D,
+  type ModoPonto3D,
+  type ResultadoPonto3D,
+} from './planoTresD.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

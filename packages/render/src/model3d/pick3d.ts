@@ -263,6 +263,90 @@ function pickElementNoBvh(root: THREE.Object3D, camera: THREE.Camera, ndc: { x: 
   return best ? { id: best.id, point: best.point, kind: best.kind } : null;
 }
 
+/** Superfície de um elemento atingida por um raio 3D (M22), com posição no mundo e distância da câmera. */
+export interface Superficie3dHit {
+  elementId: Id;
+  ponto: [number, number, number];
+  distancia: number;
+}
+
+const REF_SUPERFICIE_KINDS = new Set<GraphicsCategory>([
+  'wall',
+  'slab',
+  'floor',
+  'ceiling',
+  'roof',
+  'column',
+  'beam',
+  'ramp',
+  'stair',
+  'site',
+]);
+
+function ancestraisVisiveis(o: THREE.Object3D): boolean {
+  if (!o.visible && o.userData.caixasPick !== true) return false;
+  for (let p: THREE.Object3D | null = o.parent; p; p = p.parent) {
+    if (!p.visible) return false;
+  }
+  return true;
+}
+
+/**
+ * Superfícies do modelo atingidas pelo raio em `ndc`, usando o BVH de cada malha com `userData.ranges`.
+ * Quando `aceitar` é fornecido, triângulos pertencentes a elementos rejeitados (ex.: disciplina bloqueada)
+ * são ignorados diretamente na travessia do BVH, permitindo alcançar superfícies atrás deles.
+ * Malhas estruturais em meio-tom (`ranges` vazio e categoria de casca) continuam sendo superfícies físicas de apoio.
+ */
+export function pickSuperficies3d(
+  root: THREE.Object3D,
+  camera: THREE.Camera,
+  ndc: { x: number; y: number },
+  normalizarId: (id: Id) => Id = (id) => id,
+  aceitar?: (id: Id) => boolean,
+): Superficie3dHit[] {
+  root.updateMatrixWorld(true);
+  const targets: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.userData.semPick !== true && m.userData.ranges && ancestraisVisiveis(m)) targets.push(m);
+  });
+  if (!targets.length) return [];
+
+  rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+  const hits: Superficie3dHit[] = [];
+  for (const m of targets) {
+    const bvh = bvhOf(m);
+    if (!bvh) continue;
+    const rawRanges = m.userData.ranges as ElementRange[];
+    inv.copy(m.matrixWorld).invert();
+    local.copy(rc.ray).applyMatrix4(inv);
+    const side = Array.isArray(m.material) ? THREE.DoubleSide : (m.material?.side ?? THREE.FrontSide);
+
+    if (rawRanges.length === 0) {
+      const kind = m.userData.kind as GraphicsCategory | undefined;
+      if (!kind || !REF_SUPERFICIE_KINDS.has(kind)) continue;
+      const hit = raycastBlocosBvh(bvh, local, Infinity, side);
+      if (!hit) continue;
+      const point = hit.point.applyMatrix4(m.matrixWorld);
+      hits.push({ elementId: `__superficie_${kind}`, ponto: [point.x, point.y, point.z], distancia: rc.ray.origin.distanceTo(point) });
+      continue;
+    }
+
+    const ranges = sortedRanges(rawRanges);
+    const hit = raycastBlocosBvh(bvh, local, Infinity, side, (face) => {
+      const r = rangeAt(ranges, face);
+      return r !== undefined && (!aceitar || aceitar(normalizarId(r.id)));
+    });
+    if (!hit) continue;
+    const r = rangeAt(ranges, hit.faceIndex);
+    if (!r) continue;
+    const point = hit.point.applyMatrix4(m.matrixWorld);
+    hits.push({ elementId: normalizarId(r.id), ponto: [point.x, point.y, point.z], distancia: rc.ray.origin.distanceTo(point) });
+  }
+  hits.sort((a, b) => a.distancia - b.distancia);
+  return hits;
+}
+
 const bvhs = new WeakMap<THREE.BufferGeometry, { bvh: BlocosBvh | null; versao: number }>();
 
 /**

@@ -17,6 +17,7 @@ import {
   type Project,
 } from '@hestia/model';
 import { aplicarRemoverPlanoPeca, passoInserirPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
+import { pontoDoTresD, type Raio3D } from './planoTresD.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { MARGEM } from './tuboDividir.ts';
 import {
@@ -188,6 +189,25 @@ export function alvoDeTuboNaVista(
     }
   }
   return melhor ? { alvo: melhor.alvo, xyz: melhor.xyz } : null;
+}
+
+/** Localiza `TrechoAlvo` em 3D usando `hit3d` ou raio do mouse (M22). */
+export function alvoDeTubo3d(
+  env: ToolEnv,
+  raw: Vec2,
+  tol: number,
+  opts: { hit3d?: Id | null; hitZ?: number; ray3d?: Raio3D; superficies3d?: ReadonlyArray<{ elementId: Id; ponto: readonly [number, number, number]; distancia: number }> } = {},
+): { alvo: TrechoAlvo; xyz: V3 } | null {
+  const p = env.project();
+  const res = opts.ray3d ? pontoDoTresD(env, opts.ray3d, { toleranciaSnapM: tol, candidatosSuperficie: opts.superficies3d }) : null;
+  const id = res?.origem === 'tubo' ? res.elementId : (opts.hit3d ?? res?.elementId ?? null);
+  const T = id ? trechoDoProjeto(p, id) : null;
+  if (!T || !ehTuboRealFam(p.componentFamilies?.[T.tubo.c.familyId] as Familia)) return null;
+  const pt = res?.ponto ?? ([raw.x, raw.y, opts.hitZ ?? (T.a[2] + T.b[2]) / 2] as const);
+  const d = sub(T.b, T.a);
+  const l2 = dot(d, d);
+  const u = l2 > 1e-9 ? Math.max(0, Math.min(1, dot(sub(pt, T.a), d) / l2)) : 0.5;
+  return { alvo: T, xyz: [T.a[0] + d[0] * u, T.a[1] + d[1] * u, T.a[2] + d[2] * u] };
 }
 
 /** Pontos notáveis no eixo do trecho: meio (1/2) e terços (1/3, 2/3). */

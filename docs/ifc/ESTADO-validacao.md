@@ -48,6 +48,8 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [ ] GRF003: `IfcProjectedCRS`/`IfcMapConversion` (decisão: o modelo não tem georreferência; inventar um EPSG seria falso)
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)
+- [x] Regras para elemento novo escritas em `docs/ifc/regras-exportacao.md` (só texto; a automação R1/R2 ainda não existe)
+- [ ] Automação das regras: tabela de cobertura + fixture "todos os elementos" + `ifc:bsi` no gate
 - [ ] Upload manual no serviço oficial (usuário)
 
 Licenças: CreaBIM/ConstructCraft/Arch3D são GPL-3.0 (o Hestia é MIT): só técnicas do padrão IFC, nada de código copiado.

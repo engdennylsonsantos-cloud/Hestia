@@ -57,7 +57,7 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [x] Tipos com kernel (cortina, guarda-corpo, massa, terreno) validados via `IFC_DUMP_DIR` nos testes wasm: achou e corrigiu OJP001 (peças agregadas da cortina e do guarda-corpo com placement relativo ao todo), QTY001 (`Qto_CurtainWallQuantities` padrão + `Hestia_CurtainWallQuantities`) e OJT001 (`PredefinedType` do guarda-corpo só no tipo). Agora 0 erros. Não é gate automático (precisa do wasm).
 - [x] Lote (`lot`) exportado: `IfcAnnotation` com polilinha fechada, contida no `IfcSite` (o `IfcSite` não admite representação, SPS008). Fixture `todos-elementos`, 0 erros.
 - [x] Móvel importado (`furniture`) exportado como `IfcFurniture` com malha das peças no mundo (espelhado inverte a ordem dos vértices). Fixture `todos-elementos`, 0 erros.
-- [ ] Massa, terreno, guarda-corpo e cortina só têm teste de ponta a ponta com o kernel (wasm)
+- [x] Massa, terreno, guarda-corpo e cortina: o job `wasm` do CI grava o IFC dos testes (`IFC_DUMP_DIR`) e roda as regras da buildingSMART (`--warnings-fail --permitir=GRF003`); o job é `continue-on-error`, então aparece no CI sem bloquear o merge.
 - [ ] Upload manual no serviço oficial (usuário)
 
 Licenças: CreaBIM/ConstructCraft/Arch3D são GPL-3.0 (o Hestia é MIT): só técnicas do padrão IFC, nada de código copiado.

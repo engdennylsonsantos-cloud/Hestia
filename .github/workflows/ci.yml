@@ -101,6 +101,13 @@ jobs:
       - run: npx vitest run --config vitest.wasm.config.ts
         env:
           KERNEL_WASM_PATH: ${{ runner.temp }}/wasm/geom_wasm.wasm
+          IFC_DUMP_DIR: ${{ runner.temp }}/ifc-kernel
+      # Tipos de IFC que só existem com o kernel (cortina, guarda-corpo, massa, terreno): o IFC gravado pelos testes passa nas
+      # regras da buildingSMART (docs/ifc/regras-exportacao.md, R1). GRF003 é permitido por decisão registrada (modelo sem localização).
+      - run: bash scripts/ifc-quality/bsi-setup.sh "$RUNNER_TEMP/ifc-gherkin-rules"
+      - run: python3 scripts/ifc-quality/bsi-rules.py "$RUNNER_TEMP"/ifc-kernel/*.ifc --warnings-fail --permitir=GRF003
+        env:
+          BSI_GHERKIN_DIR: ${{ runner.temp }}/ifc-gherkin-rules
       - run: npx vite-node scripts/kernel-harness.mts -- --sintetico 10 --wasm "$RUNNER_TEMP/wasm/geom_wasm.wasm"
       - run: node scripts/verificar-wasm.mjs --estrito
 

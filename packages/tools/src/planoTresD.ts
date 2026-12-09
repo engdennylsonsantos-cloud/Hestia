@@ -16,6 +16,7 @@ import {
   type Project,
 } from '@hestia/model';
 import { ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { podeUsarNoPlano } from './visibilidade.ts';
 import { portaCompativelCom } from './tuboCorteHelper.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
@@ -192,9 +193,7 @@ function intersectarSuperficieSintetica(p: Project, raio: Raio3D, permitido: (id
  */
 export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3D = {}): ResultadoPonto3D {
   const p = env.project();
-  const hidden = env.hiddenInView?.();
-  const bloqueados = env.bloqueados?.();
-  const permitido = (id: Id): boolean => !hidden?.has(id) && !bloqueados?.has(id);
+  const permitido = (id: Id): boolean => podeUsarNoPlano(env, id);
   const tolSnap = modo.toleranciaSnapM ?? 0.15;
   const travarZ = Boolean(modo.travarZ && modo.ultimoPonto);
   const zTravado = modo.ultimoPonto?.[2];

@@ -50,6 +50,7 @@ const DN_PADRAO_MERCADO: Readonly<Record<string, number>> = {
   agua_fria: 25,
   agua_quente: 25,
   eletroduto: 20,
+  incendio: 25,
 };
 
 /** Lê DN padrão de `p.notasProjeto` (quando editado no projeto) com fallback documentado. */

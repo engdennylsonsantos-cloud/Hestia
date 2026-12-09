@@ -388,7 +388,18 @@ export function compararB3(ref: JuncaoB3, rust: JuncaoB3, opcoes: OpcoesComparar
       const banda = p.meta?.banda;
       const ps = banda === undefined || banda === null ? undefined : fp?.get(banda);
       if (ps) {
-        for (const x of ps) if (x.z0 <= z && z <= x.z1 && x.poligono.length) partes.push(x.poligono);
+        for (const x of ps) {
+          if (!(x.z0 <= z && z <= x.z1 && x.poligono.length)) continue;
+          if (p.plana) {
+            partes.push(x.poligono);
+            continue;
+          }
+          // Faixa de topo inclinado: a parte é uma fatia da ENVOLVENTE de cota (`slopedBandPieces` a converte na peça real). Na altura `z` só existe
+          // material onde o topo do plano passa de `z`: a fatia é cortada pela região da própria faixa nessa altura. Sem isto o polígono da fatia valeria
+          // inteiro, e duas partições verticais diferentes da mesma faixa (a do TS e a do Rust) pareceriam regiões diferentes.
+          const real = regiaoNaAltura([{ ...p, poligono: x.poligono }], z);
+          if (real.length) partes.push(real);
+        }
         continue;
       }
       const ra = regiaoNaAltura([p], z);

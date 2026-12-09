@@ -74,8 +74,9 @@ const SEM_TRACADO = new Set([
   'spotElevation', 'spotCoordinate', 'northArrow', 'terrainSpot',
   // Definir norte (N3): dois cliques só medem o ângulo; não criam elemento no modelo.
   'defineNorth',
-  // Ficha M01: placeholders do registro (Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga)
-  // ainda não traçam nada; cada ficha dona os classifica quando implementar o traçado.
+  // Ficha M12 implementou `ligar` (2 cliques), M15 `pecaLinha` (1 clique sobre o eixo do tubo) e M96 `gradeAmbiente` (1 clique
+  // no ambiente + Enter): não traçam polilinha, portanto ficam em SEM_TRACADO. `rotaFuga` (M98) traça polilinha pelo núcleo
+  // comum e está em LINEARES. Bandeja e Interruptor seguem placeholders da M01, sem traçado.
   'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente',
 ]);
 

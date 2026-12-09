@@ -158,8 +158,8 @@ const VIS_SEQUENCES: Record<string, VisCommand> = {
   V6: 'hideInView', V7: 'hideCategoryInView', V8: 'revealHidden', V9: 'unhideInView', V0: 'unhideCategoryInView',
 };
 
-/** Ferramentas que fazem sentido na vista de corte/elevação. As demais continuam exclusivas da planta. */
-const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy']);
+/** Ferramentas que funcionam na vista de corte/elevação. As demais continuam exclusivas da planta. */
+const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component']);
 
 export class Editor {
   readonly store = new ProjectStore(createEmptyProject(useI18n.getState().lang));
@@ -288,6 +288,8 @@ export class Editor {
           ...extra,
         }),
         result: () => result,
+        line: { a: view.a, b: view.b, depth: view.depth },
+        elevation: view.kind === 'elevation',
         hidden: () => visibilityOf(this.project, useUi.getState()).hidden,
       };
     },
@@ -786,10 +788,10 @@ export class Editor {
       return;
     }
     if (this.perimetro.intercepta(id)) return;
-    // No corte/elevação só entram as ferramentas de leitura e anotação. As de desenho de planta não devem expulsar
-    // o usuário da vista: apenas explicam por que não estão disponíveis ali.
+    // No corte/elevação só entram as ferramentas suportadas ali. As de planta não devem expulsar o usuário da vista.
     if (st.view === 'section' && !SECTION_TOOLS.has(id)) {
-      useUi.setState({ status: { key: 'eds_msg_section_tools_only' } });
+      const view = st.sectionId ? this.project.views.find((v) => v.id === st.sectionId) : undefined;
+      useUi.setState({ status: { key: view?.kind === 'elevation' ? 'm20_ferramenta_nao_elevacao' : 'eds_msg_section_tools_only' } });
       return;
     }
     if (clearSelectionForTool(id)) useUi.setState({ selection: [] });
@@ -995,7 +997,10 @@ export class Editor {
     })) { alternarModoGizmo(); return true; }
     // Na 3D, Esc segue o da planta (cancela a operação, senão volta à Selecionar; decisão 0016 §5). Ferramenta de escolha (Anexar topo): Enter e Tab seguem para a planta, senão a etapa não avança.
     // Tab com a Selecionar passa ao da planta (percorre o subelemento da cortina também na 3D).
-    if (ui.view === '3d' && k !== 'Escape' && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
+    const emEntrada3d =
+      this.tool.preview3d !== undefined
+      && (k === 'Enter' || k === 'Tab' || k === ' ' || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
+    if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
     if (k === 'Escape' && ui.view === '3d' && ui.facePaint.active) {
       useUi.setState({ facePaint: { ...ui.facePaint, active: false, mode: 'paint', hoverHit: null } });
       return true;
@@ -1062,6 +1067,7 @@ export class Editor {
         || this.tool.id === 'footing'
         || this.tool.id === 'component'
         || this.tool.id === 'furniture'
+        || this.tool.id === 'pecaLinha'
       )
     ) {
       this.tool.space?.();
@@ -1077,6 +1083,11 @@ export class Editor {
     if (e.altKey || ui.typed || this.tool.freeText) return false;
     if (!this.tool.inputPrompt() && this.tool.onKey?.(k)) {
       this.bump();
+      return true;
+    }
+    // Atalho contextual M12: L dentro de Tubo, Eletroduto ou Bandeja abre Ligar, sem roubar L (Alinhar) do perfil simples.
+    if (!mod && !e.shiftKey && k.toUpperCase() === 'L' && useAtalhos.getState().pendente === '' && (this.tool.id === 'tubo' || this.tool.id === 'eletroduto' || this.tool.id === 'bandeja')) {
+      this.setTool('ligar');
       return true;
     }
     // Teclas próprias da ferramenta (Componente: R gira, Shift+R gira ao contrário, M espelha), sem sequência de atalho em andamento.

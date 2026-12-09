@@ -92,7 +92,7 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
 }
 
 /** Famílias do projeto mais as da biblioteca que as regras citam (a conta de recuo vale antes de a conexão estar gravada). */
-function familiasDasRegras(p: Project, regras: RegrasConexao): Record<string, Familia> {
+export function familiasDasRegras(p: Project, regras: RegrasConexao): Record<string, Familia> {
   const fams: Record<string, Familia> = {};
   for (const id of Object.values(regras)) {
     const f = id !== '' ? (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id)) : undefined;
@@ -205,7 +205,7 @@ function eixoNoQuadro(q: Quadro, d: readonly number[]): Eixo | null {
 }
 
 /** Caminhos em eixos de `a` a `b` com as saídas e chegadas permitidas pelo tê (corrida perpendicular) e pelas portas com direção. */
-function rotasEmEixos(e: EntradaRota, a: PontoTubo, b: PontoTubo, sobA: MeioDeTubo | null, sobB: MeioDeTubo | null): PlanoCadeia[] {
+export function rotasEmEixos(e: EntradaRota, a: PontoTubo, b: PontoTubo, sobA: MeioDeTubo | null, sobB: MeioDeTubo | null): PlanoCadeia[] {
   const regras = e.regras;
   const corrida = sobA ?? sobB;
   if (!regras || !corrida) return [];
@@ -255,7 +255,7 @@ function comprimentoDoPe(e: EntradaRota, fams: Record<string, Familia>, sob: Mei
 }
 
 /** Planta o tubo curto + redução nas pontas em derivação cujo DN da corrida difere do ramal (a cadeia ganha um trecho de DN da corrida). */
-function comPes(e: EntradaRota, plano: PlanoCadeia, sobA: MeioDeTubo | null, sobB: MeioDeTubo | null, fams: Record<string, Familia>): PlanoCadeia | BloqueioRota {
+export function comPes(e: EntradaRota, plano: PlanoCadeia, sobA: MeioDeTubo | null, sobB: MeioDeTubo | null, fams: Record<string, Familia>): PlanoCadeia | BloqueioRota {
   let { pts, dns } = plano;
   const curto = (nome: string, ls: number, len: number): BloqueioRota => ({ motivo: `Trecho curto demais: o ${nome} do ramal tem ${Math.round(len * 1000)} mm e o tubo curto mais a redução precisam de ${Math.round(ls * 1000)} mm.`, sugestao: 'Sugestão: afaste o ponto final ou use o DN da corrida.', naFala: true });
   if (sobA && !iguais(sobA.ext.dn, dns[0] as number)) {

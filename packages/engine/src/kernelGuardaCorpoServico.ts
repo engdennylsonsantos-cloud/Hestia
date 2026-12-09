@@ -154,9 +154,18 @@ export class ServicoGuardaCorpo {
     [...this.ouvintesPronto].forEach((f) => f());
   }
 
-  /** Há algum guarda-corpo no projeto? (evita criar a cena à toa) */
+  private static readonly temCache = new WeakMap<Project, boolean>();
+
+  /** Há algum guarda-corpo no projeto? (evita criar a cena à toa; resultado guardado por snapshot de projeto) */
   static temGuardaCorpo(p: Project): boolean {
-    return Object.values(p.elements).some(isGuardaCorpo);
+    const hit = ServicoGuardaCorpo.temCache.get(p);
+    if (hit !== undefined) return hit;
+    let achou = false;
+    for (const id in p.elements) {
+      if (isGuardaCorpo(p.elements[id]!)) { achou = true; break; }
+    }
+    ServicoGuardaCorpo.temCache.set(p, achou);
+    return achou;
   }
 
   /** O projeto atual está na cena? Reenvia só a diferença quando mudou. Devolve `false` sem kernel pronto. */

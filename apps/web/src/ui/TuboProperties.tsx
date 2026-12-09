@@ -8,6 +8,7 @@ import { Group, NumField, Row } from './fields.tsx';
 import { Lista, type OpcaoSeletor } from './kit/index.ts';
 import { TuboSistema } from './TuboSistema.tsx';
 import { SISTEMAS_DO_TUBO } from './tuboSistemaModelo.ts';
+import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
 
 /** Diâmetros nominais (mm) oferecidos no painel; o DN fica em `opcoesTubo`, lido pela ferramenta a cada clique. */
 const DN_COMUNS = [32, 40, 50, 75, 100, 150, 200];
@@ -97,6 +98,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
       <Row label="Mudança de cota" htmlFor="place-tubo-modocota">
         <Lista id="place-tubo-modocota" ariaLabel="Mudança de cota" value={opc.modoCota} opcoes={MODOS_COTA.map((m) => ({ valor: m.id, rotulo: m.nome }))} onChange={(v) => { opc.modoCota = v as ModoCota; redesenhar((n) => n + 1); }} />
       </Row>
+      {tipoDaFamiliaDeTubo(atual) ? <ReaplicarTipoBotao tipoId={tipoDaFamiliaDeTubo(atual)?.id} /> : null}
     </Group>
   );
 }

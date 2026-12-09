@@ -216,6 +216,15 @@ export class TrimTool extends ToolBase {
     this.env.done();
   }
 
+  override tab(reverso = false): void {
+    if (this.tubos.busy()) this.tubos.tab(reverso);
+  }
+
+  override confirm(): void {
+    if (this.tubos.busy() && this.tubos.confirm()) return;
+    super.confirm();
+  }
+
   override move(p: PointerInfo): void {
     const tubo = this.tubos.move(p);
     if (tubo) {

@@ -1,6 +1,7 @@
 import { multiArea, type Polygon, type Vec2 } from '@hestia/geom';
 import { t, type Lang } from './i18n.ts';
-import { isRoof, type Id, type Layer, type Project, type Roof, type RoofEave, type RoofType } from './types.ts';
+import { criarCachePorNivel } from './nivelCache.ts';
+import { isRoof, type Id, type Layer, type Roof, type RoofEave, type RoofType } from './types.ts';
 
 export const DEFAULT_EAVE: RoofEave = { fascia: false, fasciaHeight: 0.2, gutter: false, soffit: false };
 
@@ -29,11 +30,7 @@ export function makeRoof(r: RoofInput): Omit<Roof, 'order'> {
   };
 }
 
-export const roofsOnLevel = (p: Project, levelId: Id): Roof[] =>
-  Object.values(p.elements)
-    .filter(isRoof)
-    .filter((r) => r.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+export const roofsOnLevel = criarCachePorNivel(isRoof);
 
 export const roofTypeThickness = (t: RoofType): number => t.layers.reduce((s, l) => s + l.thickness, 0);
 

@@ -5,6 +5,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
+import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
 import { comumDe } from './componentPropAcoes.ts';
 import {
   aplicarInclinacao,
@@ -43,6 +44,7 @@ const executar = (acao: () => void): void => {
 export function ComponentePropriedadesMep({ familia, components }: PropsMep): ReactElement | null {
   const p = useProject();
   const { t } = useT();
+  const ligacaoSel = useUi((s) => s.ligacaoSelecionada);
   const temLigacoes = (familia.ligacoes?.length ?? 0) > 0;
   const verificacoes = familia.verificacoes ?? [];
   const tabelas = familia.tabelas ?? [];
@@ -109,8 +111,10 @@ export function ComponentePropriedadesMep({ familia, components }: PropsMep): Re
             <div className="hint">{t('mi_selecione_uma')}</div>
           ) : (
             <>
-              {linhas.map((linha) => (
-                <div className="prow" key={linha.ligacao.id} style={{ alignItems: 'start' }}>
+              {linhas.map((linha) => {
+                const portSel = ligacaoSel?.componentId === unica.id && ligacaoSel.ligacaoId === linha.ligacao.id;
+                return (
+                <div className={portSel ? 'prow selected' : 'prow'} data-selected={portSel ? 'true' : undefined} key={linha.ligacao.id} style={{ alignItems: 'start' }}>
                   <span className="lbl">{linha.ligacao.nome}</span>
                   <span className="val">
                     {linha.conexao
@@ -140,7 +144,7 @@ export function ComponentePropriedadesMep({ familia, components }: PropsMep): Re
                     </button>
                   )}
                 </div>
-              ))}
+              );})}
               <Row label={t('mi_sistema')} htmlFor="p-comp-sistema">
                 {sistema ? (
                   <TextField
@@ -154,6 +158,7 @@ export function ComponentePropriedadesMep({ familia, components }: PropsMep): Re
               </Row>
             </>
           )}
+          <BotaoLigarTodas ids={ids} />
         </Group>
       )}
       {(verificacoes.length > 0 || tabelas.length > 0) && !unica && (

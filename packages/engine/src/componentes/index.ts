@@ -66,3 +66,4 @@ export { planejarTrocaDeBitola, type AlertaTroca, type CodigoAlertaTroca, type C
 export * from './emendaBarra.ts';
 export * from './quantitativosHidraulicos.ts';
 export * from './filtroSistemas.ts';
+export * from './trocaPeca.ts';

@@ -96,8 +96,18 @@ export interface AssinaturasProjeto {
   comTelhado: Id[];
 }
 
-/** Assinaturas do projeto para as chaves dos níveis (uma passada sobre os elementos). */
+const ASSINATURAS_CACHE = new WeakMap<Project, AssinaturasProjeto>();
+
+/** Assinaturas do projeto para as chaves dos níveis (uma passada sobre os elementos, em cache por projeto imutável). */
 export function assinaturasDoProjeto(p: Project): AssinaturasProjeto {
+  const hit = ASSINATURAS_CACHE.get(p);
+  if (hit) return hit;
+  const calc = calcularAssinaturasDoProjeto(p);
+  ASSINATURAS_CACHE.set(p, calc);
+  return calc;
+}
+
+function calcularAssinaturasDoProjeto(p: Project): AssinaturasProjeto {
   // Fora da assinatura global: o que não entra na geometria 3D nem na resolução dos níveis. Cortes/elevações (`views`),
   // plantas de área, categorias e esquemas de cor de ambiente, contador de ordem e nome. Antes, apagar um corte ou criar
   // qualquer elemento (o `nextOrder` sobe) mudava a chave de TODOS os pavimentos e remontava o prédio inteiro (~6 s).

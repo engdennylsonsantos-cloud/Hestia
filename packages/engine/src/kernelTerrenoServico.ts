@@ -80,9 +80,18 @@ export class ServicoTerreno {
     [...this.ouvintesPronto].forEach((f) => f());
   }
 
-  /** Há algum terreno no projeto? (evita criar a cena à toa) */
+  private static readonly temCache = new WeakMap<Project, boolean>();
+
+  /** Há algum terreno no projeto? (evita criar a cena à toa; resultado guardado por snapshot de projeto) */
   static temTerreno(p: Project): boolean {
-    return Object.values(p.elements).some(isTerrain);
+    const hit = ServicoTerreno.temCache.get(p);
+    if (hit !== undefined) return hit;
+    let achou = false;
+    for (const id in p.elements) {
+      if (isTerrain(p.elements[id]!)) { achou = true; break; }
+    }
+    ServicoTerreno.temCache.set(p, achou);
+    return achou;
   }
 
   /** Mensagem da última falha do kernel para o projeto `p` (envio ou consulta recusados), ou `null`. */

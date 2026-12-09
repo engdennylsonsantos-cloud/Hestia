@@ -516,3 +516,5 @@ Código: `notaDe` do crítico passou a ser exportada como `notaCriticaDe` (colid
 Stub: `packages/engine/src/componentes/trocaPeca.ts` (M10, frente A ainda não entregue): `reaplicarTipo` recusa sempre. A frente A substitui o arquivo mantendo os nomes.
 
 Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git diff` contra `integra/029` e, no `ouroZoom`, rodando com o `build.ts` da base): `ouroZoom.test.ts` (ouro do desenho da planta, 51 casos), `openingSchedule*`, `openingModelOmitirLados` (soleira), `OpeningTypeDialog`, `camposPorTipo`, `camposTravados` (aba Soleira), `paletaIluminacao` (spot embutido), `check-units` (28 arquivos fora do MEP).
+## Verificação P5a — Corpos MEP em corte e elevação (ficha M20)
+- `packages/engine/src/sectionMepCorpos.test.ts`: `computeSection` sozinho não corta elementos MEP (trata elementos arquitetônicos), enquanto `corposNoCorte` (unido em `buildSectionDrawList`) já corta (`cut`) tubos/conexões que atravessam o plano e projeta (`beyond`) os que ficam à frente do plano dentro de `depth`. Seleção por corpo/ligação no corte e filtragem por tom/cor de sistema ficam tratados na M21.

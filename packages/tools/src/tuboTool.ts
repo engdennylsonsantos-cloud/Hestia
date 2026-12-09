@@ -12,7 +12,9 @@ import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } f
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
-import type { PointerInfo, ToolEnv } from './types.ts';
+import { pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
+import { pontoDigitadoNaVista, previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
+import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 export { pontasDoTubo };
 
@@ -75,16 +77,15 @@ export class TuboTool extends ToolBase {
   readonly label: string;
   readonly hint: string;
   readonly pick3d = true;
+  readonly hover3d = true;
   private inicio: PontoTubo | null = null;
-  /** Recuos (m) a aplicar nas pontas dos trechos do passo atual, depois das conexões (tubo entra na bolsa). */
   private aparos: Aparo[] = [];
   private bloqueio: BloqueioTubo | null = null;
-  /** Porta livre que o cursor pega agora (a do último `ponto`), para o halo forte da prévia. */
   private porta: LigacaoAberta | null = null;
-  /** Meio de tubo que o cursor pega agora (snap 'derivar aqui', ficha F5). */
   private meio: MeioDeTubo | null = null;
-  /** Barras antigas cujos ids e propriedades a rota gravada reaproveita (F6c). */
   private reuso: readonly Component[] = [];
+  private cursor3d: [number, number, number] | null = null;
+  private segs3d: SegmentoPrevia3D[] = [];
   protected readonly opc: OpcoesTraco;
 
   constructor(env: ToolEnv, protected readonly cfg: ConfigTraco = CONFIG_TUBO) {
@@ -100,6 +101,12 @@ export class TuboTool extends ToolBase {
     this.inf = null;
     this.inicio = null;
     this.bloqueio = null;
+    this.cursor3d = null;
+    this.segs3d = [];
+  }
+
+  preview3d(): SegmentoPrevia3D[] {
+    return this.segs3d;
   }
 
   protected busy(): boolean {
@@ -113,6 +120,15 @@ export class TuboTool extends ToolBase {
   /** Tab: lembra que o comprimento é digitável (o campo de valor recebe o número e o Enter confirma). */
   override tab(): void {
     if (this.inicio) this.env.say('Digite o comprimento do trecho e confirme com Enter.');
+  }
+
+  /** Atalho contextual: tecla L dentro de Tubo ou Eletroduto abre a ferramenta Ligar sem roubar o L do perfil simples. */
+  key(tecla: string, shift = false): boolean {
+    if (!shift && (tecla === 'l' || tecla === 'L') && this.env.trocarFerramenta) {
+      this.env.trocarFerramenta('ligar');
+      return true;
+    }
+    return false;
   }
 
   /** Família escolhida (opções) ou a padrão do domínio, e as pontas dela; avisa e devolve null se faltar algo. */
@@ -146,6 +162,21 @@ export class TuboTool extends ToolBase {
 
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
+    const q = quadroAtivo(this.env);
+    if (q) {
+      this.cursor3d = null;
+      const tol = Math.max(TOLERANCIA_MINIMA, 8 * this.env.metersPerPixel());
+      const r = resolvePontoTuboNaVista(this.env, q, p, ctx, this.inicio, ehFim, (pt, ex) => this.snap(pt as PointerInfo, ex).point, tol, this.bitolaLivre(ctx), this.opc.declividade, true);
+      this.porta = r.porta; this.meio = r.meio;
+      return r.pt;
+    }
+    if (p.ray3d || p.hitZ !== undefined) {
+      const tol = Math.max(TOLERANCIA_MINIMA, 10 * this.env.metersPerPixel());
+      const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), this.opc.declividade, this.opc.z);
+      this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
+      return r.pt;
+    }
+    this.cursor3d = null;
     const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
     let at: Vec2 = this.snap(p, de ? { from: de } : {}).point;
     if (de && (p.shift || this.env.options().orthoLock)) {
@@ -211,14 +242,21 @@ export class TuboTool extends ToolBase {
     const ctx = this.contexto();
     if (!ctx) return;
     const pt = this.ponto(p, ctx, this.inicio !== null);
-    this.items.push(...itensDePortas(p.raw, this.inicio ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz), this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx)), { kind: 'point', at: { x: pt.xyz[0], y: pt.xyz[1] } });
+    const q = quadroAtivo(this.env);
+    if (q) {
+      this.segs3d = [];
+      const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
+      this.items = previewTuboNaVista(this.env.project(), q, ctx, this.inf?.point ?? p.raw, this.inicio, pt, this.porta, this.meio, v, this.bloqueio, this.opc.dn, this.env.metersPerPixel(), this.bitolaLivre(ctx), this.env.section?.()?.hidden?.());
+      return;
+    }
+    const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
+    this.segs3d = (p.ray3d || p.hitZ !== undefined) ? segmentosVerificacao3d(this.inicio, pt, v) : [];
+    const cursorPlan = { x: pt.xyz[0], y: pt.xyz[1] };
+    this.items.push(...itensDePortas(cursorPlan, this.inicio ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz), this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx)), { kind: 'point', at: cursorPlan });
     if (this.meio) {
       const sem = semDerivacao(ctx.familia.id, regrasDoDominio(ctx, this.env.project(), this.opc.dn), ctx.pontas.inicio.dominio);
       this.items.push(...itensDoMeio(this.meio, this.env.metersPerPixel(), sem ? 'Sem derivação neste tipo' : `Derivar aqui (DN ${this.meio.ext.dn})`));
     }
-    // Prévia: o trecho que seria bloqueado fica VERMELHO com o motivo (mesma conta do clique, sem gravar); senão a ROTA inteira em fantasma
-    // (reta, prumada ou rota até o alvo), com o alerta de ângulo sem peça.
-    const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
     const hover = v?.bloqueio ?? null;
     if (this.inicio && hover) this.items.push(...itensDoBloqueio({ a: { x: this.inicio.xyz[0], y: this.inicio.xyz[1] }, b: { x: pt.xyz[0], y: pt.xyz[1] }, motivo: hover.motivo, sugestao: hover.sugestao }, true));
     else if (this.inicio && v) {
@@ -389,6 +427,15 @@ export class TuboTool extends ToolBase {
     if (v === null || v <= 0) return false;
     const a = this.inicio.xyz;
     const ref = this.inf?.point ?? this.raw;
+    const q = quadroAtivo(this.env);
+    if (q) {
+      this.criar(ctx, this.inicio, { xyz: pontoDigitadoNaVista(q, a, ref, v), alvo: null });
+      return true;
+    }
+    if (this.cursor3d) {
+      this.criar(ctx, this.inicio, { xyz: pontoDigitado3d(a, this.cursor3d, v), alvo: null });
+      return true;
+    }
     const h = Math.hypot(ref.x - a[0], ref.y - a[1]);
     const ux = h < 1e-9 ? 1 : (ref.x - a[0]) / h;
     const uy = h < 1e-9 ? 0 : (ref.y - a[1]) / h;

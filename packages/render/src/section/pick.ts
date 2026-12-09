@@ -1,6 +1,7 @@
 import { boxOf, closestOnSegment, pointInMulti, type Box, type MultiPolygon, type Vec2 } from '@hestia/geom';
-import type { SectionOrigin, SectionPart, SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, GRAPHICS_CATEGORIES, sectionGraphicsOf, type Element, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { corposNoCorte, sectionFrame, type SectionLine, type SectionOrigin, type SectionPart, type SectionResult } from '@hestia/engine';
+import { categoriaDoElemento, GRAPHICS_CATEGORIES, isComponent, sectionGraphicsOf, type Element, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { ligacoesNoCorteDoComponente, projetarMundoNoCorte } from './sectionMep.ts';
 
 /** O mínimo do projeto que o picking do corte lê (categorias dos elementos e visibilidade da vista de corte). */
 type SecaoProject = Pick<Project, 'elements' | 'componentFamilies' | 'graphics' | 'sectionGraphics'>;
@@ -76,18 +77,23 @@ export function ownerOf(o: SectionOrigin, p?: SecaoProject): SectionPick | null 
  * vão e vão antes do além; por fim, a ordem da lista do motor. É a ordem de oclusão do motor, então o que está na
  * frente vem primeiro (a pintura faz o inverso: o mais longe primeiro e o corte por último).
  */
-export function sectionItems(s: SectionResult, hidden?: ReadonlySet<Id>, p?: Pick<Project, 'elements' | 'componentFamilies' | 'graphics' | 'sectionGraphics'>): SectionItem[] {
+export function sectionItems(
+  s: SectionResult,
+  hidden?: ReadonlySet<Id>,
+  p?: Pick<Project, 'elements' | 'componentFamilies' | 'graphics' | 'sectionGraphics'> & Partial<Pick<Project, 'levels'>>,
+  bloqueados?: ReadonlySet<Id>,
+): SectionItem[] {
   const items: Array<SectionItem & { order: number }> = [];
   // Categoria oculta pela vista de corte (`sectionGraphics.overrides[c].visible === false`): o que o desenho não mostra
   // também não é alvo de clique nem de caixa, como na planta.
   const categoriaOculta = p ? new Set(GRAPHICS_CATEGORIES.filter((c) => !sectionGraphicsOf(p).overrides[c].visible)) : null;
-  const visivel = (o: SectionPick): boolean => !hidden?.has(o.id) && !categoriaOculta?.has(o.kind);
+  const visivel = (o: SectionPick): boolean => !hidden?.has(o.id) && !bloqueados?.has(o.id) && !categoriaOculta?.has(o.kind);
   const push = (depth: number, rank: number, polygons0: MultiPolygon, owners0: SectionPick[], parts0?: SectionPart[]): void => {
     let polygons = polygons0;
     let owners = owners0;
     let parts = parts0;
-    // Oculto na vista (Hide in View/Isolar) ou categoria oculta: quem não é desenhado também não é selecionável.
-    if ((hidden?.size ?? 0) > 0 || categoriaOculta?.size) {
+    // Oculto na vista (Hide in View/Isolar), bloqueado (meio-tom) ou categoria oculta: quem não é desenhado/editável não é selecionável.
+    if ((hidden?.size ?? 0) > 0 || (bloqueados?.size ?? 0) > 0 || categoriaOculta?.size) {
       owners = owners0.filter(visivel);
       if (parts0) {
         parts = parts0.filter((pt) => { const d = ownerOf(pt.origin, p); return !d || visivel(d); });
@@ -98,14 +104,31 @@ export function sectionItems(s: SectionResult, hidden?: ReadonlySet<Id>, p?: Pic
     if (polygons.length === 0 || owners.length === 0) return;
     items.push({ depth, rank, polygons, owners, box: boxOf(polygons.flatMap((p) => p.flatMap((r) => r))), order: items.length, parts });
   };
+  const cutCompsExist = new Set<Id>();
   for (const r of s.cut) {
+    for (const src of r.sources) if (src.componentId) cutCompsExist.add(src.componentId);
     const owners = uniquePicks(r.sources.map((o) => ownerOf(o, p)).filter((o): o is SectionPick => o !== null));
     push(0, RANK.cut, r.polygons, owners, r.parts);
   }
   for (const o of s.openings) push(o.depth, RANK.opening, o.polygons, [{ id: o.openingId, kind: o.kind === 'door' ? 'door' : 'window' }]);
+  const beyondCompsExist = new Set<Id>();
   for (const b of s.beyond) {
+    if (b.componentId) beyondCompsExist.add(b.componentId);
     const owner = ownerOf(b, p);
     push(b.depth, RANK.beyond, b.polygons, owner ? [owner] : []);
+  }
+  if (p && s.plano) {
+    const corpos = corposNoCorte(p as Project, s.plano);
+    for (const c of corpos.cut) {
+      if (cutCompsExist.has(c.componentId)) continue;
+      const o = ownerOf({ componentId: c.componentId }, p);
+      if (o) push(0, RANK.cut, c.polygons, [o]);
+    }
+    for (const b of corpos.beyond) {
+      if (beyondCompsExist.has(b.componentId)) continue;
+      const o = ownerOf(b, p);
+      if (o) push(b.depth, RANK.beyond, b.polygons, [o]);
+    }
   }
   items.sort((x, y) => x.depth - y.depth || x.rank - y.rank || x.order - y.order);
   return items;
@@ -183,8 +206,15 @@ function ownerNear(it: SectionItem, p: Vec2, tolerance: number, project?: SecaoP
  * Corte unido (decisão 0016 §7): com `parts`, o dono é o da peça cujo polígono contém o ponto (interior) ou, na
  * segunda passagem, o da peça mais próxima da borda dentro da tolerância. Sem `parts`, vale o primeiro de `sources`.
  */
-export function pickSection(s: SectionResult, point: Vec2, tolerance = 0, hidden?: ReadonlySet<Id>, project?: SecaoProject): SectionPick | null {
-  const items = sectionItems(s, hidden, project);
+export function pickSection(
+  s: SectionResult,
+  point: Vec2,
+  tolerance = 0,
+  hidden?: ReadonlySet<Id>,
+  project?: SecaoProject,
+  bloqueados?: ReadonlySet<Id>,
+): SectionPick | null {
+  const items = sectionItems(s, hidden, project, bloqueados);
   for (const it of items) if (containsPoint(it, point)) return ownerInside(it, point, project);
   if (tolerance <= 0) return null;
   for (const it of items) {
@@ -193,4 +223,43 @@ export function pickSection(s: SectionResult, point: Vec2, tolerance = 0, hidden
     if (distanceToBoundary(point, it.polygons) <= tolerance) return ownerNear(it, point, tolerance, project);
   }
   return null;
+}
+
+export interface SectionLigacaoPick {
+  componentId: Id;
+  ligacaoId: string;
+  point: Vec2;
+  distance: number;
+}
+
+/** Seleciona a ligação MEP mais próxima de `point` (t, z) no corte/elevação dentro de `tolerance` (exclui ocultos e bloqueados). */
+export function pickSectionLigacao(
+  p: Project,
+  plano: SectionLine,
+  point: Vec2,
+  tolerance: number,
+  hidden?: ReadonlySet<Id>,
+  bloqueados?: ReadonlySet<Id>,
+): SectionLigacaoPick | null {
+  if (tolerance <= 0) return null;
+  const { length } = sectionFrame(plano);
+  const ocultas = new Set(GRAPHICS_CATEGORIES.filter((c) => !sectionGraphicsOf(p).overrides[c].visible));
+  let melhor: SectionLigacaoPick | null = null;
+  let melhorProf = Infinity;
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || hidden?.has(e.id) || bloqueados?.has(e.id)) continue;
+    const cat = categoriaDoElemento(e, p) ?? 'generic';
+    if (ocultas.has(cat)) continue;
+    if (!p.componentFamilies?.[e.familyId]?.ligacoes?.length) continue;
+    for (const l of ligacoesNoCorteDoComponente(p, e)) {
+      const mv = projetarMundoNoCorte(plano, l.posicaoCorte);
+      if (mv.prof < -0.1 || mv.prof > plano.depth + 0.1 || mv.t < -0.1 || mv.t > length + 0.1) continue;
+      const d = Math.hypot(mv.t - point.x, mv.z - point.y);
+      if (d <= tolerance && (!melhor || d < melhor.distance - 1e-6 || (Math.abs(d - melhor.distance) <= 1e-6 && mv.prof < melhorProf))) {
+        melhorProf = mv.prof;
+        melhor = { componentId: e.id, ligacaoId: l.id, point: { x: mv.t, y: mv.z }, distance: d };
+      }
+    }
+  }
+  return melhor;
 }

@@ -413,11 +413,24 @@ function poligonoDosLacos(lacos: number[][], line: SectionLine, d: { x: number; 
   return res.length === 0 ? res : intersection(res, [[rect(0, length, -1e4, 1e4)]]);
 }
 
+interface CacheCorpos {
+  levels: Project['levels'];
+  fams: Project['componentFamilies'];
+  res: CorposNoCorte;
+}
+
+const CORPOS_CORTE_CACHE = new WeakMap<Project['elements'], Map<string, CacheCorpos>>();
+
 /**
  * Corte e projeção dos corpos de todas as instâncias do projeto pela linha de corte (ficha B4), em (t, z) como o resto do
  * corte. Componente sem corpos (famílias antigas) não gera nada. Sem oclusão entre si e com o resto (a pintura por profundidade resolve).
  */
 export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
+  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)}`; // units-ok: chave interna de cache
+  let porVista = CORPOS_CORTE_CACHE.get(p.elements);
+  const hit = porVista?.get(chave);
+  if (hit && hit.levels === p.levels && hit.fams === p.componentFamilies) return hit.res;
+
   const saida: CorposNoCorte = { cut: [], beyond: [] };
   const { length, d, n } = sectionFrame(line);
   if (length < 1e-6) return saida;
@@ -442,5 +455,8 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
     });
     if (polygons.length > 0) saida.beyond.push({ componentId: c.id, materialId: materialAlem, depth: alem.distMin, polygons });
   }
+  if (!porVista) CORPOS_CORTE_CACHE.set(p.elements, (porVista = new Map()));
+  if (porVista.size >= 8) porVista.clear();
+  porVista.set(chave, { levels: p.levels, fams: p.componentFamilies, res: saida });
   return saida;
 }

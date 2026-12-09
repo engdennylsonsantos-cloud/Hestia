@@ -282,6 +282,29 @@ function ordemConsistente(lista: LigacaoResolvida[], dns: number[]): boolean {
   return true;
 }
 
+/** Centro do vértice de uma curva cujas duas ligações não estão na origem (ex.: ponto A em (0,0,0) e B em (Rc,0,Rc)). */
+function centroDaCurva(lista: readonly LigacaoResolvida[]): V3 {
+  const l0 = lista[0];
+  const l1 = lista[1];
+  if (!l0 || !l1) return [0, 0, 0];
+  const d0 = unitario(l0.direcao as V3);
+  const d1 = unitario(l1.direcao as V3);
+  if (!d0 || !d1) return [0, 0, 0];
+  const c = dot(d0, d1);
+  const denom = 1 - c * c;
+  if (denom < 1e-4) return [0, 0, 0];
+  const p0 = l0.posicao as V3;
+  const p1 = l1.posicao as V3;
+  const w: V3 = [p0[0] - p1[0], p0[1] - p1[1], p0[2] - p1[2]];
+  const s0 = (dot(w, d0) - c * dot(w, d1)) / denom;
+  const s1 = (c * dot(w, d0) - dot(w, d1)) / denom;
+  if (s0 <= 0 || s1 <= 0) return [0, 0, 0];
+  const q0: V3 = [p0[0] - s0 * d0[0], p0[1] - s0 * d0[1], p0[2] - s0 * d0[2]];
+  const q1: V3 = [p1[0] - s1 * d1[0], p1[1] - s1 * d1[1], p1[2] - s1 * d1[2]];
+  if (norma([q0[0] - q1[0], q0[1] - q1[1], q0[2] - q1[2]]) > 1e-4) return [0, 0, 0];
+  return q0;
+}
+
 /**
  * Posiciona a instância de `familia` no `ponto` (m) de modo que cada ligação dela aponte na direção do trecho que chega.
  * Casa as ligações da família com as direções por permutação (primeiro exigindo o DN igual, depois sem exigir); devolve `null`
@@ -312,15 +335,23 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
       const r = ex?.r ?? r0;
       const o = decompor(r);
       // Luva de duas ligações (ficha C3): a origem da família fica numa boca, então o CENTRO entre as bocas é que vai ao ponto de encontro.
-      const centro: V3 = lista.length === 2 && conexao.tipo === 'luva' ? [0, 1, 2].map((k) => ((lista[0]?.posicao[k] ?? 0) + (lista[1]?.posicao[k] ?? 0)) / 2) as V3 : [0, 0, 0];
+      // Curva com vértice deslocado da origem (ex.: fam_esgoto_curva90/curva45): o VÉRTICE entre os dois braços é que vai ao ponto de encontro.
+      const ehCurva = conexao.tipo === 'curva90' || conexao.tipo === 'curva45';
+      const centro: V3 =
+        lista.length === 2 && conexao.tipo === 'luva'
+          ? ([0, 1, 2].map((k) => ((lista[0]?.posicao[k] ?? 0) + (lista[1]?.posicao[k] ?? 0)) / 2) as V3)
+          : lista.length === 2 && ehCurva
+            ? centroDaCurva(lista)
+            : [0, 0, 0];
       const deslocado = aplica(r, centro);
       // O ponto de encontro fica no eixo do trecho maior: tira o lateral da ligação de referência (zero nas reduções do catálogo, cuja origem é a boca grande).
       const lateralRef = ex ? aplica(r, ex.lateralRef) : ([0, 0, 0] as V3);
       // Redução: recuo AXIAL (a ligação menor está fora do eixo) e COM sinal; o resto segue a distância ao centro, limitada a 0.
       const ehRed = conexao.tipo === 'reducao';
+      const curvaDeslocada = ehCurva && norma(centro) > 1e-6;
       const recuosComSinal = lista.map((l) => {
-        if (l.encaixe === undefined) return 0;
         const rel: V3 = [l.posicao[0] - centro[0], l.posicao[1] - centro[1], l.posicao[2] - centro[2]];
+        if (l.encaixe === undefined) return curvaDeslocada ? norma(rel) : 0;
         const distancia = ehRed ? dot(rel, l.direcao as V3) : norma(rel);
         return distancia - (l.encaixe.tipo === 'bolsa' ? l.encaixe.profundidade : 0);
       });

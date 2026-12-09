@@ -17,6 +17,7 @@ import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
 import { ownerOf, sectionItems, type SectionItem } from './pick.ts';
+import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 
@@ -40,7 +41,7 @@ export interface SectionInput {
   /** Cabeça (quebra e posição do texto) das linhas de nível nesta vista, em metros relativos à ponta da linha. */
   levelHeads?: Record<Id, { dx: number; dy: number }>;
   /** Seleção e cursor (decisão 0016): realçados por cima do desenho. Sem ele, o desenho é o de sempre. */
-  highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[] };
+  highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[]; ligacao?: { componentId: Id; ligacaoId: string } | null };
   /** Linhas finas só na tela (decisão 0015): todo traço do modelo sai com 1 px. Padrão desligado; a prancha não passa. */
   thinLines?: boolean;
   /** Tom por categoria da disciplina de trabalho (decisão 0060, adendo 3, decisão 4): `hidden`/`halftone`/`normal`. */
@@ -212,14 +213,14 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     }
     silhouetteParts.push(b.polygons);
     const cpB = corPadraoSuperficie(p.materials[b.materialId] ?? materialComponente(b.materialId), { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: b.hatch ?? 'none' });
-    const base = pt.color ?? cpB.fundo;
+    const estB = estiloMepNoCorte(p, b.componentId, cpB.fundo, theme.ink, pt.color);
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
-      const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
+      const color = pt.visual === 'shaded' ? estB.fundo : mix(mix(estB.fundo, paper, 0.55), paper, fade * 0.35);
       const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt), pt) : undefined;
       fills.push({ polygons: b.polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
     }
-    const line = mix(theme.ink, paper, 0.5 * (b.depth / maxDepth));
+    const line = mix(estB.borda, paper, 0.5 * (b.depth / maxDepth));
     for (const ring of ringsOf(b.polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(byProximity(projWidth(cat), b.depth)), color: halftone(line, pt), alpha: linhaOpacidade(pt) });
     if (owner && isRevealed(owner.id)) revealOutline(b.polygons);
   };
@@ -392,14 +393,14 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       draw: () => {
         silhouetteParts.push(polygons);
         const m = p.materials[r.materialId] ?? materialComponente(r.materialId);
+        const cp = corPadraoCorte(m, { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: r.hatch });
+        const estC = estiloMepNoCorte(p, sources.length === 1 ? sources[0]?.componentId : undefined, cp.fundo, mix(theme.ink, paper, 0.35), pt.color);
         if (!noFill) {
-          const cp = corPadraoCorte(m, { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: r.hatch });
-          const base = pt.color ?? cp.fundo;
-          const color = pt.visual === 'shaded' ? base : mix(base, paper, input.dark ? 0.5 : 0.58);
+          const color = pt.visual === 'shaded' ? estC.fundo : mix(estC.fundo, paper, input.dark ? 0.5 : 0.58);
           const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt), pt) : undefined;
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
         }
-        const line = cutLineColor(mix(theme.ink, paper, 0.35), pt);
+        const line = cutLineColor(estC.borda, pt);
         for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
         // Reveal do corte unido: contorna só as peças reveladas (sem `parts`, a região inteira, se alguma origem foi revelada).
         const revealParts = parts?.filter((part) => isRevealed(ownerOf(part.origin)?.id));
@@ -437,13 +438,13 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     for (const [a, b] of rd.segments) strokes.push({ pts: [a, b], closed: false, ...width, color: line, alpha: linhaOpacidade(pt) });
   }
   // Membranas de piso e laje: linha tracejada na cota da face (decisão 0023 §5), na espessura do corte do dono.
-  for (const m of s.membranes) {
-    const owner = ownerOf(m, p);
-    if (owner && isHidden(owner.id)) continue;
-    const cat = categoryOf(m, p);
-    if (!paint[cat].visible) continue;
-    strokes.push({ pts: [...m.pts], closed: false, ...strokeWidth(cutWidth(cat)), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
-    if (owner && isRevealed(owner.id)) revealStrokes.push({ pts: [...m.pts], closed: false, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 });
+  if (s.membranes.length) {
+    for (const m of s.membranes) {
+      const owner = ownerOf(m, p); if (owner && isHidden(owner.id)) continue;
+      const cat = categoryOf(m, p); if (!paint[cat].visible) continue;
+      strokes.push({ pts: [...m.pts], closed: false, ...strokeWidth(cutWidth(cat)), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
+      if (owner && isRevealed(owner.id)) revealStrokes.push({ pts: [...m.pts], closed: false, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 });
+    }
   }
 
   // Contorno externo: a união das regiões visíveis (o que está atrás de um sólido não entra). Com categoria oculta (ou
@@ -494,7 +495,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const realceTN = terrenoCorteRealce(p, s, theme, hidden, paint.site, input.highlight);
   fills.push(...levelFills);
   fills.push(...realceTN.fills); strokes.push(...realceTN.strokes);
-  if (input.highlight) highlightOps(s, input.highlight, theme, fills, strokes);
+  if (input.highlight) {
+    highlightOps(s, input.highlight, theme, fills, strokes);
+    if (s.plano) { const h = halosLigacaoNoCorte(p, s.plano, input.highlight, v.zoom, theme, hidden); strokes.push(...h.strokes); labels.push(...h.labels); }
+  }
 
   return { background: theme.bg, fills, strokes, labels };
 }

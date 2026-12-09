@@ -4,6 +4,8 @@ import { act, panel, t, tool, type RibbonPanel } from '../model.ts';
 export function painelHidraulica(): RibbonPanel {
   return panel('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'),
     tool('tubo', 'large', { label: t('Tubo', 'Pipe'), icon: 'mepTubo' }),
+    tool('ligar', 'large', { label: t('Ligar', 'Connect'), icon: 'mepLigar' }),
+    tool('pecaLinha', 'large', { label: t('Peça em linha', 'Inline fitting'), icon: 'mepPecaLinha' }),
     act('familiasHidro', 'large'),
     act('verificarRede', 'large', t('Verificar rede', 'Check network')),
     act('catalogoMep', 'large'),

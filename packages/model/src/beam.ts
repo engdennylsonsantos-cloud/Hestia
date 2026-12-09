@@ -1,5 +1,6 @@
 import { arcFromSagitta, arcPointAt, arcSample, dist, type Arc, type Vec2 } from '@hestia/geom';
 import type { Lang } from './i18n.ts';
+import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
 import { isBeam, type Id, type Project } from './types.ts';
 
@@ -89,12 +90,7 @@ export function findBeamType(p: Project, typeId: Id): BeamType {
   return map[typeId] ?? DEFAULT_BEAM_TYPES[0]!;
 }
 
-export function beamsOnLevel(p: Project, levelId: Id): Beam[] {
-  return Object.values(p.elements)
-    .filter(isBeam)
-    .filter((b) => b.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
-}
+export const beamsOnLevel = criarCachePorNivel(isBeam);
 
 export function makeBeam(
   input: { id: Id; typeId: Id; levelId: Id; a: Vec2; b: Vec2 } & Partial<Omit<Beam, 'id' | 'kind' | 'order'>>,

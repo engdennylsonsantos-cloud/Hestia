@@ -1752,6 +1752,14 @@
     "pl": "Etykiety"
   },
   {
+    "pt": "Ligar",
+    "es": "Conectar",
+    "de": "Verbinden",
+    "fr": "Connecter",
+    "it": "Collega",
+    "pl": "Połącz"
+  },
+  {
     "pt": "Liga e desliga as etiquetas da planta: DN, cota e declividade do tubo, nome do sistema, conexão, circuito e quadro. Janela flutuante, não modal.",
     "es": "Activa y desactiva las etiquetas de la planta: DN, cota y pendiente del tubo, nombre del sistema, conexión, circuito y cuadro. Ventana flotante, no modal.",
     "de": "Schaltet die Beschriftungen im Grundriss ein und aus: DN, Höhe und Gefälle des Rohrs, Systemname, Formstück, Stromkreis und Verteiler. Schwebendes Fenster, nicht modal.",
@@ -2358,5 +2366,13 @@
     "fr": "Le projet a déjà la discipline Protection incendie configurée.",
     "it": "Il progetto ha già la disciplina Antincendio configurata.",
     "pl": "Projekt ma już skonfigurowaną dyscyplinę Ochrona przeciwpożarowa."
+  },
+  {
+    "pt": "Peça em linha",
+    "es": "Accesorio en línea",
+    "de": "Rohreinbauteil",
+    "fr": "Raccord en ligne",
+    "it": "Raccordo in linea",
+    "pl": "Armatura na rurociągu"
   }
 ]

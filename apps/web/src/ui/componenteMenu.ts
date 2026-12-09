@@ -10,7 +10,17 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
-import { agruparSelecao, desagruparSelecao, type ToolEnv } from '@hestia/tools';
+import { tipoDaFamiliaDeTubo } from '@hestia/engine';
+import {
+  agruparSelecao,
+  aplicarReaplicarTipo,
+  aplicarRemoverPecaEmLinha,
+  aplicarTrocaDePeca,
+  desagruparSelecao,
+  opcoesDeTrocaComum,
+  podeRemoverPecaEmLinha,
+  type ToolEnv,
+} from '@hestia/tools';
 import type { ContextMenuCtx, MenuEntry, MenuLang } from '../editor/contextMenu.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
 import { t } from '../editor/i18n.ts';
@@ -38,6 +48,10 @@ const ID_AGRUPAR = `${PREFIXO_COMPONENTE}group`;
 const ID_DESAGRUPAR = `${PREFIXO_COMPONENTE}ungroup`;
 /** 'Criar tubo a partir daqui' (ficha F5): quem executa é `useCanvasContextMenu.ts`, que tem a ferramenta e o ponto do clique. */
 export const ID_TUBO_AQUI = `${PREFIXO_COMPONENTE}tuboaqui`;
+export const ID_PECA = `${PREFIXO_COMPONENTE}peca`;
+export const ID_PECA_FILHO = `${ID_PECA}:`;
+export const ID_REAPLICAR_TIPO = `${PREFIXO_COMPONENTE}reaplicar`;
+export const ID_REMOVER_PECA_LINHA = `${PREFIXO_COMPONENTE}removerPecaLinha`;
 
 /** Textos PT-BR e EN, no padrão de `editor/contextMenu.ts`. */
 const TEXTOS = {
@@ -53,6 +67,11 @@ const TEXTOS = {
   desagruparMotivo: 'mov_menu_desagrupar_motivo',
   tuboAqui: 'tubo_aqui_menu',
   eletrodutoAqui: 'tubo_aqui_menu_eletroduto',
+  trocarPor: 'm11_trocar_por',
+  semPecas: 'm11_sem_opcoes',
+  refazRamal: 'm11_refaz_ramal',
+  reaplicarTipo: 'm11_reaplicar_tipo',
+  removerPecaLinha: 'm15_remover_peca_linha',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -109,6 +128,24 @@ function entradaDesagrupar(componentes: readonly Component[], T: (k: Chave) => s
   return { id: ID_DESAGRUPAR, label: T('desagrupar'), disabled: !pode, hint: pode ? undefined : T('desagruparMotivo') };
 }
 
+function entradaTrocarPeca(
+  componentes: readonly Component[],
+  projeto: Project | undefined,
+  T: (k: Chave) => string,
+): MenuEntry | null {
+  if (!projeto) return null;
+  const opcoes = opcoesDeTrocaComum(projeto, componentes.map((c) => c.id));
+  if (opcoes.length === 0) return null;
+  return {
+    id: ID_PECA,
+    label: T('trocarPor'),
+    children: opcoes.map((o) => ({
+      id: `${ID_PECA_FILHO}${o.familyId}`,
+      label: o.recusa === 'refazer_ramal' ? `${o.nome} (${T('refazRamal')})` : o.nome,
+    })),
+  };
+}
+
 /**
  * Acrescenta o grupo de entradas de componente (girar, espelhar, duplicar, tipo e agrupar/desagrupar) antes de
  * "Excluir", separado por linha. Sem seleção de componentes, devolve `entradas` sem cópia.
@@ -119,12 +156,19 @@ export function comComponente(
   lang: MenuLang,
   componentes: readonly Component[],
   familias: Project['componentFamilies'],
+  projeto?: Project,
 ): MenuEntry[] {
   if (!soComponentes(ctx, componentes)) return entradas;
   const T = rotulos(lang);
   const tubo = componentes.length === 1 ? podeCriarTuboAqui(familias, componentes[0] as Component) : null;
+  const pecas = entradaTrocarPeca(componentes, projeto, T);
+  const podeRemoverLinha = Boolean(projeto && componentes.length === 1 && podeRemoverPecaEmLinha(projeto, componentes[0]!.id));
+  const ehRede = componentes.length === 1 && (tipoDaFamiliaDeTubo(componentes[0]!.familyId) !== undefined || pecas !== null);
   const grupo: MenuEntry[] = [
     ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), separatorBefore: true }] : []),
+    ...(pecas ? [pecas] : []),
+    ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
+    ...(ehRede ? [{ id: ID_REAPLICAR_TIPO, label: T('reaplicarTipo') }] : []),
     { id: ID_GIRAR, label: T('girar'), separatorBefore: true },
     { id: ID_GIRAR_MENOS, label: T('girarMenos') },
     { id: ID_ESPELHAR, label: T('espelhar') },
@@ -224,4 +268,14 @@ export function executarComandoDeComponente(id: string, env: ToolEnv): void {
   else if (id === ID_ESPELHAR) espelhar(componentes, env);
   else if (id === ID_DUPLICAR) duplicarAoLado(componentes, env);
   else if (id.startsWith(ID_TIPO_FILHO)) trocarTipo(componentes, id.slice(ID_TIPO_FILHO.length), env);
+  else if (id.startsWith(ID_PECA_FILHO)) {
+    const r = aplicarTrocaDePeca(env, componentes.map((c) => c.id), id.slice(ID_PECA_FILHO.length));
+    env.say(r.ok ? `${r.trocadas} peça(s) trocada(s).` : (r.motivo ?? 'Não foi possível trocar a peça.'));
+  } else if (id === ID_REAPLICAR_TIPO) {
+    const r = aplicarReaplicarTipo(env, componentes[0]?.id);
+    env.say(r.ok ? (r.trocadas > 0 ? `${r.trocadas} peça(s) atualizada(s).` : 'Todas as peças já seguem as regras do tipo.') : (r.motivo ?? 'Falha ao reaplicar tipo.'));
+  } else if (id === ID_REMOVER_PECA_LINHA) {
+    const r = aplicarRemoverPecaEmLinha(env, componentes[0]?.id);
+    env.say(r.ok ? 'Peça em linha removida e tubo unido.' : (r.motivo ?? 'Não foi possível remover a peça em linha.'));
+  }
 }

@@ -179,9 +179,18 @@ export function genericAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?: 
  * mouse. A pegada só depende da resolução da família (memoizada por `resolverComponente`, mesma referência enquanto família, tipo e
  * valores não mudam) e da posição e orientação da instância; mudar qualquer um dá outra chave, então o cache nunca devolve pegada velha.
  */
-const PEGADAS = new WeakMap<ResolucaoFamilia, Map<string, MultiPolygon>>();
+interface PegadaEmCache {
+  poligonos: MultiPolygon;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  area: number;
+}
 
-function pegadaParaClique(p: Project, c: Component): MultiPolygon {
+const PEGADAS = new WeakMap<ResolucaoFamilia, Map<string, PegadaEmCache>>();
+
+function entradaPegadaParaClique(p: Project, c: Component): PegadaEmCache {
   const res = resolverComponente(p, c);
   const chave = `${c.x},${c.y},${c.z},${c.rotation},${c.mirrored ? 1 : 0},${c.inclinacao?.join(',') ?? ''}`;
   let porChave = PEGADAS.get(res);
@@ -191,9 +200,26 @@ function pegadaParaClique(p: Project, c: Component): MultiPolygon {
   }
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
-  const pegada = calcularPegadaParaClique(p, c, res);
-  porChave.set(chave, pegada);
-  return pegada;
+  const poligonos = calcularPegadaParaClique(p, c, res);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, area = 0;
+  for (const poly of poligonos) {
+    const ring = poly[0];
+    if (!ring) continue;
+    area += Math.abs(ringArea(ring));
+    for (const pt of ring) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+  }
+  const entrada: PegadaEmCache = { poligonos, minX, minY, maxX, maxY, area };
+  porChave.set(chave, entrada);
+  return entrada;
+}
+
+function pegadaParaClique(p: Project, c: Component): MultiPolygon {
+  return entradaPegadaParaClique(p, c).poligonos;
 }
 
 function calcularPegadaParaClique(p: Project, c: Component, res: ResolucaoFamilia): MultiPolygon {
@@ -219,16 +245,15 @@ export function componentAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?
   let best: { id: Id; area: number } | null = null;
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || e.levelId !== levelId || !selecionavel(env, e.id, 'clique')) continue;
-    let area = 0;
+    const ent = entradaPegadaParaClique(p, e);
+    if (at.x < ent.minX - tol || at.x > ent.maxX + tol || at.y < ent.minY - tol || at.y > ent.maxY + tol) continue;
     let hit = false;
-    for (const poly of pegadaParaClique(p, e)) {
+    for (const poly of ent.poligonos) {
       const ring = poly[0];
-      if (!ring) continue;
-      area += Math.abs(ringArea(ring));
-      if (!hit && insideOrNear(ring, at, tol)) hit = true;
+      if (ring && insideOrNear(ring, at, tol)) { hit = true; break; }
     }
     if (!hit) continue;
-    if (!best || area < best.area) best = { id: e.id, area };
+    if (!best || ent.area < best.area) best = { id: e.id, area: ent.area };
   }
   return best?.id ?? null;
 }

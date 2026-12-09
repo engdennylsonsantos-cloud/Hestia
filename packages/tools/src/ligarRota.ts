@@ -1,0 +1,394 @@
+import type { Vec2 } from '@hestia/geom';
+import {
+  CONEXOES_POR_DOMINIO,
+  regrasDoTubo,
+  tipoDaFamiliaDeTubo,
+  TIPOS_TUBULACAO,
+  type LigacaoNoMundo,
+  type RegrasConexao,
+} from '@hestia/engine';
+import { familiaDaBiblioteca, isComponent, type Familia, type Id, type Project } from '@hestia/model';
+import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
+import { pickRoomAt } from './roomPick.ts';
+import { ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
+import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
+import { type MeioDeTubo, semDerivacao } from './tuboMeio.ts';
+import { bloqueio, ensaiarPlano, planoVazio, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
+import { planejarPrumada, recuosDoJoelho, type ModoCota } from './tuboPrumada.ts';
+import { comPes, conferirCadeia, familiasDasRegras, rotasEmEixos, verificarTraco, type EntradaRota, type PlanoCadeia, type Verificacao } from './tuboRota.ts';
+
+/**
+ * Rota automática para a ferramenta Ligar (ficha M12). Pureza total: planeja até 4 alternativas ordenadas
+ * (menos trechos primeiro, depois menor comprimento) sem tocar o projeto; cada alternativa grava a sua
+ * cadeia exata numa única transação através de `aplicarPlanoTrecho`.
+ */
+
+const RAIO_BUSCA_PADRAO = 30;
+const MARGEM_JOELHOS = 0.02;
+const DESVIO_PADRAO = 0.1;
+const TOL_DN_MM = 0.5;
+const SENO_45 = Math.SQRT1_2;
+
+export type PontaAberta = LigacaoAberta;
+
+export type DestinoLigacao =
+  | { tipo: 'porta'; alvo: LigacaoAberta }
+  | { tipo: 'meio'; meio: MeioDeTubo }
+  | { tipo: 'ambiente'; at: Vec2; levelId: Id; raioMax?: number };
+
+export interface OpcoesLigacao {
+  maxAlternativas?: number;
+  raioMax?: number;
+  declividade?: number;
+}
+
+export type RotuloPecaLigacao = 'Ramal' | 'Tê 90°' | 'Junção 45°' | 'Direto';
+
+export interface AlternativaLigacao extends PlanoTrecho {
+  rotuloPeca: RotuloPecaLigacao;
+  trechos: number;
+  comprimento: number;
+}
+
+const dist3 = (u: readonly number[], v: readonly number[]): number =>
+  Math.hypot((u[0] ?? 0) - (v[0] ?? 0), (u[1] ?? 0) - (v[1] ?? 0), (u[2] ?? 0) - (v[2] ?? 0));
+
+const comprimentoDaCadeia = (pts: readonly PontoTubo[]): number =>
+  pts.slice(1).reduce((s, q, k) => s + dist3((pts[k] as PontoTubo).xyz, q.xyz), 0);
+
+function dnNominal(p: Project, compId: Id, lig: LigacaoNoMundo): number {
+  const c = p.elements[compId];
+  if (isComponent(c) && typeof c.values?.DN === 'number') return c.values.DN;
+  return Math.round(lig.diametro * 1000);
+}
+
+const ehTuboDeProjeto = (p: Project, c: { familyId: string } & Parameters<typeof extremosDoTubo>[1]): boolean => {
+  const cat = p.componentFamilies?.[c.familyId]?.categoria;
+  return (cat === 'tubulacao' || cat === 'eletroduto') && extremosDoTubo(p, c) !== null;
+};
+
+function familiaDeTuboPara(p: Project, origId: Id, destId: Id | null, dominio: string, diamOrig: number): string | null {
+  const cO = p.elements[origId];
+  if (isComponent(cO) && ehTuboDeProjeto(p, cO)) return cO.familyId;
+  if (destId) {
+    const cD = p.elements[destId];
+    if (isComponent(cD) && ehTuboDeProjeto(p, cD)) return cD.familyId;
+  }
+  const dn = Math.round(diamOrig * 1000);
+  const compativel = (id: string): boolean => {
+    const fam = familiaExiste(p, id);
+    const pt = fam ? pontasDoTubo(fam, dn) : null;
+    return pt !== null && Math.abs(pt.inicio.diametro - diamOrig) <= 0.0005;
+  };
+  const projIds = Object.keys(p.componentFamilies ?? {}).filter((id) => tipoDaFamiliaDeTubo(id)?.dominio === dominio);
+  const doProjeto = projIds.find(compativel) ?? projIds[0];
+  if (doProjeto) return doProjeto;
+  const cands = [CONEXOES_POR_DOMINIO[dominio]?.tubo, ...TIPOS_TUBULACAO.filter((t) => t.dominio === dominio).map((t) => t.regras.tubo)].filter((x): x is string => Boolean(x));
+  return cands.find(compativel) ?? cands[0] ?? null;
+}
+
+function familiaExiste(p: Project, id: string): Familia | null {
+  return p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? null;
+}
+
+/** Hidrata cópia rasa das famílias das regras (joelho, tê, redução) ausentes em projetos mínimos de amostra. */
+function projetoComFamilias(p: Project, regras: RegrasConexao | null): Project {
+  if (!regras) return p;
+  let extra: Record<string, Familia> | null = null;
+  for (const id of Object.values(regras)) {
+    if (!id || p.componentFamilies?.[id] !== undefined) continue;
+    const f = familiaDaBiblioteca(id);
+    if (f) (extra ??= {})[id] = f;
+  }
+  return extra ? { ...p, componentFamilies: { ...p.componentFamilies, ...extra } } : p;
+}
+
+function pontoDaLigacao(p: Project, l: LigacaoAberta, famTuboId: string): PontoTubo {
+  const dono = p.elements[l.componentId];
+  const cat = isComponent(dono) ? p.componentFamilies?.[dono.familyId]?.categoria : undefined;
+  const ehTubo = isComponent(dono) && dono.familyId === famTuboId && ehTuboDeProjeto(p, dono);
+  const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
+  const dir = l.lig.direcaoMundo;
+  return {
+    xyz: [...l.lig.posicaoMundo],
+    alvo: { componentId: l.componentId, ligacaoId: l.lig.id },
+    ...(comEntrada ? { direcao: dir } : {}),
+    ...(ehTubo ? { saidaDeTubo: [dir[0] ?? 0, dir[1] ?? 0, dir[2] ?? 0] as [number, number, number] } : {}),
+  };
+}
+
+function rotuloDeDerivacao(pts: readonly PontoTubo[], meio: MeioDeTubo, naOrigem: boolean): RotuloPecaLigacao {
+  const pA = naOrigem ? pts[0]?.xyz : pts[pts.length - 1]?.xyz;
+  const pB = naOrigem ? pts[1]?.xyz : pts[pts.length - 2]?.xyz;
+  if (!pA || !pB) return 'Ramal';
+  const e = meio.ext;
+  const la = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) || 1;
+  const lb = dist3(pA, pB) || 1;
+  const dot = Math.abs(
+    ((e.b[0] - e.a[0]) / la) * ((pB[0] - pA[0]) / lb) +
+      ((e.b[1] - e.a[1]) / la) * ((pB[1] - pA[1]) / lb) +
+      ((e.b[2] - e.a[2]) / la) * ((pB[2] - pA[2]) / lb),
+  );
+  if (Math.abs(dot - SENO_45) <= 0.12) return 'Junção 45°';
+  if (dot <= 0.08) return 'Tê 90°';
+  return 'Ramal';
+}
+
+function paraAlternativa(ctx: ContextoTraco, levelId: Id, regras: ReturnType<typeof regrasDoTubo>, dn: number, v: Verificacao, luvaEmLinha: boolean, rotulo: RotuloPecaLigacao): AlternativaLigacao {
+  const { pts } = v;
+  const dns = v.dns ?? pts.slice(1).map(() => dn);
+  const fantasmas = pts.slice(1).map((q, k) => ({ a: (pts[k] as PontoTubo).xyz, b: q.xyz, dn: dns[k] ?? dn }));
+  return {
+    ...planoVazio({ passos: [passoDaVerificacao(ctx, levelId, regras, dn, v, luvaEmLinha)], fantasmas }),
+    rotuloPeca: rotulo,
+    trechos: Math.max(1, pts.length - 1),
+    comprimento: comprimentoDaCadeia(pts),
+  };
+}
+
+function resolverAlvoNoAmbiente(p: Project, origem: LigacaoAberta, at: Vec2, levelId: Id, raioMax: number): LigacaoAberta | null {
+  const sala = pickRoomAt(p, levelId, at);
+  const dnO = dnNominal(p, origem.componentId, origem.lig);
+  const cand: Array<{ l: LigacaoAberta; mesmaSala: boolean; dnIgual: boolean; dCursor: number; dOrig: number }> = [];
+  for (const l of ligacoesAbertas(p)) {
+    if (l.componentId === origem.componentId) continue;
+    const comp = p.elements[l.componentId];
+    if (!isComponent(comp) || comp.levelId !== levelId) continue;
+    if (!origem.lig.aceita.includes(l.lig.dominio) || !l.lig.aceita.includes(origem.lig.dominio)) continue;
+    if (origem.lig.fluxo !== 'ambos' && l.lig.fluxo !== 'ambos' && origem.lig.fluxo === l.lig.fluxo) continue;
+    const dOrig = dist3(origem.lig.posicaoMundo, l.lig.posicaoMundo);
+    if (dOrig > raioMax) continue;
+    const pos2: Vec2 = { x: l.lig.posicaoMundo[0], y: l.lig.posicaoMundo[1] };
+    const dCursor = Math.hypot(pos2.x - at.x, pos2.y - at.y);
+    const mesmaSala = sala !== null && pickRoomAt(p, levelId, pos2) === sala;
+    const dnIgual = Math.abs(dnNominal(p, l.componentId, l.lig) - dnO) <= TOL_DN_MM;
+    cand.push({ l, mesmaSala, dnIgual, dCursor, dOrig });
+  }
+  cand.sort((a, b) => {
+    if (a.mesmaSala !== b.mesmaSala) return a.mesmaSala ? -1 : 1;
+    if (a.dnIgual !== b.dnIgual) return a.dnIgual ? -1 : 1;
+    if (Math.abs(a.dCursor - b.dCursor) > 1e-6) return a.dCursor - b.dCursor;
+    if (Math.abs(a.dOrig - b.dOrig) > 1e-6) return a.dOrig - b.dOrig;
+    return a.l.componentId.localeCompare(b.l.componentId) || a.l.lig.id.localeCompare(b.l.lig.id);
+  });
+  return cand[0]?.l ?? null;
+}
+
+const chaveRota = (pts: readonly PontoTubo[]): string =>
+  pts.map((q) => `${Math.round(q.xyz[0] * 1000)},${Math.round(q.xyz[1] * 1000)},${Math.round(q.xyz[2] * 1000)}`).join('|');
+
+function saidasEChegadas(p: Project, a: PontoTubo, b: PontoTubo, orig: LigacaoAberta, dest: LigacaoAberta | null, famTuboId: string): { saidas: readonly Eixo[] | null; chegadas: readonly Eixo[] | null } {
+  const eixoA = eixoDaDirecao(orig.lig.direcaoMundo);
+  const cO = p.elements[orig.componentId];
+  const ehTuboO = isComponent(cO) && cO.familyId === famTuboId && ehTuboDeProjeto(p, cO);
+  const saidas = a.direcao ? (eixoA ? [eixoA] : null) : ehTuboO && eixoA ? EIXOS.filter((e) => e !== eixoOposto(eixoA)) : null;
+  let chegadas: readonly Eixo[] | null = null;
+  if (dest) {
+    const eixoB = eixoDaDirecao(dest.lig.direcaoMundo);
+    const cD = p.elements[dest.componentId];
+    const ehTuboD = isComponent(cD) && cD.familyId === famTuboId && ehTuboDeProjeto(p, cD);
+    if (b.direcao) chegadas = eixoB ? [eixoOposto(eixoB)] : null;
+    else if (ehTuboD && eixoB) chegadas = EIXOS.filter((e) => e !== eixoB);
+  }
+  return { saidas, chegadas };
+}
+
+const ambienteFalso = ambienteEnsaioRota;
+
+function candidatosDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, meio: MeioDeTubo, naOrigem: boolean): Array<{ v: Verificacao; rotulo: RotuloPecaLigacao }> {
+  const regras = e.regras;
+  if (!regras) return [];
+  const fams = familiasDasRegras(e.projeto, regras);
+  const planos: PlanoCadeia[] = [];
+  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
+  if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ pts: [a, b], dns: [e.dn] });
+  if (e.declividade === 0) {
+    for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
+      planos.push(...rotasEmEixos({ ...e, modo }, a, b, naOrigem ? meio : null, naOrigem ? null : meio));
+    }
+  }
+  const vistos = new Set<string>();
+  const out: Array<{ v: Verificacao; rotulo: RotuloPecaLigacao }> = [];
+  let primeiroErro: Verificacao | null = null;
+  for (const pl of planos) {
+    const comPe = comPes(e, pl, naOrigem ? meio : null, naOrigem ? null : meio, fams);
+    if ('motivo' in comPe) {
+      primeiroErro ??= { bloqueio: comPe, pts: pl.pts, cadeia: [], dns: pl.dns };
+      continue;
+    }
+    const chave = chaveRota(comPe.pts);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const v = conferirCadeia(e, comPe, [], true);
+    if (!v.bloqueio) out.push({ v, rotulo: rotuloDeDerivacao(v.pts, meio, naOrigem) });
+    else primeiroErro ??= v;
+  }
+  if (out.length === 0 && primeiroErro) return [{ v: primeiroErro, rotulo: 'Ramal' }];
+  return out;
+}
+
+function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: PontoTubo, orig: LigacaoAberta, dest: LigacaoAberta, famTuboId: string): Verificacao[] {
+  const { saidas, chegadas } = saidasEChegadas(p, a, b, orig, dest, famTuboId);
+  const regras = e.regras;
+  const [r0, r1] = regras ? recuosDoJoelho(p, regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]) : [0, 0];
+  const recuo = Math.max(r0, r1);
+  const minimo = recuo > 0 ? 2 * recuo + MARGEM_JOELHOS : 0.05;
+  const desvio = recuo > 0 ? 3 * recuo : DESVIO_PADRAO;
+  const cadeias: PlanoCadeia[] = [];
+  if (e.declividade !== 0) {
+    const v = verificarTraco(e, a, b, []);
+    return [v];
+  }
+  const vistos = new Set<string>();
+  const adicionarPts = (pts: PontoTubo[]): void => {
+    const k = chaveRota(pts);
+    if (vistos.has(k)) return;
+    vistos.add(k);
+    cadeias.push({ pts, dns: pts.slice(1).map(() => e.dn) });
+  };
+  for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
+    for (const c of listarCaminhosOrtogonais(a.xyz, b.xyz, saidas, chegadas, modo, minimo, desvio, 12)) {
+      adicionarPts([a, ...c.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b]);
+    }
+  }
+  if (cadeias.length === 0) return [verificarTraco({ ...e, respeitaEntradas: true }, a, b, [])];
+  const viaveis: Verificacao[] = [];
+  let primeiroErro: Verificacao | null = null;
+  for (const c of cadeias) {
+    const v = conferirCadeia(e, c, [], Boolean(regras && temConexoes(p, regras)));
+    if (!v.bloqueio) viaveis.push(v);
+    else primeiroErro ??= v;
+    if (viaveis.length >= 6) break;
+  }
+  return viaveis.length > 0 ? viaveis : [primeiroErro ?? verificarTraco(e, a, b, [])];
+}
+
+function bloqAlt(motivo: string, sugestao: string | null, a: V3, b: V3): AlternativaLigacao[] {
+  return [{ ...bloqueio(motivo, sugestao, a, b), rotuloPeca: 'Direto', trechos: 0, comprimento: dist3(a, b) }];
+}
+
+/**
+ * Calcula até `opc.maxAlternativas` (padrão 4) alternativas de ligação viáveis entre `origem` e `destino`,
+ * ordenadas por menor quantidade de trechos e depois menor comprimento total.
+ */
+export function planejarLigacao(p: Project, origem: PontaAberta, destino: DestinoLigacao, opc: OpcoesLigacao = {}): AlternativaLigacao[] {
+  const maxAlt = Math.min(4, Math.max(1, opc.maxAlternativas ?? 4));
+  const raioMax = opc.raioMax ?? RAIO_BUSCA_PADRAO;
+  const origPos: V3 = [...origem.lig.posicaoMundo];
+  const compO = p.elements[origem.componentId];
+  const levelId = isComponent(compO) ? compO.levelId : (p.levels[0]?.id ?? 'lv_0');
+
+  let alvoResolvido: Exclude<DestinoLigacao, { tipo: 'ambiente' }>;
+  if (destino.tipo === 'ambiente') {
+    const achado = resolverAlvoNoAmbiente(p, origem, destino.at, destino.levelId, destino.raioMax ?? raioMax);
+    if (!achado) {
+      return bloqAlt(
+        'Nenhuma ponta ou porta compatível encontrada neste ambiente.',
+        'Sugestão: aproxime um trecho ou aparelho do mesmo sistema e bitola.',
+        origPos,
+        [destino.at.x, destino.at.y, origPos[2]],
+      );
+    }
+    alvoResolvido = { tipo: 'porta', alvo: achado };
+  } else {
+    alvoResolvido = destino;
+  }
+
+  const destLig: LigacaoNoMundo | null = alvoResolvido.tipo === 'porta' ? alvoResolvido.alvo.lig : null;
+  const destId: Id = alvoResolvido.tipo === 'porta' ? alvoResolvido.alvo.componentId : alvoResolvido.meio.c.id;
+  const destPos: V3 = alvoResolvido.tipo === 'porta' ? [...alvoResolvido.alvo.lig.posicaoMundo] : ([...alvoResolvido.meio.xyz] as V3);
+
+  if (destId === origem.componentId) {
+    return bloqAlt('Não é possível ligar um elemento a ele mesmo.', 'Sugestão: selecione outra ponta ou aparelho.', origPos, destPos);
+  }
+  if (dist3(origPos, destPos) > raioMax) {
+    return bloqAlt(`Destino além do limite de ${raioMax} m para rota automática.`, 'Sugestão: use a ferramenta Tubo com pontos intermediários.', origPos, destPos);
+  }
+
+  const domO = origem.lig.dominio;
+  const domD = alvoResolvido.tipo === 'porta' ? alvoResolvido.alvo.lig.dominio : domO;
+  if (destLig && (!origem.lig.aceita.includes(domD) || !destLig.aceita.includes(domO))) {
+    return bloqAlt('Domínios diferentes: não é possível ligar pontos de sistemas incompatíveis.', 'Sugestão: escolha um ponto do mesmo domínio.', origPos, destPos);
+  }
+  if (destLig && origem.lig.fluxo !== 'ambos' && destLig.fluxo !== 'ambos' && origem.lig.fluxo === destLig.fluxo) {
+    return bloqAlt('Fluxos incompatíveis: não é possível ligar entrada com entrada ou saída com saída.', null, origPos, destPos);
+  }
+
+  const famTuboId = familiaDeTuboPara(p, origem.componentId, destId, domO, origem.lig.diametro);
+  const regras = famTuboId ? regrasDoTubo(famTuboId, domO) : null;
+  const familia = famTuboId ? familiaExiste(p, famTuboId) : null;
+  if (!famTuboId || !familia) {
+    return bloqAlt('Sem família de tubo disponível no projeto para este domínio.', null, origPos, destPos);
+  }
+
+  const dnOrig = dnNominal(p, origem.componentId, origem.lig);
+  const dnDest = alvoResolvido.tipo === 'porta' ? dnNominal(p, destId, alvoResolvido.alvo.lig) : alvoResolvido.meio.ext.dn;
+  if (alvoResolvido.tipo === 'porta' && Math.abs(dnOrig - dnDest) > TOL_DN_MM) {
+    return bloqAlt(`DN diferente: origem DN ${dnOrig} mm e destino DN ${dnDest} mm são incompatíveis.`, 'Sugestão: use uma redução ou escolha uma ponta de mesmo DN.', origPos, destPos);
+  }
+
+  const pPlan = projetoComFamilias(p, regras);
+  const pontas = pontasDoTubo(familia, dnOrig);
+  if (!pontas) return bloqAlt('A família de tubo não tem as duas pontas esperadas.', null, origPos, destPos);
+  const ctx: ContextoTraco = { familia, pontas };
+  const luvaEmLinha = domO === 'eletroduto';
+  const entrada: EntradaRota = {
+    projeto: pPlan,
+    ctx,
+    regras,
+    levelId,
+    dn: dnOrig,
+    modo: 'subir_primeiro' as ModoCota,
+    declividade: opc.declividade ?? 0,
+    luvaEmLinha,
+    respeitaEntradas: true,
+  };
+
+  const a = pontoDaLigacao(pPlan, origem, famTuboId);
+  const candidatas: AlternativaLigacao[] = [];
+
+  if (alvoResolvido.tipo === 'meio') {
+    const sem = semDerivacao(famTuboId, regras, domO);
+    if (sem) return bloqAlt(sem.motivo, sem.sugestao, origPos, destPos);
+    const meio = alvoResolvido.meio;
+    if (meio.c.familyId !== famTuboId) {
+      return bloqAlt('Domínios diferentes: o tubo de destino é de outro tipo.', null, origPos, destPos);
+    }
+    const b: PontoTubo = { xyz: [...meio.xyz], alvo: null, derivacao: true };
+    const lista = candidatosDerivacao(entrada, a, b, meio, false);
+    let bloq: { motivo: string; sugestao: string | null } | null = null;
+    for (const item of lista) {
+      if (item.v.bloqueio) {
+        bloq ??= item.v.bloqueio;
+        continue;
+      }
+      const alt = paraAlternativa(ctx, levelId, regras, dnOrig, item.v, luvaEmLinha, item.rotulo);
+      if (ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar').ok) candidatas.push(alt);
+    }
+    if (candidatas.length === 0 && bloq) return bloqAlt(bloq.motivo, bloq.sugestao, origPos, destPos);
+  } else {
+    const b = pontoDaLigacao(pPlan, alvoResolvido.alvo, famTuboId);
+    const lista = candidatosPortaAPorta(pPlan, entrada, a, b, origem, alvoResolvido.alvo, famTuboId);
+    let bloq: { motivo: string; sugestao: string | null } | null = null;
+    for (const v of lista) {
+      if (v.bloqueio) {
+        bloq ??= v.bloqueio;
+        continue;
+      }
+      const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, 'Direto');
+      if (ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar').ok) candidatas.push(alt);
+    }
+    if (candidatas.length === 0 && bloq) return bloqAlt(bloq.motivo, bloq.sugestao, origPos, destPos);
+  }
+
+  if (candidatas.length === 0) {
+    return bloqAlt('Não há rota viável entre os dois pontos.', 'Sugestão: mude a cota ou aproxime os pontos com a ferramenta Tubo.', origPos, destPos);
+  }
+  candidatas.sort((x, y) => {
+    if (x.trechos !== y.trechos) return x.trechos - y.trechos;
+    if (Math.abs(x.comprimento - y.comprimento) > 1e-6) return x.comprimento - y.comprimento;
+    return chaveRota(x.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))).localeCompare(chaveRota(y.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))));
+  });
+  return candidatas.slice(0, maxAlt);
+}

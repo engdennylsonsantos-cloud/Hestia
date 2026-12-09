@@ -45,10 +45,16 @@ export * from './pasteTool.ts';
 export * from './furnitureTool.ts';
 export * from './tuboTool.ts';
 export * from './eletrodutoTool.ts';
+export * from './ligarRota.ts';
+export * from './ligarTodas.ts';
+export { LigarTool } from './ligarTool.ts';
 export { DOMINIOS_DE_TUBO, origemDoComponente, type OrigemDoTraco, type SemOrigem } from './tuboOrigem.ts';
 export type { PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';
+export * from './trocaPecaAplicar.ts';
+export * from './pecaLinhaPlano.ts';
+export { PecaLinhaTool } from './pecaLinhaTool.ts';
 export { corrigirAviso, corrigirTudoSeguro, type AmbienteCorrecao, type ResultadoCorrecaoAplicada, type ResumoCorrigirTudo } from './corrigirRede.ts';
 export * from './tuboComprimento.ts';
 export { replanejarBarras, renormalizar, type ResultadoReplanejar } from './tuboReplanejar.ts';
@@ -153,6 +159,19 @@ export { sectionInferContext, type SectionInferOptions } from './sectionContext.
 export { sectionSnapIndex, type SectionSnapIndex } from './sectionSnapIndex.ts';
 export { sectionSnapIndexDoProjeto } from './sectionSnapComGuardaCorpo.ts';
 export { resolveSectionAnnotations, resolveSectionDimensions, resolveSectionDimRef, sectionDimRefAt } from './sectionDimRefs.ts';
+export * from './planoVista.ts';
+export {
+  pontoDoTresD,
+  intersectarPlanoHorizontal,
+  resolvePontoTubo3d,
+  pontoDigitado3d,
+  alvoLigar3d,
+  segmentosVerificacao3d,
+  type Raio3D,
+  type SuperficieHit3D,
+  type ModoPonto3D,
+  type ResultadoPonto3D,
+} from './planoTresD.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

@@ -9,6 +9,7 @@ export function painelEletrico(): RibbonPanel {
       act('pontoInterruptor', 'small'), act('pontoInterruptorParalelo', 'small'),
       act('pontoTv', 'small'), act('pontoDados', 'small'), act('pontoTelefone', 'small'), act('pontoSensor', 'small'), act('pontoQuadro', 'small'),
     ], t('Ponto elétrico', 'Electrical point')),
+    tool('ligar', 'large', { label: t('Ligar', 'Connect'), icon: 'mepLigar' }),
     act('familiasEletrico', 'large'),
     act('circuitos', 'large'),
     act('conferirEletrica', 'large'),

@@ -27,6 +27,7 @@ import { GridOptionsBar } from './GridOptionsBar.tsx';
 import { TerrainOptionsBar } from './TerrainOptionsBar.tsx';
 import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
+import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
 
 /** Inclinação das paredes novas (graus no campo; o mesmo valor `wallTilt` do painel de Propriedades). Exportado para os testes. */
@@ -230,6 +231,7 @@ export function OptionsBar(): ReactElement {
     return (
       <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
         <span className="tool-name">{toolLabel(tool, lang)}</span>
+      {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
         <span style={{ color: 'var(--fg-soft)' }}>{t('pro_settings_in_props')}</span>
         {tool === 'wall' && <WallShapeFields o={o} set={set} />}
         {tool === 'wall' && <WallTiltField o={o} set={set} />}
@@ -239,6 +241,7 @@ export function OptionsBar(): ReactElement {
   return (
     <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
       <span className="tool-name">{toolLabel(tool, lang)}</span>
+      {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
       {areaPlan && <span style={{ color: 'var(--fg-soft)' }}>{t('pro_area_plan_note')}</span>}
       {areaPlan && <button className="btn small" onClick={() => useUi.setState({ dialog: 'cotasAuto' })} title={t('pro_auto_dim_title')}>{t('pro_auto_dim_btn')}</button>}
       {tool === 'wall' && (
@@ -340,23 +343,7 @@ export function OptionsBar(): ReactElement {
       )}
       {(tool === 'curtainDoor' || tool === 'curtainWindow') && <CurtainOpeningOptions tool={tool} />}
       {tool === 'trim' && (
-        <label>
-          {t('pro_mode')}
-          <select
-            id="opt-trimmode"
-            className="select"
-            value={o.trimMode ?? 'canto'}
-            onChange={(e) => {
-              // Trocar o modo recomeça a escolha (como no modo do Piso).
-              useUi.setState({ options: { ...useUi.getState().options, trimMode: e.target.value as 'canto' | 'unico' | 'varios' } });
-              editor.setTool('trim');
-            }}
-          >
-            <option value="canto">{t('pro_trim_corner')}</option>
-            <option value="unico">{t('pro_trim_single')}</option>
-            <option value="varios">{t('pro_trim_multi')}</option>
-          </select>
-        </label>
+        <label>{t('pro_mode')}<select id="opt-trimmode" className="select" value={o.trimMode ?? 'canto'} onChange={(e) => { useUi.setState({ options: { ...useUi.getState().options, trimMode: e.target.value as 'canto' | 'unico' | 'varios' } }); editor.setTool('trim'); }}><option value="canto">{t('pro_trim_corner')}</option><option value="unico">{t('pro_trim_single')}</option><option value="varios">{t('pro_trim_multi')}</option></select></label>
       )}
       {tool === 'split' && (
         <label>
@@ -387,19 +374,7 @@ export function OptionsBar(): ReactElement {
       {(tool === 'terrain' || tool === 'terrainEdit' || tool === 'terrainRegion') && <TerrainOptionsBar tool={tool} />}
       {(tool === 'column' || tool === 'beam' || tool === 'footing') && <StructuralOptionsBar tool={tool} />}
       {tool === 'align' && (
-        <label>
-          {t('pro_align_prefer')}
-          <select
-            id="opt-alignprefer"
-            className="select"
-            value={o.alignPrefer ?? 'faces'}
-            onChange={(e) => set({ alignPrefer: e.target.value as NonNullable<typeof o.alignPrefer> })}
-          >
-            <option value="faces">{t('pro_align_faces')}</option>
-            <option value="eixos">{t('pro_align_axes')}</option>
-            <option value="nucleo">{t('pro_align_core')}</option>
-          </select>
-        </label>
+        <label>{t('pro_align_prefer')}<select id="opt-alignprefer" className="select" value={o.alignPrefer ?? 'faces'} onChange={(e) => set({ alignPrefer: e.target.value as NonNullable<typeof o.alignPrefer> })}><option value="faces">{t('pro_align_faces')}</option><option value="eixos">{t('pro_align_axes')}</option><option value="nucleo">{t('pro_align_core')}</option></select></label>
       )}
       {tool === 'offset' && (
         <>

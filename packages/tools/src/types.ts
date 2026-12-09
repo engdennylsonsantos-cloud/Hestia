@@ -54,6 +54,10 @@ export interface SectionToolContext {
   setAnnotations(annotations: SectionAnnotations | undefined): void;
   /** Contexto de inferência em coordenadas (t, z) da seção, usando só o que está visível. */
   inferContext(extra?: Partial<InferContext>): InferContext;
+  /** Geometria da linha de corte/elevação em planta (`a -> b`, profundidade `depth`). */
+  line?: { a: Vec2; b: Vec2; depth: number };
+  /** Verdadeiro quando a vista ativa é uma elevação (plano frontal). */
+  elevation?: boolean;
   /** Resultado cacheado da seção ativa (geometria já ocluída/visível), em (t,z). */
   result(): SectionResult;
   /** Elementos ocultos nesta vista (Hide in View, isolar, categorias): não são alvo de clique nem de alinhamento. Ausente = nenhum. */
@@ -127,8 +131,8 @@ export interface ToolEnv {
   confirm?(message: string): boolean | Promise<boolean>;
   /** Pede à interface para voltar à ferramenta de seleção. */
   done(): void;
-  /** Troca para a ferramenta Porta ou Janela normal (ex.: porta na cortina clicada numa parede comum). Ausente = a ferramenta só avisa. */
-  trocarFerramenta?(id: 'door' | 'window'): void;
+  /** Troca para a ferramenta Porta, Janela ou Ligar a partir da ferramenta ativa. Ausente = a ferramenta só avisa. */
+  trocarFerramenta?(id: 'door' | 'window' | 'ligar'): void;
   /** Abre uma vista de corte/elevação na área de desenho. Ausente = a interface não abre a vista sozinha. */
   openView?(id: Id): void;
   /** Ferramenta "Definir norte na planta": recebe o ângulo medido (graus) para reabrir a Localização preenchida. */
@@ -430,6 +434,11 @@ export interface ToolOptions {
   componentFamilyId?: Id;
   /** Tipo da família (`null` = tipo padrão da família). */
   componentTypeId?: Id | null;
+  /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
+  pecaLinhaFamilyId?: Id;
+  pecaLinhaGiro?: number;
+  /** Profundidade de trabalho (m) em relação ao plano de corte/elevação. */
+  vistaProfundidade?: number;
 }
 
 export interface PointerInfo {
@@ -445,6 +454,28 @@ export interface PointerInfo {
   hit3d?: Id | null;
   /** Vista 3D: altura absoluta (m) do ponto da superfície sob o cursor (com `hit3d`). Ausente na planta. */
   hitZ?: number;
+  /** Vista 3D: raio do mouse no mundo e candidatos de superfície em ordem. */
+  ray3d?: Raio3DInfo;
+  superficies3d?: readonly Superficie3DInfo[];
+}
+
+export interface Raio3DInfo {
+  origem: readonly [number, number, number];
+  direcao: readonly [number, number, number];
+}
+
+export interface Superficie3DInfo {
+  elementId: Id;
+  ponto: readonly [number, number, number];
+  distancia: number;
+}
+
+export interface SegmentoPrevia3D {
+  a: readonly [number, number, number];
+  b: readonly [number, number, number];
+  dashed?: boolean;
+  invalid?: boolean;
+  point?: readonly [number, number, number];
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */
@@ -489,6 +520,8 @@ export interface Tool {
   drag?(p: PointerInfo): void;
   up?(p: PointerInfo): void;
   preview(): PreviewItem[];
+  /** Prévia em 3D (M22): segmentos e marcador de snap no espaço 3D do mundo. Ausente fora das ferramentas 3D. */
+  preview3d?(): SegmentoPrevia3D[];
   /** Cursor "não permitido": verdadeiro quando o clique agora não grava nada (sem alvo válido). Ausente = nunca. */
   blocked?(): boolean;
   /** Recalcula a prévia no último ponteiro (ex.: o resultado do corte foi publicado depois da última passada). */

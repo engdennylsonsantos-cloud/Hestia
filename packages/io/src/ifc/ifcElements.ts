@@ -298,8 +298,8 @@ export function addStairs(c: IfcCtx, geo: IfcGeometry): void {
         `pset:flight:${s.stairId}:${f.componentIndex}`,
         'Pset_StairFlightCommon',
         [
-          ['NumberOfRiser', f.risers],
-          ['NumberOfTreads', f.treads],
+          ['NumberOfRiser', { ifc: 'IFCCOUNTMEASURE', value: f.risers }],
+          ['NumberOfTreads', { ifc: 'IFCCOUNTMEASURE', value: f.treads }],
           ...(s.riserHeight > 0 ? ([['RiserHeight', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: s.riserHeight }]] as const) : []),
           ...(treadLength !== null && treadLength > 0 ? ([['TreadLength', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: treadLength }]] as const) : []),
         ],

@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createEmptyProject, makeCeiling, makeRoof, makeRoom, makeWall, ProjectStore, type Project } from '../../packages/model/src/index.ts';
 import { buildTemplate, type TemplateId } from '../../packages/model/src/templates.ts';
+import { projetoTodosOsElementos } from './fixture-todos.ts';
 import { projectIfc } from '../../apps/web/src/editor/ifcExport.ts';
 
 const MODELOS: TemplateId[] = ['house2', 'studio', 'house-premium', 'predio10', 'esquadrias'];
@@ -108,3 +109,10 @@ const textoOitao = projectIfc(oitao, DATA);
 const arquivoOitao = join(SAIDA, 'casa-oitao.ifc');
 writeFileSync(arquivoOitao, textoOitao);
 console.log(`${arquivoOitao}: ${oitao.levels.length} nível(is), ${Object.keys(oitao.elements).length} elemento(s), ${(textoOitao.length / 1024).toFixed(0)} kB`);
+
+// Todos os tipos de elemento que saem sem kernel (regra R2): `fixture-todos.ts`.
+const todos = projetoTodosOsElementos();
+const textoTodos = projectIfc(todos, DATA);
+const arquivoTodos = join(SAIDA, 'todos-elementos.ifc');
+writeFileSync(arquivoTodos, textoTodos);
+console.log(`${arquivoTodos}: ${todos.levels.length} nível(is), ${Object.keys(todos.elements).length} elemento(s), ${(textoTodos.length / 1024).toFixed(0)} kB`);

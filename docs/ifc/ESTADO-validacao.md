@@ -52,7 +52,9 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)
 - [x] Regras para elemento novo escritas em `docs/ifc/regras-exportacao.md` (só texto; a automação R1/R2 ainda não existe)
-- [ ] Automação das regras: tabela de cobertura + fixture "todos os elementos" + `ifc:bsi` no gate
+- [x] Tabela de cobertura (`ifcCobertura.ts`, tipada por `Element['kind']`), fixture `todos-elementos` e teste `cobertura.test.ts` (R1/R2). A fixture revelou e corrigiu: `Pset_StairFlightCommon` com `IfcCountMeasure` (PSE001) e `IfcGrid` sem eixos numa direção (agora sai aviso e não se escreve a grade). 9 fixtures: 0 erros.
+- [ ] `ifc:bsi` ligado ao `ifc:quality` (gate)
+- [ ] Decisões pendentes da tabela: lote (`lot`) e móvel importado (`furniture`) não saem no IFC; massa, terreno, guarda-corpo e cortina só têm teste de ponta a ponta com o kernel (wasm)
 - [ ] Upload manual no serviço oficial (usuário)
 
 Licenças: CreaBIM/ConstructCraft/Arch3D são GPL-3.0 (o Hestia é MIT): só técnicas do padrão IFC, nada de código copiado.

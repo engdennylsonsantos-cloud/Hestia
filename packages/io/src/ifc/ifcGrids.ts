@@ -1,5 +1,6 @@
 import { projectGrids, type Grid } from '@hestia/model';
-import { gid, type IfcCtx } from './ifcCtx.ts';
+import { gid, langOf, type IfcCtx } from './ifcCtx.ts';
+import { t } from '../i18n.ts';
 import { localPlacement } from './ifcSolids.ts';
 import { list, num, OMIT, ref, stepString } from './ifcStep.ts';
 import type { IfcPoint } from './ifcTypes.ts';
@@ -78,6 +79,12 @@ export function axisFamily(name: string): 'U' | 'V' | 'W' {
 export function addGrids(c: IfcCtx): void {
   const grids = projectGrids(c.p).filter((g) => g.points.length >= 2);
   if (grids.length === 0) return;
+  // `IfcGrid` exige ao menos um eixo em `UAxes` e um em `VAxes` (esquema IFC4): com eixos só numa direção não há grade válida.
+  const familias = grids.map((g) => axisFamily(g.name));
+  if (!familias.includes('U') || !familias.includes('V')) {
+    c.avisos?.push(t(langOf(c), 'io_ifc_grid_one_direction', { names: grids.map((g) => g.name).join(', ') }));
+    return;
+  }
   const u: number[] = [];
   const v: number[] = [];
   const w: number[] = [];

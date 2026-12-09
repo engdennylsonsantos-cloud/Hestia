@@ -25,7 +25,7 @@ if (exportacao.status !== 0) {
   process.exit(exportacao.status ?? 1);
 }
 
-const arquivos = ['house2', 'studio', 'house-premium', 'predio10', 'esquadrias', 'casa-ambientes', 'casa-georref', 'casa-oitao'];
+const arquivos = ['house2', 'studio', 'house-premium', 'predio10', 'esquadrias', 'casa-ambientes', 'casa-georref', 'casa-oitao', 'todos-elementos'];
 const linhas: string[] = [];
 const relatorio: Record<string, unknown> = {};
 

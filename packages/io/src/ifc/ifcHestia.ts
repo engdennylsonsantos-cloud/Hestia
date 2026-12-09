@@ -15,6 +15,7 @@
  * arquivo continua determinístico.
  */
 
+import { prefixosDoTipo } from './ifcCobertura.ts';
 import type { Element, Id, Project, ProjectRender, RenderOutputDefaults } from '@hestia/model';
 import { gid, type IfcCtx } from './ifcCtx.ts';
 import { ifcGuid } from './ifcGuid.ts';
@@ -56,36 +57,6 @@ export function hestiaRecordOf(el: Element): HestiaElementRecord {
   return record as unknown as HestiaElementRecord;
 }
 
-/** Prefixos de GlobalId do produto de cada tipo de elemento (`gid('<prefixo>:<id>')` no exportador). */
-const PRODUCT_PREFIXES: Record<Element['kind'], readonly string[]> = {
-  wall: ['wall', 'curtain'],
-  door: ['door'],
-  window: ['window'],
-  floor: ['floor'],
-  slab: ['slab'],
-  ceiling: ['ceiling', 'ceil'],
-  roof: ['roof'],
-  stair: ['stair'],
-  ramp: ['ramp'],
-  railing: ['railing'],
-  // Terreno, região e lote: a saída IFC do terreno é a ficha X1; lote e região não saem no IFC na v1 (A.7).
-  terrain: [],
-  terrainRegion: [],
-  lot: [],
-  // A massa conceitual sai como `IFCBUILDINGELEMENTPROXY` (ficha X1, `ifcMassa.ts`); sem kernel não há produto e o pset não é escrito.
-  mass: ['mass'],
-  room: ['space', 'room', 'ifcspace'],
-  generic: ['generic'],
-  // O componente de marcenaria sai como `IfcFurniture` (ficha de exportação IFC dos componentes); o prefixo reserva o GlobalId.
-  component: ['component'],
-  // O CAD importado não vira produto IFC (é desenho de referência, como no Revit).
-  cad: [],
-  column: ['column', 'col'],
-  beam: ['beam'],
-  footing: ['footing', 'foot'],
-  furniture: [],
-};
-
 /** Destino de entidades: o `StepWriter` na exportação normal e o injetor de texto do `withHestiaPsets`. */
 interface HestiaSink {
   add(type: string, args: readonly string[]): number;
@@ -109,7 +80,7 @@ function globalIds(lines: readonly string[]): Map<string, number> {
 function productsFrom(p: Project, index: Map<string, number>): Map<Id, number> {
   const out = new Map<Id, number>();
   for (const el of Object.values(p.elements)) {
-    for (const prefix of PRODUCT_PREFIXES[el.kind] ?? []) {
+    for (const prefix of prefixosDoTipo(el.kind)) {
       const hit = index.get(ifcGuid(`${prefix}:${el.id}`));
       if (hit !== undefined) {
         out.set(el.id, hit);

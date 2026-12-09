@@ -2,7 +2,7 @@
 
 Estas regras valem para **todo elemento, ferramenta ou disciplina nova** do Hestia (incluindo MEP) e para quem
 altera um exportador existente. Elas existem porque cada uma já gerou erro real no validador da buildingSMART.
-**Status:** regras escritas; a automação que as faz cumprir (R1, R2) ainda **não está implementada**. Ver "Automação prevista".
+**Status:** R1 e R2 já são cobradas por código (tabela `ifcCobertura.ts`, fixture `fixture-todos.ts`, teste `tests/ifc-export/cobertura.test.ts`); R4 e R9 ainda dependem de revisão. Ver "Automação".
 
 ## Regras
 
@@ -59,9 +59,13 @@ Quando o MEP estiver pronto, aplicam-se as mesmas regras, com o que é próprio 
 `IfcFlowFitting`, `IfcFlowTerminal`, portas (`IfcDistributionPort` + `IfcRelConnectsPorts`), sistemas
 (`IfcDistributionSystem` + `IfcRelAssignsToGroup`), Psets/Qtos padrão do MEP, e fixture MEP no gate.
 
-## Automação prevista (não implementada)
+## Automação
 
-1. Tabela de cobertura (R1) e teste que falha se um tipo de elemento do modelo não tiver entrada.
-2. Fixture "todos os elementos" gerada a partir da tabela e teste que falha se faltar instância (R2).
+Feito:
+1. **Tabela de cobertura** `packages/io/src/ifc/ifcCobertura.ts` (R1): `Record<Element['kind'], …>`, então um tipo novo sem entrada **não compila**. Cada entrada diz as classes IFC, o módulo e onde o tipo é exercitado (`todos` ou o teste wasm), ou "não exportado" com o motivo e se a decisão é definitiva ou pendente.
+2. **Fixture "todos os elementos"** `scripts/ifc-quality/fixture-todos.ts` (R2), exportada como `todos-elementos.ifc` pelo `ifc:bsi`/`ifc:quality`, e o teste `tests/ifc-export/cobertura.test.ts`, que falha se um tipo exportado não estiver na fixture (ou no teste wasm indicado) ou se a classe IFC declarada não sair.
+
+Falta:
 3. `ifc:bsi` ligado ao `ifc:quality`, para o gate global (R9).
 4. Helpers que recusam `Pset_*`/`Qto_*` fora da lista padrão (R4).
+5. Massa, terreno, guarda-corpo e cortina só têm cobertura de ponta a ponta com o kernel (`npm run test:wasm`), não na fixture.

@@ -11,7 +11,7 @@ export type PropValue = string | number | boolean;
  * na validação de IDS. `value` é texto para `IFCIDENTIFIER` e número para os demais.
  */
 export interface TypedPropValue {
-  readonly ifc: 'IFCIDENTIFIER' | 'IFCPOSITIVELENGTHMEASURE' | 'IFCTHERMALTRANSMITTANCEMEASURE' | 'IFCPOSITIVERATIOMEASURE' | 'IFCNORMALISEDRATIOMEASURE';
+  readonly ifc: 'IFCIDENTIFIER' | 'IFCCOUNTMEASURE' | 'IFCPOSITIVELENGTHMEASURE' | 'IFCTHERMALTRANSMITTANCEMEASURE' | 'IFCPOSITIVERATIOMEASURE' | 'IFCNORMALISEDRATIOMEASURE';
   readonly value: string | number;
 }
 

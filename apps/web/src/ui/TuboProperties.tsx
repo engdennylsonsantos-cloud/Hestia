@@ -89,7 +89,9 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
       </Row>
       {!eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
         <Row label="Alinh. excêntrica" htmlFor="place-tubo-alinhamento">
-          <Lista id="place-tubo-alinhamento" ariaLabel="Alinh. excêntrica" value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} opcoes={ALINHAMENTOS.map((a) => ({ valor: a.id, rotulo: a.nome }))} onChange={(v) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: v as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }} />
+          <div title={DICA_ALINHAMENTO}>
+            <Lista id="place-tubo-alinhamento" ariaLabel="Alinh. excêntrica" value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} opcoes={ALINHAMENTOS.map((a) => ({ valor: a.id, rotulo: a.nome }))} onChange={(v) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: v as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }} />
+          </div>
         </Row>
       ) : null}
       <Row label="Mudança de cota" htmlFor="place-tubo-modocota">

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BIBLIOTECA_MEP, createEmptyProject, familiaDaBiblioteca, isComponent, ProjectStore } from '@hestia/model';
+import { createEmptyProject, familiaDaBiblioteca, isComponent, ProjectStore } from '@hestia/model';
 import { useUi } from '../../editor/state.ts';
 import { ACTIONS } from './actions.ts';
 import { txt, type RibbonItem } from './model.ts';

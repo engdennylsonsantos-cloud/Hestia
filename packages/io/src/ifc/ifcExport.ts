@@ -28,6 +28,7 @@ import { addHestiaPsets } from './ifcHestia.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { externalWalls, outwardNormal, wallAxis } from './ifcExterior.ts';
 import { addGrids } from './ifcGrids.ts';
+import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
 import { addSpaces } from './ifcSpaces.ts';
 import { addItemStyles, addStyles } from './ifcStyles.ts';
@@ -153,12 +154,22 @@ function topProfileSolid(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo, fo
   return c.w.add('IFCEXTRUDEDAREASOLID', [ref(area), ref(place), ref(direction(c.w, 0, 0, 1)), num(depth)]);
 }
 
-/** Corpo da parede: perfil superior quando há `topProfile` em parede reta; senão a extrusão de altura constante. */
-function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): number[] {
+/**
+ * Corpo da parede: com o perfil de topo resolvido (`g.topProfile`: anexada ao telhado/piso ou editada) em parede reta e
+ * vertical, a pegada exata recortada por semiespaços (`Clipping`); com `topProfile` só no modelo, o perfil 2D; senão a
+ * extrusão de altura constante.
+ */
+function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): { solids: number[]; clipped: boolean } {
+  if (!g.tilt && wall.sag === 0 && g.topProfile) {
+    const z = g.baseZ - st.elev;
+    const clipped = wallTopClipSolids(c, st, wall, g, (f) => extrudeSolid(c.w, f, z, g.height));
+    if (clipped && clipped.length > 0) return { solids: clipped, clipped: true };
+  }
   const profiled = !g.tilt && wall.topProfile && wall.sag === 0 ? g.footprints.map((f) => topProfileSolid(c, st, wall, g, f)).filter((s): s is number => s !== null) : [];
-  if (profiled.length > 0) return profiled;
+  if (profiled.length > 0) return { solids: profiled, clipped: false };
   const [z, k] = [g.baseZ - st.elev, g.tilt];
-  return g.footprints.map((f) => (!k ? extrudeSolid(c.w, f, z, g.height) : k.straight ? tiltExtrudeSolid(c.w, f, k.map, z, g.height) : tiltBrepSolid(c.w, f, k.map, z, g.height, langOf(c), k.zs)));
+  const solids = g.footprints.map((f) => (!k ? extrudeSolid(c.w, f, z, g.height) : k.straight ? tiltExtrudeSolid(c.w, f, k.map, z, g.height) : tiltBrepSolid(c.w, f, k.map, z, g.height, langOf(c), k.zs)));
+  return { solids, clipped: false };
 }
 
 /** Paredes (`PredefinedType` NOTDEFINED: `STANDARD` é obsoleto no IFC4, regra IFC102): IFCWALL com contorno extrudado, camadas do tipo (`IFCMATERIALLAYERSETUSAGE`) e `Pset_WallCommon`. */
@@ -172,9 +183,9 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
     // Cortina sem geometria do kernel: sai como parede genérica (IFCWALL) e o aviso diz por quê.
     if (isCurtainType(type)) avisoCortinaSemKernel(c, wall.mark || type.name);
     const name = stepString(type?.name ?? t(langOf(c), 'io_ifc_default_wall'));
-    const solids = wallSolids(c, st, wall, g);
+    const { solids, clipped } = wallSolids(c, st, wall, g);
     if (solids.length === 0) continue;
-    const shape = bodyShape(c.w, c.ctx, g.tilt && !g.tilt.straight ? 'Brep' : 'SweptSolid', solids);
+    const shape = bodyShape(c.w, c.ctx, clipped ? 'Clipping' : g.tilt && !g.tilt.straight ? 'Brep' : 'SweptSolid', solids);
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const id = c.w.add('IFCWALL', [gid(`wall:${g.wallId}`), OMIT, name, OMIT, name, ref(place), ref(shape), optStr(wall.mark), en('NOTDEFINED')]);
     c.walls.set(g.wallId, id);

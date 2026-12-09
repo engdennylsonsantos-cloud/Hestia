@@ -278,7 +278,7 @@ export function prismsShape(w: StepWriter, ctx: number, prisms: readonly IfcPris
  * Representação do corpo de um produto: IFCSHAPEREPRESENTATION no contexto `ctx` (tipo `SweptSolid` ou `Brep`) dentro de
  * IFCPRODUCTDEFINITIONSHAPE. Devolve o id da definição de forma.
  */
-export function bodyShape(w: StepWriter, ctx: number, type: 'SweptSolid' | 'Brep', items: readonly number[]): number {
+export function bodyShape(w: StepWriter, ctx: number, type: 'SweptSolid' | 'Brep' | 'Clipping', items: readonly number[]): number {
   const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", `'${type}'`, list(items.map(ref))]);
   return w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
 }

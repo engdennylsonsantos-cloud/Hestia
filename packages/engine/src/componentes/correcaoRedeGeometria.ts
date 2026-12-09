@@ -135,15 +135,66 @@ export function corrigirColadas(p: Project, d: Diagnostico, alvo: Diagnostico = 
   return semCorrecao('Não há comprimento disponível para o tubo curto e a peça colada não pode ser removida sem perder a ligação.');
 }
 
+interface PortaAbertaIndexada {
+  c: Component;
+  l: LigacaoNoMundo;
+}
+
+const CELULA_PORTAS_M = 0.5;
+const INDICE_PORTAS_ABERTAS = new WeakMap<Project, Map<string, PortaAbertaIndexada[]>>();
+
+const chaveCelula = (dx: number, dy: number, dz: number): string => `${dx}|${dy}|${dz}`;
+
+function indicePortasAbertas(p: Project): Map<string, PortaAbertaIndexada[]> {
+  const cached = INDICE_PORTAS_ABERTAS.get(p);
+  if (cached) return cached;
+  const mapa = new Map<string, PortaAbertaIndexada[]>();
+  for (const o of Object.values(p.elements)) {
+    if (o.kind !== 'component') continue;
+    for (const l of portasNoMundo(p, o)) {
+      if (o.ligacoes?.[l.id] !== undefined) continue;
+      const cx = Math.floor(l.posicaoMundo[0] / CELULA_PORTAS_M);
+      const cy = Math.floor(l.posicaoMundo[1] / CELULA_PORTAS_M);
+      const cz = Math.floor(l.posicaoMundo[2] / CELULA_PORTAS_M);
+      const k = chaveCelula(cx, cy, cz);
+      let bucket = mapa.get(k);
+      if (!bucket) {
+        bucket = [];
+        mapa.set(k, bucket);
+      }
+      bucket.push({ c: o, l });
+    }
+  }
+  INDICE_PORTAS_ABERTAS.set(p, mapa);
+  return mapa;
+}
+
+function vizinhosProximosPorta(p: Project, pos: readonly number[]): PortaAbertaIndexada[] {
+  const mapa = indicePortasAbertas(p);
+  const cx = Math.floor((pos[0] ?? 0) / CELULA_PORTAS_M);
+  const cy = Math.floor((pos[1] ?? 0) / CELULA_PORTAS_M);
+  const cz = Math.floor((pos[2] ?? 0) / CELULA_PORTAS_M);
+  const out: PortaAbertaIndexada[] = [];
+  for (let ix = -1; ix <= 1; ix++) {
+    for (let iy = -1; iy <= 1; iy++) {
+      for (let iz = -1; iz <= 1; iz++) {
+        const b = mapa.get(chaveCelula(cx + ix, cy + iy, cz + iz));
+        if (b) out.push(...b);
+      }
+    }
+  }
+  return out;
+}
+
 /** Ponta aberta: liga à porta compatível a menos do afastamento máximo; senão fecha com o tampão do tipo, se existir. */
 export function corrigirAberta(p: Project, d: Diagnostico): ResultadoCorrecao {
   const c = componenteDe(p, d.elementId);
   const pc = c && d.ligacaoId ? porta(p, c, d.ligacaoId) : undefined;
   if (!c || !d.ligacaoId || !pc) return semCorrecao('A ligação não pôde ser lida.');
-  for (const o of Object.values(p.elements)) {
-    if (o.kind !== 'component' || o.id === c.id) continue;
-    const alvo = portasNoMundo(p, o).find((l) => o.ligacoes?.[l.id] === undefined && ligacoesCompativeis(pc, l).ok && afastamentoDoPar(pc, l) <= AFASTAMENTO_MAXIMO_CONEXAO);
-    if (!alvo) continue;
+  for (const cand of vizinhosProximosPorta(p, pc.posicaoMundo)) {
+    const o = cand.c;
+    const alvo = cand.l;
+    if (o.id === c.id || !ligacoesCompativeis(pc, alvo).ok || afastamentoDoPar(pc, alvo) > AFASTAMENTO_MAXIMO_CONEXAO) continue;
     const comandos = [ligar(c, d.ligacaoId, o, alvo.id)];
     if (conferirCorrecao(p, comandos, d) === null) return comPlano(`Ligar a ponta de ${nomeDoComponente(p, c)} a ${nomeDoComponente(p, o)}`, comandos);
   }

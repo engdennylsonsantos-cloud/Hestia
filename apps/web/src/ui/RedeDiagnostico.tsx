@@ -4,7 +4,7 @@ import type { ValidationIssue } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import { useUi } from '../editor/state.ts';
-import { acaoDoItem, avisosDaRede, corrigirTudo, corrigirUm, planejarEmLotes } from './redeCorrecao.ts';
+import { acaoDoItem, avisosDaRede, corrigirTudo, corrigirUm, planejarEmLotes, planosEmCache } from './redeCorrecao.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { useT, type Lang } from '../editor/i18n.ts';
 
@@ -86,9 +86,10 @@ export function RedeDiagnostico(): ReactElement {
   // lotes depois de o painel aparecer, e os botões 'Corrigir' entram conforme chegam (antes: todos os planos antes de abrir, 16 s com 750 avisos).
   const curta = avisos.length <= AVISOS_PLANEJADOS_DE_UMA_VEZ;
   const imediatos = useMemo(() => (curta ? new Map(avisos.map((a, i) => [i, planejarCorrecao(project, a.d)] as const)) : null), [curta, avisos, project]);
+  const emCache = useMemo(() => (curta ? null : (planosEmCache(project) ?? null)), [curta, project]);
   const [planos, setPlanos] = useState<{ de: unknown; porIndice: Map<number, ResultadoCorrecao> }>({ de: null, porIndice: new Map() });
   useEffect(() => {
-    if (curta) return undefined;
+    if (curta || emCache) return undefined;
     const acumulado = new Map<number, ResultadoCorrecao>();
     setPlanos({ de: avisos, porIndice: acumulado });
     // A lista só é redesenhada a cada 400 ms (e no fim): redesenhar centenas de linhas a cada lote custaria mais que o planejamento.
@@ -102,8 +103,8 @@ export function RedeDiagnostico(): ReactElement {
       },
       () => setPlanos({ de: avisos, porIndice: new Map(acumulado) }),
     );
-  }, [curta, project, avisos]);
-  const planosDestes = imediatos ?? (planos.de === avisos ? planos.porIndice : new Map<number, ResultadoCorrecao>());
+  }, [curta, emCache, project, avisos]);
+  const planosDestes = imediatos ?? emCache ?? (planos.de === avisos ? planos.porIndice : new Map<number, ResultadoCorrecao>());
   const itens = avisos.map((a, i) => ({ d: a.d, texto: a.texto, correcao: planosDestes.get(i) ?? null }));
   const aviso = status === '' ? null : <p className="issues-ok rede-status" role="status">{status}</p>;
   const algumAutomatico = itens.some((i) => i.correcao?.ok === true && i.correcao.plano.automatico);

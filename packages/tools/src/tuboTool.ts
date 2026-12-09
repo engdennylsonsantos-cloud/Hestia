@@ -115,6 +115,15 @@ export class TuboTool extends ToolBase {
     if (this.inicio) this.env.say('Digite o comprimento do trecho e confirme com Enter.');
   }
 
+  /** Atalho contextual: tecla L dentro de Tubo ou Eletroduto abre a ferramenta Ligar sem roubar o L do perfil simples. */
+  key(tecla: string, shift = false): boolean {
+    if (!shift && (tecla === 'l' || tecla === 'L') && this.env.trocarFerramenta) {
+      this.env.trocarFerramenta('ligar');
+      return true;
+    }
+    return false;
+  }
+
   /** Família escolhida (opções) ou a padrão do domínio, e as pontas dela; avisa e devolve null se faltar algo. */
   private contexto(): ContextoTraco | null {
     const fams = this.env.project().componentFamilies;

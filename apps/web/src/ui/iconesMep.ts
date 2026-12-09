@@ -22,6 +22,13 @@ export const ICONES_MEP: Record<string, string> = {
     p('ac', 'M3 29H21') +
     '<circle class="ic-fa" cx="4.5" cy="29" r="2"/>' +
     p('fa', 'M20 26.8L27 29L20 31.2Z'),
+  // Ligar (M12): dois pontos abertos de tubulação unidos por uma rota ortogonal automática destacada em laranja.
+  mepLigar:
+    p('s1', 'M3 6H9V12H3Z') +
+    p('s2', 'M23 20H29V26H23Z') +
+    p('ac', 'M9 9H17V23H23') +
+    '<circle class="ic-fa" cx="6" cy="9" r="2.2"/>' +
+    '<circle class="ic-fa" cx="26" cy="23" r="2.2"/>',
   // Joelho: tubo dobrado a 90° (braço horizontal entra, braço vertical sai), bolsas nas duas pontas, eixo laranja com o ponto no vértice.
   mepJoelho:
     p('s1', 'M7 15H15V7H25V26H7Z') +

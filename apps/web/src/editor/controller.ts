@@ -1076,6 +1076,11 @@ export class Editor {
       this.bump();
       return true;
     }
+    // Atalho contextual M12: L dentro de Tubo, Eletroduto ou Bandeja abre Ligar, sem roubar L (Alinhar) do perfil simples.
+    if (!mod && !e.shiftKey && k.toUpperCase() === 'L' && useAtalhos.getState().pendente === '' && (this.tool.id === 'tubo' || this.tool.id === 'eletroduto' || this.tool.id === 'bandeja')) {
+      this.setTool('ligar');
+      return true;
+    }
     // Teclas próprias da ferramenta (Componente: R gira, Shift+R gira ao contrário, M espelha), sem sequência de atalho em andamento.
     if (this.tool.key && !mod && useAtalhos.getState().pendente === '' && this.tool.key(k, e.shiftKey)) { this.bump(); return true; }
     const r = casador.tecla(k);

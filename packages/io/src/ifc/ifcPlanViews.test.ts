@@ -66,7 +66,7 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido na mescla do estilo de prancha (13 tipos de parede novos no projeto padrão, hachuras de material novas).
     // Re-medido ao renomear os psets privados (`Pset_Hestia_*` → `Hestia_*`, regra PSE001 da buildingSMART).
     // Re-medido no catálogo de esquadrias da 0.2.8 (207 tipos de vão no projeto padrão, 116 portas e 91 janelas; antes ~100 tipos): só tipos novos, sem duplicata nem referência solta.
-    expect([texto.length, fnv(texto)]).toEqual([129515, '4b4fc400']);
+    expect([texto.length, fnv(texto)]).toEqual([129601, '933891a3']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

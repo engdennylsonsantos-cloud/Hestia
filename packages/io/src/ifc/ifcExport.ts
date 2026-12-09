@@ -270,7 +270,10 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     if (o.kind === 'window') {
       // O atributo Operation do IFC4 fica no IFCWINDOWPANELPROPERTIES, não no IFCWINDOW: um painel por folha.
       const panels = windowPanels(c, t, o.flipHand, `winpanel:${g.openingId}`);
-      c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), list(panels.map(ref))]);
+      // Uma relação por painel: o conjunto como RelatingPropertyDefinition exigiria o tipo select IfcPropertySetDefinitionSet.
+      panels.forEach((panel, i) =>
+        c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}:${i}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(panel)]),
+      );
     }
     const mirrored = o.kind === 'door' && o.flipHand && doorOperationOf(t, true).operation !== doorOperationOf(t, false).operation;
     openingTypeEntity(c, t, mirrored);
@@ -300,6 +303,10 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   // Norte verdadeiro: o modelo ainda não tem georreferência, então (0, 1) é o norte do mundo.
   const trueNorth = w.add('IFCDIRECTION', [list([num(0), num(1)])]);
   const context = w.add('IFCGEOMETRICREPRESENTATIONCONTEXT', [OMIT, "'Model'", '3', num(1e-5), ref(world), ref(trueNorth)]);
+  // Subcontexto "Body" (MODEL_VIEW): é nele que os corpos dos produtos se representam (GEM052).
+  const bodyContext = w.add('IFCGEOMETRICREPRESENTATIONSUBCONTEXT', [
+    "'Body'", "'Model'", '*', '*', '*', '*', ref(context), OMIT, en('MODEL_VIEW'), OMIT,
+  ]);
   const project = w.add('IFCPROJECT', [gid('project'), OMIT, stepString(p.name), OMIT, OMIT, OMIT, OMIT, list([ref(context)]), ref(units)]);
   const sitePlace = localPlacement(w, null, [0, 0, 0]);
   const site = w.add('IFCSITE', [gid('site'), OMIT, stepString(p.name), OMIT, OMIT, ref(sitePlace), OMIT, OMIT, en('ELEMENT'), OMIT, OMIT, refElevationDoSitio(p), OMIT, OMIT]);
@@ -309,7 +316,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
     buildingId: building,
     p,
     w,
-    ctx: context,
+    ctx: bodyContext,
     lang,
     storeys: new Map(),
     materials: new Map(),

@@ -14,7 +14,7 @@ python3 scripts/ifc-quality/bsi-rules.py arquivo.ifc --verbose
 É o mesmo motor das camadas *Normative IFC Rules* e *Industry Practices* do `validate.buildingsmart.org`
 (modo TESTING, sem banco). Falta só o envio manual final para conferir a versão das regras do serviço.
 
-> **Situação (2026-12-09):** 0 erros nos 6 modelos de partida; restam 2 avisos (GEM052 subcontexto, GRF003 CRS) e o topo de parede anexada.
+> **Situação (2026-12-09):** 0 erros nos 6 modelos de partida; resta 1 aviso (GRF003, CRS: depende de decisão sobre georreferência). GEM052 resolvido (subcontexto `Body`). Topo de parede anexada ao telhado implementado e verificado.
 
 ## Linha de base (2026-12-09, `house2.ifc`): 68 erros, 12 avisos
 
@@ -40,7 +40,12 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
   - [x] IFC102: `IfcWall` `NOTDEFINED`; BLT001/BLT002/OJT001: ocorrência de porta/janela sem `PredefinedType`/`OperationType`/`PartitioningType` (ficam no tipo; porta de mão invertida usa tipo `(mirrored)`) → `house2` 68→20 erros
   - [x] QTY001 (`MethodOfMeasurement='BaseQuantities'`), GEM111 (polilinha fecha com a mesma referência), IFC106 (sem `IFCMATERIAL` órfão: material só de peça ganha só o `IFCSURFACESTYLE`) → `house2`, `studio`, `esquadrias`: **0 erros** (restam GEM052 e GRF003, avisos)
   - [x] Estrutura e quantidades: `IfcSpace` agregado ao pavimento (SPS002); `IfcGrid` contido no edifício (SPS007); águas de telhado e lances de escada com placement relativo ao todo e fora da contenção (OJP001, SPS005); atributos obsoletos do `IfcStairFlight` → `Pset_StairFlightCommon` (IFC102); `Qto_CoveringBaseQuantities` no forro, `Width` na laje, `Hestia_StairQuantities`/`Hestia_RoofQuantities` para o que não é padrão (QTY001) → **os 6 modelos de partida: 0 erros**
-- [ ] Topo de parede anexada ao telhado por semiespaços + teste de oitão + interferência parede × telhado
+- [x] Topo de parede anexada ao telhado por semiespaços (`ifcWallTop.ts`, representação `Clipping`): oitão de 6 m medido no IfcOpenShell = 3,205 m nas pontas e 4,105 m na cumeeira, sem sobra; teste `ifcWallTop.test.ts`
+  - [ ] Falta: teste ponta a ponta com telhado de verdade e interferência parede × telhado; parede curva/inclinada anexada ainda sai plana
+- [x] GEM052: `IfcGeometricRepresentationSubContext` `Body` (MODEL_VIEW), usado por todos os corpos
+- [x] PSE001 residual: `Reference` dos `Pset_*Common` é `IfcIdentifier`
+- [x] Erro de esquema (`validate.py`): relação das janelas com um painel por `IfcRelDefinesByProperties` → `ifc:quality`: 0 erros nos 6 modelos
+- [ ] GRF003: `IfcProjectedCRS`/`IfcMapConversion` (decisão: o modelo não tem georreferência; inventar um EPSG seria falso)
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)
 - [ ] Upload manual no serviço oficial (usuário)

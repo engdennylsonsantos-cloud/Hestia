@@ -236,7 +236,7 @@ describe('addStyles: estilos de superfície dos materiais', () => {
   it('as referências são íntegras e o vínculo com o material é o canônico', () => {
     expect(danglingRefs(text)).toEqual([]);
     const byId = entitiesById(text);
-    const contextId = Number(/^#(\d+)=IFCGEOMETRICREPRESENTATIONCONTEXT\(/m.exec(text)![1]);
+    const contextId = Number(/^#(\d+)=IFCGEOMETRICREPRESENTATIONSUBCONTEXT\(/m.exec(text)![1]);
     const styledMaterials: number[] = [];
     for (const line of entityLines(text, 'IFCMATERIALDEFINITIONREPRESENTATION')) {
       const a = attrsOf(line);

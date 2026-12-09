@@ -5,7 +5,7 @@ import { importIfc } from '../ifcImport/index.ts';
 import type { IfcGeometry } from './ifcTypes.ts';
 
 /*
- * Plantas de disciplina no IFC (decisão 0060 §8.4, etapa 2.4): `PlanViewsJSON` no Pset_Hestia_Project. Ida e volta preserva
+ * Plantas de disciplina no IFC (decisão 0060 §8.4, etapa 2.4): `PlanViewsJSON` no Hestia_Project. Ida e volta preserva
  * as plantas; sem a propriedade (IFC antigo ou de outro programa) o projeto abre só com as plantas padrão.
  */
 
@@ -64,8 +64,9 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido na integração 0.2.7 (render + esquadrias com forma): o render trouxe materiais e blocos novos no projeto
     // padrão (catálogo de materiais extras, blocos de luz) e as esquadrias trouxeram os tipos com forma.
     // Re-medido na mescla do estilo de prancha (13 tipos de parede novos no projeto padrão, hachuras de material novas).
+    // Re-medido ao renomear os psets privados (`Pset_Hestia_*` → `Hestia_*`, regra PSE001 da buildingSMART).
     // Re-medido no catálogo de esquadrias da 0.2.8 (207 tipos de vão no projeto padrão, 116 portas e 91 janelas; antes ~100 tipos): só tipos novos, sem duplicata nem referência solta.
-    expect([texto.length, fnv(texto)]).toEqual([135905, '54a20273']);
+    expect([texto.length, fnv(texto)]).toEqual([135900, '42331672']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

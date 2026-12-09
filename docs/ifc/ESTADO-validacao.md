@@ -34,6 +34,7 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 
 - [x] Validador local montado (`bsi-setup.sh`, `bsi-rules.py`, `npm run ifc:bsi`)
 - [ ] Corrigir as regras acima, uma por commit
+  - [x] PSE001: `Pset_Hestia_*` → `Hestia_*` (import lê os dois; `Hestia_Generic` para o objeto genérico)
 - [ ] Topo de parede anexada ao telhado por semiespaços + teste de oitão + interferência parede × telhado
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)

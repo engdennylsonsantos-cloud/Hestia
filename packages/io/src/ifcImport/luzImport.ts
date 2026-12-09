@@ -9,7 +9,7 @@ import type { StepEntity } from './step.ts';
  * `IfcLightFixture` (IFC4) volta como INSTÂNCIA de família da categoria Iluminação (`LUMINARIA §5 L6`).
  *
  * Dois caminhos, na ordem:
- * 1. Extensão Hestia (`Pset_Hestia_Element`): a instância volta exata — família, tipo, posição, rotação e `values`.
+ * 1. Extensão Hestia (`Hestia_Element`): a instância volta exata — família, tipo, posição, rotação e `values`.
  *    Se a família não estiver no projeto, ela é reinjetada da biblioteca quando o id for conhecido.
  * 2. IFC de outro programa: `PredefinedType`/nome escolhem a família de Iluminação mais próxima (spot, plafon,
  *    pendente, arandela, piso, painel, fita ou lustre), a posição/rotação vêm do `IfcLocalPlacement` e a fotometria
@@ -39,7 +39,7 @@ const texto = (props: Map<string, Valor>, nome: string): string => {
   return typeof v === 'string' ? v.trim() : '';
 };
 
-/** Registro Hestia do componente (JSON do `Pset_Hestia_Element`), quando o arquivo é do Hestia. */
+/** Registro Hestia do componente (JSON do `Hestia_Element`), quando o arquivo é do Hestia. */
 function hestiaRecord(props: Map<string, Valor>): Record<string, unknown> | null {
   const raw = props.get('HestiaJSON');
   if (typeof raw !== 'string') return null;

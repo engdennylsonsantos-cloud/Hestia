@@ -181,7 +181,7 @@ export interface IfcMassaGeo {
   mesh: { positions: number[]; indices: number[] };
   /** Número de cascas (cópias do arranjo) na malha. */
   copias: number;
-  /** Volume, áreas e altura somados sobre as cópias; ausente = sem `Pset_Hestia_Massa` de quantidades. */
+  /** Volume, áreas e altura somados sobre as cópias; ausente = sem `Hestia_Massa` de quantidades. */
   quantidades?: { volume: number; areaLateral: number; areaBase: number; areaTopo: number; altura: number };
 }
 

@@ -71,8 +71,8 @@ describe('exportIfc: componente (IFCFURNITURE)', () => {
     expect(again).toBe(text);
   });
 
-  it('property set Pset_Hestia_Componente com família, tipo, marca, medidas e peças', () => {
-    expect(text).toContain("'Pset_Hestia_Componente'");
+  it('property set Hestia_Componente com família, tipo, marca, medidas e peças', () => {
+    expect(text).toContain("'Hestia_Componente'");
     expect(text).toContain("IFCPROPERTYSINGLEVALUE('Familia',$,IFCLABEL('fam_armario_baixo'),$)");
     expect(text).toContain("IFCPROPERTYSINGLEVALUE('Tipo',$,IFCLABEL('A80'),$)");
     expect(text).toContain("IFCPROPERTYSINGLEVALUE('Marca',$,IFCLABEL('M-01'),$)");

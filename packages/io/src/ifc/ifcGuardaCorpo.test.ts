@@ -71,7 +71,7 @@ describe('exportIfc: guarda-corpo manual completo', () => {
     expect(text).toContain("'Pset_RailingCommon'");
     expect(text).toMatch(/'Height',\$,IFCREAL\(1\.100000\)/);
     expect(text).toContain("'Diameter'");
-    expect(text).toContain("'Pset_Hestia_GuardaCorpo'");
+    expect(text).toContain("'Hestia_GuardaCorpo'");
     expect(text).toContain("'Hospedeiro',$,IFCLABEL('manual')");
     expect(text).toContain("'Norma'");
     expect(text).toContain("'Qto_RailingBaseQuantities'");

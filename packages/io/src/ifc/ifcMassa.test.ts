@@ -53,11 +53,11 @@ describe('exportIfc: massa conceitual (ficha X1)', () => {
     expect(count(text, 'IFCRELCONTAINEDINSPATIALSTRUCTURE')).toBe(1);
   });
 
-  it('o pset Pset_Hestia_Massa leva seções, cópias e as quantidades do kernel quando existem', () => {
+  it('o pset Hestia_Massa leva seções, cópias e as quantidades do kernel quando existem', () => {
     const p = projetoCom(massa('ma', 'Torre A'));
     const quantidades = { volume: 18, areaLateral: 36, areaBase: 6, areaTopo: 6, altura: 3 };
     const text = exportIfc(p, { ...VAZIA, masses: [{ massaId: 'ma', mesh: caixa(2, 3, 3), copias: 1, quantidades }] }, { timestamp: TS });
-    expect(text).toContain("'Pset_Hestia_Massa'");
+    expect(text).toContain("'Hestia_Massa'");
     expect(text).toContain("'Volume',$,IFCINTEGER(18)");
     expect(text).toContain("'Altura'");
     expect(text).toContain("'Volume'");
@@ -66,7 +66,7 @@ describe('exportIfc: massa conceitual (ficha X1)', () => {
     expect(semQuant).not.toContain("'Volume'");
   });
 
-  it('o produto da massa ganha o Pset_Hestia_Element (o registro nativo viaja no arquivo)', () => {
+  it('o produto da massa ganha o Hestia_Element (o registro nativo viaja no arquivo)', () => {
     const p = projetoCom(massa('ma', 'Torre A'));
     const text = exportIfc(p, { ...VAZIA, masses: [{ massaId: 'ma', mesh: caixa(2, 3, 3), copias: 1 }] }, { timestamp: TS });
     expect(text).toContain("'HestiaKind',$,IFCLABEL('mass')");
@@ -78,7 +78,7 @@ describe('exportIfc: massa conceitual (ficha X1)', () => {
     const pt: string[] = [];
     const text = exportIfc(p, VAZIA, { timestamp: TS, avisos: pt });
     expect(count(text, 'IFCBUILDINGELEMENTPROXY')).toBe(0);
-    expect(text).not.toContain('Pset_Hestia_Massa');
+    expect(text).not.toContain('Hestia_Massa');
     expect(pt).toHaveLength(2);
     expect(pt[0]).toContain('Torre A');
     const en: string[] = [];

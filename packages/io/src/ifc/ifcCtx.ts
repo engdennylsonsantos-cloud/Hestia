@@ -38,7 +38,7 @@ export interface IfcCtx {
    * preferida do `addHestiaPsets`; sem ele, o pset acha o produto pelo GlobalId determinístico (`wall:<id>`, `door:<id>`…).
    */
   products?: Map<Id, number>;
-  /** Id STEP do `IFCPROJECT`, alvo do `Pset_Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
+  /** Id STEP do `IFCPROJECT`, alvo do `Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
   project?: number;
   /** Avisos de exportação (ex.: cortina sem geometria do kernel). Ausente = os avisos não são coletados. */
   avisos?: string[];

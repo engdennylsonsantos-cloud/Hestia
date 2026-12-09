@@ -98,7 +98,7 @@ describe('massa X1: IFC com o kernel real', () => {
       const q = quant.find((x) => x.massaId === id)!;
       expect(Math.abs(volumes[i]! / q.volume - 1), id).toBeLessThan(1e-6);
     }
-    expect(texto).toContain('Pset_Hestia_Massa');
+    expect(texto).toContain('Hestia_Massa');
   });
 
   it.skipIf(!bytes)('o IFC da massa é determinístico e não deixa referência solta', () => {

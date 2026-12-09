@@ -184,7 +184,7 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
   ];
   if (el.hospedeiro.tipo === 'escada') hestia.push(['HospedeiroId', el.hospedeiro.escadaId]);
   if (el.hospedeiro.tipo === 'rampa') hestia.push(['HospedeiroId', el.hospedeiro.rampaId]);
-  addPropertySet(c, `pset:railing:${el.id}:hestia`, 'Pset_Hestia_GuardaCorpo', hestia, railing);
+  addPropertySet(c, `pset:railing:${el.id}:hestia`, 'Hestia_GuardaCorpo', hestia, railing);
 
   if (geo.comprimentoDesenvolvido !== undefined && Number.isFinite(geo.comprimentoDesenvolvido)) {
     const q = c.w.add('IFCQUANTITYLENGTH', [stepString('Length'), OMIT, OMIT, num(geo.comprimentoDesenvolvido), OMIT]);

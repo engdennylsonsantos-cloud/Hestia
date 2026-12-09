@@ -1,5 +1,10 @@
-import { notaDe, proximoNivelAcima, type Component, type Id, type Project } from '@hestia/model';
+import { isComponent, notaDe, proximoNivelAcima, type Component, type ConexaoComponente, type Familia, type Id, type Project } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
+import { resolverComponente } from '../componentes/instancia.ts';
+import { ligacaoNoMundo, type LigacaoNoMundo } from '../componentes/ligacoesEncaixe.ts';
+import { lerTuboMov } from '../componentes/movimentoLigadoRede.ts';
+import type { PatchComponente } from '../componentes/movimentoLigadoTipos.ts';
+import { trechoDeTubo, type PontoSegmento } from '../componentes/orientarSegmento.ts';
 import { tipoDoNoEletrico } from './redeEletrica.ts';
 
 /*
@@ -119,4 +124,143 @@ export function planejarCaixasDePassagem(p: Project, trecho: TrechoParaCaixas, i
     acumulado += L;
   }
   return { caixas, avisos: [] };
+}
+
+/* --- Troca da caixa com eletrodutos ligados (M51/M55) -------------------------------------------------------------- */
+
+/**
+ * A caixa como está no projeto e como fica depois da troca (família, tipo, pose e tamanho), mais a família nova. A família nova
+ * pode ainda não estar no projeto: o plano a usa para resolver as portas, e quem aplica a grava antes (é o que a M51 já faz).
+ */
+export interface TrocaDeCaixa {
+  atual: Component;
+  nova: Component;
+  familia: Familia;
+}
+
+/** Plano de religação dos eletrodutos ligados à caixa: patches ou o motivo para NÃO trocar a caixa. */
+export interface PlanoReconexaoEletrodutos {
+  ok: boolean;
+  /** Recusa: algum eletroduto ligado não tem como acompanhar as portas novas. */
+  motivo?: string;
+  /** Novas poses e comprimentos dos eletrodutos (mesma forma do `updateComponent`). */
+  patches: { id: Id; patch: PatchComponente }[];
+  avisos: string[];
+}
+
+const falhaDeReconexao = (motivo: string): PlanoReconexaoEletrodutos => ({ ok: false, motivo, patches: [], avisos: [] });
+
+const produtoEscalar = (u: readonly number[], v: readonly number[]): number => (u[0] ?? 0) * (v[0] ?? 0) + (u[1] ?? 0) * (v[1] ?? 0) + (u[2] ?? 0) * (v[2] ?? 0);
+const mesmoSentido = (u: readonly number[], v: readonly number[]): boolean => produtoEscalar(u, v) > 0.999;
+const sentidosOpostos = (u: readonly number[], v: readonly number[]): boolean => produtoEscalar(u, v) < -0.999;
+
+/** Portas da instância já no mundo (posição e direção em metros), lidas do motor do Tubo. */
+function portasNoMundo(p: Project, c: Component): LigacaoNoMundo[] {
+  return (resolverComponente(p, c).ligacoes ?? []).map((l) => ligacaoNoMundo(l, c));
+}
+
+function nomeDaPeca(p: Project, c: Component): string {
+  return p.componentFamilies?.[c.familyId]?.nome ?? (c.mark.trim() || c.id);
+}
+
+/** Uma ponta de eletroduto ligada a uma porta da caixa que mudou de posição. */
+interface PontaReligada {
+  /** Porta da caixa (id da ligação na família da caixa). */
+  portaDaCaixa: string;
+  /** Porta do eletroduto ligada a ela. */
+  portaDoTubo: string;
+  ponta: 'a' | 'b';
+  /** Porta nova da caixa, já no mundo. */
+  destino: LigacaoNoMundo;
+  /** Sistema da conexão da caixa (para completar a outra ponta, quando falta). */
+  sistemaId?: Id;
+}
+
+/**
+ * Planeja a religação dos eletrodutos ligados à caixa quando ela troca de família, de tipo, de pose ou de tamanho (ficha
+ * M51, com o motor do Tubo): cada ponta ligada a uma porta da caixa vai para a porta NOVA de mesma direção, e o resto do
+ * trecho fica onde está (o comprimento é recalculado). Função PURA: devolve os patches dos eletrodutos sem tocar o projeto.
+ * Recusa (`ok` falso) quando a porta do eletroduto já está ligada a outro componente, quando o vizinho não é um trecho
+ * reto de tubo (uma curva, por exemplo), quando a caixa nova não tem a porta na mesma direção ou quando o trecho ficaria
+ * de costas para a porta. Quem chama NÃO troca a caixa nesse caso. Sem eletroduto ligado, devolve `ok` sem patches.
+ */
+export function planejarReconexaoDosEletrodutos(p: Project, troca: TrocaDeCaixa): PlanoReconexaoEletrodutos {
+  const { atual, nova, familia } = troca;
+  const conexoes = atual.ligacoes ?? {};
+  if (Object.keys(conexoes).length === 0) return { ok: true, patches: [], avisos: [] };
+
+  // A família nova pode não estar no projeto ainda: entra só para resolver as portas da caixa depois da troca.
+  const pNovo: Project = { ...p, componentFamilies: { ...(p.componentFamilies ?? {}), [familia.id]: p.componentFamilies?.[familia.id] ?? familia } };
+  const portasVelhas = portasNoMundo(p, atual);
+  const portasNovas = portasNoMundo(pNovo, nova);
+  if (portasVelhas.length === 0 || portasNovas.length === 0) return falhaDeReconexao('A caixa não tem portas para religar os eletrodutos.');
+
+  // Mesma porta (id) e mesma direção: é a "entrada de mesma direção" da ficha.
+  const destinoDaPorta = new Map<string, LigacaoNoMundo>();
+  for (const portaAntiga of Object.keys(conexoes)) {
+    const velha = portasVelhas.find((l) => l.id === portaAntiga);
+    if (!velha) return falhaDeReconexao(`A porta "${portaAntiga}" da caixa não existe na família atual.`);
+    const novaDaPorta = portasNovas.find((l) => l.id === portaAntiga && mesmoSentido(l.direcaoMundo, velha.direcaoMundo));
+    if (!novaDaPorta) return falhaDeReconexao(`A caixa nova não tem a entrada "${portaAntiga}" na mesma direção.`);
+    destinoDaPorta.set(portaAntiga, novaDaPorta);
+  }
+
+  // Junta as duas pontas do mesmo trecho (um tubo pode estar ligado à caixa nas duas pontas).
+  const porTubo = new Map<Id, { comp: Component; tubo: NonNullable<ReturnType<typeof lerTuboMov>>; pontas: PontaReligada[] }>();
+  for (const [portaDaCaixa, conexao] of Object.entries(conexoes)) {
+    const comp = p.elements[conexao.componenteId];
+    if (!isComponent(comp)) return falhaDeReconexao(`O eletroduto ligado à entrada "${portaDaCaixa}" não existe no projeto.`);
+    const volta = comp.ligacoes?.[conexao.ligacaoId];
+    if (volta && (volta.componenteId !== atual.id || volta.ligacaoId !== portaDaCaixa)) {
+      return falhaDeReconexao(`A porta "${conexao.ligacaoId}" de ${nomeDaPeca(p, comp)} já está ligada a outro componente.`);
+    }
+    if (!volta && conexao.sistemaId !== undefined && p.sistemasMep?.[conexao.sistemaId] === undefined) {
+      return falhaDeReconexao(`O sistema da ligação da entrada "${portaDaCaixa}" não existe no projeto.`);
+    }
+    const tubo = lerTuboMov(p, comp);
+    if (!tubo) return falhaDeReconexao(`${nomeDaPeca(p, comp)} não é um trecho reto de eletroduto e não tem como acompanhar a caixa.`);
+    const ponta = conexao.ligacaoId === tubo.idA ? 'a' : conexao.ligacaoId === tubo.idB ? 'b' : null;
+    if (!ponta) return falhaDeReconexao(`${nomeDaPeca(p, comp)} não tem a porta "${conexao.ligacaoId}" nas pontas do trecho.`);
+    const destino = destinoDaPorta.get(portaDaCaixa);
+    if (!destino) return falhaDeReconexao(`A caixa nova não tem a entrada "${portaDaCaixa}".`);
+    const registro = porTubo.get(comp.id);
+    const pontaReligada: PontaReligada = { portaDaCaixa, portaDoTubo: conexao.ligacaoId, ponta, destino, ...(conexao.sistemaId !== undefined ? { sistemaId: conexao.sistemaId } : {}) };
+    if (registro) registro.pontas.push(pontaReligada);
+    else porTubo.set(comp.id, { comp, tubo, pontas: [pontaReligada] });
+  }
+
+  const patches: { id: Id; patch: PatchComponente }[] = [];
+  for (const { comp, tubo, pontas } of porTubo.values()) {
+    const pontos: Record<'a' | 'b', PontoSegmento> = { a: tubo.a.posicaoMundo, b: tubo.b.posicaoMundo };
+    for (const ponta of pontas) pontos[ponta.ponta] = ponta.destino.posicaoMundo;
+    const trecho = trechoDeTubo(pontos.a, pontos.b, { id: comp.familyId }, tubo.dn, { id: comp.id, levelId: comp.levelId });
+    if (!trecho) return falhaDeReconexao(`${nomeDaPeca(p, comp)} não pôde ser religado: o trecho ficaria sem comprimento ou sem bitola.`);
+
+    const candidato: Component = {
+      ...comp,
+      x: trecho.x,
+      y: trecho.y,
+      z: trecho.z,
+      rotation: trecho.rotation,
+      inclinacao: trecho.inclinacao,
+      values: { ...(comp.values ?? {}), L: trecho.values?.L ?? comp.values?.L ?? 0 },
+    };
+    const portasDoCandidato = portasNoMundo(p, candidato);
+    for (const ponta of pontas) {
+      const porta = portasDoCandidato.find((l) => l.id === ponta.portaDoTubo);
+      if (!porta) return falhaDeReconexao(`${nomeDaPeca(p, comp)} não tem a porta "${ponta.portaDoTubo}" no trecho novo.`);
+      if (!sentidosOpostos(porta.direcaoMundo, ponta.destino.direcaoMundo)) {
+        return falhaDeReconexao(`${nomeDaPeca(p, comp)} ficaria de costas para a entrada "${ponta.portaDaCaixa}" da caixa nova.`);
+      }
+    }
+    // Projeto antigo com a conexão gravada só na caixa: completa a outra ponta (recíproca) no mesmo passo.
+    const faltantes = pontas.filter((ponta) => comp.ligacoes?.[ponta.portaDoTubo] === undefined);
+    const ligacoes: Record<string, ConexaoComponente> | undefined = faltantes.length === 0 ? undefined : {
+      ...(comp.ligacoes ?? {}),
+      ...Object.fromEntries(faltantes.map((ponta): [string, ConexaoComponente] => [ponta.portaDoTubo, { componenteId: atual.id, ligacaoId: ponta.portaDaCaixa, ...(ponta.sistemaId !== undefined ? { sistemaId: ponta.sistemaId } : {}) }])),
+    };
+    const values = { ...(comp.values ?? {}), L: trecho.values?.L ?? comp.values?.L ?? 0 };
+    patches.push({ id: comp.id, patch: { x: trecho.x, y: trecho.y, z: trecho.z, rotation: trecho.rotation, inclinacao: trecho.inclinacao, values, ...(ligacoes ? { ligacoes } : {}) } });
+  }
+  return { ok: true, patches, avisos: [] };
 }

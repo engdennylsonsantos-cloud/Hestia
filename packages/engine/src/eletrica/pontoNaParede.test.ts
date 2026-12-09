@@ -1,4 +1,4 @@
-import { createEmptyProject, makeWall, ProjectStore, wallThicknessOf, wallType, type Component, type Project } from '@hestia/model';
+import { createEmptyProject, familiaDaBiblioteca, makeWall, ProjectStore, wallThicknessOf, wallType, type Component, type Id, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { chaveDeAltura, hInstDoCentro } from './alturasPontos.ts';
 import { localizarParedeNoPonto } from './paredeEletrica.ts';
@@ -167,6 +167,89 @@ describe('agrupar na mesma caixa', () => {
     expect(plano.trocouCaixa).toBe(false);
     expect(plano.trocar).toEqual([]);
     expect(plano.avisos.join(' ')).toMatch(/mantida/);
+  });
+});
+
+describe('caixa com eletroduto ligado (M51/M55)', () => {
+  /** Altura (m) da face do lado esquerdo da parede e a cota (m) da porta da caixa (P/2 = 25 mm para dentro). */
+  function alturaDaFace(s: ProjectStore): { y: number; yPorta: number } {
+    const meia = wallThicknessOf(wallType(s.project, s.project.elements.w1 as never)) / 2;
+    return { y: meia, yPorta: meia - 0.025 };
+  }
+
+  /** Eletroduto reto horizontal de `x0` a `x1` ligado à porta `a` da caixa, numa transação só de preparação. */
+  function ligarEletroduto(s: ProjectStore, caixaId: Id, x0: number, x1: number, y: number, z: number): Id {
+    const id = `e${++contador}`;
+    s.transaction('Eletroduto de teste', () => {
+      s.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca('fam_eletroduto_rigido')!) });
+      s.exec({
+        type: 'addComponent',
+        component: {
+          id, kind: 'component', familyId: 'fam_eletroduto_rigido', typeId: 'dn20', levelId: 'lv_0',
+          x: x0, y, z, rotation: x1 >= x0 ? 0 : Math.PI, inclinacao: [Math.PI / 2, 0], mirrored: false,
+          values: { L: Math.abs(x1 - x0) * 1000, DN: 20 }, mark: id,
+        },
+      });
+      s.exec({ type: 'connectComponents', a: id, ligacaoA: 'a', b: caixaId, ligacaoB: 'a' });
+    });
+    return id;
+  }
+
+  it('4x2 vira 4x4 com eletroduto ligado: a ponta vai para a porta nova, em 1 Ctrl+Z', () => {
+    const s = cena();
+    const t = colocar(s, { familiaId: 'fam_tomada_2p_t', posicaoAoLongo: 1 });
+    const { yPorta } = alturaDaFace(s);
+    const e = ligarEletroduto(s, t.caixaId!, 1.05, 2.05, yPorta, 0.3);
+    const antes = { x: el(s.project, e).x, L: el(s.project, e).values?.L };
+
+    const i = colocar(s, { familiaId: 'fam_interruptor_simples', posicaoAoLongo: 1.03 });
+    expect(i.trocouCaixa).toBe(true);
+    expect(i.avisos.join(' ')).not.toMatch(/mantida/);
+    expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x4');
+    expect(i.trocar.map((x) => x.id)).toEqual([t.caixaId, e]);
+    const eletroduto = el(s.project, e);
+    expect(eletroduto.x).toBeCloseTo(1.13, 9);
+    expect(eletroduto.values?.L).toBeCloseTo(920, 6);
+    expect(eletroduto.ligacoes?.a?.componenteId).toBe(t.caixaId);
+
+    s.undo();
+    expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x2');
+    expect(el(s.project, e).x).toBeCloseTo(antes.x!, 9);
+    expect(el(s.project, e).values?.L).toBeCloseTo(antes.L as number, 6);
+    expect(s.project.elements[i.dispositivoId ?? '']).toBeUndefined();
+  });
+
+  it('a 4x4 com eletroduto ligado cresce para o terceiro ponto e o trecho acompanha', () => {
+    const s = cena();
+    const t = colocar(s, { familiaId: 'fam_tomada_2p_t', posicaoAoLongo: 1 });
+    colocar(s, { familiaId: 'fam_interruptor_simples', posicaoAoLongo: 1.03 });
+    const { yPorta } = alturaDaFace(s);
+    const e = ligarEletroduto(s, t.caixaId!, 1.13, 2.13, yPorta, 0.3);
+
+    const terceiro = colocar(s, { familiaId: 'fam_tomada_2p_t', posicaoAoLongo: 1.03 });
+    expect(terceiro.trocouCaixa).toBe(false);
+    expect(terceiro.agrupou).toBe(true);
+    expect(terceiro.caixaId).toBe(t.caixaId);
+    expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x4');
+    expect(el(s.project, e).x).toBeCloseTo(1.21, 9);
+    expect(el(s.project, e).values?.L).toBeCloseTo(920, 6);
+  });
+
+  it('eletroduto que ficaria de costas para a porta nova: a caixa é mantida e o plano avisa', () => {
+    const s = cena();
+    const t = colocar(s, { familiaId: 'fam_tomada_2p_t', posicaoAoLongo: 1 });
+    const { yPorta } = alturaDaFace(s);
+    const e = ligarEletroduto(s, t.caixaId!, 1.05, 1.1, yPorta, 0.3);
+
+    const i = colocar(s, { familiaId: 'fam_interruptor_simples', posicaoAoLongo: 1.03 });
+    expect(i.agrupou).toBe(true);
+    expect(i.trocouCaixa).toBe(false);
+    expect(i.trocar).toEqual([]);
+    expect(i.avisos.join(' ')).toMatch(/mantida/);
+    expect(el(s.project, t.caixaId).familyId).toBe('fam_caixa_4x2');
+    expect(el(s.project, e).x).toBeCloseTo(1.05, 9);
+    expect(el(s.project, e).values?.L).toBeCloseTo(50, 6);
+    expect(el(s.project, i.dispositivoId).caixaId).toBe(t.caixaId);
   });
 });
 

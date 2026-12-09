@@ -1,5 +1,6 @@
 import { familiaDaBiblioteca, isComponent, newId, notaDe, type Command, type Component, type Familia, type Id, type Project } from '@hestia/model';
 import { alturaDoCentro, hInstDoCentro, valorDaFamilia, type NivelAltura } from './alturasPontos.ts';
+import { planejarReconexaoDosEletrodutos } from './eletrodutoFacil.ts';
 import { aoLongoDaPeca, faceDaParede, poseNaFace, type FaceDaParede, type LadoDaParede } from './paredeEletrica.ts';
 
 /*
@@ -48,7 +49,7 @@ export interface PlanoPontoNaParede {
   familias: Familia[];
   /** Instâncias a criar, na ordem: caixa nova (se houver) e dispositivo. */
   criar: Component[];
-  /** Alterações em instâncias existentes (caixa 4x2 trocada por 4x4 e redimensionada). */
+  /** Alterações em instâncias existentes (caixa 4x2 trocada por 4x4 e redimensionada, e eletrodutos religados às portas novas). */
   trocar: { id: Id; patch: Partial<Omit<Component, 'id' | 'kind' | 'order'>> }[];
   dispositivoId?: Id;
   caixaId?: Id;
@@ -119,8 +120,9 @@ function caixaPerto(p: Project, face: FaceDaParede, aoLongo: number, alturaCliqu
 /**
  * Planeja a colocação de UM dispositivo na parede. Nunca lança e nunca altera `p`. Parede curva ou inclinada, posição fora da parede
  * ou família ausente recusam com o motivo (`ok` falso). Com `agrupar` e uma caixa a até `eletrica.raioAgruparNaCaixa` do clique na
- * mesma face, com vaga, o dispositivo entra nela; a 4x2 vira 4x4 ao passar de 1 para 2 dispositivos, desde que não haja eletroduto
- * ligado a ela (com eletroduto a caixa é mantida e o plano avisa). Sem vaga, entra caixa nova.
+ * mesma face, com vaga, o dispositivo entra nela; a 4x2 vira 4x4 ao passar de 1 para 2 dispositivos e os eletrodutos ligados são
+ * religados às portas novas na MESMA transação (se algum não tiver como acompanhar, a caixa é mantida e o plano avisa). Sem vaga,
+ * entra caixa nova.
  */
 export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): PlanoPontoNaParede {
   const rf = faceDaParede(p, o.paredeId, o.nivelId, o.lado ?? 'esquerda');
@@ -151,6 +153,7 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
   let trocouCaixa = false;
   let caixaFamilia = fam2;
   let caixaVai: { aoLongo: number; centroMm: number; L: number; A: number } | null = null;
+  const patchesDosEletrodutos: PlanoPontoNaParede['trocar'] = [];
 
   const base = (id: Id, familyId: Id, typeId: Id | null, pose: { x: number; y: number; rotation: number }, z: number, values?: Component['values']): Component => ({
     id, kind: 'component', familyId, typeId, levelId: o.nivelId, order: 0, x: pose.x, y: pose.y, z, rotation: pose.rotation, mirrored: false, mark: '', ...(values ? { values } : {}),
@@ -162,8 +165,7 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
     const ocupantes = ocupantesDaCaixa(p, aproveita.caixa.id, face);
     const quer = ocupantes.length + 1;
     const ehQuatroPorDois = aproveita.caixa.familyId === FAMILIA_CAIXA_4X2;
-    const ligada = Object.keys(aproveita.caixa.ligacoes ?? {}).length > 0;
-    const trocaria = ehQuatroPorDois && quer >= 2 && !ligada;
+    const trocaria = ehQuatroPorDois && quer >= 2;
     const limite = trocaria ? limiteDaCaixa(p, FAMILIA_CAIXA_4X4) : limiteDaCaixa(p, aproveita.caixa.familyId);
     if (quer > limite) {
       avisos.push(`A caixa já tem ${ocupantes.length} dispositivo(s) (limite ${limite}): entrou numa caixa nova.`);
@@ -190,13 +192,38 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
         aproveita = null;
         aoLongo = o.posicaoAoLongo;
         centroMm = alturaDoCentro(p, familia, tipoId, o.nivelAltura ?? 'padrao');
-      } else {
-        if (ehQuatroPorDois && quer >= 2 && ligada) avisos.push('A caixa 4x2 tem eletroduto ligado e foi mantida (não foi trocada por 4x4).');
-        if (trocaria || !ehQuatroPorDois) {
-          const todos = [...ocupantes, { id: '', aoLongo, centroMm, L, A }];
-          caixaFamilia = trocaria ? fam4 : aproveita.familia;
-          caixaVai = envolvente(todos, caixaFamilia, aproveita.caixa.typeId);
+      } else if (trocaria || !ehQuatroPorDois) {
+        // Troca 4x2 → 4x4 ou crescimento da 4x4: os eletrodutos ligados vão para as portas novas (fichas M51/M55).
+        const familiaVai = trocaria ? fam4 : aproveita.familia;
+        const vai = envolvente([...ocupantes, { id: '', aoLongo, centroMm, L, A }], familiaVai, aproveita.caixa.typeId);
+        const casa = familiaVai.tipos.some((t) => t.id === aproveita!.caixa.typeId);
+        const patch: Partial<Omit<Component, 'id' | 'kind' | 'order'>> = {
+          familyId: familiaVai.id,
+          typeId: casa ? aproveita.caixa.typeId : null,
+          ...poseNaFace(face, vai.aoLongo, vai.L),
+          z: (vai.centroMm - vai.A / 2) / 1000,
+          values: { ...(aproveita.caixa.values ?? {}), L: vai.L, A: vai.A },
+        };
+        const reconexao = planejarReconexaoDosEletrodutos(p, { atual: aproveita.caixa, nova: { ...aproveita.caixa, ...patch }, familia: familiaVai });
+        if (reconexao.ok) {
+          caixaFamilia = familiaVai;
+          caixaVai = vai;
           if (trocaria) trocouCaixa = true;
+          patchesDosEletrodutos.push(...reconexao.patches);
+        } else {
+          const motivo = reconexao.motivo ?? 'não foi possível religar o eletroduto.';
+          if (trocaria) {
+            const limite4x2 = limiteDaCaixa(p, FAMILIA_CAIXA_4X2);
+            avisos.push(`A caixa 4x2 tem eletroduto ligado e foi mantida (não foi trocada por 4x4): ${motivo}`);
+            if (quer > limite4x2) {
+              avisos.push(`A caixa já tem ${ocupantes.length} dispositivo(s) (limite ${limite4x2}): entrou numa caixa nova.`);
+              agrupou = false;
+              aoLongo = o.posicaoAoLongo;
+              centroMm = alturaDoCentro(p, familia, tipoId, o.nivelAltura ?? 'padrao');
+            }
+          } else {
+            avisos.push(`A caixa tem eletroduto ligado e foi mantida no tamanho atual: ${motivo}`);
+          }
         }
       }
     }
@@ -220,6 +247,7 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
           values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A },
         },
       });
+      trocar.push(...patchesDosEletrodutos);
     }
   }
 

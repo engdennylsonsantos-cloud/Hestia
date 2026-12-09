@@ -26,6 +26,7 @@ import { makeMass, secaoCirculo } from './mass.ts';
 import { makePlanView, type Discipline } from './planView.ts';
 import { disciplineLabel } from './planViewCommands.ts';
 import { makeRamp } from './ramp.ts';
+import { comandosDoPresetPreventivo } from './preventivoPreset.ts';
 import { makeRoom } from './room.ts';
 import { makeRoof } from './roof.ts';
 import { emptyTitleBlock } from './sheet.ts';
@@ -530,6 +531,8 @@ const PRANCHA: Command = {
 /** Monta o teste de disciplinas completo como uma lista de comandos, no mesmo estilo dos outros modelos. */
 export function casaDisciplinas(cmds: Command[], lang: Lang = 'pt'): void {
   for (const familia of FAMILIAS) cmds.push({ type: 'upsertFamily', family: familia });
+  // Preventivo de incêndio como disciplina de CONFIGURAÇÃO (0.2.9): a disciplina e o remapeamento das peças de incêndio vêm do modelo de projeto.
+  cmds.push(...comandosDoPresetPreventivo({}, lang));
   for (const c of PAREDES) cmds.push(c);
   for (const c of ABERTURAS) cmds.push(c);
   for (const c of PISOS) cmds.push(c);

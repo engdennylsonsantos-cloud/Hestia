@@ -3,7 +3,7 @@ import type { Command } from './commands.ts';
 import { applyPlanGraphics, resetPlanGraphics } from './graphicsCommands.ts';
 import { t, type Key, type Lang } from './i18n.ts';
 import { newId } from './ids.ts';
-import { makePlanView, planIdTaken, planViewAnnotationsOf, planViewIssues, planViewsOf, type PlanView, type PlanViewAnnotations } from './planView.ts';
+import { isDiscipline, makePlanView, planIdTaken, planViewAnnotationsOf, planViewIssues, planViewsOf, type PlanView, type PlanViewAnnotations } from './planView.ts';
 import { dropOrphanViewports } from './sheetCommands.ts';
 import { normalizaViewHidden } from './viewHiddenCommands.ts';
 import type { Id, Project } from './types.ts';
@@ -13,6 +13,16 @@ export type PlanViewCommand = Extract<Command, { type: 'addPlanView' | 'updatePl
 
 /** Rótulo traduzido da disciplina (as chaves `md_disc_*` existem nos sete idiomas em `i18n.ts`). */
 export const disciplineLabel = (lang: Lang, discipline: PlanView['discipline']): string => t(lang, `md_disc_${discipline}` as Key);
+
+/**
+ * Rótulo de qualquer disciplina do projeto: as embutidas usam o texto traduzido; as criadas no projeto, o nome declarado (o id como
+ * último recurso). Nunca devolve uma chave de tradução crua.
+ */
+export function rotuloDaDisciplina(p: Partial<Pick<Project, 'disciplines'>>, lang: Lang, id: PlanView['discipline']): string {
+  if (isDiscipline(id)) return disciplineLabel(lang, id);
+  const declarada = (p.disciplines ?? []).find((d) => d !== null && typeof d === 'object' && d.id === id);
+  return typeof declarada?.name === 'string' && declarada.name.trim() ? declarada.name : id;
+}
 
 /**
  * Nome único dentro do nível (decisão 0060 §12, 3.3). O nome pedido é mantido quando livre; ocupado, recebe sufixo
@@ -30,13 +40,13 @@ export function uniquePlanViewName(p: Partial<Pick<Project, 'planViews'>>, level
 
 /** Nome padrão de uma planta de disciplina: "<Nível> - <Disciplina>", já único no nível. */
 export function defaultPlanViewName(
-  p: Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews'>>,
+  p: Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews' | 'disciplines'>>,
   levelId: Id,
   discipline: PlanView['discipline'],
   lang: Lang = 'pt',
 ): string {
   const level = p.levels.find((l) => l.id === levelId);
-  return uniquePlanViewName(p, levelId, `${level?.name ?? levelId} - ${disciplineLabel(lang, discipline)}`);
+  return uniquePlanViewName(p, levelId, `${level?.name ?? levelId} - ${rotuloDaDisciplina(p, lang, discipline)}`);
 }
 
 /**
@@ -44,7 +54,7 @@ export function defaultPlanViewName(
  * e anotações vazias. `tones` fica ausente de propósito: `planTonesOf` usa o predefinido da disciplina (§4.2).
  */
 export function planViewForDiscipline(
-  p: Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews'>>,
+  p: Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews' | 'disciplines'>>,
   levelId: Id,
   discipline: PlanView['discipline'],
   opts: { name?: string; lang?: Lang; id?: Id } = {},

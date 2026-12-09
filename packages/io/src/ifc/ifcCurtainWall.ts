@@ -2,6 +2,7 @@ import { curtainPanelTypesOf, isCurtainType, isWall, mullionTypesOf, type Curtai
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { faceSetOf } from './ifcGeneric.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
+import { addSet } from './ifcQuantities.ts';
 import { axis3, direction, localPlacement } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 import type { IfcCurtainGeo, IfcCurtainPrototypeGeo, IfcCurtainWallGeo, IfcGeometry, IfcWallGeo } from './ifcTypes.ts';
@@ -82,24 +83,21 @@ function mapaDoProtipo(c: IfcCtx, proto: IfcCurtainPrototypeGeo, mapas: Map<numb
   return id;
 }
 
-/** `Qto_CurtainWallBaseQuantities` da parede: comprimento, área bruta, vidro e sólido visíveis e comprimento de montante. Valor não finito sai. */
+/**
+ * Quantidades da parede cortina. `Qto_CurtainWallQuantities` (padrão IFC4) leva `Length` e `GrossSideArea`; o que o padrão
+ * não prevê (vidro, sólido visível e comprimento de montante) vai em `Hestia_CurtainWallQuantities` (QTY001). Valor não finito sai.
+ */
 function quantidadesDaCortina(c: IfcCtx, curtain: number, key: string, g: IfcCurtainWallGeo): void {
   const q = g.quantities;
-  const linhas: Array<[string, number, 'IFCQUANTITYLENGTH' | 'IFCQUANTITYAREA']> = [
-    ['Length', q.length, 'IFCQUANTITYLENGTH'],
-    ['GrossArea', q.grossArea, 'IFCQUANTITYAREA'],
-    ['GlassArea', q.glassArea, 'IFCQUANTITYAREA'],
-    ['SolidArea', q.solidArea, 'IFCQUANTITYAREA'],
-    ['MullionLength', q.mullionLength, 'IFCQUANTITYLENGTH'],
-  ];
-  const refs: string[] = [];
-  for (const [nome, valor, tipo] of linhas) {
-    if (!Number.isFinite(valor)) continue;
-    refs.push(ref(c.w.add(tipo, [stepString(nome), OMIT, OMIT, num(valor), OMIT])));
-  }
-  if (refs.length === 0) return;
-  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString('Qto_CurtainWallBaseQuantities'), OMIT, stepString('BaseQuantities'), list(refs)]);
-  c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:${key}:rel`), OMIT, OMIT, OMIT, list([ref(curtain)]), ref(set)]);
+  addSet(c, key, 'Qto_CurtainWallQuantities', curtain, [
+    ['length', 'Length', q.length],
+    ['area', 'GrossSideArea', q.grossArea],
+  ]);
+  addSet(c, `${key}:hestia`, 'Hestia_CurtainWallQuantities', curtain, [
+    ['area', 'GlassArea', q.glassArea],
+    ['area', 'SolidArea', q.solidArea],
+    ['length', 'MullionLength', q.mullionLength],
+  ]);
 }
 
 /** Entidade de tipo: criada na primeira ocorrência e reaproveitada pelas demais do mesmo tipo do modelo. */
@@ -158,7 +156,8 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
     const mapped = c.w.add('IFCMAPPEDITEM', [ref(map), ref(operator)]);
     const rep = c.w.add('IFCSHAPEREPRESENTATION', [ref(c.ctx), stepString('Body'), stepString('MappedRepresentation'), list([ref(mapped)])]);
     const shape = c.w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
-    const pPlace = localPlacement(c.w, st.place, [0, 0, 0]);
+    // Parte agregada: o placement é relativo ao do todo (OJP001).
+    const pPlace = localPlacement(c.w, place, [0, 0, 0]);
     const id = indice++;
     let entidade: number;
     if (proto.papel === 0) {

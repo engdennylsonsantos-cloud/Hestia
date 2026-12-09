@@ -68,4 +68,4 @@ Feito:
 Falta:
 3. `ifc:bsi` ligado ao `ifc:quality`, para o gate global (R9).
 4. Helpers que recusam `Pset_*`/`Qto_*` fora da lista padrão (R4).
-5. Massa, terreno, guarda-corpo e cortina só têm cobertura de ponta a ponta com o kernel (`npm run test:wasm`), não na fixture.
+5. Massa, terreno, guarda-corpo e cortina só exportam com o kernel (`npm run test:wasm`), não na fixture. Para passá-los nas regras da buildingSMART: `IFC_DUMP_DIR=/tmp/ifc npx vitest run --config vitest.wasm.config.ts tests/kernel-massa-exporta.wasm.test.ts tests/kernel-gc-integracao.wasm.test.ts tests/kernel-terreno-x1.wasm.test.ts tests/kernel-cortina-exporta.wasm.test.ts` e depois `python3 scripts/ifc-quality/bsi-rules.py /tmp/ifc/*.ifc`. Rodado em 2026-12-09: 0 erros (esquema e regras).

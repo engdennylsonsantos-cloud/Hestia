@@ -136,7 +136,8 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     ref(place),
     OMIT,
     el.mark ? stepString(el.mark) : OMIT,
-    en(kind),
+    // PredefinedType fica no IfcRailingType: a ocorrência tipada o deixa vazio (OJT001).
+    OMIT,
   ]);
   c.products?.set(el.id, railing);
   st.contained.push(railing);
@@ -148,7 +149,8 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     const faceSet = faceSetOf(c.w, parte.mesh, st.elev);
     if (faceSet === null) return;
     const info = parteIfc(parte);
-    const pPlace = localPlacement(c.w, st.place, [0, 0, 0]);
+    // Parte agregada: o placement é relativo ao do todo (OJP001).
+    const pPlace = localPlacement(c.w, place, [0, 0, 0]);
     const shape = tessellatedShape(c.w, c.ctx, faceSet);
     const label = `${name} - ${papelNome(parte.papel, lang)}${parte.pecas && parte.pecas > 1 ? ` (${parte.pecas})` : ''}`;
     const part = c.w.add(info.entity, [

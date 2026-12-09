@@ -44,12 +44,14 @@ describe('exportIfc: guarda-corpo manual completo', () => {
   const p = projeto('gct_balaustres', manual);
   const text = exportIfc(p, geoDe(partesCompletas), { timestamp: TS });
 
-  it('sai um IFCRAILING pai contido no pavimento, com o PredefinedType pela composição', () => {
+  it('sai um IFCRAILING pai contido no pavimento, com o PredefinedType no tipo e não na ocorrência', () => {
     // 1 pai + 2 filhos HANDRAIL (travessa e corrimão).
     expect(count(text, 'IFCRAILING')).toBe(3);
     const pai = text.split('\n').find((l) => l.includes("'G-1'") && l.includes('=IFCRAILING('));
     expect(pai).toBeDefined();
-    expect(pai).toMatch(/\.(BALUSTRADE|GUARDRAIL)\.\);$/);
+    // A ocorrência tipada deixa o PredefinedType vazio (OJT001); o tipo carrega a composição.
+    expect(pai).toMatch(/,\$\);$/);
+    expect(text).toMatch(/IFCRAILINGTYPE\(.*\.(BALUSTRADE|GUARDRAIL)\.\);$/m);
     expect(count(text, 'IFCRELCONTAINEDINSPATIALSTRUCTURE')).toBe(1);
   });
 

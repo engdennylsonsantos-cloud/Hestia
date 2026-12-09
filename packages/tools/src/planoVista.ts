@@ -208,7 +208,7 @@ export function snapsMepNaVista(
   line: { a: Vec2; b: Vec2; depth: number },
   hidden?: ReadonlySet<Id>,
 ): SnapsMepCache {
-  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)}`;
+  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)}`; // units-ok: chave interna de cache
   let porVista = SNAPS_MEP_CACHE.get(p.elements);
   if (!porVista) SNAPS_MEP_CACHE.set(p.elements, (porVista = new Map()));
   let bruto = porVista.get(chave);

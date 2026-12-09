@@ -426,7 +426,7 @@ const CORPOS_CORTE_CACHE = new WeakMap<Project['elements'], Map<string, CacheCor
  * corte. Componente sem corpos (famílias antigas) não gera nada. Sem oclusão entre si e com o resto (a pintura por profundidade resolve).
  */
 export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
-  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)}`;
+  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)}`; // units-ok: chave interna de cache
   let porVista = CORPOS_CORTE_CACHE.get(p.elements);
   const hit = porVista?.get(chave);
   if (hit && hit.levels === p.levels && hit.fams === p.componentFamilies) return hit.res;

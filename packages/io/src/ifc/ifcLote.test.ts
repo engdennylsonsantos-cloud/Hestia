@@ -7,7 +7,7 @@ const GEO: IfcGeometry = { walls: [], openings: [], floors: [], slabs: [], roofs
 
 const comLote = (): Project => {
   const p = structuredClone(createEmptyProject());
-  const nivel = Object.keys(p.levels)[0]!;
+  const nivel = p.levels[0]!.id;
   p.elements.lt1 = { ...makeLot({ id: 'lt1', levelId: nivel, contorno: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }, { x: 0, y: 20 }], lados: ladosPadrao(4) }), order: 0 };
   return p;
 };

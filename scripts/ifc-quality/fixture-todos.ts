@@ -6,6 +6,7 @@
  * Módulo puro (sem escrita em disco): serve ao `export-fixtures.mts` e ao teste de cobertura.
  */
 import {
+  buildFurnitureAsset,
   buildTemplate,
   createEmptyProject,
   FAMILIA_ARMARIO,
@@ -67,6 +68,15 @@ export function projetoTodosOsElementos(): Project {
   p.componentFamilies = { ...(p.componentFamilies ?? {}), [FAMILIA_ARMARIO.id]: structuredClone(FAMILIA_ARMARIO) };
   p.elements.tg_comp = { id: 'tg_comp', kind: 'component', familyId: FAMILIA_ARMARIO.id, typeId: 'A80', levelId: nivel, order: 1, x: 60, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'M-01' };
   p.elements.tg_gen = generico(nivel);
+  // Móvel importado: cubo de 0,5 m (asset de malha) girado e espelhado.
+  const cubo = [0, 0, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0.5, 0, 0, 0, 0.5, 0.5, 0, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0.5];
+  const asset = buildFurnitureAsset({
+    name: 'Cubo', sourceFileName: 'cubo.glb', sourceFormat: 'glb',
+    defs: [{ id: 'd1', name: 'cubo', positions: new Float32Array(cubo), normals: new Float32Array(24), uvs: new Float32Array(0), indices: new Uint32Array(CUBE_TRIS), groups: [{ start: 0, count: 36, materialIndex: 0 }] }],
+    materials: [{ name: 'Madeira', color: [0.5, 0.3, 0.1], opacity: 1 }], textures: [],
+  }, 'tg_asset');
+  p.furniture = { assets: { [asset.id]: asset } };
+  p.elements.tg_mov = { id: 'tg_mov', kind: 'furniture', assetId: asset.id, levelId: nivel, x: 50, y: 3, z: 0, rotation: Math.PI / 6, scale: 1, mirrored: true, name: 'Cubo', order: 3 };
   const contornoLote = [{ x: -5, y: -5 }, { x: 70, y: -5 }, { x: 70, y: 25 }, { x: -5, y: 25 }];
   p.elements.tg_lot = { ...makeLot({ id: 'tg_lot', levelId: nivel, contorno: contornoLote, lados: ladosPadrao(4) }), order: 2 };
   return p;

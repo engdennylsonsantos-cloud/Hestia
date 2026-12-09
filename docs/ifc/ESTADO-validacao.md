@@ -56,7 +56,8 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [x] Gate: `ifc:quality` agora falha com erro de esquema ou erro/aviso das regras da buildingSMART (exceto GRF003 permitido); sem as regras instaladas avisa, e falha com `HESTIA_BSI_OBRIGATORIO=1` (CI). `docs/decisoes/0020-ifc.md` atualizado.
 - [x] Tipos com kernel (cortina, guarda-corpo, massa, terreno) validados via `IFC_DUMP_DIR` nos testes wasm: achou e corrigiu OJP001 (peças agregadas da cortina e do guarda-corpo com placement relativo ao todo), QTY001 (`Qto_CurtainWallQuantities` padrão + `Hestia_CurtainWallQuantities`) e OJT001 (`PredefinedType` do guarda-corpo só no tipo). Agora 0 erros. Não é gate automático (precisa do wasm).
 - [x] Lote (`lot`) exportado: `IfcAnnotation` com polilinha fechada, contida no `IfcSite` (o `IfcSite` não admite representação, SPS008). Fixture `todos-elementos`, 0 erros.
-- [ ] Decisão pendente: móvel importado (`furniture`) ainda não sai no IFC (decidido exportar como `IfcFurniture` com malha); massa, terreno, guarda-corpo e cortina só têm teste de ponta a ponta com o kernel (wasm)
+- [x] Móvel importado (`furniture`) exportado como `IfcFurniture` com malha das peças no mundo (espelhado inverte a ordem dos vértices). Fixture `todos-elementos`, 0 erros.
+- [ ] Massa, terreno, guarda-corpo e cortina só têm teste de ponta a ponta com o kernel (wasm)
 - [ ] Upload manual no serviço oficial (usuário)
 
 Licenças: CreaBIM/ConstructCraft/Arch3D são GPL-3.0 (o Hestia é MIT): só técnicas do padrão IFC, nada de código copiado.

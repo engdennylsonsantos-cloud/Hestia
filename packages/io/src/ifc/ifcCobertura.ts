@@ -64,7 +64,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   beam: ok(['IfcBeam'], 'ifcStructural.ts', ['beam']),
   footing: ok(['IfcFooting'], 'ifcStructural.ts', ['footing', 'foot']),
   component: ok(['IfcFurniture', 'IfcLightFixture'], 'ifcComponentes.ts', ['component']),
-  furniture: { status: 'nao-exportado', motivo: 'Móvel importado de arquivo (asset com malha) ainda não tem exportação; só o componente de marcenaria da Biblioteca sai.', decisao: 'pendente' },
+  furniture: ok(['IfcFurniture'], 'ifcMovel.ts', ['movel']), // móvel importado: malha das peças do bloco no mundo; asset sem malha vira aviso
 };
 
 /** Prefixos de GlobalId do produto do tipo (vazio quando não há produto). */

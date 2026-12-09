@@ -29,6 +29,16 @@ export const ICONES_MEP: Record<string, string> = {
     p('ac', 'M9 9H17V23H23') +
     '<circle class="ic-fa" cx="6" cy="9" r="2.2"/>' +
     '<circle class="ic-fa" cx="26" cy="23" r="2.2"/>',
+  // Peça em linha (M15): registro/válvula no eixo do tubo dividindo o trecho com volante superior e destaque laranja.
+  mepPecaLinha:
+    p('s1', 'M3 16H11V20H3Z') +
+    p('s3', 'M3 20H11V24H3Z') +
+    p('s1', 'M21 16H29V20H21Z') +
+    p('s3', 'M21 20H29V24H21Z') +
+    p('s2', 'M11 13H21V27H11Z') +
+    p('s1', 'M14.5 8H17.5V13H14.5Z') +
+    p('fa', 'M10 5H22V8H10Z') +
+    '<circle class="ic-fa" cx="16" cy="20" r="2"/>',
   // Joelho: tubo dobrado a 90° (braço horizontal entra, braço vertical sai), bolsas nas duas pontas, eixo laranja com o ponto no vértice.
   mepJoelho:
     p('s1', 'M7 15H15V7H25V26H7Z') +

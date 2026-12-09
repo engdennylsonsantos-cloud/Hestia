@@ -1766,5 +1766,13 @@
     "fr": "Active et désactive les étiquettes du plan : DN, cote et pente du tube, nom du système, raccord, circuit et tableau. Fenêtre flottante, non modale.",
     "it": "Attiva e disattiva le etichette della pianta: DN, quota e pendenza del tubo, nome del sistema, raccordo, circuito e quadro. Finestra mobile, non modale.",
     "pl": "Włącza i wyłącza etykiety rzutu: DN, rzędną i spadek rury, nazwę systemu, kształtkę, obwód i rozdzielnicę. Okno pływające, niemodalne."
+  },
+  {
+    "pt": "Peça em linha",
+    "es": "Accesorio en línea",
+    "de": "Rohreinbauteil",
+    "fr": "Raccord en ligne",
+    "it": "Raccordo in linea",
+    "pl": "Armatura na rurociągu"
   }
 ]

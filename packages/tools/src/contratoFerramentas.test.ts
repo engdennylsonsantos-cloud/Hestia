@@ -72,8 +72,8 @@ const SEM_TRACADO = new Set([
   'spotElevation', 'spotCoordinate', 'northArrow', 'terrainSpot',
   // Definir norte (N3): dois cliques só medem o ângulo; não criam elemento no modelo.
   'defineNorth',
-  // Ficha M12 implementou `ligar` (ferramenta de 2 cliques sem polilinha, portanto em SEM_TRACADO).
-  // Placeholders da M01 ainda sem traçado: Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga.
+  // Ficha M12 implementou `ligar` (2 cliques) e M15 implementou `pecaLinha` (1 clique/eixo sobre tubo): sem polilinha, portanto em SEM_TRACADO.
+  // Placeholders da M01 ainda sem traçado: Bandeja, Interruptor, Grade no ambiente e Rota de fuga.
   'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga',
 ]);
 

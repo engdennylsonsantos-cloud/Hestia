@@ -152,6 +152,7 @@ try {
     window.__mp.disciplina('hidrossanitario');
   });
   await page.waitForTimeout(400);
+  await page.waitForFunction(() => Number.isFinite(window.__hestia?.editor?.viewport()?.width));
 
   // 1. Colocar tubo (2º clique)
   if (quer('colocar')) {
@@ -302,6 +303,7 @@ try {
       editor.setView('plan');
     });
     await page.waitForTimeout(400);
+  await page.waitForFunction(() => Number.isFinite(window.__hestia?.editor?.viewport()?.width));
 
     await trocar('planta -> corte', vaiPlanta, vaiCorte);
     await trocar('corte -> planta', vaiCorte, vaiPlanta);

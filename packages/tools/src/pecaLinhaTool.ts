@@ -1,20 +1,156 @@
 import { ToolBase } from './base.ts';
+import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
+import {
+  alvoDeTuboEm,
+  pecasDeLinhaCompativeis,
+  planejarPecaEmLinha,
+  snapsDoEixoPecaLinha,
+  type RefPecaLinha,
+} from './pecaLinhaPlano.ts';
+import { aplicarPlanoTrecho, itensDoPlanoTrecho, type PlanoTrecho } from './tuboPegadoresPlano.ts';
+import { type TrechoAlvo } from './tuboTrecho.ts';
+import type { PointerInfo, PreviewItem } from './types.ts';
+
+const REFS: readonly RefPecaLinha[] = ['pontaA', 'pontaB', 'centro', 'ultimaConexao'];
+const ROTULO_REF: Readonly<Record<RefPecaLinha, string>> = {
+  pontaA: 'Ponta A',
+  pontaB: 'Ponta B',
+  centro: 'Centro',
+  ultimaConexao: 'Última conexão',
+};
 
 /**
- * Ferramenta Peça em linha (ficha M15): a M01 só abre o arquivo; registro, válvula e ralo no meio do tubo entram na
- * ficha dona. Sem botão na faixa, a ferramenta ainda não é acionada pelo usuário.
+ * Ferramenta Peça em linha (ficha M15): encaixa registro, válvula, ralo ou redução no eixo do tubo e divide o trecho em 1 passo.
  */
 export class PecaLinhaTool extends ToolBase {
   readonly id = 'pecaLinha';
   readonly label = 'Peça em linha';
-  readonly hint = 'Peça em linha: ferramenta em preparação. Esc sai.';
+  override get hint(): string {
+    return 'Peça em linha: passe sobre um tubo e clique, ou digite a distância + Enter (Tab muda ponta; Espaço gira 90°).';
+  }
+
+  private refIdx = 0;
+  private giro = 0;
+  private alvo: TrechoAlvo | null = null;
+  private plano: PlanoTrecho | null = null;
+  private motivoBloq: string | null = null;
 
   protected reset(): void {
     this.items = [];
     this.inf = null;
+    this.alvo = null;
+    this.plano = null;
+    this.motivoBloq = null;
   }
 
   protected busy(): boolean {
     return false;
+  }
+
+  blocked(): boolean {
+    return this.motivoBloq !== null;
+  }
+
+  override inputPrompt(): string | null {
+    return this.alvo ? `Distância (${ROTULO_REF[this.refAtual()]})` : null;
+  }
+
+  private refAtual(): RefPecaLinha {
+    return REFS[this.refIdx % REFS.length]!;
+  }
+
+  private familiaEscolhida(tuboId?: string): string {
+    const o = this.env.options();
+    if (o.pecaLinhaFamilyId) return o.pecaLinhaFamilyId;
+    const comp = pecasDeLinhaCompativeis(this.env.project(), tuboId);
+    return comp[0]?.familyId ?? 'fam_agua_fria_registro_gaveta';
+  }
+
+  private tolTubo(): number {
+    return Math.max(0.03, 10 * this.env.metersPerPixel());
+  }
+
+  override move(p: PointerInfo): void {
+    this.ultimoPonteiro = p;
+    this.raw = p.raw;
+    const proj = this.env.project();
+    const T = alvoDeTuboEm(proj, this.env.levelId(), p.raw, this.tolTubo());
+    if (!T) {
+      this.alvo = null;
+      this.plano = null;
+      this.motivoBloq = null;
+      this.items = [];
+      this.env.say(this.hint);
+      return;
+    }
+    this.alvo = T;
+    const giro = this.env.options().pecaLinhaGiro ?? this.giro;
+    const famId = this.familiaEscolhida(T.id);
+    const pl = planejarPecaEmLinha(proj, T.id, famId, {
+      at: p.raw,
+      giro,
+      ...(p.hitZ !== undefined ? { zAlvo: p.hitZ } : {}),
+    });
+    this.plano = pl;
+    this.motivoBloq = pl.bloqueado ?? null;
+    const snaps: PreviewItem[] = snapsDoEixoPecaLinha(T).map((s) => ({
+      kind: 'point',
+      at: { x: s.xyz[0], y: s.xyz[1] },
+    }));
+    const itens = itensDoPlanoTrecho(proj, pl);
+    this.items = [{ kind: 'highlight', ids: [T.id] }, ...snaps, ...itens];
+    if (pl.bloqueado !== undefined) {
+      this.env.say(`Bloqueado: ${pl.bloqueado}`);
+    } else {
+      this.env.say(`Peça em linha (${ROTULO_REF[this.refAtual()]}, ${(giro % 4) * 90}°): clique ou digite distância + Enter.`);
+    }
+  }
+
+  override click(p: PointerInfo): void {
+    this.move(p);
+    if (!this.alvo || !this.plano) {
+      this.env.say('Passe o cursor sobre um tubo ou eletroduto compatível.');
+      return;
+    }
+    this.executarPlano(this.plano);
+  }
+
+  override type(text: string): boolean {
+    if (!this.alvo) return false;
+    const v = lerComprimentoDigitado(this.env, text);
+    if (v === null || v < 0) return false;
+    const famId = this.familiaEscolhida(this.alvo.id);
+    const giro = this.env.options().pecaLinhaGiro ?? this.giro;
+    const pl = planejarPecaEmLinha(this.env.project(), this.alvo.id, famId, {
+      distancia: v,
+      ref: this.refAtual(),
+      giro,
+    });
+    return this.executarPlano(pl);
+  }
+
+  override tab(reverso = false): void {
+    this.refIdx = reverso ? (this.refIdx - 1 + REFS.length) % REFS.length : (this.refIdx + 1) % REFS.length;
+    this.env.say(`Referência da distância: ${ROTULO_REF[this.refAtual()]}.`);
+    this.refreshPreviewAtPointer();
+  }
+
+  override space(): void {
+    this.giro = (this.giro + 1) % 4;
+    this.env.setOptions?.({ pecaLinhaGiro: this.giro });
+    this.env.say(`Giro da peça: ${this.giro * 90}° em torno do eixo.`);
+    this.refreshPreviewAtPointer();
+  }
+
+  private executarPlano(pl: PlanoTrecho): boolean {
+    const r = aplicarPlanoTrecho(this.env, pl, 'Inserir peça em linha');
+    if (!r.ok) {
+      this.motivoBloq = r.motivo;
+      this.env.say(`Bloqueado: ${r.motivo}`);
+      return false;
+    }
+    this.reset();
+    this.env.say('Peça em linha inserida e tubo conectado.');
+    return true;
   }
 }

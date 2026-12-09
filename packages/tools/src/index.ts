@@ -53,6 +53,8 @@ export type { PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';
 export * from './trocaPecaAplicar.ts';
+export * from './pecaLinhaPlano.ts';
+export { PecaLinhaTool } from './pecaLinhaTool.ts';
 export { corrigirAviso, corrigirTudoSeguro, type AmbienteCorrecao, type ResultadoCorrecaoAplicada, type ResumoCorrigirTudo } from './corrigirRede.ts';
 export * from './tuboComprimento.ts';
 export { replanejarBarras, renormalizar, type ResultadoReplanejar } from './tuboReplanejar.ts';

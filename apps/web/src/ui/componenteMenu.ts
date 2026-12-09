@@ -11,7 +11,16 @@ import {
   type Project,
 } from '@hestia/model';
 import { tipoDaFamiliaDeTubo } from '@hestia/engine';
-import { agruparSelecao, aplicarReaplicarTipo, aplicarTrocaDePeca, desagruparSelecao, opcoesDeTrocaComum, type ToolEnv } from '@hestia/tools';
+import {
+  agruparSelecao,
+  aplicarReaplicarTipo,
+  aplicarRemoverPecaEmLinha,
+  aplicarTrocaDePeca,
+  desagruparSelecao,
+  opcoesDeTrocaComum,
+  podeRemoverPecaEmLinha,
+  type ToolEnv,
+} from '@hestia/tools';
 import type { ContextMenuCtx, MenuEntry, MenuLang } from '../editor/contextMenu.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
 import { t } from '../editor/i18n.ts';
@@ -42,6 +51,7 @@ export const ID_TUBO_AQUI = `${PREFIXO_COMPONENTE}tuboaqui`;
 export const ID_PECA = `${PREFIXO_COMPONENTE}peca`;
 export const ID_PECA_FILHO = `${ID_PECA}:`;
 export const ID_REAPLICAR_TIPO = `${PREFIXO_COMPONENTE}reaplicar`;
+export const ID_REMOVER_PECA_LINHA = `${PREFIXO_COMPONENTE}removerPecaLinha`;
 
 /** Textos PT-BR e EN, no padrão de `editor/contextMenu.ts`. */
 const TEXTOS = {
@@ -61,6 +71,7 @@ const TEXTOS = {
   semPecas: 'm11_sem_opcoes',
   refazRamal: 'm11_refaz_ramal',
   reaplicarTipo: 'm11_reaplicar_tipo',
+  removerPecaLinha: 'm15_remover_peca_linha',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -151,10 +162,12 @@ export function comComponente(
   const T = rotulos(lang);
   const tubo = componentes.length === 1 ? podeCriarTuboAqui(familias, componentes[0] as Component) : null;
   const pecas = entradaTrocarPeca(componentes, projeto, T);
+  const podeRemoverLinha = Boolean(projeto && componentes.length === 1 && podeRemoverPecaEmLinha(projeto, componentes[0]!.id));
   const ehRede = componentes.length === 1 && (tipoDaFamiliaDeTubo(componentes[0]!.familyId) !== undefined || pecas !== null);
   const grupo: MenuEntry[] = [
     ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), separatorBefore: true }] : []),
     ...(pecas ? [pecas] : []),
+    ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
     ...(ehRede ? [{ id: ID_REAPLICAR_TIPO, label: T('reaplicarTipo') }] : []),
     { id: ID_GIRAR, label: T('girar'), separatorBefore: true },
     { id: ID_GIRAR_MENOS, label: T('girarMenos') },
@@ -261,5 +274,8 @@ export function executarComandoDeComponente(id: string, env: ToolEnv): void {
   } else if (id === ID_REAPLICAR_TIPO) {
     const r = aplicarReaplicarTipo(env, componentes[0]?.id);
     env.say(r.ok ? (r.trocadas > 0 ? `${r.trocadas} peça(s) atualizada(s).` : 'Todas as peças já seguem as regras do tipo.') : (r.motivo ?? 'Falha ao reaplicar tipo.'));
+  } else if (id === ID_REMOVER_PECA_LINHA) {
+    const r = aplicarRemoverPecaEmLinha(env, componentes[0]?.id);
+    env.say(r.ok ? 'Peça em linha removida e tubo unido.' : (r.motivo ?? 'Não foi possível remover a peça em linha.'));
   }
 }

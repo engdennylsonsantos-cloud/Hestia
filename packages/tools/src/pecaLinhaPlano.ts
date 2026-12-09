@@ -1,0 +1,347 @@
+import {
+  categoriaDaFamilia,
+  posicionarConexao,
+  resolverComponente,
+  resolverFamiliaEmCache,
+  tipoDaFamiliaDeTubo,
+  trechoMinimoDe,
+} from '@hestia/engine';
+import type { Vec2 } from '@hestia/geom';
+import {
+  BIBLIOTECA_MEP,
+  isComponent,
+  newId,
+  type Component,
+  type Familia,
+  type Id,
+  type Project,
+} from '@hestia/model';
+import { aplicarRemoverPlanoPeca, passoInserirPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
+import { MARGEM } from './tuboDividir.ts';
+import {
+  bloqueio,
+  planoVazio,
+  projetoCom,
+  vizinhoDaPonta,
+  type PassoDoPlano,
+  type PlanoTrecho,
+  type V3,
+} from './tuboPegadoresPlano.ts';
+import { renormalizar } from './tuboReplanejar.ts';
+import { comandosDeColapso, sequenciaDe } from './tuboSequencia.ts';
+import { ehCorrugado, regrasDoTrecho, trechoDoProjeto, trechoEm, type TrechoAlvo } from './tuboTrecho.ts';
+import { planejarUniao } from './tuboUnir.ts';
+import type { ToolEnv } from './types.ts';
+
+/** Referência de distância ao longo do tubo ao digitar um valor em Peça em linha (M15). */
+export type RefPecaLinha = 'pontaA' | 'pontaB' | 'centro' | 'ultimaConexao';
+
+export interface PecaLinhaOpcao {
+  familyId: Id;
+  nome: string;
+  dominio: string;
+  categoria: string;
+  precisaReducao: boolean;
+  dns: number[];
+}
+
+export interface OpcPecaLinha {
+  at?: Vec2;
+  /** Altura alvo (m) quando o tubo é vertical (prumada) e não veio clique/distância explícita. */
+  zAlvo?: number;
+  /** Posição explícita ao longo do trecho (m a partir de `a`). */
+  s?: number;
+  /** Distância digitada (m) a partir de `ref`. */
+  distancia?: number;
+  ref?: RefPecaLinha;
+  /** Giro em torno do eixo do tubo em múltiplos de 90°. */
+  giro?: number;
+  /** DN desejado da peça (opcional; padrão = DN do tubo ou o único DN suportado pela peça). */
+  dnPeca?: number;
+}
+
+const REGISTROS_ALTURA_MM: Readonly<Record<string, { chave: string; padraoMm: number }>> = {
+  // CONFERIR: valor típico de mercado (conferir)
+  fam_agua_fria_registro_gaveta: { chave: 'altura.registroGaveta', padraoMm: 1800 },
+  // CONFERIR: valor típico de mercado (conferir)
+  fam_agua_fria_registro_pressao: { chave: 'altura.registroPressao', padraoMm: 1100 },
+};
+
+const sub = (a: readonly number[], b: readonly number[]): V3 => [
+  (a[0] ?? 0) - (b[0] ?? 0),
+  (a[1] ?? 0) - (b[1] ?? 0),
+  (a[2] ?? 0) - (b[2] ?? 0),
+];
+const norma = (v: readonly number[]): number => Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (v: readonly number[]): V3 => {
+  const n = norma(v) || 1;
+  return [(v[0] ?? 0) / n, (v[1] ?? 0) / n, (v[2] ?? 0) / n];
+};
+
+const ehTuboRealFam = (f: Familia): boolean => f.categoria === 'tubulacao' || f.categoria === 'eletroduto';
+
+function familiaPorId(p: Project, id: Id): Familia | undefined {
+  return p.componentFamilies?.[id] ?? BIBLIOTECA_MEP.find((f) => f.id === id);
+}
+
+/**
+ * Reconhecimento de peça em linha: `conexao_tubo` com duas ligações opostas (registros, válvulas, reduções),
+ * além de ralos e tampões da biblioteca. Exclui curvas, tês, junções e tubos.
+ */
+function ehPecaEmLinhaFamilia(f: Familia): boolean {
+  if (ehTuboRealFam(f)) return false;
+  if (/tampao/i.test(f.id)) return false;
+  if (/registro|valvula|reducao/i.test(f.id)) return (f.ligacoes?.length ?? 0) === 2;
+  if (f.categoria !== 'conexao_tubo') return false;
+  const cat = categoriaDaFamilia(f.id)?.categoria;
+  if (cat && ['curva90', 'curva45', 'te', 'juncao45', 'luva', 'tampao'].includes(cat)) return false;
+  if ((f.ligacoes?.length ?? 0) !== 2) return false;
+  const dnAmostra = typeof f.tipos[0]?.valores.DN === 'number' ? f.tipos[0].valores.DN : 50;
+  const res = resolverFamiliaEmCache(f, { valores: { DN: dnAmostra, L: 1000 } }).ligacoes ?? [];
+  if (res.length !== 2) return false;
+  return dot(unit(res[0]!.direcao), unit(res[1]!.direcao)) < -0.95;
+}
+
+function dnsSuportados(f: Familia): number[] {
+  const s = new Set<number>();
+  for (const t of f.tipos) {
+    if (typeof t.valores.DN === 'number') s.add(t.valores.DN);
+  }
+  const dnParam = f.parametros.find((q) => q.id === 'DN');
+  for (const op of dnParam?.opcoes ?? []) s.add(Number(op.valor));
+  return [...s].filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
+}
+
+/** Lista peças de linha compatíveis com o tubo `tuboId` (ou todas da biblioteca quando sem tubo). */
+export function pecasDeLinhaCompativeis(p: Project, tuboId?: Id): PecaLinhaOpcao[] {
+  const T = tuboId ? trechoDoProjeto(p, tuboId) : null;
+  const dom = T?.tubo.a.dominio;
+  const dn = T?.tubo.dn ?? 0;
+  const vistas = new Set<Id>();
+  const out: PecaLinhaOpcao[] = [];
+  for (const f of [...Object.values(p.componentFamilies ?? {}), ...BIBLIOTECA_MEP]) {
+    if (vistas.has(f.id) || !ehPecaEmLinhaFamilia(f)) continue;
+    vistas.add(f.id);
+    const lDom = f.ligacoes?.[0]?.dominio ?? '';
+    if (dom && lDom && lDom !== dom) continue;
+    const dns = dnsSuportados(f);
+    const precisaReducao = dn > 0 && dns.length > 0 && !dns.some((x) => Math.abs(x - dn) <= 0.5);
+    out.push({
+      familyId: f.id,
+      nome: f.nome,
+      dominio: lDom || dom || 'hidraulico',
+      categoria: f.categoria,
+      precisaReducao,
+      dns,
+    });
+  }
+  out.sort((a, b) => {
+    const pA = /registro|valvula/i.test(a.familyId) ? 0 : 1;
+    const pB = /registro|valvula/i.test(b.familyId) ? 0 : 1;
+    if (pA !== pB) return pA - pB;
+    return Number(a.precisaReducao) - Number(b.precisaReducao);
+  });
+  return out;
+}
+
+/** Localiza tubo/eletroduto real sob `at` (exclui aparelhos de 2 portas). */
+export function alvoDeTuboEm(p: Project, levelId: Id, at: Vec2, tol: number): TrechoAlvo | null {
+  const T = trechoEm(p, levelId, at, tol);
+  if (!T) return null;
+  const f = p.componentFamilies?.[T.tubo.c.familyId];
+  return f && ehTuboRealFam(f) ? T : null;
+}
+
+/** Pontos notáveis no eixo do trecho: meio (1/2) e terços (1/3, 2/3). */
+export function snapsDoEixoPecaLinha(T: TrechoAlvo): Array<{ nome: 'meio' | 'terco'; s: number; xyz: V3 }> {
+  const d = sub(T.b, T.a);
+  const L = norma(d);
+  if (L < 1e-4) return [];
+  const pt = (f: number): V3 => [T.a[0] + d[0] * f, T.a[1] + d[1] * f, T.a[2] + d[2] * f];
+  return [
+    { nome: 'meio', s: 0.5 * L, xyz: pt(0.5) },
+    { nome: 'terco', s: L / 3, xyz: pt(1 / 3) },
+    { nome: 'terco', s: (2 * L) / 3, xyz: pt(2 / 3) },
+  ];
+}
+
+/** Altura padrão (m) do registro pelas notas de projeto (`altura.registroGaveta` / `altura.registroPressao`). */
+export function alturaPadraoPecaLinha(p: Project, T: TrechoAlvo, familyId: Id): number | null {
+  const horiz = Math.hypot(T.b[0] - T.a[0], T.b[1] - T.a[1]);
+  const dz = Math.abs(T.b[2] - T.a[2]);
+  if (horiz > 0.05 || dz < 0.05) return null;
+  const reg = REGISTROS_ALTURA_MM[familyId];
+  if (!reg) return null;
+  const mm = p.notasProjeto?.[reg.chave]?.valor ?? reg.padraoMm;
+  return mm / 1000;
+}
+
+/** Converte distância digitada (m) a partir de `ref` para coordenada `s` ao longo de `T` (0..L). */
+export function resolverDistanciaPecaLinha(p: Project, T: TrechoAlvo, ref: RefPecaLinha, distanciaM: number): number | null {
+  const L = norma(sub(T.b, T.a));
+  if (!Number.isFinite(distanciaM) || L < 1e-4) return null;
+  if (ref === 'pontaA') return distanciaM;
+  if (ref === 'pontaB') return L - distanciaM;
+  if (ref === 'centro') return L / 2 + distanciaM;
+  const vizA = vizinhoDaPonta(p, T.tubo.c, T.tubo.idA);
+  const vizB = vizinhoDaPonta(p, T.tubo.c, T.tubo.idB);
+  if (!vizA && vizB) return L - distanciaM;
+  return distanciaM;
+}
+
+function minimoTrecho(T: TrechoAlvo): number {
+  const tipoInfo = tipoDaFamiliaDeTubo(T.tubo.c.familyId);
+  const mmMin = tipoInfo ? trechoMinimoDe(tipoInfo) : 20;
+  return Math.max(MARGEM, mmMin / 1000);
+}
+
+function sDoCursor(T: TrechoAlvo, at: Vec2): number {
+  const dx = T.b[0] - T.a[0];
+  const dy = T.b[1] - T.a[1];
+  const L = norma(sub(T.b, T.a));
+  const h2 = dx * dx + dy * dy;
+  if (h2 < 1e-6) return L / 2;
+  const k = Math.min(1, Math.max(0, ((at.x - T.a[0]) * dx + (at.y - T.a[1]) * dy) / h2));
+  return k * L;
+}
+
+/** Planeja inserir peça em linha no trecho `tuboId` (suporta trecho simples e sequência de barras). */
+export function planejarPecaEmLinha(p: Project, tuboId: Id, familyId: Id, opts: OpcPecaLinha = {}): PlanoTrecho {
+  const T0 = trechoDoProjeto(p, tuboId);
+  if (!T0) return planoVazio();
+  const famTubo = p.componentFamilies?.[T0.tubo.c.familyId];
+  if (!famTubo || !ehTuboRealFam(famTubo)) return bloqueio('O elemento escolhido não é um tubo ou eletroduto.', null, T0.a, T0.b);
+  if (ehCorrugado(T0.tubo)) return bloqueio('O eletroduto corrugado não aceita peças em linha.', 'Sugestão: insira uma caixa entre dois trechos.', T0.a, T0.b);
+
+  const fam = familiaPorId(p, familyId);
+  if (!fam || !ehPecaEmLinhaFamilia(fam)) return bloqueio('A família escolhida não é uma peça em linha válida.', null, T0.a, T0.b);
+  const domPeca = fam.ligacoes?.[0]?.dominio ?? '';
+  if (domPeca && domPeca !== T0.tubo.a.dominio) {
+    return bloqueio(`Domínio incompatível (${domPeca} vs ${T0.tubo.a.dominio}).`, 'Escolha uma peça da mesma disciplina do tubo.', T0.a, T0.b);
+  }
+
+  const seq = sequenciaDe(p, tuboId);
+  const col = seq && seq.barras.length >= 2 ? comandosDeColapso(p, seq) : null;
+  const pc = col ? projetoCom(p, col) : null;
+  if (col && (!pc || pc.p === null)) return bloqueio(pc?.erro ?? 'Não foi possível recolher as barras.', null, T0.a, T0.b);
+  const projBase = pc?.p ?? p;
+  const repId = col ? seq!.barras[0]!.id : tuboId;
+  const T = trechoDoProjeto(projBase, repId);
+  if (!T) return planoVazio();
+
+  const dns = dnsSuportados(fam);
+  const dnPeca = opts.dnPeca ?? (dns.length === 0 || dns.some((d) => Math.abs(d - T.tubo.dn) <= 0.5) ? T.tubo.dn : dns[0]!);
+  const precisaRed = Math.abs(dnPeca - T.tubo.dn) > 0.5;
+  const regras = regrasDoTrecho(T.tubo);
+  const famRed = precisaRed && regras?.reducao ? familiaPorId(projBase, regras.reducao) : undefined;
+  if (precisaRed && (!famRed || !posicionarConexao(famRed, T.a, { tipo: 'reducao', familiaId: famRed.id, direcoes: [[-1, 0, 0], [1, 0, 0]], diametros: [T.tubo.dn, dnPeca] }))) {
+    return bloqueio(`DN diferente (peça DN ${dnPeca} mm no tubo DN ${T.tubo.dn} mm).`, 'O tipo não tem redução compatível para essa bitola.', T.a, T.b);
+  }
+
+  const d = sub(T.b, T.a);
+  const L = norma(d);
+  const u = unit(d);
+  const ehVertical = Math.hypot(d[0], d[1]) < 0.05 && Math.abs(d[2]) > 0.05;
+  let s = opts.s;
+  if (s === undefined && opts.distancia !== undefined) {
+    const resDist = resolverDistanciaPecaLinha(p, T0, opts.ref ?? 'pontaA', opts.distancia);
+    if (resDist === null) return bloqueio('Distância inválida.', null, T.a, T.b);
+    s = col ? norma(sub(T0.a, T.a)) + resDist : resDist;
+  }
+  const zEff = opts.zAlvo ?? (ehVertical ? alturaPadraoPecaLinha(projBase, T, fam.id) ?? undefined : undefined);
+  if (s === undefined && zEff !== undefined && Math.abs(u[2]) > 0.5) s = (zEff - T.a[2]) / u[2];
+  if (s === undefined && opts.at) {
+    s = sDoCursor(T, opts.at);
+    for (const sn of snapsDoEixoPecaLinha(T)) {
+      if (Math.abs(sn.s - s) <= 0.04) { s = sn.s; break; }
+    }
+  }
+  if (s === undefined) s = L / 2;
+
+  const minSeg = minimoTrecho(T) + (precisaRed ? 0.12 : 0);
+  if (s < minSeg || L - s < minSeg) {
+    const curto = s < minSeg ? s : L - s;
+    const motivo = curto <= 0.01 ? 'A peça não cabe nesta ponta do tubo.' : `O trecho ficaria com ${Math.round(curto * 1000)} mm, menor que o trecho mínimo do tipo.`;
+    return bloqueio(motivo, 'Sugestão: afaste o ponto das pontas do tubo.', T.a, T.b);
+  }
+
+  const X: V3 = [T.a[0] + u[0] * s, T.a[1] + u[1] * s, T.a[2] + u[2] * s];
+  const prova = posicionarConexao(fam, X, { tipo: 'luva', familiaId: fam.id, direcoes: [[-u[0], -u[1], -u[2]], u], diametros: [dnPeca, dnPeca] });
+  if (!prova) return bloqueio('A peça não possui duas ligações alinhadas para o tubo.', null, T.a, T.b);
+  const [r0, r1] = recuosEfetivosDaPeca(fam, prova);
+  if (s - r0 < minimoTrecho(T) || L - s - r1 < minimoTrecho(T)) {
+    return bloqueio('Menor que o trecho mínimo do tipo após o recuo das bolsas (não cabe).', 'Sugestão: escolha um ponto mais ao centro.', T.a, T.b);
+  }
+
+  const idSegundo = newId('cm');
+  const idRedA = precisaRed ? newId('cm') : undefined;
+  const idRedB = precisaRed ? newId('cm') : undefined;
+  const finais: PassoDoPlano[] = [
+    (env, avisos) => renormalizar(env, T.id, undefined, avisos, col !== null),
+    (env, avisos) => renormalizar(env, idSegundo, undefined, avisos, col !== null),
+  ];
+  return planoVazio({
+    comandos: col ?? [],
+    passos: [passoInserirPecaEmLinha(T, X, fam, dnPeca, opts.giro ?? 0, idSegundo, idRedA, idRedB)],
+    fantasmas: [
+      { a: T.a, b: X, dn: T.tubo.dn },
+      { a: X, b: T.b, dn: T.tubo.dn },
+    ],
+    finais,
+    nota: `Peça em linha inserida (${fam.nome}).`,
+  });
+}
+
+/** Verifica se o componente `compId` é uma peça em linha ligada a dois tubos colineares da mesma bitola. */
+export function podeRemoverPecaEmLinha(p: Project, compId: Id): boolean {
+  const c = p.elements[compId];
+  if (!isComponent(c)) return false;
+  const fam = familiaPorId(p, c.familyId);
+  if (!fam || ehTuboRealFam(fam)) return false;
+  const portas = resolverComponente(p, c).ligacoes ?? [];
+  if (portas.length !== 2) return false;
+  const v0 = vizinhoDaPonta(p, c, portas[0]!.id);
+  const v1 = vizinhoDaPonta(p, c, portas[1]!.id);
+  if (!v0 || !v1) return false;
+  const t0 = trechoDoProjeto(p, v0.comp.id);
+  const t1 = trechoDoProjeto(p, v1.comp.id);
+  return t0 !== null && t1 !== null && t0.tubo.c.familyId === t1.tubo.c.familyId && t0.tubo.dn === t1.tubo.dn;
+}
+
+/** Plano de remover peça em linha e fundir os dois tubos adjacentes num trecho contínuo. */
+export function planejarRemoverPecaEmLinha(p: Project, compId: Id): PlanoTrecho {
+  if (!podeRemoverPecaEmLinha(p, compId)) return planoVazio();
+  const c = p.elements[compId] as Component;
+  const portas = resolverComponente(p, c).ligacoes ?? [];
+  const v0 = vizinhoDaPonta(p, c, portas[0]!.id)!;
+  const v1 = vizinhoDaPonta(p, c, portas[1]!.id)!;
+  const s0 = sequenciaDe(p, v0.comp.id);
+  const s1 = sequenciaDe(p, v1.comp.id);
+  const col0 = s0 && s0.barras.length >= 2 ? comandosDeColapso(p, s0) : null;
+  const col1 = s1 && s1.barras.length >= 2 ? comandosDeColapso(p, s1) : null;
+  const cmds = [...(col0 ?? []), ...(col1 ?? [])];
+  const pc = cmds.length > 0 ? projetoCom(p, cmds) : null;
+  const base = pc?.p ?? p;
+  const id0 = col0 ? s0!.barras[0]!.id : v0.comp.id;
+  const id1 = col1 ? s1!.barras[0]!.id : v1.comp.id;
+  const t0 = trechoDoProjeto(base, id0);
+  const t1 = trechoDoProjeto(base, id1);
+  if (!t0 || !t1) return planoVazio();
+  const p0 = v0.ligacaoId === t0.tubo.idA ? t0.a : t0.b;
+  const p1 = v1.ligacaoId === t1.tubo.idA ? t1.a : t1.b;
+  const uniao = planejarUniao(base, { id: t0.id, at: { x: p0[0], y: p0[1] } }, { id: t1.id, at: { x: p1[0], y: p1[1] } });
+  if (cmds.length === 0 || uniao.bloqueado !== undefined) return uniao;
+  return {
+    ...uniao,
+    comandos: [...cmds, ...uniao.comandos],
+    finais: [(env, avisos) => renormalizar(env, t0.id, undefined, avisos, true)],
+  };
+}
+
+/** Aplica a remoção da peça em linha no projeto (1 passo de desfazer). */
+export function aplicarRemoverPecaEmLinha(env: ToolEnv, compId?: Id): { ok: boolean; motivo?: string } {
+  if (!compId) return { ok: false, motivo: 'Nenhuma peça selecionada.' };
+  const pl = planejarRemoverPecaEmLinha(env.project(), compId);
+  return aplicarRemoverPlanoPeca(env, pl);
+}

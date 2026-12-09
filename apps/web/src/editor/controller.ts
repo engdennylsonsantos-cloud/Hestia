@@ -1059,6 +1059,7 @@ export class Editor {
         || this.tool.id === 'footing'
         || this.tool.id === 'component'
         || this.tool.id === 'furniture'
+        || this.tool.id === 'pecaLinha'
       )
     ) {
       this.tool.space?.();

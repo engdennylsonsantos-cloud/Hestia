@@ -20,12 +20,12 @@ import type { PointerInfo, PreviewItem, SplitTuboInserir, ToolEnv } from './type
 /** Raio (m) em planta em que o ponto de corte conta como 'na emenda' de uma sequência de barras. */
 const TOL_EMENDA = 0.06;
 /** Distância mínima (m) de cada ponta ao corte. */
-const MARGEM = 0.05;
+export const MARGEM = 0.05;
 /** Comprimento (m) do ramal de referência que só escolhe o tê (o ramal real é traçado depois). */
 const RAMAL_REFERENCIA = 0.5;
 
 /** Corte de `t` sob o ponto `at` (plano): o ponto do eixo e a distância s (m) desde a ponta `a`. */
-function corte(t: TrechoAlvo, at: Vec2): { X: V3; s: number; L: number } | null {
+export function corte(t: TrechoAlvo, at: Vec2): { X: V3; s: number; L: number } | null {
   const dx = t.b[0] - t.a[0];
   const dy = t.b[1] - t.a[1];
   const h = Math.hypot(dx, dy);
@@ -73,7 +73,7 @@ function passoDividir(T: TrechoAlvo, X: V3, opcao: SplitTuboInserir, idSegundo: 
 }
 
 /** Recuo com sinal: positivo encurta a ponta (entra na bolsa), negativo a ESTENDE (a luva pede o tubo mais fundo). */
-function ajustarPonta(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, avisos: string[]): void {
+export function ajustarPonta(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, avisos: string[]): void {
   if (recuo >= 0) return aparar(env, id, ponta, recuo, avisos);
   const pr = env.project();
   const c = pr.elements[id];

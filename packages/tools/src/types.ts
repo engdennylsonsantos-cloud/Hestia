@@ -430,6 +430,9 @@ export interface ToolOptions {
   componentFamilyId?: Id;
   /** Tipo da família (`null` = tipo padrão da família). */
   componentTypeId?: Id | null;
+  /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
+  pecaLinhaFamilyId?: Id;
+  pecaLinhaGiro?: number;
 }
 
 export interface PointerInfo {

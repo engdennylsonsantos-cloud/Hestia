@@ -53,7 +53,7 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)
 - [x] Regras para elemento novo escritas em `docs/ifc/regras-exportacao.md` (só texto; a automação R1/R2 ainda não existe)
 - [x] Tabela de cobertura (`ifcCobertura.ts`, tipada por `Element['kind']`), fixture `todos-elementos` e teste `cobertura.test.ts` (R1/R2). A fixture revelou e corrigiu: `Pset_StairFlightCommon` com `IfcCountMeasure` (PSE001) e `IfcGrid` sem eixos numa direção (agora sai aviso e não se escreve a grade). 9 fixtures: 0 erros.
-- [ ] `ifc:bsi` ligado ao `ifc:quality` (gate)
+- [x] Gate: `ifc:quality` agora falha com erro de esquema ou erro/aviso das regras da buildingSMART (exceto GRF003 permitido); sem as regras instaladas avisa, e falha com `HESTIA_BSI_OBRIGATORIO=1` (CI). `docs/decisoes/0020-ifc.md` atualizado.
 - [ ] Decisões pendentes da tabela: lote (`lot`) e móvel importado (`furniture`) não saem no IFC; massa, terreno, guarda-corpo e cortina só têm teste de ponta a ponta com o kernel (wasm)
 - [ ] Upload manual no serviço oficial (usuário)
 

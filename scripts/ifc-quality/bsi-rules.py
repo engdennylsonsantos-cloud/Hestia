@@ -1,10 +1,10 @@
 """Roda as regras normativas da buildingSMART (ifc-gherkin-rules) num ou mais IFC, localmente e sem login.
 
-Uso: python scripts/ifc-quality/bsi-rules.py arquivo.ifc [outro.ifc ...] [--warnings-fail] [--verbose]
+Uso: python scripts/ifc-quality/bsi-rules.py arquivo.ifc [outro.ifc ...] [--warnings-fail] [--permitir=GRF003,...] [--verbose]
 
 É o mesmo motor do Validation Service (camadas "Normative IFC Rules" e "Industry Practices"). Roda em modo TESTING
 (o repositório deles o usa nos próprios testes), que dispensa banco de dados. Sai com código 1 se houver erro
-(ou aviso, com --warnings-fail). Prepare com `scripts/ifc-quality/bsi-setup.sh`; `BSI_GHERKIN_DIR` aponta a pasta.
+(ou aviso, com --warnings-fail; `--permitir=CODIGOS` isenta avisos de regras com decisão registrada, ex.: GRF003). Prepare com `scripts/ifc-quality/bsi-setup.sh`; `BSI_GHERKIN_DIR` aponta a pasta.
 """
 import base64
 import collections
@@ -51,6 +51,7 @@ def main() -> int:
         print(f"(pasta das regras: {GHERKIN} {'não existe: rode bsi-setup.sh' if not os.path.isdir(GHERKIN) else ''})")
         return 2
     verbose = "--verbose" in sys.argv
+    permitidos = tuple(c for a in sys.argv[1:] if a.startswith("--permitir=") for c in a.split("=", 1)[1].split(",") if c)
     bad = False
     for path in args:
         found = run(path)
@@ -65,7 +66,9 @@ def main() -> int:
             print(f"  {sev:7} {rule[:78]}  x{len(items)}  #{first.get('instance_id')}  {str(first.get('observed'))[:90]}")
             if verbose:
                 print(f"          esperado: {str(first.get('expected'))[:140]}")
-        if errors or ("--warnings-fail" in sys.argv and warns):
+        # Avisos de regras permitidas (decisão registrada em docs/ifc/ESTADO-validacao.md) não derrubam o gate.
+        warns_contam = sum(1 for o in found if o["sev"] == "WARNING" and not o["rule"].startswith(permitidos))
+        if errors or ("--warnings-fail" in sys.argv and warns_contam):
             bad = True
     return 1 if bad else 0
 

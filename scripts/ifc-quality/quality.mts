@@ -84,6 +84,23 @@ console.log(
     : 'N2 (geometria exportada × IFC): sem relatório do comparador — FALHOU',
 );
 console.log(`relatório: ${join('test-results', 'ifc-quality', 'report.json')}`);
+// Gate do esquema: nenhum modelo pode ter erro do `validate.py` (esquema, tipos, geometria).
+const comErroDeEsquema = Object.entries(relatorio).filter(([, r]) => ((r as { erros: number }).erros ?? 0) > 0).map(([nome]) => nome);
+if (comErroDeEsquema.length > 0) {
+  console.error(`[quality] esquema: erros em ${comErroDeEsquema.join(', ')} (rode validate.py --geometry nesses arquivos).`);
+  process.exit(1);
+}
+// Gate das regras normativas da buildingSMART (R9): 0 erros e 0 avisos, exceto o GRF003 (CRS) dos modelos sem localização.
+// Precisa das regras instaladas (`scripts/ifc-quality/bsi-setup.sh`); sem elas o gate avisa e segue, salvo com HESTIA_BSI_OBRIGATORIO=1 (CI).
+const bsi = spawnSync('python3', [join('scripts', 'ifc-quality', 'bsi-rules.py'), '--warnings-fail', '--permitir=GRF003', ...arquivos.map((n) => join(saida, `${n}.ifc`))], { cwd: raiz, encoding: 'utf8' });
+process.stdout.write(bsi.stdout ?? '');
+if (bsi.status === 2) {
+  console.error('[quality] regras da buildingSMART não instaladas (rode scripts/ifc-quality/bsi-setup.sh): camada normativa NÃO verificada.');
+  if (process.env.HESTIA_BSI_OBRIGATORIO === '1') process.exit(1);
+} else if (bsi.status !== 0) {
+  console.error('[quality] buildingSMART: erro(s) ou aviso(s) sem decisão registrada (veja a lista acima).');
+  process.exit(1);
+}
 if (!existsSync(join(saida, 'report.json'))) process.exit(1);
 // Gate do N2: `compare --strict` já imprimiu a tabela e a lista de divergências acima.
 if (!n2Ok) {

@@ -13,6 +13,8 @@ import {
   makeCeiling,
   makeColumn,
   makeFooting,
+  makeLot,
+  ladosPadrao,
   makeRamp,
   makeRoom,
   makeWall,
@@ -65,6 +67,8 @@ export function projetoTodosOsElementos(): Project {
   p.componentFamilies = { ...(p.componentFamilies ?? {}), [FAMILIA_ARMARIO.id]: structuredClone(FAMILIA_ARMARIO) };
   p.elements.tg_comp = { id: 'tg_comp', kind: 'component', familyId: FAMILIA_ARMARIO.id, typeId: 'A80', levelId: nivel, order: 1, x: 60, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'M-01' };
   p.elements.tg_gen = generico(nivel);
+  const contornoLote = [{ x: -5, y: -5 }, { x: 70, y: -5 }, { x: 70, y: 25 }, { x: -5, y: 25 }];
+  p.elements.tg_lot = { ...makeLot({ id: 'tg_lot', levelId: nivel, contorno: contornoLote, lados: ladosPadrao(4) }), order: 2 };
   return p;
 }
 

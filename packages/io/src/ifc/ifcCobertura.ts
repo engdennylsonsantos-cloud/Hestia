@@ -56,7 +56,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   mass: ok(['IfcBuildingElementProxy'], 'ifcMassa.ts', ['mass'], { wasm: 'tests/kernel-massa-exporta.wasm.test.ts' }),
   terrain: ok(['IfcGeographicElement (TERRAIN)'], 'ifcTerreno.ts', [], { wasm: 'tests/kernel-terreno-x1.wasm.test.ts' }),
   terrainRegion: { status: 'nao-exportado', motivo: 'A região já está resolvida na malha do terreno; não sai produto próprio (A.7, v1).', decisao: 'definitivo' },
-  lot: { status: 'nao-exportado', motivo: 'Lote não sai no IFC na v1 (A.7). Poderia virar IfcSite com limite do terreno.', decisao: 'pendente' },
+  lot: ok(['IfcAnnotation'], 'ifcLote.ts', ['lote']), // contorno do lote como IfcPolyline fechada numa IfcAnnotation sob o IfcSite (o IfcSite não admite representação, SPS008)
   room: ok(['IfcSpace'], 'ifcSpaces.ts', ['space', 'room', 'ifcspace']),
   generic: ok(['IfcBuildingElementProxy'], 'ifcGeneric.ts', ['generic']),
   cad: { status: 'nao-exportado', motivo: 'O CAD importado é desenho de referência, não produto (como no Revit).', decisao: 'definitivo' },

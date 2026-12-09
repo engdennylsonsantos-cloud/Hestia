@@ -28,6 +28,7 @@ import { addHestiaPsets } from './ifcHestia.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { externalWalls, outwardNormal, wallAxis } from './ifcExterior.ts';
 import { addGeorreferencia, trueNorthOf } from './ifcGeorref.ts';
+import { addLotes } from './ifcLote.ts';
 import { addGrids } from './ifcGrids.ts';
 import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
@@ -354,6 +355,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addMasses(c, geo);
   addGenerics(c);
   addTerrenos(c, geo, { id: site, place: sitePlace });
+  addLotes(c, { id: site, place: sitePlace }, context);
   addComponents(c);
   addSpaces(c);
   addGrids(c);

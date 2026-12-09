@@ -1,4 +1,4 @@
-import { add, asMulti, boxOf, boxesOverlap, difference, dist, minAreaRect, mul, multiArea, multiPoints, offsetMulti, ringArea, sub, union, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
+import { add, asMulti, boxOf, boxesOverlap, difference, dist, intersection, minAreaRect, mul, multiArea, multiPoints, offsetMulti, ringArea, sub, union, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { slabRiseAt, stairs, stairTopLevel, type Id, type Project, type SlabSlope, type Stair } from '@hestia/model';
 import { stairArrivalFrame, type StairArrivalFrame } from './stairBody.ts';
 import { resolveStairOne, type ResolvedStair } from './stairs.ts';
@@ -130,6 +130,20 @@ export function stairHolesFor(openings: StairOpening[], undersideZ: number): Mul
  * devolve o próprio contorno (não recalcula a geometria das lajes sem escada).
  */
 export function cutStairOpenings(polygon: MultiPolygon, openings: MultiPolygon): MultiPolygon {
-  if (openings.length === 0 || !boxesOverlap(boxOf(polygon.flat(2)), boxOf(openings.flat(2)))) return polygon;
+  if (openings.length === 0 || !boxesOverlap(boxOf(polygon.flat(2)), boxOf(openings.flat(2)))) return holesInsideContour(polygon);
   return difference(polygon, openings);
+}
+
+/**
+ * Um polígono é o contorno MENOS os furos: a parte de um furo que passa do contorno não é região. Sem nenhuma booleana o polígono sairia como veio, com o
+ * furo atravessando o anel externo (representação inválida: a área "contorno menos furo" desconta o que está fora do contorno). Aqui só o polígono cujo furo
+ * sai do contorno é refeito como `contorno - furos`; os demais voltam como entraram (mesma referência).
+ */
+export function holesInsideContour(polygon: MultiPolygon): MultiPolygon {
+  if (!polygon.some((poly) => poly.length > 1 && poly.slice(1).some((hole) => multiArea([[hole]]) - multiArea(intersection([[poly[0]!]], [[hole]])) > EPS))) return polygon;
+  return polygon.flatMap((poly) => {
+    if (poly.length < 2) return [poly];
+    const outsideHole = poly.slice(1).some((hole) => multiArea([[hole]]) - multiArea(intersection([[poly[0]!]], [[hole]])) > EPS);
+    return outsideHole ? difference([[poly[0]!]], ...poly.slice(1).map((hole): MultiPolygon => [[hole]])) : [poly];
+  });
 }

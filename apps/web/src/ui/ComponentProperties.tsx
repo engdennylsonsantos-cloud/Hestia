@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { caixaDoComponente, emendaPossivel, resolverComponente } from '@hestia/engine';
+import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
 import { type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -13,6 +13,8 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
+import { SeletorPecaConexao } from './SeletorPecaConexao.tsx';
 import { trocarDnPeloPainel, trocarTipoPeloPainel } from './componentPropBitola.ts';
 import { trocarComprimentoPeloPainel } from './componentPropComprimento.ts';
 import { tm } from './moveisTextos.ts';
@@ -292,6 +294,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             </button>
           </Row>
         )}
+        <SeletorPecaConexao components={components} />
         {familia ? (
           <Row label={t('mov_tipo')} htmlFor="p-comp-type">
             <SeletorEstavel
@@ -311,6 +314,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         ) : (
           <div className="hint">{t('mov_sel_mesma_familia')}</div>
         )}
+        {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>
       {familia && (
         <Group title={t('mov_grp_parametros')}>

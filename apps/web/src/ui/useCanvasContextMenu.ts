@@ -87,7 +87,7 @@ export function abrirMenuDeContexto(x: number, y: number, alvo: Id | null | unde
   const editavel = noVazio.hasSelection && idPerimetroEditavel(editor.project, useUi.getState().selection) !== null;
   const itens = comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel);
   const componentes = componentesDaSelecao(editor.project, useUi.getState().selection);
-  const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies);
+  const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies, editor.project);
   useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp, ...(mundo ? { mundo } : {}) } });
 }
 

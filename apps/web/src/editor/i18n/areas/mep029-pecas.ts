@@ -1,5 +1,17 @@
 /** Shard de dicionário da 0.2.9: peças em linha e ligações. Paridade garantida pelo tipo. */
 export const PT_MEP029_PECAS = {
+  m11_peca_conexao: 'Peça',
+  m11_trocar_por: 'Trocar por',
+  m11_sem_opcoes: 'Nenhuma peça compatível disponível',
+  m11_refaz_ramal: 'refaz ramal',
+  m11_com_reducao: 'redução',
+  m11_reaplicar_tipo: 'Reaplicar tipo na rede',
+  m11_confirmar_reaplicar: 'Atualizar todas as peças conectadas desta rede para as regras atuais do tipo?',
+  m11_confirmar: 'Confirmar',
+  m11_cancelar: 'Cancelar',
+  m11_trocadas: '{n} peça(s) trocada(s).',
+  m11_reaplicadas: '{n} peça(s) atualizada(s) pelo tipo.',
+  m11_reaplicar_nada: 'Todas as peças já seguem as regras do tipo.',
   m12_ferramenta: 'Ligar',
   m12_dica_origem: 'Ligar: clique na ponta aberta ou porta de origem. Esc sai.',
   m12_dica_destino: 'Ligar: clique na porta de destino, no meio de um tubo ou no ambiente. Esc volta.',
@@ -14,6 +26,18 @@ export const PT_MEP029_PECAS = {
 };
 
 const EN_M12: Record<keyof typeof PT_MEP029_PECAS, string> = {
+  m11_peca_conexao: 'Fitting',
+  m11_trocar_por: 'Replace with',
+  m11_sem_opcoes: 'No compatible fitting available',
+  m11_refaz_ramal: 'reroutes branch',
+  m11_com_reducao: 'reducer',
+  m11_reaplicar_tipo: 'Reapply type to network',
+  m11_confirmar_reaplicar: 'Update all connected fittings in this network to the current type rules?',
+  m11_confirmar: 'Confirm',
+  m11_cancelar: 'Cancel',
+  m11_trocadas: '{n} fitting(s) replaced.',
+  m11_reaplicadas: '{n} fitting(s) updated from type rules.',
+  m11_reaplicar_nada: 'All fittings already match the type rules.',
   m12_ferramenta: 'Connect',
   m12_dica_origem: 'Connect: click the origin open end or port. Esc exits.',
   m12_dica_destino: 'Connect: click the destination port, pipe midpoint or room. Esc goes back.',

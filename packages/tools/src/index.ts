@@ -51,6 +51,7 @@ export { DOMINIOS_DE_TUBO, origemDoComponente, type OrigemDoTraco, type SemOrige
 export type { PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';
+export * from './trocaPecaAplicar.ts';
 export { corrigirAviso, corrigirTudoSeguro, type AmbienteCorrecao, type ResultadoCorrecaoAplicada, type ResumoCorrigirTudo } from './corrigirRede.ts';
 export * from './tuboComprimento.ts';
 export { replanejarBarras, renormalizar, type ResultadoReplanejar } from './tuboReplanejar.ts';

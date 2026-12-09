@@ -5,6 +5,7 @@ import { useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row } from './fields.tsx';
+import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
 
 /** Diâmetros nominais (mm) oferecidos no painel; o DN fica em `opcoesTubo`, lido pela ferramenta a cada clique. */
 const DN_COMUNS = [32, 40, 50, 75, 100, 150, 200];
@@ -83,6 +84,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
           {MODOS_COTA.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
         </select>
       </Row>
+      {tipoDaFamiliaDeTubo(atual) ? <ReaplicarTipoBotao tipoId={tipoDaFamiliaDeTubo(atual)?.id} /> : null}
     </Group>
   );
 }

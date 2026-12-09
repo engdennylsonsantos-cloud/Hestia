@@ -21,7 +21,7 @@ import { useUi } from '../../editor/state.ts';
 import { Alternar, Botao, Dica, Lista, Secao } from '../kit/index.ts';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { NumField, TextField } from '../fields.tsx';
-import { convergenciaDaLocalizacao, formDaLocalizacao, normalizarAngulo180 } from './localizacaoForm.ts';
+import { convergenciaDaLocalizacao, formDaLocalizacao, norteQuadriculaDeVerdadeiro } from './localizacaoForm.ts';
 import { abrirLocalizacao } from './localizacaoAberta.ts';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
@@ -258,7 +258,7 @@ export function NorthArrowFamiliesDialog(): ReactElement {
   const form = formDaLocalizacao(p);
   const convergencia = convergenciaDaLocalizacao(form);
   const norteAtual = norteVerdadeiroEmGraus(p);
-  const norteQuadricula = convergencia === null ? null : normalizarAngulo180(norteAtual - convergencia);
+  const norteQuadricula = convergencia === null ? null : norteQuadriculaDeVerdadeiro(norteAtual, convergencia);
   const initialId = useUi.getState().dialogArg || defaultNorthArrowFamilyIdOf(p.settings);
   const [list, setList] = useState<NorthArrowFamily[]>(() => northArrowFamiliesOf(p.settings));
   const [selId, setSelId] = useState<string>(() => list.find((x) => x.id === initialId)?.id ?? list[0]!.id);

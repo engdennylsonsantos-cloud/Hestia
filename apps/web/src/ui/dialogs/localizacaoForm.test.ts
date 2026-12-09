@@ -17,6 +17,7 @@ import {
   localizacaoDoForm,
   normalizarAngulo180,
   norteDeAzimuteDaParede,
+  norteQuadriculaDeVerdadeiro,
   norteVerdadeiroDeAngulo,
   paredesDoNivel,
   parseGraus,
@@ -308,10 +309,17 @@ describe('bloco Norte verdadeiro (N2)', () => {
     expect(convergenciaDaLocalizacao(form({ latitude: null, longitude: null }))).toBeNull();
   });
 
-  it('quadrícula UTM vira norte verdadeiro somando a convergência; verdadeiro fica como está', () => {
+  it('quadrícula UTM vira norte verdadeiro subtraindo a convergência; verdadeiro fica como está', () => {
     expect(norteVerdadeiroDeAngulo(10, 'verdadeiro', 2)).toBe(10);
-    expect(norteVerdadeiroDeAngulo(10, 'quadricula', 2)).toBe(12);
-    expect(norteVerdadeiroDeAngulo(179, 'quadricula', 2)).toBe(-179);
+    expect(norteVerdadeiroDeAngulo(10, 'quadricula', 2)).toBe(8);
+    expect(norteVerdadeiroDeAngulo(-179, 'quadricula', 2)).toBe(179);
+  });
+
+  it('referência do PROJ (EPSG:31983, São Paulo, γ = +0,651415°): com o +y do projeto no norte verdadeiro, a quadrícula é +γ e o verdadeiro volta a 0', () => {
+    const gamma = convergenciaDaLocalizacao(form({ latitude: -23.55, longitude: -46.63, utmZona: 23 }))!;
+    expect(gamma).toBeCloseTo(0.651415, 5); // PROJ: get_factors(-46.63, -23.55).meridian_convergence
+    expect(norteQuadriculaDeVerdadeiro(0, gamma)).toBeCloseTo(0.651415, 5);
+    expect(norteVerdadeiroDeAngulo(norteQuadriculaDeVerdadeiro(0, gamma), 'quadricula', gamma)).toBeCloseTo(0, 12);
   });
 
   it('azimute de uma parede: norte = ângulo do projeto − azimute medido', () => {

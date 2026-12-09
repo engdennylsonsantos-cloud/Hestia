@@ -45,7 +45,9 @@ Topo da parede anexada ao telhado: `ResolvedWall.profileTop` não chega ao expor
 - [x] GEM052: `IfcGeometricRepresentationSubContext` `Body` (MODEL_VIEW), usado por todos os corpos
 - [x] PSE001 residual: `Reference` dos `Pset_*Common` é `IfcIdentifier`
 - [x] Erro de esquema (`validate.py`): relação das janelas com um painel por `IfcRelDefinesByProperties` → `ifc:quality`: 0 erros nos 6 modelos
-- [ ] GRF003: `IfcProjectedCRS`/`IfcMapConversion` (decisão: o modelo não tem georreferência; inventar um EPSG seria falso)
+- [x] GRF003 (fase 1, como o Revit): `TrueNorth` da Localização + `IfcProjectedCRS` (EPSG SIRGAS 2000 / UTM, conferido no PROJ) + `IfcMapConversion` quando a Localização tem zona/hemisfério (ou lat/lon). Fixture `casa-georref`: 0 erros, 0 avisos; IfcOpenShell reproduz `coordenadaReal` (~2 µm). Os demais modelos de teste não têm localização e mantêm só o aviso GRF003, por desenho.
+- [ ] **Achado, decisão pendente (diálogo de Localização, modo "quadrícula")**: `norteVerdadeiroDeAngulo` faz verdadeiro = quadrícula + γ. Pela geometria (γ = azimute do norte da quadrícula visto do verdadeiro, horário; PROJ e `convergenciaMeridiana` concordam: +0,6514° em São Paulo) o ângulo que o diálogo trata é o azimute do norte no projeto, então o sinal correto seria verdadeiro = quadrícula − γ. Não alterado: muda o norte salvo (até ~3°) e o sol. Corrigir com teste contra PROJ.
+- [ ] Fase 2 (opcional): hoje, como no Revit, o mesmo ângulo vai em `TrueNorth` e `IfcMapConversion` (sem convergência). Aplicar γ ao eixo X da conversão só depois de decidir o item acima.
 - [ ] Rodar nos 6 modelos de partida + casos novos até 0/0
 - [ ] Ligar `ifc:bsi` no gate (`ifc:quality`)
 - [x] Regras para elemento novo escritas em `docs/ifc/regras-exportacao.md` (só texto; a automação R1/R2 ainda não existe)

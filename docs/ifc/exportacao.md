@@ -41,7 +41,7 @@ intercâmbio: cada programa reconstrói tipos, juntas e pranchas à sua maneira.
 8. **Psets**: os `ifcProperties` lidos voltam; `Pset_Hestia_Element` carrega `HestiaId`, `HestiaKind`,
    `HestiaType` e `HestiaJSON` (registro nativo sem geometria). No import, se o pset existir, reconstrói sem heurística.
 9. **Projeto**: `Pset_Hestia_Project` com `HestiaVersion`, `SchemaVersion`, `SettingsJSON`.
-10. **Georreferência**: `IfcSite`/`TrueNorth`; `IfcMapConversion` quando houver CRS; origem local pequena.
+10. **Georreferência** (`ifcGeorref.ts`, como o Revit): `TrueNorth` do contexto = (sen θ, cos θ) com θ = `Localizacao.norteVerdadeiro` (o "Angle to True North"); `IfcProjectedCRS` (`EPSG:319xx`, SIRGAS 2000 / UTM, derivado de zona e hemisfério em `crsDaLocalizacao`) + `IfcMapConversion` (origem E/N, cota 0 como altura ortogonal, eixo X do projeto em (cos θ, sen θ)) só quando a Localização define o CRS. A conversão é a mesma `coordenadaReal` do modelo (testado contra o IfcOpenShell). Sem localização ou fora da cobertura do SIRGAS 2000 não se escreve CRS (nada é inventado; o aviso GRF003 permanece). Como o Revit, um único ângulo vale para os dois; a convergência meridiana não é aplicada.
 11. **Anotações/pranchas**: `IfcAnnotation` quando fizer sentido; prancha não tem padrão IFC — PDF ao lado e metadados.
 
 > **Exceção de camada (2026-10-29):** `packages/io` pode importar `@hestia/engine` **apenas no exportador IFC**, para

@@ -66,3 +66,13 @@ const texto = projectIfc(ambientes, DATA);
 const arquivo = join(SAIDA, 'casa-ambientes.ifc');
 writeFileSync(arquivo, texto);
 console.log(`${arquivo}: ${ambientes.levels.length} nível(is), ${Object.keys(ambientes.elements).length} elemento(s), ${(texto.length / 1024).toFixed(0)} kB`);
+
+// Casa com ambientes georreferenciada (São Paulo, SIRGAS 2000 / UTM 23S, norte a 30°): cobre IfcProjectedCRS + IfcMapConversion.
+const georref: Project = {
+  ...casaComAmbientes(),
+  localizacao: { origemE: 333000, origemN: 7394000, cotaZero: 760, norteVerdadeiro: (30 * Math.PI) / 180, utmZona: 23, hemisferio: 'S', latitude: -23.55, longitude: -46.63 },
+};
+const textoGeorref = projectIfc(georref, DATA);
+const arquivoGeorref = join(SAIDA, 'casa-georref.ifc');
+writeFileSync(arquivoGeorref, textoGeorref);
+console.log(`${arquivoGeorref}: ${georref.levels.length} nível(is), ${Object.keys(georref.elements).length} elemento(s), ${(textoGeorref.length / 1024).toFixed(0)} kB`);

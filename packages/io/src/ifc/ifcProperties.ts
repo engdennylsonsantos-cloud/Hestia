@@ -50,7 +50,11 @@ export function addPropertySet(
   object: number,
 ): void {
   if (props.length === 0) return;
-  const singles = props.map(([n, v]) => ref(singleValue(c.w, n, v)));
+  // `Reference` dos Psets padrão (`Pset_*Common`) é `IfcIdentifier`, não `IfcLabel` (PSE001).
+  const standard = name.startsWith('Pset_');
+  const singles = props.map(([n, v]) =>
+    ref(singleValue(c.w, n, standard && n === 'Reference' && typeof v === 'string' ? { ifc: 'IFCIDENTIFIER', value: v } : v)),
+  );
   const set = c.w.add('IFCPROPERTYSET', [gid(key), OMIT, stepString(name), OMIT, list(singles)]);
   c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`${key}:rel`), OMIT, OMIT, OMIT, list([ref(object)]), ref(set)]);
 }

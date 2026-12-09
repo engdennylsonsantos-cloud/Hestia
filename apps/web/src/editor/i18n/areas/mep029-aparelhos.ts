@@ -21,6 +21,9 @@ export const PT_MEP029_APARELHOS = {
   m45_girar: 'Girar 90°',
   m45_aplicar: 'Aplicar kit',
   m45_status_aplicado: '{n} aparelhos criados ({kit}). Ctrl+Z desfaz.',
+  m45_na_planta: 'Na planta',
+  m45_clicar_ambiente: 'Aplicar clicando no ambiente',
+  m45_clicar_dica: 'Mova o cursor sobre o ambiente: a prévia do kit aparece. R gira; o clique aplica; Esc cancela.',
 };
 
 export const EN_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, string> = {
@@ -45,6 +48,9 @@ export const EN_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, strin
   m45_girar: 'Rotate 90°',
   m45_aplicar: 'Apply kit',
   m45_status_aplicado: '{n} fixtures created ({kit}). Ctrl+Z undoes.',
+  m45_na_planta: 'On the plan',
+  m45_clicar_ambiente: 'Apply by clicking the room',
+  m45_clicar_dica: 'Move the cursor over the room: the kit preview appears. R rotates; click applies; Esc cancels.',
 };
 
 export const ES_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, string> = { ...EN_MEP029_APARELHOS };

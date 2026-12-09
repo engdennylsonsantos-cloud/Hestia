@@ -464,7 +464,7 @@ M00 (esquema 36 → 37): só o número da versão gravada mudou nos testes que o
 
 - Dimensionamento (M65/M67): sugestão editável, sempre com o aviso permanente de conferência por responsável técnico; só circuitos residenciais; tabelas "valor típico de mercado (conferir)" em `TabelasDimensionamento`.
 - Tipos de tubulação (M30): o padrão fica na tabela do motor; edição, faixas de DN e declividade padrão ficam em `Project.tiposTubulacaoEdicoes` (`comandoEditarTipo`, 1 Ctrl+Z). `regrasDoTubo`/`tipoDaFamiliaDeTubo`/`bitolaPermitida` ganharam parâmetro opcional de projeto; as ferramentas passam o projeto e o DN (`regrasDoTuboParaDn`). A declividade padrão do esgoto/pluvial/ventilação vem das notas `decl.*`; digitar valor no painel vale sobre ela.
-- Kits (M45): escolha do ambiente por lista na aba Kits da paleta (em vez de clique na planta) e giro por botão; "Ligar à rede" só aparece com o ligador da M13 registrado (`definirLigadorDeRede`). Portas coloridas na prévia (M44 item 3) ficam para a M12.
+- Kits (M45): a aba Kits da paleta aplica pela lista do ambiente e, além dela, pelo modo "clicar no ambiente" da ferramenta Componente (prévia ao vivo dos retângulos dos itens, R gira em quartos de volta, clique aplica tudo em uma transação). "Ligar à rede" só aparece com o ligador da M13 registrado (`definirLigadorDeRede`) e, no clique, passa pelo aplicador que a interface registra (`definirAplicadorDeKit`). Portas coloridas na prévia (M44 item 3) ficam para a M12.
 
 ## Testes atualizados por decisão (MEP 0.2.9, frente B)
 

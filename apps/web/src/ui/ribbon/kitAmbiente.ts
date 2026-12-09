@@ -9,6 +9,21 @@ import { aplicarKit, planejarKit, type AvisoKit, type OpcoesKit, type PlanoKit }
 
 export type AmbienteDoKit = Kit['ambiente'];
 
+/** Opções da ferramenta Componente no modo "clicar no ambiente" (os mesmos campos de `ToolOptions`). */
+export interface OpcoesFerramentaKit {
+  kitAmbienteId: string;
+  kitGiros: number;
+  kitLigarAoAplicar: boolean;
+}
+
+/**
+ * Opções para colocar o kit clicando no ambiente (ficha M45): a ferramenta Componente passa a aplicar o kit inteiro no ambiente
+ * sob o cursor, com a prévia girando por R. O giro é normalizado em quartos de volta.
+ */
+export function opcoesDaFerramentaKit(kit: Kit, opcoes: { giros?: number; ligar?: boolean } = {}): OpcoesFerramentaKit {
+  return { kitAmbienteId: kit.id, kitGiros: ((opcoes.giros ?? 0) % 4 + 4) % 4, kitLigarAoAplicar: Boolean(opcoes.ligar) };
+}
+
 /** Kits da paleta, na ordem dos dados. */
 export const kitsDaPaleta = (): readonly Kit[] => KITS;
 

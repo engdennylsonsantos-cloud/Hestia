@@ -298,6 +298,15 @@ export interface ToolOptions {
   openingSillOverride?: number | null;
   placementMark?: string;
   placementComments?: string;
+  /**
+   * Modo "clicar no ambiente" da ferramenta Componente (ficha M45): id do kit em colocação. Ausente = componente comum. O clique
+   * dentro de um ambiente aplica o kit inteiro; R gira a prévia. As opções voltam a vazio ao sair da ferramenta.
+   */
+  kitAmbienteId?: string;
+  /** Quartos de volta (0–3) da prévia do kit; R avança um. */
+  kitGiros?: number;
+  /** "Ligar à rede" escolhido na paleta do kit: o aplicador registrado pela interface liga os aparelhos criados (M13). */
+  kitLigarAoAplicar?: boolean;
   roomName?: string;
   roomNumber?: string;
   roomHeightOffset?: number;

@@ -1,4 +1,4 @@
-import { ProjectStore, createEmptyProject, disciplineOfElement, planTonesOf, planViewsOf, sheetOf, type Component, type Project } from '@hestia/model';
+import { ProjectStore, createEmptyProject, disciplineOfElement, familiaDaBiblioteca, makeWall, planTonesOf, planViewsOf, sheetOf, type Component, type Project } from '@hestia/model';
 import { listarProximosPassos } from '@hestia/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { disciplinaParaTracar } from '../../editor/disciplinaDoTraco.ts';
@@ -22,7 +22,9 @@ function projetoComGas(): ProjectStore {
   const s = new ProjectStore(createEmptyProject('t'));
   s.exec({ type: 'addProjectDiscipline', discipline: { id: 'gas', name: 'Gás', color: '#e0a800' } });
   s.exec({ type: 'setCategoryDiscipline', category: 'peca:gas', discipline: 'gas' });
-  s.exec({ type: 'addWall', wall: { id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, height: 3 } as never });
+  s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, height: 3 }) });
+  // Famílias em uso no projeto (é delas que o filtro de sistemas derivado lê os domínios): gás, água fria e eletroduto.
+  for (const id of ['fam_gas_registro', 'fam_tubo_agua_fria', 'fam_eletroduto_rigido']) s.exec({ type: 'upsertFamily', family: familiaDaBiblioteca(id)! });
   return s;
 }
 

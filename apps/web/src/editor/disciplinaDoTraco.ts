@@ -1,4 +1,5 @@
-import { DEFAULT_DISCIPLINE, disciplinaDaCategoria, planOf, tomDaCategoria, type Discipline, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, disciplinaDaCategoria, planOf, type Discipline, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { apresentacoesPorCategoria } from './viewVisibility.ts';
 import { planViewIdDe } from './viewIdentity.ts';
 
 /*
@@ -10,7 +11,7 @@ import { planViewIdDe } from './viewIdentity.ts';
  * (`viewVisibility.ts`): sempre que a rede ficar em meio-tom o programa avisa, e continua sem trocar nada.
  * 0.2.9 (disciplinas por configuração): a ferramenta só diz a CATEGORIA da rede que desenha (dado abaixo). Quem manda na disciplina e no tom
  * é a configuração do projeto: o remapeamento da categoria (`disciplinaDaCategoria`) e o perfil e as exceções de tom da disciplina de
- * trabalho (`tomDaCategoria`). Assim vale para qualquer disciplina criada no gerenciador, sem regra por disciplina.
+ * trabalho (`apresentacoesPorCategoria`, a regra única de tom). Assim vale para qualquer disciplina criada no gerenciador, sem regra por disciplina.
  */
 
 /** Categoria gráfica da rede que cada ferramenta de traçado desenha. */
@@ -28,5 +29,6 @@ export function disciplinaParaTracar(id: string, st: { minhaDisciplina: Discipli
   if (alvo === 'geral') return null;
   const plano = planOf(p, st.levelId, planViewIdDe(st));
   const trabalho = st.minhaDisciplina ?? plano.discipline ?? DEFAULT_DISCIPLINE;
-  return tomDaCategoria(p, { discipline: trabalho, tones: plano.tones }, categoria, alvo) === 'normal' ? null : alvo;
+  const tom = apresentacoesPorCategoria(p, trabalho, { discipline: trabalho, tones: plano.tones })[categoria]?.tone ?? 'normal';
+  return tom === 'normal' ? null : alvo;
 }

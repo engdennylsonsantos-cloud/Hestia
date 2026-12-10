@@ -285,7 +285,7 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
             <Row label={t('pra_fld_decimals')}><select className="select" value={dim.precision ?? 2} onChange={(e) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { precision: Number(e.target.value) as 0 | 1 | 2 | 3 } }))}><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></Row>
             <Row label={t('pra_fld_prefix')} htmlFor="p-dprefix"><TextField id="p-dprefix" value={dim.prefix ?? ''} onCommit={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { prefix: v } }))} /></Row>
             <Row label={t('pra_fld_suffix')} htmlFor="p-dsuffix"><TextField id="p-dsuffix" value={dim.suffix ?? ''} onCommit={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { suffix: v } }))} /></Row>
-            <Row label={t('pra_fld_text_height')} htmlFor="p-dheight"><NumField id="p-dheight" value={dim.textHeight ?? 2.5} decimals={1} unit="mm" min={0.5} onCommit={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { textHeight: v } }))} /></Row>
+            <Row label={t('pra_fld_text_height')} htmlFor="p-dheight">{/* units-ok: altura em mm de papel, como no campo da cota linear */}<NumField id="p-dheight" value={dim.textHeight ?? 2.5} decimals={1} unit="mm" min={0.5} onCommit={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { textHeight: v } }))} /></Row>
             <Row label={t('pra_fld_tick_mark')}><select className="select" value={dim.tickStyle ?? 'slash'} onChange={(e) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { tickStyle: e.target.value as Dimension['tickStyle'] } }))}><option value="slash">{t('pra_opt_tick_slash')}</option><option value="arrow">{t('pra_opt_tick_arrow')}</option><option value="dot">{t('pra_opt_tick_dot')}</option></select></Row>
           </details>
           <div className="prow"><span className="soft">{section ? t('pra_msg_section_dimension_hint') : t('pra_msg_dimension_follows_wall')}</span></div>
@@ -397,7 +397,7 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
         />
         <Group title="Seta norte">
           <Row label={apontaVerdadeiro ? t('ui_loc_norte_verdadeiro') : t('pra_fld_rotation')} htmlFor="p-sym-rot">
-            <NumField id="p-sym-rot" value={apontaVerdadeiro ? norteVerdadeiroEmGraus(p) : symbol.rotation} decimals={1} unit="°" onCommit={girar} />
+            <NumField id="p-sym-rot" value={apontaVerdadeiro ? norteVerdadeiroEmGraus(p) : symbol.rotation} decimals={1} unit="°" onCommit={girar} />{/* units-ok: rotação da seta norte em graus */}
           </Row>
         </Group>
       </>
@@ -434,13 +434,13 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
         <TextAreaField id="p-ttext" value={text.text} onCommit={(v) => notaTexto({ text: v })} />
       </Row>
       <Row label={t('pra_fld_height')} htmlFor="p-theight">
-        <NumField id="p-theight" value={text.height} decimals={1} unit="mm" min={0.5} onCommit={(v) => notaTexto({ height: v })} />
+        <NumField id="p-theight" value={text.height} decimals={1} unit="mm" min={0.5} onCommit={(v) => notaTexto({ height: v })} />{/* units-ok: altura do texto em mm de papel */}
       </Row>
       <Row label={t('pra_fld_box_width')} htmlFor="p-twidth">
-        <NumField id="p-twidth" value={text.width ?? null} decimals={1} unit="mm" min={0.5} placeholder={t('pra_ph_no_wrap')} onClear={() => notaTexto({ width: undefined })} onCommit={(v) => notaTexto({ width: v })} />
+        <NumField id="p-twidth" value={text.width ?? null} decimals={1} unit="mm" min={0.5} placeholder={t('pra_ph_no_wrap')} onClear={() => notaTexto({ width: undefined })} onCommit={(v) => notaTexto({ width: v })} />{/* units-ok: largura da caixa de texto em mm de papel */}
       </Row>
       <Row label={t('pra_fld_rotation')} htmlFor="p-trot">
-        <NumField id="p-trot" value={text.rotation} decimals={0} unit="°" onCommit={(v) => notaTexto({ rotation: v })} />
+        <NumField id="p-trot" value={text.rotation} decimals={0} unit="°" onCommit={(v) => notaTexto({ rotation: v })} />{/* units-ok: rotação do texto em graus */}
       </Row>
       <Row label={t('pra_fld_frame')} htmlFor="p-tframe">
         <Check id="p-tframe" checked={text.frame === true} onChange={(v) => notaTexto({ frame: v })} />
@@ -450,10 +450,10 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
       <Check id="p-titalic" checked={text.italic === true} onChange={(v) => notaTexto({ italic: v })}>{t('pra_fld_italic')}</Check>
       <Check id="p-tunderline" checked={text.underline === true} onChange={(v) => notaTexto({ underline: v })}>{t('pra_fld_underline')}</Check>
       <Row label={t('pra_fld_position_x')} htmlFor="p-tx">
-        <NumField id="p-tx" value={text.at.x} decimals={2} unit="m" onCommit={(v) => notaTexto({ at: { ...text.at, x: v } })} />
+        <NumField id="p-tx" value={text.at.x} quantity="length" onCommit={(v) => notaTexto({ at: { ...text.at, x: v } })} />
       </Row>
       <Row label={t('pra_fld_position_y')} htmlFor="p-ty">
-        <NumField id="p-ty" value={text.at.y} decimals={2} unit="m" onCommit={(v) => notaTexto({ at: { ...text.at, y: v } })} />
+        <NumField id="p-ty" value={text.at.y} quantity="length" onCommit={(v) => notaTexto({ at: { ...text.at, y: v } })} />
       </Row>
       <div className="prow"><span /><button type="button" className="btn small" title={t('pra_tip_center_in_view')} onClick={centralizar}>{t('pra_btn_center_at_point')}</button></div>
       </Group>

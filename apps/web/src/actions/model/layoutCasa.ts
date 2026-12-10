@@ -7,6 +7,10 @@
 
 import { ActionError } from '@hestia/action-api';
 import type { Vec2 } from '@hestia/geom';
+import { defaultUnits, formatQuantity } from '@hestia/model';
+
+/** Texto de comprimento nas unidades padrão (planta sem projeto: mensagem de erro da ação). */
+const fmtM = (v: number): string => formatQuantity(defaultUnits(), 'length', v);
 
 export interface ProgramaCasa {
   readonly origem: Vec2;
@@ -228,14 +232,14 @@ function planejarTerreoSocial(prog: ProgramaCasa): PlantaCasa {
   const W = prog.largura ?? r4(Math.max(6.2, slotsTras.reduce((s, i) => s + i.prefW, 0)));
   const minW = Math.max(4.5, slotsTras.reduce((s, i) => s + i.minW, 0));
   if (W + 1e-4 < minW) {
-    throw new ActionError('invalid_params', `largura (${W.toFixed(2)} m) menor que o mínimo (${minW.toFixed(2)} m) para o programa`, { largura: W, minima: r4(minW) });
+    throw new ActionError('invalid_params', `largura (${fmtM(W)}) menor que o mínimo (${fmtM(minW)}) para o programa`, { largura: W, minima: r4(minW) });
   }
   const hasTras = slotsTras.length > 0;
   const faixas = hasTras ? [{ pref: 3.9, min: 3.3 }, { pref: 2.55, min: 2.25 }] : [{ pref: 4.5, min: 3.5 }];
   const minD = faixas.reduce((s, f) => s + f.min, 0);
   const D = prog.profundidade ?? r4(faixas.reduce((s, f) => s + f.pref, 0));
   if (D + 1e-4 < minD) {
-    throw new ActionError('invalid_params', `profundidade (${D.toFixed(2)} m) menor que o mínimo (${minD.toFixed(2)} m) para o programa`, { profundidade: D, minima: r4(minD) });
+    throw new ActionError('invalid_params', `profundidade (${fmtM(D)}) menor que o mínimo (${fmtM(minD)}) para o programa`, { profundidade: D, minima: r4(minD) });
   }
 
   const ds = distribuir(faixas, D);
@@ -331,13 +335,13 @@ export function planejarCasa(prog: ProgramaCasa): PlantaCasa {
   const W = prog.largura ?? r4(prefW);
   const D = prog.profundidade ?? r4(prefD);
   if (W + 1e-4 < minW) {
-    throw new ActionError('invalid_params', `largura (${W.toFixed(2)} m) menor que o mínimo (${minW.toFixed(2)} m) para o programa`, {
+    throw new ActionError('invalid_params', `largura (${fmtM(W)}) menor que o mínimo (${fmtM(minW)}) para o programa`, {
       largura: W,
       minima: r4(minW),
     });
   }
   if (D + 1e-4 < minD) {
-    throw new ActionError('invalid_params', `profundidade (${D.toFixed(2)} m) menor que o mínimo (${minD.toFixed(2)} m) para o programa`, {
+    throw new ActionError('invalid_params', `profundidade (${fmtM(D)}) menor que o mínimo (${fmtM(minD)}) para o programa`, {
       profundidade: D,
       minima: r4(minD),
     });

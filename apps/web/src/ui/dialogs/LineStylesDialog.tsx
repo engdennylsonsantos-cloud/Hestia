@@ -162,7 +162,7 @@ export function LineStylesDialog(): ReactElement | null {
                   onChange={(v) => setOpt('textMm', v === INHERIT ? undefined : dim.textHeight)}
                   opcoes={[{ valor: INHERIT, rotulo: t('ls_text_inherit', { value: fmtNum(dim.textHeight, 1, lang) }) }, { valor: 'custom', rotulo: t('ls_color_custom') }]}
                 />
-                {draft.textMm === undefined ? null : <NumField id="ls-th" value={draft.textMm} decimals={1} unit="mm" min={0.5} max={12} onCommit={(v) => set({ textMm: v })} />}
+                {draft.textMm === undefined ? null : <NumField id="ls-th" value={draft.textMm} decimals={1} unit="mm" min={0.5} max={12} onCommit={(v) => set({ textMm: v })} />} {/* units-ok: altura do texto em mm de papel */}
               </FamilyRow>
               <FamilyRow label={t('dlt_fld_font')} htmlFor="ls-font">
                 <Lista
@@ -198,7 +198,7 @@ export function LineStylesDialog(): ReactElement | null {
                 <TextField id="ls-suffix" value={draft.suffix ?? ''} onCommit={(v) => setOpt('suffix', v === '' ? undefined : v.slice(0, LINE_STYLE_TEXT_MAX))} />
               </FamilyRow>
               <FamilyRow label={t('ls_offset')} htmlFor="ls-offset">
-                <NumField id="ls-offset" value={draft.textOffsetMm ?? LINE_LABEL_OFFSET_MM} decimals={1} unit="mm" min={0} max={20} onCommit={(v) => set({ textOffsetMm: v })} />
+                <NumField id="ls-offset" value={draft.textOffsetMm ?? LINE_LABEL_OFFSET_MM} decimals={1} unit="mm" min={0} max={20} onCommit={(v) => set({ textOffsetMm: v })} /> {/* units-ok: afastamento do texto em mm de papel */}
               </FamilyRow>
             </FamilySection>
             {erro && <Aviso nivel="erro">{erro}</Aviso>}

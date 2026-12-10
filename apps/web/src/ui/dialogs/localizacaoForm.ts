@@ -157,7 +157,7 @@ export const fusoAutomatico = (longitude: number): number => (Number.isFinite(lo
 /** Rótulo curto do fuso: `UTC−3`, `UTC+0`, `UTC+5,5`. */
 export function rotuloUtc(horas: number): string {
   if (!Number.isFinite(horas)) return '—';
-  const absoluto = String(Math.abs(horas)).replace('.', ',');
+  const absoluto = String(Math.abs(horas)).replace('.', ','); // units-ok: rótulo de fuso horário (UTC±h), não é medida do projeto
   return `UTC${horas < 0 ? '−' : '+'}${absoluto}`;
 }
 
@@ -166,7 +166,7 @@ const numeroOuNulo = (v: number | undefined): number | null => (typeof v === 'nu
 
 /** Formata uma coordenada em graus decimais com até `casas` casas, sem zeros à direita (`-3.7172`). */
 export function formatarGraus(valor: number, casas = 7): string {
-  const texto = valor.toFixed(casas).replace(/\.?0+$/, '');
+  const texto = valor.toFixed(casas).replace(/\.?0+$/, ''); // units-ok: coordenada geográfica em graus decimais (texto de entrada)
   return texto === '-0' ? '0' : texto;
 }
 

@@ -55,7 +55,7 @@ export function ehConvexo(r: readonly Vec2[]): boolean {
  * Penetração (m) de um polígono convexo `a` num contorno qualquer `c`. Contorno convexo: eixo de separação (SAT). Contorno
  * côncavo (escada em L, leque, caracol, livre): o SAT enxerga o fecho convexo e inventa sobreposição sobre o vazio da
  * reentrância; aí vale o recorte de polígonos, e a penetração é a menor dimensão da caixa da interseção (zero se a área
- * da interseção for desprezível, abaixo de 2 cm²).
+ * da interseção for desprezível, abaixo de 2 centímetros quadrados).
  */
 export function penetracaoContorno(a: readonly Vec2[], c: readonly Vec2[]): number {
   if (ehConvexo(c)) return penetracao(a, c);

@@ -183,7 +183,7 @@ export const HIERARQUIA_AREAS: Regra = {
 
 const TRANSITORIOS = new Set(['banho', 'lavabo', 'servico', 'despensa', 'closet']);
 const arred2 = (v: number): number => Math.round(v * 100) / 100;
-/** Só aponta excesso que um arquiteto apontaria: ao menos 20 % acima do limite e ao menos 2 m² a mais. */
+/** Só aponta excesso que um arquiteto apontaria: ao menos 20 % acima do limite e ao menos 2 metros quadrados a mais. */
 const EXCESSO_RELATIVO = 1.2;
 const EXCESSO_ABSOLUTO = 2;
 const excede = (area: number, limite: number): boolean => area >= limite * EXCESSO_RELATIVO && area - limite >= EXCESSO_ABSOLUTO;

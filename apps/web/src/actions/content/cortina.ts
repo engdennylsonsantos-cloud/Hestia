@@ -8,9 +8,11 @@
 import { ActionError, type ActionDef, type ActionResult, type JsonValue } from '@hestia/action-api';
 import {
   curtainPanelTypesOf,
+  formatQuantity,
   isCurtainType,
   isWall,
   resolucaoDe,
+  unitsOf,
   type Project,
   type Wall,
 } from '@hestia/model';
@@ -64,7 +66,7 @@ export const cortinaActions: readonly ActionDef[] = [
       const { res } = resolucaoDe(p, parede.id, 'pt');
       const limite = axis === 'u' ? res.L : res.H;
       if (!(pos > TOL && pos < limite - TOL)) {
-        throw new ActionError('invalid_params', `"pos" deve ficar dentro do vão (0 a ${limite.toFixed(3)} m)`, {
+        throw new ActionError('invalid_params', `"pos" deve ficar dentro do vão (0 a ${formatQuantity(unitsOf(p), 'length', limite, { decimals: 3 })})`, {
           wallId: parede.id,
           axis,
           pos,

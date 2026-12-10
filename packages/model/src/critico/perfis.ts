@@ -1,13 +1,13 @@
 import type { UsoAmbiente } from './tipos.ts';
 
-/** Mínimos de um uso: área (m²) e menor dimensão útil (m). */
+/** Mínimos de um uso: área (em metros quadrados) e menor dimensão útil (em metros). */
 export interface MinimoUso {
   area: number;
   menorDimensao: number;
 }
 
 /**
- * Perfil de parâmetros do crítico. Todas as grandezas em unidades SI (m, m², fração, grau não usado).
+ * Perfil de parâmetros do crítico. Todas as grandezas em unidades SI (metros, metros quadrados, fração, grau não usado).
  * Os valores são pontos de partida editáveis: cada perfil descreve um padrão de projeto, não uma exigência externa.
  */
 export interface PerfilCritico {
@@ -29,7 +29,7 @@ export interface PerfilCritico {
     /** Pé-direito mínimo (m) de ambiente de permanência e de ambiente transitório/úmido. */
     peDireitoPermanencia: number;
     peDireitoTransitorio: number;
-    /** Área acima de N vezes o mínimo do uso é desproporcional: banho/lavabo/serviço/despensa/closet (`transitorio`) e demais (`permanencia`); circulação: fração da área do pavimento e piso absoluto (m²). */
+    /** Área acima de N vezes o mínimo do uso é desproporcional: banho/lavabo/serviço/despensa/closet (`transitorio`) e demais (`permanencia`); circulação: fração da área do pavimento e piso absoluto (em metros quadrados). */
     excesso: { transitorio: number; permanencia: number; circulacaoFracao: number; circulacaoMinima: number };
   };
   luzAr: {
@@ -120,7 +120,7 @@ export interface PerfilCritico {
     /** Sobreposição (m) entre arcos a partir da qual as folhas colidem; abaixo disso (ou a esta distância) só se tocam. */
     arcoColisao: number;
     arcoToque: number;
-    /** Banho com área menor que esta (m²) não comporta porta abrindo sobre o vaso. */
+    /** Banho com área menor que esta (em metros quadrados) não comporta porta abrindo sobre o vaso. */
     banhoPequenoArea: number;
     /** Faixa (m) de desalinhamento entre portas frente a frente que vale observação. */
     alinhamentoMin: number;

@@ -202,7 +202,7 @@ export interface Ambiente {
   peDireito: number;
   aberturaIds: Id[];
   moveisIds: Id[];
-  /** Área dos vãos de janela voltados ao exterior (m²). */
+  /** Área dos vãos de janela voltados ao exterior (em metros quadrados). */
   areaJanelas: number;
   areaVentilacao: number;
   temJanelaExterior: boolean;

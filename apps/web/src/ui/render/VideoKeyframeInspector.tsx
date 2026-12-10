@@ -69,7 +69,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
               min={RENDER_VIDEO_LIMITS.minDurationS}
               max={RENDER_VIDEO_LIMITS.maxDurationS}
               suffix="s"
-              value={Number((directKeyframes[selectedIdx + 1]!.timeS - selectedKf.timeS).toFixed(2))}
+              value={directKeyframes[selectedIdx + 1]!.timeS - selectedKf.timeS}
               onCommit={(dur) => {
                 if (Number.isFinite(dur) && dur >= 0.25) {
                   onCommitKeyframes(atualizarDuracaoTrecho(directKeyframes, selectedIdx, dur));
@@ -116,7 +116,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
               min={0}
               max={24}
               suffix="h"
-              value={Number((selectedKf.hour ?? horaAtual).toFixed(2))}
+              value={selectedKf.hour ?? horaAtual}
               onCommit={(v) => {
                 const h = Math.max(0, Math.min(24, v || 0));
                 onCommitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, hour: h } : k)));
@@ -133,7 +133,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
               max={1000}
               decimals={1}
               suffix="m"
-              value={Number((selectedKf.focusDistanceM ?? focoAtual).toFixed(1))}
+              value={selectedKf.focusDistanceM ?? focoAtual}
               onCommit={(v) => {
                 const dist = Math.max(0.1, Math.min(1000, v || 1));
                 onCommitKeyframes(

@@ -96,7 +96,7 @@ export interface OpeningPartsRow {
   totalCasingVolume: number;
   totalGlassArea: number;
   totalLeafVolume: number;
-  /** Pedras separadas (peitoril em janelas e soleira em portas): comprimento linear (m) e área em planta (m²). */
+  /** Pedras separadas (peitoril em janelas e soleira em portas): comprimento linear (em metros) e área em planta (em metros quadrados). */
   sillBoardLength: number;
   sillBoardArea: number;
   totalSillBoardLength: number;
@@ -118,7 +118,7 @@ export interface OpeningStoneRow {
   volume: number;
 }
 
-/** Comprimento (m) e área horizontal em planta (m²) de uma peça de pedra (`sillBoard` ou `threshold`). */
+/** Comprimento (em metros) e área horizontal em planta (em metros quadrados) de uma peça de pedra (`sillBoard` ou `threshold`). */
 export function stonePartLengthArea(part: OpeningPart): { length: number; area: number } {
   const dt = Math.max(0, part.box.t1 - part.box.t0);
   const ds = Math.max(0, part.box.s1 - part.box.s0);

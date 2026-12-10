@@ -22,7 +22,7 @@ export function ChatCriticoCard({
   const [aberto, setAberto] = useState(relatorio.grave > 0 || relatorio.importante > 0);
   const total = relatorio.achados.length;
   const multiPav = relatorio.porPavimento.length > 1;
-  const notaTxt = Number.isInteger(relatorio.notaGeral) ? String(relatorio.notaGeral) : relatorio.notaGeral.toFixed(1);
+  const notaTxt = Number.isInteger(relatorio.notaGeral) ? String(relatorio.notaGeral) : relatorio.notaGeral.toFixed(1); // units-ok: nota do crítico (0–10), número puro
 
   return (
     <section aria-label={s.criticAria} className="chat-critico" data-testid="chat-critico">

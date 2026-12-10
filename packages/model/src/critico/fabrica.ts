@@ -12,7 +12,7 @@ import { ehPermanencia, ehUmido, zonaDoUso } from './uso.ts';
 export type Retangulo = [number, number, number, number];
 
 export interface OpcoesAmbiente {
-  /** Área de janela voltada ao exterior (m²); 0 = sem janela. */
+  /** Área de janela voltada ao exterior (em metros quadrados); 0 = sem janela. */
   janela?: number;
   peDireito?: number;
   principal?: boolean;

@@ -79,6 +79,7 @@ export function TextFamiliesDialog(): ReactElement {
         />
       </FamilyRow>
       <FamilyRow label="Tamanho do texto" htmlFor="tf-h">
+        {/* units-ok: tamanho do texto em mm de papel */}
         <NumField id="tf-h" value={draft.textMm} decimals={1} unit="mm" min={0.5} onCommit={(v) => patch({ textMm: v })} />
       </FamilyRow>
       <FamilyRow label="Seta da chamada" htmlFor="tf-arr">
@@ -183,22 +184,22 @@ export function SpotFamiliesDialog(): ReactElement {
           ]}
         />
       </FamilyRow>
-      <FamilyRow label="Tamanho do símbolo" htmlFor="sf-sz"><NumField id="sf-sz" value={draft.symbolMm} decimals={1} unit="mm" min={1.5} onCommit={(v) => patch({ symbolMm: v })} /></FamilyRow>
-      <FamilyRow label="Altura do texto" htmlFor="sf-th"><NumField id="sf-th" value={draft.textMm} decimals={1} unit="mm" min={1} onCommit={(v) => patch({ textMm: v })} /></FamilyRow>
+      <FamilyRow label="Tamanho do símbolo" htmlFor="sf-sz">{/* units-ok: tamanho do símbolo em mm de papel */}<NumField id="sf-sz" value={draft.symbolMm} decimals={1} unit="mm" min={1.5} onCommit={(v) => patch({ symbolMm: v })} /></FamilyRow>
+      <FamilyRow label="Altura do texto" htmlFor="sf-th">{/* units-ok: altura do texto em mm de papel */}<NumField id="sf-th" value={draft.textMm} decimals={1} unit="mm" min={1} onCommit={(v) => patch({ textMm: v })} /></FamilyRow>
       <FamilyRow label="Prefixo" htmlFor="sf-pre"><TextField id="sf-pre" value={draft.prefix} onCommit={(v) => patch({ prefix: v })} /></FamilyRow>
       <FamilyCheck id="sf-ldr" checked={draft.showLeader} onChange={(v) => patch({ showLeader: v })}>Exibir linha de chamada por padrão</FamilyCheck>
       <FamilyRow label="PBP (X / Y / Z)" htmlFor="sf-pbpx">
         <div className="dlg-row-nowrap">
-          <NumField id="sf-pbpx" value={basePt.x} decimals={2} unit="m" onCommit={(x) => setBasePt((s) => ({ ...s, x }))} />
-          <NumField id="sf-pbpy" value={basePt.y} decimals={2} unit="m" onCommit={(y) => setBasePt((s) => ({ ...s, y }))} />
-          <NumField id="sf-pbpz" value={basePt.z} decimals={2} unit="m" onCommit={(z) => setBasePt((s) => ({ ...s, z }))} />
+          <NumField id="sf-pbpx" value={basePt.x} quantity="length" onCommit={(x) => setBasePt((s) => ({ ...s, x }))} />
+          <NumField id="sf-pbpy" value={basePt.y} quantity="length" onCommit={(y) => setBasePt((s) => ({ ...s, y }))} />
+          <NumField id="sf-pbpz" value={basePt.z} quantity="length" onCommit={(z) => setBasePt((s) => ({ ...s, z }))} />
         </div>
       </FamilyRow>
       <FamilyRow label="Survey (X / Y / Z)" htmlFor="sf-surx">
         <div className="dlg-row-nowrap">
-          <NumField id="sf-surx" value={surveyPt.x} decimals={2} unit="m" onCommit={(x) => setSurveyPt((s) => ({ ...s, x }))} />
-          <NumField id="sf-sury" value={surveyPt.y} decimals={2} unit="m" onCommit={(y) => setSurveyPt((s) => ({ ...s, y }))} />
-          <NumField id="sf-surz" value={surveyPt.z} decimals={2} unit="m" onCommit={(z) => setSurveyPt((s) => ({ ...s, z }))} />
+          <NumField id="sf-surx" value={surveyPt.x} quantity="length" onCommit={(x) => setSurveyPt((s) => ({ ...s, x }))} />
+          <NumField id="sf-sury" value={surveyPt.y} quantity="length" onCommit={(y) => setSurveyPt((s) => ({ ...s, y }))} />
+          <NumField id="sf-surz" value={surveyPt.z} quantity="length" onCommit={(z) => setSurveyPt((s) => ({ ...s, z }))} />
         </div>
       </FamilyRow>
     </FamilyTypeDialog>
@@ -244,7 +245,7 @@ export function RevisionCloudFamiliesDialog(): ReactElement {
       name={{ id: 'rc-name', value: draft.name, onCommit: (v) => patch({ name: v }) }}
       {...{ footer: { onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); } } }}
     >
-      <FamilyRow label="Comprimento do arco" htmlFor="rc-arc"><NumField id="rc-arc" value={draft.arcLengthMm} decimals={1} unit="mm" min={2} onCommit={(v) => patch({ arcLengthMm: v })} /></FamilyRow>
+      <FamilyRow label="Comprimento do arco" htmlFor="rc-arc">{/* units-ok: comprimento do arco em mm de papel */}<NumField id="rc-arc" value={draft.arcLengthMm} decimals={1} unit="mm" min={2} onCommit={(v) => patch({ arcLengthMm: v })} /></FamilyRow>
       <FamilyRow label="Espessura da linha" htmlFor="rc-lw"><NumField id="rc-lw" value={draft.lineWidthPx} decimals={1} unit="px" min={0.5} onCommit={(v) => patch({ lineWidthPx: v })} /></FamilyRow>
       <FamilyRow label="Cor da nuvem" htmlFor="rc-col"><input id="rc-col" className="input" type="color" value={draft.color} onChange={(e) => patch({ color: e.target.value })} /></FamilyRow>
     </FamilyTypeDialog>
@@ -321,7 +322,7 @@ export function NorthArrowFamiliesDialog(): ReactElement {
       <FamilyRow label={t('ui_loc_na_mostrar_angulo')} htmlFor="na-ang">
         <Alternar id="na-ang" checked={draft.mostrarAngulo === true} onChange={(v) => patch({ mostrarAngulo: v })} ariaLabel={t('ui_loc_na_mostrar_angulo')} />
       </FamilyRow>
-      <FamilyRow label="Diâmetro no papel" htmlFor="na-d"><NumField id="na-d" value={draft.diameterMm} decimals={1} unit="mm" min={4} onCommit={(v) => patch({ diameterMm: v })} /></FamilyRow>
+      <FamilyRow label="Diâmetro no papel" htmlFor="na-d">{/* units-ok: diâmetro em mm de papel */}<NumField id="na-d" value={draft.diameterMm} decimals={1} unit="mm" min={4} onCommit={(v) => patch({ diameterMm: v })} /></FamilyRow>
       <FamilyRow label="Cor do símbolo" htmlFor="na-col"><input id="na-col" className="input" type="color" value={draft.color} onChange={(e) => patch({ color: e.target.value })} /></FamilyRow>
       <FamilyCheck id="na-card" checked={draft.showCardinals} onChange={(v) => patch({ showCardinals: v })}>Exibir pontos cardeais (S / L / O)</FamilyCheck>
       <Secao titulo={t('ui_loc_na_localizacao')}>

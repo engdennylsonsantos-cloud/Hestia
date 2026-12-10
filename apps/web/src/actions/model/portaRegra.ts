@@ -8,12 +8,15 @@ import { ActionError, type ActionDef, type ActionResult, type JsonValue, type Pa
 import { resolveRooms } from '@hestia/engine';
 import { pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import {
+  formatQuantity,
   isOpening,
   isWall,
   openingType,
   openingTypeById,
   openingsOfWall,
   paredeAceitaEsquadria,
+  unitSymbol,
+  unitsOf,
   wallLength,
   wallType,
   wallThicknessOf,
@@ -239,6 +242,7 @@ export function resolverPosicaoPorta(
   if (!(afastamento >= 0)) throw new ActionError('invalid_params', '"afastamento" não pode ser negativo');
 
   const { obs, L, u, n, esp } = obstrucoesDaParede(p, host);
+  const unidades = unitsOf(p);
   let candidatos = trechosLivres(obs, L).filter((t) => t.sMax - t.sMin + EPS >= tipo.width);
   const polyAmb = opts.ambienteId ? poligonoAmbiente(p, host.levelId, opts.ambienteId) : null;
   if (polyAmb) {
@@ -255,7 +259,7 @@ export function resolverPosicaoPorta(
     }
   }
   if (candidatos.length === 0) {
-    throw new ActionError('invalid_params', `nenhum trecho livre da parede "${host.id}" comporta a porta de ${tipo.width.toFixed(2)} m`, {
+    throw new ActionError('invalid_params', `nenhum trecho livre da parede "${host.id}" comporta a porta de ${formatQuantity(unidades, 'length', tipo.width)}`, {
       hostId: host.id,
       width: tipo.width,
       wallLength: L,
@@ -277,7 +281,7 @@ export function resolverPosicaoPorta(
     offset = (refC.x - host.a.x) * u.x + (refC.y - host.a.y) * u.y;
     const achado = candidatos.find((t) => offset - tipo.width / 2 >= t.sMin - EPS && offset + tipo.width / 2 <= t.sMax + EPS);
     if (!achado) {
-      throw new ActionError('invalid_params', `o alinhamento com "${opts.referenciaId}" (offset ${offset.toFixed(2)} m) sai do trecho livre da parede "${host.id}"`, {
+      throw new ActionError('invalid_params', `o alinhamento com "${opts.referenciaId}" (offset ${formatQuantity(unidades, 'length', offset)}) sai do trecho livre da parede "${host.id}"`, {
         hostId: host.id,
         offset,
       });
@@ -299,7 +303,7 @@ export function resolverPosicaoPorta(
   if (ini < span.sMin - EPS || fim > span.sMax + EPS || ini < -EPS || fim > L + EPS) {
     throw new ActionError(
       'invalid_params',
-      `a porta (${tipo.width.toFixed(2)} m) com afastamento ${afastamento.toFixed(2)} m não cabe no trecho [${span.sMin.toFixed(2)}, ${span.sMax.toFixed(2)}] m de "${host.id}"`,
+      `a porta (${formatQuantity(unidades, 'length', tipo.width)}) com afastamento ${formatQuantity(unidades, 'length', afastamento)} não cabe no trecho [${formatQuantity(unidades, 'length', span.sMin, { withUnit: false })}, ${formatQuantity(unidades, 'length', span.sMax, { withUnit: false })}] ${unitSymbol(unidades, 'length')} de "${host.id}"`,
       { hostId: host.id, offset, sMin: span.sMin, sMax: span.sMax },
     );
   }

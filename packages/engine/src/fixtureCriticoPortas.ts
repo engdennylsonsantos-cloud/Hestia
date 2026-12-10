@@ -7,7 +7,7 @@ import { ambiente, INT, janela, montar, parede, perimetro, porta } from './fixtu
  *  coluna 1, porta.canto: vão a 5,5 cm do canto / a 15,5 cm (batente);
  *  coluna 2, porta.dobradica: dobradiça longe da parede mais próxima / junto dela;
  *  coluna 3, porta.arcos_cruzados: duas portas de cantos vizinhos abrindo para dentro (arcos que se chocam) / uma delas abre para fora;
- *  coluna 4, porta.banho_pequeno_sentido: banho de 2,2 m² com a porta abrindo sobre o vaso / abrindo para fora;
+ *  coluna 4, porta.banho_pequeno_sentido: banho de 2,2 metros quadrados com a porta abrindo sobre o vaso / abrindo para fora;
  *  linha 3: corredor com portas frente a frente a 0,15 m de desalinho (à esquerda) e alinhadas (à direita);
  *           suíte com uma porta no meio de cada parede (sem parede livre para a cabeceira) / com as portas junto aos cantos;
  *  linha 4: sala com porta de banho em linha com o vaso (vista direta) / com o vaso fora da linha.

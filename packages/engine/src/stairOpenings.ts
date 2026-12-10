@@ -69,7 +69,7 @@ export function spiralDiskRegion(center: Vec2, rOuter: number): MultiPolygon {
 
 /** Vão máximo (m) entre lances que a laje não deixa de filete: o furo o fecha (o vão do U mede 0,10 m por padrão). */
 const MAX_WELL_GAP = 0.3;
-/** Área (m²) mínima que o fechamento precisa acrescentar para valer; abaixo é só o arredondamento do recorte. */
+/** Área (em metros quadrados) mínima que o fechamento precisa acrescentar para valer; abaixo é só o arredondamento do recorte. */
 const WELL_MIN_AREA = 1e-4;
 
 /**

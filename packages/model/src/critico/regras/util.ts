@@ -2,8 +2,10 @@ import type { Id } from '../../types.ts';
 import type { Ambiente, ContextoRegra, PavimentoAnalisavel, ProblemaCritico, Regra, Severidade, SugestaoEstruturada } from '../tipos.ts';
 
 /** Número em pt com `d` casas e vírgula decimal. */
+// units-ok: texto do crítico em pt, sem acesso às unidades do projeto (não é formatação de campo)
 export const num = (v: number, d = 2): string => v.toFixed(d).replace('.', ',');
-export const m2 = (v: number): string => `${num(v, 2)} m²`;
+// units-ok: texto do crítico em pt, sem acesso às unidades do projeto (não é formatação de campo)
+export const m2 = (v: number, d = 2): string => `${num(v, d)} m²`;
 export const m1 = (v: number, d = 2): string => `${num(v, d)} m`;
 export const pct = (v: number): string => `${num(v * 100, 1)} %`;
 

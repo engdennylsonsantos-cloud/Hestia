@@ -9,11 +9,13 @@ import { resolveRooms } from '@hestia/engine';
 import { type Vec2 } from '@hestia/geom';
 import {
   floorTypeThickness,
+  formatQuantity,
   isSlab,
   makeCeiling,
   makeFloor,
   makeRoom,
   makeWall,
+  unitsOf,
   wallConflict,
   wallsOnLevel,
   type Command,
@@ -153,7 +155,7 @@ function criarAmbienteCompleto(ctx: Parameters<ActionDef['run']>[0], params: Rea
     const wall = makeWall({ id: ctx.newId('w'), typeId: paredeTipoId, levelId: nivel.id, a, b, height: altura });
     const conflito = wallConflict(sim, wall);
     if (conflito) {
-      throw new ActionError('invalid_params', `parede do ambiente conflita com parede "${conflito.wall.id}" (sobreposição ${conflito.overlap.length.toFixed(2)} m)`, {
+      throw new ActionError('invalid_params', `parede do ambiente conflita com parede "${conflito.wall.id}" (sobreposição ${formatQuantity(unitsOf(p), 'length', conflito.overlap.length)})`, {
         conflictWallId: conflito.wall.id,
       });
     }

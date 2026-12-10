@@ -234,12 +234,13 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
       {single && (
         <Group title={t('pra_pgrp_room_label_all_views')}>
           <Row label={t('pra_fld_position_x')} htmlFor="p-lx">
-            <NumField id="p-lx" value={(single.labelPosition ?? single.referencePoint ?? single.point).x} unit="m" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: v, y: (single.labelPosition ?? single.referencePoint ?? single.point).y } }, t('pra_undo_move_label'))} />
+            <NumField id="p-lx" value={(single.labelPosition ?? single.referencePoint ?? single.point).x} quantity="length" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: v, y: (single.labelPosition ?? single.referencePoint ?? single.point).y } }, t('pra_undo_move_label'))} />
           </Row>
           <Row label={t('pra_fld_position_y')} htmlFor="p-ly">
-            <NumField id="p-ly" value={(single.labelPosition ?? single.referencePoint ?? single.point).y} unit="m" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: (single.labelPosition ?? single.referencePoint ?? single.point).x, y: v } }, t('pra_undo_move_label'))} />
+            <NumField id="p-ly" value={(single.labelPosition ?? single.referencePoint ?? single.point).y} quantity="length" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: (single.labelPosition ?? single.referencePoint ?? single.point).x, y: v } }, t('pra_undo_move_label'))} />
           </Row>
           <Row label={t('pra_fld_rotation')} htmlFor="p-lrot">
+            {/* units-ok: rotação do rótulo do ambiente em graus */}
             <NumField id="p-lrot" value={single.labelRotation ?? 0} unit="°" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: single.labelPosition ?? null, rotation: v }, t('pra_undo_rotate_label'))} />
           </Row>
           <Row label={t('pra_fld_leader')} htmlFor="p-llead">

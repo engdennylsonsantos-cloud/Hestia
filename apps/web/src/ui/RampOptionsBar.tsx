@@ -60,7 +60,7 @@ export function RampOptionsBar(): ReactElement {
           id="opt-rampwidth"
           value={o.width ?? null}
           placeholder={type ? fmtNum(type.defaultWidth, 2, lang) : undefined}
-          unit="m"
+          quantity="length"
           min={0.1}
           onCommit={(v) => set({ width: v })}
           onClear={() => set({ width: undefined })}
@@ -82,7 +82,7 @@ export function RampOptionsBar(): ReactElement {
             id="opt-ramplanding"
             value={o.landingDepth ?? null}
             placeholder={type ? fmtNum(Math.max(o.width ?? type.defaultWidth, type.landingMinLength), 2, lang) : undefined}
-            unit="m"
+            quantity="length"
             min={0.1}
             onCommit={(v) => set({ landingDepth: v })}
             onClear={() => set({ landingDepth: undefined })}
@@ -99,7 +99,7 @@ export function RampOptionsBar(): ReactElement {
       {o.mode === 'slope' && (
         <label>
           {t('ramp_prop_slope_target')}
-          <NumField id="opt-rampslope" value={slope} scale={100} unit="%" decimals={2} min={0.1} onCommit={(v) => set({ slope: v })} />
+          <NumField id="opt-rampslope" value={slope} quantity="slope" min={0.001} onCommit={(v) => set({ slope: v })} />
           <span className="hint" style={{ marginLeft: 6 }}>{formatRampRatio(slope)}</span>
         </label>
       )}

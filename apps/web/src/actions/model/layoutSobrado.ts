@@ -7,6 +7,7 @@
 
 import { ActionError } from '@hestia/action-api';
 import type { Vec2 } from '@hestia/geom';
+import { defaultUnits, formatQuantity } from '@hestia/model';
 import {
   acharParedeEntre,
   distribuir,
@@ -23,6 +24,9 @@ import {
   type PlanoEscadaSobrado,
 } from './layoutSobradoAux.ts';
 import type { PlantaPavimento } from './plantaMaterializar.ts';
+
+/** Texto de comprimento nas unidades padrão (planta sem projeto: mensagem de erro da ação). */
+const fmtM = (v: number): string => formatQuantity(defaultUnits(), 'length', v);
 
 export type { PlanoEscadaSobrado } from './layoutSobradoAux.ts';
 export type FormatoEscadaSobrado = 'auto' | 'reta' | 'L' | 'U';
@@ -139,7 +143,7 @@ export function planejarSobrado(prog: ProgramaSobrado): PlantaSobrado {
   const prefD = faixasD.reduce((s, f) => s + f.pref, 0);
   const D = prog.profundidade ?? r4(prefD);
   if (D + 1e-4 < minD) {
-    throw new ActionError('invalid_params', `profundidade (${D.toFixed(2)} m) menor que o mínimo (${minD.toFixed(2)} m)`, {
+    throw new ActionError('invalid_params', `profundidade (${fmtM(D)}) menor que o mínimo (${fmtM(minD)})`, {
       profundidade: D,
       minima: r4(minD),
     });
@@ -205,7 +209,7 @@ export function planejarSobrado(prog: ProgramaSobrado): PlantaSobrado {
 
   const W = prog.largura ?? r4(prefW);
   if (W + 1e-4 < minW) {
-    throw new ActionError('invalid_params', `largura (${W.toFixed(2)} m) menor que o mínimo (${minW.toFixed(2)} m)`, {
+    throw new ActionError('invalid_params', `largura (${fmtM(W)}) menor que o mínimo (${fmtM(minW)})`, {
       largura: W,
       minima: r4(minW),
     });

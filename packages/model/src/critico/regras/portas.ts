@@ -4,7 +4,7 @@ import { arestasDoAnel, distanciaAoSegmento, ladosDoRetangulo, penetracao } from
 import { folgasDaPorta, relacaoDeSetores, varreduraDaFolha } from '../geometriaPortas.ts';
 import type { AberturaAnalisavel, Ambiente, PavimentoAnalisavel, ProblemaCritico, Regra } from '../tipos.ts';
 import { cardinal, descreveAbertura, descrevePar } from '../descritor.ts';
-import { m1, nomeDe, num, porPavimento, problema } from './util.ts';
+import { m1, m2, nomeDe, porPavimento, problema } from './util.ts';
 
 const portasDe = (pav: PavimentoAnalisavel): AberturaAnalisavel[] => pav.aberturas.filter((a) => a.tipo === 'porta');
 const comFolha = (a: AberturaAnalisavel): boolean => a.giraPara !== null && !!a.varredura;
@@ -232,7 +232,7 @@ export const PORTA_BANHO_PEQUENO: Regra = {
               elementoIds: [ab.id, bate.v.id],
               medido: arred(bate.pen),
               recomendado: 0,
-              mensagem: `${nomeDe(b)} tem ${num(b.area, 1)} m² (o perfil considera pequeno abaixo de ${num(banhoPequenoArea, 1)} m²) e a porta abre para dentro: o arco da folha invade ${m1(bate.pen)} da área do vaso.`,
+              mensagem: `${nomeDe(b)} tem ${m2(b.area, 1)} (o perfil considera pequeno abaixo de ${m2(banhoPequenoArea, 1)}) e a porta abre para dentro: o arco da folha invade ${m1(bate.pen)} da área do vaso.`,
               sugestao: livreFora ? 'Inverter o sentido de abertura (a porta abre para fora) ou trocar por porta de correr.' : 'Trocar por porta de correr: o arco para fora também esbarra em outra porta.',
               sugestaoEstruturada: livreFora
                 ? { acao: 'inverter_sentido', elementoId: ab.id, parametros: { alternativa: 'trocar_por_porta_de_correr' } }

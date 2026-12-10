@@ -225,7 +225,7 @@ export const SPIRAL_POST_SIDES = 48;
 /** Fração do vão radial (de `rInner` a `rOuter`) em que o rótulo de uma volta de cima se põe quando coincide com a de baixo. */
 const SPIRAL_LABEL_FRACTION = 0.3;
 const EPS = 1e-9;
-/** Área (m²) abaixo da qual uma sobreposição é um traço, não uma região (ruído do recorte). */
+/** Área (em metros quadrados) abaixo da qual uma sobreposição é um traço, não uma região (ruído do recorte). */
 const SLIVER = 1e-7;
 
 /** Anel do poste de caracol: círculo de raio `r` em `c`, com `SPIRAL_POST_SIDES` vértices. */

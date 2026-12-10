@@ -43,6 +43,28 @@ export const SISTEMA_IFC: Record<LigacaoResolvida['dominio'], string> = {
   estrutural: 'NOTDEFINED',
 };
 
+/**
+ * Domínio → `PredefinedType` da porta (`IfcDistributionPortTypeEnum`, IFC4). CONFERIR: nomes do enum; o sistema continua em
+ * `SystemType` (`SISTEMA_IFC`), então os dois atributos dizem a mesma coisa em camadas diferentes, como no IFC4.
+ */
+export const PREDEFINIDO_DA_PORTA: Record<LigacaoResolvida['dominio'], string> = {
+  agua_fria: 'WATER',
+  agua_quente: 'WATER',
+  esgoto: 'SEWAGE',
+  ventilacao: 'VENT',
+  pluvial: 'STORMWATER',
+  gas: 'GAS',
+  incendio: 'FIREPROTECTION',
+  eletrica_forca: 'ELECTRICAL',
+  eletrica_dados: 'SIGNAL',
+  eletroduto: 'CONDUIT',
+  eletrocalha: 'CABLECARRIER',
+  ar_insuflamento: 'SUPPLY',
+  ar_retorno: 'RETURN',
+  refrigerante: 'REFRIGERATION',
+  estrutural: 'NOTDEFINED',
+};
+
 /** Chave da porta de uma ligação de uma instância: `componenteId|ligacaoId`. */
 export const chaveDaPorta = (componenteId: string, ligacaoId: string): string => `${componenteId}|${ligacaoId}`;
 
@@ -84,7 +106,7 @@ function propriedadesDaPorta(lig: LigacaoResolvida, direcao: readonly [number, n
  * Portas de uma instância: um `IFCDISTRIBUTIONPORT` por ligação resolvida, na colocação do pavimento (cota local), ligado ao
  * `produto` por `IFCRELCONNECTSPORTTOELEMENT`. As portas vão para `portas` (por `chaveDaPorta`), para o `IFCRELCONNECTSPORTS`.
  * Atributos da porta (IFC4): GlobalId, OwnerHistory, Name, Description, ObjectType, ObjectPlacement, Representation,
- * FlowDirection, PredefinedType (omitido), SystemType. CONFERIR: ordem e presença de PredefinedType no `IfcDistributionPort`.
+ * FlowDirection, PredefinedType (domínio) e SystemType. CONFERIR: ordem e presença de PredefinedType no `IfcDistributionPort`.
  */
 export function addPortas(
   c: IfcCtx,
@@ -107,7 +129,7 @@ export function addPortas(
       ref(place),
       OMIT,
       en(FLUXO_IFC[lig.fluxo]),
-      OMIT,
+      en(PREDEFINIDO_DA_PORTA[lig.dominio]),
       en(SISTEMA_IFC[lig.dominio]),
     ]);
     c.w.add('IFCRELCONNECTSPORTTOELEMENT', [gid(`porta-elemento:${comp.id}:${lig.id}`), OMIT, OMIT, OMIT, ref(porta), ref(produto)]);

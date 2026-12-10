@@ -331,7 +331,7 @@ export const FAMILIA_QUADRO_DISTRIBUICAO: Familia = comMep(
     ligacoes: [ligacaoPonto('eletroduto', 'Entrada de eletrodutos (parede traseira)', 'eletroduto', 'entrada', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], '32')],
     simbolos: [simboloQuadroEsquematico()],
     corpos: corposQuadroRealista('P'),
-    ifc: 'IFCBUILDINGELEMENTPROXY',
+    ifc: 'IFCELECTRICDISTRIBUTIONBOARD',
   },
 );
 

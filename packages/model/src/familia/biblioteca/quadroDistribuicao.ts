@@ -42,7 +42,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
     entrada('c', 'Entrada inferior esquerda', ['L / 3', 'P / 2', '0'], ['0', '0', '-1']),
     entrada('d', 'Entrada inferior direita', ['2 * L / 3', 'P / 2', '0'], ['0', '0', '-1']),
   ],
-  ifc: { classe: 'IFCBUILDINGELEMENTPROXY' }, // não há classe de quadro em ClasseIfc; igual ao quadro de exemplo
+  ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
   tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO } })),
   // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz da Krona (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
   tipoPadrao: 'dn20',

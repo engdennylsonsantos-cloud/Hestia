@@ -234,8 +234,8 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     };
     const envSec: ToolEnv = { ...ctxSec.env, isSectionView: () => true, section: () => sec };
     const tSec = tool('eletroduto', envSec);
-    tSec.click({ raw: { x: 0.2, y: 0.4 }, alt: false, shift: false });
-    tSec.click({ raw: { x: 1.6, y: 2.1 }, alt: false, shift: false });
+    tSec.click({ raw: { x: 0.2, y: 0.4 }, ctrl: false, alt: false, shift: false });
+    tSec.click({ raw: { x: 1.6, y: 2.1 }, ctrl: false, alt: false, shift: false });
     const tsSec = trechos(ctxSec);
     expect(tsSec).toHaveLength(1);
     const eSec = extremosDoTubo(ctxSec.store.project, tsSec[0]!)!;
@@ -247,6 +247,7 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     const t3d = tool('eletroduto', ctx3d.env);
     t3d.click({
       raw: { x: 0, y: 0 },
+      ctrl: false,
       alt: false,
       shift: false,
       ray3d: { origem: [0, 0, 10], direcao: [0, 0, -1] },
@@ -254,6 +255,7 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     });
     t3d.click({
       raw: { x: 1.2, y: 0.9 },
+      ctrl: false,
       alt: false,
       shift: false,
       ray3d: { origem: [1.2, 0.9, 10], direcao: [0, 0, -1] },

@@ -6,8 +6,9 @@ import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import type { ModoCota } from './tuboPrumada.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
-import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
+import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
@@ -158,6 +159,14 @@ export class TuboTool extends ToolBase {
     return regras !== null && this.env.project().componentFamilies?.[regras.reducao] !== undefined;
   }
 
+  /** Porta de outra família (aparelho, ralo, caixa, tê...) com redução disponível no tipo: o snap pode aceitar DN diferente. */
+  private aceitaDnDiferenteNaPorta(ctx: ContextoTraco, componentId: Id): boolean {
+    const p = this.env.project();
+    if (!podeEncaixeDnNaPorta(p, componentId)) return false;
+    const idRed = regrasDoDominio(ctx, p, this.opc.dn)?.reducao;
+    return idRed !== null && idRed !== undefined && idRed !== '' && (p.componentFamilies?.[idRed] ?? familiaDaBiblioteca(idRed)) !== undefined;
+  }
+
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
     this.eixoAtivo = null;
@@ -184,7 +193,7 @@ export class TuboTool extends ToolBase {
     const regras = regrasDoDominio(ctx, projeto, this.opc.dn);
     const pontaAtual = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
     const abertas = semOrigem(ligacoesAbertas(projeto), this.inicio?.xyz);
-    const diretoNaPorta = !p.shift ? ligacaoProxima(p.raw.x, p.raw.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z) : null;
+    const diretoNaPorta = !p.shift ? ligacaoProxima(p.raw.x, p.raw.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z, (id) => this.aceitaDnDiferenteNaPorta(ctx, id)) : null;
     const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
     let at: Vec2;
     if (diretoNaPorta) {
@@ -211,7 +220,7 @@ export class TuboTool extends ToolBase {
         at = snapped;
       }
     }
-    const achada = diretoNaPorta ?? ligacaoProxima(at.x, at.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z);
+    const achada = diretoNaPorta ?? ligacaoProxima(at.x, at.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z, (id) => this.aceitaDnDiferenteNaPorta(ctx, id));
     if (achada) this.eixoAtivo = null;
     this.porta = achada;
     this.meio = null;
@@ -326,7 +335,14 @@ export class TuboTool extends ToolBase {
     const direto = (): void => this.env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
     const outro = projeto.elements[pt.alvo.componentId];
     const ext = isComponent(outro) && outro.familyId === ctx.familia.id ? extremosDoTubo(projeto, outro) : null;
-    if (!ext || !regras) return direto();
+    if (!ext || !regras) {
+      const enc = encaixarDnNaPorta(this.env, id, minha, { componenteId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId });
+      if (enc.tratado) {
+        if (enc.aviso) avisos.push(enc.aviso);
+        return;
+      }
+      return direto();
+    }
     const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
     if (r.aviso) avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
     // Sem nenhuma conexão do domínio no projeto o tubo liga direto (como antes); com elas, ângulo sem regra fica sem ligação.

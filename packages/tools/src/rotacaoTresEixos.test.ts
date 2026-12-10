@@ -1,4 +1,4 @@
-import { trechoDeTubo } from '@hestia/engine';
+import { trechoDeTubo, type SectionResult } from '@hestia/engine';
 import { componentIssue, familiaDaBiblioteca, isComponent, matrizDoComponente, type Component } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { PecaLinhaTool } from './pecaLinhaTool.ts';
@@ -59,6 +59,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
         ...(inclinacao ? { inclinacao } : {}),
         mirrored: false,
         mark: '',
+        order: 0,
       };
       expect(componentIssue(ctx.store.project, comp)).toBeNull();
       const mat = matrizDoComponente(comp);
@@ -140,7 +141,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
             },
             orthoLock: false,
           }),
-          result: () => null,
+          result: () => null as unknown as SectionResult,
         }),
       };
       const tCorte = tool('component', envCorte);

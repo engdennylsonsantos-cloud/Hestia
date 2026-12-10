@@ -197,7 +197,7 @@ export function inserirCaixaNoVertice(
       env.exec({ type: 'upsertFamily', family: structuredClone(famCaixa) });
     }
 
-    const caixaComp: Component = {
+    const caixaComp: Omit<Component, 'order'> = {
       id: caixaId,
       kind: 'component',
       familyId: famCaixa.id,

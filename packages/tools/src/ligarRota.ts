@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
   planejarCaminhoEmbutido,
+  podeEncaixarDnDiferente,
   regrasDoTubo,
   tipoDaFamiliaDeTubo,
   TIPOS_TUBULACAO,
@@ -11,7 +12,7 @@ import {
 import { familiaDaBiblioteca, isComponent, type Familia, type Id, type Project } from '@hestia/model';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo, semDerivacao } from './tuboMeio.ts';
@@ -333,7 +334,21 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
   const dnOrig = dnNominal(p, origem.componentId, origem.lig);
   const dnDest = alvoResolvido.tipo === 'porta' ? dnNominal(p, destId, alvoResolvido.alvo.lig) : alvoResolvido.meio.ext.dn;
   if (alvoResolvido.tipo === 'porta' && Math.abs(dnOrig - dnDest) > TOL_DN_MM) {
-    return bloqAlt(`DN diferente: origem DN ${dnOrig} mm e destino DN ${dnDest} mm são incompatíveis.`, 'Sugestão: use uma redução ou escolha uma ponta de mesmo DN.', origPos, destPos);
+    // Com redução no tipo, o DN diferente deixa de ser bloqueio quando o destino é a porta de um COMPONENTE (aparelho, ralo,
+    // caixa, peça...): a rota nasce no DN da origem e o encaixe entra na porta. Tubo com tubo continua bloqueado.
+    const donoDest = p.elements[destId];
+    const famDest = isComponent(donoDest) ? p.componentFamilies?.[donoDest.familyId] : undefined;
+    if (famDest === undefined || ehFamiliaDeTubo(famDest)) {
+      return bloqAlt(`DN diferente: origem DN ${dnOrig} mm e destino DN ${dnDest} mm são incompatíveis.`, 'Sugestão: use uma redução ou escolha uma ponta de mesmo DN.', origPos, destPos);
+    }
+    if (!podeEncaixarDnDiferente(p, famTuboId, domO, dnDest, dnOrig)) {
+      return bloqAlt(
+        `DN diferente: não há redução/ampliação no tipo de tubulação para ligar a origem DN ${dnOrig} mm ao destino DN ${dnDest} mm.`,
+        'Sugestão: escolha uma ponta de mesmo DN ou um tipo de tubulação com redução.',
+        origPos,
+        destPos,
+      );
+    }
   }
 
   const pPlan = projetoComFamilias(p, regras);

@@ -19,6 +19,15 @@ import { defaultOpeningProfiles } from './openingProfiles.ts';
 import type { OpeningType } from './openingTypes.ts';
 import { normalizarSobreposicoes } from './sobreposicoes.ts';
 import { unificarLocalizacaoComRender } from './localizacao.ts';
+import {
+  FILLED_REGION_TYPE_MASK,
+  FILLED_REGION_TYPES_DEFAULT,
+  filledRegionTypesDefault,
+  legacyFilledRegionType,
+  normalizeRegionHex,
+  type FilledRegionType,
+} from './filledRegionTypes.ts';
+import type { DetailRegion } from './types.ts';
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
@@ -369,6 +378,72 @@ import { normalizarLuzesDaInstancia } from './luzInstancia.ts';
 // O mesmo vale para `Component.lightOn`/`Component.lightDimmer` (W67): aditivos, sem bump; valores malformados são
 // limpos por `normalizarLuzesDaInstancia`.
 
+/**
+ * Converte regiões preenchidas antigas (`{ color?, mask? }` sem `typeId`) para tipos da família. Idempotente: sem
+ * regiões legadas, devolve o projeto intocado (sem semear `filledRegionTypes` em projetos que nunca usaram o recurso).
+ */
+function normalizarRegioesPreenchidas(p: Project): Project {
+  const temLegada = (list?: readonly DetailRegion[]): boolean => !!list?.some((r) => r.typeId === undefined);
+  const precisa =
+    p.levels.some((l) => temLegada(l.detailRegions)) ||
+    (p.areaPlans ?? []).some((a) => temLegada(a.annotations?.detailRegions)) ||
+    (p.planViews ?? []).some((pv) => temLegada(pv.annotations?.detailRegions)) ||
+    p.views.some((v) => temLegada(v.annotations?.detailRegions));
+  if (!precisa) return p;
+
+  const types: FilledRegionType[] = p.filledRegionTypes?.length
+    ? p.filledRegionTypes.map((x) => ({ ...x }))
+    : filledRegionTypesDefault('pt');
+  const ensureMask = (): void => {
+    if (!types.some((t) => t.id === FILLED_REGION_TYPE_MASK)) {
+      const defMask = FILLED_REGION_TYPES_DEFAULT.find((t) => t.id === FILLED_REGION_TYPE_MASK)!;
+      types.push({ ...defMask });
+    }
+  };
+  const convertList = (list: readonly DetailRegion[]): DetailRegion[] =>
+    list.map((r) => {
+      if (r.typeId !== undefined) return r;
+      const { color, mask, ...rest } = r;
+      if (mask === true) {
+        ensureMask();
+        return { ...rest, typeId: FILLED_REGION_TYPE_MASK };
+      }
+      const col = normalizeRegionHex(color);
+      const leg = legacyFilledRegionType(col);
+      if (!types.some((t) => t.id === leg.id)) types.push(leg);
+      return { ...rest, typeId: leg.id };
+    });
+
+  return {
+    ...p,
+    filledRegionTypes: types,
+    levels: p.levels.map((l) => (temLegada(l.detailRegions) ? { ...l, detailRegions: convertList(l.detailRegions!) } : l)),
+    ...(p.areaPlans
+      ? {
+          areaPlans: p.areaPlans.map((a) =>
+            temLegada(a.annotations?.detailRegions)
+              ? { ...a, annotations: { ...a.annotations!, detailRegions: convertList(a.annotations!.detailRegions) } }
+              : a,
+          ),
+        }
+      : {}),
+    ...(p.planViews
+      ? {
+          planViews: p.planViews.map((pv) =>
+            temLegada(pv.annotations?.detailRegions)
+              ? { ...pv, annotations: { ...pv.annotations!, detailRegions: convertList(pv.annotations!.detailRegions) } }
+              : pv,
+          ),
+        }
+      : {}),
+    views: p.views.map((v) =>
+      temLegada(v.annotations?.detailRegions)
+        ? { ...v, annotations: { ...v.annotations!, detailRegions: convertList(v.annotations!.detailRegions) } }
+        : v,
+    ),
+  };
+}
+
 export class SchemaError extends Error {}
 
 /** Valida e migra um JSON qualquer para o esquema atual. Lança SchemaError se inválido. */
@@ -406,5 +481,5 @@ export function migrateProject(raw: unknown): Project {
   const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  return normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)));
+  return normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))));
 }

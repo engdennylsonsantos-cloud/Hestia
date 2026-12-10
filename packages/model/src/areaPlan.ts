@@ -212,7 +212,11 @@ export const copyPlanAnnotations = (a: AreaPlanAnnotations): AreaPlanAnnotations
   dimensions: a.dimensions.map((x) => ({ ...x })),
   texts: a.texts.map((x) => ({ ...x })),
   detailLines: a.detailLines.map((x) => ({ ...x })),
-  detailRegions: a.detailRegions.map((x) => ({ ...x, boundary: x.boundary.map((p) => ({ ...p })) })),
+  detailRegions: a.detailRegions.map((x) => ({
+    ...x,
+    boundary: x.boundary.map((p) => ({ ...p })),
+    ...(x.holes ? { holes: x.holes.map((h) => h.map((p) => ({ ...p }))) } : {}),
+  })),
   tags: a.tags.map((x) => ({ ...x, at: { ...x.at } })),
   ...(a.spots ? { spots: a.spots.map((x) => ({ ...x, target: { ...x.target }, at: { ...x.at } })) } : {}),
   ...(a.revisionClouds ? { revisionClouds: a.revisionClouds.map((x) => ({ ...x, points: x.points.map((p) => ({ ...p })) })) } : {}),

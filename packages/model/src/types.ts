@@ -21,6 +21,7 @@ import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
 import type { UserPenSet } from './penSets.ts';
 import type { LineStyle } from './lineStyles.ts';
+import type { FilledRegionType } from './filledRegionTypes.ts';
 import type { SectionAnnotations, SectionDimRef } from './sectionAnnotations.ts';
 import type { Opening, OpeningLineConvention, OpeningType } from './openingTypes.ts';
 import type { ProfilePreset } from './openingComposition.ts';
@@ -84,7 +85,7 @@ export type LayerFunction = 'structure' | 'substrate' | 'thermal' | 'membrane' |
  * `rcConcrete`, `stone`, `gravel`, `sand`, `eps`, `woolZigzag`, `gypsum`, `timberEnd`, `steel`) são aditivos: arquivos antigos
  * continuam válidos.
  */
-export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel';
+export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel' | 'horizontal' | 'vertical' | 'fill' | 'grass' | 'glass';
 
 export interface Material {
   id: Id;
@@ -408,8 +409,24 @@ export interface DetailLine {
   sag?: number;
 }
 
-/** Região 2D vista-específica; `mask` cobre a geometria atrás da região. */
-export interface DetailRegion { id: Id; boundary: Vec2[]; color?: string; mask?: boolean; }
+/** Ordem de desenho da região preenchida em relação ao modelo (`'front'` = na frente, `'back'` = atrás). */
+export type DetailRegionPosition = 'front' | 'back';
+
+/** Região 2D vista-específica; pode ter furos, tipo paramétrico e ordem (na frente ou atrás do modelo). */
+export interface DetailRegion {
+  id: Id;
+  boundary: Vec2[];
+  /** Furos internos (anéis fechados); ausente = sem furos. */
+  holes?: Vec2[][];
+  /** Tipo da família de região preenchida (`Project.filledRegionTypes`); ausente só em arquivos antigos antes da conversão. */
+  typeId?: Id;
+  /** Posição em relação ao modelo: `'front'` (padrão) ou `'back'`. */
+  position?: DetailRegionPosition;
+  /** @deprecated Campo legado; migrado na leitura para `typeId`. */
+  color?: string;
+  /** @deprecated Campo legado; migrado na leitura para `typeId` (Máscara). */
+  mask?: boolean;
+}
 
 /** Etiqueta vinculada ao elemento: o valor é consultado no modelo e se atualiza junto com ele. */
 export interface ElementTag {
@@ -1235,6 +1252,11 @@ export interface Project {
    * (`LINE_STYLES_DEFAULT`); a primeira edição grava a lista inteira. Opcional e aditivo: não muda SCHEMA_VERSION.
    */
   lineStyles?: LineStyle[];
+  /**
+   * Tipos de região preenchida do projeto (hachura, fundo, contorno e rótulo). Ausente = os 14 embutidos
+   * (`FILLED_REGION_TYPES_DEFAULT`); a primeira edição ou migração de região antiga grava a lista. Não muda SCHEMA_VERSION.
+   */
+  filledRegionTypes?: FilledRegionType[];
   /** Gráficos do modelo 3D (decisão 0015); ausente = padrão. */
   view3d?: View3DSettings;
   /** ID estável do projeto e substituições de visualização de plugins (pluginData.ts); ausente = nenhum. */

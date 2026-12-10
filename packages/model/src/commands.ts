@@ -106,6 +106,8 @@ import type { ProjectRender, RenderDeepPartial } from './renderSettings.ts';
 import type { UserPenSet } from './penSets.ts';
 import type { LineStyle } from './lineStyles.ts';
 import { applyRemoveLineStyle, applyUpsertLineStyle } from './lineStyleCommands.ts';
+import type { FilledRegionType } from './filledRegionTypes.ts';
+import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './filledRegionCommands.ts';
 
 import { newId } from './ids.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
@@ -285,6 +287,8 @@ export type Command =
   | { type: 'setProjectGraphics'; patch: DeepPartial<ProjectGraphics> }
   | { type: 'upsertLineStyle'; style: LineStyle }
   | { type: 'removeLineStyle'; id: Id; reassignTo?: Id }
+  | { type: 'upsertFilledRegionType'; regionType: FilledRegionType }
+  | { type: 'removeFilledRegionType'; id: Id; reassignTo?: Id }
   | { type: 'savePenSet'; penSet: UserPenSet }
   | { type: 'deletePenSet'; id: Id }
   | { type: 'setLevelGraphics'; levelId: Id; patch: DeepPartial<ViewGraphics> }
@@ -920,6 +924,12 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'removeLineStyle':
       applyRemoveLineStyle(p, c.id, c.reassignTo, lang);
+      break;
+    case 'upsertFilledRegionType':
+      applyUpsertFilledRegionType(p, c.regionType, lang);
+      break;
+    case 'removeFilledRegionType':
+      applyRemoveFilledRegionType(p, c.id, c.reassignTo, lang);
       break;
     case 'savePenSet':
       applySavePenSet(p, c.penSet, lang);

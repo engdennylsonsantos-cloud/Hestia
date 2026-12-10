@@ -115,10 +115,10 @@ export function FamiliaPlanosPainel(): ReactElement {
         })}
 
         <div className="fam-row">
-          <CampoTexto valor={novoId} aoMudar={setNovoId} ariaLabel="Id do plano" />
+          <CampoTexto value={novoId} onCommit={setNovoId} placeholder="Id do plano" />
           <Lista value={novoEixo} opcoes={EIXOS} onChange={(v) => setNovoEixo(v as Eixo)} />
-          <CampoTexto valor={novaPos} aoMudar={setNovaPos} ariaLabel="Posição mm" />
-          <Botao variante="primario" onClick={criar}>+ Plano</Botao>
+          <CampoTexto value={novaPos} onCommit={setNovaPos} placeholder="Posição mm" />
+          <Botao variante="primary" onClick={criar}>+ Plano</Botao>
         </div>
 
         {planos.length > 0 && opcoesParams.length > 0 && (
@@ -142,8 +142,8 @@ export function FamiliaPlanosPainel(): ReactElement {
             <div className="fam-row">
               <Lista value={travaAlvo} opcoes={ALVOS} onChange={(v) => setTravaAlvo(v as AlvoTravaCorpo)} />
               <Lista value={planoAlvoTrava} opcoes={opcoesPlanos} onChange={setTravaPlanoId} />
-              <CampoTexto valor={travaDesl} aoMudar={setTravaDesl} ariaLabel="Folga mm" />
-              <Botao variante="primario" onClick={travarCorpo}>Travar</Botao>
+              <CampoTexto value={travaDesl} onCommit={setTravaDesl} placeholder="Folga mm" />
+              <Botao variante="primary" onClick={travarCorpo}>Travar</Botao>
             </div>
             {(corpoSel.travas ?? []).map((t) => (
               <div key={t.alvo} className="fam-row">

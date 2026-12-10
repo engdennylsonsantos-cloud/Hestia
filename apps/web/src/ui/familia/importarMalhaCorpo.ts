@@ -31,7 +31,7 @@ function determinante3(m: readonly number[]): number {
 
 /** Normaliza um `FurnitureImportedModel` (Z para cima, metros) em forma `'malha'` na caixa [0..dx]×[0..dy]×[0..dz]. */
 export function normalizarModeloParaMalha(modelo: FurnitureImportedModel, nomeArquivo?: string): FormaMalha | string {
-  const mapaMeshes = new Map(modelo.meshes.map((m) => [m.id, m]));
+  const mapaMeshes = new Map(modelo.defs.map((m) => [m.id, m]));
   const posicoes: number[] = [];
   const indices: number[] = [];
 

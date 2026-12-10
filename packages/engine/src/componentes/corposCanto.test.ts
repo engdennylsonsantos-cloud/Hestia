@@ -16,7 +16,7 @@ import { resolverFamilia } from './resolver.ts';
 
 const avaliarLiteral = (expr: string): number => Number(expr);
 
-function familiaF3(corpoForma: Familia['corpos'][number]['forma']): Familia {
+function familiaF3(corpoForma: NonNullable<Familia['corpos']>[number]['forma']): Familia {
   return {
     formato: FAMILIA_FORMATO,
     versao: FAMILIA_VERSAO,
@@ -110,7 +110,7 @@ describe('F3 — arredondar e chanfrar cantos de perfil e arestas de extrusão',
     const imp = lerArquivo(serializar(exportarFamilias([fArr])));
     expect(imp.ignoradas).toEqual([]);
     expect(renomearParametro(fArr, 'RE', 'R_BORDA')).toBeNull();
-    const forma = fArr.corpos[0]!.forma;
+    const forma = fArr.corpos![0]!.forma;
     expect(forma.tipo === 'extrusao' ? forma.arredondarArestas : null).toBe('R_BORDA');
   });
 });

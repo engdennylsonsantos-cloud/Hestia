@@ -89,7 +89,10 @@ describe('malha importada com 27 zonas e conectores paramétricos (F6)', () => {
 
   it('normaliza ImportedModel transformado e aceita recorte booleano por vazio (CSG)', () => {
     const modelo = {
-      meshes: [
+      name: 'bloco',
+      sourceFileName: 'bloco.glb',
+      sourceFormat: 'glb' as const,
+      defs: [
         {
           id: 'm1',
           name: 'bloco',
@@ -107,6 +110,7 @@ describe('malha importada com 27 zonas e conectores paramétricos (F6)', () => {
       materials: [],
       textures: [],
       warnings: [],
+      stats: { vertices: 8, triangles: 12, definitions: 1, instances: 1, textures: 0, sourceBytes: 0, ms: 1 },
     };
     const forma = normalizarModeloParaMalha(modelo, 'bloco.glb');
     expect(typeof forma).toBe('object');

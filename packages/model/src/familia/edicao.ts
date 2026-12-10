@@ -157,6 +157,14 @@ export function renomearParametro(f: Familia, velho: string, novo: string): stri
   }
   for (const c of lista<Corpo>(f.corpos)) {
     if (c?.material === velho) c.material = novo;
+    for (const tr of c?.travas ?? []) {
+      if (tr.planoId === velho) tr.planoId = novo;
+    }
+  }
+  for (const ct of f.cotasPlano ?? []) {
+    if (ct.dePlanoId === velho) ct.dePlanoId = novo;
+    if (ct.atePlanoId === velho) ct.atePlanoId = novo;
+    if (ct.parametro === velho) ct.parametro = novo;
   }
 
   return null;
@@ -224,3 +232,13 @@ export {
   valorDaCotaParaParametro,
   type ValorDeCota,
 } from './edicaoDetalhes.ts';
+export {
+  adicionarPlano,
+  arrastarPlano,
+  destravarCorpoDoPlano,
+  editarPlano,
+  excluirPlano,
+  removerCotaPlano,
+  travarCorpoAoPlano,
+  vincularCotaPlano,
+} from './edicaoPlanos.ts';

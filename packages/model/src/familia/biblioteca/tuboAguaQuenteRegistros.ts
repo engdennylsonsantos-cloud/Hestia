@@ -1,7 +1,7 @@
 import type { Familia, Parametro } from '../tipos.ts';
+import { corposRegistroRealista, simboloRegistroPlanta } from './mepCorposHidro.ts';
 import { derivado } from './novosApoio.ts';
 import {
-  corpoAguaQuente,
   dimensao,
   encaixeDe,
   familiaAguaQuente,
@@ -46,12 +46,6 @@ function parametrosRegistro(): Parametro[] {
   ];
 }
 
-/** Corpo cilíndrico de eixo X entre as duas pontas, e a haste vertical até o eixo do volante. */
-const corpoRegistro = () => [
-  corpoAguaQuente('corpo', 'Corpo do registro', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dc' }, comprimento: '2 * Ce' }, { origem: ['0 - Ce', '0', '0'], rotacao: ['0', '90', '0'] }),
-  corpoAguaQuente('haste', 'Haste', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'De * 0.5' }, comprimento: 'Dc / 2 + Hh' }, { origem: ['0', '0', '0'] }),
-];
-
 /** Ligações nas duas pontas soldáveis, saindo do corpo em −X e +X. */
 const ligacoesRegistro = () => [
   ligacaoAguaQuente('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0'], 'De'),
@@ -65,42 +59,34 @@ const caixaRegistro = (prof: number) => (dn: number): Record<string, number> => 
   P: mm(prof * dn),
 });
 
-export const FAMILIA_AQ_REGISTRO_GAVETA: Familia = familiaAguaQuente({
-  id: 'fam_aq_registro_gaveta',
-  nome: 'Registro de gaveta de água quente (CPVC)',
-  categoria: 'conexao_tubo',
-  descricao: 'Registro de gaveta de CPVC para água quente: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante circular no topo. Maciço na v1.',
-  parametros: parametrosRegistro(),
-  corpos: [
-    ...corpoRegistro(),
-    // CONFERIR: volante e haste de catálogo; aqui um disco de diâmetro Dv sobre a haste.
-    corpoAguaQuente('volante', 'Volante', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dv' }, comprimento: 'Hv' }, { origem: ['0', '0', 'Dc / 2 + Hh'] }),
-  ],
-  ligacoes: ligacoesRegistro(),
-  ifc: { classe: 'IFCPIPEFITTING' },
-  tipos: tiposPorDn(caixaRegistro(1.8)),
-  tipoPadrao: 'dn22',
-});
+export const FAMILIA_AQ_REGISTRO_GAVETA: Familia = {
+  ...familiaAguaQuente({
+    id: 'fam_aq_registro_gaveta',
+    nome: 'Registro de gaveta de água quente (CPVC)',
+    categoria: 'conexao_tubo',
+    descricao: 'Registro de gaveta de CPVC para água quente: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante circular no topo. Maciço na v1.',
+    parametros: parametrosRegistro(),
+    corpos: corposRegistroRealista('gaveta', 'mat_latao', 'mat_vermelho_incendio'),
+    ligacoes: ligacoesRegistro(),
+    ifc: { classe: 'IFCPIPEFITTING' },
+    tipos: tiposPorDn(caixaRegistro(1.8)),
+    tipoPadrao: 'dn22',
+  }),
+  simbolos: [simboloRegistroPlanta('RG')],
+};
 
-export const FAMILIA_AQ_REGISTRO_PRESSAO: Familia = familiaAguaQuente({
-  id: 'fam_aq_registro_pressao',
-  nome: 'Registro de pressão de água quente (CPVC)',
-  categoria: 'conexao_tubo',
-  descricao: 'Registro de pressão de CPVC para água quente: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante em alavanca no topo. Maciço na v1.',
-  parametros: parametrosRegistro(),
-  corpos: [
-    ...corpoRegistro(),
-    // CONFERIR: alavanca de catálogo; aqui uma placa retangular de Dv × 0,4 De sobre a haste.
-    corpoAguaQuente(
-      'volante',
-      'Alavanca',
-      'conexao',
-      { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'Dv', altura: 'De * 0.4' }, comprimento: 'Hv' },
-      { origem: ['0', '0', 'Dc / 2 + Hh'] },
-    ),
-  ],
-  ligacoes: ligacoesRegistro(),
-  ifc: { classe: 'IFCPIPEFITTING' },
-  tipos: tiposPorDn(caixaRegistro(1.6)),
-  tipoPadrao: 'dn22',
-});
+export const FAMILIA_AQ_REGISTRO_PRESSAO: Familia = {
+  ...familiaAguaQuente({
+    id: 'fam_aq_registro_pressao',
+    nome: 'Registro de pressão de água quente (CPVC)',
+    categoria: 'conexao_tubo',
+    descricao: 'Registro de pressão de CPVC para água quente: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante em alavanca no topo. Maciço na v1.',
+    parametros: parametrosRegistro(),
+    corpos: corposRegistroRealista('pressao', 'mat_latao', 'mat_cromado'),
+    ligacoes: ligacoesRegistro(),
+    ifc: { classe: 'IFCPIPEFITTING' },
+    tipos: tiposPorDn(caixaRegistro(1.6)),
+    tipoPadrao: 'dn22',
+  }),
+  simbolos: [simboloRegistroPlanta('RP')],
+};

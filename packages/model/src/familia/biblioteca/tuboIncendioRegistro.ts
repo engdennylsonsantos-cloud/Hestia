@@ -1,6 +1,7 @@
 import type { Familia, Parametro } from '../tipos.ts';
+import { corposRegistroRealista, simboloRegistroPlanta } from './mepCorposHidro.ts';
 import { derivado } from './novosApoio.ts';
-import { corpoIncendio, dimensao, encaixeDe, familiaIncendio, ligacaoIncendio, mm, parametroDe, parametroDn, parametroEncaixe, parametroEspessura, tiposPorDn } from './tuboIncendioApoio.ts';
+import { dimensao, encaixeDe, familiaIncendio, ligacaoIncendio, mm, parametroDe, parametroDn, parametroEncaixe, parametroEspessura, tiposPorDn } from './tuboIncendioApoio.ts';
 
 /*
  * Registro de incêndio (ficha M36). O registro tem corpo cilíndrico de diâmetro Dc = 1,6 De, com eixo em X: as pontas são as de
@@ -33,12 +34,6 @@ function parametrosRegistro(): Parametro[] {
   ];
 }
 
-/** Corpo cilíndrico de eixo X entre as duas pontas, e a haste vertical até o eixo do volante. */
-const corpoRegistro = () => [
-  corpoIncendio('corpo', 'Corpo do registro', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dc' }, comprimento: '2 * Ce' }, { origem: ['0 - Ce', '0', '0'], rotacao: ['0', '90', '0'] }),
-  corpoIncendio('haste', 'Haste', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'De * 0.5' }, comprimento: 'Dc / 2 + Hh' }, { origem: ['0', '0', '0'] }),
-];
-
 /** Ligações nas duas pontas de DN, saindo do corpo em −X e +X. */
 const ligacoesRegistro = () => [
   ligacaoIncendio('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0'], 'De'),
@@ -52,19 +47,18 @@ const caixaRegistro = (prof: number) => (dn: number): Record<string, number> => 
   P: mm(prof * dn),
 });
 
-export const FAMILIA_INC_REGISTRO_GAVETA: Familia = familiaIncendio({
-  id: 'fam_inc_registro_gaveta',
-  nome: 'Registro de gaveta de incêndio',
-  categoria: 'conexao_tubo',
-  descricao: 'Registro de gaveta para rede de incêndio: corpo cilíndrico com duas pontas de DN (A e B), haste e volante circular no topo. Maciço na v1. Valores típicos de mercado (conferir).',
-  parametros: parametrosRegistro(),
-  corpos: [
-    ...corpoRegistro(),
-    // CONFERIR: volante e haste de catálogo; aqui um disco de diâmetro Dv sobre a haste.
-    corpoIncendio('volante', 'Volante', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dv' }, comprimento: 'Hv' }, { origem: ['0', '0', 'Dc / 2 + Hh'] }),
-  ],
-  ligacoes: ligacoesRegistro(),
-  ifc: { classe: 'IFCPIPEFITTING' },
-  tipos: tiposPorDn(caixaRegistro(1.8)),
-  tipoPadrao: 'dn65',
-});
+export const FAMILIA_INC_REGISTRO_GAVETA: Familia = {
+  ...familiaIncendio({
+    id: 'fam_inc_registro_gaveta',
+    nome: 'Registro de gaveta de incêndio',
+    categoria: 'conexao_tubo',
+    descricao: 'Registro de gaveta para rede de incêndio: corpo cilíndrico com duas pontas de DN (A e B), haste e volante circular no topo. Maciço na v1. Valores típicos de mercado (conferir).',
+    parametros: parametrosRegistro(),
+    corpos: corposRegistroRealista('gaveta', 'mat_vermelho_incendio', 'mat_latao'),
+    ligacoes: ligacoesRegistro(),
+    ifc: { classe: 'IFCPIPEFITTING' },
+    tipos: tiposPorDn(caixaRegistro(1.8)),
+    tipoPadrao: 'dn65',
+  }),
+  simbolos: [simboloRegistroPlanta('RI')],
+};

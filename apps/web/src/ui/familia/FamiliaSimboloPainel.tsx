@@ -8,6 +8,7 @@ import {
   PLANOS_SIMBOLO,
   VISTAS_SIMBOLO,
   type Familia,
+  type NivelDetalhe,
   type PlanoSimbolo,
   type VistaSimbolo,
 } from '@hestia/model';
@@ -28,6 +29,12 @@ import './familiaSimbolo.css';
  * modelo dentro de `useFamilia.executar` (histórico e desfazer); a recusa do modelo aparece no painel. A visibilidade por corpo
  * fica no painel do corpo (B7), não aqui.
  */
+
+const NIVEIS_DETALHE: readonly { id: NivelDetalhe; chave: 'fam_sim_det_grosso' | 'fam_sim_det_medio' | 'fam_sim_det_fino' }[] = [
+  { id: 'grosso', chave: 'fam_sim_det_grosso' },
+  { id: 'medio', chave: 'fam_sim_det_medio' },
+  { id: 'fino', chave: 'fam_sim_det_fino' },
+];
 
 type Executar = (rotulo: string, receita: (f: Familia) => string | null) => string | null;
 
@@ -56,6 +63,15 @@ export function FamiliaSimboloPainel(): ReactElement {
     if (atual === undefined) return;
     const vistas = atual.vistas.includes(v) ? atual.vistas.filter((x) => x !== v) : [...atual.vistas, v];
     executar('Editar vistas do símbolo', (f) => editarSimbolo(f, atual.id, { vistas }));
+  };
+
+  const alternarDetalhe = (d: NivelDetalhe): void => {
+    if (atual === undefined) return;
+    const base = atual.detalhe ?? NIVEIS_DETALHE.map((x) => x.id);
+    const proximo = base.includes(d) ? base.filter((x) => x !== d) : [...base, d];
+    if (proximo.length === 0) return;
+    const todos = proximo.length === NIVEIS_DETALHE.length;
+    executar('Editar detalhe do símbolo', (f) => editarSimbolo(f, atual.id, { detalhe: todos ? undefined : proximo }));
   };
 
   const avisosDoSimbolo = atual === undefined
@@ -100,6 +116,16 @@ export function FamiliaSimboloPainel(): ReactElement {
             <div className="fam-row"><label htmlFor={`fsy-${atual.id}-plano`}>{t('fam_sim_plano')}</label>
               <Lista id={`fsy-${atual.id}-plano`} value={atual.plano} opcoes={PLANOS_SIMBOLO.map((p) => ({ valor: p, rotulo: p.toUpperCase() }))} onChange={(v) => executar('Mudar plano do símbolo', (f) => editarSimbolo(f, atual.id, { plano: v as PlanoSimbolo }))} />
             </div>
+            <div className="fam-row"><span>{t('fam_sim_detalhe')}</span>
+              <div className="fam-sim-checks">
+                {NIVEIS_DETALHE.map((n) => (
+                  <Alternar key={n.id} checked={(atual.detalhe ?? NIVEIS_DETALHE.map((x) => x.id)).includes(n.id)} onChange={() => alternarDetalhe(n.id)}>
+                    {t(n.chave)}
+                  </Alternar>
+                ))}
+              </div>
+            </div>
+            {atual.detalhe === undefined && <div className="fam-hint">{t('fam_sim_detalhe_todos')}</div>}
             <button type="button" className="fam-bt" aria-pressed={atual.substituiGeometria === true} title={t('fam_sim_substituir_dica')}
               onClick={() => executar('Substituir geometria', (f) => editarSimbolo(f, atual.id, { substituiGeometria: atual.substituiGeometria !== true }))}>
               {t('fam_sim_substituir')}{atual.substituiGeometria === true ? ' ✓' : ''}

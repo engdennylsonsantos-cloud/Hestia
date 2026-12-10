@@ -281,3 +281,12 @@
 .fam-pad0 .kit-linha, .fam-item-divisao .kit-linha, .fam-grade-avancado .kit-linha { padding-left: 0; padding-right: 0; }
 .fam-dock .fam-cx-pills, .fam-dock .fam-cx-checks { min-width: 0; }
 .fam-dock .fam-cx-pill .check { gap: 4px; }
+
+.fam-pl-linha { stroke: var(--ok); stroke-width: 1.2; }
+.fam-pl-alca { fill: var(--ok); stroke: var(--sheet); stroke-width: 1.2; }
+.fam-pl-alca.travada { fill: var(--danger); cursor: not-allowed; }
+.fam-pl-alca.v { cursor: ew-resize; }
+.fam-pl-alca.h { cursor: ns-resize; }
+.fam-pl-cota { stroke: var(--accent); fill: var(--accent); stroke-width: 1; }
+.fam-pl-cota-pt { fill: var(--sheet); }
+.fam-pl-cota-pt.travada { fill: var(--accent); }

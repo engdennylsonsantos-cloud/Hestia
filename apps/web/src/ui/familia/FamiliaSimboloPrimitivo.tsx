@@ -1,8 +1,9 @@
 import { excluirPrimitivo, pontosDoPrimitivo, substituirPrimitivo, type Familia, type Primitivo2D } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar } from '../kit/index.ts';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
-import { comEscalar, comPonto, comVerticeNovo, literal, ROTULO_FERRAMENTA, semVertice, type CampoEscalar } from './familiaSimbolo.ts';
+import { comBandeira, comEscalar, comPonto, comVerticeNovo, literal, ROTULO_FERRAMENTA, semVertice, type CampoEscalar } from './familiaSimbolo.ts';
 
 /*
  * Lista de primitivos do símbolo selecionado (ficha D3): um bloco por primitivo com os campos do tipo (X/Y dos pontos, raio,
@@ -70,6 +71,7 @@ export function FamiliaSimboloPrimitivos({ simboloId, primitivos, executar }: Pr
           <span key="a">{campoEscalar(i, p, 'deGraus', t('fam_sim_campo_ini'), p.deGraus)}{campoEscalar(i, p, 'ateGraus', t('fam_sim_campo_fim'), p.ateGraus)}</span>,
         ];
       case 'polilinha':
+      case 'mascara':
         return p.pontos.map((_, k) => (
           <span key={`v${k}`} className="fam-sim-vertice">
             <span className="fam-mut">{t('fam_sim_vertice', { n: k + 1 })}</span>
@@ -98,8 +100,20 @@ export function FamiliaSimboloPrimitivos({ simboloId, primitivos, executar }: Pr
           <div key={i} className="fam-grp fam-sim-prim">
             <div className="fam-gh">{t('fam_sim_prim_titulo', { n: i + 1, tipo: t(ROTULO_FERRAMENTA[p.tipo]) })}</div>
             {campos(i, p)}
+            {p.tipo !== 'texto' && (
+              <div className="fam-sim-checks">
+                <Alternar checked={p.tracejado === true} onChange={(v) => executar('Alternar tracejado', (f) => substituirPrimitivo(f, simboloId, i, comBandeira(p, 'tracejado', v)))}>
+                  {t('fam_sim_tracejado')}
+                </Alternar>
+                {p.tipo === 'mascara' && (
+                  <Alternar checked={p.borda !== false} onChange={(v) => executar('Alternar borda', (f) => substituirPrimitivo(f, simboloId, i, comBandeira(p, 'borda', v)))}>
+                    {t('fam_sim_borda')}
+                  </Alternar>
+                )}
+              </div>
+            )}
             {comFormula && <div className="fam-hint">{t('fam_sim_prim_sem_alca')}</div>}
-            {p.tipo === 'polilinha' && (
+            {(p.tipo === 'polilinha' || p.tipo === 'mascara') && (
               <button type="button" className="fam-bt" onClick={() => {
                 const novo = comVerticeNovo(p);
                 if (novo !== null) executar('Novo vértice', (f) => substituirPrimitivo(f, simboloId, i, novo));

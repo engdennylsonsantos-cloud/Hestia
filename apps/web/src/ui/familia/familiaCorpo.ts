@@ -27,20 +27,24 @@ export type ChaveI18n = Parameters<ReturnType<typeof useT>['t']>[0];
 export type Receita = (rascunho: Familia) => string | null;
 type Registro = Record<string, unknown>;
 
-export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'transicao'];
+export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha'];
 
 export const ICONE_FORMA: Readonly<Record<TipoForma, string>> = {
   extrusao: 'cube',
   revolucao: 'roof',
   varredura: 'rebar',
+  varreduraMesclada: 'rebar',
   transicao: 'ramp',
+  malha: 'cube',
 };
 
 export const ROTULO_FORMA: Readonly<Record<TipoForma, ChaveI18n>> = {
   extrusao: 'fam_corpo_extrusao',
   revolucao: 'fam_corpo_revolucao',
   varredura: 'fam_corpo_varredura',
+  varreduraMesclada: 'fam_corpo_varredura_mesclada',
   transicao: 'fam_corpo_transicao',
+  malha: 'fam_corpo_malha',
 };
 
 export const PAPEIS_CORPO: readonly PapelCorpo[] = ['generico', 'tubo', 'conexao', 'perfil', 'corpo', 'tampa', 'visor'];
@@ -94,20 +98,25 @@ export const ROTULO_PERFIL: Readonly<Record<TipoPerfil, ChaveI18n>> = {
  * Campos de medida de cada perfil (nomes técnicos do contrato, iguais aos do arquivo: não são traduzidos). O polígono não
  * tem campos de texto: os pontos são editados como lista "x, y; x, y".
  */
+const CANTOS_CAMPOS = ['raioCanto', 'chanfroCanto'] as const;
+
 export const CAMPOS_PERFIL: Readonly<Record<TipoPerfil, readonly string[]>> = {
   circulo: ['diametro', 'segmentos'],
   anel: ['diametroExterno', 'diametroInterno', 'segmentos'],
-  retangulo: ['largura', 'altura', 'raio'],
-  retanguloOco: ['largura', 'altura', 'espessura'],
-  poligono: [],
-  perfilI: ['altura', 'largura', 'almaEsp', 'mesaEsp'],
-  perfilU: ['altura', 'largura', 'almaEsp', 'mesaEsp'],
-  perfilL: ['abaA', 'abaB', 'esp'],
-  perfilT: ['altura', 'largura', 'almaEsp', 'mesaEsp'],
+  retangulo: ['largura', 'altura', 'raio', ...CANTOS_CAMPOS],
+  retanguloOco: ['largura', 'altura', 'espessura', ...CANTOS_CAMPOS],
+  poligono: [...CANTOS_CAMPOS],
+  perfilI: ['altura', 'largura', 'almaEsp', 'mesaEsp', ...CANTOS_CAMPOS],
+  perfilU: ['altura', 'largura', 'almaEsp', 'mesaEsp', ...CANTOS_CAMPOS],
+  perfilL: ['abaA', 'abaB', 'esp', ...CANTOS_CAMPOS],
+  perfilT: ['altura', 'largura', 'almaEsp', 'mesaEsp', ...CANTOS_CAMPOS],
 };
 
 /** Campos que podem ficar vazios: vazio remove a chave (o contrato trata ausente como padrão). */
-const OPCIONAIS = new Set(['segmentos', 'raio', 'afastamento', 'segmentosPorCurva', 'material', 'repetir', 'quando']);
+const OPCIONAIS = new Set([
+  'segmentos', 'raio', 'raioCanto', 'chanfroCanto', 'arredondarArestas', 'chanfrarArestas',
+  'afastamento', 'segmentosPorCurva', 'material', 'repetir', 'quando',
+]);
 
 export const campoOpcional = (campo: string): boolean => OPCIONAIS.has(campo);
 

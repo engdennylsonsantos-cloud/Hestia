@@ -4,6 +4,7 @@ import type { Ligacao } from '../tiposLigacao.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import { corpoEletrico, deEletrico, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao } from './eletricaApoio.ts';
 import { diametroEntradaKrona, entradasDeEletroduto, type LadoEntrada } from './eletricaEntradas.ts';
+import { simboloLuminariaTetoEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento, nova } from './novosApoio.ts';
 
 /*
@@ -83,49 +84,42 @@ export function retanguloPerfil(largura: string, altura: string): Perfil {
   return { tipo: 'retangulo', largura, altura };
 }
 
-/** Formata `base + r * c` sem sinal duplo: `c` é literal numérico (pode ser negativo). */
-function somaComCoeficiente(base: string, r: string, c: number): string {
-  const coef = Math.round(c * 1e6) / 1e6;
-  if (coef === 0) return base;
-  if (coef === 1) return `${base} + ${r}`;
-  if (coef > 0) return `${base} + ${r} * ${coef}`;
-  return `${base} - ${r} * ${-coef}`;
+/** Símbolo de teto esquemático: máscara circular, círculo com cruz interna e oito raios. */
+export function simboloTeto(): Simbolo2D {
+  return simboloLuminariaTetoEsquematico();
 }
 
-/** Símbolo de teto (círculo com raios) em planta: círculo de raio `P / 4` e oito raios de `P / 3` a `P / 2`, no centro. */
-export function simboloTeto(): Simbolo2D {
-  const cx = 'L / 2';
-  const cy = 'P / 2';
-  const primitivos: Primitivo2D[] = [{ tipo: 'circulo', centro: [cx, cy], raio: 'P / 4' }];
-  for (let k = 0; k < 8; k++) {
-    const a = (Math.PI / 4) * k;
-    const cos = Math.cos(a);
-    const sen = Math.sin(a);
+/** Símbolo de planta de parede (arandela): barra na parede, haste e luminária com raios para o ambiente. */
+export function simboloParede(): Simbolo2D {
+  const cy = 'P - 90';
+  const primitivos: Primitivo2D[] = [
+    { tipo: 'linha', de: ['L / 2 - 40', 'P'], ate: ['L / 2 + 40', 'P'] },
+    { tipo: 'linha', de: ['L / 2', 'P'], ate: ['L / 2', 'P - 40'] },
+    { tipo: 'circulo', centro: ['L / 2', cy], raio: '50' },
+    { tipo: 'linha', de: ['L / 2 - 35', `${cy} - 35`], ate: ['L / 2 + 35', `${cy} + 35`] },
+    { tipo: 'linha', de: ['L / 2 - 35', `${cy} + 35`], ate: ['L / 2 + 35', `${cy} - 35`] },
+  ];
+  for (let k = -2; k <= 2; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+    const c = Math.cos(a).toFixed(4);
+    const s = Math.sin(a).toFixed(4);
     primitivos.push({
       tipo: 'linha',
-      de: [somaComCoeficiente(cx, 'P / 3', cos), somaComCoeficiente(cy, 'P / 3', sen)],
-      ate: [somaComCoeficiente(cx, 'P / 2', cos), somaComCoeficiente(cy, 'P / 2', sen)],
+      de: [`L / 2 + 60 * ${c}`, `${cy} + 60 * ${s}`],
+      ate: [`L / 2 + 88 * ${c}`, `${cy} + 88 * ${s}`],
     });
   }
-  return { id: 'planta', nome: 'Planta de teto (círculo com raios)', vistas: ['planta'], plano: 'xy', substituiGeometria: true, primitivos };
-}
-
-/** Símbolo de planta de parede (arandela): retângulo L × P com linha central. */
-export function simboloParede(): Simbolo2D {
   return {
     id: 'planta',
     nome: 'Planta da arandela',
     vistas: ['planta'],
     plano: 'xy',
     substituiGeometria: true,
-    primitivos: [
-      { tipo: 'polilinha', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], fechada: true },
-      { tipo: 'linha', de: ['L / 2', '0'], ate: ['L / 2', 'P'] },
-    ],
+    primitivos,
   };
 }
 
-/** Símbolo de planta da fita linear: retângulo L × P com linha central ao longo do comprimento. */
+/** Símbolo de planta da fita linear: retângulo L × P com máscara branca, eixo e travessões de circuito. */
 export function simboloLinear(): Simbolo2D {
   return {
     id: 'planta',
@@ -134,8 +128,11 @@ export function simboloLinear(): Simbolo2D {
     plano: 'xy',
     substituiGeometria: true,
     primitivos: [
-      { tipo: 'polilinha', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], fechada: true },
+      { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: true },
       { tipo: 'linha', de: ['0', 'P / 2'], ate: ['L', 'P / 2'] },
+      { tipo: 'linha', de: ['L * 0.1', '0'], ate: ['L * 0.1', 'P'] },
+      { tipo: 'linha', de: ['L * 0.9', '0'], ate: ['L * 0.9', 'P'] },
+      { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) * 0.36' },
     ],
   };
 }

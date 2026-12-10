@@ -94,6 +94,18 @@ export interface PlanoReferencia {
   nome: string;
   eixo: Eixo;
   posicao: Expr;
+  /** Quando verdadeiro, impede mover este plano livremente por arraste na tela. */
+  trava?: boolean;
+}
+
+/** Cota entre planos de referência (ou entre `'origem'` e um plano), opcionalmente ligada a um parâmetro e travada. */
+export interface CotaPlano {
+  id: string;
+  eixo: Eixo;
+  dePlanoId: string;
+  atePlanoId: string;
+  parametro?: string;
+  travada?: boolean;
 }
 
 // ───────────────────────── peças ─────────────────────────
@@ -238,6 +250,8 @@ export interface Familia {
   origem: OrigemFamilia;
   parametros: Parametro[];
   planos: PlanoReferencia[];
+  /** Cotas entre planos ligadas opcionalmente a parâmetros e cadeado (F4). */
+  cotasPlano?: CotaPlano[];
   pecas: Peca[];
   aninhados: Aninhado[];
   ferragens: Ferragem[];
@@ -253,6 +267,8 @@ export interface Familia {
   caixaria?: Caixaria;
   /** Sólidos paramétricos de forma curva ou seção livre (ADR 0061 §D2); ausente = só peças. */
   corpos?: Corpo[];
+  /** Quando true, no detalhe médio/fino do 3D os `corpos` substituem visualmente as `pecas` nominais (F7). */
+  corposSubstituemPecas3d?: boolean;
   /** Pontos de conexão tipados de MEP e estrutura (ADR 0061 §D3); ausente = nenhum. */
   ligacoes?: Ligacao[];
   /** Símbolos 2D desenhados por vista (ADR 0061 §D4); ausente = só a projeção automática. */

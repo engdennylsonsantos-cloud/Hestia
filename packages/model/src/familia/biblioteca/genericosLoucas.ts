@@ -1,4 +1,5 @@
 import type { Familia } from '../tipos.ts';
+import { corposCubaRealista, simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, booleano, chapaZ, comprimento, derivado, enumerado, material, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -95,63 +96,86 @@ export const GENERICOS_NOVOS: Familia[] = [FAMILIA_BLOCO_CAIXA, FAMILIA_PAINEL_P
 
 // ───────────────────────── louças e metais ─────────────────────────
 
-export const FAMILIA_CUBA_INOX: Familia = nova({
-  id: 'fam_cuba_inox',
-  nome: 'Cuba de inox quadrada',
-  categoria: 'loucas',
-  descricao: 'Cuba de inox quadrada de sobrepor, feita de chapas planas (fundo, quatro paredes e ralo). Sem curvas; a válvula e a torneira virão por bloco importado.',
-  parametros: [
-    comprimento('L', 'Largura', 400, 300, 600),
-    comprimento('A', 'Profundidade da cuba', 200, 150, 300),
-    comprimento('P', 'Comprimento', 400, 300, 600),
-    comprimento('e', 'Espessura da chapa', 2, 1, 5, 1),
+export const FAMILIA_CUBA_INOX: Familia = {
+  ...nova({
+    id: 'fam_cuba_inox',
+    nome: 'Cuba de inox quadrada',
+    categoria: 'loucas',
+    descricao: 'Cuba de inox quadrada de sobrepor, feita de chapas planas (fundo, quatro paredes e ralo). Sem curvas; a válvula e a torneira virão por bloco importado.',
+    parametros: [
+      comprimento('L', 'Largura', 400, 300, 600),
+      comprimento('A', 'Profundidade da cuba', 200, 150, 300),
+      comprimento('P', 'Comprimento', 400, 300, 600),
+      comprimento('e', 'Espessura da chapa', 2, 1, 5, 1),
+    ],
+    pecas: [
+      chapaZ('fundo', 'Fundo', 'base', 'e', 'e', '0', 'L - 2 * e', 'P - 2 * e', 'e', IN),
+      placaY('frente', 'Parede frontal', 'painel', '0', '0', '0', 'L', 'A', 'e', IN),
+      placaY('traseira', 'Parede traseira', 'painel', '0', 'P - e', '0', 'L', 'A', 'e', IN),
+      placaX('esquerda', 'Parede esquerda', 'lateral', '0', 'e', '0', 'P - 2 * e', 'A', 'e', IN),
+      placaX('direita', 'Parede direita', 'lateral', 'L - e', 'e', '0', 'P - 2 * e', 'A', 'e', IN),
+      bloco('ralo', 'Ralo', 'L / 2 - 30', 'P / 2 - 30', 'e', '60', '60', '3', IN),
+    ],
+    tipos: [
+      { id: 'cuba40', nome: 'Cuba 400 × 400 × 200', valores: { L: 400, P: 400, A: 200 } },
+      { id: 'cuba50', nome: 'Cuba 500 × 500 × 250', valores: { L: 500, P: 500, A: 250 } },
+      { id: 'cuba34', nome: 'Cuba 340 × 340 × 170', valores: { L: 340, P: 340, A: 170 } },
+    ],
+    tipoPadrao: 'cuba40',
+  }),
+  corpos: corposCubaRealista(false, false, IN),
+  corposSubstituemPecas3d: true,
+  simbolos: [
+    simboloComMascara(
+      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+      [{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '32' }],
+    ),
   ],
-  pecas: [
-    chapaZ('fundo', 'Fundo', 'base', 'e', 'e', '0', 'L - 2 * e', 'P - 2 * e', 'e', IN),
-    placaY('frente', 'Parede frontal', 'painel', '0', '0', '0', 'L', 'A', 'e', IN),
-    placaY('traseira', 'Parede traseira', 'painel', '0', 'P - e', '0', 'L', 'A', 'e', IN),
-    placaX('esquerda', 'Parede esquerda', 'lateral', '0', 'e', '0', 'P - 2 * e', 'A', 'e', IN),
-    placaX('direita', 'Parede direita', 'lateral', 'L - e', 'e', '0', 'P - 2 * e', 'A', 'e', IN),
-    bloco('ralo', 'Ralo', 'L / 2 - 30', 'P / 2 - 30', 'e', '60', '60', '3', IN),
-  ],
-  tipos: [
-    { id: 'cuba40', nome: 'Cuba 400 × 400 × 200', valores: { L: 400, P: 400, A: 200 } },
-    { id: 'cuba50', nome: 'Cuba 500 × 500 × 250', valores: { L: 500, P: 500, A: 250 } },
-    { id: 'cuba34', nome: 'Cuba 340 × 340 × 170', valores: { L: 340, P: 340, A: 170 } },
-  ],
-  tipoPadrao: 'cuba40',
-});
+};
 
-export const FAMILIA_CUBA_EMBUTIR: Familia = nova({
-  id: 'fam_cuba_embutir',
-  nome: 'Cuba de embutir retangular',
-  categoria: 'loucas',
-  descricao: 'Cuba retangular de embutir com aba de apoio de 30 mm e cuba de chapas planas por baixo, em inox ou em outro material (padrão inox).',
-  parametros: [
-    comprimento('L', 'Largura', 500, 400, 900),
-    comprimento('A', 'Altura total', 180, 120, 300),
-    comprimento('P', 'Profundidade', 400, 300, 550),
-    comprimento('e', 'Espessura da chapa', 2, 1, 5, 1),
-    material('materialCuba', 'Material da cuba', 'mat_metal'),
+export const FAMILIA_CUBA_EMBUTIR: Familia = {
+  ...nova({
+    id: 'fam_cuba_embutir',
+    nome: 'Cuba de embutir retangular',
+    categoria: 'loucas',
+    descricao: 'Cuba retangular de embutir com aba de apoio de 30 mm e cuba de chapas planas por baixo, em inox ou em outro material (padrão inox).',
+    parametros: [
+      comprimento('L', 'Largura', 500, 400, 900),
+      comprimento('A', 'Altura total', 180, 120, 300),
+      comprimento('P', 'Profundidade', 400, 300, 550),
+      comprimento('e', 'Espessura da chapa', 2, 1, 5, 1),
+      material('materialCuba', 'Material da cuba', 'mat_metal'),
+    ],
+    pecas: [
+      chapaZ('abaFrente', 'Aba frontal', 'tampo', '0', '0', 'A - e', 'L', '30', 'e', 'materialCuba'),
+      chapaZ('abaFundo', 'Aba traseira', 'tampo', '0', 'P - 30', 'A - e', 'L', '30', 'e', 'materialCuba'),
+      chapaZ('abaEsq', 'Aba esquerda', 'tampo', '0', '30', 'A - e', '30', 'P - 60', 'e', 'materialCuba'),
+      chapaZ('abaDir', 'Aba direita', 'tampo', 'L - 30', '30', 'A - e', '30', 'P - 60', 'e', 'materialCuba'),
+      chapaZ('fundoCuba', 'Fundo da cuba', 'base', '30 + e', '30 + e', '0', 'L - 60 - 2 * e', 'P - 60 - 2 * e', 'e', 'materialCuba'),
+      placaY('paredeFrente', 'Parede frontal', 'painel', '30', '30', '0', 'L - 60', 'A - e', 'e', 'materialCuba'),
+      placaY('paredeFundo', 'Parede traseira', 'painel', '30', 'P - 30 - e', '0', 'L - 60', 'A - e', 'e', 'materialCuba'),
+      placaX('paredeEsq', 'Parede esquerda', 'lateral', '30', '30 + e', '0', 'P - 60 - 2 * e', 'A - e', 'e', 'materialCuba'),
+      placaX('paredeDir', 'Parede direita', 'lateral', 'L - 30 - e', '30 + e', '0', 'P - 60 - 2 * e', 'A - e', 'e', 'materialCuba'),
+    ],
+    tipos: [
+      { id: 'embutir50', nome: 'Cuba 500 × 400 × 180', valores: { L: 500, P: 400, A: 180 } },
+      { id: 'embutir60', nome: 'Cuba 600 × 450 × 200', valores: { L: 600, P: 450, A: 200 } },
+      { id: 'embutir_dupla', nome: 'Cuba grande 800 × 450 × 200', valores: { L: 800, P: 450, A: 200 } },
+    ],
+    tipoPadrao: 'embutir50',
+  }),
+  corpos: corposCubaRealista(true, false, 'materialCuba'),
+  corposSubstituemPecas3d: true,
+  simbolos: [
+    simboloComMascara(
+      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+      [
+        { tipo: 'polilinha', pontos: [['30', '30'], ['L - 30', '30'], ['L - 30', 'P - 30'], ['30', 'P - 30']], fechada: true },
+        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '32' },
+      ],
+    ),
   ],
-  pecas: [
-    chapaZ('abaFrente', 'Aba frontal', 'tampo', '0', '0', 'A - e', 'L', '30', 'e', 'materialCuba'),
-    chapaZ('abaFundo', 'Aba traseira', 'tampo', '0', 'P - 30', 'A - e', 'L', '30', 'e', 'materialCuba'),
-    chapaZ('abaEsq', 'Aba esquerda', 'tampo', '0', '30', 'A - e', '30', 'P - 60', 'e', 'materialCuba'),
-    chapaZ('abaDir', 'Aba direita', 'tampo', 'L - 30', '30', 'A - e', '30', 'P - 60', 'e', 'materialCuba'),
-    chapaZ('fundoCuba', 'Fundo da cuba', 'base', '30 + e', '30 + e', '0', 'L - 60 - 2 * e', 'P - 60 - 2 * e', 'e', 'materialCuba'),
-    placaY('paredeFrente', 'Parede frontal', 'painel', '30', '30', '0', 'L - 60', 'A - e', 'e', 'materialCuba'),
-    placaY('paredeFundo', 'Parede traseira', 'painel', '30', 'P - 30 - e', '0', 'L - 60', 'A - e', 'e', 'materialCuba'),
-    placaX('paredeEsq', 'Parede esquerda', 'lateral', '30', '30 + e', '0', 'P - 60 - 2 * e', 'A - e', 'e', 'materialCuba'),
-    placaX('paredeDir', 'Parede direita', 'lateral', 'L - 30 - e', '30 + e', '0', 'P - 60 - 2 * e', 'A - e', 'e', 'materialCuba'),
-  ],
-  tipos: [
-    { id: 'embutir50', nome: 'Cuba 500 × 400 × 180', valores: { L: 500, P: 400, A: 180 } },
-    { id: 'embutir60', nome: 'Cuba 600 × 450 × 200', valores: { L: 600, P: 450, A: 200 } },
-    { id: 'embutir_dupla', nome: 'Cuba grande 800 × 450 × 200', valores: { L: 800, P: 450, A: 200 } },
-  ],
-  tipoPadrao: 'embutir50',
-});
+};
 
 export const FAMILIA_BANCADA_CUBA: Familia = nova({
   id: 'fam_bancada_recorte_cuba',

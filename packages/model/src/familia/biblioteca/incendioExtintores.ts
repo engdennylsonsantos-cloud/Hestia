@@ -1,6 +1,9 @@
 import type { Familia, Valor } from '../tipos.ts';
-import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
+import type { Corpo } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
+import { corposExtintorRealista } from './mepCorposIncendio.ts';
+import { simboloCircularComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, derivado, nova } from './novosApoio.ts';
 
 /*
@@ -13,14 +16,14 @@ import { bloco, comprimento, contornoElipse, derivado, nova } from './novosApoio
 const ME = 'mat_metal';
 const PR = 'mat_preto';
 
-/** Símbolo 2D de planta que substitui a projeção automática das peças. */
-function simboloPlanta(primitivos: Primitivo2D[]): Simbolo2D {
-  return { id: 'planta', nome: 'Planta', vistas: ['planta'], plano: 'xy', substituiGeometria: true, primitivos };
-}
-
-/** Acrescenta ligações (nenhuma), símbolo e classe IFC a uma família de `nova` (molde do hidrossanitário). */
-function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc }): Familia {
-  return { ...f, ligacoes: extra.ligacoes, simbolos: extra.simbolos, ifc: { classe: extra.ifc } };
+function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc; corpos?: Corpo[] }): Familia {
+  return {
+    ...f,
+    ligacoes: extra.ligacoes,
+    simbolos: extra.simbolos,
+    ifc: { classe: extra.ifc },
+    ...(extra.corpos ? { corpos: extra.corpos, corposSubstituemPecas3d: true } : {}),
+  };
 }
 
 /** Altura da base padrão (mm): é o valor da nota `incendio.extintor.alturaBase`. */
@@ -74,11 +77,12 @@ function familiaExtintor(d: DadosExtintor): Familia {
     {
       ligacoes: [],
       simbolos: [
-        simboloPlanta([
+        simboloCircularComMascara('D / 2', 'D / 2', 'D / 2', 'D / 2', [
           { tipo: 'circulo', centro: ['D / 2', 'D / 2'], raio: 'D / 2' },
           { tipo: 'texto', posicao: ['D / 2', 'D / 2'], texto: `"${d.sigla}"`, altura: 'D * 0.35' },
-        ]),
+        ], false),
       ],
+      corpos: corposExtintorRealista(d.id === 'fam_inc_extintor_co2'),
       ifc: 'IFCFIRESUPPRESSIONTERMINAL',
     },
   );

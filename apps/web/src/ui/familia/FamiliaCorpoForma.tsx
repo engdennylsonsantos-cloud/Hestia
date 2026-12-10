@@ -1,13 +1,15 @@
-import { definirPerfil, editarCorpo, type Corpo, type FormaCorpo, type Perfil, type Ponto2 } from '@hestia/model';
-import type { ReactElement } from 'react';
+import { definirPerfil, editarCorpo, type AncoraMalha, type Corpo, type FormaCorpo, type Perfil, type Ponto2 } from '@hestia/model';
+import { useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Lista } from '../kit/index.ts';
+import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
 import { FamiliaCorpoCaminho } from './FamiliaCorpoCaminho.tsx';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import {
   CAMPOS_PERFIL,
   ROTULO_PERFIL,
   TIPOS_PERFIL,
+  campoOpcional,
   comCampo,
   criarPerfilPadrao,
   executarCorpo,
@@ -52,6 +54,8 @@ export function FamiliaCorpoForma({ corpo }: Props): ReactElement {
           <PerfilEditor corpoId={id} titulo={t('fam_corpo_perfil')} perfil={forma.perfil} />
           <div className="fam-grp"><div className="fam-gh">{t('fam_corpo_medidas')}</div>
             {campo('comprimento', t('fam_corpo_comprimento'))}
+            {campo('arredondarArestas', t('fam_corpo_arredondar_arestas'), true)}
+            {campo('chanfrarArestas', t('fam_corpo_chanfrar_arestas'), true)}
           </div>
         </>
       );
@@ -70,24 +74,120 @@ export function FamiliaCorpoForma({ corpo }: Props): ReactElement {
       return (
         <>
           <PerfilEditor corpoId={id} titulo={t('fam_corpo_perfil')} perfil={forma.perfil} />
-          <div className="fam-grp">
-            <FamiliaCorpoCaminho corpoId={id} caminho={forma.caminho} />
-            <CampoCorpo
-              key={`segmentosPorCurva:${forma.caminho.segmentosPorCurva ?? ''}`}
-              id={`fcf-${id}-segmentosPorCurva`}
-              rotulo="segmentosPorCurva"
-              valor={forma.caminho.segmentosPorCurva ?? ''}
-              opcional
-              gravar={(texto) => executarCorpo('Editar segmentos da curva', (f) => editarCorpo(f, id, {
-                forma: { ...forma, caminho: comCampo(forma.caminho, 'segmentosPorCurva', texto) },
-              }))}
-            />
-          </div>
+          <CaminhoEditor corpoId={id} forma={forma} />
+        </>
+      );
+    case 'varreduraMesclada':
+      return (
+        <>
+          <PerfilEditor corpoId={id} lado="A" titulo={t('fam_corpo_perfil_a')} perfil={forma.perfilA} />
+          <PerfilEditor corpoId={id} lado="B" titulo={t('fam_corpo_perfil_b')} perfil={forma.perfilB} />
+          <CaminhoEditor corpoId={id} forma={forma} />
         </>
       );
     case 'transicao':
       return <TransicaoEditor corpoId={id} forma={forma} />;
+    case 'malha':
+      return <MalhaImportadaEditor corpoId={id} forma={forma} gravarMedida={(campo, texto) => gravarForma('Editar medida', campo, texto)} />;
   }
+}
+
+const EIXOS_ANCORA: readonly (keyof AncoraMalha)[] = ['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'];
+
+function MalhaImportadaEditor({
+  corpoId,
+  forma,
+  gravarMedida,
+}: {
+  corpoId: string;
+  forma: Extract<FormaCorpo, { tipo: 'malha' }>;
+  gravarMedida: (campo: string, texto: string) => string | null;
+}): ReactElement {
+  const { t } = useT();
+  const arqRef = useRef<HTMLInputElement | null>(null);
+  const [lendo, setLendo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const gravarAncora = (chave: keyof AncoraMalha, texto: string): string | null => {
+    const v = Number(texto.replace(',', '.'));
+    if (!Number.isFinite(v) || v < 0 || v > 1) return 'Informe fração entre 0 e 1.';
+    const ancoras: AncoraMalha = { ...(forma.ancoras ?? {}), [chave]: Math.round(v * 1000) / 1000 };
+    return executarCorpo('Editar âncora da malha', (f) => editarCorpo(f, corpoId, { forma: { ...forma, ancoras } }));
+  };
+
+  return (
+    <>
+      <div className="fam-grp">
+        <div className="fam-gh">{t('fam_corpo_malha')}</div>
+        <input
+          ref={arqRef}
+          type="file"
+          className="fam-arquivo-oculto"
+          accept=".glb,.gltf,.obj,.skp"
+          onChange={async (e) => {
+            const arq = e.target.files?.[0];
+            e.target.value = '';
+            if (!arq) return;
+            setLendo(true);
+            setErro(null);
+            const r = await importarArquivoParaMalha(arq);
+            setLendo(false);
+            if (typeof r === 'string') { setErro(r); return; }
+            const motivo = executarCorpo('Importar malha', (f) => editarCorpo(f, corpoId, { forma: r }));
+            if (motivo) setErro(motivo);
+          }}
+        />
+        <button type="button" className="fam-bt" disabled={lendo} onClick={() => arqRef.current?.click()}>
+          {lendo ? t('fam_corpo_malha_lendo') : t('fam_corpo_malha_importar')}
+        </button>
+        {forma.origemArquivo && <div className="fam-hint">{forma.origemArquivo}</div>}
+        {erro && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+      </div>
+      <div className="fam-grp">
+        <div className="fam-gh">{t('fam_corpo_medidas')}</div>
+        <CampoCorpo key={`larg:${forma.largura}`} id={`fcf-${corpoId}-largura`} rotulo={t('fam_corpo_malha_largura')} valor={forma.largura} gravar={(txt) => gravarMedida('largura', txt)} />
+        <CampoCorpo key={`prof:${forma.profundidade}`} id={`fcf-${corpoId}-profundidade`} rotulo={t('fam_corpo_malha_profundidade')} valor={forma.profundidade} gravar={(txt) => gravarMedida('profundidade', txt)} />
+        <CampoCorpo key={`alt:${forma.altura}`} id={`fcf-${corpoId}-altura`} rotulo={t('fam_corpo_malha_altura')} valor={forma.altura} gravar={(txt) => gravarMedida('altura', txt)} />
+      </div>
+      <div className="fam-grp">
+        <div className="fam-gh">{t('fam_corpo_malha_ancoras')}</div>
+        {EIXOS_ANCORA.map((chave) => (
+          <CampoCorpo
+            key={`${chave}:${forma.ancoras?.[chave] ?? ''}`}
+            id={`fcf-${corpoId}-${chave}`}
+            rotulo={chave}
+            valor={String(forma.ancoras?.[chave] ?? (chave.endsWith('Min') ? 0 : 1))}
+            formula={false}
+            gravar={(txt) => gravarAncora(chave, txt)}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function CaminhoEditor({
+  corpoId,
+  forma,
+}: {
+  corpoId: string;
+  forma: Extract<FormaCorpo, { tipo: 'varredura' | 'varreduraMesclada' }>;
+}): ReactElement {
+  return (
+    <div className="fam-grp">
+      <FamiliaCorpoCaminho corpoId={corpoId} caminho={forma.caminho} />
+      <CampoCorpo
+        key={`segmentosPorCurva:${forma.caminho.segmentosPorCurva ?? ''}`}
+        id={`fcf-${corpoId}-segmentosPorCurva`}
+        rotulo="segmentosPorCurva"
+        valor={forma.caminho.segmentosPorCurva ?? ''}
+        opcional
+        gravar={(texto) => executarCorpo('Editar segmentos da curva', (f) => editarCorpo(f, corpoId, {
+          forma: { ...forma, caminho: comCampo(forma.caminho, 'segmentosPorCurva', texto) },
+        }))}
+      />
+    </div>
+  );
 }
 
 function TransicaoEditor({ corpoId, forma }: { corpoId: string; forma: Extract<FormaCorpo, { tipo: 'transicao' }> }): ReactElement {
@@ -145,7 +245,8 @@ function PerfilEditor({ corpoId, titulo, perfil, lado }: PerfilProps): ReactElem
   const gravarPontos = (texto: string): string | null => {
     const pontos = textoParaPontos(texto);
     if (typeof pontos === 'string') return pontos;
-    return executarCorpo('Editar pontos do perfil', (f) => definirPerfil(f, corpoId, { tipo: 'poligono', pontos }, lado));
+    const base = perfil.tipo === 'poligono' ? { ...perfil, pontos } : { tipo: 'poligono' as const, pontos };
+    return executarCorpo('Editar pontos do perfil', (f) => definirPerfil(f, corpoId, base, lado));
   };
 
   return (
@@ -160,7 +261,7 @@ function PerfilEditor({ corpoId, titulo, perfil, lado }: PerfilProps): ReactElem
           id={`${prefixo}-${nome}`}
           rotulo={nome}
           valor={lerCampo(perfil, nome)}
-          opcional={nome === 'segmentos' || nome === 'raio'}
+          opcional={campoOpcional(nome)}
           gravar={(texto) => gravarCampo(nome, texto)}
         />
       ))}

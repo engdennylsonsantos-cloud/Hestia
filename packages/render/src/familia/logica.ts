@@ -99,6 +99,7 @@ const PAPEIS_GROSSO: ReadonlySet<string> = new Set(['lateral', 'base', 'tampo', 
 export function pecaVisivel(p: PecaResolvida, detalhe: NivelDetalhe3d, portas: boolean): boolean {
   if (p.vazio) return true;
   if (!portas && ePorta(p)) return false;
+  if (p.detalhe3d !== undefined && p.detalhe3d.length > 0) return p.detalhe3d.includes(detalhe);
   if (detalhe === 'fino') return true;
   if (detalhe === 'medio') return p.papel !== 'travessa' && p.papel !== 'rodape';
   return PAPEIS_GROSSO.has(p.papel);

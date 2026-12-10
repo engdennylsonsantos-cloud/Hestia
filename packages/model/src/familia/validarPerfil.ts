@@ -29,16 +29,18 @@ interface DefinicaoPerfil {
 
 const MEDIDAS_LAMINADO = ['altura', 'largura', 'almaEsp', 'mesaEsp'] as const;
 
+const CANTOS_OPC = ['raioCanto', 'chanfroCanto'] as const;
+
 const PERFIS = new Map<string, DefinicaoPerfil>([
   ['circulo', { obrigatorios: ['diametro'], opcionais: ['segmentos'] }],
   ['anel', { obrigatorios: ['diametroExterno', 'diametroInterno'], opcionais: ['segmentos'] }],
-  ['retangulo', { obrigatorios: ['largura', 'altura'], opcionais: ['raio'] }],
-  ['retanguloOco', { obrigatorios: ['largura', 'altura', 'espessura'], opcionais: [] }],
-  ['poligono', { obrigatorios: [], opcionais: [] }],
-  ['perfilI', { obrigatorios: MEDIDAS_LAMINADO, opcionais: [] }],
-  ['perfilU', { obrigatorios: MEDIDAS_LAMINADO, opcionais: [] }],
-  ['perfilT', { obrigatorios: MEDIDAS_LAMINADO, opcionais: [] }],
-  ['perfilL', { obrigatorios: ['abaA', 'abaB', 'esp'], opcionais: [] }],
+  ['retangulo', { obrigatorios: ['largura', 'altura'], opcionais: ['raio', ...CANTOS_OPC] }],
+  ['retanguloOco', { obrigatorios: ['largura', 'altura', 'espessura'], opcionais: [...CANTOS_OPC] }],
+  ['poligono', { obrigatorios: [], opcionais: [...CANTOS_OPC] }],
+  ['perfilI', { obrigatorios: MEDIDAS_LAMINADO, opcionais: [...CANTOS_OPC] }],
+  ['perfilU', { obrigatorios: MEDIDAS_LAMINADO, opcionais: [...CANTOS_OPC] }],
+  ['perfilT', { obrigatorios: MEDIDAS_LAMINADO, opcionais: [...CANTOS_OPC] }],
+  ['perfilL', { obrigatorios: ['abaA', 'abaB', 'esp'], opcionais: [...CANTOS_OPC] }],
 ]);
 
 /** Furos da seção: o perfil `anel` e o `retanguloOco` são os únicos que os têm (CONTRATO §2.2). */
@@ -106,6 +108,11 @@ export function validarPerfil(perfil: unknown, onde: string, diag: Problema[]): 
         `${onde}.segmentos`,
       ));
     }
+  }
+  for (const cantoCampo of CANTOS_OPC) {
+    if (!definicao.opcionais.includes(cantoCampo)) continue;
+    const v = literal(perfil[cantoCampo]);
+    if (v !== undefined && v < 0) diag.push(criarProblema('faixa', `${cantoCampo} não pode ser negativo`, `${onde}.${cantoCampo}`));
   }
 
   if (perfil.tipo === 'poligono') validarPontosDoPoligono(perfil.pontos, onde, diag);

@@ -33,6 +33,8 @@ export * from './corposPerfil.ts';
 export * from './corposCaminho.ts';
 export * from './corposMalha.ts';
 export * from './corposMalhaRevolucao.ts';
+export * from './corposMalhaVarreduraMesclada.ts';
+export * from './corposMalhaImportada.ts';
 export * from './corposLigacoes.ts';
 export * from './ligacoesEncaixe.ts';
 export * from './orientarSegmento.ts';

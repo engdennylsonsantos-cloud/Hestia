@@ -1,4 +1,5 @@
 import type { Familia, Parametro } from '../tipos.ts';
+import { corposRegistroRealista, simboloRegistroPlanta } from './mepCorposHidro.ts';
 import { derivado } from './novosApoio.ts';
 import { corpoGas, dimensao, encaixeDe, familiaGas, ligacaoGas, mm, parametroDe, parametroDn, parametroEncaixe, parametroEspessura, tiposPorDn } from './tuboGasApoio.ts';
 
@@ -34,12 +35,6 @@ function parametrosRegistro(): Parametro[] {
   ];
 }
 
-/** Corpo cilíndrico de eixo X entre as duas pontas, e a haste vertical até o eixo do volante. */
-const corpoRegistro = () => [
-  corpoGas('corpo', 'Corpo do registro', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dc' }, comprimento: '2 * Ce' }, { origem: ['0 - Ce', '0', '0'], rotacao: ['0', '90', '0'] }),
-  corpoGas('haste', 'Haste', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'De * 0.5' }, comprimento: 'Dc / 2 + Hh' }, { origem: ['0', '0', '0'] }),
-];
-
 /** Ligações nas duas pontas de DN, saindo do corpo em −X e +X. */
 const ligacoesRegistro = () => [
   ligacaoGas('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0'], 'De'),
@@ -53,28 +48,21 @@ const caixaRegistro = (prof: number) => (dn: number): Record<string, number> => 
   P: mm(prof * dn),
 });
 
-export const FAMILIA_GAS_REGISTRO: Familia = familiaGas({
-  id: 'fam_gas_registro',
-  nome: 'Registro de gás',
-  categoria: 'conexao_tubo',
-  descricao: 'Registro de gás: corpo cilíndrico com duas pontas de DN (A e B), haste e volante em alavanca no topo. Maciço na v1. Valores típicos de mercado (conferir).',
-  parametros: parametrosRegistro(),
-  corpos: [
-    ...corpoRegistro(),
-    // CONFERIR: alavanca de catálogo; aqui uma placa retangular de Dv × 0,4 De sobre a haste.
-    corpoGas(
-      'volante',
-      'Alavanca',
-      'conexao',
-      { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'Dv', altura: 'De * 0.4' }, comprimento: 'Hv' },
-      { origem: ['0', '0', 'Dc / 2 + Hh'] },
-    ),
-  ],
-  ligacoes: ligacoesRegistro(),
-  ifc: { classe: 'IFCPIPEFITTING' },
-  tipos: tiposPorDn(caixaRegistro(1.6)),
-  tipoPadrao: 'dn20',
-});
+export const FAMILIA_GAS_REGISTRO: Familia = {
+  ...familiaGas({
+    id: 'fam_gas_registro',
+    nome: 'Registro de gás',
+    categoria: 'conexao_tubo',
+    descricao: 'Registro de gás: corpo cilíndrico com duas pontas de DN (A e B), haste e volante em alavanca no topo. Maciço na v1. Valores típicos de mercado (conferir).',
+    parametros: parametrosRegistro(),
+    corpos: corposRegistroRealista('esfera', 'mat_latao', 'mat_pvc_amarelo'),
+    ligacoes: ligacoesRegistro(),
+    ifc: { classe: 'IFCPIPEFITTING' },
+    tipos: tiposPorDn(caixaRegistro(1.6)),
+    tipoPadrao: 'dn20',
+  }),
+  simbolos: [simboloRegistroPlanta('RG')],
+};
 
 export const FAMILIA_GAS_PONTO: Familia = familiaGas({
   id: 'fam_gas_ponto',

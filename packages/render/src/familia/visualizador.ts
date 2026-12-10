@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- integração MEP: o visualizador junta peças, corpos e ligações; dividir (cena dos corpos/ligações em classe própria) na 0.2.9. */
-import { malhaDasPecas, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
+import { malhaDasPecas, recortarMalhaPorVazios, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
@@ -13,6 +13,7 @@ import {
 } from './logica.ts';
 import { CorposNaCena } from './visualizadorCorpos.ts';
 import { LigacoesNaCena } from './visualizadorLigacoes.ts';
+import { PlanosNaCena, type Plano3D } from './visualizadorPlanos.ts';
 import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
 import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
@@ -75,8 +76,10 @@ export class VisualizadorFamilia {
   private auxiliarLuz: THREE.Group | null = null;
   private readonly corposCena = new CorposNaCena();
   private readonly ligacoesCena = new LigacoesNaCena();
+  private readonly planosCena = new PlanosNaCena();
   private visuais: PecaNaCena[] = [];
   private pecas: readonly PecaResolvida[] = [];
+  private corpos: readonly CorpoResolvido[] = [];
   private esfera: { centro: [number, number, number]; raio: number } = { centro: [0, 0, 0], raio: 1 };
   private selecionada: number | null = null;
   /** Peças realçadas como grupo (módulo aninhado selecionado), além da `selecionada`. */
@@ -87,6 +90,7 @@ export class VisualizadorFamilia {
   private opacidade = 1;
   private detalhe: NivelDetalhe3d = 'fino';
   private portas = true;
+  private substituirPecasPorCorpos = false;
   private inicioToque: { x: number; y: number } | null = null;
   private quadro: number | null = null;
   private enquadrou = false;
@@ -112,7 +116,7 @@ export class VisualizadorFamilia {
     const hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
     const direcional = new THREE.DirectionalLight(0xffffff, 2.4);
     direcional.position.set(3, -4, 6);
-    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo);
+    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo);
     this.cena.add(hemisferica, direcional, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
@@ -132,14 +136,15 @@ export class VisualizadorFamilia {
     this.limparPecas();
     this.pecas = [...pecas];
     this.esfera = this.esferaAtual();
-    const { solidas, vazios } = malhaDasPecas(this.pecas);
+    const { solidas: bruta, vazios } = malhaDasPecas(this.pecas);
+    const solidas = this.corpos.some((c) => c.vazio) ? recortarMalhaPorVazios(bruta, this.corpos) : bruta;
     this.pecas.forEach((peca, indice) => {
       const geometria = geometriaDaMalha(malhaDaPeca(peca.vazio ? vazios : solidas, indice));
       const material = criarMaterialPeca(peca, this.materiais, this.opacidade);
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${peca.nome} #${peca.indice}`;
       mesh.position.fromArray(deslocamentoDeExplosao(peca, this.fatorExplosao, this.esfera.centro));
-      mesh.visible = pecaVisivel(peca, this.detalhe, this.portas);
+      mesh.visible = this.pecaVisivelNaTela(peca);
       this.indiceDoObjeto.set(mesh, indice);
       const materialArestas = new THREE.LineBasicMaterial({ color: 0x0078d4 });
       const arestas = new THREE.LineSegments(new THREE.EdgesGeometry(geometria), materialArestas);
@@ -160,15 +165,28 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
-  /** Malhas dos corpos (ficha B2): sólidos em cor do material, vazios em azul translúcido. Lista vazia limpa. Não mexe na câmera de peças. */
+  /** Malhas dos corpos (ficha B2/F2): sólidos recortados por vazios em cor do material, vazios em azul translúcido. */
   definirCorpos(corpos: readonly CorpoResolvido[]): void {
     if (this.destruido) return;
+    const tinhaVazio = this.corpos.some((c) => c.vazio);
+    this.corpos = corpos;
     this.corposCena.definir(corpos, this.materiais, this.opacidade, this.detalhe);
+    if (this.pecas.length > 0 && (tinhaVazio || corpos.some((c) => c.vazio))) {
+      this.definirPecas(this.pecas);
+    }
     this.esfera = this.esferaAtual();
+    this.atualizarVisibilidadePecas();
     if (!this.enquadrou && (this.visuais.length > 0 || this.corposCena.temMalha())) {
       this.enquadrou = true;
       this.vista('iso');
     }
+    this.agendarDesenho();
+  }
+
+  /** Planos de referência no 3D (F4). */
+  definirPlanos(planos: readonly Plano3D[], visivel: boolean): void {
+    if (this.destruido) return;
+    this.planosCena.definir(planos, visivel, Math.max(0.6, this.esfera.raio * 1.2));
     this.agendarDesenho();
   }
 
@@ -406,12 +424,29 @@ export class VisualizadorFamilia {
     this.definirExplodir(this.fatorExplosao);
   }
 
+  private pecaVisivelNaTela(peca: PecaResolvida): boolean {
+    if (this.substituirPecasPorCorpos && this.detalhe !== 'grosso' && this.corposCena.temMalha()) return false;
+    return pecaVisivel(peca, this.detalhe, this.portas);
+  }
+
+  private atualizarVisibilidadePecas(): void {
+    for (const visual of this.visuais) visual.mesh.visible = this.pecaVisivelNaTela(visual.peca);
+  }
+
+  definirSubstituirPecasPorCorpos(ativo: boolean): void {
+    if (this.destruido || this.substituirPecasPorCorpos === ativo) return;
+    this.substituirPecasPorCorpos = ativo;
+    this.atualizarVisibilidadePecas();
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
   definirDetalhe(detalhe: NivelDetalhe3d, portas: boolean): void {
     if (this.destruido) return;
     this.detalhe = detalhe;
     this.portas = portas;
-    for (const visual of this.visuais) visual.mesh.visible = pecaVisivel(visual.peca, detalhe, portas);
     this.corposCena.definirDetalhe(detalhe);
+    this.atualizarVisibilidadePecas();
     this.aplicarSelecao();
     this.agendarDesenho();
   }

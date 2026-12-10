@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
+import { arrastarPlano, encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useProject } from '../../editor/controller.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
@@ -139,6 +139,7 @@ export function FamilyEditor(): ReactElement | null {
   const corte = useFamilia((s) => s.corte);
   const portas = useFamilia((s) => s.portas);
   const detalhe = useFamilia((s) => s.detalhe);
+  const mostrarPlanos = useFamilia((s) => s.mostrarPlanos);
   const sel = useFamilia((s) => s.sel);
   const tipoId = useFamilia((s) => s.tipoId);
   const res = useResolucao();
@@ -166,7 +167,18 @@ export function FamilyEditor(): ReactElement | null {
         <div className="fam-work">
           <div className="fam-vtabs">
             {VISTAS.map(([v, chave]) => (
-              <button key={v} className={vista === v ? 'on' : ''} title={v === 'frente' ? t('famv_aba_dica') : v === '3d' ? t('famv_aba_3d_dica') : undefined} onClick={() => set({ vista: v })}>{t(chave)}</button>
+              <button
+                key={v}
+                className={vista === v ? 'on' : ''}
+                title={v === 'frente' ? t('famv_aba_dica') : v === '3d' ? t('famv_aba_3d_dica') : undefined}
+                onClick={() => {
+                  if (vista !== v && v === 'planta') set({ vista: v, detalhe: 'grosso' });
+                  else if (vista !== v && v === '3d') set({ vista: v, detalhe: 'fino' });
+                  else set({ vista: v });
+                }}
+              >
+                {t(chave)}
+              </button>
             ))}
             <div className="fam-vopts">
               {(vista === '3d' || vista === 'frente') && (
@@ -182,7 +194,7 @@ export function FamilyEditor(): ReactElement | null {
               ? <><div className="fam-metade">{vista3d}</div><div className="fam-metade">{frontal}</div></>
               : vista === '3d' ? vista3d
                 : vista === 'frente' ? frontal
-                  : <FamiliaVista pecas={res.pecas} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
+                  : <FamiliaVista pecas={res.pecas} corpos={res.corpos ?? []} simbolos={res.simbolos ?? []} familia={familia} env={res.env} mostrarPlanos={mostrarPlanos} onArrastarPlano={(id, mmPos) => { const vals: Record<string, number> = {}; for (const pl of familia.planos) if (typeof res.env[pl.id] === 'number') vals[pl.id] = res.env[pl.id] as number; executarPeca('Arrastar plano de referência', (f) => arrastarPlano(f, id, mmPos, vals)); }} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
           </div>
           <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span className="fam-vcb-fim">{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
         </div>

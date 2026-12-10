@@ -2,6 +2,7 @@ import { malhaDoComponente, malhaDosCorpos, resolverComponente, type Malha, type
 import {
   ACABAMENTOS_MOVEIS,
   categoriaDoElemento,
+  familiaDoComponente,
   isComponent,
   levelElevation,
   type Component,
@@ -17,6 +18,7 @@ import {
   type Project,
 } from '@hestia/model';
 import { corpoVisivel3d, malhaDoCorpoNoMundo } from '../familia/corposVisual.ts';
+import { pecaVisivel } from '../familia/logica.ts';
 import { batchOf, ofElement, type SolidBatch } from './solids.ts';
 
 /*
@@ -82,13 +84,17 @@ export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
       }
       triangulos.push({ malha: malhaDoTriangulo, t });
     };
-    for (let t = 0; t < malha.pecaDoTriangulo.length; t++) {
-      const peca = res.pecas[malha.pecaDoTriangulo[t]!];
-      if (!peca || peca.vazio) continue;
-      adicionar(resolverMaterialVisualPeca(c, peca.papel, peca.material ?? undefined), malha, t);
+    const fam = familiaDoComponente(p, c);
+    const mundo = malhaDeCorposNoMundo(p, c, res);
+    const ocultarPecas = fam?.corposSubstituemPecas3d === true && mundo !== null && (res.corpos ?? []).some((x) => !x.vazio && corpoVisivel3d(x, 'fino'));
+    if (!ocultarPecas) {
+      for (let t = 0; t < malha.pecaDoTriangulo.length; t++) {
+        const peca = res.pecas[malha.pecaDoTriangulo[t]!];
+        if (!peca || peca.vazio || !pecaVisivel(peca, 'fino', true)) continue;
+        adicionar(resolverMaterialVisualPeca(c, peca.papel, peca.material ?? undefined), malha, t);
+      }
     }
     // Corpos (ficha B2): sólidos no mundo pela matriz da instância e a elevação do nível; vazios ficam de fora, como as peças vazias.
-    const mundo = malhaDeCorposNoMundo(p, c, res);
     if (mundo !== null) {
       for (let t = 0; t < mundo.pecaDoTriangulo.length; t++) {
         const corpo = res.corpos?.[mundo.pecaDoTriangulo[t]!];

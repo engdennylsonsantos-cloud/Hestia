@@ -14,6 +14,10 @@
 .fam-sim-fundo { fill: transparent; cursor: crosshair; }
 .fam-sim-eixo { stroke: currentColor; stroke-opacity: 0.25; stroke-width: 2; stroke-dasharray: 8 6; }
 .fam-sim-geo, .fam-sim-geo * { fill: none; stroke: currentColor; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.fam-sim-geo .fam-sim-mascara, .fam-sim-outro .fam-sim-mascara { fill: var(--sheet, Canvas); fill-opacity: 0.92; }
+.fam-sim-geo .fam-sim-mascara.sem-borda, .fam-sim-outro .fam-sim-mascara.sem-borda { stroke: none; }
+.fam-sim-tracejado { stroke-dasharray: 6 4; }
+.fam-sim-vista-mascara { fill: var(--sheet, Canvas); fill-opacity: 0.95; }
 .fam-sim-geo text, .fam-sim-outro text { fill: currentColor; stroke: none; font-family: inherit; }
 .fam-sim-outro { fill: none; stroke: currentColor; stroke-opacity: 0.25; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .fam-sim-alca { fill: #2f80ed; fill-opacity: 0.35; stroke: #2f80ed; stroke-width: 2; cursor: grab; vector-effect: non-scaling-stroke; }

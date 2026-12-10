@@ -2,8 +2,9 @@ import type { Familia, Parametro } from '../tipos.ts';
 import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
 import type { Verificacao } from '../tiposRepresentacao.ts';
+import { corposCaixaDaguaEsculpida } from './mepCorposHidro.ts';
 import { comprimento, derivado } from './novosApoio.ts';
-import { corpoCaixa, familiaCaixa } from './caixasHidroApoio.ts';
+import { familiaCaixa } from './caixasHidroApoio.ts';
 import { dimensao, familiaAgua } from './tuboAguaFriaApoio.ts';
 
 /*
@@ -58,10 +59,7 @@ export const FAMILIA_CAIXA_DAGUA: Familia = familiaCaixa({
     { id: 'cx2000', nome: "Caixa d'água 2000 L (Ø1800 × 790)", valores: { L: 1800, P: 1800, H: 790, A: 830 } }, // CONFERIR: valor típico de mercado (conferir)
   ],
   tipoPadrao: 'cx1000',
-  corpos: [
-    corpoCaixa('corpo', 'Corpo', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'L' }, comprimento: 'H' }, { origem: ['L / 2', 'P / 2', '0'] }),
-    corpoCaixa('boca', 'Boca de inspeção', 'tampa', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'L * 0.4' }, comprimento: '40' }, { origem: ['L / 2', 'P / 2', 'H'] }),
-  ],
+  corpos: corposCaixaDaguaEsculpida(),
   ligacoes: [
     ligacaoCaixa('entrada', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', '25', ['L', 'P / 2 + 250', 'H - 120'], ['1', '0', '0']), // CONFERIR: valor típico de mercado (conferir)
     ligacaoCaixa('saida', 'Saída para o barrilete', 'agua_fria', 'Água fria', 'saida', '32', ['L', 'P / 2 - 250', '120'], ['1', '0', '0']), // CONFERIR: valor típico de mercado (conferir)
@@ -72,7 +70,7 @@ export const FAMILIA_CAIXA_DAGUA: Familia = familiaCaixa({
   simbolos: [
     {
       id: 'planta',
-      nome: "Planta da caixa d'água",
+      nome: 'Planta',
       vistas: ['planta'],
       plano: 'xy',
       substituiGeometria: true,

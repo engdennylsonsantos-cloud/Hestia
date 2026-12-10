@@ -1,4 +1,5 @@
 import type { BotaoAba, PainelAba } from './familiaAbaAcoes.ts';
+import { useFamilia } from './familiaStore.ts';
 
 /*
  * Painéis das abas Vista e Gerenciar (ficha G2). Estilo e nível de detalhe gravam campos do editor; vistas padrão
@@ -23,7 +24,7 @@ export const PAINEIS_VISTA: PainelAba[] = [
     titulo: 'fa_pn_visibilidade',
     botoes: [
       B('fa_b_isolar', 'select', { indisponivel: 'fa_m_nao_existe' }),
-      B('fa_b_planos', 'beam', { indisponivel: 'fa_m_nao_existe' }),
+      B('fa_b_planos', 'beam', { acao: () => { useFamilia.getState().set({ mostrarPlanos: !useFamilia.getState().mostrarPlanos }); return null; } }),
       B('fa_b_enquadrar', 'door', { indisponivel: 'fa_m_nao_existe' }),
     ],
   },

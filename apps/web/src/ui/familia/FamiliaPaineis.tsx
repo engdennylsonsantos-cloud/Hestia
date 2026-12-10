@@ -8,6 +8,7 @@ import { FamiliaCorpoLista } from './FamiliaCorpoLista.tsx';
 import { FamiliaCorpoPainel } from './FamiliaCorpoPainel.tsx';
 import { FamiliaLigacoesPainel } from './FamiliaLigacoesPainel.tsx';
 import { FamiliaDetalhePainel } from './FamiliaDetalhePainel.tsx';
+import { FamiliaPlanosPainel } from './FamiliaPlanosPainel.tsx';
 import { FamiliaSimboloPainel } from './FamiliaSimboloPainel.tsx';
 import { useCorpoSel } from './familiaCorpo.ts';
 import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
@@ -72,6 +73,7 @@ export function NavegadorFamilia(): ReactElement {
         );
       })}
       <FamiliaCorpoLista />
+      <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>
       <li className="l2 fam-lig-li"><FamiliaLigacoesPainel /></li>
       <li className="l2 fam-lig-li"><FamiliaDetalhePainel /></li>
       <li className="l2 fam-lig-li"><FamiliaSimboloPainel /></li>

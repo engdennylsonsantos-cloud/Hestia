@@ -25,6 +25,7 @@ import { TIGREFLEX_ELETRICA_FAMILIAS } from './tigreflexEletrica.ts';
 import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
 import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
+import { LOUCAS_SANITARIAS } from './loucasSanitarias.ts';
 import { RESERVATORIO_PRUMADAS } from './reservatorioPrumadas.ts';
 import { EQUIPAMENTOS_HIDRO } from './equipamentosHidro.ts';
 import { PECAS_EM_LINHA } from './pecasEmLinha.ts';
@@ -82,6 +83,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...QUADROS_ELETRICOS,
   ...APARELHOS_COZINHA_SERVICO,
   ...APARELHOS_BANHO,
+  ...LOUCAS_SANITARIAS,
   ...RESERVATORIO_PRUMADAS,
   ...EQUIPAMENTOS_HIDRO,
   ...PECAS_EM_LINHA,

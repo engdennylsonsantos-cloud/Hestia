@@ -23,6 +23,7 @@ export const PT_SIMBOLO = {
   fam_sim_ferr_circulo: 'Círculo',
   fam_sim_ferr_arco: 'Arco',
   fam_sim_ferr_polilinha: 'Polilinha',
+  fam_sim_ferr_mascara: 'Máscara',
   fam_sim_ferr_texto: 'Texto',
   fam_sim_tela_dica: 'Clique na tela para criar com a ferramenta; arraste uma alça para mover o ponto (mm).',
   fam_sim_adicionar: 'Adicionar primitivo',
@@ -45,6 +46,13 @@ export const PT_SIMBOLO = {
   fam_sim_vertice_novo: 'Novo vértice',
   fam_sim_vertice_excluir: 'Remover vértice',
   fam_sim_aviso: 'Aviso: {mensagem}',
+  fam_sim_detalhe: 'Nível de detalhe',
+  fam_sim_detalhe_todos: 'vazio = aparece em todos os níveis',
+  fam_sim_tracejado: 'Tracejado',
+  fam_sim_borda: 'Com borda',
+  fam_sim_det_grosso: 'Baixo',
+  fam_sim_det_medio: 'Médio',
+  fam_sim_det_fino: 'Alto',
 } as const;
 
 type D = Record<keyof typeof PT_SIMBOLO, string>;
@@ -69,6 +77,7 @@ export const EN_SIMBOLO: D = {
   fam_sim_ferr_circulo: 'Circle',
   fam_sim_ferr_arco: 'Arc',
   fam_sim_ferr_polilinha: 'Polyline',
+  fam_sim_ferr_mascara: 'Masking region',
   fam_sim_ferr_texto: 'Text',
   fam_sim_tela_dica: 'Click the canvas to create with the tool; drag a handle to move the point (mm).',
   fam_sim_adicionar: 'Add primitive',
@@ -91,6 +100,13 @@ export const EN_SIMBOLO: D = {
   fam_sim_vertice_novo: 'New vertex',
   fam_sim_vertice_excluir: 'Remove vertex',
   fam_sim_aviso: 'Warning: {mensagem}',
+  fam_sim_detalhe: 'Detail level',
+  fam_sim_detalhe_todos: 'empty = shown in all levels',
+  fam_sim_tracejado: 'Dashed',
+  fam_sim_borda: 'With border',
+  fam_sim_det_grosso: 'Coarse',
+  fam_sim_det_medio: 'Medium',
+  fam_sim_det_fino: 'Fine',
 };
 
 export const ES_SIMBOLO: D = {
@@ -113,6 +129,7 @@ export const ES_SIMBOLO: D = {
   fam_sim_ferr_circulo: 'Círculo',
   fam_sim_ferr_arco: 'Arco',
   fam_sim_ferr_polilinha: 'Polilínea',
+  fam_sim_ferr_mascara: 'Máscara',
   fam_sim_ferr_texto: 'Texto',
   fam_sim_tela_dica: 'Haga clic en el lienzo para crear con la herramienta; arrastre un tirador para mover el punto (mm).',
   fam_sim_adicionar: 'Añadir primitiva',
@@ -135,6 +152,13 @@ export const ES_SIMBOLO: D = {
   fam_sim_vertice_novo: 'Nuevo vértice',
   fam_sim_vertice_excluir: 'Quitar vértice',
   fam_sim_aviso: 'Aviso: {mensagem}',
+  fam_sim_detalhe: 'Nivel de detalle',
+  fam_sim_detalhe_todos: 'vacío = visible en todos los niveles',
+  fam_sim_tracejado: 'Discontinuo',
+  fam_sim_borda: 'Con borde',
+  fam_sim_det_grosso: 'Bajo',
+  fam_sim_det_medio: 'Medio',
+  fam_sim_det_fino: 'Alto',
 };
 
 export const DE_SIMBOLO: D = {
@@ -157,6 +181,7 @@ export const DE_SIMBOLO: D = {
   fam_sim_ferr_circulo: 'Kreis',
   fam_sim_ferr_arco: 'Bogen',
   fam_sim_ferr_polilinha: 'Polylinie',
+  fam_sim_ferr_mascara: 'Maske',
   fam_sim_ferr_texto: 'Text',
   fam_sim_tela_dica: 'Auf die Fläche klicken, um mit dem Werkzeug zu erstellen; einen Griff ziehen, um den Punkt zu verschieben (mm).',
   fam_sim_adicionar: 'Primitiv hinzufügen',
@@ -179,6 +204,13 @@ export const DE_SIMBOLO: D = {
   fam_sim_vertice_novo: 'Neuer Eckpunkt',
   fam_sim_vertice_excluir: 'Eckpunkt entfernen',
   fam_sim_aviso: 'Warnung: {mensagem}',
+  fam_sim_detalhe: 'Detaillierungsgrad',
+  fam_sim_detalhe_todos: 'leer = in allen Stufen sichtbar',
+  fam_sim_tracejado: 'Gestrichelt',
+  fam_sim_borda: 'Mit Rand',
+  fam_sim_det_grosso: 'Grob',
+  fam_sim_det_medio: 'Mittel',
+  fam_sim_det_fino: 'Fein',
 };
 
 export const FR_SIMBOLO: D = {
@@ -201,6 +233,7 @@ export const FR_SIMBOLO: D = {
   fam_sim_ferr_circulo: 'Cercle',
   fam_sim_ferr_arco: 'Arc',
   fam_sim_ferr_polilinha: 'Polyligne',
+  fam_sim_ferr_mascara: 'Masque',
   fam_sim_ferr_texto: 'Texte',
   fam_sim_tela_dica: 'Cliquez sur la zone pour créer avec l’outil ; faites glisser une poignée pour déplacer le point (mm).',
   fam_sim_adicionar: 'Ajouter une primitive',
@@ -223,6 +256,13 @@ export const FR_SIMBOLO: D = {
   fam_sim_vertice_novo: 'Nouveau sommet',
   fam_sim_vertice_excluir: 'Retirer le sommet',
   fam_sim_aviso: 'Avertissement : {mensagem}',
+  fam_sim_detalhe: 'Niveau de détail',
+  fam_sim_detalhe_todos: 'vide = visible à tous les niveaux',
+  fam_sim_tracejado: 'Pointillé',
+  fam_sim_borda: 'Avec bord',
+  fam_sim_det_grosso: 'Faible',
+  fam_sim_det_medio: 'Moyen',
+  fam_sim_det_fino: 'Élevé',
 };
 
 export const IT_SIMBOLO: D = {
@@ -245,6 +285,7 @@ export const IT_SIMBOLO: D = {
   fam_sim_ferr_circulo: 'Cerchio',
   fam_sim_ferr_arco: 'Arco',
   fam_sim_ferr_polilinha: 'Polilinea',
+  fam_sim_ferr_mascara: 'Maschera',
   fam_sim_ferr_texto: 'Testo',
   fam_sim_tela_dica: 'Clicca sulla tela per creare con lo strumento; trascina una maniglia per spostare il punto (mm).',
   fam_sim_adicionar: 'Aggiungi primitiva',
@@ -267,6 +308,13 @@ export const IT_SIMBOLO: D = {
   fam_sim_vertice_novo: 'Nuovo vertice',
   fam_sim_vertice_excluir: 'Rimuovi vertice',
   fam_sim_aviso: 'Avviso: {mensagem}',
+  fam_sim_detalhe: 'Livello di dettaglio',
+  fam_sim_detalhe_todos: 'vuoto = visibile in tutti i livelli',
+  fam_sim_tracejado: 'Tratteggiato',
+  fam_sim_borda: 'Con bordo',
+  fam_sim_det_grosso: 'Basso',
+  fam_sim_det_medio: 'Medio',
+  fam_sim_det_fino: 'Alto',
 };
 
 export const PL_SIMBOLO: D = {
@@ -289,6 +337,7 @@ export const PL_SIMBOLO: D = {
   fam_sim_ferr_circulo: 'Okrąg',
   fam_sim_ferr_arco: 'Łuk',
   fam_sim_ferr_polilinha: 'Polilinia',
+  fam_sim_ferr_mascara: 'Maska',
   fam_sim_ferr_texto: 'Tekst',
   fam_sim_tela_dica: 'Kliknij płótno, aby utworzyć narzędziem; przeciągnij uchwyt, aby przesunąć punkt (mm).',
   fam_sim_adicionar: 'Dodaj prymityw',
@@ -311,4 +360,11 @@ export const PL_SIMBOLO: D = {
   fam_sim_vertice_novo: 'Nowy wierzchołek',
   fam_sim_vertice_excluir: 'Usuń wierzchołek',
   fam_sim_aviso: 'Ostrzeżenie: {mensagem}',
+  fam_sim_detalhe: 'Poziom szczegółowości',
+  fam_sim_detalhe_todos: 'puste = widoczny na wszystkich poziomach',
+  fam_sim_tracejado: 'Przerywana',
+  fam_sim_borda: 'Z obramowaniem',
+  fam_sim_det_grosso: 'Niski',
+  fam_sim_det_medio: 'Średni',
+  fam_sim_det_fino: 'Wysoki',
 };

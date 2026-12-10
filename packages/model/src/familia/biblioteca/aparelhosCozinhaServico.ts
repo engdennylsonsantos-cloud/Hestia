@@ -1,7 +1,10 @@
 import type { Familia } from '../tipos.ts';
 import type { Ponto3 } from '../tiposCorpo.ts';
+import type { Corpo } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
-import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import type { ClasseIfc, Simbolo2D } from '../tiposRepresentacao.ts';
+import { corposMaquinaLavar, corposPiaCozinha, corposTanqueLavar, simboloComMascara } from './mepCorposLoucas.ts';
+import { simboloPiaCozinhaPlanta, simboloTanqueLavarPlanta } from './mepSimbolosSanitaria.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -20,19 +23,15 @@ function ligacaoPonto(id: string, nome: string, dominio: DominioLigacao, sistema
   return { id, nome, dominio, sistema, secao: 'redonda', posicao, direcao, diametro, fluxo };
 }
 
-/** Símbolo 2D de planta que substitui a projeção automática das peças. */
-function simboloPlanta(primitivos: Primitivo2D[]): Simbolo2D {
-  return { id: 'planta', nome: 'Planta', vistas: ['planta'], plano: 'xy', substituiGeometria: true, primitivos };
-}
-
-/** Quadrilátero fechado de planta, dos cantos (x0, y0) a (x1, y1). */
-function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D {
-  return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
-}
-
 /** Acrescenta ligações, símbolo e classe IFC a uma família de `nova` (molde do hidrossanitário). */
-function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc }): Familia {
-  return { ...f, ligacoes: extra.ligacoes, simbolos: extra.simbolos, ifc: { classe: extra.ifc } };
+function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc; corpos?: Corpo[] }): Familia {
+  return {
+    ...f,
+    ligacoes: extra.ligacoes,
+    simbolos: extra.simbolos,
+    ifc: { classe: extra.ifc },
+    ...(extra.corpos ? { corpos: extra.corpos, corposSubstituemPecas3d: true } : {}),
+  };
 }
 
 // ───────────────────────── aparelhos de cozinha e serviço ─────────────────────────
@@ -85,7 +84,8 @@ export const FAMILIA_PIA_COZINHA: Familia = comMep(
       ligacaoPonto('agua_quente', 'Entrada de água quente', 'agua_quente', 'Água quente', 'entrada', ['L / 2 + 75', 'P', 'hAQ'], ['0', '1', '0'], '22'), // CONFERIR: valor típico de mercado (conferir)
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'Esgoto primário', 'saida', ['L / 2', 'P', 'hEsg'], ['0', '1', '0'], '50'), // CONFERIR: valor típico de mercado (conferir)
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), retangulo('(L - cL) / 2', 'mf', '(L + cL) / 2', 'mf + cP'), { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '30' }])],
+    simbolos: [simboloPiaCozinhaPlanta()],
+    corpos: corposPiaCozinha(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -128,7 +128,8 @@ export const FAMILIA_TANQUE_LAVAR: Familia = comMep(
       ligacaoPonto('agua_fria', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', ['L / 2', 'P', 'hAF'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'Esgoto primário', 'saida', ['L / 2', 'P', 'hEsg'], ['0', '1', '0'], '40'), // CONFERIR: valor típico de mercado (conferir)
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), retangulo('e', 'e', 'L - e', 'P - e')])],
+    simbolos: [simboloTanqueLavarPlanta()],
+    corpos: corposTanqueLavar(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -167,7 +168,13 @@ export const FAMILIA_MAQUINA_LAVAR_ROUPA: Familia = comMep(
       ligacaoPonto('agua_fria', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', ['L * 0.75', 'P', 'hAF'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'Esgoto primário', 'saida', ['L * 0.25', 'P', 'hEsg'], ['0', '1', '0'], '50'), // CONFERIR: valor típico de mercado (conferir)
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'dP / 2' }])],
+    simbolos: [
+      simboloComMascara(
+        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+        [{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'dP / 2' }, { tipo: 'linha', de: ['0', 'P * 0.2'], ate: ['L', 'P * 0.2'] }],
+      ),
+    ],
+    corpos: corposMaquinaLavar(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );

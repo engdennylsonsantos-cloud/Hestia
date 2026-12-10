@@ -61,6 +61,7 @@ function primitivoPontos(pr: SimboloResolvido['primitivos'][number]): [number, n
     case 'linha':
       return [pr.de, pr.ate];
     case 'polilinha':
+    case 'mascara':
       return pr.pontos;
     case 'texto':
       return [pr.posicao];
@@ -91,7 +92,13 @@ function desenharSimbolos(out: ViewportParts, simbolos: readonly SimboloResolvid
     for (const pr of s.primitivos) {
       if (pr.tipo === 'linha') out.paths.push({ pts: [mv(...pr.de), mv(...pr.ate)], closed: false, widthMm: TRACO_CONTORNO, color: TINTA });
       else if (pr.tipo === 'polilinha') out.paths.push({ pts: pr.pontos.map(([u, v]) => mv(u, v)), closed: pr.fechada, widthMm: TRACO_CONTORNO, color: TINTA });
-      else if (pr.tipo === 'texto') out.texts.push({ at: mv(...pr.posicao), text: pr.texto, sizeMm: 2.5, rotation: 0, center: true, color: TINTA });
+      else if (pr.tipo === 'mascara') {
+        const pts = pr.pontos.map(([u, v]) => mv(u, v));
+        if (pts.length >= 3) {
+          out.fills.push({ polygons: [[pts]], color: pr.cor ?? '#ffffff' });
+          if (pr.borda) out.paths.push({ pts, closed: true, widthMm: TRACO_CONTORNO, color: TINTA });
+        }
+      } else if (pr.tipo === 'texto') out.texts.push({ at: mv(...pr.posicao), text: pr.texto, sizeMm: 2.5, rotation: 0, center: true, color: TINTA });
       else {
         const ini = pr.tipo === 'arco' ? pr.inicioRad : 0;
         const fim = pr.tipo === 'arco' ? pr.fimRad : Math.PI * 2;

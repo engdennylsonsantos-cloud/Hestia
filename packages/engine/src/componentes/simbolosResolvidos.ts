@@ -1,4 +1,4 @@
-import { LIMITES_REPRESENTACAO, tentar, type Env, type Familia, type PlanoSimbolo, type Valor, type VistaSimbolo } from '@hestia/model';
+import { LIMITES_REPRESENTACAO, tentar, type Env, type Familia, type NivelDetalhe, type PlanoSimbolo, type Valor, type VistaSimbolo } from '@hestia/model';
 import type { PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
 
 /*
@@ -83,8 +83,22 @@ function resolverUm(bruto: unknown, k: number, ambiente: Env): ResultadoUm {
   if (diag.length > 0 || id === undefined || vistas === undefined || plano === undefined || primitivos === undefined) {
     return { simbolo: null, diagnosticos: diag };
   }
-  const simbolo: SimboloResolvido = { id, nome, vistas, plano, substituiGeometria: bruto.substituiGeometria === true, primitivos };
+  const simbolo: SimboloResolvido = {
+    id,
+    nome,
+    vistas,
+    plano,
+    detalhe: resolverDetalhe(bruto.detalhe),
+    substituiGeometria: bruto.substituiGeometria === true,
+    primitivos,
+  };
   return { simbolo, diagnosticos: [] };
+}
+
+function resolverDetalhe(valor: unknown): NivelDetalhe[] | null {
+  if (!Array.isArray(valor) || valor.length === 0) return null;
+  const out = valor.filter((v): v is NivelDetalhe => v === 'grosso' || v === 'medio' || v === 'fino');
+  return out.length === 0 ? null : out;
 }
 
 function resolverVistas(valor: unknown, onde: string, diag: DiagnosticoSimbolo[]): VistaSimbolo[] | undefined {
@@ -157,16 +171,17 @@ function resolverPrimitivo(p: unknown, onde: string, ambiente: Env, diag: Diagno
     diag.push({ codigo: 'tipo', mensagem: 'o primitivo precisa ser um objeto', onde });
     return undefined;
   }
+  const traco = p.tracejado === true ? { tracejado: true as const } : {};
   switch (p.tipo) {
     case 'linha': {
       const de = pontoDe(p.de, `${onde}.de`, ambiente, diag);
       const ate = pontoDe(p.ate, `${onde}.ate`, ambiente, diag);
-      return de === undefined || ate === undefined ? undefined : { tipo: 'linha', de, ate };
+      return de === undefined || ate === undefined ? undefined : { tipo: 'linha', de, ate, ...traco };
     }
     case 'circulo': {
       const centro = pontoDe(p.centro, `${onde}.centro`, ambiente, diag);
       const raio = medidaPositiva(p.raio, `${onde}.raio`, ambiente, diag);
-      return centro === undefined || raio === undefined ? undefined : { tipo: 'circulo', centro, raio };
+      return centro === undefined || raio === undefined ? undefined : { tipo: 'circulo', centro, raio, ...traco };
     }
     case 'arco': {
       const centro = pontoDe(p.centro, `${onde}.centro`, ambiente, diag);
@@ -174,12 +189,18 @@ function resolverPrimitivo(p: unknown, onde: string, ambiente: Env, diag: Diagno
       const inicioRad = anguloRad(p.deGraus, `${onde}.deGraus`, ambiente, diag);
       const fimRad = anguloRad(p.ateGraus, `${onde}.ateGraus`, ambiente, diag);
       if (centro === undefined || raio === undefined || inicioRad === undefined || fimRad === undefined) return undefined;
-      return { tipo: 'arco', centro, raio, inicioRad, fimRad };
+      return { tipo: 'arco', centro, raio, inicioRad, fimRad, ...traco };
     }
     case 'polilinha': {
-      const pontos = polilinhaDe(p.pontos, `${onde}.pontos`, ambiente, diag);
+      const pontos = polilinhaDe(p.pontos, `${onde}.pontos`, ambiente, diag, 2);
       if (pontos === undefined) return undefined;
-      return { tipo: 'polilinha', pontos, fechada: p.fechada === true };
+      return { tipo: 'polilinha', pontos, fechada: p.fechada === true, ...traco };
+    }
+    case 'mascara': {
+      const pontos = polilinhaDe(p.pontos, `${onde}.pontos`, ambiente, diag, 3);
+      if (pontos === undefined) return undefined;
+      const cor = typeof p.cor === 'string' && p.cor.trim() !== '' ? p.cor.trim() : undefined;
+      return { tipo: 'mascara', pontos, ...(cor ? { cor } : {}), borda: p.borda !== false, ...traco };
     }
     case 'texto': {
       const posicao = pontoDe(p.posicao, `${onde}.posicao`, ambiente, diag);
@@ -206,14 +227,14 @@ function pontoDe(valor: unknown, onde: string, ambiente: Env, diag: DiagnosticoS
   return x === undefined || y === undefined ? undefined : [x, y];
 }
 
-function polilinhaDe(valor: unknown, onde: string, ambiente: Env, diag: DiagnosticoSimbolo[]): [number, number][] | undefined {
+function polilinhaDe(valor: unknown, onde: string, ambiente: Env, diag: DiagnosticoSimbolo[], minPontos = 2): [number, number][] | undefined {
   if (!Array.isArray(valor)) {
     diag.push({ codigo: 'tipo', mensagem: 'pontos precisa ser uma lista', onde });
     return undefined;
   }
   const lista: unknown[] = valor;
-  if (lista.length < 2) {
-    diag.push({ codigo: 'faixa', mensagem: 'polilinha precisa de pelo menos 2 pontos', onde });
+  if (lista.length < minPontos) {
+    diag.push({ codigo: 'faixa', mensagem: `precisa de pelo menos ${minPontos} pontos`, onde });
     return undefined;
   }
   const out: [number, number][] = [];

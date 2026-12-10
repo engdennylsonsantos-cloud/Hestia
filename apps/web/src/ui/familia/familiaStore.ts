@@ -63,6 +63,8 @@ export interface FamiliaState {
   explodir: number;
   portas: boolean;
   detalhe: DetalheFamilia;
+  /** Planos de referência visíveis nas vistas do editor (F4). */
+  mostrarPlanos: boolean;
   opacidade: number;
   corte: Corte;
   dialogo: DialogoFamilia;
@@ -215,6 +217,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     explodir: 0,
     portas: true,
     detalhe: 'fino',
+    mostrarPlanos: true,
     opacidade: 1,
     corte: { ativo: false, eixo: 'y', posicao: 0.3 },
     dialogo: null,

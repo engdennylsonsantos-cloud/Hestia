@@ -19,7 +19,7 @@ export function FamiliaCorpoLista(): ReactElement {
         <li key={c.id} className={`l2 fam-corpo-li${c.id === selecionado ? ' sel' : ''}`} onClick={() => selecionarCorpo(c.id)}>
           <Icon name={ICONE_FORMA[c.forma.tipo]} size={14} />
           <span>{c.nome}</span>
-          <span className="fam-mut">{t(ROTULO_FORMA[c.forma.tipo])}</span>
+          <span className="fam-mut">{t(ROTULO_FORMA[c.forma.tipo])}{c.vazio ? ` · ${t('fam_corpo_vazio_tag')}` : ''}</span>
         </li>
       ))}
     </>

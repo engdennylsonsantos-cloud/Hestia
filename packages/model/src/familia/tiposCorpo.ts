@@ -29,13 +29,13 @@ export type Ponto2 = [Expr, Expr];
 export type Perfil =
   | { tipo: 'circulo'; diametro: Expr; segmentos?: Expr }
   | { tipo: 'anel'; diametroExterno: Expr; diametroInterno: Expr; segmentos?: Expr }
-  | { tipo: 'retangulo'; largura: Expr; altura: Expr; raio?: Expr }
-  | { tipo: 'retanguloOco'; largura: Expr; altura: Expr; espessura: Expr }
-  | { tipo: 'poligono'; pontos: Ponto2[] }
-  | { tipo: 'perfilI'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr }
-  | { tipo: 'perfilU'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr }
-  | { tipo: 'perfilL'; abaA: Expr; abaB: Expr; esp: Expr }
-  | { tipo: 'perfilT'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr };
+  | { tipo: 'retangulo'; largura: Expr; altura: Expr; raio?: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'retanguloOco'; largura: Expr; altura: Expr; espessura: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'poligono'; pontos: Ponto2[]; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilI'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilU'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilL'; abaA: Expr; abaB: Expr; esp: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilT'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr; raioCanto?: Expr; chanfroCanto?: Expr };
 
 /**
  * Caminho 3D da varredura: polilinha pelos `pontos` (mm, no quadro do corpo). `raios[i]` é o raio de curva (mm) no vértice
@@ -48,8 +48,18 @@ export interface Caminho {
   segmentosPorCurva?: Expr;
 }
 
+/** Frações em [0, 1] que delimitam as pontas rígidas da malha importada no estiramento por 27 zonas (F6). */
+export interface AncoraMalha {
+  xMin?: number;
+  xMax?: number;
+  yMin?: number;
+  yMax?: number;
+  zMin?: number;
+  zMax?: number;
+}
+
 export type FormaCorpo =
-  | { tipo: 'extrusao'; perfil: Perfil; comprimento: Expr }
+  | { tipo: 'extrusao'; perfil: Perfil; comprimento: Expr; arredondarArestas?: Expr; chanfrarArestas?: Expr }
   /**
    * O perfil fica no plano (u = distância ao eixo, v = altura ao longo do eixo Z). Perfis centrados (todos menos `poligono`) são
    * deslocados para que o menor u seja `afastamento` (mm, padrão 0: encosta no eixo; um círculo com afastamento > 0 vira toro);
@@ -57,8 +67,23 @@ export type FormaCorpo =
    */
   | { tipo: 'revolucao'; perfil: Perfil; angulo: Expr; segmentos?: Expr; afastamento?: Expr }
   | { tipo: 'varredura'; perfil: Perfil; caminho: Caminho }
+  /** Mesclagem entre dois perfis ao longo de um caminho com curvas (redução curva, joelho com redução, pescoço cônico curvo). */
+  | { tipo: 'varreduraMesclada'; perfilA: Perfil; perfilB: Perfil; caminho: Caminho }
   /** Mesclagem entre dois perfis ao longo de +Z (redução, cone, transição redondo → retangular). */
-  | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 };
+  | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 }
+  /** Malha importada (GLB/glTF/OBJ/SKP) normalizada em [0..dx]×[0..dy]×[0..dz] m com estiramento por zonas (F6). */
+  | {
+      tipo: 'malha';
+      largura: Expr;
+      profundidade: Expr;
+      altura: Expr;
+      posicoes: number[];
+      normais?: number[];
+      indices: number[];
+      dimensaoBase: [number, number, number];
+      ancoras?: AncoraMalha;
+      origemArquivo?: string;
+    };
 
 export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'tampa' | 'visor';
 export type VistaFamilia = 'planta' | 'corte' | 'elevacao' | '3d';
@@ -67,6 +92,15 @@ export interface QuadroCorpo {
   origem: Ponto3;
   /** Graus ao redor de X, Y e Z da família, nesta ordem de leitura `[rx, ry, rz]`. Ausente = sem rotação. */
   rotacao?: Ponto3;
+}
+
+export type AlvoTravaCorpo = 'origemX' | 'origemY' | 'origemZ' | 'comprimento' | 'largura' | 'altura';
+
+/** Vínculo de face/origem/medida de um corpo a um plano de referência (cadeado F4). */
+export interface TravaCorpo {
+  alvo: AlvoTravaCorpo;
+  planoId: string;
+  deslocamento?: Expr;
 }
 
 export interface Corpo {
@@ -86,5 +120,7 @@ export interface Corpo {
   detalhe3d?: NivelDetalhe[];
   /** Vistas em que o corpo aparece; ausente = todas. */
   vistas?: VistaFamilia[];
+  /** Faces/medidas travadas (cadeado) a planos de referência (F4). */
+  travas?: TravaCorpo[];
   grupo?: string;
 }

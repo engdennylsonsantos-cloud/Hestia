@@ -91,8 +91,20 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
     case 'extrusao': {
       const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);
       const comprimento = positivo(forma.comprimento, env, onde('comprimento'), erros);
-      if (perfil === null || comprimento === null) return null;
-      return { tipo: 'extrusao', perfil, comprimento: metros(comprimento) };
+      const arr = forma.arredondarArestas === undefined ? 0 : numero(forma.arredondarArestas, env, onde('arredondarArestas'), erros);
+      const ch = forma.chanfrarArestas === undefined ? 0 : numero(forma.chanfrarArestas, env, onde('chanfrarArestas'), erros);
+      if (perfil === null || comprimento === null || arr === null || ch === null) return null;
+      if (arr < 0 || ch < 0) {
+        erros.push({ onde: onde(arr < 0 ? 'arredondarArestas' : 'chanfrarArestas'), mensagem: 'medida não pode ser negativa' });
+        return null;
+      }
+      return {
+        tipo: 'extrusao',
+        perfil,
+        comprimento: metros(comprimento),
+        ...(arr > 0 ? { arredondarArestas: metros(arr) } : {}),
+        ...(ch > 0 ? { chanfrarArestas: metros(ch) } : {}),
+      };
     }
     case 'revolucao': {
       const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);
@@ -132,6 +144,19 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       const caminho: CaminhoResolvido = r.caminho;
       return { tipo: 'varredura', perfil, caminho };
     }
+    case 'varreduraMesclada': {
+      const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros);
+      const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros);
+      if (perfilA === null || perfilB === null) return null;
+      const antes = erros.length;
+      const r = resolverCaminho(forma.caminho, (e) => numero(e, env, onde('caminho'), erros));
+      if (!r.ok) {
+        if (erros.length === antes) erros.push({ onde: onde('caminho'), mensagem: r.erro });
+        return null;
+      }
+      const caminho: CaminhoResolvido = r.caminho;
+      return { tipo: 'varreduraMesclada', perfilA, perfilB, caminho };
+    }
     case 'transicao': {
       const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros);
       const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros);
@@ -145,6 +170,27 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
         desvio = [metros(du), metros(dv)];
       }
       return { tipo: 'transicao', perfilA, perfilB, comprimento: metros(comprimento), desvio };
+    }
+    case 'malha': {
+      const largura = positivo(forma.largura, env, onde('largura'), erros);
+      const profundidade = positivo(forma.profundidade, env, onde('profundidade'), erros);
+      const altura = positivo(forma.altura, env, onde('altura'), erros);
+      if (largura === null || profundidade === null || altura === null) return null;
+      if (forma.posicoes.length < 9 || forma.indices.length < 3 || forma.dimensaoBase.some((d) => !(d > 0))) {
+        erros.push({ onde: onde('posicoes'), mensagem: 'malha importada inválida' });
+        return null;
+      }
+      return {
+        tipo: 'malha',
+        largura: metros(largura),
+        profundidade: metros(profundidade),
+        altura: metros(altura),
+        posicoes: forma.posicoes,
+        ...(forma.normais ? { normais: forma.normais } : {}),
+        indices: forma.indices,
+        dimensaoBase: forma.dimensaoBase,
+        ...(forma.ancoras ? { ancoras: forma.ancoras } : {}),
+      };
     }
   }
 }

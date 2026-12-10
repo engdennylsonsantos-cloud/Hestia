@@ -1,23 +1,117 @@
 import type { Malha } from './malha.ts';
 import type { PerfilResolvido } from './corposTipos.ts';
-import { aneisDoPerfil, faixasLaterais, malhaVazia, tampa, type Mapa } from './corposMalhaApoio.ts';
+import { insetPoligono } from './corposCanto.ts';
+import { adicionarTriangulo, aneisDoPerfil, faixasLaterais, malhaVazia, tampa, type Mapa, type Pt2 } from './corposMalhaApoio.ts';
+import { cruzV, dotV, normV, somaV, subV, unitV, type V3 } from './corposQuadro.ts';
 
 /*
  * Malha da extrusão (CONTRATO.md §2.3 "Extrusão"): o perfil no plano XY, de z = 0 a z = `comprimento` (m).
- * Tampa de baixo com normal −Z em z = 0, tampa de cima com normal +Z em z = comprimento. Cada anel do perfil (externo e
- * furos) vira paredes laterais com normais suaves ao longo do anel; os furos viram túnel. As tampas com furos são
- * trianguladas por `triangulate` de @hestia/geom, que aceita furos (sem ponte de corte; ver `corposMalhaApoio.ts`).
- * Entrada inválida (comprimento não positivo ou não finito) devolve malha vazia, sem lançar.
+ * Quando `arredondarArestas` ou `chanfrarArestas` > 0 (F3), as bordas das tampas recebem bisel (1 degrau) ou
+ * filete (4 degraus em quarto de círculo), mantendo a malha estanque com normais voltadas para fora.
  */
 
 const mapaExtrusao: Mapa = (u, v, nu, nv, z) => ({ p: [u, v, z], n: [nu, nv, 0] });
+const PASSOS_ARESTA = 4;
+const COS_SUAVE = 0.5;
 
-export function malhaExtrusao(perfil: PerfilResolvido, comprimento: number): Malha {
+export interface OpcoesExtrusao {
+  arredondar?: number;
+  chanfrar?: number;
+}
+
+function faixasComArestas(m: Malha, aneisOriginais: Pt2[][], comprimento: number, arredondar: number, chanfrar: number): boolean {
+  const e = Math.min(chanfrar > 0 ? chanfrar : arredondar, comprimento * 0.45);
+  if (!(e > 1e-6)) return false;
+
+  const passos: Array<{ z: number; recuo: number }> = [];
+  if (chanfrar > 0) {
+    passos.push({ z: 0, recuo: e }, { z: e, recuo: 0 }, { z: comprimento - e, recuo: 0 }, { z: comprimento, recuo: e });
+  } else {
+    for (let k = 0; k <= PASSOS_ARESTA; k++) {
+      const a = (Math.PI / 2) * (k / PASSOS_ARESTA);
+      passos.push({ z: e * (1 - Math.cos(a)), recuo: e * (1 - Math.sin(a)) });
+    }
+    for (let k = 0; k <= PASSOS_ARESTA; k++) {
+      const a = (Math.PI / 2) * (k / PASSOS_ARESTA);
+      passos.push({ z: comprimento - e + e * Math.sin(a), recuo: e * (1 - Math.cos(a)) });
+    }
+  }
+
+  const aneisPorPasso: Pt2[][][] = [];
+  for (const p of passos) {
+    const grupo: Pt2[][] = [];
+    for (const anel of aneisOriginais) {
+      const recuado = p.recuo > 1e-9 ? insetPoligono(anel, p.recuo) : anel;
+      if (!recuado || recuado.length !== anel.length) return false;
+      grupo.push(recuado);
+    }
+    aneisPorPasso.push(grupo);
+  }
+
+  for (let ai = 0; ai < aneisOriginais.length; ai++) {
+    const M = aneisOriginais[ai]!.length;
+    for (let s = 0; s + 1 < passos.length; s++) {
+      const zb = passos[s]!.z;
+      const zt = passos[s + 1]!.z;
+      if (Math.abs(zt - zb) < 1e-9 && Math.abs(passos[s + 1]!.recuo - passos[s]!.recuo) < 1e-9) continue;
+      const ab = aneisPorPasso[s]![ai]!;
+      const at = aneisPorPasso[s + 1]![ai]!;
+      const normais: V3[] = [];
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M;
+        const p0: V3 = [ab[i]![0], ab[i]![1], zb];
+        const p1: V3 = [ab[j]![0], ab[j]![1], zb];
+        const p2: V3 = [at[j]![0], at[j]![1], zt];
+        const p3: V3 = [at[i]![0], at[i]![1], zt];
+        const aresta = somaV(subV(p1, p0), subV(p2, p3));
+        const geratriz = somaV(subV(p3, p0), subV(p2, p1));
+        const c = cruzV(aresta, geratriz);
+        normais.push(normV(c) > 1e-12 ? unitV(c) : [0, 0, 1]);
+      }
+      const cache = new Map<string, number>();
+      const vert = (nivel: 0 | 1, i: number, lado: 0 | 1): number => {
+        const ant = normais[(i - 1 + M) % M]!;
+        const atu = normais[i]!;
+        const suave = dotV(ant, atu) >= COS_SUAVE;
+        const chave = suave ? `${nivel}:${i}` : `${nivel}:${i}:${lado}`;
+        const hit = cache.get(chave);
+        if (hit !== undefined) return hit;
+        const nr = suave ? unitV(somaV(ant, atu)) : lado === 0 ? ant : atu;
+        const pt = nivel === 0 ? ab[i]! : at[i]!;
+        const z = nivel === 0 ? zb : zt;
+        m.positions.push(pt[0], pt[1], z);
+        m.normals.push(nr[0], nr[1], nr[2]);
+        const idx = m.positions.length / 3 - 1;
+        cache.set(chave, idx);
+        return idx;
+      };
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M;
+        const v0 = vert(0, i, 1), v1 = vert(0, j, 0), v2 = vert(1, j, 0), v3 = vert(1, i, 1);
+        adicionarTriangulo(m, v0, v1, v2);
+        adicionarTriangulo(m, v0, v2, v3);
+      }
+    }
+  }
+  const tampasIni = aneisPorPasso[0]!;
+  const tampasFim = aneisPorPasso[passos.length - 1]!;
+  tampa(m, tampasIni, (u, v) => [u, v, 0], [0, 0, -1]);
+  tampa(m, tampasFim, (u, v) => [u, v, comprimento], [0, 0, 1]);
+  return true;
+}
+
+export function malhaExtrusao(perfil: PerfilResolvido, comprimento: number, opcoes?: OpcoesExtrusao): Malha {
   const m = malhaVazia();
   if (!(comprimento > 0) || !Number.isFinite(comprimento)) return m;
   const aneis = aneisDoPerfil(perfil);
-  for (const anel of aneis) faixasLaterais(m, anel, [0, comprimento], false, mapaExtrusao);
-  tampa(m, aneis, (u, v) => [u, v, 0], [0, 0, -1]);
-  tampa(m, aneis, (u, v) => [u, v, comprimento], [0, 0, 1]);
-  return m;
+  const arredondar = opcoes?.arredondar ?? 0;
+  const chanfrar = opcoes?.chanfrar ?? 0;
+  if ((arredondar > 0 || chanfrar > 0) && faixasComArestas(m, aneis, comprimento, arredondar, chanfrar)) {
+    return m;
+  }
+  const m2 = malhaVazia();
+  for (const anel of aneis) faixasLaterais(m2, anel, [0, comprimento], false, mapaExtrusao);
+  tampa(m2, aneis, (u, v) => [u, v, 0], [0, 0, -1]);
+  tampa(m2, aneis, (u, v) => [u, v, comprimento], [0, 0, 1]);
+  return m2;
 }

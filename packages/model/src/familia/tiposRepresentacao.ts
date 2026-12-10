@@ -13,10 +13,11 @@ export type PlanoSimbolo = 'xy' | 'xz' | 'yz';
 export type VistaSimbolo = 'planta' | 'corte' | 'elevacao';
 
 export type Primitivo2D =
-  | { tipo: 'linha'; de: Ponto2; ate: Ponto2 }
-  | { tipo: 'circulo'; centro: Ponto2; raio: Expr }
-  | { tipo: 'arco'; centro: Ponto2; raio: Expr; deGraus: Expr; ateGraus: Expr }
-  | { tipo: 'polilinha'; pontos: Ponto2[]; fechada?: boolean }
+  | { tipo: 'linha'; de: Ponto2; ate: Ponto2; tracejado?: boolean }
+  | { tipo: 'circulo'; centro: Ponto2; raio: Expr; tracejado?: boolean }
+  | { tipo: 'arco'; centro: Ponto2; raio: Expr; deGraus: Expr; ateGraus: Expr; tracejado?: boolean }
+  | { tipo: 'polilinha'; pontos: Ponto2[]; fechada?: boolean; tracejado?: boolean }
+  | { tipo: 'mascara'; pontos: Ponto2[]; cor?: string; borda?: boolean; tracejado?: boolean }
   | { tipo: 'texto'; posicao: Ponto2; texto: Expr; altura: Expr };
 
 export interface Simbolo2D {

@@ -52,15 +52,15 @@ export function buildBlocosBvh(positions: ArrayLike<number>, indices: Uint16Arra
 }
 
 /** Distância de entrada do raio na caixa do bloco, ou −1 se não a toca antes de `maxDist` (com folga de arredondamento). */
-function entrada(bounds: Float64Array, b: number, o: THREE.Vector3, d: THREE.Vector3, maxDist: number): number {
+function entrada(bounds: Float64Array, b: number, o: THREE.Vector3, d: THREE.Vector3, maxDist: number, raio = 0): number {
   let tmin = 0;
   let tmax = maxDist;
   for (let axis = 0; axis < 3; axis++) {
     const oa = axis === 0 ? o.x : axis === 1 ? o.y : o.z;
     const da = axis === 0 ? d.x : axis === 1 ? d.y : d.z;
     const eps = 1e-9 * (1 + Math.abs(bounds[b * 6 + 3 + axis]!) + Math.abs(bounds[b * 6 + axis]!));
-    const lo = bounds[b * 6 + axis]! - eps;
-    const hi = bounds[b * 6 + 3 + axis]! + eps;
+    const lo = bounds[b * 6 + axis]! - eps - raio;
+    const hi = bounds[b * 6 + 3 + axis]! + eps + raio;
     if (da === 0) {
       if (oa < lo || oa > hi) return -1;
       continue;
@@ -80,20 +80,24 @@ function entrada(bounds: Float64Array, b: number, o: THREE.Vector3, d: THREE.Vec
   return tmin;
 }
 
-/** Mesma semântica de `raycastTriBvh` (incluindo `side` e `accept` com o `faceIndex` global). */
+/**
+ * Mesma semântica de `raycastTriBvh` (incluindo `side`, `accept` com o `faceIndex` global e o `raio` grosso das peças
+ * MEP). O raio grosso expande a caixa de cada bloco e a caixa dos nós da folha, sem varrer elementos fora do alcance.
+ */
 export function raycastBlocosBvh(
   bvh: BlocosBvh,
   ray: THREE.Ray,
   maxDist = Infinity,
   side: THREE.Side = THREE.DoubleSide,
   accept?: (faceIndex: number) => boolean,
+  raio = 0,
 ): TriBvhHit | null {
   if (!bvh.triangles || maxDist <= 0) return null;
   const n = bvh.blocos;
   const tmins = new Float64Array(n);
   const cand: number[] = [];
   for (let b = 0; b < n; b++) {
-    const t = entrada(bvh.bounds, b, ray.origin, ray.direction, maxDist);
+    const t = entrada(bvh.bounds, b, ray.origin, ray.direction, maxDist, raio);
     if (t < 0) continue;
     tmins[b] = t;
     cand.push(b);
@@ -112,7 +116,7 @@ export function raycastBlocosBvh(
       folha = buildTriBvh(bvh.positions, bvh.indices.subarray(base * 3, Math.min(bvh.triangles, base + BLOCO) * 3));
       bvh.folhas[b] = folha;
     }
-    const hit = raycastTriBvh(folha, ray, bestT, side, accept ? (f) => accept(f + base) : undefined);
+    const hit = raycastTriBvh(folha, ray, bestT, side, accept ? (f) => accept(f + base) : undefined, raio);
     if (!hit) continue;
     const face = hit.faceIndex + base;
     if (hit.distance < bestT || (hit.distance === bestT && (bestFace < 0 || face < bestFace))) {

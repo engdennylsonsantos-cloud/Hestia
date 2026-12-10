@@ -109,6 +109,9 @@ export function applyAreaPlanCommand(p: Project, c: Command, lang: Lang = 'pt'):
     }
     case 'upsertRoomCategory': {
       if (!c.category.name.trim()) throw new Error(translate(lang, 'md_cmd_category_name'));
+      if (c.category.areaPercent !== undefined && !(Number.isFinite(c.category.areaPercent) && c.category.areaPercent >= 0 && c.category.areaPercent <= 100)) {
+        throw new Error(translate(lang, 'md_cmd_category_area_percent'));
+      }
       const list = p.roomCategories ?? DEFAULT_ROOM_CATEGORIES;
       p.roomCategories = list.some((x) => x.id === c.category.id) ? list.map((x) => (x.id === c.category.id ? c.category : x)) : [...list, c.category];
       return true;

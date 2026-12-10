@@ -18,6 +18,9 @@ const PT = {
   egb_area_no_category: 'Sem categoria',
   egb_area_subtotal: 'Subtotal {level}',
   egb_area_total: 'Total geral',
+  egb_area_closed: 'Área fechada — {level}',
+  egb_area_external: 'Externas computadas — {level}',
+  egb_area_built: 'Área construída — {level}',
 
   // ---- tipos de elemento -----------------------------------------------------------------------------------
   egb_kind_floor: 'Piso',
@@ -318,6 +321,9 @@ const EN: Record<DictKey, string> = {
   egb_area_no_category: 'Uncategorized',
   egb_area_subtotal: 'Subtotal {level}',
   egb_area_total: 'Grand Total',
+  egb_area_closed: 'Enclosed area — {level}',
+  egb_area_external: 'Computed external areas — {level}',
+  egb_area_built: 'Built area — {level}',
 
   egb_kind_floor: 'Floor',
   egb_kind_slab: 'Slab',

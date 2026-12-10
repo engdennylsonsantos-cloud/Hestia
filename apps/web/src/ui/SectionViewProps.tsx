@@ -17,7 +17,7 @@ import { elevationBackToAutoCommand } from '../editor/elevations.ts';
 import { editor } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
-import { Botao, ListaSuspensa } from './kit/index.ts';
+import { Botao, Lista, ListaSuspensa } from './kit/index.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
 
 const optional = (text: string): string | undefined => text.trim() || undefined;
@@ -137,19 +137,31 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
           <Check id="sv-showlabel" checked={view.mark?.showLabel !== false} onChange={(v) => setMark({ showLabel: v })} />
         </Row>
         <Row label={t('prb_fld_position')} htmlFor="sv-placement">
-          <select id="sv-placement" className="select" value={placement} onChange={(e) => setMark({ placement: e.target.value as SectionMarkPlacement })}>
-            <option value="both">{t('prb_opt_both_ends')}</option>
-            <option value="start">{t('prb_opt_start_only')}</option>
-            <option value="end">{t('prb_opt_end_only')}</option>
-            <option value="middle">{t('prb_opt_middle')}</option>
-          </select>
+          <Lista
+            id="sv-placement"
+            value={placement}
+            ariaLabel={t('prb_fld_position')}
+            opcoes={[
+              { valor: 'both', rotulo: t('prb_opt_both_ends') },
+              { valor: 'start', rotulo: t('prb_opt_start_only') },
+              { valor: 'end', rotulo: t('prb_opt_end_only') },
+              { valor: 'middle', rotulo: t('prb_opt_middle') },
+            ]}
+            onChange={(v) => setMark({ placement: v as SectionMarkPlacement })}
+          />
         </Row>
         <Row label={t('prb_fld_line_style')} htmlFor="sv-linestyle">
-          <select id="sv-linestyle" className="select" value={lineStyle} onChange={(e) => setMark({ lineStyle: e.target.value as SectionMarkLineStyle })}>
-            <option value="dash-dot">{t('prb_opt_dash_dot')}</option>
-            <option value="continuous">{t('prb_opt_continuous')}</option>
-            <option value="dashed">{t('prb_opt_dashed')}</option>
-          </select>
+          <Lista
+            id="sv-linestyle"
+            value={lineStyle}
+            ariaLabel={t('prb_fld_line_style')}
+            opcoes={[
+              { valor: 'dash-dot', rotulo: t('prb_opt_dash_dot') },
+              { valor: 'continuous', rotulo: t('prb_opt_continuous') },
+              { valor: 'dashed', rotulo: t('prb_opt_dashed') },
+            ]}
+            onChange={(v) => setMark({ lineStyle: v as SectionMarkLineStyle })}
+          />
         </Row>
         <Row label={t('prb_fld_arrow_mm')} htmlFor="sv-arrow">
           <NumField id="sv-arrow" value={(view.mark?.arrowMm ?? SECTION_ARROW_MM) / 1000} min={0.0005} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ arrowMm: v * 1000 })} />

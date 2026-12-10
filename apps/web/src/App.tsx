@@ -86,6 +86,7 @@ import { MassPisosDialog } from './ui/dialogs/MassPisosDialog.tsx';
 import { MassParedesDialog } from './ui/dialogs/MassParedesDialog.tsx';
 import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
+import { ProjectionsDialog } from './ui/dialogs/ProjectionsDialog.tsx';
 import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
 import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
 import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
@@ -267,6 +268,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <RevisionDialog sheetId={arg} /> : null;
     case 'graphicsVisibility':
       return arg ? <GraphicsVisibilityDialog target={arg} /> : null;
+    case 'projections':
+      return arg ? <ProjectionsDialog target={arg} /> : null;
     case 'disciplineConfig':
       return <DisciplineConfigDialog />;
     case 'lineWeights':

@@ -2,6 +2,7 @@ import { levelScope, planScope, sectionScope, type AnnotationList } from './anno
 import { planAnnotationsOf } from './areaPlan.ts';
 import { sectionAnnotationsOf } from './sectionAnnotations.ts';
 import { LINE_STYLE_FINA, LINE_STYLES_DEFAULT, detailLineStyleId, lineStyleIssues, lineStylesOf, type LineStyle } from './lineStyles.ts';
+import { storedProjectionLists } from './projections.ts';
 import type { DetailLine, Id, Project } from './types.ts';
 import { t, type Lang } from './i18n.ts';
 
@@ -12,10 +13,11 @@ export const detailLineLists = (p: Project): AnnotationList<DetailLine>[] => [
   ...p.views.filter((v) => sectionAnnotationsOf(v).detailLines.length).map((v) => sectionScope(v).detailLines),
 ];
 
-/** Quantas linhas de detalhe usam cada estilo (linhas de arquivo antigo contam pelo estilo equivalente). */
+/** Quantas linhas de detalhe e projeções GRAVADAS usam cada estilo (linhas de arquivo antigo contam pelo equivalente). */
 export function lineStyleUsage(p: Project): Record<Id, number> {
   const out: Record<Id, number> = {};
   for (const list of detailLineLists(p)) for (const l of list.get()) out[detailLineStyleId(l)] = (out[detailLineStyleId(l)] ?? 0) + 1;
+  for (const list of storedProjectionLists(p)) for (const proj of list) out[proj.styleId] = (out[proj.styleId] ?? 0) + 1;
   return out;
 }
 
@@ -52,6 +54,16 @@ export function applyRemoveLineStyle(p: Project, id: Id, reassignTo: Id | undefi
         void _legacy;
         return { ...rest, styleId: reassignTo };
       }));
+    }
+    // Projeções entre plantas: o estilo excluído passa para o escolhido no mesmo passo de desfazer.
+    for (const level of p.levels) {
+      if (level.projections?.some((x) => x.styleId === id)) {
+        p.levels = p.levels.map((l) => (l.id === level.id ? { ...l, projections: l.projections!.map((x) => (x.styleId === id ? { ...x, styleId: reassignTo } : x)) } : l));
+      }
+    }
+    for (const pv of p.planViews ?? []) {
+      if (!pv.projections?.some((x) => x.styleId === id)) continue;
+      p.planViews = (p.planViews ?? []).map((x) => (x.id === pv.id ? { ...x, projections: x.projections!.map((y) => (y.styleId === id ? { ...y, styleId: reassignTo } : y)) } : x));
     }
   }
   p.lineStyles = all.filter((s) => s.id !== id).map((s) => ({ ...s }));

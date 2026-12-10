@@ -365,6 +365,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return Object.keys(c.patch).every((k) => k === 'name') ? 'Renomear vista 3D' : 'Alterar vista 3D';
     case 'removeView3d':
       return 'Excluir vista 3D';
+    case 'setPlanProjections':
+      return 'Projeções';
     case 'setPlanGraphics':
       return 'Alterar gráficos da planta';
     case 'resetPlanGraphics':

@@ -54,7 +54,7 @@ import { fmtNum, t as traduz, toolLabel, useT, type Lang } from '../editor/i18n.
 import { editViewRange, restoreViewRangeDefault } from '../editor/viewRangeActions.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { definirDisciplinaDaPlanta, definirDisciplinaDaPlantaPadrao, renomearPlanta, rotuloDaDisciplina } from '../editor/planViewActions.ts';
-import { setGridStep, setRoofProjection, setSnap, useUi } from '../editor/state.ts';
+import { setGridStep, setSnap, useUi } from '../editor/state.ts';
 import { avisoLimiteInclinacao, grauDeRad, inclinarParedes, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 import { avisoSemNivelAcima, proximoNivelAcima, setBaseNoPiso, setTopoNoPiso } from '../editor/wallFloorActions.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
@@ -506,7 +506,6 @@ function ViewProps(): ReactElement {
     showGrid: u.showGrid,
     gridStep: u.gridStep,
     showUnderlay: u.showUnderlay,
-    showRoofProjection: u.showRoofProjection,
     wallHeight: u.options.wallHeight,
   })));
   const lvl = p.levels.find((l) => l.id === s.levelId);
@@ -566,7 +565,6 @@ function ViewProps(): ReactElement {
         </Row>
         <Row label={t('prc_fld_underlay')}><Check id="v-under" checked={s.showUnderlay} onChange={(v) => useUi.setState({ showUnderlay: v })} /></Row>
         <UnderlayRow /><OrigemEixosRow />
-        <Row label={t('prc_fld_roof_projection')}><Check id="v-roofproj" checked={s.showRoofProjection} onChange={(v) => setRoofProjection(v)} /></Row>
         <Row label={t('prc_fld_debug_joins')}><Check id="v-debugjoins" checked={p.settings.debugJoins} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { debugJoins: v } })} /></Row>
         <Row label={t('prc_fld_detail_level')} htmlFor="v-detail">
           <select id="v-detail" className="select" value={p.settings.detail} onChange={(e) => editor.store.exec({ type: 'setSettings', patch: { detail: e.target.value as DetailLevel } })}>

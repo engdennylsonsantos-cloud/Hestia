@@ -5,7 +5,7 @@ import { t as translate, useI18n } from '../../../editor/i18n.ts';
 import { abrirGaleriaRender } from '../../../editor/renderView.ts';
 import { renderHabilitado } from '../../../editor/recursos.ts';
 import { planDialogTarget, planViewIdDe } from '../../../editor/viewIdentity.ts';
-import { setSnap, toggleRoofProjection, useUi } from '../../../editor/state.ts';
+import { setSnap, useUi } from '../../../editor/state.ts';
 import { activateView } from '../../../editor/viewTabActions.ts';
 import { alternarMassaNaVista, massaVisivelNaVista } from '../../../editor/viewVisibility.ts';
 import { massaUnicaSelecionada } from '../../dialogs/massPisosForm.ts';
@@ -57,7 +57,18 @@ export const viewActions = {
   },
   grid: { label: t('Grade', 'Grid'), icon: 'grid', hint: t('Grade de pontos na planta: mostra os pontos e o cursor os captura.', 'Dot grid in plan: shows the dots and the cursor snaps to them.'), run: () => setSnap({ grid: !useUi.getState().showGrid }), pressed: (c) => c.showGrid },
   underlay: { label: t('Subpavimento', 'Underlay'), icon: 'layers', hint: t('Mostra o pavimento abaixo, apagado.', 'Show the level below, faded.'), run: () => useUi.setState((s) => ({ showUnderlay: !s.showUnderlay })), pressed: (c) => c.showUnderlay },
-  roofProjection: { label: t('Projeção da cobertura', 'Roof Projection'), icon: 'roof', run: toggleRoofProjection, pressed: (c) => c.showRoofProjection },
+  roofProjection: {
+    label: t('Projeções', 'Projections'),
+    icon: 'roof',
+    hint: t('Lista as plantas de origem que esta planta desenha como linhas (projeções entre plantas).', 'Lists the source plans this plan draws as lines (projections between plans).'),
+    run: () => {
+      const s = useUi.getState();
+      useUi.setState({ dialog: 'projections', dialogArg: planDialogTarget(s.levelId, planViewIdDe(s)) });
+    },
+    disabled: (c) => (c.view !== 'plan' || c.planKind === 'roof' || c.planKind === 'area'
+      ? t('Só em planta de piso.', 'Floor plans only.')
+      : false),
+  },
   showMass: {
     label: t('Mostrar massa', 'Show Mass'),
     icon: 'massShow',

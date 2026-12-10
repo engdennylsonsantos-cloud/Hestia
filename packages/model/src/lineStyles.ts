@@ -49,6 +49,8 @@ export const LINE_STYLE_UNITS: readonly NonNullable<LineStyle['unit']>[] = ['m',
 export const LINE_STYLE_FINA = 'ls_fina';
 export const LINE_STYLE_OCULTA = 'ls_oculta';
 export const LINE_STYLE_DEMOLIR = 'ls_demolir';
+/** Estilo embutido da linha predefinida de projeção entre plantas (acima do corte). */
+export const LINE_STYLE_PROJECAO = 'ls_projecao';
 
 /** Os nove estilos embutidos. Ids estáveis: arquivos antigos (`DetailLine.style`) migram para eles. */
 export const LINE_STYLES_DEFAULT: readonly LineStyle[] = [
@@ -57,7 +59,7 @@ export const LINE_STYLES_DEFAULT: readonly LineStyle[] = [
   { id: 'ls_grossa', name: 'Grossa', weight: 6, color: LINE_STYLE_AUTO_COLOR, pattern: 'solid' },
   { id: LINE_STYLE_OCULTA, name: 'Oculta', weight: 1, color: LINE_STYLE_AUTO_COLOR, pattern: 'dashed' },
   { id: 'ls_eixo', name: 'Eixo', weight: 1, color: '#c0392b', pattern: 'dash-dot' },
-  { id: 'ls_projecao', name: 'Projeção acima', weight: 1, color: '#7f8c8d', pattern: 'hidden' },
+  { id: LINE_STYLE_PROJECAO, name: 'Projeção acima', weight: 1, color: '#7f8c8d', pattern: 'hidden' },
   { id: LINE_STYLE_DEMOLIR, name: 'Demolir', weight: 1, color: LINE_STYLE_AUTO_COLOR, pattern: 'dotted' },
   { id: 'ls_lote', name: 'Limite de lote', weight: 2, color: '#8e44ad', pattern: 'dash-dot' },
   { id: 'ls_medida', name: 'Medida', weight: 1, color: LINE_STYLE_AUTO_COLOR, pattern: 'solid', showLength: true },

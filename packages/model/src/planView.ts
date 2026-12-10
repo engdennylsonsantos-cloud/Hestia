@@ -3,6 +3,7 @@ import { graphicsIssues, planGraphicsOf, planHiddenOf, viewHiddenIssues, type Vi
 import { t, type Lang } from './i18n.ts';
 import { newId } from './ids.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
+import type { PlanProjection } from './projections.ts';
 import type { Id, Project } from './types.ts';
 
 /**
@@ -97,6 +98,10 @@ export interface PlanView {
   tones?: Partial<Record<Discipline, TomOuApresentacao>>;
   /** Cotas, textos, detalhes e etiquetas da própria planta. */
   annotations?: PlanViewAnnotations;
+  /**
+   * Projeções entre plantas desta planta de piso; ausente = a linha predefinida, vazia = nenhuma (ver `projections.ts`).
+   */
+  projections?: PlanProjection[];
 }
 
 /** Planta resolvida: o que a planta padrão do nível ou uma `PlanView` entregam já com os padrões aplicados. */

@@ -29,13 +29,13 @@ export type Ponto2 = [Expr, Expr];
 export type Perfil =
   | { tipo: 'circulo'; diametro: Expr; segmentos?: Expr }
   | { tipo: 'anel'; diametroExterno: Expr; diametroInterno: Expr; segmentos?: Expr }
-  | { tipo: 'retangulo'; largura: Expr; altura: Expr; raio?: Expr }
-  | { tipo: 'retanguloOco'; largura: Expr; altura: Expr; espessura: Expr }
-  | { tipo: 'poligono'; pontos: Ponto2[] }
-  | { tipo: 'perfilI'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr }
-  | { tipo: 'perfilU'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr }
-  | { tipo: 'perfilL'; abaA: Expr; abaB: Expr; esp: Expr }
-  | { tipo: 'perfilT'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr };
+  | { tipo: 'retangulo'; largura: Expr; altura: Expr; raio?: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'retanguloOco'; largura: Expr; altura: Expr; espessura: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'poligono'; pontos: Ponto2[]; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilI'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilU'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilL'; abaA: Expr; abaB: Expr; esp: Expr; raioCanto?: Expr; chanfroCanto?: Expr }
+  | { tipo: 'perfilT'; altura: Expr; largura: Expr; almaEsp: Expr; mesaEsp: Expr; raioCanto?: Expr; chanfroCanto?: Expr };
 
 /**
  * Caminho 3D da varredura: polilinha pelos `pontos` (mm, no quadro do corpo). `raios[i]` é o raio de curva (mm) no vértice
@@ -49,7 +49,7 @@ export interface Caminho {
 }
 
 export type FormaCorpo =
-  | { tipo: 'extrusao'; perfil: Perfil; comprimento: Expr }
+  | { tipo: 'extrusao'; perfil: Perfil; comprimento: Expr; arredondarArestas?: Expr; chanfrarArestas?: Expr }
   /**
    * O perfil fica no plano (u = distância ao eixo, v = altura ao longo do eixo Z). Perfis centrados (todos menos `poligono`) são
    * deslocados para que o menor u seja `afastamento` (mm, padrão 0: encosta no eixo; um círculo com afastamento > 0 vira toro);

@@ -1,4 +1,5 @@
 import { LIMITES_CORPO, type Perfil } from '@hestia/model';
+import { aplicarCantosNoPoligono } from './corposCanto.ts';
 import type { PerfilResolvido } from './corposTipos.ts';
 
 /*
@@ -45,7 +46,18 @@ const ERRO = {
 export function resolverPerfil(perfil: Perfil, avaliar: Avaliar): ResultadoPerfil {
   const r = secao(perfil, avaliar);
   if (!r.ok) return { ok: false, erro: r.erro };
-  return { ok: true, perfil: { externo: plano(r.v.externo), furos: r.v.furos.map(plano) } };
+  let { externo, furos } = r.v;
+  if (perfil.tipo !== 'circulo' && perfil.tipo !== 'anel') {
+    const rc = raio(avaliar, perfil.raioCanto, 'corposCanto');
+    if (!rc.ok) return rc;
+    const ch = raio(avaliar, perfil.chanfroCanto, 'chanfro');
+    if (!ch.ok) return ch;
+    if (rc.v > 0 || ch.v > 0) {
+      externo = aplicarCantosNoPoligono(externo, rc.v, ch.v, SEGMENTOS_CANTO);
+      furos = furos.map((f) => aplicarCantosNoPoligono(f, rc.v, ch.v, SEGMENTOS_CANTO));
+    }
+  }
+  return { ok: true, perfil: { externo: plano(externo), furos: furos.map(plano) } };
 }
 
 function secao(perfil: Perfil, avaliar: Avaliar): Res<Secao> {
@@ -195,10 +207,11 @@ function positivas<K extends string>(avaliar: Avaliar, campos: Record<K, string>
   return bem(out);
 }
 
-function raio(avaliar: Avaliar, expr: string | undefined): Res<number> {
+function raio(avaliar: Avaliar, expr: string | undefined, modo?: 'corposCanto' | 'chanfro'): Res<number> {
   if (expr === undefined) return bem(0);
   const r = metros(avaliar, expr);
   if (!r.ok) return r;
+  void modo;
   return r.v < 0 ? falha(ERRO.raioNegativo) : r;
 }
 

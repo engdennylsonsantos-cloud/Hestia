@@ -19,7 +19,7 @@ export interface CaminhoResolvido {
 }
 
 export type FormaCorpoResolvida =
-  | { tipo: 'extrusao'; perfil: PerfilResolvido; comprimento: number }
+  | { tipo: 'extrusao'; perfil: PerfilResolvido; comprimento: number; arredondarArestas?: number; chanfrarArestas?: number }
   | {
       tipo: 'revolucao';
       perfil: PerfilResolvido;

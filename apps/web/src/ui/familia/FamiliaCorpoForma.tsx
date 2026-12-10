@@ -8,6 +8,7 @@ import {
   CAMPOS_PERFIL,
   ROTULO_PERFIL,
   TIPOS_PERFIL,
+  campoOpcional,
   comCampo,
   criarPerfilPadrao,
   executarCorpo,
@@ -52,6 +53,8 @@ export function FamiliaCorpoForma({ corpo }: Props): ReactElement {
           <PerfilEditor corpoId={id} titulo={t('fam_corpo_perfil')} perfil={forma.perfil} />
           <div className="fam-grp"><div className="fam-gh">{t('fam_corpo_medidas')}</div>
             {campo('comprimento', t('fam_corpo_comprimento'))}
+            {campo('arredondarArestas', t('fam_corpo_arredondar_arestas'), true)}
+            {campo('chanfrarArestas', t('fam_corpo_chanfrar_arestas'), true)}
           </div>
         </>
       );
@@ -165,7 +168,8 @@ function PerfilEditor({ corpoId, titulo, perfil, lado }: PerfilProps): ReactElem
   const gravarPontos = (texto: string): string | null => {
     const pontos = textoParaPontos(texto);
     if (typeof pontos === 'string') return pontos;
-    return executarCorpo('Editar pontos do perfil', (f) => definirPerfil(f, corpoId, { tipo: 'poligono', pontos }, lado));
+    const base = perfil.tipo === 'poligono' ? { ...perfil, pontos } : { tipo: 'poligono' as const, pontos };
+    return executarCorpo('Editar pontos do perfil', (f) => definirPerfil(f, corpoId, base, lado));
   };
 
   return (
@@ -180,7 +184,7 @@ function PerfilEditor({ corpoId, titulo, perfil, lado }: PerfilProps): ReactElem
           id={`${prefixo}-${nome}`}
           rotulo={nome}
           valor={lerCampo(perfil, nome)}
-          opcional={nome === 'segmentos' || nome === 'raio'}
+          opcional={campoOpcional(nome)}
           gravar={(texto) => gravarCampo(nome, texto)}
         />
       ))}

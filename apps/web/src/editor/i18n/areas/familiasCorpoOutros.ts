@@ -73,6 +73,8 @@ export const FR_CORPO: D = {
   fam_corpo_ponto_remover: 'Retirer le point',
   fam_corpo_vazio: 'Vide (découpe les solides)',
   fam_corpo_vazio_tag: 'vide',
+  fam_corpo_arredondar_arestas: 'Arrondir arêtes (mm)',
+  fam_corpo_chanfrar_arestas: 'Chanfreiner arêtes (mm)',
 };
 
 export const IT_CORPO: D = {
@@ -141,6 +143,8 @@ export const IT_CORPO: D = {
   fam_corpo_ponto_remover: 'Rimuovi punto',
   fam_corpo_vazio: 'Vuoto (ritaglia solidi)',
   fam_corpo_vazio_tag: 'vuoto',
+  fam_corpo_arredondar_arestas: 'Raccordare spigoli (mm)',
+  fam_corpo_chanfrar_arestas: 'Smussare spigoli (mm)',
 };
 
 export const PL_CORPO: D = {
@@ -209,4 +213,6 @@ export const PL_CORPO: D = {
   fam_corpo_ponto_remover: 'Usuń punkt',
   fam_corpo_vazio: 'Pusty (wycina bryły)',
   fam_corpo_vazio_tag: 'pusty',
+  fam_corpo_arredondar_arestas: 'Zaokrąglij krawędzie (mm)',
+  fam_corpo_chanfrar_arestas: 'Fazuj krawędzie (mm)',
 };

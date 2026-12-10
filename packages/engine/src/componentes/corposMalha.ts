@@ -32,7 +32,13 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
   const f = corpo.forma;
   switch (f.tipo) {
     case 'extrusao':
-      return { ok: true, malha: malhaExtrusao(f.perfil, f.comprimento) };
+      return {
+        ok: true,
+        malha: malhaExtrusao(f.perfil, f.comprimento, {
+          ...(f.arredondarArestas ? { arredondar: f.arredondarArestas } : {}),
+          ...(f.chanfrarArestas ? { chanfrar: f.chanfrarArestas } : {}),
+        }),
+      };
     case 'revolucao': {
       const p = posicionarPerfilRevolucao(f.perfil, f.afastamento ?? 0, f.centradoNoEixo ?? false);
       if (!p.ok) return { ok: false, erro: p.erro };

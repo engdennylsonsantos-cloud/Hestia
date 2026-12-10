@@ -91,8 +91,20 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
     case 'extrusao': {
       const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);
       const comprimento = positivo(forma.comprimento, env, onde('comprimento'), erros);
-      if (perfil === null || comprimento === null) return null;
-      return { tipo: 'extrusao', perfil, comprimento: metros(comprimento) };
+      const arr = forma.arredondarArestas === undefined ? 0 : numero(forma.arredondarArestas, env, onde('arredondarArestas'), erros);
+      const ch = forma.chanfrarArestas === undefined ? 0 : numero(forma.chanfrarArestas, env, onde('chanfrarArestas'), erros);
+      if (perfil === null || comprimento === null || arr === null || ch === null) return null;
+      if (arr < 0 || ch < 0) {
+        erros.push({ onde: onde(arr < 0 ? 'arredondarArestas' : 'chanfrarArestas'), mensagem: 'medida não pode ser negativa' });
+        return null;
+      }
+      return {
+        tipo: 'extrusao',
+        perfil,
+        comprimento: metros(comprimento),
+        ...(arr > 0 ? { arredondarArestas: metros(arr) } : {}),
+        ...(ch > 0 ? { chanfrarArestas: metros(ch) } : {}),
+      };
     }
     case 'revolucao': {
       const perfil = perfilDoCorpo(forma.perfil, env, onde('perfil'), erros);

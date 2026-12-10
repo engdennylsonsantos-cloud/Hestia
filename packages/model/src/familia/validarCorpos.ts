@@ -44,6 +44,8 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
   switch (forma.tipo) {
     case 'extrusao':
       add('forma.comprimento', forma.comprimento, true, permiteIN);
+      if (forma.arredondarArestas !== undefined) add('forma.arredondarArestas', forma.arredondarArestas, false, permiteIN);
+      if (forma.chanfrarArestas !== undefined) add('forma.chanfrarArestas', forma.chanfrarArestas, false, permiteIN);
       out.push(...perfil('perfil'));
       break;
     case 'revolucao':
@@ -143,10 +145,15 @@ export function validarCorpos(f: Familia): Problema[] {
 function validarForma(forma: Record<string, unknown>, onde: string, out: Problema[]): void {
   const base = `${onde}.forma`;
   switch (forma.tipo) {
-    case 'extrusao':
+    case 'extrusao': {
       validarPerfil(forma.perfil, `${base}.perfil`, out);
       exigirPositivo(forma.comprimento, `${base}.comprimento`, out);
+      const arr = literal(forma.arredondarArestas);
+      if (arr !== undefined && arr < 0) out.push(criarProblema('faixa', 'arredondarArestas não pode ser negativo', `${base}.arredondarArestas`));
+      const ch = literal(forma.chanfrarArestas);
+      if (ch !== undefined && ch < 0) out.push(criarProblema('faixa', 'chanfrarArestas não pode ser negativo', `${base}.chanfrarArestas`));
       break;
+    }
     case 'revolucao':
       validarPerfil(forma.perfil, `${base}.perfil`, out);
       validarAngulo(forma.angulo, `${base}.angulo`, out);

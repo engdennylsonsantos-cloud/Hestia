@@ -69,6 +69,8 @@ export const PT_CORPO = {
   fam_corpo_ponto_remover: 'Remover ponto',
   fam_corpo_vazio: 'Vazio (recorta sólidos)',
   fam_corpo_vazio_tag: 'vazio',
+  fam_corpo_arredondar_arestas: 'Arredondar arestas (mm)',
+  fam_corpo_chanfrar_arestas: 'Chanfrar arestas (mm)',
 } as const;
 
 type D = Record<keyof typeof PT_CORPO, string>;
@@ -139,6 +141,8 @@ export const EN_CORPO: D = {
   fam_corpo_ponto_remover: 'Remove point',
   fam_corpo_vazio: 'Void (cuts solids)',
   fam_corpo_vazio_tag: 'void',
+  fam_corpo_arredondar_arestas: 'Edge fillet (mm)',
+  fam_corpo_chanfrar_arestas: 'Edge chamfer (mm)',
 };
 
 export const ES_CORPO: D = {
@@ -207,6 +211,8 @@ export const ES_CORPO: D = {
   fam_corpo_ponto_remover: 'Quitar punto',
   fam_corpo_vazio: 'Vacío (recorta sólidos)',
   fam_corpo_vazio_tag: 'vacío',
+  fam_corpo_arredondar_arestas: 'Redondear aristas (mm)',
+  fam_corpo_chanfrar_arestas: 'Chaflanar aristas (mm)',
 };
 
 export const DE_CORPO: D = {
@@ -275,4 +281,6 @@ export const DE_CORPO: D = {
   fam_corpo_ponto_remover: 'Punkt entfernen',
   fam_corpo_vazio: 'Abzugskörper (schneidet Volumen)',
   fam_corpo_vazio_tag: 'Abzug',
+  fam_corpo_arredondar_arestas: 'Kanten verrunden (mm)',
+  fam_corpo_chanfrar_arestas: 'Kanten fasen (mm)',
 };

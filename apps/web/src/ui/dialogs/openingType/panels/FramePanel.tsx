@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { OPENING_FRAME_DEFAULTS, type OpeningFrameDepthMode } from '@hestia/model';
+import { OPENING_FRAME_DEFAULTS, isAuthoredComposition, type OpeningFrameDepthMode } from '@hestia/model';
 import { useT, type Dict } from '../../../../editor/i18n.ts';
 import { CampoNumero, LinhaCampo, Lista } from '../../../kit/index.ts';
 import { setRevealDepth } from '../openingTypeControls.ts';
@@ -15,6 +15,8 @@ const MODOS: ReadonlyArray<readonly [OpeningFrameDepthMode, keyof Dict]> = [
 export function FramePanel({ d, onChange, materials, travados }: PanelProps): ReactElement {
   const { t } = useT();
   const estiloTravado = travados?.has('frameStyle') ?? false;
+  // O material do batente também vem da composição autoral (perfil do quadro): o campo antigo não a acompanha.
+  const materialTravado = (travados?.has('frameMaterialId') ?? false) || isAuthoredComposition(d);
   const k = usePanelKit(d, onChange);
   const modo = d.frameDepthMode ?? 'wall';
   return (
@@ -49,7 +51,7 @@ export function FramePanel({ d, onChange, materials, travados }: PanelProps): Re
           <CampoNumero id="op-reveal" value={d.reveal?.depth ?? 0} quantity="smallLength" min={0} title={t('dlo_f_frame_reveal_tip')} onCommit={(v) => onChange(setRevealDepth(d, v))} />
         </LinhaCampo>
       ) : null}
-      <MaterialSelect id="op-mat" labelKey="dlo_f_frame_material" value={d.frameMaterialId} materials={materials} travado={travados?.has('frameMaterialId')} onPick={(id) => k.set({ frameMaterialId: id })} />
+      <MaterialSelect id="op-mat" labelKey="dlo_f_frame_material" value={d.frameMaterialId} materials={materials} travado={materialTravado} onPick={(id) => k.set({ frameMaterialId: id })} />
     </>
   );
 }

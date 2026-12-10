@@ -69,10 +69,10 @@ export function simboloBaciaSanitariaPlanta(fatorCaixaY: string, comBotao = fals
     ['0', 'P'],
     ['L', 'P'],
     ['L', yCaixa],
-    ...arcoOval('L / 2', cyBojo, rx, ry, 0, -Math.PI, 12),
+    ...arcoOval('L / 2', cyBojo, rx, ry, 0, -Math.PI, 24),
     ['0', yCaixa],
   ];
-  const bojoInternoPts = arcoOval('L / 2', `(${yCaixa}) * 0.49`, 'L * 0.34', `(${yCaixa}) * 0.38`, 0, 2 * Math.PI * (15 / 16), 15);
+  const bojoInternoPts = arcoOval('L / 2', `(${yCaixa}) * 0.49`, 'L * 0.34', `(${yCaixa}) * 0.38`, 0, 2 * Math.PI * (23 / 24), 23);
   const extra: Primitivo2D[] = [
     { tipo: 'polilinha', pontos: [['0', yCaixa], ['L', yCaixa], ['L', 'P'], ['0', 'P']], fechada: true },
     { tipo: 'polilinha', pontos: bojoInternoPts, fechada: true },
@@ -94,7 +94,7 @@ export function simboloLavatorioPlanta(): Simbolo2D {
     ['L * 0.14', '0'],
     ['0', 'P * 0.22'],
   ];
-  const cubaPts = arcoOval('L / 2', 'P * 0.44', 'L * 0.38', 'P * 0.31', 0, 2 * Math.PI * (15 / 16), 15);
+  const cubaPts = arcoOval('L / 2', 'P * 0.44', 'L * 0.38', 'P * 0.31', 0, 2 * Math.PI * (23 / 24), 23);
   return simboloComMascara(contorno, [
     { tipo: 'polilinha', pontos: cubaPts, fechada: true },
     ...valvula('L / 2', 'P * 0.44', '20', '9'),

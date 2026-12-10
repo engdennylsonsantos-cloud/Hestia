@@ -115,45 +115,60 @@ export function simboloInterruptorEsquematico(modo: 'simples' | 'paralelo' = 'si
   return simboloEletricoPlanta(modo === 'paralelo' ? 'Interruptor paralelo (planta)' : 'Interruptor simples (planta)', primitivos);
 }
 
-/** Pontos esquemáticos de TV, dados, telefone e sensor de presença na parede. */
+/** Pontos esquemáticos de TV, dados, telefone e sensor de presença na parede (grafismo puro, sem texto pequeno). */
 export function simboloPontoComunicacaoEsquematico(tipo: 'tv' | 'dados' | 'telefone' | 'sensor'): Simbolo2D {
   if (tipo === 'tv') {
     return simboloEletricoPlanta('Ponto de TV (planta)', [
       ...encostoParede('L / 2', 70, 35),
       {
         tipo: 'mascara',
-        pontos: [['L / 2 - 70', 'P - 35'], ['L / 2 + 70', 'P - 35'], ['L / 2 + 70', 'P - 145'], ['L / 2 - 70', 'P - 145']],
+        pontos: [['L / 2 - 66', 'P - 35'], ['L / 2 + 66', 'P - 35'], ['L / 2 + 66', 'P - 135'], ['L / 2 - 66', 'P - 135']],
         borda: true,
       },
-      { tipo: 'linha', de: ['L / 2 - 36', 'P - 145'], ate: ['L / 2 - 58', 'P - 185'] },
-      { tipo: 'linha', de: ['L / 2 + 36', 'P - 145'], ate: ['L / 2 + 58', 'P - 185'] },
-      { tipo: 'texto', posicao: ['L / 2', 'P - 90'], texto: '"TV"', altura: '60' },
+      { tipo: 'polilinha', pontos: [['L / 2 - 44', 'P - 52'], ['L / 2 + 44', 'P - 52'], ['L / 2 + 44', 'P - 118'], ['L / 2 - 44', 'P - 118']], fechada: true },
+      { tipo: 'linha', de: ['L / 2 - 32', 'P - 135'], ate: ['L / 2 - 58', 'P - 175'] },
+      { tipo: 'linha', de: ['L / 2 + 32', 'P - 135'], ate: ['L / 2 + 58', 'P - 175'] },
     ]);
   }
   if (tipo === 'dados') {
+    const meiaBase = 68;
+    const alt = 122;
+    const hatch: Primitivo2D[] = [];
+    for (let k = 1; k <= 4; k++) {
+      const dx = Math.round((k / 5) * meiaBase);
+      const yLim = Math.round(40 + alt * (1 - k / 5));
+      hatch.push({ tipo: 'linha', de: [`L / 2 + ${dx}`, 'P - 40'], ate: [`L / 2 + ${dx}`, `P - ${yLim}`] });
+    }
     return simboloEletricoPlanta('Ponto de dados (planta)', [
       ...encostoParede('L / 2', 70, 40),
-      ...trianguloTomada('L / 2', -40, 140, 125, false),
-      { tipo: 'texto', posicao: ['L / 2', 'P - 84'], texto: '"D"', altura: '64' },
+      ...trianguloTomada('L / 2', -40, meiaBase * 2, alt, false),
+      { tipo: 'linha', de: ['L / 2', 'P - 40'], ate: ['L / 2', `P - ${40 + alt}`] },
+      ...hatch,
     ]);
   }
   if (tipo === 'telefone') {
     return simboloEletricoPlanta('Ponto de telefone (planta)', [
       ...encostoParede('L / 2', 70, 40),
-      ...trianguloTomada('L / 2', -40, 140, 125, false),
-      { tipo: 'texto', posicao: ['L / 2', 'P - 84'], texto: '"T"', altura: '56' },
+      {
+        tipo: 'mascara',
+        pontos: [['L / 2', 'P - 40'], ['L / 2 + 70', 'P - 160'], ['L / 2 - 70', 'P - 160']],
+        borda: true,
+      },
+      { tipo: 'linha', de: ['L / 2 - 48', 'P - 122'], ate: ['L / 2 + 48', 'P - 122'] },
+      { tipo: 'circulo', centro: ['L / 2', 'P - 94'], raio: '14' },
     ]);
   }
-  // Sensor de presença de parede: semicírculo encostado na parede + arco de cobertura + sigla SP legível
+  // Sensor de presença de parede: semicírculo com núcleo central e dois arcos concêntricos de detecção
   return simboloEletricoPlanta('Sensor de presença (planta)', [
     ...encostoParede('L / 2', 90, 0),
     {
       tipo: 'mascara',
-      pontos: [['L / 2 - 60', 'P'], ['L / 2 + 60', 'P'], ['L / 2 + 50', 'P - 52'], ['L / 2', 'P - 72'], ['L / 2 - 50', 'P - 52']],
+      pontos: [['L / 2 - 58', 'P'], ['L / 2 + 58', 'P'], ['L / 2 + 48', 'P - 46'], ['L / 2', 'P - 66'], ['L / 2 - 48', 'P - 46']],
       borda: true,
     },
-    { tipo: 'arco', centro: ['L / 2', 'P'], raio: '108', deGraus: '205', ateGraus: '335', tracejado: true },
-    { tipo: 'texto', posicao: ['L / 2', 'P - 34'], texto: '"SP"', altura: '48' },
+    { tipo: 'circulo', centro: ['L / 2', 'P - 26'], raio: '14' },
+    { tipo: 'arco', centro: ['L / 2', 'P'], raio: '95', deGraus: '205', ateGraus: '335', tracejado: true },
+    { tipo: 'arco', centro: ['L / 2', 'P'], raio: '132', deGraus: '210', ateGraus: '330', tracejado: true },
   ]);
 }
 

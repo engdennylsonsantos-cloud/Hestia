@@ -53,6 +53,7 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
       rotation: rad30,
       mirrored: false,
       mark: '',
+      order: 0,
     };
     ctx.store.exec({ type: 'addComponent', component: caixa });
 

@@ -301,18 +301,22 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
   const reveal = temp.reveal === true;
   const allIds = [...Object.keys(p.elements), ...annotationIdsOfActiveView(p, st)];
   const isolateSet = new Set(isolateIds);
-  // Disciplina de trabalho: a pessoal vence; sem ela, a da vista (vista 3D salva, 3D padrão, planta de disciplina ou
-  // padrão). Na 3D ausente = todas as disciplinas (nenhuma vira referência); no corte, a padrão.
+  // Disciplina de trabalho: a pessoal vence; sem ela, a da vista (vista 3D salva, 3D padrão, planta de disciplina,
+  // corte/elevação ou padrão). Na 3D ausente = todas as disciplinas (nenhuma vira referência); no corte, a da vista
+  // (ausente = Arquitetura, como antes).
   const vista3d = st.view === '3d' ? vista3dSalvaDe(p, st) : undefined;
   const settings3d = st.view === '3d' ? view3dSettingsOf(p, st.view3dViewId) : undefined;
   const disciplinaDaVista3d = vista3d?.discipline ?? settings3d?.discipline;
+  const vistaDaSecao = st.view === 'section' && st.sectionId ? p.views.find((v) => v.id === st.sectionId) : undefined;
   const trabalho: Discipline | 'todas' =
     st.minhaDisciplina ??
     (st.view === '3d'
       ? (disciplinaDaVista3d ?? 'todas')
       : st.view === 'plan'
         ? planOf(p, st.levelId, planta).discipline
-        : DEFAULT_DISCIPLINE);
+        : st.view === 'section'
+          ? (vistaDaSecao?.discipline ?? DEFAULT_DISCIPLINE)
+          : DEFAULT_DISCIPLINE);
   // Os tons da vista 3D salva são exceções por disciplina, como os da planta de disciplina.
   const planoTons3d = vista3d && trabalho !== 'todas' ? { discipline: trabalho, ...(vista3d.tones ? { tones: vista3d.tones } : {}) } : undefined;
   const apresentacoes =

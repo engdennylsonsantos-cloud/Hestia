@@ -10,6 +10,7 @@ import { useUi, type DialogKind } from '../../editor/state.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 import { atualizarPonto3DAction, excluirPonto3DAction, irParaPonto3DAction, renomearPonto3DAction, salvarPonto3DAction } from '../../editor/view3dPointActions.ts';
 import { abrirVista3dAction, duplicarVista3dAction, excluirVista3dAction, novaVista3dAction, renomearVista3dAction } from '../../editor/vista3dSalvaAcoes.ts';
+import { duplicateViewAction } from '../../editor/sectionViewActions.ts';
 import { pedirConfirmacao } from '../../editor/confirmacaoPrompt.ts';
 import { NivelDePlantas } from './PlantasDeDisciplina.tsx';
 import { Node, type DragData, type MenuItem } from './Tree.tsx';
@@ -64,8 +65,15 @@ function SectionNode({ view }: { view: SectionView }): ReactElement {
       onBlur={() => finish(true)}
     />
   ) : view.name;
+  const duplicar = (dependent: boolean): void => {
+    const r = duplicateViewAction(editor.store, view.id, { dependent });
+    if ('error' in r) return say(r.error);
+    say(t(dependent ? 'cvn_br_status_view_dependent' : 'cvn_br_status_view_duplicated', { name: r.name }));
+  };
   const menu: MenuItem[] = [
     { label: t('btn_open'), run: open },
+    { label: t('cvn_br_duplicate'), run: () => duplicar(false) },
+    { label: t('cvn_br_duplicate_dependent'), run: () => duplicar(true) },
     { label: t('cvn_br_rename'), run: start },
     { label: t('cvn_br_delete'), run: () => editor.deleteView(view.id), danger: true, sep: true },
   ];

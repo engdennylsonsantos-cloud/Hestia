@@ -1,5 +1,5 @@
-import { viewNameIssue, type Id, type ProjectStore, type SectionView } from '@hestia/model';
-import { t, useI18n } from './i18n.ts';
+import { duplicateViewCommand, viewNameIssue, type Discipline, type Id, type ProjectStore, type SectionView } from '@hestia/model';
+import { t, useI18n, type Lang } from './i18n.ts';
 import { useUi } from './state.ts';
 
 /** Altera uma vista pelos comandos validados; devolve a mensagem de recusa, ou null. */
@@ -31,4 +31,29 @@ export function deleteViewAction(store: ProjectStore, id: Id): void {
   if (!v) return;
   store.exec({ type: 'deleteView', id });
   useUi.setState({ status: { key: 'edc_view_deleted', args: { name: v.name } } });
+}
+
+export interface DuplicateViewResult {
+  id: Id;
+  name: string;
+}
+
+/**
+ * Duplica uma vista de corte/elevação num passo de desfazer: cópia independente (com as anotações) ou dependente da
+ * origem (`dependent`). A dependente pode nascer em outra disciplina (`discipline`), como no menu "Esta vista nesta
+ * disciplina"; sem ela, herda a da origem. Devolve o id/nome criados ou a mensagem de recusa.
+ */
+export function duplicateViewAction(
+  store: ProjectStore,
+  id: Id,
+  opts: { dependent?: boolean; discipline?: Discipline; lang?: Lang } = {},
+): DuplicateViewResult | { error: string } {
+  const lang = opts.lang ?? useI18n.getState().lang;
+  try {
+    const cmd = duplicateViewCommand(store.project, id, { dependent: opts.dependent, discipline: opts.discipline, lang });
+    store.exec(cmd, opts.dependent ? 'edc_undo_duplicate_view_dependent' : 'edc_undo_duplicate_view', lang);
+    return { id: cmd.view.id, name: cmd.view.name };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : t(lang, 'edc_change_refused') };
+  }
 }

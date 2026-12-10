@@ -18,7 +18,7 @@ import { openingHeight, openingSill, wallBaseElevation, wallMaxHeight, wallTopEl
 import { viewRangeIssues } from './viewRange.ts';
 import { graphicsIssues, graphicsOf, levelGraphicsOf, sectionGraphicsOf, view3dOf } from './graphics.ts';
 import { renderIssues } from './renderSettings.ts';
-import { sectionRefIssues, sectionViewIssue } from './sectionView.ts';
+import { sectionRefIssues, sectionViewIssue, sectionViewProjectIssues } from './sectionView.ts';
 import { projectSheets } from './sheet.ts';
 import { viewPlanRefIssue, viewSourceBaseIssue } from './sheetCommands.ts';
 import { planViewIssues, planViewsOf } from './planView.ts';
@@ -278,6 +278,7 @@ function viewProblems(p: Project): ValidationIssue[] {
     byId.add(v.id);
     const issue = sectionViewIssue(v);
     if (issue) out.push({ severity: 'error', code: 'view-invalid', message: `Vista "${name}": ${issue}`, elementId: v.id });
+    for (const msg of sectionViewProjectIssues(p, v)) out.push({ severity: 'error', code: 'view-invalid', message: `Vista "${name}": ${msg}`, elementId: v.id });
     const other = byName.get(v.name);
     if (other) {
       out.push({ severity: 'error', code: 'view-name-duplicate', message: `As vistas com ids "${other}" e "${v.id}" usam o mesmo nome "${v.name}".`, elementId: v.id, ids: [other, v.id] });

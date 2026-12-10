@@ -1,8 +1,11 @@
 import type { ReactElement } from 'react';
 import {
+  DEFAULT_DISCIPLINE,
   SECTION_ARROW_MM,
   SECTION_LABEL_OFFSET_MM,
   SECTION_TEXT_MM,
+  disciplinasDoProjeto,
+  rotuloDaDisciplina,
   sectionInvertPatch,
   type SectionMarkLineStyle,
   type SectionMarkPlacement,
@@ -14,6 +17,7 @@ import { elevationBackToAutoCommand } from '../editor/elevations.ts';
 import { editor } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
+import { Botao, ListaSuspensa } from './kit/index.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
 
 const optional = (text: string): string | undefined => text.trim() || undefined;
@@ -33,7 +37,7 @@ export function selectedView(p: { views: SectionView[] }, ids: string[]): Sectio
 
 /** Propriedades de uma marca de corte/elevação: identidade, geometria, aparência e associação com paredes. */
 export function SectionViewProps({ view }: { view: SectionView }): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const update = (patch: Partial<Omit<SectionView, 'id'>>): void => {
     const err = editor.updateView(view.id, patch);
     if (err) useUi.setState({ status: err });
@@ -46,11 +50,31 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
   const refs = view.refs?.a || view.refs?.b;
   const setA = (x: number, y: number): void => update({ a: { x, y }, refs: view.refs ? { ...view.refs, a: undefined } : undefined });
   const setB = (x: number, y: number): void => update({ b: { x, y }, refs: view.refs ? { ...view.refs, b: undefined } : undefined });
+  // Disciplina da vista (como a planta de disciplina): ausente = predefinida, sem mudar arquivo antigo.
+  const disciplina = view.discipline ?? DEFAULT_DISCIPLINE;
+  const opcoesDeDisciplina = disciplinasDoProjeto(editor.project).map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(editor.project, lang, d.id) }));
+  const parent = view.dependentOf ? editor.project.views.find((v) => v.id === view.dependentOf) : undefined;
 
   return (
     <>
       <Group title={t('prb_pgrp_identity')}>
         <Row label={t('prb_fld_type')}><span className="val">{kind}</span></Row>
+        {parent ? <Row label={t('prb_fld_dependent_of')}><span className="val">{parent.name}</span></Row> : null}
+        <Row label={t('prd_fld_discipline')} htmlFor="sv-discipline">
+          <ListaSuspensa
+            id="sv-discipline"
+            value={disciplina}
+            ariaLabel={t('prd_fld_discipline')}
+            opcoes={opcoesDeDisciplina}
+            onChange={(v) => update({ discipline: v })}
+          />
+        </Row>
+        {view.discipline !== undefined ? (
+          <div className="prow">
+            <span />
+            <Botao variante="small" onClick={() => update({ discipline: undefined })}>{t('prd_btn_restore_discipline')}</Botao>
+          </div>
+        ) : null}
         {view.kind === 'elevation' && view.role ? <Row label={t('prb_fld_role')}><span className="val">{t(SECTION_ROLE_KEY[view.role])}</span></Row> : null}
         {view.kind === 'elevation' && view.role ? (
           <Row label={t('prb_fld_elevation_mode')}>
@@ -79,26 +103,28 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
         </Row>
       </Group>
 
-      <Group title={t('prb_pgrp_geometry')}>
-        <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
-          <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
-        </Row>
-        <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
-          <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
-        </Row>
-        <Row label={t('prb_fld_start_y')} htmlFor="sv-ay">
-          <NumField id="sv-ay" value={view.a.y} quantity="length" onCommit={(v) => setA(view.a.x, v)} />
-        </Row>
-        <Row label={t('prb_fld_end_x')} htmlFor="sv-bx">
-          <NumField id="sv-bx" value={view.b.x} quantity="length" onCommit={(v) => setB(v, view.b.y)} />
-        </Row>
-        <Row label={t('prb_fld_end_y')} htmlFor="sv-by">
-          <NumField id="sv-by" value={view.b.y} quantity="length" onCommit={(v) => setB(view.b.x, v)} />
-        </Row>
-        <Row label={t('prb_fld_direction')}>
-          <button className="btn" type="button" onClick={() => update(sectionInvertPatch(view))}>{t('prb_btn_invert_direction')}</button>
-        </Row>
-      </Group>
+      {parent ? null : (
+        <Group title={t('prb_pgrp_geometry')}>
+          <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
+            <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
+          </Row>
+          <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
+            <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
+          </Row>
+          <Row label={t('prb_fld_start_y')} htmlFor="sv-ay">
+            <NumField id="sv-ay" value={view.a.y} quantity="length" onCommit={(v) => setA(view.a.x, v)} />
+          </Row>
+          <Row label={t('prb_fld_end_x')} htmlFor="sv-bx">
+            <NumField id="sv-bx" value={view.b.x} quantity="length" onCommit={(v) => setB(v, view.b.y)} />
+          </Row>
+          <Row label={t('prb_fld_end_y')} htmlFor="sv-by">
+            <NumField id="sv-by" value={view.b.y} quantity="length" onCommit={(v) => setB(view.b.x, v)} />
+          </Row>
+          <Row label={t('prb_fld_direction')}>
+            <button className="btn" type="button" onClick={() => update(sectionInvertPatch(view))}>{t('prb_btn_invert_direction')}</button>
+          </Row>
+        </Group>
+      )}
 
       <Group title={t('prb_pgrp_mark')}>
         <Row label={t('prb_fld_visible')} htmlFor="sv-visible">

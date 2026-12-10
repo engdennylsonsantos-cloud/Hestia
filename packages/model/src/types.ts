@@ -1120,6 +1120,17 @@ export interface SectionView {
   /** Cotas, textos e detalhes pertencentes só a esta vista de corte/elevação. */
   annotations?: SectionAnnotations;
   /**
+   * Disciplina de trabalho da vista (como `Level.discipline` na planta padrão e `PlanView.discipline` nas demais).
+   * Ausente = Arquitetura, o desenho de sempre; não muda `SCHEMA_VERSION` porque é aditivo.
+   */
+  discipline?: import('./planView.ts').Discipline;
+  /**
+   * Vista de origem de uma DEPENDENTE (Revit: dependent view): a geometria (linha, profundidade, referências e
+   * extensões das linhas de nível) vem da origem; a dependente só guarda disciplina, ocultação e anotações próprias.
+   * Ausente = vista independente. Sem correntes: a origem não pode ser ela mesma dependente.
+   */
+  dependentOf?: Id;
+  /**
    * Extensões 2D das linhas de nível nesta vista, em coordenadas `t` da linha do corte (0 = início a→b).
    * Ausente = a linha do nível atravessa a vista inteira, como antes.
    */

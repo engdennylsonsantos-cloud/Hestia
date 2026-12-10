@@ -204,6 +204,7 @@ export const PT_PROPS_ELEMENTS_B = {
   prb_prop_type_slab: 'Tipo de laje',
   prb_prop_type_ceiling: 'Tipo de forro',
   prb_prop_type_roof: 'Tipo de telhado',
+  prb_fld_dependent_of: 'Dependente de',
 } as const;
 
 export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -411,6 +412,7 @@ export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Slab Type',
   prb_prop_type_ceiling: 'Ceiling Type',
   prb_prop_type_roof: 'Roof Type',
+  prb_fld_dependent_of: 'Dependent of',
 };
 
 export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -612,6 +614,7 @@ export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Tipo de losa',
   prb_prop_type_ceiling: 'Tipo de techo',
   prb_prop_type_roof: 'Tipo de tejado',
+  prb_fld_dependent_of: 'Dependiente de',
 };
 
 export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -813,6 +816,7 @@ export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Deckentyp',
   prb_prop_type_ceiling: 'Deckenbekleidungstyp',
   prb_prop_type_roof: 'Dachtyp',
+  prb_fld_dependent_of: 'Abhängig von',
 };
 
 export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -1014,6 +1018,7 @@ export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Type de dalle',
   prb_prop_type_ceiling: 'Type de plafond',
   prb_prop_type_roof: 'Type de toit',
+  prb_fld_dependent_of: 'Dépendante de',
 };
 
 export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -1215,6 +1220,7 @@ export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Tipo di solaio',
   prb_prop_type_ceiling: 'Tipo di soffitto',
   prb_prop_type_roof: 'Tipo di tetto',
+  prb_fld_dependent_of: 'Dipendente da',
 };
 
 export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -1416,4 +1422,5 @@ export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Typ stropu',
   prb_prop_type_ceiling: 'Typ sufitu',
   prb_prop_type_roof: 'Typ dachu',
+  prb_fld_dependent_of: 'Zależny od',
 };

@@ -14,7 +14,8 @@ import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size } from './mo
 import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
 import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { abrirPlantaDaDisciplina } from './plantaDaDisciplina.ts';
-import { disciplinasComPlanta } from '@hestia/model';
+import { disciplinasComPlanta, disciplinasDoProjeto } from '@hestia/model';
+import { duplicateViewAction } from '../../editor/sectionViewActions.ts';
 import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
 
 /** Tudo que um botão da faixa precisa para se desenhar e reagir; vem de `useFace` a partir do item do modelo. */
@@ -218,14 +219,36 @@ function PlantasDisciplina({ item, ctx, lang }: { item: Extract<RibbonItem, { ki
   const box = useRef<HTMLDivElement>(null);
   const rotulo = txt(t2('Plantas por disciplina', 'Plans by discipline'), lang);
   const open = (): void => setAnchor(box.current?.getBoundingClientRect() ?? null);
+  // Com um corte/elevação ativo, o mesmo menu cria a DEPENDENTE dessa vista na disciplina escolhida (uma transação).
+  const view = useUi((s) => s.view);
+  const sectionId = useUi((s) => s.sectionId);
+  const secao = view === 'section' && sectionId ? ctx.p.views.find((v) => v.id === sectionId) : undefined;
+  const acaoNaDisciplina = t(lang, 'cvn_br_this_view_discipline');
+  const criarDependenteNaDisciplina = (discipline: string): void => {
+    if (!secao) return;
+    const r = duplicateViewAction(editor.store, secao.id, { dependent: true, discipline });
+    if ('error' in r) {
+      useUi.setState({ status: r.error });
+      return;
+    }
+    editor.openSection(r.id);
+    useUi.setState({ status: { key: 'cvn_br_status_view_dependent', args: { name: r.name } } });
+  };
   const menu = anchor && (
     <Menu anchor={anchor} onClose={() => setAnchor(null)}>
-      {disciplinasComPlanta(ctx.p).map((d) => (
-        <button key={d.id} role="menuitem" className="rb-menuitem" data-discipline={d.id} onClick={() => { setAnchor(null); abrirPlantaDaDisciplina(d.id); }}>
-          <Icon name={iconeDaDisciplina(d.id)} size={20} />
-          <span>{rotuloDaDisciplina(ctx.p, lang, d.id)}</span>
-        </button>
-      ))}
+      {secao
+        ? disciplinasDoProjeto(ctx.p).map((d) => (
+            <button key={d.id} role="menuitem" className="rb-menuitem" data-discipline={d.id} title={acaoNaDisciplina} onClick={() => { setAnchor(null); criarDependenteNaDisciplina(d.id); }}>
+              <Icon name={iconeDaDisciplina(d.id)} size={20} />
+              <span>{rotuloDaDisciplina(ctx.p, lang, d.id)} · {acaoNaDisciplina}</span>
+            </button>
+          ))
+        : disciplinasComPlanta(ctx.p).map((d) => (
+            <button key={d.id} role="menuitem" className="rb-menuitem" data-discipline={d.id} onClick={() => { setAnchor(null); abrirPlantaDaDisciplina(d.id); }}>
+              <Icon name={iconeDaDisciplina(d.id)} size={20} />
+              <span>{rotuloDaDisciplina(ctx.p, lang, d.id)}</span>
+            </button>
+          ))}
     </Menu>
   );
   return (

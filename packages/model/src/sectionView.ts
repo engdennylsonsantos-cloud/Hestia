@@ -2,6 +2,8 @@ import { add, applyTransform, dist, mul, norm, perp, sub, type Transform, type V
 import type { Command } from './commands.ts';
 import { newId } from './ids.ts';
 import { t, type Lang } from './i18n.ts';
+import { isBuiltinDiscipline, isDisciplineId, type Discipline } from './planView.ts';
+import type { SectionAnnotations } from './sectionAnnotations.ts';
 import { sectionLevelExtentIssue } from './sectionLevelExtents.ts';
 import { sectionLevelHeadIssue } from './sectionLevelHeads.ts';
 import {
@@ -51,6 +53,8 @@ export function sectionViewIssue(v: SectionView): string | null {
   if (v.number !== undefined && (typeof v.number !== 'string' || v.number.length > MAX_TEXT)) return 'A identificação da vista é inválida.';
   if (v.title !== undefined && (typeof v.title !== 'string' || v.title.length > MAX_TEXT)) return 'O título da vista é inválido.';
   if (v.label !== undefined && (typeof v.label !== 'string' || v.label.length > MAX_TEXT)) return 'O rótulo da vista é inválido.';
+  if (v.discipline !== undefined && !isDisciplineId(v.discipline)) return 'A disciplina da vista é inválida.';
+  if (v.dependentOf !== undefined && (typeof v.dependentOf !== 'string' || clean(v.dependentOf) === '')) return 'A vista de origem da dependente é inválida.';
   if (v.auto !== undefined && v.auto !== true) return 'A marca de elevação automática é inválida.';
   if (v.role !== undefined && !['north', 'south', 'east', 'west'].includes(v.role)) return 'O papel da elevação é inválido.';
   for (const ref of [v.refs?.a, v.refs?.b]) {
@@ -92,6 +96,34 @@ export function viewNameIssue(views: SectionView[], name: string, exceptId?: Id)
   const cleanName = clean(name);
   if (cleanName === '') return 'O nome da vista não pode ser vazio.';
   return views.some((v) => v.id !== exceptId && v.name === cleanName) ? `Já existe uma vista chamada "${cleanName}".` : null;
+}
+
+type FonteDaDisciplinaDaVista = Pick<Project, 'views'> & Partial<Pick<Project, 'disciplines'>>;
+
+/** A disciplina é embutida, declarada no projeto (gerenciador) ou ausente (predefinida)? */
+function disciplinaConhecida(p: Partial<Pick<Project, 'disciplines'>>, d: unknown): boolean {
+  if (d === undefined) return true;
+  if (isBuiltinDiscipline(d)) return true;
+  if (!isDisciplineId(d)) return false;
+  return (p.disciplines ?? []).some((item) => item !== null && typeof item === 'object' && isDisciplineId(item.id) && item.id === d);
+}
+
+/**
+ * Problemas da vista que dependem do projeto: disciplina inexistente e origem de dependente ausente, apontando para
+ * si mesma ou que já é dependente (sem correntes). A geometria e o nome continuam em `sectionViewIssue`/`viewNameIssue`.
+ * Nunca lança.
+ */
+export function sectionViewProjectIssues(p: FonteDaDisciplinaDaVista, v: SectionView): string[] {
+  const out: string[] = [];
+  if (!disciplinaConhecida(p, v.discipline)) out.push(`Disciplina inválida: "${String(v.discipline)}".`);
+  if (v.dependentOf !== undefined) {
+    const origem = p.views.find((x) => x.id === v.dependentOf);
+    if (!origem) out.push(`A vista de origem "${v.dependentOf}" da dependente não existe.`);
+    else if (origem.id === v.id) out.push('A vista não pode ser dependente de si mesma.');
+    else if (origem.dependentOf !== undefined) out.push('A vista de origem já é uma dependente; não há dependentes em cadeia.');
+    else if (origem.kind !== v.kind) out.push('A vista dependente tem de ser do mesmo tipo da origem.');
+  }
+  return out;
 }
 
 /** Referências de parede que não existem mais. A vista continua válida com os pontos guardados. */
@@ -354,6 +386,103 @@ export function copyViewName(views: SectionView[], base: string, lang: Lang = 'p
   }
 }
 
+/** Nome livre para uma dependente ("Corte A - Dependente", "Corte A - Dependente 2"...). */
+export function dependentViewName(views: SectionView[], base: string, lang: Lang = 'pt'): string {
+  const used = new Set(views.map((v) => v.name));
+  const root = base.slice(0, 70);
+  const first = t(lang, 'md_doc_view_dependent', { base: root });
+  if (!used.has(first)) return first;
+  for (let i = 2; ; i++) {
+    const name = t(lang, 'md_doc_view_dependent_n', { base: root, n: i });
+    if (!used.has(name)) return name;
+  }
+}
+
+/** Cópia profunda das anotações da vista com ids novos (a cópia nunca compartilha id com a origem). */
+export function copySectionAnnotationsWithNewIds(a: SectionAnnotations | undefined): SectionAnnotations | undefined {
+  if (!a) return undefined;
+  const c = structuredClone(a);
+  const novo = <T extends { id: Id }>(list: T[] | undefined, prefix: string): T[] => (list ?? []).map((x) => ({ ...x, id: newId(prefix) }));
+  const out: SectionAnnotations = {
+    dimensions: novo(c.dimensions, 'dim'),
+    texts: novo(c.texts, 'txt'),
+    detailLines: novo(c.detailLines, 'dl'),
+    detailRegions: novo(c.detailRegions, 'dr'),
+    tags: novo(c.tags, 'tag'),
+    ...(c.spots ? { spots: novo(c.spots, 'spot') } : {}),
+    ...(c.revisionClouds ? { revisionClouds: novo(c.revisionClouds, 'rc') } : {}),
+    ...(c.symbols ? { symbols: novo(c.symbols, 'sym') } : {}),
+  };
+  return out;
+}
+
+/** Campos geométricos que uma dependente copia da origem (a dependente não edita geometria nem vira elevação automática). */
+export type SectionDependentGeometry = Pick<SectionView, 'kind' | 'a' | 'b' | 'depth' | 'refs' | 'levelExtents' | 'levelHeads'>;
+
+/** Geometria efetiva da origem, já copiada, para gravar na dependente. */
+export function dependentGeometryOf(source: SectionView): SectionDependentGeometry {
+  const pontos = source.levelExtents
+    ? Object.fromEntries(Object.entries(source.levelExtents).map(([nivel, e]) => [nivel, { a: e.a, b: e.b }]))
+    : undefined;
+  const cabecas = source.levelHeads
+    ? Object.fromEntries(Object.entries(source.levelHeads).map(([nivel, h]) => [nivel, { dx: h.dx, dy: h.dy }]))
+    : undefined;
+  const ref = (r: SectionRef | undefined): SectionRef | undefined => (r ? { wallId: r.wallId, end: r.end } : undefined);
+  return {
+    kind: source.kind,
+    a: { x: source.a.x, y: source.a.y },
+    b: { x: source.b.x, y: source.b.y },
+    depth: source.depth,
+    refs: source.refs ? { ...(ref(source.refs.a) ? { a: ref(source.refs.a) } : {}), ...(ref(source.refs.b) ? { b: ref(source.refs.b) } : {}) } : undefined,
+    levelExtents: pontos,
+    levelHeads: cabecas,
+  };
+}
+
+/** Opções de duplicação de uma vista de corte/elevação. */
+export interface DuplicateSectionViewOptions {
+  /** Cria uma dependente que segue a geometria da origem em vez de uma cópia independente. */
+  dependent?: boolean;
+  /** Disciplina da cópia; ausente = a da vista de origem. */
+  discipline?: Discipline;
+  /** Nome pedido; ausente = "<origem> cópia" ou "<origem> - Dependente", já único. */
+  name?: string;
+  id?: Id;
+  lang?: Lang;
+}
+
+/**
+ * Comando que cria uma cópia da vista de corte/elevação. A cópia independente leva as anotações com ids novos (é outra
+ * vista, nada é compartilhado). A dependente aponta para a origem (`dependentOf`) e recebe a geometria dela; a partir
+ * daí, alterar a origem atualiza as dependentes no mesmo passo, e só disciplina/visibilidade são próprias.
+ */
+export function duplicateViewCommand(p: Pick<Project, 'views'> & Partial<Pick<Project, 'disciplines'>>, id: Id, opts: DuplicateSectionViewOptions = {}): Extract<Command, { type: 'addView' }> {
+  const lang = opts.lang ?? 'pt';
+  const src = p.views.find((v) => v.id === id);
+  if (!src) throw new Error(t(lang, 'md_view_missing'));
+  const dependent = opts.dependent === true;
+  const parentId = dependent ? (src.dependentOf ?? src.id) : undefined;
+  const parent = parentId === undefined ? undefined : p.views.find((v) => v.id === parentId);
+  if (dependent && !parent) throw new Error(t(lang, 'md_view_missing'));
+  const base = structuredClone(src);
+  delete base.annotations;
+  delete base.dependentOf;
+  const copy: SectionView = {
+    ...base,
+    id: opts.id ?? newId('v'),
+    name: opts.name?.trim() || (dependent ? dependentViewName(p.views, parent!.name, lang) : copyViewName(p.views, src.name, lang)),
+    ...(opts.discipline !== undefined ? { discipline: opts.discipline } : {}),
+  };
+  if (dependent) {
+    Object.assign(copy, dependentGeometryOf(parent!), { dependentOf: parent!.id });
+    delete copy.role;
+    delete copy.auto;
+  } else if (src.annotations) {
+    copy.annotations = copySectionAnnotationsWithNewIds(src.annotations);
+  }
+  return { type: 'addView', view: copy };
+}
+
 /**
  * Comandos que movem/gira/espelham as vistas de `ids`. Com `copy`, cria cópias com ids e nomes novos e sem papel de
  * elevação (duas elevações não podem disputar a mesma direção). Como nas cotas, a vista transformada perde as
@@ -369,7 +498,7 @@ export function viewTransformCommands(p: Pick<Project, 'views' | 'elements'>, id
     const b = applyTransform(t, pts.b);
     if (copy) {
       const known = [...p.views, ...out.flatMap((c) => (c.type === 'addView' ? [c.view] : []))];
-      out.push({ type: 'addView', view: { ...v, id: newId('v'), name: copyViewName(known, v.name), a, b, refs: undefined, role: undefined, auto: undefined } });
+      out.push({ type: 'addView', view: { ...v, id: newId('v'), name: copyViewName(known, v.name), a, b, refs: undefined, role: undefined, auto: undefined, dependentOf: undefined } });
     } else {
       out.push({ type: 'updateView', id: v.id, patch: { a, b, refs: undefined } });
     }

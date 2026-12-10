@@ -11,27 +11,12 @@ export const getWall = (p: Project, id: Id): Wall | undefined => {
 };
 
 /**
- * Paredes por nível, agrupadas e ordenadas numa passada e guardadas por objeto de projeto (imutável: cada edição troca o objeto). O motor
- * pergunta as paredes de um nível dezenas de vezes por edição (montagem das cenas do kernel, cotas, junções); uma varredura de todos os
- * elementos por pergunta custava ~30 ms por clique com centenas de tubos no projeto (fase 5, P2).
+ * Paredes por nível, agrupadas e ordenadas numa passada e guardadas por objeto de projeto. O motor pergunta as paredes
+ * de um nível dezenas de vezes por edição (montagem das cenas do kernel, cotas, junções); uma varredura de todos os
+ * elementos por pergunta custava ~30 ms por clique com centenas de tubos no projeto (fase 5, P2). O cache revalida a
+ * lista pedida (ver `criarCachePorNivel`): comandos aplicados no mesmo objeto não devolvem a lista antiga.
  */
-const paredesPorNivel = new WeakMap<Project, Map<Id, Wall[]>>();
-export const wallsOnLevel = (p: Project, levelId: Id): Wall[] => {
-  let porNivel = paredesPorNivel.get(p);
-  if (!porNivel) {
-    porNivel = new Map();
-    for (const e of Object.values(p.elements)) {
-      if (!isWall(e)) continue;
-      const lista = porNivel.get(e.levelId);
-      if (lista) lista.push(e);
-      else porNivel.set(e.levelId, [e]);
-    }
-    for (const lista of porNivel.values()) lista.sort((a, b) => a.order - b.order);
-    paredesPorNivel.set(p, porNivel);
-  }
-  // Lista nova: quem recebe pode ordená-la ou alterá-la sem mexer no índice.
-  return [...(porNivel.get(levelId) ?? [])];
-};
+export const wallsOnLevel = criarCachePorNivel(isWall);
 
 /**
  * Paredes de OUTRO nível cuja faixa nominal de cota (base até o topo mais alto) atravessa o plano de corte da planta de

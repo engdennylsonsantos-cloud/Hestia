@@ -7,9 +7,11 @@
 
 import { ActionError, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
 import {
+  formatQuantity,
   isWall,
   openingTypeById,
   paredeAceitaEsquadria,
+  unitsOf,
   wallLength,
   type Opening,
   type Project,
@@ -106,7 +108,7 @@ function abertura(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<
   if (!(comprimento >= tipo.width)) {
     throw new ActionError(
       'invalid_params',
-      `a abertura (${tipo.width} m) não cabe na parede "${hostId}" (${comprimento.toFixed(3)} m)`,
+      `a abertura (${formatQuantity(unitsOf(p), 'length', tipo.width)}) não cabe na parede "${hostId}" (${formatQuantity(unitsOf(p), 'length', comprimento, { decimals: 3 })})`,
       { hostId, width: tipo.width, wallLength: comprimento },
     );
   }

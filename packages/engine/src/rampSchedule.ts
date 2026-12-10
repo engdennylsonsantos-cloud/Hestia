@@ -5,7 +5,7 @@ import { t, type Lang } from './i18n.ts';
 import { rampQuantities, type RampQuantities } from './rampQuantities.ts';
 import { resolveRamps } from './ramps.ts';
 
-/** Uma rampa na tabela. Unidades: m, m² e m³. */
+/** Uma rampa na tabela. Unidades: metros, metros quadrados e metros cúbicos. */
 export interface RampScheduleRow {
   rampId: Id;
   mark: string;
@@ -112,7 +112,7 @@ const csvHeader = (u: ResolvedUnits, lang: Lang): string[] => [
 
 /**
  * CSV com separador ';', decimal do idioma (ou o do projeto), cabeçalho no idioma ativo e BOM UTF-8. Sem `units`, usa as
- * unidades padrão do idioma (m, m² e m³).
+ * unidades padrão do idioma (metros, metros quadrados e metros cúbicos).
  */
 export function rampScheduleToCsv(rows: RampScheduleRow[], totals: RampScheduleTotals, units?: ResolvedUnits, lang: Lang = 'pt'): string {
   const u = units ?? defaultUnits(lang);

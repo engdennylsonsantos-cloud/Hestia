@@ -26,7 +26,7 @@ export function StairCalculatorPanel({ type, heightCm, onHeight }: { type: Stair
   return (
     <FamilySection title={t.stt_calc_title}>
       <FamilyRow label={t.stt_calc_height} htmlFor="stt-calc-h">
-        <NumField id="stt-calc-h" value={heightCm / 100} scale={100} decimals={0} unit="cm" min={0.01} strictRange onCommit={(v) => onHeight(v * 100)} />
+        <NumField id="stt-calc-h" value={heightCm / 100} scale={100} decimals={0} unit="cm" min={0.01} strictRange onCommit={(v) => onHeight(v * 100)} /> {/* units-ok: altura simulada da calculadora, sempre em cm */}
       </FamilyRow>
       {post ? (
         <>

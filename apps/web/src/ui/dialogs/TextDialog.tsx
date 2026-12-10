@@ -168,13 +168,13 @@ function FormularioCaixaTexto(): ReactElement {
         />
       </LinhaCampo>
       <LinhaCampo rotulo={t('col_height')} id="txt-altura">
-        <NumField id="txt-altura" value={altura} decimals={1} unit="mm" min={0.5} strictRange onCommit={setAltura} />
+        <NumField id="txt-altura" value={altura} decimals={1} unit="mm" min={0.5} strictRange onCommit={setAltura} /> {/* units-ok: altura do texto em mm de papel */}
       </LinhaCampo>
       <LinhaCampo rotulo={t('dlm_box_width')} id="txt-largura">
-        <NumField id="txt-largura" value={largura} decimals={1} unit="mm" min={0.5} strictRange placeholder={t('dlm_ph_no_wrap')} onClear={() => setLargura(null)} onCommit={setLargura} />
+        <NumField id="txt-largura" value={largura} decimals={1} unit="mm" min={0.5} strictRange placeholder={t('dlm_ph_no_wrap')} onClear={() => setLargura(null)} onCommit={setLargura} /> {/* units-ok: largura da caixa de texto em mm de papel */}
       </LinhaCampo>
       <LinhaCampo rotulo={t('dlm_rotation')} id="txt-rotacao">
-        <NumField id="txt-rotacao" value={rotacao} decimals={0} unit="°" onCommit={setRotacao} />
+        <NumField id="txt-rotacao" value={rotacao} decimals={0} unit="°" onCommit={setRotacao} /> {/* units-ok: rotação do texto em graus */}
       </LinhaCampo>
       <LinhaCampo rotulo={t('dlm_alignment')} id="txt-alinhamento">
         <Lista

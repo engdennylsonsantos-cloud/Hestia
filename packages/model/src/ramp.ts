@@ -2,6 +2,8 @@ import type { Id } from './types.ts';
 import { decimalSymbolFor, t, type Lang } from './i18n.ts';
 import { DEFAULT_STAIR_OPENING_MARGIN } from './stair.ts';
 import type { Ramp, RampNormRow, RampType } from './rampTypes.ts';
+import { defaultUnits } from './units.ts';
+import { formatQuantity } from './unitsFormat.ts';
 
 /** Tipo de rampa usado por padrão quando o projeto não escolhe outro. */
 export const defaultRampTypeId: Id = 'rmt_nbr9050';
@@ -131,8 +133,9 @@ export function rampNormRowFor(t: Pick<RampType, 'normTable'>, slope: number): R
 
 /** Percentual com 2 casas e o símbolo decimal do idioma: `formatRampPercent(1/12)` = `8,33 %`. */
 export function formatRampPercent(slope: number, langOrSymbol: Lang | ',' | '.' = 'pt'): string {
-  const symbol = langOrSymbol === ',' || langOrSymbol === '.' ? langOrSymbol : decimalSymbolFor(langOrSymbol);
-  return `${(slope * 100).toFixed(2).replace('.', symbol)} %`;
+  const lang: Lang = langOrSymbol === '.' ? 'en' : langOrSymbol === ',' ? 'pt' : langOrSymbol;
+  const texto = formatQuantity(defaultUnits(lang), 'slope', slope, { decimals: 2, withUnit: false });
+  return `${texto} %`;
 }
 
 /**
@@ -142,7 +145,7 @@ export function formatRampPercent(slope: number, langOrSymbol: Lang | ',' | '.' 
 export function formatRampRatio(slope: number, langOrSymbol: Lang | ',' | '.' = 'pt'): string {
   if (!(slope > 0)) return '—';
   const symbol = langOrSymbol === ',' || langOrSymbol === '.' ? langOrSymbol : decimalSymbolFor(langOrSymbol);
-  const r = (1 / slope).toFixed(1).replace('.', symbol);
+  const r = (1 / slope).toFixed(1).replace('.', symbol); // units-ok: razão adimensional 1:X, rótulo técnico fora do sistema de unidades do projeto
   return `1:${r.replace(new RegExp(`\\${symbol}0$`), '')}`;
 }
 

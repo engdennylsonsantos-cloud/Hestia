@@ -32,9 +32,9 @@ function formatMeasure(p: Project, valM: number, unit: 'project' | 'm' | 'cm' | 
     const sign = valM > 1e-4 ? '+' : valM < -1e-4 ? '-' : '±';
     return `${sign}${formatQuantity(u, 'length', Math.abs(valM), { decimals: precision })}`;
   }
-  const factor = unit === 'm' ? 1 : unit === 'cm' ? 100 : 1000;
   const sign = valM > 1e-4 ? '+' : valM < -1e-4 ? '-' : '±';
-  return `${sign}${(Math.abs(valM) * factor).toFixed(precision)} ${unit}`;
+  const text = formatQuantity(u, 'length', Math.abs(valM), { unit, decimals: precision, withUnit: false });
+  return `${sign}${text} ${unit}`;
 }
 
 export function circlePts(c: Vec2, r: number, sides = 24): Vec2[] {

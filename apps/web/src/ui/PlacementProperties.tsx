@@ -285,8 +285,8 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
       )}
       {tool === 'text' && (
         <Group title={t('pra_pgrp_placement_text')}>
-          <Row label={t('pra_fld_text_height')} htmlFor="place-text-height"><NumField id="place-text-height" value={o.textHeight ?? 2.5} unit="mm" min={0.1} onCommit={(v) => set({ textHeight: v })} /></Row>
-          <Row label={t('pra_fld_rotation')} htmlFor="place-text-rotation"><NumField id="place-text-rotation" value={o.textRotation ?? 0} unit="°" onCommit={(v) => set({ textRotation: v })} /></Row>
+          <Row label={t('pra_fld_text_height')} htmlFor="place-text-height">{/* units-ok: altura do texto em mm de papel */}<NumField id="place-text-height" value={o.textHeight ?? 2.5} unit="mm" min={0.1} onCommit={(v) => set({ textHeight: v })} /></Row>
+          <Row label={t('pra_fld_rotation')} htmlFor="place-text-rotation">{/* units-ok: rotação do texto em graus */}<NumField id="place-text-rotation" value={o.textRotation ?? 0} unit="°" onCommit={(v) => set({ textRotation: v })} /></Row>
           <div className="prow"><span /><button type="button" className="btn small" onClick={abrirCaixaDeTexto}>{t('pra_btn_text_box')}</button></div>
           <div className="hint">{t('pra_msg_text_placement_hint')}</div>
         </Group>

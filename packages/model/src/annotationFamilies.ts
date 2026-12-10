@@ -184,7 +184,7 @@ export function normalizarGraus360(graus: number): number {
 /** Texto do ângulo escrito junto à seta (ex.: `N 23,5°`), arredondado a 0,1°. */
 export function textoAnguloDaSeta(graus: number): string {
   const arredondado = Math.round(normalizarGraus360(graus) * 10) / 10;
-  const texto = arredondado.toFixed(1).replace('.', ',').replace(/,0$/, '');
+  const texto = arredondado.toFixed(1).replace('.', ',').replace(/,0$/, ''); // units-ok: rótulo do ângulo da seta norte em graus, texto técnico fixo
   return `N ${texto}°`;
 }
 

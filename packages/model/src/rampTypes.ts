@@ -40,7 +40,7 @@ export interface RampType {
   normChecked: boolean;
   /** Tabela de norma, em ordem CRESCENTE de maxSlope. Vazia = sem verificação de norma. */
   normTable: RampNormRow[];
-  /** Custo informativo (R$). */
+  /** Custo informativo na moeda do projeto. */
   cost: number;
 }
 

@@ -1,5 +1,6 @@
 import { pointInPolygon, type Vec2 } from '@hestia/geom';
 import type { AberturaAnalisavel, Ambiente, EscadaResumo, PavimentoAnalisavel, ParedeResumo } from './tipos.ts';
+import { num } from './regras/util.ts';
 
 /**
  * Descritor único de elementos para os textos do crítico: ninguém lê "AT-S1" numa mensagem. Descreve pelo que a pessoa vê:
@@ -61,7 +62,7 @@ export function descreveParede(pav: PavimentoAnalisavel, w: ParedeResumo | undef
     const fora = esquerda ? { x: -n.x, y: -n.y } : n;
     return `parede ${cardinal(fora)} ${deNome(amb)}`;
   }
-  return `parede solta em (${meio.x.toFixed(1).replace('.', ',')}; ${meio.y.toFixed(1).replace('.', ',')}) m`;
+  return `parede solta em (${num(meio.x, 1)}; ${num(meio.y, 1)}) m`;
 }
 
 /** Lista de paredes por descrição, "a parede X e a parede Y". */

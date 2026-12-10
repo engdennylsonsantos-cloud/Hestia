@@ -41,7 +41,7 @@ export function cleanRing(ring: IfcRing): IfcRing {
   return out.length >= 3 ? out : [];
 }
 
-/** Área absoluta do anel (m²). */
+/** Área absoluta do anel (em metros quadrados). */
 export const ringArea = (ring: IfcRing): number => Math.abs(signedArea(ring));
 
 /** Centro do anel (média dos vértices), em planta. */

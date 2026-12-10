@@ -33,7 +33,7 @@ export function spacePolygon(polygon: ReadonlyArray<ReadonlyArray<{ x: number; y
   return [o, ...holes.map(ringOf).filter((h) => h.length >= 3)];
 }
 
-/** Área de um anel fechado (m²), sem sinal: só para a área bruta do contorno externo. */
+/** Área de um anel fechado (em metros quadrados), sem sinal: só para a área bruta do contorno externo. */
 function ringArea(ring: readonly IfcPoint[]): number {
   let s = 0;
   for (let i = 0; i < ring.length; i++) {

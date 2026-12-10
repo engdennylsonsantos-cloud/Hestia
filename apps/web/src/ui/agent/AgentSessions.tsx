@@ -178,7 +178,7 @@ export function AgentSessions(): ReactElement {
               <span style={legenda}>{s.agent ?? 'humano'}</span>
             </div>
             <div style={legenda}>
-              {vistaDe(s.view)} · {s.selection.length} selecionado(s) · cursor {s.cursor.x.toFixed(2)}, {s.cursor.y.toFixed(2)}
+              {vistaDe(s.view)} · {s.selection.length} selecionado(s) · cursor {s.cursor.x.toFixed(2)}, {s.cursor.y.toFixed(2)} {/* units-ok: coordenada crua do cursor no painel de depuração do agente */}
               {lock === s.id ? ' · ferramenta' : ''}
               {follow === s.id ? ' · seguindo' : ''}
             </div>

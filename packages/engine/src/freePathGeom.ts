@@ -6,7 +6,7 @@ import { stairLandingPolygon, type StairCurve, type StairLandingSketch } from '.
 export const FREE_COLLINEAR_ANGLE = (3 * Math.PI) / 180;
 /** Ângulo (rad) acima do qual o giro é agudo demais para um único patamar (use dois giros menores). */
 export const FREE_MAX_TURN_ANGLE = (150 * Math.PI) / 180;
-/** Área (m²) de interseção acima da qual dois componentes não adjacentes contam como sobrepostos. */
+/** Área (em metros quadrados) de interseção acima da qual dois componentes não adjacentes contam como sobrepostos. */
 export const FREE_OVERLAP_AREA = 1e-3;
 
 const line = (a: Vec2, b: Vec2): StairCurve => ({ a, b, sag: 0 });

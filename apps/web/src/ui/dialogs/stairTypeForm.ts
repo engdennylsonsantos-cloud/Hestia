@@ -6,7 +6,7 @@ export interface StairFieldLimit {
   min: number;
   max: number;
   decimals: number;
-  unit: 'cm' | 'm' | 'R$' | '';
+  unit: 'cm' | 'm' | 'R$' | ''; // units-ok: rótulo de unidade do campo, não é formatação
   scale: number;
 }
 
@@ -29,7 +29,7 @@ export const STAIR_FIELD_LIMITS = {
   riserThickness: { min: 0.005, max: 0.1, decimals: 1, unit: 'cm', scale: 100 },
   treadOverlap: { min: 0, max: 0.149, decimals: 1, unit: 'cm', scale: 100 },
   landingThickness: { min: 0.05, max: 0.5, decimals: 1, unit: 'cm', scale: 100 },
-  cost: { min: 0, max: Number.POSITIVE_INFINITY, decimals: 2, unit: 'R$', scale: 1 },
+  cost: { min: 0, max: Number.POSITIVE_INFINITY, decimals: 2, unit: 'R$', scale: 1 }, // units-ok: rótulo de unidade do campo, não é formatação
 } as const;
 
 export type StairFieldName = keyof typeof STAIR_FIELD_LIMITS;

@@ -7,6 +7,7 @@ import { t, useT, type Lang } from '../../editor/i18n.ts';
 import { criarPlantaDeDisciplina, duplicarPlanta, excluirPlanta, renomearPlanta, rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { beginSheetDrag, endSheetDrag, SHEET_VIEW_MIME } from '../../editor/sheetDrag.ts';
 import { useUi } from '../../editor/state.ts';
+import type { OpenView } from '../../editor/openViews.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 import { planKey, viewKey } from '../../editor/viewIdentity.ts';
 import { useUnits } from '../useUnits.ts';
@@ -72,13 +73,18 @@ export function excluirPlantaComConfirmacao(planId: Id, name: string, lang: Lang
   return pedirConfirmacao(t(lang, 'cvn_br_confirm_delete_discipline_plan', { name })).then((ok) => (ok ? excluirPlanta(editor.store, planId) : false));
 }
 
+/** Vista exata que a planta abre (duplo clique no navegador e item "Abrir" do menu): nível + `planViewId`, nunca só o nível. */
+export function vistaDaPlantaDeDisciplina(plan: PlanView): OpenView {
+  return { kind: 'plan', levelId: plan.levelId, planViewId: plan.id };
+}
+
 /**
  * Menu de uma planta de disciplina: abrir, duplicar (com e sem as anotações), renomear (o pai liga a edição no lugar)
  * e excluir com confirmação. Tudo pelas ações de `planViewActions`.
  */
 export function menuDaPlantaDeDisciplina(plan: PlanView, lang: Lang, onRename: () => void): MenuItem[] {
   return [
-    { label: t(lang, 'btn_open'), run: () => activateView({ kind: 'plan', levelId: plan.levelId, planViewId: plan.id }) },
+    { label: t(lang, 'btn_open'), run: () => activateView(vistaDaPlantaDeDisciplina(plan)) },
     { label: t(lang, 'cvn_br_duplicate'), run: () => { duplicarPlanta(editor.store, plan.id); } },
     { label: t(lang, 'cvn_br_duplicate_with_annotations'), run: () => { duplicarPlanta(editor.store, plan.id, { withAnnotations: true }); } },
     { label: t(lang, 'cvn_br_rename'), run: onRename },
@@ -104,7 +110,7 @@ function PlantaDeDisciplinaNode({ plan }: { plan: PlanView }): ReactElement {
   const [draft, setDraft] = useState(plan.name);
   // Enter, Esc e a perda de foco podem disparar em sequência; só o primeiro encerra a edição.
   const editingRef = useRef(false);
-  const open = (): void => activateView({ kind: 'plan', levelId: plan.levelId, planViewId: plan.id });
+  const open = (): void => activateView(vistaDaPlantaDeDisciplina(plan));
   const start = (): void => {
     editingRef.current = true;
     setDraft(plan.name);

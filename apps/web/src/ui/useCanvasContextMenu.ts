@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { isFacePaintableElement, isWall, type Id } from '@hestia/model';
-import { selectedTypeId, type ToolEnv, type ToolId } from '@hestia/tools';
+import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type ToolEnv, type ToolId } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
 import { perimeterActions } from '../editor/perimeter.ts';
 import { buildContextMenu, type ContextMenuCtx, type MenuEntry, type MenuView } from '../editor/contextMenu.ts';
@@ -14,7 +14,7 @@ import { annotationTypeOf, selectedAnnotations } from '../editor/viewAnnotations
 import { startCreateSimilar } from '../editor/createSimilar.ts';
 import { comEditarPerimetro, EDITAR_PERIMETRO_ID, idPerimetroEditavel } from './perimeter/perimeterEditavel.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
-import { comComponente, executarComandoDeComponente, ID_TUBO_AQUI, PREFIXO_COMPONENTE } from './componenteMenu.ts';
+import { comComponente, executarComandoDeComponente, FAMILIA_CAIXA_PASSAGEM, ID_CAIXA_PASSAGEM_AQUI, ID_TUBO_AQUI, PREFIXO_COMPONENTE } from './componenteMenu.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import type { Vec2 } from '@hestia/geom';
 
@@ -127,6 +127,27 @@ function envDeComponente(): ToolEnv {
 /** Executa o comando de uma entrada. Entradas desabilitadas ("ainda não disponível") não chegam aqui. */
 export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3dMenu, centro: { x: number; y: number }, mundo?: Vec2): void {
   if (id === ID_TUBO_AQUI) { criarTuboAPartirDaqui(editor, useUi.getState().selection, mundo); return; }
+  if (id === ID_CAIXA_PASSAGEM_AQUI) {
+    const sel = useUi.getState().selection;
+    if (sel.length !== 1) return;
+    const antes = new Set(Object.keys(editor.project.elements));
+    const plano = planejarPecaEmLinha(editor.project, sel[0]!, FAMILIA_CAIXA_PASSAGEM, mundo ? { at: mundo } : {});
+    if (plano.bloqueado !== undefined) {
+      useUi.setState({ status: plano.bloqueado + (plano.sugestao ? ` ${plano.sugestao}` : '') });
+      return;
+    }
+    const r = aplicarPlanoPecaEmLinha(envDeComponente(), plano, 'Inserir caixa de passagem');
+    if (!r.ok) {
+      useUi.setState({ status: r.motivo ?? '' });
+      return;
+    }
+    const caixa = Object.values(editor.project.elements).find(
+      (e) => e.kind === 'component' && !antes.has(e.id) && e.familyId === FAMILIA_CAIXA_PASSAGEM,
+    );
+    if (caixa) useUi.setState({ selection: [caixa.id] });
+    useUi.setState({ status: plano.nota ?? '' });
+    return;
+  }
   if (id.startsWith('recent:')) { editor.setTool(id.slice('recent:'.length) as ToolId); return; }
   if (id.startsWith(PREFIXO_COMPONENTE)) { executarComandoDeComponente(id, envDeComponente()); return; }
   switch (id) {

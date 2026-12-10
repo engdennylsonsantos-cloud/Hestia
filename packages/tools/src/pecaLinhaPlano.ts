@@ -16,7 +16,7 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
-import { aplicarRemoverPlanoPeca, passoInserirPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
+import { aplicarPlanoPecaEmLinha, aplicarRemoverPlanoPeca, ehCaixaPassagem, passoInserirPecaEmLinha, posicionarPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
 import { pontoDoTresD, type Raio3D } from './planoTresD.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { MARGEM } from './tuboDividir.ts';
@@ -94,6 +94,7 @@ function familiaPorId(p: Project, id: Id): Familia | undefined {
 function ehPecaEmLinhaFamilia(f: Familia): boolean {
   if (ehTuboRealFam(f)) return false;
   if (/tampao/i.test(f.id)) return false;
+  if (ehCaixaPassagem(f.id)) return (f.ligacoes?.length ?? 0) >= 2;
   if (/registro|valvula|reducao/i.test(f.id)) return (f.ligacoes?.length ?? 0) === 2;
   if (f.categoria !== 'conexao_tubo') return false;
   const cat = categoriaDaFamilia(f.id)?.categoria;
@@ -269,7 +270,7 @@ export function planejarPecaEmLinha(p: Project, tuboId: Id, familyId: Id, opts: 
   if (!T0) return planoVazio();
   const famTubo = p.componentFamilies?.[T0.tubo.c.familyId];
   if (!famTubo || !ehTuboRealFam(famTubo)) return bloqueio('O elemento escolhido não é um tubo ou eletroduto.', null, T0.a, T0.b);
-  if (ehCorrugado(T0.tubo)) return bloqueio('O eletroduto corrugado não aceita peças em linha.', 'Sugestão: insira uma caixa entre dois trechos.', T0.a, T0.b);
+  if (ehCorrugado(T0.tubo) && !ehCaixaPassagem(familyId)) return bloqueio('O eletroduto corrugado não aceita peças em linha.', 'Sugestão: insira uma caixa entre dois trechos.', T0.a, T0.b);
 
   const fam = familiaPorId(p, familyId);
   if (!fam || !ehPecaEmLinhaFamilia(fam)) return bloqueio('A família escolhida não é uma peça em linha válida.', null, T0.a, T0.b);
@@ -324,7 +325,7 @@ export function planejarPecaEmLinha(p: Project, tuboId: Id, familyId: Id, opts: 
   }
 
   const X: V3 = [T.a[0] + u[0] * s, T.a[1] + u[1] * s, T.a[2] + u[2] * s];
-  const prova = posicionarConexao(fam, X, { tipo: 'luva', familiaId: fam.id, direcoes: [[-u[0], -u[1], -u[2]], u], diametros: [dnPeca, dnPeca] });
+  const prova = posicionarPecaEmLinha(fam, X, [-u[0], -u[1], -u[2]], u, dnPeca, Math.round(T.tubo.a.diametro * 1000));
   if (!prova) return bloqueio('A peça não possui duas ligações alinhadas para o tubo.', null, T.a, T.b);
   const [r0, r1] = recuosEfetivosDaPeca(fam, prova);
   if (s - r0 < minimoTrecho(T) || L - s - r1 < minimoTrecho(T)) {
@@ -350,29 +351,33 @@ export function planejarPecaEmLinha(p: Project, tuboId: Id, familyId: Id, opts: 
   });
 }
 
-/** Verifica se o componente `compId` é uma peça em linha ligada a dois tubos colineares da mesma bitola. */
+export { aplicarPlanoPecaEmLinha };
+
+function conectadasDaPeca(p: Project, c: Component) {
+  const portas = resolverComponente(p, c).ligacoes ?? [];
+  return portas.map((q) => vizinhoDaPonta(p, c, q.id)).filter((v): v is NonNullable<typeof v> => v !== undefined);
+}
+
+/** Verifica se o componente `compId` é uma peça em linha (ou caixa de passagem com 2 pontas ligadas) entre dois tubos colineares. */
 export function podeRemoverPecaEmLinha(p: Project, compId: Id): boolean {
   const c = p.elements[compId];
   if (!isComponent(c)) return false;
   const fam = familiaPorId(p, c.familyId);
   if (!fam || ehTuboRealFam(fam)) return false;
-  const portas = resolverComponente(p, c).ligacoes ?? [];
-  if (portas.length !== 2) return false;
-  const v0 = vizinhoDaPonta(p, c, portas[0]!.id);
-  const v1 = vizinhoDaPonta(p, c, portas[1]!.id);
-  if (!v0 || !v1) return false;
+  const ligs = conectadasDaPeca(p, c);
+  if (ligs.length !== 2) return false;
+  const [v0, v1] = ligs as [NonNullable<ReturnType<typeof vizinhoDaPonta>>, NonNullable<ReturnType<typeof vizinhoDaPonta>>];
   const t0 = trechoDoProjeto(p, v0.comp.id);
   const t1 = trechoDoProjeto(p, v1.comp.id);
-  return t0 !== null && t1 !== null && t0.tubo.c.familyId === t1.tubo.c.familyId && t0.tubo.dn === t1.tubo.dn;
+  if (!t0 || !t1 || t0.tubo.c.familyId !== t1.tubo.c.familyId || t0.tubo.dn !== t1.tubo.dn) return false;
+  return Math.abs(dot(unit(sub(t0.b, t0.a)), unit(sub(t1.b, t1.a)))) > 0.99;
 }
 
 /** Plano de remover peça em linha e fundir os dois tubos adjacentes num trecho contínuo. */
 export function planejarRemoverPecaEmLinha(p: Project, compId: Id): PlanoTrecho {
   if (!podeRemoverPecaEmLinha(p, compId)) return planoVazio();
   const c = p.elements[compId] as Component;
-  const portas = resolverComponente(p, c).ligacoes ?? [];
-  const v0 = vizinhoDaPonta(p, c, portas[0]!.id)!;
-  const v1 = vizinhoDaPonta(p, c, portas[1]!.id)!;
+  const [v0, v1] = conectadasDaPeca(p, c) as [NonNullable<ReturnType<typeof vizinhoDaPonta>>, NonNullable<ReturnType<typeof vizinhoDaPonta>>];
   const s0 = sequenciaDe(p, v0.comp.id);
   const s1 = sequenciaDe(p, v1.comp.id);
   const col0 = s0 && s0.barras.length >= 2 ? comandosDeColapso(p, s0) : null;

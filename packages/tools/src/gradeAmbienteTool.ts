@@ -3,6 +3,7 @@ import { familiaDaBiblioteca, formatQuantity, unitsOf, type Id } from '@hestia/m
 import { pointInPolygon, type Vec2 } from '@hestia/geom';
 import { ToolBase, makeId } from './base.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
+import { ligarTodasAsPortas } from './ligarTodas.ts';
 import type { PointerInfo } from './types.ts';
 
 /**
@@ -87,11 +88,20 @@ export class GradeAmbienteTool extends ToolBase {
     const bico = Number(familia.parametros.find((q) => q.id === 'A')?.padrao ?? 90);
     const hInst = alturaBaseDoBicoMm(p, a.peDireito, Number.isFinite(bico) ? bico : 90);
     const posicoes = this.plano.posicoes;
+    const ligarRede = Boolean(this.env.options().gradeLigarRede);
+    const criados: Id[] = [];
+    let resumoRede: string | null = null;
     try {
       this.env.transaction('Grade de chuveiros no ambiente', () => {
         if (!p.componentFamilies?.[FAMILIA_SPRINKLER]) this.env.exec({ type: 'upsertFamily', family: structuredClone(familia) });
         for (const [x, y] of posicoes) {
-          this.env.exec({ type: 'addComponent', component: { id: makeId('cm'), kind: 'component', familyId: FAMILIA_SPRINKLER, typeId: null, levelId: nivelId, x, y, z: 0, rotation: 0, mirrored: false, mark: '', values: { hInst } } });
+          const id = makeId('cm');
+          criados.push(id);
+          this.env.exec({ type: 'addComponent', component: { id, kind: 'component', familyId: FAMILIA_SPRINKLER, typeId: null, levelId: nivelId, x, y, z: 0, rotation: 0, mirrored: false, mark: '', values: { hInst } } });
+        }
+        if (ligarRede && criados.length > 0) {
+          const res = ligarTodasAsPortas(this.env, { ids: criados, nivelId });
+          resumoRede = `${criados.length} chuveiro(s): ${res.ligadas} ligado(s), ${res.pendentes} pendente(s).`;
         }
       });
     } catch (e) {
@@ -99,6 +109,6 @@ export class GradeAmbienteTool extends ToolBase {
       return;
     }
     this.reset();
-    this.env.say(this.hint);
+    this.env.say(resumoRede ?? this.hint);
   }
 }

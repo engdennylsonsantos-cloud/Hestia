@@ -133,6 +133,7 @@ import { autoPrepararBenchOrbita } from './debug/perf/benchPreparo.ts'; // WP-A0
 import { PluginResultDialog } from './ui/dialogs/PluginResultDialog.tsx';
 import { PluginSchedule } from './ui/PluginSchedule.tsx';
 import { startSupplements } from './plugins/supApp.ts';
+import { registrarLigadorDeRedePadrao } from './ui/ribbon/registrarLigadorKit.ts';
 import { AvisoAtualizacaoDialog } from './ui/dialogs/AvisoAtualizacaoDialog.tsx';
 import { verificarAvisoAoAbrir } from './editor/atualizacao/auto.ts';
 import { definirAtualizacaoPendente } from './editor/atualizacao/ponte.ts';
@@ -447,7 +448,7 @@ export function App(): ReactElement {
   // Chrome sem automação). O efeito vive na raiz porque na tela de projetos o `ViewportCanvas` nem monta.
   useEffect(() => { autoPrepararBenchOrbita(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
-  useEffect(() => { startSupplements(); }, []);
+  useEffect(() => { registrarLigadorDeRedePadrao(); startSupplements(); }, []);
   useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de

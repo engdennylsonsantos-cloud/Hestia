@@ -4,6 +4,7 @@ import { resolverComponente } from '../componentes/instancia.ts';
 import { caminhosDoQuadro } from './comprimentoCircuito.ts';
 import { cotaHorizontal, dnDoEletroduto } from './eletrodutoFacil.ts';
 import { tipoDoNoEletrico } from './redeEletrica.ts';
+import { calcularCaminhoPelaLaje } from './rotaLaje.ts';
 
 /*
  * Ligar circuito ao quadro (ficha M54): planeja, SEM alterar o projeto, os trechos de eletroduto que faltam para cada ponto do
@@ -28,8 +29,10 @@ export interface RotaPlanejada {
   de: PortaDeEletroduto;
   /** Porta do quadro ou da caixa já ligada, a mais perto. */
   para: PortaDeEletroduto;
-  /** Distância em linha reta (m) entre as duas portas; o comprimento real vem do traçado. */
+  /** Comprimento estimado (m) do traçado pela laje entre as duas portas; o gravado vem da rota M12. */
   distanciaM: number;
+  /** Polilinha 3D ortogonal pela laje (sobe a `cotaM`, contorna portas/janelas, desce ao destino). */
+  pontos?: [number, number, number][];
 }
 
 export type MotivoSemCaminho = 'sem_quadro' | 'quadro_sem_porta' | 'sem_porta_livre' | 'nivel_diferente';
@@ -77,8 +80,8 @@ function portasLivres(p: Project, c: Component): PortaDeEletroduto[] {
     });
 }
 
-/** Custo de ligar duas portas: distância mais um castigo para porta que aponta para longe da outra. */
-function custo(a: PortaDeEletroduto, b: PortaDeEletroduto): number {
+/** Custo de ligar duas portas: distância mais preferência pelas entradas de topo quando sobe para a laje. */
+function custo(a: PortaDeEletroduto, b: PortaDeEletroduto, cotaM: number): number {
   const dx = b.xyz[0] - a.xyz[0];
   const dy = b.xyz[1] - a.xyz[1];
   const dz = b.xyz[2] - a.xyz[2];
@@ -89,7 +92,19 @@ function custo(a: PortaDeEletroduto, b: PortaDeEletroduto): number {
   const uz = dz / d;
   const alinhaA = a.direcao[0] * ux + a.direcao[1] * uy + a.direcao[2] * uz;
   const alinhaB = -(b.direcao[0] * ux + b.direcao[1] * uy + b.direcao[2] * uz);
-  return d + 0.25 * (2 - alinhaA - alinhaB);
+  const sobeParaLaje = cotaM > Math.max(a.xyz[2], b.xyz[2]) + 0.15;
+  const bonusTopo = sobeParaLaje ? (a.direcao[2] > 0.5 ? -0.15 : 0) + (b.direcao[2] > 0.5 ? -0.35 : 0) : 0;
+  return d + 0.25 * (2 - alinhaA - alinhaB) + bonusTopo;
+}
+
+function comprimentoPolilinha(pts: readonly [number, number, number][]): number {
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    s += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  }
+  return s;
 }
 
 function quadroDoProjeto(p: Project, preferido?: Id): Component | null {
@@ -174,12 +189,13 @@ function planejarComEstado(p: Project, circuitoId: Id, opcoes: OpcoesLigacao, st
     let melhor: { de: PortaDeEletroduto; para: PortaDeEletroduto; c: number } | null = null;
     for (const de of proprias) {
       for (const para of estado.pool) {
-        const c = custo(de, para);
+        const c = custo(de, para, plano.cotaM);
         if (!melhor || c < melhor.c) melhor = { de, para, c };
       }
     }
     const { de, para } = melhor!;
-    plano.rotas.push({ circuitoId, de, para, distanciaM: Math.hypot(para.xyz[0] - de.xyz[0], para.xyz[1] - de.xyz[1], para.xyz[2] - de.xyz[2]) });
+    const pontos = calcularCaminhoPelaLaje(p, quadro.levelId, de, para, plano.cotaM);
+    plano.rotas.push({ circuitoId, de, para, distanciaM: comprimentoPolilinha(pontos), pontos });
     // A porta usada sai do pool; o nó novo entra ligado, e as portas livres dele (se for caixa) passam a servir aos próximos.
     estado.pool = estado.pool.filter((q) => !(q.componentId === para.componentId && q.ligacaoId === para.ligacaoId));
     estado.ligados.add(no.id);

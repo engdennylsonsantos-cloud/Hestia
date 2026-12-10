@@ -52,6 +52,9 @@ export const PT_MEP029_INCENDIO = {
   m97_bloco_afastado: 'Blocos de emergência a {mm} mm um do outro, acima do limite de {limite} mm.',
   m97_ambiente_sem_bloco: 'A rota de fuga passa por ambiente sem bloco de emergência: {ambientes}.',
   m97_sem_circuito: 'Dispositivo fora de circuito de alarme ou de emergência: crie o circuito com a seleção.',
+  m96_grade_titulo: 'Grade de chuveiros',
+  m96_grade_ligar_rede: 'Ligar à rede',
+  m96_grade_dica: 'Quando ligado, conecta os chuveiros criados à rede de incêndio mais próxima via rota automática.',
 };
 
 export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -107,6 +110,9 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m97_bloco_afastado: 'Emergency units {mm} mm apart, above the limit of {limite} mm.',
   m97_ambiente_sem_bloco: 'The escape route crosses a room without an emergency unit: {ambientes}.',
   m97_sem_circuito: 'Device outside an alarm or emergency circuit: create the circuit from the selection.',
+  m96_grade_titulo: 'Sprinkler grid',
+  m96_grade_ligar_rede: 'Connect to the network',
+  m96_grade_dica: 'When enabled, connects placed sprinklers to the nearest fire pipe using automatic routing.',
 };
 
 export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = { ...EN_MEP029_INCENDIO };

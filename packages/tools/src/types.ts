@@ -448,6 +448,8 @@ export interface ToolOptions {
   pecaLinhaGiro?: number;
   /** Profundidade de trabalho (m) em relação ao plano de corte/elevação. */
   vistaProfundidade?: number;
+  /** Grade de chuveiros no ambiente (M96): ligar à rede de incêndio via M13 ao confirmar. */
+  gradeLigarRede?: boolean;
 }
 
 export interface PointerInfo {

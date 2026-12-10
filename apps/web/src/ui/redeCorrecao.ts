@@ -38,6 +38,13 @@ export function avisosDaRede<T>(p: Project, texto: (d: Diagnostico) => T): Array
   return diagnosticarRede(p).map((d) => ({ d, texto: texto(d) }));
 }
 
+const PLANOS_CACHE = new WeakMap<Project, Map<number, ResultadoCorrecao>>();
+
+/** Cache de planos por objeto de projeto imutável (reabrir Verificar rede no mesmo estado é instantâneo). */
+export function planosEmCache(p: Project): Map<number, ResultadoCorrecao> | undefined {
+  return PLANOS_CACHE.get(p);
+}
+
 /**
  * Planeja as correções em lotes de no máximo `orcamentoMs` cada, devolvendo o controle ao navegador entre um lote e outro (o painel abre e
  * responde enquanto os botões 'Corrigir' vão aparecendo). `aoLote` recebe os planos novos (índice do aviso -> plano); `aoFim` roda no
@@ -48,9 +55,10 @@ export function planejarEmLotes(
   avisos: ReadonlyArray<{ d: Diagnostico }>,
   aoLote: (novos: Map<number, ResultadoCorrecao>) => void,
   aoFim: () => void,
-  orcamentoMs = 12,
+  orcamentoMs = 6,
   agendar: (fn: () => void) => () => void = (fn) => { const id = setTimeout(fn, 0); return () => clearTimeout(id); },
 ): () => void {
+  const completo = new Map<number, ResultadoCorrecao>();
   let proximo = 0;
   let cancelar: () => void = () => undefined;
   let ativo = true;
@@ -59,11 +67,17 @@ export function planejarEmLotes(
     const novos = new Map<number, ResultadoCorrecao>();
     const limite = performance.now() + orcamentoMs;
     while (proximo < avisos.length && (novos.size === 0 || performance.now() < limite)) {
-      novos.set(proximo, planejarCorrecao(p, avisos[proximo]!.d));
+      const r = planejarCorrecao(p, avisos[proximo]!.d);
+      novos.set(proximo, r);
+      completo.set(proximo, r);
       proximo++;
     }
     if (novos.size > 0) aoLote(novos);
-    if (proximo >= avisos.length) { aoFim(); return; }
+    if (proximo >= avisos.length) {
+      PLANOS_CACHE.set(p, completo);
+      aoFim();
+      return;
+    }
     cancelar = agendar(passo);
   };
   cancelar = agendar(passo);

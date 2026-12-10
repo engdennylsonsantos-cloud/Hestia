@@ -140,6 +140,7 @@ export const PT_MEP029_ELETRICA = {
   m58_quadro_sem_posicao: 'Quadro com {valor} circuitos e só {limite} posições. Aumente as posições do quadro.',
   m58_ponto_potencia_zero: 'Ponto com potência zero.',
   m58_luminaria_sem_comando: 'Luminária sem interruptor. Use Comando de luz para ligá-la.',
+  m55_inserir_caixa_passagem: 'Inserir caixa de passagem aqui',
 };
 
 export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -283,6 +284,7 @@ export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_quadro_sem_posicao: 'Panel with {valor} circuits and only {limite} slots. Increase the panel slots.',
   m58_ponto_potencia_zero: 'Point with zero power.',
   m58_luminaria_sem_comando: 'Luminaire without a switch. Use Light switching to connect it.',
+  m55_inserir_caixa_passagem: 'Insert junction box here',
 };
 
 export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = { ...EN_MEP029_ELETRICA };

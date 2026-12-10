@@ -26,7 +26,7 @@ const fnv = (s: string): string => {
  * atualizado quando a linha oculta passou a ser o visual de prancha de CAD (superfícies em papel, hachura cinza em mm de papel):
  * só mudam cores e espessuras de traço, e o comprimento do JSON continua o mesmo.
  */
-const PRANCHA_ANTIGA = { hash: 'a105b633', len: 18633 };
+const PRANCHA_ANTIGA = { hash: 'a65b1067', len: 18808 };
 
 function projeto(): ProjectStore {
   const s = new ProjectStore(createEmptyProject());
@@ -71,10 +71,11 @@ describe('prancha com planta de disciplina (decisão 0060 §6)', () => {
     const json = JSON.stringify(list);
     expect(fnv(json)).toBe(PRANCHA_ANTIGA.hash);
     expect(json.length).toBe(PRANCHA_ANTIGA.len);
+    // Legenda: nome e escala em textos separados (dois a mais no grupo da moldura).
     expect(list.groups.map((g) => [g.paths.length, g.texts.length, g.fills.length])).toEqual([
       [100, 1, 4],
       [0, 0, 0],
-      [10, 9, 1],
+      [10, 11, 1],
     ]);
   });
 
@@ -92,8 +93,9 @@ describe('prancha com planta de disciplina (decisão 0060 §6)', () => {
     s.exec({ type: 'addPlanView', plan: makePlanView({ id: 'pv1', levelId: 'lv_0', name: 'Estrutura', discipline: 'estrutura', hidden: { categories: ['wall'] } }) });
     s.exec({ type: 'addSheet', sheet: prancha([{ ...V1, view: { kind: 'plan', levelId: 'lv_0', planId: 'pv1' } }, { ...V2 }] as SheetViewport[]) });
     const list = buildSheetDrawList(s.project, 'sh1')!;
-    expect(textosDaPrancha(s)).toContain('Estrutura · 1:100');
-    expect(textosDaPrancha(s)).not.toContain('Térreo · 1:100');
+    expect(textosDaPrancha(s)).toContain('Estrutura');
+    expect(textosDaPrancha(s)).toContain('1:100');
+    expect(textosDaPrancha(s)).not.toContain('Térreo');
     // Sem as paredes: a planta padrão (100 traços e 4 preenchimentos de parede) encolhe.
     expect(list.groups[0]!.paths.length).toBeLessThan(100);
     expect(list.groups[0]!.fills.length).toBeLessThan(4);
@@ -122,6 +124,34 @@ describe('prancha com planta de disciplina (decisão 0060 §6)', () => {
     expect(viewportPartsCached(s.project, v1, 'pt').parts).toBe(parteSemParede);
     expect(viewportPartsCached(s.project, v2, 'pt').parts).toBe(parteCompleta);
     expect(sheetCacheStats.parts().hits).toBe(antes + 2);
+  });
+
+  it('planta padrão: o oculto permanente do nível (elemento ou categoria) não sai na prancha, e o cache acompanha', () => {
+    const s = comPrancha();
+    const v = { ...V1 } as SheetViewport;
+    const partes = () => viewportPartsCached(s.project, v, 'pt').parts;
+    sheetCacheStats.clear();
+    expect(partes().paths).toHaveLength(100);
+    s.exec({ type: 'setViewHidden', target: { kind: 'plan', levelId: 'lv_0' }, hidden: { elements: ['w1'] } });
+    expect(fnv(JSON.stringify(buildSheetDrawList(s.project, 'sh1')!))).not.toBe(PRANCHA_ANTIGA.hash);
+    s.exec({ type: 'setViewHidden', target: { kind: 'plan', levelId: 'lv_0' }, hidden: { categories: ['wall'] } });
+    expect(partes().paths.length).toBeLessThan(100);
+    expect(partes().fills.length).toBeLessThan(4);
+    s.exec({ type: 'setViewHidden', target: { kind: 'plan', levelId: 'lv_0' }, hidden: undefined });
+    expect(partes().paths).toHaveLength(100);
+  });
+
+  it('planta padrão: ocultar a categoria de anotações tira os textos do nível da prancha', () => {
+    const s = comPrancha();
+    const comNota = (categorias: Array<'annotation'>) => ({
+      ...s.project,
+      levels: s.project.levels.map((l) =>
+        l.id === 'lv_0' ? { ...l, texts: [{ id: 't1', at: { x: 2, y: 1 }, text: 'Nota do nível', height: 3, rotation: 0 }], hidden: { categories: categorias } } : l,
+      ),
+    });
+    const textos = (categorias: Array<'annotation'>) => planPartsOf(comNota(categorias), 'lv_0', { ...V1 } as SheetViewport).texts.map((t) => t.text);
+    expect(textos([])).toContain('Nota do nível');
+    expect(textos(['annotation'])).not.toContain('Nota do nível');
   });
 
   it('a escala da planta de disciplina vai para a cópia dela: o projeto (nível e planta) não muda', () => {

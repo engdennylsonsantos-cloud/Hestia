@@ -80,7 +80,9 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     // Traço com espessura de papel (`papel`): o `widthPx` da vista da folha já é mm × 1000. Traço sem ela (e todo tracejado)
     // é medido em pixels de tela: vale 96 dpi, como os deslocamentos de rótulo, e não px / 1000 (um fio de 0,001 mm e um
     // tracejado de 0,01 mm, que saía contínuo no PDF).
-    widthMm: s.papel ? s.widthPx / SHEET_PX_PER_MM : s.widthPx * SCREEN_PX_MM,
+    // Alguns traços (viga, contorno de sapata) trazem `widthPx: 1` fixo com `papel`: o piso é o peso de papel, senão
+    // saem com 0,001 mm e somem da prancha (issue #70).
+    widthMm: s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM,
     color: inkOf(s.color, s.alpha),
     ...(s.dash ? { dashMm: [s.dash[0] * SCREEN_PX_MM, s.dash[1] * SCREEN_PX_MM] as [number, number] } : {}),
   }))];

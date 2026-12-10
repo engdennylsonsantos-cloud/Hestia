@@ -89,8 +89,11 @@ export function completarMapasDaBiblioteca<T extends SceneContent>(
     const existentes = new Set((m.textures ?? []).map((t) => t.slot));
     const extras: Array<{ slot: 'normal' | 'roughness' | 'ao'; textureId: string }> = [];
     const baseMatId = idBase(m.id);
-    const equivId = materialProjetoDoAcabamento(baseMatId);
-    const projMat = projeto.materials[baseMatId] ?? (equivId ? projeto.materials[equivId] : undefined);
+    // O material do próprio alvo vence o equivalente do pacote PBR, como no 3D (`scene3d.ts`, `materialNoProjeto`): o
+    // recuo para o acabamento/matéria-prima só vale quando o projeto ainda não tem material com esse id.
+    const propioMat = projeto.materials[baseMatId];
+    const equivId = propioMat ? undefined : materialProjetoDoAcabamento(baseMatId);
+    const projMat = propioMat ?? (equivId ? projeto.materials[equivId] : undefined);
     const explicitNormal = opcoes.locais && projMat?.aparencia?.relevoMapa?.startsWith(PREFIXO_BASICA) ? projMat.aparencia.relevoMapa.slice(PREFIXO_BASICA.length) : undefined;
     const explicitRough = opcoes.locais && projMat?.aparencia?.rugosidadeMapa?.startsWith(PREFIXO_BASICA) ? projMat.aparencia.rugosidadeMapa.slice(PREFIXO_BASICA.length) : undefined;
     const decl = declaracoes.get(baseMatId) ?? (equivId ? declaracoes.get(equivId) : undefined);

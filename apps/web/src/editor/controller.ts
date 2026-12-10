@@ -999,7 +999,7 @@ export class Editor {
     // Tab com a Selecionar passa ao da planta (percorre o subelemento da cortina também na 3D).
     const emEntrada3d =
       this.tool.preview3d !== undefined
-      && (k === 'Enter' || k === 'Tab' || k === ' ' || (this.tool.id === 'eletroduto' && (k === 'c' || k === 'C')) || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
+      && (k === 'Enter' || k === 'Tab' || k === ' ' || (this.tool.id === 'eletroduto' && (k === 'c' || k === 'C')) || (this.tool.id === 'component' && (k === 'r' || k === 'R' || k === 'm' || k === 'M')) || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
     if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
     if (k === 'Escape' && ui.view === '3d' && ui.facePaint.active) {
       useUi.setState({ facePaint: { ...ui.facePaint, active: false, mode: 'paint', hoverHit: null } });

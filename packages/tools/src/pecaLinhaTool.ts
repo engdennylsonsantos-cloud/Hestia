@@ -1,5 +1,7 @@
+import { familiaDaBiblioteca, levelElevation, type Component } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
+import { posicionarPecaEmLinha, rotacionarNoEixo } from './pecaLinhaAplicar.ts';
 import {
   alvoDeTubo3d,
   alvoDeTuboEm,
@@ -10,6 +12,7 @@ import {
   type RefPecaLinha,
 } from './pecaLinhaPlano.ts';
 import { mundoParaVista } from './planoVista.ts';
+import { previa3dDoComponente } from './rotacaoTresEixos.ts';
 import { itensPlanoNaVista, quadroAtivo } from './tuboCorteHelper.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho, type PlanoTrecho } from './tuboPegadoresPlano.ts';
 import { type TrechoAlvo } from './tuboTrecho.ts';
@@ -48,7 +51,52 @@ export class PecaLinhaTool extends ToolBase {
     if (this.plano.bloqueado !== undefined && this.plano.trechoBloqueado) {
       return [...base, { a: this.plano.trechoBloqueado.a, b: this.plano.trechoBloqueado.b, dashed: true, invalid: true }];
     }
-    return [...base, ...[...this.plano.esticados, ...this.plano.fantasmas].map((s) => ({ a: s.a, b: s.b, dashed: true }))];
+    const corpoPeca = this.previaCorpo3d();
+    return [...base, ...corpoPeca, ...[...this.plano.esticados, ...this.plano.fantasmas].map((s) => ({ a: s.a, b: s.b, dashed: true }))];
+  }
+
+  private previaCorpo3d(): SegmentoPrevia3D[] {
+    if (!this.alvo || !this.pontoSnap3d) return [];
+    const proj = this.env.project();
+    const famId = this.familiaEscolhida(this.alvo.id);
+    const fam = proj.componentFamilies?.[famId] ?? familiaDaBiblioteca(famId);
+    if (!fam) return [];
+    const T = this.alvo;
+    const dx = T.b[0] - T.a[0];
+    const dy = T.b[1] - T.a[1];
+    const dz = T.b[2] - T.a[2];
+    const n = Math.hypot(dx, dy, dz) || 1;
+    const u: [number, number, number] = [dx / n, dy / n, dz / n];
+    const negU: [number, number, number] = [-u[0], -u[1], -u[2]];
+    const X: [number, number, number] = [this.pontoSnap3d[0], this.pontoSnap3d[1], this.pontoSnap3d[2]];
+    const diamAlvoMm = Math.round(T.tubo.a.diametro * 1000);
+    const dnPeca = fam.tipos.some((tp) => tp.valores.DN === T.tubo.dn)
+      ? T.tubo.dn
+      : (typeof fam.tipos[0]?.valores.DN === 'number' ? fam.tipos[0].valores.DN : T.tubo.dn);
+    const pos = posicionarPecaEmLinha(fam, X, negU, u, dnPeca, diamAlvoMm);
+    if (!pos) return [];
+    const giro = this.env.options().pecaLinhaGiro ?? this.giro;
+    const ori = rotacionarNoEixo(pos.rotation, pos.inclinacao, u, giro);
+    const levelId = this.env.levelId();
+    const comp: Component = {
+      id: 'preview-peca-linha',
+      kind: 'component',
+      familyId: fam.id,
+      typeId: pos.typeId ?? null,
+      levelId,
+      x: pos.x,
+      y: pos.y,
+      z: pos.z - levelElevation(proj, levelId),
+      rotation: ori.rotation,
+      inclinacao: ori.inclinacao,
+      mirrored: false,
+      values: pos.values,
+      mark: '',
+    };
+    const projComFam = proj.componentFamilies?.[fam.id]
+      ? proj
+      : { ...proj, componentFamilies: { ...(proj.componentFamilies ?? {}), [fam.id]: fam } };
+    return previa3dDoComponente(projComFam, comp).filter((s) => !s.point);
   }
 
   protected reset(): void {

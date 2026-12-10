@@ -1,15 +1,23 @@
 import { comandosDoKit, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { KITS, levelElevation, newId, normalizarAngulo, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
+import { KITS, levelElevation, newId, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { pontoDoTresD } from './planoTresD.ts';
 import { pontoDaVista } from './planoVista.ts';
+import { quadroAtivo } from './tuboCorteHelper.ts';
 import { pickRoomAt } from './roomPick.ts';
+import {
+  alternarEixo3D,
+  decomporParaComponente,
+  estadoGiroInicial,
+  girarEmZ,
+  girarEspaco3D,
+  previa3dDoComponente,
+  previaCorteDoComponente,
+  rotuloDoEixo,
+} from './rotacaoTresEixos.ts';
 import type { PointerInfo, SegmentoPrevia3D } from './types.ts';
-
-/** Passo do giro por tecla: 90° anti-horário. */
-const PASSO = Math.PI / 2;
 
 /**
  * Aplicador do kit registrado pela interface (ficha M45): aplica em UMA transação do projeto com o "Ligar à rede" já resolvido pelo
@@ -35,13 +43,14 @@ export class ComponentTool extends ToolBase {
   readonly hint = 'Componente: escolha a família, clique para inserir. R gira 90°, Shift+R −90°, M espelha. Esc sai.';
   readonly pick3d = true;
   readonly hover3d = true;
-  private rotation = 0;
+  private giro3d = estadoGiroInicial();
   private mirrored = false;
   private lastPointer: PointerInfo | null = null;
   private ultimo3d: [number, number, number] | null = null;
+  private segs3d: SegmentoPrevia3D[] = [];
 
   preview3d(): SegmentoPrevia3D[] {
-    return this.ultimo3d ? [{ a: this.ultimo3d, b: this.ultimo3d, point: this.ultimo3d }] : [];
+    return this.segs3d.length > 0 ? this.segs3d : (this.ultimo3d ? [{ a: this.ultimo3d, b: this.ultimo3d, point: this.ultimo3d }] : []);
   }
 
   /** Modo kit (ficha M45): quartos de volta da prévia, ambiente sob o cursor e último plano (puro) calculado. */
@@ -53,8 +62,10 @@ export class ComponentTool extends ToolBase {
     this.items = [];
     this.inf = null;
     this.lastPointer = null;
-    this.rotation = 0;
+    this.giro3d = estadoGiroInicial();
     this.mirrored = false;
+    this.ultimo3d = null;
+    this.segs3d = [];
     this.kitGiros = this.env.options().kitGiros ?? 0;
     this.kitRoomId = null;
     this.kitPlano = null;
@@ -107,6 +118,7 @@ export class ComponentTool extends ToolBase {
    * teto nasce presa ao forro do nível (`zInicialNoNivel`); piso, parede e móveis continuam em z = 0.
    */
   private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number): Component {
+    const ori = decomporParaComponente(this.giro3d.matriz);
     const base: Component = {
       id,
       kind: 'component',
@@ -116,7 +128,8 @@ export class ComponentTool extends ToolBase {
       x: at.x,
       y: at.y,
       z: zRelOverride ?? 0,
-      rotation: this.rotation,
+      rotation: ori.rotation,
+      ...(ori.inclinacao ? { inclinacao: ori.inclinacao } : {}),
       mirrored: this.mirrored,
       values: undefined,
       mark: '',
@@ -136,6 +149,7 @@ export class ComponentTool extends ToolBase {
     this.raw = p.raw;
     this.lastPointer = p;
     if (this.kitAtivo()) {
+      this.segs3d = [];
       this.moverKit(p.raw);
       return;
     }
@@ -143,35 +157,30 @@ export class ComponentTool extends ToolBase {
     const familia = this.familia();
     if (!familia) {
       this.inf = null;
+      this.segs3d = [];
       return;
     }
     const inf = this.snap(p);
-    if (this.env.section?.()?.line) {
+    const q = quadroAtivo(this.env);
+    if (q) {
       this.ultimo3d = null;
-      const m = 0.15;
-      this.items.push(
-        {
-          kind: 'polygon',
-          ring: [
-            { x: inf.point.x - m, y: inf.point.y - m },
-            { x: inf.point.x + m, y: inf.point.y - m },
-            { x: inf.point.x + m, y: inf.point.y + m },
-            { x: inf.point.x - m, y: inf.point.y + m },
-          ],
-          dashed: true,
-        },
-        { kind: 'point', at: inf.point },
-      );
+      this.segs3d = [];
+      const pt = pontoDaVista(this.env, inf.point);
+      const zRel = pt.z - levelElevation(this.env.project(), this.env.levelId());
+      const c = this.draft(familia, { x: pt.x, y: pt.y }, 'preview', zRel);
+      this.items.push(...previaCorteDoComponente(this.env.project(), c, q));
       return;
     }
     if (p.ray3d || p.hitZ !== undefined) {
       const pt = this.resolverPonto3d(p);
       this.ultimo3d = pt;
       const c = this.draft(familia, { x: pt[0], y: pt[1] }, 'preview', pt[2] - levelElevation(this.env.project(), this.env.levelId()));
+      this.segs3d = previa3dDoComponente(this.env.project(), c);
       this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: { x: pt[0], y: pt[1] } });
       return;
     }
     this.ultimo3d = null;
+    this.segs3d = [];
     const c = this.draft(familia, inf.point, 'preview');
     this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: inf.point });
   }
@@ -282,7 +291,7 @@ export class ComponentTool extends ToolBase {
 
   /** R gira 90° anti-horário (sentido 1) ou horário (sentido −1). */
   rotate(sentido: 1 | -1 = 1): void {
-    this.rotation = normalizarAngulo(this.rotation + sentido * PASSO);
+    this.giro3d = girarEmZ(this.giro3d, sentido);
     this.refreshPreview();
   }
 
@@ -292,13 +301,26 @@ export class ComponentTool extends ToolBase {
     this.refreshPreview();
   }
 
-  /** Espaço também gira (Revit: Place Component), além de R/Shift+R. No modo kit, gira a prévia do kit. */
+  /** Espaço gira 90° em torno do eixo atual (Z -> X -> Y -> Z ao completar 360°), com prévia ao vivo. */
   override space(): void {
     if (this.kitAtivo()) {
       this.girarKit(1);
       return;
     }
-    this.rotate(1);
+    this.giro3d = girarEspaco3D(this.giro3d);
+    this.refreshPreview();
+    this.env.say(rotuloDoEixo(this.giro3d));
+  }
+
+  /** Tab alterna o eixo de rotação ativo (Z -> X -> Y -> Z) mantendo a orientação atual. */
+  override tab(reverso = false): void {
+    if (this.kitAtivo()) {
+      super.tab(reverso);
+      return;
+    }
+    this.giro3d = alternarEixo3D(this.giro3d, reverso);
+    this.refreshPreview();
+    this.env.say(rotuloDoEixo(this.giro3d));
   }
 
   /** R gira 90° anti-horário (sentido 1) ou horário (sentido −1) a prévia do kit e a guarda para a aplicação. */

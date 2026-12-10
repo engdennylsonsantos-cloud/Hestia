@@ -538,3 +538,6 @@ Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git di
 ## 2026-12-10 — Referências atualizadas pelas pedras e pela lente (liberado pelo dono)
 - Soleira e peitoril padrão do catálogo (0.2.9) mudam: coluna Ferragens do quadro de esquadrias passa a terminar em "; soleira 2,0 cm" (decisão do dono: a soleira continua listada em Ferragens); `ot_j120` tem peitoril padrão (o teste do diálogo usa o tipo sem `sillBoard` para o ramo "sem peça"); planta desenha soleira (zoom médio/alto) e peitoril tracejado (alto): `ouroZoom.json` regravado (51 chaves, só zooms 60/220) e hash DXF do térreo `house2` → [165231, '151f4947'].
 - Spot embutido ganhou lente difusora (07/12): miniatura com 3 peças.
+
+## 2026-12-10 — Decisão RC11 T3: Prévia 3D orientada na ferramenta Componente
+- `packages/tools/src/planoTresD.test.ts:252`: `ComponentTool.preview3d()` passa a emitir, além do ponto âncora em Z = 4,1 m, as arestas da caixa envolvente orientada e as setas das ligações MEP (`previa3dDoComponente`) para dar prévia ao vivo da rotação em 3 eixos ao pressionar `Espaço`. Asserção atualizada para `length >= 1` + verificação explícita do ponto âncora em `4,1 m`.

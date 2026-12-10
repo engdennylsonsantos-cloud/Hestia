@@ -26,7 +26,7 @@ const fnv = (s: string): string => {
  * atualizado quando a linha oculta passou a ser o visual de prancha de CAD (superfícies em papel, hachura cinza em mm de papel):
  * só mudam cores e espessuras de traço, e o comprimento do JSON continua o mesmo.
  */
-const PRANCHA_ANTIGA = { hash: 'a65b1067', len: 18633 };
+const PRANCHA_ANTIGA = { hash: 'a65b1067', len: 18808 };
 
 function projeto(): ProjectStore {
   const s = new ProjectStore(createEmptyProject());

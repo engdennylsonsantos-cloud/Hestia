@@ -1,7 +1,8 @@
 import { areaTableAllRows, resolveLevel } from '@hestia/engine';
-import { areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planGraphicsOf, planHiddenOf, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionPoints, unitsOf, type Id, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionPoints, unitsOf, type Id, type Project, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawList, levelBox } from '../plan/build.ts';
+import { annotationsOfLevel } from '../plan/notes.ts';
 import { LIGHT } from '../plan/types.ts';
 import { buildSectionDrawList, sectionBox } from '../section/build.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
@@ -38,18 +39,33 @@ const centreOf = (b: { minX: number; minY: number; maxX: number; maxY: number } 
   b ? { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 } : { x: 0, y: 0 };
 
 /**
+ * Ocultos da vista na prancha: só a ocultação PERMANENTE (Hide in View de elementos e categorias); o ocultar/isolar
+ * temporário é estado da tela e não chega aqui. A categoria `annotation` alcança as anotações da própria vista
+ * (`anotacoes`), que não são elementos do modelo, como na tela. Sem nada oculto, `undefined`.
+ */
+function ocultosNaPrancha(p: Project, h: ViewHidden | undefined, anotacoes: () => Id[]): ReadonlySet<Id> | undefined {
+  const ids = hiddenElementIdsOf(p, h);
+  if (h?.categories?.includes('annotation')) ids.push(...anotacoes());
+  return ids.length > 0 ? new Set(ids) : undefined;
+}
+
+/**
  * Planta de um nível na escala da vista, centrada no conteúdo do nível. `planId` (decisão 0060 §6): planta de disciplina
  * do nível, com os gráficos, a ocultação e as anotações dela; ausente ou que não resolve neste nível = planta padrão
- * (a prancha não quebra). Nível inexistente: sem partes.
+ * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes.
  */
 export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id): ViewportParts {
-  if (!p.levels.some((l) => l.id === levelId)) return emptyParts();
-  const pid = planViewFor(p, levelId, planId)?.id;
+  const level = p.levels.find((l) => l.id === levelId);
+  if (!level) return emptyParts();
+  const pv = planViewFor(p, levelId, planId);
+  const pid = pv?.id;
   const pp = withSheetScale(p, { kind: 'plan', levelId, ...(pid === undefined ? {} : { planId: pid }) }, vp.scale);
   const centre = centreOf(levelBox(p, levelId));
   const m = viewMappingOf(vp, centre);
-  // Hide in View da planta de disciplina entra como ocultos do desenho (a padrão segue como antes, sem `Level.hidden`).
-  const oculto = pid === undefined ? undefined : new Set(hiddenElementIdsOf(p, planHiddenOf(p, levelId, pid)));
+  // A planta de disciplina é dona das anotações dela; a padrão usa as do nível, com as separações de ambiente.
+  const oculto = ocultosNaPrancha(p, planHiddenOf(p, levelId, pid), () =>
+    pv ? planAnnotationIds(pv) : [...planAnnotationIds({ annotations: annotationsOfLevel(p, levelId) }), ...(level.roomSeparators ?? []).map((r) => r.id)],
+  );
   const list = buildPlanDrawList({
     project: pp,
     levelId,
@@ -85,9 +101,12 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
   const pp = withSheetScale(p, { kind: 'plan', levelId: plan.levelId }, vp.scale);
   const centre = centreOf(levelBox(p, plan.levelId));
   const m = viewMappingOf(vp, centre);
+  // Anotações da planta de área: as próprias ou, sem conjunto próprio, as do nível.
+  const oculto = ocultosNaPrancha(p, plan.hidden, () => planAnnotationIds(planOwnsAnnotations(plan) ? plan : { annotations: annotationsOfLevel(p, plan.levelId) }));
   const list = buildPlanDrawList({
     project: pp,
     levelId: plan.levelId,
+    ...(oculto === undefined ? {} : { hidden: oculto }),
     resolved: resolveLevel(p, plan.levelId),
     below: null,
     areaPlan: { ...plan, scale: vp.scale, graphics: { ...plan.graphics, referenceLines: plan.graphics.referenceLinesPrint ? plan.graphics.referenceLines : 'never' } },

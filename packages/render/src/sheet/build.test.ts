@@ -80,7 +80,9 @@ describe('composição da prancha', () => {
     expect(texts).toContain('A-101  Planta');
     expect(texts).toContain('Projeto: Casa');
     expect(texts).toContain('Escala: 1:100');
-    expect(texts).toContain('Térreo · 1:100');
+    // Nome da vista e, abaixo dele, a escala em linha própria (não mais "Térreo · 1:100").
+    expect(texts).toContain('Térreo');
+    expect(texts).toContain('1:100');
   });
 
   it('largura de linha vem em mm de papel: 500 px de tela valem 0,5 mm', () => {
@@ -102,7 +104,9 @@ describe('composição da prancha', () => {
     const list = buildSheetDrawList(p, 'sh1')!;
     expect(list.groups[0]!.fills.length).toBeGreaterThan(0);
     expect(list.groups[0]!.clip).toEqual({ x: 20, y: 20, w: 200, h: 100 });
-    expect(list.groups[list.groups.length - 1]!.texts.map((t) => t.text)).toContain('Corte AA · 1:50');
+    const legenda = list.groups[list.groups.length - 1]!.texts.map((t) => t.text);
+    expect(legenda).toContain('Corte AA');
+    expect(legenda).toContain('1:50');
   });
 
   it('corte na prancha leva as anotações da vista (cota e texto), como a planta', () => {
@@ -139,8 +143,12 @@ describe('composição da prancha', () => {
         expect(q.y).toBeLessThanOrEqual(120 + 0.01);
       }
     }
-    // A legenda não mostra escala de desenho no 3D.
-    expect(list.groups[1]!.texts.map((t) => t.text)).toContain('3D · Sem escala');
+    // A legenda do 3D não mostra escala de desenho: o nome e, abaixo dele, "Sem escala".
+    const legenda = list.groups[1]!.texts;
+    const nome = legenda.find((t) => t.text === '3D')!;
+    const escala = legenda.find((t) => t.text === 'Sem escala')!;
+    expect(escala.at.x).toBe(nome.at.x);
+    expect(escala.at.y).toBeLessThan(nome.at.y);
   });
 
   it('nível inexistente não quebra: a vista fica vazia com a legenda "Vista inexistente"', () => {
@@ -148,7 +156,9 @@ describe('composição da prancha', () => {
     p.sheets = [sheet([planVp({ view: { kind: 'plan', levelId: 'nope' } })])];
     const list = buildSheetDrawList(p, 'sh1')!;
     expect(list.groups[0]!.fills).toHaveLength(0);
-    expect(list.groups[1]!.texts.map((t) => t.text)).toContain('Vista inexistente · 1:100');
+    const legenda = list.groups[1]!.texts.map((t) => t.text);
+    expect(legenda).toContain('Vista inexistente');
+    expect(legenda).toContain('1:100');
   });
 
   it('prancha inexistente devolve null', () => {

@@ -39,7 +39,7 @@ import { espessuraDeCorte, espessuraDeProjecao, paintOps, surfaceColor, type Pla
 import { Limiares, type VistaComLimiares } from './limiares.ts';
 import { tracoEm } from './marcadores.ts';
 import { resolverZoom } from './zoomOps.ts';
-import { anotacoesDePlantaSemOcultos, anotacoesSemOcultos, planContext, semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
+import { anotacoesSemOcultos, planContext,semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
@@ -568,7 +568,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const planView = areaPlan ? undefined : planViewFor(p, input.levelId, input.planId);
   const annotations = areaPlan
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
-    : planView ? anotacoesDePlantaSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
+    : planView ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
   const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto }, scale, v, annotations);
   fills.push(...notes.fills);
   strokes.push(...notes.strokes);

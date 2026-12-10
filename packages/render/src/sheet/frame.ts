@@ -20,6 +20,12 @@ const SCALE_BAR_H_MM = 1.6;
 const SCALE_BAR_GAP_MM = 3;
 /** Largura média de um caractere (fração da altura), a mesma estimativa de `plan/dimLabels.ts`. */
 const CHAR_W = 0.6;
+/** Linha da escala na legenda (NBR 6492): 80% do tamanho do nome, abaixo da linha (ou do nome, sem linha). */
+const SCALE_LINE_RATIO = 0.8;
+/** Folga entre a linha sob o nome e a escala (mm de papel). */
+const SCALE_LINE_GAP_MM = 0.5;
+/** Linha sob o nome: 1 mm abaixo da base do texto do nome. */
+const RULE_DROP_MM = 1;
 
 const rectPts = (x0: number, y0: number, x1: number, y1: number) => [
   { x: x0, y: y0 },
@@ -30,9 +36,12 @@ const rectPts = (x0: number, y0: number, x1: number, y1: number) => [
 
 /** Nome da vista na legenda: nível, corte ou o ponto de vista 3D. Vista sem origem válida fica "Vista inexistente". */
 export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
-  const base = vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
-  // Vista 3D não tem escala de desenho (a câmera define o enquadramento): o Revit imprime "NTS".
-  return view.kind === '3d' ? `${base} · ${translate(lang, 'rn_sheet_no_scale')}` : `${base} · 1:${vp.scale}`;
+  return vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
+}
+
+/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D não tem escala de desenho (a câmera define o enquadramento): "Sem escala", como o "NTS" do Revit. */
+export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
+  return view.kind === '3d' ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
 }
 
 function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
@@ -86,15 +95,20 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     }
     const label = viewportLabel(v);
     if (!label.show) continue;
-    const caption = captionOf(p, v.view, v, lang);
+    const name = captionOf(p, v.view, v, lang);
     const yBase = v.at.y - 3.5;
-    out.texts.push({ at: { x: v.at.x, y: yBase }, text: caption, sizeMm: label.sizeMm, rotation: 0, center: false, color: paperInk });
+    out.texts.push({ at: { x: v.at.x, y: yBase }, text: name, sizeMm: label.sizeMm, rotation: 0, center: false, color: paperInk });
+    const yRule = yBase - RULE_DROP_MM;
     if (label.rule) {
-      // Linha do Revit sob o texto: metade da caixa, no mínimo 20 mm, nunca maior que a caixa.
+      // Linha do Revit sob o nome: metade da caixa, no mínimo 20 mm, nunca maior que a caixa.
       const w = Math.min(v.size.w, Math.max(20, v.size.w / 2));
-      out.paths.push({ pts: [{ x: v.at.x, y: yBase - 1 }, { x: v.at.x + w, y: yBase - 1 }], closed: false, widthMm: VIEW_MM, color: paperInk });
+      out.paths.push({ pts: [{ x: v.at.x, y: yRule }, { x: v.at.x + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
     }
-    if (label.scaleBar && v.view.kind !== '3d') scaleBarParts(out, v.at.x + caption.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
+    // Escala logo abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`.
+    const scaleMm = label.sizeMm * SCALE_LINE_RATIO;
+    const yScale = yRule - SCALE_LINE_GAP_MM - scaleMm;
+    out.texts.push({ at: { x: v.at.x, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: scaleMm, rotation: 0, center: false, color: paperInk });
+    if (label.scaleBar && v.view.kind !== '3d') scaleBarParts(out, v.at.x + name.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
   }
   const tb = s.titleBlock;
   const x0 = box.x1 - STAMP_W;

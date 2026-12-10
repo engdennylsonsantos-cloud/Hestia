@@ -75,11 +75,28 @@ describe('prancha de área', () => {
     expect(nota!.sizeMm).toBeCloseTo(3, 9);
   });
 
+  it('o oculto permanente da planta de área não sai na prancha', () => {
+    const s = project();
+    s.exec({
+      type: 'updateAreaPlan',
+      id: 'ap1',
+      patch: { annotations: { dimensions: [], texts: [{ id: 't1', at: { x: 2, y: 2.5 }, text: 'Nota da vista', height: 3, rotation: 0 }], detailLines: [], detailRegions: [], tags: [] } },
+    });
+    const partes = () => areaPlanPartsOf(s.project, 'ap1', { id: 'v1', view: { kind: 'areaPlan', planId: 'ap1' }, at: { x: 20, y: 20 }, size: { w: 200, h: 150 }, scale: 50 });
+    const antes = partes();
+    s.exec({ type: 'setViewHidden', target: { kind: 'area', planId: 'ap1' }, hidden: { categories: ['wall', 'annotation'] } });
+    const depois = partes();
+    expect(depois.paths.length).toBeLessThan(antes.paths.length);
+    expect(depois.texts.map((t) => t.text)).not.toContain('Nota da vista');
+  });
+
   it('a legenda da prancha usa o nome da planta e do quadro', () => {
     const s = project();
     const list = buildSheetDrawList(s.project, 'sh1')!;
     const all = list.groups.flatMap((g) => g.texts.map((t) => t.text));
-    expect(all.some((t) => t.startsWith('Planta de área — Térreo · 1:50'))).toBe(true);
-    expect(all.some((t) => t.startsWith('Quadro geral de áreas · 1:50'))).toBe(true);
+    // Nome em uma linha e a escala 1:50 em outra (abaixo do nome).
+    expect(all).toContain('Planta de área — Térreo');
+    expect(all).toContain('Quadro geral de áreas');
+    expect(all.filter((t) => t === '1:50').length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -16,6 +16,21 @@ import type { PecaResolvida, ResolucaoFamilia } from './pecas.ts';
 const SEM_FAMILIAS: Record<string, Familia> = {};
 /** Memória por `p.componentFamilies`: uma edição imutável do projeto troca o objeto e invalida sozinha. */
 const MEMORIA = new WeakMap<object, Map<string, ResolucaoFamilia>>();
+/**
+ * Memória por CONTEÚDO da família (sem aninhados, cuja resolução depende da biblioteca do projeto). Projetos e testes que
+ * clonam a mesma família em objetos diferentes (abrir, duplicar, desenhar cena de outro nível) reaproveitam a mesma
+ * resolução — e, com ela, a malha dos corpos guardada pelo render. A chave é a família inteira serializada + tipo + valores:
+ * qualquer edição troca o conteúdo e invalida; nada é indexado só por id. Teto pequeno, com descarte do mais antigo.
+ */
+const RESOLUCOES_POR_CONTEUDO = new Map<string, ResolucaoFamilia>();
+const TETO_RESOLUCOES_POR_CONTEUDO = 128;
+/** Assinatura estável de uma família (objeto imutável; calculada uma vez por referência). */
+const ASSINATURAS_DE_FAMILIA = new WeakMap<Familia, string>();
+function assinaturaDaFamilia(f: Familia): string {
+  let s = ASSINATURAS_DE_FAMILIA.get(f);
+  if (s === undefined) { s = JSON.stringify(f); ASSINATURAS_DE_FAMILIA.set(f, s); }
+  return s;
+}
 /** Abaixo disso (m2) o anel é degenerado e sai da pegada. */
 const AREA_MINIMA = 1e-9;
 
@@ -40,6 +55,16 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
   const familia = biblioteca[c.familyId];
+  // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
+  // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
+  const porConteudo = familia && familia.aninhados.length === 0
+    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${chaveDosValores(c.values)}`
+    : null;
+  const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
+  if (doConteudo) {
+    porChave.set(chave, doConteudo);
+    return doConteudo;
+  }
   const resultado: ResolucaoFamilia = familia
     ? resolverFamilia(familia, {
       tipoId: c.typeId ?? undefined,
@@ -48,6 +73,13 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };
   porChave.set(chave, resultado);
+  if (porConteudo !== null) {
+    RESOLUCOES_POR_CONTEUDO.set(porConteudo, resultado);
+    if (RESOLUCOES_POR_CONTEUDO.size > TETO_RESOLUCOES_POR_CONTEUDO) {
+      const maisAntigo = RESOLUCOES_POR_CONTEUDO.keys().next().value;
+      if (maisAntigo !== undefined) RESOLUCOES_POR_CONTEUDO.delete(maisAntigo);
+    }
+  }
   return resultado;
 }
 

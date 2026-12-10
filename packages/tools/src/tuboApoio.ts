@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, encaixarLigacoes, ligacaoNoMundo, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { comprimentoDoSegmento, encaixarLigacoes, ligacaoNoMundo, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -15,6 +15,11 @@ export interface PontasDoTubo {
 export interface ContextoTraco {
   familia: Familia;
   pontas: PontasDoTubo;
+}
+
+/** Regras de conexão do trecho: as do tipo de tubulação da família para o DN, com as edições do projeto (ficha M30), ou as fixas do domínio; null se não há. */
+export function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
+  return regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
 }
 
 /** Verdadeiro se o projeto tem alguma família de conexão (não o tubo) das regras. */

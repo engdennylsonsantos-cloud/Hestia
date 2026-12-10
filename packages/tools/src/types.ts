@@ -450,6 +450,8 @@ export interface ToolOptions {
   vistaProfundidade?: number;
   /** Grade de chuveiros no ambiente (M96): ligar à rede de incêndio via M13 ao confirmar. */
   gradeLigarRede?: boolean;
+  /** T2: proposta de inserir caixa de passagem no vértice quando o eletroduto rígido muda de direção fora de 0°/45°/90°. */
+  propostaCaixaVertice?: { anguloGraus: number; motivo: string };
 }
 
 export interface PointerInfo {

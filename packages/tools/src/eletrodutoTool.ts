@@ -1,11 +1,12 @@
 import { LIMITE_CURVAS_ENTRE_CAIXAS, tipoSemConexoes, trechosAcimaDoLimite, type TrechoEncontro } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { planejarFlexivel } from './eletrodutoFlexivel.ts';
-import { ligacoesAbertas, type ContextoTraco } from './tuboApoio.ts';
+import { ligacoesAbertas, regrasDoDominio, type ContextoTraco } from './tuboApoio.ts';
+import { detectarAnguloForaDoCatalogo, inserirCaixaNoVertice, type EncontroForaDoCatalogo } from './eletrodutoCaixaVertice.ts';
 import type { PontoTubo } from './tuboGeometria.ts';
 import { TuboTool, type ConfigTraco, type OpcoesTraco } from './tuboTool.ts';
 import { bloqueioDeDerivacao, type Verificacao } from './tuboRota.ts';
-import type { ToolEnv } from './types.ts';
+import type { PointerInfo, ToolEnv } from './types.ts';
 
 /*
  * Ferramenta Eletroduto (ficha C3): o MESMO motor de traçado do Tubo (`TuboTool`), configurado para o tipo `krona_eletroduto_pvc`
@@ -55,12 +56,104 @@ export const CONFIG_ELETRODUTO: ConfigTraco = {
  * mínimo de curvatura suave conferido em cada mudança de direção (`eletrodutoFlexivel.ts`); com o rígido segue com conexões.
  */
 export class EletrodutoTool extends TuboTool {
+  private ultimoEncontroInvalido: EncontroForaDoCatalogo | null = null;
+  private propostaPorClique: EncontroForaDoCatalogo | null = null;
+  private propostaPublicada: string | null = null;
+
   constructor(env: ToolEnv, cfg: ConfigTraco = CONFIG_ELETRODUTO) {
     super(env, cfg);
   }
 
+  private publicarProposta(p: EncontroForaDoCatalogo | null): void {
+    const chave = p ? `${p.anguloGraus}:${p.motivo}` : null;
+    if (chave === this.propostaPublicada) return;
+    this.propostaPublicada = chave;
+    this.env.setOptions?.({
+      propostaCaixaVertice: p ? { anguloGraus: p.anguloGraus, motivo: p.motivo } : undefined,
+    });
+  }
+
+  private limparPropostas(): void {
+    this.ultimoEncontroInvalido = null;
+    this.propostaPorClique = null;
+    this.publicarProposta(null);
+  }
+
+  override start(): void {
+    this.limparPropostas();
+    super.start();
+  }
+
+  override cancel(): void {
+    this.limparPropostas();
+    super.cancel();
+  }
+
+  override move(p: PointerInfo): void {
+    this.ultimoEncontroInvalido = null;
+    super.move(p);
+    this.publicarProposta(this.propostaPorClique ?? this.ultimoEncontroInvalido);
+  }
+
+  protected override criar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): boolean {
+    this.ultimoEncontroInvalido = null;
+    const ok = super.criar(ctx, a, b);
+    if (ok) {
+      this.limparPropostas();
+      return true;
+    }
+    this.propostaPorClique = this.ultimoEncontroInvalido;
+    this.publicarProposta(this.propostaPorClique);
+    return false;
+  }
+
+  override key(tecla: string, shift = false): boolean {
+    if (!shift && (tecla === 'c' || tecla === 'C') && (this.propostaPorClique || this.ultimoEncontroInvalido)) {
+      return this.aceitarCaixaNoVertice();
+    }
+    return super.key(tecla, shift);
+  }
+
+  /** T2: aceita a proposta de inserir caixa de passagem no vértice quando o eletroduto rígido muda fora de 0°/45°/90°. */
+  aceitarCaixaNoVertice(): boolean {
+    const proposta = this.propostaPorClique ?? this.ultimoEncontroInvalido;
+    const ctx = this.contexto();
+    if (!proposta || !ctx) return false;
+    const avisos: string[] = [];
+    const res = inserirCaixaNoVertice(this.env, ctx, this.opc.dn, proposta, avisos);
+    if (!res.ok) return false;
+    this.limparPropostas();
+    this.bloqueio = null;
+    this.items = [];
+    this.inicio = res.proximoInicio;
+    const extra = avisos.length ? ' ' + avisos.join(' ') : '';
+    this.env.say(
+      this.inicio?.alvo
+        ? 'Caixa de passagem inserida no vértice; siga o traçado a partir dela ou clique o próximo ponto.' + extra
+        : 'Caixa de passagem inserida no vértice.' + extra,
+    );
+    return true;
+  }
+
   protected override verificar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao {
-    if (!tipoSemConexoes(ctx.familia.id)) return super.verificar(ctx, a, b, avisos);
+    if (!tipoSemConexoes(ctx.familia.id)) {
+      const v = super.verificar(ctx, a, b, avisos);
+      if (v.bloqueio) return v;
+      const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
+      const invalido = detectarAnguloForaDoCatalogo(this.env.project(), ctx, regras, this.opc.dn, v, a, b);
+      if (!invalido) return v;
+      this.ultimoEncontroInvalido = invalido;
+      return {
+        bloqueio: {
+          motivo: invalido.motivo,
+          sugestao: 'Insira uma caixa de passagem no vértice (tecla C ou botão no painel) para mudar de direção.',
+          naFala: true,
+        },
+        pts: v.pts,
+        cadeia: v.cadeia,
+        dns: v.dns,
+      };
+    }
     // Corrugado não deriva (ficha F5): clicar no meio de outro trecho bloqueia com o motivo e a sugestão de caixa.
     const sem = bloqueioDeDerivacao(ctx, null, a, b);
     if (sem) return sem;

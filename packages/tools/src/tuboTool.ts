@@ -1,12 +1,12 @@
 import type { Vec2 } from '@hestia/geom';
-import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, regrasDoTuboParaDn, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import type { ModoCota } from './tuboPrumada.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
-import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, pontasDoTubo, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
@@ -62,11 +62,6 @@ export const CONFIG_TUBO: ConfigTraco = {
 /** Tolerância mínima (m) da captura de ligação aberta; cresce com o zoom (8 px). */
 const TOLERANCIA_MINIMA = 0.05;
 
-/** Regras de conexão do trecho: as do tipo de tubulação da família (Krona etc.) para o DN, com as edições do projeto (ficha M30), ou as fixas do domínio; null se não há. */
-function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
-  return regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
-}
-
 /**
  * Ferramenta Tubo (ficha C5): dois cliques criam UMA instância da família de tubo entre os pontos (`trechoDeTubo`) e a conectam às
  * pontas encaixadas (`connectComponents`). A cadeia continua: o fim do trecho vira o início do próximo; Esc encerra. Shift trava no
@@ -78,9 +73,9 @@ export class TuboTool extends ToolBase {
   readonly hint: string;
   readonly pick3d = true;
   readonly hover3d = true;
-  private inicio: PontoTubo | null = null;
+  protected inicio: PontoTubo | null = null;
   private aparos: Aparo[] = [];
-  private bloqueio: BloqueioTubo | null = null;
+  protected bloqueio: BloqueioTubo | null = null;
   private porta: LigacaoAberta | null = null;
   private meio: MeioDeTubo | null = null;
   private reuso: readonly Component[] = [];
@@ -132,7 +127,7 @@ export class TuboTool extends ToolBase {
   }
 
   /** Família escolhida (opções) ou a padrão do domínio, e as pontas dela; avisa e devolve null se faltar algo. */
-  private contexto(): ContextoTraco | null {
+  protected contexto(): ContextoTraco | null {
     const fams = this.env.project().componentFamilies;
     const id = this.cfg.familiaInicial(fams, this.env.options().componentFamilyId);
     // Sem a família no projeto, usa a da biblioteca MEP (ela entra no projeto junto com o primeiro trecho, em `criar`).
@@ -360,7 +355,7 @@ export class TuboTool extends ToolBase {
     }
   }
 
-  private criar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): boolean {
+  protected criar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): boolean {
     const avisos: string[] = [];
     const v = this.verificar(ctx, a, b, avisos);
     if (v.bloqueio) {

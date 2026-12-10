@@ -999,7 +999,7 @@ export class Editor {
     // Tab com a Selecionar passa ao da planta (percorre o subelemento da cortina também na 3D).
     const emEntrada3d =
       this.tool.preview3d !== undefined
-      && (k === 'Enter' || k === 'Tab' || k === ' ' || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
+      && (k === 'Enter' || k === 'Tab' || k === ' ' || (this.tool.id === 'eletroduto' && (k === 'c' || k === 'C')) || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
     if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
     if (k === 'Escape' && ui.view === '3d' && ui.facePaint.active) {
       useUi.setState({ facePaint: { ...ui.facePaint, active: false, mode: 'paint', hoverHit: null } });
@@ -1099,6 +1099,14 @@ export class Editor {
     else if (r.comando && this.executaComandoDeVisibilidade(r.comando)) { /* executado */ }
     else if (r.comando) this.setTool(r.comando as ToolId);
     return true;
+  }
+
+  /** Aciona uma tecla da ferramenta ativa a partir de controles do painel (ex.: botão de caixa no vértice do Eletroduto). */
+  acionarTeclaFerramenta(tecla: string, shift = false): boolean {
+    if (!this.tool.key) return false;
+    const tratou = this.tool.key(tecla, shift);
+    if (tratou) this.bump();
+    return tratou;
   }
 
   // ---------- seleção e edição ----------

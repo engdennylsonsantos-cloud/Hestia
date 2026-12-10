@@ -292,7 +292,7 @@ export function resolvePontoTubo3d(
     candidatosSuperficie: p.superficies3d,
   });
 
-  if (res.origem === 'porta' && res.ligacao && portaCompativelCom(ehFim ? ctx.pontas.fim : ctx.pontas.inicio, res.ligacao, bitolaLivre) && DOMINIOS_DE_TUBO.has(res.ligacao.lig.dominio)) {
+  if (res.origem === 'porta' && res.ligacao && portaCompativelCom(ehFim ? ctx.pontas.fim : ctx.pontas.inicio, res.ligacao, bitolaLivre, proj) && DOMINIOS_DE_TUBO.has(res.ligacao.lig.dominio)) {
     const dono = proj.elements[res.ligacao.componentId] as { familyId: string } | undefined;
     const cat = dono ? proj.componentFamilies?.[dono.familyId]?.categoria : undefined;
     const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';

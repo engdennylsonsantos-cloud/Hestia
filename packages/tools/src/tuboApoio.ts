@@ -17,6 +17,19 @@ export interface ContextoTraco {
   pontas: PontasDoTubo;
 }
 
+/** Família que é TUBO/eletroduto (mesmo quando o projeto de amostra não declara a categoria): tem corpo com papel `tubo`. */
+export function ehFamiliaDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boolean {
+  return f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.corpos?.some((c) => c.papel === 'tubo') ?? false);
+}
+
+/** A porta deste componente aceita receber um tubo de DN diferente (há encaixe por redução)? Tudo que não é tubo/eletroduto. */
+export function podeEncaixeDnNaPorta(p: Project, componentId: Id): boolean {
+  const c = p.elements[componentId];
+  if (!isComponent(c)) return false;
+  const fam = p.componentFamilies?.[c.familyId];
+  return fam !== undefined && !ehFamiliaDeTubo(fam);
+}
+
 /** Regras de conexão do trecho: as do tipo de tubulação da família para o DN, com as edições do projeto (ficha M30), ou as fixas do domínio; null se não há. */
 export function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
   return regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
@@ -74,14 +87,24 @@ export function ligacoesAbertas(p: Project): LigacaoAberta[] {
  * Em planta o z do cursor é desconhecido: a distância usa o z da própria candidata. A direção do tubo ainda não existe (depende
  * do outro ponto), então a ponta é posta de frente para a candidata; `bitolaLivre` (há redução no projeto) ignora o DN.
  */
-export function ligacaoProxima(x: number, y: number, ponta: LigacaoResolvida, abertas: LigacaoAberta[], tolerancia: number, bitolaLivre = false, zRef?: number): LigacaoAberta | null {
+export function ligacaoProxima(
+  x: number,
+  y: number,
+  ponta: LigacaoResolvida,
+  abertas: LigacaoAberta[],
+  tolerancia: number,
+  bitolaLivre = false,
+  zRef?: number,
+  aceitaDnDiferente?: (componentId: Id) => boolean,
+): LigacaoAberta | null {
   let melhor: LigacaoAberta | null = null;
   let melhorD = Infinity;
   // Empate em planta (topo e base de um dispositivo ficam no mesmo ponto): vale a de cota mais perto de `zRef` (a altura do ponto na ferramenta).
   const dz = (c: LigacaoAberta): number => (zRef === undefined ? 0 : Math.abs(c.lig.posicaoMundo[2] - zRef));
   for (const c of abertas) {
     if (Math.abs(c.lig.posicaoMundo[0] - x) > tolerancia || Math.abs(c.lig.posicaoMundo[1] - y) > tolerancia) continue;
-    const alvo: LigacaoNoMundo = { ...ponta, ...(bitolaLivre ? { diametro: c.lig.diametro } : {}), posicaoMundo: [x, y, c.lig.posicaoMundo[2]], direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]] };
+    const livre = bitolaLivre || aceitaDnDiferente?.(c.componentId) === true;
+    const alvo: LigacaoNoMundo = { ...ponta, ...(livre ? { diametro: c.lig.diametro } : {}), posicaoMundo: [x, y, c.lig.posicaoMundo[2]], direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]] };
     const r = encaixarLigacoes(alvo, [c.lig], tolerancia);
     if (r === null) continue;
     const d = Math.hypot(r.deslocamento[0], r.deslocamento[1], r.deslocamento[2]);

@@ -69,4 +69,13 @@ export * from './emendaBarra.ts';
 export * from './quantitativosHidraulicos.ts';
 export * from './filtroSistemas.ts';
 export * from './trocaPeca.ts';
-export { planejarTrocaDeDnDaPeca, type PlanoTrocaDnPeca, type RecusaTrocaDnPeca } from './trocaDnPeca.ts';
+export {
+  planejarEncaixeDoTuboNaPorta,
+  planejarTrocaDeDnDaPeca,
+  planejarTrocaDeDnDaPorta,
+  podeEncaixarDnDiferente,
+  type PlanoEncaixePorta,
+  type PlanoTrocaDnPeca,
+  type PortaConector,
+  type RecusaTrocaDnPeca,
+} from './trocaDnPeca.ts';

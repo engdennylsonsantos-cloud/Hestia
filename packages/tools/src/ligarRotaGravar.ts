@@ -4,6 +4,7 @@ import { temConexoes, type ContextoTraco } from './tuboApoio.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type PassoDoPlano } from './tuboPegadoresPlano.ts';
+import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
 import { type Verificacao } from './tuboRota.ts';
 
 /*
@@ -33,7 +34,14 @@ function ligarPontaDoPlano(
   const direto = (): void => env.exec({ type: 'connectComponents', a: id, ligacaoA: minha, b: pt.alvo!.componentId, ligacaoB: pt.alvo!.ligacaoId });
   const outro = projeto.elements[pt.alvo.componentId];
   const ext = isComponent(outro) ? extremosDoTubo(projeto, outro) : null;
-  if (!ext || !regras || !isComponent(outro) || outro.familyId !== ctx.familia.id) return direto();
+  if (!ext || !regras || !isComponent(outro) || outro.familyId !== ctx.familia.id) {
+    const enc = encaixarDnNaPorta(env, id, minha, { componenteId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId });
+    if (enc.tratado) {
+      if (enc.aviso) avisos.push(enc.aviso);
+      return;
+    }
+    return direto();
+  }
   const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
   if (r.aviso) avisos.push(r.aviso);
   if (!r.conexao) return temConexoes(projeto, regras) ? undefined : direto();

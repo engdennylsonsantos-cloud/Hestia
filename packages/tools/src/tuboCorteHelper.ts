@@ -2,7 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import { comprimentoDoSegmento, encaixarLigacoes, regrasDoTubo, tipoSemConexoes, type LigacaoNoMundo, type LigacaoResolvida } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Id, type Project } from '@hestia/model';
 import { mundoParaVista, pontoDaVista, quadroDaVista, vistaParaMundo, type QuadroVista } from './planoVista.ts';
-import { ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTubo, ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { type BloqueioTubo } from './tuboBloqueio.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
@@ -39,10 +39,13 @@ function anelTz(c: Vec2, r: number, lados = LADOS): Vec2[] {
   }));
 }
 
-export function portaCompativelCom(ponta: LigacaoResolvida, c: LigacaoAberta, bitolaLivre: boolean): boolean {
+export function portaCompativelCom(ponta: LigacaoResolvida, c: LigacaoAberta, bitolaLivre: boolean, p?: Project): boolean {
+  const dono = p?.elements[c.componentId];
+  const fam = p !== undefined && isComponent(dono) ? p.componentFamilies?.[dono.familyId] : undefined;
+  const livre = bitolaLivre || (fam !== undefined && !ehFamiliaDeTubo(fam));
   const alvo: LigacaoNoMundo = {
     ...ponta,
-    ...(bitolaLivre ? { diametro: c.lig.diametro } : {}),
+    ...(livre ? { diametro: c.lig.diametro } : {}),
     posicaoMundo: c.lig.posicaoMundo,
     direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]],
   };
@@ -67,7 +70,7 @@ export function portaNaVistaEm(
     if (opts.hidden?.has(ab.componentId) || (opts.excluirCompId && ab.componentId === opts.excluirCompId)) continue;
     if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) continue;
     if (ponta) {
-      if (!portaCompativelCom(ponta, ab, bitolaLivre)) continue;
+      if (!portaCompativelCom(ponta, ab, bitolaLivre, p)) continue;
     }
     const mv = mundoParaVista(q, ab.lig.posicaoMundo);
     if (!dentro(q, mv.t, mv.prof)) continue;
@@ -97,7 +100,7 @@ export function itensPortasNaVista(
   const cand: Array<{ ab: LigacaoAberta; at: Vec2; d: number }> = [];
   for (const ab of semOrigem(ligacoesAbertas(p), excluirOrigem)) {
     if (hidden?.has(ab.componentId)) continue;
-    if (!portaCompativelCom(ponta, ab, bitolaLivre)) continue;
+    if (!portaCompativelCom(ponta, ab, bitolaLivre, p)) continue;
     const mv = mundoParaVista(q, ab.lig.posicaoMundo);
     if (!dentro(q, mv.t, mv.prof)) continue;
     const d = Math.hypot(mv.t - tz.x, mv.z - tz.y);

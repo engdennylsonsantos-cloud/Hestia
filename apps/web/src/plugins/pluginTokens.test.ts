@@ -3,9 +3,14 @@ import { gravarToken, lerToken, mensagemDeCausa, politicaDoToken, tokenNoCofreDo
 
 const T = 'f'.repeat(64);
 
+/** Node 26 expõe `localStorage` como acessor somente leitura: define por descritor para o teste não depender do runtime. */
+function definirLocalStorage(valor: unknown): void {
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: valor });
+}
+
 beforeEach(() => {
   const mem = new Map<string, string>();
-  (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  definirLocalStorage({ getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) });
 });
 
 describe('tokens de pareamento no app', () => {
@@ -20,7 +25,7 @@ describe('tokens de pareamento no app', () => {
     expect(lerToken('a')).toBeUndefined();
   });
   it('sem armazenamento disponível não lança', () => {
-    (globalThis as { localStorage?: unknown }).localStorage = { getItem: () => { throw new Error('bloqueado'); }, setItem: () => { throw new Error('bloqueado'); } };
+    definirLocalStorage({ getItem: () => { throw new Error('bloqueado'); }, setItem: () => { throw new Error('bloqueado'); } });
     expect(lerToken('a')).toBeUndefined();
     expect(() => gravarToken('a', T)).not.toThrow();
   });

@@ -116,7 +116,7 @@ describe('prancha com planta de disciplina (decisão 0060 §6)', () => {
     const parteSemParede = viewportPartsCached(s.project, v1, 'pt').parts;
     const parteCompleta = viewportPartsCached(s.project, v2, 'pt').parts;
     expect(parteDaPadrao.paths).toHaveLength(100);
-    expect(parteCompleta.paths).toHaveLength(100);
+    expect(parteCompleta.paths).toHaveLength(104); // 100 + 4 contornos de meio-tom da Arquitetura em Estrutura (prancha igual à tela; liberado pelo dono 10/12)
     expect(parteSemParede.paths.length).toBeLessThan(100);
     expect(parteSemParede).not.toBe(parteCompleta);
     // Segunda passada: tudo acerto de cache, cada planta com o próprio desenho.

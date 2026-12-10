@@ -1,4 +1,4 @@
-import { add, asMulti, boxOf, boxesOverlap, difference, dist, intersection, minAreaRect, mul, multiArea, multiPoints, offsetMulti, ringArea, sub, union, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
+import { add, asMulti, boxOf, boxesOverlap, difference, dist, minAreaRect, mul, multiArea, multiPoints, offsetMulti, ringArea, sub, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
 import { slabRiseAt, stairs, stairTopLevel, type Id, type Project, type SlabSlope, type Stair } from '@hestia/model';
 import { stairArrivalFrame, type StairArrivalFrame } from './stairBody.ts';
 import { resolveStairOne, type ResolvedStair } from './stairs.ts';
@@ -134,16 +134,61 @@ export function cutStairOpenings(polygon: MultiPolygon, openings: MultiPolygon):
   return difference(polygon, openings);
 }
 
+/** Sinal da orientação `(b - a) × (c - a)`: 1 à esquerda, -1 à direita, 0 colinear. */
+function orient(a: Vec2, b: Vec2, c: Vec2): number {
+  const v = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  return v > 0 ? 1 : v < 0 ? -1 : 0;
+}
+
+/**
+ * Posição de `p` no anel: 1 dentro, -1 fora, 0 sobre a borda. Mesmo critério de `posicao_em_arestas` do `furo_dentro_do_externo`
+ * (`crates/geom-wasm/src/ops.rs`), sem quantizar: encostar na borda vale como dentro.
+ */
+function positionInRing(p: Vec2, ring: Ring): number {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j]!;
+    const b = ring[i]!;
+    const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (cross === 0 && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)) return 0;
+    if (a.y > p.y !== b.y > p.y) {
+      const left = b.y > a.y ? cross > 0 : cross < 0;
+      if (left) inside = !inside;
+    }
+  }
+  return inside ? 1 : -1;
+}
+
+/**
+ * O furo está dentro do contorno externo? Nenhum vértice fora e nenhuma aresta do furo cruzando (de verdade, sem contar o
+ * encostar) uma aresta do contorno. O critério é o do Rust (`furo_dentro_do_externo`, `ops.rs`); comparar áreas por booleana
+ * não serve porque a grade de 1e-7 do `polygon-clipping` já diverge da área do anel de entrada em mais que a tolerância, e
+ * um furo válido era refeito (perdendo a exatidão do contorno).
+ */
+function holeInsideOuter(hole: Ring, outer: Ring): boolean {
+  if (hole.length === 0 || outer.length < 3) return false;
+  for (const p of hole) if (positionInRing(p, outer) < 0) return false;
+  for (let i = 0; i < hole.length; i++) {
+    const a = hole[i]!;
+    const b = hole[(i + 1) % hole.length]!;
+    for (let j = 0; j < outer.length; j++) {
+      const c = outer[j]!;
+      const d = outer[(j + 1) % outer.length]!;
+      if (orient(a, b, c) * orient(a, b, d) < 0 && orient(c, d, a) * orient(c, d, b) < 0) return false;
+    }
+  }
+  return true;
+}
+
+/** O polígono tem algum furo que passa do contorno externo (a parte dele fora do contorno não é região). */
+const hasOutsideHole = (poly: Polygon): boolean => poly.length > 1 && poly.slice(1).some((hole) => !holeInsideOuter(hole, poly[0]!));
+
 /**
  * Um polígono é o contorno MENOS os furos: a parte de um furo que passa do contorno não é região. Sem nenhuma booleana o polígono sairia como veio, com o
  * furo atravessando o anel externo (representação inválida: a área "contorno menos furo" desconta o que está fora do contorno). Aqui só o polígono cujo furo
  * sai do contorno é refeito como `contorno - furos`; os demais voltam como entraram (mesma referência).
  */
 export function holesInsideContour(polygon: MultiPolygon): MultiPolygon {
-  if (!polygon.some((poly) => poly.length > 1 && poly.slice(1).some((hole) => multiArea([[hole]]) - multiArea(intersection([[poly[0]!]], [[hole]])) > EPS))) return polygon;
-  return polygon.flatMap((poly) => {
-    if (poly.length < 2) return [poly];
-    const outsideHole = poly.slice(1).some((hole) => multiArea([[hole]]) - multiArea(intersection([[poly[0]!]], [[hole]])) > EPS);
-    return outsideHole ? difference([[poly[0]!]], ...poly.slice(1).map((hole): MultiPolygon => [[hole]])) : [poly];
-  });
+  if (!polygon.some(hasOutsideHole)) return polygon;
+  return polygon.flatMap((poly) => (hasOutsideHole(poly) ? difference([[poly[0]!]], ...poly.slice(1).map((hole): MultiPolygon => [[hole]])) : [poly]));
 }

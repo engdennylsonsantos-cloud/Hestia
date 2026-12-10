@@ -1,6 +1,7 @@
 import type { Familia } from '../tipos.ts';
 import { bloco, comprimento, nova } from './novosApoio.ts';
 import { corposBaciaSanitaria, simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
+import { simboloBaciaSanitariaPlanta } from './mepSimbolosSanitaria.ts';
 
 /*
  * Novas louças sanitárias paramétricas realistas (ficha F7):
@@ -44,16 +45,7 @@ export const FAMILIA_BACIA_CAIXA_ACOPLADA: Familia = {
     { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', secao: 'redonda', posicao: ['L / 2', 'P - 300', '0'], direcao: ['0', '0', '-1'], diametro: '100', fluxo: 'saida' },
     { id: 'agua', nome: 'Entrada de água fria', dominio: 'agua_fria', secao: 'redonda', posicao: ['L * 0.2', 'P', '200'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
   ],
-  simbolos: [
-    simboloComMascara(
-      [['0', 'P'], ['L', 'P'], ['L', 'P * 0.45'], ['L * 0.75', '0'], ['L * 0.25', '0'], ['0', 'P * 0.45']],
-      [
-        { tipo: 'polilinha', pontos: [['0', 'P * 0.72'], ['L', 'P * 0.72'], ['L', 'P'], ['0', 'P']], fechada: true },
-        { tipo: 'circulo', centro: ['L / 2', 'P * 0.36'], raio: 'L * 0.32' },
-        { tipo: 'circulo', centro: ['L / 2', 'P * 0.86'], raio: '18' },
-      ],
-    ),
-  ],
+  simbolos: [simboloBaciaSanitariaPlanta('0.72', true)],
   ifc: { classe: 'IFCSANITARYTERMINAL' },
 };
 

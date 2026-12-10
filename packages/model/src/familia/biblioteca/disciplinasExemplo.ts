@@ -12,6 +12,7 @@ import {
   simboloQuadroEsquematico,
   simboloTomadaEsquematico,
 } from './mepSimbolosEletrica.ts';
+import { simboloBaciaSanitariaPlanta, simboloLavatorioPlanta } from './mepSimbolosSanitaria.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, material, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -92,15 +93,7 @@ export const FAMILIA_VASO_SANITARIO: Familia = comMep(
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P * 0.35', '0'], ['0', '0', '-1'], '100'),
       ligacaoPonto('agua', 'Entrada de água (caixa)', 'agua_fria', 'entrada', ['L / 2', 'P * 0.85', 'A'], ['0', '0', '1'], '20'),
     ],
-    simbolos: [
-      simboloComMascara(
-        [['0', 'P'], ['L', 'P'], ['L', 'P * 0.45'], ['L * 0.75', '0'], ['L * 0.25', '0'], ['0', 'P * 0.45']],
-        [
-          retangulo('0', 'P * 0.65', 'L', 'P'),
-          { tipo: 'circulo', centro: ['L / 2', 'P * 0.34'], raio: 'L * 0.30' },
-        ],
-      ),
-    ],
+    simbolos: [simboloBaciaSanitariaPlanta('0.65', false)],
     corpos: corposBaciaSanitaria(true, 'P * 0.65'),
     ifc: 'IFCSANITARYTERMINAL',
   },
@@ -142,15 +135,7 @@ export const FAMILIA_LAVATORIO: Familia = comMep(
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], '40'),
       ligacaoPonto('agua', 'Entrada de água (parede traseira)', 'agua_fria', 'entrada', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], '20'),
     ],
-    simbolos: [
-      simboloComMascara(
-        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-        [
-          { tipo: 'circulo', centro: ['L / 2', 'P * 0.44'], raio: 'min(L, P) * 0.34' },
-          { tipo: 'circulo', centro: ['L / 2', 'P - 45'], raio: '18' },
-        ],
-      ),
-    ],
+    simbolos: [simboloLavatorioPlanta()],
     corpos: corposLavatorio(),
     ifc: 'IFCSANITARYTERMINAL',
   },

@@ -22,6 +22,8 @@ const PT = {
   md_doc_view3d_n: 'Vista 3D {n}',
   md_doc_view_copy: '{base} cópia',
   md_doc_view_copy_n: '{base} cópia {n}',
+  md_doc_view_dependent: '{base} - Dependente',
+  md_doc_view_dependent_n: '{base} - Dependente {n}',
   md_doc_type_copy: '{name} (cópia)',
   md_section_name: 'Corte {code}',
 
@@ -715,6 +717,8 @@ const EN: Record<Key, string> = {
   md_doc_view3d_n: '3D View {n}',
   md_doc_view_copy: '{base} Copy',
   md_doc_view_copy_n: '{base} Copy {n}',
+  md_doc_view_dependent: '{base} - Dependent',
+  md_doc_view_dependent_n: '{base} - Dependent {n}',
   md_doc_type_copy: '{name} (copy)',
   md_section_name: 'Section {code}',
 
@@ -1497,6 +1501,8 @@ const ES: Record<Key, string> = {
   md_doc_view3d_n: 'Vista 3D {n}',
   md_doc_view_copy: '{base} copia',
   md_doc_view_copy_n: '{base} copia {n}',
+  md_doc_view_dependent: '{base} - Dependiente',
+  md_doc_view_dependent_n: '{base} - Dependiente {n}',
   md_doc_type_copy: '{name} (copia)',
   md_section_name: 'Sección {code}',
 
@@ -2189,6 +2195,8 @@ const DE: Record<Key, string> = {
   md_doc_view3d_n: '3D-Ansicht {n}',
   md_doc_view_copy: '{base} Kopie',
   md_doc_view_copy_n: '{base} Kopie {n}',
+  md_doc_view_dependent: '{base} - Abhängig',
+  md_doc_view_dependent_n: '{base} - Abhängig {n}',
   md_doc_type_copy: '{name} (Kopie)',
   md_section_name: 'Schnitt {code}',
 
@@ -2881,6 +2889,8 @@ const FR: Record<Key, string> = {
   md_doc_view3d_n: 'Vue 3D {n}',
   md_doc_view_copy: '{base} copie',
   md_doc_view_copy_n: '{base} copie {n}',
+  md_doc_view_dependent: '{base} - Dépendante',
+  md_doc_view_dependent_n: '{base} - Dépendante {n}',
   md_doc_type_copy: '{name} (copie)',
   md_section_name: 'Coupe {code}',
 
@@ -3573,6 +3583,8 @@ const IT: Record<Key, string> = {
   md_doc_view3d_n: 'Vista 3D {n}',
   md_doc_view_copy: '{base} copia',
   md_doc_view_copy_n: '{base} copia {n}',
+  md_doc_view_dependent: '{base} - Dipendente',
+  md_doc_view_dependent_n: '{base} - Dipendente {n}',
   md_doc_type_copy: '{name} (copia)',
   md_section_name: 'Sezione {code}',
 
@@ -4278,6 +4290,8 @@ const PL: Record<Key, string> = {
   md_doc_view3d_n: 'Widok 3D {n}',
   md_doc_view_copy: '{base} kopia',
   md_doc_view_copy_n: '{base} kopia {n}',
+  md_doc_view_dependent: '{base} - Zależny',
+  md_doc_view_dependent_n: '{base} - Zależny {n}',
   md_doc_type_copy: '{name} (kopia)',
   md_section_name: 'Przekrój {code}',
 

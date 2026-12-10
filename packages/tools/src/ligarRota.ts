@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
+  planejarCaminhoEmbutido,
   regrasDoTubo,
   tipoDaFamiliaDeTubo,
   TIPOS_TUBULACAO,
@@ -247,6 +248,13 @@ function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: Pont
     vistos.add(k);
     cadeias.push({ pts, dns: pts.slice(1).map(() => e.dn) });
   };
+  // Mesma parede: a opção padrão é seguir embutido dentro da espessura (ficha fix-embutido), com a direção das portas.
+  if (e.respeitaEntradas && e.embutido !== false && e.ctx.pontas.inicio.dominio === 'eletroduto') {
+    const embutido = planejarCaminhoEmbutido(p, e.levelId, a, b);
+    if (embutido && embutido.pontos.length >= 2) {
+      adicionarPts(embutido.pontos.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })));
+    }
+  }
   for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
     for (const c of listarCaminhosOrtogonais(a.xyz, b.xyz, saidas, chegadas, modo, minimo, desvio, 12)) {
       adicionarPts([a, ...c.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b]);
@@ -343,6 +351,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     declividade: opc.declividade ?? 0,
     luvaEmLinha,
     respeitaEntradas: true,
+    embutido: true,
   };
 
   const a = pontoDaLigacao(pPlan, origem, famTuboId);

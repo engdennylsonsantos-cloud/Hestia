@@ -1,4 +1,4 @@
-import { avaliarDerivacao, avaliarEncontro, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
@@ -41,6 +41,8 @@ export interface EntradaRota {
   luvaEmLinha: boolean;
   /** Ficha C8a: o trecho sai e chega de frente para a direção das entradas de caixa e dispositivo (Eletroduto). */
   respeitaEntradas: boolean;
+  /** Ficha fix-embutido: entre pontos da mesma parede, correr embutido dentro da espessura (padrão do Eletroduto). */
+  embutido?: boolean;
 }
 
 /** Cadeia de pontos e o DN de cada trecho (`dns.length === pts.length - 1`). */
@@ -356,6 +358,20 @@ export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avi
     return conferirCadeia(e, { pts, dns: pts.slice(1).map(() => e.dn) }, avisos, true);
   }
   if ((a.derivacao || b.derivacao) && e.regras) return verificarComDerivacao(e, a, b, avisos);
+  // Eletroduto entre dois pontos da MESMA parede: tenta primeiro a rota embutida dentro da espessura, sem arranque fixo para
+  // fora da face (ficha fix-embutido). Se ela não couber nas peças do tipo, segue pelo plano de sempre.
+  if (e.respeitaEntradas && e.embutido !== false && e.ctx.pontas.inicio.dominio === 'eletroduto' && e.declividade === 0 && e.modo !== 'diagonal') {
+    const embutido = planejarCaminhoEmbutido(e.projeto, e.levelId, a, b);
+    if (embutido && embutido.pontos.length >= 2) {
+      const pts: PontoTubo[] = embutido.pontos.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null }));
+      const avisosEmbutido: string[] = [];
+      const v = conferirCadeia(e, { pts, dns: pts.slice(1).map(() => e.dn) }, avisosEmbutido, false);
+      if (!v.bloqueio) {
+        avisos.push(...avisosEmbutido);
+        return v;
+      }
+    }
+  }
   const plano = planoSemDerivacao(e, a, b, avisos);
   if (plano.bloqueio !== null) return { bloqueio: { motivo: plano.bloqueio, sugestao: sugestaoDeBloqueio(e.regras, 'angulo', a, b, undefined, () => true), naFala: false }, pts: [], cadeia: [] };
   const pts: PontoTubo[] = [a, ...plano.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b];

@@ -32,7 +32,7 @@ export const FAMILIA_TUBO_BIBLIOTECA = 'fam_tubo_esgoto';
 export const opcoesTubo: OpcoesTraco = { dn: 50, z: 0, declividade: 0, modoCota: 'subir_primeiro' };
 
 /** Ajustes do traçado (o painel edita): `familiaId` só vale para ferramentas com família própria (Eletroduto). */
-export interface OpcoesTraco { dn: number; z: number; declividade: number; modoCota: ModoCota; familiaId?: string; /** Ficha M30: vale a declividade padrão do tipo (notas de projeto) no lugar de `declividade`. O painel liga; digitar um valor desliga. */ usarDeclividadePadrao?: boolean }
+export interface OpcoesTraco { dn: number; z: number; declividade: number; modoCota: ModoCota; familiaId?: string; /** Ficha M30: vale a declividade padrão do tipo (notas de projeto) no lugar de `declividade`. O painel liga; digitar um valor desliga. */ usarDeclividadePadrao?: boolean; /** Eletroduto (ficha fix-embutido): partindo de um ponto na parede, seguir embutido dentro da espessura. Padrão ligado no Eletroduto. */ embutido?: boolean }
 
 /**
  * O que muda de uma ferramenta de traçado para outra (ficha C3): Tubo e Eletroduto usam o MESMO motor (`TuboTool`). `luvaEmLinha`:
@@ -329,7 +329,7 @@ export class TuboTool extends ToolBase {
 
   /** Entrada da conferência (ficha F5, `tuboRota.ts`): o que a ferramenta sabe agora, sem gravar nada. */
   private entrada(ctx: ContextoTraco): EntradaRota {
-    return { projeto: this.env.project(), ctx, regras: regrasDoDominio(ctx, this.env.project(), this.opc.dn), levelId: this.env.levelId(), dn: this.opc.dn, modo: this.opc.modoCota, declividade: this.declividade(ctx), luvaEmLinha: this.cfg.luvaEmLinha, respeitaEntradas: this.cfg.respeitaEntradas === true };
+    return { projeto: this.env.project(), ctx, regras: regrasDoDominio(ctx, this.env.project(), this.opc.dn), levelId: this.env.levelId(), dn: this.opc.dn, modo: this.opc.modoCota, declividade: this.declividade(ctx), luvaEmLinha: this.cfg.luvaEmLinha, respeitaEntradas: this.cfg.respeitaEntradas === true, embutido: this.opc.embutido !== false };
   }
 
   /**

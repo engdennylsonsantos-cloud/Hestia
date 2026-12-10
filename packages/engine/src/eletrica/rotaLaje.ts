@@ -1,5 +1,8 @@
 import { isOpening, isWall, levelElevation, wallThicknessOf, wallType, type Id, type Project } from '@hestia/model';
+import { planejarCaminhoEmbutido } from './eletrodutoEmbutido.ts';
 import type { PortaDeEletroduto } from './ligarCircuitoAoQuadro.ts';
+
+export type { PortaDeEletroduto } from './ligarCircuitoAoQuadro.ts';
 
 /*
  * Rota pela laje (M54): sai da porta do ponto/caixa, sobe até `cotaM` (topo da laje menos desconto),
@@ -203,6 +206,9 @@ export function calcularCaminhoPelaLaje(
   para: PortaDeEletroduto,
   cotaM: number,
 ): V3[] {
+  // Mesma parede: o eletroduto corre embutido dentro da espessura e não sobe até a laje (ficha fix-embutido).
+  const embutido = planejarCaminhoEmbutido(p, levelId, de, para);
+  if (embutido) return embutido.pontos;
   const entDe = alinharPontoComEntrada(de, para.xyz[0], para.xyz[1], true);
   const entPara = alinharPontoComEntrada(para, de.xyz[0], de.xyz[1], false);
   const mesmoXy = Math.hypot(entPara.plano[0] - entDe.plano[0], entPara.plano[1] - entDe.plano[1]) < EPS;

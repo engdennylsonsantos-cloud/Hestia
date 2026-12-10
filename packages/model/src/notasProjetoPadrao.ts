@@ -85,6 +85,7 @@ export const NOTAS_PADRAO: readonly NotaPadrao[] = [
   { chave: 'barra.comprimentoTubo', rotulo: 'Comprimento de barra de tubo', valor: 6000, unidade: 'mm', grupo: BARRAS, conferir: true },
   { chave: 'conexao.trechoMinimo', rotulo: 'Tubo mínimo entre conexões vizinhas', valor: 10, unidade: 'mm', grupo: BARRAS, conferir: true },
   { chave: 'eletroduto.descontoLaje', rotulo: 'Distância do eixo do eletroduto horizontal abaixo do topo da laje do pavimento (mm)', valor: 100, unidade: 'mm', grupo: BARRAS, conferir: true },
+  { chave: 'eletroduto.recobrimentoParede', rotulo: 'Recobrimento do eletroduto embutido na parede (eixo até a face acabada, mm)', valor: 20, unidade: 'mm', grupo: BARRAS, conferir: true },
   { chave: 'eletroduto.maxCurvasEntreCaixas', rotulo: 'Curvas entre caixas de passagem', valor: 3, unidade: 'un', grupo: BARRAS, conferir: true },
   { chave: 'eletroduto.maxTrechoSemCaixa', rotulo: 'Trecho reto máximo sem caixa (mm)', valor: 15000, unidade: 'mm', grupo: BARRAS, conferir: true },
   { chave: 'eletrica.maxCircuitosPorEletroduto', rotulo: 'Circuitos diferentes por eletroduto (verificação, não bloqueia o traçado)', valor: 3, unidade: 'un', grupo: BARRAS, conferir: true },

@@ -132,6 +132,7 @@ export function planejarLigacaoPorCaminho(
     declividade: opts.declividade ?? 0,
     luvaEmLinha,
     respeitaEntradas: true,
+    embutido: true,
   };
   const dns = pts.slice(1).map(() => dn);
   const v = conferirCadeia(entrada, { pts, dns }, [], Boolean(regras && temConexoes(pPlan, regras)));

@@ -19,7 +19,7 @@ import type { ToolEnv } from './types.ts';
 export const FAMILIA_ELETRODUTO = 'fam_krona_eletrica_tubo_corte';
 
 /** Ajustes que o painel `EletrodutoProperties` edita: DN em mm (20, 25 ou 32 do catálogo), altura (z) em m, declividade em % e modo de cota. */
-export const opcoesEletroduto: OpcoesTraco = { dn: 20, z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_ELETRODUTO };
+export const opcoesEletroduto: OpcoesTraco = { dn: 20, z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_ELETRODUTO, embutido: true };
 
 /** Distância (m) até a qual uma ponta aberta de eletroduto perto de uma entrada aberta de caixa é apontada como "quase ligada". */
 const PERTO_DA_CAIXA = 0.02;

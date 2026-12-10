@@ -10,6 +10,7 @@ export * from './pontoNaParede.ts';
 export * from './comandos.ts';
 export * from './limitesCircuito.ts';
 export * from './eletrodutoFacil.ts';
+export * from './eletrodutoEmbutido.ts';
 export * from './ligarCircuitoAoQuadro.ts';
 export * from './rotaLaje.ts';
 export * from './quadroEletrico.ts';

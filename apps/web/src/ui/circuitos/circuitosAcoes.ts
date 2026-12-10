@@ -88,13 +88,15 @@ export function tentarAcao(fn: () => void): string | null {
 /** Mensagem do painel depois de atribuir: quantos entraram e, se houve, 'N itens ignorados' (peças que não são ponto elétrico). */
 export function mensagemDeAtribuicao(r: ResultadoAtribuicao, lang: Lang = 'pt'): string {
   if (r.atribuidos === 0) {
-    return r.ignorados > 0
-      ? textoDe('m52_atribuicao_nenhum_detalhe', lang, { n: r.ignorados })
-      : textoDe('m52_atribuicao_nenhum', lang);
+    if (r.ignorados === 0) return textoDe('m52_atribuicao_nenhum', lang);
+    return r.ignorados === 1
+      ? textoDe('m52_atribuicao_nenhum_detalhe_um', lang, { n: r.ignorados })
+      : textoDe('m52_atribuicao_nenhum_detalhe', lang, { n: r.ignorados });
   }
-  return r.ignorados > 0
-    ? textoDe('m52_atribuicao_feita_ignorados', lang, { n: r.atribuidos, ignorados: r.ignorados })
-    : textoDe('m52_atribuicao_feita', lang, { n: r.atribuidos });
+  if (r.ignorados === 0) return textoDe('m52_atribuicao_feita', lang, { n: r.atribuidos });
+  return r.ignorados === 1
+    ? textoDe('m52_atribuicao_feita_ignorados_um', lang, { n: r.atribuidos })
+    : textoDe('m52_atribuicao_feita_ignorados', lang, { n: r.atribuidos, ignorados: r.ignorados });
 }
 
 /** Formata VA: inteiro sem casas, senão uma casa (vírgula decimal do português). */

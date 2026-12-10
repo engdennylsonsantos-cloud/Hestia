@@ -21,6 +21,7 @@ import {
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
+import { registrarComandoRepetivel } from '../../editor/recentCommands.ts';
 import { useUi } from '../../editor/state.ts';
 import { opcoesDeEncaixeAtuais } from '../../editor/encaixeComponente.ts';
 import { faltantes } from '../familia/carregarNoProjeto.ts';
@@ -170,6 +171,17 @@ export function iniciarInsercaoBloco(
   if (store === editor.store && editor.activeTool.id !== 'select') {
     editor.setTool('select');
   }
+  // "Repetir último comando" (Espaço/menu): a colocação da biblioteca não tem ToolId, então guarda o que reabrir.
+  // O arrasto da paleta repete como clique (o arrasto é só o gesto de pegar o cartão).
+  if (store === editor.store) {
+    const origemRepetida: OrigemInsercaoBloco = origem === 'arrasto' ? 'clique' : origem;
+    registrarComandoRepetivel({
+      label: familia.nome,
+      // Durante a colocação o Espaço gira a peça (ViewportCanvas); repetir só depois do Esc.
+      podeRepetir: () => useInsercaoBloco.getState().ativo === null,
+      run: () => { iniciarInsercaoBloco(familiaId, origemRepetida, store, opcoes); },
+    });
+  }
 
   useInsercaoBloco.setState({
     ativo: {
@@ -272,8 +284,11 @@ export function girarInsercaoBloco(delta: number): void {
   }
 }
 
-/** Confirma a inserção do bloco na pose atual da prévia; com `manterAtivo`, prepara a próxima cópia. */
-export function confirmarInsercaoBloco(manterAtivo = false, store: ProjectStore = editor.store): Id | null {
+/**
+ * Confirma a inserção do bloco na pose atual da prévia. Por padrão a ferramenta CONTINUA ativa para a próxima peça
+ * (como Parede e Porta); só sai com Esc ou com `manterAtivo = false` (o gesto de arrastar o cartão da paleta).
+ */
+export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore = editor.store): Id | null {
   const cur = useInsercaoBloco.getState().ativo;
   if (!cur || !cur.ultimoPonto) {
     cancelarInsercaoBloco();
@@ -296,7 +311,8 @@ export function confirmarInsercaoBloco(manterAtivo = false, store: ProjectStore 
     }
     const projetoNovo = store.project;
     const novoId = newId('cm');
-    const rascunhoNovo = { ...criarRascunho(novoId, cur.familia.id, cur.levelId), typeId: cur.rascunho.typeId, rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+    // Tipo e valores escolhidos (altura do extintor, tipo do ponto…) valem para as próximas peças também.
+    const rascunhoNovo = { ...criarRascunho(novoId, cur.familia.id, cur.levelId, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
     useInsercaoBloco.setState({
       ativo: {
         ...cur,

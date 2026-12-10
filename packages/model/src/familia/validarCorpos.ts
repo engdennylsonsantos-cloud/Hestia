@@ -15,7 +15,7 @@ import type { Problema } from './validar.ts';
  * estouro de triângulos. Nunca lança.
  */
 
-const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'transicao']);
+const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao']);
 
 /** Todos os campos de fórmula de um corpo, com o `onde` de cada um (inclui o perfil e o caminho). */
 export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
@@ -53,6 +53,17 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
       break;
     case 'varredura': {
       out.push(...perfil('perfil'));
+      const caminho = ehObjeto(forma.caminho) ? forma.caminho : undefined;
+      comoArray<unknown>(caminho?.pontos).forEach((ponto, k) => {
+        const par = comoArray<unknown>(ponto);
+        for (let j = 0; j < 3; j++) add(`forma.caminho.pontos[${k}][${j}]`, par[j], true, permiteIN);
+      });
+      comoArray<unknown>(caminho?.raios).forEach((raio, k) => add(`forma.caminho.raios[${k}]`, raio, false, permiteIN));
+      add('forma.caminho.segmentosPorCurva', caminho?.segmentosPorCurva, false, permiteIN);
+      break;
+    }
+    case 'varreduraMesclada': {
+      out.push(...perfil('perfilA'), ...perfil('perfilB'));
       const caminho = ehObjeto(forma.caminho) ? forma.caminho : undefined;
       comoArray<unknown>(caminho?.pontos).forEach((ponto, k) => {
         const par = comoArray<unknown>(ponto);
@@ -143,6 +154,13 @@ function validarForma(forma: Record<string, unknown>, onde: string, out: Problem
       break;
     case 'varredura':
       validarPerfil(forma.perfil, `${base}.perfil`, out);
+      validarCaminho(forma.caminho, `${base}.caminho`, out);
+      break;
+    case 'varreduraMesclada':
+      validarPerfil(forma.perfilA, `${base}.perfilA`, out);
+      validarPerfil(forma.perfilB, `${base}.perfilB`, out);
+      if (temFuros(forma.perfilA)) out.push(criarProblema('tipo', 'a varredura mesclada não aceita furos (perfil oco)', `${base}.perfilA`));
+      if (temFuros(forma.perfilB)) out.push(criarProblema('tipo', 'a varredura mesclada não aceita furos (perfil oco)', `${base}.perfilB`));
       validarCaminho(forma.caminho, `${base}.caminho`, out);
       break;
     case 'transicao':

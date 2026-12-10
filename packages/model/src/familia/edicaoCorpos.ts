@@ -150,14 +150,27 @@ export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string): Corpo {
           caminho: { pontos: [origemZero(), ['500', '0', '0'], ['500', '500', '0']], raios: ['100'] },
         },
       };
+    case 'varreduraMesclada':
+      return {
+        id,
+        nome: 'Varredura mesclada',
+        papel: 'conexao',
+        quadro,
+        forma: {
+          tipo,
+          perfilA: circulo('100'),
+          perfilB: circulo('50'),
+          caminho: { pontos: [origemZero(), ['300', '0', '0'], ['300', '300', '0']], raios: ['100'] },
+        },
+      };
     case 'transicao':
       return { id, nome: 'Transição', papel: 'generico', quadro, forma: { tipo, perfilA: circulo('100'), perfilB: circulo('50'), comprimento: '200' } };
   }
 }
 
 /**
- * Troca o perfil do corpo. Extrusão, revolução e varredura têm um perfil; a transição tem dois e exige `lado` ('A' ou 'B').
- * Erros: corpo inexistente, sem forma, sem perfil, transição sem lado, perfil inválido (pela validação de A2).
+ * Troca o perfil do corpo. Extrusão, revolução e varredura têm um perfil; transição e varredura mesclada têm dois e exigem `lado` ('A' ou 'B').
+ * Erros: corpo inexistente, sem forma, sem perfil, sem lado, perfil inválido (pela validação de A2).
  */
 export function definirPerfil(f: Familia, corpoId: string, perfil: Perfil, lado?: 'A' | 'B'): string | null {
   if (!perfil || typeof perfil !== 'object') return 'perfil inválido';
@@ -167,8 +180,8 @@ export function definirPerfil(f: Familia, corpoId: string, perfil: Perfil, lado?
   if (!forma || typeof forma !== 'object') return `o corpo “${corpoId}” não tem forma`;
 
   let novaForma: FormaCorpo;
-  if (forma.tipo === 'transicao') {
-    if (lado !== 'A' && lado !== 'B') return 'a transição tem dois perfis: informe o lado A ou B';
+  if (forma.tipo === 'transicao' || forma.tipo === 'varreduraMesclada') {
+    if (lado !== 'A' && lado !== 'B') return 'esta forma tem dois perfis: informe o lado A ou B';
     novaForma = lado === 'A' ? { ...forma, perfilA: perfil } : { ...forma, perfilB: perfil };
   } else if (forma.tipo === 'extrusao' || forma.tipo === 'revolucao' || forma.tipo === 'varredura') {
     novaForma = { ...forma, perfil };
@@ -205,12 +218,14 @@ function raiosApos(antigos: Expr[] | undefined, n: number, mapa: readonly number
   return novos;
 }
 
-/** Aplica a mudança ao caminho de uma varredura. Erros: corpo inexistente, não é varredura, caminho sem pontos, recusa da mudança. */
+/** Aplica a mudança ao caminho de uma varredura (simples ou mesclada). Erros: corpo inexistente, forma sem caminho, caminho sem pontos, recusa da mudança. */
 function editarCaminho(f: Familia, corpoId: string, mudar: MudancaCaminho): string | null {
   const achado = localizar(f, corpoId);
   if (typeof achado === 'string') return achado;
   const forma = achado.corpo.forma;
-  if (!forma || typeof forma !== 'object' || forma.tipo !== 'varredura') return `o corpo “${corpoId}” não é uma varredura`;
+  if (!forma || typeof forma !== 'object' || (forma.tipo !== 'varredura' && forma.tipo !== 'varreduraMesclada')) {
+    return `o corpo “${corpoId}” não é uma varredura`;
+  }
   const caminho = forma.caminho;
   if (!caminho || typeof caminho !== 'object' || !Array.isArray(caminho.pontos)) return 'o caminho não tem pontos';
 

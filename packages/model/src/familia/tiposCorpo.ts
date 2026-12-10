@@ -57,6 +57,8 @@ export type FormaCorpo =
    */
   | { tipo: 'revolucao'; perfil: Perfil; angulo: Expr; segmentos?: Expr; afastamento?: Expr }
   | { tipo: 'varredura'; perfil: Perfil; caminho: Caminho }
+  /** Mesclagem entre dois perfis ao longo de um caminho com curvas (redução curva, joelho com redução, pescoço cônico curvo). */
+  | { tipo: 'varreduraMesclada'; perfilA: Perfil; perfilB: Perfil; caminho: Caminho }
   /** Mesclagem entre dois perfis ao longo de +Z (redução, cone, transição redondo → retangular). */
   | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 };
 

@@ -70,24 +70,44 @@ export function FamiliaCorpoForma({ corpo }: Props): ReactElement {
       return (
         <>
           <PerfilEditor corpoId={id} titulo={t('fam_corpo_perfil')} perfil={forma.perfil} />
-          <div className="fam-grp">
-            <FamiliaCorpoCaminho corpoId={id} caminho={forma.caminho} />
-            <CampoCorpo
-              key={`segmentosPorCurva:${forma.caminho.segmentosPorCurva ?? ''}`}
-              id={`fcf-${id}-segmentosPorCurva`}
-              rotulo="segmentosPorCurva"
-              valor={forma.caminho.segmentosPorCurva ?? ''}
-              opcional
-              gravar={(texto) => executarCorpo('Editar segmentos da curva', (f) => editarCorpo(f, id, {
-                forma: { ...forma, caminho: comCampo(forma.caminho, 'segmentosPorCurva', texto) },
-              }))}
-            />
-          </div>
+          <CaminhoEditor corpoId={id} forma={forma} />
+        </>
+      );
+    case 'varreduraMesclada':
+      return (
+        <>
+          <PerfilEditor corpoId={id} lado="A" titulo={t('fam_corpo_perfil_a')} perfil={forma.perfilA} />
+          <PerfilEditor corpoId={id} lado="B" titulo={t('fam_corpo_perfil_b')} perfil={forma.perfilB} />
+          <CaminhoEditor corpoId={id} forma={forma} />
         </>
       );
     case 'transicao':
       return <TransicaoEditor corpoId={id} forma={forma} />;
   }
+}
+
+function CaminhoEditor({
+  corpoId,
+  forma,
+}: {
+  corpoId: string;
+  forma: Extract<FormaCorpo, { tipo: 'varredura' | 'varreduraMesclada' }>;
+}): ReactElement {
+  return (
+    <div className="fam-grp">
+      <FamiliaCorpoCaminho corpoId={corpoId} caminho={forma.caminho} />
+      <CampoCorpo
+        key={`segmentosPorCurva:${forma.caminho.segmentosPorCurva ?? ''}`}
+        id={`fcf-${corpoId}-segmentosPorCurva`}
+        rotulo="segmentosPorCurva"
+        valor={forma.caminho.segmentosPorCurva ?? ''}
+        opcional
+        gravar={(texto) => executarCorpo('Editar segmentos da curva', (f) => editarCorpo(f, corpoId, {
+          forma: { ...forma, caminho: comCampo(forma.caminho, 'segmentosPorCurva', texto) },
+        }))}
+      />
+    </div>
+  );
 }
 
 function TransicaoEditor({ corpoId, forma }: { corpoId: string; forma: Extract<FormaCorpo, { tipo: 'transicao' }> }): ReactElement {

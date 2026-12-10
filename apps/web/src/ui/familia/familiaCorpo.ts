@@ -27,12 +27,13 @@ export type ChaveI18n = Parameters<ReturnType<typeof useT>['t']>[0];
 export type Receita = (rascunho: Familia) => string | null;
 type Registro = Record<string, unknown>;
 
-export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'transicao'];
+export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao'];
 
 export const ICONE_FORMA: Readonly<Record<TipoForma, string>> = {
   extrusao: 'cube',
   revolucao: 'roof',
   varredura: 'rebar',
+  varreduraMesclada: 'rebar',
   transicao: 'ramp',
 };
 
@@ -40,6 +41,7 @@ export const ROTULO_FORMA: Readonly<Record<TipoForma, ChaveI18n>> = {
   extrusao: 'fam_corpo_extrusao',
   revolucao: 'fam_corpo_revolucao',
   varredura: 'fam_corpo_varredura',
+  varreduraMesclada: 'fam_corpo_varredura_mesclada',
   transicao: 'fam_corpo_transicao',
 };
 

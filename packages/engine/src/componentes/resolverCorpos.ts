@@ -132,6 +132,19 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       const caminho: CaminhoResolvido = r.caminho;
       return { tipo: 'varredura', perfil, caminho };
     }
+    case 'varreduraMesclada': {
+      const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros);
+      const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros);
+      if (perfilA === null || perfilB === null) return null;
+      const antes = erros.length;
+      const r = resolverCaminho(forma.caminho, (e) => numero(e, env, onde('caminho'), erros));
+      if (!r.ok) {
+        if (erros.length === antes) erros.push({ onde: onde('caminho'), mensagem: r.erro });
+        return null;
+      }
+      const caminho: CaminhoResolvido = r.caminho;
+      return { tipo: 'varreduraMesclada', perfilA, perfilB, caminho };
+    }
     case 'transicao': {
       const perfilA = perfilDoCorpo(forma.perfilA, env, onde('perfilA'), erros);
       const perfilB = perfilDoCorpo(forma.perfilB, env, onde('perfilB'), erros);

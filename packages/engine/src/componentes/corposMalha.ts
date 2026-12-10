@@ -6,6 +6,7 @@ import { malhaExtrusao } from './corposMalhaExtrusao.ts';
 import { malhaRevolucao, posicionarPerfilRevolucao } from './corposMalhaRevolucao.ts';
 import { malhaTransicao } from './corposMalhaTransicao.ts';
 import { malhaVarredura } from './corposMalhaVarredura.ts';
+import { malhaVarreduraMesclada } from './corposMalhaVarreduraMesclada.ts';
 import { subtrairMalha } from './corposCsg.ts';
 
 /*
@@ -42,6 +43,9 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
     }
     case 'varredura':
       return { ok: true, malha: malhaVarredura(f.perfil, f.caminho) };
+    case 'varreduraMesclada':
+      if (f.perfilA.furos.length > 0 || f.perfilB.furos.length > 0) return { ok: false, erro: 'varredura mesclada não aceita perfil com furos' };
+      return { ok: true, malha: malhaVarreduraMesclada(f.perfilA, f.perfilB, f.caminho) };
     case 'transicao':
       if (f.perfilA.furos.length > 0 || f.perfilB.furos.length > 0) return { ok: false, erro: 'transição não aceita perfil com furos' };
       return { ok: true, malha: malhaTransicao(f.perfilA, f.perfilB, f.comprimento, f.desvio) };

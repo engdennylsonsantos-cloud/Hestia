@@ -31,6 +31,7 @@ export type FormaCorpoResolvida =
       centradoNoEixo: boolean;
     }
   | { tipo: 'varredura'; perfil: PerfilResolvido; caminho: CaminhoResolvido }
+  | { tipo: 'varreduraMesclada'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; caminho: CaminhoResolvido }
   | { tipo: 'transicao'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; comprimento: number; desvio: [number, number] };
 
 export interface CorpoResolvido {

@@ -59,10 +59,14 @@ export const ultimoAparelho = (): string | null => ultimo;
 /** Só para teste: esquece o último aparelho. */
 export const esquecerUltimoAparelho = (): void => { ultimo = null; };
 
-/** A disciplina de trabalho atual deixa colocar aparelho hidráulico? (sem disciplina pessoal nem da vista, qualquer uma). */
+/**
+ * A disciplina da vista deixa colocar aparelho hidráulico? (sem disciplina, qualquer uma). O primeiro parâmetro fica só para chamadores
+ * antigos: a disciplina pessoal de sessão foi revogada (decisão 0063) e é ignorada.
+ */
 export const DISCIPLINA_HIDRAULICA = 'hidrossanitario';
 export function aparelhoLiberadoNaDisciplina(minhaDisciplina: string | null, disciplinaDaVista: string | null | undefined): boolean {
-  const atual = minhaDisciplina ?? disciplinaDaVista ?? null;
+  void minhaDisciplina;
+  const atual = disciplinaDaVista ?? null;
   return atual === null || atual === DISCIPLINA_HIDRAULICA;
 }
 

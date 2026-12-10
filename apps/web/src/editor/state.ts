@@ -70,8 +70,8 @@ export interface UiState {
   planViewId: Id | null;
   /** Vista 3D salva ativa (`Project.view3dViews`); null = 3D padrão. Só vale com `view` '3d'. */
   view3dViewId: Id | null;
-  /** Disciplina de trabalho pessoal (sessão, decidida no adendo 3 da 0060): null = usa a disciplina da vista. Nunca vai para o projeto. */
-  minhaDisciplina: Discipline | null;
+  /** @deprecated Decisão 0063: a disciplina é a da vista. Valor de sessão antigo é ignorado e não é mais inicializado. */
+  minhaDisciplina?: Discipline | null;
   /**
    * “Editar outras disciplinas” (sessão, plano de UX de 2026-11-23): libera selecionar e editar elementos de outras
    * disciplinas na vista ativa. Padrão falso; nunca vai para o projeto.
@@ -420,7 +420,6 @@ export const useUi = create<UiState>(() => ({
   areaPlanId: null,
   planViewId: null,
   view3dViewId: null,
-  minhaDisciplina: null,
   liberarEdicao: false,
   tagDrag: null,
   sheetAlign: false,

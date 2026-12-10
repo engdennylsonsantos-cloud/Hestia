@@ -188,7 +188,9 @@ describe('tom por categoria no corte/elevação (decisão 0060, adendo 3, decis�
 
   it('na vista de corte, a parede fica em meio-tom (não oculta) e o componente hidráulico oculto', () => {
     comHidraulico();
-    useUi.setState({ view: 'section', sectionId: 'sec1', minhaDisciplina: 'estrutura' });
+    // Decisão 0063: a disciplina é da própria vista de corte (não mais da sessão).
+    editor.project.views.push({ id: 'sec1', discipline: 'estrutura' } as unknown as (typeof editor.project.views)[number]);
+    useUi.setState({ view: 'section', sectionId: 'sec1' });
     const vis = visibilityOf(editor.project, useUi.getState());
     expect(vis.toneCategories.wall).toBe('halftone');
     expect(vis.toneCategories.plumbingFixture).toBe('hidden');
@@ -232,19 +234,22 @@ describe('planta de disciplina na vista ativa (decisão 0060 §4 e §5)', () => 
     expect(editor.project.planViews).toBeUndefined();
   });
 
-  it('na vista 3D, o tom por categoria segue a minha disciplina (parede meio-tom, instalação oculta, pilar normal)', () => {
+  it('na vista 3D, o tom por categoria segue a disciplina do 3D (parede meio-tom, instalação oculta, pilar normal)', () => {
     editor.newProject('house2');
-    const p = editor.project;
-    useUi.setState({ view: '3d', minhaDisciplina: 'estrutura' });
-    const vis = visibilityOf(p, useUi.getState());
+    // Decisão 0063: a disciplina é a do próprio 3D (View3DSettings.discipline).
+    editor.store.exec({ type: 'setView3dDiscipline', discipline: 'estrutura' });
+    useUi.setState({ view: '3d' });
+    const vis = visibilityOf(editor.project, useUi.getState());
     expect(vis.toneCategories.wall).toBe('halftone');
     expect(vis.toneCategories.plumbingFixture).toBe('hidden');
     expect(vis.toneCategories.column).toBe('normal');
   });
 
-  it('na vista de corte, o tom por categoria segue a minha disciplina: parede em meio-tom fica visível e instalação oculta some', () => {
-    const p = buildTemplate('casa-disciplinas');
-    useUi.setState({ view: 'section', sectionId: 'sec1', minhaDisciplina: 'estrutura' });
+  it('na vista de corte, o tom por categoria segue a disciplina do corte: parede em meio-tom fica visível e instalação oculta some', () => {
+    const p = structuredClone(buildTemplate('casa-disciplinas'));
+    // Decisão 0063: a disciplina é da própria vista de corte (não mais da sessão).
+    p.views.push({ id: 'sec1', discipline: 'estrutura' } as unknown as (typeof p.views)[number]);
+    useUi.setState({ view: 'section', sectionId: 'sec1' });
     const vis = visibilityOf(p, useUi.getState());
     expect(vis.toneCategories.wall).toBe('halftone');
     expect(vis.hidden.has('cd_w_s')).toBe(false);

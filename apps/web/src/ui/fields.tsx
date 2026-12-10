@@ -174,7 +174,7 @@ export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, 
   );
 }
 
-export function TextField({ id, value, onCommit, placeholder, mixed, disabled, invalid, describedBy, dataAutofocus }: { id?: string; value: string; onCommit: (v: string) => void; placeholder?: string; mixed?: boolean; disabled?: boolean; invalid?: boolean; describedBy?: string; dataAutofocus?: boolean }): ReactElement {
+export function TextField({ id, value, onCommit, onChange, placeholder, mixed, disabled, invalid, describedBy, ariaLabel, dataAutofocus }: { id?: string; value: string; onCommit: (v: string) => void; /** Aviso a cada tecla (busca ao vivo); `onCommit` continua no Enter/saída. */ onChange?: (v: string) => void; placeholder?: string; mixed?: boolean; disabled?: boolean; invalid?: boolean; describedBy?: string; ariaLabel?: string; dataAutofocus?: boolean }): ReactElement {
   const { t } = useT();
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
@@ -187,8 +187,9 @@ export function TextField({ id, value, onCommit, placeholder, mixed, disabled, i
       disabled={disabled}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
+      aria-label={ariaLabel}
       data-autofocus={dataAutofocus ? '' : undefined}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => { setText(e.target.value); onChange?.(e.target.value); }}
       onBlur={() => text !== value && onCommit(text)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();

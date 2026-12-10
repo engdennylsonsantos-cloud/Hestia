@@ -11,6 +11,7 @@ import type { OpenView } from '../../editor/openViews.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 import { planKey, viewKey } from '../../editor/viewIdentity.ts';
 import { useUnits } from '../useUnits.ts';
+import { disciplinaDoNivel, marcaDaDisciplina } from './navModos.ts';
 import { Node, type DragData, type MenuItem } from './Tree.tsx';
 
 /**
@@ -99,7 +100,7 @@ export function finalizarRenomeDaPlanta(planId: Id, name: string): string | null
 }
 
 /** Nó de uma planta de disciplina: ativa no duplo clique, renomeia no lugar (como cortes e pontos 3D). */
-function PlantaDeDisciplinaNode({ plan }: { plan: PlanView }): ReactElement {
+export function PlantaDeDisciplinaNode({ plan }: { plan: PlanView }): ReactElement {
   const { t, lang } = useT();
   const view = useUi((s) => s.view);
   const planKind = useUi((s) => s.planKind);
@@ -144,6 +145,7 @@ function PlantaDeDisciplinaNode({ plan }: { plan: PlanView }): ReactElement {
       label={label}
       icon={iconeDaDisciplina(plan.discipline)}
       bold={active}
+      mark={marcaDaDisciplina(editor.project, plan.discipline)}
       title={t('cvn_br_discipline_plan_title', { discipline: rotuloDaDisciplina(editor.project, lang, plan.discipline) })}
       onOpen={open}
       drag={arrastarVista({ kind: 'plan', levelId: plan.levelId, planId: plan.id }, t('cvn_br_drag_discipline_plan', { name: plan.name }))}
@@ -163,12 +165,39 @@ function agruparPorDisciplina(plans: readonly PlanView[]): Array<[Discipline, Pl
   return [...grupos.entries()];
 }
 
+/** Planta padrão de um nível (o nó de sempre, usado sozinho ou dentro do grupo do nível). */
+export function PlantaPadraoNode({ level, plans, title: titleOverride }: { level: Level; plans: readonly PlanView[]; title?: string }): ReactElement {
+  const { t, lang } = useT();
+  const units = useUnits();
+  const view = useUi((s) => s.view);
+  const planKind = useUi((s) => s.planKind);
+  const levelId = useUi((s) => s.levelId);
+  const planViewId = useUi((s) => s.planViewId);
+  const activeDefault = plantaPadraoAtiva({ view, planKind, levelId, planViewId }, level.id);
+  const title = titleOverride ?? t('cvn_br_plan_level_title', { value: formatQuantity(units, 'length', level.elevation) });
+  const openDefault = (): void => activateView({ kind: 'plan', levelId: level.id });
+  return (
+    <Node
+      id={planKey(level.id)}
+      label={plans.length ? t('cvn_br_default_plan') : level.name}
+      icon="plan"
+      bold={activeDefault}
+      mark={marcaDaDisciplina(editor.project, disciplinaDoNivel(level))}
+      title={title}
+      onOpen={openDefault}
+      drag={arrastarVista({ kind: 'plan', levelId: level.id }, t('cvn_br_drag_plan', { name: level.name }))}
+      menu={menuDoNivel(level.id, lang)}
+    />
+  );
+}
+
 /**
  * Nível na árvore de plantas de piso. Sem plantas de disciplina, é exatamente o nó de sempre (a planta padrão). Com
  * elas, o nível vira um grupo: a planta padrão e as adicionais; havendo mais de uma adicional, elas ficam agrupadas
- * pela disciplina (ícone e rótulo traduzido).
+ * pela disciplina (ícone e rótulo traduzido). `incluirPadrao` falso serve ao modo "Por disciplina", que mostra só as
+ * plantas daquela disciplina; `idSufixo` evita repetir a chave do grupo quando o nível aparece em mais de um ramo.
  */
-export function NivelDePlantas({ level, plans }: { level: Level; plans: readonly PlanView[] }): ReactElement {
+export function NivelDePlantas({ level, plans, incluirPadrao = true, idSufixo = '', abrir, contagem }: { level: Level; plans: readonly PlanView[]; incluirPadrao?: boolean; idSufixo?: string; abrir?: boolean; contagem?: number }): ReactElement | null {
   const { t, lang } = useT();
   const p = editor.project;
   const units = useUnits();
@@ -179,37 +208,27 @@ export function NivelDePlantas({ level, plans }: { level: Level; plans: readonly
   const activeDefault = plantaPadraoAtiva({ view, planKind, levelId, planViewId }, level.id);
   const title = t('cvn_br_plan_level_title', { value: formatQuantity(units, 'length', level.elevation) });
   const openDefault = (): void => activateView({ kind: 'plan', levelId: level.id });
-  const padrao = (
-    <Node
-      id={planKey(level.id)}
-      label={plans.length ? t('cvn_br_default_plan') : level.name}
-      icon="plan"
-      bold={activeDefault}
-      title={title}
-      onOpen={openDefault}
-      drag={arrastarVista({ kind: 'plan', levelId: level.id }, t('cvn_br_drag_plan', { name: level.name }))}
-      menu={menuDoNivel(level.id, lang)}
-    />
-  );
-  if (plans.length === 0) return padrao;
+  const padrao = <PlantaPadraoNode level={level} plans={plans} title={title} />;
+  if (plans.length === 0) return incluirPadrao ? padrao : null;
+  const ativa = (incluirPadrao && activeDefault) || plans.some((plan) => plantaDeDisciplinaAtiva({ view, planKind, levelId, planViewId }, plan));
   return (
     <Node
-      id={`g:nivel:${level.id}`}
-      label={level.name}
+      id={`g:nivel:${level.id}${idSufixo}`}
+      label={contagem === undefined ? level.name : `${level.name} (${contagem})`}
       icon="plan"
       group
-      open
-      bold={activeDefault}
+      open={abrir ?? ativa}
+      bold={incluirPadrao && activeDefault}
       title={title}
       onOpen={openDefault}
       menu={menuDoNivel(level.id, lang)}
     >
-      {padrao}
+      {incluirPadrao ? padrao : null}
       {plans.length === 1 ? (
         <PlantaDeDisciplinaNode plan={plans[0]!} />
       ) : (
         agruparPorDisciplina(plans).map(([discipline, lista]) => (
-          <Node key={discipline} id={`g:disc:${level.id}:${discipline}`} label={rotuloDaDisciplina(p, lang, discipline) || `Disciplina ${discipline}`} icon={iconeDaDisciplina(discipline)} group open>
+          <Node key={discipline} id={`g:disc:${level.id}${idSufixo}:${discipline}`} label={rotuloDaDisciplina(p, lang, discipline) || `Disciplina ${discipline}`} icon={iconeDaDisciplina(discipline)} group open={abrir ?? true}>
             {lista.map((plan) => <PlantaDeDisciplinaNode key={plan.id} plan={plan} />)}
           </Node>
         ))

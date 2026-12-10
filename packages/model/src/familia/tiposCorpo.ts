@@ -71,6 +71,15 @@ export interface QuadroCorpo {
   rotacao?: Ponto3;
 }
 
+export type AlvoTravaCorpo = 'origemX' | 'origemY' | 'origemZ' | 'comprimento' | 'largura' | 'altura';
+
+/** Vínculo de face/origem/medida de um corpo a um plano de referência (cadeado F4). */
+export interface TravaCorpo {
+  alvo: AlvoTravaCorpo;
+  planoId: string;
+  deslocamento?: Expr;
+}
+
 export interface Corpo {
   id: string;
   nome: string;
@@ -88,5 +97,7 @@ export interface Corpo {
   detalhe3d?: NivelDetalhe[];
   /** Vistas em que o corpo aparece; ausente = todas. */
   vistas?: VistaFamilia[];
+  /** Faces/medidas travadas (cadeado) a planos de referência (F4). */
+  travas?: TravaCorpo[];
   grupo?: string;
 }

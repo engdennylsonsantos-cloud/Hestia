@@ -4,6 +4,7 @@ export * from './logica.ts';
 export * from './tiposVisualizador.ts';
 export * from './visualizador.ts';
 export { LigacoesNaCena } from './visualizadorLigacoes.ts';
+export { PlanosNaCena, type Plano3D } from './visualizadorPlanos.ts';
 export * from './guiasEncaixe.ts';
 export * from './alcasPeca.ts';
 export * from './alcasMovel.ts';

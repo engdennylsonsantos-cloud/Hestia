@@ -13,6 +13,7 @@ import {
 } from './logica.ts';
 import { CorposNaCena } from './visualizadorCorpos.ts';
 import { LigacoesNaCena } from './visualizadorLigacoes.ts';
+import { PlanosNaCena, type Plano3D } from './visualizadorPlanos.ts';
 import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
 import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
@@ -75,6 +76,7 @@ export class VisualizadorFamilia {
   private auxiliarLuz: THREE.Group | null = null;
   private readonly corposCena = new CorposNaCena();
   private readonly ligacoesCena = new LigacoesNaCena();
+  private readonly planosCena = new PlanosNaCena();
   private visuais: PecaNaCena[] = [];
   private pecas: readonly PecaResolvida[] = [];
   private corpos: readonly CorpoResolvido[] = [];
@@ -113,7 +115,7 @@ export class VisualizadorFamilia {
     const hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
     const direcional = new THREE.DirectionalLight(0xffffff, 2.4);
     direcional.position.set(3, -4, 6);
-    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo);
+    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo);
     this.cena.add(hemisferica, direcional, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
@@ -176,6 +178,13 @@ export class VisualizadorFamilia {
       this.enquadrou = true;
       this.vista('iso');
     }
+    this.agendarDesenho();
+  }
+
+  /** Planos de referência no 3D (F4). */
+  definirPlanos(planos: readonly Plano3D[], visivel: boolean): void {
+    if (this.destruido) return;
+    this.planosCena.definir(planos, visivel, Math.max(0.6, this.esfera.raio * 1.2));
     this.agendarDesenho();
   }
 

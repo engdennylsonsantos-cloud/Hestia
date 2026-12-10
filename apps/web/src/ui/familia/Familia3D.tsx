@@ -87,6 +87,7 @@ export function Familia3D({
   const vaoSel = useFamilia((s) => s.vaoSel);
   const hoverVao = useFamilia((s) => s.hoverVao);
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
+  const mostrarPlanos = useFamilia((s) => s.mostrarPlanos);
   const vaosMarcados = useFamilia((s) => s.vaosMarcados);
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const alvoSelecao = useFamilia((s) => s.alvoSelecao);
@@ -192,6 +193,15 @@ export function Familia3D({
   useEffect(() => {
     visualizadorRef.current?.definirCorpos(corpos);
   }, [corpos]);
+
+  useEffect(() => {
+    const lista = familia.planos.map((p) => ({
+      id: p.id,
+      eixo: p.eixo,
+      posM: typeof env[p.id] === 'number' ? Number(env[p.id]) / 1000 : 0,
+    }));
+    visualizadorRef.current?.definirPlanos(lista, mostrarPlanos);
+  }, [familia.planos, env, mostrarPlanos]);
 
   useEffect(() => {
     visualizadorRef.current?.definirLigacoes(ligacoes, ligacaoSel);

@@ -94,6 +94,18 @@ export interface PlanoReferencia {
   nome: string;
   eixo: Eixo;
   posicao: Expr;
+  /** Quando verdadeiro, impede mover este plano livremente por arraste na tela. */
+  trava?: boolean;
+}
+
+/** Cota entre planos de referência (ou entre `'origem'` e um plano), opcionalmente ligada a um parâmetro e travada. */
+export interface CotaPlano {
+  id: string;
+  eixo: Eixo;
+  dePlanoId: string;
+  atePlanoId: string;
+  parametro?: string;
+  travada?: boolean;
 }
 
 // ───────────────────────── peças ─────────────────────────
@@ -238,6 +250,8 @@ export interface Familia {
   origem: OrigemFamilia;
   parametros: Parametro[];
   planos: PlanoReferencia[];
+  /** Cotas entre planos ligadas opcionalmente a parâmetros e cadeado (F4). */
+  cotasPlano?: CotaPlano[];
   pecas: Peca[];
   aninhados: Aninhado[];
   ferragens: Ferragem[];

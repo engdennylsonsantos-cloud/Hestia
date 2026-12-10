@@ -36,6 +36,9 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
 
   if (corpo.repetir !== undefined) add('repetir', corpo.repetir, false, false);
   if (corpo.quando !== undefined) add('quando', corpo.quando, false, permiteIN);
+  comoArray<unknown>(corpo.travas).forEach((t, k) => {
+    if (ehObjeto(t) && t.deslocamento !== undefined) add(`travas[${k}].deslocamento`, t.deslocamento, false, permiteIN);
+  });
 
   const forma = ehObjeto(corpo.forma) ? corpo.forma : undefined;
   if (forma === undefined) return out;

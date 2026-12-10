@@ -48,6 +48,7 @@ const CAMPOS_FAMILIA = [
   'origem',
   'parametros',
   'planos',
+  'cotasPlano',
   'pecas',
   'aninhados',
   'ferragens',

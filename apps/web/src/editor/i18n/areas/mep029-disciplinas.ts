@@ -1,4 +1,4 @@
-/** Shard de dicionário da 0.2.9: disciplinas. Paridade garantida pelo tipo. ES/DE/FR/IT/PL provisórios iguais ao EN (a M101 traduz). */
+/** Shard de dicionário da 0.2.9: disciplinas. Paridade garantida pelo tipo. ES/DE/FR/IT/PL traduzidos na M101. */
 export const PT_MEP029_DISCIPLINAS = {
   // M61: planta por disciplina, "Mudar para" e preset de incêndio
   m61_mudar_para: 'Mudar para {disciplina}',
@@ -50,6 +50,12 @@ export const EN_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, s
 
 export const ES_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, string> = {
   ...EN_MEP029_DISCIPLINAS,
+  m61_mudar_para: 'Cambiar a {disciplina}',
+  m61_planta_criada: 'Plano {nome} creado.',
+  m61_planta_aberta: 'Plano {nome} abierto.',
+  m61_preventivo_adicionado: 'Disciplina Prevención de incendios añadida al proyecto.',
+  m62_disc_sem_pecas: 'Coloque las piezas de la disciplina {disciplina}.',
+  m62_disc_avisos: 'Compruebe {n} aviso(s) de la red de la disciplina {disciplina}.',
   dsc_tab_origins: 'Orígenes',
   dsc_origins_help: 'Elija la disciplina de cada categoría. Predeterminada = la disciplina de origen del programa; el cambio vale para todo el proyecto y se deshace en un paso. Las piezas de la biblioteca cambian de disciplina sin tocar las familias.',
   dsc_origins_graphic: 'Categorías gráficas',
@@ -69,6 +75,12 @@ export const ES_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, s
 
 export const DE_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, string> = {
   ...EN_MEP029_DISCIPLINAS,
+  m61_mudar_para: 'Zu {disciplina} wechseln',
+  m61_planta_criada: 'Plan {nome} erstellt.',
+  m61_planta_aberta: 'Plan {nome} geöffnet.',
+  m61_preventivo_adicionado: 'Disziplin Brandschutz zum Projekt hinzugefügt.',
+  m62_disc_sem_pecas: 'Setzen Sie die Bauteile der Disziplin {disciplina}.',
+  m62_disc_avisos: 'Prüfen Sie {n} Hinweis(e) im Netz der Disziplin {disciplina}.',
   dsc_tab_origins: 'Herkunft',
   dsc_origins_help: 'Wählen Sie die Disziplin jeder Kategorie. Standard = die Herkunftsdisziplin des Programms; die Änderung gilt für das ganze Projekt und lässt sich in einem Schritt rückgängig machen. Bibliotheksteile wechseln die Disziplin, ohne die Familien anzutasten.',
   dsc_origins_graphic: 'Grafikkategorien',
@@ -88,6 +100,12 @@ export const DE_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, s
 
 export const FR_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, string> = {
   ...EN_MEP029_DISCIPLINAS,
+  m61_mudar_para: 'Passer à {disciplina}',
+  m61_planta_criada: 'Plan {nome} créé.',
+  m61_planta_aberta: 'Plan {nome} ouvert.',
+  m61_preventivo_adicionado: 'Discipline Protection incendie ajoutée au projet.',
+  m62_disc_sem_pecas: 'Placez les pièces de la discipline {disciplina}.',
+  m62_disc_avisos: 'Vérifiez {n} avertissement(s) du réseau de la discipline {disciplina}.',
   dsc_tab_origins: 'Origines',
   dsc_origins_help: 'Choisissez la discipline de chaque catégorie. Par défaut = la discipline d\'origine du programme ; le changement vaut pour tout le projet et s\'annule en une étape. Les pièces de la bibliothèque changent de discipline sans toucher aux familles.',
   dsc_origins_graphic: 'Catégories graphiques',
@@ -107,6 +125,12 @@ export const FR_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, s
 
 export const IT_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, string> = {
   ...EN_MEP029_DISCIPLINAS,
+  m61_mudar_para: 'Passa a {disciplina}',
+  m61_planta_criada: 'Pianta {nome} creata.',
+  m61_planta_aberta: 'Pianta {nome} aperta.',
+  m61_preventivo_adicionado: 'Disciplina Protezione antincendio aggiunta al progetto.',
+  m62_disc_sem_pecas: 'Posiziona i pezzi della disciplina {disciplina}.',
+  m62_disc_avisos: 'Verifica {n} avviso/i della rete della disciplina {disciplina}.',
   dsc_tab_origins: 'Origini',
   dsc_origins_help: 'Scegli la disciplina di ogni categoria. Predefinita = la disciplina di origine del programma; la modifica vale per tutto il progetto e si annulla in un passo. I pezzi della libreria cambiano disciplina senza toccare le famiglie.',
   dsc_origins_graphic: 'Categorie grafiche',
@@ -126,6 +150,12 @@ export const IT_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, s
 
 export const PL_MEP029_DISCIPLINAS: Record<keyof typeof PT_MEP029_DISCIPLINAS, string> = {
   ...EN_MEP029_DISCIPLINAS,
+  m61_mudar_para: 'Przełącz na {disciplina}',
+  m61_planta_criada: 'Utworzono rzut {nome}.',
+  m61_planta_aberta: 'Otwarto rzut {nome}.',
+  m61_preventivo_adicionado: 'Dodano branżę Ochrona przeciwpożarowa do projektu.',
+  m62_disc_sem_pecas: 'Umieść elementy branży {disciplina}.',
+  m62_disc_avisos: 'Sprawdź {n} ostrzeżeń sieci branży {disciplina}.',
   dsc_tab_origins: 'Źródła',
   dsc_origins_help: 'Wybierz dyscyplinę każdej kategorii. Domyślna = dyscyplina źródłowa programu; zmiana obowiązuje w całym projekcie i cofa się jednym krokiem. Elementy biblioteki zmieniają dyscyplinę bez zmiany rodzin.',
   dsc_origins_graphic: 'Kategorie graficzne',

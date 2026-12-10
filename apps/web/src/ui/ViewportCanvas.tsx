@@ -1110,7 +1110,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Elemento (parede, abertura, piso, laje, telhado, escada) sob o cursor na vista 3D; null no vazio (decisão 0016). */
   const elementBrutoAt3d = (s: Pt) => {
     const r = host.current!.getBoundingClientRect();
-    return pickElement(model.current.scene, model.current.orbit.camera, { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 }, pickGpu.current ?? undefined);
+    // O tamanho da tela entra na tolerância em pixels das peças MEP finas (picking3d); sem ele, valeria a tela padrão.
+    return pickElement(model.current.scene, model.current.orbit.camera, { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 }, pickGpu.current ?? undefined, { viewportWidth: r.width, viewportHeight: r.height });
   };
   /** A esquadria virtual da parede cortina (ADR 0056 §7.6) conta como a própria parede para quem só entende elementos do projeto (hover, menu, ferramentas). */
   const comoElementoDoProjeto = <T extends { id: string } | null>(el: T): T => (el && lerIdEsquadriaCortina(el.id) ? { ...el, id: idDoProjetoDoPick(el.id) } : el);

@@ -132,6 +132,55 @@ function firstSurface(root: THREE.Object3D, ray: THREE.Raycaster): SurfaceHit | 
   return best;
 }
 
+/** Tolerância mínima de clique (px de tela) para peças MEP finas/pequenas: tubos DN20, caixas, tomadas e detectores. */
+export const TOLERANCIA_MEP_PX = 6;
+
+/** Folga (m) para preferir uma peça MEP embutida na parede/laje mesmo quando a face da parede vem alguns milímetros à frente. */
+export const FOLGA_MEP_EMBUTIDA_M = 0.05;
+
+/** Categorias das peças MEP que ganham a tolerância de clique: hidrossanitário, elétrico e HVAC. */
+const CATEGORIAS_MEP: ReadonlySet<GraphicsCategory> = new Set<GraphicsCategory>(['plumbingFixture', 'electricalFixture', 'mechanicalEquipment']);
+
+/** Tela usada na conversão de pixels para metros quando o chamador não informa o tamanho real (testes e chamadas antigas). */
+const VIEWPORT_PADRAO = { largura: 800, altura: 600 } as const;
+
+/** Ajustes do picking de elementos. O app passa o tamanho CSS do canvas; sem ele vale a tela padrão. */
+export interface PickElementOpcoes {
+  viewportWidth?: number;
+  viewportHeight?: number;
+  /** Tolerância de clique das peças MEP, em pixels de tela (mínimo prático; padrão 6). */
+  toleranciaMepPx?: number;
+  /** Quanto uma peça MEP pode ficar atrás da face da parede/laje e ainda ganhar o clique, em metros (padrão 0,05). */
+  folgaMepEmbutidaM?: number;
+}
+
+interface OpcoesDePick {
+  largura: number;
+  altura: number;
+  toleranciaPx: number;
+  folgaM: number;
+}
+
+function opcoesDePick(o?: PickElementOpcoes): OpcoesDePick {
+  return { largura: Math.max(1, o?.viewportWidth ?? VIEWPORT_PADRAO.largura), altura: Math.max(1, o?.viewportHeight ?? VIEWPORT_PADRAO.altura), toleranciaPx: Math.max(0, o?.toleranciaMepPx ?? TOLERANCIA_MEP_PX), folgaM: Math.max(0, o?.folgaMepEmbutidaM ?? FOLGA_MEP_EMBUTIDA_M) };
+}
+
+interface HitComDistancia {
+  id: Id;
+  point: { x: number; y: number; z: number };
+  kind: GraphicsCategory;
+  distance: number;
+}
+
+interface AlvoPick {
+  mesh: THREE.Mesh;
+  bvh: BlocosBvh;
+  ranges: ElementRange[];
+  kind: GraphicsCategory;
+}
+
+const tmpCentro = new THREE.Vector3();
+
 /**
  * Elemento da face atingida pelo raio do cursor (decisão 0016). Só as malhas do modelo entram: as que têm
  * `userData.ranges` (chão, grade, arestas e realce não têm). O triângulo atingido (`faceIndex`) cai numa faixa, e a faixa
@@ -139,19 +188,146 @@ function firstSurface(root: THREE.Object3D, ray: THREE.Raycaster): SurfaceHit | 
  *
  * Com `gpu` (ID buffer), o resultado lido na GPU vale primeiro e o BVH é o fallback (leitura ainda não pronta, GPU sem
  * MRT, elemento sem código). Sem `gpu`, o caminho é o de sempre.
+ *
+ * Peças MEP (categorias `plumbingFixture`, `electricalFixture` e `mechanicalEquipment`) têm tolerância mínima de
+ * `toleranciaMepPx` pixels: o raio vira uma cápsula do tamanho dos pixels na distância do clique, testada no BVH de cada
+ * malha MEP. Se o raio exato achar parede/laje e houver peça MEP a poucos pixels (ou embutida até `folgaMepEmbutidaM`),
+ * a peça MEP ganha. Nada disso varre as peças: continua sendo um raio contra os BVHs existentes.
  */
 export function pickElement(
   root: THREE.Object3D,
   camera: THREE.Camera,
   ndc: { x: number; y: number },
-  gpu?: LeitorDeIdsGpu | null,
+  gpuOuOpcoes?: LeitorDeIdsGpu | PickElementOpcoes | null,
+  opcoes?: PickElementOpcoes,
 ): ElementHit | null {
+  let gpu: LeitorDeIdsGpu | null = null, ajustes = opcoes;
+  if (gpuOuOpcoes && typeof (gpuOuOpcoes as LeitorDeIdsGpu).ler === 'function') gpu = gpuOuOpcoes as LeitorDeIdsGpu;
+  else if (gpuOuOpcoes) ajustes = gpuOuOpcoes as PickElementOpcoes;
+  const o = opcoesDePick(ajustes);
+
   if (gpu) {
     const naGpu = gpu.ler(ndc, camera);
-    if (naGpu) return naGpu;
+    if (naGpu) {
+      if (CATEGORIAS_MEP.has(naGpu.kind)) return naGpu;
+      const direto = hitDeGpu(camera, naGpu);
+      const alvos = alvosDePick(root, true);
+      rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+      const mep = alvos.length ? pickMepEm(alvos, camera, o, direto.distance) : null;
+      return mep && prefereMep(mep, direto, o.folgaM) ? mep : naGpu;
+    }
     gpu.pedir(ndc, camera);
   }
-  return pickElementNoBvh(root, camera, ndc);
+  return pickElementCpu(root, camera, ndc, o);
+}
+
+function hitDeGpu(camera: THREE.Camera, hit: ElementHit): HitComDistancia {
+  return { id: hit.id, point: hit.point, kind: hit.kind, distance: camera.position.distanceTo(tmpCentro.set(hit.point.x, hit.point.y, hit.point.z)) };
+}
+
+/** A peça MEP ganha do resultado exato quando não há nada, ou quando está à frente/embutida dentro da folga. */
+function prefereMep(mep: HitComDistancia, direto: HitComDistancia | null, folgaM: number): boolean {
+  return direto === null || mep.distance <= direto.distance + folgaM;
+}
+
+/** Caminho da CPU: um raio exato na cena inteira e, se ele não é MEP, um raio grosso só nas malhas MEP. */
+function pickElementCpu(root: THREE.Object3D, camera: THREE.Camera, ndc: { x: number; y: number }, o: OpcoesDePick): ElementHit | null {
+  const alvos = alvosDePick(root, false);
+  if (!alvos.length) return null;
+  rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
+  const direto = pickExatoEm(alvos);
+  if (direto && CATEGORIAS_MEP.has(direto.kind)) return direto;
+  const mep = pickMepEm(alvos, camera, o, direto?.distance ?? null);
+  if (mep && prefereMep(mep, direto, o.folgaM)) return mep;
+  return direto;
+}
+
+/** Malhas com faixas de elemento e BVH. `somenteMep` evita montar BVH de parede/laje no caminho já respondido pela GPU. */
+function alvosDePick(root: THREE.Object3D, somenteMep: boolean): AlvoPick[] {
+  root.updateMatrixWorld(true);
+  const alvos: AlvoPick[] = [];
+  root.traverse((objeto) => {
+    const m = objeto as THREE.Mesh;
+    if (!m.isMesh || m.userData.semPick === true || !m.userData.ranges) return;
+    const kind = m.userData.kind as GraphicsCategory;
+    if (somenteMep && !CATEGORIAS_MEP.has(kind)) return;
+    const raw = m.userData.ranges as ElementRange[];
+    if (!raw.length) return;
+    const bvh = bvhOf(m);
+    if (bvh) alvos.push({ mesh: m, bvh, ranges: sortedRanges(raw), kind });
+  });
+  return alvos;
+}
+
+/** Menor interseção exata entre o raio de `rc` e as malhas de `alvos`. */
+function pickExatoEm(alvos: readonly AlvoPick[]): HitComDistancia | null {
+  let best: HitComDistancia | null = null;
+  for (const a of alvos) {
+    inv.copy(a.mesh.matrixWorld).invert();
+    local.copy(rc.ray).applyMatrix4(inv);
+    const side = Array.isArray(a.mesh.material) ? THREE.DoubleSide : (a.mesh.material?.side ?? THREE.FrontSide);
+    const hit = raycastBlocosBvh(a.bvh, local, Infinity, side, (face) => rangeAt(a.ranges, face) !== undefined);
+    if (!hit) continue;
+    const r = rangeAt(a.ranges, hit.faceIndex);
+    if (!r) continue;
+    const point = hit.point.applyMatrix4(a.mesh.matrixWorld);
+    const distance = rc.ray.origin.distanceTo(point);
+    if (!best || distance < best.distance) best = { id: r.id, point: { x: point.x, y: point.y, z: point.z }, kind: a.kind, distance };
+  }
+  return best;
+}
+
+/**
+ * Peça MEP dentro da tolerância em pixels. Cada malha MEP tem o seu BVH consultado uma vez com um raio grosso do
+ * tamanho de `toleranciaPx` na distância do alvo (ou na distância do acerto exato, quando há parede/laje na frente).
+ */
+function pickMepEm(alvos: readonly AlvoPick[], camera: THREE.Camera, o: OpcoesDePick, distanciaRef: number | null): HitComDistancia | null {
+  if (o.toleranciaPx <= 0) return null;
+  let best: HitComDistancia | null = null;
+  for (const a of alvos) {
+    if (!CATEGORIAS_MEP.has(a.kind)) continue;
+    const distancia = distanciaRef ?? distanciaDoAlvo(camera, a.mesh);
+    const raioMundo = metrosPorPixels(camera, distancia, o.altura) * o.toleranciaPx;
+    if (!(raioMundo > 0)) continue;
+    const escala = escalaMaxima(a.mesh.matrixWorld);
+    inv.copy(a.mesh.matrixWorld).invert();
+    local.copy(rc.ray).applyMatrix4(inv);
+    const side = Array.isArray(a.mesh.material) ? THREE.DoubleSide : (a.mesh.material?.side ?? THREE.FrontSide);
+    const hit = raycastBlocosBvh(a.bvh, local, Infinity, side, (face) => rangeAt(a.ranges, face) !== undefined, raioMundo / escala);
+    if (!hit) continue;
+    const r = rangeAt(a.ranges, hit.faceIndex);
+    if (!r) continue;
+    const point = hit.point.applyMatrix4(a.mesh.matrixWorld);
+    const distance = rc.ray.origin.distanceTo(point);
+    if (!best || distance < best.distance) best = { id: r.id, point: { x: point.x, y: point.y, z: point.z }, kind: a.kind, distance };
+  }
+  return best;
+}
+
+/** Distância da câmera ao centro da malha: a profundidade que converte os pixels da tolerância em metros. */
+function distanciaDoAlvo(camera: THREE.Camera, mesh: THREE.Mesh): number {
+  const g = mesh.geometry;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (g.boundingSphere) tmpCentro.copy(g.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+  else mesh.getWorldPosition(tmpCentro);
+  return Math.max(0.05, camera.position.distanceTo(tmpCentro));
+}
+
+/** Metros por pixel da tela na profundidade `d` (perspectiva ou ortográfica). */
+function metrosPorPixels(camera: THREE.Camera, d: number, alturaPx: number): number {
+  const h = Math.max(1, alturaPx);
+  const ortografica = camera as THREE.OrthographicCamera;
+  if (ortografica.isOrthographicCamera) return ((ortografica.top - ortografica.bottom) / ortografica.zoom) / h;
+  const perspectiva = camera as THREE.PerspectiveCamera;
+  if (perspectiva.isPerspectiveCamera) return (2 * Math.max(0.05, d) * Math.tan(THREE.MathUtils.degToRad(perspectiva.fov) / 2)) / h;
+  return 0;
+}
+
+/** Maior escala das colunas da matriz do mundo (as malhas do modelo são rígidas; a conta cobre importados escalados). */
+function escalaMaxima(matrix: THREE.Matrix4): number {
+  const e = matrix.elements;
+  const escala = Math.max(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!));
+  return escala > 1e-9 ? escala : 1;
 }
 
 /**
@@ -229,38 +405,6 @@ export function pickDimension(scene: THREE.Object3D, camera: THREE.Camera, ndc: 
 /** Os dois objetos são da mesma cota (mesmo intervalo e mesmo lado)? */
 function mesmaCota(a: DimensionInfo | undefined, b: DimensionInfo): boolean {
   return !!a && a.levelId === b.levelId && a.neighborId === b.neighborId && a.side === b.side;
-}
-
-/** O caminho de sempre: BVH por malha, faixa do triângulo atingido → id. */
-function pickElementNoBvh(root: THREE.Object3D, camera: THREE.Camera, ndc: { x: number; y: number }): ElementHit | null {
-  root.updateMatrixWorld(true);
-  const targets: THREE.Mesh[] = [];
-  root.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).userData.ranges) targets.push(o as THREE.Mesh);
-  });
-  if (!targets.length) return null;
-
-  rc.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), camera);
-  let best: { id: Id; point: { x: number; y: number; z: number }; kind: GraphicsCategory; distance: number } | null = null;
-
-  for (const m of targets) {
-    const bvh = bvhOf(m);
-    if (!bvh) continue;
-    const ranges = sortedRanges(m.userData.ranges as ElementRange[]);
-    inv.copy(m.matrixWorld).invert();
-    local.copy(rc.ray).applyMatrix4(inv);
-    const side = Array.isArray(m.material) ? THREE.DoubleSide : (m.material?.side ?? THREE.FrontSide);
-    const hit = raycastBlocosBvh(bvh, local, Infinity, side, (face) => rangeAt(ranges, face) !== undefined);
-    if (!hit) continue;
-    const r = rangeAt(ranges, hit.faceIndex);
-    if (!r) continue;
-    const point = hit.point.applyMatrix4(m.matrixWorld);
-    const distance = rc.ray.origin.distanceTo(point);
-    if (!best || distance < best.distance) {
-      best = { id: r.id, point: { x: point.x, y: point.y, z: point.z }, kind: m.userData.kind as GraphicsCategory, distance };
-    }
-  }
-  return best ? { id: best.id, point: best.point, kind: best.kind } : null;
 }
 
 /** Superfície de um elemento atingida por um raio 3D (M22), com posição no mundo e distância da câmera. */

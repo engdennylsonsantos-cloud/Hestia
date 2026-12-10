@@ -11,9 +11,10 @@ import type { ErroResolucao } from './pecas.ts';
  * saída em metros e radianos. Nunca lança: cada problema vira um `ErroResolucao` com `onde` (`corpos[id].forma.perfil`) e o
  * corpo ou a ligação afetada fica de fora. Sem corpos e sem ligações, devolve listas vazias e nenhum erro.
  *
- * Caixa dos corpos (decisão da A7): a caixa envolvente sai da malha dos corpos SÓLIDOS (`malhaDosCorpos`), que já inclui
- * revolução, varredura e transição com a posição final. É mais cara que a caixa dos pontos do perfil, mas não erra o toro
- * nem o cotovelo. Corpos vazios (fantasmas) não entram na caixa.
+ * Caixa dos corpos (decisão da A7): a caixa envolvente sai da malha dos corpos SÓLIDOS, que já inclui revolução, varredura e
+ * transição com a posição final. É mais cara que a caixa dos pontos do perfil, mas não erra o toro nem o cotovelo. Os cortes
+ * (`vazio`/`furar`) ficam de fora (`semCortes`): são internos ao sólido e não mudam os extremos, e o CSG é a parte cara — o
+ * desenho fino ainda o faz em `malhaDosCorpos`. Corpos vazios (fantasmas) não entram na caixa.
  */
 
 /** Caixa envolvente dos corpos sólidos, em metros, no sistema da família. */
@@ -278,7 +279,7 @@ export function resolverCorposDaFamilia(f: Familia, env: Env): ResultadoCorposDa
 
   let caixaCorpos: CaixaCorpos | null = null;
   if (corpos.length > 0) {
-    const malha = malhaDosCorpos(corpos);
+    const malha = malhaDosCorpos(corpos, { semCortes: true });
     for (const mensagem of malha.erros) erros.push({ onde: 'corpos', mensagem });
     caixaCorpos = caixaDaMalha(malha.solidas.positions);
   }

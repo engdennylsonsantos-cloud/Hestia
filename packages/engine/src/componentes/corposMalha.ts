@@ -147,12 +147,22 @@ export function recortarMalhaPorVazios(solidas: Malha, corpos: readonly CorpoRes
   return saida;
 }
 
-export function malhaDosCorpos(corpos: CorpoResolvido[]): MalhasDosCorpos {
+export interface OpcoesMalhaDosCorpos {
+  /**
+   * Só monta as malhas sólidas, sem o CSG de `vazio`/`furar`. Serve à caixa envolvente e às prévias grossas: um vazio ou
+   * furo interno não muda os extremos do sólido, e o recorte é a parte cara (dezenas de ms por família realista). O
+   * desenho fino continua usando o padrão (com corte).
+   */
+  semCortes?: boolean;
+}
+
+export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosCorpos = {}): MalhasDosCorpos {
   const solidas = malhaVazia();
   const vazios = malhaVazia();
   const erros: string[] = [];
   const itens: Array<{ corpo: CorpoResolvido; indice: number; quadro: Malha }> = [];
   const cortadores: Malha[] = [];
+  const semCortes = opcoes.semCortes === true;
 
   corpos.forEach((corpo, indice) => {
     const r = malhaDoCorpo(corpo);
@@ -168,7 +178,7 @@ export function malhaDosCorpos(corpos: CorpoResolvido[]): MalhasDosCorpos {
     const quadro = noQuadro(r.malha, corpo);
     if (corpo.vazio) {
       acrescentarNoQuadro(vazios, quadro, indice);
-      if (quadro.indices.length > 0) cortadores.push(quadro);
+      if (!semCortes && quadro.indices.length > 0) cortadores.push(quadro);
       return;
     }
     itens.push({ corpo, indice, quadro });
@@ -176,11 +186,13 @@ export function malhaDosCorpos(corpos: CorpoResolvido[]): MalhasDosCorpos {
 
   for (const { corpo, indice, quadro } of itens) {
     let atual = quadro;
-    for (const id of corpo.furar ?? []) {
-      const alvo = corpos.find((c) => c.id === id && c !== corpo);
-      for (const vao of alvo ? vaosDoCorpo(alvo) : []) atual = subtrairMalha(atual, vao);
+    if (!semCortes) {
+      for (const id of corpo.furar ?? []) {
+        const alvo = corpos.find((c) => c.id === id && c !== corpo);
+        for (const vao of alvo ? vaosDoCorpo(alvo) : []) atual = subtrairMalha(atual, vao);
+      }
+      if (cortadores.length > 0) atual = cortarPor(atual, cortadores);
     }
-    if (cortadores.length > 0) atual = cortarPor(atual, cortadores);
     acrescentarNoQuadro(solidas, atual, indice);
   }
   return { solidas, vazios, erros };

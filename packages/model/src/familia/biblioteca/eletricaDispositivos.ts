@@ -4,7 +4,7 @@ import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaKrona, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { corposInterruptorRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
-import { simboloComMascara } from './mepCorposLoucas.ts';
+import { simboloInterruptorEsquematico, simboloTomadaEsquematico } from './mepSimbolosEletrica.ts';
 import { comprimento } from './novosApoio.ts';
 
 /*
@@ -27,21 +27,9 @@ function ligacoesDispositivo(): Ligacao[] {
   ];
 }
 
-/** Planta da tomada: máscara L × P com dois polos (2P) e o terra (T) como círculo central menor. */
-const SIMBOLO_TOMADA: Simbolo2D = simboloComMascara(
-  [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-  [
-    { tipo: 'circulo', centro: ['L / 3', 'P / 2'], raio: 'P / 8' },
-    { tipo: 'circulo', centro: ['2 * L / 3', 'P / 2'], raio: 'P / 8' },
-    { tipo: 'circulo', centro: ['L / 2', 'P / 4'], raio: 'P / 12' },
-  ],
-);
+const SIMBOLO_TOMADA: Simbolo2D = simboloTomadaEsquematico('simples');
 
-/** Planta do interruptor: máscara L × P com a letra S no centro (CONFERIR: convenção do desenho). */
-const SIMBOLO_INTERRUPTOR: Simbolo2D = simboloComMascara(
-  [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-  [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"S"', altura: 'P * 0.6' }],
-);
+const SIMBOLO_INTERRUPTOR: Simbolo2D = simboloInterruptorEsquematico('simples');
 
 export const FAMILIA_TOMADA_2P_T: Familia = familiaEletrica({
   id: 'fam_tomada_2p_t',

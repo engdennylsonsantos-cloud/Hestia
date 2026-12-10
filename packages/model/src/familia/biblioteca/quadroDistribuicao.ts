@@ -3,7 +3,7 @@ import type { Ponto3 } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { dimensao, ESPESSURA_CAIXA, familiaEletrica } from './eletricaApoio.ts';
 import { corposQuadroRealista } from './mepCorposEletrica.ts';
-import { simboloComMascara } from './mepCorposLoucas.ts';
+import { simboloQuadroEsquematico } from './mepSimbolosEletrica.ts';
 import { derivado } from './novosApoio.ts';
 
 /*
@@ -35,15 +35,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   hospedagem: 'parede',
   parametros: [PARAM_DN, dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA)],
   corpos: corposQuadroRealista('P'),
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [
-        { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
-        { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"QD"', altura: 'min(L, P) * 0.4' },
-      ],
-    ),
-  ],
+  simbolos: [simboloQuadroEsquematico()],
   ligacoes: [
     entrada('a', 'Entrada superior esquerda', ['L / 3', 'P / 2', 'A'], ['0', '0', '1']),
     entrada('b', 'Entrada superior direita', ['2 * L / 3', 'P / 2', 'A'], ['0', '0', '1']),

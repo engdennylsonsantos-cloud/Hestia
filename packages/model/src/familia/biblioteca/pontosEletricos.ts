@@ -1,9 +1,15 @@
 import type { Familia, Tipo } from '../tipos.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
-import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaKrona, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { corposInterruptorRealista, corposPontoComunicacaoRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
+import {
+  simboloInterruptorEsquematico,
+  simboloPontoComunicacaoEsquematico,
+  simboloTomadaDuplaEsquematico,
+  simboloTomadaEsquematico,
+} from './mepSimbolosEletrica.ts';
 import { comprimento } from './novosApoio.ts';
 
 /*
@@ -35,106 +41,13 @@ function ligacoesDispositivo(): Ligacao[] {
   ];
 }
 
-/** Contorno L × P da face do dispositivo, comum a todos os símbolos de planta. */
-function contorno(): Primitivo2D {
-  return { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: true };
-}
-
-/** Planta da tomada dupla: contorno L × P com quatro círculos (os dois polos e o terra de cada tomada). */
-const SIMBOLO_TOMADA_DUPLA: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta da tomada dupla 2×(2P+T)',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'circulo', centro: ['L / 5', 'P / 2'], raio: 'P / 10' },
-    { tipo: 'circulo', centro: ['2 * L / 5', 'P / 2'], raio: 'P / 10' },
-    { tipo: 'circulo', centro: ['3 * L / 5', 'P / 2'], raio: 'P / 10' },
-    { tipo: 'circulo', centro: ['4 * L / 5', 'P / 2'], raio: 'P / 10' },
-  ],
-};
-
-/** Planta da tomada de uso específico: contorno L × P, círculo central e a sigla TUE. */
-const SIMBOLO_TOMADA_ESPECIFICA: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta da tomada de uso específico',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'P / 4' },
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"TUE"', altura: 'P * 0.4' },
-  ],
-};
-
-/** Planta do interruptor paralelo/intermediário: contorno L × P com a letra de comando no centro. */
-const SIMBOLO_INTERRUPTOR_PARALELO: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta do interruptor paralelo e intermediário',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"S3"', altura: 'P * 0.6' },
-  ],
-};
-
-/** Planta do ponto de TV: contorno L × P com a sigla TV. */
-const SIMBOLO_PONTO_TV: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta do ponto de TV',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"TV"', altura: 'P * 0.5' },
-  ],
-};
-
-/** Planta do ponto de dados: contorno L × P com a letra D. */
-const SIMBOLO_PONTO_DADOS: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta do ponto de dados',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"D"', altura: 'P * 0.5' },
-  ],
-};
-
-/** Planta do ponto de telefone: contorno L × P com a letra T. */
-const SIMBOLO_PONTO_TELEFONE: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta do ponto de telefone',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"T"', altura: 'P * 0.5' },
-  ],
-};
-
-/** Planta do sensor de presença de parede: contorno L × P, círculo central e a sigla SP. */
-const SIMBOLO_SENSOR_PRESENCA: Simbolo2D = {
-  id: 'planta',
-  nome: 'Planta do sensor de presença de parede',
-  vistas: ['planta'],
-  plano: 'xy',
-  substituiGeometria: true,
-  primitivos: [
-    contorno(),
-    { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'P / 3' },
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"SP"', altura: 'P * 0.4' },
-  ],
-};
+const SIMBOLO_TOMADA_DUPLA: Simbolo2D = simboloTomadaDuplaEsquematico();
+const SIMBOLO_TOMADA_ESPECIFICA: Simbolo2D = simboloTomadaEsquematico('especifica');
+const SIMBOLO_INTERRUPTOR_PARALELO: Simbolo2D = simboloInterruptorEsquematico('paralelo');
+const SIMBOLO_PONTO_TV: Simbolo2D = simboloPontoComunicacaoEsquematico('tv');
+const SIMBOLO_PONTO_DADOS: Simbolo2D = simboloPontoComunicacaoEsquematico('dados');
+const SIMBOLO_PONTO_TELEFONE: Simbolo2D = simboloPontoComunicacaoEsquematico('telefone');
+const SIMBOLO_SENSOR_PRESENCA: Simbolo2D = simboloPontoComunicacaoEsquematico('sensor');
 
 const TIPOS_TOMADA_ESPECIFICA: Tipo[] = [
   { id: 'tue_127', nome: 'Tomada de uso específico 20 A, 127 V (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300, potencia: 1500, tensao: 127 } }, // CONFERIR: valor típico de mercado (conferir)

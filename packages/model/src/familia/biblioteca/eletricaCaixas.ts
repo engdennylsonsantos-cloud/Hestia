@@ -3,7 +3,7 @@ import type { Corpo, Ponto3, Perfil } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { corpoEletrico, deEletrico, dimensao, ESPESSURA_CAIXA, familiaEletrica, ligacaoEletrica, parametroDnEletrico, tiposDn } from './eletricaApoio.ts';
 import { corposCaixaOctogonalRealista, corposCaixaPassagemRealista, corposExtrasCaixaRetangular } from './mepCorposEletrica.ts';
-import { simboloComMascara } from './mepCorposLoucas.ts';
+import { simboloCaixaEsquematico } from './mepSimbolosEletrica.ts';
 import { derivado } from './novosApoio.ts';
 
 /*
@@ -43,12 +43,7 @@ const CAIXA_4X2 = familiaEletrica({
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 100), dimensao('A', 'Altura', 50), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
   corpos: [paredeRetangular('P - e', '0'), placaRetangular('fundo', 'Fundo', 'corpo', 'P - e'), ...corposExtrasCaixaRetangular()],
   ligacoes: ligacoesLaterais(),
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"4x2"', altura: 'min(L, P) * 0.42' }],
-    ),
-  ],
+  simbolos: [simboloCaixaEsquematico('4x2')],
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' },
   tipos: tiposDn([20, 25], () => ({ L: 100, A: 50, P: 50 })),
   tipoPadrao: 'dn20',
@@ -64,12 +59,7 @@ const CAIXA_4X4 = familiaEletrica({
   parametros: [parametroDnEletrico([20, 25, 32, 40], 20), deEletrico(), dimensao('L', 'Largura', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
   corpos: [paredeRetangular('P - e', '0'), placaRetangular('fundo', 'Fundo', 'corpo', 'P - e'), ...corposExtrasCaixaRetangular()],
   ligacoes: ligacoesLaterais(),
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"4x4"', altura: 'min(L, P) * 0.42' }],
-    ),
-  ],
+  simbolos: [simboloCaixaEsquematico('4x4')],
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' },
   tipos: tiposDn([20, 25, 32, 40], () => ({ L: 100, A: 100, P: 50 })),
   tipoPadrao: 'dn20',
@@ -85,16 +75,7 @@ const CAIXA_OCTOGONAL = familiaEletrica({
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
   corpos: corposCaixaOctogonalRealista(),
   ligacoes: ligacoesLaterais(),
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [
-        { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) * 0.36' },
-        { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
-        { tipo: 'linha', de: ['0', 'P'], ate: ['L', '0'] },
-      ],
-    ),
-  ],
+  simbolos: [simboloCaixaEsquematico('octogonal')],
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' },
   tipos: tiposDn([20, 25], () => ({ L: 100, A: 100, P: 50 })),
   tipoPadrao: 'dn20',
@@ -122,15 +103,7 @@ const CAIXA_PASSAGEM = familiaEletrica({
     ligacaoEletrica('c', 'Entrada superior', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletrica('d', 'Entrada inferior', 'eletroduto', ['L / 2', 'P / 2', '0'], ['0', '0', '-1']),
   ].map((l) => ({ ...l, diametro: 'dEntrada > 0 ? dEntrada : De' })),
-  simbolos: [
-    simboloComMascara(
-      [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-      [
-        { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
-        { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"CP"', altura: 'min(L, P) * 0.42' },
-      ],
-    ),
-  ],
+  simbolos: [simboloCaixaEsquematico('passagem')],
   ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' },
   tipos: tiposDn([20, 25, 32, 40, 50], () => ({ L: 150, A: 150, P: 60 })),
   tipoPadrao: 'dn25',

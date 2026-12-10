@@ -6,6 +6,12 @@ import type { Corpo } from '../tiposCorpo.ts';
 import { corposQuadroRealista, corposInterruptorRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
 import { corposRaloSimplesRealista } from './mepCorposHidro.ts';
 import { corposBaciaSanitaria, corposLavatorio, simboloComMascara } from './mepCorposLoucas.ts';
+import {
+  simboloInterruptorEsquematico,
+  simboloLuminariaTetoEsquematico,
+  simboloQuadroEsquematico,
+  simboloTomadaEsquematico,
+} from './mepSimbolosEletrica.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, material, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -229,16 +235,7 @@ export const FAMILIA_TOMADA: Familia = comMep(
   }),
   {
     ligacoes: ligacoesDeTomada(),
-    simbolos: [
-      simboloComMascara(
-        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-        [
-          { tipo: 'circulo', centro: ['L / 3', 'P / 2'], raio: 'P / 8' },
-          { tipo: 'circulo', centro: ['2 * L / 3', 'P / 2'], raio: 'P / 8' },
-          { tipo: 'circulo', centro: ['L / 2', 'P / 4'], raio: 'P / 12' },
-        ],
-      ),
-    ],
+    simbolos: [simboloTomadaEsquematico('simples')],
     corpos: corposTomadaRealista(false),
     ifc: 'IFCOUTLET',
   },
@@ -275,12 +272,7 @@ export const FAMILIA_INTERRUPTOR: Familia = comMep(
   }),
   {
     ligacoes: ligacoesDeTomada(),
-    simbolos: [
-      simboloComMascara(
-        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-        [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"S"', altura: 'P * 0.6' }],
-      ),
-    ],
+    simbolos: [simboloInterruptorEsquematico('simples')],
     corpos: corposInterruptorRealista(),
     ifc: 'IFCSWITCHINGDEVICE',
   },
@@ -320,7 +312,7 @@ export const FAMILIA_LUMINARIA_TETO: Familia = comMep(
       ligacaoPonto('eletroduto_esq', 'Entrada de eletroduto: esquerda (CONFERIR)', 'eletroduto', 'ambos', ['0', 'P / 2', 'hInst + A / 2'], ['-1', '0', '0'], '20'),
       ligacaoPonto('eletroduto_dir', 'Entrada de eletroduto: direita (CONFERIR)', 'eletroduto', 'ambos', ['L', 'P / 2', 'hInst + A / 2'], ['1', '0', '0'], '20'),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P')])],
+    simbolos: [simboloLuminariaTetoEsquematico()],
     ifc: 'IFCLIGHTFIXTURE',
   },
 );
@@ -352,15 +344,7 @@ export const FAMILIA_QUADRO_DISTRIBUICAO: Familia = comMep(
   }),
   {
     ligacoes: [ligacaoPonto('eletroduto', 'Entrada de eletrodutos (parede traseira)', 'eletroduto', 'entrada', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], '32')],
-    simbolos: [
-      simboloComMascara(
-        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-        [
-          { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
-          { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"QD"', altura: 'P * 0.4' },
-        ],
-      ),
-    ],
+    simbolos: [simboloQuadroEsquematico()],
     corpos: corposQuadroRealista('P'),
     ifc: 'IFCBUILDINGELEMENTPROXY',
   },

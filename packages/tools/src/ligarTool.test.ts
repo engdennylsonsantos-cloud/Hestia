@@ -93,7 +93,9 @@ describe('ferramenta LigarTool', () => {
     expect(comps(ctx).length).toBe(antes);
   });
 
-  it('pontos de DN diferente mostram prévia vermelha (bloqueado) e não gravam no Enter', () => {
+  // Decisão do dono (0.2.9, liberada 10/12): DN diferente não bloqueia mais; o tubo mantém o DN e o encaixe
+  // com reduções entra junto da porta do aparelho.
+  it('pontos de DN diferente ligam com reduções encaixadas junto da porta (sem bloqueio)', () => {
     const ctx = makeEnv();
     const vaso = familiaDaBiblioteca('fam_vaso_sanitario')!;
     ctx.store.exec({ type: 'upsertFamily', family: structuredClone(vaso) });
@@ -118,9 +120,10 @@ describe('ferramenta LigarTool', () => {
     const t = tool('ligar', ctx.env);
     clickAt(t, 2, 0);
     clickAt(t, 3 + 0.18, 2 + 0.245);
-    expect(t.blocked?.()).toBe(true);
+    expect(t.blocked?.()).toBe(false);
     t.confirm();
-    expect(comps(ctx)).toHaveLength(2);
+    // Além do tubo e do vaso, a ligação grava ao menos uma redução.
+    expect(comps(ctx).length).toBeGreaterThan(2);
   });
 
   it('tecla L dentro de Tubo e Eletroduto aciona Ligar por atalho contextual', () => {

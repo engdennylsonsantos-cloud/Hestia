@@ -111,6 +111,12 @@ function aplicarTravaNaForma(corpo: Corpo, alvo: AlvoTravaCorpo, expr: string): 
     return null;
   }
   const forma = corpo.forma;
+  if (forma.tipo === 'malha') {
+    if (alvo === 'largura') { forma.largura = expr; return null; }
+    if (alvo === 'comprimento') { forma.profundidade = expr; return null; }
+    if (alvo === 'altura') { forma.altura = expr; return null; }
+    return `o alvo “${alvo}” não se aplica a este corpo`;
+  }
   if (alvo === 'comprimento') {
     if (forma.tipo === 'extrusao' || forma.tipo === 'transicao') {
       forma.comprimento = expr;

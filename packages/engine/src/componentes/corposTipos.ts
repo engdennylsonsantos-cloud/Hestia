@@ -1,4 +1,4 @@
-import type { DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
+import type { AncoraMalha, DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
 
 /*
  * CONTRATO dos corpos e ligações RESOLVIDOS (ADR 0061 §D2/§D3, CONTRATO.md §2.3). É a FRONTEIRA com o Rust, como
@@ -32,7 +32,18 @@ export type FormaCorpoResolvida =
     }
   | { tipo: 'varredura'; perfil: PerfilResolvido; caminho: CaminhoResolvido }
   | { tipo: 'varreduraMesclada'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; caminho: CaminhoResolvido }
-  | { tipo: 'transicao'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; comprimento: number; desvio: [number, number] };
+  | { tipo: 'transicao'; perfilA: PerfilResolvido; perfilB: PerfilResolvido; comprimento: number; desvio: [number, number] }
+  | {
+      tipo: 'malha';
+      largura: number;
+      profundidade: number;
+      altura: number;
+      posicoes: number[];
+      normais?: number[];
+      indices: number[];
+      dimensaoBase: [number, number, number];
+      ancoras?: AncoraMalha;
+    };
 
 export interface CorpoResolvido {
   id: string;

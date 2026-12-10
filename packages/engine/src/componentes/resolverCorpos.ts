@@ -171,6 +171,27 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       }
       return { tipo: 'transicao', perfilA, perfilB, comprimento: metros(comprimento), desvio };
     }
+    case 'malha': {
+      const largura = positivo(forma.largura, env, onde('largura'), erros);
+      const profundidade = positivo(forma.profundidade, env, onde('profundidade'), erros);
+      const altura = positivo(forma.altura, env, onde('altura'), erros);
+      if (largura === null || profundidade === null || altura === null) return null;
+      if (forma.posicoes.length < 9 || forma.indices.length < 3 || forma.dimensaoBase.some((d) => !(d > 0))) {
+        erros.push({ onde: onde('posicoes'), mensagem: 'malha importada inválida' });
+        return null;
+      }
+      return {
+        tipo: 'malha',
+        largura: metros(largura),
+        profundidade: metros(profundidade),
+        altura: metros(altura),
+        posicoes: forma.posicoes,
+        ...(forma.normais ? { normais: forma.normais } : {}),
+        indices: forma.indices,
+        dimensaoBase: forma.dimensaoBase,
+        ...(forma.ancoras ? { ancoras: forma.ancoras } : {}),
+      };
+    }
   }
 }
 

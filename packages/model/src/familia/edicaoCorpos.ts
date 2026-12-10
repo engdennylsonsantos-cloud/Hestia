@@ -165,6 +165,33 @@ export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string): Corpo {
       };
     case 'transicao':
       return { id, nome: 'Transição', papel: 'generico', quadro, forma: { tipo, perfilA: circulo('100'), perfilB: circulo('50'), comprimento: '200' } };
+    case 'malha':
+      return {
+        id,
+        nome: 'Malha importada',
+        papel: 'generico',
+        quadro,
+        forma: {
+          tipo,
+          largura: '100',
+          profundidade: '100',
+          altura: '100',
+          posicoes: [
+            0, 0, 0, 0.1, 0, 0, 0.1, 0.1, 0, 0, 0.1, 0,
+            0, 0, 0.1, 0.1, 0, 0.1, 0.1, 0.1, 0.1, 0, 0.1, 0.1,
+          ],
+          indices: [
+            0, 2, 1, 0, 3, 2,
+            4, 5, 6, 4, 6, 7,
+            0, 1, 5, 0, 5, 4,
+            1, 2, 6, 1, 6, 5,
+            2, 3, 7, 2, 7, 6,
+            3, 0, 4, 3, 4, 7,
+          ],
+          dimensaoBase: [0.1, 0.1, 0.1],
+          ancoras: { xMin: 0.2, xMax: 0.8, yMin: 0.2, yMax: 0.8, zMin: 0.2, zMax: 0.8 },
+        },
+      };
   }
 }
 

@@ -71,6 +71,13 @@ export const PT_CORPO = {
   fam_corpo_vazio_tag: 'vazio',
   fam_corpo_arredondar_arestas: 'Arredondar arestas (mm)',
   fam_corpo_chanfrar_arestas: 'Chanfrar arestas (mm)',
+  fam_corpo_malha: 'Malha importada',
+  fam_corpo_malha_importar: 'Importar GLB / OBJ / SKP',
+  fam_corpo_malha_lendo: 'Lendo malha...',
+  fam_corpo_malha_largura: 'Largura alvo (mm)',
+  fam_corpo_malha_profundidade: 'Profundidade alvo (mm)',
+  fam_corpo_malha_altura: 'Altura alvo (mm)',
+  fam_corpo_malha_ancoras: 'Âncoras das pontas (0 a 1)',
 } as const;
 
 type D = Record<keyof typeof PT_CORPO, string>;
@@ -143,6 +150,13 @@ export const EN_CORPO: D = {
   fam_corpo_vazio_tag: 'void',
   fam_corpo_arredondar_arestas: 'Edge fillet (mm)',
   fam_corpo_chanfrar_arestas: 'Edge chamfer (mm)',
+  fam_corpo_malha: 'Imported mesh',
+  fam_corpo_malha_importar: 'Import GLB / OBJ / SKP',
+  fam_corpo_malha_lendo: 'Reading mesh...',
+  fam_corpo_malha_largura: 'Target width (mm)',
+  fam_corpo_malha_profundidade: 'Target depth (mm)',
+  fam_corpo_malha_altura: 'Target height (mm)',
+  fam_corpo_malha_ancoras: 'End anchors (0 to 1)',
 };
 
 export const ES_CORPO: D = {
@@ -213,6 +227,13 @@ export const ES_CORPO: D = {
   fam_corpo_vazio_tag: 'vacío',
   fam_corpo_arredondar_arestas: 'Redondear aristas (mm)',
   fam_corpo_chanfrar_arestas: 'Chaflanar aristas (mm)',
+  fam_corpo_malha: 'Malla importada',
+  fam_corpo_malha_importar: 'Importar GLB / OBJ / SKP',
+  fam_corpo_malha_lendo: 'Leyendo malla...',
+  fam_corpo_malha_largura: 'Ancho objetivo (mm)',
+  fam_corpo_malha_profundidade: 'Profundidad objetivo (mm)',
+  fam_corpo_malha_altura: 'Altura objetivo (mm)',
+  fam_corpo_malha_ancoras: 'Anclas de extremos (0 a 1)',
 };
 
 export const DE_CORPO: D = {
@@ -283,4 +304,11 @@ export const DE_CORPO: D = {
   fam_corpo_vazio_tag: 'Abzug',
   fam_corpo_arredondar_arestas: 'Kanten verrunden (mm)',
   fam_corpo_chanfrar_arestas: 'Kanten fasen (mm)',
+  fam_corpo_malha: 'Importiertes Netz',
+  fam_corpo_malha_importar: 'GLB / OBJ / SKP importieren',
+  fam_corpo_malha_lendo: 'Netz wird geladen...',
+  fam_corpo_malha_largura: 'Zielbreite (mm)',
+  fam_corpo_malha_profundidade: 'Zieltiefe (mm)',
+  fam_corpo_malha_altura: 'Zielhöhe (mm)',
+  fam_corpo_malha_ancoras: 'Endanker (0 bis 1)',
 };

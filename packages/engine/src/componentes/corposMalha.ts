@@ -7,6 +7,7 @@ import { malhaRevolucao, posicionarPerfilRevolucao } from './corposMalhaRevoluca
 import { malhaTransicao } from './corposMalhaTransicao.ts';
 import { malhaVarredura } from './corposMalhaVarredura.ts';
 import { malhaVarreduraMesclada } from './corposMalhaVarreduraMesclada.ts';
+import { malhaImportada } from './corposMalhaImportada.ts';
 import { caixasSobrepoem, subtrairMalha } from './corposCsg.ts';
 
 /*
@@ -52,6 +53,8 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
     case 'transicao':
       if (f.perfilA.furos.length > 0 || f.perfilB.furos.length > 0) return { ok: false, erro: 'transição não aceita perfil com furos' };
       return { ok: true, malha: malhaTransicao(f.perfilA, f.perfilB, f.comprimento, f.desvio) };
+    case 'malha':
+      return { ok: true, malha: malhaImportada(f) };
   }
 }
 

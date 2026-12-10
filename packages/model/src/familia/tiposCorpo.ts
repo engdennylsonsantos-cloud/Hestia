@@ -48,6 +48,16 @@ export interface Caminho {
   segmentosPorCurva?: Expr;
 }
 
+/** Frações em [0, 1] que delimitam as pontas rígidas da malha importada no estiramento por 27 zonas (F6). */
+export interface AncoraMalha {
+  xMin?: number;
+  xMax?: number;
+  yMin?: number;
+  yMax?: number;
+  zMin?: number;
+  zMax?: number;
+}
+
 export type FormaCorpo =
   | { tipo: 'extrusao'; perfil: Perfil; comprimento: Expr; arredondarArestas?: Expr; chanfrarArestas?: Expr }
   /**
@@ -60,7 +70,20 @@ export type FormaCorpo =
   /** Mesclagem entre dois perfis ao longo de um caminho com curvas (redução curva, joelho com redução, pescoço cônico curvo). */
   | { tipo: 'varreduraMesclada'; perfilA: Perfil; perfilB: Perfil; caminho: Caminho }
   /** Mesclagem entre dois perfis ao longo de +Z (redução, cone, transição redondo → retangular). */
-  | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 };
+  | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 }
+  /** Malha importada (GLB/glTF/OBJ/SKP) normalizada em [0..dx]×[0..dy]×[0..dz] m com estiramento por zonas (F6). */
+  | {
+      tipo: 'malha';
+      largura: Expr;
+      profundidade: Expr;
+      altura: Expr;
+      posicoes: number[];
+      normais?: number[];
+      indices: number[];
+      dimensaoBase: [number, number, number];
+      ancoras?: AncoraMalha;
+      origemArquivo?: string;
+    };
 
 export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'tampa' | 'visor';
 export type VistaFamilia = 'planta' | 'corte' | 'elevacao' | '3d';

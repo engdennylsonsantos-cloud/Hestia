@@ -75,6 +75,13 @@ export const FR_CORPO: D = {
   fam_corpo_vazio_tag: 'vide',
   fam_corpo_arredondar_arestas: 'Arrondir arêtes (mm)',
   fam_corpo_chanfrar_arestas: 'Chanfreiner arêtes (mm)',
+  fam_corpo_malha: 'Maillage importé',
+  fam_corpo_malha_importar: 'Importer GLB / OBJ / SKP',
+  fam_corpo_malha_lendo: 'Lecture du maillage...',
+  fam_corpo_malha_largura: 'Largeur cible (mm)',
+  fam_corpo_malha_profundidade: 'Profondeur cible (mm)',
+  fam_corpo_malha_altura: 'Hauteur cible (mm)',
+  fam_corpo_malha_ancoras: 'Ancres d’extrémité (0 à 1)',
 };
 
 export const IT_CORPO: D = {
@@ -145,6 +152,13 @@ export const IT_CORPO: D = {
   fam_corpo_vazio_tag: 'vuoto',
   fam_corpo_arredondar_arestas: 'Raccordare spigoli (mm)',
   fam_corpo_chanfrar_arestas: 'Smussare spigoli (mm)',
+  fam_corpo_malha: 'Mesh importata',
+  fam_corpo_malha_importar: 'Importa GLB / OBJ / SKP',
+  fam_corpo_malha_lendo: 'Lettura mesh...',
+  fam_corpo_malha_largura: 'Larghezza target (mm)',
+  fam_corpo_malha_profundidade: 'Profondità target (mm)',
+  fam_corpo_malha_altura: 'Altezza target (mm)',
+  fam_corpo_malha_ancoras: 'Ancore alle estremità (0 a 1)',
 };
 
 export const PL_CORPO: D = {
@@ -215,4 +229,11 @@ export const PL_CORPO: D = {
   fam_corpo_vazio_tag: 'pusty',
   fam_corpo_arredondar_arestas: 'Zaokrąglij krawędzie (mm)',
   fam_corpo_chanfrar_arestas: 'Fazuj krawędzie (mm)',
+  fam_corpo_malha: 'Importowana siatka',
+  fam_corpo_malha_importar: 'Importuj GLB / OBJ / SKP',
+  fam_corpo_malha_lendo: 'Wczytywanie siatki...',
+  fam_corpo_malha_largura: 'Docelowa szerokość (mm)',
+  fam_corpo_malha_profundidade: 'Docelowa głębokość (mm)',
+  fam_corpo_malha_altura: 'Docelowa wysokość (mm)',
+  fam_corpo_malha_ancoras: 'Kotwice końców (0 do 1)',
 };

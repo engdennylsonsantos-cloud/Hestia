@@ -15,7 +15,7 @@ import type { Problema } from './validar.ts';
  * estouro de triângulos. Nunca lança.
  */
 
-const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao']);
+const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha']);
 
 /** Todos os campos de fórmula de um corpo, com o `onde` de cada um (inclui o perfil e o caminho). */
 export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
@@ -86,6 +86,11 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
         add('forma.desvio[0]', desvio[0], true, permiteIN);
         add('forma.desvio[1]', desvio[1], true, permiteIN);
       }
+      break;
+    case 'malha':
+      add('forma.largura', forma.largura, true, permiteIN);
+      add('forma.profundidade', forma.profundidade, true, permiteIN);
+      add('forma.altura', forma.altura, true, permiteIN);
       break;
     default:
       break;
@@ -180,8 +185,57 @@ function validarForma(forma: Record<string, unknown>, onde: string, out: Problem
       if (temFuros(forma.perfilB)) out.push(criarProblema('tipo', 'a transição não aceita furos (perfil oco)', `${base}.perfilB`));
       exigirPositivo(forma.comprimento, `${base}.comprimento`, out);
       break;
+    case 'malha':
+      validarMalha(forma, base, out);
+      break;
     default:
       break;
+  }
+}
+
+function validarMalha(forma: Record<string, unknown>, base: string, out: Problema[]): void {
+  exigirPositivo(forma.largura, `${base}.largura`, out);
+  exigirPositivo(forma.profundidade, `${base}.profundidade`, out);
+  exigirPositivo(forma.altura, `${base}.altura`, out);
+
+  const pos = forma.posicoes;
+  if (!Array.isArray(pos) || pos.length < 9 || pos.length % 3 !== 0 || pos.some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+    out.push(criarProblema('tipo', 'posicoes precisa ter múltiplos de 3 números finitos (mín. 3 vértices)', `${base}.posicoes`));
+  }
+  const nVerts = Array.isArray(pos) ? Math.floor(pos.length / 3) : 0;
+  const idx = forma.indices;
+  if (!Array.isArray(idx) || idx.length < 3 || idx.length % 3 !== 0 || idx.some((v) => typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= nVerts)) {
+    out.push(criarProblema('tipo', 'indices precisa listar triângulos válidos dentro de posicoes', `${base}.indices`));
+  } else if (idx.length / 3 > LIMITES_CORPO.triangulosPorCorpo) {
+    out.push(criarProblema('limite', `malha passa de ${LIMITES_CORPO.triangulosPorCorpo} triângulos`, `${base}.indices`));
+  }
+  if (forma.normais !== undefined) {
+    const nm = forma.normais;
+    if (!Array.isArray(nm) || !Array.isArray(pos) || nm.length !== pos.length || nm.some((v) => typeof v !== 'number' || !Number.isFinite(v))) {
+      out.push(criarProblema('tipo', 'normais precisa ter o mesmo tamanho de posicoes', `${base}.normais`));
+    }
+  }
+  const dim = forma.dimensaoBase;
+  if (!Array.isArray(dim) || dim.length !== 3 || dim.some((v) => typeof v !== 'number' || !Number.isFinite(v) || !(v > 0))) {
+    out.push(criarProblema('faixa', 'dimensaoBase precisa de 3 dimensões maiores que zero', `${base}.dimensaoBase`));
+  }
+  if (forma.ancoras !== undefined) {
+    if (!ehObjeto(forma.ancoras)) {
+      out.push(criarProblema('tipo', 'ancoras precisa ser um objeto', `${base}.ancoras`));
+    } else {
+      for (const par of [['xMin', 'xMax'], ['yMin', 'yMax'], ['zMin', 'zMax']] as const) {
+        const a = forma.ancoras[par[0]];
+        const b = forma.ancoras[par[1]];
+        for (const [k, val] of [[par[0], a], [par[1], b]] as const) {
+          if (val !== undefined && (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 1)) {
+            out.push(criarProblema('faixa', `${k} precisa estar em [0, 1]`, `${base}.ancoras.${k}`));
+          }
+        }
+        if (typeof a === 'number' && typeof b === 'number' && a > b) {
+          out.push(criarProblema('faixa', `${par[0]} não pode passar de ${par[1]}`, `${base}.ancoras`));
+        }
+      }
+    }
   }
 }
 

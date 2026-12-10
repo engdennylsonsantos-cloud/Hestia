@@ -17,6 +17,7 @@
 .fam-corpo-li { display: flex; align-items: center; gap: 4px; }
 .fam-corpo-li .fam-mut { margin-left: auto; font-size: 11px; }
 .fam-corpo-erro-faixa { margin: 4px 6px; max-width: 260px; }
+.fam-arquivo-oculto { display: none; }
 
 .fam-corpo-material {
   display: flex;

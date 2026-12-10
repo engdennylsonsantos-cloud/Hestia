@@ -5,8 +5,8 @@
  */
 import type { Vec2 } from '@hestia/geom';
 import { resolveAngularDimension, resolveLevel, resolveRoofs } from '@hestia/engine';
-import { areaPlanProfile, buildPlanGeometry, drawnAnnotations, levelBox, LIGHT, resolverZoom, roofFootprint, type PlanOps, type PlanProfile } from '@hestia/render';
-import { angularDimensionGeometry, areaPlanOf, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionPoints, dimensionStyleFor, dimensionText, unitsOf, type AreaPlan, type DxfLayerLineType, type DxfLayerStyle, type Id, type Project } from '@hestia/model';
+import { areaPlanProfile, buildPlanGeometry, drawnAnnotations, levelBox, LIGHT, resolverZoom, roofFootprint, tonsDaDisciplinaNoDesenho, type PlanOps, type PlanProfile } from '@hestia/render';
+import { angularDimensionGeometry, areaPlanOf, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionPoints, dimensionStyleFor, dimensionText, hiddenElementIdsOf, planAnnotationIds, planOf, unitsOf, type AreaPlan, type DxfLayerLineType, type DxfLayerStyle, type Id, type Project } from '@hestia/model';
 import { dxfDocOf, DXF_LINE_WEIGHT_DEFAULT, writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfLevelGeometry, type DxfUnit } from '@hestia/io';
 import { dxfGeometryOf } from './dxfExport.ts';
 import { t, useI18n, type Lang } from './i18n.ts';
@@ -61,8 +61,17 @@ const samePoint = (a: Vec2, b: Vec2): boolean => Math.abs(a.x - b.x) < 1e-6 && M
  * Entidades R2000 das anotações da planta de área (cotas, textos e detalhes). A geometria da planta já as desenha quando o
  * render da área passou a incluí-las; o que ainda não estiver nas operações entra aqui, sem duplicar.
  */
-function areaAnnotationEntities(p: Project, plan: AreaPlan, ops: PlanOps): DxfDocEntity[] {
-  const a = drawnAnnotations(p, plan.levelId, plan);
+function areaAnnotationEntities(p: Project, plan: AreaPlan, ops: PlanOps, hidden?: ReadonlySet<Id>): DxfDocEntity[] {
+  const todas = drawnAnnotations(p, plan.levelId, plan);
+  const keep = <T extends { id: Id }>(xs: T[]): T[] => (hidden?.size ? xs.filter((x) => !hidden.has(x.id)) : xs);
+  const a = {
+    ...todas,
+    dimensions: keep(todas.dimensions),
+    texts: keep(todas.texts),
+    detailLines: keep(todas.detailLines),
+    detailRegions: keep(todas.detailRegions),
+    tags: keep(todas.tags),
+  };
   if (a.dimensions.length + a.texts.length + a.detailLines.length + a.detailRegions.length === 0) return [];
   const out: DxfDocEntity[] = [];
   const line = (layer: string, start: Vec2, end: Vec2): void => {
@@ -116,9 +125,15 @@ export function areaPlanDxf(p: Project, planId: Id, units?: DxfUnit, lang: Lang 
   const height = Math.max(300, (box.maxY - box.minY) * zoom + 200);
   const viewport = { cx: (box.minX + box.maxX) / 2, cy: (box.minY + box.maxY) / 2, zoom, width, height };
   const g = plan.graphics;
+  // Ocultos da vista de área (Hide in View dela) mais o tom `hidden` da disciplina do nível, como a tela e a prancha.
+  const plano = planOf(p, plan.levelId);
+  const ocultos = new Set<Id>(hiddenElementIdsOf(p, plan.hidden));
+  for (const id of tonsDaDisciplinaNoDesenho(p, plano.discipline, plano).hidden) ocultos.add(id);
+  // A categoria `annotation` alcança as anotações da vista (as próprias ou as do nível, quando ela herda).
+  if (plan.hidden?.categories?.includes('annotation')) for (const id of planAnnotationIds({ annotations: drawnAnnotations(p, plan.levelId, plan) })) ocultos.add(id);
   // Modelo: as mesmas categorias/intervalo da planta de piso, filtradas pelos gráficos da área. As anotações do nível
-  // não entram aqui: a área usa as anotações da própria vista (abaixo).
-  const base = dxfGeometryOf(p, plan.levelId, g.showRoofs !== false);
+  // não entram aqui: a área usa as anotações da própria vista (abaixo). `extraHidden` leva o Hide in View da área.
+  const base = dxfGeometryOf(p, plan.levelId, g.showRoofs !== false, undefined, undefined, ocultos);
   const modelGeo: DxfLevelGeometry = {
     ...base,
     rooms: [],
@@ -158,6 +173,7 @@ export function areaPlanDxf(p: Project, planId: Id, units?: DxfUnit, lang: Lang 
     below: null,
     areaPlan: plan,
     profile,
+    ...(ocultos.size === 0 ? {} : { hidden: ocultos }),
     viewport,
     theme: LIGHT,
     dark: false,
@@ -169,7 +185,7 @@ export function areaPlanDxf(p: Project, planId: Id, units?: DxfUnit, lang: Lang 
     lang,
   }), zoom);
   // Cotas/textos/detalhes de `plan.annotations`: o render da área pode já desenhá-los; o que faltar entra aqui.
-  const areaEntities = [...opsDocOf(p, ops, zoom).entities, ...areaAnnotationEntities(p, plan, ops)];
+  const areaEntities = [...opsDocOf(p, ops, zoom).entities, ...areaAnnotationEntities(p, plan, ops, ocultos)];
   const modelDoc = dxfDocOf(p, plan.levelId, modelGeo);
   const layers = new Map<string, DxfDocLayer>();
   for (const layer of [...modelDoc.layers, ...layersOfEntities(p, areaEntities)]) layers.set(layer.name, layer);

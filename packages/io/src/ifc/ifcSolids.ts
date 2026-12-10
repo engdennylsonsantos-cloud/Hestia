@@ -118,8 +118,9 @@ export function localPlacement(w: StepWriter, relTo: number | null, loc: readonl
 /** Perfil de área do polígono (contorno e furos). Espera o polígono já normalizado. */
 function profileOf(w: StepWriter, polygon: IfcPolygon): number {
   const curve = (ring: IfcRing): number => {
-    const pts = [...ring, ring[0]!].map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
-    return w.add('IFCPOLYLINE', [list(pts)]);
+    // O ponto de fechamento é a MESMA entidade do primeiro (regra GEM111: idêntico por referência).
+    const pts = ring.map((p) => ref(w.add('IFCCARTESIANPOINT', [list([num(p.x), num(p.y)])])));
+    return w.add('IFCPOLYLINE', [list(pts.length > 0 ? [...pts, pts[0]!] : pts)]);
   };
   const [outer, ...holes] = polygon;
   const outerCurve = curve(outer ?? []);
@@ -277,7 +278,7 @@ export function prismsShape(w: StepWriter, ctx: number, prisms: readonly IfcPris
  * Representação do corpo de um produto: IFCSHAPEREPRESENTATION no contexto `ctx` (tipo `SweptSolid` ou `Brep`) dentro de
  * IFCPRODUCTDEFINITIONSHAPE. Devolve o id da definição de forma.
  */
-export function bodyShape(w: StepWriter, ctx: number, type: 'SweptSolid' | 'Brep', items: readonly number[]): number {
+export function bodyShape(w: StepWriter, ctx: number, type: 'SweptSolid' | 'Brep' | 'Clipping', items: readonly number[]): number {
   const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", `'${type}'`, list(items.map(ref))]);
   return w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
 }

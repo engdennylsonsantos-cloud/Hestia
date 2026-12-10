@@ -14,6 +14,7 @@ import { ServicoGuardaCorpo } from '../packages/engine/src/kernelGuardaCorpoServ
 import { definirGerenciadorDoGuardaCorpo } from '../packages/engine/src/kernelGuardaCorpoServico.ts';
 import { buildGuardaCorpoSolids } from '../packages/render/src/model3d/guardaCorpo3d.ts';
 import { projectIfc } from '../apps/web/src/editor/ifcExport.ts';
+import { dumpIfc } from './dumpIfc.ts';
 import { categoryIdsOf } from '../apps/web/src/editor/viewVisibility.ts';
 import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
 import { GerenciadorKernelV2 } from '../packages/geom/src/kernel/v2/gerenciador.ts';
@@ -101,6 +102,7 @@ describe('guarda-corpo: integração de ponta a ponta (escada em L, dois lados)'
 
     // IFC: IFCRAILING pai e partes agregadas.
     const ifc = projectIfc(p, new Date('2026-01-01T00:00:00Z'), 'pt');
+    dumpIfc('guarda-corpo', ifc);
     expect(ifc).toContain('IFCRAILING(');
     expect(ifc).toContain('IFCRELAGGREGATES(');
     srv.encerrar();

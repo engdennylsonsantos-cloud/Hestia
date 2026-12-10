@@ -4,8 +4,9 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createEmptyProject, makeCeiling, makeRoom, makeWall, ProjectStore, type Project } from '../../packages/model/src/index.ts';
+import { createEmptyProject, makeCeiling, makeRoof, makeRoom, makeWall, ProjectStore, type Project } from '../../packages/model/src/index.ts';
 import { buildTemplate, type TemplateId } from '../../packages/model/src/templates.ts';
+import { projetoTodosOsElementos } from './fixture-todos.ts';
 import { projectIfc } from '../../apps/web/src/editor/ifcExport.ts';
 
 const MODELOS: TemplateId[] = ['house2', 'studio', 'house-premium', 'predio10', 'esquadrias'];
@@ -66,3 +67,52 @@ const texto = projectIfc(ambientes, DATA);
 const arquivo = join(SAIDA, 'casa-ambientes.ifc');
 writeFileSync(arquivo, texto);
 console.log(`${arquivo}: ${ambientes.levels.length} nível(is), ${Object.keys(ambientes.elements).length} elemento(s), ${(texto.length / 1024).toFixed(0)} kB`);
+
+// Casa com ambientes georreferenciada (São Paulo, SIRGAS 2000 / UTM 23S, norte a 30°): cobre IfcProjectedCRS + IfcMapConversion.
+const georref: Project = {
+  ...casaComAmbientes(),
+  localizacao: { origemE: 333000, origemN: 7394000, cotaZero: 760, norteVerdadeiro: (30 * Math.PI) / 180, utmZona: 23, hemisferio: 'S', latitude: -23.55, longitude: -46.63 },
+};
+const textoGeorref = projectIfc(georref, DATA);
+const arquivoGeorref = join(SAIDA, 'casa-georref.ifc');
+writeFileSync(arquivoGeorref, textoGeorref);
+console.log(`${arquivoGeorref}: ${georref.levels.length} nível(is), ${Object.keys(georref.elements).length} elemento(s), ${(textoGeorref.length / 1024).toFixed(0)} kB`);
+
+/** Casa de telhado de duas águas com as quatro paredes anexadas ao telhado: as de oitão (y = 0 e y = 8) sobem em V até a cumeeira. */
+export function casaComOitao(): Project {
+  const store = new ProjectStore(createEmptyProject('Casa com oitão'));
+  store.exec({
+    type: 'addRoof',
+    roof: makeRoof({
+      id: 'qr_telhado',
+      typeId: 'rt_ceramica',
+      levelId: 'lv_0',
+      boundary: [{ x: -1, y: -1 }, { x: 7, y: -1 }, { x: 7, y: 9 }, { x: -1, y: 9 }],
+      shape: 'gable',
+      slopePercent: 30,
+      dir: { x: 0, y: 1 },
+      heightOffset: 3,
+    }),
+  });
+  const anel: Array<[number, number]> = [[0, 0], [6, 0], [6, 8], [0, 8]];
+  anel.forEach((a, i) => {
+    const b = anel[(i + 1) % anel.length]!;
+    store.exec({
+      type: 'addWall',
+      wall: makeWall({ id: `qo${i}`, typeId: store.project.defaults.wallTypeId, levelId: 'lv_0', a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] }, height: 3, attachTopToRoof: true }),
+    });
+  });
+  return store.project;
+}
+const oitao = casaComOitao();
+const textoOitao = projectIfc(oitao, DATA);
+const arquivoOitao = join(SAIDA, 'casa-oitao.ifc');
+writeFileSync(arquivoOitao, textoOitao);
+console.log(`${arquivoOitao}: ${oitao.levels.length} nível(is), ${Object.keys(oitao.elements).length} elemento(s), ${(textoOitao.length / 1024).toFixed(0)} kB`);
+
+// Todos os tipos de elemento que saem sem kernel (regra R2): `fixture-todos.ts`.
+const todos = projetoTodosOsElementos();
+const textoTodos = projectIfc(todos, DATA);
+const arquivoTodos = join(SAIDA, 'todos-elementos.ifc');
+writeFileSync(arquivoTodos, textoTodos);
+console.log(`${arquivoTodos}: ${todos.levels.length} nível(is), ${Object.keys(todos.elements).length} elemento(s), ${(textoTodos.length / 1024).toFixed(0)} kB`);

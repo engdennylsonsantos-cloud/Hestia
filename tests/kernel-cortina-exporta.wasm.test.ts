@@ -10,6 +10,7 @@ import { projetoComCortina } from '../packages/engine/src/fixtureCortina.ts';
 import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
 import { GerenciadorKernelV2 } from '../packages/geom/src/kernel/v2/gerenciador.ts';
 import { ifcGeometryOf, projectIfcComAvisos } from '../apps/web/src/editor/ifcExport.ts';
+import { dumpIfc } from './dumpIfc.ts';
 import { planDxf } from '../apps/web/src/editor/dxfExport.ts';
 
 const caminho = caminhoDoWasm();
@@ -38,6 +39,7 @@ describe('cortina do kernel na exportação IFC', () => {
     definirGerenciadorDaCortina(() => ger);
     const p = projetoComCortina();
     const geo = ifcGeometryOf(p);
+    dumpIfc('cortina', projectIfcComAvisos(p, DATA, 'pt').texto);
     expect(geo.curtains).toBeDefined();
     expect(geo.curtains!.prototypes).toHaveLength(2);
     expect(geo.curtains!.walls).toHaveLength(1);

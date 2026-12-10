@@ -36,7 +36,7 @@ const ratio = (v: number, fallback: number): number => (Number.isFinite(v) ? Mat
  *   (fosco tem expoente baixo e reflexo largo; espelhado tem expoente alto e reflexo estreito). `ReflectanceMethod`
  *   fica `.NOTDEFINED.`: o Hestia não modela o método de reflectância.
  */
-function addMaterialStyle(c: IfcCtx, m: Material, material: number): number {
+function addSurfaceStyle(c: IfcCtx, m: Material): number {
   const [r, g, b] = rgbOf(m.color);
   const opacity = ratio(m.opacity, 1);
   const gloss = ratio(m.gloss, 0);
@@ -54,7 +54,12 @@ function addMaterialStyle(c: IfcCtx, m: Material, material: number): number {
     `IFCSPECULAREXPONENT(${num(8 + 120 * gloss)})`,
     en('NOTDEFINED'),
   ]);
-  const style = c.w.add('IFCSURFACESTYLE', [stepString(m.name), en('BOTH'), list([ref(rendering)])]);
+  return c.w.add('IFCSURFACESTYLE', [stepString(m.name), en('BOTH'), list([ref(rendering)])]);
+}
+
+/** Estilo do material + o caminho `IFCMATERIALDEFINITIONREPRESENTATION` até o `IFCMATERIAL` (que já está ligado a um produto). */
+function addMaterialStyle(c: IfcCtx, m: Material, material: number): number {
+  const style = addSurfaceStyle(c, m);
   const item = c.w.add('IFCSTYLEDITEM', [OMIT, list([ref(style)]), OMIT]);
   const representation = c.w.add('IFCSTYLEDREPRESENTATION', [ref(c.ctx), stepString('Style'), stepString('Style'), list([ref(item)])]);
   c.w.add('IFCMATERIALDEFINITIONREPRESENTATION', [stepString(m.name), OMIT, list([ref(representation)]), ref(material)]);
@@ -72,6 +77,13 @@ export function addStyles(c: IfcCtx): void {
     const m = c.p.materials[id];
     if (material === undefined || m === undefined) continue;
     c.styles.set(id, addMaterialStyle(c, m, material));
+  }
+  // Materiais só de peça (vidro, aço, concreto de uma esquadria): ficam sem `IFCMATERIAL`, só com o `IFCSURFACESTYLE`
+  // que as peças usam. Um `IFCMATERIAL` que nenhum produto associa é recurso órfão (regra IFC106).
+  for (const id of [...(c.styleOnly ?? [])].sort()) {
+    const m = c.p.materials[id];
+    if (m === undefined || c.styles.has(id)) continue;
+    c.styles.set(id, addSurfaceStyle(c, m));
   }
 }
 

@@ -357,7 +357,7 @@ describe('exportIfc', () => {
       const props = propsOfPset(line, byId);
       expect(props.get('IsExternal'), line).toMatch(/^IFCBOOLEAN\(\.(T|F)\.\)$/);
       expect(props.get('LoadBearing'), line).toBe('IFCBOOLEAN(.F.)');
-      expect(props.get('Reference'), line).toMatch(/^IFCLABEL\('.*'\)$/);
+      expect(props.get('Reference'), line).toMatch(/^IFCIDENTIFIER\('.*'\)$/);
       externals.push(props.get('IsExternal')!);
     }
     // A casa de teste tem o perímetro externo e quatro divisórias: a fachada é a que dá para fora.

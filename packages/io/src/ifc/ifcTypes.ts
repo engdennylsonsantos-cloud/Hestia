@@ -33,6 +33,11 @@ export interface IfcWallGeo {
   baseZ: number;
   height: number;
   /** Parede inclinada: mapa de planta (x, y, z relativa à base) e se o eixo é reto (extrusão oblíqua) ou em arco (malha); `zs` = cotas intermediárias (junção exata de arco, J4) em que a malha parte as laterais. */
+  /**
+   * Perfil de topo resolvido pelo motor (altura acima da base em cada `t` ao longo do eixo, do ponto `a` para o `b`): o topo
+   * anexado ao telhado, ao piso ou editado à mão. Só em parede reta e vertical. `height` é a altura máxima do perfil.
+   */
+  topProfile?: Array<{ t: number; h: number }>;
   tilt?: { map: (x: number, y: number, z: number) => [number, number]; straight: boolean; zs?: number[] };
 }
 
@@ -181,7 +186,7 @@ export interface IfcMassaGeo {
   mesh: { positions: number[]; indices: number[] };
   /** Número de cascas (cópias do arranjo) na malha. */
   copias: number;
-  /** Volume, áreas e altura somados sobre as cópias; ausente = sem `Pset_Hestia_Massa` de quantidades. */
+  /** Volume, áreas e altura somados sobre as cópias; ausente = sem `Hestia_Massa` de quantidades. */
   quantidades?: { volume: number; areaLateral: number; areaBase: number; areaTopo: number; altura: number };
 }
 

@@ -241,7 +241,7 @@ export function desenharComponenteEmPlanta(
   labels: LabelOp[] = [],
   tubo: OpcoesTubo = {},
 ): void {
-  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe, theme.bg);
+  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe, theme.bg, tubo.escala);
   labels.push(...simb.labels);
   if (!simb.substituiGeometria) desenharGeometriaDoComponente(p, c, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado, labels, tubo);
   fills.push(...simb.fills);

@@ -134,8 +134,7 @@ export function simboloPontoComunicacaoEsquematico(tipo: 'tv' | 'dados' | 'telef
     return simboloEletricoPlanta('Ponto de dados (planta)', [
       ...encostoParede('L / 2', 70, 40),
       ...trianguloTomada('L / 2', -40, 140, 125, false),
-      { tipo: 'linha', de: ['L / 2', 'P - 40'], ate: ['L / 2', 'P - 165'] },
-      { tipo: 'texto', posicao: ['L / 2', 'P - 84'], texto: '"D"', altura: '56' },
+      { tipo: 'texto', posicao: ['L / 2', 'P - 84'], texto: '"D"', altura: '64' },
     ]);
   }
   if (tipo === 'telefone') {

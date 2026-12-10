@@ -100,9 +100,29 @@ function aplicarPrimitivo(prim: PrimitivoResolvido, saida: GeometriaSimbolo, apl
   }
 }
 
-/** Rótulo de planta de um texto de símbolo: `papel` com escala 1 e corpo em mm = altura (m) × 1000. */
-export function rotuloDeTexto(at: Vec2, texto: string, altura: number, cor: string, rotacao: number): LabelOp {
-  return { at, text: texto, color: cor, rotation: rotacao, papel: { escala: 1, fontMm: Math.max(altura, 0) * 1000 } };
+/** Altura mínima legível em prancha (mm no papel) para textos de símbolos 2D nas escalas de projeto (1:50, 1:100). */
+export const ALTURA_MINIMA_TEXTO_SIMBOLO_MM = 2.0;
+
+/**
+ * Rótulo de planta de um texto de símbolo: sem escala de vista, usa `escala: 1` e corpo em mm = altura (m) × 1000.
+ * Com `escala > 1` (ex.: 50 ou 100), garante o piso mínimo de `ALTURA_MINIMA_TEXTO_SIMBOLO_MM` na prancha impressa.
+ */
+export function rotuloDeTexto(
+  at: Vec2,
+  texto: string,
+  altura: number,
+  cor: string,
+  rotacao: number,
+  escala?: number,
+): LabelOp {
+  const modeloMm = Math.max(altura, 0) * 1000;
+  if (escala !== undefined && escala > 1 && modeloMm > 0) {
+    const papelMm = modeloMm / escala;
+    if (papelMm < ALTURA_MINIMA_TEXTO_SIMBOLO_MM) {
+      return { at, text: texto, color: cor, rotation: rotacao, center: true, papel: { escala, fontMm: ALTURA_MINIMA_TEXTO_SIMBOLO_MM } };
+    }
+  }
+  return { at, text: texto, color: cor, rotation: rotacao, papel: { escala: 1, fontMm: modeloMm } };
 }
 
 /** Símbolos da planta de um componente: máscaras, traços e textos já no mundo, e se algum deles substitui a geometria automática. */
@@ -117,7 +137,7 @@ export interface SimbolosDePlanta {
  * Símbolos de planta (`vistas` com `planta` e `plano: xy`) que valem para este detalhe. Acompanham a instância: rotação Z e
  * espelho entram por `pontoNoMundo`. Sem símbolos, devolve listas vazias e `substituiGeometria: false`.
  */
-export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff'): SimbolosDePlanta {
+export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number): SimbolosDePlanta {
   const res = resolverComponente(p, c);
   const visiveis = (res.simbolos ?? []).filter(
     (s) => s.vistas.includes('planta') && s.plano === 'xy' && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
@@ -137,7 +157,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
     for (const traco of g.strokes) {
       strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: 1, color: cor, alpha: 1, ...(traco.tracejado ? { dash: DASH_TRACEJADO } : {}) });
     }
-    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus));
+    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus, escala));
   }
   return { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
 }

@@ -2,7 +2,7 @@ import { avaliarDerivacao, avaliarEncontro, posicionarConexao, tipoDaFamiliaDeTu
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
-import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, planejarCaminhoOrtogonal, type CaminhoOrtogonal, type Eixo } from './tuboCaminho.ts';
+import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, planejarCaminhoNaBase, planejarCaminhoOrtogonal, type CaminhoOrtogonal, type Eixo } from './tuboCaminho.ts';
 import { semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } from './tuboPrumada.ts';
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
@@ -81,10 +81,15 @@ function unitario(u: readonly number[], v: readonly number[]): [number, number, 
 export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, avisos: string[]): PlanoPrumada {
   const saida = a.direcao ? eixoDaDirecao(a.direcao) : null;
   const dirB = b.direcao ? eixoDaDirecao(b.direcao) : null;
-  if ((saida || dirB) && e.respeitaEntradas && e.declividade === 0 && e.modo !== 'diagonal') {
+  const obliquo = Boolean((a.direcao && !saida) || (b.direcao && !dirB));
+  if ((saida || dirB || obliquo) && (e.respeitaEntradas || obliquo) && e.declividade === 0 && e.modo !== 'diagonal') {
     const [r0, r1] = recuosDoJoelho(e.projeto, e.regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
     const recuo = Math.max(r0, r1);
-    const caminho = planejarCaminhoOrtogonal(a.xyz, b.xyz, saida, dirB ? eixoOposto(dirB) : null, e.modo, recuo > 0 ? 2 * recuo + MARGEM_ENTRE_JOELHOS : 0.05, recuo > 0 ? 3 * recuo : DESVIO_SEM_CURVA);
+    const minimo = recuo > 0 ? 2 * recuo + MARGEM_ENTRE_JOELHOS : 0.05;
+    const desvio = recuo > 0 ? 3 * recuo : DESVIO_SEM_CURVA;
+    const caminho = obliquo
+      ? planejarCaminhoNaBase(a.xyz, b.xyz, a.direcao ?? null, b.direcao ?? null, e.modo, minimo, desvio)
+      : planejarCaminhoOrtogonal(a.xyz, b.xyz, saida, dirB ? eixoOposto(dirB) : null, e.modo, minimo, desvio);
     if (caminho) return { bloqueio: null, intermediarios: caminho.intermediarios };
     avisos.push('Sem caminho em 90° que respeite a direção das entradas: o trecho foi ligado direto e a rede pode acusar ligação incompatível.');
   }

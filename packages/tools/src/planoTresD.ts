@@ -18,6 +18,7 @@ import {
 import { ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { podeUsarNoPlano } from './visibilidade.ts';
 import { portaCompativelCom } from './tuboCorteHelper.ts';
+import { eixosHospedeirosNoPonto, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
@@ -278,7 +279,7 @@ export function resolvePontoTubo3d(
   bitolaLivre: boolean,
   declividade: number,
   padraoZ: number,
-): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3 } {
+): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3; rotuloEixo?: string } {
   const proj = env.project();
   const raio = raioDoPonteiro(env, p);
   const res = pontoDoTresD(env, raio, {
@@ -317,12 +318,28 @@ export function resolvePontoTubo3d(
     return { porta: null, meio: res.meio, cursor3d: res.meio.xyz, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
   }
 
+  let rx = res.ponto[0];
+  let ry = res.ponto[1];
+  let rotuloEixo: string | undefined;
+  if (ehFim && inicio && !p.shift) {
+    const orig = { x: inicio.xyz[0], y: inicio.xyz[1] };
+    const candidatos = [
+      ...eixosHospedeirosNoPonto(proj, env.levelId(), orig),
+      ...eixosHospedeirosNoPonto(proj, env.levelId(), { x: rx, y: ry }),
+    ];
+    const snap = snapDirecaoHospedeiro(orig, { x: rx, y: ry }, candidatos);
+    if (snap) {
+      rx = snap.ponto.x;
+      ry = snap.ponto.y;
+      rotuloEixo = snap.rotulo;
+    }
+  }
   let wz = res.ponto[2];
   if (ehFim && inicio && declividade !== 0 && !p.ctrl) {
-    wz = inicio.xyz[2] + (declividade / 100) * Math.hypot(res.ponto[0] - inicio.xyz[0], res.ponto[1] - inicio.xyz[1]);
+    wz = inicio.xyz[2] + (declividade / 100) * Math.hypot(rx - inicio.xyz[0], ry - inicio.xyz[1]);
   }
-  const finalPt: V3 = [res.ponto[0], res.ponto[1], wz];
-  return { porta: null, meio: null, cursor3d: finalPt, pt: { xyz: finalPt, alvo: null } };
+  const finalPt: V3 = [rx, ry, wz];
+  return { porta: null, meio: null, cursor3d: finalPt, pt: { xyz: finalPt, alvo: null }, ...(rotuloEixo ? { rotuloEixo } : {}) };
 }
 
 /** Ponto final digitado ao longo do segmento 3D atual. */

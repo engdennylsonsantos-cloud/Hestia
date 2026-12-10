@@ -1,6 +1,7 @@
 import { LIMITE_CURVAS_ENTRE_CAIXAS, tipoSemConexoes, trechosAcimaDoLimite, type TrechoEncontro } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
-import { planejarFlexivel } from './eletrodutoFlexivel.ts';
+import { planejarCadeiaFlexivel, planejarFlexivel } from './eletrodutoFlexivel.ts';
+import { pontosParedeCurva } from './tuboEixoHospedeiro.ts';
 import { ligacoesAbertas, regrasDoDominio, type ContextoTraco } from './tuboApoio.ts';
 import { detectarAnguloForaDoCatalogo, inserirCaixaNoVertice, type EncontroForaDoCatalogo } from './eletrodutoCaixaVertice.ts';
 import type { PontoTubo } from './tuboGeometria.ts';
@@ -157,6 +158,10 @@ export class EletrodutoTool extends TuboTool {
     // Corrugado não deriva (ficha F5): clicar no meio de outro trecho bloqueia com o motivo e a sugestão de caixa.
     const sem = bloqueioDeDerivacao(ctx, null, a, b);
     if (sem) return sem;
+    const ptsCurva = pontosParedeCurva(this.env.project(), this.env.levelId(), a, b, true, false, false);
+    if (ptsCurva) {
+      return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), ptsCurva);
+    }
     return planejarFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), a, b);
   }
 

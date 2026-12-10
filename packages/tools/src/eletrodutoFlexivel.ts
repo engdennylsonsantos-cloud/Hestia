@@ -62,3 +62,44 @@ export function planejarFlexivel(p: Project, familia: Familia, dn: number, level
   if (t0 + t1 > L + FOLGA_CURVATURA) return bloqueia(`canto fechado demais: o raio mínimo de curvatura (${mm(raio)} mm, provisório) pede ${mm(t0 + t1)} mm de trecho e há ${mm(L)} mm.`, `Sugestão: aumentar o trecho para ${mm(Math.ceil(t0 + t1))} mm.`);
   return { bloqueio: null, pts, cadeia: [trecho] };
 }
+
+/** T4: planeja cadeia contínua de segmentos flexíveis seguindo vértices ao longo de uma parede curva. */
+export function planejarCadeiaFlexivel(
+  p: Project,
+  familia: Familia,
+  dn: number,
+  levelId: string,
+  pts: PontoTubo[],
+): PlanoFlexivel {
+  if (pts.length <= 2) {
+    return planejarFlexivel(p, familia, dn, levelId, pts[0]!, pts[1]!);
+  }
+  const cadeia: Array<Component | null> = [];
+  const tipo = tipoSemConexoes(familia.id);
+  const raio = tipo ? raioMinimoMm(tipo, familia, dn) : null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const segA = pts[i]!;
+    const segB = pts[i + 1]!;
+    const v = planejarFlexivel(p, familia, dn, levelId, segA, segB);
+    if (v.bloqueio) return { ...v, pts };
+    const t = v.cadeia[0];
+    if (!t) return { bloqueio: null, pts, cadeia: [null] };
+    if (raio !== null && i > 0) {
+      const ant = direcaoDoTrecho(pts[i - 1]!.xyz, segA.xyz);
+      const cur = direcaoDoTrecho(segA.xyz, segB.xyz);
+      if (ant && cur) {
+        const L = Math.hypot(segB.xyz[0] - segA.xyz[0], segB.xyz[1] - segA.xyz[1], segB.xyz[2] - segA.xyz[2]) * 1000;
+        const tAnt = tangenteDoCanto(raio, desvioEntre(ant, cur));
+        if (tAnt > L + FOLGA_CURVATURA) {
+          return {
+            bloqueio: { motivo: `canto fechado demais ao acompanhar a curvatura da parede.`, sugestao: 'Afaste os pontos ao longo do arco.', naFala: true },
+            pts,
+            cadeia,
+          };
+        }
+      }
+    }
+    cadeia.push(t);
+  }
+  return { bloqueio: null, pts, cadeia };
+}

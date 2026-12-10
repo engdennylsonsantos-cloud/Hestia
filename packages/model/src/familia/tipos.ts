@@ -267,6 +267,8 @@ export interface Familia {
   caixaria?: Caixaria;
   /** Sólidos paramétricos de forma curva ou seção livre (ADR 0061 §D2); ausente = só peças. */
   corpos?: Corpo[];
+  /** Quando true, no detalhe médio/fino do 3D os `corpos` substituem visualmente as `pecas` nominais (F7). */
+  corposSubstituemPecas3d?: boolean;
   /** Pontos de conexão tipados de MEP e estrutura (ADR 0061 §D3); ausente = nenhum. */
   ligacoes?: Ligacao[];
   /** Símbolos 2D desenhados por vista (ADR 0061 §D4); ausente = só a projeção automática. */

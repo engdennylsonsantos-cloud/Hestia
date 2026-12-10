@@ -195,6 +195,10 @@ export function Familia3D({
   }, [corpos]);
 
   useEffect(() => {
+    visualizadorRef.current?.definirSubstituirPecasPorCorpos(familia.corposSubstituemPecas3d === true);
+  }, [familia.corposSubstituemPecas3d]);
+
+  useEffect(() => {
     const lista = familia.planos.map((p) => ({
       id: p.id,
       eixo: p.eixo,

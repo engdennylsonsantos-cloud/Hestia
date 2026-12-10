@@ -1,7 +1,10 @@
 import type { Familia, Parametro } from '../tipos.ts';
 import type { Ponto3 } from '../tiposCorpo.ts';
+import type { Corpo } from '../tiposCorpo.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import type { FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
+import { corposAbrigoHidranteRealista, corposRecalqueRealista } from './mepCorposIncendio.ts';
+import { simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, nova } from './novosApoio.ts';
 
 /*
@@ -23,9 +26,14 @@ function simboloPlanta(primitivos: Primitivo2D[]): Simbolo2D {
   return { id: 'planta', nome: 'Planta', vistas: ['planta'], plano: 'xy', substituiGeometria: true, primitivos };
 }
 
-/** Acrescenta ligações, símbolo e classe IFC a uma família de `nova` (molde do hidrossanitário). */
-function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc }): Familia {
-  return { ...f, ligacoes: extra.ligacoes, simbolos: extra.simbolos, ifc: { classe: extra.ifc } };
+function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc; corpos?: Corpo[] }): Familia {
+  return {
+    ...f,
+    ligacoes: extra.ligacoes,
+    simbolos: extra.simbolos,
+    ifc: { classe: extra.ifc },
+    ...(extra.corpos ? { corpos: extra.corpos, corposSubstituemPecas3d: true } : {}),
+  };
 }
 
 /** Quadrilátero fechado de planta, dos cantos (x0, y0) a (x1, y1). */
@@ -78,7 +86,8 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
       ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 100', 'P', 'hReg'], ['0', '1', '0']),
       ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 100', 'P', 'hReg'], ['0', '1', '0']),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"H"', altura: 'P * 0.8' }])],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"H"', altura: 'P * 0.8' }], false)],
+    corpos: corposAbrigoHidranteRealista(false),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
 );
@@ -118,7 +127,8 @@ export const FAMILIA_INC_HIDRANTE_MANGOTINHO: Familia = comMep(
       ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 80', 'P', 'hReg'], ['0', '1', '0']),
       ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 80', 'P', 'hReg'], ['0', '1', '0']),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"M"', altura: 'P * 0.5' }])],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"M"', altura: 'P * 0.5' }], false)],
+    corpos: corposAbrigoHidranteRealista(true),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
 );
@@ -153,7 +163,8 @@ export const FAMILIA_INC_HIDRANTE_RECALQUE: Familia = comMep(
       ligacaoIncendio('rua', 'Entrada da rua', 'entrada', ['L / 2', '0', 'A / 2'], ['0', '-1', '0']),
       ligacaoIncendio('rede', 'Saída para a rede', 'saida', ['L / 2', 'P', 'A / 2'], ['0', '1', '0']),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"RR"', altura: 'P * 0.4' }])],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"RR"', altura: 'P * 0.4' }], false)],
+    corpos: corposRecalqueRealista(),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
 );

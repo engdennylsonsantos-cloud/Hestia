@@ -1,6 +1,8 @@
 import type { Familia } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
-import { corpoCaixa, familiaCaixa, ligacaoCaixa, parametrosRalo, parametrosSifao, simboloPlanta, tiposRalo } from './caixasHidroApoio.ts';
+import { corpoCaixa, familiaCaixa, ligacaoCaixa, parametrosRalo, parametrosSifao, tiposRalo } from './caixasHidroApoio.ts';
+import { corposGrelhaRaloCentrado } from './mepCorposHidro.ts';
+import { simboloCircularComMascara } from './mepCorposLoucas.ts';
 
 /*
  * Ralos (ficha F3): seco e sifonado. A cuba é REVOLUÇÃO de um perfil retangular (anel de parede, 64 segmentos); a grelha é um
@@ -32,21 +34,21 @@ function cubaRalo(): Corpo {
   );
 }
 
-/** Grelha: disco maciço sobre a cuba, dentro da parede (CONFERIR: grelha perfurada não modelada). */
-function grelhaRalo(): Corpo {
-  return corpoCaixa('grelha', 'Grelha (maciça)', 'tampa', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'L - 2 * e' }, comprimento: 'et' }, { origem: ['0', '0', 'A - et'] });
-}
-
 export const FAMILIA_RALO_SECO: Familia = familiaCaixa({
   id: 'fam_ralo_seco',
   nome: 'Ralo seco',
-  descricao: 'Ralo seco de piso: cuba cilíndrica com grelha maciça e saída vertical no fundo, no DN do tipo. CONFERIR dimensões.',
+  descricao: 'Ralo seco de piso: cuba cilíndrica com grelha metálica vazada e saída vertical no fundo, no DN do tipo. CONFERIR dimensões.',
   parametros: parametrosRalo(),
   tipos: tiposRalo(),
   tipoPadrao: 'dn50',
-  corpos: [cubaRalo(), grelhaRalo()],
+  corpos: [cubaRalo(), ...corposGrelhaRaloCentrado()],
   ligacoes: [ligacaoCaixa('saida', 'Saída', 'saida', ['0', '0', '0'], ['0', '0', '-1'])],
-  simbolos: [simboloPlanta('circulo')],
+  simbolos: [
+    simboloCircularComMascara('0', '0', 'L / 2', 'L / 2', [
+      { tipo: 'circulo', centro: ['0', '0'], raio: 'L / 2 - e' },
+      { tipo: 'linha', de: ['-L * 0.3', '0'], ate: ['L * 0.3', '0'] },
+    ]),
+  ],
   verificacoes: [{ id: 'diametroCabe', severidade: 'erro', condicao: 'DN > L', mensagem: 'DN {DN} maior que o diâmetro do ralo ({L} mm)' }],
 });
 
@@ -78,9 +80,15 @@ export const FAMILIA_RALO_SIFONADO: Familia = familiaCaixa({
   parametros: [...parametrosRalo(), ...parametrosSifao()],
   tipos: tiposRalo(),
   tipoPadrao: 'dn50',
-  corpos: [cubaRalo(), grelhaRalo(), SIFAO],
+  corpos: [cubaRalo(), ...corposGrelhaRaloCentrado(), SIFAO],
   ligacoes: [ligacaoCaixa('saida', 'Saída', 'saida', ['Lc', '0', '0 - Hc'], ['1', '0', '0'])],
-  simbolos: [simboloPlanta('circulo')],
+  simbolos: [
+    simboloCircularComMascara('0', '0', 'L / 2', 'L / 2', [
+      { tipo: 'circulo', centro: ['0', '0'], raio: 'L / 2 - e' },
+      { tipo: 'linha', de: ['-L * 0.3', '0'], ate: ['L * 0.3', '0'] },
+      { tipo: 'linha', de: ['0', '-L * 0.3'], ate: ['0', 'L * 0.3'] },
+    ]),
+  ],
   verificacoes: [
     { id: 'diametroCabe', severidade: 'erro', condicao: 'DN > L', mensagem: 'DN {DN} maior que o diâmetro do ralo ({L} mm)' },
     { id: 'alturaFecho', severidade: 'aviso', condicao: 'A < 2 * De', mensagem: 'Altura de {A} mm pouca para o fecho hídrico do sifão (CONFERIR)' },

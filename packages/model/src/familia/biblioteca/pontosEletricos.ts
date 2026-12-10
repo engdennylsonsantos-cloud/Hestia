@@ -1,9 +1,9 @@
 import type { Familia, Tipo } from '../tipos.ts';
-import type { Corpo } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
-import { corpoEletrico, deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
+import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaKrona, entradasDeEletroduto } from './eletricaEntradas.ts';
+import { corposInterruptorRealista, corposPontoComunicacaoRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
 import { comprimento } from './novosApoio.ts';
 
 /*
@@ -23,11 +23,6 @@ const HINST_INTERRUPTOR = comprimento('hInst', 'Altura de instalação (piso →
 const HINST_COMUNICACAO = comprimento('hInst', 'Altura de instalação (piso → fundo)', 300, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
 const HINST_SENSOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', 2200, 0, 2600, 10); // CONFERIR: valor típico de mercado (conferir)
 
-/** Corpo do dispositivo: bloco L × A de profundidade P, face em y = 0 e base em `hInst`. Rx(−90°) leva a extrusão para +Y. */
-function corpoDispositivo(nome: string): Corpo {
-  return corpoEletrico('corpo', nome, 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L', altura: 'A' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'hInst + A / 2'], rotacao: ['-90', '0', '0'] });
-}
-
 /**
  * Ligações do dispositivo: ponto de força (a meia altura) e eletroduto do fundo (na base), ambos saindo para +Y, mais as
  * entradas laterais, de topo e de base. O diâmetro das entradas de eletroduto vem do catálogo, pelo DN do tipo.
@@ -42,7 +37,7 @@ function ligacoesDispositivo(): Ligacao[] {
 
 /** Contorno L × P da face do dispositivo, comum a todos os símbolos de planta. */
 function contorno(): Primitivo2D {
-  return { tipo: 'polilinha', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], fechada: true };
+  return { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: true };
 }
 
 /** Planta da tomada dupla: contorno L × P com quatro círculos (os dois polos e o terra de cada tomada). */
@@ -162,7 +157,7 @@ export const FAMILIA_TOMADA_DUPLA: Familia = familiaEletrica({
     'Tomada dupla 2×(2P+T): bloco na face da parede a partir da altura de instalação hInst (0,30 m padrão), com dois pontos de tomada no mesmo espelho. Símbolo de planta com quatro círculos. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 100), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_TOMADA, parametroPotencia(1000), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Tomada dupla')],
+  corpos: corposTomadaRealista(true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: tiposDn([20, 25], () => ({ L: 100, A: 80, P: 50, hInst: 300 })), // CONFERIR: valor típico de mercado (conferir)
@@ -179,7 +174,7 @@ export const FAMILIA_TOMADA_ESPECIFICA: Familia = familiaEletrica({
     'Tomada de uso específico 2P+T, 20 A: bloco na face da parede a partir de hInst (0,30 m padrão). Os tipos trazem potência, tensão e altura (127/220 V; ar-condicionado a 2,20 m; forno a 1,10 m). Símbolo de planta com círculo e a sigla TUE. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões, potência e tensão.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_TOMADA_ESPECIFICA, parametroPotencia(3000), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Tomada de uso específico')],
+  corpos: corposTomadaRealista(false),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: TIPOS_TOMADA_ESPECIFICA,
@@ -196,7 +191,7 @@ export const FAMILIA_INTERRUPTOR_PARALELO: Familia = familiaEletrica({
     'Interruptor paralelo e intermediário de parede, em bloco na face da parede com hInst (1,30 m padrão). O tipo paralelo é o S3 e o intermediário é o S4, com o mesmo desenho de planta (S3). Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e convenção do desenho.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Interruptor paralelo')],
+  corpos: corposInterruptorRealista(),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
   tipos: TIPOS_INTERRUPTOR_PARALELO,
@@ -213,7 +208,7 @@ export const FAMILIA_PONTO_TV: Familia = familiaEletrica({
     'Ponto de TV de parede, em bloco na face da parede a partir de hInst (0,30 m padrão; tipo alto a 2,00 m). Símbolo de planta com a sigla TV. Potência e tensão valem 0 W e 127 V: a carga real é informada pelo usuário ao colocar o ponto num circuito. CONFERIR dimensões e altura.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_COMUNICACAO, parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Ponto de TV')],
+  corpos: corposPontoComunicacaoRealista(false),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: [
@@ -233,7 +228,7 @@ export const FAMILIA_PONTO_DADOS: Familia = familiaEletrica({
     'Ponto de dados de parede, em bloco na face da parede a partir de hInst (0,30 m padrão; tipo alto a 2,00 m). Símbolo de planta com a letra D. Potência e tensão valem 0 W e 127 V: a carga real é informada pelo usuário ao colocar o ponto num circuito. CONFERIR dimensões e altura.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_COMUNICACAO, parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Ponto de dados')],
+  corpos: corposPontoComunicacaoRealista(false),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: [
@@ -253,7 +248,7 @@ export const FAMILIA_PONTO_TELEFONE: Familia = familiaEletrica({
     'Ponto de telefone de parede, em bloco na face da parede a partir de hInst (0,30 m padrão). Símbolo de planta com a letra T. Potência e tensão valem 0 W e 127 V: a carga real é informada pelo usuário ao colocar o ponto num circuito. CONFERIR dimensões e altura.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_COMUNICACAO, parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Ponto de telefone')],
+  corpos: corposPontoComunicacaoRealista(false),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
   tipos: [{ id: 'padrao', nome: 'Ponto de telefone (0,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 300 } }], // CONFERIR: valor típico de mercado (conferir)
@@ -270,7 +265,7 @@ export const FAMILIA_SENSOR_PRESENCA: Familia = familiaEletrica({
     'Sensor de presença de parede, em bloco na face da parede a partir de hInst (2,20 m padrão). Símbolo de planta com círculo e a sigla SP. Potência e tensão valem 0 W e 127 V: a carga real é informada pelo usuário ao colocar o ponto num circuito. CONFERIR dimensões e altura.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_SENSOR, parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-  corpos: [corpoDispositivo('Sensor de presença')],
+  corpos: corposPontoComunicacaoRealista(true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCSENSOR' },
   tipos: [{ id: 'padrao', nome: 'Sensor de presença de parede (2,20 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 2200 } }], // CONFERIR: valor típico de mercado (conferir)

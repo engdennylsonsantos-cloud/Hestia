@@ -90,6 +90,7 @@ export class VisualizadorFamilia {
   private opacidade = 1;
   private detalhe: NivelDetalhe3d = 'fino';
   private portas = true;
+  private substituirPecasPorCorpos = false;
   private inicioToque: { x: number; y: number } | null = null;
   private quadro: number | null = null;
   private enquadrou = false;
@@ -143,7 +144,7 @@ export class VisualizadorFamilia {
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${peca.nome} #${peca.indice}`;
       mesh.position.fromArray(deslocamentoDeExplosao(peca, this.fatorExplosao, this.esfera.centro));
-      mesh.visible = pecaVisivel(peca, this.detalhe, this.portas);
+      mesh.visible = this.pecaVisivelNaTela(peca);
       this.indiceDoObjeto.set(mesh, indice);
       const materialArestas = new THREE.LineBasicMaterial({ color: 0x0078d4 });
       const arestas = new THREE.LineSegments(new THREE.EdgesGeometry(geometria), materialArestas);
@@ -174,6 +175,7 @@ export class VisualizadorFamilia {
       this.definirPecas(this.pecas);
     }
     this.esfera = this.esferaAtual();
+    this.atualizarVisibilidadePecas();
     if (!this.enquadrou && (this.visuais.length > 0 || this.corposCena.temMalha())) {
       this.enquadrou = true;
       this.vista('iso');
@@ -422,12 +424,29 @@ export class VisualizadorFamilia {
     this.definirExplodir(this.fatorExplosao);
   }
 
+  private pecaVisivelNaTela(peca: PecaResolvida): boolean {
+    if (this.substituirPecasPorCorpos && this.detalhe !== 'grosso' && this.corposCena.temMalha()) return false;
+    return pecaVisivel(peca, this.detalhe, this.portas);
+  }
+
+  private atualizarVisibilidadePecas(): void {
+    for (const visual of this.visuais) visual.mesh.visible = this.pecaVisivelNaTela(visual.peca);
+  }
+
+  definirSubstituirPecasPorCorpos(ativo: boolean): void {
+    if (this.destruido || this.substituirPecasPorCorpos === ativo) return;
+    this.substituirPecasPorCorpos = ativo;
+    this.atualizarVisibilidadePecas();
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
   definirDetalhe(detalhe: NivelDetalhe3d, portas: boolean): void {
     if (this.destruido) return;
     this.detalhe = detalhe;
     this.portas = portas;
-    for (const visual of this.visuais) visual.mesh.visible = pecaVisivel(visual.peca, detalhe, portas);
     this.corposCena.definirDetalhe(detalhe);
+    this.atualizarVisibilidadePecas();
     this.aplicarSelecao();
     this.agendarDesenho();
   }

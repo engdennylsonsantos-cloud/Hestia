@@ -1,7 +1,9 @@
 import type { Familia, Parametro } from '../tipos.ts';
 import type { Ponto3 } from '../tiposCorpo.ts';
+import type { Corpo } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import { corposChuveiro, corposTorneiraJardim, simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, nova } from './novosApoio.ts';
 
 /*
@@ -19,19 +21,20 @@ function ligacaoPonto(id: string, nome: string, dominio: DominioLigacao, sistema
   return { id, nome, dominio, sistema, secao: 'redonda', posicao, direcao, diametro, fluxo };
 }
 
-/** Símbolo 2D de planta que substitui a projeção automática das peças. */
-function simboloPlanta(primitivos: Primitivo2D[]): Simbolo2D {
-  return { id: 'planta', nome: 'Planta', vistas: ['planta'], plano: 'xy', substituiGeometria: true, primitivos };
-}
-
 /** Quadrilátero fechado de planta, dos cantos (x0, y0) a (x1, y1). */
 function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D {
   return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
 }
 
 /** Acrescenta ligações, símbolo e classe IFC a uma família de `nova` (molde do hidrossanitário). */
-function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc }): Familia {
-  return { ...f, ligacoes: extra.ligacoes, simbolos: extra.simbolos, ifc: { classe: extra.ifc } };
+function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc; corpos?: Corpo[] }): Familia {
+  return {
+    ...f,
+    ligacoes: extra.ligacoes,
+    simbolos: extra.simbolos,
+    ifc: { classe: extra.ifc },
+    ...(extra.corpos ? { corpos: extra.corpos, corposSubstituemPecas3d: true } : {}),
+  };
 }
 
 // ───────────────────────── aparelhos de banho ─────────────────────────
@@ -70,7 +73,13 @@ export const FAMILIA_CHUVEIRO_ELETRICO: Familia = comMep(
       ligacaoPonto('forca', 'Ponto de força', 'eletrica_forca', 'Elétrica', 'entrada', ['L / 2', 'P', 'hInst - 100'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
       ligacaoPonto('eletroduto', 'Eletroduto de alimentação', 'eletroduto', 'Elétrica', 'entrada', ['L / 2', 'P', 'hInst - 100'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
     ],
-    simbolos: [simboloPlanta([{ tipo: 'circulo', centro: ['L / 2', 'L / 2'], raio: 'L / 2' }, retangulo('L / 2 - 12', 'L / 2', 'L / 2 + 12', 'P')])],
+    simbolos: [
+      simboloCircularComMascara('L / 2', 'L / 2', 'L / 2', 'L / 2', [
+        retangulo('L / 2 - 12', 'L / 2', 'L / 2 + 12', 'P'),
+        { tipo: 'circulo', centro: ['L / 2', 'L / 2'], raio: 'L * 0.22' },
+      ]),
+    ],
+    corpos: corposChuveiro(true),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -107,7 +116,13 @@ export const FAMILIA_CHUVEIRO_MISTURADOR: Familia = comMep(
       ligacaoPonto('agua_fria', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', ['L / 2 - 75', 'P', 'hInst + 12'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
       ligacaoPonto('agua_quente', 'Entrada de água quente', 'agua_quente', 'Água quente', 'entrada', ['L / 2 + 75', 'P', 'hInst + 12'], ['0', '1', '0'], '22'), // CONFERIR: valor típico de mercado (conferir)
     ],
-    simbolos: [simboloPlanta([{ tipo: 'circulo', centro: ['L / 2', 'L / 2'], raio: 'L / 2' }, retangulo('L / 2 - 12', 'L / 2', 'L / 2 + 12', 'P')])],
+    simbolos: [
+      simboloCircularComMascara('L / 2', 'L / 2', 'L / 2', 'L / 2', [
+        retangulo('L / 2 - 12', 'L / 2', 'L / 2 + 12', 'P'),
+        { tipo: 'circulo', centro: ['L / 2', 'L / 2'], raio: 'L * 0.22' },
+      ]),
+    ],
+    corpos: corposChuveiro(false),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -143,7 +158,8 @@ export const FAMILIA_TORNEIRA_JARDIM: Familia = comMep(
   }),
   {
     ligacoes: [ligacaoPonto('agua_fria', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', ['L / 2', 'P', 'hInst + L / 4'], ['0', '1', '0'], '20')], // CONFERIR: valor típico de mercado (conferir)
-    simbolos: [simboloPlanta([{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L / 3' }])],
+    simbolos: [simboloComMascara([['L / 4', '0'], ['3 * L / 4', '0'], ['3 * L / 4', 'P'], ['L / 4', 'P']], [{ tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L / 3' }])],
+    corpos: corposTorneiraJardim(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );

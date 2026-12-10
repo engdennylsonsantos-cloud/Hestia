@@ -2,6 +2,10 @@ import type { Familia } from '../tipos.ts';
 import type { Ponto3 } from '../tiposCorpo.ts';
 import type { DominioLigacao, FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import type { Corpo } from '../tiposCorpo.ts';
+import { corposQuadroRealista, corposInterruptorRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
+import { corposRaloSimplesRealista } from './mepCorposHidro.ts';
+import { corposBaciaSanitaria, corposLavatorio, simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, derivado, material, nova, placaX, placaY } from './novosApoio.ts';
 
 /*
@@ -38,9 +42,15 @@ function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D 
   return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
 }
 
-/** Acrescenta ligações, símbolo e classe IFC a uma família de `nova` (migração da ficha F8). */
-function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc }): Familia {
-  return { ...f, ligacoes: extra.ligacoes, simbolos: extra.simbolos, ifc: { classe: extra.ifc } };
+/** Acrescenta ligações, símbolo, corpos 3D realistas e classe IFC a uma família de `nova` (migração da ficha F8/F7). */
+function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc; corpos?: Corpo[] }): Familia {
+  return {
+    ...f,
+    ligacoes: extra.ligacoes,
+    simbolos: extra.simbolos,
+    ifc: { classe: extra.ifc },
+    ...(extra.corpos ? { corpos: extra.corpos, corposSubstituemPecas3d: true } : {}),
+  };
 }
 
 // ───────────────────────── hidrossanitário ─────────────────────────
@@ -76,7 +86,16 @@ export const FAMILIA_VASO_SANITARIO: Familia = comMep(
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P * 0.35', '0'], ['0', '0', '-1'], '100'),
       ligacaoPonto('agua', 'Entrada de água (caixa)', 'agua_fria', 'entrada', ['L / 2', 'P * 0.85', 'A'], ['0', '0', '1'], '20'),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P * 0.65'), retangulo('0', 'P * 0.65', 'L', 'P')])],
+    simbolos: [
+      simboloComMascara(
+        [['0', 'P'], ['L', 'P'], ['L', 'P * 0.45'], ['L * 0.75', '0'], ['L * 0.25', '0'], ['0', 'P * 0.45']],
+        [
+          retangulo('0', 'P * 0.65', 'L', 'P'),
+          { tipo: 'circulo', centro: ['L / 2', 'P * 0.34'], raio: 'L * 0.30' },
+        ],
+      ),
+    ],
+    corpos: corposBaciaSanitaria(true, 'P * 0.65'),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -117,7 +136,16 @@ export const FAMILIA_LAVATORIO: Familia = comMep(
       ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], '40'),
       ligacaoPonto('agua', 'Entrada de água (parede traseira)', 'agua_fria', 'entrada', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], '20'),
     ],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) * 0.35' }])],
+    simbolos: [
+      simboloComMascara(
+        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+        [
+          { tipo: 'circulo', centro: ['L / 2', 'P * 0.44'], raio: 'min(L, P) * 0.34' },
+          { tipo: 'circulo', centro: ['L / 2', 'P - 45'], raio: '18' },
+        ],
+      ),
+    ],
+    corpos: corposLavatorio(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -149,7 +177,16 @@ export const FAMILIA_RALO: Familia = comMep(
   }),
   {
     ligacoes: [ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '50')],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'gD / 2' }])],
+    simbolos: [
+      simboloComMascara(
+        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+        [
+          { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'gD / 2' },
+          { tipo: 'linha', de: ['L / 2 - gD * 0.35', 'P / 2'], ate: ['L / 2 + gD * 0.35', 'P / 2'] },
+        ],
+      ),
+    ],
+    corpos: corposRaloSimplesRealista(),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -192,7 +229,17 @@ export const FAMILIA_TOMADA: Familia = comMep(
   }),
   {
     ligacoes: ligacoesDeTomada(),
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'circulo', centro: ['L / 3', 'P / 2'], raio: 'P / 8' }, { tipo: 'circulo', centro: ['2 * L / 3', 'P / 2'], raio: 'P / 8' }])],
+    simbolos: [
+      simboloComMascara(
+        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+        [
+          { tipo: 'circulo', centro: ['L / 3', 'P / 2'], raio: 'P / 8' },
+          { tipo: 'circulo', centro: ['2 * L / 3', 'P / 2'], raio: 'P / 8' },
+          { tipo: 'circulo', centro: ['L / 2', 'P / 4'], raio: 'P / 12' },
+        ],
+      ),
+    ],
+    corpos: corposTomadaRealista(false),
     ifc: 'IFCOUTLET',
   },
 );
@@ -228,7 +275,13 @@ export const FAMILIA_INTERRUPTOR: Familia = comMep(
   }),
   {
     ligacoes: ligacoesDeTomada(),
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"S"', altura: 'P * 0.6' }])],
+    simbolos: [
+      simboloComMascara(
+        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+        [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"S"', altura: 'P * 0.6' }],
+      ),
+    ],
+    corpos: corposInterruptorRealista(),
     ifc: 'IFCSWITCHINGDEVICE',
   },
 );
@@ -299,7 +352,16 @@ export const FAMILIA_QUADRO_DISTRIBUICAO: Familia = comMep(
   }),
   {
     ligacoes: [ligacaoPonto('eletroduto', 'Entrada de eletrodutos (parede traseira)', 'eletroduto', 'entrada', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], '32')],
-    simbolos: [simboloPlanta([retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"QD"', altura: 'P * 0.4' }])],
+    simbolos: [
+      simboloComMascara(
+        [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+        [
+          { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
+          { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"QD"', altura: 'P * 0.4' },
+        ],
+      ),
+    ],
+    corpos: corposQuadroRealista('P'),
     ifc: 'IFCBUILDINGELEMENTPROXY',
   },
 );

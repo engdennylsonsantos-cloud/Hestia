@@ -1,6 +1,7 @@
 import type { Familia, Parametro } from '../tipos.ts';
+import { corposRegistroRealista, simboloRegistroPlanta } from './mepCorposHidro.ts';
 import { derivado } from './novosApoio.ts';
-import { corpoAgua, dimensao, encaixeDe, familiaAgua, ligacaoAgua, mm, parametroDe, parametroDn, parametroEncaixe, parametroEspessura, tiposPorDn } from './tuboAguaFriaApoio.ts';
+import { dimensao, encaixeDe, familiaAgua, ligacaoAgua, mm, parametroDe, parametroDn, parametroEncaixe, parametroEspessura, tiposPorDn } from './tuboAguaFriaApoio.ts';
 
 /*
  * Registros de água fria (ficha F2). Corpo cilíndrico de diâmetro Dc = 1,6 De, com eixo em X: as pontas são as soldáveis de DN
@@ -33,12 +34,6 @@ function parametrosRegistro(): Parametro[] {
   ];
 }
 
-/** Corpo cilíndrico de eixo X entre as duas pontas, e a haste vertical até o eixo do volante. */
-const corpoRegistro = () => [
-  corpoAgua('corpo', 'Corpo do registro', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dc' }, comprimento: '2 * Ce' }, { origem: ['0 - Ce', '0', '0'], rotacao: ['0', '90', '0'] }),
-  corpoAgua('haste', 'Haste', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'De * 0.5' }, comprimento: 'Dc / 2 + Hh' }, { origem: ['0', '0', '0'] }),
-];
-
 /** Ligações nas duas pontas soldáveis, saindo do corpo em −X e +X. */
 const ligacoesRegistro = () => [
   ligacaoAgua('a', 'Ponta A', ['0 - Ce', '0', '0'], ['-1', '0', '0'], 'De'),
@@ -52,42 +47,34 @@ const caixaRegistro = (prof: number) => (dn: number): Record<string, number> => 
   P: mm(prof * dn),
 });
 
-export const FAMILIA_AGUA_FRIA_REGISTRO_GAVETA: Familia = familiaAgua({
-  id: 'fam_agua_fria_registro_gaveta',
-  nome: 'Registro de gaveta de água fria',
-  categoria: 'conexao_tubo',
-  descricao: 'Registro de gaveta de PVC para água fria: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante circular no topo. Maciço na v1.',
-  parametros: parametrosRegistro(),
-  corpos: [
-    ...corpoRegistro(),
-    // CONFERIR: volante e haste de catálogo; aqui um disco de diâmetro Dv sobre a haste.
-    corpoAgua('volante', 'Volante', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'Dv' }, comprimento: 'Hv' }, { origem: ['0', '0', 'Dc / 2 + Hh'] }),
-  ],
-  ligacoes: ligacoesRegistro(),
-  ifc: { classe: 'IFCPIPEFITTING' },
-  tipos: tiposPorDn(caixaRegistro(1.8)),
-  tipoPadrao: 'dn25',
-});
+export const FAMILIA_AGUA_FRIA_REGISTRO_GAVETA: Familia = {
+  ...familiaAgua({
+    id: 'fam_agua_fria_registro_gaveta',
+    nome: 'Registro de gaveta de água fria',
+    categoria: 'conexao_tubo',
+    descricao: 'Registro de gaveta de PVC para água fria: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante circular no topo. Maciço na v1.',
+    parametros: parametrosRegistro(),
+    corpos: corposRegistroRealista('gaveta', 'mat_latao', 'mat_vermelho_incendio'),
+    ligacoes: ligacoesRegistro(),
+    ifc: { classe: 'IFCPIPEFITTING' },
+    tipos: tiposPorDn(caixaRegistro(1.8)),
+    tipoPadrao: 'dn25',
+  }),
+  simbolos: [simboloRegistroPlanta('RG')],
+};
 
-export const FAMILIA_AGUA_FRIA_REGISTRO_PRESSAO: Familia = familiaAgua({
-  id: 'fam_agua_fria_registro_pressao',
-  nome: 'Registro de pressão de água fria',
-  categoria: 'conexao_tubo',
-  descricao: 'Registro de pressão de PVC para água fria: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante em alavanca no topo. Maciço na v1.',
-  parametros: parametrosRegistro(),
-  corpos: [
-    ...corpoRegistro(),
-    // CONFERIR: alavanca de catálogo; aqui uma placa retangular de Dv × 0,4 De sobre a haste.
-    corpoAgua(
-      'volante',
-      'Alavanca',
-      'conexao',
-      { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'Dv', altura: 'De * 0.4' }, comprimento: 'Hv' },
-      { origem: ['0', '0', 'Dc / 2 + Hh'] },
-    ),
-  ],
-  ligacoes: ligacoesRegistro(),
-  ifc: { classe: 'IFCPIPEFITTING' },
-  tipos: tiposPorDn(caixaRegistro(1.6)),
-  tipoPadrao: 'dn25',
-});
+export const FAMILIA_AGUA_FRIA_REGISTRO_PRESSAO: Familia = {
+  ...familiaAgua({
+    id: 'fam_agua_fria_registro_pressao',
+    nome: 'Registro de pressão de água fria',
+    categoria: 'conexao_tubo',
+    descricao: 'Registro de pressão de PVC para água fria: corpo cilíndrico com duas pontas soldáveis (A e B), haste e volante em alavanca no topo. Maciço na v1.',
+    parametros: parametrosRegistro(),
+    corpos: corposRegistroRealista('pressao', 'mat_latao', 'mat_cromado'),
+    ligacoes: ligacoesRegistro(),
+    ifc: { classe: 'IFCPIPEFITTING' },
+    tipos: tiposPorDn(caixaRegistro(1.6)),
+    tipoPadrao: 'dn25',
+  }),
+  simbolos: [simboloRegistroPlanta('RP')],
+};

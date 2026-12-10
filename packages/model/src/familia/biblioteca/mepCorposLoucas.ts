@@ -1,0 +1,427 @@
+import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
+import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+
+/*
+ * Builders paramétricos realistas para louças e metais sanitários (ficha F7).
+ * Todas as expressões usam apenas os parâmetros já declarados em cada família.
+ */
+
+const MEDIO_FINO: ('medio' | 'fino')[] = ['medio', 'fino'];
+const CE = 'mat_ceramica';
+const CR = 'mat_cromado';
+const EL = 'mat_eletro';
+const PR = 'mat_preto';
+const VI = 'mat_vidro';
+
+function corpo(id: string, nome: string, papel: Corpo['papel'], forma: FormaCorpo, origem: Ponto3, material: string, rotacao?: Ponto3, vazio = false): Corpo {
+  return {
+    id,
+    nome,
+    papel,
+    forma,
+    quadro: { origem, ...(rotacao ? { rotacao } : {}) },
+    material,
+    ...(vazio ? { vazio: true } : {}),
+    detalhe3d: MEDIO_FINO,
+  };
+}
+
+/** Símbolo de planta com máscara branca de fundo para tampar linhas abaixo da louça/equipamento. */
+export function simboloComMascara(contornoPts: [string, string][], extra: Primitivo2D[], borda = true): Simbolo2D {
+  return {
+    id: 'planta',
+    nome: 'Planta',
+    vistas: ['planta'],
+    plano: 'xy',
+    substituiGeometria: true,
+    primitivos: [{ tipo: 'mascara', pontos: contornoPts, borda }, ...extra],
+  };
+}
+
+/** Símbolo circular com máscara de polígono de 16 lados. */
+export function simboloCircularComMascara(cx: string, cy: string, rx: string, ry: string, extra: Primitivo2D[], borda = true): Simbolo2D {
+  const pts: [string, string][] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (2 * Math.PI * i) / 16;
+    const c = Math.cos(a).toFixed(4);
+    const s = Math.sin(a).toFixed(4);
+    pts.push([`(${cx}) + (${rx}) * ${c}`, `(${cy}) + (${ry}) * ${s}`]);
+  }
+  return simboloComMascara(pts, extra, borda);
+}
+
+/** Bacia sanitária esculpida: pedestal em transição, bojo oval arredondado com cavidade real CSG, assento, tampa e caixa opcional. */
+export function corposBaciaSanitaria(comCaixa: boolean, profBojoExpr: string): Corpo[] {
+  const pb = profBojoExpr;
+  const xC = 'L / 2';
+  const yBojo = `(${pb}) * 0.52`;
+  const hPes = 'hB * 0.48';
+  const hCav = 'hB * 0.52';
+  const saida: Corpo[] = [
+    // Pedestal inferior cônico ovalado
+    corpo('pedestal', 'Pedestal', 'corpo', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.56', altura: `(${pb}) * 0.62`, raioCanto: 'L * 0.22' },
+      perfilB: { tipo: 'retangulo', largura: 'L * 0.86', altura: `(${pb}) * 0.88`, raioCanto: 'L * 0.36' },
+      comprimento: hPes,
+    }, [xC, yBojo, '0'], CE),
+    // Bojo externo arredondado com aba superior suave
+    corpo('bojo', 'Bojo da bacia', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: pb, raioCanto: 'L * 0.44' },
+      comprimento: `hB - (${hPes})`,
+      arredondarArestas: '10',
+    }, [xC, yBojo, hPes], CE),
+    // Cavidade côncava real da bacia (CSG vazio)
+    corpo('bojoVazio', 'Cavidade do bojo', 'generico', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.32', altura: `(${pb}) * 0.34`, raioCanto: 'L * 0.14' },
+      perfilB: { tipo: 'retangulo', largura: 'L * 0.72', altura: `(${pb}) * 0.72`, raioCanto: 'L * 0.32' },
+      comprimento: hCav,
+    }, [xC, yBojo, `hB - (${hCav}) + 2`], CE, undefined, true),
+    // Assento anatômico e tampa chanfrada
+    corpo('assentoAro', 'Assento', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L * 0.94', altura: `(${pb}) * 0.92`, raioCanto: 'L * 0.42' },
+      comprimento: '12',
+      arredondarArestas: '4',
+    }, [xC, yBojo, 'hB'], EL),
+    corpo('assentoFuro', 'Abertura do assento', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L * 0.60', altura: `(${pb}) * 0.58`, raioCanto: 'L * 0.26' },
+      comprimento: '16',
+    }, [xC, yBojo, 'hB - 2'], EL, undefined, true),
+  ];
+
+  if (comCaixa) {
+    const cP = `P - (${pb})`;
+    const yCx = `(${pb}) + (${cP}) / 2`;
+    saida.push(
+      corpo('caixaPes', 'Coluna da caixa', 'corpo', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'retangulo', largura: 'L * 0.48', altura: `(${cP}) * 0.72`, raioCanto: '18' },
+        comprimento: 'hB',
+      }, [xC, yCx, '0'], CE),
+      corpo('caixaAcoplada', 'Caixa acoplada', 'corpo', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'retangulo', largura: 'L', altura: cP, raioCanto: '22' },
+        comprimento: 'A - hB - 18',
+        arredondarArestas: '6',
+      }, [xC, yCx, 'hB'], CE),
+      corpo('caixaTampa', 'Tampa da caixa', 'tampa', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'retangulo', largura: 'L + 10', altura: `(${cP}) + 10`, raioCanto: '24' },
+        comprimento: '22',
+        arredondarArestas: '5',
+      }, [xC, yCx, 'A - 22'], CE),
+      corpo('botao', 'Botão acionador', 'generico', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'circulo', diametro: '38', segmentos: '16' },
+        comprimento: '8',
+      }, [xC, yCx, 'A'], CR),
+    );
+  }
+  return saida;
+}
+
+/** Torneira de bica curva cromada com base e alavanca. */
+function corposTorneiraBicaAlta(prefixo: string, x: string, y: string, zBase: string, alturaExpr: string, alcanceY: string): Corpo[] {
+  return [
+    corpo(`${prefixo}_base`, 'Base da torneira', 'generico', {
+      tipo: 'revolucao',
+      perfil: { tipo: 'poligono', pontos: [['0', '0'], ['22', '0'], ['22', '8'], ['14', '14'], ['14', '46'], ['0', '46']] },
+      angulo: '360',
+      segmentos: '16',
+    }, [x, y, zBase], CR),
+    corpo(`${prefixo}_bica`, 'Bica da torneira', 'tubo', {
+      tipo: 'varredura',
+      perfil: { tipo: 'circulo', diametro: '16', segmentos: '12' },
+      caminho: {
+        pontos: [[x, y, `(${zBase}) + 40`], [x, y, `(${zBase}) + (${alturaExpr})`], [x, `(${y}) - (${alcanceY})`, `(${zBase}) + (${alturaExpr}) * 0.72`]],
+        raios: ['38'],
+        segmentosPorCurva: '8',
+      },
+    }, ['0', '0', '0'], CR),
+    corpo(`${prefixo}_alav`, 'Alavanca da torneira', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '10', altura: '36', raioCanto: '4' },
+      comprimento: '6',
+    }, [`(${x}) + 18`, y, `(${zBase}) + 38`], CR),
+  ];
+}
+
+/** Lavatório de parede com bojo arredondado côncavo, mesa da torneira, torneira cromada, válvula e sifão. */
+export function corposLavatorio(): Corpo[] {
+  return [
+    // Saia / avental em transição da parede até a borda inferior
+    corpo('saia', 'Bojo externo', 'corpo', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.64', altura: 'P * 0.58', raioCanto: 'L * 0.24' },
+      perfilB: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: 'L * 0.28' },
+      comprimento: 'A',
+    }, ['L / 2', 'P / 2', 'hInst'], CE),
+    // Cavidade côncava da cuba do lavatório
+    corpo('cubaVazio', 'Cuba côncava', 'generico', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.54', altura: 'P * 0.42', raioCanto: 'L * 0.16' },
+      perfilB: { tipo: 'retangulo', largura: 'L * 0.80', altura: 'P * 0.62', raioCanto: 'L * 0.22' },
+      comprimento: 'A * 0.82',
+    }, ['L / 2', 'P * 0.40', 'hInst + A * 0.22'], CE, undefined, true),
+    // Espelho traseiro e válvula cromada no fundo
+    corpo('espelho', 'Frontão traseiro', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: '22', raioCanto: '6' },
+      comprimento: '35',
+      arredondarArestas: '4',
+    }, ['L / 2', 'P - 11', 'hInst + A - 5'], CE),
+    corpo('valvula', 'Válvula', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
+      comprimento: '5',
+    }, ['L / 2', 'P * 0.42', 'hInst + A * 0.20'], CR),
+    // Sifão cromado em L abaixo do lavatório
+    corpo('sifao', 'Sifão cromado', 'tubo', {
+      tipo: 'varredura',
+      perfil: { tipo: 'circulo', diametro: '32', segmentos: '12' },
+      caminho: {
+        pontos: [['L / 2', 'P * 0.42', 'hInst + 20'], ['L / 2', 'P * 0.42', 'hInst - 90'], ['L / 2', 'P - 20', 'hInst - 90']],
+        raios: ['30'],
+        segmentosPorCurva: '6',
+      },
+    }, ['0', '0', '0'], CR),
+    ...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 45', 'hInst + A', '125', '95'),
+  ];
+}
+
+/** Cuba de inox / embutir: borda externa arredondada + recorte CSG da cuba + válvula + torneira (opcional). */
+export function corposCubaRealista(comAba: boolean, withTorneira: boolean, mat: string): Corpo[] {
+  const c: Corpo[] = [
+    corpo('borda', 'Corpo da cuba', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '28' },
+      comprimento: 'A',
+      arredondarArestas: '8',
+    }, ['L / 2', 'P / 2', '0'], mat),
+    corpo('vazioCuba', 'Cavidade da cuba', 'generico', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'max(40, L - 95)', altura: 'max(40, P - 95)', raioCanto: '22' },
+      perfilB: { tipo: 'retangulo', largura: 'max(60, L - 56)', altura: 'max(60, P - 56)', raioCanto: '26' },
+      comprimento: 'A - 10',
+    }, ['L / 2', 'P / 2', '12'], mat, undefined, true),
+    corpo('valvula', 'Válvula inox', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '72', segmentos: '16' },
+      comprimento: '4',
+    }, ['L / 2', 'P / 2', '10'], CR),
+  ];
+  if (comAba) {
+    c.push(corpo('aba', 'Aba de apoio', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'P', espessura: '28', raioCanto: '28' },
+      comprimento: '6',
+      arredondarArestas: '2',
+    }, ['L / 2', 'P / 2', 'A - 6'], mat));
+  }
+  if (withTorneira) {
+    c.push(...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 30', 'A', '190', '130'));
+  }
+  return c;
+}
+
+/** Pia de cozinha com bancada chanfrada, cuba profunda escavada por CSG, válvula e misturador alto. */
+export function corposPiaCozinha(): Corpo[] {
+  return [
+    corpo('tampo', 'Tampo da pia', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '10' },
+      comprimento: 'esp',
+      arredondarArestas: '4',
+    }, ['L / 2', 'P / 2', 'hB - esp'], CR),
+    corpo('frontao', 'Frontão traseiro', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: '20', raioCanto: '4' },
+      comprimento: '45',
+    }, ['L / 2', 'P - 10', 'hB'], CR),
+    corpo('bojoPia', 'Bojo da cuba', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'cL', altura: 'cP', raioCanto: '22' },
+      comprimento: 'cA',
+      arredondarArestas: '6',
+    }, ['L / 2', 'mf + cP / 2', 'hB - esp - cA'], CR),
+    corpo('vazioPia', 'Cavidade da cuba', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'cL - 2 * e', altura: 'cP - 2 * e', raioCanto: '18' },
+      comprimento: 'cA + esp',
+    }, ['L / 2', 'mf + cP / 2', 'hB - esp - cA + e'], CR, undefined, true),
+    corpo('valvula', 'Válvula americana', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '85', segmentos: '16' },
+      comprimento: '5',
+    }, ['L / 2', 'mf + cP / 2', 'hB - esp - cA + e'], CR),
+    ...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 40', 'hB', '220', '160'),
+  ];
+}
+
+/** Tanque de lavar roupa com coluna cônica, cuba com cantos arredondados, esfregador nervurado e torneira. */
+export function corposTanqueLavar(): Corpo[] {
+  const saida: Corpo[] = [
+    corpo('colunaTanque', 'Coluna cônica', 'corpo', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.44', altura: 'P * 0.42', raioCanto: 'L * 0.14' },
+      perfilB: { tipo: 'retangulo', largura: 'L * 0.60', altura: 'P * 0.56', raioCanto: 'L * 0.18' },
+      comprimento: 'A - cA',
+    }, ['L / 2', 'P * 0.52', '0'], CE),
+    corpo('cuba', 'Bojo do tanque', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '32' },
+      comprimento: 'cA',
+      arredondarArestas: '10',
+    }, ['L / 2', 'P / 2', 'A - cA'], CE),
+    corpo('vazioTanque', 'Cavidade do tanque', 'generico', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.72', altura: 'P * 0.60', raioCanto: '22' },
+      perfilB: { tipo: 'retangulo', largura: 'L - 56', altura: 'P - 76', raioCanto: '26' },
+      comprimento: 'cA - 16',
+    }, ['L / 2', 'P * 0.48', 'A - cA + 22'], CE, undefined, true),
+    corpo('valvula', 'Válvula do tanque', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '60', segmentos: '16' },
+      comprimento: '4',
+    }, ['L / 2', 'P * 0.56', 'A - cA + 20'], CR),
+    ...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 35', 'A', '145', '105'),
+  ];
+  // 4 frisos inclinados de esfregador na face frontal interna
+  for (let k = 0; k < 4; k++) {
+    saida.push(corpo(`friso${k}`, `Friso ${k + 1}`, 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L * 0.58', altura: '8', raioCanto: '3' },
+      comprimento: '8',
+    }, ['L / 2', 'P * 0.22 + 12', `A - 70 - ${k * 28}`], CE));
+  }
+  return saida;
+}
+
+/** Chuveiro (elétrico ou com misturador): canopla, braço em curva suave e espalhador em revolução. */
+export function corposChuveiro(eletrico: boolean): Corpo[] {
+  const saida: Corpo[] = [
+    corpo('canopla', 'Canopla', 'conexao', {
+      tipo: 'revolucao',
+      perfil: { tipo: 'poligono', pontos: [['0', '0'], ['28', '0'], ['28', '5'], ['16', '12'], ['0', '12']] },
+      angulo: '360',
+      segmentos: '20',
+    }, ['L / 2', 'P', 'hInst + 12'], CR, ['-90', '0', '0']),
+    corpo('bracoCurvo', 'Braço de parede', 'tubo', {
+      tipo: 'varredura',
+      perfil: { tipo: 'circulo', diametro: '20', segmentos: '12' },
+      caminho: {
+        pontos: [['L / 2', 'P', 'hInst + 12'], ['L / 2', 'L / 2', 'hInst + 12'], ['L / 2', 'L / 2', 'hInst - 30']],
+        raios: ['22'],
+        segmentosPorCurva: '8',
+      },
+    }, ['0', '0', '0'], CR),
+    corpo('cupula', 'Espalhador', 'tampa', {
+      tipo: 'revolucao',
+      perfil: {
+        tipo: 'poligono',
+        pontos: [['0', '0'], ['L * 0.48', '0'], ['L * 0.50', '8'], ['L * 0.42', '22'], ['L * 0.16', '34'], ['0', '34']],
+      },
+      angulo: '360',
+      segmentos: '24',
+    }, ['L / 2', 'L / 2', 'hInst - 42'], eletrico ? EL : CR),
+    corpo('crivo', 'Crivo do chuveiro', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: 'L * 0.78', segmentos: '20' },
+      comprimento: '3',
+    }, ['L / 2', 'L / 2', 'hInst - 45'], CR),
+  ];
+  if (eletrico) {
+    saida.push(corpo('bojoEletrico', 'Corpo elétrico', 'corpo', {
+      tipo: 'revolucao',
+      perfil: {
+        tipo: 'poligono',
+        pontos: [['0', '0'], ['L * 0.28', '0'], ['L * 0.34', '22'], ['L * 0.28', '44'], ['0', '44']],
+      },
+      angulo: '360',
+      segmentos: '20',
+    }, ['L / 2', 'L / 2', 'hInst - 8'], EL));
+    saida.push(corpo('seletor', 'Seletor de temperatura', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '18', altura: '10', raioCanto: '3' },
+      comprimento: '12',
+    }, ['L / 2', 'L * 0.20', 'hInst + 16'], PR));
+  } else {
+    // Dois registros misturadores logo abaixo do braço de parede para enquadramento limpo
+    for (const [id, dx] of [['regFrio', '-75'], ['regQuente', '75']] as const) {
+      saida.push(
+        corpo(`${id}_can`, 'Canopla registro', 'conexao', {
+          tipo: 'extrusao',
+          perfil: { tipo: 'circulo', diametro: '52', segmentos: '16' },
+          comprimento: '10',
+        }, [`L / 2 + (${dx})`, 'P - 10', 'hInst - 80'], CR, ['-90', '0', '0']),
+        corpo(`${id}_vol`, 'Volante registro', 'conexao', {
+          tipo: 'extrusao',
+          perfil: { tipo: 'circulo', diametro: '34', segmentos: '12' },
+          comprimento: '26',
+        }, [`L / 2 + (${dx})`, 'P - 36', 'hInst - 80'], CR, ['-90', '0', '0']),
+      );
+    }
+  }
+  return saida;
+}
+
+/** Torneira de jardim metálica com canopla, pescoço curvo e registro superior. */
+export function corposTorneiraJardim(): Corpo[] {
+  return [
+    corpo('canopla', 'Canopla', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
+      comprimento: '8',
+    }, ['L / 2', 'P', 'hInst + L / 4'], CR, ['-90', '0', '0']),
+    corpo('bico', 'Bico curvo', 'tubo', {
+      tipo: 'varredura',
+      perfil: { tipo: 'circulo', diametro: '18', segmentos: '12' },
+      caminho: {
+        pontos: [['L / 2', 'P', 'hInst + L / 4'], ['L / 2', '18', 'hInst + L / 4'], ['L / 2', '12', 'hInst - 12']],
+        raios: ['18'],
+        segmentosPorCurva: '6',
+      },
+    }, ['0', '0', '0'], CR),
+    corpo('volante', 'Cruzeta', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '42', altura: '14', raioCanto: '4' },
+      comprimento: '12',
+    }, ['L / 2', 'P * 0.45', 'hInst + L / 4 + 14'], CR),
+  ];
+}
+
+/** Máquina de lavar roupa: gabinete chanfrado, painel frontal de controle, dial e porta visor circular. */
+export function corposMaquinaLavar(): Corpo[] {
+  return [
+    corpo('gabinete', 'Gabinete', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '18' },
+      comprimento: 'A',
+      arredondarArestas: '6',
+    }, ['L / 2', 'P / 2', '0'], EL),
+    corpo('painelTopo', 'Painel de comando', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L - 20', altura: '8', raioCanto: '4' },
+      comprimento: '110',
+    }, ['L / 2', '2', 'A - 125'], CR, ['-90', '0', '0']),
+    corpo('dial', 'Seletor', 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
+      comprimento: '18',
+    }, ['L / 2', '-10', 'A - 70'], PR, ['-90', '0', '0']),
+    corpo('aroPorta', 'Aro da porta', 'tampa', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'anel', diametroExterno: 'dP', diametroInterno: 'dP * 0.72', segmentos: '24' },
+      comprimento: '22',
+    }, ['L / 2', '0', 'A * 0.42'], CR, ['-90', '0', '0']),
+    corpo('visorPorta', 'Visor da porta', 'visor', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: 'dP * 0.72', segmentos: '24' },
+      comprimento: '14',
+    }, ['L / 2', '-2', 'A * 0.42'], VI, ['-90', '0', '0']),
+  ];
+}

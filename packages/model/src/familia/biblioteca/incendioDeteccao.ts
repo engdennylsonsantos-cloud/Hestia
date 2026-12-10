@@ -1,9 +1,10 @@
 import type { Familia, Parametro } from '../tipos.ts';
-import type { Corpo } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
-import { corpoEletrico, deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
+import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaKrona, entradasDeEletroduto } from './eletricaEntradas.ts';
+import { corposAlarmeParedeRealista, corposBlocoEmergenciaRealista, corposDetectorRealista } from './mepCorposIncendio.ts';
+import { simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
 import { comprimento } from './novosApoio.ts';
 
 /*
@@ -19,11 +20,6 @@ function hinstParede(padrao: number): Parametro {
   return comprimento('hInst', 'Altura de instalação (piso → fundo)', padrao, 0, 4000, 10);
 }
 
-/** Corpo do dispositivo de parede: bloco L × A de profundidade P, face em y = 0 e base em `hInst`. */
-function corpoDispositivo(nome: string): Corpo {
-  return corpoEletrico('corpo', nome, 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L', altura: 'A' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'hInst + A / 2'], rotacao: ['-90', '0', '0'] });
-}
-
 /** Ligações do dispositivo de parede: força e eletroduto pelo fundo (+Y) e entradas laterais, de topo e de base. */
 function ligacoesDispositivo(): Ligacao[] {
   return [
@@ -33,19 +29,12 @@ function ligacoesDispositivo(): Ligacao[] {
   ];
 }
 
-/** Símbolo de planta do dispositivo de parede: retângulo L × P com o texto no centro. */
+/** Símbolo de planta do dispositivo de parede: retângulo L × P com máscara branca e texto no centro. */
 function simboloParede(texto: string): Simbolo2D {
-  return {
-    id: 'planta',
-    nome: `Planta do dispositivo (${texto})`,
-    vistas: ['planta'],
-    plano: 'xy',
-    substituiGeometria: true,
-    primitivos: [
-      { tipo: 'polilinha', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], fechada: true },
-      { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${texto}"`, altura: 'P * 0.6' },
-    ],
-  };
+  return simboloComMascara(
+    [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
+    [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${texto}"`, altura: 'P * 0.6' }],
+  );
 }
 
 /** Parâmetros comuns dos dispositivos de parede (bitola, dimensões, altura de instalação, potência e tensão). */
@@ -62,7 +51,7 @@ function familiaDetector(id: string, nome: string, sigla: string, descricao: str
     descricao,
     hospedagem: 'nivel',
     parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 40), dimensao('P', 'Diâmetro (= L)', 100), comprimento('hInst', 'Altura de instalação (piso → base)', 2600, 1500, 4000, 10), parametroPotencia(0), parametroTensao()], // CONFERIR: valor típico de mercado (conferir)
-    corpos: [corpoEletrico('corpo', 'Detector', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'L' }, comprimento: 'A' }, { origem: ['L / 2', 'P / 2', 'hInst'] })],
+    corpos: corposDetectorRealista(),
     ligacoes: [
       ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1']),
       ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: diametroEntradaKrona() }),
@@ -72,17 +61,9 @@ function familiaDetector(id: string, nome: string, sigla: string, descricao: str
     tipos: tiposDn([20, 25], () => ({ L: 100, A: 40, P: 100, hInst: 2600 })), // CONFERIR: valor típico de mercado (conferir)
     tipoPadrao: 'dn20',
     simbolos: [
-      {
-        id: 'planta',
-        nome: `Planta do detector (${sigla})`,
-        vistas: ['planta'],
-        plano: 'xy',
-        substituiGeometria: true,
-        primitivos: [
-          { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'L / 2' },
-          { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${sigla}"`, altura: 'L * 0.4' },
-        ],
-      },
+      simboloCircularComMascara('L / 2', 'P / 2', 'L / 2', 'L / 2', [
+        { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${sigla}"`, altura: 'L * 0.4' },
+      ]),
     ],
   });
 }
@@ -96,7 +77,7 @@ function familiaParede(id: string, nome: string, sigla: string, descricao: strin
     descricao,
     hospedagem: 'parede',
     parametros: parametrosParede(L, A, P, hInst, potencia),
-    corpos: [corpoDispositivo(nome)],
+    corpos: id === 'fam_inc_bloco_emergencia' ? corposBlocoEmergenciaRealista() : corposAlarmeParedeRealista(id === 'fam_inc_central_alarme'),
     ligacoes: ligacoesDispositivo(),
     ifc: { classe: 'IFCALARM' },
     tipos: tiposDn([20, 25], () => ({ L, A, P, hInst })), // CONFERIR: valor típico de mercado (conferir)

@@ -30,7 +30,7 @@ function Category({ id, name, open = false, children }: { id: string; name: stri
   return <Node id={`cat:${id}`} label={name} group open={open}>{children}</Node>;
 }
 
-export function FamiliesTree(): ReactElement {
+export function FamiliesTree({ recolhido = false }: { recolhido?: boolean } = {}): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
   const o = useUi((s) => s.options);
@@ -52,7 +52,7 @@ export function FamiliesTree(): ReactElement {
     ));
 
   return (
-    <Node id="g:families" label={t('families')} icon="layers" group open>
+    <Node id="g:families" label={t('families')} icon="layers" group open={!recolhido}>
       <Category id="stair" name={t('cvn_br_cat_stairs')}>
         <Node id="fam:stair" label={FAMILY.stair} group>
           {Object.values(p.stairTypes).map((tipo) => (

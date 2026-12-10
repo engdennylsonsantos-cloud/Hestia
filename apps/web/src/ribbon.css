@@ -123,17 +123,33 @@
 .bnode:hover { background: var(--accent-soft); }
 .bnode.sel { background: var(--accent-soft); outline: 1px dotted var(--accent); outline-offset: -1px; }
 .bnode:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.bnode.bold { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .bnode.bold .blabel { font-weight: 700; }
 .bnode svg { flex: none; }
+.bdisc-dot { flex: none; width: 7px; height: 7px; margin: 0 1px; border-radius: 50%; background: var(--bdisc, var(--accent)); box-shadow: 0 0 0 1px var(--line-strong); }
+.bdisc-dot[data-disc="arquitetura"] { background: #5b7fa6; }
+.bdisc-dot[data-disc="estrutura"] { background: #8a8f94; }
+.bdisc-dot[data-disc="hidrossanitario"] { background: #2f86c9; }
+.bdisc-dot[data-disc="eletrico"] { background: #d4a017; }
+.bdisc-dot[data-disc="hvac"] { background: #3fa7a0; }
+.bdisc-dot[data-disc="preventivo"] { background: #d6402b; }
 .blabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bnode-menu-btn { margin-left: auto; flex: none; width: 18px; height: 16px; padding: 0; line-height: 14px; font-size: 12px; color: var(--fg-soft); background: transparent; border: 1px solid transparent; border-radius: 2px; opacity: 0; cursor: pointer; }
 .bnode:hover .bnode-menu-btn, .bnode.sel .bnode-menu-btn, .bnode:focus-within .bnode-menu-btn { opacity: 1; }
 .bnode-menu-btn:hover { color: var(--fg); background: var(--sheet); border-color: var(--line-strong); }
 .bbox { flex: none; width: 11px; height: 11px; margin-left: 4px; display: inline-grid; place-items: center; font: 9px/9px var(--font-mono); color: var(--fg-soft); background: var(--sheet); border: 1px solid var(--line-strong); }
 .bbox.none { visibility: hidden; }
-.bkids { padding-left: 15px; }
+.bkids { padding-left: 15px; margin-left: 5px; border-left: 1px solid var(--line); }
 .btree-empty { margin: 2px 8px 4px 22px; font-size: 11px; line-height: 1.4; color: var(--fg-faint); }
 .btree .view-rename { height: 18px; padding: 0 4px; font-size: 12px; }
+
+/* ---- navegador de vistas: seletor de organização, busca e filtro ---- */
+.bnav-raiz { display: block; }
+.bnav-barra { position: sticky; top: 0; z-index: 2; display: grid; gap: 5px; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bnav-opcoes .kit-seg { display: flex; width: 100%; }
+.bnav-opcoes .kit-seg-op { flex: 1; justify-content: center; padding: 3px 4px; font-size: 11px; }
+.bnav-barra .input { box-sizing: border-box; width: 100%; }
+.bnav-filtro { font-size: 11px; color: var(--fg-soft); }
 .ph-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-x { flex: none; margin-left: 8px; padding: 0 3px; font-size: 11px; color: var(--fg-faint); background: none; border: 0; }
 .ph-x:hover { color: var(--fg); }

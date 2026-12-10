@@ -18,9 +18,9 @@ intercâmbio: cada programa reconstrói tipos, juntas e pranchas à sua maneira.
 | N0 válido | `ifcopenshell.validate` sem erro; refs íntegras; IFC4; metros | `scripts/ifc-quality/validate.py` |
 | N1 semântico | elemento no pavimento/tipo certos; vão ligado ao host; material layer set | contagens + psets |
 | N2 geométrico | volume/área da geometria exportada; sem faltar/sobrar elemento | `ifcopenshell.geom` |
-| N3 visual | cor/opacidade, camadas, espaços e eixos no 3D | [matriz visual](matriz-visual.md) — Any3D + Bonsai, manual |
+| N3 visual | cor/opacidade, camadas, espaços e eixos no 3D | [matriz visual](matriz-visual.md) — visualizadores de referência, manual |
 | N4 round-trip | JSON canônico idêntico (exceto timestamp) | `roundtrip.mts --strict` |
-| N5 interop | Revit, ArchiCAD, Bonsai, Solibri abrem e medem igual | matriz manual + CI |
+| N5 interop | visualizadores de referência abrem e medem igual | matriz manual + CI |
 
 ## Arquitetura
 
@@ -41,7 +41,7 @@ intercâmbio: cada programa reconstrói tipos, juntas e pranchas à sua maneira.
 8. **Psets**: os `ifcProperties` lidos voltam; `Pset_Hestia_Element` carrega `HestiaId`, `HestiaKind`,
    `HestiaType` e `HestiaJSON` (registro nativo sem geometria). No import, se o pset existir, reconstrói sem heurística.
 9. **Projeto**: `Pset_Hestia_Project` com `HestiaVersion`, `SchemaVersion`, `SettingsJSON`.
-10. **Georreferência**: `IfcSite`/`TrueNorth`; `IfcMapConversion` quando houver CRS; origem local pequena.
+10. **Georreferência** (`ifcGeorref.ts`): `TrueNorth` do contexto = (sen θ, cos θ) com θ = `Localizacao.norteVerdadeiro` (o "Angle to True North"); `IfcProjectedCRS` (`EPSG:319xx`, SIRGAS 2000 / UTM, derivado de zona e hemisfério em `crsDaLocalizacao`) + `IfcMapConversion` (origem E/N, cota 0 como altura ortogonal, eixo X do projeto em (cos θg, sen θg), θg = θ + γ) só quando a Localização define o CRS. A conversão é a mesma `coordenadaReal` do modelo (testado contra o validador geométrico local). Sem localização ou fora da cobertura do SIRGAS 2000 não se escreve CRS (nada é inventado; o aviso GRF003 permanece). O `TrueNorth` fica em θ (norte verdadeiro); o eixo X da conversão segue a quadrícula do CRS, θg = θ + γ (`anguloQuadricula`, γ = convergência meridiana, só quando a Localização tem zona e latitude/longitude; senão θg = θ). É a mesma função da `coordenadaReal` do app e confere com a projeção de referência.
 11. **Anotações/pranchas**: `IfcAnnotation` quando fizer sentido; prancha não tem padrão IFC — PDF ao lado e metadados.
 
 > **Exceção de camada (2026-10-29):** `packages/io` pode importar `@hestia/engine` **apenas no exportador IFC**, para
@@ -50,7 +50,7 @@ intercâmbio: cada programa reconstrói tipos, juntas e pranchas à sua maneira.
 
 ### Resultado da onda 1
 
-- 5 templates + `casa-ambientes` exportam com **0 erros** no IfcOpenShell.
+- 5 templates + `casa-ambientes` exportam com **0 erros** no validador geométrico local.
 - `IfcSpace` e `IfcGrid` saem (o template sintético `casa-ambientes` comprova 1 ambiente e 1 eixo).
 - Pisos/lajes/forros com `PredefinedType`, camadas completas e furos; telhado com águas e escada com lances.
 - `Pset_Hestia_*` faz o round-trip exato dos 6 templates (JSON canônico idêntico).
@@ -58,7 +58,7 @@ intercâmbio: cada programa reconstrói tipos, juntas e pranchas à sua maneira.
 
 ## O que não é possível prometer
 
-- Que o Revit mantenha as juntas, o intervalo de vista, a prancha e o texto exatamente como no Hestia.
+- Que um programa de terceiros mantenha as juntas, o intervalo de vista, a prancha e o texto exatamente como no Hestia.
 - Que outro programa não reconstrua tipos ou divida paredes.
 - Round-trip **através de outro programa** sem perda; o contrato exato vale Hestia → IFC → Hestia.
 
@@ -81,20 +81,20 @@ por onda. Integração: o integrador liga as chamadas no `ifcExport.ts`.
 
 **Onda 2 — feita**
 F: cores/opacidade/brilho por material (`IfcMaterialDefinitionRepresentation` + `IfcSurfaceStyle`), incluindo vidro das
-esquadrias. G: comparação N2 geometria exportada × IfcOpenShell (`scripts/ifc-quality/compare.mts`,
+esquadrias. G: comparação N2 geometria exportada × validador geométrico local (`scripts/ifc-quality/compare.mts`,
 `npm run ifc:compare [-- --strict]`).
 
 **Onda 3 — parcial (2026-10-29)**
 Unidades completas (`m`, `m²`, `m³`, `rad`) e **norte verdadeiro** no contexto; **forros** exportados como
 `IFCCOVERING .CEILING.` (com camadas e `Qto_CeilingBaseQuantities`); **esquadrias detalhadas** (batente, folha, vidro,
-montante, maçaneta) com `IfcStyledItem` por peça e material de fallback na ocorrência — o web-ifc/Any3D deixa de pintar
+montante, maçaneta) com `IfcStyledItem` por peça e material de fallback na ocorrência — os visualizadores de referência deixam de pintar
 porta e janela de branco e o vidro fica translúcido; lances de escada recebem o material do tipo. Pendentes: corrigir o
 quantificador de piso do `predio10` no motor, decidir o retorno de acabamento do vão, georreferência por CRS, beirais e
 espelhos de escada como geometria própria e executar a [matriz visual](matriz-visual.md).
 
 ### N2 — geometria exportada × IFC
 
-`ifc:compare` compara a **geometria entregue ao exportador** (`ifcGeometryOf`) com o que o IfcOpenShell mede no
+`ifc:compare` compara a **geometria entregue ao exportador** (`ifcGeometryOf`) com o que o validador geométrico local mede no
 arquivo. Em 2026-10-29: 16 totais, **0 fora da tolerância** (volume 0,5 %, área 1 %); o maior desvio relativo é
 0,007 % (`predio10`/paredes) e o resto fica na ordem de 1e-13. O gate estrito (`-- --strict`) pode ser ligado.
 
@@ -113,7 +113,7 @@ Telhados, forros e ambientes batem. Essas diferenças são tarefa de **engine**,
 ## N3 — matriz visual
 
 O N3 é manual: o arquivo precisa ser aberto num programa de fora e conferido a olho. O procedimento completo
-(geração, passos no Any3D/Bonsai/ConstructCAD, checklist, contagens por modelo e formato da captura) está em
+(geração, passos nos visualizadores de referência, checklist, contagens por modelo e formato da captura) está em
 [`matriz-visual.md`](matriz-visual.md).
 
 Já validado por script, antes do olho:

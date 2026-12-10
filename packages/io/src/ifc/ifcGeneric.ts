@@ -4,7 +4,7 @@ import { localPlacement } from './ifcSolids.ts';
 import { en, int, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos objetos importados: o modelo guarda nome e valor da propriedade, sem o conjunto de origem. */
-const PSET_NAME = 'Pset_Hestia';
+const PSET_NAME = 'Hestia_Generic';
 
 /** Valor IFC de uma propriedade (`IfcValue`): booleano, inteiro, real ou texto (número não finito vira texto). */
 function ifcValue(v: IfcProperty['value']): string {

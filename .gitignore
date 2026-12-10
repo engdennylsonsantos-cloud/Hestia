@@ -25,3 +25,6 @@ desktop/src-tauri/resources/oidn/LICENSE.txt
 
 # Configuração local do agente/chat: contém a chave da IA. NUNCA comitar.
 scripts/ia/ponte-local.env
+
+# Cache do Python (validador local das regras do IFC).
+__pycache__/

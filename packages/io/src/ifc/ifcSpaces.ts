@@ -69,7 +69,7 @@ function addSpaceQuantities(c: IfcCtx, roomId: Id, spaceId: number, values: { ne
   quantity('IFCQUANTITYLENGTH', 'GrossPerimeter', values.grossPerimeter);
   quantity('IFCQUANTITYVOLUME', 'NetVolume', values.volume);
   if (quantities.length === 0) return;
-  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:space:${roomId}`), OMIT, stepString(SPACE_QTO), OMIT, OMIT, list(quantities.map(ref))]);
+  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:space:${roomId}`), OMIT, stepString(SPACE_QTO), OMIT, stepString('BaseQuantities'), list(quantities.map(ref))]);
   c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:space:${roomId}:rel`), OMIT, OMIT, OMIT, list([ref(spaceId)]), ref(set)]);
 }
 
@@ -111,7 +111,7 @@ export function addSpaces(c: IfcCtx): void {
         // Elevação do piso acabado, absoluta no projeto (nível + deslocamento da base).
         num(level.elevation + baseZ),
       ]);
-      st.contained.push(id);
+      (st.spaces ??= []).push(id);
       const props: Array<[string, string | number | boolean]> = [['IsExternal', false]];
       if (cat) props.push(['Category', cat]);
       if (room.number) props.push(['Reference', room.number]);

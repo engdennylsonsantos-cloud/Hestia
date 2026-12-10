@@ -88,12 +88,20 @@ export function convergenciaDaLocalizacao(f: FormLocalizacao): number | null {
 }
 
 /**
- * Norte verdadeiro (graus) a partir do ângulo digitado. Na quadrícula UTM, o verdadeiro é o ângulo da
- * quadrícula + a convergência meridiana; no norte verdadeiro o valor já é o final.
+ * Norte verdadeiro (graus) a partir do ângulo digitado. O ângulo é a direção do norte vista do +y do projeto (horário).
+ * A convergência γ é o azimute do norte da quadrícula visto do norte verdadeiro (horário; positiva a leste do meridiano
+ * central no hemisfério norte). Logo o norte da quadrícula está em (verdadeiro + γ) no projeto, e portanto
+ * verdadeiro = quadrícula − γ. No norte verdadeiro o valor digitado já é o final.
+ * Conferido contra a projeção de referência: em São Paulo γ = +0,6514° e, com o +y do projeto no norte verdadeiro, a quadrícula é +0,6514°.
  */
 export function norteVerdadeiroDeAngulo(angulo: number, modo: ModoNorte, convergencia: number | null): number {
-  if (modo === 'quadricula') return normalizarAngulo180(angulo + (convergencia ?? 0));
+  if (modo === 'quadricula') return normalizarAngulo180(angulo - (convergencia ?? 0));
   return normalizarAngulo180(angulo);
+}
+
+/** Inverso de `norteVerdadeiroDeAngulo` na quadrícula: norte da quadrícula = verdadeiro + γ. */
+export function norteQuadriculaDeVerdadeiro(verdadeiro: number, convergencia: number | null): number {
+  return normalizarAngulo180(verdadeiro + (convergencia ?? 0));
 }
 
 /** Parede do nível com o comprimento (m) e o ângulo do eixo em relação ao +y do projeto (graus, horário). */

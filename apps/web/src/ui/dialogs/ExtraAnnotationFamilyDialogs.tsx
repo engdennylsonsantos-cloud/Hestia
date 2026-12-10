@@ -21,13 +21,13 @@ import { useUi } from '../../editor/state.ts';
 import { Alternar, Botao, Dica, Lista, Secao } from '../kit/index.ts';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { NumField, TextField } from '../fields.tsx';
-import { convergenciaDaLocalizacao, formDaLocalizacao, normalizarAngulo180 } from './localizacaoForm.ts';
+import { convergenciaDaLocalizacao, formDaLocalizacao, norteQuadriculaDeVerdadeiro } from './localizacaoForm.ts';
 import { abrirLocalizacao } from './localizacaoAberta.ts';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const uid = (prefix: string): string => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 
-/** Diálogo de edição de famílias/tipos de Texto (Revit: Text Types). */
+/** Diálogo de edição de famílias/tipos de Texto. */
 export function TextFamiliesDialog(): ReactElement {
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultTextFamilyIdOf(p.settings);
@@ -103,7 +103,7 @@ export function TextFamiliesDialog(): ReactElement {
   );
 }
 
-/** Diálogo de edição de famílias/tipos de Cota de Elevação e Coordenada de Ponto (Revit: Spot Elevation / Coordinate). */
+/** Diálogo de edição de famílias/tipos de Cota de Elevação e Coordenada de Ponto. */
 export function SpotFamiliesDialog(): ReactElement {
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultSpotFamilyIdOf(p.settings, 'elevation');
@@ -153,7 +153,7 @@ export function SpotFamiliesDialog(): ReactElement {
           value={draft.planSymbol}
           onChange={(v) => patch({ planSymbol: v as SpotFamily['planSymbol'] })}
           opcoes={[
-            { valor: 'target-bw', rotulo: 'Alvo circular P&B (NBR)' },
+            { valor: 'target-bw', rotulo: 'Alvo circular P&B' },
             { valor: 'crosshair', rotulo: 'Mira em cruz' },
             { valor: 'circle', rotulo: 'Círculo simples' },
           ]}
@@ -165,7 +165,7 @@ export function SpotFamiliesDialog(): ReactElement {
           value={draft.sectionSymbol}
           onChange={(v) => patch({ sectionSymbol: v as SpotFamily['sectionSymbol'] })}
           opcoes={[
-            { valor: 'triangle-bw', rotulo: 'Triângulo invertido P&B (NBR)' },
+            { valor: 'triangle-bw', rotulo: 'Triângulo invertido P&B' },
             { valor: 'triangle-open', rotulo: 'Triângulo vazado' },
             { valor: 'arrow', rotulo: 'Seta simples' },
           ]}
@@ -205,7 +205,7 @@ export function SpotFamiliesDialog(): ReactElement {
   );
 }
 
-/** Diálogo de edição de famílias/tipos de Nuvem de Revisão (Revit: Revision Cloud). */
+/** Diálogo de edição de famílias/tipos de Nuvem de Revisão. */
 export function RevisionCloudFamiliesDialog(): ReactElement {
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultRevisionCloudFamilyIdOf(p.settings);
@@ -251,14 +251,14 @@ export function RevisionCloudFamiliesDialog(): ReactElement {
   );
 }
 
-/** Diálogo de edição de famílias/tipos de Seta Norte (Revit: North Arrow). */
+/** Diálogo de edição de famílias/tipos de Seta Norte. */
 export function NorthArrowFamiliesDialog(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
   const form = formDaLocalizacao(p);
   const convergencia = convergenciaDaLocalizacao(form);
   const norteAtual = norteVerdadeiroEmGraus(p);
-  const norteQuadricula = convergencia === null ? null : normalizarAngulo180(norteAtual - convergencia);
+  const norteQuadricula = convergencia === null ? null : norteQuadriculaDeVerdadeiro(norteAtual, convergencia);
   const initialId = useUi.getState().dialogArg || defaultNorthArrowFamilyIdOf(p.settings);
   const [list, setList] = useState<NorthArrowFamily[]>(() => northArrowFamiliesOf(p.settings));
   const [selId, setSelId] = useState<string>(() => list.find((x) => x.id === initialId)?.id ?? list[0]!.id);
@@ -301,7 +301,7 @@ export function NorthArrowFamiliesDialog(): ReactElement {
           value={draft.style}
           onChange={(v) => patch({ style: v as NorthArrowFamily['style'] })}
           opcoes={[
-            { valor: 'nbr-minimal', rotulo: 'NBR Minimalista (círculo + seta)' },
+            { valor: 'nbr-minimal', rotulo: 'Minimalista (círculo + seta)' },
             { valor: 'compass', rotulo: 'Bússola B&W (metade preenchida)' },
             { valor: 'wind-rose', rotulo: 'Rosa dos Ventos (N/S/L/O)' },
           ]}

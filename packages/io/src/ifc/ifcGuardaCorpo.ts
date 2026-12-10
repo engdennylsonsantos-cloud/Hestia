@@ -136,7 +136,8 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     ref(place),
     OMIT,
     el.mark ? stepString(el.mark) : OMIT,
-    en(kind),
+    // PredefinedType fica no IfcRailingType: a ocorrência tipada o deixa vazio (OJT001).
+    OMIT,
   ]);
   c.products?.set(el.id, railing);
   st.contained.push(railing);
@@ -148,7 +149,8 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     const faceSet = faceSetOf(c.w, parte.mesh, st.elev);
     if (faceSet === null) return;
     const info = parteIfc(parte);
-    const pPlace = localPlacement(c.w, st.place, [0, 0, 0]);
+    // Parte agregada: o placement é relativo ao do todo (OJP001).
+    const pPlace = localPlacement(c.w, place, [0, 0, 0]);
     const shape = tessellatedShape(c.w, c.ctx, faceSet);
     const label = `${name} - ${papelNome(parte.papel, lang)}${parte.pecas && parte.pecas > 1 ? ` (${parte.pecas})` : ''}`;
     const part = c.w.add(info.entity, [
@@ -184,11 +186,11 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
   ];
   if (el.hospedeiro.tipo === 'escada') hestia.push(['HospedeiroId', el.hospedeiro.escadaId]);
   if (el.hospedeiro.tipo === 'rampa') hestia.push(['HospedeiroId', el.hospedeiro.rampaId]);
-  addPropertySet(c, `pset:railing:${el.id}:hestia`, 'Pset_Hestia_GuardaCorpo', hestia, railing);
+  addPropertySet(c, `pset:railing:${el.id}:hestia`, 'Hestia_GuardaCorpo', hestia, railing);
 
   if (geo.comprimentoDesenvolvido !== undefined && Number.isFinite(geo.comprimentoDesenvolvido)) {
     const q = c.w.add('IFCQUANTITYLENGTH', [stepString('Length'), OMIT, OMIT, num(geo.comprimentoDesenvolvido), OMIT]);
-    const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:railing:${el.id}`), OMIT, stepString('Qto_RailingBaseQuantities'), OMIT, OMIT, list([ref(q)])]);
+    const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:railing:${el.id}`), OMIT, stepString('Qto_RailingBaseQuantities'), OMIT, stepString('BaseQuantities'), list([ref(q)])]);
     c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:railing:${el.id}:rel`), OMIT, OMIT, OMIT, list([ref(railing)]), ref(set)]);
   }
 

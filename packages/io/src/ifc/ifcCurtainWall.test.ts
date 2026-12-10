@@ -133,16 +133,17 @@ describe('exportIfc: parede cortina pelo kernel', () => {
     expect(out).not.toContain('(1.500000,0.000000,3.200000)');
   });
 
-  it('Pset_CurtainWallCommon, Pset_MemberCommon, Pset_PlateCommon e o Qto_CurtainWallBaseQuantities', () => {
+  it('Pset_CurtainWallCommon, Pset_MemberCommon, Pset_PlateCommon e o Qto_CurtainWallQuantities', () => {
     // Um conjunto por peça e um da parede: 1 de parede, 2 de montante e 3 de painel (o projeto tem o seu próprio conjunto).
     expect(linhas(text, 'IFCPROPERTYSET').filter((l) => l.includes("'Pset_CurtainWallCommon'"))).toHaveLength(1);
     expect(linhas(text, 'IFCPROPERTYSET').filter((l) => l.includes("'Pset_MemberCommon'"))).toHaveLength(2);
     expect(linhas(text, 'IFCPROPERTYSET').filter((l) => l.includes("'Pset_PlateCommon'"))).toHaveLength(3);
-    expect(text).toContain("'Qto_CurtainWallBaseQuantities'");
+    expect(text).toContain("'Qto_CurtainWallQuantities'");
+    expect(text).toContain("'Hestia_CurtainWallQuantities'");
     expect(text).toMatch(/IFCQUANTITYAREA\('GlassArea',\$,\$,5\.600000,\$\)/);
     expect(text).toMatch(/IFCQUANTITYAREA\('SolidArea',\$,\$,3\.920000,\$\)/);
     expect(text).toMatch(/IFCQUANTITYLENGTH\('MullionLength',\$,\$,6\.000000,\$\)/);
-    expect(text).toMatch(/IFCQUANTITYAREA\('GrossArea',\$,\$,18\.000000,\$\)/);
+    expect(text).toMatch(/IFCQUANTITYAREA\('GrossSideArea',\$,\$,18\.000000,\$\)/);
   });
 
   it('tipos: IFCCURTAINWALLTYPE, IFCMEMBERTYPE e IFCPLATETYPE, ligados por IFCRELDEFINESBYTYPE', () => {

@@ -16,8 +16,8 @@ import {
   formDaLocalizacao,
   formMudou,
   formatarGraus,
-  normalizarAngulo180,
   norteDeAzimuteDaParede,
+  norteQuadriculaDeVerdadeiro,
   norteVerdadeiroDeAngulo,
   paredesDoNivel,
   parseGraus,
@@ -71,7 +71,7 @@ function LocalizacaoCorpo(): ReactElement {
       return;
     }
     if (modo === 'quadricula') {
-      if (convergencia !== null) setAnguloNorte(normalizarAngulo180(f.norteGraus - convergencia));
+      if (convergencia !== null) setAnguloNorte(norteQuadriculaDeVerdadeiro(f.norteGraus, convergencia));
       return;
     }
     const parede = paredeSel ?? paredes[0];

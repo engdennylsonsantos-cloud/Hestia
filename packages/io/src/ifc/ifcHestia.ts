@@ -3,10 +3,10 @@
  *
  * Formato (contrato com `ifcImport/hestia.ts`):
  *
- * - `Pset_Hestia_Element`, um por produto, ligado por `IfcRelDefinesByProperties`: `HestiaId` (IfcLabel), `HestiaKind`
+ * - `Hestia_Element`, um por produto, ligado por `IfcRelDefinesByProperties`: `HestiaId` (IfcLabel), `HestiaKind`
  *   (IfcLabel), `HestiaType` (IfcLabel, quando o elemento tem tipo) e `HestiaJSON` (IfcText com o elemento nativo
  *   inteiro, menos a geometria derivada — o `mesh`/`outline` do genérico, que já está no arquivo).
- * - `Pset_Hestia_Project`, ligado ao `IfcProject`: `HestiaVersion` (1), `SchemaVersion`, `NextOrder`, `SettingsJSON`,
+ * - `Hestia_Project`, ligado ao `IfcProject`: `HestiaVersion` (1), `SchemaVersion`, `NextOrder`, `SettingsJSON`,
  *   `TypesJSON` (mapas de tipo do projeto), `MaterialsJSON`, `LevelsJSON`, `DefaultsJSON` e os dados que não têm
  *   entidade IFC (`ViewsJSON`, `SheetsJSON`, `GridsJSON`, `GraphicsJSON`, `View3DJSON`, `SectionGraphicsJSON`).
  *   `PlanViewsJSON` (plantas de disciplina, decisão 0060 §8.4) sai só quando o projeto tem alguma; sem ele, o arquivo é o de antes.
@@ -15,15 +15,20 @@
  * arquivo continua determinístico.
  */
 
+import { prefixosDoTipo } from './ifcCobertura.ts';
 import type { Element, Id, Project, ProjectRender, RenderOutputDefaults } from '@hestia/model';
 import { gid, type IfcCtx } from './ifcCtx.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { int, list, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Property set de cada elemento nativo: `HestiaId`, `HestiaKind`, `HestiaType`, `HestiaJSON`. */
-export const HESTIA_ELEMENT_PSET = 'Pset_Hestia_Element';
+export const HESTIA_ELEMENT_PSET = 'Hestia_Element';
+/** Nome antigo (até 2026-12): `Pset_` é prefixo reservado pelo formato (regra PSE001). O import ainda lê. */
+export const HESTIA_ELEMENT_PSET_LEGACY = 'Pset_Hestia_Element';
 /** Property set do projeto: `HestiaVersion`, `SchemaVersion`, `SettingsJSON`… */
-export const HESTIA_PROJECT_PSET = 'Pset_Hestia_Project';
+export const HESTIA_PROJECT_PSET = 'Hestia_Project';
+/** Nome antigo do pset do projeto (ver `HESTIA_ELEMENT_PSET_LEGACY`). */
+export const HESTIA_PROJECT_PSET_LEGACY = 'Pset_Hestia_Project';
 /** Versão do formato dos psets privados (formato desconhecido volta para a importação heurística). */
 export const HESTIA_VERSION = 1;
 
@@ -39,8 +44,8 @@ export interface HestiaElementRecord {
   [campo: string]: unknown;
 }
 
-/** Pset privado do Hestia (`Pset_Hestia`, `Pset_Hestia_Element`, `Pset_Hestia_Project`): não volta como `ifcProperties`. */
-export const isHestiaPset = (pset: string | undefined): boolean => !!pset && pset.startsWith('Pset_Hestia');
+/** Pset privado do Hestia (`Hestia`, `Hestia_Element`, `Hestia_Project`… e os antigos `Pset_Hestia*`): não volta como `ifcProperties`. */
+export const isHestiaPset = (pset: string | undefined): boolean => !!pset && (pset.startsWith('Hestia') || pset.startsWith('Pset_Hestia'));
 
 /** Registro do elemento para o `HestiaJSON`: o elemento inteiro, sem a geometria que o IFC já carrega. */
 export function hestiaRecordOf(el: Element): HestiaElementRecord {
@@ -51,36 +56,6 @@ export function hestiaRecordOf(el: Element): HestiaElementRecord {
   }
   return record as unknown as HestiaElementRecord;
 }
-
-/** Prefixos de GlobalId do produto de cada tipo de elemento (`gid('<prefixo>:<id>')` no exportador). */
-const PRODUCT_PREFIXES: Record<Element['kind'], readonly string[]> = {
-  wall: ['wall', 'curtain'],
-  door: ['door'],
-  window: ['window'],
-  floor: ['floor'],
-  slab: ['slab'],
-  ceiling: ['ceiling', 'ceil'],
-  roof: ['roof'],
-  stair: ['stair'],
-  ramp: ['ramp'],
-  railing: ['railing'],
-  // Terreno, região e lote: a saída IFC do terreno é a ficha X1; lote e região não saem no IFC na v1 (A.7).
-  terrain: [],
-  terrainRegion: [],
-  lot: [],
-  // A massa conceitual sai como `IFCBUILDINGELEMENTPROXY` (ficha X1, `ifcMassa.ts`); sem kernel não há produto e o pset não é escrito.
-  mass: ['mass'],
-  room: ['space', 'room', 'ifcspace'],
-  generic: ['generic'],
-  // O componente de marcenaria sai como `IfcFurniture` (ficha de exportação IFC dos componentes); o prefixo reserva o GlobalId.
-  component: ['component'],
-  // O CAD importado não vira produto IFC (é desenho de referência, como no Revit).
-  cad: [],
-  column: ['column', 'col'],
-  beam: ['beam'],
-  footing: ['footing', 'foot'],
-  furniture: [],
-};
 
 /** Destino de entidades: o `StepWriter` na exportação normal e o injetor de texto do `withHestiaPsets`. */
 interface HestiaSink {
@@ -105,7 +80,7 @@ function globalIds(lines: readonly string[]): Map<string, number> {
 function productsFrom(p: Project, index: Map<string, number>): Map<Id, number> {
   const out = new Map<Id, number>();
   for (const el of Object.values(p.elements)) {
-    for (const prefix of PRODUCT_PREFIXES[el.kind] ?? []) {
+    for (const prefix of prefixosDoTipo(el.kind)) {
       const hit = index.get(ifcGuid(`${prefix}:${el.id}`));
       if (hit !== undefined) {
         out.set(el.id, hit);
@@ -134,7 +109,7 @@ function property(sink: HestiaSink, name: string, value: string): string {
   return ref(sink.add('IFCPROPERTYSINGLEVALUE', [stepString(name), OMIT, value, OMIT]));
 }
 
-/** `Pset_Hestia_Element` do produto, ligado a ele por `IfcRelDefinesByProperties` (GlobalId `hestia:<id>`). */
+/** `Hestia_Element` do produto, ligado a ele por `IfcRelDefinesByProperties` (GlobalId `hestia:<id>`). */
 function elementPset(sink: HestiaSink, el: Element, product: number): void {
   const props = [property(sink, 'HestiaId', label(el.id)), property(sink, 'HestiaKind', label(el.kind))];
   const typeId = (el as { typeId?: Id }).typeId;
@@ -188,7 +163,7 @@ export function portableRenderOf(render: ProjectRender): ProjectRender {
   return { ...render, output };
 }
 
-/** `Pset_Hestia_Project`: versão do formato, esquema e o esqueleto do projeto (sem elementos) em JSON. */
+/** `Hestia_Project`: versão do formato, esquema e o esqueleto do projeto (sem elementos) em JSON. */
 function projectPset(sink: HestiaSink, p: Project, project: number): void {
   const types: Record<string, unknown> = {};
   for (const key of TYPE_KEYS) {
@@ -239,7 +214,7 @@ function writeHestia(sink: HestiaSink, p: Project, products: ReadonlyMap<Id, num
 }
 
 /**
- * Emite `Pset_Hestia_Element` de cada elemento e `Pset_Hestia_Project` no projeto. O integrador chama no fim de
+ * Emite `Hestia_Element` de cada elemento e `Hestia_Project` no projeto. O integrador chama no fim de
  * `exportIfc`, antes de `w.text(...)`; o `IfcCtx.products` (e `project`) são opcionais porque o GlobalId determinístico
  * dos produtos basta para achá-los.
  */
@@ -251,10 +226,10 @@ export function addHestiaPsets(c: IfcCtx, project?: number): void {
 
 /**
  * Anexa os psets a um IFC4 já exportado, sem tocar no escritor: é o caminho de quem exporta sem o gancho no
- * `exportIfc` (scripts e o teste de round-trip). Idempotente: arquivo que já tem `Pset_Hestia_Element` volta igual.
+ * `exportIfc` (scripts e o teste de round-trip). Idempotente: arquivo que já tem `Hestia_Element` volta igual.
  */
 export function withHestiaPsets(p: Project, text: string): string {
-  if (text.includes(HESTIA_ELEMENT_PSET)) return text;
+  if (text.includes(`'${HESTIA_ELEMENT_PSET}'`) || text.includes(`'${HESTIA_ELEMENT_PSET_LEGACY}'`)) return text;
   const index = globalIds(text.split('\n'));
   const products = productsFrom(p, index);
   const project = index.get(ifcGuid('project'));

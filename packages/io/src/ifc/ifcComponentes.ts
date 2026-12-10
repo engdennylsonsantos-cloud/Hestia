@@ -19,7 +19,7 @@ import { addSistemasECircuitos } from './ifcSistemas.ts';
 import { en, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos componentes de marcenaria e equipamentos colocados no projeto. */
-const PSET_NAME = 'Pset_Hestia_Componente';
+const PSET_NAME = 'Hestia_Componente';
 
 /** Property set próprio da luminária (`LUMINARIA §5 L6`): fluxo, temperatura, feixe, fontes e sombra. */
 export const PSET_LUZ = 'Pset_LightFixtureTypeCommon';

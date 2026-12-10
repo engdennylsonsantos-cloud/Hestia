@@ -9,6 +9,8 @@ export interface IfcStorey {
   place: number;
   elev: number;
   contained: number[];
+  /** `IfcSpace` do pavimento: agregados a ele (`IfcRelAggregates`), não contidos (regra SPS002). */
+  spaces?: number[];
 }
 
 /** Estado da montagem: arquivo, contexto de geometria, pavimentos, materiais e paredes já escritas (id por `wallId`). */
@@ -19,6 +21,8 @@ export interface IfcCtx {
   /** Idioma dos nomes padrão gravados no arquivo; ausente = `'pt'`. */
   lang?: Lang;
   storeys: Map<Id, IfcStorey>;
+  /** Id STEP do `IFCBUILDING`: alvo da contenção do `IFCGRID` (SPS007). */
+  buildingId?: number;
   materials: Map<Id, number>;
   walls: Map<Id, number>;
   /** `IFCMATERIALLAYERSET` por tipo de parede (um conjunto de camadas serve a todas as paredes do tipo). */
@@ -31,6 +35,8 @@ export interface IfcCtx {
   external: Set<Id>;
   /** `IFCSURFACESTYLE` de cada material (preenchido por `addStyles`), reutilizado nos `IFCSTYLEDITEM` das peças. */
   styles?: Map<Id, number>;
+  /** Materiais que só dão cor a peças (sem `IFCMATERIAL`): ver `addStyles`. */
+  styleOnly?: Set<Id>;
   /** Itens de geometria que recebem estilo por peça (esquadrias), emitidos depois de `addStyles`. */
   itemStyles?: Array<{ item: number; materialId: Id }>;
   /**
@@ -38,7 +44,7 @@ export interface IfcCtx {
    * preferida do `addHestiaPsets`; sem ele, o pset acha o produto pelo GlobalId determinístico (`wall:<id>`, `door:<id>`…).
    */
   products?: Map<Id, number>;
-  /** Id STEP do `IFCPROJECT`, alvo do `Pset_Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
+  /** Id STEP do `IFCPROJECT`, alvo do `Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
   project?: number;
   /** Avisos de exportação (ex.: cortina sem geometria do kernel). Ausente = os avisos não são coletados. */
   avisos?: string[];

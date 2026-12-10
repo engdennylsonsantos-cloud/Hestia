@@ -1,13 +1,13 @@
 /**
  * Round-trip exato Hestia → IFC → Hestia.
  *
- * Exporta o template, anexa os psets privados (`Pset_Hestia_Element` / `Pset_Hestia_Project`), reimporta e compara o
+ * Exporta o template, anexa os psets privados (`Hestia_Element` / `Hestia_Project`), reimporta e compara o
  * JSON canônico do projeto INTEIRO: ids, tipos, camadas, juntas, níveis, materiais e ajustes. O único caminho aceito é
  * o registro nativo — a geometria do IFC não é usada para reconstruir nenhum elemento.
  */
 import { describe, expect, it } from 'vitest';
 import { buildTemplate, type Project, type TemplateId } from '@hestia/model';
-import { HESTIA_ELEMENT_PSET, HESTIA_PROJECT_PSET, importIfc, withHestiaPsets } from '@hestia/io';
+import { HESTIA_ELEMENT_PSET, HESTIA_ELEMENT_PSET_LEGACY, HESTIA_PROJECT_PSET, HESTIA_PROJECT_PSET_LEGACY, importIfc, withHestiaPsets } from '@hestia/io';
 import { ifcGeometryOf } from '../../apps/web/src/editor/ifcExport.ts';
 import { exportIfc } from '../../packages/io/src/ifc/ifcExport.ts';
 
@@ -112,5 +112,18 @@ describe('round-trip exato Hestia → IFC → Hestia', () => {
     const bruto = exportIfc(original, ifcGeometryOf(original), { timestamp: DATA.toISOString().slice(0, 19) });
     expect(withHestiaPsets(original, bruto)).toBe(texto);
     expect(withHestiaPsets(original, texto)).toBe(texto);
+  });
+});
+
+describe('arquivos antigos (psets `Pset_Hestia_*`)', () => {
+  it('o importador ainda lê o nome antigo e reconstrói o projeto idêntico', () => {
+    const { original, texto } = exportar('house2');
+    const antigo = texto
+      .replaceAll(`'${HESTIA_ELEMENT_PSET}'`, `'${HESTIA_ELEMENT_PSET_LEGACY}'`)
+      .replaceAll(`'${HESTIA_PROJECT_PSET}'`, `'${HESTIA_PROJECT_PSET_LEGACY}'`);
+    expect(antigo).toContain(HESTIA_ELEMENT_PSET_LEGACY);
+    expect(antigo).not.toContain(`'${HESTIA_ELEMENT_PSET}'`);
+    const { project: voltou } = importIfc(antigo);
+    expect(projetoCanonico(voltou.elements)).toBe(projetoCanonico(original.elements));
   });
 });

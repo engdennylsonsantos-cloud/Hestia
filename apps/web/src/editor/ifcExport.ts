@@ -31,6 +31,7 @@ import {
   juncaoInclinadaDaParede,
 } from '@hestia/engine';
 import {
+  avisoSemGeorreferencia,
   exportIfc,
   type IfcCurtainGeo,
   type IfcCurtainPrototypeGeo,
@@ -78,6 +79,9 @@ function wallsOfLevel(p: Project, levelId: Id): IfcGeometry['walls'] {
   return Object.values(level.walls).map((rw) => {
     const footprint = rw.layers.reduce<MultiPolygon>((acc, l) => union(acc, l.fragment), []);
     const geo: IfcWallGeo = { wallId: rw.wallId, footprints: footprint.map((poly) => poly as IfcPolygon), baseZ: rw.baseZ, height: rw.height };
+    // Topo com perfil (anexado ao telhado/piso ou editado): o exportador recorta a pegada por esse perfil, em vez de subir até o
+    // ponto mais alto (oitão atravessando o telhado). Parede reta e vertical; curva ou inclinada segue pelos caminhos abaixo.
+    if (rw.profileTop && !rw.sag && !rw.tilt) geo.topProfile = rw.profileTop.map((q) => ({ t: q.t, h: q.h }));
     // Parede inclinada: mesmo mapa de planta do sólido 3D e da planta (F2.3/F2.5), para o IFC ter o mesmo corpo.
     if (rw.tilt) geo.tilt = { map: tiltPlanMap(rw, rw.tilt), straight: !rw.sag };
     // Junção exata de arco inclinado (J4): a malha usa os anéis por nível do sólido 3D (reta×reta e vertical: sem mudança).
@@ -392,6 +396,9 @@ export function projectIfc(p: Project, now: Date = new Date(), lang: Lang = useI
 export async function saveProjectIfc(p: Project, lang: Lang = useI18n.getState().lang): Promise<string> {
   const base = p.name.trim() || (lang === 'en' ? 'project' : 'projeto');
   const { texto, avisos } = projectIfcComAvisos(p, new Date(), lang);
+  // Só ao salvar (o que o usuário vê): sem Localização com zona UTM o IFC não leva CRS e a regra GRF003 acusa.
+  const semGeo = avisoSemGeorreferencia(p, lang);
+  if (semGeo) avisos.push(semGeo);
   const status = await saveText(`${base}.ifc`, texto);
   return avisos.length > 0 ? `${status} ${avisos.join(' ')}` : status;
 }

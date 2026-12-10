@@ -13,7 +13,7 @@ const GEO: IfcGeometry = { walls: [], openings: [], floors: [], slabs: [], roofs
 const fullProject = (): Project => migrateProject(fixture('fixtures/project.render.full.json'));
 const legacyProject = (): Project => migrateProject(fixture('fixtures/project.render.legacy-v30.json'));
 
-describe('IFC — RenderJSON portátil no Pset_Hestia_Project (T-V1-057/T-R16)', () => {
+describe('IFC — RenderJSON portátil no Hestia_Project (T-V1-057/T-R16)', () => {
   it('exporta o subconjunto portátil sem output.dir', () => {
     const p = fullProject();
     const text = exportIfc(p, GEO);

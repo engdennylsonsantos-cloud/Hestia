@@ -27,11 +27,16 @@ import { addTerrenos, refElevationDoSitio } from './ifcTerreno.ts';
 import { addHestiaPsets } from './ifcHestia.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { externalWalls, outwardNormal, wallAxis } from './ifcExterior.ts';
+import { addGeorreferencia, trueNorthOf } from './ifcGeorref.ts';
+export { avisoSemGeorreferencia } from './ifcGeorref.ts';
+import { addLotes } from './ifcLote.ts';
+import { addMoveis } from './ifcMovel.ts';
 import { addGrids } from './ifcGrids.ts';
+import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
 import { addSpaces } from './ifcSpaces.ts';
 import { addItemStyles, addStyles } from './ifcStyles.ts';
-import { addTypeRelations, doorOperationOf, doorPredefinedType, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels, windowPartitionOf } from './ifcOpeningTypes.ts';
+import { addTypeRelations, doorOperationOf, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels } from './ifcOpeningTypes.ts';
 export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperation, windowOperation, windowPartition, windowPartitionOf } from './ifcOpeningTypes.ts';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { axis3, bodyShape, direction, extrudeSolid, localPlacement, rectOf, tiltBrepSolid, tiltExtrudeSolid } from './ifcSolids.ts';
@@ -153,15 +158,25 @@ function topProfileSolid(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo, fo
   return c.w.add('IFCEXTRUDEDAREASOLID', [ref(area), ref(place), ref(direction(c.w, 0, 0, 1)), num(depth)]);
 }
 
-/** Corpo da parede: perfil superior quando há `topProfile` em parede reta; senão a extrusão de altura constante. */
-function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): number[] {
+/**
+ * Corpo da parede: com o perfil de topo resolvido (`g.topProfile`: anexada ao telhado/piso ou editada) em parede reta e
+ * vertical, a pegada exata recortada por semiespaços (`Clipping`); com `topProfile` só no modelo, o perfil 2D; senão a
+ * extrusão de altura constante.
+ */
+function wallSolids(c: IfcCtx, st: IfcStorey, wall: Wall, g: IfcWallGeo): { solids: number[]; clipped: boolean } {
+  if (!g.tilt && wall.sag === 0 && g.topProfile) {
+    const z = g.baseZ - st.elev;
+    const clipped = wallTopClipSolids(c, st, wall, g, (f) => extrudeSolid(c.w, f, z, g.height));
+    if (clipped && clipped.length > 0) return { solids: clipped, clipped: true };
+  }
   const profiled = !g.tilt && wall.topProfile && wall.sag === 0 ? g.footprints.map((f) => topProfileSolid(c, st, wall, g, f)).filter((s): s is number => s !== null) : [];
-  if (profiled.length > 0) return profiled;
+  if (profiled.length > 0) return { solids: profiled, clipped: false };
   const [z, k] = [g.baseZ - st.elev, g.tilt];
-  return g.footprints.map((f) => (!k ? extrudeSolid(c.w, f, z, g.height) : k.straight ? tiltExtrudeSolid(c.w, f, k.map, z, g.height) : tiltBrepSolid(c.w, f, k.map, z, g.height, langOf(c), k.zs)));
+  const solids = g.footprints.map((f) => (!k ? extrudeSolid(c.w, f, z, g.height) : k.straight ? tiltExtrudeSolid(c.w, f, k.map, z, g.height) : tiltBrepSolid(c.w, f, k.map, z, g.height, langOf(c), k.zs)));
+  return { solids, clipped: false };
 }
 
-/** Paredes: IFCWALL com contorno extrudado, camadas do tipo (`IFCMATERIALLAYERSETUSAGE`) e `Pset_WallCommon`. */
+/** Paredes (`PredefinedType` NOTDEFINED: `STANDARD` é obsoleto no IFC4, regra IFC102): IFCWALL com contorno extrudado, camadas do tipo (`IFCMATERIALLAYERSETUSAGE`) e `Pset_WallCommon`. */
 function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
   for (const g of walls) {
     const wall = c.p.elements[g.wallId];
@@ -172,11 +187,11 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
     // Cortina sem geometria do kernel: sai como parede genérica (IFCWALL) e o aviso diz por quê.
     if (isCurtainType(type)) avisoCortinaSemKernel(c, wall.mark || type.name);
     const name = stepString(type?.name ?? t(langOf(c), 'io_ifc_default_wall'));
-    const solids = wallSolids(c, st, wall, g);
+    const { solids, clipped } = wallSolids(c, st, wall, g);
     if (solids.length === 0) continue;
-    const shape = bodyShape(c.w, c.ctx, g.tilt && !g.tilt.straight ? 'Brep' : 'SweptSolid', solids);
+    const shape = bodyShape(c.w, c.ctx, clipped ? 'Clipping' : g.tilt && !g.tilt.straight ? 'Brep' : 'SweptSolid', solids);
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
-    const id = c.w.add('IFCWALL', [gid(`wall:${g.wallId}`), OMIT, name, OMIT, name, ref(place), ref(shape), optStr(wall.mark), en('STANDARD')]);
+    const id = c.w.add('IFCWALL', [gid(`wall:${g.wallId}`), OMIT, name, OMIT, name, ref(place), ref(shape), optStr(wall.mark), en('NOTDEFINED')]);
     c.walls.set(g.wallId, id);
     st.contained.push(id);
     associateLayers(c, wall, type, id);
@@ -229,7 +244,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     if (g.parts !== undefined) {
       for (const part of g.parts) {
         if (!(part.t1 - part.t0 > EPS && part.s1 - part.s0 > EPS && part.z1 - part.z0 > EPS)) continue;
-        materialOf(c, part.materialId);
+        (c.styleOnly ??= new Set()).add(part.materialId);
         const solid = openingPartSolid(c.w, part);
         c.itemStyles?.push({ item: solid, materialId: part.materialId });
         items.push(solid);
@@ -243,17 +258,13 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     const shape = items.length > 0 ? bodyShape(c.w, c.ctx, 'SweptSolid', items) : null;
     const family = stepString(openingFamilyName(t) ?? t.name);
     const name = stepString(t.name);
-    // Porta: operação e `UserDefinedOperationType` (só o `PIVOT`); janela: divisão de painéis e o rótulo `USERDEFINED`.
+    // Ocorrência tipada (IfcRelDefinesByType): `PredefinedType`, `OperationType` e `PartitioningType` ficam só no TIPO e a
+    // ocorrência os deixa vazios (regras BLT001, BLT002 e OJT001). A porta de mão invertida usa o tipo
+    // espelhado (`openingTypeEntity(.., true)`), porque a mão é do tipo no IFC e uma ocorrência não pode sobrescrevê-la.
     const fillId =
       o.kind === 'door'
-        ? (() => {
-            const operation = doorOperationOf(t, o.flipHand);
-            return c.w.add('IFCDOOR', [gid(`door:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), en(doorPredefinedType(t)), en(operation.operation), optStr(operation.userDefined)]);
-          })()
-        : (() => {
-            const partition = windowPartitionOf(t);
-            return c.w.add('IFCWINDOW', [gid(`window:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), en('WINDOW'), en(partition.partition), optStr(partition.userDefined)]);
-          })();
+        ? c.w.add('IFCDOOR', [gid(`door:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), OMIT, OMIT, OMIT])
+        : c.w.add('IFCWINDOW', [gid(`window:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), OMIT, OMIT, OMIT]);
     st.contained.push(fillId);
     c.w.add('IFCRELFILLSELEMENT', [gid(`rfill:${g.openingId}`), OMIT, OMIT, OMIT, ref(voidId), ref(fillId)]);
     addOpeningQto(c, g, t, fillId);
@@ -263,35 +274,22 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     if (o.kind === 'window') {
       // O atributo Operation do IFC4 fica no IFCWINDOWPANELPROPERTIES, não no IFCWINDOW: um painel por folha.
       const panels = windowPanels(c, t, o.flipHand, `winpanel:${g.openingId}`);
-      c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), list(panels.map(ref))]);
+      // Uma relação por painel: o conjunto como RelatingPropertyDefinition exigiria o tipo select IfcPropertySetDefinitionSet.
+      panels.forEach((panel, i) =>
+        c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}:${i}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(panel)]),
+      );
     }
-    openingTypeEntity(c, t);
-    const members = c.openingTypeMembers.get(t.id);
+    const mirrored = o.kind === 'door' && o.flipHand && doorOperationOf(t, true).operation !== doorOperationOf(t, false).operation;
+    openingTypeEntity(c, t, mirrored);
+    const typeKey = mirrored ? `${t.id}${MIRRORED_SUFFIX}` : t.id;
+    const members = c.openingTypeMembers.get(typeKey);
     if (members) members.push(fillId);
-    else c.openingTypeMembers.set(t.id, [fillId]);
+    else c.openingTypeMembers.set(typeKey, [fillId]);
     const external = isWall(host) && c.external.has(host.id);
     addPropertySet(c, `pset:${o.kind}:${g.openingId}`, o.kind === 'door' ? 'Pset_DoorCommon' : 'Pset_WindowCommon', openingCommonProps(o, t, external), fillId);
     addPropertySet(c, `pset:glazing:${g.openingId}`, 'Pset_DoorWindowGlazingType', openingGlazingProps(t), fillId);
   }
   addTypeRelations(c);
-}
-
-/**
- * Materiais citados por tipos que não escrevem `IFCMATERIAL` por conta própria: esquadrias (batente e vidro de cada
- * tipo de abertura) e tipos de piso, laje, forro, telhado e escada (camadas e material estrutural). Só entram no arquivo
- * para receberem estilo; nenhuma geometria é escrita aqui.
- */
-function registerTypeMaterials(c: IfcCtx): void {
-  for (const t of Object.values(c.p.openingTypes)) {
-    materialOf(c, t.frameMaterialId);
-    materialOf(c, t.glassMaterialId);
-  }
-  for (const types of [c.p.floorTypes, c.p.slabTypes, c.p.ceilingTypes, c.p.roofTypes]) {
-    for (const t of Object.values(types)) {
-      for (const layer of t.layers) materialOf(c, layer.materialId);
-    }
-  }
-  for (const t of Object.values(c.p.stairTypes)) materialOf(c, t.materialId);
 }
 
 /** Exporta o projeto como IFC4 (texto STEP): IfcProject > IfcSite > IfcBuilding > IfcBuildingStorey (um por nível) e os elementos. */
@@ -306,18 +304,24 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   const angleUnit = w.add('IFCSIUNIT', ['*', en('PLANEANGLEUNIT'), OMIT, en('RADIAN')]);
   const units = w.add('IFCUNITASSIGNMENT', [list([lengthUnit, areaUnit, volumeUnit, angleUnit].map(ref))]);
   const world = axis3(w, [0, 0, 0]);
-  // Norte verdadeiro: o modelo ainda não tem georreferência, então (0, 1) é o norte do mundo.
-  const trueNorth = w.add('IFCDIRECTION', [list([num(0), num(1)])]);
+  // Norte verdadeiro da Localização (sem localização, (0, 1)); o CRS e a conversão de mapa vêm logo após o contexto.
+  const trueNorth = w.add('IFCDIRECTION', [list(trueNorthOf(p).map(num))]);
   const context = w.add('IFCGEOMETRICREPRESENTATIONCONTEXT', [OMIT, "'Model'", '3', num(1e-5), ref(world), ref(trueNorth)]);
+  addGeorreferencia(w, p, context, lengthUnit);
+  // Subcontexto "Body" (MODEL_VIEW): é nele que os corpos dos produtos se representam (GEM052).
+  const bodyContext = w.add('IFCGEOMETRICREPRESENTATIONSUBCONTEXT', [
+    "'Body'", "'Model'", '*', '*', '*', '*', ref(context), OMIT, en('MODEL_VIEW'), OMIT,
+  ]);
   const project = w.add('IFCPROJECT', [gid('project'), OMIT, stepString(p.name), OMIT, OMIT, OMIT, OMIT, list([ref(context)]), ref(units)]);
   const sitePlace = localPlacement(w, null, [0, 0, 0]);
   const site = w.add('IFCSITE', [gid('site'), OMIT, stepString(p.name), OMIT, OMIT, ref(sitePlace), OMIT, OMIT, en('ELEMENT'), OMIT, OMIT, refElevationDoSitio(p), OMIT, OMIT]);
   const buildingPlace = localPlacement(w, sitePlace, [0, 0, 0]);
   const building = w.add('IFCBUILDING', [gid('building'), OMIT, stepString(p.name), OMIT, OMIT, ref(buildingPlace), OMIT, OMIT, en('ELEMENT'), OMIT, OMIT, OMIT]);
   const c: IfcCtx = {
+    buildingId: building,
     p,
     w,
-    ctx: context,
+    ctx: bodyContext,
     lang,
     storeys: new Map(),
     materials: new Map(),
@@ -353,6 +357,8 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addMasses(c, geo);
   addGenerics(c);
   addTerrenos(c, geo, { id: site, place: sitePlace });
+  addMoveis(c);
+  addLotes(c, { id: site, place: sitePlace }, context);
   addComponents(c);
   addSpaces(c);
   addGrids(c);
@@ -360,12 +366,12 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addHestiaPsets(c);
   for (const lv of p.levels) {
     const st = c.storeys.get(lv.id);
+    if (st && st.spaces && st.spaces.length > 0) w.add('IFCRELAGGREGATES', [gid(`agg:spaces:${lv.id}`), OMIT, OMIT, OMIT, ref(st.id), list(st.spaces.map(ref))]);
     if (st && st.contained.length > 0) {
       w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', [gid(`contain:${lv.id}`), OMIT, OMIT, OMIT, list(st.contained.map(ref)), ref(st.id)]);
     }
   }
-  // Estilos por último: os materiais das esquadrias e dos tipos sem geometria própria entram só para receber cor.
-  registerTypeMaterials(c);
+  // Estilos por último: o `IFCMATERIAL` só existe se um produto o associa (regra IFC106); peças só ganham o estilo.
   addStyles(c);
   addItemStyles(c);
   return w.text({ fileName: `${p.name}.ifc`, timestamp: opts.timestamp ?? '1970-01-01T00:00:00' });

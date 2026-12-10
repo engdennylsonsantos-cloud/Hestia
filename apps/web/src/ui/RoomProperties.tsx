@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveRooms, type ResolvedRoom } from '@hestia/engine';
-import { areaPlanOf, DEFAULT_ROOM_CATEGORIES, roomCeilingHeight, roomsOnLevel, type AreaPlan, type Id, type Project, type Room, type RoomTag, type TagField } from '@hestia/model';
+import { areaPlanOf, DEFAULT_ROOM_CATEGORIES, roomAreaPercent, roomCeilingHeight, roomsOnLevel, type AreaPlan, type Id, type Project, type Room, type RoomTag, type TagField } from '@hestia/model';
 import { ensureRoomTagAction, removeRoomTagAction, updateRoomTagAction, type RoomTagPatch } from '../editor/areaPlanActions.ts';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
@@ -175,6 +175,7 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
   const ceilFin = common(rooms, (r) => r.ceilingFinish ?? '');
   const color = common(rooms, (r) => r.color ?? '');
   const category = common(rooms, (r) => r.categoryId ?? '');
+  const areaPercent = common(rooms, (r) => roomAreaPercent(p, r));
   const cats = p.roomCategories ?? DEFAULT_ROOM_CATEGORIES;
   const single = rooms.length === 1 ? rooms[0]! : null;
   const resolved = useMemo(() => {
@@ -225,6 +226,10 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
         <Row label={rooms.length > 1 ? t('pra_fld_area_total') : t('pra_fld_net_area')}><span className="val">{fmt('area', sum((r) => r.area))}</span></Row>
         <Row label={rooms.length > 1 ? t('pra_fld_perimeter_total') : t('pra_fld_perimeter')}><span className="val">{fmt('length', sum((r) => r.perimeter))}</span></Row>
         <Row label={rooms.length > 1 ? t('pra_fld_volume_total') : t('pra_fld_volume')}><span className="val">{fmt('volume', sum((r) => r.volume))}</span></Row>
+        <Row label={t('pra_fld_area_percent')} htmlFor="p-rapct">
+          <NumField id="p-rapct" value={areaPercent.value} mixed={areaPercent.mixed} min={0} max={100} decimals={0} unit="%" onCommit={(v) => patch(ids, { areaPercent: v })} />
+        </Row>
+        <div className="hint">{t('pra_msg_area_percent')}</div>
       </Group>
       <Group title={t('pra_pgrp_finishes')}>
         <Row label={t('pra_fld_finish_floor')} htmlFor="p-rfloor"><TextField id="p-rfloor" value={floorFin.value} mixed={floorFin.mixed} onCommit={(v) => patch(ids, { floorFinish: v })} /></Row>

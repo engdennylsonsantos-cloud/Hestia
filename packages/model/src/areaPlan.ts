@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { t, type Lang } from './i18n.ts';
-import type { DetailLine, DetailRegion, Dimension, ElementTag, TextNote, Id, Project, RevisionCloud, SpotAnnotation, SymbolAnnotation, TagField } from './types.ts';
+import type { DetailLine, DetailRegion, Dimension, ElementTag, TextNote, Id, Project, RevisionCloud, Room, SpotAnnotation, SymbolAnnotation, TagField } from './types.ts';
 import type { ViewHidden } from './graphics.ts';
 
 export type { TagField };
@@ -58,13 +58,17 @@ export interface ColorScheme {
   ranges?: ColorRange[];
 }
 
-/** Categoria de ambiente: nome, código, cor e hachura (para planta P&B). */
+/** Categoria de ambiente: nome, código, cor, hachura (para planta P&B) e quanto conta na área construída. */
 export interface RoomCategory {
   id: Id;
   name: string;
   code?: string;
   color: string;
   hatch?: 'none' | 'diagonal' | 'cross' | 'dots' | 'solid';
+  /** Área externa (varanda, garagem coberta...): fica fora da área fechada e nasce em 0%. */
+  external?: boolean;
+  /** Percentual da área do ambiente que entra na área construída (0 a 100). Ausente = padrão da categoria. */
+  areaPercent?: number;
 }
 
 export interface AreaLegend {
@@ -160,14 +164,14 @@ export const DEFAULT_AREA_GRAPHICS: AreaPlanGraphics = {
 /** Categorias de ambiente padrão no idioma pedido. */
 export function roomCategories(lang: Lang = 'pt'): RoomCategory[] {
   return [
-    { id: 'rc_sala', name: t(lang, 'md_room_sala'), code: 'SL', color: '#dbe7f3', hatch: 'diagonal' },
-    { id: 'rc_cozinha', name: t(lang, 'md_room_cozinha'), code: 'CZ', color: '#f6e3c8', hatch: 'cross' },
-    { id: 'rc_quarto', name: t(lang, 'md_room_quarto'), code: 'QT', color: '#e2f0dc', hatch: 'dots' },
-    { id: 'rc_banho', name: t(lang, 'md_room_banho'), code: 'BH', color: '#e6e1f4', hatch: 'solid' },
-    { id: 'rc_circulacao', name: t(lang, 'md_room_circulacao'), code: 'CR', color: '#f3e7cf', hatch: 'diagonal' },
-    { id: 'rc_servico', name: t(lang, 'md_room_servico'), code: 'SV', color: '#e8eef2', hatch: 'cross' },
-    { id: 'rc_garagem', name: t(lang, 'md_room_garagem'), code: 'GR', color: '#e4e4e4', hatch: 'solid' },
-    { id: 'rc_varanda', name: t(lang, 'md_room_varanda'), code: 'VR', color: '#e7f1e4', hatch: 'dots' },
+    { id: 'rc_sala', name: t(lang, 'md_room_sala'), code: 'SL', color: '#dbe7f3', hatch: 'diagonal', areaPercent: 100 },
+    { id: 'rc_cozinha', name: t(lang, 'md_room_cozinha'), code: 'CZ', color: '#f6e3c8', hatch: 'cross', areaPercent: 100 },
+    { id: 'rc_quarto', name: t(lang, 'md_room_quarto'), code: 'QT', color: '#e2f0dc', hatch: 'dots', areaPercent: 100 },
+    { id: 'rc_banho', name: t(lang, 'md_room_banho'), code: 'BH', color: '#e6e1f4', hatch: 'solid', areaPercent: 100 },
+    { id: 'rc_circulacao', name: t(lang, 'md_room_circulacao'), code: 'CR', color: '#f3e7cf', hatch: 'diagonal', areaPercent: 100 },
+    { id: 'rc_servico', name: t(lang, 'md_room_servico'), code: 'SV', color: '#e8eef2', hatch: 'cross', areaPercent: 100 },
+    { id: 'rc_garagem', name: t(lang, 'md_room_garagem'), code: 'GR', color: '#e4e4e4', hatch: 'solid', external: true, areaPercent: 0 },
+    { id: 'rc_varanda', name: t(lang, 'md_room_varanda'), code: 'VR', color: '#e7f1e4', hatch: 'dots', external: true, areaPercent: 0 },
   ];
 }
 
@@ -176,6 +180,37 @@ export const DEFAULT_ROOM_CATEGORIES: RoomCategory[] = roomCategories('pt');
 
 export const categoryById = (p: Pick<Project, 'roomCategories'>, id: Id | undefined): RoomCategory | undefined =>
   id ? (p.roomCategories ?? DEFAULT_ROOM_CATEGORIES).find((c) => c.id === id) : undefined;
+
+/** Percentual padrão de uma categoria interna: a área toda entra na área construída. */
+export const DEFAULT_AREA_PERCENT = 100;
+
+const percentValid = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v >= 0 && v <= 100;
+
+const defaultCategoryOf = (id: Id | undefined): RoomCategory | undefined =>
+  id ? DEFAULT_ROOM_CATEGORIES.find((c) => c.id === id) : undefined;
+
+/**
+ * Percentual da área do ambiente que entra na área construída. O ambiente pode sobrepor o percentual da categoria;
+ * sem nenhum dos dois, vale o padrão da categoria de fábrica com o mesmo id (assim um projeto antigo, cuja categoria
+ * `rc_varanda` não gravou o campo, continua em 0%) ou 100.
+ */
+export function roomAreaPercent(p: Pick<Project, 'roomCategories'>, room: Pick<Room, 'categoryId' | 'areaPercent'>): number {
+  if (percentValid(room.areaPercent)) return room.areaPercent;
+  const categoryPercent = categoryById(p, room.categoryId)?.areaPercent;
+  if (percentValid(categoryPercent)) return categoryPercent;
+  const fallbackPercent = defaultCategoryOf(room.categoryId)?.areaPercent;
+  return percentValid(fallbackPercent) ? fallbackPercent : DEFAULT_AREA_PERCENT;
+}
+
+/**
+ * A categoria do ambiente é de área externa. O campo da categoria gravada manda; sem ele, vale o padrão de fábrica
+ * com o mesmo id (projeto antigo) e, por último, interno.
+ */
+export function roomIsExternal(p: Pick<Project, 'roomCategories'>, room: Pick<Room, 'categoryId'>): boolean {
+  const category = categoryById(p, room.categoryId);
+  if (category?.external !== undefined) return category.external;
+  return defaultCategoryOf(room.categoryId)?.external ?? false;
+}
 
 export const areaPlansOf = (p: Pick<Project, 'areaPlans'>): AreaPlan[] => p.areaPlans ?? [];
 

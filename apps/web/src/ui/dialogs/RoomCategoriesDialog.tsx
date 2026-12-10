@@ -4,11 +4,15 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { Dialog } from './Dialog.tsx';
 import { useT } from '../../editor/i18n.ts';
-import { Botao, Dica, Lista, Rodape } from '../kit/index.ts';
+import { Botao, CampoNumero, Dica, Lista, Rodape } from '../kit/index.ts';
 import './kitMigrados.css';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const HATCHES: Array<NonNullable<RoomCategory['hatch']>> = ['diagonal', 'cross', 'dots', 'solid', 'none'];
+
+/** Percentual efetivo da categoria, caindo no padrão de fábrica de mesmo id (projeto antigo sem o campo). */
+const percentOf = (c: RoomCategory): number =>
+  c.areaPercent ?? DEFAULT_ROOM_CATEGORIES.find((d) => d.id === c.id)?.areaPercent ?? 100;
 
 /** Categorias de ambiente: nome, código, cor e hachura. As cores alimentam o esquema "Por categoria". */
 export function RoomCategoriesDialog(): ReactElement {
@@ -26,7 +30,7 @@ export function RoomCategoriesDialog(): ReactElement {
     editor.store.exec({ type: 'upsertRoomCategory', category: { ...c, ...patch } }, 'undo_edit_room_category');
   };
   const add = (): void => {
-    editor.store.exec({ type: 'upsertRoomCategory', category: { id: newId('rc'), name: t('dlt_rc_new'), code: '', color: DEFAULT_ROOM_CATEGORIES[0]!.color, hatch: 'diagonal' } }, 'undo_create_room_category');
+    editor.store.exec({ type: 'upsertRoomCategory', category: { id: newId('rc'), name: t('dlt_rc_new'), code: '', color: DEFAULT_ROOM_CATEGORIES[0]!.color, hatch: 'diagonal', areaPercent: 100 } }, 'undo_create_room_category');
   };
   const remove = (c: RoomCategory): void => {
     try {
@@ -48,7 +52,7 @@ export function RoomCategoriesDialog(): ReactElement {
     >
       <table className="tbl">
         <thead>
-          <tr><th>{t('dlt_col_color')}</th><th>{t('dlt_fld_name')}</th><th>{t('dlt_col_code')}</th><th>{t('dlt_col_hatch')}</th><th /></tr>
+          <tr><th>{t('dlt_col_color')}</th><th>{t('dlt_fld_name')}</th><th>{t('dlt_col_code')}</th><th>{t('dlt_col_area_percent')}</th><th>{t('dlt_col_hatch')}</th><th /></tr>
         </thead>
         <tbody>
           {cats.map((c) => (
@@ -56,6 +60,17 @@ export function RoomCategoriesDialog(): ReactElement {
               <td><input type="color" aria-label={t('dlt_a11y_color_of', { name: c.name })} value={c.color} onChange={(e) => update(c, { color: e.target.value })} /></td>
               <td><input className="input" aria-label={t('dlt_a11y_name_of', { name: c.name })} value={c.name} onChange={(e) => update(c, { name: e.target.value })} /></td>
               <td><input className="input rc-code" aria-label={t('dlt_a11y_code_of', { name: c.name })} value={c.code ?? ''} onChange={(e) => update(c, { code: e.target.value })} /></td>
+              <td>
+                <CampoNumero
+                  id={`rc-pct-${c.id}`}
+                  value={percentOf(c)}
+                  min={0}
+                  max={100}
+                  decimals={0}
+                  unit="%"
+                  onCommit={(v) => update(c, { areaPercent: v })}
+                />
+              </td>
               <td>
                 <Lista
                   ariaLabel={t('dlt_a11y_hatch_of', { name: c.name })}

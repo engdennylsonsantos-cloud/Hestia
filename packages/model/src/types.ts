@@ -864,6 +864,8 @@ export interface Room {
   labelFields?: TagField[];
   /** Categoria do ambiente (Sala, Banho, Circulação…). Ausente = sem categoria. */
   categoryId?: Id;
+  /** Percentual próprio da área construída (0 a 100), sobrepondo o da categoria. Ausente = o da categoria. */
+  areaPercent?: number;
   /** Deslocamento da base em relação ao nível (m). Ausente = 0. */
   heightOffset?: number;
   /** Pé-direito (m). Ausente = `defaults.wallHeight` (leitura). */

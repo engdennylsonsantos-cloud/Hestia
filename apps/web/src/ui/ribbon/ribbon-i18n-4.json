@@ -2374,5 +2374,77 @@
     "fr": "Raccord en ligne",
     "it": "Raccordo in linea",
     "pl": "Armatura na rurociągu"
+  },
+  {
+    "pt": "Tomada",
+    "es": "Toma de corriente",
+    "de": "Steckdose",
+    "fr": "Prise",
+    "it": "Presa",
+    "pl": "Gniazdko"
+  },
+  {
+    "pt": "Tomada dupla",
+    "es": "Toma doble",
+    "de": "Doppelsteckdose",
+    "fr": "Prise double",
+    "it": "Presa doppia",
+    "pl": "Gniazdko podwójne"
+  },
+  {
+    "pt": "Tomada de uso específico",
+    "es": "Toma de uso específico",
+    "de": "Steckdose für Sonderverbraucher",
+    "fr": "Prise spécialisée",
+    "it": "Presa dedicata",
+    "pl": "Gniazdko dedykowane"
+  },
+  {
+    "pt": "Interruptor",
+    "es": "Interruptor",
+    "de": "Schalter",
+    "fr": "Interrupteur",
+    "it": "Interruttore",
+    "pl": "Łącznik"
+  },
+  {
+    "pt": "Interruptor paralelo",
+    "es": "Interruptor de tres vías",
+    "de": "Wechselschalter",
+    "fr": "Interrupteur va-et-vient",
+    "it": "Interruttore deviatore",
+    "pl": "Łącznik schodowy"
+  },
+  {
+    "pt": "Ponto de TV",
+    "es": "Punto de TV",
+    "de": "TV-Anschluss",
+    "fr": "Point TV",
+    "it": "Punto TV",
+    "pl": "Punkt TV"
+  },
+  {
+    "pt": "Ponto de dados",
+    "es": "Punto de datos",
+    "de": "Datenanschluss",
+    "fr": "Point données",
+    "it": "Punto dati",
+    "pl": "Punkt danych"
+  },
+  {
+    "pt": "Ponto de telefone",
+    "es": "Punto de teléfono",
+    "de": "Telefonanschluss",
+    "fr": "Point téléphone",
+    "it": "Punto telefono",
+    "pl": "Punkt telefoniczny"
+  },
+  {
+    "pt": "Sensor de presença",
+    "es": "Sensor de presencia",
+    "de": "Präsenzmelder",
+    "fr": "Détecteur de présence",
+    "it": "Sensore di presenza",
+    "pl": "Czujnik ruchu"
   }
 ]

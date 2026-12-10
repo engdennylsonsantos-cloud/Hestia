@@ -2,6 +2,7 @@ import { familiaDaBiblioteca, isComponent, newId, notaDe, openingTypeById, walls
 import { pointInPolygon, polygonArea, type Polygon, type Vec2 } from '@hestia/geom';
 import { roomRegionAt } from '../rooms.ts';
 import { caixaLocalDoComponente } from './encaixeProjeto.ts';
+import type { CaixaLocal } from './encaixeTipos.ts';
 
 /*
  * Kits de ambiente (ficha M45): banheiro, cozinha e área de serviço. `planejarKit` é PURO: devolve as instâncias a criar (família, tipo,
@@ -170,11 +171,16 @@ const paraMundo = (q: Quadro, x: number, y: number): Vec2 => ({ x: q.origem.x + 
 
 interface Pegada { l: number; pr: number }
 
-/** Largura (m, ao longo de X local) e profundidade (m, ao longo de Y local) do aparelho, da caixa local das peças; sem peças, 0,6 x 0,6. */
-function pegadaDoItem(p: Project, familia: Familia, tipoId: string | null): Pegada {
+/** Caixa local (m) do aparelho com a família garantida no projeto de medição (sem família, as peças não resolvem). */
+function caixaDoItem(p: Project, familia: Familia, tipoId: string | null): CaixaLocal | null {
   const rascunho: Component = { id: 'kit_medida', kind: 'component', familyId: familia.id, typeId: tipoId, levelId: '', order: 0, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: '' };
   const projeto: Project = { ...p, componentFamilies: { ...(p.componentFamilies ?? {}), [familia.id]: familia } };
-  const caixa = caixaLocalDoComponente(projeto, rascunho);
+  return caixaLocalDoComponente(projeto, rascunho);
+}
+
+/** Largura (m, ao longo de X local) e profundidade (m, ao longo de Y local) do aparelho, da caixa local das peças; sem peças, 0,6 x 0,6. */
+function pegadaDoItem(p: Project, familia: Familia, tipoId: string | null): Pegada {
+  const caixa = caixaDoItem(p, familia, tipoId);
   return caixa ? { l: caixa.max[0] - caixa.min[0], pr: caixa.max[1] - caixa.min[1] } : { l: 0.6, pr: 0.6 };
 }
 
@@ -285,6 +291,36 @@ function distSeg(c: Vec2, a: Vec2, b: Vec2): number {
 function dentroDoAmbiente(q: Quadro, poly: Polygon, anel: readonly Vec2[], x: number, y: number, w: number, h: number): boolean {
   const c = paraMundo(q, x + w / 2, y + h / 2);
   return pointInPolygon(c, poly) || anel.some((a, i) => distSeg(c, a, anel[(i + 1) % anel.length]!) < 1e-3);
+}
+
+export interface RetanguloDoKit {
+  /** Posição do item na lista `kit.itens`. */
+  indice: number;
+  /** Anel (m) do retângulo no mundo, girado pela pose da instância. */
+  anel: Vec2[];
+}
+
+/**
+ * Retângulos em planta dos itens do plano, no mundo, para a PRÉVIA ao vivo da ferramenta Componente em modo kit (ficha M45). É o
+ * mesmo retângulo que o planejamento usa para a colisão (caixa local das peças), sem resolver a malha inteira: puro e barato, roda a
+ * cada movimento do cursor. Itens sem família ficam de fora.
+ */
+export function retangulosDoKit(p: Project, plano: PlanoKit): RetanguloDoKit[] {
+  const retangulos: RetanguloDoKit[] = [];
+  for (const it of plano.itens) {
+    const familia = p.componentFamilies?.[it.familiaId] ?? familiaDaBiblioteca(it.familiaId);
+    if (!familia) continue;
+    const caixa = caixaDoItem(p, familia, it.tipoId);
+    if (!caixa) continue;
+    const cos = Math.cos(it.rotation);
+    const sen = Math.sin(it.rotation);
+    const cantos: V[] = [[caixa.min[0], caixa.min[1]], [caixa.max[0], caixa.min[1]], [caixa.max[0], caixa.max[1]], [caixa.min[0], caixa.max[1]]];
+    retangulos.push({
+      indice: it.indice,
+      anel: cantos.map(([lx, ly]) => ({ x: it.x + lx * cos - ly * sen, y: it.y + lx * sen + ly * cos })),
+    });
+  }
+  return retangulos;
 }
 
 /** Comandos do plano: uma instância por item, no nível do ambiente, com as famílias que ainda não estão no projeto. */

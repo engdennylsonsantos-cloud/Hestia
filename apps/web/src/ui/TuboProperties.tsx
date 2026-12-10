@@ -5,7 +5,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row } from './fields.tsx';
-import { Lista, type OpcaoSeletor } from './kit/index.ts';
+import { Lista, Secao, type OpcaoSeletor } from './kit/index.ts';
 import { TuboSistema } from './TuboSistema.tsx';
 import { SISTEMAS_DO_TUBO } from './tuboSistemaModelo.ts';
 import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
@@ -23,7 +23,8 @@ const DICA_ALINHAMENTO = 'Fundo: a geratriz inferior das duas bocas fica alinhad
 /**
  * Painel de colocação da ferramenta Tubo (ficha C5): família de tubo, DN e altura (z) dos pontos clicados. Com `eletrico` serve à
  * ferramenta Eletroduto (ficha C3): só os tipos elétricos, bitolas do catálogo e as opções próprias (`opcoesEletroduto`); o título
- * vai em português fixo, como o seletor de mudança de cota.
+ * vai em português fixo, como o seletor de mudança de cota. No Tubo (ficha M31) a família, a mudança de cota e o alinhamento da
+ * excêntrica ficam recolhidos em "Mais opções", com o aberto/fechado lembrado no navegador; o Eletroduto os mantém à vista.
  */
 export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}): ReactElement {
   const { t } = useT();
@@ -72,13 +73,28 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
         ...familias.filter((f) => !SISTEMAS_DO_TUBO.some((sis) => sis.dominio === grupoDaFamilia(f.id))).map((f) => ({ valor: f.id, rotulo: f.nome })),
       ]),
   ];
+  const familia = (
+    <Row label={t('tubo_familia')} htmlFor="place-tubo-familia">
+      <Lista id="place-tubo-familia" value={atual} ariaLabel={t('tubo_familia')} opcoes={opcoesFamilia} onChange={trocarTipo} />
+    </Row>
+  );
+  const modoCota = (
+    <Row label="Mudança de cota" htmlFor="place-tubo-modocota">
+      <Lista id="place-tubo-modocota" ariaLabel="Mudança de cota" value={opc.modoCota} opcoes={MODOS_COTA.map((m) => ({ valor: m.id, rotulo: m.nome }))} onChange={(v) => { opc.modoCota = v as ModoCota; redesenhar((n) => n + 1); }} />
+    </Row>
+  );
+  const alinhamento = !eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
+    <Row label="Alinh. excêntrica" htmlFor="place-tubo-alinhamento">
+      <div title={DICA_ALINHAMENTO}>
+        <Lista id="place-tubo-alinhamento" ariaLabel="Alinh. excêntrica" value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} opcoes={ALINHAMENTOS.map((a) => ({ valor: a.id, rotulo: a.nome }))} onChange={(v) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: v as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }} />
+      </div>
+    </Row>
+  ) : null;
   return (
     <Group title={eletrico ? 'Eletroduto' : t('tubo_grupo')}>
       {familias.length === 0 ? <p className="hint">{t('tubo_sem_familia')}</p> : null}
       {eletrico ? null : <TuboSistema atual={atual} dnAtual={opc.dn} onEscolher={(id, dn) => { opc.dn = dn; trocarTipo(id); opc.dn = dn; }} />}
-      <Row label={t('tubo_familia')} htmlFor="place-tubo-familia">
-        <Lista id="place-tubo-familia" value={atual} ariaLabel={t('tubo_familia')} opcoes={opcoesFamilia} onChange={trocarTipo} />
-      </Row>
+      {eletrico ? familia : null}
       <Row label={t('tubo_dn')} htmlFor="place-tubo-dn">
         <Lista id="place-tubo-dn" value={String(opc.dn)} ariaLabel={t('tubo_dn')} opcoes={dns.map((d) => ({ valor: String(d), rotulo: String(d) }))} onChange={(v) => { opc.dn = Number(v); redesenhar((n) => n + 1); }} />
       </Row>
@@ -88,16 +104,15 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
       <Row label={t('tubo_altura')} htmlFor="place-tubo-z">
         <NumField id="place-tubo-z" quantity="length" value={opc.z} onCommit={(v) => { opc.z = v; redesenhar((n) => n + 1); }} />
       </Row>
-      {!eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
-        <Row label="Alinh. excêntrica" htmlFor="place-tubo-alinhamento">
-          <div title={DICA_ALINHAMENTO}>
-            <Lista id="place-tubo-alinhamento" ariaLabel="Alinh. excêntrica" value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual, p))} opcoes={ALINHAMENTOS.map((a) => ({ valor: a.id, rotulo: a.nome }))} onChange={(v) => { const tp = tipoDaFamiliaDeTubo(atual); if (tp) editor.store.exec(comandoEditarTipo(p, tp.id, { alinhamentoExcentrica: v as AlinhamentoExcentrica })); redesenhar((n) => n + 1); }} />
-          </div>
-        </Row>
-      ) : null}
-      <Row label="Mudança de cota" htmlFor="place-tubo-modocota">
-        <Lista id="place-tubo-modocota" ariaLabel="Mudança de cota" value={opc.modoCota} opcoes={MODOS_COTA.map((m) => ({ valor: m.id, rotulo: m.nome }))} onChange={(v) => { opc.modoCota = v as ModoCota; redesenhar((n) => n + 1); }} />
-      </Row>
+      {eletrico
+        ? modoCota
+        : (
+          <Secao titulo={t('m31_mais_opcoes')} recolhivel aberta={false} estadoId="tubo.maisOpcoes">
+            {familia}
+            {alinhamento}
+            {modoCota}
+          </Secao>
+        )}
       {tipoDaFamiliaDeTubo(atual) ? <ReaplicarTipoBotao tipoId={tipoDaFamiliaDeTubo(atual)?.id} /> : null}
     </Group>
   );

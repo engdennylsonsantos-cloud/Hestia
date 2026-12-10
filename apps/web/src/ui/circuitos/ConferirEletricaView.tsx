@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
+import { useT } from '../../editor/i18n.ts';
 import { Botao, Dica, Secao, Vazio } from '../kit/index.ts';
-import { conferirEletrica, ROTULO_GRAVIDADE, type Gravidade, type ItemConferir } from './conferirEletrica.ts';
+import { conferirEletrica, rotuloGravidade, type Gravidade, type ItemConferir } from './conferirEletrica.ts';
 import { irParaElemento } from './ligarQuadroAcoes.ts';
 
 /*
@@ -12,39 +13,41 @@ import { irParaElemento } from './ligarQuadroAcoes.ts';
 const GRAVIDADES: readonly Gravidade[] = ['erro', 'aviso', 'info'];
 const ATRASO_MS = 300;
 
-/** Itens da conferência, recalculados 300 ms depois de o projeto mudar (a primeira vez, na hora). */
+/** Itens da conferência, recalculados 300 ms depois de o projeto (ou o idioma) mudar; a primeira vez, na hora. */
 export function useConferirEletrica(): { itens: ItemConferir[]; reverificar: () => void } {
   const project = useProject();
-  const [itens, setItens] = useState<ItemConferir[]>(() => conferirEletrica(project));
+  const { lang } = useT();
+  const [itens, setItens] = useState<ItemConferir[]>(() => conferirEletrica(project, lang));
   const [versao, setVersao] = useState(0);
   useEffect(() => {
-    const id = setTimeout(() => setItens(conferirEletrica(project)), ATRASO_MS);
+    const id = setTimeout(() => setItens(conferirEletrica(project, lang)), ATRASO_MS);
     return () => clearTimeout(id);
-  }, [project, versao]);
-  return { itens, reverificar: () => { setItens(conferirEletrica(project)); setVersao((v) => v + 1); } };
+  }, [project, versao, lang]);
+  return { itens, reverificar: () => { setItens(conferirEletrica(project, lang)); setVersao((v) => v + 1); } };
 }
 
 export function ConferirEletricaView({ itens, reverificar }: { itens: readonly ItemConferir[]; reverificar: () => void }): ReactElement {
+  const { t, lang } = useT();
   const porGravidade = useMemo(() => GRAVIDADES.map((g) => [g, itens.filter((i) => i.gravidade === g)] as const).filter(([, l]) => l.length > 0), [itens]);
   return (
     <div className="circ-conferir">
       <div className="circ-linha">
-        <Botao onClick={reverificar}>Reverificar</Botao>
+        <Botao onClick={reverificar}>{t('m58_reverificar')}</Botao>
       </div>
-      {porGravidade.length === 0 ? <Vazio>Nada a conferir na parte elétrica.</Vazio> : null}
+      {porGravidade.length === 0 ? <Vazio>{t('m58_vazio')}</Vazio> : null}
       {porGravidade.map(([g, lista]) => (
-        <Secao key={g} titulo={`${ROTULO_GRAVIDADE[g]} (${lista.length})`}>
-          <ul className="circ-pontos" aria-label={ROTULO_GRAVIDADE[g]}>
+        <Secao key={g} titulo={`${rotuloGravidade(g, lang)} (${lista.length})`}>
+          <ul className="circ-pontos" aria-label={rotuloGravidade(g, lang)}>
             {lista.map((i) => (
               <li key={`${i.codigo}|${i.elementId ?? ''}|${i.circuitoId ?? ''}`} className="circ-ponto" data-conferir={i.codigo}>
                 <span className="circ-ponto-nome" title={i.texto}>{i.texto}</span>
-                {i.elementId !== undefined ? <Botao variante="small" onClick={() => irParaElemento(i.elementId!, i.texto)}>Ir para</Botao> : null}
+                {i.elementId !== undefined ? <Botao variante="small" onClick={() => irParaElemento(i.elementId!, i.texto)}>{t('m58_ir_para')}</Botao> : null}
               </li>
             ))}
           </ul>
         </Secao>
       ))}
-      <Dica>Limites editáveis em Notas de projeto.</Dica>
+      <Dica>{t('m58_rodape')}</Dica>
     </div>
   );
 }

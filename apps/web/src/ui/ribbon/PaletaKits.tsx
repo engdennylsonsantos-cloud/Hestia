@@ -1,10 +1,11 @@
 import { useState, type ReactElement } from 'react';
 import type { Id } from '@hestia/model';
+import { definirAplicadorDeKit } from '@hestia/tools';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Alternar, Aviso, Botao, Dica, Lista, Secao } from '../kit/index.ts';
-import { aplicarKitNoAmbiente, ambientePreferido, ambientesDoNivel, kitsDaPaleta, resumoDoKit, temLigadorDeRede } from './kitAmbiente.ts';
+import { aplicarKitNoAmbiente, ambientePreferido, ambientesDoNivel, kitsDaPaleta, opcoesDaFerramentaKit, resumoDoKit, temLigadorDeRede } from './kitAmbiente.ts';
 
 /**
  * Aba "Kits" da paleta de aparelhos (ficha M45): escolhe o kit e o ambiente do nível ativo, mostra quantos itens couberam e os avisos antes
@@ -32,6 +33,15 @@ export function PaletaKits({ aoAplicar }: { aoAplicar: () => void }): ReactEleme
     useUi.setState({ status: { key: 'm45_status_aplicado', args: { n: r.criados.length, kit: kit.nome } }, selection: r.criados });
     aoAplicar();
   };
+  /** Modo "clicar no ambiente": fecha a paleta e deixa a ferramenta Componente aplicar o kit no ambiente sob o cursor, com prévia e R. */
+  const clicarNaPlanta = (): void => {
+    definirAplicadorDeKit((k, idDoAmbiente, quartos, religar) => aplicarKitNoAmbiente(editor.store, k, idDoAmbiente, { giros: quartos }, religar).criados);
+    // Sair da ferramenta anterior primeiro: ela limpa as opções do kit ao ser trocada (não pode apagar as que vamos usar agora).
+    editor.setTool('select');
+    useUi.setState((s) => ({ options: { ...s.options, ...opcoesDaFerramentaKit(kit, { giros, ligar }) } }));
+    aoAplicar();
+    editor.setTool('component');
+  };
   return (
     <div data-aba="kits">
       <Secao titulo={tr('m45_kit')}>
@@ -48,6 +58,10 @@ export function PaletaKits({ aoAplicar }: { aoAplicar: () => void }): ReactEleme
         <Botao onClick={() => setGiros((g) => (g + 1) % 4)}>{tr('m45_girar')}</Botao>
         <Botao variante="primary" disabled={!resumo.ok} onClick={aplicar}>{tr('m45_aplicar')}</Botao>
       </div>
+      <Secao titulo={tr('m45_na_planta')}>
+        <Dica>{tr('m45_clicar_dica')}</Dica>
+        <Botao disabled={ambientes.length === 0} onClick={clicarNaPlanta}>{tr('m45_clicar_ambiente')}</Botao>
+      </Secao>
     </div>
   );
 }

@@ -12,3 +12,4 @@ export * from './limitesCircuito.ts';
 export * from './eletrodutoFacil.ts';
 export * from './ligarCircuitoAoQuadro.ts';
 export * from './quadroEletrico.ts';
+export * from './moverComCaixa.ts';

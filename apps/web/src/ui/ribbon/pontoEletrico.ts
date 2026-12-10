@@ -1,8 +1,10 @@
 import { comandosDoPlano, localizarParedeNoPonto, planejarPontoNaParede, type NivelAltura } from '@hestia/engine';
 import { familiaDaBiblioteca, type Id, type ProjectStore } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { t as traduzir, useI18n, type Lang } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, useInsercaoBloco, type ContextoConfirmacaoBloco } from '../viewport/inserirBloco.ts';
+import { ribbonTxt } from './i18n-extra.ts';
 
 /*
  * Ponto elétrico (M51): tomada, interruptor, TV, dados, telefone e sensor entram na parede DENTRO de uma caixa.
@@ -45,6 +47,13 @@ export function definicaoDoPonto(id: ItemPontoEletrico): DefinicaoPontoEletrico 
   return ITENS_PONTO_ELETRICO.find((d) => d.id === id)!;
 }
 
+/** Nome do item no idioma ativo (PT/EN vêm do par; ES/DE/FR/IT/PL do `ribbon-i18n-*.json`, com EN de reserva). */
+export function nomeDoPonto(def: DefinicaoPontoEletrico, lang: Lang): string {
+  if (lang === 'pt') return def.pt;
+  if (lang === 'en') return def.en;
+  return ribbonTxt(def.pt, lang) ?? def.en;
+}
+
 export interface TeclasDoPonto {
   ctrl: boolean;
   alt: boolean;
@@ -83,10 +92,12 @@ function escutarTeclas(): void {
 
 /** Grava o ponto na parede sob o cursor. Devolve o id do dispositivo ou `null` (com o motivo na barra de estado). */
 export function gravarPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoConfirmacaoBloco, t: TeclasDoPonto = teclas): Id | null {
+  const lang = useI18n.getState().lang;
+  const nome = nomeDoPonto(def, lang);
   const alvo = ctx.pontoNaParede ?? ctx.ponto;
   const achada = localizarParedeNoPonto(ctx.store.project, ctx.levelId, alvo);
   if (!achada) {
-    useUi.setState({ status: 'Leve o cursor até uma parede reta para colocar o ponto.' });
+    useUi.setState({ status: traduzir(lang, 'm51_status_sem_parede') });
     return null;
   }
   const o = opcoesDasTeclas(t);
@@ -102,17 +113,17 @@ export function gravarPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoCo
     empilhar: o.empilhar,
   });
   if (!plano.ok || !plano.dispositivoId) {
-    useUi.setState({ status: plano.motivo ?? 'Não foi possível colocar o ponto aqui.' });
+    useUi.setState({ status: plano.motivo ?? traduzir(lang, 'm51_status_nao_colocou') });
     return null;
   }
-  ctx.store.transaction(`Ponto elétrico: ${def.pt}`, () => {
+  ctx.store.transaction(traduzir(lang, 'm51_transacao', { nome }), () => {
     for (const c of comandosDoPlano(plano)) ctx.store.exec(c);
   });
   const aviso = plano.avisos[0];
   useUi.setState((s) => ({
     selection: [plano.dispositivoId!],
     selectedLevel: null,
-    status: aviso ?? (plano.agrupou ? `${def.pt} colocado na caixa existente.` : `${def.pt} colocado em caixa nova.`),
+    status: aviso ?? traduzir(lang, plano.agrupou ? 'm51_colocado_caixa_existente' : 'm51_colocado_caixa_nova', { nome }),
     previewTick: s.previewTick + 1,
   }));
   return plano.dispositivoId;
@@ -125,9 +136,10 @@ export function familiaDoPontoDisponivel(def: DefinicaoPontoEletrico, store: Pro
 
 /** Entra na colocação ao vivo do ponto escolhido. `false` quando a família não existe. */
 export function iniciarPontoEletrico(id: ItemPontoEletrico, store: ProjectStore = editor.store): boolean {
+  const lang = useI18n.getState().lang;
   const def = definicaoDoPonto(id);
   if (!familiaDoPontoDisponivel(def, store)) {
-    useUi.setState({ status: `Família não encontrada: ${def.familiaId}.` });
+    useUi.setState({ status: traduzir(lang, 'm51_familia_ausente', { id: def.familiaId }) });
     return false;
   }
   const ok = iniciarInsercaoBloco(def.familiaId, 'clique', store, {
@@ -136,7 +148,7 @@ export function iniciarPontoEletrico(id: ItemPontoEletrico, store: ProjectStore 
   });
   if (ok) {
     escutarTeclas();
-    useUi.setState({ status: `${def.pt}: clique na parede · Ctrl caixa nova · Alt bancada · Shift empilha · Esc cancela` });
+    useUi.setState({ status: traduzir(lang, 'm51_status_insercao', { nome: nomeDoPonto(def, lang) }) });
   }
   return ok;
 }

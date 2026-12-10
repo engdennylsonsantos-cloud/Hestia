@@ -9,6 +9,7 @@ import { FamAjudaAtalhos } from './FamAjudaAtalhos.tsx';
 import { Familia3D } from './Familia3D.tsx';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
+import { FamiliaDisciplina } from './FamiliaDisciplina.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
 import { FamiliaFrontal } from './FamiliaFrontal.tsx';
@@ -185,7 +186,7 @@ export function FamilyEditor(): ReactElement | null {
           </div>
           <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span className="fam-vcb-fim">{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
         </div>
-        <aside className="fam-dock right"><div className="fam-ph">{t('famc_prop_titulo')}</div><div className="fam-pb"><PropriedadesFamilia /></div></aside>
+        <aside className="fam-dock right"><div className="fam-ph">{t('famc_prop_titulo')}</div><div className="fam-pb"><FamiliaDisciplina /><PropriedadesFamilia /></div></aside>
       </div>
       <div className="fam-status">
         <span><span className="fam-dot" />{t('fame_pecas_lbl', { n: res.pecas.length })}</span>

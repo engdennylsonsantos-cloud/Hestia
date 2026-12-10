@@ -6,6 +6,7 @@ import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoM
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
+import { linhasDeComandoNaPlanta } from './planComandos.ts';
 import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, resolverColisoesEtiquetas, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
@@ -295,6 +296,9 @@ export function componentsPlanOps(
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!));
     labels.push(...resolverColisoesEtiquetas(etq));
   }
+  // Comandos de iluminação (ficha M56): a linha interruptor → luminária é camada fixa da planta, na cor do circuito da
+  // luminária. `hidden` já traz a disciplina, o Hide in View e o filtro de sistemas, então a linha segue a mesma visibilidade.
+  strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));
   const circuitos = destaquesDeCircuitos(p, levelId, hidden);
   return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels };
 }

@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { CircuitosPainel } from '../circuitos/CircuitosPainel.tsx';
 import { CircuitosFacil } from '../circuitos/CircuitosFacil.tsx';
@@ -12,7 +13,7 @@ import '../circuitos/circuitos.css';
  * Painel Circuitos (ficha C4; ficha C8b, defeito J): janela FLUTUANTE e não modal, como a Biblioteca. Antes era um diálogo modal
  * largo que cobria a metade direita da planta. Agora abre ancorada à direita, com largura reduzida, e a planta segue clicável: a
  * seleção feita antes de "Atribuir selecionados" vale. A barra de título arrasta a janela; o botão de recolher deixa só a barra.
- * Texto fixo em português, como os painéis MEP.
+ * Os rótulos vêm do dicionário (shard mep029-eletrica).
  */
 
 /** Largura e posição iniciais: à direita, abaixo da faixa. */
@@ -23,6 +24,7 @@ const MARGEM_DIREITA = 16;
 const LARGURA_UTIL = `min(${LARGURA}px, calc(100vw - 32px))`;
 
 export function CircuitosDialog(): ReactElement {
+  const { t, lang } = useT();
   const [aba, setAba] = useState<'circuitos' | 'conferir'>(() => (useUi.getState().dialogArg === 'conferir' ? 'conferir' : 'circuitos'));
   const conferir = useConferirEletrica();
   const close = (): void => useUi.setState({ dialog: null });
@@ -59,7 +61,7 @@ export function CircuitosDialog(): ReactElement {
     <div
       className={`circ-janela${recolhida ? ' recolhida' : ''}`}
       role="dialog"
-      aria-label="Circuitos elétricos"
+      aria-label={t('m58_painel_titulo_aria')}
       style={estilo}
       onKeyDown={(e) => {
         // Esc fecha a janela quando o foco está nela; fora dela, Esc segue para as ferramentas da planta.
@@ -70,26 +72,26 @@ export function CircuitosDialog(): ReactElement {
       }}
     >
       <div className="circ-janela-titulo" onPointerDown={iniciar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}>
-        <strong>Circuitos elétricos</strong>
+        <strong>{t('m58_painel_titulo')}</strong>
         <span className="circ-esp" />
-        <button type="button" className="ibtn" aria-expanded={!recolhida} aria-label={recolhida ? 'Expandir painel Circuitos' : 'Recolher painel Circuitos'} onClick={() => setRecolhida((v) => !v)}>
+        <button type="button" className="ibtn" aria-expanded={!recolhida} aria-label={recolhida ? t('m58_painel_expandir') : t('m58_painel_recolher')} onClick={() => setRecolhida((v) => !v)}>
           {recolhida ? '▸' : '▾'}
         </button>
-        <button type="button" className="ibtn" aria-label="Fechar painel Circuitos" onClick={close}>×</button>
+        <button type="button" className="ibtn" aria-label={t('m58_painel_fechar')} onClick={close}>×</button>
       </div>
       {recolhida ? null : (
         <div className="circ-janela-corpo">
           <Abas
-            abas={[{ id: 'circuitos', rotulo: 'Circuitos' }, { id: 'conferir', rotulo: `Conferir (${textoDoContador(conferir.itens)})` }]}
+            abas={[{ id: 'circuitos', rotulo: t('m58_aba_circuitos') }, { id: 'conferir', rotulo: t('m58_aba_conferir', { contador: textoDoContador(conferir.itens, lang) }) }]}
             ativa={aba}
             onChange={(id) => setAba(id === 'conferir' ? 'conferir' : 'circuitos')}
-            ariaLabel="Painel de circuitos"
+            ariaLabel={t('m58_painel_aria')}
           >
             {aba === 'conferir' ? (
               <ConferirEletricaView itens={conferir.itens} reverificar={conferir.reverificar} />
             ) : (
               <>
-                <p className="circ-dica">Os valores de potência são seus: o programa não aplica norma aqui.</p>
+                <p className="circ-dica">{t('m58_dica_potencia')}</p>
                 <CircuitosFacil />
                 <CircuitosPainel />
                 <ComandosSecao />

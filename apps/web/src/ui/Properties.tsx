@@ -89,6 +89,7 @@ import { ColumnProperties } from './ColumnProperties.tsx';
 import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
+import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
 import { GridProperties } from './GridProperties.tsx';
 import { gradeDaSelecao } from './gridUi.ts';
@@ -643,6 +644,7 @@ export function Properties(): ReactElement {
         {t('properties_title')}
       </PanelHead>
       <LabelScroll>
+        <NovoCircuitoComSelecao ids={sel} alvo={editor.store} />
         {activeView === 'face' ? <FaceStudioProperties />
           : perim.active ? <PerimeterEdgePanel />
           : kinds === 1 && walls.length > 0 ? <WallProps walls={walls} />

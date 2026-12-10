@@ -13,6 +13,7 @@ import {
   type Project,
   type TipoCircuito,
 } from '@hestia/model';
+import { t as traduzir, type Lang } from '../../editor/i18n.ts';
 
 /*
  * Ações do painel Circuitos (ficha C4), sem JSX: cada uma monta comandos do modelo e roda numa única transação (um passo de
@@ -27,6 +28,10 @@ export interface AlvoDeComandos {
 
 /** Potência (VA) sugerida para pontos novos no painel: só um ponto de partida, o projetista edita ponto a ponto. */
 export const POTENCIA_INICIAL_VA = 100;
+
+/** Traduz uma chave do shard da elétrica no idioma pedido (padrão: português, como o resto do painel). */
+export const textoDe = (chave: Parameters<typeof traduzir>[1], lang: Lang = 'pt', args?: Record<string, string | number>): string =>
+  traduzir(lang, chave, args);
 
 /** Resultado de atribuir a seleção: quantos entraram e quantos foram ignorados (não são ponto elétrico: quadro, eletroduto, curva, luva, caixa, outras peças). */
 export interface ResultadoAtribuicao {
@@ -50,7 +55,7 @@ export function atribuirSelecionados(alvo: AlvoDeComandos, circuitoId: Id, selec
   const p = alvo.project;
   const validos = selecao.filter((id) => ehPontoEletrico(p, p.elements[id]));
   if (validos.length === 0) return { atribuidos: 0, ignorados: selecao.length };
-  alvo.transaction('Atribuir pontos ao circuito', () => {
+  alvo.transaction('m52_transacao_atribuir', () => {
     for (const id of validos) alvo.exec({ type: 'assignPontoCircuito', circuitoId, ponto: { componenteId: id, potenciaVA: typeof potenciaVA === 'function' ? potenciaVA(id) : potenciaVA } });
   });
   return { atribuidos: validos.length, ignorados: selecao.length - validos.length };
@@ -81,10 +86,15 @@ export function tentarAcao(fn: () => void): string | null {
 }
 
 /** Mensagem do painel depois de atribuir: quantos entraram e, se houve, 'N itens ignorados' (peças que não são ponto elétrico). */
-export function mensagemDeAtribuicao(r: ResultadoAtribuicao): string {
-  const ignorados = r.ignorados > 0 ? `${r.ignorados} ${r.ignorados === 1 ? 'item ignorado' : 'itens ignorados'}` : '';
-  if (r.atribuidos === 0) return `Nenhum ponto elétrico selecionado${ignorados ? ` (${ignorados}: só tomada, interruptor, luminária e dispositivo valem como ponto)` : ''}.`;
-  return `${r.atribuidos} ponto(s) atribuído(s)${ignorados ? `, ${ignorados}` : ''}.`;
+export function mensagemDeAtribuicao(r: ResultadoAtribuicao, lang: Lang = 'pt'): string {
+  if (r.atribuidos === 0) {
+    return r.ignorados > 0
+      ? textoDe('m52_atribuicao_nenhum_detalhe', lang, { n: r.ignorados })
+      : textoDe('m52_atribuicao_nenhum', lang);
+  }
+  return r.ignorados > 0
+    ? textoDe('m52_atribuicao_feita_ignorados', lang, { n: r.atribuidos, ignorados: r.ignorados })
+    : textoDe('m52_atribuicao_feita', lang, { n: r.atribuidos });
 }
 
 /** Formata VA: inteiro sem casas, senão uma casa (vírgula decimal do português). */
@@ -128,7 +138,7 @@ export interface ResultadoNovoComSelecao extends ResultadoAtribuicao {
  */
 export function novoCircuitoComSelecao(alvo: AlvoDeComandos, tipo: TipoCircuito, selecao: readonly Id[], quadroId?: Id): ResultadoNovoComSelecao {
   let resultado: ResultadoNovoComSelecao = { circuitoId: '', atribuidos: 0, ignorados: 0 };
-  alvo.transaction('Novo circuito com a seleção', () => {
+  alvo.transaction('m52_transacao_novo_circuito', () => {
     const p = alvo.project;
     const cs = p.circuitosEletricos ?? {};
     const quadros = Object.values(p.elements).filter(ehQuadro);
@@ -147,10 +157,10 @@ export function novoCircuitoComSelecao(alvo: AlvoDeComandos, tipo: TipoCircuito,
 export type ResultadoPintura = 'adicionado' | 'retirado' | 'ignorado';
 
 /** Pintura: clique num ponto do circuito o retira; fora dele, o adiciona (saindo de outro circuito, se estava). Peça que não é ponto elétrico é ignorada. */
-export function pintarPonto(alvo: AlvoDeComandos, circuitoId: Id, componenteId: Id): ResultadoPintura {
+export function pintarPonto(alvo: AlvoDeComandos, circuitoId: Id, componenteId: Id, lang: Lang = 'pt'): ResultadoPintura {
   const p = alvo.project;
   const circuito = p.circuitosEletricos?.[circuitoId];
-  if (!circuito) throw new Error('Circuito inexistente: ' + circuitoId);
+  if (!circuito) throw new Error(textoDe('m52_erro_circuito_inexistente', lang, { id: circuitoId }));
   if (!ehPontoEletrico(p, p.elements[componenteId])) return 'ignorado';
   if (circuito.pontos.some((x) => x.componenteId === componenteId)) {
     tirarPonto(alvo, componenteId);
@@ -161,16 +171,16 @@ export function pintarPonto(alvo: AlvoDeComandos, circuitoId: Id, componenteId: 
 }
 
 /** "Pintando C2: 4 pontos, 400 VA" (texto da barra de status). */
-export function textoDaPintura(p: Project, circuitoId: Id): string {
+export function textoDaPintura(p: Project, circuitoId: Id, lang: Lang = 'pt'): string {
   const c = p.circuitosEletricos?.[circuitoId];
   if (!c) return '';
   const va = c.pontos.reduce((s, x) => s + x.potenciaVA * (x.fator ?? 1), 0);
-  return `Pintando ${c.nome}: ${c.pontos.length} ${c.pontos.length === 1 ? 'ponto' : 'pontos'}, ${textoVA(va)} · clique num ponto para pôr ou tirar · Esc sai`;
+  return textoDe(c.pontos.length === 1 ? 'm52_pintura_status_um' : 'm52_pintura_status', lang, { nome: c.nome, n: c.pontos.length, va: textoVA(va) });
 }
 
 /** Move vários circuitos para um quadro (ou tira do quadro, com `undefined`) numa transação. */
 export function moverCircuitosParaQuadro(alvo: AlvoDeComandos, ids: readonly Id[], quadroId: Id | undefined): void {
-  alvo.transaction('Mover circuitos para o quadro', () => {
+  alvo.transaction('m52_transacao_mover', () => {
     for (const id of ids) mudarQuadro(alvo, id, quadroId);
   });
 }

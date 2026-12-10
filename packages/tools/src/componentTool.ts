@@ -1,14 +1,28 @@
-import { resolverComponente } from '@hestia/engine';
+import { comandosDoKit, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { levelElevation, newId, normalizarAngulo, zInicialNoNivel, type Component, type Familia } from '@hestia/model';
+import { KITS, levelElevation, newId, normalizarAngulo, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { pontoDoTresD } from './planoTresD.ts';
 import { pontoDaVista } from './planoVista.ts';
+import { pickRoomAt } from './roomPick.ts';
 import type { PointerInfo, SegmentoPrevia3D } from './types.ts';
 
 /** Passo do giro por tecla: 90° anti-horário. */
 const PASSO = Math.PI / 2;
+
+/**
+ * Aplicador do kit registrado pela interface (ficha M45): aplica em UMA transação do projeto com o "Ligar à rede" já resolvido pelo
+ * diálogo. Devolve os ids criados, ou `null` quando não aplicou. Sem registro (testes e uso sem paleta), a ferramenta grava os
+ * comandos do plano direto pelo ambiente da ferramenta.
+ */
+export type AplicadorDeKit = (kit: Kit, ambienteId: Id, giros: number, ligar: boolean) => readonly Id[] | null;
+let aplicadorDeKit: AplicadorDeKit | null = null;
+
+/** A interface registra aqui o aplicador do kit; `null` tira. */
+export function definirAplicadorDeKit(f: AplicadorDeKit | null): void {
+  aplicadorDeKit = f;
+}
 
 /**
  * Ferramenta Componente (Revit: Place Component): a família e o tipo vêm das opções; o fantasma da pegada segue o
@@ -30,12 +44,20 @@ export class ComponentTool extends ToolBase {
     return this.ultimo3d ? [{ a: this.ultimo3d, b: this.ultimo3d, point: this.ultimo3d }] : [];
   }
 
+  /** Modo kit (ficha M45): quartos de volta da prévia, ambiente sob o cursor e último plano (puro) calculado. */
+  private kitGiros = 0;
+  private kitRoomId: Id | null = null;
+  private kitPlano: PlanoKit | null = null;
+
   protected reset(): void {
     this.items = [];
     this.inf = null;
     this.lastPointer = null;
     this.rotation = 0;
     this.mirrored = false;
+    this.kitGiros = this.env.options().kitGiros ?? 0;
+    this.kitRoomId = null;
+    this.kitPlano = null;
   }
 
   protected busy(): boolean {
@@ -44,7 +66,18 @@ export class ComponentTool extends ToolBase {
 
   override start(): void {
     super.start();
-    this.avisoDaFamilia();
+    if (this.kitAtivo()) this.env.say(this.t('tl_hint_kit_ambiente'));
+    else this.avisoDaFamilia();
+  }
+
+  /** O kit escolhido nas opções (ficha M45), ou `null` no componente comum. */
+  private kit(): Kit | null {
+    const id = this.env.options().kitAmbienteId;
+    return id ? KITS.find((k) => k.id === id) ?? null : null;
+  }
+
+  private kitAtivo(): boolean {
+    return Boolean(this.env.options().kitAmbienteId);
   }
 
   /** Família do projeto escolhida nas opções, ou null (com a mensagem correspondente na barra de status). */
@@ -102,6 +135,10 @@ export class ComponentTool extends ToolBase {
   override move(p: PointerInfo): void {
     this.raw = p.raw;
     this.lastPointer = p;
+    if (this.kitAtivo()) {
+      this.moverKit(p.raw);
+      return;
+    }
     this.items = [];
     const familia = this.familia();
     if (!familia) {
@@ -145,6 +182,10 @@ export class ComponentTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.kitAtivo()) {
+      this.aplicarKitNoAmbiente(p.raw);
+      return;
+    }
     this.move(p);
     const familia = this.familia();
     if (!familia) return;
@@ -170,6 +211,75 @@ export class ComponentTool extends ToolBase {
     this.env.say(`${familia.nome} inserido. Clique para inserir outro; Esc sai.`);
   }
 
+  /**
+   * Prévia ao vivo do kit (ficha M45): acha o ambiente sob o cursor, planeja o kit (puro) e desenha um retângulo tracejado por item,
+   * com o resumo. Sem ambiente, só o ponto do cursor e a instrução. R gira a prévia e chama de novo este método.
+   */
+  private moverKit(at: Vec2): void {
+    const p = this.env.project();
+    const kit = this.kit();
+    this.items = [];
+    this.kitRoomId = null;
+    this.kitPlano = null;
+    if (!kit) {
+      this.env.say(this.t('tl_msg_kit_indisponivel'));
+      return;
+    }
+    const roomId = pickRoomAt(p, this.env.levelId(), at);
+    if (!roomId) {
+      this.items.push({ kind: 'point', at });
+      this.env.say(this.t('tl_msg_kit_sem_ambiente'));
+      return;
+    }
+    const plano = planejarKit(p, kit, roomId, { giros: this.kitGiros });
+    this.kitRoomId = roomId;
+    this.kitPlano = plano;
+    for (const r of retangulosDoKit(p, plano)) this.items.push({ kind: 'polygon', ring: r.anel, dashed: true });
+    const resumo = this.t('tl_msg_kit_previa', { kit: kit.nome, n: plano.itens.length, total: kit.itens.length });
+    const parcial = plano.avisos.some((a) => a.codigo === 'ambiente_pequeno' || a.codigo === 'nao_cabe_tudo');
+    const sala = p.elements[roomId];
+    this.items.push({ kind: 'label', at: sala && sala.kind === 'room' ? sala.point : at, text: resumo });
+    this.env.say(parcial ? this.t('tl_msg_kit_nao_cabe_tudo', { n: plano.itens.length, total: kit.itens.length }) : resumo);
+  }
+
+  /** Aplica o kit planejado no ambiente do clique, em UMA transação; mantém a ferramenta ativa para outro ambiente. */
+  private aplicarKitNoAmbiente(at: Vec2): void {
+    this.moverKit(at);
+    const kit = this.kit();
+    const roomId = this.kitRoomId;
+    const plano = this.kitPlano;
+    if (!kit || !roomId || !plano) {
+      this.env.say(this.t('tl_msg_kit_sem_ambiente'));
+      return;
+    }
+    if (!plano.ok) {
+      this.env.say(this.t('tl_msg_kit_nada_cabe', { kit: kit.nome }));
+      return;
+    }
+    const ligar = Boolean(this.env.options().kitLigarAoAplicar);
+    let criados: Id[] = [];
+    try {
+      if (aplicadorDeKit) {
+        criados = [...(aplicadorDeKit(kit, roomId, this.kitGiros, ligar) ?? [])];
+      } else {
+        const comandos = comandosDoKit(this.env.project(), plano);
+        this.env.transaction(`Kit: ${kit.nome}`, () => {
+          for (const c of comandos) {
+            this.env.exec(c);
+            if (c.type === 'addComponent') criados.push(c.component.id);
+          }
+        });
+      }
+    } catch (e) {
+      this.env.say(this.t('tl_msg_kit_falhou', { erro: e instanceof Error ? e.message : String(e) }));
+      return;
+    }
+    this.env.setSelection(criados);
+    this.env.say(this.t('tl_msg_kit_aplicado', { kit: kit.nome, n: criados.length }));
+    // "Ligar à rede" vale para o primeiro clique só; os próximos usam o mesmo kit sem religar.
+    this.env.setOptions?.({ kitLigarAoAplicar: false });
+  }
+
   /** R gira 90° anti-horário (sentido 1) ou horário (sentido −1). */
   rotate(sentido: 1 | -1 = 1): void {
     this.rotation = normalizarAngulo(this.rotation + sentido * PASSO);
@@ -182,19 +292,64 @@ export class ComponentTool extends ToolBase {
     this.refreshPreview();
   }
 
-  /** Espaço também gira (Revit: Place Component), além de R/Shift+R. */
+  /** Espaço também gira (Revit: Place Component), além de R/Shift+R. No modo kit, gira a prévia do kit. */
   override space(): void {
+    if (this.kitAtivo()) {
+      this.girarKit(1);
+      return;
+    }
     this.rotate(1);
+  }
+
+  /** R gira 90° anti-horário (sentido 1) ou horário (sentido −1) a prévia do kit e a guarda para a aplicação. */
+  private girarKit(sentido: 1 | -1): void {
+    this.kitGiros = (this.kitGiros + (sentido === 1 ? 1 : 3)) % 4;
+    this.env.setOptions?.({ kitGiros: this.kitGiros });
+    if (this.lastPointer) this.moverKit(this.lastPointer.raw);
+  }
+
+  /** Enter aplica o kit no ambiente sob o cursor (a prévia já está calculada). */
+  override confirm(): void {
+    if (this.kitAtivo()) {
+      if (this.lastPointer) this.aplicarKitNoAmbiente(this.lastPointer.raw);
+      else this.env.say(this.t('tl_msg_kit_sem_ambiente'));
+      return;
+    }
+    super.confirm();
+  }
+
+  /** Esc sai da ferramenta; no modo kit, limpa as opções para o Componente voltar ao normal. */
+  override cancel(): void {
+    if (this.kitAtivo()) {
+      this.limparKit();
+      this.env.done();
+      return;
+    }
+    super.cancel();
+  }
+
+  /** Trocou de ferramenta: as opções do kit não podem ficar presas no Componente comum. */
+  dispose(): void {
+    if (this.kitAtivo()) this.limparKit();
+  }
+
+  private limparKit(): void {
+    this.kitRoomId = null;
+    this.kitPlano = null;
+    this.kitGiros = 0;
+    this.items = [];
+    this.env.setOptions?.({ kitAmbienteId: undefined, kitGiros: undefined, kitLigarAoAplicar: undefined });
   }
 
   /** Atalhos da ferramenta: R/Shift+R giram, M espelha. */
   key(tecla: string, shift = false): boolean {
     const k = tecla.toLowerCase();
     if (k === 'r') {
-      this.rotate(shift ? -1 : 1);
+      if (this.kitAtivo()) this.girarKit(shift ? -1 : 1);
+      else this.rotate(shift ? -1 : 1);
       return true;
     }
-    if (k === 'm') {
+    if (k === 'm' && !this.kitAtivo()) {
       this.mirror();
       return true;
     }

@@ -55,7 +55,7 @@ export function simbolosDoCorte(
   const elevacao = levelElevation(p, c.levelId) + c.z;
   const res = resolverComponente(p, c);
   const visiveis = (res.simbolos ?? []).filter(
-    (s) => (s.vistas.includes('corte') || s.vistas.includes('elevacao')) && s.plano === plano && simboloNoDetalhe(detalheDoSimbolo(p, c, s.id), detalhe),
+    (s) => (s.vistas.includes('corte') || s.vistas.includes('elevacao')) && s.plano === plano && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
   );
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
@@ -66,10 +66,31 @@ export function simbolosDoCorte(
       return { x: (w.x - linha.a.x) * d.x + (w.y - linha.a.y) * d.y, y: elevacao + fz };
     };
     const g = geometriaDoSimbolo(s, paraSecao);
-    const ts = [...g.strokes.flatMap((t) => t.pts.map((q) => q.x)), ...g.textos.map((t) => t.at.x)];
+    const ts = [...g.mascaras.flatMap((m) => m.pts.map((q) => q.x)), ...g.strokes.flatMap((t) => t.pts.map((q) => q.x)), ...g.textos.map((t) => t.at.x)];
     if (ts.length === 0 || Math.max(...ts) < -FOLGA_T || Math.min(...ts) > vao + FOLGA_T) continue;
+    for (const m of g.mascaras) {
+      if (m.borda) {
+        strokes.push({
+          pts: m.pts,
+          closed: true,
+          widthPx: largura.widthPx,
+          ...(largura.papel ? { papel: largura.papel } : {}),
+          color: cor,
+          alpha: 1,
+          ...(m.tracejado ? { dash: [4, 3] as [number, number] } : {}),
+        });
+      }
+    }
     for (const traco of g.strokes) {
-      strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: largura.widthPx, ...(largura.papel ? { papel: largura.papel } : {}), color: cor, alpha: 1 });
+      strokes.push({
+        pts: traco.pts,
+        closed: traco.closed,
+        widthPx: largura.widthPx,
+        ...(largura.papel ? { papel: largura.papel } : {}),
+        color: cor,
+        alpha: 1,
+        ...(traco.tracejado ? { dash: [4, 3] as [number, number] } : {}),
+      });
     }
     for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, 0));
   }

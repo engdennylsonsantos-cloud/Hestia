@@ -1,7 +1,7 @@
 import type { PrimitivoResolvido, SimboloResolvido } from '@hestia/engine';
 import { pontosDoPrimitivo, type Primitivo2D } from '@hestia/model';
 import { useRef, useState, type ReactElement, type PointerEvent as ReactPointerEvent } from 'react';
-import { literal, PASSOS_ARCO } from './familiaSimbolo.ts';
+import { literal, PASSOS_ARCO, type Ferramenta } from './familiaSimbolo.ts';
 
 /*
  * Tela 2D da planta da família (ficha D3). Coordenadas em mm, eixo Y para cima (o SVG é invertido em Y). Clique no fundo cria o
@@ -30,7 +30,7 @@ interface Props {
   /** Primitivos do símbolo selecionado, como estão no modelo (mm/texto), para as alças. */
   primitivos: Primitivo2D[];
   /** Ferramenta ativa. */
-  ferramenta: 'linha' | 'circulo' | 'arco' | 'polilinha' | 'texto';
+  ferramenta: Ferramenta;
   aoCriar: (x: number, y: number) => void;
   aoMover: (indice: number, k: number, x: number, y: number) => void;
 }
@@ -49,18 +49,23 @@ function caminhoArco(cx: number, cy: number, r: number, inicio: number, fim: num
 
 /** Forma SVG de um primitivo resolvido (metros → mm). Texto usa a altura resolvida como tamanho da fonte. */
 function formaSvg(p: PrimitivoResolvido, chave: string, classe: string): ReactElement | null {
+  const traco = p.tipo !== 'texto' && p.tracejado ? ' fam-sim-tracejado' : '';
   switch (p.tipo) {
     case 'linha':
-      return <line key={chave} className={classe} x1={p.de[0] * 1000} y1={-p.de[1] * 1000} x2={p.ate[0] * 1000} y2={-p.ate[1] * 1000} />;
+      return <line key={chave} className={`${classe}${traco}`} x1={p.de[0] * 1000} y1={-p.de[1] * 1000} x2={p.ate[0] * 1000} y2={-p.ate[1] * 1000} />;
     case 'circulo':
-      return <circle key={chave} className={classe} cx={p.centro[0] * 1000} cy={-p.centro[1] * 1000} r={p.raio * 1000} />;
+      return <circle key={chave} className={`${classe}${traco}`} cx={p.centro[0] * 1000} cy={-p.centro[1] * 1000} r={p.raio * 1000} />;
     case 'arco':
-      return <path key={chave} className={classe} d={caminhoArco(p.centro[0] * 1000, p.centro[1] * 1000, p.raio * 1000, p.inicioRad, p.fimRad)} />;
+      return <path key={chave} className={`${classe}${traco}`} d={caminhoArco(p.centro[0] * 1000, p.centro[1] * 1000, p.raio * 1000, p.inicioRad, p.fimRad)} />;
     case 'polilinha': {
       const pts = p.pontos.map(([x, y]) => svgXY(x * 1000, y * 1000)).join(' ');
       return p.fechada
-        ? <polygon key={chave} className={classe} points={pts} />
-        : <polyline key={chave} className={classe} points={pts} />;
+        ? <polygon key={chave} className={`${classe}${traco}`} points={pts} />
+        : <polyline key={chave} className={`${classe}${traco}`} points={pts} />;
+    }
+    case 'mascara': {
+      const pts = p.pontos.map(([x, y]) => svgXY(x * 1000, y * 1000)).join(' ');
+      return <polygon key={chave} className={`${classe} fam-sim-mascara${p.borda ? '' : ' sem-borda'}${traco}`} points={pts} />;
     }
     case 'texto':
       return (

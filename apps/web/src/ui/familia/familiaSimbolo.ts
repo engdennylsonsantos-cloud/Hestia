@@ -6,15 +6,16 @@ import type { ChaveI18n } from './familiaCorpo.ts';
  * com um campo trocado (a edição real passa pelo modelo, em `edicaoSimbolos.ts`, dentro de `useFamilia.executar`). Tudo puro.
  */
 
-export type Ferramenta = 'linha' | 'circulo' | 'arco' | 'polilinha' | 'texto';
+export type Ferramenta = 'linha' | 'circulo' | 'arco' | 'polilinha' | 'mascara' | 'texto';
 
-export const FERRAMENTAS: readonly Ferramenta[] = ['linha', 'circulo', 'arco', 'polilinha', 'texto'];
+export const FERRAMENTAS: readonly Ferramenta[] = ['linha', 'circulo', 'arco', 'polilinha', 'mascara', 'texto'];
 
 export const ROTULO_FERRAMENTA: Readonly<Record<Ferramenta, ChaveI18n>> = {
   linha: 'fam_sim_ferr_linha',
   circulo: 'fam_sim_ferr_circulo',
   arco: 'fam_sim_ferr_arco',
   polilinha: 'fam_sim_ferr_polilinha',
+  mascara: 'fam_sim_ferr_mascara',
   texto: 'fam_sim_ferr_texto',
 };
 
@@ -38,6 +39,7 @@ export function primitivoEm(f: Ferramenta, x: number, y: number): Primitivo2D {
     case 'circulo': return { tipo: 'circulo', centro: [x0, y0], raio: '50' };
     case 'arco': return { tipo: 'arco', centro: [x0, y0], raio: '50', deGraus: '0', ateGraus: '90' };
     case 'polilinha': return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1]] };
+    case 'mascara': return { tipo: 'mascara', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], borda: true };
     case 'texto': return { tipo: 'texto', posicao: [x0, y0], texto: '"Texto"', altura: '50' };
   }
 }
@@ -80,9 +82,9 @@ export function comEscalar(p: Primitivo2D, campo: CampoEscalar, valor: string): 
   return copia;
 }
 
-/** Polilinha com um vértice a mais, 100 mm à frente do último. `null` se o primitivo não é polilinha. */
+/** Polilinha ou máscara com um vértice a mais, 100 mm à frente do último. `null` se o primitivo não for polilinha nem máscara. */
 export function comVerticeNovo(p: Primitivo2D): Primitivo2D | null {
-  if (p.tipo !== 'polilinha') return null;
+  if (p.tipo !== 'polilinha' && p.tipo !== 'mascara') return null;
   const copia = clonar(p);
   const ultimo = copia.pontos[copia.pontos.length - 1];
   const x = Number(ultimo?.[0] ?? 0);
@@ -91,11 +93,20 @@ export function comVerticeNovo(p: Primitivo2D): Primitivo2D | null {
   return copia;
 }
 
-/** Polilinha sem o vértice `k`; recusa (`null`) quando sobram menos de dois vértices, que o validador exige. */
+/** Polilinha ou máscara sem o vértice `k`; recusa (`null`) quando sobram menos de dois (ou três, na máscara) vértices. */
 export function semVertice(p: Primitivo2D, k: number): Primitivo2D | null {
-  if (p.tipo !== 'polilinha' || p.pontos.length <= 2) return null;
+  const min = p.tipo === 'mascara' ? 3 : 2;
+  if ((p.tipo !== 'polilinha' && p.tipo !== 'mascara') || p.pontos.length <= min) return null;
   const copia = clonar(p);
   copia.pontos = copia.pontos.filter((_, j) => j !== k);
+  return copia;
+}
+
+/** Cópia com `tracejado` ou `borda` alternado. */
+export function comBandeira(p: Primitivo2D, campo: 'tracejado' | 'borda', valor: boolean): Primitivo2D {
+  const copia = clonar(p);
+  if (campo === 'tracejado' && copia.tipo !== 'texto') copia.tracejado = valor ? true : undefined;
+  if (campo === 'borda' && copia.tipo === 'mascara') copia.borda = valor;
   return copia;
 }
 

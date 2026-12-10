@@ -12,7 +12,7 @@ import { validarSimbolos } from './validarSimbolos.ts';
  */
 
 const SEM_LISTA = 'a família não tem lista de símbolos';
-const TIPOS_PRIMITIVO: readonly Primitivo2D['tipo'][] = ['linha', 'circulo', 'arco', 'polilinha', 'texto'];
+const TIPOS_PRIMITIVO: readonly Primitivo2D['tipo'][] = ['linha', 'circulo', 'arco', 'polilinha', 'mascara', 'texto'];
 
 /** Primeiro erro que a lista nova traz e a atual não tinha: defeito antigo não bloqueia edição nova. */
 function primeiroErro(f: Familia, nova: Simbolo2D[]): string | null {
@@ -53,6 +53,7 @@ export function criarPrimitivoPadrao(tipo: Primitivo2D['tipo']): Primitivo2D {
     case 'circulo': return { tipo, centro: ['0', '0'], raio: '50' };
     case 'arco': return { tipo, centro: ['0', '0'], raio: '50', deGraus: '0', ateGraus: '90' };
     case 'polilinha': return { tipo, pontos: [['0', '0'], ['100', '0'], ['100', '100']] };
+    case 'mascara': return { tipo, pontos: [['0', '0'], ['100', '0'], ['100', '100'], ['0', '100']], borda: true };
     case 'texto': return { tipo, posicao: ['0', '0'], texto: '"Tomada"', altura: '50' };
   }
 }
@@ -141,7 +142,9 @@ export function pontosDoPrimitivo(p: Primitivo2D): Ponto2[] {
     case 'linha': return [p.de, p.ate];
     case 'circulo':
     case 'arco': return [p.centro];
-    case 'polilinha': return p.pontos;
+    case 'polilinha':
+    case 'mascara':
+      return p.pontos;
     case 'texto': return [p.posicao];
   }
 }

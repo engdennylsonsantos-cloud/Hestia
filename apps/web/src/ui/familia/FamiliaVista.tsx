@@ -1,4 +1,4 @@
-import { malhaDosCorpos, type CorpoResolvido, type PecaResolvida } from '@hestia/engine';
+import { malhaDosCorpos, type CorpoResolvido, type PecaResolvida, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
 import type { Familia, FonteDeLuz, PlanoReferencia } from '@hestia/model';
 import { useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
@@ -14,6 +14,7 @@ import type { DetalheFamilia, VistaFamilia } from './familiaStore.ts';
 export interface FamiliaVistaProps {
   pecas: readonly PecaResolvida[];
   corpos?: readonly CorpoResolvido[];
+  simbolos?: readonly SimboloResolvido[];
   familia?: Familia;
   env?: Record<string, unknown>;
   mostrarPlanos?: boolean;
@@ -96,14 +97,63 @@ function Cota({ a, b, texto, k, tx, ty }: { a: Pt; b: Pt; texto: string; k: numb
   );
 }
 
-export function FamiliaVista({ pecas, corpos = [], familia, env, mostrarPlanos = true, onArrastarPlano, vista, sel, onSel, explodir, portas, detalhe, luz }: FamiliaVistaProps): ReactElement {
+function arcoSvg(cx: number, cy: number, r: number, ini: number, fim: number): Pt[] {
+  const n = Math.max(4, Math.ceil(Math.abs(fim - ini) / (Math.PI / 18)));
+  const pts: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = ini + ((fim - ini) * i) / n;
+    pts.push([cx + r * Math.cos(a), -(cy + r * Math.sin(a))]);
+  }
+  return pts;
+}
+
+function simboloMatchVista(s: SimboloResolvido, vista: FamiliaVistaProps['vista'], detalhe: DetalheFamilia): boolean {
+  if (s.detalhe && s.detalhe.length > 0 && !s.detalhe.includes(detalhe)) return false;
+  if (vista === 'planta') return s.vistas.includes('planta') && s.plano === 'xy';
+  if (vista === 'frente') return s.vistas.includes('elevacao') && s.plano === 'xz';
+  return s.vistas.includes('elevacao') && s.plano === 'yz';
+}
+
+function pontosDePrimitivoSvg(p: PrimitivoResolvido): Pt[] {
+  if (p.tipo === 'linha') return [[p.de[0], -p.de[1]], [p.ate[0], -p.ate[1]]];
+  if (p.tipo === 'polilinha' || p.tipo === 'mascara') return p.pontos.map(([x, y]) => [x, -y]);
+  if (p.tipo === 'circulo') return [[p.centro[0] - p.raio, -(p.centro[1] - p.raio)], [p.centro[0] + p.raio, -(p.centro[1] + p.raio)]];
+  if (p.tipo === 'arco') return arcoSvg(p.centro[0], p.centro[1], p.raio, p.inicioRad, p.fimRad);
+  return [[p.posicao[0], -p.posicao[1]]];
+}
+
+function PrimitivoVistaSvg({ p }: { p: PrimitivoResolvido }): ReactElement | null {
+  const dash = p.tipo !== 'texto' && p.tracejado ? 'fam-sim-tracejado' : undefined;
+  switch (p.tipo) {
+    case 'mascara':
+      return <polygon className={`fam-sim-vista-mascara${dash ? ` ${dash}` : ''}`} points={fmt(p.pontos.map(([x, y]) => [x, -y]))} stroke={p.borda ? 'var(--line-strong)' : 'none'} strokeWidth={1} vectorEffect="non-scaling-stroke" />;
+    case 'linha':
+      return <line className={dash} x1={p.de[0]} y1={-p.de[1]} x2={p.ate[0]} y2={-p.ate[1]} fill="none" stroke="var(--fg)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />;
+    case 'circulo':
+      return <circle className={dash} cx={p.centro[0]} cy={-p.centro[1]} r={p.raio} fill="none" stroke="var(--fg)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />;
+    case 'arco':
+      return <polyline className={dash} points={fmt(arcoSvg(p.centro[0], p.centro[1], p.raio, p.inicioRad, p.fimRad))} fill="none" stroke="var(--fg)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />;
+    case 'polilinha':
+      return p.fechada
+        ? <polygon className={dash} points={fmt(p.pontos.map(([x, y]) => [x, -y]))} fill="none" stroke="var(--fg)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        : <polyline className={dash} points={fmt(p.pontos.map(([x, y]) => [x, -y]))} fill="none" stroke="var(--fg)" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />;
+    case 'texto':
+      return <text x={p.posicao[0]} y={-p.posicao[1]} fontSize={p.altura} fill="var(--fg)">{p.texto}</text>;
+  }
+}
+
+export function FamiliaVista({ pecas, corpos = [], simbolos = [], familia, env, mostrarPlanos = true, onArrastarPlano, vista, sel, onSel, explodir, portas, detalhe, luz }: FamiliaVistaProps): ReactElement {
   const { t } = useT();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [arrasto, setArrasto] = useState<{ plano: PlanoReferencia; mm: number } | null>(null);
 
-  const ps = visiveis(pecas, detalhe, portas, explodir * 0.07);
-  const formas = [...formas2d(ps, vista), ...caixasDosCorpos(corpos, vista)];
-  const todos = formas.flatMap((f) => f.pts);
+  const simbolosVisiveis = simbolos.filter((s) => simboloMatchVista(s, vista, detalhe));
+  const substitui = simbolosVisiveis.some((s) => s.substituiGeometria);
+  const ps = substitui ? [] : visiveis(pecas, detalhe, portas, explodir * 0.07);
+  const corposVisiveis = substitui ? [] : corpos.filter((c) => !c.vazio && (!c.detalhe3d || c.detalhe3d.includes(detalhe)));
+  const formas = substitui ? [] : [...formas2d(ps, vista), ...caixasDosCorpos(corposVisiveis, vista)];
+  const ptsSimbolos = simbolosVisiveis.flatMap((s) => s.primitivos.flatMap(pontosDePrimitivoSvg));
+  const todos = [...formas.flatMap((f) => f.pts), ...ptsSimbolos];
   if (!todos.length && !(mostrarPlanos && familia && familia.planos.length > 0)) {
     return <svg viewBox={`0 0 ${LARG} ${ALT}`}><text x={20} y={30} fill="var(--danger)">{t('fam_ui_sem_pecas')}</text></svg>;
   }
@@ -165,6 +215,12 @@ export function FamiliaVista({ pecas, corpos = [], familia, env, mostrarPlanos =
         {formas.map((f, idx) => (
           <g key={`${f.id}-${idx}`} data-id={f.id} className="fam-vista-peca" onClick={() => onSel(f.id)}>
             <polygon points={fmt(f.pts)} fill={f.cor} fillOpacity={vista === 'planta' ? 0.75 : 1} stroke={f.id === sel ? 'var(--accent)' : 'var(--line-strong)'} strokeWidth={f.id === sel ? 2 : 0.8} vectorEffect="non-scaling-stroke" />
+          </g>
+        ))}
+        {simbolosVisiveis.map((s) => (
+          <g key={s.id} data-simbolo={s.id}>
+            {s.primitivos.filter((p) => p.tipo === 'mascara').map((p, idx) => <PrimitivoVistaSvg key={`m${idx}`} p={p} />)}
+            {s.primitivos.filter((p) => p.tipo !== 'mascara').map((p, idx) => <PrimitivoVistaSvg key={`p${idx}`} p={p} />)}
           </g>
         ))}
         {luz !== undefined && vista === 'planta' && (

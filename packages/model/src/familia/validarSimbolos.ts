@@ -16,7 +16,7 @@ import type { Problema } from './validar.ts';
 const VISTAS: readonly VistaSimbolo[] = ['planta', 'corte', 'elevacao'];
 const PLANOS: readonly PlanoSimbolo[] = ['xy', 'xz', 'yz'];
 const DETALHES: readonly NivelDetalhe[] = ['grosso', 'medio', 'fino'];
-const TIPOS_PRIMITIVO = new Set<string>(['linha', 'circulo', 'arco', 'polilinha', 'texto']);
+const TIPOS_PRIMITIVO = new Set<string>(['linha', 'circulo', 'arco', 'polilinha', 'mascara', 'texto']);
 
 /** Escopo de nomes das fórmulas de símbolo: parâmetros e planos (e `x.esp` para chapa). */
 interface Escopo {
@@ -171,7 +171,16 @@ function validarPrimitivo(p: unknown, campo: string, escopo: Escopo, out: Proble
       validarFormula(p.ateGraus, `${campo}.ateGraus`, escopo, out);
       break;
     case 'polilinha':
-      validarPolilinha(p, campo, escopo, out);
+      validarPolilinha(p, campo, escopo, out, 2);
+      break;
+    case 'mascara':
+      validarPolilinha(p, campo, escopo, out, 3);
+      if (p.borda !== undefined && typeof p.borda !== 'boolean') {
+        out.push(criarProblema('tipo', 'borda precisa ser verdadeiro ou falso', `${campo}.borda`));
+      }
+      if (p.cor !== undefined && typeof p.cor !== 'string') {
+        out.push(criarProblema('tipo', 'cor precisa ser texto', `${campo}.cor`));
+      }
       break;
     default:
       validarPonto(p.posicao, `${campo}.posicao`, escopo, out);
@@ -179,17 +188,20 @@ function validarPrimitivo(p: unknown, campo: string, escopo: Escopo, out: Proble
       validarMedida(p.altura, `${campo}.altura`, escopo, out);
       break;
   }
+  if (tipo !== 'texto' && p.tracejado !== undefined && typeof p.tracejado !== 'boolean') {
+    out.push(criarProblema('tipo', 'tracejado precisa ser verdadeiro ou falso', `${campo}.tracejado`));
+  }
 }
 
-/** Polilinha: pelo menos 2 pontos; `fechada`, se houver, é booleano. */
-function validarPolilinha(p: Record<string, unknown>, campo: string, escopo: Escopo, out: Problema[]): void {
+/** Polilinha ou máscara fechada: pelo menos `minPontos` vértices; `fechada`, se houver, é booleano. */
+function validarPolilinha(p: Record<string, unknown>, campo: string, escopo: Escopo, out: Problema[], minPontos = 2): void {
   const pontos = p.pontos;
   if (pontos === undefined) {
     out.push(criarProblema('obrigatorio', 'pontos ausentes', `${campo}.pontos`));
   } else if (!Array.isArray(pontos)) {
     out.push(criarProblema('tipo', 'pontos precisa ser uma lista', `${campo}.pontos`));
-  } else if (pontos.length < 2) {
-    out.push(criarProblema('faixa', 'polilinha precisa de pelo menos 2 pontos', `${campo}.pontos`));
+  } else if (pontos.length < minPontos) {
+    out.push(criarProblema('faixa', `precisa de pelo menos ${minPontos} pontos`, `${campo}.pontos`));
   } else {
     comoArray<unknown>(pontos).forEach((pt, j) => validarPonto(pt, `${campo}.pontos[${j}]`, escopo, out));
   }

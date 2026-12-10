@@ -1,8 +1,8 @@
-import type { Vec2 } from '@hestia/geom';
+import { ringArea, type Vec2 } from '@hestia/geom';
 import { resolverComponente, type DetalhePlanta, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
 import type { Component, NivelDetalhe, Project } from '@hestia/model';
 import { pontoNoMundo } from './planComponentsGeo.ts';
-import type { LabelOp, StrokeOp } from './types.ts';
+import type { FillOp, LabelOp, StrokeOp } from './types.ts';
 
 /*
  * Símbolos 2D dos componentes na planta (ficha D2, CONTRATO §4). Os primitivos chegam em METROS no plano do símbolo (já
@@ -15,26 +15,27 @@ import type { LabelOp, StrokeOp } from './types.ts';
 const PONTOS_CIRCULO = 36;
 const PASSO_ARCO_RAD = Math.PI / 18;
 
-const RANGO_NIVEL: Record<NivelDetalhe, number> = { grosso: 0, medio: 1, fino: 2 };
-const RANGO_PLANTA: Record<DetalhePlanta, number> = { coarse: 0, medium: 1, fine: 2 };
+const PARA_DETALHE: Record<DetalhePlanta, NivelDetalhe> = { coarse: 'grosso', medium: 'medio', fine: 'fino' };
+const DASH_TRACEJADO: [number, number] = [4, 3];
 
 /**
- * O símbolo aparece no nível de detalhe? Sem `detalhe` vale sempre; senão, o mesmo critério da silhueta dos corpos (B3):
- * aparece quando o menor nível listado não passa do nível da planta.
+ * O símbolo aparece no nível de detalhe? Sem `detalhe` (ou vazio), vale sempre; caso contrário, apenas nos níveis
+ * listados (mesmo critério de `corpoVisivel3d`).
  */
-export function simboloNoDetalhe(detalhe: readonly NivelDetalhe[] | undefined, nivel: DetalhePlanta): boolean {
-  if (detalhe === undefined || detalhe.length === 0) return true;
-  return Math.min(...detalhe.map((n) => RANGO_NIVEL[n])) <= RANGO_PLANTA[nivel];
+export function simboloNoDetalhe(detalhe: readonly NivelDetalhe[] | null | undefined, nivel: DetalhePlanta): boolean {
+  if (detalhe === undefined || detalhe === null || detalhe.length === 0) return true;
+  return detalhe.includes(PARA_DETALHE[nivel]);
 }
 
-/** `detalhe` do símbolo na família original (o resolvido não o carrega); `undefined` quando o símbolo não existe mais. */
+/** `detalhe` do símbolo na família original (ou no resolvido); `undefined` quando ausente. */
 export function detalheDoSimbolo(p: Project, c: Component, id: string): NivelDetalhe[] | undefined {
   return p.componentFamilies?.[c.familyId]?.simbolos?.find((s) => s.id === id)?.detalhe;
 }
 
-/** Resultado da conversão de um símbolo para o desenho: traços fechados ou abertos e textos, em coordenadas do destino. */
+/** Resultado da conversão de um símbolo para o desenho: máscaras, traços e textos em coordenadas do destino. */
 export interface GeometriaSimbolo {
-  strokes: Array<{ pts: Vec2[]; closed: boolean }>;
+  mascaras: Array<{ pts: Vec2[]; cor?: string; borda: boolean; tracejado: boolean }>;
+  strokes: Array<{ pts: Vec2[]; closed: boolean; tracejado: boolean }>;
   textos: Array<{ at: Vec2; texto: string; altura: number }>;
 }
 
@@ -55,7 +56,7 @@ function pontosDoArco(cx: number, cy: number, raio: number, ini: number, fim: nu
  * (planta: mundo do componente; corte: (t, z)). Como a conversão é aplicada ponto a ponto, espelho e rotação valem nos arcos.
  */
 export function geometriaDoSimbolo(simbolo: SimboloResolvido, paraDestino: (u: number, v: number) => Vec2): GeometriaSimbolo {
-  const saida: GeometriaSimbolo = { strokes: [], textos: [] };
+  const saida: GeometriaSimbolo = { mascaras: [], strokes: [], textos: [] };
   const aplicar = (pts: Array<[number, number]>): Vec2[] => pts.map(([u, v]) => paraDestino(u, v));
   for (const prim of simbolo.primitivos) {
     aplicarPrimitivo(prim, saida, aplicar);
@@ -66,10 +67,10 @@ export function geometriaDoSimbolo(simbolo: SimboloResolvido, paraDestino: (u: n
 function aplicarPrimitivo(prim: PrimitivoResolvido, saida: GeometriaSimbolo, aplicar: (pts: Array<[number, number]>) => Vec2[]): void {
   switch (prim.tipo) {
     case 'linha':
-      saida.strokes.push({ pts: aplicar([prim.de, prim.ate]), closed: false });
+      saida.strokes.push({ pts: aplicar([prim.de, prim.ate]), closed: false, tracejado: prim.tracejado === true });
       return;
     case 'polilinha':
-      saida.strokes.push({ pts: aplicar(prim.pontos), closed: prim.fechada });
+      saida.strokes.push({ pts: aplicar(prim.pontos), closed: prim.fechada, tracejado: prim.tracejado === true });
       return;
     case 'circulo': {
       const pts: Array<[number, number]> = [];
@@ -77,12 +78,18 @@ function aplicarPrimitivo(prim: PrimitivoResolvido, saida: GeometriaSimbolo, apl
         const a = (2 * Math.PI * i) / PONTOS_CIRCULO;
         pts.push([prim.centro[0] + prim.raio * Math.cos(a), prim.centro[1] + prim.raio * Math.sin(a)]);
       }
-      saida.strokes.push({ pts: aplicar(pts), closed: true });
+      saida.strokes.push({ pts: aplicar(pts), closed: true, tracejado: prim.tracejado === true });
       return;
     }
     case 'arco': {
       const locais = pontosDoArco(prim.centro[0], prim.centro[1], prim.raio, prim.inicioRad, prim.fimRad);
-      saida.strokes.push({ pts: aplicar(locais.map((q) => [q.x, q.y])), closed: false });
+      saida.strokes.push({ pts: aplicar(locais.map((q) => [q.x, q.y])), closed: false, tracejado: prim.tracejado === true });
+      return;
+    }
+    case 'mascara': {
+      const pts = aplicar(prim.pontos);
+      if (pts.length >= 3 && ringArea(pts) < 0) pts.reverse();
+      saida.mascaras.push({ pts, ...(prim.cor ? { cor: prim.cor } : {}), borda: prim.borda, tracejado: prim.tracejado === true });
       return;
     }
     case 'texto': {
@@ -98,8 +105,9 @@ export function rotuloDeTexto(at: Vec2, texto: string, altura: number, cor: stri
   return { at, text: texto, color: cor, rotation: rotacao, papel: { escala: 1, fontMm: Math.max(altura, 0) * 1000 } };
 }
 
-/** Símbolos da planta de um componente: traços e textos já no mundo, e se algum deles substitui a geometria automática. */
+/** Símbolos da planta de um componente: máscaras, traços e textos já no mundo, e se algum deles substitui a geometria automática. */
 export interface SimbolosDePlanta {
+  fills: FillOp[];
   strokes: StrokeOp[];
   labels: LabelOp[];
   substituiGeometria: boolean;
@@ -109,18 +117,27 @@ export interface SimbolosDePlanta {
  * Símbolos de planta (`vistas` com `planta` e `plano: xy`) que valem para este detalhe. Acompanham a instância: rotação Z e
  * espelho entram por `pontoNoMundo`. Sem símbolos, devolve listas vazias e `substituiGeometria: false`.
  */
-export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta): SimbolosDePlanta {
+export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff'): SimbolosDePlanta {
   const res = resolverComponente(p, c);
   const visiveis = (res.simbolos ?? []).filter(
-    (s) => s.vistas.includes('planta') && s.plano === 'xy' && simboloNoDetalhe(detalheDoSimbolo(p, c, s.id), detalhe),
+    (s) => s.vistas.includes('planta') && s.plano === 'xy' && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
   );
+  const fills: FillOp[] = [];
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
   const rotacaoGraus = (c.rotation * 180) / Math.PI;
   for (const s of visiveis) {
     const g = geometriaDoSimbolo(s, (u, v) => pontoNoMundo(c, u, v));
-    for (const traco of g.strokes) strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: 1, color: cor, alpha: 1 });
+    for (const m of g.mascaras) {
+      if (m.pts.length >= 3) fills.push({ polygons: [[m.pts]], color: m.cor ?? corFundo, alpha: 1, simbolo: true });
+      if (m.borda) {
+        strokes.push({ pts: m.pts, closed: true, widthPx: 1, color: cor, alpha: 1, ...(m.tracejado ? { dash: DASH_TRACEJADO } : {}) });
+      }
+    }
+    for (const traco of g.strokes) {
+      strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: 1, color: cor, alpha: 1, ...(traco.tracejado ? { dash: DASH_TRACEJADO } : {}) });
+    }
     for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus));
   }
-  return { strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
+  return { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
 }

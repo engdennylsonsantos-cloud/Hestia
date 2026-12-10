@@ -92,6 +92,7 @@ export class PecaLinhaTool extends ToolBase {
       mirrored: false,
       values: pos.values,
       mark: '',
+      order: 0,
     };
     const projComFam = proj.componentFamilies?.[fam.id]
       ? proj

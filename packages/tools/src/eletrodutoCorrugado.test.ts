@@ -234,8 +234,8 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     };
     const envSec: ToolEnv = { ...ctxSec.env, isSectionView: () => true, section: () => sec };
     const tSec = tool('eletroduto', envSec);
-    tSec.click({ raw: { x: 0.2, y: 0.4 }, alt: false, shift: false });
-    tSec.click({ raw: { x: 1.6, y: 2.1 }, alt: false, shift: false });
+    tSec.click(P(0.2, 0.4));
+    tSec.click(P(1.6, 2.1));
     const tsSec = trechos(ctxSec);
     expect(tsSec).toHaveLength(1);
     const eSec = extremosDoTubo(ctxSec.store.project, tsSec[0]!)!;
@@ -245,20 +245,14 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     // Em 3D: trecho oblíquo com variação nos 3 eixos clicando em superfícies 3D distintas.
     const ctx3d = makeEnv();
     const t3d = tool('eletroduto', ctx3d.env);
-    t3d.click({
-      raw: { x: 0, y: 0 },
-      alt: false,
-      shift: false,
+    t3d.click(P(0, 0, {
       ray3d: { origem: [0, 0, 10], direcao: [0, 0, -1] },
       superficies3d: [{ elementId: 'lv_0', ponto: [0, 0, 0.5], distancia: 9.5 }],
-    });
-    t3d.click({
-      raw: { x: 1.2, y: 0.9 },
-      alt: false,
-      shift: false,
+    }));
+    t3d.click(P(1.2, 0.9, {
       ray3d: { origem: [1.2, 0.9, 10], direcao: [0, 0, -1] },
       superficies3d: [{ elementId: 'lv_0', ponto: [1.2, 0.9, 1.9], distancia: 8.1 }],
-    });
+    }));
     const ts3d = trechos(ctx3d);
     expect(ts3d).toHaveLength(1);
     const e3d = extremosDoTubo(ctx3d.store.project, ts3d[0]!)!;

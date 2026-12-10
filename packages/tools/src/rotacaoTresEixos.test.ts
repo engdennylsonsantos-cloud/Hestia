@@ -59,6 +59,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
         ...(inclinacao ? { inclinacao } : {}),
         mirrored: false,
         mark: '',
+        order: 0,
       };
       expect(componentIssue(ctx.store.project, comp)).toBeNull();
       const mat = matrizDoComponente(comp);
@@ -140,7 +141,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
             },
             orthoLock: false,
           }),
-          result: () => null,
+          result: () => ({ length: 10, zMin: -1, zMax: 6, cut: [], silhouette: [], beyond: [], openings: [], membranes: [], levels: [] }),
         }),
       };
       const tCorte = tool('component', envCorte);

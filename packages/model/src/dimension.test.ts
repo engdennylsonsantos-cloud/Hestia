@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, angularDimensionData, angularDimensionGeometry, dimensionGeometry, dimensionIssue, dimensionPoints, dimensionText, dimensionValue, formatDimension, formatDimensionValue, makeWall, resolveUnits, unitsOf, type Dimension } from './index.ts';
+import { DEFAULT_DIMENSION_STYLE, ProjectStore, createEmptyProject, angularDimensionData, angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionIssue, dimensionPoints, dimensionStyleFor, dimensionText, dimensionValue, formatDimension, formatDimensionValue, makeWall, resolveUnits, unitsOf, type Dimension } from './index.ts';
 
 const LV0 = 'lv_0';
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -25,6 +25,52 @@ describe('texto da cota', () => {
     const s = new ProjectStore(createEmptyProject());
     expect(dimensionText(s.project, dim({ text: 'Vão 3,60' }), unitsOf(s.project))).toBe('Vão 3,60');
     expect(dimensionText(s.project, dim({ text: '   ' }), unitsOf(s.project))).toBe('4,00 m');
+  });
+});
+
+describe('mostrar unidade na cota (showUnit)', () => {
+  it('ausente ou true mostra a unidade, como sempre', () => {
+    expect(formatDimension(dim(), 3.5, undefined, {})).toBe('3,50 m');
+    expect(formatDimension(dim(), 3.5, undefined, { showUnit: true })).toBe('3,50 m');
+  });
+
+  it('false tira só a unidade métrica do valor', () => {
+    expect(formatDimension(dim(), 3.5, undefined, { showUnit: false })).toBe('3,50');
+    expect(formatDimension(dim({ unit: 'mm' }), 4, undefined, { showUnit: false })).toBe('4000,00');
+    expect(formatDimension(dim(), 4, resolveUnits({ length: { unit: 'cm', decimals: 1 } }), { showUnit: false })).toBe('400,0');
+  });
+
+  it('sufixo continua substituindo a unidade, com ou sem showUnit', () => {
+    expect(formatDimension(dim({ suffix: ' cm', precision: 0 }), 4, undefined, { showUnit: false })).toBe('4 cm');
+  });
+
+  it('pés e polegadas não mudam (o próprio texto traz ′ e ″)', () => {
+    const pes = resolveUnits({ length: { unit: 'ft-in', decimals: 2 } });
+    const com = formatDimension(dim(), 1.6764, pes);
+    expect(com).toMatch(/'/);
+    expect(formatDimension(dim(), 1.6764, pes, { showUnit: false })).toBe(com);
+  });
+
+  it('cota angular mantém o °', () => {
+    const d = dim({ angular: angularDimensionData({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }, 1, 'minor', 'a', 'b') });
+    expect(formatDimension(d, 0, undefined, { showUnit: false })).toMatch(/°$/);
+    expect(formatDimension(d, 0, undefined, { showUnit: false })).toBe(formatDimension(d, 0));
+  });
+
+  it('dimensionFormatStyle leva showUnit só quando é false', () => {
+    expect(dimensionFormatStyle(DEFAULT_DIMENSION_STYLE)).toEqual({});
+    expect(dimensionFormatStyle({ ...DEFAULT_DIMENSION_STYLE, showUnit: undefined })).toEqual({});
+    expect(dimensionFormatStyle({ ...DEFAULT_DIMENSION_STYLE, showUnit: false })).toEqual({ showUnit: false });
+  });
+
+  it('vale pela família da cota e pelo estilo global, sem família vale o global', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'upsertDimensionFamily', family: { ...DEFAULT_DIMENSION_STYLE, id: 'fam_a', name: 'Sem unidade', showUnit: false } });
+    const text = (d: Dimension): string => dimensionText(s.project, d, unitsOf(s.project), dimensionFormatStyle(dimensionStyleFor(s.project.settings, d)));
+    expect(text(dim({ familyId: 'fam_a' }))).toBe('4,00');
+    expect(text(dim())).toBe('4,00 m');
+    s.exec({ type: 'setDimensionStyle', patch: { showUnit: false } });
+    expect(text(dim())).toBe('4,00');
   });
 });
 

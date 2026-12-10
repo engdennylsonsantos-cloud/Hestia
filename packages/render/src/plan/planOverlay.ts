@@ -1,6 +1,6 @@
 import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, resolveAngularDimension, resolveCeilings, wallEndCorners, type ResolvedLevel } from '@hestia/engine';
-import { dimensionStyleOf, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints } from '@hestia/model';
+import { dimensionStyleOf, dimensionStyleFor, dimensionFormatStyle, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints } from '@hestia/model';
 import { floorSelectionOps } from './floors.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { slabSelectionOps } from './slabs.ts';
@@ -172,13 +172,13 @@ function revealedOutlineOps(input: PlanInput, ctx: PlanContext): PlanOps {
       const rd = resolveAngularDimension(p, levelId, d);
       const g = angularDimensionGeometry(rd);
       if (!g) continue;
-      const b = textBlockModel({ text: dimensionText(p, rd, unitsOf(p)), height: textMm }, scale);
+      const b = textBlockModel({ text: dimensionText(p, rd, unitsOf(p), dimensionFormatStyle(dimensionStyleFor(p.settings, d))), height: textMm }, scale);
       caixa(g.textAt, b.w, b.h, g.textRotation);
       continue;
     }
     const { a, b } = dimensionPoints(p, d);
     const g = dimensionGeometry(a, b, d.offset, mPerMm, textMm, d.textAt);
-    const bloco = textBlockModel({ text: dimensionText(p, d, unitsOf(p)), height: textMm }, scale);
+    const bloco = textBlockModel({ text: dimensionText(p, d, unitsOf(p), dimensionFormatStyle(dimensionStyleFor(p.settings, d))), height: textMm }, scale);
     caixa(g.textAt, bloco.w, bloco.h, g.textRotation);
   }
   for (const l of annotations.detailLines) if (sel.has(l.id)) out.strokes.push({ pts: detailLinePoints(l), closed: false, widthPx: 2, color: REVEAL, alpha: 1 });

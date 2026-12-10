@@ -130,6 +130,30 @@ describe('famílias de cotas: comandos e validação', () => {
   });
 });
 
+describe('famílias de cotas: mostrar unidade', () => {
+  it('showUnit é opcional e só aceita sim ou não', () => {
+    expect(dimensionFamilyIssue(family({ showUnit: false }))).toBeNull();
+    expect(dimensionFamilyIssue(family({ showUnit: undefined }))).toBeNull();
+    expect(dimensionFamilyIssue(family({ showUnit: 'nao' as never }))).toMatch(/sim ou não/);
+  });
+
+  it('família gravada sem showUnit (arquivo antigo) mostra a unidade e continua válida', () => {
+    const { showUnit: _u, ...antiga } = family();
+    void _u;
+    const s = store();
+    s.exec({ type: 'upsertDimensionFamily', family: antiga as DimensionFamily });
+    expect(dimensionFamilyStyleOf(s.project.settings, 'fam_a').showUnit).toBe(true);
+    expect(dimensionFamilyIssue(antiga)).toBeNull();
+  });
+
+  it('a família guarda showUnit false e volta pelo projeto salvo', () => {
+    const s = store();
+    s.exec({ type: 'upsertDimensionFamily', family: family({ showUnit: false }) });
+    const salvo = JSON.parse(JSON.stringify(s.project)) as typeof s.project;
+    expect(dimensionFamilyStyleOf(salvo.settings, 'fam_a').showUnit).toBe(false);
+  });
+});
+
 describe('famílias de cotas: estilo da linha de chamada', () => {
   it('a família guarda espessura, trecho reto e símbolo da origem; ida e volta pelo projeto', () => {
     const s = store();

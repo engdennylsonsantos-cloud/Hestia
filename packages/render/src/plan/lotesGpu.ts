@@ -95,6 +95,11 @@ export const CODIGO_HACHURA: Record<HatchKind, number> = {
   gypsum: primCode('gypsum')!,
   timberEnd: primCode('timberEnd')!,
   steel: primCode('steel')!,
+  horizontal: primCode('horizontal')!,
+  vertical: primCode('vertical')!,
+  fill: primCode('fill')!,
+  grass: primCode('grass')!,
+  glass: primCode('glass')!,
 };
 
 /** Parâmetros da hachura procedural (uniformes do material; os mesmos números do padrão vetorial antigo). */

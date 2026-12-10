@@ -12,7 +12,7 @@ import type { HatchKind } from '@hestia/model';
  *   as linhas ímpares ficam deslocadas meio passo.
  */
 export type HatchPrim =
-  | { t: 'line'; ang: number; pitch: number; on?: number; off?: number; phase?: number }
+  | { t: 'line'; ang: number; pitch: number; on?: number; off?: number; phase?: number; shift?: number }
   | { t: 'dots'; pitch: number };
 
 /** Máximo de primitivas por padrão (o tamanho do vetor de uniformes do shader). */
@@ -54,6 +54,26 @@ export const PRIM_HATCHES: Partial<Record<HatchKind, readonly HatchPrim[]>> = {
   timberEnd: [{ t: 'line', ang: 45, pitch: 2.4 }, { t: 'line', ang: 135, pitch: 2.4 }],
   // Aço: diagonal densa.
   steel: [{ t: 'line', ang: 45, pitch: 0.5 }],
+  // Horizontal e Vertical: famílias ortogonais no passo base (região preenchida).
+  horizontal: [{ t: 'line', ang: 0, pitch: 1 }],
+  vertical: [{ t: 'line', ang: 90, pitch: 1 }],
+  // Aterro: diagonais cruzadas alternadas (traço longo).
+  fill: [
+    { t: 'line', ang: 45, pitch: 1.5, on: 2, off: 2 },
+    { t: 'line', ang: 135, pitch: 1.5, on: 2, off: 2, phase: 2 },
+  ],
+  // Grama: tufos curtos em leque (3 traços inclinados).
+  grass: [
+    { t: 'line', ang: 65, pitch: 2.4, on: 0.55, off: 2.45, phase: 0 },
+    { t: 'line', ang: 90, pitch: 2.4, on: 0.65, off: 2.35, phase: 0.25 },
+    { t: 'line', ang: 115, pitch: 2.4, on: 0.55, off: 2.45, phase: 0.5 },
+  ],
+  // Vidro: grupos de 3 traços paralelos a 45° representando reflexo.
+  glass: [
+    { t: 'line', ang: 45, pitch: 4, on: 1.4, off: 4.6, phase: 0.4, shift: -0.35 },
+    { t: 'line', ang: 45, pitch: 4, on: 2.2, off: 3.8, phase: 0, shift: 0 },
+    { t: 'line', ang: 45, pitch: 4, on: 1.4, off: 4.6, phase: 0.4, shift: 0.35 },
+  ],
 };
 
 /** Padrões por primitivas, na ordem da tabela (o índice dá o código de shader). */

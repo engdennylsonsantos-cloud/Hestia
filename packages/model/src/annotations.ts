@@ -280,14 +280,26 @@ export function applyAnnotationCommand(p: Project, c: AnnotationCommand, lang: L
       scope.detailLines.set(scope.detailLines.get().filter((x) => x.id !== c.id));
       break;
     case 'addDetailRegion':
-      if (c.item.boundary.length < 3 || c.item.boundary.some((p) => !finite(p))) throw new Error(translate(lang, 'md_cmd_detail_region_invalid'));
+      if (
+        c.item.boundary.length < 3 ||
+        c.item.boundary.some((p) => !finite(p)) ||
+        (c.item.holes ?? []).some((h) => h.length < 3 || h.some((p) => !finite(p)))
+      ) {
+        throw new Error(translate(lang, 'md_cmd_detail_region_invalid'));
+      }
       scope.detailRegions.set([...scope.detailRegions.get(), c.item]);
       break;
     case 'updateDetailRegion': {
       const old = scope.detailRegions.get().find((x) => x.id === c.id);
       if (!old) throw new Error(translate(lang, 'md_cmd_detail_region_missing'));
       const next = { ...old, ...c.patch, id: old.id };
-      if (next.boundary.length < 3 || next.boundary.some((p) => !finite(p))) throw new Error(translate(lang, 'md_cmd_detail_region_invalid'));
+      if (
+        next.boundary.length < 3 ||
+        next.boundary.some((p) => !finite(p)) ||
+        (next.holes ?? []).some((h) => h.length < 3 || h.some((p) => !finite(p)))
+      ) {
+        throw new Error(translate(lang, 'md_cmd_detail_region_invalid'));
+      }
       scope.detailRegions.set(scope.detailRegions.get().map((x) => x.id === c.id ? next : x));
       break;
     }
@@ -472,8 +484,9 @@ function moveCommandsOf(a: MovableLists, levelId: Id, planId: Id | undefined, wa
   }
   for (const item of a.detailRegions) if (want.has(item.id)) {
     const boundary = item.boundary.map(shift);
-    if (copy) out.push({ type: 'addDetailRegion', ...at, item: { ...item, id: newId('dr'), boundary } });
-    else out.push({ type: 'updateDetailRegion', ...at, id: item.id, patch: { boundary } });
+    const holes = item.holes?.map((h) => h.map(shift));
+    if (copy) out.push({ type: 'addDetailRegion', ...at, item: { ...item, id: newId('dr'), boundary, ...(holes ? { holes } : {}) } });
+    else out.push({ type: 'updateDetailRegion', ...at, id: item.id, patch: { boundary, ...(holes ? { holes } : {}) } });
   }
   for (const item of a.tags) if (want.has(item.id)) {
     const pos = shift(item.at);

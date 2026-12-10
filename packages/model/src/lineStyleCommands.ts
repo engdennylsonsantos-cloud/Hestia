@@ -1,7 +1,7 @@
 import { levelScope, planScope, sectionScope, type AnnotationList } from './annotations.ts';
 import { planAnnotationsOf } from './areaPlan.ts';
 import { sectionAnnotationsOf } from './sectionAnnotations.ts';
-import { LINE_STYLES_DEFAULT, detailLineStyleId, lineStyleIssues, lineStylesOf, type LineStyle } from './lineStyles.ts';
+import { LINE_STYLE_FINA, LINE_STYLES_DEFAULT, detailLineStyleId, lineStyleIssues, lineStylesOf, type LineStyle } from './lineStyles.ts';
 import type { DetailLine, Id, Project } from './types.ts';
 import { t, type Lang } from './i18n.ts';
 
@@ -55,4 +55,13 @@ export function applyRemoveLineStyle(p: Project, id: Id, reassignTo: Id | undefi
     }
   }
   p.lineStyles = all.filter((s) => s.id !== id).map((s) => ({ ...s }));
+  if (p.filledRegionTypes?.some((rt) => rt.borderStyleId === id)) {
+    const fallback =
+      reassignTo && reassignTo !== id && p.lineStyles.some((s) => s.id === reassignTo)
+        ? reassignTo
+        : p.lineStyles.find((s) => s.id === LINE_STYLE_FINA)?.id ?? p.lineStyles[0]?.id ?? null;
+    p.filledRegionTypes = p.filledRegionTypes.map((rt) =>
+      rt.borderStyleId === id ? { ...rt, borderStyleId: fallback } : rt,
+    );
+  }
 }

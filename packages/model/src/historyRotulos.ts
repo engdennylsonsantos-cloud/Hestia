@@ -167,6 +167,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Editar estilo de linha';
     case 'removeLineStyle':
       return 'Excluir estilo de linha';
+    case 'upsertFilledRegionType':
+      return 'Editar tipo de região preenchida';
+    case 'removeFilledRegionType':
+      return 'Excluir tipo de região preenchida';
     case 'savePenSet':
       return 'Salvar conjunto de penas';
     case 'deletePenSet':

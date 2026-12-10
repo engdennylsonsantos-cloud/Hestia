@@ -1,7 +1,8 @@
 import { areaTableAllRows, resolveLevel } from '@hestia/engine';
-import { areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionPoints, unitsOf, type Id, type Project, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionPoints, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawList, levelBox } from '../plan/build.ts';
+import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
 import { annotationsOfLevel } from '../plan/notes.ts';
 import { LIGHT } from '../plan/types.ts';
 import { buildSectionDrawList, sectionBox } from '../section/build.ts';
@@ -49,6 +50,45 @@ function ocultosNaPrancha(p: Project, h: ViewHidden | undefined, anotacoes: () =
   return ids.length > 0 ? new Set(ids) : undefined;
 }
 
+/** Ids de todas as anotações de um corte/elevação (a categoria `annotation` os alcança, como na tela). */
+function sectionAnnotationIds(view: Parameters<typeof sectionAnnotationsOf>[0]): Id[] {
+  const a = sectionAnnotationsOf(view);
+  return [
+    ...a.dimensions,
+    ...a.texts,
+    ...a.detailLines,
+    ...a.detailRegions,
+    ...a.tags,
+    ...(a.spots ?? []),
+    ...(a.revisionClouds ?? []),
+    ...(a.symbols ?? []),
+  ].map((x) => x.id);
+}
+
+/** Anotações do corte sem as ocultas na vista (Hide in View de elemento ou categoria). */
+function semAnotacoesOcultasDaSecao(a: SectionAnnotations, hidden: ReadonlySet<Id> | undefined): SectionAnnotations {
+  if (!hidden?.size) return a;
+  const keep = <T extends { id: Id }>(xs: T[] | undefined): T[] => (xs ?? []).filter((x) => !hidden.has(x.id));
+  return {
+    dimensions: keep(a.dimensions),
+    texts: keep(a.texts),
+    detailLines: keep(a.detailLines),
+    detailRegions: keep(a.detailRegions),
+    tags: keep(a.tags),
+    ...(a.spots ? { spots: keep(a.spots) } : {}),
+    ...(a.revisionClouds ? { revisionClouds: keep(a.revisionClouds) } : {}),
+    ...(a.symbols ? { symbols: keep(a.symbols) } : {}),
+  };
+}
+
+/** Junta a ocultação permanente com os ids de tom `hidden` da disciplina (a tela faz o mesmo em `visibilityOf`). */
+function comTonsOcultos(base: ReadonlySet<Id> | undefined, ocultosDoTom: ReadonlySet<Id>): ReadonlySet<Id> | undefined {
+  if (ocultosDoTom.size === 0) return base;
+  const out = new Set<Id>(base ?? []);
+  for (const id of ocultosDoTom) out.add(id);
+  return out;
+}
+
 /**
  * Planta de um nível na escala da vista, centrada no conteúdo do nível. `planId` (decisão 0060 §6): planta de disciplina
  * do nível, com os gráficos, a ocultação e as anotações dela; ausente ou que não resolve neste nível = planta padrão
@@ -59,18 +99,25 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   if (!level) return emptyParts();
   const pv = planViewFor(p, levelId, planId);
   const pid = pv?.id;
+  const plano = planOf(p, levelId, pid);
+  const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
   const pp = withSheetScale(p, { kind: 'plan', levelId, ...(pid === undefined ? {} : { planId: pid }) }, vp.scale);
   const centre = centreOf(levelBox(p, levelId));
   const m = viewMappingOf(vp, centre);
   // A planta de disciplina é dona das anotações dela; a padrão usa as do nível, com as separações de ambiente.
-  const oculto = ocultosNaPrancha(p, planHiddenOf(p, levelId, pid), () =>
-    pv ? planAnnotationIds(pv) : [...planAnnotationIds({ annotations: annotationsOfLevel(p, levelId) }), ...(level.roomSeparators ?? []).map((r) => r.id)],
+  const oculto = comTonsOcultos(
+    ocultosNaPrancha(p, planHiddenOf(p, levelId, pid), () =>
+      pv ? planAnnotationIds(pv) : [...planAnnotationIds({ annotations: annotationsOfLevel(p, levelId) }), ...(level.roomSeparators ?? []).map((r) => r.id)],
+    ),
+    tons.hidden,
   );
   const list = buildPlanDrawList({
     project: pp,
     levelId,
     ...(pid === undefined ? {} : { planId: pid }),
     ...(oculto === undefined ? {} : { hidden: oculto }),
+    ...(tons.halftone.size === 0 ? {} : { halftone: tons.halftone }),
+    apresentacoes: tons.apresentacoes,
     resolved: resolveLevel(p, levelId),
     below: null,
     viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
@@ -98,15 +145,22 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
   const plan = areaPlanOf(p, planId);
   if (!plan) return removedViewParts(vp, lang);
   if (!p.levels.some((l) => l.id === plan.levelId)) return emptyParts();
+  const plano = planOf(p, plan.levelId);
+  const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
   const pp = withSheetScale(p, { kind: 'plan', levelId: plan.levelId }, vp.scale);
   const centre = centreOf(levelBox(p, plan.levelId));
   const m = viewMappingOf(vp, centre);
   // Anotações da planta de área: as próprias ou, sem conjunto próprio, as do nível.
-  const oculto = ocultosNaPrancha(p, plan.hidden, () => planAnnotationIds(planOwnsAnnotations(plan) ? plan : { annotations: annotationsOfLevel(p, plan.levelId) }));
+  const oculto = comTonsOcultos(
+    ocultosNaPrancha(p, plan.hidden, () => planAnnotationIds(planOwnsAnnotations(plan) ? plan : { annotations: annotationsOfLevel(p, plan.levelId) })),
+    tons.hidden,
+  );
   const list = buildPlanDrawList({
     project: pp,
     levelId: plan.levelId,
     ...(oculto === undefined ? {} : { hidden: oculto }),
+    ...(tons.halftone.size === 0 ? {} : { halftone: tons.halftone }),
+    apresentacoes: tons.apresentacoes,
     resolved: resolveLevel(p, plan.levelId),
     below: null,
     areaPlan: { ...plan, scale: vp.scale, graphics: { ...plan.graphics, referenceLines: plan.graphics.referenceLinesPrint ? plan.graphics.referenceLines : 'never' } },
@@ -172,11 +226,15 @@ export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt
 export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): ViewportParts {
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) return emptyParts();
+  const trabalho = view.discipline ?? DEFAULT_DISCIPLINE;
+  const apresentacoes = apresentacoesDaDisciplinaNoDesenho(p, trabalho);
   const pp = withSheetScale(p, { kind: 'section', sectionId }, vp.scale);
   const pts = sectionPoints(p, view);
   // O motor do corte não depende da escala: o resultado é reaproveitado entre escalas e entre chamadas.
   const section = computeSectionCached(pp, { a: pts.a, b: pts.b, depth: view.depth });
   const m = viewMappingOf(vp, centreOf(sectionBox(section)));
+  // Hide in View da vista (elemento ou categoria), como na tela; o tom `hidden` da disciplina entra por `apresentacoes`.
+  const oculto = ocultosNaPrancha(p, view.hidden, () => sectionAnnotationIds(view));
   const list = buildSectionDrawList({
     project: pp,
     section,
@@ -184,8 +242,10 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): Vi
     theme: LIGHT,
     dark: false,
     showGrid: false,
+    ...(oculto === undefined ? {} : { hidden: oculto }),
+    apresentacoes,
     // Cotas, textos e detalhes da vista entram na prancha/PDF (antes a seção saía sem as anotações dela).
-    annotations: sectionAnnotationsOf(view),
+    annotations: semAnotacoesOcultasDaSecao(sectionAnnotationsOf(view), oculto),
     levelExtents: view.levelExtents,
     levelHeads: view.levelHeads,
   });

@@ -71,6 +71,7 @@ export { sectionStyleOf, type SectionStyle } from './section/style.ts';
 // Vista da planta (decisão 0013) e o que a exportação DXF reaproveita dela: a mesma geometria, o mesmo corte e a mesma pegada.
 export { contextoDaVista } from './plan/viewContext.ts';
 export { planViewVisivel } from './plan/planContext.ts';
+export { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho, type TonsDaDisciplinaNoDesenho } from './plan/disciplinaNoDesenho.ts';
 export { planViewOf, hiddenSelectionOps, type PlanView } from './plan/view.ts';
 export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts';
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
@@ -84,6 +85,8 @@ export { openingTagLabels } from './plan/openingTags.ts';
 export * from './sheet/types.ts';
 export { hatchPartsOf, HATCH_PITCH_MM } from './sheet/hatch.ts';
 export * from './sheet/build.ts';
+export { areaPlanPartsOf, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
+export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
 export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet/partsCache.ts';
 export * from './sheet/vista3d.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';

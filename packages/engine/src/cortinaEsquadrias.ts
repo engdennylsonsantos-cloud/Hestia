@@ -9,13 +9,14 @@
  * vão da célula não são as nominais do tipo no modo "preencher"). O quadro da parede é o da cortina com uma camada de estrutura de uma profundidade só
  * (`curtain.depth`), de modo que o núcleo é o sistema inteiro e o plano central (`sMid`) é o mesmo do kernel.
  */
-import { isWall, openingThreshold, openingTypeById, resolverParede, type CellKey, type Id, type Opening, type OpeningType, type Project, type SubelementoCortina, type Wall, type WallType } from '@hestia/model';
+import { isWall, openingTypeById, resolverParede, type CellKey, type Id, type Opening, type OpeningType, type Project, type SubelementoCortina, type Wall, type WallType } from '@hestia/model';
 import { buildFrame, normalAt, pointAt, tangentAt, type WallFrame } from './frame.ts';
 import { temCortina, zDaCortina } from './cortinaProjeto.ts';
 import { servicoCortina, type PortaCortinaProjeto } from './kernelCortinaServico.ts';
 import { PAPEL_PLANTA_CORTINA } from './kernelCortinaTabelas.ts';
 import { buildOpeningModel } from './openingModel.ts';
 import type { OmitirLados } from './openingModelContext.ts';
+import { SEM_CONTEXTO_PEDRA, contextoPedraDaAbertura, resolverSoleiraDaAbertura, type ContextoPedraAbertura } from './openingStoneContext.ts';
 import type { OpeningModel } from './openingModelTypes.ts';
 import type { OpeningGeometry } from './types.ts';
 
@@ -60,17 +61,20 @@ export interface EsquadriaCortina {
 
 /**
  * Lados do batente próprio a omitir: os que encostam em montante/travessa da grade (vêm do kernel). Numa porta com
- * soleira a base nunca é omitida — a soleira é peça da porta, não um batente duplicado.
+ * soleira a base nunca é omitida — a soleira é peça da porta, não um batente duplicado. A soleira é resolvida com o
+ * contexto da abertura: a regra automática (`external_or_floor_change`) só conta quando há face externa ou troca de piso.
  */
 export function omitirLadosDaEsquadria(
   porta: Pick<PortaCortinaProjeto, 'lados'>,
-  tipo: Pick<OpeningType, 'kind' | 'threshold'>,
+  tipo: Pick<OpeningType, 'kind' | 'threshold' | 'leaves' | 'plan'>,
+  o?: Pick<Opening, 'thresholdEnabled'>,
+  ctx: ContextoPedraAbertura = SEM_CONTEXTO_PEDRA,
 ): OmitirLados {
   return {
     esquerda: porta.lados.esquerda,
     direita: porta.lados.direita,
     topo: porta.lados.topo,
-    base: tipo.kind === 'door' && openingThreshold(tipo) !== null ? false : porta.lados.base,
+    base: tipo.kind === 'door' && resolverSoleiraDaAbertura(tipo, o, ctx) !== null ? false : porta.lados.base,
   };
 }
 
@@ -157,7 +161,7 @@ function montar(p: Project): EsquadriaCortina[] {
       flipFacing: q.flipSentido,
       offset,
     };
-    const omitirLados = omitirLadosDaEsquadria(q, tipo);
+    const omitirLados = omitirLadosDaEsquadria(q, tipo, opening, contextoPedraDaAbertura(p, opening, f));
     out.push({ id, wallId: w.id, i: q.i, j: q.j, celula: entrada.key, opening, geometria, quadro: f, baseZ: z.z0, altura: z.height, porta: q, omitirLados });
   }
   return out;

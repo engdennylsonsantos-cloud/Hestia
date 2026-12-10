@@ -15,9 +15,9 @@ const IGUAL_LEGITIMO: Readonly<Record<string, readonly string[]>> = {
   en: ['fam_ui_ref', 'fam_ui_col_material'],
   de: ['fam_ui_col_material'],
   // Cognatos que são a mesma palavra em espanhol (Cancelar, Aplicar, Duplicar, Corte, Código, "Vista", "Vistas rápidas", "Lado de", "Esp.").
-  es: ['fam_ui_ref', 'fam_ui_3d_vistas', 'fam_ui_3d_vista', 'fam_ui_3d_corte', 'fam_ui_col_material', 'fam_ui_col_espessura', 'fam_ui_col_codigo', 'fam_ui_lado_de', 'kit_cancelar', 'kit_aplicar', 'kit_duplicar', 'kit_exportar_csv'],
-  // "Vista" e "Nome" são italiano também.
-  it: ['fam_ui_3d_vista', 'fam_ui_col_nome'],
+  es: ['fam_ui_ref', 'fam_ui_3d_vistas', 'fam_ui_3d_vista', 'fam_ui_3d_corte', 'fam_ui_col_material', 'fam_ui_col_espessura', 'fam_ui_col_codigo', 'fam_ui_lado_de', 'kit_cancelar', 'kit_aplicar', 'kit_duplicar', 'kit_exportar_csv', 'fam_ui_disciplina_rotulo'],
+  // "Vista", "Nome" e "Disciplina" são italiano também ("Disciplina" também é espanhol).
+  it: ['fam_ui_3d_vista', 'fam_ui_col_nome', 'fam_ui_disciplina_rotulo'],
 };
 
 describe('idiomas: chaves kit_* e fam_ui_*', () => {

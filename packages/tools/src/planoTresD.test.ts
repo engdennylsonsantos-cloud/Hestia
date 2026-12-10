@@ -249,7 +249,9 @@ describe('M22 — plano de trabalho sob o cursor e traçado no 3D', () => {
       hitZ: 4.1,
     });
     comp.move(ptr);
-    expect(comp.preview3d?.()).toHaveLength(1);
+    const segsComp = comp.preview3d?.() ?? [];
+    expect(segsComp.length).toBeGreaterThanOrEqual(1);
+    expect(segsComp.some((s) => s.point && Math.abs(s.point[2] - 4.1) < 1e-6)).toBe(true);
     comp.click(ptr);
 
     const lista = comps(ctx);

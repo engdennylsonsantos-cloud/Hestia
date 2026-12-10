@@ -136,3 +136,54 @@ export function planejarCaminhoOrtogonal(a: PontoSegmento, b: PontoSegmento, sai
 
 /** Os seis sentidos do mundo (os mesmos objetos que a busca compara por identidade). */
 export const EIXOS: readonly Eixo[] = DIRECOES;
+
+const dot3 = (u: readonly number[], v: readonly number[]): number =>
+  (u[0] ?? 0) * (v[0] ?? 0) + (u[1] ?? 0) * (v[1] ?? 0) + (u[2] ?? 0) * (v[2] ?? 0);
+
+function unit3(v: readonly number[]): [number, number, number] {
+  const n = Math.hypot(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0) || 1;
+  return [(v[0] ?? 0) / n, (v[1] ?? 0) / n, (v[2] ?? 0) / n];
+}
+
+function cross3(u: readonly number[], v: readonly number[]): [number, number, number] {
+  return [
+    (u[1] ?? 0) * (v[2] ?? 0) - (u[2] ?? 0) * (v[1] ?? 0),
+    (u[2] ?? 0) * (v[0] ?? 0) - (u[0] ?? 0) * (v[2] ?? 0),
+    (u[0] ?? 0) * (v[1] ?? 0) - (u[1] ?? 0) * (v[0] ?? 0),
+  ];
+}
+
+/**
+ * T4: planeja caminho em 90° alinhado à direção oblíqua da porta de saída/chegada (ex.: aparelho ou caixa em parede inclinada).
+ */
+export function planejarCaminhoNaBase(
+  a: PontoSegmento,
+  b: PontoSegmento,
+  dirSaida: readonly number[] | null,
+  dirChegada: readonly number[] | null,
+  modo: ModoCota,
+  minimo: number,
+  desvio: number,
+): CaminhoOrtogonal | null {
+  const ref = dirSaida ?? (dirChegada ? [-(dirChegada[0] ?? 0), -(dirChegada[1] ?? 0), -(dirChegada[2] ?? 0)] : null);
+  if (!ref) return null;
+  const ex = unit3(ref);
+  const up: readonly [number, number, number] = Math.abs(ex[2]) < 0.99 ? [0, 0, 1] : [0, 1, 0];
+  const ey = unit3(cross3(up, ex));
+  const ez = cross3(ex, ey);
+  const dW = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const locB: PontoSegmento = [dot3(dW, ex), dot3(dW, ey), dot3(dW, ez)];
+  const paraLocal = (d: readonly number[]): [number, number, number] => [dot3(d, ex), dot3(d, ey), dot3(d, ez)];
+  const saidaLoc = dirSaida ? eixoDaDirecao(paraLocal(dirSaida)) : null;
+  const chegLoc = dirChegada ? eixoDaDirecao(paraLocal([-(dirChegada[0] ?? 0), -(dirChegada[1] ?? 0), -(dirChegada[2] ?? 0)])) : null;
+  const local = planejarCaminhoOrtogonal([0, 0, 0], locB, saidaLoc, chegLoc, modo, minimo, desvio);
+  if (!local) return null;
+  return {
+    trechos: local.trechos,
+    intermediarios: local.intermediarios.map((q): PontoSegmento => [
+      a[0] + q[0] * ex[0] + q[1] * ey[0] + q[2] * ez[0],
+      a[1] + q[0] * ex[1] + q[1] * ey[1] + q[2] * ez[1],
+      a[2] + q[0] * ex[2] + q[1] * ey[2] + q[2] * ez[2],
+    ]),
+  };
+}

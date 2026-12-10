@@ -1,17 +1,18 @@
 import type { Vec2 } from '@hestia/geom';
-import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, regrasDoTuboParaDn, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import type { ModoCota } from './tuboPrumada.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
-import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, pontasDoTubo, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
 import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
-import { verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
+import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
+import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
 import { pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
 import { pontoDigitadoNaVista, previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
@@ -62,11 +63,6 @@ export const CONFIG_TUBO: ConfigTraco = {
 /** Tolerância mínima (m) da captura de ligação aberta; cresce com o zoom (8 px). */
 const TOLERANCIA_MINIMA = 0.05;
 
-/** Regras de conexão do trecho: as do tipo de tubulação da família (Krona etc.) para o DN, com as edições do projeto (ficha M30), ou as fixas do domínio; null se não há. */
-function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
-  return regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
-}
-
 /**
  * Ferramenta Tubo (ficha C5): dois cliques criam UMA instância da família de tubo entre os pontos (`trechoDeTubo`) e a conectam às
  * pontas encaixadas (`connectComponents`). A cadeia continua: o fim do trecho vira o início do próximo; Esc encerra. Shift trava no
@@ -78,14 +74,15 @@ export class TuboTool extends ToolBase {
   readonly hint: string;
   readonly pick3d = true;
   readonly hover3d = true;
-  private inicio: PontoTubo | null = null;
+  protected inicio: PontoTubo | null = null;
   private aparos: Aparo[] = [];
-  private bloqueio: BloqueioTubo | null = null;
+  protected bloqueio: BloqueioTubo | null = null;
   private porta: LigacaoAberta | null = null;
   private meio: MeioDeTubo | null = null;
   private reuso: readonly Component[] = [];
   private cursor3d: [number, number, number] | null = null;
   private segs3d: SegmentoPrevia3D[] = [];
+  private eixoAtivo: { origem: Vec2; ponto: Vec2; rotulo: string } | null = null;
   protected readonly opc: OpcoesTraco;
 
   constructor(env: ToolEnv, protected readonly cfg: ConfigTraco = CONFIG_TUBO) {
@@ -103,6 +100,7 @@ export class TuboTool extends ToolBase {
     this.bloqueio = null;
     this.cursor3d = null;
     this.segs3d = [];
+    this.eixoAtivo = null;
   }
 
   preview3d(): SegmentoPrevia3D[] {
@@ -132,7 +130,7 @@ export class TuboTool extends ToolBase {
   }
 
   /** Família escolhida (opções) ou a padrão do domínio, e as pontas dela; avisa e devolve null se faltar algo. */
-  private contexto(): ContextoTraco | null {
+  protected contexto(): ContextoTraco | null {
     const fams = this.env.project().componentFamilies;
     const id = this.cfg.familiaInicial(fams, this.env.options().componentFamilyId);
     // Sem a família no projeto, usa a da biblioteca MEP (ela entra no projeto junto com o primeiro trecho, em `criar`).
@@ -162,6 +160,7 @@ export class TuboTool extends ToolBase {
 
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
+    this.eixoAtivo = null;
     const q = quadroAtivo(this.env);
     if (q) {
       this.cursor3d = null;
@@ -174,18 +173,46 @@ export class TuboTool extends ToolBase {
       const tol = Math.max(TOLERANCIA_MINIMA, 10 * this.env.metersPerPixel());
       const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), this.opc.declividade, this.opc.z);
       this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
+      if (r.rotuloEixo && this.inicio) {
+        this.eixoAtivo = { origem: { x: this.inicio.xyz[0], y: this.inicio.xyz[1] }, ponto: { x: r.pt.xyz[0], y: r.pt.xyz[1] }, rotulo: r.rotuloEixo };
+      }
       return r.pt;
     }
     this.cursor3d = null;
-    const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
-    let at: Vec2 = this.snap(p, de ? { from: de } : {}).point;
-    if (de && (p.shift || this.env.options().orthoLock)) {
-      at = Math.abs(at.x - de.x) >= Math.abs(at.y - de.y) ? { x: at.x, y: de.y } : { x: de.x, y: at.y };
-    }
     const tol = Math.max(TOLERANCIA_MINIMA, 8 * this.env.metersPerPixel());
     const projeto = this.env.project();
-    const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
-    const achada = ligacaoProxima(at.x, at.y, ehFim ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(projeto), this.inicio?.xyz), tol, this.bitolaLivre(ctx), this.opc.z);
+    const regras = regrasDoDominio(ctx, projeto, this.opc.dn);
+    const pontaAtual = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
+    const abertas = semOrigem(ligacoesAbertas(projeto), this.inicio?.xyz);
+    const diretoNaPorta = !p.shift ? ligacaoProxima(p.raw.x, p.raw.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z) : null;
+    const de = this.inicio ? { x: this.inicio.xyz[0], y: this.inicio.xyz[1] } : undefined;
+    let at: Vec2;
+    if (diretoNaPorta) {
+      at = { x: diretoNaPorta.lig.posicaoMundo[0], y: diretoNaPorta.lig.posicaoMundo[1] };
+      this.inf = { point: at, kind: 'endpoint', guides: [] };
+    } else {
+      const snapped = this.snap(p, de ? { from: de } : {}).point;
+      if (de && (p.shift || this.env.options().orthoLock)) {
+        at = Math.abs(snapped.x - de.x) >= Math.abs(snapped.y - de.y) ? { x: snapped.x, y: de.y } : { x: de.x, y: snapped.y };
+      } else if (de) {
+        const candidatos = [
+          ...eixosHospedeirosNoPonto(projeto, this.env.levelId(), de),
+          ...eixosHospedeirosNoPonto(projeto, this.env.levelId(), p.raw),
+        ];
+        const snapEixo = snapDirecaoHospedeiro(de, p.raw, candidatos);
+        if (snapEixo) {
+          at = snapEixo.ponto;
+          this.eixoAtivo = { origem: de, ponto: at, rotulo: snapEixo.rotulo };
+          this.inf = { point: at, kind: 'polar', guides: [{ from: de, to: at, kind: 'polar' }] };
+        } else {
+          at = snapped;
+        }
+      } else {
+        at = snapped;
+      }
+    }
+    const achada = diretoNaPorta ?? ligacaoProxima(at.x, at.y, pontaAtual, abertas, tol, this.bitolaLivre(ctx), this.opc.z);
+    if (achada) this.eixoAtivo = null;
     this.porta = achada;
     this.meio = null;
     if (achada) {
@@ -264,6 +291,12 @@ export class TuboTool extends ToolBase {
       rota.slice(1).forEach((q, k) => this.items.push(...fantasmaDoTrecho(this.env.project(), v.dns?.[k] ?? this.opc.dn, (rota[k] as PontoTubo).xyz, q.xyz)));
       const angulo = alertaDeAngulo(this.env.project(), ctx.familia.id, this.opc.dn, regrasDoDominio(ctx, this.env.project(), this.opc.dn), this.inicio, pt);
       if (angulo) this.items.push({ kind: 'label', at: { x: this.inicio.xyz[0], y: this.inicio.xyz[1] }, text: angulo });
+      else if (this.eixoAtivo) {
+        this.items.push(
+          { kind: 'line', a: this.eixoAtivo.origem, b: this.eixoAtivo.ponto, dashed: true },
+          { kind: 'label', at: this.eixoAtivo.ponto, text: this.eixoAtivo.rotulo },
+        );
+      }
     }
     if (this.bloqueio && !hover) this.items.push(...itensDoBloqueio(this.bloqueio));
   }
@@ -337,7 +370,23 @@ export class TuboTool extends ToolBase {
    * bloqueio com motivo e sugestão (`naFala`: a sugestão entra na fala). Com meio de tubo na origem ou no alvo, a rota até lá (F5).
    */
   protected verificar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao {
-    return verificarTraco(this.entrada(ctx), a, b, avisos);
+    const ent = this.entrada(ctx);
+    if (!tipoSemConexoes(ctx.familia.id) && ent.regras) {
+      const ptsCurva = pontosParedeCurva(
+        ent.projeto,
+        ent.levelId,
+        a,
+        b,
+        false,
+        ent.regras.curva45 !== '',
+        ent.regras.curva90 !== '',
+      );
+      if (ptsCurva) {
+        const resCurva = conferirCadeia(ent, { pts: ptsCurva, dns: ptsCurva.slice(1).map(() => ent.dn) }, avisos, true);
+        if (!resCurva.bloqueio) return resCurva;
+      }
+    }
+    return verificarTraco(ent, a, b, avisos);
   }
 
   /** Ficha F6c: confere a rota `a`→`b` SEM gravar (a conta do clique); `null` se a família não tem as duas ligações. */
@@ -360,7 +409,7 @@ export class TuboTool extends ToolBase {
     }
   }
 
-  private criar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): boolean {
+  protected criar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): boolean {
     const avisos: string[] = [];
     const v = this.verificar(ctx, a, b, avisos);
     if (v.bloqueio) {

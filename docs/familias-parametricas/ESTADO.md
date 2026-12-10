@@ -531,6 +531,10 @@ Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git di
 - Testes existentes ajustados ao comportamento decidido (a diagonal antiga era o defeito): `eletrodutoCorrugado.test.ts` — mudança de cota agora gera trechos ortogonais (3 peças em vez de 2), o caso de "45°" virou "continua no eixo passa / vira no canto bloqueia" e a caixa oblíqua agora tem 2 trechos ortogonais. Nenhum teste de rígido mudou.
 - Novos: `eletrodutoCorrugadoOrtogonal.test.ts` (plano, plano+altura, bloqueio por raio sem diagonal e o rígido inalterado de caixa a caixa).
 
+## 2026-12-10 — Decisão RC11 T1: Corrugado livre em qualquer direção com curvas suaves
+- **Decisão do dono (revogação da restrição ortogonal de `bced73444`)**: o eletroduto flexível (corrugado) deve traçar livremente em QUALQUER direção (planta, corte e 3D), mantendo o controle de curva suave pelo raio mínimo de curvatura do tipo (`R · tan(θ / 2)` por mudança de direção).
+- `packages/tools/src/eletrodutoFlexivel.ts` e `packages/tools/src/eletrodutoTool.ts` restaurados para ligação direta em qualquer direção 3D; `packages/tools/src/eletrodutoCorrugadoOrtogonal.test.ts` removido (supersedido pela decisão do dono) e `packages/tools/src/eletrodutoCorrugado.test.ts` restaurado com cobertura adicional em planta, corte e 3D.
+
 ## 2026-12-10 — Referências atualizadas pelas pedras e pela lente (liberado pelo dono)
 - Soleira e peitoril padrão do catálogo (0.2.9) mudam: coluna Ferragens do quadro de esquadrias passa a terminar em "; soleira 2,0 cm" (decisão do dono: a soleira continua listada em Ferragens); `ot_j120` tem peitoril padrão (o teste do diálogo usa o tipo sem `sillBoard` para o ramo "sem peça"); planta desenha soleira (zoom médio/alto) e peitoril tracejado (alto): `ouroZoom.json` regravado (51 chaves, só zooms 60/220) e hash DXF do térreo `house2` → [165231, '151f4947'].
 - Spot embutido ganhou lente difusora (07/12): miniatura com 3 peças.
@@ -551,3 +555,6 @@ Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git di
 - **S3 (`planComponentsSimbolos.ts`, `planComponents.ts`)**: piso mínimo de altura de texto em prancha (`ALTURA_MINIMA_TEXTO_SIMBOLO_MM = 2.0` mm no papel) aplicado automaticamente quando a planta informa `escala > 1` (ex.: `1:50` e `1:100`), garantindo legibilidade de hidrantes, extintores e detectores sem alterar os valores nominais dos modelos; símbolos de interruptores, quadros, caixas e pontos de comunicação/sensor convertidos em grafismo puro.
 - **S4 (`capturar.mjs`)**: recaptura antes/depois concluída para 49 famílias (incluindo extintores, hidrantes e caixa d'água) em `/tmp/claude-1000/s/544457633646/scratchpad/familias-revit/`.
 
+
+## 2026-12-10 — Decisão RC11 T3: Prévia 3D orientada na ferramenta Componente
+- `packages/tools/src/planoTresD.test.ts:252`: `ComponentTool.preview3d()` passa a emitir, além do ponto âncora em Z = 4,1 m, as arestas da caixa envolvente orientada e as setas das ligações MEP (`previa3dDoComponente`) para dar prévia ao vivo da rotação em 3 eixos ao pressionar `Espaço`. Asserção atualizada para `length >= 1` + verificação explícita do ponto âncora em `4,1 m`.

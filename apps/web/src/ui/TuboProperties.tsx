@@ -5,7 +5,7 @@ import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row } from './fields.tsx';
-import { Lista, Secao, type OpcaoSeletor } from './kit/index.ts';
+import { Aviso, Botao, Lista, Secao, type OpcaoSeletor } from './kit/index.ts';
 import { TuboSistema } from './TuboSistema.tsx';
 import { SISTEMAS_DO_TUBO } from './tuboSistemaModelo.ts';
 import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
@@ -30,6 +30,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   const { t } = useT();
   const p = useProject();
   const escolhidaTubo = useUi((s) => s.options.componentFamilyId);
+  const propostaCaixa = useUi((s) => (eletrico ? s.options.propostaCaixaVertice : undefined));
   const opc = eletrico ? opcoesEletroduto : opcoesTubo;
   const escolhida = eletrico ? opcoesEletroduto.familiaId : escolhidaTubo;
   // `opcoesTubo` é um objeto simples (a ferramenta não é React): o estado local só força o redesenho depois de cada edição.
@@ -104,6 +105,14 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
       <Row label={t('tubo_altura')} htmlFor="place-tubo-z">
         <NumField id="place-tubo-z" quantity="length" value={opc.z} onCommit={(v) => { opc.z = v; redesenhar((n) => n + 1); }} />
       </Row>
+      {propostaCaixa ? (
+        <>
+          <Aviso nivel="aviso">{propostaCaixa.motivo}</Aviso>
+          <Botao variante="primary" onClick={() => editor.acionarTeclaFerramenta('c')}>
+            Inserir caixa no vértice (C)
+          </Botao>
+        </>
+      ) : null}
       {eletrico
         ? modoCota
         : (

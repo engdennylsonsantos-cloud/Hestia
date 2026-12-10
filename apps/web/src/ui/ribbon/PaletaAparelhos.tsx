@@ -2,8 +2,10 @@ import type { Familia } from '@hestia/model';
 import { familiaDaBiblioteca } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
+import { definirDisciplinaDaVistaAtiva } from '../../editor/ofertaDisciplina.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { disciplinaDaVistaAtiva } from '../../editor/viewVisibility.ts';
 import { Dialog } from '../dialogs/Dialog.tsx';
 import { Abas, Aviso, Botao, Rodape, Secao } from '../kit/index.ts';
 import { PaletaKits } from './PaletaKits.tsx';
@@ -19,10 +21,15 @@ import './aparelhoSanitario.css';
 export function PaletaAparelhos(): ReactElement {
   const { t } = useT();
   const p = useProject();
-  const minha = useUi((s) => s.minhaDisciplina);
+  const view = useUi((s) => s.view);
+  const levelId = useUi((s) => s.levelId);
+  const planKind = useUi((s) => s.planKind);
   const planViewId = useUi((s) => s.planViewId);
-  const daVista = planViewId === null ? null : (p.planViews?.find((v) => v.id === planViewId)?.discipline ?? null);
-  const liberado = aparelhoLiberadoNaDisciplina(minha, daVista);
+  const sectionId = useUi((s) => s.sectionId);
+  const view3dViewId = useUi((s) => s.view3dViewId);
+  // Disciplina única da vista (decisão 0063): a das propriedades dela; 3D sem disciplina mostra todas.
+  const daVista = disciplinaDaVistaAtiva(p, { view, levelId, planKind, planViewId, sectionId, view3dViewId });
+  const liberado = aparelhoLiberadoNaDisciplina(null, daVista === 'todas' ? null : daVista);
   const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const familiaDe = (id: string): Familia | undefined => p.componentFamilies?.[id] ?? familiaDaBiblioteca(id);
   const colocar = (id: string): void => {
@@ -38,7 +45,7 @@ export function PaletaAparelhos(): ReactElement {
         <Aviso nivel="aviso">
           <div className="apar-ultimo">
             <span>{t('m44_outra_disciplina')}</span>
-            <Botao variante="primary" onClick={() => useUi.setState((s) => ({ minhaDisciplina: DISCIPLINA_HIDRAULICA, previewTick: s.previewTick + 1 }))}>{t('m44_mudar_disciplina')}</Botao>
+            <Botao variante="primary" onClick={() => { definirDisciplinaDaVistaAtiva(DISCIPLINA_HIDRAULICA); useUi.setState((s) => ({ previewTick: s.previewTick + 1 })); }}>{t('m44_mudar_disciplina')}</Botao>
           </div>
         </Aviso>
       )}

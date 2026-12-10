@@ -35,12 +35,13 @@ export function definirGuiaOculto(oculto: boolean): void {
 
 /**
  * Disciplina de trabalho para as regras: `incendio` quando a planta ativa é a de incêndio; a da planta de disciplina aberta; senão a
- * disciplina pessoal escolhida (`minhaDisciplina`). Sem nenhuma, `arquitetura` (só as regras gerais).
+ * disciplina da vista (decisão 0063; a planta padrão usa `Level.discipline`, ausente = arquitetura). O campo `minhaDisciplina` fica só para
+ * chamadores antigos e é ignorado.
  */
-export function disciplinaDeTrabalho(p: Project, s: { planViewId?: string | null; levelId: string; minhaDisciplina: string | null }): string {
+export function disciplinaDeTrabalho(p: Project, s: { planViewId?: string | null; levelId: string; minhaDisciplina?: string | null }): string {
   const planta = s.planViewId ? (p.planViews ?? []).find((v) => v.id === s.planViewId) : undefined;
   if (planta && acharPlantaIncendio(p, s.levelId)?.id === planta.id) return 'incendio';
-  return planta?.discipline ?? s.minhaDisciplina ?? 'arquitetura';
+  return planta?.discipline ?? p.levels.find((l) => l.id === s.levelId)?.discipline ?? 'arquitetura';
 }
 
 /** Passos do estado atual do editor. */

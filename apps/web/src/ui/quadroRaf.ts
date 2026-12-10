@@ -129,7 +129,7 @@ export interface CamposDeVisibilidade {
   faceView?: { elementId: string; face: string; layer: string | number } | null;
   /** Vista 3D salva ativa: muda o alvo da ocultação, a disciplina e os tons da 3D. */
   view3dViewId?: string | null;
-  /** Disciplina de trabalho pessoal: manda na disciplina da vista, no meio-tom e nos bloqueados. */
+  /** Campo aposentado (decisão 0063): fica só para chamadores antigos e não entra no resumo. */
   minhaDisciplina?: string | null;
   /** "Liberar edição": tira os bloqueados da disciplina. */
   liberarEdicao?: boolean;
@@ -148,7 +148,6 @@ export function resumoDeVisibilidade(f: CamposDeVisibilidade): string {
     f.planViewId ?? '',
     face,
     f.view3dViewId ?? '',
-    f.minhaDisciplina ?? '',
     f.liberarEdicao ? '1' : '0',
   ].join('|');
 }

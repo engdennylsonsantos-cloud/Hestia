@@ -17,13 +17,12 @@ export function ProximoPassoBarra(): ReactElement | null {
   const versao = useProjectVersion();
   const levelId = useUi((s) => s.levelId);
   const planViewId = useUi((s) => s.planViewId);
-  const minha = useUi((s) => s.minhaDisciplina);
   const [passo, setPasso] = useState<PassoSugerido | null>(null);
   useEffect(() => {
     if (oculto) { setPasso(null); return undefined; }
     const id = setTimeout(() => setPasso(passosAtuais()[0] ?? null), ATRASO_PROXIMO_PASSO_MS);
     return () => clearTimeout(id);
-  }, [oculto, versao, levelId, planViewId, minha]);
+  }, [oculto, versao, levelId, planViewId]);
   if (oculto || !passo) return null;
   const texto = t(`m62_${passo.textoChave}` as never, passo.args);
   return (

@@ -51,6 +51,27 @@ export function permanentHiddenOf(p: Project, target: ViewHiddenTarget | null): 
   }
 }
 
+/** Campos que decidem a disciplina única da vista (decisão 0063). */
+export interface CamposDaDisciplinaDaVista {
+  view: string;
+  planKind?: string;
+  levelId: Id;
+  planViewId?: Id | null;
+  sectionId?: Id | null;
+  view3dViewId?: Id | null;
+}
+
+/**
+ * Disciplina única da vista: a da propriedade dela. `'todas'` só na 3D sem disciplina (o desenho de sempre). Planta
+ * (padrão ou adicional), corte/elevação e 3D leem o mesmo campo que as propriedades editam; fora dessas vistas, a padrão.
+ */
+export function disciplinaDaVistaAtiva(p: Project, st: CamposDaDisciplinaDaVista): Discipline | 'todas' {
+  if (st.view === '3d') return vista3dSalvaDe(p, st)?.discipline ?? view3dSettingsOf(p, st.view3dViewId).discipline ?? 'todas';
+  if (st.view === 'plan') return planOf(p, st.levelId, planViewIdDe(st)).discipline;
+  if (st.view === 'section' && st.sectionId) return p.views.find((v) => v.id === st.sectionId)?.discipline ?? DEFAULT_DISCIPLINE;
+  return DEFAULT_DISCIPLINE;
+}
+
 const uniq = (xs: readonly string[]): string[] => [...new Set(xs)];
 const redesenhar = (): void => useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
 
@@ -174,8 +195,8 @@ export function tonsPorCategoria(p: Project, trabalho: Discipline): Partial<Reco
 /**
  * Conjuntos de tom de disciplina da planta ativa, já separados por efeito: `hidden` (o tom `hidden` da disciplina
  * do elemento) e `halftone`. Ficam guardados por projeto (a tabela de predefinidos e os desvios só mudam com o
- * projeto), por planta e pela disciplina de trabalho pessoal. Elementos `geral` nunca entram: o tom é só de
- * disciplina (decisão 0060 §4.1) e agora é resolvido por categoria (`tomDaCategoria`).
+ * projeto) e por planta: a disciplina é sempre a da vista (decisão 0063). Elementos `geral` nunca entram: o tom é
+ * só de disciplina (decisão 0060 §4.1) e agora é resolvido por categoria (`tomDaCategoria`).
  */
 interface TonsDaPlanta {
   hidden: ReadonlySet<Id>;
@@ -194,20 +215,17 @@ interface CacheDeTons {
 
 const tonsPorProjeto = new WeakMap<Project, CacheDeTons>();
 
-function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined, minhaDisciplina: Discipline | null): TonsDaPlanta {
+function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined): TonsDaPlanta {
   let cache = tonsPorProjeto.get(p);
   if (!cache || cache.familias !== p.componentFamilies) {
     cache = { familias: p.componentFamilies, plantas: new Map() };
     tonsPorProjeto.set(p, cache);
   }
-  // Tom por categoria (adendo 3, decisão 4): a planta entra com a disciplina de trabalho (`minhaDisciplina` ou a da vista);
-  // a exceção de tom da própria planta continua valendo dentro de `apresentacaoDaCategoria`.
+  // Tom por categoria (adendo 3, decisão 4): a planta entra com a disciplina dela mesma (decisão 0063); a exceção de
+  // tom da própria planta continua valendo dentro de `apresentacaoDaCategoria`.
   const plano = planOf(p, levelId, planViewId);
-  const trabalho = minhaDisciplina ?? plano.discipline;
-  const planoDeTrabalho = { discipline: trabalho, tones: plano.tones };
-  const apresentacoes = apresentacoesPorCategoria(p, planoDeTrabalho.discipline, planoDeTrabalho);
-  // A disciplina de trabalho e a apresentação são pessoais: entram na chave para o cache não reaproveitar o mapa de outra.
-  const chave = `${levelId}\u0000${planViewId ?? ''}\u0000${minhaDisciplina ?? ''}\u0000${JSON.stringify(apresentacoes)}`;
+  const apresentacoes = apresentacoesPorCategoria(p, plano.discipline, plano);
+  const chave = `${levelId}\u0000${planViewId ?? ''}\u0000${JSON.stringify(apresentacoes)}`;
   const guardado = cache.plantas.get(chave);
   if (guardado) return guardado;
   const hidden = new Set<Id>();
@@ -217,7 +235,7 @@ function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined, minha
     if (categoria === null) continue;
     const disciplina = disciplineOfElement(e, p);
     if (disciplina === 'geral') continue;
-    const tom = tomDaCategoria(p, planoDeTrabalho, categoria, disciplina);
+    const tom = tomDaCategoria(p, plano, categoria, disciplina);
     if (tom === 'hidden') hidden.add(e.id);
     else if (tom === 'halftone') halftone.add(e.id);
   }
@@ -267,7 +285,7 @@ type EstadoDaVista = ReturnType<typeof useUi.getState>;
  */
 let ultimaVisibilidade: { p: Project; chave: readonly unknown[]; resultado: ViewVisibilitySets } | null = null;
 
-const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.minhaDisciplina, st.liberarEdicao];
+const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.liberarEdicao];
 
 export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets {
   const chave = chaveDaVista(st);
@@ -301,22 +319,11 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
   const reveal = temp.reveal === true;
   const allIds = [...Object.keys(p.elements), ...annotationIdsOfActiveView(p, st)];
   const isolateSet = new Set(isolateIds);
-  // Disciplina de trabalho: a pessoal vence; sem ela, a da vista (vista 3D salva, 3D padrão, planta de disciplina,
-  // corte/elevação ou padrão). Na 3D ausente = todas as disciplinas (nenhuma vira referência); no corte, a da vista
-  // (ausente = Arquitetura, como antes).
+  // Disciplina única da vista (decisão 0063): a da propriedade dela (vista 3D salva, 3D padrão, planta de disciplina,
+  // planta padrão do nível, corte/elevação). Na 3D ausente = todas as disciplinas (nenhuma vira referência); no corte,
+  // ausente = Arquitetura, como antes.
   const vista3d = st.view === '3d' ? vista3dSalvaDe(p, st) : undefined;
-  const settings3d = st.view === '3d' ? view3dSettingsOf(p, st.view3dViewId) : undefined;
-  const disciplinaDaVista3d = vista3d?.discipline ?? settings3d?.discipline;
-  const vistaDaSecao = st.view === 'section' && st.sectionId ? p.views.find((v) => v.id === st.sectionId) : undefined;
-  const trabalho: Discipline | 'todas' =
-    st.minhaDisciplina ??
-    (st.view === '3d'
-      ? (disciplinaDaVista3d ?? 'todas')
-      : st.view === 'plan'
-        ? planOf(p, st.levelId, planta).discipline
-        : st.view === 'section'
-          ? (vistaDaSecao?.discipline ?? DEFAULT_DISCIPLINE)
-          : DEFAULT_DISCIPLINE);
+  const trabalho = disciplinaDaVistaAtiva(p, st);
   // Os tons da vista 3D salva são exceções por disciplina, como os da planta de disciplina.
   const planoTons3d = vista3d && trabalho !== 'todas' ? { discipline: trabalho, ...(vista3d.tones ? { tones: vista3d.tones } : {}) } : undefined;
   const apresentacoes =
@@ -324,13 +331,13 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
       ? apresentacoesPorCategoria(p, trabalho, planoTons3d)
       : {};
   // O tom por elemento continua valendo só na planta (regra da ficha F4); o mapa por categoria vale nas três vistas.
-  const tons = st.view === 'plan' ? tonsDaPlanta(p, st.levelId, planta, st.minhaDisciplina ?? null) : null;
+  const tons = st.view === 'plan' ? tonsDaPlanta(p, st.levelId, planta) : null;
   // A apresentação da planta é a do cache de tons (mesma precedência, com os desvios da própria planta).
   const apresentacoesDaVista = tons?.apresentacoes ?? apresentacoes;
   const toneCategories: Partial<Record<GraphicsCategory, Tone>> = {};
   for (const [categoria, ap] of Object.entries(apresentacoesDaVista) as Array<[GraphicsCategory, Apresentacao]>) toneCategories[categoria] = ap.tone;
-  // Corte/elevação: a disciplina de trabalho (`st.minhaDisciplina` ou a padrão) oculta por categoria. O meio-tom continua
-  // desenhado, então só o tom `hidden` entra no conjunto.
+  // Corte/elevação: a disciplina da própria vista oculta por categoria. O meio-tom continua desenhado, então só o tom
+  // `hidden` entra no conjunto.
   let toneHidden: ReadonlySet<Id> = tons?.hidden ?? new Set<Id>();
   if (st.view === 'section') {
     const ocultas = new Set<Id>();

@@ -58,7 +58,9 @@ function contextoAtual(view: MenuView): ContextMenuCtx {
     hasSelection: ui.selection.length > 0,
     singleType: soNotas ? tipoDeNota !== null : mesmoTipoDeCoisa && !!tipo && !('error' in tipo),
     recent: rec.recent.map((id) => ({ id, label: toolLabel(id, lang) })),
-    last: rec.last ? { id: rec.last, label: toolLabel(rec.last, lang) } : null,
+    last: rec.repeatable
+      ? { id: 'repeatable', label: rec.repeatable.label }
+      : rec.last ? { id: rec.last, label: toolLabel(rec.last, lang) } : null,
     canSelectPrevious: rec.prevSelection.some((id) => p.elements[id] !== undefined),
     propsOpen: ui.propsOpen,
     browserOpen: ui.browserOpen,

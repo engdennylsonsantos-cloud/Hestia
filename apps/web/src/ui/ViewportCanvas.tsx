@@ -1293,7 +1293,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const v = editor.viewport();
         if (v) moverInsercaoBloco(screenToWorld(v, s), { semEncaixe: e.altKey });
       }
-      confirmarInsercaoBloco(e.shiftKey);
+      // Colocar uma peça não desativa a ferramenta: continua ativa para a próxima até o Esc (decisão do dono).
+      confirmarInsercaoBloco();
       drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
       return;
     }

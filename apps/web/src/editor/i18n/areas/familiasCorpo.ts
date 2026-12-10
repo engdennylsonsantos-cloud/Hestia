@@ -67,6 +67,8 @@ export const PT_CORPO = {
   fam_corpo_ponto_subir: 'Subir ponto',
   fam_corpo_ponto_descer: 'Descer ponto',
   fam_corpo_ponto_remover: 'Remover ponto',
+  fam_corpo_vazio: 'Vazio (recorta sólidos)',
+  fam_corpo_vazio_tag: 'vazio',
 } as const;
 
 type D = Record<keyof typeof PT_CORPO, string>;
@@ -135,6 +137,8 @@ export const EN_CORPO: D = {
   fam_corpo_ponto_subir: 'Move point up',
   fam_corpo_ponto_descer: 'Move point down',
   fam_corpo_ponto_remover: 'Remove point',
+  fam_corpo_vazio: 'Void (cuts solids)',
+  fam_corpo_vazio_tag: 'void',
 };
 
 export const ES_CORPO: D = {
@@ -201,6 +205,8 @@ export const ES_CORPO: D = {
   fam_corpo_ponto_subir: 'Subir punto',
   fam_corpo_ponto_descer: 'Bajar punto',
   fam_corpo_ponto_remover: 'Quitar punto',
+  fam_corpo_vazio: 'Vacío (recorta sólidos)',
+  fam_corpo_vazio_tag: 'vacío',
 };
 
 export const DE_CORPO: D = {
@@ -267,4 +273,6 @@ export const DE_CORPO: D = {
   fam_corpo_ponto_subir: 'Punkt nach oben',
   fam_corpo_ponto_descer: 'Punkt nach unten',
   fam_corpo_ponto_remover: 'Punkt entfernen',
+  fam_corpo_vazio: 'Abzugskörper (schneidet Volumen)',
+  fam_corpo_vazio_tag: 'Abzug',
 };

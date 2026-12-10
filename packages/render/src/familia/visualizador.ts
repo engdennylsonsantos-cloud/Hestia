@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- integração MEP: o visualizador junta peças, corpos e ligações; dividir (cena dos corpos/ligações em classe própria) na 0.2.9. */
-import { malhaDasPecas, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
+import { malhaDasPecas, recortarMalhaPorVazios, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
@@ -77,6 +77,7 @@ export class VisualizadorFamilia {
   private readonly ligacoesCena = new LigacoesNaCena();
   private visuais: PecaNaCena[] = [];
   private pecas: readonly PecaResolvida[] = [];
+  private corpos: readonly CorpoResolvido[] = [];
   private esfera: { centro: [number, number, number]; raio: number } = { centro: [0, 0, 0], raio: 1 };
   private selecionada: number | null = null;
   /** Peças realçadas como grupo (módulo aninhado selecionado), além da `selecionada`. */
@@ -132,7 +133,8 @@ export class VisualizadorFamilia {
     this.limparPecas();
     this.pecas = [...pecas];
     this.esfera = this.esferaAtual();
-    const { solidas, vazios } = malhaDasPecas(this.pecas);
+    const { solidas: bruta, vazios } = malhaDasPecas(this.pecas);
+    const solidas = this.corpos.some((c) => c.vazio) ? recortarMalhaPorVazios(bruta, this.corpos) : bruta;
     this.pecas.forEach((peca, indice) => {
       const geometria = geometriaDaMalha(malhaDaPeca(peca.vazio ? vazios : solidas, indice));
       const material = criarMaterialPeca(peca, this.materiais, this.opacidade);
@@ -160,10 +162,15 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
-  /** Malhas dos corpos (ficha B2): sólidos em cor do material, vazios em azul translúcido. Lista vazia limpa. Não mexe na câmera de peças. */
+  /** Malhas dos corpos (ficha B2/F2): sólidos recortados por vazios em cor do material, vazios em azul translúcido. */
   definirCorpos(corpos: readonly CorpoResolvido[]): void {
     if (this.destruido) return;
+    const tinhaVazio = this.corpos.some((c) => c.vazio);
+    this.corpos = corpos;
     this.corposCena.definir(corpos, this.materiais, this.opacidade, this.detalhe);
+    if (this.pecas.length > 0 && (tinhaVazio || corpos.some((c) => c.vazio))) {
+      this.definirPecas(this.pecas);
+    }
     this.esfera = this.esferaAtual();
     if (!this.enquadrou && (this.visuais.length > 0 || this.corposCena.temMalha())) {
       this.enquadrou = true;

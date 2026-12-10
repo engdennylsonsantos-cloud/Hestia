@@ -166,6 +166,30 @@ function paraMalha(polys: Poligono[]): Malha {
   return m;
 }
 
+/** AABB da malha `[minX, minY, minZ, maxX, maxY, maxZ]`, ou `null` se vazia. */
+function caixaDaMalha(m: Malha): [number, number, number, number, number, number] | null {
+  if (m.positions.length < 3) return null;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i + 2 < m.positions.length; i += 3) {
+    const x = m.positions[i]!, y = m.positions[i + 1]!, z = m.positions[i + 2]!;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  return [minX, minY, minZ, maxX, maxY, maxZ];
+}
+
+/** True quando as caixas envolventes de `a` e `b` se sobrepõem (com folga EPS para tocar/cortar). */
+export function caixasSobrepoem(a: Malha, b: Malha): boolean {
+  const ca = caixaDaMalha(a);
+  const cb = caixaDaMalha(b);
+  if (!ca || !cb) return false;
+  return ca[3] > cb[0] - EPS && ca[0] < cb[3] + EPS
+    && ca[4] > cb[1] - EPS && ca[1] < cb[4] + EPS
+    && ca[5] > cb[2] - EPS && ca[2] < cb[5] + EPS;
+}
+
 /** A − B. Qualquer entrada vazia devolve A copiada sem cortes. */
 export function subtrairMalha(a: Malha, b: Malha): Malha {
   const pa = poligonos(a);

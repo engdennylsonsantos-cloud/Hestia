@@ -99,6 +99,11 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         <div className="fam-row"><label htmlFor={`fcn-${corpo.id}-forma`}>{t('fam_corpo_forma')}</label>
           <Lista id={`fcn-${corpo.id}-forma`} value={corpo.forma.tipo} opcoes={TIPOS_FORMA.map((tipo) => ({ valor: tipo, rotulo: t(ROTULO_FORMA[tipo]) }))} onChange={(v) => trocarForma(v as TipoForma)} />
         </div>
+        <div className="fam-corpo-marcas">
+          <Alternar checked={corpo.vazio === true} onChange={() => setErro(aplicar('Alternar sólido/vazio', { vazio: corpo.vazio ? undefined : true }))}>
+            {t('fam_corpo_vazio')}
+          </Alternar>
+        </div>
       </div>
 
       <FamiliaCorpoForma corpo={corpo} />

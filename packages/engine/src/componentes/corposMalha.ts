@@ -7,22 +7,19 @@ import { malhaRevolucao, posicionarPerfilRevolucao } from './corposMalhaRevoluca
 import { malhaTransicao } from './corposMalhaTransicao.ts';
 import { malhaVarredura } from './corposMalhaVarredura.ts';
 import { malhaVarreduraMesclada } from './corposMalhaVarreduraMesclada.ts';
-import { subtrairMalha } from './corposCsg.ts';
+import { caixasSobrepoem, subtrairMalha } from './corposCsg.ts';
 
 /*
- * Agregador das malhas dos corpos (CONTRATO.md §2.3 "Malha"): despacha as quatro formas (extrusão, revolução, varredura,
- * transição), aplica o quadro do corpo (`p_familia = R · p_corpo + origem`, `rotacao` em 9 números por linha; as normais só
- * giram) e separa `solidas` e `vazios`. `pecaDoTriangulo` aponta o ÍNDICE DO CORPO na lista de entrada.
+ * Agregador das malhas dos corpos (CONTRATO.md §2.3 "Malha"): despacha as formas (extrusão, revolução, varredura,
+ * varreduraMesclada, transição), aplica o quadro do corpo (`p_familia = R · p_corpo + origem`, `rotacao` em 9 números
+ * por linha; as normais só giram) e separa `solidas` e `vazios`. `pecaDoTriangulo` aponta o ÍNDICE DO CORPO na lista
+ * de entrada.
  *
- * Revolução: o afastamento do eixo vem de `afastamento` (m, 0 por padrão) e `centradoNoEixo` em `FormaCorpoResolvida`
- * (corposTipos.ts), resolvido por `posicionarPerfilRevolucao` (A5).
+ * Vazios (F2): qualquer corpo com `vazio: true` entra em `vazios` (fantasma no editor) E recorta via CSG (`subtrairMalha`)
+ * todo sólido cuja caixa envolvente se sobrepõe ao vazio. Quando não há vazios, o caminho rápido não toca o CSG.
  *
- * Subtração (D2): `furar` lista ids de corpos de EXTRUSÃO cujo vão (furo do perfil) é subtraído deste corpo (`vaosDoCorpo`,
- * `subtrairMalha`); só vale para sólidos, no quadro da família, e o corpo furado continua sendo o corpo `indice` para a peça.
- *
- * Erros (perfil de revolução que cruza o eixo, transição com furos, estouro de `triangulosPorCorpo`) NÃO lançam e NÃO
- * geram malha gigante: o corpo é omitido e a mensagem entra em `erros` (prefixo `corpos[id]`). O retorno é compatível com
- * `MalhasDasPecas`.
+ * Subtração (D2): `furar` lista ids de corpos de EXTRUSÃO cujo vão (furo do perfil) é subtraído deste corpo na malha;
+ * aditivo ao recorte por `vazio`.
  */
 
 export interface MalhasDosCorpos extends MalhasDasPecas {
@@ -52,8 +49,7 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
   }
 }
 
-function acrescentar(destino: Malha, origem: Malha, corpo: CorpoResolvido, indice: number): void {
-  const m = noQuadro(origem, corpo);
+function acrescentarNoQuadro(destino: Malha, m: Malha, indice: number): void {
   const base = destino.positions.length / 3;
   for (let i = 0; i < m.positions.length; i++) {
     destino.positions.push(m.positions[i]!);
@@ -98,19 +94,57 @@ function vaosDoCorpo(corpo: CorpoResolvido): Malha[] {
   });
 }
 
-function furado(corpo: CorpoResolvido, malha: Malha, todos: CorpoResolvido[]): Malha {
-  let atual = noQuadro(malha, corpo);
-  for (const id of corpo.furar ?? []) {
-    const alvo = todos.find((c) => c.id === id && c !== corpo);
-    for (const vao of alvo ? vaosDoCorpo(alvo) : []) atual = subtrairMalha(atual, vao);
+function cortarPor(base: Malha, cortadores: readonly Malha[]): Malha {
+  let atual = base;
+  for (const v of cortadores) {
+    if (caixasSobrepoem(atual, v)) atual = subtrairMalha(atual, v);
   }
   return atual;
+}
+
+/** Extrai submalha de triângulos pertencentes ao `indice` informado. */
+function submalhaPorIndice(m: Malha, indice: number): Malha {
+  const s = malhaVazia();
+  for (let t = 0; t < m.pecaDoTriangulo.length; t++) {
+    if (m.pecaDoTriangulo[t] !== indice) continue;
+    const base = s.positions.length / 3;
+    for (let k = 0; k < 3; k++) {
+      const vi = m.indices[t * 3 + k]!;
+      s.positions.push(m.positions[vi * 3]!, m.positions[vi * 3 + 1]!, m.positions[vi * 3 + 2]!);
+      s.normals.push(m.normals[vi * 3]!, m.normals[vi * 3 + 1]!, m.normals[vi * 3 + 2]!);
+    }
+    s.indices.push(base, base + 1, base + 2);
+    s.pecaDoTriangulo.push(indice);
+  }
+  return s;
+}
+
+/** Recorta uma malha composta de peças (em coordenadas locais da família) pelos corpos vazios; preserva `pecaDoTriangulo`. */
+export function recortarMalhaPorVazios(solidas: Malha, corpos: readonly CorpoResolvido[]): Malha {
+  const vazios = corpos.filter((c) => c.vazio);
+  if (vazios.length === 0 || solidas.indices.length === 0) return solidas;
+  const cortadores: Malha[] = [];
+  for (const v of vazios) {
+    const r = malhaDoCorpo(v);
+    if (r.ok && r.malha.indices.length > 0) cortadores.push(noQuadro(r.malha, v));
+  }
+  if (cortadores.length === 0) return solidas;
+  const indices = [...new Set(solidas.pecaDoTriangulo)];
+  const saida = malhaVazia();
+  for (const idx of indices) {
+    const peca = submalhaPorIndice(solidas, idx);
+    acrescentarNoQuadro(saida, cortarPor(peca, cortadores), idx);
+  }
+  return saida;
 }
 
 export function malhaDosCorpos(corpos: CorpoResolvido[]): MalhasDosCorpos {
   const solidas = malhaVazia();
   const vazios = malhaVazia();
   const erros: string[] = [];
+  const itens: Array<{ corpo: CorpoResolvido; indice: number; quadro: Malha }> = [];
+  const cortadores: Malha[] = [];
+
   corpos.forEach((corpo, indice) => {
     const r = malhaDoCorpo(corpo);
     if (!r.ok) {
@@ -122,12 +156,23 @@ export function malhaDosCorpos(corpos: CorpoResolvido[]): MalhasDosCorpos {
       erros.push(`corpos[${corpo.id}]: ${triangulos} triângulos passam do limite de ${LIMITES_CORPO.triangulosPorCorpo}`);
       return;
     }
-    if (!corpo.vazio && (corpo.furar?.length ?? 0) > 0) {
-      const m = furado(corpo, r.malha, corpos);
-      acrescentar(solidas, m, { ...corpo, origem: [0, 0, 0], rotacao: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, indice);
+    const quadro = noQuadro(r.malha, corpo);
+    if (corpo.vazio) {
+      acrescentarNoQuadro(vazios, quadro, indice);
+      if (quadro.indices.length > 0) cortadores.push(quadro);
       return;
     }
-    acrescentar(corpo.vazio ? vazios : solidas, r.malha, corpo, indice);
+    itens.push({ corpo, indice, quadro });
   });
+
+  for (const { corpo, indice, quadro } of itens) {
+    let atual = quadro;
+    for (const id of corpo.furar ?? []) {
+      const alvo = corpos.find((c) => c.id === id && c !== corpo);
+      for (const vao of alvo ? vaosDoCorpo(alvo) : []) atual = subtrairMalha(atual, vao);
+    }
+    if (cortadores.length > 0) atual = cortarPor(atual, cortadores);
+    acrescentarNoQuadro(solidas, atual, indice);
+  }
   return { solidas, vazios, erros };
 }

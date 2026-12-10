@@ -71,6 +71,8 @@ export const FR_CORPO: D = {
   fam_corpo_ponto_subir: 'Monter le point',
   fam_corpo_ponto_descer: 'Descendre le point',
   fam_corpo_ponto_remover: 'Retirer le point',
+  fam_corpo_vazio: 'Vide (découpe les solides)',
+  fam_corpo_vazio_tag: 'vide',
 };
 
 export const IT_CORPO: D = {
@@ -137,6 +139,8 @@ export const IT_CORPO: D = {
   fam_corpo_ponto_subir: 'Sposta punto in su',
   fam_corpo_ponto_descer: 'Sposta punto in giù',
   fam_corpo_ponto_remover: 'Rimuovi punto',
+  fam_corpo_vazio: 'Vuoto (ritaglia solidi)',
+  fam_corpo_vazio_tag: 'vuoto',
 };
 
 export const PL_CORPO: D = {
@@ -203,4 +207,6 @@ export const PL_CORPO: D = {
   fam_corpo_ponto_subir: 'Przesuń punkt w górę',
   fam_corpo_ponto_descer: 'Przesuń punkt w dół',
   fam_corpo_ponto_remover: 'Usuń punkt',
+  fam_corpo_vazio: 'Pusty (wycina bryły)',
+  fam_corpo_vazio_tag: 'pusty',
 };

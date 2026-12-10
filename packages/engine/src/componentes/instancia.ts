@@ -2,6 +2,7 @@ import { levelElevation, matrizDoComponente, type Component, type Familia, type 
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
+import { recortarMalhaPorVazios } from './corposMalha.ts';
 import { resolverFamilia } from './resolver.ts';
 import type { PecaResolvida, ResolucaoFamilia } from './pecas.ts';
 
@@ -112,11 +113,13 @@ function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
  * volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
  */
 export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
-  const local = malhaDasPecas(res.pecas);
+  const bruta = malhaDasPecas(res.pecas);
+  const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
+  const solidasLocais = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
   const mat = matrizDoComponente({ ...c, z: levelElevation(p, c.levelId) + c.z });
   return {
-    solidas: transformarMalha(local.solidas, mat, c.mirrored),
-    vazios: transformarMalha(local.vazios, mat, c.mirrored),
+    solidas: transformarMalha(solidasLocais, mat, c.mirrored),
+    vazios: transformarMalha(bruta.vazios, mat, c.mirrored),
   };
 }
 

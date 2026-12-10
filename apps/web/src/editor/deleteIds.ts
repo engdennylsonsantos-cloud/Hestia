@@ -1,19 +1,24 @@
 import { annotationRemovals, areaPlanOf, isColumn, isFooting, isRoom, levelRoomSeparators, projectGrids, viewRemovals, type Command, type Id, type ProjectStore } from '@hestia/model';
-import { removerItensDeTerreno, itemDeTerrenoDoId } from '@hestia/tools';
+import { excluirElementosComEmenda, removerItensDeTerreno, itemDeTerrenoDoId, type ResultadoExclusaoEmLinha } from '@hestia/tools';
 import { areaMergePreview, removesCircuit, roomsToRemove } from './areaMerge.ts';
 import { pedirConfirmacaoAreaMerge } from './areaMergePrompt.ts';
 import { useUi } from './state.ts';
 import { normalizaPlanViewId, planViewIdDe } from './viewIdentity.ts';
 
 /**
- * Executa as remoções num passo de desfazer. A regra de áreas só entra quando `areaMergePreview` encontra uma fusão;
+ * Executa as remoções num passo de desfazer. Os elementos de `elems` saem pelo caminho geral de exclusão, que emenda
+ * os tubos de uma peça em linha alinhada na MESMA transação; os demais comandos (anotações, vistas, grades, ambientes
+ * da fusão de áreas) entram no mesmo passo. A regra de áreas só entra quando `areaMergePreview` encontra uma fusão;
  * sem fusão, a exclusão continua síncrona (o Delete responde na hora, como nas demais vistas).
  */
-function executar(store: ProjectStore, commands: readonly Command[]): void {
+function executar(store: ProjectStore, commands: readonly Command[], elems: readonly Id[] = []): ResultadoExclusaoEmLinha {
+  let resultado: ResultadoExclusaoEmLinha = { removidos: [], emendados: [], separadas: [] };
   store.transaction('eds_undo_delete', () => {
+    if (elems.length > 0) resultado = excluirElementosComEmenda(store, elems);
     for (const c of commands) store.exec(c);
   });
   useUi.setState({ selection: [] });
+  return resultado;
 }
 
 /**
@@ -106,8 +111,10 @@ export function deleteSelectionIn(store: ProjectStore): void | Promise<void> {
   ];
   const preview = areaMergePreview(store.project, levelId, commands, removesCircuit(store.project, levelId, ids));
   if (!preview) {
-    executar(store, commands);
-    useUi.setState({ status: { key: 'eds_msg_selection_deleted' } });
+    const resultado = executar(store, commands, elems);
+    if (resultado.separadas.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_separados' } });
+    else if (resultado.emendados.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_emendados' } });
+    else useUi.setState({ status: { key: 'eds_msg_selection_deleted' } });
     return;
   }
   return (async () => {
@@ -116,7 +123,9 @@ export function deleteSelectionIn(store: ProjectStore): void | Promise<void> {
     const allElems = [...new Set([...elems, ...extras])];
     const finalCommands = commands.filter((c) => c.type !== 'deleteElements') as Command[];
     if (allElems.length > 0) finalCommands.push({ type: 'deleteElements', ids: allElems });
-    executar(store, finalCommands);
-    useUi.setState({ status: { key: 'eds_msg_selection_deleted_merged' } });
+    const resultado = executar(store, finalCommands, allElems);
+    if (resultado.separadas.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_separados' } });
+    else if (resultado.emendados.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_emendados' } });
+    else useUi.setState({ status: { key: 'eds_msg_selection_deleted_merged' } });
   })();
 }

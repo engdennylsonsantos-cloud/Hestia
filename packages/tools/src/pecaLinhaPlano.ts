@@ -11,6 +11,7 @@ import {
   BIBLIOTECA_MEP,
   isComponent,
   newId,
+  type Command,
   type Component,
   type Familia,
   type Id,
@@ -29,7 +30,7 @@ import {
   type PlanoTrecho,
   type V3,
 } from './tuboPegadoresPlano.ts';
-import { renormalizar } from './tuboReplanejar.ts';
+import { ambienteCompleto, renormalizar } from './tuboReplanejar.ts';
 import { comandosDeColapso, sequenciaDe } from './tuboSequencia.ts';
 import { ehCorrugado, regrasDoTrecho, trechoDoProjeto, trechoEm, type TrechoAlvo } from './tuboTrecho.ts';
 import { planejarUniao } from './tuboUnir.ts';
@@ -358,19 +359,29 @@ function conectadasDaPeca(p: Project, c: Component) {
   return portas.map((q) => vizinhoDaPonta(p, c, q.id)).filter((v): v is NonNullable<typeof v> => v !== undefined);
 }
 
+/** Os dois tubos ligados à peça `compId` (exatamente duas pontas ligadas) ou `null`. */
+function tubosDaPecaEmLinha(p: Project, compId: Id): [TrechoAlvo, TrechoAlvo] | null {
+  const c = p.elements[compId];
+  if (!isComponent(c)) return null;
+  const fam = familiaPorId(p, c.familyId);
+  if (!fam || ehTuboRealFam(fam)) return null;
+  const ligs = conectadasDaPeca(p, c);
+  if (ligs.length !== 2) return null;
+  const t0 = trechoDoProjeto(p, ligs[0]!.comp.id);
+  const t1 = trechoDoProjeto(p, ligs[1]!.comp.id);
+  return t0 && t1 ? [t0, t1] : null;
+}
+
+/** A peça em linha une dois tubos no MESMO eixo (registro, válvula, luva ou caixa de passagem de 2 portas). */
+function pecaEntreTubosAlinhados(p: Project, compId: Id): [TrechoAlvo, TrechoAlvo] | null {
+  const par = tubosDaPecaEmLinha(p, compId);
+  return par && Math.abs(dot(unit(sub(par[0].b, par[0].a)), unit(sub(par[1].b, par[1].a)))) > 0.99 ? par : null;
+}
+
 /** Verifica se o componente `compId` é uma peça em linha (ou caixa de passagem com 2 pontas ligadas) entre dois tubos colineares. */
 export function podeRemoverPecaEmLinha(p: Project, compId: Id): boolean {
-  const c = p.elements[compId];
-  if (!isComponent(c)) return false;
-  const fam = familiaPorId(p, c.familyId);
-  if (!fam || ehTuboRealFam(fam)) return false;
-  const ligs = conectadasDaPeca(p, c);
-  if (ligs.length !== 2) return false;
-  const [v0, v1] = ligs as [NonNullable<ReturnType<typeof vizinhoDaPonta>>, NonNullable<ReturnType<typeof vizinhoDaPonta>>];
-  const t0 = trechoDoProjeto(p, v0.comp.id);
-  const t1 = trechoDoProjeto(p, v1.comp.id);
-  if (!t0 || !t1 || t0.tubo.c.familyId !== t1.tubo.c.familyId || t0.tubo.dn !== t1.tubo.dn) return false;
-  return Math.abs(dot(unit(sub(t0.b, t0.a)), unit(sub(t1.b, t1.a)))) > 0.99;
+  const par = pecaEntreTubosAlinhados(p, compId);
+  return par !== null && par[0].tubo.c.familyId === par[1].tubo.c.familyId && par[0].tubo.dn === par[1].tubo.dn;
 }
 
 /** Plano de remover peça em linha e fundir os dois tubos adjacentes num trecho contínuo. */
@@ -406,4 +417,59 @@ export function aplicarRemoverPecaEmLinha(env: ToolEnv, compId?: Id): { ok: bool
   if (!compId) return { ok: false, motivo: 'Nenhuma peça selecionada.' };
   const pl = planejarRemoverPecaEmLinha(env.project(), compId);
   return aplicarRemoverPlanoPeca(env, pl);
+}
+
+/** Loja mínima da exclusão (o `ProjectStore` a cumpre). */
+export interface LojaDeExclusao {
+  readonly project: Project;
+  exec(c: Command): void;
+  transaction(label: string, fn: () => void): void;
+}
+
+export interface ResultadoExclusaoEmLinha {
+  /** Ids que existiam e receberam o delete (a peça em linha inclusa). */
+  removidos: Id[];
+  /** Peças removidas com os dois tubos fundidos num trecho só. */
+  emendados: Id[];
+  /** Peças alinhadas entre tubos de família/DN diferentes: saíram sem emenda e os tubos ficaram separados. */
+  separadas: Id[];
+}
+
+/**
+ * Caminho geral de exclusão (Delete e comando Excluir): apaga `ids` e, para cada peça em linha que une dois tubos no
+ * mesmo eixo com a mesma família e DN, reaproveita a remoção da Peça em linha (M15) para fundir os tubos num trecho só.
+ * Tudo na mesma transação (um passo de desfazer). Peça desalinhada (joelho, tê) ou com tubos de bitola diferente sai
+ * pelo delete comum, sem mexer nos tubos; o segundo caso volta em `separadas` para a interface avisar.
+ */
+export function excluirElementosComEmenda(loja: LojaDeExclusao, ids: readonly Id[], rotulo = 'Excluir'): ResultadoExclusaoEmLinha {
+  const remover = [...new Set(ids)].filter((id) => loja.project.elements[id] !== undefined);
+  if (remover.length === 0) return { removidos: [], emendados: [], separadas: [] };
+  const selecionados = new Set(remover);
+  const emendar: Id[] = [];
+  const separadas: Id[] = [];
+  for (const id of remover) {
+    if (podeRemoverPecaEmLinha(loja.project, id)) {
+      const par = pecaEntreTubosAlinhados(loja.project, id);
+      // Apagar a peça e um dos tubos juntos não emenda: não haveria trecho sobrevivente para fundir.
+      if (par && !selecionados.has(par[0].id) && !selecionados.has(par[1].id)) emendar.push(id);
+    } else if (pecaEntreTubosAlinhados(loja.project, id)) {
+      separadas.push(id);
+    }
+  }
+  const emendados: Id[] = [];
+  const env = ambienteCompleto(
+    { project: () => loja.project, exec: (c) => loja.exec(c), transaction: (l, fn) => loja.transaction(l, fn) },
+    loja.project.levels[0]?.id ?? '',
+  );
+  loja.transaction(rotulo, () => {
+    for (const id of emendar) {
+      if (!loja.project.elements[id]) continue;
+      const pl = planejarRemoverPecaEmLinha(loja.project, id);
+      if (pl.bloqueado !== undefined) continue;
+      if (pl.comandos.length === 0 && (pl.passos?.length ?? 0) === 0 && pl.rotas.length === 0) continue;
+      if (aplicarRemoverPlanoPeca(env, pl).ok) emendados.push(id);
+    }
+    loja.exec({ type: 'deleteElements', ids: remover });
+  });
+  return { removidos: remover, emendados, separadas };
 }

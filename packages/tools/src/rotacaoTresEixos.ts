@@ -211,7 +211,7 @@ export function previa3dDoComponente(p: Project, c: Component): SegmentoPrevia3D
   ];
 }
 
-/** Prévia ao vivo em corte/elevação: projeta arestas 3D orientadas e bocas no plano da vista. */
+/** Prévia ao vivo em corte/elevação: silhueta da caixa orientada + arestas projetadas + bocas no plano da vista. */
 export function previaCorteDoComponente(p: Project, c: Component, q: QuadroVista): PreviewItem[] {
   const { edges, portas, anchor } = arestasOrientadas(p, c);
   const out: PreviewItem[] = [];
@@ -219,6 +219,25 @@ export function previaCorteDoComponente(p: Project, c: Component, q: QuadroVista
     const v = mundoParaVista(q, pt);
     return { x: v.t, y: v.z };
   };
+  if (edges.length > 0) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [a, b] of edges) {
+      for (const pt of [a, b]) {
+        const v = proj(pt);
+        minX = Math.min(minX, v.x);
+        minY = Math.min(minY, v.y);
+        maxX = Math.max(maxX, v.x);
+        maxY = Math.max(maxY, v.y);
+      }
+    }
+    if (Number.isFinite(minX) && (maxX - minX > 1e-4 || maxY - minY > 1e-4)) {
+      out.push({
+        kind: 'polygon',
+        ring: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }],
+        dashed: true,
+      });
+    }
+  }
   for (const [a, b] of edges) {
     const pa = proj(a);
     const pb = proj(b);

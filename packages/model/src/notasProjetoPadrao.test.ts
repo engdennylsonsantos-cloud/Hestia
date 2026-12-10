@@ -58,6 +58,7 @@ const CHAVES = [
   'barra.comprimentoTubo',
   'conexao.trechoMinimo',
   'eletroduto.descontoLaje',
+  'eletroduto.recobrimentoParede',
   'eletroduto.maxCurvasEntreCaixas',
   'eletroduto.maxTrechoSemCaixa',
   'eletrica.maxCircuitosPorEletroduto',

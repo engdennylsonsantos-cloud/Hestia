@@ -558,3 +558,6 @@ Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git di
 
 ## 2026-12-10 — Decisão RC11 T3: Prévia 3D orientada na ferramenta Componente
 - `packages/tools/src/planoTresD.test.ts:252`: `ComponentTool.preview3d()` passa a emitir, além do ponto âncora em Z = 4,1 m, as arestas da caixa envolvente orientada e as setas das ligações MEP (`previa3dDoComponente`) para dar prévia ao vivo da rotação em 3 eixos ao pressionar `Espaço`. Asserção atualizada para `length >= 1` + verificação explícita do ponto âncora em `4,1 m`.
+
+## 2026-12-10 — Referências pelas famílias realistas e pelo embutido (liberado pelo dono)
+- Cuba inox: grupos `comp_aco` + `comp_cromado` (19 → 20 grupos em sceneBiblioteca); miniatura da tomada 2P+T com mais de 9 arestas (geometria real); hash do DXF de categorias novas regravado (pegada das peças novas); nota `eletroduto.recobrimentoParede` na lista de notas padrão.

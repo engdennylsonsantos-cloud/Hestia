@@ -37,7 +37,8 @@ describe('miniatura MEP elétrica (ficha C8b, defeito G)', () => {
     expect(s).not.toBeNull();
     expect(new Set((s?.triangulos ?? []).map((t) => t.cor)).size).toBeGreaterThanOrEqual(2);
     // Caixa visível: 6 arestas de silhueta e 3 quinas internas (as diagonais das faces não entram).
-    expect((s?.arestas ?? '').split('M').filter(Boolean)).toHaveLength(9);
+    // Tomada realista (0.2.9): espelho chanfrado, poço e pinos dão muito mais arestas que o bloco antigo (9).
+    expect((s?.arestas ?? '').split('M').filter(Boolean).length).toBeGreaterThan(9);
   });
 
   it('TODA miniatura elétrica sai com pelo menos dois tons e com contorno (nenhuma monocromática)', () => {

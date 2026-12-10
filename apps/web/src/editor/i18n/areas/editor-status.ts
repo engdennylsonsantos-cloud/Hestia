@@ -79,6 +79,8 @@ export const PT_EDITOR_STATUS = {
   eds_msg_area_merged_deleted: 'Ambientes menores excluídos; a área maior expandiu. Ctrl+Z desfaz.',
   eds_msg_selection_deleted: 'Seleção excluída. Ctrl+Z desfaz.',
   eds_msg_selection_deleted_merged: 'Seleção excluída; ambientes menores fundidos. Ctrl+Z desfaz.',
+  eds_msg_selection_deleted_tubos_emendados: 'Seleção excluída; os tubos da peça em linha foram emendados num trecho só. Ctrl+Z desfaz.',
+  eds_msg_selection_deleted_tubos_separados: 'Seleção excluída; a peça em linha saiu e os tubos ficaram separados (bitola ou família diferente). Ctrl+Z desfaz.',
 
   // Níveis
   eds_level_keep_elevation: 'Manter a cota',
@@ -315,6 +317,8 @@ export const EN_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_merged_deleted: 'Smaller rooms deleted; the larger area expanded. Ctrl+Z to undo.',
   eds_msg_selection_deleted: 'Selection deleted. Ctrl+Z to undo.',
   eds_msg_selection_deleted_merged: 'Selection deleted; smaller rooms merged. Ctrl+Z to undo.',
+  eds_msg_selection_deleted_tubos_emendados: 'Selection deleted; the pipes around the in-line part were joined into one run. Ctrl+Z to undo.',
+  eds_msg_selection_deleted_tubos_separados: 'Selection deleted; the in-line part was removed and the pipes were left separate (different size or family). Ctrl+Z to undo.',
 
   // Níveis
   eds_level_keep_elevation: 'Keep elevation',
@@ -542,6 +546,8 @@ export const ES_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_merged_deleted: 'Ambientes menores eliminados; el área mayor se expandió. Ctrl+Z deshace.',
   eds_msg_selection_deleted: 'Selección eliminada. Ctrl+Z deshace.',
   eds_msg_selection_deleted_merged: 'Selección eliminada; ambientes menores fusionados. Ctrl+Z deshace.',
+  eds_msg_selection_deleted_tubos_emendados: 'Selección eliminada; los tubos de la pieza en línea se unieron en un solo tramo. Ctrl+Z deshace.',
+  eds_msg_selection_deleted_tubos_separados: 'Selección eliminada; la pieza en línea salió y los tubos quedaron separados (diámetro o familia diferente). Ctrl+Z deshace.',
 
   eds_level_keep_elevation: 'Mantener la cota',
   eds_level_keep_offset: 'Llevar el desplazamiento',
@@ -763,6 +769,8 @@ export const DE_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_merged_deleted: 'Kleinere Räume gelöscht; die größere Fläche wurde erweitert. Ctrl+Z macht rückgängig.',
   eds_msg_selection_deleted: 'Auswahl gelöscht. Ctrl+Z macht rückgängig.',
   eds_msg_selection_deleted_merged: 'Auswahl gelöscht; kleinere Räume zusammengeführt. Ctrl+Z macht rückgängig.',
+  eds_msg_selection_deleted_tubos_emendados: 'Auswahl gelöscht; die Rohre des Inline-Bauteils wurden zu einem Abschnitt verbunden. Ctrl+Z macht rückgängig.',
+  eds_msg_selection_deleted_tubos_separados: 'Auswahl gelöscht; das Inline-Bauteil wurde entfernt und die Rohre blieben getrennt (andere Nennweite oder Familie). Ctrl+Z macht rückgängig.',
 
   eds_level_keep_elevation: 'Höhe beibehalten',
   eds_level_keep_offset: 'Versatz mitnehmen',
@@ -984,6 +992,8 @@ export const FR_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_merged_deleted: 'Pièces plus petites supprimées ; la plus grande surface s\'est étendue. Ctrl+Z annule.',
   eds_msg_selection_deleted: 'Sélection supprimée. Ctrl+Z annule.',
   eds_msg_selection_deleted_merged: 'Sélection supprimée ; pièces plus petites fusionnées. Ctrl+Z annule.',
+  eds_msg_selection_deleted_tubos_emendados: 'Sélection supprimée ; les tuyaux de la pièce en ligne ont été réunis en un seul tronçon. Ctrl+Z annule.',
+  eds_msg_selection_deleted_tubos_separados: 'Sélection supprimée ; la pièce en ligne a été retirée et les tuyaux sont restés séparés (diamètre ou famille différent). Ctrl+Z annule.',
 
   eds_level_keep_elevation: 'Conserver l\'altitude',
   eds_level_keep_offset: 'Conserver le décalage',
@@ -1205,6 +1215,8 @@ export const IT_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_merged_deleted: 'Locali minori eliminati; l\'area maggiore si è espansa. Ctrl+Z annulla.',
   eds_msg_selection_deleted: 'Selezione eliminata. Ctrl+Z annulla.',
   eds_msg_selection_deleted_merged: 'Selezione eliminata; locali minori uniti. Ctrl+Z annulla.',
+  eds_msg_selection_deleted_tubos_emendados: 'Selezione eliminata; i tubi del pezzo in linea sono stati uniti in un unico tratto. Ctrl+Z annulla.',
+  eds_msg_selection_deleted_tubos_separados: 'Selezione eliminata; il pezzo in linea è stato rimosso e i tubi sono rimasti separati (diametro o famiglia diversa). Ctrl+Z annulla.',
 
   eds_level_keep_elevation: 'Mantieni la quota',
   eds_level_keep_offset: 'Mantieni lo scostamento',
@@ -1426,6 +1438,8 @@ export const PL_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_merged_deleted: 'Mniejsze pomieszczenia usunięte; większa powierzchnia została powiększona. Ctrl+Z cofa.',
   eds_msg_selection_deleted: 'Wybór usunięty. Ctrl+Z cofa.',
   eds_msg_selection_deleted_merged: 'Wybór usunięty; mniejsze pomieszczenia połączone. Ctrl+Z cofa.',
+  eds_msg_selection_deleted_tubos_emendados: 'Wybór usunięty; rury elementu liniowego zostały połączone w jeden odcinek. Ctrl+Z cofa.',
+  eds_msg_selection_deleted_tubos_separados: 'Wybór usunięty; element liniowy został usunięty, a rury pozostały rozdzielone (inna średnica lub rodzina). Ctrl+Z cofa.',
 
   eds_level_keep_elevation: 'Zachowaj rzędną',
   eds_level_keep_offset: 'Zachowaj przesunięcie',

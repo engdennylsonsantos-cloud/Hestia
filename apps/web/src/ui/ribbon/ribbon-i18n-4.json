@@ -370,10 +370,10 @@
   {
     "pt": "Aparelho sanitário",
     "es": "Aparato sanitario",
-    "de": "Sanitärarmatur",
+    "de": "Sanitärobjekt",
     "fr": "Appareil sanitaire",
     "it": "Apparecchio sanitario",
-    "pl": "Urządzenie sanitarne"
+    "pl": "Przybór sanitarny"
   },
   {
     "pt": "Elétrico",
@@ -1658,10 +1658,10 @@
   {
     "pt": "Quadro de cargas",
     "es": "Cuadro de cargas",
-    "de": "Verteilerliste",
-    "fr": "Tableau des charges",
-    "it": "Quadro dei carichi",
-    "pl": "Zestawienie rozdzielnicy"
+    "de": "Lastenverzeichnis",
+    "fr": "Tableau de charges",
+    "it": "Tabella dei carichi",
+    "pl": "Zestawienie obciążeń"
   },
   {
     "pt": "Lista por quadro: um circuito por linha, com pontos por tipo, potência em VA, comprimento pelo traçado e posições livres, com tabela e CSV. Só lista, sem dimensionamento.",
@@ -1769,107 +1769,107 @@
   },
   {
     "pt": "Planta de Hidrossanitário",
-    "es": "Plumbing plan",
-    "de": "Plumbing plan",
-    "fr": "Plumbing plan",
-    "it": "Plumbing plan",
-    "pl": "Plumbing plan"
+    "es": "Plano de Sanitaria",
+    "de": "Sanitärplan",
+    "fr": "Plan de plomberie",
+    "it": "Pianta idrosanitaria",
+    "pl": "Rzut instalacji sanitarnych"
   },
   {
     "pt": "Planta de Elétrico",
-    "es": "Electrical plan",
-    "de": "Electrical plan",
-    "fr": "Electrical plan",
-    "it": "Electrical plan",
-    "pl": "Electrical plan"
+    "es": "Plano de Eléctrica",
+    "de": "Elektroplan",
+    "fr": "Plan d’électricité",
+    "it": "Pianta elettrica",
+    "pl": "Rzut instalacji elektrycznych"
   },
   {
     "pt": "Planta de HVAC",
-    "es": "HVAC plan",
-    "de": "HVAC plan",
-    "fr": "HVAC plan",
-    "it": "HVAC plan",
-    "pl": "HVAC plan"
+    "es": "Plano de HVAC",
+    "de": "HLK-Plan",
+    "fr": "Plan CVC",
+    "it": "Pianta HVAC",
+    "pl": "Rzut HVAC"
   },
   {
     "pt": "Preparar projeto de incêndio",
-    "es": "Prepare fire protection plan",
-    "de": "Prepare fire protection plan",
-    "fr": "Prepare fire protection plan",
-    "it": "Prepare fire protection plan",
-    "pl": "Prepare fire protection plan"
+    "es": "Preparar proyecto de incendio",
+    "de": "Brandschutzprojekt vorbereiten",
+    "fr": "Préparer le projet incendie",
+    "it": "Prepara il progetto antincendio",
+    "pl": "Przygotuj projekt przeciwpożarowy"
   },
   {
     "pt": "Cria (ou reabre) a planta do pavimento com a hidráulica normal, a arquitetura em meio-tom e a elétrica oculta.",
-    "es": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
-    "de": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
-    "fr": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
-    "it": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden.",
-    "pl": "Creates (or reopens) the level plan with plumbing normal, architecture halftone and electrical hidden."
+    "es": "Crea (o reabre) el plano de la planta con la hidráulica normal, la arquitectura en semitono y la eléctrica oculta.",
+    "de": "Erstellt (oder öffnet erneut) den Geschossplan mit normaler Hydraulik, Architektur im Halbton und ausgeblendetem Elektrobereich.",
+    "fr": "Crée (ou rouvre) le plan du niveau avec la plomberie normale, l’architecture en demi-teinte et l’électricité masquée.",
+    "it": "Crea (o riapre) la pianta del piano con l’idraulica normale, l’architettura in mezzatinta e l’elettrico nascosto.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut kondygnacji z normalną hydrauliką, architekturą w półtonie i ukrytą elektryką."
   },
   {
     "pt": "Cria (ou reabre) a planta do pavimento com a elétrica normal, a arquitetura em meio-tom e a hidráulica e o incêndio ocultos.",
-    "es": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
-    "de": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
-    "fr": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
-    "it": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden.",
-    "pl": "Creates (or reopens) the level plan with electrical normal, architecture halftone and plumbing and fire protection hidden."
+    "es": "Crea (o reabre) el plano de la planta con la eléctrica normal, la arquitectura en semitono y la hidráulica y el incendio ocultos.",
+    "de": "Erstellt (oder öffnet erneut) den Geschossplan mit normalem Elektrobereich, Architektur im Halbton und ausgeblendeter Hydraulik und ausgeblendetem Brandschutz.",
+    "fr": "Crée (ou rouvre) le plan du niveau avec l’électricité normale, l’architecture en demi-teinte et la plomberie et l’incendie masqués.",
+    "it": "Crea (o riapre) la pianta del piano con l’elettrico normale, l’architettura in mezzatinta e l’idraulica e l’antincendio nascosti.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut kondygnacji z normalną elektryką, architekturą w półtonie oraz ukrytą hydrauliką i ochroną przeciwpożarową."
   },
   {
     "pt": "Cria (ou reabre) a planta do pavimento com o ar condicionado normal e a arquitetura em meio-tom.",
-    "es": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
-    "de": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
-    "fr": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
-    "it": "Creates (or reopens) the level plan with HVAC normal and architecture halftone.",
-    "pl": "Creates (or reopens) the level plan with HVAC normal and architecture halftone."
+    "es": "Crea (o reabre) el plano de la planta con el aire acondicionado normal y la arquitectura en semitono.",
+    "de": "Erstellt (oder öffnet erneut) den Geschossplan mit normaler Klimatisierung und Architektur im Halbton.",
+    "fr": "Crée (ou rouvre) le plan du niveau avec la climatisation normale et l’architecture en demi-teinte.",
+    "it": "Crea (o riapre) la pianta del piano con la climatizzazione normale e l’architettura in mezzatinta.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut kondygnacji z normalną klimatyzacją i architekturą w półtonie."
   },
   {
     "pt": "Cria (ou reabre) a planta \"<Pavimento> - Incêndio\" só com o sistema de incêndio normal. Repetir não duplica nada.",
-    "es": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
-    "de": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
-    "fr": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
-    "it": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything.",
-    "pl": "Creates (or reopens) the \"<Level> - Fire protection\" plan with only the fire protection system normal. Repeating does not duplicate anything."
+    "es": "Crea (o reabre) el plano \"<Pavimento> - Incendio\" solo con el sistema de incendio normal. Repetir no duplica nada.",
+    "de": "Erstellt (oder öffnet erneut) den Plan \"<Geschoss> - Brandschutz\" nur mit dem normalen Brandschutzsystem. Wiederholen dupliziert nichts.",
+    "fr": "Crée (ou rouvre) le plan « <Niveau> - Incendie » avec seulement le système incendie normal. Répéter ne duplique rien.",
+    "it": "Crea (o riapre) la pianta \"<Piano> - Antincendio\" solo con il sistema antincendio normale. Ripetere non duplica nulla.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut \"<Kondygnacja> - Ochrona przeciwpożarowa\" tylko z normalnym systemem przeciwpożarowym. Powtarzanie niczego nie duplikuje."
   },
   {
     "pt": "Extintor",
-    "es": "Extinguisher",
-    "de": "Extinguisher",
-    "fr": "Extinguisher",
-    "it": "Extinguisher",
-    "pl": "Extinguisher"
+    "es": "Extintor",
+    "de": "Feuerlöscher",
+    "fr": "Extincteur",
+    "it": "Estintore",
+    "pl": "Gaśnica"
   },
   {
     "pt": "Placa",
-    "es": "Sign",
-    "de": "Sign",
-    "fr": "Sign",
-    "it": "Sign",
-    "pl": "Sign"
+    "es": "Placa",
+    "de": "Schild",
+    "fr": "Panneau",
+    "it": "Cartello",
+    "pl": "Znak"
   },
   {
     "pt": "Pó químico 4 kg",
-    "es": "Dry powder 4 kg",
-    "de": "Dry powder 4 kg",
-    "fr": "Dry powder 4 kg",
-    "it": "Dry powder 4 kg",
-    "pl": "Dry powder 4 kg"
+    "es": "Polvo químico 4 kg",
+    "de": "Trockenpulver 4 kg",
+    "fr": "Poudre chimique 4 kg",
+    "it": "Polvere chimica 4 kg",
+    "pl": "Proszek chemiczny 4 kg"
   },
   {
     "pt": "Pó químico 6 kg",
-    "es": "Dry powder 6 kg",
-    "de": "Dry powder 6 kg",
-    "fr": "Dry powder 6 kg",
-    "it": "Dry powder 6 kg",
-    "pl": "Dry powder 6 kg"
+    "es": "Polvo químico 6 kg",
+    "de": "Trockenpulver 6 kg",
+    "fr": "Poudre chimique 6 kg",
+    "it": "Polvere chimica 6 kg",
+    "pl": "Proszek chemiczny 6 kg"
   },
   {
     "pt": "Pó químico 12 kg",
-    "es": "Dry powder 12 kg",
-    "de": "Dry powder 12 kg",
-    "fr": "Dry powder 12 kg",
-    "it": "Dry powder 12 kg",
-    "pl": "Dry powder 12 kg"
+    "es": "Polvo químico 12 kg",
+    "de": "Trockenpulver 12 kg",
+    "fr": "Poudre chimique 12 kg",
+    "it": "Polvere chimica 12 kg",
+    "pl": "Proszek chemiczny 12 kg"
   },
   {
     "pt": "CO2 4 kg",
@@ -1889,339 +1889,339 @@
   },
   {
     "pt": "Água 10 L",
-    "es": "Water 10 L",
-    "de": "Water 10 L",
-    "fr": "Water 10 L",
-    "it": "Water 10 L",
-    "pl": "Water 10 L"
+    "es": "Agua 10 L",
+    "de": "Wasser 10 L",
+    "fr": "Eau 10 L",
+    "it": "Acqua 10 L",
+    "pl": "Woda 10 L"
   },
   {
     "pt": "Placa de saída",
-    "es": "Exit sign",
-    "de": "Exit sign",
-    "fr": "Exit sign",
-    "it": "Exit sign",
-    "pl": "Exit sign"
+    "es": "Placa de salida",
+    "de": "Ausgangsschild",
+    "fr": "Panneau de sortie",
+    "it": "Cartello di uscita",
+    "pl": "Znak wyjścia"
   },
   {
     "pt": "Placa de extintor",
-    "es": "Extinguisher sign",
-    "de": "Extinguisher sign",
-    "fr": "Extinguisher sign",
-    "it": "Extinguisher sign",
-    "pl": "Extinguisher sign"
+    "es": "Placa de extintor",
+    "de": "Feuerlöscherschild",
+    "fr": "Panneau d’extincteur",
+    "it": "Cartello estintore",
+    "pl": "Znak gaśnicy"
   },
   {
     "pt": "Placa de hidrante",
-    "es": "Hydrant sign",
-    "de": "Hydrant sign",
-    "fr": "Hydrant sign",
-    "it": "Hydrant sign",
-    "pl": "Hydrant sign"
+    "es": "Placa de hidrante",
+    "de": "Hydrantenschild",
+    "fr": "Panneau de bouche d’incendie",
+    "it": "Cartello idrante",
+    "pl": "Znak hydrantu"
   },
   {
     "pt": "Placa de acionador",
-    "es": "Alarm call point sign",
-    "de": "Alarm call point sign",
-    "fr": "Alarm call point sign",
-    "it": "Alarm call point sign",
-    "pl": "Alarm call point sign"
+    "es": "Placa de pulsador",
+    "de": "Handmelderschild",
+    "fr": "Panneau de déclencheur",
+    "it": "Cartello del pulsante",
+    "pl": "Znak przycisku"
   },
   {
     "pt": "Placa de seta",
-    "es": "Arrow sign",
-    "de": "Arrow sign",
-    "fr": "Arrow sign",
-    "it": "Arrow sign",
-    "pl": "Arrow sign"
+    "es": "Placa de flecha",
+    "de": "Pfeilschild",
+    "fr": "Panneau de flèche",
+    "it": "Cartello a freccia",
+    "pl": "Znak strzałki"
   },
   {
     "pt": "Coloca o extintor na planta (a base na altura da nota \"Altura da base\"). Clique para posicionar, R gira, Esc cancela.",
-    "es": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
-    "de": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
-    "fr": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
-    "it": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels.",
-    "pl": "Places the extinguisher on the plan (base at the \"Base height\" note). Click to place, R rotates, Esc cancels."
+    "es": "Coloca el extintor en el plano (la base a la altura de la nota \"Altura de la base\"). Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Feuerlöscher in den Plan (Boden auf der Höhe des Hinweises \"Bodenhöhe\"). Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’extincteur sur le plan (la base à la hauteur de la note « Hauteur de la base »). Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’estintore nella pianta (la base all’altezza della nota \"Altezza della base\"). Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza gaśnicę w rzucie (podstawa na wysokości uwagi \"Wysokość podstawy\"). Kliknij, aby ustawić, R obraca, Esc anuluje."
   },
   {
     "pt": "Coloca a placa de sinalização na parede. Clique para posicionar, Esc cancela.",
-    "es": "Places the safety sign on the wall. Click to place, Esc cancels.",
-    "de": "Places the safety sign on the wall. Click to place, Esc cancels.",
-    "fr": "Places the safety sign on the wall. Click to place, Esc cancels.",
-    "it": "Places the safety sign on the wall. Click to place, Esc cancels.",
-    "pl": "Places the safety sign on the wall. Click to place, Esc cancels."
+    "es": "Coloca la placa de señalización en la pared. Haga clic para posicionar, Esc cancela.",
+    "de": "Setzt das Hinweisschild an die Wand. Klicken zum Platzieren, Esc bricht ab.",
+    "fr": "Place le panneau de signalisation sur le mur. Cliquez pour positionner, Échap annule.",
+    "it": "Posiziona il cartello di segnalazione sulla parete. Clicca per posizionare, Esc annulla.",
+    "pl": "Umieszcza znak informacyjny na ścianie. Kliknij, aby ustawić, Esc anuluje."
   },
   {
     "pt": "Mostrar cobertura",
-    "es": "Show coverage",
-    "de": "Show coverage",
-    "fr": "Show coverage",
-    "it": "Show coverage",
-    "pl": "Show coverage"
+    "es": "Mostrar cobertura",
+    "de": "Abdeckung anzeigen",
+    "fr": "Afficher la couverture",
+    "it": "Mostra copertura",
+    "pl": "Pokaż zasięg"
   },
   {
     "pt": "Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.",
-    "es": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
-    "de": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
-    "fr": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
-    "it": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.",
-    "pl": "Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off."
+    "es": "Pinta en el plano lo que cada extintor alcanza caminando (sin atravesar paredes): verde alcanza, rojo no. Haga clic de nuevo para desactivar.",
+    "de": "Zeichnet im Plan, was jeder Feuerlöscher zu Fuß erreicht (ohne Wände zu durchqueren): Grün erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
+    "fr": "Peint sur le plan ce que chaque extincteur atteint à pied (sans traverser les murs) : le vert est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
+    "it": "Disegna sulla pianta ciò che ogni estintore raggiunge a piedi (senza attraversare pareti): il verde è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
+    "pl": "Rysuje w rzucie to, co każda gaśnica osiąga pieszo (bez przechodzenia przez ściany): zielony jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
   },
   {
     "pt": "Conferir extintores",
-    "es": "Check extinguishers",
-    "de": "Check extinguishers",
-    "fr": "Check extinguishers",
-    "it": "Check extinguishers",
-    "pl": "Check extinguishers"
+    "es": "Comprobar extintores",
+    "de": "Feuerlöscher prüfen",
+    "fr": "Vérifier les extincteurs",
+    "it": "Verificare gli estintori",
+    "pl": "Sprawdź gaśnice"
   },
   {
     "pt": "Lista o que está fora do alcance e extintor com alça alta, base baixa ou sem placa. Só confere; não corrige nem sugere onde colocar.",
-    "es": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
-    "de": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
-    "fr": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
-    "it": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place.",
-    "pl": "Lists what is out of reach and extinguishers with a high handle, low base or no sign. It only checks; it does not fix or suggest where to place."
+    "es": "Lista lo que está fuera del alcance y extintores con asa alta, base baja o sin placa. Solo comprueba; no corrige ni sugiere dónde colocar.",
+    "de": "Listet auf, was außer Reichweite ist, und Feuerlöscher mit hohem Griff, niedrigem Boden oder ohne Schild. Es prüft nur; es korrigiert nicht und schlägt keinen Ort vor.",
+    "fr": "Liste ce qui est hors de portée et les extincteurs avec poignée haute, base basse ou sans panneau. Il vérifie seulement ; il ne corrige pas et ne suggère pas d’emplacement.",
+    "it": "Elenca ciò che è fuori portata e gli estintori con maniglia alta, base bassa o senza cartello. Verifica soltanto; non corregge né suggerisce dove posizionare.",
+    "pl": "Wylicza to, co jest poza zasięgiem, oraz gaśnice z wysokim uchwytem, niską podstawą lub bez znaku. Tylko sprawdza; nie poprawia ani nie proponuje miejsca."
   },
   {
     "pt": "Rota de fuga",
-    "es": "Escape route",
-    "de": "Escape route",
-    "fr": "Escape route",
-    "it": "Escape route",
-    "pl": "Escape route"
+    "es": "Ruta de evacuación",
+    "de": "Fluchtweg",
+    "fr": "Voie d’évacuation",
+    "it": "Via di esodo",
+    "pl": "Droga ewakuacyjna"
   },
   {
     "pt": "Sugerir placas",
-    "es": "Suggest signs",
-    "de": "Suggest signs",
-    "fr": "Suggest signs",
-    "it": "Suggest signs",
-    "pl": "Suggest signs"
+    "es": "Sugerir placas",
+    "de": "Schilder vorschlagen",
+    "fr": "Suggérer des panneaux",
+    "it": "Suggerisci cartelli",
+    "pl": "Zaproponuj znaki"
   },
   {
     "pt": "Conferir rotas",
-    "es": "Check routes",
-    "de": "Check routes",
-    "fr": "Check routes",
-    "it": "Check routes",
-    "pl": "Check routes"
+    "es": "Comprobar rutas",
+    "de": "Fluchtwege prüfen",
+    "fr": "Vérifier les voies",
+    "it": "Verificare i percorsi",
+    "pl": "Sprawdź drogi"
   },
   {
     "pt": "Mostra em cinza as placas de saída e as setas ao longo da rota de fuga. Enter aplica numa só operação; Esc cancela. Só placas de sinalização: nunca luminária, tomada nem bloco de emergência.",
-    "es": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
-    "de": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
-    "fr": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
-    "it": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.",
-    "pl": "Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks."
+    "es": "Muestra en gris las placas de salida y las flechas a lo largo de la ruta de evacuación. Enter aplica en una sola operación; Esc cancela. Solo placas de señalización: nunca luminaria, toma ni bloque de emergencia.",
+    "de": "Zeigt grau die Ausgangsschilder und Pfeile entlang des Fluchtwegs. Enter wendet in einem Vorgang an; Esc bricht ab. Nur Hinweisschilder: nie Leuchte, Steckdose oder Notleuchte.",
+    "fr": "Affiche en gris les panneaux de sortie et les flèches le long de la voie d’évacuation. Entrée applique en une seule opération ; Échap annule. Uniquement des panneaux de signalisation : jamais luminaire, prise ni bloc d’éclairage de secours.",
+    "it": "Mostra in grigio i cartelli di uscita e le frecce lungo la via di esodo. Invio applica in un’unica operazione; Esc annulla. Solo cartelli di segnalazione: mai luminaria, presa o blocco di emergenza.",
+    "pl": "Pokazuje na szaro znaki wyjścia i strzałki wzdłuż drogi ewakuacyjnej. Enter zatwierdza w jednej operacji; Esc anuluje. Tylko znaki informacyjne: nigdy oprawa oświetleniowa, gniazdo ani oprawa awaryjna."
   },
   {
     "pt": "Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.",
-    "es": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
-    "de": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
-    "fr": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
-    "it": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.",
-    "pl": "Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix."
+    "es": "Lista la distancia hasta la salida, el ancho de la salida y de la ruta, la pared atravesada y la placa de salida. Solo comprueba; no corrige.",
+    "de": "Listet die Entfernung zum Ausgang, die Breite von Ausgang und Fluchtweg, durchquerte Wände und das Ausgangsschild auf. Es prüft nur; es korrigiert nicht.",
+    "fr": "Liste la distance jusqu’à la sortie, la largeur de la sortie et de la voie, le mur traversé et le panneau de sortie. Il vérifie seulement ; il ne corrige pas.",
+    "it": "Elenca la distanza fino all’uscita, la larghezza dell’uscita e del percorso, la parete attraversata e il cartello di uscita. Verifica soltanto; non corregge.",
+    "pl": "Wylicza odległość do wyjścia, szerokość wyjścia i drogi, przechodzenie przez ściany oraz znak wyjścia. Tylko sprawdza; nie poprawia."
   },
   {
     "pt": "Hidrante",
-    "es": "Hydrant",
+    "es": "Hidrante",
     "de": "Hydrant",
-    "fr": "Hydrant",
-    "it": "Hydrant",
+    "fr": "Bouche d’incendie",
+    "it": "Idrante",
     "pl": "Hydrant"
   },
   {
     "pt": "Abrigo de hidrante",
-    "es": "Hydrant cabinet",
-    "de": "Hydrant cabinet",
-    "fr": "Hydrant cabinet",
-    "it": "Hydrant cabinet",
-    "pl": "Hydrant cabinet"
+    "es": "Armario de hidrante",
+    "de": "Hydrantenschrank",
+    "fr": "Armoire d’incendie",
+    "it": "Cassetta idrante",
+    "pl": "Szafka hydrantowa"
   },
   {
     "pt": "Mangotinho",
-    "es": "Hose reel",
-    "de": "Hose reel",
-    "fr": "Hose reel",
-    "it": "Hose reel",
-    "pl": "Hose reel"
+    "es": "Devanadera",
+    "de": "Schlauchhaspel",
+    "fr": "Dévidoir",
+    "it": "Naspo",
+    "pl": "Zwijadło"
   },
   {
     "pt": "Registro de recalque",
-    "es": "Fire department connection",
-    "de": "Fire department connection",
-    "fr": "Fire department connection",
-    "it": "Fire department connection",
-    "pl": "Fire department connection"
+    "es": "Registro de recalque",
+    "de": "Füllanschluss",
+    "fr": "Raccord de remplissage",
+    "it": "Attacco di alimentazione",
+    "pl": "Przyłącze zasilające"
   },
   {
     "pt": "Mostrar alcance",
-    "es": "Show reach",
-    "de": "Show reach",
-    "fr": "Show reach",
-    "it": "Show reach",
-    "pl": "Show reach"
+    "es": "Mostrar alcance",
+    "de": "Reichweite anzeigen",
+    "fr": "Afficher la portée",
+    "it": "Mostra portata",
+    "pl": "Pokaż zasięg"
   },
   {
     "pt": "Conferir hidrantes",
-    "es": "Check hydrants",
-    "de": "Check hydrants",
-    "fr": "Check hydrants",
-    "it": "Check hydrants",
-    "pl": "Check hydrants"
+    "es": "Comprobar hidrantes",
+    "de": "Hydranten prüfen",
+    "fr": "Vérifier les bouches d’incendie",
+    "it": "Verificare gli idranti",
+    "pl": "Sprawdź hydranty"
   },
   {
     "pt": "Coloca o equipamento na parede, com o registro na altura da nota \"Altura do registro\". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.",
-    "es": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
-    "de": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
-    "fr": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
-    "it": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports.",
-    "pl": "Places the equipment on the wall, with the valve at the \"Valve height\" note. Click to place, R rotates, Esc cancels. To connect it to the network use Connect all ports."
+    "es": "Coloca el equipo en la pared, con el registro a la altura de la nota \"Altura del registro\". Haga clic para posicionar, R gira, Esc cancela. Para conectar a la red use Conectar todas las conexiones.",
+    "de": "Setzt das Gerät an die Wand, mit dem Absperrventil auf der Höhe des Hinweises \"Ventilhöhe\". Klicken zum Platzieren, R dreht, Esc bricht ab. Zum Verbinden mit dem Netz Alle Anschlüsse verbinden verwenden.",
+    "fr": "Place l’équipement sur le mur, avec le robinet à la hauteur de la note « Hauteur du robinet ». Cliquez pour positionner, R fait tourner, Échap annule. Pour raccorder au réseau, utilisez Raccorder tous les ports.",
+    "it": "Posiziona l’apparecchiatura sulla parete, con il rubinetto all’altezza della nota \"Altezza del rubinetto\". Clicca per posizionare, R ruota, Esc annulla. Per collegare alla rete usa Collega tutti gli attacchi.",
+    "pl": "Umieszcza urządzenie na ścianie, z zaworem na wysokości uwagi \"Wysokość zaworu\". Kliknij, aby ustawić, R obraca, Esc anuluje. Aby połączyć z siecią, użyj Połącz wszystkie przyłącza."
   },
   {
     "pt": "Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.",
-    "es": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
-    "de": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
-    "fr": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
-    "it": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.",
-    "pl": "Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off."
+    "es": "Pinta en el plano hasta dónde llega la manguera caminando (sin atravesar paredes): azul llega, rojo no. Haga clic de nuevo para desactivar.",
+    "de": "Zeichnet im Plan, wie weit der Schlauch zu Fuß reicht (ohne Wände zu durchqueren): Blau erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
+    "fr": "Peint sur le plan jusqu’où le tuyau arrive à pied (sans traverser les murs) : le bleu est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
+    "it": "Disegna sulla pianta fino a dove arriva la manichetta a piedi (senza attraversare pareti): il blu è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
+    "pl": "Rysuje w rzucie, jak daleko dociera wąż pieszo (bez przechodzenia przez ściany): niebieski jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
   },
   {
     "pt": "Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.",
-    "es": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
-    "de": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
-    "fr": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
-    "it": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope.",
-    "pl": "Lists floor out of reach, cabinets without a network, valves off the note height and low fire reserve. Hydraulic sizing is out of scope."
+    "es": "Lista piso fuera del alcance, armario sin red, registro fuera de la altura de la nota y reserva de incendio baja. Dimensionamiento hidráulico fuera de alcance.",
+    "de": "Listet Boden außerhalb der Reichweite, Schränke ohne Netz, Ventile außerhalb der Hinweis-Höhe und niedrige Löschwasserreserve auf. Hydraulische Bemessung außerhalb des Umfangs.",
+    "fr": "Liste le sol hors de portée, les armoires sans réseau, les robinets hors de la hauteur de la note et la réserve incendie basse. Dimensionnement hydraulique hors périmètre.",
+    "it": "Elenca pavimento fuori portata, cassette senza rete, rubinetti fuori dall’altezza della nota e riserva antincendio bassa. Dimensionamento idraulico fuori ambito.",
+    "pl": "Wylicza podłogę poza zasięgiem, szafki bez sieci, zawory poza wysokością z uwagi i niski zapas przeciwpożarowy. Wymiarowanie hydrauliczne poza zakresem."
   },
   {
     "pt": "Grade no ambiente",
-    "es": "Room grid",
-    "de": "Room grid",
-    "fr": "Room grid",
-    "it": "Room grid",
-    "pl": "Room grid"
+    "es": "Cuadrícula en el ambiente",
+    "de": "Raster im Raum",
+    "fr": "Grille dans la pièce",
+    "it": "Griglia nell’ambiente",
+    "pl": "Siatka w pomieszczeniu"
   },
   {
     "pt": "Conferir chuveiros e detectores",
-    "es": "Check sprinklers and detectors",
-    "de": "Check sprinklers and detectors",
-    "fr": "Check sprinklers and detectors",
-    "it": "Check sprinklers and detectors",
-    "pl": "Check sprinklers and detectors"
+    "es": "Comprobar rociadores y detectores",
+    "de": "Sprinkler und Melder prüfen",
+    "fr": "Vérifier les sprinklers et détecteurs",
+    "it": "Verificare sprinkler e rilevatori",
+    "pl": "Sprawdź tryskacze i czujki"
   },
   {
     "pt": "Lista espaçamento, afastamento da parede, chuveiro sem rede e ambiente sem chuveiro ou sem detector. Detectores são só conferidos: o programa não os coloca.",
-    "es": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
-    "de": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
-    "fr": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
-    "it": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them.",
-    "pl": "Lists spacing, wall distance, sprinklers without a network and rooms without a sprinkler or detector. Detectors are only checked: the program does not place them."
+    "es": "Lista espaciamiento, distanciamiento de la pared, rociador sin red y ambiente sin rociador o sin detector. Los detectores solo se comprueban: el programa no los coloca.",
+    "de": "Listet Abstände, Wandabstand, Sprinkler ohne Netz und Räume ohne Sprinkler oder Melder auf. Melder werden nur geprüft: Das Programm setzt sie nicht.",
+    "fr": "Liste l’espacement, l’éloignement du mur, le sprinkler sans réseau et la pièce sans sprinkler ou sans détecteur. Les détecteurs sont seulement vérifiés : le programme ne les place pas.",
+    "it": "Elenca spaziatura, distanza dalla parete, sprinkler senza rete e ambiente senza sprinkler o senza rilevatore. I rilevatori sono solo verificati: il programma non li posiziona.",
+    "pl": "Wylicza rozstaw, oddalenie od ściany, tryskacz bez sieci i pomieszczenie bez tryskacza lub czujki. Czujki są tylko sprawdzane: program ich nie umieszcza."
   },
   {
     "pt": "Alarme",
-    "es": "Alarm",
+    "es": "Alarma",
     "de": "Alarm",
-    "fr": "Alarm",
-    "it": "Alarm",
+    "fr": "Alarme",
+    "it": "Allarme",
     "pl": "Alarm"
   },
   {
     "pt": "Detector de fumaça",
-    "es": "Smoke detector",
-    "de": "Smoke detector",
-    "fr": "Smoke detector",
-    "it": "Smoke detector",
-    "pl": "Smoke detector"
+    "es": "Detector de humo",
+    "de": "Rauchmelder",
+    "fr": "Détecteur de fumée",
+    "it": "Rilevatore di fumo",
+    "pl": "Czujka dymu"
   },
   {
     "pt": "Detector de temperatura",
-    "es": "Heat detector",
-    "de": "Heat detector",
-    "fr": "Heat detector",
-    "it": "Heat detector",
-    "pl": "Heat detector"
+    "es": "Detector de temperatura",
+    "de": "Wärmemelder",
+    "fr": "Détecteur de chaleur",
+    "it": "Rilevatore di calore",
+    "pl": "Czujka ciepła"
   },
   {
     "pt": "Acionador manual",
-    "es": "Manual call point",
-    "de": "Manual call point",
-    "fr": "Manual call point",
-    "it": "Manual call point",
-    "pl": "Manual call point"
+    "es": "Pulsador manual",
+    "de": "Handmelder",
+    "fr": "Déclencheur manuel",
+    "it": "Pulsante manuale",
+    "pl": "Przycisk ręczny"
   },
   {
     "pt": "Avisador sonoro",
-    "es": "Sounder",
-    "de": "Sounder",
-    "fr": "Sounder",
-    "it": "Sounder",
-    "pl": "Sounder"
+    "es": "Avisador acústico",
+    "de": "Signalgeber",
+    "fr": "Avertisseur sonore",
+    "it": "Avvisatore acustico",
+    "pl": "Sygnalizator dźwiękowy"
   },
   {
     "pt": "Central de alarme",
-    "es": "Alarm control panel",
-    "de": "Alarm control panel",
-    "fr": "Alarm control panel",
-    "it": "Alarm control panel",
-    "pl": "Alarm control panel"
+    "es": "Central de alarma",
+    "de": "Brandmeldezentrale",
+    "fr": "Centrale d’alarme",
+    "it": "Centrale di allarme",
+    "pl": "Centrala alarmowa"
   },
   {
     "pt": "Bloco de emergência",
-    "es": "Emergency light unit",
-    "de": "Emergency light unit",
-    "fr": "Emergency light unit",
-    "it": "Emergency light unit",
-    "pl": "Emergency light unit"
+    "es": "Bloque de emergencia",
+    "de": "Notleuchte",
+    "fr": "Bloc d’éclairage de secours",
+    "it": "Blocco di emergenza",
+    "pl": "Oprawa awaryjna"
   },
   {
     "pt": "Conferir alarme e emergência",
-    "es": "Check alarm and emergency lighting",
-    "de": "Check alarm and emergency lighting",
-    "fr": "Check alarm and emergency lighting",
-    "it": "Check alarm and emergency lighting",
-    "pl": "Check alarm and emergency lighting"
+    "es": "Comprobar alarma y emergencia",
+    "de": "Alarm und Notlicht prüfen",
+    "fr": "Vérifier alarme et secours",
+    "it": "Verificare allarme ed emergenza",
+    "pl": "Sprawdź alarm i oświetlenie awaryjne"
   },
   {
     "pt": "Coloca o dispositivo onde você clicar, na altura da nota do projeto. O programa nunca sugere a posição. Depois crie o circuito de alarme ou de emergência com a seleção.",
-    "es": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
-    "de": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
-    "fr": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
-    "it": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection.",
-    "pl": "Places the device where you click, at the project note height. The program never suggests the position. Then create the alarm or emergency circuit from the selection."
+    "es": "Coloca el dispositivo donde usted haga clic, a la altura de la nota de proyecto. El programa nunca sugiere la posición. Después cree el circuito de alarma o de emergencia con la selección.",
+    "de": "Setzt das Gerät dorthin, wo Sie klicken, in der Höhe aus den Projekthinweisen. Das Programm schlägt die Position nie vor. Legen Sie danach den Alarm- oder Notlichtstromkreis aus der Auswahl an.",
+    "fr": "Place le dispositif là où vous cliquez, à la hauteur de la note de projet. Le programme ne suggère jamais la position. Créez ensuite le circuit d’alarme ou de secours à partir de la sélection.",
+    "it": "Posiziona il dispositivo dove clicchi, all’altezza della nota di progetto. Il programma non suggerisce mai la posizione. Poi crea il circuito di allarme o di emergenza dalla selezione.",
+    "pl": "Umieszcza urządzenie tam, gdzie klikniesz, na wysokości z uwagi projektowej. Program nigdy nie proponuje położenia. Następnie utwórz obwód alarmowy lub awaryjny z zaznaczenia."
   },
   {
     "pt": "Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.",
-    "es": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
-    "de": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
-    "fr": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
-    "it": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.",
-    "pl": "Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions."
+    "es": "Lista central ausente, pulsador lejos de la salida, bloques de emergencia separados, ambiente de la ruta sin bloque y dispositivo fuera de circuito. Solo comprueba; no sugiere posiciones.",
+    "de": "Listet fehlende Zentrale, Handmelder weit vom Ausgang, zu weit auseinanderliegende Notleuchten, Räume des Fluchtwegs ohne Notleuchte und Geräte außerhalb eines Stromkreises auf. Es prüft nur; es schlägt keine Positionen vor.",
+    "fr": "Liste la centrale absente, le déclencheur loin de la sortie, les blocs d’éclairage de secours éloignés, la pièce de la voie sans bloc et le dispositif hors circuit. Il vérifie seulement ; il ne suggère pas de positions.",
+    "it": "Elenca centrale assente, pulsante lontano dall’uscita, blocchi di emergenza distanti, ambiente del percorso senza blocco e dispositivo fuori circuito. Verifica soltanto; non suggerisce posizioni.",
+    "pl": "Wylicza brak centrali, przycisk daleko od wyjścia, oddalone oprawy awaryjne, pomieszczenie na drodze bez oprawy i urządzenie poza obwodem. Tylko sprawdza; nie proponuje położeń."
   },
   {
     "pt": "Guia",
-    "es": "Guide",
-    "de": "Guide",
+    "es": "Guía",
+    "de": "Leitfaden",
     "fr": "Guide",
-    "it": "Guide",
-    "pl": "Guide"
+    "it": "Guida",
+    "pl": "Przewodnik"
   },
   {
     "pt": "Próximo passo",
-    "es": "Next step",
-    "de": "Next step",
-    "fr": "Next step",
-    "it": "Next step",
-    "pl": "Next step"
+    "es": "Siguiente paso",
+    "de": "Nächster Schritt",
+    "fr": "Étape suivante",
+    "it": "Passo successivo",
+    "pl": "Następny krok"
   },
   {
     "pt": "Mostra o próximo passo do projeto na disciplina em que você está trabalhando e faz a ação dele. O guia pode ser ocultado e mostrado de novo aqui.",
-    "es": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
-    "de": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
-    "fr": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
-    "it": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here.",
-    "pl": "Shows the next project step for the discipline you are working in and runs its action. The guide can be hidden and shown again here."
+    "es": "Muestra el siguiente paso del proyecto en la disciplina en la que está trabajando y ejecuta su acción. La guía se puede ocultar y volver a mostrar aquí.",
+    "de": "Zeigt den nächsten Projektschritt in der Disziplin, in der Sie arbeiten, und führt seine Aktion aus. Der Leitfaden kann hier ausgeblendet und wieder angezeigt werden.",
+    "fr": "Affiche l’étape suivante du projet dans la discipline où vous travaillez et exécute son action. Le guide peut être masqué et réaffiché ici.",
+    "it": "Mostra il passo successivo del progetto nella disciplina in cui stai lavorando ed esegue la sua azione. La guida può essere nascosta e mostrata di nuovo qui.",
+    "pl": "Pokazuje następny krok projektu w branży, w której pracujesz, i wykonuje jego akcję. Przewodnik można tutaj ukryć i ponownie pokazać."
   },
   {
     "pt": "Família ainda não disponível na biblioteca.",
@@ -2234,9 +2234,9 @@
   {
     "pt": "Quadro de distribuição",
     "es": "Cuadro de distribución",
-    "de": "Verteilerschrank",
-    "fr": "Tableau de distribution",
-    "it": "Quadro di distribuzione",
+    "de": "Verteiler",
+    "fr": "Tableau électrique",
+    "it": "Quadro elettrico",
     "pl": "Rozdzielnica"
   },
   {

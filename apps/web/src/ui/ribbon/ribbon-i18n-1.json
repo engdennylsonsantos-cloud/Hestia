@@ -705,74 +705,74 @@
   },
   {
     "pt": "Notas de projeto",
-    "es": "Project notes",
-    "de": "Project notes",
-    "fr": "Project notes",
-    "it": "Project notes",
-    "pl": "Project notes"
+    "es": "Notas de proyecto",
+    "de": "Projekthinweise",
+    "fr": "Notes de projet",
+    "it": "Note di progetto",
+    "pl": "Uwagi projektowe"
   },
   {
     "pt": "Valores padrão que as ferramentas usam (alturas, diâmetros, declividades, circuitos): veja, edite e marque como conferido. Valores típicos de mercado, a conferir.",
-    "es": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
-    "de": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
-    "fr": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
-    "it": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked.",
-    "pl": "Default values the tools use (heights, diameters, slopes, circuits): view, edit and mark as checked. Typical market values, to be checked."
+    "es": "Valores predeterminados que usan las herramientas (alturas, diámetros, pendientes, circuitos): vea, edite y marque como verificado. Valores típicos de mercado, por verificar.",
+    "de": "Standardwerte, die die Werkzeuge verwenden (Höhen, Durchmesser, Gefälle, Stromkreise): ansehen, bearbeiten und als geprüft markieren. Typische Marktwerte, zu prüfen.",
+    "fr": "Valeurs par défaut utilisées par les outils (hauteurs, diamètres, pentes, circuits) : consultez, modifiez et marquez comme vérifié. Valeurs typiques de marché, à vérifier.",
+    "it": "Valori predefiniti usati dagli strumenti (altezze, diametri, pendenze, circuiti): visualizza, modifica e segna come verificato. Valori tipici di mercato, da verificare.",
+    "pl": "Wartości domyślne używane przez narzędzia (wysokości, średnice, spadki, obwody): wyświetlaj, edytuj i oznaczaj jako sprawdzone. Typowe wartości rynkowe, do sprawdzenia."
   },
   {
     "pt": "Tabelas de cálculo",
-    "es": "Calculation tables",
-    "de": "Calculation tables",
-    "fr": "Calculation tables",
-    "it": "Calculation tables",
-    "pl": "Calculation tables"
+    "es": "Tablas de cálculo",
+    "de": "Berechnungstabellen",
+    "fr": "Tableaux de calcul",
+    "it": "Tabelle di calcolo",
+    "pl": "Tabele obliczeń"
   },
   {
     "pt": "Tabelas do dimensionamento básico dos circuitos (corrente por seção, agrupamento, disjuntores, queda de tensão): veja e edite. Valores típicos de mercado, a conferir.",
-    "es": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
-    "de": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
-    "fr": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
-    "it": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked.",
-    "pl": "Tables of the basic circuit sizing (current per section, grouping, breakers, voltage drop): view and edit. Typical market values, to be checked."
+    "es": "Tablas del dimensionamiento básico de los circuitos (corriente por sección, agrupamiento, interruptores automáticos, caída de tensión): vea y edite. Valores típicos de mercado, por verificar.",
+    "de": "Tabellen der grundlegenden Stromkreisbemessung (Strom je Querschnitt, Häufung, Leitungsschutzschalter, Spannungsfall): ansehen und bearbeiten. Typische Marktwerte, zu prüfen.",
+    "fr": "Tableaux du dimensionnement de base des circuits (courant par section, groupement, disjoncteurs, chute de tension) : consultez et modifiez. Valeurs typiques de marché, à vérifier.",
+    "it": "Tabelle del dimensionamento di base dei circuiti (corrente per sezione, raggruppamento, interruttori automatici, caduta di tensione): visualizza e modifica. Valori tipici di mercato, da verificare.",
+    "pl": "Tabele podstawowego wymiarowania obwodów (prąd dla przekroju, grupowanie, wyłączniki nadprądowe, spadek napięcia): wyświetlaj i edytuj. Typowe wartości rynkowe, do sprawdzenia."
   },
   {
     "pt": "Lista por quadro: um circuito por linha, com pontos por tipo, potência em VA, comprimento pelo traçado, posições livres e a sugestão de condutor e disjuntor (a conferir por responsável técnico), com tabela e CSV.",
-    "es": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
-    "de": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
-    "fr": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
-    "it": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV.",
-    "pl": "Panel schedule: one circuit per row, with points by type, VA, tracing length, free positions and the suggested conductor and breaker (to be checked by a responsible professional), as a table and CSV."
+    "es": "Lista por cuadro: un circuito por fila, con puntos por tipo, potencia en VA, longitud por el trazado, posiciones libres y la sugerencia de conductor e interruptor automático (por verificar por el responsable técnico), con tabla y CSV.",
+    "de": "Auflistung nach Verteiler: ein Stromkreis pro Zeile, mit Punkten je Typ, Leistung in VA, Länge nach Trasse, freien Plätzen und dem Vorschlag für Leiter und Leitungsschutzschalter (von einer verantwortlichen Fachperson zu prüfen), als Tabelle und CSV.",
+    "fr": "Liste par tableau : un circuit par ligne, avec points par type, puissance en VA, longueur du tracé, emplacements libres et la suggestion de conducteur et de disjoncteur (à vérifier par un responsable technique), en tableau et CSV.",
+    "it": "Elenco per quadro: un circuito per riga, con punti per tipo, potenza in VA, lunghezza del tracciato, posizioni libere e il suggerimento di conduttore e interruttore automatico (da verificare da un responsabile tecnico), con tabella e CSV.",
+    "pl": "Zestawienie według rozdzielnicy: jeden obwód w wierszu, z punktami według typu, mocą w VA, długością trasy, wolnymi miejscami i propozycją przewodu oraz wyłącznika nadprądowego (do sprawdzenia przez osobę odpowiedzialną technicznie), w tabeli i CSV."
   },
   {
     "pt": "Peças do tipo",
-    "es": "Type fittings",
-    "de": "Type fittings",
-    "fr": "Type fittings",
-    "it": "Type fittings",
-    "pl": "Type fittings"
+    "es": "Piezas del tipo",
+    "de": "Bauteile des Typs",
+    "fr": "Pièces du type",
+    "it": "Pezzi del tipo",
+    "pl": "Elementy typu"
   },
   {
     "pt": "Escolhe a peça de cada função (curva, tê, luva, redução, registro) do tipo de tubulação, por faixa de DN, e reaplica na rede. Valores típicos de mercado, a conferir.",
-    "es": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
-    "de": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
-    "fr": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
-    "it": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked.",
-    "pl": "Picks the fitting for each function (bend, tee, coupling, reducer, valve) of the piping type, by DN range, and reapplies it to the network. Typical market values, to be checked."
+    "es": "Elige la pieza de cada función (codo, tee, manguito, reducción, registro) del tipo de tubería, por rango de DN, y la reaplica en la red. Valores típicos de mercado, por verificar.",
+    "de": "Wählt das Bauteil jeder Funktion (Bogen, T-Stück, Muffe, Reduzierung, Absperrventil) des Rohrleitungstyps nach DN-Bereich und wendet es im Netz erneut an. Typische Marktwerte, zu prüfen.",
+    "fr": "Choisit la pièce de chaque fonction (coude, té, manchon, réduction, robinet) du type de tuyauterie, par plage de DN, et la réapplique au réseau. Valeurs typiques de marché, à vérifier.",
+    "it": "Sceglie il pezzo di ogni funzione (curva, tee, manicotto, riduzione, rubinetto) del tipo di tubazione, per intervallo DN, e lo riapplica alla rete. Valori tipici di mercato, da verificare.",
+    "pl": "Wybiera element każdej funkcji (kolano, trójnik, złączka, redukcja, zawór) typu rurociągu, według zakresu DN, i stosuje go ponownie w sieci. Typowe wartości rynkowe, do sprawdzenia."
   },
   {
     "pt": "Aparelho sanitário",
-    "es": "Fixture",
-    "de": "Fixture",
-    "fr": "Fixture",
-    "it": "Fixture",
-    "pl": "Fixture"
+    "es": "Aparato sanitario",
+    "de": "Sanitärobjekt",
+    "fr": "Appareil sanitaire",
+    "it": "Apparecchio sanitario",
+    "pl": "Przybór sanitarny"
   },
   {
     "pt": "Paleta de aparelhos e equipamentos hidráulicos (vaso, lavatório, pia, tanque, chuveiro, reservatório, bomba): clique na planta para colocar, com os pontos de água e esgoto nas alturas das notas de projeto.",
-    "es": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
-    "de": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
-    "fr": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
-    "it": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes.",
-    "pl": "Palette of plumbing fixtures and equipment (toilet, basin, sink, tub, shower, tank, pump): click on the plan to place, with water and drain points at the heights of the project notes."
+    "es": "Paleta de aparatos y equipos hidráulicos (inodoro, lavabo, fregadero, pila, ducha, depósito, bomba): haga clic en el plano para colocar, con los puntos de agua y desagüe a las alturas de las notas de proyecto.",
+    "de": "Palette der Sanitärobjekte und -geräte (WC, Waschbecken, Spüle, Ausgussbecken, Dusche, Behälter, Pumpe): zum Platzieren in den Plan klicken, mit Wasser- und Abwasserpunkten in den Höhen der Projekthinweise.",
+    "fr": "Palette des appareils et équipements sanitaires (WC, lavabo, évier, bac, douche, réservoir, pompe) : cliquez sur le plan pour placer, avec les points d’eau et d’évacuation aux hauteurs des notes de projet.",
+    "it": "Tavolozza di apparecchi e apparecchiature idrauliche (water, lavabo, lavello, lavatoio, doccia, serbatoio, pompa): clicca sulla pianta per posizionare, con i punti dell’acqua e dello scarico alle altezze delle note di progetto.",
+    "pl": "Paleta przyborów i urządzeń hydraulicznych (miska ustępowa, umywalka, zlew, zlew gospodarczy, prysznic, zbiornik, pompa): kliknij w rzucie, aby umieścić, z punktami wody i kanalizacji na wysokościach z uwag projektowych."
   }
 ]

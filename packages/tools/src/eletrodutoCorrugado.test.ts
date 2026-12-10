@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { familiaDaBiblioteca, isComponent, type Component } from '@hestia/model';
 import { diagnosticarRede, FATOR_RAIO_MINIMO_PROVISORIO, ligacaoNoMundo, resolverComponente, tangenteDoCanto } from '@hestia/engine';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
+import { sectionInferContext } from './sectionContext.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { clickAt, makeEnv, P, tool } from './testEnv.ts';
+import type { SectionToolContext, ToolEnv } from './types.ts';
 
 /*
  * Ferramenta Eletroduto no modo CORRUGADO (ficha F2): cada clique cria um trecho reto ligado ao anterior por ligação flexível, sem peça
@@ -67,24 +69,20 @@ describe('Eletroduto corrugado: traçado livre', () => {
     clickAt(t, 1, 1);
     expect(Object.keys(ctx.store.project.componentFamilies ?? {})).toEqual([CORRUGADO]);
   });
-  it('mudança de cota entre cliques (painel muda o z): sobe e anda em trechos ortogonais ligados por curva flexível, sem prumada rígida nem peça', () => {
+  it('mudança de cota entre cliques (painel muda o z): o trecho fica inclinado, sem prumada nem peça', () => {
     const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     opcoesEletroduto.z = 1.4;
     clickAt(t, 2, 0);
     const ts = trechos(ctx);
-    expect(ts).toHaveLength(3);
-    expect(comps(ctx)).toHaveLength(3);
-    const ext = ts.map((c) => extremosDoTubo(ctx.store.project, c)!);
-    // Nenhum trecho inclinado: cada um anda em um eixo só (a mudança de cota é um trecho vertical).
-    for (const e of ext) {
-      const eixos = [Math.abs(e.b[0] - e.a[0]) > 1e-6, Math.abs(e.b[1] - e.a[1]) > 1e-6, Math.abs(e.b[2] - e.a[2]) > 1e-6].filter(Boolean);
-      expect(eixos).toHaveLength(1);
-    }
-    const zs = ext.flatMap((e) => [e.a[2], e.b[2]]);
-    expect(Math.min(...zs)).toBeCloseTo(0.5, 6);
-    expect(Math.max(...zs)).toBeCloseTo(1.4, 6);
+    expect(ts).toHaveLength(2);
+    expect(comps(ctx)).toHaveLength(2);
+    const ext = ts.map((c) => extremosDoTubo(ctx.store.project, c)!).sort((a, b) => a.a[0] - b.a[0]);
+    expect(ext[0]!.b[2] - ext[0]!.a[2]).toBeCloseTo(0, 6);
+    expect(ext[1]!.a[2]).toBeCloseTo(0.5, 6);
+    expect(ext[1]!.b[2]).toBeCloseTo(1.4, 6);
+    expect(ts.filter((c) => Math.abs((c.inclinacao?.[0] ?? Math.PI / 2) - Math.PI / 2) > 1e-6)).toHaveLength(1);
     expect(avisosDeRede(ctx)).toEqual([]);
   });
   it('a rede fica sem avisos de afastada, incompatível, coladas ou curvatura nos cantos válidos', () => {
@@ -144,18 +142,18 @@ describe('Eletroduto corrugado: raio mínimo de curvatura', () => {
     expect(trechos(ctx)).toHaveLength(1);
     expect(msgs[msgs.length - 1]).toContain('trecho anterior');
   });
-  it('com o trecho anterior de 0,1 m, a rota que continua no eixo passa e a que vira no canto bloqueia (o canto de 90° pede R)', () => {
+  it('canto de 45° pede menos trecho que o de 90°: com o trecho anterior de 0,1 m o 45° passa e o 90° não', () => {
     expect(tangenteDoCanto(R20, 45)).toBeLessThan(tangenteDoCanto(R20, 90));
-    const continua = ambiente();
-    clickAt(continua.t, 0, 0);
-    clickAt(continua.t, 0.1, 0);
-    clickAt(continua.t, 1.1, 1);
-    expect(trechos(continua.ctx)).toHaveLength(3);
-    const vira = ambiente();
-    clickAt(vira.t, 0, 0);
-    clickAt(vira.t, 0.1, 0);
-    clickAt(vira.t, 0.1, 1);
-    expect(trechos(vira.ctx)).toHaveLength(1);
+    const a45 = ambiente();
+    clickAt(a45.t, 0, 0);
+    clickAt(a45.t, 0.1, 0);
+    clickAt(a45.t, 1.1, 1);
+    expect(trechos(a45.ctx)).toHaveLength(2);
+    const a90 = ambiente();
+    clickAt(a90.t, 0, 0);
+    clickAt(a90.t, 0.1, 0);
+    clickAt(a90.t, 0.1, 1);
+    expect(trechos(a90.ctx)).toHaveLength(1);
   });
   it('comprimento mínimo do trecho (B2): 5 mm digitados são bloqueados', () => {
     const { ctx, msgs, t } = ambiente();
@@ -195,7 +193,7 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     expect(avisosDeRede(ctx)).toEqual([]);
     expect(diagnosticarRede(ctx.store.project).filter((d) => d.codigo === 'ligacao_aberta' && ts.some((c) => c.id === d.elementId))).toEqual([]);
   });
-  it('de uma caixa a outra em linha oblíqua: o traçado vira trechos ortogonais e a ligação flexível não acusa "incompatível"', () => {
+  it('de uma caixa a outra em linha oblíqua: a ligação flexível aceita a direção livre (sem "incompatível")', () => {
     const { ctx, t } = ambiente();
     const cx1 = caixa(ctx, 'cx1', 0, 0);
     const cx2 = caixa(ctx, 'cx2', 2.025, 1, 90);
@@ -205,13 +203,68 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     clickAt(t, p1.x, p1.y);
     clickAt(t, p2.x, p2.y);
     const ts = trechos(ctx);
-    expect(ts).toHaveLength(2);
-    for (const c of ts) {
-      const e = extremosDoTubo(ctx.store.project, c)!;
-      const eixos = [Math.abs(e.b[0] - e.a[0]) > 1e-6, Math.abs(e.b[1] - e.a[1]) > 1e-6, Math.abs(e.b[2] - e.a[2]) > 1e-6].filter(Boolean);
-      expect(eixos).toHaveLength(1);
-    }
+    expect(ts).toHaveLength(1);
+    const ext = extremosDoTubo(ctx.store.project, ts[0]!)!;
+    expect(Math.abs(ext.b[0] - ext.a[0])).toBeGreaterThan(0.5);
+    expect(Math.abs(ext.b[1] - ext.a[1])).toBeGreaterThan(0.5);
     expect(diagnosticarRede(ctx.store.project).filter((d) => d.codigo === 'incompativel')).toEqual([]);
+  });
+  it('T1 direção livre em planta, corte e 3D com curva suave dentro do raio mínimo', () => {
+    const { ctx, t } = ambiente();
+    // Em planta: trecho diagonal em 30° seguido de curva suave em 60° (tangente cabe no raio).
+    clickAt(t, 0, 0);
+    clickAt(t, 1, 0.6);
+    clickAt(t, 1.5, 1.8);
+    expect(trechos(ctx)).toHaveLength(2);
+    expect(avisosDeRede(ctx)).toEqual([]);
+
+    // Em corte: trecho inclinado livre entre duas cotas num plano de corte vertical.
+    const ctxSec = makeEnv();
+    const secLine = { a: { x: 0, y: 0 }, b: { x: 5, y: 0 }, depth: 1 };
+    const secResult = { length: 5, zMin: -1, zMax: 5, cut: [], silhouette: [], beyond: [], openings: [], membranes: [], levels: [] };
+    const sec: SectionToolContext = {
+      id: 'sec_t1',
+      line: secLine,
+      elevation: false,
+      annotations: () => ({ dimensions: [], texts: [], detailLines: [], detailRegions: [], filledRegions: [], tags: [] }),
+      setAnnotations: () => {},
+      inferContext: (extra) => sectionInferContext(secResult, ctxSec.store.project, ctxSec.env.levelId(), 0.01, 0.5, { line: secLine, ...extra }),
+      result: () => secResult,
+      hidden: () => new Set(),
+    };
+    const envSec: ToolEnv = { ...ctxSec.env, isSectionView: () => true, section: () => sec };
+    const tSec = tool('eletroduto', envSec);
+    tSec.click({ raw: { x: 0.2, y: 0.4 }, alt: false, shift: false });
+    tSec.click({ raw: { x: 1.6, y: 2.1 }, alt: false, shift: false });
+    const tsSec = trechos(ctxSec);
+    expect(tsSec).toHaveLength(1);
+    const eSec = extremosDoTubo(ctxSec.store.project, tsSec[0]!)!;
+    expect(Math.hypot(eSec.b[0] - eSec.a[0], eSec.b[1] - eSec.a[1])).toBeGreaterThan(1);
+    expect(Math.abs(eSec.b[2] - eSec.a[2])).toBeGreaterThan(1);
+
+    // Em 3D: trecho oblíquo com variação nos 3 eixos clicando em superfícies 3D distintas.
+    const ctx3d = makeEnv();
+    const t3d = tool('eletroduto', ctx3d.env);
+    t3d.click({
+      raw: { x: 0, y: 0 },
+      alt: false,
+      shift: false,
+      ray3d: { origem: [0, 0, 10], direcao: [0, 0, -1] },
+      superficies3d: [{ elementId: 'lv_0', ponto: [0, 0, 0.5], distancia: 9.5 }],
+    });
+    t3d.click({
+      raw: { x: 1.2, y: 0.9 },
+      alt: false,
+      shift: false,
+      ray3d: { origem: [1.2, 0.9, 10], direcao: [0, 0, -1] },
+      superficies3d: [{ elementId: 'lv_0', ponto: [1.2, 0.9, 1.9], distancia: 8.1 }],
+    });
+    const ts3d = trechos(ctx3d);
+    expect(ts3d).toHaveLength(1);
+    const e3d = extremosDoTubo(ctx3d.store.project, ts3d[0]!)!;
+    expect(Math.abs(e3d.b[0] - e3d.a[0])).toBeCloseTo(1.2, 6);
+    expect(Math.abs(e3d.b[1] - e3d.a[1])).toBeCloseTo(0.9, 6);
+    expect(Math.abs(e3d.b[2] - e3d.a[2])).toBeCloseTo(1.4, 6);
   });
 });
 

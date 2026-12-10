@@ -50,10 +50,9 @@ export const CONFIG_ELETRODUTO: ConfigTraco = {
 };
 
 /**
- * Ferramenta Eletroduto: `TuboTool` com a configuração elétrica. Com o tipo CORRUGADO (sem conexões, ficha F2) cada clique cria trechos
- * ortogonais (horizontal/vertical, no plano e em altura) ligados entre si por ligação flexível, sem peça no canto, com o raio mínimo
- * conferido em cada mudança de direção (`eletrodutoFlexivel.ts`); a flexibilidade é a curva de raio maior, não uma diagonal livre. Com
- * o rígido tudo segue como antes.
+ * Ferramenta Eletroduto: `TuboTool` com a configuração elétrica. Com o tipo CORRUGADO (sem conexões, ficha F2) cada clique cria um
+ * trecho reto ligado ao anterior por ligação flexível, sem peça no canto, com direção e cota livres (planta, corte e 3D) e o raio
+ * mínimo de curvatura suave conferido em cada mudança de direção (`eletrodutoFlexivel.ts`); com o rígido segue com conexões.
  */
 export class EletrodutoTool extends TuboTool {
   constructor(env: ToolEnv, cfg: ConfigTraco = CONFIG_ELETRODUTO) {
@@ -65,7 +64,7 @@ export class EletrodutoTool extends TuboTool {
     // Corrugado não deriva (ficha F5): clicar no meio de outro trecho bloqueia com o motivo e a sugestão de caixa.
     const sem = bloqueioDeDerivacao(ctx, null, a, b);
     if (sem) return sem;
-    return planejarFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), a, b, this.opc.modoCota);
+    return planejarFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), a, b);
   }
 
   /** Corrugado: a ponta liga DIRETO ao que há no ponto (trecho anterior, caixa ou dispositivo); sem peça, sem recuo. */

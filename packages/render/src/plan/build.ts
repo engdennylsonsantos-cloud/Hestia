@@ -44,6 +44,7 @@ import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
+import { projectionStrokes } from './projections.ts';
 
 import { buildPlanHalftone } from './halftone.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
@@ -138,6 +139,13 @@ export interface PlanInput {
    * caixa de valor aberta por cima já mostra o texto. Impressão, PDF e captura não passam, então não mudam.
    */
   textoCotaOculto?: ReadonlySet<Id>;
+  /**
+   * Só a geometria do modelo, sem cotas, textos, eixos, marcas, etiquetas e ambientes: é o que as projeções entre plantas
+   * desenham da planta de origem (as anotações ficam lá).
+   */
+  modelOnly?: boolean;
+  /** `'off'` desliga as projeções da própria planta; a planta de origem de uma projeção não encadeia as dela. */
+  projections?: 'off';
 }
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
@@ -546,6 +554,19 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     }
   }
 
+  // Projeções entre plantas (issue #64, etapa 1): a lista da planta atual desenha outras plantas do projeto só como
+  // linhas, no estilo de linha escolhido. Antes das anotações e da grade; a planta de origem não encadeia as dela.
+  if (!areaPlan && !rp && !input.modelOnly && input.projections !== 'off') {
+    strokes.push(...projectionStrokes(p, input.levelId, input.planId, {
+      viewport: input.viewport,
+      theme,
+      dark: input.dark,
+      scale,
+      ...(input.showRoofProjection === undefined ? {} : { showRoofProjection: input.showRoofProjection }),
+      ...(input.lang === undefined ? {} : { lang: input.lang }),
+    }, (src) => buildPlanGeometry(src)));
+  }
+
   // Grades de eixos: por cima do modelo e por baixo das anotações; valem em todos os níveis (ver `grids.ts`).
   if (profile.grids) {
     const grades = gridOps(p, scale, input.viewport.zoom, theme, input.selection);
@@ -570,13 +591,15 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const annotations = areaPlan
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
     : planView ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
-  const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto }, scale, v, annotations);
-  fills.push(...notes.fills);
-  strokes.push(...notes.strokes);
-  labels.push(...notes.labels);
+  if (!input.modelOnly) {
+    const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto }, scale, v, annotations);
+    fills.push(...notes.fills);
+    strokes.push(...notes.strokes);
+    labels.push(...notes.labels);
+  }
 
   // Planta de disciplina: as separações de ambiente vêm do nível, na cor das anotações (como `noteOps` sem vista própria).
-  if (planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
+  if (!input.modelOnly && planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
   // As etiquetas de elemento da planta de disciplina já saem em `noteOps` (as dela); as do nível não entram.
   if (profile.elementTags && !planView) {
     const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select });
@@ -590,7 +613,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // A esquadria que já tem etiqueta própria (elemento arrastável) não repete o rótulo automático.
   if (profile.tags && p.settings.showOpeningTags) labels.push(...openingTagLabels(p, input.levelId, paint.annotation, scale, hidden, new Set((planView ? planAnnotationsOf(planView).tags : (p.levels.find((l) => l.id === input.levelId)?.tags ?? [])).map((tg) => tg.hostId))));
   separateAutoLabels(labels, scale);
-  if (!areaPlan && p.settings.debugJoins) labels.push(...joinDebugLabels(p, input.levelId));
+  if (!input.modelOnly && !areaPlan && p.settings.debugJoins) labels.push(...joinDebugLabels(p, input.levelId));
   // Objetos importados (viga, pilar, mobiliário...) e componentes (móveis), em planta: leitura fiel ao 3D.
   if (profile.generic) {
     if (paint.generic.visible) {

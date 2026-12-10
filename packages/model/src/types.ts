@@ -36,6 +36,7 @@ import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
 import type { ProjectRender } from './renderSettings.ts';
 import type { Discipline, PlanView } from './planView.ts';
+import type { PlanProjection } from './projections.ts';
 import type { View3DView } from './view3dViews.ts';
 import type { DisciplineProfile, ProjectDiscipline } from './disciplineProfile.ts';
 import type { ChaveDePeca } from './categoriasDePeca.ts';
@@ -276,6 +277,11 @@ export interface Level {
   symbols?: SymbolAnnotation[];
   /** Linhas de separação de ambiente (decisão 0031 §3; Revit: Room Separation Line); ausente = nenhuma. */
   roomSeparators?: RoomSeparator[];
+  /**
+   * Projeções entre plantas desta planta de piso (issue #64). Ausente = a linha predefinida (planta do nível acima,
+   * contorno externo, tracejada); lista vazia = nenhuma. Campo opcional e aditivo: não muda `SCHEMA_VERSION`.
+   */
+  projections?: PlanProjection[];
 }
 
 /** Linha de separação de ambiente: divide a área livre entre paredes em dois ambientes (Revit: Room Separation Line). */

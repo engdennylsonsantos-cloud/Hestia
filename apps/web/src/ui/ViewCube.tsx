@@ -5,6 +5,7 @@ import { useUi } from '../editor/state.ts';
 import {
   CUBE_FACES,
   CUBE_HALF_PX,
+  CUBE_PERSPECTIVE_PX,
   FACE_TRANSFORM,
   cubeMatrix,
   faceCells,
@@ -34,10 +35,12 @@ interface ViewCubeProps {
 
 /**
  * ViewCube: cubo em CSS 3D sobre a vista 3D, com as 26 zonas (6 faces, 12 arestas, 8 cantos) e um anel de bússola
- * (N, L, S, O em pt-BR; N, E, S, W em EN) no chão. Gira com a câmera. O palco resolve o ponteiro pela geometria
- * (`zoneAtPoint` para o cubo, `ringHit` para o anel), e não pelo teste de acerto do navegador, que falha em costuras de
- * faces giradas. Arrastar sobre o cubo orbita; sobre o anel, gira só o azimute. Clicar numa zona anima até a vista dela;
- * clicar numa letra leva ao azimute dela. As células são botões para o teclado (Tab e Enter). Não cria renderizador WebGL.
+ * (N, L, S, O em pt-BR; N, E, S, W em EN) no chão. Gira com a câmera. Em perspectiva o cubo é desenhado com
+ * profundidade (`perspective`), e em ortogonal fica chapado, como sempre foi; o teste de acerto usa a mesma projeção
+ * da vista (`zoneAtPoint` para o cubo, `ringHit` para o anel), e não o teste de acerto do navegador, que falha em
+ * costuras de faces giradas. Arrastar sobre o cubo orbita; sobre o anel, gira só o azimute. Clicar numa zona anima até
+ * a vista dela; clicar numa letra leva ao azimute dela. As células são botões para o teclado (Tab e Enter). Não cria
+ * renderizador WebGL.
  *
  * A rotação NÃO passa por re-render: `previewTick` é lido numa assinatura (`useUi.subscribe`) que escreve a matriz do
  * cubo e a geometria dos anéis direto no DOM — a órbita de 60 fps não reconcilia os 54 botões (WP-A1). As letras da
@@ -132,7 +135,7 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
   /** Zona do cubo sob o ponteiro. */
   const zoneAt = (stage: HTMLElement, ev: { clientX: number; clientY: number }): CubeZone | null => {
     const p = local(stage, ev);
-    return zoneAtPoint(orbit.azimuth, orbit.elevation, p.x, p.y, CUBE_HALF_PX);
+    return zoneAtPoint(orbit.azimuth, orbit.elevation, p.x, p.y, CUBE_HALF_PX, orbit.ortho);
   };
   /** Ponto da faixa do anel sob o ponteiro (só vale fora do cubo, que tem prioridade). */
   const ringAt = (stage: HTMLElement, ev: { clientX: number; clientY: number }) => {
@@ -241,26 +244,29 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
         }}
       >
         <ViewCubeRing azimuth={orbit.azimuth} elevation={orbit.elevation} hover={ringHover?.key ?? null} layer="back" />
-        <div className="vc-cube" ref={cubeRef} style={cubeStyle}>
-          {faces.map(({ face, cells }) => (
-            <div key={face} className={`vc-face vc-face--${face}`} style={{ transform: FACE_TRANSFORM[face] }}>
-              {cells.map(({ row, col, zone }) => (
-                <button
-                  key={`${row}${col}`}
-                  type="button"
-                  data-testid="viewcube"
-                  data-face={zone.id}
-                  className={`vc-cell vc-cell--${zone.kind}${hover?.id === zone.id ? ' is-hover' : ''}`}
-                  style={{ gridRow: row + 1, gridColumn: col + 1 }}
-                  aria-label={zone.name}
-                  title={zone.name}
-                  onClick={() => go(viewForZone(zone.sign, orbit.azimuth))}
-                >
-                  {zone.label}
-                </button>
-              ))}
-            </div>
-          ))}
+        {/* Em perspectiva o cubo ganha profundidade; em ortogonal fica chapado (sem `perspective`), como antes. */}
+        <div className="vc-cube-persp" style={orbit.ortho ? undefined : { perspective: `${CUBE_PERSPECTIVE_PX}px` }}>
+          <div className="vc-cube" ref={cubeRef} style={cubeStyle}>
+            {faces.map(({ face, cells }) => (
+              <div key={face} className={`vc-face vc-face--${face}`} style={{ transform: FACE_TRANSFORM[face] }}>
+                {cells.map(({ row, col, zone }) => (
+                  <button
+                    key={`${row}${col}`}
+                    type="button"
+                    data-testid="viewcube"
+                    data-face={zone.id}
+                    className={`vc-cell vc-cell--${zone.kind}${hover?.id === zone.id ? ' is-hover' : ''}`}
+                    style={{ gridRow: row + 1, gridColumn: col + 1 }}
+                    aria-label={zone.name}
+                    title={zone.name}
+                    onClick={() => go(viewForZone(zone.sign, orbit.azimuth))}
+                  >
+                    {zone.label}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
         <ViewCubeRing azimuth={orbit.azimuth} elevation={orbit.elevation} hover={ringHover?.key ?? null} layer="front" />
         {/* Letras da bússola em HTML (posicionadas no `sincronizar`): ver o comentário do componente. */}

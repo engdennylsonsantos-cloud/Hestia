@@ -53,9 +53,11 @@ describe('M51/M58: shard da elétrica', () => {
     expect(EN_MEP029_ELETRICA.m56_titulo).toBe('Lighting controls');
   });
 
-  it('ES, DE, FR, IT e PL são cópias do EN até a M101', () => {
+  // Até a M101 os cinco idiomas eram cópias do EN; a M101 (0.2.9) os traduziu, então agora são próprios, com as mesmas chaves.
+  it('ES, DE, FR, IT e PL têm as chaves do EN e são traduzidos (não cópias do EN) desde a M101', () => {
     for (const dict of [ES_MEP029_ELETRICA, DE_MEP029_ELETRICA, FR_MEP029_ELETRICA, IT_MEP029_ELETRICA, PL_MEP029_ELETRICA]) {
-      expect(dict).toEqual(EN_MEP029_ELETRICA);
+      expect(Object.keys(dict).sort()).toEqual(Object.keys(EN_MEP029_ELETRICA).sort());
+      expect(dict).not.toEqual(EN_MEP029_ELETRICA);
     }
   });
 

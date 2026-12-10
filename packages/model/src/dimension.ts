@@ -117,7 +117,7 @@ export const formatDimensionValue = (m: number, units = defaultUnits()): string 
  * Formatação de valor para cotas. Sem unidade (ou com a unidade project), usa a unidade e as casas do projeto; a
  * unidade explícita de arquivos antigos (m, cm ou mm) continua valendo. precision sobrepõe as casas.
  */
-export function formatDimension(d: Dimension, meters: number, units = defaultUnits(), style?: Partial<Pick<DimensionStyle, 'unit' | 'precision' | 'prefix' | 'suffix'>>): string {
+export function formatDimension(d: Dimension, meters: number, units = defaultUnits(), style?: Partial<Pick<DimensionStyle, 'unit' | 'precision' | 'prefix' | 'suffix' | 'showUnit'>>): string {
   // Os campos da própria cota sobrepõem o estilo global (quando dado).
   const prefix = d.prefix ?? style?.prefix ?? '';
   const suffix = d.suffix ?? style?.suffix ?? '';
@@ -127,12 +127,13 @@ export function formatDimension(d: Dimension, meters: number, units = defaultUni
   }
   const dUnit = d.unit ?? style?.unit;
   const unit = dUnit && dUnit !== 'project' ? dUnit : undefined;
-  const text = formatQuantity(units, 'length', meters, { unit, decimals: d.precision ?? style?.precision, withUnit: !suffix });
+  // `showUnit: false` tira só a unidade métrica ("3,50"); ft-in já traz ′ e ″ no próprio texto (formatQuantity ignora withUnit).
+  const text = formatQuantity(units, 'length', meters, { unit, decimals: d.precision ?? style?.precision, withUnit: !suffix && style?.showUnit !== false });
   return `${prefix}${text}${suffix}`;
 }
 
 /** Texto mostrado na cota: o texto fixo, se houver algum (sem espaços nas pontas); senão, o valor medido com a formatação da cota (e do estilo/família, quando dado). */
-export function dimensionText(p: Pick<Project, 'elements'>, d: Dimension, units: ResolvedUnits, style?: Partial<Pick<DimensionStyle, 'unit' | 'precision' | 'prefix' | 'suffix'>>): string {
+export function dimensionText(p: Pick<Project, 'elements'>, d: Dimension, units: ResolvedUnits, style?: Partial<Pick<DimensionStyle, 'unit' | 'precision' | 'prefix' | 'suffix' | 'showUnit'>>): string {
   const fixed = d.text?.trim();
   return fixed ? fixed : formatDimension(d, dimensionValue(p, d), units, style);
 }

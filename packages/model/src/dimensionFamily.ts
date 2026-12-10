@@ -174,6 +174,8 @@ export function dimensionFamilyIssue(family: Partial<DimensionFamily>, others: r
   if (family.precision !== undefined && ![0, 1, 2, 3].includes(family.precision)) return t(lang, 'md_dim_precision_range');
   if (typeof family.prefix === 'string' && family.prefix.length > 12) return t(lang, 'md_dim_prefix_max');
   if (typeof family.suffix === 'string' && family.suffix.length > 12) return t(lang, 'md_dim_suffix_max');
+  // Campo opcional: ausente = mostra a unidade; presente valem só true/false.
+  if (family.showUnit !== undefined && typeof family.showUnit !== 'boolean') return t(lang, 'md_dim_show_unit_unknown');
   return null;
 }
 

@@ -225,6 +225,9 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
             {numRow('leaderLanding', t('dlt_fld_leader_landing'))}
             {selectRow('leaderOrigin', t('dlt_fld_leader_origin'), LEADER_ORIGIN_OPTIONS)}
             {selectRow('unit', t('dlt_fld_unit_measure'), UNIT_OPTIONS)}
+            <LinhaCampo rotulo={t('dlt_fld_show_unit')} id="dst-showUnit">
+              {(id) => <Alternar id={id} checked={style.showUnit} onChange={(v) => setStyle({ ...style, showUnit: v })} />}
+            </LinhaCampo>
             {selectRow('precision', t('dlt_fld_precision'), PRECISION_OPTIONS)}
             {textRow('prefix', t('dlt_fld_prefix'))}
             {textRow('suffix', t('dlt_fld_suffix'))}

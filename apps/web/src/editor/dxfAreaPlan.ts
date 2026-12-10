@@ -6,7 +6,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { resolveAngularDimension, resolveLevel, resolveRoofs } from '@hestia/engine';
 import { areaPlanProfile, buildPlanGeometry, drawnAnnotations, levelBox, LIGHT, resolverZoom, roofFootprint, type PlanOps, type PlanProfile } from '@hestia/render';
-import { angularDimensionGeometry, areaPlanOf, DIM_TEXT_MM, dimensionGeometry, dimensionPoints, dimensionText, unitsOf, type AreaPlan, type DxfLayerLineType, type DxfLayerStyle, type Id, type Project } from '@hestia/model';
+import { angularDimensionGeometry, areaPlanOf, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionPoints, dimensionStyleFor, dimensionText, unitsOf, type AreaPlan, type DxfLayerLineType, type DxfLayerStyle, type Id, type Project } from '@hestia/model';
 import { dxfDocOf, DXF_LINE_WEIGHT_DEFAULT, writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfLevelGeometry, type DxfUnit } from '@hestia/io';
 import { dxfGeometryOf } from './dxfExport.ts';
 import { t, useI18n, type Lang } from './i18n.ts';
@@ -75,7 +75,8 @@ function areaAnnotationEntities(p: Project, plan: AreaPlan, ops: PlanOps): DxfDo
   const mPerMm = plan.scale / 1000;
   for (const d of a.dimensions) {
     const rd = d.angular ? resolveAngularDimension(p, plan.levelId, d) : d;
-    const value = dimensionText(p, rd, unitsOf(p));
+    // Mesmo estilo (família ou global) que o desenho na tela: a comparação com `rendered` depende do texto ser igual.
+    const value = dimensionText(p, rd, unitsOf(p), dimensionFormatStyle(dimensionStyleFor(p.settings, d)));
     if (rendered.has(value)) continue;
     const textMm = d.textHeight ?? DIM_TEXT_MM;
     if (d.angular) {

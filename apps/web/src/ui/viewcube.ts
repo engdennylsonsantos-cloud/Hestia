@@ -169,6 +169,13 @@ export function cellSign(face: Face, row: number, col: number): Sign3 {
 /** Meio lado do cubo em px (o cubo tem 64 px de lado; é a mesma constante de `--vc-half` no CSS). */
 export const CUBE_HALF_PX = 32;
 
+/**
+ * Distância (px) do observador ao plano do cubo quando a vista está em perspectiva: cinco meios lados. É a mesma
+ * constante do `perspective(...)` do componente. Fica grande o bastante para o cubo não encostar no palco de 132 px
+ * (o canto mais próximo chega a ~59 px do centro) e pequena o bastante para a profundidade aparecer.
+ */
+export const CUBE_PERSPECTIVE_PX = CUBE_HALF_PX * 5;
+
 /** Centro de uma célula no espaço do cubo (cubo de lado 2, centrado na origem), para os testes e a projeção. */
 export function cellCenter(face: Face, row: number, col: number): [number, number, number] {
   const f = FACE_FRAME[face];
@@ -178,35 +185,77 @@ export function cellCenter(face: Face, row: number, col: number): [number, numbe
 }
 
 /**
- * Zona sob um ponto da tela, sem depender do teste de acerto do navegador (que falha em costuras de faces giradas).
- * `x`, `y` em px a partir do centro do cubo (y para baixo). Projeção ortogonal: pega a superfície do cubo mais próxima
- * da câmera nesse ponto e classifica por terços de cada face (a mesma grade de `cellSign`). Null fora do cubo.
+ * Ponto do mundo (unidades de meio lado) de um ponto no espaço da tela: `sx` para a direita, `sy` para cima e `sz` na
+ * direção da câmera. É a inversa da projeção da câmera (p·direita, p·cima, p·até-a-câmera).
  */
-export function zoneAtPoint(azimuth: number, elevation: number, x: number, y: number, half = CUBE_HALF_PX): CubeZone | null {
+function screenToWorld(azimuth: number, elevation: number, sx: number, sy: number, sz: number): [number, number, number] {
   const { toCamera: d, right: r, up: u } = cameraBasis(azimuth, elevation);
+  return [sx * r.x + sy * u.x + sz * d.x, sx * r.y + sy * u.y + sz * d.y, sx * r.z + sy * u.z + sz * d.z];
+}
+
+/**
+ * Zona sob um ponto da tela, sem depender do teste de acerto do navegador (que falha em costuras de faces giradas).
+ * `x`, `y` em px a partir do centro do cubo (y para baixo). Pega a superfície do cubo mais próxima da câmera nesse
+ * ponto e classifica por terços de cada face (a mesma grade de `cellSign`). Null fora do cubo.
+ *
+ * `ortho` acompanha a projeção da vista: em ortogonal o raio é paralelo à câmera (como sempre foi); em perspectiva o
+ * olho fica a `CUBE_PERSPECTIVE_PX` do plano do cubo e o raio sai dele, que é o desenho do `perspective(...)` do
+ * componente. O padrão é ortogonal para preservar os chamadores antigos.
+ */
+export function zoneAtPoint(
+  azimuth: number,
+  elevation: number,
+  x: number,
+  y: number,
+  half = CUBE_HALF_PX,
+  ortho = true,
+): CubeZone | null {
   const a = x / half; // componente na direção da tela (p·direita)
   const b = -y / half; // componente para cima (p·cima)
-  const dv = [d.x, d.y, d.z];
-  const base = [0, 1, 2].map((i) => a * [r.x, r.y, r.z][i]! + b * [u.x, u.y, u.z][i]!);
-  // p = base + c·d deve ficar no cubo [−1, 1]³; o ponto da frente é o maior c admissível.
-  let lo = -Infinity;
-  let hi = Infinity;
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(dv[i]!) < 1e-9) {
-      if (Math.abs(base[i]!) > 1 + 1e-9) return null;
-      continue;
+  let hit: [number, number, number];
+  if (ortho) {
+    const { toCamera: d, right: r, up: u } = cameraBasis(azimuth, elevation);
+    const dv = [d.x, d.y, d.z];
+    const base = [0, 1, 2].map((i) => a * [r.x, r.y, r.z][i]! + b * [u.x, u.y, u.z][i]!);
+    // p = base + c·d deve ficar no cubo [−1, 1]³; o ponto da frente é o maior c admissível.
+    let lo = -Infinity;
+    let hi = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(dv[i]!) < 1e-9) {
+        if (Math.abs(base[i]!) > 1 + 1e-9) return null;
+        continue;
+      }
+      const t1 = (-1 - base[i]!) / dv[i]!;
+      const t2 = (1 - base[i]!) / dv[i]!;
+      lo = Math.max(lo, Math.min(t1, t2));
+      hi = Math.min(hi, Math.max(t1, t2));
     }
-    const t1 = (-1 - base[i]!) / dv[i]!;
-    const t2 = (1 - base[i]!) / dv[i]!;
-    lo = Math.max(lo, Math.min(t1, t2));
-    hi = Math.min(hi, Math.max(t1, t2));
+    if (lo > hi + 1e-9) return null;
+    const c = hi;
+    hit = vec3((i) => base[i]! + c * dv[i]!);
+  } else {
+    // Perspectiva: olho sobre o centro, a `dist` meios lados do plano do cubo. O clique é o raio olho→ponto da tela;
+    // a zona é a primeira face que ele atravessa.
+    const dist = CUBE_PERSPECTIVE_PX / half;
+    const eye = screenToWorld(azimuth, elevation, 0, 0, dist);
+    const alvo = screenToWorld(azimuth, elevation, a, b, 0);
+    const dir = vec3((i) => alvo[i]! - eye[i]!);
+    let t0 = 0;
+    let t1 = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(dir[i]!) < 1e-12) {
+        if (Math.abs(eye[i]!) > 1 + 1e-9) return null;
+        continue;
+      }
+      const ta = (-1 - eye[i]!) / dir[i]!;
+      const tb = (1 - eye[i]!) / dir[i]!;
+      t0 = Math.max(t0, Math.min(ta, tb));
+      t1 = Math.min(t1, Math.max(ta, tb));
+    }
+    if (t0 > t1 + 1e-9) return null;
+    hit = vec3((i) => eye[i]! + t0 * dir[i]!);
   }
-  if (lo > hi + 1e-9) return null;
-  const c = hi;
-  const sign = vec3((i) => {
-    const v = base[i]! + c * dv[i]!;
-    return Math.abs(v) > 1 / 3 + 1e-9 ? (v > 0 ? 1 : -1) : 0;
-  }) as Sign3;
+  const sign = vec3((i) => (Math.abs(hit[i]!) > 1 / 3 + 1e-9 ? (hit[i]! > 0 ? 1 : -1) : 0)) as Sign3;
   return zoneById(zoneId(sign));
 }
 

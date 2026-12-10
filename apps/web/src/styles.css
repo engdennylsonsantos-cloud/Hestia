@@ -375,6 +375,8 @@ select option, select optgroup { line-height: 1.4; }
 .vc-letter.is-north { fill: var(--accent); }
 .vc-letter.is-hover { fill: var(--select); }
 .vc-letter.is-back { opacity: 0.6; }
+/* Em perspectiva o componente põe `perspective` aqui; o centro do invólucro coincide com o centro do cubo. */
+.vc-cube-persp { display: grid; place-items: center; }
 /* --vc-half (metade do lado, 32 px: cubo de 64 px) é definido inline pelo componente: a mesma constante que a geometria de clique usa. */
 .vc-cube { position: relative; width: calc(var(--vc-half) * 2); height: calc(var(--vc-half) * 2); transform-style: preserve-3d; pointer-events: auto; }
 /* Faces: degradê cinza com luz de cima à esquerda (topo mais claro; esquerda média; frente e direita mais escuras). Cantos arredondados. */

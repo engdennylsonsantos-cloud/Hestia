@@ -1,0 +1,605 @@
+/* eslint-disable max-lines -- troca de DN da peça em linha: planejamento puro (reduções encadeadas, trechos curtos e rede) num só lugar; dividir perderia o ensaio único. */
+import {
+  familiaDaBiblioteca,
+  isComponent,
+  ProjectStore,
+  type Command,
+  type Component,
+  type Familia,
+  type Id,
+  type Project,
+} from '@hestia/model';
+import { categoriaDaFamilia } from './categoriaPeca.ts';
+import { CONEXOES_POR_DOMINIO } from './conexoesAutomaticas.ts';
+import { trechoMinimoDe } from './conformidadeConexoes.ts';
+import { diagnosticarRede, type CodigoDiagnostico } from './diagnosticoRede.ts';
+import { resolverComponente } from './instancia.ts';
+import { ligacoesDoComponenteNoMundo, posicaoDaPontaNaBolsa, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { centroDaPeca } from './movimentoLigadoRede.ts';
+import { comprimentoDoSegmento, trechoDeTubo } from './orientarSegmento.ts';
+import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type TipoConexao } from './posicaoConexao.ts';
+import { resolverFamilia } from './resolver.ts';
+import { bitolaPermitida, type TipoTubulacao } from './tiposTubulacao.ts';
+import { dnDaInstancia, dot, norma, semErrosNovos, subtrai, tipoComDn, unitario } from './trocaBitolaGeometria.ts';
+import { pernasDaPeca, tipoEfetivoDoTubo, type PernaPeca } from './trocaPecaNo.ts';
+import type { Tubo, V3 } from './trocaBitolaTipos.ts';
+
+/*
+ * Troca de bitola de uma PEÇA já colocada (registro em linha, tê, joelho): o tubo mantém o DN dele, a peça passa ao DN pedido e
+ * entram as reduções dos dois lados (encadeadas quando o catálogo não tem o par direto), com trechos curtos de tubo para ligar as
+ * bolsas. Reaproveita o miolo da troca de peça e os resolvedores de conexão. PURO: lê o projeto e devolve comandos; quem aplica roda
+ * tudo numa única transação (`trocarDnDaPeca` no pacote de ferramentas). Unidades: pontos em metros, DN em mm.
+ */
+
+export type RecusaTrocaDnPeca = 'inexistente' | 'nao_eh_peca' | 'dn_incompativel' | 'sem_reducao' | 'tubo_curto' | 'incompativel';
+
+export interface PlanoTrocaDnPeca {
+  ok: boolean;
+  recusa?: RecusaTrocaDnPeca;
+  motivo?: string;
+  sugestao?: string;
+  comandos: Command[];
+  alertas: string[];
+  /** Reduções efetivamente inseridas (as duas pontas de uma peça em linha dão 2). */
+  reducoes: number;
+}
+
+const TOLERANCIA_DN = 0.5;
+/** Trecho mínimo de tubo entre a peça e a redução quando o tipo não declara um (m). */
+const TRECHO_MINIMO_FALLBACK = 0.02;
+/**
+ * Folga (m) do tubo curto entre a peça e a redução. O motor de peça em linha usa o mesmo critério (2,5 × o maior DN, mínimo 80 mm):
+ * dá espaço para as duas bolsas sem forçar o tubo a ficar colado na peça.
+ */
+const FOLGA_REDUCAO_FATOR = 2.5;
+const FOLGA_REDUCAO_MINIMA = 0.08;
+
+const iguaisDn = (a: number, b: number): boolean => Math.abs(a - b) <= TOLERANCIA_DN;
+const nega = (u: V3): V3 => [-u[0], -u[1], -u[2]];
+const angulo = (u: V3, v: V3): number => (Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) * 180) / Math.PI;
+const somar = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+
+const ehTubo = (f: Familia): boolean => f.categoria === 'tubulacao' || f.categoria === 'eletroduto';
+const familiaDe = (p: Project, id: Id): Familia | undefined => p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined;
+
+const recusa = (codigo: RecusaTrocaDnPeca, motivo: string, sugestao?: string): PlanoTrocaDnPeca => ({
+  ok: false,
+  recusa: codigo,
+  motivo,
+  ...(sugestao ? { sugestao } : {}),
+  comandos: [],
+  alertas: [],
+  reducoes: 0,
+});
+
+const vazio = (): Omit<PlanoTrocaDnPeca, 'ok'> => ({ comandos: [], alertas: [], reducoes: 0 });
+
+/** Id novo e determinístico: `base`, ou `base_2`, `base_3`... se já existe no projeto ou no plano. */
+function idNovo(p: Project, usados: Set<Id>, base: Id): Id {
+  let id = base;
+  for (let i = 2; p.elements[id] !== undefined || usados.has(id); i++) id = `${base}_${i}`;
+  usados.add(id);
+  return id;
+}
+
+/** DN (mm) que a família declara nas opções de `DN` e nos tipos. */
+function dnsDaFamilia(fam: Familia): number[] {
+  const s = new Set<number>();
+  for (const t of fam.tipos) if (typeof t.valores.DN === 'number') s.add(t.valores.DN);
+  for (const op of fam.parametros.find((q) => q.id === 'DN')?.opcoes ?? []) {
+    const n = Number(op.valor);
+    if (Number.isFinite(n)) s.add(n);
+  }
+  return [...s].sort((a, b) => a - b);
+}
+
+/** Tipo de conexão que melhor descreve a peça pelas pernas atuais (mesma heurística de `trocaPecaNo`). */
+function tipoDaPeca(pernas: readonly PernaPeca[]): TipoConexao | null {
+  if (pernas.length === 0) return null;
+  if (pernas.length === 1) return 'luva';
+  if (pernas.length === 2) {
+    const a = pernas[0];
+    const b = pernas[1];
+    if (!a || !b) return 'luva';
+    const ang = angulo(a.dir, b.dir);
+    if (ang >= 180 - TOLERANCIA_ANGULO) return 'luva';
+    return ang < 112.5 ? 'curva90' : 'curva45';
+  }
+  if (pernas.length !== 3) return null;
+  const d0 = pernas[0]?.dir;
+  const d1 = pernas[1]?.dir;
+  const d2 = pernas[2]?.dir;
+  if (!d0 || !d1 || !d2) return 'te';
+  const minAng = Math.min(angulo(d0, d2), angulo(d1, d2));
+  return Math.abs(minAng - 45) < 10 ? 'juncao45' : 'te';
+}
+
+/** Ponto do eixo do tubo ligado à porta: o fundo da bolsa, ou a própria boca quando a porta é ponta/sem encaixe. */
+function pontoDoTubo(porta: LigacaoNoMundo): V3 {
+  return porta.encaixe?.tipo === 'bolsa' && porta.encaixe.profundidade > 0
+    ? posicaoDaPontaNaBolsa(porta)
+    : [porta.posicaoMundo[0], porta.posicaoMundo[1], porta.posicaoMundo[2]];
+}
+
+/** Regras do tipo do tubo (com as edições do projeto); sem tipo, as regras fixas do domínio. */
+function regrasDoTubo(p: Project, tubo: Tubo, dominio: string): { regras: { reducao?: Id } | null; tipo: TipoTubulacao | null } {
+  const info = tipoEfetivoDoTubo(p, tubo.comp.familyId);
+  return { regras: info?.regras ?? CONEXOES_POR_DOMINIO[dominio] ?? null, tipo: info?.tipo ?? null };
+}
+
+/** O DN é aceito pela família do tubo (opções de `DN`, tipos ou bitolas do tipo)? */
+function tuboAceitaDn(p: Project, tubo: Tubo, tipo: TipoTubulacao | null, dn: number): boolean {
+  const op = tubo.familia.parametros.find((q) => q.id === 'DN')?.opcoes;
+  if (op && op.length > 0) return op.some((o) => iguaisDn(Number(o.valor), dn));
+  const dnsTipos = tubo.familia.tipos.map((t) => t.valores.DN).filter((d): d is number => typeof d === 'number');
+  if (dnsTipos.length > 0) return dnsTipos.some((d) => iguaisDn(d, dn));
+  if (tipo) return bitolaPermitida(tubo.comp.familyId, dn, p).ok;
+  return true;
+}
+
+/** Existe redução para o par de DN nesta família? (a ordem não importa). */
+function haReducao(fam: Familia, a: number, b: number): boolean {
+  return posicionarConexao(fam, [0, 0, 0], {
+    tipo: 'reducao',
+    familiaId: fam.id,
+    direcoes: [[-1, 0, 0], [1, 0, 0]],
+    diametros: [a, b],
+  }) !== null;
+}
+
+/** DNs candidatos a intermediários do encadeamento (bitolas do tubo, do tipo, da redução e os extremos). */
+function dnsCandidatos(tubo: Tubo, tipo: TipoTubulacao | null, famRed: Familia, novoDn: number): number[] {
+  const s = new Set<number>([novoDn, tubo.dn]);
+  for (const d of tipo?.bitolas ?? []) s.add(d);
+  for (const op of tubo.familia.parametros.find((q) => q.id === 'DN')?.opcoes ?? []) {
+    const n = Number(op.valor);
+    if (Number.isFinite(n)) s.add(n);
+  }
+  for (const t of famRed.tipos) {
+    for (const m of t.nome.match(/\d+(?:[.,]\d+)?/g) ?? []) {
+      const n = Number(m.replace(',', '.'));
+      if (Number.isFinite(n) && n > 0) s.add(n);
+    }
+  }
+  return [...s].sort((a, b) => a - b);
+}
+
+/**
+ * Caminho mais curto de reduções do DN da peça até o DN do tubo. Cada passo é um par que a família de redução tem. Só usa DNs que a
+ * família do tubo oferece (os trechos curtos entre reduções também são de tubo). `null` quando não há caminho.
+ */
+function caminhoDeReducoes(p: Project, tubo: Tubo, tipo: TipoTubulacao | null, famRed: Familia, de: number, para: number): number[] | null {
+  if (iguaisDn(de, para)) return [de];
+  if (!tuboAceitaDn(p, tubo, tipo, de)) return null;
+  const candidatos = dnsCandidatos(tubo, tipo, famRed, de).filter((d) => iguaisDn(d, para) || tuboAceitaDn(p, tubo, tipo, d));
+  if (!candidatos.some((d) => iguaisDn(d, de)) || !candidatos.some((d) => iguaisDn(d, para))) return null;
+  const pai = new Map<number, number | null>([[de, null]]);
+  const fila = [de];
+  for (let i = 0; i < fila.length; i++) {
+    const atual = fila[i] as number;
+    if (iguaisDn(atual, para)) {
+      const caminho: number[] = [];
+      for (let n: number | null = atual; n !== null; n = pai.get(n) ?? null) caminho.unshift(n);
+      return caminho;
+    }
+    for (const viz of candidatos) {
+      if (viz === atual || pai.has(viz) || !haReducao(famRed, atual, viz)) continue;
+      pai.set(viz, atual);
+      fila.push(viz);
+    }
+  }
+  return null;
+}
+
+interface AtualizacaoTubo {
+  type: 'updateComponent';
+  id: Id;
+  patch: Partial<Omit<Component, 'id' | 'kind' | 'order'>>;
+}
+
+/** `updateComponent` do tubo vizinho com a nova ponta (o extremo oposto não se move); `null` se ficaria curto demais. */
+function atualizarTubo(viz: Tubo, vizLig: string, novaPonta: V3, trechoMin: number): AtualizacaoTubo | { erro: string } {
+  const ehA = vizLig === viz.idA;
+  const a = ehA ? novaPonta : viz.a;
+  const b = ehA ? viz.b : novaPonta;
+  const comp = comprimentoDoSegmento(a, b);
+  if (!(comp >= trechoMin - 1e-6)) return { erro: 'Um trecho ligado ficaria curto demais após a troca do DN da peça.' };
+  const t = trechoDeTubo(a, b, { id: viz.comp.familyId }, viz.dn, { id: viz.comp.id, levelId: viz.comp.levelId });
+  if (!t) return { erro: 'Não foi possível ajustar o trecho ligado à peça.' };
+  return {
+    type: 'updateComponent',
+    id: viz.comp.id,
+    patch: {
+      x: t.x,
+      y: t.y,
+      z: t.z,
+      rotation: t.rotation,
+      inclinacao: t.inclinacao,
+      values: { ...(viz.comp.values ?? {}), ...(t.values ?? {}), DN: viz.dn },
+    },
+  };
+}
+
+interface ConexaoNova {
+  a: Id;
+  la: string;
+  b: Id;
+  lb: string;
+  sistemaId?: Id;
+}
+
+interface Acumulado {
+  upserts: Map<Id, Familia>;
+  adicionar: Component[];
+  atualizar: AtualizacaoTubo[];
+  conectar: ConexaoNova[];
+  alertas: string[];
+  reducoes: number;
+  usados: Set<Id>;
+}
+
+/** Planeja um lado da peça (tubo vizinho em DN igual ou com reduções) e acumula comandos. */
+function planejarLado(
+  p: Project,
+  el: Component,
+  perna: PernaPeca,
+  novaPorta: LigacaoNoMundo,
+  novoDn: number,
+  sistemaApagado: Id | undefined,
+  catDaPeca: string | null,
+  acc: Acumulado,
+): { ok: true } | { ok: false; recusa: RecusaTrocaDnPeca; motivo: string; sugestao?: string } {
+  const pontaPeca = pontoDoTubo(novaPorta);
+  const bocaPeca = novaPorta.posicaoMundo;
+  const u = unitario(novaPorta.direcaoMundo);
+  if (norma(u) < 0.5) return { ok: false, recusa: 'incompativel', motivo: 'A ligação da peça não tem direção definida.' };
+
+  if (!perna.viz) return { ok: true };
+
+  const conecta = (b: Id, lb: string, sistemaId?: Id) => acc.conectar.push({ a: el.id, la: novaPorta.id, b, lb, ...(sistemaId ? { sistemaId } : {}) });
+
+  if (!perna.vizTubo) {
+    // Peça vizinha fixa: só cabe ligar direto quando o DN coincide e as bocas continuam a se tocar.
+    const dnViz = dnDaInstancia(p, perna.viz) ?? perna.dn;
+    if (!iguaisDn(dnViz, novoDn)) {
+      return {
+        ok: false,
+        recusa: 'dn_incompativel',
+        motivo: `A peça vizinha está em DN ${dnViz} mm e não pode ser reduzida junto: troque-a também para DN ${novoDn} mm.`,
+      };
+    }
+    const portaViz = ligacoesDoComponenteNoMundo(resolverComponente(p, perna.viz), perna.viz).find((l) => l.id === perna.vizLig);
+    if (!portaViz) return { ok: false, recusa: 'incompativel', motivo: 'A ligação da peça vizinha não foi encontrada.' };
+    if (norma(subtrai(pontaPeca, portaViz.posicaoMundo)) > 0.005) {
+      return {
+        ok: false,
+        recusa: 'incompativel',
+        motivo: 'A peça vizinha ficaria afastada com o novo DN; troque as duas peças juntas ou desconecte uma delas antes.',
+      };
+    }
+    conecta(perna.viz.id, perna.vizLig, sistemaApagado);
+    return { ok: true };
+  }
+
+  const viz = perna.vizTubo;
+  const dominio = novaPorta.dominio;
+  const { regras, tipo } = regrasDoTubo(p, viz, dominio);
+  const trechoMin = Math.max(TRECHO_MINIMO_FALLBACK, (tipo ? trechoMinimoDe(tipo) : 20) / 1000);
+
+  if (iguaisDn(viz.dn, novoDn)) {
+    const cmd = atualizarTubo(viz, perna.vizLig, pontaPeca, trechoMin);
+    if ('erro' in cmd) return { ok: false, recusa: 'tubo_curto', motivo: cmd.erro, sugestao: 'Aproxime a peça da outra extremidade do trecho.' };
+    acc.atualizar.push(cmd);
+    conecta(viz.comp.id, perna.vizLig, sistemaApagado);
+    return { ok: true };
+  }
+
+  const famRed = regras?.reducao ? familiaDe(p, regras.reducao) : undefined;
+  if (!famRed) {
+    return {
+      ok: false,
+      recusa: 'sem_reducao',
+      motivo: `Este tipo de tubulação não oferece redução para ligar a peça DN ${novoDn} ao tubo DN ${viz.dn}.`,
+      sugestao: 'Troque a peça para o DN do tubo ou escolha outro tipo de tubulação com redução.',
+    };
+  }
+  if (!tuboAceitaDn(p, viz, tipo, novoDn)) {
+    return {
+      ok: false,
+      recusa: 'dn_incompativel',
+      motivo: `O tubo ${viz.familia.nome} não oferece DN ${novoDn} mm para o trecho entre a peça e a redução.`,
+    };
+  }
+  const caminho = caminhoDeReducoes(p, viz, tipo, famRed, novoDn, viz.dn);
+  if (!caminho || caminho.length < 2) {
+    return {
+      ok: false,
+      recusa: 'sem_reducao',
+      motivo: `Não existe redução direta nem encadeada de DN ${novoDn} para DN ${viz.dn} neste tipo de tubulação.`,
+      sugestao: 'Escolha um DN com redução disponível ou troque a peça para o DN do tubo.',
+    };
+  }
+  if (!p.componentFamilies?.[famRed.id]) acc.upserts.set(famRed.id, structuredClone(famRed));
+  const alinhamento = tipo?.alinhamentoExcentrica ? { alinhamento: tipo.alinhamentoExcentrica } : {};
+
+  let atual = pontaPeca;
+  let dnAtual = novoDn;
+  let anteriorId = el.id;
+  let anteriorLig = novaPorta.id;
+  for (let i = 0; i < caminho.length - 1; i++) {
+    const dnProximo = caminho[i + 1] as number;
+    const conexao: ConexaoEncontro = {
+      tipo: 'reducao',
+      familiaId: famRed.id,
+      direcoes: [nega(u), u],
+      diametros: [dnAtual, dnProximo],
+      ...alinhamento,
+    };
+    const base = posicionarConexao(famRed, [0, 0, 0], conexao);
+    if (!base) {
+      return { ok: false, recusa: 'sem_reducao', motivo: `A redução de DN ${dnAtual} para DN ${dnProximo} não pôde ser posicionada.` };
+    }
+    const temp: Component = {
+      id: 'tmp',
+      kind: 'component',
+      familyId: famRed.id,
+      typeId: base.typeId ?? null,
+      levelId: el.levelId,
+      order: 0,
+      x: base.x,
+      y: base.y,
+      z: base.z,
+      rotation: base.rotation,
+      inclinacao: base.inclinacao,
+      mirrored: false,
+      values: base.values,
+      mark: '',
+    };
+    const portasBase = ligacoesDoComponenteNoMundo(
+      resolverFamilia(famRed, { ...(base.typeId ? { tipoId: base.typeId } : {}), valores: { ...base.values, L: 1000 } }),
+      temp,
+    );
+    const pertoBase = portasBase.find((l) => l.id === base.ligacoes[0]);
+    const longeBase = portasBase.find((l) => l.id === base.ligacoes[1]);
+    if (!pertoBase || !longeBase) {
+      return { ok: false, recusa: 'sem_reducao', motivo: `A redução de DN ${dnAtual} para DN ${dnProximo} não tem as duas bocas.` };
+    }
+    // Primeira redução de uma peça de ponta lisa (sem bolsa e fora das regras do tipo): encosta na boca da peça. Nas demais,
+    // um trecho curto de tubo entra entre as duas conexões (bolsa × bolsa não encaixa e o diagnóstico acusaria conexões coladas).
+    const encaixePeca = novaPorta.encaixe?.tipo;
+    const semTubo = i === 0 && encaixePeca !== 'bolsa' && catDaPeca === null;
+    const folga = Math.max(FOLGA_REDUCAO_MINIMA, (Math.max(dnAtual, dnProximo) * FOLGA_REDUCAO_FATOR) / 1000);
+    const alvoPerto = semTubo ? bocaPeca : somar(atual, [u[0] * folga, u[1] * folga, u[2] * folga]);
+    const ancoraPerto = semTubo && encaixePeca !== 'ponta' ? pertoBase.posicaoMundo : pontoDoTubo(pertoBase);
+    const deslocamento = subtrai(alvoPerto, ancoraPerto);
+    const origem = somar([base.x, base.y, base.z], deslocamento);
+    const pos = posicionarConexao(famRed, origem, conexao);
+    if (!pos) {
+      return { ok: false, recusa: 'sem_reducao', motivo: `A redução de DN ${dnAtual} para DN ${dnProximo} não pôde ser posicionada.` };
+    }
+    const tempFinal: Component = {
+      id: 'tmp2',
+      kind: 'component',
+      familyId: famRed.id,
+      typeId: pos.typeId ?? null,
+      levelId: el.levelId,
+      order: 0,
+      x: pos.x,
+      y: pos.y,
+      z: pos.z,
+      rotation: pos.rotation,
+      inclinacao: pos.inclinacao,
+      mirrored: false,
+      values: pos.values,
+      mark: '',
+    };
+    const portasFinal = ligacoesDoComponenteNoMundo(
+      resolverFamilia(famRed, { ...(pos.typeId ? { tipoId: pos.typeId } : {}), valores: { ...pos.values, L: 1000 } }),
+      tempFinal,
+    );
+    const longeFinal = portasFinal.find((l) => l.id === pos.ligacoes[1]);
+    if (!longeFinal) return { ok: false, recusa: 'sem_reducao', motivo: 'A redução não tem a boca do lado do tubo.' };
+
+    const idRed = idNovo(p, acc.usados, `${el.id}_red_${perna.idx}_${i}`);
+    acc.adicionar.push({
+      id: idRed,
+      kind: 'component',
+      familyId: famRed.id,
+      typeId: pos.typeId ?? null,
+      levelId: el.levelId,
+      order: 0,
+      x: pos.x,
+      y: pos.y,
+      z: pos.z,
+      rotation: pos.rotation,
+      inclinacao: pos.inclinacao,
+      mirrored: false,
+      values: pos.values,
+      mark: '',
+    });
+
+    if (semTubo) {
+      acc.conectar.push({ a: anteriorId, la: anteriorLig, b: idRed, lb: pos.ligacoes[0] ?? '', ...(i === 0 && sistemaApagado ? { sistemaId: sistemaApagado } : {}) });
+    } else {
+      const idTubo = idNovo(p, acc.usados, `${el.id}_tub_${perna.idx}_${i}`);
+      const stub = trechoDeTubo(atual, alvoPerto, { id: viz.comp.familyId }, dnAtual, { id: idTubo, levelId: el.levelId });
+      if (!stub) return { ok: false, recusa: 'tubo_curto', motivo: 'O trecho curto entre a peça e a redução não pôde ser criado.' };
+      acc.adicionar.push({
+        ...stub,
+        typeId: tipoComDn(viz.familia, dnAtual) ?? viz.comp.typeId ?? null,
+        values: { ...(viz.comp.values ?? {}), ...(stub.values ?? {}), DN: dnAtual },
+      });
+      acc.conectar.push(
+        { a: anteriorId, la: anteriorLig, b: idTubo, lb: 'a', ...(i === 0 && sistemaApagado ? { sistemaId: sistemaApagado } : {}) },
+        { a: idTubo, la: 'b', b: idRed, lb: pos.ligacoes[0] ?? '' },
+      );
+    }
+
+    anteriorId = idRed;
+    anteriorLig = pos.ligacoes[1] ?? '';
+    atual = pontoDoTubo(longeFinal);
+    dnAtual = dnProximo;
+    acc.reducoes++;
+  }
+
+  const cmd = atualizarTubo(viz, perna.vizLig, atual, trechoMin);
+  if ('erro' in cmd) {
+    return {
+      ok: false,
+      recusa: 'tubo_curto',
+      motivo: cmd.erro,
+      sugestao: 'Aproxime a peça da outra extremidade do trecho ou troque-a para um DN menor.',
+    };
+  }
+  acc.atualizar.push(cmd);
+  acc.conectar.push({ a: anteriorId, la: anteriorLig, b: viz.comp.id, lb: perna.vizLig });
+  return { ok: true };
+}
+
+/** Chaves de diagnóstico que dizem que a rede ficou pior. */
+const CODIGOS_ESTRUTURAIS = new Set<CodigoDiagnostico>([
+  'ligacao_aberta',
+  'conexao_invalida',
+  'conexao_afastada',
+  'incompativel',
+  'conexoes_coladas',
+]);
+
+function chaveDiagnostico(d: { codigo: string; elementId: Id; ligacaoId?: string }): string {
+  return `${d.codigo}|${d.elementId}|${d.ligacaoId ?? ''}`;
+}
+
+/** Confere a rede resultante no rascunho: nenhum problema estrutural novo. */
+function verificarRascunho(p: Project, comandos: readonly Command[]): { ok: true } | { ok: false; motivo: string } {
+  const rascunho = new ProjectStore(p);
+  try {
+    for (const c of comandos) rascunho.exec(c);
+  } catch (e) {
+    return { ok: false, motivo: e instanceof Error ? e.message : String(e) };
+  }
+  const antes = new Set(diagnosticarRede(p).map(chaveDiagnostico));
+  const novos = diagnosticarRede(rascunho.project).filter((d) => CODIGOS_ESTRUTURAIS.has(d.codigo) && !antes.has(chaveDiagnostico(d)));
+  if (novos.length > 0) {
+    const d = novos[0]!;
+    return { ok: false, motivo: d.motivo ? `${d.codigo}: ${d.motivo}` : `A rede ficaria com ${d.codigo}.` };
+  }
+  return { ok: true };
+}
+
+/**
+ * Planeja a troca do DN da peça `componenteId` para `novoDn` (mm). O tubo vizinho NÃO muda de DN: entram reduções (uma por lado; em
+ * cadeia se o catálogo não tiver o par direto) e os trechos de tubo são encurtados para caber as peças. `ok: false` = recusa e nada
+ * muda. Pureza: o projeto `p` não é alterado.
+ */
+export function planejarTrocaDeDnDaPeca(p: Project, componenteId: Id, novoDn: number): PlanoTrocaDnPeca {
+  const el = p.elements[componenteId];
+  if (!isComponent(el)) return recusa('inexistente', 'Componente não encontrado.');
+  const fam = familiaDe(p, el.familyId);
+  if (!fam || ehTubo(fam) || (fam.ligacoes?.length ?? 0) === 0) {
+    return recusa('nao_eh_peca', 'O elemento selecionado não é uma peça de conexão trocável.');
+  }
+  if (!Number.isFinite(novoDn) || novoDn <= 0) return recusa('dn_incompativel', `DN ${novoDn} inválido.`);
+  const cat = categoriaDaFamilia(fam.id)?.categoria;
+  if (cat === 'reducao') {
+    return recusa('dn_incompativel', 'Para mudar a bitola de uma redução, troque a peça pelo par de DN desejado.');
+  }
+  if (fam.parametros.some((q) => q.id === 'DN2')) {
+    return recusa(
+      'dn_incompativel',
+      'Esta peça tem duas bitolas (DN e DN2); escolha o tipo de redução equivalente em vez de editar só o DN.',
+      'Troque a peça pelo tipo com o par de bitolas desejado.',
+    );
+  }
+  const dns = dnsDaFamilia(fam);
+  if (dns.length > 0 && !dns.some((d) => iguaisDn(d, novoDn))) {
+    return {
+      ok: false,
+      recusa: 'dn_incompativel',
+      motivo: `A peça ${fam.nome} não possui DN ${novoDn} mm. Bitolas: ${dns.join(', ')}.`,
+      comandos: [],
+      alertas: [],
+      reducoes: 0,
+    };
+  }
+  const atual = dnDaInstancia(p, el);
+  if (atual !== null && iguaisDn(atual, novoDn)) return { ok: true, ...vazio() };
+
+  const pernas = pernasDaPeca(p, el);
+  if (pernas.length === 0) return recusa('nao_eh_peca', 'A peça não tem ligações para reposicionar.');
+  const tipo = tipoDaPeca(pernas);
+  if (!tipo) return recusa('incompativel', 'Não foi possível identificar a geometria da peça.');
+  const centro = centroDaPeca(p, el);
+  const pos = posicionarConexao(fam, centro, { tipo, familiaId: fam.id, direcoes: pernas.map((q) => q.dir), diametros: pernas.map(() => novoDn) });
+  if (!pos) {
+    return recusa('dn_incompativel', `A peça ${fam.nome} não tem a configuração geométrica necessária para DN ${novoDn} mm.`);
+  }
+  const typeId = tipoComDn(fam, novoDn) ?? el.typeId ?? null;
+  const values = { ...(el.values ?? {}), ...pos.values };
+  if (!semErrosNovos(fam, typeId, el.values, values)) {
+    return recusa('dn_incompativel', `A peça ${fam.nome} não aceita DN ${novoDn} mm com os valores atuais.`);
+  }
+  const novaInst: Component = {
+    ...el,
+    typeId,
+    x: pos.x,
+    y: pos.y,
+    z: pos.z,
+    rotation: pos.rotation,
+    inclinacao: pos.inclinacao,
+    mirrored: false,
+    values,
+  };
+  const portasNovas = ligacoesDoComponenteNoMundo(
+    resolverFamilia(fam, { ...(typeId ? { tipoId: typeId } : {}), valores: { ...values, L: 1000 } }),
+    novaInst,
+  );
+  const mapaPortas = new Map(portasNovas.map((l) => [l.id, l]));
+
+  // Sistemas originais: as conexões da peça são desfeitas; os que sumirem são recriados e renomeados no fim (um Ctrl+Z desfaz tudo).
+  const sistemas = new Map<Id, string>();
+  for (const perna of pernas) {
+    if (perna.sistemaId && p.sistemasMep?.[perna.sistemaId]) sistemas.set(perna.sistemaId, p.sistemasMep[perna.sistemaId]!.nome);
+  }
+  const comandos: Command[] = [];
+  if (!p.componentFamilies?.[fam.id]) comandos.push({ type: 'upsertFamily', family: structuredClone(fam) });
+  for (const perna of pernas) {
+    if (perna.viz) comandos.push({ type: 'disconnectComponents', a: el.id, ligacaoA: perna.lig.id });
+  }
+  const rascunhoDescon = new ProjectStore(p);
+  try {
+    for (const c of comandos) rascunhoDescon.exec(c);
+  } catch (e) {
+    return recusa('incompativel', e instanceof Error ? e.message : String(e));
+  }
+  const apagados = new Map<Id, string>();
+  for (const [sid, nome] of sistemas) if (!rascunhoDescon.project.sistemasMep?.[sid]) apagados.set(sid, nome);
+
+  comandos.push({
+    type: 'updateComponent',
+    id: el.id,
+    patch: { familyId: fam.id, typeId, x: pos.x, y: pos.y, z: pos.z, rotation: pos.rotation, inclinacao: pos.inclinacao, mirrored: false, values },
+  });
+
+  const acc: Acumulado = { upserts: new Map(), adicionar: [], atualizar: [], conectar: [], alertas: [], reducoes: 0, usados: new Set() };
+  const restaurados = new Set<Id>();
+  for (const perna of pernas) {
+    const novaPorta = mapaPortas.get(pos.ligacoes[perna.idx] ?? perna.lig.id);
+    if (!novaPorta) return recusa('incompativel', 'Falha ao mapear as ligações da peça com o novo DN.', 'Confira a família da peça.');
+    const sid = perna.sistemaId && apagados.has(perna.sistemaId) && !restaurados.has(perna.sistemaId) ? perna.sistemaId : undefined;
+    if (sid) restaurados.add(sid);
+    const r = planejarLado(p, el, perna, novaPorta, novoDn, sid, cat ?? null, acc);
+    if (!r.ok) return recusa(r.recusa, r.motivo, r.sugestao);
+  }
+
+  for (const family of acc.upserts.values()) comandos.push({ type: 'upsertFamily', family });
+  for (const component of acc.adicionar) comandos.push({ type: 'addComponent', component });
+  for (const u of acc.atualizar) comandos.push(u);
+  for (const c of acc.conectar) comandos.push({ type: 'connectComponents', a: c.a, ligacaoA: c.la, b: c.b, ligacaoB: c.lb, ...(c.sistemaId ? { sistemaId: c.sistemaId } : {}) });
+  for (const [sid, nome] of apagados) {
+    if (restaurados.has(sid)) comandos.push({ type: 'renameMepSystem', id: sid, nome });
+  }
+
+  const conf = verificarRascunho(p, comandos);
+  if (!conf.ok) return recusa('incompativel', `A troca deixaria a rede inconsistente: ${conf.motivo}`);
+  return { ok: true, comandos, alertas: acc.alertas, reducoes: acc.reducoes };
+}

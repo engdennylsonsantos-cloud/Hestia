@@ -3,6 +3,7 @@ import {
   centroDaPeca,
   ligacoesDoComponenteNoMundo,
   pecasCompativeis,
+  planejarTrocaDeDnDaPeca,
   planejarTrocaDePeca,
   posicionarConexao,
   posicaoDaPontaNaBolsa,
@@ -11,6 +12,7 @@ import {
   resolverFamilia,
   trechoDeTubo,
   type PecaCompativel,
+  type PlanoTrocaDnPeca,
 } from '@hestia/engine';
 import {
   familiaDaBiblioteca,
@@ -27,6 +29,7 @@ import { planejarLigacao } from './ligarRota.ts';
 import { ligacoesAbertas } from './tuboApoio.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { aplicarPlanoTrecho, problemasNovos, type V3 } from './tuboPegadoresPlano.ts';
+import type { AmbienteTroca } from './trocaBitolaAplicar.ts';
 import type { ToolEnv } from './types.ts';
 
 /*
@@ -49,6 +52,15 @@ export interface ResultadoReaplicarTipo {
   trocadas: number;
   alertas: string[];
   motivo?: string;
+}
+
+/** Resultado da troca de DN de uma peça em linha (registro, tê, joelho). */
+export interface ResultadoTrocaDnPeca {
+  ok: boolean;
+  recusa?: string;
+  mensagens: string[];
+  /** Reduções inseridas (2 numa peça em linha de dois lados). */
+  reducoes: number;
 }
 
 const dot3 = (u: readonly number[], v: readonly number[]): number => (u[0] ?? 0) * (v[0] ?? 0) + (u[1] ?? 0) * (v[1] ?? 0) + (u[2] ?? 0) * (v[2] ?? 0);
@@ -416,4 +428,36 @@ export function aplicarReaplicarTipo(env: ToolEnv, tipoOuElementoId?: Id): Resul
     });
   }
   return { ok: true, trocadas: plano.trocadas, alertas: plano.alertas };
+}
+
+/** Roda os comandos do plano num store descartável; devolve a mensagem do primeiro erro, ou `null` se tudo passou. */
+function ensaiarDnPeca(env: AmbienteTroca, plano: PlanoTrocaDnPeca): string | null {
+  const rascunho = new ProjectStore(env.project());
+  try {
+    for (const c of plano.comandos) rascunho.exec(c);
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/**
+ * Aplica o plano da troca de DN de uma peça: confere no rascunho e roda TODOS os comandos numa única transação (1 Ctrl+Z). Plano
+ * recusado ou que falha no ensaio não altera nada.
+ */
+export function aplicarTrocaDeDnDaPeca(env: AmbienteTroca, plano: PlanoTrocaDnPeca): ResultadoTrocaDnPeca {
+  if (!plano.ok) return { ok: false, recusa: plano.motivo ?? 'Troca de DN da peça recusada.', mensagens: [], reducoes: 0 };
+  const mensagens = plano.reducoes > 0 ? [`${plano.reducoes} ${plano.reducoes === 1 ? 'redução inserida' : 'reduções inseridas'}.`] : [];
+  if (plano.comandos.length === 0) return { ok: true, mensagens, reducoes: 0 };
+  const erro = ensaiarDnPeca(env, plano);
+  if (erro !== null) return { ok: false, recusa: `Não foi possível trocar o DN da peça: ${erro}`, mensagens: [], reducoes: 0 };
+  env.transaction('Trocar DN da peça', () => {
+    for (const c of plano.comandos) env.exec(c);
+  });
+  return { ok: true, mensagens, reducoes: plano.reducoes };
+}
+
+/** Planeja e aplica a troca do DN da peça `pecaId` para `novoDn` (mm), mantendo o DN dos tubos e inserindo reduções. */
+export function trocarDnDaPeca(env: AmbienteTroca, pecaId: Id, novoDn: number): ResultadoTrocaDnPeca {
+  return aplicarTrocaDeDnDaPeca(env, planejarTrocaDeDnDaPeca(env.project(), pecaId, novoDn));
 }

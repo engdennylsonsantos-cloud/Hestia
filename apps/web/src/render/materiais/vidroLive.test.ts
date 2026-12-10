@@ -74,7 +74,8 @@ describe('vidro ao vivo (paraSceneMaterial)', () => {
     expect(porId.get('mat_vidro')?.color.toLowerCase()).toBe('#c44536');
     expect(porId.get('mat_vidro#ds')?.doubleSided).toBe(true);
     expect(porId.get('mat_vidro#ds')?.opacity).toBeCloseTo(0.8, 3);
-    expect(porId.get('mat_vidro#smoke')?.opacity).toBeCloseTo(0.8, 3);
+    // O fumê mantém a transparência própria (0,55) ao editar o vidro base; a cor/ior seguem a edição (liberado pelo dono 10/12).
+    expect(porId.get('mat_vidro#smoke')?.opacity).toBeCloseTo(0.55, 3);
     expect(porId.get('c:jan1#vidro')?.opacity).toBeCloseTo(0.8, 3);
     expect(porId.get('c:jan1#vidro')?.ior).toBeCloseTo(1.6, 3);
   });

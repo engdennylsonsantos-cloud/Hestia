@@ -37,7 +37,7 @@ describe('DXF das plantas padrão: iguais às de antes', () => {
   it('planDxf da planta padrão e o lote de plantas não mudam', () => {
     const p = projeto().project;
     const terreo = planDxf(p, 'lv_0');
-    expect([terreo.length, fnv(terreo)]).toEqual([164201, '1d4c1256']);
+    expect([terreo.length, fnv(terreo)]).toEqual([165231, '151f4947']);
     const pav2 = planDxf(p, 'lv_1');
     expect([pav2.length, fnv(pav2)]).toEqual([4575, 'dff6b3af']);
     const alvos = dxfBatchTargetsOf(p).filter((t) => t.kind === 'plan').map((t) => t.key);
@@ -76,7 +76,7 @@ describe('plantas de disciplina no DXF e no lote', () => {
     const estrutura = planDxf(s.project, 'lv_0', true, undefined, 'pt', 'pv1');
     expect(estrutura).not.toBe(padrao);
     expect(estrutura.length).toBeLessThan(padrao.length);
-    expect(fnv(padrao)).toBe('1d4c1256');
+    expect(fnv(padrao)).toBe('151f4947');
   });
 
   it('anotações: a planta de disciplina sai só com as dela; a padrão só com as do nível', () => {

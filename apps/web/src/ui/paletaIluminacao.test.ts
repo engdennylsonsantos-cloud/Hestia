@@ -40,7 +40,7 @@ describe('categoria Iluminação na paleta da Biblioteca', () => {
 
   it('cada família tem miniatura com as peças da família (contagem literal)', () => {
     const esperado: Record<string, number> = {
-      fam_luz_spot_embutir: 2,
+      fam_luz_spot_embutir: 3, // lente difusora (07/12)
       fam_luz_plafon: 2,
       fam_luz_pendente: 5,
       fam_luz_arandela: 2,

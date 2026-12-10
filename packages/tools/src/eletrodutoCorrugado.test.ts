@@ -67,20 +67,24 @@ describe('Eletroduto corrugado: traçado livre', () => {
     clickAt(t, 1, 1);
     expect(Object.keys(ctx.store.project.componentFamilies ?? {})).toEqual([CORRUGADO]);
   });
-  it('mudança de cota entre cliques (painel muda o z): o trecho fica inclinado, sem prumada nem peça', () => {
+  it('mudança de cota entre cliques (painel muda o z): sobe e anda em trechos ortogonais ligados por curva flexível, sem prumada rígida nem peça', () => {
     const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     opcoesEletroduto.z = 1.4;
     clickAt(t, 2, 0);
     const ts = trechos(ctx);
-    expect(ts).toHaveLength(2);
-    expect(comps(ctx)).toHaveLength(2);
-    const ext = ts.map((c) => extremosDoTubo(ctx.store.project, c)!).sort((a, b) => a.a[0] - b.a[0]);
-    expect(ext[0]!.b[2] - ext[0]!.a[2]).toBeCloseTo(0, 6);
-    expect(ext[1]!.a[2]).toBeCloseTo(0.5, 6);
-    expect(ext[1]!.b[2]).toBeCloseTo(1.4, 6);
-    expect(ts.filter((c) => Math.abs((c.inclinacao?.[0] ?? Math.PI / 2) - Math.PI / 2) > 1e-6)).toHaveLength(1);
+    expect(ts).toHaveLength(3);
+    expect(comps(ctx)).toHaveLength(3);
+    const ext = ts.map((c) => extremosDoTubo(ctx.store.project, c)!);
+    // Nenhum trecho inclinado: cada um anda em um eixo só (a mudança de cota é um trecho vertical).
+    for (const e of ext) {
+      const eixos = [Math.abs(e.b[0] - e.a[0]) > 1e-6, Math.abs(e.b[1] - e.a[1]) > 1e-6, Math.abs(e.b[2] - e.a[2]) > 1e-6].filter(Boolean);
+      expect(eixos).toHaveLength(1);
+    }
+    const zs = ext.flatMap((e) => [e.a[2], e.b[2]]);
+    expect(Math.min(...zs)).toBeCloseTo(0.5, 6);
+    expect(Math.max(...zs)).toBeCloseTo(1.4, 6);
     expect(avisosDeRede(ctx)).toEqual([]);
   });
   it('a rede fica sem avisos de afastada, incompatível, coladas ou curvatura nos cantos válidos', () => {
@@ -140,18 +144,18 @@ describe('Eletroduto corrugado: raio mínimo de curvatura', () => {
     expect(trechos(ctx)).toHaveLength(1);
     expect(msgs[msgs.length - 1]).toContain('trecho anterior');
   });
-  it('canto de 45° pede menos trecho que o de 90°: com o trecho anterior de 0,1 m o 45° passa e o 90° não', () => {
+  it('com o trecho anterior de 0,1 m, a rota que continua no eixo passa e a que vira no canto bloqueia (o canto de 90° pede R)', () => {
     expect(tangenteDoCanto(R20, 45)).toBeLessThan(tangenteDoCanto(R20, 90));
-    const a45 = ambiente();
-    clickAt(a45.t, 0, 0);
-    clickAt(a45.t, 0.1, 0);
-    clickAt(a45.t, 1.1, 1);
-    expect(trechos(a45.ctx)).toHaveLength(2);
-    const a90 = ambiente();
-    clickAt(a90.t, 0, 0);
-    clickAt(a90.t, 0.1, 0);
-    clickAt(a90.t, 0.1, 1);
-    expect(trechos(a90.ctx)).toHaveLength(1);
+    const continua = ambiente();
+    clickAt(continua.t, 0, 0);
+    clickAt(continua.t, 0.1, 0);
+    clickAt(continua.t, 1.1, 1);
+    expect(trechos(continua.ctx)).toHaveLength(3);
+    const vira = ambiente();
+    clickAt(vira.t, 0, 0);
+    clickAt(vira.t, 0.1, 0);
+    clickAt(vira.t, 0.1, 1);
+    expect(trechos(vira.ctx)).toHaveLength(1);
   });
   it('comprimento mínimo do trecho (B2): 5 mm digitados são bloqueados', () => {
     const { ctx, msgs, t } = ambiente();
@@ -191,7 +195,7 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     expect(avisosDeRede(ctx)).toEqual([]);
     expect(diagnosticarRede(ctx.store.project).filter((d) => d.codigo === 'ligacao_aberta' && ts.some((c) => c.id === d.elementId))).toEqual([]);
   });
-  it('de uma caixa a outra em linha oblíqua: a ligação flexível aceita a direção livre (sem "incompatível")', () => {
+  it('de uma caixa a outra em linha oblíqua: o traçado vira trechos ortogonais e a ligação flexível não acusa "incompatível"', () => {
     const { ctx, t } = ambiente();
     const cx1 = caixa(ctx, 'cx1', 0, 0);
     const cx2 = caixa(ctx, 'cx2', 2.025, 1, 90);
@@ -200,7 +204,13 @@ describe('Eletroduto corrugado: caixa e dispositivo', () => {
     opcoesEletroduto.z = p1.z;
     clickAt(t, p1.x, p1.y);
     clickAt(t, p2.x, p2.y);
-    expect(trechos(ctx)).toHaveLength(1);
+    const ts = trechos(ctx);
+    expect(ts).toHaveLength(2);
+    for (const c of ts) {
+      const e = extremosDoTubo(ctx.store.project, c)!;
+      const eixos = [Math.abs(e.b[0] - e.a[0]) > 1e-6, Math.abs(e.b[1] - e.a[1]) > 1e-6, Math.abs(e.b[2] - e.a[2]) > 1e-6].filter(Boolean);
+      expect(eixos).toHaveLength(1);
+    }
     expect(diagnosticarRede(ctx.store.project).filter((d) => d.codigo === 'incompativel')).toEqual([]);
   });
 });

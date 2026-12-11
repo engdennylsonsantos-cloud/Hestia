@@ -9,13 +9,14 @@ import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { type PlanoTrecho } from './tuboPegadoresPlano.ts';
 import { type Verificacao } from './tuboRota.ts';
+import { dnDaPortaTexto } from './tuboPortas.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
 
-const ALCANCE_PX = 90;
+const ALCANCE_PX = 160;
 const RAIO_PX = 6;
 const RAIO_ATIVO_PX = 10;
 const SETA_PX = 26;
-const MAXIMO_MARCADAS = 14;
+const MAXIMO_MARCADAS = 32;
 const LADOS = 20;
 
 export function quadroAtivo(env: ToolEnv): QuadroVista | null {
@@ -84,23 +85,25 @@ export function portaNaVistaEm(
   return melhor;
 }
 
-/** Halos das portas livres compatíveis na vista `(t, z)`. */
+/** Halos das portas livres compatíveis na vista `(t, z)`. Quando `ponta` é nula, aceita qualquer domínio de tubulação. */
 export function itensPortasNaVista(
   p: Project,
   q: QuadroVista,
   tz: Vec2,
-  ponta: LigacaoResolvida,
+  ponta: LigacaoResolvida | null,
   pega: LigacaoAberta | null,
   mpp: number,
   bitolaLivre: boolean,
   excluirOrigem?: readonly number[],
   hidden?: ReadonlySet<Id>,
+  excluirCompId?: Id,
 ): PreviewItem[] {
   const alcance = ALCANCE_PX * mpp;
   const cand: Array<{ ab: LigacaoAberta; at: Vec2; d: number }> = [];
   for (const ab of semOrigem(ligacoesAbertas(p), excluirOrigem)) {
-    if (hidden?.has(ab.componentId)) continue;
-    if (!portaCompativelCom(ponta, ab, bitolaLivre, p)) continue;
+    if (hidden?.has(ab.componentId) || (excluirCompId && ab.componentId === excluirCompId)) continue;
+    if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) continue;
+    if (ponta && !portaCompativelCom(ponta, ab, bitolaLivre, p)) continue;
     const mv = mundoParaVista(q, ab.lig.posicaoMundo);
     if (!dentro(q, mv.t, mv.prof)) continue;
     const d = Math.hypot(mv.t - tz.x, mv.z - tz.y);
@@ -121,7 +124,7 @@ export function itensPortasNaVista(
     if (nd > 0.25) {
       itens.push({ kind: 'line', a: c, b: { x: c.x + (dt / nd) * SETA_PX * mpp, y: c.y + ((dz ?? 0) / nd) * SETA_PX * mpp }, halo: true });
     }
-    itens.push({ kind: 'label', at: c, text: `Porta: ${pega.lig.nome}` });
+    itens.push({ kind: 'label', at: c, text: `Porta: ${pega.lig.nome}${dnDaPortaTexto(pega.lig)}` });
   }
   return itens;
 }
@@ -238,13 +241,17 @@ export function resolvePontoTuboNaVista(
   meioPermitido: boolean,
 ): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null } {
   const deTz = inicio ? proj2d(q, inicio.xyz) : undefined;
-  let tz = snapFn(p, deTz ? { from: deTz } : {});
-  if (deTz && (p.shift || env.options().orthoLock)) {
-    tz = Math.abs(tz.x - deTz.x) >= Math.abs(tz.y - deTz.y) ? { x: tz.x, y: deTz.y } : { x: deTz.x, y: tz.y };
-  }
   const proj = env.project();
   const hidden = env.section?.()?.hidden?.();
-  const porta = portaNaVistaEm(proj, q, tz, tol, ehFim ? ctx.pontas.fim : ctx.pontas.inicio, bitolaLivre, {
+  const pontaAt = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
+  const portaDireta = !p.shift
+    ? portaNaVistaEm(proj, q, p.raw, tol, pontaAt, bitolaLivre, { excluirOrigem: inicio?.xyz, hidden })
+    : null;
+  let tz = portaDireta ? proj2d(q, portaDireta.lig.posicaoMundo) : snapFn(p, deTz ? { from: deTz } : {});
+  if (!portaDireta && deTz && (p.shift || env.options().orthoLock)) {
+    tz = Math.abs(tz.x - deTz.x) >= Math.abs(tz.y - deTz.y) ? { x: tz.x, y: deTz.y } : { x: deTz.x, y: tz.y };
+  }
+  const porta = portaDireta ?? portaNaVistaEm(proj, q, tz, tol, pontaAt, bitolaLivre, {
     excluirOrigem: inicio?.xyz,
     hidden,
   });

@@ -493,6 +493,10 @@ export interface SegmentoPrevia3D {
   dashed?: boolean;
   invalid?: boolean;
   point?: readonly [number, number, number];
+  /** Marcador de snap em ponto de ligação 3D: 'livre' (anel azul) ou 'ativa' (anel duplo + seta verde). */
+  portKind?: 'livre' | 'ativa';
+  normal?: readonly [number, number, number];
+  label?: string;
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */

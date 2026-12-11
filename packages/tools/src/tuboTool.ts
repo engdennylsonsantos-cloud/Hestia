@@ -14,7 +14,7 @@ import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
-import { pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
+import { marcadoresPortas3d, pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
 import { pontoDigitadoNaVista, previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
@@ -286,9 +286,25 @@ export class TuboTool extends ToolBase {
       return;
     }
     const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
-    this.segs3d = (p.ray3d || p.hitZ !== undefined) ? segmentosVerificacao3d(this.inicio, pt, v) : [];
+    const pontaAtual = this.inicio ? ctx.pontas.fim : ctx.pontas.inicio;
+    const abertas = semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz);
+    const aceitaDn = (id: Id): boolean => this.aceitaDnDiferenteNaPorta(ctx, id);
+    if (p.ray3d || p.hitZ !== undefined) {
+      this.segs3d = [
+        ...segmentosVerificacao3d(this.inicio, pt, v),
+        ...marcadoresPortas3d(this.env, this.cursor3d ?? pt.xyz, pontaAtual, this.porta, this.bitolaLivre(ctx), {
+          excluirOrigem: this.inicio?.xyz,
+          excluirCompId: this.inicio?.alvo?.componentId,
+        }),
+      ];
+    } else {
+      this.segs3d = [];
+    }
     const cursorPlan = { x: pt.xyz[0], y: pt.xyz[1] };
-    this.items.push(...itensDePortas(cursorPlan, this.inicio ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz), this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx)), { kind: 'point', at: cursorPlan });
+    this.items.push(
+      ...itensDePortas(cursorPlan, pontaAtual, abertas, this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx), aceitaDn),
+      { kind: 'point', at: cursorPlan },
+    );
     if (this.meio) {
       const sem = semDerivacao(ctx.familia.id, regrasDoDominio(ctx, this.env.project(), this.opc.dn), ctx.pontas.inicio.dominio);
       this.items.push(...itensDoMeio(this.meio, this.env.metersPerPixel(), sem ? 'Sem derivação neste tipo' : `Derivar aqui (DN ${this.meio.ext.dn})`));

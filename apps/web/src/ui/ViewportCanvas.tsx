@@ -16,7 +16,7 @@ import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
 import { selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
-import { montarPointer3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
+import { dicaSnap3dEmTela, montarPointer3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
@@ -599,7 +599,18 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         m.highlight(st.selection, st.hover, st.avisoParede ? [st.avisoParede] : []);
         m.highlightSubelemento(p, st.subElemento);
         sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada);
-        sincronizarPrevia3d(m.scene, editor.activeTool, true);
+        const segs3d = sincronizarPrevia3d(m.scene, editor.activeTool, true);
+        const snapTipEl = snap3dTipRef.current;
+        if (snapTipEl) {
+          const tip = dicaSnap3dEmTela(m.orbit.camera, { width: w, height: h }, segs3d);
+          if (tip) {
+            if (snapTipEl.textContent !== tip.text) snapTipEl.textContent = tip.text;
+            snapTipEl.style.transform = `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px) translate(8px, -100%)`;
+            snapTipEl.style.display = 'block';
+          } else if (snapTipEl.style.display !== 'none') {
+            snapTipEl.style.display = 'none';
+          }
+        }
         if (st.facePaint.active && st.facePaint.hoverHit) {
           const hit = st.facePaint.hoverHit;
           const hlKey = `${editor.store.version}|${st.facePaint.mode}|${st.facePaint.layerMode}|${hit.elementId}|${hit.face}|${hit.layerIndex}`;
@@ -669,6 +680,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       return;
     }
     clearFaceHighlight();
+    if (snap3dTipRef.current && snap3dTipRef.current.style.display !== 'none') snap3dTipRef.current.style.display = 'none';
     // Painel inativo: câmera 2D própria do canvas, enquadrando a vista dele; o ativo usa a do controlador (como sempre).
     const ativo = isActiveRef.current;
     const antes = ativo ? editor.viewport() : (ownCamera.current?.v ?? null);
@@ -980,6 +992,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const sectionDimDrag = useRef<{ grip: SectionDimensionGrip; at: Pt; start: Pt } | null>(null);
   /** Linha de nível do corte em arraste vertical (cota de partida, y de partida no desenho e cota da prévia; só grava ao soltar). */
   const levelChipRef = useRef<HTMLSpanElement>(null);
+  const snap3dTipRef = useRef<HTMLSpanElement>(null);
   const sectionLevelDrag = useRef<{ levelId: Id; startZ: number; startY: number; z: number; start: Pt } | null>(null);
   /** Ponta da linha de nível em arraste (extensão da prévia; só grava ao soltar). */
   /** Bolinha da cabeça do nível em arraste (ponto de partida no desenho, cabeça de partida e cabeça da prévia; só grava ao soltar). */
@@ -2227,7 +2240,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       <NivelCotaEditor ref={cotaRef} />
       <GizmoInput3D ref={gizmoInputRef} />
       <div ref={caixaRef} style={CAIXA_DE_SELECAO_STYLE} />
-      <div className="labels" aria-hidden="true"><span ref={levelChipRef} className="dim-label" style={{ left: 0, top: 0, display: 'none' }} /></div>
+      <div className="labels" aria-hidden="true">
+        <span ref={levelChipRef} className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
+        <span ref={snap3dTipRef} data-testid="snap-3d-tip" className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
+      </div>
       {ui.view === '3d' && <Progresso3D />}
       <ProgressoAbertura />
     </div>

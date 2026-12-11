@@ -2,15 +2,16 @@ import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
-import { alvoLigar3d } from './planoTresD.ts';
+import { alvoLigar3d, marcadoresPortas3d } from './planoTresD.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
-import { itensPlanoNaVista, meioDeTuboNaVista, portaNaVistaEm, quadroAtivo } from './tuboCorteHelper.ts';
+import { ligacoesAbertas, semOrigem, type LigacaoAberta } from './tuboApoio.ts';
+import { itensPlanoNaVista, itensPortasNaVista, meioDeTuboNaVista, portaNaVistaEm, quadroAtivo } from './tuboCorteHelper.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho } from './tuboPegadoresPlano.ts';
+import { dnDaPortaTexto, itensDePortas } from './tuboPortas.ts';
 import type { PointerInfo, PreviewItem, SegmentoPrevia3D } from './types.ts';
 
 /**
@@ -88,6 +89,9 @@ export class LigarTool extends ToolBase {
   private indice = 0;
   private chaveAlvo = '';
   private travado = false;
+  private raw: Vec2 = { x: 0, y: 0 };
+  private hoverPorta: LigacaoAberta | null = null;
+  private lastPtr3d: { cursor: readonly [number, number, number] } | null = null;
 
   protected reset(): void {
     this.origem = null;
@@ -95,6 +99,8 @@ export class LigarTool extends ToolBase {
     this.indice = 0;
     this.chaveAlvo = '';
     this.travado = false;
+    this.hoverPorta = null;
+    this.lastPtr3d = null;
     this.items = [];
     this.inf = null;
   }
@@ -135,6 +141,25 @@ export class LigarTool extends ToolBase {
     const itens: PreviewItem[] = [];
     if (this.origem) {
       const c = q ? (() => { const mv = mundoParaVista(q, this.origem!.lig.posicaoMundo); return { x: mv.t, y: mv.z }; })() : { x: this.origem.lig.posicaoMundo[0], y: this.origem.lig.posicaoMundo[1] };
+      const abertasCompativeis = semOrigem(ligacoesAbertas(p), this.origem.lig.posicaoMundo).filter(
+        (ab) => ab.componentId !== this.origem!.componentId && ab.lig.dominio === this.origem!.lig.dominio,
+      );
+      if (q) {
+        itens.push(
+          ...itensPortasNaVista(p, q, this.raw, null, this.hoverPorta, mpp, true, this.origem.lig.posicaoMundo, this.env.section?.()?.hidden?.(), this.origem.componentId)
+            .filter((item) => {
+              if (item.kind !== 'polygon') return true;
+              const cx = item.ring.reduce((s, pt) => s + pt.x, 0) / Math.max(item.ring.length, 1);
+              const cy = item.ring.reduce((s, pt) => s + pt.y, 0) / Math.max(item.ring.length, 1);
+              return abertasCompativeis.some((ab) => {
+                const mv = mundoParaVista(q, ab.lig.posicaoMundo);
+                return Math.hypot(mv.t - cx, mv.z - cy) < 0.02;
+              });
+            }),
+        );
+      } else {
+        itens.push(...itensDePortas(this.raw, null, abertasCompativeis, this.hoverPorta, mpp, true));
+      }
       itens.push(halo(c, RAIO_HALO * mpp));
       itens.push({ kind: 'highlight', ids: [this.origem.componentId] });
     }
@@ -149,7 +174,7 @@ export class LigarTool extends ToolBase {
       return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, { excluirCompId, hidden: this.env.section?.()?.hidden?.() });
     }
     if (ptr && (ptr.ray3d || ptr.hitZ !== undefined)) {
-      return alvoLigar3d(this.env, ptr, this.tolerancia(), excluirCompId).porta;
+      return alvoLigar3d(this.env, ptr, this.tolerancia(), excluirCompId, this.origem?.lig.dominio).porta;
     }
     return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId);
   }
@@ -161,7 +186,7 @@ export class LigarTool extends ToolBase {
     const levelId = this.env.levelId();
     const q = this.quadroVista();
     if (!q && (ptr.ray3d || ptr.hitZ !== undefined)) {
-      const a3d = alvoLigar3d(this.env, ptr, tol, this.origem.componentId);
+      const a3d = alvoLigar3d(this.env, ptr, tol, this.origem.componentId, this.origem.lig.dominio);
       if (a3d.porta) return { tipo: 'porta', alvo: a3d.porta };
       if (a3d.meio) return { tipo: 'meio', meio: a3d.meio };
       return null;
@@ -205,13 +230,28 @@ export class LigarTool extends ToolBase {
     this.raw = p.raw;
     const proj = this.env.project();
     const mpp = this.env.metersPerPixel();
+    if (p.ray3d || p.hitZ !== undefined) {
+      const zCursor = p.hitZ ?? this.origem?.lig.posicaoMundo[2] ?? 0;
+      this.lastPtr3d = { cursor: [p.raw.x, p.raw.y, zCursor] };
+    } else {
+      this.lastPtr3d = null;
+    }
     if (!this.origem) {
       const sob = this.buscarPorta(proj, p.raw, undefined, p);
+      this.hoverPorta = sob;
       const q = this.quadroVista();
-      const pos = sob && q ? (() => { const mv = mundoParaVista(q, sob.lig.posicaoMundo); return { x: mv.t, y: mv.z }; })() : sob ? { x: sob.lig.posicaoMundo[0], y: sob.lig.posicaoMundo[1] } : null;
-      this.items = sob && pos ? [halo(pos, RAIO_HALO * mpp), { kind: 'label', at: pos, text: `Porta: ${sob.lig.nome}` }] : [];
+      const hidden = this.env.section?.()?.hidden?.();
+      this.items = q
+        ? itensPortasNaVista(proj, q, p.raw, null, sob, mpp, true, undefined, hidden)
+        : itensDePortas(p.raw, null, ligacoesAbertas(proj), sob, mpp, true);
+      if (sob) {
+        const pos = q ? (() => { const mv = mundoParaVista(q, sob.lig.posicaoMundo); return { x: mv.t, y: mv.z }; })() : { x: sob.lig.posicaoMundo[0], y: sob.lig.posicaoMundo[1] };
+        const hasLabel = this.items.some((it) => it.kind === 'label');
+        if (!hasLabel) this.items.push({ kind: 'label', at: pos, text: `Porta: ${sob.lig.nome}${dnDaPortaTexto(sob.lig)}` });
+      }
       return;
     }
+    this.hoverPorta = this.buscarPorta(proj, p.raw, this.origem.componentId, p);
     if (!this.travado) {
       const dest = this.resolverDestino(proj, p, false);
       this.atualizarAlternativas(dest);
@@ -221,6 +261,22 @@ export class LigarTool extends ToolBase {
 
   preview3d(): SegmentoPrevia3D[] {
     const out: SegmentoPrevia3D[] = [];
+    if (this.lastPtr3d) {
+      out.push(
+        ...marcadoresPortas3d(
+          this.env,
+          this.lastPtr3d.cursor,
+          null,
+          this.hoverPorta,
+          true,
+          {
+            excluirOrigem: this.origem?.lig.posicaoMundo,
+            excluirCompId: this.origem?.componentId,
+            dominio: this.origem?.lig.dominio,
+          },
+        ),
+      );
+    }
     if (this.origem) {
       const o = this.origem.lig.posicaoMundo;
       out.push({ a: o, b: o, point: o });

@@ -93,19 +93,40 @@ fn sun_transmittance(mu_s: f32) -> vec3<f32> {
     return textureSampleLevel(transmittance_tex, lut_sampler, uv, 0.0).rgb;
 }
 
-/// Disco solar: `E_c · T_sun / Ω` dentro do raio angular, borda suavizada em ~0,02°.
+// Escurecimento de limbo do disco solar: `I(μ) = 1 − u (1 − μ)`, `μ = √(1 − (θ/R)²)`. `u ≈ 0,6` no visível; o
+// disco médio vale `1 − u/3`, então dividir por ele mantém a iluminância `E` do sol (só redistribui no disco).
+const SUN_LIMB_U: f32 = 0.6;
+// Aréola circunsolar (espalhamento frontal dos aerossóis): radiância relativa ao disco na borda e queda em lei de
+// potência `(R/θ)^p`. Pequena (0,04 % na borda): o disco passa de 1e9 cd/m², então até ~17 raios o valor já passa do teto do
+// `Rgba16Float` e satura; só a cauda externa (abaixo do teto) desenha o halo suave em volta do sol.
+const SUN_AUREOLE_EDGE: f32 = 0.0004;
+const SUN_AUREOLE_POWER: f32 = 2.2;
+// Alcance máximo da aréola em raios solares (além disso o céu do espalhamento já domina).
+const SUN_AUREOLE_RANGE: f32 = 60.0;
+
+/// Disco solar físico (`E_c · T_sun / Ω`) com limbo escurecido, borda suavizada em ~0,02° e aréola circunsolar.
 fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
     let sun = normalize(sky.sun_dir.xyz);
-    let cos_angle = dot(dir, sun);
     let radius = sky.geometry.x;
-    let cos_radius = cos(radius);
-    let edge = smoothstep(cos_radius - 2e-6, cos_radius, cos_angle);
-    if (edge <= 0.0) {
-        return vec3<f32>(0.0);
-    }
+    // Ângulo ao centro do sol sem o erro de `acos` perto de 0: `θ = 2·asin(|d − s| / 2)`.
+    let theta = 2.0 * asin(clamp(0.5 * length(dir - sun), 0.0, 1.0));
     let omega = PI * radius * radius;
     let t = sun_transmittance(clamp(sun.z, -1.0, 1.0));
-    return sun_illuminance() * t / omega * edge;
+    let base = sun_illuminance() * t / omega;
+    let x = theta / radius;
+    var level = 0.0;
+    if (x < 1.0) {
+        let mu = sqrt(max(1.0 - x * x, 0.0));
+        let limb = (1.0 - SUN_LIMB_U * (1.0 - mu)) / (1.0 - SUN_LIMB_U / 3.0);
+        // Borda suave (~0,02°, 9 % do raio) em vez de um degrau.
+        let edge = 1.0 - smoothstep(0.91, 1.0, x);
+        level = limb * edge;
+    }
+    if (x >= 1.0 && x < SUN_AUREOLE_RANGE) {
+        // Fecha em zero no alcance máximo para não deixar degrau.
+        level = SUN_AUREOLE_EDGE * pow(1.0 / x, SUN_AUREOLE_POWER) * (1.0 - smoothstep(0.7 * SUN_AUREOLE_RANGE, SUN_AUREOLE_RANGE, x));
+    }
+    return base * level;
 }
 
 @fragment

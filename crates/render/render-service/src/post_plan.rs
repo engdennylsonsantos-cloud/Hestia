@@ -175,6 +175,8 @@ pub const BLOOM_HIGHLIGHT_LEVEL: f32 = 1.0;
 /// Janela do limiar suave do bloom, como fração do limiar (smoothstep); 0 seria degrau.
 // spec: ficha W74 §véu — rampa de meio limiar para o realce não cintilar na parede.
 pub const BLOOM_HIGHLIGHT_KNEE_FRACTION: f32 = 0.5;
+/// Níveis da pirâmide do bloom no plano do projeto (prévia e captura); o padrão do módulo é 6.
+pub const BLOOM_MIPS_WIDE: u32 = 8;
 
 /// Fator de intensidade do bloom num interior fechado de dia (W74).
 // spec: ficha W74 §véu — o peso do painel (`grade.bloom`) é reduzido à metade no interior.
@@ -214,6 +216,8 @@ pub fn bloom_plan_for(settings: &RenderSettings, interior_day: bool) -> BloomPla
     let mut plan = BloomPlan {
         threshold,
         knee: threshold * BLOOM_HIGHLIGHT_KNEE_FRACTION,
+        // 8 níveis (6 antes): o halo do sol/janelas alcança ~250 px a 1440p e fecha suave, sem borda do último nível.
+        mips: BLOOM_MIPS_WIDE,
         ..BloomPlan::from_settings(settings)
     };
     if interior_day {

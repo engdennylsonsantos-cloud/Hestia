@@ -1,5 +1,5 @@
 import {
-  diagnosticarEletrica, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica,
+  ambienteDoComponente, diagnosticarEletrica, resolveRooms, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica,
 } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { t as traduzir, type Lang } from '../../editor/i18n.ts';
@@ -20,6 +20,18 @@ export interface ItemConferir {
   elementId?: Id;
   circuitoId?: Id;
   texto: string;
+  /** Nome do elemento para o usuário (marca ou nome da família), quando o aviso aponta uma peça. */
+  nome?: string;
+  /** Ambiente (nome do espaço) onde a peça está, quando há. */
+  ambiente?: string;
+}
+
+/** Avisos iguais (mesmo código e mesmo texto) agrupados numa linha, com a lista de elementos afetados. */
+export interface GrupoConferir {
+  codigo: string;
+  gravidade: Gravidade;
+  texto: string;
+  itens: ItemConferir[];
 }
 
 const ORDEM: Record<Gravidade, number> = { erro: 0, aviso: 1, info: 2 };
@@ -91,7 +103,35 @@ export function conferirEletrica(p: Project, lang: Lang = 'pt'): ItemConferir[] 
   }
   for (const a of verificarComandos(p)) adicionar(a.codigo, a.elementId, undefined);
 
-  return itens.sort((a, b) => ORDEM[a.gravidade] - ORDEM[b.gravidade] || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0) || (a.elementId ?? '').localeCompare(b.elementId ?? ''));
+  const salasPorNivel: SalasPorNivel = new Map();
+  const identificados = itens.map((i) => identificar(p, i, salasPorNivel));
+  return identificados.sort((a, b) => ORDEM[a.gravidade] - ORDEM[b.gravidade] || (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0) || (a.elementId ?? '').localeCompare(b.elementId ?? ''));
+}
+
+/** Salas resolvidas por nível, para identificar centenas de avisos sem refazer a geometria dos ambientes a cada um. */
+type SalasPorNivel = Map<Id, ReturnType<typeof resolveRooms>>;
+
+/** Acrescenta nome e ambiente do elemento apontado, para a lista dizer QUAL caixa ou ponto (vistoria 11/12, A8). */
+function identificar(p: Project, item: ItemConferir, salasPorNivel: SalasPorNivel): ItemConferir {
+  const e = item.elementId !== undefined ? p.elements[item.elementId] : undefined;
+  if (!isComponent(e)) return item;
+  const nome = e.mark.trim() !== '' ? e.mark : p.componentFamilies?.[e.familyId]?.nome ?? e.familyId;
+  let salas = salasPorNivel.get(e.levelId);
+  if (!salas) { salas = resolveRooms(p, e.levelId); salasPorNivel.set(e.levelId, salas); }
+  const ambiente = ambienteDoComponente(p, e, salas) ?? undefined;
+  return { ...item, nome, ...(ambiente ? { ambiente } : {}) };
+}
+
+/** Agrupa os avisos com o mesmo código e o mesmo texto (ex.: 15 "Caixa sem eletroduto ligado") numa linha só. Função pura. */
+export function agruparConferir(itens: readonly ItemConferir[]): GrupoConferir[] {
+  const grupos = new Map<string, GrupoConferir>();
+  for (const i of itens) {
+    const chave = `${i.codigo}\u0000${i.texto}`;
+    const g = grupos.get(chave) ?? { codigo: i.codigo, gravidade: i.gravidade, texto: i.texto, itens: [] };
+    g.itens.push(i);
+    grupos.set(chave, g);
+  }
+  return [...grupos.values()];
 }
 
 /** Quantos itens pedem atenção (erro e aviso; a informação não conta). */

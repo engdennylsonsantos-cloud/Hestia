@@ -1051,6 +1051,10 @@ const PT = {
   tl_mass_profile_elipse: 'Elipse',
   tl_mass_profile_poligono: 'Polígono regular',
   tl_mass_profile_livre: 'Livre',
+  tl_ligar_direto: 'Direto',
+  tl_ligar_pelo_forro: 'Pelo forro',
+  tl_ligar_pela_parede: 'Pela parede',
+  tl_ligar_pelo_piso: 'Pelo piso',
 } as const;
 
 export type Dict = typeof PT;
@@ -2073,6 +2077,10 @@ const EN: Record<DictKey, string> = {
   tl_mass_profile_elipse: 'Ellipse',
   tl_mass_profile_poligono: 'Regular polygon',
   tl_mass_profile_livre: 'Freeform',
+  tl_ligar_direto: 'Direct',
+  tl_ligar_pelo_forro: 'Through ceiling',
+  tl_ligar_pela_parede: 'Through wall',
+  tl_ligar_pelo_piso: 'Through floor',
 };
 
 /** Texto da chave no idioma pedido, com interpolação `{nome}`. EN ausente cai em PT; nunca devolve `undefined`. */
@@ -3179,6 +3187,10 @@ const ES: Record<DictKey, string> = {
   tl_mass_profile_elipse: 'Elipse',
   tl_mass_profile_poligono: 'Polígono regular',
   tl_mass_profile_livre: 'Libre',
+  tl_ligar_direto: 'Directo',
+  tl_ligar_pelo_forro: 'Por el cielo raso',
+  tl_ligar_pela_parede: 'Por la pared',
+  tl_ligar_pelo_piso: 'Por el piso',
 };
 
 const DE: Record<DictKey, string> = {
@@ -4198,6 +4210,10 @@ const DE: Record<DictKey, string> = {
   tl_mass_profile_elipse: 'Ellipse',
   tl_mass_profile_poligono: 'Regelmäßiges Polygon',
   tl_mass_profile_livre: 'Frei',
+  tl_ligar_direto: 'Direkt',
+  tl_ligar_pelo_forro: 'Durch die Decke',
+  tl_ligar_pela_parede: 'Durch die Wand',
+  tl_ligar_pelo_piso: 'Durch den Boden',
 };
 
 /** Dicionário do idioma, com fallback EN→PT aplicado em 	. */
@@ -5256,6 +5272,10 @@ const FR: Record<DictKey, string> = {
   tl_mass_profile_elipse: 'Ellipse',
   tl_mass_profile_poligono: 'Polygone régulier',
   tl_mass_profile_livre: 'Libre',
+  tl_ligar_direto: 'Direct',
+  tl_ligar_pelo_forro: 'Par le plafond',
+  tl_ligar_pela_parede: 'Par le mur',
+  tl_ligar_pelo_piso: 'Par le sol',
 };
 
 const IT: Record<DictKey, string> = {
@@ -6301,6 +6321,10 @@ const IT: Record<DictKey, string> = {
   tl_mass_profile_elipse: 'Ellisse',
   tl_mass_profile_poligono: 'Poligono regolare',
   tl_mass_profile_livre: 'Libero',
+  tl_ligar_direto: 'Diretto',
+  tl_ligar_pelo_forro: 'Attraverso il soffitto',
+  tl_ligar_pela_parede: 'Attraverso la parete',
+  tl_ligar_pelo_piso: 'Attraverso il pavimento',
 };
 
 const PL: Record<DictKey, string> = {
@@ -7346,4 +7370,8 @@ const PL: Record<DictKey, string> = {
   tl_mass_profile_elipse: 'Elipsa',
   tl_mass_profile_poligono: 'Wielokąt foremny',
   tl_mass_profile_livre: 'Swobodny',
+  tl_ligar_direto: 'Bezpośrednio',
+  tl_ligar_pelo_forro: 'Przez sufit',
+  tl_ligar_pela_parede: 'Przez ścianę',
+  tl_ligar_pelo_piso: 'Przez podłogę',
 };

@@ -46,6 +46,10 @@
 .rb-large .rb-lbl { display: block; min-height: 24px; }
 .rb-small { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; text-align: left; white-space: nowrap; }
 .rb-small.rb-iconly { width: 22px; justify-content: center; padding: 0; }
+/* Painel Elétrico (vistoria 11/12, A2): botões pequenos com rótulo visível, para o projetista achar cada ferramenta. */
+.rb-small .rb-lbl-s { display: none; }
+.rb-panel[data-panel="sis-eletrico"] .rb-small.rb-iconly { width: auto; justify-content: flex-start; padding: 0 5px; }
+.rb-panel[data-panel="sis-eletrico"] .rb-small .rb-lbl-s { display: inline; font-size: 11px; }
 .rb-stack { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 1px; }
 
 /* Botão dividido: o ícone roda a variante padrão, o rótulo com ▾ abre o menu. */

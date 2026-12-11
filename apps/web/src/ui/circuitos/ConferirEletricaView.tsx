@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { Botao, Dica, Secao, Vazio } from '../kit/index.ts';
-import { conferirEletrica, rotuloGravidade, type Gravidade, type ItemConferir } from './conferirEletrica.ts';
+import { agruparConferir, conferirEletrica, rotuloGravidade, type Gravidade, type ItemConferir } from './conferirEletrica.ts';
 import { irParaElemento } from './ligarQuadroAcoes.ts';
 
 /*
@@ -26,6 +26,18 @@ export function useConferirEletrica(): { itens: ItemConferir[]; reverificar: () 
   return { itens, reverificar: () => { setItens(conferirEletrica(project, lang)); setVersao((v) => v + 1); } };
 }
 
+/** Elemento de um aviso: nome, ambiente e o botão que seleciona e dá zoom nele. */
+function Linha({ item, texto }: { item: ItemConferir; texto: string }): ReactElement {
+  const { t } = useT();
+  const rotulo = [item.nome, item.ambiente].filter(Boolean).join(' · ');
+  return (
+    <>
+      {rotulo !== '' ? <span className="circ-ponto-local">{rotulo}</span> : null}
+      {item.elementId !== undefined ? <Botao variante="small" onClick={() => irParaElemento(item.elementId!, texto)}>{t('m58_ir_para')}</Botao> : null}
+    </>
+  );
+}
+
 export function ConferirEletricaView({ itens, reverificar }: { itens: readonly ItemConferir[]; reverificar: () => void }): ReactElement {
   const { t, lang } = useT();
   const porGravidade = useMemo(() => GRAVIDADES.map((g) => [g, itens.filter((i) => i.gravidade === g)] as const).filter(([, l]) => l.length > 0), [itens]);
@@ -38,10 +50,18 @@ export function ConferirEletricaView({ itens, reverificar }: { itens: readonly I
       {porGravidade.map(([g, lista]) => (
         <Secao key={g} titulo={`${rotuloGravidade(g, lang)} (${lista.length})`}>
           <ul className="circ-pontos" aria-label={rotuloGravidade(g, lang)}>
-            {lista.map((i) => (
-              <li key={`${i.codigo}|${i.elementId ?? ''}|${i.circuitoId ?? ''}`} className="circ-ponto" data-conferir={i.codigo}>
-                <span className="circ-ponto-nome" title={i.texto}>{i.texto}</span>
-                {i.elementId !== undefined ? <Botao variante="small" onClick={() => irParaElemento(i.elementId!, i.texto)}>{t('m58_ir_para')}</Botao> : null}
+            {agruparConferir(lista).map((grupo) => (
+              <li key={`${grupo.codigo}|${grupo.texto}`} className="circ-ponto" data-conferir={grupo.codigo}>
+                <span className="circ-ponto-nome" title={grupo.texto}>{grupo.itens.length > 1 ? `${grupo.texto} (${grupo.itens.length})` : grupo.texto}</span>
+                {grupo.itens.length === 1 ? <Linha item={grupo.itens[0]!} texto={grupo.texto} /> : (
+                  <ul className="circ-pontos">
+                    {grupo.itens.map((i) => (
+                      <li key={`${i.elementId ?? ''}|${i.circuitoId ?? ''}`} className="circ-ponto">
+                        <Linha item={i} texto={grupo.texto} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

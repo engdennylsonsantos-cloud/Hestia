@@ -11,6 +11,8 @@
 .circ-pontos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .circ-ponto { display: flex; align-items: center; gap: 8px; }
 .circ-ponto-nome { flex: 1; min-width: 0; padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Conferir elétrica (A8): nome/código e ambiente do elemento avisado. */
+.circ-ponto-local { color: var(--fg-soft); font-size: 11px; white-space: nowrap; }
 .circ-quadros { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .circ-quadro { display: flex; align-items: center; gap: 8px; }
 .circ-quadro .input { max-width: 160px; }

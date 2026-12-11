@@ -12,6 +12,7 @@ import {
   type RegrasConexao,
 } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Familia, type Id, type Project } from '@hestia/model';
+import { t as traduzir, type Lang } from './i18n.ts';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
@@ -45,9 +46,15 @@ export interface OpcoesLigacao {
   maxAlternativas?: number;
   raioMax?: number;
   declividade?: number;
+  /** Idioma dos rótulos das alternativas (padrão pt). */
+  lang?: Lang;
 }
 
-export type RotuloPecaLigacao = 'Ramal' | 'Tê 90°' | 'Junção 45°' | 'Direto';
+/**
+ * Rótulo de uma alternativa: peça de derivação ('Ramal', 'Tê 90°', 'Junção 45°') ou, na ligação porta a porta, o caminho
+ * ('Direto', 'Pelo forro', 'Pela parede', 'Pelo piso'). Texto (não união) porque repetições ganham sufixo ' 2', ' 3'...
+ */
+export type RotuloPecaLigacao = string;
 
 export interface AlternativaLigacao extends PlanoTrecho {
   rotuloPeca: RotuloPecaLigacao;
@@ -145,6 +152,19 @@ function rotuloDeDerivacao(pts: readonly PontoTubo[], meio: MeioDeTubo, naOrigem
   if (Math.abs(dot - SENO_45) <= 0.12) return 'Junção 45°';
   if (dot <= 0.08) return 'Tê 90°';
   return 'Ramal';
+}
+
+/**
+ * Nome do caminho de uma rota porta a porta, para a barra dizer qual é cada opção: sem trecho intermediário é 'Direto';
+ * com trecho acima das duas portas é 'Pelo forro'; abaixo, 'Pelo piso'; no mesmo nível, 'Pela parede'.
+ */
+export function rotuloDePortaAPorta(pts: readonly PontoTubo[], zA: number, zB: number, lang: Lang = 'pt'): RotuloPecaLigacao {
+  if (pts.length <= 2) return traduzir(lang, 'tl_ligar_direto');
+  const zs = pts.map((q) => q.xyz[2]);
+  const folga = 0.05;
+  if (Math.max(...zs) > Math.max(zA, zB) + folga) return traduzir(lang, 'tl_ligar_pelo_forro');
+  if (Math.min(...zs) < Math.min(zA, zB) - folga) return traduzir(lang, 'tl_ligar_pelo_piso');
+  return traduzir(lang, 'tl_ligar_pela_parede');
 }
 
 function paraAlternativa(ctx: ContextoTraco, levelId: Id, regras: ReturnType<typeof regrasDoTubo>, dn: number, v: Verificacao, luvaEmLinha: boolean, rotulo: RotuloPecaLigacao): AlternativaLigacao {
@@ -422,12 +442,19 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         bloq ??= v.bloqueio;
         continue;
       }
-      const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, 'Direto');
+      const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, rotuloDePortaAPorta(v.pts, a.xyz[2], b.xyz[2], opc.lang ?? 'pt'));
       const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
       if (ensaio.ok) candidatas.push(alt);
       else motivoDoEnsaio ??= ensaio.motivo;
     }
     if (candidatas.length === 0 && bloq) return bloqAlt(bloq.motivo, bloq.sugestao, origPos, destPos);
+    // Rótulos repetidos (dois caminhos pelo forro, por exemplo) ganham número: "Pelo forro", "Pelo forro 2".
+    const usados = new Map<string, number>();
+    for (const alt of candidatas) {
+      const n = (usados.get(alt.rotuloPeca) ?? 0) + 1;
+      usados.set(alt.rotuloPeca, n);
+      if (n > 1) alt.rotuloPeca = `${alt.rotuloPeca} ${n}`;
+    }
   }
 
   if (candidatas.length === 0) {

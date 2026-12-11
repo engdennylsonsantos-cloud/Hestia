@@ -41,10 +41,39 @@ export function pecaEletricaEm(p: Project, levelId: Id, at: Vec2, mpp: number, h
     if (!isComponent(e) || e.levelId !== levelId) continue;
     const classe = classeDe(e);
     if (!classe) continue;
-    const d = Math.hypot(e.x - at.x, e.y - at.y);
-    if (d <= tol && (!melhor || d < melhor.d)) melhor = { id: e.id, classe, d };
+    let d = Math.hypot(e.x - at.x, e.y - at.y);
+    const limite = tol;
+    if (classe === 'luminaria') {
+      // A luminária desenha a partir do canto (origem no canto): o clique vale em qualquer ponto do desenho, não só na origem.
+      d = Math.min(d, distanciaAoCorpoDaLuminaria(p, e, at));
+    }
+    if (d <= limite && (!melhor || d < melhor.d)) melhor = { id: e.id, classe, d };
   }
   return melhor ? { id: melhor.id, classe: melhor.classe } : null;
+}
+
+/**
+ * Distância (m) do ponto ao retângulo desenhado da luminária (0 dentro do corpo). Usa L e P da instância/família e leva o
+ * ponto ao sistema local com a rotação e o espelho da peça; o clique no plafon não depende mais de acertar a origem.
+ */
+export function distanciaAoCorpoDaLuminaria(p: Project, c: Component, at: Vec2): number {
+  const fam = p.componentFamilies?.[c.familyId];
+  const tipo = fam?.tipos?.find((t) => t.id === fam.tipoPadrao);
+  const medida = (id: string): number => {
+    const v = c.values?.[id] ?? tipo?.valores?.[id] ?? fam?.parametros?.find((q) => q.id === id)?.padrao;
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n / 1000 : 0.6;
+  };
+  const L = medida('L');
+  const P = medida('P');
+  const cos = Math.cos(c.rotation);
+  const sen = Math.sin(c.rotation);
+  const dx = at.x - c.x;
+  const dy = at.y - c.y;
+  const girado = { x: dx * cos + dy * sen, y: -dx * sen + dy * cos };
+  const local = { x: c.mirrored ? -girado.x : girado.x, y: girado.y };
+  const q = { x: Math.min(Math.max(local.x, 0), L), y: Math.min(Math.max(local.y, 0), P) };
+  return Math.hypot(local.x - q.x, local.y - q.y);
 }
 
 export class InterruptorTool extends ToolBase {

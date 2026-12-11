@@ -191,7 +191,7 @@ export class LigarTool extends ToolBase {
     const chave = chaveDestino(dest);
     if (chave === this.chaveAlvo && this.alternativas.length > 0) return;
     this.chaveAlvo = chave;
-    this.alternativas = planejarLigacao(this.env.project(), this.origem, dest);
+    this.alternativas = planejarLigacao(this.env.project(), this.origem, dest, { lang: this.uiLang() });
     this.indice = 0;
     this.falarStatus();
   }

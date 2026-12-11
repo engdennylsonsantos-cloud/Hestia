@@ -11,7 +11,7 @@ import {
   isBeam,
   isSlab,
   isWall,
-  totalThickness,
+  wallThicknessOf,
   type Beam,
   type Id,
   type Project,
@@ -53,7 +53,7 @@ function normalizar2(dx: number, dy: number): Vec2 | null {
 
 function meiaEspessuraParede(p: Project, w: Wall): number {
   const wt = p.wallTypes[w.typeId];
-  return wt ? Math.max(0.05, totalThickness(wt) / 2) : 0.09;
+  return wt ? Math.max(0.05, wallThicknessOf(wt) / 2) : 0.09;
 }
 
 function pontoNoPoligono(pt: Vec2, ring: readonly Vec2[]): boolean {

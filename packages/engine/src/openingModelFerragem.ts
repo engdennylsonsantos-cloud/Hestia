@@ -74,8 +74,8 @@ const caixaEm = (c: Ctx, t: number, z: number): PartBox => ({ ...c.box0, t0: t -
 
 const caixaServe = (c: Ctx, b: PartBox): boolean =>
   ([[b.t0, b.z0], [b.t1, b.z0], [b.t1, b.z1], [b.t0, b.z1]] as OPt[]).every(([x, z]) => dentroDoAnel(c.bruto, x, z, TOL)) &&
-  folgaAteAlguma(b, c.folha.pecas) <= TOL &&
-  (c.quadro.length === 0 || folgaAteAlguma(b, c.quadro) <= ALCANCE_BATENTE);
+  folgaAteAlguma(b, c.folha.pecas, TOL) <= TOL &&
+  (c.quadro.length === 0 || folgaAteAlguma(b, c.quadro, ALCANCE_BATENTE) <= ALCANCE_BATENTE);
 
 /**
  * Caixa da dobradiça em (t, z) que serve (dentro do contorno, encostada na folha e no batente), ou `null`. Sem batente (porta de vidro) a
@@ -134,7 +134,7 @@ const capacidade = (t: Trecho | undefined, n: number, esp: number): number => (!
 
 /** Aproxima a caixa do batente (cinta em t) quando sobra mais de 1 mm entre eles: vale a linha da altura da caixa em que o batente chega mais perto. */
 function ligaAoBatente(c: Ctx, b: PartBox): PartBox {
-  if (c.quadro.length === 0 || folgaAteAlguma(b, c.quadro) <= TOL) return b;
+  if (c.quadro.length === 0 || folgaAteAlguma(b, c.quadro, TOL) <= TOL) return b;
   let melhor = Infinity;
   let t0 = b.t0;
   let t1 = b.t1;

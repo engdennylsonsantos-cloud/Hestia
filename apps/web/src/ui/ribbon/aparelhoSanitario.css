@@ -2,5 +2,5 @@
 .apar-grupo { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 6px 0 12px; }
 .apar-cartao { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev, transparent); color: var(--fg); cursor: pointer; font-size: 12px; text-align: center; }
 .apar-cartao:hover, .apar-cartao:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
-.apar-cartao svg { width: 100%; height: 56px; }
+.apar-cartao svg { width: var(--thumb-lg-w); height: var(--thumb-lg-h); }
 .apar-ultimo { display: flex; align-items: center; gap: 8px; margin: 6px 0; }

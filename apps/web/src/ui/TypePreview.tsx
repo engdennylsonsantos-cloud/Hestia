@@ -35,6 +35,7 @@ import { formatQuantity, type ResolvedUnits } from '@hestia/model';
 import { useUnits } from './useUnits.ts';
 import { SlabSectionPreview } from './dialogs/SlabSectionPreview.tsx';
 import { StairSectionPreview } from './dialogs/StairSectionPreview.tsx';
+import { MINIATURA_LG, MINIATURA_SM } from './miniaturas.ts';
 
 /** Tipo a desenhar, com o que cada desenho precisa. Os materiais valem para as camadas (parede, piso, laje, forro, telhado). */
 export type PreviewSubject =
@@ -45,7 +46,8 @@ export type PreviewSubject =
   | { kind: 'roof'; type: RoofType; materials: Record<string, Material> }
   | { kind: 'stair'; type: StairType }
   | { kind: 'ramp'; type: RampType }
-  | { kind: 'door' | 'window'; type: OpeningType }
+  /** Materiais do projeto: só as informações da lista/cartão usam (nome do material e do vidro). */
+  | { kind: 'door' | 'window'; type: OpeningType; materials?: Record<string, Material> }
   /** Tipo de guarda-corpo: a miniatura desenha a elevação do tipo (altura, trilhos, corrimãos e preenchimento). */
   | { kind: 'railing'; type: TipoGuardaCorpo }
   /** Família de cota: a miniatura desenha a cota com o estilo da família (sem tipo nem código). */
@@ -101,8 +103,11 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
   }
 }
 
+/** Tamanho da miniatura: a pequena do botão do seletor e a grande das listas/galerias. */
+export type ThumbSize = 'sm' | 'lg';
+
 /** Desenho do tipo: reaproveita os cortes das abas dos diálogos; porta e janela são a elevação do modelo único. */
-function Drawing({ subject, compact = false }: { subject: PreviewSubject; compact?: boolean }): ReactElement {
+function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubject; compact?: boolean; thumbSize?: ThumbSize }): ReactElement {
   switch (subject.kind) {
     case 'wall':
       return <SectionPreview type={subject.type} materials={subject.materials} />;
@@ -134,7 +139,7 @@ function Drawing({ subject, compact = false }: { subject: PreviewSubject; compac
       return <FootingDrawing t={subject.type} />;
     case 'door':
     case 'window':
-      return <OpeningDrawing t={subject.type} compact={compact} />;
+      return <OpeningDrawing t={subject.type} compact={compact} thumbSize={thumbSize} />;
   }
 }
 
@@ -147,22 +152,23 @@ export const temForma = (t: Pick<OpeningType, 'shape'>): boolean => t.shape !== 
  * o enquadramento/traço próprios do tamanho alvo. Forma, plano, folhas, divisões, bandeira, composição e soleira já vêm
  * do modelo. Em cache por assinatura visual do tipo.
  */
-function OpeningDrawing({ t, compact }: { t: OpeningType; compact: boolean }): ReactElement {
+function OpeningDrawing({ t, compact, thumbSize }: { t: OpeningType; compact: boolean; thumbSize?: ThumbSize }): ReactElement {
   const { lang } = useT();
-  const width = compact ? 76 : 200;
-  const height = compact ? 52 : 120;
+  const small = thumbSize === 'sm';
+  const width = compact ? (small ? MINIATURA_SM.largura : MINIATURA_LG.largura) : 200;
+  const height = compact ? (small ? MINIATURA_SM.altura : MINIATURA_LG.altura) : 120;
   const svg = useMemo(() => {
     try {
       // Sem <title>: o nome do tipo já está ao lado e o título entraria no texto do botão da lista.
       return previewMiniatureSvg(t, width, height, lang, {
         visual: 'shaded',
-        margin: compact ? 0.12 : 0.3,
-        strokeScale: compact ? 0.7 : 1,
+        margin: compact ? (small ? 0.1 : 0.12) : 0.3,
+        strokeScale: compact ? (small ? 0.6 : 0.7) : 1,
       }).replace(/<title>[^<]*<\/title>/, '');
     } catch {
       return '';
     }
-  }, [t, lang, width, height, compact]);
+  }, [t, lang, width, height, compact, small]);
   const shaped = temForma(t);
   // A classe `rv-shaped` continua marcando só os vãos com forma (testes e estilo); os retangulares usam `rv-mini`.
   return (
@@ -188,13 +194,27 @@ export function TypePreview({ subject }: { subject: PreviewSubject }): ReactElem
   );
 }
 
-/** Miniatura do tipo (38 × 26), usada na lista e no botão do seletor. Decorativa: o nome do tipo vem ao lado. */
-export function TypeThumb({ subject }: { subject: PreviewSubject }): ReactElement {
+/**
+ * Miniatura do tipo, usada no botão do seletor (pequena) e na lista/galerias (grande). Decorativa: o nome do tipo vem ao lado.
+ * Os tamanhos vêm de `miniaturas.ts`, os mesmos das variáveis CSS `--thumb-sm-*`/`--thumb-lg-*`.
+ */
+export function TypeThumb({ subject, size = 'lg' }: { subject: PreviewSubject; size?: ThumbSize }): ReactElement {
   return (
-    <span className="rv-thumb" aria-hidden="true">
-      <Drawing subject={subject} compact />
+    <span className={`rv-thumb rv-thumb-${size}`} aria-hidden="true">
+      <Drawing subject={subject} compact thumbSize={size} />
     </span>
   );
+}
+
+/** Tamanho em pixels de cada miniatura; os mesmos números das variáveis CSS `--thumb-*`. */
+export const TAMANHO_MINIATURA: Record<ThumbSize, { largura: number; altura: number }> = {
+  sm: MINIATURA_SM,
+  lg: MINIATURA_LG,
+};
+
+/** Desenho do tipo em tamanho de leitura, para o cartão de detalhes (sem o chip de código e as dimensões). */
+export function TypeDrawing({ subject }: { subject: PreviewSubject }): ReactElement {
+  return <Drawing subject={subject} />;
 }
 
 /** Elevação esquemática do guarda-corpo para a miniatura: um vão com postes, trilhos, corrimãos e preenchimento. */

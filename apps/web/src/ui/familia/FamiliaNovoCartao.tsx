@@ -1,5 +1,6 @@
 import type { Familia } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { MINIATURA_LG } from '../miniaturas.ts';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
 
 /** Cartão da galeria: miniatura de frente, nome, descrição curta e a contagem de tipos. */
@@ -24,7 +25,7 @@ function corDoRetangulo(r: RetanguloMiniatura): string {
 }
 
 function Miniatura({ familia }: { familia: Familia }): ReactElement {
-  const miniatura = miniaturaDaFamilia(familia);
+  const miniatura = miniaturaDaFamilia(familia, MINIATURA_LG.largura, MINIATURA_LG.altura);
   return (
     <svg viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} role="img" aria-label={`Miniatura de ${familia.nome}`}>
       {miniatura.retangulos.map((r, i) => (

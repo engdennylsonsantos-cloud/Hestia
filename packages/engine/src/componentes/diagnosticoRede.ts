@@ -46,6 +46,8 @@ export type CodigoDiagnostico =
   | 'conexoes_coladas'
   // Eletroduto corrugado: os cantos não cabem no trecho com o raio mínimo de curvatura (ficha F2). `valor` = mm que as tangentes pedem; `limite` = mm do trecho.
   | 'curvatura_fechada'
+  // DN do tubo não coincide com o DN do tipo selecionado (`limite`) ou com o DN da porta ligada (`limite`).
+  | 'dn_incoerente'
   // Elétrica, só traçado (ficha C5).
   | 'circuito_sem_quadro'
   | 'ponto_sem_eletroduto'
@@ -61,11 +63,11 @@ export interface Diagnostico {
   ligacaoId?: string;
   /** Instância da outra ponta, na conexão. */
   outroId?: Id;
-  /** Número do diagnóstico: mm (`conexao_afastada`; `conexoes_coladas` = tubo mínimo exigido), % (`inclinacao_fora_limite`) ou nº de instâncias (`rede_sem_saida`). */
+  /** Número do diagnóstico: mm (`conexao_afastada`; `conexoes_coladas` = tubo mínimo exigido; `dn_incoerente` = DN do tubo), % (`inclinacao_fora_limite`) ou nº de instâncias (`rede_sem_saida`). */
   valor?: number;
   /** Circuito do problema (códigos elétricos). */
   circuitoId?: Id;
-  /** Limite que `valor` ultrapassou (posições do quadro). */
+  /** Limite que `valor` ultrapassou (posições do quadro); em `dn_incoerente`, o DN de referência do tipo ou da porta ligada. */
   limite?: number;
   /** Motivo fixo do engine, quando o código é `incompativel` ou `conexao_invalida` (texto do motor, em português). */
   motivo?: string;
@@ -85,6 +87,60 @@ function tampaoDeclarado(lig: LigacaoNoMundo): boolean {
  */
 function ehPontaCanonica(idA: Id, ligA: string, idB: Id, ligB: string): boolean {
   return `${idA}\n${ligA}` < `${idB}\n${ligB}`;
+}
+
+/** Tolerância (mm) para considerar dois DN iguais (mesma folga da troca de bitola). */
+const TOLERANCIA_DN_MM = 0.5;
+
+const ehTubo = (c: Component, p: Project): boolean => {
+  const categoria = p.componentFamilies?.[c.familyId]?.categoria;
+  return categoria === 'tubulacao' || categoria === 'eletroduto';
+};
+
+/** DN (mm) que o tipo selecionado da instância declara; `null` sem tipo ou sem `DN` no tipo. */
+function dnDoTipoSelecionado(p: Project, c: Component): number | null {
+  const familia = p.componentFamilies?.[c.familyId];
+  if (!familia || c.typeId === null) return null;
+  const dn = familia.tipos.find((t) => t.id === c.typeId)?.valores.DN;
+  return typeof dn === 'number' ? dn : null;
+}
+
+/**
+ * DN (mm) nominal da porta do componente `outro` que participa da conexão. Para tubo/eletroduto vale o DN da instância (o
+ * diâmetro da ligação é o externo, que difere do nominal em algumas séries); para peça de conexão o DN é ambíguo (redução tem
+ * DN e DN2), então fica de fora; para aparelho/caixa/terminal vale o diâmetro resolvido da porta.
+ */
+function dnDaPortaConectada(p: Project, outro: Component, ligacao: LigacaoNoMundo): number | null {
+  if (ehTubo(outro, p)) return dnDaInstancia(p, outro);
+  // Peça de conexão pode ter DN e DN2 (redução); comparar um único nominal daria falso positivo.
+  if (p.componentFamilies?.[outro.familyId]?.categoria === 'conexao_tubo' || categoriaDaFamilia(outro.familyId) !== null) return null;
+  const dn = dnDaInstancia(p, outro);
+  return dn ?? Math.round(ligacao.diametro * 1000);
+}
+
+/** Diagnóstico de DN incoerente: tipo selecionado x valor próprio da instância, e tubo x porta ligada. */
+function diagnosticarDnIncoerente(p: Project, c: Component, noMundo: Map<Id, LigacaoNoMundo[]>, out: Diagnostico[]): void {
+  if (!ehTubo(c, p)) return;
+  const proprio = c.values?.DN;
+  const tipo = dnDoTipoSelecionado(p, c);
+  if (typeof proprio === 'number' && tipo !== null && Math.abs(proprio - tipo) > TOLERANCIA_DN_MM) {
+    out.push({ codigo: 'dn_incoerente', elementId: c.id, valor: proprio, limite: tipo });
+  }
+  const dnTubo = dnDaInstancia(p, c);
+  if (dnTubo === null) return;
+  for (const lig of noMundo.get(c.id) ?? []) {
+    const cx = c.ligacoes?.[lig.id];
+    if (!cx) continue;
+    const outro = p.elements[cx.componenteId];
+    if (outro?.kind !== 'component') continue;
+    if (!ehPontaCanonica(c.id, lig.id, outro.id, cx.ligacaoId)) continue;
+    const alvo = noMundo.get(outro.id)?.find((l) => l.id === cx.ligacaoId);
+    if (!alvo) continue;
+    const dnPorta = dnDaPortaConectada(p, outro, alvo);
+    if (dnPorta !== null && Math.abs(dnTubo - dnPorta) > TOLERANCIA_DN_MM) {
+      out.push({ codigo: 'dn_incoerente', elementId: c.id, ligacaoId: lig.id, outroId: outro.id, valor: dnTubo, limite: dnPorta });
+    }
+  }
 }
 
 /** Ligações de cada instância já no mundo (uma vez por instância, com reuso via `WeakMap`). */
@@ -240,6 +296,7 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
     if (invalida) out.push({ codigo: 'conexao_invalida', elementId: c.id, motivo: invalida });
     diagnosticarConexoes(p, c, noMundo, invalida === null, out);
     diagnosticarInclinacao(p, c, noMundo, out);
+    diagnosticarDnIncoerente(p, c, noMundo, out);
   }
   diagnosticarRedes(p, instancias, noMundo, out);
   // Eletroduto: trecho entre caixas com mais curvas que o limite (provisório, CONFERIR em `curvasEntreCaixas.ts`).

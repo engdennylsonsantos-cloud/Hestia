@@ -15,7 +15,7 @@ import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
 import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
 import { SeletorPecaConexao } from './SeletorPecaConexao.tsx';
-import { trocarDnPeloPainel, trocarTipoPeloPainel } from './componentPropBitola.ts';
+import { tipoQueMostraODn, trocarDnPeloPainel, trocarTipoPeloPainel } from './componentPropBitola.ts';
 import { trocarComprimentoPeloPainel } from './componentPropComprimento.ts';
 import { tm } from './moveisTextos.ts';
 import {
@@ -101,6 +101,9 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   const familia = familiaComum.misto ? undefined : p.componentFamilies?.[familiaComum.valor];
   const nomeDaFamilia = familiaComum.misto ? tm('mov_varios') : familia?.nome ?? familiaComum.valor;
   const tipoComum = comumDe(components, (c) => c.typeId ?? '');
+  // Tubo criado sem tipo (pelo Ligar ou pela ferramenta Tubo) mostra no campo "Tipo" o DN ATUAL, não "Padrão da família".
+  const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
+  const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
   const parametros = familia ? parametrosDeInstancia(familia) : [];
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
@@ -299,7 +302,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
           <Row label={t('mov_tipo')} htmlFor="p-comp-type">
             <SeletorEstavel
               id="p-comp-type"
-              value={tipoComum.misto ? VALOR_MISTO : tipoComum.valor}
+              value={valorDoTipo}
               opcoes={[
                 ...(tipoComum.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
                 { valor: '', rotulo: t('mov_padrao_familia') },

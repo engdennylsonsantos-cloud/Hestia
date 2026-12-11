@@ -5487,7 +5487,8 @@ impl FrameGraph {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
         use render_raster::pathtrace_cpu::{PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
         use render_raster::pathtrace_tile::{
-            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, CAPTURE_PT_TILE_SIZE, COARSE_PASS_SPP,
+            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, orcamento_adaptativo_denoise, CAPTURE_PT_TILE_SIZE,
+            COARSE_PASS_SPP,
         };
 
         let check_guard = |cancel: &dyn Fn() -> bool, deadline: Option<Instant>| -> Result<(), FrameError> {
@@ -5745,14 +5746,18 @@ impl FrameGraph {
 
         let tiles = gerar_blocos_centro_para_fora(target_w, target_h, tile_cap);
         let total_tiles = tiles.len() as u32;
-        let orc = orcamento_adaptativo(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass);
+        let use_ai_denoise = settings.quality.ai_denoise_enabled() && is_oidn_available();
+        let orc = if use_ai_denoise {
+            orcamento_adaptativo_denoise(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass)
+        } else {
+            orcamento_adaptativo(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass)
+        };
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
         let mut full_albedo_rgb = vec![0.0_f32; total_px * 3];
         let mut full_normal_rgb = vec![0.0_f32; total_px * 3];
 
         let interactive_stream = opts.live.is_some() || self.has_surface();
-        let use_ai_denoise = settings.quality.ai_denoise_enabled() && is_oidn_available();
         let mut spp_sum: u64 = 0;
         let mut tiles_completed: u32 = 0;
         let mut tile_loop_err: Option<FrameError> = None;

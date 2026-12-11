@@ -2559,6 +2559,51 @@ impl FrameGraph {
         Ok(frame)
     }
 
+    /// Predicado "este bloco do cache de nuvens aparece no quadro da câmera?" (com margem de um bloco e de 30 % do
+    /// quadro). Só decide a qualidade da marcha do cache na captura: os pixels do quadro usam sempre a marcha completa.
+    fn cloud_visible_blocks_fn(&self, camera: &Camera) -> impl Fn([u32; 4]) -> bool {
+        use render_atmosphere::clouds_cache::{cloud_block_sees, direction_to_texel, CLOUD_CACHE_BLOCK, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH};
+        const NDC_MARGIN: f32 = 1.3;
+        let aspect = self.display_width as f32 / self.display_height.max(1) as f32;
+        let view = camera.view_matrix();
+        let projection = camera.projection_matrix(aspect, true);
+        let vp = view.zip(projection).map(|(v, p)| p.mul_mat4(&v));
+        let inv = vp.and_then(|m| m.inverse());
+        let mut frustum_texels = Vec::new();
+        if let Some(inv) = inv {
+            for j in 0..=8_i32 {
+                for i in 0..=8_i32 {
+                    let nx = (i as f32 / 4.0 - 1.0) * NDC_MARGIN;
+                    let ny = (j as f32 / 4.0 - 1.0) * NDC_MARGIN;
+                    let p = inv.mul_vec4([nx, ny, 0.5, 1.0]);
+                    if p[3].abs() < 1e-12 {
+                        continue;
+                    }
+                    let d = [
+                        p[0] / p[3] - camera.position.x,
+                        p[1] / p[3] - camera.position.y,
+                        p[2] / p[3] - camera.position.z,
+                    ];
+                    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                    if len > 1e-9 && d[2] >= 0.0 {
+                        frustum_texels.push(direction_to_texel([d[0] / len, d[1] / len, d[2] / len], CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT));
+                    }
+                }
+            }
+        }
+        move |rect: [u32; 4]| {
+            let Some(vp) = vp else {
+                // Câmera inválida: marcha completa em tudo (comportamento anterior).
+                return true;
+            };
+            let in_frame = |dir: [f32; 3]| {
+                let clip = vp.mul_vec4([dir[0], dir[1], dir[2], 0.0]);
+                clip[3] > 1e-9 && (clip[0] / clip[3]).abs() <= NDC_MARGIN && (clip[1] / clip[3]).abs() <= NDC_MARGIN
+            };
+            cloud_block_sees(rect, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_BLOCK, &in_frame, &frustum_texels)
+        }
+    }
+
     /// Enche o cache de direção das nuvens (e o mapa de sombra) só com os passes de nuvem, no mesmo relógio do still (o do
     /// projeto). Sem quadro completo, sem sombras e sem path tracer: o cache independe do quadro. Sem nuvens ligadas ou
     /// sem céu GPU, não há cache a esperar. A chave do cache é a mesma do quadro de captura (`still_cloud_job`), então o
@@ -2583,6 +2628,8 @@ impl FrameGraph {
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
         let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
         let snapshot = self.capture_cloud_snapshot;
+        // Blocos do cache que a câmera vê (com margem): marcha completa; o resto só alimenta ambiente e reflexos.
+        let visible_blocks = self.cloud_visible_blocks_fn(camera);
         for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             guard.check()?;
             let Some(link) = self.atmosphere.as_mut() else {
@@ -2593,7 +2640,15 @@ impl FrameGraph {
             let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("hestia.capture.cloud-prep"),
             });
-            let ran = link.encode_still_cloud_cache_step(&self.gpu.device, &self.gpu.queue, &mut encoder, camera_pos, settings, &atmosphere_plan);
+            let ran = link.encode_still_cloud_cache_step(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                camera_pos,
+                settings,
+                &atmosphere_plan,
+                (step == 0).then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
+            );
             self.gpu.queue.submit(Some(encoder.finish()));
             if ran.is_none() || link.cloud_cache_ready() {
                 break;
@@ -2605,6 +2660,10 @@ impl FrameGraph {
             }
         }
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        if let Some(link) = self.atmosphere.as_mut() {
+            // A prévia volta a gerar o cache com marcha completa em todos os blocos.
+            link.set_capture_visible_cloud_blocks(None);
+        }
         progress(1.0);
         Ok(())
     }
@@ -5428,7 +5487,7 @@ impl FrameGraph {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
         use render_raster::pathtrace_cpu::{PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
         use render_raster::pathtrace_tile::{
-            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, CAPTURE_TILE_SIZE, COARSE_PASS_SPP,
+            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, CAPTURE_PT_TILE_SIZE, COARSE_PASS_SPP,
         };
 
         let check_guard = |cancel: &dyn Fn() -> bool, deadline: Option<Instant>| -> Result<(), FrameError> {
@@ -5672,7 +5731,7 @@ impl FrameGraph {
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
 
-        let tile_cap = CAPTURE_TILE_SIZE;
+        let tile_cap = CAPTURE_PT_TILE_SIZE;
         let saved_tex_bytes = self.gpu.texture_bytes;
         let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
         let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;

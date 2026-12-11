@@ -10,6 +10,11 @@ use render_core::settings::CaptureQuality;
 /// Tamanho nominal dos blocos de captura (`~64×64`, equilibrando latência, AA e granularidade).
 // spec: G-captura-blocos (2026-12-05) — blocos ~64×64 com memória limitada por bloco.
 pub const CAPTURE_TILE_SIZE: u32 = 64;
+/// Lado dos blocos do path tracer na captura final (`run_tiled_capture`). Blocos de 64 px despachavam só 64 grupos de
+/// trabalho por lote e deixavam a GPU subutilizada (medido: 256 px é 2,7x mais rápido a 720p, 128 spp, RX 580); 256 px
+/// ainda cabe em poucas centenas de ms por lote (longe do limite de tempo do driver) e usa ~4 MB de alvos por bloco.
+// spec: render-plano-029 item 2 (2026-12-11) — blocos de 256 px na captura; `CAPTURE_TILE_SIZE` fica como grade lógica.
+pub const CAPTURE_PT_TILE_SIZE: u32 = 256;
 /// Largura máxima da passada inicial rápida (granulada) exibida imediatamente na tela.
 // spec: G-captura-blocos (2026-12-05) — passada inicial leve (~0,15 s na RX 580) em até 960×540.
 pub const COARSE_PASS_MAX_WIDTH: u32 = 960;

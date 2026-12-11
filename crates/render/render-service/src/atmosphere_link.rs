@@ -2321,11 +2321,15 @@ impl AtmosphereLink {
         camera_pos: [f32; 3],
         settings: &RenderSettings,
         plan: &AtmospherePlan,
+        visible_blocks: Option<&dyn Fn([u32; 4]) -> bool>,
     ) -> Option<CloudCacheRun> {
         render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
         self.ensure_clouds(device, queue, plan, true);
         if !self.clouds_enabled_frame {
             return None;
+        }
+        if visible_blocks.is_some() {
+            self.set_capture_visible_cloud_blocks(visible_blocks);
         }
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
         let lighting = CloudLighting::from_settings(settings);
@@ -2340,6 +2344,14 @@ impl AtmosphereLink {
         }
         self.cloud_run = run;
         Some(run)
+    }
+
+    /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em
+    /// curso. `None` restaura a marcha completa (prévia). Sem nuvens montadas, não faz nada.
+    pub fn set_capture_visible_cloud_blocks(&mut self, visible: Option<&dyn Fn([u32; 4]) -> bool>) {
+        if let Some(clouds) = self.clouds.as_mut() {
+            clouds.set_visible_cloud_blocks(visible);
+        }
     }
 
     /// Executa a névoa sobre a profundidade e compõe `hdr = hdr · T + L` (cópia ping-pong).

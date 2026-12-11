@@ -17,6 +17,8 @@ export const PT_FIACAO = {
   fio_ocupacao_acima: 'Ocupação acima do limite: {pct} % (limite {limite} %). Aumente o DN ou divida os circuitos.',
   fio_sem_diametro: 'Ocupação não calculada: eletrocalha ou peça sem diâmetro.',
   fio_conferir_ocupacao: 'Eletroduto com {n} condutores ocupa {pct} % (limite {limite} %)',
+  fio_opt_caixa_forro: 'Caixa octogonal no forro',
+  fio_opt_caixa_forro_dica: 'A luminária de teto liga em caixa: coloca a caixa octogonal acima dela, na cota do forro. Desligue para colocar só a luminária.',
 } as const;
 
 type D = Record<keyof typeof PT_FIACAO, string>;
@@ -39,6 +41,8 @@ export const EN_FIACAO: D = {
   fio_ocupacao_acima: 'Fill above the limit: {pct} % (limit {limite} %). Use a larger DN or split the circuits.',
   fio_sem_diametro: 'Fill not calculated: cable tray or part without a diameter.',
   fio_conferir_ocupacao: 'Conduit with {n} conductors is {pct} % full (limit {limite} %)',
+  fio_opt_caixa_forro: 'Ceiling box',
+  fio_opt_caixa_forro_dica: 'A ceiling luminaire connects to a box: places the octagonal box above it, at the ceiling level. Turn off to place the luminaire alone.',
 };
 
 export const ES_FIACAO: D = {
@@ -59,6 +63,8 @@ export const ES_FIACAO: D = {
   fio_ocupacao_acima: 'Ocupación por encima del límite: {pct} % (límite {limite} %). Aumente el DN o divida los circuitos.',
   fio_sem_diametro: 'Ocupación no calculada: bandeja o pieza sin diámetro.',
   fio_conferir_ocupacao: 'Conducto con {n} conductores ocupado al {pct} % (límite {limite} %)',
+  fio_opt_caixa_forro: 'Caja octogonal en el techo',
+  fio_opt_caixa_forro_dica: 'La luminaria de techo se conecta a una caja: coloca la caja octogonal sobre ella, a la cota del techo. Desactive para colocar solo la luminaria.',
 };
 
 export const DE_FIACAO: D = {
@@ -79,6 +85,8 @@ export const DE_FIACAO: D = {
   fio_ocupacao_acima: 'Füllung über der Grenze: {pct} % (Grenze {limite} %). Größere DN wählen oder Stromkreise teilen.',
   fio_sem_diametro: 'Füllung nicht berechnet: Kabelrinne oder Teil ohne Durchmesser.',
   fio_conferir_ocupacao: 'Rohr mit {n} Leitern ist zu {pct} % gefüllt (Grenze {limite} %)',
+  fio_opt_caixa_forro: 'Deckendose',
+  fio_opt_caixa_forro_dica: 'Eine Deckenleuchte wird an eine Dose angeschlossen: setzt die Achteckdose darüber auf Deckenhöhe. Ausschalten, um nur die Leuchte zu setzen.',
 };
 
 export const FR_FIACAO: D = {
@@ -99,6 +107,8 @@ export const FR_FIACAO: D = {
   fio_ocupacao_acima: 'Remplissage au-dessus de la limite : {pct} % (limite {limite} %). Augmentez le DN ou séparez les circuits.',
   fio_sem_diametro: 'Remplissage non calculé : chemin de câbles ou pièce sans diamètre.',
   fio_conferir_ocupacao: 'Conduit avec {n} conducteurs rempli à {pct} % (limite {limite} %)',
+  fio_opt_caixa_forro: 'Boîte de plafond',
+  fio_opt_caixa_forro_dica: 'Le luminaire de plafond se raccorde à une boîte : place la boîte octogonale au-dessus, à la cote du plafond. Désactivez pour ne placer que le luminaire.',
 };
 
 export const IT_FIACAO: D = {
@@ -119,6 +129,8 @@ export const IT_FIACAO: D = {
   fio_ocupacao_acima: 'Riempimento oltre il limite: {pct} % (limite {limite} %). Aumenta il DN o dividi i circuiti.',
   fio_sem_diametro: 'Riempimento non calcolato: canale o pezzo senza diametro.',
   fio_conferir_ocupacao: 'Tubo con {n} conduttori riempito al {pct} % (limite {limite} %)',
+  fio_opt_caixa_forro: 'Scatola a soffitto',
+  fio_opt_caixa_forro_dica: 'L’apparecchio a soffitto si collega a una scatola: pone la scatola ottagonale sopra, alla quota del soffitto. Disattiva per inserire solo l’apparecchio.',
 };
 
 export const PL_FIACAO: D = {
@@ -139,4 +151,6 @@ export const PL_FIACAO: D = {
   fio_ocupacao_acima: 'Wypełnienie ponad limit: {pct} % (limit {limite} %). Zwiększ DN lub podziel obwody.',
   fio_sem_diametro: 'Wypełnienie nie obliczone: korytko lub element bez średnicy.',
   fio_conferir_ocupacao: 'Rura z {n} przewodami jest wypełniona w {pct} % (limit {limite} %)',
+  fio_opt_caixa_forro: 'Puszka w suficie',
+  fio_opt_caixa_forro_dica: 'Oprawa sufitowa łączy się z puszką: umieszcza ośmiokątną puszkę nad nią, na wysokości sufitu. Wyłącz, aby wstawić samą oprawę.',
 };

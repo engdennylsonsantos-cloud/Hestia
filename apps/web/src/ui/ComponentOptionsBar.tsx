@@ -124,6 +124,12 @@ export function ComponentOptionsBar(): ReactElement {
           {tipos.map((tp) => <option key={tp.id} value={tp.id}>{tp.nome}</option>)}
         </select>
       </label>
+      {atual?.montagemTeto !== undefined && (
+        <label title={t('fio_opt_caixa_forro_dica')}>
+          <input type="checkbox" id="opt-caixa-forro" checked={o.caixaNoForro !== false} onChange={(e) => set({ caixaNoForro: e.target.checked })} />
+          {t('fio_opt_caixa_forro')}
+        </label>
+      )}
       <span className="hint">{t('mov_dica_girar_espelhar')}</span>
     </>
   );

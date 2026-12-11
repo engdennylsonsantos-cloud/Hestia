@@ -1,4 +1,4 @@
-import { comandosDoKit, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
+import { comandosDoKit, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import { KITS, levelElevation, newId, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
@@ -212,7 +212,14 @@ export class ComponentTool extends ToolBase {
       c = this.draft(familia, at, newId('cm'));
     }
     try {
-      this.env.transaction('Inserir componente', () => this.env.exec({ type: 'addComponent', component: c }));
+      this.env.transaction('Inserir componente', () => {
+        this.env.exec({ type: 'addComponent', component: c });
+        // Luminária de teto liga em CAIXA: a octogonal entra acima dela, na cota do forro (opção "Caixa octogonal no forro", ligada por padrão).
+        if (this.env.options().caixaNoForro !== false) {
+          const plano = planejarCaixaDeTeto(this.env.project(), c);
+          if (plano) for (const cmd of plano.comandos) this.env.exec(cmd);
+        }
+      });
     } catch (e) {
       this.env.say(e instanceof Error ? e.message : String(e));
       return;

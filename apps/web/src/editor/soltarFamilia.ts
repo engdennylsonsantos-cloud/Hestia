@@ -2,6 +2,7 @@ import {
   caixaLocalDoComponente,
   corposDoNivel,
   facesDasParedes,
+  planejarCaixaDeTeto,
   posarArrastado,
   resolverComponente,
   type CaixaLocal,
@@ -217,6 +218,11 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
       for (const dependencia of dependencias) store.exec({ type: 'upsertFamily', family: structuredClone(dependencia) });
       if (!existente) store.exec({ type: 'upsertFamily', family: structuredClone(familia) });
       store.exec({ type: 'addComponent', component: componente });
+      // Luminária de teto liga em caixa: a octogonal entra no forro junto (opção "Caixa octogonal no forro" da ferramenta).
+      if (useUi.getState().options.caixaNoForro !== false) {
+        const plano = planejarCaixaDeTeto(store.project, componente, d.newId);
+        if (plano) for (const cmd of plano.comandos) store.exec(cmd);
+      }
     });
   } catch (e) {
     const erro = e instanceof Error ? e.message : tm('mov_soltar_falhou');

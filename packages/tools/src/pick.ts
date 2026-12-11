@@ -3,7 +3,7 @@ import { wallMid } from './wallGeom.ts';
 import { isComponent, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
 import { pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
 import { cadDrawingIdsInBox as cadBoxIds, cadNear, cadSnapIndexes } from './snapCad.ts';
-import { candidatesAt, wallIndexOf } from './pickIndex.ts';
+import { candidatesAt, openingSymbolAt, wallIndexOf } from './pickIndex.ts';
 import { furnitureOutline } from './furnitureFootprint.ts';
 import { podeSelecionar, type VisibilidadeEnv } from './visibilidade.ts';
 
@@ -24,14 +24,29 @@ const selecionavel = (env: VisibilidadeEnv | undefined, id: Id, modo: 'clique' |
 export function pickAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?: VisibilidadeEnv): Hit | null {
   const tol = 4 * mpp;
   const ix = wallIndexOf(p, levelId);
+  const cands = candidatesAt(ix, at, 2 * tol);
+  // O vão de qualquer abertura (mesmo de parede mais distante) ganha do desenho: é o alvo mais direto do clique.
+  for (const i of cands) {
+    const w = ix.walls[i]!;
+    const l = toLocal(w.frame, at);
+    for (const o of w.opens) {
+      if (Math.abs(l.t - o.g.offset) <= o.g.width / 2 + tol && l.s <= w.frame.sHi + tol && l.s >= w.frame.sLo - tol) {
+        if (selecionavel(env, o.id, 'clique')) return { id: o.id, kind: o.kind };
+      }
+    }
+  }
+  let symbolHit: Hit | null = null;
   let bestWall: { id: Id; d: number } | null = null;
-  for (const i of candidatesAt(ix, at, 2 * tol)) {
+  for (const i of cands) {
     const w = ix.walls[i]!;
     const f = w.frame;
-    for (const o of w.opens) {
-      const l = toLocal(f, at);
-      if (Math.abs(l.t - o.g.offset) <= o.g.width / 2 + tol && l.s <= f.sHi + tol && l.s >= f.sLo - tol) {
-        if (selecionavel(env, o.id, 'clique')) return { id: o.id, kind: o.kind };
+    // O desenho da abertura (folha aberta, arco, projeção, peitoril, batente) também é alvo; a abertura ganha da parede.
+    if (!symbolHit) {
+      for (const o of w.opens) {
+        if (selecionavel(env, o.id, 'clique') && openingSymbolAt(p, f, o, at, tol, mpp)) {
+          symbolHit = { id: o.id, kind: o.kind };
+          break;
+        }
       }
     }
     const l = toLocal(f, at);
@@ -41,6 +56,7 @@ export function pickAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?: Vis
     const d = over + Math.abs(l.s - f.sMid) * 1e-3;
     if (!bestWall || d < bestWall.d) bestWall = { id: w.id, d };
   }
+  if (symbolHit) return symbolHit;
   return bestWall && selecionavel(env, bestWall.id, 'clique') ? { id: bestWall.id, kind: 'wall' } : null;
 }
 

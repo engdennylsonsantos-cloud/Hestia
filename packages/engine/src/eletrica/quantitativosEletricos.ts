@@ -15,6 +15,9 @@ import { comprimentoBarraDoTipo, empacotarBarras } from '../componentes/barras.t
 import { tipoDaFamiliaDeTubo } from '../componentes/tiposTubulacao.ts';
 import { pecasDoCircuito } from './comprimentoCircuito.ts';
 import { classeDoPonto, classeEletrica, type ClasseEletrica } from './classeEletrica.ts';
+import { cabosPorSecaoECor, type LinhaCabo } from './fiacao.ts';
+
+export type { LinhaCabo };
 
 export { classeDoPonto, classeEletrica, type ClasseEletrica };
 
@@ -111,6 +114,8 @@ export interface QuantitativosCircuito {
   corrugados?: LinhaCorrugado[];
   /** Barras reais e sobras do eletroduto rígido (ficha F6b); ausente = nenhum eletroduto com barra. */
   barras?: LinhaBarras[];
+  /** Cabos do circuito por seção e cor, com a sobra configurada (fiação); ausente = nenhum condutor. */
+  cabos?: LinhaCabo[];
 }
 
 export interface QuantitativosEletricos {
@@ -120,6 +125,8 @@ export interface QuantitativosEletricos {
   corrugados?: LinhaCorrugado[];
   /** Barras reais e sobras do eletroduto rígido do projeto (ficha F6b); a chave só existe quando há eletroduto com barra. */
   barras?: LinhaBarras[];
+  /** Cabos do projeto por seção e cor, com a sobra configurada (fiação); a chave só existe quando há condutor. */
+  cabos?: LinhaCabo[];
   curvas: LinhaPecaBitola[];
   luvas: LinhaPecaBitola[];
   caixas: LinhaTipo[];
@@ -254,6 +261,8 @@ const barrasSeHouver = (p: Project, m: Acumulador['cortes']): { barras?: LinhaBa
   return l.length > 0 ? { barras: l } : {};
 };
 
+const cabosSeHouver = (l: LinhaCabo[]): { cabos?: LinhaCabo[] } => (l.length > 0 ? { cabos: l } : {});
+
 /** Quantitativos elétricos do projeto: por projeto e por circuito. Nunca lança. Circuito sem quadro ou ponto órfão é contado com o que existe. */
 export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletricos {
   const geral = novoAcumulador();
@@ -273,6 +282,7 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
     eletrodutos: listaEletrodutos(geral.eletrodutos),
     ...(geral.corrugados.size > 0 ? { corrugados: listaCorrugados(geral.corrugados) } : {}),
     ...(geral.cortes.size > 0 ? barrasSeHouver(p, geral.cortes) : {}),
+    ...cabosSeHouver(cabosPorSecaoECor(p)),
     curvas: listaBitola(geral.curvas),
     luvas: listaBitola(geral.luvas),
     caixas: listaTipo(geral.caixas),
@@ -316,6 +326,7 @@ function quantitativosDoCircuito(p: Project, c: CircuitoEletrico, quadros: reado
     eletrodutos: listaEletrodutos(acc.eletrodutos),
     ...(acc.corrugados.size > 0 ? { corrugados: listaCorrugados(acc.corrugados) } : {}),
     ...(acc.cortes.size > 0 ? barrasSeHouver(p, acc.cortes) : {}),
+    ...cabosSeHouver(cabosPorSecaoECor(p, c.id)),
     curvas: listaBitola(acc.curvas),
     luvas: listaBitola(acc.luvas),
     caixas: listaTipo(acc.caixas),

@@ -727,10 +727,10 @@ export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height
 
 /** Níveis da imagem final em ordem crescente: amostras por pixel e tempo-base em Full HD (RX 580, estimativa). */
 export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel, 'custom'>; samples: number; baseSeconds: number }> = [
-  { id: 'draft', samples: 8, baseSeconds: 15 },
-  { id: 'good', samples: 16, baseSeconds: 18 },
-  { id: 'high', samples: 32, baseSeconds: 22 },
-  { id: 'max', samples: 128, baseSeconds: 55 },
+  { id: 'draft', samples: 8, baseSeconds: 17 },
+  { id: 'good', samples: 16, baseSeconds: 20 },
+  { id: 'high', samples: 32, baseSeconds: 25 },
+  { id: 'max', samples: 128, baseSeconds: 58 },
 ];
 /**
  * Amostras que cada nível tinha até a 0.2.8 (antes do denoise por IA sempre ligado). Um projeto que salvou o nível com

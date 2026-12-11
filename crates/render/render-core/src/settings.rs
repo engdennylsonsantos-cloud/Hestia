@@ -456,6 +456,9 @@ pub struct PhotoSettings {
     pub lens_flare: f64,
     #[serde(default)]
     pub chromatic_aberration: f64,
+    /// Raios de luz em tela (opcional, 0..1): ausente/0 = desligado. Só vale com o sol no quadro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub god_rays: Option<f64>,
 }
 
 impl Default for PhotoSettings {
@@ -469,6 +472,7 @@ impl Default for PhotoSettings {
             film_grain: 0.0,
             lens_flare: 0.0,
             chromatic_aberration: 0.0,
+            god_rays: None,
         }
     }
 }
@@ -480,6 +484,9 @@ impl PhotoSettings {
         range("photo.filmGrain", self.film_grain, 0.0, 1.0, push);
         range("photo.lensFlare", self.lens_flare, 0.0, 1.0, push);
         range("photo.chromaticAberration", self.chromatic_aberration, 0.0, 1.0, push);
+        if let Some(g) = self.god_rays {
+            range("photo.godRays", g, 0.0, 1.0, push);
+        }
     }
 }
 

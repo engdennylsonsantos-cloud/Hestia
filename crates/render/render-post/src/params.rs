@@ -119,7 +119,7 @@ pub struct ToneParams {
     pub awb_gain: [f32; 4],
     /// Aparência fotográfica (`G-foto`): `[local_tonemap, tone_curve (0=ACES,1=AgX), look_strength, film_grain]`.
     pub photo: [f32; 4],
-    /// Efeitos físicos de lente (`G-foto`): `[chromatic_aberration, lens_flare, grain_seed, 0.0]`.
+    /// Efeitos físicos de lente (`G-foto`): `[chromatic_aberration, lens_flare, grain_seed, god_rays]`.
     pub lens_fx: [f32; 4],
 }
 
@@ -150,7 +150,12 @@ impl ToneParams {
             dither: [0.0; 4],
             awb_gain: [1.0, 1.0, 1.0, 1.0],
             photo: [p.local_tonemap as f32, tone_curve_id, look_strength, p.film_grain as f32],
-            lens_fx: [p.chromatic_aberration as f32, p.lens_flare as f32, 0.0, 0.0],
+            lens_fx: [
+                p.chromatic_aberration as f32,
+                p.lens_flare as f32,
+                0.0,
+                p.god_rays.unwrap_or(0.0).clamp(0.0, 1.0) as f32,
+            ],
         }
     }
 
@@ -362,6 +367,19 @@ impl TaaParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raios_de_luz_vao_para_lens_fx_w_e_ausente_desliga() {
+        let mut settings = render_core::settings::RenderSettings::default();
+        assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 0.0);
+        let mut photo = render_core::settings::PhotoSettings::default();
+        photo.god_rays = Some(0.6);
+        settings.photo = Some(photo.clone());
+        assert!((ToneParams::from_settings(&settings).lens_fx[3] - 0.6).abs() < 1e-6);
+        photo.god_rays = Some(7.0);
+        settings.photo = Some(photo);
+        assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 1.0);
+    }
 
     #[test]
     fn uniforme_tem_96_bytes_como_o_shader() {

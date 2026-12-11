@@ -271,6 +271,61 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
     return (tint * (glare + spike_term) + ghost_term) * vis;
 }
 
+
+// Raios de luz em tela (opcional, `lens_fx.w` = força 0..1): desfoque radial do céu claro em direção ao sol. O que bloqueia
+// (parede, móvel) é mais escuro que o céu e fica de fora da máscara, então os raios nascem das frestas. Só com o sol à
+// frente da câmera; sol fora do quadro vale até uma margem de meia imagem, com brilho de referência fixo.
+const GODRAY_TAPS: i32 = 40;
+const GODRAY_RANGE: f32 = 0.55;
+const GODRAY_DECAY: f32 = 0.965;
+const GODRAY_GAIN: f32 = 1.0;
+const GODRAY_SKY_LO: f32 = 0.35;
+const GODRAY_SKY_HI: f32 = 0.9;
+
+fn god_rays(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
+    let strength = tone.lens_fx.w;
+    let sun_px = vec2<f32>(tone.bloom.y * 0.5 + 0.5, 0.5 - tone.bloom.z * 0.5) * size;
+    let margin = 0.5 * size;
+    if (any(sun_px < -margin) || any(sun_px >= size + margin)) {
+        return vec3<f32>(0.0);
+    }
+    var vis = 0.6;
+    if (all(sun_px >= vec2<f32>(0.0)) && all(sun_px < size)) {
+        let l_sun = luma709(sun_probe(sun_px, hdr_dim, max(size.y / 1080.0, 0.25)));
+        vis = clamp((log2(max(l_sun, 1.0)) - log2(LENS_SUN_MIN_LUMA)) / (log2(LENS_SUN_FULL_LUMA) - log2(LENS_SUN_MIN_LUMA)), 0.0, 1.0);
+    }
+    if (vis <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    // "Céu claro" medido já exposto (exposição automática): abaixo de `lo` é obstáculo/interior; cada amostra é limitada
+    // em `hi` para o disco do sol não dominar a soma.
+    let lo = GODRAY_SKY_LO / max(tone.exposure, 1.0e-6);
+    let hi = GODRAY_SKY_HI / max(tone.exposure, 1.0e-6);
+    let to_sun = sun_px - frag;
+    let dist = length(to_sun);
+    let falloff = pow(clamp(1.0 - dist / (GODRAY_RANGE * size.y * 1.6), 0.0, 1.0), 2.0);
+    if (falloff <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    let max_c = hdr_dim - 1;
+    let step = to_sun * (GODRAY_RANGE / f32(GODRAY_TAPS));
+    // Jitter por pixel quebra o degrau das amostras sem custo de passes extras.
+    let jit = fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    var pos = frag + step * jit;
+    var acc = vec3<f32>(0.0);
+    var weight = 1.0;
+    for (var i = 0; i < GODRAY_TAPS; i = i + 1) {
+        let c = clamp(vec2<i32>(pos), vec2<i32>(0), max_c);
+        let t = max(textureLoad(hdr, c, 0).rgb, vec3<f32>(0.0));
+        let l = luma709(t);
+        let m = smoothstep(lo, hi, l);
+        acc += t * (min(1.0, hi / max(l, 1.0e-4)) * m * weight);
+        weight = weight * GODRAY_DECAY;
+        pos = pos + step;
+    }
+    return acc * (strength * GODRAY_GAIN * falloff * vis / f32(GODRAY_TAPS));
+}
+
 @fragment
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(in.position.xy);
@@ -314,6 +369,9 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     // Efeitos de lente do sol (G-foto, `lensFlare`): glare, pontas de difração e reflexos ao longo do eixo imagem→sol. Dependem
     // do ângulo do sol à câmera (`bloom.yzw` = sol em NDC e raio do disco; `ToneParams::with_sun_fx`) e do brilho que o
     // sol realmente tem no quadro (sol atrás de parede ou de nuvem espessa não gera nada).
+    if (tone.lens_fx.w > 1.0e-4 && tone.bloom.w > 0.0) {
+        color += god_rays(in.position.xy, size, hdr_dim);
+    }
     if (tone.lens_fx.y > 1.0e-4 && tone.bloom.w > 0.0) {
         color += sun_lens_effects(in.position.xy, size, hdr_dim);
     } else if (tone.lens_fx.y > 1.0e-4) {

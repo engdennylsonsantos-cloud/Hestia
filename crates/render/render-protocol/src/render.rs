@@ -578,6 +578,9 @@ pub struct PhotoSettings {
     pub lens_flare: f64,
     #[serde(default)]
     pub chromatic_aberration: f64,
+    /// Raios de luz em tela (opcional, 0..1): ausente/0 = desligado. Só vale com o sol no quadro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub god_rays: Option<f64>,
 }
 
 // spec: G-foto §Parte A.3 — intensidade padrão do estilo 3D LUT em 0..=1.

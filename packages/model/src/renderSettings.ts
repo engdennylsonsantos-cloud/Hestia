@@ -316,6 +316,8 @@ export interface RenderPhotoSettings {
   filmGrain: number;
   lensFlare: number;
   chromaticAberration: number;
+  /** Raios de luz em tela, 0..1 (opcional: ausente = desligado e o `settingsHash` de projetos antigos não muda). */
+  godRays?: number;
 }
 
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
@@ -696,6 +698,8 @@ export const RENDER_PHOTO_LIMITS = {
   lensFlareMax: 1,
   chromaticAberrationMin: 0,
   chromaticAberrationMax: 1,
+  godRaysMin: 0,
+  godRaysMax: 1,
 } as const;
 /** Padrão neutro (`G-foto`): tudo desligado / ACES / Neutro, saída idêntica à anterior. */
 export const DEFAULT_RENDER_PHOTO: RenderPhotoSettings = {
@@ -1423,6 +1427,18 @@ function normalizePhoto(raw: unknown, path: string, ctx: NormalizeCtx): RenderPh
       `${path}.chromaticAberration`,
       ctx,
     ),
+    ...(raw.godRays === undefined
+      ? {}
+      : {
+          godRays: numOf(
+            raw.godRays,
+            0,
+            RENDER_PHOTO_LIMITS.godRaysMin,
+            RENDER_PHOTO_LIMITS.godRaysMax,
+            `${path}.godRays`,
+            ctx,
+          ),
+        }),
   };
 }
 

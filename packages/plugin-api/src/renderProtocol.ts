@@ -341,6 +341,7 @@ export interface PhotoSettings {
   filmGrain: number;
   lensFlare: number;
   chromaticAberration: number;
+  godRays?: number;
 }
 
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */

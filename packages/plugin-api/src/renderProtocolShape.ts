@@ -61,6 +61,7 @@ const PHOTO_KEYS = [
   'filmGrain',
   'lensFlare',
   'chromaticAberration',
+  'godRays',
 ] as const;
 const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;

@@ -277,6 +277,21 @@ export const ImageSection = memo(function ImageSection({
         onCommit={(lensFlare) => onCommit(photoPatch({ lensFlare }), 'render.undo.photoLensFlare')}
         onReset={() => onCommit(photoPatch({ lensFlare: DEFAULT_RENDER_PHOTO.lensFlare }), 'render.undo.resetPhotoLensFlare')}
       />
+      <DecimalField
+        id="rp-photo-god-rays"
+        label={tr('render.image.godRays.label')}
+        scope="project"
+        value={photo.godRays ?? 0}
+        min={RENDER_PHOTO_LIMITS.godRaysMin}
+        max={RENDER_PHOTO_LIMITS.godRaysMax}
+        step={0.05}
+        hint={tr('render.image.godRays.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onPreview={(godRays) => onPreview?.(photoPatch({ godRays }))}
+        onCommit={(godRays) => onCommit(photoPatch({ godRays }), 'render.undo.photoGodRays')}
+        onReset={() => onCommit(photoPatch({ godRays: 0 }), 'render.undo.resetPhotoGodRays')}
+      />
     </div>
   );
 });

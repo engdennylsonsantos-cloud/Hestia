@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import {
+  FILLED_REGION_BACKGROUND_DEFAULT_COLOR,
   FILLED_REGION_HATCHES,
   FILLED_REGION_LABEL_MODES,
   LINE_STYLE_AUTO_COLOR,
@@ -38,7 +39,6 @@ const NO_BORDER = 'none';
 const BG_TRANSPARENT = 'transparent';
 const BG_PAPER = 'paper';
 const BG_COLOR = 'color';
-const BG_DEFAULT_COLOR = '#d9d9d9';
 
 /**
  * Família "Região preenchida" (Revit: Filled Region Types): o tipo guarda a hachura (padrão, cor, espaçamento e espessura
@@ -165,7 +165,7 @@ export function FilledRegionTypesDialog(): ReactElement | null {
                   id="frd-bg-mode"
                   ajustar
                   value={bgMode}
-                  onChange={(v) => set({ background: v === BG_TRANSPARENT ? null : v === BG_PAPER ? 'paper' : (typeof draft.background === 'string' && draft.background !== 'paper' ? draft.background : BG_DEFAULT_COLOR) })}
+                  onChange={(v) => set({ background: v === BG_TRANSPARENT ? null : v === BG_PAPER ? 'paper' : (typeof draft.background === 'string' && draft.background !== 'paper' ? draft.background : FILLED_REGION_BACKGROUND_DEFAULT_COLOR) })}
                   opcoes={[{ valor: BG_TRANSPARENT, rotulo: t('frd_bg_transparent') }, { valor: BG_PAPER, rotulo: t('frd_bg_paper') }, { valor: BG_COLOR, rotulo: t('frd_bg_color') }]}
                 />
                 {bgMode === BG_COLOR ? (

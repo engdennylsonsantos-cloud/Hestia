@@ -8,6 +8,7 @@ import { perimeterActions, usePerimeter } from '../editor/perimeter.ts';
 import { PerimeterOptionsBar } from './perimeter/PerimeterOptionsBar.tsx';
 import { Check, NumField } from './fields.tsx';
 import { LineStyleSelect } from './LineStyleFields.tsx';
+import { RegionTypeSelect } from './RegionTypeSelect.tsx';
 import { DetailShapeFields, WallShapeFields } from './ShapeOptionFields.tsx';
 import { useUnits } from './useUnits.ts';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
@@ -28,8 +29,7 @@ import { TerrainOptionsBar } from './TerrainOptionsBar.tsx';
 import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
-import { LINE_STYLE_FINA, filledRegionTypesOf, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
-import { Lista } from './kit/index.ts';
+import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
 
 /** Inclinação das paredes novas (graus no campo; o mesmo valor `wallTilt` do painel de Propriedades). Exportado para os testes. */
 export function WallTiltField({ o, set }: { o: ToolOptions; set: (patch: Partial<ToolOptions>) => void }): ReactElement {
@@ -298,7 +298,7 @@ export function OptionsBar(): ReactElement {
           <label>{t('pro_leader')}<select className="select" value={o.textLeader ?? 'none'} onChange={(e) => set({ textLeader: e.target.value as 'none' | 'straight' | 'elbow' })}><option value="none">{t('pro_leader_none')}</option><option value="straight">{t('pro_shape_line')}</option><option value="elbow">{t('pro_leader_elbow')}</option></select></label>
         </>
       )}
-      {tool === 'filledRegion' && <label>{t('pro_region_type')}<Lista id="opt-region-type" value={o.regionTypeId ?? filledRegionTypesOf(p, lang)[0]?.id ?? ''} ariaLabel={t('pro_region_type')} opcoes={filledRegionTypesOf(p, lang).map((x) => ({ valor: x.id, rotulo: x.name }))} onChange={(v) => set({ regionTypeId: v })} /></label>}
+      {tool === 'filledRegion' && <label>{t('pro_region_type')}<RegionTypeSelect id="opt-region-type" p={p} value={o.regionTypeId} onChange={(v) => set({ regionTypeId: v })} /></label>}
       {tool === 'detailLine' && <label>{t('ls_field_style')}<LineStyleSelect p={p} id="opt-dl-style" value={o.detailLineStyleId ?? LINE_STYLE_FINA} onChange={(v) => set({ detailLineStyleId: v })} /></label>}
       {tool === 'detailLine' && <DetailShapeFields o={o} set={set} />}
       {tool === 'tag' && (

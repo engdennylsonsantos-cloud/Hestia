@@ -5747,10 +5747,18 @@ impl FrameGraph {
         let tiles = gerar_blocos_centro_para_fora(target_w, target_h, tile_cap);
         let total_tiles = tiles.len() as u32;
         let use_ai_denoise = settings.quality.ai_denoise_enabled() && is_oidn_available();
+        let explicit_samples = opts.explicit_samples.unwrap_or(0);
         let orc = if use_ai_denoise {
-            orcamento_adaptativo_denoise(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass)
+            orcamento_adaptativo_denoise(settings.quality.capture, explicit_samples, has_glass)
         } else {
-            orcamento_adaptativo(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass)
+            // Sem OIDN (desligado ou não carregou) os níveis baixos ficariam granulados: o teto sobe (até 4x, máx. 128) e o
+            // filtro de reserva cuida do resto.
+            let boosted = if explicit_samples > 0 {
+                (explicit_samples * 4).min(128).max(explicit_samples)
+            } else {
+                0
+            };
+            orcamento_adaptativo(settings.quality.capture, boosted, has_glass)
         };
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
@@ -5758,6 +5766,8 @@ impl FrameGraph {
         let mut full_normal_rgb = vec![0.0_f32; total_px * 3];
 
         let interactive_stream = opts.live.is_some() || self.has_surface();
+        // Worker de OIDN por bloco (prévia ao vivo): roda ao lado do laço de blocos, que usa a GPU e quase nenhuma CPU.
+        let live_oidn_threads = (render_post::oidn::oidn_burst_threads_here() / 2).clamp(2, 8);
         let mut spp_sum: u64 = 0;
         let mut tiles_completed: u32 = 0;
         let mut tile_loop_err: Option<FrameError> = None;
@@ -5776,7 +5786,11 @@ impl FrameGraph {
 
                 let worker = if interactive_stream {
                     Some(scope.spawn(move || {
-                        let mut session = if use_ai_denoise { OidnSession::open(Some(2)).ok() } else { None };
+                        let mut session = if use_ai_denoise {
+                            OidnSession::open(Some(live_oidn_threads)).ok()
+                        } else {
+                            None
+                        };
                         while let Ok(mut task) = task_rx.recv() {
                             if abort_workers.load(std::sync::atomic::Ordering::Relaxed) {
                                 continue;
@@ -6218,10 +6232,14 @@ impl FrameGraph {
         if opts.run_final_oidn {
             if use_ai_denoise {
                 let oidn_started = Instant::now();
-                if let Ok(mut session) = OidnSession::open(None) {
-                    if session.denoise_hdr(&mut oidn_buffers).is_ok() {
-                        stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
-                    }
+                let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
+                    .ok()
+                    .is_some_and(|mut session| session.denoise_hdr(&mut oidn_buffers).is_ok());
+                if ok {
+                    stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
+                } else if render_post::denoise_simples::denoise_guided_hdr(&mut oidn_buffers) {
+                    // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
+                    stats.oidn_ms = None;
                 }
             }
             let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;

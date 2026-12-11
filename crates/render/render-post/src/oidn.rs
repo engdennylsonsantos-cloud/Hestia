@@ -72,6 +72,23 @@ pub fn oidn_thread_limit(available_cores: usize, env_override: Option<&str>) -> 
     i32::try_from(half).unwrap_or(OIDN_MAX_THREADS_CAP).clamp(1, OIDN_MAX_THREADS_CAP)
 }
 
+/// Threads do OIDN nos passes em que a GPU está parada e o usuário espera (filtro final): três quartos dos núcleos,
+/// até 16, respeitando `HESTIA_OIDN_THREADS`. O teto de 4 de [`oidn_thread_limit`] vale para o uso em segundo plano.
+#[must_use]
+pub fn oidn_burst_threads(available_cores: usize, env_override: Option<&str>) -> i32 {
+    if let Some(parsed) = env_override.and_then(|s| s.trim().parse::<i32>().ok()).filter(|&n| n > 0) {
+        return parsed.min(i32::try_from(available_cores.max(1)).unwrap_or(16));
+    }
+    i32::try_from((available_cores * 3 / 4).clamp(1, 16)).unwrap_or(4)
+}
+
+/// [`oidn_burst_threads`] para esta máquina.
+#[must_use]
+pub fn oidn_burst_threads_here() -> i32 {
+    let cores = std::thread::available_parallelism().map(std::num::NonZeroUsize::get).unwrap_or(2);
+    oidn_burst_threads(cores, std::env::var(OIDN_THREADS_ENV).ok().as_deref())
+}
+
 /// Calcula o limite de memória scratch (`maxMemoryMB`) para o filtro OIDN.
 #[must_use]
 pub fn oidn_memory_limit_mb(env_override: Option<&str>) -> i32 {
@@ -1068,6 +1085,15 @@ mod tests {
         let unpacked = unpack_rgba16f_to_rgb32(&orig, 1, 1).expect("unpack");
         let packed = pack_rgb32_into_rgba16f(&unpacked, &orig).expect("pack");
         assert_eq!(packed, orig);
+    }
+
+    #[test]
+    fn threads_de_rajada_usam_tres_quartos_dos_nucleos() {
+        assert_eq!(oidn_burst_threads(1, None), 1);
+        assert_eq!(oidn_burst_threads(8, None), 6);
+        assert_eq!(oidn_burst_threads(24, None), 16);
+        assert_eq!(oidn_burst_threads(24, Some("10")), 10);
+        assert_eq!(oidn_burst_threads(4, Some("10")), 4);
     }
 
     #[test]

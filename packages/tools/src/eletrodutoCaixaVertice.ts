@@ -211,7 +211,6 @@ export function inserirCaixaNoVertice(
       mirrored: false,
       values: pos.values,
       mark: '',
-      order: 0,
     };
     env.exec({ type: 'addComponent', component: caixaComp });
     env.exec({

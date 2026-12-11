@@ -10,9 +10,11 @@ export function painelHidraulica(): RibbonPanel {
     tool('tubo', 'large', { label: t('Tubo', 'Pipe'), icon: 'mepTubo' }),
     stack(
       tool('ligar', 'small', { label: t('Ligar', 'Connect'), icon: 'mepLigar' }),
+      act('ligarTodasPortas', 'small'),
       tool('pecaLinha', 'small', { label: t('Peça em linha', 'Inline fitting'), icon: 'mepPecaLinha' }),
-      act('aparelhoSanitario', 'small'),
     ),
+    // Auditoria P2-2: a ação central da hidráulica ganha botão grande com rótulo (antes era um ícone pequeno sem legenda).
+    act('aparelhoSanitario', 'large'),
     act('familiasHidro', 'large'),
     stack(
       act('verificarRede', 'small', t('Verificar rede', 'Check network')),

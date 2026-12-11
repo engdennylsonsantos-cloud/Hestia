@@ -1,4 +1,4 @@
-import { BOTAO_INCENDIO, planejarPlantaDaDisciplina, planejarPlantaPreventivo, type DisciplinaDoBotao, type Id, type PlanoDaPlanta, type ProjectStore } from '@hestia/model';
+import { acharPlantaIncendio, BOTAO_INCENDIO, PRESET_PREVENTIVO, planejarPlantaDaDisciplina, planejarPlantaPreventivo, type DisciplinaDoBotao, type Id, type PlanoDaPlanta, type Project, type ProjectStore } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useI18n } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
@@ -40,4 +40,20 @@ export function abrirPlantaDaDisciplina(d: DisciplinaDoBotao, store: ProjectStor
   editor.selectLevel(nivelId, 'floor', null, plano.plantaId);
   useUi.setState({ status: { key: plano.criada ? 'm61_planta_criada' : 'm61_planta_aberta', args: { nome: plano.nome } } });
   return plano;
+}
+
+/**
+ * A vista ativa é a planta de incêndio/Preventivo do pavimento? A cobertura de extintores/hidrantes só é pintada nela
+ * (auditoria P2-7): nas plantas de Arquitetura, Hidrossanitário e Elétrico a pintura não aparece. A planta padrão do
+ * nível também vale quando a disciplina dela é a do Preventivo; qualquer outra planta de disciplina não vale.
+ */
+export function plantaDeIncendioAtiva(
+  p: Pick<Project, 'levels' | 'planViews' | 'disciplines'>,
+  s: { view: string; planKind?: string | null; levelId: Id; planViewId?: Id | null },
+): boolean {
+  if (s.view !== 'plan' || (s.planKind ?? 'floor') !== 'floor') return false;
+  const incendio = acharPlantaIncendio(p, s.levelId);
+  if (s.planViewId) return incendio?.id === s.planViewId;
+  const nivel = p.levels.find((l) => l.id === s.levelId);
+  return nivel?.discipline === PRESET_PREVENTIVO.id;
 }

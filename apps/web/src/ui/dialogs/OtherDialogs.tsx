@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react';
+import { templates } from '@hestia/model';
 import { COMANDOS_COM_ATALHO, TOOL_GROUPS, type ShortcutCommand } from '@hestia/tools';
 import { nomeComandoLang, useT, type Dict } from '../../editor/i18n.ts';
 import { editor, useProject } from '../../editor/controller.ts';
@@ -75,12 +76,19 @@ export function LevelsDialog(): ReactElement {
  * não aparecem mais aqui: abrir o app nunca deve começar por um projeto de exemplo.
  */
 export function StartDialog(): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [has] = useState(() => hasAutosave());
+  // Auditoria P2-13: o modelo "Teste de disciplinas" (casa-disciplinas) é material de conferência do MEP e aparece aqui.
+  // Os outros exemplos continuam fora da tela inicial: abrir o app nunca deve começar por um projeto de exemplo.
+  const modeloDisciplinas = templates(lang).find((m) => m.id === 'casa-disciplinas');
   const emBranco = (): void => {
     editor.newProject('blank');
     close();
     useUi.setState({ tutorial: true });
+  };
+  const abrirModeloDisciplinas = (): void => {
+    editor.newProject('casa-disciplinas');
+    close();
   };
   const abrirArquivo = (): void => {
     close();
@@ -108,6 +116,16 @@ export function StartDialog(): ReactElement {
             <span className="tpl-meta">{t('dlm_tpl_blank_meta')}<span className="area">{t('dlm_tag_new')}</span></span>
           </span>
         </button>
+        {modeloDisciplinas ? (
+          <button className="tpl" onClick={abrirModeloDisciplinas}>
+            {icone('M4 4h16v6H4z M4 14h7v6H4z M13 14h7v6h-7z')}
+            <span className="tpl-body">
+              <span className="tpl-name">{modeloDisciplinas.name}</span>
+              <span className="tpl-desc">{modeloDisciplinas.description}</span>
+              <span className="tpl-meta">{modeloDisciplinas.area}<span className="area">{t('dlm_tag_template')}</span></span>
+            </span>
+          </button>
+        ) : null}
         <button className="tpl" onClick={abrirArquivo}>
           {icone('M3 7h6l2 2h10v10H3z')}
           <span className="tpl-body">

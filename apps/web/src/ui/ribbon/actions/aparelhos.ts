@@ -1,3 +1,8 @@
+import { ligarTodasAsPortas } from '@hestia/tools';
+import { editor } from '../../../editor/controller.ts';
+import { useUi } from '../../../editor/state.ts';
+import { componentesDaSelecao } from '../../componentPropAcoes.ts';
+import { envDeStore } from '../../componentPropPeca.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
 import { openDialog } from './helpers.ts';
@@ -11,4 +16,24 @@ export const aparelhosActions = {
     run: openDialog('aparelhoSanitario'),
     disabled: (c) => (c.view === 'plan' || c.view === '3d' ? false : t('Só em planta ou 3D.', 'Plan or 3D views only.')),
   },
-} satisfies Record<'aparelhoSanitario', ActionDef>;
+  /**
+   * Auditoria de usabilidade P2-1: o mesmo "Ligar todas as portas" do painel de Propriedades, agora na faixa e no menu de
+   * contexto. Aceita seleção mista (vaso + lavatório + chuveiro): liga as portas abertas de cada peça numa transação.
+   */
+  ligarTodasPortas: {
+    label: t('Ligar todas as portas', 'Connect all ports'),
+    icon: 'mepLigar',
+    hint: t('Liga as portas abertas de todos os aparelhos selecionados à rede ou à prumada do mesmo sistema. Funciona com seleção mista e mostra o resumo na barra.', 'Connects the open ports of every selected fixture to the network or riser of the same system. Works with a mixed selection and shows the summary in the status bar.'),
+    run: () => {
+      const s = useUi.getState();
+      const ids = componentesDaSelecao(editor.project, s.selection).map((c) => c.id);
+      if (ids.length === 0) {
+        useUi.setState({ status: { key: 'm13_nenhuma_selecao' } });
+        return;
+      }
+      const r = ligarTodasAsPortas(envDeStore(editor.store), { ids, nivelId: s.levelId });
+      useUi.setState({ status: { key: 'm13_resumo_status', args: { ok: r.ligadas, pend: r.pendentes } } });
+    },
+    disabled: (c) => (c.view === 'plan' || c.view === '3d' ? false : t('Só em planta ou 3D.', 'Plan or 3D views only.')),
+  },
+} satisfies Record<'aparelhoSanitario' | 'ligarTodasPortas', ActionDef>;

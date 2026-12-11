@@ -81,6 +81,7 @@ import {
 import { useFamilia } from './familia/familiaStore.ts';
 import { usePreventivoUi } from './preventivo/preventivoStore.ts';
 import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
+import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
 
 interface Pt {
@@ -855,7 +856,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Cobertura, rotas de fuga e placas sugeridas do preventivo (M94 e M98): prévias calculadas fora do quadro; só valem para o nível ativo.
     const cobPreventivo = usePreventivoUi.getState();
     const previasCobertura = [
-      ...(cobPreventivo.previasNivel === st.levelId ? cobPreventivo.previas : []),
+      // Cobertura do preventivo só na planta de incêndio/Preventivo (auditoria P2-7), nunca em Arquitetura/Hidrossanitário.
+      ...(plantaDeIncendioAtiva(pEstilo, st) && cobPreventivo.previasNivel === st.levelId ? cobPreventivo.previas : []),
       ...(cobPreventivo.rotasNivel === st.levelId ? cobPreventivo.rotas : []),
       ...(cobPreventivo.sugestao?.nivelId === st.levelId ? previasDasPlacas(cobPreventivo.sugestao.placas) : []),
     ];

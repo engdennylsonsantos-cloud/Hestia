@@ -3,12 +3,13 @@ import type { LigacaoResolvida, ResolucaoFamilia } from '@hestia/engine';
 import { gid, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { localPlacement } from './ifcSolids.ts';
-import { en, OMIT, ref, stepString } from './ifcStep.ts';
+import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
 
 /*
  * Portas de ligação (ficha E2, CONTRATO §3 e §6): cada `LigacaoResolvida` da família vira um `IFCDISTRIBUTIONPORT` ligado ao
- * produto por `IFCRELCONNECTSPORTTOELEMENT`, e cada par de ligações conectadas (`Component.ligacoes`) vira um
- * `IFCRELCONNECTSPORTS`, uma vez por par. Família sem ligação não gera nada aqui.
+ * produto por `IFCRELNESTS` (IFC4), e cada par de ligações conectadas (`Component.ligacoes`) vira um `IFCRELCONNECTSPORTS`,
+ * uma vez por par. Família sem ligação não gera nada aqui. Porta só sai quando a ligação existe fisicamente no produto:
+ * domínio hidráulico em classe elétrica/alarme (detector, acionador, bloco de emergência) não vira porta.
  */
 
 /** Nome do property set das portas e dos produtos com ligações (tipo: o que vem da família; instância: as conexões). */
@@ -68,6 +69,42 @@ export const PREDEFINIDO_DA_PORTA: Record<LigacaoResolvida['dominio'], string> =
 /** Chave da porta de uma ligação de uma instância: `componenteId|ligacaoId`. */
 export const chaveDaPorta = (componenteId: string, ligacaoId: string): string => `${componenteId}|${ligacaoId}`;
 
+/** Domínios de rede hidráulica/gás: só fazem sentido em produto que os conduz (tubo, conexão, aparelho, reservatório...). */
+const DOMINIO_HIDRAULICO = new Set<LigacaoResolvida['dominio']>([
+  'agua_fria',
+  'agua_quente',
+  'esgoto',
+  'ventilacao',
+  'pluvial',
+  'gas',
+  'incendio',
+]);
+
+/** Classes que podem ter porta hidráulica; as demais (alarme, sensor, luminária, tomada...) só recebem portas elétricas. */
+const CLASSE_COM_PORTA_HIDRAULICA = new Set([
+  'IFCPUMP',
+  'IFCBOILER',
+  'IFCVALVE',
+  'IFCFLOWMETER',
+  'IFCFLOWTERMINAL',
+  'IFCSANITARYTERMINAL',
+  'IFCTANK',
+  'IFCWASTETERMINAL',
+  'IFCSTACKTERMINAL',
+  'IFCPIPESEGMENT',
+  'IFCPIPEFITTING',
+  'IFCFIRESUPPRESSIONTERMINAL',
+]);
+
+/**
+ * A porta de rede existe fisicamente no produto? Ligação elétrica e de eletroduto é sempre física; ligação hidráulica só
+ * quando a classe do produto a conduz. Assim um detector ou um acionador com uma ligação hidráulica herdada de dados
+ * antigos não ganha porta de água, mas as portas de reserva das caixas e dos dispositivos continuam saindo.
+ */
+export function portaFisica(classe: string, dominio: LigacaoResolvida['dominio']): boolean {
+  return !DOMINIO_HIDRAULICO.has(dominio) || CLASSE_COM_PORTA_HIDRAULICA.has(classe);
+}
+
 /** Ponto local da família (m) no mundo, com a elevação do nível e a inclinação/espelho da instância. */
 function noMundo(p: Project, comp: Component, local: readonly [number, number, number]): [number, number, number] {
   const alvo = { ...comp, z: levelElevation(p, comp.levelId) + comp.z };
@@ -103,10 +140,11 @@ function propriedadesDaPorta(lig: LigacaoResolvida, direcao: readonly [number, n
 }
 
 /**
- * Portas de uma instância: um `IFCDISTRIBUTIONPORT` por ligação resolvida, na colocação do pavimento (cota local), ligado ao
- * `produto` por `IFCRELCONNECTSPORTTOELEMENT`. As portas vão para `portas` (por `chaveDaPorta`), para o `IFCRELCONNECTSPORTS`.
+ * Portas de uma instância: um `IFCDISTRIBUTIONPORT` por ligação resolvida e física, na colocação do pavimento (cota local).
+ * As portas do produto vão juntas em um único `IFCRELNESTS` (IFC4), que é o vínculo recomendado porta↔elemento; as portas
+ * também vão para `portas` (por `chaveDaPorta`), para o `IFCRELCONNECTSPORTS`.
  * Atributos da porta (IFC4): GlobalId, OwnerHistory, Name, Description, ObjectType, ObjectPlacement, Representation,
- * FlowDirection, PredefinedType (domínio) e SystemType. CONFERIR: ordem e presença de PredefinedType no `IfcDistributionPort`.
+ * FlowDirection, PredefinedType (domínio) e SystemType.
  */
 export function addPortas(
   c: IfcCtx,
@@ -115,9 +153,12 @@ export function addPortas(
   st: IfcStorey,
   produto: number,
   portas: Map<string, number>,
+  classe: string,
 ): void {
   const familia = c.p.componentFamilies?.[comp.familyId];
+  const ids: number[] = [];
   for (const lig of res.ligacoes ?? []) {
+    if (!portaFisica(classe, lig.dominio)) continue;
     const [x, y, z] = noMundo(c.p, comp, lig.posicao);
     const place = localPlacement(c.w, st.place, [x, y, z - st.elev]);
     const porta = c.w.add('IFCDISTRIBUTIONPORT', [
@@ -132,18 +173,22 @@ export function addPortas(
       en(PREDEFINIDO_DA_PORTA[lig.dominio]),
       en(SISTEMA_IFC[lig.dominio]),
     ]);
-    c.w.add('IFCRELCONNECTSPORTTOELEMENT', [gid(`porta-elemento:${comp.id}:${lig.id}`), OMIT, OMIT, OMIT, ref(porta), ref(produto)]);
+    ids.push(porta);
     const direcao = direcaoNoMundo(c.p, comp, lig.direcao);
     addPropertySet(c, `pset:porta:${comp.id}:${lig.id}`, PSET_FAMILIA, propriedadesDaPorta(lig, direcao), porta);
     portas.set(chaveDaPorta(comp.id, lig.id), porta);
   }
-  if ((res.ligacoes?.length ?? 0) > 0 && familia) {
+  if (ids.length > 0) {
+    // IfcRelNests(GlobalId, OwnerHistory, Name, Description, RelatingObject, RelatedObjects): o produto aninha as portas.
+    c.w.add('IFCRELNESTS', [gid(`portas:${comp.id}`), OMIT, OMIT, OMIT, ref(produto), list(ids.map(ref))]);
+  }
+  if (ids.length > 0 && familia) {
     const conexoes = Object.keys(comp.ligacoes ?? {}).length;
     addPropertySet(
       c,
       `pset:familia:${comp.id}`,
       PSET_FAMILIA,
-      [['Categoria', familia.categoria], ['Ligacoes', res.ligacoes?.length ?? 0], ['Conexoes', conexoes]],
+      [['Categoria', familia.categoria], ['Ligacoes', ids.length], ['Conexoes', conexoes]],
       produto,
     );
   }

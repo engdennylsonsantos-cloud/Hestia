@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 125 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 126 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -194,7 +194,9 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
 });
 
 /** 0.2.9, frente D (RC11, registrado em ESTADO.md): plantas por disciplina (M61) e os botões do painel Incêndio (M94 a M98). */
+// Inventário atualizado (dono 11/12): ação nova 'ligarTodasPortas' (faixa e menu de contexto).
 const IDS_MEP029_FRENTE_D = [
+  'ligarTodasPortas',
   'plantaHidro', 'plantaEletrico', 'plantaHvac', 'incendioPreparar', 'incendioAdicionarDisciplina',
   // M94
   'incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10',

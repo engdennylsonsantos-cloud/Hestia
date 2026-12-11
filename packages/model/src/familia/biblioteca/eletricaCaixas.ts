@@ -34,15 +34,29 @@ function ligacoesLaterais(): Ligacao[] {
   return [ligacaoEletrica('a', 'Entrada esquerda', 'eletroduto', ['0', 'P / 2', 'A / 2'], ['-1', '0', '0']), ligacaoEletrica('b', 'Entrada direita', 'eletroduto', ['L', 'P / 2', 'A / 2'], ['1', '0', '0'])];
 }
 
+/**
+ * Entradas das caixas de embutir: as laterais de sempre (`a` e `b`, com os MESMOS ids, posições e direções dos projetos antigos), mais
+ * topo (`c`), base (`d`) e fundo (`e`). A caixa real tem furos para romper em todas as faces; as posições ficam no centro de cada face e a
+ * bitola é o `De` do tipo. O fundo é a face oposta à abertura (y = P) e a direção entra na parede.
+ */
+function ligacoesDaCaixa(): Ligacao[] {
+  return [
+    ...ligacoesLaterais(),
+    ligacaoEletrica('c', 'Entrada superior', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
+    ligacaoEletrica('d', 'Entrada inferior', 'eletroduto', ['L / 2', 'P / 2', '0'], ['0', '0', '-1']),
+    ligacaoEletrica('e', 'Entrada de fundo', 'eletroduto', ['L / 2', 'P', 'A / 2'], ['0', '1', '0']),
+  ];
+}
+
 const CAIXA_4X2 = familiaEletrica({
   id: 'fam_caixa_4x2',
   nome: 'Caixa de embutir 4×2',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×2 polegadas (100 × 50 mm, CONFERIR): parede e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, no DN do tipo.',
+  descricao: 'Caixa de embutir 4×2 polegadas (100 × 50 mm, CONFERIR): parede e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, superior, inferior e de fundo, no DN do tipo.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 100), dimensao('A', 'Altura', 50), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
   corpos: [paredeRetangular('P - e', '0'), placaRetangular('fundo', 'Fundo', 'corpo', 'P - e'), ...corposExtrasCaixaRetangular()],
-  ligacoes: ligacoesLaterais(),
+  ligacoes: ligacoesDaCaixa(),
   simbolos: [simboloCaixaEsquematico('4x2')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: tiposDn([20, 25], () => ({ L: 100, A: 50, P: 50 })),
@@ -54,11 +68,11 @@ const CAIXA_4X4 = familiaEletrica({
   id: 'fam_caixa_4x4',
   nome: 'Caixa de embutir 4×4',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×4 polegadas (100 × 100 mm, CONFERIR): parede e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, no DN do tipo.',
+  descricao: 'Caixa de embutir 4×4 polegadas (100 × 100 mm, CONFERIR): parede e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, superior, inferior e de fundo, no DN do tipo.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25, 32, 40], 20), deEletrico(), dimensao('L', 'Largura', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
   corpos: [paredeRetangular('P - e', '0'), placaRetangular('fundo', 'Fundo', 'corpo', 'P - e'), ...corposExtrasCaixaRetangular()],
-  ligacoes: ligacoesLaterais(),
+  ligacoes: ligacoesDaCaixa(),
   simbolos: [simboloCaixaEsquematico('4x4')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: tiposDn([20, 25, 32, 40], () => ({ L: 100, A: 100, P: 50 })),
@@ -70,11 +84,11 @@ const CAIXA_OCTOGONAL = familiaEletrica({
   id: 'fam_caixa_octogonal',
   nome: 'Caixa octogonal de embutir',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa octogonal de teto (diâmetro L = A, CONFERIR): parede de anel circular e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, no DN do tipo. Modelada como circular (sem os oito lados).',
+  descricao: 'Caixa octogonal de teto (diâmetro L = A, CONFERIR): parede de anel circular e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, superior, inferior e de fundo, no DN do tipo. Modelada como circular (sem os oito lados).',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
   corpos: corposCaixaOctogonalRealista(),
-  ligacoes: ligacoesLaterais(),
+  ligacoes: ligacoesDaCaixa(),
   simbolos: [simboloCaixaEsquematico('octogonal')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: tiposDn([20, 25], () => ({ L: 100, A: 100, P: 50 })),

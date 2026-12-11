@@ -4,9 +4,11 @@ import { faceDaParede, localizarParedeNoPonto, type FaceDaParede, type LadoDaPar
 /*
  * Eletroduto embutido na parede (ficha fix-embutido). Um ponto elétrico de parede tem portas de ligação que já ficam DENTRO da
  * espessura (a caixa e o dispositivo entram na parede). Entre dois pontos da MESMA parede o eletroduto pode correr todo dentro
- * dela: a rota não sobe até a laje nem força um arranque para fora da face, e usa só a DIREÇÃO das portas para entrar e sair de
- * frente. O recobrimento (distância do eixo à face acabada) é nota de projeto, valor típico de mercado (conferir); o valor nunca
- * torna a rota mais rasa que as próprias portas, para não precisar de um novo arranque.
+ * dela, inclusive quando os pontos estão em FACES OPOSTAS (tomadas de costas, pela entrada de fundo): a rota não sobe até a laje
+ * nem força um arranque para fora da face, e usa só a DIREÇÃO das portas para entrar e sair de frente. A diferença de
+ * profundidade entre as portas vira inclinação no trecho ao longo da parede (não um pulo curto entre joelhos). O recobrimento
+ * (distância do eixo à face acabada) é nota de projeto, valor típico de mercado (conferir); o valor nunca torna a rota mais rasa
+ * que as próprias portas, para não precisar de um novo arranque.
  *
  * Unidades: metros, como o resto do projeto. Funções puras: nada aqui altera o projeto.
  */
@@ -66,22 +68,28 @@ export interface CaminhoEmbutidoNaParede {
 }
 
 type EixoLocal = readonly [number, number, number];
+type PontoLocal = [number, number, number];
 const EIXOS_LOCAIS: readonly EixoLocal[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const TOLERANCIA = 1e-9;
-const MAXIMO_TRECHOS = 4;
+const MAXIMO_TRECHOS = 5;
 const EIXO_MINIMO = 0.999;
+/** Trecho reto mínimo (m) para as conexões caberem: dois joelhos DN 20 recuam cerca de 138 mm. Valor típico de mercado (conferir). */
+const TRECHO_MINIMO_M = 0.16;
+/** Desvio de um U por eixo: em U e Z, comprimento de mercado; em profundidade, o menor possível para não furar a face. */
+const DESVIOS: readonly [number, number, number] = [TRECHO_MINIMO_M, 0.005, TRECHO_MINIMO_M];
+/** Tolerância angular (cosseno) do encaixe entre trechos: 90° ou alinhados; outro ângulo não tem peça no tipo rígido. */
+const TOLERANCIA_ANGULO = 0.02;
+const COMPRIMENTO_MINIMO_TRECHO = 0.01;
 
 const eixoDe = (e: EixoLocal): number => (e[0] !== 0 ? 0 : e[1] !== 0 ? 1 : 2);
 const sinalDe = (e: EixoLocal): number => e[eixoDe(e)] ?? 0;
+const mesmoEixo = (a: EixoLocal | undefined, b: EixoLocal | null): boolean => Boolean(a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]);
+const produto = (u: readonly number[], v: readonly number[]): number => (u[0] ?? 0) * (v[0] ?? 0) + (u[1] ?? 0) * (v[1] ?? 0) + (u[2] ?? 0) * (v[2] ?? 0);
 
 /** Eixo local mais próximo de uma direção do mundo (unitária) no quadro da parede, ou null se não for axial. */
-function eixoNoQuadro(d: readonly number[], face: FaceDaParede): EixoLocal | null {
+function eixoNoQuadro(d: readonly number[], dw: { x: number; y: number }, nw: { x: number; y: number }): EixoLocal | null {
   const cs = [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0];
-  const locais = [
-    cs[0]! * face.d.x + cs[1]! * face.d.y,
-    cs[0]! * face.nf.x + cs[1]! * face.nf.y,
-    cs[2]!,
-  ];
+  const locais = [cs[0]! * dw.x + cs[1]! * dw.y, cs[0]! * nw.x + cs[1]! * nw.y, cs[2]!];
   let melhor = 0;
   for (let i = 1; i < 3; i++) if (Math.abs(locais[i]!) > Math.abs(locais[melhor]!)) melhor = i;
   if (Math.abs(locais[melhor]!) < EIXO_MINIMO) return null;
@@ -91,9 +99,9 @@ function eixoNoQuadro(d: readonly number[], face: FaceDaParede): EixoLocal | nul
 /**
  * Comprimentos (m) de cada trecho de uma sequência de eixos locais que leva `delta` de `a` a `b`, ou null se a sequência
  * não serve. Mesma conta do caminho ortogonal do Tubo: cada eixo leva o desvio, vários no mesmo sentido dividem por igual e
- * um desvio em U usa `desvio` para voltar. Todo trecho tem de ser positivo (não há mínimo fixo).
+ * um desvio em U usa o `desvio` do eixo para voltar. Todo trecho tem de ser positivo.
  */
-function comprimentos(seq: readonly EixoLocal[], delta: readonly number[], desvio: number): number[] | null {
+function comprimentos(seq: readonly EixoLocal[], delta: readonly number[], desvio: number | readonly [number, number, number]): number[] | null {
   const out = new Array<number>(seq.length).fill(0);
   for (let eixo = 0; eixo < 3; eixo++) {
     const idx = seq.flatMap((e, i) => (eixoDe(e) === eixo ? [i] : []));
@@ -102,6 +110,7 @@ function comprimentos(seq: readonly EixoLocal[], delta: readonly number[], desvi
       if (Math.abs(d) > TOLERANCIA) return null;
       continue;
     }
+    const dv = typeof desvio === 'number' ? desvio : (desvio[eixo] ?? 0);
     const pos = idx.filter((i) => sinalDe(seq[i] as EixoLocal) > 0);
     const neg = idx.filter((i) => sinalDe(seq[i] as EixoLocal) < 0);
     if (pos.length === 0 || neg.length === 0) {
@@ -110,8 +119,8 @@ function comprimentos(seq: readonly EixoLocal[], delta: readonly number[], desvi
       if (parte <= TOLERANCIA) return null;
       for (const i of idx) out[i] = parte;
     } else {
-      const extraNeg = d >= 0 ? desvio : (-d + pos.length * desvio) / neg.length;
-      const extraPos = d >= 0 ? (d + neg.length * desvio) / pos.length : desvio;
+      const extraNeg = d >= 0 ? dv : (-d + pos.length * dv) / neg.length;
+      const extraPos = d >= 0 ? (d + neg.length * dv) / pos.length : dv;
       if (extraNeg <= TOLERANCIA || extraPos <= TOLERANCIA) return null;
       for (const i of pos) out[i] = extraPos;
       for (const i of neg) out[i] = extraNeg;
@@ -121,36 +130,137 @@ function comprimentos(seq: readonly EixoLocal[], delta: readonly number[], desvi
 }
 
 interface CaminhoLocal {
-  intermediarios: Array<[number, number, number]>;
+  /** Polilinha completa, do ponto `a` ao ponto `b`. */
+  pontos: PontoLocal[];
   comprimento: number;
   trechos: number;
 }
 
-/** Caminhos locais em 90° entre `a` e `b`, com a saída e a chegada fixadas pelas portas (null = livre). */
-function caminhosLocais(a: readonly [number, number, number], b: readonly [number, number, number], saidas: readonly EixoLocal[] | null, chegadas: readonly EixoLocal[] | null): CaminhoLocal[] {
-  const delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  // Desvio pequeno: um U no eixo da espessura não pode furar a face da parede.
-  const desvio = Math.max(0.005, Math.min(0.02, Math.hypot(...delta) / 10));
+const comprimentoDaPolilinha = (pts: readonly PontoLocal[]): number => {
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    s += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  }
+  return s;
+};
+
+const pontoDe = (p: readonly number[]): PontoLocal => [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0];
+
+const ehProfundidade = (a: readonly number[], b: readonly number[]): boolean =>
+  Math.abs(b[0]! - a[0]!) <= TOLERANCIA && Math.abs(b[2]! - a[2]!) <= TOLERANCIA && Math.abs(b[1]! - a[1]!) > TOLERANCIA;
+const ehAoLongo = (a: readonly number[], b: readonly number[]): boolean =>
+  Math.abs(b[1]! - a[1]!) <= TOLERANCIA && Math.abs(b[2]! - a[2]!) <= TOLERANCIA && Math.abs(b[0]! - a[0]!) > TOLERANCIA;
+
+/**
+ * A rota cabe na parede e nos encaixes? Todos os vértices dentro da espessura, trechos com comprimento mínimo, saída e chegada
+ * nas direções das portas e, no eletroduto rígido, cada encontro a 90° (ou alinhado: luva) — outro ângulo não tem peça no tipo.
+ */
+function validarCaminho(
+  pontos: readonly PontoLocal[],
+  saida: EixoLocal | null,
+  chegada: EixoLocal | null,
+  primeiraFixa: boolean,
+  ultimaFixa: boolean,
+  meia: number,
+  flexivel: boolean,
+): boolean {
+  if (pontos.length < 2) return false;
+  if (pontos.some((q) => q[1] < -meia - 1e-6 || q[1] > meia + 1e-6)) return false;
+  const dirs: PontoLocal[] = [];
+  for (let i = 1; i < pontos.length; i++) {
+    const a = pontos[i - 1]!;
+    const b = pontos[i]!;
+    const d: PontoLocal = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const n = Math.hypot(d[0], d[1], d[2]);
+    if (!(n >= COMPRIMENTO_MINIMO_TRECHO)) return false;
+    dirs.push([d[0] / n, d[1] / n, d[2] / n]);
+  }
+  if (primeiraFixa && saida && produto(dirs[0]!, saida) < EIXO_MINIMO) return false;
+  if (ultimaFixa && chegada && produto(dirs[dirs.length - 1]!, chegada) < EIXO_MINIMO) return false;
+  if (!flexivel) {
+    for (let i = 1; i < dirs.length; i++) {
+      const dot = produto(dirs[i - 1]!, dirs[i]!);
+      if (!(Math.abs(dot) <= TOLERANCIA_ANGULO || Math.abs(Math.abs(dot) - 1) <= TOLERANCIA_ANGULO)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Troca o "pulo" de profundidade (trecho só em Y, curto demais para as conexões) por uma inclinação: o desvio de profundidade
+ * é distribuído no trecho ao longo da parede que fica ao lado. Os encontros continuam a 90° (rígido) ou a curva é livre
+ * (flexível), e a saída/chegada nas portas não muda. Sem trecho ao longo da parede para receber o desvio, o pulo fica.
+ */
+function suavizarProfundidade(
+  pontos: readonly PontoLocal[],
+  saida: EixoLocal | null,
+  chegada: EixoLocal | null,
+  primeiraFixa: boolean,
+  ultimaFixa: boolean,
+  meia: number,
+  flexivel: boolean,
+): PontoLocal[] {
+  let out = pontos.map(pontoDe);
+  for (let iter = 0; iter < 6; iter++) {
+    let idx = -1;
+    for (let i = 0; i < out.length - 1; i++) {
+      if (ehProfundidade(out[i]!, out[i + 1]!)) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0) break;
+    let aplicado: PontoLocal[] | null = null;
+    // Próximo trecho ao longo da parede: substitui o pulo e o trecho seguinte por uma diagonal só.
+    if (idx + 2 <= out.length - 1 && ehAoLongo(out[idx + 1]!, out[idx + 2]!)) {
+      const cand = [...out.slice(0, idx + 1), ...out.slice(idx + 2)];
+      if (validarCaminho(cand, saida, chegada, primeiraFixa, ultimaFixa, meia, flexivel)) aplicado = cand;
+    }
+    // Trecho anterior ao longo da parede: mesma troca, removendo o vértice do pulo.
+    if (!aplicado && idx - 1 >= 0 && ehAoLongo(out[idx - 1]!, out[idx]!)) {
+      const cand = [...out.slice(0, idx), ...out.slice(idx + 1)];
+      if (validarCaminho(cand, saida, chegada, primeiraFixa, ultimaFixa, meia, flexivel)) aplicado = cand;
+    }
+    if (!aplicado) break;
+    out = aplicado;
+  }
+  return out;
+}
+
+/** Caminhos locais entre `a` e `b`, com a saída e a chegada fixadas pelas portas (null = livre). */
+function caminhosLocais(
+  a: readonly number[],
+  b: readonly number[],
+  saida: EixoLocal | null,
+  chegada: EixoLocal | null,
+  meia: number,
+  flexivel: boolean,
+): CaminhoLocal[] {
+  const delta = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
   const todos: CaminhoLocal[] = [];
   const avaliar = (seq: readonly EixoLocal[]): void => {
-    if (chegadas && !chegadas.includes(seq[seq.length - 1] as EixoLocal)) return;
-    const ls = comprimentos(seq, delta, desvio);
+    if (chegada && !mesmoEixo(seq[seq.length - 1], chegada)) return;
+    const ls = comprimentos(seq, delta, DESVIOS);
     if (!ls) return;
-    const pontos: Array<[number, number, number]> = [];
-    let p: [number, number, number] = [a[0], a[1], a[2]];
-    seq.slice(0, -1).forEach((e, i) => {
+    const brutos: PontoLocal[] = [pontoDe(a)];
+    let p = pontoDe(a);
+    seq.forEach((e, i) => {
       const l = ls[i] as number;
       p = [p[0] + e[0] * l, p[1] + e[1] * l, p[2] + e[2] * l];
-      pontos.push(p);
+      brutos.push(p);
     });
-    todos.push({ intermediarios: pontos, comprimento: ls.reduce((s, l) => s + l, 0), trechos: seq.length });
+    const pontos = suavizarProfundidade(brutos, saida, chegada, saida !== null, chegada !== null, meia, flexivel);
+    if (!validarCaminho(pontos, saida, chegada, saida !== null, chegada !== null, meia, flexivel)) return;
+    todos.push({ pontos, comprimento: comprimentoDaPolilinha(pontos), trechos: pontos.length - 1 });
   };
   const gerar = (seq: EixoLocal[]): void => {
     if (seq.length > 0) avaliar(seq);
     if (seq.length >= MAXIMO_TRECHOS) return;
     for (const e of EIXOS_LOCAIS) {
       const ultimo = seq[seq.length - 1];
-      if (ultimo ? eixoDe(ultimo) === eixoDe(e) : saidas !== null && !saidas.includes(e)) continue;
+      if (ultimo ? eixoDe(ultimo) === eixoDe(e) : saida !== null && !mesmoEixo(e, saida)) continue;
       gerar([...seq, e]);
     }
   };
@@ -160,46 +270,56 @@ function caminhosLocais(a: readonly [number, number, number], b: readonly [numbe
 }
 
 /**
- * Planeja o eletroduto entre duas portas da MESMA parede para correr dentro da espessura. Devolve `null` quando os pontos não
- * estão na mesma parede/lado ou quando não há caminho local em 90° que respeite a direção das portas. A saída e a chegada são
+ * Planeja o eletroduto entre duas portas da MESMA parede (mesma face ou faces opostas) para correr dentro da espessura. Devolve
+ * `null` quando os pontos não estão na mesma parede ou quando não há caminho local em 90° que respeite a direção das portas. A
+ * saída e a chegada são
  * exatamente as portas (sem trecho mínimo para fora da face): o primeiro trecho segue a direção da porta de origem e o último
  * chega de frente para a porta de destino. O recobrimento da nota é reportado como profundidade efetiva mínima; as portas já
  * ficam dentro da espessura e nunca são puxadas para fora para "melhorar" a capa.
  */
-export function planejarCaminhoEmbutido(p: Project, nivelId: Id, de: PontoDeEletroduto, para: PontoDeEletroduto): CaminhoEmbutidoNaParede | null {
+export function planejarCaminhoEmbutido(
+  p: Project,
+  nivelId: Id,
+  de: PontoDeEletroduto,
+  para: PontoDeEletroduto,
+  opcoes: { flexivel?: boolean } = {},
+): CaminhoEmbutidoNaParede | null {
   const pa = paredeDoPontoEletrico(p, nivelId, de.xyz);
   const pb = paredeDoPontoEletrico(p, nivelId, para.xyz);
-  if (!pa || !pb || pa.paredeId !== pb.paredeId || pa.lado !== pb.lado) return null;
+  if (!pa || !pb || pa.paredeId !== pb.paredeId) return null;
   const face = pa.face;
   const recobrimentoM = recobrimentoDoEletroduto(p);
-  if (pa.face.meia <= 0 || pb.face.meia <= 0) return null;
+  if (face.meia <= 0 || pb.face.meia <= 0) return null;
 
-  // Coordenadas locais da parede: u corre no eixo, v entra na parede a partir da face e z é a cota do mundo.
-  const local = (q: readonly number[]): [number, number, number] => {
+  // Quadro ÚNICO da parede: u corre no eixo a→b, v é a distância com sinal a partir do eixo (face esquerda positiva) e z é a cota
+  // do mundo. Assim a caixa e o quadro podem estar em FACES OPOSTAS da mesma parede (tomadas de costas) e a rota atravessa a espessura.
+  const dw = face.d;
+  const nw = { x: -face.d.y, y: face.d.x };
+  const local = (q: readonly number[]): PontoLocal => {
     const rx = (q[0] ?? 0) - face.parede.a.x;
     const ry = (q[1] ?? 0) - face.parede.a.y;
-    return [rx * face.d.x + ry * face.d.y, rx * face.nf.x + ry * face.nf.y, q[2] ?? 0];
+    return [rx * dw.x + ry * dw.y, rx * nw.x + ry * nw.y, q[2] ?? 0];
   };
   const a = local(de.xyz);
   const b = local(para.xyz);
   const meia = face.meia;
 
-  const saida = de.direcao ? eixoNoQuadro(de.direcao, face) : null;
-  const chegadaBruta = para.direcao ? eixoNoQuadro(para.direcao, face) : null;
+  const saida = de.direcao ? eixoNoQuadro(de.direcao, dw, nw) : null;
+  const chegadaBruta = para.direcao ? eixoNoQuadro(para.direcao, dw, nw) : null;
   if ((de.direcao && !saida) || (para.direcao && !chegadaBruta)) return null;
   const chegada = chegadaBruta ? (EIXOS_LOCAIS.find((e) => e[0] === -chegadaBruta[0] && e[1] === -chegadaBruta[1] && e[2] === -chegadaBruta[2]) ?? null) : null;
-  const caminho = caminhosLocais(a, b, saida ? [saida] : null, chegada ? [chegada] : null)[0];
+  const caminho = caminhosLocais(a, b, saida, chegada, meia, opcoes.flexivel ?? false)[0];
   if (!caminho) return null;
-  const locais = [a, ...caminho.intermediarios, b];
-  // A faixa da parede é convexa: se todos os vértices estão dentro da espessura, todos os trechos também estão.
-  if (locais.some((q) => q[1] < -meia + 1e-6 || q[1] > meia - 1e-6)) return null;
 
-  const mundo = (q: readonly [number, number, number]): [number, number, number] => [
-    face.parede.a.x + face.d.x * q[0] + face.nf.x * q[1],
-    face.parede.a.y + face.d.y * q[0] + face.nf.y * q[1],
+  const mundo = (q: PontoLocal): [number, number, number] => [
+    face.parede.a.x + dw.x * q[0] + nw.x * q[1],
+    face.parede.a.y + dw.y * q[0] + nw.y * q[1],
     q[2],
   ];
-  const pontos = locais.map(mundo);
+  const pontos = caminho.pontos.map(mundo);
+  // O primeiro e o último ponto são EXATAMENTE as portas (a ida e volta pelo quadro local não deixa resíduo de ponto flutuante).
+  pontos[0] = [de.xyz[0], de.xyz[1], de.xyz[2]];
+  pontos[pontos.length - 1] = [para.xyz[0], para.xyz[1], para.xyz[2]];
   // Profundidade efetiva do trecho: a das portas, nunca menor que o recobrimento pedido (as portas já ficam dentro da parede).
   const profundidadeM = Math.max(recobrimentoM, Math.min(pa.profundidade, pb.profundidade));
   return { pontos, paredeId: pa.paredeId, lado: pa.lado, recobrimentoM, profundidadeM };

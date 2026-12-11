@@ -262,7 +262,7 @@ function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: Pont
   };
   // Mesma parede: a opção padrão é seguir embutido dentro da espessura (ficha fix-embutido), com a direção das portas.
   if (e.respeitaEntradas && e.embutido !== false && e.ctx.pontas.inicio.dominio === 'eletroduto') {
-    const embutido = planejarCaminhoEmbutido(p, e.levelId, a, b);
+    const embutido = planejarCaminhoEmbutido(p, e.levelId, a, b, { flexivel: e.ctx.pontas.inicio.flexivel ?? false });
     if (embutido && embutido.pontos.length >= 2) {
       adicionarPts(embutido.pontos.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })));
     }

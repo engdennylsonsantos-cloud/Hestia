@@ -61,7 +61,8 @@ import { lerModoBench, type ModoBench } from '../debug/perf/opcoes.ts';
 import { eventosDeSolta, gestosComShift, passouDoLimiar } from './planGestos.ts';
 import { Progresso3D } from './Progresso3D.tsx';
 import { ProgressoAbertura } from './ProgressoAbertura.tsx';
-import { registrarPreparo3d } from './preparo3d.ts';
+import { iniciarPreparo3d, registrarPreparo3d } from './preparo3d.ts';
+import { criarAgendaPreparo3d, podePreaquecer3d } from './preparo3dOcioso.ts';
 import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } from './cliqueAdiado.ts';
 import { criarCoalescedorDeDeltas, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
@@ -504,6 +505,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     });
     return () => registrarPreparo3d(null);
   }, [iniciarMontagem3d, paneState]);
+  // Primeira abertura do 3D: com a planta na tela, monta a malha depois de uma pausa nas edições (ver preparo3dOcioso.ts).
+  // Só antes do primeiro uso do 3D; depois disso a montagem incremental cuida das edições.
+  useEffect(() => {
+    const agenda = criarAgendaPreparo3d({
+      pode: () => {
+        const st = useUi.getState();
+        return podePreaquecer3d(st.seen3d, st.view, Object.keys(editor.project.elements).length);
+      },
+      iniciar: () => { iniciarPreparo3d(); },
+    });
+    const cancelarAssinatura = editor.store.subscribe(() => agenda.pedir());
+    agenda.pedir();
+    return () => {
+      cancelarAssinatura();
+      agenda.cancelar();
+    };
+  }, []);
 
   // Miniatura do projeto (salvar na biblioteca): a cena 3D precisa estar montada mesmo com a planta na tela. Monta o que
   // faltar agora e enquadra a câmera se ela nunca foi enquadrada — senão o quadro sai só com o fundo.

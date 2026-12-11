@@ -93,11 +93,11 @@ pub fn denoise_guided_hdr(buffers: &mut OidnBuffers) -> bool {
         });
         current = next;
     }
-    for p in 0..n {
+    for (p, c) in current.iter().enumerate().take(n) {
         let a = guard(p);
-        buffers.color_rgb[p * 3] = current[p][0] * a[0];
-        buffers.color_rgb[p * 3 + 1] = current[p][1] * a[1];
-        buffers.color_rgb[p * 3 + 2] = current[p][2] * a[2];
+        buffers.color_rgb[p * 3] = c[0] * a[0];
+        buffers.color_rgb[p * 3 + 1] = c[1] * a[1];
+        buffers.color_rgb[p * 3 + 2] = c[2] * a[2];
     }
     true
 }

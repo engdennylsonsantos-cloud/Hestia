@@ -2313,6 +2313,7 @@ impl AtmosphereLink {
     /// Preparo da captura: avança o cache de direção das nuvens (e o mapa de sombra) em UM passo de 16 blocos, só com os
     /// passes de nuvem (sem quadro, céu, sombras nem path tracer). Devolve `None` sem nuvens ligadas ou sem cache.
     /// Cada chamada vai num `encoder` próprio: o buffer de uniformes do cache é reescrito a cada passo.
+    #[allow(clippy::too_many_arguments)]
     pub fn encode_still_cloud_cache_step(
         &mut self,
         device: &wgpu::Device,

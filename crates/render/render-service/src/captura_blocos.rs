@@ -472,8 +472,8 @@ impl LiveHdr {
                 for y in y0..y1 {
                     let row = (y * sw) * 3;
                     for x in x0..x1 {
-                        for c in 0..3 {
-                            acc[c] += self.hdr[row + x * 3 + c];
+                        for (c, a) in acc.iter_mut().enumerate() {
+                            *a += self.hdr[row + x * 3 + c];
                         }
                     }
                 }
@@ -865,11 +865,11 @@ mod tests {
             width: 4,
             height: 4,
         };
-        live.insert(tile, &vec![2.0; 4 * 4 * 3]);
+        live.insert(tile, &[2.0; 4 * 4 * 3]);
         assert_eq!(live.tiles_done(), 1);
         let small = live.downsample(4, 2);
         // Metade esquerda pronta (2.0), direita vazia (0.0).
-        assert!((small[0] - 2.0).abs() < 1e-6 && (small[(0 * 4 + 3) * 3]).abs() < 1e-6);
+        assert!((small[0] - 2.0).abs() < 1e-6 && (small[3 * 3]).abs() < 1e-6);
         let chain = vec![200_u8; 4 * 2 * 4];
         let mut canvas = vec![7_u8; 4 * 2 * 4];
         live.composite_done(&chain, &mut canvas, 4, 2);

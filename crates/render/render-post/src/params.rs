@@ -372,12 +372,15 @@ mod tests {
     fn raios_de_luz_vao_para_lens_fx_w_e_ausente_desliga() {
         let mut settings = render_core::settings::RenderSettings::default();
         assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 0.0);
-        let mut photo = render_core::settings::PhotoSettings::default();
-        photo.god_rays = Some(0.6);
-        settings.photo = Some(photo.clone());
+        settings.photo = Some(render_core::settings::PhotoSettings {
+            god_rays: Some(0.6),
+            ..Default::default()
+        });
         assert!((ToneParams::from_settings(&settings).lens_fx[3] - 0.6).abs() < 1e-6);
-        photo.god_rays = Some(7.0);
-        settings.photo = Some(photo);
+        settings.photo = Some(render_core::settings::PhotoSettings {
+            god_rays: Some(7.0),
+            ..Default::default()
+        });
         assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 1.0);
     }
 

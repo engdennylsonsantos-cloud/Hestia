@@ -188,13 +188,15 @@ describe('IFC4 do MEP: portas, estilos, material, classes e pavimentos', () => {
     expect(refsPendentes(text)).toEqual([]);
   });
 
-  it('produto com dois materiais (corpo e difusor) usa IFCMATERIALLIST', () => {
+  it('produto com dois materiais (corpo e difusor) usa IFCMATERIALCONSTITUENTSET (IfcMaterialList é obsoleto no IFC4)', () => {
     ordem = 1;
     const p = createEmptyProject('Material composto');
     componente(p, 'lum', 'fam_luminaria_plafon_redondo');
     const text = exportIfc(p, EMPTY, { timestamp: TS });
 
-    expect(count(text, 'IFCMATERIALLIST')).toBe(1);
+    expect(count(text, 'IFCMATERIALLIST')).toBe(0);
+    expect(count(text, 'IFCMATERIALCONSTITUENTSET')).toBe(1);
+    expect(count(text, 'IFCMATERIALCONSTITUENT')).toBe(2);
     expect(count(text, 'IFCRELASSOCIATESMATERIAL')).toBe(1);
     expect(refsPendentes(text)).toEqual([]);
   });

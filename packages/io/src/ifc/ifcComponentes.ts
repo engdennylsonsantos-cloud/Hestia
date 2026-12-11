@@ -279,7 +279,7 @@ function addEstiloDoItem(c: IfcCtx, item: number, cor: string, nome: string): vo
 
 /**
  * `IFCMATERIAL` de cada material resolvido do produto (reaproveitado por id visual) + `IFCRELASSOCIATESMATERIAL`. Um
- * material só liga direto; dois ou mais (corpo e difusor, por exemplo) vão num `IFCMATERIALLIST`.
+ * material só liga direto; dois ou mais (corpo e difusor, por exemplo) vão num `IFCMATERIALCONSTITUENTSET`.
  */
 function addMaterialDoProduto(c: IfcCtx, comp: Component, res: ResolucaoFamilia, produto: number): void {
   const vistos = new Set<string>();
@@ -298,7 +298,17 @@ function addMaterialDoProduto(c: IfcCtx, comp: Component, res: ResolucaoFamilia,
     c.materials.set(m.id, id);
     return ref(id);
   });
-  const relacionado = refs.length === 1 ? refs[0]! : ref(c.w.add('IFCMATERIALLIST', [list(refs)]));
+  // IfcMaterialList é obsoleto no IFC4: vários materiais da peça vão como constituintes de um IfcMaterialConstituentSet.
+  const relacionado =
+    refs.length === 1
+      ? refs[0]!
+      : ref(
+          c.w.add('IFCMATERIALCONSTITUENTSET', [
+            stepString(comp.id),
+            OMIT,
+            list(materiais.map((m, i) => ref(c.w.add('IFCMATERIALCONSTITUENT', [stepString(m.nome), OMIT, refs[i]!, OMIT, OMIT])))),
+          ]),
+        );
   c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:component:${comp.id}`), OMIT, OMIT, OMIT, list([ref(produto)]), relacionado]);
 }
 
@@ -402,7 +412,8 @@ function addTipoDoComponente(
       OMIT,
       optStr(comp.typeId ?? familia.tipoPadrao),
       OMIT,
-      predefinido !== undefined && TIPO_PREDEFINIDO.test(predefinido) ? en(predefinido) : OMIT,
+      // PredefinedType é obrigatório nos tipos IFC4: sem valor conhecido, NOTDEFINED.
+      predefinido !== undefined && TIPO_PREDEFINIDO.test(predefinido) ? en(predefinido) : en('NOTDEFINED'),
     ]);
     const pset = psetComumDaClasse(classe);
     if (pset !== undefined) addPropertySet(c, `pset:tipo:${chave}`, pset, propriedadesComuns(classe, familia, res), id);

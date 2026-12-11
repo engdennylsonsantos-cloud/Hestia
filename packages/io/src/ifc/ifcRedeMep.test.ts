@@ -136,7 +136,7 @@ describe('IFC4 da rede MEP montada por código', () => {
     expect(entidade(text, 'IFCCABLECARRIERSEGMENT', 'CONDUITSEGMENT')).toBe(true);
     expect(entidade(text, 'IFCJUNCTIONBOX', 'POWER')).toBe(true);
     expect(entidade(text, 'IFCOUTLET', 'POWEROUTLET')).toBe(true);
-    expect(entidade(text, 'IFCSWITCHINGDEVICE', 'SWITCH')).toBe(true);
+    expect(entidade(text, 'IFCSWITCHINGDEVICE', 'TOGGLESWITCH')).toBe(true);
     expect(entidade(text, 'IFCLIGHTFIXTURE', 'POINTSOURCE')).toBe(true);
     expect(entidade(text, 'IFCLIGHTFIXTURETYPE', 'POINTSOURCE')).toBe(true);
     expect(entidade(text, 'IFCELECTRICDISTRIBUTIONBOARD', 'DISTRIBUTIONBOARD')).toBe(true);

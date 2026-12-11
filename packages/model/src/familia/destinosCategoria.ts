@@ -15,11 +15,13 @@ export interface DestinoCategoria {
   painel: PainelFamilia;
 }
 
-export const DESTINO_DA_CATEGORIA: Readonly<Record<CategoriaFamilia, DestinoCategoria>> = {
+/** Categorias com destino na faixa: a antiga `iluminacao` só existe na leitura de projetos antigos (vira `luminaria`). */
+export type CategoriaComDestino = Exclude<CategoriaFamilia, 'iluminacao'>;
+
+export const DESTINO_DA_CATEGORIA: Readonly<Record<CategoriaComDestino, DestinoCategoria>> = {
   marcenaria: { aba: 'arquitetura', painel: 'componentes' },
   mobiliario: { aba: 'arquitetura', painel: 'componentes' },
   decoracao: { aba: 'arquitetura', painel: 'componentes' },
-  iluminacao: { aba: 'arquitetura', painel: 'componentes' },
   loucas: { aba: 'arquitetura', painel: 'componentes' },
   equipamento: { aba: 'arquitetura', painel: 'componentes' },
   generico: { aba: 'arquitetura', painel: 'componentes' },
@@ -46,16 +48,25 @@ export const PAINEIS_FAMILIA: ReadonlyArray<{ id: PainelFamilia; aba: AbaFamilia
   { id: 'chapas', aba: 'estrutura', rotulo: 'Chapas e conexões' },
 ];
 
+/** Categoria que ainda tem destino na faixa (a legada `iluminacao` não tem). */
+function temDestino(c: CategoriaFamilia): c is CategoriaComDestino {
+  return c !== 'iluminacao';
+}
+
 /** Categorias que um painel mostra, na ordem da tabela de rótulos. */
-export function categoriasDoPainel(painel: PainelFamilia): CategoriaFamilia[] {
-  return (Object.keys(ROTULO_CATEGORIA) as CategoriaFamilia[]).filter((c) => DESTINO_DA_CATEGORIA[c].painel === painel);
+export function categoriasDoPainel(painel: PainelFamilia): CategoriaComDestino[] {
+  return (Object.keys(ROTULO_CATEGORIA) as CategoriaFamilia[]).filter(
+    (c): c is CategoriaComDestino => temDestino(c) && DESTINO_DA_CATEGORIA[c].painel === painel,
+  );
 }
 
 /** Categorias de uma aba (ex.: tudo o que vai para Sistemas). */
-export function categoriasDaAba(aba: AbaFamilia): CategoriaFamilia[] {
-  return (Object.keys(ROTULO_CATEGORIA) as CategoriaFamilia[]).filter((c) => DESTINO_DA_CATEGORIA[c].aba === aba);
+export function categoriasDaAba(aba: AbaFamilia): CategoriaComDestino[] {
+  return (Object.keys(ROTULO_CATEGORIA) as CategoriaFamilia[]).filter(
+    (c): c is CategoriaComDestino => temDestino(c) && DESTINO_DA_CATEGORIA[c].aba === aba,
+  );
 }
 
-export function destinoDaFamilia(categoria: CategoriaFamilia): DestinoCategoria {
-  return DESTINO_DA_CATEGORIA[categoria];
+export function destinoDaFamilia(categoria: CategoriaFamilia): DestinoCategoria | undefined {
+  return temDestino(categoria) ? DESTINO_DA_CATEGORIA[categoria] : undefined;
 }

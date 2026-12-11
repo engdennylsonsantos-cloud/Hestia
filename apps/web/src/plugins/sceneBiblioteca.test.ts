@@ -23,7 +23,8 @@ import type { SceneContent } from '@hestia/plugin-api';
 import { buildSceneContent, extractElementMeshes, materialDaCena } from './sceneExport.ts';
 import { carregarNoProjeto } from '../ui/familia/carregarNoProjeto.ts';
 
-const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico', 'iluminacao'] as const;
+// premissa atualizada: liberado pelo dono 11/12
+const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico', 'luminaria'] as const;
 
 /** Uma família representativa de cada categoria da biblioteca (ids reais de `BIBLIOTECA_BASE`). */
 const REPRESENTANTES = [
@@ -32,7 +33,7 @@ const REPRESENTANTES = [
   { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aco', 'comp_cromado'] },
   { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
-  { familiaId: 'fam_luz_spot_embutir', categoria: 'iluminacao', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffed8e_18.00'] },
+  { familiaId: 'fam_luz_spot_embutir', categoria: 'luminaria', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffed8e_18.00'] },
 ] as const;
 
 interface Instancia {

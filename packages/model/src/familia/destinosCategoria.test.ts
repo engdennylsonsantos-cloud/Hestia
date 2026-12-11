@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ROTULO_CATEGORIA } from './categorias.ts';
-import { categoriasDaAba, categoriasDoPainel, DESTINO_DA_CATEGORIA, PAINEIS_FAMILIA, destinoDaFamilia } from './destinosCategoria.ts';
+import { categoriasDaAba, categoriasDoPainel, DESTINO_DA_CATEGORIA, PAINEIS_FAMILIA, destinoDaFamilia, type CategoriaComDestino } from './destinosCategoria.ts';
 import type { CategoriaFamilia } from './tipos.ts';
 
 /* Ficha J1: toda categoria tem destino e todo painel da faixa aponta para categorias que existem. */
 
-const CATEGORIAS = Object.keys(ROTULO_CATEGORIA) as CategoriaFamilia[];
+// premissa atualizada: liberado pelo dono 11/12
+// `iluminacao` é categoria legada (normalizada para `luminaria` na leitura) e não tem destino na faixa.
+const CATEGORIAS = (Object.keys(ROTULO_CATEGORIA) as CategoriaFamilia[]).filter((c): c is CategoriaComDestino => c !== 'iluminacao');
 
 describe('destino das categorias na faixa', () => {
   it('toda categoria tem destino, e a tabela não tem categoria que não existe', () => {
@@ -28,7 +30,7 @@ describe('destino das categorias na faixa', () => {
     expect(categoriasDoPainel('hvac')).toEqual(['duto', 'terminal_ar']);
     expect(categoriasDoPainel('perfis')).toEqual(['perfil_estrutural']);
     expect(categoriasDoPainel('chapas')).toEqual(['chapa_estrutural']);
-    expect(categoriasDoPainel('componentes')).toEqual(['marcenaria', 'mobiliario', 'decoracao', 'iluminacao', 'loucas', 'equipamento', 'generico']);
+    expect(categoriasDoPainel('componentes')).toEqual(['marcenaria', 'mobiliario', 'decoracao', 'loucas', 'equipamento', 'generico']);
     expect(categoriasDaAba('sistemas')).toHaveLength(9);
   });
   it('destinoDaFamilia lê a mesma tabela', () => {

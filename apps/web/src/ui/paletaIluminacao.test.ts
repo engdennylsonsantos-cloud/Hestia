@@ -4,11 +4,12 @@ import { filtrarItensDaPaleta, montarItensDaPaleta } from './paletaMoveis.ts';
 import { miniaturaDaFamilia } from './familia/familiaMiniatura.ts';
 
 /*
- * Ficha L4 (`LUMINARIA §4`): a categoria Iluminação aparece na paleta da Biblioteca com as OITO famílias padrão, com
- * miniatura e busca como as demais. Ids e contagens literais, na ordem dos arquivos da biblioteca (L3).
+ * Ficha L4 (`LUMINARIA §4`): a categoria elétrica `luminaria` aparece na paleta da Biblioteca com as OITO famílias do
+ * catálogo L3 e as SETE da ficha F6, com miniatura e busca como as demais. Ids e contagens literais, na ordem dos
+ * arquivos da biblioteca.
  */
 
-const IDS_ILUMINACAO = [
+const IDS_LUMINARIA = [
   'fam_luz_spot_embutir',
   'fam_luz_plafon',
   'fam_luz_pendente',
@@ -17,24 +18,32 @@ const IDS_ILUMINACAO = [
   'fam_luz_painel_led',
   'fam_luz_fita_led',
   'fam_luz_lustre',
+  'fam_luminaria_plafon_redondo',
+  'fam_luminaria_painel_led_quadrado',
+  'fam_luminaria_painel_led_retangular',
+  'fam_luminaria_spot_embutido',
+  'fam_luminaria_pendente',
+  'fam_luminaria_arandela',
+  'fam_luminaria_linear',
 ] as const;
 
 describe('categoria Iluminação na paleta da Biblioteca', () => {
   const itens = montarItensDaPaleta(createEmptyProject());
 
-  it('lista exatamente as 8 famílias da categoria, na ordem do catálogo', () => {
-    const familiares = filtrarItensDaPaleta(itens, 'iluminacao', '');
-    expect(familiares).toHaveLength(8);
-    expect(familiares.map((i) => i.familia.id)).toEqual([...IDS_ILUMINACAO]);
+  // premissa atualizada: liberado pelo dono 11/12
+  it('lista exatamente as 15 famílias da categoria, na ordem do catálogo', () => {
+    const familiares = filtrarItensDaPaleta(itens, 'luminaria', '');
+    expect(familiares).toHaveLength(15);
+    expect(familiares.map((i) => i.familia.id)).toEqual([...IDS_LUMINARIA]);
     expect(familiares.every((i) => i.doProjeto === false)).toBe(true);
   });
 
   it('a busca encontra as luminárias pelo nome (sem acento e sem caixa)', () => {
-    const ids = (busca: string): string[] => filtrarItensDaPaleta(itens, 'iluminacao', busca).map((i) => i.familia.id);
-    expect(ids('led')).toEqual(['fam_luz_painel_led', 'fam_luz_fita_led']);
+    const ids = (busca: string): string[] => filtrarItensDaPaleta(itens, 'luminaria', busca).map((i) => i.familia.id);
+    expect(ids('led')).toEqual(['fam_luz_painel_led', 'fam_luz_fita_led', 'fam_luminaria_painel_led_quadrado', 'fam_luminaria_painel_led_retangular', 'fam_luminaria_linear']);
     expect(ids('LUSTRE')).toEqual(['fam_luz_lustre']);
-    expect(ids('pendente')).toEqual(['fam_luz_pendente']);
-    expect(ids('arandela')).toEqual(['fam_luz_arandela']);
+    expect(ids('pendente')).toEqual(['fam_luz_pendente', 'fam_luminaria_pendente']);
+    expect(ids('arandela')).toEqual(['fam_luz_arandela', 'fam_luminaria_arandela']);
     expect(ids('piso')).toEqual(['fam_luz_piso']);
   });
 
@@ -48,8 +57,15 @@ describe('categoria Iluminação na paleta da Biblioteca', () => {
       fam_luz_painel_led: 2,
       fam_luz_fita_led: 1,
       fam_luz_lustre: 15,
+      fam_luminaria_plafon_redondo: 1,
+      fam_luminaria_painel_led_quadrado: 1,
+      fam_luminaria_painel_led_retangular: 1,
+      fam_luminaria_spot_embutido: 1,
+      fam_luminaria_pendente: 1,
+      fam_luminaria_arandela: 1,
+      fam_luminaria_linear: 1,
     };
-    for (const item of filtrarItensDaPaleta(itens, 'iluminacao', '')) {
+    for (const item of filtrarItensDaPaleta(itens, 'luminaria', '')) {
       const mini = miniaturaDaFamilia(item.familia, 120, 64);
       expect(mini.retangulos.length, item.familia.id).toBe(esperado[item.familia.id]);
       expect(mini).toMatchObject({ largura: 120, altura: 64 });

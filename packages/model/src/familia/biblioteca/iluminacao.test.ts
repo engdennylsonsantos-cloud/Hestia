@@ -82,7 +82,8 @@ describe('catálogo de iluminação', () => {
   it('cada família resolve, tem luz válida, malha visível e categoria Iluminação', () => {
     for (const f of ILUMINACAO) {
       expect(validarFamilia(f), f.id).toEqual([]);
-      expect(f.categoria, f.id).toBe('iluminacao');
+      // premissa atualizada: liberado pelo dono 11/12
+      expect(f.categoria, f.id).toBe('luminaria');
       expect(validarFonteDeLuz(f.luz), f.id).toEqual([]);
       expect(montar(f), `${f.id}: peças visíveis`).toBeGreaterThanOrEqual(1);
     }

@@ -76,12 +76,20 @@ describe('painel: DN de peça em linha', () => {
     expect((store.project.elements.pc_1 as Component).values?.DN).toBe(20);
   });
 
-  it('tubo genérico sem tipo continua não tratado (o painel grava o valor como sempre)', () => {
+  // premissa atualizada: liberado pelo dono 11/12
+  it('tubo genérico sem tipo é tratado: o motor encaixa a redução na ponta ligada', () => {
     const store = new ProjectStore(createEmptyProject('t'));
     store.exec({ type: 'upsertFamily', family: familiaDaBiblioteca('fam_tubo_esgoto')! });
-    const t = trechoDeTubo([0, 0, 0.5], [2, 0, 0.5], { id: 'fam_tubo_esgoto' }, 100, { id: 't0', levelId: 'lv_0' })!;
-    store.exec({ type: 'addComponent', component: t });
-    expect(pecaComDn(store.project, [store.project.elements.t0 as Component])).toBeNull();
-    expect(trocarDnPeloPainel(store, [store.project.elements.t0 as Component], 75).tratado).toBe(false);
+    const a = trechoDeTubo([0, 0, 0.5], [1, 0, 0.5], { id: 'fam_tubo_esgoto' }, 100, { id: 't0', levelId: 'lv_0' })!;
+    const b = trechoDeTubo([1, 0, 0.5], [2, 0, 0.5], { id: 'fam_tubo_esgoto' }, 100, { id: 't1', levelId: 'lv_0' })!;
+    store.exec({ type: 'addComponent', component: a });
+    store.exec({ type: 'addComponent', component: b });
+    store.exec({ type: 'connectComponents', a: 't0', ligacaoA: 'b', b: 't1', ligacaoB: 'a' });
+    const t = store.project.elements.t0 as Component;
+    expect(pecaComDn(store.project, [t])).toBeNull();
+    expect(trocarDnPeloPainel(store, [t], 75).tratado).toBe(true);
+    expect((store.project.elements.t0 as Component).values?.DN).toBe(75);
+    const reducoesGenericas = Object.values(store.project.elements).filter(isComponent).filter((c) => c.familyId === 'fam_esgoto_reducao');
+    expect(reducoesGenericas.length).toBeGreaterThanOrEqual(1);
   });
 });

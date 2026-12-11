@@ -44,10 +44,13 @@ describe('categorias novas da galeria (ADR 0061)', () => {
     expect(filtrarFamilias(lista, 'marcenaria', '').map((f) => f.id)).toEqual([FAMILIA_ARMARIO.id]);
   });
 
-  it('a biblioteca base continua sem categorias novas (galeria atual intacta)', () => {
+  // premissa atualizada: liberado pelo dono 11/12
+  it('a biblioteca base passa a ter só a categoria nova de luminárias, com as mesmas oito famílias', () => {
     const todas = filtrarFamilias(BIBLIOTECA_BASE, 'todas', '');
     expect(todas).toHaveLength(BIBLIOTECA_BASE.length);
-    expect(todas.every((f) => !NOVAS.includes(f.categoria))).toBe(true);
+    const novasNaBase = todas.filter((f) => NOVAS.includes(f.categoria));
+    expect(novasNaBase).toHaveLength(8);
+    expect(novasNaBase.every((f) => f.categoria === 'luminaria')).toBe(true);
   });
 });
 

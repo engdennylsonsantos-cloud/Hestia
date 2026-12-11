@@ -42,11 +42,23 @@ describe('troca de bitola pelo painel de propriedades', () => {
     expect(r.mensagem).toBe(r.recusa);
     expect(store.project).toBe(antes);
   });
-  it('outra família (sem tipo de tubulação) não é tratada: o painel grava como sempre', () => {
-    const { store, tubo } = projeto(GENERICO);
-    const antes = store.project;
-    expect(trocarDnPeloPainel(store, [tubo], 75)).toMatchObject({ tratado: false });
-    expect(store.project).toBe(antes);
+  // premissa atualizada: liberado pelo dono 11/12
+  it('outra família (sem tipo de tubulação) também é tratada: o motor encaixa a redução', () => {
+    const store = new ProjectStore(createEmptyProject('t'));
+    store.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca(GENERICO)!) });
+    const a = trechoDeTubo([0, 0, 0.5], [1, 0, 0.5], { id: GENERICO }, 100, { id: 't0', levelId: 'lv_0' })!;
+    const b = trechoDeTubo([1, 0, 0.5], [2, 0, 0.5], { id: GENERICO }, 100, { id: 't1', levelId: 'lv_0' })!;
+    store.exec({ type: 'addComponent', component: a });
+    store.exec({ type: 'addComponent', component: b });
+    store.exec({ type: 'connectComponents', a: 't0', ligacaoA: 'b', b: 't1', ligacaoB: 'a' });
+    const tubo = store.project.elements.t0 as Component;
+
+    const r = trocarDnPeloPainel(store, [tubo], 75);
+    expect(r).toMatchObject({ tratado: true });
+    expect(r.recusa).toBeUndefined();
+    expect(dnAtual(store)).toBe(75);
+    const reducoes = Object.values(store.project.elements).filter(isComponent).filter((c) => c.familyId === 'fam_esgoto_reducao');
+    expect(reducoes.length).toBeGreaterThanOrEqual(1);
   });
   it('pelo seletor de tipo: o tipo de outro DN troca a bitola; o do mesmo DN não é tratado', () => {
     const { store, tubo } = projeto(KRONA);

@@ -148,7 +148,9 @@ describe('exportIfc: classe por categoria, portas e corpos (ficha E2)', () => {
     expect(count(text, 'IFCPIPESEGMENT')).toBe(1);
     expect(count(text, 'IFCFURNITURE')).toBe(0);
     expect(count(text, 'IFCDISTRIBUTIONPORT')).toBe(2);
-    expect(count(text, 'IFCRELCONNECTSPORTTOELEMENT')).toBe(2);
+    // premissa atualizada (dono 10/12): a ligação porta↔produto agora é IFCRELNESTS (padrão IFC4), num único nó.
+    expect(count(text, 'IFCRELCONNECTSPORTTOELEMENT')).toBe(0);
+    expect(count(text, 'IFCRELNESTS')).toBe(1);
     expect(count(text, 'IFCRELCONNECTSPORTS')).toBe(0);
     expect(text).toContain('.SOURCEANDSINK.');
     expect(text).toContain('.SEWAGE.');

@@ -38,9 +38,11 @@ describe('visibilityOf: apresentações da disciplina na planta', () => {
 });
 
 describe('visibilityOf: apresentações no 3D', () => {
-  it('a minha disciplina vence e a parede fica com a referência de Estrutura', () => {
+  it('a disciplina do 3D vence e a parede fica com a referência de Estrutura', () => {
     editor.newProject('house2');
-    useUi.setState({ view: '3d', minhaDisciplina: 'estrutura' });
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a do próprio 3D (View3DSettings.discipline).
+    editor.store.exec({ type: 'setView3dDiscipline', discipline: 'estrutura' });
+    useUi.setState({ view: '3d', minhaDisciplina: null });
     const vis = visibilityOf(editor.project, useUi.getState());
     expect(vis.apresentacoes.wall).toEqual(REFERENCIA);
     expect(vis.apresentacoes.column).toEqual(NORMAL);
@@ -57,9 +59,11 @@ describe('visibilityOf: apresentações no 3D', () => {
 });
 
 describe('visibilityOf: apresentações no corte', () => {
-  it('a minha disciplina vence e a parede fica com a referência de Estrutura', () => {
+  it('a disciplina do corte vence e a parede fica com a referência de Estrutura', () => {
     editor.newProject('house2');
-    useUi.setState({ view: 'section', sectionId: 'sec1', minhaDisciplina: 'estrutura' });
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da própria vista de corte (SectionView.discipline).
+    editor.store.exec({ type: 'addView', view: { id: 'sec1', name: 'Corte', kind: 'section', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, depth: 3, discipline: 'estrutura' } });
+    useUi.setState({ view: 'section', sectionId: 'sec1', minhaDisciplina: null });
     const vis = visibilityOf(editor.project, useUi.getState());
     expect(vis.apresentacoes.wall).toEqual(REFERENCIA);
     expect(vis.apresentacoes.column).toEqual(NORMAL);

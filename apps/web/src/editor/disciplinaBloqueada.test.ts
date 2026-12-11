@@ -99,9 +99,12 @@ describe('bloqueados na planta por disciplina', () => {
 });
 
 describe('bloqueados no 3D e no corte', () => {
-  it('3D com a minha disciplina Arquitetura bloqueia o pilar (normal) e não a parede', () => {
-    const p = projeto();
-    useUi.setState({ view: '3d', minhaDisciplina: 'arquitetura' });
+  it('3D com a disciplina da vista Arquitetura bloqueia o pilar (normal) e não a parede', () => {
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a do próprio 3D.
+    const store = new ProjectStore(projeto());
+    store.exec({ type: 'setView3dDiscipline', discipline: 'arquitetura' });
+    const p = store.project;
+    useUi.setState({ view: '3d', minhaDisciplina: null });
     const vis = visibilityOf(p, useUi.getState());
     expect(vis.bloqueados.has('col_est')).toBe(true);
     expect(vis.bloqueados.has('w_arq')).toBe(false);
@@ -127,7 +130,9 @@ describe('bloqueados no 3D e no corte', () => {
     editor.newProject('house2');
     editor.store.exec({ type: 'addColumn', column: makeColumn({ id: 'col_est_teste', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 30, y: 30 } }) });
     const parede = Object.values(editor.project.elements).find((e) => e.kind === 'wall')!;
-    useUi.setState({ view: '3d', minhaDisciplina: 'arquitetura', selection: [] });
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da vista (3D padrão e corte).
+    editor.store.exec({ type: 'setView3dDiscipline', discipline: 'arquitetura' });
+    useUi.setState({ view: '3d', minhaDisciplina: null, selection: [] });
 
     editor.selecionarNaVista('col_est_teste', false);
     expect(useUi.getState().selection).toEqual([]);
@@ -136,7 +141,8 @@ describe('bloqueados no 3D e no corte', () => {
     editor.selecionarNaVista(parede.id, false);
     expect(useUi.getState().selection).toEqual([parede.id]);
 
-    useUi.setState({ view: 'section', sectionId: 'sec1', minhaDisciplina: 'arquitetura', selection: [] });
+    editor.store.exec({ type: 'addView', view: { id: 'sec1', name: 'Corte', kind: 'section', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, depth: 3, discipline: 'arquitetura' } });
+    useUi.setState({ view: 'section', sectionId: 'sec1', minhaDisciplina: null, selection: [] });
     editor.selecionarNaVista('col_est_teste', false);
     expect(useUi.getState().selection).toEqual([]);
     expect(useUi.getState().status).toBe('Pertence a Estrutura; troque a disciplina da vista ou libere a edição.');

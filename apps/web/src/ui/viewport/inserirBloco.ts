@@ -3,6 +3,7 @@ import {
   corposDoNivel,
   facesDasParedes,
   posarArrastado,
+  resolverComponente,
   type CaixaLocal,
   type Corpo,
   type FaceDeParede,
@@ -12,6 +13,7 @@ import {
   levelElevation,
   newId,
   normalizarAngulo,
+  zInicialNoNivel,
   type Component,
   type Familia,
   type Id,
@@ -125,6 +127,17 @@ function criarRascunho(id: Id, familyId: Id, levelId: Id, extras?: ExtrasInserca
   };
 }
 
+/**
+ * Rascunho já na altura de nascimento do nível: a luminária de teto entra presa ao forro/pé-direito (`zInicialNoNivel`,
+ * ficha W57); piso, parede e móveis continuam em z = 0. A arandela de parede tem a altura na própria geometria da família
+ * (`hInst`), por isso também fica em z = 0.
+ */
+function criarRascunhoNoNivel(projeto: Project, familia: Familia, levelId: Id, id: Id, extras?: ExtrasInsercaoBloco): Component {
+  const rascunho = criarRascunho(id, familia.id, levelId, extras);
+  const z = zInicialNoNivel(projeto, familia, levelId, resolverComponente(projeto, rascunho).env);
+  return z === null ? rascunho : { ...rascunho, z };
+}
+
 function textoStatusInsercao(familia: Familia, parede?: number, vizinho?: Id, semEncaixe?: boolean): string {
   const estado = semEncaixe
     ? 'livre (Alt)'
@@ -163,7 +176,7 @@ export function iniciarInsercaoBloco(
   const extras: ExtrasInsercaoBloco | undefined = opcoes.tipoId || opcoes.values
     ? { ...(opcoes.tipoId ? { typeId: opcoes.tipoId } : {}), ...(opcoes.values ? { values: opcoes.values } : {}) }
     : undefined;
-  const rascunho = criarRascunho(id, familia.id, levelId, extras);
+  const rascunho = criarRascunhoNoNivel(projetoPrevia, familia, levelId, id, extras);
   const caixa = caixaLocalDoComponente(projetoPrevia, rascunho) ?? CAIXA_VAZIA;
   const outros = corposDoNivel(projetoPrevia, levelId, new Set([id]));
   const faces = facesDasParedes(projetoPrevia, levelId);
@@ -312,7 +325,7 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
     const projetoNovo = store.project;
     const novoId = newId('cm');
     // Tipo e valores escolhidos (altura do extintor, tipo do ponto…) valem para as próximas peças também.
-    const rascunhoNovo = { ...criarRascunho(novoId, cur.familia.id, cur.levelId, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+    const rascunhoNovo = { ...criarRascunhoNoNivel(projetoNovo, cur.familia, cur.levelId, novoId, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
     useInsercaoBloco.setState({
       ativo: {
         ...cur,
@@ -358,7 +371,7 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
 
   const novoId = newId('cm');
   const novoProjeto = store.project;
-  const novoRascunho = { ...criarRascunho(novoId, cur.familia.id, cur.levelId, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  const novoRascunho = { ...criarRascunhoNoNivel(novoProjeto, cur.familia, cur.levelId, novoId, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
   const outros = corposDoNivel(novoProjeto, cur.levelId, new Set([novoId]));
   useInsercaoBloco.setState({
     ativo: {

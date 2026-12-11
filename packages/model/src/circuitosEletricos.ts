@@ -24,11 +24,12 @@ export const TIPO_PADRAO_CIRCUITO: TipoCircuito = 'iluminacao';
 
 /**
  * Tipo sugerido pelo PRIMEIRO ponto atribuído (ficha C8b): tomadas (família `fam_tomada…`) puxam "Tomadas de uso geral"; luminárias
- * (`fam_luminaria…`) ficam em Iluminação. Interruptor e as demais famílias não sugerem nada (`undefined`).
+ * (`fam_luminaria…` e as do catálogo de iluminação `fam_luz_…`) ficam em Iluminação. Interruptor e as demais famílias não sugerem
+ * nada (`undefined`).
  */
 export function tipoSugeridoDaFamilia(familyId: string): TipoCircuito | undefined {
   if (familyId.startsWith('fam_tomada')) return 'tomadas_uso_geral';
-  if (familyId.startsWith('fam_luminaria')) return 'iluminacao';
+  if (familyId.startsWith('fam_luminaria') || familyId.startsWith('fam_luz_')) return 'iluminacao';
   return undefined;
 }
 

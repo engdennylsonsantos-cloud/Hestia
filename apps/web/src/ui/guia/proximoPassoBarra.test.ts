@@ -25,10 +25,12 @@ describe('textos da barra', () => {
 });
 
 describe('disciplinaDeTrabalho', () => {
-  it('sem planta nem escolha, só arquitetura; a escolha pessoal vale; a planta de disciplina vale mais', () => {
+  // Premissa atualizada (decisão 0063 / dono 10/12): não há escolha pessoal; vale a disciplina da vista (planta padrão: a do nível).
+  it('sem planta nem disciplina no nível, só arquitetura; a disciplina do nível vale; a planta de disciplina vale mais', () => {
     const p = createEmptyProject('t');
     expect(disciplinaDeTrabalho(p, { levelId: 'lv_0', minhaDisciplina: null })).toBe('arquitetura');
-    expect(disciplinaDeTrabalho(p, { levelId: 'lv_0', minhaDisciplina: 'eletrico' })).toBe('eletrico');
+    const comNivel = { ...p, levels: p.levels.map((l, i) => (i === 0 ? { ...l, discipline: 'eletrico' } : l)) } as unknown as typeof p;
+    expect(disciplinaDeTrabalho(comNivel, { levelId: 'lv_0', minhaDisciplina: null })).toBe('eletrico');
     const comPlanta = { ...p, planViews: [{ id: 'pv1', levelId: 'lv_0', name: 'Hidro', discipline: 'hidrossanitario' }] } as unknown as typeof p;
     expect(disciplinaDeTrabalho(comPlanta, { planViewId: 'pv1', levelId: 'lv_0', minhaDisciplina: 'eletrico' })).toBe('hidrossanitario');
   });

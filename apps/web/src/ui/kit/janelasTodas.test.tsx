@@ -28,6 +28,9 @@ import { setPluginResult } from '../../plugins/pluginResult.ts';
 import { pluginRegistry } from '../../plugins/registry.ts';
 import { definirAtualizacaoPendente } from '../../editor/atualizacao/ponte.ts';
 import { AddViewDialog } from '../dialogs/AddViewDialog.tsx';
+import { FilledRegionTypesDialog } from '../dialogs/FilledRegionTypesDialog.tsx';
+import { ProjectionsDialog } from '../dialogs/ProjectionsDialog.tsx';
+import { planDialogTarget } from '../../editor/viewIdentity.ts';
 import { AlertaDialog } from '../dialogs/AlertaDialog.tsx';
 import { AreaMergeDialog } from '../dialogs/AreaMergeDialog.tsx';
 import { AutoCotaDialog } from '../dialogs/AutoCotaDialog.tsx';
@@ -225,6 +228,9 @@ function casos(): Caso[] {
     { nome: 'revision', el: () => h(RevisionDialog, { sheetId: ID.sheet }) },
     { nome: 'graphicsVisibility', el: () => h(GraphicsVisibilityDialog, { target: '3d' }) },
     { nome: 'disciplineConfig', el: () => h(DisciplineConfigDialog) },
+    // Diálogos novos da 0.2.9 (#64b projeções, #68 tipos de região), registrados no inventário (dono 10/12).
+    { nome: 'projections', el: () => h(ProjectionsDialog, { target: planDialogTarget('lv_0') }) },
+    { nome: 'filledRegionTypes', el: () => h(FilledRegionTypesDialog) },
     { nome: 'lineWeights', el: () => h(LineWeightsDialog) },
     { nome: 'penSets', el: () => h(PenSetsDialog) },
     { nome: 'lineStyles', el: () => h(LineStylesDialog) },
@@ -287,6 +293,7 @@ const NAO_RENDERIZAVEIS: Record<string, string> = {
 
 /** Todos os `DialogKind` do switch, para garantir que nenhum ficou fora do teste (nem da lista de exceções). */
 const KINDS_DO_SWITCH = [
+  'projections', 'filledRegionTypes',
   'wallType', 'floorType', 'floorSchedule', 'roomSchedule', 'roomCategories', 'slabType', 'slabSchedule', 'ceilingType', 'ceilingSchedule',
   'roofType', 'roofSchedule', 'gridType', 'stairType', 'stairSchedule', 'rampType', 'guardaCorpoType', 'massSecoes', 'normaGuardaCorpo',
   'rampSchedule', 'guardaCorpoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',

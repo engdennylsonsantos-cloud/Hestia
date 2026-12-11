@@ -17,6 +17,7 @@ import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
 import { registrarAlcasDoLote, removerVerticeDoFocoDoLote } from './lotHandles.ts';
 import { registrarPegadoresDoTrecho } from './tuboPegadores.ts';
+import { registrarAlcasDasPortasMep } from './mepPortaAlcas.ts';
 import { lotIdsInBox, pickLoteAt } from './lotPick.ts';
 import { massIdsInBox, pickMassAt } from './massPick.ts';
 import { massHandlePreview } from './massHandles.ts';
@@ -51,6 +52,8 @@ import { spiralHandlePreview } from './stairSpiralGrips.ts';
 import { rampHandlePreview } from './rampGrips.ts';
 import { bloqueadosNaVista, meioTomNaVista, ocultosNaVista, podeSelecionar, temNaoSelecionavel, type VisibilidadeEnv } from './visibilidade.ts';
 import type { PointerInfo } from './types.ts';
+import { langOf, t as translate } from './i18n.ts';
+import { extremosDoTubo } from './tuboGeometria.ts';
 
 // As alças de vértice da região de terreno entram na seleção (uma vez só; ver `terrainRegionHandles.ts`).
 registrarAlcasDaRegiao();
@@ -58,6 +61,8 @@ registrarAlcasDaRegiao();
 registrarAlcasDoLote();
 // Os pegadores do trecho de tubo ou eletroduto selecionado (pontas e meio) entram do mesmo jeito (`tuboPegadores.ts`).
 registrarPegadoresDoTrecho();
+// A alça "+" nas portas livres da peça MEP selecionada começa o tubo/eletroduto naquele ponto, sem mover a peça (`mepPortaAlcas.ts`).
+registrarAlcasDasPortasMep();
 
 type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove' | 'symbolrotate';
 
@@ -787,7 +792,14 @@ export class SelectTool extends ToolBase {
           // F4: as ligações acompanham no arrasto (Alt solta): tubos esticados em fantasma, ou o trecho bloqueado em vermelho.
           const plano = planoDoGesto(pr, resultado.poses, !p.alt);
           this.items.push(...componentGhostItemsNasPoses(pr, resultado.poses), ...itensDoPlano(pr, plano));
-          this.env.say(plano?.bloqueado !== undefined ? `Bloqueado: ${plano.bloqueado}` : textoStatusArrastoComponentes(pr, resultado));
+          const quebraLigacao = !p.alt && this.liderEhTrecho(pr) && plano?.alertas.some((a) => a.codigo === 'ligacao_desfeita');
+          this.env.say(
+            plano?.bloqueado !== undefined
+              ? `Bloqueado: ${plano.bloqueado}`
+              : quebraLigacao
+                ? translate(langOf(this.env), 'tl_msg_mep_tubo_arrasto')
+                : textoStatusArrastoComponentes(pr, resultado),
+          );
         }
         break;
       }
@@ -1008,15 +1020,30 @@ export class SelectTool extends ToolBase {
   private soltarComponentes(pr: Project, alt: boolean): void {
     const poses = this.compPoses?.poses;
     if (!poses || !this.compArrasto) return;
+    if (this.compPoses?.saiuDaParede && !alt) {
+      this.env.say(translate(langOf(this.env), 'tl_msg_mep_parede_fora'));
+      return;
+    }
     const plano = planoDoGesto(pr, poses, !alt);
     if (plano?.bloqueado !== undefined) {
       this.env.say(`Bloqueado: ${plano.bloqueado}`);
+      return;
+    }
+    // Eletroduto/tubo ligado: perder ligação no arrasto do corpo não pode ser silencioso nem virar diálogo genérico. Alt desconecta de propósito.
+    if (!alt && this.liderEhTrecho(pr) && plano?.alertas.some((a) => a.codigo === 'ligacao_desfeita')) {
+      this.env.say(translate(langOf(this.env), 'tl_msg_mep_tubo_arrasto'));
       return;
     }
     this.env.transaction('Mover componente', () => {
       this.compArrasto?.aplicar(this.env, poses);
       if (plano) aplicarPlanoDoGesto(this.env, plano, [...poses.keys()]);
     });
+  }
+
+  /** O líder do arrasto é um trecho de tubo/eletroduto (tem eixo e duas pontas), não uma peça de conexão. */
+  private liderEhTrecho(pr: Project): boolean {
+    const c = this.compLider === null ? undefined : pr.elements[this.compLider];
+    return isComponent(c) && extremosDoTubo(pr, c) !== null;
   }
 
   /** Caixa envolvente da seleção, para zoom e dimensões. */

@@ -11,6 +11,7 @@ import {
   type Pose,
 } from '@hestia/engine';
 import { isComponent, levelElevation, type Id, type Project } from '@hestia/model';
+import { t as translate } from './i18n.ts';
 import type { ToolEnv } from './types.ts';
 
 /** Pose no plano devolvida para cada membro do arrasto. */
@@ -26,6 +27,8 @@ export interface ResultadoArrastoComponentes {
   parede?: number;
   vizinho?: string;
   colisoes: string[];
+  /** Peça de família com hospedagem `parede` que começou encostada e este passo a tirou da parede. */
+  saiuDaParede?: boolean;
 }
 
 /** Caixa de emergência para um componente sem peças: mantém o arrasto utilizável sem encaixe geométrico. */
@@ -46,6 +49,9 @@ export class ArrastoComponentes {
   private readonly levelId: Id;
   private readonly iniciais = new Map<Id, Pose>();
   private readonly caixa: CaixaLocal;
+  /** O líder é de parede e começou encostado numa parede? Calculado no primeiro passo. */
+  private readonly hospedadoNaParede: boolean;
+  private naParedeInicial: boolean | null = null;
   private outros: Corpo[] | null = null;
   private faces: FaceDeParede[] | null = null;
 
@@ -64,6 +70,7 @@ export class ArrastoComponentes {
     }
     const doLider = projeto.elements[this.lider];
     this.caixa = (isComponent(doLider) ? caixaLocalDoComponente(projeto, doLider) : null) ?? CAIXA_VAZIA;
+    this.hospedadoNaParede = isComponent(doLider) && projeto.componentFamilies?.[doLider.familyId]?.hospedagem === 'parede';
   }
 
   /** Move o líder pelo deslocamento do ponteiro e devolve as poses finais de todos os membros. */
@@ -75,6 +82,10 @@ export class ArrastoComponentes {
       y: inicialDoLider.y + deslocamento.y,
     };
     const { outros, faces } = this.entorno();
+    if (this.naParedeInicial === null) {
+      const inicial = posarArrastado({ alvo: { id: this.lider, pose: inicialDoLider, caixa: this.caixa }, outros: [], faces }, { encaixeVizinho: false });
+      this.naParedeInicial = inicial.parede !== undefined;
+    }
     const resultado = posarArrastado(
       { alvo: { id: this.lider, pose: desejada, caixa: this.caixa }, outros, faces },
       { semEncaixe, encaixeVizinho },
@@ -85,6 +96,7 @@ export class ArrastoComponentes {
       ...(resultado.parede !== undefined ? { parede: resultado.parede } : {}),
       ...(resultado.vizinho !== undefined ? { vizinho: resultado.vizinho } : {}),
       colisoes: [...resultado.colisoes.moveis],
+      ...(this.hospedadoNaParede && this.naParedeInicial && resultado.parede === undefined ? { saiuDaParede: true } : {}),
     };
   }
 
@@ -152,8 +164,9 @@ function marcaOuId(projeto: Project, id: Id): string {
 /** Texto da barra de status para o resultado do passo, como no arrasto do 3D. */
 export function textoStatusArrastoComponentes(
   projeto: Project,
-  resultado: Pick<ResultadoArrastoComponentes, 'parede' | 'vizinho' | 'colisoes'>,
+  resultado: Pick<ResultadoArrastoComponentes, 'parede' | 'vizinho' | 'colisoes' | 'saiuDaParede'>,
 ): string {
+  if (resultado.saiuDaParede) return translate('pt', 'tl_msg_mep_parede_fora');
   if (resultado.parede !== undefined) return 'Encaixado na parede';
   if (resultado.vizinho !== undefined) return `Colado em ${marcaOuId(projeto, resultado.vizinho)}`;
   const primeiro = resultado.colisoes[0];

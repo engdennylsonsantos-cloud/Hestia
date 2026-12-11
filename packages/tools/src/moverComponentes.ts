@@ -5,6 +5,8 @@ import { componentGhostItemsNasPoses } from './componentGhost.ts';
 import { ArrastoComponentes, textoStatusArrastoComponentes, type ResultadoArrastoComponentes } from './componentDrag.ts';
 import { aplicarPlanoDoGesto, itensDoPlano, planoDoGesto, type AmbienteMovimento } from './movimentoLigadoTools.ts';
 import { DEFAULT_DISJOIN, type PreviewItem, type ToolEnv } from './types.ts';
+import { langOf, t as translate } from './i18n.ts';
+import { extremosDoTubo } from './tuboGeometria.ts';
 
 /**
  * Componentes de família (elétricos, hidráulicos, móveis) na ferramenta Mover. Usa o mesmo arrasto do Selecionar
@@ -24,7 +26,7 @@ export class MovimentoComponentes {
     return expandirMovimentoComCaixa(p, selecao.filter((id) => isComponent(p.elements[id])));
   }
 
-  constructor(private readonly env: Pick<ToolEnv, 'project' | 'levelId' | 'opcoesEncaixe' | 'say' | 'options'>, private readonly ids: readonly Id[]) {}
+  constructor(private readonly env: Pick<ToolEnv, 'project' | 'levelId' | 'opcoesEncaixe' | 'say' | 'options' | 'lang'>, private readonly ids: readonly Id[]) {}
 
   /** Poses finais de todos os membros para o deslocamento `d` (o líder é o primeiro da seleção). */
   calcular(d: Vec2, alt: boolean): ResultadoArrastoComponentes {
@@ -58,7 +60,11 @@ export class MovimentoComponentes {
   previa(d: Vec2, alt: boolean): PreviewItem[] {
     const r = this.calcular(d, alt);
     const plano = this.planoDe(r, alt);
-    const st = plano?.bloqueado !== undefined ? `Bloqueado: ${plano.bloqueado}` : textoStatusArrastoComponentes(this.env.project(), r);
+    const st = r.saiuDaParede && !alt
+      ? translate(langOf(this.env), 'tl_msg_mep_parede_fora')
+      : plano?.bloqueado !== undefined
+        ? `Bloqueado: ${plano.bloqueado}`
+        : textoStatusArrastoComponentes(this.env.project(), r);
     if (st) this.env.say(st);
     return [...componentGhostItemsNasPoses(this.env.project(), r.poses), ...itensDoPlano(this.env.project(), plano)];
   }
@@ -66,10 +72,24 @@ export class MovimentoComponentes {
   /** Grava as poses de `d` e o plano das ligações num único passo (dentro da transação do Mover). */
   aplicar(env: AmbienteMovimento, d: Vec2, alt: boolean): void {
     const r = this.calcular(d, alt);
+    if (r.saiuDaParede && !alt) {
+      env.say(translate(langOf(this.env), 'tl_msg_mep_parede_fora'));
+      return;
+    }
     const plano = this.planoDe(r, alt);
+    if (!alt && this.liderEhTrecho() && plano?.alertas.some((a) => a.codigo === 'ligacao_desfeita')) {
+      env.say(translate(langOf(this.env), 'tl_msg_mep_tubo_arrasto'));
+      return;
+    }
     env.transaction('Mover componente', () => {
       this.arrasto?.aplicar(env, r.poses);
       if (plano) aplicarPlanoDoGesto(env, plano, this.ids);
     });
+  }
+
+  /** O líder é um trecho de tubo/eletroduto (arrastar o corpo não pode desfazer ligação em silêncio). */
+  private liderEhTrecho(): boolean {
+    const c = this.env.project().elements[this.ids[0] ?? ''];
+    return isComponent(c) && extremosDoTubo(this.env.project(), c) !== null;
   }
 }

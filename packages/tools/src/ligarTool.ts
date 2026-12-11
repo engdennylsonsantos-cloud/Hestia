@@ -2,10 +2,11 @@ import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
+import { componentAt } from './pick.ts';
 import { alvoLigar3d } from './planoTresD.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
+import { dnDaPortaNoMundo, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 import { itensPlanoNaVista, meioDeTuboNaVista, portaNaVistaEm, quadroAtivo } from './tuboCorteHelper.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
@@ -23,16 +24,36 @@ const TOLERANCIA_PORTA_M = 0.15;
 const PX_PORTA = 14;
 const RAIO_HALO = 8;
 
-function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id): LigacaoAberta | null {
+/** O que o clique prefere quando portas de peças diferentes caem no mesmo ponto da planta. */
+export interface PreferenciaPorta {
+  /** Componente sob o cursor: as portas dele valem mais que as de um componente sobreposto (interruptor dentro da caixa). */
+  componentId?: Id;
+  /** DN da ferramenta/porta de origem: a porta de mesmo DN evita redução desnecessária. */
+  dn?: number;
+  /** Sistema (domínio/sistema da porta) da ferramenta: prefere a porta do mesmo sistema. */
+  sistema?: string;
+}
+
+/** Porta de tubulação/eletroduto sob o cursor, com desempate por componente, DN e sistema. */
+export function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id, preferir: PreferenciaPorta = {}): LigacaoAberta | null {
   let melhor: LigacaoAberta | null = null;
   let dMin = Infinity;
+  const mesmaPreferencia = (c: LigacaoAberta): number => {
+    if (preferir.componentId !== undefined && c.componentId === preferir.componentId) return 3;
+    let n = 0;
+    if (preferir.dn !== undefined && Math.abs(dnDaPortaNoMundo(c.lig) - preferir.dn) <= 0.5) n += 1;
+    if (preferir.sistema !== undefined && c.lig.sistema === preferir.sistema) n += 1;
+    return n;
+  };
   for (const l of ligacoesAbertas(p)) {
     if (excluirCompId && l.componentId === excluirCompId) continue;
     const c = p.elements[l.componentId];
     if (!isComponent(c) || c.levelId !== levelId) continue;
     if (!DOMINIOS_DE_TUBO.has(l.lig.dominio)) continue;
     const d = Math.hypot(l.lig.posicaoMundo[0] - at.x, l.lig.posicaoMundo[1] - at.y);
-    if (d <= tol && d < dMin) {
+    if (d > tol) continue;
+    const pontuacao = mesmaPreferencia(l);
+    if (d < dMin - 1e-9 || (Math.abs(d - dMin) <= 1e-9 && melhor !== null && pontuacao > mesmaPreferencia(melhor))) {
       dMin = d;
       melhor = l;
     }
@@ -151,7 +172,11 @@ export class LigarTool extends ToolBase {
     if (ptr && (ptr.ray3d || ptr.hitZ !== undefined)) {
       return alvoLigar3d(this.env, ptr, this.tolerancia(), excluirCompId).porta;
     }
-    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId);
+    // Sem origem: prefere a porta do componente sob o cursor. Com origem: prefere o DN e o sistema dela (portas sobrepostas).
+    const preferir: PreferenciaPorta = this.origem
+      ? { dn: dnDaPortaNoMundo(this.origem.lig), sistema: this.origem.lig.sistema ?? undefined }
+      : { componentId: componentAt(p, this.env.levelId(), at, this.env.metersPerPixel()) ?? undefined };
+    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId, preferir);
   }
 
   private resolverDestino(p: Project, ptr: PointerInfo, permitirAmbiente: boolean): DestinoLigacao | null {

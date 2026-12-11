@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { DOMINIOS_DE_TUBO, EletrodutoTool, TuboTool, opcoesEletroduto, opcoesTubo, origemDoComponente } from '@hestia/tools';
+import { DOMINIOS_DE_TUBO, EletrodutoTool, TuboTool, opcoesEletroduto, opcoesTubo, origemDoComponente, type OrigemDoTraco } from '@hestia/tools';
 import type { Component, Id, Project } from '@hestia/model';
 import type { Tool, ToolId } from '@hestia/tools';
 import { useUi } from './state.ts';
@@ -33,6 +33,12 @@ export function criarTuboAPartirDaqui(ed: EditorDoTubo, selecao: readonly Id[], 
     useUi.setState({ status: o.erro });
     return o.erro;
   }
+  iniciarTracadoComOrigem(ed, o);
+  return null;
+}
+
+/** Ativa Tubo/Eletroduto já com o início, DN e cota da porta escolhida (menu ou alça "+" da peça selecionada). */
+export function iniciarTracadoComOrigem(ed: EditorDoTubo, o: OrigemDoTraco): void {
   const opc = o.ferramenta === 'eletroduto' ? opcoesEletroduto : opcoesTubo;
   if (o.dn !== null && o.dn > 0) opc.dn = o.dn;
   opc.z = o.origem.xyz[2];
@@ -44,5 +50,4 @@ export function criarTuboAPartirDaqui(ed: EditorDoTubo, selecao: readonly Id[], 
   useUi.setState({ selection: [] }); // o painel volta a mostrar as opções da ferramenta (DN, cota), não o componente
   const t = ed.activeTool;
   if (t instanceof TuboTool || t instanceof EletrodutoTool) t.iniciarEm(o.origem);
-  return null;
 }

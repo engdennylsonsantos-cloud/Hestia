@@ -10,6 +10,7 @@ import type { RampToolOptions } from './rampOptions.ts';
 import type { StructuralAnchorPreset } from './structuralPresets.ts';
 import type { Lang } from './i18n.ts';
 import type { ModoMassa, PerfilTipo } from './massToolOpcoes.ts';
+import type { OrigemDoTraco } from './tuboOrigem.ts';
 
 export type SnapKind = 'endpoint' | 'face' | 'core' | 'midpoint' | 'intersection' | 'perpendicular' | 'nearest' | 'alignment' | 'ortho' | 'polar' | 'grid' | 'center' | 'tangent' | 'topFace' | 'contour' | 'none';
 
@@ -101,6 +102,8 @@ export interface ToolEnv {
   mensagemBloqueado?(id: Id): string | null;
   /** Abre o traçado de Tubo ou Eletroduto na porta livre do componente `id` (Dividir com tê: o ramal). Ausente = só avisa. */
   abrirTracado?(componentId: Id): void;
+  /** Abre o traçado já na porta escolhida (alça de ligação da peça selecionada), com o DN e a cota da porta. Ausente = só avisa. */
+  iniciarTracadoEm?(origem: OrigemDoTraco): void;
   /** Planta de área aberta na vista, quando a planta ativa é uma planta de área; null/ausente na planta de piso. */
   areaPlanId?(): Id | null;
   /**

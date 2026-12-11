@@ -94,9 +94,11 @@ export function dnNominalDaPorta(res: ResolucaoFamilia, lig: LigacaoResolvida): 
   const dn2 = numeroDoEnv(res.env, 'DN2') ?? nominais[1] ?? null;
   if (dn2 === null) {
     // Tubo/eletroduto: o DN do tipo manda, mesmo com diâmetro externo diferente (DN 100 da Krona = 101,6 mm). Fora do
-    // tubo, só usa o DN quando a própria porta é declarada nele; porta medida pelo externo de uma família com DN para
-    // outra finalidade (entrada de caixa, por exemplo) continua comparada pela medida.
+    // tubo, também vale quando a porta usa o `De` derivado do próprio DN (caixa e dispositivo elétricos: DN 20 mede 25 mm de
+    // fora); uma porta medida por um diâmetro independente do DN continua comparada pela medida.
     if (ehTubo || Math.abs(medida - dn) <= TOLERANCIA_DN_MM) return dn;
+    const de = numeroDoEnv(res.env, 'De');
+    if (de !== null && Math.abs(medida - de) <= TOLERANCIA_DN_MM) return dn;
     return undefined;
   }
   // Bitola composta: associa as duas nominais às duas medidas externas POR TAMANHO, não pela ordem das colunas do catálogo

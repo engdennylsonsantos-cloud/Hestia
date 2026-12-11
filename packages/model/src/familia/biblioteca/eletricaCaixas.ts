@@ -116,6 +116,7 @@ const CAIXA_PASSAGEM = familiaEletrica({
     ...ligacoesLaterais(),
     ligacaoEletrica('c', 'Entrada superior', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletrica('d', 'Entrada inferior', 'eletroduto', ['L / 2', 'P / 2', '0'], ['0', '0', '-1']),
+    ligacaoEletrica('e', 'Entrada de fundo', 'eletroduto', ['L / 2', 'P', 'A / 2'], ['0', '1', '0']),
   ].map((l) => ({ ...l, diametro: 'dEntrada > 0 ? dEntrada : De' })),
   simbolos: [simboloCaixaEsquematico('passagem')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },

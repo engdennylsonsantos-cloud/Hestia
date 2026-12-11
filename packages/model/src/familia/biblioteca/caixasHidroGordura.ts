@@ -1,5 +1,5 @@
 import type { Familia } from '../tipos.ts';
-import { corpoCaixa, familiaCaixa, ligacoesLaterais, paredeRetangular, parametroNumero, parametrosCaixa, simboloPlanta, TABELAS_CAIXA, tiposCaixa, verificacoesCaixa } from './caixasHidroApoio.ts';
+import { corpoCaixa, familiaCaixa, ligacoesTodasFacesCaixa, paredeRetangular, parametroNumero, parametrosCaixa, simboloPlanta, TABELAS_CAIXA, tiposCaixa, verificacoesCaixa } from './caixasHidroApoio.ts';
 import { derivado } from './novosApoio.ts';
 
 /*
@@ -21,7 +21,7 @@ export const FAMILIA_CAIXA_GORDURA_SIMPLES: Familia = familiaCaixa({
   tipos: tiposCaixa(),
   tipoPadrao: 'dn100',
   corpos: paredeRetangular(),
-  ligacoes: ligacoesLaterais(),
+  ligacoes: ligacoesTodasFacesCaixa(),
   simbolos: [simboloPlanta('quadrado')],
   verificacoes: verificacoesCaixa([
     { id: 'volumeBaixo', severidade: 'aviso', condicao: 'volumeUtil < 120', mensagem: 'Volume útil de {volumeUtil} L abaixo de 120 L (CONFERIR)' },
@@ -41,7 +41,7 @@ export const FAMILIA_CAIXA_GORDURA_DUPLA: Familia = familiaCaixa({
     ...paredeRetangular(),
     corpoCaixa('septo', 'Septo divisor', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'es', altura: 'P - 2 * e' }, comprimento: 'A - ef - et' }, { origem: ['0', '0', 'ef'] }),
   ],
-  ligacoes: ligacoesLaterais(),
+  ligacoes: ligacoesTodasFacesCaixa(true),
   simbolos: [simboloPlanta('quadrado')],
   verificacoes: verificacoesCaixa([{ id: 'volumeBaixo', severidade: 'aviso', condicao: 'volumeUtil < 200', mensagem: 'Volume útil de {volumeUtil} L abaixo de 200 L (CONFERIR)' }]),
   tabelas: TABELAS_CAIXA,
@@ -64,7 +64,7 @@ export const FAMILIA_CAIXA_SIFONADA: Familia = familiaCaixa({
       { origem: ['faceEntrada == "direita" ? 0 - L / 2 + e + es / 2 : L / 2 - e - es / 2', '0', 'A - et - hl'] },
     ),
   ],
-  ligacoes: ligacoesLaterais(),
+  ligacoes: ligacoesTodasFacesCaixa(),
   simbolos: [simboloPlanta('quadrado')],
   verificacoes: verificacoesCaixa([
     { id: 'laminaAlta', severidade: 'erro', condicao: 'hl > A - ef - et', mensagem: 'Lâmina de {hl} mm mais alta que a câmara' },

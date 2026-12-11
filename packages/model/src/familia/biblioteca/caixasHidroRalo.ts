@@ -42,7 +42,13 @@ export const FAMILIA_RALO_SECO: Familia = familiaCaixa({
   tipos: tiposRalo(),
   tipoPadrao: 'dn50',
   corpos: [cubaRalo(), ...corposGrelhaRaloCentrado()],
-  ligacoes: [ligacaoCaixa('saida', 'Saída', 'saida', ['0', '0', '0'], ['0', '0', '-1'])],
+  ligacoes: [
+    ligacaoCaixa('saida', 'Saída (fundo)', 'saida', ['0', '0', '0'], ['0', '0', '-1']),
+    ligacaoCaixa('entrada_esq', 'Entrada lateral (esquerda)', 'entrada', ['0 - L / 2', '0', 'A * 0.45'], ['-1', '0', '0'], '40'),
+    ligacaoCaixa('entrada_dir', 'Entrada lateral (direita)', 'entrada', ['L / 2', '0', 'A * 0.45'], ['1', '0', '0'], '40'),
+    ligacaoCaixa('entrada_frente', 'Entrada lateral (frontal)', 'entrada', ['0', '0 - L / 2', 'A * 0.45'], ['0', '-1', '0'], '40'),
+    ligacaoCaixa('entrada_tras', 'Entrada lateral (traseira)', 'entrada', ['0', 'L / 2', 'A * 0.45'], ['0', '1', '0'], '40'),
+  ],
   simbolos: [
     simboloCircularComMascara('0', '0', 'L / 2', 'L / 2', [
       { tipo: 'circulo', centro: ['0', '0'], raio: 'L / 2 - e' },
@@ -81,7 +87,13 @@ export const FAMILIA_RALO_SIFONADO: Familia = familiaCaixa({
   tipos: tiposRalo(),
   tipoPadrao: 'dn50',
   corpos: [cubaRalo(), ...corposGrelhaRaloCentrado(), SIFAO],
-  ligacoes: [ligacaoCaixa('saida', 'Saída', 'saida', ['Lc', '0', '0 - Hc'], ['1', '0', '0'])],
+  ligacoes: [
+    ligacaoCaixa('saida', 'Saída lateral', 'saida', ['Lc', '0', '0 - Hc'], ['1', '0', '0']),
+    ligacaoCaixa('saida_fundo', 'Saída inferior (fundo)', 'saida', ['0', '0', '0 - Hc'], ['0', '0', '-1']),
+    ligacaoCaixa('entrada_esq', 'Entrada lateral (esquerda)', 'entrada', ['0 - L / 2', '0', 'A * 0.45'], ['-1', '0', '0'], '40'),
+    ligacaoCaixa('entrada_frente', 'Entrada lateral (frontal)', 'entrada', ['0', '0 - L / 2', 'A * 0.45'], ['0', '-1', '0'], '40'),
+    ligacaoCaixa('entrada_tras', 'Entrada lateral (traseira)', 'entrada', ['0', 'L / 2', 'A * 0.45'], ['0', '1', '0'], '40'),
+  ],
   simbolos: [
     simboloCircularComMascara('0', '0', 'L / 2', 'L / 2', [
       { tipo: 'circulo', centro: ['0', '0'], raio: 'L / 2 - e' },

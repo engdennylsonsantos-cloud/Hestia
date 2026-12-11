@@ -167,7 +167,13 @@ export const FAMILIA_RALO: Familia = comMep(
     tipoPadrao: 'ralo100',
   }),
   {
-    ligacoes: [ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '50')],
+    ligacoes: [
+      { ...ligacaoPonto('esgoto', 'Saída de esgoto (fundo)', 'esgoto', 'saida', ['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '50'), sistema: 'Esgoto primário' },
+      { ...ligacaoPonto('entrada_esq', 'Entrada lateral (esquerda)', 'esgoto', 'entrada', ['0', 'P / 2', 'A / 2'], ['-1', '0', '0'], '40'), sistema: 'Esgoto primário' },
+      { ...ligacaoPonto('entrada_dir', 'Entrada lateral (direita)', 'esgoto', 'entrada', ['L', 'P / 2', 'A / 2'], ['1', '0', '0'], '40'), sistema: 'Esgoto primário' },
+      { ...ligacaoPonto('entrada_frente', 'Entrada lateral (frontal)', 'esgoto', 'entrada', ['L / 2', '0', 'A / 2'], ['0', '-1', '0'], '40'), sistema: 'Esgoto primário' },
+      { ...ligacaoPonto('entrada_tras', 'Entrada lateral (traseira)', 'esgoto', 'entrada', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], '40'), sistema: 'Esgoto primário' },
+    ],
     simbolos: [
       simboloComMascara(
         [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],

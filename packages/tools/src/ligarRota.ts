@@ -12,7 +12,7 @@ import {
 import { familiaDaBiblioteca, isComponent, type Familia, type Id, type Project } from '@hestia/model';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo, semDerivacao } from './tuboMeio.ts';
@@ -110,7 +110,11 @@ function pontoDaLigacao(p: Project, l: LigacaoAberta, famTuboId: string): PontoT
   const dono = p.elements[l.componentId];
   const cat = isComponent(dono) ? p.componentFamilies?.[dono.familyId]?.categoria : undefined;
   const ehTubo = isComponent(dono) && dono.familyId === famTuboId && ehTuboDeProjeto(p, dono);
-  const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
+  // Marcador de prumada tem corpo de tubo mas é PORTA de encaixe (categoria `conexao_tubo`): a rota chega no eixo dele, como numa
+  // entrada de aparelho, senão a redução inserida na emenda ficaria atravessada e a rede acusaria "ligações precisam apontar...".
+  const famDono: Familia | null = isComponent(dono) ? (p.componentFamilies?.[dono.familyId] ?? familiaDaBiblioteca(dono.familyId) ?? null) : null;
+  const ehMarcadorDeTubo = famDono !== null && ehFamiliaDeTubo(famDono) && !ehFamiliaDeTrechoDeTubo(famDono);
+  const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && (cat !== 'conexao_tubo' || ehMarcadorDeTubo);
   const dir = l.lig.direcaoMundo;
   return {
     xyz: [...l.lig.posicaoMundo],
@@ -236,7 +240,8 @@ function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: Pont
   const [r0, r1] = regras ? recuosDoJoelho(p, regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]) : [0, 0];
   const recuo = Math.max(r0, r1);
   const minimo = recuo > 0 ? 2 * recuo + MARGEM_JOELHOS : 0.05;
-  const desvio = recuo > 0 ? 3 * recuo : DESVIO_PADRAO;
+  // O desvio em U/Z também é um trecho entre dois joelhos: nunca menor que o mínimo (em bitola pequena 3×recuo fica abaixo).
+  const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_PADRAO;
   const cadeias: PlanoCadeia[] = [];
   if (e.declividade !== 0) {
     const v = verificarTraco(e, a, b, []);
@@ -335,10 +340,11 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
   const dnDest = alvoResolvido.tipo === 'porta' ? dnNominal(p, destId, alvoResolvido.alvo.lig) : alvoResolvido.meio.ext.dn;
   if (alvoResolvido.tipo === 'porta' && Math.abs(dnOrig - dnDest) > TOL_DN_MM) {
     // Com redução no tipo, o DN diferente deixa de ser bloqueio quando o destino é a porta de um COMPONENTE (aparelho, ralo,
-    // caixa, peça...): a rota nasce no DN da origem e o encaixe entra na porta. Tubo com tubo continua bloqueado.
+    // caixa, peça, marcador de prumada...): a rota nasce no DN da origem e o encaixe entra na porta. Só o trecho de tubo com tubo
+    // continua bloqueado (o encontro de trechos não insere redução entre bitolas diferentes).
     const donoDest = p.elements[destId];
     const famDest = isComponent(donoDest) ? p.componentFamilies?.[donoDest.familyId] : undefined;
-    if (famDest === undefined || ehFamiliaDeTubo(famDest)) {
+    if (famDest === undefined || ehFamiliaDeTrechoDeTubo(famDest)) {
       return bloqAlt(`DN diferente: origem DN ${dnOrig} mm e destino DN ${dnDest} mm são incompatíveis.`, 'Sugestão: use uma redução ou escolha uma ponta de mesmo DN.', origPos, destPos);
     }
     if (!podeEncaixarDnDiferente(p, famTuboId, domO, dnDest, dnOrig)) {
@@ -353,7 +359,14 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
 
   const pPlan = projetoComFamilias(p, regras);
   const pontas = pontasDoTubo(familia, dnOrig);
-  if (!pontas) return bloqAlt('A família de tubo não tem as duas pontas esperadas.', null, origPos, destPos);
+  if (!pontas) {
+    return bloqAlt(
+      `A família de tubo "${familia.nome}" não tem as duas pontas esperadas no DN ${dnOrig} mm.`,
+      'Sugestão: escolha outra bitola ou outro tipo de tubulação para este trecho.',
+      origPos,
+      destPos,
+    );
+  }
   const ctx: ContextoTraco = { familia, pontas };
   const luvaEmLinha = domO === 'eletroduto';
   const entrada: EntradaRota = {
@@ -372,6 +385,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
   const a = pontoDaLigacao(pPlan, origem, famTuboId);
   const candidatas: AlternativaLigacao[] = [];
 
+  let motivoDoEnsaio: string | null = null;
   if (alvoResolvido.tipo === 'meio') {
     const sem = semDerivacao(famTuboId, regras, domO);
     if (sem) return bloqAlt(sem.motivo, sem.sugestao, origPos, destPos);
@@ -388,7 +402,9 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         continue;
       }
       const alt = paraAlternativa(ctx, levelId, regras, dnOrig, item.v, luvaEmLinha, item.rotulo);
-      if (ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar').ok) candidatas.push(alt);
+      const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
+      if (ensaio.ok) candidatas.push(alt);
+      else motivoDoEnsaio ??= ensaio.motivo;
     }
     if (candidatas.length === 0 && bloq) return bloqAlt(bloq.motivo, bloq.sugestao, origPos, destPos);
   } else {
@@ -401,12 +417,16 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         continue;
       }
       const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, 'Direto');
-      if (ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar').ok) candidatas.push(alt);
+      const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
+      if (ensaio.ok) candidatas.push(alt);
+      else motivoDoEnsaio ??= ensaio.motivo;
     }
     if (candidatas.length === 0 && bloq) return bloqAlt(bloq.motivo, bloq.sugestao, origPos, destPos);
   }
 
   if (candidatas.length === 0) {
+    // O motivo do ensaio é o que o usuário precisa: dizer só "não há rota" esconde a causa (DN sem redução, trecho curto...).
+    if (motivoDoEnsaio) return bloqAlt(`Não há rota viável entre os dois pontos: ${motivoDoEnsaio}`, 'Sugestão: mude a cota, aproxime os pontos ou escolha uma ponta de mesmo DN.', origPos, destPos);
     return bloqAlt('Não há rota viável entre os dois pontos.', 'Sugestão: mude a cota ou aproxime os pontos com a ferramenta Tubo.', origPos, destPos);
   }
   candidatas.sort((x, y) => {

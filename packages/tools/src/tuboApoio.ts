@@ -22,6 +22,14 @@ export function ehFamiliaDeTubo(f: Pick<Familia, 'categoria' | 'corpos'>): boole
   return f.categoria === 'tubulacao' || f.categoria === 'eletroduto' || (f.corpos?.some((c) => c.papel === 'tubo') ?? false);
 }
 
+/**
+ * Família que é um TRECHO de tubo/eletroduto pela categoria própria. Marcadores e peças que também têm corpo `tubo` (prumada,
+ * luva...) não entram: são PORTA de encaixe e recebem redução, como qualquer aparelho.
+ */
+export function ehFamiliaDeTrechoDeTubo(f: Pick<Familia, 'categoria'>): boolean {
+  return f.categoria === 'tubulacao' || f.categoria === 'eletroduto';
+}
+
 /** A porta deste componente aceita receber um tubo de DN diferente (há encaixe por redução)? Tudo que não é tubo/eletroduto. */
 export function podeEncaixeDnNaPorta(p: Project, componentId: Id): boolean {
   const c = p.elements[componentId];

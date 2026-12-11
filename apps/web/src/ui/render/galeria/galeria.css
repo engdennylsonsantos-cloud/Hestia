@@ -159,6 +159,21 @@
   background: radial-gradient(circle at center, #202833 0, #10151b 70%);
 }
 
+.rv-gal-thumb-video {
+  position: relative;
+}
+
+.rv-gal-thumb-capa {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rv-gal-thumb-video .rv-gal-video-selo {
+  position: relative;
+  background: rgb(16 21 27 / 60%);
+}
+
 .rv-gal-video-selo {
   display: inline-flex;
   align-items: center;

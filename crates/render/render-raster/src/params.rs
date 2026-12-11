@@ -410,8 +410,8 @@ pub const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.1;
 pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
 // fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.
 pub const DDGI_HYSTERESIS_FAST: f32 = 0.25;
-// fonte: conservação física de energia (< 1) — ganho do re-rebote múltiplo sobre irradiância do quadro anterior.
-pub const DDGI_MULTIBOUNCE_GAIN: f32 = 0.90;
+// fonte: conservação física de energia (< 1) — ganho do re-rebote múltiplo sobre irradiância do quadro anterior (0.2.9: 0,90 → 0,93; teto pelo teste `multibounce_conserva_energia_abaixo_de_um`, albedo 0,8 × ganho < 0,75).
+pub const DDGI_MULTIBOUNCE_GAIN: f32 = 0.93;
 // fonte: guarda anti-vagalume (raster units) — teto por amostra de raio de sonda no trace do DDGI.
 pub const DDGI_MAX_RADIANCE: f32 = 12.0;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — alcance máximo do raio de sonda (m). O miss de céu grava
@@ -426,8 +426,8 @@ pub const DDGI_RELOCATE_MAX_FRAC: f32 = 0.45;
 pub const DDGI_PROBES_MOVING: u32 = 32;
 // fonte: orçamento W37 — 48 raios por sonda em movimento.
 pub const DDGI_RAYS_MOVING: u32 = 48;
-// fonte: orçamento W37 — 96 sondas × 96 raios com câmera parada em balanced (refinamento progressivo mais liso).
-pub const DDGI_PROBES_STILL: u32 = 96;
+// fonte: orçamento W37 (0.2.9: 96 → 384 sondas, custo medido em RX 580 ~0,3 ms) — sondas × 96 raios com câmera parada em balanced; o GI converge ~4x mais rápido (casa: prévia/captura 0,78 → 0,85 em 260 quadros; manchas de parede, desvio 0,039 → 0,022).
+pub const DDGI_PROBES_STILL: u32 = 384;
 // fonte: orçamento W37 — 96 raios por sonda com câmera parada (reduz ruído/manchas em interiores).
 pub const DDGI_RAYS_STILL: u32 = 96;
 // fonte: orçamento W37 — 128 sondas por quadro em prévia high/ultra.

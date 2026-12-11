@@ -426,8 +426,8 @@ pub const DDGI_RELOCATE_MAX_FRAC: f32 = 0.45;
 pub const DDGI_PROBES_MOVING: u32 = 32;
 // fonte: orçamento W37 — 48 raios por sonda em movimento.
 pub const DDGI_RAYS_MOVING: u32 = 48;
-// fonte: orçamento W37 (0.2.9: 96 → 192 sondas; +0,3 ms medidos em RX 580) — sondas × 96 raios com câmera parada em balanced; o multi-rebote converge o dobro de rápido (casa: prévia/captura 0,72 → 0,86 em 260 quadros).
-pub const DDGI_PROBES_STILL: u32 = 192;
+// fonte: orçamento W37 (0.2.9: 96 → 384 sondas, custo medido em RX 580 ~0,3 ms) — sondas × 96 raios com câmera parada em balanced; o GI converge ~4x mais rápido (casa: prévia/captura 0,78 → 0,85 em 260 quadros; manchas de parede, desvio 0,039 → 0,022).
+pub const DDGI_PROBES_STILL: u32 = 384;
 // fonte: orçamento W37 — 96 raios por sonda com câmera parada (reduz ruído/manchas em interiores).
 pub const DDGI_RAYS_STILL: u32 = 96;
 // fonte: orçamento W37 — 128 sondas por quadro em prévia high/ultra.

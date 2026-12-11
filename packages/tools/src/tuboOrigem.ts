@@ -45,7 +45,7 @@ function dePorta(p: Project, c: LigacaoAberta): OrigemDoTraco {
   const ferramenta = c.lig.dominio === 'eletroduto' ? 'eletroduto' : 'tubo';
   const origem: PontoTubo = { xyz: [...c.lig.posicaoMundo], alvo: { componentId: c.componentId, ligacaoId: c.lig.id }, ...(comEntrada ? { direcao: c.lig.direcaoMundo } : {}) };
   const ehTubo = isComponent(dono) && tipoDaFamiliaDeTubo(dono.familyId) !== undefined;
-  return { ferramenta, origem, dn: Math.round(c.lig.diametro * 1000), familiaId: ehTubo && isComponent(dono) ? dono.familyId : null, rotulo: `a porta ${c.lig.nome}` };
+  return { ferramenta, origem, dn: typeof c.lig.dnNominal === 'number' ? c.lig.dnNominal : Math.round(c.lig.diametro * 1000), familiaId: ehTubo && isComponent(dono) ? dono.familyId : null, rotulo: `a porta ${c.lig.nome}` };
 }
 
 /** Origem para o componente `id`: a porta livre mais perto de `cursor` (ou a primeira) ou, num tubo, o meio do tubo sob o cursor (ou o centro). */

@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, encaixarLigacoes, ligacaoNoMundo, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { comprimentoDoSegmento, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -74,8 +74,8 @@ export function ligacoesAbertas(p: Project): LigacaoAberta[] {
   const saida: LigacaoAberta[] = [];
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || !p.componentFamilies?.[e.familyId]?.ligacoes?.length) continue;
-    for (const lig of resolverComponente(p, e).ligacoes ?? []) {
-      if (e.ligacoes?.[lig.id] === undefined) saida.push({ componentId: e.id, lig: ligacaoNoMundo(lig, e) });
+    for (const lig of ligacoesDoComponenteNoMundo(resolverComponente(p, e), e)) {
+      if (e.ligacoes?.[lig.id] === undefined) saida.push({ componentId: e.id, lig });
     }
   }
   ABERTAS.set(p, saida);

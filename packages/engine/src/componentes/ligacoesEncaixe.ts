@@ -13,6 +13,11 @@ import type { ResolucaoFamilia } from './pecas.ts';
 export type LigacaoNoMundo = LigacaoResolvida & {
   posicaoMundo: [number, number, number];
   direcaoMundo: [number, number, number];
+  /**
+   * DN nominal (mm) deste lado, quando a família o declara: o tubo da Krona tem diâmetro externo 101,6 mm no DN 100, mas a
+   * conexão é feita pelo DN. Ausente = compare a medida resolvida (seção sem DN, peça de bitola ambígua).
+   */
+  dnNominal?: number;
 };
 
 /** Resultado de `ligacoesCompativeis`: `ok` ou o motivo fixo da primeira regra que recusa (ordem do CONTRATO §3). */
@@ -20,6 +25,8 @@ export type ResultadoCompatibilidade = { ok: true } | { ok: false; motivo: strin
 
 /** Tolerância (m) das medidas de seção: 0,5 mm (CONTRATO §3, regra 3). */
 const TOLERANCIA_MEDIDA = 0.0005;
+/** Tolerância (mm) da comparação de DN nominal (mesma folga da troca de bitola). */
+const TOLERANCIA_DN_MM = 0.5;
 /** Folga (m) para o erro de ponto flutuante na comparação com a tolerância de medidas; 1 nm, não muda a regra. */
 const FOLGA_NUMERICA = 1e-9;
 /** Produto escalar mínimo de direções opostas: −0,999 ≈ 2,56° de desvio (CONTRATO §3, regra 4). */
@@ -35,10 +42,84 @@ function mesmaMedida(x: number, y: number): boolean {
   return Math.abs(x - y) <= TOLERANCIA_MEDIDA + FOLGA_NUMERICA;
 }
 
-/** Verdadeiro se as medidas de seção coincidem (diâmetro, ou largura e altura). */
+/**
+ * Verdadeiro se as medidas de seção coincidem (diâmetro, ou largura e altura). Quando as duas pontas declaram DN nominal,
+ * é o DN que manda: o diâmetro da ligação é o EXTERNO nas séries de catálogo (DN 100 da Krona = 101,6 mm) e não pode ser
+ * comparado com o DN declarado de uma porta de aparelho. Sem DN de um dos lados, vale a medida resolvida de sempre.
+ */
 function mesmasBitolas(a: LigacaoNoMundo, b: LigacaoNoMundo): boolean {
-  if (a.secao === 'redonda') return mesmaMedida(a.diametro, b.diametro);
+  if (a.secao === 'redonda') {
+    if (typeof a.dnNominal === 'number' && typeof b.dnNominal === 'number') {
+      return Math.abs(a.dnNominal - b.dnNominal) <= TOLERANCIA_DN_MM;
+    }
+    return mesmaMedida(a.diametro, b.diametro);
+  }
   return mesmaMedida(a.largura, b.largura) && mesmaMedida(a.altura, b.altura);
+}
+
+/** Valor numérico do ambiente resolvido (mm ou número), ou `null`. */
+function numeroDoEnv(env: Record<string, unknown>, chave: string): number | null {
+  const v = env[chave];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/** Bitolas nominais escritas no nome do tipo (`DN 100`, `DN 100x75`, `DN 100 × 75`), em mm. */
+function nominaisDoTipo(nome: string | undefined): number[] {
+  if (!nome) return [];
+  const m = /\bDN\s+([0-9]+(?:[.,][0-9]+)?)(?:\s*[x×]\s*([0-9]+(?:[.,][0-9]+)?))?/i.exec(nome);
+  if (!m) return [];
+  const n = (s: string | undefined): number | null => (s === undefined ? null : Number(s.replace(',', '.')));
+  const a = n(m[1]);
+  const b = n(m[2]);
+  return [a, b].filter((x): x is number => x !== null && Number.isFinite(x));
+}
+
+/**
+ * DN nominal (mm) de uma porta resolvida, quando a família o declara. Família de uma bitola: `DN` (ou o DN do nome do tipo,
+ * para a bitola composta do catálogo, que não tem parâmetro `DN`). Família de duas bitolas (redução, tê de redução): o lado é
+ * identificado pela medida externa da porta (`De`/`Db` na bitola maior, `De2`/`Db2` ou a bolsa pequena na menor). Família sem
+ * `DN` (aparelho que declara o diâmetro da porta): o próprio diâmetro já é o nominal.
+ */
+export function dnNominalDaPorta(res: ResolucaoFamilia, lig: LigacaoResolvida): number | undefined {
+  if (lig.secao !== 'redonda') return undefined;
+  const medida = Math.round(lig.diametro * 1000);
+  const nominais = nominaisDoTipo(res.tipoNome);
+  const ehTubo = res.categoria === 'tubulacao' || res.categoria === 'eletroduto';
+  const dn = numeroDoEnv(res.env, 'DN') ?? nominais[0] ?? null;
+  if (dn === null) return medida > 0 ? medida : undefined;
+  const casa = (chave: string): boolean => {
+    const v = numeroDoEnv(res.env, chave);
+    return v !== null && Math.abs(v - medida) <= TOLERANCIA_DN_MM;
+  };
+  const dn2 = numeroDoEnv(res.env, 'DN2') ?? nominais[1] ?? null;
+  if (dn2 === null) {
+    // Tubo/eletroduto: o DN do tipo manda, mesmo com diâmetro externo diferente (DN 100 da Krona = 101,6 mm). Fora do
+    // tubo, só usa o DN quando a própria porta é declarada nele; porta medida pelo externo de uma família com DN para
+    // outra finalidade (entrada de caixa, por exemplo) continua comparada pela medida.
+    if (ehTubo || Math.abs(medida - dn) <= TOLERANCIA_DN_MM) return dn;
+    return undefined;
+  }
+  // Bitola composta: associa as duas nominais às duas medidas externas POR TAMANHO, não pela ordem das colunas do catálogo
+  // (há linha em que a bolsa maior é a `Db2` e a menor é a `Db`, e há peça em que a porta da bitola maior é a `De`).
+  const parNominal = [dn, dn2].sort((a, b) => a - b);
+  const grupos: number[] = [];
+  for (const chave of ['De', 'Db', 'De2', 'Db2']) {
+    const m = numeroDoEnv(res.env, chave);
+    if (m !== null && !grupos.some((g) => Math.abs(g - m) <= TOLERANCIA_DN_MM)) grupos.push(m);
+  }
+  grupos.sort((a, b) => a - b);
+  if (grupos.length === 2) {
+    const [menor, maior] = grupos as [number, number];
+    if (Math.abs(medida - menor) <= TOLERANCIA_DN_MM) return parNominal[0];
+    if (Math.abs(medida - maior) <= TOLERANCIA_DN_MM) return parNominal[1];
+    return undefined;
+  }
+  // Sem duas medidas externas distintas, cai na leitura das chaves (a peça que só tem a bolsa menor em `Db` é a redução
+  // excêntrica; sem `De`, a `Db` é a bolsa maior da luva de redução); sem certeza, deixa a comparação pela medida.
+  if (casa('De')) return dn;
+  if (casa('De2') || casa('Db2')) return dn2;
+  if (casa('Db')) return numeroDoEnv(res.env, 'De') !== null ? dn2 : dn;
+  return undefined;
 }
 
 /** Produto escalar das direções no mundo (unitárias: −1 = uma de frente para a outra). */
@@ -157,22 +238,24 @@ export function encaixarLigacoes(
   return { candidata: melhor, deslocamento };
 }
 
-function transformarLigacao(lig: LigacaoResolvida, m: readonly number[]): LigacaoNoMundo {
+function transformarLigacao(lig: LigacaoResolvida, m: readonly number[], dnNominal?: number): LigacaoNoMundo {
   const px = lig.posicao[0], py = lig.posicao[1], pz = lig.posicao[2];
   const dx = lig.direcao[0], dy = lig.direcao[1], dz = lig.direcao[2];
   const g = (i: number): number => m[i] ?? 0;
   return {
     ...lig,
+    ...(dnNominal !== undefined ? { dnNominal } : {}),
     posicaoMundo: [g(0) * px + g(4) * py + g(8) * pz + g(12), g(1) * px + g(5) * py + g(9) * pz + g(13), g(2) * px + g(6) * py + g(10) * pz + g(14)],
     direcaoMundo: [g(0) * dx + g(4) * dy + g(8) * dz, g(1) * dx + g(5) * dy + g(9) * dz, g(2) * dx + g(6) * dy + g(10) * dz],
   };
 }
 
 /**
- * Leva uma ligação resolvida ao mundo pela matriz do componente (calculada uma vez).
+ * Leva uma ligação resolvida ao mundo pela matriz do componente (calculada uma vez). `dnNominal` (mm) vai junto quando quem
+ * chama já resolveu o DN da porta (ver `dnNominalDaPorta`); sem ele, a compatibilidade cai na medida externa.
  */
-export function ligacaoNoMundo(lig: LigacaoResolvida, componente: Component): LigacaoNoMundo {
-  return transformarLigacao(lig, matrizDoComponente(componente));
+export function ligacaoNoMundo(lig: LigacaoResolvida, componente: Component, dnNominal?: number): LigacaoNoMundo {
+  return transformarLigacao(lig, matrizDoComponente(componente), dnNominal);
 }
 
 const LIGACOES_CACHE = new WeakMap<ResolucaoFamilia, WeakMap<Component, LigacaoNoMundo[]>>();
@@ -196,7 +279,7 @@ export function ligacoesDoComponenteNoMundo(res: ResolucaoFamilia, componente: C
     return vazio;
   }
   const m = matrizDoComponente(componente);
-  const saida = bruto.map((l) => transformarLigacao(l, m));
+  const saida = bruto.map((l) => transformarLigacao(l, m, dnNominalDaPorta(res, l)));
   porComp.set(componente, saida);
   return saida;
 }

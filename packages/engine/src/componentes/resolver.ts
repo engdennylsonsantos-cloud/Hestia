@@ -233,12 +233,14 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
   const erros: Erros = [];
   let env: Record<string, Valor> = {};
   const pecas: PecaResolvida[] = [];
+  const tipoNome = f.tipos.find((t) => t.id === (entrada.tipoId ?? f.tipoPadrao))?.nome;
+  const categoria = f.categoria;
   let ferragens: FerragemResolvida[] = [];
   let corposR: ResultadoCorposDaFamilia = { corpos: [], ligacoes: [], caixaCorpos: null, erros: [] };
   let simbolos: SimboloResolvido[] = [];
   try {
     env = prepararEnv(f, entrada, erros);
-    if (!avaliarOrdem(f, env, erros)) return { pecas: [], ferragens: [], erros, env, corpos: [], ligacoes: [], caixaCorpos: null, simbolos: [] };
+    if (!avaliarOrdem(f, env, erros)) return { pecas: [], ferragens: [], erros, env, categoria, tipoNome, corpos: [], ligacoes: [], caixaCorpos: null, simbolos: [] };
     const chapas = new Set(f.parametros.filter((q) => q.tipo === 'chapa').map((q) => q.id));
     for (const p of f.pecas) {
       try { pecas.push(...resolverPeca(p, env, chapas, erros)); } catch (e) { erros.push({ onde: `peca:${String((p as { id?: unknown }).id)}`, mensagem: `peça malformada: ${(e as Error).message}` }); }
@@ -257,7 +259,7 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
   } catch (e) {
     erros.push({ onde: 'familia', mensagem: `família malformada: ${(e as Error).message}` });
   }
-  return { pecas, ferragens, erros, env, corpos: corposR.corpos, ligacoes: corposR.ligacoes, caixaCorpos: corposR.caixaCorpos, simbolos };
+  return { pecas, ferragens, erros, env, categoria, tipoNome, corpos: corposR.corpos, ligacoes: corposR.ligacoes, caixaCorpos: corposR.caixaCorpos, simbolos };
 }
 
 /**

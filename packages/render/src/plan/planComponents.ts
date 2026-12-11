@@ -7,6 +7,7 @@ import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { linhasDeComandoNaPlanta } from './planComandos.ts';
+import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
 import { FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
@@ -329,6 +330,8 @@ export function componentsPlanOps(
   // Comandos de iluminação (ficha M56): a linha interruptor → luminária é camada fixa da planta, na cor do circuito da
   // luminária. `hidden` já traz a disciplina, o Hide in View e o filtro de sistemas, então a linha segue a mesma visibilidade.
   strokes.push(...linhasDeComandoNaPlanta(p, levelId, hidden, theme.inkSoft));
+  // Fiação (0.2.9): traços convencionais de condutores nos eletrodutos, em mm de papel pela escala da vista.
+  if (tubo.escala !== undefined) strokes.push(...marcasDeCondutoresNaPlanta(p, levelId, hidden, tubo.escala, theme));
   const circuitos = destaquesDeCircuitos(p, levelId, hidden);
   return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels };
 }

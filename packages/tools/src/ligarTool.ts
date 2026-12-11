@@ -11,6 +11,7 @@ import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho } from './tuboPegadoresPlano.ts';
+import { planejarPecaEmLinha } from './pecaLinhaPlano.ts';
 import type { PointerInfo, PreviewItem, SegmentoPrevia3D } from './types.ts';
 
 /**
@@ -20,6 +21,8 @@ import type { PointerInfo, PreviewItem, SegmentoPrevia3D } from './types.ts';
  */
 
 const TOLERANCIA_PORTA_M = 0.15;
+/** Família inserida pelo "Inserir caixa de passagem aqui" quando a derivação no meio do eletroduto é bloqueada. */
+const FAMILIA_CAIXA_PASSAGEM = 'fam_caixa_passagem';
 const PX_PORTA = 14;
 const RAIO_HALO = 8;
 
@@ -78,6 +81,8 @@ function halo(at: Vec2, r: number): PreviewItem {
   return { kind: 'polygon', ring: pts };
 }
 
+export const TEXTO_INSERIR_CAIXA = 'Pressione C para Inserir caixa de passagem aqui.';
+
 function chaveDestino(d: DestinoLigacao | null): string {
   if (!d) return '';
   if (d.tipo === 'porta') return `p:${d.alvo.componentId}:${d.alvo.lig.id}`;
@@ -97,6 +102,8 @@ export class LigarTool extends ToolBase {
   private indice = 0;
   private chaveAlvo = '';
   private travado = false;
+  /** Destino no meio de um eletroduto cuja derivação foi bloqueada: ali dá para inserir uma caixa de passagem (tecla C). */
+  private meioBloqueado: MeioDeTubo | null = null;
 
   protected reset(): void {
     this.origem = null;
@@ -104,6 +111,7 @@ export class LigarTool extends ToolBase {
     this.indice = 0;
     this.chaveAlvo = '';
     this.travado = false;
+    this.meioBloqueado = null;
     this.items = [];
     this.inf = null;
   }
@@ -124,7 +132,8 @@ export class LigarTool extends ToolBase {
     const alt = this.atual();
     if (!alt) return;
     if (alt.bloqueado !== undefined) {
-      this.env.say(`Bloqueado: ${alt.bloqueado}${alt.sugestao ? ' ' + alt.sugestao : ''}`);
+      const oferta = this.meioBloqueado ? ` ${TEXTO_INSERIR_CAIXA}` : '';
+      this.env.say(`Bloqueado: ${alt.bloqueado}${alt.sugestao ? ' ' + alt.sugestao : ''}${oferta}`);
       return;
     }
     const n = this.alternativas.length;
@@ -206,7 +215,46 @@ export class LigarTool extends ToolBase {
     this.chaveAlvo = chave;
     this.alternativas = planejarLigacao(this.env.project(), this.origem, dest, { lang: this.uiLang() });
     this.indice = 0;
+    // Derivar do meio do eletroduto é proibido: o aviso oferece a caixa de passagem no ponto (D3).
+    this.meioBloqueado = dest.tipo === 'meio' && this.alternativas.length > 0 && this.alternativas.every((a) => a.bloqueado !== undefined) && this.eletroduto(dest.meio) ? dest.meio : null;
     this.falarStatus();
+  }
+
+  private eletroduto(m: MeioDeTubo): boolean {
+    return this.env.project().componentFamilies?.[m.c.familyId]?.categoria === 'eletroduto';
+  }
+
+  /**
+   * "Inserir caixa de passagem aqui": com a derivação no meio de um eletroduto bloqueada, a tecla C parte o eletroduto no ponto e
+   * põe a caixa de passagem em linha (uma transação, um Ctrl+Z). A origem continua escolhida: o próximo clique pode ser numa porta da caixa.
+   */
+  inserirCaixaAqui(): boolean {
+    const meio = this.meioBloqueado;
+    if (!this.origem || !meio) return false;
+    const plano = planejarPecaEmLinha(this.env.project(), meio.c.id, FAMILIA_CAIXA_PASSAGEM, { at: { x: meio.xyz[0], y: meio.xyz[1] } });
+    if (plano.bloqueado !== undefined) {
+      this.env.say(`Bloqueado: ${plano.bloqueado}${plano.sugestao ? ' ' + plano.sugestao : ''}`);
+      return true;
+    }
+    const res = aplicarPlanoTrecho(this.env, plano, 'Inserir caixa de passagem aqui');
+    if (!res.ok) {
+      this.env.say(`Bloqueado: ${res.motivo}`);
+      return true;
+    }
+    this.travado = false;
+    this.alternativas = [];
+    this.indice = 0;
+    this.chaveAlvo = '';
+    this.meioBloqueado = null;
+    this.montarPrevia();
+    this.env.say('Caixa de passagem inserida. Clique numa porta livre dela para ligar.');
+    return true;
+  }
+
+  /** C com a derivação bloqueada no meio do eletroduto: insere a caixa de passagem ali. */
+  key(tecla: string, shift = false): boolean {
+    if (tecla.toLowerCase() === 'c' && !shift && this.meioBloqueado) return this.inserirCaixaAqui();
+    return false;
   }
 
   blocked(): boolean {

@@ -883,6 +883,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setCaixaDoDispositivo':
     case 'setTabelasDimensionamento':
     case 'setEscolhaCircuito':
+    case 'setConfigFiacao':
     case 'addRotaFuga':
     case 'updateRotaFuga':
     case 'removeRotaFuga':

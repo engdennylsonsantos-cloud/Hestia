@@ -2,6 +2,7 @@ import { quantitativosEletricosDoProjeto } from '@hestia/engine';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
+import { FiacaoAjustes } from '../circuitos/FiacaoAjustes.tsx';
 import { QuantitativosEletricosTabela } from '../circuitos/QuantitativosEletricosTabela.tsx';
 import { csvQuantitativoEletrico, linhasQuantitativoEletrico } from '../circuitos/quantitativosEletricosTexto.ts';
 import { Botao, Rodape } from '../kit/index.ts';
@@ -39,7 +40,7 @@ export function QuantitativosEletricosDialog(): ReactElement {
   return (
     <Dialog
       title="Quantitativos elétricos"
-      sub="Eletrodutos por bitola (comprimento de cada peça cortada, sem repetir), curvas, luvas, caixas, quadros, pontos e VA por circuito. Quantidades de traçado: o programa não dimensiona."
+      sub="Eletrodutos por bitola (comprimento de cada peça cortada, sem repetir), curvas, luvas, caixas, cabos por seção e cor (com a sobra configurável), quadros, pontos e VA por circuito. Quantidades de traçado: o programa não dimensiona."
       onClose={close}
       size="wide"
       footer={
@@ -51,6 +52,7 @@ export function QuantitativosEletricosDialog(): ReactElement {
       }
     >
       <QuantitativosEletricosTabela linhas={linhas} />
+      <FiacaoAjustes />
     </Dialog>
   );
 }

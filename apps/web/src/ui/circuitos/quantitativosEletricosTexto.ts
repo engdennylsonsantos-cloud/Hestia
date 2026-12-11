@@ -1,4 +1,4 @@
-import type { ContagemPontos, LinhaBarras, QuantitativosEletricos } from '@hestia/engine';
+import type { ContagemPontos, LinhaBarras, LinhaCabo, QuantitativosEletricos } from '@hestia/engine';
 import { numeroMep } from '../orcamentoMep.ts';
 
 /*
@@ -40,6 +40,14 @@ export function bitolaTexto(bitola: number | null): string {
   return bitola === null ? 'sem bitola' : `DN ${numeroMep(bitola, 0)}`;
 }
 
+/** Grupo dos cabos da fiação: quantidade = condutores (lances), medida = metros a comprar com a sobra configurada. */
+export const GRUPO_CABO = 'Cabo';
+
+/** "2,5 mm² preto": seção e cor do cabo. */
+export function textoDoCabo(l: LinhaCabo): string {
+  return `${numeroMep(l.secaoMm2, l.secaoMm2 % 1 === 0 ? 0 : 1)} mm² ${l.corNome}`; // units-ok: seção do cabo em mm²
+}
+
 /** Linhas de pontos com quantidade maior que zero, na ordem tomada, interruptor, luminária e outro ponto. */
 function linhasDePontos(pontos: ContagemPontos): Array<[string, number]> {
   return (
@@ -62,6 +70,7 @@ export function linhasQuantitativoEletrico(q: QuantitativosEletricos): LinhaQuan
   for (const l of q.eletrodutos) add(PROJETO, 'Eletroduto', bitolaTexto(l.bitola), l.trechos, l.comprimentoM, 'm');
   for (const l of q.barras ?? []) add(PROJETO, GRUPO_BARRA, textoDaBarra(l), l.barras, l.sobraM, 'm');
   for (const l of q.corrugados ?? []) add(PROJETO, GRUPO_CORRUGADO, `${l.nome}, ${bitolaTexto(l.bitola)}`, l.trechos, l.comprimentoM, 'm');
+  for (const l of q.cabos ?? []) add(PROJETO, GRUPO_CABO, textoDoCabo(l), l.condutores, l.comprimentoComSobraM, 'm');
   for (const l of q.curvas) add(PROJETO, 'Curva', bitolaTexto(l.bitola), l.quantidade);
   for (const l of q.luvas) add(PROJETO, 'Luva', bitolaTexto(l.bitola), l.quantidade);
   for (const l of q.caixas) add(PROJETO, 'Caixa', l.nome, l.quantidade);
@@ -77,6 +86,7 @@ export function linhasQuantitativoEletrico(q: QuantitativosEletricos): LinhaQuan
     for (const l of c.eletrodutos) add(c.nome, 'Eletroduto', bitolaTexto(l.bitola), l.trechos, l.comprimentoM, 'm');
     for (const l of c.barras ?? []) add(c.nome, GRUPO_BARRA, textoDaBarra(l), l.barras, l.sobraM, 'm');
     for (const l of c.corrugados ?? []) add(c.nome, GRUPO_CORRUGADO, `${l.nome}, ${bitolaTexto(l.bitola)}`, l.trechos, l.comprimentoM, 'm');
+    for (const l of c.cabos ?? []) add(c.nome, GRUPO_CABO, textoDoCabo(l), l.condutores, l.comprimentoComSobraM, 'm');
     for (const l of c.curvas) add(c.nome, 'Curva', bitolaTexto(l.bitola), l.quantidade);
     for (const l of c.luvas) add(c.nome, 'Luva', bitolaTexto(l.bitola), l.quantidade);
     for (const l of c.caixas) add(c.nome, 'Caixa', l.nome, l.quantidade);

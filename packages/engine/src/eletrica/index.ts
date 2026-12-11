@@ -15,3 +15,5 @@ export * from './ligarCircuitoAoQuadro.ts';
 export * from './rotaLaje.ts';
 export * from './quadroEletrico.ts';
 export * from './moverComCaixa.ts';
+export * from './fiacao.ts';
+export * from './caixaDeTeto.ts';

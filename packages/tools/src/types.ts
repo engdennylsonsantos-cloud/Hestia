@@ -447,6 +447,8 @@ export interface ToolOptions {
   componentFamilyId?: Id;
   /** Tipo da família (`null` = tipo padrão da família). */
   componentTypeId?: Id | null;
+  /** Luminária de teto: coloca a caixa octogonal no forro junto com ela. Ausente = ligado; `false` desliga. */
+  caixaNoForro?: boolean;
   /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
   pecaLinhaFamilyId?: Id;
   pecaLinhaGiro?: number;

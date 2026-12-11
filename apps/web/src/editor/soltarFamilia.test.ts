@@ -105,4 +105,19 @@ describe('soltarFamilia', () => {
     expect(store.project.componentFamilies?.fam_comoda).toBeUndefined();
     expect(d.avisos[0]).toMatch(/Nível/);
   });
+
+  it('luminária de teto solta na planta leva a caixa octogonal do forro junto (um desfazer tira as duas)', () => {
+    const store = new ProjectStore(createEmptyProject());
+    const d = deps();
+    const r = soltarFamilia({ store, familiaId: 'fam_luz_plafon', levelId: 'lv_0', ponto: { x: 2, y: 2 }, deps: d.deps });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const caixas = Object.values(store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_caixa_octogonal');
+    expect(caixas).toHaveLength(1);
+    const luz = store.project.elements[r.id];
+    if (luz?.kind !== 'component') throw new Error('luminária não criada');
+    expect(luz.caixaId).toBe(caixas[0]!.id);
+    store.undo();
+    expect(Object.keys(store.project.elements)).toHaveLength(0);
+  });
 });

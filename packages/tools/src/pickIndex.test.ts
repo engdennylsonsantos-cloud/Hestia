@@ -3,12 +3,15 @@ import { frameOfWall, openingGeometry, toLocal } from '@hestia/engine';
 import { ProjectStore, createEmptyProject, makeWall, openingsOfWall, wallsOnLevel, type Id, type Project } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { pickAt, type Hit } from './pick.ts';
-import { candidatesAt, wallIndexOf } from './pickIndex.ts';
+import { candidatesAt, openingSymbolAt, wallIndexOf } from './pickIndex.ts';
 
 /**
  * Varredura de referência: a de `pickAt` antes do índice (todas as paredes do nível, na ordem de `wallsOnLevel`). O
  * índice tem de devolver exatamente o que ela devolve; este é o oráculo da comparação por força bruta.
  */
+// Premissa atualizada (dono 10/12): o desenho do símbolo da abertura em planta também seleciona a abertura. A
+// varredura de referência segue a mesma ordem de prioridade: vão de qualquer abertura, depois o símbolo, depois a parede.
+// O teste do símbolo usa a mesma geometria do desenho (`openingSymbolAt`) sobre TODAS as paredes, sem o filtro do índice.
 function pickAtVarredura(p: Project, levelId: Id, at: Vec2, mpp: number): Hit | null {
   const tol = 4 * mpp;
   let bestWall: { id: Id; d: number } | null = null;
@@ -20,6 +23,14 @@ function pickAtVarredura(p: Project, levelId: Id, at: Vec2, mpp: number): Hit | 
       const l = toLocal(f, at);
       if (Math.abs(l.t - g.offset) <= g.width / 2 + tol && l.s <= f.sHi + tol && l.s >= f.sLo - tol) return { id: o.id, kind: o.kind };
     }
+  }
+  const ix = wallIndexOf(p, levelId);
+  for (const iw of ix.walls) {
+    for (const o of iw.opens) if (openingSymbolAt(p, iw.frame, o, at, tol, mpp)) return { id: o.id, kind: o.kind };
+  }
+  for (const w of wallsOnLevel(p, levelId)) {
+    const f = frameOfWall(p, w.id);
+    if (!f) continue;
     const l = toLocal(f, at);
     if (l.t < -tol || l.t > f.length + tol) continue;
     const over = l.s > f.sHi ? l.s - f.sHi : l.s < f.sLo ? f.sLo - l.s : 0;

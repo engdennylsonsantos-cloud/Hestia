@@ -10,6 +10,7 @@ import {
   RECOMMENDED_RENDER_PHOTO,
   RENDER_COLOR_LOOKS,
   RENDER_PHOTO_LIMITS,
+  RENDER_SUN_FX_DEFAULTS,
   RENDER_TONE_CURVES,
   type ProjectRender,
   type RenderColorLook,
@@ -276,6 +277,66 @@ export const ImageSection = memo(function ImageSection({
         onPreview={(lensFlare) => onPreview?.(photoPatch({ lensFlare }))}
         onCommit={(lensFlare) => onCommit(photoPatch({ lensFlare }), 'render.undo.photoLensFlare')}
         onReset={() => onCommit(photoPatch({ lensFlare: DEFAULT_RENDER_PHOTO.lensFlare }), 'render.undo.resetPhotoLensFlare')}
+      />
+      <DecimalField
+        id="rp-photo-sun-glow"
+        label={tr('render.image.sunGlow.label')}
+        scope="project"
+        value={photo.sunGlow ?? RENDER_SUN_FX_DEFAULTS.sunGlow}
+        min={RENDER_PHOTO_LIMITS.sunFxMin}
+        max={RENDER_PHOTO_LIMITS.sunFxMax}
+        step={0.05}
+        hint={tr('render.image.sunGlow.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onPreview={(sunGlow) => onPreview?.(photoPatch({ sunGlow }))}
+        onCommit={(sunGlow) => onCommit(photoPatch({ sunGlow }), 'render.undo.photoSunGlow')}
+        onReset={() => onCommit(photoPatch({ sunGlow: RENDER_SUN_FX_DEFAULTS.sunGlow }), 'render.undo.resetPhotoSunGlow')}
+      />
+      <DecimalField
+        id="rp-photo-sun-star"
+        label={tr('render.image.sunStar.label')}
+        scope="project"
+        value={photo.sunStar ?? RENDER_SUN_FX_DEFAULTS.sunStar}
+        min={RENDER_PHOTO_LIMITS.sunFxMin}
+        max={RENDER_PHOTO_LIMITS.sunFxMax}
+        step={0.05}
+        hint={tr('render.image.sunStar.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onPreview={(sunStar) => onPreview?.(photoPatch({ sunStar }))}
+        onCommit={(sunStar) => onCommit(photoPatch({ sunStar }), 'render.undo.photoSunStar')}
+        onReset={() => onCommit(photoPatch({ sunStar: RENDER_SUN_FX_DEFAULTS.sunStar }), 'render.undo.resetPhotoSunStar')}
+      />
+      <DecimalField
+        id="rp-photo-sun-ghosts"
+        label={tr('render.image.sunGhosts.label')}
+        scope="project"
+        value={photo.sunGhosts ?? RENDER_SUN_FX_DEFAULTS.sunGhosts}
+        min={RENDER_PHOTO_LIMITS.sunFxMin}
+        max={RENDER_PHOTO_LIMITS.sunFxMax}
+        step={0.05}
+        hint={tr('render.image.sunGhosts.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onPreview={(sunGhosts) => onPreview?.(photoPatch({ sunGhosts }))}
+        onCommit={(sunGhosts) => onCommit(photoPatch({ sunGhosts }), 'render.undo.photoSunGhosts')}
+        onReset={() => onCommit(photoPatch({ sunGhosts: RENDER_SUN_FX_DEFAULTS.sunGhosts }), 'render.undo.resetPhotoSunGhosts')}
+      />
+      <DecimalField
+        id="rp-photo-god-rays"
+        label={tr('render.image.godRays.label')}
+        scope="project"
+        value={photo.godRays ?? 0}
+        min={RENDER_PHOTO_LIMITS.godRaysMin}
+        max={RENDER_PHOTO_LIMITS.godRaysMax}
+        step={0.05}
+        hint={tr('render.image.godRays.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onPreview={(godRays) => onPreview?.(photoPatch({ godRays }))}
+        onCommit={(godRays) => onCommit(photoPatch({ godRays }), 'render.undo.photoGodRays')}
+        onReset={() => onCommit(photoPatch({ godRays: 0 }), 'render.undo.resetPhotoGodRays')}
       />
     </div>
   );

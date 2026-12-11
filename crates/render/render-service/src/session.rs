@@ -318,7 +318,9 @@ fn run_connection_inner(
         // primeira leitura espera pouco quando a prévia está produzindo quadros.
         // W60: com quadro em voo o laço acorda em 1 ms — o orçamento mede submissão → leitura
         // pronta; o timeout ocioso de 30 ms quantizaria o tempo e degradaria a prévia sem motivo.
-        let wait = if preview_busy || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura) {
+        // Pose coalescida pelo portão de 60 Hz também acorda em 1 ms: sem isto a última pose de um gesto esperava até
+        // 30 ms (o timeout ocioso) para ser aplicada.
+        let wait = if preview_busy || dispatch.camera.pending().is_some() || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura) {
             SESSION_BUSY_READ_MS
         } else {
             SESSION_IDLE_READ_MS

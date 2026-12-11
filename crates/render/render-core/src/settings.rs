@@ -456,6 +456,18 @@ pub struct PhotoSettings {
     pub lens_flare: f64,
     #[serde(default)]
     pub chromatic_aberration: f64,
+    /// Raios de luz em tela (opcional, 0..1): ausente/0 = desligado. Só vale com o sol no quadro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub god_rays: Option<f64>,
+    /// Brilho do sol (0..1): halo suave ao redor do disco. Ausente = [`SUN_GLOW_DEFAULT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_glow: Option<f64>,
+    /// Estrela do sol (0..1): raios de difração. Ausente = [`SUN_STAR_DEFAULT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_star: Option<f64>,
+    /// Reflexos coloridos do sol (0..1). Ausente = [`SUN_GHOSTS_DEFAULT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_ghosts: Option<f64>,
 }
 
 impl Default for PhotoSettings {
@@ -469,17 +481,55 @@ impl Default for PhotoSettings {
             film_grain: 0.0,
             lens_flare: 0.0,
             chromatic_aberration: 0.0,
+            god_rays: None,
+            sun_glow: None,
+            sun_star: None,
+            sun_ghosts: None,
         }
     }
 }
 
+/// Padrões (quando o campo está ausente) dos três efeitos do sol em `photo.lensFlare`: brilho suave, estrela curta e
+/// reflexos coloridos discretos (arquitetura: sutil por padrão). Os números do painel mostram estes valores.
+pub const SUN_GLOW_DEFAULT: f64 = 0.5;
+pub const SUN_STAR_DEFAULT: f64 = 0.5;
+pub const SUN_GHOSTS_DEFAULT: f64 = 0.25;
+
 impl PhotoSettings {
+    /// Brilho do sol efetivo (0..1).
+    #[must_use]
+    pub fn effective_sun_glow(&self) -> f64 {
+        self.sun_glow.unwrap_or(SUN_GLOW_DEFAULT)
+    }
+    /// Estrela do sol efetiva (0..1).
+    #[must_use]
+    pub fn effective_sun_star(&self) -> f64 {
+        self.sun_star.unwrap_or(SUN_STAR_DEFAULT)
+    }
+    /// Reflexos coloridos efetivos (0..1).
+    #[must_use]
+    pub fn effective_sun_ghosts(&self) -> f64 {
+        self.sun_ghosts.unwrap_or(SUN_GHOSTS_DEFAULT)
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("photo.localTonemap", self.local_tonemap, 0.0, 1.0, push);
         range("photo.colorLookStrength", self.color_look_strength, 0.0, 1.0, push);
         range("photo.filmGrain", self.film_grain, 0.0, 1.0, push);
         range("photo.lensFlare", self.lens_flare, 0.0, 1.0, push);
         range("photo.chromaticAberration", self.chromatic_aberration, 0.0, 1.0, push);
+        if let Some(g) = self.god_rays {
+            range("photo.godRays", g, 0.0, 1.0, push);
+        }
+        if let Some(g) = self.sun_glow {
+            range("photo.sunGlow", g, 0.0, 1.0, push);
+        }
+        if let Some(g) = self.sun_star {
+            range("photo.sunStar", g, 0.0, 1.0, push);
+        }
+        if let Some(g) = self.sun_ghosts {
+            range("photo.sunGhosts", g, 0.0, 1.0, push);
+        }
     }
 }
 
@@ -963,6 +1013,9 @@ pub struct Grade {
     pub color_temperature_strength: f64,
     pub vignette: f64,
     pub bloom: f64,
+    /// Campo legado, gravado e validado mas NÃO lido pelo render: o controle vivo
+    /// do reflexo de lente é `photo.lens_flare` (o padrão 0.1 daqui mudaria todos
+    /// os projetos antigos se passasse a valer). Mantido por compatibilidade.
     pub lens_flare: f64,
     pub chromatic_aberration: f64,
 }

@@ -401,6 +401,109 @@ pub struct TileDenoiseTask {
 pub struct DenoisedTilePreview {
     pub tile: BlocoCaptura,
     pub rgba8: Vec<u8>,
+    /// HDR linear do bloco já filtrado (`tile.width × tile.height × 3`), para a prévia com a cadeia real de pós. Vazio =
+    /// sem prévia por cadeia.
+    pub hdr_rgb: Vec<f32>,
+}
+
+/// HDR filtrado dos blocos prontos, no tamanho da imagem alvo. Alimenta a prévia ao vivo que roda a cadeia real de pós
+/// (bloom, brilho de lente, tonemap) a cada ~1,5 s, em vez de só o tonemap simples por bloco (que cortava o brilho do sol).
+pub struct LiveHdr {
+    target_w: u32,
+    target_h: u32,
+    hdr: Vec<f32>,
+    done: Vec<BlocoCaptura>,
+    last_chain: Instant,
+}
+
+/// Intervalo mínimo entre duas prévias com a cadeia real de pós.
+pub const LIVE_CHAIN_INTERVAL_MS: u64 = 1500;
+
+impl LiveHdr {
+    #[must_use]
+    pub fn new(target_w: u32, target_h: u32) -> Self {
+        Self {
+            target_w,
+            target_h,
+            hdr: vec![0.0; (target_w as usize) * (target_h as usize) * 3],
+            done: Vec::new(),
+            last_chain: Instant::now(),
+        }
+    }
+
+    /// Grava o HDR filtrado do bloco.
+    pub fn insert(&mut self, tile: BlocoCaptura, hdr_rgb: &[f32]) {
+        let (tw, th) = (tile.width as usize, tile.height as usize);
+        if hdr_rgb.len() < tw * th * 3 || tile.x + tile.width > self.target_w || tile.y + tile.height > self.target_h {
+            return;
+        }
+        for ly in 0..th {
+            let dst = ((tile.y as usize + ly) * self.target_w as usize + tile.x as usize) * 3;
+            self.hdr[dst..dst + tw * 3].copy_from_slice(&hdr_rgb[ly * tw * 3..(ly + 1) * tw * 3]);
+        }
+        self.done.push(tile);
+    }
+
+    /// Há blocos novos e já passou o intervalo desde a última prévia por cadeia.
+    #[must_use]
+    pub fn due(&self, tiles_at_last: usize) -> bool {
+        self.done.len() > tiles_at_last && self.last_chain.elapsed() >= Duration::from_millis(LIVE_CHAIN_INTERVAL_MS)
+    }
+
+    #[must_use]
+    pub fn tiles_done(&self) -> usize {
+        self.done.len()
+    }
+
+    pub fn mark_chain_done(&mut self) {
+        self.last_chain = Instant::now();
+    }
+
+    /// HDR reduzido (média por área) para `dst_w × dst_h`, o tamanho do canvas de prévia.
+    #[must_use]
+    pub fn downsample(&self, dst_w: u32, dst_h: u32) -> Vec<f32> {
+        let (sw, sh, dw, dh) = (self.target_w as usize, self.target_h as usize, dst_w as usize, dst_h as usize);
+        let mut out = vec![0.0_f32; dw * dh * 3];
+        for dy in 0..dh {
+            let (y0, y1) = (dy * sh / dh, ((dy + 1) * sh).div_ceil(dh).min(sh).max(dy * sh / dh + 1));
+            for dx in 0..dw {
+                let (x0, x1) = (dx * sw / dw, ((dx + 1) * sw).div_ceil(dw).min(sw).max(dx * sw / dw + 1));
+                let mut acc = [0.0_f32; 3];
+                for y in y0..y1 {
+                    let row = (y * sw) * 3;
+                    for x in x0..x1 {
+                        for (c, a) in acc.iter_mut().enumerate() {
+                            *a += self.hdr[row + x * 3 + c];
+                        }
+                    }
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as f32;
+                let o = (dy * dw + dx) * 3;
+                out[o..o + 3].copy_from_slice(&[acc[0] / n, acc[1] / n, acc[2] / n]);
+            }
+        }
+        out
+    }
+
+    /// Copia para `canvas` (`dst_w × dst_h` RGBA8) os pixels de `chain_rgba` que caem nos blocos prontos.
+    pub fn composite_done(&self, chain_rgba: &[u8], canvas: &mut [u8], dst_w: u32, dst_h: u32) {
+        if chain_rgba.len() < (dst_w as usize) * (dst_h as usize) * 4 || canvas.len() < chain_rgba.len() {
+            return;
+        }
+        for tile in &self.done {
+            let x0 = ((u64::from(tile.x) * u64::from(dst_w)) / u64::from(self.target_w)) as u32;
+            let x1 = (((u64::from(tile.x + tile.width) * u64::from(dst_w)).div_ceil(u64::from(self.target_w))) as u32).min(dst_w);
+            let y0 = ((u64::from(tile.y) * u64::from(dst_h)) / u64::from(self.target_h)) as u32;
+            let y1 = (((u64::from(tile.y + tile.height) * u64::from(dst_h)).div_ceil(u64::from(self.target_h))) as u32).min(dst_h);
+            for dy in y0..y1 {
+                let a = ((dy * dst_w + x0) as usize) * 4;
+                let b = ((dy * dst_w + x1) as usize) * 4;
+                if b <= canvas.len() && a < b {
+                    canvas[a..b].copy_from_slice(&chain_rgba[a..b]);
+                }
+            }
+        }
+    }
 }
 
 /// Drena os blocos prontos do worker OIDN, aplica no canvas de prévia e retorna `true` se publicou agora.
@@ -415,10 +518,16 @@ pub fn drain_tile_previews(
     live: Option<&LiveOutput>,
     last_publish: &mut Instant,
     force_publish: bool,
+    mut live_hdr: Option<&mut LiveHdr>,
 ) -> bool {
     let mut updated = false;
     while let Ok(done) = rx.try_recv() {
         blit_tile_into_preview(done.tile, &done.rgba8, canvas, target_w, target_h, preview_w, preview_h);
+        if let Some(sink) = live_hdr.as_deref_mut() {
+            if !done.hdr_rgb.is_empty() {
+                sink.insert(done.tile, &done.hdr_rgb);
+            }
+        }
         updated = true;
     }
     if (updated || force_publish) && (force_publish || last_publish.elapsed() >= Duration::from_millis(CAPTURE_BLOCK_PUBLISH_INTERVAL_MS)) {
@@ -488,7 +597,11 @@ where
             while let Ok(mut task) = task_rx.recv() {
                 denoise_tile_fn(&mut task.buffers);
                 let rgba8 = preview_tonemap_tile_rgba8(&task.buffers.color_rgb, task.buffers.width, task.buffers.height, &LiveTone::com_ev(exposure_ev));
-                let _ = done_tx.send(DenoisedTilePreview { tile: task.tile, rgba8 });
+                let _ = done_tx.send(DenoisedTilePreview {
+                    tile: task.tile,
+                    rgba8,
+                    hdr_rgb: Vec::new(),
+                });
             }
         });
 
@@ -740,5 +853,28 @@ mod tests {
 
         assert_eq!(res.err(), Some("cancelled"));
         assert_eq!(rendered_tiles.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn live_hdr_reduz_por_area_e_so_troca_os_blocos_prontos() {
+        let mut live = LiveHdr::new(8, 4);
+        let tile = BlocoCaptura {
+            id: 0,
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 4,
+        };
+        live.insert(tile, &[2.0; 4 * 4 * 3]);
+        assert_eq!(live.tiles_done(), 1);
+        let small = live.downsample(4, 2);
+        // Metade esquerda pronta (2.0), direita vazia (0.0).
+        assert!((small[0] - 2.0).abs() < 1e-6 && (small[3 * 3]).abs() < 1e-6);
+        let chain = vec![200_u8; 4 * 2 * 4];
+        let mut canvas = vec![7_u8; 4 * 2 * 4];
+        live.composite_done(&chain, &mut canvas, 4, 2);
+        assert_eq!(canvas[0], 200);
+        assert_eq!(canvas[3 * 4], 7, "bloco não pronto fica como estava");
+        assert!(!live.due(1) && !live.due(5));
     }
 }

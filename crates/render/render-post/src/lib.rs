@@ -18,6 +18,7 @@ pub mod awb;
 pub mod bloom;
 pub mod bloom_cpu;
 pub mod denoise;
+pub mod denoise_simples;
 pub mod dof;
 pub mod dof_cpu;
 pub mod encode_png;

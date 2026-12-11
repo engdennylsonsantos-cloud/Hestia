@@ -547,6 +547,9 @@ pub struct CloudsGpu {
     _scratch_radiance: wgpu::Texture,
     _scratch_transmittance: wgpu::Texture,
     cloud_blocks: Vec<[u32; 4]>,
+    /// Captura: `true` nos blocos do cache que a câmera vê (marcha completa); `false` nos demais (marcha reduzida, só
+    /// para o ambiente/reflexos). `None` = todos completos (prévia e demais usos).
+    cloud_block_visible: Option<Vec<bool>>,
     shadow_blocks: Vec<[u32; 4]>,
     noise: CloudNoise,
     key: Option<CloudCacheKey>,
@@ -862,6 +865,7 @@ impl CloudsGpu {
             _scratch_radiance: scratch_radiance,
             _scratch_transmittance: scratch_transmittance,
             cloud_blocks: blocks(cache_width, cache_height, CLOUD_CACHE_BLOCK),
+            cloud_block_visible: None,
             shadow_blocks: blocks(shadow_size, shadow_size, CLOUD_SHADOW_BLOCK),
             noise,
             key: None,
@@ -1121,6 +1125,18 @@ impl CloudsGpu {
         &self.noise
     }
 
+    /// Captura: marca quais blocos do cache a câmera vê (`visible(retângulo_do_bloco)`). Os demais usam marcha reduzida
+    /// na próxima geração. `None` restaura a marcha completa em todos os blocos (prévia).
+    pub fn set_visible_cloud_blocks(&mut self, visible: Option<&dyn Fn([u32; 4]) -> bool>) {
+        self.cloud_block_visible = visible.map(|f| self.cloud_blocks.iter().map(|block| f(*block)).collect());
+    }
+
+    /// Quantos blocos do cache a próxima geração marcha por completo (`None`: todos).
+    #[must_use]
+    pub fn visible_cloud_block_count(&self) -> Option<usize> {
+        self.cloud_block_visible.as_ref().map(|mask| mask.iter().filter(|v| **v).count())
+    }
+
     /// Renderiza a próxima leva de blocos (nuvens em múltiplas passadas de acumulação + sombra) e,
     /// quando todas as passadas convergem, troca o cache corrente. Devolve o que rodou neste quadro.
     pub fn encode(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, key: CloudCacheKey) -> CloudCacheRun {
@@ -1191,6 +1207,7 @@ impl CloudsGpu {
         } else {
             self.shadow_next
         };
+        let batch_start = self.cloud_next;
         let cloud_batch = self.cloud_blocks[self.cloud_next..cloud_end].to_vec();
         let shadow_batch = self.shadow_blocks[self.shadow_next..shadow_end].to_vec();
         self.cloud_next = cloud_end;
@@ -1201,10 +1218,19 @@ impl CloudsGpu {
         let uniform_size = std::mem::size_of::<CloudsUniform>();
         let packed_accum = (accum_pass & 0xffff) | ((accum_total & 0xffff) << 16);
         let mut count = 0;
-        for block in &cloud_batch {
+        for (offset, block) in cloud_batch.iter().enumerate() {
             let mut value = *frame;
             value.block = *block;
             value.march[3] = packed_accum;
+            if self
+                .cloud_block_visible
+                .as_ref()
+                .is_some_and(|mask| !mask.get(batch_start + offset).copied().unwrap_or(true))
+            {
+                // Bloco fora do quadro: só alimenta o ambiente e os reflexos; marcha reduzida (≈ 1/6 do custo).
+                value.march[0] = (value.march[0] / CLOUD_HIDDEN_STEP_DIVISOR).max(CLOUD_HIDDEN_MIN_STEPS);
+                value.march[1] = (value.march[1] / CLOUD_HIDDEN_LIGHT_DIVISOR).max(CLOUD_HIDDEN_MIN_LIGHT_STEPS);
+            }
             raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
             count += 1;
         }
@@ -1287,6 +1313,15 @@ impl CloudsGpu {
         &self.device
     }
 }
+
+/// Captura: divisor dos passos da marcha principal nos blocos do cache fora do quadro (ambiente/reflexos).
+pub const CLOUD_HIDDEN_STEP_DIVISOR: u32 = 3;
+/// Captura: mínimo de passos da marcha principal nos blocos fora do quadro.
+pub const CLOUD_HIDDEN_MIN_STEPS: u32 = 32;
+/// Captura: divisor dos passos da marcha de luz nos blocos fora do quadro.
+pub const CLOUD_HIDDEN_LIGHT_DIVISOR: u32 = 2;
+/// Captura: mínimo de passos da marcha de luz nos blocos fora do quadro.
+pub const CLOUD_HIDDEN_MIN_LIGHT_STEPS: u32 = 6;
 
 /// Preenche uma textura `Rgba32Float` com `value` nos quatro canais (estado neutro do cache).
 fn write_map(queue: &wgpu::Queue, texture: &wgpu::Texture, width: u32, height: u32, value: f32) {

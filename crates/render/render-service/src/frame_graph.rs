@@ -121,6 +121,34 @@ pub enum PassStatus {
     OutsideFrame,
 }
 
+/// Garante a ligação do céu físico para as tabelas da `sky` (recria quando a chave física muda). Macro (e não método)
+/// para dividir os empréstimos dos campos de `FrameGraph` dentro de `render_once`.
+macro_rules! ensure_atmosphere_link {
+    ($self:ident, $sky:expr) => {{
+        let atmosphere_key = SkyTablesKey::from_physics($sky);
+        if $self.atmosphere_key != Some(atmosphere_key) {
+            if $self.atmosphere.take().is_some() {
+                $self.gpu.texture_bytes = $self.gpu.texture_bytes.saturating_sub($self.atmosphere_bytes);
+            }
+            $self.atmosphere_key = Some(atmosphere_key);
+            $self.atmosphere_bytes = 0;
+            $self.atmosphere_tried = false;
+            $self.ibl_key = None;
+        }
+        if $self.atmosphere.is_none() && !$self.atmosphere_tried {
+            $self.atmosphere_tried = true;
+            if let Ok(link) =
+                AtmosphereLink::new_with_pipeline_cache(&$self.gpu.device, &$self.gpu.queue, $self.width, $self.height, $self.gpu.pipeline_cache())
+            {
+                $self.gpu.texture_bytes += link.texture_bytes();
+                $self.atmosphere_bytes = link.texture_bytes();
+                $self.atmosphere = Some(link);
+                $self.generations.note_atmosphere_recreated();
+            }
+        }
+    }};
+}
+
 /// Quadros de preparo da captura (still) para o cache das nuvens fechar antes da foto (W32).
 /// Uma geração completa gasta 4 passadas de acumulação × 16 quadros (`2048×512` em blocos de 64²,
 /// 16 blocos/quadro) = 64 quadros; 96 dá margem à espera de assentamento e a um reinício.
@@ -1163,6 +1191,8 @@ pub struct FrameGraph {
     atmosphere_bytes: u64,
     /// Chave física das tabelas do céu; se mudar, a ligação é recriada (a hora não muda a chave).
     atmosphere_key: Option<SkyTablesKey>,
+    /// Sol na tela do último quadro/captura (`sun_screen_fx`): alimenta os efeitos de lente dependentes do ângulo.
+    lens_sun: Option<([f32; 2], f32)>,
     /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
     capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// W65: EV da exposição automática que a prévia estava aplicando no instante do clique. Vira o
@@ -1782,6 +1812,7 @@ impl FrameGraph {
             atmosphere_tried: false,
             atmosphere_bytes: 0,
             atmosphere_key: None,
+            lens_sun: None,
             capture_cloud_snapshot: None,
             capture_exposure_ev: None,
             preview_exposure_ev: None,
@@ -2531,12 +2562,59 @@ impl FrameGraph {
         Ok(frame)
     }
 
-    /// Roda quadros de preparo até o cache de direção das nuvens fechar, no mesmo relógio do
-    /// still (o do projeto). Sem nuvens ligadas ou sem céu GPU, não há cache a esperar.
+    /// Predicado "este bloco do cache de nuvens aparece no quadro da câmera?" (com margem de um bloco e de 30 % do
+    /// quadro). Só decide a qualidade da marcha do cache na captura: os pixels do quadro usam sempre a marcha completa.
+    fn cloud_visible_blocks_fn(&self, camera: &Camera) -> impl Fn([u32; 4]) -> bool {
+        use render_atmosphere::clouds_cache::{cloud_block_sees, direction_to_texel, CLOUD_CACHE_BLOCK, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH};
+        const NDC_MARGIN: f32 = 1.3;
+        let aspect = self.display_width as f32 / self.display_height.max(1) as f32;
+        let view = camera.view_matrix();
+        let projection = camera.projection_matrix(aspect, true);
+        let vp = view.zip(projection).map(|(v, p)| p.mul_mat4(&v));
+        let inv = vp.and_then(|m| m.inverse());
+        let mut frustum_texels = Vec::new();
+        if let Some(inv) = inv {
+            for j in 0..=8_i32 {
+                for i in 0..=8_i32 {
+                    let nx = (i as f32 / 4.0 - 1.0) * NDC_MARGIN;
+                    let ny = (j as f32 / 4.0 - 1.0) * NDC_MARGIN;
+                    let p = inv.mul_vec4([nx, ny, 0.5, 1.0]);
+                    if p[3].abs() < 1e-12 {
+                        continue;
+                    }
+                    let d = [
+                        p[0] / p[3] - camera.position.x,
+                        p[1] / p[3] - camera.position.y,
+                        p[2] / p[3] - camera.position.z,
+                    ];
+                    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                    if len > 1e-9 && d[2] >= 0.0 {
+                        frustum_texels.push(direction_to_texel([d[0] / len, d[1] / len, d[2] / len], CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT));
+                    }
+                }
+            }
+        }
+        move |rect: [u32; 4]| {
+            let Some(vp) = vp else {
+                // Câmera inválida: marcha completa em tudo (comportamento anterior).
+                return true;
+            };
+            let in_frame = |dir: [f32; 3]| {
+                let clip = vp.mul_vec4([dir[0], dir[1], dir[2], 0.0]);
+                clip[3] > 1e-9 && (clip[0] / clip[3]).abs() <= NDC_MARGIN && (clip[1] / clip[3]).abs() <= NDC_MARGIN
+            };
+            cloud_block_sees(rect, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_BLOCK, &in_frame, &frustum_texels)
+        }
+    }
+
+    /// Enche o cache de direção das nuvens (e o mapa de sombra) só com os passes de nuvem, no mesmo relógio do still (o do
+    /// projeto). Sem quadro completo, sem sombras e sem path tracer: o cache independe do quadro. Sem nuvens ligadas ou
+    /// sem céu GPU, não há cache a esperar. A chave do cache é a mesma do quadro de captura (`still_cloud_job`), então o
+    /// primeiro quadro seguinte encontra o cache pronto.
     #[allow(clippy::too_many_arguments)]
     fn prepare_capture_clouds(
         &mut self,
-        scene: &SceneSnapshot,
+        _scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
@@ -2546,30 +2624,48 @@ impl FrameGraph {
         if self.is_cloud_cache_warm(settings, plan) {
             return Ok(());
         }
+        camera.validate().map_err(FrameError::InvalidCamera)?;
         progress(0.0);
-        for frame in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
+        let sky = SkyParams::from_settings(settings);
+        ensure_atmosphere_link!(self, &sky);
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
+        let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
+        let snapshot = self.capture_cloud_snapshot;
+        // Blocos do cache que a câmera vê (com margem): marcha completa; o resto só alimenta ambiente e reflexos.
+        let visible_blocks = self.cloud_visible_blocks_fn(camera);
+        for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             guard.check()?;
-            let options = FrameOptions {
-                sample: None,
-                taa_on: false,
-                // EV congelado evita leitura de exposição no preparo; os pixels não são usados.
-                exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
-                rt_frame: 1,
-                readback: Readback::None,
-                gi_capture_freeze: false,
-                deadline_at: guard.deadline_at,
-            };
-            self.render_once_cancellable(scene, camera, settings, plan, options, guard.cancel)?;
-            let Some(link) = self.atmosphere.as_ref() else {
+            let Some(link) = self.atmosphere.as_mut() else {
                 // Céu GPU indisponível: o gradiente analítico não tem cache de nuvens.
                 break;
             };
-            if !link.clouds_active() || link.cloud_cache_ready() {
+            link.set_still_cloud_snapshot(snapshot);
+            let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("hestia.capture.cloud-prep"),
+            });
+            let ran = link.encode_still_cloud_cache_step(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                camera_pos,
+                settings,
+                &atmosphere_plan,
+                (step == 0).then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
+            );
+            self.gpu.queue.submit(Some(encoder.finish()));
+            if ran.is_none() || link.cloud_cache_ready() {
                 break;
             }
-            if (frame + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
-                progress(f64::from(frame + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES));
+            if (step + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
+                // Limita a fila e o tempo de cada submissão (timeout do driver) sem esperar a cada passo.
+                let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                progress((f64::from(step + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES)).min(0.99));
             }
+        }
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        if let Some(link) = self.atmosphere.as_mut() {
+            // A prévia volta a gerar o cache com marcha completa em todos os blocos.
+            link.set_capture_visible_cloud_blocks(None);
         }
         progress(1.0);
         Ok(())
@@ -3276,7 +3372,8 @@ impl FrameGraph {
         } else {
             tone
         };
-        let tone = tone.with_grain_seed(grain_seed);
+        self.lens_sun = self.lens_sun_for(camera, aspect, sky.sun_direction);
+        let tone = tone.with_grain_seed(grain_seed).with_sun_fx(self.lens_sun);
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -3665,25 +3762,7 @@ impl FrameGraph {
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
         //    As tabelas são geradas uma vez (cache estável pelas SkyParams físicas; a hora não muda
         //    a chave, porque a direção do sol é uniforme por quadro).
-        let atmosphere_key = SkyTablesKey::from_physics(&sky);
-        if self.atmosphere_key != Some(atmosphere_key) {
-            if self.atmosphere.take().is_some() {
-                self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.atmosphere_bytes);
-            }
-            self.atmosphere_key = Some(atmosphere_key);
-            self.atmosphere_bytes = 0;
-            self.atmosphere_tried = false;
-            self.ibl_key = None;
-        }
-        if self.atmosphere.is_none() && !self.atmosphere_tried {
-            self.atmosphere_tried = true;
-            if let Ok(link) = AtmosphereLink::new_with_pipeline_cache(&self.gpu.device, &self.gpu.queue, self.width, self.height, self.gpu.pipeline_cache()) {
-                self.gpu.texture_bytes += link.texture_bytes();
-                self.atmosphere_bytes = link.texture_bytes();
-                self.atmosphere = Some(link);
-                self.generations.note_atmosphere_recreated();
-            }
-        }
+        ensure_atmosphere_link!(self, &sky);
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.set_idle_refining(!still && repouso.em_repouso());
@@ -5037,6 +5116,41 @@ impl FrameGraph {
         self.read_ldr()
     }
 
+    /// Posição do sol na tela para a câmera e o aspecto dados (câmera ortográfica: sem efeitos de lente do sol).
+    fn lens_sun_for(&self, camera: &Camera, aspect: f32, sun_dir: [f32; 3]) -> Option<([f32; 2], f32)> {
+        if camera.projection != render_core::Projection::Perspective {
+            return None;
+        }
+        let vp = camera.projection_matrix(aspect, true).zip(camera.view_matrix()).map(|(p, v)| p.mul_mat4(&v))?;
+        crate::post_plan::sun_screen_fx(&vp, sun_dir, camera.tan_half_fov_y(), render_atmosphere::params::SUN_RADIUS_DEG.to_radians())
+    }
+
+    /// Prévia ao vivo da captura com a cadeia real de pós (bloom, brilho de lente, tonemap): reduz o HDR filtrado dos blocos
+    /// prontos para o canvas e o passa pelo mesmo caminho do quadro final; só os blocos prontos são trocados no canvas.
+    /// Devolve `true` se o canvas mudou. Falhas não interrompem a captura (a prévia simples por bloco continua valendo).
+    #[allow(clippy::too_many_arguments)]
+    fn refresh_live_chain_preview(
+        &mut self,
+        live_hdr: &mut crate::captura_blocos::LiveHdr,
+        canvas: &mut [u8],
+        preview_w: u32,
+        preview_h: u32,
+        settings: &RenderSettings,
+        frozen_ev: Option<f32>,
+        awb_bytes: Option<&[u8; 16]>,
+    ) -> bool {
+        let small = live_hdr.downsample(preview_w, preview_h);
+        let chain = self.tonemap_hdr_rgb32_lightweight(preview_w, preview_h, &small, settings, frozen_ev, awb_bytes);
+        live_hdr.mark_chain_done();
+        match chain {
+            Ok(rgba) => {
+                live_hdr.composite_done(&rgba, canvas, preview_w, preview_h);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// Converte HDR Float3 (`width × height × 3`) para LDR `RGBA8` sRGB em alvos temporários mínimos
     /// (apenas HDR + LDR + pós leve, sem GBuffer/TAA/SSR em 4K na VRAM).
     #[cfg(feature = "native")]
@@ -5184,7 +5298,7 @@ impl FrameGraph {
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
-        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0));
+        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0).with_sun_fx(self.lens_sun));
         if let Some(bytes) = awb_bytes {
             self.awb.write_result_bytes(&self.gpu.queue, bytes);
             self.awb_has_result = true;
@@ -5412,7 +5526,8 @@ impl FrameGraph {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
         use render_raster::pathtrace_cpu::{PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
         use render_raster::pathtrace_tile::{
-            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, CAPTURE_TILE_SIZE, COARSE_PASS_SPP,
+            avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, orcamento_adaptativo_denoise, CAPTURE_PT_TILE_SIZE,
+            COARSE_PASS_SPP,
         };
 
         let check_guard = |cancel: &dyn Fn() -> bool, deadline: Option<Instant>| -> Result<(), FrameError> {
@@ -5507,6 +5622,7 @@ impl FrameGraph {
 
         // Pass 1: grade centro-para-fora em blocos 64×64 com sub-frustum exato e worker OIDN paralelo.
         let sky = SkyParams::from_settings(settings);
+        self.lens_sun = self.lens_sun_for(camera, target_w as f32 / target_h as f32, sky.sun_direction);
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, state_prep.plan.tier, true).for_production();
         let fog_density_pt = if atmosphere_plan.fog && settings.atmosphere.fog.density > 0.0 {
@@ -5656,7 +5772,7 @@ impl FrameGraph {
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
 
-        let tile_cap = CAPTURE_TILE_SIZE;
+        let tile_cap = CAPTURE_PT_TILE_SIZE;
         let saved_tex_bytes = self.gpu.texture_bytes;
         let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
         let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;
@@ -5670,17 +5786,33 @@ impl FrameGraph {
 
         let tiles = gerar_blocos_centro_para_fora(target_w, target_h, tile_cap);
         let total_tiles = tiles.len() as u32;
-        let orc = orcamento_adaptativo(settings.quality.capture, opts.explicit_samples.unwrap_or(0), has_glass);
+        let use_ai_denoise = settings.quality.ai_denoise_enabled() && is_oidn_available();
+        let explicit_samples = opts.explicit_samples.unwrap_or(0);
+        let orc = if use_ai_denoise {
+            orcamento_adaptativo_denoise(settings.quality.capture, explicit_samples, has_glass)
+        } else {
+            // Sem OIDN (desligado ou não carregou) os níveis baixos ficariam granulados: o teto sobe (até 4x, máx. 128) e o
+            // filtro de reserva cuida do resto.
+            let boosted = if explicit_samples > 0 {
+                (explicit_samples * 4).min(128).max(explicit_samples)
+            } else {
+                0
+            };
+            orcamento_adaptativo(settings.quality.capture, boosted, has_glass)
+        };
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
         let mut full_albedo_rgb = vec![0.0_f32; total_px * 3];
         let mut full_normal_rgb = vec![0.0_f32; total_px * 3];
 
         let interactive_stream = opts.live.is_some() || self.has_surface();
-        let use_ai_denoise = settings.quality.ai_denoise_enabled() && is_oidn_available();
+        // Worker de OIDN por bloco (prévia ao vivo): roda ao lado do laço de blocos, que usa a GPU e quase nenhuma CPU.
+        let live_oidn_threads = (render_post::oidn::oidn_burst_threads_here() / 2).clamp(2, 8);
         let mut spp_sum: u64 = 0;
         let mut tiles_completed: u32 = 0;
         let mut tile_loop_err: Option<FrameError> = None;
+        let mut live_hdr = interactive_stream.then(|| crate::captura_blocos::LiveHdr::new(target_w, target_h));
+        let mut chain_tiles_seen = 0_usize;
 
         {
             let rt_owned = self.rt_scene.take().ok_or_else(|| FrameError::Gpu("BVH ausente".to_owned()))?;
@@ -5696,7 +5828,11 @@ impl FrameGraph {
 
                 let worker = if interactive_stream {
                     Some(scope.spawn(move || {
-                        let mut session = if use_ai_denoise { OidnSession::open(Some(2)).ok() } else { None };
+                        let mut session = if use_ai_denoise {
+                            OidnSession::open(Some(live_oidn_threads)).ok()
+                        } else {
+                            None
+                        };
                         while let Ok(mut task) = task_rx.recv() {
                             if abort_workers.load(std::sync::atomic::Ordering::Relaxed) {
                                 continue;
@@ -5706,7 +5842,11 @@ impl FrameGraph {
                             }
                             let rgba8 =
                                 crate::captura_blocos::preview_tonemap_tile_rgba8(&task.buffers.color_rgb, task.buffers.width, task.buffers.height, &live_tone);
-                            let _ = done_tx.send(crate::captura_blocos::DenoisedTilePreview { tile: task.tile, rgba8 });
+                            let _ = done_tx.send(crate::captura_blocos::DenoisedTilePreview {
+                                tile: task.tile,
+                                rgba8,
+                                hdr_rgb: task.buffers.color_rgb,
+                            });
                         }
                     }))
                 } else {
@@ -6048,7 +6188,7 @@ impl FrameGraph {
                                 normal_rgb: Some(tn),
                             },
                         });
-                        if crate::captura_blocos::drain_tile_previews(
+                        let mut shown = crate::captura_blocos::drain_tile_previews(
                             &done_rx,
                             &mut live_canvas,
                             target_w,
@@ -6058,7 +6198,24 @@ impl FrameGraph {
                             opts.live,
                             &mut last_publish,
                             false,
-                        ) {
+                            live_hdr.as_mut(),
+                        );
+                        if live_hdr.as_ref().is_some_and(|l| l.due(chain_tiles_seen)) {
+                            if let Some(lh) = live_hdr.as_mut() {
+                                if self.refresh_live_chain_preview(lh, &mut live_canvas, preview_w, preview_h, settings, frozen_ev, awb_bytes.as_ref()) {
+                                    if let Some(live) = opts.live {
+                                        live.store(crate::job::LiveFrame {
+                                            width: preview_w,
+                                            height: preview_h,
+                                            pixels: live_canvas.clone(),
+                                        });
+                                    }
+                                    shown = true;
+                                }
+                                chain_tiles_seen = lh.tiles_done();
+                            }
+                        }
+                        if shown {
                             self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
                         }
                     }
@@ -6084,8 +6241,20 @@ impl FrameGraph {
                         opts.live,
                         &mut last_publish,
                         true,
+                        live_hdr.as_mut(),
                     )
                 {
+                    if let Some(lh) = live_hdr.as_mut() {
+                        if self.refresh_live_chain_preview(lh, &mut live_canvas, preview_w, preview_h, settings, frozen_ev, awb_bytes.as_ref()) {
+                            if let Some(live) = opts.live {
+                                live.store(crate::job::LiveFrame {
+                                    width: preview_w,
+                                    height: preview_h,
+                                    pixels: live_canvas.clone(),
+                                });
+                            }
+                        }
+                    }
                     self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
                 }
             });
@@ -6138,10 +6307,14 @@ impl FrameGraph {
         if opts.run_final_oidn {
             if use_ai_denoise {
                 let oidn_started = Instant::now();
-                if let Ok(mut session) = OidnSession::open(None) {
-                    if session.denoise_hdr(&mut oidn_buffers).is_ok() {
-                        stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
-                    }
+                let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
+                    .ok()
+                    .is_some_and(|mut session| session.denoise_hdr(&mut oidn_buffers).is_ok());
+                if ok {
+                    stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
+                } else if render_post::denoise_simples::denoise_guided_hdr(&mut oidn_buffers) {
+                    // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
+                    stats.oidn_ms = None;
                 }
             }
             let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;

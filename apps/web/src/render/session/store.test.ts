@@ -288,7 +288,7 @@ describe('RenderSessionStore — pausas (§3.8, E3)', () => {
 });
 
 describe('RenderSessionStore — câmera (T-V1-037)', () => {
-  it('navegar não notifica a UI nem toca no projeto; o envio é coalescido a ≤30 Hz', async () => {
+  it('navegar não notifica a UI nem toca no projeto; o envio é coalescido a ≤60 Hz', async () => {
     const { store, backend, relogio } = await abrirPronta();
     let notificacoes = 0;
     const cancelarAssinatura = store.assinar(() => {
@@ -303,7 +303,8 @@ describe('RenderSessionStore — câmera (T-V1-037)', () => {
     }
     relogio.avancar(100);
     expect(notificacoes).toBe(0);
-    expect(backend.de('camera.update').length).toBeLessThanOrEqual(32);
+    // premissa atualizada: envio a 60 Hz (intervalo de 16 ms) em vez de 30 Hz; ver render-impl-decisoes.md
+    expect(backend.de('camera.update').length).toBeLessThanOrEqual(62);
     const ultimo = backend.de('camera.update').at(-1)!;
     expect((ultimo.camera as { position: { x: number } }).position.x).toBeCloseTo(store.cameraAtual().position.x, 5);
     cancelarAssinatura();

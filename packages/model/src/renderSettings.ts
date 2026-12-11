@@ -316,6 +316,12 @@ export interface RenderPhotoSettings {
   filmGrain: number;
   lensFlare: number;
   chromaticAberration: number;
+  /** Raios de luz em tela, 0..1 (opcional: ausente = desligado e o `settingsHash` de projetos antigos não muda). */
+  godRays?: number;
+  /** Efeitos do sol em `lensFlare` (0..1, opcionais; ausente = padrão `RENDER_SUN_FX_DEFAULTS`, sem mudar o hash de projetos antigos). */
+  sunGlow?: number;
+  sunStar?: number;
+  sunGhosts?: number;
 }
 
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
@@ -696,7 +702,13 @@ export const RENDER_PHOTO_LIMITS = {
   lensFlareMax: 1,
   chromaticAberrationMin: 0,
   chromaticAberrationMax: 1,
+  godRaysMin: 0,
+  godRaysMax: 1,
+  sunFxMin: 0,
+  sunFxMax: 1,
 } as const;
+/** Padrões dos efeitos do sol quando o campo está ausente (brilho suave, estrela curta, reflexos discretos). */
+export const RENDER_SUN_FX_DEFAULTS = { sunGlow: 0.5, sunStar: 0.5, sunGhosts: 0.25 } as const;
 /** Padrão neutro (`G-foto`): tudo desligado / ACES / Neutro, saída idêntica à anterior. */
 export const DEFAULT_RENDER_PHOTO: RenderPhotoSettings = {
   localTonemap: 0,
@@ -719,15 +731,21 @@ export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
   lensFlare: 0.15,
   chromaticAberration: 0.12,
 };
-export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 128, level: 'high', alpha: true };
+export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 32, level: 'high', alpha: true };
 
 /** Níveis da imagem final em ordem crescente: amostras por pixel e tempo-base em Full HD (RX 580, estimativa). */
 export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel, 'custom'>; samples: number; baseSeconds: number }> = [
-  { id: 'draft', samples: 32, baseSeconds: 12 },
-  { id: 'good', samples: 64, baseSeconds: 25 },
-  { id: 'high', samples: 128, baseSeconds: 40 },
-  { id: 'max', samples: 256, baseSeconds: 75 },
+  { id: 'draft', samples: 8, baseSeconds: 17 },
+  { id: 'good', samples: 16, baseSeconds: 20 },
+  { id: 'high', samples: 32, baseSeconds: 25 },
+  { id: 'max', samples: 128, baseSeconds: 58 },
 ];
+/**
+ * Amostras que cada nível tinha até a 0.2.8 (antes do denoise por IA sempre ligado). Um projeto que salvou o nível com
+ * exatamente esse valor é migrado para o nível de mesmo nome na leitura (Alta continua Alta); qualquer outro valor
+ * continua como está (nível correspondente ou "Personalizado").
+ */
+const RENDER_LEGACY_LEVEL_SAMPLES: Readonly<Record<string, number>> = { draft: 32, good: 64, high: 128, max: 256 };
 /** Nível padrão da captura final. */
 export const RENDER_DEFAULT_OUTPUT_LEVEL: RenderOutputLevel = 'high';
 /** Antigo padrão de amostras (anterior aos níveis): sem nível salvo, vira o novo padrão (Alta). */
@@ -790,7 +808,7 @@ export const RENDER_EXPOSURE_MODES: readonly RenderExposureMode[] = ['auto', 'in
 export const RENDER_SKY_MODES: readonly RenderSkyMode[] = ['cubemap', 'screen', 'hq'];
 export const RENDER_HORIZON_PLATES: readonly RenderHorizonPlate[] = ['off', 'white', 'desert', 'forest', 'mountains', 'site', 'town', 'urban', 'whiteGround'];
 export const RENDER_FORMATS: readonly RenderFormat[] = ['png', 'exr'];
-export const RENDER_SAMPLES: readonly RenderSamples[] = [0, 32, 64, 128, 256];
+export const RENDER_SAMPLES: readonly RenderSamples[] = [0, 8, 16, 32, 64, 128, 256];
 export const RENDER_MAX_FPS: readonly RenderMaxFps[] = [0, 30, 60];
 
 /** Data local de hoje em `YYYY-MM-DD` (sem UTC, para não trocar o dia no fuso do usuário). */
@@ -1417,6 +1435,27 @@ function normalizePhoto(raw: unknown, path: string, ctx: NormalizeCtx): RenderPh
       `${path}.chromaticAberration`,
       ctx,
     ),
+    ...(raw.godRays === undefined
+      ? {}
+      : {
+          godRays: numOf(
+            raw.godRays,
+            0,
+            RENDER_PHOTO_LIMITS.godRaysMin,
+            RENDER_PHOTO_LIMITS.godRaysMax,
+            `${path}.godRays`,
+            ctx,
+          ),
+        }),
+    ...(['sunGlow', 'sunStar', 'sunGhosts'] as const).reduce<Partial<Record<'sunGlow' | 'sunStar' | 'sunGhosts', number>>>(
+      (acc, key) => {
+        if (raw[key] !== undefined) {
+          acc[key] = numOf(raw[key], RENDER_SUN_FX_DEFAULTS[key], RENDER_PHOTO_LIMITS.sunFxMin, RENDER_PHOTO_LIMITS.sunFxMax, `${path}.${key}`, ctx);
+        }
+        return acc;
+      },
+      {},
+    ),
   };
 }
 
@@ -1439,9 +1478,9 @@ function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): Render
 }
 
 /**
- * Amostras da captura na leitura (0.2.8): ausente = padrão (128, Alta); inteiro de 0 a 1024 passa; inteiro
+ * Amostras da captura na leitura (0.2.8): ausente = padrão (32, Alta); inteiro de 0 a 1024 passa; inteiro
  * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024 (o antigo padrão 64 sem `level` salvo
- * vira o novo padrão, 128/Alta; com `level` salvo é respeitado); qualquer outra coisa é inválida (aviso + padrão).
+ * vira o novo padrão, 32/Alta; com `level` salvo é respeitado); qualquer outra coisa é inválida (aviso + padrão).
  */
 function normalizeSamples(raw: unknown, level: unknown, path: string, ctx: NormalizeCtx): number {
   const padrao = DEFAULT_RENDER_OUTPUT.samples;
@@ -1450,6 +1489,7 @@ function normalizeSamples(raw: unknown, level: unknown, path: string, ctx: Norma
     if (raw > RENDER_MAX_OUTPUT_SAMPLES) return RENDER_MAX_OUTPUT_SAMPLES;
     const nivelSalvo = typeof level === 'string' && (level === 'custom' || RENDER_OUTPUT_LEVELS.some((l) => l.id === level));
     if (raw === RENDER_LEGACY_DEFAULT_SAMPLES && !nivelSalvo) return padrao;
+    if (typeof level === 'string' && RENDER_LEGACY_LEVEL_SAMPLES[level] === raw) return RENDER_OUTPUT_LEVELS.find((l) => l.id === level)?.samples ?? raw;
     return raw;
   }
   markInvalid(ctx, path);

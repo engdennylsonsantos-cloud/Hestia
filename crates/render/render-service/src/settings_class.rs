@@ -250,6 +250,10 @@ mod tests {
             film_grain: 0.08,
             lens_flare: 0.15,
             chromatic_aberration: 0.12,
+            god_rays: None,
+            sun_glow: None,
+            sun_star: None,
+            sun_ghosts: None,
         });
         assert_eq!(classificar_settings(&antes, &depois), SettingsClass::Uniforme);
         assert_eq!(classificar_settings(&antes, &depois).resumo(), "uniforme");

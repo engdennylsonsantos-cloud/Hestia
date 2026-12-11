@@ -6,7 +6,7 @@ import {
   TIPOS_TUBULACAO,
 } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, ProjectStore, type Familia, type Id, type Project } from '@hestia/model';
-import type { AlternativaLigacao } from './ligarRota.ts';
+import { declividadeDaLigacao, type AlternativaLigacao } from './ligarRota.ts';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
 import { pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
@@ -133,7 +133,7 @@ export function planejarLigacaoPorCaminho(
     levelId,
     dn,
     modo: 'subir_primeiro',
-    declividade: opts.declividade ?? 0,
+    declividade: declividadeDaLigacao(p, famId, dn, dom, orig.lig.fluxo, dest.lig.fluxo, opts.declividade),
     luvaEmLinha,
     respeitaEntradas: true,
     embutido: true,

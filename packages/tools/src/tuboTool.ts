@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
-import { familiaDaBiblioteca, isComponent, type Component, type Id, type Project } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, notaDe, type Component, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import type { ModoCota } from './tuboPrumada.ts';
@@ -373,7 +373,14 @@ export class TuboTool extends ToolBase {
    */
   private declividade(ctx: ContextoTraco): number {
     if (this.opc.usarDeclividadePadrao !== true) return this.opc.declividade;
-    return declividadePadraoDoTubo(ctx.familia.id, this.opc.dn, this.env.project()) ?? 0;
+    const padrao = declividadePadraoDoTubo(ctx.familia.id, this.opc.dn, this.env.project());
+    if (padrao !== null) return padrao;
+    // Família de esgoto sem tipo próprio (genérica): vale a nota de declividade do sistema pelo DN, descendo no sentido do traçado.
+    if (ctx.pontas.inicio.dominio === 'esgoto') {
+      const nota = notaDe(this.env.project(), this.opc.dn <= 75 ? 'decl.esgoto.ateDn75' : 'decl.esgoto.dn100ouMais');
+      if (Number.isFinite(nota)) return -Math.abs(nota);
+    }
+    return 0;
   }
 
   /** Entrada da conferência (ficha F5, `tuboRota.ts`): o que a ferramenta sabe agora, sem gravar nada. */

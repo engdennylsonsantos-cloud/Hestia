@@ -53,6 +53,7 @@ function candidato(
   f: FaceDeParede,
   centro: Vec2,
   fundo: Vec2,
+  referencia: Vec2,
   distanciaMax: number,
   opcoes: OpcoesEncaixeParede | undefined,
   travado: boolean,
@@ -70,7 +71,14 @@ function candidato(
     if ((opcoes.cameraPos.x - meioX) * n.x + (opcoes.cameraPos.y - meioY) * n.y <= 0) return null;
   }
 
-  if (!travado && (centro.x - f.a.x) * n.x + (centro.y - f.a.y) * n.y <= 0) return null;
+  // O lado livre vale se o CENTRO do móvel ou o CURSOR (referência da pose) está nele. Só o centro fazia a peça perto da parede ser
+  // rejeitada na face interna (o centro já entrou na espessura) e encaixar na face externa; com o cursor como alternativa, ela fica na
+  // face mais próxima de quem está movendo, mesmo com o fundo dentro da parede.
+  if (!travado) {
+    const centroLivre = (centro.x - f.a.x) * n.x + (centro.y - f.a.y) * n.y > 0;
+    const cursorLivre = (referencia.x - f.a.x) * n.x + (referencia.y - f.a.y) * n.y > 0;
+    if (!centroLivre && !cursorLivre) return null;
+  }
 
   const distFundo = (fundo.x - f.a.x) * n.x + (fundo.y - f.a.y) * n.y;
   const pontoNaParede = opcoes?.pontoNaParede;
@@ -111,15 +119,16 @@ export function encaixarNaParede(
   const fundoY = caixa.max[1];
   const centro = pontoNoPlano(pose, centroLocalX, centroLocalY);
   const fundo = pontoNoPlano(pose, centroLocalX, fundoY);
+  const referencia: Vec2 = { x: pose.x, y: pose.y };
   let melhor: Candidato | null = null;
   if (opcoes?.faceTravada !== undefined) {
     const i = opcoes.faceTravada;
     const f = Number.isInteger(i) ? faces[i] : undefined;
     if (!f) return null;
-    melhor = candidato(i, f, centro, fundo, distanciaMax * FATOR_FACE_TRAVADA, opcoes, true);
+    melhor = candidato(i, f, centro, fundo, referencia, distanciaMax * FATOR_FACE_TRAVADA, opcoes, true);
   } else {
     for (let i = 0; i < faces.length; i++) {
-      const c = candidato(i, faces[i]!, centro, fundo, distanciaMax, opcoes, false);
+      const c = candidato(i, faces[i]!, centro, fundo, referencia, distanciaMax, opcoes, false);
       if (c && (!melhor || c.criterio < melhor.criterio)) melhor = c;
     }
   }

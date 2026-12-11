@@ -87,7 +87,9 @@ describe('disciplina criada pelo usuário = mesmos recursos das embutidas', () =
     s.exec({ type: 'setCategoryDiscipline', category: 'plumbingFixture', discipline: 'gas' });
     const st = { minhaDisciplina: null, view: 'plan', levelId: NIVEL, planKind: 'floor', planViewId: null } as const;
     expect(disciplinaParaTracar('tubo', st, s.project)).toBe('gas');
-    expect(disciplinaParaTracar('tubo', { ...st, minhaDisciplina: 'gas' }, s.project)).toBeNull();
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da vista (Level.discipline), não a de sessão.
+    s.exec({ type: 'setLevelDiscipline', levelId: NIVEL, discipline: 'gas' });
+    expect(disciplinaParaTracar('tubo', { ...st, minhaDisciplina: null }, s.project)).toBeNull();
   });
 
   it('pranchas e listas: a planta da disciplina entra em "Inserir vistas" e na prancha com o planId', () => {

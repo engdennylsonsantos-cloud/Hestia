@@ -23,11 +23,20 @@ describe('aviso de disciplina ao traçar rede (B9, defeito 5; decisão do dono: 
     expect(JSON.stringify(p)).toBe(antes);
   });
 
-  it('quem já escolheu uma disciplina pessoal que deixa a rede em meio-tom TAMBÉM recebe o aviso (B6b); a disciplina da própria rede não avisa', () => {
-    expect(disciplinaParaTracar('tubo', { ...planta, minhaDisciplina: 'arquitetura' }, p)).toBe('hidrossanitario');
-    expect(disciplinaParaTracar('eletroduto', { ...planta, minhaDisciplina: 'arquitetura' }, p)).toBe('eletrico');
-    expect(disciplinaParaTracar('tubo', { ...planta, minhaDisciplina: 'hidrossanitario' }, p)).toBeNull();
-    expect(disciplinaParaTracar('eletroduto', { ...planta, minhaDisciplina: 'eletrico' }, p)).toBeNull();
+  it('numa vista de outra disciplina a rede em meio-tom TAMBÉM recebe o aviso (B6b); na disciplina da própria rede não avisa', () => {
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da vista (Level.discipline), não a de sessão.
+    const comArquitetura = createEmptyProject('t');
+    comArquitetura.levels[0]!.discipline = 'arquitetura';
+    expect(disciplinaParaTracar('tubo', { ...planta, levelId: comArquitetura.levels[0]!.id, minhaDisciplina: null }, comArquitetura)).toBe('hidrossanitario');
+    expect(disciplinaParaTracar('eletroduto', { ...planta, levelId: comArquitetura.levels[0]!.id, minhaDisciplina: null }, comArquitetura)).toBe('eletrico');
+
+    const comHidrossanitario = createEmptyProject('t');
+    comHidrossanitario.levels[0]!.discipline = 'hidrossanitario';
+    expect(disciplinaParaTracar('tubo', { ...planta, levelId: comHidrossanitario.levels[0]!.id, minhaDisciplina: null }, comHidrossanitario)).toBeNull();
+
+    const comEletrico = createEmptyProject('t');
+    comEletrico.levels[0]!.discipline = 'eletrico';
+    expect(disciplinaParaTracar('eletroduto', { ...planta, levelId: comEletrico.levels[0]!.id, minhaDisciplina: null }, comEletrico)).toBeNull();
   });
 
   it('outras ferramentas e a vista 3D não geram aviso', () => {

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { editor } from './controller.ts';
 import { mudarParaDisciplina, ofertarMudancaDeDisciplina, ofertaVisivel, useOfertaDisciplina } from './ofertaDisciplina.ts';
 import { useUi } from './state.ts';
 
-/* Ficha M61: "Mudar para <disciplina>" troca só a disciplina pessoal e mantém a seleção. */
+/* Ficha M61 (revista pela decisão 0063): "Mudar para <disciplina>" troca a disciplina da vista ativa e mantém a seleção. */
 
 beforeEach(() => {
   useOfertaDisciplina.getState().limpar();
@@ -27,19 +28,23 @@ describe('oferta "Mudar para <disciplina>"', () => {
     expect(ofertaVisivel(null, 'aviso A', 'pt')).toBe(false);
   });
 
-  it('1 clique troca a disciplina e mantém a seleção, com o elemento recusado incluído', () => {
-    useUi.setState({ selection: ['a'] });
-    ofertarMudancaDeDisciplina('hidrossanitario', 'aviso', ['tubo1']);
+  it('1 clique troca a disciplina da vista e mantém a seleção, com o elemento recusado incluído', () => {
+    editor.newProject('house2');
+    useUi.setState({ selection: ['h_w'] });
+    ofertarMudancaDeDisciplina('hidrossanitario', 'aviso', ['h_n']);
     mudarParaDisciplina('hidrossanitario');
-    expect(useUi.getState().minhaDisciplina).toBe('hidrossanitario');
-    expect(useUi.getState().selection).toEqual(['a', 'tubo1']);
+    // premissa atualizada (decisão 0063 / dono 10/12): a troca grava na disciplina da vista ativa, não na sessão.
+    expect(editor.project.levels.find((l) => l.id === 'lv_0')!.discipline).toBe('hidrossanitario');
+    expect(useUi.getState().selection).toEqual(['h_w', 'h_n']);
     expect(useOfertaDisciplina.getState().oferta).toBeNull();
   });
 
-  it('sem oferta, só troca a disciplina', () => {
-    useUi.setState({ selection: ['x'] });
+  it('sem oferta, só troca a disciplina da vista', () => {
+    editor.newProject('house2');
+    useUi.setState({ selection: ['h_w'] });
     mudarParaDisciplina('hvac');
-    expect(useUi.getState().minhaDisciplina).toBe('hvac');
-    expect(useUi.getState().selection).toEqual(['x']);
+    // premissa atualizada (decisão 0063 / dono 10/12): a troca grava na disciplina da vista ativa, não na sessão.
+    expect(editor.project.levels.find((l) => l.id === 'lv_0')!.discipline).toBe('hvac');
+    expect(useUi.getState().selection).toEqual(['h_w']);
   });
 });

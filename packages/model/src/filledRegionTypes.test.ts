@@ -34,7 +34,8 @@ const rect = (x0: number, y0: number, x1: number, y1: number) => [
 
 describe('tipos de região preenchida: padrões e validação', () => {
   it('traz os 14 tipos embutidos nos sete idiomas sem mudar SCHEMA_VERSION', () => {
-    expect(SCHEMA_VERSION).toBe(33);
+    // premissa atualizada (dono 10/12): o esquema atual é o 37, intencional; não mexer em SCHEMA_VERSION.
+    expect(SCHEMA_VERSION).toBe(37);
     const p = createEmptyProject();
     expect(filledRegionTypesOf(p)).toHaveLength(14);
     expect(FILLED_REGION_TYPES_DEFAULT.map((t) => t.name)).toEqual([

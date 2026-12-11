@@ -114,9 +114,10 @@ describe('inserção do aparelho', () => {
 
 describe('disciplina', () => {
   it('só a disciplina Hidrossanitário (ou nenhuma) libera a paleta', () => {
+    // premissa atualizada (decisão 0063 / dono 10/12): só a disciplina da vista conta; o 1º argumento legado é ignorado.
     expect(aparelhoLiberadoNaDisciplina(null, null)).toBe(true);
-    expect(aparelhoLiberadoNaDisciplina('hidrossanitario', 'arquitetura')).toBe(true);
+    expect(aparelhoLiberadoNaDisciplina(null, 'hidrossanitario')).toBe(true);
     expect(aparelhoLiberadoNaDisciplina(null, 'arquitetura')).toBe(false);
-    expect(aparelhoLiberadoNaDisciplina('eletrico', 'hidrossanitario')).toBe(false);
+    expect(aparelhoLiberadoNaDisciplina(null, 'eletrico')).toBe(false);
   });
 });

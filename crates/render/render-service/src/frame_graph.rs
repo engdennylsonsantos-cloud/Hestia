@@ -5112,6 +5112,32 @@ impl FrameGraph {
         self.read_ldr()
     }
 
+    /// Prévia ao vivo da captura com a cadeia real de pós (bloom, brilho de lente, tonemap): reduz o HDR filtrado dos blocos
+    /// prontos para o canvas e o passa pelo mesmo caminho do quadro final; só os blocos prontos são trocados no canvas.
+    /// Devolve `true` se o canvas mudou. Falhas não interrompem a captura (a prévia simples por bloco continua valendo).
+    #[allow(clippy::too_many_arguments)]
+    fn refresh_live_chain_preview(
+        &mut self,
+        live_hdr: &mut crate::captura_blocos::LiveHdr,
+        canvas: &mut [u8],
+        preview_w: u32,
+        preview_h: u32,
+        settings: &RenderSettings,
+        frozen_ev: Option<f32>,
+        awb_bytes: Option<&[u8; 16]>,
+    ) -> bool {
+        let small = live_hdr.downsample(preview_w, preview_h);
+        let chain = self.tonemap_hdr_rgb32_lightweight(preview_w, preview_h, &small, settings, frozen_ev, awb_bytes);
+        live_hdr.mark_chain_done();
+        match chain {
+            Ok(rgba) => {
+                live_hdr.composite_done(&rgba, canvas, preview_w, preview_h);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// Converte HDR Float3 (`width × height × 3`) para LDR `RGBA8` sRGB em alvos temporários mínimos
     /// (apenas HDR + LDR + pós leve, sem GBuffer/TAA/SSR em 4K na VRAM).
     #[cfg(feature = "native")]
@@ -5771,6 +5797,8 @@ impl FrameGraph {
         let mut spp_sum: u64 = 0;
         let mut tiles_completed: u32 = 0;
         let mut tile_loop_err: Option<FrameError> = None;
+        let mut live_hdr = interactive_stream.then(|| crate::captura_blocos::LiveHdr::new(target_w, target_h));
+        let mut chain_tiles_seen = 0_usize;
 
         {
             let rt_owned = self.rt_scene.take().ok_or_else(|| FrameError::Gpu("BVH ausente".to_owned()))?;
@@ -5800,7 +5828,11 @@ impl FrameGraph {
                             }
                             let rgba8 =
                                 crate::captura_blocos::preview_tonemap_tile_rgba8(&task.buffers.color_rgb, task.buffers.width, task.buffers.height, &live_tone);
-                            let _ = done_tx.send(crate::captura_blocos::DenoisedTilePreview { tile: task.tile, rgba8 });
+                            let _ = done_tx.send(crate::captura_blocos::DenoisedTilePreview {
+                                tile: task.tile,
+                                rgba8,
+                                hdr_rgb: task.buffers.color_rgb,
+                            });
                         }
                     }))
                 } else {
@@ -6142,7 +6174,7 @@ impl FrameGraph {
                                 normal_rgb: Some(tn),
                             },
                         });
-                        if crate::captura_blocos::drain_tile_previews(
+                        let mut shown = crate::captura_blocos::drain_tile_previews(
                             &done_rx,
                             &mut live_canvas,
                             target_w,
@@ -6152,7 +6184,24 @@ impl FrameGraph {
                             opts.live,
                             &mut last_publish,
                             false,
-                        ) {
+                            live_hdr.as_mut(),
+                        );
+                        if live_hdr.as_ref().is_some_and(|l| l.due(chain_tiles_seen)) {
+                            if let Some(lh) = live_hdr.as_mut() {
+                                if self.refresh_live_chain_preview(lh, &mut live_canvas, preview_w, preview_h, settings, frozen_ev, awb_bytes.as_ref()) {
+                                    if let Some(live) = opts.live {
+                                        live.store(crate::job::LiveFrame {
+                                            width: preview_w,
+                                            height: preview_h,
+                                            pixels: live_canvas.clone(),
+                                        });
+                                    }
+                                    shown = true;
+                                }
+                                chain_tiles_seen = lh.tiles_done();
+                            }
+                        }
+                        if shown {
                             self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
                         }
                     }
@@ -6178,8 +6227,20 @@ impl FrameGraph {
                         opts.live,
                         &mut last_publish,
                         true,
+                        live_hdr.as_mut(),
                     )
                 {
+                    if let Some(lh) = live_hdr.as_mut() {
+                        if self.refresh_live_chain_preview(lh, &mut live_canvas, preview_w, preview_h, settings, frozen_ev, awb_bytes.as_ref()) {
+                            if let Some(live) = opts.live {
+                                live.store(crate::job::LiveFrame {
+                                    width: preview_w,
+                                    height: preview_h,
+                                    pixels: live_canvas.clone(),
+                                });
+                            }
+                        }
+                    }
                     self.present_rgba8_to_surface(preview_w, preview_h, &live_canvas);
                 }
             });

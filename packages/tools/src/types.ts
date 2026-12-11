@@ -347,6 +347,10 @@ export interface ToolOptions {
   tagOrientation?: 'horizontal' | 'vertical';
   regionMask?: boolean;
   regionColor?: string;
+  /** Tipo (família) das regiões preenchidas novas (`Project.filledRegionTypes`); ausente = Sólida. */
+  regionTypeId?: Id;
+  /** Posição das regiões novas em relação ao modelo; ausente = na frente. */
+  regionPosition?: 'front' | 'back';
   /** Estilo de linha (`Project.lineStyles`) das linhas de detalhe novas; ausente = Fina. */
   detailLineStyleId?: Id;
   /** Rótulo de comprimento das linhas novas: ausente herda do estilo. */

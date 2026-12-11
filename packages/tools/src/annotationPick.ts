@@ -188,16 +188,24 @@ export function viewAnnotationsOf(p: Project, levelId: Id, planId?: Id): ViewAnn
   };
 }
 
+/** Ponto dentro da região preenchida (regra par-ímpar sobre o contorno e os furos: dentro de um furo não é da região). */
+export function regionContains(region: Pick<DetailRegion, 'boundary' | 'holes'>, at: Vec2): boolean {
+  let inside = false;
+  for (const ring of [region.boundary, ...(region.holes ?? [])]) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const q = ring[i]!; const r = ring[j]!;
+      if ((q.y > at.y) !== (r.y > at.y) && at.x < ((r.x - q.x) * (at.y - q.y)) / (r.y - q.y) + q.x) inside = !inside;
+    }
+  }
+  return inside;
+}
+
 /** Detalhes desenhados por cima do modelo têm prioridade de seleção quando suas áreas se sobrepõem. */
 export function detailItemAt(p: Project, levelId: Id, at: Vec2, mpp: number, planId?: Id): Id | null {
   const a = viewAnnotationsOf(p, levelId, planId);
+  // Regiões atrás do modelo ficam de fora: o clique cai no modelo e, sem nada nele, `annotationAt` acha a região.
   for (const region of [...a.detailRegions].reverse()) {
-    let inside = false;
-    for (let i = 0, j = region.boundary.length - 1; i < region.boundary.length; j = i++) {
-      const q = region.boundary[i]!; const r = region.boundary[j]!;
-      if ((q.y > at.y) !== (r.y > at.y) && at.x < ((r.x - q.x) * (at.y - q.y)) / (r.y - q.y) + q.x) inside = !inside;
-    }
-    if (inside) return region.id;
+    if (region.position !== 'back' && regionContains(region, at)) return region.id;
   }
   for (const line of [...a.detailLines].reverse()) if (detailLineSegments(line).some(([p, q]) => distToSegment(at, p, q) <= 6 * mpp)) return line.id;
   return null;
@@ -250,14 +258,7 @@ export function annotationAt(p: Project, levelId: Id, at: Vec2, mpp: number, pla
     if (t.leader?.some((q, i) => i > 0 && distToSegment(at, t.leader![i - 1]!, q) <= 6 * mpp)) return { id: t.id, kind: 'text' };
   }
   for (const line of a.detailLines) if (detailLineSegments(line).some(([p, q]) => distToSegment(at, p, q) <= 6 * mpp)) return { id: line.id, kind: 'text' };
-  for (const region of a.detailRegions) {
-    let inside = false;
-    for (let i = 0, j = region.boundary.length - 1; i < region.boundary.length; j = i++) {
-      const q = region.boundary[i]!; const r = region.boundary[j]!;
-      if ((q.y > at.y) !== (r.y > at.y) && at.x < ((r.x - q.x) * (at.y - q.y)) / (r.y - q.y) + q.x) inside = !inside;
-    }
-    if (inside) return { id: region.id, kind: 'text' };
-  }
+  for (const region of a.detailRegions) if (regionContains(region, at)) return { id: region.id, kind: 'text' };
   for (const d of a.dimensions) {
     if (d.angular) {
       const g = angularDimensionGeometry(resolveAngularDimension(p, levelId, d));

@@ -22,7 +22,7 @@ import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLe
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
 import { anotacoesNaCaixaDoCorte, gestoDoBotaoNoCorte, guardaCorposNaCaixaDoCorteDoProjeto, idsNaCaixaDoCorte, massasNaCaixaDoCorteDoProjeto, modoDaCaixa, selecaoComCaixa, terrenosNaCaixaDoCorteDoProjeto } from '../editor/sectionBoxSelect.ts';
 import { sectionDimensionGripAt, sectionDimensionGripCommand, sectionHandleAt, sectionHandleCommand, sectionOpeningValues } from '../editor/sectionHandles.ts';
-import { cotaParaEditar, ehDuploClique, type CliqueAnterior } from '../editor/dimDoubleClick.ts';
+import { cotaParaEditar, ehDuploClique, regiaoParaEditar, type CliqueAnterior } from '../editor/dimDoubleClick.ts';
 import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../editor/terrenoEdicao.ts';
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
@@ -2051,7 +2051,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             : ({ vista: 'plan', levelId: st2.levelId, planId: st2.planKind === 'area' ? (st2.areaPlanId ?? undefined) : planViewIdDe(st2), mpp: 1 / vv.zoom } as const);
           const mundo = screenToWorld(vv, s);
           const id = cotaParaEditar(editor.project, alvo, mundo);
+          const regiaoId = !id && st2.view === 'plan' ? regiaoParaEditar(editor.project, st2.levelId, st2.planKind === 'area' ? (st2.areaPlanId ?? undefined) : planViewIdDe(st2), mundo) : null;
           if (id) useUi.setState({ dimEditId: id });
+          // Duplo clique numa região preenchida da planta reabre o contorno (mesmo caminho do botão "Editar perímetro").
+          // Só quando o clique anterior selecionou a própria região (um elemento do modelo por cima não perde o duplo clique).
+          else if (regiaoId && useUi.getState().selection.length === 1 && useUi.getState().selection[0] === regiaoId) {
+            editor.perimetro.edit(regiaoId);
+          }
           // Duplo clique no terreno (borda, curva de nível ou contorno de região) entra no modo Editar terreno; a mesma tolerância do clique de seleção.
           else if (st2.view === 'plan' && st2.planKind !== 'area') entrarPorDuploClique(editor.project, st2.levelId, mundo, 6 / vv.zoom, (t) => editor.setTool(t), editor.ocultosDaPlanta());
         }

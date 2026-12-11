@@ -87,7 +87,7 @@ export function conferirEletrica(p: Project, lang: Lang = 'pt'): ItemConferir[] 
     const chave = `${a.codigo}|${a.elementId}|`;
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    itens.push({ codigo: a.codigo, gravidade: 'aviso', elementId: a.elementId, texto: traduzir(lang, 'fio_conferir_ocupacao', { n: a.condutores, pct: Math.round(a.valor * 10) / 10, limite: a.limite }) });
+    itens.push({ codigo: a.codigo, gravidade: 'aviso', elementId: a.elementId, texto: traduzir(lang, 'fio_conferir_ocupacao', { n: a.condutores, pct: String(Math.round(a.valor * 10) / 10).replace('.', ','), limite: a.limite }) });
   }
   for (const a of verificarLimitesDeCircuitos(p)) {
     const chave = `${a.codigo}|${a.elementId}|${a.circuitoId}`;

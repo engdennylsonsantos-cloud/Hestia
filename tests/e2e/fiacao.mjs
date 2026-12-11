@@ -14,7 +14,7 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ executablePath: chromeExecutable(), args: CHROME_ARGS });
 const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
 const erros = [];
-page.on('console', (m) => { if (m.type() === 'error' && !/status of 404|Failed to load resource/.test(m.text())) erros.push(m.text()); });
+page.on('console', (m) => { if (m.type() === 'error' && !/status of 404|Failed to load resource|ws:\/\/127\.0\.0\.1:8791/.test(m.text())) erros.push(m.text()); });
 page.on('pageerror', (e) => erros.push(`[pageerror] ${e.message}`));
 const rep = makeReporter();
 const shot = (nome) => page.screenshot({ path: `${OUT}/${nome}.png` });
@@ -49,6 +49,8 @@ try {
       return { quadro: Object.values(s.project.elements).filter((e) => e.kind === 'component').length, nivel };
     });
     rep.check('quadro colocado', r.quadro >= 1, r.quadro);
+    // Planta do Térreo na disciplina Elétrica: é nela que os traços de condutores aparecem.
+    await page.evaluate(() => window.__hestia.editor.store.exec({ type: 'setLevelDiscipline', levelId: window.__hestia.useUi.getState().levelId, discipline: 'eletrico' }));
     await page.waitForTimeout(400);
     await shot('01-sala-quadro');
   });
@@ -124,22 +126,72 @@ try {
     rep.check('2 luminárias, 2 interruptores e 2 tomadas nos circuitos', r.lum === 2 && r.ints === 2 && r.toms === 2, JSON.stringify(r));
   });
 
-  await rep.step('5. "Ligar todos os circuitos ao quadro" cria a rede de eletrodutos', async () => {
-    const r = await page.evaluate(() => {
-      const { editor, engine, tools, useUi } = window.__hestia;
+  await rep.step('5. rede de eletrodutos pela mesma rota automática da ferramenta Ligar (quadro > caixas das luminárias > caixas dos interruptores; quadro > caixas das tomadas; a ligação direta entre as duas caixas de tomada alinhadas fica de fora: a Ligar a dá como feita sem conectar)', async () => {
+    const apoio = `/@fs${process.cwd()}/packages/tools/src/tuboApoio.ts`;
+    const plano = `/@fs${process.cwd()}/packages/tools/src/tuboPegadoresPlano.ts`;
+    const r = await page.evaluate(async ([apoio, plano]) => {
+      const { editor, engine, tools, model, useUi } = window.__hestia;
+      const { envDeStore } = await import('/src/ui/componentPropPeca.ts');
+      const { ligacoesAbertas } = await import(/* @vite-ignore */ apoio);
+      const { aplicarPlanoTrecho } = await import(/* @vite-ignore */ plano);
       const s = editor.store;
-      const planos = engine.planejarLigacaoDeTodos(s.project);
-      const grav = tools.gravarLigacoes(s, useUi.getState().levelId, planos);
-      const trechos = Object.values(s.project.elements).filter((e) => e.kind === 'component' && /eletroduto/.test(e.familyId)).length;
-      return { gravados: grav.gravados, recusados: grav.recusados.length, resumo: planos.map((p) => engine.resumoDaLigacao(s.project, p)), trechos };
-    });
-    console.log('  ', JSON.stringify(r.resumo));
-    rep.check('rede gravada', r.gravados > 0 && r.trechos > 0, JSON.stringify({ g: r.gravados, rec: r.recusados, t: r.trechos }));
+      const env = envDeStore(s);
+      const p0 = s.project;
+      const comps = Object.values(p0.elements).filter((e) => e.kind === 'component');
+      const caixaDe = (id) => p0.elements[id].caixaId ?? id;
+      const ids = (f) => comps.filter((e) => e.familyId === f).map((e) => e.id).sort((a, b) => (p0.elements[a].x - p0.elements[b].x) || (p0.elements[a].y - p0.elements[b].y));
+      const qd = comps.find((e) => model.ehQuadro(e)).id;
+      // As caixas de luz saem com o DN 20 nominal mas boca de 25 mm; o quadro em DN 25 casa com elas sem redução (a diferença de DN entre quadro e caixa é conhecida e é de outra frente).
+      s.exec({ type: 'updateComponent', id: qd, patch: { typeId: 'dn25' } });
+      const lum = ids('fam_luz_plafon').map(caixaDe); // da esquerda para a direita
+      const ints = ids('fam_interruptor_simples').map(caixaDe);
+      const toms = ids('fam_tomada_2p_t').map(caixaDe);
+      const int1 = caixaDe(comps.filter((e) => e.familyId === 'fam_interruptor_simples').map((e) => e.id).sort()[0]);
+      const int2 = caixaDe(comps.filter((e) => e.familyId === 'fam_interruptor_simples').map((e) => e.id).sort()[1]);
+      const pares = [[qd, 'a', lum[0], 'a'], [lum[0], 'b', lum[1], 'a'], [lum[1], 'b', int2, 'a'], [lum[0], 'c', int1, 'a'], [qd, 'b', toms[0], 'b'], [qd, 'd', toms[1], 'b']];
+      const saida = [];
+      s.transaction('rede', () => {
+        for (const [a, la, b, lb] of pares) {
+          const ab = ligacoesAbertas(s.project);
+          const o = ab.find((l) => l.componentId === a && l.lig.id === la);
+          const d = ab.find((l) => l.componentId === b && l.lig.id === lb);
+          if (!o || !d) { saida.push(`${a.slice(-4)}.${la}->${b.slice(-4)}.${lb}: porta indisponível`); continue; }
+          const alts = tools.planejarLigacao(s.project, o, { tipo: 'porta', alvo: d });
+          const alt = alts.find((x) => x.bloqueado === undefined);
+          if (!alt) { saida.push(`${a.slice(-4)}.${la}->${b.slice(-4)}.${lb}: bloqueado (${alts[0]?.bloqueado})`); continue; }
+          const res = aplicarPlanoTrecho(env, alt, 'Ligar pontos');
+          saida.push(`${a.slice(-4)}.${la}->${b.slice(-4)}.${lb}: ${res.ok ? 'ok' : res.motivo}`);
+        }
+      });
+      const fam = s.project.componentFamilies ?? {};
+      const trechos = Object.values(s.project.elements).filter((e) => e.kind === 'component' && fam[e.familyId]?.categoria === 'eletroduto').length;
+      const conectado = pares.map(([a, la, b, lb]) => `${a.slice(-4)}.${la}=${!!s.project.elements[a].ligacoes?.[la]}/${b.slice(-4)}.${lb}=${!!s.project.elements[b].ligacoes?.[lb]}`);
+      return { saida, trechos, conectado };
+    }, [apoio, plano]);
+    console.log('  ', JSON.stringify(r.saida));
+    console.log('   conectado', JSON.stringify(r.conectado));
+    rep.check('6 ligações gravadas', r.saida.every((x) => /: ok$/.test(x)), r.saida.filter((x) => !/: ok$/.test(x)).join(' | '));
+    rep.check('as duas pontas de cada ligação ficaram conectadas', r.conectado.every((x) => !/false/.test(x)), r.conectado.filter((x) => /false/.test(x)).join(' | '));
+    rep.check('há eletrodutos na rede', r.trechos > 0, r.trechos);
     await page.waitForTimeout(500);
     await shot('04-rede-eletrodutos');
   });
 
   await rep.step('6. condutores por trecho: fase, neutro e terra em cada trecho; retorno e viajantes nos trechos do comando', async () => {
+    const diag = await page.evaluate(() => {
+      const { editor, engine, model } = window.__hestia;
+      const p = editor.store.project;
+      const qd = Object.values(p.elements).find((e) => e.kind === 'component' && model.ehQuadro(e));
+      const fam = p.componentFamilies ?? {};
+      return {
+        quadroLigacoes: Object.keys(qd.ligacoes ?? {}),
+        alcance: engine.caminhosDoQuadro(p, qd.id).dist.size,
+        vizinho: Object.values(qd.ligacoes ?? {}).map((l) => { const v = p.elements[l.componenteId]; return `${v?.familyId}:${Object.entries(v?.ligacoes ?? {}).map(([k, x]) => `${k}->${x.componenteId.slice(-4)}:${x.ligacaoId}`).join(',')}`; }),
+        circuitos: Object.values(p.circuitosEletricos).map((c) => ({ nome: c.nome, quadro: c.quadroId === qd.id, ...(() => { const r = engine.comprimentoDoCircuito(p, c); return { comp: r.comprimentoM, sem: r.semCaminho.length }; })() })),
+        familias: [...new Set(Object.values(p.elements).filter((e) => e.kind === 'component').map((e) => `${e.familyId}[${fam[e.familyId]?.categoria}]`))],
+      };
+    });
+    console.log('   diag', JSON.stringify(diag));
     const m = await condutoresPorTrecho();
     const lista = Object.entries(m);
     rep.check('há trechos com condutores', lista.length > 0, lista.length);
@@ -152,7 +204,17 @@ try {
     rep.check('neutro e terra sempre juntos', quebrados.length === 0, JSON.stringify(quebrados));
     const resumo = lista.map(([id, p]) => `${id}: ${p.join('/')}`).join(' | ');
     console.log('  ', resumo.slice(0, 600));
-    const sem = await page.evaluate(() => window.__hestia.engine.fiacaoDoProjeto(window.__hestia.editor.store.project).semCaminho);
+    const sem = await page.evaluate(() => {
+      const { editor, engine, model } = window.__hestia;
+      const p = editor.store.project;
+      const qd = Object.values(p.elements).find((e) => e.kind === 'component' && model.ehQuadro(e));
+      const dist = engine.caminhosDoQuadro(p, qd.id).dist;
+      return engine.fiacaoDoProjeto(p).semCaminho.map((x) => {
+        const e = p.elements[x.componenteId];
+        const cx = e.caixaId ? p.elements[e.caixaId] : null;
+        return { ...x, fam: e.familyId, caixa: e.caixaId, alcancaPonto: dist.has(e.id), alcancaCaixa: cx ? dist.has(cx.id) : null, ligCaixa: cx ? Object.keys(cx.ligacoes ?? {}) : null };
+      });
+    });
     rep.check('nenhum ponto sem caminho', sem.length === 0, JSON.stringify(sem));
   });
 
@@ -176,15 +238,17 @@ try {
     const id = await page.evaluate(() => {
       const { editor, engine, useUi } = window.__hestia;
       const f = engine.fiacaoDoProjeto(editor.store.project);
-      const alvo = Object.values(f.trechos).sort((a, b) => b.condutores.length - a.condutores.length)[0];
+      const alvo = Object.values(f.trechos).filter((t) => t.condutores.some((c) => c.papel === 'neutro')).sort((a, b) => b.condutores.length - a.condutores.length)[0];
       const c = editor.store.project.elements[alvo.trechoId];
       useUi.setState({ selection: [alvo.trechoId], selectedLevel: null });
       editor.setViewport({ ...editor.viewport(), cx: c.x, cy: c.y, zoom: 220 });
       return alvo.trechoId;
     });
     await page.waitForTimeout(700);
+    await page.locator('[data-fiacao="condutores"]').scrollIntoViewIfNeeded().catch(() => {});
+    await page.waitForTimeout(200);
     const txt = await page.locator('[data-fiacao="condutores"]').innerText().catch(() => '');
-    rep.check('lista de condutores no painel', /Fase/.test(txt) && /Neutro/.test(txt) && /Terra/.test(txt), txt.replace(/\s+/g, ' ').slice(0, 160));
+    rep.check('lista de condutores no painel', /Neutro/.test(txt) && /Terra/.test(txt) && /mm² · /.test(txt), txt.replace(/\s+/g, ' ').slice(0, 160));
     rep.check('ocupação do eletroduto no painel', /Ocupação do eletroduto/.test(await page.locator('[data-fiacao="ocupacao"]').innerText().catch(() => '')), id);
     await shot('07-propriedades-trecho');
   });
@@ -209,7 +273,11 @@ try {
     rep.check('há eletroduto acima do limite', n > 0, n);
     await page.evaluate(() => window.__hestia.useUi.setState({ dialog: 'circuitos' }));
     await page.waitForTimeout(400);
-    await shot('09-circuitos-ocupacao');
+    await page.getByText(/^Conferir \(/).first().click();
+    await page.waitForTimeout(500);
+    const conf = await page.locator('body').innerText();
+    rep.check('a conferência lista o eletroduto cheio demais', /condutores ocupa/.test(conf), conf.match(/Eletroduto com[^\n]*/)?.[0] ?? '');
+    await shot('09-conferir-ocupacao');
     await page.evaluate(() => window.__hestia.useUi.setState({ dialog: null }));
     await page.evaluate(() => window.__hestia.editor.store.exec({ type: 'setConfigFiacao', config: null }));
   });

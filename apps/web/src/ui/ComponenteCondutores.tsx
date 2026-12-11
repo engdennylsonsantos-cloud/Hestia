@@ -22,9 +22,9 @@ export function CondutoresDoTrecho({ p, peca, t }: { p: Project; peca: Component
     <Group title={t('fio_grp')}>
       <ul className="fiacao-lista" data-fiacao="condutores" style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
         {f.condutores.map((c) => (
-          <li key={c.id} className="prow" data-papel={c.papel}>
-            <span aria-hidden style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: c.cor, border: '1px solid rgba(0,0,0,.35)', marginRight: 6 }} />
-            <span className="val">{linhaDoCondutor(p, c, t)}</span>
+          <li key={c.id} className="prow" data-papel={c.papel} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span aria-hidden style={{ flex: '0 0 10px', height: 10, borderRadius: 2, background: c.cor, border: '1px solid rgba(0,0,0,.35)' }} />
+            <span className="val" style={{ textAlign: 'left' }}>{linhaDoCondutor(p, c, t)}</span>
           </li>
         ))}
       </ul>

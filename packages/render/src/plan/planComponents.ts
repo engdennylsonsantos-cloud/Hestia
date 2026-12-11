@@ -248,6 +248,30 @@ export function desenharComponenteEmPlanta(
   strokes.push(...simb.strokes);
 }
 
+/**
+ * Contorno real da família para a prévia de colocação: o símbolo 2D de planta e, quando ele não substitui a geometria, a
+ * projeção das peças/corpos (tudo em traços). O fantasma da inserção ao vivo usa isto no lugar do retângulo da pegada,
+ * para o usuário ver a frente, as costas e os detalhes do aparelho antes de confirmar.
+ */
+export function contornoDaPreviaEmPlanta(p: Project, c: Component, theme: PlanTheme): StrokeOp[] {
+  const strokes: StrokeOp[] = [];
+  const labels: LabelOp[] = [];
+  const simb = simbolosDePlanta(p, c, theme.inkSoft, 'medium', theme.bg);
+  if (!simb.substituiGeometria) {
+    desenharGeometriaDoComponente(p, c, theme, [], strokes, false, [], 'medium', false, labels, {});
+  }
+  // Máscaras do símbolo entram como contorno fechado: algumas famílias (louças) desenham só o preenchimento, sem borda.
+  for (const f of simb.fills) {
+    for (const poly of f.polygons) {
+      for (const ring of poly) {
+        if (ring.length >= 3) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
+      }
+    }
+  }
+  strokes.push(...simb.strokes);
+  return strokes;
+}
+
 /** Nome curto da conexão ou do aparelho: família e DN (ex.: 'Joelho 90° DN 100'); vazio = sem etiqueta. */
 function etiquetaDaConexao(p: Project, c: Component, escala: number): LabelOp | null {
   const nome = familiaDoComponente(p, c)?.nome?.trim() ?? '';

@@ -1,6 +1,7 @@
 import {
   caixaLocalDoComponente,
   corposDoNivel,
+  encaixarNaParede,
   facesDasParedes,
   posarArrastado,
   type CaixaLocal,
@@ -21,6 +22,7 @@ import {
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
+import { t as traduzir, useI18n } from '../../editor/i18n.ts';
 import { registrarComandoRepetivel } from '../../editor/recentCommands.ts';
 import { useUi } from '../../editor/state.ts';
 import { opcoesDeEncaixeAtuais } from '../../editor/encaixeComponente.ts';
@@ -126,14 +128,15 @@ function criarRascunho(id: Id, familyId: Id, levelId: Id, extras?: ExtrasInserca
 }
 
 function textoStatusInsercao(familia: Familia, parede?: number, vizinho?: Id, semEncaixe?: boolean): string {
+  const lang = useI18n.getState().lang;
   const estado = semEncaixe
-    ? 'livre (Alt)'
+    ? traduzir(lang, 'm44_insercao_livre')
     : parede !== undefined
-      ? 'encaixado na parede'
+      ? traduzir(lang, 'm44_insercao_parede')
       : vizinho !== undefined
-        ? 'colado no móvel'
-        : 'mova até parede ou móvel';
-  return `${familia.nome}: ${estado} · R gira 90° · Alt livre · Esc cancela`;
+        ? traduzir(lang, 'm44_insercao_vizinho')
+        : traduzir(lang, 'm44_insercao_mover');
+  return `${familia.nome}: ${estado} · ${traduzir(lang, 'm44_insercao_girar')} · ${traduzir(lang, 'm44_insercao_alt')} · ${traduzir(lang, 'm44_insercao_esc')}`;
 }
 
 /** Inicia a inserção ao vivo de uma família da biblioteca (por arrasto do cartão ou por clique). */
@@ -205,7 +208,7 @@ export function iniciarInsercaoBloco(
     },
   });
   useUi.setState((s) => ({
-    status: `${familia.nome}: mova sobre a planta ou 3D para posicionar · R gira 90° · Esc cancela`,
+    status: `${familia.nome}: ${traduzir(useI18n.getState().lang, 'm44_insercao_posicionar')} · ${traduzir(useI18n.getState().lang, 'm44_insercao_girar')} · ${traduzir(useI18n.getState().lang, 'm44_insercao_esc')}`,
     previewTick: s.previewTick + 1,
   }));
   return true;
@@ -273,15 +276,58 @@ export function girarInsercaoBloco(delta: number): void {
     rascunho: { ...cur.rascunho, rotation: rotacaoBase },
   };
   useInsercaoBloco.setState({ ativo: atualizado });
-  if (atualizado.ultimoPonto) {
-    moverInsercaoBloco(atualizado.ultimoPonto, {
-      semEncaixe: atualizado.ultimoSemEncaixe,
-      ...(atualizado.ultimoPontoParede ? { pontoNaParede: atualizado.ultimoPontoParede } : {}),
-      ...(atualizado.ultimoCamPos ? { cameraPos: atualizado.ultimoCamPos } : {}),
-    });
-  } else {
+  if (!cur.ultimoPonto) {
     useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
+    return;
   }
+  // Peça já encaixada gira em torno da própria pose (não do cursor solto): depois do giro o encaixe é refeito e a face
+  // mais próxima das costas giradas pode ser outra (até 4 paredes). Se nenhuma serve, volta para a parede de antes com
+  // as costas nela — a peça nunca sai da parede com a caixa acoplada virada para o lado errado.
+  const ponto = cur.paredeSnap !== undefined && !cur.ultimoSemEncaixe ? { x: cur.rascunho.x, y: cur.rascunho.y } : cur.ultimoPonto;
+  const proximo = moverInsercaoBloco(ponto, {
+    semEncaixe: atualizado.ultimoSemEncaixe,
+    ...(atualizado.ultimoPontoParede ? { pontoNaParede: atualizado.ultimoPontoParede } : {}),
+    ...(atualizado.ultimoCamPos ? { cameraPos: atualizado.ultimoCamPos } : {}),
+  });
+  if (cur.paredeSnap === undefined || cur.ultimoSemEncaixe) return;
+  if (proximo && proximo.paredeSnap !== undefined) {
+    // Mesma parede e mesma orientação: o giro não pode deslizar a peça ao longo dela (o encaixe preserva o centro,
+    // que muda de projeção ao girar). Mantém a pose encaixada e só sincroniza a base do próximo giro.
+    const mesmaFace = proximo.paredeSnap === cur.paredeSnap;
+    const mesmoGiro = Math.abs(normalizarAngulo(proximo.rascunho.rotation - cur.rascunho.rotation)) < 1e-9;
+    const ativo = {
+      ...proximo,
+      rotacaoBase: proximo.rascunho.rotation,
+      ...(mesmaFace && mesmoGiro ? { rascunho: { ...proximo.rascunho, x: cur.rascunho.x, y: cur.rascunho.y } } : {}),
+    };
+    useInsercaoBloco.setState({ ativo });
+    return;
+  }
+  const base = proximo ?? atualizado;
+  const elevacao = levelElevation(cur.projetoPrevia, cur.levelId);
+  const enc = encaixarNaParede(
+    { x: cur.rascunho.x, y: cur.rascunho.y, rotation: rotacaoBase, mirrored: cur.mirrored, z: elevacao },
+    cur.caixa,
+    cur.faces,
+    Number.POSITIVE_INFINITY,
+    { faceTravada: cur.paredeSnap },
+  );
+  const rot = enc ? enc.pose.rotation : cur.rotacaoBase;
+  const x = enc ? enc.pose.x : cur.rascunho.x;
+  const y = enc ? enc.pose.y : cur.rascunho.y;
+  const parede = enc ? enc.face : cur.paredeSnap;
+  const ativo: InsercaoBlocoAtiva = {
+    ...base,
+    rotacaoBase: rot,
+    paredeSnap: parede,
+    vizinhoSnap: undefined,
+    rascunho: { ...base.rascunho, x, y, rotation: rot },
+  };
+  useInsercaoBloco.setState({ ativo });
+  useUi.setState((s) => ({
+    status: textoStatusInsercao(cur.familia, parede, undefined, false),
+    previewTick: s.previewTick + 1,
+  }));
 }
 
 /**

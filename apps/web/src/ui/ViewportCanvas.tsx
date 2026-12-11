@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a vista reúne planta, 3D, corte e o editor da cota; extrair depois. */
 import * as THREE from 'three';
 import { vperf } from '../editor/vperf.ts';
-import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, pegadaDoComponente, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
+import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
 import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, sameView, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
@@ -78,6 +78,7 @@ import {
   moverInsercaoBloco,
   useInsercaoBloco,
 } from './viewport/inserirBloco.ts';
+import { previaDoComponenteEmPlanta } from './viewport/previaInsercaoBloco.ts';
 import { useFamilia } from './familia/familiaStore.ts';
 import { usePreventivoUi } from './preventivo/preventivoStore.ts';
 import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
@@ -844,10 +845,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const textoCotaKey = [...textoCotaOculto].sort().join(',');
     const blocoPlan = useInsercaoBloco.getState().ativo;
     const previasBloco = blocoPlan && blocoPlan.ultimoPonto
-      ? pegadaDoComponente(blocoPlan.projetoPrevia, blocoPlan.rascunho)
-          .map((poly) => poly[0])
-          .filter((ring): ring is NonNullable<typeof ring> => Boolean(ring && ring.length >= 3))
-          .map((ring) => ({ kind: 'polygon' as const, ring, dashed: true }))
+      ? previaDoComponenteEmPlanta(blocoPlan.projetoPrevia, blocoPlan.rascunho, theme)
       : [];
     const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
       ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
@@ -1059,9 +1057,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const atalhoDeVisibilidade = (e: KeyboardEvent): void => {
       if (!isActiveRef.current) return;
       const st = paneState();
-      if (st.view !== '3d' && st.view !== 'section' && !(useInsercaoBloco.getState().ativo && (e.key === 'r' || e.key === 'R'))) return;
+      const insercaoAtiva = useInsercaoBloco.getState().ativo;
+      if (st.view !== '3d' && st.view !== 'section' && !(insercaoAtiva && (e.key === 'r' || e.key === 'R' || e.code === 'Space'))) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const alvo = e.target as HTMLElement | null;
+      // Colocação ao vivo: Espaço gira 90° como o R, antes do atalho de pan (o fantasma acompanha na hora).
+      if (insercaoAtiva && (e.code === 'Space' || e.key === ' ')) {
+        if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
+        girarInsercaoBloco(-Math.PI / 2);
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      // R continua girando a peça em qualquer vista (planta, 3D e corte), mesmo encaixada na parede.
+      if (insercaoAtiva && (e.key === 'r' || e.key === 'R')) {
+        if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
+        girarInsercaoBloco(e.shiftKey ? Math.PI / 2 : -Math.PI / 2);
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if ((st.view === '3d' || st.view === 'plan') && (e.key === 'r' || e.key === 'R')) {
         if (useFamilia.getState().aberta) return;
         if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;

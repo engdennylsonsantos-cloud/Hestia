@@ -5,6 +5,7 @@ export * from './i18n.ts';
 // Instrumentação de desempenho (Fase 0.2): contadores, instância do app e interceções de contexto.
 export * from './perf/index.ts';
 export * from './plan/types.ts';
+export { contornoDaPreviaEmPlanta } from './plan/planComponents.ts';
 export * from './plan/build.ts';
 export { extensaoDoModelo, extensaoDaObra, ehDaObra, pontosDaExtensao, KINDS_NA_EXTENSAO, type CaixaPlano } from './plan/extensaoDoModelo.ts';
 export * from './plan/zoomOps.ts';

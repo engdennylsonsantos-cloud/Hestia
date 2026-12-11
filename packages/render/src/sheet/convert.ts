@@ -70,8 +70,9 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     const polygons = f.polygons.map((poly) => poly.map((ring) => ring.map(to)));
     const base = { polygons, color: inkOf(f.color, f.alpha) };
     if (!f.hatch) return { fills: [base], paths: [] };
-    const hatch = hatchPartsOf(polygons, f.hatch.kind, inkOf(f.hatch.color, f.hatch.alpha ?? 1), f.hatch.papel);
-    return { fills: [base, ...hatch.fills], paths: hatch.paths };
+    const hatch = hatchPartsOf(polygons, f.hatch.kind, inkOf(f.hatch.color, f.hatch.alpha ?? 1), f.hatch.papel, f.hatch.angulo ?? 0);
+    // Hachura sobre fundo transparente (alfa 0): não há o que pintar de branco por baixo, o papel e o modelo aparecem.
+    return { fills: f.alpha <= 0 ? hatch.fills : [base, ...hatch.fills], paths: hatch.paths };
   });
   const fills = filled.flatMap((f) => f.fills);
   const paths = [...filled.flatMap((f) => f.paths), ...list.strokes.map((s) => ({

@@ -157,10 +157,10 @@ void main() {
  * por vértice em `position.z`; abaixo dele o fragmento some, sem refazer a geometria.
  */
 const VERTEX_HACHURA = /* glsl */ `
-varying vec2 vMundo;
+varying vec2 vMundoBruto;
 varying float vZoomMin;
 void main() {
-  vMundo = position.xy;
+  vMundoBruto = position.xy;
   vZoomMin = position.z;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0.0, 1.0);
 }
@@ -179,11 +179,13 @@ uniform float uLinhaM;
 uniform float uPontoE;
 uniform float uLinhaTeto;
 uniform float uPontoTeto;
-// Padrões por primitivas (hatchDefs.ts): A = (tipo 0 reta | 1 pontos, ângulo em rad, passo, 0); B = (trecho, vazio, fase, tracejada).
+// Rotação do padrão (rad, anti-horária): 0 nas hachuras dos materiais, que ficam exatamente como sempre.
+uniform float uAng;
+// Padrões por primitivas (hatchDefs.ts): A = (tipo 0 reta | 1 pontos, ângulo em rad, passo, deslocamento normal em passos); B = (trecho, vazio, fase, tracejada).
 uniform int uNPrim;
 uniform vec4 uPrimA[4];
 uniform vec4 uPrimB[4];
-varying vec2 vMundo;
+varying vec2 vMundoBruto;
 varying float vZoomMin;
 const float COS45 = 0.7071067811865476;
 /**
@@ -215,6 +217,9 @@ void main() {
   // O teto (uLinhaTeto, uPontoTeto) é o das "Linhas finas (tela)": um fio. Sem a opção ele não limita nada.
   float linhaPx = min(uLinhaTeto, max(uLinhaPx, uLinhaM * uZoom));
   float pontoPx = min(uPontoTeto, max(uPontoPx, uPontoE * uZoom));
+  float ca = cos(uAng);
+  float sa = sin(uAng);
+  vec2 vMundo = vec2(ca * vMundoBruto.x + sa * vMundoBruto.y, -sa * vMundoBruto.x + ca * vMundoBruto.y);
   float c = 0.0;
   float diag1 = (-vMundo.x + vMundo.y) * COS45;
   float diag2 = (vMundo.x + vMundo.y) * COS45;
@@ -259,7 +264,7 @@ void main() {
       if (A.x < 0.5) {
         float sn = -sin(A.y) * vMundo.x + cos(A.y) * vMundo.y;
         float un = cos(A.y) * vMundo.x + sin(A.y) * vMundo.y;
-        cp = cobLinha(sn, A.z * uEspaco, linhaPx);
+        cp = cobLinha(sn - A.w * uEspaco, A.z * uEspaco, linhaPx);
         if (B.w > 0.5) cp *= cobTraco(un, (B.x + B.y) * uEspaco, B.x * uEspaco, B.z * uEspaco);
       } else {
         float passo = A.z * uEspaco;
@@ -380,7 +385,7 @@ export class PlanScene {
     const prims = primsOfCode(CODIGO_HACHURA[h.kind]);
     const primasA = Array.from({ length: MAX_PRIMS }, (_, i) => {
       const p = prims[i];
-      return p ? new THREE.Vector4(p.t === 'line' ? 0 : 1, p.t === 'line' ? (p.ang * Math.PI) / 180 : 0, p.pitch, 0) : new THREE.Vector4();
+      return p ? new THREE.Vector4(p.t === 'line' ? 0 : 1, p.t === 'line' ? (p.ang * Math.PI) / 180 : 0, p.pitch, p.t === 'line' ? (p.shift ?? 0) : 0) : new THREE.Vector4();
     });
     const primasB = Array.from({ length: MAX_PRIMS }, (_, i) => {
       const p = prims[i];
@@ -398,6 +403,7 @@ export class PlanScene {
         uPontoM: { value: papel ? (papel.pitchMm * (papel.escala / 1000)) / 4 : HACHURA_GPU.pontoM },
         uLinhaM: { value: papel ? papel.lineMm * (papel.escala / 1000) : 0 },
         uPontoE: { value: papel ? papel.dotMm * (papel.escala / 1000) : 0 },
+        uAng: { value: ((h.angulo ?? 0) * Math.PI) / 180 },
         uNPrim: { value: prims.length },
         uPrimA: { value: primasA },
         uPrimB: { value: primasB },

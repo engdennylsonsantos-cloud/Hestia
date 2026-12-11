@@ -41,6 +41,8 @@ export interface HachuraLote {
   papel?: HachuraPapel;
   /** "Linhas finas (tela)": a espessura de papel da hachura fica limitada a um fio. */
   fina?: boolean;
+  /** Rotação do padrão em graus; ausente = 0 (as hachuras dos materiais nunca a têm). */
+  angulo?: number;
 }
 
 /**
@@ -156,8 +158,10 @@ function acrescentarPreenchimento(para: ParaLote, f: FillOp): void {
     const papel = f.hatch.papel;
     const fina = f.hatch.fina === true;
     const chavePapel = papel ? `|p${papel.pitchMm}_${papel.lineMm}_${papel.dotMm}_${papel.escala}${fina ? '_fina' : ''}` : '';
-    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}`, color, alpha, false);
-    b.hatch = papel ? { kind, papel, ...(fina ? { fina } : {}) } : { kind };
+    const angulo = f.hatch.angulo ?? 0;
+    const chaveAngulo = angulo !== 0 ? `|a${angulo}` : '';
+    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}${chaveAngulo}`, color, alpha, false);
+    b.hatch = { kind, ...(papel ? { papel } : {}), ...(papel && fina ? { fina } : {}), ...(angulo !== 0 ? { angulo } : {}) };
     acrescentarMalha(b, m, zoomMin);
   }
 }

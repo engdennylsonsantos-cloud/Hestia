@@ -596,6 +596,7 @@ export function dxfDocOf(project: Project, levelId: Id, geo: DxfLevelGeometry, l
   const entities: DxfDocEntity[] = [
     ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.dashed === true ? { dashed: true } : {}), ...(s.elevation === undefined ? {} : { elevation: s.elevation }) })),
     ...lines.map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(l.layer, lang), a: l.a, b: l.b })),
+    ...(geo.notes?.hatches ?? []).map((h): DxfDocEntity => ({ ...h, layer: dxfLayerName(DXF_LAYER_DETALHE, lang) })),
     ...texts.map((t) => dxfTextEntity({ ...t, layer: dxfLayerName(t.layer, lang) })),
   ];
   const all = [...shapes.flatMap((s) => s.pts), ...lines.flatMap((l) => [l.a, l.b]), ...texts.map((t) => t.at)];

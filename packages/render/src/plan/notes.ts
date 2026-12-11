@@ -9,6 +9,8 @@ import { drawDimension, layoutDimensions, type DimItem } from './dimDraw.ts';
 import { espessuraDeCorte, espessuraDeProjecao, type PlanPaint } from './style.ts';
 import { espessuraVezes } from './espessura.ts';
 import { detailLineStyledOps } from './lineStyleOps.ts';
+import { filledRegionOps } from './regionOps.ts';
+import type { Lang } from '../i18n.ts';
 import { type FillOp, type LabelOp, type StrokeOp } from './types.ts';
 
 /** Cores e seleção para desenhar as anotações. */
@@ -30,6 +32,8 @@ export interface NoteLook {
    * aberto (a caixa editável do overlay desenha o texto por cima); impressão e PDF não passam, então não mudam.
    */
   textoOculto?: ReadonlySet<Id>;
+  /** Idioma dos textos gerados (rótulo da região preenchida); ausente = pt. */
+  lang?: Lang;
 }
 
 /** Espessura relativa das linhas de separação selecionadas (um pouco maior que a normal, traço mantido). */
@@ -162,6 +166,11 @@ export interface NoteOps {
   fills: FillOp[];
   strokes: StrokeOp[];
   labels: LabelOp[];
+  /**
+   * Regiões preenchidas "atrás do modelo": quem monta a planta desenha estas listas antes do modelo (o corte e a elevação,
+   * que têm uma só camada, as somam ao começo das suas).
+   */
+  atras?: { fills: FillOp[]; strokes: StrokeOp[]; labels: LabelOp[] };
 }
 
 /**
@@ -316,12 +325,15 @@ export function noteOps(p: Project, levelId: Id, pt: PlanPaint, look: NoteLook, 
     out.labels.push(...d.labels);
   }
   for (const region of detailRegions) {
-    const ink = picked(region.id) ? look.select : color;
-    if (region.mask) {
-      out.labels.push({ at: region.boundary[0]!, text: '', maskBoundary: region.boundary, maskColor: look.paper ?? '#fbfbfa', maskBorderColor: ink });
-    } else {
-      out.fills.push({ polygons: [[region.boundary]], color: region.color ?? '#f5d782', alpha: 0.48 });
-      out.strokes.push({ pts: region.boundary, closed: true, ...projecao, color: ink, alpha: 1 });
+    const r = filledRegionOps({ p, region, scale, projecao, ink: color, select: look.select, selected: picked(region.id), paper: look.paper ?? '#fbfbfa', lang: look.lang });
+    out.fills.push(...r.frente.fills);
+    out.strokes.push(...r.frente.strokes);
+    out.labels.push(...r.frente.labels);
+    if (r.atras.fills.length || r.atras.strokes.length || r.atras.labels.length) {
+      out.atras ??= { fills: [], strokes: [], labels: [] };
+      out.atras.fills.push(...r.atras.fills);
+      out.atras.strokes.push(...r.atras.strokes);
+      out.atras.labels.push(...r.atras.labels);
     }
   }
   // Sem anotações de vista, as linhas de separação saem daqui (como sempre). Com elas (planta de área), o chamador as

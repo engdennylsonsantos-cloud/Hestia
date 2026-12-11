@@ -11,6 +11,7 @@ import {
   DXF_LAYER_ETIQUETAS,
   DXF_LAYER_TEXTOS,
   dimensionLinesDxfOf,
+  regionsDxfOf,
   tagValueText,
   type DxfNotes,
 } from './dxfNotes.ts';
@@ -62,5 +63,5 @@ export function sectionNotesDxfOf(p: Project, sectionId: Id, scale: number): Dxf
   }
   for (const line of annotations.detailLines) for (const [a, b] of detailLineSegments(line)) out.otherLines!.push({ a, b, layer: DXF_LAYER_DETALHE });
   tagTextsOf(p, annotations.tags, out, mPerMm);
-  return { ...out, regions: annotations.detailRegions.map((r) => r.boundary) };
+  return { ...out, ...regionsDxfOf(p, annotations.detailRegions, scale) };
 }

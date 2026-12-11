@@ -104,7 +104,7 @@ export function lineWeightsOf(p: Project, levelId: Id, geo: DxfLevelGeometry, pl
 function mergeNotes(a: DxfNotes | undefined, b: DxfNotes | undefined): DxfNotes | undefined {
   if (!a) return b;
   if (!b) return a;
-  return { lines: [...a.lines, ...b.lines], texts: [...a.texts, ...b.texts], otherLines: [...(a.otherLines ?? []), ...(b.otherLines ?? [])], regions: a.regions };
+  return { lines: [...a.lines, ...b.lines], texts: [...a.texts, ...b.texts], otherLines: [...(a.otherLines ?? []), ...(b.otherLines ?? [])], regions: a.regions, ...(a.hatches ? { hatches: a.hatches } : {}) };
 }
 
 /**

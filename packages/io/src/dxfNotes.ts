@@ -1,7 +1,8 @@
-import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, detailLineSegments } from '@hestia/model';
+import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, type DetailRegion, detailLineSegments, filledRegionTypeFor } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfTextEntity } from './dxfDoc.ts';
+import { dxfPatternLines, type DxfHatchEntity } from './dxfHatch.ts';
 
 /** Camadas das anotações da planta (decisão 0019): cotas em LINE e TEXT; textos livres em TEXT. */
 export const DXF_LAYER_COTAS = 'COTAS';
@@ -24,7 +25,10 @@ export interface DxfNotes {
   lines: Array<[DxfPoint, DxfPoint]>;
   texts: DxfNoteText[];
   otherLines?: Array<{ a: DxfPoint; b: DxfPoint; layer: string }>;
+  /** Contornos das regiões preenchidas (externo e furos), como polilinhas fechadas na camada de detalhe. */
   regions?: DxfPoint[][];
+  /** Hachuras das regiões preenchidas (entidade HATCH). Em metros de desenho, já na escala da vista. */
+  hatches?: Array<Omit<DxfHatchEntity, 'layer'>>;
 }
 
 /** Marcas de ponta da cota no DXF (traço/ponto/seta), na escala da vista. Exportada para o DXF do corte/elevação. */
@@ -128,7 +132,31 @@ export function notesDxfOf(p: Project, levelId: Id, scale: number, planId?: Id):
     }
     if (value) out.texts.push({ at: tag.at, text: value, height: 1.6 * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
   }
-  return { ...out, regions: (own ? own.detailRegions : level?.detailRegions ?? []).map((r) => r.boundary) };
+  return { ...out, ...regionsDxfOf(p, own ? own.detailRegions : level?.detailRegions ?? [], scale) };
+}
+
+/**
+ * Regiões preenchidas no DXF: o contorno de cada uma (externo e furos) e a HATCH do tipo (fundo sólido e hachura, com o
+ * passo em mm de papel na escala da vista e o ângulo do tipo). A Máscara não tem HATCH (ela só esconde o modelo na tela).
+ */
+export function regionsDxfOf(p: Project, regions: readonly DetailRegion[], scale: number): Pick<DxfNotes, 'regions' | 'hatches'> {
+  const rings: DxfPoint[][] = [];
+  const hatches: NonNullable<DxfNotes['hatches']> = [];
+  const mPerMm = scale / 1000;
+  for (const r of regions) {
+    if (r.boundary.length < 3) continue;
+    const type = filledRegionTypeFor(p, r.typeId || r.mask || r.color !== undefined ? r : { ...r, color: '#f5d782' });
+    const loops = [r.boundary, ...(r.holes ?? [])].filter((x) => x.length >= 3);
+    if (type.borderStyleId !== null) rings.push(...loops);
+    const rgb = (c: string): { rgb?: string } => (/^#[0-9a-fA-F]{6}$/.test(c) ? { rgb: c } : {});
+    if (type.background !== null && type.background !== 'paper' && type.hatch !== 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.background) });
+    if (type.hatch === 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.hatchColor) });
+    else if (type.hatch !== 'none') {
+      const lines = dxfPatternLines(type.hatch, type.hatchSpacingMm * mPerMm);
+      if (lines.length) hatches.push({ kind: 'hatch', loops, pattern: `HESTIA_${type.hatch.toUpperCase()}`, angle: type.hatchAngleDeg, lines, ...rgb(type.hatchColor) });
+    }
+  }
+  return { regions: rings, ...(hatches.length ? { hatches } : {}) };
 }
 
 /**

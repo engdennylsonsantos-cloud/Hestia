@@ -106,8 +106,13 @@ export function malhasNaOrdem(scene: PlanScene): THREE.Mesh[] {
  * Cobertura (0 a 1) da hachura no pixel centrado neste ponto do mundo: a mesma conta analítica do fragment shader
  * (`FRAGMENT_HACHURA`), que suaviza as linhas, os pontos e as bordas dos tracejados em vez de pintar pixels inteiros.
  */
-export function hachuraCobertura(kind: number, x: number, y: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number): number {
+export function hachuraCobertura(kind: number, x0: number, y0: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number, angRad = 0): number {
   if (zoom < zoomMin) return 0;
+  // Padrão girado: avalia o padrão de sempre no ponto girado de −ângulo (a mesma conta do fragment shader).
+  const ca = Math.cos(angRad);
+  const sa = Math.sin(angRad);
+  const x = angRad === 0 ? x0 : ca * x0 + sa * y0;
+  const y = angRad === 0 ? y0 : -sa * x0 + ca * y0;
   if (kind === 0) return 1;
   const COS45 = 0.7071067811865476;
   const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -156,7 +161,7 @@ export function hachuraCobertura(kind: number, x: number, y: number, zoom: numbe
         const a = (pr.ang * Math.PI) / 180;
         const sn = -Math.sin(a) * x + Math.cos(a) * y;
         const un = Math.cos(a) * x + Math.sin(a) * y;
-        cp = cobLinha(sn, pr.pitch * espaco, linhaPx);
+        cp = cobLinha(sn - (pr.shift ?? 0) * espaco, pr.pitch * espaco, linhaPx);
         if (pr.on !== undefined && pr.off !== undefined) cp *= cobTraco(un, (pr.on + pr.off) * espaco, pr.on * espaco, (pr.phase ?? 0) * espaco);
       } else {
         const passo = pr.pitch * espaco;
@@ -171,8 +176,8 @@ export function hachuraCobertura(kind: number, x: number, y: number, zoom: numbe
 }
 
 /** A hachura cobre este ponto do mundo? Verdadeiro quando a cobertura passa de 50 % (o centro da linha, na espessura cheia). */
-export function hachuraCobre(kind: number, x: number, y: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number): boolean {
-  return hachuraCobertura(kind, x, y, zoom, zoomMin, espaco, linhaPx, pontoPx, pontoM) >= 0.5;
+export function hachuraCobre(kind: number, x: number, y: number, zoom: number, zoomMin: number, espaco: number, linhaPx: number, pontoPx: number, pontoM: number, angRad = 0): boolean {
+  return hachuraCobertura(kind, x, y, zoom, zoomMin, espaco, linhaPx, pontoPx, pontoM, angRad) >= 0.5;
 }
 
 /**
@@ -247,6 +252,7 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
               Math.min((u.uLinhaTeto?.value as number | undefined) ?? 1e9, Math.max(u.uLinhaPx!.value as number, ((u.uLinhaM?.value as number | undefined) ?? 0) * zoom)),
               Math.min((u.uPontoTeto?.value as number | undefined) ?? 1e9, Math.max(u.uPontoPx!.value as number, ((u.uPontoE?.value as number | undefined) ?? 0) * zoom)),
               u.uPontoM!.value as number,
+              (u.uAng?.value as number | undefined) ?? 0,
             );
             if (cob <= 0) continue;
           }

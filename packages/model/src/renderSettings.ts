@@ -88,7 +88,17 @@ export interface RenderCloudSettings {
   thickness: number;
   offsetX: number;
   offsetZ: number;
+  /** Céu em camadas (0.2.9). Aditivo: ausente = o céu de sempre (o `settingsHash` antigo não muda). */
+  style?: RenderCloudStyle;
+  /** Altocúmulos do céu em camadas (0..1). Aditivo. */
+  altocumulus?: number;
+  /** Predefinição de céu escolhida no painel (informativo). Aditivo. */
+  preset?: RenderCloudPreset;
 }
+
+export type RenderCloudStyle = 'layered';
+export type RenderCloudPreset = 'clear' | 'few' | 'partly' | 'overcast' | 'cirrus';
+export const RENDER_CLOUD_PRESETS: readonly RenderCloudPreset[] = ['clear', 'few', 'partly', 'overcast', 'cirrus'];
 
 export interface RenderWindSettings {
   strength: number;
@@ -994,6 +1004,10 @@ function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderC
     thickness: numOf(s.thickness, 800, 100, 3000, `${path}.thickness`, ctx),
     offsetX: numOf(s.offsetX, 0, -20000, 20000, `${path}.offsetX`, ctx),
     offsetZ: numOf(s.offsetZ, 0, -20000, 20000, `${path}.offsetZ`, ctx),
+    // Aditivos (0.2.9): ausentes ficam ausentes (sem preencher padrão, para o hash antigo não mudar).
+    ...(s.style === 'layered' ? { style: 'layered' as const } : {}),
+    ...(typeof s.altocumulus === 'number' ? { altocumulus: numOf(s.altocumulus, 0, 0, 1, `${path}.altocumulus`, ctx) } : {}),
+    ...(typeof s.preset === 'string' && (RENDER_CLOUD_PRESETS as readonly string[]).includes(s.preset) ? { preset: s.preset as RenderCloudPreset } : {}),
   };
 }
 
@@ -1977,6 +1991,10 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     thickness: a.clouds.thickness,
     offsetX: a.clouds.offsetX,
     offsetZ: a.clouds.offsetZ,
+    // Aditivos (0.2.9): ausentes ficam fora do fio, preservando o hash anterior.
+    ...(a.clouds.style === 'layered' ? { style: 'layered' } : {}),
+    ...(typeof a.clouds.altocumulus === 'number' ? { altocumulus: a.clouds.altocumulus } : {}),
+    ...(typeof a.clouds.preset === 'string' ? { preset: a.clouds.preset } : {}),
   },
   wind: { strength: a.wind.strength, direction: a.wind.direction },
   fog: { density: a.fog.density, height: a.fog.height, steps: a.fog.steps },

@@ -295,6 +295,11 @@ pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, li
     ] {
         mix(&mut hash, value);
     }
+    // 0.2.9: o céu em camadas muda a chave; desligado não mistura nada (chaves de antes intactas).
+    if params.layers.enabled {
+        mix(&mut hash, 1.0);
+        mix(&mut hash, params.layers.altocumulus);
+    }
     CloudCacheKey(hash)
 }
 
@@ -314,6 +319,7 @@ mod tests {
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
             evolution: 0.0,
+            layers: crate::clouds_cpu::SkyLayers::default(),
         }
     }
 

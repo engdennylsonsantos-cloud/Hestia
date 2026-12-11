@@ -749,6 +749,10 @@ fn ign(texel: vec2<u32>, seed: u32) -> f32 {
 }
 
 fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult {
+    // 0.2.9: céu em camadas (opcional no projeto); ausente = o céu de antes, intacto.
+    if (frame.cirrus.z > 0.5) {
+        return march_layers(eye, dir, jitter);
+    }
     let base = frame.cloud.x;
     let thickness = frame.cloud.y;
     let sun = normalize3(frame.sun_dir.xyz);
@@ -864,6 +868,9 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
 }
 
 fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
+    if (frame.cirrus.z > 0.5) {
+        return ly_shadow_at(point, sun);
+    }
     if (sun.z <= 0.0 || frame.cloud.y <= 0.0) {
         return 1.0;
     }
@@ -1023,6 +1030,9 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
     let texel = id.xy;
     let coord = vec2<i32>(texel);
     let dir = live_dir(texel);
+    // 0.2.9: bit 10 = captura em camadas (média corrente por texel, sem reprojeção); bits 12..15 = k.
+    let still_accumulate = (live.params.w & 0x400u) != 0u;
+    let still_k = (live.params.w >> 12u) & 0xfu;
     if (dir.z <= -0.05) {
         textureStore(radiance_out, coord, vec4<f32>(0.0));
         textureStore(transmittance_out, coord, vec4<f32>(1.0, 0.0, 0.0, 0.0));
@@ -1035,7 +1045,7 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
     // W49/F6b: bit 9 pede só reprojeção quando houver histórico válido dentro do quadro (`!has_history` sempre traça).
     let stride = max(live.params.w & 0xffu, 1u);
     let reproject_only = (live.params.w & 0x200u) != 0u;
-    let due = !reproject_only && ((slot % stride) == (live.params.x % stride));
+    let due = still_accumulate || (!reproject_only && ((slot % stride) == (live.params.x % stride)));
     let prev_uv = select(live_prev_uv(dir), vec2<f32>(-1.0), reset);
     let has_history = prev_uv.x >= 0.0;
     if (has_history && !due) {
@@ -1048,6 +1058,17 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
     let s = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     var out_rad = vec4<f32>(s.radiance, s.ref_lum);
     var out_tr = vec4<f32>(s.transmittance, s.cumulus_tau, s.cirrus_tau, s.base_cov);
+    if (still_accumulate) {
+        // 0.2.9: captura em camadas — média corrente das K passadas (peso 1/(k+1)) no mesmo texel.
+        let w = 1.0 / f32(still_k + 1u);
+        if (still_k > 0u) {
+            out_rad = mix(textureLoad(radiance_prev, coord, 0), out_rad, w);
+            out_tr = mix(textureLoad(transmittance_prev, coord, 0), out_tr, w);
+        }
+        textureStore(radiance_out, coord, out_rad);
+        textureStore(transmittance_out, coord, out_tr);
+        return;
+    }
     if (has_history) {
         let h = live_history(prev_uv);
         out_rad = mix(h[0], out_rad, LIVE_NEW_WEIGHT);

@@ -684,6 +684,36 @@ pub struct Clouds {
     pub thickness: f64,
     pub offset_x: f64,
     pub offset_z: f64,
+    /// Estilo do céu (0.2.9, aditivo): `"layered"` liga o céu em camadas (cúmulos, altocúmulos e cirros com
+    /// iluminação física); ausente = o céu de sempre. Não entra no JSON canônico quando ausente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Quantidade de altocúmulos (0..1) do céu em camadas (0.2.9, aditivo); ausente = 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altocumulus: Option<f64>,
+    /// Predefinição de céu escolhida no painel (0.2.9, aditivo; informativo): `clear`, `few`, `partly`,
+    /// `overcast` ou `cirrus`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+}
+
+/// Valores aceitos em `atmosphere.clouds.style`.
+pub const CLOUD_STYLES: [&str; 1] = ["layered"];
+/// Valores aceitos em `atmosphere.clouds.preset`.
+pub const CLOUD_PRESETS: [&str; 5] = ["clear", "few", "partly", "overcast", "cirrus"];
+
+impl Clouds {
+    /// Céu em camadas ligado (0.2.9)?
+    #[must_use]
+    pub fn is_layered(&self) -> bool {
+        self.style.as_deref() == Some("layered")
+    }
+
+    /// Altocúmulos efetivos (0 com o campo ausente).
+    #[must_use]
+    pub fn altocumulus_amount(&self) -> f64 {
+        self.altocumulus.unwrap_or(0.0).clamp(0.0, 1.0)
+    }
 }
 
 impl Default for Clouds {
@@ -698,6 +728,9 @@ impl Default for Clouds {
             thickness: 800.0,
             offset_x: 0.0,
             offset_z: 0.0,
+            style: None,
+            altocumulus: None,
+            preset: None,
         }
     }
 }
@@ -714,6 +747,19 @@ impl Clouds {
         range("atmosphere.clouds.thickness", self.thickness, 100.0, 3000.0, push);
         range("atmosphere.clouds.offsetX", self.offset_x, -20_000.0, 20_000.0, push);
         range("atmosphere.clouds.offsetZ", self.offset_z, -20_000.0, 20_000.0, push);
+        if let Some(style) = &self.style {
+            if !CLOUD_STYLES.contains(&style.as_str()) {
+                push("atmosphere.clouds.style", format!("style = {style:?} fora de {CLOUD_STYLES:?}"));
+            }
+        }
+        if let Some(alto) = self.altocumulus {
+            range("atmosphere.clouds.altocumulus", alto, 0.0, 1.0, push);
+        }
+        if let Some(preset) = &self.preset {
+            if !CLOUD_PRESETS.contains(&preset.as_str()) {
+                push("atmosphere.clouds.preset", format!("preset = {preset:?} fora de {CLOUD_PRESETS:?}"));
+            }
+        }
     }
 }
 

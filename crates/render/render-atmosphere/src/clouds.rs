@@ -53,13 +53,23 @@ use crate::clouds_cpu::{CloudLighting, CloudsParams};
 ///
 /// W28-N3: o WGSL de amostragem do ruído (`cloud_noise.wgsl`, grupo 2) é concatenado antes do
 /// corpo das nuvens — o `wgsl` não tem `include` e o naga precisa ver um módulo só.
-pub const CLOUDS_WGSL: &str = concat!(include_str!("shaders/cloud_noise.wgsl"), "\n", include_str!("shaders/clouds.wgsl"));
+pub const CLOUDS_WGSL: &str = concat!(
+    include_str!("shaders/cloud_noise.wgsl"),
+    "\n",
+    include_str!("shaders/clouds.wgsl"),
+    "\n",
+    include_str!("shaders/clouds_layers.wgsl")
+);
 /// Formato das texturas do cache e do mapa de sombra (`Rgba32Float`, sem canal de pixel no protocolo).
 pub const CLOUD_CACHE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 /// Extensão do mapa 2D da sombra no chão: ±2 km em torno da câmera (constante única no raster, para
 /// o `screen.wgsl` e o compute lerem o mesmo valor).
 pub use render_raster::params::CLOUD_SHADOW_EXTENT_M;
+
+/// Altitude da lâmina de cirros do céu em camadas (km); espelho de `LY_CIRRUS_H_M` em `clouds_layers.wgsl`.
+// fonte: calibração visual 0.2.9 — cirros típicos de latitudes médias (9–10 km).
+pub const LAYERS_CIRRUS_ALTITUDE_KM: f32 = 9.5;
 
 // ---------------------------------------------------------------------------------------------
 // Distância, horizonte e cache — ficha W25a
@@ -394,21 +404,32 @@ impl CloudsUniform {
         let cap_m = domain * CLOUD_WIND_SHEAR_MAX_DOMAIN;
         let top_extra = [(top_m[0] - wind_m[0]).clamp(-cap_m, cap_m), (top_m[1] - wind_m[1]).clamp(-cap_m, cap_m)];
         let cirrus_extra = [cirrus_m[0] - wind_m[0], cirrus_m[1] - wind_m[1]];
+        // 0.2.9: céu em camadas — modo, altocúmulos e razão do sol na altitude dos cirros (os `w` livres).
+        let layered = params.layers.enabled;
+        let high_ratio = if layered {
+            let mid_km = f64::from((params.base_height + 0.5 * params.thickness).max(0.0)) / 1000.0;
+            let mu_s = f64::from(sun[2]);
+            let high = crate::bruneton_cpu::direct_illuminance(f64::from(LAYERS_CIRRUS_ALTITUDE_KM), mu_s);
+            let low = crate::bruneton_cpu::direct_illuminance(mid_km, mu_s);
+            [0, 1, 2].map(|c| if low[c] > 1e-9 { (high[c] / low[c]).clamp(1.0, 12.0) as f32 } else { 1.0 })
+        } else {
+            [0.0; 3]
+        };
         Self {
             camera_pos: [0.0, 0.0, 0.0, 1.0],
             sun_dir: [sun[0], sun[1], sun[2], 0.0],
-            sun_light: [lighting.sun_irradiance[0], lighting.sun_irradiance[1], lighting.sun_irradiance[2], 0.0],
-            sky_light: [lighting.sky_irradiance[0], lighting.sky_irradiance[1], lighting.sky_irradiance[2], 0.0],
+            sun_light: [lighting.sun_irradiance[0], lighting.sun_irradiance[1], lighting.sun_irradiance[2], high_ratio[0]],
+            sky_light: [lighting.sky_irradiance[0], lighting.sky_irradiance[1], lighting.sky_irradiance[2], high_ratio[1]],
             sky_light_top: [
                 lighting.sky_irradiance_top[0],
                 lighting.sky_irradiance_top[1],
                 lighting.sky_irradiance_top[2],
-                0.0,
+                high_ratio[2],
             ],
             ground_light: [lighting.ground_irradiance[0], lighting.ground_irradiance[1], lighting.ground_irradiance[2], 0.0],
             cloud: [params.base_height, params.thickness, params.density, params.variety],
             cloud_offset: [params.offset[0], params.offset[1], params.wind_offset[0], params.wind_offset[1]],
-            cirrus: [params.cirrus, params.evolution, 0.0, 0.0],
+            cirrus: [params.cirrus, params.evolution, if layered { 1.0 } else { 0.0 }, params.layers.altocumulus],
             march: [CLOUD_MARCH_STEPS, CLOUD_LIGHT_STEPS, 0, 0],
             block: [0, 0, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT],
             cache: [
@@ -421,6 +442,13 @@ impl CloudsUniform {
             cloud_offset_top: [top_extra[0], top_extra[1], top_extra[0] / domain, top_extra[1] / domain],
             cloud_offset_cirrus: [cirrus_extra[0], cirrus_extra[1], 0.0, 0.0],
         }
+    }
+
+    /// Ângulo de um texel/pixel em rad (filtro de detalhe por distância do céu em camadas, 0.2.9).
+    #[must_use]
+    pub const fn with_footprint(mut self, radians: f32) -> Self {
+        self.ground_light[3] = radians;
+        self
     }
 
     /// Troca a semente do jitter (determinismo explícito).
@@ -450,6 +478,8 @@ impl CloudsUniform {
     pub const fn with_cache(mut self, width: u32, height: u32) -> Self {
         self.cache[0] = width as f32;
         self.cache[1] = height as f32;
+        // 0.2.9: ângulo de um texel do mapa octaédrico do hemisfério (√(2π)/largura).
+        self.ground_light[3] = 2.506_628 / (if width == 0 { 1.0 } else { width as f32 });
         self
     }
 
@@ -890,7 +920,19 @@ impl CloudsGpu {
     /// W49: garante os alvos das nuvens vivas no tamanho pedido (recria ao mudar). Devolve `true`
     /// quando foram (re)criados — o chamador refaz o quadro inteiro.
     pub fn ensure_live(&mut self, queue: &wgpu::Queue, width: u32, height: u32) -> bool {
+        self.ensure_live_sized(queue, width, height, false)
+    }
+
+    /// Como [`Self::ensure_live`]; com `exact` o alvo tem exatamente o tamanho pedido (captura do céu em
+    /// camadas: 1 texel por pixel do bloco).
+    pub fn ensure_live_sized(&mut self, queue: &wgpu::Queue, width: u32, height: u32, exact: bool) -> bool {
         let (width, height) = (width.max(1), height.max(1));
+        if exact && self.live.as_ref().is_some_and(|live| live.width == width && live.height == height) {
+            return false;
+        }
+        if exact {
+            self.live = None;
+        }
         // Não encolhe: a prévia alterna meia/cheia resolução durante a interação e recriar o alvo
         // refazia todos os texels de uma vez (travada no início de cada arrasto). A composição lê
         // por posição na tela, então um alvo maior serve para qualquer resolução menor.
@@ -1369,6 +1411,7 @@ mod tests {
             offset: [150.0, -300.0],
             wind_offset: [0.05, -0.02],
             evolution: 0.0,
+            layers: crate::clouds_cpu::SkyLayers::default(),
         }
     }
 

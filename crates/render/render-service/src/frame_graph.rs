@@ -3766,6 +3766,7 @@ impl FrameGraph {
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.set_idle_refining(!still && repouso.em_repouso());
+            link.set_capture_cloud_batch(None);
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
@@ -6023,6 +6024,7 @@ impl FrameGraph {
 
                             if let Some(link) = self.atmosphere.as_mut() {
                                 link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
+                                link.set_capture_cloud_batch(Some(batch_idx));
                                 link.encode_sky(
                                     &self.gpu.device,
                                     &self.gpu.queue,

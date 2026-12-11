@@ -1528,6 +1528,13 @@ pub struct MetaNuvens {
     pub thickness: f64,
     pub offset_x: f64,
     pub offset_z: f64,
+    /// Céu em camadas (0.2.9); ausente = o céu de sempre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altocumulus: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
 }
 
 /// Qualidade e amostras do still.
@@ -2840,6 +2847,9 @@ mod tests {
                 thickness: 800.0,
                 offset_x: 0.0,
                 offset_z: 0.0,
+                style: None,
+                altocumulus: None,
+                preset: None,
             },
             qualidade: MetaQualidade {
                 capture: "capture".to_owned(),

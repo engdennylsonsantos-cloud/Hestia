@@ -151,6 +151,10 @@ function validarConfigFiacao(c: ConfigFiacao): ConfigFiacao {
     if (!finito(c.ocupacaoMaxPct) || c.ocupacaoMaxPct <= 0 || c.ocupacaoMaxPct > 100) throw new Error('A ocupação máxima do eletroduto precisa estar entre 0 e 100 %.');
     out.ocupacaoMaxPct = c.ocupacaoMaxPct;
   }
+  if (c.marcasNaPlanta !== undefined) {
+    if (typeof c.marcasNaPlanta !== 'boolean') throw new Error('As marcas da fiação na planta precisam ser sim ou não.');
+    out.marcasNaPlanta = c.marcasNaPlanta;
+  }
   if (c.cores !== undefined) {
     const cores: NonNullable<ConfigFiacao['cores']> = {};
     for (const [papel, cor] of Object.entries(c.cores)) {

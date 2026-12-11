@@ -77,6 +77,8 @@ export interface ConfigFiacao {
   sobraPct?: number;
   sobraPorCaixaM?: number;
   ocupacaoMaxPct?: number;
+  /** Marcas de condutores na planta (traços no eletroduto); ausente ou `true` = mostra, `false` = oculta. */
+  marcasNaPlanta?: boolean;
   cores?: Partial<Record<PapelCondutor, string>>;
 }
 

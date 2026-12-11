@@ -1,5 +1,6 @@
 import { circuitoDoComponente, isComponent, type CircuitoEletrico, type Component, type Id, type PapelCondutor, type Project } from '@hestia/model';
 import { resolverComponente } from '../componentes/instancia.ts';
+import { ligacaoNoMundo } from '../componentes/ligacoesEncaixe.ts';
 import { classeDoPonto } from './classeEletrica.ts';
 import { interruptoresDoComando } from './comandos.ts';
 import { caminhosDoQuadro, comprimentoDaPeca } from './comprimentoCircuito.ts';
@@ -424,3 +425,10 @@ export function cabosPorSecaoECor(p: Project, circuitoId?: Id): LinhaCabo[] {
 
 /** Rótulo do papel, em português (a interface troca por chave de tradução). */
 export const ROTULO_PAPEL_CONDUTOR: Readonly<Record<PapelCondutor, string>> = { fase: 'Fase', neutro: 'Neutro', terra: 'Terra', retorno: 'Retorno', viajante: 'Viajante' };
+
+/** Pontas (m, no mundo) das duas primeiras ligações de eletroduto da peça: o eixo do trecho para o desenho. `null` sem duas pontas. */
+export function eixoDoTrecho(p: Project, c: Component): [[number, number, number], [number, number, number]] | null {
+  const pontas = (resolverComponente(p, c).ligacoes ?? []).filter((l) => l.dominio === 'eletroduto').map((l) => ligacaoNoMundo(l, c).posicaoMundo);
+  const [a, b] = pontas;
+  return a && b ? [[a[0], a[1], a[2]], [b[0], b[1], b[2]]] : null;
+}

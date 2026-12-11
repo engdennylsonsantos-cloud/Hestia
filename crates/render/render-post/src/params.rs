@@ -112,7 +112,7 @@ pub struct ToneParams {
     /// `yzw` reservado. `x = 0` desliga a soma e o shader não lê a textura de bloom.
     pub bloom: [f32; 4],
     /// W36: `x` = índice da amostra do dither (0 na prévia; 0..N no still, cuja média cancela o
-    /// ruído); `y` = nitidez RCAS (`G-upscale`); `zw` reservado.
+    /// ruído); `y` = nitidez RCAS (`G-upscale`); `z` = dither desligado; `w` = efeitos do sol empacotados ([`pack_sun_fx`]).
     // fonte: ficha W36 (2026-11-26) — dither determinístico por amostra na captura.
     pub dither: [f32; 4],
     /// Ganho RGB do balanço de branco automático (`G-foto`, padrão `[1, 1, 1, 1]`).
@@ -121,6 +121,14 @@ pub struct ToneParams {
     pub photo: [f32; 4],
     /// Efeitos físicos de lente (`G-foto`): `[chromatic_aberration, lens_flare, grain_seed, god_rays]`.
     pub lens_fx: [f32; 4],
+}
+
+/// Empacota brilho, estrela e reflexos do sol (0..1 cada, 8 bits) num inteiro exato de f32 (`dither.w`; o shader
+/// desempacota). Cabe nos 24 bits da mantissa; evita crescer o uniform de 96 B.
+#[must_use]
+pub fn pack_sun_fx(glow: f64, star: f64, ghosts: f64) -> f32 {
+    let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (q(glow) | (q(star) << 8) | (q(ghosts) << 16)) as f32
 }
 
 impl ToneParams {
@@ -147,7 +155,12 @@ impl ToneParams {
             bloom: [settings.effective_bloom(), 0.0, 0.0, 0.0],
             // W36: a prévia usa a amostra 0 (padrão de dither fixo); o still sobrescreve por quadro.
             // fonte: ficha W36 (2026-11-26).
-            dither: [0.0; 4],
+            dither: [
+                0.0,
+                0.0,
+                0.0,
+                pack_sun_fx(p.effective_sun_glow(), p.effective_sun_star(), p.effective_sun_ghosts()),
+            ],
             awb_gain: [1.0, 1.0, 1.0, 1.0],
             photo: [p.local_tonemap as f32, tone_curve_id, look_strength, p.film_grain as f32],
             lens_fx: [
@@ -367,6 +380,25 @@ impl TaaParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn efeitos_do_sol_empacotam_e_ausente_usa_os_padroes() {
+        let settings = render_core::settings::RenderSettings::default();
+        let packed = ToneParams::from_settings(&settings).dither[3] as u32;
+        assert_eq!(packed & 255, 128); // brilho 0,5
+        assert_eq!((packed >> 8) & 255, 128); // estrela 0,5
+        assert_eq!((packed >> 16) & 255, 64); // reflexos 0,25
+        let photo = render_core::settings::PhotoSettings {
+            sun_glow: Some(1.0),
+            sun_star: Some(0.0),
+            sun_ghosts: Some(1.0),
+            ..Default::default()
+        };
+        let mut s = settings;
+        s.photo = Some(photo);
+        let packed = ToneParams::from_settings(&s).dither[3] as u32;
+        assert_eq!((packed & 255, (packed >> 8) & 255, (packed >> 16) & 255), (255, 0, 255));
+    }
 
     #[test]
     fn raios_de_luz_vao_para_lens_fx_w_e_ausente_desliga() {

@@ -109,9 +109,11 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'it/render.materials.anisotropy', // "Anisotropia"
   'pl/render.materials.type.metal', // "Metal"
   // Níveis da imagem final (0.2.8): cognatos naturais.
-  'es/render.output.quality.high', // "Alta"
-  'it/render.output.quality.high', // "Alta"
-  'es/render.output.quality.max', // "Máxima"
+  // premissa atualizada: níveis renomeados para Rápido/Bom/Alto/Máximo, liberado pelo dono 11/12.
+  'es/render.output.quality.draft', // "Rápido"
+  'es/render.output.quality.high', // "Alto"
+  'it/render.output.quality.high', // "Alto"
+  'es/render.output.quality.max', // "Máximo"
   'es/render.output.quality.custom', // "Personalizado"
 ]);
 

@@ -210,6 +210,11 @@ fn sun_probe(sun_px: vec2<f32>, hdr_dim: vec2<i32>, scale_px: f32) -> vec3<f32> 
 
 fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
     let flare = tone.lens_fx.y;
+    // Controles separados (empacotados em `dither.w`, 8 bits cada): brilho, estrela e reflexos; 0,5/0,5/0,25 é o padrão.
+    let packed = u32(tone.dither.w);
+    let glow_k = 1.2 * f32(packed & 255u) / 255.0;
+    let star_k = f32((packed >> 8u) & 255u) / 255.0;
+    let ghost_k = f32((packed >> 16u) & 255u) / 255.0;
     let sun_px = vec2<f32>(tone.bloom.y * 0.5 + 0.5, 0.5 - tone.bloom.z * 0.5) * size;
     // Sol fora do quadro: sem amostra de brilho (e atrás de borda não há como saber se está visível).
     if (any(sun_px < vec2<f32>(0.0)) || any(sun_px >= size)) {
@@ -229,20 +234,26 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
 
     // Glare: núcleo + halo largo em lei de potência (PSF radial da lente).
     let q = r / LENS_GLARE_CORE_PX;
-    let glare = peak * LENS_GLARE_GAIN * flare * pow(1.0 + q * q, -1.5);
+    let glare = peak * LENS_GLARE_GAIN * flare * glow_k * pow(1.0 + q * q, -1.5);
 
     // Pontas de difração: LENS_BLADES_LINES retas pelo sol (6 pontas), giro fixo à câmera.
+    // Comprimento da estrela cresce com o controle (padrão curto).
+    let star_len = 5.0 + 14.0 * star_k;
     var spikes = 0.0;
+    // Direções fixas (15°, 75°, 135°): evita trigonometria por pixel.
+    var dirs = array<vec2<f32>, 3>(vec2<f32>(0.9659258, 0.2588190), vec2<f32>(0.2588190, 0.9659258), vec2<f32>(-0.7071068, 0.7071068));
     for (var k = 0u; k < LENS_BLADES_LINES; k = k + 1u) {
-        let a = f32(k) * LENS_PI / f32(LENS_BLADES_LINES) + 0.2617994;
-        let u = vec2<f32>(cos(a), sin(a));
+        let u = dirs[k];
         let along = abs(dot(d, u));
         let perp = abs(d.x * u.y - d.y * u.x);
         let width = 0.9 + 0.012 * along;
-        let core = 1.0 - exp(-along / 6.0);
-        spikes += exp(-(perp * perp) / (2.0 * width * width)) * core * pow(1.0 + along / 25.0, -2.0);
+        // Longe do eixo da ponta a contribuição é nula: pula exp/pow na imensa maioria dos pixels.
+        if (perp < 4.5 * width) {
+            let core = 1.0 - exp(-along / 6.0);
+            spikes += exp(-(perp * perp) / (2.0 * width * width)) * core * pow(1.0 + along / star_len, -2.6);
+        }
     }
-    let spike_term = peak * LENS_SPIKE_GAIN * flare * spikes;
+    let spike_term = peak * LENS_SPIKE_GAIN * flare * (1.2 * star_k) * spikes;
 
     // Reflexos de lente (ghosts) ao longo da reta imagem→sol; mais fortes com o sol perto da borda.
     let center = 0.5 * size;
@@ -262,11 +273,13 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
         let gp = center + axis * ts[i];
         let gr = rs[i] * scale_px;
         let gd = length(frag - gp) / gr;
-        let disc = 1.0 - smoothstep(0.75, 1.0, gd);
-        let rim = smoothstep(0.4, 0.95, gd);
-        ghosts += cs[i] * disc * (0.15 + 0.45 * rim);
+        if (gd < 1.0) {
+            let disc = 1.0 - smoothstep(0.75, 1.0, gd);
+            let rim = smoothstep(0.4, 0.95, gd);
+            ghosts += cs[i] * disc * (0.15 + 0.45 * rim);
+        }
     }
-    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * (0.35 + 0.65 * edge));
+    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * ghost_k * (0.35 + 0.65 * edge));
 
     return (tint * (glare + spike_term) + ghost_term) * vis;
 }

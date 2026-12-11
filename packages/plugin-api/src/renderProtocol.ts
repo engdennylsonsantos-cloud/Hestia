@@ -342,6 +342,9 @@ export interface PhotoSettings {
   lensFlare: number;
   chromaticAberration: number;
   godRays?: number;
+  sunGlow?: number;
+  sunStar?: number;
+  sunGhosts?: number;
 }
 
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */

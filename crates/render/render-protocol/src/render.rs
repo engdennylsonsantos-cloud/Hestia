@@ -581,6 +581,15 @@ pub struct PhotoSettings {
     /// Raios de luz em tela (opcional, 0..1): ausente/0 = desligado. Só vale com o sol no quadro.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub god_rays: Option<f64>,
+    /// Brilho do sol (0..1): halo suave ao redor do disco. Ausente = 0,5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_glow: Option<f64>,
+    /// Estrela do sol (0..1): raios de difração. Ausente = 0,5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_star: Option<f64>,
+    /// Reflexos coloridos do sol (0..1). Ausente = 0,25.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_ghosts: Option<f64>,
 }
 
 // spec: G-foto §Parte A.3 — intensidade padrão do estilo 3D LUT em 0..=1.

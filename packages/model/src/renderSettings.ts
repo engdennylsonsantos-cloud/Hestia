@@ -318,6 +318,10 @@ export interface RenderPhotoSettings {
   chromaticAberration: number;
   /** Raios de luz em tela, 0..1 (opcional: ausente = desligado e o `settingsHash` de projetos antigos não muda). */
   godRays?: number;
+  /** Efeitos do sol em `lensFlare` (0..1, opcionais; ausente = padrão `RENDER_SUN_FX_DEFAULTS`, sem mudar o hash de projetos antigos). */
+  sunGlow?: number;
+  sunStar?: number;
+  sunGhosts?: number;
 }
 
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
@@ -700,7 +704,11 @@ export const RENDER_PHOTO_LIMITS = {
   chromaticAberrationMax: 1,
   godRaysMin: 0,
   godRaysMax: 1,
+  sunFxMin: 0,
+  sunFxMax: 1,
 } as const;
+/** Padrões dos efeitos do sol quando o campo está ausente (brilho suave, estrela curta, reflexos discretos). */
+export const RENDER_SUN_FX_DEFAULTS = { sunGlow: 0.5, sunStar: 0.5, sunGhosts: 0.25 } as const;
 /** Padrão neutro (`G-foto`): tudo desligado / ACES / Neutro, saída idêntica à anterior. */
 export const DEFAULT_RENDER_PHOTO: RenderPhotoSettings = {
   localTonemap: 0,
@@ -1439,6 +1447,15 @@ function normalizePhoto(raw: unknown, path: string, ctx: NormalizeCtx): RenderPh
             ctx,
           ),
         }),
+    ...(['sunGlow', 'sunStar', 'sunGhosts'] as const).reduce<Partial<Record<'sunGlow' | 'sunStar' | 'sunGhosts', number>>>(
+      (acc, key) => {
+        if (raw[key] !== undefined) {
+          acc[key] = numOf(raw[key], RENDER_SUN_FX_DEFAULTS[key], RENDER_PHOTO_LIMITS.sunFxMin, RENDER_PHOTO_LIMITS.sunFxMax, `${path}.${key}`, ctx);
+        }
+        return acc;
+      },
+      {},
+    ),
   };
 }
 

@@ -62,6 +62,9 @@ const PHOTO_KEYS = [
   'lensFlare',
   'chromaticAberration',
   'godRays',
+  'sunGlow',
+  'sunStar',
+  'sunGhosts',
 ] as const;
 const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;

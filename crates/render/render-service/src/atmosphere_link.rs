@@ -463,7 +463,9 @@ impl AtmospherePlan {
     /// o preset (`draft < balanced < high`).
     #[must_use]
     pub fn from_settings(settings: &RenderSettings, tier: Tier, capture: bool) -> Self {
-        let clouds = settings.atmosphere.clouds.density > 0.0;
+        let c = &settings.atmosphere.clouds;
+        // 0.2.9: no céu em camadas, cirros e altocúmulos também ligam o passe (mesmo com cúmulos em 0).
+        let clouds = c.density > 0.0 || (c.is_layered() && (c.cirrus > 0.0 || c.altocumulus_amount() > 0.0));
         let fog = settings.atmosphere.fog.density > 0.0;
         Self {
             clouds,
@@ -2585,6 +2587,37 @@ mod tests {
         // Still: passos máximos independentemente do preset do plano.
         let still = AtmospherePlan::from_settings(&settings, Tier::Draft, true);
         assert_eq!(still.steps, steps_for_tier(Tier::Capture));
+    }
+
+    /// 0.2.9: no céu em camadas, cirros ou altocúmulos ligam o passe mesmo sem cúmulos; no céu de sempre, não.
+    #[test]
+    fn camadas_ligam_o_passe_so_com_cirros_ou_altocumulos() {
+        let mut settings = settings();
+        settings.atmosphere.clouds.density = 0.0;
+        settings.atmosphere.clouds.cirrus = 0.6;
+        assert!(!AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "céu de sempre: cirros sozinhos não ligam");
+        settings.atmosphere.clouds.style = Some("layered".to_owned());
+        let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
+        assert!(plan.clouds && plan.cloud_shadow, "camadas + cirros ligam");
+        settings.atmosphere.clouds.cirrus = 0.0;
+        assert!(!AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "camadas sem nada = céu limpo");
+        settings.atmosphere.clouds.altocumulus = Some(0.3);
+        assert!(AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "altocúmulos ligam");
+    }
+
+    /// 0.2.9: a assinatura do alvo das nuvens só muda com o céu em camadas ligado (projetos antigos intactos).
+    #[test]
+    fn assinatura_das_nuvens_so_muda_com_camadas() {
+        let mut settings = settings();
+        let steps = steps_for_tier(Tier::Medium);
+        let antes = cloud_target_signature(&settings, steps, [0.0, 0.0]);
+        settings.atmosphere.clouds.altocumulus = Some(0.5);
+        assert_eq!(cloud_target_signature(&settings, steps, [0.0, 0.0]), antes, "altocúmulos sem camadas não contam");
+        settings.atmosphere.clouds.style = Some("layered".to_owned());
+        let ligado = cloud_target_signature(&settings, steps, [0.0, 0.0]);
+        assert_ne!(ligado, antes);
+        settings.atmosphere.clouds.altocumulus = Some(0.9);
+        assert_ne!(cloud_target_signature(&settings, steps, [0.0, 0.0]), ligado);
     }
 
     #[test]

@@ -1235,6 +1235,7 @@ mod tests {
                 offset: [0.0, 0.0],
                 wind_offset: wind,
                 evolution,
+                layers: SkyLayers::default(),
             };
             let mut hash = 0xcbf2_9ce4_8422_2325_u64;
             for iz in 0..6 {

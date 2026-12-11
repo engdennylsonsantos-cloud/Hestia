@@ -1425,6 +1425,31 @@ mod tests {
         }
     }
 
+    /// 0.2.9: o modo em camadas, os altocúmulos e a razão do sol nos cirros viajam nos `w`/`z` livres (tamanho intacto).
+    #[test]
+    fn modo_em_camadas_ocupa_so_campos_livres_do_uniforme() {
+        let legado = CloudsUniform::new(&clouds(), &lighting());
+        assert_eq!(legado.cirrus[2], 0.0);
+        assert_eq!(legado.cirrus[3], 0.0);
+        assert_eq!(legado.sun_light[3], 0.0);
+        let mut params = clouds();
+        params.layers = crate::clouds_cpu::SkyLayers { enabled: true, altocumulus: 0.4 };
+        let camadas = CloudsUniform::new(&params, &lighting());
+        assert_eq!(camadas.cirrus[2], 1.0);
+        assert_eq!(camadas.cirrus[3], 0.4);
+        // Na altitude dos cirros o sol é mais forte que na laje baixa (menos atmosfera no caminho).
+        for c in 0..3 {
+            let razao = [camadas.sun_light[3], camadas.sky_light[3], camadas.sky_light_top[3]][c];
+            assert!((1.0..=12.0).contains(&razao), "razão {c} = {razao}");
+        }
+        // O resto do uniforme é idêntico ao do céu de antes.
+        assert_eq!(camadas.cloud, legado.cloud);
+        assert_eq!(camadas.cloud_offset, legado.cloud_offset);
+        assert_eq!(std::mem::size_of::<CloudsUniform>(), 240);
+        let pixel = camadas.with_cache(1024, 1024).with_footprint(0.001);
+        assert_eq!(pixel.ground_light[3], 0.001);
+    }
+
     /// O uniforme é `repr(C)` de 240 B: 15 membros `vec4` sem padding extra. O `span` e os offsets
     /// são conferidos também pelo naga em `tests/clouds_naga.rs`.
     #[test]

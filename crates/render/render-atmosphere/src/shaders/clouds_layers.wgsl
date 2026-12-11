@@ -41,6 +41,9 @@ fn ly_threshold(density: f32) -> f32 {
 
 // Coluna dos cúmulos em `xy`: (cobertura em dome 0..1, fração da altura local do topo).
 fn ly_cu_column(xy: vec2<f32>, h_rel: f32) -> vec2<f32> {
+    if (frame.cloud.z < 0.02) {
+        return vec2<f32>(0.0);
+    }
     let off = weather_offset(vec3<f32>(xy.x, xy.y, frame.cloud.x + h_rel * frame.cloud.y));
     let q = (xy + off) / LY_CU_SCALE_M;
     let warp = vec2<f32>(noise2(q * 1.9 + vec2<f32>(3.1, 7.7), LY_SEED_C), noise2(q * 1.9 + vec2<f32>(9.3, 1.2), LY_SEED_D)) - vec2<f32>(0.5);
@@ -106,7 +109,7 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32) -> f32 {
     }
     let base = frame.cloud.x;
     let top = base + frame.cloud.y;
-    var step = 28.0;
+    var step = 11.0;
     var t = 0.5 * step;
     var tau = 0.0;
     for (var k = 0u; k < steps; k++) {
@@ -115,9 +118,9 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32) -> f32 {
             break;
         }
         let col = ly_cu_column(vec2<f32>(q.x, q.y), (q.z - base) / frame.cloud.y);
-        tau += ly_cu_density(q, col, 400.0, false) * step;
+        tau += ly_cu_density(q, col, 75.0, false) * step;
         t += step;
-        step *= 1.65;
+        step *= 1.55;
     }
     return tau;
 }

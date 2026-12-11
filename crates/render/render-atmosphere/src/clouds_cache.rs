@@ -468,6 +468,24 @@ mod tests {
         assert_eq!(frames_per_pass * CLOUD_CACHE_ACCUM_SAMPLES, 64);
     }
 
+    /// 0.2.9: o céu em camadas muda a chave do cache (e a quantidade de altocúmulos também); desligado, a chave
+    /// é a de antes (o hash é calculado sem os campos novos).
+    #[test]
+    fn camadas_mudam_a_chave_e_desligadas_nao_mudam() {
+        let l = lighting();
+        let off = params(0.4);
+        let mut on = off;
+        on.layers = crate::clouds_cpu::SkyLayers { enabled: true, altocumulus: 0.2 };
+        let mut on2 = on;
+        on2.layers.altocumulus = 0.6;
+        let k = |p: &CloudsParams| cache_key(p, &l, 48, 8, [0.0, 0.0]);
+        assert_ne!(k(&off), k(&on));
+        assert_ne!(k(&on), k(&on2));
+        let mut desligado_com_alto = off;
+        desligado_com_alto.layers.altocumulus = 0.9;
+        assert_eq!(k(&off), k(&desligado_com_alto), "altocúmulos sem o modo em camadas não entram na chave");
+    }
+
     #[test]
     fn shadow_center_canoniza_zero_negativo() {
         let neg = shadow_center([-0.1, -0.1, 1.6]);

@@ -42,9 +42,18 @@ fn main() {
     while (t_warm.elapsed().as_millis() as u64) < aquecer {
         let _ = graph.run_frame(&scene, &scene.camera, &settings).unwrap();
     }
+    let orbit: f64 = s("--orbit").map(|v| v.parse().unwrap()).unwrap_or(0.0);
+    let cam0 = scene.camera.clone();
     for i in 0..frames {
         let t = Instant::now();
-        last = Some(graph.run_frame(&scene, &scene.camera, &settings).unwrap());
+        let mut cam = cam0.clone();
+        if orbit != 0.0 {
+            let a = ((i as f64) * orbit.to_radians()) as f32;
+            let (dx, dy) = (cam.target.x - cam.position.x, cam.target.y - cam.position.y);
+            cam.target.x = cam.position.x + dx * a.cos() - dy * a.sin();
+            cam.target.y = cam.position.y + dx * a.sin() + dy * a.cos();
+        }
+        last = Some(graph.run_frame(&scene, &cam, &settings).unwrap());
         if i >= frames / 2 {
             tempos.push(t.elapsed().as_secs_f64() * 1000.0);
         }

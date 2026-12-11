@@ -1,4 +1,4 @@
-import { areaPlanOf, defaultTagFamilyIdOf, duplicateMarks, isOpening, isWall, markAssignments, newId, planAnnotationsOf, sectionAnnotationsOf, TAG_FAMILY_PADRAO, tagFamiliesOf, type Element, type ElementTag, type Id, type Project } from '@hestia/model';
+import { areaPlanOf, defaultTagFamilyIdOf, duplicateMarks, isOpening, isWall, markAssignments, mepTagCategoryOf, newId, planAnnotationsOf, sectionAnnotationsOf, TAG_FAMILY_PADRAO, tagFamiliesOf, type Element, type ElementTag, type Id, type Project } from '@hestia/model';
 import { levelFrames, openingTagPoint, pointAt } from '@hestia/engine';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -27,6 +27,7 @@ function center(p: Project, element: Element): { x: number; y: number } {
     }
   }
   if (element.kind === 'room') return element.point;
+  if (element.kind === 'component') return { x: element.x, y: element.y };
   if ('boundary' in element && element.boundary.length) return { x: element.boundary.reduce((s, q) => s + q.x, 0) / element.boundary.length, y: element.boundary.reduce((s, q) => s + q.y, 0) / element.boundary.length };
   return { x: 0, y: 0 };
 }
@@ -61,14 +62,24 @@ function activeViewTagContext(p: Project): { levelId: Id; planId?: Id; sectionId
   return { levelId, planId, sectionId, existing: new Set(currentTags.map((x) => x.hostId)) };
 }
 
-/** Quantidade de elementos ainda sem etiqueta por categoria (`element.kind`) na vista ativa. */
+/** Categoria de etiqueta de um componente MEP, derivada da família dele; null nas demais peças. */
+function categoriaMepDe(p: Project, element: Element): ReturnType<typeof mepTagCategoryOf> {
+  return element.kind === 'component' ? mepTagCategoryOf(p.componentFamilies?.[element.familyId]) : null;
+}
+
+/**
+ * Quantidade de elementos ainda sem etiqueta por categoria na vista ativa: `element.kind` para a arquitetura e a
+ * categoria elétrica/hidráulica (`mepTomada`, `mepTubo`…) para os componentes MEP.
+ */
 export function untaggedCountsByCategory(): Record<string, number> {
   const p = editor.project;
   const { levelId, existing } = activeViewTagContext(p);
   const counts: Record<string, number> = {};
   for (const e of Object.values(p.elements)) {
     if (e.kind === 'room' || levelOf(p, e) !== levelId || existing.has(e.id)) continue;
-    counts[e.kind] = (counts[e.kind] ?? 0) + 1;
+    const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
+    if (!key) continue;
+    counts[key] = (counts[key] ?? 0) + 1;
   }
   return counts;
 }
@@ -85,9 +96,14 @@ export function tagAllNotTagged(opts?: TagAllOptions): number {
   const fams = tagFamiliesOf(p.settings);
   const openingFallback = fams.some((f) => f.id === 'tagfam_marca') ? 'tagfam_marca' : baseFamilyId;
   const items: ElementTag[] = Object.values(p.elements)
-    .filter((e) => e.kind !== 'room' && levelOf(p, e) === levelId && !existing.has(e.id) && (!opts?.categories || opts.categories.has(e.kind)))
+    .filter((e) => {
+      if (e.kind === 'room' || levelOf(p, e) !== levelId || existing.has(e.id)) return false;
+      const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
+      return key !== null && (!opts?.categories || opts.categories.has(key));
+    })
     .map((e) => {
-      const familyId = opts?.familiesByCategory?.[e.kind]
+      const key = e.kind === 'component' ? categoriaMepDe(p, e) : e.kind;
+      const familyId = opts?.familiesByCategory?.[key ?? '']
         ?? (isOpening(e) && baseFamilyId === TAG_FAMILY_PADRAO ? openingFallback : baseFamilyId);
       return { id: newId('tag'), hostId: e.id, at: tagStart(p, e), property, familyId, orientation, leader };
     });

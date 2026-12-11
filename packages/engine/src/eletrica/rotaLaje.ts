@@ -26,6 +26,12 @@ const MIN_PERNA_M = 0.24;
 const DESVIO_CURTO_M = 0.3;
 const FOLGA_ABERTURA_M = 0.15;
 const EPS = 1e-4;
+/**
+ * Trecho reto mínimo (m) para as duas conexões caberem no eletroduto embutido. Valor típico de mercado (conferir): dois
+ * joelhos de 90° de eletroduto rígido DN 20 recuam cerca de 69 mm cada. Abaixo disso a rota embutida é descartada e o
+ * caminho sobe à laje em vez de ser recusado na gravação por conexões sobrepostas.
+ */
+const MIN_TRECHO_EMBUTIDO_M = 0.15;
 
 /** Retângulos XY (+ faixa Z) ocupados por portas e janelas do pavimento. */
 export function caixasAberturasDoNivel(p: Project, levelId: Id): CaixaAberturaXY[] {
@@ -168,6 +174,16 @@ function alinharPontoComEntrada(p: PortaDeEletroduto, alvoX: number, alvoY: numb
   return { pts: saida ? [[x, y, z], f] : [f, [x, y, z]], plano: [f[0], f[1]] };
 }
 
+/** Todos os trechos do caminho embutido cabem as conexões das duas pontas (nenhum trecho degenerado)? */
+function trechosCabemEmbutido(pontos: readonly V3[]): boolean {
+  for (let i = 1; i < pontos.length; i++) {
+    const a = pontos[i - 1]!;
+    const b = pontos[i]!;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < MIN_TRECHO_EMBUTIDO_M) return false;
+  }
+  return true;
+}
+
 /** Remove pontos coincidentes ou colineares no meio de um segmento (sem afetar o alinhamento de entrada/saída). */
 function limparColineares(pts: readonly V3[]): V3[] {
   const semDup: V3[] = [];
@@ -206,9 +222,11 @@ export function calcularCaminhoPelaLaje(
   para: PortaDeEletroduto,
   cotaM: number,
 ): V3[] {
-  // Mesma parede: o eletroduto corre embutido dentro da espessura e não sobe até a laje (ficha fix-embutido).
+  // Mesma parede: o eletroduto corre embutido dentro da espessura e não sobe até a laje (ficha fix-embutido). Quando os
+  // pontos estão a profundidades diferentes, o desvio entre as paredes internas da caixa e do quadro é curto demais para
+  // as conexões; aí a rota sobe à laje em vez de ser recusada na gravação.
   const embutido = planejarCaminhoEmbutido(p, levelId, de, para);
-  if (embutido) return embutido.pontos;
+  if (embutido && trechosCabemEmbutido(embutido.pontos)) return embutido.pontos;
   const entDe = alinharPontoComEntrada(de, para.xyz[0], para.xyz[1], true);
   const entPara = alinharPontoComEntrada(para, de.xyz[0], de.xyz[1], false);
   const mesmoXy = Math.hypot(entPara.plano[0] - entDe.plano[0], entPara.plano[1] - entDe.plano[1]) < EPS;

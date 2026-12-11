@@ -23,23 +23,42 @@ export interface ResultadoLigarQuadro {
   linhas: LinhaResumoLigacao[];
 }
 
-function linhas(store: ProjectStore, planos: readonly PlanoLigacao[], recusados: ReadonlySet<Id>, lang: Lang): LinhaResumoLigacao[] {
+function textoDaLinha(nome: string, base: string, motivo: string | undefined, lang: Lang): string {
+  if (motivo === undefined) return base.replace('a ligar', 'ligado');
+  if (motivo) return traduzir(lang, 'm54_sem_caminho_motivo', { nome, motivo });
+  return traduzir(lang, 'm54_sem_caminho_recusado', { nome });
+}
+
+/**
+ * Linhas do resumo. Quando a gravação recusa um circuito, o texto traz o motivo real devolvido pelo motor (em vez do
+ * genérico "o traçado foi recusado"), com o rótulo no idioma da interface.
+ */
+export function linhasDoResumo(
+  store: ProjectStore,
+  planos: readonly PlanoLigacao[],
+  motivosRecusados: ReadonlyMap<Id, string>,
+  lang: Lang,
+): LinhaResumoLigacao[] {
   const p = store.project;
   return planos.map((plano) => {
     const semCaminho = plano.semLigacao[0]?.componenteId;
-    const recusada = recusados.has(plano.circuitoId);
-    const base = resumoDaLigacao(p, plano);
-    const texto = recusada
-      ? traduzir(lang, 'm54_sem_caminho_recusado', { nome: p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId })
-      : base.replace('a ligar', 'ligado');
+    const nome = p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId;
+    const texto = textoDaLinha(nome, resumoDaLigacao(p, plano), motivosRecusados.get(plano.circuitoId), lang);
     const primeiro = semCaminho ?? p.circuitosEletricos?.[plano.circuitoId]?.pontos[0]?.componenteId;
     return { circuitoId: plano.circuitoId, texto, ...(primeiro !== undefined ? { irPara: primeiro } : {}) };
   });
 }
 
+/** Primeiro motivo de cada circuito recusado (o motor pode devolver mais de um; a linha mostra o primeiro). */
+function motivosPorCircuito(recusados: readonly { circuitoId: Id; motivo: string }[]): Map<Id, string> {
+  const motivos = new Map<Id, string>();
+  for (const r of recusados) if (!motivos.has(r.circuitoId)) motivos.set(r.circuitoId, r.motivo);
+  return motivos;
+}
+
 function gravar(store: ProjectStore, planos: PlanoLigacao[]): ResultadoLigarQuadro {
   const r = gravarLigacoes(store, useUi.getState().levelId, planos);
-  return { gravados: r.gravados, linhas: linhas(store, planos, new Set(r.recusados.map((x) => x.circuitoId)), useI18n.getState().lang) };
+  return { gravados: r.gravados, linhas: linhasDoResumo(store, planos, motivosPorCircuito(r.recusados), useI18n.getState().lang) };
 }
 
 /** Liga TODOS os circuitos ao quadro numa transação (Ctrl+Z desfaz o conjunto). */

@@ -87,7 +87,10 @@ const chaveDeProblema = (d: { codigo: string; elementId?: Id; ligacaoId?: string
 /** Problemas de rede que `depois` tem e `antes` não tinha (afastada, incompatível, colada, curvatura): o que a edição causou. */
 export function problemasNovos(antes: Project, depois: Project): string[] {
   const velhos = new Set(diagnosticarRede(antes).filter((d) => CODIGOS_DE_REDE.has(d.codigo)).map(chaveDeProblema));
-  return diagnosticarRede(depois).filter((d) => CODIGOS_DE_REDE.has(d.codigo) && !velhos.has(chaveDeProblema(d))).map((d) => NOME_DO_PROBLEMA[d.codigo] ?? d.codigo);
+  return diagnosticarRede(depois).filter((d) => CODIGOS_DE_REDE.has(d.codigo) && !velhos.has(chaveDeProblema(d))).map((d) => {
+    const nome = NOME_DO_PROBLEMA[d.codigo] ?? d.codigo;
+    return d.motivo ? `${nome}: ${d.motivo}` : nome;
+  });
 }
 
 /** Ambiente que grava num projeto descartável (para ensaiar). */

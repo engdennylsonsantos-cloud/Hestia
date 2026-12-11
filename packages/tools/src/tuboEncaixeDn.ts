@@ -1,13 +1,13 @@
 import { planejarEncaixeDoTuboNaPorta, type PortaConector } from '@hestia/engine';
 import { isComponent, type Id } from '@hestia/model';
-import { ehFamiliaDeTubo } from './tuboApoio.ts';
+import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 import type { ToolEnv } from './types.ts';
 
 /*
  * Encaixe de bitola na porta (decisão do dono na 0.2.9): sempre que um tubo chega a uma porta de ligação de QUALQUER família
- * (aparelho sanitário, ralo, engate, caixa, válvula, tê, joelho, equipamento, caixa de eletroduto) com DN diferente, o tubo
- * mantém o DN e entram as reduções/ampliações junto da porta. Aqui é a ponte entre as ferramentas de ligação e o planejador
- * puro do motor (`planejarEncaixeDoTuboNaPorta`); tudo roda na transação aberta pelo chamador.
+ * (aparelho sanitário, ralo, engate, caixa, válvula, tê, joelho, equipamento, caixa de eletroduto, marcador de prumada) com DN
+ * diferente, o tubo mantém o DN e entram as reduções/ampliações junto da porta. Aqui é a ponte entre as ferramentas de ligação e o
+ * planejador puro do motor (`planejarEncaixeDoTuboNaPorta`); tudo roda na transação aberta pelo chamador.
  */
 
 export interface ResultadoEncaixeDn {
@@ -25,7 +25,7 @@ export function encaixarDnNaPorta(env: Pick<ToolEnv, 'project' | 'exec'>, tuboId
   const p = env.project();
   const dono = p.elements[alvo.componenteId];
   const fam = isComponent(dono) ? p.componentFamilies?.[dono.familyId] : undefined;
-  if (!fam || ehFamiliaDeTubo(fam)) return { tratado: false };
+  if (!fam || ehFamiliaDeTrechoDeTubo(fam)) return { tratado: false };
   const plano = planejarEncaixeDoTuboNaPorta(p, alvo, tuboId, tuboLigacaoId);
   if (!plano.ok) return { tratado: true, ...(plano.motivo ? { aviso: plano.motivo } : {}) };
   if (plano.reducoes === 0) return { tratado: false };

@@ -88,7 +88,7 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
     const [r0, r1] = recuosDoJoelho(e.projeto, e.regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
     const recuo = Math.max(r0, r1);
     const minimo = recuo > 0 ? 2 * recuo + MARGEM_ENTRE_JOELHOS : 0.05;
-    const desvio = recuo > 0 ? 3 * recuo : DESVIO_SEM_CURVA;
+    const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_SEM_CURVA;
     const caminho = obliquo
       ? planejarCaminhoNaBase(a.xyz, b.xyz, a.direcao ?? null, b.direcao ?? null, e.modo, minimo, desvio)
       : planejarCaminhoOrtogonal(a.xyz, b.xyz, saida, dirB ? eixoOposto(dirB) : null, e.modo, minimo, desvio);
@@ -230,7 +230,9 @@ export function rotasEmEixos(e: EntradaRota, a: PontoTubo, b: PontoTubo, sobA: M
   const [r0, r1] = recuosDoJoelho(e.projeto, regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
   const recuo = Math.max(r0, r1, rTe);
   const minimo = recuo > 0 ? 2 * recuo + MARGEM_ENTRE_JOELHOS : 0.05;
-  const lista = (piso: number): CaminhoOrtogonal[] => listarCaminhosOrtogonais(paraQuadro(q, a.xyz), paraQuadro(q, b.xyz), saidas, chegadas, e.modo, piso, recuo > 0 ? 3 * recuo : DESVIO_SEM_CURVA);
+  // O desvio em U/Z é um trecho entre dois joelhos: nunca menor que o mínimo (bitola pequena: 3×recuo fica abaixo).
+  const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_SEM_CURVA;
+  const lista = (piso: number): CaminhoOrtogonal[] => listarCaminhosOrtogonais(paraQuadro(q, a.xyz), paraQuadro(q, b.xyz), saidas, chegadas, e.modo, piso, desvio);
   let caminhos = lista(minimo);
   // Desvio em U ou Z só quando as direções das portas o exigem: senão o trecho curto ou longo demais pediria ajuste do ponto, não um zigue-zague.
   // Caminho reto que só falha no trecho mínimo fica na lista (a conferência explica); o desvio entra quando nenhum caminho reto existe.

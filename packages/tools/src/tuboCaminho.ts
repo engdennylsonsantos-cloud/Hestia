@@ -17,8 +17,8 @@ export type Eixo = readonly [number, number, number];
 const DIRECOES: readonly Eixo[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 /** Componente (m) abaixo da qual o desvio ao longo de um eixo é tratado como nulo (a última perna termina no ponto exato). */
 const TOLERANCIA = 0.005;
-/** Máximo de trechos procurados (4 joelhos). Acima disso não há caminho e o traçado cai no comportamento de antes, com aviso. */
-const MAXIMO_TRECHOS = 5;
+/** Máximo de trechos procurados (5 joelhos). Acima disso não há caminho e o traçado cai no comportamento de antes, com aviso. */
+const MAXIMO_TRECHOS = 6;
 /** Cosseno mínimo para tratar uma direção como um eixo do mundo (2,56°, a mesma tolerância da compatibilidade de ligações). */
 const COSSENO_EIXO = 0.999;
 

@@ -36,7 +36,7 @@
   border-radius: 3px;
 }
 
-/* Miniatura do detalhe 2D (ficha D6): ocupa a largura do painel; a cor da cota vem do tema. */
-.fam-det-miniatura { width: 100%; max-height: 220px; background: var(--fam-bg, transparent); --fam-cota: var(--danger); }
+/* Miniatura do detalhe 2D (ficha D6): nunca menor que o tamanho único das miniaturas; cresce com o painel. */
+.fam-det-miniatura { width: 100%; min-width: var(--thumb-lg-w); min-height: var(--thumb-lg-h); max-height: 220px; display: block; align-self: center; background: var(--fam-bg, transparent); --fam-cota: var(--danger); }
 /* Amostra de cor do domínio da ligação (cor de dado por variável CSS). */
 .fam-lig-amostra { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--cor); }

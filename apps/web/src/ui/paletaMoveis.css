@@ -156,9 +156,10 @@
 }
 
 .pal-movel svg {
-  width: 100%;
-  height: 64px;
+  width: var(--thumb-lg-w);
+  height: var(--thumb-lg-h);
   display: block;
+  align-self: center;
 }
 
 .pal-movel.do-projeto {
@@ -182,6 +183,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
+}
+
+/* Informações da família (DN e ligações ou L×P×A), no mesmo espaço que antes era só do nome. */
+.pal-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--fg-soft);
+}
+
+.pal-info > span {
+  white-space: nowrap;
 }
 
 .pal-vazio {

@@ -88,7 +88,7 @@ export function openingOptions(p: Project, kind: 'door' | 'window', lang: Lang =
     .filter((t) => t.kind === kind && aceita(t))
     .map((t) => {
       const shape = t.shape?.kind ?? 'rect';
-      return { id: t.id, name: t.name, code: t.code ?? '', family: openingFamilyName(t, lang), shape, shapeLabel: traduzir(lang, SHAPE_LABEL[shape]), subject: { kind, type: t } };
+      return { id: t.id, name: t.name, code: t.code ?? '', family: openingFamilyName(t, lang), shape, shapeLabel: traduzir(lang, SHAPE_LABEL[shape]), subject: { kind, type: t, materials: p.materials } };
     });
 }
 

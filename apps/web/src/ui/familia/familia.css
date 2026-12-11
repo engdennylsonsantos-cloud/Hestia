@@ -104,7 +104,7 @@
 .fam-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px; }
 .fam-tpl { font: inherit; color: var(--fg); text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); cursor: pointer; }
 .fam-tpl:hover { border-color: var(--accent); background: var(--accent-soft); }
-.fam-tpl svg { width: 100%; height: 78px; }
+.fam-tpl svg { width: var(--thumb-lg-w); height: var(--thumb-lg-h); align-self: center; display: block; }
 .fam-tpl small { color: var(--fg-faint); font-size: 11px; }
 .fam-tpl .fam-tag { align-self: flex-start; }
 

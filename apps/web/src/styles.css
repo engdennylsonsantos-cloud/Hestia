@@ -31,6 +31,15 @@
   --ic-ink: #5b6369;
   /* Altura da barra de título; o menu Arquivo começa abaixo dela. */
   --titlebar-h: 32px;
+  /*
+   * Tamanho único das miniaturas do programa: a pequena fica no botão do seletor de tipo; a grande nas listas,
+   * nas galerias de famílias e nas prévias de detalhe. Os valores acompanham `MINIATURA_SM`/`MINIATURA_LG`
+   * (`apps/web/src/ui/miniaturas.ts`), que geram os SVG na mesma proporção.
+   */
+  --thumb-sm-w: 64px;
+  --thumb-sm-h: 44px;
+  --thumb-lg-w: 96px;
+  --thumb-lg-h: 64px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
@@ -255,9 +264,12 @@ select option, select optgroup { line-height: 1.4; }
 .rv-preview .chip, .rv-preview .dims { position: absolute; bottom: 4px; font: 10px var(--font-mono); color: #4a5568; background: rgba(255, 255, 255, 0.8); padding: 0 5px; border-radius: 2px; }
 .rv-preview .chip { left: 5px; }
 .rv-preview .dims { right: 5px; max-width: calc(100% - 64px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Miniatura: sem os rótulos de texto do desenho (ficariam ilegíveis e poluiriam o nome acessível do botão). */
-.rv-thumb svg text { display: none; }
-.rv-thumb { width: 38px; height: 26px; flex: 0 0 auto; background: linear-gradient(#f7fafc, #e3e9ee); border: 1px solid var(--line); display: block; overflow: hidden; }
+/* Miniatura: a grande é o padrão das listas; a pequena (botão do seletor) esconde os textos, que não caberiam legíveis. */
+.rv-thumb { width: var(--thumb-lg-w); height: var(--thumb-lg-h); flex: 0 0 auto; background: linear-gradient(#f7fafc, #e3e9ee); border: 1px solid var(--line); display: block; overflow: hidden; }
+.rv-thumb-lg { width: var(--thumb-lg-w); height: var(--thumb-lg-h); }
+.rv-thumb-sm { width: var(--thumb-sm-w); height: var(--thumb-sm-h); }
+/* Só a pequena esconde os textos: na grande eles cabem e ajudam a ler o tipo. */
+.rv-thumb-sm svg text { display: none; }
 .rv-shaped { display: block; width: 100%; height: 100%; }
 .rv-shaped > svg { width: 100%; height: 100%; display: block; }
 .rv-mini { display: block; width: 100%; height: 100%; }
@@ -269,24 +281,46 @@ select option, select optgroup { line-height: 1.4; }
 .rv-stick { position: sticky; top: 0; z-index: 4; background: var(--panel); border-bottom: 1px solid var(--line-strong); padding-bottom: 6px; }
 .rv-stick.rv-stick-open { z-index: 30; }
 .rv-tsel-wrap { position: relative; margin: 6px 8px 0; }
-.rv-tsel { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--line-strong); background: var(--sheet); border-radius: var(--r); padding: 3px 8px; min-height: 38px; }
+.rv-tsel { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--line-strong); background: var(--sheet); border-radius: var(--r); padding: 3px 8px; min-height: calc(var(--thumb-sm-h) + 8px); }
 .rv-tsel:hover:not(:disabled), .rv-tsel[aria-expanded='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .rv-tsel:disabled { opacity: 0.6; cursor: default; }
 .rv-tsel .two { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .rv-tsel .two b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-tsel .two span { font-size: 11px; color: var(--fg-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-tsel .chev { color: var(--fg-faint); font-size: 10px; }
-.rv-menu { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 20; background: var(--sheet); border: 1px solid var(--accent); box-shadow: var(--shadow); max-height: 430px; display: flex; flex-direction: column; }
+.rv-menu { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 20; background: var(--sheet); border: 1px solid var(--accent); box-shadow: var(--shadow); max-height: 560px; display: flex; flex-direction: column; }
 .rv-menu .search { margin: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); padding: 3px 7px; background: var(--sheet); height: 24px; }
 .rv-menu .search:focus { outline: none; border-color: var(--accent); }
 .rv-menu .list { overflow: auto; padding-bottom: 4px; }
 .rv-menu .fam { font-weight: 600; padding: 4px 8px 2px; font-size: 11px; color: var(--fg-soft); background: var(--chrome); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); position: sticky; top: 0; }
-.rv-menu .opt { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 3px 8px 3px 14px; color: var(--fg); }
+.rv-menu .opt { display: flex; align-items: flex-start; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 5px 8px 5px 14px; color: var(--fg); min-height: calc(var(--thumb-lg-h) + 10px); }
 .rv-menu .opt:hover { background: var(--accent-soft); }
 .rv-menu .opt.on { background: var(--accent); color: var(--accent-fg); }
-.rv-menu .opt .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rv-menu .opt .c { font: 10px var(--font-mono); opacity: 0.7; }
+.rv-menu .opt .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rv-menu .opt .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-menu .opt .info { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 10.5px; line-height: 1.3; color: var(--fg-soft); }
+.rv-menu .opt .info > span { white-space: nowrap; }
+.rv-menu .opt.on .info { color: inherit; opacity: 0.85; }
+.rv-menu .opt .c { flex: 0 0 auto; margin-top: 1px; font: 10px var(--font-mono); opacity: 0.7; }
 .rv-menu .empty { padding: 10px; color: var(--fg-faint); }
+/* Cartão do tipo: aparece só depois da parada do ponteiro, por cima da paleta; não intercepta o mouse. */
+.rv-card { position: fixed; z-index: 85; width: min(440px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 24px)); overflow: auto; padding: 10px; border: 1px solid var(--accent); border-radius: 4px; background: var(--panel); color: var(--fg); box-shadow: var(--shadow); pointer-events: none; }
+.rv-card-head { display: flex; flex-direction: column; gap: 1px; margin-bottom: 8px; }
+.rv-card-head b { font-size: 12px; }
+.rv-card-head span { font-size: 11px; color: var(--fg-soft); }
+.rv-card-main { display: grid; place-items: center; height: 220px; overflow: hidden; border: 1px solid var(--line); background: linear-gradient(#f7fafc, #e3e9ee); }
+.rv-card-main > svg, .rv-card-main .section-svg { width: 100%; height: 100%; display: block; border: 0; background: transparent; }
+.rv-card-main > .rv-shaped, .rv-card-main > .rv-mini { width: 100%; height: 100%; }
+.rv-card-main > .rv-shaped > svg, .rv-card-main > .rv-mini > svg { width: 100%; height: 100%; display: block; }
+.rv-card-views { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rv-card-view { margin: 0; border: 1px solid var(--line); background: linear-gradient(#f7fafc, #e3e9ee); }
+.rv-card-view > div { display: grid; place-items: center; height: 150px; overflow: hidden; }
+.rv-card-view svg { width: 100%; height: 100%; display: block; }
+.rv-card-view figcaption { padding: 2px 6px; border-top: 1px solid var(--line); background: var(--chrome); color: var(--fg-soft); font-size: 10.5px; }
+.rv-card-params { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 8px 0 0; font-size: 11px; }
+.rv-card-params dt { color: var(--fg-soft); }
+.rv-card-params dd { margin: 0; font-family: var(--font-mono); }
+.rv-card-desc { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--fg-soft); font-size: 11px; line-height: 1.35; }
 .rv-filter { display: flex; gap: 6px; margin: 6px 8px 0; }
 .rv-filter .filt { flex: 1; min-width: 0; border: 1px solid var(--line-strong); background: var(--sheet); border-radius: var(--r); padding: 2px 8px; height: 24px; font-weight: 600; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
 .rv-filter .edit { border: 1px solid var(--line-strong); background: var(--panel); border-radius: var(--r); padding: 2px 10px; height: 24px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }

@@ -529,6 +529,7 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'setCaixaDoDispositivo':
     case 'setTabelasDimensionamento':
     case 'setEscolhaCircuito':
+    case 'setConfigFiacao':
     case 'addRotaFuga':
     case 'updateRotaFuga':
     case 'removeRotaFuga':

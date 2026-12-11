@@ -1,5 +1,7 @@
 import {
   FUNCOES_PECA_TUBULACAO,
+  PAPEIS_CONDUTOR,
+  type ConfigFiacao,
   TIPOS_COMANDO_ELETRICO,
   type ComandoEletrico,
   type EdicaoTipoTubulacao,
@@ -41,6 +43,8 @@ export type Mep029Command =
   | { type: 'setTabelasDimensionamento'; tabelas: Partial<TabelasDimensionamento> | null }
   /** Escolha manual do circuito; sem `secaoMm2` e sem `disjuntorA` limpa a escolha. */
   | { type: 'setEscolhaCircuito'; circuitoId: Id; secaoMm2?: number; disjuntorA?: number }
+  /** Ajustes da fiação (sobra, ocupação máxima, cores), campo a campo sobre o padrão; `null` volta ao padrão. */
+  | { type: 'setConfigFiacao'; config: ConfigFiacao | null }
   | { type: 'addRotaFuga'; rota: RotaFuga }
   | { type: 'updateRotaFuga'; id: Id; patch: Partial<Omit<RotaFuga, 'id' | 'saidaId'>> & { saidaId?: Id | null } }
   | { type: 'removeRotaFuga'; id: Id }
@@ -126,11 +130,37 @@ function validarTabelas(t: Partial<TabelasDimensionamento>): void {
   if (t.fatorTemperatura !== undefined && !positivo(t.fatorTemperatura)) throw new Error('O fator de temperatura precisa ser maior que zero.');
 }
 
-function setDimensionamento(p: Project, campo: 'tabelas' | 'escolhas', valor: unknown): void {
+function setDimensionamento(p: Project, campo: 'tabelas' | 'escolhas' | 'fiacao', valor: unknown): void {
   const d = { ...(p.dimensionamentoEletrico ?? {}) } as Record<string, unknown>;
   if (valor === undefined) delete d[campo];
   else d[campo] = valor;
   atribuir(p, 'dimensionamentoEletrico', Object.keys(d).length === 0 ? undefined : (d as Project['dimensionamentoEletrico']));
+}
+
+function validarConfigFiacao(c: ConfigFiacao): ConfigFiacao {
+  const out: ConfigFiacao = {};
+  if (c.sobraPct !== undefined) {
+    if (!finito(c.sobraPct) || c.sobraPct < 0 || c.sobraPct > 100) throw new Error('A sobra da fiação precisa estar entre 0 e 100 %.');
+    out.sobraPct = c.sobraPct;
+  }
+  if (c.sobraPorCaixaM !== undefined) {
+    if (!finito(c.sobraPorCaixaM) || c.sobraPorCaixaM < 0 || c.sobraPorCaixaM > 5) throw new Error('A sobra por caixa precisa estar entre 0 e 5 m.');
+    out.sobraPorCaixaM = c.sobraPorCaixaM;
+  }
+  if (c.ocupacaoMaxPct !== undefined) {
+    if (!finito(c.ocupacaoMaxPct) || c.ocupacaoMaxPct <= 0 || c.ocupacaoMaxPct > 100) throw new Error('A ocupação máxima do eletroduto precisa estar entre 0 e 100 %.');
+    out.ocupacaoMaxPct = c.ocupacaoMaxPct;
+  }
+  if (c.cores !== undefined) {
+    const cores: NonNullable<ConfigFiacao['cores']> = {};
+    for (const [papel, cor] of Object.entries(c.cores)) {
+      if (!(PAPEIS_CONDUTOR as readonly string[]).includes(papel)) throw new Error('Papel de condutor desconhecido: ' + papel);
+      if (typeof cor !== 'string' || !COR_HEX.test(cor)) throw new Error('A cor do condutor precisa ser #rrggbb.');
+      cores[papel as keyof typeof cores] = cor;
+    }
+    if (Object.keys(cores).length > 0) out.cores = cores;
+  }
+  return out;
 }
 
 // --- Comandos de iluminação e rotas ---------------------------------------------------------------------------------------
@@ -306,6 +336,14 @@ export function applyMep029Command(p: Project, c: Mep029Command): void {
       setDimensionamento(p, 'escolhas', Object.keys(escolhas).length === 0 ? undefined : escolhas);
       break;
     }
+    case 'setConfigFiacao': {
+      if (c.config === null || Object.keys(c.config).length === 0) {
+        setDimensionamento(p, 'fiacao', undefined);
+        break;
+      }
+      setDimensionamento(p, 'fiacao', validarConfigFiacao(c.config));
+      break;
+    }
     case 'addRotaFuga': {
       validarRota(p, c.rota);
       if (typeof c.rota.id !== 'string' || c.rota.id === '') throw new Error('A rota de fuga precisa de um id.');
@@ -346,6 +384,7 @@ export function mep029CommandLabel(c: Mep029Command): string {
     case 'setCaixaDoDispositivo': return c.caixaId === null ? 'Soltar dispositivo da caixa' : 'Pôr dispositivo na caixa';
     case 'setTabelasDimensionamento': return c.tabelas === null ? 'Restaurar tabelas de dimensionamento' : 'Editar tabelas de dimensionamento';
     case 'setEscolhaCircuito': return 'Escolher condutor e disjuntor do circuito';
+    case 'setConfigFiacao': return c.config === null ? 'Restaurar ajustes da fiação' : 'Alterar ajustes da fiação';
     case 'addRotaFuga': return 'Criar rota de fuga';
     case 'updateRotaFuga': return 'Alterar rota de fuga';
     case 'removeRotaFuga': return 'Apagar rota de fuga';

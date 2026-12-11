@@ -64,6 +64,22 @@ export interface FiltroSistema {
 /** Filtro de sistemas da vista. A chave é o id do sistema (`Project.sistemasMep`), `dominio:<dominio>` ou `circuito:<id>`. */
 export type FiltroSistemasVista = Record<string, FiltroSistema>;
 
+/** Papel de um condutor no eletroduto (fiação como objeto). */
+export const PAPEIS_CONDUTOR = ['fase', 'neutro', 'terra', 'retorno', 'viajante'] as const;
+export type PapelCondutor = (typeof PAPEIS_CONDUTOR)[number];
+
+/**
+ * Ajustes da fiação (todos opcionais; ausente = valor padrão): sobra percentual sobre o comprimento dos trechos, sobra por caixa
+ * ou quadro (m), taxa de ocupação máxima do eletroduto (%) e cor de cada papel (#rrggbb). Os condutores em si são DERIVADOS dos
+ * circuitos, dos comandos de luz e da rede de eletrodutos: nada deles é gravado no arquivo.
+ */
+export interface ConfigFiacao {
+  sobraPct?: number;
+  sobraPorCaixaM?: number;
+  ocupacaoMaxPct?: number;
+  cores?: Partial<Record<PapelCondutor, string>>;
+}
+
 export interface EscolhaCircuito {
   secaoMm2?: number;
   disjuntorA?: number;
@@ -73,6 +89,8 @@ export interface EscolhaCircuito {
 export interface DimensionamentoEletrico {
   tabelas?: Partial<TabelasDimensionamento>;
   escolhas?: Record<Id, EscolhaCircuito>;
+  /** Ajustes da fiação (sobra, ocupação máxima, cores); ausente = padrões. */
+  fiacao?: ConfigFiacao;
 }
 
 /** Rota de fuga desenhada pelo usuário: polilinha em mm no nível; `saidaId` = porta marcada como saída. */

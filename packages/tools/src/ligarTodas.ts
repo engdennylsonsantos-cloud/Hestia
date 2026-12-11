@@ -175,7 +175,7 @@ function destinosParaPorta(
 
   // 2) Meios de tubos compatíveis no nível (ramal na rede principal mais próxima).
   const familiasTubo = new Set<string>();
-  const famsComCentro: Array<{ d: number; dest: DestinoLigacao }> = [];
+  const famsComCentro: Array<{ d: number; dz: number; dest: DestinoLigacao }> = [];
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || e.levelId !== levelId || e.id === orig.componentId || !ehTuboReal(p, e)) continue;
     const ext = extremosDoTubo(p, e);
@@ -185,7 +185,7 @@ function destinosParaPorta(
   for (const famId of familiasTubo) {
     const meio = meioDeTubo(p, famId, { x: origPos[0], y: origPos[1] }, origPos[2], 30, 0.15, 30, orig.componentId);
     if (meio && meio.ext.dn >= dnOrig - 0.5) {
-      famsComCentro.push({ d: dist2d(origPos, meio.xyz), dest: { tipo: 'meio', meio } });
+      famsComCentro.push({ d: dist2d(origPos, meio.xyz), dz: 0, dest: { tipo: 'meio', meio } });
     }
   }
 
@@ -207,10 +207,11 @@ function destinosParaPorta(
     const comp = p.elements[l.componentId] as Component;
     const ehPrumada = /prumada/i.test(comp.familyId) || /prumada/i.test(comp.mark);
     const d = dist2d(origPos, l.lig.posicaoMundo) - (ehPrumada ? 0.5 : 0);
-    famsComCentro.push({ d, dest: { tipo: 'porta', alvo: l } });
+    // Prumada no mesmo ponto em planta (base e topo): desempata pela cota, para a origem acima pegar o topo e a origem abaixo, a base.
+    famsComCentro.push({ d, dz: ehPrumada ? Math.abs(l.lig.posicaoMundo[2] - origPos[2]) : 0, dest: { tipo: 'porta', alvo: l } });
   }
 
-  famsComCentro.sort((x, y) => x.d - y.d);
+  famsComCentro.sort((x, y) => (Math.abs(x.d - y.d) > 1e-6 ? x.d - y.d : x.dz - y.dz));
   for (const item of famsComCentro.slice(0, 6)) out.push(item.dest);
   return out;
 }
@@ -267,7 +268,7 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
     let ultimaSugestao: string | undefined;
 
     for (const dest of candidatos) {
-      const alts = planejarLigacao(store.project, atualOrig, dest, { declividade: opc.declividade ?? 0, lang: langOf(env) });
+      const alts = planejarLigacao(store.project, atualOrig, dest, opc.declividade === undefined ? { lang: langOf(env) } : { declividade: opc.declividade, lang: langOf(env) });
       const semBloq = alts.filter((a) => a.bloqueado === undefined);
       const semCruzar = semBloq.find((a) => !cruzaTuboNoMesmoNivel(store.project, a));
       if (!semCruzar) {

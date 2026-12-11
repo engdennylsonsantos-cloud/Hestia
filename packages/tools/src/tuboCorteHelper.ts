@@ -60,12 +60,13 @@ export function portaNaVistaEm(
   tol: number,
   ponta: LigacaoResolvida | null,
   bitolaLivre: boolean,
-  opts: { excluirOrigem?: readonly number[]; excluirCompId?: Id; hidden?: ReadonlySet<Id> } = {},
+  opts: { excluirOrigem?: readonly number[]; excluirCompId?: Id; hidden?: ReadonlySet<Id>; zRef?: number } = {},
 ): LigacaoAberta | null {
   const base = opts.excluirOrigem ? semOrigem(ligacoesAbertas(p), opts.excluirOrigem) : ligacoesAbertas(p);
   let melhor: LigacaoAberta | null = null;
   let melhorD = Infinity;
   let melhorProf = Infinity;
+  let melhorDz = Infinity;
   for (const ab of base) {
     if (opts.hidden?.has(ab.componentId) || (opts.excluirCompId && ab.componentId === opts.excluirCompId)) continue;
     if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) continue;
@@ -75,10 +76,14 @@ export function portaNaVistaEm(
     const mv = mundoParaVista(q, ab.lig.posicaoMundo);
     if (!dentro(q, mv.t, mv.prof)) continue;
     const d = Math.hypot(mv.t - tz.x, mv.z - tz.y);
-    if (d <= tol && (d < melhorD - 1e-6 || (Math.abs(d - melhorD) <= 1e-6 && mv.prof < melhorProf))) {
+    if (d > tol) continue;
+    const dz = opts.zRef === undefined ? 0 : Math.abs(ab.lig.posicaoMundo[2] - opts.zRef);
+    const empate = Math.abs(d - melhorD) <= 1e-6;
+    if (d < melhorD - 1e-6 || (empate && (opts.zRef !== undefined ? dz < melhorDz : mv.prof < melhorProf))) {
       melhor = ab;
       melhorD = d;
       melhorProf = mv.prof;
+      melhorDz = dz;
     }
   }
   return melhor;

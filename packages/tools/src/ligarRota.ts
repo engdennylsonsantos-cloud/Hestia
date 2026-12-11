@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
+  declividadePadraoDoTubo,
   planejarCaminhoEmbutido,
   podeEncaixarDnDiferente,
   regrasDoTubo,
@@ -9,8 +10,9 @@ import {
   type LigacaoNoMundo,
   type RegrasConexao,
 } from '@hestia/engine';
-import { familiaDaBiblioteca, isComponent, type Familia, type Id, type Project } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, notaDe, type Familia, type Id, type Project } from '@hestia/model';
 import { t as traduzir, type Lang } from './i18n.ts';
+import { caimentoDaRota } from './ligarRotaCaimento.ts';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { dnNominalDaPonta, ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
@@ -225,20 +227,27 @@ function candidatosDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, meio: M
   if (!regras) return [];
   const fams = familiasDasRegras(e.projeto, regras);
   const planos: PlanoCadeia[] = [];
-  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
-  if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ pts: [a, b], dns: [e.dn] });
+  // Com declividade diferente de zero a rota em eixos (que respeita a direção das entradas) é a que permite chegar de frente ao tê; a
+  // reta fica só como último recurso quando não existe caminho em eixos.
   if (e.declividade === 0) {
-    for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
-      planos.push(...rotasEmEixos({ ...e, modo }, a, b, naOrigem ? meio : null, naOrigem ? null : meio));
-    }
+    const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
+    if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ pts: [a, b], dns: [e.dn] });
+  }
+  for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
+    planos.push(...rotasEmEixos({ ...e, modo }, a, b, naOrigem ? meio : null, naOrigem ? null : meio));
+  }
+  if (planos.length === 0) {
+    const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
+    if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ pts: [a, b], dns: [e.dn] });
   }
   const vistos = new Set<string>();
   const out: Array<{ v: Verificacao; rotulo: RotuloPecaLigacao }> = [];
   let primeiroErro: Verificacao | null = null;
   for (const pl of planos) {
-    const comPe = comPes(e, pl, naOrigem ? meio : null, naOrigem ? null : meio, fams);
+    const plano = e.declividade === 0 ? pl : { ...pl, pts: caimentoDaRota(pl.pts, e.declividade) };
+    const comPe = comPes(e, plano, naOrigem ? meio : null, naOrigem ? null : meio, fams);
     if ('motivo' in comPe) {
-      primeiroErro ??= { bloqueio: comPe, pts: pl.pts, cadeia: [], dns: pl.dns };
+      primeiroErro ??= { bloqueio: comPe, pts: plano.pts, cadeia: [], dns: plano.dns };
       continue;
     }
     const chave = chaveRota(comPe.pts);
@@ -261,10 +270,6 @@ function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: Pont
   // O desvio em U/Z também é um trecho entre dois joelhos: nunca menor que o mínimo (em bitola pequena 3×recuo fica abaixo).
   const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_PADRAO;
   const cadeias: PlanoCadeia[] = [];
-  if (e.declividade !== 0) {
-    const v = verificarTraco(e, a, b, []);
-    return [v];
-  }
   const vistos = new Set<string>();
   const adicionarPts = (pts: PontoTubo[]): void => {
     const k = chaveRota(pts);
@@ -287,13 +292,40 @@ function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: Pont
   if (cadeias.length === 0) return [verificarTraco({ ...e, respeitaEntradas: true }, a, b, [])];
   const viaveis: Verificacao[] = [];
   let primeiroErro: Verificacao | null = null;
-  for (const c of cadeias) {
+  // Com declividade, a rota ortogonal (que respeita a direção das portas) ganha a cota do caimento a partir da origem.
+  const cadeiasFinais = e.declividade === 0 ? cadeias : cadeias.map((c): PlanoCadeia => ({ ...c, pts: caimentoDaRota(c.pts, e.declividade) }));
+  for (const c of cadeiasFinais) {
     const v = conferirCadeia(e, c, [], Boolean(regras && temConexoes(p, regras)));
     if (!v.bloqueio) viaveis.push(v);
     else primeiroErro ??= v;
     if (viaveis.length >= 6) break;
   }
   return viaveis.length > 0 ? viaveis : [primeiroErro ?? verificarTraco(e, a, b, [])];
+}
+
+/**
+ * Declividade (%) do trecho criado pela ligação. Sem valor explícito, vale a declividade padrão do tipo de tubulação para o DN (notas de
+ * projeto; esgoto desce no sentido do traçado). O sinal segue o escoamento: se a origem recebe (entrada) ou o destino sai (saída), o
+ * fluxo vai do destino para a origem, então o traçado sobe da origem ao destino. Sem padrão, 0 (trecho horizontal).
+ */
+export function declividadeDaLigacao(
+  p: Project,
+  famTuboId: string,
+  dn: number,
+  dominio: string,
+  fluxoOrigem: string,
+  fluxoDestino: string,
+  explicita?: number,
+): number {
+  if (explicita !== undefined) return explicita;
+  let padrao = declividadePadraoDoTubo(famTuboId, dn, p);
+  // Família de esgoto sem tipo próprio (genérica): cai na nota de declividade do esgoto pelo DN, desce no sentido do traçado.
+  if (padrao === null && dominio === 'esgoto') {
+    const nota = notaDe(p, dn <= 75 ? 'decl.esgoto.ateDn75' : 'decl.esgoto.dn100ouMais');
+    padrao = Number.isFinite(nota) ? -Math.abs(nota) : 0;
+  }
+  const sentidoInvertido = fluxoOrigem === 'entrada' || fluxoDestino === 'saida';
+  return sentidoInvertido ? -(padrao ?? 0) : (padrao ?? 0);
 }
 
 function bloqAlt(motivo: string, sugestao: string | null, a: V3, b: V3): AlternativaLigacao[] {
@@ -387,6 +419,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
   }
   const ctx: ContextoTraco = { familia, pontas };
   const luvaEmLinha = domO === 'eletroduto';
+  const destFluxo = alvoResolvido.tipo === 'porta' ? alvoResolvido.alvo.lig.fluxo : 'ambos';
   const entrada: EntradaRota = {
     projeto: pPlan,
     ctx,
@@ -394,7 +427,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     levelId,
     dn: dnOrig,
     modo: 'subir_primeiro' as ModoCota,
-    declividade: opc.declividade ?? 0,
+    declividade: declividadeDaLigacao(p, famTuboId, dnOrig, domO, origem.lig.fluxo, destFluxo, opc.declividade),
     luvaEmLinha,
     respeitaEntradas: true,
     embutido: true,

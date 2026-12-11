@@ -23,17 +23,26 @@ const TOLERANCIA_PORTA_M = 0.15;
 const PX_PORTA = 14;
 const RAIO_HALO = 8;
 
-function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id): LigacaoAberta | null {
+/**
+ * Porta mais próxima do cursor (no plano). Portas no mesmo ponto em planta (base e topo de uma prumada) empatam em planta: desempata
+ * pela cota, então a origem acima pega o topo e a origem abaixo pega a base (`zRef`, cota da origem).
+ */
+function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id, zRef?: number): LigacaoAberta | null {
   let melhor: LigacaoAberta | null = null;
   let dMin = Infinity;
+  let dzMin = Infinity;
   for (const l of ligacoesAbertas(p)) {
     if (excluirCompId && l.componentId === excluirCompId) continue;
     const c = p.elements[l.componentId];
     if (!isComponent(c) || c.levelId !== levelId) continue;
     if (!DOMINIOS_DE_TUBO.has(l.lig.dominio)) continue;
     const d = Math.hypot(l.lig.posicaoMundo[0] - at.x, l.lig.posicaoMundo[1] - at.y);
-    if (d <= tol && d < dMin) {
+    if (d > tol) continue;
+    const dz = zRef === undefined ? 0 : Math.abs(l.lig.posicaoMundo[2] - zRef);
+    const empate = Math.abs(d - dMin) <= 1e-9;
+    if (d < dMin - 1e-9 || (empate && dz < dzMin)) {
       dMin = d;
+      dzMin = dz;
       melhor = l;
     }
   }
@@ -146,12 +155,16 @@ export class LigarTool extends ToolBase {
   private buscarPorta(p: Project, at: Vec2, excluirCompId?: Id, ptr?: PointerInfo): LigacaoAberta | null {
     const q = this.quadroVista();
     if (q) {
-      return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, { excluirCompId, hidden: this.env.section?.()?.hidden?.() });
+      return portaNaVistaEm(p, q, at, this.tolerancia(), null, true, {
+        excluirCompId,
+        hidden: this.env.section?.()?.hidden?.(),
+        zRef: this.origem?.lig.posicaoMundo[2],
+      });
     }
     if (ptr && (ptr.ray3d || ptr.hitZ !== undefined)) {
       return alvoLigar3d(this.env, ptr, this.tolerancia(), excluirCompId).porta;
     }
-    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId);
+    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId, this.origem?.lig.posicaoMundo[2]);
   }
 
   private resolverDestino(p: Project, ptr: PointerInfo, permitirAmbiente: boolean): DestinoLigacao | null {

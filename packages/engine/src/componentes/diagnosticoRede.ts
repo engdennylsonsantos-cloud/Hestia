@@ -223,7 +223,9 @@ function diagnosticarInclinacao(p: Project, c: Component, noMundo: Map<Id, Ligac
   if (!limite || dnAcimaDoLimite(p, c, a, limite)) return;
   const pct = declividadePercentual(a, b);
   if (pct === null) return;
-  if (pct < limite.minPercentual || pct > limite.maxPercentual) out.push({ codigo: 'inclinacao_fora_limite', elementId: c.id, valor: pct });
+  // Folga de arredondamento: 1 % exato calculado em ponto flutuante pode sair 0,9999999999999996 e não é "fora da faixa".
+  const FOLGA_PCT = 1e-9;
+  if (pct < limite.minPercentual - FOLGA_PCT || pct > limite.maxPercentual + FOLGA_PCT) out.push({ codigo: 'inclinacao_fora_limite', elementId: c.id, valor: pct });
 }
 
 /** Componentes conexos das instâncias pelas conexões gravadas (só as que apontam para instâncias existentes). */

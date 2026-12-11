@@ -80,5 +80,6 @@ export function irParaElemento(id: Id, mensagem: string): void {
   goToIssue({ severity: 'warning', code: 'ligar-quadro', message: mensagem, elementId: id });
   const el = editor.project.elements[id];
   const v = editor.viewport();
-  if (el?.kind === 'component' && v) editor.setViewport({ ...v, cx: el.x, cy: el.y });
+  // Seleciona a peça e dá zoom (ao menos 120 px/m) para ela ficar legível no centro da tela.
+  if (el?.kind === 'component' && v) editor.setViewport({ ...v, cx: el.x, cy: el.y, zoom: Math.max(v.zoom, 120) });
 }

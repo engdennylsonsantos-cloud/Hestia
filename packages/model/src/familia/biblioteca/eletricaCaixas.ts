@@ -80,21 +80,25 @@ const CAIXA_4X4 = familiaEletrica({
   verificacoes: CABE,
 });
 
-const CAIXA_OCTOGONAL = familiaEletrica({
-  id: 'fam_caixa_octogonal',
-  nome: 'Caixa octogonal de embutir',
-  categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa octogonal de teto (diâmetro L = A, CONFERIR): parede de anel circular e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, superior, inferior e de fundo, no DN do tipo. Modelada como circular (sem os oito lados).',
-  hospedagem: 'parede',
-  parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
-  corpos: corposCaixaOctogonalRealista(),
-  ligacoes: ligacoesDaCaixa(),
-  simbolos: [simboloCaixaEsquematico('octogonal')],
-  ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
-  tipos: tiposDn([20, 25], () => ({ L: 100, A: 100, P: 50 })),
-  tipoPadrao: 'dn20',
-  verificacoes: CABE,
-});
+const CAIXA_OCTOGONAL: Familia = {
+  ...familiaEletrica({
+    id: 'fam_caixa_octogonal',
+    nome: 'Caixa octogonal de embutir',
+    categoria: 'dispositivo_eletrico',
+    descricao: 'Caixa octogonal de teto (diâmetro L = A, CONFERIR): parede de anel circular e fundo, face aberta em y = 0. Entradas de eletroduto nas faces laterais, superior, inferior e de fundo, no DN do tipo. Modelada como circular (sem os oito lados).',
+    hospedagem: 'parede',
+    parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA)],
+    corpos: corposCaixaOctogonalRealista(),
+    ligacoes: ligacoesDaCaixa(),
+    simbolos: [simboloCaixaEsquematico('octogonal')],
+    ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
+    tipos: tiposDn([20, 25], () => ({ L: 100, A: 100, P: 50 })),
+    tipoPadrao: 'dn20',
+    verificacoes: CABE,
+  }),
+  // Caixa de teto: nasce com o topo encostado no forro (o `A` desce a partir dele), sem editar a Elevação Z (vistoria 11/12, A5).
+  montagemTeto: { modo: 'sobreposta' },
+};
 
 const CAIXA_PASSAGEM = familiaEletrica({
   id: 'fam_caixa_passagem',

@@ -1,5 +1,6 @@
 import { isComponent, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
+import { langOf } from './i18n.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
@@ -266,7 +267,7 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
     let ultimaSugestao: string | undefined;
 
     for (const dest of candidatos) {
-      const alts = planejarLigacao(store.project, atualOrig, dest, { declividade: opc.declividade ?? 0 });
+      const alts = planejarLigacao(store.project, atualOrig, dest, { declividade: opc.declividade ?? 0, lang: langOf(env) });
       const semBloq = alts.filter((a) => a.bloqueado === undefined);
       const semCruzar = semBloq.find((a) => !cruzaTuboNoMesmoNivel(store.project, a));
       if (!semCruzar) {

@@ -135,6 +135,7 @@ function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean 
     <button className={cls('rb-btn', large ? 'rb-large' : 'rb-small rb-iconly', f.on && 'on', f.soon && 'soon')} title={f.title} aria-label={f.label} aria-pressed={f.on || undefined} disabled={f.disabled} onClick={f.onClick}>
       <Icon name={f.icon} size={large ? 28 : 16} />
       {large && <span className="rb-lbl">{f.label}{arrow ? ' ▾' : ''}</span>}
+      {!large && <span className="rb-lbl-s">{f.label}</span>}
     </button>
   );
 }
@@ -280,7 +281,7 @@ function Leaf({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lan
 
 export function PanelView({ panel, ctx, lang }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang }): ReactElement {
   return (
-    <div className="rb-panel" role="group" aria-label={txt(panel.title, lang)}>
+    <div className="rb-panel" data-panel={panel.id} role="group" aria-label={txt(panel.title, lang)}>
       <div className="rb-cols">{panel.items.map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>
       <div className="rb-title">{txt(panel.title, lang)}</div>
     </div>

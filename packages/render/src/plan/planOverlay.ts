@@ -308,6 +308,14 @@ export function buildPlanLiveOverlay(input: PlanInput): PlanOps {
   const { geo, view, style } = planContext(input);
   const out = vazio();
   const previa = previewOverlay(input.preview, theme, (ids) => elementHighlight(p, geo, ids, theme.accent, 0.2, view));
+  const tip = input.inference ? snapTooltipLabel(input.inference, p, input.lang) : null;
+  // Etiqueta da prévia (ex.: "Porta: ...") no mesmo ponto da captura ficava sobre o balão do snap (vistoria 11/12, A7): desce.
+  if (tip && input.inference) {
+    const alvo = input.inference.point;
+    for (const l of previa.labels) {
+      if (Math.hypot(l.at.x - alvo.x, l.at.y - alvo.y) < 0.05) l.dy = (l.dy ?? 0) + 30;
+    }
+  }
   out.fills.push(...previa.fills);
   out.strokes.push(...previa.strokes);
   out.labels.push(...previa.labels);
@@ -319,7 +327,6 @@ export function buildPlanLiveOverlay(input: PlanInput): PlanOps {
   if (input.inference) {
     out.strokes.push(...guideStrokes(input.inference.guides, theme));
     out.strokes.push(...snapMarker(input.inference, theme));
-    const tip = snapTooltipLabel(input.inference, p, input.lang);
     if (tip) out.labels.push(tip);
   }
   if (input.tagGhost) {

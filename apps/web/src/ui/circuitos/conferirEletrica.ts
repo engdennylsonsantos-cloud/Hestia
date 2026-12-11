@@ -1,5 +1,5 @@
 import {
-  diagnosticarEletrica, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica,
+  avisosDeOcupacao, diagnosticarEletrica, textoDoAvisoLimite, verificarComandos, verificarLimitesDeCircuitos, verificarRedeEletrica, classeEletrica,
 } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { t as traduzir, type Lang } from '../../editor/i18n.ts';
@@ -82,6 +82,13 @@ export function conferirEletrica(p: Project, lang: Lang = 'pt'): ItemConferir[] 
     adicionar(d.codigo, d.elementId, d.circuitoId, d.valor, d.limite);
   }
   for (const a of verificarRedeEletrica(p)) adicionar(a.codigo, a.elementId, a.circuitoId, a.valor, a.limite);
+  // Fiação: eletroduto com mais condutores do que o limite de ocupação do projeto (só avisa).
+  for (const a of avisosDeOcupacao(p)) {
+    const chave = `${a.codigo}|${a.elementId}|`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    itens.push({ codigo: a.codigo, gravidade: 'aviso', elementId: a.elementId, texto: traduzir(lang, 'fio_conferir_ocupacao', { n: a.condutores, pct: Math.round(a.valor * 10) / 10, limite: a.limite }) });
+  }
   for (const a of verificarLimitesDeCircuitos(p)) {
     const chave = `${a.codigo}|${a.elementId}|${a.circuitoId}`;
     if (vistos.has(chave)) continue;

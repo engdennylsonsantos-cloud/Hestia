@@ -8,7 +8,7 @@ import {
 import { familiaDaBiblioteca, isComponent, ProjectStore, type Familia, type Id, type Project } from '@hestia/model';
 import type { AlternativaLigacao } from './ligarRota.ts';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
-import { pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { dnNominalDaPonta, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { bloqueio, ensaiarPlano, planoVazio } from './tuboPegadoresPlano.ts';
 import { conferirCadeia, type EntradaRota } from './tuboRota.ts';
@@ -104,10 +104,8 @@ export function planejarLigacaoPorCaminho(
   const compO = p.elements[orig.componentId];
   const levelId = isComponent(compO) ? compO.levelId : (p.levels[0]?.id ?? 'lv_0');
   const dom = orig.lig.dominio;
-  const dnDaLigacao = (l: { dnNominal?: number; diametro: number }): number =>
-    typeof l.dnNominal === 'number' ? l.dnNominal : Math.round(l.diametro * 1000);
-  const dnOrig = dnDaLigacao(orig.lig);
-  const dnDest = dnDaLigacao(dest.lig);
+  const dnOrig = dnNominalDaPonta(p, orig);
+  const dnDest = dnNominalDaPonta(p, dest);
   const diamIguais = Math.abs(dnOrig - dnDest) <= 0.5;
   const dnPorta = dnOrig;
   const dn = diamIguais ? dnPorta : Math.round(opts.dn ?? dnPorta);

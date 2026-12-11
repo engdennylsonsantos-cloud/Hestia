@@ -1,9 +1,9 @@
-import { calcularCaminhoPelaLaje, type PlanoLigacao, type PortaDeEletroduto } from '@hestia/engine';
+import { calcularCaminhoPelaLaje, podeEncaixarDnDiferente, type PlanoLigacao, type PortaDeEletroduto } from '@hestia/engine';
 import type { Id, ProjectStore } from '@hestia/model';
 import { FAMILIA_ELETRODUTO } from './eletrodutoTool.ts';
 import { planejarLigacao } from './ligarRota.ts';
 import { planejarLigacaoPorCaminho } from './ligarRotaCaminho.ts';
-import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
+import { dnNominalDaPonta, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 import { aplicarPlanoTrecho } from './tuboPegadoresPlano.ts';
 import type { ToolEnv, ToolOptions } from './types.ts';
 
@@ -67,8 +67,21 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
           resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: 'Porta indisponível ou já conectada.' });
           continue;
         }
+        // O eletroduto nasce no DN nominal da porta (o da origem): quando o destino tem outro DN, só grava se houver redução/ampliação;
+        // sem peça de redução, recusa a rota em vez de gravar um tubo "DN incoerente".
+        const dnDe = r.de.dn ?? dnNominalDaPonta(store.project, orig);
+        const dnPara = r.para.dn ?? dnNominalDaPonta(store.project, dest);
+        if (Math.abs(dnDe - dnPara) > 0.5 && !podeEncaixarDnDiferente(store.project, FAMILIA_ELETRODUTO, 'eletroduto', dnPara, dnDe)) {
+          resultado.recusados.push({
+            circuitoId: plano.circuitoId,
+            de: nomeDaPorta(r.de),
+            para: nomeDaPorta(r.para),
+            motivo: `DN diferente sem redução: origem DN ${dnDe} mm e destino DN ${dnPara} mm.`,
+          });
+          continue;
+        }
         const caminho = r.pontos ?? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM);
-        const porLaje = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: plano.dn, familiaId: FAMILIA_ELETRODUTO });
+        const porLaje = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: FAMILIA_ELETRODUTO });
         if (porLaje.bloqueado === undefined) {
           const applied = aplicarPlanoTrecho(env, porLaje, 'Ligar circuitos ao quadro');
           if (applied.ok) resultado.gravados += Math.max(1, porLaje.fantasmas.length);
@@ -78,7 +91,7 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
         // Caixas antigas (`fam_caixa_4x4`, De=25mm) vs quadro (DN=20mm): aceita rota pela laje quando o único conflito é a bitola da ponta.
         const bitolaMista = Math.abs(orig.lig.diametro - dest.lig.diametro) > 0.0005;
         if (bitolaMista) {
-          const comTolerancia = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: plano.dn, familiaId: FAMILIA_ELETRODUTO, ignorarBitolaPonta: true });
+          const comTolerancia = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: FAMILIA_ELETRODUTO, ignorarBitolaPonta: true });
           if (comTolerancia.bloqueado === undefined && (comTolerancia.passos ?? []).every((passo) => passo(env, []))) {
             resultado.gravados += Math.max(1, comTolerancia.fantasmas.length);
             continue;

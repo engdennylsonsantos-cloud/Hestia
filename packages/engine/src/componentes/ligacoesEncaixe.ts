@@ -93,10 +93,14 @@ export function dnNominalDaPorta(res: ResolucaoFamilia, lig: LigacaoResolvida): 
   };
   const dn2 = numeroDoEnv(res.env, 'DN2') ?? nominais[1] ?? null;
   if (dn2 === null) {
-    // Tubo/eletroduto: o DN do tipo manda, mesmo com diâmetro externo diferente (DN 100 da Krona = 101,6 mm). Fora do
-    // tubo, só usa o DN quando a própria porta é declarada nele; porta medida pelo externo de uma família com DN para
-    // outra finalidade (entrada de caixa, por exemplo) continua comparada pela medida.
-    if (ehTubo || Math.abs(medida - dn) <= TOLERANCIA_DN_MM) return dn;
+    // Tubo/eletroduto: o DN do tipo manda, mesmo com diâmetro externo diferente (DN 100 da Krona = 101,6 mm). Dispositivo
+    // elétrico (caixa de parede, quadro, tomada): a porta é a entrada do eletroduto e o DN nominal da instância manda, mesmo
+    // quando a expressão do diâmetro é o `De` do tipo (caixa 4×2 no DN 20 tem porta medida em 25 mm). A exceção é a porta com
+    // diâmetro próprio declarado (`dEntrada` da caixa de passagem): aí vale a medida do conector. Fora disso, só usa o DN
+    // quando a própria porta é declarada nele.
+    const entradaPropria = numeroDoEnv(res.env, 'dEntrada');
+    const dispositivoComDnDaInstancia = res.categoria === 'dispositivo_eletrico' && (entradaPropria === null || entradaPropria <= 0);
+    if (ehTubo || dispositivoComDnDaInstancia || Math.abs(medida - dn) <= TOLERANCIA_DN_MM) return dn;
     return undefined;
   }
   // Bitola composta: associa as duas nominais às duas medidas externas POR TAMANHO, não pela ordem das colunas do catálogo

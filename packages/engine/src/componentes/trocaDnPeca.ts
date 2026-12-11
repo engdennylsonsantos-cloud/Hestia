@@ -14,7 +14,7 @@ import { CONEXOES_POR_DOMINIO } from './conexoesAutomaticas.ts';
 import { trechoMinimoDe } from './conformidadeConexoes.ts';
 import { diagnosticarRede, type CodigoDiagnostico } from './diagnosticoRede.ts';
 import { resolverComponente } from './instancia.ts';
-import { ligacoesDoComponenteNoMundo, posicaoDaPontaNaBolsa, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { dnNominalDaPorta, ligacoesDoComponenteNoMundo, posicaoDaPontaNaBolsa, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { centroDaPeca } from './movimentoLigadoRede.ts';
 import { comprimentoDoSegmento, trechoDeTubo } from './orientarSegmento.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type TipoConexao } from './posicaoConexao.ts';
@@ -517,10 +517,16 @@ function portasNoMundo(p: Project, comp: Component): LigacaoNoMundo[] {
   return ligacoesDoComponenteNoMundo(resolverComponente(p, comp), comp);
 }
 
-/** DN (mm) que a porta expõe: o DN da instância quando a família o declara; senão o diâmetro resolvido do conector. */
-function dnDaPorta(comp: Component, porta: LigacaoNoMundo): number {
-  const dn = comp.values?.DN;
-  if (typeof dn === 'number' && Number.isFinite(dn) && dn > 0) return dn;
+/**
+ * DN (mm) que a porta expõe: o DN declarado na própria instância, senão o DN nominal resolvido da porta (inclusive o lado de uma peça
+ * de duas bitolas; a caixa de parede tem porta medida pelo `De` do tipo, mas a entrada é o `DN` da instância) e, por último, o
+ * diâmetro resolvido do conector (porta com medida própria, como o `dEntrada` da caixa de passagem).
+ */
+function dnDaPorta(p: Project, comp: Component, porta: LigacaoNoMundo): number {
+  const proprio = comp.values?.DN;
+  if (typeof proprio === 'number' && Number.isFinite(proprio) && proprio > 0) return proprio;
+  const daPorta = dnNominalDaPorta(resolverComponente(p, comp), porta);
+  if (typeof daPorta === 'number' && Number.isFinite(daPorta) && daPorta > 0) return daPorta;
   return Math.round(porta.diametro * 1000);
 }
 
@@ -575,7 +581,7 @@ export function planejarEncaixeDoTuboNaPorta(p: Project, porta: PortaConector, t
   const idx = portas.findIndex((l) => l.id === porta.ligacaoId);
   const novaPorta = idx >= 0 ? portas[idx] : undefined;
   if (!novaPorta) return recusaPorta('sem_porta', 'A porta indicada não existe neste componente.');
-  const dnPorta = dnDaPorta(el, novaPorta);
+  const dnPorta = dnDaPorta(p, el, novaPorta);
   if (iguaisDn(dnPorta, tubo.dn)) return vazioPorta();
 
   const perna: PernaPeca = {
@@ -666,16 +672,17 @@ function planejarTrocaDeDnDoAparelho(p: Project, el: Component, fam: Familia, no
         dn: vizTubo.dn,
         ...(cx.sistemaId ? { sistemaId: cx.sistemaId } : {}),
       };
-      const lado = planejarLado(p, el, perna, novaPorta, dnDaPorta(novaInst, novaPorta), sid, catDaPeca, acc);
+      const lado = planejarLado(p, el, perna, novaPorta, dnDaPorta(p, novaInst, novaPorta), sid, catDaPeca, acc);
       if (!lado.ok) return recusaPorta(lado.recusa, lado.motivo, lado.sugestao);
       continue;
     }
     // Peça/aparelho vizinho rígido: só continua ligado se aceita o novo DN e as bocas seguem se tocando.
     const dnViz = dnDaInstancia(p, viz);
-    if (dnViz !== null && !iguaisDn(dnViz, dnDaPorta(novaInst, novaPorta))) {
+    const dnDaPortaNova = dnDaPorta(p, novaInst, novaPorta);
+    if (dnViz !== null && !iguaisDn(dnViz, dnDaPortaNova)) {
       return recusaPorta(
         'dn_incompativel',
-        `O componente vizinho está em DN ${dnViz} mm e não acompanha o novo DN ${dnDaPorta(novaInst, novaPorta)} mm do aparelho.`,
+        `O componente vizinho está em DN ${dnViz} mm e não acompanha o novo DN ${dnDaPortaNova} mm do aparelho.`,
         'Desconecte o vizinho ou troque as duas peças juntas.',
       );
     }

@@ -1,11 +1,9 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
-  dnNominalDaPorta,
   planejarCaminhoEmbutido,
   podeEncaixarDnDiferente,
   regrasDoTubo,
-  resolverComponente,
   tipoDaFamiliaDeTubo,
   TIPOS_TUBULACAO,
   type LigacaoNoMundo,
@@ -14,7 +12,7 @@ import {
 import { familiaDaBiblioteca, isComponent, type Familia, type Id, type Project } from '@hestia/model';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { dnNominalDaPonta, ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo, semDerivacao } from './tuboMeio.ts';
@@ -62,13 +60,7 @@ const comprimentoDaCadeia = (pts: readonly PontoTubo[]): number =>
   pts.slice(1).reduce((s, q, k) => s + dist3((pts[k] as PontoTubo).xyz, q.xyz), 0);
 
 function dnNominal(p: Project, compId: Id, lig: LigacaoNoMundo): number {
-  if (typeof lig.dnNominal === 'number') return lig.dnNominal;
-  const c = p.elements[compId];
-  if (isComponent(c)) {
-    const dn = dnNominalDaPorta(resolverComponente(p, c), lig);
-    if (typeof dn === 'number') return dn;
-  }
-  return Math.round(lig.diametro * 1000);
+  return dnNominalDaPonta(p, { componentId: compId, lig });
 }
 
 const ehTuboDeProjeto = (p: Project, c: { familyId: string } & Parameters<typeof extremosDoTubo>[1]): boolean => {

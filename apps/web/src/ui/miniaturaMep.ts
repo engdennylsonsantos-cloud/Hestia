@@ -36,6 +36,21 @@ const COR_NEUTRA = corDoMaterialInstalacao(MATERIAL_NEUTRO) ?? '#a9adb2';
 /** Margem livre entre o desenho e a borda, em unidades do SVG. */
 const MARGEM = 4;
 
+/**
+ * Acima deste número de triângulos, os de mesma cor e faixa de profundidade viram um único `path` (ficha h-busca). Um tê
+ * Krona chega a ~4.500 triângulos; sem agrupar, cada cartão criava milhares de elementos SVG e a busca travava.
+ */
+export const LIMITE_TRIANGULOS_DESENHO = 120;
+
+/** Faixas de profundidade do agrupamento: preservam a ordem de pintura sem manter um `path` por triângulo. */
+const FAIXAS_PROFUNDIDADE = 24;
+
+/** Área mínima (px²) de um triângulo projetado: abaixo disso ele não muda a miniatura de 120×64. */
+const AREA_MINIMA_PX = 0.25;
+
+/** Níveis de sombreado por face: cores iguais voltam a se agrupar num só `path`. */
+const NIVEIS_SOMBRA = 12;
+
 /** Isométrica: a horizontal (x, y) gira 30° e o eixo vertical (z) fica na vertical da tela. */
 const COS30 = Math.cos(Math.PI / 6);
 const SEN30 = 0.5;
@@ -51,6 +66,11 @@ const cache = new Map<string, SilhuetaMep | null>();
 /** Esvazia o cache das silhuetas (testes e mudança de conteúdo da família). */
 export function limparCacheSilhuetasMep(): void {
   cache.clear();
+}
+
+/** A silhueta desta família/tamanho já está no cache? (o cartão usa isto para não calcular no caminho do clique). */
+export function silhuetaMepEmCache(familia: Familia, largura = 120, altura = 64): boolean {
+  return cache.has(`${familia.id}|${largura}|${altura}`);
 }
 
 /** Família de tubulação, conexão, caixa, eletroduto, dispositivo, duto, terminal ou equipamento (painéis hidráulica, elétrico e HVAC). */
@@ -97,6 +117,41 @@ interface TrianguloProjetado {
   cor: string;
 }
 
+/** Triângulo já no quadro do SVG, com a profundidade para o agrupamento por faixa. */
+export interface TrianguloComProfundidade extends TrianguloSilhueta {
+  prof: number;
+}
+
+/**
+ * Junta triângulos de mesma cor dentro da mesma faixa de profundidade num só caminho SVG. Mantém a ordem de pintura
+ * (faixa a faixa, do fundo para a frente) e reduz de milhares de elementos para dezenas. Listas pequenas ficam como
+ * estão (o desenho simples não ganha nada em agrupar).
+ */
+export function agruparTriangulos(tris: readonly TrianguloComProfundidade[], limite = LIMITE_TRIANGULOS_DESENHO): TrianguloSilhueta[] {
+  if (tris.length <= limite) return tris.map((t) => ({ d: t.d, cor: t.cor }));
+  let minProf = Infinity;
+  let maxProf = -Infinity;
+  for (const t of tris) {
+    minProf = Math.min(minProf, t.prof);
+    maxProf = Math.max(maxProf, t.prof);
+  }
+  const faixa = maxProf - minProf;
+  const baldes = new Map<number, Map<string, string[]>>();
+  for (const t of tris) {
+    const b = faixa > 0 ? Math.min(FAIXAS_PROFUNDIDADE - 1, Math.floor(((t.prof - minProf) / faixa) * FAIXAS_PROFUNDIDADE)) : 0;
+    let porCor = baldes.get(b);
+    if (!porCor) baldes.set(b, (porCor = new Map()));
+    let ds = porCor.get(t.cor);
+    if (!ds) porCor.set(t.cor, (ds = []));
+    ds.push(t.d);
+  }
+  const saida: TrianguloSilhueta[] = [];
+  for (const b of [...baldes.keys()].sort((a, c) => a - c)) {
+    for (const [cor, ds] of baldes.get(b)!) saida.push({ cor, d: ds.join(' ') });
+  }
+  return saida;
+}
+
 function normalizar(v: readonly number[]): number[] {
   const m = Math.hypot(...v);
   return m > 0 ? v.map((x) => x / m) : [0, 0, 0];
@@ -105,7 +160,9 @@ function normalizar(v: readonly number[]): number[] {
 function sombrear(hex: string, k: number): string {
   const ok = /^#[0-9a-f]{6}$/i.test(hex);
   const n = parseInt(ok ? hex.slice(1) : COR_NEUTRA.slice(1), 16);
-  const canais = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(c * k));
+  // Quantiza o sombreado: faces quase iguais ficam com a mesma cor e entram no mesmo `path` na hora de desenhar.
+  const kq = Math.round(k * NIVEIS_SOMBRA) / NIVEIS_SOMBRA;
+  const canais = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(c * kq));
   return `rgb(${canais.join(',')})`;
 }
 
@@ -147,10 +204,23 @@ function projetar(fontes: readonly Fonte[], largura: number, altura: number): Si
   const dx = (largura - spanX * escala) / 2 - minX * escala;
   const dy = (altura - spanY * escala) / 2 - minY * escala;
   const f = (v: number): string => String(Math.round(v * 100) / 100);
-  const triangulos = tris.map((t): TrianguloSilhueta => {
-    const [a, b, c] = t.pontos.map(([x, y]) => `${f(x * escala + dx)} ${f(y * escala + dy)}`);
-    return { d: `M${a} L${b} L${c} Z`, cor: t.cor };
-  });
+  // Triângulos menores que um pixel não mudam a miniatura; ficam de fora do desenho e do contorno.
+  const visiveis: Array<TrianguloComProfundidade & { area: number }> = [];
+  for (const t of tris) {
+    const pontos = t.pontos.map(([x, y]): [number, number] => [x * escala + dx, y * escala + dy]);
+    const a = pontos[0]!;
+    const b = pontos[1]!;
+    const c = pontos[2]!;
+    const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+    if (area < AREA_MINIMA_PX) continue;
+    visiveis.push({
+      d: `M${f(a[0])} ${f(a[1])} L${f(b[0])} ${f(b[1])} L${f(c[0])} ${f(c[1])} Z`,
+      cor: t.cor,
+      prof: t.prof,
+      area,
+    });
+  }
+  const triangulos = agruparTriangulos(visiveis);
   const arestas = contornoDasFaces(tris.map((t) => ({ cor: t.cor, pontos: t.pontos.map(([x, y]): [number, number] => [x * escala + dx, y * escala + dy]) })), f);
   return { largura, altura, triangulos, arestas };
 }

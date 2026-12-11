@@ -108,6 +108,11 @@ function desenhar(pecas: readonly PecaResolvida[], largura: number, altura: numb
   return { retangulos, largura, altura };
 }
 
+/** A miniatura desta família/tamanho já está no cache? (o cartão usa isto para não calcular no caminho do clique). */
+export function miniaturaDaFamiliaEmCache(familia: Familia, largura = 150, altura = 78): boolean {
+  return cache.has(`${familia.id}|${largura}|${altura}`);
+}
+
 /** Vista de frente da família (peças mais ao fundo primeiro), em unidades do SVG. Família que não resolve vira um retângulo. */
 export function miniaturaDaFamilia(familia: Familia, largura = 150, altura = 78): MiniaturaFamilia {
   const chave = `${familia.id}|${largura}|${altura}`;

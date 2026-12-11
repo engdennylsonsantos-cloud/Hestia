@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement, type RefObject } from 'react';
 import type { Familia } from '@hestia/model';
 import { create } from 'zustand';
 import { useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useFamilia } from './familia/familiaStore.ts';
+import { FAMILIAS_GALERIA } from './familia/familiaNovo.ts';
+import { aquecerBibliotecaEmLotes, desenharMiniatura } from './familia/preaquecerGaleria.ts';
+import { ALTURA_CARTAO, ESPACO_CARTAO, calcularJanelaGrade, colunasDaGrade, posicaoDoItem } from './familia/gradeVirtual.ts';
 import { tm } from './moveisTextos.ts';
 import { Icon } from './Icon.tsx';
-import { miniaturaDaFamilia, type RetanguloMiniatura } from './familia/familiaMiniatura.ts';
-import { ehFamiliaMep, silhuetaMep } from './miniaturaMep.ts';
+import { miniaturaDaFamilia, miniaturaDaFamiliaEmCache, type RetanguloMiniatura } from './familia/familiaMiniatura.ts';
+import { ehFamiliaMep, silhuetaMep, silhuetaMepEmCache } from './miniaturaMep.ts';
 import { ABAS_PALETA, filtrarItensDaPaleta, montarItensDaPaleta, type CategoriaPaleta, type ItemPaleta } from './paletaMoveis.ts';
 import {
   cancelarInsercaoBloco,
@@ -17,6 +20,82 @@ import {
   useInsercaoBloco,
 } from './viewport/inserirBloco.ts';
 import './paletaMoveis.css';
+
+/** Atraso da busca: a caixa de texto responde na hora e o filtro só corre quando a pessoa para de digitar (ficha h-busca). */
+const ATRASO_BUSCA_MS = 40;
+
+/** Tempo de quietude antes de desenhar a miniatura de um cartão: digitar/rolar nunca espera uma família pesada. */
+const QUIETUDE_MINIATURA_MS = 600;
+
+let ultimaInteracaoBiblioteca = 0;
+
+/** Marca interação na Biblioteca (abrir, digitar, rolar): os desenhos em segundo plano esperam a pessoa parar. */
+function marcarInteracaoBiblioteca(): void {
+  ultimaInteracaoBiblioteca = performance.now();
+}
+
+/** Agenda o desenho de uma miniatura para o tempo ocioso, depois da quietude; devolve o cancelamento. */
+function agendarMiniatura(tarefa: () => void): () => void {
+  let cancelado = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let idle: number | null = null;
+  const w = typeof window === 'undefined'
+    ? null
+    : (window as Window & {
+        requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number;
+        cancelIdleCallback?: (n: number) => void;
+      });
+  const limpar = (): void => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (idle !== null) {
+      w?.cancelIdleCallback?.(idle);
+      idle = null;
+    }
+  };
+  const tentar = (): void => {
+    if (cancelado) return;
+    timer = null;
+    const falta = QUIETUDE_MINIATURA_MS - (performance.now() - ultimaInteracaoBiblioteca);
+    if (falta > 0) {
+      timer = setTimeout(tentar, falta);
+      return;
+    }
+    if (w && typeof w.requestIdleCallback === 'function') {
+      idle = w.requestIdleCallback(() => {
+        idle = null;
+        tarefa();
+      }, { timeout: 500 });
+      return;
+    }
+    timer = setTimeout(tarefa, 0);
+  };
+  tentar();
+  return () => {
+    cancelado = true;
+    limpar();
+  };
+}
+
+/** Agenda ocioso do pré-aquecimento da galeria (fora do tempo de uso da Biblioteca). */
+function agendarOciosoGaleria(tarefa: () => void): void {
+  const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
+  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(tarefa, { timeout: 1000 });
+  else window.setTimeout(tarefa, 300);
+}
+
+/** Valor que só acompanha `valor` depois de `atrasoMs` sem mudanças (debounce da busca). */
+function useValorComAtraso<T>(valor: T, atrasoMs: number): T {
+  const [adiado, setAdiado] = useState(valor);
+  useEffect(() => {
+    if (adiado === valor) return undefined;
+    const tempo = setTimeout(() => setAdiado(valor), atrasoMs);
+    return () => clearTimeout(tempo);
+  }, [valor, adiado, atrasoMs]);
+  return adiado;
+}
 
 /** Emblema de cada grupo de sistema na aba da paleta (16 px, à esquerda do rótulo). */
 const ICONE_GRUPO_ABA: Partial<Record<string, string>> = {
@@ -80,7 +159,25 @@ function corDoRetangulo(r: RetanguloMiniatura): string {
   return 'var(--fam-corpo)';
 }
 
-export function Miniatura({ familia }: { familia: Familia }): ReactElement {
+export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia }): ReactElement {
+  // Desenho fora do caminho do clique: se a miniatura ainda não está no cache, o cartão pinta um retângulo neutro e o
+  // desenho real entra no tempo ocioso (o pré-aquecimento quase sempre já o deixou pronto).
+  const emCache = (): boolean => (ehFamiliaMep(familia) ? silhuetaMepEmCache(familia, 120, 64) : miniaturaDaFamiliaEmCache(familia, 120, 64));
+  const [pronta, setPronta] = useState(emCache);
+  useEffect(() => {
+    if (pronta) return undefined;
+    return agendarMiniatura(() => {
+      if (!emCache()) desenharMiniatura(familia);
+      setPronta(true);
+    });
+  }, [familia, pronta]);
+  if (!pronta) {
+    return (
+      <svg viewBox="0 0 120 64" role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })} className="pal-mini-espera">
+        <rect x="8" y="8" width="104" height="48" rx="3" fill="var(--fam-fundo)" fillOpacity="0.25" />
+      </svg>
+    );
+  }
   // Famílias MEP guardam a geometria em corpos: a silhueta real (ficha B7) substitui o retângulo de peças.
   const silhueta = ehFamiliaMep(familia) ? silhuetaMep(familia, 120, 64) : null;
   if (silhueta !== null) {
@@ -101,14 +198,14 @@ export function Miniatura({ familia }: { familia: Familia }): ReactElement {
       ))}
     </svg>
   );
-}
+});
 
 interface CartaoProps {
   item: ItemPaleta;
   ativa: boolean;
 }
 
-function CartaoMovel({ item, ativa }: CartaoProps): ReactElement {
+function CartaoMovelBase({ item, ativa }: CartaoProps): ReactElement {
   const { familia, doProjeto } = item;
 
   const iniciarGestoCartao = (e: RPointerEvent<HTMLButtonElement>): void => {
@@ -168,6 +265,70 @@ function CartaoMovel({ item, ativa }: CartaoProps): ReactElement {
   );
 }
 
+/** Cartão com memo: digitar na busca só refaz os cartões cuja presença ou destaque mudou. */
+const CartaoMovel = memo(CartaoMovelBase);
+
+interface MedidaGrade {
+  largura: number;
+  altura: number;
+  rolagem: number;
+}
+
+const MEDIDA_INICIAL: MedidaGrade = { largura: 0, altura: 0, rolagem: 0 };
+
+/**
+ * Mede a área visível da grade e devolve a janela de cartões a montar. O filtro (mesma `chave`) volta a rolagem ao topo;
+ * a rolagem só remede no próximo quadro (um evento por quadro, não por pixel).
+ */
+function useGradeVirtual(aberta: boolean, total: number, chave: string): {
+  gradeRef: RefObject<HTMLDivElement | null>;
+  medida: MedidaGrade;
+  aoRolar: () => void;
+} {
+  const gradeRef = useRef<HTMLDivElement | null>(null);
+  const [medida, setMedida] = useState<MedidaGrade>(MEDIDA_INICIAL);
+  const quadro = useRef<number | null>(null);
+
+  const medir = useCallback((): void => {
+    const el = gradeRef.current;
+    if (!el) return;
+    const largura = el.clientWidth;
+    const altura = el.clientHeight;
+    const rolagem = el.scrollTop;
+    setMedida((m) => (m.largura === largura && m.altura === altura && m.rolagem === rolagem ? m : { largura, altura, rolagem }));
+  }, []);
+
+  const aoRolar = useCallback((): void => {
+    if (quadro.current !== null) return;
+    quadro.current = requestAnimationFrame(() => {
+      quadro.current = null;
+      medir();
+    });
+  }, [medir]);
+
+  useLayoutEffect(() => {
+    if (!aberta) return undefined;
+    const el = gradeRef.current;
+    if (!el) return undefined;
+    // Lista/filtro novos: a rolagem volta ao topo e a janela é medida de novo.
+    el.scrollTop = 0;
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    el.addEventListener('scroll', aoRolar, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', aoRolar);
+      if (quadro.current !== null) {
+        cancelAnimationFrame(quadro.current);
+        quadro.current = null;
+      }
+    };
+  }, [aberta, total, chave, medir, aoRolar]);
+
+  return { gradeRef, medida, aoRolar };
+}
+
 export function PaletaMoveis(): ReactElement | null {
   const aberta = usePaletaMoveis((s) => s.aberta);
   const fechar = usePaletaMoveis((s) => s.fechar);
@@ -179,13 +340,34 @@ export function PaletaMoveis(): ReactElement | null {
   useEffect(() => {
     if (abaPedida !== null) setCategoria(abaPedida.aba);
   }, [abaPedida]);
+  // Pré-aquecimento só com a Biblioteca fechada; aberta, ele competiria com a digitação (ver `agendarMiniatura`).
+  useEffect(() => {
+    if (aberta) {
+      marcarInteracaoBiblioteca();
+      return undefined;
+    }
+    let cancelar: (() => void) | null = null;
+    const timer = setTimeout(() => {
+      cancelar = aquecerBibliotecaEmLotes(FAMILIAS_GALERIA, agendarOciosoGaleria);
+    }, 1500);
+    return () => {
+      clearTimeout(timer);
+      cancelar?.();
+    };
+  }, [aberta]);
   const [busca, setBusca] = useState('');
   const [posicao, setPosicao] = useState(POSICAO_INICIAL);
   const arrasteJanela = useRef<{ dx: number; dy: number } | null>(null);
   const { t } = useT();
 
   const itens = useMemo(() => montarItensDaPaleta(p), [p]);
-  const filtrados = useMemo(() => filtrarItensDaPaleta(itens, categoria, busca), [itens, categoria, busca]);
+  // A caixa de texto responde na hora; o filtro (índice já preparado) só corre depois da última tecla.
+  const buscaComAtraso = useValorComAtraso(busca, ATRASO_BUSCA_MS);
+  const filtrados = useMemo(() => filtrarItensDaPaleta(itens, categoria, buscaComAtraso), [itens, categoria, buscaComAtraso]);
+  const { gradeRef, medida, aoRolar } = useGradeVirtual(aberta, filtrados.length, `${categoria}|${buscaComAtraso}`);
+  const colunas = colunasDaGrade(medida.largura);
+  const janela = calcularJanelaGrade(filtrados.length, { largura: medida.largura, altura: medida.altura, rolagem: medida.rolagem, colunas, alturaLinha: ALTURA_CARTAO, espaco: ESPACO_CARTAO });
+  const visiveis = filtrados.slice(janela.inicio, janela.fim);
 
   const iniciarJanela = (e: RPointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return;
@@ -219,7 +401,7 @@ export function PaletaMoveis(): ReactElement | null {
           value={busca}
           placeholder={tm('mov_busca_dica')}
           aria-label={tm('mov_busca_movel')}
-          onChange={(e) => setBusca(e.target.value)}
+          onChange={(e) => { marcarInteracaoBiblioteca(); setBusca(e.target.value); }}
         />
         <button type="button" className="pal-importar" data-testid="pal-importar" title={t('fur_import_sub')} onClick={() => useUi.setState({ dialog: 'importFurniture', dialogArg: null })}>
           {t('fur_import_title')}
@@ -246,11 +428,29 @@ export function PaletaMoveis(): ReactElement | null {
             </button>
           ))}
         </div>
-        <div className="pal-grade">
+        <div
+          className="pal-grade"
+          ref={gradeRef}
+          onScroll={() => { marcarInteracaoBiblioteca(); aoRolar(); }}
+          data-busca={buscaComAtraso}
+        >
           {filtrados.length === 0 ? (
             <div className="pal-vazio">{tm('mov_movel_nao_encontrado')}</div>
           ) : (
-            filtrados.map((item) => <CartaoMovel key={item.familia.id} item={item} ativa={ativoId === item.familia.id} />)
+            <div className="pal-grade-conteudo" style={{ height: janela.alturaTotal }}>
+              {visiveis.map((item, i) => {
+                const pos = posicaoDoItem(janela.inicio + i, janela, ALTURA_CARTAO, ESPACO_CARTAO);
+                return (
+                  <div
+                    key={item.familia.id}
+                    className="pal-celula"
+                    style={{ width: pos.largura, height: pos.altura, transform: `translate(${pos.esquerda}px, ${pos.topo}px)` }}
+                  >
+                    <CartaoMovel item={item} ativa={ativoId === item.familia.id} />
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

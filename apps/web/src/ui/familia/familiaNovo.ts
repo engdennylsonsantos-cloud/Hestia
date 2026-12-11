@@ -61,14 +61,40 @@ export function normalizarTexto(texto: string): string {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
-/** Filtra por categoria (ou todas/meus), por disciplina (ou todas) e por busca em nome e descrição, sem acento e sem diferenciar maiúscula. */
+/** Termos da busca: sem acento, minúsculos, separados por espaço. Vazio quando a busca não tem nenhuma palavra. */
+export function termosDeBusca(busca: string): string[] {
+  return normalizarTexto(busca).split(/\s+/).filter((t) => t !== '');
+}
+
+/** Índice de busca: nome e descrição da família já normalizados, guardados por objeto (a galeria é fixa, então vale a pena). */
+const indiceBusca = new WeakMap<Familia, string>();
+function textoDeBusca(f: Familia): string {
+  let texto = indiceBusca.get(f);
+  if (texto === undefined) {
+    texto = normalizarTexto(`${f.nome} ${f.descricao ?? ''}`);
+    indiceBusca.set(f, texto);
+  }
+  return texto;
+}
+
+/** Monta o índice de busca das famílias de uma vez (ex.: em segundo plano ao abrir a biblioteca). */
+export function prepararIndiceBusca(lista: readonly Familia[]): void {
+  for (const f of lista) textoDeBusca(f);
+}
+
+/**
+ * Filtra por categoria (ou todas/meus), por disciplina (ou todas) e por busca em nome e descrição. A busca é por palavras:
+ * cada palavra digitada precisa aparecer em algum lugar do nome ou da descrição, em qualquer ordem, sem acento e sem
+ * diferenciar maiúscula ("caixa inspe" e "inspecao caixa" acham "Caixa de inspeção").
+ */
 export function filtrarFamilias(lista: readonly Familia[], categoria: CategoriaGaleria, busca: string, disciplina: DisciplinaGaleria = 'todas'): Familia[] {
-  const termo = normalizarTexto(busca);
+  const termos = termosDeBusca(busca);
   return lista.filter((f) => {
     if (categoria !== 'todas' && categoria !== 'meus' && categoria !== 'partida' && f.categoria !== categoria) return false;
     if (disciplina !== 'todas' && disciplinaDaFamilia(f) !== disciplina) return false;
-    if (termo === '') return true;
-    return normalizarTexto(f.nome).includes(termo) || normalizarTexto(f.descricao ?? '').includes(termo);
+    if (termos.length === 0) return true;
+    const texto = textoDeBusca(f);
+    return termos.every((t) => texto.includes(t));
   });
 }
 

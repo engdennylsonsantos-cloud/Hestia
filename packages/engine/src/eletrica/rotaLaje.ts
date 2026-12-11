@@ -174,14 +174,24 @@ function alinharPontoComEntrada(p: PortaDeEletroduto, alvoX: number, alvoY: numb
   return { pts: saida ? [[x, y, z], f] : [f, [x, y, z]], plano: [f[0], f[1]] };
 }
 
-/** Todos os trechos do caminho embutido cabem as conexões das duas pontas (nenhum trecho degenerado)? */
+/**
+ * Todos os trechos do caminho embutido cabem as conexões? Um trecho reto entre duas portas (sem curva, como as tomadas de costas
+ * ligadas pelo fundo) pode ser curto: não há joelho para recuar. Com curvas, cada trecho precisa do mínimo entre conexões.
+ */
 function trechosCabemEmbutido(pontos: readonly V3[]): boolean {
+  if (pontos.length === 2) return true;
   for (let i = 1; i < pontos.length; i++) {
     const a = pontos[i - 1]!;
     const b = pontos[i]!;
-    if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < MIN_TRECHO_EMBUTIDO_M) return false;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) < MIN_TRECHO_EMBUTIDO_M - 1e-9) return false;
   }
   return true;
+}
+
+/** Rota embutida viável (planner + encaixes) entre duas portas, ou null quando a parede não comporta. */
+export function caminhoEmbutidoViavel(p: Project, levelId: Id, de: PortaDeEletroduto, para: PortaDeEletroduto): V3[] | null {
+  const rota = planejarCaminhoEmbutido(p, levelId, de, para);
+  return rota && trechosCabemEmbutido(rota.pontos) ? rota.pontos : null;
 }
 
 /** Remove pontos coincidentes ou colineares no meio de um segmento (sem afetar o alinhamento de entrada/saída). */

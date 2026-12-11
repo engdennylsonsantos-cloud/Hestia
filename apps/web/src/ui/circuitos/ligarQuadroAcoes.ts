@@ -43,7 +43,11 @@ export function linhasDoResumo(
   return planos.map((plano) => {
     const semCaminho = plano.semLigacao[0]?.componenteId;
     const nome = p.circuitosEletricos?.[plano.circuitoId]?.nome ?? plano.circuitoId;
-    const texto = textoDaLinha(nome, resumoDaLigacao(p, plano), motivosRecusados.get(plano.circuitoId), lang);
+    const base = textoDaLinha(nome, resumoDaLigacao(p, plano), motivosRecusados.get(plano.circuitoId), lang);
+    const avisoLaje = plano.rotas.some((r) => r.motivoLaje === 'parede_nao_comporta')
+      ? ` — ${traduzir(lang, 'm54_laje_parede_nao_comporta')}`
+      : '';
+    const texto = base + avisoLaje;
     const primeiro = semCaminho ?? p.circuitosEletricos?.[plano.circuitoId]?.pontos[0]?.componenteId;
     return { circuitoId: plano.circuitoId, texto, ...(primeiro !== undefined ? { irPara: primeiro } : {}) };
   });

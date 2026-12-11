@@ -2,8 +2,12 @@ import {
   classeIfcDaFamilia,
   isComponent,
   levelElevation,
+  MAPA_ACABAMENTOS,
+  MATERIAIS_INSTALACOES,
   matrizDoComponente,
   resolverFonteDeLuz,
+  resolverMaterialVisualCorpo,
+  sistemaPadraoDoDominio,
   type Component,
   type Familia,
   type FonteDeLuz,
@@ -17,7 +21,7 @@ import { localPlacement } from './ifcSolids.ts';
 import { addConexoesDePortas, addPortas } from './ifcPortas.ts';
 import { addSistemasECircuitos } from './ifcSistemas.ts';
 import { predefinidoDoComponente, propriedadesComuns, psetComumDaClasse, tipoIfcDaClasse } from './ifcMep.ts';
-import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
+import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos componentes de marcenaria e equipamentos colocados no projeto. */
 const PSET_NAME = 'Hestia_Componente';
@@ -129,6 +133,7 @@ function addLuminaria(c: IfcCtx, comp: Component, luz: FonteDeLuz, res: Resoluca
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
   addPropertySet(c, `pset:luz:${comp.id}`, PSET_LUZ, propriedadesDaLuz(comp, luz), produto);
+  finalizarProdutoMep(c, comp, 'IFCLIGHTFIXTURE', res, faceSet, produto);
   return produto;
 }
 
@@ -187,6 +192,135 @@ function malhaDoComponenteParaIfc(p: Project, comp: Component, res: ResolucaoFam
 const CATEGORIAS_ANTIGAS = new Set(['marcenaria', 'mobiliario', 'decoracao', 'loucas', 'equipamento', 'generico']);
 
 /**
+ * Cor neutra de fallback dos estilos de produto (cinza claro). Só entra quando o material não está no projeto nem nos
+ * catálogos de instalação/acabamento.
+ */
+const COR_NEUTRA = '#b0b0b0';
+
+/** Canais RGB normalizados (0..1) de uma cor `#rrggbb`; fora do formato, cinza neutro. */
+function rgbDaCor(cor: string): readonly [number, number, number] {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(cor.trim());
+  if (!m) return [0.690196, 0.690196, 0.690196];
+  const v = Number.parseInt(m[1]!, 16);
+  return [((v >>> 16) & 0xff) / 255, ((v >>> 8) & 0xff) / 255, (v & 0xff) / 255];
+}
+
+/** Material visual resolvido para o IFC: id do catálogo, nome e cor, como o 3D do Hestia mostra. */
+interface MaterialVisual {
+  id: string;
+  nome: string;
+  cor: string;
+}
+
+/**
+ * Material do corpo/peça resolvido como no 3D (`resolverMaterialVisualCorpo`): id do projeto, id `comp_*` de instalações
+ * ou acabamento, apelido `mat_*`; o nome e a cor saem do projeto ou do catálogo que define o id.
+ */
+function materialVisual(c: IfcCtx, material: string): MaterialVisual {
+  const id = resolverMaterialVisualCorpo(material, c.p.materials, (x) => MAPA_ACABAMENTOS[x] !== undefined);
+  const doProjeto = c.p.materials[id];
+  if (doProjeto) return { id, nome: doProjeto.name, cor: doProjeto.color || COR_NEUTRA };
+  const instalacao = MATERIAIS_INSTALACOES.find((m) => m.id === id);
+  if (instalacao) return { id, nome: instalacao.nome, cor: instalacao.cor };
+  const acabamento = MAPA_ACABAMENTOS[id];
+  if (acabamento) return { id, nome: acabamento.nome, cor: acabamento.cor };
+  return { id, nome: material, cor: COR_NEUTRA };
+}
+
+/** Materiais dos corpos sólidos (ou, sem corpos, das peças não vazias), na ordem da família e sem repetir. */
+function materiaisDoComponente(res: ResolucaoFamilia): string[] {
+  const ids: string[] = [];
+  for (const corpo of res.corpos ?? []) {
+    if (!corpo.vazio && corpo.material) ids.push(corpo.material);
+  }
+  if (ids.length === 0) {
+    for (const peca of res.pecas) {
+      if (!peca.vazio && peca.material) ids.push(peca.material);
+    }
+  }
+  return [...new Set(ids)];
+}
+
+/** Sistema (e sua cor) que a instância realmente usa: primeiro `sistemaId` gravado nas conexões, em ordem de id. */
+function sistemaDoComponente(c: IfcCtx, comp: Component): { cor: string; nome: string } | undefined {
+  const ids = [...new Set(Object.values(comp.ligacoes ?? {}).flatMap((l) => (l.sistemaId ? [l.sistemaId] : [])))].sort();
+  for (const id of ids) {
+    const sistema = c.p.sistemasMep?.[id];
+    if (!sistema) continue;
+    return { cor: sistema.cor ?? sistemaPadraoDoDominio(sistema.dominio)?.cor ?? COR_NEUTRA, nome: sistema.nome };
+  }
+  return undefined;
+}
+
+/**
+ * Cor e nome do estilo do produto MEP: o sistema ligado ao componente manda (cor do sistema ou a do domínio); sem sistema,
+ * vale a cor padrão do domínio da primeira ligação; sem ligação, a cor do material da família/tipo.
+ */
+function corDoProduto(c: IfcCtx, comp: Component, res: ResolucaoFamilia): { cor: string; nome: string } | undefined {
+  const sistema = sistemaDoComponente(c, comp);
+  if (sistema) return sistema;
+  const dominio = res.ligacoes?.find((l) => l.dominio !== 'estrutural')?.dominio;
+  const padrao = dominio === undefined ? undefined : sistemaPadraoDoDominio(dominio);
+  if (padrao) return { cor: padrao.cor, nome: padrao.nome };
+  const material = materiaisDoComponente(res)[0];
+  if (material === undefined) return undefined;
+  const visual = materialVisual(c, material);
+  return { cor: visual.cor, nome: visual.nome };
+}
+
+/** `IFCSURFACESTYLE` + `IFCSTYLEDITEM` do item de geometria do produto (o visualizador pinta o corpo MEP com a cor do sistema). */
+function addEstiloDoItem(c: IfcCtx, item: number, cor: string, nome: string): void {
+  const [r, g, b] = rgbDaCor(cor);
+  const colour = c.w.add('IFCCOLOURRGB', [OMIT, num(r), num(g), num(b)]);
+  const rendering = c.w.add('IFCSURFACESTYLERENDERING', [ref(colour), num(0), ref(colour), OMIT, OMIT, OMIT, OMIT, OMIT, en('NOTDEFINED')]);
+  const style = c.w.add('IFCSURFACESTYLE', [stepString(nome), en('BOTH'), list([ref(rendering)])]);
+  c.w.add('IFCSTYLEDITEM', [ref(item), list([ref(style)]), OMIT]);
+}
+
+/**
+ * `IFCMATERIAL` de cada material resolvido do produto (reaproveitado por id visual) + `IFCRELASSOCIATESMATERIAL`. Um
+ * material só liga direto; dois ou mais (corpo e difusor, por exemplo) vão num `IFCMATERIALLIST`.
+ */
+function addMaterialDoProduto(c: IfcCtx, comp: Component, res: ResolucaoFamilia, produto: number): void {
+  const vistos = new Set<string>();
+  const materiais: MaterialVisual[] = [];
+  for (const bruto of materiaisDoComponente(res)) {
+    const visual = materialVisual(c, bruto);
+    if (vistos.has(visual.id)) continue;
+    vistos.add(visual.id);
+    materiais.push(visual);
+  }
+  if (materiais.length === 0) return;
+  const refs = materiais.map((m) => {
+    const known = c.materials.get(m.id);
+    if (known !== undefined) return ref(known);
+    const id = c.w.add('IFCMATERIAL', [stepString(m.nome), OMIT, OMIT]);
+    c.materials.set(m.id, id);
+    return ref(id);
+  });
+  const relacionado = refs.length === 1 ? refs[0]! : ref(c.w.add('IFCMATERIALLIST', [list(refs)]));
+  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:component:${comp.id}`), OMIT, OMIT, OMIT, list([ref(produto)]), relacionado]);
+}
+
+/**
+ * Cor por sistema/material e material por trecho/peça dos produtos MEP. O mobiliário antigo (`IFCFURNITURE`) fica
+ * exatamente como antes: sem estilo nem material associado.
+ */
+function finalizarProdutoMep(
+  c: IfcCtx,
+  comp: Component,
+  classe: string,
+  res: ResolucaoFamilia,
+  item: number | null,
+  produto: number,
+): void {
+  if (classe === 'IFCFURNITURE') return;
+  const cor = corDoProduto(c, comp, res);
+  if (item !== null && cor !== undefined) addEstiloDoItem(c, item, cor.cor, cor.nome);
+  addMaterialDoProduto(c, comp, res, produto);
+}
+
+/**
  * Classe do produto: família antiga (categoria antiga, sem `ifc`, sem corpos e sem ligações) mantém `IFCFURNITURE` — o arquivo IFC dos
  * projetos existentes não muda. Com `ifc` explícito, corpos, ligações ou categoria nova vale `classeIfcDaFamilia` (CONTRATO §6).
  */
@@ -227,7 +361,8 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
   if (familia) addTipoDoComponente(c, comp, familia, classe, res, produto, tipos);
-  addPortas(c, comp, res, st, produto, portas);
+  addPortas(c, comp, res, st, produto, portas, classe);
+  finalizarProdutoMep(c, comp, classe, res, faceSet, produto);
   return produto;
 }
 

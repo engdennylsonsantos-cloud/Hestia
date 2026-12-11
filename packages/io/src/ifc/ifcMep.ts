@@ -77,6 +77,24 @@ const PSET_DA_CLASSE: Readonly<Record<string, string>> = {
   IFCBUILDINGELEMENTPROXY: 'Pset_BuildingElementProxyTypeCommon',
 };
 
+/** `PredefinedType` de `IfcWasteTerminal` (IFC4) pelo papel do ralo/caixa, lido do id da família. */
+function predefinidoDeTerminalDeResiduo(id: string): string | undefined {
+  if (/ralo.*sifonado/.test(id)) return 'FLOORTRAP';
+  if (/^fam_ralo/.test(id)) return 'FLOORWASTE';
+  if (/caixa_sifonada/.test(id)) return 'GULLYSUMP';
+  if (/caixa_gordura/.test(id)) return 'GREASEINTERCEPTOR';
+  if (/caixa_inspecao|caixa_quadrada|caixa_circular/.test(id)) return 'GULLYSUMP';
+  return undefined;
+}
+
+/** `PredefinedType` de `IfcCableCarrierFitting` (IFC4) pelo id da curva, luva ou junção. */
+function predefinidoDeConexaoDeEletroduto(id: string): string | undefined {
+  if (/curva|bend/.test(id)) return 'BEND';
+  if (/luva|conector|connector/.test(id)) return 'NOTDEFINED';
+  if (/juncao|junction|_te$|_te_|tee/.test(id)) return 'JUNCTION';
+  return undefined;
+}
+
 /** `PredefinedType` por id de família (só quando a própria família não declara). */
 const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   // Aparelhos sanitários (IfcSanitaryTerminalTypeEnum).
@@ -119,6 +137,8 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   fam_bomba_centrifuga: 'ENDSUCTION',
   fam_hidrometro: 'WATERMETER',
   fam_aquecedor_gas_passagem: 'WATER',
+  // Ventilação do esgoto (IfcStackTerminalTypeEnum).
+  fam_vent_terminal: 'COWL',
   // Ar (IfcAirTerminalTypeEnum).
   fam_difusor_quadrado: 'DIFFUSER',
   fam_difusor_redondo: 'DIFFUSER',
@@ -133,6 +153,7 @@ const PREDEFINIDO_DA_CLASSE: Readonly<Record<string, string>> = {
   IFCDUCTFITTING: 'NOTDEFINED',
   IFCCABLECARRIERSEGMENT: 'NOTDEFINED',
   IFCCABLECARRIERFITTING: 'NOTDEFINED',
+  IFCCABLESEGMENT: 'CONDUCTORSEGMENT',
   IFCSANITARYTERMINAL: 'NOTDEFINED',
   IFCLIGHTFIXTURE: 'POINTSOURCE',
   IFCOUTLET: 'POWEROUTLET',
@@ -158,6 +179,11 @@ const PREDEFINIDO_DA_CLASSE: Readonly<Record<string, string>> = {
 function predefinidoPorId(familia: Familia, classe: string): string | undefined {
   if (classe === 'IFCVALVE') return /retencao|reten\u00e7\u00e3o|check/i.test(familia.id) ? 'CHECKVALVE' : 'ISOLATING';
   if (classe === 'IFCCABLECARRIERSEGMENT') return /eletrocalha|bandeja/i.test(familia.id) ? 'CABLELADDERSEGMENT' : 'CONDUITSEGMENT';
+  if (classe === 'IFCWASTETERMINAL') return predefinidoDeTerminalDeResiduo(familia.id);
+  if (classe === 'IFCCABLECARRIERFITTING') return predefinidoDeConexaoDeEletroduto(familia.id);
+  if (classe === 'IFCFLOWMETER') return 'WATERMETER';
+  if (classe === 'IFCSTACKTERMINAL') return 'COWL';
+  if (classe === 'IFCPROTECTIVEDEVICE') return 'CIRCUITBREAKER';
   return PREDEFINIDO_DA_FAMILIA[familia.id];
 }
 

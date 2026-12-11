@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { defaultTagFamilyIdOf, tagFamiliesOf, type Id } from '@hestia/model';
+import { defaultTagFamilyIdOf, MEP_TAG_CATEGORIES, tagFamiliesOf, type Id, type Lang } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import { useI18n } from '../../editor/i18n.ts';
 import { tagAllNotTagged, untaggedCountsByCategory } from '../../editor/tagActions.ts';
@@ -12,9 +12,11 @@ interface CategorySpec {
   kind: string;
   pt: string;
   en: string;
+  /** Categorias MEP: nome nos sete idiomas (as de arquitetura seguem em pt/en, como as demais listas da janela). */
+  labels?: Record<Lang, string>;
 }
 
-const CATEGORIES: readonly CategorySpec[] = [
+const ARQUITETURA: readonly CategorySpec[] = [
   { kind: 'door', pt: 'Portas', en: 'Doors' },
   { kind: 'window', pt: 'Janelas', en: 'Windows' },
   { kind: 'wall', pt: 'Paredes', en: 'Walls' },
@@ -29,6 +31,14 @@ const CATEGORIES: readonly CategorySpec[] = [
   { kind: 'ramp', pt: 'Rampas', en: 'Ramps' },
   { kind: 'guardaCorpo', pt: 'Guarda-corpos', en: 'Railings' },
 ];
+
+/** Categorias elétricas e hidráulicas (G4 da vistoria de 11/12): mesmas famílias de etiqueta do resto do diálogo. */
+const CATEGORIES: readonly CategorySpec[] = [
+  ...ARQUITETURA,
+  ...MEP_TAG_CATEGORIES.map((c): CategorySpec => ({ kind: c.id, pt: c.labels.pt, en: c.labels.en, labels: c.labels })),
+];
+
+const labelOf = (cat: CategorySpec, lang: Lang): string => cat.labels?.[lang] ?? (lang === 'en' ? cat.en : cat.pt);
 
 /** Diálogo "Etiquetar todos" (estilo Revit: Tag All Not Tagged): escolhe categorias e família de etiqueta por categoria. */
 export function TagAllDialog(): ReactElement {
@@ -101,7 +111,7 @@ export function TagAllDialog(): ReactElement {
                         disabled={count === 0}
                         onChange={(v) => setEnabled((prev) => ({ ...prev, [cat.kind]: v }))}
                       >
-                        {pt ? cat.pt : cat.en}
+                        {labelOf(cat, lang)}
                       </Alternar>
                     </td>
                     <td className="mono km-right">{count}</td>

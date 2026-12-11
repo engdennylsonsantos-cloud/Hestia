@@ -15,7 +15,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { computeSectionCached, familyDetailContentMm, levelBox, sectionBox, STAMP_H, STAMP_W } from '@hestia/render';
+import { computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, sectionBox, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -78,7 +78,20 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     };
   }
   if (view.kind === 'familyDetail') return familyDetailContentMm(p, view, scale) ?? fallbackSize(view);
+  if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable') {
+    const tamanho = mepSheetSizeMm(p, view);
+    if (tamanho) return tamanho;
+  }
   return view.kind === 'areaTable' ? { ...AREA_TABLE_SIZE } : { ...MODEL_3D_SIZE };
+}
+
+/** Lugar central da área de desenho para uma vista sozinha (mm de papel), encaixado na folha. */
+export function centredSpotFor(sheet: Pick<Sheet, 'size' | 'orientation' | 'margin'>, size: Size): { x: number; y: number } {
+  const inner = sheetInnerBox(sheet);
+  return {
+    x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2),
+    y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2),
+  };
 }
 
 /**
@@ -151,7 +164,8 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
     if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) {
       throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     }
-    const spot = freeSpotFor(sheet, planned, size);
+    // Uma vista sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
+    const spot = reqs.length === 1 && sheet.viewports.length === 0 ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size);
     if (!spot) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     const at = spot;
     planned.push({ id: newViewportId(), view: req.view, at, size, scale });
@@ -207,6 +221,7 @@ export function naturalScaleOf(p: Project, view: SheetViewSource): number {
     const detalhe = c?.kind === 'component' ? p.componentFamilies?.[c.familyId]?.detalhes?.find((d) => d.id === view.detailId) : undefined;
     return detalhe !== undefined && detalhe.escala > 0 ? detalhe.escala : 20;
   }
+  // Legenda e tabelas são desenho em papel: não têm escala de vista, mas a escala guardada é 1:100 (sem efeito no desenho).
   return 100;
 }
 

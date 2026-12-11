@@ -49,3 +49,42 @@ export function legendaDoProjeto(p: Project): ItemLegendaEletrica[] {
 export function legendaEletricaTexto(itens: ItemLegendaEletrica[]): string {
   return itens.map((i) => `${i.simbolo} - ${i.rotulo}`).join('\n');
 }
+
+const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
+  luminaria: 'LUM',
+  iluminacao: 'LUM',
+  eletroduto: 'ELE',
+  dispositivo_eletrico: 'DIS',
+};
+
+/**
+ * Legenda automática de UMA vista (`levelId`): as linhas fixas cujas famílias têm componente no nível e, para as demais
+ * famílias elétricas usadas (luminárias, eletrodutos e dispositivos fora da lista fixa), uma linha derivada do nome da
+ * família. Sem `levelId`, vale o projeto inteiro (comportamento de `legendaDoProjeto`). `planId` fica reservado para a
+ * planta de disciplina; a legenda lê os componentes do nível, que é o que a vista desenha.
+ */
+export function legendaDaVista(p: Project, levelId?: string, planId?: string): ItemLegendaEletrica[] {
+  void planId;
+  const porFamilia = new Map<string, string>();
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'component') continue;
+    if (levelId !== undefined && e.levelId !== levelId) continue;
+    const familia = p.componentFamilies?.[e.familyId];
+    if (familia?.nome) porFamilia.set(e.familyId, familia.nome);
+    else if (!porFamilia.has(e.familyId)) porFamilia.set(e.familyId, '');
+  }
+  const fixas = LEGENDA_ELETRICA.filter((i) => porFamilia.has(i.familiaId));
+  const fixasIds = new Set(fixas.map((i) => i.familiaId));
+  const extras: ItemLegendaEletrica[] = [];
+  let n = 0;
+  for (const familiaId of [...porFamilia.keys()].sort()) {
+    if (fixasIds.has(familiaId)) continue;
+    const familia = p.componentFamilies?.[familiaId];
+    const prefixo = familia ? CATEGORIAS_DE_SIMBOLO[familia.categoria] : undefined;
+    if (!prefixo) continue;
+    n += 1;
+    const rotulo = familia?.nome?.trim() || 'Símbolo elétrico';
+    extras.push({ familiaId, rotulo, simbolo: `${prefixo}${n}`, descricao: `${rotulo} de instalação elétrica embutida` });
+  }
+  return [...fixas, ...extras];
+}

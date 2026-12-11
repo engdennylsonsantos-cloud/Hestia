@@ -1,7 +1,7 @@
 import type { EtiquetasMep } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { LabelOp } from './types.ts';
-import { caixasSobrepostas, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
+import { caixasSobrepostas, desviarRotulo, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
 
 /*
  * Etiquetas MEP na planta (ficha F8). Texto e posição puros: o desenho (planTubo, planComponents) só junta as peças. Cada
@@ -113,4 +113,76 @@ export function resolverColisoesEtiquetas(itens: readonly EtiquetaMep[]): LabelO
   // Devolve na ordem original (a do desenho não muda com a colisão).
   const aceitos = new Set(aceitas.map((a) => a.label));
   return itens.filter((it) => aceitos.has(it.label)).map((it) => it.label);
+}
+
+/** Linha de chamada de uma etiqueta deslocada: do ponto original até o centro da etiqueta, no modelo. */
+export interface LinhaDeChamada {
+  from: Vec2;
+  to: Vec2;
+}
+
+/** Resultado do posicionamento: as etiquetas que ficaram e as linhas de chamada das que se deslocaram. */
+export interface EtiquetasPosicionadas {
+  labels: LabelOp[];
+  leaders: LinhaDeChamada[];
+}
+
+/** Passos do deslocamento automático, em mm de papel (direita, cima, esquerda, baixo e diagonais). */
+export const PASSOS_ETIQUETA_MM: readonly (readonly [number, number])[] = [
+  [3, 0], [0, 3], [-3, 0], [0, -3],
+  [3, 3], [-3, 3], [3, -3], [-3, -3],
+  [6, 0], [0, 6], [-6, 0], [0, -6],
+  [6, 6], [-6, 6], [6, -6], [-6, -6],
+];
+
+/** Cópia rasa da etiqueta com o desvio de papel próprio (a original nunca é alterada). */
+function cloneComDesvio(l: LabelOp): LabelOp {
+  return { ...l, papel: l.papel ? { ...l.papel, ...(l.papel.desvio ? { desvio: { ...l.papel.desvio } } : {}) } : undefined };
+}
+
+/** Centro do texto no modelo, depois do desvio de papel (a mesma conta de `caixaDaEtiqueta`). */
+function centroDoTexto(l: LabelOp): Vec2 {
+  const pp = l.papel;
+  if (!pp) return l.at;
+  const d = pp.desvio;
+  const m = d ? mmNoModelo(d.mm, pp.escala) : 0;
+  return { x: l.at.x + (d?.ux ?? 0) * m, y: l.at.y - (d?.uy ?? 0) * m };
+}
+
+/**
+ * Posiciona as etiquetas MEP sem sobreposição: por prioridade, a que caberia no lugar fica nele; a que colidir é
+ * deslocada em passos de papel (direita, cima, esquerda, baixo e diagonais) até achar um lugar livre e ganha uma linha
+ * de chamada do ponto de origem até o texto. Sem lugar livre depois dos passos, a etiqueta sai (a mais prioritária fica).
+ * Determinístico e na ordem original do desenho.
+ */
+export function posicionarEtiquetasMep(itens: readonly EtiquetaMep[], passos: readonly (readonly [number, number])[] = PASSOS_ETIQUETA_MM): EtiquetasPosicionadas {
+  const ordem = itens.map((it, i) => ({ it, i })).sort((a, b) => b.it.prioridade - a.it.prioridade || a.i - b.i);
+  const aceitas: { idx: number; label: LabelOp; caixa: CaixaRotulo | null }[] = [];
+  const leaders: LinhaDeChamada[] = [];
+  for (const { it, i } of ordem) {
+    const base = cloneComDesvio(it.label);
+    let escolhida: LabelOp | null = null;
+    let caixa: CaixaRotulo | null = caixaDaEtiqueta(base);
+    if (caixa === null || !aceitas.some((a) => a.caixa !== null && caixasSobrepostas(a.caixa, caixa!))) {
+      escolhida = base;
+    } else {
+      for (const [dx, dy] of passos) {
+        const tentativa = cloneComDesvio(base);
+        desviarRotulo(tentativa, dx, dy);
+        const tentativaCaixa = caixaDaEtiqueta(tentativa);
+        if (tentativaCaixa === null) continue;
+        if (!aceitas.some((a) => a.caixa !== null && caixasSobrepostas(a.caixa, tentativaCaixa))) {
+          escolhida = tentativa;
+          caixa = tentativaCaixa;
+          break;
+        }
+      }
+    }
+    if (!escolhida) continue;
+    if (escolhida !== base) leaders.push({ from: base.at, to: centroDoTexto(escolhida) });
+    aceitas.push({ idx: i, label: escolhida, caixa });
+  }
+  // Devolve na ordem original (a do desenho não muda com o deslocamento).
+  aceitas.sort((a, b) => a.idx - b.idx);
+  return { labels: aceitas.map((a) => a.label), leaders };
 }

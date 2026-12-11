@@ -7,7 +7,7 @@ import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { linhasDeComandoNaPlanta } from './planComandos.ts';
-import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, resolverColisoesEtiquetas, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -319,7 +319,12 @@ export function componentsPlanOps(
   }
   if (ligadas) {
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!));
-    labels.push(...resolverColisoesEtiquetas(etq));
+    const posicionadas = posicionarEtiquetasMep(etq);
+    labels.push(...posicionadas.labels);
+    // Linha de chamada das etiquetas que precisaram sair do lugar para não cobrir outra.
+    for (const linha of posicionadas.leaders) {
+      strokes.push({ pts: [linha.from, linha.to], closed: false, widthPx: 1, color: theme.inkSoft, alpha: 0.75 });
+    }
   }
   // Comandos de iluminação (ficha M56): a linha interruptor → luminária é camada fixa da planta, na cor do circuito da
   // luminária. `hidden` já traz a disciplina, o Hide in View e o filtro de sistemas, então a linha segue a mesma visibilidade.

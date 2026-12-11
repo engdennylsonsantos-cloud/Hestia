@@ -59,6 +59,12 @@ export type SheetViewSource =
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
   | { kind: 'areaTable' }
+  /** Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro. */
+  | { kind: 'mepLegend'; levelId?: Id; planId?: Id }
+  /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
+  | { kind: 'loadSchedule'; quadroId?: Id | null }
+  /** Tabela MEP: quantitativos elétricos ou hidráulicos do projeto. */
+  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' }
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }

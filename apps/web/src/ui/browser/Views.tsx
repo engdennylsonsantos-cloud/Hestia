@@ -677,6 +677,10 @@ export function SchedulesTree(): ReactElement {
     { label: t('sched_title_column'), dialog: 'columnSchedule', n: count('column') },
     { label: t('sched_title_beam'), dialog: 'beamSchedule', n: count('beam') },
     { label: t('sched_title_footing'), dialog: 'footingSchedule', n: count('footing') },
+    // Tabelas MEP (G4): abrem as mesmas janelas da faixa e também podem ir para a prancha em "Inserir vistas".
+    { label: t('cvs_ins_load_name'), dialog: 'quadroDeCargas', n: Object.keys(p.circuitosEletricos ?? {}).length },
+    { label: t('cvs_ins_table_electrical'), dialog: 'quantitativosEletricos', n: count('component') },
+    { label: t('cvs_ins_table_hydraulic'), dialog: 'quantitativosHidraulicos', n: count('component') },
   ];
   return (
     <Node id="g:schedules" label={t('cvn_br_schedules_node')} icon="schedule" group>

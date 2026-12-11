@@ -3,6 +3,7 @@ import { furnitureParts } from './frame.ts';
 import { modelSig } from './cache.ts';
 import { cachedViewportParts } from './partsCache.ts';
 import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from './viewports.ts';
+import { mepSheetPartsOf } from './mepTables.ts';
 import { familyDetailPartsOf } from './familyDetail.ts';
 import { vista3dParts } from './vista3d.ts';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
@@ -16,6 +17,10 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return areaPlanPartsOf(p, v.view.planId, v, lang);
     case 'areaTable':
       return areaTablePartsOf(p, v, lang);
+    case 'mepLegend':
+    case 'loadSchedule':
+    case 'mepTable':
+      return mepSheetPartsOf(p, v, v.view, lang);
     case 'section':
       return sectionPartsOf(p, v.view.sectionId, v);
     case 'familyDetail':

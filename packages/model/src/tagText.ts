@@ -15,6 +15,7 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
     : e.kind === 'door' || e.kind === 'window'
       ? (() => { const host = p.elements[e.hostId]; return host && 'levelId' in host ? host.levelId : null; })()
       : null;
+  const componentFamily = e.kind === 'component' ? p.componentFamilies?.[e.familyId] : undefined;
   const type = e.kind === 'wall' ? p.wallTypes[e.typeId]
     : e.kind === 'door' || e.kind === 'window' ? openingTypeById(p, e.typeId)
     : e.kind === 'floor' ? p.floorTypes[e.typeId]
@@ -30,8 +31,8 @@ export function elementTagValues(p: Project, hostId: Id, withUnit = false): Part
   const units = unitsOf(p);
   const opening = e.kind === 'door' || e.kind === 'window';
   return {
-    type: (type && 'code' in type ? type.code : '') || (type && 'name' in type ? type.name : '') || e.kind,
-    name: e.kind === 'room' ? e.name : type && 'name' in type ? type.name : e.kind,
+    type: componentFamily?.nome ?? ((type && 'code' in type ? type.code : '') || (type && 'name' in type ? type.name : '') || e.kind),
+    name: e.kind === 'room' ? e.name : componentFamily?.nome ?? (type && 'name' in type ? type.name : e.kind),
     mark: 'mark' in e ? e.mark : '',
     level: p.levels.find((l) => l.id === levelId)?.name ?? '',
     width: opening ? formatQuantity(units, 'length', openingType(p, e).width, { withUnit })

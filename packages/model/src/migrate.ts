@@ -1,3 +1,4 @@
+import { normalizarFamiliaDeLuminaria } from './luminaria.ts';
 import { normalizarMaterial } from './materialBlocks.ts';
 import { DEFAULT_MATERIALS, createEmptyProject } from './defaults.ts';
 import { DEFAULT_FLOOR_TYPES } from './floor.ts';
@@ -446,6 +447,24 @@ function normalizarRegioesPreenchidas(p: Project): Project {
 
 export class SchemaError extends Error {}
 
+/**
+ * Luminárias de arquivos antigos: a categoria `iluminacao` (Arquitetura) vira a categoria elétrica `luminaria`, sem bump
+ * de `SCHEMA_VERSION`. Só mexe nas famílias de componente do projeto e preserva todos os outros campos; projeto sem
+ * luminária antiga volta como veio.
+ */
+function normalizarLuminariasDoProjeto(p: Project): Project {
+  const familias = p.componentFamilies;
+  if (!familias) return p;
+  let mudou = false;
+  const normalizadas: NonNullable<Project['componentFamilies']> = {};
+  for (const [id, familia] of Object.entries(familias)) {
+    const normalizada = normalizarFamiliaDeLuminaria(familia);
+    if (normalizada !== familia) mudou = true;
+    normalizadas[id] = normalizada;
+  }
+  return mudou ? { ...p, componentFamilies: normalizadas } : p;
+}
+
 /** Valida e migra um JSON qualquer para o esquema atual. Lança SchemaError se inválido. */
 export function migrateProject(raw: unknown): Project {
   if (!raw || typeof raw !== 'object') throw new SchemaError('Arquivo inválido');
@@ -481,5 +500,5 @@ export function migrateProject(raw: unknown): Project {
   const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  return normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))));
+  return normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)))));
 }

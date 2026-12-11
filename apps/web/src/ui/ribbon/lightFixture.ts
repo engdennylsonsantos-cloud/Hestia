@@ -10,19 +10,22 @@ import { iniciarInsercaoBloco } from '../viewport/inserirBloco.ts';
  * parede e vizinhos, R gira 90°, Alt solta o encaixe, Esc cancela) e `confirmarInsercaoBloco` grava a instância com
  * `carregarNoProjeto`. Nada novo de geometria: a ferramenta só escolhe a família e entra por esse caminho.
  *
- * Família: a escolhida na barra de opções, quando é da categoria Iluminação; senão a primeira da categoria na ordem de
- * `LUMINARIA §4` (spot de embutir).
+ * Família: a escolhida na barra de opções, quando é da categoria elétrica Luminária; senão a primeira da categoria na
+ * ordem de `LUMINARIA §4` (spot de embutir).
  */
 
-/** Categoria da Biblioteca cujas famílias a ferramenta coloca (`CategoriaFamilia`). */
-export const CATEGORIA_LUMINARIA = 'iluminacao';
+/** Categoria elétrica da Biblioteca cujas famílias a ferramenta coloca (`CategoriaFamilia`). */
+export const CATEGORIA_LUMINARIA = 'luminaria';
 
-/** Primeira família da categoria Iluminação (spot de embutir), o padrão da ferramenta. */
+/** Categoria antiga de Iluminação: aceita só na leitura de famílias de projetos que ainda não passaram pela migração. */
+export const CATEGORIA_LUMINARIA_LEGADA = 'iluminacao';
+
+/** Primeira família da categoria Luminária (spot de embutir), o padrão da ferramenta. */
 export const FAMILIA_LUMINARIA_PADRAO = ILUMINACAO[0]!.id;
 
-/** A família é da categoria Iluminação? */
+/** A família é de luminária (categoria elétrica `luminaria`; a antiga `iluminacao` é aceita como legado)? */
 export function ehFamiliaDeIluminacao(familia: { categoria?: string } | undefined): boolean {
-  return familia?.categoria === CATEGORIA_LUMINARIA;
+  return familia?.categoria === CATEGORIA_LUMINARIA || familia?.categoria === CATEGORIA_LUMINARIA_LEGADA;
 }
 
 /**

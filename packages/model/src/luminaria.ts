@@ -13,6 +13,21 @@ import type { Id, Project } from './types.ts';
 /** Teto do deslocamento: peça mais alta que o pé-direito fica apoiada no piso (z = 0) em vez de afundar. */
 const Z_MINIMO = 0;
 
+/** Categoria elétrica da luminária (0.2.9). A categoria antiga `iluminacao` continua válida só na leitura de arquivos. */
+export const CATEGORIA_DE_LUMINARIA = 'luminaria' as const;
+/** Categoria de iluminação dos projetos antigos, normalizada para `luminaria` na abertura (sem mudar `SCHEMA_VERSION`). */
+export const CATEGORIA_DE_LUMINARIA_LEGADA = 'iluminacao' as const;
+
+/**
+ * Família de luminária lida de um projeto antigo: a categoria `iluminacao` (Arquitetura) vira a categoria elétrica
+ * `luminaria`, com disciplina `eletrico`, sem tocar no resto da família. Demais categorias passam intactas. Puro: devolve
+ * a própria família quando não há nada a mudar; nunca perde dado.
+ */
+export function normalizarFamiliaDeLuminaria(f: Familia): Familia {
+  if (f.categoria !== CATEGORIA_DE_LUMINARIA_LEGADA) return f;
+  return { ...f, categoria: CATEGORIA_DE_LUMINARIA, disciplina: 'eletrico' };
+}
+
 /** Pé-direito (m) do nível: nível imediatamente acima ou a altura padrão do projeto; sempre positivo. */
 export function peDireitoDoNivel(p: Pick<Project, 'levels' | 'defaults'>, levelId: Id): number {
   const nivel = p.levels.find((l) => l.id === levelId);

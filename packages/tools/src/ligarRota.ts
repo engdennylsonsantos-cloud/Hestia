@@ -1,9 +1,11 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
+  dnNominalDaPorta,
   planejarCaminhoEmbutido,
   podeEncaixarDnDiferente,
   regrasDoTubo,
+  resolverComponente,
   tipoDaFamiliaDeTubo,
   TIPOS_TUBULACAO,
   type LigacaoNoMundo,
@@ -60,8 +62,12 @@ const comprimentoDaCadeia = (pts: readonly PontoTubo[]): number =>
   pts.slice(1).reduce((s, q, k) => s + dist3((pts[k] as PontoTubo).xyz, q.xyz), 0);
 
 function dnNominal(p: Project, compId: Id, lig: LigacaoNoMundo): number {
+  if (typeof lig.dnNominal === 'number') return lig.dnNominal;
   const c = p.elements[compId];
-  if (isComponent(c) && typeof c.values?.DN === 'number') return c.values.DN;
+  if (isComponent(c)) {
+    const dn = dnNominalDaPorta(resolverComponente(p, c), lig);
+    if (typeof dn === 'number') return dn;
+  }
   return Math.round(lig.diametro * 1000);
 }
 

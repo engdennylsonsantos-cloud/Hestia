@@ -98,6 +98,13 @@ export interface ResolucaoFamilia {
   erros: ErroResolucao[];
   /** Valores finais de parâmetros, derivados e planos, em mm (para inspeção, validação e interface). */
   env: Record<string, Valor>;
+  /** Categoria da família resolvida (tubulação/eletroduto usam o DN nominal na compatibilidade). */
+  categoria?: string;
+  /**
+   * Nome do tipo resolvido (ex.: "DN 100 x 75"), quando há tipo. A bitola composta do catálogo não tem parâmetro `DN`/`DN2`:
+   * as duas medidas nominais vêm do nome do tipo, para a compatibilidade comparar DN com DN.
+   */
+  tipoNome?: string;
   /**
    * Corpos resolvidos (ficha A7). Opcional só por compatibilidade: `resolverFamilia` sempre preenche; o retorno de "família
    * inexistente" (instancia.ts) ainda não os traz, e o consumidor trata ausente como lista vazia.

@@ -154,7 +154,7 @@ function destinosParaPorta(
 ): DestinoLigacao[] {
   const out: DestinoLigacao[] = [];
   const origPos = orig.lig.posicaoMundo;
-  const dnOrig = Math.round(orig.lig.diametro * 1000);
+  const dnOrig = typeof orig.lig.dnNominal === 'number' ? orig.lig.dnNominal : Math.round(orig.lig.diametro * 1000);
 
   // 1) Destino explícito ("Ligar à rede"): ponta aberta ou meio do tubo indicado.
   if (opc.redeDestinoId && opc.redeDestinoId !== orig.componentId) {

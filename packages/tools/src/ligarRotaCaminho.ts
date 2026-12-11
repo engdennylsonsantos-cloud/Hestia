@@ -104,8 +104,12 @@ export function planejarLigacaoPorCaminho(
   const compO = p.elements[orig.componentId];
   const levelId = isComponent(compO) ? compO.levelId : (p.levels[0]?.id ?? 'lv_0');
   const dom = orig.lig.dominio;
-  const diamIguais = Math.abs(orig.lig.diametro - dest.lig.diametro) <= 0.0005;
-  const dnPorta = Math.round(orig.lig.diametro * 1000);
+  const dnDaLigacao = (l: { dnNominal?: number; diametro: number }): number =>
+    typeof l.dnNominal === 'number' ? l.dnNominal : Math.round(l.diametro * 1000);
+  const dnOrig = dnDaLigacao(orig.lig);
+  const dnDest = dnDaLigacao(dest.lig);
+  const diamIguais = Math.abs(dnOrig - dnDest) <= 0.5;
+  const dnPorta = dnOrig;
   const dn = diamIguais ? dnPorta : Math.round(opts.dn ?? dnPorta);
   const famId = resolverFamiliaEletroduto(p, dom, dn / 1000, opts.familiaId);
   if (!famId) return { ...bloqueio('Sem família de eletroduto compatível.', null, aXyz, bXyz), rotuloPeca: 'Direto', trechos: 0, comprimento: 0 };

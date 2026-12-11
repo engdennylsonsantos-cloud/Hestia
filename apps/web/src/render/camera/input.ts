@@ -32,7 +32,7 @@ import {
   VELOCIDADE_MIN,
   VELOCIDADE_PADRAO,
 } from './fly.ts';
-import { TAU_INERCIA_MS } from './inercia.ts';
+import { TAU_NAVEGACAO_MS } from './inercia.ts';
 import { elevarAoPiso, type OpcoesPiso } from './piso.ts';
 import { atalhoCeuDoEvento, type TipoCeu } from './atalhosCeu.ts';
 import {
@@ -115,7 +115,7 @@ export class EntradaCamera {
     opcoes: OpcoesEntrada = {},
   ) {
     this.modoAtual = modoInicial;
-    this.tauMs = opcoes.tauMs ?? TAU_INERCIA_MS;
+    this.tauMs = opcoes.tauMs ?? TAU_NAVEGACAO_MS;
     this.piso = { alturaMin: opcoes.alturaMin, pisoZ: opcoes.pisoZ };
     this.agora = opcoes.agora ?? relogioPadrao;
     this.transicao = new TransicaoCamera(opcoes.transicaoMs ?? DURACAO_TRANSICAO_MS);

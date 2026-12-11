@@ -10,7 +10,7 @@ import type { SceneCamera, Vec3 } from '@hestia/plugin-api';
 import { comprimento, subtrair, vec3, escalar } from './orbit.ts';
 import { orbitarPorAngulo, panOrbita, zoomOrbita } from './orbit.ts';
 import { olhar, multiplicadorDeVelocidade, velocidadeSuavizada, voarInercial } from './fly.ts';
-import { passoInercia, inerciaParada, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
+import { passoInercia, inerciaParada, TAU_NAVEGACAO_MS, type EstadoInercia } from './inercia.ts';
 import { deslocarComPiso, type OpcoesPiso } from './piso.ts';
 
 /** Passo de zoom das teclas `+`/`-` na órbita legada (px de roda equivalentes). */
@@ -58,7 +58,7 @@ export function quadroVooLegado(
     eixos,
     dtMs / 1000,
     suavizada,
-    { ...opcoes, tauMs: opcoes.tauMs ?? TAU_INERCIA_MS },
+    { ...opcoes, tauMs: opcoes.tauMs ?? TAU_NAVEGACAO_MS },
   );
   return {
     camera: resultado.camera,
@@ -84,7 +84,7 @@ export function quadroOrbitaLegado(
   if (comprimento(estado.velocidade) < INERCIA_PARADA) {
     return { camera, estado: inerciaParada(), continua: false };
   }
-  const passo = passoInercia(estado, vec3(), dtMs / 1000, opcoes.tauMs ?? TAU_INERCIA_MS);
+  const passo = passoInercia(estado, vec3(), dtMs / 1000, opcoes.tauMs ?? TAU_NAVEGACAO_MS);
   if (comprimento(passo.deslocamento) < 1e-12) return { camera, estado: passo, continua: false };
   const girada = orbitarPorAngulo(camera, passo.deslocamento.x, passo.deslocamento.y);
   const { camera: movida } = deslocarComPiso(camera, subtrair(girada.position, camera.position), {

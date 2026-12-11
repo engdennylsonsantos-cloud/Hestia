@@ -16,7 +16,7 @@
 import type { SceneCamera, Vec3 } from '@hestia/plugin-api';
 import { comprimento, escalar, normalizar, somar, subtrair, vec3 } from './orbit.ts';
 import { multiplicadorDeVelocidade, olhar, velocidadeSuavizada, voarInercial } from './fly.ts';
-import { inerciaParada, passoInercia, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
+import { inerciaParada, passoInercia, TAU_NAVEGACAO_MS, type EstadoInercia } from './inercia.ts';
 import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
 import {
   GIRO_SETAS_RAD_S,
@@ -285,7 +285,7 @@ export class NavegacaoLivre {
 
     // A inércia só age depois de soltar: durante o arrasto o próprio delta do rato gira a câmera.
     if (!recemSolto && this.gesto === null && comprimento(this.inerciaAngular.velocidade) >= INERCIA_PARADA_RAD) {
-      const passo = passoInercia(this.inerciaAngular, vec3(), dtSegundos, TAU_INERCIA_MS);
+      const passo = passoInercia(this.inerciaAngular, vec3(), dtSegundos, TAU_NAVEGACAO_MS);
       this.inerciaAngular = passo;
       if (comprimento(passo.deslocamento) >= 1e-12) {
         camera = this.pivoInercia
@@ -329,7 +329,7 @@ export class NavegacaoLivre {
       eixos,
       dtSegundos,
       this.velocidadeAtual,
-      { ...this.ctx.piso, tauMs: TAU_INERCIA_MS },
+      { ...this.ctx.piso, tauMs: TAU_NAVEGACAO_MS },
     );
     this.inerciaVoo = resultado.estado.velocidade;
     this.velocidadeAtual = comprimento(this.inerciaVoo);

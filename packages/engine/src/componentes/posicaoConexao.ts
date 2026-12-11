@@ -3,6 +3,7 @@ import type { LigacaoResolvida } from './corposTipos.ts';
 import type { PontoSegmento } from './orientarSegmento.ts';
 import { alinhamentoDaReducao, direcaoDoDeslocamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { resolverFamiliaEmCache } from './resolver.ts';
+import { dnNominalDaPorta } from './ligacoesEncaixe.ts';
 
 /*
  * Posicionamento de conexões de tubo (extraído de `conexoesAutomaticas.ts` na ficha B2 para desfazer o import circular com
@@ -316,7 +317,8 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
   const tipo = composta ? tipoDoPar(familia, conexao) : null;
   if (composta && tipo === null) return null;
   const values = { ...valoresDaConexao(familia, conexao), ...(tipo ? { COD: tipo.codigo } : {}) };
-  const ligs: LigacaoResolvida[] = resolverFamiliaEmCache(familia, { ...(tipo ? { tipoId: tipo.typeId } : {}), valores: { ...values, L: 1000 } }).ligacoes ?? [];
+  const resolvida = resolverFamiliaEmCache(familia, { ...(tipo ? { tipoId: tipo.typeId } : {}), valores: { ...values, L: 1000 } });
+  const ligs: LigacaoResolvida[] = resolvida.ligacoes ?? [];
   const n = conexao.direcoes.length;
   if (ligs.length !== n) return null;
   const criterios: Array<'dn' | 'ordem' | 'livre'> = composta ? ['ordem', 'livre'] : ['dn', 'livre'];
@@ -325,7 +327,10 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
       const escolhidas = perm.map((i) => ligs[i]);
       if (escolhidas.some((l) => l === undefined)) continue;
       const lista = escolhidas as LigacaoResolvida[];
-      if (criterio === 'dn' && lista.some((l, k) => !iguais(l.diametro * 1000, conexao.diametros[k] ?? 0))) continue;
+      if (criterio === 'dn' && lista.some((l, k) => {
+        const nominal = dnNominalDaPorta(resolvida, l);
+        return !iguais(nominal ?? l.diametro * 1000, conexao.diametros[k] ?? 0);
+      })) continue;
       if (criterio === 'ordem' && !ordemConsistente(lista, conexao.diametros)) continue;
       const locais = lista.map((l) => l.direcao as V3);
       const r0 = rotacaoQueAlinha(locais, conexao.direcoes);

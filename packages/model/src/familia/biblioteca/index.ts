@@ -14,6 +14,7 @@ import { TUBULACAO_AGUA_FRIA } from './tuboAguaFria.ts';
 import { CAIXAS_HIDRO } from './caixasHidro.ts';
 import { PERFIS_METALICOS } from './perfisMetalicos.ts';
 import { ELETRICA } from './eletrica.ts';
+import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
 import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
 import { LUMINARIAS } from './luminarias.ts';
 import { HVAC } from './hvac.ts';
@@ -72,6 +73,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...CAIXAS_HIDRO,
   ...PERFIS_METALICOS,
   ...ELETRICA,
+  ...ELETRODUTOS_REDUCAO,
   ...FOSSAS_SEPTICAS,
   ...LUMINARIAS,
   ...HVAC,

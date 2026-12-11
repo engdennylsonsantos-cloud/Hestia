@@ -1,6 +1,7 @@
-import type { Familia } from '../tipos.ts';
+import type { Familia, Tipo } from '../tipos.ts';
 import { derivado } from './novosApoio.ts';
-import { anelEletrico, corpoEletrico, deDn, deEletrico, dimensao, DNS_ELETRICO, espessuraEletrica, familiaEletrica, ligacaoEletrica, parametroDnEletrico, tiposDn } from './eletricaApoio.ts';
+import { anelEletrico, corpoEletrico, deDn, deEletrico, dimensao, DNS_ELETRICO, espessuraEletrica, familiaEletrica, ligacaoEletrica, parametroDnEletrico, TABELA_DE_ELETRICO, tiposDn } from './eletricaApoio.ts';
+import { buscaDn } from './tuboEsgotoApoio.ts';
 
 /*
  * Eletrodutos rígidos (ficha F5): tubo reto, curva de 90° e luva. O tubo é o anel De × (De − 2e) de comprimento L, com a ponta A
@@ -63,5 +64,52 @@ function caixaCurva(de: number): number {
   return Math.round(de * 4.5 * 10) / 10;
 }
 
+/** Tipo de redução concêntrica: DN maior na ponta A e DN menor na ponta B. */
+function tipoReducao(dn: number, dn2: number): Tipo {
+  const de = deDn(dn);
+  return { id: `r${dn}_${dn2}`, nome: `Redução DN ${dn} × ${dn2}`, valores: { DN: dn, DN2: dn2, L: de, A: de, P: de } };
+}
+
+/**
+ * Redução concêntrica para eletroduto rígido (valor típico de mercado, conferir): o catálogo transcrito não traz a peça, mas o
+ * encaixe de bitola diferente entre caixa/dispositivo e eletroduto precisa dela. Geometria simplificada (transição de círculos),
+ * bitolas DN 25 × 20, DN 32 × 20 e DN 32 × 25. As duas bocas saem pelo eixo Z, como nas reduções de tubulação.
+ */
+export const FAMILIA_ELETRODUTO_REDUCAO: Familia = familiaEletrica({
+  id: 'fam_eletroduto_reducao',
+  nome: 'Redução para eletroduto',
+  categoria: 'eletroduto',
+  descricao: 'Redução concêntrica de PVC para eletroduto, do DN maior (ponta A) ao DN menor (ponta B). Medidas simplificadas, valor típico de mercado (conferir).',
+  parametros: [
+    parametroDnEletrico(DNS_ELETRICO, 25),
+    { ...parametroDnEletrico(DNS_ELETRICO, 20), id: 'DN2', nome: 'Diâmetro nominal menor (DN2)' },
+    deEletrico(),
+    derivado('De2', 'Diâmetro externo menor', buscaDn('DN2', TABELA_DE_ELETRICO)),
+    derivado('Lr', 'Comprimento da redução', 'De'),
+    dimensao('L', 'Largura', 32),
+    dimensao('A', 'Altura', 32),
+    dimensao('P', 'Profundidade', 32),
+  ],
+  corpos: [
+    corpoEletrico(
+      'reducao',
+      'Redução',
+      'conexao',
+      { tipo: 'transicao', perfilA: { tipo: 'circulo', diametro: 'De' }, perfilB: { tipo: 'circulo', diametro: 'De2' }, comprimento: 'Lr' },
+      { origem: ['0', '0', '0'] },
+    ),
+  ],
+  ligacoes: [
+    ligacaoEletrica('a', 'Ponta A (maior)', 'eletroduto', ['0', '0', '0'], ['0', '0', '-1'], { diametro: 'De' }),
+    ligacaoEletrica('b', 'Ponta B (menor)', 'eletroduto', ['0', '0', 'Lr'], ['0', '0', '1'], { diametro: 'De2' }),
+  ],
+  ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'TRANSITION' },
+  tipos: [tipoReducao(25, 20), tipoReducao(32, 20), tipoReducao(32, 25)],
+  tipoPadrao: 'r25_20',
+});
+
 /** Eletrodutos e conexões rígidas do ramo elétrico (ficha F5). */
 export const ELETRODUTOS: Familia[] = [FAMILIA_ELETRODUTO_RIGIDO, FAMILIA_ELETRODUTO_CURVA90, FAMILIA_ELETRODUTO_LUVA];
+
+/** Redução de eletroduto: peça de encaixe entre bitolas (fora de `ELETRICA` para não mudar a lista de 12 famílias do cadastro). */
+export const ELETRODUTOS_REDUCAO: Familia[] = [FAMILIA_ELETRODUTO_REDUCAO];

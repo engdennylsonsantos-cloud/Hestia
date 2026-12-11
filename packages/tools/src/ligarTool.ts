@@ -2,10 +2,11 @@ import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
+import { componentAt } from './pick.ts';
 import { alvoLigar3d } from './planoTresD.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
+import { dnDaPortaNoMundo, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 import { itensPlanoNaVista, meioDeTuboNaVista, portaNaVistaEm, quadroAtivo } from './tuboCorteHelper.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo, type MeioDeTubo } from './tuboMeio.ts';
@@ -26,14 +27,41 @@ const FAMILIA_CAIXA_PASSAGEM = 'fam_caixa_passagem';
 const PX_PORTA = 14;
 const RAIO_HALO = 8;
 
+/** O que o clique prefere quando portas de peças diferentes caem no mesmo ponto da planta. */
+export interface PreferenciaPorta {
+  /** Componente sob o cursor: as portas dele valem mais que as de um componente sobreposto (interruptor dentro da caixa). */
+  componentId?: Id;
+  /** DN da ferramenta/porta de origem: a porta de mesmo DN evita redução desnecessária. */
+  dn?: number;
+  /** Sistema (domínio/sistema da porta) da ferramenta: prefere a porta do mesmo sistema. */
+  sistema?: string;
+}
+
 /**
- * Porta mais próxima do cursor (no plano). Portas no mesmo ponto em planta (base e topo de uma prumada) empatam em planta: desempata
- * pela cota, então a origem acima pega o topo e a origem abaixo pega a base (`zRef`, cota da origem).
+ * Porta de tubulação/eletroduto sob o cursor (no plano), com desempate por componente, DN e sistema. Portas no mesmo ponto em planta
+ * (base e topo de uma prumada) empatam em planta: desempata pela cota, então a origem acima pega o topo e a origem abaixo pega a base
+ * (`zRef`, cota da origem).
  */
-function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirCompId?: Id, zRef?: number): LigacaoAberta | null {
+export function portaSobCursor(
+  p: Project,
+  at: Vec2,
+  levelId: Id,
+  tol: number,
+  excluirCompId?: Id,
+  preferir: PreferenciaPorta = {},
+  zRef?: number,
+): LigacaoAberta | null {
   let melhor: LigacaoAberta | null = null;
   let dMin = Infinity;
   let dzMin = Infinity;
+  let prefMin = -1;
+  const mesmaPreferencia = (c: LigacaoAberta): number => {
+    if (preferir.componentId !== undefined && c.componentId === preferir.componentId) return 3;
+    let n = 0;
+    if (preferir.dn !== undefined && Math.abs(dnDaPortaNoMundo(c.lig) - preferir.dn) <= 0.5) n += 1;
+    if (preferir.sistema !== undefined && c.lig.sistema === preferir.sistema) n += 1;
+    return n;
+  };
   for (const l of ligacoesAbertas(p)) {
     if (excluirCompId && l.componentId === excluirCompId) continue;
     const c = p.elements[l.componentId];
@@ -42,10 +70,14 @@ function portaSobCursor(p: Project, at: Vec2, levelId: Id, tol: number, excluirC
     const d = Math.hypot(l.lig.posicaoMundo[0] - at.x, l.lig.posicaoMundo[1] - at.y);
     if (d > tol) continue;
     const dz = zRef === undefined ? 0 : Math.abs(l.lig.posicaoMundo[2] - zRef);
+    const pontuacao = mesmaPreferencia(l);
     const empate = Math.abs(d - dMin) <= 1e-9;
-    if (d < dMin - 1e-9 || (empate && dz < dzMin)) {
+    const vencePorPreferencia = empate && pontuacao > prefMin;
+    const vencePorCota = empate && pontuacao === prefMin && dz < dzMin;
+    if (d < dMin - 1e-9 || vencePorPreferencia || vencePorCota) {
       dMin = d;
       dzMin = dz;
+      prefMin = pontuacao;
       melhor = l;
     }
   }
@@ -173,7 +205,12 @@ export class LigarTool extends ToolBase {
     if (ptr && (ptr.ray3d || ptr.hitZ !== undefined)) {
       return alvoLigar3d(this.env, ptr, this.tolerancia(), excluirCompId).porta;
     }
-    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId, this.origem?.lig.posicaoMundo[2]);
+    // Sem origem: prefere a porta do componente sob o cursor. Com origem: prefere o DN e o sistema dela (portas sobrepostas) e
+    // desempata pela cota da origem (base e topo de uma prumada caem no mesmo ponto da planta).
+    const preferir: PreferenciaPorta = this.origem
+      ? { dn: dnDaPortaNoMundo(this.origem.lig), sistema: this.origem.lig.sistema ?? undefined }
+      : { componentId: componentAt(p, this.env.levelId(), at, this.env.metersPerPixel()) ?? undefined };
+    return portaSobCursor(p, at, this.env.levelId(), this.tolerancia(), excluirCompId, preferir, this.origem?.lig.posicaoMundo[2]);
   }
 
   private resolverDestino(p: Project, ptr: PointerInfo, permitirAmbiente: boolean): DestinoLigacao | null {

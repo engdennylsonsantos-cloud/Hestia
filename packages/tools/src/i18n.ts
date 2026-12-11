@@ -1055,6 +1055,9 @@ const PT = {
   tl_ligar_pelo_forro: 'Pelo forro',
   tl_ligar_pela_parede: 'Pela parede',
   tl_ligar_pelo_piso: 'Pelo piso',
+  tl_msg_mep_porta_sem_tracado: 'Abra a ferramenta Tubo ou Eletroduto para traçar a partir desta porta.',
+  tl_msg_mep_parede_fora: 'A peça é de parede: arraste sobre uma parede ou use Alt para soltar da parede.',
+  tl_msg_mep_tubo_arrasto: 'As ligações deste trecho não acompanham esse arrasto. Use as alças das pontas ou Alt para desconectar.',
 } as const;
 
 export type Dict = typeof PT;
@@ -2081,6 +2084,9 @@ const EN: Record<DictKey, string> = {
   tl_ligar_pelo_forro: 'Through ceiling',
   tl_ligar_pela_parede: 'Through wall',
   tl_ligar_pelo_piso: 'Through floor',
+  tl_msg_mep_porta_sem_tracado: 'Open the Pipe or Conduit tool to trace from this connection.',
+  tl_msg_mep_parede_fora: 'This is a wall-hosted element: drag it onto a wall or hold Alt to release it from the wall.',
+  tl_msg_mep_tubo_arrasto: 'The connections of this run cannot follow this drag. Use the end handles or hold Alt to disconnect.',
 };
 
 /** Texto da chave no idioma pedido, com interpolação `{nome}`. EN ausente cai em PT; nunca devolve `undefined`. */
@@ -3191,6 +3197,9 @@ const ES: Record<DictKey, string> = {
   tl_ligar_pelo_forro: 'Por el cielo raso',
   tl_ligar_pela_parede: 'Por la pared',
   tl_ligar_pelo_piso: 'Por el piso',
+  tl_msg_mep_porta_sem_tracado: 'Abra la herramienta Tubo o Conducto para trazar desde esta conexión.',
+  tl_msg_mep_parede_fora: 'La pieza es de pared: arrástrela sobre una pared o use Alt para soltarla de la pared.',
+  tl_msg_mep_tubo_arrasto: 'Las conexiones de este tramo no acompañan este arrastre. Use las asas de los extremos o Alt para desconectar.',
 };
 
 const DE: Record<DictKey, string> = {
@@ -4214,6 +4223,9 @@ const DE: Record<DictKey, string> = {
   tl_ligar_pelo_forro: 'Durch die Decke',
   tl_ligar_pela_parede: 'Durch die Wand',
   tl_ligar_pelo_piso: 'Durch den Boden',
+  tl_msg_mep_porta_sem_tracado: 'Öffnen Sie das Rohr- oder Leerrohr-Werkzeug, um von diesem Anschluss aus zu zeichnen.',
+  tl_msg_mep_parede_fora: 'Das Bauteil ist wandgebunden: ziehen Sie es auf eine Wand oder halten Sie Alt, um es von der Wand zu lösen.',
+  tl_msg_mep_tubo_arrasto: 'Die Verbindungen dieses Abschnitts folgen dieser Ziehbewegung nicht. Nutzen Sie die Griffe an den Enden oder Alt zum Trennen.',
 };
 
 /** Dicionário do idioma, com fallback EN→PT aplicado em 	. */
@@ -5276,6 +5288,9 @@ const FR: Record<DictKey, string> = {
   tl_ligar_pelo_forro: 'Par le plafond',
   tl_ligar_pela_parede: 'Par le mur',
   tl_ligar_pelo_piso: 'Par le sol',
+  tl_msg_mep_porta_sem_tracado: 'Ouvrez l’outil Tuyau ou Conduit pour tracer depuis ce raccord.',
+  tl_msg_mep_parede_fora: 'L’élément est lié au mur : faites-le glisser sur un mur ou maintenez Alt pour le détacher du mur.',
+  tl_msg_mep_tubo_arrasto: 'Les raccords de ce tronçon ne suivent pas ce glissement. Utilisez les poignées des extrémités ou Alt pour déconnecter.',
 };
 
 const IT: Record<DictKey, string> = {
@@ -6325,6 +6340,9 @@ const IT: Record<DictKey, string> = {
   tl_ligar_pelo_forro: 'Attraverso il soffitto',
   tl_ligar_pela_parede: 'Attraverso la parete',
   tl_ligar_pelo_piso: 'Attraverso il pavimento',
+  tl_msg_mep_porta_sem_tracado: 'Apri lo strumento Tubo o Condotto per tracciare da questo raccordo.',
+  tl_msg_mep_parede_fora: 'L’elemento è vincolato alla parete: trascinalo su una parete o tieni premuto Alt per staccarlo dalla parete.',
+  tl_msg_mep_tubo_arrasto: 'I raccordi di questo tratto non seguono questo trascinamento. Usa le maniglie delle estremità o Alt per scollegare.',
 };
 
 const PL: Record<DictKey, string> = {
@@ -7374,4 +7392,7 @@ const PL: Record<DictKey, string> = {
   tl_ligar_pelo_forro: 'Przez sufit',
   tl_ligar_pela_parede: 'Przez ścianę',
   tl_ligar_pelo_piso: 'Przez podłogę',
+  tl_msg_mep_porta_sem_tracado: 'Otwórz narzędzie Rura lub Rura instalacyjna, aby poprowadzić od tego przyłącza.',
+  tl_msg_mep_parede_fora: 'Element jest osadzony w ścianie: przeciągnij go na ścianę lub przytrzymaj Alt, aby odłączyć go od ściany.',
+  tl_msg_mep_tubo_arrasto: 'Połączenia tego odcinka nie podążają za tym przeciąganiem. Użyj uchwytów na końcach lub Alt, aby odłączyć.',
 };

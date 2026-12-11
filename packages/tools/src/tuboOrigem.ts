@@ -38,7 +38,7 @@ export interface SemOrigem {
 const plano = (c: LigacaoAberta, cursor: Vec2 | undefined): number => (cursor ? Math.hypot(c.lig.posicaoMundo[0] - cursor.x, c.lig.posicaoMundo[1] - cursor.y) : 0);
 
 /** Origem a partir da porta livre `c`. Dono que não é tubo nem conexão exige chegar de frente para a porta (`direcao`). */
-function dePorta(p: Project, c: LigacaoAberta): OrigemDoTraco {
+export function origemDaPorta(p: Project, c: LigacaoAberta): OrigemDoTraco {
   const dono = p.elements[c.componentId];
   const cat = isComponent(dono) ? p.componentFamilies?.[dono.familyId]?.categoria : undefined;
   const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
@@ -55,12 +55,12 @@ export function origemDoComponente(p: Project, id: Id, cursor?: Vec2): OrigemDoT
   const livres = ligacoesAbertas(p).filter((l) => l.componentId === id && DOMINIOS_DE_TUBO.has(l.lig.dominio)).sort((a, b) => plano(a, cursor) - plano(b, cursor));
   const ext = tipoDaFamiliaDeTubo(c.familyId) ? extremosDoTubo(p, c) : null;
   const perto = livres[0];
-  if (!ext) return perto ? dePorta(p, perto) : { erro: 'Esta peça não tem porta livre: todas as ligações já estão usadas.' };
+  if (!ext) return perto ? origemDaPorta(p, perto) : { erro: 'Esta peça não tem porta livre: todas as ligações já estão usadas.' };
   // Tubo: ponta aberta perto do cursor vale; senão o ponto do eixo sob o cursor (o centro, sem cursor).
-  if (perto && cursor && plano(perto, cursor) <= PERTO_DA_PONTA) return dePorta(p, perto);
+  if (perto && cursor && plano(perto, cursor) <= PERTO_DA_PONTA) return origemDaPorta(p, perto);
   const [dx, dy, dz] = [ext.b[0] - ext.a[0], ext.b[1] - ext.a[1], ext.b[2] - ext.a[2]];
   const h2 = dx * dx + dy * dy;
-  if (h2 < 1e-12) return perto ? dePorta(p, perto) : { erro: 'Tubo vertical sem ponta livre: não há meio em planta para derivar.' };
+  if (h2 < 1e-12) return perto ? origemDaPorta(p, perto) : { erro: 'Tubo vertical sem ponta livre: não há meio em planta para derivar.' };
   const L = Math.hypot(dx, dy, dz);
   const t0 = cursor ? ((cursor.x - ext.a[0]) * dx + (cursor.y - ext.a[1]) * dy) / h2 : 0.5;
   const t = Math.min(1 - MARGEM_DO_MEIO / L, Math.max(MARGEM_DO_MEIO / L, t0));

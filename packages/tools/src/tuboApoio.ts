@@ -5,6 +5,11 @@ import type { PreviewItem } from './types.ts';
 
 /* Apoio do traçado de tubulação (extraído do `tuboTool.ts` na ficha C3, para a ferramenta Eletroduto reaproveitar o motor sem duplicar). */
 
+/** DN nominal (mm) de uma ligação no mundo: o declarado pela família ou, sem ele, a medida da seção. */
+export function dnDaPortaNoMundo(l: Pick<LigacaoResolvida, 'diametro'> & { dnNominal?: number }): number {
+  return typeof l.dnNominal === 'number' ? l.dnNominal : Math.round(l.diametro * 1000);
+}
+
 /** As duas pontas do tubo: a ligação do início (menor z local) e a do fim (maior z local). */
 export interface PontasDoTubo {
   inicio: LigacaoResolvida;
@@ -112,6 +117,8 @@ export function ligacoesAbertas(p: Project): LigacaoAberta[] {
  * Ligação aberta mais próxima de `(x, y)` que casa com a ponta do tubo (domínio, seção, DN e fluxo, por `encaixarLigacoes`).
  * Em planta o z do cursor é desconhecido: a distância usa o z da própria candidata. A direção do tubo ainda não existe (depende
  * do outro ponto), então a ponta é posta de frente para a candidata; `bitolaLivre` (há redução no projeto) ignora o DN.
+ * Empate de posição: a bitola e o sistema da porta valem mais que a cota (numa caixa 4x2 com interruptor dentro, a porta DN 20 do
+ * interruptor fica no mesmo ponto da porta DN 25 da caixa; a ferramenta ativa prefere a que casa com o DN/sistema dela).
  */
 export function ligacaoProxima(
   x: number,
@@ -123,6 +130,8 @@ export function ligacaoProxima(
   zRef?: number,
   aceitaDnDiferente?: (componentId: Id) => boolean,
 ): LigacaoAberta | null {
+  const mesmoDiametro = (c: LigacaoAberta): boolean => Math.abs(dnDaPortaNoMundo(c.lig) - dnDaPortaNoMundo(ponta)) <= 0.5;
+  const mesmoSistema = (c: LigacaoAberta): boolean => c.lig.sistema === ponta.sistema;
   let melhor: LigacaoAberta | null = null;
   let melhorD = Infinity;
   // Empate em planta (topo e base de um dispositivo ficam no mesmo ponto): vale a de cota mais perto de `zRef` (a altura do ponto na ferramenta).
@@ -134,7 +143,16 @@ export function ligacaoProxima(
     const r = encaixarLigacoes(alvo, [c.lig], tolerancia);
     if (r === null) continue;
     const d = Math.hypot(r.deslocamento[0], r.deslocamento[1], r.deslocamento[2]);
-    if (d < melhorD - 1e-9 || (Math.abs(d - melhorD) <= 1e-9 && melhor !== null && dz(c) < dz(melhor))) {
+    const melhorDn = melhor !== null && mesmoDiametro(melhor);
+    const melhorSis = melhor !== null && mesmoSistema(melhor);
+    const dn = mesmoDiametro(c);
+    const sis = mesmoSistema(c);
+    const empate = Math.abs(d - melhorD) <= 1e-9;
+    const escolhe = d < melhorD - 1e-9
+      || (empate && dn !== melhorDn && dn)
+      || (empate && dn === melhorDn && sis !== melhorSis && sis)
+      || (empate && dn === melhorDn && sis === melhorSis && melhor !== null && dz(c) < dz(melhor));
+    if (escolhe) {
       melhor = c;
       melhorD = d;
     }

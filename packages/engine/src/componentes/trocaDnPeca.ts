@@ -19,7 +19,7 @@ import { centroDaPeca } from './movimentoLigadoRede.ts';
 import { comprimentoDoSegmento, trechoDeTubo } from './orientarSegmento.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type TipoConexao } from './posicaoConexao.ts';
 import { resolverFamilia } from './resolver.ts';
-import { bitolaPermitida, type TipoTubulacao } from './tiposTubulacao.ts';
+import { bitolaPermitida, regrasDoTubo as regrasDoTuboPublicas, type TipoTubulacao } from './tiposTubulacao.ts';
 import { dnDaInstancia, dot, lerTubo, norma, semErrosNovos, subtrai, tipoComDn, unitario } from './trocaBitolaGeometria.ts';
 import { pernasDaPeca, tipoEfetivoDoTubo, type PernaPeca } from './trocaPecaNo.ts';
 import type { Tubo, V3 } from './trocaBitolaTipos.ts';
@@ -147,7 +147,8 @@ function pontoDoTubo(porta: LigacaoNoMundo): V3 {
 /** Regras do tipo do tubo (com as edições do projeto); sem tipo, as regras fixas do domínio. */
 function regrasDoTubo(p: Project, tubo: Tubo, dominio: string): { regras: { reducao?: Id } | null; tipo: TipoTubulacao | null } {
   const info = tipoEfetivoDoTubo(p, tubo.comp.familyId);
-  return { regras: info?.regras ?? CONEXOES_POR_DOMINIO[dominio] ?? null, tipo: info?.tipo ?? null };
+  const regras = info ? regrasDoTuboPublicas(tubo.comp.familyId, dominio, p) : CONEXOES_POR_DOMINIO[dominio] ?? null;
+  return { regras, tipo: info?.tipo ?? null };
 }
 
 /** O DN é aceito pela família do tubo (opções de `DN`, tipos ou bitolas do tipo)? */
@@ -581,6 +582,7 @@ export function planejarEncaixeDoTuboNaPorta(p: Project, porta: PortaConector, t
   const idx = portas.findIndex((l) => l.id === porta.ligacaoId);
   const novaPorta = idx >= 0 ? portas[idx] : undefined;
   if (!novaPorta) return recusaPorta('sem_porta', 'A porta indicada não existe neste componente.');
+  // DN efetivo da porta: o do tipo/instância resolvidos (`DN` da caixa, por exemplo), não só o `values.DN` cru; sem ele, a medida.
   const dnPorta = dnDaPorta(p, el, novaPorta);
   if (iguaisDn(dnPorta, tubo.dn)) return vazioPorta();
 

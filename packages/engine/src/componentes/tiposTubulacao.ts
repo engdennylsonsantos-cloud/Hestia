@@ -251,14 +251,20 @@ export function tipoDaFamiliaDeTubo(tuboId: string, p?: Pick<Project, 'tiposTubu
   return tipo && p ? tipoComEdicao(tipo, p) : tipo;
 }
 
+const REDUCAO_PADRAO_POR_DOMINIO: Readonly<Record<string, string>> = { eletroduto: 'fam_eletroduto_reducao' };
+
 /**
  * Regras de conexão para o trecho de tubo `tuboId`: as do tipo (`null` se o tipo é `semConexoes`), senão as fixas do domínio (esgoto
  * genérico), senão `null`. Com `p`, valem as edições do projeto; para a preferência por faixa de DN use `regrasDoTuboParaDn`.
+ * Quando o tipo não declara redução, o domínio oferece a peça padrão (`REDUCAO_PADRAO_POR_DOMINIO`), sem mudar o catálogo do tipo.
  */
 export function regrasDoTubo(tuboId: string, dominio: string, p?: Pick<Project, 'tiposTubulacaoEdicoes' | 'notasProjeto'>): RegrasConexao | null {
   const tipo = tipoDaFamiliaDeTubo(tuboId, p);
   if (tipo?.semConexoes) return null; // corrugado: nenhuma peça (ficha F2)
-  return tipo?.regras ?? CONEXOES_POR_DOMINIO[dominio] ?? null;
+  const regras = tipo?.regras ?? CONEXOES_POR_DOMINIO[dominio] ?? null;
+  if (!regras) return null;
+  const padrao = REDUCAO_PADRAO_POR_DOMINIO[dominio];
+  return padrao && regras.reducao === '' ? { ...regras, reducao: padrao } : regras;
 }
 
 export type ResultadoBitola = { ok: true } | { ok: false; motivo: string };

@@ -97,10 +97,14 @@ export function dnNominalDaPorta(res: ResolucaoFamilia, lig: LigacaoResolvida): 
     // elétrico (caixa de parede, quadro, tomada): a porta é a entrada do eletroduto e o DN nominal da instância manda, mesmo
     // quando a expressão do diâmetro é o `De` do tipo (caixa 4×2 no DN 20 tem porta medida em 25 mm). A exceção é a porta com
     // diâmetro próprio declarado (`dEntrada` da caixa de passagem): aí vale a medida do conector. Fora disso, só usa o DN
-    // quando a própria porta é declarada nele.
+    // quando a própria porta é declarada nele ou medida pelo `De` derivado do próprio DN (caixa e dispositivo elétricos: DN 20
+    // mede 25 mm de fora); uma porta medida por um diâmetro independente do DN continua comparada pela medida.
     const entradaPropria = numeroDoEnv(res.env, 'dEntrada');
-    const dispositivoComDnDaInstancia = res.categoria === 'dispositivo_eletrico' && (entradaPropria === null || entradaPropria <= 0);
-    if (ehTubo || dispositivoComDnDaInstancia || Math.abs(medida - dn) <= TOLERANCIA_DN_MM) return dn;
+    const portaComMedidaPropria = entradaPropria !== null && entradaPropria > 0;
+    const dispositivoComDnDaInstancia = res.categoria === 'dispositivo_eletrico' && !portaComMedidaPropria;
+    const de = numeroDoEnv(res.env, 'De');
+    const deDerivadoDoDn = !portaComMedidaPropria && de !== null && Math.abs(medida - de) <= TOLERANCIA_DN_MM;
+    if (ehTubo || dispositivoComDnDaInstancia || Math.abs(medida - dn) <= TOLERANCIA_DN_MM || deDerivadoDoDn) return dn;
     return undefined;
   }
   // Bitola composta: associa as duas nominais às duas medidas externas POR TAMANHO, não pela ordem das colunas do catálogo

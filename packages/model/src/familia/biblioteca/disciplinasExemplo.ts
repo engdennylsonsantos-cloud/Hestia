@@ -34,9 +34,9 @@ const EL = 'mat_eletro';
 const ME = 'mat_metal';
 const PR = 'mat_preto';
 
-/** Ligação redonda de ponto (diâmetro em mm, fórmula ou número). */
-function ligacaoPonto(id: string, nome: string, dominio: DominioLigacao, fluxo: FluxoLigacao, posicao: Ponto3, direcao: Ponto3, diametro: string): Ligacao {
-  return { id, nome, dominio, secao: 'redonda', posicao, direcao, diametro, fluxo };
+/** Ligação redonda de ponto (diâmetro em mm, fórmula ou número) com sistema padrão opcional. */
+function ligacaoPonto(id: string, nome: string, dominio: DominioLigacao, fluxo: FluxoLigacao, posicao: Ponto3, direcao: Ponto3, diametro: string, sistema?: string): Ligacao {
+  return { id, nome, dominio, ...(sistema ? { sistema } : {}), secao: 'redonda', posicao, direcao, diametro, fluxo };
 }
 
 /** Símbolo 2D de planta que substitui a projeção automática das peças. */
@@ -68,33 +68,33 @@ export const FAMILIA_VASO_SANITARIO: Familia = comMep(
     nome: 'Vaso sanitário',
     categoria: 'loucas',
     disciplina: 'hidrossanitario',
-    descricao: 'Vaso sanitário de caixa acoplada em blocos: bacia com assento na frente e caixa de descarga maciça atrás. Sem curvas nem sifão (virão por bloco importado). Nominal 0,36 × 0,70 × 0,40 m.',
+    descricao: 'Vaso sanitário com caixa acoplada: bacia oval com pedestal, assento e tampa a ~40 cm e caixa acoplada traseira com acionamento superior. Saída de esgoto no piso (DN 100) a 30 cm da parede e entrada de água fria na parede (DN 20).',
     etiqueta: 'louca',
     parametros: [
-      comprimento('L', 'Largura', 360, 320, 420, 5),
-      comprimento('P', 'Profundidade', 700, 600, 800, 5),
-      comprimento('A', 'Altura total (com a caixa acoplada)', 400, 350, 450, 5),
-      comprimento('hB', 'Altura da bacia', 200, 160, 240, 5),
+      comprimento('L', 'Largura', 370, 340, 440, 5),
+      comprimento('P', 'Profundidade', 680, 600, 760, 5),
+      comprimento('A', 'Altura total (com a caixa acoplada)', 770, 700, 840, 5),
+      comprimento('hB', 'Altura da bacia (assento)', 400, 360, 440, 5),
     ],
     pecas: [
-      bloco('bacia', 'Bacia', '0', '0', '0', 'L', 'P * 0.65', 'hB', CE),
-      bloco('assento', 'Assento', '0', '0', 'hB', 'L', 'P * 0.65', '15', EL),
-      bloco('caixa', 'Caixa acoplada', '0', 'P * 0.65', '0', 'L', 'P * 0.35', 'A', CE),
+      bloco('bacia', 'Bacia', '0', '0', '0', 'L', 'P * 0.72', 'hB - 14', CE),
+      bloco('assento', 'Assento', '0', '0', 'hB - 14', 'L', 'P * 0.72', '14', EL),
+      bloco('caixa', 'Caixa acoplada', '0', 'P * 0.72', '0', 'L', 'P * 0.28', 'A', CE),
     ],
     tipos: [
-      { id: 'vaso360', nome: 'Vaso 360 × 700 × 400', valores: { L: 360, P: 700, A: 400, hB: 200 } },
-      { id: 'compacto', nome: 'Vaso compacto 340 × 650 × 380', valores: { L: 340, P: 650, A: 380, hB: 190 } },
-      { id: 'conforto', nome: 'Vaso conforto 400 × 750 × 420', valores: { L: 400, P: 750, A: 420, hB: 210 } },
+      { id: 'vaso360', nome: 'Vaso 370 × 680 × 770', valores: { L: 370, P: 680, A: 770, hB: 400 } },
+      { id: 'compacto', nome: 'Vaso compacto 360 × 650 × 750', valores: { L: 360, P: 650, A: 750, hB: 390 } },
+      { id: 'conforto', nome: 'Vaso conforto 390 × 700 × 800', valores: { L: 390, P: 700, A: 800, hB: 420 } },
     ],
     tipoPadrao: 'vaso360',
   }),
   {
     ligacoes: [
-      ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P * 0.35', '0'], ['0', '0', '-1'], '100'),
-      ligacaoPonto('agua', 'Entrada de água (caixa)', 'agua_fria', 'entrada', ['L / 2', 'P * 0.85', 'A'], ['0', '0', '1'], '20'),
+      ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P - 300', '0'], ['0', '0', '-1'], '100', 'Esgoto primário'),
+      ligacaoPonto('agua', 'Entrada de água fria', 'agua_fria', 'entrada', ['L * 0.15', 'P', '200'], ['0', '1', '0'], '20', 'Água fria'),
     ],
-    simbolos: [simboloBaciaSanitariaPlanta('0.65', false)],
-    corpos: corposBaciaSanitaria(true, 'P * 0.65'),
+    simbolos: [simboloBaciaSanitariaPlanta('0.72', true)],
+    corpos: corposBaciaSanitaria(true, 'P * 0.72'),
     ifc: 'IFCSANITARYTERMINAL',
   },
 );
@@ -132,8 +132,8 @@ export const FAMILIA_LAVATORIO: Familia = comMep(
   }),
   {
     ligacoes: [
-      ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], '40'),
-      ligacaoPonto('agua', 'Entrada de água (parede traseira)', 'agua_fria', 'entrada', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], '20'),
+      ligacaoPonto('esgoto', 'Saída de esgoto', 'esgoto', 'saida', ['L / 2', 'P', 'max(100, hInst - 300)'], ['0', '1', '0'], '40', 'Esgoto primário'),
+      ligacaoPonto('agua', 'Entrada de água fria', 'agua_fria', 'entrada', ['L / 2 - 100', 'P', 'max(150, hInst - 250)'], ['0', '1', '0'], '20', 'Água fria'),
     ],
     simbolos: [simboloLavatorioPlanta()],
     corpos: corposLavatorio(),

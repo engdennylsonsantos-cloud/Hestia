@@ -119,7 +119,7 @@ describe('ferramenta LigarTool', () => {
     });
     const t = tool('ligar', ctx.env);
     clickAt(t, 2, 0);
-    clickAt(t, 3 + 0.18, 2 + 0.245);
+    clickAt(t, 3 + 0.18, 2 + 0.4);
     expect(t.blocked?.()).toBe(false);
     t.confirm();
     // Além do tubo e do vaso, a ligação grava ao menos uma redução.

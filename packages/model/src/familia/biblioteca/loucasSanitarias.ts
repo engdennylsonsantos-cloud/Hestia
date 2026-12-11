@@ -27,23 +27,23 @@ export const FAMILIA_BACIA_CAIXA_ACOPLADA: Familia = {
     descricao: 'Bacia sanitária de louça com pedestal esculpido, bojo côncavo, assento anatômico e caixa acoplada traseira com acionamento duplo.',
     etiqueta: 'louca',
     parametros: [
-      comprimento('L', 'Largura', 380, 340, 440, 5),
+      comprimento('L', 'Largura', 370, 340, 440, 5),
       comprimento('P', 'Profundidade total', 680, 600, 760, 5),
       comprimento('A', 'Altura total (caixa)', 770, 700, 840, 5),
-      comprimento('hB', 'Altura da bacia', 390, 350, 440, 5),
+      comprimento('hB', 'Altura da bacia', 400, 360, 440, 5),
     ],
     pecas: [pecaNominal()],
     tipos: [
-      { id: 'padrao', nome: 'Bacia caixa acoplada 380 × 680 × 770', valores: { L: 380, P: 680, A: 770, hB: 390 } },
-      { id: 'compacta', nome: 'Bacia compacta 360 × 630 × 750', valores: { L: 360, P: 630, A: 750, hB: 380 } },
+      { id: 'padrao', nome: 'Bacia caixa acoplada 370 × 680 × 770', valores: { L: 370, P: 680, A: 770, hB: 400 } },
+      { id: 'compacta', nome: 'Bacia compacta 360 × 650 × 750', valores: { L: 360, P: 650, A: 750, hB: 390 } },
     ],
     tipoPadrao: 'padrao',
   }),
   corpos: corposBaciaSanitaria(true, 'P * 0.72'),
   corposSubstituemPecas3d: true,
   ligacoes: [
-    { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', secao: 'redonda', posicao: ['L / 2', 'P - 300', '0'], direcao: ['0', '0', '-1'], diametro: '100', fluxo: 'saida' },
-    { id: 'agua', nome: 'Entrada de água fria', dominio: 'agua_fria', secao: 'redonda', posicao: ['L * 0.2', 'P', '200'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
+    { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', sistema: 'Esgoto primário', secao: 'redonda', posicao: ['L / 2', 'P - 300', '0'], direcao: ['0', '0', '-1'], diametro: '100', fluxo: 'saida' },
+    { id: 'agua', nome: 'Entrada de água fria', dominio: 'agua_fria', sistema: 'Água fria', secao: 'redonda', posicao: ['L * 0.15', 'P', '200'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
   ],
   simbolos: [simboloBaciaSanitariaPlanta('0.72', true)],
   ifc: { classe: 'IFCSANITARYTERMINAL' },
@@ -122,8 +122,8 @@ export const FAMILIA_MICTORIO: Familia = {
       },
     ],
   ligacoes: [
-    { id: 'agua', nome: 'Entrada de água fria', dominio: 'agua_fria', secao: 'redonda', posicao: ['L / 2', 'P', 'hInst + A'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
-    { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', secao: 'redonda', posicao: ['L / 2', 'P', 'hInst + 60'], direcao: ['0', '1', '0'], diametro: '40', fluxo: 'saida' },
+    { id: 'agua', nome: 'Entrada de água fria', dominio: 'agua_fria', sistema: 'Água fria', secao: 'redonda', posicao: ['L / 2', 'P', 'hInst + A'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
+    { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', sistema: 'Esgoto primário', secao: 'redonda', posicao: ['L / 2', 'P', 'hInst + 60'], direcao: ['0', '1', '0'], diametro: '40', fluxo: 'saida' },
   ],
   simbolos: [
     simboloComMascara(
@@ -211,9 +211,9 @@ export const FAMILIA_BIDE: Familia = {
       },
     ],
   ligacoes: [
-    { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', secao: 'redonda', posicao: ['L / 2', 'P * 0.45', '0'], direcao: ['0', '0', '-1'], diametro: '40', fluxo: 'saida' },
-    { id: 'agua_fria', nome: 'Entrada de água fria', dominio: 'agua_fria', secao: 'redonda', posicao: ['L / 2 - 60', 'P', '180'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
-    { id: 'agua_quente', nome: 'Entrada de água quente', dominio: 'agua_quente', secao: 'redonda', posicao: ['L / 2 + 60', 'P', '180'], direcao: ['0', '1', '0'], diametro: '22', fluxo: 'entrada' },
+    { id: 'esgoto', nome: 'Saída de esgoto', dominio: 'esgoto', sistema: 'Esgoto primário', secao: 'redonda', posicao: ['L / 2', 'P * 0.45', '0'], direcao: ['0', '0', '-1'], diametro: '40', fluxo: 'saida' },
+    { id: 'agua_fria', nome: 'Entrada de água fria', dominio: 'agua_fria', sistema: 'Água fria', secao: 'redonda', posicao: ['L / 2 - 60', 'P', '180'], direcao: ['0', '1', '0'], diametro: '20', fluxo: 'entrada' },
+    { id: 'agua_quente', nome: 'Entrada de água quente', dominio: 'agua_quente', sistema: 'Água quente', secao: 'redonda', posicao: ['L / 2 + 60', 'P', '180'], direcao: ['0', '1', '0'], diametro: '22', fluxo: 'entrada' },
   ],
   simbolos: [
     simboloCircularComMascara('L / 2', 'P / 2', 'L / 2', 'P / 2', [

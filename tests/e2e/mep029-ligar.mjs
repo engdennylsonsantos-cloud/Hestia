@@ -58,7 +58,7 @@ try {
     rep.check('ferramenta ligar ativa por LG', ativa === 'ligar', ativa);
 
     await clickWorld(page, 2.0, 0.0);
-    await clickWorld(page, 3.5 + 0.18, 1.5 + 0.245);
+    await clickWorld(page, 3.5 + 0.18, 1.5 + 0.4);
     await page.waitForTimeout(150);
     const info2 = await page.evaluate(() => ({
       n: window.__hestia.editor.activeTool.preview().length,

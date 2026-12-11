@@ -16,7 +16,8 @@ import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { localPlacement } from './ifcSolids.ts';
 import { addConexoesDePortas, addPortas } from './ifcPortas.ts';
 import { addSistemasECircuitos } from './ifcSistemas.ts';
-import { en, OMIT, ref, stepString } from './ifcStep.ts';
+import { predefinidoDoComponente, propriedadesComuns, psetComumDaClasse, tipoIfcDaClasse } from './ifcMep.ts';
+import { en, list, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos componentes de marcenaria e equipamentos colocados no projeto. */
 const PSET_NAME = 'Hestia_Componente';
@@ -197,10 +198,10 @@ function classeDoProduto(f: Familia): string {
 /**
  * Componente colocado vira o produto IFC da classe da família (`classeIfcDaFamilia`; sem família no projeto, `IFCFURNITURE`):
  * `ObjectType` = id da família, `Name` = nome da família com a marca, `PredefinedType` = `Familia.ifc.tipoPredefinido` quando
- * existe (senão omitido) e o corpo em `IFCTRIANGULATEDFACESET` com a malha das peças e dos corpos sólidos (metros, cota local do
+ * existe (senão a tabela de `ifcMep`) e o corpo em `IFCTRIANGULATEDFACESET` com a malha das peças e dos corpos sólidos (metros, cota local do
  * nível). Componente sem malha sai como produto sem forma. Família com ligações ganha `Pset_HestiaFamilia` e as portas.
  */
-function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>): number | undefined {
+function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, tipos: Map<string, { id: number; membros: number[] }>): number | undefined {
   const st = storeyOf(c, comp.levelId);
   if (!st) return undefined;
   const familia = c.p.componentFamilies?.[comp.familyId];
@@ -210,8 +211,9 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>):
   const faceSet = faceSetOf(c.w, malha, st.elev);
   const shape = faceSet === null ? OMIT : ref(tessellatedShape(c.w, c.ctx, faceSet));
   const place = localPlacement(c.w, st.place, [0, 0, 0]);
-  const tipo = familia?.ifc?.tipoPredefinido;
-  const produto = c.w.add(familia ? classeDoProduto(familia) : 'IFCFURNITURE', [
+  const classe = familia ? classeDoProduto(familia) : 'IFCFURNITURE';
+  const tipo = familia ? predefinidoDoComponente(familia, classe) : undefined;
+  const produto = c.w.add(classe, [
     gid(`component:${comp.id}`),
     OMIT,
     stepString(nomeDoComponente(c.p, comp)),
@@ -224,8 +226,55 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>):
   ]);
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
+  if (familia) addTipoDoComponente(c, comp, familia, classe, res, produto, tipos);
   addPortas(c, comp, res, st, produto, portas);
   return produto;
+}
+
+/** Nome do tipo: nome da família com o nome do tipo, quando o tipo tem um nome próprio (senão só a família). */
+function nomeDoTipo(familia: Familia, comp: Component): string {
+  const tipo = familia.tipos.find((t) => t.id === (comp.typeId ?? familia.tipoPadrao));
+  return tipo && tipo.nome !== familia.nome ? `${familia.nome} - ${tipo.nome}` : familia.nome;
+}
+
+/**
+ * `IfcTypeObject` da família + tipo, criado uma vez e ligado às ocorrências por `IFCRELDEFINESBYTYPE` (escrito no fim de
+ * `addComponents`). O tipo leva o `Pset_*TypeCommon` com `Reference` e o diâmetro nominal; classe sem tipo IFC (mobiliário)
+ * não escreve nada. A ocorrência continua com `ObjectType` = família, para os leitores que não seguem o tipo.
+ */
+function addTipoDoComponente(
+  c: IfcCtx,
+  comp: Component,
+  familia: Familia,
+  classe: string,
+  res: ResolucaoFamilia,
+  produto: number,
+  tipos: Map<string, { id: number; membros: number[] }>,
+): void {
+  const classeDoTipo = tipoIfcDaClasse(classe);
+  if (classeDoTipo === undefined) return;
+  const chave = `${familia.id}:${comp.typeId ?? 'padrao'}`;
+  let registro = tipos.get(chave);
+  if (registro === undefined) {
+    const predefinido = predefinidoDoComponente(familia, classe);
+    const id = c.w.add(classeDoTipo, [
+      gid(`tipo:${chave}`),
+      OMIT,
+      stepString(nomeDoTipo(familia, comp)),
+      OMIT,
+      OMIT,
+      OMIT,
+      OMIT,
+      optStr(comp.typeId ?? familia.tipoPadrao),
+      OMIT,
+      predefinido !== undefined && TIPO_PREDEFINIDO.test(predefinido) ? en(predefinido) : OMIT,
+    ]);
+    const pset = psetComumDaClasse(classe);
+    if (pset !== undefined) addPropertySet(c, `pset:tipo:${chave}`, pset, propriedadesComuns(classe, familia, res), id);
+    registro = { id, membros: [] };
+    tipos.set(chave, registro);
+  }
+  registro.membros.push(produto);
 }
 
 /** Ordem estável dos componentes: a ordem de criação e, no empate, o id. */
@@ -235,9 +284,14 @@ const byOrderAndId = (a: Component, b: Component): number => a.order - b.order |
 export function addComponents(c: IfcCtx): void {
   const portas = new Map<string, number>();
   const produtos = new Map<string, number>();
+  const tipos = new Map<string, { id: number; membros: number[] }>();
   for (const comp of Object.values(c.p.elements).filter(isComponent).sort(byOrderAndId)) {
-    const produto = addComponente(c, comp, portas);
+    const produto = addComponente(c, comp, portas, tipos);
     if (produto !== undefined) produtos.set(comp.id, produto);
+  }
+  for (const [chave, tipo] of tipos) {
+    if (tipo.membros.length === 0) continue;
+    c.w.add('IFCRELDEFINESBYTYPE', [gid(`tipo-rel:${chave}`), OMIT, OMIT, OMIT, list(tipo.membros.map(ref)), ref(tipo.id)]);
   }
   addConexoesDePortas(c, portas);
   // Sistemas, circuitos e caixas (ficha M80): agrupam os produtos já escritos; sem sistema, circuito nem caixa não escrevem nada.

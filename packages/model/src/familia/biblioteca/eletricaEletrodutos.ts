@@ -53,7 +53,7 @@ export const FAMILIA_ELETRODUTO_LUVA: Familia = familiaEletrica({
   parametros: [parametroDnEletrico(), deEletrico(), dimensao('L', 'Comprimento', 50), dimensao('A', 'Altura (diâmetro externo)', 31), dimensao('P', 'Profundidade (diâmetro externo)', 31)],
   corpos: [corpoEletrico('luva', 'Luva', 'conexao', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'De + 6', diametroInterno: 'De' }, comprimento: 'L' }, { origem: ['0', '0', '0'] })],
   ligacoes: [ligacaoEletrica('a', 'Ponta A', 'eletroduto', ['0', '0', '0'], ['0', '0', '-1']), ligacaoEletrica('b', 'Ponta B', 'eletroduto', ['0', '0', 'L'], ['0', '0', '1'])],
-  ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' },
+  ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'NOTDEFINED' },
   tipos: tiposDn(DNS_ELETRICO, (dn) => ({ L: 2 * deDn(dn), A: deDn(dn) + 6, P: deDn(dn) + 6 })),
   tipoPadrao: 'dn20',
 });

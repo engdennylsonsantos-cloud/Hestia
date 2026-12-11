@@ -14,7 +14,7 @@ import { curva, luva, tubo, tuboCortado, type Receita } from './kronaReceitas.ts
  * ESPESSURA (`e`): o catálogo NÃO traz a espessura da parede. O significado de D e d não está confirmado (ver README dos catálogos),
  * então não se deriva `e` deles. `e` é parâmetro de TIPO com valor fixo provisório (ESPESSURA_ELETRICA), CONFERIR, não é norma.
  * Material: PVC cinza (`mat_pvc_cinza`) em tubos, conexões e caixas (o catálogo não indica material das caixas).
- * IFC das caixas: IFCJUNCTIONBOX não existe em `ClasseIfc`; usa-se IFCCABLECARRIERFITTING/OTHER, como as caixas de eletricaCaixas.ts.
+ * IFC das caixas: IFCJUNCTIONBOX/POWER (a caixa é o ponto físico da ligação, como no IFC4).
  * Geometria simplificada. CONFERIR tudo; não afirma conformidade com norma.
  */
 
@@ -34,8 +34,8 @@ const ELE_NOMES: Readonly<Record<string, string>> = {
 
 const IFC_TUBO = { classe: 'IFCCABLECARRIERSEGMENT', tipoPredefinido: 'CONDUITSEGMENT' } as const;
 const IFC_CURVA = { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'BEND' } as const;
-const IFC_LUVA = { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' } as const;
-const IFC_CAIXA = { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'OTHER' } as const;
+const IFC_LUVA = { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'NOTDEFINED' } as const;
+const IFC_CAIXA = { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' } as const;
 
 /** Especificação de uma família elétrica: itens do catálogo, mapa coluna → id, cópias, colunas calculadas e a receita de geometria. */
 interface Spec {

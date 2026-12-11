@@ -1,5 +1,5 @@
 import { buildOpeningModel, computeSection, frameOfWall, openingGeometry, resolveLevel, type OpeningGeometry, type OpeningModel, type SectionLine, type SectionResult } from '@hestia/engine';
-import { buildPlanDrawList, buildSectionDrawList, DARK, LIGHT, sectionBox, type PlanDrawList, type PlanTheme } from '@hestia/render';
+import { buildPlanDrawList, buildSectionDrawList, DARK, LIGHT, sectionBox, type PlanDrawList, type PlanTheme, type PlanVisual } from '@hestia/render';
 import { openingAngle2d, openingDetail2d, type Opening, type OpeningLineConvention, type OpeningType, type Project } from '@hestia/model';
 import { t, type Lang } from '../../../editor/i18n.ts';
 import { drawListToSvg, expandDrawBox, type DrawBox } from './drawListToSvg.ts';
@@ -19,6 +19,12 @@ export interface PreviewViewOptions {
   openingLine?: OpeningLineConvention;
   /** Idioma dos títulos desenhados/aria (default `pt`). */
   lang?: Lang;
+  /** Estilo visual da vista. Ausente = o do projeto (linha oculta); as miniaturas usam `'shaded'` para levar cor. */
+  visual?: PlanVisual;
+  /** Margem do enquadramento da elevação (m). Ausente = `MARGIN_ELEVATION`; a miniatura usa margem menor. */
+  margin?: number;
+  /** Fator de escala das larguras de traço no SVG (a miniatura reduz para caber em 38×26). Ausente = 1. */
+  strokeScale?: number;
 }
 
 export interface PreviewDraw {
@@ -164,13 +170,14 @@ function sectionScene(type: OpeningType, cut: boolean, options: PreviewViewOptio
     theme: themeOf(dark),
     dark,
     showGrid: false,
+    ...(options.visual ? { visual: options.visual } : {}),
   });
   return { section, drawList };
 }
 
 function sectionDraw(type: OpeningType, cut: boolean, options: PreviewViewOptions): { drawList: PlanDrawList; box: DrawBox } {
   const scene = sectionScene(type, cut, options);
-  return { drawList: scene.drawList, box: sectionViewBox(scene.section, cut, cut ? MARGIN_SECTION : MARGIN_ELEVATION) };
+  return { drawList: scene.drawList, box: sectionViewBox(scene.section, cut, cut ? MARGIN_SECTION : options.margin ?? MARGIN_ELEVATION) };
 }
 
 /** Lista de desenho da elevação pelo pipeline de seção (`engine/section` + `render/section`). */
@@ -242,7 +249,7 @@ export function previewSectionFrames(type: OpeningType, options: PreviewViewOpti
 }
 
 function svgOf(drawList: PlanDrawList, box: DrawBox, options: PreviewViewOptions, title: string): string {
-  return drawListToSvg(drawList, box, { width: options.width, height: options.height, title });
+  return drawListToSvg(drawList, box, { width: options.width, height: options.height, title, strokeScale: options.strokeScale });
 }
 
 export function previewPlanSvg(type: OpeningType, options: PreviewViewOptions = {}): string {
@@ -278,12 +285,30 @@ export function previewTypeSignature(type: OpeningType): string {
 const miniCache = new Map<string, string>();
 const MINI_CACHE_MAX = 96;
 
+/** Opções da miniatura: por padrão é a elevação colorida (`shaded`), com o enquadramento e o traço do tamanho alvo. */
+export interface MiniatureOptions {
+  /** Estilo visual da elevação; ausente = `'shaded'` (cor do material). `'hiddenLine'` mantém a linha oculta. */
+  visual?: PlanVisual;
+  /** Margem do enquadramento (m); ausente = a margem da elevação (0,3). */
+  margin?: number;
+  /** Fator de escala das larguras de traço; ausente = 1. */
+  strokeScale?: number;
+}
+
 /** Miniatura (elevação) gerada pelo mesmo caminho da prévia grande, com cache por assinatura visual do tipo. */
-export function previewMiniatureSvg(type: OpeningType, width = 96, height = 64, lang: Lang = 'pt'): string {
-  const key = `${previewTypeSignature(type)}|${width}x${height}|${lang}`;
+export function previewMiniatureSvg(type: OpeningType, width = 96, height = 64, lang: Lang = 'pt', options: MiniatureOptions = {}): string {
+  const visual: PlanVisual = options.visual ?? 'shaded';
+  const key = `${previewTypeSignature(type)}|${width}x${height}|${lang}|${visual}|${options.margin ?? ''}|${options.strokeScale ?? ''}`;
   const hit = miniCache.get(key);
   if (hit !== undefined) return hit;
-  const svg = previewElevationSvg(type, { width, height, lang });
+  const svg = previewElevationSvg(type, {
+    width,
+    height,
+    lang,
+    visual,
+    ...(options.margin !== undefined ? { margin: options.margin } : {}),
+    ...(options.strokeScale !== undefined ? { strokeScale: options.strokeScale } : {}),
+  });
   if (miniCache.size >= MINI_CACHE_MAX) miniCache.delete(miniCache.keys().next().value as string);
   miniCache.set(key, svg);
   return svg;

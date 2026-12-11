@@ -1,5 +1,5 @@
 import { difference, intersection, machineNumber, orientedRect, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
-import { openingLineConvention, openingType, openingsOfWall, wallsOnLevel, type HatchKind, type Id, type OpeningLineConvention, type Project } from '@hestia/model';
+import { openingLineConvention, openingProfilesOf, openingType, openingsOfWall, materialEfetivoDoBatente, wallsOnLevel, type HatchKind, type Id, type OpeningGlassKind, type OpeningLineConvention, type Project } from '@hestia/model';
 import { bandTopAt } from './profile.ts';
 import { fuseBands } from './bandFuse.ts';
 import { resolveFloors } from './floors.ts';
@@ -134,6 +134,10 @@ export interface SectionOpening {
   glassMaterialId: Id;
   /** Material da folha do tipo (ausente = o do batente): a peça de papel `leaf` usa este material. */
   leafMaterialId?: Id;
+  /** Tipo de vidro do tipo (fumê, verde, bronze...): a elevação colorida usa a aparência; ausente = incolor. */
+  glassKind?: OpeningGlassKind;
+  /** Material das ferragens do tipo (ausente = acompanha o perfil): a peça de papel `metal` usa este material. */
+  hardwareMaterialId?: Id;
 }
 
 /** Trecho visível de uma aresta 3D de telhado no desenho (t, z). */
@@ -432,9 +436,11 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
         sSign: dn >= 0 ? 1 : -1,
         ...(rw.tilt ? { tiltFrame: { plane: g.tiltPlane ?? 'vertical', theta: (rw.tilt * Math.PI) / 180, sill: g.sill, thickness: g.thickness } } : {}),
         cutT: (line.a.x - g.center.x) * g.u.x + (line.a.y - g.center.y) * g.u.y,
-        frameMaterialId: ot.frameMaterialId,
+        frameMaterialId: materialEfetivoDoBatente(ot, openingProfilesOf(p)),
         glassMaterialId: ot.glassMaterialId,
         leafMaterialId: ot.leafMaterialId,
+        glassKind: ot.glassKind,
+        hardwareMaterialId: ot.hardwareMaterialId,
       });
     }
   }
@@ -463,10 +469,7 @@ function assembleSectionBase(p: Project, line: SectionLine, parts: readonly Sect
   const empty: SectionResult = { length, zMin: 0, zMax: 3, cut: [], silhouette: [], beyond: [], openings: [], membranes: [], levels: [] };
   if (length < 1e-6) return empty;
   const cutBy = new Map<string, { materialId: Id; hatch?: HatchKind; items: Array<{ polygon: Polygon; origin: SectionOrigin }> }>();
-  const beyond: SectionBeyond[] = [];
-  const snapRings: SectionSnapRing[] = [];
-  const membranes: SectionMembrane[] = [];
-  const openings: SectionOpening[] = [];
+  const beyond: SectionBeyond[] = [], snapRings: SectionSnapRing[] = [], membranes: SectionMembrane[] = [], openings: SectionOpening[] = [];
   const edgeCands: RoofEdgeCandidate[] = [];
   let zMin = Infinity;
   let zMax = -Infinity;

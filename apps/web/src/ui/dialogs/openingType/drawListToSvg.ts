@@ -19,6 +19,8 @@ export interface DrawListToSvgOptions {
   labels?: boolean;
   /** Rótulo acessível do SVG. */
   title?: string;
+  /** Fator aplicado às larguras de traço (a miniatura reduz para caber em 38×26). Padrão 1. */
+  strokeScale?: number;
 }
 
 /**
@@ -175,6 +177,7 @@ export function drawListToSvg(list: PlanDrawList, box?: DrawBox | null, options:
   const width = Math.max(1, options.width ?? 480);
   const height = Math.max(1, options.height ?? 360);
   const pad = Math.max(0, options.padPx ?? 6);
+  const strokeScale = Math.max(0.05, options.strokeScale ?? 1);
   const frame = box ?? drawListBox(list) ?? EMPTY_BOX;
   const map = mapperFor(frame, width, height, pad);
   const defs: string[] = [];
@@ -204,7 +207,7 @@ export function drawListToSvg(list: PlanDrawList, box?: DrawBox | null, options:
     const color = strokeColor(s.color);
     const opacity = s.alpha < 1 ? ` stroke-opacity="${fmt(Math.max(0, s.alpha))}"` : '';
     const dash = s.dash ? ` stroke-dasharray="${fmt(s.dash[0])} ${fmt(s.dash[1])}"` : '';
-    const strokeWidth = fmt(Math.max(0.6, Math.min(8, s.widthPx)));
+    const strokeWidth = fmt(Math.max(0.6, Math.min(8, s.widthPx * strokeScale)));
     const role = s.role ? ` data-role="${esc(s.role)}"` : '';
     strokes.push(
       `<path data-op="stroke"${role} d="${d}" fill="none" stroke="${esc(color)}" stroke-width="${strokeWidth}"${opacity}${dash} stroke-linecap="round" stroke-linejoin="round"/>`,

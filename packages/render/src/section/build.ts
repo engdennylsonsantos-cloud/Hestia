@@ -3,13 +3,14 @@ import { guardaCorpoCorteOps } from './guardaCorpo.ts';
 import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
+import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
+import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
-import type { PlanPaint } from '../plan/style.ts';
+import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Espessura, FillOp, HachuraPapel, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
@@ -48,9 +49,11 @@ export interface SectionInput {
   toneCategories?: Partial<Record<GraphicsCategory, Tone>>;
   /** Apresentação da disciplina de trabalho por categoria (tom, clareamento e opacidade); vence o tom legado. */
   apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
+  /** Estilo visual desta lista (ausente = o do projeto). A miniatura da prévia usa `'shaded'` para levar a cor do material. */
+  visual?: PlanVisual;
 }
 
-/** Caixilho de vidro (opaco na linha oculta, como o dono decidiu) e folha de porta: cores fixas do desenho. */
+/** Reserva de cor do vidro e da folha de porta quando o material não está no projeto (a cor real vem do material). */
 const GLASS_FILL = '#bfe3f5';
 const DOOR_FILL = '#e6d2ae';
 
@@ -108,7 +111,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const labels: LabelOp[] = [];
   const paper = input.dark ? theme.bg : '#ffffff';
   const maxDepth = Math.max(1e-6, ...s.beyond.map((b) => b.depth), ...s.openings.map((o) => o.depth));
-  const style = sectionStyleOf(p, v.zoom, input.toneCategories, input.apresentacoes);
+  const style = sectionStyleOf(p, v.zoom, input.toneCategories, input.apresentacoes, input.visual);
   const { detail, paint, visual, saved } = style;
   // Arame e grosso não têm superfícies: no arame só contornos; no grosso, só os contornos do modelo.
   const wire = visual === 'wireframe';
@@ -246,40 +249,46 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       if (detail === 'coarse') return;
       strokes.push({ pts, closed: false, ...strokeWidth(symbolWidth(kind)), color: halftone(theme.inkSoft, pt), alpha: linhaOpacidade(pt), ...(dashed ? { dash: [4, 3] as [number, number] } : {}) });
     };
+    // Cores reais das peças pelo material do papel (o batente já vem efetivo da composição). O vidro usa a aparência do
+    // `glassKind` (fumê, verde, bronze...) e a folha usa `leafMaterialId`/cores personalizadas; só o visual sombreado
+    // mostra a cor (na linha oculta a superfície é o papel, como antes).
+    type Part = SectionOpening['model']['parts'][number];
+    const concrete = p.materials['mat_concreto'], materialColor = (id: Id | undefined, fallback: string): string => (id ? p.materials[id]?.color : undefined) ?? fallback;
+    const glassColor = (baseId: Id, glassKind?: OpeningGlassKind): string => {
+      const mat = materialNoProjeto(p.materials, materialDoVidro(baseId, glassKind));
+      const aparencia = glassKind && glassKind !== 'clear' ? APARENCIA_VIDRO[glassKind]?.color : undefined;
+      return pt.color ?? mat?.color ?? aparencia ?? GLASS_FILL;
+    };
+    const frameBase = materialColor(o.frameMaterialId, '#9aa0a6');
+    // Folha (papel `leaf`): o material da folha do tipo, ou o do batente quando o tipo não informa outro.
+    const leafId = o.leafMaterialId ?? o.frameMaterialId;
+    const tone = (base: string): string => (pt.visual === 'shaded' ? base : mix(base, paper, 0.5)), partColor = (part: Part, fallbackId: Id): string => tone(pt.color ?? materialColor(part.materialId ?? fallbackId, frameBase));
     // Sem modelo (lista sintética): o perfil do vão (ou o retângulo), com o miolo preenchido. Vão com contorno (`o.contorno`) e
     // modelo seguem o caminho completo abaixo: o modelo já vem recortado pelo contorno (`contornoDoModelo`), com as mesmas
     // peças do retangular (caixilho contínuo, folhas, vidros, divisões, almofadas, ferragens), e `outline()` traz o perfil do vão.
     if (!model) {
-      if (!noFill) fills.push({ polygons, color: fillColor(pt.color ?? (kind === 'window' ? GLASS_FILL : DOOR_FILL), pt), alpha: pt.alpha * pt.opacidade });
+      const synthetic = kind === 'window' ? glassColor(o.glassMaterialId, o.glassKind) : materialColor(o.leafMaterialId ?? o.frameMaterialId, DOOR_FILL);
+      if (!noFill) fills.push({ polygons, color: fillColor(pt.color ?? synthetic, pt), alpha: pt.alpha * pt.opacidade });
       outline();
       return;
     }
     // Vista face (largura do modelo) x corte transversal (espessura): a projeção da pegada sobre a linha decide.
-    const faceOn = Math.abs(t1 - t0 - model.width) <= Math.abs(t1 - t0 - model.thickness);
-    const cx = (t0 + t1) / 2;
-    const frameBase = pt.color ?? p.materials[o.frameMaterialId]?.color ?? '#9aa0a6';
-    const frameColor = pt.visual === 'shaded' ? frameBase : mix(frameBase, paper, 0.5);
-    // Folha (papel `leaf`): o material da folha do tipo, ou o do batente quando o tipo não informa outro.
-    const leafId = o.leafMaterialId ?? o.frameMaterialId;
-    const leafBase = pt.color ?? p.materials[leafId]?.color ?? '#9aa0a6';
-    const leafColor = pt.visual === 'shaded' ? leafBase : mix(leafBase, paper, 0.5);
-    const concrete = p.materials['mat_concreto'];
-    const materialIdOf = (part: SectionOpening['model']['parts'][number]): string | null =>
+    const faceOn = Math.abs(t1 - t0 - model.width) <= Math.abs(t1 - t0 - model.thickness), cx = (t0 + t1) / 2;
+    const materialIdOf = (part: Part): string | null =>
       part.material === 'concrete'
         ? 'mat_concreto'
         : part.material === 'glass'
-          ? o.glassMaterialId
+          ? part.materialId ?? o.glassMaterialId
           : part.material === 'leaf'
             ? leafId
             : o.frameMaterialId;
-    // Cor da peça: vidro e concreto têm cor própria; a folha de porta mantém o tom do desenho; a folha de janela e o
-    // resto seguem o material de cada papel.
-    const colorOf = (part: SectionOpening['model']['parts'][number]): string => {
-      if (part.material === 'glass') return pt.color ?? GLASS_FILL;
+    // Cor da peça: vidro, concreto, folha e quadro seguem o material de cada papel.
+    const colorOf = (part: Part): string => {
+      if (part.material === 'glass') return glassColor(part.materialId ?? o.glassMaterialId, part.glassKind ?? o.glassKind);
       if (part.material === 'concrete') return concrete?.color ?? '#8f9296';
-      if (kind === 'door' && (part.role === 'leaf' || part.role === 'leafPanel')) return DOOR_FILL;
-      if (part.material === 'leaf') return leafColor;
-      return frameColor;
+      if (part.material === 'leaf') return partColor(part, leafId);
+      if (part.material === 'metal') return partColor(part, o.hardwareMaterialId ?? o.frameMaterialId);
+      return partColor(part, o.frameMaterialId);
     };
     // Peça cortada pelo plano da seção transversal: o plano está na posição `t = cutT` do vão.
     const isCut = (part: SectionOpening['model']['parts'][number]): boolean => !faceOn && part.box.t0 - 1e-9 <= o.cutT && part.box.t1 + 1e-9 >= o.cutT;
@@ -306,8 +315,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     const zv = (z: number): number => (o.tiltFrame?.plane === 'inclinado' ? z * Math.cos(o.tiltFrame.theta) : z);
     // Peças do mesmo `group` são UMA peça física (alizar): o contorno e o preenchimento são a união delas.
     type Unidade = { itens: ProjectedRing[]; depth: number; cut: boolean };
-    const porGrupo = new Map<string, Unidade>();
-    const unidades: Unidade[] = [];
+    const porGrupo = new Map<string, Unidade>(), unidades: Unidade[] = [];
     for (const item of projetadas) {
       if (!item.part.group) {
         unidades.push({ itens: [item], depth: item.depth, cut: isCut(item.part) });
@@ -334,8 +342,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const rings = item.itens.map((x) => x.ring.map((q) => toScreen(q.u, q.z, x.depth))).filter((r) => r.length >= 3);
       if (!rings.length) continue;
       const polygons: MultiPolygon = rings.length === 1 ? [[rings[0]!]] : union(...rings.map((r): MultiPolygon => [[r]]));
-      const primeira = item.itens[0]!.part;
-      const cortada = item.itens.find((x) => isCut(x.part))?.part;
+      const primeira = item.itens[0]!.part, cortada = item.itens.find((x) => isCut(x.part))?.part;
       const hatch = cortada ? hatchOf(cortada) : undefined;
       if (!noFill) fills.push({ polygons, color: fillColor(colorOf(primeira), pt), alpha: pt.alpha * pt.opacidade, ...(hatch ? { hatch } : {}) });
       const dash = primeira.dashed ? { dash: [6, 3] as [number, number] } : {};

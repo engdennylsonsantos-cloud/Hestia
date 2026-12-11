@@ -9,28 +9,34 @@ export type Preview3DStyle = 'lines' | 'shaded';
 
 const clampAngle = (angle: number): number => Math.max(0, Math.min(120, angle));
 
-/** Vista 3D da prévia: esquadria aberta no `angle3d` do controle e o estilo da aba (linhas ou sombreado). */
-export function previewView3d(style: Preview3DStyle): View3DSettings {
+/** Vista 3D da prévia: a esquadria no `angle3d` do controle, aberta ou fechada, e o estilo da aba (linhas ou sombreado). */
+export function previewView3d(style: Preview3DStyle, openOpenings = true): View3DSettings {
   return {
     ...DEFAULT_VIEW_3D,
     style: style === 'lines' ? 'hiddenLine' : 'shaded',
     edges: style === 'lines',
     shadows: false,
-    openOpenings: true,
+    openOpenings,
   };
 }
 
 /** Projeto de prévia com a vista 3D da aba (o modelo continua o mesmo; só a exibição muda). */
-export function previewSceneProject(p: Project, style: Preview3DStyle): Project {
-  return { ...p, view3d: previewView3d(style) };
+export function previewSceneProject(p: Project, style: Preview3DStyle, openOpenings = true): Project {
+  return { ...p, view3d: previewView3d(style, openOpenings) };
 }
+
+/**
+ * Portão seccionado e camarão ficam FECHADOS na prévia: a cadeia dobrada/empilhada aberta em ângulo 90° sai com os
+ * painéis soltos e não ajuda a ler o tipo. As demais famílias seguem abrindo no `angle3d`.
+ */
+export const previaFechada = (t: Pick<OpeningType, 'plan'>): boolean => t.plan === 'garage' || t.plan === 'bifold';
 
 /**
  * Cena Three mínima montada pelo MESMO construtor de cena do projeto (`ModelScene`) sobre o projeto de prévia. Não
  * precisa de canvas nem de WebGL: a parede e o furo vêm do pipeline real, com o sólido único por camada.
  */
-export function buildPreviewScene(p: Project, style: Preview3DStyle = 'lines', dark = false): ModelScene {
-  const project = previewSceneProject(p, style);
+export function buildPreviewScene(p: Project, style: Preview3DStyle = 'lines', dark = false, openOpenings = true): ModelScene {
+  const project = previewSceneProject(p, style, openOpenings);
   const scene = new ModelScene({ instanciar: false });
   scene.update(
     project,
@@ -53,7 +59,7 @@ export function previewScene(
 ): ModelScene {
   const withAngle: OpeningType = { ...type, angle3d: clampAngle(angle ?? type.angle3d ?? 90) };
   const project = previewProject(withAngle, flipHand, flipFacing, 'pt', materials);
-  const scene = buildPreviewScene(project, style, dark);
+  const scene = buildPreviewScene(project, style, dark, !previaFechada(withAngle));
   const opening = previewOpening(project);
   // Enquadra a esquadria (folha aberta e alizar), não a parede inteira: o vão ocupa ~70% da altura da prévia.
   if (opening) applyPreviewCamera(scene.orbit, previewCamera(project, opening));

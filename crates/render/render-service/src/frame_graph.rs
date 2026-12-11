@@ -121,6 +121,34 @@ pub enum PassStatus {
     OutsideFrame,
 }
 
+/// Garante a ligação do céu físico para as tabelas da `sky` (recria quando a chave física muda). Macro (e não método)
+/// para dividir os empréstimos dos campos de `FrameGraph` dentro de `render_once`.
+macro_rules! ensure_atmosphere_link {
+    ($self:ident, $sky:expr) => {{
+        let atmosphere_key = SkyTablesKey::from_physics($sky);
+        if $self.atmosphere_key != Some(atmosphere_key) {
+            if $self.atmosphere.take().is_some() {
+                $self.gpu.texture_bytes = $self.gpu.texture_bytes.saturating_sub($self.atmosphere_bytes);
+            }
+            $self.atmosphere_key = Some(atmosphere_key);
+            $self.atmosphere_bytes = 0;
+            $self.atmosphere_tried = false;
+            $self.ibl_key = None;
+        }
+        if $self.atmosphere.is_none() && !$self.atmosphere_tried {
+            $self.atmosphere_tried = true;
+            if let Ok(link) =
+                AtmosphereLink::new_with_pipeline_cache(&$self.gpu.device, &$self.gpu.queue, $self.width, $self.height, $self.gpu.pipeline_cache())
+            {
+                $self.gpu.texture_bytes += link.texture_bytes();
+                $self.atmosphere_bytes = link.texture_bytes();
+                $self.atmosphere = Some(link);
+                $self.generations.note_atmosphere_recreated();
+            }
+        }
+    }};
+}
+
 /// Quadros de preparo da captura (still) para o cache das nuvens fechar antes da foto (W32).
 /// Uma geração completa gasta 4 passadas de acumulação × 16 quadros (`2048×512` em blocos de 64²,
 /// 16 blocos/quadro) = 64 quadros; 96 dá margem à espera de assentamento e a um reinício.
@@ -2531,12 +2559,14 @@ impl FrameGraph {
         Ok(frame)
     }
 
-    /// Roda quadros de preparo até o cache de direção das nuvens fechar, no mesmo relógio do
-    /// still (o do projeto). Sem nuvens ligadas ou sem céu GPU, não há cache a esperar.
+    /// Enche o cache de direção das nuvens (e o mapa de sombra) só com os passes de nuvem, no mesmo relógio do still (o do
+    /// projeto). Sem quadro completo, sem sombras e sem path tracer: o cache independe do quadro. Sem nuvens ligadas ou
+    /// sem céu GPU, não há cache a esperar. A chave do cache é a mesma do quadro de captura (`still_cloud_job`), então o
+    /// primeiro quadro seguinte encontra o cache pronto.
     #[allow(clippy::too_many_arguments)]
     fn prepare_capture_clouds(
         &mut self,
-        scene: &SceneSnapshot,
+        _scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
@@ -2546,31 +2576,35 @@ impl FrameGraph {
         if self.is_cloud_cache_warm(settings, plan) {
             return Ok(());
         }
+        camera.validate().map_err(FrameError::InvalidCamera)?;
         progress(0.0);
-        for frame in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
+        let sky = SkyParams::from_settings(settings);
+        ensure_atmosphere_link!(self, &sky);
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
+        let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
+        let snapshot = self.capture_cloud_snapshot;
+        for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             guard.check()?;
-            let options = FrameOptions {
-                sample: None,
-                taa_on: false,
-                // EV congelado evita leitura de exposição no preparo; os pixels não são usados.
-                exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
-                rt_frame: 1,
-                readback: Readback::None,
-                gi_capture_freeze: false,
-                deadline_at: guard.deadline_at,
-            };
-            self.render_once_cancellable(scene, camera, settings, plan, options, guard.cancel)?;
-            let Some(link) = self.atmosphere.as_ref() else {
+            let Some(link) = self.atmosphere.as_mut() else {
                 // Céu GPU indisponível: o gradiente analítico não tem cache de nuvens.
                 break;
             };
-            if !link.clouds_active() || link.cloud_cache_ready() {
+            link.set_still_cloud_snapshot(snapshot);
+            let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("hestia.capture.cloud-prep"),
+            });
+            let ran = link.encode_still_cloud_cache_step(&self.gpu.device, &self.gpu.queue, &mut encoder, camera_pos, settings, &atmosphere_plan);
+            self.gpu.queue.submit(Some(encoder.finish()));
+            if ran.is_none() || link.cloud_cache_ready() {
                 break;
             }
-            if (frame + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
-                progress(f64::from(frame + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES));
+            if (step + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
+                // Limita a fila e o tempo de cada submissão (timeout do driver) sem esperar a cada passo.
+                let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                progress((f64::from(step + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES)).min(0.99));
             }
         }
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         progress(1.0);
         Ok(())
     }
@@ -3665,25 +3699,7 @@ impl FrameGraph {
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
         //    As tabelas são geradas uma vez (cache estável pelas SkyParams físicas; a hora não muda
         //    a chave, porque a direção do sol é uniforme por quadro).
-        let atmosphere_key = SkyTablesKey::from_physics(&sky);
-        if self.atmosphere_key != Some(atmosphere_key) {
-            if self.atmosphere.take().is_some() {
-                self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.atmosphere_bytes);
-            }
-            self.atmosphere_key = Some(atmosphere_key);
-            self.atmosphere_bytes = 0;
-            self.atmosphere_tried = false;
-            self.ibl_key = None;
-        }
-        if self.atmosphere.is_none() && !self.atmosphere_tried {
-            self.atmosphere_tried = true;
-            if let Ok(link) = AtmosphereLink::new_with_pipeline_cache(&self.gpu.device, &self.gpu.queue, self.width, self.height, self.gpu.pipeline_cache()) {
-                self.gpu.texture_bytes += link.texture_bytes();
-                self.atmosphere_bytes = link.texture_bytes();
-                self.atmosphere = Some(link);
-                self.generations.note_atmosphere_recreated();
-            }
-        }
+        ensure_atmosphere_link!(self, &sky);
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.set_idle_refining(!still && repouso.em_repouso());

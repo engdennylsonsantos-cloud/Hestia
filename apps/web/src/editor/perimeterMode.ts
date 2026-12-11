@@ -341,8 +341,10 @@ export class PerimeterMode {
   intercepta(id: ToolId): boolean {
     if (!this.ativo) {
       const alvo = alvoDaFerramenta(id);
-      // Em corte e elevação a região continua com a ferramenta de polígono (o esboço de perímetro só desenha na planta).
-      if (alvo === 'filledRegion' && useUi.getState().view === 'section') return false;
+      const ui = useUi.getState();
+      // Em corte/elevação e na planta de área a região continua com a ferramenta de polígono: o esboço de perímetro é de
+      // modelo e não é liberado nessas vistas (a planta de área aceita apenas anotações).
+      if (alvo === 'filledRegion' && (ui.view === 'section' || (ui.planKind === 'area' && ui.view !== '3d'))) return false;
       if (alvo) this.begin(alvo);
       return alvo !== null;
     }

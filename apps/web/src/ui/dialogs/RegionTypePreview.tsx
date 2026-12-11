@@ -22,7 +22,8 @@ export function RegionTypePreview({ type }: { type: FilledRegionType }): ReactEl
   const { t } = useT();
   const p = useProject();
   const hatchColor = type.hatchColor === LINE_STYLE_AUTO_COLOR ? 'currentColor' : type.hatchColor;
-  const bg = type.background === null ? 'none' : type.background === 'paper' ? 'var(--bg, #fbfbfa)' : type.background;
+  // "Cor do papel" acompanha a superfície da prévia (a mesma de `.dim-style-preview`); a cor escolhida é dado do tipo.
+  const bg = type.background === null ? 'none' : type.background === 'paper' ? 'var(--panel)' : type.background;
   const spacing = type.hatchSpacingMm * PX_MM;
   const segs = type.hatch === 'none' || type.hatch === 'solid' ? [] : hatchSegments([EXTERNO, FURO], type.hatch, spacing, type.hatchAngleDeg);
   const style = type.borderStyleId === null ? null : lineStyleFor(p, { styleId: type.borderStyleId });

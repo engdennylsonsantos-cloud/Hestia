@@ -49,6 +49,8 @@ export interface FilledRegionType {
 export const FILLED_REGION_TYPE_DEFAULT: Id = 'frt_solida';
 export const FILLED_REGION_TYPE_MASK: Id = 'frt_mascara';
 export const LEGACY_REGION_DEFAULT_COLOR = '#f5d782';
+/** Cor inicial do fundo quando o tipo sai de "transparente"/"papel" para uma cor escolhida (dado do tipo, não da interface). */
+export const FILLED_REGION_BACKGROUND_DEFAULT_COLOR = '#d9d9d9';
 export const LEGACY_REGION_ALPHA = 0.48;
 
 const BASE = {

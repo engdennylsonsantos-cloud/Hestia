@@ -1,5 +1,5 @@
 import { ehQuadro, isComponent, type Component, type Id, type Project } from '@hestia/model';
-import { ligacaoNoMundo } from '../componentes/ligacoesEncaixe.ts';
+import { dnNominalDaPorta, ligacaoNoMundo } from '../componentes/ligacoesEncaixe.ts';
 import { resolverComponente } from '../componentes/instancia.ts';
 import { caminhosDoQuadro } from './comprimentoCircuito.ts';
 import { cotaHorizontal, dnDoEletroduto } from './eletrodutoFacil.ts';
@@ -22,6 +22,8 @@ export interface PortaDeEletroduto {
   xyz: [number, number, number];
   /** Direção unitária para fora da porta. */
   direcao: [number, number, number];
+  /** DN nominal (mm) da porta: o da família/instância quando ela o declara; ausente = o diâmetro medido do conector. */
+  dn?: number;
 }
 
 export interface RotaPlanejada {
@@ -30,6 +32,8 @@ export interface RotaPlanejada {
   de: PortaDeEletroduto;
   /** Porta do quadro ou da caixa já ligada, a mais perto. */
   para: PortaDeEletroduto;
+  /** DN (mm) do trecho desta rota: o DN nominal da porta de origem (igual ao da porta de destino quando casam). */
+  dn?: number;
   /** Comprimento estimado (m) do traçado entre as duas portas; o gravado vem da rota M12. */
   distanciaM: number;
   /** Polilinha 3D: embutida na espessura quando a parede comporta; senão pela laje (sobe a `cotaM`, contorna portas/janelas, desce). */
@@ -74,11 +78,16 @@ function portasLivres(p: Project, c: Component): PortaDeEletroduto[] {
     .map((l) => {
       const m = ligacaoNoMundo(l, c);
       const d = m.direcaoMundo;
+      // O eletroduto nasce no DN nominal da porta: família que declara DN (quadro, caixa de parede) manda pelo DN da instância,
+      // mesmo quando o diâmetro medido do conector é o `De` do tipo; sem DN nenhum, vale o diâmetro medido.
+      const daPorta = dnNominalDaPorta(res, l);
+      const dn = daPorta ?? (typeof res.env.DN === 'number' && res.env.DN > 0 ? res.env.DN : Math.round(l.diametro * 1000));
       return {
         componentId: c.id,
         ligacaoId: l.id,
         xyz: [m.posicaoMundo[0], m.posicaoMundo[1], m.posicaoMundo[2]] as [number, number, number],
         direcao: [d[0] ?? UNIDADE[0], d[1] ?? UNIDADE[1], d[2] ?? UNIDADE[2]] as [number, number, number],
+        dn,
       };
     });
 }
@@ -264,7 +273,15 @@ function planejarComEstado(p: Project, circuitoId: Id, opcoes: OpcoesLigacao, st
       continue;
     }
     const { de, para } = melhor;
-    plano.rotas.push({ circuitoId, de, para, distanciaM: melhor.comprimento, pontos: melhor.pontos, ...(melhor.motivoLaje ? { motivoLaje: melhor.motivoLaje } : {}) });
+    plano.rotas.push({
+      circuitoId,
+      de,
+      para,
+      ...(de.dn !== undefined ? { dn: de.dn } : {}),
+      distanciaM: melhor.comprimento,
+      pontos: melhor.pontos,
+      ...(melhor.motivoLaje ? { motivoLaje: melhor.motivoLaje } : {}),
+    });
     // A porta usada sai do pool; o nó novo entra ligado, e as portas livres dele (se for caixa) passam a servir aos próximos.
     estado.pool = estado.pool.filter((q) => !(q.componentId === para.componentId && q.ligacaoId === para.ligacaoId));
     estado.ligados.add(no.id);

@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -52,6 +52,24 @@ export function temConexoes(p: Project, r: RegrasConexao): boolean {
 export interface LigacaoAberta {
   componentId: Id;
   lig: LigacaoNoMundo;
+}
+
+/**
+ * DN nominal (mm) da porta, para o eletroduto nascer no DN da porta (decisão do dono 11/12): a porta resolvida já traz o DN quando a
+ * família o declara; senão vale o DN da instância (caixa 4×2 de parede, por exemplo, tem porta medida pelo `De` do tipo, mas o DN
+ * nominal da entrada é o `DN` da instância). Só sem DN nenhum cai no diâmetro medido do conector.
+ */
+export function dnNominalDaPonta(p: Project, l: LigacaoAberta): number {
+  if (typeof l.lig.dnNominal === 'number') return l.lig.dnNominal;
+  const c = p.elements[l.componentId];
+  if (isComponent(c)) {
+    const res = resolverComponente(p, c);
+    const daPorta = dnNominalDaPorta(res, l.lig);
+    if (typeof daPorta === 'number') return daPorta;
+    const dn = res.env.DN;
+    if (typeof dn === 'number' && Number.isFinite(dn) && dn > 0) return dn;
+  }
+  return Math.round(l.lig.diametro * 1000);
 }
 
 /** Pontas da família para o DN pedido (resolve com `L` de 1 m só para achar as posições); null se não tem duas ligações. */

@@ -26,12 +26,16 @@ const entrada = (id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Li
   id, nome, dominio: 'eletroduto', sistema: 'Eletroduto', secao: 'redonda', posicao, direcao, diametro: 'DN', fluxo: 'ambos',
 });
 
-/** Quadro de distribuição genérico: L × A × P editáveis, `posicoes` de disjuntor e quatro entradas de eletroduto (duas em cima, duas embaixo). */
+/**
+ * Quadro de distribuição genérico: L × A × P editáveis, `posicoes` de disjuntor e uma entrada de eletroduto por posição, repartidas
+ * em cima e embaixo como num quadro real. As entradas `a`, `b`, `c` e `d` são as dos projetos antigos (mesmos ids, nomes, posições e
+ * direções); `e` a `l` completam as doze posições padrão (seis no topo, seis na base).
+ */
 export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   id: ID_QUADRO_ELETRICO,
   nome: 'Quadro de distribuição (genérico)',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Quadro de distribuição genérico de chapa: porta em y = 0, caixa e fundo. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Quatro entradas de eletroduto (duas em cima e duas embaixo) no DN do tipo (20, 25 ou 32).',
+  descricao: 'Quadro de distribuição genérico de chapa: porta em y = 0, caixa e fundo. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32).',
   hospedagem: 'parede',
   parametros: [PARAM_DN, dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA)],
   corpos: corposQuadroRealista('P'),
@@ -41,6 +45,14 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
     entrada('b', 'Entrada superior direita', ['2 * L / 3', 'P / 2', 'A'], ['0', '0', '1']),
     entrada('c', 'Entrada inferior esquerda', ['L / 3', 'P / 2', '0'], ['0', '0', '-1']),
     entrada('d', 'Entrada inferior direita', ['2 * L / 3', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('e', 'Entrada superior 1', ['0', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('f', 'Entrada superior 2', ['L / 6', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('g', 'Entrada superior 3', ['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('h', 'Entrada superior 4', ['5 * L / 6', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('i', 'Entrada inferior 1', ['0', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('j', 'Entrada inferior 2', ['L / 6', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('k', 'Entrada inferior 3', ['L / 2', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('l', 'Entrada inferior 4', ['5 * L / 6', 'P / 2', '0'], ['0', '0', '-1']),
   ],
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
   tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO } })),

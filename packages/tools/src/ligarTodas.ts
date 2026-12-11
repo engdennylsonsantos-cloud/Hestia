@@ -225,7 +225,7 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
   }
 
   const aparelhoIds = new Set(portas.map((q) => q.componentId));
-  const store = new ProjectStore(antes);
+  let store = new ProjectStore(antes);
   const gravados: Command[] = [];
   const itens: ItemResumoLigarTodas[] = [];
   let ligadas = 0;
@@ -266,41 +266,63 @@ export function ligarTodasAsPortas(env: ToolEnv, opc: OpcoesLigarTodas = {}): Re
     let ultimaSugestao: string | undefined;
 
     for (const dest of candidatos) {
-      const alts = planejarLigacao(store.project, atualOrig, dest, { declividade: opc.declividade ?? 0 });
+      // O lote confere a rede depois de gravar no rascunho: não precisa ensaiar cada uma das rotas aqui. Como as
+      // alternativas não passaram pelo ensaio, tenta uma a uma (a curta pode estar afastada e a seguinte servir).
+      const alts = planejarLigacao(store.project, atualOrig, dest, { declividade: opc.declividade ?? 0, ensaiar: false });
       const semBloq = alts.filter((a) => a.bloqueado === undefined);
-      const semCruzar = semBloq.find((a) => !cruzaTuboNoMesmoNivel(store.project, a));
-      if (!semCruzar) {
-        ultimoMotivo = semBloq.length > 0 ? 'Rota cruzaria um tubo existente no mesmo nível.' : (alts[0]?.bloqueado ?? ultimoMotivo);
-        ultimaSugestao = semBloq.length > 0 ? 'Ajuste a cota do tubo ou ligue manualmente com a ferramenta Ligar.' : (alts[0]?.sugestao ?? undefined);
+      if (semBloq.length === 0) {
+        ultimoMotivo = alts[0]?.bloqueado ?? ultimoMotivo;
+        ultimaSugestao = alts[0]?.sugestao ?? undefined;
         continue;
       }
-
-      const pre = new ProjectStore(store.project);
-      const tmpCmds: Command[] = [];
-      const res = aplicarPlanoTrecho(ambienteGravador(pre, env, tmpCmds), semCruzar, 'Ligar porta');
-      if (!res.ok) {
-        ultimoMotivo = res.motivo;
-        continue;
+      let cruzou = false;
+      for (const alt of semBloq) {
+        if (cruzaTuboNoMesmoNivel(store.project, alt)) {
+          cruzou = true;
+          continue;
+        }
+        // Grava no estado de trabalho (que já é um rascunho): se a rota não servir, volta ao projeto da porta e
+        // tenta a próxima. Nada disso chega ao projeto do usuário antes da transação única do fim. Sem o ensaio por
+        // alternativa, uma recusa pode vir como exceção (ligação entre domínios/sistemas diferentes): ela é tratada
+        // como rota inviável, não pode derrubar o lote inteiro.
+        const antesDaPorta = store.project;
+        const tmpCmds: Command[] = [];
+        let res: ReturnType<typeof aplicarPlanoTrecho>;
+        try {
+          res = aplicarPlanoTrecho(ambienteGravador(store, env, tmpCmds), alt, 'Ligar porta', { ensaiar: false });
+        } catch (erro) {
+          store = new ProjectStore(antesDaPorta);
+          ultimoMotivo = erro instanceof Error ? erro.message : String(erro);
+          continue;
+        }
+        if (!res.ok) {
+          store = new ProjectStore(antesDaPorta);
+          ultimoMotivo = res.motivo;
+          continue;
+        }
+        if (problemasNovos(antesDaPorta, store.project).length > 0) {
+          store = new ProjectStore(antesDaPorta);
+          ultimoMotivo = 'A ligação geraria erro geométrico na rede.';
+          continue;
+        }
+        gravados.push(...tmpCmds);
+        concluiu = true;
+        ligadas++;
+        itens.push({
+          componentId: atualOrig.componentId,
+          nomePeca,
+          ligacaoId: atualOrig.lig.id,
+          dominio: atualOrig.lig.dominio,
+          estado: 'ligada',
+          destino: alt.rotuloPeca,
+        });
+        break;
       }
-      if (problemasNovos(store.project, pre.project).length > 0) {
-        ultimoMotivo = 'A ligação geraria erro geométrico na rede.';
-        continue;
+      if (concluiu) break;
+      if (cruzou) {
+        ultimoMotivo = 'Rota cruzaria um tubo existente no mesmo nível.';
+        ultimaSugestao = 'Ajuste a cota do tubo ou ligue manualmente com a ferramenta Ligar.';
       }
-      for (const c of tmpCmds) {
-        store.exec(c);
-        gravados.push(c);
-      }
-      concluiu = true;
-      ligadas++;
-      itens.push({
-        componentId: atualOrig.componentId,
-        nomePeca,
-        ligacaoId: atualOrig.lig.id,
-        dominio: atualOrig.lig.dominio,
-        estado: 'ligada',
-        destino: semCruzar.rotuloPeca,
-      });
-      break;
     }
 
     if (!concluiu) {

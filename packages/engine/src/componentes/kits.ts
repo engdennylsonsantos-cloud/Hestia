@@ -14,7 +14,7 @@ import type { CaixaLocal } from './encaixeTipos.ts';
  *  - 'parede_lateral': encostado na parede do início (x = 0), a `dx` da parede de referência, de frente para dentro (gira 90°);
  *  - 'canto': no canto do fim da parede de referência, a `dx` dele ao longo da parede (x = largura - dx - L) e y = dy;
  *  - 'centro': centro do ambiente, deslocado de [dx, dy].
- * O item ocupa a partir do deslocamento (caixa mínima do aparelho). `rotacaoRelativa` (graus) soma à rotação da âncora; 0 = frente para dentro.
+ * O item ocupa a partir do deslocamento (caixa mínima do aparelho). `rotacaoRelativa` (graus) soma à rotação da âncora; 0 = frente para dentro (a pose base já gira o aparelho 180° em relação ao eixo do quadro, porque a família tem a frente em y = 0 e a parede em y = P).
  */
 
 /** Afastamento (m) do item à parede. CONFERIR: valor típico de mercado, o usuário ajusta depois (cada aparelho é um componente comum). */
@@ -41,7 +41,7 @@ export interface ItemPlanejado {
 }
 
 export interface AvisoKit {
-  codigo: 'nao_cabe_tudo' | 'ambiente_pequeno' | 'ambiente_nao_retangular' | 'colide' | 'familia_ausente' | 'item_eletrico_ignorado' | 'ambiente_inexistente';
+  codigo: 'nao_cabe_tudo' | 'ambiente_pequeno' | 'ambiente_nao_retangular' | 'colide' | 'familia_ausente' | 'item_eletrico_ignorado' | 'ambiente_inexistente' | 'parametro_ignorado';
   mensagem: string;
   /** Item a que o aviso se refere. */
   indice?: number;
@@ -184,12 +184,30 @@ function pegadaDoItem(p: Project, familia: Familia, tipoId: string | null): Pega
   return caixa ? { l: caixa.max[0] - caixa.min[0], pr: caixa.max[1] - caixa.min[1] } : { l: 0.6, pr: 0.6 };
 }
 
-function valoresDeAltura(p: Project, familia: Familia, item: ItemKit): Record<string, number> {
+/**
+ * Parâmetros que o kit pede e a família guarda com outro nome (ou de onde a família deriva a altura). O lavatório de parede
+ * não tem `hAF`/`hEsg`: a altura de instalação `hInst` é o fundo da cuba (o esgoto) e a água sai em `hInst + A / 2`. Os dois
+ * pedidos do kit apontam para `hInst`; `hEsg` (o fundo da cuba) é o valor que fica, porque é o que posiciona a peça.
+ */
+const PARAMETROS_EQUIVALENTES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  fam_lavatorio: { hAF: 'hInst', hEsg: 'hInst' },
+};
+
+function valoresDeAltura(p: Project, familia: Familia, item: ItemKit, avisos: AvisoKit[], indice: number): Record<string, number> {
   const valores: Record<string, number> = {};
   for (const [parametro, chave] of Object.entries(item.valoresDeNotas ?? {})) {
-    if (!familia.parametros.some((q) => q.id === parametro)) continue; // família sem o parâmetro: ignora
+    const alvo = familia.parametros.some((q) => q.id === parametro) ? parametro : PARAMETROS_EQUIVALENTES[familia.id]?.[parametro];
+    if (!alvo || !familia.parametros.some((q) => q.id === alvo)) {
+      // Nada de ignorar em silêncio: o kit pediu uma altura que a família não aplica.
+      avisos.push({
+        codigo: 'parametro_ignorado',
+        mensagem: `${familia.nome}: o kit pede ${parametro}, que a família não tem; a altura de ${chave} não foi aplicada.`,
+        indice,
+      });
+      continue;
+    }
     const mm = notaDe(p, chave);
-    if (Number.isFinite(mm)) valores[parametro] = mm;
+    if (Number.isFinite(mm)) valores[alvo] = mm;
   }
   return valores;
 }
@@ -236,19 +254,21 @@ export function planejarKit(p: Project, kit: Kit, ambienteId: Id, opcoes: Opcoes
     const { l, pr } = pegadaDoItem(p, familia, tipoId);
     const [dx, dy] = [item.deslocamentoMm[0] / 1000, item.deslocamentoMm[1] / 1000];
     const folga = AFASTAMENTO_PAREDE_M;
-    // Posição do canto de menor X e menor Y do item no quadro (m) e quarto de volta da âncora (0 ou -90°).
+    // Posição do canto de menor X e menor Y do item no quadro (m) e quarto de volta da pose da âncora (180° ou 90°).
     let cx = 0;
     let cy = 0;
-    let quartos = 0;
+    // Quarto de volta da POSE no quadro. As famílias de aparelho têm a frente em y = 0 e a parede em y = P: para a frente
+    // ficar para dentro do ambiente, a rotação base é 180° (parede de fundo/canto/centro) ou 90° (parede lateral).
+    let quartoBase = 2;
     let ocupaX = l;
     let ocupaY = pr;
     switch (item.ancora) {
       case 'parede_fundo': cx = dx; cy = folga + dy; break;
-      case 'parede_lateral': quartos = -1; ocupaX = pr; ocupaY = l; cx = folga; cy = dx; break;
+      case 'parede_lateral': quartoBase = 1; ocupaX = pr; ocupaY = l; cx = folga; cy = dx; break;
       case 'canto': cx = q.largura - dx - l - folga; cy = folga + dy; break;
       case 'centro': cx = q.largura / 2 + dx - l / 2; cy = q.profundidade / 2 + dy - pr / 2; break;
     }
-    const rot = quartos * 90 + item.rotacaoRelativa;
+    const rot = quartoBase * 90 + item.rotacaoRelativa;
     const dentroEColide = (x: number, y: number): boolean => {
       const centro = paraMundo(q, x + ocupaX / 2, y + ocupaY / 2);
       const r: Orientado = { c: centro, ex: q.ex, ey: q.ey, hx: ocupaX / 2, hy: ocupaY / 2 };
@@ -270,10 +290,16 @@ export function planejarKit(p: Project, kit: Kit, ambienteId: Id, opcoes: Opcoes
       y = cy + achou[1];
     }
     colocados.push({ c: paraMundo(q, x + ocupaX / 2, y + ocupaY / 2), ex: q.ex, ey: q.ey, hx: ocupaX / 2, hy: ocupaY / 2 });
-    // Origem da instância: o canto local (0,0) do aparelho. Na parede lateral o local X corre para -Y do quadro.
-    const origemLocal = quartos === 0 ? paraMundo(q, x, y) : paraMundo(q, x, y + ocupaY);
+    // Origem da instância: o canto local (0,0) do aparelho (a frente), que fica no lado oposto à parede na pose corrigida.
+    // A volta extra de `rotacaoRelativa` só desloca o canto; os kits atuais usam 0, então os quatro casos bastam.
+    const quarto = (((quartoBase + Math.round(item.rotacaoRelativa / 90)) % 4) + 4) % 4;
+    const origemLocal =
+      quarto === 0 ? paraMundo(q, x, y)
+        : quarto === 1 ? paraMundo(q, x + ocupaX, y)
+          : quarto === 2 ? paraMundo(q, x + ocupaX, y + ocupaY)
+            : paraMundo(q, x, y + ocupaY);
     const anguloQuadro = Math.atan2(q.ex[1], q.ex[0]);
-    plano.itens.push({ indice, familiaId: familia.id, tipoId, x: origemLocal.x, y: origemLocal.y, rotation: anguloQuadro + (rot * Math.PI) / 180, values: valoresDeAltura(p, familia, item) });
+    plano.itens.push({ indice, familiaId: familia.id, tipoId, x: origemLocal.x, y: origemLocal.y, rotation: anguloQuadro + (rot * Math.PI) / 180, values: valoresDeAltura(p, familia, item, plano.avisos, indice) });
   });
   if (plano.itens.length < kit.itens.length && !plano.avisos.some((a) => a.codigo === 'ambiente_pequeno')) {
     plano.avisos.push({ codigo: 'nao_cabe_tudo', mensagem: 'Nem todos os itens do kit couberam no ambiente.' });

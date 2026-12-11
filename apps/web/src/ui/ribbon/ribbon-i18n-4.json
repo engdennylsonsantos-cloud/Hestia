@@ -2446,5 +2446,21 @@
     "fr": "Détecteur de présence",
     "it": "Sensore di presenza",
     "pl": "Czujnik ruchu"
+  },
+  {
+    "pt": "Ligar todas as portas",
+    "es": "Conectar todas las conexiones",
+    "de": "Alle Anschlüsse verbinden",
+    "fr": "Raccorder tous les ports",
+    "it": "Collega tutti gli attacchi",
+    "pl": "Połącz wszystkie przyłącza"
+  },
+  {
+    "pt": "Liga as portas abertas de todos os aparelhos selecionados à rede ou à prumada do mesmo sistema. Funciona com seleção mista e mostra o resumo na barra.",
+    "es": "Conecta las conexiones abiertas de todos los aparatos seleccionados a la red o a la montante del mismo sistema. Funciona con selección mixta y muestra el resumen en la barra.",
+    "de": "Verbindet die offenen Anschlüsse aller ausgewählten Geräte mit dem Netz oder der Steigleitung desselben Systems. Funktioniert auch bei gemischter Auswahl und zeigt die Zusammenfassung in der Statusleiste.",
+    "fr": "Raccorde les ports ouverts de tous les appareils sélectionnés au réseau ou à la colonne du même système. Fonctionne avec une sélection mixte et affiche le résumé dans la barre.",
+    "it": "Collega gli attacchi aperti di tutti gli apparecchi selezionati alla rete o alla colonna dello stesso sistema. Funziona con selezione mista e mostra il riepilogo nella barra.",
+    "pl": "Łączy otwarte przyłącza wszystkich wybranych urządzeń z siecią lub pionem tego samego systemu. Działa przy zaznaczeniu mieszanym i pokazuje podsumowanie na pasku."
   }
 ]

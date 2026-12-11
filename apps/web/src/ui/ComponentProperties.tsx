@@ -13,6 +13,8 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
+import { selecaoTemPortasMep } from './componentPropMep.ts';
 import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
 import { SeletorPecaConexao } from './SeletorPecaConexao.tsx';
 import { trocarDnPeloPainel, trocarTipoPeloPainel } from './componentPropBitola.ts';
@@ -346,6 +348,12 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         </Group>
       )}
       {familia && <ComponentePropriedadesMep familia={familia} components={components} />}
+      {/* Auditoria P2-1: com famílias mistas (vaso + lavatório + chuveiro) o painel MEP não aparece; o lote continua acessível. */}
+      {!familia && selecaoTemPortasMep(p, components) ? (
+        <Group title={t('mi_grp_conexoes')}>
+          <BotaoLigarTodas ids={components.map((c) => c.id)} />
+        </Group>
+      ) : null}
       <Group title={t('mov_grp_acabamentos')}>
         <Row label={t('mov_alinhamento')}>
           <button

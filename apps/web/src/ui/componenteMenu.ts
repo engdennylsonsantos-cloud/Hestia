@@ -18,13 +18,14 @@ import {
   aplicarTrocaDePeca,
   desagruparSelecao,
   extremosDoTubo,
+  ligarTodasAsPortas,
   opcoesDeTrocaComum,
   podeRemoverPecaEmLinha,
   type ToolEnv,
 } from '@hestia/tools';
 import type { ContextMenuCtx, MenuEntry, MenuLang } from '../editor/contextMenu.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
-import { t } from '../editor/i18n.ts';
+import { t, useI18n } from '../editor/i18n.ts';
 import { podeCriarTuboAqui } from '../editor/tuboAqui.ts';
 
 /*
@@ -49,6 +50,8 @@ const ID_AGRUPAR = `${PREFIXO_COMPONENTE}group`;
 const ID_DESAGRUPAR = `${PREFIXO_COMPONENTE}ungroup`;
 /** 'Criar tubo a partir daqui' (ficha F5): quem executa é `useCanvasContextMenu.ts`, que tem a ferramenta e o ponto do clique. */
 export const ID_TUBO_AQUI = `${PREFIXO_COMPONENTE}tuboaqui`;
+/** 'Ligar todas as portas' (auditoria P2-1): liga as portas abertas da seleção, inclusive mista. */
+export const ID_LIGAR_TODAS = `${PREFIXO_COMPONENTE}ligarTodas`;
 export const ID_PECA = `${PREFIXO_COMPONENTE}peca`;
 export const ID_PECA_FILHO = `${ID_PECA}:`;
 export const ID_REAPLICAR_TIPO = `${PREFIXO_COMPONENTE}reaplicar`;
@@ -70,6 +73,7 @@ const TEXTOS = {
   desagruparMotivo: 'mov_menu_desagrupar_motivo',
   tuboAqui: 'tubo_aqui_menu',
   eletrodutoAqui: 'tubo_aqui_menu_eletroduto',
+  ligarTodas: 'm13_ligar_todas',
   trocarPor: 'm11_trocar_por',
   semPecas: 'm11_sem_opcoes',
   refazRamal: 'm11_refaz_ramal',
@@ -170,8 +174,10 @@ export function comComponente(
   const pecas = entradaTrocarPeca(componentes, projeto, T);
   const podeRemoverLinha = Boolean(projeto && c0 && podeRemoverPecaEmLinha(projeto, c0.id));
   const ehRede = Boolean(c0 && (tipoDaFamiliaDeTubo(c0.familyId) !== undefined || pecas !== null));
+  const temPortas = componentes.some((c) => (familias?.[c.familyId]?.ligacoes?.length ?? 0) > 0);
   const grupo: MenuEntry[] = [
-    ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), separatorBefore: true }] : []),
+    ...(temPortas ? [{ id: ID_LIGAR_TODAS, label: T('ligarTodas'), separatorBefore: true }] : []),
+    ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), ...(temPortas ? {} : { separatorBefore: true }) }] : []),
     ...(ehEletroduto ? [{ id: ID_CAIXA_PASSAGEM_AQUI, label: T('caixaPassagemAqui'), ...(!tubo ? { separatorBefore: true } : {}) }] : []),
     ...(pecas ? [pecas] : []),
     ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
@@ -270,7 +276,10 @@ export function executarComandoDeComponente(id: string, env: ToolEnv): void {
   if (id === ID_DESAGRUPAR) { desagruparSelecao(env); return; }
   const componentes = componentesDaSelecao(env.project(), env.selection());
   if (componentes.length === 0) return;
-  if (id === ID_GIRAR) girar(componentes, env, PASSO);
+  if (id === ID_LIGAR_TODAS) {
+    const r = ligarTodasAsPortas(env, { ids: componentes.map((c) => c.id), nivelId: env.levelId() });
+    env.say(t(useI18n.getState().lang, 'm13_resumo_status', { ok: r.ligadas, pend: r.pendentes }));
+  } else if (id === ID_GIRAR) girar(componentes, env, PASSO);
   else if (id === ID_GIRAR_MENOS) girar(componentes, env, -PASSO);
   else if (id === ID_ESPELHAR) espelhar(componentes, env);
   else if (id === ID_DUPLICAR) duplicarAoLado(componentes, env);

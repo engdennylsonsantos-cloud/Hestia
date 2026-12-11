@@ -1,4 +1,4 @@
-import { disciplinaExiste, type Discipline, type Id, type Project } from '@hestia/model';
+import { BOTAO_INCENDIO, disciplinaExiste, planejarPlantaDaDisciplina, planejarPlantaPreventivo, type Discipline, type Id, type Project } from '@hestia/model';
 import { create } from 'zustand';
 import { editor } from './controller.ts';
 import { resolveText, useI18n, type TextLike } from './i18n.ts';
@@ -81,16 +81,55 @@ export function definirDisciplinaDaVistaAtiva(disciplina: Discipline): boolean {
 }
 
 /**
+ * Planta de disciplina ativa, quando a vista atual é uma (planViewId de uma planta de piso). A planta padrão do nível e o
+ * corte/3D devolvem `undefined`: neles a troca continua sendo só a disciplina da vista.
+ */
+function plantaDeDisciplinaAtiva(): { id: Id; discipline: Discipline } | undefined {
+  const s = useUi.getState();
+  if (s.view !== 'plan' || (s.planKind ?? 'floor') !== 'floor' || !s.planViewId) return undefined;
+  const planta = editor.project.planViews?.find((v) => v.id === s.planViewId);
+  return planta ? { id: planta.id, discipline: planta.discipline } : undefined;
+}
+
+/**
+ * Abre (ou cria) a planta da disciplina pedida no pavimento ativo, numa transação, sem tocar na disciplina da vista atual.
+ * Devolve `false` quando não há planta possível (disciplina excluída, por exemplo), para a troca simples continuar valendo.
+ */
+function abrirPlantaDaDisciplina(disciplina: Discipline): boolean {
+  const s = useUi.getState();
+  const lang = useI18n.getState().lang;
+  const plano = disciplina === BOTAO_INCENDIO
+    ? planejarPlantaPreventivo(editor.project, s.levelId, lang)
+    : planejarPlantaDaDisciplina(editor.project, s.levelId, disciplina);
+  if (!plano) return false;
+  if ((plano.antes?.length ?? 0) > 0 || plano.novas.length > 0) {
+    editor.store.transaction('Planta da disciplina', () => {
+      for (const c of plano.antes ?? []) editor.store.exec(c, undefined, lang);
+      for (const plan of plano.novas) editor.store.exec({ type: 'addPlanView', plan }, 'eds_undo_create_plan_view', lang);
+    });
+  }
+  editor.selectLevel(s.levelId, 'floor', null, plano.plantaId);
+  useUi.setState({ status: { key: plano.criada ? 'm61_planta_criada' : 'm61_planta_aberta', args: { nome: plano.nome } } });
+  return true;
+}
+
+/**
  * Troca a disciplina da vista ativa e mantém a seleção (o clique que foi recusado entra nela). A propriedade da vista muda no projeto
  * (passo de desfazer); a sessão não guarda um segundo valor (decisão 0063).
+ *
+ * Auditoria P2-3: quando a vista atual é uma PLANTA de disciplina já definida (por exemplo a do Preventivo de incêndio) e a
+ * disciplina pedida é outra, a planta existente NÃO é reescrita: abre (ou cria) a planta da disciplina pedida e deixa a atual
+ * intacta. A planta padrão do nível continua trocando a disciplina da vista, como antes.
  */
 export function mudarParaDisciplina(disciplina: Discipline): void {
   const oferta = useOfertaDisciplina.getState().oferta;
   const ids = oferta?.ids ?? [];
-  definirDisciplinaDaVistaAtiva(disciplina);
+  const planta = plantaDeDisciplinaAtiva();
+  const abriuOutra = planta !== undefined && planta.discipline !== disciplina && abrirPlantaDaDisciplina(disciplina);
+  if (!abriuOutra) definirDisciplinaDaVistaAtiva(disciplina);
   useUi.setState((s) => ({
     selection: [...new Set([...s.selection, ...ids])],
-    status: '',
+    status: abriuOutra ? s.status : '',
     previewTick: s.previewTick + 1,
   }));
   useOfertaDisciplina.getState().limpar();

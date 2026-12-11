@@ -14,6 +14,14 @@ export interface LinhaLigacao {
   sistema: SistemaMep | undefined;
 }
 
+/**
+ * A seleção tem ao menos uma peça com portas MEP? O botão "Ligar todas as portas" aparece também com seleção mista
+ * (vaso + lavatório + chuveiro), quando não há uma família comum para montar o painel MEP inteiro.
+ */
+export function selecaoTemPortasMep(p: Pick<Project, 'componentFamilies'>, components: readonly Component[]): boolean {
+  return components.some((c) => (p.componentFamilies?.[c.familyId]?.ligacoes?.length ?? 0) > 0);
+}
+
 export function linhasDeLigacao(p: Project, c: Component): LinhaLigacao[] {
   const familia = p.componentFamilies?.[c.familyId];
   return (familia?.ligacoes ?? []).map((ligacao) => {

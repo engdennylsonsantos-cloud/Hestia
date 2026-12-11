@@ -104,8 +104,9 @@ export function filledRegionTypesDefault(lang: Lang = 'pt'): FilledRegionType[] 
 }
 
 /** Tipos do projeto: os gravados, ou os embutidos enquanto o projeto não os editou. */
-export function filledRegionTypesOf(p: Pick<Project, 'filledRegionTypes'>): readonly FilledRegionType[] {
-  return p.filledRegionTypes?.length ? p.filledRegionTypes : FILLED_REGION_TYPES_DEFAULT;
+export function filledRegionTypesOf(p: Pick<Project, 'filledRegionTypes'>, lang?: Lang): readonly FilledRegionType[] {
+  if (p.filledRegionTypes?.length) return p.filledRegionTypes;
+  return lang ? filledRegionTypesDefault(lang) : FILLED_REGION_TYPES_DEFAULT;
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

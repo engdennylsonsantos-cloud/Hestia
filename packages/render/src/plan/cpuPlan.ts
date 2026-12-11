@@ -39,7 +39,7 @@ function drawHatch(ctx: CanvasRenderingContext2D, f: FillOp, v: Viewport): void 
     ctx.lineWidth = kind === 'line' ? med.linhaPx : med.pontoPx;
     ctx.beginPath();
     for (const poly of f.polygons) {
-      for (const s of hatchSegments(poly, hatch.kind, med.espaco)) {
+      for (const s of hatchSegments(poly, hatch.kind, med.espaco, hatch.angulo ?? 0)) {
         if ((s.dot === true) !== (kind === 'dot')) continue;
         const a = worldToScreen(v, s.a);
         const b = worldToScreen(v, s.b);

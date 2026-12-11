@@ -1,7 +1,8 @@
 import type { SketchDraft } from '@hestia/geom';
-import { followsRoom, isCeiling, isFloor, isRoof, isSlab, type Id, type Project } from '@hestia/model';
+import { followsRoom, isCeiling, isFloor, isRoof, isSlab, locateDetailRegion, type Id, type Project } from '@hestia/model';
 import { editDraft, finish, SKETCH_DEFAULTS } from './perimeterSession.ts';
 import { areaSides, commitArea } from './perimeterCommitArea.ts';
+import { commitRegion } from './perimeterCommitRegion.ts';
 import { commitRoof, roofSides } from './perimeterCommitRoof.ts';
 import { refuse as refuseBase, withDefaults } from './perimeterCommitShared.ts';
 import type { CommitPerimeterOptions, CommitPerimeterResult, PerimeterBarOptions } from './perimeterCommitTypes.ts';
@@ -72,6 +73,13 @@ export function draftFromElement(project: Project, elementId: Id): SketchDraft |
   return null;
 }
 
+/** Rascunho de "Editar perímetro" da região preenchida (contorno e furos); null se o id não é de uma região. */
+export function draftFromRegion(project: Project, regionId: Id): SketchDraft | null {
+  const at = locateDetailRegion(project, regionId);
+  if (!at || at.region.boundary.length < 3) return null;
+  return editDraft('filledRegion', regionId, at.region.boundary, at.region.holes ?? []);
+}
+
 /**
  * Conclui o rascunho. Sem `draft.editing`, cria o elemento do alvo (um comando de criação); com ele, altera o existente
  * preservando id, tipo, nível e demais propriedades (só vão no patch os campos que o perímetro mudou ou que as opções
@@ -85,6 +93,7 @@ export function commitPerimeter(project: Project, draft: SketchDraft, opts: Comm
     const first = r.issues[0];
     return { ok: false, message: translate(lang, 'tl_msg_perimeter_incomplete', { reason: first?.message ?? translate(lang, 'tl_msg_empty_sketch') }), issues: r.issues };
   }
+  if (d.target === 'filledRegion') return commitRegion(project, { editing: d.editing }, r.outer, r.holes, opts, lang);
   if (d.editing) {
     const el = project.elements[d.editing];
     if (!el || el.kind !== d.target) return refuseBase(translate(lang, 'tl_msg_editing_not_found'));

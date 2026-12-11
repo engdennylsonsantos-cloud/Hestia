@@ -26,20 +26,34 @@ const cache = new WeakMap<Polygon, Map<string, HatchSegment[]>>();
  * a mesma identidade que o triangulado de `gpuPlan` usa. `spacing` é o passo base em metros (padrão `HATCH_SPACING`); o
  * estilo de prancha o calcula em mm de papel pela escala da vista, e o comprimento do ponto acompanha (um quarto do passo).
  */
-export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = HATCH_SPACING): HatchSegment[] {
+export function hatchSegments(poly: Polygon, kind: HatchKind, spacing: number = HATCH_SPACING, angleDeg = 0): HatchSegment[] {
   if (kind === 'none' || kind === 'solid') return [];
   let byKind = cache.get(poly);
   if (!byKind) {
     byKind = new Map();
     cache.set(poly, byKind);
   }
-  const key = `${kind}@${spacing}`;
+  const key = angleDeg === 0 ? `${kind}@${spacing}` : `${kind}@${spacing}@${angleDeg}`;
   let out = byKind.get(key);
   if (!out) {
-    out = build(poly, kind, spacing);
+    out = angleDeg === 0 ? build(poly, kind, spacing) : buildRotated(poly, kind, spacing, angleDeg);
     byKind.set(key, out);
   }
   return out;
+}
+
+/**
+ * Hachura com o padrão girado de `angleDeg` (anti-horário) em torno da origem do mundo: gira o contorno de −ângulo, gera
+ * o padrão de sempre e gira os segmentos de volta. Com ângulo 0 não passa por aqui, então as hachuras dos materiais
+ * saem exatamente como antes.
+ */
+function buildRotated(poly: Polygon, kind: HatchKind, spacing: number, angleDeg: number): HatchSegment[] {
+  const a = (angleDeg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const turn = (p: Vec2, k: number): Vec2 => ({ x: c * p.x - k * s * p.y, y: k * s * p.x + c * p.y });
+  const back = poly.map((ring) => ring.map((p) => turn(p, -1)));
+  return build(back, kind, spacing).map((g) => ({ a: turn(g.a, 1), b: turn(g.b, 1), ...(g.dot ? { dot: true } : {}) }));
 }
 
 function build(poly: Polygon, kind: HatchKind, spacing: number): HatchSegment[] {
@@ -117,7 +131,7 @@ function primSegments(poly: Polygon, pr: HatchPrim, P: number, dotLen: number, o
     scanLines(poly, (pr.ang * Math.PI) / 180, pr.pitch * P, (a, b, _d, u0, u1) => {
       if (!dashedLine) out.push({ a, b });
       else dashed(a, b, u0, u1, pr.on! * P, pr.off! * P, (p, q) => out.push({ a: p, b: q }), (pr.phase ?? 0) * P);
-    });
+    }, (pr.shift ?? 0) * P);
     return;
   }
   const step = pr.pitch * P;
@@ -137,7 +151,7 @@ type Emit = (a: Vec2, b: Vec2, d: Vec2, u0: number, u1: number) => void;
  * de todos os anéis são ordenadas ao longo da direção e pareadas: o trecho entre a 1ª e a 2ª fica dentro, o seguinte fora.
  * Vértices exatamente sobre a linha contam pelo lado de baixo (regra de meia-aberta), para não duplicar nem perder cruzamentos.
  */
-function scanLines(poly: Polygon, ang: number, spacing: number, emit: Emit): void {
+function scanLines(poly: Polygon, ang: number, spacing: number, emit: Emit, offset = 0): void {
   const d = { x: Math.cos(ang), y: Math.sin(ang) };
   const n = { x: -d.y, y: d.x };
   let lo = Infinity;
@@ -150,8 +164,8 @@ function scanLines(poly: Polygon, ang: number, spacing: number, emit: Emit): voi
     }
   }
   if (!Number.isFinite(lo)) return;
-  for (let k = Math.ceil(lo / spacing); k * spacing <= hi; k++) {
-    const c = k * spacing;
+  for (let k = Math.ceil((lo - offset) / spacing); k * spacing + offset <= hi; k++) {
+    const c = k * spacing + offset;
     const us: number[] = [];
     for (const ring of poly) {
       for (let i = 0; i < ring.length; i++) {

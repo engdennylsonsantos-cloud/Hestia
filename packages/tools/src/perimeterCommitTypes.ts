@@ -1,5 +1,5 @@
 import type { SketchIssue, SkeletonStep, Vec2 } from '@hestia/geom';
-import type { Command, Id } from '@hestia/model';
+import type { Command, DetailRegionPosition, Id } from '@hestia/model';
 import type { SketchOrigin } from './perimeterSession.ts';
 
 /** Opções da barra do modo de perímetro, lidas de um elemento (mesmos campos da barra da interface). */
@@ -16,6 +16,10 @@ export interface PerimeterBarOptions {
   linkToWalls?: boolean;
   /** Acompanhar o ambiente (forro): o forro segue o contorno do ambiente. Ausente = desmarcada. */
   followRoom?: boolean;
+  /** Só região preenchida: tipo (família) da região. Ausente = Sólida. */
+  regionTypeId?: Id;
+  /** Só região preenchida: na frente (padrão) ou atrás do modelo. */
+  regionPosition?: DetailRegionPosition;
 }
 
 /** Opções de `commitPerimeter`. Ausente = o elemento guarda o seu valor (ao editar) ou o padrão do tipo (ao criar). */
@@ -45,6 +49,12 @@ export interface CommitPerimeterOptions {
   followRoom?: boolean;
   /** De onde veio o esboço (ver `SketchOrigin`). Ausente = desenhado à mão. */
   origin?: SketchOrigin;
+  /** Só região preenchida: planta de área ou de disciplina onde ela nasce (ausente = planta de piso do nível). */
+  planId?: Id;
+  /** Só região preenchida: corte ou elevação onde ela nasce. */
+  sectionId?: Id;
+  /** Só região preenchida: na frente (padrão) ou atrás do modelo. */
+  position?: DetailRegionPosition;
   mark?: string;
   comments?: string;
 }

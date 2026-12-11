@@ -41,6 +41,7 @@ import {
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { DetailLineProps } from './LineStyleFields.tsx';
+import { RegionProps } from './RegionProps.tsx';
 import { resolveAngularDimension } from '@hestia/engine';
 import { useUi } from '../editor/state.ts';
 import { t as translate, useI18n, useT } from '../editor/i18n.ts';
@@ -294,7 +295,7 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
     );
   }
   if (line) return <DetailLineProps p={p} line={line} onPatch={(patch) => edit(() => nota({ type: 'updateDetailLine', levelId, id: line.id, patch }))} />;
-  if (region) return <Group title={t('pra_pgrp_detail_region')}><Row label={t('pra_fld_fill')}><input className="input" type="color" value={region.color ?? '#f5d782'} onChange={(e) => edit(() => nota({ type: 'updateDetailRegion', levelId, id: region.id, patch: { color: e.target.value, mask: false } }))} /></Row><Check id="p-region-mask" checked={region.mask === true} onChange={(v) => edit(() => nota({ type: 'updateDetailRegion', levelId, id: region.id, patch: { mask: v } }))}>{t('pra_fld_mask_elements')}</Check></Group>;
+  if (region) return <RegionProps p={p} region={region} onPatch={(patch) => edit(() => nota({ type: 'updateDetailRegion', levelId, id: region.id, patch }))} />;
   if (tag) {
     const tagFamilies = tagFamiliesOf(p.settings, useI18n.getState().lang);
     const currentFamilyId = tag.familyId ?? defaultTagFamilyIdOf(p.settings);

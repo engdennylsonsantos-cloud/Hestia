@@ -59,7 +59,7 @@ export const selectionActions = {
       const id = idPerimetroEditavel(editor.project, useUi.getState().selection);
       if (id) perimeterActions.edit(id);
     },
-    disabled: (c) => (idPerimetroEditavel(c.p, c.selection) ? false : t('Selecione um telhado, piso, laje ou forro', 'Select a roof, floor, slab or ceiling')),
+    disabled: (c) => (idPerimetroEditavel(c.p, c.selection) ? false : t('Selecione um telhado, piso, laje, forro ou região preenchida', 'Select a roof, floor, slab, ceiling or filled region')),
   },
   copySelection: {
     label: t('Copiar', 'Copy'),

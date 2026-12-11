@@ -7,7 +7,7 @@ import type { Vec2 } from '@hestia/geom';
 import { resolveAngularDimension, resolveLevel, resolveRoofs } from '@hestia/engine';
 import { areaPlanProfile, buildPlanGeometry, drawnAnnotations, levelBox, LIGHT, resolverZoom, roofFootprint, tonsDaDisciplinaNoDesenho, type PlanOps, type PlanProfile } from '@hestia/render';
 import { angularDimensionGeometry, areaPlanOf, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionPoints, dimensionStyleFor, dimensionText, hiddenElementIdsOf, planAnnotationIds, planOf, unitsOf, type AreaPlan, type DxfLayerLineType, type DxfLayerStyle, type Id, type Project } from '@hestia/model';
-import { dxfDocOf, DXF_LINE_WEIGHT_DEFAULT, writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfLevelGeometry, type DxfUnit } from '@hestia/io';
+import { dxfDocOf, regionsDxfOf, DXF_LINE_WEIGHT_DEFAULT, writeDxf2000, type DxfDoc, type DxfDocEntity, type DxfDocLayer, type DxfLevelGeometry, type DxfUnit } from '@hestia/io';
 import { dxfGeometryOf } from './dxfExport.ts';
 import { t, useI18n, type Lang } from './i18n.ts';
 
@@ -109,9 +109,14 @@ function areaAnnotationEntities(p: Project, plan: AreaPlan, ops: PlanOps, hidden
     ops.strokes.some((s) => s.pts.length === 2 && samePoint(s.pts[0]!, start) && samePoint(s.pts[1]!, end));
   for (const x of a.detailLines) if (!hasSegment(x.a, x.b)) line('ANOTACOES_DETALHE', x.a, x.b);
   for (const x of a.detailRegions) {
-    const drawn = ops.strokes.some((s) => s.pts.length === x.boundary.length && x.boundary.every((q, i) => samePoint(s.pts[i]!, q)));
-    if (drawn) continue;
-    for (let i = 0; i < x.boundary.length; i++) line('ANOTACOES_DETALHE', x.boundary[i]!, x.boundary[(i + 1) % x.boundary.length]!);
+    // Hachura e fundo do tipo da região (HATCH) e, depois, os contornos (externo e furos) que o desenho ainda não tem.
+    const dxf = regionsDxfOf(p, [x], plan.scale);
+    for (const h of dxf.hatches ?? []) out.push({ ...h, layer: 'ANOTACOES_DETALHE' });
+    for (const ring of dxf.regions ?? []) {
+      const drawn = ops.strokes.some((s) => s.pts.length === ring.length && ring.every((q, i) => samePoint(s.pts[i]!, q)));
+      if (drawn) continue;
+      for (let i = 0; i < ring.length; i++) line('ANOTACOES_DETALHE', ring[i]!, ring[(i + 1) % ring.length]!);
+    }
   }
   return out;
 }

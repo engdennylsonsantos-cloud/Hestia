@@ -4,6 +4,7 @@ import type { SketchTarget } from '@hestia/geom';
 import { toolLabel } from '../../editor/i18n.ts';
 import type { PastePreviewState } from '../../editor/pasteLevels/types.ts';
 import { perimeterContextTab, type PerimeterContextTab } from '../perimeter/PerimeterRibbonPanels.tsx';
+import { idRegiaoEditavel } from '../perimeter/perimeterEditavel.ts';
 import { act, option, panel, soonS, stack, t, tool, type RibbonPanel, type RibbonTab, type Txt } from './model.ts';
 import { P_CLIPBOARD, P_CREATE, P_GEOMETRY, P_MEASURE, P_MODIFY, P_PROPS, P_SELECT, P_SELECTION_EXTRA, P_VIEW_MOD } from './panelsShared.ts';
 
@@ -92,7 +93,13 @@ export function contextTab(toolId: ToolId, selection: readonly Id[], p: Project)
     const k = p.elements[id]?.kind;
     if (k) kinds.add(k);
   }
-  if (kinds.size === 0) return null;
+  if (kinds.size === 0) {
+    // Região preenchida de planta: anotação de vista, com a aba "Modificar | Regiões preenchidas" e o painel Perímetro.
+    if (idRegiaoEditavel(p, selection)) {
+      return { key: 'sel:filledRegion', tab: { id: 'ctx', label: t('Modificar | Regiões preenchidas', 'Modify | Filled Regions'), panels: base(PERIMETRO) } };
+    }
+    return null;
+  }
   if (kinds.size > 1) {
     return { key: 'sel:multi', tab: { id: 'ctx', label: t('Modificar | Seleção múltipla', 'Modify | Multi-Select'), panels: base(P_SELECTION_EXTRA) } };
   }
@@ -124,6 +131,7 @@ const EDITAR_PERIMETRO: Record<SketchTarget, { pt: string; en: string }> = {
   floor: { pt: 'Editar perímetro do piso', en: 'Edit Floor Perimeter' },
   slab: { pt: 'Editar perímetro da laje', en: 'Edit Slab Perimeter' },
   ceiling: { pt: 'Editar perímetro do forro', en: 'Edit Ceiling Perimeter' },
+  filledRegion: { pt: 'Editar perímetro da região', en: 'Edit Region Perimeter' },
 };
 
 /**

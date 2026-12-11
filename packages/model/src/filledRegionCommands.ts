@@ -78,3 +78,32 @@ export function applyRemoveFilledRegionType(p: Project, id: Id, reassignTo: Id |
   }
   p.filledRegionTypes = all.filter((x) => x.id !== id).map((x) => ({ ...x }));
 }
+
+/** Onde uma região preenchida mora: nível, mais a planta de área/disciplina ou o corte/elevação, quando há. */
+export interface DetailRegionLocation {
+  region: DetailRegion;
+  levelId: Id;
+  planId?: Id;
+  sectionId?: Id;
+}
+
+/**
+ * Acha a região pelo id em qualquer vista do projeto (nível, planta de área ou de disciplina, corte/elevação) e devolve
+ * os campos que os comandos de anotação pedem. `levelHint` (nível ativo) vale para corte e elevação, que não têm nível
+ * próprio; sem ele, usa o primeiro nível do projeto.
+ */
+export function locateDetailRegion(p: Project, id: Id, levelHint?: Id): DetailRegionLocation | null {
+  for (const l of p.levels) {
+    const r = l.detailRegions?.find((x) => x.id === id);
+    if (r) return { region: r, levelId: l.id };
+  }
+  for (const a of [...(p.areaPlans ?? []), ...(p.planViews ?? [])]) {
+    const r = planAnnotationsOf(a).detailRegions.find((x) => x.id === id);
+    if (r) return { region: r, levelId: a.levelId, planId: a.id };
+  }
+  for (const v of p.views) {
+    const r = sectionAnnotationsOf(v).detailRegions.find((x) => x.id === id);
+    if (r) return { region: r, levelId: levelHint && p.levels.some((l) => l.id === levelHint) ? levelHint : (p.levels[0]?.id ?? ''), sectionId: v.id };
+  }
+  return null;
+}

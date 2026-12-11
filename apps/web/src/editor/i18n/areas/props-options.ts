@@ -104,6 +104,13 @@ export const PT_PROPS_OPTIONS = {
 
   // Região preenchida e linha de detalhe
   pro_region_mask: 'Mascarar elementos atrás',
+  pro_region_type: 'Tipo',
+  pro_region_position: 'Posição',
+  pro_region_front: 'Na frente do modelo',
+  pro_region_back: 'Atrás do modelo',
+  pro_region_area: 'Área',
+  pro_region_edit_type: 'Editar tipo…',
+  pro_region_edit_type_title: 'Abre o tipo desta região: hachura, fundo, contorno e rótulo',
   pro_color: 'Cor',
   pro_line_style: 'Traço',
   pro_line_solid: 'Contínuo',
@@ -210,6 +217,9 @@ export const PT_PROPS_OPTIONS = {
   pro_pm_saves_floor: 'o piso',
   pro_pm_saves_slab: 'a laje',
   pro_pm_saves_ceiling: 'o forro',
+  pro_pm_title_region: 'Perímetro da região',
+  pro_pm_tool_region: 'Criar perímetro da região preenchida',
+  pro_pm_saves_region: 'a região preenchida',
   pro_pm_context_edit: 'Editar perímetro',
 
   // Perímetro: problemas do contorno
@@ -461,6 +471,13 @@ export const EN_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 
   // Filled region and detail line
   pro_region_mask: 'Mask elements behind',
+  pro_region_type: 'Type',
+  pro_region_position: 'Position',
+  pro_region_front: 'In front of the model',
+  pro_region_back: 'Behind the model',
+  pro_region_area: 'Area',
+  pro_region_edit_type: 'Edit Type…',
+  pro_region_edit_type_title: "Opens this region's type: hatch, background, outline and label",
   pro_color: 'Color',
   pro_line_style: 'Line Style',
   pro_line_solid: 'Solid',
@@ -567,6 +584,9 @@ export const EN_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   pro_pm_saves_floor: 'the floor',
   pro_pm_saves_slab: 'the slab',
   pro_pm_saves_ceiling: 'the ceiling',
+  pro_pm_title_region: 'Region Perimeter',
+  pro_pm_tool_region: 'Create Filled Region Perimeter',
+  pro_pm_saves_region: 'the filled region',
   pro_pm_context_edit: 'Edit Perimeter',
 
   // Perimeter: loop issues
@@ -818,6 +838,13 @@ export const ES_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 
   // Región rellena y línea de detalle
   pro_region_mask: 'Enmascarar elementos detrás',
+  pro_region_type: 'Tipo',
+  pro_region_position: 'Posición',
+  pro_region_front: 'Delante del modelo',
+  pro_region_back: 'Detrás del modelo',
+  pro_region_area: 'Área',
+  pro_region_edit_type: 'Editar tipo…',
+  pro_region_edit_type_title: 'Abre el tipo de esta región: trama, fondo, contorno y etiqueta',
   pro_color: 'Color',
   pro_line_style: 'Estilo de línea',
   pro_line_solid: 'Continua',
@@ -924,6 +951,9 @@ export const ES_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   pro_pm_saves_floor: 'el suelo',
   pro_pm_saves_slab: 'la losa',
   pro_pm_saves_ceiling: 'el cielo raso',
+  pro_pm_title_region: 'Perímetro de la región',
+  pro_pm_tool_region: 'Crear perímetro de la región rellena',
+  pro_pm_saves_region: 'la región rellena',
   pro_pm_context_edit: 'Editar perímetro',
 
   // Perímetro: problemas del contorno
@@ -1175,6 +1205,13 @@ export const DE_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 
   // Gefüllte Region und Detaillinie
   pro_region_mask: 'Elemente dahinter maskieren',
+  pro_region_type: 'Typ',
+  pro_region_position: 'Position',
+  pro_region_front: 'Vor dem Modell',
+  pro_region_back: 'Hinter dem Modell',
+  pro_region_area: 'Fläche',
+  pro_region_edit_type: 'Typ bearbeiten…',
+  pro_region_edit_type_title: 'Öffnet den Typ dieses Bereichs: Schraffur, Hintergrund, Kontur und Beschriftung',
   pro_color: 'Farbe',
   pro_line_style: 'Linienstil',
   pro_line_solid: 'Durchgezogen',
@@ -1281,6 +1318,9 @@ export const DE_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   pro_pm_saves_floor: 'den Boden',
   pro_pm_saves_slab: 'die Decke',
   pro_pm_saves_ceiling: 'die Unterdecke',
+  pro_pm_title_region: 'Bereichsumfang',
+  pro_pm_tool_region: 'Umfang des gefüllten Bereichs erstellen',
+  pro_pm_saves_region: 'den gefüllten Bereich',
   pro_pm_context_edit: 'Umfang bearbeiten',
 
   // Umfang: Probleme der Kontur
@@ -1532,6 +1572,13 @@ export const FR_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 
   // Région remplie et ligne de détail
   pro_region_mask: 'Masquer les éléments derrière',
+  pro_region_type: 'Type',
+  pro_region_position: 'Position',
+  pro_region_front: 'Devant le modèle',
+  pro_region_back: 'Derrière le modèle',
+  pro_region_area: 'Surface',
+  pro_region_edit_type: 'Modifier le type…',
+  pro_region_edit_type_title: 'Ouvre le type de cette région : hachure, fond, contour et étiquette',
   pro_color: 'Couleur',
   pro_line_style: 'Style de ligne',
   pro_line_solid: 'Continu',
@@ -1638,6 +1685,9 @@ export const FR_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   pro_pm_saves_floor: 'le sol',
   pro_pm_saves_slab: 'la dalle',
   pro_pm_saves_ceiling: 'le faux plafond',
+  pro_pm_title_region: 'Périmètre de la région',
+  pro_pm_tool_region: 'Créer le périmètre de la région remplie',
+  pro_pm_saves_region: 'la région remplie',
   pro_pm_context_edit: 'Modifier le périmètre',
 
   // Périmètre : problèmes de contour
@@ -1889,6 +1939,13 @@ export const IT_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 
   // Regione riempita e linea di dettaglio
   pro_region_mask: 'Maschera gli elementi dietro',
+  pro_region_type: 'Tipo',
+  pro_region_position: 'Posizione',
+  pro_region_front: 'Davanti al modello',
+  pro_region_back: 'Dietro il modello',
+  pro_region_area: 'Area',
+  pro_region_edit_type: 'Modifica tipo…',
+  pro_region_edit_type_title: 'Apre il tipo di questa regione: tratteggio, sfondo, contorno ed etichetta',
   pro_color: 'Colore',
   pro_line_style: 'Stile linea',
   pro_line_solid: 'Continuo',
@@ -1995,6 +2052,9 @@ export const IT_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   pro_pm_saves_floor: 'il pavimento',
   pro_pm_saves_slab: 'la soletta',
   pro_pm_saves_ceiling: 'il controsoffitto',
+  pro_pm_title_region: 'Perimetro della regione',
+  pro_pm_tool_region: 'Crea perimetro della regione riempita',
+  pro_pm_saves_region: 'la regione riempita',
   pro_pm_context_edit: 'Modifica perimetro',
 
   // Perimetro: problemi del contorno
@@ -2246,6 +2306,13 @@ export const PL_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 
   // Region wypełniony i linia szczegółowa
   pro_region_mask: 'Maskuj elementy z tyłu',
+  pro_region_type: 'Typ',
+  pro_region_position: 'Pozycja',
+  pro_region_front: 'Przed modelem',
+  pro_region_back: 'Za modelem',
+  pro_region_area: 'Powierzchnia',
+  pro_region_edit_type: 'Edytuj typ…',
+  pro_region_edit_type_title: 'Otwiera typ tego regionu: kreskowanie, tło, kontur i etykietę',
   pro_color: 'Kolor',
   pro_line_style: 'Styl linii',
   pro_line_solid: 'Ciągła',
@@ -2352,6 +2419,9 @@ export const PL_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   pro_pm_saves_floor: 'posadzkę',
   pro_pm_saves_slab: 'strop',
   pro_pm_saves_ceiling: 'sufit podwieszany',
+  pro_pm_title_region: 'Obwód regionu',
+  pro_pm_tool_region: 'Utwórz obwód regionu wypełnionego',
+  pro_pm_saves_region: 'region wypełniony',
   pro_pm_context_edit: 'Edytuj obwód',
 
   // Obwód: problemy konturu

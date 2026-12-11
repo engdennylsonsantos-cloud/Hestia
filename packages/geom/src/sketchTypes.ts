@@ -1,7 +1,7 @@
 import type { Vec2 } from './vec.ts';
 
-/** Alvo do esboço de perímetro: qual elemento nasce quando o usuário conclui. */
-export type SketchTarget = 'roof' | 'floor' | 'slab' | 'ceiling';
+/** Alvo do esboço de perímetro: qual elemento nasce quando o usuário conclui (`filledRegion`: anotação de vista, não elemento do modelo). */
+export type SketchTarget = 'roof' | 'floor' | 'slab' | 'ceiling' | 'filledRegion';
 
 /**
  * Linha de esboço: segmento reto ou arco (flecha `sag` como em `arcFromSagitta`, 0/ausente = reta).

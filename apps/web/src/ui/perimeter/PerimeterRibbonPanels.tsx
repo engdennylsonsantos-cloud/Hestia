@@ -48,7 +48,7 @@ export const PERIMETER_SHAPES: readonly ShapeDef[] = [
     icon: <><path className="ic-ln" d="M3 3H29V29H3Z" strokeDasharray="3 2" /><path className="ic-s1" d="M8 9H24V16H20V23H8Z" /></>,
   },
   {
-    id: 'pick-room', label: t('pt', SHAPE_KEY['pick-room']), isNew: false, targets: ['ceiling'],
+    id: 'pick-room', label: t('pt', SHAPE_KEY['pick-room']), isNew: false, targets: ['ceiling', 'filledRegion'],
     icon: <><path className="ic-ln" d="M3 6H29V26H3Z" /><path className="ic-s1" d="M7 10H21V22H7Z" /><path className="ic-ac" d="M17 15L26 26L22 19L18 21Z" /></>,
   },
 ];

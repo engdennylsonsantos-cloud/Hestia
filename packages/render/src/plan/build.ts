@@ -592,7 +592,13 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
     : planView ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
   if (!input.modelOnly) {
-    const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto }, scale, v, annotations);
+    const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto, lang: input.lang }, scale, v, annotations);
+    // Região preenchida atrás do modelo: o preenchimento e o contorno entram antes de tudo o que já foi montado.
+    if (notes.atras) {
+      fills.unshift(...notes.atras.fills);
+      strokes.unshift(...notes.atras.strokes);
+      labels.unshift(...notes.atras.labels);
+    }
     fills.push(...notes.fills);
     strokes.push(...notes.strokes);
     labels.push(...notes.labels);

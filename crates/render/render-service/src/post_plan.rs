@@ -75,6 +75,22 @@ pub fn photo_uses_bloom(settings: &RenderSettings) -> bool {
     settings.effective_photo().lens_flare > 0.0
 }
 
+/// Posição do sol na tela para os efeitos de lente: `(ndc, raio_do_disco_como_fração_da_altura)`, ou `None` quando o sol
+/// está atrás da câmera. Pode cair fora do quadro (o shader decide; as reflexões de lente ainda dependem do eixo).
+/// `view_proj` é a view-projection da câmera, `sun_dir` a direção para o sol (mundo), `tan_half_fov_y` a tangente da
+/// metade do campo vertical e `sun_radius_rad` o raio angular do disco.
+#[must_use]
+pub fn sun_screen_fx(view_proj: &render_core::Mat4, sun_dir: [f32; 3], tan_half_fov_y: f32, sun_radius_rad: f32) -> Option<([f32; 2], f32)> {
+    let clip = view_proj.mul_vec4([sun_dir[0], sun_dir[1], sun_dir[2], 0.0]);
+    if clip[3] <= 1e-6 || !tan_half_fov_y.is_finite() || tan_half_fov_y <= 0.0 {
+        return None;
+    }
+    let ndc = [clip[0] / clip[3], clip[1] / clip[3]];
+    // Altura total da imagem = 2·tan(fov/2) em unidades de tangente: o raio vale `tan(R) / (2·tan(fov/2))` da altura.
+    let radius_frac = sun_radius_rad.tan() / (2.0 * tan_half_fov_y);
+    Some((ndc, radius_frac))
+}
+
 /// Decide os passes de pós a partir de `atmosphere.grade` e `lens` (função pura, testável em CPU).
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
@@ -335,6 +351,23 @@ mod tests {
         // O peso da composição é literalmente o do painel.
         let tone = render_post::ToneParams::from_settings(&settings);
         assert_eq!(tone.bloom, [0.5, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn sol_na_tela_projeta_a_direcao_e_o_raio_do_disco() {
+        // Câmera olhando para +Y (Z para cima), fov vertical 60°, aspecto 1: o sol 30° à direita do eixo cai no NDC x = tan30/tan30.
+        let id = render_core::Mat4::IDENTITY;
+        // Identidade: clip = dir; w = 0 => atrás/no infinito, sem sol.
+        assert!(sun_screen_fx(&id, [0.0, 1.0, 0.0], 0.577, 0.0046).is_none());
+        // Matriz que põe w = z (como uma projeção simples olhando para +Z).
+        let mut m = render_core::Mat4::IDENTITY.0;
+        m[11] = 1.0; // linha 3, coluna 2: w = z
+        m[15] = 0.0;
+        let vp = render_core::Mat4(m);
+        let (ndc, r) = sun_screen_fx(&vp, [0.5, 0.25, 1.0], 0.5, 0.0046).expect("à frente");
+        assert!((ndc[0] - 0.5).abs() < 1e-6 && (ndc[1] - 0.25).abs() < 1e-6);
+        assert!((r - 0.0046 / 1.0).abs() < 1e-4, "raio {r}");
+        assert!(sun_screen_fx(&vp, [0.0, 0.0, -1.0], 0.5, 0.0046).is_none());
     }
 
     #[test]

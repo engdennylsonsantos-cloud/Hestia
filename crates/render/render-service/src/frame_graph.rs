@@ -1191,6 +1191,8 @@ pub struct FrameGraph {
     atmosphere_bytes: u64,
     /// Chave física das tabelas do céu; se mudar, a ligação é recriada (a hora não muda a chave).
     atmosphere_key: Option<SkyTablesKey>,
+    /// Sol na tela do último quadro/captura (`sun_screen_fx`): alimenta os efeitos de lente dependentes do ângulo.
+    lens_sun: Option<([f32; 2], f32)>,
     /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
     capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// W65: EV da exposição automática que a prévia estava aplicando no instante do clique. Vira o
@@ -1810,6 +1812,7 @@ impl FrameGraph {
             atmosphere_tried: false,
             atmosphere_bytes: 0,
             atmosphere_key: None,
+            lens_sun: None,
             capture_cloud_snapshot: None,
             capture_exposure_ev: None,
             preview_exposure_ev: None,
@@ -3369,7 +3372,8 @@ impl FrameGraph {
         } else {
             tone
         };
-        let tone = tone.with_grain_seed(grain_seed);
+        self.lens_sun = self.lens_sun_for(camera, aspect, sky.sun_direction);
+        let tone = tone.with_grain_seed(grain_seed).with_sun_fx(self.lens_sun);
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -5112,6 +5116,15 @@ impl FrameGraph {
         self.read_ldr()
     }
 
+    /// Posição do sol na tela para a câmera e o aspecto dados (câmera ortográfica: sem efeitos de lente do sol).
+    fn lens_sun_for(&self, camera: &Camera, aspect: f32, sun_dir: [f32; 3]) -> Option<([f32; 2], f32)> {
+        if camera.projection != render_core::Projection::Perspective {
+            return None;
+        }
+        let vp = camera.projection_matrix(aspect, true).zip(camera.view_matrix()).map(|(p, v)| p.mul_mat4(&v))?;
+        crate::post_plan::sun_screen_fx(&vp, sun_dir, camera.tan_half_fov_y(), render_atmosphere::params::SUN_RADIUS_DEG.to_radians())
+    }
+
     /// Prévia ao vivo da captura com a cadeia real de pós (bloom, brilho de lente, tonemap): reduz o HDR filtrado dos blocos
     /// prontos para o canvas e o passa pelo mesmo caminho do quadro final; só os blocos prontos são trocados no canvas.
     /// Devolve `true` se o canvas mudou. Falhas não interrompem a captura (a prévia simples por bloco continua valendo).
@@ -5285,7 +5298,7 @@ impl FrameGraph {
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
-        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0));
+        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0).with_sun_fx(self.lens_sun));
         if let Some(bytes) = awb_bytes {
             self.awb.write_result_bytes(&self.gpu.queue, bytes);
             self.awb_has_result = true;
@@ -5609,6 +5622,7 @@ impl FrameGraph {
 
         // Pass 1: grade centro-para-fora em blocos 64×64 com sub-frustum exato e worker OIDN paralelo.
         let sky = SkyParams::from_settings(settings);
+        self.lens_sun = self.lens_sun_for(camera, target_w as f32 / target_h as f32, sky.sun_direction);
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, state_prep.plan.tier, true).for_production();
         let fog_density_pt = if atmosphere_plan.fog && settings.atmosphere.fog.density > 0.0 {

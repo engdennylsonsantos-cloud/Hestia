@@ -963,6 +963,9 @@ pub struct Grade {
     pub color_temperature_strength: f64,
     pub vignette: f64,
     pub bloom: f64,
+    /// Campo legado, gravado e validado mas NÃO lido pelo render: o controle vivo
+    /// do reflexo de lente é `photo.lens_flare` (o padrão 0.1 daqui mudaria todos
+    /// os projetos antigos se passasse a valer). Mantido por compatibilidade.
     pub lens_flare: f64,
     pub chromatic_aberration: f64,
 }

@@ -171,6 +171,106 @@ fn encode_srgb_8(linear: vec3<f32>, dither: f32) -> vec3<f32> {
     return clamp(level, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// --- Efeitos de lente do sol ------------------------------------------------------------------------------
+// Constantes em "pixels de 1080p" (escalam com a altura da imagem). Amplitudes em unidades do HDR (antes da exposição),
+// relativas ao pico do sol no quadro (a mesma ordem de 1e4 que o disco tem depois do f16).
+const LENS_SUN_MIN_LUMA: f32 = 120.0;
+const LENS_SUN_FULL_LUMA: f32 = 4000.0;
+const LENS_SUN_PEAK_CAP: f32 = 15000.0;
+const LENS_GLARE_CORE_PX: f32 = 5.0;
+const LENS_GLARE_GAIN: f32 = 3.5;
+const LENS_SPIKE_GAIN: f32 = 9.0e-3;
+const LENS_GHOST_GAIN: f32 = 1.2e-4;
+const LENS_BLADES_LINES: u32 = 3u;
+const LENS_PI: f32 = 3.14159265;
+
+fn luma709(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+}
+
+// Pico de brilho do disco solar (máximo de 5 amostras em torno do centro do sol).
+fn sun_probe(sun_px: vec2<f32>, hdr_dim: vec2<i32>, scale_px: f32) -> vec3<f32> {
+    let max_c = hdr_dim - 1;
+    let step = max(2.0 * scale_px, 1.0);
+    var best = vec3<f32>(0.0);
+    for (var k = 0; k < 5; k = k + 1) {
+        var off = vec2<f32>(0.0);
+        if (k == 1) { off = vec2<f32>(step, 0.0); }
+        if (k == 2) { off = vec2<f32>(-step, 0.0); }
+        if (k == 3) { off = vec2<f32>(0.0, step); }
+        if (k == 4) { off = vec2<f32>(0.0, -step); }
+        let c = clamp(vec2<i32>(round(sun_px + off)), vec2<i32>(0), max_c);
+        let t = max(textureLoad(hdr, c, 0).rgb, vec3<f32>(0.0));
+        if (luma709(t) > luma709(best)) {
+            best = t;
+        }
+    }
+    return best;
+}
+
+fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
+    let flare = tone.lens_fx.y;
+    let sun_px = vec2<f32>(tone.bloom.y * 0.5 + 0.5, 0.5 - tone.bloom.z * 0.5) * size;
+    // Sol fora do quadro: sem amostra de brilho (e atrás de borda não há como saber se está visível).
+    if (any(sun_px < vec2<f32>(0.0)) || any(sun_px >= size)) {
+        return vec3<f32>(0.0);
+    }
+    let scale_px = max(size.y / 1080.0, 0.25);
+    let probe = sun_probe(sun_px, hdr_dim, scale_px);
+    let l_sun = luma709(probe);
+    if (l_sun < LENS_SUN_MIN_LUMA) {
+        return vec3<f32>(0.0);
+    }
+    let vis = clamp((log2(l_sun) - log2(LENS_SUN_MIN_LUMA)) / (log2(LENS_SUN_FULL_LUMA) - log2(LENS_SUN_MIN_LUMA)), 0.0, 1.0);
+    let peak = min(l_sun, LENS_SUN_PEAK_CAP);
+    let tint = probe / max(l_sun, 1.0e-4);
+    let d = (frag - sun_px) / scale_px;
+    let r = length(d);
+
+    // Glare: núcleo + halo largo em lei de potência (PSF radial da lente).
+    let q = r / LENS_GLARE_CORE_PX;
+    let glare = peak * LENS_GLARE_GAIN * flare * pow(1.0 + q * q, -1.5);
+
+    // Pontas de difração: LENS_BLADES_LINES retas pelo sol (6 pontas), giro fixo à câmera.
+    var spikes = 0.0;
+    for (var k = 0u; k < LENS_BLADES_LINES; k = k + 1u) {
+        let a = f32(k) * LENS_PI / f32(LENS_BLADES_LINES) + 0.2617994;
+        let u = vec2<f32>(cos(a), sin(a));
+        let along = abs(dot(d, u));
+        let perp = abs(d.x * u.y - d.y * u.x);
+        let width = 0.9 + 0.012 * along;
+        let core = 1.0 - exp(-along / 6.0);
+        spikes += exp(-(perp * perp) / (2.0 * width * width)) * core * pow(1.0 + along / 25.0, -2.0);
+    }
+    let spike_term = peak * LENS_SPIKE_GAIN * flare * spikes;
+
+    // Reflexos de lente (ghosts) ao longo da reta imagem→sol; mais fortes com o sol perto da borda.
+    let center = 0.5 * size;
+    let axis = sun_px - center;
+    let edge = smoothstep(0.15, 0.9, length(axis / (0.5 * size)));
+    var ghosts = vec3<f32>(0.0);
+    var ts = array<f32, 5>(-0.55, -0.22, 0.4, 0.78, -1.25);
+    var rs = array<f32, 5>(34.0, 62.0, 24.0, 90.0, 48.0);
+    var cs = array<vec3<f32>, 5>(
+        vec3<f32>(1.0, 0.55, 0.30),
+        vec3<f32>(0.45, 0.9, 0.6),
+        vec3<f32>(0.5, 0.6, 1.0),
+        vec3<f32>(1.0, 0.8, 0.4),
+        vec3<f32>(0.75, 0.45, 1.0),
+    );
+    for (var i = 0u; i < 5u; i = i + 1u) {
+        let gp = center + axis * ts[i];
+        let gr = rs[i] * scale_px;
+        let gd = length(frag - gp) / gr;
+        let disc = 1.0 - smoothstep(0.75, 1.0, gd);
+        let rim = smoothstep(0.4, 0.95, gd);
+        ghosts += cs[i] * disc * (0.15 + 0.45 * rim);
+    }
+    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * (0.35 + 0.65 * edge));
+
+    return (tint * (glare + spike_term) + ghost_term) * vis;
+}
+
 @fragment
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(in.position.xy);
@@ -211,8 +311,12 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
         color += load_bloom_bilinear(coord, bloom_dim, hdr_dim) * tone.bloom.x;
     }
 
-    // Starburst de 6 pontas em fontes muito brilhantes (G-foto): lê o buffer pré-filtrado do bloom.
-    if (tone.lens_fx.y > 1.0e-4) {
+    // Efeitos de lente do sol (G-foto, `lensFlare`): glare, pontas de difração e reflexos ao longo do eixo imagem→sol. Dependem
+    // do ângulo do sol à câmera (`bloom.yzw` = sol em NDC e raio do disco; `ToneParams::with_sun_fx`) e do brilho que o
+    // sol realmente tem no quadro (sol atrás de parede ou de nuvem espessa não gera nada).
+    if (tone.lens_fx.y > 1.0e-4 && tone.bloom.w > 0.0) {
+        color += sun_lens_effects(in.position.xy, size, hdr_dim);
+    } else if (tone.lens_fx.y > 1.0e-4) {
         let bloom_dim = vec2<i32>(textureDimensions(bloom));
         let dirs = array<vec2<f32>, 6>(
             vec2<f32>(1.0, 0.0),

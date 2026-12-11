@@ -154,6 +154,26 @@ impl ToneParams {
         }
     }
 
+    /// Posição do sol na tela para os efeitos de lente dependentes do ângulo (`bloom.yzw`, reservados até aqui):
+    /// `ndc` = centro do sol em coordenadas normalizadas (`-1..1`, y para cima) e `radius_frac` = raio aparente do disco como
+    /// fração da altura da imagem. `None` (ou raio 0) desliga: o shader volta ao starburst fixo anterior.
+    #[must_use]
+    pub fn with_sun_fx(mut self, sun: Option<([f32; 2], f32)>) -> Self {
+        match sun {
+            Some((ndc, radius_frac)) if radius_frac > 0.0 && ndc[0].is_finite() && ndc[1].is_finite() => {
+                self.bloom[1] = ndc[0];
+                self.bloom[2] = ndc[1];
+                self.bloom[3] = radius_frac;
+            }
+            _ => {
+                self.bloom[1] = 0.0;
+                self.bloom[2] = 0.0;
+                self.bloom[3] = 0.0;
+            }
+        }
+        self
+    }
+
     /// Mesmo uniform com a semente do grão de filme atualizada (`G-foto`).
     #[must_use]
     pub fn with_grain_seed(mut self, seed: f32) -> Self {

@@ -41,17 +41,18 @@ function cena(distanciaM: number): ProjectStore {
 
 describe('P1-3: ligar ao quadro com tomada e quadro na mesma parede', () => {
   for (const d of [0.3, 1]) {
-    it(`tomada a ${d} m do quadro: planeja e grava subindo à laje, sem recusar`, () => {
+    it(`tomada a ${d} m do quadro: planeja e grava 100% embutido na parede, sem recusar`, () => {
       const store = cena(d);
       const plano = planejarLigacaoDoCircuito(store.project, 'C1');
       expect(plano.semLigacao).toEqual([]);
       expect(plano.rotas).toHaveLength(1);
 
-      // A rota abandona a parede (o desvio de 35 mm entre a caixa e o quadro não comporta as conexões) e sobe acima dos pontos.
+      // premissa atualizada: liberado pelo dono 11/12 — a rota fica embutida na parede (saídas em todas as faces da caixa),
+      // sem subir à laje e sem sair da espessura da parede.
       const pontos = plano.rotas[0]!.pontos!;
       const zMax = Math.max(...pontos.map((q) => q[2]));
-      expect(zMax).toBeGreaterThan(Math.max(pontos[0]![2], pontos.at(-1)![2]) + 0.5);
-      expect(pontos.some((q) => Math.abs(q[1]) > 0.092)).toBe(true);
+      expect(zMax).toBeLessThanOrEqual(Math.max(pontos[0]![2], pontos.at(-1)![2]) + 0.5);
+      expect(pontos.every((q) => Math.abs(q[1]) <= 0.092)).toBe(true);
 
       const r = gravarLigacoes(store, 'lv_0', [plano]);
       expect(r.recusados).toEqual([]);

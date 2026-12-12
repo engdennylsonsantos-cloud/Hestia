@@ -29,6 +29,8 @@ const LY_SEED_D: u32 = 88771u;
 const LY_SEED_E: u32 = 1999u;
 const LY_MAX_DISTANCE_M: f32 = 40000.0;
 const LY_AMBIENT_GAIN: f32 = 1.8;
+// Prévia ao vivo (1/4 da resolução, 1/16 dos texels por quadro): marcha de luz mais curta, mesma aparência geral.
+var<private> ly_live: bool = false;
 
 fn ly_rot(p: vec2<f32>, c: f32, s: f32) -> vec2<f32> {
     return vec2<f32>(p.x * c - p.y * s, p.x * s + p.y * c);
@@ -59,7 +61,8 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32) -> vec2<f32> {
     let core = cov * cov * (3.0 - 2.0 * cov);
     // Altura do topo cresce com o excesso de massa (cúmulos baixos nas bordas, torres no miolo).
     let grow = clamp((mass - thr) / 0.30, 0.0, 1.0);
-    let top = mix(mix(0.22, 0.6, smoothstep(0.55, 0.95, frame.cloud.z)), 1.0, pow(grow, 0.8));
+    let flat_k = smoothstep(0.55, 0.95, frame.cloud.z);
+    let top = mix(mix(0.22, 0.6, flat_k), mix(1.0, 0.55, flat_k), pow(grow, 0.8));
     return vec2<f32>(core, top);
 }
 
@@ -158,7 +161,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
     if (interval.y <= interval.x) {
         return out;
     }
-    let light_steps = min(frame.march.y, 8u);
+    let light_steps = select(min(frame.march.y, 8u), min(frame.march.y, 5u), ly_live);
     var t = interval.x;
     var first = true;
     var t_sum = 0.0;
@@ -170,7 +173,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
         if (t >= interval.y || out.transmittance < 0.01) {
             break;
         }
-        let step = clamp(t * 0.011, 6.0, 55.0);
+        let step = select(clamp(t * 0.011, 6.0, 55.0), clamp(t * 0.018, 10.0, 85.0), ly_live);
         if (first) {
             t += jitter * step;
             first = false;
@@ -332,9 +335,9 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     var fib = 0.0;
     var amp = 1.0;
     var norm = 0.0;
-    var f = vec2<f32>(u / 3200.0, v / 210.0);
+    var f = vec2<f32>(u / 2400.0, v / 105.0);
     for (var o = 0u; o < 5u; o++) {
-        let wavelength = 210.0 / pow(2.0, f32(o));
+        let wavelength = 105.0 / pow(2.0, f32(o));
         let vis = 1.0 - smoothstep(0.35 * wavelength, 1.3 * wavelength, fw);
         let n = noise2(f, LY_SEED_A + o * 977u);
         let ridge = 1.0 - abs(2.0 * n - 1.0);
@@ -344,12 +347,12 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
         amp *= 0.62;
     }
     fib = fib / max(norm, 1e-3);
-    let strands = smoothstep(0.28, 0.62, fib);
+    let strands = smoothstep(0.25, 0.66, fib);
     // Intermitência ao longo da fibra (trechos densos e trechos que somem) e véu muito fino.
     let along = fbm2(vec2<f32>(u / 2600.0, v / 1300.0) + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
     let gaps = smoothstep(0.30, 0.62, along);
     let veil = 0.02 + 0.05 * amount;
-    let tau = blob * (veil + (0.34 * strands * strands + 0.10 * strands) * (0.35 + 0.65 * gaps)) * (0.6 + 0.9 * amount);
+    let tau = blob * (veil + (0.26 * strands * strands + 0.09 * strands) * (0.30 + 0.70 * gaps)) * (0.6 + 0.8 * amount);
     return tau;
 }
 

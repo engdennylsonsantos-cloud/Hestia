@@ -1055,6 +1055,7 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let jitter = ign(texel, live.params.x);
+    ly_live = !still_accumulate;
     let s = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     var out_rad = vec4<f32>(s.radiance, s.ref_lum);
     var out_tr = vec4<f32>(s.transmittance, s.cumulus_tau, s.cirrus_tau, s.base_cov);

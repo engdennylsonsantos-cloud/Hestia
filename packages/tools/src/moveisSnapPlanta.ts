@@ -3,6 +3,9 @@ import type { Ring, Vec2 } from '@hestia/geom';
 import { isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { SnapIndexado, type ArestaIndexada, type PontoIndexado } from './snapIndexado.ts';
 
+/** Tipo do índice devolvido por `moveisSnapIndex` (reexportado para quem monta a consulta de captura). */
+export type { SnapIndexado };
+
 /**
  * Captura dos MÓVEIS (componentes paramétricos) na PLANTA: cantos (`endpoint`), meios das arestas (`midpoint`) e arestas
  * (`nearest`, pé da perpendicular) da pegada e das peças visíveis em planta (frentes de portas e gavetas, tampo e recortes

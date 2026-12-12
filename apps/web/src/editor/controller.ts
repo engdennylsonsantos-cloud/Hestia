@@ -1,5 +1,5 @@
 /* eslint-disable max-lines */
-import { criarTuboAPartirDaqui } from './tuboAqui.ts';
+import { criarTuboAPartirDaqui, iniciarTuboDaLigacao } from './tuboAqui.ts';
 import { disciplinaParaTracar } from './disciplinaDoTraco.ts';
 import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
@@ -302,6 +302,7 @@ export class Editor {
     bloqueados: () => this.bloqueadosDaVista(),
     mensagemBloqueado: (id) => this.mensagemBloqueado(id),
     abrirTracado: (id) => { queueMicrotask(() => { criarTuboAPartirDaqui(this, [id]); }); },
+    iniciarTuboDaLigacao: (id, ligacaoId, destino) => { queueMicrotask(() => { iniciarTuboDaLigacao(this, id, ligacaoId, destino); }); },
     underlayLevelId: () => { const st = useUi.getState(); return underlayIdOf(this.store.project, st.levelId, st.showUnderlay, st.underlayLevel); },
     selection: () => useUi.getState().selection,
     setSelection: (ids) => useUi.setState({ selection: ids, ...(ids.length ? { selectedLevel: null } : {}) }),

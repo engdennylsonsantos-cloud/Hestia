@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { tentar, type Env } from '../expressao.ts';
+import type { Valor } from '../tipos.ts';
 import { familiaDaBiblioteca } from './index.ts';
 
 function envDe(familiaId: string, tipoId?: string): Env {
   const f = familiaDaBiblioteca(familiaId);
   if (!f) throw new Error(`Família ${familiaId} não encontrada`);
-  const env: Env = {};
+  const env: Record<string, Valor> = {};
   const t = tipoId ? f.tipos.find((x) => x.id === tipoId) : f.tipos.find((x) => x.id === f.tipoPadrao);
   for (const p of f.parametros) {
     if (p.formula !== undefined) continue;
-    env[p.id] = t?.valores[p.id] ?? p.valor;
+    env[p.id] = t?.valores[p.id] ?? p.padrao;
   }
   for (const p of f.parametros) {
     if (p.formula === undefined) continue;

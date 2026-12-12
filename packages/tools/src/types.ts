@@ -101,6 +101,8 @@ export interface ToolEnv {
   mensagemBloqueado?(id: Id): string | null;
   /** Abre o traçado de Tubo ou Eletroduto na porta livre do componente `id` (Dividir com tê: o ramal). Ausente = só avisa. */
   abrirTracado?(componentId: Id): void;
+  /** Alça de ligação: começa Tubo/Eletroduto na porta `ligacaoId` do componente; `destino` (arraste) já lança o primeiro trecho até lá. */
+  iniciarTuboDaLigacao?(componentId: Id, ligacaoId: string, destino?: PointerInfo): void;
   /** Planta de área aberta na vista, quando a planta ativa é uma planta de área; null/ausente na planta de piso. */
   areaPlanId?(): Id | null;
   /**

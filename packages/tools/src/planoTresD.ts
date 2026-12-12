@@ -1,5 +1,5 @@
 import { closestOnSegment } from '@hestia/geom';
-import { regrasDoTubo, tipoSemConexoes } from '@hestia/engine';
+import { regrasDoTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
 import {
   floorTypeThickness,
   isComponent,
@@ -388,7 +388,7 @@ export function alvoLigar3d(
 export function marcadoresPortas3d(
   env: ToolEnv,
   cursor3d: readonly [number, number, number],
-  ponta: ReturnType<typeof portaCompativelCom> extends boolean ? import('@hestia/engine').LigacaoResolvida | null : never,
+  ponta: LigacaoResolvida | null,
   pega: LigacaoAberta | null,
   bitolaLivre: boolean,
   opts: { excluirOrigem?: readonly number[]; excluirCompId?: Id; raioM?: number; maximo?: number; dominio?: string } = {},

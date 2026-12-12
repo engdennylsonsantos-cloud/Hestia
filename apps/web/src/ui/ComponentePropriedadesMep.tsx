@@ -1,9 +1,12 @@
 import type { ReactElement } from 'react';
 import { avaliarVerificacoes, resolverComponente, tabelaDaFamilia } from '@hestia/engine';
+import { DOMINIOS_DE_TUBO } from '@hestia/tools';
 import { type Component, type Familia, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
+import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
+import { ligacaoPuxavel } from '../editor/ligacao3dSelecao.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
 import { comumDe } from './componentPropAcoes.ts';
@@ -131,6 +134,17 @@ export function ComponentePropriedadesMep({ familia, components }: PropsMep): Re
                       onClick={() => useUi.setState({ selection: [linha.vizinho?.id ?? ''], selectedLevel: null })}
                     >
                       {t('mi_ver_vizinho')}
+                    </button>
+                  )}
+                  {!linha.conexao && DOMINIOS_DE_TUBO.has(linha.ligacao.dominio) && ligacaoPuxavel(p, [unica.id], unica.id, linha.ligacao.id) && (
+                    <button
+                      type="button"
+                      className="chiplink"
+                      data-testid={`ligacao-puxar-${linha.ligacao.id}`}
+                      title={t('mi_puxar_tubo_dica')}
+                      onClick={() => iniciarTuboDaLigacao(editor, unica.id, linha.ligacao.id)}
+                    >
+                      {t('mi_puxar_tubo')}
                     </button>
                   )}
                   {linha.conexao && (

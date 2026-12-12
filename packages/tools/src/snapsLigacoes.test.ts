@@ -34,6 +34,7 @@ function setupProjeto() {
         familyId,
         typeId: t0?.id ?? null,
         levelId: env.levelId(),
+        order: 0,
         x,
         y,
         z,
@@ -59,13 +60,17 @@ function comCorte(env: ReturnType<typeof makeEnv>['env']) {
     a: { x: 0, y: 2.35 },
     b: { x: 5, y: 2.35 },
     depth: 1.5,
-    farClipActive: true,
-    hideCutLine: false,
-    annotations: { dims: [], texts: [], leaders: [], clouds: [], symbols: [] },
+    annotations: { dimensions: [], texts: [], detailLines: [], detailRegions: [], tags: [] },
   };
   env.section = () => ({
+    id: sec.id,
     line: sec,
-    elevation: () => 0,
+    elevation: false,
+    annotations: () => sec.annotations!,
+    setAnnotations: () => {},
+    inferContext: () => ({} as never),
+    result: () => ({} as never),
+    hidden: () => new Set(),
   });
 }
 

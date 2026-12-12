@@ -15,7 +15,8 @@ import { consumirManterCameraDaPrevia, guardarCamera, limparPreviaPreparada, mon
 import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
-import { selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
+import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
+import { ligacaoPuxavel, selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
 import { dicaSnap3dEmTela, montarPointer3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
@@ -2041,7 +2042,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           // Um elemento sob o cursor tem prioridade: a anotação do nível (texto/bolha) não pode bloquear parede/telhado.
           const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
           const vis3d = visibilityOf(editor.project, paneState());
-          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados)) {
+          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados, (cid, lid) => iniciarTuboDaLigacao(editor, cid, lid))) {
             /* ligação selecionada no 3D */
           } else if (el) {
             const antes = paneState().selection;
@@ -2059,7 +2060,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (!d.moved && d.pick && paneState().view === 'section') {
       const aditivo = e.shiftKey || e.ctrlKey || e.metaKey;
       const ligSec = !aditivo ? pickSectionLigacaoAt(s) : null;
-      if (ligSec) {
+      if (ligSec && ligacaoPuxavel(editor.project, paneState().selection, ligSec.componentId, ligSec.ligacaoId)) {
+        iniciarTuboDaLigacao(editor, ligSec.componentId, ligSec.ligacaoId);
+      } else if (ligSec) {
         useUi.setState({ selection: [ligSec.componentId], selectedLevel: null, ligacaoSelecionada: { componentId: ligSec.componentId, ligacaoId: ligSec.ligacaoId } });
       } else {
         // Elementos vencem a linha de nível; o nível vence o terreno e o vazio e vai para o painel de Propriedades.

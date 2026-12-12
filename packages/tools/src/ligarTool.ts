@@ -89,7 +89,6 @@ export class LigarTool extends ToolBase {
   private indice = 0;
   private chaveAlvo = '';
   private travado = false;
-  private raw: Vec2 = { x: 0, y: 0 };
   private hoverPorta: LigacaoAberta | null = null;
   private lastPtr3d: { cursor: readonly [number, number, number] } | null = null;
 

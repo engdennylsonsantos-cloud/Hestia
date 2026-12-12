@@ -53,7 +53,7 @@ import { ViewportOverlays } from './ViewportOverlays.tsx';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
 import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLiberar } from '../editor/interacaoAtiva.ts';
-import { criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
+import { agendarPadrao, criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
 import { iniciarBenchOrbita, type ControleBenchOrbita } from '../debug/perf/bench.ts';
@@ -206,6 +206,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montagem = useRef<Montagem3dProgressiva | null>(null);
+  /** Shaders da cena 3D já compilados em segundo plano (o primeiro quadro a frio não paga a compilação). */
+  const shadersAquecidos = useRef(false);
+  const shadersAgendados = useRef(false);
   // WP-A0: bench de órbita (`?bench=orbit`, ver debug/perf/bench.ts). O modo é lido uma vez; sem o
   // parâmetro nada aqui roda — `benchModo` fica null e o caminho de desenho é exatamente o de antes.
   const benchModo = useRef<ModoBench>(lerModoBench(new URLSearchParams(typeof location === 'undefined' ? '' : location.search)));
@@ -447,6 +450,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Os níveis entram em fatias (ver montagem3dProgressiva.ts): a tela não espera o projeto inteiro. Depois da
     // primeira montagem, `atualizar` só re-resolve os níveis que a edição alcançou — e nada no tema/visibilidade.
     montagem.current ??= criarMontagemVista3d(m, (id) => editor.resolved(id), (id) => editor.resolucaoPronta(id));
+    if (montagem.current.montados === 0) {
+      shadersAquecidos.current = false;
+      shadersAgendados.current = false;
+    }
     // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis. O autopreparo do
     // bench (`?bench=orbit`, WP-A0) observa o mesmo gancho para saber a hora de soltar os 300 quadros.
     if (typeof location !== 'undefined' && (new URLSearchParams(location.search).has('debug') || benchModo.current === 'orbit')) Object.assign(window, { __hestia3dMontagem: montagem.current });
@@ -553,6 +560,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     );
     const vis = visibilidadeDaVista(pEstilo, st);
     const theme = dark ? DARK : LIGHT;
+    // A montagem 3D pronta com a planta na tela (preparo em segundo plano): compila os shaders do 3D no tempo ocioso.
+    // A primeira abertura paga essa compilação no primeiro quadro (segundos no renderizador por software); feita antes,
+    // a aba 3D abre sem esse engasgo. Só depois que todos os níveis estão na cena e nada mudou no meio.
+    if (g && st.view !== '3d' && !st.pastePreview && !shadersAquecidos.current && !shadersAgendados.current && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
+      shadersAgendados.current = true;
+      agendarPadrao(() => {
+        shadersAgendados.current = false;
+        shadersAquecidos.current = true;
+        const atual = gpuRef.current;
+        if (!atual) return;
+        const renderer = atual.gpu.renderer as THREE.WebGLRenderer & { compileAsync?: (cena: THREE.Object3D, camera: THREE.Camera) => Promise<unknown> };
+        if (typeof renderer.compileAsync !== 'function') return;
+        try {
+          void renderer.compileAsync(model.current.scene, model.current.orbit.camera).catch(() => undefined);
+        } catch {
+          // Backend sem compilação assíncrona: a primeira abertura compila no primeiro quadro, como antes.
+        }
+      });
+    }
     if (st.view === '3d') {
       secDl.current = null;
       secLive.current = false;

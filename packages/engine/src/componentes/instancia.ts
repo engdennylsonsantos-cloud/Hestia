@@ -138,6 +138,19 @@ function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
 }
 
 /**
+ * Malha local por resolução (família + tipo + valores). A resolução é memoizada por conteúdo (`resolverComponente`), então
+ * instâncias repetidas da mesma família/tipo — a casa colada inteira, o pavimento duplicado — compartilham a mesma malha
+ * local em vez de retesselar cada peça. A malha nunca é alterada: `transformarMalha` cria arrays novos por instância.
+ */
+const MALHAS_LOCAIS = new WeakMap<ResolucaoFamilia, MalhasDasPecas>();
+
+/**
+ * Malha no mundo por instância. O projeto é imutável: uma edição troca o objeto do elemento; enquanto ele e a cota do
+ * nível forem os mesmos, o resultado é o mesmo. Editar um elemento não retessela nem retransforma os demais do nível.
+ */
+const MALHAS_NO_MUNDO = new WeakMap<Component, { res: ResolucaoFamilia; base: number; malhas: MalhasDasPecas }>();
+
+/**
  * Malha triangular da instância no MUNDO (mesmas malhas de `malhaDasPecas`, `solidas` e `vazios`, com `pecaDoTriangulo` apontando para o índice
  * da peça em `res.pecas`). A transformação é a `matrizDoComponente` da instância (ficha B3b): rotação, espelho e inclinação 3D, com a altura do
  * nível (`levelElevation + c.z`) como translação em Z; sem `inclinacao` é a mesma transformação de sempre. As normais giram junto. Quando
@@ -145,14 +158,24 @@ function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
  * volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
  */
 export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
-  const bruta = malhaDasPecas(res.pecas);
-  const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
-  const solidasLocais = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
-  const mat = matrizDoComponente({ ...c, z: levelElevation(p, c.levelId) + c.z });
-  return {
-    solidas: transformarMalha(solidasLocais, mat, c.mirrored),
-    vazios: transformarMalha(bruta.vazios, mat, c.mirrored),
+  const base = levelElevation(p, c.levelId) + c.z;
+  const guardada = MALHAS_NO_MUNDO.get(c);
+  if (guardada && guardada.res === res && guardada.base === base) return guardada.malhas;
+  let local = MALHAS_LOCAIS.get(res);
+  if (!local) {
+    const bruta = malhaDasPecas(res.pecas);
+    const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
+    const solidasLocais = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+    local = { solidas: solidasLocais, vazios: bruta.vazios };
+    MALHAS_LOCAIS.set(res, local);
+  }
+  const mat = matrizDoComponente({ ...c, z: base });
+  const malhas: MalhasDasPecas = {
+    solidas: transformarMalha(local.solidas, mat, c.mirrored),
+    vazios: transformarMalha(local.vazios, mat, c.mirrored),
   };
+  MALHAS_NO_MUNDO.set(c, { res, base, malhas });
+  return malhas;
 }
 
 function retanguloDaPeca(peca: PecaResolvida, t: Transformacao): MultiPolygon {

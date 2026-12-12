@@ -65,7 +65,7 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     let ragged = fbm2(qw * 10.5 + vec2<f32>(2.0, 8.0), LY_SEED_D ^ 0x5bu, 3u) - 0.5;
     // Filtro por distância: a escala fina da borda some quando o pixel (×3) não a resolve (sem listras no horizonte).
     let w_small = 1.0 - smoothstep(150.0, 600.0, fw * 3.0);
-    let w_ragged = mix(0.45, 1.0, 1.0 - smoothstep(30.0, 120.0, fw * 3.0));
+    let w_ragged = mix(0.45, 1.0, 1.0 - smoothstep(30.0, 120.0, fw * 3.0)) * (1.0 - 0.65 * smoothstep(0.6, 0.95, frame.cloud.z));
     let mass = large + (small - 0.5) * 0.50 * mix(0.4, 1.0, w_small) + ragged * 0.34 * w_ragged + life * 0.30;
     let thr = ly_threshold(frame.cloud.z);
     // Cúpula: o topo sobe com a raiz da distância à borda (nuvem pequena = baixa e arredondada, grande = torre).
@@ -176,8 +176,11 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     // Brilho do horizonte iluminado (pôr/nascer do sol): a base das nuvens recebe luz quente espalhada pela
     // atmosfera na direção do sol, sem depender do feixe direto.
     let low_sun = 1.0 - clamp(frame.sun_dir.z * 4.0, 0.0, 1.0);
-    let glow = frame.sun_light.rgb * 0.035 * low_sun * (0.5 + 0.5 * (1.0 - h));
-    return LY_AMBIENT_GAIN * CLOUD_AMBIENT * (sky * (0.22 + 0.95 * occ) + ground) + glow;
+    // Variação suave da luz que atravessa a nuvem (partes finas transmitem mais): a base não fica chapada.
+    let var_a = 0.62 + 0.76 * noise2(vec2<f32>(p.x, p.y) / 340.0 + vec2<f32>(p.z / 650.0, 0.0), LY_SEED_B ^ 0x7u);
+    let var_b = 0.80 + 0.40 * noise2(vec2<f32>(p.x, p.y) / 95.0 + vec2<f32>(0.0, p.z / 160.0), LY_SEED_E ^ 0x9u);
+    let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.78, 0.6) * 0.07 * low_sun * (0.45 + 0.55 * (1.0 - h)) * var_a * var_b;
+    return LY_AMBIENT_GAIN * CLOUD_AMBIENT * (sky * (0.22 + 0.95 * occ) + ground) * var_a * var_b + glow;
 }
 
 fn ly_footprint(t: f32) -> f32 {

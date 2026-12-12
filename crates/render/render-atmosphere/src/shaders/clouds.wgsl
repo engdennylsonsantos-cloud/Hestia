@@ -967,12 +967,37 @@ const LIVE_REPROJECT_DIST_M: f32 = 1000.0;
 // fonte: W49 (2026-11-26) — teto da distância até a laje na reprojeção perto do horizonte.
 const LIVE_LAYER_MAX_DIST_M: f32 = 30000.0;
 
-fn live_dir(texel: vec2<u32>) -> vec3<f32> {
+fn live_dir_sub(texel: vec2<u32>, sub: vec2<f32>) -> vec3<f32> {
     let size = vec2<f32>(f32(live.params.y), f32(live.params.z));
-    let uv = (vec2<f32>(texel) + vec2<f32>(0.5)) / size;
+    let uv = (vec2<f32>(texel) + sub) / size;
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let world = live.inv_view_proj * vec4<f32>(ndc, 0.5, 1.0);
     return normalize3(world.xyz / world.w - live.camera_pos.xyz);
+}
+
+fn live_dir(texel: vec2<u32>) -> vec3<f32> {
+    return live_dir_sub(texel, vec2<f32>(0.5));
+}
+
+// Halton (2, 3): posição subpixel da amostra `n` (antisserrilhado das nuvens na captura em camadas).
+fn halton2(n: u32) -> vec2<f32> {
+    var f = 0.5;
+    var r = 0.0;
+    var i = n + 1u;
+    for (var b = 0u; b < 6u; b++) {
+        r += f * f32(i & 1u);
+        i = i >> 1u;
+        f *= 0.5;
+    }
+    var g = 1.0 / 3.0;
+    var q = 0.0;
+    var j = n + 1u;
+    for (var b = 0u; b < 4u; b++) {
+        q += g * f32(j % 3u);
+        j = j / 3u;
+        g /= 3.0;
+    }
+    return vec2<f32>(r, q);
 }
 
 // Amostra bilinear do histórico em `uv` (0..1); `w < 0` quando fora da tela.
@@ -1054,22 +1079,28 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
         textureStore(transmittance_out, coord, h[1]);
         return;
     }
+    if (still_accumulate) {
+        // 0.2.9: captura em camadas — `still_k` amostras sub-pixel (Halton) com jitter estratificado, médias no
+        // próprio texel: borda suave e sem pontilhado, num único despacho.
+        let n_samples = max(still_k, 1u);
+        var acc_rad = vec4<f32>(0.0);
+        var acc_tr = vec4<f32>(0.0);
+        for (var n = 0u; n < n_samples; n++) {
+            let sdir = live_dir_sub(texel, halton2(n));
+            let sj = (f32(n) + ign(texel, 17u)) / f32(n_samples);
+            let ss = march_clouds_jitter(frame.camera_pos.xyz, sdir, sj);
+            acc_rad += vec4<f32>(ss.radiance, ss.ref_lum);
+            acc_tr += vec4<f32>(ss.transmittance, ss.cumulus_tau, ss.cirrus_tau, ss.base_cov);
+        }
+        textureStore(radiance_out, coord, acc_rad / f32(n_samples));
+        textureStore(transmittance_out, coord, acc_tr / f32(n_samples));
+        return;
+    }
     let jitter = ign(texel, live.params.x);
-    ly_live = !still_accumulate;
+    ly_live = true;
     let s = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     var out_rad = vec4<f32>(s.radiance, s.ref_lum);
     var out_tr = vec4<f32>(s.transmittance, s.cumulus_tau, s.cirrus_tau, s.base_cov);
-    if (still_accumulate) {
-        // 0.2.9: captura em camadas — média corrente das K passadas (peso 1/(k+1)) no mesmo texel.
-        let w = 1.0 / f32(still_k + 1u);
-        if (still_k > 0u) {
-            out_rad = mix(textureLoad(radiance_prev, coord, 0), out_rad, w);
-            out_tr = mix(textureLoad(transmittance_prev, coord, 0), out_tr, w);
-        }
-        textureStore(radiance_out, coord, out_rad);
-        textureStore(transmittance_out, coord, out_tr);
-        return;
-    }
     if (has_history) {
         let h = live_history(prev_uv);
         out_rad = mix(h[0], out_rad, LIVE_NEW_WEIGHT);

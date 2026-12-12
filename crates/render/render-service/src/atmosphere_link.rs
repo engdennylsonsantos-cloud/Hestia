@@ -183,7 +183,9 @@ pub const CLOUD_LIVE_PREVIEW: bool = true;
 // fonte: W49 (2026-11-26) — ~3–4 ms na RX 580 com 1/16 dos texels por quadro.
 pub const CLOUD_LIVE_DOWNSCALE: u32 = 4;
 /// Passadas (sub-pixel) das nuvens por pixel na captura do céu em camadas, por bloco.
-pub const CLOUD_LAYERED_STILL_TRACES: u32 = 4;
+pub const CLOUD_LAYERED_STILL_TRACES: u32 = 1;
+/// Amostras sub-pixel por pixel (Halton) dentro do passe único das nuvens da captura em camadas.
+pub const CLOUD_LAYERED_STILL_SAMPLES: u32 = 8;
 /// Blocos do mapa de sombra das nuvens refeitos por quadro no modo vivo (rodízio).
 // fonte: W49 (2026-11-26).
 pub const CLOUD_LIVE_SHADOW_BLOCKS: usize = 2;
@@ -2033,7 +2035,7 @@ impl AtmosphereLink {
                                 camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
                                 prev_camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
                                 wind_delta: [0.0, 0.0, layer_m, 1.0],
-                                params: [k, 0, 0, 1 | 0x400 | (k.min(15) << 12)],
+                                params: [k, 0, 0, 1 | 0x400 | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
                             };
                             clouds.encode_live(queue, encoder, &frame_live, &live_frame);
                         }

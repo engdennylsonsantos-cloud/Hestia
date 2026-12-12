@@ -53,8 +53,11 @@ describe('planejarKit', () => {
   it('o vaso fica afastado 20 mm da parede de referência (a mais longa)', () => {
     const s = retangulo(2, 2.4);
     const vaso = planejarKit(s.project, KIT_BANHO, 'r').itens[0]!;
-    // O canto de origem do vaso fica a 20 mm da parede de referência (e a 700 mm do canto do quadro, ao longo dela).
-    const distancias = [vaso.x, 2 - vaso.x, vaso.y, 2.4 - vaso.y];
+    // premissa atualizada: liberado pelo dono 11/12
+    // O FUNDO do vaso (origem + profundidade P, conforme a rotação) fica a 20 mm da parede de referência (e a 700 mm do canto do quadro, ao longo dela).
+    const P = 0.7; // profundidade do vaso (valor literal, não calculado pelo código testado)
+    const fundo = { x: vaso.x - P * Math.sin(vaso.rotation), y: vaso.y + P * Math.cos(vaso.rotation) };
+    const distancias = [fundo.x, 2 - fundo.x, fundo.y, 2.4 - fundo.y];
     expect(AFASTAMENTO_PAREDE_M).toBe(0.02);
     expect(distancias.some((d) => Math.abs(d - AFASTAMENTO_PAREDE_M) < 1e-6)).toBe(true);
   });

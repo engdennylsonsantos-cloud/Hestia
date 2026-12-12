@@ -235,7 +235,8 @@ describe('planta com etiquetas', () => {
     peca(p, 'l1', TUBO, { x: 1, y: 0 });
     p.circuitosEletricos = { c1: { id: 'c1', nome: 'C1', tipo: 'iluminacao', tensao: 127, pontos: [{ componenteId: 'l1', potenciaVA: 100 }], cor: '#d9480f' } };
     const ls = planta(p, { ...SO('tuboDn'), circuito: true }).labels;
-    expect(textos(ls)).toEqual(['C1']);
+    // premissa atualizada: liberado pelo dono 11/12 — a de menor prioridade é deslocada (com linha de chamada), não removida.
+    expect(textos(ls)).toEqual(['DN 100', 'C1']);
   });
   it('rótulo antigo (D1) continua valendo quando nenhuma etiqueta nova está ligada', () => {
     const p = projetoCom([TUBO]);

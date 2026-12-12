@@ -27,13 +27,14 @@ describe('família do quadro elétrico no motor', () => {
     expect(quadro.disciplina).toBe('eletrico');
     expect(destinoDaFamilia(quadro.categoria)).toEqual({ aba: 'sistemas', painel: 'eletrico' });
   });
-  it('monta nos três tipos, sem erro, com malha de volume e 4 ligações no DN do tipo', () => {
+  it('monta nos três tipos, sem erro, com malha de volume e 12 ligações no DN do tipo', () => {
     expect(quadro.tipos.map((t) => t.id)).toEqual(['dn20', 'dn25', 'dn32']);
     for (const t of quadro.tipos) {
       const r = resolverFamilia(quadro, { tipoId: t.id });
       expect(r.erros).toEqual([]);
       expect(malhaDosCorpos(r.corpos ?? []).solidas.indices.length).toBeGreaterThan(0);
-      expect(r.ligacoes ?? []).toHaveLength(4);
+      // premissa atualizada: liberado pelo dono 11/12 (12 entradas de eletroduto, a–l)
+      expect(r.ligacoes ?? []).toHaveLength(12);
       for (const l of r.ligacoes ?? []) {
         expect(l.dominio).toBe('eletroduto');
         expect(l.diametro! * 1000).toBeCloseTo(t.valores.DN as number, 6);

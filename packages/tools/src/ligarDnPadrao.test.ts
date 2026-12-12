@@ -4,6 +4,7 @@ import { familiaDaBiblioteca, isComponent, makeRoom, makeWall, type Component } 
 import { planejarLigacao } from './ligarRota.ts';
 import { ligarTodasAsPortas } from './ligarTodas.ts';
 import { ligacoesAbertas } from './tuboApoio.ts';
+import { extremosDoTubo } from './tuboGeometria.ts';
 import { meioDeTubo } from './tuboMeio.ts';
 import { clickAt, P, makeEnv, tool } from './testEnv.ts';
 
@@ -159,7 +160,20 @@ describe('Kit Banheiro social com os DN padrão da biblioteca (P1-2)', () => {
 
     const lav = componentes(ctx).find((c) => c.familyId === 'fam_lavatorio')!;
     const orig = ligacoesAbertas(ctx.store.project).find((l) => l.componentId === lav.id && l.lig.dominio === 'agua_fria')!;
-    const meio = meioDeTubo(ctx.store.project, fam.id, { x: orig.lig.posicaoMundo[0], y: orig.lig.posicaoMundo[1] }, orig.lig.posicaoMundo[2], 30, 0.15, 30)!;
+    // premissa atualizada: liberado pelo dono 11/12 — o AF do lavatório ficou a 20 mm da parede (G2) e cai na margem
+    // das pontas; o snap é pedido no meio real do tubo de AF do lavatório, que continua longe das duas pontas.
+    const tubo = ctx.store.project.elements['tubo_teste'];
+    if (!isComponent(tubo)) throw new Error('tubo de teste ausente');
+    const ext = extremosDoTubo(ctx.store.project, tubo)!;
+    const meio = meioDeTubo(
+      ctx.store.project,
+      fam.id,
+      { x: (ext.a[0] + ext.b[0]) / 2, y: (ext.a[1] + ext.b[1]) / 2 },
+      (ext.a[2] + ext.b[2]) / 2,
+      30,
+      0.15,
+      30,
+    )!;
     expect(meio).not.toBeNull();
 
     const alts = planejarLigacao(ctx.store.project, orig, { tipo: 'meio', meio });

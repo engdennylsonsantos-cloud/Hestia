@@ -475,7 +475,10 @@ mod tests {
         let l = lighting();
         let off = params(0.4);
         let mut on = off;
-        on.layers = crate::clouds_cpu::SkyLayers { enabled: true, altocumulus: 0.2 };
+        on.layers = crate::clouds_cpu::SkyLayers {
+            enabled: true,
+            altocumulus: 0.2,
+        };
         let mut on2 = on;
         on2.layers.altocumulus = 0.6;
         let k = |p: &CloudsParams| cache_key(p, &l, 48, 8, [0.0, 0.0]);

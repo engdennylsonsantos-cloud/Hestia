@@ -418,8 +418,18 @@ impl CloudsUniform {
         Self {
             camera_pos: [0.0, 0.0, 0.0, 1.0],
             sun_dir: [sun[0], sun[1], sun[2], 0.0],
-            sun_light: [lighting.sun_irradiance[0], lighting.sun_irradiance[1], lighting.sun_irradiance[2], high_ratio[0]],
-            sky_light: [lighting.sky_irradiance[0], lighting.sky_irradiance[1], lighting.sky_irradiance[2], high_ratio[1]],
+            sun_light: [
+                lighting.sun_irradiance[0],
+                lighting.sun_irradiance[1],
+                lighting.sun_irradiance[2],
+                high_ratio[0],
+            ],
+            sky_light: [
+                lighting.sky_irradiance[0],
+                lighting.sky_irradiance[1],
+                lighting.sky_irradiance[2],
+                high_ratio[1],
+            ],
             sky_light_top: [
                 lighting.sky_irradiance_top[0],
                 lighting.sky_irradiance_top[1],
@@ -1433,7 +1443,10 @@ mod tests {
         assert_eq!(legado.cirrus[3], 0.0);
         assert_eq!(legado.sun_light[3], 0.0);
         let mut params = clouds();
-        params.layers = crate::clouds_cpu::SkyLayers { enabled: true, altocumulus: 0.4 };
+        params.layers = crate::clouds_cpu::SkyLayers {
+            enabled: true,
+            altocumulus: 0.4,
+        };
         let camadas = CloudsUniform::new(&params, &lighting());
         assert_eq!(camadas.cirrus[2], 1.0);
         assert_eq!(camadas.cirrus[3], 0.4);

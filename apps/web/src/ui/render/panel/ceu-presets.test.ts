@@ -61,7 +61,7 @@ describe('predefinições de céu (0.2.9)', () => {
   });
 
   it('o padrão não tem os campos novos (projetos antigos mantêm o céu de hoje)', () => {
-    const clouds = DEFAULT_RENDER_ATMOSPHERE.clouds as Record<string, unknown>;
+    const clouds = DEFAULT_RENDER_ATMOSPHERE.clouds as unknown as Record<string, unknown>;
     expect('style' in clouds).toBe(false);
     expect('altocumulus' in clouds).toBe(false);
     expect('preset' in clouds).toBe(false);

@@ -2259,7 +2259,9 @@ impl AtmosphereLink {
         }
         self.cloud_ibl_fade = cloud_fade;
         // W49: a composição lê o alvo de tela das nuvens vivas.
-        let live_on = ((!still && CLOUD_LIVE_PREVIEW) || layered_still) && self.clouds_enabled_frame && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
+        let live_on = ((!still && CLOUD_LIVE_PREVIEW) || layered_still)
+            && self.clouds_enabled_frame
+            && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         let perfil_sky_encode = std::time::Instant::now();
@@ -2595,12 +2597,18 @@ mod tests {
         let mut settings = settings();
         settings.atmosphere.clouds.density = 0.0;
         settings.atmosphere.clouds.cirrus = 0.6;
-        assert!(!AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "céu de sempre: cirros sozinhos não ligam");
+        assert!(
+            !AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds,
+            "céu de sempre: cirros sozinhos não ligam"
+        );
         settings.atmosphere.clouds.style = Some("layered".to_owned());
         let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
         assert!(plan.clouds && plan.cloud_shadow, "camadas + cirros ligam");
         settings.atmosphere.clouds.cirrus = 0.0;
-        assert!(!AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "camadas sem nada = céu limpo");
+        assert!(
+            !AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds,
+            "camadas sem nada = céu limpo"
+        );
         settings.atmosphere.clouds.altocumulus = Some(0.3);
         assert!(AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "altocúmulos ligam");
     }
@@ -2612,7 +2620,11 @@ mod tests {
         let steps = steps_for_tier(Tier::Medium);
         let antes = cloud_target_signature(&settings, steps, [0.0, 0.0]);
         settings.atmosphere.clouds.altocumulus = Some(0.5);
-        assert_eq!(cloud_target_signature(&settings, steps, [0.0, 0.0]), antes, "altocúmulos sem camadas não contam");
+        assert_eq!(
+            cloud_target_signature(&settings, steps, [0.0, 0.0]),
+            antes,
+            "altocúmulos sem camadas não contam"
+        );
         settings.atmosphere.clouds.style = Some("layered".to_owned());
         let ligado = cloud_target_signature(&settings, steps, [0.0, 0.0]);
         assert_ne!(ligado, antes);

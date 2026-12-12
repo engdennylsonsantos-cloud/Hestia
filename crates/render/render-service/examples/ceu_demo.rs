@@ -62,7 +62,12 @@ fn main() {
     if !tempos.is_empty() {
         let med = tempos[tempos.len() / 2];
         let media: f64 = tempos.iter().sum::<f64>() / tempos.len() as f64;
-        println!("previa_ms mediana={med:.2} media={media:.2} min={:.2} max={:.2} n={}", tempos[0], tempos[tempos.len() - 1], tempos.len());
+        println!(
+            "previa_ms mediana={med:.2} media={media:.2} min={:.2} max={:.2} n={}",
+            tempos[0],
+            tempos[tempos.len() - 1],
+            tempos.len()
+        );
     }
     let f = last.unwrap();
     let png = render_post::encode_png_srgb_with_alpha(f.width, f.height, &f.pixels, true).unwrap();
@@ -70,7 +75,11 @@ fn main() {
     if a.iter().any(|x| x == "--no-capture") {
         return;
     }
-    let base = render_service::captura_blocos::QuadroBase { width: f.width, height: f.height, pixels: f.pixels };
+    let base = render_service::captura_blocos::QuadroBase {
+        width: f.width,
+        height: f.height,
+        pixels: f.pixels,
+    };
     let t1 = Instant::now();
     let live = render_service::job::LiveOutput::default();
     let mut prog = |_d: u32, _t: u32| {};

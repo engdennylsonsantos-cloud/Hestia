@@ -55,7 +55,9 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32) -> vec2<f32> {
     // Respiração lenta (nascimento/dissipação) com o relógio do projeto.
     let evo = frame.cirrus.y * 0.00006;
     let life = fbm2(qw * 0.7 + vec2<f32>(evo, -0.6 * evo), LY_SEED_E, 2u) - 0.5;
-    let mass = large + (small - 0.5) * 0.50 + life * 0.30;
+    // Terceira escala (~220 m): borda lateral irregular (couve-flor vista de lado), sem quadriculado.
+    let ragged = fbm2(qw * 10.5 + vec2<f32>(2.0, 8.0), LY_SEED_D ^ 0x5bu, 3u) - 0.5;
+    let mass = large + (small - 0.5) * 0.50 + ragged * 0.34 + life * 0.30;
     let thr = ly_threshold(frame.cloud.z);
     let cov = clamp((mass - thr) / 0.20, 0.0, 1.0);
     let core = cov * cov * (3.0 - 2.0 * cov);
@@ -102,7 +104,7 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
         let det = detail_at(d);
         carve += (1.0 - det) * 0.22 * (1.0 - smoothstep(14.0, 60.0, fw));
     }
-    let ratio = clamp((prof - carve) / 0.34, 0.0, 1.0);
+    let ratio = clamp((prof - carve) / 0.24, 0.0, 1.0);
     return LY_CU_SIGMA * ratio;
 }
 
@@ -130,6 +132,20 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32) -> f32 {
 
 // Ambiente do céu na altura do ponto, com a oclusão da própria nuvem acima (base escura) e o
 // reflexo do chão na base.
+// Espalhamento múltiplo do céu em camadas (Wrenninge): extinção cai 0,35^i e o espalhamento 0,62^i — o miolo
+// iluminado a contraluz continua brilhando (a luz atravessa pelas oitavas altas) e o relevo da luz aparece.
+fn ly_sun_octaves(tau: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    var extinction = 1.0;
+    var scatter = 1.0;
+    for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
+        sum += scatter * sun_attenuation(tau * extinction) * phases[octave];
+        extinction *= 0.35;
+        scatter *= 0.62;
+    }
+    return sum;
+}
+
 fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let thick = frame.cloud.y;
     let h = clamp((p.z - frame.cloud.x) / thick, 0.0, 1.0);
@@ -193,7 +209,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
         let rho = ly_cu_density(p, col, ly_footprint(t), true);
         if (rho > 0.0004) {
             let tau_sun = ly_cu_light_tau(p, sun, light_steps);
-            let sun_term = sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
+            let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             let source = sun_term * frame.sun_light.rgb + ly_ambient(p, col);
             let extinction = exp(-rho * step);
             let weight = out.transmittance * (1.0 - extinction);
@@ -284,7 +300,7 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
                 }
             }
             let hh = clamp((p.z - LY_ALTO_BASE_M) / LY_ALTO_THICK_M, 0.0, 1.0);
-            let sun_term = sun_octaves(tau_sun, phases) * powder_factor(rho / LY_ALTO_SIGMA, mu);
+            let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_ALTO_SIGMA, mu);
             let sky = mix(frame.sky_light_top.rgb, frame.sky_light_top.rgb * 1.25, hh);
             let source = sun_term * frame.sun_light.rgb * vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w)
                 + CLOUD_AMBIENT * (sky * (0.55 + 0.45 * hh) + frame.ground_light.rgb * 0.15 * (1.0 - hh));

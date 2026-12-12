@@ -148,9 +148,12 @@ export function ensaiarPlano(env: ToolEnv, plano: PlanoTrecho, rotulo: string): 
   return { ok: true, avisos: [...plano.alertas.map((a) => a.motivo), ...avisosDosPassos] };
 }
 
-/** Aplica o plano (depois de ensaiá-lo) num único passo de desfazer. Plano bloqueado ou ensaio que falha não grava nada. */
-export function aplicarPlanoTrecho(env: ToolEnv, plano: PlanoTrecho, rotulo: string): ResultadoAplicacao {
-  const ensaio = ensaiarPlano(env, plano, rotulo);
+/**
+ * Aplica o plano num único passo de desfazer. Por padrão ensaia antes num projeto descartável; `ensaiar: false` pula esse
+ * ensaio (lote que já confere a rede depois de gravar num rascunho próprio, em `ligarTodasAsPortas`).
+ */
+export function aplicarPlanoTrecho(env: ToolEnv, plano: PlanoTrecho, rotulo: string, opcoes: { ensaiar?: boolean } = {}): ResultadoAplicacao {
+  const ensaio = opcoes.ensaiar === false ? (plano.bloqueado !== undefined ? { ok: false as const, motivo: plano.bloqueado + (plano.sugestao ? ' ' + plano.sugestao : '') } : { ok: true as const, avisos: [...plano.alertas.map((a) => a.motivo)] }) : ensaiarPlano(env, plano, rotulo);
   if (!ensaio.ok) return ensaio;
   if (!gravar(env, plano, rotulo, [])) return { ok: false, motivo: 'Não foi possível gravar a edição.' };
   return ensaio;

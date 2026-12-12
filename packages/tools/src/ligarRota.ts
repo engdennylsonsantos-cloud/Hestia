@@ -48,6 +48,11 @@ export interface OpcoesLigacao {
   declividade?: number;
   /** Idioma dos rótulos das alternativas (padrão pt). */
   lang?: Lang;
+  /**
+   * Ensaiar cada alternativa num projeto descartável (padrão `true`). O lote `ligarTodasAsPortas` desliga: aplica a
+   * alternativa escolhida num rascunho e confere a rede uma única vez, em vez de ensaiar as quatro rotas por porta.
+   */
+  ensaiar?: boolean;
 }
 
 /**
@@ -453,6 +458,10 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         continue;
       }
       const alt = paraAlternativa(ctx, levelId, regras, dnOrig, item.v, luvaEmLinha, item.rotulo);
+      if (opc.ensaiar === false) {
+        candidatas.push(alt);
+        continue;
+      }
       const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
       if (ensaio.ok) candidatas.push(alt);
       else motivoDoEnsaio ??= ensaio.motivo;
@@ -468,6 +477,10 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         continue;
       }
       const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, rotuloDePortaAPorta(v.pts, a.xyz[2], b.xyz[2], opc.lang ?? 'pt'));
+      if (opc.ensaiar === false) {
+        candidatas.push(alt);
+        continue;
+      }
       const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
       if (ensaio.ok) candidatas.push(alt);
       else motivoDoEnsaio ??= ensaio.motivo;
@@ -492,5 +505,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     if (Math.abs(x.comprimento - y.comprimento) > 1e-6) return x.comprimento - y.comprimento;
     return chaveRota(x.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))).localeCompare(chaveRota(y.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))));
   });
-  return candidatas.slice(0, maxAlt);
+  // Sem o ensaio por alternativa (lote), a lista inteira volta: o chamador confere ao aplicar e as rotas curtas que
+  // seriam descartadas pelo ensaio não podem empurrar as viáveis para fora do limite de `maxAlt`.
+  return opc.ensaiar === false ? candidatas : candidatas.slice(0, maxAlt);
 }

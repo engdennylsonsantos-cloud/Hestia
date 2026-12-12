@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { LIMITE_CURVAS_ENTRE_CAIXAS, planejarCorrecao, type Diagnostico, type ResultadoCorrecao } from '@hestia/engine';
+import { LIMITE_CURVAS_ENTRE_CAIXAS, planejarCorrecao, type Diagnostico, type PecaDoCatalogo, type ResultadoCorrecao } from '@hestia/engine';
 import type { ValidationIssue } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import { useUi } from '../editor/state.ts';
 import { acaoDoItem, avisosDaRede, corrigirTudo, corrigirUm, planejarEmLotes, planosEmCache } from './redeCorrecao.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
-import { useT, type Lang } from '../editor/i18n.ts';
+import { useT, type Dict, type Lang } from '../editor/i18n.ts';
 
 /*
  * Painel "Verificar rede" (ficha C7): lista os diagnósticos de `diagnosticarRede` com um "Ir para" em cada um, que seleciona e
@@ -26,6 +26,17 @@ const CHAVE_MOTIVO: Record<string, 'rede_motivo_dominio' | 'rede_motivo_secao' |
   'bitolas diferentes': 'rede_motivo_bitola',
   'ligações precisam apontar uma para a outra': 'rede_motivo_direcao',
   'fluxos incompatíveis': 'rede_motivo_fluxo',
+};
+
+/** Nome da peça de conexão na chave de tradução (o motivo do catálogo fala em peça, não em família). */
+const NOME_DA_PECA: Record<PecaDoCatalogo, keyof Dict> = {
+  luva: 'rede_cat_luva',
+  curva90: 'rede_cat_curva90',
+  curva45: 'rede_cat_curva45',
+  reducao: 'rede_cat_reducao',
+  te: 'rede_cat_te',
+  juncao45: 'rede_cat_juncao45',
+  tampao: 'rede_cat_tampao',
 };
 
 /** Número com a casa decimal do idioma (uma casa). */
@@ -57,6 +68,15 @@ export function textoDoDiagnostico(d: Diagnostico, t: Tradutor, lang: Lang, nome
       return t('rede_curvatura', { necessario: numero(d.valor, lang), disponivel: numero(d.limite, lang) });
     case 'dn_incoerente':
       return t('rede_dn_incoerente', { tubo: numero(d.valor, lang), porta: numero(d.limite, lang) });
+    case 'conexao_sem_peca': {
+      const peca = t(NOME_DA_PECA[d.pecaCatalogo ?? 'luva']);
+      if (d.motivoCatalogo === 'angulo_nao_vendido') return t('rede_cat_peca_angulo', { peca, angulo: numero(d.anguloCatalogo, lang) });
+      if (d.motivoCatalogo === 'bitola_fora_da_serie') {
+        if (d.pecaCatalogo === 'reducao' && d.limite !== undefined) return t('rede_cat_peca_reducao', { peca, dn: numero(d.valor, lang), dn2: numero(d.limite, lang) });
+        return t('rede_cat_peca_bitola', { peca, dn: numero(d.valor, lang) });
+      }
+      return t('rede_cat_peca_inexistente', { peca });
+    }
     case 'circuito_sem_quadro':
       return t('rede_el_sem_quadro', { circuito });
     case 'ponto_sem_eletroduto':

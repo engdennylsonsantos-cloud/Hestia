@@ -1,5 +1,6 @@
 import type { Familia } from '@hestia/model';
 import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, motivoDaPecaEmTexto, type CatalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import { conferirLinha, empacotarLinha, rotuloDaCategoria, type CategoriaPeca, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type TipoConexao } from './posicaoConexao.ts';
 
@@ -44,6 +45,11 @@ export interface TipoParaNo extends RegraConformidade {
   linha?: string;
   /** Alinhamento da redução excêntrica do tipo (ficha B6b); ausente = o padrão do motor. */
   alinhamentoExcentrica?: AlinhamentoExcentrica;
+  /**
+   * Catálogo de peças da série (ficha catálogo). Com ele, o encontro é casado com o que a série vende de verdade; ausente, vale
+   * `catalogoDaSerie(regras.tubo)` quando o tipo declara bitolas (tipo sem série não é restringido).
+   */
+  catalogo?: CatalogoDaSerie;
 }
 
 /** Nó de encontro: as pontas de dois trechos se tocam. */
@@ -81,7 +87,7 @@ export interface PecaAjuste {
 }
 
 /** Códigos estáveis de `sem_solucao`. Nunca renomear: a interface e os testes dependem deles. */
-export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tipo_sem_peca' | 'trecho_nulo' | 'bitolas_diferentes_em_curva' | 'conexoes_coladas';
+export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tipo_sem_peca' | 'trecho_nulo' | 'bitolas_diferentes_em_curva' | 'conexoes_coladas' | 'peca_fora_do_catalogo';
 
 /**
  * Solução do nó:
@@ -93,17 +99,41 @@ export type CodigoSemSolucao = 'angulo_sem_peca' | 'bitola_fora_da_lista' | 'tip
  * - `sem_solucao`: nenhuma peça serve; `codigo` fixo e `motivo` em português, com o texto dos avisos da ferramenta Tubo.
  */
 export type SolucaoNo =
-  | { status: 'ok'; conexao: ConexaoEncontro; recuos: number[] }
+  | {
+      status: 'ok';
+      conexao: ConexaoEncontro;
+      recuos: number[];
+      /** Catálogo (ficha catálogo): a peça inteira não é vendida, mas a combinação abaixo resolve o encontro. */
+      composicao?: readonly PecaDaComposicao[];
+      /** Texto da combinação, quando `composicao` existe. */
+      motivoComposicao?: string;
+    }
   | { status: 'direto' }
   | { status: 'ajustada'; pecas: PecaAjuste[]; motivo: string }
-  | { status: 'sem_solucao'; codigo: CodigoSemSolucao; motivo: string };
+  | { status: 'sem_solucao'; codigo: CodigoSemSolucao; motivo: string; motivoPeca?: MotivoPecaFaltante };
 
 const TOLERANCIA_DN = 0.5;
 const RAD = Math.PI / 180;
 
 const NOME_DO_TIPO: Record<TipoConexao, string> = { luva: 'luva', curva90: 'joelho ou curva de 90°', curva45: 'joelho ou curva de 45°', reducao: 'redução', te: 'tê', juncao45: 'junção de 45°' };
 
-const semSolucao = (codigo: CodigoSemSolucao, motivo: string): SolucaoNo => ({ status: 'sem_solucao', codigo, motivo });
+const semSolucao = (codigo: CodigoSemSolucao, motivo: string, motivoPeca?: MotivoPecaFaltante): SolucaoNo => ({
+  status: 'sem_solucao',
+  codigo,
+  motivo,
+  ...(motivoPeca === undefined ? {} : { motivoPeca }),
+});
+
+/** Ângulo próprio da peça decidida (graus), para o catálogo conferir se a série vende aquele ângulo. */
+const anguloDaPeca = (tipo: TipoConexao): number | undefined =>
+  tipo === 'curva90' ? 90 : tipo === 'curva45' ? 45 : tipo === 'te' ? 90 : tipo === 'juncao45' ? 45 : undefined;
+
+/** Catálogo que vale para a entrada: o do tipo, senão o da série do tubo quando o tipo declara bitolas. */
+function catalogoDaEntrada(entrada: EntradaNo): CatalogoDaSerie | undefined {
+  if (entrada.tipo.catalogo !== undefined) return entrada.tipo.catalogo;
+  if (entrada.tipo.bitolas === undefined) return undefined;
+  return catalogoDaSerie(entrada.tipo.regras.tubo);
+}
 
 function unitario(u: V3): [number, number, number] | null {
   const n = Math.hypot(u[0], u[1], u[2]);
@@ -126,17 +156,32 @@ function bitolaInvalida(tipo: TipoParaNo, dns: readonly number[]): string | unde
 }
 
 /** Fecha a decisão: id de família vazio = peça que o tipo não tem; senão `ok` com os recuos (zerados sem `familias`). */
-function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[]): SolucaoNo {
+function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[], angulo = anguloDaPeca(tipo)): SolucaoNo {
   if (familiaId === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
   const conexao: ConexaoEncontro = { tipo, familiaId, direcoes, diametros };
   const familia = entrada.familias?.[familiaId];
   const ponto = [0, 0, 0] as [number, number, number];
   const posicao = familia ? posicionarConexao(familia, ponto, conexao) : null;
+  const catalogo = catalogoDaEntrada(entrada);
+  const catalogoResultado = catalogo ? avaliarPecaNoCatalogo(catalogo, tipo, diametros, angulo) : ({ status: 'ok' } as const);
   // Família de bitola composta (COD, sem DN) sem tipo para o par: não há peça dessa bitola no catálogo, então não se inventa nada.
+  // O motivo do catálogo (quando ele também recusa o par) acompanha a solução para o painel e a conferência, sem trocar o texto histórico.
   if (familia && posicao === null && !familia.parametros.some((p) => p.id === 'DN') && familia.parametros.some((p) => p.id === 'COD')) {
-    return semSolucao('bitola_fora_da_lista', `Não há ${NOME_DO_TIPO[tipo]} DN ${Math.max(...diametros)} x ${Math.min(...diametros)} na linha ${entrada.tipo.linha ?? 'deste tipo'}: o trecho fica sem essa conexão.`);
+    return semSolucao(
+      'bitola_fora_da_lista',
+      `Não há ${NOME_DO_TIPO[tipo]} DN ${Math.max(...diametros)} x ${Math.min(...diametros)} na linha ${entrada.tipo.linha ?? 'deste tipo'}: o trecho fica sem essa conexão.`,
+      catalogoResultado.status === 'sem_peca' ? catalogoResultado.motivo : undefined,
+    );
   }
-  return { status: 'ok', conexao, recuos: posicao ? posicao.recuos : direcoes.map(() => 0) };
+  if (catalogoResultado.status === 'sem_peca') {
+    return semSolucao('peca_fora_do_catalogo', motivoDaPecaEmTexto(catalogoResultado.motivo), catalogoResultado.motivo);
+  }
+  return {
+    status: 'ok',
+    conexao,
+    recuos: posicao ? posicao.recuos : direcoes.map(() => 0),
+    ...(catalogoResultado.status === 'composicao' ? { composicao: catalogoResultado.pecas, motivoComposicao: catalogoResultado.motivo } : {}),
+  };
 }
 
 /** Curva entre DN diferentes com redução disponível: curva na bitola do trecho A e redução no trecho B (ver `SolucaoNo.ajustada`). */

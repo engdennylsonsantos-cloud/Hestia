@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { CHAVES_ETIQUETAS_MEP, etiquetasMepDe, type EtiquetasMep } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
+import { useT } from '../../editor/i18n.ts';
 import { Alternar } from '../kit/index.ts';
 import '../circuitos/circuitos.css';
 
@@ -26,13 +27,14 @@ const GRUPOS: readonly { titulo: string; itens: readonly { chave: keyof Etiqueta
 ];
 
 export function EtiquetasMepDialog(): ReactElement {
+  const { t } = useT();
   const project = useProject();
   const atuais = etiquetasMepDe(project.settings);
   const [aberta, setAberta] = useState(true);
   const close = (): void => useUi.setState({ dialog: null });
 
   const alternar = (chave: keyof EtiquetasMep, ligada: boolean): void => {
-    if (!CHAVES_ETIQUETAS_MEP.includes(chave)) return;
+    if (chave !== 'conexaoFaltante' && !CHAVES_ETIQUETAS_MEP.includes(chave)) return;
     try {
       editor.store.exec({ type: 'setSettings', patch: { etiquetasMep: { ...atuais, [chave]: ligada } } }, 'Etiquetas MEP');
     } catch {
@@ -67,13 +69,21 @@ export function EtiquetasMepDialog(): ReactElement {
               <legend className="etq-mep-titulo">{g.titulo}</legend>
               {g.itens.map((it) => (
                 <div key={it.chave} className="etq-mep-item">
-                  <Alternar id={`etq-${it.chave}`} checked={atuais[it.chave]} onChange={(ligada) => alternar(it.chave, ligada)}>
+                  <Alternar id={`etq-${it.chave}`} checked={atuais[it.chave] === true} onChange={(ligada) => alternar(it.chave, ligada)}>
                     {it.rotulo}
                   </Alternar>
                 </div>
               ))}
             </fieldset>
           ))}
+          <fieldset className="etq-mep-grupo">
+            <legend className="etq-mep-titulo">{t('etq_catalogo_titulo')}</legend>
+            <div className="etq-mep-item">
+              <Alternar id="etq-conexaoFaltante" checked={atuais.conexaoFaltante === true} onChange={(ligada) => alternar('conexaoFaltante', ligada)}>
+                {t('etq_catalogo_rotulo')}
+              </Alternar>
+            </div>
+          </fieldset>
         </div>
       )}
     </div>

@@ -1,7 +1,9 @@
 import { conexoesIssue, type Component, type DominioLigacao, type Id, type Project } from '@hestia/model';
+import { avaliarPecaNoCatalogo, catalogoDaSerie, type CodigoMotivoPeca, type PecaDoCatalogo } from './catalogoConexoes.ts';
 import { resolverComponente } from './instancia.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
 import { categoriaDaFamilia } from './categoriaPeca.ts';
+import { nosSemPeca } from './conexoesDoCatalogo.ts';
 import { parDiretoPermitido, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { trechosAcimaDoLimite } from './curvasEntreCaixas.ts';
 import { curvaturasFechadas } from './curvaturaFlexivel.ts';
@@ -48,6 +50,9 @@ export type CodigoDiagnostico =
   | 'curvatura_fechada'
   // DN do tubo não coincide com o DN do tipo selecionado (`limite`) ou com o DN da porta ligada (`limite`).
   | 'dn_incoerente'
+  // Catálogo (ficha catálogo): o encontro de dois tubos abertos não tem peça na série, ou uma peça gravada não existe na série.
+  // `pecaCatalogo`/`motivoCatalogo` dizem qual peça faltou e por quê; `valor`/`limite` trazem os DN.
+  | 'conexao_sem_peca'
   // Elétrica, só traçado (ficha C5).
   | 'circuito_sem_quadro'
   | 'ponto_sem_eletroduto'
@@ -71,6 +76,10 @@ export interface Diagnostico {
   limite?: number;
   /** Motivo fixo do engine, quando o código é `incompativel` ou `conexao_invalida` (texto do motor, em português). */
   motivo?: string;
+  /** Catálogo (`conexao_sem_peca`): peça que faltou, código do motivo e ângulo, para a interface montar o texto no idioma. */
+  pecaCatalogo?: PecaDoCatalogo;
+  motivoCatalogo?: CodigoMotivoPeca;
+  anguloCatalogo?: number;
 }
 
 /** Ligação de MEP com `propriedades.tampao` diferente de zero está fechada de propósito: não é ligação aberta. */
@@ -141,6 +150,39 @@ function diagnosticarDnIncoerente(p: Project, c: Component, noMundo: Map<Id, Lig
       out.push({ codigo: 'dn_incoerente', elementId: c.id, ligacaoId: lig.id, outroId: outro.id, valor: dnTubo, limite: dnPorta });
     }
   }
+}
+
+/** Ângulo próprio de uma peça de conexão, para o catálogo (curva/junção); `undefined` nas demais. */
+function anguloDaCategoria(categoria: string): number | undefined {
+  if (categoria === 'curva90' || categoria === 'te') return 90;
+  if (categoria === 'curva45' || categoria === 'juncao45') return 45;
+  return undefined;
+}
+
+/**
+ * Catálogo (ficha catálogo): peça de conexão gravada que a série não vende (bitola, par de redução ou ângulo). Não inventa nada:
+ * só aponta a peça e o motivo, para o painel explicar em vez de dizer "conexão inválida".
+ */
+function diagnosticarCatalogo(c: Component, out: Diagnostico[]): void {
+  const cat = categoriaDaFamilia(c.familyId);
+  if (!cat?.tipo) return;
+  const catalogo = catalogoDaSerie(cat.tipo.regras.tubo);
+  if (!catalogo) return;
+  const dn = c.values?.DN;
+  if (typeof dn !== 'number') return; // família de bitola composta (código) não traz o DN numérico
+  const dn2 = c.values?.DN2;
+  const dns = cat.categoria === 'reducao' && typeof dn2 === 'number' ? [dn, dn2] : [dn];
+  const r = avaliarPecaNoCatalogo(catalogo, cat.categoria, dns, anguloDaCategoria(cat.categoria));
+  if (r.status !== 'sem_peca') return;
+  out.push({
+    codigo: 'conexao_sem_peca',
+    elementId: c.id,
+    pecaCatalogo: cat.categoria,
+    motivoCatalogo: r.motivo.codigo,
+    ...(r.motivo.dn === undefined ? {} : { valor: r.motivo.dn }),
+    ...(r.motivo.dn2 === undefined ? {} : { limite: r.motivo.dn2 }),
+    ...(r.motivo.angulo === undefined ? {} : { anguloCatalogo: r.motivo.angulo }),
+  });
 }
 
 /** Ligações de cada instância já no mundo (uma vez por instância, com reuso via `WeakMap`). */
@@ -297,6 +339,23 @@ function diagnosticarRedeSemMemoria(p: Project): Diagnostico[] {
     diagnosticarConexoes(p, c, noMundo, invalida === null, out);
     diagnosticarInclinacao(p, c, noMundo, out);
     diagnosticarDnIncoerente(p, c, noMundo, out);
+    diagnosticarCatalogo(c, out);
+  }
+  // Encontros de tubo abertos que o catálogo da série não resolve (peça que falta), com o motivo estruturado.
+  for (const no of nosSemPeca(p)) {
+    const primeiro = no.elementos[0];
+    if (primeiro === undefined) continue;
+    out.push({
+      codigo: 'conexao_sem_peca',
+      elementId: primeiro,
+      ligacaoId: no.ligacoes[0],
+      ...(no.elementos[1] === undefined ? {} : { outroId: no.elementos[1] }),
+      pecaCatalogo: no.motivo.peca,
+      motivoCatalogo: no.motivo.codigo,
+      ...(no.motivo.dn === undefined ? {} : { valor: no.motivo.dn }),
+      ...(no.motivo.dn2 === undefined ? {} : { limite: no.motivo.dn2 }),
+      ...(no.motivo.angulo === undefined ? {} : { anguloCatalogo: no.motivo.angulo }),
+    });
   }
   diagnosticarRedes(p, instancias, noMundo, out);
   // Eletroduto: trecho entre caixas com mais curvas que o limite (provisório, CONFERIR em `curvasEntreCaixas.ts`).

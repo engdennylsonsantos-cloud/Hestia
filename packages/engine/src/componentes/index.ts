@@ -39,6 +39,8 @@ export * from './corposLigacoes.ts';
 export * from './ligacoesEncaixe.ts';
 export * from './orientarSegmento.ts';
 export * from './conexoesAutomaticas.ts';
+export * from './catalogoConexoes.ts';
+export * from './conexoesDoCatalogo.ts';
 export * from './resolvedorNo.ts';
 export * from './viabilidadeNo.ts';
 export * from './sugestaoCota.ts';

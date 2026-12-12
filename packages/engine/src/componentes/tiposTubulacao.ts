@@ -1,4 +1,5 @@
 import { CONEXOES_POR_DOMINIO, type RegrasConexao } from './conexoesAutomaticas.ts';
+import { catalogoDaSerie, type CatalogoDaSerie } from './catalogoConexoes.ts';
 import { TRECHO_MINIMO_ENTRE_CONEXOES, type ParDireto } from './conformidadeConexoes.ts';
 import type { ComprimentoBarra, EmendaDeBarra } from './barras.ts';
 import { ALINHAMENTO_PADRAO, registrarFonteDeAlinhamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
@@ -76,6 +77,12 @@ export interface TipoTubulacao {
   declividadeNota?: { chave: (dn: number) => string; sinal: 1 | -1 };
   /** Preferência por faixa de DN (ficha M30): as regras da faixa valem sobre as do tipo para o DN dentro de [dnMin, dnMax]. */
   faixas?: readonly FaixaDeDn[];
+  /**
+   * Catálogo de peças que a série vende de verdade (ficha catálogo), por bitola e ângulo. Ausente = o catálogo da série do tubo
+   * em `catalogoConexoes.ts` (chave `regras.tubo`). O encontro é casado com ele no resolvedor; o que a série não vende vira motivo
+   * estruturado, com o nome da peça que faltou, nunca peça inventada.
+   */
+  catalogo?: CatalogoDaSerie;
 }
 
 /** Faixa de DN (mm, intervalo fechado) com regras próprias; função ausente deixa valer a do tipo e texto vazio = o tipo não oferece nessa faixa. */
@@ -187,6 +194,10 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
   ...TIPOS_INCENDIO,
   ...TIPOS_ELETROCALHA,
 ];
+
+/** Catálogo de peças reais da série do tipo (ficha catálogo): o do tipo, senão o da série do tubo. */
+export const catalogoDoTipo = (tipo: TipoTubulacao | undefined): CatalogoDaSerie | undefined =>
+  tipo === undefined ? undefined : tipo.catalogo ?? catalogoDaSerie(tipo.regras.tubo);
 
 /** Alinhamento da redução excêntrica do tipo (o padrão 'fundo' se o tipo não declara). */
 export const alinhamentoDoTipo = (tipo: TipoTubulacao | undefined): AlinhamentoExcentrica => tipo?.alinhamentoExcentrica ?? ALINHAMENTO_PADRAO;

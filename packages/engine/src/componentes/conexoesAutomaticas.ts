@@ -1,4 +1,5 @@
 import type { Familia } from '@hestia/model';
+import { catalogoDaSerie, type MotivoPecaFaltante, type PecaDaComposicao } from './catalogoConexoes.ts';
 import type { PontoSegmento } from './orientarSegmento.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type PosicaoConexao, type RegrasConexao, type TipoConexao } from './posicaoConexao.ts';
 import { resolverNo, type SolucaoNo } from './resolvedorNo.ts';
@@ -45,7 +46,13 @@ export interface ResultadoConexao {
   conexao: ConexaoEncontro | null;
   aviso: string | null;
   /** Só `angulo_sem_peca` (ângulo sem conexão no tipo): a interface acrescenta a sugestão de cota (ficha B9). */
-  codigo?: 'angulo_sem_peca';
+  codigo?: 'angulo_sem_peca' | 'peca_fora_do_catalogo';
+  /** Catálogo (ficha catálogo): motivo estruturado com a peça que faltou, quando a série não vende a conexão. */
+  motivoPeca?: MotivoPecaFaltante;
+  /** Catálogo: a série não vende a peça inteira, mas a combinação abaixo resolve o encontro (ex.: tê + redução). */
+  composicao?: readonly PecaDaComposicao[];
+  /** Texto da combinação possível. */
+  motivoComposicao?: string;
 }
 
 type V3 = [number, number, number];
@@ -55,11 +62,23 @@ const vetor = (de: PontoSegmento, para: PontoSegmento): V3 => [para[0] - de[0], 
 
 /** Traduz a solução do resolvedor para o resultado histórico `{ conexao, aviso }`. `direto` (tipo sem luva) mantém o aviso de peça ausente. */
 function emResultado(s: SolucaoNo): ResultadoConexao {
-  if (s.status === 'ok') return { conexao: s.conexao, aviso: null };
+  if (s.status === 'ok') {
+    return {
+      conexao: s.conexao,
+      aviso: null,
+      ...(s.composicao === undefined ? {} : { composicao: s.composicao }),
+      ...(s.motivoComposicao === undefined ? {} : { motivoComposicao: s.motivoComposicao }),
+    };
+  }
   if (s.status === 'direto') return { conexao: null, aviso: `Este tipo de tubulação não tem ${NOME_DO_TIPO.luva}: o trecho fica sem essa conexão.` };
   // `ajustada` (curva entre DN diferentes, com redução no tipo) é da troca de bitola; o desenho de trecho novo não insere a redução e mantém o aviso de sempre.
   if (s.status === 'ajustada') return { conexao: null, aviso: 'Curva entre bitolas diferentes: coloque uma redução num trecho reto antes da curva.' };
-  return s.codigo === 'angulo_sem_peca' ? { conexao: null, aviso: s.motivo, codigo: s.codigo } : { conexao: null, aviso: s.motivo };
+  return {
+    conexao: null,
+    aviso: s.motivo,
+    ...(s.codigo === 'angulo_sem_peca' || s.codigo === 'peca_fora_do_catalogo' ? { codigo: s.codigo } : {}),
+    ...(s.motivoPeca === undefined ? {} : { motivoPeca: s.motivoPeca }),
+  };
 }
 
 const NOME_DO_TIPO: Record<TipoConexao, string> = { luva: 'luva', curva90: 'joelho ou curva de 90°', curva45: 'joelho ou curva de 45°', reducao: 'redução', te: 'tê', juncao45: 'junção de 45°' };
@@ -70,7 +89,13 @@ const NOME_DO_TIPO: Record<TipoConexao, string> = { luva: 'luva', curva90: 'joel
  */
 export function avaliarEncontro(trechoA: TrechoEncontro, pontaA: 'a' | 'b', trechoB: TrechoEncontro, pontaB: 'a' | 'b', regras: RegrasConexao, familias?: Readonly<Record<string, Familia>>): ResultadoConexao {
   const sai = (t: TrechoEncontro, p: 'a' | 'b'): V3 => (p === 'a' ? vetor(t.a, t.b) : vetor(t.b, t.a));
-  return emResultado(resolverNo({ tipo: { regras }, familias, no: { tipo: 'encontro', trechos: [{ direcao: sai(trechoA, pontaA), dn: trechoA.dn }, { direcao: sai(trechoB, pontaB), dn: trechoB.dn }] } }));
+  return emResultado(
+    resolverNo({
+      tipo: { regras, catalogo: catalogoDaSerie(regras.tubo) },
+      familias,
+      no: { tipo: 'encontro', trechos: [{ direcao: sai(trechoA, pontaA), dn: trechoA.dn }, { direcao: sai(trechoB, pontaB), dn: trechoB.dn }] },
+    }),
+  );
 }
 
 /** Conexão do encontro (ou `null`); o motivo da ausência sai de `avaliarEncontro`. */
@@ -84,7 +109,12 @@ export function conexaoParaEncontro(trechoA: TrechoEncontro, pontaA: 'a' | 'b', 
  */
 export function avaliarDerivacao(principal: TrechoEncontro, ponto: PontoSegmento, ramal: TrechoEncontro, pontaRamal: 'a' | 'b', regras: RegrasConexao): ResultadoConexao {
   const dirRamal = pontaRamal === 'a' ? vetor(ramal.a, ramal.b) : vetor(ramal.b, ramal.a);
-  return emResultado(resolverNo({ tipo: { regras }, no: { tipo: 'derivacao', principal: { rumoA: vetor(ponto, principal.a), rumoB: vetor(ponto, principal.b), dn: principal.dn }, ramal: { direcao: dirRamal, dn: ramal.dn } } }));
+  return emResultado(
+    resolverNo({
+      tipo: { regras, catalogo: catalogoDaSerie(regras.tubo) },
+      no: { tipo: 'derivacao', principal: { rumoA: vetor(ponto, principal.a), rumoB: vetor(ponto, principal.b), dn: principal.dn }, ramal: { direcao: dirRamal, dn: ramal.dn } },
+    }),
+  );
 }
 
 /** Conexão da derivação (ou `null`). */

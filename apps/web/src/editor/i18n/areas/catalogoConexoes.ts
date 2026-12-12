@@ -1,0 +1,119 @@
+/*
+ * Textos do catálogo de conexões por série (ficha catálogo): motivo estruturado da peça que faltou em "Verificar rede", nomes das
+ * peças e a opção de etiqueta de conexão faltante na planta. Shard próprio: `familias.ts` só importa e espalha. Paridade nas 7
+ * línguas pelo tipo `D`.
+ */
+
+export const PT_CATALOGO = {
+  rede_cat_peca_inexistente: 'Conexão sem peça: esta série não vende {peca}. Use outra série ou outro tipo de tubulação',
+  rede_cat_peca_bitola: 'Conexão sem peça: {peca} não existe no DN {dn} desta série. Use outra bitola ou outro tipo de tubulação',
+  rede_cat_peca_reducao: 'Conexão sem peça: {peca} de DN {dn} para DN {dn2} não existe nesta série. Use outra combinação de bitolas',
+  rede_cat_peca_angulo: 'Conexão sem peça: {peca} não existe em {angulo}° nesta série. Use o ângulo que a série vende',
+  rede_cat_luva: 'luva',
+  rede_cat_curva90: 'joelho ou curva de 90°',
+  rede_cat_curva45: 'joelho ou curva de 45°',
+  rede_cat_reducao: 'redução',
+  rede_cat_te: 'tê',
+  rede_cat_juncao45: 'junção de 45°',
+  rede_cat_tampao: 'tampão',
+  etq_catalogo_titulo: 'Conexão faltante',
+  etq_catalogo_rotulo: 'Peça que a série não vende, em vermelho',
+} as const;
+
+type D = Record<keyof typeof PT_CATALOGO, string>;
+
+export const EN_CATALOGO: D = {
+  rede_cat_peca_inexistente: 'Connection without a part: this series does not sell {peca}. Use another series or another pipe type',
+  rede_cat_peca_bitola: 'Connection without a part: {peca} does not exist in DN {dn} in this series. Use another size or another pipe type',
+  rede_cat_peca_reducao: 'Connection without a part: {peca} from DN {dn} to DN {dn2} does not exist in this series. Use another size combination',
+  rede_cat_peca_angulo: 'Connection without a part: {peca} does not exist at {angulo}° in this series. Use an angle the series sells',
+  rede_cat_luva: 'coupling',
+  rede_cat_curva90: '90° elbow or bend',
+  rede_cat_curva45: '45° elbow or bend',
+  rede_cat_reducao: 'reducer',
+  rede_cat_te: 'tee',
+  rede_cat_juncao45: '45° junction',
+  rede_cat_tampao: 'cap',
+  etq_catalogo_titulo: 'Missing connection',
+  etq_catalogo_rotulo: 'Part the series does not sell, in red',
+};
+
+export const ES_CATALOGO: D = {
+  rede_cat_peca_inexistente: 'Conexión sin pieza: esta serie no vende {peca}. Use otra serie u otro tipo de tubería',
+  rede_cat_peca_bitola: 'Conexión sin pieza: {peca} no existe en DN {dn} de esta serie. Use otra medida u otro tipo de tubería',
+  rede_cat_peca_reducao: 'Conexión sin pieza: {peca} de DN {dn} a DN {dn2} no existe en esta serie. Use otra combinación de medidas',
+  rede_cat_peca_angulo: 'Conexión sin pieza: {peca} no existe a {angulo}° en esta serie. Use el ángulo que la serie vende',
+  rede_cat_luva: 'manguito',
+  rede_cat_curva90: 'codo de 90°',
+  rede_cat_curva45: 'codo de 45°',
+  rede_cat_reducao: 'reducción',
+  rede_cat_te: 'te',
+  rede_cat_juncao45: 'junta de 45°',
+  rede_cat_tampao: 'tapón',
+  etq_catalogo_titulo: 'Conexión faltante',
+  etq_catalogo_rotulo: 'Pieza que la serie no vende, en rojo',
+};
+
+export const DE_CATALOGO: D = {
+  rede_cat_peca_inexistente: 'Verbindung ohne Formstück: Diese Reihe verkauft {peca} nicht. Verwenden Sie eine andere Reihe oder Rohrart',
+  rede_cat_peca_bitola: 'Verbindung ohne Formstück: {peca} gibt es in dieser Reihe nicht in DN {dn}. Verwenden Sie eine andere Größe oder Rohrart',
+  rede_cat_peca_reducao: 'Verbindung ohne Formstück: {peca} von DN {dn} auf DN {dn2} gibt es in dieser Reihe nicht. Verwenden Sie eine andere Größenkombination',
+  rede_cat_peca_angulo: 'Verbindung ohne Formstück: {peca} gibt es in dieser Reihe nicht bei {angulo}°. Verwenden Sie einen verkauften Winkel',
+  rede_cat_luva: 'Muffe',
+  rede_cat_curva90: '90°-Bogen oder Krümmer',
+  rede_cat_curva45: '45°-Bogen oder Krümmer',
+  rede_cat_reducao: 'Reduzierung',
+  rede_cat_te: 'T-Stück',
+  rede_cat_juncao45: '45°-Abzweig',
+  rede_cat_tampao: 'Kappe',
+  etq_catalogo_titulo: 'Fehlende Verbindung',
+  etq_catalogo_rotulo: 'Formstück, das die Reihe nicht verkauft, in Rot',
+};
+
+export const FR_CATALOGO: D = {
+  rede_cat_peca_inexistente: "Connexion sans pièce : cette série ne vend pas {peca}. Utilisez une autre série ou un autre type de tuyau",
+  rede_cat_peca_bitola: "Connexion sans pièce : {peca} n'existe pas en DN {dn} dans cette série. Utilisez un autre diamètre ou un autre type de tuyau",
+  rede_cat_peca_reducao: "Connexion sans pièce : {peca} de DN {dn} à DN {dn2} n'existe pas dans cette série. Utilisez une autre combinaison de diamètres",
+  rede_cat_peca_angulo: "Connexion sans pièce : {peca} n'existe pas à {angulo}° dans cette série. Utilisez l'angle vendu par la série",
+  rede_cat_luva: 'manchon',
+  rede_cat_curva90: 'coude de 90°',
+  rede_cat_curva45: 'coude de 45°',
+  rede_cat_reducao: 'réduction',
+  rede_cat_te: 'té',
+  rede_cat_juncao45: 'jonction de 45°',
+  rede_cat_tampao: 'bouchon',
+  etq_catalogo_titulo: 'Connexion manquante',
+  etq_catalogo_rotulo: 'Pièce que la série ne vend pas, en rouge',
+};
+
+export const IT_CATALOGO: D = {
+  rede_cat_peca_inexistente: 'Connessione senza pezzo: questa serie non vende {peca}. Usa un’altra serie o un altro tipo di tubo',
+  rede_cat_peca_bitola: 'Connessione senza pezzo: {peca} non esiste nel DN {dn} di questa serie. Usa un altro diametro o un altro tipo di tubo',
+  rede_cat_peca_reducao: 'Connessione senza pezzo: {peca} da DN {dn} a DN {dn2} non esiste in questa serie. Usa un’altra combinazione di diametri',
+  rede_cat_peca_angulo: 'Connessione senza pezzo: {peca} non esiste a {angulo}° in questa serie. Usa l’angolo che la serie vende',
+  rede_cat_luva: 'manicotto',
+  rede_cat_curva90: 'gomito o curva di 90°',
+  rede_cat_curva45: 'gomito o curva di 45°',
+  rede_cat_reducao: 'riduzione',
+  rede_cat_te: 'tee',
+  rede_cat_juncao45: 'giunzione a 45°',
+  rede_cat_tampao: 'tappo',
+  etq_catalogo_titulo: 'Connessione mancante',
+  etq_catalogo_rotulo: 'Pezzo che la serie non vende, in rosso',
+};
+
+export const PL_CATALOGO: D = {
+  rede_cat_peca_inexistente: 'Połączenie bez kształtki: ta seria nie sprzedaje {peca}. Użyj innej serii lub innego rodzaju rury',
+  rede_cat_peca_bitola: 'Połączenie bez kształtki: {peca} nie istnieje w DN {dn} w tej serii. Użyj innego rozmiaru lub innego rodzaju rury',
+  rede_cat_peca_reducao: 'Połączenie bez kształtki: {peca} z DN {dn} na DN {dn2} nie istnieje w tej serii. Użyj innej kombinacji rozmiarów',
+  rede_cat_peca_angulo: 'Połączenie bez kształtki: {peca} nie istnieje pod kątem {angulo}° w tej serii. Użyj kąta sprzedawanego w serii',
+  rede_cat_luva: 'złączka',
+  rede_cat_curva90: 'kolanko lub łuk 90°',
+  rede_cat_curva45: 'kolanko lub łuk 45°',
+  rede_cat_reducao: 'redukcja',
+  rede_cat_te: 'trójnik',
+  rede_cat_juncao45: 'trójnik 45°',
+  rede_cat_tampao: 'korek',
+  etq_catalogo_titulo: 'Brakujące połączenie',
+  etq_catalogo_rotulo: 'Kształtka, której seria nie sprzedaje, na czerwono',
+};

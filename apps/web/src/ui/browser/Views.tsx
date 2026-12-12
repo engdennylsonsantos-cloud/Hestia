@@ -1,7 +1,8 @@
 /* eslint-disable max-lines -- a árvore do navegador reúne os três modos e os nós de vista da mesma apresentação; dividir espalharia a barra, os menus e a busca. */
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { DEFAULT_DISCIPLINE, areaPlansOf, planViewById, planViewsOfLevel, projectSheets, view3DPointOf, view3DPointsUsage, view3dViewOf, type AreaPlan, type Element, type Level, type Project, type SectionView, type SheetViewSource, type View3DPoint, type View3DView } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlansOf, planViewById, planViewsOfLevel, projectSheets, view3DPointOf, view3DPointsUsage, view3dViewOf, type AreaPlan, type Element, type Id, type Level, type Project, type SectionView, type SheetViewSource, type View3DPoint, type View3DView } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
+import { inserirDiagramaNaPrancha } from '../../editor/diagramaUnifilarAcoes.ts';
 import { fmtNum, t, useI18n, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import { duplicateSheetCommand, addSheetAction } from '../../editor/sheetActions.ts';
 import { moveSheetCommand } from '../../editor/sheetNumbering.ts';
@@ -20,6 +21,47 @@ import { Alternar, CampoTexto, Segmentado } from '../kit/index.ts';
 import { NivelDePlantas, PlantaDeDisciplinaNode, PlantaPadraoNode, menuDoNivel } from './PlantasDeDisciplina.tsx';
 import { chaveDaPreferencia, disciplinaDoNivel, gravarModoDeNavegacao, itemVisivel, lerModoDeNavegacao, marcaDaDisciplina, modoInicial, ordenarDisciplinas, rotuloComContagem, vistasDoProjeto, type ItemVista, type ModoNavegador } from './navModos.ts';
 import { Node, type DragData, type MenuItem } from './Tree.tsx';
+
+/** Diagrama unifilar de um quadro: duplo clique abre a prévia; arrastar leva a vista para a prancha. */
+function UnifilarNode({ nome, quadroId, ativaId }: { nome: string; quadroId: Id | null; ativaId: string | null }): ReactElement {
+  const { t } = useT();
+  const id = `unif:${quadroId ?? 'sem-quadro'}`;
+  const rotulo = quadroId === null ? t('m52_sem_quadro') : nome;
+  const abrir = (): void => useUi.setState({ dialog: 'diagramaUnifilar', dialogArg: quadroId ?? 'sem-quadro' });
+  const inserir = (): void => {
+    try {
+      const r = inserirDiagramaNaPrancha(editor.store, quadroId);
+      say(t('m67_unifilar_inserido', { prancha: r.numero }));
+    } catch (e) {
+      say(e instanceof Error ? e.message : t('m67_unifilar_erro'));
+    }
+  };
+  return (
+    <Node
+      id={id}
+      label={rotulo}
+      icon="schedule"
+      bold={ativaId === id}
+      mark={marcaDaDisciplina(editor.project, 'eletrico')}
+      title={t('m67_unifilar')}
+      onOpen={abrir}
+      menu={[
+        { label: t('btn_open'), run: abrir },
+        { label: t('m67_unifilar_inserir'), run: inserir, sep: true },
+      ]}
+      drag={dragView({ kind: 'unifilar', ...(quadroId === null ? {} : { quadroId }) }, `${t('m67_unifilar')} — ${rotulo}`)}
+    />
+  );
+}
+
+/** Lista dos diagramas unifilares de um conjunto de itens do navegador. */
+function DiagramasUnifilares({ itens, ativaId }: { itens: readonly ItemVista[]; ativaId: string | null }): ReactElement {
+  return (
+    <>
+      {itens.flatMap((i) => (i.alvo.kind === 'unifilar' ? [<UnifilarNode key={i.id} nome={i.nome} quadroId={i.alvo.quadroId} ativaId={ativaId} />] : []))}
+    </>
+  );
+}
 
 /** Seções "Vistas (todas)", "Tabelas/Quantidades (todas)" e "Pranchas (todas)" do navegador, no padrão Revit. */
 
@@ -404,6 +446,7 @@ export function VistasPorTipo({ busca, soForaDePrancha, ativaId }: PropsModoVist
   const areas = itens.filter((i) => i.tipo === 'area');
   const elevacoes = itens.filter((i) => i.tipo === 'elevacao');
   const cortes = itens.filter((i) => i.tipo === 'corte');
+  const unifilares = itens.filter((i) => i.tipo === 'unifilar');
   const vistas3d = itens.filter((i) => i.tipo === '3d' || i.tipo === 'vista3d' || i.tipo === 'ponto3d');
   const mostrarVazio = !busca && !soForaDePrancha;
   const mostrar = (n: number): boolean => n > 0 || mostrarVazio;
@@ -438,6 +481,11 @@ export function VistasPorTipo({ busca, soForaDePrancha, ativaId }: PropsModoVist
           })}
         </GrupoVistas>
       ) : null}
+      {unifilares.length ? (
+        <GrupoVistas id="g:unifilar" rotulo={t('m67_unifilar_node')} n={unifilares.length} icon="schedule" abrir={abrir(unifilares)}>
+          <DiagramasUnifilares itens={unifilares} ativaId={ativaId} />
+        </GrupoVistas>
+      ) : null}
       {mostrar(elevacoes.length) ? (
         <GrupoVistas id="g:elev" rotulo={t('cvn_br_elevations_node')} n={elevacoes.length} abrir={abrir(elevacoes)} menu={[{ label: t('cvn_br_generate_elevations'), run: () => editor.generateElevations(), hint: t('cvn_br_generate_elevations_hint') }]} empty={t('cvn_br_elevations_empty')}>
           {secoesDosItens(p, elevacoes).map((v) => <SectionNode key={v.id} view={v} />)}
@@ -461,6 +509,7 @@ function DisciplinaNode({ disciplina, itens, ativaId, busca }: { disciplina: str
   const areas = itens.filter((i) => i.tipo === 'area');
   const elevacoes = itens.filter((i) => i.tipo === 'elevacao');
   const cortes = itens.filter((i) => i.tipo === 'corte');
+  const unifilares = itens.filter((i) => i.tipo === 'unifilar');
   const vistas3d = itens.filter((i) => i.tipo === '3d' || i.tipo === 'vista3d' || i.tipo === 'ponto3d');
   const abrir = !!busca || itens.some((i) => i.id === ativaId);
   return (
@@ -481,6 +530,11 @@ function DisciplinaNode({ disciplina, itens, ativaId, busca }: { disciplina: str
             const ap = areaDoItem(p, i);
             return ap ? [<NoArea key={ap.id} plan={ap} ativaId={ativaId} />] : [];
           })}
+        </GrupoVistas>
+      ) : null}
+      {unifilares.length ? (
+        <GrupoVistas id={`g:navdisc-unif:${disciplina}`} rotulo={t('m67_unifilar_node')} n={unifilares.length} icon="schedule" abrir={!!busca || unifilares.some((i) => i.id === ativaId)}>
+          <DiagramasUnifilares itens={unifilares} ativaId={ativaId} />
         </GrupoVistas>
       ) : null}
       {cortes.length ? (
@@ -532,6 +586,7 @@ export function VistasPorPavimento({ busca, soForaDePrancha, ativaId }: PropsMod
   const abrirSemNivel = !!busca || semNivel.some((i) => i.id === ativaId);
   const cortes = semNivel.filter((i) => i.tipo === 'corte');
   const elevacoes = semNivel.filter((i) => i.tipo === 'elevacao');
+  const unifilares = semNivel.filter((i) => i.tipo === 'unifilar');
   const vistas3d = semNivel.filter((i) => i.tipo === '3d' || i.tipo === 'vista3d' || i.tipo === 'ponto3d');
   if (!algumNivel && semNivel.length === 0) return <p className="btree-empty" role="status">{t('nav_no_results')}</p>;
   return (
@@ -564,6 +619,11 @@ export function VistasPorPavimento({ busca, soForaDePrancha, ativaId }: PropsMod
           {cortes.length ? (
             <GrupoVistas id="g:navsem-sections" rotulo={t('cvn_br_sections_node')} n={cortes.length} abrir={abrirSemNivel}>
               {secoesDosItens(p, cortes).map((v) => <SectionNode key={v.id} view={v} />)}
+            </GrupoVistas>
+          ) : null}
+          {unifilares.length ? (
+            <GrupoVistas id="g:navsem-unif" rotulo={t('m67_unifilar_node')} n={unifilares.length} icon="schedule" abrir={abrirSemNivel}>
+              <DiagramasUnifilares itens={unifilares} ativaId={ativaId} />
             </GrupoVistas>
           ) : null}
           {elevacoes.length ? (

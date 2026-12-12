@@ -1,3 +1,4 @@
+import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { planViewsOfLevel, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
@@ -8,7 +9,7 @@ import { planKey, viewKey } from './viewIdentity.ts';
  * desenha o que sai daqui.
  */
 
-export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d';
+export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d' | 'unifilar';
 
 export interface FonteVista {
   /** Chave estável da marcação: `plan:<nível>`, `section:<vista>`, `3d:<ponto>` ou `3d` (enquadramento padrão). */
@@ -35,6 +36,7 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   if (v.kind === 'plan') return planKey(v.levelId, v.planId);
   if (v.kind === 'section') return viewKey({ kind: 'section', viewId: v.sectionId });
   if (v.kind === '3d') return v.pointId ? `3d:${v.pointId}` : '3d';
+  if (v.kind === 'unifilar') return `unif:${v.quadroId ?? 'sem-quadro'}`;
   return null;
 }
 
@@ -58,6 +60,15 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
     { tipo: 'section', titulo: t(lang, 'cvs_ins_group_section'), fontes: porTipo('section') },
     { tipo: 'elevation', titulo: t(lang, 'cvs_ins_group_elevation'), fontes: porTipo('elevation') },
     { tipo: '3d', titulo: t(lang, 'cvs_ins_group_3d'), fontes: modelos },
+    {
+      tipo: 'unifilar',
+      titulo: t(lang, 'm67_unifilar_node'),
+      fontes: listarOpcoesQuadroDeCargas(p).map((q): FonteVista => ({
+        key: `unif:${q.quadroId ?? 'sem-quadro'}`,
+        label: q.quadroId === null ? t(lang, 'm52_sem_quadro') : q.nome,
+        view: { kind: 'unifilar', ...(q.quadroId === null ? {} : { quadroId: q.quadroId }) },
+      })),
+    },
   ];
   return grupos.filter((g) => g.fontes.length > 0);
 }

@@ -53,12 +53,14 @@ export interface SheetView3DCamera {
   ortho: boolean;
 }
 
-/** O que a vista mostra: planta de um nível, planta de área, corte/elevação de uma seção do projeto ou o 3D vetorial. */
+/** O que a vista mostra: planta de um nível, planta de área, tabela de áreas, diagrama unifilar, corte/elevação ou o 3D vetorial. */
 export type SheetViewSource =
   /** `planId` ausente = planta padrão do nível (prancha antiga); presente e válido = planta adicional (decisão 0060 §6). */
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
   | { kind: 'areaTable' }
+  /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */
+  | { kind: 'unifilar'; quadroId?: Id }
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }

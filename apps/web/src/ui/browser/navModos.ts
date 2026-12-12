@@ -1,3 +1,4 @@
+import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { DEFAULT_DISCIPLINE, disciplinasDoProjeto, isDisciplineId, projectSheets, projectView3DPoints, type Discipline, type Id, type Level, type Project, type SheetViewSource } from '@hestia/model';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { viewKey } from '../../editor/viewIdentity.ts';
@@ -11,7 +12,7 @@ import { viewKey } from '../../editor/viewIdentity.ts';
 export type ModoNavegador = 'tipo' | 'disciplina' | 'pavimento';
 
 /** Tipo de uma vista na lista única (o "tipo" do seletor é a categoria de apresentação, não este campo). */
-export type TipoVista = 'plano' | 'planta' | 'cobertura' | 'area' | 'corte' | 'elevacao' | '3d' | 'vista3d' | 'ponto3d';
+export type TipoVista = 'plano' | 'planta' | 'cobertura' | 'area' | 'corte' | 'elevacao' | '3d' | 'vista3d' | 'ponto3d' | 'unifilar';
 
 /** Vista do projeto descrita por referência estável (a mesma chave de `viewIdentity`). */
 export interface ItemVista {
@@ -36,7 +37,8 @@ export type AlvoVista =
   | { kind: 'secao'; viewId: Id }
   | { kind: '3d' }
   | { kind: 'vista3d'; viewId: Id }
-  | { kind: 'ponto3d'; pointId: Id };
+  | { kind: 'ponto3d'; pointId: Id }
+  | { kind: 'unifilar'; quadroId: Id | null };
 
 /** Disciplina da planta padrão de um nível: a declarada nele ou, ausente/inválida, Arquitetura (como `planOf`). */
 export function disciplinaDoNivel(level: Pick<Level, 'discipline'>): Discipline {
@@ -73,6 +75,8 @@ export function fonteEmPrancha(fontes: readonly SheetViewSource[], alvo: AlvoVis
       return fontes.some((f) => f.kind === '3d' && f.pointId === alvo.pointId);
     case 'vista3d':
       return false;
+    case 'unifilar':
+      return fontes.some((f) => f.kind === 'unifilar' && (f.quadroId ?? null) === alvo.quadroId);
   }
 }
 
@@ -113,6 +117,17 @@ export function vistasDoProjeto(p: Project): ItemVista[] {
   for (const point of projectView3DPoints(p)) {
     const alvo: AlvoVista = { kind: 'ponto3d', pointId: point.id };
     out.push({ id: `v3d:${point.id}`, nome: point.name, tipo: 'ponto3d', disciplina: DEFAULT_DISCIPLINE, emPrancha: fonteEmPrancha(fontes, alvo), alvo });
+  }
+  for (const quadro of listarOpcoesQuadroDeCargas(p)) {
+    const alvo: AlvoVista = { kind: 'unifilar', quadroId: quadro.quadroId };
+    out.push({
+      id: `unif:${quadro.quadroId ?? 'sem-quadro'}`,
+      nome: quadro.nome,
+      tipo: 'unifilar',
+      disciplina: 'eletrico',
+      emPrancha: fonteEmPrancha(fontes, alvo),
+      alvo,
+    });
   }
   return out;
 }

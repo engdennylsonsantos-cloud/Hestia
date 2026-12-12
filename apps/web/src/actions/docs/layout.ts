@@ -27,6 +27,7 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   plan: { w: 180, h: 130 },
   areaPlan: { w: 180, h: 130 },
   areaTable: { w: 120, h: 120 },
+  unifilar: { w: 160, h: 110 },
   section: { w: 180, h: 100 },
   familyDetail: { w: 180, h: 130 },
   '3d': { w: 180, h: 130 },

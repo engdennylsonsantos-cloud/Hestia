@@ -57,6 +57,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'plan') return planViewFor(p, view.levelId, view.planId)?.name ?? p.levels.find((l) => l.id === view.levelId)?.name ?? missing;
   if (view.kind === 'areaPlan') return areaPlanOf(p, view.planId)?.name ?? missing;
   if (view.kind === 'areaTable') return translate(lang, 'rn_sheet_area_table');
+  if (view.kind === 'unifilar') return translate(lang, 'rn_sheet_unifilar');
   if (view.kind === 'section') {
     const found = p.views.find((v) => v.id === view.sectionId);
     return found ? sectionTitleOf(found) : missing;

@@ -75,6 +75,7 @@ export function QuadroDeCargasDialog(): ReactElement {
           esquerda={<span className="circ-msg" role="status">{mensagem ?? ''}</span>}
           extras={
             <>
+              <Botao disabled={quadro === null} onClick={() => useUi.setState({ dialog: 'diagramaUnifilar', dialogArg: chaveAtiva ?? CHAVE_SEM_QUADRO })}>{t('m67_unifilar')}</Botao>
               <Botao onClick={() => useUi.setState({ dialog: 'tabelasDimensionamento', dialogArg: 'quadro' })}>{t('m67_tabelas')}</Botao>
               <Botao disabled={quadro === null} onClick={() => { void copiar(); }}>Copiar CSV</Botao>
               <Botao disabled={quadro === null} onClick={baixar}>Baixar CSV</Botao>

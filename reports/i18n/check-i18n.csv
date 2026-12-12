@@ -1,23 +1,35 @@
 ﻿arquivo,linha,coluna,tipo,atributo,texto
-apps/web/src/ui/AnnotationProps.tsx,345,17,atributo,label,Família
-apps/web/src/ui/AnnotationProps.tsx,353,180,texto-jsx,,Exibir linha de chamada
-apps/web/src/ui/AnnotationProps.tsx,366,17,atributo,label,Família
-apps/web/src/ui/AnnotationProps.tsx,373,22,atributo,title,Nuvem de revisão
-apps/web/src/ui/AnnotationProps.tsx,375,22,atributo,label,Comentários
-apps/web/src/ui/AnnotationProps.tsx,391,17,atributo,label,Família
-apps/web/src/ui/AnnotationProps.tsx,425,15,atributo,label,Família
+apps/web/src/chat/FerramentasStatus.tsx,17,54,atributo,aria-label,Ferramentas do assistente
+apps/web/src/ui/AnnotationProps.tsx,346,17,atributo,label,Família
+apps/web/src/ui/AnnotationProps.tsx,354,180,texto-jsx,,Exibir linha de chamada
+apps/web/src/ui/AnnotationProps.tsx,367,17,atributo,label,Família
+apps/web/src/ui/AnnotationProps.tsx,374,22,atributo,title,Nuvem de revisão
+apps/web/src/ui/AnnotationProps.tsx,376,22,atributo,label,Comentários
+apps/web/src/ui/AnnotationProps.tsx,392,17,atributo,label,Família
+apps/web/src/ui/AnnotationProps.tsx,426,15,atributo,label,Família
 apps/web/src/ui/ComponentPropEscolhas.tsx,94,64,atributo,title,mov_voltar_tipo
 apps/web/src/ui/ComponentPropEscolhas.tsx,94,99,atributo,aria-label,mov_remover_escolha
-apps/web/src/ui/ComponentProperties.tsx,241,25,atributo,title,mov_voltar_tipo
-apps/web/src/ui/ComponentProperties.tsx,242,30,atributo,aria-label,mov_remover_valor
+apps/web/src/ui/ComponentProperties.tsx,248,25,atributo,title,mov_voltar_tipo
+apps/web/src/ui/ComponentProperties.tsx,249,30,atributo,aria-label,mov_remover_valor
 apps/web/src/ui/MontarFila.tsx,79,92,atributo,aria-label,mov_fechar
 apps/web/src/ui/OrcamentoProjeto.tsx,247,30,atributo,aria-label,Fechar
 apps/web/src/ui/PaletaMoveis.tsx,88,93,atributo,aria-label,mov_miniatura_de
 apps/web/src/ui/PaletaMoveis.tsx,98,93,atributo,aria-label,mov_miniatura_de
 apps/web/src/ui/PaletaMoveis.tsx,213,69,atributo,aria-label,mov_fechar_biblioteca
 apps/web/src/ui/ToolTypeProps.tsx,200,88,atributo,label,Nuvem de revisão
-apps/web/src/ui/TuboProperties.tsx,75,20,atributo,label,Alinh. excêntrica
-apps/web/src/ui/TuboProperties.tsx,81,18,atributo,label,Mudança de cota
+apps/web/src/ui/TuboProperties.tsx,83,16,atributo,label,Mudança de cota
+apps/web/src/ui/TuboProperties.tsx,88,16,atributo,label,Alinh. excêntrica
+apps/web/src/ui/TuboProperties.tsx,112,13,texto-jsx,,Inserir caixa no vértice (C)
+apps/web/src/ui/agent/AgentSessions.tsx,97,18,atributo,aria-label,Sessões de agente
+apps/web/src/ui/agent/AgentSessions.tsx,121,89,atributo,aria-label,Fechar painel de agentes
+apps/web/src/ui/agent/AgentSessions.tsx,128,22,atributo,aria-label,Porta do bridge
+apps/web/src/ui/agent/AgentSessions.tsx,157,37,texto-jsx,,Sessões (
+apps/web/src/ui/agent/AgentSessions.tsx,170,50,texto-jsx,,Nenhum agente conectado. Sessões aparecem aqui quando o bridge abre.
+apps/web/src/ui/agent/AgentSessions.tsx,181,56,texto-jsx,,selecionado(s) · cursor
+apps/web/src/ui/agent/AgentSessions.tsx,209,42,texto-jsx,,Auditoria (últimas 8)
+apps/web/src/ui/agent/AgentSessions.tsx,210,52,texto-jsx,,Sem entradas.
+apps/web/src/ui/agent/ChatBoundary.tsx,38,11,texto-jsx,,O Assistente encontrou um erro e foi desativado nesta sessão. O editor continua normal; recarregue para tentar de novo.
+apps/web/src/ui/agent/ChatConfigForm.tsx,288,21,atributo,placeholder,https://api.openai.com/v1
 apps/web/src/ui/circuitos/CircuitosView.tsx,50,80,atributo,aria-label,do circuito
 apps/web/src/ui/circuitos/CircuitosView.tsx,59,62,atributo,aria-label,Cor do circuito
 apps/web/src/ui/circuitos/CircuitosView.tsx,64,16,texto-jsx,,Tipo
@@ -35,11 +47,7 @@ apps/web/src/ui/circuitos/CircuitosView.tsx,106,57,texto-jsx,,"Nenhum quadro no 
 apps/web/src/ui/circuitos/CircuitosView.tsx,117,75,texto-jsx,,Sem quadro:
 apps/web/src/ui/circuitos/CircuitosView.tsx,119,59,texto-jsx,,Nenhum circuito. Use Novo circuito.
 apps/web/src/ui/circuitos/QuantitativosEletricosTabela.tsx,10,61,texto-jsx,,Nenhum componente elétrico no projeto: nada a quantificar.
-apps/web/src/ui/circuitos/quadroDeCargasView.tsx,21,35,texto-jsx,,Nenhum circuito neste quadro.
-apps/web/src/ui/dialogs/CircuitosDialog.tsx,55,18,atributo,aria-label,Circuitos elétricos
-apps/web/src/ui/dialogs/CircuitosDialog.tsx,66,17,texto-jsx,,Circuitos elétricos
-apps/web/src/ui/dialogs/CircuitosDialog.tsx,71,59,atributo,aria-label,Fechar painel Circuitos
-apps/web/src/ui/dialogs/CircuitosDialog.tsx,75,36,texto-jsx,,Os valores de potência são seus: o programa não aplica norma aqui.
+apps/web/src/ui/circuitos/quadroDeCargasView.tsx,58,35,texto-jsx,,Nenhum circuito neste quadro.
 apps/web/src/ui/dialogs/EtiquetasMepDialog.tsx,60,59,atributo,aria-label,Fechar etiquetas MEP
 apps/web/src/ui/dialogs/EtiquetasMepDialog.tsx,64,39,texto-jsx,,Etiquetas da planta. Cada categoria liga e desliga sozinha; tudo começa desligado.
 apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,35,116,atributo,aria-label,Token de pareamento
@@ -50,28 +58,28 @@ apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,132,66,atributo,placeholder,Nome
 apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,134,33,atributo,aria-label,Porta
 apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,57,13,atributo,title,Propriedades de tipo — Texto
 apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,81,24,atributo,label,Tamanho do texto
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,84,24,atributo,label,Seta da chamada
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,98,106,texto-jsx,,Itálico
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,101,126,texto-jsx,,Fundo opaco (mascarar trás)
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,138,43,atributo,title,Propriedades de tipo — Cota de elevação
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,138,87,atributo,title,Propriedades de tipo — Coordenada de ponto
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,150,24,atributo,label,Símbolo em planta
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,162,24,atributo,label,Símbolo em corte
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,174,24,atributo,label,Base de referência
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,186,24,atributo,label,Tamanho do símbolo
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,187,24,atributo,label,Altura do texto
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,189,102,texto-jsx,,Exibir linha de chamada por padrão
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,235,13,atributo,title,Propriedades de tipo — Nuvem de revisão
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,247,24,atributo,label,Comprimento do arco
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,248,24,atributo,label,Espessura da linha
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,249,24,atributo,label,Cor da nuvem
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,286,13,atributo,title,Propriedades de tipo — Seta norte
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,298,24,atributo,label,Estilo gráfico
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,324,24,atributo,label,Diâmetro no papel
-apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,325,24,atributo,label,Cor do símbolo
-apps/web/src/ui/dialogs/QuadroDeCargasDialog.tsx,55,13,atributo,title,Quadro de cargas
-apps/web/src/ui/dialogs/QuadroDeCargasDialog.tsx,62,90,texto-jsx,,Copiar CSV
-apps/web/src/ui/dialogs/QuadroDeCargasDialog.tsx,68,35,texto-jsx,,Nenhum quadro nem circuito no projeto: crie um quadro e um circuito para listar as cargas.
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,85,24,atributo,label,Seta da chamada
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,99,106,texto-jsx,,Itálico
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,102,126,texto-jsx,,Fundo opaco (mascarar trás)
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,139,43,atributo,title,Propriedades de tipo — Cota de elevação
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,139,87,atributo,title,Propriedades de tipo — Coordenada de ponto
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,151,24,atributo,label,Símbolo em planta
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,163,24,atributo,label,Símbolo em corte
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,175,24,atributo,label,Base de referência
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,187,24,atributo,label,Tamanho do símbolo
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,188,24,atributo,label,Altura do texto
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,190,102,texto-jsx,,Exibir linha de chamada por padrão
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,236,13,atributo,title,Propriedades de tipo — Nuvem de revisão
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,248,24,atributo,label,Comprimento do arco
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,249,24,atributo,label,Espessura da linha
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,250,24,atributo,label,Cor da nuvem
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,287,13,atributo,title,Propriedades de tipo — Seta norte
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,299,24,atributo,label,Estilo gráfico
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,325,24,atributo,label,Diâmetro no papel
+apps/web/src/ui/dialogs/ExtraAnnotationFamilyDialogs.tsx,326,24,atributo,label,Cor do símbolo
+apps/web/src/ui/dialogs/QuadroDeCargasDialog.tsx,69,13,atributo,title,Quadro de cargas
+apps/web/src/ui/dialogs/QuadroDeCargasDialog.tsx,80,84,texto-jsx,,Copiar CSV
+apps/web/src/ui/dialogs/QuadroDeCargasDialog.tsx,90,35,texto-jsx,,Nenhum quadro nem circuito no projeto: crie um quadro e um circuito para listar as cargas.
 apps/web/src/ui/dialogs/QuantitativosEletricosDialog.tsx,41,13,atributo,title,Quantitativos elétricos
 apps/web/src/ui/dialogs/QuantitativosEletricosDialog.tsx,48,94,texto-jsx,,Copiar CSV
 apps/web/src/ui/dialogs/QuantitativosHidraulicosDialog.tsx,42,13,atributo,title,Quantitativos hidráulicos
@@ -85,8 +93,8 @@ apps/web/src/ui/dialogs/SistemasDialog.tsx,63,59,atributo,aria-label,Fechar nave
 apps/web/src/ui/dialogs/TagAllDialog.tsx,70,19,atributo,title,Etiquetar todos os elementos sem etiqueta
 apps/web/src/ui/dialogs/materials/MaterialPreview.tsx,128,19,atributo,aria-label,Prévia 3D do material (
 apps/web/src/ui/dialogs/materials/MaterialPreview.tsx,128,112,atributo,aria-label,). Use as setas para girar.
-apps/web/src/ui/familia/Familia3D.tsx,249,49,texto-jsx,,3D indisponível neste navegador (WebGL)
-apps/web/src/ui/familia/Familia3D.tsx,252,71,atributo,aria-label,"Família, vista 3D"
+apps/web/src/ui/familia/Familia3D.tsx,263,49,texto-jsx,,3D indisponível neste navegador (WebGL)
+apps/web/src/ui/familia/Familia3D.tsx,266,71,atributo,aria-label,"Família, vista 3D"
 apps/web/src/ui/familia/FamiliaAninhado.tsx,100,57,texto-jsx,,Nome
 apps/web/src/ui/familia/FamiliaAninhado.tsx,105,43,atributo,placeholder,nome da família
 apps/web/src/ui/familia/FamiliaAninhado.tsx,115,43,atributo,title,gerado livre; pode editar
@@ -219,11 +227,11 @@ apps/web/src/ui/familia/FamiliaOpcoes.tsx,92,13,texto-jsx,,Remover
 apps/web/src/ui/familia/FamiliaOpcoes.tsx,97,56,texto-jsx,,+ Opção
 apps/web/src/ui/familia/FamiliaOpcoes.tsx,98,70,texto-jsx,,Do catálogo…
 apps/web/src/ui/familia/FamiliaOpcoes.tsx,116,107,texto-jsx,,Cancelar
-apps/web/src/ui/familia/FamiliaPaineis.tsx,52,27,texto-jsx,,▾ Parâmetros (
-apps/web/src/ui/familia/FamiliaPaineis.tsx,55,27,texto-jsx,,▾ Planos de referência (
-apps/web/src/ui/familia/FamiliaPaineis.tsx,86,17,atributo,title,Clique: selecionar módulo (Shift ou Ctrl soma). Duplo clique: editar módulo aninhado
-apps/web/src/ui/familia/FamiliaPaineis.tsx,94,19,atributo,title,Excluir módulo aninhado (desfazer recupera)
-apps/web/src/ui/familia/FamiliaPaineis.tsx,100,13,texto-jsx,,Excluir
+apps/web/src/ui/familia/FamiliaPaineis.tsx,53,27,texto-jsx,,▾ Parâmetros (
+apps/web/src/ui/familia/FamiliaPaineis.tsx,56,27,texto-jsx,,▾ Planos de referência (
+apps/web/src/ui/familia/FamiliaPaineis.tsx,88,17,atributo,title,Clique: selecionar módulo (Shift ou Ctrl soma). Duplo clique: editar módulo aninhado
+apps/web/src/ui/familia/FamiliaPaineis.tsx,96,19,atributo,title,Excluir módulo aninhado (desfazer recupera)
+apps/web/src/ui/familia/FamiliaPaineis.tsx,102,13,texto-jsx,,Excluir
 apps/web/src/ui/familia/FamiliaPainelPeca.tsx,152,101,texto-jsx,,Origem (canto mínimo)
 apps/web/src/ui/familia/FamiliaPainelPeca.tsx,162,101,texto-jsx,,Repetição e condição
 apps/web/src/ui/familia/FamiliaParametros.tsx,66,79,texto-jsx,,Novo parâmetro…
@@ -262,12 +270,18 @@ apps/web/src/ui/familia/FamiliaPecaContorno.tsx,95,103,texto-jsx,,Aplicar contor
 apps/web/src/ui/familia/FamiliaPecaContorno.tsx,96,113,texto-jsx,,Remover contorno
 apps/web/src/ui/familia/FamiliaPecaContorno.tsx,98,33,texto-jsx,,"Vértices em (x, y) no plano da chapa, em fórmulas (ex.: 0, L, A / 2). Mínimo de 3."
 apps/web/src/ui/familia/FamiliaPecaPopover.tsx,35,71,atributo,aria-label,Fechar
+apps/web/src/ui/familia/FamiliaPlanosPainel.tsx,94,16,texto-jsx,,Planos de referência e cadeado (
+apps/web/src/ui/familia/FamiliaPlanosPainel.tsx,111,17,texto-jsx,,Excluir
+apps/web/src/ui/familia/FamiliaPlanosPainel.tsx,118,71,atributo,placeholder,Id do plano
+apps/web/src/ui/familia/FamiliaPlanosPainel.tsx,120,73,atributo,placeholder,Posição mm
+apps/web/src/ui/familia/FamiliaPlanosPainel.tsx,128,39,texto-jsx,,Ligar parâmetro
+apps/web/src/ui/familia/FamiliaPlanosPainel.tsx,135,117,texto-jsx,,Remover
 apps/web/src/ui/familia/FamiliaPromover.tsx,37,57,texto-jsx,,Nome
 apps/web/src/ui/familia/FamiliaPromover.tsx,40,33,texto-jsx,,O campo passa a usar o parâmetro; números viram comprimento e fórmulas viram derivado.
 apps/web/src/ui/familia/FamiliaPromover.tsx,43,69,texto-jsx,,Cancelar
 apps/web/src/ui/familia/FamiliaPromover.tsx,57,15,atributo,title,Promover a parâmetro
 apps/web/src/ui/familia/FamiliaPromover.tsx,58,39,atributo,aria-label,a parâmetro
-apps/web/src/ui/familia/FamiliaSimboloTela.tsx,112,19,atributo,aria-label,Planta do símbolo
+apps/web/src/ui/familia/FamiliaSimboloTela.tsx,117,19,atributo,aria-label,Planta do símbolo
 apps/web/src/ui/familia/FamiliaTipos.tsx,72,19,texto-jsx,,Tipo
 apps/web/src/ui/familia/FamiliaTipos.tsx,78,73,texto-jsx,,Nenhum tipo. Use “Novo tipo”.
 apps/web/src/ui/familia/FamiliaTipos.tsx,94,33,texto-jsx,,Clique numa linha para tornar o tipo corrente. A estrela marca o tipo padrão; “×” na célula volta ao padrão do parâmetro. Cada mudança vira um passo de desfazer.
@@ -291,12 +305,12 @@ apps/web/src/ui/familia/FamiliaUsinagens.tsx,88,69,texto-jsx,,Excluir
 apps/web/src/ui/familia/FamiliaValidacao.tsx,36,54,texto-jsx,,Validação
 apps/web/src/ui/familia/FamiliaValidacao.tsx,38,36,texto-jsx,,Sem problemas:
 apps/web/src/ui/familia/FamiliaValidacao.tsx,38,76,texto-jsx,,peças
-apps/web/src/ui/familia/FamiliaVista.tsx,124,69,texto-jsx,,vista:
-apps/web/src/ui/familia/FamiliaVista.tsx,124,84,texto-jsx,,· dimensões em mm · nível de detalhe:
+apps/web/src/ui/familia/FamiliaVista.tsx,258,69,texto-jsx,,vista:
+apps/web/src/ui/familia/FamiliaVista.tsx,258,84,texto-jsx,,· dimensões em mm · nível de detalhe:
 apps/web/src/ui/kit/LinhaCampo.tsx,31,46,texto-jsx,,tipo
 apps/web/src/ui/render/panel/OutputSection.tsx,248,51,atributo,placeholder,/home/projeto/Renderizacoes
-apps/web/src/ui/sistemas/SistemasPainel.tsx,18,57,texto-jsx,,Nenhum sistema ou elemento encontrado.
-apps/web/src/ui/sistemas/SistemasPainel.tsx,37,78,atributo,title,: selecionar todos (
-apps/web/src/ui/sistemas/SistemasPainel.tsx,47,73,atributo,aria-label,Ir para
-apps/web/src/ui/sistemas/SistemasPainel.tsx,48,13,texto-jsx,,Ir para
-apps/web/src/ui/sistemas/SistemasView.tsx,33,65,atributo,placeholder,Filtrar por nome
+apps/web/src/ui/sistemas/SistemasPainel.tsx,20,57,texto-jsx,,Nenhum sistema ou elemento encontrado.
+apps/web/src/ui/sistemas/SistemasPainel.tsx,39,78,atributo,title,: selecionar todos (
+apps/web/src/ui/sistemas/SistemasPainel.tsx,50,73,atributo,aria-label,Ir para
+apps/web/src/ui/sistemas/SistemasPainel.tsx,51,13,texto-jsx,,Ir para
+apps/web/src/ui/sistemas/SistemasView.tsx,45,65,atributo,placeholder,Filtrar por nome

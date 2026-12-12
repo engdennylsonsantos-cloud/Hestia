@@ -160,12 +160,18 @@ fn ly_sun_octaves(tau: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> vec3<
     return sum;
 }
 
+// Crepúsculo: o céu do zênite é azul-esverdeado; as nuvens recebem a luz quente/neutra do horizonte.
+fn ly_dusk(sky: vec3<f32>) -> vec3<f32> {
+    let dusk = 1.0 - smoothstep(0.0, 0.14, frame.sun_dir.z);
+    return mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))) * vec3<f32>(1.0, 0.82, 0.7), 0.7 * dusk);
+}
+
 fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let thick = frame.cloud.y;
     let h = clamp((p.z - frame.cloud.x) / thick, 0.0, 1.0);
     let above = max(col.y * thick - (p.z - frame.cloud.x), 0.0);
     let occ = exp(-above * 0.0032 * clamp(col.x * 1.4, 0.2, 1.0));
-    let sky = mix(frame.sky_light.rgb, frame.sky_light_top.rgb, clamp(h / max(col.y, 0.1), 0.0, 1.0));
+    let sky = ly_dusk(mix(frame.sky_light.rgb, frame.sky_light_top.rgb, clamp(h / max(col.y, 0.1), 0.0, 1.0)));
     let ground = frame.ground_light.rgb * (1.0 - h) * 0.6;
     // Brilho do horizonte iluminado (pôr/nascer do sol): a base das nuvens recebe luz quente espalhada pela
     // atmosfera na direção do sol, sem depender do feixe direto.
@@ -343,8 +349,8 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
             }
             let hh = clamp((p.z - LY_ALTO_BASE_M) / LY_ALTO_THICK_M, 0.0, 1.0);
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_ALTO_SIGMA, mu);
-            let sky = mix(frame.sky_light_top.rgb, frame.sky_light_top.rgb * 1.25, hh);
-            let source = sun_term * frame.sun_light.rgb * vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w)
+            let sky = ly_dusk(mix(frame.sky_light_top.rgb, frame.sky_light_top.rgb * 1.25, hh));
+            let source = sun_term * frame.sun_light.rgb * pow(vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w), vec3<f32>(0.5))
                 + CLOUD_AMBIENT * (sky * (0.55 + 0.45 * hh) + frame.ground_light.rgb * 0.15 * (1.0 - hh));
             let extinction = exp(-rho * dt);
             let weight = out.transmittance * (1.0 - extinction);

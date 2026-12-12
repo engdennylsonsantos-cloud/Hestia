@@ -411,7 +411,7 @@ impl CloudsUniform {
             let mu_s = f64::from(sun[2]);
             let high = crate::bruneton_cpu::direct_illuminance(f64::from(LAYERS_CIRRUS_ALTITUDE_KM), mu_s);
             let low = crate::bruneton_cpu::direct_illuminance(mid_km, mu_s);
-            [0, 1, 2].map(|c| if low[c] > 1e-9 { (high[c] / low[c]).clamp(1.0, 12.0) as f32 } else { 1.0 })
+            [0, 1, 2].map(|c| if low[c] > 1e-9 { (high[c] / low[c]).clamp(1.0, 6.0) as f32 } else { 1.0 })
         } else {
             [0.0; 3]
         };
@@ -1453,7 +1453,7 @@ mod tests {
         // Na altitude dos cirros o sol é mais forte que na laje baixa (menos atmosfera no caminho).
         for c in 0..3 {
             let razao = [camadas.sun_light[3], camadas.sky_light[3], camadas.sky_light_top[3]][c];
-            assert!((1.0..=12.0).contains(&razao), "razão {c} = {razao}");
+            assert!((1.0..=6.0).contains(&razao), "razão {c} = {razao}");
         }
         // O resto do uniforme é idêntico ao do céu de antes.
         assert_eq!(camadas.cloud, legado.cloud);

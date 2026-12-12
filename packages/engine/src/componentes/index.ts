@@ -81,3 +81,27 @@ export {
   type PortaConector,
   type RecusaTrocaDnPeca,
 } from './trocaDnPeca.ts';
+export {
+  APARELHOS_HIDRAULICOS,
+  LIMITES_UD_ESGOTO,
+  NOTAS_HIDRAULICAS,
+  SERIE_DN_AGUA,
+  SERIE_DN_ESGOTO,
+  aparelhoDaFamilia,
+  chaveDoAparelho,
+  chavesDaTabelaHidraulica,
+  dominioHidraulico,
+  limiteUdDe,
+  normalizarNomeHidraulico,
+  notaHidraulicaDe,
+  pesoDe,
+  unidadeDescargaDe,
+  valorAparelho,
+  valorHidraulico,
+  type AparelhoHidraulicoPadrao,
+  type DominioHidraulico,
+  type LimiteUdEsgoto,
+  type NotaHidraulica,
+} from './dimensionamentoHidraulicoTipos.ts';
+export * from './dimensionamentoHidraulicoRede.ts';
+export * from './dimensionamentoHidraulico.ts';

@@ -1,0 +1,56 @@
+/* Painel do dimensionamento hidráulico (frente c-dimens). Usa as variáveis do tema; nada de estilo inline. */
+.cdim-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.cdim-tab {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+
+.cdim-tab th,
+.cdim-tab td {
+  border-bottom: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cdim-tab th {
+  color: var(--fg-soft);
+  font-weight: 600;
+}
+
+.cdim-tab .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cdim-tab tr.cdim-menor td {
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.cdim-tab .cdim-alerta {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.cdim-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.cdim-status {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: 12px;
+}
+
+.cdim-tab td .num {
+  min-width: 64px;
+}

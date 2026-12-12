@@ -88,6 +88,7 @@ export { hatchPartsOf, HATCH_PITCH_MM } from './sheet/hatch.ts';
 export { hatchSegments, type HatchSegment } from './plan/hatch.ts';
 export * from './sheet/build.ts';
 export { areaPlanPartsOf, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
+export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoHidraulico.ts';
 export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
 export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet/partsCache.ts';
 export * from './sheet/vista3d.ts';

@@ -39,10 +39,10 @@ export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, 
   return vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
 }
 
-/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D não tem escala de desenho (a câmera define o enquadramento): "Sem escala", como o "NTS" do Revit. */
+/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
 export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
   // Legenda e tabelas são desenho em mm de papel: não têm escala de vista (como o 3D).
-  const semEscala = view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable';
+  const semEscala = view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico';
   return semEscala ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
 }
 
@@ -62,6 +62,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'mepLegend') return translate(lang, 'rn_sheet_legend_electrical');
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : 'rn_sheet_mep_table_hydraulic');
+  if (view.kind === 'tabelaDimensionamentoHidraulico') return translate(lang, 'rn_sheet_hidro_table');
   if (view.kind === 'section') {
     const found = p.views.find((v) => v.id === view.sectionId);
     return found ? sectionTitleOf(found) : missing;
@@ -72,7 +73,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
 
 /** Escalas usadas na prancha, sem repetição, em ordem: "1:50 · 1:100". Só vistas com escala (o 3D não entra). */
 function scalesLine(s: Sheet, lang: Lang): string {
-  const comEscala = (v: SheetViewport): boolean => v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable';
+  const comEscala = (v: SheetViewport): boolean => v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'tabelaDimensionamentoHidraulico';
   const set = [...new Set(s.viewports.filter(comEscala).map((v) => v.scale))];
   return set.length ? set.map((k) => `1:${k}`).join(' · ') : translate(lang, 'rn_sheet_no_scale');
 }
@@ -122,7 +123,7 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     const scaleMm = label.sizeMm * SCALE_LINE_RATIO;
     const yScale = yRule - SCALE_LINE_GAP_MM - scaleMm;
     out.texts.push({ at: { x: v.at.x, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: scaleMm, rotation: 0, center: false, color: paperInk });
-    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable';
+    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'tabelaDimensionamentoHidraulico';
     if (label.scaleBar && !semEscala) scaleBarParts(out, v.at.x + name.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
   }
   const tb = s.titleBlock;

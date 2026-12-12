@@ -1,4 +1,5 @@
 import type { EtiquetasMep } from '@hestia/model';
+import type { NoSemPeca } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import type { LabelOp } from './types.ts';
 import { caixasSobrepostas, desviarRotulo, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
@@ -14,12 +15,15 @@ export interface EtiquetaMep {
   prioridade: number;
 }
 
-/** Prioridades: quadro > circuito > tubo > conexão. Empate mantém a ordem de criação. */
-export const PRIORIDADE_ETIQUETA = { quadro: 4, circuito: 3, tubo: 2, conexao: 1 } as const;
+/** Prioridades: conexão faltante > quadro > circuito > tubo > conexão. Empate mantém a ordem de criação. */
+export const PRIORIDADE_ETIQUETA = { faltante: 5, quadro: 4, circuito: 3, tubo: 2, conexao: 1 } as const;
 
 /** Altura do texto de etiqueta em mm de papel, e folga entre a etiqueta e a linha (mm de papel). */
 export const FONTE_ETIQUETA_MM = 2.5;
 export const FOLGA_ETIQUETA_MM = 1.5;
+
+/** Vermelho da etiqueta de conexão faltante (a peça que a série não vende). */
+export const COR_ETIQUETA_FALTANTE = '#c62828';
 
 const com1 = (n: number): string => n.toFixed(1).replace('.', ','); // units-ok: texto de etiqueta (declividade em %)
 const com2 = (n: number): string => n.toFixed(2).replace('.', ','); // units-ok: texto de etiqueta (cota em m)
@@ -47,6 +51,24 @@ export function textoEtiquetaTubo(d: DadosEtiquetaTubo, e: EtiquetasMep): string
   if (e.tuboDeclividade && !d.vertical && d.declividade > 1e-4) partes.push(`${com1(d.declividade * 100)}%`);
   if (e.tuboSistema && d.sistema) partes.push(d.sistema);
   return partes.join('  ');
+}
+
+/**
+ * Etiqueta (opcional) de conexão faltante na planta (ficha catálogo): no ponto do encontro, em vermelho, com o nome da peça que
+ * a série não vende. O texto é o nome de catálogo (dado), não uma frase de interface.
+ */
+export function etiquetaConexaoFaltante(no: NoSemPeca, escala: number): EtiquetaMep {
+  return {
+    label: {
+      at: { x: no.posicao[0], y: no.posicao[1] },
+      text: `! ${no.nomePeca}`,
+      color: COR_ETIQUETA_FALTANTE,
+      tone: 'soft',
+      center: true,
+      papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } },
+    },
+    prioridade: PRIORIDADE_ETIQUETA.faltante,
+  };
 }
 
 /** Ângulo do texto em graus, normalizado para (-90, 90]: o texto fica sempre para cima, em qualquer rotação. */

@@ -18,6 +18,11 @@ export interface EtiquetasMep {
   circuito: boolean;
   /** Quadro: nome e quantidade de circuitos. */
   quadro: boolean;
+  /**
+   * Conexão faltante: encontro de tubos em que a série não vende a peça, com o nome do que faltou em vermelho (ficha catálogo).
+   * Opcional e aditivo: ausente/false = nenhuma etiqueta, a planta fica idêntica à de antes.
+   */
+  conexaoFaltante?: boolean;
 }
 
 export const CHAVES_ETIQUETAS_MEP: readonly (keyof EtiquetasMep)[] = ['tuboDn', 'tuboCota', 'tuboDeclividade', 'tuboSistema', 'conexao', 'circuito', 'quadro'];
@@ -31,6 +36,7 @@ export const ETIQUETAS_MEP_PADRAO: Readonly<EtiquetasMep> = Object.freeze({
   conexao: false,
   circuito: false,
   quadro: false,
+  conexaoFaltante: false,
 });
 
 /** Lê a configuração do projeto de forma defensiva: ausente, inválida ou campo que não é `true` = desligado. */
@@ -38,8 +44,10 @@ export function etiquetasMepDe(settings: { etiquetasMep?: Partial<EtiquetasMep> 
   const src: Partial<EtiquetasMep> = settings?.etiquetasMep && typeof settings.etiquetasMep === 'object' ? settings.etiquetasMep : {};
   const out = { ...ETIQUETAS_MEP_PADRAO } as EtiquetasMep;
   for (const k of CHAVES_ETIQUETAS_MEP) out[k] = src[k] === true;
+  // Campo aditivo da ficha catálogo: lido à parte para não mudar a lista histórica de categorias (`CHAVES_ETIQUETAS_MEP`).
+  out.conexaoFaltante = src.conexaoFaltante === true;
   return out;
 }
 
 /** Alguma etiqueta ligada? (sem nenhuma, a planta não gasta trabalho extra). */
-export const algumaEtiquetaLigada = (e: EtiquetasMep): boolean => CHAVES_ETIQUETAS_MEP.some((k) => e[k]);
+export const algumaEtiquetaLigada = (e: EtiquetasMep): boolean => CHAVES_ETIQUETAS_MEP.some((k) => e[k]) || e.conexaoFaltante === true;

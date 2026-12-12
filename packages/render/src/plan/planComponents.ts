@@ -1,5 +1,5 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
-import { caixaDoComponente, montarArvoreSistemas, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
+import { caixaDoComponente, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
@@ -8,7 +8,7 @@ import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
-import { FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -320,6 +320,16 @@ export function componentsPlanOps(
   }
   if (ligadas) {
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!));
+    // Conexão faltante (ficha catálogo): o encontro de tubos que a série não resolve ganha o nome do que faltou, em vermelho.
+    if (tubo.etiquetas?.conexaoFaltante === true) {
+      for (const no of nosSemPeca(p)) {
+        const visivel = no.elementos.some((id) => {
+          const e = p.elements[id];
+          return e?.kind === 'component' && e.levelId === levelId && !hidden?.has(id);
+        });
+        if (visivel) etq.push(etiquetaConexaoFaltante(no, tubo.escala!));
+      }
+    }
     const posicionadas = posicionarEtiquetasMep(etq);
     labels.push(...posicionadas.labels);
     // Linha de chamada das etiquetas que precisaram sair do lugar para não cobrir outra.

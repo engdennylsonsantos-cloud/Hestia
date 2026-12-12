@@ -117,9 +117,16 @@ export function paredeCircular(): Corpo[] {
   ];
 }
 
-/** Ligação de esgoto da caixa (redonda, DN do tipo, sai para fora). */
-export function ligacaoCaixa(id: string, nome: string, fluxo: FluxoLigacao, posicao: Ponto3, direcao: Ponto3): Ligacao {
-  return { id, nome, dominio: 'esgoto', sistema: SISTEMA_ESGOTO, secao: 'redonda', posicao, direcao, diametro: 'DN', fluxo };
+/** Ligação de esgoto da caixa (redonda, DN configurável, sai para fora). */
+export function ligacaoCaixa(
+  id: string,
+  nome: string,
+  fluxo: FluxoLigacao,
+  posicao: Ponto3,
+  direcao: Ponto3,
+  diametro = 'DN',
+): Ligacao {
+  return { id, nome, dominio: 'esgoto', sistema: SISTEMA_ESGOTO, secao: 'redonda', posicao, direcao, diametro, fluxo };
 }
 
 /** Entrada e saída nas faces laterais (X): a entrada na face escolhida, a saída na oposta. Cota = fundo + DN / 2. */
@@ -130,6 +137,19 @@ export function ligacoesLaterais(): Ligacao[] {
   return [
     ligacaoCaixa('entrada', 'Entrada', 'entrada', [xEntrada, '0', 'cotaEntrada + DN / 2'], ['faceEntrada == "direita" ? 1 : -1', '0', '0']),
     ligacaoCaixa('saida', 'Saída', 'saida', [xSaida, '0', 'cotaSaida + DN / 2'], ['faceEntrada == "direita" ? -1 : 1', '0', '0']),
+  ];
+}
+
+/** Ligações em todas as faces úteis das caixas de passagem, inspeção e gordura (preserva `entrada`/`saida`). */
+export function ligacoesTodasFacesCaixa(dupla = false): Ligacao[] {
+  const xEnt = dupla ? 'faceEntrada == "direita" ? L / 4 : 0 - L / 4' : '0';
+  const xSai = dupla ? 'faceEntrada == "direita" ? 0 - L / 4 : L / 4' : '0';
+  return [
+    ...ligacoesLaterais(),
+    ligacaoCaixa('entrada_frente', 'Entrada frontal', 'entrada', [xEnt, '0 - P / 2', 'cotaEntrada + DN / 2'], ['0', '-1', '0']),
+    ligacaoCaixa('entrada_tras', 'Entrada traseira', 'entrada', [xEnt, 'P / 2', 'cotaEntrada + DN / 2'], ['0', '1', '0']),
+    ligacaoCaixa('saida_frente', 'Saída frontal', 'saida', [xSai, '0 - P / 2', 'cotaSaida + DN / 2'], ['0', '-1', '0']),
+    ligacaoCaixa('saida_tras', 'Saída traseira', 'saida', [xSai, 'P / 2', 'cotaSaida + DN / 2'], ['0', '1', '0']),
   ];
 }
 

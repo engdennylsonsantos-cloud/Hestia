@@ -14,6 +14,9 @@ export interface SegmentoPrevia3DVisual {
   dashed?: boolean;
   invalid?: boolean;
   point?: readonly [number, number, number];
+  portKind?: 'livre' | 'ativa';
+  normal?: readonly [number, number, number];
+  label?: string;
 }
 
 export interface Raio3DVisual {
@@ -69,6 +72,43 @@ function posicoesDeCruzes(pts: readonly (readonly [number, number, number])[]): 
   return out;
 }
 
+const ANEL_LADOS = 16;
+
+function baseOrtogonal(n: readonly [number, number, number]): { u: [number, number, number]; v: [number, number, number]; nn: [number, number, number] } {
+  const len = Math.hypot(n[0], n[1], n[2]) || 1;
+  const nn: [number, number, number] = [n[0] / len, n[1] / len, n[2] / len];
+  const ref: [number, number, number] = Math.abs(nn[2]) < 0.85 ? [0, 0, 1] : [1, 0, 0];
+  let ux = nn[1] * ref[2] - nn[2] * ref[1];
+  let uy = nn[2] * ref[0] - nn[0] * ref[2];
+  let uz = nn[0] * ref[1] - nn[1] * ref[0];
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = nn[1] * uz - nn[2] * uy;
+  const vy = nn[2] * ux - nn[0] * uz;
+  const vz = nn[0] * uy - nn[1] * ux;
+  return { u: [ux, uy, uz], v: [vx, vy, vz], nn };
+}
+
+function posicoesDeAnel3d(c: readonly [number, number, number], normal: readonly [number, number, number] | undefined, raio: number, comSeta: boolean): number[] {
+  const { u, v, nn } = baseOrtogonal(normal ?? [0, 0, 1]);
+  const out: number[] = [];
+  for (let i = 0; i < ANEL_LADOS; i++) {
+    const t0 = (2 * Math.PI * i) / ANEL_LADOS;
+    const t1 = (2 * Math.PI * (i + 1)) / ANEL_LADOS;
+    const c0 = Math.cos(t0), s0 = Math.sin(t0);
+    const c1 = Math.cos(t1), s1 = Math.sin(t1);
+    out.push(
+      c[0] + (u[0] * c0 + v[0] * s0) * raio, c[1] + (u[1] * c0 + v[1] * s0) * raio, c[2] + (u[2] * c0 + v[2] * s0) * raio,
+      c[0] + (u[0] * c1 + v[0] * s1) * raio, c[1] + (u[1] * c1 + v[1] * s1) * raio, c[2] + (u[2] * c1 + v[2] * s1) * raio,
+    );
+  }
+  if (comSeta) {
+    const seta = 0.09;
+    out.push(c[0], c[1], c[2], c[0] + nn[0] * seta, c[1] + nn[1] * seta, c[2] + nn[2] * seta);
+  }
+  return out;
+}
+
 export class PreviaTresD {
   readonly grupo = new THREE.Group();
   private assinatura = '';
@@ -91,23 +131,28 @@ export class PreviaTresD {
   }
 
   atualizar(segs: readonly SegmentoPrevia3DVisual[]): void {
-    const chave = segs.map((s) => `${s.a.map((v) => v.toFixed(4)).join(',')}>${s.b.map((v) => v.toFixed(4)).join(',')}${s.dashed ? 'd' : ''}${s.invalid ? 'x' : ''}${s.point ? '@' + s.point.map((v) => v.toFixed(4)).join(',') : ''}`).join('|'); // units-ok: chave interna de cache
+    const chave = segs.map((s) => `${s.a.map((v) => v.toFixed(4)).join(',')}>${s.b.map((v) => v.toFixed(4)).join(',')}${s.dashed ? 'd' : ''}${s.invalid ? 'x' : ''}${s.portKind ?? ''}${s.point ? '@' + s.point.map((v) => v.toFixed(4)).join(',') : ''}`).join('|'); // units-ok: chave interna de cache
     if (chave === this.assinatura) return;
     this.assinatura = chave;
     this.limparMalhas();
     if (!segs.length) return;
 
-    const solidos = segs.filter((s) => !s.invalid && !s.dashed);
-    const tracejados = segs.filter((s) => !s.invalid && s.dashed);
-    const invalidos = segs.filter((s) => s.invalid);
-    const ptsValidos = segs.filter((s) => s.point && !s.invalid).map((s) => s.point!);
-    const ptsInvalidos = segs.filter((s) => s.point && s.invalid).map((s) => s.point!);
+    const linhas = segs.filter((s) => !s.portKind);
+    const solidos = linhas.filter((s) => !s.invalid && !s.dashed);
+    const tracejados = linhas.filter((s) => !s.invalid && s.dashed);
+    const invalidos = linhas.filter((s) => s.invalid);
+    const ptsValidos = linhas.filter((s) => s.point && !s.invalid).map((s) => s.point!);
+    const ptsInvalidos = linhas.filter((s) => s.point && s.invalid).map((s) => s.point!);
+    const portasLivres = segs.filter((s) => s.portKind === 'livre');
+    const portasAtivas = segs.filter((s) => s.portKind === 'ativa');
 
     this.adicionarLinhas(posicoesDeSegmentos(solidos), this.matValida, false);
     this.adicionarLinhas(posicoesDeSegmentos(tracejados), this.matTracejada, true);
     this.adicionarLinhas(posicoesDeSegmentos(invalidos), this.matInvalida, false);
     this.adicionarLinhas(posicoesDeCruzes(ptsValidos), this.matValida, false);
     this.adicionarLinhas(posicoesDeCruzes(ptsInvalidos), this.matInvalida, false);
+    this.adicionarLinhas(portasLivres.flatMap((s) => posicoesDeAnel3d(s.point ?? s.a, s.normal, 0.032, false)), this.matTracejada, false);
+    this.adicionarLinhas(portasAtivas.flatMap((s) => [...posicoesDeAnel3d(s.point ?? s.a, s.normal, 0.048, true), ...posicoesDeAnel3d(s.point ?? s.a, s.normal, 0.024, false)]), this.matValida, false);
   }
 
   private adicionarLinhas(pos: number[], mat: THREE.Material, tracejado: boolean): void {

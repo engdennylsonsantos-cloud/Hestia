@@ -66,6 +66,12 @@ export const FAMILIA_CAIXA_DAGUA: Familia = familiaCaixa({
     ligacaoCaixa('extravasor', 'Extravasor', 'pluvial', 'Extravasor', 'saida', '50', ['L', 'P / 2', 'H - 60'], ['1', '0', '0']), // CONFERIR: valor típico de mercado (conferir)
     ligacaoCaixa('limpeza', 'Limpeza', 'pluvial', 'Limpeza', 'saida', '50', ['L', 'P / 2 - 100', '30'], ['1', '0', '0']), // CONFERIR: valor típico de mercado (conferir)
     ligacaoCaixa('incendio', 'Saída de incêndio', 'incendio', 'Incêndio', 'saida', '65', ['0', 'P / 2', '120'], ['-1', '0', '0'], 'reservaIncendioL > 0'), // CONFERIR: valor típico de mercado (conferir)
+    ligacaoCaixa('entrada_topo', 'Entrada de alimentação (topo / boia)', 'agua_fria', 'Água fria', 'entrada', '25', ['L / 2', 'P * 0.8', 'H'], ['0', '0', '1']),
+    ligacaoCaixa('entrada_esq', 'Entrada de água fria (esquerda)', 'agua_fria', 'Água fria', 'entrada', '25', ['0', 'P / 2', 'H - 120'], ['-1', '0', '0']),
+    ligacaoCaixa('saida_fundo', 'Saída de consumo (fundo)', 'agua_fria', 'Água fria', 'saida', '50', ['L / 2', 'P / 2', '0'], ['0', '0', '-1']),
+    ligacaoCaixa('saida_frente', 'Saída de consumo (frontal)', 'agua_fria', 'Água fria', 'saida', '32', ['L / 2', '0', '120'], ['0', '-1', '0']),
+    ligacaoCaixa('saida_tras', 'Saída de consumo (traseira)', 'agua_fria', 'Água fria', 'saida', '32', ['L / 2', 'P', '120'], ['0', '1', '0']),
+    ligacaoCaixa('limpeza_fundo', 'Limpeza / drenagem (fundo)', 'pluvial', 'Limpeza', 'saida', '50', ['L * 0.35', 'P / 2', '0'], ['0', '0', '-1']),
   ],
   simbolos: [
     {

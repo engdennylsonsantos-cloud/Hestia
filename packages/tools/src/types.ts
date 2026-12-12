@@ -104,6 +104,8 @@ export interface ToolEnv {
   abrirTracado?(componentId: Id): void;
   /** Abre o traçado já na porta escolhida (alça de ligação da peça selecionada), com o DN e a cota da porta. Ausente = só avisa. */
   iniciarTracadoEm?(origem: OrigemDoTraco): void;
+  /** Alça de ligação: começa Tubo/Eletroduto na porta `ligacaoId` do componente; `destino` (arraste) já lança o primeiro trecho até lá. */
+  iniciarTuboDaLigacao?(componentId: Id, ligacaoId: string, destino?: PointerInfo): void;
   /** Planta de área aberta na vista, quando a planta ativa é uma planta de área; null/ausente na planta de piso. */
   areaPlanId?(): Id | null;
   /**
@@ -498,6 +500,10 @@ export interface SegmentoPrevia3D {
   dashed?: boolean;
   invalid?: boolean;
   point?: readonly [number, number, number];
+  /** Marcador de snap em ponto de ligação 3D: 'livre' (anel azul) ou 'ativa' (anel duplo + seta verde). */
+  portKind?: 'livre' | 'ativa';
+  normal?: readonly [number, number, number];
+  label?: string;
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */

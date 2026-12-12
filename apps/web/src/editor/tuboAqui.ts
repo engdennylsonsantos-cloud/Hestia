@@ -1,7 +1,8 @@
 import type { Vec2 } from '@hestia/geom';
-import { DOMINIOS_DE_TUBO, EletrodutoTool, TuboTool, opcoesEletroduto, opcoesTubo, origemDoComponente, type OrigemDoTraco } from '@hestia/tools';
-import type { Component, Id, Project } from '@hestia/model';
-import type { Tool, ToolId } from '@hestia/tools';
+import { tipoDaFamiliaDeTubo } from '@hestia/engine';
+import { DOMINIOS_DE_TUBO, EletrodutoTool, TuboTool, opcoesEletroduto, opcoesTubo, origemDaLigacao, origemDoComponente, type OrigemDoTraco } from '@hestia/tools';
+import { isComponent, type Component, type Id, type Project } from '@hestia/model';
+import type { PointerInfo, Tool, ToolId } from '@hestia/tools';
 import { useUi } from './state.ts';
 
 /*
@@ -24,6 +25,39 @@ export function podeCriarTuboAqui(familias: Project['componentFamilies'], c: Com
   return lig.dominio === 'eletroduto' ? 'eletroduto' : 'tubo';
 }
 
+/**
+ * Ativa Tubo ou Eletroduto com o início em `o.origem`, com o DN, a cota e o sistema da porta. Tubo: adota a família do tubo de onde sai
+ * e, numa porta de outra peça, troca a família quando a escolhida é de outro sistema (sai de uma porta de água fria com a família de
+ * esgoto escolhida → passa para a de água fria). Eletroduto: só adota a família do tubo de onde sai (rígido ou corrugado); sair de uma
+ * porta de dispositivo mantém a escolha do painel.
+ */
+function aplicarOrigemDoTubo(ed: EditorDoTubo, o: OrigemDoTraco): Tool | null {
+  const opc = o.ferramenta === 'eletroduto' ? opcoesEletroduto : opcoesTubo;
+  if (o.dn !== null && o.dn > 0) opc.dn = o.dn;
+  opc.z = o.origem.xyz[2];
+  if (o.familiaId) {
+    const donoId = o.origem.alvo?.componentId;
+    const dono = donoId ? ed.project.elements[donoId] : undefined;
+    // A origem no meio/ponta de um tubo aproveita o TIPO dele; a porta de outra peça usa a família do sistema.
+    const donoEhTubo = isComponent(dono) && tipoDaFamiliaDeTubo(dono.familyId) !== undefined;
+    if (o.ferramenta === 'eletroduto') {
+      if (donoEhTubo) opcoesEletroduto.familiaId = o.familiaId;
+    } else {
+      const atual = useUi.getState().options.componentFamilyId;
+      const mesmoSistema = atual !== undefined && o.dominio !== undefined && tipoDaFamiliaDeTubo(atual)?.dominio === o.dominio;
+      if (donoEhTubo || !mesmoSistema) useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: o.familiaId as string } }));
+    }
+  }
+  ed.setTool(o.ferramenta);
+  useUi.setState({ selection: [] }); // o painel volta a mostrar as opções da ferramenta (DN, cota), não o componente
+  const t = ed.activeTool;
+  if (t instanceof TuboTool || t instanceof EletrodutoTool) {
+    t.iniciarEm(o.origem);
+    return t;
+  }
+  return null;
+}
+
 /** Executa o comando; `cursor` é o ponto da planta em que o menu foi aberto (sem ele: a primeira porta livre ou o centro do tubo). */
 export function criarTuboAPartirDaqui(ed: EditorDoTubo, selecao: readonly Id[], cursor?: Vec2): string | null {
   const id = selecao.length === 1 ? selecao[0] : undefined;
@@ -33,21 +67,29 @@ export function criarTuboAPartirDaqui(ed: EditorDoTubo, selecao: readonly Id[], 
     useUi.setState({ status: o.erro });
     return o.erro;
   }
-  iniciarTracadoComOrigem(ed, o);
+  aplicarOrigemDoTubo(ed, o);
+  return null;
+}
+
+/**
+ * Alça de ligação (clique ou arrasto no "+" de um ponto livre, ou o botão do painel): começa o traçado exatamente naquele ponto. Com `destino`
+ * (arrasto), o primeiro trecho já sai até lá, pelo mesmo caminho do clique da ferramenta.
+ */
+export function iniciarTuboDaLigacao(ed: EditorDoTubo, componentId: Id, ligacaoId: string, destino?: PointerInfo): string | null {
+  const o = origemDaLigacao(ed.project, componentId, ligacaoId);
+  if ('erro' in o) {
+    useUi.setState({ status: o.erro });
+    return o.erro;
+  }
+  const t = aplicarOrigemDoTubo(ed, o);
+  if (t && destino) {
+    t.move(destino);
+    t.click(destino);
+  }
   return null;
 }
 
 /** Ativa Tubo/Eletroduto já com o início, DN e cota da porta escolhida (menu ou alça "+" da peça selecionada). */
 export function iniciarTracadoComOrigem(ed: EditorDoTubo, o: OrigemDoTraco): void {
-  const opc = o.ferramenta === 'eletroduto' ? opcoesEletroduto : opcoesTubo;
-  if (o.dn !== null && o.dn > 0) opc.dn = o.dn;
-  opc.z = o.origem.xyz[2];
-  if (o.familiaId) {
-    if (o.ferramenta === 'eletroduto') opcoesEletroduto.familiaId = o.familiaId;
-    else useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: o.familiaId as string } }));
-  }
-  ed.setTool(o.ferramenta);
-  useUi.setState({ selection: [] }); // o painel volta a mostrar as opções da ferramenta (DN, cota), não o componente
-  const t = ed.activeTool;
-  if (t instanceof TuboTool || t instanceof EletrodutoTool) t.iniciarEm(o.origem);
+  aplicarOrigemDoTubo(ed, o);
 }

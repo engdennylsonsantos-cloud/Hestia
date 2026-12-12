@@ -39,6 +39,8 @@ export interface GripHold {
   readonly at: Vec2;
   /** Vértice de contorno: o foco segue como estava até o próximo clique. Alças de parede não mexem no foco. */
   readonly keepsFocus: boolean;
+  /** Itens extras desenhados enquanto a alça está sob o cursor (destaque, seta e dica). */
+  readonly hoverItems?: readonly PreviewItem[];
   /** Prévia do arrasto. `snap` captura o cursor e devolve o ponto (só as alças que capturam chamam). */
   drag(p: PointerInfo, snap: (extra: Partial<InferContext>) => Vec2): PreviewItem[];
   /** Ao soltar: grava a mudança; sem arrasto, um vértice de contorno vai para o foco. */

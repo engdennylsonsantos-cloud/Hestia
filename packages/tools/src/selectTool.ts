@@ -17,7 +17,7 @@ import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
 import { registrarAlcasDoLote, removerVerticeDoFocoDoLote } from './lotHandles.ts';
 import { registrarPegadoresDoTrecho } from './tuboPegadores.ts';
-import { registrarAlcasDasPortasMep } from './mepPortaAlcas.ts';
+import { registrarAlcasDeLigacao } from './ligacaoAlcas.ts';
 import { lotIdsInBox, pickLoteAt } from './lotPick.ts';
 import { massIdsInBox, pickMassAt } from './massPick.ts';
 import { massHandlePreview } from './massHandles.ts';
@@ -61,8 +61,8 @@ registrarAlcasDaRegiao();
 registrarAlcasDoLote();
 // Os pegadores do trecho de tubo ou eletroduto selecionado (pontas e meio) entram do mesmo jeito (`tuboPegadores.ts`).
 registrarPegadoresDoTrecho();
-// A alça "+" nas portas livres da peça MEP selecionada começa o tubo/eletroduto naquele ponto, sem mover a peça (`mepPortaAlcas.ts`).
-registrarAlcasDasPortasMep();
+// As alças "+" nos pontos de ligação livres do componente selecionado puxam tubo/eletroduto sem mover a peça (`ligacaoAlcas.ts`).
+registrarAlcasDeLigacao();
 
 type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove' | 'symbolrotate';
 
@@ -421,6 +421,7 @@ export class SelectTool extends ToolBase {
       }
     }
     this.inf = grip ? { point: grip.at, kind: 'endpoint', guides: [] } : null;
+    if (grip?.hoverItems) this.items.push(...grip.hoverItems);
     // Alças do piso, laje ou telhado selecionado: vértices, meio das arestas, foco e seta do caimento. Na planta de
     // área ficam só as alças do separador de ambiente (as de modelo não são desenhadas).
     if (this.mode === 'idle') {

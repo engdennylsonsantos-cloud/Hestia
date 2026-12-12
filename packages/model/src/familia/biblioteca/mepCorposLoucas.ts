@@ -1,30 +1,13 @@
-import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
+import type { Corpo, Perfil } from '../tiposCorpo.ts';
 import type { Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import { corpo, CE, CR, EL, PR } from './mepCorposComum.ts';
 
 /*
  * Builders paramétricos realistas para louças e metais sanitários (ficha F7).
  * Todas as expressões usam apenas os parâmetros já declarados em cada família.
  */
 
-const MEDIO_FINO: ('medio' | 'fino')[] = ['medio', 'fino'];
-const CE = 'mat_ceramica';
-const CR = 'mat_cromado';
-const EL = 'mat_eletro';
-const PR = 'mat_preto';
-const VI = 'mat_vidro';
-
-function corpo(id: string, nome: string, papel: Corpo['papel'], forma: FormaCorpo, origem: Ponto3, material: string, rotacao?: Ponto3, vazio = false): Corpo {
-  return {
-    id,
-    nome,
-    papel,
-    forma,
-    quadro: { origem, ...(rotacao ? { rotacao } : {}) },
-    material,
-    ...(vazio ? { vazio: true } : {}),
-    detalhe3d: MEDIO_FINO,
-  };
-}
+export { corposMaquinaLavar, corposTorneiraJardim } from './mepCorposAcessorios.ts';
 
 /** Símbolo de planta com máscara branca de fundo para tampar linhas abaixo da louça/equipamento. */
 export function simboloComMascara(contornoPts: [string, string][], extra: Primitivo2D[], borda = true): Simbolo2D {
@@ -50,74 +33,129 @@ export function simboloCircularComMascara(cx: string, cy: string, rx: string, ry
   return simboloComMascara(pts, extra, borda);
 }
 
-/** Bacia sanitária esculpida: pedestal em transição, bojo oval arredondado com cavidade real CSG, assento, tampa e caixa opcional. */
+/** Contorno oval anatômico (frente em −v levemente afilada e traseira em +v mais larga) para bacias sanitárias. */
+function poligonoOval(rxExpr: string, ryExpr: string, n = 24, assimetria = 0.08): Perfil {
+  const pontos: [string, string][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const uF = (c * (1 + assimetria * s)).toFixed(5);
+    const vF = s.toFixed(5);
+    pontos.push([`(${rxExpr}) * ${uF}`, `(${ryExpr}) * ${vF}`]);
+  }
+  return { tipo: 'poligono', pontos };
+}
+
+/** Bacia sanitária esculpida: sapata no piso, pedestal acinturado, carenagem do sifão, bojo oval côncavo, assento, tampa e caixa acoplada. */
 export function corposBaciaSanitaria(comCaixa: boolean, profBojoExpr: string): Corpo[] {
   const pb = profBojoExpr;
   const xC = 'L / 2';
-  const yBojo = `(${pb}) * 0.52`;
-  const hPes = 'hB * 0.48';
-  const hCav = 'hB * 0.52';
+  const yBojo = `(${pb}) * 0.50`;
+  const hPes = 'hB * 0.46';
+  const hBojoBase = 'hB * 0.82';
+  const hCav = 'hB * 0.36';
   const saida: Corpo[] = [
-    // Pedestal inferior cônico ovalado
+    // Sapata oval de apoio no piso
+    corpo('basePe', 'Base do pedestal', 'corpo', {
+      tipo: 'extrusao',
+      perfil: poligonoOval('L * 0.31', `(${pb}) * 0.37`),
+      comprimento: '22',
+      arredondarArestas: '5',
+    }, [xC, `(${pb}) * 0.56`, '0'], CE),
+    // Pedestal cônico acinturado
     corpo('pedestal', 'Pedestal', 'corpo', {
       tipo: 'transicao',
-      perfilA: { tipo: 'retangulo', largura: 'L * 0.56', altura: `(${pb}) * 0.62`, raioCanto: 'L * 0.22' },
-      perfilB: { tipo: 'retangulo', largura: 'L * 0.86', altura: `(${pb}) * 0.88`, raioCanto: 'L * 0.36' },
-      comprimento: hPes,
-    }, [xC, yBojo, '0'], CE),
-    // Bojo externo arredondado com aba superior suave
+      perfilA: poligonoOval('L * 0.29', `(${pb}) * 0.35`),
+      perfilB: poligonoOval('L * 0.25', `(${pb}) * 0.31`),
+      comprimento: `(${hPes}) - 22`,
+      desvio: ['0', `(${pb}) * 0.03`],
+    }, [xC, `(${pb}) * 0.56`, '22'], CE),
+    // Carenagem traseira do sifão ligando o pé à mesa da caixa sem vão aberto
+    corpo('sifaoCorpo', 'Corpo do sifão', 'corpo', {
+      tipo: 'transicao',
+      perfilA: { tipo: 'retangulo', largura: 'L * 0.46', altura: `(${pb}) * 0.42`, raioCanto: 'L * 0.18' },
+      perfilB: { tipo: 'retangulo', largura: 'L * 0.56', altura: `(${pb}) * 0.46`, raioCanto: 'L * 0.20' },
+      comprimento: 'hB * 0.88',
+    }, [xC, `(${pb}) * 0.84`, '0'], CE),
+    // Transição da cintura do pedestal ao bojo oval
+    corpo('bojoInferior', 'Bojo inferior', 'corpo', {
+      tipo: 'transicao',
+      perfilA: poligonoOval('L * 0.26', `(${pb}) * 0.32`),
+      perfilB: poligonoOval('L * 0.49', `(${pb}) * 0.49`),
+      comprimento: `(${hBojoBase}) - (${hPes})`,
+      desvio: ['0', `0 - (${pb}) * 0.09`],
+    }, [xC, `(${pb}) * 0.59`, hPes], CE),
+    // Aro superior do bojo cerâmico
     corpo('bojo', 'Bojo da bacia', 'corpo', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: pb, raioCanto: 'L * 0.44' },
-      comprimento: `hB - (${hPes})`,
+      perfil: poligonoOval('L * 0.49', `(${pb}) * 0.50`),
+      comprimento: `hB - (${hBojoBase}) - 14`,
       arredondarArestas: '10',
-    }, [xC, yBojo, hPes], CE),
-    // Cavidade côncava real da bacia (CSG vazio)
+    }, [xC, yBojo, hBojoBase], CE),
+    // Cavidade côncava interna da bacia (CSG vazio, abaixo do assento para evitar faces coplanares)
     corpo('bojoVazio', 'Cavidade do bojo', 'generico', {
       tipo: 'transicao',
-      perfilA: { tipo: 'retangulo', largura: 'L * 0.32', altura: `(${pb}) * 0.34`, raioCanto: 'L * 0.14' },
-      perfilB: { tipo: 'retangulo', largura: 'L * 0.72', altura: `(${pb}) * 0.72`, raioCanto: 'L * 0.32' },
+      perfilA: poligonoOval('L * 0.16', `(${pb}) * 0.18`),
+      perfilB: poligonoOval('L * 0.36', `(${pb}) * 0.36`),
       comprimento: hCav,
-    }, [xC, yBojo, `hB - (${hCav}) + 2`], CE, undefined, true),
-    // Assento anatômico e tampa chanfrada
+    }, [xC, yBojo, `hB - 12 - (${hCav})`], CE, undefined, true),
+    // Assento anatômico e tampa fechada com dobradiças
     corpo('assentoAro', 'Assento', 'tampa', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.94', altura: `(${pb}) * 0.92`, raioCanto: 'L * 0.42' },
-      comprimento: '12',
+      perfil: poligonoOval('L * 0.47', `(${pb}) * 0.48`),
+      comprimento: '14',
       arredondarArestas: '4',
-    }, [xC, yBojo, 'hB'], EL),
-    corpo('assentoFuro', 'Abertura do assento', 'generico', {
+    }, [xC, yBojo, 'hB - 14'], EL),
+    corpo('assentoTampa', 'Tampa do assento', 'tampa', {
       tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.60', altura: `(${pb}) * 0.58`, raioCanto: 'L * 0.26' },
-      comprimento: '16',
-    }, [xC, yBojo, 'hB - 2'], EL, undefined, true),
+      perfil: poligonoOval('L * 0.46', `(${pb}) * 0.46`),
+      comprimento: '15',
+      arredondarArestas: '6',
+    }, [xC, yBojo, 'hB'], EL),
+    corpo('dobradicaE', 'Dobradiça esquerda', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '20', segmentos: '12' },
+      comprimento: '18',
+    }, ['L * 0.34', `(${pb}) * 0.94`, 'hB - 4'], CR),
+    corpo('dobradicaD', 'Dobradiça direita', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '20', segmentos: '12' },
+      comprimento: '18',
+    }, ['L * 0.66', `(${pb}) * 0.94`, 'hB - 4'], CR),
   ];
 
   if (comCaixa) {
     const cP = `P - (${pb})`;
     const yCx = `(${pb}) + (${cP}) / 2`;
     saida.push(
-      corpo('caixaPes', 'Coluna da caixa', 'corpo', {
+      corpo('mesaCaixa', 'Mesa da caixa', 'corpo', {
         tipo: 'extrusao',
-        perfil: { tipo: 'retangulo', largura: 'L * 0.48', altura: `(${cP}) * 0.72`, raioCanto: '18' },
-        comprimento: 'hB',
-      }, [xC, yCx, '0'], CE),
-      corpo('caixaAcoplada', 'Caixa acoplada', 'corpo', {
-        tipo: 'extrusao',
-        perfil: { tipo: 'retangulo', largura: 'L', altura: cP, raioCanto: '22' },
-        comprimento: 'A - hB - 18',
+        perfil: { tipo: 'retangulo', largura: 'L * 0.88', altura: `(${cP}) + 48`, raioCanto: '22' },
+        comprimento: '48',
         arredondarArestas: '6',
+      }, [xC, `(${yCx}) - 20`, 'hB - 48'], CE),
+      corpo('caixaAcoplada', 'Caixa acoplada', 'corpo', {
+        tipo: 'transicao',
+        perfilA: { tipo: 'retangulo', largura: 'L * 0.94', altura: `(${cP}) * 0.92`, raioCanto: '28' },
+        perfilB: { tipo: 'retangulo', largura: 'L * 0.98', altura: cP, raioCanto: '28' },
+        comprimento: 'A - hB - 22',
       }, [xC, yCx, 'hB'], CE),
       corpo('caixaTampa', 'Tampa da caixa', 'tampa', {
         tipo: 'extrusao',
-        perfil: { tipo: 'retangulo', largura: 'L + 10', altura: `(${cP}) + 10`, raioCanto: '24' },
+        perfil: { tipo: 'retangulo', largura: 'L + 6', altura: `(${cP}) + 6`, raioCanto: '30' },
         comprimento: '22',
-        arredondarArestas: '5',
+        arredondarArestas: '6',
       }, [xC, yCx, 'A - 22'], CE),
+      corpo('botaoAro', 'Aro do botão', 'conexao', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'circulo', diametro: '44', segmentos: '20' },
+        comprimento: '4',
+      }, [xC, yCx, 'A'], CR),
       corpo('botao', 'Botão acionador', 'generico', {
         tipo: 'extrusao',
-        perfil: { tipo: 'circulo', diametro: '38', segmentos: '16' },
-        comprimento: '8',
+        perfil: { tipo: 'circulo', diametro: '34', segmentos: '20' },
+        comprimento: '7',
       }, [xC, yCx, 'A'], CR),
     );
   }
@@ -179,16 +217,21 @@ export function corposLavatorio(): Corpo[] {
       perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
       comprimento: '5',
     }, ['L / 2', 'P * 0.42', 'hInst + A * 0.20'], CR),
-    // Sifão cromado em L abaixo do lavatório
+    // Sifão cromado em L abaixo do lavatório até o ponto de esgoto na parede
     corpo('sifao', 'Sifão cromado', 'tubo', {
       tipo: 'varredura',
       perfil: { tipo: 'circulo', diametro: '32', segmentos: '12' },
       caminho: {
-        pontos: [['L / 2', 'P * 0.42', 'hInst + 20'], ['L / 2', 'P * 0.42', 'hInst - 90'], ['L / 2', 'P - 20', 'hInst - 90']],
+        pontos: [['L / 2', 'P * 0.42', 'hInst + 20'], ['L / 2', 'P * 0.42', 'max(100, hInst - 300)'], ['L / 2', 'P', 'max(100, hInst - 300)']],
         raios: ['30'],
         segmentosPorCurva: '6',
       },
     }, ['0', '0', '0'], CR),
+    corpo('canoplaSifao', 'Canopla do sifão', 'conexao', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '54', segmentos: '16' },
+      comprimento: '8',
+    }, ['L / 2', 'P - 8', 'max(100, hInst - 300)'], CR, ['-90', '0', '0']),
     ...corposTorneiraBicaAlta('tor', 'L / 2', 'P - 45', 'hInst + A', '125', '95'),
   ];
 }
@@ -369,59 +412,3 @@ export function corposChuveiro(eletrico: boolean): Corpo[] {
   return saida;
 }
 
-/** Torneira de jardim metálica com canopla, pescoço curvo e registro superior. */
-export function corposTorneiraJardim(): Corpo[] {
-  return [
-    corpo('canopla', 'Canopla', 'conexao', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
-      comprimento: '8',
-    }, ['L / 2', 'P', 'hInst + L / 4'], CR, ['-90', '0', '0']),
-    corpo('bico', 'Bico curvo', 'tubo', {
-      tipo: 'varredura',
-      perfil: { tipo: 'circulo', diametro: '18', segmentos: '12' },
-      caminho: {
-        pontos: [['L / 2', 'P', 'hInst + L / 4'], ['L / 2', '18', 'hInst + L / 4'], ['L / 2', '12', 'hInst - 12']],
-        raios: ['18'],
-        segmentosPorCurva: '6',
-      },
-    }, ['0', '0', '0'], CR),
-    corpo('volante', 'Cruzeta', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '42', altura: '14', raioCanto: '4' },
-      comprimento: '12',
-    }, ['L / 2', 'P * 0.45', 'hInst + L / 4 + 14'], CR),
-  ];
-}
-
-/** Máquina de lavar roupa: gabinete chanfrado, painel frontal de controle, dial e porta visor circular. */
-export function corposMaquinaLavar(): Corpo[] {
-  return [
-    corpo('gabinete', 'Gabinete', 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '18' },
-      comprimento: 'A',
-      arredondarArestas: '6',
-    }, ['L / 2', 'P / 2', '0'], EL),
-    corpo('painelTopo', 'Painel de comando', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L - 20', altura: '8', raioCanto: '4' },
-      comprimento: '110',
-    }, ['L / 2', '2', 'A - 125'], CR, ['-90', '0', '0']),
-    corpo('dial', 'Seletor', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '44', segmentos: '16' },
-      comprimento: '18',
-    }, ['L / 2', '-10', 'A - 70'], PR, ['-90', '0', '0']),
-    corpo('aroPorta', 'Aro da porta', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'anel', diametroExterno: 'dP', diametroInterno: 'dP * 0.72', segmentos: '24' },
-      comprimento: '22',
-    }, ['L / 2', '0', 'A * 0.42'], CR, ['-90', '0', '0']),
-    corpo('visorPorta', 'Visor da porta', 'visor', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: 'dP * 0.72', segmentos: '24' },
-      comprimento: '14',
-    }, ['L / 2', '-2', 'A * 0.42'], VI, ['-90', '0', '0']),
-  ];
-}

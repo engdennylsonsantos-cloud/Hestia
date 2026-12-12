@@ -1,8 +1,8 @@
-import type { Camera, Object3D } from 'three';
+import { Vector3, type Camera, type Object3D } from 'three';
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
 import type { Id } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
-import type { PointerInfo, Tool } from '@hestia/tools';
+import type { PointerInfo, SegmentoPrevia3D, Tool } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -55,11 +55,11 @@ export function montarPointer3d(
 }
 
 /** Sincroniza os segmentos 3D da prévia da ferramenta ativa sobre a cena (`PreviaTresD`). */
-export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean): void {
+export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean): SegmentoPrevia3D[] {
   let previa = POR_CENA.get(cena);
   if (!ativo || !tool.preview3d) {
     previa?.atualizar([]);
-    return;
+    return [];
   }
   if (!previa) {
     previa = new PreviaTresD(cena);
@@ -67,5 +67,28 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean):
   } else if (previa.grupo.parent !== cena) {
     cena.add(previa.grupo);
   }
-  previa.atualizar(tool.preview3d());
+  const segs = tool.preview3d();
+  previa.atualizar(segs);
+  return segs;
+}
+
+const tmpVec3 = new Vector3();
+
+/** Projeta a dica da porta 3D ativa (`portKind === 'ativa' && label`) para coordenadas em pixels no viewport. */
+export function dicaSnap3dEmTela(
+  camera: Camera,
+  rect: { width: number; height: number },
+  segs: readonly SegmentoPrevia3D[],
+): { x: number; y: number; text: string } | null {
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const ativa = segs.find((s) => s.portKind === 'ativa' && typeof s.label === 'string' && s.label.length > 0);
+  if (!ativa) return null;
+  const pt = ativa.point ?? ativa.a;
+  tmpVec3.set(pt[0], pt[1], pt[2]).project(camera);
+  if (tmpVec3.z < -1 || tmpVec3.z > 1) return null;
+  return {
+    x: (tmpVec3.x * 0.5 + 0.5) * rect.width,
+    y: (-tmpVec3.y * 0.5 + 0.5) * rect.height,
+    text: ativa.label!,
+  };
 }

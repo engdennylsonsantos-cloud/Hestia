@@ -1,9 +1,9 @@
 import type { Vec2 } from '@hestia/geom';
-import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, idTuboDoProjeto, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
-import { familiaDaBiblioteca, isComponent, notaDe, type Component, type Id, type Project } from '@hestia/model';
+import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { familiaDaBiblioteca, isComponent, notaDe, type Component, type Id } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
-import type { ModoCota } from './tuboPrumada.ts';
+import { CONFIG_TUBO, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
 import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
@@ -14,52 +14,13 @@ import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
-import { pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
+import { marcadoresPortas3d, pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
 import { pontoDigitadoNaVista, previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 export { pontasDoTubo };
 
-/** Família de tubo de reserva: usada quando o projeto não tem o tubo real de nenhum domínio (`CONEXOES_POR_DOMINIO`, ficha F1). */
-export const FAMILIA_TUBO_PADRAO = 'tubo-padrao';
-
-/** Tubo real do domínio esgoto (ficha F1/F1b): carregado da biblioteca MEP quando o projeto não tem nenhum tubo. */
-export const FAMILIA_TUBO_BIBLIOTECA = 'fam_tubo_esgoto';
-
-/**
- * Ajustes da ferramenta que o painel `TuboProperties` edita: DN em mm, altura (z) dos pontos clicados em m e declividade (ficha M2) em %:
- * com valor, o ponto final fica a `declividade` % da distância em planta acima (positiva) ou abaixo (negativa) do inicial. 0 = nível.
- * `modoCota` (ficha B4): como desenhar um trecho entre cotas diferentes com declividade 0 (ver `tuboPrumada.ts`).
- */
-export const opcoesTubo: OpcoesTraco = { dn: 50, z: 0, declividade: 0, modoCota: 'subir_primeiro' };
-
-/** Ajustes do traçado (o painel edita): `familiaId` só vale para ferramentas com família própria (Eletroduto). */
-export interface OpcoesTraco { dn: number; z: number; declividade: number; modoCota: ModoCota; familiaId?: string; /** Ficha M30: vale a declividade padrão do tipo (notas de projeto) no lugar de `declividade`. O painel liga; digitar um valor desliga. */ usarDeclividadePadrao?: boolean; /** Eletroduto (ficha fix-embutido): partindo de um ponto na parede, seguir embutido dentro da espessura. Padrão ligado no Eletroduto. */ embutido?: boolean }
-
-/**
- * O que muda de uma ferramenta de traçado para outra (ficha C3): Tubo e Eletroduto usam o MESMO motor (`TuboTool`). `luvaEmLinha`:
- * trechos em linha reta ganham a luva do tipo (eletroduto vem em varas); `avisosDepois` devolve avisos do projeto já gravado.
- */
-export interface ConfigTraco {
-  id: string;
-  nome: string;
-  hint: string;
-  opcoes: OpcoesTraco;
-  familiaInicial: (fams: Project['componentFamilies'], escolhida: string | undefined) => string;
-  luvaEmLinha: boolean;
-  /** Ficha C8a: o trecho sai e chega de frente para a direção das entradas de caixa/dispositivo (`tuboCaminho.ts`). */
-  respeitaEntradas?: boolean;
-  avisosDepois?: (p: Project, ids: Id[]) => string[];
-}
-
-export const CONFIG_TUBO: ConfigTraco = {
-  id: 'tubo',
-  nome: 'Tubo',
-  hint: 'Tubo: clique o ponto inicial e o final (Shift trava no eixo; digite o comprimento e Enter). Esc encerra a cadeia.',
-  opcoes: opcoesTubo,
-  familiaInicial: (fams, escolhida) => escolhida ?? idTuboDoProjeto(fams) ?? (fams?.[FAMILIA_TUBO_PADRAO] ? FAMILIA_TUBO_PADRAO : FAMILIA_TUBO_BIBLIOTECA),
-  luvaEmLinha: false,
-};
+export { CONFIG_TUBO, FAMILIA_TUBO_BIBLIOTECA, FAMILIA_TUBO_PADRAO, opcoesTubo, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 
 /** Tolerância mínima (m) da captura de ligação aberta; cresce com o zoom (8 px). */
 const TOLERANCIA_MINIMA = 0.05;
@@ -286,9 +247,25 @@ export class TuboTool extends ToolBase {
       return;
     }
     const v = this.inicio ? this.verificar(ctx, this.inicio, pt, []) : null;
-    this.segs3d = (p.ray3d || p.hitZ !== undefined) ? segmentosVerificacao3d(this.inicio, pt, v) : [];
+    const pontaAtual = this.inicio ? ctx.pontas.fim : ctx.pontas.inicio;
+    const abertas = semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz);
+    const aceitaDn = (id: Id): boolean => this.aceitaDnDiferenteNaPorta(ctx, id);
+    if (p.ray3d || p.hitZ !== undefined) {
+      this.segs3d = [
+        ...segmentosVerificacao3d(this.inicio, pt, v),
+        ...marcadoresPortas3d(this.env, this.cursor3d ?? pt.xyz, pontaAtual, this.porta, this.bitolaLivre(ctx), {
+          excluirOrigem: this.inicio?.xyz,
+          excluirCompId: this.inicio?.alvo?.componentId,
+        }),
+      ];
+    } else {
+      this.segs3d = [];
+    }
     const cursorPlan = { x: pt.xyz[0], y: pt.xyz[1] };
-    this.items.push(...itensDePortas(cursorPlan, this.inicio ? ctx.pontas.fim : ctx.pontas.inicio, semOrigem(ligacoesAbertas(this.env.project()), this.inicio?.xyz), this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx)), { kind: 'point', at: cursorPlan });
+    this.items.push(
+      ...itensDePortas(cursorPlan, pontaAtual, abertas, this.porta, this.env.metersPerPixel(), this.bitolaLivre(ctx), aceitaDn),
+      { kind: 'point', at: cursorPlan },
+    );
     if (this.meio) {
       const sem = semDerivacao(ctx.familia.id, regrasDoDominio(ctx, this.env.project(), this.opc.dn), ctx.pontas.inicio.dominio);
       this.items.push(...itensDoMeio(this.meio, this.env.metersPerPixel(), sem ? 'Sem derivação neste tipo' : `Derivar aqui (DN ${this.meio.ext.dn})`));

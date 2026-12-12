@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
-import { resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
-import { isComponent, type Id, type Project } from '@hestia/model';
+import { resolverComponente, TIPOS_TUBULACAO, tipoDaFamiliaDeTubo } from '@hestia/engine';
+import { isComponent, type DominioLigacao, type Id, type Project } from '@hestia/model';
 import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 
@@ -24,10 +24,24 @@ export interface OrigemDoTraco {
   origem: PontoTubo;
   /** Bitola (mm) da porta ou do tubo. */
   dn: number | null;
-  /** Família do tubo clicado (o ramal usa o mesmo tipo); null quando a origem é porta de outra peça. */
+  /** Família do tubo clicado (o ramal usa o mesmo tipo) ou, numa porta de outra peça, a do sistema dela. */
   familiaId: string | null;
   /** Texto curto do que foi escolhido, para a fala. */
   rotulo: string;
+  /** Domínio e sistema da porta de onde o traçado sai (ausentes quando a origem é o meio de um tubo). */
+  dominio?: DominioLigacao;
+  sistema?: string | null;
+  ligacaoId?: string;
+}
+
+/**
+ * Família do trecho de tubo que serve ao domínio da porta: a que o projeto já tem (tipo de tubulação do domínio), senão a do primeiro
+ * tipo do domínio. Sem tipo para o domínio devolve null (a ferramenta usa a família que estiver escolhida). Eletroduto prefere o rígido.
+ */
+export function familiaDeTuboParaDominio(p: Project, dominio: DominioLigacao): string | null {
+  const tipos = TIPOS_TUBULACAO.filter((t) => t.dominio === dominio && !t.semConexoes && !t.regras.tubo.startsWith('fam_eletrocalha'));
+  const doProjeto = tipos.find((t) => p.componentFamilies?.[t.regras.tubo] !== undefined);
+  return (doProjeto ?? tipos[0])?.regras.tubo ?? null;
 }
 
 /** Motivo de não haver origem. */
@@ -45,7 +59,24 @@ export function origemDaPorta(p: Project, c: LigacaoAberta): OrigemDoTraco {
   const ferramenta = c.lig.dominio === 'eletroduto' ? 'eletroduto' : 'tubo';
   const origem: PontoTubo = { xyz: [...c.lig.posicaoMundo], alvo: { componentId: c.componentId, ligacaoId: c.lig.id }, ...(comEntrada ? { direcao: c.lig.direcaoMundo } : {}) };
   const ehTubo = isComponent(dono) && tipoDaFamiliaDeTubo(dono.familyId) !== undefined;
-  return { ferramenta, origem, dn: typeof c.lig.dnNominal === 'number' ? c.lig.dnNominal : Math.round(c.lig.diametro * 1000), familiaId: ehTubo && isComponent(dono) ? dono.familyId : null, rotulo: `a porta ${c.lig.nome}` };
+  return {
+    ferramenta,
+    origem,
+    dn: typeof c.lig.dnNominal === 'number' ? c.lig.dnNominal : Math.round(c.lig.diametro * 1000),
+    familiaId: ehTubo && isComponent(dono) ? dono.familyId : familiaDeTuboParaDominio(p, c.lig.dominio),
+    rotulo: `a porta ${c.lig.nome}`,
+    dominio: c.lig.dominio,
+    sistema: c.lig.sistema ?? null,
+    ligacaoId: c.lig.id,
+  };
+}
+
+/** Origem a partir de UMA porta livre escolhida (alça de ligação): mesmo resultado de `origemDoComponente`, mas sem adivinhar a porta. */
+export function origemDaLigacao(p: Project, componentId: Id, ligacaoId: string): OrigemDoTraco | SemOrigem {
+  const c = p.elements[componentId];
+  if (!isComponent(c)) return { erro: 'Esta peça não existe mais.' };
+  const livre = ligacoesAbertas(p).find((l) => l.componentId === componentId && l.lig.id === ligacaoId && DOMINIOS_DE_TUBO.has(l.lig.dominio));
+  return livre ? origemDaPorta(p, livre) : { erro: 'Este ponto de ligação já está em uso ou não aceita tubulação.' };
 }
 
 /** Origem para o componente `id`: a porta livre mais perto de `cursor` (ou a primeira) ou, num tubo, o meio do tubo sob o cursor (ou o centro). */

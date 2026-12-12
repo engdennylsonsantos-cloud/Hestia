@@ -1,5 +1,5 @@
 import { closestOnSegment } from '@hestia/geom';
-import { regrasDoTubo, tipoSemConexoes } from '@hestia/engine';
+import { regrasDoTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
 import {
   floorTypeThickness,
   isComponent,
@@ -18,6 +18,7 @@ import {
 import { ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { podeUsarNoPlano } from './visibilidade.ts';
 import { portaCompativelCom } from './tuboCorteHelper.ts';
+import { dnDaPortaTexto } from './tuboPortas.ts';
 import { eixosHospedeirosNoPonto, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
@@ -44,6 +45,8 @@ export interface ModoPonto3D {
   excluirOrigem?: readonly number[];
   candidatosSuperficie?: readonly SuperficieHit3D[];
   semSnaps?: boolean;
+  /** Filtro opcional de compatibilidade para impedir que uma porta incompatível no mesmo ponto mascare a válida. */
+  aceitarPorta?: (ab: LigacaoAberta) => boolean;
 }
 
 export interface ResultadoPonto3D {
@@ -203,6 +206,7 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
     let bestPorta: { ab: LigacaoAberta; d: number; t: number } | null = null;
     for (const ab of semOrigem(ligacoesAbertas(p), modo.excluirOrigem)) {
       if (!permitido(ab.componentId) || ab.componentId === modo.excluirCompId) continue;
+      if (modo.aceitarPorta && !modo.aceitarPorta(ab)) continue;
       const r = distPontoAoRaio(raioDoMouse, ab.lig.posicaoMundo);
       if (r.dRaio <= tolSnap && (!bestPorta || r.dRaio < bestPorta.d - 1e-4 || (Math.abs(r.dRaio - bestPorta.d) <= 1e-4 && r.tRaio < bestPorta.t))) {
         bestPorta = { ab, d: r.dRaio, t: r.tRaio };
@@ -282,6 +286,9 @@ export function resolvePontoTubo3d(
 ): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3; rotuloEixo?: string } {
   const proj = env.project();
   const raio = raioDoPonteiro(env, p);
+  const pontaAlvo = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
+  const aceitarPorta = (ab: LigacaoAberta): boolean =>
+    DOMINIOS_DE_TUBO.has(ab.lig.dominio) && portaCompativelCom(pontaAlvo, ab, bitolaLivre, proj);
   const res = pontoDoTresD(env, raio, {
     ultimoPonto: inicio?.xyz,
     travarZ: p.ctrl,
@@ -290,9 +297,10 @@ export function resolvePontoTubo3d(
     excluirOrigem: inicio?.xyz,
     excluirCompId: inicio?.alvo?.componentId,
     candidatosSuperficie: p.superficies3d,
+    aceitarPorta,
   });
 
-  if (res.origem === 'porta' && res.ligacao && portaCompativelCom(ehFim ? ctx.pontas.fim : ctx.pontas.inicio, res.ligacao, bitolaLivre, proj) && DOMINIOS_DE_TUBO.has(res.ligacao.lig.dominio)) {
+  if (res.origem === 'porta' && res.ligacao && aceitarPorta(res.ligacao)) {
     const dono = proj.elements[res.ligacao.componentId] as { familyId: string } | undefined;
     const cat = dono ? proj.componentFamilies?.[dono.familyId]?.categoria : undefined;
     const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
@@ -353,11 +361,73 @@ export function pontoDigitado3d(inicio: readonly [number, number, number], curso
 }
 
 /** Porta aberta ou meio de tubo sob cursor 3D para `LigarTool`. */
-export function alvoLigar3d(env: ToolEnv, p: PointerInfo, tol: number, excluirCompId?: Id): { porta: LigacaoAberta | null; meio: MeioDeTubo | null } {
-  const res = pontoDoTresD(env, raioDoPonteiro(env, p), { toleranciaSnapM: tol, excluirCompId, candidatosSuperficie: p.superficies3d });
-  if (res.origem === 'porta' && res.ligacao && DOMINIOS_DE_TUBO.has(res.ligacao.lig.dominio)) return { porta: res.ligacao, meio: null };
+export function alvoLigar3d(
+  env: ToolEnv,
+  p: PointerInfo,
+  tol: number,
+  excluirCompId?: Id,
+  dominio?: string,
+): { porta: LigacaoAberta | null; meio: MeioDeTubo | null } {
+  const aceitarPorta = (ab: LigacaoAberta): boolean =>
+    DOMINIOS_DE_TUBO.has(ab.lig.dominio) && (dominio === undefined || ab.lig.dominio === dominio);
+  const res = pontoDoTresD(env, raioDoPonteiro(env, p), {
+    toleranciaSnapM: tol,
+    excluirCompId,
+    candidatosSuperficie: p.superficies3d,
+    aceitarPorta,
+  });
+  if (res.origem === 'porta' && res.ligacao && aceitarPorta(res.ligacao)) return { porta: res.ligacao, meio: null };
   if (res.origem === 'tubo' && res.meio) return { porta: null, meio: res.meio };
   return { porta: null, meio: null };
+}
+
+/**
+ * Marcadores 3D das portas livres compatíveis ao redor de `cursor3d` + destaque e dica na porta sob o cursor (`pega`).
+ * Quando `ponta` é nula, aceita qualquer ligação de tubulação/eletroduto (opcionalmente filtrada por `dominio`).
+ */
+export function marcadoresPortas3d(
+  env: ToolEnv,
+  cursor3d: readonly [number, number, number],
+  ponta: LigacaoResolvida | null,
+  pega: LigacaoAberta | null,
+  bitolaLivre: boolean,
+  opts: { excluirOrigem?: readonly number[]; excluirCompId?: Id; raioM?: number; maximo?: number; dominio?: string } = {},
+): SegmentoPrevia3D[] {
+  const proj = env.project();
+  const raio = opts.raioM ?? 1.8;
+  const maximo = opts.maximo ?? 24;
+  const dist = (pos: readonly [number, number, number]): number =>
+    Math.hypot(pos[0] - cursor3d[0], pos[1] - cursor3d[1], pos[2] - cursor3d[2]);
+  const cand = semOrigem(ligacoesAbertas(proj), opts.excluirOrigem)
+    .filter((ab) => {
+      if (!podeUsarNoPlano(env, ab.componentId)) return false;
+      if (opts.excluirCompId && ab.componentId === opts.excluirCompId) return false;
+      if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) return false;
+      if (opts.dominio !== undefined && ab.lig.dominio !== opts.dominio) return false;
+      if (ponta && !portaCompativelCom(ponta, ab, bitolaLivre, proj)) return false;
+      return dist(ab.lig.posicaoMundo) <= raio;
+    })
+    .sort((a, b) => dist(a.lig.posicaoMundo) - dist(b.lig.posicaoMundo))
+    .slice(0, maximo);
+
+  const out: SegmentoPrevia3D[] = [];
+  for (const ab of cand) {
+    if (pega && ab.componentId === pega.componentId && ab.lig.id === pega.lig.id) continue;
+    const pos = ab.lig.posicaoMundo;
+    out.push({ a: pos, b: pos, point: pos, portKind: 'livre', normal: ab.lig.direcaoMundo });
+  }
+  if (pega) {
+    const pos = pega.lig.posicaoMundo;
+    out.push({
+      a: pos,
+      b: pos,
+      point: pos,
+      portKind: 'ativa',
+      normal: pega.lig.direcaoMundo,
+      label: `Porta: ${pega.lig.nome}${dnDaPortaTexto(pega.lig)}`,
+    });
+  }
+  return out;
 }
 
 /** Prévia 3D dos segmentos planejados para `TuboTool`, `LigarTool` e `PecaLinhaTool`. */

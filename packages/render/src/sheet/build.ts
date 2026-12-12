@@ -5,6 +5,7 @@ import { cachedViewportParts } from './partsCache.ts';
 import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from './viewports.ts';
 import { mepSheetPartsOf } from './mepTables.ts';
 import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
+import { unifilarPartsOf } from './unifilar.ts';
 import { familyDetailPartsOf } from './familyDetail.ts';
 import { vista3dParts } from './vista3d.ts';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
@@ -24,6 +25,8 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return mepSheetPartsOf(p, v, v.view, lang);
     case 'tabelaDimensionamentoHidraulico':
       return tabelaDimensionamentoHidraulicoPartsOf(p, v, lang);
+    case 'unifilar':
+      return unifilarPartsOf(p, v, lang);
     case 'section':
       return sectionPartsOf(p, v.view.sectionId, v);
     case 'familyDetail':

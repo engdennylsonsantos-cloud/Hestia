@@ -30,6 +30,10 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
   if (view.kind === 'mepLegend' && view.levelId !== undefined && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
   if (view.kind === 'areaPlan' && !(p.areaPlans ?? []).some((a) => a.id === view.planId)) return translate(lang, 'md_area_plan_missing');
   if (view.kind === 'section' && !p.views.some((v) => v.id === view.sectionId)) return translate(lang, 'md_cmd_section_missing');
+  // Diagrama unifilar: o quadro citado precisa continuar existindo; sem `quadroId` é o quadro virtual "Sem quadro".
+  if (view.kind === 'unifilar' && view.quadroId !== undefined && p.elements !== undefined && p.elements[view.quadroId]?.kind !== 'component') {
+    return translate(lang, 'md_cmd_panel_missing');
+  }
   // Detalhe de família (D6b): a instância e o detalhe da família dela precisam existir. Sem `elements` na fonte não há o que conferir.
   if (view.kind === 'familyDetail' && p.elements !== undefined) {
     const c = p.elements[view.componentId];

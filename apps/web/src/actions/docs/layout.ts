@@ -31,6 +31,7 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   loadSchedule: { w: 230, h: 120 },
   mepTable: { w: 210, h: 140 },
   tabelaDimensionamentoHidraulico: { w: 180, h: 130 },
+  unifilar: { w: 160, h: 110 },
   section: { w: 180, h: 100 },
   familyDetail: { w: 180, h: 130 },
   '3d': { w: 180, h: 130 },

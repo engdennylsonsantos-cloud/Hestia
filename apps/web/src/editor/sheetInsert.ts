@@ -39,6 +39,9 @@ const SECTION_PADDING_M = 0.3;
 const AREA_TABLE_SIZE = { w: 120, h: 120 } as const;
 /** Tamanho fixo da tabela do dimensionamento hidráulico (mm de papel), para caber numa A4 retrato com a margem padrão. */
 const TABELA_HIDRAULICA_SIZE = { w: 180, h: 130 } as const;
+/** Tamanho do diagrama unifilar na escala natural (1:50); a caixa cresce na mesma proporção ao diminuir o denominador. */
+const UNIFILAR_SIZE_AT_50 = { w: 160, h: 110 } as const;
+const UNIFILAR_NATURAL_SCALE = 50;
 const MODEL_3D_SIZE = { w: 180, h: 130 } as const;
 /** Prancha usada para o tamanho padrão de uma vista quando o nível não tem geometria (A3 deitada). */
 const FALLBACK_SHEET = { size: 'A3', orientation: 'landscape', margin: 10 } as const;
@@ -85,6 +88,10 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     if (tamanho) return tamanho;
   }
   if (view.kind === 'tabelaDimensionamentoHidraulico') return { ...TABELA_HIDRAULICA_SIZE };
+  if (view.kind === 'unifilar') {
+    const k = UNIFILAR_NATURAL_SCALE / scale;
+    return { w: UNIFILAR_SIZE_AT_50.w * k, h: UNIFILAR_SIZE_AT_50.h * k };
+  }
   return view.kind === 'areaTable' ? { ...AREA_TABLE_SIZE } : { ...MODEL_3D_SIZE };
 }
 
@@ -225,6 +232,7 @@ export function naturalScaleOf(p: Project, view: SheetViewSource): number {
     return detalhe !== undefined && detalhe.escala > 0 ? detalhe.escala : 20;
   }
   if (view.kind === 'tabelaDimensionamentoHidraulico') return 1;
+  if (view.kind === 'unifilar') return UNIFILAR_NATURAL_SCALE;
   // Legenda e tabelas são desenho em papel: não têm escala de vista, mas a escala guardada é 1:100 (sem efeito no desenho).
   return 100;
 }

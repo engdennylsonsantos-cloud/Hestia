@@ -179,3 +179,4 @@ export * from './structuralPresets.ts';
 export * from './wallShapes.ts';
 export * from './ligarQuadro.ts';
 export * from './ligarRotaCaminho.ts';
+export * from './dimensionamentoHidraulicoAplicar.ts';

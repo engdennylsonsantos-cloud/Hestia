@@ -39,9 +39,9 @@ export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, 
   return vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
 }
 
-/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D não tem escala de desenho (a câmera define o enquadramento): "Sem escala", como o "NTS" do Revit. */
+/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
 export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
-  return view.kind === '3d' ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
+  return view.kind === '3d' || view.kind === 'tabelaDimensionamentoHidraulico' ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
 }
 
 /** Nome do detalhe da família da instância (ou null se a instância ou o detalhe não existem). */
@@ -57,6 +57,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'plan') return planViewFor(p, view.levelId, view.planId)?.name ?? p.levels.find((l) => l.id === view.levelId)?.name ?? missing;
   if (view.kind === 'areaPlan') return areaPlanOf(p, view.planId)?.name ?? missing;
   if (view.kind === 'areaTable') return translate(lang, 'rn_sheet_area_table');
+  if (view.kind === 'tabelaDimensionamentoHidraulico') return translate(lang, 'rn_sheet_hidro_table');
   if (view.kind === 'section') {
     const found = p.views.find((v) => v.id === view.sectionId);
     return found ? sectionTitleOf(found) : missing;
@@ -67,7 +68,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
 
 /** Escalas usadas na prancha, sem repetição, em ordem: "1:50 · 1:100". Só vistas com escala (o 3D não entra). */
 function scalesLine(s: Sheet, lang: Lang): string {
-  const set = [...new Set(s.viewports.filter((v) => v.view.kind !== '3d').map((v) => v.scale))];
+  const set = [...new Set(s.viewports.filter((v) => v.view.kind !== '3d' && v.view.kind !== 'tabelaDimensionamentoHidraulico').map((v) => v.scale))];
   return set.length ? set.map((k) => `1:${k}`).join(' · ') : translate(lang, 'rn_sheet_no_scale');
 }
 
@@ -116,7 +117,7 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     const scaleMm = label.sizeMm * SCALE_LINE_RATIO;
     const yScale = yRule - SCALE_LINE_GAP_MM - scaleMm;
     out.texts.push({ at: { x: v.at.x, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: scaleMm, rotation: 0, center: false, color: paperInk });
-    if (label.scaleBar && v.view.kind !== '3d') scaleBarParts(out, v.at.x + name.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
+    if (label.scaleBar && v.view.kind !== '3d' && v.view.kind !== 'tabelaDimensionamentoHidraulico') scaleBarParts(out, v.at.x + name.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
   }
   const tb = s.titleBlock;
   const x0 = box.x1 - STAMP_W;

@@ -59,6 +59,8 @@ export type SheetViewSource =
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
   | { kind: 'areaTable' }
+  /** Tabela do dimensionamento hidráulico simplificado (frente c-dimens), em mm de papel; não depende de escala. */
+  | { kind: 'tabelaDimensionamentoHidraulico' }
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }

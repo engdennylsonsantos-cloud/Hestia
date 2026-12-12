@@ -1,16 +1,19 @@
 import { quantitativosHidraulicosDoProjeto } from '@hestia/engine';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
+import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { CABECALHO_QUANTITATIVO_HIDRAULICO, csvQuantitativoHidraulico, linhasQuantitativoHidraulico } from '../circuitos/quantitativosHidraulicosTexto.ts';
 import { numeroMep } from '../orcamentoMep.ts';
-import { Botao, Rodape } from '../kit/index.ts';
+import { Botao, Rodape, Secao } from '../kit/index.ts';
+import { DimensionamentoHidraulico } from '../hidraulica/DimensionamentoHidraulico.tsx';
 import { Dialog } from './Dialog.tsx';
 import '../circuitos/circuitos.css';
 
-/** Diálogo "Quantitativos hidráulicos" (ficha F6c): tubos por bitola com as barras reais e as sobras, conexões por tipo e bitola, CSV. Texto fixo em português. */
+/** Diálogo hidráulico (ficha F6c e frente c-dimens): dimensionamento simplificado por trecho e quantitativos de traçado, com CSV. */
 export function QuantitativosHidraulicosDialog(): ReactElement {
   const project = useProject();
+  const { t } = useT();
   const [mensagem, setMensagem] = useState<string | null>(null);
   const close = (): void => useUi.setState({ dialog: null });
   const linhas = useMemo(() => linhasQuantitativoHidraulico(quantitativosHidraulicosDoProjeto(project)), [project]);
@@ -39,10 +42,10 @@ export function QuantitativosHidraulicosDialog(): ReactElement {
 
   return (
     <Dialog
-      title="Quantitativos hidráulicos"
-      sub="Tubos por bitola com as barras reais e as sobras, comprimento total e conexões por tipo e bitola (curvas, tês, reduções, luvas de emenda). Quantidades de traçado: o programa não dimensiona."
+      title={t('cdim_dialog_titulo')}
+      sub={t('cdim_dialog_sub')}
       onClose={close}
-      size="wide"
+      size="XG"
       footer={
         <Rodape
           esquerda={<span className="circ-msg" role="status">{mensagem ?? ''}</span>}
@@ -51,28 +54,31 @@ export function QuantitativosHidraulicosDialog(): ReactElement {
         />
       }
     >
-      {linhas.length === 0 ? (
-        <p className="circ-vazio">Nenhum tubo hidráulico no projeto: nada a quantificar.</p>
-      ) : (
-        <div className="circ-quant-wrap">
-          <table className="circ-quant" data-quantitativos="hidraulicos">
-            <thead>
-              <tr>{CABECALHO_QUANTITATIVO_HIDRAULICO.map((h) => <th key={h} scope="col">{h}</th>)}</tr>
-            </thead>
-            <tbody>
-              {linhas.map((l, i) => (
-                <tr key={i}>
-                  <td>{l.grupo}</td>
-                  <td>{l.item}</td>
-                  <td className="num">{l.quantidade}</td>
-                  <td className="num">{l.medida === null ? '' : numeroMep(l.medida, 3)}</td>
-                  <td className="num">{l.sobra === null ? '' : numeroMep(l.sobra, 3)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DimensionamentoHidraulico />
+      <Secao titulo={t('cdim_sec_quantitativos')} estadoId="cdim.quantitativos">
+        {linhas.length === 0 ? (
+          <p className="circ-vazio">Nenhum tubo hidráulico no projeto: nada a quantificar.</p>
+        ) : (
+          <div className="circ-quant-wrap">
+            <table className="circ-quant" data-quantitativos="hidraulicos">
+              <thead>
+                <tr>{CABECALHO_QUANTITATIVO_HIDRAULICO.map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {linhas.map((l, i) => (
+                  <tr key={i}>
+                    <td>{l.grupo}</td>
+                    <td>{l.item}</td>
+                    <td className="num">{l.quantidade}</td>
+                    <td className="num">{l.medida === null ? '' : numeroMep(l.medida, 3)}</td>
+                    <td className="num">{l.sobra === null ? '' : numeroMep(l.sobra, 3)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Secao>
     </Dialog>
   );
 }

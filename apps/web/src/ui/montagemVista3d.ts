@@ -66,6 +66,8 @@ export function criarMontagemVista3d(
       useUi.setState({ seen3d: true });
     },
     worker: criarFonteNiveisWorker(),
+    // Edição (colar, desfazer, trocar): a resposta sai antes da remontagem do nível; a cena antiga fica até a nova chegar.
+    adiarRevalidacao: true,
   });
   return montagem;
 }

@@ -86,6 +86,8 @@ export interface InferContext {
   previous?: Inference | null;
   /** Pavimento de referência visível na planta: paredes e faces dele também são alvo (o que se vê, se captura). */
   underlayLevelId?: Id | null;
+  /** Diagnóstico da consulta (testes de desempenho): quantos candidatos foram gerados e quantos entraram no ranking. */
+  stats?: SnapStats;
   /** Filtro de visibilidade: paredes ocultas ou fora do recorte da vista não são alvo. Ausente = todas. */
   isVisible?: (w: Wall) => boolean;
   /** Desenhos CAD importados indexados: vértices, meios, pontos e cruzamentos das linhas servem de referência. */
@@ -154,6 +156,14 @@ interface Cand {
   hostId?: Id;
   /** Cota z absoluta (só a face superior em planta). */
   z?: number;
+}
+
+/** Diagnóstico opcional da consulta: usado pelos testes de desempenho para limitar candidatos por movimento. */
+export interface SnapStats {
+  /** Candidatos gerados antes do filtro de tolerância e da deduplicação. */
+  candidates: number;
+  /** Candidatos dentro da tolerância que entraram no ranking. */
+  ranked: number;
 }
 
 /** Pontos cuja caixa envolvente está a até `tol` do cursor (descarte rápido antes das contas de aresta). */
@@ -323,11 +333,12 @@ export function infer(rawCursor: Vec2, ctx: InferContext): Inference {
   const cands: Cand[] = [];
   /** Escolha final. Com Orto/Polar travado só valem os candidatos sobre a reta; a própria reta é o candidato de reserva. */
   const decide = (grid: number | undefined): Inference => {
-    if (!lock || !ctx.from) return bestOf(cands, cursor, tol, ctx.previous, ctx.cycle, [], grid);
+    if (ctx.stats) ctx.stats.candidates = cands.length;
+    if (!lock || !ctx.from) return bestOf(cands, cursor, tol, ctx.previous, ctx.cycle, [], grid, ctx.stats);
     const origin = ctx.from;
     const onRay = cands.filter((c) => Math.abs((c.point.x - origin.x) * lock.dir.y - (c.point.y - origin.y) * lock.dir.x) <= 1e-6);
     onRay.push({ point: lock.point, kind: lock.kind, weight: LOCK_WEIGHT, guides: [{ from: origin, to: lock.point, kind: lock.kind }] });
-    return bestOf(onRay, cursor, tol, ctx.previous, ctx.cycle, [], undefined);
+    return bestOf(onRay, cursor, tol, ctx.previous, ctx.cycle, [], undefined, ctx.stats);
   };
   const add = (point: Vec2, kind: SnapKind, guides: Guide[] = [], hostId?: Id, weight: number = WEIGHT[kind], z?: number): void => {
     cands.push({ point, kind, weight, guides, hostId, ...(z !== undefined ? { z } : {}) });
@@ -652,6 +663,10 @@ export function infer(rawCursor: Vec2, ctx: InferContext): Inference {
 /**
  * Escolhe o candidato: menor custo (distância normalizada + peso do tipo), com histerese para a captura anterior.
  * `cycle` percorre a lista ordenada (Tab). Sem candidato, cai na grade, se houver grade.
+ *
+ * Os candidatos são filtrados pela tolerância ANTES do ranking: em símbolo denso (aspersor, luminária), a lista passava de
+ * dezenas de milhares de pontos e o custo ia para segundos. A deduplicação usa `Map` com chave arredondada (mesmo ponto e
+ * mesmo tipo aparecem uma vez), não `list.some` (O(n²)).
  */
 function bestOf(
   cands: Cand[],
@@ -661,18 +676,28 @@ function bestOf(
   cycle: number | undefined,
   guides: Guide[],
   grid: number | undefined,
+  stats?: SnapStats,
 ): Inference {
-  const ranked = cands
-    .map((c) => {
-      const keep = previous && previous.kind === c.kind && dist(previous.point, c.point) <= 1e-9;
-      return { c, rank: dist(cursor, c.point) / tol + c.weight - (keep ? HYSTERESIS : 0) };
-    })
-    .sort((a, b) => a.rank - b.rank);
-  // Mesmo ponto com o mesmo tipo aparece uma vez só, para o Tab não repetir a mesma captura.
-  const list: Cand[] = [];
-  for (const { c } of ranked) {
-    if (!list.some((o) => o.kind === c.kind && dist(o.point, c.point) <= 1e-9)) list.push(c);
+  // Nenhum candidato nasce além de √2·tol. Com a grade ligada, o alinhamento/ortogonal quantiza o eixo livre e o ponto
+  // pode ficar até meio passo de grade longe do cursor; a folga cobre isso sem deixar passar o que não pode vencer.
+  const reach = tol * Math.SQRT2 + (grid && grid > 0 ? grid / 2 : 0) + 1e-9;
+  const reach2 = reach * reach;
+  const porChave = new Map<string, { c: Cand; rank: number }>();
+  for (const c of cands) {
+    const dx = cursor.x - c.point.x;
+    const dy = cursor.y - c.point.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > reach2) continue;
+    const keep = previous && previous.kind === c.kind && dist2(previous.point, c.point) <= 1e-18;
+    const rank = Math.sqrt(d2) / tol + c.weight - (keep ? HYSTERESIS : 0);
+    const chave = `${c.kind}|${Math.round(c.point.x / 1e-9)}|${Math.round(c.point.y / 1e-9)}`;
+    const anterior = porChave.get(chave);
+    if (!anterior || rank < anterior.rank) porChave.set(chave, { c, rank });
   }
+  const ranked = [...porChave.values()].sort((a, b) => a.rank - b.rank);
+  if (stats) stats.ranked = ranked.length;
+  // Mesmo ponto com o mesmo tipo aparece uma vez só, para o Tab não repetir a mesma captura.
+  const list = ranked.map((r) => r.c);
   if (list.length) {
     const n = list.length;
     const best = list[((cycle ?? 0) % n + n) % n]!;

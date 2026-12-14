@@ -41,7 +41,7 @@ type OpeningTypeRuleFields = Partial<
 
 type OpeningTypeRules = Pick<OpeningType, 'kind' | 'plan' | 'leaves'> & OpeningAcabamento & OpeningTypeRuleFields;
 
-const LEAF_STYLES = ['flush', 'panel', 'glass', 'louver', 'grille'] as const;
+const LEAF_STYLES = ['flush', 'panel', 'glass', 'louver', 'grille', 'boards', 'fullglass'] as const;
 const HANDLES = ['none', 'lever', 'knob', 'pull'] as const;
 const FRAME_STYLES = ['rebate', 'simple', 'aduela', 'block'] as const;
 const PLAN_DISPLAYS = ['symbolic', 'projected'] as const;
@@ -143,8 +143,8 @@ export interface OpeningFamily {
   /** Símbolo de planta da família. */
   plan: PlanSymbol;
   /**
-   * Contagens de folhas aceitas pela família. Porta: 1 (giro e pivotante), 2 (dupla e correr), 2/4/6 (camarão) ou 0
-   * (vão livre). Janela: 1 (fixa, basculante e maxim-ar), 2, 3 ou 4 (correr) ou 0 (vão livre).
+   * Contagens de folhas aceitas pela família. Porta: 1 (giro e pivotante), 2 (dupla), 2/3/4/6 (correr), 2/4/6 (camarão)
+   * ou 0 (vão livre). Janela: 1 (fixa, basculante e maxim-ar), 2, 3 ou 4 (correr) ou 0 (vão livre).
    */
   leaves: readonly OpeningLeaves[];
   /** Nome para a interface. */
@@ -152,15 +152,14 @@ export interface OpeningFamily {
 }
 
 /**
- * Famílias aceitas, na ordem em que a interface as oferece. Portas e janelas de correr têm sempre duas folhas no
- * símbolo (as folhas se deslocam em faces opostas); a janela de correr aceita ainda três, que o símbolo desenha em
- * faixas paralelas.
+ * Famílias aceitas, na ordem em que a interface as oferece. A porta e a janela de correr aceitam 2, 3 ou 4 folhas
+ * (a porta também 6), desenhadas em pistas alternadas; a janela de correr aceita ainda 3, desenhada em faixas paralelas.
  */
 export function openingFamilyList(lang: Lang = 'pt'): readonly OpeningFamily[] {
   return [
     { id: 'door_swing', kind: 'door', plan: 'swing', leaves: [1], name: t(lang, 'md_of_door_swing') },
     { id: 'door_double', kind: 'door', plan: 'double', leaves: [2], name: t(lang, 'md_of_door_double') },
-    { id: 'door_sliding', kind: 'door', plan: 'sliding', leaves: [2, 1], name: t(lang, 'md_of_door_sliding') },
+    { id: 'door_sliding', kind: 'door', plan: 'sliding', leaves: [2, 3, 4, 6], name: t(lang, 'md_of_door_sliding') },
     { id: 'door_pivot', kind: 'door', plan: 'pivot', leaves: [1], name: t(lang, 'md_of_door_pivot') },
     { id: 'door_dblact', kind: 'door', plan: 'dblact', leaves: [1, 2], name: t(lang, 'md_of_door_dblact') },
     { id: 'door_pocket', kind: 'door', plan: 'pocket', leaves: [1], name: t(lang, 'md_of_door_pocket') },

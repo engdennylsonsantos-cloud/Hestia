@@ -13,7 +13,7 @@ import { comComponente, ID_TUBO_AQUI } from './componenteMenu.ts';
  */
 
 const ESG = 'fam_krona_esgoto_tubo_corte';
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 
 const ctxCom = (kinds: string[], lang: 'pt' | 'en' = 'pt'): ContextMenuCtx => ({
   view: 'plan', tool: 'select', selectionKinds: kinds, hasSelection: kinds.length > 0, singleType: true, recent: [], last: null, canSelectPrevious: false,

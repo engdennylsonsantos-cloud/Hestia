@@ -19,7 +19,7 @@ export const KRONA_SOLDAVEL: CatalogoMep = {
   id: 'catalogo_krona_soldavel',
   nome: 'Catálogo Técnico Linha Soldável',
   dominio: 'agua_fria',
-  fonte: { fabricante: 'Krona', documento: 'Catálogo Técnico Linha Soldável', edicao: '2025', url: 'https://www.krona.com.br/wp-content/uploads/2025/07/Catalogo-Tecnico-Linha-Soldavel-2025-1.pdf', sha256: '83bfbd76bf032e2fcda50c46926aced60e39fe61284b963156ed9a0013f4e106' },
+  fonte: { fabricante: 'do catálogo', documento: 'Catálogo Técnico Linha Soldável', edicao: '2025', url: 'https://www.krona.com.br/wp-content/uploads/2025/07/Catalogo-Tecnico-Linha-Soldavel-2025-1.pdf', sha256: '83bfbd76bf032e2fcda50c46926aced60e39fe61284b963156ed9a0013f4e106' },
   itens: [
   item('tubo_de_pvc_soldavel_6m', 'Tubo de PVC Soldável 6m', 'tubo', 'Água fria soldável', 5, { B: 'profundidade da bolsa', C: 'comprimento total', D: 'diâmetro interno da bolsa (CONFERIR)', d: 'diâmetro externo da ponta', e: 'espessura da parede' }, [
     ['0023', '20', { B: 32, C: 6000, D: 20, d: 20, e: 1.5 }],

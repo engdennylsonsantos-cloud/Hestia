@@ -1,4 +1,4 @@
-import { BIBLIOTECA_MEP, createEmptyProject, familiaDaBiblioteca, resolverMaterialVisualCorpo, TIGRE_TIGREFLEX_AMARELO, TIGRE_TIGREFLEX_REFORCADO, validarFamilia, type Component, type Familia, type Project } from '@hestia/model';
+import { BIBLIOTECA_MEP, createEmptyProject, familiaDaBiblioteca, resolverMaterialVisualCorpo, CORRUGADO_AMARELO, CORRUGADO_REFORCADO, validarFamilia, type Component, type Familia, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { quantitativosEletricosDoProjeto } from '../eletrica/quantitativosEletricos.ts';
 import { trechosEntreCaixas } from './curvasEntreCaixas.ts';
@@ -10,18 +10,18 @@ import { trechoDeTubo, type PontoSegmento } from './orientarSegmento.ts';
 import { regrasDoTubo, tipoDaFamiliaDeTubo, FATOR_RAIO_MINIMO_PROVISORIO } from './tiposTubulacao.ts';
 
 /*
- * Eletroduto corrugado (ficha F2): família montada do catálogo Tigreflex, tipo sem conexões, raio mínimo de curvatura, diagnóstico
+ * Eletroduto corrugado (ficha F2): família montada do catálogo do corrugado, tipo sem conexões, raio mínimo de curvatura, diagnóstico
  * `curvatura_fechada` e quantitativos. Os números esperados saem do CATÁLOGO (estado CONFERIR) e do fator provisório do tipo.
  */
 
-const AMARELO = 'fam_tigre_tigreflex_amarelo';
-const REFORCADO = 'fam_tigre_tigreflex_reforcado';
+const AMARELO = 'fam_eletroduto_corrugado_amarelo';
+const REFORCADO = 'fam_eletroduto_corrugado_reforcado';
 const familia = (id: string): Familia => {
   const f = familiaDaBiblioteca(id);
   if (!f) throw new Error(`família ausente: ${id}`);
   return structuredClone(f);
 };
-const linhaTigre = (cat: typeof TIGRE_TIGREFLEX_AMARELO, bitola: string): Record<string, number> => {
+const linhaCorrugado = (cat: typeof CORRUGADO_AMARELO, bitola: string): Record<string, number> => {
   const l = cat.itens.find((i) => i.tipo === 'eletroduto')?.linhas.find((x) => x.bitola === bitola);
   if (!l) throw new Error(`linha ausente: ${bitola}`);
   return l.valores;
@@ -47,7 +47,7 @@ function cadeia(pontos: PontoSegmento[], dn = 20, fam = AMARELO): Project {
 }
 const avisosDeCanto = (p: Project) => diagnosticarRede(p).filter((d) => ['conexao_afastada', 'incompativel', 'conexoes_coladas', 'conexao_invalida', 'curvatura_fechada'].includes(d.codigo));
 
-describe('família do trecho corrugado (catálogo Tigreflex)', () => {
+describe('família do trecho corrugado (catálogo do corrugado)', () => {
   it('as duas famílias estão na biblioteca MEP, categoria eletroduto, disciplina elétrica', () => {
     for (const id of [AMARELO, REFORCADO]) {
       const f = BIBLIOTECA_MEP.find((x) => x.id === id);
@@ -56,12 +56,12 @@ describe('família do trecho corrugado (catálogo Tigreflex)', () => {
     }
   });
   it('as bitolas são as do catálogo (20, 25 e 32) e as medidas vêm dele, nada escrito à mão', () => {
-    for (const [id, cat] of [[AMARELO, TIGRE_TIGREFLEX_AMARELO], [REFORCADO, TIGRE_TIGREFLEX_REFORCADO]] as const) {
+    for (const [id, cat] of [[AMARELO, CORRUGADO_AMARELO], [REFORCADO, CORRUGADO_REFORCADO]] as const) {
       const f = familia(id);
       expect(f.tipos.map((t) => t.valores.DN)).toEqual([20, 25, 32]);
       for (const dn of [20, 25, 32]) {
         const env = resolverFamilia(f, { valores: { DN: dn, L: 1000 } }).env;
-        const c = linhaTigre(cat, String(dn));
+        const c = linhaCorrugado(cat, String(dn));
         expect([env.De, env.Di, env.e]).toEqual([c.DE, c.Di, c.e]);
       }
     }
@@ -107,9 +107,9 @@ describe('família do trecho corrugado (catálogo Tigreflex)', () => {
   });
 });
 
-describe('tipo de tubulação tigreflex_corrugado', () => {
+describe('tipo de tubulação eletroduto_corrugado', () => {
   it('existe (amarelo e reforçado), domínio eletroduto, sem conexões, bitolas do catálogo', () => {
-    for (const [id, fam] of [['tigreflex_corrugado', AMARELO], ['tigreflex_corrugado_reforcado', REFORCADO]] as const) {
+    for (const [id, fam] of [['eletroduto_corrugado', AMARELO], ['eletroduto_corrugado_reforcado', REFORCADO]] as const) {
       const t = tipoDaFamiliaDeTubo(fam);
       expect(t?.id).toBe(id);
       expect(t?.dominio).toBe('eletroduto');
@@ -121,12 +121,12 @@ describe('tipo de tubulação tigreflex_corrugado', () => {
   });
   it('sem conexões: as regras do trecho são nulas (nem as do domínio entram)', () => {
     expect(regrasDoTubo(AMARELO, 'eletroduto')).toBeNull();
-    expect(regrasDoTubo('fam_krona_eletrica_tubo_corte', 'eletroduto')).not.toBeNull();
-    expect(tipoSemConexoes('fam_krona_eletrica_tubo_corte')).toBeUndefined();
+    expect(regrasDoTubo('fam_eletrica_tubo_corte', 'eletroduto')).not.toBeNull();
+    expect(tipoSemConexoes('fam_eletrica_tubo_corte')).toBeUndefined();
   });
   it('raio mínimo por bitola: fator provisório × diâmetro externo do catálogo; porBitola editável tem prioridade', () => {
     const tipo = tipoDaFamiliaDeTubo(AMARELO)!;
-    for (const dn of [20, 25, 32]) expect(raioMinimoMm(tipo, familia(AMARELO), dn)).toBeCloseTo(FATOR_RAIO_MINIMO_PROVISORIO * linhaTigre(TIGRE_TIGREFLEX_AMARELO, String(dn)).DE!, 6);
+    for (const dn of [20, 25, 32]) expect(raioMinimoMm(tipo, familia(AMARELO), dn)).toBeCloseTo(FATOR_RAIO_MINIMO_PROVISORIO * linhaCorrugado(CORRUGADO_AMARELO, String(dn)).DE!, 6);
     expect(raioMinimoMm({ ...tipo, raioMinimoCurvatura: { fatorDiametroExterno: 6, porBitola: { 25: 123 } } }, familia(AMARELO), 25)).toBe(123);
     expect(raioMinimoMm({ ...tipo, raioMinimoCurvatura: undefined }, familia(AMARELO), 25)).toBeNull();
   });

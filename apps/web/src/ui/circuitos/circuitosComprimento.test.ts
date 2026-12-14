@@ -10,14 +10,14 @@ import { CircuitosView, type AcoesCircuitos } from './CircuitosView.tsx';
 const nada = (): void => undefined;
 const acoes: AcoesCircuitos = { onNovo: nada, onRenomear: nada, onTipo: nada, onTensao: nada, onCor: nada, onQuadro: nada, onAtribuir: nada, onApagar: nada, onPotencia: nada, onTirar: nada, onRenomearQuadro: nada };
 const comp = (id: string, familyId: string, typeId: string | null, extra: Partial<Component> = {}): Omit<Component, 'order'> => ({ id, kind: 'component', familyId, typeId, levelId: 'lv_0', x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: id, ...extra });
-const FAMS = [ID_QUADRO_ELETRICO, 'fam_krona_eletrica_tubo_corte', 'fam_tomada'];
+const FAMS = [ID_QUADRO_ELETRICO, 'fam_eletrica_tubo_corte', 'fam_tomada'];
 const tipo = (f: string): string | null => familiaDaBiblioteca(f)!.tipos[0]?.id ?? null;
 
 function loja(ligar: boolean): { s: ProjectStore; id: string } {
   const s = new ProjectStore(createEmptyProject('t'));
   for (const f of FAMS) s.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca(f)!) });
   s.exec({ type: 'addComponent', component: comp('qd1', ID_QUADRO_ELETRICO, 'dn25') });
-  s.exec({ type: 'addComponent', component: comp('t1', 'fam_krona_eletrica_tubo_corte', tipo('fam_krona_eletrica_tubo_corte'), { values: { L: 3000 } }) });
+  s.exec({ type: 'addComponent', component: comp('t1', 'fam_eletrica_tubo_corte', tipo('fam_eletrica_tubo_corte'), { values: { L: 3000 } }) });
   s.exec({ type: 'addComponent', component: comp('tom1', 'fam_tomada', tipo('fam_tomada')) });
   if (ligar) {
     s.exec({ type: 'connectComponents', a: 'qd1', ligacaoA: 'a', b: 't1', ligacaoB: 'a' });

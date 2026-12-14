@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject, familiaDaBiblioteca, isComponent, makeWall, ProjectStore, type Component, type Id } from '@hestia/model';
-import { comandosDoPlano, comandosDoQuadro, cotaHorizontal, diagnosticarRede, planejarPontoNaParede, planejarQuadroNaParede } from '@hestia/engine';
+import { comandosDoPlano, comandosDoQuadro, diagnosticarRede, planejarPontoNaParede, planejarQuadroNaParede } from '@hestia/engine';
 import { planejarLigacao, type AlternativaLigacao } from './ligarRota.ts';
 import { ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
-import { extremosDoTubo } from './tuboGeometria.ts';
 import { aplicarPlanoTrecho } from './tuboPegadoresPlano.ts';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { gravarLigacoes } from './ligarQuadro.ts';
@@ -15,8 +14,7 @@ import { makeEnv } from './testEnv.ts';
  * eixos das paredes. Parede de alvenaria de 0,184 m (meia espessura 0,092 m, literal do tipo `wt_alv14`).
  */
 
-const FLEX = 'fam_tigre_tigreflex_amarelo';
-const MEIA = 0.092;
+const FLEX = 'fam_eletroduto_corrugado_amarelo';
 const ERROS = new Set(['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida', 'curvatura_fechada']);
 
 let contador = 0;
@@ -43,17 +41,6 @@ function quadro(store: ProjectStore, parede: string, aoLongo: number): Id {
   expect(plano.ok).toBe(true);
   store.transaction('Quadro', () => comandosDoQuadro(plano).forEach((c) => store.exec(c)));
   return plano.quadroId!;
-}
-
-function livre(store: ProjectStore, familiaId: string, x: number, y: number, z: number): Id {
-  if (!store.project.componentFamilies?.[familiaId]) store.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca(familiaId)!) });
-  const fam = familiaDaBiblioteca(familiaId)!;
-  const id = ids('livre');
-  store.exec({
-    type: 'addComponent',
-    component: { id, kind: 'component', familyId: familiaId, typeId: fam.tipoPadrao ?? fam.tipos[0]?.id ?? null, levelId: 'lv_0', x, y, z, rotation: 0, mirrored: false, values: { hInst: 0 }, mark: id } as unknown as Component,
-  });
-  return id;
 }
 
 const portasDe = (store: ProjectStore, comp: Id): LigacaoAberta[] => ligacoesAbertas(store.project).filter((l) => l.componentId === comp && l.lig.dominio === 'eletroduto');
@@ -112,7 +99,7 @@ describe('Ligar: eletroduto rígido com caixa de passagem de ângulo e tipo úni
     expect(ok.ok).toBe(true);
     const caixas = comCaixa(store);
     expect(caixas).toHaveLength(1);
-    expect(caixas[0]!.values.ang).toBeCloseTo(30, 3);
+    expect(caixas[0]!.values!.ang).toBeCloseTo(30, 3);
     // Dois tubos ou mais ligados às duas bocas da caixa.
     const ligadas = Object.values(store.project.elements).filter((e) => e.id !== caixas[0]!.id && isComponent(e) && JSON.stringify(e).includes(caixas[0]!.id));
     expect(ligadas.length).toBeGreaterThanOrEqual(2);
@@ -127,8 +114,8 @@ describe('Ligar: eletroduto rígido com caixa de passagem de ângulo e tipo úni
     const { store, alt } = ligar30(RIGIDO)!;
     expect(aplicarPlanoTrecho(makeEnv(store).env, alt, 'Ligar teste').ok).toBe(true);
     const cx = comCaixa(store)[0]!;
-    store.exec({ type: 'updateComponent', id: cx.id, patch: { values: { ...cx.values, ang: 25 } } } as never);
-    expect((store.project.elements[cx.id] as Component).values.ang).toBe(25);
+    store.exec({ type: 'updateComponent', id: cx.id, patch: { values: { ...(cx.values ?? {}), ang: 25 } } } as never);
+    expect((store.project.elements[cx.id] as Component).values!.ang).toBe(25);
     store.exec({ type: 'deleteElements', ids: [cx.id] } as never);
     expect(store.project.elements[cx.id]).toBeUndefined();
   });

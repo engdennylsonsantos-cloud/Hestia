@@ -30,7 +30,7 @@ const portas = (f: Familia) => (f.ligacoes ?? []).filter((l) => l.dominio === 'e
 describe('pontos de saída de eletroduto em toda família elétrica (F3)', () => {
   it('o levantamento acha as famílias elétricas esperadas (não pode ficar vazio nem perder as principais)', () => {
     const ids = new Set(ELETRICAS.map((f) => f.id));
-    for (const id of ['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_luminaria_pendente', 'fam_luminaria_linear', 'fam_luminaria_arandela', 'fam_luminaria_plafon_redondo', 'fam_krona_eletrica_caixa_4x4', 'fam_quadro_distribuicao_eletrico', 'fam_eletrocalha_reta', 'fam_tomada', 'fam_interruptor', 'fam_luminaria_teto', 'fam_quadro_distribuicao', 'fam_tigre_tigreflex_amarelo']) expect(ids.has(id), id).toBe(true);
+    for (const id of ['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_luminaria_pendente', 'fam_luminaria_linear', 'fam_luminaria_arandela', 'fam_luminaria_plafon_redondo', 'fam_eletrica_caixa_4x4', 'fam_quadro_distribuicao_eletrico', 'fam_eletrocalha_reta', 'fam_tomada', 'fam_interruptor', 'fam_luminaria_teto', 'fam_quadro_distribuicao', 'fam_eletroduto_corrugado_amarelo']) expect(ids.has(id), id).toBe(true);
     expect(ELETRICAS.length).toBeGreaterThanOrEqual(30);
   });
 

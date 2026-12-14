@@ -1,4 +1,4 @@
-import { catalogoTigre, tabelaTigre, TIGRE_FABRICANTE } from './tigreComum.ts';
+import { catalogoComum, tabelaComum, TIGRE_FABRICANTE } from './tigreComum.ts';
 
 /*
  * Tigre, linha soldável (água fria, ficha técnica de 07/2025). Transcrição MANUAL das tabelas "Dimensões (mm)" do texto
@@ -32,7 +32,7 @@ const FONTE = {
 };
 
 const ITENS_TUBO = [
-  tabelaTigre({
+  tabelaComum({
     id: 'tubo_soldavel_3m',
     nome: 'Tubo Soldável 3 m',
     tipo: 'tubo',
@@ -47,7 +47,7 @@ const ITENS_TUBO = [
       L: [3000, 3000, 3000, 3000, 3000, 3000],
     },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'tubo_soldavel_6m',
     nome: 'Tubo Soldável 6 m',
     tipo: 'tubo',
@@ -65,7 +65,7 @@ const ITENS_TUBO = [
 ];
 
 const ITENS_ADAPTADOR = [
-  tabelaTigre({
+  tabelaComum({
     id: 'adaptador_soldavel_anel_caixa_dagua',
     nome: 'Adaptador Soldável com Anel para Caixa d’água',
     tipo: 'adaptador',
@@ -76,7 +76,7 @@ const ITENS_ADAPTADOR = [
     cotas: { A: [61, 61, 64, 64, 67, 67], B: [17, 17, 20, 20, 23, 23], D: [20, 25, 32, 40, 50, 60], D1: [64.1, 70.1, 79.4, 87.4, 87.4, 108.7], D2: [60, 66, 74, 82, 82, 102] },
     notas: { '20': 'A linha d (rosca em polegada) não foi transcrita.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'adaptador_soldavel_flanges_caixa_dagua',
     nome: 'Adaptador Soldável com Flanges Livres para Caixa d’água',
     tipo: 'adaptador',
@@ -86,7 +86,7 @@ const ITENS_ADAPTADOR = [
     bitolas: ['75 x 2½”', '85 x 3”', '110 x 4”'],
     cotas: { A: [250, 255, 275], D: [75, 85, 110] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'adaptador_soldavel_longo_flanges_caixa_dagua',
     nome: 'Adaptador Soldável Longo com Flanges Livres para Caixa d’água',
     tipo: 'adaptador',
@@ -97,7 +97,7 @@ const ITENS_ADAPTADOR = [
     cotas: { A: [290, 295, 315], D: [75, 85, 110] },
     notas: { '75 x 2½”': 'O catálogo diz que este produto vem sem anel.', '85 x 3”': 'Vem sem anel (ver nota da bitola 75).', '110 x 4”': 'Vem sem anel (ver nota da bitola 75).' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'adaptador_soldavel_curto_bolsa_rosca_registro',
     nome: 'Adaptador Soldável Curto com Bolsa e Rosca para Registro',
     tipo: 'adaptador',
@@ -111,7 +111,7 @@ const ITENS_ADAPTADOR = [
 ];
 
 const ITENS_CONEXAO_A = [
-  tabelaTigre({
+  tabelaComum({
     id: 'bracadeira_soldavel',
     nome: 'Braçadeira para Tubo Soldável',
     tipo: 'braçadeira',
@@ -122,7 +122,7 @@ const ITENS_CONEXAO_A = [
     cotas: { A: [14.25, 17], B: [20, 20], C: [15, 15], D: [20, 25], e: [2.8, 3.5] },
     notas: { '20': 'Cota B (20) maior que C (15): a regra de bolsa não vale para braçadeira.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'bucha_reducao_soldavel_curta',
     nome: 'Bucha de Redução Soldável Curta',
     tipo: 'bucha',
@@ -133,7 +133,7 @@ const ITENS_CONEXAO_A = [
     cotas: { A: [18.5, 22, 26, 31, 36, 43.5, 48.5, 31], D: [25, 32, 40, 50, 60, 75, 85, 110], d: [20, 25, 32, 40, 50, 60, 75, 85] },
     notas: { '110 x 85': 'A = 31 é menor que o da 85 x 75 (48,5): conferir a impressão.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'bucha_reducao_soldavel_longa',
     nome: 'Bucha de Redução Soldável Longa',
     tipo: 'bucha',
@@ -148,7 +148,7 @@ const ITENS_CONEXAO_A = [
     },
     notas: { '50 x 25': 'A = 31 é menor que o da 40 x 25 (51,8): conferir a impressão.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'cap_soldavel',
     nome: 'Cap Soldável',
     tipo: 'cap',
@@ -164,7 +164,7 @@ const ITENS_CONEXAO_A = [
     },
     notas: { '60': 'D2 = 38,6 foge da sequência (57,2 na 50 e 85,6 na 75): conferir.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'cruzeta_soldavel',
     nome: 'Cruzeta Soldável',
     tipo: 'cruzeta',
@@ -175,7 +175,7 @@ const ITENS_CONEXAO_A = [
     cotas: { A: [32, 57], B: [18.5, 31], D: [25, 50] },
     notas: { '20': 'Na tabela, D = 25 aparece com a bitola 20: conferir.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'curva_45_soldavel',
     nome: 'Curva 45° Soldável',
     tipo: 'curva45',
@@ -185,7 +185,7 @@ const ITENS_CONEXAO_A = [
     bitolas: DN_9,
     cotas: { A: [50, 60, 68, 88, 95, 105, 135, 155, 215], D: [20, 25, 32, 40, 50, 60, 75, 85, 110], R: [35, 50, 60, 70, 80, 100, 130, 150, 200] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'curva_90_soldavel',
     nome: 'Curva 90° Soldável',
     tipo: 'curva90',
@@ -199,7 +199,7 @@ const ITENS_CONEXAO_A = [
 ];
 
 const ITENS_CONEXAO_B = [
-  tabelaTigre({
+  tabelaComum({
     id: 'joelho_45_soldavel',
     nome: 'Joelho 45° Soldável',
     tipo: 'joelho45',
@@ -209,7 +209,7 @@ const ITENS_CONEXAO_B = [
     bitolas: DN_9,
     cotas: { A: [22.3, 25, 32, 40, 50, 60, 75, 85, 110], D: [20, 24.5, 29.5, 35.5, 42.5, 49.5, 60, 67.5, 85.5] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'joelho_90_soldavel',
     nome: 'Joelho 90° Soldável',
     tipo: 'joelho90',
@@ -220,7 +220,7 @@ const ITENS_CONEXAO_B = [
     cotas: { A: [27, 32, 39, 47, 57, 67, 75, 85, 124], D: [20, 25, 32, 40, 50, 60, 87.2, 97.7, 110] },
     notas: { '75': 'D = 87,2 na 75 e 97,7 na 85 não segue a série (75 e 85 mm): conferir.' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'joelho_90_soldavel_bucha_latao',
     nome: 'Joelho 90° Soldável e com Bucha de Latão',
     tipo: 'joelho90',
@@ -230,7 +230,7 @@ const ITENS_CONEXAO_B = [
     bitolas: ['20 x ½”', '25 x ¾”', '25 x ½”', '32 x ¾”'],
     cotas: { A: [27, 31, 31, 37], D: [20, 25, 25, 32] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'joelho_90_soldavel_rosca',
     nome: 'Joelho 90° Soldável e com Rosca',
     tipo: 'joelho90',
@@ -240,7 +240,7 @@ const ITENS_CONEXAO_B = [
     bitolas: ['20 x ½”', '25 x ¾”', '25 x ½”', '32 x ¾”'],
     cotas: { A: [30, 32, 34, 37], B: [28, 30, 32, 32], D: [20, 25, 25, 32] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'joelho_reducao_90_soldavel',
     nome: 'Joelho de Redução 90° Soldável',
     tipo: 'joelho90',
@@ -250,7 +250,7 @@ const ITENS_CONEXAO_B = [
     bitolas: ['25 x 20', '32 x 25'],
     cotas: { A: [29.5, 35.5], B: [29, 42], D: [25, 32], d: [20, 25] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'luva_correr_soldavel',
     nome: 'Luva de Correr para Tubo Soldável',
     tipo: 'luva',
@@ -260,7 +260,7 @@ const ITENS_CONEXAO_B = [
     bitolas: ['20', '25', '32', '40', '50', '60'],
     cotas: { A: [46, 51.5, 59, 75, 83, 94.5], D: [20.4, 25.4, 32.4, 40.4, 50.4, 60.4], D1: [30.6, 36, 46.2, 59.3, 66.5, 80.1] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'luva_reducao_soldavel',
     nome: 'Luva de Redução Soldável',
     tipo: 'luva',
@@ -271,7 +271,7 @@ const ITENS_CONEXAO_B = [
     cotas: { A: [41, 53, 68, 64.8, 72.5, 91.8, 132.2], D: [25, 32, 40, 50, 60, 75, 110], d: [20, 25, 32, 25, 50, 60, 75] },
     notas: { '75 x 60': 'Disponível sob consulta de prazo (asterisco na ficha).', '110 x 75': 'Disponível sob consulta de prazo (asterisco na ficha).' },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'luva_soldavel',
     nome: 'Luva Soldável',
     tipo: 'luva',
@@ -284,7 +284,7 @@ const ITENS_CONEXAO_B = [
 ];
 
 const ITENS_CONEXAO_C = [
-  tabelaTigre({
+  tabelaComum({
     id: 'luva_soldavel_bucha_latao',
     nome: 'Luva Soldável e com Bucha de Latão',
     tipo: 'luva',
@@ -294,7 +294,7 @@ const ITENS_CONEXAO_C = [
     bitolas: ['20 x ½”', '25 x ¾”', '25 x ½”', '32 x 1”'],
     cotas: { A: [31, 36, 36, 47.6], D: [20, 25, 25, 32] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'luva_soldavel_rosca',
     nome: 'Luva Soldável e com Rosca',
     tipo: 'luva',
@@ -304,7 +304,7 @@ const ITENS_CONEXAO_C = [
     bitolas: ['20 x ½”', '25 x ½”', '25 x ¾”', '32 x 1”', '40 x 1¼”', '50 x 1½”'],
     cotas: { A: [33, 41, 38, 49, 54.4, 60], D: [20, 25, 25, 32, 40, 50] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'te_reducao_soldavel',
     nome: 'Tê de Redução Soldável',
     tipo: 'te',
@@ -323,7 +323,7 @@ const ITENS_CONEXAO_C = [
       '75 x 60': 'Disponível sob consulta de prazo (asterisco na ficha).',
     },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'te_soldavel',
     nome: 'Tê Soldável',
     tipo: 'te',
@@ -333,7 +333,7 @@ const ITENS_CONEXAO_C = [
     bitolas: DN_9,
     cotas: { A: [54, 64, 78, 94, 114, 142.6, 174.5, 195.4, 248], B: [27, 32, 39, 47, 57, 71.3, 87.2, 97.7, 124], D: [20, 25, 32, 40, 50, 60, 75, 85, 110] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'te_soldavel_bucha_latao',
     nome: 'Tê Soldável e com Bucha de Latão na Bolsa Central',
     tipo: 'te',
@@ -343,7 +343,7 @@ const ITENS_CONEXAO_C = [
     bitolas: ['20 x ½”', '25 x ¾”', '25 x ½”', '32 x ¾”'],
     cotas: { A: [54, 65, 59, 72], B: [27, 32, 30.5, 35.5], D: [20, 25, 25, 32] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'te_soldavel_rosca',
     nome: 'Tê Soldável e com Rosca na Bolsa Central',
     tipo: 'te',
@@ -353,7 +353,7 @@ const ITENS_CONEXAO_C = [
     bitolas: ['20 x ½”', '25 x ¾”', '25 x ½”', '32 x ¾”'],
     cotas: { A: [53, 58, 61, 78], B: [29.5, 32.5, 34, 35.5], D: [20, 25, 25, 32] },
   }),
-  tabelaTigre({
+  tabelaComum({
     id: 'uniao_soldavel',
     nome: 'União Soldável',
     tipo: 'uniao',
@@ -366,7 +366,7 @@ const ITENS_CONEXAO_C = [
   }),
 ];
 
-export const TIGRE_SOLDAVEL = catalogoTigre({
+export const TIGRE_SOLDAVEL = catalogoComum({
   id: 'catalogo_tigre_soldavel',
   nome: 'Tigre Linha Soldável (água fria)',
   dominio: 'agua_fria',

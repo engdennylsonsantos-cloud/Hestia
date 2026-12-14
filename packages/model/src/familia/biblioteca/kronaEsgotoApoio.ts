@@ -20,7 +20,7 @@ import { SISTEMA_ESGOTO } from './tuboEsgotoApoio.ts';
 
 export const MATERIAL_KRONA_ESGOTO = 'mat_pvc';
 
-export function itemKrona(id: string): ItemCatalogo {
+export function itemCatalogo(id: string): ItemCatalogo {
   const it = [...KRONA_ESGOTO.itens, ...KRONA_SOLDAVEL.itens].find((i) => i.id === id);
   if (!it) throw new Error(`Catálogo da Krona: item “${id}” não existe`);
   return it;
@@ -41,11 +41,11 @@ export const ESGOTO: Contexto = { dominio: 'esgoto', sistema: SISTEMA_ESGOTO };
 export const AGUA_FRIA: Contexto = { dominio: 'agua_fria', sistema: 'Água fria' };
 export const ELETRICA: Contexto = { dominio: 'eletroduto', sistema: 'Eletroduto' };
 
-export type SerieKrona = 'normal' | 'reforcada' | 'soldavel';
+export type SerieCatalogo = 'normal' | 'reforcada' | 'soldavel';
 
 /** Espessura da parede por bitola numérica, juntando os tubos da série (nunca inventa: bitola sem tubo fica sem espessura). */
-export function espessurasDoTubo(serie: SerieKrona): Map<number, number> {
-  const itens = serie === 'normal' ? ITENS_TUBO_NORMAL.map(itemKrona) : serie === 'soldavel' ? [itemKrona(ITEM_TUBO_SOLDAVEL)] : [itemKrona(ITEM_TUBO_REFORCADO)];
+export function espessurasDoTubo(serie: SerieCatalogo): Map<number, number> {
+  const itens = serie === 'normal' ? ITENS_TUBO_NORMAL.map(itemCatalogo) : serie === 'soldavel' ? [itemCatalogo(ITEM_TUBO_SOLDAVEL)] : [itemCatalogo(ITEM_TUBO_REFORCADO)];
   const mapa = new Map<number, number>();
   for (const it of itens) {
     for (const l of it.linhas) {
@@ -74,14 +74,14 @@ export interface PedidoItem {
   copias?: Record<string, string>;
   /** Códigos de produto a deixar de fora (erro de impressão conhecido no PDF; documentar no README dos catálogos). */
   excluir?: string[];
-  serie: SerieKrona;
+  serie: SerieCatalogo;
   /** A conexão traz o diâmetro externo A: a espessura é (A − D) / 2 (soldável), em vez da do tubo. A coluna A vai para o id `Aext`. */
   espessuraDoA?: boolean;
 }
 
 /** Junta os itens, renomeia as colunas para ids de parâmetro e acrescenta `e` (espessura). Linhas incompletas saem. */
 export function itemDaFamilia(id: string, nome: string, p: PedidoItem): ItemCatalogo {
-  const cat = p.itens.map(itemKrona);
+  const cat = p.itens.map(itemCatalogo);
   const colunas = Object.keys(p.mapa);
   const junto = juntarItens(id, nome, cat, colunas, p.padroes);
   const esp = espessurasDoTubo(p.serie);
@@ -131,7 +131,7 @@ export function parametrosDoItem(item: ItemCatalogo): Parametro[] {
   return params;
 }
 
-export const dimensaoKrona = (id: 'L' | 'A' | 'P', nome: string): Parametro => comprimento(id, nome, 100, 1, 6000, 1);
+export const dimensaoCatalogo = (id: 'L' | 'A' | 'P', nome: string): Parametro => comprimento(id, nome, 100, 1, 6000, 1);
 
 /** Anel de PVC: externo e interno por fórmula. */
 export const anel = (ext: string, int: string) => ({ tipo: 'anel' as const, diametroExterno: ext, diametroInterno: int });
@@ -147,7 +147,7 @@ export function disco(id: string, nome: string, diametro: string, comp: string, 
 }
 
 /** Ligação de esgoto; `bolsa` é a expressão da profundidade da bolsa (sem ela, a ligação é ponta lisa). Vai em `encaixe` (ficha P1). */
-export function ligacaoKrona(ctx: Contexto, id: string, nome: string, posicao: Ponto3, direcao: Ponto3, diametro: string, bolsa?: string, aceitaMesmoTipo = false): Ligacao {
+export function ligacaoCatalogo(ctx: Contexto, id: string, nome: string, posicao: Ponto3, direcao: Ponto3, diametro: string, bolsa?: string, aceitaMesmoTipo = false): Ligacao {
   return {
     id, nome, dominio: ctx.dominio, sistema: ctx.sistema, secao: 'redonda', posicao, direcao, diametro, fluxo: 'ambos',
     encaixe: bolsa ? { tipo: 'bolsa', profundidade: bolsa } : { tipo: 'ponta', ...(aceitaMesmoTipo ? { aceitaMesmoTipo: true } : {}) },
@@ -187,7 +187,7 @@ export interface DadosKrona {
 }
 
 /** Família de tubulação montada do catálogo: parâmetros derivados, tipos por bitola e fonte citada na descrição. */
-export function familiaKrona(d: DadosKrona): Familia {
+export function familiaCatalogo(d: DadosKrona): Familia {
   const chave = parametroChave(d.item);
   const tipos = tiposDoItem(d.item, d.caixa);
   const padraoTipo = tipos.find((t) => t.valores[chave.id] === chave.padrao)?.id ?? tipos[0]?.id ?? '';
@@ -197,7 +197,7 @@ export function familiaKrona(d: DadosKrona): Familia {
     categoria: d.categoria,
     disciplina: d.disciplina ?? 'hidrossanitario',
     descricao: `${d.descricao} Medidas lidas de ${d.fonte ?? `catálogo da Krona (${d.item.serie}, página ${d.item.pagina ?? '?'})`}; estado: ${d.item.estado}. Geometria simplificada. Não afirma conformidade com norma.`,
-    parametros: [chave, ...parametrosDoItem(d.item), dimensaoKrona('L', 'Comprimento'), dimensaoKrona('A', 'Altura'), dimensaoKrona('P', 'Profundidade')],
+    parametros: [chave, ...parametrosDoItem(d.item), dimensaoCatalogo('L', 'Comprimento'), dimensaoCatalogo('A', 'Altura'), dimensaoCatalogo('P', 'Profundidade')],
     pecas: [],
     conectores: [],
     tipos,
@@ -207,7 +207,7 @@ export function familiaKrona(d: DadosKrona): Familia {
 }
 
 /** Especificação de uma família do catálogo: itens a juntar, geometria (receita) e classe IFC. */
-export interface SpecKrona {
+export interface SpecCatalogo {
   id: string;
   nome: string;
   categoria: 'tubulacao' | 'conexao_tubo';
@@ -218,12 +218,12 @@ export interface SpecKrona {
 }
 
 /** Material visual de cada linha de produto (cor do PVC da Krona: esgoto branco, reforçado bege, soldável marrom). */
-export const MATERIAL_POR_SERIE: Readonly<Record<SerieKrona, string>> = { normal: 'mat_pvc_branco', reforcada: 'mat_pvc_bege', soldavel: 'mat_pvc_marrom' };
+export const MATERIAL_POR_SERIE: Readonly<Record<SerieCatalogo, string>> = { normal: 'mat_pvc_branco', reforcada: 'mat_pvc_bege', soldavel: 'mat_pvc_marrom' };
 
 /** Corpos com o material trocado (a receita traz o apelido genérico `mat_pvc`). */
 export const comMaterial = (corpos: Corpo[], material: string): Corpo[] => corpos.map((c) => ({ ...c, material }));
 
-export function montarKrona(s: SpecKrona): Familia {
+export function montarCatalogo(s: SpecCatalogo): Familia {
   const item = itemDaFamilia(s.id, s.nome, s.pedido);
-  return familiaKrona({ id: s.id, nome: s.nome, categoria: s.categoria, descricao: s.descricao, item, corpos: comMaterial(s.receita.corpos, MATERIAL_POR_SERIE[s.pedido.serie]), ligacoes: s.receita.ligacoes, ifc: s.ifc, caixa: s.receita.caixa });
+  return familiaCatalogo({ id: s.id, nome: s.nome, categoria: s.categoria, descricao: s.descricao, item, corpos: comMaterial(s.receita.corpos, MATERIAL_POR_SERIE[s.pedido.serie]), ligacoes: s.receita.ligacoes, ifc: s.ifc, caixa: s.receita.caixa });
 }

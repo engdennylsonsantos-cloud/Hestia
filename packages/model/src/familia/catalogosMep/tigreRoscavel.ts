@@ -1,4 +1,4 @@
-import { catalogoTigre, tabelaTigre, TIGRE_FABRICANTE } from './tigreComum.ts';
+import { catalogoComum, tabelaComum, TIGRE_FABRICANTE } from './tigreComum.ts';
 
 /*
  * Tigre, linha roscável (água fria, ficha técnica de 01/2014). Transcrição MANUAL das tabelas "Dimensões" do texto do pdftotext.
@@ -34,13 +34,13 @@ const FONTE = {
   sha256: 'fed95ca7b779392114eecb8c60a35fce248e32a06fe068e38e03ac06f3fcd665',
 };
 
-export const TIGRE_ROSCAVEL = catalogoTigre({
+export const TIGRE_ROSCAVEL = catalogoComum({
   id: 'catalogo_tigre_roscavel',
   nome: 'Tigre Linha Roscável (água fria)',
   dominio: 'agua_fria',
   fonte: FONTE,
   itens: [
-    tabelaTigre({
+    tabelaComum({
       id: 'tubo_roscavel_6m',
       nome: 'Tubo Roscável 6 m',
       tipo: 'tubo',
@@ -54,7 +54,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       },
       notas: { '1 1/4”': 'Impresso como "1.1/4"; lido como 1 1/4 polegada.' },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'tubo_roscavel_3m',
       nome: 'Tubo Roscável 3 m',
       tipo: 'tubo',
@@ -64,7 +64,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_6,
       cotas: { B: [13.2, 14.5, 16.8, 19.1, 19.1, 23.4], L: [3000, 3000, 3000, 3000, 3000, 3000] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'adaptador_roscavel_anel_caixa_dagua',
       nome: 'Adaptador Roscável com Anel para Caixa d’água',
       tipo: 'adaptador',
@@ -74,7 +74,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_6,
       cotas: { A: [61, 61, 64, 64, 67, 67], B: [17, 17, 20, 20, 23, 23], D1: [64.1, 70.1, 79.4, 87.4, 94.7, 108.7], D2: [60, 66, 74, 82, 88, 102] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'bracadeira_roscavel',
       nome: 'Braçadeira para Tubo Roscável',
       tipo: 'braçadeira',
@@ -85,7 +85,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       cotas: { A: [15.5, 18.5], B: [20, 20], C: [15, 15], e: [2.8, 3.5] },
       notas: { '1/2”': 'Cota B (20) maior que C (15): a regra de bolsa não vale para braçadeira.' },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'cap_roscavel',
       nome: 'Cap Roscável',
       tipo: 'cap',
@@ -95,7 +95,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [23.5, 26.2, 31.1, 35.5, 37, 43.9, 53.5, 65.1, 84.4], D2: [30, 36.5, 44, 54, 61, 74.5, 92.5, 100.4, 134.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'cruzeta_roscavel',
       nome: 'Cruzeta Roscável',
       tipo: 'cruzeta',
@@ -105,7 +105,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_6,
       cotas: { A: [56, 65.5, 75, 98.8, 118.8, 131], B: [28, 32.75, 37.5, 49.4, 59.4, 65.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'curva_90_roscavel',
       nome: 'Curva 90° Roscável',
       tipo: 'curva90',
@@ -115,7 +115,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [50.5, 62.3, 78, 123.4, 134.2, 165.3, 199, 246.5, 315.1], R: [42, 53, 67, 65.9, 85.5, 99.8, 144.2, 157.2, 191.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'flange_roscavel_sextavado',
       nome: 'Flange Roscável com Sextavado',
       tipo: 'flange',
@@ -129,7 +129,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
         e: [5.5, 6.2, 6.5, 7, 6.4, 7.2, 13.2, 13.8, 15],
       },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'joelho_45_roscavel',
       nome: 'Joelho 45° Roscável',
       tipo: 'joelho45',
@@ -139,7 +139,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [22, 25, 30, 34.5, 36, 48.35, 58.8, 61.4, 70] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'joelho_90_roscavel',
       nome: 'Joelho 90° Roscável',
       tipo: 'joelho90',
@@ -149,7 +149,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [28, 32.5, 39.5, 46.5, 50, 60.5, 70.4, 81, 103.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'joelho_90_roscavel_bucha_latao',
       nome: 'Joelho 90° Roscável com Bucha de Latão',
       tipo: 'joelho90',
@@ -159,7 +159,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ['1/2”', '3/4”', '3/4 x 1/2”'],
       cotas: { A: [28, 32.5, 31], B: [28, 32.5, 29.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'joelho_reducao_90_roscavel',
       nome: 'Joelho Redução 90° Roscável',
       tipo: 'joelho90',
@@ -169,7 +169,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ['3/4 x 1/2”', '1 x 3/4”'],
       cotas: { A1: [31, 36], A2: [29.5, 36], B1: [17, 18.5], B2: [18.5, 22] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'juncao_45_roscavel',
       nome: 'Junção 45° Roscável',
       tipo: 'juncao45',
@@ -179,7 +179,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_6,
       cotas: { A: [67, 78, 95.5, 113.1, 125, 149.5], B: [45, 53.5, 66, 65, 88.4, 107.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'luva_correr_roscavel',
       nome: 'Luva de Correr Roscável',
       tipo: 'luva',
@@ -189,7 +189,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_6,
       cotas: { A: [46, 51.5, 59, 75, 83, 94.5], D: [21.4, 26.9, 33.6, 42.4, 48.4, 60.4], D1: [32.8, 38.7, 46.2, 59.3, 66.5, 80.1] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'luva_reducao_roscavel',
       nome: 'Luva de Redução Roscável',
       tipo: 'luva',
@@ -199,7 +199,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ['3/4 x 1/2”', '1 x 3/4”'],
       cotas: { A: [40.2, 45.7] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'luva_roscavel',
       nome: 'Luva Roscável',
       tipo: 'luva',
@@ -209,7 +209,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [37, 40, 47.5, 53, 53, 61.5, 71, 78.5, 91] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'nipel_roscavel',
       nome: 'Nípel Roscável',
       tipo: 'nipel',
@@ -219,7 +219,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [41, 45, 53, 59, 60, 67.5, 74.5, 87, 100], B: [7, 8, 9, 10, 11, 10.5, 13.7, 14, 15] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'plug_roscavel',
       nome: 'Plug Roscável',
       tipo: 'plug',
@@ -229,7 +229,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_6,
       cotas: { A: [25.5, 28.5, 29.8, 30.5, 38.5, 44] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'te_reducao_roscavel',
       nome: 'Tê de Redução Roscável',
       tipo: 'te',
@@ -239,7 +239,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ['3/4 x 1/2”', '1 x 3/4”', '1 1/2 x 3/4”'],
       cotas: { A: [59, 72, 79], B: [31, 36, 44] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'te_roscavel',
       nome: 'Tê Roscável',
       tipo: 'te',
@@ -249,7 +249,7 @@ export const TIGRE_ROSCAVEL = catalogoTigre({
       bitolas: ROSCA_9,
       cotas: { A: [56, 65, 79, 93, 100, 121, 139.4, 168, 200], B: [28, 32.5, 39.5, 46.5, 50, 60.5, 69.7, 84, 100] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'uniao_roscavel',
       nome: 'União Roscável',
       tipo: 'uniao',

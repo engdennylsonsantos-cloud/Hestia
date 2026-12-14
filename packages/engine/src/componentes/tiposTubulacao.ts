@@ -138,54 +138,54 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     },
   },
   {
-    // Eletroduto rígido soldável da Krona (ficha C3). SÓ as peças que o catálogo transcrito tem: curva 90° (DN 20, 25, 32) e luva
+    // Eletroduto rígido soldável do fabricante (ficha C3). SÓ as peças que o catálogo transcrito tem: curva 90° (DN 20, 25, 32) e luva
     // (DN 20 e 25; DN 32 não tem luva no catálogo). Curva 45° (valor típico de mercado, conferir) entra como peça neutra; tê, junção, redução e tampão NÃO existem: a regra fica vazia e o
     // encontro vira aviso, sem peça inventada. Bitolas = as do tubo do catálogo (CONFERIR).
-    id: 'krona_eletroduto_pvc',
-    rotulo: 'Eletroduto PVC rígido soldável — Krona',
+    id: 'eletroduto_pvc_rigido',
+    rotulo: 'Eletroduto PVC rígido soldável',
     dominio: 'eletroduto',
-    linha: 'eletroduto rígido soldável da Krona',
+    linha: 'eletroduto rígido soldável do fabricante',
     bitolas: [20, 25, 32],
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
     regras: {
-      tubo: 'fam_krona_eletrica_tubo_corte',
-      curva90: 'fam_krona_eletrica_curva90',
+      tubo: 'fam_eletrica_tubo_corte',
+      curva90: 'fam_eletrica_curva90',
       curva45: 'fam_eletroduto_curva45',
       te: '',
       juncao45: '',
-      luva: 'fam_krona_eletrica_luva',
+      luva: 'fam_eletrica_luva',
       reducao: '',
       tampao: '',
     },
   },
   {
-    // Eletroduto CORRUGADO Tigreflex (ficha F2): sem curva, luva nem tê (regras vazias); a ferramenta Eletroduto muda de direção e de
-    // cota livremente, no limite do raio mínimo de curvatura (provisório, CONFERIR). Bitolas e medidas do catálogo da Tigre (CONFERIR).
-    id: 'tigreflex_corrugado',
-    rotulo: 'Eletroduto corrugado Tigreflex amarelo — Tigre',
+    // Eletroduto CORRUGADO (ficha F2): sem curva, luva nem tê (regras vazias); a ferramenta Eletroduto muda de direção e de
+    // cota livremente, no limite do raio mínimo de curvatura (provisório, CONFERIR). Bitolas e medidas do catálogo do fabricante (CONFERIR).
+    id: 'eletroduto_corrugado',
+    rotulo: 'Eletroduto corrugado amarelo',
     dominio: 'eletroduto',
-    linha: 'eletroduto corrugado Tigreflex amarelo da Tigre',
+    linha: 'eletroduto corrugado amarelo do fabricante',
     bitolas: [20, 25, 32],
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
     semConexoes: true,
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
-    regras: { tubo: 'fam_tigre_tigreflex_amarelo', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
+    regras: { tubo: 'fam_eletroduto_corrugado_amarelo', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
   },
   {
-    // Eletroduto CORRUGADO Tigreflex (ficha F2): sem curva, luva nem tê (regras vazias); a ferramenta Eletroduto muda de direção e de
-    // cota livremente, no limite do raio mínimo de curvatura (provisório, CONFERIR). Bitolas e medidas do catálogo da Tigre (CONFERIR).
-    id: 'tigreflex_corrugado_reforcado',
-    rotulo: 'Eletroduto corrugado Tigreflex reforçado — Tigre',
+    // Eletroduto CORRUGADO (ficha F2): sem curva, luva nem tê (regras vazias); a ferramenta Eletroduto muda de direção e de
+    // cota livremente, no limite do raio mínimo de curvatura (provisório, CONFERIR). Bitolas e medidas do catálogo do fabricante (CONFERIR).
+    id: 'eletroduto_corrugado_reforcado',
+    rotulo: 'Eletroduto corrugado reforçado',
     dominio: 'eletroduto',
-    linha: 'eletroduto corrugado Tigreflex reforçado da Tigre',
+    linha: 'eletroduto corrugado reforçado do fabricante',
     bitolas: [20, 25, 32],
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
     semConexoes: true,
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
-    regras: { tubo: 'fam_tigre_tigreflex_reforcado', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
+    regras: { tubo: 'fam_eletroduto_corrugado_reforcado', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
   },
   ...TIPOS_VENTILACAO,
   ...TIPOS_PLUVIAL,

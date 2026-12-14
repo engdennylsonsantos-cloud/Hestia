@@ -113,7 +113,7 @@ describe('campos do tipo', () => {
     const p = loja().project;
     expect(camposDoTipo(esgoto(p))).toEqual(['declividadePadrao', 'comprimentoBarra', 'emendaDeBarra', 'trechoMinimoEntreConexoes', 'alinhamentoExcentrica']);
     expect(camposDoTipo(tipoDoProjeto(p, 'krona_soldavel')!)).toEqual(['comprimentoBarra', 'emendaDeBarra', 'trechoMinimoEntreConexoes']);
-    expect(camposDoTipo(tipoDoProjeto(p, 'tigreflex_corrugado')!)).toEqual(['trechoMinimoEntreConexoes']);
+    expect(camposDoTipo(tipoDoProjeto(p, 'eletroduto_corrugado')!)).toEqual(['trechoMinimoEntreConexoes']);
   });
 
   it('mostra o efetivo e marca o campo editado; voltar ao padrão desmarca', () => {

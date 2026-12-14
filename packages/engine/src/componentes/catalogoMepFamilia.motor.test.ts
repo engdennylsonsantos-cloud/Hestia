@@ -1,4 +1,4 @@
-import { BIBLIOTECA_MEP, RECEITAS_MEP, csvDoItem, familiaDoItem, itemDeCsv, itemKronaPublico, paraIdsDeParametro, validarFamilia, type DominioMep } from '@hestia/model';
+import { BIBLIOTECA_MEP, RECEITAS_MEP, csvDoItem, familiaDoItem, itemDeCsv, itemCatalogoPublico, paraIdsDeParametro, validarFamilia, type DominioMep } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { malhaDosCorpos } from './corposMalha.ts';
 import { resolverFamilia } from './resolver.ts';
@@ -45,7 +45,7 @@ describe('catálogo próprio → família', () => {
     expect(r.ok).toBe(true);
   });
   it('copiar um item do fabricante para editar: as letras do desenho viram ids de parâmetro e a família sai igual à da biblioteca', () => {
-    const original = itemKronaPublico('joelho_90_esgoto_primario');
+    const original = itemCatalogoPublico('joelho_90_esgoto_primario');
     const meu = paraIdsDeParametro(original, 'meu_copia', 'Cópia do joelho');
     expect(Object.keys(meu.colunas)).toEqual(expect.arrayContaining(['B', 'Z', 'Db', 'De']));
     expect(meu.estado).toBe('CONFERIR');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemCatalogo } from '../catalogoMep.ts';
 import { KRONA_ESGOTO } from '../catalogosMep/kronaEsgoto.ts';
-import { itemKrona } from './kronaEsgotoApoio.ts';
+import { itemCatalogo } from './kronaEsgotoApoio.ts';
 
 /*
  * Peças da Krona com TRANSCRIÇÃO no catálogo e SEM família (ficha D3): nenhuma receita existente em kronaReceitas.ts serve a elas
@@ -47,7 +47,7 @@ describe('Krona esgoto: peças pendentes (catálogo transcrito, sem família)', 
   });
 
   it.each(PECAS)('$id: página, estado CONFERIR e códigos do PDF', (p) => {
-    const item = itemKrona(p.id);
+    const item = itemCatalogo(p.id);
     expect(item.pagina).toBe(p.pagina);
     expect(item.estado).toBe('CONFERIR');
     expect(item.linhas.map((l) => l.codigo)).toEqual(p.codigos);
@@ -55,10 +55,10 @@ describe('Krona esgoto: peças pendentes (catálogo transcrito, sem família)', 
 
   it.each(PECAS)('$id: cotas de uma linha iguais às do PDF', (p) => {
     const [codigo, cotas] = p.amostra;
-    expect(linhaDe(itemKrona(p.id), codigo)).toEqual(cotas);
+    expect(linhaDe(itemCatalogo(p.id), codigo)).toEqual(cotas);
   });
 
   it('o anel de vedação rotula d como seção (e não como diâmetro da ponta)', () => {
-    expect(itemKrona('aneis_de_vedacao_esgoto_sn_e_sr').colunas.d).toMatch(/seção/);
+    expect(itemCatalogo('aneis_de_vedacao_esgoto_sn_e_sr').colunas.d).toMatch(/seção/);
   });
 });

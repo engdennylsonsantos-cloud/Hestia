@@ -4,7 +4,7 @@ import { tentar, type Env } from '../expressao.ts';
 import type { Familia, Valor } from '../tipos.ts';
 import { validarFamilia } from '../validar.ts';
 import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
-import { itemKrona } from './kronaEsgotoApoio.ts';
+import { itemCatalogo } from './kronaEsgotoApoio.ts';
 
 const ITEM_TUBO_PRIMARIO = 'tubo_de_pvc_esgoto_primario_6m';
 
@@ -79,7 +79,7 @@ describe('esgoto Krona: cadastro', () => {
 describe('esgoto Krona: as medidas são as do catálogo', () => {
   it('tubo: De, bolsa e espessura de cada DN são os da tabela (De ≠ DN)', () => {
     const fam = f('fam_krona_esgoto_tubo');
-    const t = itemKrona(ITEM_TUBO_PRIMARIO);
+    const t = itemCatalogo(ITEM_TUBO_PRIMARIO);
     for (const dn of [50, 75, 100, 150, 200]) {
       const env = ambiente(fam, `dn${dn}`);
       expect(n('De', env)).toBe(valorDoItem(t, dn, 'd'));
@@ -143,7 +143,7 @@ describe('esgoto Krona: as medidas são as do catálogo', () => {
   it('cap: comprimento total C e uma só ligação, na bolsa', () => {
     const fam = f('fam_krona_esgoto_tampao');
     expect(fam.ligacoes).toHaveLength(1);
-    const t = itemKrona('cap_esgoto_primario');
+    const t = itemCatalogo('cap_esgoto_primario');
     expect(linhaDaBitola(t, 100)?.valores.C).toBe(52.3);
     expect(n('C - B', ambiente(fam, 'dn100'))).toBeCloseTo(2.3, 9);
   });

@@ -11,7 +11,7 @@ import { derivado } from './novosApoio.ts';
  * as caixas de luz. TODAS as medidas são GENÉRICAS e EDITÁVEIS, marcadas CONFERIR: não representam produto de fabricante. Barramento
  * e disjuntores por dentro não são modelados; `posicoes` é só o número de posições de disjuntor (dado para o projeto de circuitos).
  * As entradas de eletroduto são ligações do domínio `eletroduto` com diâmetro = DN do tipo (20, 25 ou 32 mm, como o eletroduto
- * rígido soldável da Krona elétrica, cujo diâmetro externo é o próprio DN): o eletroduto liga no quadro como numa caixa de luz.
+ * rígido soldável da linha elétrica, cujo diâmetro externo é o próprio DN): o eletroduto liga no quadro como numa caixa de luz.
  */
 
 export const ID_QUADRO_ELETRICO = 'fam_quadro_distribuicao_eletrico';
@@ -56,7 +56,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   ],
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
   tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO } })),
-  // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz da Krona (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
+  // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz do catálogo (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
   tipoPadrao: 'dn20',
 });
 

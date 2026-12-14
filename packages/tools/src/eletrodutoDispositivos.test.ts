@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { familiaDaBiblioteca, isComponent, KRONA_ELETRICA, type Component } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, ELETRICA_CATALOGO, type Component } from '@hestia/model';
 import { diagnosticarRede, ligacaoNoMundo, resolverComponente } from '@hestia/engine';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
 
 /*
- * Ficha C8a (defeitos A, B, C e F da C7): tomada, interruptor e luminária ligam o eletroduto da Krona como as caixas. Causa: as
+ * Ficha C8a (defeitos A, B, C e F da C7): tomada, interruptor e luminária ligam o eletroduto do catálogo como as caixas. Causa: as
  * ligações de eletroduto desses dispositivos tinham o diâmetro da tabela genérica da F5 (25 mm no DN 20, contra os 20 mm do eletroduto
  * Krona) e uma única entrada, nos fundos; e o traçado ignorava a direção das entradas (ia reto, ou subia primeiro), então a rede
  * acusava "incompatível". O número de trechos e de curvas de cada caso abaixo é RESULTADO do caminho em 90° calculado por
  * `tuboCaminho.ts`, não uma regra: o teste confere a conta e que a rede não acusa nada.
  */
 
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 const TUBO = FAMILIA_ELETRODUTO;
-const CURVA = 'fam_krona_eletrica_curva90';
+const CURVA = 'fam_eletrica_curva90';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const n = (ctx: Ctx, fam: string): number => comps(ctx).filter((c) => c.familyId === fam).length;
@@ -64,9 +64,9 @@ beforeEach(() => {
 });
 
 describe('entradas dos dispositivos (causa A: diâmetro e direção)', () => {
-  const catalogoD = (bitola: string): number => Number(KRONA_ELETRICA.itens.find((i) => i.id === 'tubo_eletroduto_de_pvc_rigido_soldavel_3m')?.linhas.find((l) => l.bitola === bitola)?.valores['D']);
+  const catalogoD = (bitola: string): number => Number(ELETRICA_CATALOGO.itens.find((i) => i.id === 'tubo_eletroduto_de_pvc_rigido_soldavel_3m')?.linhas.find((l) => l.bitola === bitola)?.valores['D']);
 
-  it.each([['fam_tomada_2p_t', 'dn20', 20], ['fam_tomada_2p_t', 'dn25', 25], ['fam_interruptor_simples', 'simples', 20], ['fam_luminaria_plafon_redondo', 'dn20', 20]])('%s tipo %s: todas as entradas de eletroduto têm o diâmetro do eletroduto Krona do DN (catálogo)', (fam, tipo, dn) => {
+  it.each([['fam_tomada_2p_t', 'dn20', 20], ['fam_tomada_2p_t', 'dn25', 25], ['fam_interruptor_simples', 'simples', 20], ['fam_luminaria_plafon_redondo', 'dn20', 20]])('%s tipo %s: todas as entradas de eletroduto têm o diâmetro do eletroduto do catálogo do DN (catálogo)', (fam, tipo, dn) => {
     const { ctx } = ambiente();
     colocar(ctx, fam, 'd', 0, 0, tipo);
     const ls = ligacoes(ctx, 'd');

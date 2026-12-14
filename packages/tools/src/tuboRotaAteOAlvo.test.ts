@@ -18,7 +18,7 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
 const ESG = 'fam_krona_esgoto_tubo_corte';
 const TE = 'fam_krona_esgoto_te';
 const JOELHO = 'fam_krona_esgoto_joelho90';
-const CORRUGADO = 'fam_tigre_tigreflex_amarelo';
+const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
 type Ctx = ReturnType<typeof makeEnv>;
 
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -286,7 +286,7 @@ describe('tipos que não derivam: bloqueio com motivo e sugestão de caixa', () 
     expect(msgs.at(-1)).toMatch(/caixa/);
   });
 
-  it('eletroduto rígido da Krona: sem tê no catálogo, bloqueia e sugere a caixa', () => {
+  it('eletroduto rígido do catálogo: sem tê no catálogo, bloqueia e sugere a caixa', () => {
     const ctx = makeEnv();
     const msgs: string[] = [];
     ctx.env.say = (m: string) => { msgs.push(m); };

@@ -11,9 +11,9 @@ const comp = (id: Id, familyId: string, x: number, y: number, z: number, extra: 
   id, kind: 'component', familyId, typeId: null, levelId: 'lv_0', x, y, z, rotation: 0, mirrored: false, mark: id, ...extra,
 });
 
-function montarCenaM54(comAbertura = false, famCaixa = 'fam_krona_eletrica_caixa_4x4') {
+function montarCenaM54(comAbertura = false, famCaixa = 'fam_eletrica_caixa_4x4') {
   const { store } = makeEnv();
-  const fams = ['fam_quadro_distribuicao_eletrico', 'fam_krona_eletrica_tubo_corte', famCaixa, 'fam_tomada_2p_t'];
+  const fams = ['fam_quadro_distribuicao_eletrico', 'fam_eletrica_tubo_corte', famCaixa, 'fam_tomada_2p_t'];
   for (const id of fams) store.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca(id)!) });
   store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_0', name: 'Térreo', elevation: 0 }) });
   store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3.0 }) });
@@ -54,7 +54,7 @@ describe('M54 — traçado pela laje com rota automática M12', () => {
     expect(res.gravados).toBeGreaterThanOrEqual(3);
 
     const trechos = Object.values(store.project.elements)
-      .filter((e): e is Component => e.kind === 'component' && e.familyId === 'fam_krona_eletrica_tubo_corte')
+      .filter((e): e is Component => e.kind === 'component' && e.familyId === 'fam_eletrica_tubo_corte')
       .map((c) => extremosDoTubo(store.project, c)!)
       .filter(Boolean);
     expect(trechos.some((t) => Math.abs(t.a[2] - 2.75) < 0.03 && Math.abs(t.b[2] - 2.75) < 0.03)).toBe(true);
@@ -79,7 +79,7 @@ describe('M54 — traçado pela laje com rota automática M12', () => {
 
     // Nenhum trecho horizontal na cota da laje atravessa a projeção XY da porta
     const horizNaLaje = Object.values(store.project.elements)
-      .filter((e): e is Component => e.kind === 'component' && e.familyId === 'fam_krona_eletrica_tubo_corte')
+      .filter((e): e is Component => e.kind === 'component' && e.familyId === 'fam_eletrica_tubo_corte')
       .map((c) => extremosDoTubo(store.project, c)!)
       .filter((t) => Math.abs(t.a[2] - 2.75) < 0.03 && Math.abs(t.b[2] - 2.75) < 0.03);
     expect(horizNaLaje.length).toBeGreaterThanOrEqual(2);

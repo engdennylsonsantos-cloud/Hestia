@@ -112,7 +112,7 @@ describe.each([
 
   it('Eletroduto: mesma regra (z relativo gravado = absoluto da prévia menos o nível)', () => {
     const ctx = ambiente(nivel);
-    ctx.env.options().componentFamilyId = 'fam_krona_eletrica_eletroduto';
+    ctx.env.options().componentFamilyId = 'fam_eletrica_eletroduto';
     const t = tool('eletroduto', ctx.env);
     const pa = ptr3d([1, 2, elev + 5], baixo, { superficies3d: [{ elementId: 'sl_x', ponto: [1, 2, elev + 0.1], distancia: 5 }] });
     t.move(pa);

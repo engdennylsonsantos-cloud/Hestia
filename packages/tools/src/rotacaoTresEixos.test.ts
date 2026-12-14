@@ -38,7 +38,7 @@ function todas24Orientacoes(): EstadoGiro3D[] {
 describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 3D (T3)', () => {
   it('cobre todas as 24 orientações ortogonais com ida e volta exata em matrizDoComponente e componentIssue nulo', () => {
     const ctx = makeEnv();
-    const fam = familiaDaBiblioteca('fam_krona_eletrica_curva90')!;
+    const fam = familiaDaBiblioteca('fam_eletrica_curva90')!;
     ctx.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
 
     const orientacoes = todas24Orientacoes();
@@ -89,7 +89,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
   });
 
   it('ComponentTool atualiza prévia ao vivo sem mover o cursor em planta, corte e 3D e grava inclinação em X após 5 Espaços', () => {
-    for (const famId of ['fam_krona_eletrica_curva90', 'fam_krona_esgoto_te', 'fam_caixa_passagem']) {
+    for (const famId of ['fam_eletrica_curva90', 'fam_krona_esgoto_te', 'fam_caixa_passagem']) {
       const ctx = makeEnv();
       const fam = familiaDaBiblioteca(famId)!;
       ctx.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });

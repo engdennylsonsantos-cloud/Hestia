@@ -12,8 +12,8 @@ import type { SectionToolContext, ToolEnv } from './types.ts';
  * no canto; direção e cota livres; raio mínimo de curvatura conferido (fator provisório do tipo, CONFERIR).
  */
 
-const CORRUGADO = 'fam_tigre_tigreflex_amarelo';
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 const R20 = FATOR_RAIO_MINIMO_PROVISORIO * 20; // mm; o DE da bitola 20 do catálogo é 20 mm
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -62,7 +62,7 @@ describe('Eletroduto corrugado: traçado livre', () => {
     expect(ligados).toBe(4);
     for (const c of ordem) for (const cx of Object.values(c.ligacoes ?? {})) expect(trechos(ctx).some((o) => o.id === cx.componenteId)).toBe(true);
   });
-  it('só a família do corrugado entra no projeto (sem curva, luva nem tê da Krona por trás)', () => {
+  it('só a família do corrugado entra no projeto (sem curva, luva nem tê do catálogo por trás)', () => {
     const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
@@ -290,7 +290,7 @@ describe('Eletroduto corrugado: desfazer e rígido', () => {
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 1, 1);
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_eletrica_curva90')).toHaveLength(1);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletrica_curva90')).toHaveLength(1);
     expect(comps(ctx).filter((c) => c.familyId === CORRUGADO)).toHaveLength(0);
   });
   it('alternar rígido e corrugado na mesma sessão: cada um segue o seu motor', () => {
@@ -305,6 +305,6 @@ describe('Eletroduto corrugado: desfazer e rígido', () => {
     clickAt(t2, 4, 0);
     clickAt(t2, 4, 1);
     expect(trechos(ctx)).toHaveLength(2);
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_eletrica_curva90')).toHaveLength(1);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletrica_curva90')).toHaveLength(1);
   });
 });

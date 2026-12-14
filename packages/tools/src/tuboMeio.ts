@@ -75,7 +75,7 @@ export interface SemDerivacao {
 const SUGESTAO_CAIXA = 'Sugestão: derive de uma caixa (ela tem as entradas).';
 
 /**
- * Tipo sem tê e sem junção (eletroduto rígido da Krona elétrica) ou sem nenhuma conexão (corrugado): derivar do meio do trecho é
+ * Tipo sem tê e sem junção (eletroduto rígido da linha elétrica) ou sem nenhuma conexão (corrugado): derivar do meio do trecho é
  * bloqueado com o motivo e a sugestão. `regras` null = sem regras de conexão do domínio (nada a afirmar).
  */
 export function semDerivacao(familiaId: string, regras: RegrasConexao | null, dominio: string): SemDerivacao | null {

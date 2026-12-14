@@ -1,5 +1,5 @@
 import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
-import { disco, ESGOTO, ligacaoKrona, oco, type Contexto } from './kronaEsgotoApoio.ts';
+import { disco, ESGOTO, ligacaoCatalogo, oco, type Contexto } from './kronaEsgotoApoio.ts';
 import type { Receita } from './kronaReceitas.ts';
 
 /*
@@ -29,8 +29,8 @@ export function teInspecao(ctx: Contexto = ESGOTO): Receita {
       disco('tampa', 'Tampa de inspeção', 'T', 'e', ['C2 - e', '0', '0']),
     ].map((c, i) => (i === 3 ? { ...c, quadro: { ...c.quadro, rotacao: rot } } : c)),
     ligacoes: [
-      ligacaoKrona(ctx, 'a', 'Bolsa da corrida', z('Z + B'), ['0', '0', '1'], 'Db', 'B'),
-      ligacaoKrona(ctx, 'b', 'Ponta da corrida', z('-(C - B - Z)'), ['0', '0', '-1'], 'De'),
+      ligacaoCatalogo(ctx, 'a', 'Bolsa da corrida', z('Z + B'), ['0', '0', '1'], 'Db', 'B'),
+      ligacaoCatalogo(ctx, 'b', 'Ponta da corrida', z('-(C - B - Z)'), ['0', '0', '-1'], 'De'),
     ],
     caixa: (v) => ({ L: n(v, 'C2') + n(v, 'T') / 2, A: n(v, 'C'), P: Math.max(ext(v), n(v, 'T')) }),
   };
@@ -47,7 +47,7 @@ export function juncaoDupla(ctx: Contexto = ESGOTO): Receita {
         oco(`ramal_${sufixo}`, `Ramal ${s === 1 ? '+X' : '−X'}`, 'conexao', EXT, INT, 'Z', z('0'), rot),
         oco(`ramal_bolsa_${sufixo}`, `Bolsa do ramal ${s === 1 ? '+X' : '−X'}`, 'conexao', EXT, 'Db', 'B', ao('Z'), rot),
       ],
-      ligacao: ligacaoKrona(ctx, s === 1 ? 'c' : 'd', `Bolsa do ramal ${s === 1 ? '+X' : '−X'}`, ao('Z + B'), [`${s} * ${S45}`, '0', C45], 'Db', 'B'),
+      ligacao: ligacaoCatalogo(ctx, s === 1 ? 'c' : 'd', `Bolsa do ramal ${s === 1 ? '+X' : '−X'}`, ao('Z + B'), [`${s} * ${S45}`, '0', C45], 'Db', 'B'),
     };
   });
   return {
@@ -58,8 +58,8 @@ export function juncaoDupla(ctx: Contexto = ESGOTO): Receita {
       ...ramos.flatMap((r) => r.corpos),
     ],
     ligacoes: [
-      ligacaoKrona(ctx, 'a', 'Bolsa da corrida', z('Z + B'), ['0', '0', '1'], 'Db', 'B'),
-      ligacaoKrona(ctx, 'b', 'Ponta da corrida', z('-(C - B - Z)'), ['0', '0', '-1'], 'De'),
+      ligacaoCatalogo(ctx, 'a', 'Bolsa da corrida', z('Z + B'), ['0', '0', '1'], 'Db', 'B'),
+      ligacaoCatalogo(ctx, 'b', 'Ponta da corrida', z('-(C - B - Z)'), ['0', '0', '-1'], 'De'),
       ...ramos.map((r) => r.ligacao),
     ],
     caixa: (v) => ({ L: 2 * (((n(v, 'Z') + n(v, 'B')) * Math.SQRT1_2) + ext(v) / 2), A: n(v, 'C'), P: ext(v) }),
@@ -83,8 +83,8 @@ export function joelhoVisita(ctx: Contexto = ESGOTO): Receita {
       oco('horizontal_bolsa', 'Bolsa horizontal', 'conexao', er, 'Db2', 'B2', ['Z2', '0', '0'], rot),
     ],
     ligacoes: [
-      ligacaoKrona(ctx, 'a', 'Bolsa vertical', z('-(Z + B1)'), ['0', '0', '-1'], 'Db', 'B1'),
-      ligacaoKrona(ctx, 'b', 'Bolsa horizontal', ['Z2 + B2', '0', '0'], ['1', '0', '0'], 'Db2', 'B2'),
+      ligacaoCatalogo(ctx, 'a', 'Bolsa vertical', z('-(Z + B1)'), ['0', '0', '-1'], 'Db', 'B1'),
+      ligacaoCatalogo(ctx, 'b', 'Bolsa horizontal', ['Z2 + B2', '0', '0'], ['1', '0', '0'], 'Db2', 'B2'),
     ],
     caixa: (v) => ({ L: n(v, 'Z2') + n(v, 'B2') + ext(v) / 2, A: n(v, 'C'), P: ext(v) }),
   };
@@ -101,8 +101,8 @@ export function curvaPeColuna(ctx: Contexto = ESGOTO): Receita {
     usa: ['A1', 'A2', 'B1', 'B2', 'Db', 'e'],
     corpos: [curva],
     ligacoes: [
-      ligacaoKrona(ctx, 'a', 'Bolsa 1', z('-A1'), ['0', '0', '-1'], 'Db', 'B1'),
-      ligacaoKrona(ctx, 'b', 'Bolsa 2', ['A2', '0', '0'], ['1', '0', '0'], 'Db', 'B2'),
+      ligacaoCatalogo(ctx, 'a', 'Bolsa 1', z('-A1'), ['0', '0', '-1'], 'Db', 'B1'),
+      ligacaoCatalogo(ctx, 'b', 'Bolsa 2', ['A2', '0', '0'], ['1', '0', '0'], 'Db', 'B2'),
     ],
     caixa: (v) => ({ L: n(v, 'A2') + ext(v) / 2, A: n(v, 'A1') + ext(v) / 2, P: ext(v) }),
   };

@@ -14,11 +14,11 @@ const comp = (id: Id, familyId: string, x: number, y: number, z: number, extra: 
   id, kind: 'component', familyId, typeId: null, levelId: 'lv_0', x, y, z, rotation: 0, mirrored: false, mark: id, ...extra,
 });
 
-const FAM_CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const FAM_CAIXA = 'fam_eletrica_caixa_4x4';
 
 function casaOitoCircuitos() {
   const { store } = makeEnv();
-  for (const id of ['fam_quadro_distribuicao_eletrico', 'fam_krona_eletrica_tubo_corte', FAM_CAIXA, 'fam_tomada_2p_t']) {
+  for (const id of ['fam_quadro_distribuicao_eletrico', 'fam_eletrica_tubo_corte', FAM_CAIXA, 'fam_tomada_2p_t']) {
     store.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca(id)!) });
   }
   store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_0', name: 'Térreo', elevation: 0 }) });

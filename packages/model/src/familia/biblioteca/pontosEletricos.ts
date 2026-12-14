@@ -2,7 +2,7 @@ import type { Familia, Tipo } from '../tipos.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
-import { diametroEntradaKrona, entradasDeEletroduto } from './eletricaEntradas.ts';
+import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { corposInterruptorRealista, corposPontoComunicacaoRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
 import {
   simboloInterruptorEsquematico,
@@ -36,7 +36,7 @@ const HINST_SENSOR = comprimento('hInst', 'Altura de instalação (piso → fund
 function ligacoesDispositivo(): Ligacao[] {
   return [
     ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
-    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaKrona() }),
+    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
     ...entradasDeEletroduto(['esq', 'dir', 'topo', 'base'], 'hInst + A / 2', 'hInst', 'hInst + A'),
   ];
 }

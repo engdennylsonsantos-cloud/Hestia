@@ -57,7 +57,7 @@ describe('Dividir tubo: luva', () => {
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 
-  it('eletroduto rígido: entra a luva da Krona (DN 20)', () => {
+  it('eletroduto rígido: entra a luva do catálogo (DN 20)', () => {
     const ctx = redeReta(ELE, 20, 3, 0.5, true);
     dividir(ctx, 'luva', 1.5);
     expect(pecasDe(ctx, 'luva')).toHaveLength(1);

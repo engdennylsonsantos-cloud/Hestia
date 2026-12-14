@@ -7,8 +7,8 @@ import { trocarComprimentoPeloPainel } from './componentPropComprimento.ts';
 /* Comprimento digitável e troca de bitola pelo painel do trecho selecionado (ficha F6a, PARTE 2). */
 
 const KRONA = 'fam_krona_esgoto_tubo_corte';
-const ELE = 'fam_krona_eletrica_tubo_corte';
-const COR = 'fam_tigre_tigreflex_amarelo';
+const ELE = 'fam_eletrica_tubo_corte';
+const COR = 'fam_eletroduto_corrugado_amarelo';
 
 function projeto(familia: string, dn: number): { store: ProjectStore; tubo: Component } {
   const store = new ProjectStore(createEmptyProject('t'));

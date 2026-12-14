@@ -28,7 +28,7 @@ export interface TabelaTigre {
 }
 
 /** Monta um item a partir da tabela impressa. Falha cedo se alguma lista não bate com as bitolas (erro de transcrição). */
-export function tabelaTigre(t: TabelaTigre): ItemCatalogo {
+export function tabelaComum(t: TabelaTigre): ItemCatalogo {
   for (const [letra, serie] of Object.entries(t.cotas)) {
     if (!(letra in t.colunas)) throw new Error(`tigre: ${t.id} tem a coluna ${letra} sem significado`);
     if (serie.length !== t.bitolas.length) throw new Error(`tigre: ${t.id} coluna ${letra} tem ${serie.length} cotas para ${t.bitolas.length} bitolas`);
@@ -42,6 +42,6 @@ export function tabelaTigre(t: TabelaTigre): ItemCatalogo {
   return { id: t.id, nome: t.nome, tipo: t.tipo, serie: t.serie, colunas: { ...t.colunas }, pagina: t.pagina, estado: 'CONFERIR', linhas };
 }
 
-export function catalogoTigre(c: { id: string; nome: string; dominio: string; fonte: FonteCatalogo; itens: ItemCatalogo[] }): CatalogoMep {
+export function catalogoComum(c: { id: string; nome: string; dominio: string; fonte: FonteCatalogo; itens: ItemCatalogo[] }): CatalogoMep {
   return { formato: CATALOGO_MEP_FORMATO, versao: CATALOGO_MEP_VERSAO, ...c };
 }

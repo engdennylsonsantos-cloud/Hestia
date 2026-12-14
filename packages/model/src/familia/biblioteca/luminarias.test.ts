@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bitolaNumerica } from '../catalogoMep.ts';
-import { KRONA_ELETRICA } from '../catalogosMep/kronaEletrica.ts';
+import { ELETRICA_CATALOGO } from '../catalogosMep/eletricaCatalogo.ts';
 import { tentar, type Env } from '../expressao.ts';
 import type { Familia, Valor } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
@@ -11,7 +11,7 @@ import { LUMINARIAS } from './luminarias.ts';
 /*
  * Ficha F6: luminárias (plafon redondo, painéis LED, spot, pendente, arandela e fita linear). Este teste fica no modelo (sem o
  * motor): confere a validação, o id e a ordem de cada família, categoria, disciplina e IFC, a ligação de força e as entradas de
- * eletroduto (a original e as laterais, ficha C8a), com o diâmetro (entradas: catálogo Krona do DN; força: De) e direção unitária,
+ * eletroduto (a original e as laterais, ficha C8a), com o diâmetro (entradas: catálogo do fabricante do DN; força: De) e direção unitária,
  * o símbolo de planta de teto ou de parede, e o volume do corpo principal contra a conta analítica (±1 %). A discretização do círculo
  * (32 lados) dá 0,64 % a menos, dentro da tolerância.
  */
@@ -37,9 +37,9 @@ function numero(src: string, env: Env): number {
   return r.valor;
 }
 
-/** Diâmetro (mm) das entradas de eletroduto do DN, lido do catálogo Krona (eletroduto rígido soldável, coluna D). */
-function diametroKrona(dn: number): number {
-  const linha = KRONA_ELETRICA.itens.find((i) => i.id === 'tubo_eletroduto_de_pvc_rigido_soldavel_3m')?.linhas.find((l) => bitolaNumerica(l.bitola) === dn);
+/** Diâmetro (mm) das entradas de eletroduto do DN, lido do catálogo (eletroduto rígido soldável, coluna D). */
+function diametroCatalogo(dn: number): number {
+  const linha = ELETRICA_CATALOGO.itens.find((i) => i.id === 'tubo_eletroduto_de_pvc_rigido_soldavel_3m')?.linhas.find((l) => bitolaNumerica(l.bitola) === dn);
   const d = linha?.valores['D'];
   if (d === undefined) throw new Error(`DN ${dn} sem diâmetro D no catálogo Krona`);
   return d;
@@ -154,11 +154,11 @@ describe('luminárias: cadastro (ficha F6)', () => {
 describe('luminárias: ligações por tipo', () => {
   for (const f of LUMINARIAS) {
     for (const tipo of f.tipos) {
-      it(`${f.id} tipo ${tipo.id}: diâmetro do DN do tipo (entradas de eletroduto: catálogo Krona; força: De) e direções unitárias`, () => {
+      it(`${f.id} tipo ${tipo.id}: diâmetro do DN do tipo (entradas de eletroduto: catálogo do fabricante; força: De) e direções unitárias`, () => {
         const env = ambiente(f, tipo.id);
         const dn = Number(tipo.valores['DN']);
         for (const l of f.ligacoes ?? []) {
-          expect(numero(l.diametro ?? '0', env)).toBeCloseTo(l.dominio === 'eletroduto' ? diametroKrona(dn) : deDn(dn), 9);
+          expect(numero(l.diametro ?? '0', env)).toBeCloseTo(l.dominio === 'eletroduto' ? diametroCatalogo(dn) : deDn(dn), 9);
           expect(Math.hypot(...l.direcao.map((s) => numero(s, env)))).toBeCloseTo(1, 9);
         }
       });

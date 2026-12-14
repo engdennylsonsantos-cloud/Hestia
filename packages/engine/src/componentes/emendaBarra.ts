@@ -16,7 +16,7 @@ function famDe(p: Project, id: string): Familia | undefined {
   return id === '' ? undefined : (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined);
 }
 
-/** Recuos (m) COM sinal de cada barra na luva de emenda em linha reta de bitola `dn`. `null` se o tipo não tem a luva dessa bitola (ex.: eletroduto DN 32 da Krona). */
+/** Recuos (m) COM sinal de cada barra na luva de emenda em linha reta de bitola `dn`. `null` se o tipo não tem a luva dessa bitola (ex.: eletroduto DN 32 do catálogo). */
 export function recuosDaEmenda(p: Project, regras: RegrasConexao | null, dn: number): [number, number] | null {
   if (!regras) return null;
   const r = avaliarEncontro({ a: [-1, 0, 0], b: [0, 0, 0], dn }, 'b', { a: [0, 0, 0], b: [1, 0, 0], dn }, 'a', regras);

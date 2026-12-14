@@ -1,35 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { buscaDaColuna, bitolasDoItem, pendentesDeConferencia, validarCatalogoMep, type ItemCatalogo } from './catalogoMep.ts';
-import { KRONA_ELETRICA } from './catalogosMep/kronaEletrica.ts';
+import { ELETRICA_CATALOGO } from './catalogosMep/eletricaCatalogo.ts';
 import { avaliar, parse } from './expressao.ts';
 
 const item = (id: string): ItemCatalogo => {
-  const it = KRONA_ELETRICA.itens.find((i) => i.id === id);
+  const it = ELETRICA_CATALOGO.itens.find((i) => i.id === id);
   if (!it) throw new Error(`item de referência ausente: ${id}`);
   return it;
 };
 
-describe('catálogo MEP: Krona elétrica (eletrodutos e caixas de luz, páginas 6 a 11)', () => {
+describe('catálogo MEP: linha elétrica (eletrodutos e caixas de luz, páginas 6 a 11)', () => {
   it('tem a fonte rastreável (url e hash do PDF de 47 páginas)', () => {
-    expect(KRONA_ELETRICA.fonte.url).toBe('https://www.krona.com.br/wp-content/uploads/2026/02/CATALOGO-TENICO-LINHA-ELETRICA-2026.pdf');
-    expect(KRONA_ELETRICA.fonte.sha256).toBe('53e4a8f9909f1061511cbb9595717e732ad4712b27e216abb93e826675fd3a5e');
-    expect(KRONA_ELETRICA.fonte.edicao).toBe('2026');
-    expect(KRONA_ELETRICA.dominio).toBe('eletroduto');
+    expect(ELETRICA_CATALOGO.fonte.url).toBe('catálogo técnico do fabricante (PDF no arquivo do projeto)');
+    expect(ELETRICA_CATALOGO.fonte.sha256).toBe('53e4a8f9909f1061511cbb9595717e732ad4712b27e216abb93e826675fd3a5e');
+    expect(ELETRICA_CATALOGO.fonte.edicao).toBe('2026');
+    expect(ELETRICA_CATALOGO.dominio).toBe('eletroduto');
   });
 
-  it('transcreveu 22 tabelas e 71 linhas, todas nas páginas 6 a 11', () => {
-    expect(KRONA_ELETRICA.itens).toHaveLength(22);
-    expect(KRONA_ELETRICA.itens.reduce((n, i) => n + i.linhas.length, 0)).toBe(71);
-    expect(KRONA_ELETRICA.itens.every((i) => i.pagina !== undefined && i.pagina >= 6 && i.pagina <= 11)).toBe(true);
+  it('transcreveu 23 tabelas e 74 linhas (a curva de 45° entrou depois), todas nas páginas 6 a 11', () => {
+    expect(ELETRICA_CATALOGO.itens).toHaveLength(23);
+    expect(ELETRICA_CATALOGO.itens.reduce((n, i) => n + i.linhas.length, 0)).toBe(74);
+    expect(ELETRICA_CATALOGO.itens.every((i) => i.pagina !== undefined && i.pagina >= 6 && i.pagina <= 11)).toBe(true);
   });
 
   it('nasce todo CONFERIR e sem conferente', () => {
-    expect(pendentesDeConferencia(KRONA_ELETRICA)).toBe(KRONA_ELETRICA.itens.length);
-    expect(KRONA_ELETRICA.itens.every((i) => i.estado === 'CONFERIR' && i.conferidoPor === undefined)).toBe(true);
+    expect(pendentesDeConferencia(ELETRICA_CATALOGO)).toBe(ELETRICA_CATALOGO.itens.length);
+    expect(ELETRICA_CATALOGO.itens.every((i) => i.estado === 'CONFERIR' && i.conferidoPor === undefined)).toBe(true);
   });
 
   it('cobre os tipos de peça do trecho: tubo, curva 90, luva, caixa (e "outro" para o que o gerador não reconhece)', () => {
-    const tipos = new Set(KRONA_ELETRICA.itens.map((i) => i.tipo));
+    const tipos = new Set(ELETRICA_CATALOGO.itens.map((i) => i.tipo));
     for (const t of ['tubo', 'curva90', 'luva', 'caixa', 'outro']) expect(tipos.has(t)).toBe(true);
     // "outro": curvas de 135° e 180°, eletroduto corrugado e prolongador. O gerador só reconhece palavras de tubo e conexão.
     expect(item('curva_135_para_eletroduto_roscavel').tipo).toBe('outro');
@@ -37,7 +37,7 @@ describe('catálogo MEP: Krona elétrica (eletrodutos e caixas de luz, páginas 
   });
 
   it('não tem erro de forma além das anomalias do PDF listadas abaixo', () => {
-    const erros = validarCatalogoMep(KRONA_ELETRICA).filter((p) => p.nivel === 'erro').map((p) => `${p.onde}: ${p.mensagem}`);
+    const erros = validarCatalogoMep(ELETRICA_CATALOGO).filter((p) => p.nivel === 'erro').map((p) => `${p.onde}: ${p.mensagem}`);
     expect(erros).toEqual([
       // ANOMALIA 1 (página 8 do PDF): o eletroduto corrugado flexível (parede) lista a bitola 20 e a 25 três vezes, e a 32
       // duas, uma linha para cada comprimento de rolo (C(m) = 10, 25 ou 50). O validador pede bitola única; a família
@@ -60,7 +60,7 @@ describe('catálogo MEP: Krona elétrica (eletrodutos e caixas de luz, páginas 
   });
 
   it('avisa D e d diferentes no tubo e nos eletrodutos corrugados (leitura da letra D pendente, como no esgoto)', () => {
-    const avisos = validarCatalogoMep(KRONA_ELETRICA).filter((p) => p.nivel === 'aviso');
+    const avisos = validarCatalogoMep(ELETRICA_CATALOGO).filter((p) => p.nivel === 'aviso');
     expect(avisos.some((p) => p.onde.includes('tubo_eletroduto_de_pvc_rigido_roscavel_3m') && /D \(21\.1\)/.test(p.mensagem))).toBe(true);
     expect(avisos.some((p) => p.onde.includes('eletroduto_de_pvc_corrugado_reforcado_flexivel_vdi'))).toBe(true);
   });
@@ -123,7 +123,7 @@ describe('catálogo MEP: Krona elétrica (eletrodutos e caixas de luz, páginas 
   });
 
   it('todas as colunas têm rótulo, e os rótulos são o da letra do desenho (CONFERIR)', () => {
-    for (const it of KRONA_ELETRICA.itens) {
+    for (const it of ELETRICA_CATALOGO.itens) {
       for (const [col, meaning] of Object.entries(it.colunas)) {
         expect(meaning.length, `${it.id} coluna ${col}`).toBeGreaterThan(0);
       }

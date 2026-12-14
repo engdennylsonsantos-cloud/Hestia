@@ -10,15 +10,15 @@ import { bloqueioDeDerivacao, type Verificacao } from './tuboRota.ts';
 import type { PointerInfo, ToolEnv } from './types.ts';
 
 /*
- * Ferramenta Eletroduto (ficha C3): o MESMO motor de traçado do Tubo (`TuboTool`), configurado para o tipo `krona_eletroduto_pvc`
- * (`engine/componentes/tiposTubulacao.ts`): tubo = eletroduto cortado, curva 90° e luva da Krona elétrica; peça que o catálogo não
- * tem (curva 45°, tê, redução) fica sem regra e o encontro vira aviso. Caixas (`fam_krona_eletrica_caixa*`) são nós: o eletroduto que
+ * Ferramenta Eletroduto (ficha C3): o MESMO motor de traçado do Tubo (`TuboTool`), configurado para o tipo `eletroduto_pvc_rigido`
+ * (`engine/componentes/tiposTubulacao.ts`): tubo = eletroduto cortado, curva 90° e luva do fabricante; peça que o catálogo não
+ * tem (curva 45°, tê, redução) fica sem regra e o encontro vira aviso. Caixas (`fam_eletrica_caixa*`) são nós: o eletroduto que
  * termina numa entrada compatível liga nela; sem caixa a ponta fica aberta e 'Verificar rede' a lista. O limite de curvas entre caixas
  * só ALERTA (não bloqueia): ver `LIMITE_CURVAS_ENTRE_CAIXAS`, valor provisório a conferir.
  */
 
-/** Eletroduto cortado da Krona (ponta lisa nas duas pontas), tubo do tipo `krona_eletroduto_pvc`. */
-export const FAMILIA_ELETRODUTO = 'fam_krona_eletrica_tubo_corte';
+/** Eletroduto cortado do fabricante (ponta lisa nas duas pontas), tubo do tipo `eletroduto_pvc_rigido`. */
+export const FAMILIA_ELETRODUTO = 'fam_eletrica_tubo_corte';
 
 /** Ajustes que o painel `EletrodutoProperties` edita: DN em mm (20, 25 ou 32 do catálogo), altura (z) em m, declividade em % e modo de cota. */
 export const opcoesEletroduto: OpcoesTraco = { dn: 20, z: 0, declividade: 0, modoCota: 'subir_primeiro', familiaId: FAMILIA_ELETRODUTO, embutido: true };

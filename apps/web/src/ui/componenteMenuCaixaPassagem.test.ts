@@ -9,10 +9,10 @@ import { comComponente, ID_CAIXA_PASSAGEM_AQUI } from './componenteMenu.ts';
  * Ficha M55: "Inserir caixa de passagem aqui" no menu de contexto aparece apenas para UM eletroduto selecionado.
  */
 
-const RIGIDO = 'fam_krona_eletrica_tubo_corte';
-const CORRUGADO = 'fam_tigre_tigreflex_amarelo';
+const RIGIDO = 'fam_eletrica_tubo_corte';
+const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
 const ESG = 'fam_krona_esgoto_tubo_corte';
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 
 const ctxCom = (kinds: string[], lang: 'pt' | 'en' = 'pt'): ContextMenuCtx => ({
   view: 'plan', tool: 'select', selectionKinds: kinds, hasSelection: kinds.length > 0, singleType: true,

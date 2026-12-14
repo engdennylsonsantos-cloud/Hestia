@@ -31,10 +31,10 @@ function unir(ctx: Ctx, p1: [number, number], p2: [number, number]): string[] {
 }
 
 describe('Unir com desvio', () => {
-  it('eletroduto DN 20: duas curvas de 90° (o catálogo não tem curva de 45°) e rede limpa', () => {
+  it('eletroduto DN 20: duas curvas de 45° (o catálogo agora tem a curva de 45°) e rede limpa', () => {
     const ctx = paralelos(ELE, 20, [[0, 0], [1, 0]], [[2, 0.5], [3, 0.5]], true);
     unir(ctx, [0.9, 0], [2.1, 0.5]);
-    expect(pecasDe(ctx, 'curva90')).toHaveLength(2);
+    expect(pecasDe(ctx, 'curva45')).toHaveLength(2);
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 

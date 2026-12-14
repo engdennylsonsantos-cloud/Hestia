@@ -175,7 +175,7 @@ describe('Aparar: cruzamento de dois tubos', () => {
     expect(foto(ctx)).toBe(antes);
   });
 
-  it('eletroduto rígido: fecha o canto com a curva 90° da Krona', () => {
+  it('eletroduto rígido: fecha o canto com a curva 90° do catálogo', () => {
     const ctx = emX(ELE, 20, true);
     ctx.options.trimMode = 'canto';
     const t = tool('trim', ctx.env);

@@ -1,6 +1,6 @@
-import { calcularCaminhoPelaLaje, podeEncaixarDnDiferente, type PlanoLigacao, type PortaDeEletroduto } from '@hestia/engine';
-import type { Id, ProjectStore } from '@hestia/model';
-import { FAMILIA_ELETRODUTO } from './eletrodutoTool.ts';
+import { calcularCaminhoPelaLaje, podeEncaixarDnDiferente, raioMinimoMm, tipoDaFamiliaDeTubo, type PlanoLigacao, type PortaDeEletroduto } from '@hestia/engine';
+import { familiaDaBiblioteca, type Id, type ProjectStore } from '@hestia/model';
+import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { planejarLigacao } from './ligarRota.ts';
 import { planejarLigacaoPorCaminho } from './ligarRotaCaminho.ts';
 import { dnNominalDaPonta, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
@@ -56,6 +56,10 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
 
   const falas: string[] = [];
   const env = ambiente(store, levelId, falas);
+  // O tipo do eletroduto vem de UM só lugar: as propriedades da ferramenta (rígido ou flexível), igual ao Ligar.
+  const familiaTubo = opcoesEletroduto.familiaId ?? FAMILIA_ELETRODUTO;
+  const tipoTubo = tipoDaFamiliaDeTubo(familiaTubo, store.project);
+  const flexivel = Boolean(tipoTubo?.raioMinimoCurvatura);
   store.transaction('Ligar circuitos ao quadro', () => {
     for (const plano of rotasParaGravar) {
       for (const r of plano.rotas) {
@@ -71,7 +75,7 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
         // sem peça de redução, recusa a rota em vez de gravar um tubo "DN incoerente".
         const dnDe = r.de.dn ?? dnNominalDaPonta(store.project, orig);
         const dnPara = r.para.dn ?? dnNominalDaPonta(store.project, dest);
-        if (Math.abs(dnDe - dnPara) > 0.5 && !podeEncaixarDnDiferente(store.project, FAMILIA_ELETRODUTO, 'eletroduto', dnPara, dnDe)) {
+        if (Math.abs(dnDe - dnPara) > 0.5 && !podeEncaixarDnDiferente(store.project, familiaTubo, 'eletroduto', dnPara, dnDe)) {
           resultado.recusados.push({
             circuitoId: plano.circuitoId,
             de: nomeDaPorta(r.de),
@@ -80,8 +84,12 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
           });
           continue;
         }
-        const caminho = r.pontos ?? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM);
-        const porLaje = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: FAMILIA_ELETRODUTO });
+        const famTubo = store.project.componentFamilies?.[familiaTubo] ?? familiaDaBiblioteca(familiaTubo);
+        const raioM = flexivel && tipoTubo && famTubo ? (raioMinimoMm(tipoTubo, famTubo, dnDe) ?? 120) / 1000 : 0.12;
+        const caminho = flexivel
+          ? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM, { flexivel: true, raioMinimoM: raioM })
+          : (r.pontos ?? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM));
+        const porLaje = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: familiaTubo });
         if (porLaje.bloqueado === undefined) {
           const applied = aplicarPlanoTrecho(env, porLaje, 'Ligar circuitos ao quadro');
           if (applied.ok) resultado.gravados += Math.max(1, porLaje.fantasmas.length);
@@ -91,13 +99,13 @@ export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonl
         // Caixas antigas (`fam_caixa_4x4`, De=25mm) vs quadro (DN=20mm): aceita rota pela laje quando o único conflito é a bitola da ponta.
         const bitolaMista = Math.abs(orig.lig.diametro - dest.lig.diametro) > 0.0005;
         if (bitolaMista) {
-          const comTolerancia = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: FAMILIA_ELETRODUTO, ignorarBitolaPonta: true });
+          const comTolerancia = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: familiaTubo, ignorarBitolaPonta: true });
           if (comTolerancia.bloqueado === undefined && (comTolerancia.passos ?? []).every((passo) => passo(env, []))) {
             resultado.gravados += Math.max(1, comTolerancia.fantasmas.length);
             continue;
           }
         }
-        const alternativa = planejarLigacao(store.project, orig, { tipo: 'porta', alvo: dest }).find((a) => a.bloqueado === undefined) ?? porLaje;
+        const alternativa = planejarLigacao(store.project, orig, { tipo: 'porta', alvo: dest }, { familiaId: familiaTubo }).find((a) => a.bloqueado === undefined) ?? porLaje;
         if (alternativa.bloqueado !== undefined) {
           resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: alternativa.bloqueado });
           continue;

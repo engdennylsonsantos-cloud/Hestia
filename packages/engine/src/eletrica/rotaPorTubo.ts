@@ -30,7 +30,19 @@ export interface RotaDoTubo {
   modo: ModoDaRotaDoTubo;
   /** Quantas vezes o caminho atravessa uma parede de um lado ao outro. */
   furos: number;
+  /** Rígido: vértices onde entra uma caixa de passagem (nenhuma curva do tipo serve, ou a soma de curvas passaria de 270°). */
+  caixas?: CaixaNaRota[];
 }
+
+export interface CaixaNaRota {
+  /** Índice do vértice em `pontos`. */
+  indice: number;
+  /** Desvio (graus) da saída em relação à chegada, no plano: positivo à esquerda. */
+  angulo: number;
+}
+
+/** Soma máxima (graus) de curvas entre duas caixas (ou da porta à primeira caixa). */
+export const SOMA_MAXIMA_CURVAS = 270;
 
 export interface OpcoesRotaDoTubo {
   flexivel: boolean;
@@ -40,6 +52,35 @@ export interface OpcoesRotaDoTubo {
   curva45?: boolean;
   /** Trecho mínimo entre dois joelhos no rígido (m); padrão 0,16. */
   trechoMinimoM?: number;
+  /** Rígido: onde nenhuma curva serve (ou a soma de curvas passa de 270°) entra uma caixa de passagem em vez de desistir. */
+  caixas?: boolean;
+}
+
+/**
+ * Caixas de passagem de uma rota rígida: nos cantos sem curva do tipo (90° e 45° quando há a peça) e quando a soma de curvas desde a
+ * última caixa passaria de 270°. Devolve `null` se um canto sem peça não é horizontal (a caixa só vira no plano).
+ */
+function marcarCaixas(pts: readonly V3[], curva45: boolean): CaixaNaRota[] | null {
+  const out: CaixaNaRota[] = [];
+  let soma = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const u = [pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1], pts[i]![2] - pts[i - 1]![2]];
+    const v = [pts[i + 1]![0] - pts[i]![0], pts[i + 1]![1] - pts[i]![1], pts[i + 1]![2] - pts[i]![2]];
+    const nu = Math.hypot(u[0]!, u[1]!, u[2]!);
+    const nv = Math.hypot(v[0]!, v[1]!, v[2]!);
+    const ang = (Math.acos(Math.max(-1, Math.min(1, (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (nu * nv)))) * 180) / Math.PI;
+    if (ang < 2) continue;
+    const peca = Math.abs(ang - 90) <= 2 || (curva45 && Math.abs(ang - 45) <= 2);
+    if (peca && soma + ang <= SOMA_MAXIMA_CURVAS + 1e-6) {
+      soma += ang;
+      continue;
+    }
+    if (Math.abs(u[2]! / nu) > 0.05 || Math.abs(v[2]! / nv) > 0.05) return null;
+    const sinal = Math.sign(u[0]! * v[1]! - u[1]! * v[0]!) || 1;
+    out.push({ indice: i, angulo: sinal * ang });
+    soma = 0;
+  }
+  return out;
 }
 
 const sobePontos = (pts: V3[]): V3[] => {
@@ -98,7 +139,7 @@ export function planejarRotasDoTubo(p: Project, nivelId: Id, de: PontoDeEletrodu
   const flexivel = opcoes.flexivel;
   const raio = opcoes.raioMinimoM ?? RAIO_PADRAO_M;
   const minimoRigido = opcoes.trechoMinimoM ?? TRECHO_MINIMO_RIGIDO_M;
-  const regra: Regra = { flexivel, curva45: opcoes.curva45 === true };
+  const regra: Regra = { flexivel, curva45: opcoes.curva45 === true, caixas: !flexivel && opcoes.caixas === true };
 
   // 1. Embutido na espessura de uma parede só.
   const unica = planejarCaminhoEmbutido(p, nivelId, de, para, { flexivel });
@@ -291,7 +332,13 @@ export function planejarRotasDoTubo(p: Project, nivelId: Id, de: PontoDeEletrodu
         }
       }
       const usaFace = arcos.some((a) => a.tipo === 'face');
-      rotas.push({ pontos: pts, modo: furos > 0 ? 'atravessando' : usaFace ? 'margeando' : 'embutido', furos });
+      const caixas = regra.caixas ? marcarCaixas(pts, regra.curva45) : [];
+      if (caixas === null) {
+        const pior0 = arcos.find((a) => a.tipo !== 'conector') ?? arcos[0];
+        if (pior0) banidas.add(pior0.aresta);
+        continue;
+      }
+      rotas.push({ pontos: pts, modo: furos > 0 ? 'atravessando' : usaFace ? 'margeando' : 'embutido', furos, ...(caixas.length > 0 ? { caixas } : {}) });
       break;
     }
     // Bane a aresta do grafo que sustenta o trecho ruim: a mais curta entre as que o cobrem.

@@ -23,7 +23,7 @@ describe('comprimento da barra do tipo', () => {
   it('corrugado em rolo e família sem tipo não têm barra', () => {
     expect(comprimentoBarraDoTipo({ ...tipoLuva, semConexoes: true }, 20)).toBeNull();
     expect(comprimentoBarraDoTipo(undefined, 20)).toBeNull();
-    expect(comprimentoBarraDoTipo(tipoDaFamiliaDeTubo('fam_tigre_tigreflex_amarelo'), 20, 6000)).toBeNull();
+    expect(comprimentoBarraDoTipo(tipoDaFamiliaDeTubo('fam_eletroduto_corrugado_amarelo'), 20, 6000)).toBeNull();
   });
   it('os tipos da biblioteca não trazem dado fixo: derivam do máximo da família', () => {
     for (const t of TIPOS_TUBULACAO) expect(t.comprimentoBarra).toBeUndefined();

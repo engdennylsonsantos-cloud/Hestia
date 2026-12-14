@@ -38,7 +38,7 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
       }),
     });
 
-    const famCaixa = familiaDaBiblioteca('fam_krona_eletrica_caixa_4x2')!;
+    const famCaixa = familiaDaBiblioteca('fam_eletrica_caixa_4x2')!;
     ctx.store.exec({ type: 'upsertFamily', family: structuredClone(famCaixa) });
     const posCaixa = { x: Math.cos(rad30) * 1.5, y: Math.sin(rad30) * 1.5 };
     const caixa: Component = {
@@ -179,7 +179,7 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
     const arc = arcFromSagitta(paredeCurva.a, paredeCurva.b, paredeCurva.sag!)!;
 
     // 1) Eletroduto flexível acompanha o arco da parede em múltiplos trechos ligados sem erro.
-    opcoesEletroduto.familiaId = 'fam_tigre_tigreflex_amarelo';
+    opcoesEletroduto.familiaId = 'fam_eletroduto_corrugado_amarelo';
     opcoesEletroduto.dn = 20;
     opcoesEletroduto.z = 1.2;
     const flex = new EletrodutoTool(ctx.env);
@@ -189,7 +189,7 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
     flex.cancel();
 
     const flexComps = Object.values(ctx.store.project.elements).filter(
-      (e): e is Component => isComponent(e) && e.familyId === 'fam_tigre_tigreflex_amarelo',
+      (e): e is Component => isComponent(e) && e.familyId === 'fam_eletroduto_corrugado_amarelo',
     );
     expect(flexComps.length).toBeGreaterThanOrEqual(2);
     // Todos os nós ficam sobre o arco da parede curva (s pequeno).

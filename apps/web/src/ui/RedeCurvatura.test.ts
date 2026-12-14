@@ -30,8 +30,8 @@ describe('curvatura_fechada na Verificar rede', () => {
 describe('quantitativos elétricos: corrugado', () => {
   it('a linha "Eletroduto corrugado" sai na tabela e no CSV, por bitola, em m, sem curva nem luva', () => {
     const p = createEmptyProject();
-    p.componentFamilies = { fam_tigre_tigreflex_amarelo: structuredClone(familiaDaBiblioteca('fam_tigre_tigreflex_amarelo')!) };
-    const base = { kind: 'component', familyId: 'fam_tigre_tigreflex_amarelo', typeId: null, levelId: 'lv_0', order: 0, x: 0, y: 0, z: 1, rotation: 0, mirrored: false, mark: '' } as const;
+    p.componentFamilies = { fam_eletroduto_corrugado_amarelo: structuredClone(familiaDaBiblioteca('fam_eletroduto_corrugado_amarelo')!) };
+    const base = { kind: 'component', familyId: 'fam_eletroduto_corrugado_amarelo', typeId: null, levelId: 'lv_0', order: 0, x: 0, y: 0, z: 1, rotation: 0, mirrored: false, mark: '' } as const;
     p.elements.t0 = { ...base, id: 't0', values: { L: 1500, DN: 20 } } as Component;
     p.elements.t1 = { ...base, id: 't1', values: { L: 2500, DN: 20 } } as Component;
     const linhas = linhasQuantitativoEletrico(quantitativosEletricosDoProjeto(p));
@@ -46,7 +46,7 @@ describe('quantitativos elétricos: corrugado', () => {
 describe('painel Eletroduto', () => {
   it('oferece o tipo rígido e os dois corrugados (a lista do painel é a de TIPOS_TUBULACAO do domínio)', () => {
     const ids = TIPOS_TUBULACAO.filter((t) => t.dominio === 'eletroduto').map((t) => t.id);
-    expect(ids).toEqual(['krona_eletroduto_pvc', 'tigreflex_corrugado', 'tigreflex_corrugado_reforcado']);
+    expect(ids).toEqual(['eletroduto_pvc_rigido', 'eletroduto_corrugado', 'eletroduto_corrugado_reforcado']);
   });
   it('o diagnóstico do projeto vazio não acusa curvatura', () => {
     expect(diagnosticarRede(createEmptyProject()).filter((d) => d.codigo === 'curvatura_fechada')).toEqual([]);

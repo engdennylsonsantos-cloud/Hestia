@@ -1,5 +1,5 @@
 import type { Familia } from '../tipos.ts';
-import { montarKrona, type SpecKrona } from './kronaEsgotoApoio.ts';
+import { montarCatalogo, type SpecCatalogo } from './kronaEsgotoApoio.ts';
 import { bucha, cap, curva, joelho, luva, luvaDeCorrer, reducaoExcentrica, te, tubo, tuboCortado } from './kronaReceitas.ts';
 
 /*
@@ -21,7 +21,7 @@ const TE = { B: 'B', C: 'C', Z1: 'Z', Z2: 'Z2', D: 'Db', d: 'De' };
 const TE_RED = { B1: 'B', C: 'C', Z1: 'Z', Z2: 'Z2', D1: 'Db', d: 'De', B2: 'B2', D2: 'Db2' };
 const TE_RED_R = { B1: 'B', B2: 'B2', C: 'C', Z1: 'Z', Z2: 'Z2', D1: 'Db', D2: 'Db2', d: 'De' };
 
-const SPECS: SpecKrona[] = [
+const SPECS: SpecCatalogo[] = [
   { id: 'fam_krona_esgoto_tubo', nome: 'Tubo de esgoto PVC Krona (bolsa e ponta)', categoria: 'tubulacao', descricao: 'Tubo reto de PVC de esgoto, bolsa na ponta A e ponta lisa na B; comprimento L livre (comercial 3 m ou 6 m).', pedido: { itens: ['tubo_de_pvc_esgoto_primario_6m', 'tubos_de_pvc_esgoto_secundario_6m', 'tubos_de_pvc_esgoto_secundario_6m_3'], mapa: { B: 'B', D: 'Db', d: 'De' }, serie: N }, receita: tubo(), ifc: { classe: 'IFCPIPESEGMENT' } },
   { id: 'fam_krona_esgoto_tubo_corte', nome: 'Tubo de esgoto PVC Krona (trecho cortado)', categoria: 'tubulacao', descricao: 'Trecho de tubo de PVC de esgoto cortado, ponta lisa nas duas pontas, comprimento L livre: é o que a ferramenta Tubo desenha entre as conexões.', pedido: { itens: ['tubo_de_pvc_esgoto_primario_6m', 'tubos_de_pvc_esgoto_secundario_6m', 'tubos_de_pvc_esgoto_secundario_6m_3'], mapa: { B: 'B', D: 'Db', d: 'De' }, serie: N }, receita: tuboCortado(), ifc: { classe: 'IFCPIPESEGMENT' } },
   { id: 'fam_krona_esgoto_joelho90', nome: 'Joelho 90° de esgoto Krona', categoria: 'conexao_tubo', descricao: 'Joelho de 90° com bolsa nas duas pontas: braço vertical (−Z) e horizontal (+X).', pedido: { itens: ['joelho_90_esgoto_primario', 'joelho_90_esgoto_secundario'], mapa: SIMPLES, serie: N }, receita: joelho(90), ifc: BEND },
@@ -52,7 +52,7 @@ const SPECS: SpecKrona[] = [
 ];
 
 /** Famílias de esgoto da Krona montadas do catálogo (série normal e reforçada). */
-export const KRONA_ESGOTO_FAMILIAS: Familia[] = SPECS.map(montarKrona);
+export const KRONA_ESGOTO_FAMILIAS: Familia[] = SPECS.map(montarCatalogo);
 
 const porId = (id: string): Familia => {
   const f = KRONA_ESGOTO_FAMILIAS.find((x) => x.id === id);

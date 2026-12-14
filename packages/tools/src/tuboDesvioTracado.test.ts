@@ -33,11 +33,11 @@ describe('desvio no traçado novo', () => {
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 
-  it('eletroduto DN 20 (sem curva de 45° no catálogo): duas curvas de 90° em Z', () => {
+  it('eletroduto DN 20 (com a curva de 45° do catálogo): duas curvas de 45° no desvio', () => {
     const { ctx, t } = cenario(ELE, 20, [[0, 0], [1, 0]], [[3, 0.5], [4, 0.5]], true);
     clickAt(t, 1, 0);
     clickAt(t, 3, 0.5);
-    expect(pecasDe(ctx, 'curva90')).toHaveLength(2);
+    expect(pecasDe(ctx, 'curva45')).toHaveLength(2);
     expect(problemas(ctx.store.project)).toEqual([]);
   });
 

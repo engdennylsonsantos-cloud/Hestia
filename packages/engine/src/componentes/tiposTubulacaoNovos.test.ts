@@ -137,7 +137,7 @@ describe('preferência por faixa de DN', () => {
 
   it('sem projeto ou sem faixa devolve as regras do tipo; corrugado devolve null; família sem tipo cai no domínio', () => {
     expect(regrasDoTuboParaDn(ESGOTO, 'esgoto', 100)).toBe(tipo('krona_esgoto').regras);
-    expect(regrasDoTuboParaDn('fam_tigre_tigreflex_amarelo', 'eletroduto', 20)).toBeNull();
+    expect(regrasDoTuboParaDn('fam_eletroduto_corrugado_amarelo', 'eletroduto', 20)).toBeNull();
     expect(regrasDoTuboParaDn('fam_qualquer', 'esgoto', 100)?.tubo).toBe(regrasDoTubo('fam_qualquer', 'esgoto')?.tubo);
     expect(regrasDoTuboParaDn('fam_qualquer', 'agua_fria', 100)).toBeNull();
   });
@@ -163,7 +163,7 @@ describe('declividade padrão do tipo', () => {
     const p = loja().project;
     expect(declividadePadraoDoTubo('fam_krona_soldavel_tubo_corte', 25, p)).toBeNull();
     expect(declividadePadraoDoTubo('fam_tubo_gas', 20, p)).toBeNull();
-    expect(declividadePadraoDoTubo('fam_krona_eletrica_tubo_corte', 20, p)).toBeNull();
+    expect(declividadePadraoDoTubo('fam_eletrica_tubo_corte', 20, p)).toBeNull();
     expect(declividadePadraoDoTubo('fam_qualquer', 20, p)).toBeNull();
   });
 

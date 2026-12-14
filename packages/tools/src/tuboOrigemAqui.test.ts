@@ -14,7 +14,7 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
 const ESG = 'fam_krona_esgoto_tubo_corte';
 const TE = 'fam_krona_esgoto_te';
 const JOELHO = 'fam_krona_esgoto_joelho90';
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 type Ctx = ReturnType<typeof makeEnv>;
 
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);

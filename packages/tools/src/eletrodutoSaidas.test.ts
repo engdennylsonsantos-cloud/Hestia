@@ -13,9 +13,9 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * meio (o painel muda `z` entre dois cliques) e chega a outra porta respeitando a direção das duas, no rígido e no corrugado.
  */
 
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 const TUBO = FAMILIA_ELETRODUTO;
-const CORRUGADO = 'fam_tigre_tigreflex_amarelo';
+const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
 type Ctx = ReturnType<typeof makeEnv>;
 type Xyz = { x: number; y: number; z: number };
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -266,7 +266,7 @@ describe('chegada à porta respeita a direção dela (luminária, interruptor, q
   });
 
   // Atualizado por decisão (F6b): o rígido acima da barra é emendado em barras com luva (ver tuboBarras.test.ts); o corrugado não tem emenda e continua bloqueando.
-  it('fam_krona_eletrica_tubo_corte (rígido): trecho acima da barra é emendado em barras, nada gravado encurtado', () => {
+  it('fam_eletrica_tubo_corte (rígido): trecho acima da barra é emendado em barras, nada gravado encurtado', () => {
     const a = ambiente();
     opcoesEletroduto.familiaId = TUBO;
     clickAt(a.t, 0, 0);

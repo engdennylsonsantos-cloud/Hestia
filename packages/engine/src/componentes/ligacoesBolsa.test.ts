@@ -38,7 +38,7 @@ describe('P1: compatibilidade bolsa × ponta', () => {
   });
 });
 
-const tuboKrona = (): Familia => {
+const tuboCatalogo = (): Familia => {
   const f = BIBLIOTECA_MEP.find((x) => x.id === 'fam_krona_esgoto_tubo');
   if (!f) throw new Error('tubo da Krona ausente');
   return f;
@@ -46,14 +46,14 @@ const tuboKrona = (): Familia => {
 
 describe('P1: resolução e validação do encaixe', () => {
   it('o motor resolve a profundidade da bolsa em metros e a ponta com 0', () => {
-    const r = resolverFamilia(tuboKrona(), { tipoId: 'dn100' });
+    const r = resolverFamilia(tuboCatalogo(), { tipoId: 'dn100' });
     expect(r.erros).toEqual([]);
     const [a, b] = r.ligacoes ?? [];
     expect(a?.encaixe).toEqual({ tipo: 'bolsa', profundidade: 0.05, aceitaMesmoTipo: false });
     expect(b?.encaixe).toEqual({ tipo: 'ponta', profundidade: 0, aceitaMesmoTipo: false });
   });
   it('a ponta do tubo encaixa na bolsa do tubo seguinte (mesmo De, direções opostas)', () => {
-    const r = resolverFamilia(tuboKrona(), { tipoId: 'dn100' });
+    const r = resolverFamilia(tuboCatalogo(), { tipoId: 'dn100' });
     const [a, b] = r.ligacoes ?? [];
     if (!a || !b) throw new Error('ligações ausentes');
     const bolsa = { ...a, posicaoMundo: a.posicao, direcaoMundo: a.direcao };
@@ -63,7 +63,7 @@ describe('P1: resolução e validação do encaixe', () => {
   });
   it('validação: bolsa sem profundidade, ponta com profundidade e tipo desconhecido são erros', () => {
     const mexer = (encaixe: unknown): string[] => {
-      const f = tuboKrona();
+      const f = tuboCatalogo();
       const ligacoes = (f.ligacoes ?? []).map((l, i) => (i === 0 ? { ...l, encaixe: encaixe as never } : l));
       return validarFamilia({ ...f, ligacoes }).filter((p) => p.nivel === 'erro').map((p) => p.onde);
     };

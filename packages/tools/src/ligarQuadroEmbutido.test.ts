@@ -54,7 +54,7 @@ describe('Ligar ao quadro embutido na parede (gravação M12)', () => {
     expect(resultado.gravados).toBeGreaterThanOrEqual(1);
 
     const trechos = Object.values(store.project.elements)
-      .filter((e): e is Component => isComponent(e) && e.familyId === 'fam_krona_eletrica_tubo_corte')
+      .filter((e): e is Component => isComponent(e) && e.familyId === 'fam_eletrica_tubo_corte')
       .map((c) => extremosDoTubo(store.project, c)!)
       .filter(Boolean);
     expect(trechos.length).toBeGreaterThanOrEqual(1);
@@ -85,7 +85,7 @@ describe('Ligar ao quadro embutido na parede (gravação M12)', () => {
     const resultado = gravarLigacoes(store, 'lv_0', planos);
     expect(resultado.recusados).toEqual([]);
     const trechos = Object.values(store.project.elements)
-      .filter((e): e is Component => isComponent(e) && e.familyId === 'fam_krona_eletrica_tubo_corte')
+      .filter((e): e is Component => isComponent(e) && e.familyId === 'fam_eletrica_tubo_corte')
       .map((c) => extremosDoTubo(store.project, c)!)
       .filter(Boolean);
     expect(trechos.length).toBeGreaterThanOrEqual(2);

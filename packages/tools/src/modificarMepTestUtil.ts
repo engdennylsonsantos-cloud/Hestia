@@ -11,7 +11,7 @@ import type { PointerInfo } from './types.ts';
 export const ESG = 'fam_krona_esgoto_tubo_corte';
 export const SOL = 'fam_krona_soldavel_tubo_corte';
 export const ELE = FAMILIA_ELETRODUTO;
-export const COR = 'fam_tigre_tigreflex_amarelo';
+export const COR = 'fam_eletroduto_corrugado_amarelo';
 export type Ctx = ReturnType<typeof makeEnv>;
 
 export const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -73,8 +73,8 @@ export function arrastarComSelecionar(ctx: Ctx, de: [number, number], para: [num
 
 export const ids = (xs: TrechoAlvo[]): Id[] => xs.map((x) => x.id);
 
-export const CAIXA = 'fam_krona_eletrica_caixa_4x4';
-export const TUBO_ELE = 'fam_krona_eletrica_tubo_corte';
+export const CAIXA = 'fam_eletrica_caixa_4x4';
+export const TUBO_ELE = 'fam_eletrica_tubo_corte';
 
 /** Duas caixas (x = 0 e x = `dist`, em y = 0) e o eletroduto `t1` ligando as portas d e c (o projeto só tem o tubo e a caixa, sem curvas). */
 export function redeEntreCaixas(dist = 2): Ctx {

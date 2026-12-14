@@ -14,7 +14,7 @@ import { makeEnv } from './testEnv.ts';
  * eixos das paredes. Parede de alvenaria de 0,184 m (meia espessura 0,092 m, literal do tipo `wt_alv14`).
  */
 
-const FLEX = 'fam_tigre_tigreflex_amarelo';
+const FLEX = 'fam_eletroduto_corrugado_amarelo';
 const MEIA = 0.092;
 const ERROS = new Set(['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida', 'curvatura_fechada']);
 

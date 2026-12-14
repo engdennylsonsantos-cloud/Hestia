@@ -224,7 +224,7 @@ describe('pegador do meio: mover e prumada', () => {
   });
 });
 
-describe('pegadores no eletroduto rígido (Krona)', () => {
+describe('pegadores no eletroduto rígido', () => {
   it('prolongar a ponta ligada à curva leva a curva junto e a rede fica limpa', () => {
     const ctx = redeEmL(ELE, 20, 0.5, true);
     const t1 = primeiro(ctx, ELE);

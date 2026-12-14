@@ -5,7 +5,7 @@ import type { Familia, Valor } from '../tipos.ts';
 import { validarFamilia } from '../validar.ts';
 import { BIBLIOTECA_MEP } from './index.ts';
 import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
-import { itemKrona } from './kronaEsgotoApoio.ts';
+import { itemCatalogo } from './kronaEsgotoApoio.ts';
 
 /* Ficha D3b: peças especiais da Krona esgoto montadas do catálogo; as cotas esperadas são lidas do catálogo (nenhum número solto). */
 
@@ -35,7 +35,7 @@ const n = (src: string, env: Env): number => {
 };
 const pt = (p: readonly string[] | undefined, env: Env): number[] => (p ?? []).map((s) => n(s, env));
 const cota = (item: string, cod: string, col: string): number => {
-  const l = itemKrona(item).linhas.find((x) => x.codigo === cod);
+  const l = itemCatalogo(item).linhas.find((x) => x.codigo === cod);
   const v = l?.valores[col];
   if (v === undefined) throw new Error(`${item} ${cod} ${col}`);
   return v;

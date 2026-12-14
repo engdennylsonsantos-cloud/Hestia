@@ -60,7 +60,7 @@ describe('P1-3: ligar ao quadro com tomada e quadro na mesma parede', () => {
 
       const erros = diagnosticarRede(store.project).filter((x) => ERROS_CRITICOS.has(x.codigo));
       expect(erros).toEqual([]);
-      const tubos = Object.values(store.project.elements).filter((e): e is Component => isComponent(e) && e.familyId === 'fam_krona_eletrica_tubo_corte');
+      const tubos = Object.values(store.project.elements).filter((e): e is Component => isComponent(e) && e.familyId === 'fam_eletrica_tubo_corte');
       expect(tubos.length).toBeGreaterThanOrEqual(2);
     });
   }

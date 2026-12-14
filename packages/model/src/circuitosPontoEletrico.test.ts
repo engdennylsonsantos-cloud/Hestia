@@ -34,12 +34,12 @@ describe('ehPontoEletrico', () => {
     expect(eh(['fam_tomada', 'fam_interruptor', 'fam_luminaria_teto'])).toEqual([true, true, true]);
   });
 
-  it('eletroduto, curva e luva (Krona e F5) não são pontos', () => {
-    expect(eh(['fam_krona_eletrica_tubo_corte', 'fam_krona_eletrica_curva90', 'fam_krona_eletrica_luva', 'fam_eletroduto_rigido', 'fam_eletroduto_curva90', 'fam_eletroduto_luva'])).toEqual([false, false, false, false, false, false]);
+  it('eletroduto, curva e luva (catálogo e F5) não são pontos', () => {
+    expect(eh(['fam_eletrica_tubo_corte', 'fam_eletrica_curva90', 'fam_eletrica_luva', 'fam_eletroduto_rigido', 'fam_eletroduto_curva90', 'fam_eletroduto_luva'])).toEqual([false, false, false, false, false, false]);
   });
 
-  it('caixa de luz (Krona e F5) e caixa de passagem não são pontos, mesmo sendo dispositivo elétrico', () => {
-    expect(eh(['fam_krona_eletrica_caixa_4x4', 'fam_krona_eletrica_caixa_4x2', 'fam_caixa_4x4', 'fam_caixa_passagem'])).toEqual([false, false, false, false]);
+  it('caixa de luz (catálogo e F5) e caixa de passagem não são pontos, mesmo sendo dispositivo elétrico', () => {
+    expect(eh(['fam_eletrica_caixa_4x4', 'fam_eletrica_caixa_4x2', 'fam_caixa_4x4', 'fam_caixa_passagem'])).toEqual([false, false, false, false]);
   });
 
   it('quadro de distribuição não é ponto; peça de outra disciplina (esgoto) e id inexistente também não', () => {

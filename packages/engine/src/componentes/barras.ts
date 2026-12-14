@@ -42,7 +42,7 @@ export type EscolhaDeEmenda = { ok: true; emenda: 'bolsa_direta' | 'luva'; aviso
 /**
  * Emenda que vale para o tipo. `bolsaNumaPonta`: a família do tubo tem bolsa numa ponta e ponta lisa na outra (então o padrão é
  * 'bolsa_direta'; senão 'luva'). 'uniao' só existe se o tipo tem a peça (`temUniao`); sem ela cai em luva com aviso. Luva sem a peça no
- * tipo (eletroduto DN 32 da Krona) e sem bolsa: não há emenda possível.
+ * tipo (eletroduto DN 32 do catálogo) e sem bolsa: não há emenda possível.
  */
 export function escolherEmenda(tipo: TipoParaBarra, bolsaNumaPonta: boolean, temUniao = false): EscolhaDeEmenda {
   const pedida: EmendaDeBarra = tipo.emendaDeBarra ?? (bolsaNumaPonta ? 'bolsa_direta' : 'luva');

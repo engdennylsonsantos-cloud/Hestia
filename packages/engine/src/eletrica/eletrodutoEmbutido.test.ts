@@ -126,6 +126,6 @@ describe('eletroduto embutido na parede', () => {
     const antes = JSON.stringify(store.project);
     planejarCaminhoEmbutido(store.project, 'lv_0', porta(store, tomadaA, 'eletroduto_esq'), porta(store, tomadaB, 'eletroduto_dir'));
     expect(JSON.stringify(store.project)).toBe(antes);
-    expect(familiaDaBiblioteca('fam_krona_eletrica_tubo_corte')).toBeTruthy();
+    expect(familiaDaBiblioteca('fam_eletrica_tubo_corte')).toBeTruthy();
   });
 });

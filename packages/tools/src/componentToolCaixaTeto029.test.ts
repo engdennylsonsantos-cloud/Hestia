@@ -31,7 +31,7 @@ describe('caixa octogonal nasce no forro (A5)', () => {
 
   it('a caixa octogonal do catálogo Krona (91,4 mm de altura) fica a 2,9086 m', () => {
     const ctx = makeEnv();
-    familia(ctx, 'fam_krona_eletrica_caixa_octogonal');
+    familia(ctx, 'fam_eletrica_caixa_octogonal');
     const t = tool('component', ctx.env);
     t.move(P(1, 2));
     t.click(P(1, 2));

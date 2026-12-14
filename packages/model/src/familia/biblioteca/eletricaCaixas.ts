@@ -129,5 +129,20 @@ const CAIXA_PASSAGEM = familiaEletrica({
   verificacoes: CABE,
 });
 
+/** Id da caixa de passagem de ângulo: entrada reta e saída no ângulo `ang` (graus, positivo à esquerda), inserida nas mudanças de direção sem curva no tipo. */
+export const ID_CAIXA_PASSAGEM_ANGULO = 'fam_caixa_passagem_angulo';
+
+const CAIXA_PASSAGEM_ANGULO: Familia = {
+  ...CAIXA_PASSAGEM,
+  id: ID_CAIXA_PASSAGEM_ANGULO,
+  nome: 'Caixa de passagem de ângulo',
+  descricao: 'Caixa de passagem (150 × 150 mm, CONFERIR) para mudança de direção: o eletroduto chega reto pela entrada esquerda e sai reto pela saída, que forma o ângulo `ang` com a direção de chegada. É um elemento comum: edite o ângulo, mova ou remova.',
+  parametros: [...CAIXA_PASSAGEM.parametros, { id: 'ang', nome: 'Ângulo da saída (graus, + à esquerda)', tipo: 'numero', escopo: 'instancia', padrao: 0, min: -150, max: 150, passo: 1, grupo: 'Geometria' }],
+  ligacoes: [
+    { ...ligacaoEletrica('a', 'Entrada', 'eletroduto', ['0', 'P / 2', 'A / 2'], ['-1', '0', '0']), diametro: 'De' },
+    { ...ligacaoEletrica('b', 'Saída no ângulo', 'eletroduto', ['L / 2 + cos(ang) * L / 2', 'P / 2 + sin(ang) * L / 2', 'A / 2'], ['cos(ang)', 'sin(ang)', '0']), diametro: 'De' },
+  ],
+};
+
 /** Caixas de embutir e de passagem do ramo elétrico (ficha F5). */
-export const CAIXAS_ELETRICAS: Familia[] = [CAIXA_4X2, CAIXA_4X4, CAIXA_OCTOGONAL, CAIXA_PASSAGEM];
+export const CAIXAS_ELETRICAS: Familia[] = [CAIXA_4X2, CAIXA_4X4, CAIXA_OCTOGONAL, CAIXA_PASSAGEM, CAIXA_PASSAGEM_ANGULO];

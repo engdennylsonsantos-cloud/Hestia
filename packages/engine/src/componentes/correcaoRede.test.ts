@@ -163,8 +163,8 @@ describe('ponta aberta', () => {
   });
 
   it('tipo sem tampão no catálogo (eletroduto rígido): sem correção, com o motivo', () => {
-    const s = novaLoja(['fam_krona_eletrica_tubo_corte']);
-    addTubo(s, 't0', 'fam_krona_eletrica_tubo_corte', [0, 0, 0.5], [1, 0, 0.5], 25);
+    const s = novaLoja(['fam_eletrica_tubo_corte']);
+    addTubo(s, 't0', 'fam_eletrica_tubo_corte', [0, 0, 0.5], [1, 0, 0.5], 25);
     expect(motivo(s.project, achar(s.project, 'ligacao_aberta'))).toMatch(/não tem tampão/);
   });
 

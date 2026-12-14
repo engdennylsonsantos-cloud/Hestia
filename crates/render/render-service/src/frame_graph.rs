@@ -4042,6 +4042,13 @@ impl FrameGraph {
                 frame_sky.pre_exp_scale,
                 Some(frame_sky.cloud_lighting),
             );
+            let disk_ev = if auto_exposure {
+                frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
+            } else {
+                manual_ev_hdr
+            };
+            let disk_exp_gain = (ToneParams::from_settings(settings).with_exposure_ev(disk_ev).exposure * frame_sky.pre_exp_scale).clamp(1e-6, 1e6);
+            link.set_frame_exposure_gain(disk_exp_gain);
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
@@ -4260,6 +4267,7 @@ impl FrameGraph {
                             targets: &self.targets,
                             bent_normal_view,
                             sky_oct_view: Some(self.ibl.prefiltered_view()),
+                            ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
                         },
                         pt_uniform,
                     );
@@ -4277,6 +4285,7 @@ impl FrameGraph {
                         targets: &self.targets,
                         bent_normal_view,
                         sky_oct_view: Some(self.ibl.prefiltered_view()),
+                        ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
                     };
                     for &tile in &tile_plan.tiles {
                         if cancel() {
@@ -5937,7 +5946,9 @@ impl FrameGraph {
         opts: &mut crate::captura_blocos::TiledCaptureOptions<'_>,
     ) -> Result<crate::captura_blocos::TiledCaptureResult, FrameError> {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
-        use render_raster::pathtrace_cpu::{PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
+        use render_raster::pathtrace_cpu::{
+            PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN,
+        };
         use render_raster::pathtrace_tile::{
             avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, orcamento_adaptativo_denoise, CAPTURE_PT_TILE_SIZE,
             COARSE_PASS_SPP,
@@ -5984,6 +5995,8 @@ impl FrameGraph {
                 && ((b.width as f64 / b.height as f64) / (target_w as f64 / target_h as f64) - 1.0).abs() < 0.02
         });
 
+        // Preserva o AWB já convergido da prévia antes da Pass 0 (2 spp ruidosos sobrescreveriam o ajuste fino).
+        let preview_awb_bytes = if self.awb_has_result { self.read_awb_bytes().ok() } else { None };
         // Pass 0: prévia rápida granulada inteira (aquece IBL, AWB, nuvens, BVH/PT e congela exposição).
         let prev_pt_override = self.path_tracer_override;
         let prev_spp_override = self.pt_spp_override;
@@ -6027,7 +6040,7 @@ impl FrameGraph {
         let scene_prep_t0 = Instant::now();
 
         let frozen_ev = initial_ev.or_else(|| coarse_frame.stats.exposure_ev.map(|ev| ev as f32));
-        let awb_bytes = if self.awb_has_result { self.read_awb_bytes().ok() } else { None };
+        let awb_bytes = preview_awb_bytes.or_else(|| if self.awb_has_result { self.read_awb_bytes().ok() } else { None });
         // Blocos ao vivo com a mesma exposição, AWB, curva e estilo do tonemap final (o EV MAIOR escurece).
         let live_tone = crate::captura_blocos::LiveTone::from_tone(
             &capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength),
@@ -6260,10 +6273,11 @@ impl FrameGraph {
             orcamento_adaptativo(settings.quality.capture, boosted, has_glass)
         };
         let adaptive_rse = if use_ai_denoise {
-            (orc.noise_target * 0.65).clamp(0.03, 0.075)
+            (orc.noise_target * 1.15).clamp(0.065, 0.135)
         } else {
             (orc.noise_target * 0.85).clamp(0.015, 0.04)
         };
+        let ddgi_cache_flag = 0_u32;
         tile_pt.set_portals_and_rse(&self.gpu.queue, &portals_owned, adaptive_rse);
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
@@ -6333,7 +6347,9 @@ impl FrameGraph {
                     tile_pt.reset();
                     let mut samples_done = 0_u32;
                     let mut tile_accum: Vec<[f32; 4]> = Vec::new();
-                    let base_flags = PATHTRACE_FLAG_SUB_FRUSTUM_TILE | if has_glass { PATHTRACE_FLAG_HAS_GLASS } else { 0 };
+                    let base_flags = PATHTRACE_FLAG_SUB_FRUSTUM_TILE
+                        | ddgi_cache_flag
+                        | if has_glass { PATHTRACE_FLAG_HAS_GLASS } else { 0 };
                     // Antisserrilhado: cada lote de amostras rasteriza o G-buffer do bloco com um deslocamento
                     // subpixel diferente (Halton 2,3); o acumulador faz a média dos lotes. Sem isso a visibilidade
                     // primária era um único ponto por pixel e as arestas finas (batentes, quinas) ficavam em
@@ -6356,7 +6372,12 @@ impl FrameGraph {
                             let cur_batch_idx = batch_idx;
                             let sky_subpixel_aa = all_sky && tile_has_sky && cur_batch_idx < sky_max_batches;
                             let effective_aa_batches = if sky_subpixel_aa { sky_max_batches } else { aa_batches };
-                            let batch = capture_batch_spp(
+                            let min_non_sky_spp = if use_ai_denoise && orc.max_spp >= 64 {
+                                orc.min_spp.max(16)
+                            } else {
+                                orc.min_spp
+                            };
+                            let base_batch = capture_batch_spp(
                                 orc.max_spp,
                                 orc.min_sky_spp,
                                 orc.min_spp,
@@ -6365,6 +6386,17 @@ impl FrameGraph {
                                 cur_batch_idx,
                                 effective_aa_batches,
                             );
+                            let batch = if use_ai_denoise
+                                && orc.max_spp >= 64
+                                && !all_sky
+                                && cur_batch_idx >= effective_aa_batches
+                                && samples_done >= min_non_sky_spp
+                                && base_batch > 0
+                            {
+                                12_u32.min(orc.max_spp.saturating_sub(samples_done)).max(base_batch)
+                            } else {
+                                base_batch
+                            };
                             if batch == 0 {
                                 break;
                             }
@@ -6649,6 +6681,7 @@ impl FrameGraph {
                                 targets: &tile_targets,
                                 bent_normal_view: bent_view_ref,
                                 sky_oct_view: Some(self.ibl.prefiltered_view()),
+                                ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
                             };
                             let reset_batch = samples_done == 0;
                             // Portais do céu só entram com luz diurna; à noite (daylight <= 0.15) enviar
@@ -6695,6 +6728,10 @@ impl FrameGraph {
                                         frame_sky.pre_exp_scale,
                                         Some(frame_sky.cloud_lighting),
                                     );
+                                    let disk_exp_gain = (capture_tone_params_with_sky(settings, frozen_ev, frame_sky.pre_exp_stops, frame_sky.night_look_strength).exposure
+                                        * frame_sky.pre_exp_scale)
+                                        .clamp(1e-6, 1e6);
+                                    link.set_frame_exposure_gain(disk_exp_gain);
                                     link.encode_sky(
                                         &self.gpu.device,
                                         &self.gpu.queue,
@@ -6740,11 +6777,6 @@ impl FrameGraph {
                             if profile_on {
                                 prof_pt_dispatch_ms += pt_t0.elapsed().as_secs_f64() * 1000.0;
                             }
-                            let min_non_sky_spp = if use_ai_denoise && orc.max_spp >= 64 {
-                                orc.min_spp.max(32)
-                            } else {
-                                orc.min_spp
-                            };
                             let sky_tile_done_batches = !tile_has_sky || cur_batch_idx + 1 >= sky_min_batches;
                             let sky_tile_maxed = all_sky && tile_has_sky && cur_batch_idx + 1 >= sky_max_batches;
                             let can_stop_now = samples_done >= orc.max_spp
@@ -6768,6 +6800,52 @@ impl FrameGraph {
                                 }
                             }
                             let valid_acc = crate::captura_blocos::extract_valid_accum(tile, tile_cap, &tile_accum);
+                            let tile_orc = if use_ai_denoise && orc.max_spp >= 64 && !all_sky {
+                                let n_f = samples_done.max(2) as f32;
+                                let inv_nn1 = 1.0 / (n_f * (n_f - 1.0));
+                                let mut dark_px = 0_usize;
+                                let mut dark_spike_px = 0_usize;
+                                for px in &valid_acc {
+                                    let l = 0.2126 * px[0].max(0.0) + 0.7152 * px[1].max(0.0) + 0.0722 * px[2].max(0.0);
+                                    if l < 0.025 {
+                                        dark_px += 1;
+                                    }
+                                    if l < 0.045 {
+                                        let rse = (px[3].max(0.0) * inv_nn1).sqrt() / l.max(0.025);
+                                        if rse > 0.65 {
+                                            dark_spike_px += 1;
+                                        }
+                                    }
+                                }
+                                let has_dark = dark_px * 50 > valid_acc.len();
+                                let has_dark_glass = has_glass && dark_spike_px * 60 > valid_acc.len();
+                                render_raster::pathtrace_tile::OrcamentoAdaptativo {
+                                    min_spp: if has_dark_glass {
+                                        orc.min_spp.max(60)
+                                    } else if has_dark {
+                                        orc.min_spp.max(24)
+                                    } else {
+                                        orc.min_spp.max(16)
+                                    },
+                                    noise_target: if has_dark_glass {
+                                        (orc.noise_target * 2.20).max(0.20)
+                                    } else if has_dark {
+                                        (orc.noise_target * 4.80).max(0.44)
+                                    } else {
+                                        (orc.noise_target * 4.60).max(0.42)
+                                    },
+                                    rse_quantile: if has_dark_glass {
+                                        0.78
+                                    } else if has_dark {
+                                        0.62
+                                    } else {
+                                        0.65
+                                    },
+                                    ..orc
+                                }
+                            } else {
+                                orc
+                            };
                             let (converged, _) = if sky_tile_maxed {
                                 (true, 0.0)
                             } else if all_sky && tile_has_sky {
@@ -6778,7 +6856,7 @@ impl FrameGraph {
                                 };
                                 avaliar_convergencia_bloco(&valid_acc, samples_done, sky_orc, false)
                             } else {
-                                avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky)
+                                avaliar_convergencia_bloco(&valid_acc, samples_done, tile_orc, all_sky)
                             };
                             let stop_tile = sky_tile_maxed || (converged && can_stop_now);
                             if profile_on {

@@ -162,6 +162,8 @@ pub struct SkyGpu {
     nishita_mode: bool,
     /// 0.2.9: visual do céu em camadas empacotado em `camera_pos.w` (1,0 = céu de sempre).
     look: std::cell::Cell<f32>,
+    /// Ganho de exposição do quadro (`2^(-(EV - pre_exp_stops))`), gravado em `geometry.w` para controle tonal próprio dos discos solares/lunares ampliados (sem alterar iluminação nem IBL).
+    exposure_gain: std::cell::Cell<f32>,
     nishita_scale_to_lut: f32,
     nishita_baked_elev_mdeg: Mutex<Option<i32>>,
 }
@@ -535,9 +537,15 @@ impl SkyGpu {
             moon_hd_loaded: false,
             nishita_mode: false,
             look: std::cell::Cell::new(1.0),
+            exposure_gain: std::cell::Cell::new(0.0),
             nishita_scale_to_lut: 1.0,
             nishita_baked_elev_mdeg: Mutex::new(None),
         }
+    }
+
+    /// Define o ganho de exposição pós-céu do quadro para preservação de relevo nos discos visíveis.
+    pub fn set_exposure_gain(&self, gain: f32) {
+        self.exposure_gain.set(if gain.is_finite() && gain > 0.0 { gain } else { 0.0 });
     }
 
     /// Ativa ou desativa a amostragem do mapa físico Nishita assado uma vez quando a elevação do sol muda.
@@ -693,6 +701,7 @@ impl SkyGpu {
     pub fn set_frame(&self, queue: &wgpu::Queue, params: &SkyParams, inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3]) -> SkyUniform {
         let mut uniform = SkyUniform::new(self.width, self.height, inv_view_proj, camera_pos, params);
         uniform.camera_pos[3] = self.look.get();
+        uniform.geometry[3] = self.exposure_gain.get();
         if self.nishita_mode {
             self.ensure_nishita_baked(queue, params.sun_direction);
             uniform.sun_dir[3] = 1.0;

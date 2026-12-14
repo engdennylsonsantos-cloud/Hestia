@@ -235,15 +235,25 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
     let max_disk_cd = 65504.0 / 7.5e-5;
     let base_phys = sun_illuminance() * t / omega_phys;
     let disk_scale_k = sun_scale * sun_scale;
-    let base_disk = select(base_phys, min(base_phys, vec3<f32>(max_disk_cd)) / disk_scale_k, sun_scale > 1.001);
+    var base_disk = select(base_phys, min(base_phys, vec3<f32>(max_disk_cd)) / disk_scale_k, sun_scale > 1.001);
+    let exp_gain = sky.geometry.w;
+    if (sun_scale > 1.001 && exp_gain > 0.0) {
+        let base_lum = max(dot(base_disk, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-6);
+        let post_lum = base_lum * 7.5e-5 * exp_gain;
+        // Só no disco ampliado (>1×): ancora o centro em ~5,2 pós-exposição para centro luminoso e limbo quente sem chapar branco.
+        let own_base = base_disk * (5.2 / max(post_lum, 1e-6));
+        let blend_scale = smoothstep(1.0, 1.5, sun_scale);
+        base_disk = mix(base_disk, own_base, blend_scale);
+    }
     let x_vis = theta / max(radius_vis, 1e-5);
     let x_phys = theta / max(radius_phys, 1e-5);
     var disk_rgb = vec3<f32>(0.0);
     if (x_vis < 1.0) {
         let mu = sqrt(max(1.0 - x_vis * x_vis, 0.0));
         // Escurecimento de limbo cromático realista (mais vermelho na borda) para disco solar ampliado ou 1×.
-        let u_rgb = mix(vec3<f32>(SUN_LIMB_U), vec3<f32>(0.50, 0.68, 0.84), smoothstep(1.0, 2.0, sun_scale));
-        let limb_rgb = (vec3<f32>(1.0) - u_rgb * (1.0 - mu)) / (vec3<f32>(1.0) - u_rgb / 3.0);
+        let u_rgb = mix(vec3<f32>(SUN_LIMB_U), vec3<f32>(0.55, 0.80, 0.96), smoothstep(1.0, 2.0, sun_scale));
+        let mu_eff = mix(mu, pow(mu, 0.85), smoothstep(1.0, 2.0, sun_scale));
+        let limb_rgb = (vec3<f32>(1.0) - u_rgb * (1.0 - mu_eff)) / (vec3<f32>(1.0) - u_rgb / 3.0);
         let edge = 1.0 - smoothstep(0.91, 1.0, x_vis);
         disk_rgb = base_disk * limb_rgb * edge;
     }
@@ -388,8 +398,22 @@ fn moon_disk_eval(dir: vec3<f32>, aa_hint: f32, px_norm: f32) -> vec4<f32> {
         }
     }
 
-    let solar_lit = albedo * regolith * MOON_SURFACE_BASE * eclipse_rgb;
-    let earthshine = albedo * vec3<f32>(0.74, 0.92, 1.28) * (2.2 * astro.night_params.z * (0.65 + 0.35 * pz));
+    var solar_lit = albedo * regolith * MOON_SURFACE_BASE * eclipse_rgb;
+    var earthshine = albedo * vec3<f32>(0.74, 0.92, 1.28) * (2.2 * astro.night_params.z * (0.65 + 0.35 * pz));
+    let moon_exp_gain = sky.geometry.w;
+    if (moon_exp_gain > 0.0) {
+        let to_post = 7.5e-5 * moon_i * moon_exp_gain;
+        let lit_peak_post = 0.22 * MOON_SURFACE_BASE * max(max(eclipse_rgb.r, eclipse_rgb.g), eclipse_rgb.b) * to_post;
+        if (lit_peak_post > 1.25) {
+            // Compressão tonal própria da face iluminada à noite (sem alterar a luz nem eclipses/lua diurna): preserva mares e crateras no disco ampliado.
+            let target_peak = 1.25 + 0.55 * (1.0 - exp(-(lit_peak_post - 1.25) * 0.14));
+            solar_lit *= target_peak / lit_peak_post;
+            let es_peak_post = 0.22 * 2.2 * astro.night_params.z * to_post;
+            if (es_peak_post > 0.22 * target_peak) {
+                earthshine *= (0.22 * target_peak) / es_peak_post;
+            }
+        }
+    }
     // Oculta atrás do horizonte e atenua com a transmitância atmosférica do caminho até o olho + faixa diferencial de extinção no horizonte.
     let hor_occ = smoothstep(-0.006, 0.003, dir.z);
     let t_moon = sun_transmittance(clamp(dir.z, -0.02, 1.0));

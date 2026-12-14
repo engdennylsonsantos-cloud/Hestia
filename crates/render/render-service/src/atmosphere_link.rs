@@ -233,9 +233,9 @@ pub const CLOUD_LIVE_PREVIEW: bool = true;
 // fonte: W49 (2026-11-26) — ~3–4 ms na RX 580 com 1/16 dos texels por quadro.
 pub const CLOUD_LIVE_DOWNSCALE: u32 = 4;
 /// Passadas (sub-pixel) das nuvens por pixel na captura adaptativa por bloco (cúmulos/cirros nítidos).
-pub const CLOUD_LAYERED_STILL_TRACES: u32 = 3;
-/// Amostras sub-pixel por pixel (Halton) em cada passada das nuvens na captura por bloco (2 passadas = 12 amostras).
-pub const CLOUD_LAYERED_STILL_SAMPLES: u32 = 6;
+pub const CLOUD_LAYERED_STILL_TRACES: u32 = 2;
+/// Amostras sub-pixel por pixel (Halton) em cada passada das nuvens na captura por bloco.
+pub const CLOUD_LAYERED_STILL_SAMPLES: u32 = 4;
 /// Blocos do mapa de sombra das nuvens refeitos por quadro no modo vivo (rodízio).
 // fonte: W49 (2026-11-26).
 pub const CLOUD_LIVE_SHADOW_BLOCKS: usize = 2;
@@ -1767,6 +1767,11 @@ impl AtmosphereLink {
     /// sol ou da escala do céu; a escala é `SKY_RADIANCE_TO_WORKING × sky_scale` (a mesma da
     /// composição do céu), com `sky_scale` = `lighting.skyIntensity` (W68).
     /// 0.2.9: visual empacotado do céu (névoa/realce do céu em camadas) para a chave do IBL.
+    /// Define o ganho de exposição do quadro (`2^(-(EV - pre_exp_stops))`) para o mapeamento tonal próprio dos discos celestes.
+    pub fn set_frame_exposure_gain(&self, gain: f32) {
+        self.sky.set_exposure_gain(gain);
+    }
+
     #[must_use]
     pub fn sky_look(&self) -> f32 {
         self.sky.look()

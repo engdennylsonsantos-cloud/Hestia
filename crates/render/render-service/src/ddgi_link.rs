@@ -127,6 +127,25 @@ impl DdgiLink {
         self.full_passes_done < DDGI_MIN_SETTLED_PASSES || self.fast_adapt_probes > 0
     }
 
+    /// Expõe os recursos do volume DDGI ao traceador de caminhos quando há ao menos uma passada
+    /// completa e nenhuma adaptação pendente para o mesmo hash de cena.
+    #[must_use]
+    pub fn cache_for_pt(&self, scene_hash: &SceneHash) -> Option<render_raster::PathTracerDdgiCache<'_>> {
+        if self.grid.is_none()
+            || self.full_passes_done < 1
+            || self.fast_adapt_probes > 0
+            || self.scene_hash.as_ref() != Some(scene_hash)
+        {
+            return None;
+        }
+        Some(render_raster::PathTracerDdgiCache {
+            uniform: self.pass.uniform_buffer(),
+            probe_offsets: self.pass.probe_offsets_buffer(),
+            irradiance_view: self.pass.irradiance_view(),
+            depth_view: self.pass.depth_view(),
+        })
+    }
+
     /// Verdadeiro quando o volume já convergiu para o mesmo hash/iluminação/posição da captura e
     /// pode ser reutilizado diretamente no clique sem refazer `prepare_capture_gi` do zero.
     #[must_use]

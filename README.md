@@ -11,6 +11,7 @@ Modele uma vez, gere plantas, cortes, elevações, quantitativos e pranchas. No 
 [![Licença MIT](https://img.shields.io/github/license/engdennylsonsantos-cloud/Hestia?color=555)](LICENSE)
 [![Estrelas](https://img.shields.io/github/stars/engdennylsonsantos-cloud/Hestia?style=flat&color=555)](https://github.com/engdennylsonsantos-cloud/Hestia/stargazers)
 [![Apoie no GitHub Sponsors](https://img.shields.io/badge/apoie-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
+[![Apoie com um café](https://img.shields.io/badge/apoie-Buy%20Me%20a%20Coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dennylsonsantos)
 
 [**Abrir no navegador**](https://www.hestiabim.com/app) ·
 [**Baixar para Windows**](https://github.com/engdennylsonsantos-cloud/Hestia/releases/latest) ·
@@ -74,6 +75,9 @@ e as **doações** ajudam a manter isso: correção de problemas, novos recursos
 importadores, quantitativos), documentação e suporte aos usuários.
 
 [![Apoiar no GitHub Sponsors](https://img.shields.io/badge/%E2%99%A5%20Apoiar%20no%20GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
+[![Pague um café](https://img.shields.io/badge/%E2%98%95%20Pague%20um%20caf%C3%A9-Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dennylsonsantos)
+
+<img width="220" alt="QR code para apoiar com um café" src="https://github.com/user-attachments/assets/001bee9f-dbd4-472b-8849-ad95a181f22f" />
 
 ## Participe do projeto
 

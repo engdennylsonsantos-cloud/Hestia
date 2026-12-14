@@ -2,6 +2,7 @@ import { openingFamilyOf, openingHandleHeight, openingHandleInset, openingLeafBo
 import { buildNewDoorParts } from './openingModelDoorsNew.ts';
 import { buildVoid } from './openingModelWindows.ts';
 import { addHinges, doorLeafZ, thresholdPart } from './openingModelDetails.ts';
+import { addBoardsDetails, addFullGlassLeafParts } from './openingModelLeafStyles.ts';
 import { handleParts } from './openingModelHandles.ts';
 import type { PartMotion, PartProfile } from './openingModelTypes.ts';
 import {
@@ -92,6 +93,10 @@ function addLeafDetails(
   motion: PartMotion,
 ): void {
   const opts: AddOptions = { motion, leaf: index };
+  if (c.leafStyle === 'boards') {
+    addBoardsDetails(c, index, t0, t1, sSpan, z0, z1, motion);
+    return;
+  }
   if (c.leafStyle === 'panel') {
     const mt = Math.min(0.08, (t1 - t0) * 0.1);
     const mz = Math.min(0.08, (z1 - z0) * 0.1);
@@ -190,7 +195,9 @@ function addDoorLeaf(
   const opts: AddOptions = { motion, leaf: index };
   const ta = Math.min(t0, t1);
   const tb = Math.max(t0, t1);
-  if (c.leafStyle === 'glass') {
+  if (c.leafStyle === 'fullglass') {
+    addFullGlassLeafParts(c, index, ta, tb, sSpan, z, motion);
+  } else if (c.leafStyle === 'glass') {
     const stile = 0.1;
     const bottom = 0.22;
     const innerL = ta + stile;
@@ -317,7 +324,11 @@ function buildSlidingDoorFrame(c: Ctx): void {
   addPart(c, 'track-floor', 'track', 'metal', box(-inner, inner, body.s0, body.s1, 0, 0.01));
 }
 
-/** Porta de correr de duas folhas: pistas opostas, sobreposição central e uma folha que desliza. */
+/**
+ * Porta de correr de 2, 3, 4 ou 6 folhas: pistas alternadas, sobreposição entre vizinhas e folhas fixas/móveis
+ * coerentes. Com 2 folhas, uma é fixa e a outra corre (lado pelo `flipHand`); com 3 a 6, as ímpares (móveis) correm uma
+ * folha para a esquerda sobre o par fixo à esquerda.
+ */
 function buildSlidingDoor(c: Ctx): void {
   // Correr não tem maçaneta (tabela `openingSupport`): o motor ignora o campo do tipo.
   c.handle = 'none';
@@ -325,19 +336,23 @@ function buildSlidingDoor(c: Ctx): void {
   const inner = innerT(c);
   const innerWidth = inner.t1 - inner.t0;
   const center0 = (inner.t0 + inner.t1) / 2;
-  const leafW = (innerWidth + 0.06) / 2;
-  const spacing = leafW - 0.06;
-  const travel = leafW - 0.06;
+  const n = Math.max(2, c.g.leaves);
+  const overlap = 0.06;
+  const leafW = (innerWidth + (n - 1) * overlap) / n;
+  const spacing = leafW - overlap;
+  const travel = spacing;
   const z0 = openingLeafBottom(c.t);
   const zTopo = c.H - (c.omitirLados?.topo ? 0 : c.J);
   const z1 = c.transom ? zTopo - c.transom.height - TRANSOM_BAR - GAP : zTopo - GAP;
   const moving = c.h === 1 ? 0 : 1;
-  for (let k = 0; k < 2; k++) {
-    const center = center0 + (k - 0.5) * spacing;
-    const sCenter = c.Cd + (k === 0 ? -1 : 1) * (c.L / 2 + 0.003);
-    const motion: PartMotion =
-      k === moving ? { kind: 'slide', dt: k === 1 ? -1 : 1, ds: 0, dz: 0, travel } : { kind: 'slide', dt: 0, ds: 0, dz: 0, travel: 0 };
-    const latchT = center + (k <= 0 ? leafW / 2 : -leafW / 2);
+  for (let k = 0; k < n; k++) {
+    const center = center0 + (k - (n - 1) / 2) * spacing;
+    const lane = n === 2 ? (k === 0 ? -1 : 1) : k % 2 === 0 ? -1 : 1;
+    const sCenter = c.Cd + lane * (c.L / 2 + 0.003);
+    const movel = n === 2 ? k === moving : k % 2 === 1;
+    const dt = n === 2 ? (k === 1 ? -1 : 1) : -1;
+    const motion: PartMotion = movel ? { kind: 'slide', dt, ds: 0, dz: 0, travel } : { kind: 'slide', dt: 0, ds: 0, dz: 0, travel: 0 };
+    const latchT = center + (k % 2 === 0 ? leafW / 2 : -leafW / 2);
     addDoorLeaf(c, k, center - leafW / 2, center + leafW / 2, { s0: sCenter - c.L / 2, s1: sCenter + c.L / 2 }, { z0, z1 }, motion, latchT);
     c.openings.push({
       leaf: k,

@@ -18,7 +18,7 @@ export interface OpeningSymbolInput {
   /** Faixa s da parede em que o vão está. */
   sHi: number;
   sLo: number;
-  /** 0 = vão livre: só o recorte e a soleira. Portas: 1 ou 2 (camarão: 2, 4 ou 6). Janelas de correr: 1 a 4 folhas. */
+  /** 0 = vão livre: só o recorte e a soleira. Portas: 1 ou 2 (correr: 2, 3, 4 ou 6; camarão: 2, 4 ou 6). Janelas de correr: 1 a 4. */
   leaves: 0 | 1 | 2 | 3 | 4 | 6;
   plan: OpeningPlanFamily;
   flipHand: boolean;
@@ -106,22 +106,35 @@ export function openingSymbolPaths(input: OpeningSymbolInput): OpeningSymbolStro
 
 /**
  * Normaliza a entrada antes do desenho. `double` não tem desenho próprio: é o giro (`swing`) com duas folhas, então
- * vira `swing` com `leaves: 2`. O valor `double` continua no tipo só para ler arquivos antigos (`migrate.ts`). As demais
- * portas têm no máximo duas folhas; a camarão (`bifold`) mantém 2, 4 ou 6 para desenhar os pares dobrados.
+ * vira `swing` com `leaves: 2`. O valor `double` continua no tipo só para ler arquivos antigos (`migrate.ts`). A porta
+ * de correr (`sliding`) mantém 2, 3, 4 ou 6 folhas e a camarão (`bifold`) mantém 2, 4 ou 6; as demais portas têm no
+ * máximo duas.
  */
 function normalize(g: OpeningSymbolInput): OpeningSymbolInput {
   if (g.kind !== 'door') return g;
   if (g.plan === 'double' && g.leaves > 0) return { ...g, plan: 'swing', leaves: 2 };
-  if (g.plan === 'bifold') return g;
+  if (g.plan === 'bifold' || g.plan === 'sliding') return g;
   return g.leaves > 2 ? { ...g, leaves: 2 } : g;
 }
 
-/** Duas faixas de correr de porta: retângulos deslocados em faces opostas, com seta no meio. */
+/**
+ * Faixas de correr de porta com `n` folhas (2, 3, 4 ou 6): retângulos em faces alternadas, com sobreposição de 20% da
+ * largura; a seta fica no meio. Com 2 folhas o desenho é o de sempre (uma à esquerda na face de cima, outra à direita
+ * na de baixo, sobreposição central).
+ */
 function slidingPanels(g: OpeningSymbolInput, line: Line, rel: Rel, hw: number, sMid: number): void {
   const panel = Math.max(0.02, (g.sHi - g.sLo) * 0.3);
   const rect = (t0: number, t1: number, s0: number, s1: number): Vec2[] => [rel(t0, s0), rel(t1, s0), rel(t1, s1), rel(t0, s1)];
-  line(rect(-hw, hw * 0.2, g.sHi - panel, g.sHi), true, 1);
-  line(rect(-hw * 0.2, hw, g.sLo, g.sLo + panel), true, 1);
+  const n = Math.max(2, g.leaves);
+  const W = hw * 2;
+  const overlap = W * 0.2;
+  const len = (W + (n - 1) * overlap) / n;
+  for (let k = 0; k < n; k++) {
+    const t0 = -hw + k * (len - overlap);
+    const t1 = t0 + len;
+    if (k % 2 === 0) line(rect(t0, t1, g.sHi - panel, g.sHi), true, 1);
+    else line(rect(t0, t1, g.sLo, g.sLo + panel), true, 1);
+  }
   const tail = hw * 0.6;
   line([rel(-tail, sMid), rel(tail, sMid)], false, 0.8);
   line([rel(tail - hw * 0.15, sMid + hw * 0.08), rel(tail, sMid), rel(tail - hw * 0.15, sMid - hw * 0.08)], false, 0.8);

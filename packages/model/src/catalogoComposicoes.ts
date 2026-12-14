@@ -141,19 +141,19 @@ const CATALOGO_COMPOSICOES_BR_PT: OpeningType[] = [
    */
   portaC(
     ALUMINIO,
-    { id: 'ot_pcorrer3_240x210', code: 'P-95', name: 'Porta de correr 3 folhas 240 x 210 alumínio', width: 2.4, leaves: 2, plan: 'sliding' },
+    { id: 'ot_pcorrer3_240x210', code: 'P-95', name: 'Porta de correr 3 folhas 240 x 210 alumínio', width: 2.4, leaves: 3, plan: 'sliding' },
     divisao(ALUMINIO, 'raiz', 'cols', [fixo(0.8, vidro('fixa')), resto(folhaCorrer('folha'))]),
     1.6,
   ),
   portaC(
     ALUMINIO,
-    { id: 'ot_pcorrer4_320x210', code: 'P-96', name: 'Porta de correr 4 folhas 320 x 210 alumínio', width: 3.2, leaves: 2, plan: 'sliding' },
+    { id: 'ot_pcorrer4_320x210', code: 'P-96', name: 'Porta de correr 4 folhas 320 x 210 alumínio', width: 3.2, leaves: 4, plan: 'sliding' },
     divisao(ALUMINIO, 'raiz', 'cols', [fixo(0.75, vidro('fixa-esq')), resto(folhaCorrer('folha')), fixo(0.75, vidro('fixa-dir'))]),
     1.7,
   ),
   portaC(
     ALUMINIO_MIN,
-    { id: 'ot_pcorrer4_320x210_min', code: 'P-97', name: 'Porta de correr 4 folhas 320 x 210 alumínio minimalista', width: 3.2, leaves: 2, plan: 'sliding' },
+    { id: 'ot_pcorrer4_320x210_min', code: 'P-97', name: 'Porta de correr 4 folhas 320 x 210 alumínio minimalista', width: 3.2, leaves: 4, plan: 'sliding' },
     divisao(ALUMINIO_MIN, 'raiz', 'cols', [fixo(0.75, vidro('fixa-esq')), resto(folhaCorrer('folha')), fixo(0.75, vidro('fixa-dir'))]),
     1.7,
   ),

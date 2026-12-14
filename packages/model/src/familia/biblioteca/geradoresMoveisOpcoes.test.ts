@@ -66,8 +66,8 @@ describe('opções pedidas pelos geradores', () => {
     const f = FAMILIA_GERADOR_MESA;
     expect(valoresDe(parametro(f, 'formato'))).toEqual(['retangular', 'redondo', 'oval']);
     expect(valoresDe(parametro(f, 'borda'))).toEqual(['reta', 'arredondada', 'chanfrada']);
-    expect(valoresDe(parametro(f, 'pernas'))).toEqual(['retas', 'torneadas', 'metal']);
-    expect(valoresDe(parametro(f, 'posicao'))).toEqual(['canto', 'recuada', 'central']);
+    expect(valoresDe(parametro(f, 'pernas'))).toEqual(['retas', 'torneadas', 'fazenda', 'metal']);
+    expect(valoresDe(parametro(f, 'posicao'))).toEqual(['canto', 'recuada']);
     expect(f.tipos.some((t) => t.id === 'mesa_redonda')).toBe(true);
     expect(f.tipos.some((t) => t.id === 'mesa_oval')).toBe(true);
   });

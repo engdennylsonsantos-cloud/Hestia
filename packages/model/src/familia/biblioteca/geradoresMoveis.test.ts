@@ -23,10 +23,10 @@ function ambiente(f: Familia): Record<string, Valor> {
 }
 
 describe('geradores paramétricos de móveis', () => {
-  it('são oito famílias, com ids únicos e prefixo fam_gerador_', () => {
-    expect(GERADORES_MOVEIS).toHaveLength(8);
+  it('são dez famílias, com ids únicos e prefixo fam_gerador_', () => {
+    expect(GERADORES_MOVEIS).toHaveLength(10);
     const ids = GERADORES_MOVEIS.map((f) => f.id);
-    expect(new Set(ids).size).toBe(8);
+    expect(new Set(ids).size).toBe(10);
     for (const id of ids) expect(id.startsWith('fam_gerador_')).toBe(true);
   });
 

@@ -610,7 +610,7 @@ function corposSabre(): Corpo[] {
       tipo: 'varredura',
       perfil: { tipo: 'retangulo', largura: '40', altura: '46', raioCanto: '6' },
       caminho: {
-        pontos: [ponto(0, 0, '175'), ponto(0.2, 0.01, '158'), ponto(0.45, 0.03, '110'), ponto(0.75, 0.06, '52'), ponto(0.92, 0.08, '25'), ponto(1, 0.09, '23')],
+        pontos: [ponto(0, 0, '175'), ponto(0.2, 0.01, '158'), ponto(0.45, 0.03, '110'), ponto(0.75, 0.06, '52'), ponto(0.92, 0.08, '26'), ponto(1, 0.09, '24')],
         raios: [`${R} * 0.5`, `${R} * 0.5`, `${R} * 0.45`, `${R} * 0.3`],
         segmentosPorCurva: '10',
       },

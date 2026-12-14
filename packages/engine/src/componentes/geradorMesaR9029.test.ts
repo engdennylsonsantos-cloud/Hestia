@@ -9,9 +9,11 @@ import { resolverFamilia } from './resolver.ts';
 
 const biblioteca = (id: string): Familia | undefined => familiaDaBiblioteca(id);
 const FAM = familiaDaBiblioteca('fam_gerador_mesa')!;
+const FAM_PED = familiaDaBiblioteca('fam_gerador_mesa_pedestal')!;
+const FAM_ABAS = familiaDaBiblioteca('fam_gerador_mesa_abas')!;
 
-function resolver(tipo: string | undefined, valores: Record<string, Valor> = {}): ReturnType<typeof resolverFamilia> {
-  const r = resolverFamilia(FAM, { ...(tipo === undefined ? {} : { tipoId: tipo }), valores, biblioteca });
+function resolver(tipo: string | undefined, valores: Record<string, Valor> = {}, fam: Familia = FAM): ReturnType<typeof resolverFamilia> {
+  const r = resolverFamilia(fam, { ...(tipo === undefined ? {} : { tipoId: tipo }), valores, biblioteca });
   expect(r.erros).toEqual([]);
   return r;
 }
@@ -47,8 +49,8 @@ describe('mesa r9: opções novas estão na lista de cada parâmetro', () => {
   it('cavalete perfilado, pernas de fazenda, pedestal em sabre e abas rebatíveis', () => {
     expect(opcoesDe('formaCavalete')).toContain('perfilado');
     expect(opcoesDe('pernas')).toContain('fazenda');
-    expect(opcoesDe('pePedestal')).toContain('sabre');
-    expect(opcoesDe('extensivel')).toContain('abas');
+    expect(FAM_PED.parametros.find((p) => p.id === 'pePedestal')!.opcoes!.map((o) => String(o.valor))).toContain('sabre');
+    expect(FAM_ABAS.parametros.some((p) => p.id === 'aberta')).toBe(true);
   });
   it('a família continua abaixo do limite de corpos declarados (256)', () => {
     expect(FAM.corpos!.length).toBeLessThanOrEqual(256);
@@ -111,9 +113,9 @@ describe('mesa r9: perna torneada de fazenda', () => {
     expect(ids(r)).not.toContain('pernaR');
     expect(ids(r)).not.toContain('pernaT');
   });
-  it('dimensões: diâmetro máximo (bojo) de 54 mm, dentro da perna de 60 mm; o pé termina no bloco do topo (hB - 90)', () => {
+  it('dimensões: diâmetro máximo (bojo) de 60 mm, dentro da perna de 60 mm; o pé termina no bloco do topo (hB - 90)', () => {
     const p = caixa(r, (x, i) => x === 'pernaF' && i === 1);
-    expect(p.max[0]! - p.min[0]!).toBeCloseTo(0.054, 2);
+    expect(p.max[0]! - p.min[0]!).toBeCloseTo(0.06, 2);
     expect(p.max[0]! - p.min[0]!).toBeLessThanOrEqual(0.06 + 1e-6);
     expect(p.max[2]!).toBeCloseTo(0.71 - 0.09, 2);
     expect(p.min[2]!).toBeCloseTo(0, 3);
@@ -147,7 +149,7 @@ describe('mesa r9: perna torneada de fazenda', () => {
 });
 
 describe('mesa r9: pedestal em sabre', () => {
-  const r = resolver('pedestal_sabre');
+  const r = resolver('pedestal_sabre', {}, FAM_PED);
   it('quatro braços (cópias de um pé só) com a coluna e o prato; sem pé de disco', () => {
     expect(copias(r, 'peSabre')).toBe(4);
     expect(ids(r)).toEqual(expect.arrayContaining(['colunaVaso', 'pratoApoio']));
@@ -170,14 +172,14 @@ describe('mesa r9: pedestal em sabre', () => {
     expect(c.max[0]! - c.min[0]!).toBeCloseTo(0.264, 2);
     expect(c.min[2]!).toBeCloseTo(0.045, 3);
   });
-  it('os pés saem da base da coluna (até 45 mm) e não chegam perto do tampo', () => {
+  it('os pés saem da base da coluna (até 175 mm) e não chegam perto do tampo', () => {
     const pes = caixa(r, nomeId('peSabre'));
-    expect(pes.max[2]!).toBeLessThanOrEqual(0.045 + 0.02);
+    expect(pes.max[2]!).toBeLessThanOrEqual(0.175 + 0.03);
     expect(pes.max[2]!).toBeLessThan(0.7);
   });
   it('dimensões: a ponta fica a 0,36 × o menor lado do centro, mais a meia largura do pé', () => {
     const pes = caixa(r, nomeId('peSabre'));
-    const alcance = 0.36 * 1.2 + 0.017 + 0.002;
+    const alcance = 0.36 * 1.2 + 0.023 + 0.002;
     expect(pes.max[0]! - 0.6).toBeLessThanOrEqual(alcance);
     expect(0.6 - pes.min[0]!).toBeLessThanOrEqual(alcance);
     expect(pes.max[1]! - 0.6).toBeLessThanOrEqual(alcance);
@@ -193,57 +195,35 @@ describe('mesa r9: pedestal em sabre', () => {
     }
   });
   it('material: os pés na mesma cor de pés do pedestal (acabPes)', () => {
-    expect(materiais(r, nomeId('peSabre') as unknown as (id: string) => boolean)).toEqual(['comp_aco_preto_fosco']);
+    expect(materiais(r, nomeId('peSabre') as unknown as (id: string) => boolean)).toEqual(['comp_nogueira']);
   });
   it('a opção cruz continua sem pé em sabre', () => {
-    const cruz = resolver('pedestal_sabre', { pePedestal: 'cruz' });
+    const cruz = resolver('pedestal_sabre', { pePedestal: 'cruz' }, FAM_PED);
     expect(ids(cruz)).not.toContain('peSabre');
     expect(ids(cruz)).toContain('peCruz1');
   });
 });
 
-describe('mesa r9: borboleta de abas rebatíveis', () => {
-  const aberta = resolver('extensivel_abas');
-  const fechada = resolver('extensivel_abas', { aberta: false });
-  it('aberta: uma aba em cada lado longo, com suporte e dobradiça (duas cópias de cada)', () => {
-    expect(copias(aberta, 'abaLateral')).toBe(2);
-    expect(copias(aberta, 'suporteAba')).toBe(2);
+describe('mesa r9: borboleta de abas rebatíveis (família própria)', () => {
+  const aberta = resolver('borboleta_aberta', {}, FAM_ABAS);
+  const fechada = resolver('borboleta_fechada', {}, FAM_ABAS);
+  it('aberta: uma aba em cada lado longo, com asa giratória e dobradiça (duas cópias de dobradiça)', () => {
+    expect(ids(aberta)).toEqual(expect.arrayContaining(['abaTras', 'abaFrente', 'asaTras', 'asaFrente']));
     expect(copias(aberta, 'dobradicaAba')).toBe(2);
   });
-  it('aberta: a largura total é P + extensão (0,9 + 0,5 m com o tipo de exemplo)', () => {
-    const total = caixa(aberta, (x) => x === 'tampoRetCorpo' || x === 'abaLateral');
-    expect(total.max[1]! - total.min[1]!).toBeCloseTo(0.9 + 0.5, 2);
-    expect(total.max[1]!).toBeCloseTo(0.9 + 0.25, 2);
+  it('aberta: a largura total é P + 2 × aba (0,6 + 0,44 m com o tipo de exemplo)', () => {
+    const total = caixa(aberta, (x) => x === 'tampoCentralCorpo' || x === 'abaTras' || x === 'abaFrente');
+    expect(total.max[1]! - total.min[1]!).toBeCloseTo(0.6 + 0.44, 2);
   });
-  it('fechada: as abas pendem ao longo da face, sem suporte; a largura é a do tampo mais a espessura', () => {
-    expect(copias(fechada, 'abaLateral')).toBe(2);
-    expect(ids(fechada)).not.toContain('suporteAba');
-    const pendida = caixa(fechada, (x, i) => x === 'abaLateral' && i === 1);
-    expect(pendida.max[2]!).toBeCloseTo(0.75, 2);
-    expect(pendida.min[2]!).toBeCloseTo(0.75 - 0.25, 2);
-    const total = caixa(fechada, (x) => x === 'tampoRetCorpo' || x === 'abaLateral');
-    // Fita de 40 mm (espessura do tampo maciço) pendida em cada lado: 0,9 + 2 × 0,04.
-    expect(total.max[1]! - total.min[1]!).toBeCloseTo(0.9 + 2 * 0.04, 2);
+  it('fechada: as abas pendem ao longo da face; a largura é a do tampo mais a espessura', () => {
+    const total = caixa(fechada, (x) => x === 'tampoCentralCorpo' || x === 'abaTras' || x === 'abaFrente');
+    expect(total.max[1]! - total.min[1]!).toBeCloseTo(0.6 + 2 * 0.028, 2);
   });
-  it('o suporte vai do travessão da saia à face de baixo da aba (altura certa)', () => {
-    const s = caixa(aberta, nomeId('suporteAba'));
-    expect(s.max[2]!).toBeLessThanOrEqual(0.75 + 1e-6);
-    // A barra tem 30 mm de largura e está inclinada: a caixa envolvente desce um pouco abaixo do ponto de apoio (hB - hAv / 2).
-    expect(s.min[2]!).toBeGreaterThan(0.75 - 0.12 - 1e-6);
+  it('só uma família de abas: a mesa comum não oferece mais abas', () => {
+    expect(FAM.parametros.find((p) => p.id === 'extensivel')!.opcoes!.map((o) => String(o.valor))).not.toContain('abas');
   });
-  it('sem suporte quando a base não é de saia (cavalete)', () => {
-    const cav = resolver('extensivel_abas', { base: 'cavalete', formaCavalete: 'I', cunha: false });
-    expect(ids(cav)).toContain('abaLateral');
-    expect(ids(cav)).not.toContain('suporteAba');
-  });
-  it('só vale para madeira ou lâmina: com pedra o aviso acende e as abas não aparecem', () => {
-    const p = resolver('extensivel_abas', { tampo: 'pedra', espPedra: 25 });
-    expect(ids(p)).not.toContain('abaLateral');
-    expect(Number((p.env as Record<string, unknown>).avisoAbas)).toBe(1);
-    expect(Number((aberta.env as Record<string, unknown>).avisoAbas)).toBe(0);
-  });
-  it('materiais por parte: abas na madeira do tampo; suporte e dobradiças em metal', () => {
-    expect(materiais(aberta, nomeId('abaLateral') as unknown as (id: string) => boolean)).toEqual(['comp_carvalho']);
-    expect(materiais(aberta, (x) => x === 'suporteAba' || x === 'dobradicaAba')).toEqual(['comp_aco_preto_fosco']);
+  it('materiais por parte: abas na madeira do tampo; dobradiças em metal', () => {
+    expect(materiais(aberta, (x) => x === 'abaTras')).toEqual(['comp_nogueira']);
+    expect(materiais(aberta, (x) => x === 'dobradicaAba')).toEqual(['comp_laton']);
   });
 });

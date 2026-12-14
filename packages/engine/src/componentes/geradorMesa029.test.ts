@@ -7,9 +7,10 @@ import { resolverFamilia } from './resolver.ts';
 
 const biblioteca = (id: string): Familia | undefined => familiaDaBiblioteca(id);
 const FAM = familiaDaBiblioteca('fam_gerador_mesa')!;
+const FAM_PED = familiaDaBiblioteca('fam_gerador_mesa_pedestal')!;
 
-function resolver(tipo: string | undefined, valores: Record<string, Valor> = {}): ReturnType<typeof resolverFamilia> {
-  const r = resolverFamilia(FAM, { ...(tipo === undefined ? {} : { tipoId: tipo }), valores, biblioteca });
+function resolver(tipo: string | undefined, valores: Record<string, Valor> = {}, fam: Familia = FAM): ReturnType<typeof resolverFamilia> {
+  const r = resolverFamilia(fam, { ...(tipo === undefined ? {} : { tipoId: tipo }), valores, biblioteca });
   expect(r.erros).toEqual([]);
   return r;
 }
@@ -104,11 +105,11 @@ describe('mesa: bases de cavalete, pedestal e metálicas', () => {
     expect(ids(r)).not.toContain('cunha1');
   });
   it('pedestal tem coluna, pé e prato de apoio; o duplo tem duas colunas e travessa', () => {
-    const p = resolver('pedestal_pedra');
+    const p = resolver('pedestal_pedra', {}, FAM_PED);
     expect(ids(p)).toEqual(expect.arrayContaining(['colunaCil', 'peDisco', 'pratoApoio', 'chapaFixPed']));
-    const d = resolver('pedestal_oval_duplo');
+    const d = resolver('pedestal_oval_duplo', {}, FAM_PED);
     expect(ids(d)).toEqual(expect.arrayContaining(['colunaDup1', 'colunaDup2', 'travessaDup']));
-    const e = resolver('pedestal_pedra', { pePedestal: 'estrela', colunaPedestal: 'torneada' });
+    const e = resolver('pedestal_pedra', { pePedestal: 'estrela', colunaPedestal: 'torneada' }, FAM_PED);
     expect(ids(e)).toEqual(expect.arrayContaining(['peEstrela3', 'colunaTorn']));
   });
   it('base em X: as diagonais cruzam de um canto ao outro do quadro e há solda, sapatas e chapa de fixação', () => {
@@ -142,7 +143,7 @@ describe('mesa: bases de cavalete, pedestal e metálicas', () => {
 
 describe('mesa: tampos', () => {
   it('pedra e vidro usam a espessura real e materiais da biblioteca única', () => {
-    const p = resolver('pedestal_pedra');
+    const p = resolver('pedestal_pedra', {}, FAM_PED);
     const tp = (p.corpos ?? []).find((c) => c.id.startsWith('tampoRedCorpo'))!;
     expect(tp.material).toBe('comp_calacatta');
     const caixaP = caixa(p, (x) => x.startsWith('tampoRedCorpo'));
@@ -216,7 +217,7 @@ describe('mesa: avisos e regras automáticas', () => {
   it('balanço, vidro fino, pedra fina e extensão fora do retangular', () => {
     expect(aviso(resolver('mesa_jantar', { balanco: 420 }), 'avisoBalanco')).toBe(1);
     expect(aviso(resolver('jantar_x_vidro', { espVidro: 8 }), 'avisoVidro')).toBe(1);
-    expect(aviso(resolver('pedestal_pedra', { extensivel: 'borboleta' }), 'avisoExtensao')).toBe(1);
+    expect(aviso(resolver('mesa_redonda', { extensivel: 'borboleta' }), 'avisoExtensao')).toBe(1);
     expect(aviso(resolver('jantar_trapezio_pedra', { bordaEspecial: 'nenhuma', espPedra: 20 }), 'avisoPedra')).toBe(1);
   });
   it('mesas de centro, lateral e bancada usam alturas próprias sem aviso', () => {

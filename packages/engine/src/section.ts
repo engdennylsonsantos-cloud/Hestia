@@ -343,9 +343,9 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
   grow(rk.zMin, rk.zMax);
   // Piscinas do nível: caixa com espessura, revestimento, borda, água e fundo inclinado (decisão do dono, 13/12).
   const pl = sectionOfPools(p, levelId, line);
-  for (const c of pl.cut) for (const poly of c.polygons) addCut(c.materialId, poly, { poolId: c.poolId });
-  for (const b of pl.beyond) for (const poly of b.polygons) beyond.push({ poolId: b.poolId, materialId: b.materialId, layerIndex: 0, depth: 0, polygons: [poly] });
-  if (pl.cut.length > 0) grow(pl.zMin, pl.zMax);
+  for (const c of pl.cut) for (const poly of c.polygons) addCut(c.materialId, poly, { poolId: c.poolId }, c.hatch);
+  for (const b of pl.beyond) for (const poly of b.polygons) beyond.push({ poolId: b.poolId, materialId: b.materialId, layerIndex: 0, depth: b.depth ?? 0, polygons: [poly] });
+  if (pl.cut.length > 0 || pl.beyond.length > 0) grow(pl.zMin, pl.zMax);
   // Elementos estruturais: pilares, vigas e sapatas (corte e elevação).
   const st = sectionOfStructural(p, levelId, line);
   for (const c of st.cut) addCut(c.materialId, c.polygon, c.origin);

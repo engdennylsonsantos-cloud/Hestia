@@ -15,6 +15,7 @@ import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickA
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
+import { registrarAlcasDaPiscina } from './poolHandles.ts';
 import { registrarAlcasDoLote, removerVerticeDoFocoDoLote } from './lotHandles.ts';
 import { registrarPegadoresDoTrecho } from './tuboPegadores.ts';
 import { registrarAlcasDeLigacao } from './ligacaoAlcas.ts';
@@ -59,6 +60,7 @@ import { extremosDoTubo } from './tuboGeometria.ts';
 registrarAlcasDaRegiao();
 // As alças de vértice do lote (mover, inserir e remover vértice) entram na seleção do mesmo jeito.
 registrarAlcasDoLote();
+registrarAlcasDaPiscina();
 // Os pegadores do trecho de tubo ou eletroduto selecionado (pontas e meio) entram do mesmo jeito (`tuboPegadores.ts`).
 registrarPegadoresDoTrecho();
 // As alças "+" nos pontos de ligação livres do componente selecionado puxam tubo/eletroduto sem mover a peça (`ligacaoAlcas.ts`).

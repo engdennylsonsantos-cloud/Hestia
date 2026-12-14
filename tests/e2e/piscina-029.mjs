@@ -1,0 +1,47 @@
+// Validação visual da piscina completa (0.2.9): planta, 3D, corte e elevação de uma piscina 10,5 x 3,2 com prainha, escada,
+// banco, spa encostado e borda infinita em um lado. `SHOTS` define a pasta; `PREFIXO` (antes/depois) nomeia os arquivos.
+import { mkdirSync } from 'node:fs';
+import { abrirAppMep029 } from './mep029-vite.mjs';
+
+const OUT = process.env.SHOTS ?? 'test-results/piscina-029';
+const PRE = process.env.PREFIXO ?? 'depois';
+mkdirSync(OUT, { recursive: true });
+const { page, fechar, erros } = await abrirAppMep029({ width: 1280, height: 800 });
+try {
+  await page.evaluate(() => {
+    const { editor } = window.__hestia;
+    editor.newProject('blank');
+    const p = editor.store.project;
+    const lv = p.levels[0].id;
+    const base = { kind: 'pool', levelId: lv, mark: '', comments: '', shape: 'rect' };
+    editor.store.exec({ type: 'addPool', pool: { ...base, id: 'pisc', typeId: 'pool_alvenaria', params: { center: { x: 6, y: 5 }, width: 3.2, length: 10.5 }, topOffset: 1.5, infiniteSides: ['left'], internals: [
+      { id: 'steps', kind: 'steps', side: 'near', width: 1.6, length: 0.3, depth: 0.2, steps: 3 },
+      { id: 'beach', kind: 'beach', side: 'far', width: 3, length: 1.5, depth: 0.3 },
+      { id: 'bench', kind: 'bench', side: 'right', width: 3, length: 0.45, depth: 0.4, offset: 0.5 },
+    ] } });
+    editor.store.exec({ type: 'addPool', pool: { ...base, id: 'spa', typeId: 'pool_spa', params: { width: 2.2, length: 2.2 }, spaLink: { hostId: 'pisc', side: 'right', offset: 2.5, raise: 0.3 } } });
+    editor.store.exec({ type: 'addView', view: { id: 'corte_p', name: 'Corte', kind: 'section', a: { x: 0, y: 7.5 }, b: { x: 13, y: 7.5 }, depth: 4 } });
+    editor.store.exec({ type: 'addView', view: { id: 'elev_p', name: 'Elevação', kind: 'elevation', a: { x: 0, y: -2 }, b: { x: 13, y: -2 }, depth: 18 } });
+  });
+  await page.waitForTimeout(500);
+  const shot = async (n) => { await page.waitForTimeout(1500); await page.screenshot({ path: `${OUT}/${PRE}-${n}.png` }); };
+  await page.evaluate(() => { const { editor } = window.__hestia; editor.setView('plan'); editor.setViewport({ ...editor.viewport(), cx: 7, cy: 5, zoom: 40 }); });
+  await shot('planta');
+  await page.evaluate(() => window.__hestia.editor.setView('3d'));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__hestia.editor.zoomExtents());
+  await page.mouse.move(800, 470);
+  for (let i = 0; i < 3; i++) { await page.mouse.wheel(0, -250); await page.waitForTimeout(120); }
+  await shot('3d');
+  await page.evaluate(() => window.__hestia.editor.openSection('corte_p'));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__hestia.editor.zoomExtents());
+  await shot('corte');
+  await page.evaluate(() => window.__hestia.editor.openSection('elev_p'));
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__hestia.editor.zoomExtents());
+  await shot('elevacao');
+  console.log('erros:', JSON.stringify(erros.slice(0, 5)));
+} finally {
+  await fechar();
+}

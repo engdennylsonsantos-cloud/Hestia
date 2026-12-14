@@ -36,6 +36,7 @@ import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
+import { buildPoolSolids } from './poolSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 import { CacheMalhas, bytesDeNivel, disposeNivel, type EntradaNivel, type PickSource } from './cacheMalhas3d.ts';
@@ -1514,6 +1515,7 @@ export class ModelScene {
       ...buildFloorSolids(floors, juncao, p),
       ...buildCeilingSolids(ceilings),
       ...buildSlabSolids(slabs, juncao, p),
+      ...(shown('pool') ? buildPoolSolids(p, lv.levelId, oculto) : []),
       ...buildRoofSolids(roofs),
       ...eave.batches,
       ...buildStairSolids(escadasNivel, (s) => stairArrivalTop(p, s).top),

@@ -73,6 +73,7 @@ export * from './ramp.ts';
 export * from './rampTypes.ts';
 export * from './poolTypes.ts';
 export * from './pool.ts';
+export * from './poolGeom.ts';
 export * from './rampTransform.ts';
 export * from './validateRamps.ts';
 export * from './terrainTypes.ts';

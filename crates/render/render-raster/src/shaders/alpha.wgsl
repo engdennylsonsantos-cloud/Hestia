@@ -365,7 +365,9 @@ fn fs_alpha_transmit(in: VsOut, @builtin(front_facing) front: bool) -> @location
     let surf = eval_glass_surface(in, front);
     if (surf.is_water) {
         // Água: sem tinta na interface; a cor vem da absorção de Beer–Lambert no percurso (ida e volta até o fundo nominal).
-        let path = 2.0 * AL_WATER_DEPTH_M / max(surf.n_dot_v, 0.35);
+        // Cosseno do ângulo refratado (IOR 1,33): o raio se aproxima da vertical, então o percurso não explode em visada rasante.
+        let cos_r = sqrt(max(1.0 - (1.0 - surf.n_dot_v * surf.n_dot_v) / (1.33 * 1.33), 0.0));
+        let path = 2.0 * AL_WATER_DEPTH_M / max(cos_r, 0.6);
         let t_water = exp(-surf.water_sigma * path);
         return vec4<f32>(clamp(t_water * (1.0 - surf.f_slab), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
     }

@@ -322,6 +322,32 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
+// 0.2.9 materiais-pro: água e tecido translúcido na prévia com SSR (espelho de `alpha.wgsl`/`material_optics.rs`).
+const AL_WATER_CLASS: f32 = 1000.0;
+const AL_FABRIC_CLASS_BASE: f32 = 500.0;
+const AL_FABRIC_OPEN_PER_TRANSPARENCY: f32 = 0.5;
+const AL_WATER_MAX_PATH_M: f32 = 6.0;
+const AL_WATER_LIGHT_PATH_FACTOR: f32 = 1.6;
+const AL_WATER_REFRACT_REACH_M: f32 = 0.6;
+const AL_FABRIC_BLUR_MIP: f32 = 3.0;
+const AL_RIPPLE_WEIGHTS: vec3<f32> = vec3<f32>(0.5, 0.3, 0.2);
+const AL_RIPPLE_K_RATIO: vec3<f32> = vec3<f32>(1.0, 1.7, 2.3);
+const AL_RIPPLE_PHASE_MUL: vec3<f32> = vec3<f32>(1.0, 1.3, -0.8);
+const AL_RIPPLE_PHASE_OFFSET: vec3<f32> = vec3<f32>(0.0, 1.1, 2.4);
+const AL_RIPPLE_DIR_X: vec3<f32> = vec3<f32>(0.8, -0.5, 0.17364818);
+const AL_RIPPLE_DIR_Y: vec3<f32> = vec3<f32>(0.6, 0.8660254, -0.98480775);
+
+fn al_water_up_normal(xy: vec2<f32>, wp: vec3<f32>) -> vec3<f32> {
+    if (wp.x <= 0.0) {
+        return vec3<f32>(0.0, 0.0, 1.0);
+    }
+    let proj = AL_RIPPLE_DIR_X * xy.x + AL_RIPPLE_DIR_Y * xy.y;
+    let arg = wp.y * AL_RIPPLE_K_RATIO * proj + wp.z * AL_RIPPLE_PHASE_MUL + AL_RIPPLE_PHASE_OFFSET;
+    let c = wp.x * AL_RIPPLE_WEIGHTS * wp.y * AL_RIPPLE_K_RATIO * cos(arg);
+    let g = vec2<f32>(dot(c, AL_RIPPLE_DIR_X), dot(c, AL_RIPPLE_DIR_Y));
+    return normalize(vec3<f32>(-g.x, -g.y, 1.0));
+}
+
 @fragment
 fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let m = materials[in.material];
@@ -350,6 +376,11 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let raw_n = tangent * ts.x + bitangent * ts.y + n_base * ts.z;
     let mapped_n = select(n_base, normalize(raw_n), dot(raw_n, raw_n) > 1e-20);
     var n = select(n_base, mapped_n, m.flags.y == 1u);
+    let is_water = m.extents.w >= AL_WATER_CLASS - 0.5;
+    let fabric_t = select(0.0, clamp((m.extents.w - AL_FABRIC_CLASS_BASE) / 100.0, 0.0, 1.0), m.extents.w >= AL_FABRIC_CLASS_BASE - 0.5 && !is_water);
+    if (is_water) {
+        n = al_water_up_normal(in.world.xy, m.ext.xyz);
+    }
 
     let to_cam = frame.camera_pos.xyz - in.world;
     let cam_dist = max(length(to_cam), 1e-4);
@@ -398,6 +429,30 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
             }
         }
     }
+    if (is_water) {
+        // Água: a normal ondulada desvia o raio refratado (distorção do fundo) e o fundo só vale se estiver atrás da superfície.
+        let refr_raw = refract(-view, n, 1.0 / 1.33);
+        let refr_dir = select(-view, normalize(refr_raw), dot(refr_raw, refr_raw) > 1e-6);
+        let p_refr = in.world + refr_dir * AL_WATER_REFRACT_REACH_M;
+        let clip_refr = frame.view_proj * vec4<f32>(p_refr, 1.0);
+        refr_uv = screen_uv;
+        if (clip_refr.w > 1e-3) {
+            let ndc_refr = clip_refr.xy / clip_refr.w;
+            let cand_uv = vec2<f32>(ndc_refr.x * 0.5 + 0.5, 0.5 - ndc_refr.y * 0.5);
+            let base_clip = frame.view_proj * vec4<f32>(in.world + (-view) * AL_WATER_REFRACT_REACH_M, 1.0);
+            // Desvio = diferença entre a refração e a continuação reta do raio (zero com a superfície plana).
+            if (base_clip.w > 1e-3 && all(cand_uv >= vec2<f32>(0.005)) && all(cand_uv <= vec2<f32>(0.995))) {
+                let straight_ndc = base_clip.xy / base_clip.w;
+                let straight_uv = vec2<f32>(straight_ndc.x * 0.5 + 0.5, 0.5 - straight_ndc.y * 0.5);
+                let cand = clamp(screen_uv + (cand_uv - straight_uv), vec2<f32>(0.005), vec2<f32>(0.995));
+                let hiz_dims = vec2<f32>(textureDimensions(ssr_hiz, 0));
+                let px_c = clamp(vec2<i32>(floor(cand * hiz_dims)), vec2<i32>(0), vec2<i32>(hiz_dims) - vec2<i32>(1));
+                if (textureLoad(ssr_hiz, px_c, 0).r > glass_linear - 0.02) {
+                    refr_uv = cand;
+                }
+            }
+        }
+    }
     let bg_mip = clamp(roughness * 4.0, 0.0, ssr.params.w);
     let bg_rgb = sanitize_hdr(textureSampleLevel(ssr_color_pyr, ssr_sampler, refr_uv, bg_mip).rgb, SSR_MAX_RADIANCE);
     var tint: vec3<f32>;
@@ -412,7 +467,23 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         tint = mix(vec3<f32>(1.0), albedo, tint_mix);
     }
     let pass_direct = (1.0 - f_slab) * (1.0 - frost * 0.85) * opacity_pass;
-    let transmitted = bg_rgb * clamp(tint * pass_direct, vec3<f32>(0.0), vec3<f32>(1.0));
+    var transmitted = bg_rgb * clamp(tint * pass_direct, vec3<f32>(0.0), vec3<f32>(1.0));
+    if (is_water) {
+        // Absorção por profundidade REAL: distância entre a superfície e o que está atrás (Hi-Z), com o raio refratado.
+        let hiz_dims_w = vec2<f32>(textureDimensions(ssr_hiz, 0));
+        let px_w = clamp(vec2<i32>(floor(screen_uv * hiz_dims_w)), vec2<i32>(0), vec2<i32>(hiz_dims_w) - vec2<i32>(1));
+        let bg_linear = textureLoad(ssr_hiz, px_w, 0).r;
+        let along_view = max(bg_linear - glass_linear, 0.0) * cam_dist / max(glass_linear, 1e-3);
+        let path = min(along_view, AL_WATER_MAX_PATH_M) * AL_WATER_LIGHT_PATH_FACTOR;
+        let t_water = exp(-m.emissive.rgb * path);
+        transmitted = bg_rgb * clamp(t_water * (1.0 - f_slab), vec3<f32>(0.0), vec3<f32>(1.0));
+    } else if (fabric_t > 0.0) {
+        // Voil: parte da luz segue reta pela trama aberta; o resto do fundo aparece só como um vulto desfocado e escurecido.
+        let open = (1.0 - opacity) * AL_FABRIC_OPEN_PER_TRANSPARENCY;
+        let blur_rgb = sanitize_hdr(textureSampleLevel(ssr_color_pyr, ssr_sampler, screen_uv, AL_FABRIC_BLUR_MIP).rgb, SSR_MAX_RADIANCE);
+        let behind = bg_rgb * open + blur_rgb * (1.0 - open) * fabric_t * 0.35 * mix(vec3<f32>(1.0), albedo, 0.35);
+        transmitted = behind * (1.0 - f_slab);
+    }
 
     // Fallback IBL/céu do vidro com teto anti-vagalume e modulação por visibilidade de céu (sem salto brusco SSR × céu em interiores).
     var ibl_env = sky_radiance_sem_sol(refl_dir);

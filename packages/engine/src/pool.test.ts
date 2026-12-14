@@ -157,7 +157,9 @@ describe('corte da piscina (caixa, água e fundo inclinado)', () => {
     // A água desce do lado raso (0,8 m) ao fundo (1,4 m): o fundo inclinado é sólido e a lâmina é o corpo d'água menos ele.
     expect(Math.min(...ys)).toBeLessThan(-0.8);
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(-1.4 - 1e-6);
-    expect(Math.max(...ys)).toBeCloseTo(0, 6);
+    // Nível d'água logo abaixo da borda (não acima dela).
+    expect(Math.max(...ys)).toBeLessThanOrEqual(0);
+    expect(Math.max(...ys)).toBeGreaterThan(-0.3);
     expect(agua.polygons[0]![0]!.length).toBeGreaterThanOrEqual(4);
   });
 

@@ -177,22 +177,37 @@ pub fn montar_esquadria(g: &Geom, reg: &Regiao, p: &Pedido, livre: (f64, f64, f6
     if p.grade {
         let (w, h) = (p.tipo.largura, p.tipo.altura);
         let (wb, hb) = (bs1 - bs0, bz1 - bz0);
-        // A sobra e as pontas medem-se no LIVRE (faces dos montantes menos a folga): região justa (as linhas do ajuste a uma distância tipo + meio montante +
-        // folga de cada lado) tem sobra 0 e a folha sai com a largura exata do tipo. O centro continua o da região bruta (as linhas simétricas).
-        let al = if p.alinhamento == 0 && (larg_livre - w) / 2.0 < p.limiar { 1 } else { p.alinhamento };
-        let t0 = match al {
-            1 => ls0,
-            2 => ls1 - w,
-            _ => (bs0 + bs1) / 2.0 - w / 2.0,
-        };
-        s0 = t0.max(ls0);
-        s1 = (t0 + w).min(ls1);
-        z0 = (bz0 + peitoril).max(fz0);
-        z1 = (bz0 + peitoril + h).min(fz1);
-        if w > wb + TOL_POS || peitoril + h > hb + TOL_POS {
-            flags |= ESQ_LIMITADA;
-            let (medido, limite) = if w > wb + TOL_POS { (w, wb) } else { (peitoril + h, hb) };
-            avisos.push(AvisoC { codigo: AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido, limite, p: g.mundo((bs0 + bs1) / 2.0, 0.0, (bz0 + bz1) / 2.0) });
+        if p.alinhamento == 3 && !p.tipo.janela {
+            // Porta em 1 ou 2 módulos inteiros da grade (ficha d10-cortina): ocupa a largura livre do módulo/região e a
+            // altura livre da região (o modelo já criou a bandeira fixa acima quando a porta é mais baixa que o módulo).
+            s0 = ls0;
+            s1 = ls1;
+            z0 = (bz0 + peitoril).max(fz0);
+            z1 = fz1;
+            larg_folha = s1 - s0;
+            if w > wb + TOL_POS || peitoril + h > hb + TOL_POS {
+                flags |= ESQ_LIMITADA;
+                let (medido, limite) = if w > wb + TOL_POS { (w, wb) } else { (peitoril + h, hb) };
+                avisos.push(AvisoC { codigo: AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido, limite, p: g.mundo((bs0 + bs1) / 2.0, 0.0, (bz0 + bz1) / 2.0) });
+            }
+        } else {
+            // A sobra e as pontas medem-se no LIVRE (faces dos montantes menos a folga): região justa (as linhas do ajuste a uma distância tipo + meio montante +
+            // folga de cada lado) tem sobra 0 e a folha sai com a largura exata do tipo. O centro continua o da região bruta (as linhas simétricas).
+            let al = if p.alinhamento == 0 && (larg_livre - w) / 2.0 < p.limiar { 1 } else { p.alinhamento };
+            let t0 = match al {
+                1 => ls0,
+                2 => ls1 - w,
+                _ => (bs0 + bs1) / 2.0 - w / 2.0,
+            };
+            s0 = t0.max(ls0);
+            s1 = (t0 + w).min(ls1);
+            z0 = (bz0 + peitoril).max(fz0);
+            z1 = (bz0 + peitoril + h).min(fz1);
+            if w > wb + TOL_POS || peitoril + h > hb + TOL_POS {
+                flags |= ESQ_LIMITADA;
+                let (medido, limite) = if w > wb + TOL_POS { (w, wb) } else { (peitoril + h, hb) };
+                avisos.push(AvisoC { codigo: AVISO_CORTINA_ESQUADRIA_MAIOR_QUE_CELULA, i: reg.canon.0 as u32, j: reg.canon.1 as u32, medido, limite, p: g.mundo((bs0 + bs1) / 2.0, 0.0, (bz0 + bz1) / 2.0) });
+            }
         }
     } else {
         // Preencher a célula: o tipo mantém a largura e a altura; só o que passa do livre da região é limitado. A sobra vira painel (`sobras`).
@@ -420,6 +435,9 @@ pub fn simbolo_planta(g: &Geom, e: &Esquadria) -> Vec<(bool, bool, Vec<[f64; 2]>
 #[allow(clippy::too_many_arguments)]
 pub fn linhas_do_ajuste(bruta: (f64, f64, f64, f64), tipo: &TipoAbertura, peitoril: f64, alinhamento: u8, limiar: f64, existentes_u: &[f64], existentes_v: &[f64], l: f64, h: f64) -> Vec<(u8, f64)> {
     let (s0, s1, z0, z1) = bruta;
+    if alinhamento == 3 {
+        return Vec::new();
+    }
     let (w, hh) = (tipo.largura, tipo.altura);
     let cw = s1 - s0;
     let sobra = (cw - w) / 2.0;

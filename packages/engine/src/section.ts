@@ -23,6 +23,7 @@ import { sectionOfRamps } from './sectionRamps.ts';
 import { sectionOfStructural } from './sectionStructural.ts';
 import { visibleRoofEdges } from './sectionRoofEdgesVis.ts';
 import { sectionOfComponents } from './sectionComponents.ts';
+import { sectionOfCortina } from './sectionCortina.ts';
 import { sectionOfPools } from './pool.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
 import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
@@ -452,6 +453,12 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
       });
     }
   }
+  // Paredes cortina do nível: grade, painéis, perfis e esquadrias virtuais (ficha d10-cortina).
+  const ct = sectionOfCortina(p, levelId, line);
+  for (const c of ct.cuts) addCut(c.materialId, c.polygon, c.origin, c.hatch);
+  beyond.push(...ct.beyond);
+  openings.push(...ct.openings);
+  if (Number.isFinite(ct.zMin) && Number.isFinite(ct.zMax)) grow(ct.zMin, ct.zMax);
   return { cuts, beyond, openings, membranes, snapRings, roofEdges, zMin, zMax };
 }
 

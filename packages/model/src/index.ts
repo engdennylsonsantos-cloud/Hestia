@@ -25,6 +25,7 @@ export * from './wallType.ts';
 export * from './wallCurtainTypes.ts';
 export * from './wallCurtain.ts';
 export * from './wallCurtainPresets.ts';
+export * from './curtainGridConfig.ts';
 export * from './curtainMullionProfile.ts';
 export * from './curtainCommands.ts';
 export * from './curtainRemap.ts';

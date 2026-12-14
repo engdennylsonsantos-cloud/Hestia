@@ -8,6 +8,7 @@ import {
   type CurtainMullions,
   type CurtainPanelKind,
   type CurtainPanelType,
+  type CurtainProfileRole,
   type CurtainSpec,
   type GridAxisSpec,
   type GridJustify,
@@ -17,7 +18,7 @@ import {
 import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { NumField, Row, TextField } from '../fields.tsx';
-import { Aviso, Botao, Dica, Lista, Secao } from '../kit/index.ts';
+import { Alternar, Aviso, Botao, Dica, Lista, Secao } from '../kit/index.ts';
 import type { PT_PAREDE_CORTINA } from '../../editor/i18n/areas/parede-cortina-1.ts';
 
 type Chave = keyof typeof PT_PAREDE_CORTINA;
@@ -43,6 +44,14 @@ const PAPEIS: Array<{ campo: Exclude<keyof CurtainMullions, 'joinPriority'>; cha
   { campo: 'borderBottom', chave: 'pct_mullion_border_bottom' },
   { campo: 'borderTop', chave: 'pct_mullion_border_top' },
   { campo: 'corner', chave: 'pct_mullion_corner' },
+];
+
+/** Classes de perfil configuráveis no tipo e o papel de montante que dá o valor base. */
+const CLASSES_PERFIL: Array<{ classe: CurtainProfileRole; chave: Chave; papel: keyof Omit<CurtainMullions, 'joinPriority'> }> = [
+  { classe: 'mullionBorder', chave: 'pct_profile_mullion_border', papel: 'borderStart' },
+  { classe: 'mullionInterior', chave: 'pct_profile_mullion_interior', papel: 'interiorVertical' },
+  { classe: 'transomBorder', chave: 'pct_profile_transom_border', papel: 'borderTop' },
+  { classe: 'transomInterior', chave: 'pct_profile_transom_interior', papel: 'interiorHorizontal' },
 ];
 
 /** Troca o modo da grade e preenche só o que o novo modo exige (o resto da grade fica). */
@@ -78,6 +87,15 @@ export function AbaCortina({ curtain, project, onChange }: AbaCortinaProps): Rea
   const mullions = Object.values(mullionTypesOf(project));
   const paineis = Object.values(curtainPanelTypesOf(project));
   const set = (patch: Partial<CurtainSpec>): void => onChange({ ...curtain, ...patch });
+  const tipoDePapel = (papel: keyof Omit<CurtainMullions, 'joinPriority'>) => {
+    const id = curtain.mullions[papel];
+    return id ? mullionTypesOf(project)[id] : undefined;
+  };
+  const setPerfil = (classe: CurtainProfileRole, patch: { width?: number; materialId?: string }): void => {
+    const atual = curtain.profiles?.[classe] ?? {};
+    set({ profiles: { ...(curtain.profiles ?? {}), [classe]: { ...atual, ...patch } } });
+  };
+  const alvoModulo = curtain.regularModule ?? ((curtain.u.mode === 'maxDistance' || curtain.u.mode === 'fixedDistance') ? curtain.u.distance ?? 1.2 : 1.2);
 
   return (
     <div>
@@ -142,6 +160,66 @@ export function AbaCortina({ curtain, project, onChange }: AbaCortinaProps): Rea
           />
         </Row>
         <EditorPainel key={curtain.defaultPanelTypeId} painel={paineis.find((pn) => pn.id === curtain.defaultPanelTypeId)} materiais={project.materials} />
+      </Secao>
+
+      <Secao titulo={t('pct_profiles')}>
+        <Alternar id="ct-vidro-estrutural" checked={curtain.structuralGlazing === true} onChange={(v) => set({ structuralGlazing: v || undefined })}>
+          {t('pct_structural_glazing')}
+        </Alternar>
+        {CLASSES_PERFIL.map(({ classe, chave, papel }) => {
+          const base = tipoDePapel(papel);
+          const ov = curtain.profiles?.[classe];
+          const largura = ov?.width ?? base?.profile.width ?? 0.05;
+          const material = ov?.materialId ?? base?.materialId ?? '';
+          return (
+            <div key={classe}>
+              <Row label={`${t(chave)} — ${t('pct_profile_width')}`} htmlFor={`ct-perfil-${classe}-larg`}>
+                <NumField id={`ct-perfil-${classe}-larg`} value={largura} quantity="smallLength" min={0.001} onCommit={(v) => setPerfil(classe, { width: v })} />
+              </Row>
+              <Row label={`${t(chave)} — ${t('pct_profile_material')}`} htmlFor={`ct-perfil-${classe}-mat`}>
+                <Lista
+                  id={`ct-perfil-${classe}-mat`}
+                  value={material}
+                  opcoes={Object.values(project.materials).map((m) => ({ valor: m.id, rotulo: m.name }))}
+                  onChange={(v) => setPerfil(classe, { materialId: v })}
+                />
+              </Row>
+            </div>
+          );
+        })}
+      </Secao>
+
+      <Secao titulo={t('pct_regular_module')}>
+        <Row label={t('pct_regular_module_target')} htmlFor="ct-modulo-alvo">
+          <NumField
+            id="ct-modulo-alvo"
+            value={alvoModulo}
+            quantity="length"
+            min={0.01}
+            onCommit={(v) => set({ regularModule: v, u: { ...curtain.u, mode: 'maxDistance', distance: v } })}
+          />
+        </Row>
+        <Botao
+          id="ct-modulo-aplicar"
+          variante="small"
+          onClick={() => set({ regularModule: alvoModulo, u: { ...curtain.u, mode: 'maxDistance', distance: alvoModulo } })}
+        >
+          {t('pct_regular_module_apply')}
+        </Botao>
+      </Secao>
+
+      <Secao titulo={t('pct_main_transom')}>
+        <Row label={t('pct_main_transom_level')} htmlFor="ct-travessa-nivel">
+          <Lista
+            id="ct-travessa-nivel"
+            value={curtain.mainTransomLevelId ?? ''}
+            opcoes={[
+              { valor: '', rotulo: t('pct_main_transom_none') },
+              ...project.levels.map((l) => ({ valor: l.id, rotulo: l.name })),
+            ]}
+            onChange={(v) => set({ mainTransomLevelId: v || null })}
+          />
+        </Row>
       </Secao>
 
       <Secao titulo={t('pct_system')}>

@@ -28,6 +28,8 @@ export interface HandleSpec {
   side: 1 | -1;
   /** Direção do braço da alavanca: aponta para o lado da dobradiça. */
   inward: 1 | -1;
+  /** Puxador de barra nas duas faces (porta de vidro da cortina): padrão só na face externa. */
+  bothSides?: boolean;
 }
 
 /** Lados do polígono: 16 para discos e roseta, 12 para hastes e o braço. Múltiplo de 4, então a caixa do círculo é exata. */
@@ -84,14 +86,18 @@ export function handleParts(h: HandleSpec): HandlePiece[] {
   const face = (f: 1 | -1): number => h.sMid + (f * h.L) / 2;
   const out: HandlePiece[] = [];
   if (h.style === 'pull') {
-    const sBarra = face(h.side) + h.side * 0.05;
-    out.push(tuboZ(`handle-${i}-pull-bar`, tR, sBarra, 0.0125, z - 0.2, z + 0.2));
-    for (const [k, dz] of [
-      [0, -0.16],
-      [1, 0.16],
-    ] as const) {
-      out.push(discoS(`handle-${i}-pull-post-${k}`, tR, z + dz, 0.009, HASTE, face(h.side), sBarra));
-    }
+    const lados: Array<1 | -1> = h.bothSides ? [h.side, -h.side as 1 | -1] : [h.side];
+    lados.forEach((lado, n) => {
+      const sufixo = n === 0 ? '' : '-b';
+      const sBarra = face(lado) + lado * 0.05;
+      out.push(tuboZ(`handle-${i}-pull-bar${sufixo}`, tR, sBarra, 0.0125, z - 0.2, z + 0.2));
+      for (const [k, dz] of [
+        [0, -0.16],
+        [1, 0.16],
+      ] as const) {
+        out.push(discoS(`handle-${i}-pull-post-${k}${sufixo}`, tR, z + dz, 0.009, HASTE, face(lado), sBarra));
+      }
+    });
     return out;
   }
   for (const f of [-1, 1] as const) {

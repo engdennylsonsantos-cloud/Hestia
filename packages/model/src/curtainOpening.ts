@@ -8,10 +8,10 @@ import { formatQuantity } from './unitsFormat.ts';
 import { isWall, type Id, type Project, type Wall } from './types.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { resolverParede, type ParedeResolvida } from './curtainRemap.ts';
-import { mullionTypesOf } from './wallCurtain.ts';
-import { TOL_SOLDA } from './curtainGrade.ts';
+import { mullionEfetivo, mullionTypesOf } from './wallCurtain.ts';
+import { TOL_SOLDA, type LinhaGrade } from './curtainGrade.ts';
 import { topoDaCortina, topoMinimoNoTrecho } from './curtainTop.ts';
-import { CURTAIN_LEAF_GAP, CURTAIN_MIN_LEAF, type OpeningCellOverride } from './wallCurtainTypes.ts';
+import { CURTAIN_LEAF_GAP, CURTAIN_MIN_LEAF, type CurtainMullions, type CurtainSpec, type OpeningCellOverride } from './wallCurtainTypes.ts';
 import type { OpeningType } from './types.ts';
 import type { ValidationIssue } from './validate.ts';
 
@@ -59,11 +59,25 @@ export function retanguloDaRegiao(res: ParedeResolvida, i: number, j: number): R
   return r;
 }
 
-/** Meia largura do montante de um papel (0 se não há montante). */
-function meiaLargura(p: Project, id: Id | null | undefined): number {
+/** Meia largura de um tipo de montante do projeto (0 se não há tipo). */
+function meiaLarguraDoTipo(p: Project, id: Id | null | undefined): number {
   if (!id) return 0;
   const tipo = mullionTypesOf(p)[id];
   return tipo ? tipo.profile.width / 2 : 0;
+}
+
+/** Meia largura efetiva de um lado: sobrescrita da linha (`null` = sem montante) ou o papel do tipo já com perfis/vidro estrutural. */
+type PapelMontante = keyof Omit<CurtainMullions, 'joinPriority'>;
+
+function meiaLarguraDoLado(
+  p: Project,
+  spec: CurtainSpec | null | undefined,
+  papel: PapelMontante,
+  linha: LinhaGrade | undefined,
+): number {
+  if (linha && linha.montante !== undefined) return linha.montante === null ? 0 : meiaLarguraDoTipo(p, linha.montante);
+  if (!spec) return 0;
+  return (mullionEfetivo(p, spec, papel)?.profile.width ?? 0) / 2;
 }
 
 /**
@@ -71,8 +85,8 @@ function meiaLargura(p: Project, id: Id | null | undefined): number {
  * (meia largura de cada lado); o de borda fica por dentro da cortina (o Rust o centra a meia largura da borda, então a face
  * livre está a uma largura inteira dela).
  */
-function avanco(p: Project, id: Id | null | undefined, borda: boolean): number {
-  return borda ? 2 * meiaLargura(p, id) : meiaLargura(p, id);
+function avanco(meia: number, borda: boolean): number {
+  return borda ? 2 * meia : meia;
 }
 
 /**
@@ -86,14 +100,11 @@ export function folgasDaRegiao(p: Project, w: Wall, res: ParedeResolvida, r: Ret
   const s1 = res.bu[r.i1 + 1] as number;
   const z0 = res.bv[r.j0] as number;
   const z1 = res.bv[r.j1 + 1] as number;
-  const esquerda = r.i0 === 0 ? papeis?.borderStart : (res.u[r.i0 - 1]?.montante ?? papeis?.interiorVertical);
-  const direita = r.i1 + 1 === res.nu ? papeis?.borderEnd : (res.u[r.i1]?.montante ?? papeis?.interiorVertical);
-  const topo = r.j1 + 1 === res.nv ? papeis?.borderTop : (res.v[r.j1]?.montante ?? papeis?.interiorHorizontal);
-  const base = r.j0 === 0 ? papeis?.borderBottom : (res.v[r.j0 - 1]?.montante ?? papeis?.interiorHorizontal);
-  const hE = avanco(p, esquerda, r.i0 === 0);
-  const hD = avanco(p, direita, r.i1 + 1 === res.nu);
-  const hT = avanco(p, topo, r.j1 + 1 === res.nv);
-  const hB = avanco(p, base, r.j0 === 0);
+  const spec = papeis ? tipoParede?.curtain ?? null : null;
+  const hE = avanco(r.i0 === 0 ? meiaLarguraDoLado(p, spec, 'borderStart', undefined) : meiaLarguraDoLado(p, spec, 'interiorVertical', res.u[r.i0 - 1]), r.i0 === 0);
+  const hD = avanco(r.i1 + 1 === res.nu ? meiaLarguraDoLado(p, spec, 'borderEnd', undefined) : meiaLarguraDoLado(p, spec, 'interiorVertical', res.u[r.i1]), r.i1 + 1 === res.nu);
+  const hT = avanco(r.j1 + 1 === res.nv ? meiaLarguraDoLado(p, spec, 'borderTop', undefined) : meiaLarguraDoLado(p, spec, 'interiorHorizontal', res.v[r.j1]), r.j1 + 1 === res.nv);
+  const hB = avanco(r.j0 === 0 ? meiaLarguraDoLado(p, spec, 'borderBottom', undefined) : meiaLarguraDoLado(p, spec, 'interiorHorizontal', res.v[r.j0 - 1]), r.j0 === 0);
   const larguraBruta = s1 - s0;
   const alturaBruta = z1 - z0;
   return {
@@ -109,8 +120,8 @@ export function folgasDaRegiao(p: Project, w: Wall, res: ParedeResolvida, r: Ret
     meioDir: hD,
     meioTopo: hT,
     meioBase: hB,
-    meioLinhaV: meiaLargura(p, papeis?.interiorVertical),
-    meioLinhaH: meiaLargura(p, papeis?.interiorHorizontal),
+    meioLinhaV: (spec ? (mullionEfetivo(p, spec, 'interiorVertical')?.profile.width ?? 0) / 2 : 0),
+    meioLinhaH: (spec ? (mullionEfetivo(p, spec, 'interiorHorizontal')?.profile.width ?? 0) / 2 : 0),
   };
 }
 
@@ -123,7 +134,9 @@ export function folhaMinima(tipo: OpeningType): number {
 
 /** Largura (m) do montante da borda de cima: a faixa que a esquadria deixa sob o topo da parede. */
 export function larguraBordaTopo(p: Project, w: Wall): number {
-  return 2 * meiaLargura(p, p.wallTypes[w.typeId]?.curtain?.mullions.borderTop);
+  const spec = p.wallTypes[w.typeId]?.curtain;
+  if (!spec) return 0;
+  return (mullionEfetivo(p, spec, 'borderTop')?.profile.width ?? 0);
 }
 
 /**

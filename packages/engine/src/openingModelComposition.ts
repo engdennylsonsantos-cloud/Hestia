@@ -2,6 +2,7 @@ import {
   canonComposition,
   compositionIssue,
   compositionOfType,
+  isWall,
   openingFamilyOf,
   openingProfilesOf,
   resolveLayout,
@@ -71,7 +72,13 @@ export function buildCompositionModel(p: Project, o: Opening, g: OpeningGeometry
   const p2: Project = { ...p, openingTypes: { ...p.openingTypes, [o.typeId]: frameSyncedType(base.t, comp, p) } };
   const c: Ctx | null = makeCtx(p2, o, g, f);
   if (!c) return null;
-  const layout = resolveLayout(comp, openingProfilesOf(p), c.t.kind);
+  // Na parede cortina o vão virtual do kernel manda no tamanho da esquadria: a composição ocupa a célula/módulo inteiro.
+  const dono = p.elements[o.hostId];
+  const naCortina = !!dono && isWall(dono) && p.wallTypes[dono.typeId]?.family === 'curtain';
+  const compEfetiva: OpeningComposition = naCortina
+    ? { ...comp, nominal: { ref: 'opening', width: g.width, height: g.height } }
+    : comp;
+  const layout = resolveLayout(compEfetiva, openingProfilesOf(p), c.t.kind);
   c.hw = layout.span.width / 2;
   c.H = layout.span.height;
 
@@ -88,7 +95,7 @@ export function buildCompositionModel(p: Project, o: Opening, g: OpeningGeometry
     else if (x.kind === 'panel') buildPanelCell(c, layout, cell, x.thickness, x.materialId);
     else buildLouverCell(c, cell, x.blades, x.materialId);
   }
-  buildCasing(c, { comp, layout });
+  buildCasing(c, { comp: compEfetiva, layout });
   buildSillBoard(c);
   buildLintelBeams(c);
   return {

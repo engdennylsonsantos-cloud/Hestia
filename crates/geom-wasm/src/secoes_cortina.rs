@@ -95,7 +95,7 @@ pub struct ExtremidadeLinha {
 
 /// Esquadria numa célula (`cortina_celulas_abertura`, fase 5; ADR §7). A chave da célula (`i, j, s, z, nu, nv`) é a da seção 109. `tipo` é o `id_num` de uma linha da
 /// seção 7. `grade`: o ajuste 1 (tamanho nominal do tipo, grade ajustada); senão preenche a célula. `alinhamento` (só no ajuste 1): 0 centro, 1 início, 2 fim.
-/// `soleira` `NaN` = a base da região na janela e o peitoril do tipo na porta.
+/// `alinhamento` 3 = porta em 1 ou 2 módulos inteiros (ficha d10-cortina): o vão preenche a região.* `soleira` `NaN` = a base da região na janela e o peitoril do tipo na porta.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CelulaAberturaLinha {
     pub cortina: u32,
@@ -554,7 +554,7 @@ fn decodificar(secao: u32, n_linhas: u32, bytes: &[u8]) -> Result<Lote, u32> {
             flip_mao: t.b("flip_mao", i)?,
             flip_sentido: t.b("flip_sentido", i)?,
             grade: t.e("ajuste", i, 1, None)? == 1,
-            alinhamento: t.e("alinhamento", i, 2, None)?,
+            alinhamento: t.e("alinhamento", i, 3, None)?,
             soleira: t.dn("soleira", i)?,
         })),
         SECAO_CORTINA_HOSPEDES => Lote::hospedes(linhas!(i => HospedeLinha {

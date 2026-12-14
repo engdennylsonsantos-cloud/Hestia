@@ -1,7 +1,7 @@
 ﻿/* eslint-disable max-lines -- Mover/Copiar/Girar/Espelhar compartilham a mesma base de seleção, prévia e aresta; dividir perderia a coesão do estado */
 import { angleOf, dist, len, sub, type Vec2 } from '@hestia/geom';
 import { frameOfWall } from '@hestia/engine';
-import { annotationIdsIn, annotationMoveCommands, formatQuantity, isOpening, isRamp, isStair, isWall, unitsOf, type Id } from '@hestia/model';
+import { annotationIdsIn, annotationMoveCommands, formatQuantity, isOpening, isRamp, isStair, isWall, sectionAnnotationMoveCommands, unitsOf, type Id, type SectionAnnotations } from '@hestia/model';
 import { ToolBase, viewPlanId } from './base.ts';
 import { comandosGiroDasSetasNorte, setasNorteDaVista } from './northArrowRotate.ts';
 import { avisaGuardaCorpoHospedado, guardaCorposBloqueados } from './guardaCorpoEdicao.ts';
@@ -27,6 +27,16 @@ import type { DimRef, TempDim } from './dims/types.ts';
 // O gesto de Mover/Copiar (digitado, cota do deslocamento, sessão de cópias) é o núcleo comum com o corte: `gestoDeslocamento.ts`.
 export { fmtDisplacement, fmtM };
 
+/** Quantas anotações móveis da vista de corte/elevação estão na seleção (o Mover/Copiar trata as da vista). */
+function anotacoesDaVistaNaSelecao(a: SectionAnnotations, selection: readonly Id[]): number {
+  const want = new Set(selection);
+  let n = 0;
+  for (const list of [a.dimensions, a.texts, a.detailLines, a.detailRegions, a.tags]) {
+    for (const x of list) if (want.has(x.id)) n += 1;
+  }
+  return n;
+}
+
 /** Base das ferramentas que exigem seleção prévia. */
 export abstract class SelectionTool extends ToolBase {
   /** Paredes e pisos selecionados: entram em mover, copiar, girar, espelhar e matriz. */
@@ -41,7 +51,11 @@ export abstract class SelectionTool extends ToolBase {
     return selectedViews(this.env.project(), this.env.selection());
   }
   protected hasSelection(): boolean {
-    return membrosMep(this.env).length > 0 || this.movables().length + this.openings().length + this.views().length + annotationIdsIn(this.env.project(), this.env.levelId(), this.env.selection(), viewPlanId(this.env)).length + selectedGrids(this.env.project(), this.env.selection()).length > 0;
+    const sec = this.env.section?.();
+    const anotacoes = sec
+      ? anotacoesDaVistaNaSelecao(sec.annotations(), this.env.selection())
+      : annotationIdsIn(this.env.project(), this.env.levelId(), this.env.selection(), viewPlanId(this.env)).length;
+    return membrosMep(this.env).length > 0 || this.movables().length + this.openings().length + this.views().length + anotacoes + selectedGrids(this.env.project(), this.env.selection()).length > 0;
   }
   override start(): void {
     this.reset();
@@ -299,8 +313,12 @@ export class MoveTool extends SelectionTool {
       return;
     }
     const seps = movableSeparatorIds(this.env, this.copy);
-    // Cotas, textos (decisão 0019) e marcas de corte/elevação seguem a seleção e entram no mesmo passo de desfazer.
-    const notes = annotationMoveCommands(this.env.project(), this.env.levelId(), this.env.selection(), d, this.copy, viewPlanId(this.env));
+    // Cotas, textos (decisão 0019), detalhes, etiquetas e marcas de corte/elevação seguem a seleção e entram no mesmo
+    // passo de desfazer. Na vista de corte/elevação, as anotações moram na própria vista (`sectionId`), não no nível.
+    const sec = this.env.section?.();
+    const notes = sec
+      ? sectionAnnotationMoveCommands(this.env.project(), sec.id, this.env.levelId(), this.env.selection(), d, this.copy)
+      : annotationMoveCommands(this.env.project(), this.env.levelId(), this.env.selection(), d, this.copy, viewPlanId(this.env));
     // Desconectar (opção ou Alt na confirmação): a parede se solta das vizinhas em vez de esticá-las.
     const disjoin = (this.env.options().moveDisjoin ?? DEFAULT_DISJOIN.move) !== this.alt;
     // Copiar: a sessão junta as cópias num só passo de desfazer; Mover segue num passo próprio.

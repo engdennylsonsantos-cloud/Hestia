@@ -20,6 +20,7 @@ export const PT_CANVAS_VIEWPORT = {
   cvv_height_locked: 'A altura deste elemento está presa a nível, perfil ou telhado; nada foi alterado.',
   cvv_height_min: 'A altura ficaria menor que o mínimo.',
   cvv_height_roof_shape: 'A inclinação do telhado só é editável nas formas de uma, duas e quatro águas.',
+  cvv_height_ramp_slope: 'Altura atualizada. A rampa ficou com inclinação de {slope}, acima do limite do tipo ({max}).',
   cvv_side_updated: 'Lado atualizado',
   cvv_select_mode: 'Modo de seleção ativado.',
   // Montagem 3D
@@ -84,6 +85,7 @@ export const EN_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_height_locked: "This element's height is locked to a level, profile or roof; nothing changed.",
   cvv_height_min: 'The height would be below the minimum.',
   cvv_height_roof_shape: 'Roof slope is only editable on shed, gable and hip roofs.',
+  cvv_height_ramp_slope: 'Height updated. The ramp slope is now {slope}, above the type limit ({max}).',
   cvv_side_updated: 'Side updated',
   cvv_select_mode: 'Selection mode enabled.',
   // 3D assembly
@@ -148,6 +150,7 @@ export const ES_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_height_locked: 'La altura de este elemento está fijada a un nivel, perfil o tejado; no se cambió nada.',
   cvv_height_min: 'La altura quedaría por debajo del mínimo.',
   cvv_height_roof_shape: 'La pendiente del tejado solo se edita en formas de una, dos y cuatro aguas.',
+  cvv_height_ramp_slope: 'Altura actualizada. La rampa quedó con una pendiente de {slope}, por encima del límite del tipo ({max}).',
   cvv_side_updated: 'Lado actualizado',
   cvv_select_mode: 'Modo de selección activado.',
   // Montaje 3D
@@ -212,6 +215,7 @@ export const DE_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_height_locked: 'Die Höhe dieses Elements ist an eine Ebene, ein Profil oder ein Dach gebunden; nichts geändert.',
   cvv_height_min: 'Die Höhe wäre unter dem Minimum.',
   cvv_height_roof_shape: 'Die Dachneigung ist nur bei Pult-, Sattel- und Walmdach bearbeitbar.',
+  cvv_height_ramp_slope: 'Höhe aktualisiert. Die Rampe hat jetzt eine Neigung von {slope}, über dem Typmaximum ({max}).',
   cvv_side_updated: 'Seite aktualisiert',
   cvv_select_mode: 'Auswahlmodus aktiviert.',
   // 3D-Zusammenbau
@@ -276,6 +280,7 @@ export const FR_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_height_locked: "La hauteur de cet élément est liée à un niveau, un profil ou un toit ; rien n'a changé.",
   cvv_height_min: 'La hauteur serait inférieure au minimum.',
   cvv_height_roof_shape: "La pente du toit n'est modifiable que sur les toits à une, deux et quatre pentes.",
+  cvv_height_ramp_slope: "Hauteur mise à jour. La rampe a maintenant une pente de {slope}, au-dessus de la limite du type ({max}).",
   cvv_side_updated: 'Côté mis à jour',
   cvv_select_mode: 'Mode de sélection activé.',
   // Assemblage 3D
@@ -340,6 +345,7 @@ export const IT_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_height_locked: "L'altezza di questo elemento è vincolata a un livello, profilo o tetto; nulla è cambiato.",
   cvv_height_min: "L'altezza sarebbe inferiore al minimo.",
   cvv_height_roof_shape: 'La pendenza del tetto è modificabile solo nelle forme a una, due e quattro falde.',
+  cvv_height_ramp_slope: 'Altezza aggiornata. La rampa ora ha una pendenza di {slope}, oltre il limite del tipo ({max}).',
   cvv_side_updated: 'Lato aggiornato',
   cvv_select_mode: 'Modalità di selezione attivata.',
   // Composizione 3D
@@ -404,6 +410,7 @@ export const PL_CANVAS_VIEWPORT: Record<keyof typeof PT_CANVAS_VIEWPORT, string>
   cvv_height_locked: 'Wysokość tego elementu jest powiązana z poziomem, profilem lub dachem; nic nie zmieniono.',
   cvv_height_min: 'Wysokość byłaby poniżej minimum.',
   cvv_height_roof_shape: 'Nachylenie dachu można edytować tylko w dachach jedno-, dwu- i czterospadowych.',
+  cvv_height_ramp_slope: 'Wysokość zaktualizowana. Rampa ma teraz nachylenie {slope}, powyżej limitu typu ({max}).',
   cvv_side_updated: 'Strona zaktualizowana',
   cvv_select_mode: 'Tryb wyboru włączony.',
   // Budowanie modelu 3D

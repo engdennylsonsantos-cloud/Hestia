@@ -180,9 +180,12 @@ export class TracoContorno3d {
     return addSegs(newDraft(TARGET[this.alvo()], this.defaults()), segs);
   }
 
-  /** Nível da superfície mais próxima sob o raio; sem superfície, o nível ativo. */
+  /** Nível do plano de trabalho "outro nível"; senão o da superfície mais próxima sob o raio; sem superfície, o nível ativo. */
   private nivelDoPonteiro(p: PointerInfo): Id {
     const proj = this.dono.env.project();
+    // O plano de trabalho escolhido na barra do 3D ("outro nível") manda, como na parede: vale mesmo sem superfície sob o raio.
+    const cfg = this.dono.env.options().plano3d;
+    if (cfg?.modo === 'outroNivel' && cfg.nivelId && proj.levels.some((l) => l.id === cfg.nivelId)) return cfg.nivelId;
     const lista = [...(p.superficies3d ?? [])].sort((a, b) => a.distancia - b.distancia);
     for (const s of lista) {
       if (!podeUsarNoPlano(this.dono.env, s.elementId)) continue;

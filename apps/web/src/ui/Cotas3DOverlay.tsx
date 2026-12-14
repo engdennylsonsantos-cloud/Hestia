@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import { formatQuantity, unitsOf } from '@hestia/model';
@@ -18,6 +18,15 @@ import { useDesenhandoNo3d } from './PlanoTrabalho3DBarra.tsx';
 
 const tmp = new Vector3();
 
+/**
+ * Um clique que chega logo depois de o cursor entrar no rótulo é do usuário colocando o ponto (o cursor acabou de chegar ao
+ * lugar do rótulo), não de quem quer editar a cota: ele passa para a vista. Editar exige o cursor parado no rótulo.
+ */
+export const DWELL_ROTULO_MS = 280;
+export function cliqueEhDeEdicao(entrouEm: number | undefined, agora: number): boolean {
+  return entrouEm !== undefined && agora - entrouEm >= DWELL_ROTULO_MS;
+}
+
 /** Posição em pixels do ponto 3D, ou null atrás da câmera. */
 export function projetarParaTela(camera: Camera, rect: { width: number; height: number }, p: readonly number[]): { x: number; y: number } | null {
   tmp.set(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0).project(camera);
@@ -26,10 +35,13 @@ export function projetarParaTela(camera: Camera, rect: { width: number; height: 
 }
 
 /**
- * Posição do rótulo na tela: no meio da cota, mas nunca a menos de `AFASTAMENTO_PX` do cursor (que é a ponta `a`): o rótulo
- * clicável não pode cobrir o ponto onde o usuário vai clicar para colocar o elemento.
+ * Posição do rótulo na tela: no meio da cota, mas com a BORDA do rótulo a pelo menos `FOLGA_PX` do cursor (que é a ponta `a`):
+ * o rótulo clicável não pode cobrir o ponto onde o usuário vai clicar para colocar o elemento, nem ficar tão perto que um
+ * pequeno ajuste do cursor caia em cima dele (as cotas congelam sob o cursor parado e o rótulo passaria a engolir o clique).
  */
-const AFASTAMENTO_PX = 40;
+export const LARGURA_ROTULO_PX = 56;
+export const ALTURA_ROTULO_PX = 20;
+export const FOLGA_PX = 28;
 export function posicaoDoRotulo(v: VistaDasCotas, c: CotaTemp3D): { x: number; y: number } | null {
   const pa = projetarParaTela(v.camera, v.rect, c.a);
   const pb = projetarParaTela(v.camera, v.rect, c.b);
@@ -45,8 +57,12 @@ export function posicaoDoRotulo(v: VistaDasCotas, c: CotaTemp3D): { x: number; y
   }
   const n = Math.hypot(ux, uy) || 1;
   // Metade da cota, mas nunca a menos de AFASTAMENTO_PX do cursor (cota curta: o rótulo passa do elemento, ao longo da mesma direção).
-  const d = Math.max(AFASTAMENTO_PX, len / 2);
-  return { x: pa.x + (ux / n) * d, y: pa.y + (uy / n) * d };
+  const ux1 = ux / n;
+  const uy1 = uy / n;
+  // Meia extensão da caixa do rótulo ao longo da direção da cota: a borda (não o centro) é que fica a FOLGA_PX do cursor.
+  const meia = Math.abs(ux1) * (LARGURA_ROTULO_PX / 2) + Math.abs(uy1) * (ALTURA_ROTULO_PX / 2);
+  const d = Math.max(FOLGA_PX + meia, len / 2);
+  return { x: pa.x + ux1 * d, y: pa.y + uy1 * d };
 }
 
 export interface VistaDasCotas {
@@ -59,6 +75,7 @@ export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCota
   const { cotas, plano } = useCotas3d();
   useUi((s) => s.previewTick); // a câmera e o cursor se movem: reprojeta
   const [aberta, setAberta] = useState<string | null>(null);
+  const entrouEm = useRef<number | undefined>(undefined);
   const desenhando = useDesenhandoNo3d();
   // Terminou a ferramenta/inserção: as cotas e o congelamento somem (não valem para a próxima).
   useEffect(() => { if (!desenhando) publicarCotas3d(null); }, [desenhando]);
@@ -94,10 +111,10 @@ export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCota
             style={estilo}
             title={t('eds_cota3d_editar')}
             data-testid={`cota3d-${c.direcao}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerEnter={() => segurarCotas3d(true)}
-            onPointerLeave={() => segurarCotas3d(false)}
-            onClick={() => { segurarCotas3d(true); setAberta(c.key); }}
+            onPointerDown={(e) => { if (cliqueEhDeEdicao(entrouEm.current, performance.now())) e.stopPropagation(); }}
+            onPointerEnter={() => { entrouEm.current = performance.now(); segurarCotas3d(true); }}
+            onPointerLeave={() => { entrouEm.current = undefined; segurarCotas3d(false); }}
+            onClick={() => { if (!cliqueEhDeEdicao(entrouEm.current, performance.now())) return; segurarCotas3d(true); setAberta(c.key); }}
           >
             {formatQuantity(units, 'length', c.valor)}
           </button>

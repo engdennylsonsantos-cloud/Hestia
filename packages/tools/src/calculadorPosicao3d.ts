@@ -10,13 +10,14 @@ import { podeUsarNoPlano } from './visibilidade.ts';
 import { pontoDoTresD, type ResultadoPonto3D } from './planoTresD.ts';
 import {
   CONFIG_PLANO_PADRAO,
+  faceDeTrabalho,
   nivelDaSuperficie,
   registrarNoPlano,
   resolverPlanoTrabalho,
   type ConfigPlano3D,
   type PlanoTrabalho3D,
 } from './planoTrabalho3d.ts';
-import type { PointerInfo, ToolEnv } from './types.ts';
+import type { PointerInfo, Superficie3DInfo, ToolEnv } from './types.ts';
 
 /*
  * CALCULADOR ÚNICO de posição no 3D (0.2.9). Toda ferramenta que posiciona algo no 3D chama `calcularPonto3d` UMA vez por evento
@@ -84,6 +85,9 @@ export function calcularPonto3d(env: ToolEnv, ptr: PointerInfo, opcoes: OpcoesCa
   const candidatas = opcoes.semSuperficies ? [] : plano.modo === 'face'
     ? todas.filter((s) => s.elementId === plano.elementoId || p_ehHospedeiro(proj, s.elementId, plano.elementoId))
     : todas.filter((s) => {
+      // Desenhando num plano horizontal (nível ativo/outro nível), a face VERTICAL de uma parede sob o cursor não é o ponto do
+      // usuário: ele aponta o piso por trás dela. Sem isto o ponto cairia na face (a ~9 cm do eixo, a 20 cm do piso).
+      if (faceVertical(proj, s)) return false;
       const nivelDela = nivelDaSuperficie(proj, s.elementId, s.ponto[2]);
       return nivelDela === null || nivelDela === plano.nivelId; // elemento desconhecido (malha sintética) não é julgado
     });
@@ -104,6 +108,14 @@ export function calcularPonto3d(env: ToolEnv, ptr: PointerInfo, opcoes: OpcoesCa
   const nivel = donoDoSnap ?? plano.nivelId;
   const reg = registrarNoPlano(proj, { ...plano, nivelId: nivel }, ponto);
   return { plano, ponto, origem: resultado.origem, ...(resultado.elementId ? { elementId: resultado.elementId } : {}), levelId: reg.levelId, x: reg.x, y: reg.y, z: reg.z, resultado };
+}
+
+/** A superfície é a face vertical de uma parede (ou de uma porta/janela dela)? O topo da parede é horizontal e segue valendo. */
+function faceVertical(p: Project, s: Superficie3DInfo): boolean {
+  const e = p.elements[s.elementId];
+  if (!e || !(isWall(e) || isOpening(e))) return false;
+  const f = faceDeTrabalho(p, s);
+  return !!f && Math.abs(f.face.normal[2] ?? 0) < 0.5;
 }
 
 function p_ehHospedeiro(p: Project, id: Id, hospedeiro: Id | undefined): boolean {

@@ -30,7 +30,7 @@ import {
  * Peças sólidas da piscina: a MESMA descrição alimenta o 3D, o corte e a elevação. Cada peça é um prisma vertical sobre
  * um contorno em planta, entre `z0` e `z1` (com topo inclinado quando há `top`). Cotas absolutas, em metros.
  */
-export type PoolPartKind = 'floor' | 'wall' | 'edge' | 'water' | 'internal' | 'support' | 'trough' | 'lip';
+export type PoolPartKind = 'floor' | 'wall' | 'edge' | 'water' | 'internal' | 'trough' | 'lip';
 
 export interface PoolPart {
   poolId: Id;
@@ -137,19 +137,14 @@ export function poolParts(p: Project, source: Pool): PoolPart[] {
   const floorZ = lv.waterTop - tr.drop;
   const lipTop = lv.waterTop - POOL_WEIR_BELOW;
   const bt = type.boxThickness;
-  const trays: MultiPolygon[] = [];
   for (const side of poolInfiniteSides(pool)) {
     const r = poolTroughRings(f, side, tr, bt);
-    trays.push(ringPoly(r.tray));
     add({ kind: 'trough', materialId: type.floorMaterialId, poly: ringPoly(r.tray), z0: floorZ - bt, z1: floorZ });
-    add({ kind: 'lip', materialId: type.wallMaterialId, poly: ringPoly(r.lip), z0: floorZ, z1: lipTop });
-    for (const e of r.ends) add({ kind: 'lip', materialId: type.wallMaterialId, poly: ringPoly(e), z0: floorZ, z1: lipTop });
+    // A mureta externa da calha é parede da própria caixa: desce até o fundo dela (o terreno é que se ajusta, sem enchimento).
+    add({ kind: 'lip', materialId: type.wallMaterialId, poly: ringPoly(r.lip), z0: lv.floorBottom, z1: lipTop });
+    for (const e of r.ends) add({ kind: 'lip', materialId: type.wallMaterialId, poly: ringPoly(e), z0: lv.floorBottom, z1: lipTop });
   }
 
-  // Piscina elevada: muro de arrimo (bloco maciço) do nível até a face inferior da caixa e da calha.
-  const support = p.materials['mat_concreto'] ? 'mat_concreto' : type.wallMaterialId;
-  if (lv.floorBottom > lv.levelZ + 1e-3) add({ kind: 'support', materialId: support, poly: outline, z0: lv.levelZ, z1: lv.floorBottom });
-  if (trays.length > 0 && floorZ - bt > lv.levelZ + 1e-3) add({ kind: 'support', materialId: support, poly: union(...trays), z0: lv.levelZ, z1: floorZ - bt });
   return out;
 }
 

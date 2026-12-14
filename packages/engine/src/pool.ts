@@ -212,7 +212,7 @@ export interface PoolSection {
   zMax: number;
 }
 
-const RANK: Record<PoolPartKind, number> = { wall: 0, edge: 0, lip: 1, water: 2, floor: 3, internal: 4, trough: 5, support: 6 };
+const RANK: Record<PoolPartKind, number> = { wall: 0, edge: 0, lip: 1, water: 2, floor: 3, internal: 4, trough: 5 };
 
 /**
  * Corte da piscina: caixa (paredes e fundo com espessura), borda, água (com hachura de água, sem o que os internos

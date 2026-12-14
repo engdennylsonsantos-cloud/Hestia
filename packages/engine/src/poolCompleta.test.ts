@@ -36,11 +36,11 @@ describe('geometria 3D da caixa', () => {
     expect(zr(ps, 'floor')[0]!.materialId).toBe('mat_ceramica');
     expect(zr(ps, 'edge')[0]!.materialId).toBe('mat_pedra');
   });
-  it('piscina elevada ganha muro de arrimo e cota de base', () => {
+  it('a piscina não gera muro de arrimo nem enchimento, mesmo elevada: o terreno é que se ajusta', () => {
     const alta = piscina({ topOffset: 2, params: { center: { x: 0, y: 0 }, width: 4, length: 8 } });
-    const s = zr(poolParts(projeto(alta), alta), 'support')[0]!;
-    expect(s.z0).toBe(0);
-    expect(s.z1).toBeCloseTo(0.4, 9);
+    const ps2 = poolParts(projeto(alta), alta);
+    expect(new Set(ps2.map((x) => x.kind))).toEqual(new Set(['floor', 'wall', 'edge', 'water']));
+    expect(Math.min(...ps2.map((x) => x.z0))).toBeCloseTo(0.4, 9);
   });
 });
 
@@ -112,12 +112,11 @@ describe('borda infinita por lado com calha', () => {
 });
 
 describe('corte', () => {
-  it('água com hachura e degraus no corte; elevada mostra o muro além do plano', () => {
+  it('água com hachura e degraus no corte; elevada aparece na elevação', () => {
     const pool = piscina({ topOffset: 2, params: { center: { x: 0, y: 0 }, width: 4, length: 8 }, internals: [{ id: 'k', kind: 'bench', side: 'left', width: 3, length: 0.5, depth: 0.4 }] });
     const s = sectionOfPool(projeto(pool), pool, { a: { x: -5, y: 0 }, b: { x: 5, y: 0 }, depth: 5 });
     expect(s.cut.find((c) => c.kind === 'water')!.hatch).toBe('horizontal');
     expect(s.cut.some((c) => c.kind === 'internal')).toBe(true);
-    expect(s.cut.some((c) => c.kind === 'support')).toBe(true);
     const e = sectionOfPool(projeto(pool), pool, { a: { x: -5, y: -9 }, b: { x: 5, y: -9 }, depth: 20 });
     expect(e.beyond.length).toBeGreaterThan(0);
   });

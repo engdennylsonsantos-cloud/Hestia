@@ -1,6 +1,6 @@
-import { pointInRing, ringArea, type Ring, type Vec2 } from '@hestia/geom';
-import { envoltoriaDasFontes, resolveFloors, resolveSlabs, servicoTerreno } from '@hestia/engine';
-import { isTerrain, type Id, type Project, type Terrain } from '@hestia/model';
+import { pointInRing, ringArea, union, type Ring, type Vec2 } from '@hestia/geom';
+import { envoltoriaDasFontes, poolParts, resolveFloors, resolveSlabs, servicoTerreno } from '@hestia/engine';
+import { isPool, isTerrain, poolLevels, poolOutline, poolResolved, poolTypeOf, type Id, type Project, type Terrain } from '@hestia/model';
 import { pickFloorAt } from './floorPick.ts';
 import { pickSlabAt } from './slabPick.ts';
 
@@ -49,7 +49,7 @@ export function verticesForaDoTerreno(p: Project, contorno: readonly Vec2[]): nu
 /** Piso ou laje que serve de molde de uma plataforma: o contorno externo resolvido e a cota da face inferior. */
 export interface ElementoDeContorno {
   id: Id;
-  tipo: 'piso' | 'laje';
+  tipo: 'piso' | 'laje' | 'piscina';
   /** Contorno externo resolvido (sem furos), sem repetir o primeiro ponto. */
   contorno: Vec2[];
   /** Cota absoluta da face inferior do elemento. */
@@ -78,6 +78,10 @@ function maiorAnel(poligonos: ReadonlyArray<ReadonlyArray<Ring>>): Ring | null {
  * elemento não tem contorno resolvido.
  */
 export function elementoDeContornoSobPonto(p: Project, levelId: Id, at: Vec2, mpp: number): ElementoDeContorno | null {
+  // Piscina sob o clique: a plataforma segue o contorno externo e a face inferior da caixa (fundo com espessura). A piscina não faz muro nem
+  // enchimento: o terreno é que se ajusta a ela (cava até o fundo da caixa; piscina elevada, o aterro sobe até ela).
+  const piscina = piscinaSobPonto(p, levelId, at);
+  if (piscina) return piscina;
   const slabId = pickSlabAt(p, levelId, at, mpp);
   if (slabId) {
     const r = resolveSlabs(p, levelId).find((x) => x.slabId === slabId);
@@ -89,6 +93,22 @@ export function elementoDeContornoSobPonto(p: Project, levelId: Id, at: Vec2, mp
     const r = resolveFloors(p, levelId).find((x) => x.floorId === floorId);
     const anel = r ? maiorAnel(r.polygon) : null;
     if (r && anel) return { id: floorId, tipo: 'piso', contorno: anel, faceInferior: r.bottomZ };
+  }
+  return null;
+}
+
+function piscinaSobPonto(p: Project, levelId: Id, at: Vec2): ElementoDeContorno | null {
+  for (const el of Object.values(p.elements)) {
+    if (!isPool(el) || el.levelId !== levelId) continue;
+    const pool = poolResolved(p, el);
+    const type = poolTypeOf(p.poolTypes, pool.typeId);
+    const anel = poolOutline(pool, type);
+    if (anel.length < 3 || !pointInRing(at, anel)) continue;
+    // A calha das bordas infinitas faz parte da estrutura da piscina: entra na pegada junto com o contorno.
+    const calhas = poolParts(p, pool).filter((q) => q.kind === 'trough').map((q) => q.poly);
+    const pegada = calhas.length > 0 ? union([[anel]], ...calhas) : [[anel]];
+    const maior = maiorAnel(pegada) ?? anel;
+    return { id: pool.id, tipo: 'piscina', contorno: maior.map((q) => ({ x: q.x, y: q.y })), faceInferior: poolLevels(p, pool, type).floorBottom };
   }
   return null;
 }

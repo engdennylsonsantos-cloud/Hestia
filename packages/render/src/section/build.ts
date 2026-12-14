@@ -170,7 +170,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
 
   // Terreno (ficha V3): do kernel, ANTES do edifício (fica atrás); a categoria `site` desligada ou o terreno oculto não saem.
-  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor }, revealed);
+  // O solo cortado não ocupa o que está dentro dele: a caixa da piscina cortada (e a água e os internos dentro dela) recorta o solo.
+  const dasPiscinas = s.cut.filter((c) => c.sources.some((o) => o.poolId !== undefined)).flatMap((c) => c.polygons);
+  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: dasPiscinas.length > 0 ? union(...dasPiscinas.map((pg) => [pg])) : undefined }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel

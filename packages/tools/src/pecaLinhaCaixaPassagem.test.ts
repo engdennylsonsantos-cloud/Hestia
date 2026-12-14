@@ -10,8 +10,8 @@ import { makeEnv } from './testEnv.ts';
  * com desfazer em 1 passo e remoção fundindo os dois trechos novamente.
  */
 
-const RIGIDO = 'fam_krona_eletrica_tubo_corte';
-const CORRUGADO = 'fam_tigre_tigreflex_amarelo';
+const RIGIDO = 'fam_eletrica_tubo_corte';
+const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
 const CAIXA = 'fam_caixa_passagem';
 const CRITICOS = new Set(['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida']);
 

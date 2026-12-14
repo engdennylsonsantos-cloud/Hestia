@@ -100,7 +100,7 @@ export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
       tampao: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
     },
   },
-  fam_krona_eletrica_tubo_corte: {
+  fam_eletrica_tubo_corte: {
     serie: 'eletroduto rígido',
     pecas: {
       curva90: { bitolas: dn(20, 25, 32), angulos: [90] },

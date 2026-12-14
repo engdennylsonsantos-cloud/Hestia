@@ -17,7 +17,7 @@ function setupProjeto() {
     'fam_juncao45_esgoto',
     'fam_reducao_esgoto',
     'fam_vaso_sanitario',
-    'fam_krona_eletrica_caixa_4x4',
+    'fam_eletrica_caixa_4x4',
     'fam_caixa_passagem',
   ];
   store.transaction('setup-snaps', () => {
@@ -47,7 +47,7 @@ function setupProjeto() {
     };
     addComp('vaso1', 'fam_vaso_sanitario', 1.0, 2.0, 0);
     addComp('vaso2', 'fam_vaso_sanitario', 3.0, 2.0, 0);
-    addComp('cx1', 'fam_krona_eletrica_caixa_4x4', 2.0, 2.0, 1.2);
+    addComp('cx1', 'fam_eletrica_caixa_4x4', 2.0, 2.0, 1.2);
   });
   return { store, project: store.project, env };
 }

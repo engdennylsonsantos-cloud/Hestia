@@ -8,10 +8,10 @@ import { malhaDosCorpos } from './corposMalha.ts';
 
 /*
  * Quadro de distribuição elétrico (ficha C4) no motor: monta nos três tipos, tem quatro entradas de eletroduto com diâmetro = DN
- * do tipo, cai no painel Elétrico e LIGA no eletroduto cortado da Krona elétrica (DN 20, 25 e 32), como as caixas de luz.
+ * do tipo, cai no painel Elétrico e LIGA no eletroduto cortado da linha elétrica (DN 20, 25 e 32), como as caixas de luz.
  */
 const quadro = familiaDaBiblioteca(ID_QUADRO_ELETRICO)!;
-const TUBO = 'fam_krona_eletrica_tubo_corte';
+const TUBO = 'fam_eletrica_tubo_corte';
 
 const aplicar = (p: Project, c: Command): Project => {
   const q = structuredClone(p);
@@ -46,14 +46,14 @@ describe('família do quadro elétrico no motor', () => {
     expect(ids).toEqual(expect.arrayContaining(['L', 'A', 'P', 'posicoes', 'DN']));
     expect(quadro.parametros.find((p) => p.id === 'posicoes')!.tipo).toBe('inteiro');
     expect(quadro.descricao).toMatch(/CONFERIR/);
-    expect(quadro.descricao).not.toMatch(/Krona|Schneider|Siemens|Eletromar/i);
+    expect(quadro.descricao).not.toMatch(/do catálogo|Schneider|Siemens|Eletromar/i);
     const r = resolverFamilia(quadro, { tipoId: 'dn25', valores: { L: 600, A: 800, P: 150, posicoes: 24 } });
     expect(r.erros).toEqual([]);
     expect(r.env.posicoes).toBe(24);
     expect(r.env.L).toBe(600);
   });
   for (const dn of [20, 25, 32]) {
-    it(`as entradas do tipo DN ${dn} são compatíveis com o eletroduto cortado da Krona elétrica de DN ${dn}`, () => {
+    it(`as entradas do tipo DN ${dn} são compatíveis com o eletroduto cortado da linha elétrica de DN ${dn}`, () => {
       const tuboFam = familiaDaBiblioteca(TUBO)!;
       const tipoTubo = tuboFam.tipos.find((t) => t.valores.DN === dn)!;
       let p = createEmptyProject('t');

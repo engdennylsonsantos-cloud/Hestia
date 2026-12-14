@@ -16,13 +16,17 @@ const APARENCIA_BLACKOUT_PADRAO: Pick<MaterialAparencia, 'duplaFace'> = { duplaF
 const IDS_VOIL = new Set(['mat_voil', 'comp_tecido_voil']);
 const IDS_BLACKOUT = new Set(['mat_blackout', 'comp_tecido_blackout']);
 
-/** Completa só o que está ausente: qualquer valor que o usuário tenha escolhido (inclusive 0 ou false) é mantido. */
+/**
+ * Completa só o que está ausente: qualquer valor que o usuário tenha escolhido (inclusive 0 ou false) é mantido.
+ * As chaves do padrão saem sempre na ordem do catálogo (depois as demais), para que salvar → abrir → salvar dê os
+ * mesmos bytes em qualquer ordem de entrada.
+ */
 function completar<T extends object>(ap: MaterialAparencia | undefined, padrao: T): MaterialAparencia | undefined {
   const atual = (ap ?? {}) as Record<string, unknown>;
-  const falta = Object.keys(padrao).filter((k) => atual[k] === undefined);
-  if (falta.length === 0) return undefined;
-  const novo: Record<string, unknown> = { ...atual };
-  for (const k of falta) novo[k] = (padrao as Record<string, unknown>)[k];
+  const novo: Record<string, unknown> = {};
+  for (const k of Object.keys(padrao)) novo[k] = atual[k] !== undefined ? atual[k] : (padrao as Record<string, unknown>)[k];
+  for (const k of Object.keys(atual)) if (!(k in novo)) novo[k] = atual[k];
+  if (JSON.stringify(novo) === JSON.stringify(atual)) return undefined;
   return novo as MaterialAparencia;
 }
 

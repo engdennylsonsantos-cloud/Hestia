@@ -9,7 +9,7 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * "Inserir caixa de passagem aqui" (tecla C): parte o eletroduto e põe a caixa de passagem em linha, numa transação.
  */
 
-const RIGIDO = 'fam_krona_eletrica_tubo_corte';
+const RIGIDO = 'fam_eletrica_tubo_corte';
 const CAIXA = 'fam_caixa_passagem';
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 

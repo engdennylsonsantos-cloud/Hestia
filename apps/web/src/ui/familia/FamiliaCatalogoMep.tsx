@@ -6,7 +6,7 @@ import {
   editarLinha,
   familiaDoItem,
   itemDeCsv,
-  KRONA_ELETRICA,
+  ELETRICA_CATALOGO,
   KRONA_ESGOTO,
   KRONA_SOLDAVEL,
   OPCOES_MATERIAL_CORPO,
@@ -55,11 +55,11 @@ type Fonte = 'esgoto' | 'soldavel' | 'eletrica' | 'meus';
 const FONTES: ReadonlyArray<{ id: Fonte; rotulo: string }> = [
   { id: 'esgoto', rotulo: 'Krona — esgoto' },
   { id: 'soldavel', rotulo: 'Krona — água fria soldável' },
-  { id: 'eletrica', rotulo: 'Krona — elétrica' },
+  { id: 'eletrica', rotulo: 'Catálogo — elétrica' },
   { id: 'meus', rotulo: 'Meus catálogos' },
 ];
 /** Catálogo do fabricante (somente leitura; a conferência vive no navegador). `null` para "Meus catálogos". */
-const catalogoDe = (f: Fonte): CatalogoMep | null => (f === 'esgoto' ? KRONA_ESGOTO : f === 'soldavel' ? KRONA_SOLDAVEL : f === 'eletrica' ? KRONA_ELETRICA : null);
+const catalogoDe = (f: Fonte): CatalogoMep | null => (f === 'esgoto' ? KRONA_ESGOTO : f === 'soldavel' ? KRONA_SOLDAVEL : f === 'eletrica' ? ELETRICA_CATALOGO : null);
 
 const num = (v: number | undefined): string => (v === undefined ? '' : String(v));
 

@@ -10,7 +10,7 @@ import { gravarLigacoes } from './ligarQuadro.ts';
  */
 
 const FAM_CAIXA = 'fam_caixa_4x2';
-const FAM_TUBO = 'fam_krona_eletrica_tubo_corte';
+const FAM_TUBO = 'fam_eletrica_tubo_corte';
 
 const comp = (id: Id, familyId: string, x: number, y: number, z: number, extra: Partial<Component> = {}): Omit<Component, 'order'> => ({
   id, kind: 'component', familyId, typeId: null, levelId: 'lv_0', x, y, z, rotation: 0, mirrored: false, mark: id, ...extra,

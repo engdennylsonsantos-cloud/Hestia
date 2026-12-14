@@ -1,7 +1,7 @@
-import { planejarCaminhoEmbutido } from '@hestia/engine';
+import { planejarCaminhoEmbutido, type RotaDoTubo } from '@hestia/engine';
 import { isComponent, type Project } from '@hestia/model';
 import { caimentoDaRota } from './ligarRotaCaimento.ts';
-import { cadeiaPelaLaje, cadeiasDoPlanejador, contextoDoTubo } from './ligarRotaTubo.ts';
+import { cadeiaPelaLaje, cadeiasDoPlanejador, contextoDoTubo, verificarRotaComCaixas } from './ligarRotaTubo.ts';
 import { temConexoes, type LigacaoAberta } from './tuboApoio.ts';
 import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
@@ -65,6 +65,7 @@ export function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, 
   const doDominioEletroduto = e.respeitaEntradas && e.embutido !== false && e.ctx.pontas.inicio.dominio === 'eletroduto';
   const doTubo = new Set<PlanoCadeia>();
   // Quem decide o caminho é o TIPO do tubo (rígido × flexível), igual para qualquer par de pontas (ver `ligarRotaTubo.ts`).
+  const comCaixas = new Map<PlanoCadeia, RotaDoTubo>();
   const adicionarDoTubo = (planos: readonly PlanoCadeia[]): void => {
     for (const plano of planos) {
       const k = chaveRota(plano.pts);
@@ -74,7 +75,11 @@ export function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, 
       doTubo.add(plano);
     }
   };
-  if (usaPlanejador) adicionarDoTubo(cadeiasDoPlanejador(p, e, a, b, { flexivel, raioM, usaPlanejador }));
+  if (usaPlanejador) {
+    const doPlanejador = cadeiasDoPlanejador(p, e, a, b, { flexivel, raioM, usaPlanejador });
+    for (const { plano, rota } of doPlanejador) if (rota.caixas && rota.caixas.length > 0) comCaixas.set(plano, rota);
+    adicionarDoTubo(doPlanejador.map((x) => x.plano));
+  }
   // Mesma parede: a opção padrão é seguir embutido dentro da espessura (ficha fix-embutido), com a direção das portas.
   if (doDominioEletroduto && !flexivel) {
     const embutido = planejarCaminhoEmbutido(p, e.levelId, a, b, { flexivel: false });
@@ -97,6 +102,13 @@ export function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, 
     // Com declividade, a rota ortogonal (que respeita a direção das portas) ganha a cota do caimento a partir da origem.
     for (const c0 of lista) {
       if (viaveis.length >= 6) break;
+      const rotaCaixas = comCaixas.get(c0);
+      if (rotaCaixas) {
+        // Mudança de direção sem curva no tipo: caixa de passagem de ângulo no vértice (o tubo chega reto e sai reto).
+        const vc = verificarRotaComCaixas(e, a, b, rotaCaixas, Boolean(regras && temConexoes(p, regras)));
+        if (vc) { viaveis.push(vc); CADEIAS_DO_TUBO.add(vc); }
+        continue;
+      }
       const c = e.declividade === 0 ? c0 : { ...c0, pts: caimentoDaRota(c0.pts, e.declividade) };
       const v = conferirCadeia(e, c, [], Boolean(regras && temConexoes(p, regras)));
       if (!v.bloqueio) {

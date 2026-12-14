@@ -9,7 +9,7 @@ import { CircuitosView, type AcoesCircuitos } from './CircuitosView.tsx';
  * Ficha C8a (defeito E): "Atribuir selecionados" só aceita ponto elétrico (tomada, interruptor, luminária, dispositivo); eletroduto,
  * curva, luva, caixa e quadro ficam de fora e o painel avisa "N itens ignorados".
  */
-const FAMILIAS = ['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_luminaria_plafon_redondo', 'fam_krona_eletrica_tubo_corte', 'fam_krona_eletrica_curva90', 'fam_krona_eletrica_luva', 'fam_krona_eletrica_caixa_4x4', ID_QUADRO_ELETRICO];
+const FAMILIAS = ['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_luminaria_plafon_redondo', 'fam_eletrica_tubo_corte', 'fam_eletrica_curva90', 'fam_eletrica_luva', 'fam_eletrica_caixa_4x4', ID_QUADRO_ELETRICO];
 const ID = ['tomada', 'interruptor', 'luminaria', 'eletroduto', 'curva', 'luva', 'caixa', 'quadro'] as const;
 
 function loja(): ProjectStore {

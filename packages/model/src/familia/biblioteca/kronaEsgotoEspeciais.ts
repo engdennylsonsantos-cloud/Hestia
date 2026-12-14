@@ -1,5 +1,5 @@
 import type { Familia } from '../tipos.ts';
-import { montarKrona, type SpecKrona } from './kronaEsgotoApoio.ts';
+import { montarCatalogo, type SpecCatalogo } from './kronaEsgotoApoio.ts';
 import { curvaPeColuna, joelhoVisita, juncaoDupla, teInspecao } from './kronaReceitasEspeciais.ts';
 
 /*
@@ -13,7 +13,7 @@ const JUNCTION = { classe: 'IFCPIPEFITTING', tipoPredefinido: 'JUNCTION' } as co
 const BEND = { classe: 'IFCPIPEFITTING', tipoPredefinido: 'BEND' } as const;
 const CONFERIR = ' Leitura das letras sem confirmação do fabricante (CONFERIR).';
 
-const SPECS: SpecKrona[] = [
+const SPECS: SpecCatalogo[] = [
   { id: 'fam_krona_esgoto_te_inspecao', nome: 'Tê de inspeção de esgoto Krona', categoria: 'conexao_tubo', descricao: `Tê de inspeção: corrida com bolsa em cima e ponta embaixo e ramal de inspeção terminado em tampa (sem bolsa de ramal).${CONFERIR}`, pedido: { itens: ['te_de_inspecao_esgoto'], mapa: { B: 'B', C1: 'C', Z: 'Z', C2: 'C2', D: 'Db', d: 'De', T: 'T' }, serie: 'normal' }, receita: teInspecao(), ifc: JUNCTION },
   { id: 'fam_krona_esgoto_reforcado_te_inspecao', nome: 'Tê de inspeção de esgoto Krona (série reforçada)', categoria: 'conexao_tubo', descricao: `Tê de inspeção da série reforçada, ramal terminado em tampa.${CONFERIR}`, pedido: { itens: ['te_de_inspecao_esgoto_serie_reforcada'], mapa: { B1: 'B', C1: 'C', Z: 'Z', C2: 'C2', D: 'Db', d: 'De', T: 'T' }, serie: 'reforcada' }, receita: teInspecao(), ifc: JUNCTION },
   { id: 'fam_krona_esgoto_juncao45_dupla', nome: 'Junção 45° dupla de esgoto Krona', categoria: 'conexao_tubo', descricao: `Junção dupla: corrida e dois ramais a 45° com bolsa, saindo do mesmo cruzamento (um para cada lado).${CONFERIR}`, pedido: { itens: ['juncao_45_esgoto_dupla_primario'], mapa: { B: 'B', C: 'C', Z: 'Z', D: 'Db', d: 'De' }, serie: 'normal' }, receita: juncaoDupla(), ifc: JUNCTION },
@@ -24,4 +24,4 @@ const SPECS: SpecKrona[] = [
 ];
 
 /** Famílias especiais de esgoto da Krona (ficha D3b). */
-export const KRONA_ESGOTO_ESPECIAIS: Familia[] = SPECS.map(montarKrona);
+export const KRONA_ESGOTO_ESPECIAIS: Familia[] = SPECS.map(montarCatalogo);

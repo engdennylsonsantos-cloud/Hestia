@@ -13,10 +13,10 @@ import { posicionarConexao, type ConexaoEncontro } from './posicaoConexao.ts';
  */
 
 export type V3 = [number, number, number];
-export const ELETRODUTO = 'fam_krona_eletrica_tubo_corte';
-export const CAIXA = 'fam_krona_eletrica_caixa_4x4';
-export const CURVA = 'fam_krona_eletrica_curva90';
-export const CORRUGADO = 'fam_tigre_tigreflex_amarelo';
+export const ELETRODUTO = 'fam_eletrica_tubo_corte';
+export const CAIXA = 'fam_eletrica_caixa_4x4';
+export const CURVA = 'fam_eletrica_curva90';
+export const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
 export const ESGOTO = 'fam_krona_esgoto_tubo_corte';
 export const JOELHO = 'fam_krona_esgoto_joelho90';
 export const TE = 'fam_krona_esgoto_te';

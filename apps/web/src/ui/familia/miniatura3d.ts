@@ -2,6 +2,7 @@ import { resolverFamilia, type CorpoResolvido } from '@hestia/engine';
 import { familiaDaBiblioteca, type Familia } from '@hestia/model';
 import { VisualizadorFamilia } from '@hestia/render';
 import { texturas3d } from '../../editor/texturas3d.ts';
+import { useUi } from '../../editor/state.ts';
 import { montarMateriaisFamilia } from './familiaMateriais3d.ts';
 
 /*
@@ -21,6 +22,12 @@ export function temMiniatura3d(_f: Familia): boolean {
 let webgl: boolean | null = null;
 function webglDisponivel(): boolean {
   if (webgl === null) {
+    // A planta principal já subiu um contexto WebGL: sondar de novo criaria um contexto descartável (centenas de ms em GPU lenta).
+    const gpu = useUi.getState().gpu;
+    if (gpu === 'webgl2') {
+      webgl = true;
+      return webgl;
+    }
     try {
       webgl = document.createElement('canvas').getContext('webgl2') !== null || document.createElement('canvas').getContext('webgl') !== null;
     } catch {
@@ -55,9 +62,15 @@ export function miniatura3dDaFamilia(f: Familia, largura = 520, altura = 360): s
     visualizador.definirCorpos((r.corpos ?? []) as CorpoResolvido[]);
     visualizador.definirSubstituirPecasPorCorpos(f.corposSubstituemPecas3d === true);
     visualizador.vista('iso');
-    const bruta = visualizador.capturar();
-    if (bruta === '' || bruta === 'data:,') return null;
-    const url = enquadrarImagem(canvas) ?? bruta;
+    // Desenha e enquadra direto do canvas: a imagem recortada é a que vale. O PNG do quadro inteiro (`capturar`) só é gerado se o
+    // recorte falhar (antes era codificado sempre, e depois descartado: um PNG a mais por miniatura).
+    if (!visualizador.desenharAgora()) return null;
+    let url = enquadrarImagem(canvas);
+    if (url === null) {
+      const bruta = visualizador.capturar();
+      if (bruta === '' || bruta === 'data:,') return null;
+      url = bruta;
+    }
     cache.set(f.id, url);
     return url;
   } catch {

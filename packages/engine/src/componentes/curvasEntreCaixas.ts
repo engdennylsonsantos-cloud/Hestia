@@ -24,7 +24,7 @@ export interface TrechoEntreCaixas {
 
 const TIPOS_ELETRODUTO = TIPOS_TUBULACAO.filter((t) => t.dominio === 'eletroduto');
 
-/** Caixa de ligação elétrica: instância de família de dispositivo elétrico com entrada de eletroduto (`fam_krona_eletrica_caixa*` e afins). */
+/** Caixa de ligação elétrica: instância de família de dispositivo elétrico com entrada de eletroduto (`fam_eletrica_caixa*` e afins). */
 function ehCaixa(p: Project, c: Component): boolean {
   const f = p.componentFamilies?.[c.familyId];
   return f?.categoria === 'dispositivo_eletrico' && (f.ligacoes ?? []).some((l) => l.dominio === 'eletroduto');

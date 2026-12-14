@@ -1,27 +1,27 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { familiaDaBiblioteca, isComponent, KRONA_ELETRICA, type Component } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, ELETRICA_CATALOGO, type Component } from '@hestia/model';
 import { diagnosticarRede, LIMITE_CURVAS_ENTRE_CAIXAS, ligacaoNoMundo, resolverComponente, tipoDaFamiliaDeTubo, trechosAcimaDoLimite, trechosEntreCaixas } from '@hestia/engine';
 import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
 import { opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
 
 /*
- * Ferramenta Eletroduto (ficha C3): o motor do Tubo com o tipo `krona_eletroduto_pvc`. Os valores esperados de recuo saem do CATÁLOGO
- * (`KRONA_ELETRICA`, estado CONFERIR), nunca de número escrito aqui. O que o catálogo transcrito NÃO tem (curva 45°, tê, junção,
+ * Ferramenta Eletroduto (ficha C3): o motor do Tubo com o tipo `eletroduto_pvc_rigido`. Os valores esperados de recuo saem do CATÁLOGO
+ * (`ELETRICA_CATALOGO`, estado CONFERIR), nunca de número escrito aqui. O que o catálogo transcrito NÃO tem (curva 45°, tê, junção,
  * redução, tampão; luva DN 32) aparece como aviso, sem peça inventada: os testes abaixo registram o resultado real.
  */
 
 const TUBO = FAMILIA_ELETRODUTO;
-const CURVA = 'fam_krona_eletrica_curva90';
-const LUVA = 'fam_krona_eletrica_luva';
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CURVA = 'fam_eletrica_curva90';
+const LUVA = 'fam_eletrica_luva';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const porFamilia = (ctx: Ctx, id: string): Component[] => comps(ctx).filter((c) => c.familyId === id);
 const Ls = (ctx: Ctx, id: string): number[] => porFamilia(ctx, id).map((c) => Number(c.values?.L ?? 0)).sort((a, b) => a - b);
 const problemas = (ctx: Ctx) => diagnosticarRede(ctx.store.project).filter((d) => d.codigo === 'conexao_afastada' || d.codigo === 'incompativel' || d.codigo === 'conexao_invalida');
 const linha = (itemId: string, bitola: string): Record<string, number> => {
-  const l = KRONA_ELETRICA.itens.find((i) => i.id === itemId)?.linhas.find((x) => x.bitola === bitola);
+  const l = ELETRICA_CATALOGO.itens.find((i) => i.id === itemId)?.linhas.find((x) => x.bitola === bitola);
   if (!l) throw new Error(`linha ausente no catálogo: ${itemId} ${bitola}`);
   return l.valores;
 };
@@ -34,7 +34,7 @@ function ambiente() {
   return { ctx, msgs, t: tool('eletroduto', ctx.env) };
 }
 
-/** Caixa 4×4 da Krona (família e instância); `rot` em graus. Devolve a instância. */
+/** Caixa 4×4 do catálogo (família e instância); `rot` em graus. Devolve a instância. */
 function caixa(ctx: Ctx, id: string, x: number, y: number, rot = 0): Component {
   const f = familiaDaBiblioteca(CAIXA);
   if (!f) throw new Error('caixa ausente');
@@ -74,11 +74,11 @@ beforeEach(() => {
   opcoesEletroduto.familiaId = FAMILIA_ELETRODUTO;
 });
 
-describe('tipo krona_eletroduto_pvc', () => {
+describe('tipo eletroduto_pvc_rigido', () => {
   it('a família do trecho acha o tipo elétrico, com as bitolas do catálogo (20, 25, 32)', () => {
     const tipo = tipoDaFamiliaDeTubo(TUBO);
     expect(tipo?.dominio).toBe('eletroduto');
-    const doCatalogo = KRONA_ELETRICA.itens.find((i) => i.id === 'tubo_eletroduto_de_pvc_rigido_soldavel_3m')?.linhas.map((l) => Number(l.bitola)).sort((a, b) => a - b);
+    const doCatalogo = ELETRICA_CATALOGO.itens.find((i) => i.id === 'tubo_eletroduto_de_pvc_rigido_soldavel_3m')?.linhas.map((l) => Number(l.bitola)).sort((a, b) => a - b);
     expect(tipo?.bitolas).toEqual(doCatalogo);
   });
 
@@ -86,8 +86,9 @@ describe('tipo krona_eletroduto_pvc', () => {
     const r = tipoDaFamiliaDeTubo(TUBO)?.regras;
     expect(r).toBeDefined();
     for (const id of [r?.tubo, r?.curva90, r?.luva]) expect(familiaDaBiblioteca(id ?? ''), id).toBeTruthy();
-    // Resultado real do catálogo transcrito (ficha C1): sem curva 45°, tê, junção 45°, redução e tampão elétricos.
-    expect([r?.curva45, r?.te, r?.juncao45, r?.reducao, r?.tampao]).toEqual(['', '', '', '', '']);
+    expect(familiaDaBiblioteca(r?.curva45 ?? ''), r?.curva45).toBeTruthy();
+    // Resultado real do catálogo transcrito (ficha C1): sem tê, junção 45°, redução e tampão elétricos (a curva de 45° entrou depois).
+    expect([r?.te, r?.juncao45, r?.reducao, r?.tampao]).toEqual(['', '', '', '']);
   });
 
   it('bitola fora do catálogo (DN 40) é recusada com o motivo e nada é criado', () => {
@@ -96,7 +97,7 @@ describe('tipo krona_eletroduto_pvc', () => {
     clickAt(t, 0, 0);
     clickAt(t, 2, 0);
     expect(comps(ctx)).toHaveLength(0);
-    expect(msgs.at(-1)).toMatch(/^Eletroduto: DN 40 não existe na linha eletroduto rígido soldável da Krona\. Bitolas: 20, 25, 32\./);
+    expect(msgs.at(-1)).toMatch(/^Eletroduto: DN 40 não existe na linha eletroduto rígido soldável do fabricante\. Bitolas: 20, 25, 32\./);
   });
 
   it('a ferramenta Tubo não perde nada: opções separadas e id próprio', () => {
@@ -128,7 +129,7 @@ describe('traço', () => {
     }
   });
 
-  it('curva 90° no canto: a curva da Krona elétrica entra e cada trecho recua o que o catálogo manda', () => {
+  it('curva 90° no canto: a curva do catálogo elétrico entra e cada trecho recua o que o catálogo manda', () => {
     const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
@@ -180,14 +181,14 @@ describe('traço', () => {
     expect(problemas(ctx)).toEqual([]);
   });
 
-  it('peça ausente: curva de 45° não existe no catálogo, o encontro fica sem conexão e avisa (sem peça inventada)', () => {
-    const { ctx, msgs, t } = ambiente();
+  it('curva de 45° agora existe no catálogo: o encontro de 45° usa a peça do catálogo (sem peça inventada)', () => {
+    const { ctx, t } = ambiente();
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 2, 1);
     expect(porFamilia(ctx, TUBO)).toHaveLength(2);
-    expect(comps(ctx).filter((c) => c.familyId !== TUBO)).toHaveLength(0);
-    expect(msgs.at(-1)).toMatch(/não tem joelho ou curva de 45°/);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_eletroduto_curva45')).toHaveLength(1);
+    expect(comps(ctx).filter((c) => c.familyId !== TUBO && c.familyId !== 'fam_eletroduto_curva45')).toHaveLength(0);
   });
 
   it('peça ausente: tê não existe no catálogo; derivação no meio do eletroduto BLOQUEIA com motivo e sugestão de caixa, nada gravado', () => {
@@ -263,7 +264,7 @@ describe('caixas como nós', () => {
     expect(abertas.every((d) => d.elementId === comps(ctx)[0]?.id)).toBe(true);
   });
 
-  it('bitola que não casa com a entrada da caixa (DN 25 contra 20) não liga e avisa; resultado real: a entrada da Krona é de DN 20', () => {
+  it('bitola que não casa com a entrada da caixa (DN 25 contra 20) não liga e avisa; resultado real: a entrada do catálogo é de DN 20', () => {
     const { ctx, msgs, t } = ambiente();
     const cx1 = caixa(ctx, 'cx1', 0, 0);
     const p = entrada(ctx, cx1, 'd');

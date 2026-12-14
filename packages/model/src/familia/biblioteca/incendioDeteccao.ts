@@ -2,7 +2,7 @@ import type { Familia, Parametro } from '../tipos.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
-import { diametroEntradaKrona, entradasDeEletroduto } from './eletricaEntradas.ts';
+import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
 import { corposAlarmeParedeRealista, corposBlocoEmergenciaRealista, corposDetectorRealista } from './mepCorposIncendio.ts';
 import { simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
 import { comprimento } from './novosApoio.ts';
@@ -24,7 +24,7 @@ function hinstParede(padrao: number): Parametro {
 function ligacoesDispositivo(): Ligacao[] {
   return [
     ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
-    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaKrona() }),
+    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
     ...entradasDeEletroduto(['esq', 'dir', 'topo', 'base'], 'hInst + A / 2', 'hInst', 'hInst + A'),
   ];
 }
@@ -54,7 +54,7 @@ function familiaDetector(id: string, nome: string, sigla: string, descricao: str
     corpos: corposDetectorRealista(),
     ligacoes: [
       ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1']),
-      ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: diametroEntradaKrona() }),
+      ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
       ...entradasDeEletroduto(['esq', 'dir', 'frente'], 'hInst + A / 2', 'hInst', 'hInst + A'),
     ],
     ifc: { classe: 'IFCSENSOR' },

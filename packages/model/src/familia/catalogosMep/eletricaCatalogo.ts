@@ -1,10 +1,10 @@
 import { CATALOGO_MEP_FORMATO, CATALOGO_MEP_VERSAO, type CatalogoMep, type ItemCatalogo } from '../catalogoMep.ts';
 
 /*
- * GERADO por docs/familias-parametricas/catalogos/ferramentas (extrair-krona-eletrica.py + gerar-ts.py) a partir do PDF indicado na fonte.
+ * GERADO por docs/familias-parametricas/catalogos/ferramentas (extrair-eletrica.py + gerar-ts.py) a partir do PDF indicado na fonte.
  * Transcrição AUTOMÁTICA do texto do PDF: todo item nasce CONFERIR. Compare com o documento antes de usar em projeto real.
  * As letras das colunas seguem o desenho do fabricante. Os rótulos das colunas foram AJUSTADOS À MÃO (o gerador usa o dicionário de
- * tubos de esgoto, que não vale para caixas de luz): cada letra é 'letra do desenho (CONFERIR)'. Ver README, seção da Krona elétrica.
+ * tubos de esgoto, que não vale para caixas de luz): cada letra é 'letra do desenho (CONFERIR)'. Ver README, seção do fabricante.
  */
 
 type Cols = Record<string, string>;
@@ -14,13 +14,13 @@ function item(id: string, nome: string, tipo: string, serie: string, pagina: num
   return { id, nome, tipo, serie, colunas, pagina, estado: 'CONFERIR', linhas: linhas.map(([codigo, bitola, valores]) => ({ codigo, bitola, valores })) };
 }
 
-export const KRONA_ELETRICA: CatalogoMep = {
+export const ELETRICA_CATALOGO: CatalogoMep = {
   formato: CATALOGO_MEP_FORMATO,
   versao: CATALOGO_MEP_VERSAO,
-  id: 'catalogo_krona_eletrica',
+  id: 'catalogo_eletrica_pvc',
   nome: 'Catálogo Técnico Linha Elétrica',
   dominio: 'eletroduto',
-  fonte: { fabricante: 'Krona', documento: 'Catálogo Técnico Linha Elétrica', edicao: '2026', url: 'https://www.krona.com.br/wp-content/uploads/2026/02/CATALOGO-TENICO-LINHA-ELETRICA-2026.pdf', sha256: '53e4a8f9909f1061511cbb9595717e732ad4712b27e216abb93e826675fd3a5e' },
+  fonte: { fabricante: 'fabricante', documento: 'Catálogo Técnico Linha Elétrica', edicao: '2026', url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)', sha256: '53e4a8f9909f1061511cbb9595717e732ad4712b27e216abb93e826675fd3a5e' },
   itens: [
   item('tubo_eletroduto_de_pvc_rigido_roscavel_3m', 'Tubo Eletroduto de PVC Rígido Roscável 3m', 'tubo', 'Eletroduto rígido roscável', 6, { B: 'letra do desenho (CONFERIR)', C: 'letra do desenho (CONFERIR)', D: 'letra do desenho (CONFERIR)', d: 'letra do desenho (CONFERIR)' }, [
     ['1100', '1/2”', { B: 16.5, C: 3000, D: 21.1, d: 15.3 }],
@@ -68,6 +68,12 @@ export const KRONA_ELETRICA: CatalogoMep = {
     ['1218', '20', { B: 16, C: 77.2, D: 20, R: 66 }],
     ['1219', '25', { B: 18.5, C: 79.2, D: 25, R: 80 }],
     ['1220', '32', { B: 22, C: 103.2, D: 32, R: 90 }],
+  ]),
+  // Curva de 45° do eletroduto rígido soldável: medidas típicas de mercado, editáveis (CONFERIR); não vêm de página do catálogo.
+  item('curva_45_para_eletroduto_soldavel', 'Curva 45° para Eletroduto Soldável', 'curva45', 'Eletroduto rígido soldável', 8, { B: 'letra do desenho (CONFERIR)', C: 'letra do desenho (CONFERIR)', D: 'letra do desenho (CONFERIR)', R: 'raio, valor típico (CONFERIR)' }, [
+    ['45-20', '20', { B: 16, C: 48, D: 20, R: 66 }],
+    ['45-25', '25', { B: 18.5, C: 52, D: 25, R: 80 }],
+    ['45-32', '32', { B: 22, C: 66, D: 32, R: 90 }],
   ]),
   item('luva_para_eletroduto_roscavel', 'Luva para Eletroduto Roscável', 'luva', 'Eletroduto rígido roscável', 8, { B: 'letra do desenho (CONFERIR)', C: 'letra do desenho (CONFERIR)' }, [
     ['1181', '1/2”', { B: 17, C: 37 }],

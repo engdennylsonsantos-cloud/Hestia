@@ -206,16 +206,23 @@ export const anguloEntre = (ax: number, ay: number, bx: number, by: number): num
 export interface Regra {
   flexivel: boolean;
   curva45: boolean;
+  /** Rígido: onde nenhuma curva do tipo serve, a mudança de direção ganha uma caixa de passagem (custo maior). */
+  caixas?: boolean;
 }
+
+/** Custo de uma mudança de direção por caixa de passagem (mais cara que curva, para só entrar quando preciso). */
+export const CUSTO_CAIXA = 1.2;
+/** Ângulo máximo (graus) de um canto com caixa de passagem. */
+export const ANGULO_MAXIMO_CAIXA = 150;
 
 /** A mudança de direção `ang` (rad) vale para o tipo? E quanto custa. */
 export function custoDaCurva(ang: number, r: Regra): number | null {
   if (ang <= TOL_ANGULO_RAD) return 0;
-  if (ang > (r.flexivel ? (140 * Math.PI) / 180 : Math.PI / 2 + TOL_ANGULO_RAD)) return null;
+  if (ang > (r.flexivel ? (140 * Math.PI) / 180 : r.caixas === true ? (ANGULO_MAXIMO_CAIXA * Math.PI) / 180 : Math.PI / 2 + TOL_ANGULO_RAD)) return null;
   if (!r.flexivel) {
     const ok90 = Math.abs(ang - Math.PI / 2) <= TOL_ANGULO_RAD;
     const ok45 = r.curva45 && Math.abs(ang - Math.PI / 4) <= TOL_ANGULO_RAD;
-    if (!ok90 && !ok45) return null;
+    if (!ok90 && !ok45) return r.caixas === true ? CUSTO_CAIXA + 0.1 * (ang / (Math.PI / 2)) : null;
   }
   return CUSTO_CURVA + 0.15 * (ang / (Math.PI / 2));
 }

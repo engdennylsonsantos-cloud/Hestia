@@ -1,4 +1,4 @@
-import { catalogoTigre, tabelaTigre, TIGRE_FABRICANTE } from './tigreComum.ts';
+import { catalogoComum, tabelaComum, TIGRE_FABRICANTE } from './tigreComum.ts';
 
 /*
  * Tigre, esgoto predial: tubos das séries normal e reforçada (fichas técnicas em PDF, texto do pdftotext).
@@ -32,13 +32,13 @@ const REFORCADA_FONTE = {
   sha256: '15e0948b9a72b9d21e30df72805687336d148c3236adeee6d60884732e505c35',
 };
 
-export const TIGRE_ESGOTO_NORMAL = catalogoTigre({
+export const TIGRE_ESGOTO_NORMAL = catalogoComum({
   id: 'catalogo_tigre_esgoto_normal',
   nome: 'Tigre Esgoto Série Normal',
   dominio: 'esgoto',
   fonte: NORMAL_FONTE,
   itens: [
-    tabelaTigre({
+    tabelaComum({
       id: 'tubo_esgoto_serie_normal_6m',
       nome: 'Tubo de PVC Esgoto Série Normal 6 m',
       tipo: 'tubo',
@@ -54,7 +54,7 @@ export const TIGRE_ESGOTO_NORMAL = catalogoTigre({
       },
       notas: { '40': 'Pela ficha, o DN 40 tem bolsa para junta soldável (ver texto da ficha).' },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'tubo_esgoto_serie_normal_3m',
       nome: 'Tubo de PVC Esgoto Série Normal 3 m',
       tipo: 'tubo',
@@ -73,13 +73,13 @@ export const TIGRE_ESGOTO_NORMAL = catalogoTigre({
   ],
 });
 
-export const TIGRE_ESGOTO_REFORCADA = catalogoTigre({
+export const TIGRE_ESGOTO_REFORCADA = catalogoComum({
   id: 'catalogo_tigre_esgoto_reforcada',
   nome: 'Tigre Esgoto Série Reforçada',
   dominio: 'esgoto',
   fonte: REFORCADA_FONTE,
   itens: [
-    tabelaTigre({
+    tabelaComum({
       id: 'tubo_esgoto_serie_reforcada_6m',
       nome: 'Tubo de PVC Esgoto Série Reforçada 6 m',
       tipo: 'tubo',
@@ -94,7 +94,7 @@ export const TIGRE_ESGOTO_REFORCADA = catalogoTigre({
         L: [6000, 6000, 6000, 6000, 6000],
       },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'tubo_esgoto_serie_reforcada_3m',
       nome: 'Tubo de PVC Esgoto Série Reforçada 3 m',
       tipo: 'tubo',

@@ -23,7 +23,7 @@ describe('sistemas do Tubo', () => {
     expect(sistemaDoTubo('fam_tubo_gas')).toBe('gas');
     expect(sistemaDoTubo('fam_qualquer')).toBe('esgoto');
     expect(sistemaDoTubo(undefined)).toBe('esgoto');
-    expect(sistemaDoTubo('fam_krona_eletrica_tubo_corte')).toBe('esgoto');
+    expect(sistemaDoTubo('fam_eletrica_tubo_corte')).toBe('esgoto');
   });
 });
 

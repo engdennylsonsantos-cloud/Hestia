@@ -13,7 +13,7 @@ import { makeEnv, P, tool } from './testEnv.ts';
 
 function setupProjeto() {
   const { store, env } = makeEnv();
-  const familias = ['fam_vaso_sanitario', 'fam_krona_eletrica_caixa_4x4', 'fam_tubo_esgoto'];
+  const familias = ['fam_vaso_sanitario', 'fam_eletrica_caixa_4x4', 'fam_tubo_esgoto'];
   store.transaction('setup-clique-porta', () => {
     for (const id of familias) {
       const f = familiaDaBiblioteca(id);
@@ -40,7 +40,7 @@ function setupProjeto() {
       store.exec({ type: 'addComponent', component });
     };
     addComp('vaso1', 'fam_vaso_sanitario', 1.0, 2.0, 0);
-    addComp('cx1', 'fam_krona_eletrica_caixa_4x4', 3.0, 2.0, 1.2);
+    addComp('cx1', 'fam_eletrica_caixa_4x4', 3.0, 2.0, 1.2);
   });
   return { store, env };
 }

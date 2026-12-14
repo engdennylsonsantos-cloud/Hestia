@@ -1,7 +1,7 @@
-import { catalogoTigre, tabelaTigre, TIGRE_FABRICANTE } from './tigreComum.ts';
+import { catalogoComum, tabelaComum } from './tigreComum.ts';
 
 /*
- * Tigre, linha elétrica: eletrodutos Tigreflex (amarelo e reforçado), caixas de luz e de embutir, e caixa de passagem
+ * fabricante, linha elétrica: eletrodutos corrugado (amarelo e reforçado), caixas de luz e de embutir, e caixa de passagem
  * elétrica de parede (CPT). Transcrição MANUAL das tabelas "Dimensões (mm)" do texto do pdftotext. Cada PDF é um catálogo
  * (fonte própria, com SHA-256). Os significados das letras das caixas são nossos (CONFERIR). Todo item nasce CONFERIR.
  * Nas caixas, B e C são outras cotas: o validador acusa "B maior que C" nelas, e isso é esperado (ver o teste).
@@ -19,85 +19,85 @@ const caixa = (...letras: string[]): Record<string, string> =>
 const LUVA_PRESSAO = { A: 'cota A do desenho (CONFERIR)', B: 'cota B do desenho (CONFERIR)', C: 'cota C do desenho (CONFERIR)' };
 const BITOLAS_ELETRODUTO = ['20', '25', '32'];
 
-export const TIGRE_TIGREFLEX_AMARELO = catalogoTigre({
-  id: 'catalogo_tigre_tigreflex_amarelo',
-  nome: 'Tigre Tigreflex Amarelo (eletroduto e caixas)',
+export const CORRUGADO_AMARELO = catalogoComum({
+  id: 'catalogo_eletroduto_corrugado_amarelo',
+  nome: 'fabricante corrugado Amarelo (eletroduto e caixas)',
   dominio: 'eletrica',
   fonte: {
-    fabricante: TIGRE_FABRICANTE,
-    documento: 'Ficha Técnica Tigreflex Amarelo (eletroduto corrugado)',
+    fabricante: 'fabricante',
+    documento: 'Ficha Técnica corrugado Amarelo (eletroduto corrugado)',
     edicao: 'impressa como 09/2025',
-    url: 'https://tigresite.s3.amazonaws.com/2025/08/FT_Tigreflex-Amarelo-2025-1-1.pdf',
+    url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
     sha256: 'e122867d181bc4ce1641618c1d00b98420c0edda0c63470598af3a24b63ad660',
   },
   itens: [
-    tabelaTigre({
+    tabelaComum({
       id: 'eletroduto_corrugado_amarelo',
-      nome: 'Eletroduto Corrugado Tigreflex Amarelo (½” a 1”)',
+      nome: 'Eletroduto Corrugado corrugado Amarelo (½” a 1”)',
       tipo: 'eletroduto',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 3,
       colunas: ELETRODUTO,
       bitolas: BITOLAS_ELETRODUTO,
       cotas: { DE: [20, 25, 32], Di: [15, 19.5, 25.7], e: [2.5, 2.8, 3.2] },
       notas: { '20': 'Impresso como 20 (½”); a rolagem (50 m ou 100 m) não é cota e não foi transcrita.' },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'luva_pressao_amarela',
-      nome: 'Luva de Pressão Tigreflex Amarela',
+      nome: 'Luva de Pressão corrugado Amarela',
       tipo: 'luva',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 3,
       colunas: LUVA_PRESSAO,
       bitolas: BITOLAS_ELETRODUTO,
       cotas: { A: [41, 41, 41], B: [19.5, 19.5, 19.5], C: [2, 2, 2] },
       notas: { '20': 'Bitola ½” (linha D em polegada não transcrita).' },
     }),
-    tabelaTigre({
-      id: 'caixa_luz_tigreflex_4x2',
-      nome: 'Caixa de Luz Tigreflex 4x2',
+    tabelaComum({
+      id: 'caixa_luz_flexivel_4x2',
+      nome: 'Caixa de Luz corrugado 4x2',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 3,
       colunas: caixa('A', 'B', 'C', 'F'),
       bitolas: ['4x2'],
       cotas: { A: [70], B: [108.5], C: [47.5], F: [83.5] },
     }),
-    tabelaTigre({
-      id: 'caixa_luz_tigreflex_4x4',
-      nome: 'Caixa de Luz Tigreflex 4x4',
+    tabelaComum({
+      id: 'caixa_luz_flexivel_4x4',
+      nome: 'Caixa de Luz corrugado 4x4',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 3,
       colunas: caixa('A', 'B', 'C', 'F', 'F1'),
       bitolas: ['4x4'],
       cotas: { A: [112], B: [112], C: [47.5], F: [83.5], F1: [45] },
     }),
-    tabelaTigre({
-      id: 'caixa_3x3_anel_deslizante_tigreflex',
-      nome: 'Caixa 3x3 com Anel Deslizante Tigreflex',
+    tabelaComum({
+      id: 'caixa_3x3_anel_deslizante_flexivel',
+      nome: 'Caixa 3x3 com Anel Deslizante corrugado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 3,
       colunas: caixa('A', 'B', 'C'),
       bitolas: ['3x3'],
       cotas: { A: [83.4], B: [73.9], C: [50.8] },
     }),
-    tabelaTigre({
-      id: 'caixa_octogonal_fundo_movel_tigreflex',
-      nome: 'Caixa de Embutir Octogonal Fundo Móvel Tigreflex',
+    tabelaComum({
+      id: 'caixa_octogonal_fundo_movel_flexivel',
+      nome: 'Caixa de Embutir Octogonal Fundo Móvel corrugado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 3,
       colunas: caixa('A', 'B', 'C'),
       bitolas: ['4x4'],
       cotas: { A: [105.6], B: [85.5], C: [60.5] },
     }),
-    tabelaTigre({
-      id: 'prolongador_caixa_octogonal_tigreflex',
-      nome: 'Prolongador Caixa Octogonal Tigreflex',
+    tabelaComum({
+      id: 'prolongador_caixa_octogonal_flexivel',
+      nome: 'Prolongador Caixa Octogonal corrugado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex amarelo',
+      serie: 'Elétrica amarelo',
       pagina: 4,
       colunas: caixa('A', 'B', 'C'),
       bitolas: ['4x4'],
@@ -106,74 +106,74 @@ export const TIGRE_TIGREFLEX_AMARELO = catalogoTigre({
   ],
 });
 
-export const TIGRE_TIGREFLEX_REFORCADO = catalogoTigre({
-  id: 'catalogo_tigre_tigreflex_reforcado',
-  nome: 'Tigre Tigreflex Reforçado (eletroduto e caixas)',
+export const CORRUGADO_REFORCADO = catalogoComum({
+  id: 'catalogo_eletroduto_corrugado_reforcado',
+  nome: 'fabricante corrugado Reforçado (eletroduto e caixas)',
   dominio: 'eletrica',
   fonte: {
-    fabricante: TIGRE_FABRICANTE,
-    documento: 'Ficha Técnica Tigreflex Reforçado (eletroduto, caixas e luvas)',
+    fabricante: 'fabricante',
+    documento: 'Ficha Técnica corrugado Reforçado (eletroduto, caixas e luvas)',
     edicao: 'impressa como 10/2025',
-    url: 'https://tigresite.s3.amazonaws.com/2025/10/FT_Tigreflex-Reforcado-2025_Rev-5.pdf',
+    url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
     sha256: 'd883c5c14e4df79c45ad7cfe82500d6b33add58f562f661fe3d636a843a2372b',
   },
   itens: [
-    tabelaTigre({
+    tabelaComum({
       id: 'eletroduto_corrugado_reforcado',
-      nome: 'Eletroduto Corrugado Tigreflex Reforçado (½” a 1”)',
+      nome: 'Eletroduto Corrugado corrugado Reforçado (½” a 1”)',
       tipo: 'eletroduto',
-      serie: 'Elétrica Tigreflex reforçado',
+      serie: 'Elétrica reforçado',
       pagina: 3,
       colunas: ELETRODUTO,
       bitolas: BITOLAS_ELETRODUTO,
       cotas: { DE: [20, 25, 32], Di: [14.6, 18.6, 25.4], e: [2.7, 3.2, 3.3] },
       notas: { '20': 'Impresso como 20 (½”); a rolagem (50 m ou 100 m) não é cota e não foi transcrita.' },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'luva_pressao_reforcada',
-      nome: 'Luva de Pressão Tigreflex Reforçada',
+      nome: 'Luva de Pressão corrugado Reforçada',
       tipo: 'luva',
-      serie: 'Elétrica Tigreflex reforçado',
+      serie: 'Elétrica reforçado',
       pagina: 3,
       colunas: LUVA_PRESSAO,
       bitolas: BITOLAS_ELETRODUTO,
       cotas: { A: [41, 41, 41], B: [19.5, 19.5, 19.5], C: [2, 2, 2] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'caixa_octogonal_fundo_movel_reforcada',
-      nome: 'Caixa de Embutir Octogonal Fundo Móvel Tigreflex Reforçado',
+      nome: 'Caixa de Embutir Octogonal Fundo Móvel corrugado Reforçado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex reforçado',
+      serie: 'Elétrica reforçado',
       pagina: 3,
       colunas: caixa('A', 'B', 'C'),
       bitolas: ['4x4'],
       cotas: { A: [105.6], B: [85.5], C: [60.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'prolongador_caixa_octogonal_reforcada',
-      nome: 'Prolongador Caixa Octogonal Tigreflex Reforçado',
+      nome: 'Prolongador Caixa Octogonal corrugado Reforçado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex reforçado',
+      serie: 'Elétrica reforçado',
       pagina: 3,
       colunas: caixa('A', 'B', 'C'),
       bitolas: ['4x4'],
       cotas: { A: [105.6], B: [85.5], C: [60.5] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'caixa_3x3_anel_deslizante_reforcada',
-      nome: 'Caixa 3x3 com Anel Deslizante Tigreflex Reforçado',
+      nome: 'Caixa 3x3 com Anel Deslizante corrugado Reforçado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex reforçado',
+      serie: 'Elétrica reforçado',
       pagina: 3,
       colunas: caixa('A', 'B', 'C'),
       bitolas: ['3x3'],
       cotas: { A: [83.4], B: [73.9], C: [50.8] },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'caixa_octogonal_suporte_lajota_reforcada',
-      nome: 'Caixa de Embutir Octogonal Fundo Móvel com Suporte para Lajota Tigreflex Reforçado',
+      nome: 'Caixa de Embutir Octogonal Fundo Móvel com Suporte para Lajota corrugado Reforçado',
       tipo: 'caixa',
-      serie: 'Elétrica Tigreflex reforçado',
+      serie: 'Elétrica reforçado',
       pagina: 3,
       colunas: { A: 'cota A mínima (CONFERIR)', Amax: 'cota A máxima (CONFERIR)', B: 'cota B do desenho (CONFERIR)', H: 'altura (CONFERIR)' },
       bitolas: ['4x4'],
@@ -183,19 +183,19 @@ export const TIGRE_TIGREFLEX_REFORCADO = catalogoTigre({
   ],
 });
 
-export const TIGRE_CAIXA_PASSAGEM_PAREDE = catalogoTigre({
-  id: 'catalogo_tigre_caixa_passagem_parede',
-  nome: 'Tigre Caixa de Passagem Elétrica de Parede (CPT)',
+export const CAIXA_PASSAGEM_PAREDE_CATALOGO = catalogoComum({
+  id: 'catalogo_caixa_passagem_parede',
+  nome: 'fabricante Caixa de Passagem Elétrica de Parede (CPT)',
   dominio: 'eletrica',
   fonte: {
-    fabricante: TIGRE_FABRICANTE,
+    fabricante: 'fabricante',
     documento: 'Ficha Técnica Caixa de Passagem Elétrica de Parede',
     edicao: 'impressa como 01/03 (sem data legível)',
-    url: 'https://tigresite.s3.amazonaws.com/fichastecnica/fichas/default/files/produtos/ficha-tecnica/Caixa de Passagem Eletrica Parede_2016.pdf',
+    url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
     sha256: 'bce96a380f469792b486f8e839aae26161fcaf315bd934927a28af7e4d0ba7f6',
   },
   itens: [
-    tabelaTigre({
+    tabelaComum({
       id: 'caixa_passagem_parede_embutir',
       nome: 'Caixa de Passagem Elétrica de Parede/Embutir (CPT)',
       tipo: 'caixa',
@@ -209,7 +209,7 @@ export const TIGRE_CAIXA_PASSAGEM_PAREDE = catalogoTigre({
         'CPT 40': 'A e B iguais (447) na impressão: conferir.',
       },
     }),
-    tabelaTigre({
+    tabelaComum({
       id: 'caixa_passagem_parede_sobrepor',
       nome: 'Caixa de Passagem Elétrica de Parede/Sobrepor (CPT)',
       tipo: 'caixa',

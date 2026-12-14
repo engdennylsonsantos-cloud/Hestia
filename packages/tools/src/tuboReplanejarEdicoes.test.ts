@@ -131,7 +131,7 @@ describe('comprimento digitável', () => {
 });
 
 describe('sem emenda possível continua bloqueando, com motivo e sugestão', () => {
-  it('eletroduto Krona DN 32 (sem luva): o pegador acima da barra bloqueia e não grava', () => {
+  it('eletroduto do catálogo DN 32 (sem luva): o pegador acima da barra bloqueia e não grava', () => {
     const ctx = redeReta(ELE, 32, 3, 0.5, true);
     const antes = foto(ctx);
     ctx.env.setSelection([barras(ctx, ELE)[0]!.id]);

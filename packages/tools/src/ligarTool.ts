@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
+import { opcoesEletroduto } from './eletrodutoTool.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { componentAt } from './pick.ts';
 import { alvoLigar3d, marcadoresPortas3d } from './planoTresD.ts';
@@ -135,6 +136,8 @@ export class LigarTool extends ToolBase {
   private alternativas: AlternativaLigacao[] = [];
   private indice = 0;
   private chaveAlvo = '';
+  /** Último destino planejado: a troca do tipo do tubo nas propriedades recalcula a prévia sobre ele, mesmo com o destino travado. */
+  private destinoAtual: DestinoLigacao | null = null;
   private travado = false;
   /** Destino no meio de um eletroduto cuja derivação foi bloqueada: ali dá para inserir uma caixa de passagem (tecla C). */
   private meioBloqueado: MeioDeTubo | null = null;
@@ -272,10 +275,12 @@ export class LigarTool extends ToolBase {
       }
       return;
     }
-    const chave = chaveDestino(dest);
+    const familiaId = opcoesEletroduto.familiaId;
+    const chave = `${chaveDestino(dest)}|${familiaId ?? ''}`;
     if (chave === this.chaveAlvo && this.alternativas.length > 0) return;
     this.chaveAlvo = chave;
-    this.alternativas = planejarLigacao(this.env.project(), this.origem, dest, { lang: this.uiLang() });
+    this.destinoAtual = dest;
+    this.alternativas = planejarLigacao(this.env.project(), this.origem, dest, { lang: this.uiLang(), ...(familiaId ? { familiaId } : {}) });
     this.indice = 0;
     // Derivar do meio do eletroduto é proibido: o aviso oferece a caixa de passagem no ponto (D3).
     this.meioBloqueado = dest.tipo === 'meio' && this.alternativas.length > 0 && this.alternativas.every((a) => a.bloqueado !== undefined) && this.eletroduto(dest.meio) ? dest.meio : null;
@@ -353,6 +358,8 @@ export class LigarTool extends ToolBase {
     if (!this.travado) {
       const dest = this.resolverDestino(proj, p, false);
       this.atualizarAlternativas(dest);
+    } else if (this.destinoAtual) {
+      this.atualizarAlternativas(this.destinoAtual);
     }
     this.montarPrevia();
   }

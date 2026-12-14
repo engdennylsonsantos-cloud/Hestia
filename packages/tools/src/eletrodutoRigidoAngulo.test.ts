@@ -11,8 +11,8 @@ function errosDeRede(p: Project) {
 }
 
 function criarCurva45DeTeste(): Familia {
-  const base90 = familiaDaBiblioteca('fam_krona_eletrica_curva90');
-  if (!base90) throw new Error('fam_krona_eletrica_curva90 ausente na biblioteca');
+  const base90 = familiaDaBiblioteca('fam_eletrica_curva90');
+  if (!base90) throw new Error('fam_eletrica_curva90 ausente na biblioteca');
   const curva45 = structuredClone(base90);
   curva45.id = 'fam_teste_eletrica_curva45';
   curva45.nome = 'Curva 45 teste elétrica';
@@ -48,7 +48,7 @@ describe('Eletroduto rígido: ângulos arbitrários, curvas 90°/45° e caixa no
     clickAt(t, p2[0], p2[1]);
     const comps2 = Object.values(ctx.store.project.elements).filter(isComponent);
     expect(comps2.filter((c) => c.familyId === FAMILIA_ELETRODUTO)).toHaveLength(2);
-    expect(comps2.some((c) => c.familyId === 'fam_krona_eletrica_curva90')).toBe(true);
+    expect(comps2.some((c) => c.familyId === 'fam_eletrica_curva90')).toBe(true);
     expect(errosDeRede(ctx.store.project)).toEqual([]);
   });
 
@@ -58,7 +58,7 @@ describe('Eletroduto rígido: ângulos arbitrários, curvas 90°/45° e caixa no
     opcoesEletroduto.dn = 20;
     const curva45 = criarCurva45DeTeste();
     ctx.store.exec({ type: 'upsertFamily', family: curva45 });
-    ctx.store.exec(comandoEditarTipo(ctx.store.project, 'krona_eletroduto_pvc', { regras: { curva45: curva45.id } }));
+    ctx.store.exec(comandoEditarTipo(ctx.store.project, 'eletroduto_pvc_rigido', { regras: { curva45: curva45.id } }));
 
     const t = new EletrodutoTool(ctx.env);
     t.start();

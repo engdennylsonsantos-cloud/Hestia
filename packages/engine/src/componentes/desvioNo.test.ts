@@ -29,13 +29,13 @@ describe('resolverDesvio', () => {
     expect(r.status).toBe('ok');
     expect(r.status === 'ok' && r.modo).toBe('duas_curvas_45');
   });
-  it('eletroduto rígido (sem curva45): duas curvas de 90° em Z', () => {
-    const r = resolverDesvio(entrada('krona_eletroduto_pvc', 20, [0, 0, 0.5], [2, 0.5, 0.5]));
-    expect(r.status === 'ok' && r.modo).toBe('duas_curvas');
+  it('eletroduto rígido (agora com curva45): duas curvas de 45° (desvio em Z de 45°)', () => {
+    const r = resolverDesvio(entrada('eletroduto_pvc_rigido', 20, [0, 0, 0.5], [2, 0.5, 0.5]));
+    expect(r.status === 'ok' && r.modo).toBe('duas_curvas_45');
     if (r.status === 'ok') {
       expect(r.pontos[0][1]).toBeCloseTo(0, 9);
       expect(r.pontos[1][1]).toBeCloseTo(0.5, 9);
-      expect(r.pontos[1][0]).toBeCloseTo(r.pontos[0][0], 9);
+      expect(r.pontos[1][0] - r.pontos[0][0]).toBeCloseTo(0.5, 9);
     }
   });
   it('o desvio de 45° anda na mesma medida longitudinal e lateral', () => {
@@ -74,7 +74,7 @@ describe('resolverDesvio', () => {
     expect(resolverDesvio({ ...e, b: { xyz: [2, 0.5, 0.5], saida: [0, 1, 0] } }).status).toBe('nenhum');
   });
   it('tipo sem curva bloqueia com motivo', () => {
-    const e = entrada('tigreflex_corrugado', 20, [0, 0, 0.5], [2, 0.5, 0.5]);
+    const e = entrada('eletroduto_corrugado', 20, [0, 0, 0.5], [2, 0.5, 0.5]);
     const r = resolverDesvio(e);
     expect(r.status === 'bloqueado' && r.motivo).toMatch(/não tem curva/);
   });

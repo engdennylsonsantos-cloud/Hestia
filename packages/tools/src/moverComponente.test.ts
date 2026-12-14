@@ -37,7 +37,7 @@ const pose = (ctx: Ctx, id: string) => {
 };
 
 const TOMADA = 'fam_tomada_2p_t';
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
+const CAIXA = 'fam_eletrica_caixa_4x4';
 
 describe('Mover leva componentes de família selecionados', () => {
   it('com a tomada selecionada, clicar na planta não diz "selecione elementos antes"', () => {

@@ -7,7 +7,7 @@ import { trechoDeTubo } from './orientarSegmento.ts';
 import { planejarEncaixeDoTuboNaPorta } from './trocaDnPeca.ts';
 
 /*
- * Tubo da família tipada (Krona) numa porta de aparelho: a conexão é pelo DN NOMINAL, não pelo diâmetro externo. O tubo
+ * Tubo da família tipada (do catálogo) numa porta de aparelho: a conexão é pelo DN NOMINAL, não pelo diâmetro externo. O tubo
  * DN 100 da Krona tem 101,6 mm de diâmetro externo e a porta de esgoto do vaso declara DN 100; os dois são compatíveis.
  * DN diferente (75 contra 100) continua incompatível até entrar a redução, que é o encaixe automático da porta.
  */
@@ -66,7 +66,7 @@ const estruturais = (store: ProjectStore): string[] =>
     .filter((d) => d.codigo === 'incompativel' || d.codigo === 'conexao_afastada' || d.codigo === 'conexoes_coladas' || d.codigo === 'conexao_invalida' || d.codigo === 'dn_incoerente')
     .map((d) => `${d.codigo}:${d.elementId}`);
 
-describe('Krona na porta do vaso: compatibilidade pelo DN nominal', () => {
+describe('do catálogo na porta do vaso: compatibilidade pelo DN nominal', () => {
   it('DN 100 com porta DN 100: compatível, sem redução', () => {
     const { store, vasoId, portaId, tuboId, ligacaoTubo } = projetoComTuboNaPortaDoVaso(100);
     expect(estruturais(store)).toEqual([]);
@@ -84,7 +84,7 @@ describe('Krona na porta do vaso: compatibilidade pelo DN nominal', () => {
     const plano = planejarEncaixeDoTuboNaPorta(store.project, { componenteId: vasoId, ligacaoId: portaId }, tuboId, ligacaoTubo);
     expect(plano.ok, plano.motivo).toBe(true);
     expect(plano.reducoes).toBe(1);
-    store.transaction('Encaixar tubo Krona no vaso', () => {
+    store.transaction('Encaixar tubo do catálogo no vaso', () => {
       for (const c of plano.comandos) store.exec(c);
     });
 

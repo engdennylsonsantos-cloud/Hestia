@@ -10,8 +10,8 @@ import { makeEnv, P, tool } from './testEnv.ts';
  */
 
 type Ctx = ReturnType<typeof makeEnv>;
-const CAIXA = 'fam_krona_eletrica_caixa_4x4';
-const TUBO = 'fam_krona_eletrica_tubo_corte';
+const CAIXA = 'fam_eletrica_caixa_4x4';
+const TUBO = 'fam_eletrica_tubo_corte';
 
 const comp = (p: Project, id: Id): Component => {
   const c = p.elements[id];

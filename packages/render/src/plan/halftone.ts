@@ -13,6 +13,7 @@ import { massaOps } from './massa.ts';
 import { mix } from './color.ts';
 import { planStyleOf } from './style.ts';
 import { contornoDaCortina } from './cortina.ts';
+import { contornoDoGenerico } from './genericoContorno.ts';
 import type { PlanInput } from './build.ts';
 import type { PlanOps, StrokeOp } from './types.ts';
 
@@ -92,8 +93,9 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
       for (const ring of pegadaDoComponente(p, e).flat()) traco(ring, true);
       continue;
     }
-    if (isGeneric(e) && e.outline?.length) {
-      traco(e.outline, true);
+    if (isGeneric(e)) {
+      const contorno = contornoDoGenerico(e);
+      if (contorno.length >= 3) traco(contorno, true);
       continue;
     }
     if (isCad(e)) for (const path of e.paths) if (path.pts.length >= 2) traco(path.pts, path.closed);

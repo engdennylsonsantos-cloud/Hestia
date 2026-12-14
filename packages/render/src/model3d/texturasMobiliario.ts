@@ -5,13 +5,15 @@ export const TAMANHO_TEXTURA_ACABAMENTO = 128;
 const TAMANHO_TEX = TAMANHO_TEXTURA_ACABAMENTO;
 /** Madeira em 256 px (cerca de 3 mm por pixel no ladrilho de 0,74 m) para as linhas finas do veio; o resto em 128 px. */
 const TAMANHO_MADEIRA = 256;
-const tamanhoDoAcabamento = (spec: { kind: string }): number => (spec.kind === 'madeira' ? TAMANHO_MADEIRA : TAMANHO_TEX);
+/** Couro (grão de 2 a 6 mm no ladrilho de 0,16 m) em 256 px, para os vincos e os poros caberem; o resto segue em 128 px. */
+const tamanhoDoAcabamento = (spec: { kind: string; grao?: string }): number =>
+  spec.kind === 'madeira' ? TAMANHO_MADEIRA : spec.grao !== undefined ? 256 : TAMANHO_TEX;
 
 /**
  * Versão do gerador das texturas de acabamento (B3.5): entra na chave do armazém de texturas do render. Mudar os pixels
  * (ou a ordem deles) invalida o cache; a versão sobe junto com qualquer mudança visual aqui.
  */
-export const VERSAO_GERADOR_ACABAMENTO = 1;
+export const VERSAO_GERADOR_ACABAMENTO = 3;
 
 /** RGBA dos pixels de um acabamento, pronto para virar PNG no render (sem `THREE`, sem canvas). */
 export interface RgbaAcabamento {
@@ -38,7 +40,8 @@ type SpecAcabamento =
   | { kind: 'granito'; base: Rgb; escuro: Rgb; claro: Rgb; brilho: Rgb; roughness: number; metalness: number; seed: number }
   | { kind: 'metal'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; metalness: number; seed: number }
   | { kind: 'vidro'; base: Rgb; brilho: Rgb; roughness: number; metalness: number; opacity: number; seed: number }
-  | { kind: 'tecido'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number; trama: number; poros: number };
+  /** Grão de couro natural ou sintético (0.2.9, rodada 9); ausente = trama + poros de tecido/camurça. */
+  | { kind: 'tecido'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number; trama: number; poros: number; grao?: 'couro' | 'sintetico' };
 
 const hexRgb = (hex: string): Rgb => [
   parseInt(hex.slice(1, 3), 16),
@@ -87,8 +90,8 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_vidro_fume: { kind: 'vidro', base: hexRgb('#49525c'), brilho: hexRgb('#65717e'), roughness: 0.08, metalness: 0.15, opacity: 0.42, seed: 901 },
 
   // Tecidos 0.2.9: trama simples + poros (couro/camurça) gerados aqui, os mesmos pixels que o render materializa.
-  comp_tecido_couro: { kind: 'tecido', base: hexRgb('#6b4a35'), escuro: hexRgb('#4e3425'), claro: hexRgb('#866247'), roughness: 0.48, bumpStrength: 1.2, seed: 3101, trama: 12, poros: 0.9 },
-  comp_tecido_couro_sintetico: { kind: 'tecido', base: hexRgb('#4a3a33'), escuro: hexRgb('#322621'), claro: hexRgb('#625047'), roughness: 0.42, bumpStrength: 0.9, seed: 3102, trama: 10, poros: 0.7 },
+  comp_tecido_couro: { kind: 'tecido', base: hexRgb('#6b4a35'), escuro: hexRgb('#4e3425'), claro: hexRgb('#866247'), roughness: 0.48, bumpStrength: 1.0, seed: 3101, trama: 12, poros: 0.9, grao: 'couro' },
+  comp_tecido_couro_sintetico: { kind: 'tecido', base: hexRgb('#4a3a33'), escuro: hexRgb('#322621'), claro: hexRgb('#625047'), roughness: 0.42, bumpStrength: 0.4, seed: 3102, trama: 10, poros: 0.7, grao: 'sintetico' },
   comp_tecido_veludo: { kind: 'tecido', base: hexRgb('#3f2a4a'), escuro: hexRgb('#2a1a33'), claro: hexRgb('#574061'), roughness: 0.88, bumpStrength: 0.7, seed: 3103, trama: 40, poros: 0.1 },
   comp_tecido_camurca: { kind: 'tecido', base: hexRgb('#8a6a4f'), escuro: hexRgb('#6e523b'), claro: hexRgb('#a58466'), roughness: 0.82, bumpStrength: 0.8, seed: 3104, trama: 30, poros: 0.6 },
   comp_tecido_algodao: { kind: 'tecido', base: hexRgb('#e8e2d6'), escuro: hexRgb('#cfc7b8'), claro: hexRgb('#f5f1e9'), roughness: 0.8, bumpStrength: 0.5, seed: 3105, trama: 32, poros: 0.05 },
@@ -241,8 +244,71 @@ function gerarPixelVidro(u: number, v: number, s: Extract<SpecAcabamento, { kind
   return mixRgb(s.base, s.brilho, 0.25 * reflexo + 0.15 * suave);
 }
 
+/**
+ * Rede celular periódica (Worley): distância entre os dois pontos mais próximos (F2 - F1). Vale 0 nas arestas de célula,
+ * que viram os vincos do couro. Cada célula tem um ponto sorteado (com hash, sem emenda no ladrilho).
+ */
+function redeCelularPeriodica(u: number, v: number, n: number, seed: number): number {
+  const x = u * n;
+  const y = v * n;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let f1 = Infinity;
+  let f2 = Infinity;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = ix + dx;
+      const cy = iy + dy;
+      const px = cx + hashPeriodico(cx, cy, n, n, seed);
+      const py = cy + hashPeriodico(cx, cy, n, n, seed + 17);
+      const d = Math.hypot(x - px, y - py);
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
+      } else if (d < f2) {
+        f2 = d;
+      }
+    }
+  }
+  return f2 - f1;
+}
+
+/** Poro esparso: cada célula de `n` por ladrilho tem um poro com probabilidade `prob`; raio em fração da célula. Vale 0..1. */
+function poroEsparso(u: number, v: number, n: number, seed: number, prob: number, raio: number): number {
+  const x = u * n;
+  const y = v * n;
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  if (hashPeriodico(ix, iy, n, n, seed) > prob) return 0;
+  const cx = ix + 0.2 + 0.6 * hashPeriodico(ix, iy, n, n, seed + 3);
+  const cy = iy + 0.2 + 0.6 * hashPeriodico(ix, iy, n, n, seed + 5);
+  const d = Math.hypot(x - cx, y - cy) / raio;
+  return d >= 1 ? 0 : 1 - smoothstep(d);
+}
+
+/**
+ * Couro (natural ou sintético) em 0.2.9 (rodada 9): grão fino e esparso (poros de cerca de 1 mm), rede de vincos suave
+ * (células de 5 a 6 cm no couro natural; sintético quase liso e mais uniforme), tom com variação baixa e larga (sem
+ * manchas) e brilho suave pelo relevo e pela rugosidade do catálogo.
+ */
+function gerarPixelCouro(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'tecido' }>): [Rgb, number] {
+  const sintetico = s.grao === 'sintetico';
+  const tom = fbmPeriodico(u, v, 2, 2, 2, s.seed + 31);
+  const fino = fbmPeriodico(u, v, 24, 24, 2, s.seed + 9);
+  const vinco = 1 - smoothstep(Math.min(1, redeCelularPeriodica(u, v, sintetico ? 30 : 40, s.seed + 53) / 0.2));
+  const poro = poroEsparso(u, v, 80, s.seed + 71, sintetico ? 0.02 : 0.12, 0.3);
+  const t = clamp01(
+    0.5 + (sintetico ? 0.04 : 0.1) * (tom - 0.5) + (sintetico ? 0.02 : 0.05) * (fino - 0.5)
+      - (sintetico ? 0.02 : 0.16) * vinco - (sintetico ? 0.02 : 0.45) * poro,
+  );
+  const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
+  const relevo = 128 + (-vinco * (sintetico ? 8 : 22) - poro * (sintetico ? 6 : 46) + (fino - 0.5) * 8) * s.bumpStrength;
+  return [rgb, relevo];
+}
+
 /** Tecido: trama periódica (frequência `s.trama`) + poros (couro/camurça) + macro-variação; o relevo acompanha a trama. */
 function gerarPixelTecido(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'tecido' }>): [Rgb, number] {
+  if (s.grao !== undefined) return gerarPixelCouro(u, v, s);
   if (s.poros >= 0.5) {
     // Couro e camurça: grão de poros em rede de sulcos finos (sem trama em grade) com manchas quase nulas e vincos leves.
     // O ladrilho tem 0,16 m: o grão tem cerca de 3 mm; os vincos têm um período de 5 a 8 cm.

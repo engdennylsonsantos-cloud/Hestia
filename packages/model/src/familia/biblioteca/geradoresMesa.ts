@@ -17,7 +17,7 @@ import { alca, comCorposNo3d, calc, comVeio, contar, medida, opcao, simNao, veio
 const FORMATOS: ReadonlyArray<readonly [string, string]> = [['retangular', 'Retangular'], ['redondo', 'Redondo'], ['oval', 'Oval']];
 const BORDAS: ReadonlyArray<readonly [string, string]> = [['reta', 'Reta'], ['arredondada', 'Arredondada'], ['chanfrada', 'Chanfrada']];
 const BORDAS_ESP: ReadonlyArray<readonly [string, string]> = [['nenhuma', 'Simples'], ['faca', 'Faca (bisel inferior)'], ['engrossada', 'Meia-esquadria engrossada'], ['organica', 'Orgânica']];
-const PERNAS: ReadonlyArray<readonly [string, string]> = [['retas', 'Retas'], ['torneadas', 'Torneadas'], ['metal', 'Metal']];
+const PERNAS: ReadonlyArray<readonly [string, string]> = [['retas', 'Retas'], ['torneadas', 'Torneadas'], ['fazenda', 'Torneadas de fazenda (anéis e bojo)'], ['metal', 'Metal']];
 const PERFIS_PERNA: ReadonlyArray<readonly [string, string]> = [['conica', 'Cônica (afina por dentro)'], ['reta', 'Reta'], ['chanfrada', 'Chanfrada']];
 const POSICOES: ReadonlyArray<readonly [string, string]> = [['canto', 'Nos cantos'], ['recuada', 'Recuadas'], ['central', 'Central']];
 const TAMPOS: ReadonlyArray<readonly [string, string]> = [['macico', 'Madeira maciça'], ['laminado', 'Lâmina sobre MDF'], ['pedra', 'Pedra'], ['vidro', 'Vidro temperado']];
@@ -26,10 +26,10 @@ const BASES: ReadonlyArray<readonly [string, string]> = [
   ['metalX', 'Metálica em X'], ['metalTrapezio', 'Metálica trapézio'], ['metalEsqui', 'Metálica esqui'], ['metalU', 'Metálica em U invertido'],
 ];
 const USOS: ReadonlyArray<readonly [string, string]> = [['jantar', 'Jantar'], ['escritorio', 'Escritório'], ['centro', 'Centro'], ['lateral', 'Lateral'], ['bancada', 'Bancada alta']];
-const EXTENSOES: ReadonlyArray<readonly [string, string]> = [['nao', 'Fixa'], ['borboleta', 'Borboleta (tampo central rebatível)'], ['avulsos', 'Tampos avulsos nas pontas']];
-const CAVALETES: ReadonlyArray<readonly [string, string]> = [['I', 'Pés em I'], ['A', 'Pés em A'], ['X', 'Pés cruzados em X']];
+const EXTENSOES: ReadonlyArray<readonly [string, string]> = [['nao', 'Fixa'], ['borboleta', 'Borboleta (tampo central rebatível)'], ['avulsos', 'Tampos avulsos nas pontas'], ['abas', 'Abas rebatíveis com suporte (borboleta de abas)']];
+const CAVALETES: ReadonlyArray<readonly [string, string]> = [['I', 'Pés em I'], ['A', 'Pés em A'], ['X', 'Pés cruzados em X'], ['perfilado', 'Pés perfilados (recortes curvos)']];
 const COLUNAS: ReadonlyArray<readonly [string, string]> = [['cilindrica', 'Cilíndrica'], ['quadrada', 'Quadrada'], ['torneada', 'Torneada']];
-const PES_PEDESTAL: ReadonlyArray<readonly [string, string]> = [['disco', 'Disco'], ['cruz', 'Cruz'], ['estrela', 'Estrela (3 braços)']];
+const PES_PEDESTAL: ReadonlyArray<readonly [string, string]> = [['disco', 'Disco'], ['cruz', 'Cruz'], ['estrela', 'Estrela (3 braços)'], ['sabre', 'Sabre (4 pés curvos)']];
 const PERFIS_METAL: ReadonlyArray<readonly [string, string]> = [['tubo', 'Tubo quadrado'], ['chapa', 'Chapa dobrada']];
 
 const MAD: ReadonlyArray<readonly [string, string]> = [
@@ -113,8 +113,10 @@ function parametros(): Parametro[] {
     calc('fEsq', 'Metálica esqui', 'base == "metalEsqui" ? 1 : 0'),
     calc('fU', 'Metálica em U', 'base == "metalU" ? 1 : 0'),
     calc('fMetal', 'Base metálica', 'fX + fTrap + fEsq + fU'),
-    calc('fExt', 'Mesa extensível', 'extensivel != "nao" && formato == "retangular" ? 1 : 0'),
+    calc('fExt', 'Mesa extensível', '(extensivel == "borboleta" || extensivel == "avulsos") && formato == "retangular" ? 1 : 0'),
     calc('dd', 'Metade da extensão aberta', 'fExt == 1 && aberta ? ext / 2 : 0'),
+    calc('fAbas', 'Abas rebatíveis (borboleta de abas)', 'extensivel == "abas" && formato == "retangular" && (tampo == "macico" || tampo == "laminado") ? 1 : 0'),
+    calc('aba', 'Largura de cada aba aberta (metade da extensão)', 'ext / 2'),
     // Tampo: tábuas, bisel, chanfro.
     calc('nTab', 'Número de tábuas', 'max(3, round(P / 140))'),
     calc('wTab', 'Largura da tábua', 'P / nTab'),
@@ -142,6 +144,7 @@ function parametros(): Parametro[] {
     calc('avisoPedra', 'Pedra fina para este vão sem saia: use 25 mm ou mais, ou engrosse a borda.', 'tampo == "pedra" && espPedra < 25 && L > 1600 && fSaia == 0 && bordaEspecial != "engrossada" ? 1 : 0'),
     calc('avisoExtensao', 'A extensão só vale para tampo retangular.', 'extensivel != "nao" && formato != "retangular" ? 1 : 0'),
     calc('avisoPedestal', 'Pedestal central em tampo muito comprido: use o pedestal duplo.', '(fPed == 1 && L > 1600 && formato == "retangular") ? 1 : 0'),
+    calc('avisoAbas', 'Abas rebatíveis só valem para tampo de madeira ou lâmina, em formato retangular.', 'extensivel == "abas" && fAbas == 0 ? 1 : 0'),
     calc('avisoPeso', 'Tampo maciço acima de 1,1 m de largura pode empenar: use travessas ou lâmina.', 'tampo == "macico" && P > 1100 && !travessasTopo ? 1 : 0'),
   ];
 }
@@ -341,6 +344,24 @@ function corposSaia(): Corpo[] {
       ['20', 'hB - 210'], ['28', 'hB - 150'], ['30', 'hB - 110'], ['30', 'hB - 90'], ['1', 'hB - 90'],
     ],
   };
+  // Perfil de revolução da torneada de fazenda (raio, altura): pé com anel, bojo, afunilamento e pescoço.
+  const perfilFazenda: Perfil = {
+    tipo: 'poligono',
+    pontos: [
+      ['0', '0'], ['13', '0'], ['13', '(hB) * 0.012'], ['19', '(hB) * 0.03'], ['19', '(hB) * 0.05'], ['13', '(hB) * 0.07'],
+      ['14', '(hB) * 0.1'], ['25', '(hB) * 0.3'], ['27', '(hB) * 0.42'], ['22', '(hB) * 0.55'], ['15', '(hB) * 0.66'],
+      ['15', '(hB) * 0.7'], ['19', '(hB) * 0.73'], ['19', '(hB) * 0.76'], ['15', '(hB) * 0.79'], ['15', 'hB - 90'], ['0', 'hB - 90'],
+    ],
+  };
+  // Torneada de fazenda (um corpo repetido nas quatro pernas, índice i = 1 a 4 na mesma ordem das pernas retas):
+  // pé com anel, bojo largo no terço de baixo, afunilamento até o pescoço e bloco quadrado no topo.
+  const xFaz = '((i == 1 || i == 3) ? (lx1 + eP / 2 - ex) : (lx2 + eP / 2 + ex))';
+  const yFaz = '((i <= 2) ? (ly1 + eP / 2) : (ly2 + eP / 2))';
+  out.push(
+    { id: 'pernaF', nome: 'Perna de fazenda', papel: 'corpo', forma: { tipo: 'revolucao', perfil: perfilFazenda, angulo: '360', segmentos: '32' },
+      quadro: { origem: [xFaz, yFaz, '0'] }, material: 'acabPes', repetir: '4', quando: `${S} && pernas == "fazenda"` },
+    caixa('blocoF', 'Bloco quadrado da perna de fazenda', xFaz, yFaz, 'hB - 90', 'eP', 'eP', '90', '2', '2', 'acabPes', { repetir: '4', quando: `${S} && pernas == "fazenda"` }),
+  );
   for (const [n, nome, x, y, sx, sy] of pernas) {
     // Perna cônica: as faces de fora ficam a prumo e só as de dentro afinam (a ponta desloca para o lado de fora).
     out.push({
@@ -368,6 +389,7 @@ function corposSaia(): Corpo[] {
       quadro: { origem: [x, y, '0'] }, material: 'acabPes', quando: `${S} && pernas == "torneadas"`,
     });
     out.push(caixa(`blocoT${n}`, `Bloco quadrado da perna ${nome}`, x, y, 'hB - 90', 'eP', 'eP', '90', '2', '2', 'acabPes', { quando: `${S} && pernas == "torneadas"` }));
+
     // Taco de canto: triângulo colado nas duas saias e na perna, travando a esquadria (sobe até o tampo).
     out.push({
       id: `tacoCanto${n}`, nome: `Taco de canto ${nome}`, papel: 'corpo',
@@ -441,6 +463,34 @@ function corposSaia(): Corpo[] {
   return out;
 }
 
+/**
+ * Pés perfilados de cavalete (0.2.9 rodada 9): uma tábua em plano yz com o contorno da sapata (pontas em arco no chão) e
+ * recorte côncavo que afina até o cabeçote, repetida nos dois cavaletes (i = 1 e 2). O perfil é escrito em (-z, y) e a
+ * extrusão segue x (rotação de 90° em y).
+ */
+function perfilado(): Corpo {
+  const tP = '80';
+  const footL = 'min(P - 100, max(600, P * 0.85))';
+  const headL = 'min(P - 60, P * 0.8)';
+  const H = 'hB - 70';
+  const N = 10;
+  const ladoDireito: Pt[] = [];
+  const ladoEsquerdo: Pt[] = [];
+  for (let k = 0; k <= N; k++) {
+    const t = k / N;
+    // Meia-largura em t (0 no chão, 1 no topo): interpola da sapata ao cabeçote e recorta 10% da sapata no meio (côncavo).
+    const meia = `(${footL}) / 2 - ((${footL}) - (${headL})) / 2 * ${t.toFixed(4)} - ${(0.1 * Math.sin(Math.PI * t)).toFixed(4)} * (${footL})`;
+    ladoDireito.push([`-(${H}) * ${t.toFixed(4)}`, `P / 2 + (${meia})`]);
+    ladoEsquerdo.unshift([`-(${H}) * ${t.toFixed(4)}`, `P / 2 - (${meia})`]);
+  }
+  return {
+    id: 'perfilado', nome: 'Pé perfilado do cavalete', papel: 'corpo',
+    forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: [...ladoDireito, ...ladoEsquerdo] }, comprimento: tP },
+    quadro: { origem: [`((i == 1 ? bx + 100 : L - bx - 100) - ${tP} / 2)`, '0', '0'], rotacao: ['0', '90', '0'] },
+    material: 'acabPes', repetir: '2', quando: 'fCav == 1 && formaCavalete == "perfilado"',
+  };
+}
+
 function corposCavalete(): Corpo[] {
   const C = 'fCav == 1';
   const out: Corpo[] = [];
@@ -449,8 +499,9 @@ function corposCavalete(): Corpo[] {
   const headL = 'min(P - 60, P * 0.8)';
   const cxs: Array<[string, string]> = [['1', 'bx + 100'], ['2', 'L - bx - 100']];
   const zBarra = 'hB * 0.42';
+  out.push(perfilado());
   for (const [n, cx] of cxs) {
-    out.push(caixa(`sapataCav${n}`, `Sapata do cavalete ${n}`, cx, 'P / 2', '0', '110', footL, '70', '22', '5', 'acabPes', { quando: C }));
+    out.push(caixa(`sapataCav${n}`, `Sapata do cavalete ${n}`, cx, 'P / 2', '0', '110', footL, '70', '22', '5', 'acabPes', { quando: `${C} && formaCavalete != "perfilado"` }));
     out.push(caixa(`cabecaCav${n}`, `Cabeçote do cavalete ${n}`, cx, 'P / 2', 'hB - 70', `${tP} + 20`, headL, '70', '6', '4', 'acabPes', { quando: C }));
     out.push(caixa(`posteI${n}`, `Pé em I ${n}`, cx, 'P / 2', '70', tP, '120', 'hB - 140', '3', '2', 'acabPes', { quando: `${C} && formaCavalete == "I"` }));
     for (const [s, sinal] of [['a', 1], ['b', -1]] as const) {
@@ -491,7 +542,7 @@ function corposPedestal(): Corpo[] {
     braco('peEstrela3', 'Pé em estrela (braço 3)', '120', `${Pd} && pePedestal == "estrela"`),
   );
   out.push(
-    cilindro('colunaCil', 'Coluna cilíndrica', 'L / 2', 'P / 2', '45', colD, hCol, '6', 'acabPes', { quando: `${Pd} && colunaPedestal == "cilindrica"` }),
+    cilindro('colunaCil', 'Coluna cilíndrica', 'L / 2', 'P / 2', '45', colD, hCol, '6', 'acabPes', { quando: `${Pd} && colunaPedestal == "cilindrica" && pePedestal != "sabre"` }),
     caixa('colunaQuad', 'Coluna quadrada', 'L / 2', 'P / 2', '45', colD, colD, hCol, '8', '5', 'acabPes', { quando: `${Pd} && colunaPedestal == "quadrada"` }),
     {
       id: 'colunaTorn', nome: 'Coluna torneada', papel: 'corpo',
@@ -503,6 +554,17 @@ function corposPedestal(): Corpo[] {
         },
       },
       quadro: { origem: ['L / 2', 'P / 2', '45'] }, material: 'acabPes', quando: `${Pd} && colunaPedestal == "torneada"`,
+    },
+    {
+      id: 'colunaVaso', nome: 'Coluna em vaso (sabre)', papel: 'corpo',
+      forma: {
+        tipo: 'revolucao', angulo: '360', segmentos: '32',
+        perfil: {
+          tipo: 'poligono',
+          pontos: [['0', '0'], [`(${colD}) * 0.5`, '0'], [`(${colD}) * 0.42`, `(${hCol}) * 0.06`], [`(${colD}) * 0.3`, `(${hCol}) * 0.16`], [`(${colD}) * 0.36`, `(${hCol}) * 0.3`], [`(${colD}) * 0.5`, `(${hCol}) * 0.5`], [`(${colD}) * 0.44`, `(${hCol}) * 0.62`], [`(${colD}) * 0.3`, `(${hCol}) * 0.74`], [`(${colD}) * 0.32`, `(${hCol}) * 0.8`], [`(${colD}) * 0.45`, `(${hCol}) * 0.9`], [`(${colD}) * 0.5`, hCol], ['0', hCol]],
+        },
+      },
+      quadro: { origem: ['L / 2', 'P / 2', '45'] }, material: 'acabPes', quando: `${Pd} && pePedestal == "sabre"`,
     },
     caixa('pratoApoio', 'Prato de apoio sob o tampo', 'L / 2', 'P / 2', 'hB - 40', 'min(L * 0.5, max(260, min(L, P) * 0.45))', 'min(P * 0.45, max(260, min(L, P) * 0.45))', '40', '16', '5', 'acabPes', { quando: Pd }),
     caixa('chapaFixPed', 'Chapa de fixação do tampo', 'L / 2', 'P / 2', 'hB - 44', '160', '160', '4', '4', '1', 'acabMetal', { quando: Pd }),
@@ -519,6 +581,51 @@ function corposPedestal(): Corpo[] {
   }
   out.push(caixa('travessaDup', 'Travessa longitudinal', 'L / 2', 'P / 2', 'hB * 0.5', 'L * 0.46 + 95', '50', '90', '3', '2', 'acabPes', { quando: D }));
   return out;
+}
+
+/**
+ * Pés em sabre (0.2.9 rodada 9): quatro braços que nascem da base da coluna (eixo, a 45 mm do chão), curvam para fora e
+ * para baixo e tocam o chão na ponta. Cada braço é uma varredura de seção 30 × 34 mm ao longo de um caminho; um só corpo
+ * repetido em 90° (i = 1 a 4). O raio vem de `min(L, P)`, então a base acompanha o tamanho do tampo.
+ */
+function corposSabre(): Corpo[] {
+  const R = 'min(L, P) * 0.36';
+  const f = (x: number): string => x.toFixed(4);
+  const ponto = (x: number, y: number, z: string): [string, string, string] => [`(${R}) * ${f(x)}`, `(${R}) * ${f(y)}`, z];
+  return [{
+    id: 'peSabre', nome: 'Pé em sabre', papel: 'corpo',
+    forma: {
+      tipo: 'varredura',
+      perfil: { tipo: 'retangulo', largura: '30', altura: '34' },
+      caminho: {
+        pontos: [ponto(0, 0, '45'), ponto(0.3, 0.01, '34'), ponto(0.62, 0.03, '24'), ponto(0.9, 0.06, '17.5'), ponto(1, 0.08, '17.5')],
+        raios: [`${R} * 0.5`, `${R} * 0.5`, `${R} * 0.5`],
+        segmentosPorCurva: '8',
+      },
+    },
+    quadro: { origem: ['L / 2', 'P / 2', '0'], rotacao: ['0', '0', '45 + (i - 1) * 90'] },
+    material: 'acabPes', repetir: '4', quando: 'fPed == 1 && pePedestal == "sabre"',
+  }];
+}
+
+/**
+ * Abas rebatíveis (0.2.9 rodada 9, borboleta de abas): uma aba em cada lado longo (i = 1 frontal, 2 traseira), presa por
+ * dobradiça na borda do tampo. Aberta, fica na horizontal e tem um suporte (barra metálica) do travessão da saia até a
+ * face de baixo da aba. Fechada, pende ao longo da face. Só com tampo de madeira ou lâmina; o suporte só com base de saia.
+ */
+function corposAbas(): Corpo[] {
+  const F = 'fAbas == 1';
+  const suporte = `${F} && aberta && fSaia == 1`;
+  const cy = '((i == 1) ? (aberta ? -aba / 2 : -espT / 2) : (aberta ? P + aba / 2 : P + espT / 2))';
+  return [
+    caixa('abaLateral', 'Aba rebatível', 'L / 2', cy, '(aberta ? hB : A - aba)', 'L', '(aberta ? aba : espT)', '(aberta ? espT : aba)', '1', '1', 'acab', { repetir: '2', quando: F }),
+    // Dobradiça: nó metálico sobre a linha de dobra (meio da espessura do tampo, na borda).
+    caixa('dobradicaAba', 'Dobradiça da aba', 'L / 2', '((i == 1) ? 0 : P)', 'hB + espT / 2 - 6', 'L * 0.4', '12', '12', '3', '1', 'acabMetal', { repetir: '2', quando: F }),
+    // Suporte: barra da face da saia (meia altura do travessão) à face de baixo da aba, no meio do comprimento.
+    { ...barra('suporteAba', 'Suporte da aba', 'yz',
+      ['L / 2', '((i == 1) ? (-aba * 0.55) : (P + aba * 0.55))', 'hB - 2'],
+      ['L / 2', '((i == 1) ? (ly1 + recuoSaia) : (ly2 + eP - recuoSaia))', 'hB - hAv / 2'], '12', '30', 'acabMetal', suporte), repetir: '2' },
+  ];
 }
 
 function corposMetal(): Corpo[] {
@@ -621,7 +728,7 @@ function corpos(): Corpo[] {
     out.push(...lajesRetangulares(g, q, m, completo, faca));
     out.push(...lajesCurvas('redondo', g, q, m, faca), ...lajesCurvas('oval', g, q, m, faca));
   }
-  out.push(...detalhesTampo(), ...corposSaia(), ...corposCavalete(), ...corposPedestal(), ...corposMetal(), ...corposExtensao());
+  out.push(...detalhesTampo(), ...corposSaia(), ...corposCavalete(), ...corposPedestal(), ...corposSabre(), ...corposMetal(), ...corposExtensao(), ...corposAbas());
   return out;
 }
 
@@ -651,6 +758,10 @@ const TIPOS: Familia['tipos'] = [
   { id: 'extensivel_borboleta_aberta', nome: 'Extensível borboleta aberta', valores: { L: 1400, P: 900, lugares: 6, extensivel: 'borboleta', aberta: true, ext: 450, acab: 'comp_carvalho' } },
   { id: 'extensivel_avulsos', nome: 'Extensível com tampos avulsos (aberta)', valores: { L: 1600, P: 900, lugares: 8, extensivel: 'avulsos', aberta: true, ext: 600, acab: 'comp_nogueira' } },
   { id: 'explodida_juncoes', nome: 'Junções da saia (vista explodida)', valores: { L: 1600, P: 900, juncoes: true } },
+  { id: 'jantar_fazenda', nome: 'Jantar de fazenda com pernas torneadas, 2,00 × 0,95', valores: { L: 2000, P: 950, lugares: 8, pernas: 'fazenda', acab: 'comp_carvalho', acabPes: 'comp_carvalho', acabSaia: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
+  { id: 'jantar_cavalete_perfilado', nome: 'Cavalete com pés perfilados, 2,20 × 0,95', valores: { L: 2200, P: 950, lugares: 8, base: 'cavalete', formaCavalete: 'perfilado', balanco: 220, acab: 'comp_nogueira', acabPes: 'comp_nogueira', travessasTopo: true, borda: 'reta' } },
+  { id: 'pedestal_sabre', nome: 'Redonda com pedestal em sabre, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'sabre', tampo: 'macico', lugares: 4, acab: 'comp_nogueira', acabPes: 'comp_aco_preto_fosco', colunaPedestal: 'cilindrica', borda: 'arredondada' } },
+  { id: 'extensivel_abas', nome: 'Borboleta de abas aberta, 1,40 × 0,90', valores: { L: 1400, P: 900, lugares: 6, extensivel: 'abas', aberta: true, ext: 500, acab: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco' } },
 ];
 
 export const FAMILIA_GERADOR_MESA: Familia = comCorposNo3d(nova({

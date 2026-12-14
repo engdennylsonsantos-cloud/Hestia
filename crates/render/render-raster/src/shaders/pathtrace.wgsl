@@ -86,7 +86,7 @@ const PT_FLAG_SUB_FRUSTUM_TILE: u32 = 4u;
 const PT_FLAG_ADAPTIVE_STOP: u32 = 8u;
 const PT_FLAG_HAS_PORTALS: u32 = 16u;
 const PT_MAX_PORTALS: u32 = 4u;
-const PT_PORTAL_MIX_PROB: f32 = 0.40;
+const PT_PORTAL_MIX_PROB: f32 = 0.25;
 const PT_MAX_GLASS_STEPS: u32 = 6u;
 
 fn pt_pcg_hash(input: u32) -> u32 {
@@ -235,10 +235,19 @@ fn pt_portal_weight(p: vec3<f32>, n: vec3<f32>, geom_n: vec3<f32>, port: GpuPort
     if (!(dot(to_c, geom_n) > 0.15 && dot(to_c, n) > 0.15)) {
         return 0.0;
     }
+    // Exige que os 4 cantos do portal estejam estritamente à frente do plano tangente em `p`:
+    // evita amostras atrás de `p` (sem viés) e descarta aberturas coplanares ou de quina em L.
+    let uh = port.u_half.xyz;
+    let vh = port.v_half.xyz;
+    let half_proj = abs(dot(uh, geom_n)) + abs(dot(vh, geom_n));
+    let half_proj_n = abs(dot(uh, n)) + abs(dot(vh, n));
+    if (dot(to_c, geom_n) <= half_proj + 0.02 || dot(to_c, n) <= half_proj_n + 0.02) {
+        return 0.0;
+    }
     let d2 = max(dot(to_c, to_c), 0.04);
     let dc = to_c * inverseSqrt(d2);
     let cos_p = abs(dot(dc, port.normal_pad.xyz));
-    if (cos_p <= 0.10) {
+    if (cos_p <= 0.15) {
         return 0.0;
     }
     let cos_s = max(dot(dc, geom_n), 0.08);
@@ -298,7 +307,7 @@ fn pt_sample_diffuse_portals(p: vec3<f32>, n: vec3<f32>, geom_n: vec3<f32>, u2: 
         }
     }
     let pdf_mix = PT_PORTAL_MIX_PROB * pdf_port + (1.0 - PT_PORTAL_MIX_PROB) * pdf_cos;
-    let factor = min(pdf_cos / max(pdf_mix, 1e-6), 1.0 / (1.0 - PT_PORTAL_MIX_PROB));
+    let factor = pdf_cos / max(pdf_mix, 1e-6);
     return vec4<f32>(cand_dir, factor);
 }
 
@@ -476,23 +485,18 @@ fn pt_eval_direct_nee(
         }
     }
 
-    // 2. Luzes pontuais e spot + perfil fotométrico IES com WRS nos 2 primeiros vértices (bounce 0 e 1).
+    // 2. Luzes pontuais e spot + perfil fotométrico com WRS estratificado (4 estratos no primário,
+    // 2 nos rebatimentos): garante que luzes ocluídas atrás de paredes não sufoquem luzes visíveis.
     if (allow_local_lights) {
     let light_scale = PT_LIGHT_SCALE_BASE * (1.0 + pt.lighting.y);
     let n_pts = min(lights_count.count.x, PT_MAX_POINT_LIGHTS);
-    var res_w_sum = 0.0;
-    var res_picked_w = 0.0;
-    var res_picked_idx = 0u;
-    var res_picked_contrib = vec3<f32>(0.0);
+    let n_strata = select(2u, 4u, is_primary);
+    var res_w_sum = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
+    var res_picked_w = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
+    var res_picked_idx = array<u32, 4>(0u, 0u, 0u, 0u);
+    var res_picked_contrib = array<vec3<f32>, 4>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
+    var pt_ord = 0u;
     for (var i = 0u; i < n_pts; i = i + 1u) {
-        let to_l_pre = lights[i].pos_range.xyz - p;
-        if (dot(to_l_pre, geom_n) <= 0.0 && dot(to_l_pre, n) <= 0.0) {
-            continue;
-        }
-        let r_pre = lights[i].pos_range.w;
-        if (r_pre > 0.0 && dot(to_l_pre, to_l_pre) >= r_pre * r_pre) {
-            continue;
-        }
         let s = light_incident(p, lights[i]);
         if (s.visible) {
             let nl = max(dot(n, s.l), 0.0);
@@ -508,34 +512,41 @@ fn pt_eval_direct_nee(
                     out = out + contrib;
                 } else {
                     let w = max(pt_luma(contrib), 1e-6);
-                    res_w_sum = res_w_sum + w;
-                    if (pt_rand(rng) * res_w_sum <= w) {
-                        res_picked_w = w;
-                        res_picked_idx = i;
-                        res_picked_contrib = contrib;
+                    let slot = pt_ord % n_strata;
+                    pt_ord = pt_ord + 1u;
+                    res_w_sum[slot] = res_w_sum[slot] + w;
+                    if (pt_rand(rng) * res_w_sum[slot] <= w) {
+                        res_picked_w[slot] = w;
+                        res_picked_idx[slot] = i;
+                        res_picked_contrib[slot] = contrib;
                     }
                 }
             }
         }
     }
-    if (res_picked_w > 0.0) {
-        let to_l = lights[res_picked_idx].pos_range.xyz - p;
-        let dist_l = length(to_l);
-        var vis = vec3<f32>(1.0);
-        if (dist_l > 0.03) {
-            vis = pt_shadow_visibility(p_shadow, to_l / dist_l, dist_l - 0.025);
-        }
-        if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
-            out = out + res_picked_contrib * vis * (res_w_sum / res_picked_w);
+    for (var slot = 0u; slot < n_strata; slot = slot + 1u) {
+        let pick_w = res_picked_w[slot];
+        if (pick_w > 0.0) {
+            let idx = res_picked_idx[slot];
+            let to_l = lights[idx].pos_range.xyz - p;
+            let dist_l = length(to_l);
+            var vis = vec3<f32>(1.0);
+            if (dist_l > 0.03) {
+                vis = pt_shadow_visibility(p_shadow, to_l / dist_l, dist_l - 0.025);
+            }
+            if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
+                out = out + res_picked_contrib[slot] * vis * (res_w_sum[slot] / pick_w);
+            }
         }
     }
 
-    // 3. Luzes de área (quad/disco) + perfil IES + WRS (no máximo 1 raio de sombra por vértice).
+    // 3. Luzes de área (quad/disco) + perfil fotométrico + WRS estratificado (2 estratos).
     let n_area = min(area_lights_count.count.x, PT_MAX_AREA_LIGHTS);
-    var area_w_sum = 0.0;
-    var area_picked_w = 0.0;
-    var area_picked_idx = 0u;
-    var area_picked_contrib = vec3<f32>(0.0);
+    var area_w_sum = array<f32, 2>(0.0, 0.0);
+    var area_picked_w = array<f32, 2>(0.0, 0.0);
+    var area_picked_idx = array<u32, 2>(0u, 0u);
+    var area_picked_contrib = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
+    var area_ord = 0u;
     for (var i = 0u; i < n_area; i = i + 1u) {
         let s = area_light_sample(p, n, v, diffuse, f0, roughness, area_lights[i]);
         if (s.visible) {
@@ -545,28 +556,34 @@ fn pt_eval_direct_nee(
                 out = out + contrib;
             } else {
                 let w = max(pt_luma(contrib), 1e-6);
-                area_w_sum = area_w_sum + w;
-                if (pt_rand(rng) * area_w_sum <= w) {
-                    area_picked_w = w;
-                    area_picked_idx = i;
-                    area_picked_contrib = contrib;
+                let slot = area_ord & 1u;
+                area_ord = area_ord + 1u;
+                area_w_sum[slot] = area_w_sum[slot] + w;
+                if (pt_rand(rng) * area_w_sum[slot] <= w) {
+                    area_picked_w[slot] = w;
+                    area_picked_idx[slot] = i;
+                    area_picked_contrib[slot] = contrib;
                 }
             }
         }
     }
-    if (area_picked_w > 0.0) {
-        let basis = area_light_basis(normalize(area_lights[area_picked_idx].dir_halfh.xyz));
-        let ju = (pt_rand(rng) * 2.0 - 1.0) * area_lights[area_picked_idx].pos_halfw.w;
-        let jv = (pt_rand(rng) * 2.0 - 1.0) * max(area_lights[area_picked_idx].dir_halfh.w, area_lights[area_picked_idx].pos_halfw.w);
-        let area_pt = area_lights[area_picked_idx].pos_halfw.xyz + basis.right * ju + basis.up * jv;
-        let to_a = area_pt - p;
-        let dist_a = length(to_a);
-        var vis = vec3<f32>(1.0);
-        if (dist_a > 0.04) {
-            vis = pt_shadow_visibility(p_shadow, to_a / dist_a, dist_a - 0.03);
-        }
-        if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
-            out = out + area_picked_contrib * vis * (area_w_sum / area_picked_w);
+    for (var slot = 0u; slot < 2u; slot = slot + 1u) {
+        let pick_w = area_picked_w[slot];
+        if (pick_w > 0.0) {
+            let idx = area_picked_idx[slot];
+            let basis = area_light_basis(normalize(area_lights[idx].dir_halfh.xyz));
+            let ju = (pt_rand(rng) * 2.0 - 1.0) * area_lights[idx].pos_halfw.w;
+            let jv = (pt_rand(rng) * 2.0 - 1.0) * max(area_lights[idx].dir_halfh.w, area_lights[idx].pos_halfw.w);
+            let area_pt = area_lights[idx].pos_halfw.xyz + basis.right * ju + basis.up * jv;
+            let to_a = area_pt - p;
+            let dist_a = length(to_a);
+            var vis = vec3<f32>(1.0);
+            if (dist_a > 0.04) {
+                vis = pt_shadow_visibility(p_shadow, to_a / dist_a, dist_a - 0.03);
+            }
+            if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
+                out = out + area_picked_contrib[slot] * vis * (area_w_sum[slot] / pick_w);
+            }
         }
     }
     }
@@ -822,13 +839,12 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 }
             }
 
-            let eff_max_bounces = select(min(max_bounces, 4u), max_bounces, glass_steps > 0u);
+            let eff_max_bounces = max_bounces;
             if (diffuse_bounces >= eff_max_bounces) {
                 break;
             }
             let f0 = pt_f0_de(albedo, metal, spec_v);
-            let allow_local = diffuse_bounces == 0u || pt.sun_dir.z <= 0.0;
-            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, diffuse_bounces == 0u && glass_steps == 0u, allow_local, &rng);
+            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, diffuse_bounces == 0u && glass_steps == 0u, true, &rng);
             let contrib_v = throughput * direct;
             if (diffuse_bounces == 0u) {
                 rad = rad + contrib_v;
@@ -841,9 +857,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             if (diffuse_bounces >= PT_RR_MIN_BOUNCE) {
                 let peak = max(throughput.r, max(throughput.g, throughput.b));
-                let max_p = select(0.65, 0.90, diffuse_bounces == 1u);
-                let scale_p = select(0.80, 1.0, diffuse_bounces == 1u);
-                let surv = clamp(peak * scale_p, PT_RR_MIN_PROB, max_p);
+                let surv = clamp(peak, PT_RR_MIN_PROB, PT_RR_MAX_PROB);
                 if (pt_rand(&rng) > surv) {
                     break;
                 }

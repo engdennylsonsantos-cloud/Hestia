@@ -6502,9 +6502,9 @@ impl FrameGraph {
                                 if profile_on {
                                     prof_gbuffer_ms += batch_gb_t0.elapsed().as_secs_f64() * 1000.0;
                                 }
-                                let need_sky_pass = cur_batch_idx == 0 || tile_has_sky;
+                                let encode_sky_in_g_enc = cur_batch_idx > 0 && tile_has_sky;
                                 let batch_sky_t0 = Instant::now();
-                                if need_sky_pass {
+                                if encode_sky_in_g_enc {
                                     if let Some(link) = self.atmosphere.as_mut() {
                                         prof_sky_calls += 1;
                                         link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
@@ -6630,7 +6630,13 @@ impl FrameGraph {
                                 sky_oct_view: Some(self.ibl.prefiltered_view()),
                             };
                             let reset_batch = samples_done == 0;
-                            let portal_flag = if has_portals && !all_sky && (interior_day || sky_visibility_for_frame < 0.85) {
+                            // Portais do céu só entram com luz diurna; à noite (daylight <= 0.15) enviar
+                            // raios difusos para fora pelas janelas desperdiça amostras em céu preto.
+                            let portal_flag = if has_portals
+                                && !all_sky
+                                && daylight > 0.15
+                                && (interior_day || sky_visibility_for_frame < 0.85)
+                            {
                                 PATHTRACE_FLAG_HAS_PORTALS
                             } else {
                                 0
@@ -6653,6 +6659,56 @@ impl FrameGraph {
                             let mut pt_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                 label: Some("hestia.tile.pathtrace"),
                             });
+                            if cur_batch_idx == 0 && tile_has_sky {
+                                let batch_sky_t0 = Instant::now();
+                                if let Some(link) = self.atmosphere.as_mut() {
+                                    prof_sky_calls += 1;
+                                    link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
+                                    link.set_capture_cloud_batch(Some(cur_batch_idx));
+                                    link.set_frame_astronomy(
+                                        &self.gpu.queue,
+                                        &frame_sky.astro,
+                                        frame_sky.pre_exp_scale,
+                                        Some(frame_sky.cloud_lighting),
+                                    );
+                                    link.encode_sky(
+                                        &self.gpu.device,
+                                        &self.gpu.queue,
+                                        &mut pt_enc,
+                                        &tile_targets,
+                                        mat4_to_uniform(&last_tile_inv_vp),
+                                        [camera.position.x, camera.position.y, camera.position.z],
+                                        &frame_sky.atm_sky,
+                                        settings,
+                                        &atmosphere_plan,
+                                        true,
+                                        1,
+                                    );
+                                } else {
+                                    let mut pass = pt_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                        label: Some("tile-sky-fallback"),
+                                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                            view: &tile_targets.sky_color.view,
+                                            depth_slice: None,
+                                            resolve_target: None,
+                                            ops: wgpu::Operations {
+                                                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                                store: wgpu::StoreOp::Store,
+                                            },
+                                        })],
+                                        depth_stencil_attachment: None,
+                                        timestamp_writes: None,
+                                        occlusion_query_set: None,
+                                        multiview_mask: None,
+                                    });
+                                    pass.set_pipeline(&self.pipelines.sky);
+                                    pass.set_bind_group(0, &self.frame_bind, &[]);
+                                    pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+                                }
+                                if profile_on {
+                                    prof_sky_ms += batch_sky_t0.elapsed().as_secs_f64() * 1000.0;
+                                }
+                            }
                             tile_pt.encode_tile(&self.gpu.queue, &mut pt_enc, &pt_inputs, pt_uniform, reset_batch);
                             self.gpu.queue.submit(Some(pt_enc.finish()));
                             tile_pt.finish_batch(reset_batch, batch);
@@ -6684,18 +6740,7 @@ impl FrameGraph {
                                 }
                             }
                             let valid_acc = crate::captura_blocos::extract_valid_accum(tile, tile_cap, &tile_accum);
-                            let mut eval_orc = orc;
-                            if use_ai_denoise && samples_done >= 32 {
-                                let target_floor = if samples_done >= 64 {
-                                    0.30_f32
-                                } else if samples_done >= 48 {
-                                    0.24_f32
-                                } else {
-                                    0.15_f32
-                                };
-                                eval_orc.noise_target = eval_orc.noise_target.max(target_floor);
-                            }
-                            let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, eval_orc, all_sky);
+                            let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky);
                             let stop_tile = converged && can_stop_now;
                             if profile_on {
                                 prof_pt_read_ms += ptr_t0.elapsed().as_secs_f64() * 1000.0;

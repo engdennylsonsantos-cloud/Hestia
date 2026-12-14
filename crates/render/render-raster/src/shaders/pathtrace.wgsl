@@ -92,7 +92,11 @@ const PT_MAX_GLASS_STEPS: u32 = 6u;
 const PT_FABRIC_CLASS_BASE: f32 = 20.0;
 const PT_WATER_CLASS_BASE: f32 = 40.0;
 const PT_FABRIC_OPEN_PER_TRANSPARENCY: f32 = 0.5;
-const PT_CAUSTIC_DEFLECTION: f32 = 0.2481;
+const PT_CAUSTIC_CELLS_PER_WAVE: f32 = 1.7;
+const PT_CAUSTIC_LINE_WIDTH: f32 = 0.18;
+const PT_CAUSTIC_LINE_MEAN: f32 = 0.22;
+const PT_CAUSTIC_PEAK: f32 = 3.0;
+const PT_CAUSTIC_DEPTH_BLUR: f32 = 0.5;
 const PT_CAUSTIC_GAIN_MAX: f32 = 3.0;
 const PT_SHEEN_CODE_MAX: f32 = 96.0;
 const PT_SHEEN_ROUGH_BASE: f32 = 0.30;
@@ -203,13 +207,46 @@ fn pt_water_up_normal(surf: GpuTriSurface, p: vec3<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(-g.x, -g.y, 1.0));
 }
 
+// Cáustica em rede celular (aproximação barata): bordas de células de Worley (F2 − F1) viram linhas finas e claras, com os
+// pontos das células oscilando com a fase da onda. Espelho de `material_optics::caustic_gain`. Ganho médio ≈ 1.
+fn pt_cell_hash(c: vec2<i32>) -> vec2<f32> {
+    let h = pt_pcg_hash(u32(c.x) * 1597334677u ^ u32(c.y) * 3812015801u);
+    let h2 = pt_pcg_hash(h ^ 0x68e31da4u);
+    return vec2<f32>(f32(h & 0xffffu), f32(h2 & 0xffffu)) / 65535.0;
+}
+
+fn pt_caustic_edge(p: vec2<f32>, phase: f32) -> f32 {
+    let cp = floor(p);
+    let f = p - cp;
+    var d1 = 8.0;
+    var d2 = 8.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let o = pt_cell_hash(vec2<i32>(cp) + vec2<i32>(dx, dy));
+            let pos = vec2<f32>(f32(dx), f32(dy)) + vec2<f32>(0.5) + 0.4 * sin(vec2<f32>(phase) + PT_TAU * o);
+            let d = length(pos - f);
+            if (d < d1) {
+                d2 = d1;
+                d1 = d;
+            } else if (d < d2) {
+                d2 = d;
+            }
+        }
+    }
+    return d2 - d1;
+}
+
 // Ganho de cáustica de um raio de sol que cruza a superfície em `q` a `depth` metros acima do fundo.
 fn pt_caustic_gain(surf: GpuTriSurface, q: vec3<f32>, depth: f32) -> f32 {
     let wp = surf.emissive_flags.xyz;
     if (wp.x <= 0.0) {
         return 1.0;
     }
-    return clamp(1.0 - PT_CAUSTIC_DEFLECTION * max(depth, 0.0) * pt_ripple_laplacian(q.xy, wp), 0.0, PT_CAUSTIC_GAIN_MAX);
+    let cells_per_m = wp.y / PT_TAU * PT_CAUSTIC_CELLS_PER_WAVE;
+    let edge = pt_caustic_edge(q.xy * cells_per_m, wp.z);
+    let line = 1.0 - smoothstep(0.0, PT_CAUSTIC_LINE_WIDTH, edge);
+    let contrast = 1.0 / (1.0 + PT_CAUSTIC_DEPTH_BLUR * max(depth, 0.0));
+    return clamp(1.0 + contrast * PT_CAUSTIC_PEAK * (line - PT_CAUSTIC_LINE_MEAN), 0.0, PT_CAUSTIC_GAIN_MAX);
 }
 
 // Sheen de tecido (Charlie + Neubelt, sem o N·L): espelho de `material_optics::decode_sheen_code` e
@@ -249,8 +286,9 @@ fn pt_glass_tint(surf: GpuTriSurface) -> vec3<f32> {
     }
     let opacity = clamp(surf.albedo_metal.a, 0.0, 1.0);
     let base = clamp(surf.albedo_metal.rgb, vec3<f32>(0.05), vec3<f32>(0.99));
-    // Mistura transmissão proporcional à opacidade arquitetônica preservando saturação de vidro colorido e água.
-    return mix(vec3<f32>(0.98), base, clamp(0.55 + opacity * 0.90, 0.50, 0.96));
+    // Mistura proporcional à opacidade arquitetônica (a mesma composição alfa da prévia). Antes a mistura era 0,55 + 0,90·opacidade:
+    // vidro claro de janela (35 %) passava só 46/68/78 % por vista e a captura saía esverdeada em relação à prévia.
+    return mix(vec3<f32>(0.98), base, clamp(opacity, 0.10, 0.60));
 }
 
 fn pt_glass_shadow_tint(surf: GpuTriSurface) -> vec3<f32> {

@@ -280,6 +280,15 @@ impl MeshUploader {
         gpu_material.extents = extents;
         // 0.2.9: o código de sheen (peso, rugosidade, ganho da cor) viaja em `extents.w` (reservado); o `gbuffer.wgsl` o grava em `gbuffer.ext.a`.
         gpu_material.extents[3] = crate::material_optics::sheen_code_of_material(material) as f32;
+        // 0.2.9: a óptica de água/tecido translúcido vai à prévia pelo passe alfa (só materiais transparentes; o GBuffer não os vê).
+        if is_transparent_material(material.alpha_mode, material.opacity) {
+            if let Some(o) = crate::material_optics::preview_optics(material) {
+                gpu_material.extents[3] = o.extents_w;
+                gpu_material.ext[..3].copy_from_slice(&o.ext_xyz);
+                gpu_material.emissive[..3].copy_from_slice(&o.emissive_rgb);
+                gpu_material.emissive[3] = 0.0;
+            }
+        }
         MaterialEntry::plain(gpu_material, material.double_sided)
             .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
             .with_textures(color, normal, rough, metal, ao, emissive)

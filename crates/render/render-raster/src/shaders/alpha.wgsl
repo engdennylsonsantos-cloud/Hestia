@@ -227,6 +227,41 @@ fn dielectric_f0_from_ior(ior_raw: f32) -> f32 {
     return clamp(r * r, 0.0, 1.0);
 }
 
+// 0.2.9 materiais-pro: água e tecido translúcido na prévia (espelho de `material_optics.rs`; classe em `extents.w`).
+const AL_WATER_CLASS: f32 = 1000.0;
+const AL_FABRIC_CLASS_BASE: f32 = 500.0;
+const AL_WATER_DEPTH_M: f32 = 1.5;
+const AL_FABRIC_OPEN_PER_TRANSPARENCY: f32 = 0.5;
+const AL_RIPPLE_WEIGHTS: vec3<f32> = vec3<f32>(0.5, 0.3, 0.2);
+const AL_RIPPLE_K_RATIO: vec3<f32> = vec3<f32>(1.0, 1.7, 2.3);
+const AL_RIPPLE_PHASE_MUL: vec3<f32> = vec3<f32>(1.0, 1.3, -0.8);
+const AL_RIPPLE_PHASE_OFFSET: vec3<f32> = vec3<f32>(0.0, 1.1, 2.4);
+const AL_RIPPLE_DIR_X: vec3<f32> = vec3<f32>(0.8, -0.5, 0.17364818);
+const AL_RIPPLE_DIR_Y: vec3<f32> = vec3<f32>(0.6, 0.8660254, -0.98480775);
+
+fn al_is_water(m: MaterialGpu) -> bool {
+    return m.extents.w >= AL_WATER_CLASS - 0.5;
+}
+
+fn al_fabric_transmission(m: MaterialGpu) -> f32 {
+    if (m.extents.w >= AL_FABRIC_CLASS_BASE - 0.5 && m.extents.w < AL_WATER_CLASS - 0.5) {
+        return clamp((m.extents.w - AL_FABRIC_CLASS_BASE) / 100.0, 0.0, 1.0);
+    }
+    return 0.0;
+}
+
+// Normal da água com a ondulação (para cima); `wp` = (amplitude m, k 1/m, fase rad).
+fn al_water_up_normal(xy: vec2<f32>, wp: vec3<f32>) -> vec3<f32> {
+    if (wp.x <= 0.0) {
+        return vec3<f32>(0.0, 0.0, 1.0);
+    }
+    let proj = AL_RIPPLE_DIR_X * xy.x + AL_RIPPLE_DIR_Y * xy.y;
+    let arg = wp.y * AL_RIPPLE_K_RATIO * proj + wp.z * AL_RIPPLE_PHASE_MUL + AL_RIPPLE_PHASE_OFFSET;
+    let c = wp.x * AL_RIPPLE_WEIGHTS * wp.y * AL_RIPPLE_K_RATIO * cos(arg);
+    let g = vec2<f32>(dot(c, AL_RIPPLE_DIR_X), dot(c, AL_RIPPLE_DIR_Y));
+    return normalize(vec3<f32>(-g.x, -g.y, 1.0));
+}
+
 struct GlassSurface {
     n: vec3<f32>,
     view: vec3<f32>,
@@ -241,6 +276,10 @@ struct GlassSurface {
     f_slab: f32,
     ior: f32,
     emissive: vec3<f32>,
+    // 0.2.9: tecido translúcido (transmissão difusa 0..1; 0 = não é tecido) e σ da água (zero fora dela).
+    fabric_t: f32,
+    water_sigma: vec3<f32>,
+    is_water: bool,
 };
 
 fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
@@ -272,6 +311,11 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
     let raw_n = tangent * ts.x + bitangent * ts.y + n_base * ts.z;
     let mapped_n = select(n_base, normalize(raw_n), dot(raw_n, raw_n) > 1e-20);
     var n = select(n_base, mapped_n, m.flags.y == 1u);
+    let water = al_is_water(m);
+    if (water) {
+        // Água: a normal vem da ondulação (a superfície é horizontal); o lado de quem olha é ajustado logo abaixo.
+        n = al_water_up_normal(in.world.xy, m.ext.xyz);
+    }
 
     let view = normalize(frame.camera_pos.xyz - in.world);
     if (dot(n, view) < 0.0) {
@@ -299,12 +343,38 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
     let f_slab = mix(thin_slab_fresnel(n_dot_v, f0_diel), f0_scalar, metalness * 0.5) * ao_factor;
     let emissive = m.emissive.rgb * m.emissive.a * select(vec3<f32>(1.0), emissive_s.rgb, has_emissive);
 
-    return GlassSurface(n, view, n_dot_v, albedo, opacity, roughness, r_refl, frost, metalness, f0, f_slab, ior, emissive);
+    let sigma = select(vec3<f32>(0.0), m.emissive.rgb, water);
+    return GlassSurface(n, view, n_dot_v, albedo, opacity, roughness, r_refl, frost, metalness, f0, f_slab, ior, select(emissive, vec3<f32>(0.0), water), al_fabric_transmission(m), sigma, water);
+}
+
+// Luz que atravessa o tecido translúcido e sai espalhada pelo lado de quem olha: sol e céu do lado de trás.
+fn fabric_back_glow(surf: GlassSurface) -> vec3<f32> {
+    if (surf.fabric_t <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    let open = (1.0 - surf.opacity) * AL_FABRIC_OPEN_PER_TRANSPARENCY;
+    let back = -surf.n;
+    let sun = normalize(frame.sun_dir.xyz);
+    let sun_back = frame.sun_color.rgb * max(dot(back, sun), 0.0);
+    let sky_back = max(sh9_irradiance(back) / PI, vec3<f32>(0.0)) * max(frame.lighting.x, 0.25);
+    return sanitize_hdr(surf.albedo * (1.0 - open) * surf.fabric_t * (sun_back + sky_back), GLASS_SPECULAR_MAX_RADIANCE);
 }
 
 @fragment
 fn fs_alpha_transmit(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surf = eval_glass_surface(in, front);
+    if (surf.is_water) {
+        // Água: sem tinta na interface; a cor vem da absorção de Beer–Lambert no percurso (ida e volta até o fundo nominal).
+        let path = 2.0 * AL_WATER_DEPTH_M / max(surf.n_dot_v, 0.35);
+        let t_water = exp(-surf.water_sigma * path);
+        return vec4<f32>(clamp(t_water * (1.0 - surf.f_slab), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    }
+    if (surf.fabric_t > 0.0) {
+        // Voil: a trama aberta deixa ver o que está atrás e o resto só deixa um vulto escurecido (a luz difusa entra no reflect).
+        let open = (1.0 - surf.opacity) * AL_FABRIC_OPEN_PER_TRANSPARENCY;
+        let behind = open + (1.0 - open) * surf.fabric_t * 0.35;
+        return vec4<f32>(clamp(vec3<f32>(behind) * mix(vec3<f32>(1.0), surf.albedo, 0.35), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    }
     var opacity_pass: f32;
     var tint: vec3<f32>;
     if (surf.ior > 1.05 && surf.metalness < 0.5) {
@@ -343,7 +413,7 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let op_diffuse = smoothstep(0.35, 0.98, surf.opacity);
     let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * max(surf.frost, op_diffuse), 0.0, 1.0)
         * surf.opacity * (1.0 - surf.f_slab);
-    let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight;
+    let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight * select(1.0, 0.0, surf.is_water);
 
     let sun = normalize(frame.sun_dir.xyz);
     let n_dot_l = max(dot(surf.n, sun), 0.0);
@@ -397,8 +467,8 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         }
     }
 
-    // 5. Emissivo próprio do material (ex.: vitral ou painel luminoso translúcido).
-    out = sanitize_hdr(out + surf.emissive * surf.opacity, HDR_F16_MAX);
+    // 5. Emissivo próprio do material (ex.: vitral ou painel luminoso translúcido) e brilho de contraluz do tecido.
+    out = sanitize_hdr(out + fabric_back_glow(surf) + surf.emissive * surf.opacity, HDR_F16_MAX);
     return vec4<f32>(out, 1.0);
 }
 
@@ -411,7 +481,7 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
     let op_diffuse = smoothstep(0.35, 0.98, surf.opacity);
     let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * max(surf.frost, op_diffuse), 0.0, 1.0)
         * surf.opacity * (1.0 - surf.f_slab);
-    let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight;
+    let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight * select(1.0, 0.0, surf.is_water);
 
     var out = vec3<f32>(0.0);
     let sun = normalize(frame.sun_dir.xyz);
@@ -464,6 +534,6 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
         }
     }
 
-    out = sanitize_hdr(out + surf.emissive * surf.opacity, HDR_F16_MAX);
+    out = sanitize_hdr(out + fabric_back_glow(surf) + surf.emissive * surf.opacity, HDR_F16_MAX);
     return vec4<f32>(out, 1.0);
 }

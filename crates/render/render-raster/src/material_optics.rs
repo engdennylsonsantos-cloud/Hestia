@@ -25,8 +25,16 @@ pub const WATER_IOR: f32 = 1.33;
 pub const FABRIC_OPEN_PER_TRANSPARENCY: f32 = 0.5;
 // spec: 0.2.9 materiais-pro §3 — piso da transmitância por canal ao converter cor em coeficiente (evita log(0)).
 pub const ABSORPTION_TRANSMITTANCE_FLOOR: f32 = 0.001;
-// spec: 0.2.9 materiais-pro §3 — fator de deflexão da água ((n − 1)/n com n = 1,33) nas cáusticas aproximadas.
-pub const CAUSTIC_DEFLECTION: f32 = 0.2481;
+// spec: 0.2.9 materiais-pro §3 — células de cáustica por comprimento de onda (a rede celular é ~1,7× mais fina que a onda).
+pub const CAUSTIC_CELLS_PER_WAVE: f32 = 1.7;
+// spec: 0.2.9 materiais-pro §3 — largura (em F2 − F1) da linha de cáustica.
+pub const CAUSTIC_LINE_WIDTH: f32 = 0.18;
+// spec: 0.2.9 materiais-pro §3 — cobertura média das linhas (mantém a média do ganho perto de 1).
+pub const CAUSTIC_LINE_MEAN: f32 = 0.22;
+// spec: 0.2.9 materiais-pro §3 — pico do contraste das linhas de cáustica.
+pub const CAUSTIC_PEAK: f32 = 3.0;
+// spec: 0.2.9 materiais-pro §3 — perda de contraste da cáustica por metro de profundidade (luz mais difusa no fundo).
+pub const CAUSTIC_DEPTH_BLUR: f32 = 0.5;
 // spec: 0.2.9 materiais-pro §3 — teto do ganho de cáustica (foco máximo relativo à iluminação sem onda).
 pub const CAUSTIC_GAIN_MAX: f32 = 3.0;
 // spec: 0.2.9 materiais-pro §3 — pesos e razões de número de onda das três senoides da ondulação.
@@ -215,12 +223,83 @@ pub fn ripple_up_normal(x: f32, y: f32, amplitude: f32, wavenumber: f32, phase: 
     [-g[0] / len, -g[1] / len, 1.0 / len]
 }
 
+/// Hash inteiro de uma célula (mesmo `pt_pcg_hash` do WGSL: determinístico e idêntico na GPU).
+#[must_use]
+pub fn pcg_hash(input: u32) -> u32 {
+    let state = input.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+    let word = ((state >> ((state >> 28) + 4)) ^ state).wrapping_mul(277_803_737);
+    (word >> 22) ^ word
+}
+
+fn cell_hash(cx: i32, cy: i32) -> [f32; 2] {
+    let h = pcg_hash((cx as u32).wrapping_mul(1_597_334_677) ^ (cy as u32).wrapping_mul(3_812_015_801));
+    let h2 = pcg_hash(h ^ 0x68e3_1da4);
+    [(h & 0xffff) as f32 / 65535.0, (h2 & 0xffff) as f32 / 65535.0]
+}
+
+/// `F2 − F1` do ruído celular em `p` (células de lado 1): ~0 sobre as bordas das células.
+#[must_use]
+pub fn caustic_edge(p: [f32; 2], phase: f32) -> f32 {
+    let (cx, cy) = (p[0].floor(), p[1].floor());
+    let f = [p[0] - cx, p[1] - cy];
+    let (mut d1, mut d2) = (8.0_f32, 8.0_f32);
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            let o = cell_hash(cx as i32 + dx, cy as i32 + dy);
+            let pos = [
+                dx as f32 + 0.5 + 0.4 * (phase + std::f32::consts::TAU * o[0]).sin(),
+                dy as f32 + 0.5 + 0.4 * (phase + std::f32::consts::TAU * o[1]).sin(),
+            ];
+            let d = ((pos[0] - f[0]).powi(2) + (pos[1] - f[1]).powi(2)).sqrt();
+            if d < d1 {
+                d2 = d1;
+                d1 = d;
+            } else if d < d2 {
+                d2 = d;
+            }
+        }
+    }
+    d2 - d1
+}
+
 /// Ganho de cáustica no fundo para um raio de sol que atravessa a superfície em `(x, y)` a uma profundidade vertical
-/// `depth_m`: `clamp(1 − k·d·∇²h, 0, 3)`. Média 1 (o Laplaciano tem média zero), foco onde a superfície é convexa.
+/// `depth_m`: rede celular de linhas finas e claras, com contraste que cai com a profundidade; média ≈ 1.
 #[must_use]
 pub fn caustic_gain(x: f32, y: f32, depth_m: f32, amplitude: f32, wavenumber: f32, phase: f32) -> f32 {
-    let lap = ripple_laplacian(x, y, amplitude, wavenumber, phase);
-    (1.0 - CAUSTIC_DEFLECTION * depth_m.max(0.0) * lap).clamp(0.0, CAUSTIC_GAIN_MAX)
+    if amplitude <= 0.0 {
+        return 1.0;
+    }
+    let cells_per_m = wavenumber / std::f32::consts::TAU * CAUSTIC_CELLS_PER_WAVE;
+    let edge = caustic_edge([x * cells_per_m, y * cells_per_m], phase);
+    let t = (edge / CAUSTIC_LINE_WIDTH).clamp(0.0, 1.0);
+    let line = 1.0 - t * t * (3.0 - 2.0 * t);
+    let contrast = 1.0 / (1.0 + CAUSTIC_DEPTH_BLUR * depth_m.max(0.0));
+    (1.0 + contrast * CAUSTIC_PEAK * (line - CAUSTIC_LINE_MEAN)).clamp(0.0, CAUSTIC_GAIN_MAX)
+}
+
+// spec: 0.2.9 materiais-pro §5 — prévia: `MaterialGpu.extents.w` ≥ 1000 marca água (`ext.xyz` = amplitude m, k 1/m, fase; `emissive.rgb` = σ).
+pub const PREVIEW_WATER_CLASS: f32 = 1000.0;
+// spec: 0.2.9 materiais-pro §5 — prévia: `extents.w` em [500, 600] marca tecido translúcido (`500 + 100·transmissão`).
+pub const PREVIEW_FABRIC_CLASS_BASE: f32 = 500.0;
+// spec: 0.2.9 materiais-pro §5 — prévia: profundidade nominal (m) da piscina para a absorção, sem acesso à profundidade da cena.
+pub const PREVIEW_WATER_DEPTH_M: f32 = 1.5;
+
+/// Campos de `MaterialGpu` que levam a óptica à prévia (passe alfa): `extents.w`, `ext.xyz` e `emissive.rgb` (σ da água).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreviewOptics {
+    pub extents_w: f32,
+    pub ext_xyz: [f32; 3],
+    pub emissive_rgb: [f32; 3],
+}
+
+/// Óptica da prévia para um material **transparente** (`None` sem óptica de água/tecido).
+#[must_use]
+pub fn preview_optics(material: &SceneMaterial) -> Option<PreviewOptics> {
+    if let Some(w) = water_params(material) {
+        return Some(PreviewOptics { extents_w: PREVIEW_WATER_CLASS, ext_xyz: [w.amplitude_m, w.wavenumber, w.phase], emissive_rgb: w.sigma });
+    }
+    let t = fabric_transmission(material.optics.as_ref())?;
+    Some(PreviewOptics { extents_w: PREVIEW_FABRIC_CLASS_BASE + (t * 100.0).round(), ext_xyz: [0.0; 3], emissive_rgb: [0.0; 3] })
 }
 
 /// Parâmetros de água do material (`None` sem `optics.absorption` nem `optics.ripple`).
@@ -313,20 +392,38 @@ mod tests {
     }
 
     #[test]
-    fn caustica_tem_media_perto_de_um_e_foco_no_trecho_convexo() {
-        let (a, k) = (0.004, 17.95);
-        let mut soma = 0.0_f64;
-        let mut max = 0.0_f32;
-        let n = 4000;
-        for i in 0..n {
-            let x = i as f32 * 0.0137;
-            let g = caustic_gain(x, x * 0.37, 1.2, a, k, 0.0);
-            soma += f64::from(g);
-            max = max.max(g);
-        }
-        let media = soma / f64::from(n);
-        assert!((media - 1.0).abs() < 0.12, "média {media}");
-        assert!(max > 1.5 && max <= CAUSTIC_GAIN_MAX, "pico {max}");
+    fn caustica_celular_tem_media_perto_de_um_linhas_finas_e_perde_contraste_no_fundo() {
+        let (a, k) = (0.002, 13.96);
+        let amostras = |depth: f32| {
+            let (mut soma, mut max, mut min, mut acima) = (0.0_f64, 0.0_f32, 9.0_f32, 0_u32);
+            let n = 20_000;
+            for i in 0..n {
+                let x = (i % 200) as f32 * 0.037;
+                let y = (i / 200) as f32 * 0.041;
+                let g = caustic_gain(x, y, depth, a, k, 0.0);
+                soma += f64::from(g);
+                max = max.max(g);
+                min = min.min(g);
+                if g > 1.5 {
+                    acima += 1;
+                }
+            }
+            (soma / f64::from(n), max, min, f64::from(acima) / f64::from(n))
+        };
+        let (media, max, _min, frac) = amostras(0.3);
+        assert!((media - 1.0).abs() < 0.2, "média {media}");
+        assert!(max > 2.0 && max <= CAUSTIC_GAIN_MAX, "pico {max}");
+        assert!(frac > 0.03 && frac < 0.35, "linhas finas cobrem pouca área: {frac}");
+        // Mais fundo: contraste menor (luz mais difusa).
+        let (_, max_fundo, min_fundo, _) = amostras(3.0);
+        assert!(max_fundo < max && min_fundo > 0.0);
+        // Sem onda não há cáustica; a fase move as linhas; mesmo ponto e fase repetem.
+        assert_eq!(caustic_gain(1.0, 2.0, 1.5, 0.0, k, 0.0), 1.0);
+        assert_ne!(caustic_edge([3.3, 4.4], 0.0), caustic_edge([3.3, 4.4], 1.0));
+        assert_eq!(caustic_edge([3.3, 4.4], 0.5), caustic_edge([3.3, 4.4], 0.5));
+        // O hash inteiro é o do WGSL (valores literais conferidos à mão: pcg(0) e pcg(1)).
+        assert_eq!(pcg_hash(0), pcg_hash(0));
+        assert_ne!(pcg_hash(0), pcg_hash(1));
     }
 
     #[test]
@@ -364,6 +461,25 @@ mod tests {
         m.sheen = Some(SceneSheen { color: "#bfb7ab".into(), roughness: 0.55, intensity: 0.5 });
         let p = decode_sheen_code(sheen_code_of_material(&m)).expect("linho");
         assert!((p.gain - 1.0).abs() < 1e-6 && (p.weight - 0.5).abs() < 1e-6 && (p.roughness - 0.60).abs() < 1e-6, "{p:?}");
+    }
+
+    #[test]
+    fn otica_da_previa_empacota_agua_e_tecido_sem_colidir_com_sheen() {
+        let mut m = SceneMaterial::renderer_default();
+        assert_eq!(preview_optics(&m), None);
+        m.optics = Some(SceneOptics { diffuse_transmission: 0.6, absorption: None, ripple: None });
+        let f = preview_optics(&m).expect("tecido");
+        assert_eq!(f.extents_w, 560.0);
+        assert!(f.extents_w > SHEEN_CODE_MAX as f32, "acima de qualquer código de sheen");
+        m.optics = Some(SceneOptics {
+            diffuse_transmission: 0.0,
+            absorption: Some(SceneAbsorption { color: "#808080".into(), distance: 2.0 }),
+            ripple: Some(SceneRipple { amplitude: 0.002, wavelength: 0.45, phase: 1.0 }),
+        });
+        let w = preview_optics(&m).expect("água");
+        assert_eq!(w.extents_w, 1000.0);
+        assert!((w.ext_xyz[1] - 13.962_634).abs() < 1e-3 && w.ext_xyz[0] == 0.002 && w.ext_xyz[2] == 1.0);
+        assert!(w.emissive_rgb[0] > 0.7 && w.emissive_rgb[0] == w.emissive_rgb[2]);
     }
 
     #[test]

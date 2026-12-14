@@ -46,6 +46,8 @@ fn wgsl_do_pathtrace_com_tecido_agua_e_sheen_valida_na_cpu() {
         "pt_ripple_laplacian",
         "pt_water_up_normal",
         "pt_caustic_gain",
+        "pt_caustic_edge",
+        "pt_cell_hash",
         "pt_sheen_brdf",
         "pt_sheen_from_ext_alpha",
         "pt_sheen_color",
@@ -60,7 +62,11 @@ fn constantes_do_pathtrace_batem_com_o_espelho_cpu() {
     assert_eq!(const_f32(w, "PT_FABRIC_CLASS_BASE"), mo::FABRIC_CLASS_BASE);
     assert_eq!(const_f32(w, "PT_WATER_CLASS_BASE"), mo::WATER_CLASS_BASE);
     assert_eq!(const_f32(w, "PT_FABRIC_OPEN_PER_TRANSPARENCY"), mo::FABRIC_OPEN_PER_TRANSPARENCY);
-    assert_eq!(const_f32(w, "PT_CAUSTIC_DEFLECTION"), mo::CAUSTIC_DEFLECTION);
+    assert_eq!(const_f32(w, "PT_CAUSTIC_CELLS_PER_WAVE"), mo::CAUSTIC_CELLS_PER_WAVE);
+    assert_eq!(const_f32(w, "PT_CAUSTIC_LINE_WIDTH"), mo::CAUSTIC_LINE_WIDTH);
+    assert_eq!(const_f32(w, "PT_CAUSTIC_LINE_MEAN"), mo::CAUSTIC_LINE_MEAN);
+    assert_eq!(const_f32(w, "PT_CAUSTIC_PEAK"), mo::CAUSTIC_PEAK);
+    assert_eq!(const_f32(w, "PT_CAUSTIC_DEPTH_BLUR"), mo::CAUSTIC_DEPTH_BLUR);
     assert_eq!(const_f32(w, "PT_CAUSTIC_GAIN_MAX"), mo::CAUSTIC_GAIN_MAX);
     assert_eq!(const_f32(w, "PT_SHEEN_CODE_MAX"), mo::SHEEN_CODE_MAX as f32);
     assert_eq!(const_f32(w, "PT_SHEEN_ROUGH_BASE"), mo::SHEEN_ROUGH_BASE);
@@ -104,4 +110,35 @@ fn classes_de_superficie_do_wgsl_separam_vidro_tecido_e_agua() {
         assert!(mo::fabric_class(t) >= 20.0 && mo::fabric_class(t) <= 21.0);
         assert!(mo::decode_water_ior(mo::fabric_class(t)).is_none());
     }
+}
+
+fn alpha_wgsl() -> String {
+    // Mesma ordem de montagem do passe alfa: luzes, luzes de área, IES e o próprio shader.
+    format!(
+        "{}\n{}\n{}\n{}",
+        include_str!("../src/shaders/lights.wgsl"),
+        include_str!("../src/shaders/area_lights.wgsl"),
+        include_str!("../src/shaders/ies.wgsl"),
+        include_str!("../src/shaders/alpha.wgsl")
+    )
+}
+
+#[test]
+fn passe_alfa_da_previa_valida_e_repete_as_constantes_da_optica() {
+    let w = alpha_wgsl();
+    let module = validate("alpha", &w);
+    let names: Vec<&str> = module.functions.iter().filter_map(|(_, f)| f.name.as_deref()).collect();
+    for f in ["al_is_water", "al_fabric_transmission", "al_water_up_normal", "fabric_back_glow"] {
+        assert!(names.contains(&f), "função ausente em alpha.wgsl: {f}");
+    }
+    assert_eq!(const_f32(&w, "AL_WATER_CLASS"), mo::PREVIEW_WATER_CLASS);
+    assert_eq!(const_f32(&w, "AL_FABRIC_CLASS_BASE"), mo::PREVIEW_FABRIC_CLASS_BASE);
+    assert_eq!(const_f32(&w, "AL_WATER_DEPTH_M"), mo::PREVIEW_WATER_DEPTH_M);
+    assert_eq!(const_f32(&w, "AL_FABRIC_OPEN_PER_TRANSPARENCY"), mo::FABRIC_OPEN_PER_TRANSPARENCY);
+    assert_eq!(const_vec3(&w, "AL_RIPPLE_WEIGHTS"), mo::RIPPLE_WEIGHTS);
+    assert_eq!(const_vec3(&w, "AL_RIPPLE_K_RATIO"), mo::RIPPLE_K_RATIO);
+    assert_eq!(const_vec3(&w, "AL_RIPPLE_PHASE_MUL"), mo::RIPPLE_PHASE_MUL);
+    assert_eq!(const_vec3(&w, "AL_RIPPLE_PHASE_OFFSET"), mo::RIPPLE_PHASE_OFFSET);
+    assert_eq!(const_vec3(&w, "AL_RIPPLE_DIR_X"), [mo::RIPPLE_DIRS[0][0], mo::RIPPLE_DIRS[1][0], mo::RIPPLE_DIRS[2][0]]);
+    assert_eq!(const_vec3(&w, "AL_RIPPLE_DIR_Y"), [mo::RIPPLE_DIRS[0][1], mo::RIPPLE_DIRS[1][1], mo::RIPPLE_DIRS[2][1]]);
 }

@@ -557,11 +557,12 @@ fn montar_guarda(cena: &Cena, gid: u32, g: &GuardaCorpoLinha, tipo: &Tipo, trech
         let perc = Percurso::de(&tr);
         for (pn, lista) in paineis.iter().zip(&saida.paineis) {
             for gp in lista {
-                let (a, b) = (perc.amostra(gp.s0), perc.amostra(gp.s1));
-                let z0 = a.z.min(b.z) + pn.h_base + pn.desl_base;
-                let h = pn.h_topo + pn.desl_topo - (pn.h_base + pn.desl_base);
+                let base = pn.h_base + pn.desl_base;
+                let h = pn.h_topo + pn.desl_topo - base;
                 if h > 1e-9 && pn.familia != dist::FAM_CABO {
-                    let mut pc = PecaGC::painel(gid, No3 { x: a.x, y: a.y, z: z0 }, No3 { x: b.x, y: b.y, z: z0 }, h, pn.espessura);
+                    // O painel segue a polilinha do vão (os nós interiores preservam quinas em planta e corte, como a malha).
+                    let nos: Vec<No3> = dist::amostras(&perc, gp.s0, gp.s1).into_iter().map(|(_, a)| No3 { x: a.x, y: a.y, z: a.z + base }).collect();
+                    let mut pc = PecaGC::painel_nos(gid, nos, h, pn.espessura);
                     pc.material_num = pn.material;
                     // Área líquida: a seção do painel perde a fração aberta (furos da chapa perfurada, malha da tela); `gc_quant` lê a razão.
                     pc.area_secao *= 1.0 - fracao_aberta(pn);

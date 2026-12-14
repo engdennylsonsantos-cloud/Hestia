@@ -78,7 +78,11 @@ pub fn guarda_corte(pecas: &[PecaGC], ox: f64, oy: f64, dx: f64, dy: f64, profun
                     segmento(&mut out, &pl, p, w[0], w[1], *largura, *altura, profundidade, true);
                 }
             }
-            FormaGC::Painel { a, b, altura, espessura } => segmento(&mut out, &pl, p, *a, *b, *espessura, *altura, profundidade, false),
+            FormaGC::Painel { nos, altura, espessura } => {
+                for w in nos.windows(2) {
+                    segmento(&mut out, &pl, p, w[0], w[1], *espessura, *altura, profundidade, false);
+                }
+            }
         }
     }
     out

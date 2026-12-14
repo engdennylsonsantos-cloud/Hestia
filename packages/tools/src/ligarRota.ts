@@ -2,7 +2,6 @@ import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
   declividadePadraoDoTubo,
-  planejarCaminhoEmbutido,
   podeEncaixarDnDiferente,
   regrasDoTubo,
   tipoDaFamiliaDeTubo,
@@ -14,14 +13,14 @@ import { familiaDaBiblioteca, isComponent, notaDe, type Familia, type Id, type P
 import { t as traduzir, type Lang } from './i18n.ts';
 import { caimentoDaRota } from './ligarRotaCaimento.ts';
 import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
+import { CADEIAS_DO_TUBO, candidatosPortaAPorta, chaveRota, ehTuboDeProjeto } from './ligarRotaPortaAPorta.ts';
 import { pickRoomAt } from './roomPick.ts';
-import { dnNominalDaPonta, ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
-import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
-import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
+import { dnNominalDaPonta, ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import type { PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo, semDerivacao } from './tuboMeio.ts';
 import { bloqueio, ensaiarPlano, planoVazio, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
-import { planejarPrumada, recuosDoJoelho, type ModoCota } from './tuboPrumada.ts';
-import { comPes, conferirCadeia, familiasDasRegras, rotasEmEixos, verificarTraco, type EntradaRota, type PlanoCadeia, type Verificacao } from './tuboRota.ts';
+import { planejarPrumada, type ModoCota } from './tuboPrumada.ts';
+import { comPes, conferirCadeia, familiasDasRegras, rotasEmEixos, type EntradaRota, type PlanoCadeia, type Verificacao } from './tuboRota.ts';
 
 /**
  * Rota automática para a ferramenta Ligar (ficha M12). Pureza total: planeja até 4 alternativas ordenadas
@@ -30,8 +29,6 @@ import { comPes, conferirCadeia, familiasDasRegras, rotasEmEixos, verificarTraco
  */
 
 const RAIO_BUSCA_PADRAO = 30;
-const MARGEM_JOELHOS = 0.02;
-const DESVIO_PADRAO = 0.1;
 const TOL_DN_MM = 0.5;
 const SENO_45 = Math.SQRT1_2;
 
@@ -65,6 +62,8 @@ export interface AlternativaLigacao extends PlanoTrecho {
   rotuloPeca: RotuloPecaLigacao;
   trechos: number;
   comprimento: number;
+  /** Rota do planejador por tipo de tubo (embutido, margeando as paredes): vem antes das demais, qualquer que seja o comprimento. */
+  doTubo?: true;
 }
 
 const dist3 = (u: readonly number[], v: readonly number[]): number =>
@@ -76,11 +75,6 @@ const comprimentoDaCadeia = (pts: readonly PontoTubo[]): number =>
 function dnNominal(p: Project, compId: Id, lig: LigacaoNoMundo): number {
   return dnNominalDaPonta(p, { componentId: compId, lig });
 }
-
-const ehTuboDeProjeto = (p: Project, c: { familyId: string } & Parameters<typeof extremosDoTubo>[1]): boolean => {
-  const cat = p.componentFamilies?.[c.familyId]?.categoria;
-  return (cat === 'tubulacao' || cat === 'eletroduto') && extremosDoTubo(p, c) !== null;
-};
 
 function familiaDeTuboPara(p: Project, origId: Id, destId: Id | null, dominio: string, diamOrig: number): string | null {
   const cO = p.elements[origId];
@@ -206,25 +200,6 @@ function resolverAlvoNoAmbiente(p: Project, origem: LigacaoAberta, at: Vec2, lev
   return cand[0]?.l ?? null;
 }
 
-const chaveRota = (pts: readonly PontoTubo[]): string =>
-  pts.map((q) => `${Math.round(q.xyz[0] * 1000)},${Math.round(q.xyz[1] * 1000)},${Math.round(q.xyz[2] * 1000)}`).join('|');
-
-function saidasEChegadas(p: Project, a: PontoTubo, b: PontoTubo, orig: LigacaoAberta, dest: LigacaoAberta | null, famTuboId: string): { saidas: readonly Eixo[] | null; chegadas: readonly Eixo[] | null } {
-  const eixoA = eixoDaDirecao(orig.lig.direcaoMundo);
-  const cO = p.elements[orig.componentId];
-  const ehTuboO = isComponent(cO) && cO.familyId === famTuboId && ehTuboDeProjeto(p, cO);
-  const saidas = a.direcao ? (eixoA ? [eixoA] : null) : ehTuboO && eixoA ? EIXOS.filter((e) => e !== eixoOposto(eixoA)) : null;
-  let chegadas: readonly Eixo[] | null = null;
-  if (dest) {
-    const eixoB = eixoDaDirecao(dest.lig.direcaoMundo);
-    const cD = p.elements[dest.componentId];
-    const ehTuboD = isComponent(cD) && cD.familyId === famTuboId && ehTuboDeProjeto(p, cD);
-    if (b.direcao) chegadas = eixoB ? [eixoOposto(eixoB)] : null;
-    else if (ehTuboD && eixoB) chegadas = EIXOS.filter((e) => e !== eixoB);
-  }
-  return { saidas, chegadas };
-}
-
 const ambienteFalso = ambienteEnsaioRota;
 
 function candidatosDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, meio: MeioDeTubo, naOrigem: boolean): Array<{ v: Verificacao; rotulo: RotuloPecaLigacao }> {
@@ -264,48 +239,6 @@ function candidatosDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, meio: M
   }
   if (out.length === 0 && primeiroErro) return [{ v: primeiroErro, rotulo: 'Ramal' }];
   return out;
-}
-
-function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, b: PontoTubo, orig: LigacaoAberta, dest: LigacaoAberta, famTuboId: string): Verificacao[] {
-  const { saidas, chegadas } = saidasEChegadas(p, a, b, orig, dest, famTuboId);
-  const regras = e.regras;
-  const [r0, r1] = regras ? recuosDoJoelho(p, regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]) : [0, 0];
-  const recuo = Math.max(r0, r1);
-  const minimo = recuo > 0 ? 2 * recuo + MARGEM_JOELHOS : 0.05;
-  // O desvio em U/Z também é um trecho entre dois joelhos: nunca menor que o mínimo (em bitola pequena 3×recuo fica abaixo).
-  const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_PADRAO;
-  const cadeias: PlanoCadeia[] = [];
-  const vistos = new Set<string>();
-  const adicionarPts = (pts: PontoTubo[]): void => {
-    const k = chaveRota(pts);
-    if (vistos.has(k)) return;
-    vistos.add(k);
-    cadeias.push({ pts, dns: pts.slice(1).map(() => e.dn) });
-  };
-  // Mesma parede: a opção padrão é seguir embutido dentro da espessura (ficha fix-embutido), com a direção das portas.
-  if (e.respeitaEntradas && e.embutido !== false && e.ctx.pontas.inicio.dominio === 'eletroduto') {
-    const embutido = planejarCaminhoEmbutido(p, e.levelId, a, b, { flexivel: e.ctx.pontas.inicio.flexivel ?? false });
-    if (embutido && embutido.pontos.length >= 2) {
-      adicionarPts(embutido.pontos.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })));
-    }
-  }
-  for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
-    for (const c of listarCaminhosOrtogonais(a.xyz, b.xyz, saidas, chegadas, modo, minimo, desvio, 12)) {
-      adicionarPts([a, ...c.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b]);
-    }
-  }
-  if (cadeias.length === 0) return [verificarTraco({ ...e, respeitaEntradas: true }, a, b, [])];
-  const viaveis: Verificacao[] = [];
-  let primeiroErro: Verificacao | null = null;
-  // Com declividade, a rota ortogonal (que respeita a direção das portas) ganha a cota do caimento a partir da origem.
-  const cadeiasFinais = e.declividade === 0 ? cadeias : cadeias.map((c): PlanoCadeia => ({ ...c, pts: caimentoDaRota(c.pts, e.declividade) }));
-  for (const c of cadeiasFinais) {
-    const v = conferirCadeia(e, c, [], Boolean(regras && temConexoes(p, regras)));
-    if (!v.bloqueio) viaveis.push(v);
-    else primeiroErro ??= v;
-    if (viaveis.length >= 6) break;
-  }
-  return viaveis.length > 0 ? viaveis : [primeiroErro ?? verificarTraco(e, a, b, [])];
 }
 
 /**
@@ -477,6 +410,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         continue;
       }
       const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, rotuloDePortaAPorta(v.pts, a.xyz[2], b.xyz[2], opc.lang ?? 'pt'));
+      if (CADEIAS_DO_TUBO.has(v)) alt.doTubo = true;
       if (opc.ensaiar === false) {
         candidatas.push(alt);
         continue;
@@ -501,6 +435,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     return bloqAlt('Não há rota viável entre os dois pontos.', 'Sugestão: mude a cota ou aproxime os pontos com a ferramenta Tubo.', origPos, destPos);
   }
   candidatas.sort((x, y) => {
+    if ((x.doTubo === true) !== (y.doTubo === true)) return x.doTubo === true ? -1 : 1;
     if (x.trechos !== y.trechos) return x.trechos - y.trechos;
     if (Math.abs(x.comprimento - y.comprimento) > 1e-6) return x.comprimento - y.comprimento;
     return chaveRota(x.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))).localeCompare(chaveRota(y.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))));

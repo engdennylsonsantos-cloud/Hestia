@@ -1,5 +1,6 @@
 import { isOpening, isWall, levelElevation, wallThicknessOf, wallType, type Id, type Project } from '@hestia/model';
 import { planejarCaminhoEmbutido } from './eletrodutoEmbutido.ts';
+import { nivelTemParedeObliqua, planejarRotasDoTubo, type OpcoesRotaDoTubo } from './rotaPorTubo.ts';
 import type { PortaDeEletroduto } from './ligarCircuitoAoQuadro.ts';
 
 export type { PortaDeEletroduto } from './ligarCircuitoAoQuadro.ts';
@@ -231,12 +232,18 @@ export function calcularCaminhoPelaLaje(
   de: PortaDeEletroduto,
   para: PortaDeEletroduto,
   cotaM: number,
+  tubo: Partial<OpcoesRotaDoTubo> = {},
 ): V3[] {
   // Mesma parede: o eletroduto corre embutido dentro da espessura e não sobe até a laje (ficha fix-embutido). Quando os
   // pontos estão a profundidades diferentes, o desvio entre as paredes internas da caixa e do quadro é curto demais para
   // as conexões; aí a rota sobe à laje em vez de ser recusada na gravação.
-  const embutido = planejarCaminhoEmbutido(p, levelId, de, para);
+  const embutido = planejarCaminhoEmbutido(p, levelId, de, para, { flexivel: tubo.flexivel === true });
   if (embutido && trechosCabemEmbutido(embutido.pontos)) return embutido.pontos;
+  // O tubo flexível (e o rígido em pavimento com parede inclinada ou curva) segue as paredes: embutido, margeando ou atravessando.
+  if (tubo.flexivel === true || nivelTemParedeObliqua(p, levelId)) {
+    const rota = planejarRotasDoTubo(p, levelId, de, para, { ...tubo, flexivel: tubo.flexivel === true })[0];
+    if (rota) return rota.pontos;
+  }
   const entDe = alinharPontoComEntrada(de, para.xyz[0], para.xyz[1], true);
   const entPara = alinharPontoComEntrada(para, de.xyz[0], de.xyz[1], false);
   const mesmoXy = Math.hypot(entPara.plano[0] - entDe.plano[0], entPara.plano[1] - entDe.plano[1]) < EPS;

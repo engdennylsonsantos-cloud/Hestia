@@ -6,7 +6,10 @@
  *
  * Coordenadas do LOTE (20 × 40 m): x cresce para LESTE, y cresce para o NORTE; a rua fica em y = 0 (lado sul).
  * Paredes por eixo; a face externa fica à esquerda de a→b (paredes externas no sentido horário).
- * Níveis: Térreo 0,00 | Pavimento superior +3,10 | Cobertura +6,20 (topo da laje de cobertura).
+ * Níveis: Térreo 0,00 | Pavimento superior +3,10 | Cobertura +6,35 (topo da laje de cobertura; a caixa do estar sobe a +7,25).
+ * Rodada 2: três materiais (pedra na base, madeira no volume superior, branco nas lajes e planos), volume superior em
+ * balanço de 3,9 m sobre o terraço gourmet, cobertura espessa com a caixa do estar mais alta (lanternim), marquise de
+ * entrada, vergas alinhadas a 2,60 m, portas junto ao canto com a dobradiça na parede, paisagismo em níveis.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -60,7 +63,7 @@ const C = 'lv_2';
 const VR = { top: 2.3, cut: 1.2, bottom: 0, depth: 0, direction: 'down' as const };
 exec({ type: 'upsertLevel', level: { id: T, name: 'Térreo', elevation: 0, viewRange: VR } });
 exec({ type: 'upsertLevel', level: { id: S, name: 'Pavimento superior', elevation: 3.1, viewRange: VR } });
-exec({ type: 'upsertLevel', level: { id: C, name: 'Cobertura', elevation: 6.2, viewRange: VR } });
+exec({ type: 'upsertLevel', level: { id: C, name: 'Cobertura', elevation: 6.35, viewRange: VR } });
 
 // ------------------------------------------------------------------ tipos de parede (espessuras de obra: 20 externas, 15 internas)
 const camada = (fn: Layer['function'], materialId: string, thickness: number, wraps = false): Layer => ({ function: fn, materialId, thickness, wraps });
@@ -90,7 +93,7 @@ const CORTINA: WallType = {
   curtain: {
     depth: 0.12,
     u: { mode: 'maxDistance', distance: 1.3 },
-    v: { mode: 'manual', positions: [2.7, 3.1], anchor: 'start' },
+    v: { mode: 'manual', positions: [2.6, 3.1], anchor: 'start' },
     mullions: { interiorVertical: 'mul_v_preto', interiorHorizontal: 'mul_v_preto', borderStart: 'mul_v_preto', borderEnd: 'mul_v_preto', borderBottom: 'mul_v_preto', borderTop: 'mul_v_preto', corner: 'mul_v_preto', joinPriority: 'vertical' },
     defaultPanelTypeId: 'pnl_vidro_duplo_24',
   },
@@ -102,10 +105,14 @@ exec({ type: 'upsertWallType', wallType: CORTINA }, 'cortina');
 const SLAB_TYPES: SlabType[] = [
   { id: 'ls_v_piso_sup', name: 'Laje 15 + piso de madeira', code: 'LV-1', description: 'Piso de madeira 2 cm, contrapiso 3 cm, laje maciça 15 cm (20 cm no total).', cost: 0,
     layers: [camada('finish1', 'mat_piso_madeira', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.145), camada('finish2', 'mat_branco_gelo', 0.005)] },
-  { id: 'ls_v_balanco', name: 'Laje em balanço 15 + pedra', code: 'LV-2', description: 'Laje em balanço impermeabilizada com piso de pedra (sacada).', cost: 0,
-    layers: [camada('finish1', 'mat_pedra', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_aparente', 0.15)] },
-  { id: 'ls_v_cobertura', name: 'Laje de cobertura 25 impermeabilizada', code: 'LV-3', description: 'Proteção de brita, impermeabilização e laje de concreto aparente de 20 cm; beirais em balanço.', cost: 0,
-    layers: [camada('finish1', 'mat_brita', 0.03), camada('substrate', 'mat_argamassa', 0.02), camada('structure', 'mat_concreto_aparente', 0.2)] },
+  { id: 'ls_v_balanco', name: 'Laje em balanço 20 + deck', code: 'LV-2', description: 'Laje em balanço impermeabilizada com deck de cumaru (loggia da suíte máster); face inferior branca.', cost: 0,
+    layers: [camada('finish1', 'mat_cumaru', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.195), camada('finish2', 'mat_branco_gelo', 0.005)] },
+  { id: 'ls_v_cobertura', name: 'Laje de cobertura 35 impermeabilizada, testeira branca', code: 'LV-3', description: 'Proteção de brita, impermeabilização, laje de 28 cm e face inferior branca: testeira de 35 cm marcando o beiral.', cost: 0,
+    layers: [camada('finish1', 'mat_brita', 0.04), camada('substrate', 'mat_argamassa', 0.025), camada('structure', 'mat_concreto_armado', 0.28), camada('finish2', 'mat_branco_gelo', 0.005)] },
+  { id: 'ls_v_marquise', name: 'Marquise 15 branca', code: 'LV-5', description: 'Laje em balanço da marquise de entrada, branca.', cost: 0,
+    layers: [camada('finish1', 'mat_branco_gelo', 0.01), camada('structure', 'mat_concreto_armado', 0.13), camada('finish2', 'mat_branco_gelo', 0.01)] },
+  { id: 'ls_v_acesso', name: 'Rampa de acesso em concreto', code: 'LV-6', description: 'Piso de concreto desempenado da garagem e da entrada, com caimento até a rua.', cost: 0,
+    layers: [camada('finish1', 'mat_concreto_aparente', 0.02), camada('structure', 'mat_concreto', 0.12)] },
   { id: 'ls_v_claraboia', name: 'Claraboia de vidro', code: 'LV-4', description: 'Vidro laminado sobre o rasgo da laje de cobertura.', cost: 0,
     layers: [camada('finish1', 'mat_vidro', 0.03)] },
 ];
@@ -131,52 +138,58 @@ function clonaPreto(baseId: string, id: string, patch: Partial<OpeningType> = {}
   exec({ type: 'upsertOpeningType', openingType: t }, id);
   return id;
 }
+// Vergas alinhadas a 2,60 m nos dois pavimentos: portas com 2,60 m de altura e peitoril das janelas = 2,60 − altura.
+const VERGA = 2.6;
+const janela = (base: string, id: string, nome: string, w: number, h: number): string => clonaPreto(base, id, { name: `${nome} ${Math.round(w * 100)} × ${Math.round(h * 100)} (alumínio preto)`, width: w, height: h, sill: +(VERGA - h).toFixed(2) });
+const porta = (base: string, id: string, nome: string, w: number, extra: Partial<OpeningType> = {}): string => clonaPreto(base, id, { name: `${nome} ${Math.round(w * 100)} × 260`, width: w, height: VERGA, frameMaterialId: 'mat_laca_branca', ...extra });
 const OT = {
-  portao: clonaPreto('ot_pcorrer4_320x210', 'ot_v_portao_840', { name: 'Portão de correr 4 folhas em ripas de freijó 840 × 240', width: 8.4, height: 2.4, leaves: 2, leafStyle: 'panel', leafMaterialId: 'mat_freijo' }),
-  pivo: clonaPreto('ot_ppiv_150x270', 'ot_v_pivo_150x270', { name: 'Porta pivotante 150 × 270 em ripas de freijó', leafStyle: 'panel', leafMaterialId: 'mat_freijo' }),
-  correr480: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_480x260', { name: 'Porta de correr 4 folhas 480 × 260 (alumínio preto)', width: 4.8, height: 2.6, leaves: 2, leafStyle: 'glass' }),
-  correr400: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_400x260', { name: 'Porta de correr 4 folhas 400 × 260 (alumínio preto)', width: 4.0, height: 2.6, leaves: 2, leafStyle: 'glass' }),
-  correr320: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_320x260', { name: 'Porta de correr 4 folhas 320 × 260 (alumínio preto)', width: 3.2, height: 2.6, leaves: 2, leafStyle: 'glass' }),
-  correr240: clonaPreto('ot_pcorrer3_240x210', 'ot_v_correr_240x260', { name: 'Porta de correr 240 × 260 (alumínio preto)', width: 2.4, height: 2.6, leafStyle: 'glass' }),
-  j240: clonaPreto('ot_jc4_240x120', 'ot_v_j240x150', { name: 'Janela de correr 4 folhas 240 × 150 (alumínio preto)', width: 2.4, height: 1.5, sill: 0.9 }),
-  j320: clonaPreto('ot_jc4_240x120', 'ot_v_j320x160', { name: 'Janela de correr 4 folhas 320 × 160 (alumínio preto)', width: 3.2, height: 1.6, sill: 0.8 }),
-  j200: clonaPreto('ot_jc4_200x120', 'ot_v_j200x150', { name: 'Janela de correr 4 folhas 200 × 150 (alumínio preto)', width: 2.0, height: 1.5, sill: 0.9 }),
-  j150: clonaPreto('ot_jc2_150x120', 'ot_v_j150x120', { name: 'Janela de correr 2 folhas 150 × 120 (alumínio preto)', sill: 1.1 }),
-  j120: clonaPreto('ot_jc2_120x100', 'ot_v_j120x100', { name: 'Janela de correr 2 folhas 120 × 100 (alumínio preto)' }),
-  maxim: clonaPreto('ot_jm_80x60', 'ot_v_jm80x60', { name: 'Janela maxim-ar 80 × 60 (alumínio preto)', sill: 1.6 }),
-  fita: clonaPreto('ot_jfita3_180x60', 'ot_v_fita180x60', { name: 'Janela maxim-ar em fita 180 × 60 (alumínio preto)', sill: 1.8 }),
-  rasgo: clonaPreto('ot_jpiso_200x260', 'ot_v_rasgo60x540', { name: 'Rasgo vertical fixo 60 × 540 (alumínio preto)', width: 0.6, height: 5.4, sill: 0.3 }),
-  rasgoEsc: clonaPreto('ot_jpiso_200x260', 'ot_v_rasgo60x220', { name: 'Rasgo vertical fixo 60 × 220 (alumínio preto)', width: 0.6, height: 2.2, sill: 0.3 }),
-  p80: 'ot_p80',
-  p90: 'ot_p90',
-  p70: 'ot_p80',
-  embutir: 'ot_pembutir80',
-  vao: 'ot_vao90',
-  pmaster: 'ot_ppiv100',
-  servico: 'ot_pvenez_80',
+  portao: clonaPreto('ot_pg300', 'ot_v_portao_840', { name: 'Portão seccionado 840 × 260, painéis de alumínio grafite com frisos', width: 8.4, height: VERGA, leaves: 1, leafStyle: 'panel', leafMaterialId: 'mat_cinza_chumbo' }),
+  pivo: clonaPreto('ot_ppiv_150x270', 'ot_v_pivo_150x260', { name: 'Porta pivotante 150 × 260 em freijó', height: VERGA, leafStyle: 'panel', leafMaterialId: 'mat_freijo' }),
+  correr480: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_480x260', { name: 'Porta de correr 480 × 260 (alumínio preto)', width: 4.8, height: VERGA, leaves: 2, leafStyle: 'glass' }),
+  correr400: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_400x260', { name: 'Porta de correr 400 × 260 (alumínio preto)', width: 4.0, height: VERGA, leaves: 2, leafStyle: 'glass' }),
+  correr320: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_320x260', { name: 'Porta de correr 320 × 260 (alumínio preto)', width: 3.2, height: VERGA, leaves: 2, leafStyle: 'glass' }),
+  correr240: clonaPreto('ot_pcorrer3_240x210', 'ot_v_correr_240x260', { name: 'Porta de correr 240 × 260 (alumínio preto)', width: 2.4, height: VERGA, leafStyle: 'glass' }),
+  j240: janela('ot_jc4_240x120', 'ot_v_j240x150', 'Janela de correr 4 folhas', 2.4, 1.5),
+  j200: janela('ot_jc4_200x120', 'ot_v_j200x150', 'Janela de correr 4 folhas', 2.0, 1.5),
+  j150: janela('ot_jc2_150x120', 'ot_v_j150x120', 'Janela de correr 2 folhas', 1.5, 1.2),
+  j120: janela('ot_jc2_120x100', 'ot_v_j120x100', 'Janela de correr 2 folhas', 1.2, 1.0),
+  maxim: janela('ot_jm_80x60', 'ot_v_jm80x60', 'Janela maxim-ar', 0.8, 0.6),
+  fita: janela('ot_jfita3_180x60', 'ot_v_fita180x60', 'Janela maxim-ar em fita', 1.8, 0.6),
+  vertical: janela('ot_jpiso_200x260', 'ot_v_jv90x200', 'Janela vertical fixa', 0.9, 2.0),
+  rasgo: clonaPreto('ot_jpiso_200x260', 'ot_v_rasgo60x540', { name: 'Rasgo vertical fixo 60 × 540 (alumínio preto) — detalhe', width: 0.6, height: 5.4, sill: 0.3 }),
+  rasgoEsc: clonaPreto('ot_jpiso_200x260', 'ot_v_rasgo60x220', { name: 'Rasgo vertical fixo 60 × 220 (alumínio preto) — detalhe', width: 0.6, height: 2.2, sill: 0.3 }),
+  p80: porta('ot_p80', 'ot_v_p80', 'Porta de giro laqueada branca', 0.8),
+  p90: porta('ot_p90', 'ot_v_p90', 'Porta de giro laqueada branca', 0.9),
+  embutir: porta('ot_pembutir80', 'ot_v_pemb80', 'Porta de embutir laqueada branca', 0.8),
+  vao: porta('ot_vao90', 'ot_v_vao90', 'Vão livre', 0.9),
+  pmaster: porta('ot_ppiv100', 'ot_v_ppiv100', 'Porta pivotante em freijó', 1.0, { frameMaterialId: 'mat_aluminio_preto', leafMaterialId: 'mat_freijo' }),
+  servico: porta('ot_pvenez_80', 'ot_v_pvenez80', 'Porta veneziana de alumínio preto', 0.8, { frameMaterialId: 'mat_aluminio_preto' }),
 };
 
 // ------------------------------------------------------------------ paredes
-type OptsW = { topo?: string | null; altura?: number; noAttach?: boolean };
+type OptsW = { topo?: string | null; altura?: number; noAttach?: boolean; topOffset?: number; base?: number };
 const paredes: Command[] = [];
 function W(id: string, nivel: string, a: [number, number], b: [number, number], typeId: string, o: OptsW = {}): void {
   const topo = o.topo === undefined ? (nivel === T ? S : C) : o.topo;
-  const base = topo ? { topLevelId: topo, topOffset: 0, attachTopToFloor: !o.noAttach } : { topLevelId: null, height: o.altura ?? 2.8 };
-  paredes.push({ type: 'addWall', wall: makeWall({ id, typeId, levelId: nivel, a: P(...a), b: P(...b), ...base }) });
+  const base = topo ? { topLevelId: topo, topOffset: o.topOffset ?? 0, attachTopToFloor: !o.noAttach } : { topLevelId: null, height: o.altura ?? 2.8 };
+  paredes.push({ type: 'addWall', wall: makeWall({ id, typeId, levelId: nivel, a: P(...a), b: P(...b), baseOffset: o.base ?? 0, ...base }) });
 }
-const BR = 'wt_v_ext_branca', CO = 'wt_v_ext_concreto', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
+// Três materiais: PEDRA na base (térreo), MADEIRA no volume superior, BRANCO nos planos (lajes, testeiras, empena do estar).
+const BR = 'wt_v_ext_branca', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
+/** Diferença de cota entre a cobertura geral (+6,35) e a da caixa do estar (+7,25). */
+const LANTERNIM = 0.9;
 
-// Térreo — externas (sentido horário)
+// Térreo — externas (sentido horário): base de pedra; a caixa do estar (vidro + empena branca) sobe até a cobertura alta
 W('T-O1', T, [1.5, 6.0], [1.5, 12.2], PE);
-W('T-O2', T, [1.5, 12.2], [1.5, 22.0], BR);
-W('T-N1', T, [1.5, 22.0], [10.7, 22.0], BR);
-W('T-N2', T, [10.7, 22.0], [18.5, 22.0], 'wt_v_cortina', { topo: C });
-W('T-L3', T, [18.5, 22.0], [18.5, 15.6], CO, { topo: C });
-W('T-L2', T, [18.5, 15.6], [18.5, 12.2], BR);
+W('T-O2', T, [1.5, 12.2], [1.5, 22.0], PE);
+W('T-N1', T, [1.5, 22.0], [10.7, 22.0], PE);
+W('T-N2', T, [10.7, 22.0], [18.5, 22.0], 'wt_v_cortina', { topo: C, topOffset: LANTERNIM });
+W('T-L3', T, [18.5, 22.0], [18.5, 15.6], BR, { topo: C, topOffset: LANTERNIM });
+W('T-L2', T, [18.5, 15.6], [18.5, 12.2], PE);
 W('T-L1', T, [18.5, 12.2], [18.5, 6.0], PE);
 W('T-S3', T, [18.5, 6.0], [14.3, 6.0], PE);
-W('T-S2', T, [14.3, 6.0], [10.7, 6.0], MA);
-W('T-S1', T, [10.7, 6.0], [1.5, 6.0], MA);
+W('T-S2', T, [14.3, 6.0], [10.7, 6.0], PE);
+W('T-S1', T, [10.7, 6.0], [1.5, 6.0], PE);
 // Térreo — internas
 W('T-I1', T, [10.7, 6.0], [10.7, 12.2], IN);
 W('T-I2', T, [1.5, 12.2], [10.7, 12.2], IN);
@@ -186,19 +199,19 @@ W('T-I5', T, [14.3, 6.0], [14.3, 12.2], IN);
 W('T-I6', T, [14.3, 10.0], [18.5, 10.0], IN);
 W('T-I7', T, [16.4, 10.0], [16.4, 12.2], IN);
 W('T-I8', T, [14.3, 12.2], [18.5, 12.2], IN);
-// Varanda gourmet: empena de pedra a oeste (sol da tarde e vizinho), apoio da sacada
-W('T-VO', T, [1.5, 22.0], [1.5, 25.0], PE);
+// Terraço gourmet: empena de pedra a oeste (sol da tarde, vizinho e churrasqueira), apoio do volume em balanço
+W('T-VO', T, [1.5, 22.0], [1.5, 26.0], PE);
+// Muro de arrimo de pedra sob a borda da piscina (o jardim fica ~1 m abaixo do deck)
+W('T-ARR', T, [1.4, 31.4], [18.6, 31.4], PE, { topo: null, altura: 1.0, base: -1.05 });
 
-// Superior — externas
-W('S-O0', S, [1.5, 5.0], [1.5, 6.4], CO);
-W('S-O1', S, [1.5, 6.4], [1.5, 22.0], CO);
-W('S-N1', S, [1.5, 22.0], [10.7, 22.0], CO);
-// Mureta de concreto da sacada no lado do vizinho (privacidade e sol da tarde), 1,10 m
-W('S-VO', S, [1.5, 22.0], [1.5, 25.0], CO, { topo: null, altura: 1.1 });
+// Superior — volume de madeira de 17 × 21 m; avança 1,0 m sobre a rua e 3,9 m sobre o terraço gourmet (loggia da máster)
+W('S-O0', S, [1.5, 5.0], [1.5, 6.4], MA);
+W('S-O1', S, [1.5, 6.4], [1.5, 26.0], MA);
+W('S-N1', S, [1.5, 22.0], [10.7, 22.0], MA);
 W('S-L1', S, [18.5, 15.6], [18.5, 5.0], MA);
 W('S-S4', S, [18.5, 5.0], [12.1, 5.0], MA);
 W('S-X12', S, [12.1, 5.0], [12.1, 12.2], MA);
-W('S-S1', S, [12.1, 6.4], [1.5, 6.4], BR);
+W('S-S1', S, [12.1, 6.4], [1.5, 6.4], MA);
 // Superior — internas
 W('S-I1', S, [6.1, 6.4], [6.1, 12.2], IN);
 W('S-I2', S, [1.5, 9.8], [10.7, 9.8], IN);
@@ -213,8 +226,13 @@ W('S-I10', S, [4.7, 13.6], [10.7, 13.6], IN);
 W('S-I11', S, [4.7, 12.2], [4.7, 22.0], IN);
 W('S-I12', S, [1.5, 16.6], [4.7, 16.6], IN);
 W('S-I13', S, [10.7, 13.6], [10.7, 22.0], IN);
+// Lanternim: faixa de vidro entre a cobertura geral e a cobertura alta do estar (luz do sul e saída do ar quente)
+W('C-LAN-S', C, [10.7, 15.6], [18.5, 15.6], 'wt_v_cortina', { topo: null, altura: LANTERNIM - 0.35 });
+W('C-LAN-O', C, [10.7, 22.0], [10.7, 15.6], 'wt_v_cortina', { topo: null, altura: LANTERNIM - 0.35 });
 
 // ------------------------------------------------------------------ aberturas (offset = centro do vão a partir de a)
+// Portas de giro: a ~15 cm do canto, com a DOBRADIÇA do lado do canto (folha aberta rente à parede). flipHand = dobradiça em b;
+// flipFacing = folha abre para a direita de a→b. A porta externa de serviço abre para fora.
 const aberturas: Command[] = [];
 let nAb = 0;
 function A(host: string, typeId: string, offset: number, mark = '', o: { flipFacing?: boolean; flipHand?: boolean; sill?: number } = {}): void {
@@ -222,32 +240,34 @@ function A(host: string, typeId: string, offset: number, mark = '', o: { flipFac
   aberturas.push({ type: 'addOpening', opening: { id: `AB-${++nAb}`, kind, typeId, hostId: host, offset, flipHand: o.flipHand ?? false, flipFacing: o.flipFacing ?? false, sillOverride: o.sill ?? null, mark } });
 }
 // Térreo
-A('T-S1', OT.portao, 4.6, 'PG-01');
+A('T-S1', OT.portao, 4.6, 'PG-01', { flipFacing: true }); // trilhos do seccionado para dentro da garagem
 A('T-S2', OT.pivo, 1.4, 'PE-01');
 A('T-S3', OT.j240, 2.1, 'J-01');
-A('T-L1', OT.j150, 4.2, 'J-02', { sill: 1.0 });
+A('T-L1', OT.j150, 4.2, 'J-02');
 A('T-L1', OT.maxim, 1.1, 'J-03');
 A('T-L2', OT.j200, 1.7, 'J-04');
 A('T-L3', OT.rasgo, 3.2, 'J-05');
 A('T-N1', OT.correr240, 1.6, 'PC-01');
 A('T-N1', OT.correr480, 6.2, 'PC-02');
-A('T-O2', OT.servico, 0.8, 'P-01');
-A('T-O2', OT.j120, 3.4, 'J-06', { sill: 1.1 });
-A('T-O2', OT.j200, 7.4, 'J-07', { sill: 1.1 });
-A('T-I2', OT.p80, 1.6, 'P-02');
-A('T-I4', OT.p80, 2.6, 'P-03');
-A('T-I5', OT.p90, 3.2, 'P-04');
-A('T-I5', OT.p80, 4.6, 'P-05');
-A('T-I6', OT.p70, 3.15, 'P-06');
+A('T-O2', OT.servico, 0.625, 'P-01'); // abre para fora (lado esquerdo de a→b = oeste), dobradiça no canto da garagem
+A('T-O2', OT.j120, 3.4, 'J-06');
+A('T-O2', OT.j200, 7.4, 'J-07');
+A('T-I2', OT.p80, 0.65, 'P-02');
+A('T-I4', OT.p80, 2.575, 'P-03', { flipFacing: true, flipHand: true });
+A('T-I5', OT.p90, 3.325, 'P-04', { flipFacing: true, flipHand: true });
+A('T-I5', OT.p80, 4.625, 'P-05', { flipFacing: true });
+A('T-I6', OT.p80, 2.725, 'P-06');
 // Superior
 A('S-S1', OT.correr320, 8.3, 'PC-03');
 A('S-S1', OT.correr320, 3.7, 'PC-04');
 A('S-S1', OT.rasgoEsc, 0.7, 'J-08');
-A('S-S4', OT.j320, 3.2, 'J-09');
+A('S-S4', OT.vertical, 1.3, 'J-09');
+A('S-S4', OT.vertical, 3.2, 'J-09');
+A('S-S4', OT.vertical, 5.1, 'J-09');
 A('S-L1', OT.j150, 8.7, 'J-10');
-A('S-L1', OT.j120, 5.1, 'J-11', { sill: 1.1 });
+A('S-L1', OT.j120, 5.1, 'J-11');
 A('S-L1', OT.j240, 1.7, 'J-12');
-A('S-O1', OT.j120, 4.6, 'J-13', { sill: 1.1 });
+A('S-O1', OT.j120, 4.6, 'J-13');
 A('S-O1', OT.fita, 8.0, 'J-14');
 A('S-O1', OT.j150, 12.9, 'J-15');
 A('S-N1', OT.j150, 1.6, 'J-16');
@@ -256,51 +276,55 @@ A('S-I8', OT.embutir, 3.95, 'P-07');
 A('S-I8', OT.embutir, 5.45, 'P-08');
 A('S-I2', OT.vao, 3.95, 'P-09');
 A('S-I2', OT.vao, 5.45, 'P-10');
-A('S-I2', OT.p80, 1.3, 'P-11', { flipFacing: true });
-A('S-I2', OT.p80, 7.9, 'P-12', { flipFacing: true, flipHand: true });
-A('S-I9', OT.p80, 0.7, 'P-13');
-A('S-I6', OT.p80, 0.9, 'P-14');
-A('S-I7', OT.p80, 1.7, 'P-15');
-A('S-I10', OT.pmaster, 5.1, 'P-16', { flipHand: true });
-A('S-I11', OT.p80, 3.0, 'P-17', { flipHand: true });
-A('S-I12', OT.p80, 1.6, 'P-18');
+A('S-I2', OT.p80, 1.975, 'P-11', { flipHand: true });
+A('S-I2', OT.p80, 7.225, 'P-12');
+A('S-I9', OT.p80, 0.65, 'P-13', { flipFacing: true });
+A('S-I6', OT.p80, 0.65, 'P-14');
+A('S-I7', OT.p80, 0.625, 'P-15', { flipFacing: true });
+A('S-I10', OT.pmaster, 5.275, 'P-16', { flipHand: true });
+A('S-I11', OT.p80, 3.775, 'P-17', { flipHand: true });
+A('S-I12', OT.p80, 0.65, 'P-18');
 
 // ------------------------------------------------------------------ lajes
 const lajes: Command[] = [];
 // Laje do pavimento superior pela face externa das paredes; vazio do estar (pé-direito duplo) e furo da escada.
+// O furo termina EXATAMENTE na linha do último espelho (y 12,20): a chegada fica rente à borda da laje.
 lajes.push({ type: 'addSlab', slab: makeSlab({
   id: 'L-SUP', typeId: 'ls_v_piso_sup', levelId: S,
   boundary: [P(1.4, 4.9), P(18.6, 4.9), P(18.6, 15.6), P(10.8, 15.6), P(10.8, 22.1), P(1.4, 22.1)],
   holes: [rect(10.775, 7.0, 12.0, 12.2)],
 }) });
-// Sacada da suíte máster: laje em balanço sobre a varanda gourmet, 5 cm abaixo do piso interno.
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-SACADA', typeId: 'ls_v_balanco', levelId: S, heightOffset: -0.05, boundary: rect(1.4, 22.1, 10.8, 25.0) }) });
-// Cobertura: laje plana com beirais em balanço (0,6 a 1,3 m) e dois rasgos zenitais com vidro.
-const rasgoEscada = rect(10.85, 7.2, 11.95, 11.9);
+// Loggia da suíte máster: laje em balanço de 3,9 m sobre o terraço gourmet, 5 cm abaixo do piso interno.
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-SACADA', typeId: 'ls_v_balanco', levelId: S, heightOffset: -0.05, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
+// Cobertura geral (+6,35, testeira de 35 cm, beirais de 0,6 a 1,1 m) e cobertura alta da caixa do estar (+7,25).
+const rasgoEscada = rect(10.85, 7.4, 11.95, 11.9);
 const rasgoBanho3 = rect(8.8, 10.3, 10.2, 11.7);
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB', typeId: 'ls_v_cobertura', levelId: C, boundary: rect(0.8, 4.2, 19.2, 23.3), holes: [rasgoEscada, rasgoBanho3] }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB', typeId: 'ls_v_cobertura', levelId: C, boundary: [P(0.6, 3.9), P(19.4, 3.9), P(19.4, 15.6), P(10.8, 15.6), P(10.8, 26.6), P(0.6, 26.6)], holes: [rasgoEscada, rasgoBanho3] }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: C, heightOffset: LANTERNIM, boundary: rect(10.8, 15.6, 19.6, 23.6) }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR1', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoEscada }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR2', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoBanho3 }) });
+// Marquise de entrada: face inferior na linha das vergas (2,60), avança 2,9 m sobre a calçada.
+// (lançada no nível superior, 35 cm abaixo dele: no térreo o aviso de sobreposição com a rampa ignora a diferença de cota)
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-MARQUISE', typeId: 'ls_v_marquise', levelId: S, heightOffset: VERGA + 0.15 - 3.1, boundary: rect(11.0, 2.9, 16.8, 4.9) }) });
+// Acesso: rampa de concreto da rua (+0,45) até a casa (0,00), 7,6 %.
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-ACESSO', typeId: 'ls_v_acesso', levelId: T, boundary: rect(1.4, 0.0, 14.2, 5.9), slope: { origin: P(0, 5.9), dir: P(0, -1), percent: 7.6 } }) });
 
-// Pisos do térreo
+// Pisos do térreo e paisagismo em níveis (deck 0,00; solário −0,45 com dois degraus; jardim −1,05 além do arrimo)
 const pool = { cx: 12.0, cy: 29.5, w: 10.0, l: 3.8 };
 const poolRect = rect(pool.cx - pool.w / 2, pool.cy - pool.l / 2, pool.cx + pool.w / 2, pool.cy + pool.l / 2);
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-SOCIAL', typeId: 'ft_v_porcelanato', levelId: T, boundary: [P(1.4, 12.2), P(10.7, 12.2), P(10.7, 5.9), P(18.6, 5.9), P(18.6, 22.1), P(1.4, 22.1)] }) });
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-GARAGEM', typeId: 'ft_v_concreto', levelId: T, boundary: rect(1.4, 5.9, 10.7, 12.2) }) });
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-VARANDA', typeId: 'ft_v_pedra', levelId: T, boundary: rect(1.4, 22.1, 10.8, 25.0) }) });
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DECK', typeId: 'ft_v_deck', levelId: T, boundary: [P(10.8, 22.1), P(18.6, 22.1), P(18.6, 31.4), P(1.4, 31.4), P(1.4, 25.0), P(10.8, 25.0)], holes: [poolRect] }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-VARANDA', typeId: 'ft_v_pedra', levelId: T, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DECK', typeId: 'ft_v_deck', levelId: T, boundary: [P(10.8, 22.1), P(18.6, 22.1), P(18.6, 31.4), P(6.8, 31.4), P(6.8, 26.0), P(10.8, 26.0)], holes: [poolRect] }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DEGRAU-1', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.15, boundary: rect(1.4, 26.0, 6.8, 26.35) }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DEGRAU-2', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.3, boundary: rect(1.4, 26.35, 6.8, 26.7) }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-SOLARIO', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.45, boundary: rect(1.4, 26.7, 6.8, 31.4) }) });
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-AGUA', typeId: 'ft_v_agua', levelId: T, heightOffset: -0.06, boundary: poolRect }) });
-// Calçada de acesso (rua → entrada e garagem)
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-ACESSO', typeId: 'ft_v_concreto', levelId: T, boundary: rect(1.4, 0.0, 14.2, 5.9) }) });
-
-// ------------------------------------------------------------------ pilar da varanda gourmet
-const estrutura: Command[] = [
-  { type: 'addColumn', column: makeColumn({ id: 'PL-01', typeId: 'ct_round_30', levelId: T, at: P(10.55, 24.8), topLevelId: S, topOffset: -0.05, attachTopToFloor: true }) } as Command,
-];
 
 // ------------------------------------------------------------------ escada (reta, 18 espelhos de 17,2 cm, pisos de 29 cm, 1,15 m)
-const ESC = { x0: 10.8, x1: 11.95, y0: 7.25, piso: 0.29, n: 18 };
-const yR = (i: number): number => ESC.y0 + i * ESC.piso;
+// O último espelho (linha 18) coincide com a borda do furo da laje (y 12,20): chegada rente ao piso do superior.
+const ESC = { x0: 10.8, x1: 11.95, piso: 0.29, n: 18, chegada: 12.2 };
+const yR = (i: number): number => ESC.chegada - (ESC.n - 1 - i) * ESC.piso;
 const escada: Command = {
   type: 'addStair',
   stair: makeStair({
@@ -328,7 +352,7 @@ const madeiraBase = tipos['gct_madeira']!;
 const bal = madeiraBase.preenchimentos[0] as any;
 const brise: TipoGuardaCorpo = {
   ...madeiraBase, id: 'gct_v_brise', name: 'Brise de madeira (ripas verticais)', code: 'GC-B1', description: 'Ripas de cumaru 4 × 10 cm a cada 12 cm, do piso à laje de cobertura.',
-  altura: 2.85, corrimaos: [], trilhos: [], postes: semPoste, deslocamento: 0,
+  altura: 2.9, corrimaos: [], trilhos: [], postes: semPoste, deslocamento: 0,
   preenchimentos: [{ ...bal, base: { de: 'hospedeiro' }, topo: { de: 'altura' }, periodo: 0.12, elementos: [{ ...bal.elementos[0], modelo: { perfil: { forma: 'retangular', largura: 0.04, altura: 0.1 }, materialId: 'mat_cumaru' } }], porDegrau: { ...bal.porDegrau, ativo: false } }],
   materialPadraoId: 'mat_cumaru',
 };
@@ -338,10 +362,10 @@ const gcs: Command[] = [];
 function GC(id: string, nivel: string, typeId: string, pts: Array<[number, number]>, uso: 'varanda' | 'borda-laje' | 'mezanino' | 'livre', cotaBase = 0): void {
   gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id, levelId: nivel, typeId, cotaBase, hospedeiro: { tipo: 'manual', uso, caminho: pts.map(([x, y]) => ({ x, y, dz: 0 })), fechado: false, ladoDeslocamento: 'centro' } }) } as unknown as Command);
 }
-GC('GC-SACADA', S, 'gct_v_vidro', [[1.6, 24.95], [10.75, 24.95], [10.75, 22.15]], 'varanda', -0.05);
+GC('GC-SACADA', S, 'gct_v_vidro', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.15]], 'varanda', -0.05);
 GC('GC-VARANDA', S, 'gct_v_vidro', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
 GC('GC-VAZIO', S, 'gct_v_vidro', [[10.85, 15.65], [18.4, 15.65]], 'mezanino');
-GC('BR-VARANDA', S, 'gct_v_brise', [[1.6, 5.12], [6.0, 5.12]], 'livre');
+GC('BR-VARANDA', S, 'gct_v_brise', [[1.6, 5.12], [12.0, 5.12]], 'livre');
 // Guarda-corpo da escada (lado aberto para o hall)
 gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA', levelId: T, typeId: 'gct_v_vidro', hospedeiro: { tipo: 'escada', escadaId: 'ESC-01', lados: { esquerdo: { lance: false, patamar: false }, direito: { lance: true, patamar: false } }, posicaoBase: 'degrau' } }) } as unknown as Command);
 
@@ -351,8 +375,11 @@ const piscina: Command = { type: 'addPool', pool: makePool({ id: 'PIS-01', level
 
 // ------------------------------------------------------------------ terreno (declive de 1,8 m da rua para o fundo) e plataforma da casa
 const terreno: Command[] = [
-  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6 }) } as unknown as Command,
-  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PLAT', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da casa', papel: 'plataforma', contorno: rect(0.5, 4.5, 19.5, 31.6), cota: -0.15, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
+  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, color: '#7f9a5c' }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PLAT', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da casa', papel: 'plataforma', contorno: rect(0.5, 5.6, 19.5, 31.45), cota: -0.15, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
+  // Recuo frontal: plano inclinado que acompanha a rampa (sobe 7,6 % até a rua), para o acesso não afundar no terreno
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-FRENTE', levelId: T, terrenoId: 'TER-01', name: 'Recuo frontal', papel: 'plataforma', contorno: rect(0.5, 0.0, 19.5, 5.55), cota: 0.19, inclinacao: 0.076, direcao: -Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-JARDIM', levelId: T, terrenoId: 'TER-01', name: 'Jardim inferior', papel: 'plataforma', contorno: rect(0.5, 31.5, 19.5, 39.0), cota: -1.1, inclinacao: 0.01, direcao: Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
 ];
 
 // ------------------------------------------------------------------ ambientes e linhas de separação
@@ -370,7 +397,7 @@ R(T, 'Depósito', 17.45, 11.1, 2.9);
 R(T, 'Lavanderia', 3.1, 14.7, 2.9);
 R(T, 'Jantar', 7.7, 14.7, 2.9);
 R(T, 'Cozinha gourmet', 6.0, 19.6, 2.9);
-R(T, 'Estar (pé-direito duplo)', 14.6, 18.0, 5.95);
+R(T, 'Estar (pé-direito duplo)', 14.6, 18.0, 6.9);
 R(S, 'Suíte 2', 3.8, 8.1, 2.85);
 R(S, 'Banho suíte 2', 2.8, 11.0, 2.85);
 R(S, 'Closet suíte 2', 5.1, 11.0, 2.85);
@@ -465,7 +492,7 @@ M(T, 'fam_banco_corrido', 6.8, 23.3, 'N', 2.0, 0.35);
 // Escritório
 M(T, 'fam_mesa_escritorio_l', 17.4, 7.3, 'O', 1.6, 1.4);
 M(T, 'fam_cadeira_bracos', 16.3, 7.3, 'L', 0.58, 0.54);
-M(T, 'fam_estante', 15.6, 9.75, 'S', 1.6, 0.3);
+M(T, 'fam_estante', 14.375 + 0.15, 7.4, 'L', 1.6, 0.3);
 // Lavabo (louças fora do eixo da porta), lavanderia
 M(T, 'fam_bancada_cuba', 16.08, 11.1, 'O', 1.0, 0.5);
 M(T, 'fam_vaso_sanitario', 14.9, 11.78, 'S', 0.37, 0.68);
@@ -489,7 +516,7 @@ M(S, 'fam_cama', 15.3, 8.725 - 1.0, 'S', 1.6, 2.0);
 M(S, 'fam_criado_mudo', 14.15, 8.725 - 0.2, 'S', 0.5, 0.4);
 M(S, 'fam_criado_mudo', 16.45, 8.725 - 0.2, 'S', 0.5, 0.4);
 M(S, 'fam_roupeiro_correr', 14.55, 12.125 - 0.33, 'S', 2.2, 0.65);
-M(S, 'fam_closet_aberto', 14.55, 8.875 + 0.28, 'N', 2.2, 0.55);
+M(S, 'fam_closet_aberto', 14.2, 8.875 + 0.28, 'N', 1.8, 0.55);
 M(S, 'fam_bancada_cuba', 18.12, 9.8, 'O', 1.2, 0.5);
 M(S, 'fam_vaso_sanitario', 18.08, 11.6, 'O', 0.37, 0.68);
 // Sala íntima
@@ -502,7 +529,7 @@ M(S, 'fam_criado_mudo', 7.7 + 1.35, 13.675 + 0.22, 'N', 0.55, 0.45);
 M(S, 'fam_poltrona', 6.2, 20.2, 'L', 0.8, 0.85);
 M(S, 'fam_poltrona', 9.2, 20.2, 'O', 0.8, 0.85);
 M(S, 'fam_mesa_lateral', 7.7, 20.2, 'S', 0.45, 0.45);
-M(S, 'fam_closet_aberto', 1.575 + 0.3, 14.4, 'L', 3.6, 0.6, { vaos: 4 });
+M(S, 'fam_closet_aberto', 1.575 + 0.3, 14.1, 'L', 3.0, 0.6, { vaos: 4 });
 M(S, 'fam_closet_aberto', 3.4, 12.275 + 0.3, 'S', 2.4, 0.6);
 M(S, 'fam_bancada_cuba', 3.1, 21.65, 'S', 1.8, 0.55);
 M(S, 'fam_box_reto', 2.2, 17.8, 'N', 1.2, 0.04);
@@ -516,7 +543,6 @@ M(S, 'fam_mesa_lateral', 3.6, 24.4, 'S', 0.45, 0.45);
 for (const c of paredes) exec(c, (c as any).wall.id);
 for (const c of lajes) exec(c, (c as any).slab?.id ?? (c as any).floor?.id);
 for (const c of aberturas) exec(c, `${(c as any).opening.id} em ${(c as any).opening.hostId}`);
-for (const c of estrutura) exec(c, 'pilar');
 exec(escada, 'escada');
 for (const c of gcs) exec(c, (c as any).guardaCorpo.id);
 exec(piscina, 'piscina');

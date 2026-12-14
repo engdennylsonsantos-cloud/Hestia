@@ -12,7 +12,8 @@ const [arquivo, saida, prefixo = ''] = process.argv.slice(2);
 const PORTA = Number(process.env.VITRINE_PORTA ?? 5241);
 const SO = process.env.VITRINE_SO ?? ''; // lista de nomes a gerar (vírgula); vazio = todos
 mkdirSync(saida, { recursive: true });
-const texto = readFileSync(arquivo, 'utf8');
+// vários projetos: 'a.json::pref-a,b.json::pref-b' (cada um com o próprio prefixo)
+const LOTE = arquivo.split(',').map((x) => { const [f, pr] = x.split('::'); return { texto: readFileSync(f, 'utf8'), prefixo: pr ?? prefixo }; });
 
 const vite = spawn(process.execPath, [path.join(ROOT, 'node_modules/.bin/vite'), '--port', String(PORTA), '--host', '127.0.0.1', '--strictPort'], { cwd: path.join(ROOT, 'apps/web'), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 console.log(`vite pid ${vite.pid}`);
@@ -36,6 +37,8 @@ const VISTAS3D = [
   ['09-sacada-e-varanda-gourmet', { eye: { x: 16, y: 31, z: 2.2 }, target: { x: 6, y: 23, z: 3 }, fov: 55 }],
   ['10-varanda-frontal-e-entrada', { eye: { x: 16.5, y: -3, z: 2.0 }, target: { x: 8, y: 6, z: 3.6 }, fov: 55 }],
   ['11-vista-aerea', { eye: { x: 32, y: -10, z: 28 }, target: { x: 10, y: 17, z: 1 }, fov: 40 }],
+  ['15-portao-da-garagem', { eye: { x: 7.5, y: -6, z: 1.7 }, target: { x: 6.5, y: 6, z: 1.8 }, fov: 50 }],
+  ['16-balanco-sobre-o-terraco', { eye: { x: 21, y: 36, z: 1.2 }, target: { x: 7, y: 23, z: 3.2 }, fov: 50 }],
 ];
 const PLANTAS = [
   ['12-planta-terreo', 'lv_0', { min: { x: -0.5, y: -0.5 }, max: { x: 20.5, y: 32.5 } }],
@@ -59,31 +62,34 @@ try {
   console.log('gpu:', JSON.stringify(await page.evaluate(() => window.__hestia.useUi.getState().gpu ?? null)));
   await page.evaluate(() => window.__hestia.useUi.setState({ tela: 'editor' }));
   await page.waitForTimeout(3000);
-  const ok = await page.evaluate((t) => { const r = window.__hestia.editor.openFromText(t, 'casa-vitrine.hestia.json'); window.__hestia.useUi.setState({ tela: 'editor' }); return r; }, texto);
-  console.log('aberto', ok);
-  await page.waitForTimeout(8000);
-  const grava = (nome, b64) => { const f = path.join(saida, `${prefixo}${nome}.png`); writeFileSync(f, Buffer.from(b64, 'base64')); console.log('PNG', f); };
-  for (const [nome, levelId] of PLANTAS) {
-    if (!quer(nome)) continue;
-    await page.evaluate((id) => { window.__hestia.editor.selectLevel(id); }, levelId);
-    await page.waitForTimeout(2500);
-    await page.evaluate(() => window.__hestia.editor.zoomExtents());
-    await page.waitForTimeout(2500);
-    const f = path.join(saida, `${prefixo}${nome}.png`);
-    await page.locator('.canvas-wrap').first().screenshot({ path: f });
-    console.log('PNG', f);
-  }
-  await page.screenshot({ path: path.join(saida, `${prefixo}00-app-planta.png`) });
-  await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
-  await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
-  await page.waitForTimeout(Number(process.env.VITRINE_ESPERA ?? 15000));
-  await page.screenshot({ path: path.join(saida, `${prefixo}00-app-3d.png`) });
-  for (const [nome, camera] of VISTAS3D) {
-    if (!quer(nome)) continue;
-    try {
-      const r = await page.evaluate(async (q) => (await window.__hestia.actions()).capture.capture(q), { kind: '3d', camera, width: 1600, height: 1000 });
-      grava(nome, r.base64);
-    } catch (e) { console.log('falha 3d', nome, String(e).slice(0, 300)); }
+  for (const { texto, prefixo } of LOTE) {
+    const ok = await page.evaluate((t) => { const r = window.__hestia.editor.openFromText(t, 'casa-vitrine.hestia.json'); window.__hestia.useUi.setState({ tela: 'editor' }); return r; }, texto);
+    console.log('aberto', ok);
+    await page.waitForTimeout(8000);
+    const grava = (nome, b64) => { const f = path.join(saida, `${prefixo}${nome}.png`); writeFileSync(f, Buffer.from(b64, 'base64')); console.log('PNG', f); };
+    for (const [nome, levelId] of PLANTAS) {
+      if (!quer(nome)) continue;
+      await page.evaluate((id) => { window.__hestia.editor.selectLevel(id); }, levelId);
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => window.__hestia.editor.zoomExtents());
+      await page.waitForTimeout(2500);
+      const f = path.join(saida, `${prefixo}${nome}.png`);
+      await page.locator('.canvas-wrap').first().screenshot({ path: f });
+      console.log('PNG', f);
+    }
+    await page.screenshot({ path: path.join(saida, `${prefixo}00-app-planta.png`) });
+    await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
+    await page.evaluate(() => window.__hestia3dModel?.fit?.());
+    await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });
+    await page.waitForTimeout(Number(process.env.VITRINE_ESPERA ?? 15000));
+    await page.screenshot({ path: path.join(saida, `${prefixo}00-app-3d.png`) });
+    for (const [nome, camera] of VISTAS3D) {
+      if (!quer(nome)) continue;
+      try {
+        const r = await page.evaluate(async (q) => (await window.__hestia.actions()).capture.capture(q), { kind: '3d', camera, width: 1600, height: 1000 });
+        grava(nome, r.base64);
+      } catch (e) { console.log('falha 3d', nome, String(e).slice(0, 300)); }
+    }
   }
 } finally {
   if (browser) await browser.close().catch(() => {});

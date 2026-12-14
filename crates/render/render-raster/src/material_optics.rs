@@ -40,13 +40,78 @@ pub const RIPPLE_PHASE_MUL: [f32; 3] = [1.0, 1.3, -0.8];
 // spec: 0.2.9 materiais-pro §3 — deslocamento fixo de fase de cada senoide (rad), para as ondas não alinharem na origem.
 pub const RIPPLE_PHASE_OFFSET: [f32; 3] = [0.0, 1.1, 2.4];
 
-// spec: 0.2.9 materiais-pro §4 — o peso de sheen vai em `gbuffer.ext.a` como `SHEEN_EXT_BASE + SHEEN_EXT_SPAN · peso`
-// (o chão sintético grava 1,0 e o GTAO testa `> 0,5`: o sheen nunca passa de 0,45).
-pub const SHEEN_EXT_BASE: f32 = 0.05;
-// spec: 0.2.9 materiais-pro §4 — amplitude do peso de sheen em `gbuffer.ext.a`.
-pub const SHEEN_EXT_SPAN: f32 = 0.40;
-// spec: 0.2.9 materiais-pro §4 — rugosidade do sheen no shader (o canal único só leva o peso).
-pub const SHEEN_SHADER_ROUGHNESS: f32 = 0.45;
+// spec: 0.2.9 materiais-pro §4 — o sheen vai em `gbuffer.ext.a` como um código de 1 a 96 (`código/255`, nunca passa de 0,38:
+// o chão sintético grava 1,0 e o GTAO testa `> 0,5`). `código = 1 + 16·peso + 4·rugosidade + ganho`, com níveis fixos.
+pub const SHEEN_CODE_MAX: u32 = 96;
+// spec: 0.2.9 materiais-pro §4 — peso de sheen: `(nível + 1) / 6`, níveis 0..5.
+pub const SHEEN_WEIGHT_LEVELS: u32 = 6;
+// spec: 0.2.9 materiais-pro §4 — rugosidade do sheen: `0,30 + 0,15·nível`, níveis 0..3.
+pub const SHEEN_ROUGH_BASE: f32 = 0.30;
+// spec: 0.2.9 materiais-pro §4 — passo da rugosidade do sheen por nível.
+pub const SHEEN_ROUGH_STEP: f32 = 0.15;
+// spec: 0.2.9 materiais-pro §4 — ganho da cor do sheen sobre o albedo: `1,0 + 0,7·nível`, níveis 0..3 (cor do catálogo ÷ albedo).
+pub const SHEEN_GAIN_BASE: f32 = 1.0;
+// spec: 0.2.9 materiais-pro §4 — passo do ganho da cor do sheen por nível.
+pub const SHEEN_GAIN_STEP: f32 = 0.7;
+
+/// Parâmetros de sheen já decodificados (peso, rugosidade perceptual e ganho da cor sobre o albedo).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SheenParams {
+    pub weight: f32,
+    pub roughness: f32,
+    pub gain: f32,
+}
+
+/// Código de sheen (1..=96, `0` = sem sheen) a partir do peso, da rugosidade e do ganho da cor sobre o albedo.
+#[must_use]
+pub fn sheen_code(weight: f32, roughness: f32, gain: f32) -> u32 {
+    if !(weight > 0.0) {
+        return 0;
+    }
+    let wi = (weight.clamp(0.0, 1.0) * 6.0 - 1.0).round().clamp(0.0, 5.0) as u32;
+    let ri = (((roughness - SHEEN_ROUGH_BASE) / SHEEN_ROUGH_STEP).round().clamp(0.0, 3.0)) as u32;
+    let gi = (((gain - SHEEN_GAIN_BASE) / SHEEN_GAIN_STEP).round().clamp(0.0, 3.0)) as u32;
+    1 + 16 * wi + 4 * ri + gi
+}
+
+/// Decodifica o código (`None` para `0` ou fora de 1..=96).
+#[must_use]
+pub fn decode_sheen_code(code: u32) -> Option<SheenParams> {
+    if code == 0 || code > SHEEN_CODE_MAX {
+        return None;
+    }
+    let i = code - 1;
+    Some(SheenParams {
+        weight: (i / 16 + 1) as f32 / 6.0,
+        roughness: SHEEN_ROUGH_BASE + SHEEN_ROUGH_STEP * ((i / 4) % 4) as f32,
+        gain: SHEEN_GAIN_BASE + SHEEN_GAIN_STEP * (i % 4) as f32,
+    })
+}
+
+/// Valor de `gbuffer.ext.a` para o código (`código/255`).
+#[must_use]
+pub fn sheen_ext_alpha(code: u32) -> f32 {
+    code as f32 / 255.0
+}
+
+/// Sheen lido de `gbuffer.ext.a` (`None` no projeto sem sheen e no chão sintético, que grava 1).
+#[must_use]
+pub fn sheen_from_ext_alpha(alpha: f32) -> Option<SheenParams> {
+    if !(0.0..0.5).contains(&alpha) {
+        return None;
+    }
+    decode_sheen_code((alpha * 255.0).round() as u32)
+}
+
+/// Código de sheen de um material do contrato (peso, rugosidade e ganho `cor do sheen ÷ albedo`, médio nos canais).
+#[must_use]
+pub fn sheen_code_of_material(material: &SceneMaterial) -> u32 {
+    let Some(sheen) = material.sheen.as_ref() else { return 0 };
+    let albedo = srgb_hex_to_linear(&material.color);
+    let cor = srgb_hex_to_linear(&sheen.color);
+    let gain = (0..3).map(|c| cor[c] / albedo[c].max(0.02)).sum::<f32>() / 3.0;
+    sheen_code(sheen.intensity.clamp(0.0, 1.0), sheen.roughness, gain)
+}
 
 /// Parâmetros da onda e da absorção já no formato do shader.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -158,26 +223,6 @@ pub fn caustic_gain(x: f32, y: f32, depth_m: f32, amplitude: f32, wavenumber: f3
     (1.0 - CAUSTIC_DEFLECTION * depth_m.max(0.0) * lap).clamp(0.0, CAUSTIC_GAIN_MAX)
 }
 
-/// Byte `a` de `gbuffer.ext` para o peso de sheen (`0` = sem sheen).
-#[must_use]
-pub fn sheen_ext_alpha(weight: f32) -> f32 {
-    if weight > 0.0 {
-        SHEEN_EXT_BASE + SHEEN_EXT_SPAN * weight.clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
-}
-
-/// Peso de sheen recuperado de `gbuffer.ext.a` (`0` para o projeto sem sheen e para o chão sintético, que grava 1).
-#[must_use]
-pub fn sheen_from_ext_alpha(alpha: f32) -> f32 {
-    if alpha > SHEEN_EXT_BASE * 0.4 && alpha < 0.5 {
-        ((alpha - SHEEN_EXT_BASE) / SHEEN_EXT_SPAN).clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
-}
-
 /// Parâmetros de água do material (`None` sem `optics.absorption` nem `optics.ripple`).
 #[must_use]
 pub fn water_params(material: &SceneMaterial) -> Option<WaterParams> {
@@ -285,14 +330,40 @@ mod tests {
     }
 
     #[test]
-    fn sheen_em_ext_alpha_nao_colide_com_o_chao_sintetico() {
-        assert_eq!(sheen_ext_alpha(0.0), 0.0);
-        assert!((sheen_ext_alpha(1.0) - 0.45).abs() < 1e-6);
-        assert!((sheen_ext_alpha(0.5) - 0.25).abs() < 1e-6);
-        assert!((sheen_from_ext_alpha(0.25) - 0.5).abs() < 1e-5);
-        assert_eq!(sheen_from_ext_alpha(0.0), 0.0);
-        assert_eq!(sheen_from_ext_alpha(1.0), 0.0, "chão sintético grava 1 e nunca é sheen");
-        assert!(sheen_ext_alpha(1.0) < 0.5);
+    fn codigo_de_sheen_vai_e_volta_e_nao_colide_com_o_chao_sintetico() {
+        assert_eq!(sheen_code(0.0, 0.5, 1.0), 0);
+        assert_eq!(decode_sheen_code(0), None);
+        assert_eq!(decode_sheen_code(97), None);
+        // Veludo do catálogo: peso 0,95, rugosidade 0,35, ganho ~2,9 → níveis 5, 0 (0,30), 3 (3,1).
+        let c = sheen_code(0.95, 0.35, 2.9);
+        assert_eq!(c, 1 + 16 * 5 + 0 + 3);
+        let p = decode_sheen_code(c).expect("sheen");
+        assert!((p.weight - 1.0).abs() < 1e-6 && (p.roughness - 0.30).abs() < 1e-6 && (p.gain - 3.1).abs() < 1e-5);
+        // Todos os códigos 1..=96 decodificam e voltam ao mesmo código.
+        for code in 1..=SHEEN_CODE_MAX {
+            let p = decode_sheen_code(code).expect("código válido");
+            assert_eq!(sheen_code(p.weight, p.roughness, p.gain), code);
+            assert!(sheen_ext_alpha(code) < 0.5, "abaixo da marca do chão");
+            assert_eq!(sheen_from_ext_alpha(sheen_ext_alpha(code)), Some(p));
+        }
+        assert_eq!(sheen_from_ext_alpha(0.0), None);
+        assert_eq!(sheen_from_ext_alpha(1.0), None, "chão sintético grava 1");
+    }
+
+    #[test]
+    fn codigo_do_material_usa_cor_do_sheen_sobre_o_albedo() {
+        use render_core::scene::SceneSheen;
+        let mut m = SceneMaterial::renderer_default();
+        assert_eq!(sheen_code_of_material(&m), 0);
+        // Veludo: albedo #3f2a4a, sheen #6a4a7a → ganho ≈ 2,9; linho: sheen = albedo → ganho 1.
+        m.color = "#3f2a4a".into();
+        m.sheen = Some(SceneSheen { color: "#6a4a7a".into(), roughness: 0.35, intensity: 0.95 });
+        let p = decode_sheen_code(sheen_code_of_material(&m)).expect("veludo");
+        assert!(p.gain > 2.3 && p.weight > 0.99, "{p:?}");
+        m.color = "#bfb7ab".into();
+        m.sheen = Some(SceneSheen { color: "#bfb7ab".into(), roughness: 0.55, intensity: 0.5 });
+        let p = decode_sheen_code(sheen_code_of_material(&m)).expect("linho");
+        assert!((p.gain - 1.0).abs() < 1e-6 && (p.weight - 0.5).abs() < 1e-6 && (p.roughness - 0.60).abs() < 1e-6, "{p:?}");
     }
 
     #[test]

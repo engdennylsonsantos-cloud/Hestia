@@ -143,15 +143,18 @@ fn mudar_a_optics_muda_a_chave_das_superficies_e_sem_ela_nada_muda() {
 }
 
 #[test]
-fn peso_de_sheen_vem_da_intensidade_do_contrato() {
+fn codigo_de_sheen_vem_do_contrato_com_cor_e_rugosidade_do_catalogo() {
     let mut m = SceneMaterial::renderer_default();
-    assert_eq!(m.sheen, None);
+    assert_eq!(mo::sheen_code_of_material(&m), 0);
+    m.color = "#3f2a4a".into();
     m.sheen = Some(SceneSheen { color: "#6a4a7a".into(), roughness: 0.35, intensity: 0.95 });
-    let peso = m.sheen.as_ref().map_or(0.0, |s| s.intensity.clamp(0.0, 1.0));
-    // Veludo da biblioteca única (0,95) → byte de `gbuffer.ext.a` = 0,05 + 0,40 · 0,95 = 0,43.
-    assert!((mo::sheen_ext_alpha(peso) - 0.43).abs() < 1e-6);
-    assert!((mo::sheen_from_ext_alpha(mo::sheen_ext_alpha(peso)) - 0.95).abs() < 1e-5);
+    let c = mo::sheen_code_of_material(&m);
+    let p = mo::decode_sheen_code(c).expect("veludo");
+    // Peso 0,95 → nível 5 (1,0); rugosidade 0,35 → 0,30; a cor do sheen é ~2,9× o albedo → ganho alto.
+    assert_eq!(p.weight, 1.0);
+    assert!((p.roughness - 0.30).abs() < 1e-6);
+    assert!(p.gain >= 2.4);
+    assert!(mo::sheen_ext_alpha(c) < 0.5);
     // Couro (sem sheen) e chão sintético (1,0) nunca ativam o lóbulo.
-    assert_eq!(mo::sheen_ext_alpha(0.0), 0.0);
-    assert_eq!(mo::sheen_from_ext_alpha(1.0), 0.0);
+    assert_eq!(mo::sheen_from_ext_alpha(1.0), None);
 }

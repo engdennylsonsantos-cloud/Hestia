@@ -102,6 +102,8 @@ export interface MaterialAparencia {
   semSheen?: boolean;
   /** 0.2.9: transmissão difusa 0..1 (voil: parte da luz atravessa o tecido e sai espalhada). Ausente = sem transmissão. */
   transmissao?: number;
+  /** 0.2.9: folha fina desenhada dos dois lados (cortina): não some com a normal invertida. Ausente = um lado só. */
+  duplaFace?: boolean;
   /** 0.2.9: absorção por profundidade (Beer–Lambert): `cor` é o que sobra depois de `distanciaM` metros no meio. */
   absorcao?: { cor: string; distanciaM: number };
   /** 0.2.9: ondulação da superfície da água: altura (m), comprimento de onda (m) e fase (rad, parâmetro de animação). */
@@ -359,7 +361,8 @@ export function normalizarMaterial(m: Material): Material {
     const altura = limpaAltura(a.altura);
     if (sheen) ap.sheen = sheen;
     if (a.semSheen === true) ap.semSheen = true;
-    if (typeof a.transmissao === 'number' && Number.isFinite(a.transmissao) && a.transmissao > 0) ap.transmissao = unit(a.transmissao, 0);
+    if (typeof a.transmissao === 'number' && Number.isFinite(a.transmissao) && a.transmissao >= 0) ap.transmissao = unit(a.transmissao, 0);
+    if (a.duplaFace === true) ap.duplaFace = true;
     const absorcao = limpaAbsorcao(a.absorcao);
     const ondas = limpaOndas(a.ondas);
     if (absorcao) ap.absorcao = absorcao;

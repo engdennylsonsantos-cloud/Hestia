@@ -271,15 +271,16 @@ function pbrEstendido(fonte: FonteCategoria, cor: string, aparencia?: MaterialAp
  * Os mesmos campos no vocabulário do contrato (`SceneMaterial`), para os caminhos do app que montam o
  * material sem passar por `MaterialUnico` (ex.: `sceneExport.materialDaCena`). Fonte única: `pbrEstendido`.
  */
-export function pbrEstendidoDoContrato(m: Material): Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale' | 'optics' | 'ior'> {
+export function pbrEstendidoDoContrato(m: Material): Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale' | 'optics' | 'ior' | 'doubleSided'> {
   const p = pbrEstendido(m, m.color, m.aparencia);
-  const out: Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale' | 'optics' | 'ior'> = {};
+  const out: Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale' | 'optics' | 'ior' | 'doubleSided'> = {};
   // 0.2.9: o caminho legado leva o IOR declarado e a óptica de meio (mesma fonte do `deMaterialDoProjeto`).
   const ior = m.aparencia?.ior;
   if (finito(ior) && Math.abs(ior - 1.5) > 1e-4) out.ior = Math.min(3, Math.max(1, ior));
   const optica = opticaDaAparencia(m.aparencia);
   const optics = optica ? opticaParaContrato(optica) : undefined;
   if (optics) out.optics = optics;
+  if (m.aparencia?.duplaFace === true) out.doubleSided = true;
   if (p.sheen) out.sheen = { color: p.sheen.cor, roughness: clamp01(p.sheen.rugosidade), intensity: clamp01(p.sheen.intensidade) };
   if (p.anisotropia) out.anisotropy = { strength: clamp01(p.anisotropia.forca), rotationDeg: p.anisotropia.rotacaoGraus };
   if (p.alturaEscala !== undefined) out.heightScale = Math.min(0.2, p.alturaEscala);
@@ -327,7 +328,7 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
     metal: metalDoMaterial(m),
     opacidade: m.opacity,
     ...(ior !== undefined ? { ior } : {}),
-    duplaFace: false,
+    duplaFace: ap?.duplaFace === true,
     normalEscala,
     ...(emissivo ? { emissivo } : {}),
     ...pbrEstendido(m, m.color, ap),
@@ -346,7 +347,7 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
     ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
     metal: metalDoMaterial(m),
     opacidade: m.opacity,
-    duplaFace: false,
+    duplaFace: m.aparencia?.duplaFace === true,
     normalEscala: 1,
     ...pbrEstendido(m, m.color, m.aparencia),
     ...(opticaDaAparencia(m.aparencia) ? { optica: opticaDaAparencia(m.aparencia) } : {}),

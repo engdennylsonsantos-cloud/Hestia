@@ -13,6 +13,7 @@ import { DEFAULT_COLUMN_TYPES } from './column.ts';
 import { DEFAULT_BEAM_TYPES } from './beam.ts';
 import { DEFAULT_FOOTING_TYPES } from './footing.ts';
 import { DEFAULT_STAIR_CALC_RULE } from './stairTypes.ts';
+import { migrarOpticaDoCatalogo } from './materialOpticaMigracao.ts';
 import { SCHEMA_VERSION, type PlanSymbol, type Project } from './types.ts';
 import { DEFAULT_VIEW_RANGE } from './viewRange.ts';
 import { compositionOfType } from './openingCompositionOf.ts';
@@ -496,7 +497,7 @@ export function migrateProject(raw: unknown): Project {
   const base = createEmptyProject();
   const p = obj as Partial<Project>;
   if (!p.elements || !p.wallTypes || !p.levels || !p.materials || !p.openingTypes) throw new SchemaError('Arquivo incompleto');
-  const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, normalizarMaterial(m)]));
+  const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, migrarOpticaDoCatalogo(normalizarMaterial(m))]));
   const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);

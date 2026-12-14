@@ -1,3 +1,4 @@
+import { APARENCIA_AGUA_PADRAO } from './materialOpticaMigracao.ts';
 import { roomCategories } from './areaPlan.ts';
 import { floorTypes } from './floor.ts';
 import { ceilingTypes } from './ceiling.ts';
@@ -71,7 +72,7 @@ export function materials(lang: Lang = 'pt'): Material[] {
     mat('mat_agua', t(lang, 'md_mat_water'), '#3f9fd0', 'none', {
       gloss: 0.85,
       opacity: 0.55,
-      aparencia: { ior: 1.33, absorcao: { cor: '#89e1ed', distanciaM: 3 }, ondas: { amplitudeM: 0.002, comprimentoM: 0.45, fase: 0 } },
+      aparencia: { ...APARENCIA_AGUA_PADRAO },
     }),
     ...materiaisExtras(lang),
   ];

@@ -622,23 +622,33 @@ fn ext_subsurface(ext: vec4<f32>) -> f32 {
     return clamp(ext.b, 0.0, 1.0);
 }
 
-// 0.2.9: sheen de tecido no `gbuffer.ext.a` (0 = sem sheen; 0,05 + 0,40·peso; o chão sintético grava 1).
-// Espelho CPU: `material_optics::sheen_from_ext_alpha` / `material_pbr_ext_cpu::{d_charlie, v_neubelt}`.
-const SHEEN_EXT_BASE: f32 = 0.05;
-const SHEEN_EXT_SPAN: f32 = 0.40;
-const SHEEN_ROUGHNESS: f32 = 0.45;
+// 0.2.9: sheen de tecido no `gbuffer.ext.a` = código 1..96 (`código/255`; 0 = sem sheen; o chão sintético grava 1).
+// código = 1 + 16·peso + 4·rugosidade + ganho. Espelho CPU: `material_optics::decode_sheen_code`.
+const SHEEN_CODE_MAX: f32 = 96.0;
+const SHEEN_ROUGH_BASE: f32 = 0.30;
+const SHEEN_ROUGH_STEP: f32 = 0.15;
+const SHEEN_GAIN_BASE: f32 = 1.0;
+const SHEEN_GAIN_STEP: f32 = 0.7;
 const SHEEN_SIN2_FLOOR: f32 = 0.0078125;
 
-fn ext_sheen(ext: vec4<f32>) -> f32 {
-    if (ext.a > SHEEN_EXT_BASE * 0.4 && ext.a < 0.5) {
-        return clamp((ext.a - SHEEN_EXT_BASE) / SHEEN_EXT_SPAN, 0.0, 1.0);
+/// (peso, rugosidade, ganho da cor sobre o albedo); peso 0 = sem sheen.
+fn ext_sheen(ext: vec4<f32>) -> vec3<f32> {
+    if (ext.a < 0.5) {
+        let code = round(ext.a * 255.0);
+        if (code >= 1.0 && code <= SHEEN_CODE_MAX) {
+            let i = code - 1.0;
+            let wi = floor(i / 16.0);
+            let ri = floor(i / 4.0) - 4.0 * wi;
+            let gi = i - 4.0 * floor(i / 4.0);
+            return vec3<f32>((wi + 1.0) / 6.0, SHEEN_ROUGH_BASE + SHEEN_ROUGH_STEP * ri, SHEEN_GAIN_BASE + SHEEN_GAIN_STEP * gi);
+        }
     }
-    return 0.0;
+    return vec3<f32>(0.0);
 }
 
 /// BRDF de sheen (Charlie + Neubelt) sem o `N·L`: `peso · D_Charlie · V_Neubelt` (cor aplicada fora).
-fn sheen_brdf(weight: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
-    let a = max(SHEEN_ROUGHNESS * SHEEN_ROUGHNESS, 0.0001);
+fn sheen_brdf(weight: f32, roughness: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
+    let a = max(roughness * roughness, 0.0001);
     let inv = 1.0 / a;
     let sin2h = max(1.0 - n_dot_h * n_dot_h, SHEEN_SIN2_FLOOR);
     let d = (2.0 + inv) * pow(sin2h, inv * 0.5) / (2.0 * PI);
@@ -829,12 +839,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
         direct = min(direct, vec3<f32>(HDR_F16_MAX));
     }
-    // 0.2.9: sheen de tecido (veludo, chenille, lã, algodão, linho) no sol; cor = albedo clareado (a cor própria do sheen
-    // não cabe no canal único do GBuffer). Sem peso de sheen a soma é pulada (imagem bit a bit a anterior).
-    let sheen_weight = ext_sheen(ext);
-    if (sheen_weight > 0.0) {
-        let sheen_color = clamp(albedo * 1.8 + vec3<f32>(0.04), vec3<f32>(0.0), vec3<f32>(1.0));
-        direct = min(direct + sun_term * (PI * sheen_brdf(sheen_weight, n_dot_l, n_dot_v, n_dot_h)) * sheen_color, vec3<f32>(HDR_F16_MAX));
+    // 0.2.9: sheen de tecido (veludo, chenille, lã, algodão, linho) no sol; cor = albedo × ganho (cor do catálogo ÷ albedo). Sem peso de sheen a soma é pulada (imagem bit a bit a anterior).
+    let sheen_p = ext_sheen(ext);
+    if (sheen_p.x > 0.0) {
+        let sheen_color = clamp(albedo * sheen_p.z, vec3<f32>(0.0), vec3<f32>(1.0));
+        direct = min(direct + sun_term * (PI * sheen_brdf(sheen_p.x, sheen_p.y, n_dot_l, n_dot_v, n_dot_h)) * sheen_color, vec3<f32>(HDR_F16_MAX));
     }
     // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`).
     // `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol

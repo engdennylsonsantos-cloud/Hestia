@@ -94,9 +94,11 @@ const PT_WATER_CLASS_BASE: f32 = 40.0;
 const PT_FABRIC_OPEN_PER_TRANSPARENCY: f32 = 0.5;
 const PT_CAUSTIC_DEFLECTION: f32 = 0.2481;
 const PT_CAUSTIC_GAIN_MAX: f32 = 3.0;
-const PT_SHEEN_EXT_BASE: f32 = 0.05;
-const PT_SHEEN_EXT_SPAN: f32 = 0.40;
-const PT_SHEEN_ROUGHNESS: f32 = 0.45;
+const PT_SHEEN_CODE_MAX: f32 = 96.0;
+const PT_SHEEN_ROUGH_BASE: f32 = 0.30;
+const PT_SHEEN_ROUGH_STEP: f32 = 0.15;
+const PT_SHEEN_GAIN_BASE: f32 = 1.0;
+const PT_SHEEN_GAIN_STEP: f32 = 0.7;
 const PT_SHEEN_SIN2_FLOOR: f32 = 0.0078125;
 const PT_RIPPLE_WEIGHTS: vec3<f32> = vec3<f32>(0.5, 0.3, 0.2);
 const PT_RIPPLE_K_RATIO: vec3<f32> = vec3<f32>(1.0, 1.7, 2.3);
@@ -210,16 +212,24 @@ fn pt_caustic_gain(surf: GpuTriSurface, q: vec3<f32>, depth: f32) -> f32 {
     return clamp(1.0 - PT_CAUSTIC_DEFLECTION * max(depth, 0.0) * pt_ripple_laplacian(q.xy, wp), 0.0, PT_CAUSTIC_GAIN_MAX);
 }
 
-// Sheen de tecido (Charlie + Neubelt, sem o N·L): espelho de `material_pbr_ext_cpu::{d_charlie, v_neubelt}`.
-fn pt_sheen_from_ext_alpha(a: f32) -> f32 {
-    if (a > PT_SHEEN_EXT_BASE * 0.4 && a < 0.5) {
-        return clamp((a - PT_SHEEN_EXT_BASE) / PT_SHEEN_EXT_SPAN, 0.0, 1.0);
+// Sheen de tecido (Charlie + Neubelt, sem o N·L): espelho de `material_optics::decode_sheen_code` e
+// `material_pbr_ext_cpu::{d_charlie, v_neubelt}`. Retorna (peso, rugosidade, ganho da cor sobre o albedo); peso 0 = sem sheen.
+fn pt_sheen_from_ext_alpha(a: f32) -> vec3<f32> {
+    if (a < 0.5) {
+        let code = round(a * 255.0);
+        if (code >= 1.0 && code <= PT_SHEEN_CODE_MAX) {
+            let i = code - 1.0;
+            let wi = floor(i / 16.0);
+            let ri = floor(i / 4.0) - 4.0 * wi;
+            let gi = i - 4.0 * floor(i / 4.0);
+            return vec3<f32>((wi + 1.0) / 6.0, PT_SHEEN_ROUGH_BASE + PT_SHEEN_ROUGH_STEP * ri, PT_SHEEN_GAIN_BASE + PT_SHEEN_GAIN_STEP * gi);
+        }
     }
-    return 0.0;
+    return vec3<f32>(0.0);
 }
 
-fn pt_sheen_brdf(weight: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
-    let a = max(PT_SHEEN_ROUGHNESS * PT_SHEEN_ROUGHNESS, 0.0001);
+fn pt_sheen_brdf(weight: f32, roughness: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
+    let a = max(roughness * roughness, 0.0001);
     let inv = 1.0 / a;
     let sin2h = max(1.0 - n_dot_h * n_dot_h, PT_SHEEN_SIN2_FLOOR);
     let d = (2.0 + inv) * pow(sin2h, inv * 0.5) / (2.0 * PT_PI);
@@ -228,8 +238,8 @@ fn pt_sheen_brdf(weight: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
     return weight * d * vis;
 }
 
-fn pt_sheen_color(albedo: vec3<f32>) -> vec3<f32> {
-    return clamp(albedo * 1.8 + vec3<f32>(0.04), vec3<f32>(0.0), vec3<f32>(1.0));
+fn pt_sheen_color(albedo: vec3<f32>, gain: f32) -> vec3<f32> {
+    return clamp(albedo * gain, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 fn pt_glass_tint(surf: GpuTriSurface) -> vec3<f32> {
@@ -548,7 +558,7 @@ fn pt_eval_direct_nee(
     f0: vec3<f32>,
     roughness: f32,
     metalness: f32,
-    sheen: f32,
+    sheen: vec3<f32>,
     is_primary: bool,
     allow_local_lights: bool,
     rng: ptr<function, u32>,
@@ -578,8 +588,8 @@ fn pt_eval_direct_nee(
                 let spec_brdf = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(n_dot_l, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                 let sun_e = pt.sun_color.rgb * vis * (n_dot_l * facing);
                 out = out + diffuse * sun_e + min(sun_e * (PT_PI * spec_brdf), vec3<f32>(PT_HDR_F16_MAX));
-                if (sheen > 0.0) {
-                    out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen, n_dot_l, n_dot_v, n_dot_h)) * pt_sheen_color(albedo);
+                if (sheen.x > 0.0) {
+                    out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, n_dot_l, n_dot_v, n_dot_h)) * pt_sheen_color(albedo, sheen.z);
                 }
             }
         }
@@ -613,8 +623,8 @@ fn pt_eval_direct_nee(
                 let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                 let incident = s.radiance * ies * nl / PT_PI * light_scale;
                 var contrib = diffuse * incident + min(incident * (PT_PI * spec), vec3<f32>(PT_HDR_F16_MAX));
-                if (sheen > 0.0) {
-                    contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen, nl, n_dot_v, n_dot_h)) * pt_sheen_color(albedo);
+                if (sheen.x > 0.0) {
+                    contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_h)) * pt_sheen_color(albedo, sheen.z);
                 }
                 if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) == 0u) {
                     out = out + contrib;
@@ -761,7 +771,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     var view0 = -ray_d0;
     var coat0 = 0.0;
     var coat_rough0 = 0.1;
-    var sheen0 = 0.0;
+    var sheen0 = vec3<f32>(0.0);
     if (primary_glass_prim == MISS) {
         let albedo_s = textureLoad(gbuffer_albedo, coord, 0);
         albedo0 = albedo_s.rgb;
@@ -860,7 +870,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         rough = 1.0;
                         spec_v = 0.0;
                         coat = 0.0;
-                        sheen = 0.0;
+                        sheen = vec3<f32>(0.0);
                     }
                 } else {
                     var face_n = gsurf.normal_pad.xyz;
@@ -960,7 +970,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     p = next_origin + next_dir * hit_dist;
                     v = -next_dir;
                     coat = 0.0;
-                    sheen = 0.0;
+                    sheen = vec3<f32>(0.0);
                     geom_n = select(face_hit_n, -face_hit_n, back);
                     n = geom_n;
                     albedo = next_surf.albedo_metal.rgb;
@@ -973,7 +983,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     p = next_origin + next_dir * hit_dist;
                     v = -next_dir;
                     coat = 0.0;
-                    sheen = 0.0;
+                    sheen = vec3<f32>(0.0);
                     geom_n = vec3<f32>(0.0, 0.0, 1.0);
                     n = geom_n;
                     albedo = pt.ground_color.rgb;
@@ -1110,7 +1120,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 p = origin + next_dir * hit_dist;
                 v = -next_dir;
                 coat = 0.0;
-                sheen = 0.0;
+                sheen = vec3<f32>(0.0);
                 geom_n = select(face_n, -face_n, from_back);
                 n = geom_n;
                 albedo = surf.albedo_metal.rgb;
@@ -1122,7 +1132,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 p = origin + next_dir * hit_dist;
                 v = -next_dir;
                 coat = 0.0;
-                sheen = 0.0;
+                sheen = vec3<f32>(0.0);
                 geom_n = vec3<f32>(0.0, 0.0, 1.0);
                 n = geom_n;
                 albedo = pt.ground_color.rgb;

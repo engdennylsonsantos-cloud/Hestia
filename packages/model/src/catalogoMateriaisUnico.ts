@@ -58,6 +58,8 @@ export interface DefinicaoMaterialUnico {
   anisotropia?: { forca?: number; rotacaoGraus?: number };
   /** 0.2.9: transmissão difusa 0..1 (voil deixa passar luz espalhada; blackout não declara = opaco). */
   transmissao?: number;
+  /** 0.2.9: folha fina desenhada dos dois lados (voil, blackout). */
+  duplaFace?: boolean;
   tipo?: MaterialTipoRender;
   /** Receita/imagem da textura de cor: id `comp_*` (gerador procedural do 3D) ou `basica:*`. */
   texturaId?: string;
@@ -101,8 +103,8 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_tecido_algodao', apelidos: ['mat_algodao'], nomes: { pt: 'Algodão', en: 'Cotton', es: 'Algodón', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#e8e2d6', gloss: 0.4, opacidade: 1, rugosidade: 0.8, tipo: 'tecido', sheen: { cor: '#e8e2d6', rugosidade: 0.6, intensidade: 0.45 }, texturaId: 'comp_tecido_algodao', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_algodao', custo: 110 },
   { id: 'comp_tecido_chenille', apelidos: ['mat_chenille'], nomes: { pt: 'Chenille / Bouclé', en: 'Chenille / Bouclé', es: 'Chenilla / Bouclé', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#b9a58f', gloss: 0.36, opacidade: 1, rugosidade: 0.85, tipo: 'tecido', sheen: { cor: '#cbb79f', rugosidade: 0.45, intensidade: 0.8 }, texturaId: 'comp_tecido_chenille', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_chenille', custo: 240 },
   { id: 'comp_tecido_la', apelidos: ['mat_la_tecido'], nomes: { pt: 'Lã', en: 'Wool', es: 'Lana', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#9a8f7d', gloss: 0.34, opacidade: 1, rugosidade: 0.88, tipo: 'tecido', sheen: { cor: '#b0a48f', rugosidade: 0.65, intensidade: 0.6 }, texturaId: 'comp_tecido_la', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_la_tecido', custo: 250 },
-  { id: 'comp_tecido_voil', apelidos: ['mat_voil'], nomes: { pt: 'Voil', en: 'Voile', es: 'Voile', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#f0ece4', gloss: 0.47, opacidade: 0.35, rugosidade: 0.7, tipo: 'tecido', sheen: { cor: '#ffffff', rugosidade: 0.7, intensidade: 0.3 }, transmissao: 0.6, texturaId: 'comp_tecido_voil', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_voil', custo: 90 },
-  { id: 'comp_tecido_blackout', apelidos: ['mat_blackout'], nomes: { pt: 'Blackout', en: 'Blackout', es: 'Blackout', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#25262a', gloss: 0.31, opacidade: 1, rugosidade: 0.92, tipo: 'tecido', sheen: { cor: '#3a3b40', rugosidade: 0.8, intensidade: 0.1 }, texturaId: 'comp_tecido_blackout', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_blackout', custo: 160 },
+  { id: 'comp_tecido_voil', apelidos: ['mat_voil'], nomes: { pt: 'Voil', en: 'Voile', es: 'Voile', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#f0ece4', gloss: 0.47, opacidade: 0.35, rugosidade: 0.7, tipo: 'tecido', sheen: { cor: '#ffffff', rugosidade: 0.7, intensidade: 0.3 }, transmissao: 0.6, duplaFace: true, texturaId: 'comp_tecido_voil', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_voil', custo: 90 },
+  { id: 'comp_tecido_blackout', apelidos: ['mat_blackout'], nomes: { pt: 'Blackout', en: 'Blackout', es: 'Blackout', classePt: 'Tecidos e Estofados', classeEn: 'Fabrics', classeEs: 'Telas y Tapizados' }, fonte: 'tecido', grupoMovel: 'tecido', hachura: 'none', categoria: 'fabric', cor: '#25262a', gloss: 0.31, opacidade: 1, rugosidade: 0.92, tipo: 'tecido', sheen: { cor: '#3a3b40', rugosidade: 0.8, intensidade: 0.1 }, duplaFace: true, texturaId: 'comp_tecido_blackout', escalaMetros: ESCALA_TECIDO_M, idCatalogoProjeto: 'mat_blackout', custo: 160 },
 
   // Papéis base do componente (corpo, porta, tampo, fundo, rodapé).
   { id: 'comp_corpo', apelidos: [], nomes: { pt: 'Componente · corpo', en: 'Component · body', es: 'Componente · cuerpo' }, fonte: 'papel', hachura: 'solid', categoria: 'wood', cor: '#c9a176', gloss: 0.25, opacidade: 1, rugosidade: 0.62, texturaId: 'comp_corpo', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M, materialProjetoId: 'mat_carvalho_claro' },
@@ -177,6 +179,7 @@ export function aparenciaDoCatalogoUnico(id: string): MaterialAparencia | undefi
   if (d.sheen !== undefined) ap.sheen = { ...d.sheen };
   if (d.semSheen === true) ap.semSheen = true;
   if (d.transmissao !== undefined) ap.transmissao = d.transmissao;
+  if (d.duplaFace === true) ap.duplaFace = true;
   if (d.anisotropia !== undefined) ap.anisotropia = { ...d.anisotropia };
   if (d.relevoTipo !== undefined) ap.relevoTipo = d.relevoTipo;
   if (d.texturaId !== undefined) {

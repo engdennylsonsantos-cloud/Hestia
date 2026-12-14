@@ -62,9 +62,11 @@ fn constantes_do_pathtrace_batem_com_o_espelho_cpu() {
     assert_eq!(const_f32(w, "PT_FABRIC_OPEN_PER_TRANSPARENCY"), mo::FABRIC_OPEN_PER_TRANSPARENCY);
     assert_eq!(const_f32(w, "PT_CAUSTIC_DEFLECTION"), mo::CAUSTIC_DEFLECTION);
     assert_eq!(const_f32(w, "PT_CAUSTIC_GAIN_MAX"), mo::CAUSTIC_GAIN_MAX);
-    assert_eq!(const_f32(w, "PT_SHEEN_EXT_BASE"), mo::SHEEN_EXT_BASE);
-    assert_eq!(const_f32(w, "PT_SHEEN_EXT_SPAN"), mo::SHEEN_EXT_SPAN);
-    assert_eq!(const_f32(w, "PT_SHEEN_ROUGHNESS"), mo::SHEEN_SHADER_ROUGHNESS);
+    assert_eq!(const_f32(w, "PT_SHEEN_CODE_MAX"), mo::SHEEN_CODE_MAX as f32);
+    assert_eq!(const_f32(w, "PT_SHEEN_ROUGH_BASE"), mo::SHEEN_ROUGH_BASE);
+    assert_eq!(const_f32(w, "PT_SHEEN_ROUGH_STEP"), mo::SHEEN_ROUGH_STEP);
+    assert_eq!(const_f32(w, "PT_SHEEN_GAIN_BASE"), mo::SHEEN_GAIN_BASE);
+    assert_eq!(const_f32(w, "PT_SHEEN_GAIN_STEP"), mo::SHEEN_GAIN_STEP);
     assert_eq!(const_vec3(w, "PT_RIPPLE_WEIGHTS"), mo::RIPPLE_WEIGHTS);
     assert_eq!(const_vec3(w, "PT_RIPPLE_K_RATIO"), mo::RIPPLE_K_RATIO);
     assert_eq!(const_vec3(w, "PT_RIPPLE_PHASE_MUL"), mo::RIPPLE_PHASE_MUL);
@@ -75,13 +77,14 @@ fn constantes_do_pathtrace_batem_com_o_espelho_cpu() {
 
 #[test]
 fn constantes_de_sheen_do_screen_e_do_gbuffer_batem_com_o_espelho_cpu() {
-    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_EXT_BASE"), mo::SHEEN_EXT_BASE);
-    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_EXT_SPAN"), mo::SHEEN_EXT_SPAN);
-    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_ROUGHNESS"), mo::SHEEN_SHADER_ROUGHNESS);
-    // O gbuffer grava `0,05 + 0,40·peso` no `ext.a` (mesma conta de `sheen_ext_alpha`).
-    assert!(GBUFFER_WGSL.contains("0.05 + 0.40 * sheen_weight"), "fórmula do gbuffer mudou: atualize `sheen_ext_alpha`");
-    assert!(GBUFFER_WGSL.contains("m.extents.w"), "o peso de sheen vem de `extents.w`");
-    assert!((mo::sheen_ext_alpha(1.0) - (0.05 + 0.40)).abs() < 1e-6);
+    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_CODE_MAX"), mo::SHEEN_CODE_MAX as f32);
+    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_ROUGH_BASE"), mo::SHEEN_ROUGH_BASE);
+    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_ROUGH_STEP"), mo::SHEEN_ROUGH_STEP);
+    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_GAIN_BASE"), mo::SHEEN_GAIN_BASE);
+    assert_eq!(const_f32(SCREEN_WGSL, "SHEEN_GAIN_STEP"), mo::SHEEN_GAIN_STEP);
+    // O gbuffer grava `código/255` no `ext.a` (mesma conta de `sheen_ext_alpha`).
+    assert!(GBUFFER_WGSL.contains("clamp(m.extents.w, 0.0, 96.0) / 255.0"), "fórmula do gbuffer mudou: atualize `sheen_ext_alpha`");
+    assert!((mo::sheen_ext_alpha(96) - 96.0 / 255.0).abs() < 1e-7);
 }
 
 #[test]

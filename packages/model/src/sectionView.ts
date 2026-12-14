@@ -26,10 +26,10 @@ export const SECTION_TEXT_MM = 2.5;
 /**
  * Marca de CORTE (não a de elevação): o símbolo inteiro (bolha, bandeira de direção, seta e tracejado da linha) tem
  * metade do tamanho original (decisão do dono, 2026-12-14). O texto não cai pela metade (ficaria ilegível): o corpo
- * padrão é `SECTION_CUT_TEXT_MM`, o menor que ainda se lê impresso em papel.
+ * padrão é `SECTION_CUT_TEXT_MM`, proporcional ao símbolo e ainda legível impresso (2,5 mm × 0,7 = 1,75 ficaria no limite; 2,1 mm cabe na bolha de 2,45 mm de raio).
  */
-export const SECTION_CUT_SCALE = 0.5;
-export const SECTION_CUT_TEXT_MM = 1.8;
+export const SECTION_CUT_SCALE = 0.7;
+export const SECTION_CUT_TEXT_MM = 2.1;
 export const SECTION_CUT_ARROW_MM = SECTION_ARROW_MM * SECTION_CUT_SCALE;
 export const SECTION_LABEL_OFFSET_MM = { x: 0, y: 0 } as const;
 /** Traço-ponto e tracejado da marca, em mm de papel. */

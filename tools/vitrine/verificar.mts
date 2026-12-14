@@ -190,7 +190,7 @@ for (const lv of ['lv_0', 'lv_1']) {
       const seps = (p.levels.find((l) => l.id === lv)!.roomSeparators ?? []).filter((s: any) => pointInMulti({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, borda));
       const cortina = els.filter((w) => w.kind === 'wall' && w.typeId === 'wt_v_cortina' && w.levelId === lv && pointInMulti({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, borda));
       if (!doAmbiente.some((o) => o.kind === 'door') && seps.length === 0 && cortina.length === 0) semPorta.push(room.name);
-      if (/suíte|sala|estar|escritório|jantar|cozinha/i.test(room.name) && !/closet|banho/i.test(room.name) && !doAmbiente.some((o) => o.kind === 'window' || ((p.elements[o.hostId] as any).typeId?.startsWith('wt_v_ext') && p.openingTypes[o.typeId]!.glassMaterialId)) && cortina.length === 0) semJanela.push(room.name);
+      if (/suíte|sala|estar|escritório|jantar|cozinha/i.test(room.name) && !/closet|banho|circulação/i.test(room.name) && !doAmbiente.some((o) => o.kind === 'window' || ((p.elements[o.hostId] as any).typeId?.startsWith('wt_v_ext') && p.openingTypes[o.typeId]!.glassMaterialId)) && cortina.length === 0) semJanela.push(room.name);
     }
   }
   chk('todos os ambientes resolvem (circuito fechado)', prob.length === 0, prob.length ? prob.join('; ') : `${Object.keys(areas).length} ambientes`);

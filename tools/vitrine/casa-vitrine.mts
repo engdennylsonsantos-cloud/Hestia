@@ -105,8 +105,8 @@ exec({ type: 'upsertWallType', wallType: CORTINA }, 'cortina');
 const SLAB_TYPES: SlabType[] = [
   { id: 'ls_v_piso_sup', name: 'Laje 15 + piso de madeira', code: 'LV-1', description: 'Piso de madeira 2 cm, contrapiso 3 cm, laje maciça 15 cm (20 cm no total).', cost: 0,
     layers: [camada('finish1', 'mat_piso_madeira', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.145), camada('finish2', 'mat_branco_gelo', 0.005)] },
-  { id: 'ls_v_balanco', name: 'Laje em balanço 20 + deck', code: 'LV-2', description: 'Laje em balanço impermeabilizada com deck de cumaru (loggia da suíte máster); face inferior branca.', cost: 0,
-    layers: [camada('finish1', 'mat_cumaru', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.195), camada('finish2', 'mat_branco_gelo', 0.005)] },
+  { id: 'ls_v_balanco', name: 'Laje em balanço 20 impermeabilizada', code: 'LV-2', description: 'Laje em balanço impermeabilizada (loggia da suíte máster), face inferior branca; o deck é um piso sobre ela.', cost: 0,
+    layers: [camada('membrane', 'mat_argamassa', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.195), camada('finish2', 'mat_branco_gelo', 0.005)] },
   { id: 'ls_v_cobertura', name: 'Laje de cobertura 35 impermeabilizada, testeira branca', code: 'LV-3', description: 'Proteção de brita, impermeabilização, laje de 28 cm e face inferior branca: testeira de 35 cm marcando o beiral.', cost: 0,
     layers: [camada('finish1', 'mat_brita', 0.04), camada('substrate', 'mat_argamassa', 0.025), camada('structure', 'mat_concreto_armado', 0.28), camada('finish2', 'mat_branco_gelo', 0.005)] },
   { id: 'ls_v_marquise', name: 'Marquise 15 branca', code: 'LV-5', description: 'Laje em balanço da marquise de entrada, branca.', cost: 0,
@@ -123,6 +123,7 @@ const FLOOR_TYPES: FloorType[] = [
   { id: 'ft_v_pedra', name: 'Pedra natural (varanda)', code: 'PV-3', description: '', cost: 0, layers: [camada('finish1', 'mat_pedra', 0.03), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto', 0.1)] },
   { id: 'ft_v_borda', name: 'Borda de pedra clara (quartzo)', code: 'PV-6', description: 'Borda da piscina e do spa em pedra clara.', cost: 0, layers: [camada('finish1', 'mat_quartzo_branco', 0.03), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto', 0.1)] },
   { id: 'ft_v_agua', name: 'Lâmina d’água (representação da piscina no 3D)', code: 'PV-5', description: 'A piscina do programa não aparece no 3D; esta lâmina a representa.', cost: 0, layers: [camada('finish1', 'mat_agua', 0.02)] },
+  { id: 'ft_v_deck_fino', name: 'Deck de cumaru sobre laje (loggia)', code: 'PV-7', description: '', cost: 0, layers: [camada('finish1', 'mat_cumaru', 0.03), camada('substrate', 'mat_madeira', 0.02)] },
   { id: 'ft_v_deck', name: 'Deck de madeira (cumaru)', code: 'PV-4', description: '', cost: 0, layers: [camada('finish1', 'mat_cumaru', 0.03), camada('substrate', 'mat_madeira', 0.05), camada('structure', 'mat_concreto', 0.1)] },
 ];
 for (const f of FLOOR_TYPES) exec({ type: 'upsertFloorType', floorType: f }, f.id);
@@ -149,6 +150,7 @@ const OT = {
   correr480: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_480x260', { name: 'Porta de correr 480 × 260 (alumínio preto)', width: 4.8, height: VERGA, leaves: 2, leafStyle: 'glass' }),
   correr400: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_400x260', { name: 'Porta de correr 400 × 260 (alumínio preto)', width: 4.0, height: VERGA, leaves: 2, leafStyle: 'glass' }),
   correr320: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_320x260', { name: 'Porta de correr 320 × 260 (alumínio preto)', width: 3.2, height: VERGA, leaves: 2, leafStyle: 'glass' }),
+  correr280: clonaPreto('ot_pcorrer4_320x210_min', 'ot_v_correr_280x260', { name: 'Porta de correr 280 × 260 (alumínio preto)', width: 2.8, height: VERGA, leaves: 2, leafStyle: 'glass' }),
   correr240: clonaPreto('ot_pcorrer3_240x210', 'ot_v_correr_240x260', { name: 'Porta de correr 240 × 260 (alumínio preto)', width: 2.4, height: VERGA, leafStyle: 'glass' }),
   j240: janela('ot_jc4_240x120', 'ot_v_j240x150', 'Janela de correr 4 folhas', 2.4, 1.5),
   j200: janela('ot_jc4_200x120', 'ot_v_j200x150', 'Janela de correr 4 folhas', 2.0, 1.5),
@@ -185,8 +187,8 @@ W('T-O1', T, [1.5, 6.0], [1.5, 12.2], PE);
 W('T-O2', T, [1.5, 12.2], [1.5, 22.0], PE);
 W('T-N1', T, [1.5, 22.0], [10.7, 22.0], PE);
 W('T-N2', T, [10.7, 22.0], [18.5, 22.0], 'wt_v_cortina', { topo: C, topOffset: LANTERNIM });
-W('T-L3', T, [18.5, 22.0], [18.5, 16.0], BR, { topo: C, topOffset: LANTERNIM });
-W('T-L2', T, [18.5, 16.0], [18.5, 12.2], PE);
+W('T-L3', T, [18.5, 22.0], [18.5, 16.4], BR, { topo: C, topOffset: LANTERNIM });
+W('T-L2', T, [18.5, 16.4], [18.5, 12.2], PE);
 W('T-L1', T, [18.5, 12.2], [18.5, 6.0], PE);
 W('T-S3', T, [18.5, 6.0], [14.3, 6.0], PE);
 W('T-S2', T, [14.3, 6.0], [10.7, 6.0], PE);
@@ -198,7 +200,7 @@ W('T-I3', T, [4.7, 12.2], [4.7, 17.2], IN);
 W('T-I4', T, [1.5, 17.2], [4.7, 17.2], IN);
 W('T-I5', T, [14.3, 6.0], [14.3, 12.2], IN);
 W('T-I6', T, [14.3, 10.0], [18.5, 10.0], IN);
-W('T-I7', T, [15.6, 10.0], [15.6, 12.2], IN); // vestíbulo do lavabo (oeste) | lavabo (leste)
+W('T-I7', T, [16.0, 10.0], [16.0, 12.2], IN); // antecâmara (oeste) | lavabo (leste)
 W('T-I8', T, [14.3, 12.2], [18.5, 12.2], IN);
 // Terraço gourmet: empena de pedra a oeste (sol da tarde, vizinho e churrasqueira), apoio do volume em balanço
 W('T-VO', T, [1.5, 22.0], [1.5, 26.0], PE);
@@ -206,37 +208,43 @@ W('T-VO', T, [1.5, 22.0], [1.5, 26.0], PE);
 W('T-ARR', T, [1.4, 31.4], [18.6, 31.4], PE, { topo: null, altura: 0.9, base: -1.05 }); // topo a −0,15, sob o degrau rebaixado da borda
 
 // Spa elevado: mureta de pedra clara de 0,45 m; no lado da raia 0,40 m (a água transborda para a piscina)
-W('T-SPA-S', T, [15.6 + 0.1, 24.75 + 0.1], [18.3 - 0.1, 24.75 + 0.1], PE, { topo: null, altura: 0.45 });
-W('T-SPA-L', T, [18.3 - 0.1, 24.75 + 0.1], [18.3 - 0.1, 27.45 - 0.1], PE, { topo: null, altura: 0.45 });
-W('T-SPA-N', T, [18.3 - 0.1, 27.45 - 0.1], [15.6 + 0.1, 27.45 - 0.1], PE, { topo: null, altura: 0.4 });
-W('T-SPA-O', T, [15.6 + 0.1, 27.45 - 0.1], [15.6 + 0.1, 24.75 + 0.1], PE, { topo: null, altura: 0.45 });
+W('T-SPA-S', T, [16.2, 25.9], [18.2, 25.9], PE, { topo: null, altura: 0.45 });
+W('T-SPA-L', T, [18.2, 25.9], [18.2, 27.9], PE, { topo: null, altura: 0.45 });
+W('T-SPA-N', T, [18.2, 27.9], [16.2, 27.9], PE, { topo: null, altura: 0.4 });
+W('T-SPA-O', T, [16.2, 27.9], [16.2, 25.9], PE, { topo: null, altura: 0.45 });
 
 // Superior — volume de madeira de 17 × 21 m; avança 1,0 m sobre a rua e 3,9 m sobre o terraço gourmet (loggia da máster)
 W('S-O0', S, [1.5, 5.0], [1.5, 6.4], MA);
 W('S-O1', S, [1.5, 6.4], [1.5, 26.0], MA);
 W('S-N1', S, [1.5, 22.0], [10.7, 22.0], MA);
-W('S-L1', S, [18.5, 16.0], [18.5, 5.0], MA);
+W('S-L1', S, [18.5, 16.4], [18.5, 5.0], MA);
 W('S-S4', S, [18.5, 5.0], [12.1, 5.0], MA);
 W('S-X12', S, [12.1, 5.0], [12.1, 12.2], MA);
 W('S-S1', S, [12.1, 6.4], [1.5, 6.4], MA);
-// Superior — internas
-W('S-I1', S, [6.1, 6.4], [6.1, 12.2], IN);
-W('S-I2', S, [1.5, 9.8], [10.7, 9.8], IN);
-W('S-I3', S, [4.1, 9.8], [4.1, 12.2], IN);
-W('S-I4', S, [8.1, 9.8], [8.1, 12.2], IN);
-W('S-I5', S, [10.7, 6.4], [10.7, 12.2], IN);
-W('S-I6', S, [12.1, 8.8], [18.5, 8.8], IN);
-W('S-I7', S, [15.8, 8.8], [15.8, 12.2], IN);
-W('S-I8', S, [1.5, 12.2], [10.7, 12.2], IN);
+// Superior — internas (rodada 4: fluxo circulação → QUARTO → closet → banho; corredor de 1,20 m entre eixos)
+// Suítes 2 e 3: quarto ao sul; ao norte, banho (2,40 m) e hall do quarto com armário de correr (aberto para o quarto).
+W('S-I1', S, [6.1, 6.4], [6.1, 12.8], IN);
+W('S-I2a', S, [1.5, 10.0], [3.9, 10.0], IN);
+W('S-I2b', S, [8.3, 10.0], [10.7, 10.0], IN);
+W('S-I3', S, [3.9, 10.0], [3.9, 12.8], IN);
+W('S-I4', S, [8.3, 10.0], [8.3, 12.8], IN);
+W('S-I5', S, [10.7, 6.4], [10.7, 12.8], IN);
+W('S-I8', S, [1.5, 12.8], [10.7, 12.8], IN);
+// Suíte 4: quarto ao sul; ao norte, hall do quarto (x 12,1–13,5), closet e banho
+W('S-I6', S, [13.5, 9.0], [18.5, 9.0], IN);
+W('S-I6b', S, [13.5, 9.0], [13.5, 12.2], IN);
+W('S-I7', S, [15.8, 9.0], [15.8, 12.2], IN);
 W('S-I9', S, [12.1, 12.2], [18.5, 12.2], IN);
-W('S-I10', S, [4.7, 13.6], [10.7, 13.6], IN);
-W('S-I11', S, [4.7, 12.2], [4.7, 22.0], IN);
-W('S-I12', S, [1.5, 16.6], [4.7, 16.6], IN);
-W('S-I13', S, [10.7, 13.6], [10.7, 22.0], IN);
-W('S-I14', S, [4.7, 17.0], [10.7, 17.0], IN); // quarto (norte, junto ao vidro) | closet e hall da suíte (sul)
+// Circulação íntima y 12,8–14,0; estúdio a oeste; suíte máster: hall do quarto (x 8,4–10,7), closet, banho e quarto junto ao vidro
+W('S-I10', S, [4.7, 14.15], [10.7, 14.15], IN);
+W('S-I11', S, [4.7, 12.8], [4.7, 22.0], IN);
+W('S-I12', S, [1.5, 16.4], [4.7, 16.4], IN);
+W('S-I13', S, [10.7, 14.15], [10.7, 22.0], IN);
+W('S-I14', S, [4.7, 17.6], [8.4, 17.6], IN);
+W('S-I15', S, [8.4, 14.15], [8.4, 17.6], IN);
 // Lanternim: faixa de vidro entre a cobertura geral e a cobertura alta do estar (luz do sul e saída do ar quente)
-W('C-LAN-S', C, [10.7, 16.0], [18.5, 16.0], 'wt_v_cortina', { topo: null, altura: LANTERNIM - 0.35 });
-W('C-LAN-O', C, [10.7, 22.0], [10.7, 16.0], 'wt_v_cortina', { topo: null, altura: LANTERNIM - 0.35 });
+W('C-LAN-S', C, [10.7, 16.4], [18.5, 16.4], 'wt_v_cortina', { topo: null, altura: LANTERNIM - 0.35 });
+W('C-LAN-O', C, [10.7, 22.0], [10.7, 16.4], 'wt_v_cortina', { topo: null, altura: LANTERNIM - 0.35 });
 
 // ------------------------------------------------------------------ aberturas (offset = centro do vão a partir de a)
 // Portas de giro: a ~15 cm do canto, com a DOBRADIÇA do lado do canto (folha aberta rente à parede). flipHand = dobradiça em b;
@@ -253,9 +261,9 @@ A('T-S2', OT.pivo, 1.4, 'PE-01');
 A('T-S3', OT.j240, 2.1, 'J-01');
 A('T-L1', OT.j150, 4.2, 'J-02');
 A('T-L1', OT.maxim, 1.1, 'J-03');
-A('T-L2', OT.j200, 2.1, 'J-04');
+A('T-L2', OT.j200, 2.5, 'J-04');
 A('T-L3', OT.rasgo, 3.2, 'J-05');
-A('T-N1', OT.correr240, 1.6, 'PC-01');
+A('T-N1', OT.correr240, 1.9, 'PC-01');
 A('T-N1', OT.correr480, 6.2, 'PC-02');
 A('T-O2', OT.servico, 0.625, 'P-01'); // abre para fora (lado esquerdo de a→b = oeste), dobradiça no canto da garagem
 A('T-O2', OT.j120, 3.4, 'J-06');
@@ -266,33 +274,33 @@ A('T-I5', OT.p90, 3.325, 'P-04', { flipFacing: true, flipHand: true });
 A('T-I5', OT.p90, 5.525, 'P-05', { flipFacing: true, flipHand: true }); // hall → vestíbulo
 A('T-I7', OT.p80, 0.625, 'P-06', { flipFacing: true }); // vestíbulo → lavabo, fora do eixo do hall
 // Superior
-A('S-S1', OT.correr320, 8.3, 'PC-03');
-A('S-S1', OT.correr320, 3.7, 'PC-04');
+A('S-S1', OT.correr240, 8.5, 'PC-03');
+A('S-S1', OT.correr240, 3.5, 'PC-04');
 A('S-S1', OT.rasgoEsc, 0.7, 'J-08');
 A('S-S4', OT.vertical, 1.3, 'J-09');
 A('S-S4', OT.vertical, 3.2, 'J-09');
 A('S-S4', OT.vertical, 5.1, 'J-09');
-A('S-L1', OT.j150, 9.1, 'J-10');
-A('S-L1', OT.j120, 5.5, 'J-11');
-A('S-L1', OT.j240, 2.1, 'J-12');
-A('S-O1', OT.j120, 4.6, 'J-13');
-A('S-O1', OT.fita, 8.0, 'J-14');
+A('S-L1', OT.j120, 5.9, 'J-11');
+A('S-L1', OT.j240, 2.5, 'J-12');
+A('S-O1', OT.j120, 5.0, 'J-13');
+A('S-O1', OT.j150, 8.2, 'J-14');
 A('S-O1', OT.j150, 12.9, 'J-15');
 A('S-N1', OT.j150, 1.6, 'J-16');
 A('S-N1', OT.correr400, 6.2, 'PC-05');
-A('S-I8', OT.embutir, 3.95, 'P-07');
-A('S-I8', OT.embutir, 5.45, 'P-08');
-A('S-I2', OT.vao, 3.95, 'P-09');
-A('S-I2', OT.vao, 5.45, 'P-10');
-A('S-I2', OT.p80, 1.975, 'P-11', { flipHand: true });
-A('S-I2', OT.p80, 7.225, 'P-12');
-A('S-I9', OT.p80, 0.65, 'P-13', { flipFacing: true });
-A('S-I6', OT.p80, 0.65, 'P-14');
-A('S-I7', OT.p80, 0.625, 'P-15', { flipFacing: true });
+// Entradas dos quartos pela circulação (portas de 0,90 m, dobradiça junto à parede do hall do quarto)
+A('S-I8', OT.p90, 3.925, 'P-07', { flipFacing: true, flipHand: true });
+A('S-I8', OT.p90, 5.275, 'P-08', { flipFacing: true });
+A('S-I9', OT.p90, 0.7, 'P-13', { flipFacing: true });
 A('S-I10', OT.pmaster, 5.275, 'P-16', { flipHand: true });
-A('S-I11', OT.p80, 3.775, 'P-17', { flipHand: true });
-A('S-I12', OT.p80, 0.65, 'P-18');
-A('S-I14', OT.vao, 0.65, 'P-19');
+A('S-I11', OT.p90, 0.675, 'P-20'); // estúdio
+// Quarto → banho (suítes 2 e 3: banho pelo quarto; o armário fica no hall do quarto)
+A('S-I2a', OT.p80, 1.775, 'P-11', { flipHand: true });
+A('S-I2b', OT.p80, 0.625, 'P-12');
+// Suíte 4 e máster: quarto → closet → banho
+A('S-I6', OT.p80, 0.625, 'P-14');
+A('S-I7', OT.p80, 0.625, 'P-15', { flipFacing: true });
+A('S-I14', OT.p80, 3.075, 'P-17', { flipFacing: true, flipHand: true });
+A('S-I11', OT.p80, 4.2, 'P-18');
 
 // ------------------------------------------------------------------ lajes
 const lajes: Command[] = [];
@@ -300,16 +308,17 @@ const lajes: Command[] = [];
 // O furo termina EXATAMENTE na linha do último espelho (y 12,20): a chegada fica rente à borda da laje.
 lajes.push({ type: 'addSlab', slab: makeSlab({
   id: 'L-SUP', typeId: 'ls_v_piso_sup', levelId: S,
-  boundary: [P(1.4, 4.9), P(18.6, 4.9), P(18.6, 16.0), P(10.8, 16.0), P(10.8, 22.1), P(1.4, 22.1)],
+  boundary: [P(1.4, 4.9), P(18.6, 4.9), P(18.6, 16.4), P(10.8, 16.4), P(10.8, 22.1), P(1.4, 22.1)],
   holes: [rect(10.775, 7.0, 12.0, 12.2)],
 }) });
 // Loggia da suíte máster: laje em balanço de 3,9 m sobre o terraço gourmet, 5 cm abaixo do piso interno.
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-SACADA', typeId: 'ls_v_balanco', levelId: S, heightOffset: -0.05, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-LOGGIA', typeId: 'ft_v_deck_fino', levelId: S, heightOffset: -0.02, boundary: rect(1.6, 22.1, 10.8, 26.0) }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-SACADA', typeId: 'ls_v_balanco', levelId: S, heightOffset: -0.07, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
 // Cobertura geral (+6,35, testeira de 35 cm, beirais de 0,6 a 1,1 m) e cobertura alta da caixa do estar (+7,25).
 const rasgoEscada = rect(10.85, 7.4, 11.95, 11.9);
 const rasgoBanho3 = rect(8.8, 10.3, 10.2, 11.7);
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB', typeId: 'ls_v_cobertura', levelId: C, boundary: [P(0.6, 3.9), P(19.4, 3.9), P(19.4, 16.0), P(10.8, 16.0), P(10.8, 26.6), P(0.6, 26.6)], holes: [rasgoEscada, rasgoBanho3] }) });
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: C, heightOffset: LANTERNIM, boundary: rect(10.8, 16.0, 19.6, 23.6) }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB', typeId: 'ls_v_cobertura', levelId: C, boundary: [P(0.6, 3.9), P(19.4, 3.9), P(19.4, 16.4), P(10.8, 16.4), P(10.8, 26.6), P(0.6, 26.6)], holes: [rasgoEscada, rasgoBanho3] }) });
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-COB-ESTAR', typeId: 'ls_v_cobertura', levelId: C, heightOffset: LANTERNIM, boundary: rect(10.8, 16.4, 19.6, 23.6) }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR1', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoEscada }) });
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR2', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoBanho3 }) });
 // Marquise de entrada: face inferior na linha das vergas (2,60), avança 2,9 m sobre a calçada.
@@ -319,21 +328,22 @@ lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-MARQUISE', typeId: 'ls_v_m
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-ACESSO', typeId: 'ls_v_acesso', levelId: T, boundary: rect(1.4, 0.0, 14.2, 5.9), slope: { origin: P(0, 5.9), dir: P(0, -1), percent: 7.6 } }) });
 
 // Pisos do térreo e paisagismo em níveis (deck 0,00; solário −0,45 com dois degraus; jardim −1,05 além do arrimo)
-// Piscina de alto padrão (rodada 3): raia de 14,0 × 3,75 m (contorno com a borda) junto ao arrimo, prainha e escada larga
+// Piscina de alto padrão (rodada 4: menor): raia de 10,5 × 3,2 m (contorno com a borda) junto ao arrimo, prainha e escada larga
 // na ponta oeste, banco submerso no lado sul e spa elevado no canto sudeste transbordando para a raia.
-const RAIA = { x0: 4.3, x1: 18.3, y0: 27.45, y1: 31.2, borda: 0.3 };
-const SPA = { x0: 15.6, x1: 18.3, y0: 24.75, y1: 27.45, parede: 0.2 };
+const RAIA = { x0: 7.8, x1: 18.3, y0: 28.0, y1: 31.2, borda: 0.3 };
+const SPA = { x0: 16.1, x1: 18.3, y0: 25.8, y1: 28.0, parede: 0.2 };
 const aguaRaia = rect(RAIA.x0 + RAIA.borda, RAIA.y0 + RAIA.borda, RAIA.x1 - RAIA.borda, RAIA.y1);
 const aguaSpa = rect(SPA.x0 + SPA.parede, SPA.y0 + SPA.parede, SPA.x1 - SPA.parede, SPA.y1 - SPA.parede);
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-SOCIAL', typeId: 'ft_v_porcelanato', levelId: T, boundary: [P(1.4, 12.2), P(10.7, 12.2), P(10.7, 5.9), P(18.6, 5.9), P(18.6, 22.1), P(1.4, 22.1)] }) });
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-GARAGEM', typeId: 'ft_v_concreto', levelId: T, boundary: rect(1.4, 5.9, 10.7, 12.2) }) });
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-VARANDA', typeId: 'ft_v_pedra', levelId: T, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
 // Deck 0,00 contornando raia e spa (recorte em L)
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DECK', typeId: 'ft_v_deck', levelId: T, boundary: [P(10.8, 22.1), P(18.6, 22.1), P(18.6, 31.4), P(SPA.x1, 31.4), P(SPA.x1, SPA.y0), P(SPA.x0, SPA.y0), P(SPA.x0, RAIA.y0), P(RAIA.x0, RAIA.y0), P(RAIA.x0, 26.0), P(10.8, 26.0)] }) });
-// Solário rebaixado a −0,45 a oeste da prainha, com dois degraus
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DEGRAU-1', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.15, boundary: rect(1.4, 26.0, RAIA.x0, 26.35) }) });
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DEGRAU-2', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.3, boundary: rect(1.4, 26.35, RAIA.x0, 26.7) }) });
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-SOLARIO', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.45, boundary: rect(1.4, 26.7, RAIA.x0, 31.4) }) });
+// Deck 0,00 contornando raia e spa; a oeste da raia fica o gramado (plataforma −0,15) e o solário rebaixado
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DECK', typeId: 'ft_v_deck', levelId: T, boundary: [P(10.8, 22.1), P(18.6, 22.1), P(18.6, 31.4), P(SPA.x1, 31.4), P(SPA.x1, SPA.y0), P(SPA.x0, SPA.y0), P(SPA.x0, RAIA.y0), P(RAIA.x0, RAIA.y0), P(RAIA.x0, 27.0), P(4.6, 27.0), P(4.6, 26.0), P(10.8, 26.0)] }) });
+// Solário rebaixado a −0,45 junto à empena oeste, com dois degraus
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DEGRAU-1', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.15, boundary: rect(1.4, 26.0, 4.6, 26.35) }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-DEGRAU-2', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.3, boundary: rect(1.4, 26.35, 4.6, 26.7) }) });
+lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-SOLARIO', typeId: 'ft_v_deck', levelId: T, heightOffset: -0.45, boundary: rect(1.4, 26.7, 4.6, 31.4) }) });
 // Borda de pedra clara em U (o lado norte não tem borda: é o degrau rebaixado da "borda infinita")
 lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-BORDA', typeId: 'ft_v_borda', levelId: T, boundary: [P(RAIA.x0, RAIA.y0), P(RAIA.x1, RAIA.y0), P(RAIA.x1, RAIA.y1), P(RAIA.x1 - RAIA.borda, RAIA.y1), P(RAIA.x1 - RAIA.borda, RAIA.y0 + RAIA.borda), P(RAIA.x0 + RAIA.borda, RAIA.y0 + RAIA.borda), P(RAIA.x0 + RAIA.borda, RAIA.y1), P(RAIA.x0, RAIA.y1)] }) });
 // Degrau rebaixado da borda infinita: faixa de pedra a −0,15 entre a água e o arrimo (sem calha no programa)
@@ -384,28 +394,28 @@ const gcs: Command[] = [];
 function GC(id: string, nivel: string, typeId: string, pts: Array<[number, number]>, uso: 'varanda' | 'borda-laje' | 'mezanino' | 'livre', cotaBase = 0): void {
   gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id, levelId: nivel, typeId, cotaBase, hospedeiro: { tipo: 'manual', uso, caminho: pts.map(([x, y]) => ({ x, y, dz: 0 })), fechado: false, ladoDeslocamento: 'centro' } }) } as unknown as Command);
 }
-GC('GC-SACADA', S, 'gct_v_vidro', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.15]], 'varanda', -0.05);
+GC('GC-SACADA', S, 'gct_v_vidro', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.15]], 'varanda', -0.02);
 GC('GC-VARANDA', S, 'gct_v_vidro', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
-GC('GC-VAZIO', S, 'gct_v_vidro', [[10.85, 16.05], [18.4, 16.05]], 'mezanino');
+GC('GC-VAZIO', S, 'gct_v_vidro', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
 GC('BR-VARANDA', S, 'gct_v_brise', [[1.6, 5.12], [12.0, 5.12]], 'livre');
 // Guarda-corpo da escada (lado aberto para o hall)
 gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA', levelId: T, typeId: 'gct_v_vidro', hospedeiro: { tipo: 'escada', escadaId: 'ESC-01', lados: { esquerdo: { lance: false, patamar: false }, direito: { lance: true, patamar: false } }, posicaoBase: 'degrau' } }) } as unknown as Command);
 
 // ------------------------------------------------------------------ piscina de alto padrão + spa (elementos piscina do programa)
 const tiposPiscina = store.project.poolTypes as any;
-exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_prainha, id: 'pool_v_raia', name: 'Raia com prainha — pastilha verde-água, borda de pedra clara', code: 'PIS-RA', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: RAIA.borda, floorMaterialId: 'mat_vidro_verde', wallMaterialId: 'mat_vidro_verde', depth: 1.4, waterDrop: 0.06 } } as unknown as Command, 'tipo raia');
+exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_prainha, id: 'pool_v_raia', name: 'Raia 10,5 × 3,2 com prainha — pastilha verde-água, borda de pedra clara', code: 'PIS-RA', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: RAIA.borda, floorMaterialId: 'mat_vidro_verde', wallMaterialId: 'mat_vidro_verde', depth: 1.4, waterDrop: 0.06 } } as unknown as Command, 'tipo raia');
 exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_spa, id: 'pool_v_spa', name: 'Spa elevado — pastilha verde-água, borda de pedra clara', code: 'PIS-SP', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: SPA.parede, floorMaterialId: 'mat_vidro_verde', wallMaterialId: 'mat_vidro_verde', depth: 0.8, waterDrop: 0.07 } } as unknown as Command, 'tipo spa');
 const piscinas: Command[] = [
   { type: 'addPool', pool: makePool({ id: 'PIS-01', levelId: T, typeId: 'pool_v_raia', shape: 'rect', mark: 'PIS-01', comments: 'Borda norte em degrau rebaixado sobre o arrimo (aparência de borda infinita; sem calha no programa).',
     params: { width: RAIA.x1 - RAIA.x0, length: RAIA.y1 - RAIA.y0, center: P((RAIA.x0 + RAIA.x1) / 2, (RAIA.y0 + RAIA.y1) / 2), rotation: 0 },
     internals: [
-      { id: 'prainha', kind: 'beach', width: 3.15, length: 3.0, depth: 0.25, side: 'left' },
-      { id: 'escada', kind: 'steps', width: 3.15, length: 0.4, depth: 0.29, steps: 4, side: 'left' },
-      { id: 'banco', kind: 'bench', width: 6.0, length: 0.45, depth: 0.45, side: 'near' },
+      { id: 'prainha', kind: 'beach', width: 2.6, length: 2.4, depth: 0.25, side: 'left' },
+      { id: 'escada', kind: 'steps', width: 2.6, length: 0.4, depth: 0.29, steps: 4, side: 'left' },
+      { id: 'banco', kind: 'bench', width: 4.5, length: 0.45, depth: 0.45, side: 'near' },
     ] }) } as unknown as Command,
   { type: 'addPool', pool: makePool({ id: 'PIS-02', levelId: T, typeId: 'pool_v_spa', shape: 'rect', mark: 'SPA-01', comments: 'Spa elevado 0,45 m; transborda para a raia pela mureta norte (0,40 m).',
     params: { width: SPA.x1 - SPA.x0, length: SPA.y1 - SPA.y0, center: P((SPA.x0 + SPA.x1) / 2, (SPA.y0 + SPA.y1) / 2), rotation: 0 },
-    internals: [{ id: 'banco-spa', kind: 'bench', width: 2.0, length: 0.45, depth: 0.4, side: 'far' }] }) } as unknown as Command,
+    internals: [{ id: 'banco-spa', kind: 'bench', width: 1.6, length: 0.45, depth: 0.4, side: 'far' }] }) } as unknown as Command,
 ];
 
 // ------------------------------------------------------------------ terreno (declive de 1,8 m da rua para o fundo) e plataforma da casa
@@ -427,33 +437,35 @@ function R(nivel: string, nome: string, x: number, y: number, pe: number): void 
 R(T, 'Garagem', 6.0, 9.0, 2.9);
 R(T, 'Hall de entrada', 13.1, 8.0, 2.9);
 R(T, 'Escritório', 16.4, 8.0, 2.9);
-R(T, 'Antecâmara', 14.95, 11.1, 2.9);
-R(T, 'Lavabo', 17.05, 11.1, 2.9);
+R(T, 'Antecâmara', 15.15, 11.1, 2.9);
+R(T, 'Lavabo', 17.25, 11.1, 2.9);
 R(T, 'Lavanderia', 3.1, 14.7, 2.9);
 R(T, 'Jantar', 7.7, 14.7, 2.9);
 R(T, 'Cozinha gourmet', 6.0, 19.6, 2.9);
 R(T, 'Estar (pé-direito duplo)', 14.6, 18.0, 6.9);
-R(S, 'Suíte 2', 3.8, 8.1, 2.85);
-R(S, 'Banho suíte 2', 2.8, 11.0, 2.85);
-R(S, 'Closet suíte 2', 5.1, 11.0, 2.85);
-R(S, 'Suíte 3', 8.4, 8.1, 2.85);
-R(S, 'Closet suíte 3', 7.1, 11.0, 2.85);
-R(S, 'Banho suíte 3', 9.4, 11.0, 2.85);
-R(S, 'Suíte 4', 15.3, 6.9, 2.85);
-R(S, 'Closet suíte 4', 13.95, 10.5, 2.85);
-R(S, 'Banho suíte 4', 17.15, 10.5, 2.85);
-R(S, 'Sala íntima', 15.3, 13.9, 2.85);
-R(S, 'Suíte máster', 7.7, 19.5, 2.85);
-R(S, 'Closet e hall da suíte máster', 7.7, 15.3, 2.85);
-R(S, 'Closet máster', 3.1, 14.4, 2.85);
-R(S, 'Banho máster', 3.1, 19.3, 2.85);
-R(S, 'Circulação íntima', 8.0, 12.9, 2.85);
+R(S, 'Suíte 2', 3.8, 8.2, 2.85);
+R(S, 'Banho suíte 2', 2.7, 11.4, 2.85);
+R(S, 'Suíte 3', 8.4, 8.2, 2.85);
+R(S, 'Banho suíte 3', 9.5, 11.4, 2.85);
+R(S, 'Suíte 4', 15.3, 7.0, 2.85);
+R(S, 'Circulação da suíte 4', 12.8, 10.6, 2.85);
+R(S, 'Closet suíte 4', 14.6, 10.6, 2.85);
+R(S, 'Banho suíte 4', 17.15, 10.6, 2.85);
+R(S, 'Sala íntima', 16.0, 14.0, 2.85);
+R(S, 'Circulação íntima', 8.0, 13.5, 2.85);
+R(S, 'Estúdio (escritório)', 3.1, 14.6, 2.85);
+R(S, 'Suíte máster', 7.7, 19.8, 2.85);
+R(S, 'Circulação da suíte máster', 9.55, 15.9, 2.85);
+R(S, 'Closet máster', 6.55, 15.8, 2.85);
+R(S, 'Banho máster', 3.1, 19.2, 2.85);
 const separadores: Array<[string, [number, number], [number, number]]> = [
   [T, [4.7, 17.2], [10.7, 17.2]],
   [T, [10.7, 12.2], [10.7, 22.0]],
   [T, [10.7, 12.2], [14.3, 12.2]],
-  [S, [10.7, 16.0], [18.5, 16.0]],
-  [S, [12.1, 12.2], [12.1, 16.0]],
+  [S, [10.7, 16.4], [18.5, 16.4]],
+  [S, [12.1, 9.0], [13.5, 9.0]], // hall de entrada da suíte 4 | quarto
+  [S, [8.4, 17.6], [10.7, 17.6]], // hall de entrada da suíte máster | quarto
+  [S, [13.5, 12.2], [13.5, 16.4]], // circulação íntima continua até a porta da suíte 4; sala íntima a leste
 ];
 const seps: Command[] = separadores.map(([nivel, a, b], i) => ({ type: 'addRoomSeparator', levelId: nivel, separator: { id: `SEP-${i + 1}`, a: P(...a), b: P(...b) } }) as unknown as Command);
 
@@ -467,13 +479,14 @@ F(T, rect(10.8, 6.1, 14.225, 12.2), 2.9); // hall
 F(T, rect(14.375, 6.1, 18.4, 9.925), 2.9); // escritório
 F(T, rect(4.775, 12.275, 10.7, 17.2), 2.9); // jantar
 F(T, rect(1.6, 17.275, 10.7, 21.9), 2.9); // cozinha
-F(T, rect(10.7, 12.275, 18.4, 16.0), 2.9); // estar íntimo (sob a sala íntima)
-F(S, rect(4.775, 17.075, 10.625, 21.9), 2.85); // suíte máster
-F(S, rect(4.775, 13.675, 10.625, 16.925), 2.85); // closet e hall da suíte máster
-F(S, rect(1.6, 6.475, 6.025, 9.725), 2.85); // suíte 2
-F(S, rect(6.175, 6.475, 10.625, 9.725), 2.85); // suíte 3
-F(S, rect(12.175, 5.1, 18.4, 8.725), 2.85); // suíte 4
-F(S, rect(12.175, 12.275, 18.4, 16.0), 2.85); // sala íntima
+F(T, rect(10.7, 12.275, 18.4, 16.4), 2.9); // estar íntimo (sob a sala íntima)
+F(S, rect(4.775, 17.675, 10.625, 21.925), 2.85); // suíte máster
+F(S, rect(4.775, 14.225, 8.325, 17.525), 2.85); // closet máster
+F(S, rect(1.575, 12.875, 4.625, 16.325), 2.85); // estúdio
+F(S, rect(1.575, 6.475, 6.025, 9.925), 2.85); // suíte 2
+F(S, rect(6.175, 6.475, 10.625, 9.925), 2.85); // suíte 3
+F(S, rect(12.175, 5.075, 18.425, 8.925), 2.85); // suíte 4
+F(S, rect(13.575, 12.275, 18.425, 16.4), 2.85); // sala íntima
 
 // ------------------------------------------------------------------ móveis da biblioteca
 const familias = new Map(BIBLIOTECA_BASE.map((f) => [f.id, f]));
@@ -493,15 +506,36 @@ function M(nivel: string, familyId: string, cx: number, cy: number, frente: Fren
   const y = cy - (s * L / 2 + c * Pm / 2);
   moveis.push({ type: 'addComponent', component: { id: `MV-${++nM}`, kind: 'component', familyId, typeId: null, levelId: nivel, x, y, z, rotation: th, mirrored: false, values: { L: Math.round(L * 1000), P: Math.round(Pm * 1000), ...values }, mark: '' } } as unknown as Command);
 }
+// Rodada 4: mobiliário completo por cômodo (frente = lado para onde a peça "olha"; costas na parede).
+// Itens sem família na biblioteca (banheira, churrasqueira, espreguiçadeira, sapateira) ficam como pendência de conteúdo;
+// banheira e churrasqueira entram como bloco provisório (Bloco em caixa) só para ocupar o lugar certo.
+const PEND = (nivel: string, cx: number, cy: number, frente: Frente, L: number, Pm: number, A: number): void => M(nivel, 'fam_bloco_caixa', cx, cy, frente, L, Pm, { A: Math.round(A * 1000) });
+// --- Térreo
+// Hall: aparador na parede do escritório
+M(T, 'fam_aparador', 14.015, 7.6, 'O', 1.6, 0.42);
+// Escritório
+M(T, 'fam_mesa_escritorio_l', 17.4, 7.3, 'O', 1.6, 1.4);
+M(T, 'fam_cadeira_bracos', 16.3, 7.3, 'L', 0.58, 0.54);
+M(T, 'fam_estante', 14.525, 7.4, 'L', 1.6, 0.3);
+M(T, 'fam_poltrona', 16.1, 9.45, 'S', 0.8, 0.85);
+// Antecâmara e lavabo (louças fora do eixo da porta)
+M(T, 'fam_aparador', 15.75, 11.7, 'O', 0.8, 0.35);
+M(T, 'fam_bancada_cuba', 17.6, 10.325, 'N', 1.0, 0.5);
+M(T, 'fam_espelho_moldura', 17.6, 10.095, 'N', 0.6, 0.04, {}, 1.0);
+M(T, 'fam_vaso_sanitario', 18.0, 11.785, 'S', 0.37, 0.68);
+// Lavanderia: tanque, máquina, armário
+M(T, 'fam_base_pia', 1.9, 14.6, 'L', 1.2, 0.6);
+M(T, 'fam_maquina_lavar', 2.0, 16.8, 'S', 0.6, 0.6);
+M(T, 'fam_armario_lavanderia', 2.9, 16.925, 'S', 1.0, 0.4);
 // Estar: zona de TV sob a sala íntima e estar de pé-direito duplo voltado para a piscina
-M(T, 'fam_painel_ripado_rack', 16.4, 12.45, 'N', 3.2, 0.38);
+M(T, 'fam_painel_ripado_rack', 16.4, 12.465, 'N', 3.2, 0.38);
 M(T, 'fam_sofa', 16.4, 15.0, 'S', 2.8, 0.95);
 M(T, 'fam_mesa_centro', 16.4, 13.95, 'S', 1.2, 0.6);
 M(T, 'fam_sofa_l', 13.4, 19.2, 'L', 2.8, 1.7);
 M(T, 'fam_poltrona', 17.3, 18.4, 'O', 0.85, 0.85);
 M(T, 'fam_poltrona', 17.3, 19.8, 'O', 0.85, 0.85);
 M(T, 'fam_mesa_centro', 15.4, 19.1, 'S', 1.2, 0.7);
-// Jantar (8 lugares) e pendentes
+// Jantar (8 lugares), pendentes e aparador
 M(T, 'fam_mesa_jantar', 7.7, 14.9, 'S', 2.4, 1.0);
 for (const dx of [-0.8, 0, 0.8]) {
   M(T, 'fam_cadeira', 7.7 + dx, 14.9 - 0.8, 'N', 0.48, 0.5);
@@ -510,71 +544,95 @@ for (const dx of [-0.8, 0, 0.8]) {
 }
 M(T, 'fam_cadeira', 7.7 - 1.5, 14.9, 'L', 0.48, 0.5);
 M(T, 'fam_cadeira', 7.7 + 1.5, 14.9, 'O', 0.48, 0.5);
-// Cozinha gourmet: torres na parede da lavanderia, bancada da pia sob a janela oeste, ilha com cooktop
+M(T, 'fam_aparador', 7.7, 12.485, 'N', 2.0, 0.42);
+// Cozinha gourmet: torres na parede da lavanderia, pia e gavetas sob a janela oeste, ilha com cooktop
 M(T, 'fam_geladeira', 2.0, 17.65, 'N', 0.8, 0.7);
 M(T, 'fam_torre_forno', 2.7, 17.6, 'N', 0.6, 0.6);
 M(T, 'fam_paneleiro', 3.3, 17.6, 'N', 0.6, 0.6);
-M(T, 'fam_base_pia', 1.88, 19.4, 'L', 1.2, 0.6);
-M(T, 'fam_base_gavetas', 1.88, 20.6, 'L', 1.2, 0.6);
+M(T, 'fam_base_pia', 1.9, 19.4, 'L', 1.2, 0.6);
+M(T, 'fam_base_gavetas', 1.9, 20.6, 'L', 1.2, 0.6);
 M(T, 'fam_ilha_gourmet', 6.4, 19.3, 'S', 3.0, 1.1);
 for (const dx of [-0.9, 0, 0.9]) {
   M(T, 'fam_banqueta', 6.4 + dx, 20.25, 'S', 0.4, 0.4);
   M(T, 'fam_luz_pendente', 6.4 + dx, 19.3, 'S', 0.3, 0.3, { A: 1150 }, 1.75);
 }
-// Varanda gourmet: bancada com churrasqueira junto à empena de pedra, mesa de 6 lugares
-M(T, 'fam_balcao_cava', 1.9, 24.0, 'L', 1.8, 0.6);
-M(T, 'fam_mesa_jantar', 6.8, 24.0, 'S', 2.2, 0.9, { tipoTampo: 'madeira' });
-for (const dx of [-0.75, 0, 0.75]) M(T, 'fam_cadeira', 6.8 + dx, 24.0 + 0.75, 'S', 0.48, 0.5);
-M(T, 'fam_banco_corrido', 6.8, 23.3, 'N', 2.0, 0.35);
-// Escritório
-M(T, 'fam_mesa_escritorio_l', 17.4, 7.3, 'O', 1.6, 1.4);
-M(T, 'fam_cadeira_bracos', 16.3, 7.3, 'L', 0.58, 0.54);
-M(T, 'fam_estante', 14.375 + 0.15, 7.4, 'L', 1.6, 0.3);
-// Lavabo (louças fora do eixo da porta), lavanderia
-M(T, 'fam_bancada_cuba', 17.4, 10.075 + 0.25, 'N', 1.0, 0.5);
-M(T, 'fam_vaso_sanitario', 18.0, 12.125 - 0.34, 'S', 0.37, 0.68);
-M(T, 'fam_maquina_lavar', 2.0, 16.75, 'N', 0.6, 0.6);
-M(T, 'fam_armario_lavanderia', 2.9, 16.8, 'N', 1.0, 0.4);
-// Suítes 2 e 3: cama com a cabeceira na parede lateral, closet de passagem, banho com acesso pelo quarto
-M(S, 'fam_cama', 1.575 + 1.0, 8.1, 'L', 1.6, 2.0);
-M(S, 'fam_criado_mudo', 1.575 + 0.2, 8.1 - 1.15, 'L', 0.5, 0.4);
-M(S, 'fam_criado_mudo', 1.575 + 0.2, 8.1 + 1.15, 'L', 0.5, 0.4);
-M(S, 'fam_cama', 10.625 - 1.0, 8.1, 'O', 1.6, 2.0);
-M(S, 'fam_criado_mudo', 10.625 - 0.2, 8.1 - 1.15, 'O', 0.5, 0.4);
-M(S, 'fam_criado_mudo', 10.625 - 0.2, 8.1 + 1.15, 'O', 0.5, 0.4);
-M(S, 'fam_closet_aberto', 4.175 + 0.275, 11.0, 'L', 2.2, 0.55);
-M(S, 'fam_closet_aberto', 8.025 - 0.275, 11.0, 'O', 2.2, 0.55);
-M(S, 'fam_bancada_cuba', 2.6, 12.125 - 0.25, 'S', 1.6, 0.5);
-M(S, 'fam_vaso_sanitario', 1.575 + 0.34, 10.5, 'L', 0.37, 0.68);
-M(S, 'fam_bancada_cuba', 9.6, 12.125 - 0.25, 'S', 1.6, 0.5);
-M(S, 'fam_vaso_sanitario', 10.625 - 0.34, 10.5, 'O', 0.37, 0.68);
-// Suíte 4
-M(S, 'fam_cama', 15.3, 8.725 - 1.0, 'S', 1.6, 2.0);
-M(S, 'fam_criado_mudo', 14.15, 8.725 - 0.2, 'S', 0.5, 0.4);
-M(S, 'fam_criado_mudo', 16.45, 8.725 - 0.2, 'S', 0.5, 0.4);
-M(S, 'fam_roupeiro_correr', 14.55, 12.125 - 0.33, 'S', 2.2, 0.65);
-M(S, 'fam_closet_aberto', 14.2, 8.875 + 0.28, 'N', 1.8, 0.55);
-M(S, 'fam_bancada_cuba', 18.12, 9.8, 'O', 1.2, 0.5);
-M(S, 'fam_vaso_sanitario', 18.08, 11.6, 'O', 0.37, 0.68);
+// Varanda gourmet: bancada ENCOSTADA na empena de pedra da casa (pia, adega/frigobar, churrasqueira); mesa entre a bancada e a piscina
+M(T, 'fam_base_pia', 1.9, 22.8, 'L', 1.2, 0.6);
+M(T, 'fam_geladeira', 1.9, 23.75, 'L', 0.6, 0.6, { A: 850 });
+PEND(T, 1.95, 24.75, 'L', 1.2, 0.7, 2.4); // churrasqueira (pendência de conteúdo)
+M(T, 'fam_mesa_jantar', 6.3, 24.2, 'S', 2.2, 0.9, { tipoTampo: 'madeira' });
+for (const dx of [-0.75, 0, 0.75]) {
+  M(T, 'fam_cadeira', 6.3 + dx, 24.2 - 0.75, 'N', 0.48, 0.5);
+  M(T, 'fam_cadeira', 6.3 + dx, 24.2 + 0.75, 'S', 0.48, 0.5);
+}
+// --- Superior
+// Suíte 2: cama centrada na parede oeste, criados, painel de TV em frente, escrivaninha junto à varanda; closet e banho
+M(S, 'fam_cama', 2.6, 8.2, 'L', 1.6, 2.0);
+M(S, 'fam_criado_mudo', 1.8, 7.15, 'L', 0.5, 0.4);
+M(S, 'fam_criado_mudo', 1.8, 9.25, 'L', 0.5, 0.4);
+M(S, 'fam_painel_tv', 5.875, 8.2, 'O', 1.8, 0.3, {}, 0.4);
+M(S, 'fam_escrivaninha', 5.3, 6.75, 'N', 1.0, 0.5);
+M(S, 'fam_cadeira', 5.3, 7.25, 'S', 0.45, 0.46);
+M(S, 'fam_roupeiro_correr', 4.3, 11.4, 'L', 2.4, 0.65); // armário no hall do quarto
+M(S, 'fam_box_reto', 2.5, 11.5, 'L', 2.65, 0.04); // ducha a oeste (x 1,6–2,5)
+M(S, 'fam_vaso_sanitario', 3.485, 12.385, 'S', 0.37, 0.68);
+M(S, 'fam_bancada_cuba', 3.575, 11.5, 'O', 0.9, 0.5);
+// Suíte 3 (espelhada)
+M(S, 'fam_cama', 9.625, 8.2, 'O', 1.6, 2.0);
+M(S, 'fam_criado_mudo', 10.425, 7.15, 'O', 0.5, 0.4);
+M(S, 'fam_criado_mudo', 10.425, 9.25, 'O', 0.5, 0.4);
+M(S, 'fam_painel_tv', 6.325, 8.2, 'L', 1.8, 0.3, {}, 0.4);
+M(S, 'fam_escrivaninha', 6.9, 6.75, 'N', 1.0, 0.5);
+M(S, 'fam_cadeira', 6.9, 7.25, 'S', 0.45, 0.46);
+M(S, 'fam_roupeiro_correr', 7.9, 11.4, 'O', 2.4, 0.65);
+M(S, 'fam_box_reto', 9.7, 11.5, 'O', 2.65, 0.04); // ducha a leste (x 9,7–10,6)
+M(S, 'fam_vaso_sanitario', 8.715, 12.385, 'S', 0.37, 0.68);
+M(S, 'fam_bancada_cuba', 8.625, 11.5, 'L', 0.9, 0.5);
+// Suíte 4: cama na parede leste (fora do eixo da porta), TV na parede oeste, escrivaninha, poltrona; closet e banho
+M(S, 'fam_cama', 17.4, 7.0, 'O', 1.6, 2.0);
+M(S, 'fam_criado_mudo', 18.2, 5.9, 'O', 0.5, 0.4);
+M(S, 'fam_criado_mudo', 18.2, 8.1, 'O', 0.5, 0.4);
+M(S, 'fam_painel_tv', 12.35, 7.0, 'L', 1.8, 0.3, {}, 0.4);
+M(S, 'fam_escrivaninha', 15.0, 8.675, 'S', 1.0, 0.5);
+M(S, 'fam_cadeira', 15.0, 8.15, 'N', 0.45, 0.46);
+M(S, 'fam_poltrona', 13.7, 5.55, 'N', 0.8, 0.85);
+M(S, 'fam_roupeiro_correr', 14.65, 11.8, 'S', 2.0, 0.65);
+M(S, 'fam_comoda', 15.485, 10.6, 'O', 1.0, 0.48);
+M(S, 'fam_bancada_cuba', 17.9, 9.325, 'N', 1.0, 0.5);
+M(S, 'fam_vaso_sanitario', 18.085, 10.6, 'O', 0.37, 0.68);
+M(S, 'fam_box_reto', 17.1, 11.2, 'S', 2.55, 0.04);
 // Sala íntima
-M(S, 'fam_painel_ripado_rack', 15.3, 12.45, 'N', 2.6, 0.38);
-M(S, 'fam_sofa', 15.3, 14.75, 'S', 2.4, 0.9);
-// Suíte máster: cama voltada para a vista (norte), estar junto à porta da sacada
-M(S, 'fam_cama', 8.2, 17.075 + 1.05, 'N', 1.93, 2.1);
-M(S, 'fam_criado_mudo', 8.2 - 1.3, 17.075 + 0.22, 'N', 0.55, 0.45);
-M(S, 'fam_criado_mudo', 8.2 + 1.3, 17.075 + 0.22, 'N', 0.55, 0.45);
-M(S, 'fam_closet_aberto', 8.0, 16.925 - 0.3, 'S', 3.6, 0.6, { vaos: 4 });
-M(S, 'fam_poltrona', 5.6, 20.9, 'L', 0.8, 0.85);
-M(S, 'fam_mesa_lateral', 5.6, 20.1, 'S', 0.45, 0.45);
-M(S, 'fam_closet_aberto', 1.575 + 0.3, 14.1, 'L', 3.0, 0.6, { vaos: 4 });
-M(S, 'fam_closet_aberto', 3.4, 12.275 + 0.3, 'S', 2.4, 0.6);
-M(S, 'fam_bancada_cuba', 3.1, 21.65, 'S', 1.8, 0.55);
-M(S, 'fam_box_reto', 2.2, 17.8, 'N', 1.2, 0.04);
-M(S, 'fam_vaso_sanitario', 4.3, 18.6, 'O', 0.37, 0.68);
-// Sacada
-M(S, 'fam_poltrona', 3.0, 23.7, 'N', 0.8, 0.85);
-M(S, 'fam_poltrona', 4.2, 23.7, 'N', 0.8, 0.85);
-M(S, 'fam_mesa_lateral', 3.6, 24.4, 'S', 0.45, 0.45);
+M(S, 'fam_painel_ripado_rack', 16.0, 12.465, 'N', 2.6, 0.38);
+M(S, 'fam_sofa', 16.0, 15.2, 'S', 2.4, 0.9);
+M(S, 'fam_mesa_centro', 16.0, 13.95, 'S', 1.0, 0.5);
+M(S, 'fam_poltrona', 17.9, 14.4, 'O', 0.8, 0.85);
+// Estúdio
+M(S, 'fam_mesa_escritorio', 1.95, 14.6, 'L', 1.4, 0.7);
+M(S, 'fam_cadeira_bracos', 2.6, 14.6, 'O', 0.58, 0.54);
+M(S, 'fam_estante', 2.6, 13.025, 'N', 1.6, 0.3);
+M(S, 'fam_poltrona', 3.9, 15.85, 'O', 0.8, 0.85);
+// Closet máster: armário com cabideiro e prateleiras, gaveteiro em ilha, estante de sapatos
+M(S, 'fam_closet_aberto', 6.55, 14.525, 'N', 3.4, 0.6, { vaos: 4 });
+M(S, 'fam_comoda', 6.4, 16.0, 'S', 1.2, 0.5);
+M(S, 'fam_estante', 8.175, 16.0, 'O', 1.2, 0.3);
+// Banho máster: ducha de canto, banheira (bloco provisório), vaso, bancada dupla
+M(S, 'fam_box_canto', 2.05, 16.925, 'N', 0.9, 0.9);
+PEND(S, 2.0, 19.15, 'L', 1.7, 0.8, 0.55); // banheira (pendência de conteúdo)
+M(S, 'fam_vaso_sanitario', 4.285, 18.6, 'O', 0.37, 0.68);
+M(S, 'fam_bancada_cuba', 3.1, 21.625, 'S', 1.8, 0.55);
+// Suíte máster: cama voltada para a vista, criados, TV em frente, poltrona, escrivaninha no hall do quarto
+M(S, 'fam_cama', 5.825, 19.7, 'L', 1.93, 2.1);
+M(S, 'fam_criado_mudo', 5.0, 18.2, 'L', 0.55, 0.45);
+M(S, 'fam_criado_mudo', 5.0, 21.2, 'L', 0.55, 0.45);
+M(S, 'fam_painel_tv', 10.475, 19.7, 'O', 1.8, 0.3, {}, 0.4);
+M(S, 'fam_poltrona', 10.1, 18.3, 'O', 0.8, 0.85);
+M(S, 'fam_mesa_lateral', 10.2, 21.2, 'S', 0.45, 0.45);
+M(S, 'fam_escrivaninha', 8.725, 15.6, 'L', 1.2, 0.5);
+M(S, 'fam_cadeira', 9.25, 15.6, 'O', 0.45, 0.46);
+// Loggia
+M(S, 'fam_poltrona', 3.0, 24.6, 'N', 0.8, 0.85);
+M(S, 'fam_poltrona', 4.2, 24.6, 'N', 0.8, 0.85);
+M(S, 'fam_mesa_lateral', 3.6, 25.3, 'S', 0.45, 0.45);
 
 // ------------------------------------------------------------------ aplica (ordem: paredes, lajes, aberturas, resto)
 for (const c of paredes) exec(c, (c as any).wall.id);

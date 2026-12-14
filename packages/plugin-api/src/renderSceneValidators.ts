@@ -41,6 +41,14 @@ export const ANISOTROPY_ROTATION_DEG_MAX = 360;
 export const HEIGHT_SCALE_MAX_M = 0.2;
 /** `render-core::params::SHEEN_ROUGHNESS_DEFAULT` (W55). */
 export const SHEEN_ROUGHNESS_DEFAULT = 0.5;
+/** `render-core::params::RIPPLE_AMPLITUDE_MAX_M` (0.2.9). */
+export const RIPPLE_AMPLITUDE_MAX_M = 0.05;
+/** `render-core::params::RIPPLE_WAVELENGTH_MIN_M` / `_MAX_M` / `_DEFAULT_M` (0.2.9). */
+export const RIPPLE_WAVELENGTH_MIN_M = 0.05;
+export const RIPPLE_WAVELENGTH_MAX_M = 5;
+export const RIPPLE_WAVELENGTH_DEFAULT_M = 0.35;
+/** `render-core::params::ABSORPTION_DISTANCE_MAX_M` (0.2.9). */
+export const ABSORPTION_DISTANCE_MAX_M = 100;
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const ID_MAX_CHARS = 128;
@@ -238,6 +246,24 @@ export function validateSceneMaterial133(material: SceneMaterial | Record<string
     }
   }
   if (raw.heightScale != null) checkPositive(out, 'materials.heightScale', raw.heightScale, HEIGHT_SCALE_MAX_M, id);
+  // 0.2.9: óptica de meio — mesmas faixas de `render-core::validate::validate_material`.
+  if (raw.optics != null && typeof raw.optics === 'object' && !Array.isArray(raw.optics)) {
+    const optics = raw.optics as Record<string, unknown>;
+    if (optics.diffuseTransmission != null) checkRange(out, 'materials.optics.diffuseTransmission', optics.diffuseTransmission, 0, 1, id);
+    if (optics.absorption != null) {
+      const absorption = optics.absorption as Record<string, unknown>;
+      if (!isHexColor(absorption.color)) push(out, 'invalid_scene', 'materials.optics.absorption.color', `color = ${JSON.stringify(absorption.color)} não é #rrggbb`, id);
+      checkPositive(out, 'materials.optics.absorption.distance', absorption.distance, ABSORPTION_DISTANCE_MAX_M, id);
+    }
+    if (optics.ripple != null) {
+      const ripple = optics.ripple as Record<string, unknown>;
+      checkRange(out, 'materials.optics.ripple.amplitude', ripple.amplitude, 0, RIPPLE_AMPLITUDE_MAX_M, id);
+      if (ripple.wavelength != null) checkRange(out, 'materials.optics.ripple.wavelength', ripple.wavelength, RIPPLE_WAVELENGTH_MIN_M, RIPPLE_WAVELENGTH_MAX_M, id);
+      if (ripple.phase != null && (typeof ripple.phase !== 'number' || !Number.isFinite(ripple.phase))) {
+        push(out, 'invalid_scene', 'materials.optics.ripple.phase', 'phase deve ser um número finito', id);
+      }
+    }
+  }
   if (raw.textureMapping != null && typeof raw.textureMapping === 'object' && !Array.isArray(raw.textureMapping)) {
     const mapping = raw.textureMapping as Record<string, unknown>;
     if (mapping.variation !== undefined && typeof mapping.variation !== 'boolean') {

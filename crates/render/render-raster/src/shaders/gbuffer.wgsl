@@ -7,7 +7,7 @@
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
 //   @location(5) ext           Rgba8Unorm      — clearcoat, √clearcoatRoughness, subsurface (W21/W24);
-//                                                `a` = 1 no chão sintético (W26b), 0 no projeto
+//                                                `a` = 1 no chão sintético (W26b); no projeto 0 ou o código de sheen (1…96)/255
 // A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
 // vem do `instance_index` (= `first_instance` do draw) e lê a tabela `materials` (grupo 1).
 
@@ -355,7 +355,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     // está desligado), b = subsurface, a = 0 (W21/W24; `fs_ground` grava 1 no chão sintético, W26b).
     let coat = clamp(m.ext.x, 0.0, 1.0);
     let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
-    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), 0.0);
+    // 0.2.9: `a` leva o código de sheen do tecido (`extents.w`, 0..96, `código/255`; nunca passa de 0,38: o chão sintético
+    // grava 1 e o GTAO testa `> 0,5`). Espelho: `material_optics::sheen_ext_alpha`.
+    let sheen_alpha = clamp(m.extents.w, 0.0, 96.0) / 255.0;
+    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), sheen_alpha);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

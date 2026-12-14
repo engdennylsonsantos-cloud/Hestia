@@ -464,6 +464,28 @@ fn canonical_material(material: &SceneMaterial) -> String {
         out.push_str(&f32_hex(height_scale));
         out.push('\n');
     }
+    // 0.2.9: óptica de meio entra no manifesto só quando presente (material de antes mantém o hash).
+    if let Some(optics) = &material.optics {
+        out.push_str("\u{1}optics\n");
+        out.push_str(&f32_hex(optics.diffuse_transmission));
+        out.push('\n');
+        if let Some(absorption) = &optics.absorption {
+            out.push_str("a\n");
+            write_field(&mut out, &absorption.color);
+            out.push('\n');
+            out.push_str(&f32_hex(absorption.distance));
+            out.push('\n');
+        }
+        if let Some(ripple) = &optics.ripple {
+            out.push_str("r\n");
+            out.push_str(&f32_hex(ripple.amplitude));
+            out.push('\n');
+            out.push_str(&f32_hex(ripple.wavelength));
+            out.push('\n');
+            out.push_str(&f32_hex(ripple.phase));
+            out.push('\n');
+        }
+    }
     out
 }
 

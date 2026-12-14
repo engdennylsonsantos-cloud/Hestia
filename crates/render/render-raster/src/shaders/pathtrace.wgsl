@@ -88,6 +88,28 @@ const PT_FLAG_HAS_PORTALS: u32 = 16u;
 const PT_MAX_PORTALS: u32 = 4u;
 const PT_PORTAL_MIX_PROB: f32 = 0.25;
 const PT_MAX_GLASS_STEPS: u32 = 6u;
+// 0.2.9 materiais-pro: classes de `emissive_flags.w` (espelho de `material_optics.rs`; os parâmetros viajam nos 48 bytes).
+const PT_FABRIC_CLASS_BASE: f32 = 20.0;
+const PT_WATER_CLASS_BASE: f32 = 40.0;
+const PT_FABRIC_OPEN_PER_TRANSPARENCY: f32 = 0.5;
+const PT_CAUSTIC_CELLS_PER_WAVE: f32 = 1.7;
+const PT_CAUSTIC_LINE_WIDTH: f32 = 0.18;
+const PT_CAUSTIC_LINE_MEAN: f32 = 0.22;
+const PT_CAUSTIC_PEAK: f32 = 3.0;
+const PT_CAUSTIC_DEPTH_BLUR: f32 = 0.5;
+const PT_CAUSTIC_GAIN_MAX: f32 = 3.0;
+const PT_SHEEN_CODE_MAX: f32 = 96.0;
+const PT_SHEEN_ROUGH_BASE: f32 = 0.30;
+const PT_SHEEN_ROUGH_STEP: f32 = 0.15;
+const PT_SHEEN_GAIN_BASE: f32 = 1.0;
+const PT_SHEEN_GAIN_STEP: f32 = 0.7;
+const PT_SHEEN_SIN2_FLOOR: f32 = 0.0078125;
+const PT_RIPPLE_WEIGHTS: vec3<f32> = vec3<f32>(0.5, 0.3, 0.2);
+const PT_RIPPLE_K_RATIO: vec3<f32> = vec3<f32>(1.0, 1.7, 2.3);
+const PT_RIPPLE_PHASE_MUL: vec3<f32> = vec3<f32>(1.0, 1.3, -0.8);
+const PT_RIPPLE_PHASE_OFFSET: vec3<f32> = vec3<f32>(0.0, 1.1, 2.4);
+const PT_RIPPLE_DIR_X: vec3<f32> = vec3<f32>(0.8, -0.5, 0.17364818);
+const PT_RIPPLE_DIR_Y: vec3<f32> = vec3<f32>(0.6, 0.8660254, -0.98480775);
 
 fn pt_pcg_hash(input: u32) -> u32 {
     let state = input * 747796405u + 2891336453u;
@@ -136,20 +158,137 @@ fn pt_is_glass(surf: GpuTriSurface) -> bool {
     return surf.emissive_flags.w > 1.5;
 }
 
+// 0.2.9: tecido translúcido (voil) = `20 + transmissão difusa`; água = `40 + IOR`.
+fn pt_is_fabric(surf: GpuTriSurface) -> bool {
+    return surf.emissive_flags.w >= PT_FABRIC_CLASS_BASE - 0.5 && surf.emissive_flags.w < PT_WATER_CLASS_BASE - 0.5;
+}
+
+fn pt_is_water(surf: GpuTriSurface) -> bool {
+    return surf.emissive_flags.w >= PT_WATER_CLASS_BASE - 0.5;
+}
+
 fn pt_is_thin_glass(surf: GpuTriSurface) -> bool {
-    return surf.emissive_flags.w >= 5.5;
+    return surf.emissive_flags.w >= 5.5 && surf.emissive_flags.w < PT_FABRIC_CLASS_BASE - 0.5;
 }
 
 fn pt_glass_ior(surf: GpuTriSurface) -> f32 {
+    if (pt_is_water(surf)) {
+        return clamp(surf.emissive_flags.w - PT_WATER_CLASS_BASE, 1.02, 2.5);
+    }
     let raw = select(surf.emissive_flags.w - 2.0, surf.emissive_flags.w - 6.0, pt_is_thin_glass(surf));
     return clamp(raw, 1.05, 2.5);
 }
 
+// Ondulação da água: soma de três senoides (espelho de `material_optics::ripple_*`). `wp` = (amplitude m, k 1/m, fase rad).
+fn pt_ripple_args(xy: vec2<f32>, wp: vec3<f32>) -> vec3<f32> {
+    let proj = PT_RIPPLE_DIR_X * xy.x + PT_RIPPLE_DIR_Y * xy.y;
+    return wp.y * PT_RIPPLE_K_RATIO * proj + wp.z * PT_RIPPLE_PHASE_MUL + PT_RIPPLE_PHASE_OFFSET;
+}
+
+fn pt_ripple_gradient(xy: vec2<f32>, wp: vec3<f32>) -> vec2<f32> {
+    let arg = pt_ripple_args(xy, wp);
+    let c = wp.x * PT_RIPPLE_WEIGHTS * wp.y * PT_RIPPLE_K_RATIO * cos(arg);
+    return vec2<f32>(dot(c, PT_RIPPLE_DIR_X), dot(c, PT_RIPPLE_DIR_Y));
+}
+
+fn pt_ripple_laplacian(xy: vec2<f32>, wp: vec3<f32>) -> f32 {
+    let arg = pt_ripple_args(xy, wp);
+    let k = wp.y * PT_RIPPLE_K_RATIO;
+    return -dot(wp.x * PT_RIPPLE_WEIGHTS * k * k, sin(arg));
+}
+
+// Normal da água sempre voltada para cima (a superfície é horizontal): o lado de entrada/saída vem do raio.
+fn pt_water_up_normal(surf: GpuTriSurface, p: vec3<f32>) -> vec3<f32> {
+    let wp = surf.emissive_flags.xyz;
+    if (wp.x <= 0.0) {
+        return vec3<f32>(0.0, 0.0, 1.0);
+    }
+    let g = pt_ripple_gradient(p.xy, wp);
+    return normalize(vec3<f32>(-g.x, -g.y, 1.0));
+}
+
+// Cáustica em rede celular (aproximação barata): bordas de células de Worley (F2 − F1) viram linhas finas e claras, com os
+// pontos das células oscilando com a fase da onda. Espelho de `material_optics::caustic_gain`. Ganho médio ≈ 1.
+fn pt_cell_hash(c: vec2<i32>) -> vec2<f32> {
+    let h = pt_pcg_hash(u32(c.x) * 1597334677u ^ u32(c.y) * 3812015801u);
+    let h2 = pt_pcg_hash(h ^ 0x68e31da4u);
+    return vec2<f32>(f32(h & 0xffffu), f32(h2 & 0xffffu)) / 65535.0;
+}
+
+fn pt_caustic_edge(p: vec2<f32>, phase: f32) -> f32 {
+    let cp = floor(p);
+    let f = p - cp;
+    var d1 = 8.0;
+    var d2 = 8.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let o = pt_cell_hash(vec2<i32>(cp) + vec2<i32>(dx, dy));
+            let pos = vec2<f32>(f32(dx), f32(dy)) + vec2<f32>(0.5) + 0.4 * sin(vec2<f32>(phase) + PT_TAU * o);
+            let d = length(pos - f);
+            if (d < d1) {
+                d2 = d1;
+                d1 = d;
+            } else if (d < d2) {
+                d2 = d;
+            }
+        }
+    }
+    return d2 - d1;
+}
+
+// Ganho de cáustica de um raio de sol que cruza a superfície em `q` a `depth` metros acima do fundo.
+fn pt_caustic_gain(surf: GpuTriSurface, q: vec3<f32>, depth: f32) -> f32 {
+    let wp = surf.emissive_flags.xyz;
+    if (wp.x <= 0.0) {
+        return 1.0;
+    }
+    let cells_per_m = wp.y / PT_TAU * PT_CAUSTIC_CELLS_PER_WAVE;
+    let edge = pt_caustic_edge(q.xy * cells_per_m, wp.z);
+    let line = 1.0 - smoothstep(0.0, PT_CAUSTIC_LINE_WIDTH, edge);
+    let contrast = 1.0 / (1.0 + PT_CAUSTIC_DEPTH_BLUR * max(depth, 0.0));
+    return clamp(1.0 + contrast * PT_CAUSTIC_PEAK * (line - PT_CAUSTIC_LINE_MEAN), 0.0, PT_CAUSTIC_GAIN_MAX);
+}
+
+// Sheen de tecido (Charlie + Neubelt, sem o N·L): espelho de `material_optics::decode_sheen_code` e
+// `material_pbr_ext_cpu::{d_charlie, v_neubelt}`. Retorna (peso, rugosidade, ganho da cor sobre o albedo); peso 0 = sem sheen.
+fn pt_sheen_from_ext_alpha(a: f32) -> vec3<f32> {
+    if (a < 0.5) {
+        let code = round(a * 255.0);
+        if (code >= 1.0 && code <= PT_SHEEN_CODE_MAX) {
+            let i = code - 1.0;
+            let wi = floor(i / 16.0);
+            let ri = floor(i / 4.0) - 4.0 * wi;
+            let gi = i - 4.0 * floor(i / 4.0);
+            return vec3<f32>((wi + 1.0) / 6.0, PT_SHEEN_ROUGH_BASE + PT_SHEEN_ROUGH_STEP * ri, PT_SHEEN_GAIN_BASE + PT_SHEEN_GAIN_STEP * gi);
+        }
+    }
+    return vec3<f32>(0.0);
+}
+
+fn pt_sheen_brdf(weight: f32, roughness: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
+    let a = max(roughness * roughness, 0.0001);
+    let inv = 1.0 / a;
+    let sin2h = max(1.0 - n_dot_h * n_dot_h, PT_SHEEN_SIN2_FLOOR);
+    let d = (2.0 + inv) * pow(sin2h, inv * 0.5) / (2.0 * PT_PI);
+    let denom = 4.0 * (n_dot_l + n_dot_v - n_dot_l * n_dot_v);
+    let vis = select(0.0, clamp(1.0 / denom, 0.0, 1.0), denom > 0.0);
+    return weight * d * vis;
+}
+
+fn pt_sheen_color(albedo: vec3<f32>, gain: f32) -> vec3<f32> {
+    return clamp(albedo * gain, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 fn pt_glass_tint(surf: GpuTriSurface) -> vec3<f32> {
+    // A água não tinge na interface: a cor vem da absorção por profundidade (Beer–Lambert) no percurso interno.
+    if (pt_is_water(surf)) {
+        return vec3<f32>(0.985);
+    }
     let opacity = clamp(surf.albedo_metal.a, 0.0, 1.0);
     let base = clamp(surf.albedo_metal.rgb, vec3<f32>(0.05), vec3<f32>(0.99));
-    // Mistura transmissão proporcional à opacidade arquitetônica preservando saturação de vidro colorido e água.
-    return mix(vec3<f32>(0.98), base, clamp(0.55 + opacity * 0.90, 0.50, 0.96));
+    // Mistura proporcional à opacidade arquitetônica (a mesma composição alfa da prévia). Antes a mistura era 0,55 + 0,90·opacidade:
+    // vidro claro de janela (35 %) passava só 46/68/78 % por vista e a captura saía esverdeada em relação à prévia.
+    return mix(vec3<f32>(0.98), base, clamp(opacity, 0.10, 0.60));
 }
 
 fn pt_glass_shadow_tint(surf: GpuTriSurface) -> vec3<f32> {
@@ -376,7 +515,21 @@ fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) 
                     if (!pt_is_glass(surf)) {
                         return vec3<f32>(0.0);
                     }
-                    vis = vis * pt_glass_shadow_tint(surf);
+                    if (pt_is_fabric(surf)) {
+                        // Tecido: só passa em linha reta a fração aberta da trama; o resto é espalhado (rebote difuso).
+                        vis = vis * ((1.0 - surf.albedo_metal.a) * PT_FABRIC_OPEN_PER_TRANSPARENCY);
+                    } else if (pt_is_water(surf)) {
+                        // Água: raio vindo de baixo (do fundo para o sol) paga a absorção do percurso e ganha o foco da cáustica.
+                        if (dir.z > 0.0) {
+                            let q = origin + dir * h.x;
+                            let sigma = surf.albedo_metal.rgb;
+                            vis = vis * exp(-sigma * h.x) * (pt_caustic_gain(surf, q, h.x * dir.z) * 0.985);
+                        } else {
+                            vis = vis * 0.985;
+                        }
+                    } else {
+                        vis = vis * pt_glass_shadow_tint(surf);
+                    }
                     if (max(vis.r, max(vis.g, vis.b)) < 0.01) {
                         return vec3<f32>(0.0);
                     }
@@ -452,6 +605,7 @@ fn pt_eval_direct_nee(
     f0: vec3<f32>,
     roughness: f32,
     metalness: f32,
+    sheen: vec3<f32>,
     is_primary: bool,
     allow_local_lights: bool,
     rng: ptr<function, u32>,
@@ -481,6 +635,9 @@ fn pt_eval_direct_nee(
                 let spec_brdf = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(n_dot_l, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                 let sun_e = pt.sun_color.rgb * vis * (n_dot_l * facing);
                 out = out + diffuse * sun_e + min(sun_e * (PT_PI * spec_brdf), vec3<f32>(PT_HDR_F16_MAX));
+                if (sheen.x > 0.0) {
+                    out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, n_dot_l, n_dot_v, n_dot_h)) * pt_sheen_color(albedo, sheen.z);
+                }
             }
         }
     }
@@ -507,7 +664,10 @@ fn pt_eval_direct_nee(
                 let v_dot_h = max(dot(v, h), 0.0);
                 let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                 let incident = s.radiance * ies * nl / PT_PI * light_scale;
-                let contrib = diffuse * incident + min(incident * (PT_PI * spec), vec3<f32>(PT_HDR_F16_MAX));
+                var contrib = diffuse * incident + min(incident * (PT_PI * spec), vec3<f32>(PT_HDR_F16_MAX));
+                if (sheen.x > 0.0) {
+                    contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_h)) * pt_sheen_color(albedo, sheen.z);
+                }
                 if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) == 0u) {
                     out = out + contrib;
                 } else {
@@ -666,6 +826,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     var view0 = -ray_d0;
     var coat0 = 0.0;
     var coat_rough0 = 0.1;
+    var sheen0 = vec3<f32>(0.0);
     if (primary_glass_prim == MISS) {
         let albedo_s = textureLoad(gbuffer_albedo, coord, 0);
         albedo0 = albedo_s.rgb;
@@ -695,6 +856,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let ext0 = textureLoad(gbuffer_ext, coord, 0);
         coat0 = clamp(ext0.r, 0.0, 1.0);
         coat_rough0 = ext0.g;
+        sheen0 = pt_sheen_from_ext_alpha(ext0.a);
     }
 
     var mean_rgb = vec3<f32>(0.0);
@@ -720,6 +882,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         var metal = metal0;
         var spec_v = spec0;
         var coat = coat0;
+        var sheen = sheen0;
+        // Água: coeficiente de absorção do meio em que o raio está (zero no ar); aplicado ao trecho até o próximo hit.
+        var sigma_cur = vec3<f32>(0.0);
         var cur_glass_prim = primary_glass_prim;
         var cur_ray_dir = ray_d0;
         var cur_glass_p = ray_o0 + ray_d0 * primary_glass_t;
@@ -733,53 +898,92 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     break;
                 }
                 let gsurf = tri_surfaces[cur_glass_prim];
-                let face_n = gsurf.normal_pad.xyz;
-                let from_back = dot(cur_ray_dir, face_n) > 0.0;
-                let oriented_n = select(face_n, -face_n, from_back);
-                let thin = pt_is_thin_glass(gsurf);
-                let ior = pt_glass_ior(gsurf);
-                let cos_i = abs(dot(cur_ray_dir, oriented_n));
-                let f0_g = pow((1.0 - ior) / (1.0 + ior), 2.0);
-                let fresnel = pt_f_schlick(cos_i, vec3<f32>(f0_g)).x;
-                let g_rough = clamp(gsurf.normal_pad.w, 0.02, 0.35);
-                var h_g = oriented_n;
-                if (g_rough > 0.04) {
-                    let ug = pt_lds2(pixel_seed, global_s, 16u + glass_steps);
-                    h_g = pt_ggx_sample_half(ug.x, ug.y, g_rough * g_rough * 0.25, oriented_n);
-                }
-
                 var next_dir = cur_ray_dir;
-                var next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
-                if (pt_rand(&rng) < fresnel) {
-                    next_dir = reflect(cur_ray_dir, h_g);
-                    if (dot(next_dir, oriented_n) <= 0.0) {
-                        next_dir = reflect(cur_ray_dir, oriented_n);
-                    }
-                    next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
-                } else if (thin) {
-                    let tint = pt_glass_tint(gsurf);
-                    next_dir = cur_ray_dir;
-                    if (g_rough > 0.04) {
-                        let ug2 = pt_lds2(pixel_seed, global_s, 32u + glass_steps);
-                        next_dir = pt_ggx_sample_half(ug2.x, ug2.y, g_rough * g_rough * 0.15, cur_ray_dir);
-                    }
-                    next_origin = cur_glass_p + cur_ray_dir * PT_RAY_BIAS_M;
-                    throughput = throughput * tint;
-                } else {
-                    let eta = select(1.0 / ior, ior, from_back);
-                    let refr = refract(cur_ray_dir, h_g, eta);
-                    if (dot(refr, refr) < 1e-6) {
-                        next_dir = reflect(cur_ray_dir, oriented_n);
-                        next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
+                var next_origin = cur_glass_p;
+                var fabric_shade = false;
+                if (pt_is_fabric(gsurf)) {
+                    // Tecido translúcido: parte da trama é furo (raio segue reto), o resto é difuso e se divide entre
+                    // refletir (lado de quem olha) e transmitir espalhado (lado oposto). Sem vidro, sem refração.
+                    let fab_n = gsurf.normal_pad.xyz;
+                    let fab_back = dot(cur_ray_dir, fab_n) > 0.0;
+                    let fab_front = select(fab_n, -fab_n, fab_back);
+                    let fab_open = (1.0 - gsurf.albedo_metal.a) * PT_FABRIC_OPEN_PER_TRANSPARENCY;
+                    let fab_t = clamp(gsurf.emissive_flags.w - PT_FABRIC_CLASS_BASE, 0.0, 1.0);
+                    if (pt_rand(&rng) < fab_open) {
+                        next_origin = cur_glass_p + cur_ray_dir * PT_RAY_BIAS_M;
                     } else {
-                        next_dir = normalize(refr);
-                        next_origin = cur_glass_p - oriented_n * PT_RAY_BIAS_M;
-                        if (!from_back) {
-                            throughput = throughput * pt_glass_tint(gsurf);
+                        fabric_shade = true;
+                        let transmit = pt_rand(&rng) < fab_t;
+                        let side = select(fab_front, -fab_front, transmit);
+                        cur_glass_prim = MISS;
+                        p = cur_glass_p;
+                        n = side;
+                        geom_n = side;
+                        v = select(-cur_ray_dir, side, transmit);
+                        albedo = gsurf.albedo_metal.rgb;
+                        metal = 0.0;
+                        rough = 1.0;
+                        spec_v = 0.0;
+                        coat = 0.0;
+                        sheen = vec3<f32>(0.0);
+                    }
+                } else {
+                    var face_n = gsurf.normal_pad.xyz;
+                    let water = pt_is_water(gsurf);
+                    if (water) {
+                        face_n = pt_water_up_normal(gsurf, cur_glass_p);
+                    }
+                    let from_back = dot(cur_ray_dir, face_n) > 0.0;
+                    let oriented_n = select(face_n, -face_n, from_back);
+                    let thin = pt_is_thin_glass(gsurf);
+                    let ior = pt_glass_ior(gsurf);
+                    let cos_i = abs(dot(cur_ray_dir, oriented_n));
+                    let f0_g = pow((1.0 - ior) / (1.0 + ior), 2.0);
+                    let fresnel = pt_f_schlick(cos_i, vec3<f32>(f0_g)).x;
+                    let g_rough = select(clamp(gsurf.normal_pad.w, 0.02, 0.35), 0.0, water);
+                    var h_g = oriented_n;
+                    if (g_rough > 0.04) {
+                        let ug = pt_lds2(pixel_seed, global_s, 16u + glass_steps);
+                        h_g = pt_ggx_sample_half(ug.x, ug.y, g_rough * g_rough * 0.25, oriented_n);
+                    }
+
+                    next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
+                    if (pt_rand(&rng) < fresnel) {
+                        next_dir = reflect(cur_ray_dir, h_g);
+                        if (dot(next_dir, oriented_n) <= 0.0) {
+                            next_dir = reflect(cur_ray_dir, oriented_n);
+                        }
+                        next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
+                    } else if (thin) {
+                        let tint = pt_glass_tint(gsurf);
+                        next_dir = cur_ray_dir;
+                        if (g_rough > 0.04) {
+                            let ug2 = pt_lds2(pixel_seed, global_s, 32u + glass_steps);
+                            next_dir = pt_ggx_sample_half(ug2.x, ug2.y, g_rough * g_rough * 0.15, cur_ray_dir);
+                        }
+                        next_origin = cur_glass_p + cur_ray_dir * PT_RAY_BIAS_M;
+                        throughput = throughput * tint;
+                    } else {
+                        let eta = select(1.0 / ior, ior, from_back);
+                        let refr = refract(cur_ray_dir, h_g, eta);
+                        if (dot(refr, refr) < 1e-6) {
+                            next_dir = reflect(cur_ray_dir, oriented_n);
+                            next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
+                        } else {
+                            next_dir = normalize(refr);
+                            next_origin = cur_glass_p - oriented_n * PT_RAY_BIAS_M;
+                            if (!from_back) {
+                                throughput = throughput * pt_glass_tint(gsurf);
+                            }
+                            if (water) {
+                                // Entrou na água: passa a pagar a absorção; saiu: volta ao ar.
+                                sigma_cur = select(gsurf.albedo_metal.rgb, vec3<f32>(0.0), from_back);
+                            }
                         }
                     }
                 }
 
+                if (!fabric_shade) {
                 let tr_g = traverse(next_origin, next_dir, 1e-3, PT_MAX_DIST, false);
                 var hit_dist = PT_MAX_DIST;
                 var hit_tri = false;
@@ -795,6 +999,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         hit_tri = false;
                         hit_ground = true;
                     }
+                }
+                if (sigma_cur.x + sigma_cur.y + sigma_cur.z > 0.0) {
+                    throughput = throughput * exp(-sigma_cur * hit_dist);
                 }
                 if (!hit_tri && !hit_ground) {
                     rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), PT_INDIRECT_CLAMP);
@@ -818,6 +1025,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     p = next_origin + next_dir * hit_dist;
                     v = -next_dir;
                     coat = 0.0;
+                    sheen = vec3<f32>(0.0);
                     geom_n = select(face_hit_n, -face_hit_n, back);
                     n = geom_n;
                     albedo = next_surf.albedo_metal.rgb;
@@ -830,12 +1038,14 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     p = next_origin + next_dir * hit_dist;
                     v = -next_dir;
                     coat = 0.0;
+                    sheen = vec3<f32>(0.0);
                     geom_n = vec3<f32>(0.0, 0.0, 1.0);
                     n = geom_n;
                     albedo = pt.ground_color.rgb;
                     metal = 0.0;
                     rough = clamp(pt.ground_color.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
+                }
                 }
             }
 
@@ -844,7 +1054,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 break;
             }
             let f0 = pt_f0_de(albedo, metal, spec_v);
-            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, diffuse_bounces == 0u && glass_steps == 0u, true, &rng);
+            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, sheen, diffuse_bounces == 0u && glass_steps == 0u, true, &rng);
             let contrib_v = throughput * direct;
             if (diffuse_bounces == 0u) {
                 rad = rad + contrib_v;
@@ -936,6 +1146,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     hit_ground = true;
                 }
             }
+            if (sigma_cur.x + sigma_cur.y + sigma_cur.z > 0.0) {
+                throughput = throughput * exp(-sigma_cur * hit_dist);
+            }
             if (!hit_tri && !hit_ground) {
                 rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), PT_INDIRECT_CLAMP);
                 break;
@@ -959,6 +1172,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 p = origin + next_dir * hit_dist;
                 v = -next_dir;
                 coat = 0.0;
+                sheen = vec3<f32>(0.0);
                 geom_n = select(face_n, -face_n, from_back);
                 n = geom_n;
                 albedo = surf.albedo_metal.rgb;
@@ -970,6 +1184,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 p = origin + next_dir * hit_dist;
                 v = -next_dir;
                 coat = 0.0;
+                sheen = vec3<f32>(0.0);
                 geom_n = vec3<f32>(0.0, 0.0, 1.0);
                 n = geom_n;
                 albedo = pt.ground_color.rgb;

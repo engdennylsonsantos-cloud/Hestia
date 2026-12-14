@@ -22,8 +22,8 @@ const tipo = (id: string): OpeningType => {
 };
 
 describe('porta de correr: 2, 3, 4 e 6 folhas aceitas', () => {
-  it('a família door_sliding oferece [2, 3, 4, 6] e todas as contagens passam na regra do tipo', () => {
-    expect(openingLeaves({ kind: 'door', plan: 'sliding', leaves: 4 })).toEqual([2, 3, 4, 6]);
+  it('a família door_sliding oferece [2, 1, 3, 4, 6] e todas as contagens passam na regra do tipo', () => {
+    expect(openingLeaves({ kind: 'door', plan: 'sliding', leaves: 4 })).toEqual([2, 1, 3, 4, 6]);
     const base = tipo('ot_pc160');
     for (const leaves of [2, 3, 4, 6] as const) {
       const t: OpeningType = { ...base, id: `ot_correr_${leaves}`, leaves };

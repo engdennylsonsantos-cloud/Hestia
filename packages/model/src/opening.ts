@@ -159,7 +159,7 @@ export function openingFamilyList(lang: Lang = 'pt'): readonly OpeningFamily[] {
   return [
     { id: 'door_swing', kind: 'door', plan: 'swing', leaves: [1], name: t(lang, 'md_of_door_swing') },
     { id: 'door_double', kind: 'door', plan: 'double', leaves: [2], name: t(lang, 'md_of_door_double') },
-    { id: 'door_sliding', kind: 'door', plan: 'sliding', leaves: [2, 3, 4, 6], name: t(lang, 'md_of_door_sliding') },
+    { id: 'door_sliding', kind: 'door', plan: 'sliding', leaves: [2, 1, 3, 4, 6], name: t(lang, 'md_of_door_sliding') },
     { id: 'door_pivot', kind: 'door', plan: 'pivot', leaves: [1], name: t(lang, 'md_of_door_pivot') },
     { id: 'door_dblact', kind: 'door', plan: 'dblact', leaves: [1, 2], name: t(lang, 'md_of_door_dblact') },
     { id: 'door_pocket', kind: 'door', plan: 'pocket', leaves: [1], name: t(lang, 'md_of_door_pocket') },

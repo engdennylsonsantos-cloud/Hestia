@@ -16,7 +16,7 @@ import type { Localizacao } from './localizacao.ts';
 import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
-import type { Sheet } from './sheet.ts';
+import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
@@ -1342,6 +1342,11 @@ export interface Project {
   render?: ProjectRender;
   /** Pranchas (decisão 0022); ausente = nenhuma. */
   sheets?: Sheet[];
+  /**
+   * Modelo do rótulo de vista das pranchas (posição/tamanhos da escala e do número, linha sob o nome). Ausente em
+   * arquivo antigo = aparência anterior; projeto novo nasce com a escala abaixo do nome e menor.
+   */
+  sheetViewLabel?: SheetViewLabelConfig;
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
   /** Tipos de grade gravados; os padrão (`DEFAULT_GRID_TYPES`) valem sem estar aqui. */

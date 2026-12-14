@@ -78,6 +78,7 @@ function listarPranchas(sheet: Sheet): Record<string, unknown> {
     orientation: sheet.orientation,
     margin: sheet.margin,
     discipline: sheet.discipline ?? null,
+    viewLabel: sheet.viewLabel ?? null,
     titleBlock: sheet.titleBlock,
     viewports: sheet.viewports.map((v) => ({
       id: v.id,
@@ -152,6 +153,7 @@ export const pranchaActions: readonly ActionDef[] = [
         margin,
         titleBlock,
         viewports: [],
+        ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
         ...(params.discipline === undefined
           ? {}
           : { discipline: textoOpcional(params.discipline, 'discipline') }),

@@ -23,7 +23,7 @@ export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
 }
 
 /** Prancha nova, A3 deitada, com o carimbo preenchido com o nome do projeto e a data de hoje. */
-export function newSheet(p: Pick<Project, 'sheets' | 'name'>, today = new Date()): Sheet {
+export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date()): Sheet {
   const lang = useI18n.getState().lang;
   return {
     id: newSheetId(),
@@ -34,6 +34,7 @@ export function newSheet(p: Pick<Project, 'sheets' | 'name'>, today = new Date()
     margin: 10,
     titleBlock: { project: p.name, client: '', author: '', date: fmtDate(lang, today), revision: '0' },
     viewports: [],
+    ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
   };
 }
 
@@ -90,7 +91,15 @@ export function duplicateSheetCommand(p: Pick<Project, 'sheets'>, id: Id): Comma
     number: nextSheetNumber(p),
     name: `${src.name}${t(lang, 'cvs_copy_suffix')}`,
     titleBlock: { ...src.titleBlock },
-    viewports: src.viewports.map((v) => ({ ...v, id: newViewportId(), at: { ...v.at }, size: { ...v.size }, ...(v.anchor ? { anchor: { ...v.anchor } } : {}) })),
+    ...(src.viewLabel ? { viewLabel: { ...src.viewLabel } } : {}),
+    viewports: src.viewports.map((v) => ({
+      ...v,
+      id: newViewportId(),
+      at: { ...v.at },
+      size: { ...v.size },
+      ...(v.anchor ? { anchor: { ...v.anchor } } : {}),
+      ...(v.label ? { label: { ...v.label } } : {}),
+    })),
   };
   return { type: 'batch', commands: [{ type: 'addSheet', sheet: copy }] };
 }

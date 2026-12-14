@@ -1,5 +1,6 @@
 import { APARENCIA_AGUA_PADRAO } from './materialOpticaMigracao.ts';
 import { roomCategories } from './areaPlan.ts';
+import { DEFAULT_SHEET_VIEW_LABEL } from './sheet.ts';
 import { floorTypes } from './floor.ts';
 import { ceilingTypes } from './ceiling.ts';
 import { slabTypes } from './slab.ts';
@@ -338,6 +339,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     nextOrder: 1,
     settings: { joinTolerance: 0.02, showTags: false, debugJoins: false, detail: 'medium' },
     views: [],
+    sheetViewLabel: { ...DEFAULT_SHEET_VIEW_LABEL },
     areaPlans: [],
     roomCategories: roomCategories(activeLang),
     colorSchemes: [],

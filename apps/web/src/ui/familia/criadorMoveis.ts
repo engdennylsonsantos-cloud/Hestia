@@ -72,7 +72,7 @@ const MODELOS_POR_TIPO: Readonly<Record<Exclude<TipoCriadorId, 'branco' | 'impor
   cadeira: ['fam_gerador_cadeira'],
   banqueta: ['fam_gerador_banqueta', 'fam_banqueta'],
   banco: ['fam_banco', 'fam_banco_corrido'],
-  mesa: ['fam_gerador_mesa', 'fam_mesa', 'fam_mesa_jantar', 'fam_mesa_jantar_redonda', 'fam_mesa_jantar_oval', 'fam_mesa_centro', 'fam_mesa_lateral', 'fam_mesa_escritorio', 'fam_bancada_alta'],
+  mesa: ['fam_gerador_mesa', 'fam_gerador_mesa_pedestal', 'fam_gerador_mesa_abas', 'fam_mesa', 'fam_mesa_jantar', 'fam_mesa_jantar_redonda', 'fam_mesa_jantar_oval', 'fam_mesa_centro', 'fam_mesa_lateral', 'fam_mesa_escritorio', 'fam_bancada_alta'],
 };
 
 const TIPOS: readonly TipoCriadorInfo[] = [

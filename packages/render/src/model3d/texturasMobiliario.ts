@@ -1,3 +1,4 @@
+import { lerVeio } from '@hestia/model';
 import * as THREE from 'three';
 
 /** Dimensão (px) das texturas procedurais de marcenaria/pedra/metal (potência de 2 para mipmaps e repeat). */
@@ -295,14 +296,18 @@ function gerarPixelCouro(u: number, v: number, s: Extract<SpecAcabamento, { kind
   const sintetico = s.grao === 'sintetico';
   const tom = fbmPeriodico(u, v, 2, 2, 2, s.seed + 31);
   const fino = fbmPeriodico(u, v, 24, 24, 2, s.seed + 9);
-  const vinco = 1 - smoothstep(Math.min(1, redeCelularPeriodica(u, v, sintetico ? 30 : 40, s.seed + 53) / 0.2));
+  // Grão de pele: cada célula é um calombo arredondado (sobe suave da borda ao centro) e as bordas formam vales rasos e
+  // largos, sem linha fina e sem cor fria. Uma segunda rede de células menores quebra a regularidade.
+  const caroco = smoothstep(Math.min(1, redeCelularPeriodica(u, v, sintetico ? 30 : 40, s.seed + 53) / 0.55));
+  const caroco2 = smoothstep(Math.min(1, redeCelularPeriodica(u, v, sintetico ? 62 : 86, s.seed + 61) / 0.5));
+  const vinco = 1 - (0.72 * caroco + 0.28 * caroco2);
   const poro = poroEsparso(u, v, 80, s.seed + 71, sintetico ? 0.02 : 0.12, 0.3);
   const t = clamp01(
     0.5 + (sintetico ? 0.04 : 0.1) * (tom - 0.5) + (sintetico ? 0.02 : 0.05) * (fino - 0.5)
-      - (sintetico ? 0.02 : 0.16) * vinco - (sintetico ? 0.02 : 0.45) * poro,
+      - (sintetico ? 0.02 : 0.2) * vinco - (sintetico ? 0.02 : 0.45) * poro,
   );
   const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
-  const relevo = 128 + (-vinco * (sintetico ? 8 : 22) - poro * (sintetico ? 6 : 46) + (fino - 0.5) * 8) * s.bumpStrength;
+  const relevo = 128 + (-vinco * (sintetico ? 12 : 44) - poro * (sintetico ? 6 : 46) + (fino - 0.5) * 8) * s.bumpStrength;
   return [rgb, relevo];
 }
 
@@ -418,6 +423,8 @@ export function gerarRgbaAcabamento(materialId: string): RgbaAcabamento | null {
  * Retorna `null` para materiais que não pertencem ao catálogo de componentes/acabamentos.
  */
 export function obterTexturasAcabamento(materialId: string): TexturasAcabamento | null {
+  const veio = lerVeio(materialId);
+  if (veio !== null) return texturasComVeio(materialId, veio.base, veio.tipo, veio.variante);
   const spec = SPECS[materialId];
   if (!spec) return null;
   let hit = cache.get(materialId);
@@ -428,8 +435,43 @@ export function obterTexturasAcabamento(materialId: string): TexturasAcabamento 
   return hit;
 }
 
+const cacheVeio = new Map<string, TexturasAcabamento | null>();
+
+/**
+ * Variante de veio de um acabamento (`<material>~veio<t|x><n>`): as mesmas imagens, com a textura deslocada por variante
+ * (`tabuas`, cada tábua com um trecho diferente) ou girada 90° (`cruzado`, veio atravessando a peça). As cópias dividem a
+ * imagem com a textura base; só a matriz de transformação muda.
+ */
+function texturasComVeio(id: string, base: string, tipo: 'tabuas' | 'cruzado', variante: number): TexturasAcabamento | null {
+  if (cacheVeio.has(id)) return cacheVeio.get(id)!;
+  const original = obterTexturasAcabamento(base);
+  let feito: TexturasAcabamento | null = null;
+  if (original !== null) {
+    const frac = (x: number): number => x - Math.floor(x);
+    const ajusta = <T extends THREE.Texture>(t: T | undefined): T | undefined => {
+      if (t === undefined) return undefined;
+      const c = t.clone();
+      c.center.set(0.5, 0.5);
+      c.rotation = tipo === 'cruzado' ? Math.PI / 2 : 0;
+      c.offset.set(frac(variante * 0.61803398875), frac(variante * 0.41421356237 + 0.3));
+      c.needsUpdate = true;
+      return c;
+    };
+    const map = ajusta(original.map);
+    const bumpMap = ajusta(original.bumpMap);
+    feito = { ...original, ...(map ? { map } : {}), ...(bumpMap ? { bumpMap } : {}) };
+  }
+  cacheVeio.set(id, feito);
+  return feito;
+}
+
 /** Libera da GPU/memória todas as texturas procedurais em cache. */
 export function descartarTexturasMobiliario(): void {
+  for (const t of cacheVeio.values()) {
+    t?.map?.dispose();
+    t?.bumpMap?.dispose();
+  }
+  cacheVeio.clear();
   for (const t of cache.values()) {
     t.map?.dispose();
     t.bumpMap?.dispose();

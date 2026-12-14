@@ -1,4 +1,5 @@
-import type { Familia, Parametro, Peca } from '../tipos.ts';
+import type { AlcaFamilia, Familia, Parametro, Peca } from '../tipos.ts';
+import { podarParametros, semOpcoes } from './mesaPoda.ts';
 import type { Corpo, Perfil } from '../tiposCorpo.ts';
 import { bloco, contornoElipse, nova } from './novosApoio.ts';
 import { caixa, cilindro, pernaConica, pernaQuadrada } from './geradoresFormas.ts';
@@ -32,21 +33,21 @@ const COLUNAS: ReadonlyArray<readonly [string, string]> = [['cilindrica', 'Cilí
 const PES_PEDESTAL: ReadonlyArray<readonly [string, string]> = [['disco', 'Disco'], ['cruz', 'Cruz'], ['estrela', 'Estrela (3 braços)'], ['sabre', 'Sabre (4 pés curvos)']];
 const PERFIS_METAL: ReadonlyArray<readonly [string, string]> = [['tubo', 'Tubo quadrado'], ['chapa', 'Chapa dobrada']];
 
-const MAD: ReadonlyArray<readonly [string, string]> = [
+export const MAD: ReadonlyArray<readonly [string, string]> = [
   ['comp_carvalho', 'Carvalho'], ['comp_nogueira', 'Nogueira'], ['comp_freijo', 'Freijó'], ['comp_madeira_clara', 'Madeira clara'],
   ['comp_offwhite', 'Laca off-white'], ['comp_branco', 'Laca branca'], ['comp_grafite', 'Laca grafite'],
 ];
-const ESTRUTURA: ReadonlyArray<readonly [string, string]> = [
+export const ESTRUTURA: ReadonlyArray<readonly [string, string]> = [
   ...MAD, ['comp_aco_preto_fosco', 'Aço preto fosco'], ['comp_inox_escovado', 'Inox escovado'], ['comp_laton', 'Latão'], ['comp_aluminio', 'Alumínio'],
 ];
-const METAIS: ReadonlyArray<readonly [string, string]> = [
+export const METAIS: ReadonlyArray<readonly [string, string]> = [
   ['comp_aco_preto_fosco', 'Aço preto fosco'], ['comp_inox_escovado', 'Inox escovado'], ['comp_laton', 'Latão'], ['comp_aluminio', 'Alumínio'], ['comp_cobre', 'Cobre'],
 ];
 const PEDRAS: ReadonlyArray<readonly [string, string]> = [['comp_calacatta', 'Mármore claro'], ['comp_preto_sg', 'Granito preto'], ['comp_marmore_escuro', 'Mármore escuro']];
 const VIDROS: ReadonlyArray<readonly [string, string]> = [['comp_vidro_incolor', 'Incolor'], ['comp_vidro_fume', 'Fumê'], ['comp_vidro_bronze', 'Bronze'], ['comp_vidro_verde', 'Verde']];
 const SAPATAS: ReadonlyArray<readonly [string, string]> = [['comp_grafite', 'Preto'], ['comp_aluminio', 'Alumínio'], ['comp_inox_escovado', 'Inox']];
 
-function parametros(): Parametro[] {
+function parametrosTodos(): Parametro[] {
   return [
     medida('L', 'Comprimento do tampo', 1600, 400, 3600),
     medida('A', 'Altura', 750, 300, 1150),
@@ -150,11 +151,11 @@ function parametros(): Parametro[] {
 }
 
 /** Peças de referência (lista de corte): tampo e, na base com saia, pernas e saias. A geometria 3D vem dos corpos. */
-function pecas(): Peca[] {
+function pecas(v: VarianteMesa): Peca[] {
   const borda = { tipo: 'retangulo' as const, raioCanto: 'raioTampo' };
   const E = 'acabPes';
   const S = 'fSaia == 1';
-  return [
+  const todas: Peca[] = [
     bloco('tampoRet', 'Tampo retangular', '0', '0', 'hB', 'L', 'P', 'espT', 'acab', {
       papel: 'tampo', quando: 'formato == "retangular" && borda != "chanfrada"', contorno: borda, veio: 'a',
     }),
@@ -173,7 +174,18 @@ function pecas(): Peca[] {
     bloco('aventalE', 'Avental lateral esquerdo', 'lx1', 'ly1 + eP', 'hB - hAv', 'eAv', 'ly2 - ly1 - eP', 'hAv', 'acabSaia', { quando: S }),
     bloco('aventalD', 'Avental lateral direito', 'lx2 + eP - eAv', 'ly1 + eP', 'hB - hAv', 'eAv', 'ly2 - ly1 - eP', 'hAv', 'acabSaia', { quando: S }),
   ];
+  if (v === 'comum') return todas;
+  const colD = 'clamp(min(L, P) * 0.22, 100, 260)';
+  return [
+    ...todas.slice(0, 3),
+    bloco('pecaColunaPed', 'Coluna do pedestal', `L / 2 - (${colD}) / 2`, `P / 2 - (${colD}) / 2`, '45', colD, colD, 'hB - 95', 'acabPes', { quando: 'fPed == 1' }),
+    bloco('pecaColunaDup1', 'Coluna do pedestal 1', 'L * 0.27 - 47.5', 'P / 2 - P * 0.21', '55', '95', 'P * 0.42', 'hB - 95', 'acabPes', { quando: 'fPed2 == 1' }),
+    bloco('pecaColunaDup2', 'Coluna do pedestal 2', 'L * 0.73 - 47.5', 'P / 2 - P * 0.21', '55', '95', 'P * 0.42', 'hB - 95', 'acabPes', { quando: 'fPed2 == 1' }),
+  ];
 }
+
+/** Variante da lista de parâmetros e de corpos: mesa comum ou mesa de pedestal. */
+export type VarianteMesa = 'comum' | 'pedestal';
 
 type Pt = [string, string];
 
@@ -348,9 +360,9 @@ function corposSaia(): Corpo[] {
   const perfilFazenda: Perfil = {
     tipo: 'poligono',
     pontos: [
-      ['0', '0'], ['13', '0'], ['13', '(hB) * 0.012'], ['19', '(hB) * 0.03'], ['19', '(hB) * 0.05'], ['13', '(hB) * 0.07'],
-      ['14', '(hB) * 0.1'], ['25', '(hB) * 0.3'], ['27', '(hB) * 0.42'], ['22', '(hB) * 0.55'], ['15', '(hB) * 0.66'],
-      ['15', '(hB) * 0.7'], ['19', '(hB) * 0.73'], ['19', '(hB) * 0.76'], ['15', '(hB) * 0.79'], ['15', 'hB - 90'], ['0', 'hB - 90'],
+      ['0', '0'], ['17', '0'], ['17', '(hB) * 0.012'], ['24', '(hB) * 0.03'], ['24', '(hB) * 0.052'], ['17', '(hB) * 0.075'],
+      ['19', '(hB) * 0.1'], ['28', '(hB) * 0.3'], ['30', '(hB) * 0.42'], ['26', '(hB) * 0.55'], ['20', '(hB) * 0.66'],
+      ['20', '(hB) * 0.7'], ['24', '(hB) * 0.73'], ['24', '(hB) * 0.76'], ['20', '(hB) * 0.79'], ['20', 'hB - 90'], ['0', 'hB - 90'],
     ],
   };
   // Torneada de fazenda (um corpo repetido nas quatro pernas, índice i = 1 a 4 na mesma ordem das pernas retas):
@@ -543,7 +555,7 @@ function corposPedestal(): Corpo[] {
   );
   out.push(
     cilindro('colunaCil', 'Coluna cilíndrica', 'L / 2', 'P / 2', '45', colD, hCol, '6', 'acabPes', { quando: `${Pd} && colunaPedestal == "cilindrica" && pePedestal != "sabre"` }),
-    caixa('colunaQuad', 'Coluna quadrada', 'L / 2', 'P / 2', '45', colD, colD, hCol, '8', '5', 'acabPes', { quando: `${Pd} && colunaPedestal == "quadrada"` }),
+    caixa('colunaQuad', 'Coluna quadrada', 'L / 2', 'P / 2', '45', colD, colD, hCol, '8', '5', 'acabPes', { quando: `${Pd} && colunaPedestal == "quadrada" && pePedestal != "sabre"` }),
     {
       id: 'colunaTorn', nome: 'Coluna torneada', papel: 'corpo',
       forma: {
@@ -553,7 +565,7 @@ function corposPedestal(): Corpo[] {
           pontos: [['0', '0'], [`(${colD}) * 0.55`, '0'], [`(${colD}) * 0.48`, `(${hCol}) * 0.08`], [`(${colD}) * 0.36`, `(${hCol}) * 0.2`], [`(${colD}) * 0.5`, `(${hCol}) * 0.45`], [`(${colD}) * 0.34`, `(${hCol}) * 0.7`], [`(${colD}) * 0.5`, `(${hCol}) * 0.92`], [`(${colD}) * 0.55`, hCol], ['0', hCol]],
         },
       },
-      quadro: { origem: ['L / 2', 'P / 2', '45'] }, material: 'acabPes', quando: `${Pd} && colunaPedestal == "torneada"`,
+      quadro: { origem: ['L / 2', 'P / 2', '45'] }, material: 'acabPes', quando: `${Pd} && colunaPedestal == "torneada" && pePedestal != "sabre"`,
     },
     {
       id: 'colunaVaso', nome: 'Coluna em vaso (sabre)', papel: 'corpo',
@@ -584,8 +596,8 @@ function corposPedestal(): Corpo[] {
 }
 
 /**
- * Pés em sabre (0.2.9 rodada 9): quatro braços que nascem da base da coluna (eixo, a 45 mm do chão), curvam para fora e
- * para baixo e tocam o chão na ponta. Cada braço é uma varredura de seção 30 × 34 mm ao longo de um caminho; um só corpo
+ * Pés em sabre (0.2.9 rodada 9): quatro braços que nascem da base da coluna (eixo, a 175 mm do chão), curvam para fora e
+ * para baixo e tocam o chão na ponta. Cada braço é uma varredura de seção 40 × 46 mm ao longo de um caminho que parte da coluna (a 175 mm do chão), desce em arco e pousa na ponta; um só corpo
  * repetido em 90° (i = 1 a 4). O raio vem de `min(L, P)`, então a base acompanha o tamanho do tampo.
  */
 function corposSabre(): Corpo[] {
@@ -596,36 +608,16 @@ function corposSabre(): Corpo[] {
     id: 'peSabre', nome: 'Pé em sabre', papel: 'corpo',
     forma: {
       tipo: 'varredura',
-      perfil: { tipo: 'retangulo', largura: '30', altura: '34' },
+      perfil: { tipo: 'retangulo', largura: '40', altura: '46', raioCanto: '6' },
       caminho: {
-        pontos: [ponto(0, 0, '45'), ponto(0.3, 0.01, '34'), ponto(0.62, 0.03, '24'), ponto(0.9, 0.06, '17.5'), ponto(1, 0.08, '17.5')],
-        raios: [`${R} * 0.5`, `${R} * 0.5`, `${R} * 0.5`],
-        segmentosPorCurva: '8',
+        pontos: [ponto(0, 0, '175'), ponto(0.2, 0.01, '158'), ponto(0.45, 0.03, '110'), ponto(0.75, 0.06, '52'), ponto(0.92, 0.08, '25'), ponto(1, 0.09, '23')],
+        raios: [`${R} * 0.5`, `${R} * 0.5`, `${R} * 0.45`, `${R} * 0.3`],
+        segmentosPorCurva: '10',
       },
     },
     quadro: { origem: ['L / 2', 'P / 2', '0'], rotacao: ['0', '0', '45 + (i - 1) * 90'] },
     material: 'acabPes', repetir: '4', quando: 'fPed == 1 && pePedestal == "sabre"',
   }];
-}
-
-/**
- * Abas rebatíveis (0.2.9 rodada 9, borboleta de abas): uma aba em cada lado longo (i = 1 frontal, 2 traseira), presa por
- * dobradiça na borda do tampo. Aberta, fica na horizontal e tem um suporte (barra metálica) do travessão da saia até a
- * face de baixo da aba. Fechada, pende ao longo da face. Só com tampo de madeira ou lâmina; o suporte só com base de saia.
- */
-function corposAbas(): Corpo[] {
-  const F = 'fAbas == 1';
-  const suporte = `${F} && aberta && fSaia == 1`;
-  const cy = '((i == 1) ? (aberta ? -aba / 2 : -espT / 2) : (aberta ? P + aba / 2 : P + espT / 2))';
-  return [
-    caixa('abaLateral', 'Aba rebatível', 'L / 2', cy, '(aberta ? hB : A - aba)', 'L', '(aberta ? aba : espT)', '(aberta ? espT : aba)', '1', '1', 'acab', { repetir: '2', quando: F }),
-    // Dobradiça: nó metálico sobre a linha de dobra (meio da espessura do tampo, na borda).
-    caixa('dobradicaAba', 'Dobradiça da aba', 'L / 2', '((i == 1) ? 0 : P)', 'hB + espT / 2 - 6', 'L * 0.4', '12', '12', '3', '1', 'acabMetal', { repetir: '2', quando: F }),
-    // Suporte: barra da face da saia (meia altura do travessão) à face de baixo da aba, no meio do comprimento.
-    { ...barra('suporteAba', 'Suporte da aba', 'yz',
-      ['L / 2', '((i == 1) ? (-aba * 0.55) : (P + aba * 0.55))', 'hB - 2'],
-      ['L / 2', '((i == 1) ? (ly1 + recuoSaia) : (ly2 + eP - recuoSaia))', 'hB - hAv / 2'], '12', '30', 'acabMetal', suporte), repetir: '2' },
-  ];
 }
 
 function corposMetal(): Corpo[] {
@@ -716,11 +708,11 @@ function corposExtensao(): Corpo[] {
   return out;
 }
 
-function corpos(): Corpo[] {
+function corpos(v: VarianteMesa): Corpo[] {
   const out: Corpo[] = [];
   // Só a madeira tem extensão; o vidro não tem borda faca (a borda do vidro é lapidada).
   const grupos: ReadonlyArray<readonly [string, string, string, boolean, boolean]> = [
-    ['', '(tampo == "macico" || tampo == "laminado")', 'acab', true, true],
+    ['', '(tampo == "macico" || tampo == "laminado")', 'acab', v === 'comum', true],
     ['Pedra', 'tampo == "pedra"', 'acabPedra', false, true],
     ['Vidro', 'tampo == "vidro"', 'acabVidro', false, false],
   ];
@@ -728,31 +720,29 @@ function corpos(): Corpo[] {
     out.push(...lajesRetangulares(g, q, m, completo, faca));
     out.push(...lajesCurvas('redondo', g, q, m, faca), ...lajesCurvas('oval', g, q, m, faca));
   }
-  out.push(...detalhesTampo(), ...corposSaia(), ...corposCavalete(), ...corposPedestal(), ...corposSabre(), ...corposMetal(), ...corposExtensao(), ...corposAbas());
+  out.push(...detalhesTampo());
+  if (v === 'comum') out.push(...corposSaia(), ...corposCavalete(), ...corposMetal(), ...corposExtensao());
+  else out.push(...corposPedestal(), ...corposSabre());
   return out;
 }
 
-const TIPOS: Familia['tipos'] = [
+const TIPOS_COMUM: Familia['tipos'] = [
   { id: 'mesa_jantar', nome: 'Jantar retangular 1,60 × 0,90', valores: { L: 1600, P: 900, A: 750 } },
   { id: 'mesa6', nome: 'Jantar 6 lugares 2,00 × 1,00', valores: { L: 2000, P: 1000 } },
   { id: 'mesa_redonda', nome: 'Redonda Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', lugares: 4 } },
   { id: 'mesa_oval', nome: 'Oval 1,80 × 1,00', valores: { L: 1800, P: 1000, formato: 'oval' } },
   { id: 'mesa_torneada', nome: 'Mesa de pernas torneadas', valores: { L: 1600, P: 900, pernas: 'torneadas' } },
-  { id: 'mesa_central', nome: 'Mesa de coluna central', valores: { L: 1200, P: 1200, formato: 'redondo', posicao: 'central', lugares: 4 } },
   { id: 'mesa_metal', nome: 'Mesa de pernas de metal', valores: { L: 1400, P: 800, pernas: 'metal', borda: 'reta' } },
   { id: 'jantar_classica', nome: 'Jantar clássica com saia, 2,00 × 1,00', valores: { L: 2000, P: 1000, lugares: 8, acab: 'comp_nogueira', acabPes: 'comp_nogueira', acabSaia: 'comp_nogueira', travessasTopo: true, borda: 'reta' } },
   { id: 'jantar_cavalete', nome: 'Cavalete rústica em I, 2,20 × 0,95', valores: { L: 2200, P: 950, lugares: 8, base: 'cavalete', formaCavalete: 'I', balanco: 220, acab: 'comp_carvalho', acabPes: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
   { id: 'jantar_cavalete_A', nome: 'Cavalete em A com laminado, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'cavalete', formaCavalete: 'A', tampo: 'laminado', balanco: 200, acab: 'comp_nogueira', acabPes: 'comp_grafite' } },
   { id: 'jantar_cavalete_X', nome: 'Cavalete em X rústica, 2,00 × 0,90', valores: { L: 2000, P: 900, lugares: 6, base: 'cavalete', formaCavalete: 'X', balanco: 220, acab: 'comp_carvalho', acabPes: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
-  { id: 'pedestal_pedra', nome: 'Redonda de pedra com pedestal, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', tampo: 'pedra', espPedra: 25, borda: 'reta', lugares: 4, acabPes: 'comp_aco_preto_fosco', colunaPedestal: 'cilindrica' } },
-  { id: 'pedestal_oval_duplo', nome: 'Oval maciça com pedestal duplo, 2,40 × 1,10', valores: { L: 2400, P: 1100, formato: 'oval', base: 'pedestalDuplo', lugares: 8, acab: 'comp_carvalho', acabPes: 'comp_nogueira', borda: 'arredondada', balanco: 300 } },
   { id: 'jantar_x_vidro', nome: 'Base em X com vidro, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'metalX', tampo: 'vidro', espVidro: 12, acabMetal: 'comp_inox_escovado', acabVidro: 'comp_vidro_incolor', balanco: 250 } },
   { id: 'jantar_trapezio_pedra', nome: 'Base trapézio com pedra, 2,00 × 1,00', valores: { L: 2000, P: 1000, lugares: 8, base: 'metalTrapezio', tampo: 'pedra', espPedra: 25, acabMetal: 'comp_laton', acabPedra: 'comp_preto_sg', bordaEspecial: 'engrossada', borda: 'reta', balanco: 260 } },
   { id: 'jantar_esqui', nome: 'Base esqui com maciço, 2,00 × 0,95', valores: { L: 2000, P: 950, lugares: 8, base: 'metalEsqui', acab: 'comp_nogueira', acabMetal: 'comp_aco_preto_fosco', bordaEspecial: 'faca', balanco: 250 } },
   { id: 'escritorio_u', nome: 'Escritório em U invertido, 1,40 × 0,70', valores: { L: 1400, P: 700, uso: 'escritorio', lugares: 2, base: 'metalU', tampo: 'laminado', acab: 'comp_offwhite', acabMetal: 'comp_aco_preto_fosco', balanco: 70, borda: 'reta' } },
   { id: 'escritorio_chapa', nome: 'Escritório com chapa dobrada, 1,60 × 0,75', valores: { L: 1600, P: 750, uso: 'escritorio', lugares: 2, base: 'metalU', perfilMetal: 'chapa', tampo: 'laminado', acab: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco', balanco: 80 } },
   { id: 'centro_pedra', nome: 'Centro de pedra, 1,10 × 0,60', valores: { L: 1100, P: 600, A: 400, uso: 'centro', lugares: 1, base: 'metalU', tampo: 'pedra', espPedra: 25, acabMetal: 'comp_laton', acabPedra: 'comp_calacatta', bordaEspecial: 'engrossada', borda: 'reta', balanco: 80 } },
-  { id: 'lateral_redonda', nome: 'Lateral redonda, Ø 0,50', valores: { L: 500, P: 500, A: 550, uso: 'lateral', lugares: 1, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', colunaPedestal: 'torneada', acab: 'comp_nogueira', acabPes: 'comp_nogueira', borda: 'arredondada' } },
   { id: 'bancada_alta', nome: 'Bancada alta de apoio, 1,80 × 0,70', valores: { L: 1800, P: 700, A: 1000, uso: 'bancada', lugares: 4, base: 'metalTrapezio', tampo: 'macico', acab: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco', balanco: 120, borda: 'reta' } },
   { id: 'extensivel_borboleta', nome: 'Extensível borboleta fechada, 1,40 × 0,90', valores: { L: 1400, P: 900, lugares: 4, extensivel: 'borboleta', ext: 450, acab: 'comp_carvalho' } },
   { id: 'extensivel_borboleta_aberta', nome: 'Extensível borboleta aberta', valores: { L: 1400, P: 900, lugares: 6, extensivel: 'borboleta', aberta: true, ext: 450, acab: 'comp_carvalho' } },
@@ -760,27 +750,69 @@ const TIPOS: Familia['tipos'] = [
   { id: 'explodida_juncoes', nome: 'Junções da saia (vista explodida)', valores: { L: 1600, P: 900, juncoes: true } },
   { id: 'jantar_fazenda', nome: 'Jantar de fazenda com pernas torneadas, 2,00 × 0,95', valores: { L: 2000, P: 950, lugares: 8, pernas: 'fazenda', acab: 'comp_carvalho', acabPes: 'comp_carvalho', acabSaia: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
   { id: 'jantar_cavalete_perfilado', nome: 'Cavalete com pés perfilados, 2,20 × 0,95', valores: { L: 2200, P: 950, lugares: 8, base: 'cavalete', formaCavalete: 'perfilado', balanco: 220, acab: 'comp_nogueira', acabPes: 'comp_nogueira', travessasTopo: true, borda: 'reta' } },
-  { id: 'pedestal_sabre', nome: 'Redonda com pedestal em sabre, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'sabre', tampo: 'macico', lugares: 4, acab: 'comp_nogueira', acabPes: 'comp_aco_preto_fosco', colunaPedestal: 'cilindrica', borda: 'arredondada' } },
-  { id: 'extensivel_abas', nome: 'Borboleta de abas aberta, 1,40 × 0,90', valores: { L: 1400, P: 900, lugares: 6, extensivel: 'abas', aberta: true, ext: 500, acab: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco' } },
 ];
 
-export const FAMILIA_GERADOR_MESA: Familia = comCorposNo3d(nova({
-  id: 'fam_gerador_mesa',
-  nome: 'Mesa',
-  categoria: 'mobiliario',
-  descricao: 'Mesa paramétrica de alto padrão: base com saia, cavalete, pedestal ou metálica (X, trapézio, esqui, U); tampo maciço, laminado, de pedra ou de vidro; bordas reta, chanfro, boleada, faca ou orgânica; extensível. Junções de marcenaria e serralheria, avisos construtivos e materiais por parte.',
-  parametros: parametros(),
-  pecas: pecas().map((p) => comVeio(p)),
-  corpos: corpos(),
-  alcas: [
-    alca('alcaComprimentoMesa', 'L', ['L', 'P / 2', 'A + 10'], 'x', 1000, { passo: 50 }),
-    alca('alcaLarguraMesa', 'P', ['L / 2', 'P', 'A + 10'], 'y', 1000, { passo: 50 }),
-    alca('alcaBalancoMesa', 'balanco', ['bx', '0', 'A + 10'], 'x', 1000, { passo: 10 }),
-    alca('alcaQuinaMesa', 'raioQuina', ['L', '0', 'hB + espT'], 'x', 1000, { sentido: -1, passo: 5, quando: 'borda == "arredondada" && formato == "retangular"' }),
-  ],
-  ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }, { id: 'minifix', nome: 'Parafuso minifix', quantidade: '4' }],
-  tipos: TIPOS,
-  tipoPadrao: 'mesa_jantar',
-}));
+/** Tipos que vivem na família própria de mesa de pedestal (mesmos ids de antes da separação). */
+export const TIPOS_MESA_PEDESTAL: Familia['tipos'] = [
+  { id: 'mesa_jantar', nome: 'Jantar com pedestal, 1,60 × 0,90', valores: { L: 1600, P: 900, A: 750 } },
+  { id: 'mesa_central', nome: 'Mesa de coluna central', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', lugares: 4 } },
+  { id: 'pedestal_pedra', nome: 'Redonda de pedra com pedestal, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', tampo: 'pedra', espPedra: 25, borda: 'reta', lugares: 4, acabPes: 'comp_aco_preto_fosco', colunaPedestal: 'cilindrica' } },
+  { id: 'pedestal_oval_duplo', nome: 'Oval maciça com pedestal duplo, 2,40 × 1,10', valores: { L: 2400, P: 1100, formato: 'oval', base: 'pedestalDuplo', lugares: 8, acab: 'comp_carvalho', acabPes: 'comp_nogueira', borda: 'arredondada', balanco: 300 } },
+  { id: 'lateral_redonda', nome: 'Lateral redonda, Ø 0,50', valores: { L: 500, P: 500, A: 550, uso: 'lateral', lugares: 1, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', colunaPedestal: 'torneada', acab: 'comp_nogueira', acabPes: 'comp_nogueira', borda: 'arredondada' } },
+  { id: 'pedestal_sabre', nome: 'Redonda com pedestal em sabre, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'sabre', tampo: 'macico', lugares: 4, acab: 'comp_carvalho', acabPes: 'comp_nogueira', colunaPedestal: 'cilindrica', borda: 'arredondada' } },
+];
 
-export const GERADORES_MESA: Familia[] = [FAMILIA_GERADOR_MESA];
+/** Parâmetros da família da mesa comum e da de pedestal; a de abas tem lista própria (`geradoresMesaBorboleta.ts`). */
+export function parametrosMesa(v: VarianteMesa): Parametro[] {
+  const todos = parametrosTodos();
+  if (v === 'comum') {
+    const tira = ['colunaPedestal', 'pePedestal', 'fPed', 'fPed2', 'fAbas', 'aba', 'avisoAbas', 'avisoPedestal'];
+    return todos.filter((p) => !tira.includes(p.id)).map((p) => {
+      if (p.id === 'base') return semOpcoes(p, ['pedestal', 'pedestalDuplo']);
+      if (p.id === 'posicao') return semOpcoes(p, ['central']);
+      if (p.id === 'extensivel') return semOpcoes(p, ['abas']);
+      return p;
+    });
+  }
+  const entradas = [
+    'pernas', 'perfilPerna', 'posicao', 'balanco', 'extensivel', 'aberta', 'ext', 'formaCavalete', 'cunha', 'perfilMetal', 'tuboMetal',
+    'alturaSaia', 'juncoes', 'acabSaia', 'acabSapata', 'fAbas', 'avisoAbas', 'fSaia',
+  ];
+  return podarParametros(todos, entradas, { fPed: 'base == "pedestal" ? 1 : 0', fExt: '0' }).map((p) => {
+    if (p.id === 'base') return { ...p, padrao: 'pedestal', opcoes: BASES.filter(([id]) => id === 'pedestal' || id === 'pedestalDuplo').map(([valor, rotulo]) => ({ valor, rotulo })) };
+    return p;
+  });
+}
+
+const alcasMesa = (v: VarianteMesa, ids: ReadonlySet<string>): AlcaFamilia[] => [
+  alca('alcaComprimentoMesa', 'L', ['L', 'P / 2', 'A + 10'], 'x', 1000, { passo: 50 }),
+  alca('alcaLarguraMesa', 'P', ['L / 2', 'P', 'A + 10'], 'y', 1000, { passo: 50 }),
+  alca('alcaBalancoMesa', 'balanco', ['bx', '0', 'A + 10'], 'x', 1000, { passo: 10 }),
+  alca('alcaQuinaMesa', 'raioQuina', ['L', '0', 'hB + espT'], 'x', 1000, { sentido: -1, passo: 5, quando: 'borda == "arredondada" && formato == "retangular"' }),
+].filter((a) => ids.has(a.parametro) && (v === 'comum' || a.id !== 'alcaBalancoMesa'));
+
+function familiaMesa(v: VarianteMesa): Familia {
+  const parametros = parametrosMesa(v);
+  const ids = new Set(parametros.map((p) => p.id));
+  const comum = v === 'comum';
+  return comCorposNo3d(nova({
+    id: comum ? 'fam_gerador_mesa' : 'fam_gerador_mesa_pedestal',
+    nome: comum ? 'Mesa' : 'Mesa de pedestal',
+    categoria: 'mobiliario',
+    descricao: comum
+      ? 'Mesa paramétrica de alto padrão: base com saia, cavalete ou metálica (X, trapézio, esqui, U); tampo maciço, laminado, de pedra ou de vidro; bordas reta, chanfro, boleada, faca ou orgânica; extensível. Junções de marcenaria e serralheria, avisos construtivos e materiais por parte. Pedestais e borboleta de abas têm família própria.'
+      : 'Mesa de pedestal: coluna central cilíndrica, quadrada, torneada ou em vaso, ou pedestal duplo; pé em disco, cruz, estrela ou sabre (quatro pés que nascem da coluna, curvam e tocam o chão); tampo maciço, laminado, de pedra ou de vidro, redondo, oval ou retangular.',
+    parametros,
+    pecas: pecas(v).map((p) => comVeio(p)),
+    corpos: corpos(v),
+    alcas: alcasMesa(v, ids),
+    ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }, { id: 'minifix', nome: 'Parafuso minifix', quantidade: '4' }],
+    tipos: (comum ? TIPOS_COMUM : TIPOS_MESA_PEDESTAL).map((t) => ({ ...t, valores: Object.fromEntries(Object.entries(t.valores).filter(([k]) => ids.has(k))) })),
+    tipoPadrao: comum ? 'mesa_jantar' : 'pedestal_pedra',
+  }));
+}
+
+export const FAMILIA_GERADOR_MESA: Familia = familiaMesa('comum');
+export const FAMILIA_GERADOR_MESA_PEDESTAL: Familia = familiaMesa('pedestal');
+
+

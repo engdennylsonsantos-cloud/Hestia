@@ -2360,6 +2360,13 @@ impl AtmosphereLink {
         }
         let clouds_on = if self.clouds_enabled_frame { 1.0_f32 } else { 0.0 };
         let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let fog_rho = settings.atmosphere.fog.density.clamp(0.0, 1.0) as f32;
+        let fog_h = (settings.atmosphere.fog.height as f32).clamp(1.0, 500.0);
+        let fog_tau_z = if fog_rho > 0.0 {
+            fog_rho * 0.0055 * fog_h
+        } else {
+            0.0
+        };
         let compose = SkyComposeUniform {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
@@ -2376,7 +2383,7 @@ impl AtmosphereLink {
                 cloud_fade,
                 if live_on { 1.0 } else { 0.0 },
                 if self.astro_active { 1.0 } else { 0.0 },
-                0.0,
+                fog_tau_z,
             ],
         };
         {

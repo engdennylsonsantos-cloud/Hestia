@@ -830,17 +830,18 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                     t += fine_step;
                 }
             }
+            let raw_cu_t = out.transmittance;
             if (w_sum > 1e-6) {
                 let t_avg = t_sum / w_sum;
                 let aerial = exp(-t_avg * CLOUD_AERIAL_EXTINCTION);
                 out.radiance *= aerial;
                 out.transmittance = 1.0 + (out.transmittance - 1.0) * aerial;
             }
+            let fade_h = horizon_fade(dir);
+            out.cumulus_tau = -log(max(raw_cu_t, 1e-5)) * fade_h;
         }
     }
     let fade = horizon_fade(dir);
-    let cumulus_t_faded = mix(1.0, out.transmittance, fade);
-    out.cumulus_tau = -log(max(cumulus_t_faded, 1e-4));
     if (best_w_prof > 0.05 && fade > 0.001) {
         let domain = thickness * CLOUD_NOISE_DOMAIN;
         let evo_z = fract(frame.cirrus.y * CLOUD_EVOLVE_SHAPE_Z_RATE);

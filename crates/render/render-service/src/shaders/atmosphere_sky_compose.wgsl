@@ -130,8 +130,16 @@ fn sample_cloud(tex: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let dims = textureDimensions(sky_raw);
     let coord = clamp(vec2<i32>(in.position.xy), vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1));
-    var color = textureLoad(sky_raw, coord, 0).rgb * compose.params.x;
+    let raw_sample = textureLoad(sky_raw, coord, 0);
+    let cel_frac = clamp(raw_sample.a, 0.0, 1.0);
+    var color = raw_sample.rgb * compose.params.x;
     let dir = sky_ray(in.position.xy, dims);
+    let sky_atmos = color * (1.0 - cel_frac);
+    var celestial = color * cel_frac;
+    // Ordem física: névoa/neblina e extinção atmosférica atenuam estrelas, Lua, halo e Sol atrás do céu.
+    if (compose.cloud_fade.w > 0.0) {
+        celestial *= exp(-compose.cloud_fade.w / max(dir.z, 0.04));
+    }
     if (compose.params.y > 0.5) {
         let fade = clamp(compose.cloud_fade.x, 0.0, 1.0);
         var rad_tex: vec4<f32>;
@@ -157,10 +165,9 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             rad_tex = sample_cloud(cloud_radiance, uv);
             tr_tex = sample_cloud(cloud_transmittance, uv);
         }
-        let max_c = max(color.r, max(color.g, color.b));
-        let scale_bg = min(1.0, 1.4 / max(max_c, 1.0e-5));
-        let sky_bg = color * scale_bg;
-        let sun_excess = max(color - sky_bg, vec3<f32>(0.0));
+        let max_bg = max(sky_atmos.r, max(sky_atmos.g, sky_atmos.b));
+        let scale_bg = min(1.0, 1.4 / max(max_bg, 1.0e-5));
+        let sky_bg = sky_atmos * scale_bg;
         if (compose.cloud_live.w > 0.5) {
             let c_tau_b = tr_tex.g;
             let ci_tau_b = tr_tex.b;
@@ -185,16 +192,19 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             let expand_opacity = 1.0 - tr_expand;
             rad_live += vec3<f32>(ref_lum) * expand_opacity * 0.92;
             let final_tr = min(tr_live, tr_expand);
-            // Atenuação Beer-Lambert real do disco e brilho solares pela espessura óptica da nuvem (sem vazar por trás de nuvens grossas).
-            let sun_tr = exp(-(new_c_tau + new_ci_tau) * 1.45);
-            color = mix(color, sky_bg * final_tr + sun_excess * sun_tr + rad_live * compose.params.x * compose.params.w, fade);
+            // Estrelas, Lua, halo e disco solar ficam ATRÁS das nuvens: usa espessura óptica bruta (sem aerial) com corte opaco completo.
+            let tau_raw = max(new_c_tau + new_ci_tau + expand_w * 0.9, 0.0);
+            let celestial_tr = exp(-tau_raw * 1.45) * (1.0 - smoothstep(2.5, 4.5, tau_raw));
+            color = mix(sky_atmos + celestial, sky_bg * final_tr + celestial * celestial_tr + rad_live * compose.params.x * compose.params.w, fade);
         } else {
             let transmittance = tr_tex.r;
             let radiance = rad_tex.rgb * compose.params.x * compose.params.w;
-            let tau_sun_ray = max(tr_tex.g, 0.0) + max(tr_tex.b, 0.0);
-            let sun_tr = exp(-tau_sun_ray * 1.45);
-            color = mix(color, sky_bg * transmittance + sun_excess * sun_tr + radiance, fade);
+            let tau_raw = max(tr_tex.g, 0.0) + max(tr_tex.b, 0.0);
+            let celestial_tr = exp(-tau_raw * 1.45) * (1.0 - smoothstep(2.5, 4.5, tau_raw));
+            color = mix(sky_atmos + celestial, sky_bg * transmittance + celestial * celestial_tr + radiance, fade);
         }
+    } else {
+        color = sky_atmos + celestial;
     }
     // Céu noturno: sem o céu astronômico físico usa piso azul escuro; com astronomia física, preserva preto real sem lua.
     if (compose.cloud_fade.z < 0.5) {

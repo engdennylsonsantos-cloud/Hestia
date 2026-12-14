@@ -282,11 +282,12 @@ pub fn extract_window_portals(positions: &[[f32; 3]], indices: &[u32], surfaces:
         }
         let hu = (u_max - u_min) * 0.5;
         let hv = (v_max - v_min) * 0.5;
-        if hu < 0.08 || hv < 0.08 || vert_n == 0 {
+        if hu < 0.12 || hv < 0.12 || vert_n == 0 {
             continue;
         }
         let area = 4.0 * hu * hv;
-        if area < 0.04 {
+        // Ignora pequenos vidros internos/decorativos (tampos de garrafa, adornos): só janelas/aberturas reais (>= 0,15 m²).
+        if area < 0.15 {
             continue;
         }
         let u_mid = (u_min + u_max) * 0.5;

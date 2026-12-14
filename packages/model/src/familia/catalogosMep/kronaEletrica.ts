@@ -69,6 +69,12 @@ export const KRONA_ELETRICA: CatalogoMep = {
     ['1219', '25', { B: 18.5, C: 79.2, D: 25, R: 80 }],
     ['1220', '32', { B: 22, C: 103.2, D: 32, R: 90 }],
   ]),
+  // Curva de 45° do eletroduto rígido soldável: medidas típicas de mercado, editáveis (CONFERIR); não vêm de página do catálogo.
+  item('curva_45_para_eletroduto_soldavel', 'Curva 45° para Eletroduto Soldável', 'curva45', 'Eletroduto rígido soldável', 8, { B: 'letra do desenho (CONFERIR)', C: 'letra do desenho (CONFERIR)', D: 'letra do desenho (CONFERIR)', R: 'raio, valor típico (CONFERIR)' }, [
+    ['45-20', '20', { B: 16, C: 48, D: 20, R: 66 }],
+    ['45-25', '25', { B: 18.5, C: 52, D: 25, R: 80 }],
+    ['45-32', '32', { B: 22, C: 66, D: 32, R: 90 }],
+  ]),
   item('luva_para_eletroduto_roscavel', 'Luva para Eletroduto Roscável', 'luva', 'Eletroduto rígido roscável', 8, { B: 'letra do desenho (CONFERIR)', C: 'letra do desenho (CONFERIR)' }, [
     ['1181', '1/2”', { B: 17, C: 37 }],
     ['1182', '3/4”', { B: 17, C: 37 }],

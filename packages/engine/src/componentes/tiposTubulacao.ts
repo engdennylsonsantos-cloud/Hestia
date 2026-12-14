@@ -139,7 +139,7 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
   },
   {
     // Eletroduto rígido soldável da Krona (ficha C3). SÓ as peças que o catálogo transcrito tem: curva 90° (DN 20, 25, 32) e luva
-    // (DN 20 e 25; DN 32 não tem luva no catálogo). Curva 45°, tê, junção, redução e tampão NÃO existem: a regra fica vazia e o
+    // (DN 20 e 25; DN 32 não tem luva no catálogo). Curva 45° (valor típico de mercado, conferir) entra como peça neutra; tê, junção, redução e tampão NÃO existem: a regra fica vazia e o
     // encontro vira aviso, sem peça inventada. Bitolas = as do tubo do catálogo (CONFERIR).
     id: 'krona_eletroduto_pvc',
     rotulo: 'Eletroduto PVC rígido soldável — Krona',
@@ -151,7 +151,7 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     regras: {
       tubo: 'fam_krona_eletrica_tubo_corte',
       curva90: 'fam_krona_eletrica_curva90',
-      curva45: '',
+      curva45: 'fam_eletroduto_curva45',
       te: '',
       juncao45: '',
       luva: 'fam_krona_eletrica_luva',

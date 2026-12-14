@@ -12,7 +12,8 @@ import {
 import { familiaDaBiblioteca, isComponent, notaDe, type Familia, type Id, type Project } from '@hestia/model';
 import { t as traduzir, type Lang } from './i18n.ts';
 import { caimentoDaRota } from './ligarRotaCaimento.ts';
-import { ambienteEnsaioRota, passoDaVerificacao } from './ligarRotaGravar.ts';
+import { ambienteEnsaioRota } from './ligarRotaGravar.ts';
+import { passoDaRota } from './ligarRotaTubo.ts';
 import { CADEIAS_DO_TUBO, candidatosPortaAPorta, chaveRota, ehTuboDeProjeto } from './ligarRotaPortaAPorta.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { dnNominalDaPonta, ehFamiliaDeTrechoDeTubo, ehFamiliaDeTubo, ligacoesAbertas, pontasDoTubo, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
@@ -50,6 +51,8 @@ export interface OpcoesLigacao {
    * alternativa escolhida num rascunho e confere a rede uma única vez, em vez de ensaiar as quatro rotas por porta.
    */
   ensaiar?: boolean;
+  /** Família do tubo escolhida nas propriedades da ferramenta (rígido × flexível): vale para a origem que não é um tubo. */
+  familiaId?: string;
 }
 
 /**
@@ -76,7 +79,7 @@ function dnNominal(p: Project, compId: Id, lig: LigacaoNoMundo): number {
   return dnNominalDaPonta(p, { componentId: compId, lig });
 }
 
-function familiaDeTuboPara(p: Project, origId: Id, destId: Id | null, dominio: string, diamOrig: number): string | null {
+function familiaDeTuboPara(p: Project, origId: Id, destId: Id | null, dominio: string, diamOrig: number, preferida?: string): string | null {
   const cO = p.elements[origId];
   if (isComponent(cO) && ehTuboDeProjeto(p, cO)) return cO.familyId;
   if (destId) {
@@ -89,6 +92,7 @@ function familiaDeTuboPara(p: Project, origId: Id, destId: Id | null, dominio: s
     const pt = fam ? pontasDoTubo(fam, dn) : null;
     return pt !== null && Math.abs(pt.inicio.diametro - diamOrig) <= 0.0005;
   };
+  if (preferida && tipoDaFamiliaDeTubo(preferida, p)?.dominio === dominio && compativel(preferida)) return preferida;
   const projIds = Object.keys(p.componentFamilies ?? {}).filter((id) => tipoDaFamiliaDeTubo(id)?.dominio === dominio);
   const doProjeto = projIds.find(compativel) ?? projIds[0];
   if (doProjeto) return doProjeto;
@@ -165,7 +169,7 @@ function paraAlternativa(ctx: ContextoTraco, levelId: Id, regras: ReturnType<typ
   const dns = v.dns ?? pts.slice(1).map(() => dn);
   const fantasmas = pts.slice(1).map((q, k) => ({ a: (pts[k] as PontoTubo).xyz, b: q.xyz, dn: dns[k] ?? dn }));
   return {
-    ...planoVazio({ passos: [passoDaVerificacao(ctx, levelId, regras, dn, v, luvaEmLinha)], fantasmas }),
+    ...planoVazio({ passos: [passoDaRota(ctx, levelId, regras, dn, v, luvaEmLinha)], fantasmas }),
     rotuloPeca: rotulo,
     trechos: Math.max(1, pts.length - 1),
     comprimento: comprimentoDaCadeia(pts),
@@ -317,7 +321,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     return bloqAlt('Fluxos incompatíveis: não é possível ligar entrada com entrada ou saída com saída.', null, origPos, destPos);
   }
 
-  const famTuboId = familiaDeTuboPara(p, origem.componentId, destId, domO, origem.lig.diametro);
+  const famTuboId = familiaDeTuboPara(p, origem.componentId, destId, domO, origem.lig.diametro, opc.familiaId);
   const regras = famTuboId ? regrasDoTubo(famTuboId, domO) : null;
   const familia = famTuboId ? familiaExiste(p, famTuboId) : null;
   if (!famTuboId || !familia) {

@@ -60,7 +60,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
     const lista = bitolasDoTubo(id);
     // A bitola atual pode não existir no tipo novo (ex.: DN 63 na Krona): vai para 100 ou para a primeira da lista.
     if (lista && !lista.includes(opc.dn)) opc.dn = lista.includes(100) ? 100 : (lista[0] ?? opc.dn);
-    if (eletrico) opcoesEletroduto.familiaId = id;
+    if (eletrico) { opcoesEletroduto.familiaId = id; editor.activeTool.refreshPreviewAtPointer?.(); }
     else useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: id, componentTypeId: null } }));
     redesenhar((n) => n + 1);
   };

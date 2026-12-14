@@ -4,7 +4,7 @@ import {
   sectionMarkGeometry,
   sectionPoints,
   sectionSheetNumberOf,
-  SECTION_TEXT_MM,
+  sectionMarkLookOf,
   type Id,
   type Project,
   type SectionMarkStyle,
@@ -36,7 +36,7 @@ export interface MarkLook {
   color: string;
   /** Espessura do traço: em papel (a GPU aplica o zoom) ou em px. Ausente = 1,5 px (prévia), 1 px (elevação) ou 1,2 px. */
   espessura: Espessura;
-  /** Corpo do texto em mm de papel. Ausente = `SECTION_TEXT_MM`. */
+  /** Corpo do texto em mm de papel. Ausente = o padrão do tipo de vista (`sectionMarkLookOf`). */
   fontMm: number;
   selectColor: string;
   /** Denominador da escala da vista (1:100 → 100). */
@@ -65,7 +65,7 @@ export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<Mar
   const g = sectionMarkGeometry(m.a, m.b, m.elevation ? 'elevation' : 'section', label, mPerMm, m.mark, m.dashed, m.dashed ? undefined : m.sheetLabel);
   const color = m.dashed ? theme.accent : m.selected ? look?.selectColor ?? theme.select : look?.color ?? theme.ink;
   const espessura: Espessura = look?.espessura ?? { widthPx: m.dashed ? 1.5 : m.elevation ? 1 : 1.2 };
-  const fontMm = look?.fontMm ?? SECTION_TEXT_MM;
+  const fontMm = look?.fontMm ?? sectionMarkLookOf(m.elevation ? 'elevation' : 'section', m.mark).textMm;
   const out: MarkOps = { fills: [], strokes: [], labels: [] };
   for (const [a, b] of g.segments) out.strokes.push({ pts: [a, b], closed: false, ...espessura, color, alpha: m.dashed ? 0.95 : 1 });
   for (const ring of g.flags) out.fills.push({ polygons: [[ring]], color, alpha: 1 });
@@ -96,7 +96,7 @@ export function sectionMarksOf(
       {
         color: paint.color ?? theme.ink,
         espessura: espessuraDeCorte(paint),
-        fontMm: view.mark?.textMm ?? SECTION_TEXT_MM,
+        fontMm: sectionMarkLookOf(view.kind, view.mark).textMm,
         selectColor: theme.select,
         scale,
       },

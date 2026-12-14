@@ -23,6 +23,14 @@ export const SECTION_MIN_LENGTH = 0.001;
 /** Medidas padrão da marca, em mm de papel. */
 export const SECTION_ARROW_MM = 3;
 export const SECTION_TEXT_MM = 2.5;
+/**
+ * Marca de CORTE (não a de elevação): o símbolo inteiro (bolha, bandeira de direção, seta e tracejado da linha) tem
+ * metade do tamanho original (decisão do dono, 2026-12-14). O texto não cai pela metade (ficaria ilegível): o corpo
+ * padrão é `SECTION_CUT_TEXT_MM`, o menor que ainda se lê impresso em papel.
+ */
+export const SECTION_CUT_SCALE = 0.5;
+export const SECTION_CUT_TEXT_MM = 1.8;
+export const SECTION_CUT_ARROW_MM = SECTION_ARROW_MM * SECTION_CUT_SCALE;
 export const SECTION_LABEL_OFFSET_MM = { x: 0, y: 0 } as const;
 /** Traço-ponto e tracejado da marca, em mm de papel. */
 export const SECTION_DASH_DOT_MM = [4, 1, 0.3, 1] as const;
@@ -173,8 +181,8 @@ export function sectionMarkLookOf(kind: SectionView['kind'], mark?: SectionMarkS
     placement: mark?.placement ?? (kind === 'elevation' ? 'middle' : 'both'),
     showArrow: mark?.showArrow ?? true,
     showLabel: mark?.showLabel ?? true,
-    arrowMm: mark?.arrowMm ?? SECTION_ARROW_MM,
-    textMm: mark?.textMm ?? SECTION_TEXT_MM,
+    arrowMm: mark?.arrowMm ?? (kind === 'elevation' ? SECTION_ARROW_MM : SECTION_CUT_ARROW_MM),
+    textMm: mark?.textMm ?? (kind === 'elevation' ? SECTION_TEXT_MM : SECTION_CUT_TEXT_MM),
     labelOffsetMm: mark?.labelOffsetMm ?? { ...SECTION_LABEL_OFFSET_MM },
   };
 }
@@ -294,10 +302,15 @@ export function sectionMarkGeometry(
   // inteiro quando o nome não é um código curto (letra ou número).
   const sheetText = clean(sheetLabel) || '-';
   const splitMm = look.textMm * 0.55;
-  const minBubbleRMm = (look.textMm + SECTION_BUBBLE_PAD_MM) / 2;
+  // Corte: a bolha é a do desenho original (calculada com o corpo de texto original equivalente) vezes `SECTION_CUT_SCALE`.
+  const isCut = kind !== 'elevation';
+  const k = isCut ? SECTION_CUT_SCALE : 1;
+  const fitMm = isCut ? look.textMm * (SECTION_TEXT_MM / SECTION_CUT_TEXT_MM) : look.textMm;
+  const fitSplitMm = fitMm * 0.55;
+  const minBubbleRMm = (fitMm + SECTION_BUBBLE_PAD_MM) / 2;
   // Cada linha de texto (número do corte e da prancha) fica deslocada do centro: o canto mais afastado dela tem de caber.
-  const lineFitRMm = (s: string): number => Math.hypot((s.length * look.textMm * 0.58) / 2, splitMm + look.textMm / 2) + 0.5;
-  const baseBubbleRMm = Math.max(minBubbleRMm, lineFitRMm(text), lineFitRMm(sheetText));
+  const lineFitRMm = (s: string): number => Math.hypot((s.length * fitMm * 0.58) / 2, fitSplitMm + fitMm / 2) + 0.5;
+  const baseBubbleRMm = k * Math.max(minBubbleRMm, lineFitRMm(text), lineFitRMm(sheetText));
   const bubbleRMm = kind === 'elevation' ? Math.max(baseBubbleRMm, ELEVATION_PIN_MIN_DIAMETER_MM / 2) : baseBubbleRMm;
 
   // A linha de corte entra na bolha e passa pelo centro dela (a divisória da bolha é a própria linha): o traço da
@@ -310,7 +323,7 @@ export function sectionMarkGeometry(
   if (look.lineStyle === 'continuous') out.segments.push([lineA, lineB]);
   else {
     const pattern = look.lineStyle === 'dashed' ? SECTION_DASHED_MM : SECTION_DASH_DOT_MM;
-    const segs = dashSegments(lineA, u, lineLen, pattern, mPerMm) ?? [[lineA, lineB] as [Vec2, Vec2]];
+    const segs = dashSegments(lineA, u, lineLen, pattern, mPerMm * k) ?? [[lineA, lineB] as [Vec2, Vec2]];
     out.segments.push(...segs);
   }
 

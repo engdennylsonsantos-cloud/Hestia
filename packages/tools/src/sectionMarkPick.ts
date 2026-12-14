@@ -1,5 +1,5 @@
 import { dot, len, sub, type Vec2 } from '@hestia/geom';
-import { planGraphicsOf, sectionLabelOf, sectionMarkGeometry, sectionPoints, sectionSheetNumberOf, type Id, type Project } from '@hestia/model';
+import { planGraphicsOf, sectionLabelOf, sectionMarkGeometry, sectionMarkLookOf, sectionPoints, sectionSheetNumberOf, type Id, type Project } from '@hestia/model';
 
 /** Distância de `p` ao segmento a–b. */
 function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
@@ -72,9 +72,9 @@ export function sectionMarkAt(p: Project, levelId: Id, at: Vec2, mpp: number, pl
       const q = sub(at, label.at);
       const along = dot(q, u);
       const across = dot(q, n);
-      const textMm = view.mark?.textMm ?? 2.5;
-      const halfW = Math.max(2 * mpp, (label.text.length * textMm * 0.58 * mPerMm) / 2);
-      const halfH = Math.max(2 * mpp, (textMm * 0.6 * mPerMm) / 2);
+      const textMm = sectionMarkLookOf(view.kind, view.mark).textMm;
+      const halfW = Math.max(4 * mpp, (label.text.length * textMm * 0.58 * mPerMm) / 2);
+      const halfH = Math.max(4 * mpp, (textMm * 0.6 * mPerMm) / 2);
       if (Math.abs(along) <= halfW && Math.abs(across) <= halfH) consider(view.id, 0);
     }
   }

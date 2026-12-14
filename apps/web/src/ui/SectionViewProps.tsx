@@ -1,12 +1,11 @@
 import type { ReactElement } from 'react';
 import {
   DEFAULT_DISCIPLINE,
-  SECTION_ARROW_MM,
   SECTION_LABEL_OFFSET_MM,
-  SECTION_TEXT_MM,
   disciplinasDoProjeto,
   rotuloDaDisciplina,
   sectionInvertPatch,
+  sectionMarkLookOf,
   type SectionMarkLineStyle,
   type SectionMarkPlacement,
   type SectionMarkStyle,
@@ -164,10 +163,10 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
           />
         </Row>
         <Row label={t('prb_fld_arrow_mm')} htmlFor="sv-arrow">
-          <NumField id="sv-arrow" value={(view.mark?.arrowMm ?? SECTION_ARROW_MM) / 1000} min={0.0005} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ arrowMm: v * 1000 })} />
+          <NumField id="sv-arrow" value={sectionMarkLookOf(view.kind, view.mark).arrowMm / 1000} min={0.0005} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ arrowMm: v * 1000 })} />
         </Row>
         <Row label={t('prb_fld_text_mm')} htmlFor="sv-text">
-          <NumField id="sv-text" value={(view.mark?.textMm ?? SECTION_TEXT_MM) / 1000} min={0.001} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ textMm: v * 1000 })} />
+          <NumField id="sv-text" value={sectionMarkLookOf(view.kind, view.mark).textMm / 1000} min={0.001} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ textMm: v * 1000 })} />
         </Row>
         <Row label={t('prb_fld_offset_x')} htmlFor="sv-offx">
           <NumField id="sv-offx" value={offset.x / 1000} quantity="smallLength" onCommit={(v) => setMark({ labelOffsetMm: { ...offset, x: v * 1000 } })} />

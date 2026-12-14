@@ -230,7 +230,8 @@ select option, select optgroup { line-height: 1.4; }
  */
 .prow { display: grid; grid-template-columns: var(--lbl, 46%) minmax(0, 1fr); align-items: stretch; min-height: 22px; border-bottom: 1px solid var(--line); }
 .prow:last-child { border-bottom: 0; }
-.prow > label, .prow > .lbl { display: flex; align-items: center; min-width: 0; padding: 2px 8px; border-right: 1px solid var(--line); font-size: 11px; color: var(--fg-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Rótulo: quebra em até 3 linhas em vez de cortar (a linha cresce). `text-overflow` não age em contêiner flex, então o corte era seco; fonte do sistema mais larga (macOS) e idiomas longos passam a caber. */
+.prow > label, .prow > .lbl { display: flex; align-items: center; min-width: 0; padding: 3px 8px; border-right: 1px solid var(--line); font-size: 11px; line-height: 1.25; color: var(--fg-soft); overflow: hidden; white-space: normal; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .prow > div { display: flex; align-items: center; min-width: 0; }
 .prow > .val, .prow > div > .val { font-family: var(--font-mono); font-size: 11px; color: var(--fg); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prow > .val { display: flex; align-items: center; justify-content: flex-end; padding: 0 6px; min-width: 0; }
@@ -250,6 +251,13 @@ select option, select optgroup { line-height: 1.4; }
 .prow > div > .check { padding: 0 6px; font-size: 11px; }
 .prow .val.soft { color: var(--fg-soft); }
 .prow > div > .btn { margin: 0 4px; height: 18px; padding: 0 8px; font-size: 11px; }
+/* Botão de linha inteira (primeiro filho é `<span />` vazio): o texto quebra em vez de vazar da paleta estreita. */
+.prow > .btn, .prow > .chiplink { white-space: normal; overflow-wrap: anywhere; min-height: 22px; line-height: 1.25; }
+/* Par seleção + campo numérico (escala 1:N): a seleção encolhe, o campo mantém a largura; nada passa da célula. */
+.prow > div > .prow-par { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; }
+.prow-par > .select { flex: 1 1 0; width: auto; min-width: 0; text-overflow: ellipsis; }
+.prow-par > .val { flex: none; }
+.prow-par > .numwrap { flex: 0 0 auto; width: auto; }
 /* Linha de botões de uma seção de propriedades (ações do tipo, abaixo das linhas de campo). */
 .props-acoes { display: flex; gap: 6px; margin-top: 6px; }
 /* Parâmetro somente leitura: célula sombreada. Quando vem do tipo, o selo "tipo" avisa onde se altera. */

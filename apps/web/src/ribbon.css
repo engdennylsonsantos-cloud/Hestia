@@ -42,8 +42,9 @@
 .rb-btn:disabled { cursor: default; opacity: 0.45; }
 .rb-btn.soon { opacity: 0.5; }
 .rb-btn:disabled svg, .rb-btn.soon svg, .rb-menuitem.soon svg { filter: grayscale(1); }
-.rb-large { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 44px; max-width: 76px; padding: 2px 3px 0; font-size: 11px; line-height: 1.1; text-align: center; white-space: normal; }
-.rb-large .rb-lbl { display: block; min-height: 24px; }
+.rb-large { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 44px; max-width: 76px; box-sizing: border-box; overflow: hidden; padding: 2px 3px 0; font-size: 11px; line-height: 1.1; text-align: center; white-space: normal; }
+/* Rótulo do botão grande: até 2 linhas, quebra dentro da palavra se preciso (fonte do sistema mais larga) e nunca invade o vizinho. */
+.rb-large .rb-lbl, .rb-split.large .rb-bottom .rb-lbl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-height: 24px; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .rb-small { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; text-align: left; white-space: nowrap; }
 .rb-small.rb-iconly { width: 22px; justify-content: center; padding: 0; }
 /* Painel Elétrico (vistoria 11/12, A2): botões pequenos com rótulo visível, para o projetista achar cada ferramenta. */
@@ -60,7 +61,6 @@
 .rb-split.large .rb-btn { border: 0; background: transparent; }
 .rb-split.large .rb-top { align-items: center; padding: 2px 3px 0; }
 .rb-split.large .rb-bottom { display: block; padding: 0 3px 0; font-size: 11px; text-align: center; line-height: 1.1; white-space: normal; }
-.rb-split.large .rb-bottom .rb-lbl { display: block; min-height: 24px; }
 .rb-split.large .rb-btn:hover:not(:disabled) { background: var(--accent-soft); }
 .rb-split.small { display: flex; align-items: stretch; }
 .rb-split.small .rb-arrow { width: 14px; padding: 0; font-size: 9px; }

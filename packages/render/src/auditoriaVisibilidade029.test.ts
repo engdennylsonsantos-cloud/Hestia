@@ -337,11 +337,6 @@ function medirCaso(c: Caso): Record<Vista, Medida> {
 
 // ---------------------------------------------------------------- casos por tipo de elemento (um de cada)
 
-const familiaPorId = (id: string): Familia => {
-  const f = [...BIBLIOTECA_BASE, ...BIBLIOTECA_MEP].find((x) => x.id === id);
-  if (!f) throw new Error('família ausente da biblioteca: ' + id);
-  return structuredClone(f);
-};
 
 const CASOS_TIPO: Caso[] = [
   { id: 'parede_reta', grupo: 'parede', elem: (s) => s.exec({ type: 'addWall', wall: makeWall({ id: 'w', typeId: 'wt_alv14', levelId: LV, a: P(1, 1), b: P(3, 1) }) }) },

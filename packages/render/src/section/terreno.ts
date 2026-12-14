@@ -1,3 +1,4 @@
+import { difference, multiArea, type MultiPolygon } from '@hestia/geom';
 import { guardaCorpoNoPonto, mapaCorteAterroLigado, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, servicoTerreno, ServicoTerreno, type LinhaCorteTN, type LinhaVistaGC, type SectionResult } from '@hestia/engine';
 import { soloDoTerreno, terrenoComTipo, type HatchKind, type Id, type Project, type Terrain } from '@hestia/model';
 import { mix } from '../plan/color.ts';
@@ -34,6 +35,8 @@ export interface OpcoesTerrenoCorte {
   hatchColor?: (color: string, paint: PlanPaint) => string;
   /** Cor do contorno do solo cortado; padrão `halftone` (estilo de prancha devolve a tinta cheia). */
   cutLineColor?: (color: string, paint: PlanPaint) => string;
+  /** Região em (s, z) que o solo cortado não ocupa (a caixa da piscina cortada): o preenchimento e o contorno do solo saem recortados por ela. */
+  recorte?: MultiPolygon;
 }
 
 export interface OpsTerrenoCorte {
@@ -92,13 +95,19 @@ export function terrenoCorteOps(
     const material = donoDaCor?.materialId ? p.materials[donoDaCor.materialId] : undefined;
     const base = paint.color ?? material?.color ?? donoDaCor?.color ?? COR_PADRAO_TERRENO;
     if (l.papel === 'cortado') {
+      const inteiro: MultiPolygon = [[pts]];
+      // Solo recortado pelo que está dentro dele (caixa da piscina): nenhuma hachura nem linha de terra dentro da caixa.
+      const visivel = opcoes.recorte && opcoes.recorte.length > 0 && pts.length >= 3 ? difference(inteiro, opcoes.recorte) : inteiro;
       if (!noFill && pts.length >= 3) {
         const cor = paint.visual === 'shaded' ? base : mix(base, papel, dark ? 0.5 : 0.58);
         // Sem material de solo na biblioteca (defeito D8), o corpo cortado leva a hachura de terra; um material com hachura própria vence.
         const hatch = hatchFor(material?.hatch ?? 'earth', hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
-        out.fills.push({ polygons: [[pts]], color: fillColor(cor, paint), alpha: paint.alpha, hatch });
+        if (visivel.length > 0) out.fills.push({ polygons: visivel, color: fillColor(cor, paint), alpha: paint.alpha, hatch });
       }
-      out.strokes.push({ pts, closed: true, ...paint.cut, color: cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint), alpha: 1 });
+      const contorno = paint.cut;
+      const cor = cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint);
+      if (visivel === inteiro || Math.abs(multiArea(visivel) - multiArea(inteiro)) < 1e-9) out.strokes.push({ pts, closed: true, ...contorno, color: cor, alpha: 1 });
+      else for (const poly of visivel) for (const ring of poly) out.strokes.push({ pts: ring, closed: true, ...contorno, color: cor, alpha: 1 });
     } else if (l.papel === 'perfilExistente' || l.papel === 'silhuetaExistente') {
       out.strokes.push({ pts, closed: false, ...paint.proj, color: halftone(mix(paint.color ?? theme.ink, papel, 0.45), paint), alpha: 1, dash: TRACO_PERFIL_EXISTENTE });
     } else {

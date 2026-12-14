@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { intersection, multiArea } from '@hestia/geom';
 import { computeSection, servicoTerreno, type LinhaCorteTN } from '@hestia/engine';
 import { createEmptyProject, makePool, poolTypes, type Project } from '@hestia/model';
 import { LIGHT } from '../plan/types.ts';
@@ -30,6 +31,20 @@ describe('corte da piscina: hachuras', () => {
     p.elements.tn = { id: 'tn', kind: 'terrain', levelId: p.levels[0]!.id, name: 'T', pontos: [0, 0, 0, 1, 0, 0, 1, 1, 0], curvas: [], quebras: [], intervaloCurvas: 1, mestraCada: 5, espessuraBase: 3, mostrarExistente: false, linhasRotulo: [], pontosCotados: [], order: 1 } as never;
     const kinds = lista(p).fills.map((f) => f.hatch?.kind);
     expect(kinds).toContain('earth');
+    vi.restoreAllMocks();
+  });
+
+  it('o solo cortado não invade a caixa: nenhuma área do solo dentro da piscina cortada', () => {
+    // Solo "ingênuo" que atravessa a piscina (z de -3 a 0 em toda a linha): o desenho tem de recortá-lo pela caixa, água e internos.
+    const linhas: LinhaCorteTN[] = [{ terrenoId: 'tn', papel: 'cortado', fechada: true, pontos: [{ s: 0, z: 0 }, { s: 10, z: 0 }, { s: 10, z: -3 }, { s: 0, z: -3 }] }];
+    vi.spyOn(servicoTerreno(), 'corte').mockReturnValue(linhas);
+    const p = projeto();
+    p.elements.tn = { id: 'tn', kind: 'terrain', levelId: p.levels[0]!.id, name: 'T', pontos: [0, 0, 0, 1, 0, 0, 1, 1, 0], curvas: [], quebras: [], intervaloCurvas: 1, mestraCada: 5, espessuraBase: 3, mostrarExistente: false, linhasRotulo: [], pontosCotados: [], order: 1 } as never;
+    const sec = computeSection(p, { a: { x: -5, y: 0 }, b: { x: 5, y: 0 }, depth: 4 });
+    const caixa = sec.cut.filter((c) => c.sources.some((o) => o.poolId !== undefined)).flatMap((c) => c.polygons);
+    const solo = lista(p).fills.filter((f) => f.hatch?.kind === 'earth').flatMap((f) => f.polygons);
+    expect(solo.length).toBeGreaterThan(0);
+    expect(multiArea(intersection(solo, caixa))).toBeCloseTo(0, 9);
     vi.restoreAllMocks();
   });
 });

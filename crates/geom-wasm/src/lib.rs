@@ -128,6 +128,8 @@ mod terreno_testes_regioes;
 mod terreno_testes_regioes_fuzz;
 #[cfg(test)]
 mod terreno_testes_talude;
+#[cfg(test)]
+mod terreno_testes_adjacentes;
 pub mod terreno_tin;
 pub mod terreno_tipos;
 pub mod terreno_volumes;

@@ -1,6 +1,7 @@
-import { dist, multiArea, pointInMulti, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
-import { isPool, levelElevation, poolAverageDepth, poolEdgePerimeter, poolInternalsOf, poolOutline, poolPolygon, poolTypeOf, poolWaterDepth, poolWaterPolygon, poolWaterRing, type Id, type Pool, type PoolInternal, type PoolType, type Project, type Slab } from '@hestia/model';
-import { lineIntervals, rect, sectionFrame, type SectionLine } from './sectionGeom.ts';
+import { difference, dist, intersection, multiArea, pointInMulti, type MultiPolygon, type Vec2 } from '@hestia/geom';
+import { isPool, levelElevation, poolResolved, poolAverageDepth, poolEdgePerimeter, poolInternalsOf, poolOutline, poolPolygon, poolTypeOf, poolWaterDepth, poolWaterPolygon, poolWaterRing, type HatchKind, type Id, type Pool, type PoolInternal, type PoolType, type Project, type Slab } from '@hestia/model';
+import { lineIntervals, prismProjection, rect, sectionFrame, type SectionLine } from './sectionGeom.ts';
+import { poolParts, type PoolPart, type PoolPartKind } from './poolParts.ts';
 
 /** Piscinas do nível, na ordem de criação. */
 export function poolsOnLevel(p: Project, levelId: Id): Pool[] {
@@ -165,14 +166,19 @@ export function somaPoolQuantities(qs: readonly PoolQuantity[]): { waterVolume: 
  * para a junção.
  */
 export function poolHolesForSlab(p: Project, slab: Slab): Vec2[][] {
+  return poolHolesForHost(p, slab.levelId, [[slab.boundary, ...slab.holes]]);
+}
+
+/** Recorte que as piscinas do nível fazem num hospedeiro horizontal (laje ou piso): o contorno externo de cada uma que cabe inteira nele. */
+export function poolHolesForHost(p: Project, levelId: Id, host: MultiPolygon): Vec2[][] {
   const out: Vec2[][] = [];
-  const slabPoly = [[slab.boundary, ...slab.holes]] as MultiPolygon;
-  for (const pool of Object.values(p.elements).filter(isPool)) {
-    if (pool.cutHost === false || pool.levelId !== slab.levelId) continue;
+  for (const source of Object.values(p.elements)) {
+    if (!isPool(source) || source.cutHost === false || source.levelId !== levelId) continue;
+    const pool = poolResolved(p, source);
     const type = poolTypeFor(p, pool);
     const ring = poolOutline(pool, type);
     if (ring.length < 3) continue;
-    if (!ring.every((q) => pointInMulti(q, slabPoly))) continue;
+    if (!ring.every((q) => pointInMulti(q, host))) continue;
     out.push(ring);
   }
   return out;
@@ -191,8 +197,12 @@ export function poolsCortandoLaje(p: Project, slab: Slab): Pool[] {
 export interface PoolSectionPiece {
   poolId: Id;
   materialId: Id;
-  kind: 'wall' | 'floor' | 'water';
+  kind: PoolPartKind;
   polygons: MultiPolygon;
+  /** Hachura própria do corte (água). */
+  hatch?: HatchKind;
+  /** Distância do plano de corte ao ponto mais próximo (peças vistas além do plano). */
+  depth?: number;
 }
 
 export interface PoolSection {
@@ -202,53 +212,75 @@ export interface PoolSection {
   zMax: number;
 }
 
+const RANK: Record<PoolPartKind, number> = { wall: 0, edge: 0, lip: 1, water: 2, floor: 3, internal: 4, trough: 5, support: 6 };
+
 /**
- * Corte da piscina: caixa (paredes e fundo com espessura), água e fundo inclinado. O plano segue a seção da vista
- * (linha a→b); a cota do topo é a do nível. Sem interseção, devolve vazio.
+ * Corte da piscina: caixa (paredes e fundo com espessura), borda, água (com hachura de água, sem o que os internos
+ * ocupam), degraus, prainha, banco, fundo inclinado, calha e muro de arrimo. O plano segue a seção da vista (linha a→b);
+ * a cota do topo é a do nível mais o `topOffset`. Sem interseção, devolve vazio. Peças acima do nível vistas além do
+ * plano entram em `beyond` (elevação).
  */
 export function sectionOfPool(p: Project, pool: Pool, line: SectionLine): PoolSection {
-  const type = poolTypeFor(p, pool);
-  const outer = poolOutline(pool, type);
-  const inner = poolWaterRing(pool, type);
-  if (outer.length < 3 || inner.length < 3) return { cut: [], beyond: [], zMin: 0, zMax: 0 };
-  const { d, n } = sectionFrame(line);
-  const outerInt = lineIntervals([outer], line.a, d, n).filter(([a, b]) => b - a > 1e-6);
-  const innerInt = lineIntervals([inner], line.a, d, n).filter(([a, b]) => b - a > 1e-6);
-  if (outerInt.length === 0) return { cut: [], beyond: [], zMin: 0, zMax: 0 };
-  const top = levelElevation(p, pool.levelId);
-  const bottom = top - type.depth;
-  const box = type.boxThickness;
-  const waterTop = top - type.waterDrop;
-  const waterBottom = bottom;
-  const cut: PoolSectionPiece[] = [];
-  const add = (materialId: Id, kind: PoolSectionPiece['kind'], polygons: MultiPolygon): void => {
-    if (polygons.length > 0) cut.push({ poolId: pool.id, materialId, kind, polygons });
-  };
-  for (const [o0, o1] of outerInt) {
-    // Intervalos da água dentro deste trecho externo; as paredes são o que sobra.
-    const waterPieces = innerInt
-      .map(([a, b]) => [Math.max(a, o0), Math.min(b, o1)] as [number, number])
-      .filter(([a, b]) => b - a > 1e-6);
-    const wallPieces: Array<[number, number]> = [];
-    let cursor = o0;
-    for (const [a, b] of waterPieces) {
-      if (a > cursor + 1e-9) wallPieces.push([cursor, a]);
-      cursor = Math.max(cursor, b);
+  const empty: PoolSection = { cut: [], beyond: [], zMin: 0, zMax: 0 };
+  const parts = poolParts(p, pool);
+  if (parts.length === 0) return empty;
+  const { d, n, slab } = sectionFrame(line);
+  const along = (v: Vec2): number => (v.x - line.a.x) * d.x + (v.y - line.a.y) * d.y;
+  const dist = (v: Vec2): number => (v.x - line.a.x) * n.x + (v.y - line.a.y) * n.y;
+  const cutPieces: Array<{ part: PoolPart; polys: MultiPolygon; order: number }> = [];
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  parts.forEach((part, order) => {
+    if (part.kind === 'edge') return; // a capa da borda é desenhada junto com a parede (sectionZ1)
+    const polys: MultiPolygon = [];
+    for (const poly of part.poly) {
+      for (const [a, b] of lineIntervals(poly, line.a, d, n).filter(([x, y]) => y - x > 1e-6)) {
+        const z1 = part.sectionZ1 ?? part.z1;
+        if (part.top) {
+          const at = (t: number): number => part.top!({ x: line.a.x + d.x * t, y: line.a.y + d.y * t });
+          polys.push([rect(a, b, part.z0, at(a), at(b))]);
+        } else polys.push([rect(a, b, part.z0, z1)]);
+        zMin = Math.min(zMin, part.z0);
+        zMax = Math.max(zMax, part.top ? Math.max(part.top({ x: line.a.x + d.x * a, y: line.a.y + d.y * a }), part.top({ x: line.a.x + d.x * b, y: line.a.y + d.y * b })) : z1);
+      }
     }
-    if (cursor < o1 - 1e-9) wallPieces.push([cursor, o1]);
-    for (const [a, b] of wallPieces) add(type.wallMaterialId, 'wall', [[rect(a, b, bottom, top)]]);
-    for (const [a, b] of waterPieces) {
-      const slope = poolInternalsOf(pool, type).find((i) => i.kind === 'slope');
-      const water: Ring = slope
-        ? [{ x: a, y: waterBottom + (slope.depth ?? type.depth * 0.5) }, { x: b, y: waterBottom + (slope.deepDepth ?? type.depth) }, { x: b, y: waterTop }, { x: a, y: waterTop }]
-        : rect(a, b, waterBottom, waterTop);
-      add(type.waterMaterialId ?? 'mat_agua', 'water', [[water]]);
+    // Uma peça de corte por trecho (as duas paredes de um corte são dois polígonos, como no desenho de cada uma).
+    for (const poly of polys) cutPieces.push({ part, polys: [poly], order });
+  });
+  // A água não aparece onde há sólido interno (degraus, prainha, banco e fundo inclinado).
+  const solids = cutPieces.filter((c) => c.part.kind === 'internal').flatMap((c) => c.polys);
+  const cut: PoolSectionPiece[] = cutPieces
+    .sort((x, y) => RANK[x.part.kind] - RANK[y.part.kind] || x.order - y.order)
+    .map((c) => ({
+      poolId: c.part.poolId,
+      materialId: c.part.materialId,
+      kind: c.part.kind,
+      polygons: c.part.kind === 'water' && solids.length > 0 ? difference(c.polys, solids) : c.polys,
+      ...(c.part.hatch ? { hatch: c.part.hatch } : {}),
+    }))
+    .filter((c) => c.polygons.length > 0);
+  // Elevação: o que fica acima do nível (borda de piscina elevada, muro de arrimo, calha) visto além do plano.
+  const levelZ = poolLevelZ(p, pool);
+  const beyond: PoolSectionPiece[] = [];
+  for (const part of parts) {
+    if (part.kind === 'water' || part.kind === 'floor' || part.kind === 'internal' || part.z1 <= levelZ + 1e-3) continue;
+    for (const poly of intersection(part.poly, slab)) {
+      const ring = poly[0];
+      if (!ring || ring.length < 3) continue;
+      const z0 = Math.max(part.z0, levelZ);
+      const proj = prismProjection(ring, along, () => z0, () => part.z1);
+      if (proj.length === 0) continue;
+      const near = Math.max(0, Math.min(...ring.map(dist).map((v) => Math.abs(v))));
+      beyond.push({ poolId: part.poolId, materialId: part.materialId, kind: part.kind, polygons: proj, depth: near });
+      zMin = Math.min(zMin, z0);
+      zMax = Math.max(zMax, part.z1);
     }
-    // Fundo com espessura, sob todo o trecho externo.
-    add(type.floorMaterialId, 'floor', [[rect(o0, o1, bottom - box, bottom)]]);
   }
-  return { cut, beyond: [], zMin: bottom - box, zMax: top };
+  if (cut.length === 0 && beyond.length === 0) return empty;
+  return { cut, beyond, zMin, zMax };
 }
+
+const poolLevelZ = (p: Project, pool: Pool): number => levelElevation(p, pool.levelId);
 
 /** Cortes de todas as piscinas do nível. */
 export function sectionOfPools(p: Project, levelId: Id, line: SectionLine): PoolSection {
@@ -257,7 +289,7 @@ export function sectionOfPools(p: Project, levelId: Id, line: SectionLine): Pool
     const s = sectionOfPool(p, pool, line);
     out.cut.push(...s.cut);
     out.beyond.push(...s.beyond);
-    if (s.cut.length > 0) {
+    if (s.cut.length > 0 || s.beyond.length > 0) {
       out.zMin = Math.min(out.zMin, s.zMin);
       out.zMax = Math.max(out.zMax, s.zMax);
     }
@@ -268,7 +300,7 @@ export function sectionOfPools(p: Project, levelId: Id, line: SectionLine): Pool
 }
 
 /** Cota da água no ponto (para o 3D e o corte): topo do nível menos a altura da água abaixo da borda. */
-export const poolWaterTopZ = (p: Project, pool: Pool): number => levelElevation(p, pool.levelId) - poolTypeFor(p, pool).waterDrop;
+export const poolWaterTopZ = (p: Project, pool: Pool): number => levelElevation(p, pool.levelId) + (poolResolved(p, pool).topOffset ?? 0) - poolTypeFor(p, pool).waterDrop;
 
 /** Profundidade da água usada pela superfície (o fundo inclinado não muda a cota do nível d'água). */
 export const poolWaterDepthOf = (p: Project, pool: Pool): number => poolWaterDepth(poolTypeFor(p, pool));

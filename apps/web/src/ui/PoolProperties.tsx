@@ -4,6 +4,7 @@ import { poolQuantities } from '@hestia/engine';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { duplicatePoolType, editPoolType, patchPools } from '../editor/poolActions.ts';
+import { PoolPlacement } from './PoolPlacement.tsx';
 import { Alternar, Botao, CampoNumero, CampoTexto, Lista, LinhaCampo, Secao } from './kit/index.ts';
 import type { OpcaoSeletor } from './kit/index.ts';
 
@@ -136,6 +137,7 @@ export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
           </Alternar>
         ))}
       </Secao>
+      {single ? <PoolPlacement pool={single} type={type} /> : null}
       <Secao titulo={t('pro_pool_quantities')} estadoId="pool.quantidades" recolhivel>
         <LinhaCampo rotulo={t('pro_pool_water_volume')} unidade="m³">{<span>{qty ? qty.waterVolume.toFixed(2) : '—'}</span>}</LinhaCampo>
         <LinhaCampo rotulo={t('pro_pool_lining_area')} unidade="m²">{<span>{qty ? qty.liningArea.toFixed(2) : '—'}</span>}</LinhaCampo>

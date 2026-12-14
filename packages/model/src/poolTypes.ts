@@ -18,6 +18,9 @@ export type PoolInternalKind = 'steps' | 'beach' | 'bench' | 'slope';
 /** Ponto de ligação MEP opcional da piscina (skimmer, retorno, dreno de fundo e iluminação). */
 export type PoolMepKind = 'skimmer' | 'return' | 'drain' | 'light';
 
+/** Lado da piscina no referencial local (x = largura, y = comprimento, antes da rotação): esquerda x−, direita x+, perto y−, longe y+. */
+export type PoolSide = 'left' | 'right' | 'near' | 'far';
+
 export interface PoolType {
   id: Id;
   name: string;
@@ -80,8 +83,32 @@ export interface PoolInternal {
   deepDepth?: number;
   /** Quantidade de degraus (só `steps`). */
   steps?: number;
-  /** Lado da piscina em que o elemento encosta (só informativo no desenho). */
-  side?: 'left' | 'right' | 'near' | 'far';
+  /** Lado da piscina em que o elemento encosta; ausente = o padrão do tipo de elemento. */
+  side?: PoolSide;
+  /** Deslocamento ao longo do lado a partir do centro do lado (m, + = sentido anti-horário do referencial local). Ausente = centrado. */
+  offset?: number;
+}
+
+/** Spa encostado numa piscina: fica rente a um lado dela, elevado e transbordando para ela (mureta mais baixa no lado comum). */
+export interface PoolSpaLink {
+  /** Piscina que recebe o transbordo. */
+  hostId: Id;
+  /** Lado da piscina em que o spa encosta. */
+  side: PoolSide;
+  /** Deslocamento do spa ao longo do lado (m); 0 = centrado. */
+  offset?: number;
+  /** Altura da água do spa acima da água da piscina (m); ausente = 0,3. */
+  raise?: number;
+  /** Mureta do lado comum mais baixa, transbordando para a piscina; ausente = sim. */
+  overflow?: boolean;
+}
+
+/** Calha de transbordo da borda infinita (canal externo mais baixo). */
+export interface PoolTrough {
+  /** Largura útil do canal (m); ausente = 0,3. */
+  width?: number;
+  /** Quanto o fundo do canal fica abaixo da água (m); ausente = 0,3. */
+  drop?: number;
 }
 
 export interface PoolMepPoint {
@@ -111,6 +138,14 @@ export interface Pool {
   internals?: PoolInternal[];
   /** Pontos de ligação MEP; ausente = os pontos padrão derivados da forma. */
   mepPoints?: PoolMepPoint[];
+  /** Altura do topo da borda acima do nível (m): piscina elevada sobre muro de arrimo. Ausente = 0 (rente ao nível). */
+  topOffset?: number;
+  /** Lados com borda infinita (a água transborda por cima da mureta para a calha). Ausente = nenhum. */
+  infiniteSides?: PoolSide[];
+  /** Calha das bordas infinitas; ausente = largura e queda padrão. */
+  trough?: PoolTrough;
+  /** Spa encostado numa piscina (posição, rotação e cota vêm da piscina hospedeira). Ausente = piscina independente. */
+  spaLink?: PoolSpaLink;
   /** Recortar o terreno/laje sob a piscina. Ausente = sim. */
   cutHost?: boolean;
   mark: string;

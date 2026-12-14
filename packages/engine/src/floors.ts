@@ -5,6 +5,7 @@ import { layerCoreFlags } from './junctionPlanar.ts';
 import { resolveBoundary, type OutlineProblem } from './outlineBound.ts';
 import { cutStairOpenings } from './stairOpenings.ts';
 import { holesFor, openingsOnLevel } from './levelOpenings.ts';
+import { poolHolesForHost } from './pool.ts';
 import { despachanteDePisos } from './resolveDespacho.ts';
 
 /** Camada resolvida do piso: o mesmo polígono em planta, entre as cotas absolutas z0 e z1. */
@@ -106,7 +107,8 @@ export function resolveFloorsTs(p: Project, levelId: Id, opts: FloorResolveOptio
     });
     const bottomZ = z;
     const core = layerCoreFlags(type.layers);
-    const base: MultiPolygon = [[boundary, ...holes]];
+    // Piscina no mesmo nível recorta o piso, como a laje: o contorno externo vira furo.
+    const base: MultiPolygon = [[boundary, ...holes, ...poolHolesForHost(p, f.levelId, [[boundary, ...holes]])]];
     const cut = memoCut((m) => cutStairOpenings(m, holesFor(openings, bottomZ)));
     const polygon = cut(base);
     if (polygon.length === 0) continue;

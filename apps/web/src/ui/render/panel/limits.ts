@@ -122,6 +122,19 @@ export const SKY_LIMITS = {
 } as const;
 
 /**
+ * Controle artístico de tamanho aparente dos discos visíveis de Lua e Sol (não altera física nem luz).
+ * Mantém `SKY_LIMITS.moonSizeMax` para compatibilidade com os testes antigos da seção.
+ */
+export const APPARENT_DISK_LIMITS = {
+  moonMin: 0.5,
+  moonMax: 8,
+  sunMin: 1,
+  sunMax: 8,
+  step: 0.1,
+  default: 1,
+} as const;
+
+/**
  * Faixas da lente na seção Câmera (`SPEC-POST-AA-LENTE §3/§4`): foco em metros `0,1…1000`
  * (`0` = autofoco é escrito só pelo renderer), abertura `f/1…f/32` e motion blur `0…1`.
  */

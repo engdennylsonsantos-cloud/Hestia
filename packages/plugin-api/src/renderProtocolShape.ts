@@ -33,7 +33,7 @@ const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
 ] as const;
-const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness'] as const;
+const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness', 'sunSize'] as const;
 const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ', 'style', 'altocumulus', 'preset', 'haze', 'skyBoost'] as const;
 const WIND_KEYS = ['strength', 'direction'] as const;
 const FOG_KEYS = ['density', 'height', 'steps'] as const;

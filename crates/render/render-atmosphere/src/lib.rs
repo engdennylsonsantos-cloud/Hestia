@@ -91,9 +91,9 @@ impl SkyParams {
         ];
         // 0.2.9 — céu em camadas: no poente (+1°..+13°, caindo abaixo do horizonte para não tingir o crepúsculo
         // de vermelho) a luz do céu e do sol na cena aquece para dourado equilibrado. Céu de sempre e meio-dia intactos.
-        let (mut sun_color, zenith, mut horizon, mut irradiance) = (sun_color, zenith, horizon, irradiance);
+        let (mut sun_color, mut zenith, mut horizon, mut irradiance) = (sun_color, zenith, horizon, irradiance);
         if settings.atmosphere.clouds.is_layered() {
-            let k = (1.0 - solar::ramp(sun.elevation, 1.5, 13.0)) * solar::ramp(sun.elevation, -1.5, 1.5);
+            let k = (1.0 - solar::ramp(sun.elevation, 1.5, 13.0)) * solar::ramp(sun.elevation, -2.5, 0.3);
             if k > 0.0 {
                 let warm = |c: &mut [f32; 3], t: [f32; 3]| {
                     let lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -101,8 +101,12 @@ impl SkyParams {
                         c[i] += (lum * t[i] - c[i]) * k;
                     }
                 };
-                warm(&mut horizon, [1.14, 1.00, 0.84]);
-                warm(&mut irradiance, [1.04, 1.00, 0.94]);
+                let cloud_k = (settings.atmosphere.clouds.density as f32).clamp(0.0, 1.0);
+                warm(&mut zenith, [1.32 + 0.30 * cloud_k, 0.56 - 0.06 * cloud_k, 0.08 - 0.03 * cloud_k]);
+                warm(&mut horizon, [1.58 + 0.28 * cloud_k, 0.72 - 0.06 * cloud_k, 0.07 - 0.03 * cloud_k]);
+                for i in 0..3 {
+                    irradiance[i] = horizon[i] * 0.65 + zenith[i] * 0.35;
+                }
                 sun_color[1] *= 1.0 - 0.03 * k;
                 sun_color[2] *= 1.0 - 0.48 * k;
             }

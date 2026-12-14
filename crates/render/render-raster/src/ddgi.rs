@@ -519,6 +519,30 @@ impl DdgiPass {
         self.buffer_bytes
     }
 
+    /// Buffer uniforme do volume DDGI (208 B) para reuso em leitura no path tracer.
+    #[must_use]
+    pub const fn uniform_buffer(&self) -> &wgpu::Buffer {
+        &self.uniform
+    }
+
+    /// Storage de deslocamento/ativação das sondas (`vec4<f32>` com `.w > 0.5` ativo).
+    #[must_use]
+    pub const fn probe_offsets_buffer(&self) -> &wgpu::Buffer {
+        &self.probe_offsets
+    }
+
+    /// Atlas de irradiância octaédrica mais recente.
+    #[must_use]
+    pub fn irradiance_view(&self) -> &wgpu::TextureView {
+        &self.irradiance[self.current].view
+    }
+
+    /// Atlas de visibilidade radial / momentos de distância mais recente.
+    #[must_use]
+    pub fn depth_view(&self) -> &wgpu::TextureView {
+        &self.depth[self.current].view
+    }
+
     /// Zera os offsets/flags das sondas (troca de cena ou reposicionamento de grade).
     pub fn reset_probes(&mut self, queue: &wgpu::Queue) {
         let zeros = vec![0_u8; self.total_probes as usize * 16];

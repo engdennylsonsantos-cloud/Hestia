@@ -59,6 +59,15 @@ pub struct PathTraceUniform {
     pub tile: [u32; 4],
 }
 
+/// Visões de leitura do cache DDGI para terminação em rebatimentos difusos profundos (`>= 2`).
+#[derive(Clone, Copy)]
+pub struct PathTracerDdgiCache<'a> {
+    pub uniform: &'a wgpu::Buffer,
+    pub probe_offsets: &'a wgpu::Buffer,
+    pub irradiance_view: &'a wgpu::TextureView,
+    pub depth_view: &'a wgpu::TextureView,
+}
+
 /// Recursos de GPU usados numa execução do [`PathTracerPass`].
 pub struct PathTracerInputs<'a> {
     pub bvh: &'a GpuBvh,
@@ -68,6 +77,8 @@ pub struct PathTracerInputs<'a> {
     pub bent_normal_view: &'a wgpu::TextureView,
     /// Mapa octaédrico Nishita/IBL pré-filtrado (`None` usa fallback analítico de zênite/horizonte).
     pub sky_oct_view: Option<&'a wgpu::TextureView>,
+    /// Cache de radiância DDGI pronto para economia em rebatimentos difusos (`None` segue sem atalho).
+    pub ddgi_cache: Option<PathTracerDdgiCache<'a>>,
 }
 
 /// Estado persistente do traceador de caminhos progressivo na GPU.
@@ -79,6 +90,8 @@ pub struct PathTracerPass {
     gbuffer_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     portals_buf: wgpu::Buffer,
+    ddgi_dummy_uniform: wgpu::Buffer,
+    ddgi_dummy_offsets: wgpu::Buffer,
     accum: wgpu::Buffer,
     readback: Option<(wgpu::Buffer, u64)>,
     sky_oct_sampler: wgpu::Sampler,
@@ -134,6 +147,10 @@ impl PathTracerPass {
                 tex_2d_entry(8, wgpu::TextureSampleType::Float { filterable: false }),
                 tex_2d_entry(9, wgpu::TextureSampleType::Float { filterable: true }),
                 sampler_entry(10),
+                uniform_entry(11, std::mem::size_of::<crate::ddgi::DdgiUniform>() as u64),
+                storage_entry_min(12, 16),
+                tex_2d_entry(13, wgpu::TextureSampleType::Float { filterable: true }),
+                tex_2d_entry(14, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
 
@@ -195,6 +212,19 @@ impl PathTracerPass {
         });
         let sky_fallback_view = sky_fallback_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
+        let ddgi_dummy_uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.pathtrace.ddgi_dummy_uniform"),
+            size: std::mem::size_of::<crate::ddgi::DdgiUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        });
+        let ddgi_dummy_offsets = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.pathtrace.ddgi_dummy_offsets"),
+            size: 16,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+
         let (accum, accum_bytes) = create_accum_buffer(gpu, width, height);
         Ok(Self {
             device: gpu.device.clone(),
@@ -204,6 +234,8 @@ impl PathTracerPass {
             gbuffer_layout,
             uniform,
             portals_buf,
+            ddgi_dummy_uniform,
+            ddgi_dummy_offsets,
             accum,
             readback: None,
             sky_oct_sampler,
@@ -400,6 +432,32 @@ impl PathTracerPass {
                 wgpu::BindGroupEntry {
                     binding: 10,
                     resource: wgpu::BindingResource::Sampler(&self.sky_oct_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: inputs
+                        .ddgi_cache
+                        .map_or(&self.ddgi_dummy_uniform, |c| c.uniform)
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 12,
+                    resource: inputs
+                        .ddgi_cache
+                        .map_or(&self.ddgi_dummy_offsets, |c| c.probe_offsets)
+                        .as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 13,
+                    resource: wgpu::BindingResource::TextureView(
+                        inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.irradiance_view),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 14,
+                    resource: wgpu::BindingResource::TextureView(
+                        inputs.ddgi_cache.map_or(&self.sky_fallback_view, |c| c.depth_view),
+                    ),
                 },
             ],
         });

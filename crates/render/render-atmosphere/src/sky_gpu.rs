@@ -14,7 +14,7 @@
 use std::sync::Mutex;
 
 use crate::gpu_params::{AstroUniform, SkyUniform, LUT_HDR_SCALE};
-use crate::moon_textures::{MoonMaps, MOON_TEX_HEIGHT, MOON_TEX_WIDTH};
+use crate::moon_textures::{generate_mip_chain_rgba8, MoonMaps};
 use crate::nishita_cpu;
 use crate::tables_gpu::{wgsl_source, AtmosTables};
 use crate::SkyParams;
@@ -22,7 +22,7 @@ use crate::SkyParams;
 const NISHITA_TEX_WIDTH: u32 = 128;
 const NISHITA_TEX_HEIGHT: u32 = 128;
 
-fn upload_rgba_tex(
+fn upload_rgba_tex_mipmapped(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     label: &str,
@@ -30,7 +30,10 @@ fn upload_rgba_tex(
     width: u32,
     height: u32,
     rgba: &[u8],
+    is_normal_height: bool,
+    is_srgb: bool,
 ) -> (wgpu::Texture, wgpu::TextureView) {
+    let mips = generate_mip_chain_rgba8(rgba, width, height, is_normal_height, is_srgb);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -38,34 +41,89 @@ fn upload_rgba_tex(
             height,
             depth_or_array_layers: 1,
         },
-        mip_level_count: 1,
+        mip_level_count: mips.len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        rgba,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(width * 4),
-            rows_per_image: Some(height),
-        },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-    );
+    for (level, (mw, mh, bytes)) in mips.iter().enumerate() {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &tex,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(*mw * 4),
+                rows_per_image: Some(*mh),
+            },
+            wgpu::Extent3d {
+                width: *mw,
+                height: *mh,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
     let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
     (tex, view)
+}
+
+fn create_sky_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    tables: &AtmosTables,
+    nishita_view: &wgpu::TextureView,
+    astro_uniform: &wgpu::Buffer,
+    moon_albedo_view: &wgpu::TextureView,
+    moon_normal_view: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("hestia.sky.inputs"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(tables.rayleigh_view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(tables.mie_view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(tables.sky_multi_view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(tables.transmittance_view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(tables.sampler()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(nishita_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: astro_uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::TextureView(moon_albedo_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::TextureView(moon_normal_view),
+            },
+        ],
+    })
 }
 
 /// Shader do céu (ponto de entrada `vs_fullscreen` + `fs_sky`).
@@ -95,9 +153,12 @@ pub struct SkyGpu {
     sky_irradiance: wgpu::Texture,
     sky_irradiance_view: wgpu::TextureView,
     nishita_tex: wgpu::Texture,
+    nishita_view: wgpu::TextureView,
+    sky_layout: wgpu::BindGroupLayout,
     astro_uniform: wgpu::Buffer,
     _moon_albedo_tex: wgpu::Texture,
     _moon_normal_tex: wgpu::Texture,
+    moon_hd_loaded: bool,
     nishita_mode: bool,
     /// 0.2.9: visual do céu em camadas empacotado em `camera_pos.w` (1,0 = céu de sempre).
     look: std::cell::Cell<f32>,
@@ -326,66 +387,37 @@ impl SkyGpu {
         });
         queue.write_buffer(&astro_uniform, 0, bytemuck::bytes_of(&AstroUniform::disabled()));
         let moon_maps = MoonMaps::load();
-        let (moon_albedo_tex, moon_albedo_view) = upload_rgba_tex(
+        let (moon_albedo_tex, moon_albedo_view) = upload_rgba_tex_mipmapped(
             device,
             queue,
             "hestia.sky.moon.albedo",
             wgpu::TextureFormat::Rgba8UnormSrgb,
-            MOON_TEX_WIDTH,
-            MOON_TEX_HEIGHT,
+            moon_maps.width,
+            moon_maps.height,
             &moon_maps.albedo_rgba,
+            false,
+            true,
         );
-        let (moon_normal_tex, moon_normal_view) = upload_rgba_tex(
+        let (moon_normal_tex, moon_normal_view) = upload_rgba_tex_mipmapped(
             device,
             queue,
             "hestia.sky.moon.normal",
             wgpu::TextureFormat::Rgba8Unorm,
-            MOON_TEX_WIDTH,
-            MOON_TEX_HEIGHT,
+            moon_maps.width,
+            moon_maps.height,
             &moon_maps.normal_rgba,
+            true,
+            false,
         );
-        let sky_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.sky.inputs"),
-            layout: &sky_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(tables.rayleigh_view()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(tables.mie_view()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(tables.sky_multi_view()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(tables.transmittance_view()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(tables.sampler()),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&nishita_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: astro_uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: wgpu::BindingResource::TextureView(&moon_albedo_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 8,
-                    resource: wgpu::BindingResource::TextureView(&moon_normal_view),
-                },
-            ],
-        });
+        let sky_bind = create_sky_bind_group(
+            device,
+            &sky_layout,
+            &tables,
+            &nishita_view,
+            &astro_uniform,
+            &moon_albedo_view,
+            &moon_normal_view,
+        );
         let occlusion_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.sky.occlusion"),
             layout: &occlusion_layout,
@@ -495,9 +527,12 @@ impl SkyGpu {
             sky_irradiance,
             sky_irradiance_view,
             nishita_tex,
+            nishita_view,
+            sky_layout,
             astro_uniform,
             _moon_albedo_tex: moon_albedo_tex,
             _moon_normal_tex: moon_normal_tex,
+            moon_hd_loaded: false,
             nishita_mode: false,
             look: std::cell::Cell::new(1.0),
             nishita_scale_to_lut: 1.0,
@@ -602,6 +637,56 @@ impl SkyGpu {
     /// Atualiza os parâmetros astronômicos (Lua, Sol real, eclipses e estrelas) para o próximo passe.
     pub fn set_astronomy(&self, queue: &wgpu::Queue, astro: &AstroUniform) {
         queue.write_buffer(&self.astro_uniform, 0, bytemuck::bytes_of(astro));
+    }
+
+    /// Indica se o mapa lunar de alta resolução (`2048×1024`) já foi carregado na GPU sob demanda.
+    #[must_use]
+    pub const fn moon_hd_loaded(&self) -> bool {
+        self.moon_hd_loaded
+    }
+
+    /// Carrega na GPU o mosaico lunar de alta resolução (`2048×1024`, albedo + normais/altura com mipmaps)
+    /// exclusivamente quando a escala visual da Lua exceder `1×`.
+    pub fn ensure_moon_hd(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, moon_scale: f32) -> bool {
+        if self.moon_hd_loaded || moon_scale <= 1.001 || std::env::var_os("HESTIA_MOON_FORCE_SD").is_some() {
+            return false;
+        }
+        let maps = MoonMaps::load_hd();
+        let (alb_tex, alb_view) = upload_rgba_tex_mipmapped(
+            device,
+            queue,
+            "hestia.sky.moon.albedo.hd",
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            maps.width,
+            maps.height,
+            &maps.albedo_rgba,
+            false,
+            true,
+        );
+        let (nrm_tex, nrm_view) = upload_rgba_tex_mipmapped(
+            device,
+            queue,
+            "hestia.sky.moon.normal.hd",
+            wgpu::TextureFormat::Rgba8Unorm,
+            maps.width,
+            maps.height,
+            &maps.normal_rgba,
+            true,
+            false,
+        );
+        self.sky_bind = create_sky_bind_group(
+            device,
+            &self.sky_layout,
+            &self.tables,
+            &self.nishita_view,
+            &self.astro_uniform,
+            &alb_view,
+            &nrm_view,
+        );
+        self._moon_albedo_tex = alb_tex;
+        self._moon_normal_tex = nrm_tex;
+        self.moon_hd_loaded = true;
+        true
     }
 
     /// Grava o uniforme do quadro a partir de [`SkyParams`] (direção do sol normalizada).

@@ -1350,6 +1350,8 @@ pub struct AtmosphereLink {
     pre_exp_scale: f32,
     /// `true` quando o céu astronômico físico está alimentando `SkyGpu`.
     astro_active: bool,
+    /// Escala visual da Lua para carga sob demanda do mosaico `2048×1024`.
+    astro_moon_scale: f32,
     /// Sobrescrita de iluminação noturna/eclipse para as nuvens.
     cloud_lighting_override: Option<CloudLighting>,
 }
@@ -1641,6 +1643,7 @@ impl AtmosphereLink {
             preview_frames: 0,
             pre_exp_scale: 1.0,
             astro_active: false,
+            astro_moon_scale: 1.0,
             cloud_lighting_override: None,
         })
     }
@@ -1655,6 +1658,7 @@ impl AtmosphereLink {
     ) {
         self.pre_exp_scale = pre_exp_scale;
         self.astro_active = astro.night_params[3] > 0.5;
+        self.astro_moon_scale = astro.visual_scales[0];
         self.cloud_lighting_override = cloud_lighting;
         self.sky.set_astronomy(queue, astro);
     }
@@ -2055,6 +2059,7 @@ impl AtmosphereLink {
         }
         let c = &settings.atmosphere.clouds;
         self.sky.set_look(c.is_layered(), c.haze_amount(), c.sky_boost_amount());
+        self.sky.ensure_moon_hd(device, queue, self.astro_moon_scale);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
         let mut cloud_shift_vec = [0.0_f32; 2];

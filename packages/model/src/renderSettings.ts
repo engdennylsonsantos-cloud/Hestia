@@ -72,6 +72,12 @@ export interface RenderSunSettings {
   moonIntensity: number;
   moonSize: number;
   starBrightness: number;
+  /** Escala artística do disco solar visível (1–8×, opcional; ausente = 1× realista). */
+  sunSize?: number;
+}
+
+export function effectiveSunSize(sun: Pick<RenderSunSettings, 'sunSize'> | undefined): number {
+  return sun?.sunSize ?? 1;
 }
 
 export interface RenderCloudSettings {
@@ -1131,13 +1137,23 @@ function optionalText(raw: unknown, path: string, ctx: NormalizeCtx): string | u
 
 function normalizeSun(raw: unknown, path: string, ctx: NormalizeCtx): RenderSunSettings {
   const s = objectOf(raw, DEFAULT_RENDER_SUN, path, ctx);
-  return {
+  const out: RenderSunSettings = {
     ...s,
     intensity: numOf(s.intensity, 1, 0, 2, `${path}.intensity`, ctx),
     moonIntensity: numOf(s.moonIntensity, 1, 0, 2, `${path}.moonIntensity`, ctx),
-    moonSize: numOf(s.moonSize, 1, 0.5, 5, `${path}.moonSize`, ctx),
+    moonSize: numOf(s.moonSize, 1, 0.5, 8, `${path}.moonSize`, ctx),
     starBrightness: numOf(s.starBrightness, 1, 0, 3, `${path}.starBrightness`, ctx),
   };
+  const rawSun = (s as unknown as Record<string, unknown>).sunSize;
+  delete (out as unknown as Record<string, unknown>).sunSize;
+  if (rawSun !== undefined) {
+    if (typeof rawSun === 'number' && Number.isFinite(rawSun) && rawSun >= 1 && rawSun <= 8) {
+      if (Math.abs(rawSun - 1) > 1e-6) out.sunSize = rawSun;
+    } else {
+      markInvalid(ctx, `${path}.sunSize`);
+    }
+  }
+  return out;
 }
 
 function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderCloudSettings {
@@ -2149,7 +2165,13 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
   latitude: a.latitude,
   longitude: a.longitude,
   trueNorthOffset: a.trueNorthOffset,
-  sun: { intensity: a.sun.intensity, moonIntensity: a.sun.moonIntensity, moonSize: a.sun.moonSize, starBrightness: a.sun.starBrightness },
+  sun: {
+    intensity: a.sun.intensity,
+    moonIntensity: a.sun.moonIntensity,
+    moonSize: a.sun.moonSize,
+    starBrightness: a.sun.starBrightness,
+    ...(typeof a.sun.sunSize === 'number' && Math.abs(a.sun.sunSize - 1) > 1e-6 ? { sunSize: a.sun.sunSize } : {}),
+  },
   clouds: {
     // Aditivo: `false` fica fora do fio (o Rust também o omite), preservando o hash anterior.
     ...(a.clouds.auto === true ? { auto: true } : {}),

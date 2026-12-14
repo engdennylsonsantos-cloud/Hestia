@@ -242,7 +242,7 @@ export type HorizonPlate = 'off' | 'white' | 'desert' | 'forest' | 'mountains' |
 export type GroundMode = 'project' | 'plane' | 'none';
 export type RenderMaxFps = 0 | 30 | 60;
 
-export interface SunSettings { intensity: number; moonIntensity: number; moonSize: number; starBrightness: number }
+export interface SunSettings { intensity: number; moonIntensity: number; moonSize: number; starBrightness: number; sunSize?: number }
 export interface CloudSettings {
   /** Clima automático (W28-N5); ausente = false e hash antigo preservado. */
   auto?: boolean;

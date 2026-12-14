@@ -330,7 +330,8 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
             }
         }
     }
-    let astro = AstroUniform::from_celestial(&celestial, sun_cfg.moon_size, sun_cfg.moon_intensity, sun_cfg.star_brightness);
+    let astro = AstroUniform::from_celestial(&celestial, sun_cfg.moon_size, sun_cfg.moon_intensity, sun_cfg.star_brightness)
+        .with_sun_size(sun_cfg.effective_sun_size());
     let cloud_lighting = crate::atmosphere_link::cloud_lighting_from_celestial(settings, &celestial);
 
     let night_ramp = ((-sun_elev_deg - 1.0) / 11.0).clamp(0.0, 1.0);

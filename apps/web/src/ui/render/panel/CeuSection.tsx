@@ -14,8 +14,10 @@ import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_CLOUDS,
   DEFAULT_RENDER_FOG,
+  DEFAULT_RENDER_SUN,
   DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
+  effectiveSunSize,
   RENDER_VOLUMETRIC_LIMITS,
   type ProjectRender,
   type RenderAtmosphere,
@@ -30,10 +32,10 @@ import {
   type RenderSkyScenePresetId,
 } from '@hestia/model';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
-import { Botao } from '../../kit/index.ts';
+import { Botao, CampoNumero, LinhaCampo } from '../../kit/index.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { NumberField, ToggleField } from './fields.tsx';
-import { fogStepsProblem, SKY_LIMITS } from './limits.ts';
+import { APPARENT_DISK_LIMITS, fogStepsProblem, SKY_LIMITS } from './limits.ts';
 import { atmospherePatch, cloudPresetPatch, skyScenePresetPatch } from './projectSettings.ts';
 
 /** Campos da atmosfera usados pela seção (o resto do bloco não é tocado). */
@@ -72,9 +74,13 @@ export interface CeuSectionProps {
 
 export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit, onPreview }: CeuSectionProps): ReactElement {
   const { t: tr } = useT();
-  const { clouds, wind, fog, volumetric } = atmosphere;
+  const { clouds, wind, fog, sun, volumetric } = atmosphere;
   const volumetricEnabled = volumetric?.enabled ?? DEFAULT_RENDER_VOLUMETRIC.enabled;
   const volumetricIntensity = volumetric?.intensity ?? DEFAULT_RENDER_VOLUMETRIC.intensity;
+  const moonScale = sun?.moonSize ?? DEFAULT_RENDER_SUN.moonSize;
+  const sunScale = effectiveSunSize(sun);
+  const moonNonRealistic = Math.abs(moonScale - APPARENT_DISK_LIMITS.default) > 1e-3;
+  const sunNonRealistic = Math.abs(sunScale - APPARENT_DISK_LIMITS.default) > 1e-3;
 
   return (
     <div className="rp-fields">
@@ -480,6 +486,81 @@ export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disab
           )
         }
       />
+      <Group id="apparent-disk" label={tr('render.sky.apparentDisk.group')} />
+      <div className="rp-field" data-group="apparent-disk">
+        <LinhaCampo
+          id="rp-sky-apparent-sun"
+          rotulo={tr('render.sky.apparentDisk.sun')}
+          dica={tr('render.sky.apparentDisk.sun.hint')}
+        >
+          {(id, descritoPor) => (
+            <>
+              <CampoNumero
+                id={id}
+                value={sunScale}
+                decimals={1}
+                suffix="×"
+                min={APPARENT_DISK_LIMITS.sunMin}
+                max={APPARENT_DISK_LIMITS.sunMax}
+                strictRange
+                disabled={disabled}
+                describedBy={descritoPor}
+                title={disabled ? disabledReason : tr('render.sky.apparentDisk.sun.hint')}
+                onCommit={(sunSize) => onCommit(atmospherePatch({ sun: { sunSize } }), 'render.undo.sunSize')}
+              />
+              {sunNonRealistic ? (
+                <span className="kit-selo" data-nonrealistic="sun">
+                  {tr('render.sky.apparentDisk.nonRealistic')}
+                </span>
+              ) : null}
+              <Botao
+                variante="small"
+                disabled={disabled || !sunNonRealistic}
+                title={tr('render.undo.resetSunSize')}
+                onClick={() => onCommit(atmospherePatch({ sun: { sunSize: APPARENT_DISK_LIMITS.default } }), 'render.undo.resetSunSize')}
+              >
+                ↺
+              </Botao>
+            </>
+          )}
+        </LinhaCampo>
+        <LinhaCampo
+          id="rp-sky-apparent-moon"
+          rotulo={tr('render.sky.apparentDisk.moon')}
+          dica={tr('render.sky.apparentDisk.moon.hint')}
+        >
+          {(id, descritoPor) => (
+            <>
+              <CampoNumero
+                id={id}
+                value={moonScale}
+                decimals={1}
+                suffix="×"
+                min={APPARENT_DISK_LIMITS.moonMin}
+                max={APPARENT_DISK_LIMITS.moonMax}
+                strictRange
+                disabled={disabled}
+                describedBy={descritoPor}
+                title={disabled ? disabledReason : tr('render.sky.apparentDisk.moon.hint')}
+                onCommit={(moonSize) => onCommit(atmospherePatch({ sun: { moonSize } }), 'render.undo.moonSize')}
+              />
+              {moonNonRealistic ? (
+                <span className="kit-selo" data-nonrealistic="moon">
+                  {tr('render.sky.apparentDisk.nonRealistic')}
+                </span>
+              ) : null}
+              <Botao
+                variante="small"
+                disabled={disabled || !moonNonRealistic}
+                title={tr('render.undo.resetMoonSize')}
+                onClick={() => onCommit(atmospherePatch({ sun: { moonSize: APPARENT_DISK_LIMITS.default } }), 'render.undo.resetMoonSize')}
+              >
+                ↺
+              </Botao>
+            </>
+          )}
+        </LinhaCampo>
+      </div>
     </div>
   );
 });

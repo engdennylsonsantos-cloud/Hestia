@@ -124,6 +124,8 @@ export interface EsquadriaCelulaKernel {
   /** 'cell' (padrão) preenche a célula; 'grid' = a grade foi ajustada ao tamanho nominal. */
   fit?: 'cell' | 'grid';
   align?: 'center' | 'start' | 'end';
+  /** Porta em 1 ou 2 módulos inteiros (ficha d10-cortina): o kernel preenche a região em vez do tamanho nominal. */
+  wholeModule?: boolean;
   /** Peitoril por instância (m). Ausente ou null = a base da região. */
   sillOverride?: number | null;
 }

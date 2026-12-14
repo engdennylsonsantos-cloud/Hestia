@@ -1,4 +1,5 @@
 import {
+  isWall,
   openingTypeById,
   coreSpan,
   openingFrame,
@@ -73,6 +74,8 @@ export interface Ctx {
   G: number;
   side: 1 | -1;
   h: 1 | -1;
+  /** A esquadria é uma célula de parede cortina (a folha ganha perfil mais robusto e puxador/símbolo próprios). */
+  cortina: boolean;
   frameStyle: OpeningFrameStyle;
   leafStyle: OpeningLeafStyle;
   handle: OpeningHandle;
@@ -195,6 +198,8 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
   const frameStyle = openingFrameStyle(t);
   const J = frameStyle === 'aduela' ? 0.03 : fr.frameWidth;
   const { D, Cd } = openingFramePlacement(f, t);
+  const host = p.elements[o.hostId];
+  const cortina = !!host && isWall(host) && p.wallTypes[host.typeId]?.family === 'curtain';
   return {
     p,
     o,
@@ -213,6 +218,7 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
     G: fr.glassThickness,
     side: g.flipFacing ? -1 : 1,
     h: g.flipHand ? 1 : -1,
+    cortina,
     frameStyle,
     leafStyle: openingLeafStyle(t),
     handle: openingHandle(t),

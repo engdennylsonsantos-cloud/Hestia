@@ -279,7 +279,8 @@ export function montarCenaCortina(e: EntradaCenaCortina, anterior?: CenaCortina)
         flip_mao: x.flipHand ? 1 : 0,
         flip_sentido: x.flipFacing ? 1 : 0,
         ajuste: x.fit === 'grid' ? AJUSTE_ESQUADRIA.grade : AJUSTE_ESQUADRIA.preencher,
-        alinhamento: ALINHAMENTO_ESQUADRIA[x.align ?? 'center'],
+        // 3 é a sentinela de "porta em 1 ou 2 módulos inteiros" (ficha d10-cortina); 0..2 seguem o alinhamento nominal.
+        alinhamento: x.wholeModule ? 3 : ALINHAMENTO_ESQUADRIA[x.align ?? 'center'],
         soleira: typeof x.sillOverride === 'number' ? Math.max(0, x.sillOverride) : NAN,
       });
     });

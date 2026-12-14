@@ -15,10 +15,15 @@ import {
   definirProvedorTopoCortina,
   isCurtainType,
   isWall,
+  mullionEfetivo,
   mullionTypesOf,
   openingTypeById,
   papeisDeMontante,
   wallLength,
+  eixosEfetivosCurtain,
+  alturaTravessaPrincipal,
+  type CurtainMullions,
+  type GridAxisSpec,
   type CurtainPanelType,
   type CurtainSpec,
   type Id,
@@ -156,20 +161,64 @@ const painelDe = (pn: CurtainPanelType): PainelKernel => ({
   glassKind: Math.max(0, VIDRO.indexOf(pn.glassKind ?? 'clear')),
 });
 
-function tipoDe(t: WallType & { curtain: CurtainSpec }): TipoCortinaKernel {
+const PAPEIS_KERNEL = ['interiorVertical', 'interiorHorizontal', 'borderStart', 'borderEnd', 'borderBottom', 'borderTop', 'corner'] as const;
+
+/** Montantes efetivos do tipo (perfis por classe e vidro estrutural): ids próprios quando o perfil difere do tipo do projeto. */
+function prepararTipoCortina(
+  t: WallType & { curtain: CurtainSpec },
+  p: Project,
+  mont: Record<Id, MullionType>,
+  montUsados: Map<Id, MontanteKernel>,
+): { tipo: TipoCortinaKernel; idsEfetivos: Id[] } {
   const c = t.curtain;
-  // O limiar da sobra é do sistema inteiro (CurtainSpec.minRemainder): vale para os dois eixos.
   const eixo = (e: CurtainSpec['u']): EixoGradeKernel => ({ ...e, ...(c.minRemainder !== undefined ? { minRemainder: c.minRemainder } : {}) });
-  return {
+  const mapeados: CurtainMullions = { ...c.mullions };
+  const idsEfetivos: Id[] = [];
+  const sinteticos: Array<{ id: Id; assinatura: string }> = [];
+  for (const papel of PAPEIS_KERNEL) {
+    const baseId = c.mullions[papel];
+    if (baseId === null) {
+      mapeados[papel] = null;
+      continue;
+    }
+    const base = mont[baseId];
+    if (!base) {
+      mapeados[papel] = baseId;
+      continue;
+    }
+    const efetivo = mullionEfetivo(p, c, papel) ?? base;
+    const baseK = montanteDe(base);
+    const efetivoK = montanteDe(efetivo);
+    const assinatura = JSON.stringify({ ...efetivoK, id: '' });
+    const igual = JSON.stringify({ ...baseK, id: '' }) === assinatura;
+    if (igual) {
+      montUsados.set(baseId, baseK);
+      mapeados[papel] = baseId;
+      continue;
+    }
+    const jaCriado = sinteticos.find((x) => x.assinatura === assinatura);
+    if (jaCriado) {
+      mapeados[papel] = jaCriado.id;
+      continue;
+    }
+    const id = `ct:${t.id}:${papel}`;
+    const k = { ...efetivoK, id };
+    montUsados.set(id, k);
+    idsEfetivos.push(id);
+    sinteticos.push({ id, assinatura });
+    mapeados[papel] = id;
+  }
+  const tipo: TipoCortinaKernel = {
     id: t.id,
     depth: c.depth,
     u: eixo(c.u),
     v: eixo(c.v),
-    mullions: { ...c.mullions },
+    mullions: mapeados,
     defaultPanelTypeId: c.defaultPanelTypeId,
     ...(c.minCell !== undefined ? { minCell: c.minCell } : {}),
     ...(c.facetMaxChord !== undefined ? { facetMaxChord: c.facetMaxChord } : {}),
   };
+  return { tipo, idsEfetivos };
 }
 
 /** Os tipos de montante e de painel que o sistema referencia existem? Sem isso o adaptador falharia; a cortina inválida só não é desenhada. */
@@ -226,16 +275,20 @@ export function entradaCortinaDoProjeto(p: Project, materiaisAnteriores?: Readon
   const quadros = quadrosDosNiveis(p, new Set(validas.map((c) => c.wall.levelId)), zDeCortina);
   const tolJuncao = p.settings?.joinTolerance ?? DEFAULT_JOIN_TOL;
   const tipos = new Map<Id, TipoCortinaKernel>();
-  const montUsados = new Map<Id, MullionType>();
+  const montUsados = new Map<Id, MontanteKernel>();
   const painUsados = new Map<Id, CurtainPanelType>();
   const aberturasUsadas = new Set<Id>();
   const cortinas: CortinaKernel[] = [];
   const assinaturas = new Map<Id, string>();
+  const efetivosPorTipo = new Map<Id, Id[]>();
   for (const { wall: w, tipo } of validas) {
     const c = tipo.curtain;
-    if (!tipos.has(tipo.id)) tipos.set(tipo.id, tipoDe(tipo));
+    if (!tipos.has(tipo.id)) {
+      const prep = prepararTipoCortina(tipo, p, mont, montUsados);
+      tipos.set(tipo.id, prep.tipo);
+      efetivosPorTipo.set(tipo.id, prep.idsEfetivos);
+    }
     const doTipo = papeisDeMontante(c.mullions).filter((id): id is Id => id !== null);
-    for (const id of doTipo) montUsados.set(id, mont[id]!);
     painUsados.set(c.defaultPanelTypeId, pain[c.defaultPanelTypeId]!);
     const inst = w.curtain;
     const painelDaInstancia = inst?.defaultPanelTypeId;
@@ -244,11 +297,17 @@ export function entradaCortinaDoProjeto(p: Project, materiaisAnteriores?: Readon
     const topProfile = zz.profile ?? (w.sag === 0 ? w.topProfile : null);
     // Sobrescritas (fase 2): a referência a montante ou painel ausente sai, e os tipos que elas usam entram na entrada.
     const sob = sobrescritasDaInstancia(inst, { u: wallLength(w), v: zz.height }, mont, pain, (id) => openingTypeById(p, id) !== undefined);
-    for (const id of sob.montantes) montUsados.set(id, mont[id]!);
+    for (const id of sob.montantes) montUsados.set(id, montanteDe(mont[id]!));
     for (const id of sob.paineis) painUsados.set(id, pain[id]!);
     for (const id of sob.aberturas) aberturasUsadas.add(id);
     const meu = quadros.get(w.levelId)?.find((q) => q.id === w.id);
     const ext = meu ? extremidadesDaCortina(meu, w, quadros.get(w.levelId)!, tolJuncao) : null;
+    const eixos = eixosEfetivosCurtain(p, w, c, zz.height, inst?.grid);
+    const gridKernel: { u?: Partial<GridAxisSpec>; v?: Partial<GridAxisSpec> } = {};
+    if (c.regularModule !== undefined && Number.isFinite(c.regularModule) && c.regularModule > 0) gridKernel.u = eixos.u;
+    else if (inst?.grid?.u) gridKernel.u = inst.grid.u;
+    if (alturaTravessaPrincipal(p, w, c) !== null) gridKernel.v = eixos.v;
+    else if (inst?.grid?.v) gridKernel.v = inst.grid.v;
     const k: CortinaKernel = {
       id: w.id,
       levelNum: nivelDe.get(w.levelId)!,
@@ -260,7 +319,7 @@ export function entradaCortinaDoProjeto(p: Project, materiaisAnteriores?: Readon
       sag: w.sag,
       flipped: w.flipped,
       locationLine: w.locationLine,
-      ...(inst?.grid && (inst.grid.u || inst.grid.v) ? { grid: { ...(inst.grid.u ? { u: inst.grid.u } : {}), ...(inst.grid.v ? { v: inst.grid.v } : {}) } } : {}),
+      ...(Object.keys(gridKernel).length > 0 ? { grid: gridKernel } : {}),
       ...(painelDaInstancia && pain[painelDaInstancia] ? { defaultPanelTypeId: painelDaInstancia } : {}),
       ...(sob.sobrescritas ? { sobrescritas: sob.sobrescritas } : {}),
       ...(inst?.host ? { hospedeiro: { wallId: inst.host.wallId, offset: inst.host.offset, width: inst.host.width, sill: inst.host.sill, height: inst.host.height } } : {}),
@@ -270,13 +329,13 @@ export function entradaCortinaDoProjeto(p: Project, materiaisAnteriores?: Readon
     cortinas.push(k);
     assinaturas.set(
       w.id,
-      hashTexto(JSON.stringify([k, tipo.curtain, doTipo.map((id) => mont[id]), pain[c.defaultPanelTypeId], painelDaInstancia ? pain[painelDaInstancia] : null, inst ?? null, sob.aberturas.map((id) => openingTypeById(p, id) ?? null)])),
+      hashTexto(JSON.stringify([k, tipo.curtain, doTipo.map((id) => mont[id]), efetivosPorTipo.get(tipo.id) ?? [], pain[c.defaultPanelTypeId], painelDaInstancia ? pain[painelDaInstancia] : null, inst ?? null, sob.aberturas.map((id) => openingTypeById(p, id) ?? null)])),
     );
   }
   const assinatura = hashTexto([...assinaturas].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, h]) => `${id}:${h}`).join('|') + `#${p.levels.map((l) => l.id).join(',')}`);
   return {
     entrada: {
-      montantes: [...montUsados.values()].map(montanteDe),
+      montantes: [...montUsados.values()],
       paineis: [...painUsados.values()].map(painelDe),
       tipos: [...tipos.values()],
       cortinas,

@@ -172,12 +172,14 @@ function addHandle(
   latchT: number,
   motion: PartMotion,
 ): void {
-  if (c.handle === 'none') return;
+  // Porta de cortina sem maçaneta escolhida ganha puxador de barra: a folha de vidro fica reconhecível na fachada.
+  const estilo = c.cortina && c.handle === 'none' ? 'pull' : c.handle;
+  if (estilo === 'none') return;
   const z = Math.min(Math.max(openingHandleHeight(c.t), z0 + 0.05), z1 - 0.05);
   const inward = (Math.sign(tCenter - latchT) || 1) as 1 | -1;
   const tR = latchT + inward * openingHandleInset(c.t);
   const opts: AddOptions = { motion, leaf: index };
-  const pecas = handleParts({ index, style: c.handle, tR, z, sMid: (sSpan.s0 + sSpan.s1) / 2, L: c.L, side: c.side, inward });
+  const pecas = handleParts({ index, style: estilo, tR, z, sMid: (sSpan.s0 + sSpan.s1) / 2, L: c.L, side: c.side, inward, ...(c.cortina ? { bothSides: true } : {}) });
   for (const p of pecas) addPart(c, p.id, 'handle', 'metal', p.box, p.profile ? { ...opts, profile: p.profile } : opts);
 }
 
@@ -198,8 +200,9 @@ function addDoorLeaf(
   if (c.leafStyle === 'fullglass') {
     addFullGlassLeafParts(c, index, ta, tb, sSpan, z, motion);
   } else if (c.leafStyle === 'glass') {
-    const stile = 0.1;
-    const bottom = 0.22;
+    // Perfil da folha de vidro mais robusto na cortina (a folha não se confunde com o painel fixo).
+    const stile = c.cortina ? 0.12 : 0.1;
+    const bottom = c.cortina ? 0.24 : 0.22;
     const innerL = ta + stile;
     const innerR = tb - stile;
     const innerZ0 = z.z0 + bottom;
@@ -330,8 +333,8 @@ function buildSlidingDoorFrame(c: Ctx): void {
  * folha para a esquerda sobre o par fixo à esquerda.
  */
 function buildSlidingDoor(c: Ctx): void {
-  // Correr não tem maçaneta (tabela `openingSupport`): o motor ignora o campo do tipo.
-  c.handle = 'none';
+  // Correr não tem maçaneta (tabela `openingSupport`): o motor ignora o campo do tipo. Na cortina, o puxador é desenhado para reconhecer a folha.
+  if (!c.cortina) c.handle = 'none';
   buildSlidingDoorFrame(c);
   const inner = innerT(c);
   const innerWidth = inner.t1 - inner.t0;

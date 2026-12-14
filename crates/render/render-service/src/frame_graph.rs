@@ -6393,7 +6393,7 @@ impl FrameGraph {
                                 && samples_done >= min_non_sky_spp
                                 && base_batch > 0
                             {
-                                12_u32.min(orc.max_spp.saturating_sub(samples_done)).max(base_batch)
+                                8_u32.min(orc.max_spp.saturating_sub(samples_done)).max(1)
                             } else {
                                 base_batch
                             };
@@ -6821,21 +6821,21 @@ impl FrameGraph {
                                 let has_dark_glass = has_glass && dark_spike_px * 60 > valid_acc.len();
                                 render_raster::pathtrace_tile::OrcamentoAdaptativo {
                                     min_spp: if has_dark_glass {
-                                        orc.min_spp.max(60)
+                                        orc.min_spp.max(20)
                                     } else if has_dark {
-                                        orc.min_spp.max(24)
+                                        orc.min_spp.max(16)
                                     } else {
                                         orc.min_spp.max(16)
                                     },
                                     noise_target: if has_dark_glass {
-                                        (orc.noise_target * 2.20).max(0.20)
+                                        (orc.noise_target * 3.80).max(0.36)
                                     } else if has_dark {
                                         (orc.noise_target * 4.80).max(0.44)
                                     } else {
                                         (orc.noise_target * 4.60).max(0.42)
                                     },
                                     rse_quantile: if has_dark_glass {
-                                        0.78
+                                        0.68
                                     } else if has_dark {
                                         0.62
                                     } else {
@@ -6874,14 +6874,23 @@ impl FrameGraph {
                     let ext_t0 = Instant::now();
 
                     let inv_batches = 1.0 / (aux_batches.max(1) as f32);
-                    let tile_albedo_rgb: Vec<f32> = albedo_sum.iter().map(|v| v * inv_batches).collect();
+                    let mut tile_albedo_rgb: Vec<f32> = albedo_sum.iter().map(|v| v * inv_batches).collect();
                     let mut tile_normal_rgb = normal_sum;
-                    for n in tile_normal_rgb.chunks_exact_mut(3) {
+                    for (px_i, n) in tile_normal_rgb.chunks_exact_mut(3).enumerate() {
                         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
                         if len > 1e-6 {
                             n[0] /= len;
                             n[1] /= len;
                             n[2] /= len;
+                        } else if has_glass && tile_accum.get(px_i).is_some_and(|a| a[3] >= 0.0) {
+                            // Vidro sobre céu (depth == 0 no GBuffer, mas com traço de vidro): dá guia válida ao OIDN.
+                            n[0] = 0.0;
+                            n[1] = 0.0;
+                            n[2] = 1.0;
+                            let a3 = px_i * 3;
+                            tile_albedo_rgb[a3] = ground_color[0].clamp(0.08, 0.45);
+                            tile_albedo_rgb[a3 + 1] = ground_color[1].clamp(0.08, 0.45);
+                            tile_albedo_rgb[a3 + 2] = ground_color[2].clamp(0.08, 0.45);
                         }
                     }
                     spp_sum += u64::from(samples_done);

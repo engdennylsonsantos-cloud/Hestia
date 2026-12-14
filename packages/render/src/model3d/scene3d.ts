@@ -412,8 +412,8 @@ export class ModelScene {
     this.sun.position.set(14, -10, 22);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.004;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     // Chão só com sombra: sem cor, o que está abaixo do nível 0 fica visível; a grade continua.

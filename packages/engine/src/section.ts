@@ -25,6 +25,7 @@ import { visibleRoofEdges } from './sectionRoofEdgesVis.ts';
 import { sectionOfComponents } from './sectionComponents.ts';
 import { sectionOfPools } from './pool.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
+import { sectionOfGeneric } from './sectionGeneric.ts';
 import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
 import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
@@ -62,6 +63,7 @@ export interface SectionOrigin {
   rampId?: Id;
   componentId?: Id;
   furnitureId?: Id; // móvel importado (malha de arquivo)
+  genericId?: Id; // objeto importado (malha triangular)
   openingId?: Id;
   columnId?: Id;
   beamId?: Id;
@@ -351,7 +353,7 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
   for (const c of st.cut) addCut(c.materialId, c.polygon, c.origin);
   beyond.push(...st.beyond);
   grow(st.zMin, st.zMax);
-  for (const m of [sectionOfComponents(p, levelId, line), sectionOfFurniture(p, levelId, line)]) { // componentes e móveis importados
+  for (const m of [sectionOfComponents(p, levelId, line), sectionOfFurniture(p, levelId, line), sectionOfGeneric(p, levelId, line)]) { // componentes, móveis e genéricos importados
     m.cut.forEach((c) => addCut(c.materialId, c.polygon, c.origin)); beyond.push(...m.beyond); grow(m.zMin, m.zMax);
   }
   for (const w of wallsOnLevel(p, levelId)) {

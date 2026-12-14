@@ -54,6 +54,7 @@ const OWNER_FIELDS: Array<[Exclude<keyof SectionOrigin, 'openingId'>, Element['k
   ['footingId', 'footing'],
   ['componentId', 'component'],
   ['furnitureId', 'furniture'],
+  ['genericId', 'generic'],
 ];
 
 /**

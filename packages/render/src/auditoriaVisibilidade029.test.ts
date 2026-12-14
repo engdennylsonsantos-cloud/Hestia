@@ -14,13 +14,18 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { GerenciadorKernelV2, type Vec2 } from '@hestia/geom';
+import type { Vec2 } from '@hestia/geom';
 import {
+  aguardarKernel,
   computeSection,
   definirGerenciadorDaCortina,
-  instalarDespachoKernel,
+  gerenciadorDoKernel,
+  iniciarDespachoKernel,
   planRamp,
   resolveLevel,
+  servicoGuardaCorpo,
+  servicoMassa,
+  servicoTerreno,
   type RampPlan,
 } from '@hestia/engine';
 import {
@@ -52,6 +57,7 @@ import {
   makeWall,
   sectionAnnotationsOf,
   tiposGuardaCorpo,
+  view3dOf,
   type Component,
   type Familia,
   type Opening,
@@ -89,10 +95,6 @@ interface Caso {
 
 /** Falhas conhecidas (id|vista) → motivo. Vira `it.todo` em vez de falhar o portão. */
 const FALHAS_CONHECIDAS: Record<string, string> = {
-  "guarda_corpo|planta": "[a conferir] guarda-corpo depende do serviço do kernel (ServicoGuardaCorpo, pronto assíncrono); a montagem síncrona do teste pode sair vazia",
-  "guarda_corpo|3d": "[a conferir] guarda-corpo depende do serviço do kernel (ServicoGuardaCorpo, pronto assíncrono); a montagem síncrona do teste pode sair vazia",
-  "guarda_corpo|corte": "[a conferir] guarda-corpo depende do serviço do kernel (ServicoGuardaCorpo, pronto assíncrono); a montagem síncrona do teste pode sair vazia",
-  "guarda_corpo|elevacao": "[a conferir] guarda-corpo depende do serviço do kernel (ServicoGuardaCorpo, pronto assíncrono); a montagem síncrona do teste pode sair vazia",
   "ambiente|3d": "[esperado] ambiente e separador são marcações de planta (área e linha); sem sólido e sem corte/elevação pelo desenho atual. Confirmar a intenção com o dono",
   "ambiente|corte": "[esperado] ambiente e separador são marcações de planta (área e linha); sem sólido e sem corte/elevação pelo desenho atual. Confirmar a intenção com o dono",
   "ambiente|elevacao": "[esperado] ambiente e separador são marcações de planta (área e linha); sem sólido e sem corte/elevação pelo desenho atual. Confirmar a intenção com o dono",
@@ -120,37 +122,22 @@ const FALHAS_CONHECIDAS: Record<string, string> = {
   "piscina_interno_slope|3d": "[falha] internos da piscina (degrau, prainha, banco, fundo inclinado) não geram desenho nem malha; o contorno sai, o interno não",
   "piscina_interno_slope|elevacao": "[falha] internos da piscina (degrau, prainha, banco, fundo inclinado) não geram desenho nem malha; o contorno sai, o interno não",
   "piscina_interno_slope|prancha": "[falha] internos da piscina (degrau, prainha, banco, fundo inclinado) não geram desenho nem malha; o contorno sai, o interno não",
-  "terreno|3d": "[a conferir] terreno no 3D só entra com view.overrides.site.visible e temTerreno(p); corte e elevação não desenham o terreno no caso",
-  "terreno|corte": "[a conferir] terreno no 3D só entra com view.overrides.site.visible e temTerreno(p); corte e elevação não desenham o terreno no caso",
-  "terreno|elevacao": "[a conferir] terreno no 3D só entra com view.overrides.site.visible e temTerreno(p); corte e elevação não desenham o terreno no caso",
-  "terreno_regiao|3d": "[a conferir] terreno no 3D só entra com view.overrides.site.visible e temTerreno(p); corte e elevação não desenham o terreno no caso",
-  "terreno_regiao|corte": "[a conferir] terreno no 3D só entra com view.overrides.site.visible e temTerreno(p); corte e elevação não desenham o terreno no caso",
-  "terreno_regiao|elevacao": "[a conferir] terreno no 3D só entra com view.overrides.site.visible e temTerreno(p); corte e elevação não desenham o terreno no caso",
   "lote|3d": "[esperado] lote é limite de planta (desenho 2D); sem 3D, corte ou elevação pelo desenho atual. Confirmar com o dono",
   "lote|corte": "[esperado] lote é limite de planta (desenho 2D); sem 3D, corte ou elevação pelo desenho atual. Confirmar com o dono",
   "lote|elevacao": "[esperado] lote é limite de planta (desenho 2D); sem 3D, corte ou elevação pelo desenho atual. Confirmar com o dono",
-  "massa|3d": "[a conferir] massa 3D vem da malha do kernel (servicoMassa().malha); sem o kernel pronto a reserva só tem a base; corte/elevação sem partes",
-  "massa|corte": "[a conferir] massa 3D vem da malha do kernel (servicoMassa().malha); sem o kernel pronto a reserva só tem a base; corte/elevação sem partes",
-  "massa|elevacao": "[a conferir] massa 3D vem da malha do kernel (servicoMassa().malha); sem o kernel pronto a reserva só tem a base; corte/elevação sem partes",
-  "generico_ifc_com_contorno|corte": "[falha] genérico importado (IFC) não tem desenho de corte/elevação; na planta só aparece com contorno (outline) e sem contorno não aparece",
-  "generico_ifc_com_contorno|elevacao": "[falha] genérico importado (IFC) não tem desenho de corte/elevação; na planta só aparece com contorno (outline) e sem contorno não aparece",
-  "generico_ifc_sem_contorno|planta": "[falha] genérico importado (IFC) não tem desenho de corte/elevação; na planta só aparece com contorno (outline) e sem contorno não aparece",
-  "generico_ifc_sem_contorno|corte": "[falha] genérico importado (IFC) não tem desenho de corte/elevação; na planta só aparece com contorno (outline) e sem contorno não aparece",
-  "generico_ifc_sem_contorno|elevacao": "[falha] genérico importado (IFC) não tem desenho de corte/elevação; na planta só aparece com contorno (outline) e sem contorno não aparece",
-  "generico_ifc_sem_contorno|prancha": "[falha] genérico importado (IFC) não tem desenho de corte/elevação; na planta só aparece com contorno (outline) e sem contorno não aparece",
   "nivel_novo|planta": "[artefato] caso mal desenhado: um nível novo não altera a planta de lv_0, então a célula não mede nada",
-  "nivel_novo|3d": "[artefato] caso mal desenhado: um nível novo não altera a planta de lv_0, então a célula não mede nada",
-  "abertura:ot_pcamarao6_400x220|planta": "[falha] kernel Rust rejeita a entrada da porta camarão 6 folhas (\"entrada inválida\"); erro, não vazio",
-  "abertura:ot_pcamarao6_400x220|3d": "[falha] kernel Rust rejeita a entrada da porta camarão 6 folhas (\"entrada inválida\"); erro, não vazio",
-  "abertura:ot_pcamarao6_400x220|corte": "[falha] kernel Rust rejeita a entrada da porta camarão 6 folhas (\"entrada inválida\"); erro, não vazio",
-  "abertura:ot_pcamarao6_400x220|elevacao": "[falha] kernel Rust rejeita a entrada da porta camarão 6 folhas (\"entrada inválida\"); erro, não vazio",
-  "abertura:ot_pcamarao6_400x220|prancha": "[falha] kernel Rust rejeita a entrada da porta camarão 6 folhas (\"entrada inválida\"); erro, não vazio"
+  "nivel_novo|3d": "[artefato] caso mal desenhado: um nível novo não altera a planta de lv_0, então a célula não mede nada"
 };
 
-// Kernel real (WASM do pacote geom), como nos testes de engine: massa e guarda-corpo saem dele.
-const GERENCIADOR = await GerenciadorKernelV2.dosBytes(readFileSync(new URL('../../geom/assets/geom_wasm.wasm', import.meta.url)));
-instalarDespachoKernel({ gerenciador: () => GERENCIADOR, config: () => ({ fatiaA: true, fatiaB: true, sombra: false }) });
-definirGerenciadorDaCortina(() => GERENCIADOR);
+// Kernel real (WASM do pacote geom) carregado pelo mesmo caminho assíncrono do app: massa, guarda-corpo, terreno e
+// cortina saem dele. Espera o carregamento terminar antes de montar os casos, senão os serviços ainda não estão prontos.
+const WASM = readFileSync(new URL('../../geom/assets/geom_wasm.wasm', import.meta.url));
+await iniciarDespachoKernel({ fatiaA: true, fatiaB: true, sombra: false }, () => Promise.resolve(new Uint8Array(WASM)));
+await aguardarKernel();
+if (!gerenciadorDoKernel() || !servicoGuardaCorpo().pronto() || !servicoMassa().pronto() || !servicoTerreno().pronto()) {
+  throw new Error('auditoria: o serviço do kernel não ficou pronto depois do carregamento do wasm');
+}
+definirGerenciadorDaCortina(() => gerenciadorDoKernel());
 
 const LV = 'lv_0';
 const P = (x: number, y: number): Vec2 => ({ x, y });
@@ -208,7 +195,11 @@ const comp = (id: string, familyId: string, x: number, y: number): Omit<Componen
 
 /** Constrói um projeto: passos + anotações de vista + nível extra (se o caso pede). */
 function montar(passos: ((s: ProjectStore) => void) | undefined, opt: { up?: boolean; anot?: Partial<SectionAnnotations>; nivel?: (p: Project) => Project } = {}): Project {
-  const s = new ProjectStore(createEmptyProject());
+  // O 3D do terreno só entra com a categoria `site` visível na vista 3D (o padrão já é visível; explícito para o roteiro).
+  const vazio = createEmptyProject();
+  const v3 = view3dOf(vazio);
+  vazio.view3d = { ...v3, overrides: { ...v3.overrides, site: { ...v3.overrides.site, visible: true } } };
+  const s = new ProjectStore(vazio);
   s.exec({ type: 'addView', view: VISTA_CORTE });
   s.exec({ type: 'addView', view: VISTA_ELEV });
   if (opt.up) s.exec({ type: 'setLevelViewRange', levelId: LV, patch: { direction: 'up' } });
@@ -392,7 +383,8 @@ const CASOS_TIPO: Caso[] = [
     id: 'terreno_regiao',
     grupo: 'terreno',
     base: (s) => s.exec({ type: 'addTerrain', terrain: makeTerrain({ id: 'ter', levelId: LV, pontos: [0, 0, 0, 6, 0, 0.5, 6, 6, 1, 0, 6, 0.5, 3, 3, 0.4], curvas: [{ z: 0.5, xy: [0, 0, 6, 0, 6, 6, 0, 6, 0, 0], fechada: true }, { z: 1, xy: [1, 1, 5, 1, 5, 5, 1, 5, 1, 1], fechada: true }] } as never) }),
-    elem: (s) => s.exec({ type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'reg', levelId: LV, terrenoId: 'ter', contorno: RET }) }),
+    // Plataforma acima do terreno base: altera a cota e aparece em todas as vistas (subdivisão não altera a superfície).
+    elem: (s) => s.exec({ type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'reg', levelId: LV, terrenoId: 'ter', contorno: RET, papel: 'plataforma', cota: 2.5 }) }),
   },
   { id: 'lote', grupo: 'lote', elem: (s) => s.exec({ type: 'addLot', lot: makeLot({ id: 'lt', levelId: LV, contorno: [P(-1, -1), P(8, -1), P(8, 6), P(-1, 6)], lados: [0, 1, 2, 3].map(() => ({ papel: 'lateral', recuo: 0 })) } as never) }) },
   {

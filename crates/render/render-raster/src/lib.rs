@@ -54,6 +54,7 @@ pub mod lights_cpu;
 pub mod material;
 pub mod material_ext;
 pub mod material_ext_cpu;
+pub mod material_optics;
 pub mod material_pbr_ext;
 pub mod material_pbr_ext_cpu;
 pub mod octahedral;

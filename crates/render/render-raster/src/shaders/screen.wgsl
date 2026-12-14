@@ -622,6 +622,31 @@ fn ext_subsurface(ext: vec4<f32>) -> f32 {
     return clamp(ext.b, 0.0, 1.0);
 }
 
+// 0.2.9: sheen de tecido no `gbuffer.ext.a` (0 = sem sheen; 0,05 + 0,40·peso; o chão sintético grava 1).
+// Espelho CPU: `material_optics::sheen_from_ext_alpha` / `material_pbr_ext_cpu::{d_charlie, v_neubelt}`.
+const SHEEN_EXT_BASE: f32 = 0.05;
+const SHEEN_EXT_SPAN: f32 = 0.40;
+const SHEEN_ROUGHNESS: f32 = 0.45;
+const SHEEN_SIN2_FLOOR: f32 = 0.0078125;
+
+fn ext_sheen(ext: vec4<f32>) -> f32 {
+    if (ext.a > SHEEN_EXT_BASE * 0.4 && ext.a < 0.5) {
+        return clamp((ext.a - SHEEN_EXT_BASE) / SHEEN_EXT_SPAN, 0.0, 1.0);
+    }
+    return 0.0;
+}
+
+/// BRDF de sheen (Charlie + Neubelt) sem o `N·L`: `peso · D_Charlie · V_Neubelt` (cor aplicada fora).
+fn sheen_brdf(weight: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
+    let a = max(SHEEN_ROUGHNESS * SHEEN_ROUGHNESS, 0.0001);
+    let inv = 1.0 / a;
+    let sin2h = max(1.0 - n_dot_h * n_dot_h, SHEEN_SIN2_FLOOR);
+    let d = (2.0 + inv) * pow(sin2h, inv * 0.5) / (2.0 * PI);
+    let denom = 4.0 * (n_dot_l + n_dot_v - n_dot_l * n_dot_v);
+    let v = select(0.0, clamp(1.0 / denom, 0.0, 1.0), denom > 0.0);
+    return weight * d * v;
+}
+
 /// `D_GGX` na forma estável (`N·H²·α² + (1 − N·H²)`), necessária com a rugosidade do coat (0,005)
 /// porque a forma clássica arredonda `α² − 1` para `−1` e divide por zero no polo.
 fn d_ggx_stable(n_dot_h: f32, alpha: f32) -> f32 {
@@ -803,6 +828,13 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         direct = sun_shade + diffuse * sky_fill;
         // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
         direct = min(direct, vec3<f32>(HDR_F16_MAX));
+    }
+    // 0.2.9: sheen de tecido (veludo, chenille, lã, algodão, linho) no sol; cor = albedo clareado (a cor própria do sheen
+    // não cabe no canal único do GBuffer). Sem peso de sheen a soma é pulada (imagem bit a bit a anterior).
+    let sheen_weight = ext_sheen(ext);
+    if (sheen_weight > 0.0) {
+        let sheen_color = clamp(albedo * 1.8 + vec3<f32>(0.04), vec3<f32>(0.0), vec3<f32>(1.0));
+        direct = min(direct + sun_term * (PI * sheen_brdf(sheen_weight, n_dot_l, n_dot_v, n_dot_h)) * sheen_color, vec3<f32>(HDR_F16_MAX));
     }
     // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`).
     // `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol

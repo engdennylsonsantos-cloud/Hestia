@@ -449,6 +449,20 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
         if let Some(ior) = m.ior {
             mix_bytes(hash, &ior.to_bits().to_le_bytes());
         }
+        // 0.2.9: a óptica de meio muda a superfície do caminho (tecido translúcido, água); só entra quando presente.
+        if let Some(op) = &m.optics {
+            mix_bytes(hash, b"optics");
+            mix_bytes(hash, &op.diffuse_transmission.to_bits().to_le_bytes());
+            if let Some(a) = &op.absorption {
+                mix_bytes(hash, a.color.as_bytes());
+                mix_bytes(hash, &a.distance.to_bits().to_le_bytes());
+            }
+            if let Some(r) = &op.ripple {
+                mix_bytes(hash, &r.amplitude.to_bits().to_le_bytes());
+                mix_bytes(hash, &r.wavelength.to_bits().to_le_bytes());
+                mix_bytes(hash, &r.phase.to_bits().to_le_bytes());
+            }
+        }
         if let Some(em) = &m.emissive {
             mix_bytes(hash, em.color.as_bytes());
             mix_bytes(hash, &em.intensity.to_bits().to_le_bytes());
@@ -514,6 +528,20 @@ fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -
     };
     let opacity = scene.overrides.get(&mat.id).and_then(|ov| ov.opacity).unwrap_or(mat.opacity).clamp(0.0, 1.0);
     if is_transparent_material(mat.alpha_mode, opacity) {
+        // 0.2.9: água (absorção por profundidade + ondulação) e tecido translúcido (voil) têm classe própria; os
+        // parâmetros viajam nos mesmos 48 bytes (ver `material_optics`). Vidro e película seguem como antes.
+        if let Some(w) = crate::material_optics::water_params(mat) {
+            surf.albedo_metal = [w.sigma[0], w.sigma[1], w.sigma[2], opacity];
+            surf.emissive_flags = [w.amplitude_m, w.wavenumber, w.phase, crate::material_optics::water_class(w.ior)];
+            return (surf, true);
+        }
+        if let Some(t) = crate::material_optics::fabric_transmission(mat.optics.as_ref()) {
+            let hex = scene.overrides.get(&mat.id).and_then(|ov| ov.color.as_deref()).unwrap_or(&mat.color);
+            let linear = srgb_hex_to_linear(hex);
+            surf.albedo_metal = [linear[0], linear[1], linear[2], opacity];
+            surf.emissive_flags = [0.0, 0.0, 0.0, crate::material_optics::fabric_class(t)];
+            return (surf, true);
+        }
         let ior = mat.ior.unwrap_or(1.5).clamp(1.02, 2.5);
         // `emissive_flags.w > 1.5` marca dielétrico/vidro: `[2..5]` = sólido fechando entrada/saída,
         // `>= 6.0` = lâmina fina (`double_sided`) sem refração de saída dupla; `albedo_metal.a` = opacidade.

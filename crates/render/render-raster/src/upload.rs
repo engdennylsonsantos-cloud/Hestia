@@ -278,6 +278,8 @@ impl MeshUploader {
         let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
         let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
         gpu_material.extents = extents;
+        // 0.2.9: o peso de sheen viaja em `extents.w` (reservado) e o `gbuffer.wgsl` o grava em `gbuffer.ext.a`.
+        gpu_material.extents[3] = material.sheen.as_ref().map_or(0.0, |sheen| sheen.intensity.clamp(0.0, 1.0));
         MaterialEntry::plain(gpu_material, material.double_sided)
             .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
             .with_textures(color, normal, rough, metal, ao, emissive)

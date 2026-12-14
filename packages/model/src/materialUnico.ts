@@ -1,4 +1,4 @@
-import type { SceneMaterial } from '@hestia/plugin-api';
+import type { SceneMaterial, SceneOptics } from '@hestia/plugin-api';
 import { blake3OfText } from './blake3.ts';
 import { categoriaDeMaterial, ehMaterialMetal, ehMetalEscovado, type FonteCategoria } from './categoriaMaterial.ts';
 import type { FurnitureAsset, FurnitureMaterial } from './furniture/types.ts';
@@ -37,6 +37,14 @@ export interface Mapeamento {
   variacao?: boolean;
 }
 
+/** Óptica de meio translúcido no vocabulário do modelo único (vira `SceneMaterial.optics`). */
+export interface OpticaUnica {
+  /** 0..1; 0/ausente = sem transmissão difusa. */
+  transmissao?: number;
+  absorcao?: { cor: string; distanciaM: number };
+  ondas?: { amplitudeM: number; comprimentoM: number; fase: number };
+}
+
 export type Proveniencia = 'catalogo' | 'embutida' | 'procedural' | 'usuario' | 'cor-simples';
 
 export interface MaterialUnico {
@@ -62,6 +70,8 @@ export interface MaterialUnico {
   sheen?: { cor: string; rugosidade: number; intensidade: number };
   /** W55: anisotropia de metal escovado; ausente = GGX isotrópico. */
   anisotropia?: { forca: number; rotacaoGraus: number };
+  /** 0.2.9: óptica de meio translúcido (voil, água); ausente = vidro/película de antes. */
+  optica?: OpticaUnica;
   /** W55: altura do POM em metros; ausente = sem POM (o slot de textura de altura ainda não existe no app). */
   alturaEscala?: number;
   texturas: Partial<Record<SlotTextura, TexturaRef>>;
@@ -116,6 +126,7 @@ export function canonico(m: MaterialUnico): string {
   if (m.sheen) o.sheen = { ...m.sheen };
   if (m.anisotropia) o.anisotropia = { ...m.anisotropia };
   if (m.alturaEscala !== undefined) o.alturaEscala = m.alturaEscala;
+  if (m.optica) o.optica = { ...m.optica };
   if (m.ior !== undefined && Math.abs(m.ior - 1.5) > 1e-4) o.ior = m.ior;
   if (m.emissivo) o.emissivo = { cor: m.emissivo.cor, forca: m.emissivo.forca };
   if (m.rugosidade !== undefined) o.rugosidade = m.rugosidade;
@@ -160,6 +171,10 @@ export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
   if (m.sheen) s.sheen = { color: m.sheen.cor, roughness: clamp01(m.sheen.rugosidade), intensity: clamp01(m.sheen.intensidade) };
   if (m.anisotropia) s.anisotropy = { strength: clamp01(m.anisotropia.forca), rotationDeg: m.anisotropia.rotacaoGraus };
   if (m.alturaEscala !== undefined) s.heightScale = Math.min(0.2, m.alturaEscala);
+  if (m.optica) {
+    const optics = opticaParaContrato(m.optica);
+    if (optics) s.optics = optics;
+  }
   if (m.emissivo && HEX.test(m.emissivo.cor) && finito(m.emissivo.forca) && m.emissivo.forca >= 0) {
     s.emissive = { color: m.emissivo.cor, intensity: Math.min(1000, m.emissivo.forca) };
   }
@@ -183,6 +198,41 @@ function fonteDaImagem(imagemId: string): FonteTextura {
 export function metalDoMaterial(m: Material): number {
   if (finito(m.aparencia?.metal)) return clamp01(m.aparencia!.metal!);
   return ehMaterialMetal(m) ? 1 : 0;
+}
+
+/** `SceneOptics` do contrato a partir da óptica do modelo (faixas do contrato; sem nada útil, `undefined`). */
+export function opticaParaContrato(o: OpticaUnica): SceneOptics | undefined {
+  const out: SceneOptics = {};
+  if (o.transmissao !== undefined && finito(o.transmissao) && o.transmissao > 0) out.diffuseTransmission = clamp01(o.transmissao);
+  if (o.absorcao && HEX.test(o.absorcao.cor) && finito(o.absorcao.distanciaM) && o.absorcao.distanciaM > 0) {
+    out.absorption = { color: o.absorcao.cor, distance: Math.min(100, o.absorcao.distanciaM) };
+  }
+  if (o.ondas && finito(o.ondas.amplitudeM)) {
+    out.ripple = {
+      amplitude: Math.min(0.05, Math.max(0, o.ondas.amplitudeM)),
+      wavelength: Math.min(5, Math.max(0.05, finito(o.ondas.comprimentoM) ? o.ondas.comprimentoM : 0.35)),
+      phase: finito(o.ondas.fase) ? o.ondas.fase : 0,
+    };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Óptica da aparência (`transmissao`/`absorcao`/`ondas`), com os padrões do contrato; `undefined` quando não há. */
+export function opticaDaAparencia(aparencia?: MaterialAparencia): OpticaUnica | undefined {
+  if (!aparencia) return undefined;
+  const out: OpticaUnica = {};
+  if (finito(aparencia.transmissao) && aparencia.transmissao > 0) out.transmissao = clamp01(aparencia.transmissao);
+  if (aparencia.absorcao && HEX.test(aparencia.absorcao.cor) && finito(aparencia.absorcao.distanciaM) && aparencia.absorcao.distanciaM > 0) {
+    out.absorcao = { cor: aparencia.absorcao.cor, distanciaM: Math.min(100, aparencia.absorcao.distanciaM) };
+  }
+  if (aparencia.ondas && finito(aparencia.ondas.amplitudeM)) {
+    out.ondas = {
+      amplitudeM: Math.min(0.05, Math.max(0, aparencia.ondas.amplitudeM)),
+      comprimentoM: Math.min(5, Math.max(0.05, finito(aparencia.ondas.comprimentoM) ? aparencia.ondas.comprimentoM : 0.35)),
+      fase: finito(aparencia.ondas.fase) ? aparencia.ondas.fase : 0,
+    };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
@@ -221,9 +271,15 @@ function pbrEstendido(fonte: FonteCategoria, cor: string, aparencia?: MaterialAp
  * Os mesmos campos no vocabulário do contrato (`SceneMaterial`), para os caminhos do app que montam o
  * material sem passar por `MaterialUnico` (ex.: `sceneExport.materialDaCena`). Fonte única: `pbrEstendido`.
  */
-export function pbrEstendidoDoContrato(m: Material): Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale'> {
+export function pbrEstendidoDoContrato(m: Material): Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale' | 'optics' | 'ior'> {
   const p = pbrEstendido(m, m.color, m.aparencia);
-  const out: Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale'> = {};
+  const out: Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale' | 'optics' | 'ior'> = {};
+  // 0.2.9: o caminho legado leva o IOR declarado e a óptica de meio (mesma fonte do `deMaterialDoProjeto`).
+  const ior = m.aparencia?.ior;
+  if (finito(ior) && Math.abs(ior - 1.5) > 1e-4) out.ior = Math.min(3, Math.max(1, ior));
+  const optica = opticaDaAparencia(m.aparencia);
+  const optics = optica ? opticaParaContrato(optica) : undefined;
+  if (optics) out.optics = optics;
   if (p.sheen) out.sheen = { color: p.sheen.cor, roughness: clamp01(p.sheen.rugosidade), intensity: clamp01(p.sheen.intensidade) };
   if (p.anisotropia) out.anisotropy = { strength: clamp01(p.anisotropia.forca), rotationDeg: p.anisotropia.rotacaoGraus };
   if (p.alturaEscala !== undefined) out.heightScale = Math.min(0.2, p.alturaEscala);
@@ -275,6 +331,7 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
     normalEscala,
     ...(emissivo ? { emissivo } : {}),
     ...pbrEstendido(m, m.color, ap),
+    ...(opticaDaAparencia(ap) ? { optica: opticaDaAparencia(ap) } : {}),
     ...t,
   };
 }
@@ -292,6 +349,7 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
     duplaFace: false,
     normalEscala: 1,
     ...pbrEstendido(m, m.color, m.aparencia),
+    ...(opticaDaAparencia(m.aparencia) ? { optica: opticaDaAparencia(m.aparencia) } : {}),
     ...t,
     proveniencia: t.proveniencia === 'cor-simples' ? 'procedural' : t.proveniencia,
   };

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- anotações de nível, planta de área/disciplina e corte/elevação num dono só; o arquivo já passava do limite na base e esta frente apenas acrescenta o escopo e o mover da vista de corte. */
 import { len, sub, type Vec2 } from '@hestia/geom';
 import { areaPlanOf, planAnnotationsOf, planAnnotationIds, type AreaPlan, type AreaPlanAnnotations } from './areaPlan.ts';
 import { DIM_MIN_LENGTH } from './dimension.ts';
@@ -462,14 +463,14 @@ export function annotationIdsInView(p: PlanSource, levelId: Id, planId?: Id): Id
 }
 
 /** Comandos que movem por `d` (ou, com `copy`, copiam com ids novos) as anotações de `a` que estão em `want`. */
-function moveCommandsOf(a: MovableLists, levelId: Id, planId: Id | undefined, want: ReadonlySet<Id>, d: Vec2, copy: boolean, out: AnnotationCommand[]): void {
-  const at = planId ? { levelId, planId } : { levelId };
+function moveCommandsOf(a: MovableLists, at: AnnotationView, want: ReadonlySet<Id>, d: Vec2, copy: boolean, out: AnnotationCommand[]): void {
   const shift = (v: Vec2): Vec2 => ({ x: v.x + d.x, y: v.y + d.y });
   for (const dim of a.dimensions) {
     if (!want.has(dim.id)) continue;
     const moved = { ...dim, a: shift(dim.a), b: shift(dim.b), ...(dim.textAt ? { textAt: shift(dim.textAt) } : {}), ...(dim.leaderElbow ? { leaderElbow: shift(dim.leaderElbow) } : {}), ...(dim.angular ? { angular: { ...dim.angular, center: shift(dim.angular.center) } } : {}) };
-    if (copy) out.push({ type: 'addDimension', ...at, dimension: { ...moved, id: newId('dim'), refs: undefined } });
-    else out.push({ type: 'updateDimension', ...at, id: dim.id, patch: { ...moved, refs: undefined } });
+    // A cota movida passa a ser livre: as referências (de planta e da vista) não valem mais.
+    if (copy) out.push({ type: 'addDimension', ...at, dimension: { ...moved, id: newId('dim'), refs: undefined, secRefs: undefined } });
+    else out.push({ type: 'updateDimension', ...at, id: dim.id, patch: { ...moved, refs: undefined, secRefs: undefined } });
   }
   for (const t of a.texts) {
     if (!want.has(t.id)) continue;
@@ -506,11 +507,23 @@ export function annotationMoveCommands(p: PlanSource, levelId: Id, ids: Id[], d:
   const out: AnnotationCommand[] = [];
   const pv = ownPlanView(p, levelId, planId);
   if (pv) {
-    moveCommandsOf(planAnnotationsOf(pv), levelId, pv.id, want, d, copy, out);
+    moveCommandsOf(planAnnotationsOf(pv), { levelId, planId: pv.id }, want, d, copy, out);
     return out;
   }
-  moveCommandsOf(levelLists(p, levelId), levelId, undefined, want, d, copy, out);
+  moveCommandsOf(levelLists(p, levelId), { levelId }, want, d, copy, out);
   const plan = planId ? areaPlanOf(p, planId) : undefined;
-  if (plan) moveCommandsOf(planAnnotationsOf(plan), levelId, planId, want, d, copy, out);
+  if (plan) moveCommandsOf(planAnnotationsOf(plan), { levelId, planId }, want, d, copy, out);
+  return out;
+}
+
+/**
+ * Comandos que movem (ou copiam) as anotações da vista de corte/elevação `sectionId`, pelo MESMO comando por item da
+ * planta, agora com `sectionId` no dono. Só entram as anotações da própria vista (as da planta não se misturam).
+ */
+export function sectionAnnotationMoveCommands(p: Project, sectionId: Id, levelId: Id, ids: Id[], d: Vec2, copy: boolean): AnnotationCommand[] {
+  const view = p.views.find((v) => v.id === sectionId);
+  if (!view) return [];
+  const out: AnnotationCommand[] = [];
+  moveCommandsOf(sectionAnnotationsOf(view), { levelId, sectionId }, new Set(ids), d, copy, out);
   return out;
 }

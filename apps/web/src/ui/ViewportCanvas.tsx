@@ -2104,7 +2104,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const r = sectionHeightCommand(editor.project, hd.grip, hd.z);
       if (r.command) {
         editor.applyCommand(r.command);
-        useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg: t('cvv_head_updated') } } });
+        // A rampa continua sendo editada; o aviso de inclinação acima do limite do tipo (a mesma tabela do painel)
+        // substitui o "altura atualizada" para não esconder o risco.
+        if (r.notice?.code === 'ramp-over-slope') {
+          const pct = (v: number): string => formatQuantity(unitsOf(editor.project), 'slope', v, { lang });
+          useUi.setState({ status: { key: 'cvv_height_ramp_slope', args: { slope: pct(r.notice.slope), max: pct(r.notice.max) } } });
+        } else {
+          useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg: t('cvv_head_updated') } } });
+        }
       } else if (r.reason === 'locked') {
         useUi.setState({ status: { key: 'cvv_height_locked' } });
       } else if (r.reason === 'min') {

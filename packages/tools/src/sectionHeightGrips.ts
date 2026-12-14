@@ -1,5 +1,5 @@
-import { boxOf, type Box, type Vec2 } from '@hestia/geom';
-import type { SectionOrigin, SectionResult } from '@hestia/engine';
+import { boxOf, dist, mid, type Box, type Vec2 } from '@hestia/geom';
+import { refitStairToHeight, type SectionOrigin, type SectionResult } from '@hestia/engine';
 import {
   beamElevationSpan,
   beamTypeMap,
@@ -16,13 +16,22 @@ import {
   isStair,
   isWall,
   levelElevation,
+  rampBaseZ,
+  rampMaxSlope,
+  rampTopLevel,
+  rampTopZ,
   slabTypeThickness,
+  stairBaseZ,
+  stairTopLevel,
+  stairTopZ,
   wallBaseElevation,
   wallTopElevation,
   type Command,
   type Element,
   type Id,
   type Project,
+  type Ramp,
+  type Stair,
 } from '@hestia/model';
 
 /**
@@ -52,14 +61,26 @@ export interface SectionHeightGrip {
 
 export type SectionHeightReason = 'ok' | 'no-change' | 'locked' | 'min' | 'roof-shape';
 
+/** Observação não bloqueante do arraste (o comando é aplicado e a barra de status avisa). */
+export interface SectionHeightNotice {
+  code: 'ramp-over-slope';
+  /** Inclinação resultante (fração). */
+  slope: number;
+  /** Máximo aceito pelo tipo da rampa (fração). */
+  max: number;
+}
+
 export interface SectionHeightResult {
   command: Command | null;
   /** Cota já arredondada ao milímetro (a mesma que a prévia mostra). */
   z: number;
   reason: SectionHeightReason;
+  /** Aviso a mostrar depois de aplicar o comando (ex.: rampa acima do limite do tipo). */
+  notice?: SectionHeightNotice;
 }
 
 const round3 = (v: number): number => Math.round(v * 1000) / 1000;
+const round6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 const round1 = (v: number): number => Math.round(v * 10) / 10;
 const EPS = 1e-6;
 /** Percentual máximo aceito pelo modelo (validateRoofs). */
@@ -98,11 +119,8 @@ function faixaDoElemento(p: Project, e: Element): { z0: number; z1: number } | n
   if (isSlab(e)) { const top = levelElevation(p, e.levelId) + e.heightOffset; return { z0: top - slabTypeThickness(p.slabTypes[e.typeId]!), z1: top }; }
   if (isCeiling(e)) { const top = levelElevation(p, e.levelId) + e.heightOffset; return { z0: top - ceilingTypeThickness(p.ceilingTypes[e.typeId]!), z1: top }; }
   if (isRoof(e)) { const top = levelElevation(p, e.levelId) + e.heightOffset; return { z0: top, z1: top }; }
-  if (isStair(e) || isRamp(e)) {
-    const z0 = levelElevation(p, e.levelId) + e.baseOffset;
-    const z1 = e.topLevelId ? levelElevation(p, e.topLevelId) + e.topOffset : z0 + e.height;
-    return { z0, z1 };
-  }
+  if (isStair(e)) return { z0: stairBaseZ(p, e), z1: stairTopZ(p, e) };
+  if (isRamp(e)) return { z0: rampBaseZ(p, e), z1: rampTopZ(p, e) };
   return null;
 }
 
@@ -213,6 +231,40 @@ function espessuraDoElemento(p: Project, e: Element): number {
 const semComando = (z: number, reason: SectionHeightReason): SectionHeightResult => ({ command: null, z, reason });
 
 /**
+ * Reajuste do croqui da escada pela MESMA regra do painel de níveis/propriedades: o desnível novo recalcula o número
+ * de espelhos e o espelho/piso (`refitStairToHeight`, decisão 0041). Os componentes vão no mesmo comando da altura,
+ * então o arraste inteiro continua sendo um passo de desfazer. `fixed` mantém o croqui, como no painel.
+ */
+function comReajusteDaEscada(p: Project, e: Stair, patch: Partial<Stair>): Partial<Stair> {
+  const proxima: Stair = { ...e, ...patch };
+  const fit = refitStairToHeight(p, proxima);
+  if (fit.components) patch.components = fit.components;
+  if (fit.freePath) patch.freePath = fit.freePath;
+  if (fit.manualLandings) patch.manualLandings = fit.manualLandings;
+  return patch;
+}
+
+/** Comprimento horizontal dos lances da rampa (a mesma conta de `ResolvedRamp.flightsLength`: espelho inicial→final). */
+function comprimentoDosLancesDaRampa(r: Ramp): number {
+  let total = 0;
+  for (const c of r.components) {
+    if (c.kind !== 'run') continue;
+    const first = c.risers[0];
+    const last = c.risers[c.risers.length - 1];
+    if (first && last) total += dist(mid(first.a, first.b), mid(last.a, last.b));
+  }
+  return total;
+}
+
+/** Inclinação resultante da rampa (fração) e o limite do tipo, quando há; o limite é o mesmo do painel. */
+function inclinacaoDaRampa(p: Project, r: Ramp): { slope: number; max: number | null } {
+  const run = comprimentoDosLancesDaRampa(r);
+  const slope = run > EPS ? (rampTopZ(p, r) - rampBaseZ(p, r)) / run : 0;
+  const tipo = p.rampTypes[r.typeId];
+  return { slope: round6(slope), max: tipo ? rampMaxSlope(tipo) : null };
+}
+
+/**
  * Comando da alça arrastada até a cota `z` (absoluta). Puro: só lê o projeto e devolve o comando (ou o motivo de não
  * alterar). A interface executa o comando — um passo de desfazer.
  */
@@ -271,20 +323,34 @@ export function sectionHeightCommand(p: Project, grip: SectionHeightGrip, z: num
 
   if ((grip.target === 'stair' || grip.target === 'ramp') && (isStair(e) || isRamp(e))) {
     const nivelDaCota = p.levels.find((l) => Math.abs(l.elevation - alvo) <= EPS) ?? null;
+    const topo = isStair(e) ? stairTopLevel(p, e) : rampTopLevel(p, e);
+    let patch: Partial<Stair> | Partial<Ramp>;
     if (grip.kind === 'base') {
       if (alvo >= atual.z1 - 0.01) return semComando(alvo, 'min');
-      const patch = nivelDaCota
-        ? { levelId: nivelDaCota.id, baseOffset: 0, ...(e.topLevelId ? {} : { height: round3(atual.z1 - alvo) }) }
-        : { baseOffset: round3(alvo - levelElevation(p, e.levelId)), ...(e.topLevelId ? {} : { height: round3(atual.z1 - alvo) }) };
-      return { command: { type: 'updateElements', ids: [e.id], patch }, z: alvo, reason: 'ok' };
+      // Sem nível de topo efetivo (nem automático), a altura guarda o topo; com ele, o topo vem do nível.
+      const altura = topo ? {} : { height: round3(atual.z1 - alvo) };
+      patch = nivelDaCota
+        ? { levelId: nivelDaCota.id, baseOffset: 0, ...altura }
+        : { baseOffset: round3(alvo - levelElevation(p, e.levelId)), ...altura };
+    } else {
+      if (alvo <= atual.z0 + 0.01) return semComando(alvo, 'min');
+      patch = nivelDaCota
+        ? { topLevelId: nivelDaCota.id, topOffset: 0 }
+        : topo
+          ? { topOffset: round3(alvo - topo.elevation) }
+          : { height: round3(alvo - atual.z0) };
     }
-    if (alvo <= atual.z0 + 0.01) return semComando(alvo, 'min');
-    const patch = nivelDaCota
-      ? { topLevelId: nivelDaCota.id, topOffset: 0 }
-      : e.topLevelId
-        ? { topOffset: round3(alvo - levelElevation(p, e.topLevelId)) }
-        : { height: round3(alvo - atual.z0) };
-    return { command: { type: 'updateElements', ids: [e.id], patch }, z: alvo, reason: 'ok' };
+    if (isStair(e)) {
+      const comEscada = comReajusteDaEscada(p, e, patch as Partial<Stair>);
+      return { command: { type: 'updateElements', ids: [e.id], patch: comEscada }, z: alvo, reason: 'ok' };
+    }
+    // Rampa: a inclinação é derivada do desnível; no modo 'slope' o alvo do painel acompanha. Acima do limite do tipo
+    // (a mesma tabela usada pelo painel), o comando ainda é aplicado e o resultado traz o aviso para a barra de status.
+    const proxima: Ramp = { ...e, ...(patch as Partial<Ramp>) };
+    const { slope, max } = inclinacaoDaRampa(p, proxima);
+    if (e.inputMode === 'slope' && slope > 0) (patch as Partial<Ramp>).slopeTarget = slope;
+    const notice: SectionHeightNotice | undefined = max !== null && slope > max + EPS ? { code: 'ramp-over-slope', slope, max } : undefined;
+    return { command: { type: 'updateElements', ids: [e.id], patch }, z: alvo, reason: 'ok', ...(notice ? { notice } : {}) };
   }
 
   if (grip.target === 'roof' && isRoof(e)) {

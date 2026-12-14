@@ -136,6 +136,11 @@ export function mesmoBotao(a: { f: Face; size: Size; arrow?: boolean }, b: { f: 
     && a.f.on === b.f.on && a.f.soon === b.f.soon && a.f.disabled === b.f.disabled && a.f.onClick === b.f.onClick;
 }
 
+/** Rótulo de botão grande com ponto de quebra depois de "/" (ex.: "Visibilidade/Gráficos"), que o navegador não quebra sozinho. Título e aria-label seguem com o texto original. */
+export function rotuloQuebravel(rotulo: string): string {
+  return rotulo.replace(/\//g, '/\u200b');
+}
+
 /** Clique de identidade fixa que sempre chama a versão mais recente (o `ctx` capturado no clique nunca fica velho). */
 function useCliqueEstavel(clique: () => void): () => void {
   const ref = useRef(clique);
@@ -152,7 +157,7 @@ const Btn = memo(function Btn({ f, size, arrow = false }: { f: Face; size: Size;
   return (
     <button className={cls('rb-btn', large ? 'rb-large' : 'rb-small rb-iconly', f.on && 'on', f.soon && 'soon')} title={f.title} aria-label={f.label} aria-pressed={f.on || undefined} disabled={f.disabled} onClick={f.onClick}>
       <Icon name={f.icon} size={large ? 28 : 16} />
-      {large && <span className="rb-lbl">{f.label}{arrow ? ' ▾' : ''}</span>}
+      {large && <span className="rb-lbl">{rotuloQuebravel(f.label)}{arrow ? ' ▾' : ''}</span>}
       {!large && <span className="rb-lbl-s">{f.label}</span>}
     </button>
   );
@@ -223,7 +228,7 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
         <Icon name={f.icon} size={28} />
       </button>
       <button className="rb-btn rb-bottom" aria-haspopup="menu" title={label} onClick={open}>
-        <span className="rb-lbl">{label} ▾</span>
+        <span className="rb-lbl">{rotuloQuebravel(label)} ▾</span>
       </button>
       {menu}
     </div>

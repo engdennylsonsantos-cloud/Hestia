@@ -3,7 +3,7 @@ import {
   sectionMarkGeometry,
   sectionPoints,
   sectionSheetNumberOf,
-  SECTION_TEXT_MM,
+  sectionMarkLookOf,
   type Project,
 } from '@hestia/model';
 import { DXF_LAYER_CORTES, DXF_LAYER_ELEVACOES, type DxfSectionMarks } from './dxf.ts';
@@ -43,7 +43,7 @@ export function sectionMarksDxfOf(p: Pick<Project, 'views' | 'elements' | 'sheet
       out.texts.push({
         at: label.at,
         text: label.text,
-        height: (view.mark?.textMm ?? SECTION_TEXT_MM) * mPerMm,
+        height: sectionMarkLookOf(view.kind, view.mark).textMm * mPerMm,
         rotation: label.rotation,
         layer,
       });

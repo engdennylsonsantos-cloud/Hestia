@@ -96,6 +96,7 @@ import { usePreventivoUi } from './preventivo/preventivoStore.ts';
 import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
 import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
+import { tamanhoDoQuadro } from './tamanhoDoQuadro.ts';
 
 interface Pt {
   x: number;
@@ -394,7 +395,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     void c.iniciar();
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
-      setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+      // Variação de 1 a 2 px (a barra de opções da ferramenta cresce 1 px) não refaz o buffer da GPU: `setSize` do three.js realoca
+      // os buffers e custava ~200 ms a cada troca de ferramenta. A diferença de 1 px no canvas esticado é invisível.
+      setSize((atual) => tamanhoDoQuadro(atual, { w: Math.round(r.width), h: Math.round(r.height) }));
     });
     ro.observe(el);
     return () => {

@@ -91,7 +91,9 @@ export function PluginPanels(): ReactElement | null {
   const { t, lang } = useT();
   usePluginRegistryVersion();
   const selection = useUi((s) => s.selection);
-  useUi((s) => s.previewTick); // o projeto mudou: os valores mostrados acompanham
+  // O projeto mudou: os valores mostrados acompanham. Sem painéis de suplemento não há valores a acompanhar: não assina o
+  // `previewTick` (que sobe a cada movimento do mouse na planta).
+  useUi((s) => (pluginRegistry.panels().length > 0 ? s.previewTick : 0));
   const [recolhido, setRecolhido] = useState(lerRecolhido);
   const paineis = pluginRegistry.panels();
   if (paineis.length === 0) return null;

@@ -4,15 +4,18 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Material } from '@hestia/model';
 import { aplicarTexturaTriplanar, removerTexturaTriplanar } from '@hestia/render';
 import { texturas3d } from '../../../editor/texturas3d.ts';
+import { criarRecursoCompartilhado } from './recursoCompartilhado.ts';
 import { FRESTA, RAIO_CANTO, TONS_LADRILHO, gerarLadrilhos, gradeLadrilhos, parametrosMaterial } from './sceneMaterial.ts';
 
 export type PreviewShape = 'sphere' | 'cube' | 'plane';
 
-/** Renderizador WebGL único (um contexto para todas as prévias), contado por referência. */
-let compartilhado: { renderer: THREE.WebGLRenderer; env: THREE.Texture; usos: number } | null = null;
-
-export function obterRenderer(): { renderer: THREE.WebGLRenderer; env: THREE.Texture } {
-  if (!compartilhado) {
+/**
+ * Renderizador WebGL único (um contexto para todas as prévias), contado por referência e RETIDO por 2 min depois da última
+ * prévia fechada: reabrir o navegador de materiais não recria o contexto, o ambiente (PMREM) nem recompila os shaders.
+ */
+const RETENCAO_MS = 120_000;
+const recurso = criarRecursoCompartilhado<{ renderer: THREE.WebGLRenderer; env: THREE.Texture }>(
+  () => {
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -28,18 +31,27 @@ export function obterRenderer(): { renderer: THREE.WebGLRenderer; env: THREE.Tex
       (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x?.dispose());
     });
     pmrem.dispose();
-    compartilhado = { renderer, env, usos: 0 };
-  }
-  compartilhado.usos++;
-  return compartilhado;
+    return { renderer, env };
+  },
+  ({ renderer, env }) => {
+    env.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  },
+  RETENCAO_MS,
+);
+
+export function obterRenderer(): { renderer: THREE.WebGLRenderer; env: THREE.Texture } {
+  return recurso.obter();
 }
 
 export function liberarRenderer(): void {
-  if (!compartilhado || --compartilhado.usos > 0) return;
-  compartilhado.env.dispose();
-  compartilhado.renderer.dispose();
-  compartilhado.renderer.forceContextLoss();
-  compartilhado = null;
+  recurso.liberar();
+}
+
+/** O contexto compartilhado já existe? Sim: a prévia entra já; não: espera o diálogo pintar antes de criá-lo. */
+export function rendererPronto(): boolean {
+  return recurso.pronto();
 }
 
 /** Sombra de contato: gradiente radial gerado por código (DataTexture), sem canvas 2D. */

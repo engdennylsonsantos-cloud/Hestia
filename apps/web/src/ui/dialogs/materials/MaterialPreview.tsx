@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactElement } from 'react';
 import type { Material } from '@hestia/model';
 import { texturas3d } from '../../../editor/texturas3d.ts';
-import { criarCena, liberarRenderer, obterRenderer, type CenaMaterial, type PreviewShape } from './cenaMaterial3d.ts';
+import { criarCena, liberarRenderer, obterRenderer, rendererPronto, type CenaMaterial, type PreviewShape } from './cenaMaterial3d.ts';
 
 export type { PreviewShape };
 
@@ -27,20 +27,48 @@ export function MaterialPreview({ material, shape, size = 220, low = false, cena
   const cenaRef = useRef<CenaMaterial | null>(null);
   const desenharRef = useRef<() => void>(() => {});
   const rot = useRef({ yaw: -0.5, pitch: 0.1 });
-  const latest = useRef({ material, shape });
-  latest.current = { material, shape };
+  const latest = useRef({ material, shape, cenario });
+  latest.current = { material, shape, cenario };
 
-  // Cena e renderer: nascem ao montar (ou ao mudar `low`) e são descartados ao desmontar.
+  // Cena e renderer: nascem ao montar (ou ao mudar `low`) e são descartados ao desmontar. Na primeira vez (sem contexto WebGL
+  // ainda), a criação do contexto, do ambiente e dos shaders (centenas de ms) espera o diálogo pintar: ele abre na hora e a
+  // prévia aparece logo depois. Com o contexto retido de uma abertura anterior, a prévia entra já.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof document === 'undefined') return;
+    let encerrado = false;
+    let liberar: (() => void) | null = null;
+    let adiar: number | null = null;
+    let adiar2: ReturnType<typeof setTimeout> | null = null;
+    const iniciar = (): void => {
+      if (encerrado) return;
+      liberar = montar(canvas);
+    };
+    if (rendererPronto()) iniciar();
+    else {
+      adiar = requestAnimationFrame(() => {
+        adiar2 = setTimeout(iniciar, 0);
+      });
+    }
+    return () => {
+      encerrado = true;
+      if (adiar !== null) cancelAnimationFrame(adiar);
+      if (adiar2 !== null) clearTimeout(adiar2);
+      liberar?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [low]);
+
+  /** Monta a cena na prévia e devolve a função que a desfaz. */
+  const montar = (canvas: HTMLCanvasElement): (() => void) | null => {
     let compartilhado: ReturnType<typeof obterRenderer>;
     try {
       compartilhado = obterRenderer();
     } catch {
-      return; // sem WebGL: o canvas fica vazio (o rótulo continua acessível)
+      return null; // sem WebGL: o canvas fica vazio (o rótulo continua acessível)
     }
     const cena = criarCena(compartilhado.env, latest.current.shape, latest.current.material, low);
+    cena.definirCenario(latest.current.cenario);
     cenaRef.current = cena;
     const ctx = canvas.getContext('2d');
     let frame = 0;
@@ -74,7 +102,7 @@ export function MaterialPreview({ material, shape, size = 220, low = false, cena
       cena.dispose();
       liberarRenderer();
     };
-  }, [low]);
+  };
 
   // Material e forma: só atualizam o MeshPhysicalMaterial / visibilidade, sem recriar a cena.
   useEffect(() => {

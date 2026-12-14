@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { areaPlanToolAllowed, editor } from '../../editor/controller.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
@@ -19,7 +19,7 @@ import { duplicateViewAction } from '../../editor/sectionViewActions.ts';
 import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
 
 /** Tudo que um botão da faixa precisa para se desenhar e reagir; vem de `useFace` a partir do item do modelo. */
-interface Face {
+export interface Face {
   icon: string;
   label: string;
   title: string;
@@ -126,10 +126,28 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
 const cls = (...c: Array<string | false>): string => c.filter(Boolean).join(' ');
 
 /**
+ * Dois botões da faixa desenham igual quando a face tem os mesmos campos visíveis (e o mesmo clique estável, ver
+ * `useCliqueEstavel`) e o mesmo tamanho: um redesenho da faixa por seleção, edição ou ferramenta só refaz os botões cuja
+ * aparência mudou, em vez dos 70 e tantos botões com os ícones.
+ */
+export function mesmoBotao(a: { f: Face; size: Size; arrow?: boolean }, b: { f: Face; size: Size; arrow?: boolean }): boolean {
+  return a.size === b.size && !!a.arrow === !!b.arrow
+    && a.f.icon === b.f.icon && a.f.label === b.f.label && a.f.title === b.f.title
+    && a.f.on === b.f.on && a.f.soon === b.f.soon && a.f.disabled === b.f.disabled && a.f.onClick === b.f.onClick;
+}
+
+/** Clique de identidade fixa que sempre chama a versão mais recente (o `ctx` capturado no clique nunca fica velho). */
+function useCliqueEstavel(clique: () => void): () => void {
+  const ref = useRef(clique);
+  useLayoutEffect(() => { ref.current = clique; });
+  return useCallback(() => ref.current(), []);
+}
+
+/**
  * Botão de uma peça só. O grande mostra ícone e rótulo; o pequeno é só ícone (o rótulo vai no tooltip e no aria-label,
  * com o atalho quando há), como no Revit.
  */
-function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean }): ReactElement {
+const Btn = memo(function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean }): ReactElement {
   const large = size === 'large';
   return (
     <button className={cls('rb-btn', large ? 'rb-large' : 'rb-small rb-iconly', f.on && 'on', f.soon && 'soon')} title={f.title} aria-label={f.label} aria-pressed={f.on || undefined} disabled={f.disabled} onClick={f.onClick}>
@@ -138,7 +156,7 @@ function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean 
       {!large && <span className="rb-lbl-s">{f.label}</span>}
     </button>
   );
-}
+}, mesmoBotao);
 
 /** Menu suspenso fixo na tela (a faixa rola na horizontal e cortaria um menu posicionado dentro dela). */
 function Menu({ anchor, onClose, children }: { anchor: DOMRect; onClose: () => void; children: ReactElement[] }): ReactElement {
@@ -277,10 +295,11 @@ export function ItemView({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx
 
 function Leaf({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
   const f = useFace(item, ctx, lang);
-  return <Btn f={f} size={item.kind === 'stack' ? 'small' : item.size} />;
+  const clique = useCliqueEstavel(f.onClick);
+  return <Btn f={{ ...f, onClick: clique }} size={item.kind === 'stack' ? 'small' : item.size} />;
 }
 
-export function PanelView({ panel, ctx, lang, titleFirst = false }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang; titleFirst?: boolean }): ReactElement {
+export const PanelView = memo(function PanelView({ panel, ctx, lang, titleFirst = false }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang; titleFirst?: boolean }): ReactElement {
   const title = <div className="rb-title">{txt(panel.title, lang)}</div>;
   return (
     <div className="rb-panel" data-panel={panel.id} role="group" aria-label={txt(panel.title, lang)}>
@@ -289,7 +308,7 @@ export function PanelView({ panel, ctx, lang, titleFirst = false }: { panel: Rib
       {titleFirst ? null : title}
     </div>
   );
-}
+});
 
 /** Botão só de ícone (barra de acesso rápido), com o mesmo comportamento dos botões da faixa. */
 export function QuickButton({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {

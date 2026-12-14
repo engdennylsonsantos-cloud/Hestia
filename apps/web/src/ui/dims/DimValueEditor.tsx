@@ -22,7 +22,8 @@ export function DimValueEditor(): ReactElement | null {
   const planKind = useUi((s) => s.planKind);
   const planViewId = useUi((s) => s.planViewId);
   const sectionId = useUi((s) => s.sectionId);
-  useUi((s) => s.previewTick);
+  // Só acompanha o `previewTick` (pan/zoom/mouse) com um campo de valor aberto; fechado, não re-renderiza a cada movimento.
+  useUi((s) => (s.dimEditId ? s.previewTick : 0));
   const [text, setText] = useState('');
   const [fixed, setFixed] = useState<'a' | 'b' | undefined>(undefined);
   const [invalid, setInvalid] = useState(false);

@@ -11,16 +11,17 @@ import { useUi } from '../editor/state.ts';
  */
 export function FurniturePlanOverlay(): ReactElement | null {
   const p = useProject();
-  const tick = useUi((s) => s.previewTick);
   const levelId = useUi((s) => s.levelId);
   const selection = useUi((s) => s.selection);
-  // `tick` muda a cada pan/zoom (previewTick): a leitura do viewport acompanha.
-  void tick;
-  const viewport = editor.viewport();
   const items = useMemo(
     () => Object.values(p.elements).filter(isFurniture).filter((f) => f.levelId === levelId),
     [p, levelId],
   );
+  // `tick` muda a cada pan/zoom (previewTick): a leitura do viewport acompanha. Sem móveis importados no nível não há o que
+  // reprojetar, e o componente não assina o tick (um por movimento do mouse).
+  const tick = useUi((s) => (items.length > 0 ? s.previewTick : 0));
+  void tick;
+  const viewport = editor.viewport();
   if (!viewport || items.length === 0) return null;
   const sel = new Set(selection);
   return (

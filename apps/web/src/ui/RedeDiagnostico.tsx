@@ -16,8 +16,9 @@ import { useT, type Dict, type Lang } from '../editor/i18n.ts';
 
 type Tradutor = ReturnType<typeof useT>['t'];
 
-/** Até este número de avisos os planos saem todos na montagem do painel (poucas dezenas de ms); acima disso, em lotes. */
-const AVISOS_PLANEJADOS_DE_UMA_VEZ = 40;
+// Até aqui o plano de correção sai junto com o painel; acima disso entra em lotes depois do primeiro desenho. O plano de cada aviso
+// é um ensaio num projeto descartável (~5 ms cada): 40 deles bloqueavam a abertura do painel por ~180 ms.
+const AVISOS_PLANEJADOS_DE_UMA_VEZ = 6;
 
 /** Motivos fixos de `ligacoesCompativeis` (engine, português) para a chave de tradução. Outro texto cai em `rede_motivo_outro`. */
 const CHAVE_MOTIVO: Record<string, 'rede_motivo_dominio' | 'rede_motivo_secao' | 'rede_motivo_bitola' | 'rede_motivo_direcao' | 'rede_motivo_fluxo'> = {

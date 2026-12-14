@@ -67,11 +67,11 @@ export function materials(lang: Lang = 'pt'): Material[] {
     mat('mat_madeira_topo', t(lang, 'md_mat_timber_end'), '#a9794a', 'timberEnd'),
     mat('mat_camara_ar', t(lang, 'md_mat_air_gap'), '#ffffff', 'none', { opacity: 1, cost: 0 }),
     mat('mat_chapa_aco', t(lang, 'md_mat_steel_sheet'), '#7b8189', 'steel', { unit: 'm2' }),
-    // Água da piscina: IOR 1,33, absorção por profundidade (verde-azulado que escurece no fundo) e ondulação leve.
+    // Água da piscina: IOR 1,33, absorção por profundidade (turquesa que escurece no fundo: o vermelho some primeiro) e ondulação leve.
     mat('mat_agua', t(lang, 'md_mat_water'), '#3f9fd0', 'none', {
       gloss: 0.85,
       opacity: 0.55,
-      aparencia: { ior: 1.33, absorcao: { cor: '#2a7f8f', distanciaM: 2 }, ondas: { amplitudeM: 0.003, comprimentoM: 0.35, fase: 0 } },
+      aparencia: { ior: 1.33, absorcao: { cor: '#89e1ed', distanciaM: 3 }, ondas: { amplitudeM: 0.002, comprimentoM: 0.45, fase: 0 } },
     }),
     ...materiaisExtras(lang),
   ];

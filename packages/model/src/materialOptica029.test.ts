@@ -32,7 +32,7 @@ describe('contrato exportado', () => {
   it('mat_agua: IOR 1,33 e óptica de água; voil: transmissão 0,6; veludo e blackout sem óptica', () => {
     const a = paraSceneMaterial('mat_agua', deMaterialDoProjeto(agua()));
     expect(a.ior).toBe(1.33);
-    expect(a.optics).toEqual({ absorption: { color: '#2a7f8f', distance: 2 }, ripple: { amplitude: 0.003, wavelength: 0.35, phase: 0 } });
+    expect(a.optics).toEqual({ absorption: { color: '#89e1ed', distance: 3 }, ripple: { amplitude: 0.002, wavelength: 0.45, phase: 0 } });
     const voil = paraSceneMaterial('v', deMaterialDeComponente(materialDoCatalogoUnico('comp_tecido_voil')!));
     expect(voil.optics).toEqual({ diffuseTransmission: 0.6 });
     expect(paraSceneMaterial('v', deMaterialDeComponente(materialDoCatalogoUnico('comp_tecido_veludo')!)).optics).toBeUndefined();
@@ -42,7 +42,7 @@ describe('contrato exportado', () => {
   it('a forma canônica muda com a fase da onda e não muda sem óptica', () => {
     const m = agua();
     const a = deMaterialDoProjeto(m);
-    const b = deMaterialDoProjeto({ ...m, aparencia: { ...m.aparencia, ondas: { amplitudeM: 0.003, comprimentoM: 0.35, fase: 2 } } });
+    const b = deMaterialDoProjeto({ ...m, aparencia: { ...m.aparencia, ondas: { amplitudeM: 0.002, comprimentoM: 0.45, fase: 2 } } });
     expect(chaveDeConteudo(a)).not.toBe(chaveDeConteudo(b));
     expect(canonico(a)).toContain('"optica"');
     const tinta = deMaterialDoProjeto(DEFAULT_MATERIALS.find((x) => x.id === 'mat_tinta')!);

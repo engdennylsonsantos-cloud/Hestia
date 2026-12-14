@@ -87,8 +87,8 @@ describe('água da piscina (mat_agua)', () => {
     expect(r.scene.opacity).toBe(0.55);
     expect(r.scene.alphaMode).toBe('blend');
     expect(r.scene.optics).toEqual({
-      absorption: { color: '#2a7f8f', distance: 2 },
-      ripple: { amplitude: 0.003, wavelength: 0.35, phase: 0 },
+      absorption: { color: '#89e1ed', distance: 3 },
+      ripple: { amplitude: 0.002, wavelength: 0.45, phase: 0 },
     });
     expect(validateSceneMaterial133(r.scene)).toEqual([]);
   });
@@ -105,7 +105,7 @@ describe('água da piscina (mat_agua)', () => {
   it('o caminho legado também leva IOR e óptica', () => {
     const { material } = materialDaCena(agua(), { catalogo: null, base: '' });
     expect(material.ior).toBe(1.33);
-    expect(material.optics?.absorption).toEqual({ color: '#2a7f8f', distance: 2 });
+    expect(material.optics?.absorption).toEqual({ color: '#89e1ed', distance: 3 });
   });
 
   it('material comum de projeto não ganha óptica nem IOR (saída de antes)', () => {

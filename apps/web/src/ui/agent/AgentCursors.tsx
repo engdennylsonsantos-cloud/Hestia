@@ -12,7 +12,8 @@ import { useAgentUi } from '../../session/store.ts';
  */
 export function AgentCursors(): ReactElement | null {
   const lista = useAgentUi((s) => s.sessions);
-  const tick = useUi((s) => s.previewTick);
+  // Sem sessão de agente não há cursor fantasma a reprojetar: não assina o `previewTick` (um por movimento do mouse).
+  const tick = useUi((s) => (lista.length > 0 ? s.previewTick : 0));
   const levelId = useUi((s) => s.levelId);
   const view = useUi((s) => s.view);
   const planKind = useUi((s) => s.planKind);

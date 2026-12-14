@@ -6,6 +6,7 @@ import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useFamilia } from './familia/familiaStore.ts';
 import { FAMILIAS_GALERIA } from './familia/familiaNovo.ts';
+import { usuarioEmGesto } from '../editor/atividadeUsuario.ts';
 import { aquecerBibliotecaEmLotes, desenharMiniatura } from './familia/preaquecerGaleria.ts';
 import { ALTURA_CARTAO, ESPACO_CARTAO, calcularJanelaGrade, colunasDaGrade, posicaoDoItem } from './familia/gradeVirtual.ts';
 import { tm } from './moveisTextos.ts';
@@ -82,11 +83,29 @@ function agendarMiniatura(tarefa: () => void): () => void {
   };
 }
 
-/** Agenda ocioso do pré-aquecimento da galeria (fora do tempo de uso da Biblioteca). */
+/** Quietude (ms sem clique, tecla ou roda) que o pré-aquecimento da galeria espera antes de cada família. */
+const QUIETUDE_PREAQUECIMENTO_MS = 1500;
+
+/**
+ * Agenda ocioso do pré-aquecimento da galeria (fora do tempo de uso da Biblioteca). Cada família pode custar até ~180 ms numa
+ * tarefa só, então ele nunca roda no meio do trabalho da pessoa (ferramenta, seleção, abrir um painel): se houve gesto há menos
+ * de `QUIETUDE_PREAQUECIMENTO_MS`, a tarefa é adiada. O `timeout` do `requestIdleCallback` deixava o aquecimento rodar mesmo
+ * com a pessoa ocupada, e era uma fonte de travadas aleatórias.
+ */
 function agendarOciosoGaleria(tarefa: () => void): void {
   const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
-  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(tarefa, { timeout: 1000 });
-  else window.setTimeout(tarefa, 300);
+  const rodar = (): void => {
+    if (usuarioEmGesto(QUIETUDE_PREAQUECIMENTO_MS)) {
+      window.setTimeout(agendar, QUIETUDE_PREAQUECIMENTO_MS / 3);
+      return;
+    }
+    tarefa();
+  };
+  const agendar = (): void => {
+    if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(rodar, { timeout: 5000 });
+    else window.setTimeout(rodar, 300);
+  };
+  agendar();
 }
 
 /** Valor que só acompanha `valor` depois de `atrasoMs` sem mudanças (debounce da busca). */

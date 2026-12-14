@@ -743,6 +743,13 @@ export class VisualizadorFamilia {
 
   private notificarPassarVao(hover: HoverVao3D | null): void { this.notificar(this.ouvintesPassarVao, hover); }
 
+  /** Desenha agora, sem gerar imagem: quem lê os pixels do canvas em seguida (miniatura) evita codificar um PNG que não usa. */
+  desenharAgora(): boolean {
+    if (this.destruido) return false;
+    this.renderer.render(this.cena, this.cameraVista);
+    return true;
+  }
+
   /** Desenha agora e devolve a imagem do canvas (PNG em data URL): para miniaturas 3D com o material real. */
   capturar(): string {
     if (this.destruido) return '';

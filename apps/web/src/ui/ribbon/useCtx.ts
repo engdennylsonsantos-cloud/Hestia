@@ -1,4 +1,4 @@
-import { useDeferredValue } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useProject } from '../../editor/controller.ts';
 import { usePerimeter } from '../../editor/perimeter.ts';
@@ -18,5 +18,12 @@ export function useRibbonCtx(): RibbonCtx {
   })));
   // A faixa lê a seleção num desenho de prioridade baixa: o clique/caixa não espera o redesenho de todos os botões.
   const selection = useDeferredValue(ui.selection);
-  return { ...ui, selection, p, perimetro: perim.active ? { modify: perim.modify, selecting: perim.selecting === true } : null };
+  // Mesma identidade enquanto nada do que a faixa lê mudou: os painéis (`memo`) só redesenham quando o contexto muda de fato.
+  const perimAtivo = perim.active;
+  const perimModify = perim.modify;
+  const perimSelecting = perim.selecting === true;
+  return useMemo(
+    () => ({ ...ui, selection, p, perimetro: perimAtivo ? { modify: perimModify, selecting: perimSelecting } : null }),
+    [ui, selection, p, perimAtivo, perimModify, perimSelecting],
+  );
 }

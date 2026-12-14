@@ -1,5 +1,5 @@
 import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
-import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, viewportLabel } from '@hestia/model';
+import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText } from '@hestia/model';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 
@@ -20,10 +20,12 @@ const SCALE_BAR_H_MM = 1.6;
 const SCALE_BAR_GAP_MM = 3;
 /** Largura média de um caractere (fração da altura), a mesma estimativa de `plan/dimLabels.ts`. */
 const CHAR_W = 0.6;
-/** Linha da escala na legenda (NBR 6492): 80% do tamanho do nome, abaixo da linha (ou do nome, sem linha). */
-const SCALE_LINE_RATIO = 0.8;
 /** Folga entre a linha sob o nome e a escala (mm de papel). */
 const SCALE_LINE_GAP_MM = 0.5;
+/** Folga entre o nome e a escala ao lado (mm de papel). */
+const SCALE_BESIDE_GAP_MM = 2;
+/** Folga entre o número da vista e o nome (mm de papel). */
+const NUMBER_GAP_MM = 1.5;
 /** Linha sob o nome: 1 mm abaixo da base do texto do nome. */
 const RULE_DROP_MM = 1;
 
@@ -104,28 +106,39 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
   const out = emptyParts();
   const box = sheetInnerBox(s);
   out.paths.push({ pts: rectPts(box.x0, box.y0, box.x1, box.y1), closed: true, widthMm: FRAME_MM, color: paperInk });
-  for (const v of s.viewports) {
+  for (const [viewIndex, v] of s.viewports.entries()) {
     // Moldura e legenda são opcionais por vista (Revit: *Crop Region* e *View Title*).
     if (viewportFrameVisible(v)) {
       out.paths.push({ pts: rectPts(v.at.x, v.at.y, v.at.x + v.size.w, v.at.y + v.size.h), closed: true, widthMm: VIEW_MM, color: paperInk });
     }
-    const label = viewportLabel(v);
+    const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);
     const yBase = v.at.y - 3.5;
-    out.texts.push({ at: { x: v.at.x, y: yBase }, text: name, sizeMm: label.sizeMm, rotation: 0, center: false, color: paperInk });
+    let xName = v.at.x;
+    if (label.showNumber && label.number) {
+      out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
+      xName = v.at.x + label.number.length * label.numberSizeMm * CHAR_W + NUMBER_GAP_MM;
+    }
+    out.texts.push({ at: { x: xName, y: yBase }, text: name, sizeMm: label.nameSizeMm, rotation: 0, center: false, color: paperInk });
     const yRule = yBase - RULE_DROP_MM;
     if (label.rule) {
-      // Linha do Revit sob o nome: metade da caixa, no mínimo 20 mm, nunca maior que a caixa.
+      // Linha sob o nome: metade da caixa, no mínimo 20 mm, nunca maior que a caixa.
       const w = Math.min(v.size.w, Math.max(20, v.size.w / 2));
-      out.paths.push({ pts: [{ x: v.at.x, y: yRule }, { x: v.at.x + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
+      out.paths.push({ pts: [{ x: xName, y: yRule }, { x: xName + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
     }
-    // Escala logo abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`.
-    const scaleMm = label.sizeMm * SCALE_LINE_RATIO;
-    const yScale = yRule - SCALE_LINE_GAP_MM - scaleMm;
-    out.texts.push({ at: { x: v.at.x, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: scaleMm, rotation: 0, center: false, color: paperInk });
     const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'tabelaDimensionamentoHidraulico';
-    if (label.scaleBar && !semEscala) scaleBarParts(out, v.at.x + name.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
+    if (label.showScale) {
+      if (label.scalePosition === 'beside') {
+        const xScale = xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BESIDE_GAP_MM;
+        out.texts.push({ at: { x: xScale, y: yBase }, text: scaleCaptionOf(v.view, v, lang), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
+      } else {
+        // Escala abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`.
+        const yScale = yRule - SCALE_LINE_GAP_MM - label.scaleSizeMm;
+        out.texts.push({ at: { x: xName, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
+      }
+      if (label.scaleBar && !semEscala) scaleBarParts(out, xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
+    }
   }
   const tb = s.titleBlock;
   const x0 = box.x1 - STAMP_W;

@@ -224,7 +224,7 @@ export function sectionOfPool(p: Project, pool: Pool, line: SectionLine): PoolSe
   const empty: PoolSection = { cut: [], beyond: [], zMin: 0, zMax: 0 };
   const parts = poolParts(p, pool);
   if (parts.length === 0) return empty;
-  const { d, n, slab } = sectionFrame(line);
+  const { d, n, slab, length } = sectionFrame(line);
   const along = (v: Vec2): number => (v.x - line.a.x) * d.x + (v.y - line.a.y) * d.y;
   const dist = (v: Vec2): number => (v.x - line.a.x) * n.x + (v.y - line.a.y) * n.y;
   const cutPieces: Array<{ part: PoolPart; polys: MultiPolygon; order: number }> = [];
@@ -234,7 +234,8 @@ export function sectionOfPool(p: Project, pool: Pool, line: SectionLine): PoolSe
     if (part.kind === 'edge') return; // a capa da borda é desenhada junto com a parede (sectionZ1)
     const polys: MultiPolygon = [];
     for (const poly of part.poly) {
-      for (const [a, b] of lineIntervals(poly, line.a, d, n).filter(([x, y]) => y - x > 1e-6)) {
+      // O corte vale só entre a e b: o trecho da piscina além das pontas da linha fica de fora.
+      for (const [a, b] of lineIntervals(poly, line.a, d, n).map(([x, y]) => [Math.max(0, x), Math.min(length, y)] as [number, number]).filter(([x, y]) => y - x > 1e-6)) {
         const z1 = part.sectionZ1 ?? part.z1;
         if (part.top) {
           const at = (t: number): number => part.top!({ x: line.a.x + d.x * t, y: line.a.y + d.y * t });

@@ -94,7 +94,8 @@ export function terrenoCorteOps(
     if (l.papel === 'cortado') {
       if (!noFill && pts.length >= 3) {
         const cor = paint.visual === 'shaded' ? base : mix(base, papel, dark ? 0.5 : 0.58);
-        const hatch = hatchFor(material?.hatch, hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
+        // Sem material de solo na biblioteca (defeito D8), o corpo cortado leva a hachura de terra; um material com hachura própria vence.
+        const hatch = hatchFor(material?.hatch ?? 'earth', hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
         out.fills.push({ polygons: [[pts]], color: fillColor(cor, paint), alpha: paint.alpha, hatch });
       }
       out.strokes.push({ pts, closed: true, ...paint.cut, color: cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint), alpha: 1 });

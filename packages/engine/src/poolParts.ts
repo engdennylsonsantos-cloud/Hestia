@@ -43,7 +43,7 @@ export interface PoolPart {
   top?: (v: Vec2) => number;
   /** No corte o topo da parede vai até aqui (a capa da borda é desenhada junto); ausente = `z1`. */
   sectionZ1?: number;
-  /** Hachura própria do corte (água). */
+  /** Hachura própria do corte: água, ou concreto armado da estrutura quando o revestimento não tem hachura. */
   hatch?: HatchKind;
   /** Elemento interno de origem, quando é peça de um deles. */
   internalId?: string;
@@ -98,8 +98,12 @@ export function poolParts(p: Project, source: Pool): PoolPart[] {
   const lv = poolLevels(p, pool, type);
   const out: PoolPart[] = [];
   const id = pool.id;
+  // A caixa cortada mostra o corpo estrutural: o revestimento (cerâmica, vinil) não tem hachura, então vale a de concreto armado.
+  const estrutural = new Set<PoolPartKind>(['floor', 'wall', 'edge', 'lip', 'trough', 'internal']);
   const add = (part: Omit<PoolPart, 'poolId'>): void => {
-    if (nonEmpty(part.poly) && (part.z1 - part.z0 > 1e-6 || part.top)) out.push({ poolId: id, ...part });
+    const h = p.materials[part.materialId]?.hatch;
+    const hatch = part.hatch ?? (estrutural.has(part.kind) && (h === undefined || h === 'none') ? 'rcConcrete' : undefined);
+    if (nonEmpty(part.poly) && (part.z1 - part.z0 > 1e-6 || part.top)) out.push({ poolId: id, ...part, ...(hatch ? { hatch } : {}) });
   };
   const waterMat = type.waterMaterialId ?? 'mat_agua';
   const maxDepth = Math.max(0.05, lv.waterTop - lv.bottom);
@@ -130,7 +134,7 @@ export function poolParts(p: Project, source: Pool): PoolPart[] {
 
   // Água: o corpo inteiro até o nível d'água (a superfície passa por cima da mureta dos lados infinitos).
   const surface = poolWaterSurface(pool, type);
-  add({ kind: 'water', materialId: waterMat, poly: surface, z0: lv.bottom, z1: lv.waterTop, hatch: 'horizontal' });
+  add({ kind: 'water', materialId: waterMat, poly: surface, z0: lv.bottom, z1: lv.waterTop, hatch: 'eps' });
 
   // Calha dos lados infinitos: canal externo mais baixo, com mureta externa e cabeceiras.
   const tr = poolTroughOf(pool);

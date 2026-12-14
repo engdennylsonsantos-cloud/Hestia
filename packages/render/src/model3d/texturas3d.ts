@@ -48,6 +48,8 @@ export function mapeamentoDaTextura(t: Pick<MaterialTextura, 'escalaMetros' | 'r
 
 /** Parte da chave do material que identifica a textura aplicada (vazia sem textura carregada). */
 export function chaveDaTextura(m: Material | undefined, provedor: TexturasProvedor3D | null): string {
+  const escN = m?.aparencia?.normalEscala;
+  const nSuf = escN !== undefined && escN !== 1 ? `:n${escN}` : '';
   const t = m?.aparencia?.textura;
   if (!t || !provedor) {
     const rm = m?.aparencia?.relevoMapa;
@@ -56,12 +58,12 @@ export function chaveDaTextura(m: Material | undefined, provedor: TexturasProved
     const mn = rm ? provedor.obter(rm) : undefined;
     const mr = rg ? provedor.obter(rg) : undefined;
     if (!mn?.normal && !mr?.rugosidade) return '';
-    return `txm:${rm ?? ''}:${rg ?? ''}:${mn?.normal ? 'n' : ''}${mr?.rugosidade ? 'r' : ''}`;
+    return `txm:${rm ?? ''}:${rg ?? ''}:${mn?.normal ? 'n' : ''}${mr?.rugosidade ? 'r' : ''}${nSuf}`;
   }
   const mapas = provedor.obter(t.imagemId);
   if (!mapas) return '';
   const conv = mapas.convencaoNormal === 'gl' ? ':gl' : '';
-  return `tx:${t.imagemId}:${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}:${t.escalaMetros}:${t.rotacao}:${t.deslocamento[0]},${t.deslocamento[1]}:${t.repetir ? 1 : 0}${conv}`;
+  return `tx:${t.imagemId}:${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}:${t.escalaMetros}:${t.rotacao}:${t.deslocamento[0]},${t.deslocamento[1]}:${t.repetir ? 1 : 0}${conv}${nSuf}`;
 }
 
 const GLSL_VERTEX_DECL = `
@@ -149,11 +151,15 @@ const GLSL_NORMAL = `
 {
   vec3 tpN = normalize(cross(dFdx(vTpPos), dFdy(vTpPos)));
   vec3 tpW = tpBlend(tpN);
-  // Mapa normal: tpMap.w = -1 em DirectX (Y invertido) e +1 em OpenGL (_NormalGL).
+  // Mapa normal: sinal de tpMap.w = -1 em DirectX (Y invertido) e +1 em OpenGL (_NormalGL); |tpMap.w| = escala normal.
+  float tpFlipY = tpMap.w >= 0.0 ? 1.0 : -1.0;
+  float tpNScale = abs(tpMap.w);
   vec3 tx = texture2D(tpNormal, tpUv(vTpPos.yz)).xyz * 2.0 - 1.0;
   vec3 ty = texture2D(tpNormal, tpUv(vTpPos.xz)).xyz * 2.0 - 1.0;
   vec3 tz = texture2D(tpNormal, tpUv(vTpPos.xy)).xyz * 2.0 - 1.0;
-  tx.y *= tpMap.w; ty.y *= tpMap.w; tz.y *= tpMap.w;
+  tx.xy *= vec2(tpNScale, tpFlipY * tpNScale);
+  ty.xy *= vec2(tpNScale, tpFlipY * tpNScale);
+  tz.xy *= vec2(tpNScale, tpFlipY * tpNScale);
   // Mistura UDN: soma a inclinação do mapa à normal geométrica e leva cada projeção para o mundo.
   tx = vec3(tx.xy + tpN.yz, tpN.x);
   ty = vec3(ty.xy + tpN.xz, tpN.y);
@@ -197,18 +203,20 @@ export interface UniformesTriplanar {
 }
 
 /** Uniforms do mapeamento e dos mapas; mudar o `value` vale na próxima imagem, sem recompilar o programa. */
-function criarUniformes(mapas: MapasTextura3D, map: MapeamentoTextura): UniformesTriplanar {
+function criarUniformes(mapas: MapasTextura3D, map: MapeamentoTextura, escalaNormal = 1): UniformesTriplanar {
   const u: UniformesTriplanar = { tpMap: { value: new THREE.Vector4() }, tpOff: { value: new THREE.Vector2() } };
   if (mapas.cor) u.tpColor = { value: mapas.cor };
   if (mapas.normal) u.tpNormal = { value: mapas.normal };
   if (mapas.rugosidade) u.tpRough = { value: mapas.rugosidade };
-  atualizarUniformes(u, mapas, map);
+  atualizarUniformes(u, mapas, map, escalaNormal);
   return u;
 }
 
-function atualizarUniformes(u: UniformesTriplanar, mapas: MapasTextura3D, map: MapeamentoTextura): void {
+function atualizarUniformes(u: UniformesTriplanar, mapas: MapasTextura3D, map: MapeamentoTextura, escalaNormal = 1): void {
   const flipY = mapas.convencaoNormal === 'gl' ? 1 : -1;
-  u.tpMap.value.set(map.frequencia, map.cos, map.sen, flipY);
+  const esc = Number.isFinite(escalaNormal) ? Math.max(0, Math.min(4, escalaNormal)) : 1;
+  const scaleEncoded = esc === 1 ? flipY : flipY * Math.max(1e-4, esc);
+  u.tpMap.value.set(map.frequencia, map.cos, map.sen, scaleEncoded);
   u.tpOff.value.set(map.deslocamento[0], map.deslocamento[1]);
   if (u.tpColor && mapas.cor) u.tpColor.value = mapas.cor;
   if (u.tpNormal && mapas.normal) u.tpNormal.value = mapas.normal;
@@ -266,18 +274,18 @@ const geracaoDe = (mat: THREE.Material): number => (mat.userData.triplanarGeraca
  * a chave é nova para ele. Por isso: com os mesmos mapas, só os uniforms mudam (sem recompilar); quando o material troca
  * de programa e volta (com textura, sem ela, outros mapas), a chave leva a geração, para os uniforms serem refeitos.
  */
-export function aplicarTexturaTriplanar<T extends THREE.MeshStandardMaterial>(mat: T, mapas: MapasTextura3D, textura: MaterialTextura, espaco: EspacoTextura = 'mundo'): T {
+export function aplicarTexturaTriplanar<T extends THREE.MeshStandardMaterial>(mat: T, mapas: MapasTextura3D, textura: MaterialTextura, espaco: EspacoTextura = 'mundo', escalaNormal = 1): T {
   const map = mapeamentoDaTextura(textura);
   if (mapas.cor) mat.color.set(0xffffff);
   const assinatura = `${mapas.cor ? 'c' : ''}${mapas.normal ? 'n' : ''}${mapas.rugosidade ? 'r' : ''}${espaco === 'objeto' ? 'o' : ''}`;
   const atual = estadoDe(mat);
   if (atual && atual.assinatura === assinatura) {
-    atualizarUniformes(atual.uniformes, mapas, map);
+    atualizarUniformes(atual.uniformes, mapas, map, escalaNormal);
     return mat;
   }
   if (atual) mat.userData.triplanarGeracao = geracaoDe(mat) + 1;
   const geracao = geracaoDe(mat);
-  const uniformes = criarUniformes(mapas, map);
+  const uniformes = criarUniformes(mapas, map, escalaNormal);
   mat.userData.triplanar = { assinatura, geracao, uniformes } satisfies EstadoTriplanar;
   mat.onBeforeCompile = (shader) => { injetarTriplanar(shader, mapas, map, uniformes, espaco); };
   mat.customProgramCacheKey = () => `tp:${assinatura}:${geracao}`;

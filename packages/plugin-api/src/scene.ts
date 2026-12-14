@@ -272,7 +272,7 @@ export interface SceneSnapshot {
   lights?: SceneLight[];
   camera: SceneCamera;
   /** Terreno (geometria/fallback); obrigatório no Rust. */
-  terrain?: { planeFallback?: { color: string; roughness: number } };
+  terrain?: { entityId?: EntityId | null; planeFallback?: { color: string; roughness: number } };
   /** Substituições de visualização deste plugin, por id do material de origem. */
   overrides: Record<MaterialId, ViewMaterialOverride>;
 }

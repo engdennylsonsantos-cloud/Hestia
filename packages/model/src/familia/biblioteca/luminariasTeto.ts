@@ -119,7 +119,7 @@ export const FAMILIA_PENDENTE: Familia = familiaLuminaria({
     corpoDifusor('difusor', 'Difusor do pendente', { tipo: 'extrusao', perfil: circuloPerfil('L - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
     corpoLuminaria('cabo', 'Cabo de suspensão', { tipo: 'extrusao', perfil: circuloPerfil('3'), comprimento: 'HC' }, { origem: ['L / 2', 'P / 2', 'hInst + A'] }),
   ],
-  ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2 + De / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }),
+  ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2 + De / 2', 'P / 2', 'hInst + A + HC'], direcao: ['0', '0', '1'] }, ['esq', 'dir']),
   tipos: tiposLuminaria({ L: 300, A: 150, P: 300, HC: 600, hInst: 1800, E: 3, potencia: 12, fluxoLuminoso: 1100, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
 });

@@ -1,4 +1,4 @@
-import { calcularCaminhoPelaLaje, cotaHorizontal, ligacaoNoMundo, nivelTemParedeObliqua, planejarRotasDoTubo, raioMinimoMm, resolverFamilia, tipoDaFamiliaDeTubo, type RotaDoTubo } from '@hestia/engine';
+import { calcularCaminhoPelaLaje, cotaHorizontal, ligacaoNoMundo, nivelTemParedeObliqua, planejarRotasDoTubo, raioMinimoMm, resolverFamilia, tipoDaFamiliaDeTubo, tipoSemConexoes, type RotaDoTubo } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Id, type Project } from '@hestia/model';
 import type { RegrasConexao } from '@hestia/engine';
 import { passoDaVerificacao } from './ligarRotaGravar.ts';
@@ -22,7 +22,7 @@ export interface ContextoDoTubo {
 }
 
 export function contextoDoTubo(p: Project, e: EntradaRota): ContextoDoTubo {
-  const flexivel = e.ctx.pontas.inicio.flexivel === true;
+  const flexivel = e.ctx.pontas.inicio.flexivel === true || tipoSemConexoes(e.ctx.familia.id) !== undefined;
   const tipo = tipoDaFamiliaDeTubo(e.ctx.familia.id, p);
   const raioM = flexivel && tipo ? (raioMinimoMm(tipo, e.ctx.familia, e.dn) ?? 120) / 1000 : 0.12;
   const doDominio = e.respeitaEntradas && e.embutido !== false && e.ctx.pontas.inicio.dominio === 'eletroduto';

@@ -38,6 +38,8 @@ const VISTAS3D = [
   ['10-varanda-frontal-e-entrada', { eye: { x: 16.5, y: -3, z: 2.0 }, target: { x: 8, y: 6, z: 3.6 }, fov: 55 }],
   ['11-vista-aerea', { eye: { x: 32, y: -10, z: 28 }, target: { x: 10, y: 17, z: 1 }, fov: 40 }],
   ['15-portao-da-garagem', { eye: { x: 7.5, y: -6, z: 1.7 }, target: { x: 6.5, y: 6, z: 1.8 }, fov: 50 }],
+  ['17-suite-master-dormir-junto-ao-vidro', { eye: { x: 5.2, y: 17.4, z: 4.7 }, target: { x: 8.6, y: 22.5, z: 4.2 }, fov: 70 }],
+  ['18-piscina-prainha-e-spa', { eye: { x: 1.8, y: 34.5, z: 2.6 }, target: { x: 13.5, y: 27.8, z: 0 }, fov: 55 }],
   ['16-balanco-sobre-o-terraco', { eye: { x: 21, y: 36, z: 1.2 }, target: { x: 7, y: 23, z: 3.2 }, fov: 50 }],
 ];
 const PLANTAS = [

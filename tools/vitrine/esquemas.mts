@@ -47,8 +47,8 @@ function planta(lv: string, titulo: string, nome: string): void {
   }
   // vazio
   if (lv === 'lv_1') {
-    o.push(`<path d="${anel([{ x: 10.8, y: 15.6 }, { x: 18.4, y: 15.6 }, { x: 18.4, y: 21.9 }, { x: 10.8, y: 21.9 }])}" fill="none" stroke="#888" stroke-dasharray="4 4"/><path d="M${X(10.8)},${Y(15.6)}L${X(18.4)},${Y(21.9)}M${X(18.4)},${Y(15.6)}L${X(10.8)},${Y(21.9)}" stroke="#aaa" stroke-dasharray="4 4"/>`);
-    o.push(`<text x="${X(14.6)}" y="${Y(18.9)}" font-size="13" text-anchor="middle" fill="#555">VAZIO — ESTAR PÉ-DIREITO DUPLO (5,95 m)</text>`);
+    o.push(`<path d="${anel([{ x: 10.8, y: 16.0 }, { x: 18.4, y: 16.0 }, { x: 18.4, y: 21.9 }, { x: 10.8, y: 21.9 }])}" fill="none" stroke="#888" stroke-dasharray="4 4"/><path d="M${X(10.8)},${Y(16.0)}L${X(18.4)},${Y(21.9)}M${X(18.4)},${Y(16.0)}L${X(10.8)},${Y(21.9)}" stroke="#aaa" stroke-dasharray="4 4"/>`);
+    o.push(`<text x="${X(14.6)}" y="${Y(18.9)}" font-size="13" text-anchor="middle" fill="#555">VAZIO — ESTAR PÉ-DIREITO DUPLO (6,90 m)</text>`);
   }
   // escada
   for (const s of els.filter((e) => e.kind === 'stair' && (e.levelId === lv || e.topLevelId === lv))) {

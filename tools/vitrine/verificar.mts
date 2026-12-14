@@ -4,7 +4,7 @@
  * Cada checagem devolve ok/falha com a evidência numérica.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { difference, multiArea, offsetMulti, orientedRect, pointInMulti, union, type MultiPolygon } from '@hestia/geom';
+import { difference, intersection, multiArea, offsetMulti, orientedRect, pointInMulti, union, type MultiPolygon } from '@hestia/geom';
 import { migrateProject, validateProject, wallThicknessOf, type Project } from '@hestia/model';
 import { resolveRooms, resolveAllSlabs, resolveStairs } from '@hestia/engine';
 
@@ -208,14 +208,24 @@ for (const lv of ['lv_0', 'lv_1']) {
   const peT = sup - eL('L-SUP'), peS = cob - eL('L-COB') - sup;
   chk('pés-direitos coerentes', peT >= 2.7 && peT <= 3.05 && peS >= 2.7 && peS <= 3.05 && cob - eL('L-COB') > 5.6, `térreo ${peT.toFixed(2)} m (forro 2,90), superior ${peS.toFixed(2)} m, estar duplo ${(cob - eL('L-COB')).toFixed(2)} m até a laje (forro 5,80 opcional); sacada −5 cm; deck e varanda no nível 0,00`);
 }
-// piscina dentro do deck
+// piscina(s): dentro da área do deck, sem conflito com solário/degraus/varanda, profundidades coerentes
 {
-  const pis = els.find((x) => x.kind === 'pool');
-  const deck = els.find((x) => x.id === 'F-DECK');
-  const c = pis.params.center, w = pis.params.width, l = pis.params.length;
-  const r = mp([{ x: c.x - w / 2, y: c.y - l / 2 }, { x: c.x + w / 2, y: c.y - l / 2 }, { x: c.x + w / 2, y: c.y + l / 2 }, { x: c.x - w / 2, y: c.y + l / 2 }]);
-  const fora = multiArea(difference(r, offsetMulti(mp(deck.boundary), 0.001)));
-  chk('piscina dentro do deck', fora < 0.01, `piscina ${w} × ${l} m (${(w * l).toFixed(1)} m²) dentro do contorno do deck; borda norte rente à borda do deck (y ${(c.y + l / 2).toFixed(2)}) para a vista`);
+  const pools = els.filter((x) => x.kind === 'pool');
+  const retPool = (q: any) => { const c = q.params.center, w = q.params.width, l = q.params.length; return mp([{ x: c.x - w / 2, y: c.y - l / 2 }, { x: c.x + w / 2, y: c.y - l / 2 }, { x: c.x + w / 2, y: c.y + l / 2 }, { x: c.x - w / 2, y: c.y + l / 2 }]); };
+  const zona = mp([{ x: 1.4, y: 22.1 }, { x: 18.6, y: 22.1 }, { x: 18.6, y: 31.4 }, { x: 1.4, y: 31.4 }]);
+  const outros = union(...els.filter((x) => ['F-SOLARIO', 'F-DEGRAU-1', 'F-DEGRAU-2', 'F-VARANDA', 'F-DECK'].includes(x.id)).map(placa));
+  const prob: string[] = []; const txt: string[] = [];
+  for (const q of pools) {
+    const r = retPool(q); const t = p.poolTypes?.[q.typeId] as any;
+    if (multiArea(difference(r, zona)) > 0.01) prob.push(`${q.mark} fora da área do deck`);
+    const conf = multiArea(intersection(r, outros)); if (conf > 0.01) prob.push(`${q.mark} sobrepõe deck/solário/degraus em ${conf.toFixed(2)} m²`);
+    for (const i of q.internals ?? []) {
+      if (i.kind === 'beach' && !(i.depth >= 0.15 && i.depth <= 0.3)) prob.push(`prainha com ${i.depth} m`);
+      if ((i.depth ?? 0) >= t.depth) prob.push(`${i.id} mais fundo que a piscina`);
+    }
+    txt.push(`${q.mark} ${q.params.width.toFixed(2)} × ${q.params.length.toFixed(2)} m, profundidade ${t.depth} m${(q.internals ?? []).length ? ', internos: ' + q.internals.map((i: any) => `${i.id} (${i.kind}, ${i.depth} m)`).join(', ') : ''}`);
+  }
+  chk('piscina e spa dentro do deck, sem conflito e com profundidades coerentes', prob.length === 0, prob.length ? prob.join('; ') : txt.join(' | ') + '; spa elevado 0,45 m transbordando para a raia (mureta de 0,40 m)');
 }
 // validação do modelo e lajes resolvidas
 {

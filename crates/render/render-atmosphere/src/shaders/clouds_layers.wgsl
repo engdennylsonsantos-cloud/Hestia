@@ -157,6 +157,15 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
             let ero = mix(0.46, 0.62, clamp(hf * 2.0, 0.0, 1.0)) + 0.08 * vis3;
             let edge_ero = 1.0 - 0.58 * smoothstep(0.32, 0.80, base);
             base = ly_remap(base, dm * ero * edge_ero * vis, 1.0);
+            if (cloud_capture_detail && fw < 25.0) {
+                let vis4 = (1.0 - smoothstep(4.0, 25.0, fw)) * smoothstep(0.0, 0.35, base) * (1.0 - smoothstep(0.35, 0.75, base));
+                if (vis4 > 0.005) {
+                    let dd4 = vec3<f32>(dd.x * 5.8 + 0.41, dd.y * 5.8 - 0.29, dd.z * 5.8 + 0.73);
+                    let d4 = sample_cloud_detail(dd4);
+                    let hf4 = (0.625 * d4.r + 0.25 * d4.g + 0.125 * d4.b) - 0.5;
+                    base = clamp(base + hf4 * 0.24 * vis4, 0.0, 1.0);
+                }
+            }
         }
     }
     return LY_CU_SIGMA * base;
@@ -176,7 +185,8 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32, j: f32) -> f32 {
     var t = 0.0;
     var step = select(14.0, 26.0, ly_live);
     let growth = select(1.75, 2.15, ly_live);
-    let n = select(min(max(steps, 3u), 6u), min(max(steps, 3u), 4u), ly_live);
+    let max_light_n = select(min(max(steps, 3u), 6u), min(max(steps, 3u), 8u), cloud_capture_detail);
+    let n = select(max_light_n, min(max(steps, 3u), 4u), ly_live);
     for (var k = 0u; k < n; k++) {
         let a = (f32(k) + j) * 2.39996;
         let r = step * 0.5 * (f32(k) + j) / f32(n);
@@ -542,18 +552,21 @@ fn ly_cirrus_fibers_dir(r2: vec2<f32>, fw: f32) -> f32 {
     var amp = 1.0;
     var norm = 0.0;
     var f = vec2<f32>(r2.x / 2600.0, r2.y / 1050.0);
-    for (var o = 0u; o < 5u; o++) {
+    let max_oct = select(5u, 6u, cloud_capture_detail && fw < 95.0);
+    for (var o = 0u; o < max_oct; o++) {
         let wavelength = 1050.0 / pow(2.0, f32(o));
-        if (o >= 3u && fw > 1.5 * wavelength) {
+        if (o >= 3u && o < 5u && fw > 1.5 * wavelength) {
             break;
         }
-        let vis = 1.0 - smoothstep(0.45 * wavelength, 1.5 * wavelength, fw);
+        let vis_w = select(1.5 * wavelength, max(1.5 * wavelength, 95.0), o == 5u && cloud_capture_detail);
+        let vis = 1.0 - smoothstep(0.45 * wavelength, vis_w, fw);
         let n = noise2(f, LY_SEED_A + o * 977u);
         let ridge = pow(1.0 - abs(2.0 * n - 1.0), 1.9);
         let rw = select(0.40, 0.68, o >= 2u);
         let val = select(n, mix(n, ridge, rw), o >= 1u);
-        fib += amp * (vis * val + (1.0 - vis) * 0.5);
-        norm += amp;
+        let oct_amp = select(amp, amp * 1.85, o == 5u && cloud_capture_detail);
+        fib += oct_amp * (vis * val + (1.0 - vis) * 0.5);
+        norm += oct_amp;
         f = ly_rot(f, 0.9703, 0.2419) * vec2<f32>(1.96, 2.02) + vec2<f32>(13.0, 7.0);
         amp *= 0.56;
     }

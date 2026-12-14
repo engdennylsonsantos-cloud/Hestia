@@ -5915,7 +5915,10 @@ impl FrameGraph {
         opts: &mut crate::captura_blocos::TiledCaptureOptions<'_>,
     ) -> Result<crate::captura_blocos::TiledCaptureResult, FrameError> {
         let orig_size = (self.width, self.height);
+        let prev_snapshot = self.capture_cloud_snapshot;
+        self.capture_cloud_snapshot = prev_snapshot.or_else(|| self.cloud_preview_snapshot());
         let result = self.run_tiled_capture_inner(scene, camera, settings, opts);
+        self.capture_cloud_snapshot = prev_snapshot;
         if result.is_err() && self.dimensions() != orig_size {
             // Cancelamento/erro depois da Pass 0: o grafo ficou na resolução da prévia granulada. Devolve
             // o tamanho original para a prévia não herdar alvos com a geometria errada.
@@ -6343,19 +6346,23 @@ impl FrameGraph {
                     let mut tile_has_sky = true;
                     let mut needs_aa = false;
                     let aa_batches = CAPTURE_AA_SUBPIXEL_BATCHES;
+                    let sky_min_batches: u32 = 2;
+                    let sky_max_batches: u32 = crate::atmosphere_link::CLOUD_LAYERED_STILL_TRACES.max(sky_min_batches);
                     let mut last_tile_inv_vp = Mat4::IDENTITY;
                     let mut used_tile_edges = false;
                     {
                         loop {
                             let cur_batch_idx = batch_idx;
+                            let sky_subpixel_aa = all_sky && tile_has_sky && cur_batch_idx < sky_max_batches;
+                            let effective_aa_batches = if sky_subpixel_aa { sky_max_batches } else { aa_batches };
                             let batch = capture_batch_spp(
                                 orc.max_spp,
                                 orc.min_sky_spp,
                                 orc.min_spp,
                                 samples_done,
-                                needs_aa,
+                                needs_aa || sky_subpixel_aa,
                                 cur_batch_idx,
-                                aa_batches,
+                                effective_aa_batches,
                             );
                             if batch == 0 {
                                 break;
@@ -6364,6 +6371,7 @@ impl FrameGraph {
                                 tile_loop_err = Some(err);
                                 break 'tiles;
                             }
+                            let mut sky_encoded_this_batch = false;
                             let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < aa_batches);
                             if need_gbuffer {
                                 let jitter = if needs_aa && cur_batch_idx + 1 >= aa_batches {
@@ -6502,9 +6510,10 @@ impl FrameGraph {
                                 if profile_on {
                                     prof_gbuffer_ms += batch_gb_t0.elapsed().as_secs_f64() * 1000.0;
                                 }
-                                let encode_sky_in_g_enc = cur_batch_idx > 0 && tile_has_sky;
+                                let encode_sky_in_g_enc = cur_batch_idx > 0 && cur_batch_idx < sky_min_batches && tile_has_sky;
                                 let batch_sky_t0 = Instant::now();
                                 if encode_sky_in_g_enc {
+                                    sky_encoded_this_batch = true;
                                     if let Some(link) = self.atmosphere.as_mut() {
                                         prof_sky_calls += 1;
                                         link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
@@ -6613,6 +6622,17 @@ impl FrameGraph {
                                         prof_aux_read_ms += aux_t0.elapsed().as_secs_f64() * 1000.0;
                                     }
                                 }
+                            } else if all_sky && tile_has_sky && cur_batch_idx < sky_max_batches {
+                                let jitter = tile_aa_jitter_ndc(cur_batch_idx, target_w, target_h);
+                                let Some(tile_vp) = camera.sub_frustum_view_projection(target_w, target_h, tile.x, tile.y, tile_cap, tile_cap, jitter, true) else {
+                                    tile_loop_err = Some(FrameError::InvalidCamera("sub-frustum singular".to_owned()));
+                                    break 'tiles;
+                                };
+                                let Some(tile_inv_vp) = tile_vp.inverse() else {
+                                    tile_loop_err = Some(FrameError::InvalidCamera("inversa sub-frustum singular".to_owned()));
+                                    break 'tiles;
+                                };
+                                last_tile_inv_vp = tile_inv_vp;
                             }
                             prof_batches += 1;
                             batch_idx += 1;
@@ -6659,7 +6679,10 @@ impl FrameGraph {
                             let mut pt_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                 label: Some("hestia.tile.pathtrace"),
                             });
-                            if cur_batch_idx == 0 && tile_has_sky {
+                            let trace_sky_in_pt = !sky_encoded_this_batch
+                                && tile_has_sky
+                                && (cur_batch_idx < if all_sky { sky_max_batches } else { sky_min_batches });
+                            if trace_sky_in_pt {
                                 let batch_sky_t0 = Instant::now();
                                 if let Some(link) = self.atmosphere.as_mut() {
                                     prof_sky_calls += 1;
@@ -6721,11 +6744,15 @@ impl FrameGraph {
                             } else {
                                 orc.min_spp
                             };
+                            let sky_tile_done_batches = !tile_has_sky || cur_batch_idx + 1 >= sky_min_batches;
+                            let sky_tile_maxed = all_sky && tile_has_sky && cur_batch_idx + 1 >= sky_max_batches;
                             let can_stop_now = samples_done >= orc.max_spp
-                                || (all_sky && cur_batch_idx == 0)
-                                || (samples_done >= min_non_sky_spp && !(needs_aa && cur_batch_idx + 1 < aa_batches));
+                                || sky_tile_maxed
+                                || (all_sky && !tile_has_sky && cur_batch_idx == 0)
+                                || (all_sky && tile_has_sky && cur_batch_idx + 1 >= sky_min_batches)
+                                || (!all_sky && samples_done >= min_non_sky_spp && !(needs_aa && cur_batch_idx + 1 < aa_batches));
                             let read_now = samples_done >= orc.max_spp
-                                || (all_sky && cur_batch_idx == 0)
+                                || (all_sky && sky_tile_done_batches)
                                 || can_stop_now;
                             if !read_now {
                                 continue;
@@ -6740,8 +6767,19 @@ impl FrameGraph {
                                 }
                             }
                             let valid_acc = crate::captura_blocos::extract_valid_accum(tile, tile_cap, &tile_accum);
-                            let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky);
-                            let stop_tile = converged && can_stop_now;
+                            let (converged, _) = if sky_tile_maxed {
+                                (true, 0.0)
+                            } else if all_sky && tile_has_sky {
+                                // Céu com nuvens/cirros refina adaptativamente por Welford M2 até convergir (2..4 lotes).
+                                let sky_orc = render_raster::pathtrace_tile::OrcamentoAdaptativo {
+                                    min_spp: samples_done,
+                                    ..orc
+                                };
+                                avaliar_convergencia_bloco(&valid_acc, samples_done, sky_orc, false)
+                            } else {
+                                avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky)
+                            };
+                            let stop_tile = sky_tile_maxed || (converged && can_stop_now);
                             if profile_on {
                                 prof_pt_read_ms += ptr_t0.elapsed().as_secs_f64() * 1000.0;
                             }
@@ -6912,6 +6950,27 @@ impl FrameGraph {
         };
 
         if opts.run_final_oidn {
+            // Preserva pixels de céu puro (sem normal de geometria) intactos durante o denoise, evitando
+            // que o OIDN borre bordas finas de nuvens, fiapos de cirros, estrelas e a Lua.
+            let sky_backup: Vec<(usize, [f32; 3])> = if use_ai_denoise {
+                let normal_ref = oidn_buffers.normal_rgb.as_deref().unwrap_or(&[]);
+                oidn_buffers
+                    .color_rgb
+                    .chunks_exact(3)
+                    .zip(normal_ref.chunks_exact(3))
+                    .enumerate()
+                    .filter_map(|(px, (col, nrm))| {
+                        let len2 = nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2];
+                        if len2 < 1e-6 {
+                            Some((px * 3, [col[0], col[1], col[2]]))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
             if use_ai_denoise {
                 let oidn_started = Instant::now();
                 let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
@@ -6923,6 +6982,11 @@ impl FrameGraph {
                     // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
                     stats.oidn_ms = None;
                 }
+            }
+            for &(idx, rgb) in &sky_backup {
+                oidn_buffers.color_rgb[idx] = rgb[0];
+                oidn_buffers.color_rgb[idx + 1] = rgb[1];
+                oidn_buffers.color_rgb[idx + 2] = rgb[2];
             }
             let tm_t0 = Instant::now();
             let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;

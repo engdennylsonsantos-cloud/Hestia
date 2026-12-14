@@ -135,6 +135,8 @@ const CLOUD_SEED_WEATHER_G: u32 = 7331u;
 const CLOUD_SEED_WEATHER_B: u32 = 31337u;
 const CLOUD_SEED_CIRRUS: u32 = 4242u;
 const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
+// Passo fino de erosão de borda e marcha de luz longa ligados só na captura por pixel (`0x800`).
+var<private> cloud_capture_detail: bool = false;
 
 // ---------------------------------------------------------------------------------------------
 // Mapa de clima e tipos — W28-N3 (modelo Nubis, SPEC-ATMOSFERA-V2 §4.1–§4.2)
@@ -535,7 +537,15 @@ fn density_at(p: vec3<f32>) -> f32 {
         return 0.0;
     }
     // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl + degradê longo pow(eroded, 1,55).
-    let eroded = erode_coverage(ratio, detail_at(d), h);
+    var eroded = erode_coverage(ratio, detail_at(d), h);
+    // Na captura em resolução cheia, adiciona fiapos de média zero na borda dentro da frequência de Nyquist da marcha.
+    if (cloud_capture_detail) {
+        let edge_w = 4.0 * eroded * (1.0 - eroded);
+        if (edge_w > 0.005) {
+            let det_hf = detail_at(d * 1.85 + vec3<f32>(11.3, 4.7, 19.1));
+            eroded = clamp(eroded + (det_hf - 0.5) * 0.14 * edge_w, 0.0, 1.0);
+        }
+    }
     // Base escura: a precipitação adensa a base (1−h) em até CLOUD_PRECIP_GAIN.
     let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * clamp(w.z, 0.0, 1.0) * (1.0 - h);
     return CLOUD_DENSITY_BASE * precip_gain * CLOUD_COVERAGE_GAIN * pow(eroded, CLOUD_EDGE_POWER);
@@ -652,7 +662,11 @@ fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
     }
     let base = frame.cloud.x;
     let top = base + frame.cloud.y;
-    let steps = min(frame.march.y, CLOUD_LIGHT_MAX_STEPS);
+    let steps = select(
+        min(frame.march.y, CLOUD_LIGHT_MAX_STEPS),
+        min(max(frame.march.y, CLOUD_LIGHT_STEPS), CLOUD_LIGHT_STEPS),
+        cloud_capture_detail,
+    );
     var step = CLOUD_LIGHT_STEP_M;
     var t = 0.5 * step;
     var tau = 0.0;
@@ -1081,18 +1095,22 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     if (still_accumulate) {
-        // 0.2.9: captura em camadas — `still_k` amostras sub-pixel (Halton) com jitter estratificado, médias no
-        // próprio texel: borda suave e sem pontilhado, num único despacho.
+        // 0.2.9: captura refinada por pixel — bit 11 (`0x800`) habilita o detalhe fino e a marcha de luz longa;
+        // o índice do lote `live.params.x` desloca a sequência de Halton (2, 3) para refinar ao longo dos lotes.
+        cloud_capture_detail = (live.params.w & 0x800u) != 0u;
         let n_samples = max(still_k, 1u);
+        let sample_base = live.params.x * n_samples;
         var acc_rad = vec4<f32>(0.0);
         var acc_tr = vec4<f32>(0.0);
         for (var n = 0u; n < n_samples; n++) {
-            let sdir = live_dir_sub(texel, halton2(n));
-            let sj = (f32(n) + ign(texel, 17u)) / f32(n_samples);
+            let sdir = live_dir_sub(texel, halton2(sample_base + n));
+            let pixel_seed = (texel.x * 1973u) ^ (texel.y * 9277u) ^ (live.params.x * 26699u) ^ (n * 48611u);
+            let sj = (f32(n) + hash01(pixel_seed)) / f32(n_samples);
             let ss = march_clouds_jitter(frame.camera_pos.xyz, sdir, sj);
             acc_rad += vec4<f32>(ss.radiance, ss.ref_lum);
             acc_tr += vec4<f32>(ss.transmittance, ss.cumulus_tau, ss.cirrus_tau, ss.base_cov);
         }
+        cloud_capture_detail = false;
         textureStore(radiance_out, coord, acc_rad / f32(n_samples));
         textureStore(transmittance_out, coord, acc_tr / f32(n_samples));
         return;

@@ -106,6 +106,7 @@ export function TextFamiliesDialog(): ReactElement {
 
 /** Diálogo de edição de famílias/tipos de Cota de Elevação e Coordenada de Ponto. */
 export function SpotFamiliesDialog(): ReactElement {
+  const { t } = useT();
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultSpotFamilyIdOf(p.settings, 'elevation');
   const [list, setList] = useState<SpotFamily[]>(() => spotFamiliesOf(p.settings));
@@ -187,6 +188,9 @@ export function SpotFamiliesDialog(): ReactElement {
       <FamilyRow label="Tamanho do símbolo" htmlFor="sf-sz">{/* units-ok: tamanho do símbolo em mm de papel */}<NumField id="sf-sz" value={draft.symbolMm} decimals={1} unit="mm" min={1.5} onCommit={(v) => patch({ symbolMm: v })} /></FamilyRow>
       <FamilyRow label="Altura do texto" htmlFor="sf-th">{/* units-ok: altura do texto em mm de papel */}<NumField id="sf-th" value={draft.textMm} decimals={1} unit="mm" min={1} onCommit={(v) => patch({ textMm: v })} /></FamilyRow>
       <FamilyRow label="Prefixo" htmlFor="sf-pre"><TextField id="sf-pre" value={draft.prefix} onCommit={(v) => patch({ prefix: v })} /></FamilyRow>
+      <FamilyRow label={t('dlt_fld_show_unit')} htmlFor="sf-show-unit">
+        <Alternar id="sf-show-unit" checked={draft.showUnit !== false} onChange={(v) => patch({ showUnit: v })} ariaLabel={t('dlt_fld_show_unit')} />
+      </FamilyRow>
       <FamilyCheck id="sf-ldr" checked={draft.showLeader} onChange={(v) => patch({ showLeader: v })}>Exibir linha de chamada por padrão</FamilyCheck>
       <FamilyRow label="PBP (X / Y / Z)" htmlFor="sf-pbpx">
         <div className="dlg-row-nowrap">

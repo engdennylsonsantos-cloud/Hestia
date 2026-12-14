@@ -36,6 +36,11 @@ export interface SpotFamily {
   precision: 0 | 1 | 2 | 3;
   unit: 'project' | 'm' | 'cm' | 'mm';
   showLeader: boolean;
+  /**
+   * Mostrar a unidade de comprimento no valor (ex.: "3,50 m" ou "+3,00"). Opcional: ausente = mostra (projetos antigos
+   * não mudam). É uma opção da família de cota de nível/coordenada, separada do estilo das cotas de distância.
+   */
+  showUnit?: boolean;
 }
 
 export interface RevisionCloudFamily {

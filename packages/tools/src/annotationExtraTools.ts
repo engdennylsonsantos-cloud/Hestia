@@ -33,17 +33,17 @@ function elevationAt(p: Project, levelId: Id, pt: Vec2, mpp: number, env?: ToolE
   return base;
 }
 
-function formatSignedLength(p: Project, valueM: number): string {
+function formatSignedLength(p: Project, valueM: number, showUnit = true): string {
   const u = unitsOf(p);
   const sign = valueM > 1e-4 ? '+' : valueM < -1e-4 ? '-' : '';
-  return `${sign}${formatQuantity(u, 'length', Math.abs(valueM))}`;
+  return `${sign}${formatQuantity(u, 'length', Math.abs(valueM), { withUnit: showUnit })}`;
 }
 
 /** Texto da prévia da elevação: a MESMA conta do desenho (base da família escolhida, com a Localização do projeto). */
 function rotuloElevacao(p: Project, levelId: Id, z: number, familyId: Id | null | undefined): string {
   const fam = spotFamilyFor(p.settings, 'elevation', familyId ?? undefined);
   const nivel = p.levels.find((l) => l.id === levelId)?.elevation ?? 0;
-  return `EL ${fam.prefix}${formatSignedLength(p, elevacaoDaBase(p, fam.base, z, nivel))}`;
+  return `EL ${fam.prefix}${formatSignedLength(p, elevacaoDaBase(p, fam.base, z, nivel), fam.showUnit !== false)}`;
 }
 
 function leaderWithElbow(target: Vec2, at: Vec2): Vec2[] {
@@ -130,8 +130,10 @@ export class SpotElevationTool extends ToolBase {
 
 /** Texto da prévia da coordenada de ponto (`N … / E …`), com as coordenadas exibidas. */
 function rotuloCoordenada(p: Project, pt: Vec2, familyId: Id | null | undefined): string {
-  const c = coordenadaDaBase(p, spotFamilyFor(p.settings, 'coordinate', familyId ?? undefined).base, pt);
-  return `N ${formatSignedLength(p, c.norte)} / E ${formatSignedLength(p, c.leste)}`;
+  const fam = spotFamilyFor(p.settings, 'coordinate', familyId ?? undefined);
+  const c = coordenadaDaBase(p, fam.base, pt);
+  const showUnit = fam.showUnit !== false;
+  return `N ${formatSignedLength(p, c.norte, showUnit)} / E ${formatSignedLength(p, c.leste, showUnit)}`;
 }
 
 /**

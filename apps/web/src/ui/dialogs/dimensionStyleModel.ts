@@ -111,9 +111,10 @@ export function formatDecimal(n: number, lang: Lang = 'pt'): string {
   return n.toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 12, useGrouping: false });
 }
 
-/** Valor de cota de exemplo formatado como o estilo manda (precisão, prefixo e sufixo). */
-export function formatDimValue(value: number, style: Pick<DimensionStyle, 'precision' | 'prefix' | 'suffix'>, lang: Lang = 'pt'): string {
-  return `${style.prefix}${fmtNum(value, style.precision, lang)}${style.suffix}`;
+/** Valor de cota de exemplo formatado como o estilo manda (precisão, prefixo, sufixo e, quando ligado, unidade). */
+export function formatDimValue(value: number, style: Pick<DimensionStyle, 'precision' | 'prefix' | 'suffix' | 'showUnit'>, lang: Lang = 'pt'): string {
+  const unit = style.showUnit === true && !style.suffix ? ' m' : '';
+  return `${style.prefix}${fmtNum(value, style.precision, lang)}${unit}${style.suffix}`;
 }
 
 function numError(key: StyleNumKey, n: number, lang: Lang): string | undefined {

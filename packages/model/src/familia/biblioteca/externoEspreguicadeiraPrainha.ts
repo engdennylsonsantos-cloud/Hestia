@@ -17,16 +17,16 @@ const PASSOS_ENCOSTO = [0.2, 0.4, 0.6, 0.8];
 const CONCAVO_ASSENTO = 70;
 const CURVA_ENCOSTO = 80;
 
-/** Assento: do pé (z = A) até o eixo, em bacia com côncavo central de ~70 mm (sin dá a curvatura). */
+/** Assento: do pé (z = A) até o eixo, em bacia com côncavo central de ~70 mm (`sin` da linguagem de fórmulas usa graus). */
 const pontosAssento: Array<[string, string]> = PASSOS_ASSENTO.map((s) => [
-  `A + ${ALTURA_ASSENTO_EIXO_ACIMA} * ${s} - ${CONCAVO_ASSENTO} * sin(${(Math.PI * s).toFixed(6)})`,
+  `A + ${ALTURA_ASSENTO_EIXO_ACIMA} * ${s} - ${CONCAVO_ASSENTO} * sin(${(180 * s).toFixed(6)})`,
   `vEixo * ${s}`,
 ]);
 
 /** Encosto: do eixo até a cabeça, com leve curva côncava (lombar) no sentido do corpo; os cantos são arredondados pelo perfil. */
 const pontosEncosto: Array<[string, string]> = PASSOS_ENCOSTO.map((t) => [
   `zEixo + ${t} * lEncosto * sin(ang)`,
-  `vEixo + ${t} * lEncosto * cos(ang) + ${CURVA_ENCOSTO} * sin(${(Math.PI * t).toFixed(6)})`,
+  `vEixo + ${t} * lEncosto * cos(ang) + ${CURVA_ENCOSTO} * sin(${(180 * t).toFixed(6)})`,
 ]);
 
 export const FAMILIA_ESPREGUICADEIRA_PRAINHA: Familia = nova({

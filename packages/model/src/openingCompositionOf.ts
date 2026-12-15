@@ -59,14 +59,14 @@ export const canonComposition = (v: unknown): string =>
   );
 
 /** Composições autorais do catálogo: uma cópia delas usa as medidas próprias do tipo ao salvar. */
-let composicoesDoCatalogo: Set<string> | null = null;
-const ehComposicaoDoCatalogo = (c: OpeningComposition): boolean => {
-  if (!composicoesDoCatalogo) {
-    composicoesDoCatalogo = new Set(
-      DEFAULT_OPENING_TYPES.flatMap((t) => (t.composition ? [canonComposition(t.composition)] : [])),
+let medidasDoCatalogo: Map<string, { width: number; height: number }> | null = null;
+const medidasDoCatalogoDaComposicao = (c: OpeningComposition): { width: number; height: number } | undefined => {
+  if (!medidasDoCatalogo) {
+    medidasDoCatalogo = new Map(
+      DEFAULT_OPENING_TYPES.flatMap((t) => (t.composition ? [[canonComposition(t.composition), { width: t.width, height: t.height }] as const] : [])),
     );
   }
-  return composicoesDoCatalogo.has(canonComposition(c));
+  return medidasDoCatalogo.get(canonComposition(c));
 };
 
 /** Famílias de janela que aceitam bandeira superior (E3 §7) e a única que aceita lateral (`window_fixed`). */
@@ -143,16 +143,20 @@ export const openingCompositionOf = (t: OpeningType): OpeningComposition => t.co
 export function withBridgedComposition(next: OpeningType, prev: OpeningType | undefined, profiles?: Record<string, ProfilePreset>): OpeningType {
   if (!next.composition && !prev?.composition) return next;
   // Tipo novo (cópia/importação) com composição de uma célula ou copiada do catálogo: se as medidas do tipo não são as
-  // da composição, ele usa as próprias medidas (o módulo livre absorve a diferença); as medidas anteriores saem da
-  // própria composição. Composição de várias células criada à mão continua sendo a fonte das medidas.
-  if (!prev && next.composition && (next.composition.layout.kind === 'cell' || ehComposicaoDoCatalogo(next.composition))) {
-    const antes = medidasAnterioresDaComposicao(next.composition, next);
-    if (Math.abs(antes.width - next.width) > 1e-9 || Math.abs(antes.height - next.height) > 1e-9) {
-      const anterior: OpeningType = { ...next, width: antes.width, height: antes.height };
-      const comp = syncAuthoredComposition(next.composition, anterior, next, profiles);
-      const issue = compositionIssue(comp, profiles);
-      if (issue) throw new Error(issue);
-      return { ...next, composition: comp };
+  // da composição, ele usa as próprias medidas (o módulo livre absorve a diferença). As medidas anteriores da cópia do
+  // catálogo saem do próprio tipo original (a largura do tipo pode ser o conjunto dos módulos); numa composição de uma
+  // célula saem do nominal. Composição de várias células criada à mão continua sendo a fonte das medidas.
+  if (!prev && next.composition) {
+    const doCatalogo = medidasDoCatalogoDaComposicao(next.composition);
+    if (next.composition.layout.kind === 'cell' || doCatalogo) {
+      const antes = doCatalogo ?? medidasAnterioresDaComposicao(next.composition, next);
+      if (Math.abs(antes.width - next.width) > 1e-9 || Math.abs(antes.height - next.height) > 1e-9) {
+        const anterior: OpeningType = { ...next, width: antes.width, height: antes.height };
+        const comp = syncAuthoredComposition(next.composition, anterior, next, profiles);
+        const issue = compositionIssue(comp, profiles);
+        if (issue) throw new Error(issue);
+        return { ...next, composition: comp };
+      }
     }
   }
   // Composição editada direto (nova ou diferente da gravada) é preservada; os campos obsoletos só regeneram a composição intocada.

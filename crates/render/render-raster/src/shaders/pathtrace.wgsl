@@ -1105,6 +1105,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 var next_dir = cur_ray_dir;
                 var next_origin = cur_glass_p;
                 var fabric_shade = false;
+                var primary_glass_refl = false;
                 if (pt_is_fabric(gsurf)) {
                     // Tecido translúcido: parte da trama é furo (raio segue reto), o resto é difuso e se divide entre
                     // refletir (lado de quem olha) e transmitir espalhado (lado oposto). Sem vidro, sem refração.
@@ -1144,8 +1145,15 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     let ior = pt_glass_ior(gsurf);
                     let cos_i = abs(dot(cur_ray_dir, oriented_n));
                     let f0_g = pow((1.0 - ior) / (1.0 + ior), 2.0);
-                    let fresnel = pt_f_schlick(cos_i, vec3<f32>(f0_g)).x;
-                    let g_rough = select(clamp(gsurf.normal_pad.w, 0.02, 0.35), 0.0, water);
+                    let f1 = pt_f_schlick(cos_i, vec3<f32>(f0_g)).x;
+                    // Vidro arquitetônico fino combina as duas interfaces (lâmina dupla) para reflexo rasante visível.
+                    let fresnel = select(f1, (2.0 * f1) / (1.0 + f1), thin && !water);
+                    let g_raw_rough = clamp(gsurf.normal_pad.w, 0.0, 1.0);
+                    let g_rough = select(
+                        mix(0.01, clamp(g_raw_rough, 0.02, 0.35), smoothstep(0.35, 0.95, g_raw_rough)),
+                        0.0,
+                        water,
+                    );
                     var h_g = oriented_n;
                     if (g_rough > 0.04) {
                         let ug = pt_lds2(pixel_seed, global_s, 16u + glass_steps);
@@ -1165,6 +1173,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         pick_refl = pt_lds2(pixel_seed, global_s, 48u + glass_steps).x < fresnel;
                     }
                     if (pick_refl) {
+                        primary_glass_refl = primary_glass_split;
                         next_dir = reflect(cur_ray_dir, h_g);
                         if (dot(next_dir, oriented_n) <= 0.0) {
                             next_dir = reflect(cur_ray_dir, oriented_n);
@@ -1220,7 +1229,8 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     throughput = throughput * exp(-sigma_cur * hit_dist);
                 }
                 if (!hit_tri && !hit_ground) {
-                    rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), PT_INDIRECT_CLAMP);
+                    let miss_clamp = select(PT_INDIRECT_CLAMP, pt.lighting.z, diffuse_bounces == 0u && primary_glass_refl);
+                    rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), miss_clamp);
                     break;
                 }
                 if (hit_tri) {

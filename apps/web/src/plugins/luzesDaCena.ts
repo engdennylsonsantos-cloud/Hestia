@@ -108,7 +108,7 @@ function adicionarLuzesPiscina(project: Project, visibilidade: EstadoDaVista | u
     const lv = poolLevels(project, pool, type);
     const depthWater = lv.waterTop - lv.bottom;
     if (depthWater < 0.35) continue;
-    const z = lv.waterTop - Math.min(0.40, depthWater * 0.45);
+    const z = lv.waterTop - Math.min(0.14, depthWater * 0.25);
     const W = frame.water;
     const dx = W.x1 - W.x0;
     const dy = W.y1 - W.y0;
@@ -122,11 +122,15 @@ function adicionarLuzesPiscina(project: Project, visibilidade: EstadoDaVista | u
       const world = frame.toWorld(local);
       const candidata: SceneLight = {
         id: `luz:piscina:${pool.id}:${i}`,
-        kind: 'point',
+        kind: 'spot',
         position: { x: world.x, y: world.y, z },
+        direction: { x: 0, y: 0, z: -1 },
+        innerConeDeg: 55,
+        outerConeDeg: 89,
         color: '#6ee4ff',
-        intensity: 18,
+        intensity: 3.5,
         unit: 'cd',
+        range: 3.2,
         castShadow: true,
       };
       if (validateSceneLight(candidata).length === 0) {
@@ -164,6 +168,30 @@ export function luzesDaCena(
       convertida = null;
     }
     if (!convertida) continue;
+    // Pendentes cúpula com fotometria padrão concentram a emissão para baixo através da boca da cúpula,
+    // projetando o cone de luz sobre mesa/bancada sem lavar teto e paredes por igual.
+    if (
+      familia.id === 'fam_luz_pendente' &&
+      convertida.kind === 'point' &&
+      componente.values?.['luz.tipo'] === undefined
+    ) {
+      const fluxoEquivalente = convertida.intensity * (4 * Math.PI);
+      const eficienciaCupula = 0.55;
+      const outerConeDeg = 88;
+      const cosHalf = Math.cos(((outerConeDeg * 0.5) * Math.PI) / 180);
+      const omega = 2 * Math.PI * (1 - cosHalf);
+      convertida = {
+        ...convertida,
+        kind: 'spot',
+        direction: { x: 0, y: 0, z: -1 },
+        innerConeDeg: 30,
+        outerConeDeg,
+        intensity: (fluxoEquivalente * eficienciaCupula) / omega,
+        visibleLamp: convertida.visibleLamp ?? true,
+        lampRadius: convertida.lampRadius ?? 0.04,
+        diffuserColor: convertida.diffuserColor ?? convertida.color,
+      };
+    }
     // `Component.z` é o deslocamento SOBRE o nível; a cena fala em coordenadas de mundo (a malha da instância sai em
     // `elevação do nível + z`). Sem somar a elevação, a luz de um pavimento acima do térreo ficava na altura local
     // e nem se movia quando a elevação do nível mudava.

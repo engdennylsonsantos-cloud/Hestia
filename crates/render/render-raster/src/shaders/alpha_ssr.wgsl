@@ -475,8 +475,12 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
 
     let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
     let roughness = clamp(m.params.x * rough_tex_value, ROUGHNESS_FLOOR, 1.0);
-    let r_refl = clamp(select(roughness * roughness, min(roughness * roughness, 0.015), is_water), ROUGHNESS_FLOOR, 1.0);
     let frost = smoothstep(0.35, 0.95, roughness);
+    let r_refl = clamp(
+        select(mix(min(roughness * roughness, 0.02), roughness * roughness, frost), min(roughness * roughness, 0.015), is_water),
+        ROUGHNESS_FLOOR,
+        1.0,
+    );
     let metalness = select(m.params.y, clamp(metal_s.b, 0.0, 1.0), (m.flags.w & 2u) != 0u);
     let ao_factor = select(1.0, ao_s.r, (m.flags.w & 4u) != 0u);
     let albedo = clamp(color_s.rgb * m.color.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -566,9 +570,11 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let floor_ok = 1.0 - smoothstep(200.0, 500.0, bg_linear);
         // Cáustica incide sobre o termo de sol direto (~74% da radiância no fundo iluminado); a parcela de céu difuso fica sem modulação.
         let caustic_g = mix(1.0, al_caustic_gain(surf_q, m.ext.xyz, depth_m), direct_share * 0.72 * floor_ok);
-        // No tanque sombreado e no iluminado (prévia sem multi-bounce entre paredes/fundo da piscina), compensa o rebote G/B.
+        // No tanque sombreado de dia (prévia sem multi-bounce entre paredes/fundo da piscina), compensa o rebote G/B.
+        // No poente e à noite, limita pela elevação solar para não acender a água sombreada 3× acima da captura.
+        let day_bounce = smoothstep(0.08, 0.32, sun.z);
         let depth_fill = smoothstep(0.05, 0.55, depth_m) * floor_ok;
-        let bounce_shade = mix(vec3<f32>(1.0), vec3<f32>(1.28, 2.95, 2.48), depth_fill);
+        let bounce_shade = mix(vec3<f32>(1.0), vec3<f32>(1.28, 2.95, 2.48), depth_fill * day_bounce);
         let bounce_sun = mix(vec3<f32>(1.0), vec3<f32>(0.98, 1.12, 1.18), depth_fill);
         let basin_bounce = mix(bounce_shade, bounce_sun, direct_share);
         transmitted = bg_rgb * basin_bounce * clamp(t_water * (1.0 - f_slab) * 0.985, vec3<f32>(0.0), vec3<f32>(1.0)) * caustic_g;

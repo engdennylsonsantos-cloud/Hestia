@@ -95,3 +95,26 @@ fn alpha_agua_espelhada_e_cache_indireto_apos_3_rebatimentos() {
         "cache DDGI deve ativar a partir do segundo rebatimento difuso"
     );
 }
+
+#[test]
+fn vidro_arquitetonico_usa_fresnel_duplo_e_reflexo_nitido_no_ceu() {
+    let _pt = validate("pathtrace_fresnel", &PATHTRACE_WGSL);
+    let _al = validate("alpha_fresnel", ALPHA_SHADER);
+    let _as = validate("alpha_ssr_fresnel", ALPHA_SSR_SHADER);
+    assert!(
+        PATHTRACE_WGSL.contains("(2.0 * f1) / (1.0 + f1)"),
+        "pathtrace.wgsl deve combinar as duas faces da lâmina no Fresnel do vidro fino"
+    );
+    assert!(
+        PATHTRACE_WGSL.contains("let miss_clamp = select(PT_INDIRECT_CLAMP, pt.lighting.z, diffuse_bounces == 0u && primary_glass_refl);"),
+        "reflexo primário no vidro deve preservar altas luzes do céu sem cortar em 4,0"
+    );
+    assert!(
+        ALPHA_SHADER.contains("mix(min(roughness * roughness, 0.02), roughness * roughness, frost)"),
+        "alpha.wgsl deve manter vidro arquitetônico liso com reflexo nítido"
+    );
+    assert!(
+        ALPHA_SSR_SHADER.contains("mix(min(roughness * roughness, 0.02), roughness * roughness, frost)"),
+        "alpha_ssr.wgsl deve manter vidro arquitetônico liso com reflexo nítido"
+    );
+}

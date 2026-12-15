@@ -265,8 +265,9 @@ struct FrameSkyState {
     night_ev_limit: f32,
     night_ev_cap: Option<f32>,
     night_look_strength: f32,
-    night_local_tonemap: f32,
-    night_lamp_ev_bias: f32,
+    sunset_k: f32,
+    sunset_local_tonemap: f32,
+    auto_ev_bias: f32,
     has_lamps: bool,
     ibl_dir: [f32; 3],
 }
@@ -310,7 +311,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
                 (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * w;
             let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
             let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
-            let base_tint = [0.93 + 0.42 * hor_warm, 0.97 - 0.20 * hor_warm, 1.08 - 0.68 * hor_warm];
+            let base_tint = [1.00 + 0.42 * hor_warm, 0.99 - 0.20 * hor_warm, 0.98 - 0.60 * hor_warm];
             let ecl_tint = [1.45, 0.25, 0.04];
             for c in 0..3 {
                 let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
@@ -318,8 +319,8 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
             }
             let moon_sky_r = (e_moon / 98_000.0).max(0.0) * sky_scale * w;
             let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
-            let z_base = [0.22 * moon_sky_r, 0.42 * moon_sky_r, 0.78 * moon_sky_r];
-            let h_base = [0.68 * moon_sky_r, 0.78 * moon_sky_r, 0.92 * moon_sky_r];
+            let z_base = [0.48 * moon_sky_r, 0.50 * moon_sky_r, 0.54 * moon_sky_r];
+            let h_base = [0.78 * moon_sky_r, 0.79 * moon_sky_r, 0.82 * moon_sky_r];
             for c in 0..3 {
                 light_sky.zenith[c] = z_base[c].max(airglow_z[c]);
                 light_sky.horizon[c] = h_base[c].max(airglow_z[c] * 1.4);
@@ -387,24 +388,21 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     } else {
         None
     };
-    let night_look_strength = if settings.atmosphere.grade.effective_night_look() && night_ramp > 0.0 {
+    // Sem luminárias, a grade noturna opcional pode azular paisagens noturnas; com luminárias, preserva a cor real das fontes.
+    let night_look_strength = if !has_lamps && settings.atmosphere.grade.effective_night_look() && night_ramp > 0.0 {
         let ecl_preserve = (1.0 - celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32 * 0.92).max(0.08);
-        let base_strength = if has_lamps { 0.42 } else { 0.85 };
-        base_strength * night_ramp * ecl_preserve
+        0.85 * night_ramp * ecl_preserve
     } else {
         0.0
     };
-    let night_local_tonemap = if has_lamps && night_ramp > 0.3 {
-        0.48 * night_ramp
-    } else {
-        0.0
-    };
-    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 {
-        -1.15 * night_ramp
-    } else {
-        0.0
-    };
-    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 11.5 } else { 1.0 };
+    let sun_z = atm_sky.sun_direction[2];
+    let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
+    let sunset_local_tonemap = 0.24 * sunset_k;
+    let sunset_ev_bias = if !has_lamps || daylight > 0.2 { 0.55 * sunset_k } else { 0.0 };
+    // Contém estouro nas paredes próximas em interiores/fachadas à noite sob luminárias (EV positivo escurece).
+    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 { 0.85 * night_ramp } else { 0.0 };
+    let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias;
+    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 6.5 } else { 1.0 };
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -420,8 +418,9 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         night_ev_limit,
         night_ev_cap,
         night_look_strength,
-        night_local_tonemap,
-        night_lamp_ev_bias,
+        sunset_k,
+        sunset_local_tonemap,
+        auto_ev_bias,
         has_lamps,
         ibl_dir,
     }
@@ -1479,7 +1478,8 @@ pub struct FrameGraph {
     last_depth_ab: [f32; 2],
     last_pre_exp_stops: f32,
     last_night_look_strength: f32,
-    last_night_local_tonemap: f32,
+    last_sunset_k: f32,
+    last_sunset_local_tonemap: f32,
     last_has_lamps: bool,
     last_daylight: f32,
     last_sun_up: bool,
@@ -2075,7 +2075,8 @@ impl FrameGraph {
             last_depth_ab: [0.0, 1.0],
             last_pre_exp_stops: 0.0,
             last_night_look_strength: 0.0,
-            last_night_local_tonemap: 0.0,
+            last_sunset_k: 0.0,
+            last_sunset_local_tonemap: 0.0,
             last_has_lamps: false,
             last_daylight: 1.0,
             last_sun_up: true,
@@ -3134,7 +3135,8 @@ impl FrameGraph {
         let daylight = frame_sky.daylight;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
-        self.last_night_local_tonemap = frame_sky.night_local_tonemap;
+        self.last_sunset_k = frame_sky.sunset_k;
+        self.last_sunset_local_tonemap = frame_sky.sunset_local_tonemap;
         self.last_has_lamps = frame_sky.has_lamps;
         self.last_daylight = frame_sky.daylight;
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
@@ -3649,7 +3651,7 @@ impl FrameGraph {
             .with_night_look(suppress_bayer, frame_sky.night_look_strength)
             .with_grain_seed(grain_seed)
             .with_sun_fx(self.lens_sun);
-        tone.photo[0] = tone.photo[0].max(frame_sky.night_local_tonemap);
+        tone.photo[0] = tone.photo[0].max(frame_sky.sunset_local_tonemap);
         if !self.last_sun_up || frame_sky.daylight <= 0.01 {
             tone.lens_fx[1] = 0.0;
         }
@@ -3659,8 +3661,13 @@ impl FrameGraph {
             } else {
                 None
             };
-            let plan = bloom_plan_for_hdr(settings, interior_day, frame_sky.pre_exp_stops, frame_sky.daylight, effective_ev);
-            if frame_sky.daylight <= 0.5 || frame_sky.pre_exp_stops.abs() > 1e-4 {
+            let mut plan = bloom_plan_for_hdr(settings, interior_day, frame_sky.pre_exp_stops, frame_sky.daylight, effective_ev);
+            if frame_sky.sunset_k > 0.0 {
+                plan.threshold *= 1.0 + 3.0 * frame_sky.sunset_k;
+                plan.knee = plan.threshold * 0.5;
+                plan.intensity *= 1.0 - 0.68 * frame_sky.sunset_k;
+            }
+            if frame_sky.sunset_k > 0.0 || frame_sky.daylight <= 0.5 || frame_sky.pre_exp_stops.abs() > 1e-4 {
                 tone.bloom[0] = plan.intensity;
             }
             Some(plan)
@@ -3675,7 +3682,7 @@ impl FrameGraph {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
                 params.ev_limit = exposure_ev_limit;
-                params.bias += frame_sky.night_lamp_ev_bias;
+                params.bias += frame_sky.auto_ev_bias;
                 // W66: interior fechado de dia não clareia além do teto do EV aplicado.
                 params.ev_cap = exposure_ev_cap;
                 params
@@ -4717,7 +4724,12 @@ impl FrameGraph {
                     .filter(|entity| crate::ground::casts_shadow(&entity.id))
                     .map(|entity| entity.bounds_world),
             );
-            let density = density_for_coverage(base_density, indoor);
+            let outdoor_sun_fade = if indoor {
+                1.0
+            } else {
+                ((frame_sky.atm_sky.sun_direction[2] - 0.10) / 0.22).clamp(0.0, 1.0)
+            };
+            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             let vol_frame = if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
@@ -4929,7 +4941,7 @@ impl FrameGraph {
                         width: self.display_width,
                         height: self.display_height,
                         fresh,
-                        keep_cast: awb_keep_cast(settings, sky.sun_direction, frame_sky.has_lamps),
+                        keep_cast: awb_keep_cast(settings, sky.sun_direction),
                     },
                 );
                 self.awb_has_result = true;
@@ -4938,7 +4950,7 @@ impl FrameGraph {
         } else {
             self.awb_has_result = false;
         }
-        let eff_local_tonemap = (photo.local_tonemap as f32).max(frame_sky.night_local_tonemap);
+        let eff_local_tonemap = (photo.local_tonemap as f32).max(frame_sky.sunset_local_tonemap);
         let base_luma_view: Option<&wgpu::TextureView> = if eff_local_tonemap > 0.0 {
             let _ = self.local_tonemap.encode(
                 &self.gpu.device,
@@ -5086,7 +5098,7 @@ impl FrameGraph {
                     settings.atmosphere.exposure.ev as f32,
                     exposure_ev_limit,
                     EXPOSURE_SETTLE_EV,
-                    mode_bias_ev(exposure_mode) + frame_sky.night_lamp_ev_bias,
+                    mode_bias_ev(exposure_mode) + frame_sky.auto_ev_bias,
                     exposure_ev_cap,
                 )
             });
@@ -5699,7 +5711,12 @@ impl FrameGraph {
             } else {
                 None
             };
-            let plan = bloom_plan_for_hdr(settings, self.last_interior_day, self.last_pre_exp_stops, self.last_daylight, effective_ev);
+            let mut plan = bloom_plan_for_hdr(settings, self.last_interior_day, self.last_pre_exp_stops, self.last_daylight, effective_ev);
+            if self.last_sunset_k > 0.0 {
+                plan.threshold *= 1.0 + 3.0 * self.last_sunset_k;
+                plan.knee = plan.threshold * 0.5;
+                plan.intensity *= 1.0 - 0.68 * self.last_sunset_k;
+            }
             self.post.ensure_bloom(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -5738,12 +5755,12 @@ impl FrameGraph {
         }
 
         let mut tone = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
-        tone.photo[0] = tone.photo[0].max(self.last_night_local_tonemap);
+        tone.photo[0] = tone.photo[0].max(self.last_sunset_local_tonemap);
         if !self.last_sun_up || self.last_daylight <= 0.01 {
             tone.lens_fx[1] = 0.0;
         }
         if let Some(bp) = bloom_plan {
-            if self.last_daylight <= 0.5 || self.last_pre_exp_stops.abs() > 1e-4 {
+            if self.last_sunset_k > 0.0 || self.last_daylight <= 0.5 || self.last_pre_exp_stops.abs() > 1e-4 {
                 tone.bloom[0] = bp.intensity;
             }
         }
@@ -5846,7 +5863,7 @@ impl FrameGraph {
         if photo.auto_white_balance && self.awb_has_result {
             self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
         }
-        let eff_local_tonemap = (photo.local_tonemap as f32).max(self.last_night_local_tonemap);
+        let eff_local_tonemap = (photo.local_tonemap as f32).max(self.last_sunset_local_tonemap);
         let base_luma_view: Option<&wgpu::TextureView> = if eff_local_tonemap > 0.0 {
             let _ = self
                 .local_tonemap
@@ -6077,7 +6094,7 @@ impl FrameGraph {
         let awb_bytes = preview_awb_bytes.or_else(|| if self.awb_has_result { self.read_awb_bytes().ok() } else { None });
         // Blocos ao vivo com a mesma exposição, AWB, curva e estilo do tonemap final (o EV MAIOR escurece).
         let mut live_tone_src = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
-        live_tone_src.photo[0] = live_tone_src.photo[0].max(self.last_night_local_tonemap);
+        live_tone_src.photo[0] = live_tone_src.photo[0].max(self.last_sunset_local_tonemap);
         let live_tone = crate::captura_blocos::LiveTone::from_tone(
             &live_tone_src,
             settings.effective_photo().color_look,
@@ -6107,7 +6124,8 @@ impl FrameGraph {
         let sky = frame_sky.light_sky;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
-        self.last_night_local_tonemap = frame_sky.night_local_tonemap;
+        self.last_sunset_k = frame_sky.sunset_k;
+        self.last_sunset_local_tonemap = frame_sky.sunset_local_tonemap;
         self.last_has_lamps = frame_sky.has_lamps;
         self.last_daylight = frame_sky.daylight;
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
@@ -7321,6 +7339,20 @@ fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, in
             out.horizon[c] = out.horizon[c] * (1.0 - daylight) + summary.horizon[c] * scale;
             out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
         }
+    } else if !interior_day && daylight > 0.01 && settings.sky_intensity() > 0.0 {
+        let sun = out.sun_direction;
+        let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
+        let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
+        let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
+        if sunset_k > 0.0 {
+            let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
+            let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity() * 0.65;
+            for c in 0..3 {
+                out.zenith[c] = out.zenith[c] * (1.0 - sunset_k) + summary.zenith[c] * scale * sunset_k;
+                out.horizon[c] = out.horizon[c] * (1.0 - sunset_k) + summary.horizon[c] * scale * sunset_k;
+                out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
+            }
+        }
     }
     out
 }
@@ -7875,10 +7907,7 @@ mod tests {
 
 /// 0.2.9 — no céu em camadas com o sol baixo, o AWB deixa passar parte da dominante quente: a luz do
 /// poente dourada nos interiores, em vez de neutralizada. Fora disso (meio-dia, céu de sempre) = 0.
-fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3], has_lamps: bool) -> f32 {
-    if has_lamps && sun[2] < -0.015 {
-        return 0.78;
-    }
+fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3]) -> f32 {
     if !settings.atmosphere.clouds.is_layered() {
         return 0.0;
     }
@@ -7888,4 +7917,68 @@ fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3], has_lamps: bool) -> f
     };
     let z = sun[2];
     0.30 * (1.0 - ss(0.04, 0.22, z)) * ss(-0.015, 0.025, z)
+}
+
+#[cfg(test)]
+mod casa_vitrine_v3_tests {
+    use super::*;
+    use render_core::scene::{LightKind, SceneLight};
+
+    #[test]
+    fn noite_com_luminarias_nao_forca_cast_quente_nem_look_global() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.time_of_day = 22.0;
+        let lamps = vec![SceneLight {
+            id: "l1".to_owned(),
+            kind: LightKind::Spot,
+            position: Vec3::new(0.0, 0.0, 2.5),
+            direction: Some(Vec3::new(0.0, 0.0, -1.0)),
+            color: "#ff9b42".to_owned(),
+            intensity: 400.0,
+            unit: "cd".to_owned(),
+            inner_cone_deg: Some(28.0),
+            outer_cone_deg: Some(84.0),
+            range: Some(12.0),
+            width: None,
+            height: None,
+            cast_shadow: true,
+            ies: None,
+            ies_profile: None,
+            ies_data: None,
+            visible_lamp: Some(true),
+            lamp_radius: Some(0.04),
+            diffuser_color: None,
+        }];
+        let fs = compute_frame_sky(&settings, &lamps);
+        assert_eq!(awb_keep_cast(&settings, fs.atm_sky.sun_direction), 0.0);
+        assert_eq!(fs.night_look_strength, 0.0);
+        assert_eq!(fs.sunset_local_tonemap, 0.0);
+        assert!(fs.auto_ev_bias > 0.5, "EV bias noturno com luminárias evita estouro sem tingir a imagem");
+    }
+
+    #[test]
+    fn poente_ativa_contencao_de_estouro_e_lua_em_cena_com_luzes_fica_neutra() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-10-31".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        settings.atmosphere.time_of_day = 18.12;
+        let fs_sunset = compute_frame_sky(&settings, &[]);
+        assert!(fs_sunset.sunset_k > 0.1, "pôr do sol deve ativar sunset_k");
+        assert!(fs_sunset.auto_ev_bias > 0.0, "EV bias positivo para conter estouro no poente");
+        assert!(fs_sunset.sunset_local_tonemap > 0.0, "compressão local preservando sombra da casa");
+
+        // Lua alta: tom neutro no IBL/sol lunar para não azular fachadas brancas.
+        let mut night = RenderSettings::default();
+        night.atmosphere.date = "2026-06-30".to_owned();
+        night.atmosphere.latitude = -23.55;
+        night.atmosphere.longitude = -46.63;
+        night.atmosphere.time_zone = -3;
+        night.atmosphere.time_of_day = 5.5;
+        let fs_night = compute_frame_sky(&night, &[]);
+        assert!(fs_night.light_sky.zenith[2] > 0.0, "lua alta deve gerar radiância lunar");
+        let ratio_br = fs_night.light_sky.zenith[2] / fs_night.light_sky.zenith[0].max(1e-12);
+        assert!(ratio_br < 1.25, "zenith lunar não pode puxar forte para o azul: {ratio_br}");
+    }
 }

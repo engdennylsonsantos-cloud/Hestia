@@ -428,7 +428,8 @@ struct NightSkySplit {
 };
 
 /// Espalhamento atmosférico noturno alimentado pela Lua + penumbra terrestre sem lua, separado do brilho circunlunar.
-fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>) -> NightSkySplit {
+/// `neutral_ibl = true` (usado no mapa octaédrico de iluminação indireta) mantém a luz lunar ambiente neutra para não azular paredes claras.
+fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -> NightSkySplit {
     if (astro.night_params.w < 0.5) {
         return NightSkySplit(vec3<f32>(0.0), vec3<f32>(0.0));
     }
@@ -441,10 +442,16 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>) -> NightSkySplit {
     if (astro.moon_dir_rad.w > 0.0 && moon_scale > 0.0 && moon_gate > 0.0) {
         let mu_m = clamp(moon_d.z, MU_S_MIN, 1.0);
         let elev_k = smoothstep(0.03, 0.55, max(dir.z, 0.0));
-        let sky_grad_col = mix(vec3<f32>(0.55, 0.78, 1.25), vec3<f32>(0.18, 0.42, 1.55), elev_k) * mix(1.25, 0.55, elev_k);
+        let sky_grad_col = select(
+            mix(vec3<f32>(0.55, 0.78, 1.25), vec3<f32>(0.18, 0.42, 1.55), elev_k) * mix(1.25, 0.55, elev_k),
+            mix(vec3<f32>(0.94, 0.96, 1.00), vec3<f32>(0.88, 0.91, 0.96), elev_k) * mix(1.05, 0.70, elev_k),
+            neutral_ibl,
+        );
         let m_scat = sky_radiance(mu_m, dir.z, dot(dir, moon_d)) * (moon_scale * moon_gate * 1.45) * sky_grad_col;
         out += m_scat;
-        let moon_blue_fill = mix(vec3<f32>(0.00018, 0.00046, 0.00145), vec3<f32>(0.00007, 0.00022, 0.00085), elev_k) * clamp(moon_lux / 0.27, 0.0, 1.5) * smoothstep(-0.02, 0.06, dir.z);
+        let blue_vis = mix(vec3<f32>(0.00018, 0.00046, 0.00145), vec3<f32>(0.00007, 0.00022, 0.00085), elev_k);
+        let blue_ibl = mix(vec3<f32>(0.00044, 0.00045, 0.00047), vec3<f32>(0.00024, 0.00025, 0.00027), elev_k);
+        let moon_blue_fill = select(blue_vis, blue_ibl, neutral_ibl) * clamp(moon_lux / 0.27, 0.0, 1.5) * smoothstep(-0.02, 0.06, dir.z);
         out += moon_blue_fill * moon_gate;
         // Faixa avermelhada de extinção só rente ao horizonte (< 1°), subindo para céu azul-escuro de crepúsculo.
         let low_m = 1.0 - smoothstep(0.0, 0.16, max(moon_d.z, 0.0));
@@ -455,7 +462,7 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>) -> NightSkySplit {
         out += hor_red * (ext_band * (0.20 + 1.15 * twi_haze) * moon_gate);
         let twi_blue = vec3<f32>(0.025, 0.080, 0.240) * smoothstep(0.003, 0.032, dir.z) * twi_haze * low_m;
         out += twi_blue * moon_gate;
-        // Auréola circunlunar fixa ao tamanho físico real 1× (brilho atmosférico suave em torno do disco, sem pontas).
+        // Auréola circunlunar sutil fixa ao tamanho físico real 1× (sem pontas nem lavagem de céu).
         let moon_phys_r = select(astro.moon_dir_rad.w, astro.visual_scales.z, astro.visual_scales.z > 0.0);
         let mc = moon_disk_coords_radius(dir, moon_phys_r);
         let halo_r = select(
@@ -464,10 +471,10 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>) -> NightSkySplit {
             dot(dir, moon_d) > 0.94,
         );
         let halo_scale = clamp(moon_lux / 0.278, 0.0, 1.5);
-        if (halo_r > 0.96 && halo_r < 22.0 && halo_scale > 1e-4) {
+        if (halo_r > 0.96 && halo_r < 8.0 && halo_scale > 1e-4) {
             let t_m = sun_transmittance(clamp(moon_d.z, -0.02, 1.0));
-            let base_m = (MOON_SURFACE_BASE * 0.032 * halo_scale) * t_m * vec3<f32>(0.88, 0.94, 1.06);
-            let halo = 0.028 * exp(-max(halo_r - 1.0, 0.0) * 1.35) * smoothstep(0.96, 1.04, halo_r) * (1.0 - smoothstep(4.5, 10.0, halo_r));
+            let base_m = (MOON_SURFACE_BASE * 0.032 * halo_scale) * t_m * vec3<f32>(0.96, 0.97, 1.00);
+            let halo = 0.012 * exp(-max(halo_r - 1.0, 0.0) * 2.6) * smoothstep(0.96, 1.04, halo_r) * (1.0 - smoothstep(2.2, 4.5, halo_r));
             halo_out = base_m * halo * moon_gate;
         }
     }
@@ -475,12 +482,13 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>) -> NightSkySplit {
     let night_gate = 1.0 - smoothstep(-0.31, -0.14, sun.z);
     let hor_up = smoothstep(-0.02, 0.06, dir.z);
     let airglow_band = 1.0 + 0.45 * exp(-max(dir.z, 0.0) * 5.5);
-    out += vec3<f32>(0.00014, 0.00021, 0.00034) * (night_gate * hor_up * airglow_band);
+    let airglow_col = select(vec3<f32>(0.00014, 0.00021, 0.00034), vec3<f32>(0.00021, 0.00022, 0.00024), neutral_ibl);
+    out += airglow_col * (night_gate * hor_up * airglow_band);
     return NightSkySplit(out, halo_out);
 }
 
 fn night_sky_radiance(dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
-    let s = night_sky_radiance_split(dir, sun);
+    let s = night_sky_radiance_split(dir, sun, true);
     return s.atmos + s.moon_halo;
 }
 
@@ -637,7 +645,7 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
             let ecl_hor = (1.0 - smoothstep(0.0, 0.24, max(dir.z, 0.0))) * smoothstep(0.88, 1.0, obsc);
             sky_rgb += vec3<f32>(2.4, 0.95, 0.28) * (ecl_hor * smoothstep(-0.02, 0.05, dir.z));
         }
-        let night_split = night_sky_radiance_split(dir, sun);
+        let night_split = night_sky_radiance_split(dir, sun, false);
         sky_rgb += night_split.atmos;
         moon_halo = night_split.moon_halo;
     }

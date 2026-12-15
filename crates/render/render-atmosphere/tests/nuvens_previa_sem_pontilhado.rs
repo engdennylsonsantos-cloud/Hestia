@@ -38,7 +38,7 @@ fn nuvens_previa_trava_jitter_de_luz_e_usa_clamp_temporal_3x3() {
 fn ceu_noturno_tem_preenchimento_azul_lunar_e_halo_visivel() {
     assert!(SKY_WGSL.contains("let moon_blue_fill ="), "dispersão azul-meia-noite lunar ausente");
     assert!(
-        SKY_WGSL.contains("let halo = 0.028 * exp(-max(halo_r - 1.0, 0.0) * 1.35)"),
+        SKY_WGSL.contains("let halo = 0.012 * exp(-max(halo_r - 1.0, 0.0) * 2.6)"),
         "halo atmosférico lunar calibrado deve estar ativo no disco da lua"
     );
 }

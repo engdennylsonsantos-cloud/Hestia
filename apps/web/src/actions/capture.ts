@@ -25,7 +25,7 @@ import {
   type CaptureResult,
   type NormalizedCapture,
 } from '@hestia/action-api';
-import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sheetOf, type Id, type Project, type Sheet } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type Sheet } from '@hestia/model';
 import {
   LIGHT,
   PlanFrame,
@@ -204,7 +204,7 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   const sectionId = n.sectionId as Id;
   const view = p.views.find((x) => x.id === sectionId);
   if (!view) throw new ActionError('not_found', `corte/elevação inexistente: "${sectionId}"`, { sectionId });
-  const section = computeSection(p, { a: view.a, b: view.b, depth: view.depth });
+  const section = computeSection(p, sectionLineOf(p, view));
   const v = viewportComCaixa(sectionBox(section), n.width, n.height);
   const frame = new SectionFrame();
   const hidden = hiddenElementIdsOf(p, view.hidden);

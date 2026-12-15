@@ -42,7 +42,7 @@ import {
   type DxfUnit,
   type DxfViewState,
 } from '@hestia/io';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, sectionGraphicsOf, sectionPoints, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { EPS, ROOM_TEXT_HEIGHT_M } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
@@ -465,8 +465,7 @@ export function sectionLineWeightsOf(p: Project, geo: DxfSectionGeometry): Recor
 export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit, lang: Lang = activeLang()): DxfSectionGeometry {
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) throw new Error(tr(lang, 'io_err_dxf_view_missing', { id: sectionId }));
-  const pts = sectionPoints(p, view);
-  const section = computeSection(p, { a: pts.a, b: pts.b, depth: view.depth });
+  const section = computeSection(p, sectionLineOf(p, view));
   const vg = sectionGraphicsOf(p);
   // Tom da disciplina (como a tela): `hidden` desliga a categoria; `halftone` fica (o DXF não esmaece, mas mantém o elemento).
   const apresentacoes = apresentacoesDaDisciplinaNoDesenho(p, view.discipline ?? DEFAULT_DISCIPLINE);

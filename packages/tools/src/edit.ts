@@ -4,7 +4,7 @@ import {
   beamPolygon, columnPolygon, findBeamType, findColumnType, findFootingType, footingPolygon, isBeam, isCad, isColumn,
   isFloor, isFooting, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isWall,
   mapaDeIdsDeGuardaCorpos, newId,
-  sectionLabelOf, sectionPoints, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
+  sectionLabelOf, sectionPath, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
 } from '@hestia/model';
 import { furnitureOutline } from './furnitureFootprint.ts';
 import { followerCommands, planWallFollowers } from './wallFollow.ts';
@@ -66,8 +66,10 @@ export function ghostViews(p: Project, ids: Id[], t: Transform): PreviewItem[] {
   for (const id of viewIdsIn(p, ids)) {
     const v = p.views.find((x) => x.id === id);
     if (!v) continue;
-    const pts = sectionPoints(p, v);
-    out.push({ kind: 'sectionLine', a: applyTransform(t, pts.a), b: applyTransform(t, pts.b), dashed: true, label: sectionLabelOf(v), elevation: v.kind === 'elevation' });
+    const path = sectionPath(p, v);
+    const a = applyTransform(t, path[0]!), b = applyTransform(t, path[path.length - 1]!);
+    const vertices = path.slice(1, -1).map((q) => applyTransform(t, q));
+    out.push({ kind: 'sectionLine', a, b, ...(vertices.length > 0 ? { vertices } : {}), dashed: true, label: sectionLabelOf(v), elevation: v.kind === 'elevation' });
   }
   return out;
 }

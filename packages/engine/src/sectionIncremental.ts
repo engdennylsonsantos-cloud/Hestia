@@ -1,6 +1,5 @@
 import { machineNumber } from '@hestia/geom';
-import type { Id, Project } from '@hestia/model';
-import { sectionPoints } from '@hestia/model';
+import { sectionLineOf, type Id, type Project } from '@hestia/model';
 import { assinaturasDoProjeto, hashTexto } from './assinaturasNivel.ts';
 import { assembleSection, sectionLevelPart, type SectionLevelPart, type SectionLine, type SectionResult } from './section.ts';
 
@@ -42,7 +41,8 @@ export function chavesDoCorte(p: Project, line: SectionLine): Map<Id, string> {
   const a = assinaturasDoProjeto(p);
   const conteudo = (id: Id): string => a.nivel.get(id) ?? '-';
   const telhados = a.comTelhado.map((id) => conteudo(id)).join('|');
-  const linha = [line.a.x, line.a.y, line.b.x, line.b.y, line.depth].map((v) => machineNumber(v, 9)).join(',');
+  const vertices = (line.vertices ?? []).map((v) => `${machineNumber(v.x, 9)}:${machineNumber(v.y, 9)}`).join(';');
+  const linha = `${[line.a.x, line.a.y, line.b.x, line.b.y, line.depth].map((v) => machineNumber(v, 9)).join(',')}|${vertices}`;
   const out = new Map<Id, string>();
   a.ordem.forEach((id, i) => {
     const abaixo = i > 0 ? conteudo(a.ordem[i - 1]!) : '-';
@@ -61,8 +61,7 @@ export function calcularCorteDaVista(p: Project, viewId: Id): SectionResult | nu
     porVista.delete(viewId);
     return null;
   }
-  const pts = sectionPoints(p, view);
   let inc = porVista.get(viewId);
   if (!inc) porVista.set(viewId, (inc = new SecaoIncremental()));
-  return inc.calcular(p, { a: pts.a, b: pts.b, depth: view.depth });
+  return inc.calcular(p, sectionLineOf(p, view));
 }

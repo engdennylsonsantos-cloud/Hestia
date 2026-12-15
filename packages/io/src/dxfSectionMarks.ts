@@ -1,7 +1,7 @@
 import {
   sectionLabelOf,
   sectionMarkGeometry,
-  sectionPoints,
+  sectionPath,
   sectionSheetNumberOf,
   sectionMarkLookOf,
   type Project,
@@ -20,8 +20,10 @@ export function sectionMarksDxfOf(p: Pick<Project, 'views' | 'elements' | 'sheet
   const out: DxfSectionMarks = { lines: [], texts: [] };
   for (const view of p.views) {
     if (view.mark?.visible === false) continue;
-    const pts = sectionPoints(p, view);
-    const g = sectionMarkGeometry(pts.a, pts.b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id));
+    const path = sectionPath(p, view);
+    const a = path[0]!, b = path[path.length - 1]!;
+    const vertices = path.slice(1, -1);
+    const g = sectionMarkGeometry(a, b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id), vertices);
     const layer = view.kind === 'elevation' ? DXF_LAYER_ELEVACOES : DXF_LAYER_CORTES;
     for (const [a, b] of g.segments) out.lines.push({ a, b, layer });
     // No pino da elevação (bolha + triângulo ponta/tangentes) a corda entre as tangentes fica dentro do círculo: não se desenha.

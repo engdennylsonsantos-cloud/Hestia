@@ -174,7 +174,7 @@ describe('uso e geometria', () => {
     expect(usoDoAmbiente('Kitchen', undefined).uso).toBe('cozinha');
     expect(usoDoAmbiente('Home office', undefined).uso).toBe('escritorio');
     expect(usoDoAmbiente('Corredor', undefined).uso).toBe('circulacao');
-    expect(usoDoAmbiente('Sala 1', 'rc_quarto').uso).toBe('sala');
+    expect(usoDoAmbiente('Sala 1', 'rc_quarto').uso).toBe('quarto'); // a categoria vale mais que o nome
     expect(usoDoAmbiente('X1', 'rc_quarto').uso).toBe('quarto');
     expect(usoDoAmbiente('X1', undefined)).toMatchObject({ uso: 'outro', reconhecido: false });
     expect(zonaDoUso('lavabo')).toBe('molhada');

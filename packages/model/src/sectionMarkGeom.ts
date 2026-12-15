@@ -217,6 +217,7 @@ function straightMarkGeometry(
   mark: SectionMarkStyle | undefined,
   dashed: boolean,
   sheetLabel: string | undefined,
+  showLine = true,
 ): SectionMarkGeometry {
   const out: SectionMarkGeometry = { segments: [], arrows: [], flags: [], labels: [], bubbles: [] };
   if (mark?.visible === false) return out;
@@ -236,11 +237,13 @@ function straightMarkGeometry(
   const lineA = trimA + trimB < length ? add(a, mul(u, trimA)) : a;
   const lineB = trimA + trimB < length ? sub(b, mul(u, trimB)) : b;
   const lineLen = dist(lineA, lineB);
-  if (look.lineStyle === 'continuous') out.segments.push([lineA, lineB]);
-  else {
-    const pattern = look.lineStyle === 'dashed' ? SECTION_DASHED_MM : SECTION_DASH_DOT_MM;
-    const segs = dashSegments(lineA, u, lineLen, pattern, mPerMm * k) ?? [[lineA, lineB] as [Vec2, Vec2]];
-    out.segments.push(...segs);
+  if (showLine) {
+    if (look.lineStyle === 'continuous') out.segments.push([lineA, lineB]);
+    else {
+      const pattern = look.lineStyle === 'dashed' ? SECTION_DASHED_MM : SECTION_DASH_DOT_MM;
+      const segs = dashSegments(lineA, u, lineLen, pattern, mPerMm * k) ?? [[lineA, lineB] as [Vec2, Vec2]];
+      out.segments.push(...segs);
+    }
   }
   const markers: MarkerSpec[] = (look.placement === 'middle'
     ? [{ at: mul(add(a, b), 0.5), arrow: look.showArrow && kind === 'elevation', u, n }]
@@ -260,6 +263,7 @@ function pathMarkGeometry(
   dashed: boolean,
   sheetLabel: string | undefined,
   vertices: readonly Vec2[],
+  showLine = true,
 ): SectionMarkGeometry {
   const out: SectionMarkGeometry = { segments: [], arrows: [], flags: [], labels: [], bubbles: [] };
   if (mark?.visible === false) return out;
@@ -306,34 +310,36 @@ function pathMarkGeometry(
       out.segments.push([p(lo), p(hi)]);
     }
   };
-  if (look.lineStyle === 'continuous') addPathPiece(from, to);
-  else {
-    const pattern = look.lineStyle === 'dashed' ? SECTION_DASHED_MM : SECTION_DASH_DOT_MM;
-    const unit = pattern.reduce((s, v) => s + v, 0) * mPerMm * k;
-    if (!(unit > 0) || (to - from) / unit > MAX_SEGMENTS) addPathPiece(from, to);
+  if (showLine) {
+    if (look.lineStyle === 'continuous') addPathPiece(from, to);
     else {
-      let s = from;
-      let idx = 0;
-      while (s < to) {
-        const step = pattern[idx % pattern.length]! * mPerMm * k;
-        const end = Math.min(to, s + step);
-        if (idx % 2 === 0) addPathPiece(s, end);
-        s += step;
-        idx++;
+      const pattern = look.lineStyle === 'dashed' ? SECTION_DASHED_MM : SECTION_DASH_DOT_MM;
+      const unit = pattern.reduce((s, v) => s + v, 0) * mPerMm * k;
+      if (!(unit > 0) || (to - from) / unit > MAX_SEGMENTS) addPathPiece(from, to);
+      else {
+        let s = from;
+        let idx = 0;
+        while (s < to) {
+          const step = pattern[idx % pattern.length]! * mPerMm * k;
+          const end = Math.min(to, s + step);
+          if (idx % 2 === 0) addPathPiece(s, end);
+          s += step;
+          idx++;
+        }
       }
     }
-  }
-  // Marca de mudança de direção: um traço curto perpendicular à bissetriz em cada vértice que dobra.
-  const tickHalf = (SECTION_VERTEX_TICK_MM * k * mPerMm) / 2;
-  for (let i = 1; i + 1 < pts.length; i++) {
-    const uIn = dirs[i - 1], uOut = dirs[i];
-    if (!uIn || !uOut) continue;
-    if (Math.abs(uIn.x * uOut.y - uIn.y * uOut.x) < 1e-6 && uIn.x * uOut.x + uIn.y * uOut.y > 0) continue;
-    let td = sub(uIn, uOut);
-    const tl = Math.hypot(td.x, td.y);
-    td = tl > 1e-9 ? mul(td, 1 / tl) : perp(uIn);
-    const c = pts[i]!;
-    out.segments.push([sub(c, mul(td, tickHalf)), add(c, mul(td, tickHalf))]);
+    // Marca de mudança de direção: um traço curto perpendicular à bissetriz em cada vértice que dobra.
+    const tickHalf = (SECTION_VERTEX_TICK_MM * k * mPerMm) / 2;
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const uIn = dirs[i - 1], uOut = dirs[i];
+      if (!uIn || !uOut) continue;
+      if (Math.abs(uIn.x * uOut.y - uIn.y * uOut.x) < 1e-6 && uIn.x * uOut.x + uIn.y * uOut.y > 0) continue;
+      let td = sub(uIn, uOut);
+      const tl = Math.hypot(td.x, td.y);
+      td = tl > 1e-9 ? mul(td, 1 / tl) : perp(uIn);
+      const c = pts[i]!;
+      out.segments.push([sub(c, mul(td, tickHalf)), add(c, mul(td, tickHalf))]);
+    }
   }
   const midSeg = (() => {
     let target = total / 2;
@@ -370,7 +376,8 @@ export function sectionMarkGeometry(
   dashed = false,
   sheetLabel?: string,
   vertices?: readonly Vec2[],
+  showLine = true,
 ): SectionMarkGeometry {
-  if (vertices && vertices.length > 0) return pathMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, vertices);
-  return straightMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel);
+  if (vertices && vertices.length > 0) return pathMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, vertices, showLine);
+  return straightMarkGeometry(a, b, kind, label, mPerMm, mark, dashed, sheetLabel, showLine);
 }

@@ -6,11 +6,13 @@ import { pontoNoMundo } from '../plan/planComponentsGeo.ts';
 import type { LabelOp, StrokeOp } from '../plan/types.ts';
 
 /*
- * Símbolos 2D dos componentes no corte e na elevação (ficha D2, CONTRATO §4). A linha de corte define o plano: se ela corre
- * ao longo de X, o plano é `xz` (elevação frontal e corte paralelo a XZ); se corre ao longo de Y, é `yz`. Só os símbolos
- * desse plano entram. Um símbolo `xz` vive no plano y = 0 da família e um `yz` no plano x = 0; cada ponto vai ao mundo pela
- * instância (rotação e espelho) e depois a (t, z) da linha: t ao longo dela a partir de `a`, z a cota (nível + altura do
- * componente + z local). Sem recorte por profundidade nesta versão: o símbolo sai inteiro, desde que caia dentro do vão t.
+ * Símbolos 2D dos componentes no corte e na elevação (ficha D2, CONTRATO §4). A linha de corte define o plano da vista: se
+ * ela corre ao longo de X, o plano é `xz` (elevação frontal e corte paralelo a XZ); se corre ao longo de Y, é `yz`. O
+ * símbolo é local da família (`xz` vive no plano y = 0, `yz` no plano x = 0), então a instância GIRA o plano dele junto com
+ * a peça: com rotação de 90° o `xz` local cai no `yz` da vista e vice-versa. O símbolo só entra se o plano local, girado
+ * pela instância, for paralelo ao plano da vista; cada ponto é montado no plano LOCAL do símbolo (`s.plano`), vai ao mundo
+ * pela instância (rotação e espelho) e depois a (t, z) da linha: t ao longo dela a partir de `a`, z a cota (nível + altura
+ * do componente + z local). Sem recorte por profundidade nesta versão: o símbolo sai inteiro se cair no vão t.
  */
 
 export interface SimbolosDeCorte {
@@ -57,14 +59,26 @@ export function simbolosDoCorte(
   const elevacao = levelElevation(p, c.levelId) + c.z;
   const res = resolverComponente(p, c);
   const doConjunto = conjunto === undefined ? null : simbolosDoComponenteNoConjunto(p, c, conjunto, escala);
+  // Normal do plano da vista (perpendicular à linha, no plano xy) e normal local de cada plano de símbolo.
+  const normalVista: Vec2 = plano === 'xz' ? { x: 0, y: 1 } : { x: 1, y: 0 };
+  const cos = Math.cos(c.rotation);
+  const sen = Math.sin(c.rotation);
+  const planoNaVista = (sp: 'xz' | 'yz'): boolean => {
+    const local = sp === 'xz' ? { x: 0, y: 1 } : { x: 1, y: 0 };
+    const nx = local.x * cos - local.y * sen;
+    const ny = local.x * sen + local.y * cos;
+    return Math.abs(nx * normalVista.x + ny * normalVista.y) >= 1 - 1e-6;
+  };
   const visiveis = (doConjunto ?? res.simbolos ?? []).filter(
-    (s) => (s.vistas.includes('corte') || s.vistas.includes('elevacao')) && s.plano === plano && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
+    (s) => (s.vistas.includes('corte') || s.vistas.includes('elevacao')) && (s.plano === 'xz' || s.plano === 'yz') && planoNaVista(s.plano) && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
   );
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
   for (const s of visiveis) {
     const paraSecao = (u: number, v: number): Vec2 => {
-      const [fx, fy, fz] = plano === 'xz' ? [u, 0, v] : [0, u, v];
+      // O símbolo é local da família: xz usa (x = u, y = 0, z = v); yz usa (x = 0, y = u, z = v). Não usar o plano da
+      // vista aqui: com a peça girada 90° o plano local e o da vista se trocam.
+      const [fx, fy, fz] = s.plano === 'xz' ? [u, 0, v] : [0, u, v];
       const w = pontoNoMundo(c, fx, fy);
       return { x: (w.x - linha.a.x) * d.x + (w.y - linha.a.y) * d.y, y: elevacao + fz };
     };

@@ -1,7 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { pointInPolygon } from '@hestia/geom';
 import type { ResolvedRoom } from '@hestia/engine';
-import type { DetailLevel, Id, Project, ResolvedUnits, TagField } from '@hestia/model';
+import { roomLabelFamilyFor, roomLabelSizesFor, type DetailLevel, type Id, type Project, type ResolvedUnits, type TagField } from '@hestia/model';
 import { belowFloorOps, fmtArea, labelPoint, type FloorOps } from './floors.ts';
 import { roomTagLines } from './areaPlan.ts';
 import { ambientesDoNivel } from './resolucao.ts';
@@ -11,12 +11,6 @@ import { fmtNumLang, t, type Lang } from '../i18n.ts';
 
 /** Cor padrão do ambiente (sem cor própria): cinza-azulado claro, mais escuro no tema escuro. */
 const ROOM_DEFAULT = '#b8c4d4';
-
-/** Altura do texto do ambiente na planta, em mm de papel (mesmo padrão das demais anotações). */
-const ROOM_TEXT_MM = 1.6;
-
-/** Fonte da segunda linha do rótulo (número, área, nível, perímetro, volume), menor que a do nome. */
-const ROOM_SUBTEXT_MM = 1.3;
 
 /** Folga entre as duas linhas do rótulo, em mm de papel (papel do `TAG_GAP_MM` da planta de área). */
 const ROOM_LINE_GAP_MM = 0.4;
@@ -67,7 +61,8 @@ export const roomLabelAt = (r: ResolvedRoom): Vec2 | null => (r.polygon ? labelP
  * Ambientes do nível na planta (D1, E3): preenchimento leve com a cor do ambiente (ou o padrão do tema) e rótulo no
  * centro com os campos configurados do ambiente (`Room.labelFields`, decisão 0037 ampliada: ausente = só o nome).
  * Até duas linhas, com a mesma técnica da planta de área: a primeira (nome/categoria/personalizado) acima do ponto
- * com `ROOM_TEXT_MM`, a segunda (número/área/nível/perímetro/volume) abaixo com fonte menor e `papel.desvio`.
+ * com a altura da família de rótulo (`RoomLabelFamily`; sem alturas, padrão legível pela escala), a segunda
+ * (número/área/nível/perímetro/volume) abaixo com a altura secundária e `papel.desvio`.
  * Ambiente sem circuito (`polygon` nulo) não é desenhado; a validação aponta o problema. Os ambientes ficam sobre
  * os pisos e sob as paredes.
  */
@@ -99,11 +94,19 @@ export function roomOps(
       if (fields.length === 1 && fields[0] === 'name' && lines.length === 0) lines.push(roomNameText(r, lang));
       if (lines.length > 0) {
         const rotation = room?.kind === 'room' && room.labelRotation ? { rotation: room.labelRotation } : {};
+        const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined);
+        const sizes = roomLabelSizesFor(family, scale);
+        const style = {
+          ...(family.font ? { fontFamily: family.font } : {}),
+          ...(family.bold ? { bold: true } : {}),
+          ...(family.italic ? { italic: true } : {}),
+          ...(family.color ? { color: family.color } : {}),
+        };
         const duas = lines.length > 1;
-        const firstDy = duas ? -((ROOM_TEXT_MM + ROOM_LINE_GAP_MM) / 2) : 0;
-        const secondDy = duas ? (ROOM_SUBTEXT_MM + ROOM_LINE_GAP_MM) / 2 : 0;
-        out.labels.push({ at, text: lines[0]!, ...rotation, papel: { escala: scale, fontMm: ROOM_TEXT_MM, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
-        if (lines[1]) out.labels.push({ at, text: lines[1], ...rotation, papel: { escala: scale, fontMm: ROOM_SUBTEXT_MM, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
+        const firstDy = duas ? -((sizes.nameMm + ROOM_LINE_GAP_MM) / 2) : 0;
+        const secondDy = duas ? (sizes.infoMm + ROOM_LINE_GAP_MM) / 2 : 0;
+        out.labels.push({ at, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
+        if (lines[1]) out.labels.push({ at, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
       }
     }
     // Rótulo fora do ambiente: chamada reta até o ponto de referência (o rótulo é compartilhado por todas as vistas).

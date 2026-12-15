@@ -15,7 +15,11 @@ import { DXF_LAYER_CORTES, DXF_LAYER_ELEVACOES, type DxfSectionMarks } from './d
 /** Lados do polígono que aproxima a bolha do rótulo no DXF (sem entidade de círculo própria neste exportador). */
 const BOLHA_LADOS = 24;
 
-export function sectionMarksDxfOf(p: Pick<Project, 'views' | 'elements' | 'sheets'>, scale: number): DxfSectionMarks {
+export function sectionMarksDxfOf(
+  p: Pick<Project, 'views' | 'elements' | 'sheets'>,
+  scale: number,
+  opts: { elevationLines?: boolean } = {},
+): DxfSectionMarks {
   const mPerMm = scale / 1000;
   const out: DxfSectionMarks = { lines: [], texts: [] };
   for (const view of p.views) {
@@ -23,7 +27,8 @@ export function sectionMarksDxfOf(p: Pick<Project, 'views' | 'elements' | 'sheet
     const path = sectionPath(p, view);
     const a = path[0]!, b = path[path.length - 1]!;
     const vertices = path.slice(1, -1);
-    const g = sectionMarkGeometry(a, b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id), vertices);
+    const showLine = view.kind !== 'elevation' || opts.elevationLines !== false;
+    const g = sectionMarkGeometry(a, b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id), vertices, showLine);
     const layer = view.kind === 'elevation' ? DXF_LAYER_ELEVACOES : DXF_LAYER_CORTES;
     for (const [a, b] of g.segments) out.lines.push({ a, b, layer });
     // No pino da elevação (bolha + triângulo ponta/tangentes) a corda entre as tangentes fica dentro do círculo: não se desenha.

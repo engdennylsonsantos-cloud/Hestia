@@ -4,7 +4,7 @@ import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
@@ -95,19 +95,10 @@ const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPON
  */
 export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const { project: p, theme, viewport: v } = input;
-  // Corpos das famílias (ficha B4): corte com furos e silhueta além do plano entram como mais um componente. Sem corpos, `s` é a seção de sempre.
-  const corpos = input.section.plano ? corposNoCorte(p, input.section.plano) : null;
-  const comCorpos = corpos !== null && (corpos.cut.length > 0 || corpos.beyond.length > 0);
-  const s: SectionResult = comCorpos ? {
-    ...input.section,
-    cut: [...input.section.cut, ...corpos.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))],
-    beyond: [...input.section.beyond, ...corpos.beyond.map((b) => ({ ...b, layerIndex: 0 }))],
-  } : input.section;
   const fills: FillOp[] = [];
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
   const paper = input.dark ? theme.bg : '#ffffff';
-  const maxDepth = Math.max(1e-6, ...s.beyond.map((b) => b.depth), ...s.openings.map((o) => o.depth));
   const style = sectionStyleOf(p, v.zoom, input.toneCategories, input.apresentacoes, input.visual);
   const { detail, paint, visual, saved } = style;
   // Arame e grosso não têm superfícies: no arame só contornos; no grosso, só os contornos do modelo.
@@ -158,6 +149,15 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hasCategoryHidden = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
   const isHidden = (id: Id | undefined): boolean => id !== undefined && (hidden?.has(id) ?? false);
   const isRevealed = (id: Id | undefined): boolean => id !== undefined && (revealed?.has(id) ?? false);
+  // Corpos das famílias (ficha B4): corte com furos e silhueta além do plano entram como mais um componente. Sem corpos,
+  // `s` é a seção de sempre. A visibilidade por categoria (e o Hide in View) vale para eles como para os símbolos 2D:
+  // o corpo de um componente oculto (cadeira, poltrona, louça) não é projetado.
+  const corpoVisivel = (id: Id): boolean => { const e = p.elements[id]; return !isHidden(id) && paint[e ? categoriaDoElemento(e, p) ?? 'component' : 'component'].visible; };
+  const corpos = input.section.plano ? corposNoCorte(p, input.section.plano) : null;
+  const corposVisiveis = corpos && { cut: corpos.cut.filter((c) => corpoVisivel(c.componentId)), beyond: corpos.beyond.filter((b) => corpoVisivel(b.componentId)) };
+  const comCorpos = corposVisiveis !== null && (corposVisiveis.cut.length > 0 || corposVisiveis.beyond.length > 0);
+  const s: SectionResult = comCorpos ? { ...input.section, cut: [...input.section.cut, ...corposVisiveis.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))], beyond: [...input.section.beyond, ...corposVisiveis.beyond.map((b) => ({ ...b, layerIndex: 0 }))] } : input.section;
+  const maxDepth = Math.max(1e-6, ...s.beyond.map((b) => b.depth), ...s.openings.map((o) => o.depth));
   /** Origem oculta: o dono (parede, piso, laje, telhado, escada, rampa) ou o próprio vão. */
   const originHidden = (o: SectionOrigin): boolean => isHidden(ownerOf(o)?.id) || isHidden(o.openingId);
   const revealStrokes: StrokeOp[] = [];
@@ -475,11 +475,14 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     labels.push(...notes.labels);
   }
 
-  // Símbolos 2D dos componentes (ficha D2): o plano da linha escolhe os símbolos xz/yz; traço e cor seguem a categoria de componentes.
-  if (s.plano && paint.component.visible) {
+  // Símbolos 2D dos componentes (ficha D2): o plano local do símbolo, girado pela instância, escolhe os que cabem na vista;
+  // traço e visibilidade seguem a categoria real do componente (a mesma dos corpos 3D: component, plumbingFixture, etc.).
+  if (s.plano) {
     for (const e of Object.values(p.elements)) {
       if (e.kind !== 'component' || isHidden(e.id)) continue;
-      const sb = simbolosDoCorte(p, e, s.plano, theme.inkSoft, symbolWidth('component'), detail, conjuntoSimbolosAtivo(p, { sectionPlano: s.plano }), style.scale);
+      const cat = categoriaDoElemento(e, p) ?? 'component';
+      if (!paint[cat].visible) continue;
+      const sb = simbolosDoCorte(p, e, s.plano, theme.inkSoft, symbolWidth(cat), detail, conjuntoSimbolosAtivo(p, { sectionPlano: s.plano }), style.scale);
       strokes.push(...sb.strokes);
       labels.push(...sb.labels);
     }

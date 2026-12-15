@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
 import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
+import { esquadriasDaCortina, lerIdEsquadriaCortina } from '@hestia/engine';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -300,6 +301,10 @@ export function buildSceneContent(
     const e = el as unknown as Typed;
     materialPrincipal.set(e.id, materialIdsOf(project, e)[0] ?? null);
   }
+  // Portas e janelas das células da parede cortina: não são elementos do projeto (o 3D as desenha com um id virtual), mas
+  // são sólidos da cena como qualquer esquadria.
+  const virtuais = new Map(esquadriasDaCortina(project).map((q) => [q.id, q.opening as unknown as Typed] as const));
+  for (const [id, o] of virtuais) materialPrincipal.set(id, materialIdsOf(project, o)[0] ?? null);
   // Os componentes da biblioteca desenham com os ids de `MATERIAIS_DE_COMPONENTE` (acabamentos e as cinco bases), que não
   // estão em `project.materials`: sem eles no conjunto válido o grupo cairia no material principal (null). O `SceneMaterial`
   // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto. Terrenos e regiões usam a
@@ -455,6 +460,23 @@ export function buildSceneContent(
       kind: e.kind,
       ...(e.name ? { name: e.name } : {}),
       ...(e.levelId ? { levelId: e.levelId } : {}),
+      ...(mats.length ? { materialIds: mats } : {}),
+      transform: [...IDENTITY_MATRIX],
+      mesh,
+      visible: true,
+    });
+  }
+  // Só as que o 3D desenhou: cortina oculta não tem malha, e a esquadria dela também não vira entidade.
+  for (const [id, mesh] of meshes) {
+    const celula = lerIdEsquadriaCortina(id);
+    if (!celula) continue;
+    const o = virtuais.get(id);
+    const parede = project.elements[celula.wallId] as unknown as Typed | undefined;
+    const mats = o ? materialIdsOf(project, o) : [];
+    entities.push({
+      id,
+      kind: o?.kind ?? 'door',
+      ...(parede?.levelId ? { levelId: parede.levelId } : {}),
       ...(mats.length ? { materialIds: mats } : {}),
       transform: [...IDENTITY_MATRIX],
       mesh,

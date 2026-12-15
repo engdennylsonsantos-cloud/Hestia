@@ -16,13 +16,23 @@ import {
   levelDimensions,
   planAnnotationsOf,
   planViewById,
+  sectionAnnotationsOf,
+  sectionGraphicsOf,
   WALL_DIM_REFS,
   isOpeningDimRef,
   isWallDimRef,
   type OpeningDimRef,
   type WallDimRef,
 } from '@hestia/model';
-import { cotasAutomaticas, cotasAutomaticasSubstituidas, type AutoCotaOptions, type EspessuraCota } from '@hestia/engine';
+import {
+  cotasAutomaticas,
+  cotasAutomaticasSubstituidas,
+  cotasSecaoAutomaticasSubstituidas,
+  cotasVerticaisSecao,
+  type AutoCotaOptions,
+  type AutoCotaSecaoOptions,
+  type EspessuraCota,
+} from '@hestia/engine';
 import {
   booleano,
   escolha,
@@ -35,6 +45,7 @@ import {
 
 const LADOS = ['todos', 'sul', 'norte', 'oeste', 'leste', 'maisProximo'] as const;
 const ESPESSURAS: readonly EspessuraCota[] = ['vaoLivre', 'eixo', 'completa'];
+const LADOS_SECAO = ['esquerda', 'direita', 'ambos'] as const;
 
 export const cotasActions: readonly ActionDef[] = [
   {
@@ -82,6 +93,8 @@ export const cotasActions: readonly ActionDef[] = [
         offsetMm: { type: 'number', minimum: 0.1, maximum: 1000, description: { pt: 'Distância da primeira cota ao elemento, em mm de papel (padrão 10).', en: 'Distance from the first dimension to the element, in paper mm (default 10).' } },
         espacamentoMm: { type: 'number', minimum: 0.1, maximum: 1000, description: { pt: 'Espaçamento entre linhas de cota, em mm de papel (padrão 7).', en: 'Spacing between dimension lines, in paper mm (default 7).' } },
         espessura: { type: 'string', enum: [...ESPESSURAS], description: { pt: 'Espessura da parede nas cadeias: vaoLivre (padrão), eixo ou completa.', en: 'Wall thickness in chains: vaoLivre (default), eixo or completa.' } },
+        contornos: { type: 'boolean', description: { pt: 'Inclui o contorno de lajes e coberturas do nível (com balanços). Padrão true.', en: 'Include slab and roof outlines of the level (with overhangs). Default true.' } },
+        internas: { type: 'boolean', description: { pt: 'Inclui as cadeias internas principais (horizontal e vertical pelo meio). Padrão false.', en: 'Include the main internal chains (horizontal and vertical through the middle). Default false.' } },
       },
       required: ['levelId'],
       additionalProperties: false,
@@ -141,6 +154,8 @@ export const cotasActions: readonly ActionDef[] = [
       const espacamentoMm = numeroOpcional(params.espacamentoMm, 'espacamentoMm');
       if (espacamentoMm !== undefined) opts.espacamentoMm = espacamentoMm;
       if (params.espessura !== undefined) opts.espessura = escolha(params.espessura, 'espessura', ESPESSURAS);
+      if (params.contornos !== undefined) opts.contornos = booleano(params.contornos, 'contornos', true);
+      if (params.internas !== undefined) opts.internas = booleano(params.internas, 'internas', false);
 
       // Os ids `auto-<nível>-<lado>-…` são o que permite substituir a geração anterior: não se reatribuem.
       const cotas = cotasAutomaticas(p, nivel.id, opts);
@@ -160,6 +175,61 @@ export const cotasActions: readonly ActionDef[] = [
           levelId: nivel.id,
           ...(planId === undefined ? {} : { planId }),
         },
+      };
+    },
+  },
+  {
+    id: 'cotas.secao',
+    group: 'docs',
+    title: { pt: 'Gerar cotas verticais do corte', en: 'Generate vertical section dimensions' },
+    description: {
+      pt: 'Gera as cadeias verticais da vista de corte/elevação: alturas entre níveis e peitoris/vergas dos vãos visíveis.',
+      en: 'Generates the vertical chains of a section/elevation view: level heights and sill/head heights of visible openings.',
+    },
+    params: {
+      type: 'object',
+      properties: {
+        sectionId: { type: 'string', minLength: 1 },
+        levelId: { type: 'string', minLength: 1 },
+        niveis: { type: 'boolean', description: { pt: 'Alturas entre níveis (padrão true).', en: 'Heights between levels (default true).' } },
+        vaos: { type: 'boolean', description: { pt: 'Peitoris e vergas dos vãos visíveis (padrão true).', en: 'Sills and heads of visible openings (default true).' } },
+        lado: { type: 'string', enum: [...LADOS_SECAO] },
+        escala: { type: 'number', minimum: 1, maximum: 10000 },
+        offsetMm: { type: 'number', minimum: 0.1, maximum: 1000 },
+        espacamentoMm: { type: 'number', minimum: 0.1, maximum: 1000 },
+      },
+      required: ['sectionId'],
+      additionalProperties: false,
+    },
+    headless: true,
+    mutates: true,
+    run(ctx, params): ActionResult {
+      const p = lerProjeto(ctx);
+      const sectionId = texto(params.sectionId, 'sectionId').trim();
+      const view = p.views.find((v) => v.id === sectionId);
+      if (!view) throw new ActionError('not_found', `vista de corte/elevação inexistente: "${sectionId}"`, { sectionId });
+      const nivel = params.levelId === undefined ? p.levels[0] : nivelDe(p, params.levelId);
+      if (!nivel) throw new ActionError('invalid_params', 'o projeto não tem níveis');
+      const opts: AutoCotaSecaoOptions = { escala: sectionGraphicsOf(p).scale };
+      if (params.niveis !== undefined) opts.niveis = booleano(params.niveis, 'niveis', true);
+      if (params.vaos !== undefined) opts.vaos = booleano(params.vaos, 'vaos', true);
+      if (params.lado !== undefined) opts.lado = escolha(params.lado, 'lado', LADOS_SECAO);
+      const escala = numeroOpcional(params.escala, 'escala');
+      if (escala !== undefined) opts.escala = escala;
+      const offsetMm = numeroOpcional(params.offsetMm, 'offsetMm');
+      if (offsetMm !== undefined) opts.offsetMm = offsetMm;
+      const espacamentoMm = numeroOpcional(params.espacamentoMm, 'espacamentoMm');
+      if (espacamentoMm !== undefined) opts.espacamentoMm = espacamentoMm;
+      const cotas = cotasVerticaisSecao(p, view, opts);
+      const existentes = sectionAnnotationsOf(view).dimensions;
+      const antigas = cotasSecaoAutomaticasSubstituidas(existentes, view.id);
+      const commands = [
+        ...antigas.map((id) => ({ type: 'removeDimension', levelId: nivel.id, sectionId: view.id, id })),
+        ...cotas.map((dimension) => ({ type: 'addDimension', levelId: nivel.id, sectionId: view.id, dimension })),
+      ];
+      return {
+        commands,
+        result: { count: cotas.length, ...(antigas.length > 0 ? { substituidas: antigas.length } : {}), sectionId: view.id },
       };
     },
   },

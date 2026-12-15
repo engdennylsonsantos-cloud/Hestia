@@ -41,6 +41,7 @@ export const MODEL_ONLY_PROFILE: PlanProfile = {
   tags: false,
   grids: false,
   sectionMarks: false,
+  elevationLines: false,
   rooms: false,
   referenceLines: false,
   underlay: false,

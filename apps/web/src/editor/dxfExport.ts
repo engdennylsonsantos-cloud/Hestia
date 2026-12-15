@@ -42,9 +42,9 @@ import {
   type DxfUnit,
   type DxfViewState,
 } from '@hestia/io';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
-import { EPS, ROOM_TEXT_HEIGHT_M } from './dxfConstantes.ts';
+import { EPS } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
 import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
@@ -104,7 +104,8 @@ export function lineWeightsOf(p: Project, levelId: Id, geo: DxfLevelGeometry, pl
 function mergeNotes(a: DxfNotes | undefined, b: DxfNotes | undefined): DxfNotes | undefined {
   if (!a) return b;
   if (!b) return a;
-  return { lines: [...a.lines, ...b.lines], texts: [...a.texts, ...b.texts], otherLines: [...(a.otherLines ?? []), ...(b.otherLines ?? [])], regions: a.regions, ...(a.hatches ? { hatches: a.hatches } : {}) };
+  const polylines = [...(a.polylines ?? []), ...(b.polylines ?? [])];
+  return { lines: [...a.lines, ...b.lines], texts: [...a.texts, ...b.texts], otherLines: [...(a.otherLines ?? []), ...(b.otherLines ?? [])], ...(polylines.length ? { polylines } : {}), regions: a.regions, ...(a.hatches ? { hatches: a.hatches } : {}) };
 }
 
 /**
@@ -241,15 +242,17 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
     structuralHidden: [...hidden],
     rooms: rooms.map((r) => ({ outline: r.polygon![0] ?? [], holes: r.polygon!.slice(1) })),
     roomTexts: rooms.flatMap((r) => {
-      const at = roomLabelAt(r);
+      const room = p.elements[r.roomId]; const at = room?.kind === 'room' && room.labelPosition ? room.labelPosition : roomLabelAt(r);
+      // A posição gravada no rótulo (quando existe) vence o centro do ambiente, como na planta; a altura sai da família
+      // do rótulo (ou do padrão legível pela escala) e não de um valor fixo.
       if (!at) return [];
       // Os campos configurados do rótulo (labelFields) valem também no DXF, para não divergir da tela. A planta de piso
       // desenha o rótulo com `roomTagLines` (que resolve categoria e nível pelo projeto); o DXF usa o mesmo caminho.
-      const room = p.elements[r.roomId];
       const text = room?.kind === 'room' && room.labelFields
         ? roomTagLines(p, room, r, { fields: room.labelFields, custom: '' }).join(' · ')
         : roomFullText(r, unitsOf(p));
-      return text ? [{ at, text, height: ROOM_TEXT_HEIGHT_M, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
+      const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined), height = roomLabelSizesFor(family, vg.scale).nameMm * vg.scale / 1000;
+      return text ? [{ at, text, height, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
     }),
     clusters: shown('wall') ? view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w)))) : [],
     openings,
@@ -308,7 +311,7 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
   const withNotes: DxfLevelGeometry = {
     ...geo,
     ...(notes === undefined ? {} : { notes }),
-    ...(shown('annotation') ? { sectionMarks: sectionMarksDxfOf(p, vg.scale) } : {}),
+    ...(shown('annotation') ? { sectionMarks: sectionMarksDxfOf(p, vg.scale, { elevationLines: vg.elevationLines !== false }) } : {}),
   };
   const lineWeights = lineWeightsOf(p, levelId, withNotes, planId);
   const layerStyles = Object.fromEntries(dxfLayersOf(p, withNotes).map((layer): [string, DxfLayerStyle] => [

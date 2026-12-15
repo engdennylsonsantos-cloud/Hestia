@@ -171,6 +171,12 @@ export function buildItems(
   return items;
 }
 
+/**
+ * Os dois itens existem em alguma altura comum. Um grupo pode reunir paredes de andares diferentes (uma parede de pé-direito duplo liga os dois):
+ * a parede de cima não corta a de baixo. Itens só de contorno são projeção em planta e seguem cortando entre si em qualquer altura.
+ */
+const alturasSeCruzam = (a: Item, b: Item): boolean => a.outline || b.outline || (a.z0 < b.z1 - EPS_Z && b.z0 < a.z1 - EPS_Z);
+
 /** Algoritmo do pintor por prioridade (docs/05 §1): o menor número de prioridade é aceito primeiro e corta os demais. */
 export function paint(items: Item[], isentos?: ReadonlySet<string>): Map<Item, MultiPolygon> {
   // Prioridade igual: a parede que atravessa um T vem primeiro (a que chega para na face dela, como no Revit);
@@ -186,9 +192,9 @@ export function paint(items: Item[], isentos?: ReadonlySet<string>): Map<Item, M
     const accepted: Item[] = [];
     for (const it of group) {
       const subs: MultiPolygon[] = [];
-      for (const h of higher) if (boxesOverlap(h.box, it.box) && !isentos?.has(chaveDoPar(h.wallId, it.wallId))) subs.push(h.shape);
+      for (const h of higher) if (boxesOverlap(h.box, it.box) && alturasSeCruzam(h, it) && !isentos?.has(chaveDoPar(h.wallId, it.wallId))) subs.push(h.shape);
       // Mesma prioridade: o mais antigo vence, então a camada nova não duplica a área do canto.
-      for (const g of accepted) if (g.wallId !== it.wallId && boxesOverlap(g.box, it.box) && !isentos?.has(chaveDoPar(g.wallId, it.wallId))) subs.push(g.shape);
+      for (const g of accepted) if (g.wallId !== it.wallId && boxesOverlap(g.box, it.box) && alturasSeCruzam(g, it) && !isentos?.has(chaveDoPar(g.wallId, it.wallId))) subs.push(g.shape);
       const vis = subs.length ? difference(it.shape, ...subs) : it.shape;
       result.set(it, vis.filter((p) => multiArea([p]) > MIN_AREA));
       accepted.push(it);

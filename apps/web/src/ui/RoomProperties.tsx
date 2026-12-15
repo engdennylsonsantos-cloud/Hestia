@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveRooms, type ResolvedRoom } from '@hestia/engine';
-import { areaPlanOf, DEFAULT_ROOM_CATEGORIES, roomAreaPercent, roomCeilingHeight, roomsOnLevel, type AreaPlan, type Id, type Project, type Room, type RoomTag, type TagField } from '@hestia/model';
+import { areaPlanOf, DEFAULT_ROOM_CATEGORIES, defaultRoomLabelFamilyIdOf, roomAreaPercent, roomCeilingHeight, roomLabelFamiliesOf, roomsOnLevel, type AreaPlan, type Id, type Project, type Room, type RoomTag, type TagField } from '@hestia/model';
 import { ensureRoomTagAction, removeRoomTagAction, updateRoomTagAction, type RoomTagPatch } from '../editor/areaPlanActions.ts';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
@@ -10,6 +10,7 @@ import { useFormat } from './useUnits.ts';
 
 
 import { ROOM_DEFAULT_COLOR } from './roomColor.ts';
+import { RoomLabelFamilySelector } from './RoomLabelFamilySelector.tsx';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 
@@ -261,6 +262,17 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
             <button type="button" className="btn small" onClick={() => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: null, leader: 'auto' }, t('pra_undo_recenter_label'))}>{t('pra_btn_recenter_label')}</button>
           </div>
           <div className="hint">{t('pra_msg_label_position_scope')}</div>
+          <Row label={t('d22_room_label_family')} htmlFor="p-rlabel-fam">
+            <RoomLabelFamilySelector
+              id="p-rlabel-fam"
+              value={single.labelFamilyId ?? defaultRoomLabelFamilyIdOf(p.settings)}
+              options={roomLabelFamiliesOf(p.settings).map((f) => ({ valor: f.id, rotulo: f.name }))}
+              onChange={(id) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: single.labelPosition ?? null, familyId: id }, t('d22_room_label_undo'))}
+              onEdit={() => useUi.setState({ dialog: 'roomLabelFamilies', dialogArg: single.labelFamilyId ?? defaultRoomLabelFamilyIdOf(p.settings) })}
+              editLabel={t('d22_room_label_family_edit')}
+            />
+          </Row>
+          <div className="hint">{t('d22_room_label_family_hint')}</div>
           <Row label={t('pra_fld_fields')}>
             <span style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', padding: '2px 4px' }}>
               {/* "Personalizado" é campo da etiqueta da planta de área (RoomTag.custom); o rótulo compartilhado

@@ -1,6 +1,6 @@
 /**
  * Parede cortina na exportação (decisão 0056, fase 6) sobre o Rust REAL: a malha e os quantitativos do kernel viram `IFCCURTAINWALL` com
- * `IFCMEMBER`, `IFCPLATE` e `IFCMAPPEDITEM`, e a planta vira as camadas `CORTINA-*` do DXF. Sem kernel, a mesma cortina sai como `IFCWALL` com
+ * `IFCMEMBER` e `IFCPLATE` na medida real, e a planta vira as camadas `CORTINA-*` do DXF. Sem kernel, a mesma cortina sai como `IFCWALL` com
  * aviso. Usa a fixture do teste de integração (6 m x 3 m, 4 x 2 células, 22 montantes e 8 painéis de vidro). Roda só em `npm run test:wasm`.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -65,14 +65,15 @@ describe('cortina do kernel na exportação IFC', () => {
     expect(verticais).toHaveLength(10);
   });
 
-  it.skipIf(!bytes)('o texto IFC tem 22 montantes, 8 painéis de vidro (CURTAIN_PANEL), 1 cortina e os mapas por protótipo, sem aviso', () => {
+  it.skipIf(!bytes)('o texto IFC tem 22 montantes, 8 painéis de vidro (CURTAIN_PANEL), 1 cortina e uma malha por peça, sem aviso', () => {
     definirGerenciadorDaCortina(() => ger);
     const { texto, avisos } = projectIfcComAvisos(projetoComCortina(), DATA, 'pt');
     expect(count(texto, 'IFCCURTAINWALL')).toBe(1);
     expect(count(texto, 'IFCMEMBER')).toBe(22);
     expect(count(texto, 'IFCPLATE')).toBe(8);
-    expect(count(texto, 'IFCREPRESENTATIONMAP')).toBe(2);
-    expect(count(texto, 'IFCMAPPEDITEM')).toBe(30);
+    expect(count(texto, 'IFCREPRESENTATIONMAP')).toBe(0);
+    expect(count(texto, 'IFCMAPPEDITEM')).toBe(0);
+    expect(count(texto, 'IFCTRIANGULATEDFACESET')).toBe(30);
     // A parede comum da fixture (w1) segue como IFCWALL; a cortina não.
     expect(count(texto, 'IFCWALL')).toBe(1);
     expect(avisos).toEqual([]);

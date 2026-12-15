@@ -16,7 +16,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, sectionBox, STAMP_H, STAMP_W } from '@hestia/render';
+import { computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -87,6 +87,8 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     const tamanho = mepSheetSizeMm(p, view);
     if (tamanho) return tamanho;
   }
+  if (view.kind === 'scheduleTable') return scheduleTableSizeMm(p, view, 'pt');
+  if (view.kind === 'sheetList') return sheetListSizeMm(p, 'pt');
   if (view.kind === 'tabelaDimensionamentoHidraulico') return { ...TABELA_HIDRAULICA_SIZE };
   if (view.kind === 'unifilar') {
     const k = UNIFILAR_NATURAL_SCALE / scale;
@@ -119,7 +121,7 @@ export function autoScaleForView(p: Project, view: SheetViewSource, box: Size, a
 
 /** Legenda e tabelas de papel não têm escala de desenho: empacotam no primeiro lugar livre (ver `addViewsAction`). */
 const empacotaNoCanto = (view: SheetViewSource): boolean =>
-  view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico';
+  view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
 
 /** Vista a inserir: com `scale`, usa a escala dada; sem ela, a automática. */
 export interface InsertRequest {

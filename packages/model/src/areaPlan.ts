@@ -108,6 +108,8 @@ export interface AreaPlanGraphics {
   showGrids?: boolean;
   /** Marcas de corte e elevação (opcional; padrão desligado). */
   showSectionMarks?: boolean;
+  /** Linha das marcas de elevação (opcional; padrão ligado). `false` = só as marcas, sem o retângulo das elevações. */
+  showElevationLines?: boolean;
   /** Escadas e rampas do nível (opcional; padrão ligado). */
   showStairs?: boolean;
   /** Telhados em projeção (opcional; padrão ligado). */

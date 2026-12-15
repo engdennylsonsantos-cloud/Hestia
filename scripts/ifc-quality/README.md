@@ -23,6 +23,9 @@ npm run ifc:compare -- --strict # gate: falha com volume > 0,5 % ou área > 1 %
 # 4. Ciclo completo: exporta, valida, round-trip e `compare --strict` (gate do N2)
 npm run ifc:quality
 
+# 6. Cada elemento de um projeto está no IFC e tem corpo visível (referência: o modelo, não o exportador)
+npx vite-node scripts/ifc-quality/conferir-projeto.mts projeto.hestia.json saida.ifc
+
 # 5. Testes rápidos do exportador (sem a suíte inteira)
 npm run test:ifc-export
 ```

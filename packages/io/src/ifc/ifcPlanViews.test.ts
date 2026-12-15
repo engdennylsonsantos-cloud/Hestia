@@ -70,7 +70,7 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     // Re-medido em 0.2.9 (pacote de materiais PBR + peitoril/soleira padrão de esquadria + SchemaVersion 36).
     // Re-medido no esquema 37 (ficha M00): só o dígito da versão muda; o tamanho não muda.
     // Re-medido na junção das melhorias de IFC com o MEP 0.2.9.
-    expect([texto.length, fnv(texto)]).toEqual([161099, 'db2e85cb']);
+    expect([texto.length, fnv(texto)]).toEqual([161362, '96b22dfc']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

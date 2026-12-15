@@ -1,7 +1,7 @@
-import { areaTableAllRows, resolveLevel } from '@hestia/engine';
+import { areaTableAllRows, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
 import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
-import { buildPlanDrawList, levelBox } from '../plan/build.ts';
+import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
 import { annotationsOfLevel } from '../plan/notes.ts';
 import { LIGHT } from '../plan/types.ts';
@@ -95,6 +95,7 @@ function comTonsOcultos(base: ReadonlySet<Id> | undefined, ocultosDoTom: Readonl
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes.
  */
 export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id): ViewportParts {
+  prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
   const pv = planViewFor(p, levelId, planId);
@@ -111,7 +112,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     ),
     tons.hidden,
   );
-  const list = buildPlanDrawList({
+  const list = buildPlanDrawListPapel({
     project: pp,
     levelId,
     ...(pid === undefined ? {} : { planId: pid }),
@@ -142,6 +143,7 @@ export function removedViewParts(vp: SheetViewport, lang: Lang = 'pt'): Viewport
 
 /** Planta de área na escala da vista, centrada no conteúdo do nível. Planta inexistente: sem partes. */
 export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
+  prepararKernelEmNode();
   const plan = areaPlanOf(p, planId);
   if (!plan) return removedViewParts(vp, lang);
   if (!p.levels.some((l) => l.id === plan.levelId)) return emptyParts();
@@ -155,7 +157,7 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
     ocultosNaPrancha(p, plan.hidden, () => planAnnotationIds(planOwnsAnnotations(plan) ? plan : { annotations: annotationsOfLevel(p, plan.levelId) })),
     tons.hidden,
   );
-  const list = buildPlanDrawList({
+  const list = buildPlanDrawListPapel({
     project: pp,
     levelId: plan.levelId,
     ...(oculto === undefined ? {} : { hidden: oculto }),
@@ -217,13 +219,15 @@ export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt
       percent: `${fmtNum(r.percent, 1, dec)}%`,
     };
     for (const c of cols) out.texts.push({ at: { x: c.x + 1, y }, text: vals[c.key] ?? '', sizeMm: bold ? 2.3 : 2.2, rotation: 0, center: false, color: ink });
-    if (bold) line(y - rowH * 0.6, ink);
+    // Linha separadora ACIMA da linha de resumo (entre as linhas), nunca sobre o texto.
+    if (bold && i > 0) line(y + rowH * 0.5 + 1.2, ink);
   });
   return out;
 }
 
 /** Corte ou elevação de uma vista de seção do projeto na escala da vista, centrada na caixa do corte. */
 export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
+  prepararKernelEmNode();
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) return emptyParts();
   const trabalho = view.discipline ?? DEFAULT_DISCIPLINE;

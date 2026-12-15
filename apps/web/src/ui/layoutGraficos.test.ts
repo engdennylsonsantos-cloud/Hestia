@@ -24,8 +24,8 @@ describe('Vista > Gráficos sem sobreposição (rótulos longos, fonte larga, es
 
   it('"Visibilidade/Gráficos" ganha ponto de quebra após a barra; o texto original não muda', () => {
     const q = rotuloQuebravel('Visibilidade/Gráficos');
-    expect(q).toBe('Visibilidade/​Gráficos');
-    expect(q.replace(/​/g, '')).toBe('Visibilidade/Gráficos');
+    expect(q).toBe('Visibilidade/\u200bGráficos');
+    expect(q.replace(/\u200b/g, '')).toBe('Visibilidade/Gráficos');
     expect(rotuloQuebravel('Filtros')).toBe('Filtros');
   });
 

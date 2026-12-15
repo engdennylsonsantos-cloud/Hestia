@@ -101,8 +101,8 @@ export function simboloParede(): Simbolo2D {
   ];
   for (let k = -2; k <= 2; k++) {
     const a = -Math.PI / 2 + (k * Math.PI) / 5;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: expressão geométrica paramétrica
+    const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     primitivos.push({
       tipo: 'linha',
       de: [`L / 2 + 60 * ${c}`, `${cy} + 60 * ${s}`],

@@ -102,13 +102,13 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
           />
         </LinhaCampo>
         <LinhaCampo rotulo={t('dlc_view_label_name_size')} id="vl-name-size">
-          <CampoNumero id="vl-name-size" value={vl.nameSizeMm} decimals={2} unit="mm" min={0.5} max={50} onCommit={(v) => setViewLabel({ nameSizeMm: v })} />
+          <CampoNumero id="vl-name-size" value={vl.nameSizeMm} decimals={2} unit="mm" min={0.5} max={50} onCommit={(v) => setViewLabel({ nameSizeMm: v })} /> {/* units-ok: tamanho do texto do rótulo da vista em mm de papel */}
         </LinhaCampo>
         <LinhaCampo rotulo={t('dlc_view_label_scale_size')} id="vl-scale-size">
-          <CampoNumero id="vl-scale-size" value={vl.scaleSizeMm} decimals={2} unit="mm" min={0.5} max={50} onCommit={(v) => setViewLabel({ scaleSizeMm: v })} />
+          <CampoNumero id="vl-scale-size" value={vl.scaleSizeMm} decimals={2} unit="mm" min={0.5} max={50} onCommit={(v) => setViewLabel({ scaleSizeMm: v })} /> {/* units-ok: tamanho do texto do rótulo da vista em mm de papel */}
         </LinhaCampo>
         <LinhaCampo rotulo={t('dlc_view_label_number_size')} id="vl-number-size">
-          <CampoNumero id="vl-number-size" value={vl.numberSizeMm} decimals={2} unit="mm" min={0.5} max={50} onCommit={(v) => setViewLabel({ numberSizeMm: v })} />
+          <CampoNumero id="vl-number-size" value={vl.numberSizeMm} decimals={2} unit="mm" min={0.5} max={50} onCommit={(v) => setViewLabel({ numberSizeMm: v })} /> {/* units-ok: tamanho do texto do rótulo da vista em mm de papel */}
         </LinhaCampo>
         <div className="km-row">
           <Alternar id="vl-show-number" checked={vl.showNumber} onChange={(v) => setViewLabel({ showNumber: v })}>

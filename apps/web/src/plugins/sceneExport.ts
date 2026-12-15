@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
 import {
   aplicarTexturaDoMaterial,

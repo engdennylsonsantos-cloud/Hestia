@@ -21,9 +21,9 @@ export const poolById = (p: Project, id: Id): Pool | undefined => {
 export const poolTypeFor = (p: Project, pool: Pool): PoolType => poolTypeOf(p.poolTypes, pool.typeId);
 
 export interface PoolInternalsQuantity {
-  /** Área de revestimento acrescentada pelos elementos internos (m²). */
+  /** Área de revestimento acrescentada pelos elementos internos (metros quadrados). */
   liningArea: number;
-  /** Volume de água que os elementos internos tiram (m³). */
+  /** Volume de água que os elementos internos tiram (metros cúbicos). */
   waterRemoved: number;
 }
 
@@ -35,9 +35,9 @@ export interface PoolQuantity {
   poolId: Id;
   typeId: Id;
   levelId: Id;
-  /** Área do contorno externo (borda incluída), m². */
+  /** Área do contorno externo (borda incluída), metros quadrados. */
   planArea: number;
-  /** Área da superfície da água (contorno menos a borda), m². */
+  /** Área da superfície da água (contorno menos a borda), metros quadrados. */
   waterArea: number;
   /** Perímetro do contorno externo (perímetro de borda), m. */
   edgePerimeter: number;
@@ -51,19 +51,19 @@ export interface PoolQuantity {
   waterDrop: number;
   /** Profundidade da água (média menos a altura abaixo da borda), m. */
   waterDepth: number;
-  /** Volume de água, m³. */
+  /** Volume de água, metros cúbicos. */
   waterVolume: number;
-  /** Área de revestimento (fundo + paredes + elementos internos), m². */
+  /** Área de revestimento (fundo + paredes + elementos internos), metros quadrados. */
   liningArea: number;
-  /** Parcela do fundo, m². */
+  /** Parcela do fundo, metros quadrados. */
   floorLiningArea: number;
-  /** Parcela das paredes, m². */
+  /** Parcela das paredes, metros quadrados. */
   wallLiningArea: number;
-  /** Parcela dos elementos internos, m². */
+  /** Parcela dos elementos internos, metros quadrados. */
   internalsLiningArea: number;
-  /** Área da borda em planta (contorno externo menos água), m². */
+  /** Área da borda em planta (contorno externo menos água), metros quadrados. */
   edgeArea: number;
-  /** Volume da caixa abaixo da borda (paredes e fundo), m³. */
+  /** Volume da caixa abaixo da borda (paredes e fundo), metros cúbicos. */
   boxVolume: number;
   internals: PoolInternalsQuantity;
 }

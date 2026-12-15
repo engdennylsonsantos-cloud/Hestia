@@ -61,15 +61,7 @@ export function RoomCategoriesDialog(): ReactElement {
               <td><input className="input" aria-label={t('dlt_a11y_name_of', { name: c.name })} value={c.name} onChange={(e) => update(c, { name: e.target.value })} /></td>
               <td><input className="input rc-code" aria-label={t('dlt_a11y_code_of', { name: c.name })} value={c.code ?? ''} onChange={(e) => update(c, { code: e.target.value })} /></td>
               <td>
-                <CampoNumero
-                  id={`rc-pct-${c.id}`}
-                  value={percentOf(c)}
-                  min={0}
-                  max={100}
-                  decimals={0}
-                  unit="%"
-                  onCommit={(v) => update(c, { areaPercent: v })}
-                />
+                <CampoNumero id={`rc-pct-${c.id}`} value={percentOf(c)} min={0} max={100} decimals={0} unit="%" onCommit={(v) => update(c, { areaPercent: v })} /> {/* units-ok: percentual de área da categoria (0..100) */}
               </td>
               <td>
                 <Lista

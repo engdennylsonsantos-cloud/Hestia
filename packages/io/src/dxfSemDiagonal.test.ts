@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Vec2 } from '@hestia/geom';
+import type { Vec2 } from '@hestia/model';
 import { createEmptyProject, type DetailRegion } from '@hestia/model';
 import { regionsDxfOf } from './dxfNotes.ts';
 

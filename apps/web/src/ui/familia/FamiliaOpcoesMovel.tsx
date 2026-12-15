@@ -41,7 +41,7 @@ function EscolhaVisual({ p, valor, aplicar }: { p: Parametro; valor: Valor | und
   return (
     <div className="fam-opc-lin">
       <div className="fam-opc-rot">{p.nome}</div>
-      <div className="fam-opc-visual" role="radiogroup" aria-label={p.nome} style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, minWidth: 0 }}>
+      <div className="fam-opc-visual" role="radiogroup" aria-label={p.nome}>
         {ops.map((o) => {
           const sel = String(valor) === String(o.valor);
           return (
@@ -52,7 +52,7 @@ function EscolhaVisual({ p, valor, aplicar }: { p: Parametro; valor: Valor | und
               aria-checked={sel}
               title={o.rotulo ?? String(o.valor)}
               onClick={() => aplicar(o.valor as Valor)}
-              style={{ border: sel ? '2px solid var(--accent, #2f6fed)' : '1px solid var(--line-strong, #b8bec6)', borderRadius: 4, background: sel ? 'var(--accent-soft, #e6efff)' : 'var(--panel, #fff)', padding: 2, cursor: 'pointer', minWidth: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', fontSize: 9, lineHeight: 1.1 }}
+              className={`fam-opc-visual-btn${sel ? ' sel' : ''}`}
             >
               <svg viewBox="0 0 56 36" width="100%" height="30" aria-hidden="true">
                 <path d={ICONE_MESA[`${p.id}:${String(o.valor)}`] ?? 'M6 8h44v4H6z'} fill="currentColor" fillOpacity="0.8" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
@@ -134,7 +134,7 @@ export function FamiliaOpcoesMovel(): ReactElement | null {
   return (
     <div className="fam-grp fam-opc" data-testid="opcoes-movel">
       <div className="fam-gh">Opções do móvel</div>
-      {avisos.map((p) => <div key={p.id} role="alert" className="fam-opc-aviso" style={{ margin: '4px 0', padding: '4px 6px', borderRadius: 4, background: 'var(--warn-soft, #fff3d6)', color: 'var(--warn, #7a4b00)', fontSize: 11 }}>{`Atenção: ${p.nome}`}</div>)}
+      {avisos.map((p) => <div key={p.id} role="alert" className="fam-opc-aviso">{`Atenção: ${p.nome}`}</div>)}
       {familia.tipos.length > 1 && (
         <div className="fam-opc-lin">
           <div className="fam-opc-rot">Modelo</div>

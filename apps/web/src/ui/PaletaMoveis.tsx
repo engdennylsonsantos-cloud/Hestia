@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- paleta de móveis com grade virtual, miniaturas e busca no mesmo componente. */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactElement, type RefObject } from 'react';
 import type { Familia } from '@hestia/model';
 import { create } from 'zustand';

@@ -82,6 +82,17 @@ export function footingOptions(p: Project, lang: Lang = useI18n.getState().lang)
   }));
 }
 
+/** Tipos de piscina: cada tipo é uma família de piscina com medidas e revestimentos próprios. */
+export function poolOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return Object.values(p.poolTypes ?? {}).map((t) => ({
+    id: t.id,
+    name: t.name,
+    code: t.code,
+    family: traduzir(lang, 'pro_pool_section'),
+    subject: { kind: 'pool', type: t },
+  }));
+}
+
 /** Portas (kind `door`) ou janelas (`window`), com a família do símbolo de planta (Porta de giro, Janela de correr…). */
 export function openingOptions(p: Project, kind: 'door' | 'window', lang: Lang = useI18n.getState().lang, aceita: (t: OpeningType) => boolean = () => true): TypeOption[] {
   return Object.values(p.openingTypes)

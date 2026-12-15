@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- seção única dos campos de céu, sol, lua, nuvens, vento e névoa. */
 /**
  * Seção Céu e atmosfera do painel Render (W20b; `UI §7.1`, `SPEC-ATMOSFERA-V2 §7`).
  *

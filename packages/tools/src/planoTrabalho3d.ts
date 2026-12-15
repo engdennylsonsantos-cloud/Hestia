@@ -1,4 +1,5 @@
 import {
+  formatQuantity,
   isFloor,
   isOpening,
   isRoof,
@@ -8,6 +9,7 @@ import {
   type Id,
   type Level,
   type Project,
+  unitsOf,
 } from '@hestia/model';
 import { t as translate, type Lang } from './i18n.ts';
 import { faceDaSuperficie, type Face3D } from './traco3d.ts';
@@ -205,7 +207,7 @@ export function registrarNoPlano(p: Project, plano: PlanoTrabalho3D, xyzAbs: rea
 /** Rótulo do indicador do plano: "Nível: Pav. 2 (+3,00 m)" ou "Face (parede) · Pav. 2". */
 export function rotuloDoPlano(p: Project, plano: PlanoTrabalho3D, lang: Lang = 'pt'): string {
   const nome = p.levels.find((l) => l.id === plano.nivelId)?.name ?? plano.nivelId;
-  const cota = `${plano.elevacao >= 0 ? '+' : ''}${plano.elevacao.toFixed(2)} m`;
+  const cota = `${plano.elevacao >= 0 ? '+' : '-'}${formatQuantity(unitsOf(p), 'length', Math.abs(plano.elevacao), { decimals: 2 })}`;
   if (plano.modo === 'face' && plano.face) {
     const chave = plano.face.tipo === 'parede'
       ? 'tl_3d_face_wall'

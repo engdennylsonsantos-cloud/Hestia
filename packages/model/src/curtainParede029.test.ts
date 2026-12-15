@@ -177,7 +177,7 @@ describe('porta em célula vizinha de outra porta', () => {
     s.exec(colocar({ i: 1, j: 0, openingTypeId: 'ot_porta08' }));
     s.exec(colocar({ i: 2, j: 0, openingTypeId: 'ot_porta08' }));
     expect(aberturas(s)).toHaveLength(2);
-    expect(aberturas(s).map((e) => e.key.i).sort((a, b) => a - b)).toEqual([2]);
+    expect(aberturas(s).map((e) => e.key.i).sort((a, b) => a - b)).toEqual([1, 2]);
     const linhas = instDe(s).addedLines ?? [];
     expect(linhas).toHaveLength(1);
     const id = linhas[0]!.id;

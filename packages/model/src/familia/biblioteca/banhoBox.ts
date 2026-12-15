@@ -27,14 +27,14 @@ export const FAMILIA_BOX_VIDRO: Familia = nova({
   pecas: [
     placaY('fixoFundo', 'Painel fixo de fundo', 'painel', FUNDO, `P - ${FUNDO}`, '0', `L - ${FUNDO}`, 'A', FUNDO, 'matVidro'),
     placaX('fixoLateral', 'Painel fixo lateral', 'painel', '0', '0', '0', 'P', 'A', FUNDO, 'matVidro'),
-    placaY('portaCorrer', 'Porta de correr', 'porta', 'L - wPorta', 'P - 38', '0', 'wPorta', 'A', FUNDO, 'matVidro'),
+    placaY('portaCorrer', 'Porta de correr', 'porta', 'L - wPorta', 'P - 38', '12', 'wPorta', 'A - 26', FUNDO, 'matVidro'),
     bloco('trilhoSup', 'Perfil superior do trilho', FUNDO, 'P - 42', 'A - 14', `L - ${FUNDO}`, '12', '14', 'matPerfil'),
     bloco('trilhoInf', 'Perfil inferior do trilho', FUNDO, 'P - 42', '0', `L - ${FUNDO}`, '12', '12', 'matPerfil'),
-    bloco('puxador', 'Puxador da porta', 'L - wPorta + 40', 'P - 50', 'A * 0.45', '12', '30', '120', 'matPerfil'),
+    bloco('puxador', 'Puxador da porta', 'L - wPorta + 40', 'P - 68', 'A * 0.45', '12', '30', '120', 'matPerfil'),
   ],
   ferragens: [
-    { id: 'roldana', nome: 'Roldanas da porta', quantidade: '4' },
-    { id: 'batente', nome: 'Batente de vedação', quantidade: 'L + P' },
+    { id: 'corredica', nome: 'Roldanas da porta', quantidade: '4' },
+    { id: 'cavilha', nome: 'Batente de vedação', quantidade: 'L + P' },
   ],
   tipos: [
     { id: 'padrao', nome: 'Box de canto 900 × 900 (1,95 m)', valores: { L: 900, P: 900, A: 1950 } },

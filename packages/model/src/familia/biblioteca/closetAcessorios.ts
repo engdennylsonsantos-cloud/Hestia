@@ -73,13 +73,13 @@ export const FAMILIA_CLOSET_CABIDEIRO: Familia = nova({
     chapaZ('base', 'Base', 'base', 'esp', '0', '0', 'wI', 'P', 'esp', 'corpo', F),
     chapaZ('topo', 'Topo', 'topo', 'esp', '0', 'A - esp', 'wI', 'P', 'esp', 'corpo', F),
     chapaZ('pratSup', 'Prateleira superior', 'prateleira', 'esp', '0', 'zPrat', 'wI', 'P', 'esp', 'corpo', F),
-    bloco('barra', 'Barra de cabide', 'esp + 15', 'P / 2 - 12', 'zBarra', 'wI - 30', '24', '24', 'comp_cromado'),
+    bloco('barra', 'Barra de cabide', 'esp + 18', 'P / 2 - 12', 'zBarra', 'wI - 36', '24', '24', 'comp_cromado'),
     bloco('suporteE', 'Suporte da barra esquerdo', 'esp', 'P / 2 - 12', 'zBarra - 6', '18', '24', '36', 'comp_cromado'),
     bloco('suporteD', 'Suporte da barra direito', 'L - esp - 18', 'P / 2 - 12', 'zBarra - 6', '18', '24', '36', 'comp_cromado'),
   ],
   ferragens: [
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '12' },
-    { id: 'suporte', nome: 'Suporte de barra de cabide', quantidade: '2' },
+    { id: 'pino', nome: 'Suporte de barra de cabide', quantidade: '2' },
   ],
   tipos: [
     { id: 'cab80', nome: 'Cabideiro 0,80 m', valores: { L: 800, A: 2000, hBarra: 1700 } },

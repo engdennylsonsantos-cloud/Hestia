@@ -12,7 +12,7 @@ import { bloco, comprimento, nova } from './novosApoio.ts';
  * em y = 0 e a PAREDE em y = P. O box de vidro é outra família (`banhoBox.ts`). Medidas em mm; valor típico de mercado (conferir).
  */
 
-const METAL = 'comp_cromado';
+const METAL = 'mat_cromado';
 const INOX = 'comp_inox_escovado';
 const CLASSE: ClasseIfc = 'IFCSANITARYTERMINAL';
 

@@ -6,6 +6,7 @@ import { joinRoofs, type JoinItem } from './roofJoin.ts';
 import { roofLines } from './roofLines.ts';
 import { boundaryKindsOf, waterPlanesOf } from './roofShapes.ts';
 import { holeGableLines } from './roofSkeleton.ts';
+import { aberturasVerticaisNoZ } from './componentes/aberturaVertical.ts';
 
 /** Água resolvida: região em planta e plano da face superior (cota absoluta z0 em `origin`, subida `up`, `percent`). */
 export interface ResolvedRoofPlane {
@@ -71,6 +72,8 @@ export interface ResolvedRoof {
   rafterCut?: RafterCut;
   /** Balanço médio das arestas de beiral (as que têm água), m; base da largura do forro. */
   eaveOverhang?: number;
+  /** Furos derivados de componentes com abertura vertical que atravessam o telhado (0.2.9); ausente = nenhum. */
+  componentHoles?: Vec2[][];
 }
 
 /** Balanço médio das arestas de beiral (as que têm água); 0 quando não há nenhuma. */
@@ -92,7 +95,7 @@ export function roofTopAt(r: ResolvedRoof, p: Vec2): number | null {
 export const roofThickness = (r: ResolvedRoof): number => r.layers.reduce((s, l) => s + l.thickness, 0);
 
 /** Telhado antes da junção: águas da forma menos os furos. Sem tipo ou contorno de três pontos, null. */
-type Base = JoinItem & { roof: Roof; type: RoofType; eaveZ: number; problem?: string; steps?: SkeletonStep[]; holeLines: RoofLine[] };
+type Base = JoinItem & { roof: Roof; type: RoofType; eaveZ: number; problem?: string; steps?: SkeletonStep[]; holeLines: RoofLine[]; componentHoles?: Vec2[][] };
 
 function baseOf(p: Project, raw: Roof): Base | null {
   // Arcos do contorno viram trechos retos só aqui dentro; o modelo gravado fica como está.
@@ -107,7 +110,11 @@ function baseOf(p: Project, raw: Roof): Base | null {
   } catch (e) {
     water = { planes: [], problem: `telhado inválido: ${e instanceof Error ? e.message : 'erro desconhecido'}` };
   }
-  const holes = r.holes.flatMap((h, i): MultiPolygon[] => (h.length >= 3 && !water.appliedHoles?.has(i) ? [asMulti(h)] : []));
+  const componentHoles = aberturasVerticaisNoZ(p, eaveZ, [[r.boundary, ...r.holes]]);
+  const holes = [
+    ...r.holes.flatMap((h, i): MultiPolygon[] => (h.length >= 3 && !water.appliedHoles?.has(i) ? [asMulti(h)] : [])),
+    ...componentHoles.map((h): MultiPolygon => [[h]]),
+  ];
   const planes = water.planes
     .map((pl) => ({ ...pl, polygon: sanitizeMulti(holes.length ? difference(pl.polygon, ...holes) : pl.polygon) }))
     .filter((pl) => multiArea(pl.polygon) > WATER_MIN_AREA);
@@ -120,6 +127,7 @@ function baseOf(p: Project, raw: Roof): Base | null {
     joinOthers: r.joinOthers === true,
     joinedArea: 0,
     holeLines,
+    ...(componentHoles.length > 0 ? { componentHoles } : {}),
     ...(water.problem ? { problem: water.problem } : {}),
     ...(water.steps ? { steps: water.steps } : {}),
   };
@@ -209,6 +217,7 @@ function finish(b: Base, joinLines: ResolvedRoof['lines']): ResolvedRoof {
     ...(b.steps ? { steps: b.steps } : {}),
     ...(stepGaps.length ? { stepGaps } : {}),
     ...(r.closeStepGaps !== undefined ? { closeStepGaps: r.closeStepGaps } : {}),
+    ...(b.componentHoles ? { componentHoles: b.componentHoles } : {}),
   };
 }
 

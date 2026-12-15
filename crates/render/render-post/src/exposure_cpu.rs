@@ -174,10 +174,10 @@ impl Histogram {
         let low = self.log2_percentile(EXPOSURE_PCT_LOW)?;
         let high = self.log2_percentile(EXPOSURE_PCT_HIGH)?;
         let span = high - low;
-        let base_low = low.max(high - 8.5);
+        let base_low = low.max(high - 7.5);
         let mid = (base_low + high) * 0.5;
-        let t = ((span - 8.5) / 4.0).clamp(0.0, 1.0);
-        Some(mid + (high - 1.5 - mid) * t)
+        let t = ((span - 7.5) / 3.5).clamp(0.0, 1.0);
+        Some(mid + (high - 0.15 - mid) * t)
     }
 }
 

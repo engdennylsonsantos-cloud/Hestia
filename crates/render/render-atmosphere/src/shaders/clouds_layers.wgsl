@@ -186,10 +186,11 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32, j: f32) -> f32 {
     var step = select(14.0, 26.0, ly_live);
     let growth = select(1.75, 2.15, ly_live);
     let n = select(min(max(steps, 3u), 6u), min(max(steps, 3u), 4u), ly_live);
+    let j_eff = select(j, 0.5, ly_live);
     for (var k = 0u; k < n; k++) {
-        let a = (f32(k) + j) * 2.39996;
-        let r = step * 0.5 * (f32(k) + j) / f32(n);
-        let q_axis = p + sun * (t + step * (0.5 + 0.3 * (j - 0.5)));
+        let a = (f32(k) + j_eff) * 2.39996;
+        let r = step * 0.5 * (f32(k) + j_eff) / f32(n);
+        let q_axis = p + sun * (t + step * (0.5 + 0.3 * (j_eff - 0.5)));
         if (q_axis.z >= top || q_axis.z < base) {
             break;
         }
@@ -352,7 +353,8 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
                     // Entrou: recua uma fração sorteada do passo grosso (uma vez por entrada) e refina; o
                     // sorteio por pixel espalha a posição da superfície (sem faixas regulares).
                     backed = true;
-                    t = max(interval.x, t - coarse * (0.25 + 0.7 * fract(jitter * 5.17 + 0.31)));
+                    let back_f = select(0.25 + 0.7 * fract(jitter * 5.17 + 0.31), 0.45 + 0.1 * fract(jitter * 5.17 + 0.31), ly_live);
+                    t = max(interval.x, t - coarse * back_f);
                     continue;
                 }
             }
@@ -396,7 +398,11 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let lobe_relief = (0.64 + 0.64 * smoothstep(0.0, 0.055, rho)) * (0.55 + 0.45 * exp(-0.25 * min(tau_sun, 8.0)));
             let deep_ms = day_white * (0.78 + 0.32 * smoothstep(0.0, 0.70, hf_l)) * (0.52 + 0.48 * exp(-0.18 * min(tau_sun, 10.0))) * lobe_relief;
             let live_dusk_cap = mix(1.0, select(0.62, 0.32, ly_live), low_sun);
-            let direct_body = sun_eff * frame.sun_light.rgb * tint * (1.0 + under_glow) * core_dark * dusk_core_dark * live_dusk_cap + deep_ms * frame.sun_light.rgb * vec3<f32>(0.98, 0.99, 1.02);
+            var direct_body = sun_eff * frame.sun_light.rgb * tint * (1.0 + under_glow) * core_dark * dusk_core_dark * live_dusk_cap + deep_ms * frame.sun_light.rgb * vec3<f32>(0.98, 0.99, 1.02);
+            if (ly_live && low_sun > 0.01) {
+                let db_lum = dot(direct_body, vec3<f32>(0.2126, 0.7152, 0.0722));
+                direct_body = direct_body / (1.0 + db_lum * 0.14 * low_sun);
+            }
             let amb_relief = mix(1.0, lobe_relief, day_white * 0.65);
             let amb_dusk_live = mix(1.0, 0.50, select(0.0, low_sun, ly_live));
             let source = direct_body + sun_eff * frame.sun_light.rgb * silver * dusk_core_dark + ly_ambient(p, col) * amb_relief * back_amb * core_dark * ov_belly * amb_dusk_live;

@@ -1190,15 +1190,28 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
         textureStore(transmittance_out, coord, acc_tr / f32(n_samples));
         return;
     }
-    let jitter = ign(texel, live.params.x);
+    let jitter = 0.5;
     ly_live = true;
     let s = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     var out_rad = vec4<f32>(s.radiance, s.ref_lum);
     var out_tr = vec4<f32>(s.transmittance, s.cumulus_tau, s.cirrus_tau, s.base_cov);
     if (has_history) {
         let h = live_history(prev_uv);
-        out_rad = mix(h[0], out_rad, LIVE_NEW_WEIGHT);
-        out_tr = mix(h[1], out_tr, LIVE_NEW_WEIGHT);
+        let hi = vec2<i32>(i32(live.params.y) - 1, i32(live.params.z) - 1);
+        let hc = vec2<i32>(floor(prev_uv * vec2<f32>(f32(live.params.y), f32(live.params.z))));
+        var nb_min = h[0].rgb;
+        var nb_max = h[0].rgb;
+        for (var oy = -1; oy <= 1; oy++) {
+            for (var ox = -1; ox <= 1; ox++) {
+                let s_nb = textureLoad(radiance_prev, clamp(hc + vec2<i32>(ox, oy), vec2<i32>(0), hi), 0).rgb;
+                nb_min = min(nb_min, s_nb);
+                nb_max = max(nb_max, s_nb);
+            }
+        }
+        let clamped_rad = clamp(out_rad.rgb, nb_min, nb_max + vec3<f32>(0.005));
+        let live_w = 0.28;
+        out_rad = vec4<f32>(mix(h[0].rgb, clamped_rad, live_w), mix(h[0].a, out_rad.a, live_w));
+        out_tr = mix(h[1], out_tr, live_w);
     }
     textureStore(radiance_out, coord, out_rad);
     textureStore(transmittance_out, coord, out_tr);

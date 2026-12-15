@@ -126,6 +126,26 @@ export const CHAT_TOOLS: readonly ChatToolDefinition[] = [
           sheetId: { type: 'string', description: 'prancha (sheet)' },
           width: { type: 'integer', minimum: 64, maximum: 4096 },
           height: { type: 'integer', minimum: 64, maximum: 4096 },
+          camera: {
+            type: 'object',
+            description: 'câmera explícita da captura 3D (eye/target/up/fov)',
+            properties: {
+              eye: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
+              target: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
+              up: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, required: ['x', 'y', 'z'] },
+              fov: { type: 'number', minimum: 10, maximum: 120 },
+            },
+            required: ['eye', 'target'],
+          },
+          bbox: {
+            type: 'object',
+            description: 'região enquadrada na captura de planta (min/max em metros)',
+            properties: {
+              min: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+              max: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+            },
+            required: ['min', 'max'],
+          },
         },
         required: ['kind'],
         additionalProperties: false,

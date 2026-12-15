@@ -84,6 +84,7 @@ export function ligarDestaque3d(root: THREE.Object3D, materialId: string, redese
   const grupo = new THREE.Group();
   grupo.userData[MARCA] = true;
   grupo.userData.semPick = true;
+  grupo.userData.naoCapturar = true;
   const preenchimento = new THREE.MeshBasicMaterial({
     color: COR,
     transparent: true,

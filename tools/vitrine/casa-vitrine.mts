@@ -22,6 +22,9 @@ import {
   makeCeiling,
   makeFloor,
   makeGuardaCorpo,
+  makeBrise,
+  tiposBrise,
+  materialDoCatalogoUnico,
   makeLot,
   makePool,
   makeRoom,
@@ -367,16 +370,19 @@ const escada: Command = {
 };
 
 // ------------------------------------------------------------------ guarda-corpos (vidro sem corrimão aparente) e brise de madeira
-// Guarda-corpos com o tipo de vidro do catálogo (o programa não tem vidro autoportante sem corrimão nem brise: ver verificacao.md).
+// Guarda-corpos de vidro SEM corrimão do catálogo: perfil U embutido no piso (sacada, varanda, vazio) e pinças na escada.
+// Brise de ripas de cumaru à frente da varanda frontal (elemento brise do programa), do piso do superior à laje de cobertura.
+exec({ type: 'upsertTipoBrise', tipo: { ...(tiposBrise('pt').find((t) => t.id === 'brise_ripado_vertical')!), id: 'brise_v_cumaru', name: 'Brise de ripas verticais de cumaru 4 × 7 cm', code: 'BR-CU', description: 'Ripas de cumaru 4 × 7 cm com 6 cm livres, estrutura de alumínio preto.', secaoRipas: { largura: 0.04, espessura: 0.07 }, espacamento: 0.06, afastamento: 0.12, altura: 2.9, materialRipasId: 'mat_cumaru', materialEstruturaId: 'mat_aluminio_preto', estrutura: { secaoLargura: 0.04, secaoEspessura: 0.04, espacamentoMaximo: 1.5, materialId: 'mat_aluminio_preto' } } } as unknown as Command, 'tipo brise');
+const brise: Command = { type: 'addBrise', brise: makeBrise({ id: 'BR-01', levelId: S, typeId: 'brise_v_cumaru', a: P(12.0, 4.9), b: P(1.6, 4.9), cotaBase: 0, altura: 2.9, afastamento: 0.12, mark: 'BR-01' }) } as unknown as Command;
 const gcs: Command[] = [];
 function GC(id: string, nivel: string, typeId: string, pts: Array<[number, number]>, uso: 'varanda' | 'borda-laje' | 'mezanino' | 'livre', cotaBase = 0): void {
   gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id, levelId: nivel, typeId, cotaBase, hospedeiro: { tipo: 'manual', uso, caminho: pts.map(([x, y]) => ({ x, y, dz: 0 })), fechado: false, ladoDeslocamento: 'centro' } }) } as unknown as Command);
 }
-GC('GC-SACADA', S, 'gct_vidro', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.15]], 'varanda', -0.02);
-GC('GC-VARANDA', S, 'gct_vidro', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
-GC('GC-VAZIO', S, 'gct_vidro', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
+GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.15]], 'varanda', -0.02);
+GC('GC-VARANDA', S, 'gct_vidro_perfil_u', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
+GC('GC-VAZIO', S, 'gct_vidro_perfil_u', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
 // Guarda-corpo da escada (lado aberto para o hall)
-gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA', levelId: T, typeId: 'gct_vidro', hospedeiro: { tipo: 'escada', escadaId: 'ESC-01', lados: { esquerdo: { lance: false, patamar: false }, direito: { lance: true, patamar: false } }, posicaoBase: 'degrau' } }) } as unknown as Command);
+gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA', levelId: T, typeId: 'gct_vidro_pincas', hospedeiro: { tipo: 'escada', escadaId: 'ESC-01', lados: { esquerdo: { lance: false, patamar: false }, direito: { lance: true, patamar: false } }, posicaoBase: 'degrau' } }) } as unknown as Command);
 
 // ------------------------------------------------------------------ piscina de alto padrão + spa (elementos piscina do programa)
 const tiposPiscina = store.project.poolTypes as any;
@@ -398,13 +404,16 @@ const piscinas: Command[] = [
 ];
 
 // ------------------------------------------------------------------ terreno (declive de 1,8 m da rua para o fundo) e plataforma da casa
+for (const id of ['mat_grama', 'mat_terra', 'mat_brita']) exec({ type: 'upsertMaterial', material: materialDoCatalogoUnico(id, 'pt')! } as Command, id);
 const terreno: Command[] = [
   { type: 'addLot', lot: makeLot({ id: 'LOTE-01', levelId: T, name: 'Lote 20 × 40', contorno: rect(0, 0, 20, 40), lados: [{ papel: 'frente', recuo: 5 }, { papel: 'lateral', recuo: 1.5 }, { papel: 'fundo', recuo: 3 }, { papel: 'lateral', recuo: 1.5 }] }) } as unknown as Command,
-  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, color: '#7f9a5c' }) } as unknown as Command,
-  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PLAT', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da casa', papel: 'plataforma', contorno: rect(0.5, 5.6, 19.5, 31.8), cota: -0.15, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
+  { type: 'addTerrain', terrain: makeTerrain({ id: 'TER-01', levelId: T, name: 'Terreno natural', pontos: [-2, -2, 0.45, 22, -2, 0.45, 22, 42, -1.4, -2, 42, -1.4, 10, 20, -0.5], intervaloCurvas: 0.5, mestraCada: 2, espessuraBase: 0.6, materialId: 'mat_grama' }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PLAT', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da casa', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 5.6, 19.5, 31.8), cota: -0.15, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
   // Recuo frontal: plano inclinado que acompanha a rampa (sobe 7,6 % até a rua), para o acesso não afundar no terreno
-  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-FRENTE', levelId: T, terrenoId: 'TER-01', name: 'Recuo frontal', papel: 'plataforma', contorno: rect(0.5, 0.0, 19.5, 5.55), cota: 0.19, inclinacao: 0.076, direcao: -Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
-  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-JARDIM', levelId: T, terrenoId: 'TER-01', name: 'Jardim inferior', papel: 'plataforma', contorno: rect(0.5, 34.0, 19.5, 39.5), cota: -1.1, inclinacao: 0.01, direcao: Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-FRENTE', levelId: T, terrenoId: 'TER-01', name: 'Recuo frontal', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 0.0, 19.5, 5.55), cota: 0.19, inclinacao: 0.076, direcao: -Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-BRITA-O', levelId: T, terrenoId: 'TER-01', name: 'Corredor lateral oeste (brita)', papel: 'subdivisao', materialId: 'mat_brita', contorno: rect(0.05, 6.0, 1.35, 22.0) }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-BRITA-L', levelId: T, terrenoId: 'TER-01', name: 'Corredor lateral leste (brita)', papel: 'subdivisao', materialId: 'mat_brita', contorno: rect(18.65, 6.0, 19.95, 22.0) }) } as unknown as Command,
+  { type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-JARDIM', levelId: T, terrenoId: 'TER-01', name: 'Jardim inferior', papel: 'plataforma', materialId: 'mat_grama', contorno: rect(0.5, 34.0, 19.5, 39.5), cota: -1.1, inclinacao: 0.01, direcao: Math.PI / 2, taludeCorte: 1, taludeAterro: 2 }) } as unknown as Command,
 ];
 
 // ------------------------------------------------------------------ ambientes e linhas de separação
@@ -537,7 +546,7 @@ for (const dx of [-0.9, 0, 0.9]) {
 // Varanda gourmet: bancada ENCOSTADA na empena de pedra da casa (pia, adega/frigobar, churrasqueira); mesa entre a bancada e a piscina
 M(T, 'fam_base_pia', 1.9, 22.8, 'L', 1.2, 0.6);
 M(T, 'fam_adega_sob_bancada', 1.875, 23.75, 'L', 0.6, 0.55);
-M(T, 'fam_churrasqueira_bancada', 1.9, 24.75, 'L', 1.2, 0.6);
+M(T, 'fam_churrasqueira_bancada', 1.9, 24.75, 'L', 1.2, 0.6, { A: 2780 }); // piso-teto até a laje da loggia
 M(T, 'fam_mesa_jantar', 6.3, 24.2, 'S', 2.2, 0.9, { tipoTampo: 'madeira' });
 for (const dx of [-0.75, 0, 0.75]) {
   M(T, 'fam_cadeira', 6.3 + dx, 24.2 - 0.75, 'N', 0.48, 0.5);
@@ -616,8 +625,8 @@ M(S, 'fam_mesa_lateral', 10.2, 21.2, 'S', 0.45, 0.45);
 M(S, 'fam_escrivaninha', 8.725, 15.6, 'L', 1.2, 0.5);
 M(S, 'fam_cadeira', 9.25, 15.6, 'O', 0.45, 0.46);
 // Prainha e solário: espreguiçadeiras (na prainha, sobre o piso raso a −0,31)
-M(T, 'fam_espreguicadeira', 9.3, 28.95, 'L', 0.7, 1.95, {}, -0.31);
-M(T, 'fam_espreguicadeira', 9.3, 30.05, 'L', 0.7, 1.95, {}, -0.31);
+M(T, 'fam_espreguicadeira_prainha', 9.3, 28.95, 'L', 0.65, 1.8, {}, -0.31);
+M(T, 'fam_espreguicadeira_prainha', 9.3, 30.05, 'L', 0.65, 1.8, {}, -0.31);
 M(T, 'fam_espreguicadeira', 2.3, 29.2, 'N', 0.7, 1.95, {}, -0.45);
 M(T, 'fam_espreguicadeira', 3.5, 29.2, 'N', 0.7, 1.95, {}, -0.45);
 // Loggia
@@ -631,13 +640,20 @@ for (const c of lajes) exec(c, (c as any).slab?.id ?? (c as any).floor?.id);
 for (const c of aberturas) exec(c, `${(c as any).opening.id} em ${(c as any).opening.hostId}`);
 exec(escada, 'escada');
 for (const c of gcs) exec(c, (c as any).guardaCorpo.id);
+exec(brise, 'brise');
 for (const c of piscinas) exec(c, (c as any).pool.id);
 for (const c of terreno) exec(c, 'terreno');
 // Plataforma "Por elemento" sobre a piscina (a mesma função da ferramenta): o terreno se ajusta à caixa e à calha
 {
   const el = elementoDeContornoSobPonto(store.project, T, P((RAIA.x0 + RAIA.x1) / 2, (RAIA.y0 + RAIA.y1) / 2), 0.02);
   if (!el) falhas.push('Plataforma por elemento: piscina não encontrada');
-  else exec({ type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PISCINA', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da piscina (por elemento)', papel: 'plataforma', contorno: el.contorno, cota: el.faceInferior, taludeCorte: 0, taludeAterro: 0 }) } as unknown as Command, 'plataforma da piscina');
+  else exec({ type: 'addTerrainRegion', regiao: makeTerrainRegion({ id: 'TER-PISCINA', levelId: T, terrenoId: 'TER-01', name: 'Plataforma da piscina (por elemento)', papel: 'plataforma', materialId: 'mat_terra', contorno: el.contorno, cota: el.faceInferior, taludeCorte: 0, taludeAterro: 0 }) } as unknown as Command, 'plataforma da piscina');
+  // Solário rebaixado e seus degraus: plataforma "Por elemento" (o terreno desce até a face inferior de cada piso)
+  for (const [id, pt] of [['TER-SOLARIO', P(3.0, 29.0)], ['TER-DEGRAU-2', P(3.0, 26.52)], ['TER-DEGRAU-1', P(3.0, 26.17)]] as Array<[string, V]>) {
+    const e = elementoDeContornoSobPonto(store.project, T, pt, 0.02);
+    if (!e) { falhas.push(`Plataforma por elemento: ${id} sem piso`); continue; }
+    exec({ type: 'addTerrainRegion', regiao: makeTerrainRegion({ id, levelId: T, terrenoId: 'TER-01', name: `Plataforma do ${id === 'TER-SOLARIO' ? 'solário' : 'degrau'} (por elemento)`, papel: 'plataforma', materialId: 'mat_terra', contorno: e.contorno, cota: e.faceInferior, taludeCorte: 0, taludeAterro: 0 }) } as unknown as Command, id);
+  }
 }
 for (const c of seps) exec(c, 'separador');
 for (const c of ambientes) exec(c, (c as any).room.name);

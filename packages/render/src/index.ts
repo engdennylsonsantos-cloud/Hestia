@@ -98,6 +98,9 @@ export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet
 export * from './sheet/vista3d.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';
 export { mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
+export { scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
+export { sheetListPartsOf, sheetListSizeMm, sheetListContent } from './sheet/sheetList.ts';
+export { paperTablePartsOf, paperTableHeightMm, type PaperTableContent, type PaperTableColumn, type PaperTableRow } from './sheet/paperTable.ts';
 export { STAMP_H, STAMP_W, captionOf, stampHeightOf } from './sheet/frame.ts';
 export { stampFieldLabel, stampPreviewParts } from './sheet/stamp.ts';
 export { dataUrlImageSize, fitImageBox, wrapFreeText } from './sheet/freeItems.ts';

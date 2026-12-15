@@ -77,6 +77,7 @@ export function AreaProfileGroups({ plan }: { plan: AreaPlan }): ReactElement {
         <Row label={t('prb_fld_show_openings')}><Check id="ap-openings" checked={g.showOpenings} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showOpenings: v })} /></Row>
         <Row label={t('prb_fld_show_grids')}><Check id="ap-grids" checked={g.showGrids ?? false} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showGrids: v })} /></Row>
         <Row label={t('prb_fld_show_section_marks')}><Check id="ap-sectionmarks" checked={g.showSectionMarks ?? false} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showSectionMarks: v })} /></Row>
+        <Row label={t('prd_fld_elevation_lines')}><Check id="ap-elev-lines" checked={g.showElevationLines !== false} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showElevationLines: v })} /></Row>
         <Row label={t('prb_fld_show_dimensions')}><Check id="ap-dims" checked={g.showDimensions} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showDimensions: v })} /></Row>
         <Row label={t('prb_fld_show_level_annotations')}><Check id="ap-annotations" checked={g.showAnnotations} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showAnnotations: v })} /></Row>
         <Row label={t('prb_fld_show_floors')}><Check id="ap-floors" checked={g.showFloors} onChange={(v) => setPlanGraphicsAction(editor.store, plan.id, { showFloors: v })} /></Row>

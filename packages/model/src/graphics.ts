@@ -155,6 +155,11 @@ export interface ViewGraphics {
    */
   thinLines?: boolean;
   /**
+   * Linha das marcas de elevação na planta (padrão true). `false` mostra só as marcas/pinos (sem o retângulo das
+   * quatro elevações sobre a implantação/locação). Aditivo: ausente = true, como nos arquivos antigos.
+   */
+  elevationLines?: boolean;
+  /**
    * Campo antigo, IGNORADO: a linha oculta é sempre o visual de prancha de CAD (superfícies em papel, hachura cinza, contorno
    * de corte em tinta cheia). Fica no tipo só para os arquivos que o gravaram abrirem sem erro.
    */

@@ -33,8 +33,8 @@ export const FAMILIA_BOX_VIDRO: Familia = nova({
     bloco('puxador', 'Puxador da porta', 'L - wPorta + 40', 'P - 68', 'A * 0.45', '12', '30', '120', 'matPerfil'),
   ],
   ferragens: [
-    { id: 'corredica', nome: 'Roldanas da porta', quantidade: '4' },
-    { id: 'cavilha', nome: 'Batente de vedação', quantidade: 'L + P' },
+    { id: 'roldana_box', nome: 'Roldanas da porta', quantidade: '4' },
+    { id: 'vedacao_box', nome: 'Perfil de vedação', quantidade: 'ceil(2 * A / 1000)' },
   ],
   tipos: [
     { id: 'padrao', nome: 'Box de canto 900 × 900 (1,95 m)', valores: { L: 900, P: 900, A: 1950 } },

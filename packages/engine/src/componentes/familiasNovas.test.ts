@@ -76,8 +76,8 @@ describe('famílias novas: bateria geral', () => {
 
 // ───────────────────────── caixas nominais (metros, valores calculados à mão) ─────────────────────────
 
-/** [id, tipo (ou undefined = padrão), valores extras, largura, profundidade, altura] em metros. */
-const CAIXAS: ReadonlyArray<readonly [string, string | undefined, Record<string, Valor>, number, number, number]> = [
+/** [id, tipo (ou undefined = padrão), valores extras, largura, profundidade, altura, saliência do puxador à frente] em metros. */
+const CAIXAS: ReadonlyArray<readonly [string, string | undefined, Record<string, Valor>, number, number, number, number?]> = [
   ['fam_mesa_jantar', undefined, {}, 1.6, 0.9, 0.75],
   ['fam_mesa_jantar', 'mesa120', {}, 1.2, 0.8, 0.75],
   ['fam_mesa_jantar', 'mesa200', { base: 'cruz', tipoTampo: 'vidro' }, 2.0, 1.0, 0.75],
@@ -137,17 +137,27 @@ const CAIXAS: ReadonlyArray<readonly [string, string | undefined, Record<string,
   ['fam_box_canto', undefined, {}, 0.9, 0.9, 1.9],
   ['fam_prateleira_banheiro', undefined, {}, 0.6, 0.12, 0.1],
   ['fam_espelho_moldura', undefined, {}, 0.6, 0.04, 0.9],
+  ['fam_box_vidro', undefined, {}, 0.9, 0.9, 1.95],
+  ['fam_churrasqueira_bancada', undefined, {}, 1.2, 0.6, 2.8],
+  // Espreguiçadeiras: só as peças retas; o encosto e a concha inclinados são corpos e não entram nesta caixa.
+  ['fam_espreguicadeira', undefined, {}, 0.7, 0.995, 0.18],
+  ['fam_espreguicadeira_prainha', undefined, {}, 0.65, 1.8, 0.04],
+  ['fam_closet_sapateira', undefined, {}, 0.8, 0.34, 1.1],
+  ['fam_closet_cabideiro', undefined, {}, 0.8, 0.55, 2.0],
+  ['fam_closet_gaveteiro', undefined, {}, 0.6, 0.5, 0.9],
+  ['fam_adega_sob_bancada', undefined, {}, 0.6, 0.55, 0.82, 0.03],
+  ['fam_adega_coluna', undefined, {}, 0.6, 0.55, 1.8, 0.03],
 ];
 
 describe('famílias novas: caixa total nominal (± 1 mm)', () => {
-  for (const [id, tipo, valores, l, p, a] of CAIXAS) {
+  for (const [id, tipo, valores, l, p, a, saliencia = 0] of CAIXAS) {
     it(`${id}${tipo ? ` (${tipo})` : ''} = ${l} × ${p} × ${a} m`, () => {
       const f = familiaDaBiblioteca(id)!;
       const r = resolverFamilia(f, { tipoId: tipo, valores, biblioteca });
       expect(r.erros).toEqual([]);
       const c = caixaEnvolvente(r.pecas)!;
       expect(c.min[0]).toBeCloseTo(0, 3);
-      expect(c.min[1]).toBeCloseTo(0, 3);
+      expect(c.min[1]).toBeCloseTo(-saliencia, 3);
       expect(c.min[2]).toBeCloseTo(0, 3);
       expect(c.max[0]).toBeCloseTo(l, 3);
       expect(c.max[1]).toBeCloseTo(p, 3);
@@ -261,9 +271,10 @@ describe('famílias novas: categorias da paleta', () => {
     for (const f of BIBLIOTECA_BASE) cont[f.categoria] = (cont[f.categoria] ?? 0) + 1;
     for (const c of ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']) expect(cont[c] ?? 0, c).toBeGreaterThanOrEqual(3);
     // 16 = 11 de antes + 5 de exemplo por disciplina (ficha 3.4b: tomada, interruptor, luminária, quadro e difusor).
-    expect(cont.mobiliario).toBe(30);
-    expect(cont.equipamento).toBe(16);
+    // Mais 2 espreguiçadeiras; mais a churrasqueira e 2 adegas; mais o box de vidro.
+    expect(cont.mobiliario).toBe(32);
+    expect(cont.equipamento).toBe(19);
     // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo).
-    expect(cont.loucas).toBe(10);
+    expect(cont.loucas).toBe(11);
   });
 });

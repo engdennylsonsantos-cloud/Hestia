@@ -79,7 +79,7 @@ export const FAMILIA_CLOSET_CABIDEIRO: Familia = nova({
   ],
   ferragens: [
     { id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '12' },
-    { id: 'pino', nome: 'Suporte de barra de cabide', quantidade: '2' },
+    { id: 'suporte_cabide', nome: 'Suporte de barra de cabide', quantidade: '2' },
   ],
   tipos: [
     { id: 'cab80', nome: 'Cabideiro 0,80 m', valores: { L: 800, A: 2000, hBarra: 1700 } },

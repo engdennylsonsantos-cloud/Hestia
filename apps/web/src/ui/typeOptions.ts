@@ -9,6 +9,7 @@ import {
   type OpeningType,
   type Project,
   type TagFamily,
+  tiposBriseOf,
 } from '@hestia/model';
 import { t as traduzir, useI18n, type Lang } from '../editor/i18n.ts';
 import { familyName, openingFamilyName } from './typeFamilies.ts';
@@ -108,6 +109,11 @@ export function openingOptionsDaCortina(p: Project, kind: 'door' | 'window', lan
   const opcoes = openingOptions(p, kind, lang, (t) => !embutirNaCortina(t));
   // Os tipos próprios de cortina (perfil fino, sem guarnição) vêm primeiro; a ordem dos demais se mantém.
   return [...opcoes.filter((o) => ehEsquadriaDeCortina(o.id)), ...opcoes.filter((o) => !ehEsquadriaDeCortina(o.id))];
+}
+
+/** Tipos de brise: a lista do seletor, todos no grupo `family`. */
+export function briseOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return Object.values(tiposBriseOf(p, lang)).map((t) => ({ id: t.id, name: t.name, code: t.code, family: traduzir(lang, 'cvn_cat_brise'), subject: { kind: 'brise', type: t } }));
 }
 
 /** Tipos de guarda-corpo: a lista do seletor, todos no grupo `family` (o rótulo vem de quem chama, no idioma ativo). */

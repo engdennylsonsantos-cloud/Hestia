@@ -9,6 +9,7 @@ import { stairTypes } from './stair.ts';
 import { rampTypes } from './ramp.ts';
 import { poolTypes } from './pool.ts';
 import { tiposGuardaCorpo } from './guardaCorpo.ts';
+import { tiposBrise } from './brise.ts';
 import { curtainWallTypes } from './wallCurtainPresets.ts';
 import { columnTypes } from './column.ts';
 import { beamTypes } from './beam.ts';
@@ -331,6 +332,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     rampTypes: toRecord(rampTypes(activeLang)),
     poolTypes: toRecord(poolTypes(activeLang)),
     tiposGuardaCorpo: toRecord(tiposGuardaCorpo(activeLang)),
+    tiposBrise: toRecord(tiposBrise(activeLang)),
     openingTypes: toRecord(openingTypeCatalog(activeLang)),
     columnTypes: toRecord(columnTypes(activeLang)),
     beamTypes: toRecord(beamTypes(activeLang)),

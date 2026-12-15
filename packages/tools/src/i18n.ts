@@ -1162,6 +1162,13 @@ const PT = {
   tl_3d_face_furniture: 'Na face (móvel)',
   tl_3d_ref_component: 'componente',
   tl_3d_ref_furniture: 'móvel',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise: clique no início e no fim do traçado. Esc cancela.',
+  tl_msg_brise_first: 'Primeiro ponto do brise. Clique o fim, ou digite o comprimento e Enter.',
+  tl_msg_brise_created: 'Brise criado. Ctrl+Z desfaz.',
+  tl_msg_brise_no_type: 'O projeto não tem tipo de brise.',
+  tl_undo_create_brise: 'Criar brise',
+
 } as const;
 
 export type Dict = typeof PT;
@@ -2294,6 +2301,13 @@ const EN: Record<DictKey, string> = {
   tl_3d_face_furniture: 'On face (furniture)',
   tl_3d_ref_component: 'component',
   tl_3d_ref_furniture: 'furniture',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise: click the start and end of the path. Esc cancels.',
+  tl_msg_brise_first: 'First brise point. Click the end, or type the length and press Enter.',
+  tl_msg_brise_created: 'Brise created. Ctrl+Z undoes.',
+  tl_msg_brise_no_type: 'The project has no brise type.',
+  tl_undo_create_brise: 'Create brise',
+
 };
 
 /** Texto da chave no idioma pedido, com interpolação `{nome}`. EN ausente cai em PT; nunca devolve `undefined`. */
@@ -2351,6 +2365,7 @@ export const TOOL_LABEL_EN: Record<string, string> = {
   stairrun: 'Stair (Straight/L/U/Spiral)',
   ramp: 'Ramp',
   railing: 'Railing',
+  brise: 'Brise',
   dimension: 'Dimension',
   angularDimension: 'Angular Dimension',
   northArrow: 'North Arrow',
@@ -3513,6 +3528,13 @@ const ES: Record<DictKey, string> = {
   tl_3d_face_furniture: 'En la cara (mueble)',
   tl_3d_ref_component: 'componente',
   tl_3d_ref_furniture: 'mueble',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise: haga clic en el inicio y el final del trazado. Esc cancela.',
+  tl_msg_brise_first: 'Primer punto del brise. Haga clic en el final o escriba la longitud e Intro.',
+  tl_msg_brise_created: 'Brise creado. Ctrl+Z deshace.',
+  tl_msg_brise_no_type: 'El proyecto no tiene tipo de brise.',
+  tl_undo_create_brise: 'Crear brise',
+
 };
 
 const DE: Record<DictKey, string> = {
@@ -4642,6 +4664,13 @@ const DE: Record<DictKey, string> = {
   tl_3d_face_furniture: 'Auf Fläche (Möbel)',
   tl_3d_ref_component: 'Komponente',
   tl_3d_ref_furniture: 'Möbel',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise: Anfang und Ende des Verlaufs anklicken. Esc bricht ab.',
+  tl_msg_brise_first: 'Erster Brise-Punkt. Ende anklicken oder Länge eingeben und Enter drücken.',
+  tl_msg_brise_created: 'Brise erstellt. Strg+Z macht rückgängig.',
+  tl_msg_brise_no_type: 'Das Projekt hat keinen Brise-Typ.',
+  tl_undo_create_brise: 'Brise erstellen',
+
 };
 
 /** Dicionário do idioma, com fallback EN→PT aplicado em 	. */
@@ -5810,6 +5839,13 @@ const FR: Record<DictKey, string> = {
   tl_3d_face_furniture: 'Sur la face (meuble)',
   tl_3d_ref_component: 'composant',
   tl_3d_ref_furniture: 'meuble',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise : cliquez le début et la fin du tracé. Échap annule.',
+  tl_msg_brise_first: 'Premier point du brise. Cliquez la fin ou saisissez la longueur et Entrée.',
+  tl_msg_brise_created: 'Brise créé. Ctrl+Z annule.',
+  tl_msg_brise_no_type: 'Le projet n’a pas de type de brise.',
+  tl_undo_create_brise: 'Créer un brise',
+
 };
 
 const IT: Record<DictKey, string> = {
@@ -6965,6 +7001,13 @@ const IT: Record<DictKey, string> = {
   tl_3d_face_furniture: 'Sulla faccia (mobile)',
   tl_3d_ref_component: 'componente',
   tl_3d_ref_furniture: 'mobile',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise: fare clic all’inizio e alla fine del tracciato. Esc annulla.',
+  tl_msg_brise_first: 'Primo punto del brise. Fare clic alla fine o digitare la lunghezza e Invio.',
+  tl_msg_brise_created: 'Brise creato. Ctrl+Z annulla.',
+  tl_msg_brise_no_type: 'Il progetto non ha un tipo di brise.',
+  tl_undo_create_brise: 'Crea brise',
+
 };
 
 const PL: Record<DictKey, string> = {
@@ -8120,4 +8163,11 @@ const PL: Record<DictKey, string> = {
   tl_3d_face_furniture: 'Na powierzchni (mebel)',
   tl_3d_ref_component: 'komponent',
   tl_3d_ref_furniture: 'mebel',
+  tl_tool_brise: 'Brise',
+  tl_hint_brise: 'Brise: kliknij początek i koniec przebiegu. Esc anuluje.',
+  tl_msg_brise_first: 'Pierwszy punkt brise. Kliknij koniec lub wpisz długość i naciśnij Enter.',
+  tl_msg_brise_created: 'Brise utworzony. Ctrl+Z cofa.',
+  tl_msg_brise_no_type: 'Projekt nie ma typu brise.',
+  tl_undo_create_brise: 'Utwórz brise',
+
 };

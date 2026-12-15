@@ -38,6 +38,7 @@ import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from 
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
 import { buildPoolSolids } from './poolSolids.ts';
+import { buildBriseSolids } from './briseSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 import { CacheMalhas, bytesDeNivel, disposeNivel, type EntradaNivel, type PickSource } from './cacheMalhas3d.ts';
@@ -1563,6 +1564,7 @@ export class ModelScene {
       ...buildCeilingSolids(ceilings),
       ...buildSlabSolids(slabs, juncao, p),
       ...(shown('pool') ? buildPoolSolids(p, lv.levelId, oculto) : []),
+      ...(shown('brise') ? buildBriseSolids(p, lv.levelId, oculto) : []),
       ...buildRoofSolids(roofs),
       ...eave.batches,
       ...buildStairSolids(escadasNivel, (s) => stairArrivalTop(p, s).top),
@@ -1605,6 +1607,11 @@ export class ModelScene {
       if (revEscadas.length) arestasDe(buildStairSolids(revEscadas, (s) => stairArrivalTop(p, s).top));
       const revRampas = rampasNivel.filter((r) => revelado(r.id));
       if (revRampas.length) arestasDe(buildRampSolids(revRampas));
+      const revBrises = Object.values(p.elements).filter((e) => e.kind === 'brise' && e.levelId === lv.levelId && revelado(e.id));
+      if (revBrises.length) {
+        const idsRevelados = new Set(revBrises.map((e) => e.id));
+        arestasDe(buildBriseSolids(p, lv.levelId, (id) => !idsRevelados.has(id)));
+      }
       arestasDe(buildGenericSolids(this.soRevelados ?? p, lv.levelId, genericoVisivel));
       const revEstrutural = buildStructuralSolids(p, lv.levelId, (id) => !revelado(id)).filter((b) => shown(b.category));
       if (revEstrutural.length) arestasDe(revEstrutural);

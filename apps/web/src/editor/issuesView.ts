@@ -1,4 +1,4 @@
-import { isFloor, isGuardaCorpo, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isWall, type Id, type Project, type ValidationIssue, type ValidationSeverity } from '@hestia/model';
+import { isBrise, isFloor, isGuardaCorpo, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isWall, type Id, type Project, type ValidationIssue, type ValidationSeverity } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
 import { rampBox, rampPoints } from './rampActions.ts';
 import { stairBox, stairPoints } from './stairActions.ts';
@@ -89,6 +89,17 @@ export function issueTarget(p: Project, issue: ValidationIssue): IssueTarget | n
       levelId: p.levels.some((l) => l.id === el.levelId) ? el.levelId : null,
       center: pts.length ? center : null,
       ...(box ? { box } : {}),
+    };
+  }
+  // Brise: enquadra o traçado e o afastamento do painel no nível.
+  if (isBrise(el)) {
+    const minX = Math.min(el.a.x, el.b.x), maxX = Math.max(el.a.x, el.b.x);
+    const minY = Math.min(el.a.y, el.b.y), maxY = Math.max(el.a.y, el.b.y);
+    return {
+      elementId: id,
+      levelId: p.levels.some((l) => l.id === el.levelId) ? el.levelId : null,
+      center: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+      box: { minX, minY, maxX, maxY },
     };
   }
   // Guarda-corpo: enquadra o caminho manual, ou a escada ou rampa que o hospeda.

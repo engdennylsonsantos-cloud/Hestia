@@ -23,6 +23,7 @@ import {
   type StairType,
   type TagFamily,
   type TipoGuardaCorpo,
+  type TipoBrise,
   type WallType,
 } from '@hestia/model';
 import { FloorSectionPreview } from './dialogs/FloorSectionPreview.tsx';
@@ -57,6 +58,7 @@ export type PreviewSubject =
   /** Família de etiqueta: a miniatura desenha o contorno, o fundo e o modelo preenchido. */
   | { kind: 'tag'; family: TagFamily }
   | { kind: 'pool'; type: PoolType }
+  | { kind: 'brise'; type: TipoBrise }
   | { kind: 'column'; type: ColumnType }
   | { kind: 'beam'; type: BeamType }
   | { kind: 'footing'; type: FootingType };
@@ -97,6 +99,8 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
       return `${formatQuantity(units, 'length', s.type.width, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.length, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.thickness)}`;
     case 'pool':
       return `${formatQuantity(units, 'length', s.type.defaultWidth, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.defaultLength)}`;
+    case 'brise':
+      return `${formatQuantity(units, 'smallLength', s.type.secaoRipas.largura, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.secaoRipas.espessura)}`;
     case 'stair':
     case 'ramp':
     case 'railing':
@@ -137,6 +141,8 @@ function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubj
       return <TagFamilyPreview family={subject.family} compact />;
     case 'pool':
       return <PoolThumb type={subject.type} />;
+    case 'brise':
+      return <BriseThumb type={subject.type} />;
     case 'column':
       return <ColumnDrawing t={subject.type} />;
     case 'beam':
@@ -221,6 +227,27 @@ export const TAMANHO_MINIATURA: Record<ThumbSize, { largura: number; altura: num
 /** Desenho do tipo em tamanho de leitura, para o cartão de detalhes (sem o chip de código e as dimensões). */
 export function TypeDrawing({ subject }: { subject: PreviewSubject }): ReactElement {
   return <Drawing subject={subject} />;
+}
+
+/** Miniatura esquemática do brise: ripas verticais ou horizontais do tipo. */
+function BriseThumb({ type }: { type: TipoBrise }): ReactElement {
+  const W = 120, H = 80;
+  const n = type.direcaoRipas === 'vertical' ? 10 : 6;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <g stroke="currentColor" fill="none">
+        <line x1="8" y1="72" x2="112" y2="72" strokeOpacity="0.5" />
+        {Array.from({ length: n }, (_, i) => {
+          if (type.direcaoRipas === 'vertical') {
+            const x = 12 + (i * 96) / Math.max(1, n - 1);
+            return <line key={i} x1={x} y1="10" x2={x} y2="72" strokeWidth="2" />;
+          }
+          const y = 14 + (i * 56) / Math.max(1, n - 1);
+          return <line key={i} x1="8" y1={y} x2="112" y2={y} strokeWidth="2" />;
+        })}
+      </g>
+    </svg>
+  );
 }
 
 /** Miniatura esquemática da piscina: borda, água e profundidade do tipo. */

@@ -22,7 +22,7 @@ import { GradeAmbienteProperties } from './GradeAmbienteProperties.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 
-const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'tubo', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
+const PLACE_TOOLS = new Set<ToolId>(['wall', 'door', 'window', 'floor', 'slab', 'slope', 'ceiling', 'roof', 'roofextrusion', 'stair', 'stairrun', 'ramp', 'railing', 'brise', 'room', 'roomsep', 'dimension', 'text', 'spotElevation', 'spotCoordinate', 'revisionCloud', 'northArrow', 'tag', 'detailLine', 'section', 'column', 'beam', 'footing', 'tubo', 'eletroduto', 'pecaLinha', 'gradeAmbiente']);
 
 /** Linha de localização da parede: mesma lista de `LOCATION_LABEL`, traduzida pelo dicionário. */
 const LOCATION_KEY: Record<LocationLine, keyof Dict> = {
@@ -164,6 +164,13 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
       {tool === 'ramp' && (
         <Group title={t('pra_pgrp_placement_ramp')}>
           <RampLevelsFields project={p} levelId={levelId} idPrefix="place-ramp" value={rampLevelsValue(o.ramp ?? DEFAULT_RAMP_OPTIONS)} onChange={setRamp} Field={Row} />
+        </Group>
+      )}
+      {tool === 'brise' && (
+        <Group title={t('brise_placement')}>
+          <Row label={t('brise_target_level')} htmlFor="place-brise-level">
+            <span className="val">{p.levels.find((l) => l.id === levelId)?.name ?? t('pra_msg_active_level')}</span>
+          </Row>
         </Group>
       )}
       {tool === 'railing' && (

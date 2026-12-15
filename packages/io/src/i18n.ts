@@ -91,6 +91,8 @@ const PT = {
   // Nomes e propriedades do IFC exportado.
   io_ifc_material_undefined: 'Material não definido',
   io_ifc_curtain_without_kernel: 'Parede cortina {name} sem geometria do kernel: exportada como parede genérica (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Parede cortina {name}: {piece} sem geometria válida: não exportado no IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Parede cortina {name}: esquadria {opening} sem geometria válida: não exportada no IFC.',
   io_ifc_terrain_without_kernel: 'Terreno {name} sem malha do kernel: não exportado no IFC.',
   io_ifc_furniture_without_mesh: 'Móvel {name} sem malha: não exportado no IFC.',
   io_ifc_no_georef: 'O projeto não tem Localização com zona UTM: o IFC sai sem sistema de coordenadas (sem georreferência). Defina a Localização para incluí-la.',
@@ -282,6 +284,8 @@ const EN: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Undefined material',
   io_ifc_curtain_without_kernel: 'Curtain wall {name} has no kernel geometry: exported as a generic wall (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Curtain wall {name}: {piece} has no valid geometry: not exported to the IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Curtain wall {name}: opening {opening} has no valid geometry: not exported to the IFC.',
   io_ifc_terrain_without_kernel: 'Terrain {name} has no kernel mesh: not exported to the IFC.',
   io_ifc_furniture_without_mesh: 'Furniture {name} has no mesh: not exported to the IFC.',
   io_ifc_no_georef: 'The project has no Location with a UTM zone: the IFC is written without a coordinate system (not georeferenced). Set the Location to include it.',
@@ -472,6 +476,8 @@ const ES: Record<IoKey, string> = {
   // Nomes e propriedades do IFC exportado.
   io_ifc_material_undefined: 'Material no definido',
   io_ifc_curtain_without_kernel: 'Muro cortina {name} sin geometría del kernel: exportado como muro genérico (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Muro cortina {name}: {piece} sin geometría válida: no exportado al IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Muro cortina {name}: puerta/ventana {opening} sin geometría válida: no exportada al IFC.',
   io_ifc_terrain_without_kernel: 'Terreno {name} sin malla del kernel: no exportado al IFC.',
   io_ifc_furniture_without_mesh: 'Mobiliario {name} sin malla: no exportado al IFC.',
   io_ifc_no_georef: 'El proyecto no tiene Ubicación con zona UTM: el IFC se escribe sin sistema de coordenadas (sin georreferencia). Defina la Ubicación para incluirla.',
@@ -661,6 +667,8 @@ const DE: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Material nicht definiert',
   io_ifc_curtain_without_kernel: 'Vorhangfassade {name} ohne Kernel-Geometrie: als allgemeine Wand (IFCWALL) exportiert.',
+  io_ifc_curtain_part_without_geometry: 'Vorhangfassade {name}: {piece} ohne gültige Geometrie: nicht in die IFC exportiert.',
+  io_ifc_curtain_opening_without_geometry: 'Vorhangfassade {name}: Tür/Fenster {opening} ohne gültige Geometrie: nicht in die IFC exportiert.',
   io_ifc_terrain_without_kernel: 'Gelände {name} ohne Kernel-Netz: nicht in die IFC exportiert.',
   io_ifc_furniture_without_mesh: 'Möbel {name} ohne Netz: nicht in die IFC exportiert.',
   io_ifc_no_georef: 'Das Projekt hat keinen Standort mit UTM-Zone: Die IFC wird ohne Koordinatensystem geschrieben (nicht georeferenziert). Standort festlegen, um es aufzunehmen.',
@@ -846,6 +854,8 @@ const FR: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Matériau non défini',
   io_ifc_curtain_without_kernel: 'Mur-rideau {name} sans géométrie du noyau : exporté comme mur générique (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Mur-rideau {name} : {piece} sans géométrie valide : non exporté dans l\'IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Mur-rideau {name} : porte/fenêtre {opening} sans géométrie valide : non exportée dans l\'IFC.',
   io_ifc_terrain_without_kernel: 'Terrain {name} sans maillage du noyau : non exporté dans l\'IFC.',
   io_ifc_furniture_without_mesh: 'Mobilier {name} sans maillage : non exporté dans l\'IFC.',
   io_ifc_no_georef: 'Le projet n\'a pas de localisation avec fuseau UTM : l\'IFC est écrit sans système de coordonnées (non géoréférencé). Définissez la localisation pour l\'inclure.',
@@ -1031,6 +1041,8 @@ const IT: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Materiale non definito',
   io_ifc_curtain_without_kernel: 'Parete continua {name} senza geometria del kernel: esportata come parete generica (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Parete continua {name}: {piece} senza geometria valida: non esportato nell\'IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Parete continua {name}: porta/finestra {opening} senza geometria valida: non esportata nell\'IFC.',
   io_ifc_terrain_without_kernel: 'Terreno {name} senza mesh del kernel: non esportato nell\'IFC.',
   io_ifc_furniture_without_mesh: 'Arredo {name} senza mesh: non esportato nell\'IFC.',
   io_ifc_no_georef: 'Il progetto non ha una posizione con zona UTM: l\'IFC viene scritto senza sistema di coordinate (non georeferenziato). Definire la posizione per includerlo.',
@@ -1216,6 +1228,8 @@ const PL: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Materiał niezdefiniowany',
   io_ifc_curtain_without_kernel: 'Ściana osłonowa {name} bez geometrii jądra: wyeksportowana jako ściana ogólna (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Ściana osłonowa {name}: {piece} bez prawidłowej geometrii: nie wyeksportowano do IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Ściana osłonowa {name}: drzwi/okno {opening} bez prawidłowej geometrii: nie wyeksportowano do IFC.',
   io_ifc_terrain_without_kernel: 'Teren {name} bez siatki jądra: nie wyeksportowano do IFC.',
   io_ifc_furniture_without_mesh: 'Mebel {name} bez siatki: nie wyeksportowano do IFC.',
   io_ifc_no_georef: 'Projekt nie ma lokalizacji ze strefą UTM: IFC jest zapisywany bez układu współrzędnych (bez georeferencji). Ustaw lokalizację, aby go dodać.',

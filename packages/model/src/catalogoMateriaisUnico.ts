@@ -24,7 +24,7 @@ export const ESCALA_TECIDO_M = 0.16;
 
 export type GrupoMovel = 'madeira' | 'laca' | 'pedra' | 'vidro' | 'metal' | 'tecido';
 export type GrupoInstalacao = 'plastico' | 'metal' | 'mineral' | 'neutro';
-export type FonteMaterialUnico = 'movel' | 'papel' | 'instalacao' | 'tecido';
+export type FonteMaterialUnico = 'movel' | 'papel' | 'instalacao' | 'tecido' | 'terreno';
 
 export interface NomesMaterialUnico {
   pt: string;
@@ -131,6 +131,12 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_branco_eletrico', apelidos: ['mat_eletro'], nomes: { pt: 'Termoplástico branco', en: 'White thermoplastic', es: 'Termoplástico blanco' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f3f2ed', gloss: 0.45, opacidade: 1, rugosidade: 0.66 },
   { id: 'comp_cinza_quadro', apelidos: ['mat_cinza_quadro'], nomes: { pt: 'Chapa pintada cinza', en: 'Painted gray sheet', es: 'Chapa pintada gris' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'solid', categoria: 'metal', cor: '#c6cbd0', gloss: 0.45, opacidade: 1, rugosidade: 0.66, metal: 0.4, tipo: 'metal' },
   { id: 'comp_cinza_neutro', apelidos: [], nomes: { pt: 'Neutro (sem material)', en: 'Neutral (no material)', es: 'Neutro (sin material)' }, fonte: 'instalacao', grupoInstalacao: 'neutro', hachura: 'solid', categoria: 'other', cor: '#a9adb2', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
+
+  // Terreno e regiões (grama, terra, brita, cascalho): mesma receita procedural no 3D, na prévia e no render.
+  { id: 'comp_grama', apelidos: ['mat_grama'], nomes: { pt: 'Grama', en: 'Grass', es: 'Césped', classePt: 'Terrenos', classeEn: 'Ground', classeEs: 'Terrenos' }, fonte: 'terreno', hachura: 'grass', categoria: 'other', cor: '#7f9f5c', gloss: 0.08, opacidade: 1, rugosidade: 0.92, texturaId: 'comp_grama', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M, idCatalogoProjeto: 'mat_grama' },
+  { id: 'comp_terra', apelidos: ['mat_terra'], nomes: { pt: 'Terra', en: 'Soil', es: 'Tierra', classePt: 'Terrenos', classeEn: 'Ground', classeEs: 'Terrenos' }, fonte: 'terreno', hachura: 'earth', categoria: 'other', cor: '#8b6b4a', gloss: 0.06, opacidade: 1, rugosidade: 0.96, texturaId: 'comp_terra', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M, idCatalogoProjeto: 'mat_terra' },
+  { id: 'comp_brita', apelidos: ['mat_brita'], nomes: { pt: 'Brita', en: 'Crushed stone', es: 'Grava triturada', classePt: 'Terrenos', classeEn: 'Ground', classeEs: 'Terrenos' }, fonte: 'terreno', hachura: 'gravel', categoria: 'other', cor: '#9b9a96', gloss: 0.1, opacidade: 1, rugosidade: 0.9, texturaId: 'comp_brita', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M, idCatalogoProjeto: 'mat_brita' },
+  { id: 'comp_cascalho', apelidos: ['mat_cascalho'], nomes: { pt: 'Cascalho', en: 'Pebbles', es: 'Cascajo', classePt: 'Terrenos', classeEn: 'Ground', classeEs: 'Terrenos' }, fonte: 'terreno', hachura: 'gravel', categoria: 'other', cor: '#a8a094', gloss: 0.08, opacidade: 1, rugosidade: 0.88, texturaId: 'comp_cascalho', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M, idCatalogoProjeto: 'mat_cascalho' },
 ];
 
 const POR_ID = new Map<string, DefinicaoMaterialUnico>();
@@ -218,12 +224,12 @@ export function materialDoCatalogoUnico(id: string, lang: Lang = 'pt'): Material
   };
 }
 
-/** Todos os registros publicados no catálogo do projeto (materiais novos de tecido). */
+/** Todos os registros publicados no catálogo do projeto (tecidos e terrenos). */
 export function definicoesDoCatalogoProjeto(): readonly DefinicaoMaterialUnico[] {
   return COMP.filter((d) => d.idCatalogoProjeto !== undefined);
 }
 
-/** Registros de uma fonte (visão de móvel, papel base, instalação ou tecido). */
+/** Registros de uma fonte (visão de móvel, papel base, instalação, tecido ou terreno). */
 export function definicoesPorFonte(fonte: FonteMaterialUnico): readonly DefinicaoMaterialUnico[] {
   return COMP.filter((d) => d.fonte === fonte);
 }
@@ -234,10 +240,22 @@ export function definicoesPorFonte(fonte: FonteMaterialUnico): readonly Definica
  * entra no projeto quando o usuário o aplica pela Biblioteca.
  */
 export function materiaisTecidosDoCatalogo(lang: Lang = 'pt'): Material[] {
-  return definicoesDoCatalogoProjeto()
+  return definicoesPorFonte('tecido')
+    .filter((d) => d.idCatalogoProjeto !== undefined)
     .map((d) => materialDoCatalogoUnico(d.idCatalogoProjeto!, lang))
     .filter((m): m is Material => m !== undefined);
 }
+
+/** Materiais de terreno (grama, terra, brita, cascalho) da Biblioteca única, com o id de projeto (`mat_*`). */
+export function materiaisTerrenoDoCatalogo(lang: Lang = 'pt'): Material[] {
+  return definicoesPorFonte('terreno')
+    .filter((d) => d.idCatalogoProjeto !== undefined)
+    .map((d) => materialDoCatalogoUnico(d.idCatalogoProjeto!, lang))
+    .filter((m): m is Material => m !== undefined);
+}
+
+/** Ids dos materiais de terreno do catálogo único, pelo id de projeto. */
+export const MATERIAIS_TERRENO_CATALOGO: readonly string[] = ['mat_grama', 'mat_terra', 'mat_brita', 'mat_cascalho'];
 
 /** Material PBR do projeto equivalente a um id do catálogo (aceita apelido; tecidos usam o id de catálogo). */
 export function materialProjetoDoCatalogo(id: string): string | undefined {

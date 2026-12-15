@@ -128,12 +128,10 @@ export function TerrainProperties({ terrains }: { terrains: Terrain[] }): ReactE
         <Row label={t('ui_tn_p_base')} htmlFor="p-tn-base"><NumField id="p-tn-base" quantity="length" min={TERRENO_LIMITES.espessuraMin} max={TERRENO_LIMITES.espessuraMax} value={base.value} mixed={base.mixed} onCommit={(v) => patch({ espessuraBase: v })} /></Row>
         <Row label={t('ui_tn_p_existente')} htmlFor="p-tn-existente"><Check id="p-tn-existente" checked={existente.value} mixed={existente.mixed} onChange={(v) => patch({ mostrarExistente: v })} /></Row>
       </Group>
-      {algumTipo ? null : (
       <Group title={t('ui_tn_g_aparencia')} stateKey="terreno-aparencia">
         <MaterialRow id="p-tn-material" value={material.value === '' ? undefined : material.value} mixed={material.mixed} onChange={(v) => patch({ materialId: v })} />
-        <CorRow id="p-tn-cor" value={cor.mixed || cor.value === '' ? undefined : cor.value} padrao={COR_PADRAO} onChange={(v) => patch({ color: v })} />
+        {algumTipo ? null : <CorRow id="p-tn-cor" value={cor.mixed || cor.value === '' ? undefined : cor.value} padrao={COR_PADRAO} onChange={(v) => patch({ color: v })} />}
       </Group>
-      )}
       {terrains.map((x, i) => (
         <Group key={x.id} title={terrains.length === 1 ? t('ui_tn_g_leituras') : `${t('ui_tn_g_leituras')}: ${x.name}`} stateKey="terreno-leituras">
           <TerrainLeituras p={p} leituras={leituras[i]!} />

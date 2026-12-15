@@ -1,3 +1,4 @@
+import { MATERIAIS_TERRENO_CATALOGO, materialDoCatalogoUnico } from './catalogoMateriaisUnico.ts';
 import type { Command } from './commands.ts';
 import { t, type Lang } from './i18n.ts';
 import { localizacaoIssue } from './localizacao.ts';
@@ -34,6 +35,18 @@ function aceitarRegiao(r: TerrainRegion, p: Project, lang: Lang): TerrainRegion 
 const nivelExiste = (p: Project, id: string): boolean => p.levels.some((l) => l.id === id);
 
 /**
+ * Garante no projeto o material de terreno da biblioteca única escolhido pelo terreno/região: cria quando falta e atualiza
+ * uma definição antiga sem textura (ex.: `mat_brita` de projeto antigo) para a do catálogo único.
+ */
+function garantirMaterialDeTerreno(p: Project, id: string | undefined, lang: Lang): void {
+  if (!id) return;
+  const m = materialDoCatalogoUnico(id, lang);
+  if (!m) return;
+  const atual = p.materials[id];
+  if (!atual || (MATERIAIS_TERRENO_CATALOGO.includes(id) && !atual.aparencia?.textura)) p.materials[id] = m;
+}
+
+/**
  * Aplica um comando de terreno (A.3 item 4). Devolve false quando o comando não é de terreno. Elemento inválido é
  * recusado (lança) e o projeto não muda. Apagar usa `deleteElements`, que leva as regiões do terreno junto.
  */
@@ -43,6 +56,7 @@ export function applyTerrainCommand(p: Project, c: Command, lang: Lang = 'pt'): 
       if (!nivelExiste(p, c.terrain.levelId)) throw new Error(t(lang, 'md_cmd_level_missing_id', { id: c.terrain.levelId }));
       const tn = aceitarTerreno({ ...c.terrain, order: 0 }, lang);
       p.elements[tn.id] = { ...copiarTerreno(tn), order: p.nextOrder++ };
+      garantirMaterialDeTerreno(p, tn.materialId, lang);
       return true;
     }
     case 'updateTerrain': {
@@ -54,6 +68,7 @@ export function applyTerrainCommand(p: Project, c: Command, lang: Lang = 'pt'): 
       if (tipoId === null) delete next.tipoId;
       else if (tipoId !== undefined) next.tipoId = tipoId;
       p.elements[c.id] = { ...aceitarTerreno(next, lang), id: e.id, kind: 'terrain', order: e.order };
+      garantirMaterialDeTerreno(p, resto.materialId, lang);
       return true;
     }
     case 'upsertTerrainType': {
@@ -76,6 +91,7 @@ export function applyTerrainCommand(p: Project, c: Command, lang: Lang = 'pt'): 
       if (!nivelExiste(p, c.regiao.levelId)) throw new Error(t(lang, 'md_cmd_level_missing_id', { id: c.regiao.levelId }));
       const r = aceitarRegiao(neutralizarCamposNaoUsados({ ...c.regiao, order: 0 }), p, lang);
       p.elements[r.id] = { ...r, order: p.nextOrder++ };
+      garantirMaterialDeTerreno(p, r.materialId, lang);
       return true;
     }
     case 'updateTerrainRegion': {
@@ -83,6 +99,7 @@ export function applyTerrainCommand(p: Project, c: Command, lang: Lang = 'pt'): 
       if (!isTerrainRegion(e)) throw new Error(t(lang, 'md_cmd_terrain_region_missing'));
       if (c.patch.levelId && !nivelExiste(p, c.patch.levelId)) throw new Error(t(lang, 'md_cmd_level_missing_id', { id: c.patch.levelId }));
       p.elements[c.id] = { ...aceitarRegiao(normalizarEdicaoRegiao(e, c.patch), p, lang), id: e.id, kind: 'terrainRegion', order: e.order };
+      garantirMaterialDeTerreno(p, c.patch.materialId, lang);
       return true;
     }
     case 'setTerrainRegionContorno': {

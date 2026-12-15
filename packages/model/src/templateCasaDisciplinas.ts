@@ -34,6 +34,7 @@ import { emptyTitleBlock } from './sheet.ts';
 import { makeSlab } from './slab.ts';
 import { makeStair } from './stair.ts';
 import { makeTerrain, makeTerrainRegion } from './terrain.ts';
+import { MATERIAL_TERRENO_PADRAO } from './terrainMaterial.ts';
 import type { Component, Id, StairRun } from './types.ts';
 import { makeWall } from './wall.ts';
 
@@ -353,6 +354,7 @@ const SITIO: Command[] = [
       id: 'cd_terreno',
       levelId: TERREO,
       name: 'Terreno de teste',
+      materialId: MATERIAL_TERRENO_PADRAO,
       pontos: [0, 0, 0, 6, 0, 0, 6, 8, 0, 0, 8, 0],
       borda: [-5, -4, 11, -4, 11, 12, -5, 12],
     }),

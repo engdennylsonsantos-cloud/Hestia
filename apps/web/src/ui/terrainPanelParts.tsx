@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { servicoTerreno } from '@hestia/engine';
-import type { Id } from '@hestia/model';
+import { catalogoMateriais, type Id, type Material } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT } from '../editor/i18n.ts';
 import { Row } from './fields.tsx';
+import { Lista } from './kit/index.ts';
 
 /**
  * Peças comuns dos painéis de propriedades de terreno, região e lote (ficha U1): aplicar patch a vários elementos num só passo de
@@ -35,16 +36,28 @@ export function useKernelTerreno(): number {
   return n;
 }
 
-/** Linha de material: lista os materiais do projeto, com "nenhum". */
+/** Linha de material: lista a biblioteca única (materiais do projeto + padrões/catálogo), com "nenhum". */
 export function MaterialRow({ id, value, mixed, onChange }: { id: string; value: string | undefined; mixed?: boolean; onChange: (v: string | undefined) => void }): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const p = useProject();
+  const materiais = useMemo(() => {
+    const porId = new Map<Id, Material>();
+    for (const m of catalogoMateriais(lang)) porId.set(m.id, m);
+    for (const m of Object.values(p.materials)) porId.set(m.id, m);
+    return [...porId.values()].sort((a, b) => a.name.localeCompare(b.name, lang));
+  }, [p.materials, lang]);
   return (
     <Row label={t('ui_tn_p_material')} htmlFor={id}>
-      <select id={id} className="select" value={mixed ? '' : (value ?? '')} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}>
-        {mixed ? <option value="">{t('prc_opt_varied')}</option> : <option value="">{t('ui_tn_p_nenhum')}</option>}
-        {Object.values(p.materials).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select>
+      <Lista
+        id={id}
+        value={mixed ? '' : (value ?? '')}
+        ariaLabel={t('ui_tn_p_material')}
+        opcoes={[
+          { valor: '', rotulo: mixed ? t('prc_opt_varied') : t('ui_tn_p_nenhum') },
+          ...materiais.map((m) => ({ valor: m.id, rotulo: m.name })),
+        ]}
+        onChange={(v) => onChange(v === '' ? undefined : v)}
+      />
     </Row>
   );
 }

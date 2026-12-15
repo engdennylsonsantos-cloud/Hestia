@@ -1,5 +1,5 @@
 /* eslint-disable max-lines */
-import { useMemo, useState, type ReactElement } from 'react';
+import { useDeferredValue, useMemo, useState, type ReactElement } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { contextoDaVista } from '@hestia/render';
 import { joinStatus, levelFrames, quantifyLevel, viewRangeWarnings } from '@hestia/engine';
@@ -599,8 +599,8 @@ const GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5];
 export function Properties(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
-  // O painel lê a seleção no mesmo commit do clique (sem desenho adiado): o desenho adiado somava um commit por clique.
-  const sel = useUi((s) => s.selection);
+  // O corpo pesado do painel lê a seleção num desenho de prioridade baixa: o clique/caixa responde sem esperá-lo (custa 1 commit; a faixa não é adiada).
+  const sel = useDeferredValue(useUi((s) => s.selection));
   // Na planta de área, cotas/textos vivem em `plan.annotations`; no corte/elevação, em `SectionView.annotations`: a
   // seleção precisa procurar na vista certa, não no nível.
   const planId = useUi((s) => (s.planKind === 'area' ? s.areaPlanId : (planViewIdDe(s) ?? null)));

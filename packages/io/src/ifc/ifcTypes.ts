@@ -227,12 +227,35 @@ export interface IfcCurtainQuantities {
   mullionLength: number;
 }
 
-/** Parede cortina resolvida pelo kernel: contorno em planta (para a face externa), instâncias e quantitativos. */
+/** Esquadria de célula da cortina: peças do modelo único no sistema local do vão, com posição absoluta na parede. */
+export interface IfcCurtainOpeningGeo {
+  /** Id estável da esquadria virtual (`cortina-esq|...`). */
+  openingId: Id;
+  /** Tipo de abertura do projeto (`IFCDOORTYPE`/`IFCWINDOWTYPE`). */
+  typeId: Id;
+  kind: 'door' | 'window';
+  /** Centro do vão em planta (mundo). */
+  center: IfcPoint;
+  /** Direção ao longo da parede (unitária). */
+  u: IfcPoint;
+  width: number;
+  height: number;
+  /** Cota absoluta do peitoril/base do vão. */
+  sillZ: number;
+  thickness: number;
+  parts: IfcOpeningPartGeo[];
+  mark?: string;
+  flipHand?: boolean;
+}
+
+/** Parede cortina resolvida pelo kernel: contorno em planta (para a face externa), instâncias, esquadrias e quantitativos. */
 export interface IfcCurtainWallGeo {
   wallId: Id;
   /** Contorno da cortina em planta (um polígono: [contorno]), para decidir se a face dá para fora. */
   footprint: IfcPolygon;
   instances: IfcCurtainInstanceGeo[];
+  /** Esquadrias das células da cortina (agregadas à `IFCCURTAINWALL`, sem vão nem contenção própria). */
+  openings?: IfcCurtainOpeningGeo[];
   quantities: IfcCurtainQuantities;
 }
 

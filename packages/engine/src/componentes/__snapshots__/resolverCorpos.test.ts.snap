@@ -1,5 +1,21 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_coluna (tipo estreita) 1`] = `"1da5fc2767a462876e0afcf3315bbe73f06254a451c5426ddb00240a614886f9"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_coluna (tipo larga) 1`] = `"4cf24fe8a7c5b1063f83c548da984d54e0d0b4083352f6329f8e3ba7d8e37733"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_coluna (tipo padrao) 1`] = `"70af368660a112723de26f52ea050e65f0e2a41a032646799a3563b5a3839e52"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_coluna (tipo padrão) 1`] = `"70af368660a112723de26f52ea050e65f0e2a41a032646799a3563b5a3839e52"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_sob_bancada (tipo estreita) 1`] = `"8702386d2eeef4c5d6a474589e3ae25a591bd3cd13eaedb1acd7eeb855d6c0a0"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_sob_bancada (tipo larga) 1`] = `"60f772707d4e7ecb645ef556b1856b2ef8221d37e5244675ae75dd3cf0c78ca4"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_sob_bancada (tipo padrao) 1`] = `"ffa44e74a962e48e16cc3ad750ec5cddd34f85004c1738b0c2d30966d99263d9"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_adega_sob_bancada (tipo padrão) 1`] = `"ffa44e74a962e48e16cc3ad750ec5cddd34f85004c1738b0c2d30966d99263d9"`;
+
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_aereo (tipo A40) 1`] = `"b28e7093882e8b085db9b5e1df63ce138adb23a3d5f5b32b069126ed9728c13e"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_aereo (tipo A60) 1`] = `"5f2c5925c1033f0dae9fd13fd3b2e9c001e87eabc13e22b8ded2ec55183cd579"`;
@@ -178,6 +194,14 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_box_reto
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_box_reto (tipo padrão) 1`] = `"679ddf04c209f218bdb90c9d977f793ff995492cd553306b69a5dfea120bb016"`;
 
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_box_vidro (tipo compacto) 1`] = `"ed6afe9c571b20dbb04f7a25b6e155a900eceb29a1ff29285691b13dbc6c7476"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_box_vidro (tipo grande) 1`] = `"d3b3f17e35a902b37775637f9da5306b92c5ac69ed0ffe2ce37a431cdf7d3180"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_box_vidro (tipo padrao) 1`] = `"25ab513036ef93f343fc631e5eae89e47f8b0a9cbe01d1847bf63ec07321e355"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_box_vidro (tipo padrão) 1`] = `"25ab513036ef93f343fc631e5eae89e47f8b0a9cbe01d1847bf63ec07321e355"`;
+
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cadeira (tipo compacta) 1`] = `"171d719f2f90e5a40dac0225afd37742ff1a581d73c0d31b0e8e8334f1fa11d5"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_cadeira (tipo estofada) 1`] = `"d7be6b56ea7e32a13facc8803d535b71a5a04b2de5bc94367300ce5ac86eae2a"`;
@@ -218,6 +242,14 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_canto_l 
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_canto_l (tipo padrão) 1`] = `"11440050822207e40a9879890eb4fb52428ffa2207deb66ae7e4677c80f7a71b"`;
 
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_churrasqueira_bancada (tipo compacta) 1`] = `"abf0be5d778bf98179dec6b6e539b84ec2e927aaca079daa8dbd1014c5c25ac0"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_churrasqueira_bancada (tipo grande) 1`] = `"fd17471f738c65de8975b1069b176410c0473c35edd87cc2f2e72845806e4f28"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_churrasqueira_bancada (tipo padrao) 1`] = `"5b5ee5e24392d9ee834fed9d90ab614774d8ed4c4f3a2db1f4264426a321964b"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_churrasqueira_bancada (tipo padrão) 1`] = `"5b5ee5e24392d9ee834fed9d90ab614774d8ed4c4f3a2db1f4264426a321964b"`;
+
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_aberto (tipo closet120) 1`] = `"81aae36d0655f4fe05d9a390635802190e20d2c057015f81d96e1f7ef5caeb6a"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_aberto (tipo closet180) 1`] = `"9c63c2fe20f081440243642df9bdc55ec1965c829fc8dc6e7a8965c0d8909e81"`;
@@ -225,6 +257,30 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_a
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_aberto (tipo closet240) 1`] = `"e81a0c074844ba31467793f4dfed159ad9e8a7427d1fcb2f2bb047cdf3a1e4e9"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_aberto (tipo padrão) 1`] = `"e81a0c074844ba31467793f4dfed159ad9e8a7427d1fcb2f2bb047cdf3a1e4e9"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_cabideiro (tipo cab50) 1`] = `"c69a7317a0ac6614c0e584dd741b4dd7fae51e48df1013aa4234db8058661eec"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_cabideiro (tipo cab80) 1`] = `"94a051855645a4bf162fad834b760e195de58db3e5694e7ffcdcf9b02bad2a8c"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_cabideiro (tipo cab120) 1`] = `"32c2cf7c622ca077e70bd0ccaee96e61befa308e46520f08ec85694f921c57e5"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_cabideiro (tipo padrão) 1`] = `"94a051855645a4bf162fad834b760e195de58db3e5694e7ffcdcf9b02bad2a8c"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_gaveteiro (tipo gav40) 1`] = `"16622756a17158403eb5c9c6e14d49f91b9dedb1a30464aa9c722cbb7e923082"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_gaveteiro (tipo gav60) 1`] = `"b8032a200fdd76956400ef4d30331f8e17fef88b110b341d32132dcef7a21511"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_gaveteiro (tipo gav90) 1`] = `"74182ef4cd2a74fd8cd3b7b1e6cccd2e61d4bf3f2e1b99370c293c462306bc0c"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_gaveteiro (tipo padrão) 1`] = `"b8032a200fdd76956400ef4d30331f8e17fef88b110b341d32132dcef7a21511"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_sapateira (tipo padrão) 1`] = `"a1350fd37106dfe396021811dd13128237e8052a936dd1841f1b8a0989288356"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_sapateira (tipo sap50) 1`] = `"29aeabae53ca816541b3463bec3a1d2d70b82ec7f728fa95c878a4d1e565d0bf"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_sapateira (tipo sap80) 1`] = `"a1350fd37106dfe396021811dd13128237e8052a936dd1841f1b8a0989288356"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_closet_sapateira (tipo sap120) 1`] = `"3c50cf593b1465e9562a76d16720e5a18d84b8101d274bf51db3734ecc05c5fd"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_coifa (tipo coifa60) 1`] = `"5b523fd8d5e1b2fc544467417fbd97a3e29f005ecea189a97a451041f96de7e7"`;
 
@@ -313,6 +369,18 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelho_
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelho_moldura (tipo espelho60x90) 1`] = `"10bc1c1ff2a3b53ee94d56415e90190aca0d61a027e4ee03fab84def6f29d12e"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espelho_moldura (tipo padrão) 1`] = `"10bc1c1ff2a3b53ee94d56415e90190aca0d61a027e4ee03fab84def6f29d12e"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espreguicadeira (tipo larga) 1`] = `"fa21aac6b7a7b20607bab3336c965ea0658fc2247626447095abf331af4efe75"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espreguicadeira (tipo padrao) 1`] = `"8f2639cbac4c9f941f11147b4fcbe55b8554170365d7fa14f59eafa9a4f83060"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espreguicadeira (tipo padrão) 1`] = `"8f2639cbac4c9f941f11147b4fcbe55b8554170365d7fa14f59eafa9a4f83060"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espreguicadeira_prainha (tipo larga) 1`] = `"1e42a5c251ba213773d712f1dbb3d0efa12fe681d1c885ee064189b22d14ca49"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espreguicadeira_prainha (tipo padrao) 1`] = `"56ecec705cb5fe78b97e26d2c5d01f99d8a58565ab63cdc535158a866c421bb6"`;
+
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_espreguicadeira_prainha (tipo padrão) 1`] = `"56ecec705cb5fe78b97e26d2c5d01f99d8a58565ab63cdc535158a866c421bb6"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_estante (tipo estante_600) 1`] = `"2535758b92826b5551efcb29f85bdcb6de10153b078eed1400c83055d9e83b06"`;
 

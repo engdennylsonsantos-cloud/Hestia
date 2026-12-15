@@ -1,10 +1,12 @@
-import { union, type MultiPolygon } from '@hestia/geom';
+import { unionClipper, type MultiPolygon } from '@hestia/geom';
 import {
   servicoGuardaCorpo,
   ServicoGuardaCorpo,
   buildOpeningModel,
+  esquadriasDaCortina,
   frameOfWall,
   junctionLevel,
+  modeloDaEsquadriaCortina,
   openingGeometry,
   resolveFloors,
   resolveCeilings,
@@ -24,7 +26,8 @@ import {
   temCortina,
   zDaCortina,
   type OpeningGeometry,
-  type PartMaterial,
+  type OpeningModel,
+  type OpeningPart,
   type ResolvedRamp,
   type ResolvedStair,
   tiltPlanMap,
@@ -35,6 +38,7 @@ import {
   avisoSemGeorreferencia,
   exportIfc,
   type IfcCurtainGeo,
+  type IfcCurtainOpeningGeo,
   type IfcCurtainPrototypeGeo,
   type IfcCurtainWallGeo,
   type IfcGeometry,
@@ -47,7 +51,7 @@ import {
   type IfcStairGeo,
   type IfcWallGeo,
 } from '@hestia/io';
-import { isOpening, isRamp, mullionTypesOf, openingSill, openingType, wallBaseElevation, wallHeight, type Id, type Opening, type OpeningType, type Project, type Wall } from '@hestia/model';
+import { isOpening, isRamp, mullionTypesOf, openingSill, openingType, openingTypeById, wallBaseElevation, wallHeight, type Id, type Opening, type OpeningType, type Project, type Wall } from '@hestia/model';
 import { terrenosOf } from './ifcExportTerreno.ts';
 import { massesOf } from './ifcExportMassa.ts';
 import { saveText } from './saveText.ts';
@@ -78,7 +82,8 @@ function slabPlanes(topZ: number, bottomZ: number, slope: { origin: { x: number;
 function wallsOfLevel(p: Project, levelId: Id): IfcGeometry['walls'] {
   const level = resolveLevel(p, levelId);
   return Object.values(level.walls).map((rw) => {
-    const footprint = rw.layers.reduce<MultiPolygon>((acc, l) => union(acc, l.fragment), []);
+    // `unionClipper`: a união comum pode perder fatias de camadas finas encostadas, e a parede sairia incompleta ou nem sairia.
+    const footprint = unionClipper(...rw.layers.map((l) => l.fragment));
     const geo: IfcWallGeo = { wallId: rw.wallId, footprints: footprint.map((poly) => poly as IfcPolygon), baseZ: rw.baseZ, height: rw.height };
     // Topo com perfil (anexado ao telhado/piso ou editado): o exportador recorta a pegada por esse perfil, em vez de subir até o
     // ponto mais alto (oitão atravessando o telhado). Parede reta e vertical; curva ou inclinada segue pelos caminhos abaixo.
@@ -93,10 +98,11 @@ function wallsOfLevel(p: Project, levelId: Id): IfcGeometry['walls'] {
 }
 
 /** Material do projeto para o papel lógico da peça, o mesmo mapeamento do 3D (`openingParts.ts`). */
-function partMaterialId(p: Project, t: OpeningType, material: PartMaterial): Id {
-  if (material === 'glass') return t.glassMaterialId;
-  if (material === 'concrete') return p.materials['mat_concreto'] ? 'mat_concreto' : t.frameMaterialId;
-  if (material === 'metal') {
+function partMaterialId(p: Project, t: OpeningType, part: OpeningPart): Id {
+  if (part.material === 'glass') return part.materialId ?? t.glassMaterialId;
+  if (part.materialId) return part.materialId;
+  if (part.material === 'concrete') return p.materials['mat_concreto'] ? 'mat_concreto' : t.frameMaterialId;
+  if (part.material === 'metal') {
     if (p.materials['mat_aco']) return 'mat_aco';
     if (p.materials['mat_perfil']) return 'mat_perfil';
     return t.frameMaterialId;
@@ -110,10 +116,7 @@ function partMaterialId(p: Project, t: OpeningType, material: PartMaterial): Id 
  * A cavidade de embutir (`pocket`) é um vazio dentro da parede, não um sólido: fica de fora. Peças degeneradas também.
  * O estado é sempre o fechado: o IFC guarda a esquadria montada, não a pose da vista 3D.
  */
-function openingPartsOf(p: Project, o: Opening, g: OpeningGeometry, t: OpeningType, frame: NonNullable<ReturnType<typeof frameOfWall>>): IfcOpeningPartGeo[] {
-  const maxHeight = wallHeight(p, p.elements[o.hostId] as Wall) - g.sill;
-  const geom = maxHeight > 0 && g.height > maxHeight ? { ...g, height: maxHeight } : g;
-  const model = buildOpeningModel(p, o, geom, frame);
+function openingPartsFromModel(p: Project, t: OpeningType, model: OpeningModel, forma: OpeningGeometry['forma']): IfcOpeningPartGeo[] {
   const out: IfcOpeningPartGeo[] = [];
   for (const part of model.parts) {
     // `pocket` é a cavidade dentro da parede; `dashed` é anotação (trilho do portão projetado para dentro da garagem);
@@ -122,10 +125,17 @@ function openingPartsOf(p: Project, o: Opening, g: OpeningGeometry, t: OpeningTy
     const b = part.box;
     if (!(b.t1 - b.t0 > 1e-6 && b.s1 - b.s0 > 1e-6 && b.z1 - b.z0 > 1e-6)) continue;
     // Vão com forma: a peça recortada pelo contorno sai com a seção real. Vão retangular fica como caixa, como sempre.
-    const profile = g.forma && part.profile ? { plane: part.profile.plane, pts: part.profile.pts } : undefined;
-    out.push({ ...b, materialId: partMaterialId(p, t, part.material), role: part.role, ...(profile ? { profile } : {}) });
+    const profile = forma && part.profile ? { plane: part.profile.plane, pts: part.profile.pts } : undefined;
+    out.push({ ...b, materialId: partMaterialId(p, t, part), role: part.role, ...(profile ? { profile } : {}) });
   }
   return out;
+}
+
+/** Peças da esquadria comum pelo modelo único do engine (a mesma conversão vale para a esquadria virtual da cortina). */
+function openingPartsOf(p: Project, o: Opening, g: OpeningGeometry, t: OpeningType, frame: NonNullable<ReturnType<typeof frameOfWall>>): IfcOpeningPartGeo[] {
+  const maxHeight = wallHeight(p, p.elements[o.hostId] as Wall) - g.sill;
+  const geom = maxHeight > 0 && g.height > maxHeight ? { ...g, height: maxHeight } : g;
+  return openingPartsFromModel(p, t, buildOpeningModel(p, o, geom, frame), geom.forma);
 }
 
 /** Vãos do projeto: centro, eixo e esquadria no plano da parede hospedeira (vão bruto e peitoril em cota absoluta). */
@@ -289,6 +299,7 @@ export function curtainsOf(p: Project): IfcCurtainGeo | undefined {
       materialId: materialDoProto.get(pr.proto) ?? null,
       mesh: { positions: Array.from(pr.vertices), indices: Array.from(pr.indices) },
     }));
+  const esquadrias = esquadriasDaCortina(p);
   const walls: IfcCurtainWallGeo[] = [];
   for (const { wall } of paredesCortina(p)) {
     if (!resolvidas.has(wall.id)) continue;
@@ -297,6 +308,27 @@ export function curtainsOf(p: Project): IfcCurtainGeo | undefined {
     const instances = malha.instancias
       .filter((g) => g.wallId === wall.id)
       .flatMap((g) => Array.from({ length: g.n }, (_, k) => ({ proto: g.proto, matrix: Array.from(g.matrizes.subarray(12 * k, 12 * k + 12)) })));
+    const openings: IfcCurtainOpeningGeo[] = esquadrias
+      .filter((e) => e.wallId === wall.id)
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((e) => {
+        const tipo = openingTypeById(p, e.opening.typeId);
+        const parts = tipo ? openingPartsFromModel(p, tipo, modeloDaEsquadriaCortina(p, e), e.geometria.forma) : [];
+        return {
+          openingId: e.id,
+          typeId: e.opening.typeId,
+          kind: e.opening.kind,
+          center: { x: e.geometria.center.x, y: e.geometria.center.y },
+          u: { x: e.geometria.u.x, y: e.geometria.u.y },
+          width: e.geometria.width,
+          height: e.geometria.height,
+          sillZ: e.baseZ + e.geometria.sill,
+          thickness: e.geometria.thickness,
+          parts,
+          ...(e.opening.mark ? { mark: e.opening.mark } : {}),
+          ...(e.opening.flipHand ? { flipHand: true } : {}),
+        };
+      });
     const linhas = quant.filter((q) => q.wallId === wall.id);
     const soma = (filtro: (q: (typeof linhas)[number]) => boolean, valor: (q: (typeof linhas)[number]) => number): number => linhas.filter(filtro).reduce((acc, q) => acc + valor(q), 0);
     const sistema = linhas.find((q) => q.papel === 20);
@@ -304,6 +336,7 @@ export function curtainsOf(p: Project): IfcCurtainGeo | undefined {
       wallId: wall.id,
       footprint,
       instances,
+      ...(openings.length > 0 ? { openings } : {}),
       quantities: {
         length: sistema?.comprimento ?? 0,
         grossArea: sistema?.area ?? 0,

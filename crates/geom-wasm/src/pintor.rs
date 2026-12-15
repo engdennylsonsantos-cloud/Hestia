@@ -5,7 +5,7 @@
 
 use std::cmp::Ordering;
 
-use crate::itens::{caixas_se_cruzam, Item};
+use crate::itens::{caixas_se_cruzam, Item, EPS_Z};
 use crate::ops::{diferenca_de_preparadas, preparar_forma, FormasPreparadas, ESCALA_FINA};
 use crate::{Anel, MultiPoligono};
 
@@ -53,6 +53,12 @@ fn comparar(x: &Item, y: &Item) -> Ordering {
         .then_with(|| x.camada().cmp(&y.camada()))
 }
 
+/// `alturasSeCruzam`: os dois itens existem em alguma altura comum. A parede de cima não corta a de baixo quando uma parede de
+/// pé-direito duplo junta os andares no mesmo grupo. Itens só de contorno são projeção e seguem cortando entre si.
+fn alturas_se_cruzam(a: &Item, b: &Item) -> bool {
+    a.contorno || b.contorno || (a.z0 < b.z1 - EPS_Z && b.z0 < a.z1 - EPS_Z)
+}
+
 /// `paint(items)`: fragmento pintado de cada item, na ordem de `itens`. `Err` é o código do esquema.
 pub fn pintar(itens: &[&Item]) -> Result<Vec<MultiPoligono>, u32> {
     // Ordenação estável, como `Array.prototype.sort`.
@@ -74,13 +80,13 @@ pub fn pintar(itens: &[&Item]) -> Result<Vec<MultiPoligono>, u32> {
             let it = itens[k];
             let mut indices: Vec<usize> = Vec::new();
             for &h in &mais_fortes {
-                if caixas_se_cruzam(&itens[h].caixa, &it.caixa) {
+                if caixas_se_cruzam(&itens[h].caixa, &it.caixa) && alturas_se_cruzam(itens[h], it) {
                     indices.push(h);
                 }
             }
             // Mesma prioridade: o mais antigo vence, então a camada nova não duplica a área do canto.
             for &g in &aceitos {
-                if itens[g].parede != it.parede && caixas_se_cruzam(&itens[g].caixa, &it.caixa) {
+                if itens[g].parede != it.parede && caixas_se_cruzam(&itens[g].caixa, &it.caixa) && alturas_se_cruzam(itens[g], it) {
                     indices.push(g);
                 }
             }

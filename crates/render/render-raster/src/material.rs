@@ -606,6 +606,11 @@ impl MaterialEntry {
         self.gpu.flags[1] = u32::from(normal.is_some());
         self.gpu.flags[2] = u32::from(rough.is_some());
         self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling);
+        if color.is_some() {
+            self.gpu.color[0] = 1.0;
+            self.gpu.color[1] = 1.0;
+            self.gpu.color[2] = 1.0;
+        }
         self.color = color;
         self.normal = normal;
         self.rough = rough;

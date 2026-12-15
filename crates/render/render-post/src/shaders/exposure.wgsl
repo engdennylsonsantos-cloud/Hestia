@@ -176,10 +176,10 @@ fn solve_main() {
         let p_low = percentile_log2(ex.pct_low, total, lmin, lmax);
         let p_high = percentile_log2(ex.pct_high, total, lmin, lmax);
         let span = p_high - p_low;
-        let base_low = max(p_low, p_high - 8.5);
+        let base_low = max(p_low, p_high - 7.5);
         let mid = (base_low + p_high) * 0.5;
-        let t = clamp((span - 8.5) / 4.0, 0.0, 1.0);
-        log2_mean = mix(mid, p_high - 1.5, t);
+        let t = clamp((span - 7.5) / 3.5, 0.0, 1.0);
+        log2_mean = mix(mid, p_high - 0.15, t);
     }
     let ev_alvo_bruto = clamp(log2(ex.target_lum) - log2_mean - ex.ev, -ex.ev_limit, ex.ev_limit) + ex.key_offset + ex.bias;
     // W66: teto do clareamento do EV **aplicado** no interior de dia (0 = sem teto). Depois do

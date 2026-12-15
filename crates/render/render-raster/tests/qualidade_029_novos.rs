@@ -4,7 +4,7 @@
 //!    pareamento no vidro noturno (`pathtrace.wgsl`), AO do material e bias reduzido no path tracer,
 //!    filtragem bilinear Hi-Z + cáustica celular no `alpha_ssr.wgsl` e sombras de contato/micro-AO em `screen.wgsl`.
 
-use render_raster::alpha::ALPHA_SSR_SHADER;
+use render_raster::alpha::{ALPHA_SHADER, ALPHA_SSR_SHADER};
 use render_raster::pathtrace::PATHTRACE_WGSL;
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER};
 use wgpu::naga::front::wgsl;
@@ -75,4 +75,23 @@ fn previa_screen_tem_sombra_de_contato_e_micro_ao() {
     assert!(SCREEN_LIGHTS_SHADER.contains("fn contact_shadow_sun("));
     assert!(SCREEN_LIGHTS_SHADER.contains("fn micro_crevice_ao("));
     assert!(SCREEN_LIGHTS_SHADER.contains("visibility = min(visibility, contact_shadow_sun("));
+}
+
+#[test]
+fn alpha_agua_espelhada_e_cache_indireto_apos_3_rebatimentos() {
+    let a = validate("alpha", ALPHA_SHADER);
+    let a_names: Vec<&str> = a.functions.iter().filter_map(|(_, f)| f.name.as_deref()).collect();
+    assert!(!a_names.is_empty());
+    assert!(
+        ALPHA_SHADER.contains("min(roughness * roughness, 0.015)"),
+        "alpha.wgsl deve limitar rugosidade refletida da água"
+    );
+    assert!(
+        ALPHA_SSR_SHADER.contains("min(roughness * roughness, 0.015)"),
+        "alpha_ssr.wgsl deve limitar rugosidade refletida da água"
+    );
+    assert!(
+        PATHTRACE_WGSL.contains("diffuse_bounces >= 2u && rough >= 0.30 && metal < 0.25"),
+        "cache DDGI deve ativar a partir do segundo rebatimento difuso"
+    );
 }

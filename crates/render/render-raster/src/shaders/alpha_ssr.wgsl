@@ -475,7 +475,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
 
     let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
     let roughness = clamp(m.params.x * rough_tex_value, ROUGHNESS_FLOOR, 1.0);
-    let r_refl = clamp(roughness * roughness, ROUGHNESS_FLOOR, 1.0);
+    let r_refl = clamp(select(roughness * roughness, min(roughness * roughness, 0.015), is_water), ROUGHNESS_FLOOR, 1.0);
     let frost = smoothstep(0.35, 0.95, roughness);
     let metalness = select(m.params.y, clamp(metal_s.b, 0.0, 1.0), (m.flags.w & 2u) != 0u);
     let ao_factor = select(1.0, ao_s.r, (m.flags.w & 4u) != 0u);

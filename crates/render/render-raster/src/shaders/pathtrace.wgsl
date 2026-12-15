@@ -1286,7 +1286,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (diffuse_bounces + 1u >= eff_max_bounces) {
                 break;
             }
-            if ((pt.flags.w & PT_FLAG_HAS_DDGI_CACHE) != 0u && diffuse_bounces >= 2u && rough >= 0.35 && metal < 0.25) {
+            if ((pt.flags.w & PT_FLAG_HAS_DDGI_CACHE) != 0u && diffuse_bounces >= 2u && rough >= 0.30 && metal < 0.25) {
                 let gi_cache = pt_eval_ddgi_cache(p, n, geom_n, v);
                 if (gi_cache.w > 0.05) {
                     let gi_gain_c = clamp(pt.sky_horizon.w, 0.0, 2.0);

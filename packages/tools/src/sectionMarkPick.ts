@@ -1,5 +1,5 @@
 import { dot, len, sub, type Vec2 } from '@hestia/geom';
-import { planGraphicsOf, sectionLabelOf, sectionMarkGeometry, sectionMarkLookOf, sectionPoints, sectionSheetNumberOf, type Id, type Project } from '@hestia/model';
+import { planGraphicsOf, sectionLabelOf, sectionMarkGeometry, sectionMarkLookOf, sectionPath, sectionSheetNumberOf, type Id, type Project } from '@hestia/model';
 
 /** Distância de `p` ao segmento a–b. */
 function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
@@ -30,10 +30,7 @@ export function sectionMarkIdsInBox(p: Project, levelId: Id, a: Vec2, b: Vec2, p
   const inside = (q: Vec2): boolean => q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1;
   return p.views
     .filter((v) => v.mark?.visible !== false)
-    .filter((v) => {
-      const pts = sectionPoints(p, v);
-      return inside(pts.a) || inside(pts.b);
-    })
+    .filter((v) => sectionPath(p, v).some(inside))
     .map((v) => v.id);
 }
 
@@ -57,8 +54,9 @@ export function sectionMarkAt(p: Project, levelId: Id, at: Vec2, mpp: number, pl
 
   for (const view of p.views) {
     if (view.mark?.visible === false) continue;
-    const pts = sectionPoints(p, view);
-    const geo = sectionMarkGeometry(pts.a, pts.b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id));
+    const path = sectionPath(p, view);
+    const a = path[0]!, b = path[path.length - 1]!;
+    const geo = sectionMarkGeometry(a, b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id), path.slice(1, -1));
     for (const [a, b] of geo.segments) consider(view.id, distToSegment(at, a, b));
     for (const ring of geo.arrows) {
       if (ring.length < 3) continue;

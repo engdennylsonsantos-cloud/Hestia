@@ -4,6 +4,7 @@ import {
   SECTION_LABEL_OFFSET_MM,
   disciplinasDoProjeto,
   rotuloDaDisciplina,
+  removeLastSectionJog,
   sectionInvertPatch,
   sectionMarkLookOf,
   type SectionMarkLineStyle,
@@ -107,6 +108,12 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
           <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
             <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
           </Row>
+          {view.vertices && view.vertices.length > 0 ? (
+            <Row label={t('prb_fld_segments')}>
+              <span className="val">{view.vertices.length + 1}</span>
+              <Botao variante="small" onClick={() => { const next = removeLastSectionJog(view.vertices); update({ vertices: next.length > 0 ? next : undefined }); }}>{t('prb_btn_remove_jog')}</Botao>
+            </Row>
+          ) : null}
           <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
             <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
           </Row>

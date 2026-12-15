@@ -2,9 +2,9 @@ import { dist, type Vec2 } from '@hestia/geom';
 import {
   sectionLabelOf,
   sectionMarkGeometry,
-  sectionPoints,
   sectionSheetNumberOf,
   sectionMarkLookOf,
+  sectionPath,
   type Id,
   type Project,
   type SectionMarkStyle,
@@ -16,6 +16,8 @@ import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts
 export interface MarkSpec {
   a: Vec2;
   b: Vec2;
+  /** Vértices intermediários da linha segmentada; ausente = linha reta. */
+  vertices?: readonly Vec2[];
   label?: string;
   /** Número da prancha onde a vista está publicada; ausente = "-" dentro da bolha. */
   sheetLabel?: string;
@@ -62,7 +64,7 @@ export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<Mar
   const scale = look?.scale ?? 100;
   const mPerMm = scale / 1000;
   const label = m.dashed ? undefined : m.label;
-  const g = sectionMarkGeometry(m.a, m.b, m.elevation ? 'elevation' : 'section', label, mPerMm, m.mark, m.dashed, m.dashed ? undefined : m.sheetLabel);
+  const g = sectionMarkGeometry(m.a, m.b, m.elevation ? 'elevation' : 'section', label, mPerMm, m.mark, m.dashed, m.dashed ? undefined : m.sheetLabel, m.vertices);
   const color = m.dashed ? theme.accent : m.selected ? look?.selectColor ?? theme.select : look?.color ?? theme.ink;
   const espessura: Espessura = look?.espessura ?? { widthPx: m.dashed ? 1.5 : m.elevation ? 1 : 1.2 };
   const fontMm = look?.fontMm ?? sectionMarkLookOf(m.elevation ? 'elevation' : 'section', m.mark).textMm;
@@ -89,9 +91,11 @@ export function sectionMarksOf(
   if (!paint.visible) return out;
   for (const view of p.views) {
     if (view.mark?.visible === false) continue;
-    const pts = sectionPoints(p, view);
+    const path = sectionPath(p, view);
+    const a = path[0]!, b = path[path.length - 1]!;
+    const vertices = path.slice(1, -1);
     const m = sectionMarkOps(
-      { a: pts.a, b: pts.b, label: sectionLabelOf(view), sheetLabel: sectionSheetNumberOf(p, view.id), elevation: view.kind === 'elevation', mark: view.mark, selected: selection.includes(view.id) },
+      { a, b, ...(vertices.length > 0 ? { vertices } : {}), label: sectionLabelOf(view), sheetLabel: sectionSheetNumberOf(p, view.id), elevation: view.kind === 'elevation', mark: view.mark, selected: selection.includes(view.id) },
       theme,
       {
         color: paint.color ?? theme.ink,

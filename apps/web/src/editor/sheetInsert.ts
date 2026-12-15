@@ -3,7 +3,7 @@ import {
   planGraphicsOf,
   newViewportId,
   sectionGraphicsOf,
-  sectionPoints,
+  sectionLineOf,
   sheetInnerBox,
   sheetOf,
   viewSourceIssue,
@@ -75,8 +75,7 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return fallbackSize(view);
-    const pts = sectionPoints(p, section);
-    const box = sectionBox(computeSectionCached(p, { a: pts.a, b: pts.b, depth: section.depth }));
+    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
     return {
       w: (box.maxX - box.minX + SECTION_PADDING_M) * mmPerM,
       h: (box.maxY - box.minY + SECTION_PADDING_M) * mmPerM,

@@ -40,6 +40,7 @@ function centerOf(items: readonly PreviewItem[]): Vec2 | null {
     if (it.kind === 'wallBand' || it.kind === 'line' || it.kind === 'sectionLine') {
       add(it.a);
       add(it.b);
+      if (it.kind === 'sectionLine') for (const q of it.vertices ?? []) add(q);
     } else if (it.kind === 'polygon') {
       for (const q of it.ring) add(q);
     } else if (it.kind === 'point') {

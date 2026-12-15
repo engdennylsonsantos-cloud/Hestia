@@ -775,7 +775,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           const estilo = dimensionStyleFor(p.settings, { familyId: st.options.dimensionFamilyId ?? undefined });
           for (const l of sectionLabelsAt([{ at: it.at, text: it.text, center: true, rotation: it.rotation, color: theme.ink, papel: { escala: editor.viewScale(st), fontMm: estilo.textHeight > 0 ? estilo.textHeight : 2.5 } }], v.zoom)) liveLabels.push(l);
         } else if (it.kind === 'label') liveLabels.push({ at: it.at, text: it.text, tone: 'info' });
-        else if (it.kind === 'point') {
+        else if (it.kind === 'point' || it.kind === 'sectionHandle') {
           const r = 3 / Math.max(v.zoom, 1);
           liveStrokes.push({ pts: [{ x: it.at.x - r, y: it.at.y }, { x: it.at.x + r, y: it.at.y }], closed: false, widthPx: 1, color: theme.select, alpha: 1 });
           liveStrokes.push({ pts: [{ x: it.at.x, y: it.at.y - r }, { x: it.at.x, y: it.at.y + r }], closed: false, widthPx: 1, color: theme.select, alpha: 1 });

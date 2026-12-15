@@ -49,6 +49,7 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
   ramp: { mover: 'selectedRamps', colar: 'ramps', alinhar: 'stairRampFeatures' },
   pool: { mover: null, colar: null, alinhar: null, motivo: 'TODO: a piscina ainda não entra em selectedMovables nem no Colar por pavimentos; move e copia pela própria ferramenta e pelas propriedades.' },
   railing: { mover: 'selectedGuardaCorpos', colar: 'railings', alinhar: 'railingFeatures' },
+  brise: { mover: 'selectedBrises', colar: null, alinhar: null, motivo: 'TODO: o brise ainda não entra no Colar (clipboard.ts) nem no Alinhar (alignFeatures.ts); move e gira pela transformação comum.' },
   terrain: {
     mover: 'selectedTerrenosComRegioes',
     colar: 'terrains',
@@ -124,6 +125,7 @@ const CORTE: Record<Element['kind'], MarcaCorte> = {
   ramp: { mover: 'isRamp', alinhar: 'isRamp', previa: 'movidos' },
   pool: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o corte da piscina já é desenhado, mas mover e alinhar na vista ainda não a levam.' },
   railing: { mover: 'isGuardaCorpo', alinhar: 'guardaCorpoPieces', previa: 'isGuardaCorpo' },
+  brise: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o corte do brise já é desenhado (sectionBrise.ts), mas mover e alinhar na vista ainda não o levam.' },
   terrain: {
     mover: 'isTerrain',
     alinhar: null,
@@ -245,6 +247,7 @@ describe('contrato: todo kind de elemento está classificado nas ferramentas de 
         roof: 'isRoof',
         stair: 'isStair',
         ramp: 'isRamp',
+        brise: 'transformBrise',
         railing: 'transformarGuardaCorpos',
         room: 'isRoom',
         cad: 'isCad',

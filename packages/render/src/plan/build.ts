@@ -16,6 +16,7 @@ import { sectionMarksOf } from './sectionMarks.ts';
 import { belowFloorOps, type FloorOps } from './floors.ts';
 import { floorAndSlabOps } from './surfaces.ts';
 import { poolOps } from './pools.ts';
+import { briseOps } from './brise.ts';
 import { belowRoomOps, roomOps } from './rooms.ts';
 import { ceilingFills } from './ceilings.ts';
 import { roofEdgeColor, roofFills, roofFootprint, roofOps } from './roofs.ts';
@@ -415,6 +416,8 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (profile.floors) for (const sf of floorAndSlabOps(p, input.levelId, theme, input.dark, detail, v, hidden, paint, scale)) addOps(sf.ops, sf.paint, !rp);
   // Piscinas do nível (decisão do dono, 13/12): borda, água e linha d'água, sobre os pisos/lajes e sob as paredes.
   if (profile.floors && !areaPlan) addOps(poolOps(p, input.levelId, hidden, theme, input.dark, paint.pool, scale), paint.pool, !rp);
+  // Brises / painéis de ripas do nível: corte das ripas no plano de corte, no estilo da categoria própria.
+  if (profile.walls !== 'hidden' && !rp) addOps(briseOps(p, input.levelId, hidden, theme, input.dark, paint.brise, view?.cutZ, scale), paint.brise, !rp);
   // Ambientes sobre os pisos (preenchimento leve e etiqueta com nome, número e área) e sob as paredes (decisão 0018).
   if (profile.rooms) {
     if (areaPlan) {

@@ -141,6 +141,8 @@ export * from './cortinaSubelementos.ts';
 export * from './cortinaEsquadriaPick.ts';
 export * from './cortinaEsquadrias.ts';
 export * from './sectionCortina.ts';
+export * from './sectionBrise.ts';
+export * from './briseSchedule.ts';
 export * from './curtainQuantities.ts';
 export * from './curtainSchedule.ts';
 export * from './loteGeometria.ts';

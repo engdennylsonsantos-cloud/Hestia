@@ -1,7 +1,7 @@
 import { convexHull, type Vec2 } from '@hestia/geom';
 import { hashTexto, servicoTerreno, type MalhaTerreno } from '@hestia/engine';
 import type { Id, Material, Project, ProjectSettings, Terrain, TerrainRegion } from '@hestia/model';
-import { isTerrain, isTerrainRegion, soloDoTerreno, terrenoComTipo } from '@hestia/model';
+import { isTerrain, isTerrainRegion, materialDoCatalogoUnico, soloDoTerreno, terrenoComTipo } from '@hestia/model';
 import { ofElement, type SolidBatch } from './solids.ts';
 
 /**
@@ -41,11 +41,17 @@ export function materialDeCorTN(id: Id): Material | undefined {
 
 const idDeCor = (cor: string): Id => `${PREFIXO_COR_TN}${cor.slice(1).toLowerCase()}`;
 
-/** Material ou cor de um dono (região ou terreno): o material do projeto vale mais que a cor avulsa. `null` = o dono não define aparência. */
+/** Material ou cor de um dono (região ou terreno): o material (do projeto ou do catálogo único) vale mais que a cor avulsa. `null` = o dono não define aparência. */
 function aparenciaDe(p: Pick<Project, 'materials'>, d: { materialId?: Id | undefined; color?: string | undefined }): Id | null {
-  if (d.materialId !== undefined && p.materials[d.materialId]) return d.materialId;
+  if (d.materialId !== undefined && (p.materials[d.materialId] || materialDoCatalogoUnico(d.materialId))) return d.materialId;
   if (d.color !== undefined && HEX.test(d.color)) return idDeCor(d.color);
   return null;
+}
+
+/** Terreno com o material próprio da superfície sobrepondo o do tipo (permitido por terreno even quando há tipo). */
+function terrenoComMaterial(p: Pick<Project, 'materials' | 'elements'> & { settings?: ProjectSettings }, bruto: Terrain): Terrain {
+  const base = terrenoComTipo(p.settings, bruto);
+  return bruto.materialId !== undefined ? { ...base, materialId: bruto.materialId } : base;
 }
 
 /**
@@ -124,7 +130,7 @@ export function solidosDoTerreno(
   malha: MalhaTerreno,
   regiaoOculta: (regiaoId: Id) => boolean = () => false,
 ): SolidBatch[] {
-  const t = terrenoComTipo(p.settings, bruto);
+  const t = terrenoComMaterial(p, bruto);
   const solo = soloDoTerreno(p.settings, bruto);
   const porId = new Map(regioes.map((r) => [r.id, r] as const));
   const lotes = new Map<Id, SolidBatch>();
@@ -165,10 +171,12 @@ export function chaveDoTerreno(p: Pick<Project, 'materials'> & { settings?: Proj
   const proprio = textoDe(t, () => JSON.stringify([t.levelId, t.pontos, t.curvas, t.quebras, t.borda ?? null, t.espessuraBase, t.materialId ?? null, t.color ?? null]));
   const regs = regioes.map((r) => `${textoDe(r, () => JSON.stringify([r.id, r.contorno, r.papel, r.cota, r.inclinacao, r.direcao, r.taludeCorte, r.taludeAterro, r.order, r.materialId ?? null, r.color ?? null]))}${regiaoOculta(r.id) ? 'o' : ''}`);
   const usados = new Set<Id>();
+  if (bruto.materialId !== undefined) usados.add(bruto.materialId);
   for (const d of [t, ...regioes]) if (d.materialId !== undefined) usados.add(d.materialId);
   if (solo?.materialId !== undefined) usados.add(solo.materialId);
-  const mats = [...usados].sort().map((id) => JSON.stringify(p.materials[id] ?? null));
-  return hashTexto([marca, proprio, regs.join(';'), mats.join(';'), JSON.stringify(solo ?? null)].join('|'));
+  const mats = [...usados].sort().map((id) => JSON.stringify(p.materials[id] ?? materialDoCatalogoUnico(id) ?? null));
+  const proprioBruto = bruto.materialId ?? null;
+  return hashTexto([marca, proprio, regs.join(';'), mats.join(';'), JSON.stringify(solo ?? null), String(proprioBruto)].join('|'));
 }
 
 /** Polígono de reserva do terreno sem kernel: a borda do modelo, senão a envoltória convexa das fontes (pontos, curvas e quebras). `null` = menos de 3 pontos distintos. */

@@ -13,7 +13,9 @@ export function useSheetSnapLines(sheet: Sheet | null, list: SheetDrawList | nul
     if (!sheet || !list) return [];
     const m = memo.current;
     if (m && m.list === list && m.sheet === sheet) return m.lines;
-    const lines = snapLinesOf(list, sheet.viewports);
+    // Guias da prancha primeiro: valem mais que as linhas do desenho quando o limite por eixo corta o excedente.
+    const guides: SnapLine[] = (sheet.guides ?? []).map((g) => ({ axis: g.axis === 'x' ? 'v' : 'h', at: g.at }));
+    const lines = [...guides, ...snapLinesOf(list, sheet.viewports)];
     memo.current = { list, sheet, lines };
     return lines;
   };

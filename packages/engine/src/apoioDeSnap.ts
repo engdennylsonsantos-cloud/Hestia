@@ -25,6 +25,7 @@ import { convexHull, dist, ringArea, type Ring, type Vec2 } from '@hestia/geom';
 import {
   beamMidPoint,
   beamPolygon,
+  briseOutlines,
   columnPolygon,
   definirProvedorDeApoio,
   findBeamType,
@@ -32,6 +33,7 @@ import {
   findFootingType,
   footingPolygon,
   type Beam,
+  type Brise,
   type Column,
   type Element,
   type Footing,
@@ -451,6 +453,15 @@ export function apoioDaViga(p: Project, el: Beam): ApoioDoElemento {
   return m.fim();
 }
 
+export function apoioDaBrise(p: Project, el: Brise): ApoioDoElemento {
+  const m = new Montador();
+  briseOutlines(p, el).forEach((ring, i) => m.anel(`brise${i}`, ring, ring.length >= 4));
+  m.ponto('eixo.a', el.a, 'endpoint');
+  m.ponto('eixo.b', el.b, 'endpoint');
+  if (el.a.x !== el.b.x || el.a.y !== el.b.y) m.ponto('eixo.m', { x: (el.a.x + el.b.x) / 2, y: (el.a.y + el.b.y) / 2 }, 'midpoint');
+  return m.fim();
+}
+
 export function apoioDaSapata(p: Project, el: Footing): ApoioDoElemento {
   const m = new Montador();
   const type = findFootingType(p, el.typeId);
@@ -498,13 +509,14 @@ const porProjeto = new WeakMap<Project, Map<string, ApoioDoElemento | null>>();
  * elemento não é um deles ou não tem geometria resolvida (escada com topo abaixo da base, croqui inválido); a captura então cai no croqui, como antes.
  */
 export function apoioDoElemento(p: Project, el: Element | undefined): ApoioDoElemento | null {
-  if (!el || (el.kind !== 'stair' && el.kind !== 'ramp' && el.kind !== 'railing' && el.kind !== 'column' && el.kind !== 'beam' && el.kind !== 'footing' && el.kind !== 'mass' && el.kind !== 'lot' && el.kind !== 'terrain' && el.kind !== 'terrainRegion')) return null;
+  if (!el || (el.kind !== 'stair' && el.kind !== 'ramp' && el.kind !== 'railing' && el.kind !== 'brise' && el.kind !== 'column' && el.kind !== 'beam' && el.kind !== 'footing' && el.kind !== 'mass' && el.kind !== 'lot' && el.kind !== 'terrain' && el.kind !== 'terrainRegion')) return null;
   if (el.kind === 'mass') return apoioDaMassa(p, el);
   if (el.kind === 'lot') return apoioDoLote(el);
   if (el.kind === 'terrain') return ServicoTerreno.temTerreno(p) ? apoioDoTerreno(p, el) : null;
   if (el.kind === 'terrainRegion') return apoioDaRegiao(el);
   // O guarda-corpo depende do kernel, que pode ficar pronto sem o projeto mudar: ele tem cache próprio (por elemento e pelas linhas do kernel).
   if (el.kind === 'railing') return apoioDoGuarda(p, el);
+  if (el.kind === 'brise') return apoioDaBrise(p, el);
   let mapa = porProjeto.get(p);
   if (!mapa) {
     mapa = new Map();

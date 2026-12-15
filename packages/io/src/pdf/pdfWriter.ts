@@ -10,6 +10,15 @@ export interface PdfPageSpec {
   widthPt: number;
   heightPt: number;
   content: string;
+  /** Imagens da página, na ordem em que o conteúdo as cita (`/Im0`, `/Im1`, ...). */
+  images?: PdfImageSpec[];
+}
+
+export interface PdfImageSpec {
+  widthPx: number;
+  heightPx: number;
+  /** RGB de 8 bits por canal, sem compressão. */
+  rgb: Uint8Array;
 }
 
 
@@ -18,6 +27,13 @@ const pad10 = (n: number): string => String(n).padStart(10, '0');
 function toBytes(s: string): Uint8Array {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
+  return out;
+}
+
+/** Bytes como texto de um byte por caractere (em blocos, para não estourar a pilha). */
+function bytesToString(b: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < b.length; i += 8192) out += String.fromCharCode(...b.subarray(i, i + 8192));
   return out;
 }
 
@@ -33,10 +49,19 @@ export function buildPdf(pages: PdfPageSpec[], title = 'Hestia', lang: Lang = 'p
   objects[2] = `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`;
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
   objects[4] = `<< /Title ${pdfString(title)} /Producer (Hestia) >>`;
+  // Imagens ficam depois de todas as páginas: ids 5 + 2 × páginas em diante.
+  let nextImageId = 5 + 2 * pages.length;
   pages.forEach((pg, i) => {
     const pageId = 5 + 2 * i;
     const streamId = 6 + 2 * i;
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.widthPt)} ${num(pg.heightPt)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${streamId} 0 R >>`;
+    const refs = (pg.images ?? []).map((im, k) => {
+      const id = nextImageId++;
+      const data = bytesToString(im.rgb);
+      objects[id] = `<< /Type /XObject /Subtype /Image /Width ${im.widthPx} /Height ${im.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${data.length} >>\nstream\n${data}\nendstream`;
+      return `/Im${k} ${id} 0 R`;
+    });
+    const xobjects = refs.length ? ` /XObject << ${refs.join(' ')} >>` : '';
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.widthPt)} ${num(pg.heightPt)}] /Resources << /Font << /F1 3 0 R >>${xobjects} >> /Contents ${streamId} 0 R >>`;
     objects[streamId] = `<< /Length ${pg.content.length} >>\nstream\n${pg.content}\nendstream`;
   });
   const size = objects.length;

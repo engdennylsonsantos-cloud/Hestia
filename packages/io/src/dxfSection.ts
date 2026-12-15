@@ -83,6 +83,7 @@ const CATEGORY_LAYER: Record<GraphicsCategory, string> = {
   roof: 'CORTE_TELHADO',
   stair: 'CORTE_ESCADA',
   railing: 'CORTE_GUARDA_CORPO',
+  brise: 'CORTE_BRISE',
   site: 'CORTE_TERRENO',
   lot: 'CORTE_LOTE',
   mass: 'CORTE_MASSA',

@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
-import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
+import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -190,6 +190,8 @@ type Typed = { typeId?: string; levelId?: string; kind: string; id: string; name
 
 /** Materiais das camadas (ou da esquadria) do tipo do elemento (em ordem, sem repetir). */
 function materialIdsOf(p: Project, e: Typed): string[] {
+  if (e.kind === 'terrain') return [materialDoTerrenoNoRender(p, e as unknown as Terrain)];
+  if (e.kind === 'terrainRegion') return [materialDaRegiaoNoRender(p, e as unknown as TerrainRegion)];
   if (e.kind === 'door' || e.kind === 'window') {
     const ot = e.typeId ? p.openingTypes[e.typeId] : undefined;
     if (!ot) return [];
@@ -300,8 +302,27 @@ export function buildSceneContent(
   }
   // Os componentes da biblioteca desenham com os ids de `MATERIAIS_DE_COMPONENTE` (acabamentos e as cinco bases), que não
   // estão em `project.materials`: sem eles no conjunto válido o grupo cairia no material principal (null). O `SceneMaterial`
-  // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto.
-  const materiaisValidos = new Set([...Object.keys(project.materials), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
+  // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto. Terrenos e regiões usam a
+  // biblioteca única (grama, terra, brita, cascalho) mesmo quando o projeto ainda não tem o material gravado.
+  const materiaisCena: Record<string, Material> = { ...project.materials };
+  const incluirMaterialTerreno = (id: string | undefined): void => {
+    if (!id || materiaisCena[id]) return;
+    const m = materialDoCatalogoUnico(id);
+    if (m) materiaisCena[id] = m;
+  };
+  for (const el of Object.values(project.elements)) {
+    if (isTerrain(el)) {
+      incluirMaterialTerreno(materialDoTerrenoNoRender(project, el));
+      incluirMaterialTerreno(el.materialId);
+      const tipo = tipoDoTerreno(project.settings, el);
+      incluirMaterialTerreno(tipo?.superficieMaterialId);
+      incluirMaterialTerreno(tipo?.soloMaterialId);
+    } else if (isTerrainRegion(el)) {
+      incluirMaterialTerreno(materialDaRegiaoNoRender(project, el));
+      incluirMaterialTerreno(el.materialId);
+    }
+  }
+  const materiaisValidos = new Set([...Object.keys(materiaisCena), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
   const meshes = root
     ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
     : new Map<string, SceneMesh>();
@@ -312,7 +333,7 @@ export function buildSceneContent(
   // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
   // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
   const ctx: ContextoMaterial = {
-    materiais: project.materials,
+    materiais: materiaisCena,
     componentes: MATERIAIS_DE_COMPONENTE,
     vidro: APARENCIA_VIDRO,
     assets: project.furniture?.assets ?? {},
@@ -440,8 +461,8 @@ export function buildSceneContent(
       visible: true,
     });
   }
-  for (const m of Object.values(project.materials)) {
-    // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto).
+  for (const m of Object.values(materiaisCena)) {
+    // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto ou da biblioteca de terreno).
     const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
     if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
     guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: m.id }));

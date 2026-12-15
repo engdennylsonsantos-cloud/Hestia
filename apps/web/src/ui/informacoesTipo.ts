@@ -146,6 +146,12 @@ export function informacoesDoTipo(subject: PreviewSubject, lang: Lang, units: Re
       ];
     case 'railing':
       return [{ rotulo: t(lang, 'thb_info_height'), valor: medida(units, subject.type.altura, true) }];
+    case 'brise':
+      return [
+        { rotulo: t(lang, 'brise_info_direction'), valor: subject.type.direcaoRipas === 'vertical' ? t(lang, 'brise_vertical') : t(lang, 'brise_horizontal') },
+        { rotulo: t(lang, 'brise_info_slats'), valor: par(units, subject.type.secaoRipas.largura, subject.type.secaoRipas.espessura) },
+        { rotulo: t(lang, 'brise_info_spacing'), valor: medida(units, subject.type.espacamento, true) },
+      ];
     case 'pool':
       return [
         { rotulo: t(lang, 'pro_pool_width'), valor: medida(units, subject.type.defaultWidth, true) },
@@ -174,6 +180,7 @@ export function descricaoDoTipo(subject: PreviewSubject): string {
     case 'footing':
     case 'railing':
     case 'pool':
+    case 'brise':
       return subject.type.description ?? '';
     case 'door':
     case 'window':

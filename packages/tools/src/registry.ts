@@ -33,6 +33,7 @@ import { StairRunTool } from './stairRunTool.ts';
 import { RampTool } from './rampTool.ts';
 import { PoolContourTool, PoolTool } from './poolTool.ts';
 import { GuardaCorpoTool } from './guardaCorpoTool.ts';
+import { BriseTool } from './briseTool.ts';
 import { DimensionTool } from './dimensionTool.ts';
 import { AngularDimensionTool } from './angularDimensionTool.ts';
 import { TextTool } from './textTool.ts';
@@ -66,10 +67,10 @@ import { InterruptorTool } from './interruptorTool.ts';
 import { GradeAmbienteTool } from './gradeAmbienteTool.ts';
 import { RotaFugaTool } from './rotaFugaTool.ts';
 
-export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'detachall' | 'stair' | 'stairrun' | 'ramp' | 'pool' | 'poolContour' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'openingFace' | 'openingShaft' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
+export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'detachall' | 'stair' | 'stairrun' | 'ramp' | 'pool' | 'poolContour' | 'railing' | 'brise' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'openingFace' | 'openingShaft' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
 
 export const TOOL_GROUPS: Array<{ title: string; tools: ToolId[] }> = [
-  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'pool', 'poolContour', 'railing', 'room', 'openingFace', 'openingShaft'] },
+  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'pool', 'poolContour', 'railing', 'brise', 'room', 'openingFace', 'openingShaft'] },
   { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof', 'detachall'] },
   { title: 'Anotar', tools: ['level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'tag', 'northArrow'] },
   { title: 'Medir', tools: ['measure'] },
@@ -166,6 +167,8 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new PoolContourTool(env);
     case 'railing':
       return new GuardaCorpoTool(env);
+    case 'brise':
+      return new BriseTool(env);
     case 'dimension':
       return new DimensionTool(env);
     case 'angularDimension':
@@ -300,6 +303,7 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   pool: 'Piscina',
   poolContour: 'Piscina por contorno',
   railing: 'Guarda-corpo',
+  brise: 'Brise',
   dimension: 'Cota',
   angularDimension: 'Cota angular',
   spotElevation: 'Cota de elevação',

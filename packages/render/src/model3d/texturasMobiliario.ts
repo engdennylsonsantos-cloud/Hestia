@@ -42,7 +42,9 @@ type SpecAcabamento =
   | { kind: 'metal'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; metalness: number; seed: number }
   | { kind: 'vidro'; base: Rgb; brilho: Rgb; roughness: number; metalness: number; opacity: number; seed: number }
   /** Grão de couro natural ou sintético (0.2.9, rodada 9); ausente = trama + poros de tecido/camurça. */
-  | { kind: 'tecido'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number; trama: number; poros: number; grao?: 'couro' | 'sintetico' };
+  | { kind: 'tecido'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number; trama: number; poros: number; grao?: 'couro' | 'sintetico' }
+  /** Terreno: grama, terra, brita e cascalho (0.2.9): grão próprio, determinístico e tileable. */
+  | { kind: 'terreno'; terreno: 'grama' | 'terra' | 'brita' | 'cascalho'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number };
 
 const hexRgb = (hex: string): Rgb => [
   parseInt(hex.slice(1, 3), 16),
@@ -100,6 +102,12 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_tecido_la: { kind: 'tecido', base: hexRgb('#9a8f7d'), escuro: hexRgb('#7f7463'), claro: hexRgb('#b3a894'), roughness: 0.88, bumpStrength: 0.9, seed: 3107, trama: 26, poros: 0.15 },
   comp_tecido_voil: { kind: 'tecido', base: hexRgb('#f0ece4'), escuro: hexRgb('#ded8cd'), claro: hexRgb('#fbf8f2'), roughness: 0.7, bumpStrength: 0.3, seed: 3108, trama: 36, poros: 0.02 },
   comp_tecido_blackout: { kind: 'tecido', base: hexRgb('#25262a'), escuro: hexRgb('#16171a'), claro: hexRgb('#3a3b40'), roughness: 0.92, bumpStrength: 0.4, seed: 3109, trama: 32, poros: 0.05 },
+
+  // Terreno: grão de grama, terra, brita e cascalho (mesma receita no 3D, na prévia e no render).
+  comp_grama: { kind: 'terreno', terreno: 'grama', base: hexRgb('#7f9f5c'), escuro: hexRgb('#5a7a40'), claro: hexRgb('#a4bf77'), roughness: 0.92, bumpStrength: 0.9, seed: 4101 },
+  comp_terra: { kind: 'terreno', terreno: 'terra', base: hexRgb('#8b6b4a'), escuro: hexRgb('#654b34'), claro: hexRgb('#b0916f'), roughness: 0.96, bumpStrength: 0.8, seed: 4102 },
+  comp_brita: { kind: 'terreno', terreno: 'brita', base: hexRgb('#9b9a96'), escuro: hexRgb('#6f6e6a'), claro: hexRgb('#c9c8c3'), roughness: 0.9, bumpStrength: 1.1, seed: 4103 },
+  comp_cascalho: { kind: 'terreno', terreno: 'cascalho', base: hexRgb('#a8a094'), escuro: hexRgb('#777066'), claro: hexRgb('#d6cfc2'), roughness: 0.88, bumpStrength: 1.0, seed: 4104 },
 };
 
 const cache = new Map<string, TexturasAcabamento>();
@@ -341,6 +349,37 @@ function gerarPixelTecido(u: number, v: number, s: Extract<SpecAcabamento, { kin
   return [rgb, relevo];
 }
 
+/** Terreno: grama (tufos finos), terra (torrões), brita (fragmentos angulosos) e cascalho (pedras arredondadas). */
+function gerarPixelTerreno(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'terreno' }>): [Rgb, number] {
+  if (s.terreno === 'grama') {
+    const tufo = fbmPeriodico(u, v, 12, 12, 3, s.seed);
+    const folha = ruidoPeriodico(u, v, 96, 96, s.seed + 11);
+    const macro = fbmPeriodico(u, v, 3, 3, 2, s.seed + 23);
+    const t = clamp01(0.5 + 0.34 * (tufo - 0.5) + 0.3 * (folha - 0.5) + 0.16 * (macro - 0.5));
+    const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
+    const relevo = 128 + ((tufo - 0.5) * 40 + (folha - 0.5) * 26 + (macro - 0.5) * 16) * s.bumpStrength;
+    return [rgb, relevo];
+  }
+  if (s.terreno === 'terra') {
+    const torrao = fbmPeriodico(u, v, 8, 8, 3, s.seed);
+    const fino = ruidoPeriodico(u, v, 64, 64, s.seed + 17);
+    const macro = fbmPeriodico(u, v, 3, 3, 2, s.seed + 29);
+    const t = clamp01(0.5 + 0.36 * (torrao - 0.5) + 0.22 * (fino - 0.5) + 0.18 * (macro - 0.5));
+    const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
+    const relevo = 128 + ((torrao - 0.5) * 36 + (fino - 0.5) * 28 + (macro - 0.5) * 12) * s.bumpStrength;
+    return [rgb, relevo];
+  }
+  const celulas = s.terreno === 'brita' ? 18 : 10;
+  const borda = redeCelularPeriodica(u, v, celulas, s.seed);
+  const grao = fbmPeriodico(u, v, celulas, celulas, 2, s.seed + 13);
+  const fino = ruidoPeriodico(u, v, 80, 80, s.seed + 31);
+  const aresta = 1 - smoothstep(Math.min(1, borda / 0.18));
+  const t = clamp01(0.5 + 0.42 * (grao - 0.5) + 0.2 * (fino - 0.5) - 0.26 * aresta);
+  const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
+  const relevo = 128 + ((grao - 0.5) * 44 + (fino - 0.5) * 18 - aresta * 36) * s.bumpStrength;
+  return [rgb, relevo];
+}
+
 /**
  * Pixels puros de um acabamento (cor e, quando houver, relevo). É a ÚNICA geração: o `DataTexture` do 3D e o PNG do
  * render (B3.5) saem daqui, então os dois mostram exatamente a mesma madeira/mármore.
@@ -364,6 +403,7 @@ function gerarPixelsAcabamento(spec: SpecAcabamento): { cor: Uint8Array; bump: U
       else if (spec.kind === 'granito') [rgb, altura] = gerarPixelGranito(u, v, spec);
       else if (spec.kind === 'metal') [rgb, altura] = gerarPixelMetal(u, v, spec);
       else if (spec.kind === 'tecido') [rgb, altura] = gerarPixelTecido(u, v, spec);
+      else if (spec.kind === 'terreno') [rgb, altura] = gerarPixelTerreno(u, v, spec);
       else rgb = gerarPixelVidro(u, v, spec);
 
       const idx = (y * T + x) * 4;

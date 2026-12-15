@@ -1,16 +1,15 @@
 import { useState, type ReactElement } from 'react';
 import {
+  corrimaoDoVidro,
+  definirCorrimaoDoVidro,
   newId,
   normaDe,
   perfisNormaDo,
+  temVidroNoPreenchimento,
   tipoGuardaCorpoIssue,
+  type OpcaoCorrimaoVidro,
   type CorrimaoGC,
-  type ExtensaoGC,
-  type ExtremidadeEstiloGC,
   type FamiliaPainelGC,
-  type JustificacaoGC,
-  type LayoutSuporteGC,
-  type SuportesGC,
   type PainelGC,
   type PreenchimentoGC,
   type TipoGuardaCorpo,
@@ -22,6 +21,7 @@ import { useUi } from '../../../editor/state.ts';
 import { NumField, TextField } from '../../fields.tsx';
 import { Abas, Aviso, Botao, Lista } from '../../kit/index.ts';
 import { FamilyActions, FamilyCheck, FamilyHint, FamilyPair, FamilyRow, FamilySection, FamilySplit, FamilyTypeDialog } from '../familia/index.ts';
+import { ExtensaoCampos, SuporteCampos } from './campos.tsx';
 import { novoBalaustre, novoCorrimao, novoPainel, novoTrilho } from './novos.ts';
 import { GuardaCorpoPreview } from './preview.tsx';
 
@@ -67,6 +67,7 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
   if (!draft) return null;
   const issue = tipoGuardaCorpoIssue(draft, lang);
   const perfis = perfisNormaDo(p);
+  const materiais = Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name }));
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const set = (patch: Partial<TipoGuardaCorpo>): void => setDraft({ ...draft, ...patch });
   const materialId = draft.materialPadraoId;
@@ -158,7 +159,17 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
                 <FamilyRow label={t('gc6c_rail_height')}><NumField value={tr.altura} quantity="length" min={0} onCommit={(v) => setTrilho(i, { altura: v })} /></FamilyRow>
                 <FamilyRow label={t('gc6c_rail_offset')}><NumField value={tr.deslocamento} quantity="smallLength" onCommit={(v) => setTrilho(i, { deslocamento: v })} /></FamilyRow>
               </FamilyPair>
-              <FamilyRow label={t('gc6c_diameter')}><NumField value={tr.perfil.largura} quantity="smallLength" min={0.001} onCommit={(v) => setTrilho(i, { perfil: { ...tr.perfil, largura: v } })} /></FamilyRow>
+              {tr.perfil.forma === 'retangular' ? (
+                <FamilyPair>
+                  <FamilyRow label={t('gc6c_diameter')}><NumField value={tr.perfil.largura} quantity="smallLength" min={0.001} onCommit={(v) => setTrilho(i, { perfil: { ...tr.perfil, largura: v } })} /></FamilyRow>
+                  <FamilyRow label={t('gc6c_section_height')}><NumField value={tr.perfil.altura} quantity="smallLength" min={0.001} onCommit={(v) => setTrilho(i, { perfil: { ...tr.perfil, altura: v } })} /></FamilyRow>
+                </FamilyPair>
+              ) : tr.perfil.forma === 'circular' ? (
+                <FamilyRow label={t('gc6c_diameter')}><NumField value={tr.perfil.largura} quantity="smallLength" min={0.001} onCommit={(v) => setTrilho(i, { perfil: { ...tr.perfil, largura: v } })} /></FamilyRow>
+              ) : null}
+              <FamilyRow label={t('gc6c_rail_material')}>
+                <Lista value={tr.materialId} onChange={(v) => setTrilho(i, { materialId: v })} opcoes={materiais} />
+              </FamilyRow>
             </FamilySection>
           ))}
           <FamilyActions>
@@ -169,8 +180,24 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
 
       {aba === 'corrimaos' && (
         <>
+          {temVidroNoPreenchimento(draft) && (
+            <FamilyRow label={t('gc6c_glass_handrail')}>
+              <Lista
+                value={corrimaoDoVidro(draft)}
+                onChange={(v) => setDraft(definirCorrimaoDoVidro(draft, v as OpcaoCorrimaoVidro))}
+                opcoes={[
+                  { valor: 'tubular', rotulo: t('gc6c_glass_hr_tubular') },
+                  { valor: 'nenhum', rotulo: t('gc6c_glass_hr_none') },
+                ]}
+              />
+            </FamilyRow>
+          )}
           {draft.corrimaos.map((c, i) => (
-            <FamilySection key={i} title={c.nome || `${i + 1}`} actions={<button type="button" className="link" onClick={() => set({ corrimaos: draft.corrimaos.filter((_, j) => j !== i) })}>{t('gc6c_remove')}</button>}>
+            <FamilySection key={i} title={c.nome || `${i + 1}`} actions={<button type="button" className="link" onClick={() => {
+              const restantes = draft.corrimaos.filter((_, j) => j !== i);
+              if (restantes.length === 0 && temVidroNoPreenchimento(draft)) setDraft(definirCorrimaoDoVidro({ ...draft, corrimaos: [] }, 'nenhum'));
+              else set({ corrimaos: restantes });
+            }}>{t('gc6c_remove')}</button>}>
               <FamilyRow label={t('gc6c_name')}><TextField value={c.nome} onCommit={(v) => setCorrimao(i, { nome: v })} /></FamilyRow>
               <FamilyRow label={t('gc6c_hr_func')}>
                 <Lista value={c.funcao} onChange={(v) => setCorrimao(i, { funcao: v === 'topo' ? 'topo' : 'corrimao' })} opcoes={[
@@ -284,8 +311,12 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
                   </FamilyRow>
                   <FamilyPair>
                     <FamilyRow label={t('gc6c_inf_thickness')}><NumField value={pr.espessura} quantity="smallLength" min={0.001} onCommit={(v) => setPreench(i, { espessura: v })} /></FamilyRow>
-                    <FamilyRow label={t('gc6c_inf_max_width')}><NumField value={pr.larguraMaxima} quantity="length" min={0} onCommit={(v) => setPreench(i, { larguraMaxima: v })} /></FamilyRow>
+                    <FamilyRow label={t('gc6c_inf_gap')}><NumField value={pr.folgaLateral} quantity="smallLength" min={0} onCommit={(v) => setPreench(i, { folgaLateral: v })} /></FamilyRow>
                   </FamilyPair>
+                  <FamilyRow label={t('gc6c_inf_max_width')}><NumField value={pr.larguraMaxima} quantity="length" min={0} onCommit={(v) => setPreench(i, { larguraMaxima: v })} /></FamilyRow>
+                  <FamilyRow label={t('gc6c_inf_material')}>
+                    <Lista value={pr.materialId} onChange={(v) => setPreench(i, { materialId: v })} opcoes={materiais} />
+                  </FamilyRow>
                 </>
               )}
             </FamilySection>
@@ -384,59 +415,4 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
   function setPreench(i: number, patch: Partial<PreenchimentoGC> & Partial<PainelGC>): void {
     set({ preenchimentos: draft!.preenchimentos.map((pr, j) => (j === i ? ({ ...pr, ...patch } as PreenchimentoGC) : pr)) });
   }
-}
-
-/** Campos de uma extremidade do corrimão: apoio (parede, piso, poste), comprimento e a profundidade de degrau extra. */
-function ExtensaoCampos({ titulo, ext, onChange }: { titulo: string; ext: ExtensaoGC; onChange: (e: ExtensaoGC) => void }): ReactElement {
-  const { t } = useT();
-  return (
-    <FamilySection title={titulo} defaultOpen={false}>
-      <FamilyRow label={t('gc6c_ext_style')}>
-        <Lista value={ext.estilo} onChange={(v) => onChange({ ...ext, estilo: v as ExtremidadeEstiloGC })} opcoes={[
-          { valor: 'nenhum', rotulo: t('gc6c_ext_none') },
-          { valor: 'parede', rotulo: t('gc6c_ext_wall') },
-          { valor: 'piso', rotulo: t('gc6c_ext_floor') },
-          { valor: 'poste', rotulo: t('gc6c_ext_post') },
-        ]} />
-      </FamilyRow>
-      <FamilyRow label={t('gc6c_ext_length')}><NumField value={ext.comprimento} quantity="smallLength" min={0} onCommit={(v) => onChange({ ...ext, comprimento: v })} /></FamilyRow>
-      <FamilyCheck checked={ext.maisPiso} onChange={(v) => onChange({ ...ext, maisPiso: v })}>{t('gc6c_ext_plus_tread')}</FamilyCheck>
-    </FamilySection>
-  );
-}
-
-/** Campos dos suportes do corrimão: layout, espaçamento ou número, justificação e comprimento do suporte. */
-function SuporteCampos({ suportes, onChange }: { suportes: SuportesGC; onChange: (s: SuportesGC) => void }): ReactElement {
-  const { t } = useT();
-  const layouts: LayoutSuporteGC[] = ['nenhum', 'distancia-fixa', 'alinhar-postes', 'numero-fixo', 'espacamento-maximo', 'espacamento-minimo'];
-  const layoutKey: Record<LayoutSuporteGC, 'gc6c_sl_none' | 'gc6c_sl_fixed_dist' | 'gc6c_sl_align_posts' | 'gc6c_sl_fixed_count' | 'gc6c_sl_max_spacing' | 'gc6c_sl_min_spacing'> = {
-    nenhum: 'gc6c_sl_none',
-    'distancia-fixa': 'gc6c_sl_fixed_dist',
-    'alinhar-postes': 'gc6c_sl_align_posts',
-    'numero-fixo': 'gc6c_sl_fixed_count',
-    'espacamento-maximo': 'gc6c_sl_max_spacing',
-    'espacamento-minimo': 'gc6c_sl_min_spacing',
-  };
-  const justificacoes: JustificacaoGC[] = ['inicio', 'centro', 'fim', 'distribuir'];
-  const justKey: Record<JustificacaoGC, 'gc6c_just_start' | 'gc6c_just_center' | 'gc6c_just_end' | 'gc6c_just_distribute'> = {
-    inicio: 'gc6c_just_start',
-    centro: 'gc6c_just_center',
-    fim: 'gc6c_just_end',
-    distribuir: 'gc6c_just_distribute',
-  };
-  return (
-    <FamilySection title={t('gc6c_sup_layout')} defaultOpen={false}>
-      <FamilyRow label={t('gc6c_sup_layout')}>
-        <Lista value={suportes.layout} onChange={(v) => onChange({ ...suportes, layout: v as LayoutSuporteGC })} opcoes={layouts.map((l) => ({ valor: l, rotulo: t(layoutKey[l]) }))} />
-      </FamilyRow>
-      <FamilyPair>
-        <FamilyRow label={t('gc6c_post_spacing')}><NumField value={suportes.espacamento} quantity="length" min={0} onCommit={(v) => onChange({ ...suportes, espacamento: v })} /></FamilyRow>
-        <FamilyRow label={t('gc6c_sup_number')}><NumField value={suportes.numero} min={0} decimals={0} onCommit={(v) => onChange({ ...suportes, numero: Math.round(v) })} /></FamilyRow>
-      </FamilyPair>
-      <FamilyRow label={t('gc6c_sup_justify')}>
-        <Lista value={suportes.justificacao} onChange={(v) => onChange({ ...suportes, justificacao: v as JustificacaoGC })} opcoes={justificacoes.map((j) => ({ valor: j, rotulo: t(justKey[j]) }))} />
-      </FamilyRow>
-      <FamilyRow label={t('gc6c_sup_length')}><NumField value={suportes.comprimento} quantity="smallLength" min={0} onCommit={(v) => onChange({ ...suportes, comprimento: v })} /></FamilyRow>
-    </FamilySection>
-  );
 }

@@ -44,6 +44,9 @@ import { startPaneSync } from './editor/paneStore.ts';
 import { PaneGrid } from './ui/PaneGrid.tsx';
 import { useNarrow } from './ui/useNarrow.ts';
 import { SheetDialog } from './ui/dialogs/SheetDialog.tsx';
+import { StampEditorDialog } from './ui/dialogs/StampEditorDialog.tsx';
+import { SheetTemplatesDialog } from './ui/dialogs/SheetTemplatesDialog.tsx';
+import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
 import { RenumberSheetsDialog } from './ui/dialogs/RenumberSheetsDialog.tsx';
 import { WallTiltDialog } from './ui/dialogs/WallTiltDialog.tsx';
@@ -260,6 +263,12 @@ function Dialogs(): ReactElement | null {
       return arg ? <SheetDialog sheetId={arg} /> : null;
     case 'addView':
       return arg ? <AddViewDialog sheetId={arg} /> : null;
+    case 'stampEditor':
+      return <StampEditorDialog templateId={arg ?? ''} />;
+    case 'sheetTemplates':
+      return <SheetTemplatesDialog sheetId={arg ?? ''} />;
+    case 'sheetLayout':
+      return arg ? <SheetLayoutDialog sheetId={arg} /> : null;
     case 'renumberSheets':
       return <RenumberSheetsDialog />;
     case 'wallTilt':

@@ -21,6 +21,7 @@ import { addPlates, addRamps, addRoofs, addStairs } from './ifcElements.ts';
 import { addStructural } from './ifcStructural.ts';
 import { addCurtainWalls, avisoCortinaSemKernel, footprintsDaCortina } from './ifcCurtainWall.ts';
 import { addRailings } from './ifcGuardaCorpo.ts';
+import { addBrises } from './ifcBrise.ts';
 import { addMasses } from './ifcMassa.ts';
 import { addPools } from './ifcPool.ts';
 import { addGenerics } from './ifcGeneric.ts';
@@ -356,6 +357,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addRamps(c, geo);
   addStructural(c);
   addRailings(c, geo);
+  addBrises(c);
   addMasses(c, geo);
   addPools(c);
   addGenerics(c);

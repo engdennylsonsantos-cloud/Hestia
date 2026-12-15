@@ -5,7 +5,7 @@ import type { PaperBox } from './sheetSelection.ts';
 import { GroupContent, n } from './SheetGroupContent.tsx';
 
 /** Conteúdo vetorial de uma camada (na coordenada do cache). Só é refeito quando o desenho da vista muda. */
-const LayerBody = memo(function LayerBody({ vpId, g, h }: { vpId: string; g: Pick<SheetGroup, 'fills' | 'paths' | 'texts'>; h: number }): ReactElement {
+const LayerBody = memo(function LayerBody({ vpId, g, h }: { vpId: string; g: Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>; h: number }): ReactElement {
   return (
     <g data-vp-layer={vpId}>
       <GroupContent g={g} h={h} />
@@ -36,7 +36,7 @@ export function ViewportLayer({
   base,
 }: {
   vpId: string;
-  parts: Pick<SheetGroup, 'fills' | 'paths' | 'texts'>;
+  parts: Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>;
   box: PaperBox;
   shift: { x: number; y: number };
   offset: { x: number; y: number };

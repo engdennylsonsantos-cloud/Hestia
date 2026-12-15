@@ -54,6 +54,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   ramp: ok(['IfcRamp', 'IfcRampFlight'], 'ifcElements.ts', ['ramp']),
   pool: ok(['IfcBuildingElementProxy'], 'ifcPool.ts', ['pool']),
   railing: ok(['IfcRailing'], 'ifcGuardaCorpo.ts', ['railing'], { wasm: 'tests/kernel-gc-integracao.wasm.test.ts' }),
+  brise: ok(['IfcShadingDevice'], 'ifcBrise.ts', ['brise']),
   mass: ok(['IfcBuildingElementProxy'], 'ifcMassa.ts', ['mass'], { wasm: 'tests/kernel-massa-exporta.wasm.test.ts' }),
   terrain: ok(['IfcGeographicElement (TERRAIN)'], 'ifcTerreno.ts', [], { wasm: 'tests/kernel-terreno-x1.wasm.test.ts' }),
   terrainRegion: { status: 'nao-exportado', motivo: 'A região já está resolvida na malha do terreno; não sai produto próprio (A.7, v1).', decisao: 'definitivo' },

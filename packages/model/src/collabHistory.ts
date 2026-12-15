@@ -24,6 +24,7 @@ const TYPE_KEYS = new Set([
   'stairTypes',
   'rampTypes',
   'tiposGuardaCorpo',
+  'tiposBrise',
   'openingTypes',
   'openingProfiles',
   'perfisNorma',

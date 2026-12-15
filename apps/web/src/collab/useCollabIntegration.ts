@@ -40,13 +40,16 @@ export function presencaParaPublicar(input: {
  * Conecta o `collabManager` ao `editor.store`, processa convite na URL (`?collab=...&token=...`)
  * e publica mudanças de vista/seleção aos demais colaboradores.
  */
+const SEM_SELECAO: Id[] = [];
+
 export function useCollabIntegration(view: ViewKind, levelId: Id, sectionId: Id | null): void {
   const collabMode = useCollab((s) => s.mode);
   const pendingCount = useCollab((s) => s.pendingRequests.length);
   const pendingFirstName = useCollab((s) => s.pendingRequests[0]?.name ?? '');
   const prevPendingRef = useRef(0);
   const sheetId = useUi((s) => s.sheetId);
-  const selection = useUi((s) => s.selection);
+  // Só assina a seleção com a colaboração ligada: assinar sempre redesenhava o App inteiro a cada clique na planta.
+  const selection = useUi((s) => (collabMode === 'off' ? SEM_SELECAO : s.selection));
   const planKind = useUi((s) => s.planKind);
   const planViewId = useUi((s) => s.planViewId);
   const view3dViewId = useUi((s) => s.view3dViewId);

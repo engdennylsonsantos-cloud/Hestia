@@ -11,7 +11,7 @@ use render_raster::ddgi::{DdgiCompositeInputs, DdgiFrameDesc, DdgiPass, DdgiTrac
 use render_raster::ddgi_cpu::DdgiGrid;
 use render_raster::params::{
     DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_PROBES_CAPTURE, DDGI_PROBES_HIGH, DDGI_PROBES_MOVING, DDGI_PROBES_STILL,
-    DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL, LIGHT_NIGHT_BOOST,
+    DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL,
 };
 use render_raster::{FrameTargets, GpuContext};
 
@@ -56,6 +56,7 @@ pub struct DdgiSceneLighting<'a> {
     pub camera_pos: Vec3,
     pub sky: &'a SkyParams,
     pub night: f32,
+    pub light_night_boost: f32,
     pub ambient_strength: f32,
     /// Multiplicador global da luz rebatida (W68; `1` = comportamento anterior).
     // spec: ficha W68 §"Campos novos" — `lighting.giIntensity`.
@@ -301,7 +302,7 @@ impl DdgiLink {
             night: info.night,
             ground_enabled: info.ground_enabled,
             ground_color: info.ground_color,
-            night_boost: info.night * (LIGHT_NIGHT_BOOST - 1.0),
+            night_boost: info.light_night_boost,
             gi_scale: info.gi_scale,
         }
     }

@@ -619,14 +619,19 @@ struct SkySeen {
 };
 
 fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
+    let below_day = dir.z < 0.0 && sun.z > -0.04;
+    let eval_dir = select(dir, normalize(vec3<f32>(dir.x, dir.y, 0.004)), below_day);
     var sky_rgb: vec3<f32>;
     if (sky.sun_dir.w > 0.5) {
-        sky_rgb = sample_nishita(dir, sun);
+        sky_rgb = sample_nishita(eval_dir, sun);
     } else {
-        sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
+        sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), eval_dir.z, dot(eval_dir, sun));
     }
-    sky_rgb = sunset_warmth(layered_zenith(sky_rgb, dir, sun), dir, sun);
+    sky_rgb = sunset_warmth(layered_zenith(sky_rgb, eval_dir, sun), eval_dir, sun);
     sky_rgb = sky_boost(sky_rgb, sun);
+    if (below_day) {
+        sky_rgb *= mix(1.0, 0.58, smoothstep(0.0, -0.25, dir.z));
+    }
     var moon_halo = vec3<f32>(0.0);
     if (astro.night_params.w > 0.5) {
         let twi_fade = smoothstep(-0.26, -0.07, sun.z);

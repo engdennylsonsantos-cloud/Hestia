@@ -185,21 +185,31 @@ fn sky_seen_uv(dir: vec3<f32>) -> vec2<f32> {
     return clamp(vec2<f32>(0.5 * (o.x + o.y) + 0.5, 0.5 * (o.x - o.y) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
 }
 
-// Reflexo traçado no repouso para a lâmina a `dist` m da câmera. `a` = validade.
+// Reflexo traçado no repouso para a lâmina a `dist` m da câmera, suavizado em 3×3 válido. `a` = validade.
 fn idle_specular_at(coord: vec2<i32>, dist: f32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(idle_specular));
-    if (coord.x >= dims.x || coord.y >= dims.y) {
+    if (dims.x < 2 || coord.x >= dims.x || coord.y >= dims.y) {
         return vec4<f32>(0.0);
     }
-    // Cruz de 5: um raio que escapa pela aresta entre dois triângulos da lâmina usa o vizinho (sem pontos soltos).
-    var offs = array<vec2<i32>, 5>(vec2<i32>(0, 0), vec2<i32>(1, 0), vec2<i32>(-1, 0), vec2<i32>(0, 1), vec2<i32>(0, -1));
-    for (var i = 0u; i < 5u; i = i + 1u) {
-        let s = textureLoad(idle_specular, clamp(coord + offs[i], vec2<i32>(0), dims - vec2<i32>(1)), 0);
-        if (s.a > 0.0 && abs(s.a - dist) <= 0.02 + 0.015 * abs(dist)) {
-            return vec4<f32>(s.rgb, 1.0);
+    let max_c = dims - vec2<i32>(1);
+    let dist_tol = 0.02 + 0.015 * abs(dist);
+    var sum = vec3<f32>(0.0);
+    var w_sum = 0.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let s = textureLoad(idle_specular, clamp(coord + vec2<i32>(dx, dy), vec2<i32>(0), max_c), 0);
+            if (s.a > 0.0 && abs(s.a - dist) <= dist_tol) {
+                let d2 = dx * dx + dy * dy;
+                let w = select(select(1.0, 2.0, d2 == 0), 0.5, d2 == 2);
+                sum = sum + s.rgb * w;
+                w_sum = w_sum + w;
+            }
         }
     }
-    return vec4<f32>(0.0);
+    if (w_sum <= 1e-4) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sum / w_sum, 1.0);
 }
 
 fn schlick_fresnel_scalar(n_dot_v: f32, f0: f32) -> f32 {
@@ -475,15 +485,50 @@ fn al_sample_hiz_depth_bilinear(uv: vec2<f32>, min_valid_z: f32) -> f32 {
     let d10 = textureLoad(ssr_hiz, c10, 0).r;
     let d01 = textureLoad(ssr_hiz, c01, 0).r;
     let d11 = textureLoad(ssr_hiz, c11, 0).r;
-    let w00 = (1.0 - f.x) * (1.0 - f.y) * select(0.0, 1.0, d00 > min_valid_z);
-    let w10 = f.x * (1.0 - f.y) * select(0.0, 1.0, d10 > min_valid_z);
-    let w01 = (1.0 - f.x) * f.y * select(0.0, 1.0, d01 > min_valid_z);
-    let w11 = f.x * f.y * select(0.0, 1.0, d11 > min_valid_z);
+    let lo = min_valid_z - 0.08;
+    let hi = min_valid_z + 0.16;
+    let w00 = (1.0 - f.x) * (1.0 - f.y) * smoothstep(lo, hi, d00);
+    let w10 = f.x * (1.0 - f.y) * smoothstep(lo, hi, d10);
+    let w01 = (1.0 - f.x) * f.y * smoothstep(lo, hi, d01);
+    let w11 = f.x * f.y * smoothstep(lo, hi, d11);
     let wsum = w00 + w10 + w01 + w11;
     if (wsum > 1e-4) {
         return (d00 * w00 + d10 * w10 + d01 * w01 + d11 * w11) / wsum;
     }
     return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+}
+
+fn al_sample_hiz_depth_smooth(uv: vec2<f32>, min_valid_z: f32) -> f32 {
+    let inv_dims = vec2<f32>(1.0) / max(vec2<f32>(textureDimensions(ssr_hiz, 0)), vec2<f32>(1.0));
+    let d = inv_dims * 0.6;
+    let c = al_sample_hiz_depth_bilinear(uv, min_valid_z);
+    let d1 = al_sample_hiz_depth_bilinear(uv + vec2<f32>(d.x, d.y), min_valid_z);
+    let d2 = al_sample_hiz_depth_bilinear(uv + vec2<f32>(-d.x, d.y), min_valid_z);
+    let d3 = al_sample_hiz_depth_bilinear(uv + vec2<f32>(d.x, -d.y), min_valid_z);
+    let d4 = al_sample_hiz_depth_bilinear(uv + vec2<f32>(-d.x, -d.y), min_valid_z);
+    return (c * 2.0 + d1 + d2 + d3 + d4) / 6.0;
+}
+
+fn al_sample_hiz_depth_min(uv: vec2<f32>) -> f32 {
+    let dims = vec2<i32>(textureDimensions(ssr_hiz, 0));
+    let max_c = dims - vec2<i32>(1);
+    let texel = uv * vec2<f32>(dims) - vec2<f32>(0.5);
+    let b = vec2<i32>(floor(texel));
+    var dmin = textureLoad(ssr_hiz, clamp(b, vec2<i32>(0), max_c), 0).r;
+    let offs = array<vec2<i32>, 8>(
+        vec2<i32>(1, 0),
+        vec2<i32>(0, 1),
+        vec2<i32>(1, 1),
+        vec2<i32>(-1, 0),
+        vec2<i32>(0, -1),
+        vec2<i32>(2, 0),
+        vec2<i32>(0, 2),
+        vec2<i32>(-1, -1),
+    );
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        dmin = min(dmin, textureLoad(ssr_hiz, clamp(b + offs[i], vec2<i32>(0), max_c), 0).r);
+    }
+    return dmin;
 }
 
 @fragment
@@ -561,10 +606,10 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     var refr_uv = screen_uv;
     var water_refr_dir = -view;
     if (is_water) {
-        // Água: refração suave ponderada pela profundidade real e pela validade Hi-Z bilinear (sem emenda dura na borda/sombra).
+        // Água: refração suave ponderada pela profundidade real e pela validade Hi-Z suavizada (sem degrau na borda/sombra).
         let refr_raw = refract(-view, n, 1.0 / ior);
         water_refr_dir = select(-view, normalize(refr_raw), dot(refr_raw, refr_raw) > 1e-6);
-        let depth_here = max(al_sample_hiz_depth_bilinear(screen_uv, glass_linear - 0.02) - glass_linear, 0.0);
+        let depth_here = max(al_sample_hiz_depth_smooth(screen_uv, glass_linear - 0.02) - glass_linear, 0.0);
         let reach_m = min(AL_WATER_REFRACT_REACH_M, max(depth_here * 0.85, 0.08));
         let p_refr = in.world + water_refr_dir * reach_m;
         let clip_refr = frame.view_proj * vec4<f32>(p_refr, 1.0);
@@ -575,9 +620,9 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
             let straight_ndc = base_clip.xy / base_clip.w;
             let straight_uv = vec2<f32>(straight_ndc.x * 0.5 + 0.5, 0.5 - straight_ndc.y * 0.5);
             let cand = clamp(screen_uv + (cand_uv - straight_uv), vec2<f32>(0.005), vec2<f32>(0.995));
-            let cand_depth = al_sample_hiz_depth_bilinear(cand, glass_linear - 0.04);
-            let w_valid = smoothstep(glass_linear - 0.03, glass_linear + 0.08, cand_depth);
-            let shallow_fade = smoothstep(0.02, 0.25, depth_here);
+            let cand_depth = al_sample_hiz_depth_min(cand);
+            let w_valid = smoothstep(glass_linear + 0.04, glass_linear + 0.22, cand_depth);
+            let shallow_fade = smoothstep(0.08, 0.45, depth_here);
             refr_uv = mix(screen_uv, cand, w_valid * shallow_fade);
         }
     } else if (ior > 1.05 && metalness < 0.5) {
@@ -614,7 +659,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     var transmitted = bg_rgb * clamp(tint * pass_direct, vec3<f32>(0.0), vec3<f32>(1.0));
     if (is_water) {
         // Absorção física de ida e volta + espalhamento múltiplo no fundo sombreado + cáustica só na fração de sol direto.
-        let bg_linear = al_sample_hiz_depth_bilinear(refr_uv, glass_linear - 0.02);
+        let bg_linear = al_sample_hiz_depth_smooth(refr_uv, glass_linear - 0.02);
         let along_view = clamp(max(bg_linear - glass_linear, 0.0) * cam_dist / max(glass_linear, 1e-3), 0.0, AL_WATER_MAX_PATH_M);
         let p_floor = in.world + water_refr_dir * along_view;
         let depth_m = max(in.world.z - p_floor.z, 0.0);
@@ -626,7 +671,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let ambient_est = max(sky_luma * 0.35, 0.02);
         let direct_share = smoothstep(ambient_est * 0.85, ambient_est * 0.85 + sun_luma * 0.22, bg_luma) * smoothstep(0.03, 0.15, sun.z);
         let sun_path = min(depth_m / max(sun.z, 0.25), AL_WATER_MAX_PATH_M);
-        let day_water = smoothstep(-0.04, 0.04, sun.z);
+        let day_water = smoothstep(0.08, 0.28, sun.z);
         let second_leg = mix(min(depth_m * 0.85, AL_WATER_MAX_PATH_M), sun_path, direct_share) * day_water;
         let t_water = exp(-m.emissive.rgb * (along_view + second_leg));
         let t_up = min(depth_m / max(sun.z, 0.08), AL_WATER_MAX_PATH_M);
@@ -641,18 +686,19 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let bounce_shade = mix(vec3<f32>(1.0), vec3<f32>(1.28, 2.95, 2.48), depth_fill * day_bounce);
         let bounce_sun = mix(vec3<f32>(1.0), vec3<f32>(0.98, 1.12, 1.18), depth_fill);
         let basin_bounce = mix(bounce_shade, bounce_sun, direct_share);
-        let dusk_basin = select(1.0, mix(0.80, 1.0, smoothstep(0.04, 0.22, sun.z)), sun.z > -0.02);
-        transmitted = bg_rgb * basin_bounce * dusk_basin * clamp(t_water * (1.0 - f_slab) * 0.985, vec3<f32>(0.0), vec3<f32>(1.0)) * caustic_g;
+        transmitted = bg_rgb * basin_bounce * clamp(t_water * (1.0 - f_slab) * 0.985, vec3<f32>(0.0), vec3<f32>(1.0)) * caustic_g;
 
-        // Luzes submersas vistas através da refração de Snell (o traço em tela pega só o degrau raso quando há borda/banco à frente).
+        // Luzes submersas vistas através da refração de Snell: atenuação suave perto de bordas e degraus
+        // para não gerar serrilhado em degraus nem apagar a geometria do tanque.
         let n_uw = min(point_lights_count.count.x, 32u);
-        if (n_uw > 0u && water_refr_dir.z < -0.05) {
+        let uw_depth_fade = smoothstep(0.08, 0.35, depth_m) * floor_ok;
+        if (n_uw > 0u && water_refr_dir.z < -0.05 && uw_depth_fade > 1e-4) {
             var uw_rad = vec3<f32>(0.0);
-            let liner_albedo = vec3<f32>(0.62, 0.96, 0.80);
+            let liner_albedo = vec3<f32>(0.82, 0.88, 0.84);
             for (var li = 0u; li < n_uw; li = li + 1u) {
                 let l = point_lights[li];
                 if (l.pos_range.z < in.world.z + 0.05 && l.color_int.w > 0.0) {
-                    let z_floor = l.pos_range.z - clamp(depth_m * 0.9 + 0.35, 0.55, 1.20);
+                    let z_floor = l.pos_range.z - clamp(depth_m * 0.85 + 0.35, 0.55, 1.20);
                     let t_refr = (z_floor - in.world.z) / water_refr_dir.z;
                     if (t_refr > 0.05 && t_refr < AL_WATER_MAX_PATH_M) {
                         let p_sub = in.world + water_refr_dir * t_refr;
@@ -674,7 +720,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
                                 cone = cone * cone * (3.0 - 2.0 * cone);
                             }
                             let n_dot_l_sub = max(to_l.z / dist, 0.0);
-                            let cone_eff = mix(0.28, 1.0, cone);
+                            let cone_eff = mix(0.08, 1.0, cone);
                             let inc = min(l.color_int.w * win * cone_eff / max(dist2, 0.08), 65504.0);
                             let e_sub = l.color_int.rgb * inc * n_dot_l_sub * (LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) / AL_PI);
                             uw_rad = uw_rad + liner_albedo * e_sub * exp(-m.emissive.rgb * t_refr);
@@ -682,8 +728,8 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
                     }
                 }
             }
-            let uw_trans = uw_rad * (1.0 - f_slab) * 0.985;
-            transmitted = max(transmitted, uw_trans);
+            let uw_trans = uw_rad * (1.0 - f_slab) * 1.15;
+            transmitted = mix(transmitted, max(transmitted, uw_trans), uw_depth_fade);
         }
     } else if (fabric_t > 0.0) {
         // Voil: parte da luz segue reta pela trama aberta; o resto do fundo aparece só como um vulto desfocado e escurecido.
@@ -697,11 +743,11 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     var ibl_env = sky_radiance_sem_sol(refl_dir);
     if (frame.lighting.z > 0.5) {
         let raw_mip = sqrt(r_refl) * IBL_GGX_MIP_MAX;
-        let mip = clamp(select(raw_mip, max(raw_mip, 3.0), is_water), 0.0, IBL_GGX_MIP_MAX);
+        let mip = clamp(select(raw_mip, max(raw_mip, 0.5), is_water), 0.0, IBL_GGX_MIP_MAX);
         ibl_env = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(refl_dir), mip).rgb;
     }
     if (is_water) {
-        ibl_env = ibl_env * mix(0.18, 0.55, smoothstep(0.15, 0.65, refl_dir.z));
+        ibl_env = ibl_env * mix(0.65, 1.0, smoothstep(0.10, 0.55, refl_dir.z));
     }
     let sky_scale = mix(GLASS_INTERIOR_IBL_FLOOR, 1.0, clamp(frame.lighting.y, 0.0, 1.0));
     let back_fade = clamp(smoothstep(0.97, 0.72, dot(view, refl_dir)), 0.0, 1.0);
@@ -710,7 +756,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     // Céu refletido = céu exibido: peso total acima do horizonte, sem os descontos do mapa difuso do IBL.
     let seen = textureSampleLevel(sky_seen, ssr_sampler, sky_seen_uv(refl_dir), sqrt(r_refl) * SKY_SEEN_GGX_MIP);
     let seen_w = seen.a * smoothstep(-0.02, 0.01, refl_dir.z);
-    let water_open = select(1.0, mix(0.18, 0.55, smoothstep(0.15, 0.65, refl_dir.z)), is_water);
+    let water_open = select(1.0, mix(0.65, 1.0, smoothstep(0.10, 0.55, refl_dir.z)), is_water);
     ibl_env = mix(ibl_env, sanitize_hdr(seen.rgb, HDR_F16_MAX) * sky_scale * water_open, seen_w);
 
     // Reflexo da própria cena via Hi-Z + pirâmide HDR já montadas pelo passe SSR.

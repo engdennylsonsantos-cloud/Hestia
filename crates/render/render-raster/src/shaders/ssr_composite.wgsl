@@ -229,38 +229,44 @@ fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, eff_rough: f32
     return textureLoad(ssr_resolved, clamp(coord / scale, vec2<i32>(0), trace_dims), 0);
 }
 
-// Reflexo traçado no repouso, com média guiada por normal e distância; o raio cresce com a rugosidade.
+// Acabamento determinístico 3×3 sobre o reflexo pré-filtrado pelo passe à-trous de `idle_rt`.
 fn idle_specular_filtered(coord: vec2<i32>, dist: f32, n: vec3<f32>, rough: f32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(idle_specular));
     if (dims.x < 2) {
         return vec4<f32>(0.0);
     }
-    let reach = clamp(rough * 14.0, 0.0, 6.0);
+    let _r_hint = rough;
+    let dist_tol = 0.04 + 0.04 * dist;
     var sum = vec3<f32>(0.0);
     var w_sum = 0.0;
-    for (var dy = -2; dy <= 2; dy = dy + 1) {
-        for (var dx = -2; dx <= 2; dx = dx + 1) {
-            let off = vec2<f32>(f32(dx), f32(dy)) * 0.5 * reach;
-            let q = coord + vec2<i32>(round(off));
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let q = coord + vec2<i32>(dx, dy);
             if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
                 continue;
             }
             let s = textureLoad(idle_specular, q, 0);
-            if (s.a <= 0.0 || abs(s.a - dist) > 0.02 + 0.03 * dist) {
+            if (s.a <= 0.0 || abs(s.a - dist) > dist_tol) {
                 continue;
             }
             let nq = textureLoad(gbuffer_normal_rough, q, 0).xyz;
-            let w = pow(max(dot(normalize(nq), n), 0.0), 16.0) * exp(-0.35 * f32(dx * dx + dy * dy));
-            // Média no domínio comprimido: um raio que pega a lâmpada não vira ponto branco.
-            sum = sum + s.rgb / (1.0 + dot(s.rgb, vec3<f32>(0.2126, 0.7152, 0.0722))) * w;
+            if (dot(nq, nq) < 1e-6) {
+                continue;
+            }
+            let d2 = dx * dx + dy * dy;
+            let w_k = select(select(2.0, 4.0, d2 == 0), 1.0, d2 == 2);
+            let w = w_k * pow(max(dot(normalize(nq), n), 0.0), 16.0);
+            if (w <= 1e-4) {
+                continue;
+            }
+            sum = sum + max(s.rgb, vec3<f32>(0.0)) * w;
             w_sum = w_sum + w;
         }
     }
     if (w_sum <= 1e-4) {
         return vec4<f32>(0.0);
     }
-    let m = sum / w_sum;
-    return vec4<f32>(m / max(1.0 - dot(m, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-3), 1.0);
+    return vec4<f32>(sum / w_sum, 1.0);
 }
 
 @fragment

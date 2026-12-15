@@ -256,7 +256,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
         let irr = irr_enc * irr_enc;
 
-        if (front_weight > 1e-6) {
+        if (front_weight > 1e-6 && (!blocked || dist <= moments.x + 0.05)) {
             front_irr = front_irr + irr * front_weight;
             front_w = front_w + front_weight;
         }
@@ -265,7 +265,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         }
         var w = gate * sky_leak_fade;
         if (blocked) {
-            let variance = max(moments.y - moments.x * moments.x, 0.032);
+            let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
             let cheb = variance / (variance + delta * delta);
             w = w * max(cheb * cheb * cheb, 0.0);
@@ -324,7 +324,9 @@ fn idle_diffuse_at(coord: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> vec
     let f = vec2<f32>(coord) * 0.5;
     let base = vec2<i32>(floor(f));
     let frac = f - floor(f);
-    let tol = 0.006 + 0.004 * length(frame.camera_pos.xyz - world);
+    let cam_dist = length(frame.camera_pos.xyz - world);
+    let tol = 0.004 + 0.002 * cam_dist;
+    let max_sep = 0.35 + 0.03 * cam_dist;
     var sum = vec3<f32>(0.0);
     var n_sum = 0.0;
     var w_sum = 0.0;
@@ -341,10 +343,16 @@ fn idle_diffuse_at(coord: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> vec
             continue;
         }
         let p = world_from_depth_comp(vec2<f32>(rep) + vec2<f32>(0.5), raw);
-        let nq = oct_decode_comp(textureLoad(gbuffer_geom_normal, rep, 0).xy);
+        if (length(p - world) > max_sep) {
+            continue;
+        }
+        var nq = oct_decode_comp(textureLoad(gbuffer_geom_normal, rep, 0).xy);
+        if (dot(nq, normalize(frame.camera_pos.xyz - p)) < 0.0) {
+            nq = -nq;
+        }
         let d = abs(vec2<f32>(off) - frac);
         let tent = max(1.5 - d, vec2<f32>(0.0));
-        let w = tent.x * tent.y * pow(abs(dot(nq, geom_n)), 16.0) * exp(-abs(dot(p - world, geom_n)) / tol);
+        let w = tent.x * tent.y * pow(max(dot(nq, geom_n), 0.0), 16.0) * exp(-abs(dot(p - world, geom_n)) / tol);
         sum = sum + s.rgb * w;
         n_sum = n_sum + s.a * w;
         w_sum = w_sum + w;
@@ -390,7 +398,8 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let ao_eff = mix(ao, material_ao, idle.a);
     let rough_spec_mix = 1.0 - (1.0 - roughness) * (1.0 - roughness);
     let f0_est = vec3<f32>(0.04) * (1.0 - metalness) + albedo * metalness;
-    let rough_spec = f0_est * (0.35 * rough_spec_mix);
+    let rough_spec_gain = mix(0.35, 0.65, smoothstep(0.55, 0.70, roughness));
+    let rough_spec = f0_est * (rough_spec_gain * rough_spec_mix);
     // W68: multiplicador global da luz rebatida (`lighting.giIntensity`); 1 = comportamento anterior.
     let gi_scale = ddgi.sky_horizon.w;
     return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao_eff * gi_scale, 0.0);

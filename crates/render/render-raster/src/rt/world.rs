@@ -294,7 +294,36 @@ fn resolved_entity_ranges<'a>(
     mesh: &SceneMesh,
     index_total: usize,
 ) -> Vec<(usize, usize, Option<&'a SceneMaterial>)> {
-    let fallback = entity_fallback_material(scene, entity);
+    resolved_entity_ranges_with_extras(scene, &[], entity, mesh, index_total)
+}
+
+fn resolved_entity_ranges_with_extras<'a>(
+    scene: &'a SceneSnapshot,
+    extra_materials: &'a [SceneMaterial],
+    entity: &SceneEntity,
+    mesh: &SceneMesh,
+    index_total: usize,
+) -> Vec<(usize, usize, Option<&'a SceneMaterial>)> {
+    let find_mat = |id: &str| {
+        scene
+            .materials
+            .iter()
+            .find(|m| m.id == id)
+            .or_else(|| extra_materials.iter().find(|m| m.id == id))
+    };
+    let fallback = entity
+        .material_ids
+        .first()
+        .and_then(|id| find_mat(id))
+        .or_else(|| {
+            entity
+                .mesh
+                .as_ref()
+                .and_then(|m| m.groups.first())
+                .and_then(|g| g.material_id.as_deref())
+                .and_then(find_mat)
+        })
+        .or_else(|| entity_fallback_material(scene, entity));
     if mesh.groups.is_empty() {
         return vec![(0, index_total, fallback)];
     }
@@ -306,11 +335,7 @@ fn resolved_entity_ranges<'a>(
             if count == 0 {
                 return None;
             }
-            let mat = group
-                .material_id
-                .as_deref()
-                .and_then(|id| scene.materials.iter().find(|m| m.id == id))
-                .or(fallback);
+            let mat = group.material_id.as_deref().and_then(find_mat).or(fallback);
             Some((start, start + count, mat))
         })
         .collect()
@@ -562,6 +587,16 @@ fn resolve_pt_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -
 }
 
 fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include_transparent: bool) -> Option<(CachedEntityOpaque, bool)> {
+    extract_entity_triangles_with_extras(scene, &[], entity, include_transparent, 1.0)
+}
+
+fn extract_entity_triangles_with_extras(
+    scene: &SceneSnapshot,
+    extra_materials: &[SceneMaterial],
+    entity: &SceneEntity,
+    include_transparent: bool,
+    lamp_emissive_scale: f32,
+) -> Option<(CachedEntityOpaque, bool)> {
     if !entity.visible {
         return None;
     }
@@ -579,7 +614,7 @@ fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include
     } else {
         mesh.indices.iter().copied().filter(|&i| (i as usize) < vertex_count).collect()
     };
-    let ranges = resolved_entity_ranges(scene, entity, mesh, raw_indices.len());
+    let ranges = resolved_entity_ranges_with_extras(scene, extra_materials, entity, mesh, raw_indices.len());
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut local_indices: Vec<u32> = Vec::new();
     let mut surfaces: Vec<GpuTriSurface> = Vec::new();
@@ -599,6 +634,9 @@ fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include
         };
         if is_lamp_diffuser {
             // Marca difusor sintético com w = -2.0: visível por transmissão em vidro, mas ignorado por raios de sombra e emissivo indireto.
+            surf.emissive_flags[0] *= lamp_emissive_scale;
+            surf.emissive_flags[1] *= lamp_emissive_scale;
+            surf.emissive_flags[2] *= lamp_emissive_scale;
             surf.emissive_flags[3] = -2.0;
         }
         has_glass |= glass;
@@ -865,6 +903,64 @@ impl WorldTriCache {
             }
         }
         (world, WorldSurfaces { surfaces, key: hash }, any_glass)
+    }
+
+    /// Igual a [`Self::pathtrace_triangles_and_surfaces`], anexando os difusores sintéticos de
+    /// luminárias (`lamp_diffuser`) com o mesmo fator de pré-exposição usado no raster.
+    pub fn pathtrace_triangles_and_surfaces_with_lamps(
+        &mut self,
+        scene: &SceneSnapshot,
+        lamp_entities: &[SceneEntity],
+        lamp_materials: &[SceneMaterial],
+        lamp_emissive_scale: f32,
+    ) -> (WorldTriangles, WorldSurfaces, bool) {
+        let (mut world, mut surfs, any_glass) = self.pathtrace_triangles_and_surfaces(scene);
+        if lamp_entities.is_empty() {
+            return (world, surfs, any_glass);
+        }
+        let mut added_any = false;
+        let mut bounds_set = !world.positions.is_empty();
+        for entity in lamp_entities {
+            let Some((cached, _)) =
+                extract_entity_triangles_with_extras(scene, lamp_materials, entity, true, lamp_emissive_scale)
+            else {
+                continue;
+            };
+            if cached.positions.is_empty() || cached.local_indices.is_empty() {
+                continue;
+            }
+            added_any = true;
+            let base = world.positions.len() as u32;
+            for p in &cached.positions {
+                if !bounds_set {
+                    world.bounds = (*p, *p);
+                    bounds_set = true;
+                } else {
+                    world.bounds.0 = [world.bounds.0[0].min(p[0]), world.bounds.0[1].min(p[1]), world.bounds.0[2].min(p[2])];
+                    world.bounds.1 = [world.bounds.1[0].max(p[0]), world.bounds.1[1].max(p[1]), world.bounds.1[2].max(p[2])];
+                }
+            }
+            world.positions.extend_from_slice(&cached.positions);
+            world.indices.extend(cached.local_indices.iter().map(|&idx| base + idx));
+            surfs.surfaces.extend_from_slice(&cached.surfaces);
+        }
+        if added_any {
+            let mut wk = fnv_key(&world.positions, &world.indices);
+            for b in lamp_emissive_scale.to_bits().to_le_bytes() {
+                wk = (wk ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            world.key = wk;
+            let mut sh = 0xcbf2_9ce4_8422_2325_u64;
+            for s in &surfs.surfaces {
+                for v in s.albedo_metal.iter().chain(s.emissive_flags.iter()).chain(s.normal_pad.iter()) {
+                    for byte in v.to_bits().to_le_bytes() {
+                        sh = (sh ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+                    }
+                }
+            }
+            surfs.key = sh;
+        }
+        (world, surfs, any_glass)
     }
 }
 
@@ -1192,5 +1288,135 @@ mod tests {
         // Emissivo preservado e não classificado como vidro.
         assert!(surfs.surfaces[2].emissive_flags[0] > 2.0);
         assert!(surfs.surfaces[2].emissive_flags[3] <= 1.0);
+    }
+
+    #[test]
+    fn pathtrace_triangles_and_surfaces_with_lamps_anexa_difusores_emissivos() {
+        let mut scene = empty_scene();
+        let mut wall_mat = SceneMaterial::renderer_default();
+        wall_mat.id = "parede".into();
+        wall_mat.color = "#cccccc".into();
+        scene.materials.push(wall_mat);
+
+        let mut wall = SceneEntity::new("w1", "wall");
+        wall.material_ids = vec!["parede".into()];
+        wall.mesh = Some(SceneMesh {
+            positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0],
+            indices: vec![0, 1, 2],
+            groups: vec![MeshGroup {
+                start: 0,
+                count: 3,
+                material_id: Some("parede".into()),
+            }],
+            ..SceneMesh::default()
+        });
+        scene.entities.push(wall);
+
+        let mut lamp_mat = SceneMaterial::renderer_default();
+        lamp_mat.id = "mat_lamp_1".into();
+        lamp_mat.emissive = Some(render_core::scene::SceneEmissive {
+            color: "#ffffff".into(),
+            intensity: 4.0,
+        });
+        let mut lamp = SceneEntity::new("lamp_1", "lamp_diffuser");
+        lamp.material_ids = vec!["mat_lamp_1".into()];
+        lamp.mesh = Some(SceneMesh {
+            positions: vec![0.2, 0.2, 1.0, 0.4, 0.2, 1.0, 0.3, 0.4, 1.0],
+            indices: vec![0, 1, 2],
+            groups: vec![MeshGroup {
+                start: 0,
+                count: 3,
+                material_id: Some("mat_lamp_1".into()),
+            }],
+            ..SceneMesh::default()
+        });
+
+        let mut cache = WorldTriCache::new();
+        let (w_only, _, _) = cache.pathtrace_triangles_and_surfaces(&scene);
+        assert_eq!(w_only.indices.len(), 3);
+
+        let (w_lamps, s_lamps, _) = cache.pathtrace_triangles_and_surfaces_with_lamps(&scene, &[lamp], &[lamp_mat], 10.0);
+        assert_eq!(w_lamps.indices.len(), 6);
+        assert_eq!(s_lamps.surfaces.len(), 2);
+        assert!((s_lamps.surfaces[1].emissive_flags[3] - (-2.0)).abs() < 1e-4);
+        assert!(s_lamps.surfaces[1].emissive_flags[0] >= 39.0);
+        assert_ne!(w_lamps.key, w_only.key);
+    }
+
+    #[test]
+    fn juncao_caixa_fechada_sem_frestas_para_raios_em_emendas() {
+        let mut scene = empty_scene();
+        let mut mat = SceneMaterial::renderer_default();
+        mat.id = "concreto".into();
+        mat.color = "#cccccc".into();
+        scene.materials.push(mat);
+
+        let push_box = |sc: &mut SceneSnapshot, id: &str, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32| {
+            let mut e = SceneEntity::new(id, "wall");
+            e.material_ids = vec!["concreto".into()];
+            e.mesh = Some(SceneMesh {
+                positions: vec![
+                    x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1,
+                ],
+                indices: vec![
+                    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7,
+                ],
+                groups: vec![MeshGroup {
+                    start: 0,
+                    count: 36,
+                    material_id: Some("concreto".into()),
+                }],
+                ..SceneMesh::default()
+            });
+            sc.entities.push(e);
+        };
+        push_box(&mut scene, "piso", -1.0, 5.0, -1.0, 5.0, -0.35, 0.0);
+        push_box(&mut scene, "laje", -1.0, 5.0, -1.0, 5.0, 6.900, 7.250);
+        push_box(&mut scene, "s1", 0.0, 4.0, 0.0, 0.2, 0.0, 6.900);
+        push_box(&mut scene, "s2", 0.0, 4.0, 3.8, 4.0, 0.0, 6.900);
+        push_box(&mut scene, "w1", 0.0, 0.2, 0.2, 3.8, 0.0, 6.900);
+        push_box(&mut scene, "w2", 3.8, 4.0, 0.2, 3.8, 0.0, 6.900);
+
+        let (tris, _, _) = scene_pathtrace_triangles_and_surfaces(&scene);
+        // Mesmo predicado `TRI_EDGE_EPS` do núcleo WGSL (`rt_core.wgsl`).
+        const TRI_EDGE_EPS: f32 = 1e-5;
+        let to_vec = |p: [f32; 3]| Vec3::new(p[0], p[1], p[2]);
+        let hits_box = |origin: Vec3, dir: Vec3| -> bool {
+            tris.indices.chunks_exact(3).any(|tri| {
+                let v0 = to_vec(tris.positions[tri[0] as usize]);
+                let v1 = to_vec(tris.positions[tri[1] as usize]);
+                let v2 = to_vec(tris.positions[tri[2] as usize]);
+                let e1 = v1 - v0;
+                let e2 = v2 - v0;
+                let pvec = dir.cross(e2);
+                let det = e1.dot(pvec);
+                if det.abs() <= 1e-9 {
+                    return false;
+                }
+                let inv_det = 1.0 / det;
+                let tvec = origin - v0;
+                let u = tvec.dot(pvec) * inv_det;
+                if !(-TRI_EDGE_EPS..=1.0 + TRI_EDGE_EPS).contains(&u) {
+                    return false;
+                }
+                let qvec = tvec.cross(e1);
+                let v = dir.dot(qvec) * inv_det;
+                v >= -TRI_EDGE_EPS && (u + v) <= 1.0 + TRI_EDGE_EPS && e2.dot(qvec) * inv_det > 1e-4
+            })
+        };
+
+        // Raios partindo de fora ou de dentro exatamente na emenda (z=6.900, z=0.000 e quina x=0.2,y=0.2) são interceptados.
+        let targets = [
+            Vec3::new(1.5, 0.0, 6.900),
+            Vec3::new(0.0, 1.5, 6.900),
+            Vec3::new(1.5, 0.0, 0.000),
+            Vec3::new(0.0, 0.200, 3.450),
+            Vec3::new(0.200, 0.0, 3.450),
+        ];
+        for tgt in targets {
+            let outside = Vec3::new(-1.5, -1.5, tgt.z * 0.8 + 0.5);
+            let dir = (tgt - outside).try_normalized().unwrap();
+            assert!(hits_box(outside, dir), "raio escapou pela junta exata {tgt:?}");
+        }
     }
 }

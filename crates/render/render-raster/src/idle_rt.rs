@@ -73,12 +73,14 @@ pub struct IdleRtPass {
     out_layout: wgpu::BindGroupLayout,
     trace: wgpu::ComputePipeline,
     filters: [wgpu::ComputePipeline; 4],
+    spec_filters: [wgpu::ComputePipeline; 3],
     clear: wgpu::ComputePipeline,
     resolve: wgpu::ComputePipeline,
     uniform: wgpu::Buffer,
     accum: wgpu::Buffer,
     spec_view: wgpu::TextureView,
-    opaque_view: wgpu::TextureView,
+    /// `[0]` = traço especular cru; `[1]`/`[2]` = pingue-pongue do filtro especular (`[2]` é a saída).
+    opaque_views: [wgpu::TextureView; 3],
     /// `[0]` = coleta crua; `[1]`/`[2]` = pingue-pongue do filtro (`[2]` é a saída).
     diff_views: [wgpu::TextureView; 3],
     width: u32,
@@ -139,6 +141,7 @@ impl IdleRtPass {
         };
         let trace = pipeline("cs_idle_trace");
         let filters = ["cs_idle_filter", "cs_idle_filter_2", "cs_idle_filter_4", "cs_idle_filter_8"].map(pipeline);
+        let spec_filters = ["cs_idle_spec_filter_1", "cs_idle_spec_filter_2", "cs_idle_spec_filter_4"].map(pipeline);
         let clear = pipeline("cs_idle_clear");
         let resolve = pipeline("cs_idle_resolve");
         let uniform_bytes = std::mem::size_of::<PathTraceUniform>() as u64;
@@ -174,9 +177,9 @@ impl IdleRtPass {
         };
         let (cw, ch) = idle_rt_cells(width, height);
         let spec_view = target("hestia.idle_rt.specular", width, height);
-        let opaque_view = target("hestia.idle_rt.opaque", width, height);
+        let opaque_views = [0, 1, 2].map(|_| target("hestia.idle_rt.opaque", width, height));
         let diff_views = [0, 1, 2].map(|_| target("hestia.idle_rt.diffuse", cw, ch));
-        let bytes = u64::from(width) * u64::from(height) * 16 + u64::from(cw) * u64::from(ch) * 24;
+        let bytes = u64::from(width) * u64::from(height) * 32 + u64::from(cw) * u64::from(ch) * 24;
         gpu.account_buffer(accum_bytes + uniform_bytes);
         Ok(Self {
             device: gpu.device.clone(),
@@ -184,12 +187,13 @@ impl IdleRtPass {
             out_layout,
             trace,
             filters,
+            spec_filters,
             clear,
             resolve,
             uniform,
             accum,
             spec_view,
-            opaque_view,
+            opaque_views,
             diff_views,
             width,
             height,
@@ -226,7 +230,7 @@ impl IdleRtPass {
     /// Reflexo da superfície opaca polida (também atrás de vidro), no mesmo formato.
     #[must_use]
     pub const fn opaque_view(&self) -> &wgpu::TextureView {
-        &self.opaque_view
+        &self.opaque_views[2]
     }
 
     /// Irradiância difusa filtrada por célula: `rgb` = `E/π`, `a` = amostras (0 = nada).
@@ -272,7 +276,32 @@ impl IdleRtPass {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&self.opaque_view),
+                    resource: wgpu::BindingResource::TextureView(&self.opaque_views[0]),
+                },
+            ],
+        })
+    }
+
+    fn spec_out_bind(&self, out: usize, input: usize) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.idle_rt.spec_out"),
+            layout: &self.out_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&self.spec_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&self.diff_views[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&self.opaque_views[input]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&self.opaque_views[out]),
                 },
             ],
         })
@@ -325,9 +354,13 @@ impl IdleRtPass {
             return;
         }
         self.slice = 0;
-        // Varredura fechada: filtra a difusa. 0 → 1 → 2 → 1 → 2: a última volta cai na textura lida pela composição.
+        // Varredura fechada: filtra a difusa (0 → 1 → 2 → 1 → 2) e o especular (0 → 2 → 1 → 2).
         for (filter, (input, out)) in self.filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
             run("idle-rt-filter", filter, self.out_bind(out, input), (cw.div_ceil(8), ch.div_ceil(8)));
+        }
+        let full = (self.width.div_ceil(8), self.height.div_ceil(8));
+        for (filter, (input, out)) in self.spec_filters.iter().zip([(0, 2), (2, 1), (1, 2)]) {
+            run("idle-rt-spec-filter", filter, self.spec_out_bind(out, input), full);
         }
         self.frame += 1;
     }
@@ -369,7 +402,7 @@ impl IdleRtPass {
         self.submit_still(queue, &base, &uniform, &self.resolve, self.out_bind(0, 2), full);
         self.key = None;
         self.frame = 0;
-        Some([self.spec_view.clone(), self.opaque_view.clone()])
+        Some([self.spec_view.clone(), self.opaque_views[0].clone()])
     }
 
     fn submit_still(
@@ -412,17 +445,18 @@ impl IdleRtPass {
         uniform.counts = [self.width, self.height, 0, 1];
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         let base = self.bindings.bind_groups(inputs, &self.uniform, &self.accum);
-        let out = self.out_bind(2, 0);
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("idle-rt-clear"),
-            timestamp_writes: None,
-        });
-        pass.set_pipeline(&self.clear);
-        for (slot, bind) in (0..).zip(&base) {
-            pass.set_bind_group(slot, bind, &[]);
+        for out in [self.spec_out_bind(2, 0), self.out_bind(2, 0)] {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("idle-rt-clear"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.clear);
+            for (slot, bind) in (0..).zip(&base) {
+                pass.set_bind_group(slot, bind, &[]);
+            }
+            pass.set_bind_group(3, &out, &[]);
+            pass.dispatch_workgroups(self.width.div_ceil(8), self.height.div_ceil(8), 1);
         }
-        pass.set_bind_group(3, &out, &[]);
-        pass.dispatch_workgroups(self.width.div_ceil(8), self.height.div_ceil(8), 1);
     }
 
     /// Alvos do quadro a que o passe se aplica (mesmo tamanho interno).

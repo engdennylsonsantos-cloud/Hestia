@@ -151,7 +151,9 @@ fn fs_taa(in: VsOut) -> @location(0) vec4<f32> {
         let hc = clamp(vec2<i32>(uv_hist * taa.size.xy), vec2<i32>(0), size_i - 1);
         let hist_depth = textureLoad(history, hc, 0).a;
         let tolerance = taa.depth.z * abs(depth_now);
-        if (hist_depth < d_min - tolerance || hist_depth > d_max + tolerance) {
+        // Em repouso progressivo sem movimento de câmera, sub-amostras de fios/bordas finas (cabos dos pendentes)
+        // alternam profundidade com a parede atrás e não podem descartar o histórico acumulado.
+        if ((taa.alpha.w < 16.0 || motion_px > 0.05) && (hist_depth < d_min - tolerance || hist_depth > d_max + tolerance)) {
             return vec4<f32>(cur, depth_now);
         }
 

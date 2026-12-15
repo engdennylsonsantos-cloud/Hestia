@@ -189,6 +189,8 @@ export interface PlanProfile {
   grids: boolean;
   /** Marcas de corte e elevação. */
   sectionMarks: boolean;
+  /** Linha das marcas de elevação na planta (false = só as marcas/pinos). */
+  elevationLines: boolean;
   /** Ambientes: preenchimento, contorno, diagonais e etiqueta de ambiente. */
   rooms: boolean;
   /** Diagonais de referência dos ambientes (planta de área). */
@@ -222,6 +224,7 @@ export const FLOOR_PLAN_PROFILE: PlanProfile = {
   tags: true,
   grids: true,
   sectionMarks: true,
+  elevationLines: true,
   rooms: true,
   referenceLines: false,
   underlay: true,
@@ -245,6 +248,7 @@ export const AREA_PLAN_PROFILE: PlanProfile = {
   tags: true,
   grids: true,
   sectionMarks: true,
+  elevationLines: true,
   rooms: true,
   referenceLines: true,
   underlay: false,
@@ -274,6 +278,7 @@ export function areaPlanProfile(plan: Pick<AreaPlan, 'graphics'>): PlanProfile {
     tags: g.showAnnotations,
     grids: g.showGrids === true,
     sectionMarks: g.showSectionMarks === true,
+    elevationLines: g.showElevationLines !== false,
     rooms: true,
     referenceLines: g.referenceLines !== 'never',
     underlay: g.showBelowLevel,

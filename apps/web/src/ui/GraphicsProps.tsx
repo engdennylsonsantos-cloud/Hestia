@@ -54,6 +54,7 @@ export function LevelGraphicsGroup({ levelId, planViewId }: { levelId: Id; planV
         </select>
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="lg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
+      <Row label={t('prd_fld_elevation_lines')}><Check id="lg-elev-lines" checked={g.elevationLines !== false} onChange={(x) => edit({ elevationLines: x })} /></Row>
       <div className="hint">{t('prd_msg_plot_keeps_line_weights')}</div>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => useUi.setState({ dialog: 'graphicsVisibility', dialogArg: planDialogTarget(levelId, planViewId) })}>{t('prd_btn_visibility_graphics')}</button></div>

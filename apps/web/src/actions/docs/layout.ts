@@ -28,6 +28,8 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   plan: { w: 180, h: 130 },
   areaPlan: { w: 180, h: 130 },
   areaTable: { w: 120, h: 120 },
+  scheduleTable: { w: 200, h: 120 },
+  sheetList: { w: 180, h: 100 },
   mepLegend: { w: 130, h: 60 },
   loadSchedule: { w: 230, h: 120 },
   mepTable: { w: 210, h: 140 },

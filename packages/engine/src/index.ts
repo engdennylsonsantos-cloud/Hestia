@@ -153,6 +153,7 @@ export * from './loteSchedule.ts';
 export * from './fixtureLote.ts';
 export * from './kernelTerreno.ts';
 export * from './kernelTerrenoServico.ts';
+export * from './kernelNodeHeadless.ts';
 export * from './terrenoVista.ts';
 export * from './terrenoIssues.ts';
 export * from './terrenoQuantities.ts';

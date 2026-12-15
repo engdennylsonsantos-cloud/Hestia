@@ -308,7 +308,7 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
   const withNotes: DxfLevelGeometry = {
     ...geo,
     ...(notes === undefined ? {} : { notes }),
-    ...(shown('annotation') ? { sectionMarks: sectionMarksDxfOf(p, vg.scale) } : {}),
+    ...(shown('annotation') ? { sectionMarks: sectionMarksDxfOf(p, vg.scale, { elevationLines: vg.elevationLines !== false }) } : {}),
   };
   const lineWeights = lineWeightsOf(p, levelId, withNotes, planId);
   const layerStyles = Object.fromEntries(dxfLayersOf(p, withNotes).map((layer): [string, DxfLayerStyle] => [

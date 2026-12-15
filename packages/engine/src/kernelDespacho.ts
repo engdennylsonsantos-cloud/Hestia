@@ -400,6 +400,15 @@ export const kernelPendente = (): boolean =>
 /** O gerenciador do kernel v2 já carregado (ou null). Usado pelo serviço do guarda-corpo. */
 export const gerenciadorDoKernel = (): GerenciadorKernelV2 | null => gerenciadorAtual;
 
+/**
+ * Instala um gerenciador já criado (caminho headless/Node, que compila o wasm em sincronia). Não liga o despacho de
+ * `resolveLevel`: só os serviços que consultam `gerenciadorDoKernel()` (terreno, guarda-corpo, cortina, massa) o veem.
+ */
+export function definirGerenciadorDoKernel(ger: GerenciadorKernelV2 | null): void {
+  gerenciadorAtual = ger;
+  if (ger?.ligado) motivoIndisponivel = null;
+}
+
 export const aguardarKernel = (): Promise<void> => carregando ?? Promise.resolve();
 
 /** Existe despachante instalado? */

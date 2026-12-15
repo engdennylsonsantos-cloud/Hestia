@@ -265,6 +265,7 @@ struct FrameSkyState {
     night_ev_cap: Option<f32>,
     night_look_strength: f32,
     night_local_tonemap: f32,
+    night_lamp_ev_bias: f32,
     has_lamps: bool,
     ibl_dir: [f32; 3],
 }
@@ -393,11 +394,16 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         0.0
     };
     let night_local_tonemap = if has_lamps && night_ramp > 0.3 {
-        0.36 * night_ramp
+        0.48 * night_ramp
     } else {
         0.0
     };
-    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 5.5 } else { 1.0 };
+    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 {
+        -1.15 * night_ramp
+    } else {
+        0.0
+    };
+    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 11.5 } else { 1.0 };
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -414,6 +420,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         night_ev_cap,
         night_look_strength,
         night_local_tonemap,
+        night_lamp_ev_bias,
         has_lamps,
         ibl_dir,
     }
@@ -3667,6 +3674,7 @@ impl FrameGraph {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
                 params.ev_limit = exposure_ev_limit;
+                params.bias += frame_sky.night_lamp_ev_bias;
                 // W66: interior fechado de dia não clareia além do teto do EV aplicado.
                 params.ev_cap = exposure_ev_cap;
                 params
@@ -5077,7 +5085,7 @@ impl FrameGraph {
                     settings.atmosphere.exposure.ev as f32,
                     exposure_ev_limit,
                     EXPOSURE_SETTLE_EV,
-                    mode_bias_ev(exposure_mode),
+                    mode_bias_ev(exposure_mode) + frame_sky.night_lamp_ev_bias,
                     exposure_ev_cap,
                 )
             });

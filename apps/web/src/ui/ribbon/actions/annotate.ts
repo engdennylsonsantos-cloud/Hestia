@@ -1,5 +1,5 @@
 import type { ActionResult } from '@hestia/action-api';
-import type { AutoCotaOptions } from '@hestia/engine';
+import type { AutoCotaOptions, AutoCotaSecaoOptions } from '@hestia/engine';
 import { areaPlanOf, type Id } from '@hestia/model';
 import { missingTags } from '../../../editor/areaPlanActions.ts';
 import { editor } from '../../../editor/controller.ts';
@@ -28,6 +28,7 @@ export async function applyAutoDimensions(opts: AutoCotaOptions): Promise<void> 
   for (const campo of [
     'lados', 'clique', 'offset', 'espacamento', 'geral', 'geometria', 'paredes', 'aberturas',
     'openingRef', 'wallRef', 'somenteExternas', 'escala', 'offsetMm', 'espacamentoMm', 'espessura',
+    'contornos', 'internas',
   ] as const) {
     const valor = opts[campo];
     if (valor !== undefined) params[campo] = valor;
@@ -43,6 +44,32 @@ export async function applyAutoDimensions(opts: AutoCotaOptions): Promise<void> 
           key: planId === undefined
             ? (n === 1 ? 'eds_msg_auto_dimensions_created_one' : 'eds_msg_auto_dimensions_created_many')
             : (n === 1 ? 'eds_msg_auto_dimensions_created_area_one' : 'eds_msg_auto_dimensions_created_area_many'),
+          args: { n },
+        },
+  });
+}
+
+/**
+ * Diálogo de cotas automáticas do corte/elevação → ação `cotas.secao`. O lote (remoção das automáticas da
+ * vista + novas cotas) entra num passo de desfazer.
+ */
+export async function applySectionDimensions(opts: AutoCotaSecaoOptions, sectionId?: string): Promise<void> {
+  const s = useUi.getState();
+  const id = sectionId ?? s.sectionId;
+  if (!id) return;
+  const params: Record<string, unknown> = { levelId: s.levelId, sectionId: id };
+  for (const campo of ['niveis', 'vaos', 'lado', 'escala', 'offsetMm', 'espacamentoMm'] as const) {
+    const valor = opts[campo];
+    if (valor !== undefined) params[campo] = valor;
+  }
+  const result = await callAction('cotas.secao', params);
+  applyAction(result, 'eds_undo_auto_dimensions');
+  const n = (result.commands ?? []).filter((c) => (c as { type?: string }).type === 'addDimension').length;
+  useUi.setState({
+    status: n === 0
+      ? { key: 'eds_msg_auto_dimensions_none' }
+      : {
+          key: n === 1 ? 'eds_msg_auto_dimensions_section_one' : 'eds_msg_auto_dimensions_section_many',
           args: { n },
         },
   });

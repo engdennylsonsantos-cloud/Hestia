@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- gerador único das cotas automáticas de planta (paredes, contornos de lajes/coberturas e cadeias internas). */
 import type { Vec2 } from '@hestia/geom';
 import {
   dimensionLeaderBandMm,
@@ -21,6 +22,7 @@ import { buildFrame, type WallFrame } from './frame.ts';
 import { openingEdge, openingExtents } from './openingExtents.ts';
 import { chamadasPrevistas } from './autoCotasTexto.ts';
 import { wallPlanes } from './wallPlanes.ts';
+import { resolveBoundary } from './outlineBound.ts';
 
 export { chamadasPrevistas } from './autoCotasTexto.ts';
 
@@ -94,6 +96,10 @@ export interface AutoCotaOptions {
   somenteExternas?: boolean;
   /** Só estas paredes (padrão: todas as do nível). */
   apenasParedes?: readonly Id[];
+  /** Inclui o contorno das lajes e coberturas do nível (com balanços) nas cadeias. Padrão `true`. */
+  contornos?: boolean;
+  /** Inclui as cadeias internas principais (uma horizontal e uma vertical pelo meio). Padrão `false`. */
+  internas?: boolean;
 }
 
 interface Trecho {
@@ -116,6 +122,11 @@ interface Caixa {
   x1: number;
   y0: number;
   y1: number;
+}
+
+interface Placa {
+  id: Id;
+  boundary: Vec2[];
 }
 
 type FrameDe = (w: Wall) => WallFrame | null;
@@ -291,11 +302,66 @@ function sombreada(w: Wall, paralelas: readonly Wall[], lado: LadoCota): boolean
   return escondidas / (amostras + 1) >= 0.99;
 }
 
-const caixaDe = (paredes: readonly Wall[]): Caixa => {
-  const xs = paredes.flatMap((w) => [w.a.x, w.b.x]);
-  const ys = paredes.flatMap((w) => [w.a.y, w.b.y]);
+const caixaDe = (paredes: readonly Wall[], placas: readonly Placa[]): Caixa => {
+  const pts = [
+    ...paredes.flatMap((w) => [w.a, w.b]),
+    ...placas.flatMap((pl) => pl.boundary),
+  ];
+  const xs = pts.map((v) => v.x);
+  const ys = pts.map((v) => v.y);
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 };
+
+/** Contornos das lajes e telhados do nível (o contorno vinculado da laje é resolvido na hora). */
+function placasDoNivel(p: Project, levelId: Id): Placa[] {
+  const out: Placa[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (e.kind === 'slab' && e.levelId === levelId) {
+      const resolvido = resolveBoundary(p, levelId, e).polygon;
+      const boundary = resolvido?.[0] ?? e.boundary;
+      if (boundary.length >= 3) out.push({ id: e.id, boundary });
+    } else if (e.kind === 'roof' && e.levelId === levelId && e.boundary.length >= 3) {
+      out.push({ id: e.id, boundary: e.boundary });
+    }
+  }
+  return out;
+}
+
+const normalDoLado = (lado: LadoCota): Vec2 =>
+  lado === 'sul' ? { x: 0, y: -1 } : lado === 'norte' ? { x: 0, y: 1 } : lado === 'oeste' ? { x: -1, y: 0 } : { x: 1, y: 0 };
+
+/** Arestas do contorno que dão para o lado, projetadas no eixo da cadeia (o balanço entra pelo próprio contorno). */
+function contornoPlacaDoLado(placas: readonly Placa[], lado: LadoCota): Trecho[] {
+  const horizontal = lado === 'sul' || lado === 'norte';
+  const alvo = normalDoLado(lado);
+  const out: Trecho[] = [];
+  for (const pl of placas) {
+    const ring = pl.boundary;
+    if (ring.length < 2) continue;
+    let area = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      area += a.x * b.y - b.x * a.y;
+    }
+    const sinal = area >= 0 ? 1 : -1;
+    let achou = false;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const nx = sinal > 0 ? dy : -dy;
+      const ny = sinal > 0 ? -dx : dx;
+      if (nx * alvo.x + ny * alvo.y > 1e-9) {
+        out.push({ t: horizontal ? a.x : a.y }, { t: horizontal ? b.x : b.y });
+        achou = true;
+      }
+    }
+    if (!achou) for (const v of ring) out.push({ t: horizontal ? v.x : v.y });
+  }
+  return out;
+}
 
 const maisProximo = (caixa: Caixa, q: Vec2): LadoCota => {
   const d: Array<[LadoCota, number]> = [
@@ -344,7 +410,7 @@ function paredesDoLado(
  * (eixo) das perpendiculares que avançam além delas. A primeira linha de cota parte daqui, qualquer que seja a referência
  * de medida das camadas (independente do `flipped`).
  */
-function baseDoLado(paralelas: readonly Wall[], perpendiculares: readonly Wall[], lado: LadoCota, frame: FrameDe): number {
+function baseDoLado(paralelas: readonly Wall[], perpendiculares: readonly Wall[], lado: LadoCota, frame: FrameDe, placas: readonly Placa[] = []): number {
   const horizontal = lado === 'sul' || lado === 'norte';
   const paraFora = lado === 'norte' || lado === 'leste';
   let base = paraFora ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
@@ -358,6 +424,9 @@ function baseDoLado(paralelas: readonly Wall[], perpendiculares: readonly Wall[]
     const normal = horizontal ? f.n.y : f.n.x;
     acumula((horizontal ? w.a.y : w.a.x) + normal * s1);
     acumula((horizontal ? w.a.y : w.a.x) + normal * s2);
+  }
+  for (const pl of placas) {
+    for (const v of pl.boundary) acumula(horizontal ? v.y : v.x);
   }
   if (!Number.isFinite(base)) return base;
   for (const w of perpendiculares) {
@@ -377,6 +446,7 @@ function camadasDoLado(
   aberturas: readonly Opening[],
   opts: AutoCotaOptions,
   frame: FrameDe,
+  contornoPlaca: readonly Trecho[] = [],
 ): Camada[] {
   const espessura = opts.espessura ?? 'vaoLivre';
   const ref: WallDimRef = espessura === 'eixo' ? 'axis' : espessura === 'vaoLivre' && refParede(p, opts) === 'axis' ? 'finish' : refParede(p, opts);
@@ -410,6 +480,7 @@ function camadasDoLado(
     facesPerp.push(t1, t2);
   }
   const contorno = [...livres, ...contornoPerp];
+  const contornoGeral = [...contorno, ...contornoPlaca];
 
   // Aberturas: a corrente vai de ponta a ponta da fachada e acrescenta o centro ou as arestas de cada vão.
   const vaos: Trecho[] = [];
@@ -434,12 +505,12 @@ function camadasDoLado(
   const camadas: Array<{ trechos: Trecho[]; ativa: boolean; pular: boolean }> = [
     { trechos: livre ? [...livres, ...facesPerp, ...vaos] : [...contorno, ...vaos], ativa: opts.aberturas !== false && vaos.length > 0, pular: livre },
     { trechos: [...livres, ...facesPerp], ativa: opts.paredes !== false, pular: livre },
-    { trechos: contorno, ativa: opts.geometria !== false, pular: false },
+    { trechos: contornoGeral, ativa: opts.geometria !== false, pular: false },
     {
-      trechos: contorno.length >= 2
+      trechos: contornoGeral.length >= 2
         ? [
-            contorno.reduce((m, x) => (x.t < m.t ? x : m)),
-            contorno.reduce((m, x) => (x.t > m.t ? x : m)),
+            contornoGeral.reduce((m, x) => (x.t < m.t ? x : m)),
+            contornoGeral.reduce((m, x) => (x.t > m.t ? x : m)),
           ].map((x) => ({ ...x }))
         : [],
       ativa: opts.geral !== false,
@@ -499,19 +570,22 @@ export function cotasAutomaticas(p: Project, levelId: Id, opts: AutoCotaOptions 
     .filter(isWall)
     .filter((w) => w.levelId === levelId && (!so || so.has(w.id)))
     .filter((w) => w.sag === 0 && comprimento(w) > MIN_TRECHO && (ehHorizontal(w) || ehVertical(w)));
-  if (paredes.length === 0) return [];
+  const placas = opts.contornos === false ? [] : placasDoNivel(p, levelId);
+  if (paredes.length === 0 && placas.length === 0) return [];
   const aberturas = Object.values(p.elements).filter((e): e is Opening => e.kind === 'door' || e.kind === 'window');
-  const caixa = caixaDe(paredes);
+  const caixa = caixaDe(paredes, placas);
+  const caixaParedes = paredes.length > 0 ? caixaDe(paredes, []) : null;
 
   const out: Dimension[] = [];
   for (const nome of ladosDe(opts, caixa)) {
     const { paralelas, perpendiculares } = paredesDoLado(paredes, nome, caixa, somenteExternas, frame);
-    if (paralelas.length === 0) continue;
-    const base = baseDoLado(paralelas, perpendiculares, nome, frame);
+    const contornoPlaca = contornoPlacaDoLado(placas, nome);
+    if (paralelas.length === 0 && contornoPlaca.length === 0) continue;
+    const base = baseDoLado(paralelas, perpendiculares, nome, frame, placas);
     if (!Number.isFinite(base)) continue;
     const lado: Lado = { nome, horizontal: nome === 'sul' || nome === 'norte', base };
     const mid = lado.horizontal ? (caixa.x0 + caixa.x1) / 2 : (caixa.y0 + caixa.y1) / 2;
-    const camadas = camadasDoLado(p, lado, mid, paralelas, perpendiculares, aberturas, opts, frame);
+    const camadas = camadasDoLado(p, lado, mid, paralelas, perpendiculares, aberturas, opts, frame, contornoPlaca);
     // A cadeia seguinte parte da faixa de texto da anterior quando esta tem valores com chamada (e não da linha dela),
     // para que nenhuma chamada cruze a cota vizinha.
     let dist = offset;
@@ -521,6 +595,63 @@ export function cotasAutomaticas(p: Project, levelId: Id, opts: AutoCotaOptions 
       // Uma pista leva até dois valores (um de cada lado); mais chamadas pedem mais pistas, todas dentro da faixa.
       dist += chamadas > 0 ? Math.max(espacamento, faixa(Math.ceil(chamadas / 2))) : espacamento;
     });
+  }
+  if (opts.internas && caixaParedes) {
+    out.push(...cadeiasInternas(p, levelId, paredes, frame, opts, caixaParedes));
+  }
+  return out;
+}
+
+/** Cadeia interna principal: reta pelo meio do edifício, com as faces das paredes que a cruzam (vãos e espessuras). */
+function cadeiasInternas(
+  p: Project,
+  levelId: Id,
+  paredes: readonly Wall[],
+  frame: FrameDe,
+  opts: AutoCotaOptions,
+  caixa: Caixa,
+): Dimension[] {
+  const espessura = opts.espessura ?? 'vaoLivre';
+  const ref: WallDimRef = espessura === 'eixo' ? 'axis' : espessura === 'vaoLivre' && refParede(p, opts) === 'axis' ? 'finish' : refParede(p, opts);
+  const out: Dimension[] = [];
+  for (const horizontal of [true, false]) {
+    const mid = horizontal ? (caixa.y0 + caixa.y1) / 2 : (caixa.x0 + caixa.x1) / 2;
+    const selecionadas = paredes
+      .filter((w) => (horizontal ? ehVertical(w) : ehHorizontal(w)))
+      .filter((w) => {
+        const lo = horizontal ? Math.min(w.a.y, w.b.y) : Math.min(w.a.x, w.b.x);
+        const hi = horizontal ? Math.max(w.a.y, w.b.y) : Math.max(w.a.x, w.b.x);
+        return lo - MESMA <= mid && hi + MESMA >= mid;
+      });
+    if (selecionadas.length < 2) continue;
+    const temInterna = selecionadas.some((w) =>
+      horizontal
+        ? w.a.x > caixa.x0 + TOL_JUNCAO && w.a.x < caixa.x1 - TOL_JUNCAO
+        : w.a.y > caixa.y0 + TOL_JUNCAO && w.a.y < caixa.y1 - TOL_JUNCAO,
+    );
+    if (!temInterna) continue;
+    const trechos: Trecho[] = [];
+    for (const w of selecionadas) {
+      const f = frame(w);
+      if (!f) continue;
+      const [s1, s2] = facesS(f, ref);
+      const normal = horizontal ? f.n.x : f.n.y;
+      const base = horizontal ? w.a.x : w.a.y;
+      trechos.push({ t: base + normal * s1, ref: refPlano(w, f, ref, s1), esp: w.id });
+      trechos.push({ t: base + normal * s2, ref: refPlano(w, f, ref, s2), esp: w.id });
+    }
+    const ts = ordenar(trechos);
+    const segs = segmentos(ts, espessura === 'vaoLivre');
+    if (segs.length < 2) continue;
+    const prefixo = `auto-${levelId}-interna-${horizontal ? 'h' : 'v'}`;
+    for (const { i, t0, t1 } of segs) {
+      const a: Vec2 = horizontal ? { x: t0, y: mid } : { x: mid, y: t0 };
+      const b: Vec2 = horizontal ? { x: t1, y: mid } : { x: mid, y: t1 };
+      const refs: Dimension['refs'] = {};
+      if (ts[i]!.ref) refs.a = ts[i]!.ref;
+      if (ts[i + 1]!.ref) refs.b = ts[i + 1]!.ref;
+      out.push({ id: `${prefixo}-${i}`, a, b, offset: 0, ...(refs.a || refs.b ? { refs } : {}) });
+    }
   }
   return out;
 }
@@ -536,13 +667,17 @@ export function cotasAutomaticasSubstituidas(
   existentes: readonly Dimension[],
   levelId: Id,
   novas: readonly Dimension[],
-  opts: Pick<AutoCotaOptions, 'lados'> = {},
+  opts: Pick<AutoCotaOptions, 'lados' | 'internas'> = {},
 ): Id[] {
   if (novas.length === 0) return [];
   const escolha = opts.lados ?? 'todos';
   const lados = new Set<LadoCota>(escolha === 'todos' ? LADOS : escolha === 'maisProximo' ? [] : [escolha]);
+  let internas = escolha === 'todos' || opts.internas === true;
   for (const n of novas) {
     for (const l of LADOS) if (n.id.startsWith(`auto-${levelId}-${l}-`)) lados.add(l);
+    if (n.id.startsWith(`auto-${levelId}-interna-`)) internas = true;
   }
-  return existentes.filter((d) => [...lados].some((l) => d.id.startsWith(`auto-${levelId}-${l}-`))).map((d) => d.id);
+  return existentes
+    .filter((d) => [...lados].some((l) => d.id.startsWith(`auto-${levelId}-${l}-`)) || (internas && d.id.startsWith(`auto-${levelId}-interna-`)))
+    .map((d) => d.id);
 }

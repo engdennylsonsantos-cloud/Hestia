@@ -66,6 +66,8 @@ export const PT_EDITOR_STATUS = {
   eds_msg_copy_links_unlinked: 'Cópias desvinculadas: continuam no projeto, mas não sincronizam mais. Ctrl+Z desfaz.',
 
   // Cotas automáticas
+  eds_msg_auto_dimensions_section_one: '{n} cota vertical criada no corte/elevação. Ctrl+Z desfaz.',
+  eds_msg_auto_dimensions_section_many: '{n} cotas verticais criadas no corte/elevação. Ctrl+Z desfaz.',
   eds_msg_auto_dimensions_none: 'Nenhuma cota gerada: confira as camadas escolhidas e os lados com parede paralela.',
   eds_msg_auto_dimensions_created_one: '{n} cota automática criada no nível. Ctrl+Z desfaz.',
   eds_msg_auto_dimensions_created_many: '{n} cotas automáticas criadas no nível. Ctrl+Z desfaz.',
@@ -316,6 +318,8 @@ export const EN_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_copy_links_unlinked: 'Copies unlinked: they stay in the project but no longer synchronize. Ctrl+Z to undo.',
 
   // Cotas automáticas
+  eds_msg_auto_dimensions_section_one: '{n} vertical dimension created in the section/elevation. Ctrl+Z to undo.',
+  eds_msg_auto_dimensions_section_many: '{n} vertical dimensions created in the section/elevation. Ctrl+Z to undo.',
   eds_msg_auto_dimensions_none: 'No dimensions generated: check the chosen layers and the sides with a parallel wall.',
   eds_msg_auto_dimensions_created_one: '{n} automatic dimension created on the level. Ctrl+Z to undo.',
   eds_msg_auto_dimensions_created_many: '{n} automatic dimensions created on the level. Ctrl+Z to undo.',
@@ -559,6 +563,8 @@ export const ES_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_copy_link_select_unlink: 'Seleccione un elemento de planta tipo (copia vinculada) para desvincular.',
   eds_msg_copy_links_unlinked: 'Copias desvinculadas: siguen en el proyecto, pero ya no se sincronizan. Ctrl+Z deshace.',
 
+  eds_msg_auto_dimensions_section_one: '{n} cota vertical creada en la sección/elevación. Ctrl+Z deshace.',
+  eds_msg_auto_dimensions_section_many: '{n} cotas verticales creadas en la sección/elevación. Ctrl+Z deshace.',
   eds_msg_auto_dimensions_none: 'Ninguna cota generada: revise las capas elegidas y los lados con muro paralelo.',
   eds_msg_auto_dimensions_created_one: '{n} cota automática creada en el nivel. Ctrl+Z deshace.',
   eds_msg_auto_dimensions_created_many: '{n} cotas automáticas creadas en el nivel. Ctrl+Z deshace.',
@@ -794,6 +800,8 @@ export const DE_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_copy_link_select_unlink: 'Wählen Sie ein Element des Regelgeschosses (verknüpfte Kopie) zum Trennen.',
   eds_msg_copy_links_unlinked: 'Kopien getrennt: Sie bleiben im Projekt, synchronisieren aber nicht mehr. Ctrl+Z macht rückgängig.',
 
+  eds_msg_auto_dimensions_section_one: '{n} senkrechtes Maß im Schnitt/in der Ansicht erstellt. Ctrl+Z macht rückgängig.',
+  eds_msg_auto_dimensions_section_many: '{n} senkrechte Maße im Schnitt/in der Ansicht erstellt. Ctrl+Z macht rückgängig.',
   eds_msg_auto_dimensions_none: 'Keine Maße erzeugt: Prüfen Sie die gewählten Schichten und die Seiten mit paralleler Wand.',
   eds_msg_auto_dimensions_created_one: '{n} automatisches Maß in der Ebene erstellt. Ctrl+Z macht rückgängig.',
   eds_msg_auto_dimensions_created_many: '{n} automatische Maße in der Ebene erstellt. Ctrl+Z macht rückgängig.',
@@ -1029,6 +1037,8 @@ export const FR_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_copy_link_select_unlink: 'Sélectionnez un élément d\'étage courant (copie liée) à détacher.',
   eds_msg_copy_links_unlinked: 'Copies détachées : elles restent dans le projet mais ne se synchronisent plus. Ctrl+Z annule.',
 
+  eds_msg_auto_dimensions_section_one: '{n} cote verticale créée dans la coupe/l\'élévation. Ctrl+Z annule.',
+  eds_msg_auto_dimensions_section_many: '{n} cotes verticales créées dans la coupe/l\'élévation. Ctrl+Z annule.',
   eds_msg_auto_dimensions_none: 'Aucune cote générée : vérifiez les calques choisis et les côtés avec un mur parallèle.',
   eds_msg_auto_dimensions_created_one: '{n} cote automatique créée sur le niveau. Ctrl+Z annule.',
   eds_msg_auto_dimensions_created_many: '{n} cotes automatiques créées sur le niveau. Ctrl+Z annule.',
@@ -1264,6 +1274,8 @@ export const IT_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_copy_link_select_unlink: 'Seleziona un elemento del piano tipo (copia collegata) da scollegare.',
   eds_msg_copy_links_unlinked: 'Copie scollegate: restano nel progetto ma non si sincronizzano più. Ctrl+Z annulla.',
 
+  eds_msg_auto_dimensions_section_one: '{n} quota verticale creata nella sezione/prospetto. Ctrl+Z annulla.',
+  eds_msg_auto_dimensions_section_many: '{n} quote verticali create nella sezione/prospetto. Ctrl+Z annulla.',
   eds_msg_auto_dimensions_none: 'Nessuna quota generata: controlla gli strati scelti e i lati con parete parallela.',
   eds_msg_auto_dimensions_created_one: '{n} quota automatica creata sul livello. Ctrl+Z annulla.',
   eds_msg_auto_dimensions_created_many: '{n} quote automatiche create sul livello. Ctrl+Z annulla.',
@@ -1499,6 +1511,8 @@ export const PL_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_copy_link_select_unlink: 'Wybierz element kondygnacji typowej (kopia powiązana) do odłączenia.',
   eds_msg_copy_links_unlinked: 'Kopie odłączone: pozostają w projekcie, ale nie synchronizują się już. Ctrl+Z cofa.',
 
+  eds_msg_auto_dimensions_section_one: '{n} wymiar pionowy utworzony w przekroju/elewacji. Ctrl+Z cofa.',
+  eds_msg_auto_dimensions_section_many: '{n} wymiary pionowe utworzone w przekroju/elewacji. Ctrl+Z cofa.',
   eds_msg_auto_dimensions_none: 'Nie wygenerowano wymiarów: sprawdź wybrane warstwy i boki z równoległą ścianą.',
   eds_msg_auto_dimensions_created_one: 'Utworzono {n} wymiar automatyczny na poziomie. Ctrl+Z cofa.',
   eds_msg_auto_dimensions_created_many: 'Utworzono {n} wymiarów automatycznych na poziomie. Ctrl+Z cofa.',

@@ -1,7 +1,8 @@
 import { buildPdf, num } from './pdfWriter.ts';
 import { pdfString, textWidthMm } from './helvetica.ts';
 import type { Lang } from '../i18n.ts';
-import type { PdfFill, PdfGroup, PdfPath, PdfPoint, PdfSheet, PdfText } from './types.ts';
+import type { PdfFill, PdfGroup, PdfImage, PdfPath, PdfPoint, PdfSheet, PdfText } from './types.ts';
+import type { PdfImageSpec } from './pdfWriter.ts';
 
 /** Milímetros para pontos tipográficos (1 pt = 25,4 / 72 mm). */
 const PT_PER_MM = 72 / 25.4;
@@ -46,10 +47,16 @@ function textOps(t: PdfText): string {
   return `BT /F1 ${toPt(t.sizeMm)} Tf ${rgbOperands(t.color)} rg ${num(cos)} ${num(sin)} ${num(-sin)} ${num(cos)} ${toPt(x)} ${toPt(y)} Tm ${pdfString(t.text)} Tj ET`;
 }
 
-function groupOps(g: PdfGroup): string {
+/** Imagem na página: matriz que leva o quadrado unitário à caixa em mm de papel; `name` é o recurso da página. */
+function imageOps(im: PdfImage, index: number): string {
+  return `q ${toPt(im.w)} 0 0 ${toPt(im.h)} ${toPt(im.at.x)} ${toPt(im.at.y)} cm /Im${index} Do Q`;
+}
+
+function groupOps(g: PdfGroup, addImage: (im: PdfImage) => number): string {
   const out: string[] = ['q'];
   if (g.clip) out.push(`${toPt(g.clip.x)} ${toPt(g.clip.y)} ${toPt(g.clip.w)} ${toPt(g.clip.h)} re W n`);
   for (const f of g.fills) out.push(fillOps(f));
+  for (const im of g.images ?? []) if (im.pixels) out.push(imageOps(im, addImage(im)));
   for (const s of g.paths) out.push(strokeOps(s));
   for (const t of g.texts) out.push(textOps(t));
   out.push('Q');
@@ -61,10 +68,11 @@ function groupOps(g: PdfGroup): string {
  * (mm × 72/25,4); textos em Helvetica; cada grupo com recorte fica dentro da caixa da vista.
  */
 export function exportSheetsPdf(sheets: PdfSheet[], title = 'Hestia', lang: Lang = 'pt'): Uint8Array {
-  const pages = sheets.map((s) => ({
-    widthPt: s.widthMm * PT_PER_MM,
-    heightPt: s.heightMm * PT_PER_MM,
-    content: s.groups.map(groupOps).join('\n'),
-  }));
+  const pages = sheets.map((s) => {
+    const images: PdfImageSpec[] = [];
+    const addImage = (im: PdfImage): number => images.push({ widthPx: im.pixels!.w, heightPx: im.pixels!.h, rgb: im.pixels!.rgb }) - 1;
+    const content = s.groups.map((g) => groupOps(g, addImage)).join('\n');
+    return { widthPt: s.widthMm * PT_PER_MM, heightPt: s.heightMm * PT_PER_MM, content, images };
+  });
   return buildPdf(pages, title, lang);
 }

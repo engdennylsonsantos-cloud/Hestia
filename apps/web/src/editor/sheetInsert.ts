@@ -6,6 +6,7 @@ import {
   sectionLineOf,
   sheetInnerBox,
   sheetOf,
+  stampBoxOf,
   viewSourceIssue,
   viewportIssue,
   type Id,
@@ -133,16 +134,16 @@ const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a
  * Primeiro lugar livre para uma caixa nova na prancha, com 10 mm de afastamento das vistas existentes (e das já
  * planejadas) e sem tocar o carimbo; null se não houver. É o que a inserção em lote e a prévia da janela usam.
  */
-export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size): { x: number; y: number } | null {
+export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stampBox?: Rect): { x: number; y: number } | null {
   const inner = sheetInnerBox(sheet);
-  const stamp: Rect = { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const stamp: Rect = stampBox ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
   // As vistas já planejadas entram como obstáculos crescidos: é o que garante os 10 mm entre elas.
   const obstacles = [...sheet.viewports, ...planned].map((v) => ({
     ...v,
     at: { x: v.at.x - SPACING_MM, y: v.at.y - SPACING_MM },
     size: { w: v.size.w + SPACING_MM * 2, h: v.size.h + SPACING_MM * 2 },
   }));
-  const at = freeSpot({ ...sheet, viewports: obstacles }, size);
+  const at = freeSpot({ ...sheet, viewports: obstacles }, size, stamp);
   const rect: Rect = { x: at.x, y: at.y, w: size.w, h: size.h };
   const fits =
     at.x >= inner.x0 - 1e-6 &&
@@ -180,7 +181,7 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
     // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
     // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
     const centra = reqs.length === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(req.view);
-    const spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size);
+    const spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size, stampBoxOf(store.project, sheet));
     if (!spot) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     const at = spot;
     planned.push({ id: newViewportId(), view: req.view, at, size, scale });

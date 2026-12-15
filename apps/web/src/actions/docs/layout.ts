@@ -9,6 +9,7 @@
 import {
   projectSheets,
   sheetInnerBox,
+  stampBoxOf,
   type Project,
   type Sheet,
   type SheetViewSource,
@@ -35,6 +36,8 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   section: { w: 180, h: 100 },
   familyDetail: { w: 180, h: 130 },
   '3d': { w: 180, h: 130 },
+  freeText: { w: 80, h: 30 },
+  freeImage: { w: 50, h: 50 },
 };
 
 /** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
@@ -54,7 +57,7 @@ function sobrepoe(a: Caixa, b: Caixa): boolean {
 }
 
 /** Caixa do carimbo na folha (canto inferior direito, crescendo com as revisões). */
-function caixaCarimbo(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'>): Caixa {
+function caixaCarimbo(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>): Caixa {
   const box = sheetInnerBox(s);
   return { x: box.x1 - STAMP_W, y: box.y0, w: STAMP_W, h: alturaCarimbo(s) };
 }
@@ -80,11 +83,12 @@ export function encaixarNaFolha(s: Folha, size: Tamanho, at: { x: number; y: num
  * existentes nem o carimbo. Sem lugar livre, o canto inferior esquerdo.
  */
 export function pontoLivre(
-  s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'>,
+  s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm' | 'stamp'>>,
   size: Tamanho,
+  p?: Pick<Project, 'stampTemplates'>,
 ): { x: number; y: number } {
   const box = sheetInnerBox(s);
-  const carimbo = caixaCarimbo(s);
+  const carimbo = p && s.stamp ? stampBoxOf(p, { ...s, stamp: s.stamp }) : caixaCarimbo(s);
   const ocupado = (r: Caixa): boolean =>
     sobrepoe(r, carimbo) || s.viewports.some((v) => sobrepoe(r, { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h }));
   for (let y = box.y0; y + size.h <= box.y1 + 1e-6; y += PASSO_GRADE) {

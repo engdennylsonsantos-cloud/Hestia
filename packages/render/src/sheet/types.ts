@@ -41,11 +41,21 @@ export interface SheetText {
   color: string;
 }
 
+/** Imagem raster na folha (logotipo, imagem livre): caixa em mm de papel, y para cima, `src` em data URL PNG/JPEG. */
+export interface SheetImage {
+  at: SheetPoint;
+  w: number;
+  h: number;
+  src: string;
+}
+
 export interface SheetGroup {
   clip: SheetRect | null;
   fills: SheetFill[];
   paths: SheetPath[];
   texts: SheetText[];
+  /** Imagens do grupo (ausente = nenhuma). */
+  images?: SheetImage[];
 }
 
 export interface SheetDrawList {
@@ -55,7 +65,7 @@ export interface SheetDrawList {
 }
 
 /** Partes de uma vista já na coordenada da folha (mm), antes de entrarem num grupo com recorte. */
-export type ViewportParts = Pick<SheetGroup, 'fills' | 'paths' | 'texts'>;
+export type ViewportParts = Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>;
 
 export const emptyParts = (): ViewportParts => ({ fills: [], paths: [], texts: [] });
 

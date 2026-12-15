@@ -8,6 +8,7 @@ import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraul
 import { unifilarPartsOf } from './unifilar.ts';
 import { familyDetailPartsOf } from './familyDetail.ts';
 import { vista3dParts } from './vista3d.ts';
+import { freeImageParts, freeTextParts } from './freeItems.ts';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
 import type { Lang } from '../i18n.ts';
 
@@ -33,6 +34,10 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return familyDetailPartsOf(p, v);
     case '3d':
       return vista3dParts(p, v);
+    case 'freeText':
+      return freeTextParts(v, v.view);
+    case 'freeImage':
+      return freeImageParts(v, v.view);
   }
 }
 
@@ -126,5 +131,6 @@ export function shiftedParts(parts: ViewportParts, shift: SheetPoint): ViewportP
     fills: parts.fills.map((f) => ({ ...f, polygons: f.polygons.map((poly) => poly.map((ring) => ring.map(mv))) })),
     paths: parts.paths.map((s) => ({ ...s, pts: s.pts.map(mv) })),
     texts: parts.texts.map((t) => ({ ...t, at: mv(t.at) })),
+    ...(parts.images ? { images: parts.images.map((im) => ({ ...im, at: mv(im.at) })) } : {}),
   };
 }

@@ -549,6 +549,7 @@ function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[
     for (const s of o.symbol) out.push({ layer, pts: s.pts, closed: s.closed, dashed: s.dashed === true });
   }
   for (const boundary of geo.notes?.regions ?? []) if (boundary.length >= 3) push(DXF_LAYER_DETALHE, [[boundary]]);
+  for (const pl of geo.notes?.polylines ?? []) if (pl.pts.length >= 2) out.push({ layer: pl.layer, pts: pl.pts, closed: pl.closed });
   for (const c of geo.curtains ?? []) out.push({ layer: c.layer, pts: c.pts, closed: c.closed, ...(c.dashed === true ? { dashed: true } : {}) });
   for (const tn of geo.terreno ?? []) {
     if (tn.pts.length >= 2) out.push({ layer: tn.layer, pts: tn.pts, closed: tn.closed, ...(tn.dashed === true ? { dashed: true } : {}), ...(tn.elevation === undefined ? {} : { elevation: tn.elevation }) });

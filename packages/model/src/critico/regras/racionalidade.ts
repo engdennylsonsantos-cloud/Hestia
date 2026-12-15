@@ -151,12 +151,22 @@ export const RAC_APOIO: Regra = {
   nivelPadrao: 'observacao',
   aplica: (c) => c.planta.pavimentos.some((p, i) => i > 0 && temParedes(p) && c.planta.pavimentos[i - 1]!.paredes.length >= 3),
   verifica(ctx) {
-    const { apoioTolerancia, apoioTrechoImportante } = ctx.perfil.racionalidade;
+    const { apoioTolerancia, apoioTrechoImportante, apoioBalancoMax } = ctx.perfil.racionalidade;
     const ps = ctx.planta.pavimentos;
     return porPavimento(ctx, (pav) => {
       const abaixo = ps[ps.indexOf(pav) - 1];
       if (!abaixo || abaixo.paredes.length < 3) return [];
       const inf = abaixo.paredes.filter((p) => Math.abs(p.sag) < 1e-3);
+      const vigasApoio = [...abaixo.vigas, ...pav.vigas];
+      const lajes = pav.lajes;
+      const apoioSob = (p: Vec2): boolean => {
+        if (inf.some((l) => distanciaAoEixo(p, l) <= apoioTolerancia)) return true;
+        if (vigasApoio.some((v) => distanciaAoEixo(p, v) <= apoioTolerancia + v.espessura / 2)) return true;
+        if (!lajes.some((l) => pointInPolygon(p, l.poligono))) return false;
+        // A laje do pavimento recebe a parede; fora da projeção dos ambientes de baixo, só conta o balanço dentro do limite.
+        if (abaixo.ambientes.some((a) => pointInPolygon(p, a.poligono))) return true;
+        return inf.some((l) => distanciaAoEixo(p, l) <= apoioBalancoMax + apoioTolerancia) || vigasApoio.some((v) => distanciaAoEixo(p, v) <= apoioBalancoMax + apoioTolerancia + v.espessura / 2);
+      };
       const out: ProblemaCritico[] = [];
       for (const w of eixosDe(pav)) {
         if (w.comprimento < 0.6) continue;
@@ -166,7 +176,7 @@ export const RAC_APOIO: Regra = {
         for (let k = 0; k <= n; k++) {
           const t = k / n;
           const p = { x: w.parede.a.x + (w.parede.b.x - w.parede.a.x) * t, y: w.parede.a.y + (w.parede.b.y - w.parede.a.y) * t };
-          if (!inf.some((l) => distanciaAoEixo(p, l) <= apoioTolerancia)) sem++;
+          if (!apoioSob(p)) sem++;
         }
         const semComp = (sem / (n + 1)) * w.comprimento;
         if (semComp < 0.6) continue;
@@ -187,8 +197,8 @@ export const RAC_APOIO: Regra = {
             elementoIds: [w.parede.id, ...(cand ? [cand.parede.id] : [])],
             medido: arred(semComp),
             recomendado: externa ? 0 : apoioTrechoImportante,
-            mensagem: `A ${dW} (${pav.nome}) tem ${m1(semComp)} de ${m1(w.comprimento)} sem parede a menos de ${m1(apoioTolerancia)} embaixo, em ${abaixo.nome}${externa ? ', e é parede externa' : ''}: verifique viga de transição (o crítico ainda não lê vigas).`,
-            sugestao: cobre ? `Verifique viga de transição ou mover a ${dW} ${m1(Math.abs(desloc), 3)} para o ${sentido}, para cair sobre a ${descreveParede(abaixo, cand!.parede)} do pavimento de baixo.` : `Verifique viga de transição para os ${m1(semComp)} sem apoio, ou leve a parede para cima de uma parede do pavimento de baixo.`,
+            mensagem: `A ${dW} (${pav.nome}) tem ${m1(semComp)} de ${m1(w.comprimento)} sem parede, viga ou laje de apoio a menos de ${m1(apoioTolerancia)} embaixo, em ${abaixo.nome}${externa ? ', e é parede externa' : ''}: verifique viga de transição.`,
+            sugestao: cobre ? `Verifique viga de transição ou mover a ${dW} ${m1(Math.abs(desloc), 3)} para o ${sentido}, para cair sobre a ${descreveParede(abaixo, cand!.parede)} do pavimento de baixo.` : `Verifique viga de transição para os ${m1(semComp)} sem apoio, ou leve a parede para cima de uma parede, viga ou laje do pavimento de baixo.`,
             sugestaoEstruturada: cobre ? { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { referenciaId: cand!.parede.id, deslocamento: arred(Math.abs(desloc) * 1000) / 1000, nx: arred(w.n.x * Math.sign(desloc || 1)), ny: arred(w.n.y * Math.sign(desloc || 1)) } } : { acao: 'apoiar_parede', elementoId: w.parede.id, parametros: { viga: true, trecho: arred(semComp) } },
           }),
         );

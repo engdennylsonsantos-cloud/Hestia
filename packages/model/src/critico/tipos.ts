@@ -1,4 +1,5 @@
 import type { Polygon, Vec2 } from '@hestia/geom';
+import type { Lang } from '../i18n.ts';
 import type { Id } from '../types.ts';
 
 /** Gravidade de um problema: compromete o uso, a qualidade clara, ou é refinamento. */
@@ -57,6 +58,8 @@ export interface AberturaAnalisavel {
   /** Largura de passagem que a análise usa (a nominal do vão). */
   larguraLivre: number;
   areaVao: number;
+  /** Fração do vão que conta como área iluminante (1 janela/vão livre; fração de vidro em porta envidraçada). */
+  fatorIluminacao?: number;
   /** Fração do vão que realmente abre para ventilar (0 fixa … 1). */
   fatorVentilacao: number;
   folhas: number;
@@ -258,6 +261,12 @@ export interface ParedeResumo {
   espessura: number;
 }
 
+/** Laje do pavimento (contorno externo + furos), usada como apoio de parede do pavimento superior. */
+export interface LajeResumo {
+  id: Id;
+  poligono: Polygon;
+}
+
 export interface PavimentoAnalisavel {
   id: Id;
   nome: string;
@@ -270,6 +279,10 @@ export interface PavimentoAnalisavel {
   escadas: EscadaResumo[];
   moveis: MovelResumo[];
   paredes: ParedeResumo[];
+  /** Lajes do pavimento (contorno em planta). */
+  lajes: LajeResumo[];
+  /** Vigas do pavimento (eixo, largura em `espessura` e flecha em `sag`). */
+  vigas: ParedeResumo[];
   areaAmbientes: number;
   areaCirculacao: number;
 }
@@ -322,6 +335,8 @@ export interface ProblemaCritico {
 export interface ContextoRegra {
   planta: PlantaAnalisavel;
   perfil: import('./perfis.ts').PerfilCritico;
+  /** Idioma das mensagens novas (pt por padrão). */
+  lang?: Lang;
 }
 
 export interface Regra {

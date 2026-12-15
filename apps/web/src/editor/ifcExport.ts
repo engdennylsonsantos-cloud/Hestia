@@ -1,4 +1,4 @@
-import { union, type MultiPolygon } from '@hestia/geom';
+import { unionClipper, type MultiPolygon } from '@hestia/geom';
 import {
   servicoGuardaCorpo,
   ServicoGuardaCorpo,
@@ -82,7 +82,8 @@ function slabPlanes(topZ: number, bottomZ: number, slope: { origin: { x: number;
 function wallsOfLevel(p: Project, levelId: Id): IfcGeometry['walls'] {
   const level = resolveLevel(p, levelId);
   return Object.values(level.walls).map((rw) => {
-    const footprint = rw.layers.reduce<MultiPolygon>((acc, l) => union(acc, l.fragment), []);
+    // `unionClipper`: a união comum pode perder fatias de camadas finas encostadas, e a parede sairia incompleta ou nem sairia.
+    const footprint = unionClipper(...rw.layers.map((l) => l.fragment));
     const geo: IfcWallGeo = { wallId: rw.wallId, footprints: footprint.map((poly) => poly as IfcPolygon), baseZ: rw.baseZ, height: rw.height };
     // Topo com perfil (anexado ao telhado/piso ou editado): o exportador recorta a pegada por esse perfil, em vez de subir até o
     // ponto mais alto (oitão atravessando o telhado). Parede reta e vertical; curva ou inclinada segue pelos caminhos abaixo.

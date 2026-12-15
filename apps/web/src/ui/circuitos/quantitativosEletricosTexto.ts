@@ -43,7 +43,7 @@ export function bitolaTexto(bitola: number | null): string {
 /** Grupo dos cabos da fiação: quantidade = condutores (lances), medida = metros a comprar com a sobra configurada. */
 export const GRUPO_CABO = 'Cabo';
 
-/** "2,5 mm² preto": seção e cor do cabo. */
+/** Texto do cabo: seção em milímetros quadrados e cor. */
 export function textoDoCabo(l: LinhaCabo): string {
   return `${numeroMep(l.secaoMm2, l.secaoMm2 % 1 === 0 ? 0 : 1)} mm² ${l.corNome}`; // units-ok: seção do cabo em mm²
 }

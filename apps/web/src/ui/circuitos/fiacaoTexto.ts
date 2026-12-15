@@ -14,7 +14,7 @@ const CHAVE_COR: Record<string, string> = { preto: 'fio_cor_preto', azul: 'fio_c
 /** Nome da cor traduzido; cor personalizada (#rrggbb) aparece como está. */
 export const corDoCondutor = (c: Pick<CondutorNoTrecho, 'corNome'>, t: Tradutor): string => (CHAVE_COR[c.corNome] ? t(CHAVE_COR[c.corNome]!) : c.corNome);
 
-/** Uma linha por condutor: "Neutro 1,5 mm² · azul · C1". */
+/** Uma linha por condutor: papel, seção em milímetros quadrados, cor e circuito. */
 export function linhaDoCondutor(p: Pick<Project, 'circuitosEletricos'>, c: CondutorNoTrecho, t: Tradutor): string {
   return t('fio_linha', {
     papel: t(`fio_papel_${c.papel}`),

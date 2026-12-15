@@ -9,6 +9,7 @@ import {
 } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, newId, type Component, type Id, type Project } from '@hestia/model';
 import { posicionarPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
+import { fmtNumLang } from './i18n.ts';
 import { regrasDoDominio, type ContextoTraco } from './tuboApoio.ts';
 import { aparar, garantirFamilias, inserirConexao } from './tuboDerivacao.ts';
 import { extremosDoTubo, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
@@ -53,7 +54,7 @@ function anguloDesvioGraus(uIn: V3, uOut: V3): number {
 }
 
 function formatarGraus(g: number): string {
-  return Number.isInteger(g) ? String(g) : g.toFixed(1).replace('.', ',');
+  return fmtNumLang(g, Number.isInteger(g) ? 0 : 1, 'pt');
 }
 
 function checarPontaContraTubo(

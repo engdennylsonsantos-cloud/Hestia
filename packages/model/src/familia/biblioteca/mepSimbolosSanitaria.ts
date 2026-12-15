@@ -9,8 +9,8 @@ function arcoOval(cx: string, cy: string, rx: string, ry: string, deRad: number,
   const pts: [string, string][] = [];
   for (let i = 0; i <= passos; i++) {
     const a = deRad + ((ateRad - deRad) * i) / passos;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: expressão geométrica paramétrica
+    const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     pts.push([`(${cx}) + (${rx}) * ${c}`, `(${cy}) + (${ry}) * ${s}`]);
   }
   return pts;
@@ -117,7 +117,7 @@ export function simboloPiaCozinhaPlanta(): Simbolo2D {
     { tipo: 'linha', de: ['L / 2', 'P - 38'], ate: ['L / 2', 'mf + cP - 28'] },
   ];
   for (let k = 0; k < 5; k++) {
-    const f = (0.14 + k * 0.18).toFixed(2);
+    const f = (0.14 + k * 0.18).toFixed(2); // units-ok: expressão geométrica paramétrica
     extra.push({
       tipo: 'linha',
       de: ['55', `mf + cP * ${f}`],

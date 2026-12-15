@@ -1182,6 +1182,7 @@ select option, select optgroup { line-height: 1.4; }
 
 /* Cotas temporárias do plano de trabalho 3D (0.2.9): rótulos clicáveis sobre a cena. */
 .cotas3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.cotas3d-svg { position: absolute; left: 0; top: 0; pointer-events: none; }
 .cota3d { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); pointer-events: auto; font-family: var(--font-mono); font-size: 11px; background: var(--sheet); border: 1px solid var(--accent); color: var(--accent); padding: 1px 5px; border-radius: 3px; white-space: nowrap; cursor: text; }
 .cota3d:hover { background: var(--accent); color: var(--sheet); }
 .cota3d-edita { padding: 0; border: 0; background: transparent; }

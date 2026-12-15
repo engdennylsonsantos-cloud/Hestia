@@ -184,7 +184,7 @@ export function filledRegionTypeIssues(item: FilledRegionType, lang: Lang = 'pt'
   return out;
 }
 
-/** Área líquida da região preenchida em m² (descontando os furos). */
+/** Área líquida da região preenchida em metros quadrados (descontando os furos). */
 export function detailRegionArea(r: Pick<DetailRegion, 'boundary' | 'holes'>): number {
   const outer = Math.abs(ringArea(r.boundary));
   const holes = (r.holes ?? []).reduce((sum, h) => sum + Math.abs(ringArea(h)), 0);

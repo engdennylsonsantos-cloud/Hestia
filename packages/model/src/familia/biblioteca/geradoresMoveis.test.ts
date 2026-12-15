@@ -87,7 +87,7 @@ describe('geradores paramétricos de móveis', () => {
 
   it('refazer estofado reconstrói o corpo e é determinístico; sem estofado recusa', () => {
     const f = structuredClone(FAMILIA_GERADOR_COLCHAO);
-    const corpo = f.corpos?.find((c) => c.estofado !== undefined)!;
+    const corpo = f.corpos!.find((c) => c.estofado !== undefined)!;
     const antes = corpo.forma.tipo === 'malha' ? [...corpo.forma.posicoes] : [];
     expect(antes.length).toBeGreaterThan(0);
     expect(definirValorParametro(f, 'fofo', 0.1)).toBeNull();

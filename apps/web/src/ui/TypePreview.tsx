@@ -16,6 +16,7 @@ import {
   type LineStyle,
   type Material,
   type OpeningType,
+  type PoolType,
   type RampType,
   type RoofType,
   type SlabType,
@@ -55,6 +56,7 @@ export type PreviewSubject =
   | { kind: 'line'; type: LineStyle }
   /** Família de etiqueta: a miniatura desenha o contorno, o fundo e o modelo preenchido. */
   | { kind: 'tag'; family: TagFamily }
+  | { kind: 'pool'; type: PoolType }
   | { kind: 'column'; type: ColumnType }
   | { kind: 'beam'; type: BeamType }
   | { kind: 'footing'; type: FootingType };
@@ -93,6 +95,8 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
       return `${formatQuantity(units, 'smallLength', s.type.width, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.depth)}`;
     case 'footing':
       return `${formatQuantity(units, 'length', s.type.width, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.length, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.thickness)}`;
+    case 'pool':
+      return `${formatQuantity(units, 'length', s.type.defaultWidth, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.defaultLength)}`;
     case 'stair':
     case 'ramp':
     case 'railing':
@@ -131,6 +135,8 @@ function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubj
       return <LineTypePreview type={subject.type} compact={compact} />;
     case 'tag':
       return <TagFamilyPreview family={subject.family} compact />;
+    case 'pool':
+      return <PoolThumb type={subject.type} />;
     case 'column':
       return <ColumnDrawing t={subject.type} />;
     case 'beam':
@@ -215,6 +221,19 @@ export const TAMANHO_MINIATURA: Record<ThumbSize, { largura: number; altura: num
 /** Desenho do tipo em tamanho de leitura, para o cartão de detalhes (sem o chip de código e as dimensões). */
 export function TypeDrawing({ subject }: { subject: PreviewSubject }): ReactElement {
   return <Drawing subject={subject} />;
+}
+
+/** Miniatura esquemática da piscina: borda, água e profundidade do tipo. */
+function PoolThumb({ type }: { type: PoolType }): ReactElement {
+  return (
+    <svg viewBox="0 0 120 80" width="100%" height="100%" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <rect x="10" y="18" width="100" height="44" rx="14" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="18" y="25" width="84" height="30" rx="9" fill="currentColor" fillOpacity="0.16" />
+      <path d="M22 37q8-5 16 0t16 0 16 0 16 0 16 0" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M34 62v8M86 62v8M34 70h52" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <text x="60" y="76" textAnchor="middle" className="ic-tx">{type.code}</text>
+    </svg>
+  );
 }
 
 /** Elevação esquemática do guarda-corpo para a miniatura: um vão com postes, trilhos, corrimãos e preenchimento. */

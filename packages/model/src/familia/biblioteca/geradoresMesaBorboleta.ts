@@ -15,7 +15,7 @@ import { MAD, METAIS } from './geradoresMesa.ts';
 
 const ESPESSURA_PERNA = '55';
 const N = 14;
-const f4 = (x: number): string => x.toFixed(4);
+const f4 = (x: number): string => x.toFixed(4); // units-ok: expressão geométrica paramétrica
 
 function parametros(): Parametro[] {
   return [

@@ -170,7 +170,7 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
     const alta = !banqueta && (n === '1' || n === '2');
     const altura = alta ? 'zAssento + (bracos ? hS + 170 - zAssento : 0)' : 'zAssento';
     pecas.push(bloco(`perna${n}`, `Perna ${nome}`, x0, y0, '0', 'ePerna', 'ePerna', altura, 'acabPes', { quando: semX, veio: 'a' }));
-    corpos.push(pernaQuadrada(`pernaR${n}`, `Perna ${nome} afunilada`, cx, cy, '0', 'ePerna', '28', 'zAssento', 'acabPes', { quando: R }));
+    corpos.push(pernaQuadrada(`pernaR${n}`, `Perna ${nome} afunilada`, cx, cy, '0', 'ePerna', '28', 'zAssento', 'acabPes', { quando: R })); // units-ok: nome de parâmetro com interpolação
     corpos.push({
       id: `pernaT${n}`, nome: `Perna torneada ${nome}`, papel: 'corpo',
       forma: { tipo: 'revolucao', perfil: perfilTorneado(), angulo: '360', segmentos: '28' },

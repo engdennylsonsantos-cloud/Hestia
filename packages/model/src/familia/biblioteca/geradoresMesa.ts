@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- biblioteca paramétrica das variantes de mesa (comum e pedestal) com medidas e peças no mesmo gerador. */
 import type { AlcaFamilia, Familia, Parametro, Peca } from '../tipos.ts';
 import { podarParametros, semOpcoes } from './mesaPoda.ts';
 import type { Corpo, Perfil } from '../tiposCorpo.ts';
@@ -194,7 +195,7 @@ function elipseCentrada(w: string, h: string, n = 72): Perfil {
   const pontos: Pt[] = [];
   for (let k = 0; k < n; k++) {
     const a = (2 * Math.PI * k) / n;
-    pontos.push([`(${w}) * ${(Math.cos(a) / 2).toFixed(6)}`, `(${h}) * ${(Math.sin(a) / 2).toFixed(6)}`]);
+    pontos.push([`(${w}) * ${(Math.cos(a) / 2).toFixed(6)}`, `(${h}) * ${(Math.sin(a) / 2).toFixed(6)}`]); // units-ok: expressão geométrica paramétrica
   }
   return { tipo: 'poligono', pontos };
 }
@@ -387,7 +388,7 @@ function corposSaia(): Corpo[] {
       quadro: { origem: [`(${x}) - ${sx} * eP * 0.225`, `(${y}) - ${sy} * eP * 0.225`, '0'] }, material: 'acabPes',
       quando: `${S} && pernas == "retas" && perfilPerna == "conica"`,
     });
-    out.push(pernaQuadrada(`pernaR${n}`, `Perna ${nome} reta`, x, y, '0', 'eP', 'eP', 'hB', 'acabPes', { quando: `${S} && pernas == "retas" && perfilPerna == "reta"` }));
+    out.push(pernaQuadrada(`pernaR${n}`, `Perna ${nome} reta`, x, y, '0', 'eP', 'eP', 'hB', 'acabPes', { quando: `${S} && pernas == "retas" && perfilPerna == "reta"` })); // units-ok: nome de parâmetro com interpolação
     out.push({
       id: `pernaChanfrada${n}`, nome: `Perna ${nome} chanfrada`, papel: 'corpo',
       forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'eP', altura: 'eP', chanfroCanto: '9' }, comprimento: 'hB' },
@@ -491,9 +492,9 @@ function perfilado(): Corpo {
   for (let k = 0; k <= N; k++) {
     const t = k / N;
     // Meia-largura em t (0 no chão, 1 no topo): interpola da sapata ao cabeçote e recorta 10% da sapata no meio (côncavo).
-    const meia = `(${footL}) / 2 - ((${footL}) - (${headL})) / 2 * ${t.toFixed(4)} - ${(0.1 * Math.sin(Math.PI * t)).toFixed(4)} * (${footL})`;
-    ladoDireito.push([`-(${H}) * ${t.toFixed(4)}`, `P / 2 + (${meia})`]);
-    ladoEsquerdo.unshift([`-(${H}) * ${t.toFixed(4)}`, `P / 2 - (${meia})`]);
+    const meia = `(${footL}) / 2 - ((${footL}) - (${headL})) / 2 * ${t.toFixed(4)} - ${(0.1 * Math.sin(Math.PI * t)).toFixed(4)} * (${footL})`; // units-ok: expressão geométrica paramétrica
+    ladoDireito.push([`-(${H}) * ${t.toFixed(4)}`, `P / 2 + (${meia})`]); // units-ok: expressão geométrica paramétrica
+    ladoEsquerdo.unshift([`-(${H}) * ${t.toFixed(4)}`, `P / 2 - (${meia})`]); // units-ok: expressão geométrica paramétrica
   }
   return {
     id: 'perfilado', nome: 'Pé perfilado do cavalete', papel: 'corpo',
@@ -602,7 +603,7 @@ function corposPedestal(): Corpo[] {
  */
 function corposSabre(): Corpo[] {
   const R = 'min(L, P) * 0.36';
-  const f = (x: number): string => x.toFixed(4);
+  const f = (x: number): string => x.toFixed(4); // units-ok: expressão geométrica paramétrica
   const ponto = (x: number, y: number, z: string): [string, string, string] => [`(${R}) * ${f(x)}`, `(${R}) * ${f(y)}`, z];
   return [{
     id: 'peSabre', nome: 'Pé em sabre', papel: 'corpo',

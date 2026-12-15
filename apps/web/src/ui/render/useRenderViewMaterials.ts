@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- hook único de materiais da vista de render (seleção, conta-gotas, miniaturas e callbacks). */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_RENDER_EDGES,

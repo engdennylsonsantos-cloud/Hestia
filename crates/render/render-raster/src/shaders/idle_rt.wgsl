@@ -260,14 +260,30 @@ fn idle_opaque(coord: vec2<i32>, s: IdleSurface, rng: ptr<function, u32>) -> vec
     return vec4<f32>(rad, length(s.pos - pt.camera_pos.xyz));
 }
 
-// Duas camadas especulares por pixel em meia precisão num só `vec4` do acumulador (4K cabe no limite de ligação).
+// Duas camadas especulares por pixel em inteiros de 15 bits (log2) dentro da mantissa de um f32 normal
+// (45 bits no total em vec2<f32>, sem exigir extensão float16 do dispositivo).
+const IDLE_PACK_LOG_MAX: f32 = 16.0;
+const IDLE_PACK_Q_MAX: f32 = 32767.0;
+
 fn idle_pack(c: vec3<f32>) -> vec2<f32> {
-    let m = min(c, vec3<f32>(32000.0));
-    return vec2<f32>(bitcast<f32>(pack2x16float(m.rg)), bitcast<f32>(pack2x16float(vec2<f32>(m.b, 0.0))));
+    let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65535.0));
+    let q = vec3<u32>(clamp(
+        log2(vec3<f32>(1.0) + clamped) * (IDLE_PACK_Q_MAX / IDLE_PACK_LOG_MAX) + 0.5,
+        vec3<f32>(0.0),
+        vec3<f32>(IDLE_PACK_Q_MAX),
+    ));
+    let ux = 0x3F800000u | q.r | ((q.b & 0xFFu) << 15u);
+    let uy = 0x3F800000u | q.g | ((q.b >> 8u) << 15u);
+    return vec2<f32>(bitcast<f32>(ux), bitcast<f32>(uy));
 }
 
 fn idle_unpack(v: vec2<f32>) -> vec3<f32> {
-    return vec3<f32>(unpack2x16float(bitcast<u32>(v.x)), unpack2x16float(bitcast<u32>(v.y)).x);
+    let ux = bitcast<u32>(v.x);
+    let uy = bitcast<u32>(v.y);
+    let qr = ux & 0x7FFFu;
+    let qg = uy & 0x7FFFu;
+    let qb = ((ux >> 15u) & 0xFFu) | (((uy >> 15u) & 0x7Fu) << 8u);
+    return exp2(vec3<f32>(f32(qr), f32(qg), f32(qb)) * (IDLE_PACK_LOG_MAX / IDLE_PACK_Q_MAX)) - vec3<f32>(1.0);
 }
 
 @compute @workgroup_size(8, 8, 1)

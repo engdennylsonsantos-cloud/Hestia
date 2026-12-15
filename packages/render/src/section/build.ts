@@ -76,7 +76,6 @@ const HATCH_ZOOM_EPS = 1e-3;
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
 
-
 const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
 
 /**
@@ -153,8 +152,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hatchColor = (color: string, pt: PlanPaint): string => halftone(corDaHachuraPrancha(color, pt, theme.ink, paper), pt);
   // Para o contorno externo de uma vista com categoria oculta: a silhueta do motor une tudo, então ela é refeita dos itens visíveis.
   const silhouetteParts: MultiPolygon[] = [];
-  // Hide in View/Reveal: o input já traz os conjuntos efetivos da vista. `hidden` não é desenhado; `revealed` só ganha
-  // contorno azul por cima do desenho normal (a vista tira os revelados de `hidden`, mas os dois são independentes aqui).
+  // Hide in View/Reveal: o input já traz os conjuntos efetivos da vista. `hidden` não é desenhado; `revealed` só ganha contorno azul por cima do desenho normal (a vista tira os revelados de `hidden`, mas os dois são independentes aqui).
   const hidden = input.hidden;
   const revealed = input.revealed;
   const hasHidden = (hidden?.size ?? 0) > 0;

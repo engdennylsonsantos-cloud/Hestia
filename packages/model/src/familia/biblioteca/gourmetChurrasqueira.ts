@@ -10,6 +10,7 @@ import { bloco, comprimento, derivado, material, nova, placaY } from './novosApo
  */
 
 const ESP_PORTA = 18;
+const ESP_REFRAT = 30;
 const ALTURA_BRASEIRO = 60;
 const FRACAO_BOCA = 0.8;
 const FRACAO_CAMARA = 0.6;
@@ -32,8 +33,8 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
     derivado('xo', 'Início da boca (da esquerda)', '(L - bw) / 2'),
     derivado('zt', 'Topo da boca', 'peitoril + alturaBoca'),
     derivado('dCam', 'Profundidade da câmara de fogo', `P * ${FRACAO_CAMARA}`),
-    material('matAlvenaria', 'Revestimento da alvenaria', 'comp_calacatta'),
-    material('matRefrat', 'Refratário da câmara', 'comp_preto_sg'),
+    material('matAlvenaria', 'Revestimento da alvenaria', 'comp_concreto'),
+    material('matRefrat', 'Refratário da câmara (interior escuro)', 'comp_preto_fosco'),
     material('matBraseiro', 'Braseiro, grelha e espeto', 'comp_aco_preto_fosco'),
     material('matPorta', 'Porta de lenha', 'comp_carvalho'),
   ],
@@ -43,6 +44,10 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
     bloco('ladoE', 'Alvenaria à esquerda da boca', '0', '0', 'peitoril', 'xo', 'P', 'alturaBoca', 'matAlvenaria'),
     bloco('ladoD', 'Alvenaria à direita da boca', 'xo + bw', '0', 'peitoril', 'L - xo - bw', 'P', 'alturaBoca', 'matAlvenaria'),
     bloco('fundoCamara', 'Fundo da câmara', 'xo', 'dCam', 'peitoril', 'bw', 'P - dCam', 'alturaBoca', 'matAlvenaria'),
+    bloco('revestimentoE', 'Revestimento refratário da parede esquerda', 'xo', '0', `peitoril + ${ALTURA_BRASEIRO}`, `${ESP_REFRAT}`, 'dCam - ' + ESP_REFRAT, `alturaBoca - ${ALTURA_BRASEIRO + ESP_REFRAT}`, 'matRefrat'),
+    bloco('revestimentoD', 'Revestimento refratário da parede direita', `xo + bw - ${ESP_REFRAT}`, '0', `peitoril + ${ALTURA_BRASEIRO}`, `${ESP_REFRAT}`, 'dCam - ' + ESP_REFRAT, `alturaBoca - ${ALTURA_BRASEIRO + ESP_REFRAT}`, 'matRefrat'),
+    bloco('revestimentoFundo', 'Revestimento refratário do fundo', 'xo', `dCam - ${ESP_REFRAT}`, `peitoril + ${ALTURA_BRASEIRO}`, 'bw', `${ESP_REFRAT}`, `alturaBoca - ${ALTURA_BRASEIRO}`, 'matRefrat'),
+    bloco('revestimentoTeto', 'Revestimento refratário do teto', 'xo', '0', `zt - ${ESP_REFRAT}`, 'bw', `dCam - ${ESP_REFRAT}`, `${ESP_REFRAT}`, 'matRefrat'),
     bloco('braseiro', 'Braseiro (refratário)', 'xo', '0', 'peitoril', 'bw', 'dCam', `${ALTURA_BRASEIRO}`, 'matRefrat'),
     bloco('grelha', 'Barra da grelha', 'xo + bw * 0.05', 'dCam * 0.05 + (i - 1) * dCam * 0.1', `peitoril + ${ALTURA_BRASEIRO + 120}`, 'bw * 0.9', '12', '8', 'matBraseiro', { repetir: '9' }),
     bloco('espeto', 'Espeto', 'xo + bw * 0.05', 'dCam * 0.5', `peitoril + ${ALTURA_BRASEIRO + 200}`, 'bw * 0.9', '14', '14', 'matBraseiro'),

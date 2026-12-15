@@ -2,7 +2,7 @@ import type { Command } from './commands.ts';
 import { t, type Lang } from './i18n.ts';
 import { type Id, type Project } from './types.ts';
 import { openingTypeById } from './openingNominal.ts';
-import { TOL_SOLDA, celulaEm, centroEntre } from './curtainGrade.ts';
+import { TOL_SOLDA, celulaEm, centroEntre, type Eixo } from './curtainGrade.ts';
 import { normalizarParede, type ParedeResolvida } from './curtainRemap.ts';
 import { celulaDe, instanciaDe, resolucaoDe } from './curtainCommands.ts';
 import { embutirNaCortina, folgaSobOTopo, folgasDaRegiao, retanguloDaRegiao, type Retangulo } from './curtainOpening.ts';
@@ -22,7 +22,6 @@ import {
   novoIdLinha,
   chaveDaCelula,
   sincronizarLinhaExtraDaEsquadria,
-  colocarPortaNaGrade,
   celulaNoPonto,
   dentroDoVao,
   limiarDoTipo,
@@ -62,6 +61,9 @@ function soltarLinhas(inst: CurtainInstance, ids: Id[], ligados: SegmentRef[] = 
 
 /** Distância (m) acima da base da região para o ponto que a identifica ao reler a grade (1 mm). */
 const PONTO_NA_REGIAO = 0.001;
+
+/** Chave estável de um segmento removido (linha + k), para comparar antes/depois da colocação. */
+const chaveSegmento = (sg: SegmentRef): string => `${JSON.stringify(sg.line)}#${sg.k}`;
 
 /** Entrada da célula (i, j) na grade atual (normalizada): a região inteira, com a sua chave canônica. */
 function entradaDaCelula(p: Project, wallId: Id, i: number, j: number, lang: Lang): { rc: number; entrada?: CellOverrideEntry } {
@@ -128,10 +130,7 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
   const peitoril = typeof ped.sillOverride === 'number' ? Math.max(0, ped.sillOverride) : tipo.kind === 'window' ? Math.max(0, tipo.sill) : 0;
   const derivada = tipo.kind !== 'window' && peitoril <= TOL_SOLDA;
   let { w, res } = resolucaoDe(p, wallId, lang);
-  if (fit === 'grid' && tipo.kind === 'door' && peitoril <= TOL_SOLDA) {
-    colocarPortaNaGrade(p, wallId, x, z, ped, tipo, lang);
-    return;
-  }
+  const antes = new Set((instanciaDe(w).removedSegments ?? []).map(chaveSegmento));
   const limiar = limiarDoTipo(p, w);
   const { i, j } = celulaNoPonto(res, x, z, lang);
   let fundiu = false;
@@ -143,7 +142,7 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
     const largura = f.larguraLivre;
     const altura = f.alturaLivre;
     if (W <= largura + TOL_SOLDA && planoVertical(f, derivada, peitoril, limiar).inicio + H <= altura + TOL_SOLDA) break;
-    if (!ped.fundir) throw new ErroEsquadriaCelula('md_ct_opening_no_fit', lang);
+    if (!ped.fundir && fit !== 'grid') throw new ErroEsquadriaCelula('md_ct_opening_no_fit', lang);
     const vizinho = passo <= res.nu + res.nv ? escolherVizinho(res, r, W > largura + TOL_SOLDA) : null;
     if (!vizinho) throw new ErroEsquadriaCelula('md_ct_opening_no_fit', lang);
     fundirPara(p, wallId, res, r, vizinho, lang);
@@ -162,10 +161,8 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
   const f = folgasDaRegiao(p, w, res, r);
   const alinhamento = ped.align ?? 'center';
   const plano = planoVertical(f, derivada, peitoril, limiar);
-  const ids: Id[] = [];
-  let idTopo: Id | null = null;
-  let idBase: Id | null = null;
-  const idsVerticais: Id[] = [];
+  let colunas: { iA: number; iB: number; jB: number; jT: number } | null = null;
+  let idsUsados: Id[] = [];
   let efetivo: Alinhamento = alinhamento;
   {
     const instGrade = instanciaDe(w);
@@ -179,24 +176,53 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
     }
     efetivo = ajuste.efetivo;
     const base = `ct_op_${i}_${j}`;
+    const idsNovos: Id[] = [];
+    let idTopo: Id | null = null;
+    let idBase: Id | null = null;
+    const idsVerticais: Id[] = [];
     for (const { axis, pos } of ajuste.posicoes) {
       if ((instGrade.addedLines ?? []).length >= CURTAIN_LIMITS.addedLines) throw new Error(t(lang, 'md_ct_limit_lines'));
       const id = novoIdLinha(instGrade, base);
       const linha: AddedGridLine = { id, axis, pos, boundTo: chaveDaCelula(res, i, j) };
       instGrade.addedLines = [...(instGrade.addedLines ?? []), linha];
-      ids.push(id);
+      idsNovos.push(id);
       if (axis === 'u') idsVerticais.push(id);
       else if (plano.base !== undefined && Math.abs(pos - plano.base) <= TOL_SOLDA) idBase = id;
       else idTopo = id;
     }
-    if (ids.length > 0) {
+    if (idsNovos.length > 0) {
       normalizarParede(p, wallId);
       ({ w, res } = resolucaoDe(p, wallId, lang));
-      const colunas = refazerPecas(p, wallId, res, f, ajuste.fronteiras, lang);
+      colunas = refazerPecas(p, wallId, res, f, ajuste.fronteiras, lang);
       normalizarParede(p, wallId);
       if (colunas && idTopo !== null) travessaSoNoVao(p, wallId, idTopo, colunas.iA, colunas.iB, lang);
       if (colunas && idBase !== null) travessaSoNoVao(p, wallId, idBase, colunas.iA, colunas.iB, lang);
       if (colunas) montantesSoNaAltura(p, wallId, idsVerticais, colunas.jB, colunas.jT, lang);
+      ({ w, res } = resolucaoDe(p, wallId, lang));
+    }
+    // Linhas presas nos limites do ajuste: as novas e as que já existiam (compartilhadas por porta vizinha).
+    const usados = new Set<Id>(idsNovos);
+    const fronteiras: Array<{ axis: Eixo; pos: number }> = [];
+    if (ajuste.fronteiras.esq !== undefined) fronteiras.push({ axis: 'u', pos: ajuste.fronteiras.esq });
+    if (ajuste.fronteiras.dir !== undefined) fronteiras.push({ axis: 'u', pos: ajuste.fronteiras.dir });
+    if (ajuste.fronteiras.topo !== undefined) fronteiras.push({ axis: 'v', pos: ajuste.fronteiras.topo });
+    if (ajuste.fronteiras.base !== undefined) fronteiras.push({ axis: 'v', pos: ajuste.fronteiras.base });
+    for (const { axis, pos } of fronteiras) {
+      const linha = (axis === 'u' ? res.u : res.v).find((l) => Math.abs(l.pos - pos) <= TOL_SOLDA);
+      if (linha?.added !== undefined) usados.add(linha.added);
+    }
+    idsUsados = [...usados];
+    if (idsUsados.length > 0) {
+      if (!colunas) {
+        normalizarParede(p, wallId);
+        ({ w, res } = resolucaoDe(p, wallId, lang));
+        colunas = refazerPecas(p, wallId, res, f, ajuste.fronteiras, lang);
+        normalizarParede(p, wallId);
+        ({ w, res } = resolucaoDe(p, wallId, lang));
+      }
+      const rPeca: Retangulo | null = colunas && colunas.iB > colunas.iA && colunas.jT > colunas.jB ? { i0: colunas.iA, i1: colunas.iB - 1, j0: colunas.jB, j1: colunas.jT - 1 } : null;
+      for (const id of idsUsados) sincronizarLinhaExtraDaEsquadria(p, wallId, id, lang, rPeca ?? undefined);
+      normalizarParede(p, wallId);
       ({ w, res } = resolucaoDe(p, wallId, lang));
     }
   }
@@ -225,7 +251,11 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
   }
 
   // Segmentos que o ajuste tirou das linhas presas (já normalizados): guardados para voltarem ao apagar ou trocar a esquadria.
-  const ligados: SegmentRef[] = (instanciaDe(w).removedSegments ?? []).filter((sg) => 'added' in sg.line && ids.includes(sg.line.added));
+  const removidosDepois = instanciaDe(w).removedSegments ?? [];
+  const ligados: SegmentRef[] = removidosDepois.filter((sg) => 'added' in sg.line && idsUsados.includes(sg.line.added));
+  const idsSet = new Set(idsUsados);
+  const restauradores: SegmentRef[] =
+    fit === 'grid' ? removidosDepois.filter((sg) => !('added' in sg.line && idsSet.has(sg.line.added)) && !antes.has(chaveSegmento(sg))) : [];
   const override: OpeningCellOverride = {
     kind: 'opening',
     openingTypeId: ped.openingTypeId,
@@ -234,8 +264,9 @@ function colocar(p: Project, wallId: Id, x: number, z: number, ped: Pedido, lang
     fit: fit,
     mark: ped.mark,
     ...(fit === 'grid' ? { align: alinhamento } : {}),
-    ...(ids.length > 0 ? { linkedLines: ids } : {}),
+    ...(idsUsados.length > 0 ? { linkedLines: idsUsados } : {}),
     ...(ligados.length > 0 ? { linkedSegments: ligados } : {}),
+    ...(restauradores.length > 0 ? { restoreSegments: restauradores } : {}),
     ...(ped.sillOverride !== undefined ? { sillOverride: ped.sillOverride } : {}),
     ...(sillInRegion !== undefined ? { sillInRegion } : {}),
   };
@@ -253,6 +284,21 @@ function atualizar(p: Project, c: Extract<Command, { type: 'updateCellOpening' }
   if (!entrada || entrada.override.kind !== 'opening') throw new Error(t(lang, 'md_ct_opening_missing'));
   const ov = entrada.override;
   const pt = c.patch;
+  // Projeto antigo com porta de módulo inteiro: inverter ou marcar preserva a regra salva (só tipo/ajuste usam a regra nova).
+  if (ov.wholeModule && pt.openingTypeId === undefined && pt.fit === undefined && pt.align === undefined && pt.fundir === undefined && pt.sillOverride === undefined) {
+    const { w } = resolucaoDe(p, c.wallId, lang);
+    const atualizada: OpeningCellOverride = {
+      ...ov,
+      ...(pt.flipHand !== undefined ? { flipHand: pt.flipHand } : {}),
+      ...(pt.flipFacing !== undefined ? { flipFacing: pt.flipFacing } : {}),
+      ...(pt.mark !== undefined ? { mark: pt.mark } : {}),
+    };
+    const lista = w.curtain?.cells ?? [];
+    const idx = lista.indexOf(entrada);
+    if (idx >= 0) instanciaDe(w).cells = lista.map((e, k) => (k === idx ? { ...e, override: atualizada } : e));
+    normalizarParede(p, c.wallId);
+    return;
+  }
   // Ponto dentro da região da esquadria (perto da base, no meio da largura): a colocação relê a célula depois de apagar.
   const { w, res } = resolucaoDe(p, c.wallId, lang);
   const f = folgasDaRegiao(p, w, res, retanguloDaRegiao(res, c.i, c.j));
@@ -268,7 +314,7 @@ function atualizar(p: Project, c: Extract<Command, { type: 'updateCellOpening' }
       mark: pt.mark ?? ov.mark,
       fit: pt.fit ?? ov.fit ?? 'cell',
       align: pt.align ?? ov.align,
-      fundir: pt.fundir ?? false,
+      fundir: pt.fundir ?? true,
       sillOverride: pt.sillOverride !== undefined ? pt.sillOverride : ov.sillOverride,
     },
     lang,

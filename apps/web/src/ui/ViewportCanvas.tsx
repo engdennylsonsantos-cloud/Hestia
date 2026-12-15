@@ -681,6 +681,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             const color = st.facePaint.mode === 'studioPick' ? 0x10b981 : 0x3b82f6;
             const hlMesh = faceHighlightMesh(p, hit, st.facePaint.layerMode, color);
             if (hlMesh) {
+              hlMesh.userData = { ...hlMesh.userData, naoCapturar: true };
               m.scene.add(hlMesh);
               faceHighlightRef.current = hlMesh;
             }

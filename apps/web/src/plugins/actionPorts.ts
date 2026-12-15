@@ -203,6 +203,8 @@ function capturaDe(v: unknown): CaptureRequest {
     ...(texto(o['sheetId']) ? { sheetId: texto(o['sheetId']) } : {}),
     ...(numero(o['width']) !== undefined ? { width: numero(o['width']) } : {}),
     ...(numero(o['height']) !== undefined ? { height: numero(o['height']) } : {}),
+    ...(isRecord(o['camera']) ? { camera: o['camera'] as unknown as CaptureRequest['camera'] } : {}),
+    ...(isRecord(o['bbox']) ? { bbox: o['bbox'] as unknown as CaptureRequest['bbox'] } : {}),
   };
 }
 

@@ -397,9 +397,13 @@ export class ModelScene {
     this.orbit.obstacle = (origin, dir) => firstSurfaceDistance(this.model, origin, dir);
     this.scene.add(this.model);
     this.scene.add(this.pickLayer);
-    this.niveis3d.userData = { levels: true };
+    this.niveis3d.userData = { levels: true, naoCapturar: true };
     this.scene.add(this.niveis3d);
     this.scene.add(this.eixosOrigem.group);
+    // Camadas de edição nunca saem na captura 3D (ver `ocultarAjudasDaCaptura3D`): datum, picking e realces.
+    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada]) {
+      camada.userData = { ...camada.userData, naoCapturar: true };
+    }
     this.scene.add(this.realces.camada);
     this.scene.add(this.realceCortina.camada);
     this.scene.add(this.realceSub.camada);

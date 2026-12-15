@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ocultarAjudasDaCaptura3D } from '../actions/capture.ts';
 import { lerCena3D, prepararCena3D } from './vista3dAoVivo.ts';
 
 /**
@@ -25,6 +26,7 @@ export function capturarMiniatura3d(): string | null {
   const cena = viva.scene as THREE.Scene;
   let renderizador: THREE.WebGLRenderer | null = null;
   const fundoAnterior = cena.background;
+  const restaurarAjudas = ocultarAjudasDaCaptura3D(cena);
   try {
     const camera = (viva.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera).clone();
     if ('aspect' in camera) camera.aspect = LARGURA_MINIATURA / ALTURA_MINIATURA;
@@ -42,6 +44,7 @@ export function capturarMiniatura3d(): string | null {
     // GPU recusou o contexto ou a captura: o projeto é salvo sem miniatura.
     return null;
   } finally {
+    restaurarAjudas();
     cena.background = fundoAnterior;
     try {
       renderizador?.dispose();

@@ -89,6 +89,9 @@ import { RoomScheduleDialog } from '../dialogs/RoomScheduleDialog.tsx';
 import { SalvarSemPastaDialog } from '../dialogs/SalvarSemPastaDialog.tsx';
 import { SelectLevelsDialog } from '../dialogs/SelectLevelsDialog.tsx';
 import { SheetDialog } from '../dialogs/SheetDialog.tsx';
+import { SheetLayoutDialog } from '../dialogs/SheetLayoutDialog.tsx';
+import { SheetTemplatesDialog } from '../dialogs/SheetTemplatesDialog.tsx';
+import { StampEditorDialog } from '../dialogs/StampEditorDialog.tsx';
 import { ShortcutsConfigDialog } from '../dialogs/ShortcutsConfigDialog.tsx';
 import { SlabScheduleDialog } from '../dialogs/SlabScheduleDialog.tsx';
 import { SlabTypeDialog } from '../dialogs/SlabTypeDialog.tsx';
@@ -222,6 +225,9 @@ function casos(): Caso[] {
     { nome: 'shortcutsConfig', el: () => h(ShortcutsConfigDialog) },
     { nome: 'schedule', el: () => h(WallScheduleDialog) },
     { nome: 'sheet', el: () => h(SheetDialog, { sheetId: ID.sheet }) },
+    { nome: 'stampEditor', el: () => h(StampEditorDialog, { templateId: '' }) },
+    { nome: 'sheetTemplates', el: () => h(SheetTemplatesDialog, { sheetId: ID.sheet }) },
+    { nome: 'sheetLayout', el: () => h(SheetLayoutDialog, { sheetId: ID.sheet }) },
     { nome: 'addView', el: () => h(AddViewDialog, { sheetId: ID.sheet }) },
     { nome: 'renumberSheets', el: () => h(RenumberSheetsDialog) },
     { nome: 'wallTilt', el: () => h(WallTiltDialog) },
@@ -301,7 +307,7 @@ const KINDS_DO_SWITCH = [
   'roofType', 'roofSchedule', 'gridType', 'stairType', 'stairSchedule', 'rampType', 'guardaCorpoType', 'massSecoes', 'normaGuardaCorpo',
   'rampSchedule', 'guardaCorpoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',
   'units', 'hostedLoss', 'confirmacao', 'roofStep', 'alerta', 'areaMerge', 'dimensions', 'dimensionFamilies', 'start', 'shortcuts',
-  'shortcutsConfig', 'schedule', 'sheet', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
+  'shortcutsConfig', 'schedule', 'sheet', 'stampEditor', 'sheetTemplates', 'sheetLayout', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
   'disciplineConfig', 'lineWeights', 'lineStyles', 'penSets', 'dxfLayers', 'importCad', 'importFurniture', 'manageCad', 'experimentos', 'optionalComponents',
   'about', 'externalTools', 'pluginDialog', 'pluginManager', 'pluginResult', 'pluginBatchPreview', 'pluginSchedule', 'updatePrompt', 'moveLevel',
   'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies',

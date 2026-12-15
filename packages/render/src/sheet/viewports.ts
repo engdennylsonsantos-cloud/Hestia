@@ -223,7 +223,7 @@ export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt
 }
 
 /** Corte ou elevação de uma vista de seção do projeto na escala da vista, centrada na caixa do corte. */
-export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): ViewportParts {
+export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) return emptyParts();
   const trabalho = view.discipline ?? DEFAULT_DISCIPLINE;
@@ -247,6 +247,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): Vi
     annotations: semAnotacoesOcultasDaSecao(sectionAnnotationsOf(view), oculto),
     levelExtents: view.levelExtents,
     levelHeads: view.levelHeads,
+    lang,
   });
   return partsOf(list, toPaper(vp, m), LIGHT);
 }

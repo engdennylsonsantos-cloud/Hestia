@@ -3,6 +3,7 @@ import type { Apresentacao, GraphicsCategory, Id, Project, Tone } from '@hestia/
 import { resolverLista } from '../plan/zoomOps.ts';
 import type { PlanDrawList, PlanTheme } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
+import type { Lang } from '../i18n.ts';
 import { buildSectionDrawList } from './build.ts';
 
 /**
@@ -38,6 +39,8 @@ export interface SectionFrameInput {
   toneCategories?: Partial<Record<GraphicsCategory, Tone>>;
   /** Apresentação por categoria (tom, clareamento e opacidade): muda cores/alphas do desenho, então entra na chave. */
   apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
+  /** Idioma dos textos do desenho (marca da divisa do lote). */
+  lang?: Lang;
 }
 
 /** Contadores do caminho de corte, para a bancada (`?debug=1`). */
@@ -112,7 +115,7 @@ export class SectionFrame {
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
     const aps = i.apresentacoes ? Object.entries(i.apresentacoes).sort(([a], [b]) => a.localeCompare(b)).map(([c, ap]) => `${c}:${ap.tone}:${ap.clareamento ?? ''}:${ap.opacidade ?? ''}`).join(',') : '';
     const lig = hl?.ligacao ? `${hl.ligacao.componentId}:${hl.ligacao.ligacaoId}` : '';
-    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
+    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
   }
 
   /**
@@ -143,6 +146,7 @@ export class SectionFrame {
         thinLines: input.thinLines,
         toneCategories: input.toneCategories,
         apresentacoes: input.apresentacoes,
+        ...(input.lang ? { lang: input.lang } : {}),
       });
       this.ultimoBuildMs = performance.now() - t0;
       this.totalBuildMs += this.ultimoBuildMs;

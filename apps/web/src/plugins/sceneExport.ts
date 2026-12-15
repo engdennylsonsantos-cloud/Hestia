@@ -1,24 +1,6 @@
 /* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
-import {
-  aplicarTexturaDoMaterial,
-  decodificarChaveMaterialDaCamada,
-  dimmerDaLuzDaInstancia,
-  familiaDoComponente,
-  isComponent,
-  ajusteDoVeio,
-  lerVeio,
-  luzDaInstancia,
-  luzDaInstanciaAcesa,
-  meshHashOf,
-  metalDoMaterial,
-  parseSlot,
-  pbrEstendidoDoContrato,
-  slotDeComponente,
-  type Material,
-  type Project,
-  type SobreposicoesDe,
-} from '@hestia/model';
+import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -158,7 +140,7 @@ export function extractElementMeshes(
 
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || !mesh.geometry.getAttribute('position')) return;
+    if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || o.userData.naoRender === true || !mesh.geometry.getAttribute('position')) return;
     const matDaMalha = typeof mesh.userData.materialId === 'string' ? (mesh.userData.materialId as string) : '';
     const total = mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.getAttribute('position').count;
     const donos = mesh.userData.donos as string[] | undefined;
@@ -439,6 +421,8 @@ export function buildSceneContent(
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
     if (e.kind === 'furniture') continue; // blocos: entidades por instância, abaixo
+    // A linha de divisa do lote é anotação da vista 3D de trabalho: não entra no render fotorrealista.
+    if (e.kind === 'lot') continue;
     // A5: componente da biblioteca com a mesma visibilidade do 3D (`buildComponentSolids` desenha na categoria genérica).
     // Oculto ⇒ não vira entidade (o `diffScene` manda `entity.remove`; reexibir manda `entity.add`).
     if (isComponent(el) && !blocoVisivel(el, visibilidade)) continue;

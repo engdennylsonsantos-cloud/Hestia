@@ -6,7 +6,7 @@ import {
   retanguloDaParteMm,
   type Familia,
 } from '@hestia/model';
-import { VisualizadorFamilia, type AlvoSelecao3D } from '@hestia/render';
+import type { VisualizadorFamilia, AlvoSelecao3D } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReact, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { PopupMenu } from '../PopupMenu.tsx';
@@ -26,6 +26,7 @@ import { criarVariacao } from './criadorMoveis.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
+import { liberarVisualizadorFamilia, obterVisualizadorFamilia } from './visualizadorCompartilhado.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { medidasParaGrade } from './frentesTela.ts';
@@ -152,16 +153,20 @@ export function Familia3D({
   useEffect(() => { onSelRef.current = onSel; }, [onSel]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
     const container = containerRef.current;
-    if (canvas === null || container === null) return;
-    let visualizador: VisualizadorFamilia;
+    if (container === null) return;
+    let compartilhado: ReturnType<typeof obterVisualizadorFamilia>;
     try {
-      visualizador = new VisualizadorFamilia(canvas, { materiais: {}, materiaisVisuais: {}, texturas: texturas3d, fitas: fitasRef.current });
+      compartilhado = obterVisualizadorFamilia();
     } catch {
       setIndisponivel(true);
       return;
     }
+    const { canvas, visualizador } = compartilhado;
+    canvasRef.current = canvas;
+    container.insertBefore(canvas, container.firstChild);
+    visualizador.reiniciarEnquadramento();
+    visualizador.redimensionar(container.clientWidth || 1, container.clientHeight || 1);
     visualizadorRef.current = visualizador;
     const cancelarSelecao = visualizador.aoSondar((sonda) => {
       tratarSonda3D(sonda, pecasRef.current, envRef.current, (id) => onSelRef.current(id), tRef.current);
@@ -183,9 +188,11 @@ export function Familia3D({
       cancelarCliqueVao();
       cancelarCliqueFace();
       observador.disconnect();
-      visualizador.destruir();
       visualizadorRef.current = null;
       useFamilia.getState().set({ hoverVao: null });
+      if (canvas.parentElement === container) container.removeChild(canvas);
+      canvasRef.current = null;
+      liberarVisualizadorFamilia();
     };
   }, []);
 
@@ -357,7 +364,6 @@ export function Familia3D({
         <p className="fam3d-aviso" role="alert">3D indisponível neste navegador (WebGL)</p>
       ) : (
         <>
-          <canvas ref={canvasRef} className="fam3d-canvas" aria-label="Família, vista 3D" />
           {menuPeca !== null && (
             <PopupMenu x={menuPeca.x} y={menuPeca.y} items={itensMenuPeca} onPick={escolherNoMenu} onClose={() => setMenuPeca(null)} />
           )}

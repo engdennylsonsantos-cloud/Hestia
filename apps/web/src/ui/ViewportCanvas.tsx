@@ -73,7 +73,7 @@ import { ProgressoAbertura } from './ProgressoAbertura.tsx';
 import { iniciarPreparo3d, registrarPreparo3d } from './preparo3d.ts';
 import { criarAgendaPreparo3d, podePreaquecer3d } from './preparo3dOcioso.ts';
 import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } from './cliqueAdiado.ts';
-import { criarCoalescedorDeDeltas, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
+import { criarCoalescedorDeDeltas, criarCoalescedorDeValor, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type CoalescedorDeValor, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
 import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
@@ -994,6 +994,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const pan3dRaf = useRef<CoalescedorDeDeltas | null>(null);
   /** Pedido de redesenho adiado: arrasto de componente/gizmo e pinça já aplicam a geometria por evento. */
   const pedidoDoGesto = useRef<PedidoDeQuadro | null>(null);
+  /** Último ponteiro da prévia de ferramenta na planta, entregue no máximo uma vez por quadro. */
+  const previaPonteiro = useRef<CoalescedorDeValor<{ s: Pt; mods: Mods; tool: string }> | null>(null);
+  const aplicarPreviaPonteiro = useRef<(s: Pt, mods: Mods, tool: string) => void>(() => {});
   const redesenharGesto = (): void => { useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); };
   const coalescedorDaOrbita = (): CoalescedorDeDeltas =>
     (orbitaRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => model.current.orbit.orbit(dx, dy), AGENDADOR_RAF, redesenharGesto));
@@ -1396,6 +1399,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     return { raw: screenToWorld(editor.viewport() as Viewport, s), ...m };
   };
   const info = (e: RPointerEvent, s: Pt) => infoDe(s, modsDe(e));
+  /** Agenda a prévia da ferramenta para o próximo quadro (o último ponteiro ganha); cliques/rolagem aplicam o pendente antes. */
+  const agendarPreviaPonteiro = (s: Pt, mods: Mods): void => {
+    const tool = editor.activeTool.id;
+    (previaPonteiro.current ??= criarCoalescedorDeValor<{ s: Pt; mods: Mods; tool: string }>(AGENDADOR_RAF, (v) => aplicarPreviaPonteiro.current(v.s, v.mods, v.tool))).agendar({ s, mods, tool });
+  };
+  const soltarPreviaPonteiro = (): void => { previaPonteiro.current?.soltar(); };
+  const cancelarPreviaPonteiro = (): void => { previaPonteiro.current?.cancelar(); };
+  useEffect(() => () => { previaPonteiro.current?.cancelar(); }, []);
 
   const cancelarDownAdiado = (): void => {
     const a = downAdiado.current;
@@ -1439,6 +1450,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (ponteiroEmControle(e.target)) return;
     // Painel inativo: o clique só o ativa; a ferramenta não roda neste mesmo clique.
     if (!isActiveRef.current) { if (pane.paneId !== undefined) onActivate?.(pane.paneId); return; }
+    soltarPreviaPonteiro();
     host.current?.setPointerCapture(e.pointerId);
     const s = local(e);
     pointers.current.set(e.pointerId, s);
@@ -2011,21 +2023,28 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const v = editor.viewport();
     if (!v) return;
     blurFocusedControl();
+    if (d.mode === 'none' && editor.activeTool.id !== 'select') {
+      // Ferramenta ativa sem botão: a prévia acompanha o cursor, mas vários eventos no mesmo quadro viram um só cálculo.
+      agendarPreviaPonteiro(s, modsDe(e));
+      return;
+    }
     const inf = info(e, s);
-    useUi.setState({ cursor: inf.raw, snapKind: editor.activeTool.inference()?.kind ?? '' });
+    const snapKind = editor.activeTool.inference()?.kind ?? '';
     if (d.mode === 'tool') {
+      useUi.setState({ cursor: inf.raw, snapKind });
       if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
       editor.pointer(d.moved ? 'drag' : 'move', inf);
       marcaSemAlvo();
       d.last = s;
     } else {
-      editor.pointer('move', inf);
+      editor.pointer('move', inf, { cursor: inf.raw, snapKind });
     }
   };
 
   const onUp = (e: RPointerEvent): void => {
     if (ponteiroEmControle(e.target)) return;
     if (!isActiveRef.current) return;
+    soltarPreviaPonteiro();
     encerrarGesto();
     // Aplica os últimos pixels do gesto e cancela o quadro que ainda não rodou (o fim do `up` já pede o desenho).
     soltarGestoCoalescido();
@@ -2339,6 +2358,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
    */
   const onCancel = (e: RPointerEvent): void => {
     if (!isActiveRef.current) return;
+    cancelarPreviaPonteiro();
     encerrarGesto();
     soltarGestoCoalescido();
     const fim = pointers.current.get(e.pointerId) ?? drag.current.last;
@@ -2361,6 +2381,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     if (!isActiveRef.current) return;
+    soltarPreviaPonteiro();
     const st = paneState();
     if (st.view === '3d') {
       marcarInteracao();
@@ -2399,6 +2420,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   /** Saiu do canvas: o realce do 3D e o do corte somem (o da planta não é tocado). */
   const onLeave = (): void => {
+    soltarPreviaPonteiro();
     const stNow = paneState();
     if (isActiveRef.current && ['3d', 'section'].includes(stNow.view)) {
       if (stNow.hover) useUi.setState({ hover: null });
@@ -2418,11 +2440,19 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const recusa = editor.activeTool.blocked?.() === true;
     if (recusa !== semAlvo) setSemAlvo(recusa);
   };
+  aplicarPreviaPonteiro.current = (s, mods, tool) => {
+    if (!isActiveRef.current || editor.activeTool.id !== tool || paneState().view !== 'plan') return;
+    const inf = infoDe(s, mods);
+    const snapKind = editor.activeTool.inference()?.kind ?? '';
+    editor.pointer('move', inf, { cursor: inf.raw, snapKind });
+    marcaSemAlvo();
+  };
 
   /** Solta a família no ponto do mundo da vista ativa; fora da planta/3D o ponto é nulo e nada acontece. */
   const onDrop = (e: RDragEvent<HTMLDivElement>): void => {
     const familiaId = idDaFamiliaArrastada(e.dataTransfer);
     if (!familiaId) return;
+    soltarPreviaPonteiro();
     e.preventDefault();
     const st = useUi.getState();
     const pt = local(e);

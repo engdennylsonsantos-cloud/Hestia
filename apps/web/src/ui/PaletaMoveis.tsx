@@ -9,6 +9,7 @@ import { useFamilia } from './familia/familiaStore.ts';
 import { FAMILIAS_GALERIA } from './familia/familiaNovo.ts';
 import { usuarioEmGesto } from '../editor/atividadeUsuario.ts';
 import { aquecerBibliotecaEmLotes, desenharMiniatura } from './familia/preaquecerGaleria.ts';
+import { criarFilaMiniaturas, type AgendadorMiniaturas } from './familia/filaMiniaturas.ts';
 import { ALTURA_CARTAO, ESPACO_CARTAO, calcularJanelaGrade, colunasDaGrade, posicaoDoItem } from './familia/gradeVirtual.ts';
 import { tm } from './moveisTextos.ts';
 import { Icon } from './Icon.tsx';
@@ -39,49 +40,38 @@ function marcarInteracaoBiblioteca(): void {
   ultimaInteracaoBiblioteca = performance.now();
 }
 
+const agendadorMiniaturas: AgendadorMiniaturas = {
+  adiar(ms, tarefa) {
+    const id = setTimeout(tarefa, ms);
+    return () => clearTimeout(id);
+  },
+  ocioso(tarefa) {
+    const w = typeof window === 'undefined'
+      ? null
+      : (window as Window & {
+          requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number;
+          cancelIdleCallback?: (n: number) => void;
+        });
+    if (w && typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(() => tarefa(), { timeout: 800 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const id = setTimeout(tarefa, 16);
+    return () => clearTimeout(id);
+  },
+};
+
+/** Fila única da Biblioteca: no máximo uma miniatura por tempo ocioso, depois da quietude (ver `filaMiniaturas.ts`). */
+const filaMiniaturas = criarFilaMiniaturas({
+  agendador: agendadorMiniaturas,
+  agora: () => performance.now(),
+  ultimaInteracao: () => ultimaInteracaoBiblioteca,
+  quietudeMs: QUIETUDE_MINIATURA_MS,
+});
+
 /** Agenda o desenho de uma miniatura para o tempo ocioso, depois da quietude; devolve o cancelamento. */
 function agendarMiniatura(tarefa: () => void): () => void {
-  let cancelado = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let idle: number | null = null;
-  const w = typeof window === 'undefined'
-    ? null
-    : (window as Window & {
-        requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number;
-        cancelIdleCallback?: (n: number) => void;
-      });
-  const limpar = (): void => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    if (idle !== null) {
-      w?.cancelIdleCallback?.(idle);
-      idle = null;
-    }
-  };
-  const tentar = (): void => {
-    if (cancelado) return;
-    timer = null;
-    const falta = QUIETUDE_MINIATURA_MS - (performance.now() - ultimaInteracaoBiblioteca);
-    if (falta > 0) {
-      timer = setTimeout(tentar, falta);
-      return;
-    }
-    if (w && typeof w.requestIdleCallback === 'function') {
-      idle = w.requestIdleCallback(() => {
-        idle = null;
-        tarefa();
-      }, { timeout: 500 });
-      return;
-    }
-    timer = setTimeout(tarefa, 0);
-  };
-  tentar();
-  return () => {
-    cancelado = true;
-    limpar();
-  };
+  return filaMiniaturas.enfileirar(tarefa);
 }
 
 /** Quietude (ms sem clique, tecla ou roda) que o pré-aquecimento da galeria espera antes de cada família. */

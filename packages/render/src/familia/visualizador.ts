@@ -177,6 +177,11 @@ export class VisualizadorFamilia {
         visual.mesh.visible = this.pecaVisivelNaTela(peca);
       });
       this.aplicarSelecao();
+      if (!this.enquadrou && this.visuais.length > 0) {
+        this.enquadrou = true;
+        this.enquadrouSemCorpos = !this.corposCena.temMalha();
+        this.vista('iso');
+      }
       this.agendarDesenho();
       return;
     }
@@ -673,6 +678,13 @@ export class VisualizadorFamilia {
     this.cameraVista.aspect = l / a;
     this.cameraVista.updateProjectionMatrix();
     this.agendarDesenho();
+  }
+
+  /** Reabertura numa instância retida: volta a enquadrar a vista quando as peças/corpos forem definidos de novo. */
+  reiniciarEnquadramento(): void {
+    if (this.destruido) return;
+    this.enquadrou = false;
+    this.enquadrouSemCorpos = false;
   }
 
   /** Libera geometrias, materiais, controles, listeners e o renderer. Idempotente. */

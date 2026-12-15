@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { projectSheets, sheetDimsMm, sheetOf, type Id } from '@hestia/model';
 import { buildSheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
+import { pdfSheetOf, prepareSheetImages } from '../../editor/sheetImages.ts';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { fmtNum, useT } from '../../editor/i18n.ts';
@@ -59,17 +60,18 @@ export function PublishDialog(): ReactElement {
     setBusy(true);
     setErr('');
     try {
+      await prepareSheetImages(p);
       const lists = selected.map((id) => buildSheetDrawList(p, id, lang)).filter((l): l is NonNullable<typeof l> => l !== null);
       if (lists.length === 0) throw new Error(t('dlc_err_no_valid_sheet'));
       const safe = (base.trim() || t('dlc_fallback_project_name')).replace(/[\\/:*?"<>|]+/g, '-');
       if (oneFile) {
-        const msg = await savePdf(`${safe}-pranchas.pdf`, exportSheetsPdf(lists, p.name));
+        const msg = await savePdf(`${safe}-pranchas.pdf`, exportSheetsPdf(lists.map(pdfSheetOf), p.name));
         useUi.setState({ status: msg });
       } else {
         for (let i = 0; i < lists.length; i++) {
           const sheet = sheetOf(p, selected[i]!);
           const name = `${safe}-${sheet ? `${sheet.number}-${sheet.name}` : String(i + 1)}`.replace(/[\\/:*?"<>|]+/g, '-');
-          await savePdf(`${name}.pdf`, exportSheetsPdf([lists[i]!], p.name));
+          await savePdf(`${name}.pdf`, exportSheetsPdf([pdfSheetOf(lists[i]!)], p.name));
         }
         useUi.setState({
           status: {

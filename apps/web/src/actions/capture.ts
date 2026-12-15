@@ -43,6 +43,7 @@ import {
   type PlanDrawList,
   type SheetDrawList,
   type SheetGroup,
+  type SheetImage,
   type Viewport,
 } from '@hestia/render';
 import { computeSection } from '@hestia/engine';
@@ -341,6 +342,20 @@ export function sheetPlacement(widthMm: number, heightMm: number, width: number,
 const papelX = (p: SheetPlacement, mm: number): number => p.left + mm * p.scale;
 const papelY = (p: SheetPlacement, mm: number): number => p.bottom - mm * p.scale;
 
+const imagens = new Map<string, HTMLImageElement>();
+
+/** Imagem da prancha (logotipo, imagem livre): desenha se já carregou; a primeira vez só dispara o carregamento. */
+function desenharImagem(ctx: CanvasRenderingContext2D, im: SheetImage, p: SheetPlacement): void {
+  let el = imagens.get(im.src);
+  if (!el && typeof Image !== 'undefined') {
+    el = new Image();
+    el.src = im.src;
+    imagens.set(im.src, el);
+  }
+  if (!el || !el.complete || el.naturalWidth === 0) return;
+  ctx.drawImage(el, papelX(p, im.at.x), papelY(p, im.at.y + im.h), im.w * p.scale, im.h * p.scale);
+}
+
 /** Um grupo da prancha: recorte da vista (quando há), preenchimentos, traços e textos — na ordem do PDF. */
 function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPlacement): void {
   ctx.save();
@@ -363,6 +378,7 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.fillStyle = f.color;
     ctx.fill('evenodd');
   }
+  for (const im of g.images ?? []) desenharImagem(ctx, im, p);
   for (const s of g.paths) {
     if (s.pts.length < 2) continue;
     const [first, ...rest] = s.pts;

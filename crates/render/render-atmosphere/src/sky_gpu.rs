@@ -150,6 +150,10 @@ pub struct SkyGpu {
     capture_uniform: wgpu::Buffer,
     capture_uniform_bind: wgpu::BindGroup,
     capture_pipeline: wgpu::RenderPipeline,
+    /// Céu visto por vidros e espelhos (`fs_sky_seen`): uniforme próprio, para gravar no mesmo quadro que a captura do IBL.
+    seen_uniform: wgpu::Buffer,
+    seen_uniform_bind: wgpu::BindGroup,
+    seen_pipeline: wgpu::RenderPipeline,
     sky_irradiance: wgpu::Texture,
     sky_irradiance_view: wgpu::TextureView,
     nishita_tex: wgpu::Texture,
@@ -381,6 +385,20 @@ impl SkyGpu {
                 resource: capture_uniform.as_entire_binding(),
             }],
         });
+        let seen_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.sky.seen.uniform"),
+            size: std::mem::size_of::<SkyUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let seen_uniform_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.sky.seen.uniform"),
+            layout: &uniform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: seen_uniform.as_entire_binding(),
+            }],
+        });
         let astro_uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.sky.astro"),
             size: std::mem::size_of::<AstroUniform>() as u64,
@@ -512,6 +530,31 @@ impl SkyGpu {
             multiview_mask: None,
             cache,
         });
+        let seen_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.sky.seen.pipeline"),
+            layout: Some(&sky_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &sky_module,
+                entry_point: Some("vs_fullscreen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &sky_module,
+                entry_point: Some("fs_sky_seen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: SKY_CAPTURE_FORMAT,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache,
+        });
 
         Self {
             width,
@@ -526,6 +569,9 @@ impl SkyGpu {
             capture_uniform,
             capture_uniform_bind,
             capture_pipeline,
+            seen_uniform,
+            seen_uniform_bind,
+            seen_pipeline,
             sky_irradiance,
             sky_irradiance_view,
             nishita_tex,
@@ -744,6 +790,38 @@ impl SkyGpu {
             pass.set_bind_group(1, &self.sky_bind, &[]);
             pass.draw(0..3, 0..1);
         }
+    }
+
+    /// Céu exibido no hemisfério superior (`size²`, `SKY_CAPTURE_FORMAT`), para reflexo e transmissão de vidro.
+    pub fn encode_seen(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: u32, params: &SkyParams, scale: f32) {
+        let mut uniform = SkyUniform::new(size, size, [[0.0; 4]; 4], [0.0, 0.0, 0.0], params);
+        uniform.geometry[3] = scale;
+        uniform.camera_pos[3] = self.look.get();
+        if self.nishita_mode {
+            self.ensure_nishita_baked(queue, params.sun_direction);
+            uniform.sun_dir[3] = 1.0;
+        }
+        queue.write_buffer(&self.seen_uniform, 0, bytemuck::bytes_of(&uniform));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("sky-seen"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.seen_pipeline);
+        pass.set_bind_group(0, &self.seen_uniform_bind, &[]);
+        pass.set_bind_group(1, &self.sky_bind, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     /// W21: captura octaédrica do céu (`SKY_CAPTURE_SIZE²`, `Rgba16Float`) na escala do raster.

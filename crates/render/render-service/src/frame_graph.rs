@@ -62,6 +62,7 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
     SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
+use render_raster::idle_rt::IdleRtPass;
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
     pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE,
@@ -91,6 +92,7 @@ use crate::post_plan::{bloom_plan_for_hdr, dof_params, grade_params, motion_blur
 use crate::repouso::PlanoRepouso;
 use crate::rt_bvh_async::AsyncBvhBuilder;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
+use crate::sky_seen::SkySeenMap;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
 
@@ -247,6 +249,15 @@ fn capture_tone_params_with_sky(
         _ => ToneParams::from_settings(settings).with_exposure_ev(settings.atmosphere.exposure.ev as f32 + pre_exp_stops),
     };
     tone.with_night_look(false, night_look_strength)
+}
+
+/// Teto de radiância por amostra dos raios da captura, relativo à exposição do quadro.
+#[cfg(feature = "native")]
+fn capture_firefly_clamp(settings: &RenderSettings, frozen_ev: Option<f32>, frame_sky: &FrameSkyState) -> f32 {
+    let exposure = capture_tone_params_with_sky(settings, frozen_ev, frame_sky.pre_exp_stops, frame_sky.night_look_strength)
+        .exposure
+        .max(0.05);
+    ((PATHTRACE_FIREFLY_CLAMP * 2.0) / exposure).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX)
 }
 
 /// Estado completo de céu, astronomia, luz direcional (Sol ou Lua), nuvens e pré-exposição noturna do quadro.
@@ -1425,6 +1436,18 @@ pub struct FrameGraph {
     ibl_key: Option<SkyIblKey>,
     /// A LUT de BRDF 64² não depende do sol e é gerada uma única vez por vida do grafo.
     ibl_brdf_ready: bool,
+    /// Céu exibido (com nuvens) visto por vidros e espelhos, comum à prévia e à captura.
+    sky_seen: SkySeenMap,
+    /// Indireta por raio da prévia parada (criada no primeiro repouso; `None` = só DDGI + SSR).
+    idle_rt: Option<IdleRtPass>,
+    /// Tamanho em que o passe não coube no dispositivo (não tenta de novo a cada quadro).
+    idle_rt_failed: Option<(u32, u32)>,
+    idle_rt_enabled: bool,
+    /// BVH completo (com vidro e água, o mesmo da captura) para a indireta no repouso, com a chave do BVH opaco
+    /// que o originou. O BVH opaco segue para sombras e sondas.
+    idle_scene: Option<(u64, RtScene)>,
+    idle_scene_async: AsyncBvhBuilder,
+    idle_scene_glass: bool,
     /// Direção do sol usada no último pré-filtro do IBL (histerese angular na prévia).
     ibl_sun: Option<[f32; 3]>,
     ibl_last_sun: Option<[f32; 3]>,
@@ -1913,7 +1936,10 @@ impl FrameGraph {
         let height = height.max(1);
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
-        let ssr = SsrPass::new(&gpu.device, &pipelines);
+        let sky_seen = SkySeenMap::new(&gpu.device, gpu.pipeline_cache());
+        gpu.texture_bytes += SkySeenMap::texture_bytes();
+        let mut ssr = SsrPass::new(&gpu.device, &pipelines);
+        ssr.set_sky_seen_view(sky_seen.view().clone());
         let volumetric = render_raster::volumetric::VolumetricPass::new(&gpu.device, &pipelines.shadow_sample_layout);
         let alpha = AlphaPipelines::new(&gpu.device, &pipelines, &ssr.glass_layout);
         let ao = AoPass::new(&mut gpu, &pipelines);
@@ -2042,6 +2068,13 @@ impl FrameGraph {
             ibl_capture_view,
             ibl_key: None,
             ibl_brdf_ready: false,
+            sky_seen,
+            idle_rt: None,
+            idle_rt_failed: None,
+            idle_rt_enabled: true,
+            idle_scene: None,
+            idle_scene_async: AsyncBvhBuilder::new(),
+            idle_scene_glass: false,
             ibl_sun: None,
             ibl_last_sun: None,
             ibl_stable_frames: 0,
@@ -2243,6 +2276,7 @@ impl FrameGraph {
         // `texture_bytes` foi zerado: `shadow.csm`, IBL e DDGI (independentes de tela) voltam a ser contados.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.gpu.texture_bytes += self.ibl.texture_bytes();
+        self.gpu.texture_bytes += SkySeenMap::texture_bytes();
         self.gpu.texture_bytes += self.ddgi.as_ref().map_or(0, DdgiLink::texture_bytes);
         self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
         // W69: o alvo do chanfro é do tamanho interno; recria junto com os alvos.
@@ -2334,6 +2368,71 @@ impl FrameGraph {
             }));
         }
         self.preview_readback.poll_ready(&self.gpu.device)
+    }
+
+    /// Liga/desliga a indireta por raio da prévia parada (bancos de prova e comparação A/B).
+    pub fn set_idle_rt_enabled(&mut self, enabled: bool) {
+        self.idle_rt_enabled = enabled;
+    }
+
+    /// Quadros já traçados pela indireta do repouso (0 = prévia só com DDGI + SSR).
+    #[must_use]
+    pub fn idle_rt_frames(&self) -> u32 {
+        self.idle_rt.as_ref().map_or(0, IdleRtPass::frames)
+    }
+
+    /// Mantém o BVH completo do repouso em dia com a cena: em segundo plano na prévia ao vivo, na hora no modo síncrono.
+    fn update_idle_scene(&mut self, scene: &SceneSnapshot, in_background: bool) {
+        let Some(opaque_key) = self.rt_scene.as_ref().map(|rt_scene| rt_scene.key) else {
+            return;
+        };
+        if self.idle_scene.as_ref().is_some_and(|(key, _)| *key == opaque_key) {
+            return;
+        }
+        let finished = if let Some(done) = self.idle_scene_async.poll() {
+            done
+        } else if self.idle_scene_async.is_pending() {
+            return;
+        } else {
+            let (world, surfaces, has_glass) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
+            self.idle_scene_glass = has_glass;
+            if in_background {
+                self.idle_scene_async.submit(world, Some(surfaces));
+                return;
+            }
+            crate::rt_bvh_async::BvhBuiltResult {
+                key: world.key,
+                bvh: Bvh::build(&world.positions, &world.indices).ok(),
+                world,
+                surfaces: Some(surfaces),
+            }
+        };
+        let uploaded = finished
+            .bvh
+            .and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &finished.world.positions, &finished.world.indices).ok());
+        self.idle_scene = uploaded.map(|bvh| {
+            (
+                opaque_key,
+                RtScene {
+                    key: finished.world.key,
+                    bvh,
+                    bounds: finished.world.bounds,
+                    tri_surfaces: finished.surfaces.as_ref().map(|s| upload_tri_surfaces(&self.gpu, &s.surfaces)),
+                    has_glass: self.idle_scene_glass,
+                    portals: None,
+                },
+            )
+        });
+    }
+
+    fn drop_idle_rt(&mut self) {
+        if let Some(pass) = self.idle_rt.take() {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(pass.texture_bytes());
+            self.ssr.set_idle_specular_views(None, None);
+            if let Some(ddgi) = self.ddgi.as_mut() {
+                ddgi.set_idle_diffuse_view(None);
+            }
+        }
     }
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
@@ -3479,9 +3578,35 @@ impl FrameGraph {
         };
         if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
             match PathTracerPass::new(&mut self.gpu, self.width, self.height) {
-                Ok(pass) => self.path_tracer = Some(pass),
+                Ok(mut pass) => {
+                    pass.set_sky_seen_view(self.sky_seen.view().clone());
+                    self.path_tracer = Some(pass);
+                }
                 Err(_) => self.path_tracer_failed = true,
             }
+        }
+        // Passe da indireta no repouso: criado na primeira parada e refeito quando o tamanho interno muda.
+        let idle_fits = self.idle_rt.as_ref().is_some_and(|pass| pass.matches(self.width, self.height));
+        if self.idle_rt.is_some() && !idle_fits {
+            self.drop_idle_rt();
+        }
+        if !still && repouso.acumulando && self.idle_rt_enabled && self.rt_scene.is_some() && self.idle_rt.is_none() && self.idle_rt_failed != Some((self.width, self.height)) {
+            match IdleRtPass::new(&mut self.gpu, self.width, self.height) {
+                Ok(mut pass) => {
+                    pass.set_sky_seen_view(self.sky_seen.view().clone());
+                    self.gpu.texture_bytes += pass.texture_bytes();
+                    self.ssr.set_idle_specular_views(Some(pass.glass_view().clone()), Some(pass.opaque_view().clone()));
+                    self.idle_rt = Some(pass);
+                }
+                Err(_) => self.idle_rt_failed = Some((self.width, self.height)),
+            }
+        }
+        if !still && repouso.acumulando && self.idle_rt.is_some() {
+            self.update_idle_scene(scene, async_bvh);
+        }
+        // O volume DDGI pode nascer depois do passe (BVH assíncrono): a ligação é refeita a cada quadro.
+        if let (Some(idle), Some(ddgi)) = (self.idle_rt.as_ref(), self.ddgi.as_mut()) {
+            ddgi.set_idle_diffuse_view(Some(idle.diffuse_view().clone()));
         }
         let pt_ready = pt_wanted && self.path_tracer.is_some() && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
         if !pt_ready {
@@ -4237,7 +4362,7 @@ impl FrameGraph {
                     link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &frame_sky.atm_sky, sky_scale);
                 }
                 let inputs = IblInputs { sky: &self.ibl_capture_view };
-                if refresh_prefilter || (cloud_changed && cloud_capture_mode) {
+                if refresh_prefilter || (cloud_changed && (cloud_capture_mode || repouso.em_repouso())) {
                     // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
                     self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
                     self.ibl_cloud_generation = cloud_target;
@@ -4262,6 +4387,16 @@ impl FrameGraph {
                     self.ibl_brdf_ready = true;
                 }
             }
+            let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
+            link.encode_sky_seen(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &mut self.sky_seen,
+                &frame_sky.atm_sky,
+                sky_scale,
+                frame_sky.astro.moon_dir_rad,
+            );
         }
         if ddgi_ready {
             // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
@@ -4269,6 +4404,29 @@ impl FrameGraph {
         }
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
+
+        // Uniforme de cena dos raios: a captura e a indireta da prévia parada recebem a mesma luz e o mesmo céu.
+        let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
+        let pt_ev = if auto_exposure {
+            frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
+        } else {
+            manual_ev_hdr
+        };
+        let pt_exp = ToneParams::from_settings(settings).with_exposure_ev(pt_ev).exposure.max(0.05);
+        let pt_firefly = ((PATHTRACE_FIREFLY_CLAMP * 2.0) / pt_exp).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX);
+        let scene_rt_uniform = |flags: [u32; 4]| PathTraceUniform {
+            inv_view_proj: mat4_to_uniform(&jittered_vp.inverse().unwrap_or(inv_view_projection)),
+            camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
+            sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
+            sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
+            sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
+            sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
+            ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
+            lighting: [0.0, night_boost, pt_firefly, sky_visibility_for_frame],
+            counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
+            flags,
+            tile: [0, 0, self.width, self.height],
+        };
 
         // 4. direct-lighting-materials (+ path tracer em G-pathtrace) e 5. GI/ambient/SVGF/SSR/névoa.
         let (ao_run, ssr_glass_bind) = if pt_ready {
@@ -4289,7 +4447,6 @@ impl FrameGraph {
                 settings.lamp_brightness(),
             );
             let reset_pt = first_still || repouso.limpar_acumulacao || self.path_tracer_state_key != Some(pt_key);
-            let inv_jittered_vp = jittered_vp.inverse().unwrap_or(inv_view_projection);
             let bent_normal_view = if edges_active {
                 self.edges.view().expect("alvo do chanfro criado no new")
             } else {
@@ -4302,27 +4459,10 @@ impl FrameGraph {
             } else {
                 0
             };
-            let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
-            let pt_ev = if auto_exposure {
-                frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
-            } else {
-                manual_ev_hdr
-            };
-            let pt_exp = ToneParams::from_settings(settings).with_exposure_ev(pt_ev).exposure.max(0.05);
-            let pt_firefly = ((PATHTRACE_FIREFLY_CLAMP * 2.0) / pt_exp).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX);
-            let mut pt_uniform = PathTraceUniform {
-                inv_view_proj: mat4_to_uniform(&inv_jittered_vp),
-                camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
-                sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
-                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
-                sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
-                sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
-                ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
-                lighting: [0.0, night_boost, pt_firefly, sky_visibility_for_frame],
-                counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
-                flags: [spp_for_pass, u32::from(reset_pt), u32::from(settings.shadows.enabled), pt_flags_w],
-                tile: [0, 0, self.width, self.height],
-            };
+            let mut pt_uniform = scene_rt_uniform([spp_for_pass, u32::from(reset_pt), u32::from(settings.shadows.enabled), pt_flags_w]);
+            if let Some(pt) = self.path_tracer.as_mut() {
+                pt.set_cloud_shadow_view(cloud_shadow.cloned());
+            }
             if tile_plan.tiles.len() <= 1 {
                 if let Some(pt) = self.path_tracer.as_mut() {
                     pt.encode(
@@ -4563,6 +4703,50 @@ impl FrameGraph {
                 pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
             }
             passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+            // Prévia parada: coleta difusa e reflexo por raio no lugar da aproximação por sondas/tela.
+            let idle_rt_wanted = !still && repouso.acumulando && ddgi_ready && ibl_on && self.idle_rt_enabled;
+            let idle_scene_current = self.rt_scene.as_ref().map(|rt_scene| rt_scene.key) == self.idle_scene.as_ref().map(|(key, _)| *key);
+            if let (Some(idle), Some((_, rt_scene))) = (self.idle_rt.as_mut(), self.idle_scene.as_ref()) {
+                if let Some((tri_surfaces, _)) = rt_scene.tri_surfaces.as_ref() {
+                    let ddgi_cache = self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash));
+                    let ready = idle_rt_wanted && idle_scene_current && ddgi_cache.is_some();
+                    let inputs = PathTracerInputs {
+                        bvh: &rt_scene.bvh,
+                        tri_surfaces,
+                        lights: &self.lights,
+                        targets: &self.targets,
+                        bent_normal_view: &self.targets.gbuffer_normal_rough.view,
+                        sky_oct_view: Some(self.ibl.prefiltered_view()),
+                        ddgi_cache,
+                    };
+                    let glass = if rt_scene.has_glass {
+                        render_raster::pathtrace_cpu::PATHTRACE_FLAG_HAS_GLASS
+                    } else {
+                        0
+                    };
+                    let uniform = scene_rt_uniform([1, 0, u32::from(settings.shadows.enabled), glass]);
+                    if ready {
+                        let key = pt_state_hash(
+                            &view_projection,
+                            &scene.scene_hash,
+                            scene.revision,
+                            &sky,
+                            ground_color,
+                            settings.ground.roughness as f32,
+                            settings.shadows.enabled,
+                            settings.gi_intensity(),
+                            sky_visibility_for_frame,
+                            daylight,
+                            settings.artificial_light_scale(),
+                            settings.lamp_brightness(),
+                        );
+                        idle.set_cloud_shadow_view(cloud_shadow.cloned());
+                        idle.encode(&self.gpu.queue, &mut encoder, &inputs, uniform, key);
+                    } else {
+                        idle.release(&self.gpu.queue, &mut encoder, &inputs, uniform);
+                    }
+                }
+            }
             // W37: soma a irradiância difusa indireta das sondas DDGI em resolução cheia no `hdr`.
             if ddgi_ready {
                 if let (Some(ddgi), Some(ao_view)) = (self.ddgi.as_ref(), self.ao.ao_full_view()) {
@@ -5147,7 +5331,7 @@ impl FrameGraph {
                     exposure_ev_cap,
                 )
             });
-        let gi_settling = ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling);
+        let gi_settling = (ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling)) || self.idle_rt.as_ref().is_some_and(IdleRtPass::settling);
         let bvh_settling = self.rt_async.is_pending();
         let settling = frame_settling(cloud_settling || gi_settling || bvh_settling, exposure_settling, self.taa_warmup);
 
@@ -6033,6 +6217,136 @@ impl FrameGraph {
         result
     }
 
+    /// Coleta final da captura: a mesma indireta difusa da prévia parada, com mais amostras, num G-buffer próprio
+    /// de até [`crate::captura_blocos::GATHER_MAX_WIDTH`]. `None` = sem sondas/memória: o traceador resolve sozinho.
+    #[allow(clippy::too_many_arguments)]
+    fn gather_for_capture(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        target: (u32, u32),
+        entities: &[UploadedEntity],
+        material_set: &render_raster::pipeline::MaterialSet,
+        keep_going: &dyn Fn() -> bool,
+        mut uniform: PathTraceUniform,
+        depth_ab: (f32, f32),
+    ) -> Option<[wgpu::TextureView; 2]> {
+        self.ddgi.as_ref()?.cache_for_pt(&scene.scene_hash)?;
+        let (w, h) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let vp = camera.sub_frustum_view_projection(w, h, 0, 0, w, h, [0.0, 0.0], true)?;
+        let inv_vp = vp.inverse()?;
+        let mut pass = IdleRtPass::new(&mut self.gpu, w, h).ok()?;
+        pass.set_sky_seen_view(self.sky_seen.view().clone());
+        pass.set_cloud_shadow_view(self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view).cloned());
+        let targets = FrameTargets::new(&mut self.gpu, w, h);
+        uniform.inv_view_proj = mat4_to_uniform(&inv_vp);
+        let mut frame = zero_uniforms(w, h);
+        frame.view_proj = mat4_to_uniform(&vp);
+        frame.prev_view_proj = frame.view_proj;
+        frame.inv_view_proj = uniform.inv_view_proj;
+        frame.camera_pos = [camera.position.x, camera.position.y, camera.position.z, 1.0];
+        frame.sun_dir = [uniform.sun_dir[0], uniform.sun_dir[1], uniform.sun_dir[2], 0.0];
+        frame.depth_ab = [depth_ab.0, depth_ab.1, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS];
+        self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&frame));
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.gather.gbuffer"),
+        });
+        self.encode_capture_gbuffer(&mut encoder, &targets, &vp, entities, material_set);
+        self.gpu.queue.submit(Some(encoder.finish()));
+        let rt_scene = self.rt_scene.as_ref()?;
+        let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref()?;
+        let inputs = PathTracerInputs {
+            bvh: &rt_scene.bvh,
+            tri_surfaces,
+            lights: &self.lights,
+            targets: &targets,
+            bent_normal_view: &targets.gbuffer_normal_rough.view,
+            sky_oct_view: Some(self.ibl.prefiltered_view()),
+            ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
+        };
+        pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_blocos::GATHER_SAMPLES, &mut || keep_going())
+    }
+
+    /// G-buffer de captura (bloco ou quadro da coleta) para a matriz `vp`, com a máscara de chão.
+    fn encode_capture_gbuffer(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        targets: &FrameTargets,
+        vp: &Mat4,
+        entities: &[UploadedEntity],
+        material_set: &render_raster::pipeline::MaterialSet,
+    ) {
+        let culling = cull(entities, &render_raster::Frustum::from_view_projection(vp));
+        let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
+            culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
+        } else {
+            (Vec::new(), culling.visible.clone())
+        };
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tile-gbuffer"),
+                color_attachments: &[
+                    Some(clear_attachment(&targets.gbuffer_albedo.view)),
+                    Some(clear_attachment(&targets.gbuffer_normal_rough.view)),
+                    Some(clear_attachment(&targets.gbuffer_material.view)),
+                    Some(clear_attachment(&targets.gbuffer_geom_normal.view)),
+                    Some(clear_attachment(&targets.gbuffer_velocity.view)),
+                    Some(clear_attachment(&targets.gbuffer_ext.view)),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &targets.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, material_set, &project_draws);
+        }
+        if !ground_draws.is_empty() {
+            encoder.copy_texture_to_texture(
+                depth_copy(&targets.gbuffer_depth),
+                depth_copy(&targets.ground_project_depth),
+                wgpu::Extent3d {
+                    width: targets.width,
+                    height: targets.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let project_depth_bind = self
+                .pipelines
+                .ground_depth_bind_group(&self.gpu.device, &targets.ground_project_depth_view);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tile-gbuffer-ground"),
+                color_attachments: &[
+                    Some(load_attachment(&targets.gbuffer_albedo.view)),
+                    Some(load_attachment(&targets.gbuffer_normal_rough.view)),
+                    Some(load_attachment(&targets.gbuffer_material.view)),
+                    Some(load_attachment(&targets.gbuffer_geom_normal.view)),
+                    Some(load_attachment(&targets.gbuffer_velocity.view)),
+                    Some(load_attachment(&targets.gbuffer_ext.view)),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &targets.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.pipelines
+                .draw_gbuffer_ground(&mut pass, &self.frame_bind, material_set, &project_depth_bind, &ground_draws);
+        }
+    }
+
     #[cfg(feature = "native")]
     fn run_tiled_capture_inner(
         &mut self,
@@ -6357,6 +6671,8 @@ impl FrameGraph {
         let saved_tex_bytes = self.gpu.texture_bytes;
         let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
         let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;
+        tile_pt.set_sky_seen_view(self.sky_seen.view().clone());
+        tile_pt.set_cloud_shadow_view(self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view).cloned());
         let aux_align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let aux_staging_bytes = u64::from((tile_cap * 4).div_ceil(aux_align) * aux_align + (tile_cap * 8).div_ceil(aux_align) * aux_align) * u64::from(tile_cap);
         let aux_staging = create_readback_sized(&self.gpu.device, aux_staging_bytes, "hestia.tile.aux_readback");
@@ -6394,6 +6710,29 @@ impl FrameGraph {
         } else {
             0
         };
+        let gather_t0 = Instant::now();
+        if let Some(views) = self.gather_for_capture(scene, camera, (target_w, target_h), &upload.entities, &material_set, &|| {
+            check_guard(opts.cancel, opts.deadline_at).is_ok()
+        }, PathTraceUniform {
+            inv_view_proj: [[0.0; 4]; 4],
+            camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
+            sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
+            sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
+            sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
+            sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
+            ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
+            lighting: [0.0, night_boost, capture_firefly_clamp(settings, frozen_ev, &frame_sky), sky_visibility_for_frame],
+            counts: [0; 4],
+            flags: [1, 1, u32::from(settings.shadows.enabled), if has_glass { PATHTRACE_FLAG_HAS_GLASS } else { 0 }],
+            tile: [0; 4],
+        }, (depth_a, depth_b)) {
+            tile_pt.set_gather(views, [target_w, target_h]);
+        }
+        check_guard(opts.cancel, opts.deadline_at)?;
+        let prof_gather_ms = gather_t0.elapsed().as_secs_f64() * 1000.0;
+        if profile_on {
+            println!("CAPTURE_GATHER ms={prof_gather_ms:.0}");
+        }
         tile_pt.set_portals_and_rse(&self.gpu.queue, &portals_owned, adaptive_rse);
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
@@ -6488,7 +6827,9 @@ impl FrameGraph {
                             let cur_batch_idx = batch_idx;
                             let sky_subpixel_aa = all_sky && tile_has_sky && cur_batch_idx < sky_max_batches;
                             let effective_aa_batches = if sky_subpixel_aa { sky_max_batches } else { aa_batches };
-                            let min_non_sky_spp = if use_ai_denoise && orc.max_spp >= 64 {
+                            let min_non_sky_spp = if let Some(v) = std::env::var("HESTIA_TMP_MIN").ok().and_then(|v| v.parse().ok()) {
+                                v // TEMP-REF
+                            } else if use_ai_denoise && orc.max_spp >= 64 {
                                 orc.min_spp.min(8)
                             } else {
                                 orc.min_spp
@@ -6542,14 +6883,6 @@ impl FrameGraph {
                                     break 'tiles;
                                 };
                                 last_tile_inv_vp = tile_inv_vp;
-                                let tile_frustum = render_raster::Frustum::from_view_projection(&tile_vp);
-                                let tile_culling = cull(&upload.entities, &tile_frustum);
-                                let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
-                                    tile_culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
-                                } else {
-                                    (Vec::new(), tile_culling.visible.clone())
-                                };
-
                                 let tile_uniforms = FrameUniforms {
                                     view_proj: mat4_to_uniform(&tile_vp),
                                     inv_view_proj: mat4_to_uniform(&tile_inv_vp),
@@ -6575,69 +6908,7 @@ impl FrameGraph {
                                 let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                     label: Some("hestia.tile.gbuffer_sky"),
                                 });
-                                {
-                                    let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                        label: Some("tile-gbuffer"),
-                                        color_attachments: &[
-                                            Some(clear_attachment(&tile_targets.gbuffer_albedo.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_normal_rough.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_material.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_geom_normal.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_velocity.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_ext.view)),
-                                        ],
-                                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                            view: &tile_targets.gbuffer_depth_view,
-                                            depth_ops: Some(wgpu::Operations {
-                                                load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
-                                                store: wgpu::StoreOp::Store,
-                                            }),
-                                            stencil_ops: None,
-                                        }),
-                                        timestamp_writes: None,
-                                        occlusion_query_set: None,
-                                        multiview_mask: None,
-                                    });
-                                    self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
-                                }
-                                if !ground_draws.is_empty() {
-                                    g_enc.copy_texture_to_texture(
-                                        depth_copy(&tile_targets.gbuffer_depth),
-                                        depth_copy(&tile_targets.ground_project_depth),
-                                        wgpu::Extent3d {
-                                            width: tile_cap,
-                                            height: tile_cap,
-                                            depth_or_array_layers: 1,
-                                        },
-                                    );
-                                    let project_depth_bind = self
-                                        .pipelines
-                                        .ground_depth_bind_group(&self.gpu.device, &tile_targets.ground_project_depth_view);
-                                    let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                        label: Some("tile-gbuffer-ground"),
-                                        color_attachments: &[
-                                            Some(load_attachment(&tile_targets.gbuffer_albedo.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_normal_rough.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_material.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_geom_normal.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_velocity.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_ext.view)),
-                                        ],
-                                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                            view: &tile_targets.gbuffer_depth_view,
-                                            depth_ops: Some(wgpu::Operations {
-                                                load: wgpu::LoadOp::Load,
-                                                store: wgpu::StoreOp::Store,
-                                            }),
-                                            stencil_ops: None,
-                                        }),
-                                        timestamp_writes: None,
-                                        occlusion_query_set: None,
-                                        multiview_mask: None,
-                                    });
-                                    self.pipelines
-                                        .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
-                                }
+                                self.encode_capture_gbuffer(&mut g_enc, &tile_targets, &tile_vp, &upload.entities, &material_set);
                                 used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
                                     let _ = edges.prepare(
                                         &mut self.gpu,
@@ -6818,15 +7089,7 @@ impl FrameGraph {
                                 0
                             };
                             let batch_flags = base_flags | portal_flag;
-                            let pt_exp = capture_tone_params_with_sky(
-                                settings,
-                                frozen_ev,
-                                frame_sky.pre_exp_stops,
-                                frame_sky.night_look_strength,
-                            )
-                            .exposure
-                            .max(0.05);
-                            let pt_firefly = ((PATHTRACE_FIREFLY_CLAMP * 2.0) / pt_exp).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX);
+                            let pt_firefly = capture_firefly_clamp(settings, frozen_ev, &frame_sky);
                             let pt_uniform = PathTraceUniform {
                                 inv_view_proj: mat4_to_uniform(&last_tile_inv_vp),
                                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],

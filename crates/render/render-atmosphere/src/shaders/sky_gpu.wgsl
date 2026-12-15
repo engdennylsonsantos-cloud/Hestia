@@ -611,12 +611,14 @@ fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     return rgb;
 }
 
-@fragment
-fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
-    let dir = sky_direction(in.position.xy);
-    let moon_px_norm = length(fwidth(dir)) / max(astro.moon_dir_rad.w, 1e-4);
-    let moon_aa = clamp(moon_px_norm * 0.75, 0.012, 0.14);
-    let sun = normalize(sky.sun_dir.xyz);
+// Céu exibido (sem disco solar/lunar nem estrelas): a tela (`fs_sky`) e o mapa do céu visto por vidros e
+// espelhos (`fs_sky_seen`) usam esta MESMA função, para o reflexo ter a cor do céu que aparece na imagem.
+struct SkySeen {
+    rgb: vec3<f32>,
+    moon_halo: vec3<f32>,
+};
+
+fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     var sky_rgb: vec3<f32>;
     if (sky.sun_dir.w > 0.5) {
         sky_rgb = sample_nishita(dir, sun);
@@ -649,6 +651,18 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
         sky_rgb += night_split.atmos;
         moon_halo = night_split.moon_halo;
     }
+    return SkySeen(sky_rgb, moon_halo);
+}
+
+@fragment
+fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
+    let dir = sky_direction(in.position.xy);
+    let moon_px_norm = length(fwidth(dir)) / max(astro.moon_dir_rad.w, 1e-4);
+    let moon_aa = clamp(moon_px_norm * 0.75, 0.012, 0.14);
+    let sun = normalize(sky.sun_dir.xyz);
+    let seen = sky_seen_radiance(dir, sun);
+    let sky_rgb = seen.rgb;
+    let moon_halo = seen.moon_halo;
     let moon = moon_disk_eval(dir, moon_aa, moon_px_norm);
     let sky_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let stars = star_field(dir, sky_lum, moon.a);
@@ -697,4 +711,18 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     }
     let radiance = sky_rgb * sky.geometry.w;
     return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
+}
+
+// Mapa do céu visto: hemisfério superior em octaedro (mesma parametrização do cache de nuvens,
+// `clouds_cache::direction_to_uv`), radiância exibida já na escala do raster (`sky.geometry.w`).
+// Alimenta só reflexo especular e transmissão de vidro; a luz difusa continua no `fs_sky_octa`.
+@fragment
+fn fs_sky_seen(in: VsOut) -> @location(0) vec4<f32> {
+    let uv = in.position.xy * sky.screen.zw;
+    let ab = uv * 2.0 - vec2<f32>(1.0);
+    let o = vec2<f32>(0.5 * (ab.x + ab.y), 0.5 * (ab.x - ab.y));
+    let dir = normalize(vec3<f32>(o, max(1.0 - abs(o.x) - abs(o.y), 1e-4)));
+    let seen = sky_seen_radiance(dir, normalize(sky.sun_dir.xyz));
+    let radiance = (seen.rgb + seen.moon_halo) * sky.geometry.w;
+    return vec4<f32>(clamp(radiance, vec3<f32>(0.0), vec3<f32>(65504.0)), 1.0);
 }

@@ -41,6 +41,8 @@ struct DdgiFrame {
 @group(1) @binding(4) var gbuffer_geom_normal: texture_2d<f32>;
 @group(1) @binding(5) var ao_texture: texture_2d<f32>;
 @group(1) @binding(6) var<uniform> ambient_sh: array<vec4<f32>, 9>;
+// Coleta difusa por raio do repouso (célula 2×2; alfa = amostras, 0 = sem dado; 1×1 = passe desligado).
+@group(1) @binding(7) var idle_diffuse: texture_2d<f32>;
 
 @group(2) @binding(0) var<uniform> ddgi: DdgiFrame;
 @group(2) @binding(1) var ddgi_irradiance: texture_2d<f32>;
@@ -310,6 +312,49 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     return mix(sh9_fallback(bent, pixel_sky), ddgi_irr, fade);
 }
 
+// Amostras por célula a partir das quais a coleta por raio substitui de todo as sondas.
+const IDLE_DIFFUSE_FULL_SAMPLES: f32 = 4.0;
+
+// Irradiância da coleta no repouso, reamostrada das 4 células vizinhas no mesmo plano. `a` = confiança.
+fn idle_diffuse_at(coord: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> vec4<f32> {
+    let dims = vec2<i32>(textureDimensions(idle_diffuse));
+    if (dims.x < 2) {
+        return vec4<f32>(0.0);
+    }
+    let f = vec2<f32>(coord) * 0.5;
+    let base = vec2<i32>(floor(f));
+    let frac = f - floor(f);
+    let tol = 0.006 + 0.004 * length(frame.camera_pos.xyz - world);
+    var sum = vec3<f32>(0.0);
+    var n_sum = 0.0;
+    var w_sum = 0.0;
+    for (var i = 0; i < 9; i = i + 1) {
+        let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
+        let c = clamp(base + off, vec2<i32>(0), dims - vec2<i32>(1));
+        let s = textureLoad(idle_diffuse, c, 0);
+        if (s.a <= 0.0) {
+            continue;
+        }
+        let rep = c * 2;
+        let raw = textureLoad(gbuffer_depth, rep, 0);
+        if (raw <= 0.0) {
+            continue;
+        }
+        let p = world_from_depth_comp(vec2<f32>(rep) + vec2<f32>(0.5), raw);
+        let nq = oct_decode_comp(textureLoad(gbuffer_geom_normal, rep, 0).xy);
+        let d = abs(vec2<f32>(off) - frac);
+        let tent = max(1.5 - d, vec2<f32>(0.0));
+        let w = tent.x * tent.y * pow(abs(dot(nq, geom_n)), 16.0) * exp(-abs(dot(p - world, geom_n)) / tol);
+        sum = sum + s.rgb * w;
+        n_sum = n_sum + s.a * w;
+        w_sum = w_sum + w;
+    }
+    if (w_sum <= 1e-3) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sum / w_sum, clamp(n_sum / w_sum / IDLE_DIFFUSE_FULL_SAMPLES, 0.0, 1.0));
+}
+
 @fragment
 fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(clamp(position.xy, vec2<f32>(0.0), frame.screen.xy - vec2<f32>(1.0)));
@@ -336,11 +381,17 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let bent_len = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_len, bent_len > 1e-6);
 
-    let irradiance = eval_ddgi(world, normal, geom_n, view, bent);
+    let idle = idle_diffuse_at(coord, world, geom_n);
+    var irradiance = idle.rgb;
+    if (idle.a < 0.999) {
+        irradiance = mix(eval_ddgi(world, normal, geom_n, view, bent), idle.rgb, idle.a);
+    }
+    // A coleta por raio já enxerga a oclusão do ambiente; sobra só a do próprio material.
+    let ao_eff = mix(ao, material_ao, idle.a);
     let rough_spec_mix = 1.0 - (1.0 - roughness) * (1.0 - roughness);
     let f0_est = vec3<f32>(0.04) * (1.0 - metalness) + albedo * metalness;
     let rough_spec = f0_est * (0.35 * rough_spec_mix);
     // W68: multiplicador global da luz rebatida (`lighting.giIntensity`); 1 = comportamento anterior.
     let gi_scale = ddgi.sky_horizon.w;
-    return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao * gi_scale, 0.0);
+    return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao_eff * gi_scale, 0.0);
 }

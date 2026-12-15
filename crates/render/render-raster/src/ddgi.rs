@@ -169,6 +169,9 @@ pub struct DdgiPass {
     composite_atlas_binds: [wgpu::BindGroup; 2],
     pre_exp_scale: f32,
     max_radiance_override: Option<f32>,
+    /// Coleta difusa do repouso (`IdleRtPass::diffuse_view`); sem ela vale a textura neutra 1×1.
+    idle_diffuse: Option<wgpu::TextureView>,
+    idle_none: wgpu::TextureView,
 }
 
 impl DdgiPass {
@@ -351,6 +354,22 @@ impl DdgiPass {
             })
         });
 
+        let idle_none = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("hestia.ddgi.idle_none"),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: crate::gbuffer::HDR_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
         let composite_gbuf_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ddgi.composite.gbuf"),
             entries: &[
@@ -361,6 +380,7 @@ impl DdgiPass {
                 tex_entry(4, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
                 tex_entry(5, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
                 uniform_entry(6, wgpu::ShaderStages::FRAGMENT, 144),
+                tex_entry(7, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
         let composite_atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -522,6 +542,8 @@ impl DdgiPass {
             composite_atlas_binds,
             pre_exp_scale: 1.0,
             max_radiance_override: None,
+            idle_diffuse: None,
+            idle_none,
         })
     }
 
@@ -699,6 +721,11 @@ impl DdgiPass {
         self.current = next;
     }
 
+    /// Liga (ou desliga, com `None`) a coleta difusa por raio da prévia parada.
+    pub fn set_idle_diffuse_view(&mut self, view: Option<wgpu::TextureView>) {
+        self.idle_diffuse = view;
+    }
+
     /// Compõe a irradiância DDGI difusa sobre `targets.hdr` em resolução cheia (`ambient-ibl-ssao`).
     pub fn encode_composite(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, inputs: &DdgiCompositeInputs) {
         let gbuf_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -732,6 +759,10 @@ impl DdgiPass {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: inputs.sky_sh.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(self.idle_diffuse.as_ref().unwrap_or(&self.idle_none)),
                 },
             ],
         });

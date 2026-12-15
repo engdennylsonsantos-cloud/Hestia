@@ -74,6 +74,9 @@ struct LightsCount {
 @group(3) @binding(3) var ssr_sampler: sampler;
 @group(3) @binding(4) var<uniform> point_lights_count: LightsCount;
 @group(3) @binding(5) var<storage, read> point_lights: array<GpuLight>;
+// Céu exibido com nuvens (o mesmo mapa da captura); alfa 0 = ainda não gravado (cai no IBL).
+@group(3) @binding(6) var sky_seen: texture_2d<f32>;
+@group(3) @binding(7) var idle_specular: texture_2d<f32>;
 
 const LIGHT_FLAG_SPOT: u32 = 1u;
 const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
@@ -81,6 +84,8 @@ const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
 const ROUGHNESS_FLOOR: f32 = 2e-4;
 const IBL_GGX_MIP_MAX: f32 = 5.0;
 const HDR_F16_MAX: f32 = 65504.0;
+// Mip do céu visto por rugosidade² refletida: `sqrt(r)·mip` (1024² ⇒ 5 níveis cobrem até o acetinado).
+const SKY_SEEN_GGX_MIP: f32 = 5.0;
 const GLASS_F0_DIELECTRIC: f32 = 0.04;
 const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
 // fonte: calibre G-profissional (item f) — teto de passos Hi-Z por fragmento no reflexo de vidro (`params.rs::SSR_GLASS_MAX_STEPS`).
@@ -169,6 +174,32 @@ fn dir_to_uv(dir: vec3<f32>) -> vec2<f32> {
 fn sky_radiance_sem_sol(dir: vec3<f32>) -> vec3<f32> {
     let t = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
     return mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, pow(t, 0.65));
+}
+
+// Direção → uv do mapa do céu visto (hemisfério superior; igual a `clouds_cache::direction_to_uv`).
+fn sky_seen_uv(dir: vec3<f32>) -> vec2<f32> {
+    let n = normalize(dir);
+    let z = max(n.z, 0.0);
+    let sum = max(abs(n.x) + abs(n.y) + z, 1e-6);
+    let o = n.xy / sum;
+    return clamp(vec2<f32>(0.5 * (o.x + o.y) + 0.5, 0.5 * (o.x - o.y) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+// Reflexo traçado no repouso para a lâmina a `dist` m da câmera. `a` = validade.
+fn idle_specular_at(coord: vec2<i32>, dist: f32) -> vec4<f32> {
+    let dims = vec2<i32>(textureDimensions(idle_specular));
+    if (coord.x >= dims.x || coord.y >= dims.y) {
+        return vec4<f32>(0.0);
+    }
+    // Cruz de 5: um raio que escapa pela aresta entre dois triângulos da lâmina usa o vizinho (sem pontos soltos).
+    var offs = array<vec2<i32>, 5>(vec2<i32>(0, 0), vec2<i32>(1, 0), vec2<i32>(-1, 0), vec2<i32>(0, 1), vec2<i32>(0, -1));
+    for (var i = 0u; i < 5u; i = i + 1u) {
+        let s = textureLoad(idle_specular, clamp(coord + offs[i], vec2<i32>(0), dims - vec2<i32>(1)), 0);
+        if (s.a > 0.0 && abs(s.a - dist) <= 0.02 + 0.015 * abs(dist)) {
+            return vec4<f32>(s.rgb, 1.0);
+        }
+    }
+    return vec4<f32>(0.0);
 }
 
 fn schlick_fresnel_scalar(n_dot_v: f32, f0: f32) -> f32 {
@@ -676,10 +707,19 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let back_fade = clamp(smoothstep(0.97, 0.72, dot(view, refl_dir)), 0.0, 1.0);
     let overhang_att = select(1.0, mix(0.55, 1.0, back_fade), !is_water && abs(n.z) < 0.35);
     ibl_env = sanitize_hdr(ibl_env, max_rad) * sky_scale * overhang_att;
+    // Céu refletido = céu exibido: peso total acima do horizonte, sem os descontos do mapa difuso do IBL.
+    let seen = textureSampleLevel(sky_seen, ssr_sampler, sky_seen_uv(refl_dir), sqrt(r_refl) * SKY_SEEN_GGX_MIP);
+    let seen_w = seen.a * smoothstep(-0.02, 0.01, refl_dir.z);
+    let water_open = select(1.0, mix(0.18, 0.55, smoothstep(0.15, 0.65, refl_dir.z)), is_water);
+    ibl_env = mix(ibl_env, sanitize_hdr(seen.rgb, HDR_F16_MAX) * sky_scale * water_open, seen_w);
 
     // Reflexo da própria cena via Hi-Z + pirâmide HDR já montadas pelo passe SSR.
     var env = ibl_env;
-    if (back_fade > 1e-4) {
+    // Câmera parada: o reflexo traçado na cena vale mais que o de tela (vê o que está fora do quadro).
+    let traced = idle_specular_at(vec2<i32>(in.clip.xy), cam_dist);
+    if (traced.a > 0.5) {
+        env = sanitize_hdr(traced.rgb, HDR_F16_MAX);
+    } else if (back_fade > 1e-4) {
         let origin = in.world + n * (SSR_ORIGIN_OFFSET_M + SSR_ORIGIN_OFFSET_PER_DEPTH * cam_dist);
         let hit = trace_glass_ssr(origin, refl_dir);
         if (hit.w > 1e-4) {
@@ -696,7 +736,7 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         }
     }
 
-    let horizon_weight = mix(GLASS_ENV_HORIZON_MIN, 1.0, smoothstep(-0.25, 0.25, refl_dir.z));
+    let horizon_weight = mix(mix(GLASS_ENV_HORIZON_MIN, 1.0, smoothstep(-0.25, 0.25, refl_dir.z)), 1.0, max(seen_w, traced.a));
     let env_tint = mix(vec3<f32>(1.0), albedo, metalness);
     let reflected = env * env_tint * f_slab * horizon_weight;
     let out = sanitize_hdr(transmitted + reflected, HDR_F16_MAX);

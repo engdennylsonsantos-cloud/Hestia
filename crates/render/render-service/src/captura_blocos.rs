@@ -75,6 +75,22 @@ pub fn coarse_dimensions(target_w: u32, target_h: u32) -> (u32, u32) {
     clamp_dimensions_aspect(target_w, target_h, COARSE_PASS_MAX_WIDTH, COARSE_PASS_MAX_HEIGHT)
 }
 
+/// Maior quadro da coleta difusa da captura (a indireta é de baixa frequência; a reamostragem segue a geometria).
+// fonte: calibração Casa Vitrine (2026-12-15) — 1080p mantém contato nítido em QHD e cabe em ~200 MB na captura.
+pub const GATHER_MAX_WIDTH: u32 = 1920;
+/// Altura máxima da coleta difusa da captura.
+// fonte: calibração Casa Vitrine (2026-12-15) — par 16:9 de `GATHER_MAX_WIDTH`.
+pub const GATHER_MAX_HEIGHT: u32 = 1080;
+/// Raios por célula da coleta da captura (a prévia parada usa 24).
+// fonte: calibração Casa Vitrine (2026-12-15) — 48 raios + filtro ficam a menos de 1 ΔE da referência de 200 spp.
+pub const GATHER_SAMPLES: u32 = 48;
+
+/// Tamanho do G-buffer da coleta para um alvo `(largura, altura)`, preservando a proporção.
+#[must_use]
+pub fn gather_dimensions(target_w: u32, target_h: u32) -> (u32, u32) {
+    clamp_dimensions_aspect(target_w, target_h, GATHER_MAX_WIDTH, GATHER_MAX_HEIGHT)
+}
+
 /// Calcula o tamanho do canvas de prévia ao vivo (`<= 1920×1080`), preservando a proporção.
 #[must_use]
 pub fn preview_canvas_dimensions(target_w: u32, target_h: u32) -> (u32, u32) {

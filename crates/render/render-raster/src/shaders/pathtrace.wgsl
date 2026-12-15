@@ -79,6 +79,13 @@ struct PtDdgiFrame {
 @group(2) @binding(12) var<storage, read> pt_probe_offsets: array<vec4<f32>>;
 @group(2) @binding(13) var pt_ddgi_irrad: texture_2d<f32>;
 @group(2) @binding(14) var pt_ddgi_depth: texture_2d<f32>;
+// Céu exibido com nuvens (hemisfério superior, com mips): só caminhos especulares. Alfa 0 = ainda não gravado.
+@group(2) @binding(15) var sky_seen: texture_2d<f32>;
+// Sombra das nuvens no chão: o mesmo mapa que o raster multiplica na luz do sol (1×1 branco = sem nuvens).
+@group(2) @binding(16) var pt_cloud_shadow: texture_2d<f32>;
+// Coleta final do quadro (a mesma da prévia parada): irradiância difusa + distância, e normal geométrica. 1×1 = sem coleta.
+@group(2) @binding(17) var pt_gather_irr: texture_2d<f32>;
+@group(2) @binding(18) var pt_gather_normal: texture_2d<f32>;
 
 // spec: ficha G-pathtrace — constantes espelhadas de `pathtrace_cpu.rs` / `params.rs`.
 const PT_PI: f32 = 3.141592653589793;
@@ -110,6 +117,8 @@ const PT_FLAG_HAS_DDGI_CACHE: u32 = 32u;
 const PT_MAX_PORTALS: u32 = 4u;
 const PT_PORTAL_MIX_PROB: f32 = 0.25;
 const PT_MAX_GLASS_STEPS: u32 = 6u;
+// spec: SPEC-ATMOSFERA-V2 — lado do mapa de sombra das nuvens em metros (`params.rs::CLOUD_SHADOW_EXTENT_M`).
+const PT_CLOUD_SHADOW_EXTENT_M: f32 = 4000.0;
 // 0.2.9 materiais-pro: classes de `emissive_flags.w` (espelho de `material_optics.rs`; os parâmetros viajam nos 48 bytes).
 const PT_FABRIC_CLASS_BASE: f32 = 20.0;
 const PT_WATER_CLASS_BASE: f32 = 40.0;
@@ -602,6 +611,22 @@ fn pt_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     return max(sky_rad, vec3<f32>(0.0));
 }
 
+// Direção → uv do mapa do céu visto (igual a `clouds_cache::direction_to_uv`).
+fn pt_sky_seen_uv(dir: vec3<f32>) -> vec2<f32> {
+    let n = normalize(dir);
+    let z = max(n.z, 0.0);
+    let sum = max(abs(n.x) + abs(n.y) + z, 1e-6);
+    let o = n.xy / sum;
+    return clamp(vec2<f32>(0.5 * (o.x + o.y) + 0.5, 0.5 * (o.x - o.y) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+// Céu visto por reflexo/transmissão especular: o céu que aparece na imagem (cor e nuvens), não o do IBL difuso.
+fn pt_sky_specular(dir: vec3<f32>, lod: f32) -> vec3<f32> {
+    let seen = textureSampleLevel(sky_seen, sky_oct_sampler, pt_sky_seen_uv(dir), lod);
+    let w = seen.a * smoothstep(-0.02, 0.01, normalize(dir).z);
+    return mix(pt_sky_miss(dir), max(seen.rgb, vec3<f32>(0.0)), w);
+}
+
 fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f32> {
     let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
     var stack: array<u32, 64>;
@@ -711,6 +736,24 @@ fn pt_sample_sun_dir(sun_axis: vec3<f32>, tan_half_angle: f32, rng: ptr<function
     return normalize(sun_axis + basis[0] * (r * cos(phi)) + basis[1] * (r * sin(phi)));
 }
 
+// Visibilidade do sol através das nuvens no ponto (espelho de `screen.wgsl::cloud_shadow_vis`).
+fn pt_cloud_shadow_vis(p: vec3<f32>) -> f32 {
+    let dims = vec2<i32>(textureDimensions(pt_cloud_shadow));
+    let uv = (p.xy - pt.camera_pos.xy) / PT_CLOUD_SHADOW_EXTENT_M + vec2<f32>(0.5);
+    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+        return 1.0;
+    }
+    let texel = uv * vec2<f32>(dims) - vec2<f32>(0.5);
+    let base = vec2<i32>(floor(texel));
+    let frac = texel - floor(texel);
+    let last = dims - vec2<i32>(1);
+    let t00 = textureLoad(pt_cloud_shadow, clamp(base, vec2<i32>(0), last), 0).r;
+    let t10 = textureLoad(pt_cloud_shadow, clamp(base + vec2<i32>(1, 0), vec2<i32>(0), last), 0).r;
+    let t01 = textureLoad(pt_cloud_shadow, clamp(base + vec2<i32>(0, 1), vec2<i32>(0), last), 0).r;
+    let t11 = textureLoad(pt_cloud_shadow, clamp(base + vec2<i32>(1, 1), vec2<i32>(0), last), 0).r;
+    return mix(mix(t00, t10, frac.x), mix(t01, t11, frac.x), frac.y);
+}
+
 fn pt_eval_direct_nee(
     p: vec3<f32>,
     n: vec3<f32>,
@@ -745,7 +788,7 @@ fn pt_eval_direct_nee(
                 vis = pt_shadow_visibility(p_shadow, sun_sample, PT_MAX_DIST);
             }
             if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
-                let sun_e = pt.sun_color.rgb * vis * (n_dot_l * facing);
+                let sun_e = pt.sun_color.rgb * vis * (n_dot_l * facing * pt_cloud_shadow_vis(p));
                 var sun_spec = vec3<f32>(0.0);
                 if (!skip_spec) {
                     let h = normalize(sun_sample + v);
@@ -903,6 +946,11 @@ fn pt_eval_direct_nee(
     return out;
 }
 
+// O raio mudou de direção nesta interface (reflexo, refração ou vidro fosco)?
+fn pick_dir_changed(before: vec3<f32>, after: vec3<f32>) -> bool {
+    return dot(before, after) < 0.999999;
+}
+
 fn pt_world_from_depth(coord: vec2<i32>, dims: vec2<f32>, depth: f32) -> vec3<f32> {
     let uv = (vec2<f32>(coord) + vec2<f32>(0.5)) / dims;
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
@@ -938,6 +986,53 @@ fn pt_micro_crevice_ao(coord: vec2<i32>, dims: vec2<i32>, world: vec3<f32>, geom
         }
     }
     return clamp(1.0 - conc * 0.28, 0.45, 1.0);
+}
+
+// Irradiância da coleta no ponto `p` visto em linha reta pelo pixel `coord`; `a` = 1 quando há vizinhos no mesmo plano.
+fn pt_gather_at(coord: vec2<i32>, p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+    let gdims = vec2<f32>(textureDimensions(pt_gather_irr));
+    if (gdims.x < 2.0 || (pt.flags.w & PT_FLAG_SUB_FRUSTUM_TILE) == 0u) {
+        return vec4<f32>(0.0);
+    }
+    let target_dims = max(pt_gather_target(), vec2<f32>(1.0));
+    let ratio = target_dims / gdims;
+    let full = vec2<f32>(coord) + vec2<f32>(pt.tile.xy) + vec2<f32>(0.5);
+    let g = full / ratio - vec2<f32>(0.5);
+    let base = vec2<i32>(floor(g));
+    let frac = g - floor(g);
+    let tile_dims = vec2<f32>(f32(pt.counts.x), f32(pt.counts.y));
+    let cam = pt.camera_pos.xyz;
+    let dist = length(p - cam);
+    let tol = 0.006 + 0.004 * dist;
+    var sum = vec3<f32>(0.0);
+    var w_sum = 0.0;
+    for (var i = 0; i < 9; i = i + 1) {
+        let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
+        let q = clamp(base + off, vec2<i32>(0), vec2<i32>(gdims) - vec2<i32>(1));
+        let t = textureLoad(pt_gather_irr, q, 0);
+        if (t.a <= 0.0) {
+            continue;
+        }
+        let nq = textureLoad(pt_gather_normal, q, 0).xyz;
+        // Direção do texel vizinho pela mesma matriz do bloco (vale fora dele: a projeção é linear na tela).
+        let uv = ((vec2<f32>(q) + vec2<f32>(0.5)) * ratio - vec2<f32>(pt.tile.xy)) / tile_dims;
+        let clip = pt.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0);
+        let pq = cam + normalize(clip.xyz / clip.w - cam) * t.a;
+        let d = abs(vec2<f32>(off) - frac);
+        let tent = max(vec2<f32>(1.5) - d, vec2<f32>(0.0));
+        let w = tent.x * tent.y * pow(abs(dot(nq, n)), 16.0) * exp(-abs(dot(pq - p, n)) / tol);
+        sum = sum + t.rgb * w;
+        w_sum = w_sum + w;
+    }
+    if (w_sum <= 0.02) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sum / w_sum, 1.0);
+}
+
+// Tamanho do quadro final em pixels (`PtPortals.counts.zw`, gravado junto com a coleta).
+fn pt_gather_target() -> vec2<f32> {
+    return vec2<f32>(pt_portals.counts.zw);
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -1066,6 +1161,16 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         material_ao0 = material_ao0 * pt_micro_crevice_ao(coord, vec2<i32>(i32(w), i32(h)), p0, geom_n0);
     }
 
+    // Indireta difusa do ponto que o pixel vê em linha reta (direto ou através do vidro): coleta já filtrada.
+    var gather = vec4<f32>(0.0);
+    if (depth > 0.0) {
+        var gather_n = pt_oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+        if (dot(gather_n, ray_d0) > 0.0) {
+            gather_n = -gather_n;
+        }
+        gather = pt_gather_at(coord, p0, gather_n);
+    }
+
     var mean_rgb = vec3<f32>(0.0);
     var m2_luma = 0.0;
     var total_n = prior_n;
@@ -1102,6 +1207,10 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         var cur_glass_p = ray_o0 + ray_d0 * primary_glass_t;
         var diffuse_bounces = 0u;
         var glass_steps = 0u;
+        // Caminho só especular desde a câmera: vê o céu exibido; `straight` = sem desvio (o céu do próprio pixel).
+        var specular_path = true;
+        var straight = true;
+        var sky_lod = 0.0;
 
         loop {
             if (cur_glass_prim != MISS) {
@@ -1216,6 +1325,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     }
                 }
 
+                if (pick_dir_changed(cur_ray_dir, next_dir)) {
+                    straight = false;
+                }
                 if (!fabric_shade) {
                 let tr_g = traverse(next_origin, next_dir, 1e-3, PT_MAX_DIST, false);
                 var hit_dist = PT_MAX_DIST;
@@ -1239,7 +1351,15 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (!hit_tri && !hit_ground) {
                     let miss_clamp = select(PT_INDIRECT_CLAMP, pt.lighting.z, diffuse_bounces == 0u && primary_glass_refl);
                     let eff_miss_clamp = select(max(miss_clamp, pt_indirect_clamp), miss_clamp, diffuse_bounces == 0u && primary_glass_refl);
-                    rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), eff_miss_clamp);
+                    var miss_sky = vec3<f32>(0.0);
+                    if (specular_path && straight && depth <= 0.0) {
+                        miss_sky = max(textureLoad(sky_color, coord, 0).rgb, vec3<f32>(0.0));
+                    } else if (specular_path) {
+                        miss_sky = pt_sky_specular(next_dir, sky_lod);
+                    } else {
+                        miss_sky = pt_sky_miss(next_dir);
+                    }
+                    rad = rad + pt_clamp_firefly(throughput * miss_sky, select(eff_miss_clamp, pt.lighting.z, specular_path));
                     break;
                 }
                 if (hit_tri) {
@@ -1314,6 +1434,10 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     break;
                 }
             }
+            let gathered = gather.a > 0.5 && diffuse_bounces == 0u && straight && length(p - p0) < 0.02 + 0.01 * length(p0 - ray_o0);
+            if (gathered) {
+                rad = rad + throughput * (albedo * (1.0 - metal)) * clamp(pt.sky_horizon.w, 0.0, 2.0) * gather.rgb;
+            }
             if (diffuse_bounces >= PT_RR_MIN_BOUNCE) {
                 let peak = max(throughput.r, max(throughput.g, throughput.b));
                 let surv = clamp(peak, PT_RR_MIN_PROB, PT_RR_MAX_PROB);
@@ -1332,7 +1456,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (!(w_tot > 1e-6)) {
                 break;
             }
-            let p_spec = select(clamp(w_spec / w_tot, 0.05, 0.98), 0.0, w_spec <= 1e-4);
+            var p_spec = select(clamp(w_spec / w_tot, 0.05, 0.98), 0.0, w_spec <= 1e-4);
+            if (gathered) {
+                // Sobra só o lobo especular: superfície fosca o sorteia menos, sem viés.
+                p_spec = select(clamp(w_spec * 6.0, 0.25, 1.0), 0.0, w_spec <= 1e-4);
+            }
             let u2 = pt_lds2(pixel_seed, global_s, diffuse_bounces);
             var next_dir = n;
 
@@ -1352,7 +1480,12 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let g2_over_g1 = 2.0 * n_dot_l * (n_dot_v + sqrt(n_dot_v * n_dot_v * (1.0 - a2) + a2)) * vis;
                 let weight = fres * clamp(g2_over_g1, 0.0, 1.0) / p_spec;
                 throughput = throughput * min(weight, vec3<f32>(2.5));
+                straight = false;
+                sky_lod = max(sky_lod, r_eff * 5.0);
+            } else if (gathered) {
+                break;
             } else {
+                specular_path = false;
                 let p_diff = max(1.0 - p_spec, 1e-4);
                 let gi_gain = clamp(pt.sky_horizon.w, 0.0, 2.0);
                 var portal_handled = false;
@@ -1399,7 +1532,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 throughput = throughput * exp(-sigma_cur * hit_dist);
             }
             if (!hit_tri && !hit_ground) {
-                rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), pt_indirect_clamp);
+                if (specular_path) {
+                    rad = rad + pt_clamp_firefly(throughput * pt_sky_specular(next_dir, sky_lod), pt_indirect_clamp);
+                } else {
+                    rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), pt_indirect_clamp);
+                }
                 break;
             }
 

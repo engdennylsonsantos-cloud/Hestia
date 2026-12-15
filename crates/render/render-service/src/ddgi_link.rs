@@ -103,6 +103,11 @@ impl DdgiLink {
         self.pass.texture_bytes()
     }
 
+    /// Liga a coleta difusa por raio da prévia parada na composição (`None` = só sondas).
+    pub fn set_idle_diffuse_view(&mut self, view: Option<wgpu::TextureView>) {
+        self.pass.set_idle_diffuse_view(view);
+    }
+
     /// Ajusta a escala de pré-exposição do quadro para evitar esmagamento de GI noturno.
     pub fn set_pre_exp_scale(&mut self, scale: f32) {
         self.pass.set_pre_exp_scale(scale);

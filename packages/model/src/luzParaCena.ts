@@ -88,9 +88,10 @@ function canalSrgb(c: number): string {
   return Math.round(codificado * 255).toString(16).padStart(2, '0');
 }
 
-/** Converte sRGB linear normalizado para o hex `#rrggbb` do contrato (um único encode sRGB). */
+/** Converte sRGB linear para `#rrggbb` preservando a cromaticidade quando o branco quente tem canal > 1. */
 export function hexDeCorLinear(cor: CorLinearSrgb): string {
-  return `#${canalSrgb(cor.r)}${canalSrgb(cor.g)}${canalSrgb(cor.b)}`;
+  const peak = Math.max(1, cor.r, cor.g, cor.b);
+  return `#${canalSrgb(cor.r / peak)}${canalSrgb(cor.g / peak)}${canalSrgb(cor.b / peak)}`;
 }
 
 function corDaFonte(cor: FonteDeLuz['cor']): string {

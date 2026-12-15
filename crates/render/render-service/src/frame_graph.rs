@@ -57,10 +57,10 @@ use render_post::{awb::AwbPass, ExposureParams, ExposurePass, LocalTonemapPass, 
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
-    DDGI_CAPTURE_PASSES, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_ORIGIN_OFFSET_BASE_M,
-    RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
-    SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE,
+    DDGI_CAPTURE_PASSES, DDGI_MAX_RADIANCE, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS,
+    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, HDR_F16_MAX, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M,
+    RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
+    SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
@@ -381,7 +381,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let night_ev_cap = if night_ramp > 0.0 {
         // Preserva o breu realista da noite: lua cheia fica ~4 stops abaixo da luz do dia (~0,2 lx vs 100 000 lx).
         let moon_gain = (e_moon / 0.05).clamp(0.0, 1.0);
-        Some(if has_lamps { 5.8 } else { 1.8 + 1.1 * moon_gain })
+        Some(if has_lamps { 2.5 } else { 1.8 + 1.1 * moon_gain })
     } else if solar_obsc > 0.92 {
         // Totalidade solar: evita que a auto-exposição em telefoto clareie o fundo para cinza claro.
         Some(0.8)
@@ -398,11 +398,12 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let sun_z = atm_sky.sun_direction[2];
     let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
     let sunset_local_tonemap = 0.24 * sunset_k;
-    let sunset_ev_bias = if !has_lamps || daylight > 0.2 { 0.55 * sunset_k } else { 0.0 };
-    // Contém estouro nas paredes próximas em interiores/fachadas à noite sob luminárias (EV positivo escurece).
-    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 { 0.85 * night_ramp } else { 0.0 };
+    // Em `exposure.wgsl`, `ev_alvo = ... + bias` ⇒ bias negativo escurece a imagem, positivo clareia.
+    let sunset_ev_bias = if !has_lamps || daylight > 0.2 { -0.45 * sunset_k } else { 0.0 };
+    // Contém estouro nas paredes próximas em interiores/fachadas à noite sob luminárias (bias negativo escurece).
+    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 { -1.75 * night_ramp } else { 0.0 };
     let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias;
-    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 6.5 } else { 1.0 };
+    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 50.0 } else { 1.0 };
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -1475,6 +1476,7 @@ pub struct FrameGraph {
     /// Estado da última amostra de captura still para decidir pós-cadeia no OIDN.
     still_last_pt_ready: bool,
     last_interior_day: bool,
+    last_enclosure_sky_vis: f32,
     last_depth_ab: [f32; 2],
     last_pre_exp_stops: f32,
     last_night_look_strength: f32,
@@ -2072,6 +2074,7 @@ impl FrameGraph {
             still_hdr_accum: None,
             still_last_pt_ready: false,
             last_interior_day: false,
+            last_enclosure_sky_vis: 1.0,
             last_depth_ab: [0.0, 1.0],
             last_pre_exp_stops: 0.0,
             last_night_look_strength: 0.0,
@@ -2520,6 +2523,12 @@ impl FrameGraph {
         let Some(ddgi) = self.ddgi.as_mut() else {
             return Ok(());
         };
+        ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
+        ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
+            Some(ddgi_night_max_radiance(frame_sky.pre_exp_stops, self.last_enclosure_sky_vis))
+        } else {
+            None
+        });
         let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, self.last_interior_day);
         let info = DdgiSceneLighting {
             scene_hash: &scene.scene_hash,
@@ -3174,12 +3183,25 @@ impl FrameGraph {
             scaled_lights.as_slice()
         };
         let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        let base_lamp_scale = settings.artificial_light_scale();
+        let mut base_lamp_lights = Vec::new();
+        let lamp_source_lights = if (base_lamp_scale - artificial_scale).abs() < 1e-6 {
+            scene_lights
+        } else if base_lamp_scale == 1.0 {
+            scene.lights.as_slice()
+        } else {
+            base_lamp_lights.clone_from(&scene.lights);
+            render_core::scene::scale_artificial_lights(&mut base_lamp_lights, base_lamp_scale);
+            base_lamp_lights.as_slice()
+        };
+        let _ = lamp_key;
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(lamp_source_lights);
         if lamp_key != self.lamp_cache_key {
             if lamp_key == 0 {
                 self.lamp_entities.clear();
                 self.lamp_materials.clear();
             } else {
-                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(lamp_source_lights);
                 self.lamp_entities = ents;
                 self.lamp_materials = mats;
             }
@@ -3276,6 +3298,7 @@ impl FrameGraph {
         // de céu aberto e não recebe o teto de EV.
         let interior_day = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES && daylight >= INTERIOR_DAYLIGHT_MIN;
         self.last_interior_day = interior_day;
+        self.last_enclosure_sky_vis = render_raster::interior::sky_visibility_factor(enclosure_faces);
         let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
         self.last_depth_ab = [depth_a, depth_b];
         let sky_visibility_for_frame = if interior_day {
@@ -4023,7 +4046,7 @@ impl FrameGraph {
                     let params = RtLightShadowParams {
                         counts: [layers, self.width, self.height, light_samples],
                         offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
-                        ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, light_frame, 0.0],
+                        ray: [RT_T_MIN_PER_DEPTH, 0.02_f32.min(RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M), light_frame, 0.0],
                     };
                     let inputs = RtLightShadowInputs {
                         frame: &self.frame_uniform,
@@ -4079,6 +4102,7 @@ impl FrameGraph {
                 frame_sky.sky_display_pre_exp,
                 Some(frame_sky.cloud_lighting),
             );
+            link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
             let disk_ev = if auto_exposure {
                 frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
             } else {
@@ -4279,6 +4303,13 @@ impl FrameGraph {
                 0
             };
             let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
+            let pt_ev = if auto_exposure {
+                frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
+            } else {
+                manual_ev_hdr
+            };
+            let pt_exp = ToneParams::from_settings(settings).with_exposure_ev(pt_ev).exposure.max(0.05);
+            let pt_firefly = ((PATHTRACE_FIREFLY_CLAMP * 2.0) / pt_exp).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX);
             let mut pt_uniform = PathTraceUniform {
                 inv_view_proj: mat4_to_uniform(&inv_jittered_vp),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
@@ -4287,7 +4318,7 @@ impl FrameGraph {
                 sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
                 sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
                 ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
-                lighting: [0.0, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
+                lighting: [0.0, night_boost, pt_firefly, sky_visibility_for_frame],
                 counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
                 flags: [spp_for_pass, u32::from(reset_pt), u32::from(settings.shadows.enabled), pt_flags_w],
                 tile: [0, 0, self.width, self.height],
@@ -4478,7 +4509,18 @@ impl FrameGraph {
                     } else {
                         economia.gi_raios_divisor()
                     };
-                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, repouso.ddgi_budget, gi_divisor);
+                    let budget_override = repouso
+                        .ddgi_budget
+                        .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some((DDGI_PROBES_CAPTURE, render_raster::params::DDGI_RAYS_STILL)));
+                    let desc = {
+                        ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
+                        ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
+                            Some(ddgi_night_max_radiance(frame_sky.pre_exp_stops, self.last_enclosure_sky_vis))
+                        } else {
+                            None
+                        });
+                        ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, budget_override, gi_divisor)
+                    };
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -4597,6 +4639,7 @@ impl FrameGraph {
                 if !still {
                     self.ssr_frame = self.ssr_frame.wrapping_add(1);
                 }
+                self.ssr.set_max_radiance((SSR_MAX_RADIANCE * frame_sky.pre_exp_scale).min(HDR_F16_MAX));
                 self.ssr.encode(
                     &self.gpu.device,
                     &self.gpu.queue,
@@ -4606,6 +4649,8 @@ impl FrameGraph {
                     &self.texture_bind,
                     ambient_bind,
                     planar_view,
+                    self.lights.point_count_buffer(),
+                    self.lights.point_storage_buffer(),
                     &SsrFrameParams {
                         view_proj: mat4_to_uniform(&jittered_vp),
                         inv_view_proj: mat4_to_uniform(&inv_view_projection),
@@ -6155,13 +6200,24 @@ impl FrameGraph {
             render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
             scaled_lights.as_slice()
         };
-        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        let base_lamp_scale = settings.artificial_light_scale();
+        let mut base_lamp_lights = Vec::new();
+        let lamp_source_lights = if (base_lamp_scale - artificial_scale).abs() < 1e-6 {
+            scene_lights
+        } else if base_lamp_scale == 1.0 {
+            scene.lights.as_slice()
+        } else {
+            base_lamp_lights.clone_from(&scene.lights);
+            render_core::scene::scale_artificial_lights(&mut base_lamp_lights, base_lamp_scale);
+            base_lamp_lights.as_slice()
+        };
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(lamp_source_lights);
         if lamp_key != self.lamp_cache_key {
             if lamp_key == 0 {
                 self.lamp_entities.clear();
                 self.lamp_materials.clear();
             } else {
-                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(lamp_source_lights);
                 self.lamp_entities = ents;
                 self.lamp_materials = mats;
             }
@@ -6622,6 +6678,7 @@ impl FrameGraph {
                                             frame_sky.sky_display_pre_exp,
                                             Some(frame_sky.cloud_lighting),
                                         );
+                                        link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
                                         link.encode_sky(
                                             &self.gpu.device,
                                             &self.gpu.queue,
@@ -6761,6 +6818,15 @@ impl FrameGraph {
                                 0
                             };
                             let batch_flags = base_flags | portal_flag;
+                            let pt_exp = capture_tone_params_with_sky(
+                                settings,
+                                frozen_ev,
+                                frame_sky.pre_exp_stops,
+                                frame_sky.night_look_strength,
+                            )
+                            .exposure
+                            .max(0.05);
+                            let pt_firefly = ((PATHTRACE_FIREFLY_CLAMP * 2.0) / pt_exp).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX);
                             let pt_uniform = PathTraceUniform {
                                 inv_view_proj: mat4_to_uniform(&last_tile_inv_vp),
                                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
@@ -6769,7 +6835,7 @@ impl FrameGraph {
                                 sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
                                 sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
                                 ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
-                                lighting: [fog_density_pt, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
+                                lighting: [fog_density_pt, night_boost, pt_firefly, sky_visibility_for_frame],
                                 counts: [tile_cap, tile_cap, 0, orc.max_bounces],
                                 flags: [batch, u32::from(reset_batch), u32::from(settings.shadows.enabled), batch_flags],
                                 tile: [tile.x, tile.y, tile.width, tile.height],
@@ -6793,6 +6859,7 @@ impl FrameGraph {
                                         frame_sky.sky_display_pre_exp,
                                         Some(frame_sky.cloud_lighting),
                                     );
+                                    link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
                                     let disk_exp_gain = (capture_tone_params_with_sky(settings, frozen_ev, frame_sky.pre_exp_stops, frame_sky.night_look_strength).exposure
                                         * frame_sky.pre_exp_scale)
                                         .clamp(1e-6, 1e6);
@@ -7162,9 +7229,10 @@ impl FrameGraph {
                 let prof_tonemap_ms = tm_t0.elapsed().as_secs_f64() * 1000.0;
                 let total_ms = started.elapsed().as_secs_f64() * 1000.0;
                 eprintln!(
-                    "CAPTURE_PROFILE w={} h={} tiles={} aa_tiles={} batches={} sky_calls={} aux_reads={} pt_reads={} avg_spp={:.1} total_ms={:.0} coarse_prep_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_clouds_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_readback_ms={:.0} extract_ms={:.0} oidn_ms={:.0} tonemap_ms={:.0}",
+                    "CAPTURE_PROFILE w={} h={} tiles={} aa_tiles={} batches={} sky_calls={} aux_reads={} pt_reads={} avg_spp={:.1} frozen_ev={:?} prev_ev={:?} pre_exp_stops={:.2} pre_exp={:.2} awb={} total_ms={:.0} coarse_prep_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_clouds_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_readback_ms={:.0} extract_ms={:.0} oidn_ms={:.0} tonemap_ms={:.0}",
                     target_w, target_h, tiles_completed, prof_aa_tiles, prof_batches, prof_sky_calls, prof_aux_reads, prof_pt_reads,
                     if tiles_completed > 0 { spp_sum as f64 / f64::from(tiles_completed) } else { 0.0 },
+                    frozen_ev, self.preview_exposure_ev, self.last_pre_exp_stops, self.last_pre_exp_stops.exp2(), self.awb_has_result,
                     total_ms, prof_coarse_ms, prof_scene_prep_ms, prof_gbuffer_ms, prof_sky_ms, prof_gbuffer_submit_ms,
                     prof_aux_read_ms, prof_pt_dispatch_ms, prof_pt_read_ms, prof_extract_ms, prof_oidn_ms, prof_tonemap_ms
                 );
@@ -7344,17 +7412,50 @@ fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, in
         let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
         let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
         let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
-        if sunset_k > 0.0 {
-            let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
-            let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity() * 0.65;
-            for c in 0..3 {
-                out.zenith[c] = out.zenith[c] * (1.0 - sunset_k) + summary.zenith[c] * scale * sunset_k;
-                out.horizon[c] = out.horizon[c] * (1.0 - sunset_k) + summary.horizon[c] * scale * sunset_k;
-                out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
-            }
+        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
+        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity();
+        let day_sky_k = if settings.atmosphere.clouds.is_layered() {
+            let clean = ((1.2 - settings.atmosphere.clouds.haze_amount() as f32) / 0.95).clamp(0.0, 1.0);
+            daylight * (1.0 - sunset_k) * (0.65 + 0.35 * clean)
+        } else {
+            0.0
+        };
+        let boost = (settings.atmosphere.clouds.sky_boost_amount() as f32).clamp(0.0, 1.0) * day_sky_k;
+        let day_z = [
+            1.0 - 0.04 * day_sky_k,
+            1.0 + 0.04 * day_sky_k,
+            1.0 + 0.12 * day_sky_k + 0.08 * boost,
+        ];
+        let day_h = [
+            1.0 - 0.06 * day_sky_k,
+            1.0 + 0.03 * day_sky_k,
+            1.0 + 0.14 * day_sky_k + 0.08 * boost,
+        ];
+        let warm_z = [
+            1.0 + 0.04 * sunset_k,
+            1.0 - 0.08 * sunset_k,
+            1.0 - 0.22 * sunset_k,
+        ];
+        let warm_h = [
+            1.0 - 0.02 * sunset_k,
+            1.0 - 0.16 * sunset_k,
+            1.0 - 0.34 * sunset_k,
+        ];
+        let mix_k = daylight.max(sunset_k);
+        for c in 0..3 {
+            out.zenith[c] = out.zenith[c] * (1.0 - mix_k) + summary.zenith[c] * scale * warm_z[c] * day_z[c] * mix_k;
+            out.horizon[c] = out.horizon[c] * (1.0 - mix_k) + summary.horizon[c] * scale * warm_h[c] * day_h[c] * mix_k;
+            out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
         }
     }
     out
+}
+
+/// Limite superior aberto de radiância para o volume DDGI em cenas noturnas pré-expostas.
+fn ddgi_night_max_radiance(pre_exp_stops: f32, sky_visibility: f32) -> f32 {
+    let interior_k = (1.0 - sky_visibility.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let cap = 20.0 + interior_k * 24.0;
+    (DDGI_MAX_RADIANCE * (1.0 + 0.22 * pre_exp_stops.max(0.0) * (0.4 + 1.4 * interior_k))).clamp(DDGI_MAX_RADIANCE, cap)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7953,7 +8054,7 @@ mod casa_vitrine_v3_tests {
         assert_eq!(awb_keep_cast(&settings, fs.atm_sky.sun_direction), 0.0);
         assert_eq!(fs.night_look_strength, 0.0);
         assert_eq!(fs.sunset_local_tonemap, 0.0);
-        assert!(fs.auto_ev_bias > 0.5, "EV bias noturno com luminárias evita estouro sem tingir a imagem");
+        assert!(fs.auto_ev_bias < -0.5, "EV bias negativo com luminárias escurece evitando estouro: {}", fs.auto_ev_bias);
     }
 
     #[test]
@@ -7966,7 +8067,7 @@ mod casa_vitrine_v3_tests {
         settings.atmosphere.time_of_day = 18.12;
         let fs_sunset = compute_frame_sky(&settings, &[]);
         assert!(fs_sunset.sunset_k > 0.1, "pôr do sol deve ativar sunset_k");
-        assert!(fs_sunset.auto_ev_bias > 0.0, "EV bias positivo para conter estouro no poente");
+        assert!(fs_sunset.auto_ev_bias < 0.0, "EV bias negativo no poente para conter estouro: {}", fs_sunset.auto_ev_bias);
         assert!(fs_sunset.sunset_local_tonemap > 0.0, "compressão local preservando sombra da casa");
 
         // Lua alta: tom neutro no IBL/sol lunar para não azular fachadas brancas.
@@ -7980,5 +8081,63 @@ mod casa_vitrine_v3_tests {
         assert!(fs_night.light_sky.zenith[2] > 0.0, "lua alta deve gerar radiância lunar");
         let ratio_br = fs_night.light_sky.zenith[2] / fs_night.light_sky.zenith[0].max(1e-12);
         assert!(ratio_br < 1.25, "zenith lunar não pode puxar forte para o azul: {ratio_br}");
+    }
+}
+
+#[cfg(test)]
+mod casa_vitrine_v4_tests {
+    use super::*;
+    use render_core::scene::{LightKind, SceneLight};
+
+    fn night_lamp() -> SceneLight {
+        SceneLight {
+            id: "l_test".to_owned(),
+            kind: LightKind::Spot,
+            position: Vec3::new(0.0, 0.0, 2.5),
+            direction: Some(Vec3::new(0.0, 0.0, -1.0)),
+            color: "#ffae59".to_owned(),
+            intensity: 280.0,
+            unit: "cd".to_owned(),
+            inner_cone_deg: Some(30.0),
+            outer_cone_deg: Some(88.0),
+            range: Some(10.0),
+            width: None,
+            height: None,
+            cast_shadow: true,
+            ies: None,
+            ies_profile: None,
+            ies_data: None,
+            visible_lamp: Some(true),
+            lamp_radius: Some(0.04),
+            diffuser_color: Some("#ffae59".to_owned()),
+        }
+    }
+
+    #[test]
+    fn noite_pre_expoe_e_limita_ev_e_sky_display_com_e_sem_luminarias() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-06-30".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        settings.atmosphere.time_of_day = 5.5;
+
+        let with_lamps = compute_frame_sky(&settings, &[night_lamp()]);
+        let sky_only = compute_frame_sky(&settings, &[]);
+        assert!(with_lamps.pre_exp_scale > 1.0, "cena noturna pré-exposta");
+        assert!(with_lamps.pre_exp_stops > 0.0);
+        assert!(with_lamps.sky_display_pre_exp > with_lamps.pre_exp_scale);
+        assert_eq!(sky_only.sky_display_pre_exp, sky_only.pre_exp_scale);
+        assert!(with_lamps.auto_ev_bias < sky_only.auto_ev_bias, "luminárias pedem EV bias mais contido que cena só sob a lua");
+        assert_eq!(with_lamps.night_ev_cap, Some(2.5));
+        assert!(sky_only.night_ev_cap.is_some_and(|c| (1.8..=2.9 + 1e-4).contains(&c)));
+    }
+
+    #[test]
+    fn ddgi_night_max_radiance_em_malha_aberta_distingue_exterior_de_interior() {
+        let ext = ddgi_night_max_radiance(7.74, 1.0);
+        let int_room = ddgi_night_max_radiance(7.74, render_raster::interior::INTERIOR_SKY_VISIBILITY);
+        assert!(ext >= DDGI_MAX_RADIANCE && ext <= 20.0 + 1e-4, "exterior noturno limitado sem estourar 2º piso: {ext}");
+        assert!(int_room > ext && int_room <= 44.0 + 1e-4, "interior noturno permite mais rebote multi-bounce sem estourar parede: {int_room}");
     }
 }

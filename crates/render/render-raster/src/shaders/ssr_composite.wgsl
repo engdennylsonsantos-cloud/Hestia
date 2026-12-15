@@ -343,10 +343,12 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     }
 
     let eff_rw = max(ssr_roughness_weight(eff_rough), 1e-4);
-    let base_w = select(weight * clamp(ssr_roughness_weight(roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
+    let rough_clean = 1.0 - smoothstep(0.38, 0.58, roughness);
+    let base_w = select(weight * rough_clean * clamp(ssr_roughness_weight(roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
     let coat_w = select(weight * clamp(ssr_roughness_weight(coat_roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
 
-    let new_base = refl_rgb * brdf_term * spec_occlusion;
+    let spec_energy = mix(1.0, ddgi_spec_scale, smoothstep(0.25, 0.50, roughness));
+    let new_base = refl_rgb * brdf_term * spec_occlusion * spec_energy;
     let new_coat = coat_weight * refl_rgb * coat_brdf * spec_occlusion;
     let replaced = (new_base - old_spec) * base_w + (new_coat - old_coat) * coat_w;
     let out = min(max(base_hdr + replaced, vec3<f32>(0.0)), vec3<f32>(HDR_F16_MAX));

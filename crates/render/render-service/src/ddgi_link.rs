@@ -103,6 +103,16 @@ impl DdgiLink {
         self.pass.texture_bytes()
     }
 
+    /// Ajusta a escala de pré-exposição do quadro para evitar esmagamento de GI noturno.
+    pub fn set_pre_exp_scale(&mut self, scale: f32) {
+        self.pass.set_pre_exp_scale(scale);
+    }
+
+    /// Sobrescreve o teto de radiância por sonda do DDGI durante pré-exposição noturna.
+    pub fn set_max_radiance_override(&mut self, max_rad: Option<f32>) {
+        self.pass.set_max_radiance_override(max_rad);
+    }
+
     /// Bytes em buffers GPU (para `gpu.buffer_bytes`).
     #[must_use]
     pub const fn buffer_bytes(&self) -> u64 {
@@ -241,7 +251,7 @@ impl DdgiLink {
         self.last_lighting_sig = Some(sig);
 
         let (probe_count, rays_per_probe) = budget_override.unwrap_or_else(|| ddgi_step_budget(tier, moving));
-        let probe_count = probe_count.clamp(1, total.max(1));
+        let probe_count = probe_count.clamp(1, DDGI_PROBES_CAPTURE.min(total).max(1));
         // W60: nível 2 do orçamento reduz os raios por sonda (¼); 0/1 não mexem no preset.
         let rays_per_probe = ddgi_rays_with_divisor(rays_per_probe, rays_divisor);
         let start_probe = self.cursor % total.max(1);

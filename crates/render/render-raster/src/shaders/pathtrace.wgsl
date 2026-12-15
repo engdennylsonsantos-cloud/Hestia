@@ -621,6 +621,9 @@ fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) 
                 let h = tri_hit(tri, origin, dir, 1e-3, max_t);
                 if (h.x >= 0.0) {
                     let surf = tri_surfaces[tri.prim];
+                    if (surf.emissive_flags.w < -0.5) {
+                        continue;
+                    }
                     if (!pt_is_glass(surf)) {
                         return vec3<f32>(0.0);
                     }
@@ -628,11 +631,14 @@ fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) 
                         // Tecido: só passa em linha reta a fração aberta da trama; o resto é espalhado (rebote difuso).
                         vis = vis * ((1.0 - surf.albedo_metal.a) * PT_FABRIC_OPEN_PER_TRANSPARENCY);
                     } else if (pt_is_water(surf)) {
-                        // Água: raio vindo de baixo (do fundo para o sol) paga a absorção do percurso e ganha o foco da cáustica.
-                        if (dir.z > 0.0) {
+                        // Água: raio vindo de baixo (do fundo para o sol) paga a absorção do percurso; cáustica apenas para luz distante (sol/lua).
+                        if (dir.z > 0.0 && max_t > 50.0) {
                             let q = origin + dir * h.x;
                             let sigma = surf.albedo_metal.rgb;
                             vis = vis * exp(-sigma * h.x) * (pt_caustic_gain(surf, q, h.x * dir.z) * 0.985);
+                        } else if (dir.z > 0.0) {
+                            let sigma = surf.albedo_metal.rgb;
+                            vis = vis * exp(-sigma * h.x) * 0.985;
                         } else {
                             vis = vis * 0.985;
                         }
@@ -1074,6 +1080,8 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     for (var s_i = 0u; s_i < spp; s_i = s_i + 1u) {
         let global_s = prior_n + s_i;
         var rng = pt_pcg_hash(pixel_seed ^ ((global_s + 1u) * 1664525u + 1013904223u));
+        let pt_indirect_clamp = max(pt.lighting.z * (PT_INDIRECT_CLAMP / 24.0), 8.0);
+        let pt_emissive_clamp = max(pt.lighting.z * (PT_EMISSIVE_INDIRECT_CLAMP / 24.0), PT_EMISSIVE_INDIRECT_CLAMP);
         var rad = select(vec3<f32>(0.0), emissive0, primary_glass_prim == MISS);
         var throughput = vec3<f32>(1.0);
         var cur_mat_ao = material_ao0;
@@ -1230,7 +1238,8 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 }
                 if (!hit_tri && !hit_ground) {
                     let miss_clamp = select(PT_INDIRECT_CLAMP, pt.lighting.z, diffuse_bounces == 0u && primary_glass_refl);
-                    rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), miss_clamp);
+                    let eff_miss_clamp = select(max(miss_clamp, pt_indirect_clamp), miss_clamp, diffuse_bounces == 0u && primary_glass_refl);
+                    rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), eff_miss_clamp);
                     break;
                 }
                 if (hit_tri) {
@@ -1242,7 +1251,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         continue;
                     }
                     let face_hit_n = next_surf.normal_pad.xyz;
-                    let dbl = next_surf.emissive_flags.w > 0.5;
+                    let dbl = abs(next_surf.emissive_flags.w) > 0.5;
                     let back = dot(next_dir, face_hit_n) > 0.0;
                     if (back && !dbl) {
                         break;
@@ -1258,7 +1267,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     metal = next_surf.albedo_metal.a;
                     rough = clamp(next_surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
-                    rad = rad + pt_clamp_firefly(throughput * next_surf.emissive_flags.rgb, PT_EMISSIVE_INDIRECT_CLAMP);
+                    rad = rad + pt_clamp_firefly(throughput * next_surf.emissive_flags.rgb, pt_emissive_clamp);
                 } else {
                     cur_glass_prim = MISS;
                     p = next_origin + next_dir * hit_dist;
@@ -1290,7 +1299,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     cur_mat_ao = 1.0;
                 }
             } else {
-                rad = rad + pt_clamp_firefly(contrib_v, PT_INDIRECT_CLAMP);
+                rad = rad + pt_clamp_firefly(contrib_v, pt_indirect_clamp);
             }
 
             if (diffuse_bounces + 1u >= eff_max_bounces) {
@@ -1301,7 +1310,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (gi_cache.w > 0.05) {
                     let gi_gain_c = clamp(pt.sky_horizon.w, 0.0, 2.0);
                     let cached_bounce = throughput * (albedo * (1.0 - metal)) * gi_gain_c * gi_cache.rgb;
-                    rad = rad + pt_clamp_firefly(cached_bounce, PT_INDIRECT_CLAMP);
+                    rad = rad + pt_clamp_firefly(cached_bounce, pt_indirect_clamp);
                     break;
                 }
             }
@@ -1390,7 +1399,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 throughput = throughput * exp(-sigma_cur * hit_dist);
             }
             if (!hit_tri && !hit_ground) {
-                rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), PT_INDIRECT_CLAMP);
+                rad = rad + pt_clamp_firefly(throughput * pt_sky_miss(next_dir), pt_indirect_clamp);
                 break;
             }
 
@@ -1404,7 +1413,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     continue;
                 }
                 let face_n = surf.normal_pad.xyz;
-                let double_sided = surf.emissive_flags.w > 0.5;
+                let double_sided = abs(surf.emissive_flags.w) > 0.5;
                 let from_back = dot(next_dir, face_n) > 0.0;
                 if (from_back && !double_sided) {
                     break;
@@ -1419,7 +1428,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 metal = surf.albedo_metal.a;
                 rough = clamp(surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                 spec_v = PT_GBUFFER_SPECULAR_UNORM;
-                rad = rad + pt_clamp_firefly(throughput * surf.emissive_flags.rgb, PT_EMISSIVE_INDIRECT_CLAMP);
+                if (surf.emissive_flags.w >= -0.5) {
+                    rad = rad + pt_clamp_firefly(throughput * surf.emissive_flags.rgb, pt_emissive_clamp);
+                }
             } else {
                 p = origin + next_dir * hit_dist;
                 v = -next_dir;
@@ -1441,7 +1452,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             let haze = pt_sky_miss(ray_d0) * vec3<f32>(0.76, 0.84, 0.94);
             rad = mix(rad, haze, fog_t);
         }
-        let sample_rad = pt_clamp_firefly(rad, pt.lighting.z);
+        let sample_rad = pt_clamp_firefly(rad, max(pt.lighting.z * 8.0, 512.0));
         if ((s_i & 1u) == 0u && (s_i + 1u) < spp) {
             pair_rad = sample_rad;
             has_pair = true;

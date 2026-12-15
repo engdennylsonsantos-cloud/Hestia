@@ -9,8 +9,8 @@ use bytemuck::{Pod, Zeroable};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
-    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
-    SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
+    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_RADIANCE, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE,
+    SSR_MAX_STEPS_PREVIEW, SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
 use crate::ssr_cpu::ssr_trace_dimensions_with_downscale;
@@ -37,7 +37,7 @@ pub struct SsrUniform {
     pub full_screen: [f32; 4],
     /// `(trace_w, trace_h, 1/trace_w, 1/trace_h)`.
     pub trace_screen: [f32; 4],
-    /// `(jitter.x, jitter.y, 0, 0)` em NDC.
+    /// `(jitter.x, jitter.y, max_radiance, 0)` (max_radiance > 0 sobrescreve SSR_MAX_RADIANCE).
     pub jitter: [f32; 4],
     /// `(scale, max_steps, max_hiz_level, frame_seed)`.
     pub counts: [u32; 4],
@@ -130,6 +130,7 @@ pub struct SsrPass {
     history_index: usize,
     last_resolved: usize,
     spatial_denoise_enabled: bool,
+    max_radiance: f32,
 }
 
 impl SsrPass {
@@ -373,6 +374,26 @@ impl SsrPass {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: fs,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(16),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: fs,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(64),
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -419,7 +440,17 @@ impl SsrPass {
             history_index: 0,
             last_resolved: 0,
             spatial_denoise_enabled: true,
+            max_radiance: SSR_MAX_RADIANCE,
         }
+    }
+
+    /// Ajusta o teto de radiância do SSR/vidro para preservar faixa dinâmica em noites pré-expostas.
+    pub fn set_max_radiance(&mut self, max_radiance: f32) {
+        self.max_radiance = if max_radiance.is_finite() && max_radiance > SSR_MAX_RADIANCE {
+            max_radiance
+        } else {
+            SSR_MAX_RADIANCE
+        };
     }
 
     /// Controla o filtro à-trous de 3 níveis para reflexos em rugosidade média (A/B em benchmarks).
@@ -447,7 +478,14 @@ impl SsrPass {
         self.glass_bind.as_ref()
     }
 
-    fn ensure_targets(&mut self, device: &wgpu::Device, targets: &FrameTargets, downscale: u32) {
+    fn ensure_targets(
+        &mut self,
+        device: &wgpu::Device,
+        targets: &FrameTargets,
+        downscale: u32,
+        point_lights_count: &wgpu::Buffer,
+        point_lights: &wgpu::Buffer,
+    ) {
         let width = targets.width;
         let height = targets.height;
         let (trace_w, trace_h, scale) = ssr_trace_dimensions_with_downscale(width, height, downscale);
@@ -562,6 +600,14 @@ impl SsrPass {
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: point_lights_count.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: point_lights.as_entire_binding(),
                 },
             ],
         });
@@ -826,11 +872,13 @@ impl SsrPass {
         texture_bind: &wgpu::BindGroup,
         ambient_bind: &wgpu::BindGroup,
         planar_view: Option<&wgpu::TextureView>,
+        point_lights_count: &wgpu::Buffer,
+        point_lights: &wgpu::Buffer,
         params: &SsrFrameParams,
     ) {
         let width = targets.width;
         let height = targets.height;
-        self.ensure_targets(device, targets, params.downscale);
+        self.ensure_targets(device, targets, params.downscale, point_lights_count, point_lights);
         let t = self.targets.as_ref().expect("alvos SSR criados acima");
 
         let max_steps = if params.full_res {
@@ -858,7 +906,7 @@ impl SsrPass {
             depth_ab: [params.depth_ab[0], params.depth_ab[1], params.near, params.far],
             full_screen: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
             trace_screen: [t.trace_w as f32, t.trace_h as f32, 1.0 / t.trace_w as f32, 1.0 / t.trace_h as f32],
-            jitter: [params.jitter[0], params.jitter[1], 0.0, 0.0],
+            jitter: [params.jitter[0], params.jitter[1], self.max_radiance, 0.0],
             counts: [t.scale, max_steps, t.hiz_levels.saturating_sub(1), params.frame_seed],
             params: [
                 SSR_MAX_DISTANCE_M,

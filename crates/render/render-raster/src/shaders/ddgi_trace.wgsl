@@ -101,6 +101,15 @@ fn ddgi_atlas_uv(probe_index: u32, dir: vec3<f32>, inner_size: u32, tile_size: u
     );
 }
 
+fn ddgi_clamp_radiance(rad: vec3<f32>, max_comp: f32) -> vec3<f32> {
+    let r = max(rad, vec3<f32>(0.0));
+    let peak = max(r.r, max(r.g, r.b));
+    if (peak > max_comp && max_comp > 0.0) {
+        return r * (max_comp / peak);
+    }
+    return r;
+}
+
 fn ddgi_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     let t = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
     let sky_rad = mix(ddgi.sky_horizon.rgb, ddgi.sky_zenith.rgb, pow(t, 0.65));
@@ -185,7 +194,7 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) ->
         let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
 
         let blocked = dist > moments.x;
-        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
+        let external_blocked = interior_has_closed_probe && blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
         let sky_gap = probe_sky - min_front_sky;
         let exterior_wall_leak = interior_has_closed_probe && probe_sky > 0.26 && sky_gap > 0.22;
         let sky_leak_fade = select(1.0, 1.0 - smoothstep(0.12, 0.22, sky_gap), interior_has_closed_probe && probe_sky > 0.20 && sky_gap > 0.12);
@@ -269,7 +278,7 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     if (!hit_tri && !hit_ground) {
-        let sky_rad = min(ddgi_sky_miss(dir), vec3<f32>(ddgi.params.z));
+        let sky_rad = ddgi_clamp_radiance(ddgi_sky_miss(dir), ddgi.params.z);
         ray_hits[idx] = DdgiRayHit(vec4<f32>(sky_rad, DDGI_MAX_DIST), vec4<f32>(dir, 1.0));
         return;
     }
@@ -354,6 +363,6 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     // 4. Multi-rebote sobre o cache anterior de sondas (conservando energia < 1).
     let prev_irr = sample_prev_ddgi(p_hit, n_hit, -dir);
     rad = rad + diffuse * prev_irr * ddgi.params.y;
-    rad = min(max(rad, vec3<f32>(0.0)), vec3<f32>(ddgi.params.z));
+    rad = ddgi_clamp_radiance(rad, ddgi.params.z);
     ray_hits[idx] = DdgiRayHit(vec4<f32>(rad, hit_dist), vec4<f32>(dir, 1.0));
 }

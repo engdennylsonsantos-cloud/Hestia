@@ -272,6 +272,14 @@ pub fn scene_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
     WorldSurfaces { surfaces, key: hash }
 }
 
+fn is_lamp_diffuser_entity(entity: &SceneEntity) -> bool {
+    entity.kind == "lamp_diffuser"
+}
+
+fn is_pool_liner_opaque(entity: &SceneEntity, material: Option<&SceneMaterial>) -> bool {
+    entity.kind == "pool" && material.is_none_or(|m| crate::material_optics::water_params(m).is_none())
+}
+
 fn is_material_opaque_with_override(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> bool {
     let Some(mat) = material else {
         return true;
@@ -315,7 +323,7 @@ pub fn scene_opaque_triangles(scene: &SceneSnapshot) -> WorldTriangles {
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     for entity in &scene.entities {
-        if !entity.visible {
+        if !entity.visible || is_lamp_diffuser_entity(entity) {
             continue;
         }
         let Some(mesh) = entity.mesh.as_ref() else {
@@ -333,7 +341,7 @@ pub fn scene_opaque_triangles(scene: &SceneSnapshot) -> WorldTriangles {
         let ranges = resolved_entity_ranges(scene, entity, mesh, raw_indices.len());
         let mut remap = vec![u32::MAX; vertex_count];
         for (start, end, mat) in ranges {
-            if !is_material_opaque_with_override(scene, mat) {
+            if !is_pool_liner_opaque(entity, mat) && !is_material_opaque_with_override(scene, mat) {
                 continue;
             }
             let tri_start = start / 3;
@@ -381,7 +389,7 @@ pub fn scene_opaque_triangles(scene: &SceneSnapshot) -> WorldTriangles {
 pub fn scene_opaque_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
     let mut surfaces = Vec::new();
     for entity in &scene.entities {
-        if !entity.visible {
+        if !entity.visible || is_lamp_diffuser_entity(entity) {
             continue;
         }
         let Some(mesh) = entity.mesh.as_ref() else {
@@ -406,7 +414,7 @@ pub fn scene_opaque_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
         let flip = entity.transform.determinant() < 0.0;
         let ranges = resolved_entity_ranges(scene, entity, mesh, raw_indices.len());
         for (start, end, mat) in ranges {
-            if !is_material_opaque_with_override(scene, mat) {
+            if !is_pool_liner_opaque(entity, mat) && !is_material_opaque_with_override(scene, mat) {
                 continue;
             }
             let mut surf = resolve_tri_surface(scene, mat);
@@ -483,6 +491,7 @@ fn mix_mat_state(hash: &mut u64, scene: &SceneSnapshot, mat_id: &str) {
 fn entity_opaque_signature(scene: &SceneSnapshot, entity: &SceneEntity) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     mix_bytes(&mut hash, &[u8::from(entity.visible)]);
+    mix_bytes(&mut hash, entity.kind.as_bytes());
     for f in entity.transform.0 {
         mix_bytes(&mut hash, &f.to_bits().to_le_bytes());
     }
@@ -556,6 +565,10 @@ fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include
     if !entity.visible {
         return None;
     }
+    let is_lamp_diffuser = is_lamp_diffuser_entity(entity);
+    if is_lamp_diffuser && !include_transparent {
+        return None;
+    }
     let mesh = entity.mesh.as_ref()?;
     if mesh.positions.len() < 9 || mesh.positions.len() % 3 != 0 {
         return None;
@@ -575,14 +588,19 @@ fn extract_entity_triangles(scene: &SceneSnapshot, entity: &SceneEntity, include
     let mut has_glass = false;
 
     for (start, end, mat) in ranges {
-        if !include_transparent && !is_material_opaque_with_override(scene, mat) {
+        let pool_opaque = is_pool_liner_opaque(entity, mat);
+        if !include_transparent && !pool_opaque && !is_material_opaque_with_override(scene, mat) {
             continue;
         }
-        let (mut surf, glass) = if include_transparent {
+        let (mut surf, glass) = if include_transparent && !pool_opaque {
             resolve_pt_surface(scene, mat)
         } else {
             (resolve_tri_surface(scene, mat), false)
         };
+        if is_lamp_diffuser {
+            // Marca difusor sintético com w = -2.0: visível por transmissão em vidro, mas ignorado por raios de sombra e emissivo indireto.
+            surf.emissive_flags[3] = -2.0;
+        }
         has_glass |= glass;
         let tri_start = start / 3;
         let tri_end = end / 3;

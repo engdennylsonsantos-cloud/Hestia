@@ -182,6 +182,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     var dists: array<f32, 8>;
     var actives: array<bool, 8>;
     var min_front_sky = 1.0;
+    var max_unblocked_sky = 0.0;
 
     for (var i = 0u; i < 8u; i = i + 1u) {
         let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
@@ -215,12 +216,16 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         tris[i] = trilinear;
         dists[i] = dist;
         if (gate > 1e-3 && trilinear > 1e-4) {
-            min_front_sky = min(min_front_sky, clamp(ds.a, 0.0, 1.0));
+            let ps = clamp(ds.a, 0.0, 1.0);
+            min_front_sky = min(min_front_sky, ps);
+            if (dist <= ds.r) {
+                max_unblocked_sky = max(max_unblocked_sky, ps);
+            }
         }
     }
 
     let has_sky = dot(ddgi.sky_zenith.rgb + ddgi.sky_horizon.rgb, vec3<f32>(1.0)) > 0.02;
-    let interior_has_closed_probe = has_sky && min_front_sky < 0.18;
+    let interior_has_closed_probe = has_sky && min_front_sky < 0.18 && (frame_sky < 0.999 || max_unblocked_sky < 0.25);
 
     for (var i = 0u; i < 8u; i = i + 1u) {
         if (!actives[i]) {
@@ -237,7 +242,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
 
         let blocked = dist > moments.x;
-        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
+        let external_blocked = interior_has_closed_probe && blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
         let sky_gap = probe_sky - min_front_sky;
         let exterior_wall_leak = interior_has_closed_probe && probe_sky > 0.26 && sky_gap > 0.22;
         let sky_leak_fade = select(1.0, 1.0 - smoothstep(0.12, 0.22, sky_gap), interior_has_closed_probe && probe_sky > 0.20 && sky_gap > 0.12);
@@ -258,7 +263,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         }
         var w = gate * sky_leak_fade;
         if (blocked) {
-            let variance = max(moments.y - moments.x * moments.x, 0.012);
+            let variance = max(moments.y - moments.x * moments.x, 0.032);
             let delta = dist - moments.x;
             let cheb = variance / (variance + delta * delta);
             w = w * max(cheb * cheb * cheb, 0.0);
@@ -326,7 +331,8 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let material_ao = albedo_sample.a;
     let metalness = textureLoad(gbuffer_material, coord, 0).r;
     let occlusion = textureLoad(ao_texture, coord, 0);
-    let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao, 0.0, 1.0);
+    let gtao = mix(1.0, clamp(occlusion.a, 0.0, 1.0), 0.45);
+    let ao = clamp(gtao * material_ao, 0.0, 1.0);
     let bent_len = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_len, bent_len > 1e-6);
 

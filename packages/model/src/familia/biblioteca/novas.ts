@@ -12,8 +12,9 @@ import { MESAS_JANTAR } from './mesasJantar.ts';
 import { BOX_BANHO } from './banhoBox.ts';
 import { CHURRASQUEIRAS } from './gourmetChurrasqueira.ts';
 import { ESPREGUICADEIRAS } from './externoEspreguicadeira.ts';
+import { ESPREGUICADEIRAS_PRAINHA } from './externoEspreguicadeiraPrainha.ts';
 import { CLOSET_ACESSORIOS } from './closetAcessorios.ts';
 import { ADEGAS } from './adegaClimatizada.ts';
 
 /** Famílias novas da Biblioteca (fichas "famílias novas"), agrupadas por arquivo. */
-export const NOVAS: Familia[] = [...MESAS_JANTAR, ...MESAS_APOIO, ...MESAS_ESCRITORIO, ...ASSENTOS_NOVOS, ...SOFAS_CAMAS, ...CONJUNTOS, ...MARCENARIA_NOVA, ...EQUIPAMENTOS_COZINHA, ...EQUIPAMENTOS_OUTROS, ...GENERICOS_NOVOS, ...LOUCAS_NOVAS, ...BOX_BANHO, ...CHURRASQUEIRAS, ...ESPREGUICADEIRAS, ...CLOSET_ACESSORIOS, ...ADEGAS];
+export const NOVAS: Familia[] = [...MESAS_JANTAR, ...MESAS_APOIO, ...MESAS_ESCRITORIO, ...ASSENTOS_NOVOS, ...SOFAS_CAMAS, ...CONJUNTOS, ...MARCENARIA_NOVA, ...EQUIPAMENTOS_COZINHA, ...EQUIPAMENTOS_OUTROS, ...GENERICOS_NOVOS, ...LOUCAS_NOVAS, ...BOX_BANHO, ...CHURRASQUEIRAS, ...ESPREGUICADEIRAS, ...ESPREGUICADEIRAS_PRAINHA, ...CLOSET_ACESSORIOS, ...ADEGAS];

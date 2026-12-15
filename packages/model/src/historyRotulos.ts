@@ -331,6 +331,14 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir vista da prancha';
     case 'setSheetOrder':
       return 'Reordenar pranchas';
+    case 'upsertStampTemplate':
+      return 'Salvar modelo de carimbo';
+    case 'removeStampTemplate':
+      return 'Excluir modelo de carimbo';
+    case 'upsertSheetTemplate':
+      return 'Salvar modelo de prancha';
+    case 'removeSheetTemplate':
+      return 'Excluir modelo de prancha';
     case 'ensurePluginProjectUid':
       return 'Identificar projeto para plugins';
     case 'setPluginViewOverride':

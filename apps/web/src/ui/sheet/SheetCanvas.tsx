@@ -167,6 +167,15 @@ export function SheetCanvas(props: SheetCanvasProps): ReactElement {
       </g>
       {showGrid ? <GridLines w={W} h={H} /> : null}
 
+      {/* Guias fixas da prancha (só na tela; não saem no PDF nem no DXF) */}
+      {(sheet.guides ?? []).map((g) =>
+        g.axis === 'x' ? (
+          <line key={g.id} data-sheet-guide={g.id} x1={g.at} y1={0} x2={g.at} y2={H} stroke="#2aa7c9" strokeWidth={0.4 / camera.zoom} pointerEvents="none" />
+        ) : (
+          <line key={g.id} data-sheet-guide={g.id} x1={0} y1={H - g.at} x2={W} y2={H - g.at} stroke="#2aa7c9" strokeWidth={0.4 / camera.zoom} pointerEvents="none" />
+        ),
+      )}
+
       {/* Guias de encaixe */}
       {guides.map((g, i) =>
         g.axis === 'v' ? (

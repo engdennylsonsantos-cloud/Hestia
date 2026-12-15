@@ -1,9 +1,10 @@
 import { useState, type ReactElement } from 'react';
-import { SHEET_ORIENTATIONS, SHEET_SIZES, resolveViewportLabel, sheetOf, type Sheet, type SheetRevision, type SheetViewLabelConfig, type TitleBlock } from '@hestia/model';
+import { SHEET_ORIENTATIONS, SHEET_PAPER_MM, SHEET_SIZES, STAMP_ANCHORS, allStampTemplates, paperMmValid, resolveViewportLabel, sheetOf, type Sheet, type SheetRevision, type SheetViewLabelConfig, type TitleBlock } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { nextRevisionTag } from '../../editor/sheetNumbering.ts';
 import { changeSheetAction } from '../../editor/sheetActions.ts';
 import { useUi } from '../../editor/state.ts';
+import { stampTemplateLabel } from '../../editor/stampNames.ts';
 import { fmtDate, t as translate, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, LinhaCampo, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
@@ -27,8 +28,8 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
   if (!s) return null;
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const patch = (pt: Partial<Omit<Sheet, 'id' | 'viewports'>>): void => {
-    const sheetPt = pt as Partial<Pick<Sheet, 'size' | 'orientation' | 'margin'>>;
-    const folha = sheetPt.size !== undefined || sheetPt.orientation !== undefined || sheetPt.margin !== undefined;
+    const sheetPt = pt as Partial<Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm' | 'stamp'>>;
+    const folha = 'size' in sheetPt || 'orientation' in sheetPt || 'margin' in sheetPt || 'paperMm' in sheetPt;
     try {
       if (folha) {
         const err2 = changeSheetAction(editor.store, s.id, sheetPt);
@@ -72,11 +73,22 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
         <LinhaCampo rotulo={t('dlc_sheet_size')} id="sh-size">
           <Lista
             id="sh-size"
-            value={s.size}
-            opcoes={SHEET_SIZES.map((k) => ({ valor: k, rotulo: k }))}
-            onChange={(v) => patch({ size: v as Sheet['size'] })}
+            value={s.paperMm ? 'custom' : s.size}
+            opcoes={[...SHEET_SIZES.map((k) => ({ valor: k as string, rotulo: k as string })), { valor: 'custom', rotulo: t('prn29_paper_custom') }]}
+            onChange={(v) => (v === 'custom' ? patch({ paperMm: { ...SHEET_PAPER_MM[s.size] } }) : patch({ size: v as Sheet['size'], paperMm: undefined }))}
           />
         </LinhaCampo>
+        {s.paperMm ? (
+          <>
+            <LinhaCampo rotulo={t('prn29_paper_width')} id="sh-pw">
+              <CampoNumero id="sh-pw" value={s.paperMm.w} decimals={0} unit="mm" min={50} max={5000} onCommit={(v) => patch({ paperMm: { w: v, h: s.paperMm!.h } })} /> {/* units-ok: papel em mm */}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('prn29_paper_height')} id="sh-ph">
+              <CampoNumero id="sh-ph" value={s.paperMm.h} decimals={0} unit="mm" min={50} max={5000} onCommit={(v) => patch({ paperMm: { w: s.paperMm!.w, h: v } })} /> {/* units-ok: papel em mm */}
+            </LinhaCampo>
+            {!paperMmValid(s.paperMm) ? <Aviso nivel="aviso">{t('prn29_paper_range')}</Aviso> : null}
+          </>
+        ) : null}
         <LinhaCampo rotulo={t('dlc_orientation')} id="sh-orient">
           <Lista
             id="sh-orient"
@@ -127,6 +139,27 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
         </div>
       </Secao>
       <Secao titulo={t('dlc_title_block')} recolhivel estadoId="prancha.carimbo">
+        <LinhaCampo rotulo={t('prn29_stamp')} id="tb-model">
+          <Lista
+            id="tb-model"
+            value={s.stamp?.templateId ?? 'builtin:classic'}
+            opcoes={allStampTemplates(p).map((x) => ({ valor: x.id, rotulo: stampTemplateLabel(x, lang) }))}
+            onChange={(v) => patch({ stamp: { templateId: v, ...(s.stamp?.anchor ? { anchor: s.stamp.anchor } : {}) } })}
+          />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prn29_stamp_position')} id="tb-anchor">
+          <Lista
+            id="tb-anchor"
+            value={s.stamp?.anchor ?? 'bottom-right'}
+            opcoes={STAMP_ANCHORS.map((a) => ({ valor: a, rotulo: t(`prn29_anchor_${a}` as const) }))}
+            onChange={(v) => patch({ stamp: { templateId: s.stamp?.templateId ?? 'builtin:classic', anchor: v as NonNullable<Sheet['stamp']>['anchor'] } })}
+          />
+        </LinhaCampo>
+        <div className="km-row">
+          <Botao variante="small" onClick={() => useUi.setState({ dialog: 'stampEditor', dialogArg: s.stamp?.templateId ?? 'builtin:classic' })}>{t('prn29_edit_stamp')}</Botao>
+          <Botao variante="small" onClick={() => useUi.setState({ dialog: 'sheetTemplates', dialogArg: s.id })}>{t('prn29_swap_template')}</Botao>
+          <Botao variante="small" onClick={() => useUi.setState({ dialog: 'sheetLayout', dialogArg: s.id })}>{t('prn29_layout_free')}</Botao>
+        </div>
         <LinhaCampo rotulo={t('dlc_project')} id="tb-project">
           <CampoTexto id="tb-project" value={s.titleBlock.project} onCommit={(v) => tb({ project: v })} />
         </LinhaCampo>
@@ -141,6 +174,18 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
         </LinhaCampo>
         <LinhaCampo rotulo={t('dlc_revision')} id="tb-rev">
           <CampoTexto id="tb-rev" value={s.titleBlock.revision} onCommit={(v) => tb({ revision: v })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prn29_f_address')} id="tb-address">
+          <CampoTexto id="tb-address" value={s.titleBlock.address ?? ''} onCommit={(v) => tb({ address: v || undefined })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prn29_f_responsible')} id="tb-resp">
+          <CampoTexto id="tb-resp" value={s.titleBlock.responsible ?? ''} onCommit={(v) => tb({ responsible: v || undefined })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prn29_f_status')} id="tb-status">
+          <CampoTexto id="tb-status" value={s.titleBlock.status ?? ''} onCommit={(v) => tb({ status: v || undefined })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prn29_f_free')} id="tb-free">
+          <CampoTexto id="tb-free" value={s.titleBlock.free ?? ''} onCommit={(v) => tb({ free: v || undefined })} />
         </LinhaCampo>
         <LinhaCampo rotulo={t('dlc_scale_text')} id="tb-scale">
           <CampoTexto id="tb-scale" value={s.titleBlock.scaleNote ?? ''} placeholder={t('dlc_ph_scale_note')} onCommit={(v) => tb({ scaleNote: v || undefined })} />

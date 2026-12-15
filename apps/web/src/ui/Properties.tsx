@@ -601,7 +601,7 @@ const GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5];
 export function Properties(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
-  // O painel lê a seleção num desenho de prioridade baixa: o clique/caixa não espera o painel.
+  // O corpo pesado do painel lê a seleção num desenho de prioridade baixa: o clique/caixa responde sem esperá-lo (custa 1 commit; a faixa não é adiada).
   const sel = useDeferredValue(useUi((s) => s.selection));
   // Na planta de área, cotas/textos vivem em `plan.annotations`; no corte/elevação, em `SectionView.annotations`: a
   // seleção precisa procurar na vista certa, não no nível.

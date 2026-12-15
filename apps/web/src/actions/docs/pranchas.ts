@@ -228,7 +228,7 @@ export const pranchaActions: readonly ActionDef[] = [
         throw new ActionError('invalid_params', '"scale" deve ser positiva');
       }
       const size = params.size === undefined ? tamanhoPadraoVista(sheet, kind) : tamanho(params.size, 'size');
-      const at = params.at === undefined ? pontoLivre(sheet, size) : encaixarNaFolha(sheet, size, ponto(params.at, 'at'));
+      const at = params.at === undefined ? pontoLivre(sheet, size, p) : encaixarNaFolha(sheet, size, ponto(params.at, 'at'));
       const viewport: SheetViewport = {
         id: ctx.newId('vpt'),
         view,

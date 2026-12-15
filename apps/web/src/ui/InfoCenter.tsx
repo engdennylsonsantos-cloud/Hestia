@@ -18,9 +18,12 @@ export function InfoCenter(): ReactElement {
   const input = useRef<HTMLInputElement>(null);
   const found = useMemo(() => searchCommands(q, lang, ctx), [q, lang, ctx]);
 
+  // Espelho do estado para o clique fora não agendar redesenho quando não há nada a fechar (todo clique na planta passava por aqui).
+  const aberto = useRef({ q, helpOpen });
+  aberto.current = { q, helpOpen };
   useEffect(() => {
     const down = (e: PointerEvent): void => {
-      if (!root.current?.contains(e.target as Node)) {
+      if (!root.current?.contains(e.target as Node) && (aberto.current.helpOpen || aberto.current.q !== '')) {
         setHelpOpen(false);
         setQ('');
       }

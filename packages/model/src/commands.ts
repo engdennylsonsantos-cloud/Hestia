@@ -886,6 +886,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'updateViewport':
     case 'removeViewport':
     case 'setSheetOrder':
+    case 'upsertStampTemplate':
+    case 'removeStampTemplate':
+    case 'upsertSheetTemplate':
+    case 'removeSheetTemplate':
       applySheetCommand(p, c, lang);
       break;
     case 'ensurePluginProjectUid':

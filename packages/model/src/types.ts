@@ -18,6 +18,7 @@ import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
 import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
+import type { SheetTemplate, StampTemplate } from './stamp.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
@@ -1357,6 +1358,9 @@ export interface Project {
    * arquivo antigo = aparência anterior; projeto novo nasce com a escala abaixo do nome e menor.
    */
   sheetViewLabel?: SheetViewLabelConfig;
+  /** Modelos de carimbo e de prancha do projeto (os embutidos valem sem estar aqui). Ver `stamp.ts`. */
+  stampTemplates?: StampTemplate[];
+  sheetTemplates?: SheetTemplate[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
   /** Tipos de grade gravados; os padrão (`DEFAULT_GRID_TYPES`) valem sem estar aqui. */

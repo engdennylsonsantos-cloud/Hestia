@@ -136,6 +136,7 @@ export * from './tagFamily.ts';
 export * from './annotationFamilies.ts';
 export * from './terrainLotFamilies.ts';
 export * from './terrainTipo.ts';
+export * from './terrainMaterial.ts';
 export * from './cotasBase.ts';
 export * from './tagText.ts';
 export * from './marks.ts';
@@ -144,6 +145,7 @@ export * from './sectionView.ts';
 export * from './annotations.ts';
 export * from './sheet.ts';
 export * from './sheetCommands.ts';
+export * from './stamp.ts';
 export * from './view3dPoints.ts';
 export * from './pluginData.ts';
 export * from './pluginCommands.ts'; // SUPLEMENTOS:

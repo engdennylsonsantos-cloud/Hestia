@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
+import { paperMmValid, type SheetStampRef } from './stamp.ts';
 
 /**
  * Pranchas (decisão 0022): folha de papel com moldura, carimbo e vistas (planta, corte ou 3D) em escala. Tudo em mm de
@@ -33,6 +34,11 @@ export interface TitleBlock {
   revision: string;
   /** Texto livre da escala; sem ele, o carimbo mostra as escalas das vistas. */
   scaleNote?: string;
+  /** Campos extras do carimbo personalizável (ausentes em arquivo antigo = vazios). */
+  address?: string;
+  responsible?: string;
+  status?: string;
+  free?: string;
 }
 
 /**
@@ -72,7 +78,11 @@ export type SheetViewSource =
   | { kind: 'section'; sectionId: Id }
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }
-  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera };
+  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera }
+  /** Texto livre na prancha (layout livre): o texto quebra nas linhas da caixa; a escala não se aplica. */
+  | { kind: 'freeText'; text: string; sizeMm: number; align?: 'left' | 'center' | 'right' }
+  /** Imagem livre na prancha (data URL PNG/JPEG), ajustada à caixa sem deformar. */
+  | { kind: 'freeImage'; src: string };
 
 /** Motivo de recusa de uma câmera 3D, ou null. */
 export function sheetView3DCameraIssue(c: SheetView3DCamera): string | null {
@@ -181,16 +191,29 @@ export interface Sheet {
   discipline?: string;
   /** Rótulo das vistas desta prancha; ausente = padrão do projeto (ou legado em arquivo antigo). */
   viewLabel?: SheetViewLabelConfig;
+  /** Papel personalizado (largura × altura em retrato, mm); ausente = folha ISO de `size`. */
+  paperMm?: { w: number; h: number };
+  /** Carimbo escolhido (modelo e posição); ausente = o carimbo clássico das versões anteriores. */
+  stamp?: SheetStampRef;
+  /** Guias de alinhamento da prancha (mm de papel): `x` = linha vertical, `y` = horizontal. */
+  guides?: SheetGuide[];
+}
+
+/** Guia de alinhamento: linha que atrai as vistas ao mover e redimensionar. Não sai no PDF nem no DXF. */
+export interface SheetGuide {
+  id: Id;
+  axis: 'x' | 'y';
+  at: number;
 }
 
 /** Largura e altura da folha em mm, conforme a orientação. */
-export function sheetDimsMm(s: Pick<Sheet, 'size' | 'orientation'>): { w: number; h: number } {
-  const { w, h } = SHEET_PAPER_MM[s.size];
+export function sheetDimsMm(s: Pick<Sheet, 'size' | 'orientation'> & Partial<Pick<Sheet, 'paperMm'>>): { w: number; h: number } {
+  const { w, h } = s.paperMm ?? SHEET_PAPER_MM[s.size];
   return s.orientation === 'landscape' ? { w: h, h: w } : { w, h };
 }
 
 /** Área de desenho de uma vista: a folha menos a margem. Vistas precisam caber nela. */
-export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'>): { x0: number; y0: number; x1: number; y1: number } {
+export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>): { x0: number; y0: number; x1: number; y1: number } {
   const d = sheetDimsMm(s);
   return { x0: s.margin, y0: s.margin, x1: d.w - s.margin, y1: d.h - s.margin };
 }
@@ -216,15 +239,17 @@ export function sheetViewLabelIssue(cfg: SheetViewLabelConfig | undefined, lang:
 export function sheetIssue(s: Sheet, lang: Lang = 'pt'): string | null {
   if (!SHEET_SIZES.includes(s.size)) return translate(lang, 'md_cmd_sheet_size_unknown');
   if (!SHEET_ORIENTATIONS.includes(s.orientation)) return translate(lang, 'md_cmd_sheet_orientation_unknown');
+  if (s.paperMm !== undefined && !paperMmValid(s.paperMm)) return translate(lang, 'md_cmd_sheet_size_unknown');
   const d = sheetDimsMm(s);
   if (!(Number.isFinite(s.margin) && s.margin >= 0 && s.margin * 2 < Math.min(d.w, d.h))) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  if (s.guides?.some((g) => !Number.isFinite(g.at) || (g.axis !== 'x' && g.axis !== 'y'))) return translate(lang, 'md_cmd_sheet_margin_invalid');
   const labelIssue = sheetViewLabelIssue(s.viewLabel, lang);
   if (labelIssue) return labelIssue;
   return null;
 }
 
 /** Motivo de recusa de uma vista na prancha, ou null. Vista fora da área de desenho da folha é recusada. */
-export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'>, v: SheetViewport, lang: Lang = 'pt'): string | null {
+export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>, v: SheetViewport, lang: Lang = 'pt'): string | null {
   if (!finite(v.at)) return translate(lang, 'md_cmd_viewport_position');
   if (!(Number.isFinite(v.size.w) && Number.isFinite(v.size.h) && v.size.w > 0 && v.size.h > 0)) return translate(lang, 'md_cmd_viewport_size');
   if (!(Number.isFinite(v.scale) && v.scale > 0)) return translate(lang, 'md_cmd_viewport_scale');

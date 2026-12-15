@@ -2,6 +2,7 @@ import { dist, multiArea, type Vec2 } from '@hestia/geom';
 import type { Id, Project } from '@hestia/model';
 import { resolveCeilings, type ResolvedCeiling } from './ceilings.ts';
 import { despachanteDeQuantidades } from './resolveDespacho.ts';
+import { projetoComAberturaVertical } from './componentes/aberturaVertical.ts';
 import type { QuantidadesRust } from './quantidadesTipos.ts';
 
 /** Uma camada de um forro. A área é a da face superior da camada (a mesma área em planta do forro). */
@@ -65,7 +66,8 @@ function quantifyCeiling(rc: ResolvedCeiling, rust: QuantidadesRust | null): Cei
 
 /** Quantitativos dos forros de um nível: a geometria vem de `resolveCeilings`, como nos pisos. */
 export function quantifyCeilings(p: Project, levelId: Id): CeilingQuantities {
-  return quantifyCeilingsCom(p, levelId, despachanteDeQuantidades()?.(p, levelId, 'forros') ?? null);
+  const rust = projetoComAberturaVertical(p) ? null : despachanteDeQuantidades()?.(p, levelId, 'forros') ?? null;
+  return quantifyCeilingsCom(p, levelId, rust);
 }
 
 /** O motor TypeScript das quantidades de forro, sem despacho: só a referência (oráculo) dos testes do Rust. */

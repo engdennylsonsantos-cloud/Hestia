@@ -71,6 +71,9 @@ const CAMPOS_FAMILIA = [
   'tabelas',
   'verificacoes',
   'ifc',
+  // 0.2.9 (aditivo): restrição de topo por nível e abertura vertical automática.
+  'restricaoTopo',
+  'aberturaVertical',
 ] as const;
 
 function ehObjetoSimples(v: unknown): v is Record<string, unknown> {

@@ -271,7 +271,21 @@ function syncOne(
     case 'component': {
       // Cópia vinculada de componente: família, tipo, valores e deslocamento sobre o nível acompanham a origem; a posição não (cada cópia tem a sua).
       if (target.kind !== 'component') return null;
-      return { type: 'updateComponent', id: target.id, patch: { familyId: from.familyId, typeId: from.typeId, z: from.z, mirrored: from.mirrored, ...(from.values ? { values: structuredClone(from.values) } : {}) } };
+      const topLevelId = from.topLevelId === undefined ? undefined : remapTopLevel(levels, fromLevelId, toLevelId, from.topLevelId);
+      return {
+        type: 'updateComponent',
+        id: target.id,
+        patch: {
+          familyId: from.familyId,
+          typeId: from.typeId,
+          z: from.z,
+          mirrored: from.mirrored,
+          ...(from.values ? { values: structuredClone(from.values) } : {}),
+          ...(topLevelId !== undefined ? { topLevelId } : {}),
+          ...(from.topOffset !== undefined ? { topOffset: from.topOffset } : {}),
+          ...(from.cutHost !== undefined ? { cutHost: from.cutHost } : {}),
+        },
+      };
     }
     case 'generic': {
       if (!isGeneric(target)) return null;

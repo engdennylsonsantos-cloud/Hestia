@@ -1,5 +1,5 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
-import { caixaDoComponente, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
+import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
@@ -293,6 +293,13 @@ function sistemaPorElemento(p: Project): Map<string, string> {
   return out;
 }
 
+/** Projeção tracejada de um componente de outro pavimento que atravessa a cota deste (ex.: chaminé na planta de cima). */
+function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: number, theme: PlanTheme, strokes: StrokeOp[]): void {
+  for (const ring of secoesDoComponenteNoZ(p, c, zNivel, 0)) {
+    if (ring.length >= 3) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.75, dash: [4, 3] });
+  }
+}
+
 /** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
   p: Project,
@@ -312,10 +319,14 @@ export function componentsPlanOps(
   const ligadas = tubo.etiquetas !== undefined && algumaEtiquetaLigada(tubo.etiquetas) && tubo.escala !== undefined;
   const etq: EtiquetaMep[] = [];
   const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
+  const zNivel = levelElevation(p, levelId);
   for (const e of Object.values(p.elements)) {
-    if (e.kind === 'component' && e.levelId === levelId && !hidden?.has(e.id)) {
+    if (e.kind !== 'component' || hidden?.has(e.id)) continue;
+    if (e.levelId === levelId) {
       const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
+    } else if (p.componentFamilies?.[e.familyId]?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
+      desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
   if (ligadas) {

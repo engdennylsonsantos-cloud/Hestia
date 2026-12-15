@@ -78,11 +78,13 @@ export function familiaDoComponente(p: Pick<Project, 'componentFamilies'>, c: Pi
 }
 
 /** Motivo (em português) pelo qual a instância não pode entrar no projeto, ou `null`. */
-export function componentIssue(p: Project, c: Pick<Component, 'familyId' | 'typeId' | 'levelId' | 'x' | 'y' | 'z' | 'rotation' | 'groupId' | 'inclinacao'>): string | null {
+export function componentIssue(p: Project, c: Pick<Component, 'familyId' | 'typeId' | 'levelId' | 'x' | 'y' | 'z' | 'rotation' | 'groupId' | 'inclinacao' | 'topLevelId' | 'topOffset'>): string | null {
   const fam = p.componentFamilies?.[c.familyId];
   if (!fam) return 'Família do componente não existe no projeto.';
   if (c.typeId !== null && !fam.tipos.some((t) => t.id === c.typeId)) return 'Tipo do componente não existe na família.';
   if (!p.levels.some((l) => l.id === c.levelId)) return 'Nível do componente não existe.';
+  if (c.topLevelId !== undefined && c.topLevelId !== null && !p.levels.some((l) => l.id === c.topLevelId)) return 'Nível de topo do componente não existe.';
+  if (c.topOffset !== undefined && !Number.isFinite(c.topOffset)) return 'Folga do topo do componente inválida.';
   if (c.groupId !== undefined && !p.componentGroups?.[c.groupId]) return 'Conjunto do componente não existe no projeto.';
   if (![c.x, c.y, c.z, c.rotation].every((n) => Number.isFinite(n))) return 'Posição ou rotação do componente inválida.';
   if (c.inclinacao !== undefined) {

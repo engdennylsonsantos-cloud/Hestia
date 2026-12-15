@@ -1035,6 +1035,15 @@ export interface Component {
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
    */
   hospedeiro?: HospedeiroDePeca;
+  /**
+   * Topo ligado a um nível (0.2.9, campo aditivo, sem bump de esquema), quando a família declara `restricaoTopo`:
+   * ausente ou `null` usa o nível imediatamente acima (como escadas e rampas); a altura acompanha a cota do nível.
+   */
+  topLevelId?: Id | null;
+  /** Folga (m) acima do nível de topo; ausente usa a folga da família (`RestricaoTopoFamilia.offsetPadraoMm`). */
+  topOffset?: number;
+  /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
+  cutHost?: boolean;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */

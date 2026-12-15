@@ -117,6 +117,7 @@ export * from './viewWarnings.ts';
 export * from './planWallCuts.ts';
 export * from './wallJunction.ts';
 export * from './autoCotas.ts';
+export * from './autoCotasSecao.ts';
 export * from './projectIssues.ts';
 export * from './resolveLevels.ts';
 export * from './wallPlanes.ts';

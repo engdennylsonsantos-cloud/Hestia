@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { cotasAutomaticas, cotasAutomaticasSubstituidas, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -1504,6 +1504,35 @@ export class Editor {
             key: plan
               ? (cotas.length === 1 ? 'eds_msg_auto_dimensions_created_area_one' : 'eds_msg_auto_dimensions_created_area_many')
               : (cotas.length === 1 ? 'eds_msg_auto_dimensions_created_one' : 'eds_msg_auto_dimensions_created_many'),
+            args: { n: cotas.length },
+          }
+        : { key: 'eds_msg_auto_dimensions_none' },
+    });
+  }
+
+  /**
+   * Cotas verticais automáticas da vista de corte/elevação ativa (ou da `sectionId` informada): alturas entre níveis
+   * e peitoris/vergas dos vãos visíveis, em camadas por lado. Gerar de novo substitui as automáticas anteriores da
+   * vista no mesmo passo de desfazer.
+   */
+  cotasSecaoAutomaticas(opts: AutoCotaSecaoOptions & { sectionId?: Id } = {}): void {
+    const st = useUi.getState();
+    const sectionId = opts.sectionId ?? (st.view === 'section' ? st.sectionId : null);
+    if (!sectionId) return;
+    const view = this.store.project.views.find((v) => v.id === sectionId);
+    if (!view) return;
+    const { sectionId: _sid, ...resto } = opts;
+    const cotas = cotasVerticaisSecao(this.store.project, view, { escala: this.viewScale(), ...resto });
+    const existentes = sectionAnnotationsOf(view).dimensions;
+    const antigas = cotasSecaoAutomaticasSubstituidas(existentes, view.id);
+    this.store.transaction('eds_undo_auto_dimensions', () => {
+      for (const id of antigas) this.store.exec({ type: 'removeDimension', levelId: st.levelId, sectionId: view.id, id });
+      for (const dimension of cotas) this.store.exec({ type: 'addDimension', levelId: st.levelId, sectionId: view.id, dimension });
+    });
+    useUi.setState({
+      status: cotas.length > 0
+        ? {
+            key: cotas.length === 1 ? 'eds_msg_auto_dimensions_section_one' : 'eds_msg_auto_dimensions_section_many',
             args: { n: cotas.length },
           }
         : { key: 'eds_msg_auto_dimensions_none' },

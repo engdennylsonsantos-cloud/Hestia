@@ -3,6 +3,7 @@ import { ceilingsOnLevel, floorsOnLevel, followsRoom, levelAbove, levelElevation
 import { resolveRooms, type ResolvedRoom, type RoomProblem } from './rooms.ts';
 import { cutStairOpenings } from './stairOpenings.ts';
 import { holesFor, openingsOnLevel, type LevelOpenings } from './levelOpenings.ts';
+import { aberturasVerticaisNoZ } from './componentes/aberturaVertical.ts';
 
 /** Camada resolvida do forro: a mesma área em planta, entre as cotas absolutas z0 e z1. */
 export interface ResolvedCeilingLayer {
@@ -129,7 +130,8 @@ export function resolveCeilings(p: Project, levelId: Id): ResolvedCeiling[] {
       layers.push({ layerIndex: i, materialId: l.materialId, z0: z - l.thickness, z1: z });
       z -= l.thickness;
     });
-    const polygon = cutStairOpenings([[outline.boundary, ...outline.holes]], ceilingVoid(upper, z));
+    const componentHoles = aberturasVerticaisNoZ(p, topZ, [[outline.boundary, ...outline.holes]]);
+    const polygon = cutStairOpenings([[outline.boundary, ...outline.holes, ...componentHoles]], ceilingVoid(upper, z));
     if (polygon.length === 0) continue;
     out.push({ ceilingId: c.id, typeId: c.typeId, levelId: c.levelId, polygon, topZ, bottomZ: z, layers, problem: outline.problem });
   }

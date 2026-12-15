@@ -788,6 +788,8 @@ export function SheetsTree(): ReactElement {
       empty={t('cvn_br_sheets_empty')}
       menu={[
         { label: t('cvn_br_new_sheet'), run: () => sheetAction(() => openSheet(addSheetAction(editor.store)), t('cvn_br_sheet_created')) },
+        { label: t('prn29_sheet_templates'), run: () => useUi.setState({ dialog: 'sheetTemplates', dialogArg: null }) },
+        { label: t('prn29_stamp_editor'), run: () => useUi.setState({ dialog: 'stampEditor', dialogArg: null }) },
         { label: t('cvn_br_renumber_sheets'), disabled: sheets.length === 0, run: () => useUi.setState({ dialog: 'renumberSheets', dialogArg: null }) },
       ]}
     >
@@ -807,6 +809,8 @@ export function SheetsTree(): ReactElement {
                 { label: t('cvn_br_move_up'), disabled: i === 0, run: () => move(sh.id, -1), sep: true },
                 { label: t('cvn_br_move_down'), disabled: i === sheets.length - 1, run: () => move(sh.id, 1) },
                 { label: t('cvn_br_issue_revision'), run: () => useUi.setState({ dialog: 'revision', dialogArg: sh.id }) },
+                { label: t('prn29_swap_template'), run: () => useUi.setState({ dialog: 'sheetTemplates', dialogArg: sh.id }) },
+                { label: t('prn29_layout_free'), run: () => useUi.setState({ dialog: 'sheetLayout', dialogArg: sh.id }) },
                 { label: t('cvn_br_duplicate'), sep: true, run: () => sheetAction(() => { const c = duplicateSheetCommand(p, sh.id); if (c) editor.store.exec(c, t('cvn_br_undo_duplicate_sheet')); }, t('cvn_br_sheet_duplicated')) },
                 { label: t('cvn_br_delete'), danger: true, run: () => sheetAction(() => editor.store.exec({ type: 'removeSheet', id: sh.id }, t('cvn_br_undo_delete_sheet')), t('cvn_br_sheet_deleted')) },
               ]}

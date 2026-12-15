@@ -305,6 +305,35 @@ export interface AlcaFamilia {
   quando?: Expr;
 }
 
+/**
+ * Restrição de topo da família por nível (0.2.9, aditivo): a instância pode terminar na altura fixa dela ou num nível de
+ * topo (`Component.topLevelId`, ou o imediatamente acima quando ausente) mais uma folga. `parametro` é o id do enum que
+ * escolhe o modo; `valorNivel` é a opção que liga o topo ao nível; `alturaParametro` é o parâmetro de altura total (mm)
+ * que o motor recalcula para caber do nível base até o topo.
+ */
+export interface RestricaoTopoFamilia {
+  parametro: string;
+  valorNivel: string;
+  alturaParametro: string;
+  /** Parâmetro (mm) com a folga acima do nível de topo; ausente vale `offsetPadraoMm`. */
+  offsetParametro?: string;
+  /** Folga padrão acima do nível de topo (mm); ausente vale 0. */
+  offsetPadraoMm?: number;
+}
+
+/**
+ * Abertura vertical automática da família (0.2.9, aditivo): o componente fura lajes, pisos, forros e telhados que
+ * atravessa, com a seção horizontal do próprio componente na cota do hospedeiro mais a folga. `folgaParametro` é um
+ * parâmetro em mm (por lado); ausente vale `folgaMm` (padrão 0). `ativaParametro`/`ativaValor`, quando presentes, só
+ * ligam a abertura quando o parâmetro resolve para aquele valor.
+ */
+export interface AberturaVerticalFamilia {
+  folgaParametro?: string;
+  folgaMm?: number;
+  ativaParametro?: string;
+  ativaValor?: Valor;
+}
+
 export interface Familia {
   formato: typeof FAMILIA_FORMATO;
   versao: number;
@@ -354,6 +383,10 @@ export interface Familia {
   verificacoes?: Verificacao[];
   /** Classe IFC de exportação; ausente = a da categoria (CONTRATO.md §6). */
   ifc?: { classe: ClasseIfc; tipoPredefinido?: string };
+  /** Restrição de topo por nível (0.2.9, aditivo); ausente = só a altura fixa da família. */
+  restricaoTopo?: RestricaoTopoFamilia;
+  /** Abertura vertical automática nos hospedeiros que o componente atravessa (0.2.9, aditivo). */
+  aberturaVertical?: AberturaVerticalFamilia;
   tipos: Tipo[];
   tipoPadrao?: string;
   /**

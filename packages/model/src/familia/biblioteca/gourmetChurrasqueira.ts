@@ -1,44 +1,83 @@
 import type { Familia } from '../tipos.ts';
-import { bloco, comprimento, derivado, material, nova } from './novosApoio.ts';
+import { corpo } from './mepCorposComum.ts';
+import { bloco, booleano, comprimento, derivado, enumerado, material, nova, placaY } from './novosApoio.ts';
 
 /*
- * Churrasqueira de bancada para a varanda gourmet: corpo em alvenaria revestida, tampo de pedra, grelha de aço sobre o fogo e coifa
- * de inox com chaminé até o teto. Sem ligações: a churrasqueira é a carvão ou lenha. A FRENTE fica em y = 0. Medidas em mm; valor
- * típico de mercado (conferir).
+ * Churrasqueira normal (alvenaria revestida) para a varanda gourmet, de piso ao teto. Volume único: base maciça com porta
+ * para lenha, boca retangular frontal na altura de trabalho (peitoril) com câmara de fogo, braseiro, grelha e espeto dentro
+ * dela; acima da boca o corpo segue fechado e estreita em tronco de pirâmide até a laje (a chaminé). A FRENTE fica em y = 0.
+ * Medidas em mm; valor típico de mercado (conferir).
  */
 
-const TAMPO_ESP = 30;
+const ESP_PORTA = 18;
+const ESP_REFRAT = 30;
+const ALTURA_BRASEIRO = 60;
+const FRACAO_BOCA = 0.8;
+const FRACAO_CAMARA = 0.6;
+const FRACAO_CHAMINE = 0.6;
 
 export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
   id: 'fam_churrasqueira_bancada',
-  nome: 'Churrasqueira de bancada com coifa',
+  nome: 'Churrasqueira com chaminé',
   categoria: 'equipamento',
   disciplina: 'arquitetura',
   descricao:
-    'Churrasqueira de bancada em alvenaria revestida, com tampo de pedra, grelha de aço sobre o fogo e coifa de inox com chaminé até o teto. Para varanda gourmet; a frente fica em y = 0.',
+    'Churrasqueira de alvenaria revestida, do piso ao teto: boca frontal com braseiro, grelha e espeto, porta de lenha na base e chaminé estreitando até a laje; pode subir até a cobertura mais uma folga, furando as lajes e telhados que atravessa, com chapéu opcional na saída. A frente fica em y = 0.',
   parametros: [
     comprimento('L', 'Largura', 1200, 900, 1800, 10),
     comprimento('P', 'Profundidade', 600, 500, 800, 10),
-    comprimento('A', 'Altura da bancada', 900, 850, 1000, 10),
-    comprimento('hCoifa', 'Altura da coifa', 700, 500, 900, 10),
-    derivado('cW', 'Largura da chaminé', 'min(400, L * 0.3)'),
-    derivado('hCh', 'Altura da chaminé', 'max(300, 2600 - A - hCoifa)'),
-    material('matAlvenaria', 'Revestimento da alvenaria', 'comp_offwhite'),
-    material('matTampo', 'Tampo', 'comp_calacatta'),
-    material('matAco', 'Grelha e coifa', 'comp_aco_preto_fosco'),
+    comprimento('A', 'Altura total (piso ao teto)', 2800, 1000, 20000, 10),
+    comprimento('peitoril', 'Altura do peitoril da boca', 900, 850, 1000, 10),
+    comprimento('alturaBoca', 'Altura da boca', 600, 500, 700, 10),
+    enumerado('restricaoTopo', 'Restrição de topo', 'ateCobertura', [['alturaFixa', 'Altura fixa'], ['ateCobertura', 'Até a cobertura']]),
+    comprimento('acimaCobertura', 'Acima da cobertura (X)', 600, 0, 6000, 10),
+    comprimento('folgaFuro', 'Folga do furo (por lado)', 20, 0, 300, 5),
+    booleano('chapeu', 'Chapéu/coifa na saída', true),
+    derivado('bw', 'Largura da boca', `L * ${FRACAO_BOCA}`),
+    derivado('xo', 'Início da boca (da esquerda)', '(L - bw) / 2'),
+    derivado('zt', 'Topo da boca', 'peitoril + alturaBoca'),
+    derivado('dCam', 'Profundidade da câmara de fogo', `P * ${FRACAO_CAMARA}`),
+    material('matAlvenaria', 'Revestimento da alvenaria', 'comp_concreto'),
+    material('matRefrat', 'Refratário da câmara (interior escuro)', 'comp_preto_fosco'),
+    material('matBraseiro', 'Braseiro, grelha e espeto', 'comp_aco_preto_fosco'),
+    material('matPorta', 'Porta de lenha', 'comp_carvalho'),
   ],
   pecas: [
-    bloco('alvenaria', 'Alvenaria revestida', '0', '0', '0', 'L', 'P', `A - ${TAMPO_ESP}`, 'matAlvenaria'),
-    bloco('tampo', 'Tampo de pedra', '0', '0', `A - ${TAMPO_ESP}`, 'L', 'P', `${TAMPO_ESP}`, 'matTampo'),
-    bloco('grelha', 'Grelha de aço', 'L * 0.1', 'P * 0.15', 'A', 'L * 0.8', 'P * 0.7', '10', 'matAco'),
-    bloco('apoioCoifa', 'Painel de apoio da coifa', 'L * 0.1', 'P * 0.85', 'A', 'L * 0.8', 'P * 0.15', 'hCoifa - 120', 'matAco'),
-    bloco('copa', 'Copa da coifa', '0', '0', 'A + hCoifa - 120', 'L', 'P', '120', 'matAco'),
-    bloco('chamine', 'Chaminé da coifa', '(L - cW) / 2', 'P * 0.3', 'A + hCoifa', 'cW', 'P * 0.4', 'hCh', 'matAco'),
+    bloco('base', 'Base maciça', '0', '0', '0', 'L', 'P', 'peitoril', 'matAlvenaria'),
+    placaY('portaLenha', 'Porta de lenha', 'porta', `L * 0.12`, '0', '80', `L * 0.76`, 'peitoril - 160', `${ESP_PORTA}`, 'matPorta'),
+    bloco('ladoE', 'Alvenaria à esquerda da boca', '0', '0', 'peitoril', 'xo', 'P', 'alturaBoca', 'matAlvenaria'),
+    bloco('ladoD', 'Alvenaria à direita da boca', 'xo + bw', '0', 'peitoril', 'L - xo - bw', 'P', 'alturaBoca', 'matAlvenaria'),
+    bloco('fundoCamara', 'Fundo da câmara', 'xo', 'dCam', 'peitoril', 'bw', 'P - dCam', 'alturaBoca', 'matAlvenaria'),
+    bloco('revestimentoE', 'Revestimento refratário da parede esquerda', 'xo', '0', `peitoril + ${ALTURA_BRASEIRO}`, `${ESP_REFRAT}`, 'dCam - ' + ESP_REFRAT, `alturaBoca - ${ALTURA_BRASEIRO + ESP_REFRAT}`, 'matRefrat'),
+    bloco('revestimentoD', 'Revestimento refratário da parede direita', `xo + bw - ${ESP_REFRAT}`, '0', `peitoril + ${ALTURA_BRASEIRO}`, `${ESP_REFRAT}`, 'dCam - ' + ESP_REFRAT, `alturaBoca - ${ALTURA_BRASEIRO + ESP_REFRAT}`, 'matRefrat'),
+    bloco('revestimentoFundo', 'Revestimento refratário do fundo', 'xo', `dCam - ${ESP_REFRAT}`, `peitoril + ${ALTURA_BRASEIRO}`, 'bw', `${ESP_REFRAT}`, `alturaBoca - ${ALTURA_BRASEIRO}`, 'matRefrat'),
+    bloco('revestimentoTeto', 'Revestimento refratário do teto', 'xo', '0', `zt - ${ESP_REFRAT}`, 'bw', `dCam - ${ESP_REFRAT}`, `${ESP_REFRAT}`, 'matRefrat'),
+    bloco('braseiro', 'Braseiro (refratário)', 'xo', '0', 'peitoril', 'bw', 'dCam', `${ALTURA_BRASEIRO}`, 'matRefrat'),
+    bloco('grelha', 'Barra da grelha', 'xo + bw * 0.05', 'dCam * 0.05 + (i - 1) * dCam * 0.1', `peitoril + ${ALTURA_BRASEIRO + 120}`, 'bw * 0.9', '12', '8', 'matBraseiro', { repetir: '9' }),
+    bloco('espeto', 'Espeto', 'xo + bw * 0.05', 'dCam * 0.5', `peitoril + ${ALTURA_BRASEIRO + 200}`, 'bw * 0.9', '14', '14', 'matBraseiro'),
+    bloco('chapeu', 'Chapéu da chaminé (coifa)', 'L * 0.14', 'P * 0.14', 'A - 160', 'L * 0.72', 'P * 0.72', '160', 'matAlvenaria', { quando: 'chapeu' }),
   ],
+  corpos: [
+    corpo(
+      'chamine',
+      'Corpo acima da boca (chaminé até a laje)',
+      'generico',
+      {
+        tipo: 'transicao',
+        perfilA: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '30' },
+        perfilB: { tipo: 'retangulo', largura: `L * ${FRACAO_CHAMINE}`, altura: `P * ${FRACAO_CHAMINE}`, raioCanto: '20' },
+        comprimento: 'A - zt',
+      },
+      ['L / 2', 'P / 2', 'zt'],
+      'matAlvenaria',
+    ),
+  ],
+  restricaoTopo: { parametro: 'restricaoTopo', valorNivel: 'ateCobertura', alturaParametro: 'A', offsetParametro: 'acimaCobertura', offsetPadraoMm: 600 },
+  aberturaVertical: { folgaParametro: 'folgaFuro' },
   tipos: [
-    { id: 'padrao', nome: 'Churrasqueira 1,20 m', valores: { L: 1200, P: 600, A: 900, hCoifa: 700 } },
-    { id: 'compacta', nome: 'Churrasqueira 0,90 m', valores: { L: 900, P: 550, A: 900, hCoifa: 600 } },
-    { id: 'grande', nome: 'Churrasqueira 1,60 m', valores: { L: 1600, P: 650, A: 900, hCoifa: 800 } },
+    { id: 'padrao', nome: 'Churrasqueira 1,20 m', valores: { L: 1200, P: 600, A: 2800, peitoril: 900, alturaBoca: 600 } },
+    { id: 'compacta', nome: 'Churrasqueira 0,90 m', valores: { L: 900, P: 550, A: 2800, peitoril: 900, alturaBoca: 550 } },
+    { id: 'grande', nome: 'Churrasqueira 1,60 m', valores: { L: 1600, P: 650, A: 3000, peitoril: 900, alturaBoca: 650 } },
   ],
   tipoPadrao: 'padrao',
 });

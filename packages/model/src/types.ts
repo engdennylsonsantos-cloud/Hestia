@@ -8,6 +8,7 @@ import type { DimensionFamily } from './dimensionFamily.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
 import type { Pool, PoolType } from './poolTypes.ts';
+import type { Brise, TipoBrise } from './briseTypes.ts';
 import type { Ramp, RampType } from './rampTypes.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -17,6 +18,7 @@ import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
 import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
+import type { SheetTemplate, StampTemplate } from './stamp.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
@@ -73,6 +75,7 @@ export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
+export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
 export type { Ramp, RampInputMode, RampNormProfile, RampNormRow, RampShape, RampType } from './rampTypes.ts';
 export type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 export type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -945,7 +948,7 @@ export interface Generic {
   ifcProperties?: IfcProperty[];
 }
 
-export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
+export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
 
 /** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
 export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
@@ -1032,6 +1035,15 @@ export interface Component {
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
    */
   hospedeiro?: HospedeiroDePeca;
+  /**
+   * Topo ligado a um nível (0.2.9, campo aditivo, sem bump de esquema), quando a família declara `restricaoTopo`:
+   * ausente ou `null` usa o nível imediatamente acima (como escadas e rampas); a altura acompanha a cota do nível.
+   */
+  topLevelId?: Id | null;
+  /** Folga (m) acima do nível de topo; ausente usa a folga da família (`RestricaoTopoFamilia.offsetPadraoMm`). */
+  topOffset?: number;
+  /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
+  cutHost?: boolean;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -1256,6 +1268,8 @@ export interface Project {
   poolTypes?: Record<Id, PoolType>;
   /** Tipos de guarda-corpo e corrimão (decisão 0055). Mesmo papel dos demais mapas de tipos; a migração 23 → 24 semeia os iniciais. */
   tiposGuardaCorpo: Record<Id, TipoGuardaCorpo>;
+  /** Tipos de brise/painel de ripas (0.2.9). Ausente em arquivo antigo: os tipos prontos valem por leitura, sem mudar o esquema. */
+  tiposBrise?: Record<Id, TipoBrise>;
   openingTypes: Record<Id, OpeningType>;
   /** Famílias de componentes do projeto (ADR 0049), por id; ausente = nenhuma. As instâncias (`Component`) apontam para elas. */
   componentFamilies?: Record<Id, Familia>;
@@ -1353,6 +1367,9 @@ export interface Project {
    * arquivo antigo = aparência anterior; projeto novo nasce com a escala abaixo do nome e menor.
    */
   sheetViewLabel?: SheetViewLabelConfig;
+  /** Modelos de carimbo e de prancha do projeto (os embutidos valem sem estar aqui). Ver `stamp.ts`. */
+  stampTemplates?: StampTemplate[];
+  sheetTemplates?: SheetTemplate[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
   /** Tipos de grade gravados; os padrão (`DEFAULT_GRID_TYPES`) valem sem estar aqui. */
@@ -1406,6 +1423,7 @@ export const isOpening = (e: Element | undefined): e is Opening => e?.kind === '
 export const isStair = (e: Element | undefined): e is Stair => e?.kind === 'stair';
 export const isRamp = (e: Element | undefined): e is Ramp => e?.kind === 'ramp';
 export const isGuardaCorpo = (e: Element | undefined): e is GuardaCorpo => e?.kind === 'railing';
+export const isBrise = (e: Element | undefined): e is Brise => e?.kind === 'brise';
 export const isRoom = (e: Element | undefined): e is Room => e?.kind === 'room';
 export const isGeneric = (e: Element | undefined): e is Generic => e?.kind === 'generic';
 export const isColumn = (e: Element | undefined): e is Column => e?.kind === 'column';

@@ -1,6 +1,6 @@
 import { union, type MultiPolygon } from '@hestia/geom';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, type ResolvedLevel } from '@hestia/engine';
-import { isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
+import { brisePecasMundo, isBrise, isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
 import { planViewOf } from './view.ts';
 import { planIdOf } from './planContext.ts';
 import { escadasDoNivel, lajesDoNivel, pisosDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -87,6 +87,10 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
     const m = pegadas.get(id);
     if (m) {
       addRings(m);
+      continue;
+    }
+    if (isBrise(e)) {
+      for (const peca of brisePecasMundo(p, e)) traco(peca.poligono, true);
       continue;
     }
     if (isComponent(e)) {

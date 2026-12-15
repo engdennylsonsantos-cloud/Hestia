@@ -48,6 +48,15 @@ function countFit(box: HTMLElement | null, measure: HTMLElement | null, more: HT
 const mesmaMascara = (a: readonly boolean[], b: readonly boolean[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
+ * `atual` e `nova` mostram os mesmos itens? Igualdade direta, ou `nova` toda verdadeira e `atual` de outro tamanho (a linha
+ * ignora máscara de tamanho errado e mostra tudo) ou também toda verdadeira.
+ */
+export function mascaraEquivalente(atual: readonly boolean[], nova: readonly boolean[]): boolean {
+  if (mesmaMascara(atual, nova)) return true;
+  return nova.every(Boolean) && (atual.length !== nova.length || atual.every(Boolean));
+}
+
+/**
  * Linha que recolhe pelo fim: o que não cabe sai para um botão "mais", que abre um popup com esses itens. A medição
  * roda antes da pintura (useLayoutEffect), então não há quadro com itens cortados, e um ResizeObserver refaz a conta
  * quando a largura muda.
@@ -61,7 +70,14 @@ export function FitRow({ items, className, role, ariaLabel, moreLabel, moreConte
   const priorities = useRef<number[]>([]);
   priorities.current = items.map((it) => it.priority ?? 0);
   const [mask, setMaskState] = useState<boolean[]>(() => items.map(() => true));
-  const setMask = (m: boolean[]): void => setMaskState((old) => (mesmaMascara(old, m) ? old : m));
+  // Máscara vigente fora do React: trocar por uma equivalente não deve agendar redesenho (cada setState com valor igual
+  // ainda custava um commit vazio a cada redesenho da faixa, como no clique de seleção).
+  const maskAtual = useRef<boolean[]>(mask);
+  const setMask = (m: boolean[]): void => {
+    if (mascaraEquivalente(maskAtual.current, m)) return;
+    maskAtual.current = m;
+    setMaskState(m);
+  };
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ left: 0, top: 0 });
 

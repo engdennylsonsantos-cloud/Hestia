@@ -2,6 +2,7 @@ import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia
 import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText } from '@hestia/model';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
+import { stampParts } from './stamp.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
 export const STAMP_W = 120;
@@ -44,7 +45,7 @@ export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, 
 /** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
 export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
   // Legenda e tabelas são desenho em mm de papel: não têm escala de vista (como o 3D).
-  const semEscala = view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico';
+  const semEscala = view.kind === 'freeText' || view.kind === 'freeImage' || view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico';
   return semEscala ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
 }
 
@@ -71,12 +72,14 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
     return found ? sectionTitleOf(found) : missing;
   }
   if (view.kind === 'familyDetail') return familyDetailName(p, view) ?? missing;
+  if (view.kind === 'freeText') return view.text.split('\n')[0] ?? '';
+  if (view.kind === 'freeImage') return '';
   return (view.pointId ? view3DPointOf(p, view.pointId)?.name : undefined) ?? '3D';
 }
 
 /** Escalas usadas na prancha, sem repetição, em ordem: "1:50 · 1:100". Só vistas com escala (o 3D não entra). */
 function scalesLine(s: Sheet, lang: Lang): string {
-  const comEscala = (v: SheetViewport): boolean => v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'tabelaDimensionamentoHidraulico';
+  const comEscala = (v: SheetViewport): boolean => v.view.kind !== 'freeText' && v.view.kind !== 'freeImage' && v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'tabelaDimensionamentoHidraulico';
   const set = [...new Set(s.viewports.filter(comEscala).map((v) => v.scale))];
   return set.length ? set.map((k) => `1:${k}`).join(' · ') : translate(lang, 'rn_sheet_no_scale');
 }
@@ -111,6 +114,8 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
     if (viewportFrameVisible(v)) {
       out.paths.push({ pts: rectPts(v.at.x, v.at.y, v.at.x + v.size.w, v.at.y + v.size.h), closed: true, widthMm: VIEW_MM, color: paperInk });
     }
+    // Texto e imagem livres não têm legenda de vista.
+    if (v.view.kind === 'freeText' || v.view.kind === 'freeImage') continue;
     const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
     const name = captionOf(p, v.view, v, lang);
@@ -140,37 +145,6 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
       if (label.scaleBar && !semEscala) scaleBarParts(out, xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
     }
   }
-  const tb = s.titleBlock;
-  const x0 = box.x1 - STAMP_W;
-  const y0 = box.y0;
-  const top = y0 + stampHeightOf(s);
-  /** Topo do carimbo clássico; a tabela de revisões fica logo acima, entre `top` e `stampTop`. */
-  const stampTop = y0 + STAMP_H;
-  out.fills.push({ polygons: [[rectPts(x0, y0, box.x1, top)]], color: '#ffffff' });
-  out.paths.push({ pts: rectPts(x0, y0, box.x1, top), closed: true, widthMm: FRAME_MM, color: paperInk });
-  for (let i = 1; i <= 4; i++) {
-    const y = stampTop - STAMP_HEAD - (i - 1) * STAMP_ROW;
-    out.paths.push({ pts: [{ x: x0, y }, { x: box.x1, y }], closed: false, widthMm: LINE_MM, color: paperInk });
-  }
-  const text = (x: number, y: number, value: string, size = 2.5) => out.texts.push({ at: { x, y }, text: value, sizeMm: size, rotation: 0, center: false, color: paperInk });
-  // Disciplina entra no cabeçalho, ao lado do número e do nome da prancha.
-  const head = s.discipline?.trim() ? `${s.number}  ${s.name}  ·  ${s.discipline.trim()}` : `${s.number}  ${s.name}`;
-  text(x0 + 3, stampTop - 8, head, 4.5);
-  const row = (i: number) => stampTop - STAMP_HEAD - (i - 1) * STAMP_ROW - 5;
-  text(x0 + 3, row(1), translate(lang, 'rn_sheet_tb_project', { value: tb.project }));
-  text(x0 + 3, row(2), translate(lang, 'rn_sheet_tb_client', { value: tb.client }));
-  text(x0 + 3, row(3), translate(lang, 'rn_sheet_tb_author', { value: tb.author }));
-  text(x0 + 62, row(3), translate(lang, 'rn_sheet_tb_date', { value: tb.date }));
-  text(x0 + 3, row(4), translate(lang, 'rn_sheet_tb_revision', { value: tb.revision }));
-  text(x0 + 62, row(4), translate(lang, 'rn_sheet_tb_scale', { value: tb.scaleNote?.trim() ? tb.scaleNote : scalesLine(s, lang) }));
-  // Tabela de revisões ACIMA do carimbo: uma linha por revisão, com separador sob cada uma.
-  const revisions = s.revisions ?? [];
-  revisions.forEach((r, i) => {
-    const bottom = top - (i + 1) * STAMP_ROW;
-    text(x0 + 3, bottom + 3, translate(lang, 'rn_sheet_tb_rev', { tag: r.tag }), 2.2);
-    text(x0 + 22, bottom + 3, r.date, 2.2);
-    text(x0 + 48, bottom + 3, r.description, 2.2);
-    out.paths.push({ pts: [{ x: x0, y: bottom }, { x: box.x1, y: bottom }], closed: false, widthMm: LINE_MM, color: paperInk });
-  });
+  stampParts(out, p, s, scalesLine(s, lang), lang);
   return out;
 }

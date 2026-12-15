@@ -1,4 +1,4 @@
-import { dist, dot, multiArea, mid, sub, type Vec2 } from '@hestia/geom';
+import { dist, dot, multiArea, mid, ringArea, sub, type Vec2 } from '@hestia/geom';
 import { roofPlanArea, type Id, type Project, type Roof, type RoofShape } from '@hestia/model';
 import { crossingParams, planeHas } from './roofGeom.ts';
 import { extrusionGableArea } from './roofExtrusion.ts';
@@ -149,7 +149,9 @@ function slopedEdgesOf(r: Roof): number | null {
 function quantifyOne(p: Project, rr: ResolvedRoof, planes: ResolvedRoofPlane[]): RoofQuantity {
   const orig = p.elements[rr.roofId] as Roof;
   const r = expandRoofArcs(orig);
-  const planArea = roofPlanArea(r) - rr.joinedArea;
+  const componentHoles = rr.componentHoles ?? [];
+  const componentHoleArea = componentHoles.reduce((s, h) => s + Math.abs(ringArea(h)), 0);
+  const planArea = Math.max(0, roofPlanArea(r) - rr.joinedArea - componentHoleArea);
   const planesQ: RoofPlaneQuantity[] = rr.planes.map((pl) => {
     const area = multiArea(pl.polygon);
     return { planArea: area, faceArea: area * slopeFactor(pl.percent), percent: pl.percent };
@@ -175,7 +177,7 @@ function quantifyOne(p: Project, rr: ResolvedRoof, planes: ResolvedRoofPlane[]):
     faceArea: planesQ.reduce((s, x) => s + x.faceArea, 0),
     planes: planesQ,
     perimeter: ringLength(r.boundary),
-    holesPerimeter: r.holes.reduce((s, h) => s + (h.length >= 3 ? ringLength(h) : 0), 0),
+    holesPerimeter: r.holes.reduce((s, h) => s + (h.length >= 3 ? ringLength(h) : 0), 0) + componentHoles.reduce((s, h) => s + ringLength(h), 0),
     thickness,
     volume: layers.reduce((s, l) => s + l.volume, 0),
     ridgeLength: sumKind(rr, 'ridge', planes),

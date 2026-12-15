@@ -20,6 +20,7 @@ import {
   isCeiling,
   isStair,
   isPool,
+  isBrise,
   isTerrain,
   isTerrainRegion,
   isColumn,
@@ -76,6 +77,7 @@ import { clienteAvisosCompartilhado } from '../editor/avisosCliente.ts';
 import { CeilingProperties } from './CeilingProperties.tsx';
 import { StairProperties } from './StairProperties.tsx';
 import { PoolProperties } from './PoolProperties.tsx';
+import { BriseProperties } from './BriseProperties.tsx';
 import { RampProperties } from './RampProperties.tsx';
 import { GuardaCorpoProperties } from './GuardaCorpoProperties.tsx';
 import { MassProperties } from './MassProperties.tsx';
@@ -599,7 +601,7 @@ const GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5];
 export function Properties(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
-  // O painel lê a seleção num desenho de prioridade baixa: o clique/caixa não espera o painel.
+  // O corpo pesado do painel lê a seleção num desenho de prioridade baixa: o clique/caixa responde sem esperá-lo (custa 1 commit; a faixa não é adiada).
   const sel = useDeferredValue(useUi((s) => s.selection));
   // Na planta de área, cotas/textos vivem em `plan.annotations`; no corte/elevação, em `SectionView.annotations`: a
   // seleção precisa procurar na vista certa, não no nível.
@@ -626,10 +628,11 @@ export function Properties(): ReactElement {
   const beams = els.filter(isBeam);
   const footings = els.filter(isFooting);
   const pools = els.filter(isPool);
+  const brises = els.filter(isBrise);
   // Grade é do projeto, não elemento: a seleção dela é um id que não está em `elements`.
   const grade = gradeDaSelecao(p, sel);
-  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
-  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
+  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + brises.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
+  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, brises, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
   const labelComponentes = components.length > 0 && components.length === count ? (components.length > 1 ? 'Componentes' : 'Componente') : null;
   const tool = useUi((s) => s.tool);
   const placing = count === 0 && hasPlacementProperties(tool);
@@ -658,6 +661,7 @@ export function Properties(): ReactElement {
           : kinds === 1 && ramps.length > 0 ? <RampProperties ramps={ramps} />
           : kinds === 1 && pools.length > 0 ? <PoolProperties pools={pools} />
           : kinds === 1 && railings.length > 0 ? <GuardaCorpoProperties railings={railings} />
+          : kinds === 1 && brises.length > 0 ? <BriseProperties brises={brises} />
           : kinds === 1 && massas.length > 0 ? <MassProperties massas={massas} />
           : kinds === 1 && rooms.length > 0 ? <RoomProperties rooms={rooms} />
           : kinds === 1 && generics.length > 0 ? <GenericProps items={generics} />

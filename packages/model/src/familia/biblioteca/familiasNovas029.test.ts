@@ -9,6 +9,7 @@ import { DUCHAS } from './banhoDucha.ts';
 import { BOX_BANHO } from './banhoBox.ts';
 import { CHURRASQUEIRAS } from './gourmetChurrasqueira.ts';
 import { ESPREGUICADEIRAS } from './externoEspreguicadeira.ts';
+import { ESPREGUICADEIRAS_PRAINHA } from './externoEspreguicadeiraPrainha.ts';
 import { CLOSET_ACESSORIOS } from './closetAcessorios.ts';
 import { familiaDaBiblioteca } from './index.ts';
 import { NOMES_FAMILIAS_NOVAS } from './novasNomes.ts';
@@ -27,8 +28,9 @@ const CAIXA: Record<string, Caixa> = {
   fam_banheira_apoio: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
   fam_ducha_teto: { x: ['0', 'L'], y: ['P - L', 'P'], z: ['hInst', 'hInst + A'] },
   fam_box_vidro: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
-  fam_churrasqueira_bancada: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A + hCoifa + hCh'] },
-  fam_espreguicadeira: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
+  fam_churrasqueira_bancada: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
+  fam_espreguicadeira: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', '200'] },
+  fam_espreguicadeira_prainha: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', '40'] },
   fam_closet_sapateira: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
   fam_closet_cabideiro: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
   fam_closet_gaveteiro: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
@@ -37,12 +39,12 @@ const CAIXA: Record<string, Caixa> = {
 };
 
 /** Famílias com peça apoiada no piso: a menor cota de peça tem de ser zero. */
-const NO_PISO = new Set(['fam_banheira_embutir', 'fam_banheira_apoio', 'fam_churrasqueira_bancada', 'fam_espreguicadeira', 'fam_closet_sapateira', 'fam_closet_cabideiro', 'fam_closet_gaveteiro', 'fam_adega_sob_bancada', 'fam_adega_coluna']);
+const NO_PISO = new Set(['fam_banheira_embutir', 'fam_banheira_apoio', 'fam_churrasqueira_bancada', 'fam_espreguicadeira', 'fam_espreguicadeira_prainha', 'fam_closet_sapateira', 'fam_closet_cabideiro', 'fam_closet_gaveteiro', 'fam_adega_sob_bancada', 'fam_adega_coluna']);
 
 /** Peças que podem sair da caixa (puxadores projetam para a frente). */
 const SALIENTE = new Set(['puxador']);
 
-const TODAS: readonly Familia[] = [...BANHEIRAS, ...DUCHAS, ...BOX_BANHO, ...CHURRASQUEIRAS, ...ESPREGUICADEIRAS, ...CLOSET_ACESSORIOS, ...ADEGAS];
+const TODAS: readonly Familia[] = [...BANHEIRAS, ...DUCHAS, ...BOX_BANHO, ...CHURRASQUEIRAS, ...ESPREGUICADEIRAS, ...ESPREGUICADEIRAS_PRAINHA, ...CLOSET_ACESSORIOS, ...ADEGAS];
 
 /** Ambiente de um tipo: valores do tipo (ou padrão), e as fórmulas calculadas até estabilizar. */
 function ambiente(f: Familia, tipoId: string): Env {
@@ -162,11 +164,67 @@ describe.each(TODAS.map((f) => [f.id, f] as const))('%s', (_id, f) => {
   }
 });
 
+describe('churrasqueira e espreguiçadeira (desenho 0.2.9): coifa, chaminé e articulação', () => {
+  const churrasqueira = CHURRASQUEIRAS[0]!;
+  const espreguicadeira = ESPREGUICADEIRAS[0]!;
+
+  it('churrasqueira: o volume vai do piso ao teto (A) e a boca tem peitoril de 0,85 a 1,00 m em todos os tipos', () => {
+    const corpos = new Map((churrasqueira.corpos ?? []).map((c) => [c.id, c] as const));
+    for (const t of churrasqueira.tipos) {
+      const env = ambiente(churrasqueira, t.id);
+      const corpo = corpos.get('chamine')!;
+      const forma = corpo.forma as { comprimento: string };
+      const topo = numero(corpo.quadro.origem[2], env) + numero(forma.comprimento, env);
+      expect(topo, t.id).toBeCloseTo(numero('A', env), 6);
+      const peitoril = numero('peitoril', env);
+      expect(peitoril, t.id).toBeGreaterThanOrEqual(850);
+      expect(peitoril, t.id).toBeLessThanOrEqual(1000);
+    }
+  });
+
+  it('churrasqueira: restrição de topo por nível, folga do furo e chapéu opcional estão declarados', () => {
+    const param = (id: string) => churrasqueira.parametros.find((p) => p.id === id)!;
+    expect(param('restricaoTopo').tipo).toBe('enum');
+    expect(param('restricaoTopo').opcoes?.map((o) => o.valor)).toEqual(['alturaFixa', 'ateCobertura']);
+    expect(param('restricaoTopo').padrao).toBe('ateCobertura');
+    expect(param('acimaCobertura').padrao).toBe(600);
+    expect(param('folgaFuro').padrao).toBe(20);
+    expect(param('chapeu').tipo).toBe('booleano');
+    expect(churrasqueira.restricaoTopo).toMatchObject({
+      parametro: 'restricaoTopo',
+      valorNivel: 'ateCobertura',
+      alturaParametro: 'A',
+      offsetParametro: 'acimaCobertura',
+      offsetPadraoMm: 600,
+    });
+    expect(churrasqueira.aberturaVertical).toEqual({ folgaParametro: 'folgaFuro' });
+    const chapeu = churrasqueira.pecas.find((p) => p.id === 'chapeu');
+    expect(chapeu?.quando).toBe('chapeu');
+  });
+
+  it('espreguiçadeira: o encosto gira pelo ângulo do parâmetro e a almofada tem volume arredondado', () => {
+    const almofada = (espreguicadeira.corpos ?? []).find((c) => c.id === 'almofada')!;
+    expect(almofada.quadro.rotacao?.[0]).toBe('ang');
+    expect(almofada.forma).toMatchObject({ tipo: 'extrusao', arredondarArestas: '30' });
+  });
+
+  it('espreguiçadeira: rodinhas são opcionais (só com o parâmetro ligado) e levantam os pés dianteiros', () => {
+    const rodas = (espreguicadeira.corpos ?? []).filter((c) => c.quando === 'rodinhas');
+    expect(rodas.length).toBe(2);
+    const pe = espreguicadeira.pecas.find((p) => p.id === 'pernaDE')!;
+    const desligado = ambiente(espreguicadeira, 'padrao');
+    expect(numero(pe.origem[2]!, desligado)).toBe(0);
+    const ligado: Env = { ...desligado, rodinhas: true };
+    expect(numero(pe.origem[2]!, ligado)).toBe(50);
+    expect(numero(pe.espessura, ligado)).toBe(70);
+  });
+});
+
 describe('famílias novas 0.2.9: cadastro', () => {
-  it('são 11 famílias com ids únicos e nomes i18n para todas', () => {
+  it('são 12 famílias com ids únicos e nomes i18n para todas', () => {
     const ids = TODAS.map((f) => f.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBe(11);
+    expect(ids.length).toBe(12);
     expect(Object.keys(NOMES_FAMILIAS_NOVAS).sort()).toEqual([...ids].sort());
   });
 

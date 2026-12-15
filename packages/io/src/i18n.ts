@@ -197,6 +197,7 @@ const PT = {
   io_dxf_group_areas: 'Plantas de área',
   io_dxf_group_sections: 'Cortes e elevações',
   io_dxf_group_sheets: 'Pranchas',
+  io_ifc_brise_without_level: 'Brise {name} sem nível válido ou sem ripas: não exportado.',
 } as const;
 
 export type IoKey = keyof typeof PT;
@@ -383,6 +384,7 @@ const EN: Record<IoKey, string> = {
   io_dxf_group_areas: 'Area Plans',
   io_dxf_group_sections: 'Sections and Elevations',
   io_dxf_group_sheets: 'Sheets',
+  io_ifc_brise_without_level: 'Brise {name} has no valid level or slats: not exported.',
 };
 
 const ES: Record<IoKey, string> = {
@@ -576,6 +578,7 @@ const ES: Record<IoKey, string> = {
   io_dxf_group_areas: 'Planos de área',
   io_dxf_group_sections: 'Cortes y alzados',
   io_dxf_group_sheets: 'Planos',
+  io_ifc_brise_without_level: 'Brise {name} sin nivel válido o sin lamas: no exportado.',
 };
 
 const DE: Record<IoKey, string> = {
@@ -760,6 +763,7 @@ const DE: Record<IoKey, string> = {
   io_dxf_group_areas: 'Flächenpläne',
   io_dxf_group_sections: 'Schnitte und Ansichten',
   io_dxf_group_sheets: 'Pläne',
+  io_ifc_brise_without_level: 'Brise {name} ohne gültige Ebene oder Lamellen: nicht exportiert.',
 };
 
 const FR: Record<IoKey, string> = {
@@ -944,6 +948,7 @@ const FR: Record<IoKey, string> = {
   io_dxf_group_areas: 'Plans de surface',
   io_dxf_group_sections: 'Coupes et élévations',
   io_dxf_group_sheets: 'Feuilles',
+  io_ifc_brise_without_level: 'Brise {name} sans niveau valide ou sans lames : non exporté.',
 };
 
 const IT: Record<IoKey, string> = {
@@ -1128,6 +1133,7 @@ const IT: Record<IoKey, string> = {
   io_dxf_group_areas: 'Piante delle aree',
   io_dxf_group_sections: 'Sezioni e prospetti',
   io_dxf_group_sheets: 'Fogli',
+  io_ifc_brise_without_level: 'Brise {name} senza livello valido o senza doghe: non esportato.',
 };
 
 const PL: Record<IoKey, string> = {
@@ -1312,6 +1318,7 @@ const PL: Record<IoKey, string> = {
   io_dxf_group_areas: 'Rzuty powierzchni',
   io_dxf_group_sections: 'Przekroje i elewacje',
   io_dxf_group_sheets: 'Arkusze',
+  io_ifc_brise_without_level: 'Brise {name} bez prawidłowego poziomu lub listew: nie wyeksportowany.',
 };
 
 /** Dicionário PT do pacote (exportado para o shard de i18n do app). */

@@ -228,6 +228,11 @@ export function sheetDxf(p: Project, sheetId: Id, options: { units: DxfUnit; lan
   ]);
   const entities: DxfDocEntity[] = [];
   for (const group of list.groups) {
+    // Imagem (logotipo, imagem livre): o DXF não leva raster; sai o contorno da caixa, na posição e no tamanho do papel.
+    for (const im of group.images ?? []) {
+      const pts = [im.at, { x: im.at.x + im.w, y: im.at.y }, { x: im.at.x + im.w, y: im.at.y + im.h }, { x: im.at.x, y: im.at.y + im.h }];
+      entities.push(...pathEntities({ pts, closed: true, widthMm: 0.25, color: '#16181c' }, group.clip));
+    }
     for (const path of group.paths) entities.push(...pathEntities(path, group.clip));
     for (const text of group.texts) {
       const entity = textEntity(text, group.clip);

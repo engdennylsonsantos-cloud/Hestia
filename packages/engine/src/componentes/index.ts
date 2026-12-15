@@ -12,6 +12,7 @@ export * from './planoCorte.ts';
 export * from './planoChapas.ts';
 export * from './planoChapasExport.ts';
 export * from './instancia.ts';
+export * from './aberturaVertical.ts';
 export * from './orcamento.ts';
 export * from './orcamentoLaterais.ts';
 export * from './quantitativosMep.ts';

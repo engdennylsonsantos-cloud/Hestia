@@ -1,5 +1,5 @@
 import { envoltoriaDasFontes, type CotaDoTerreno, type CurvaNivelTN, type LinhaPlantaTN, type MapaCorteAterroTN } from '@hestia/engine';
-import { terrainTextFamilyFor, terrenoComTipo, tipoDoTerreno, type Id, type Project, type Terrain, type TerrainRegion } from '@hestia/model';
+import { materialDoCatalogoUnico, terrainTextFamilyFor, terrenoComTipo, tipoDoTerreno, type Id, type Project, type Terrain, type TerrainRegion } from '@hestia/model';
 import { mix } from './color.ts';
 import type { FloorOps } from './floors.ts';
 import { tracoEm } from './marcadores.ts';
@@ -81,9 +81,9 @@ export function bordaDeReserva(t: Terrain): Pt[] {
   return envoltoriaDasFontes(t);
 }
 
-/** Cor de uma região: material, depois a própria, depois uma por papel. */
+/** Cor de uma região: material (projeto ou biblioteca única), depois a própria, depois uma por papel. */
 function corDaRegiao(p: Project, r: TerrainRegion): string {
-  const m = r.materialId ? p.materials[r.materialId] : undefined;
+  const m = r.materialId ? (p.materials[r.materialId] ?? materialDoCatalogoUnico(r.materialId)) : undefined;
   return m?.color ?? r.color ?? (r.papel === 'subdivisao' ? '#9bb08a' : r.papel === 'plataforma' ? '#b0a58f' : '#c4a77d');
 }
 

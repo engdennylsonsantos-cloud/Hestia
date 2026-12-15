@@ -9,6 +9,8 @@
 import { ActionError, type ActionDef, type ActionResult, type JsonValue, type ParamSchema } from '@hestia/action-api';
 import {
   defaultTerrainTypeIdOf,
+  MATERIAL_TERRENO_PADRAO,
+  materialDeTerrenoConhecido,
   makeTerrain,
   makeTerrainRegion,
   normalizarBorda,
@@ -177,10 +179,10 @@ function quebrasDe(valor: JsonValue | undefined): QuebraTerreno[] {
   });
 }
 
-function materialDe(p: { readonly materials: Readonly<Record<string, unknown>> }, valor: JsonValue | undefined, campo: string): string | undefined {
+function materialDe(p: Pick<Project, 'materials'>, valor: JsonValue | undefined, campo: string): string | undefined {
   if (valor === undefined) return undefined;
   const id = texto(valor, campo);
-  if (!p.materials[id]) throw new ActionError('not_found', `material inexistente: "${id}"`, { [campo]: id });
+  if (!materialDeTerrenoConhecido(p, id)) throw new ActionError('not_found', `material inexistente: "${id}"`, { [campo]: id });
   return id;
 }
 
@@ -220,7 +222,7 @@ function criarTerreno(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Rec
     ...(mestraCada !== undefined ? { mestraCada } : {}),
     ...(espessuraBase !== undefined ? { espessuraBase } : {}),
     ...(params.mostrarExistente !== undefined ? { mostrarExistente: booleano(params.mostrarExistente, 'mostrarExistente', false) } : {}),
-    ...(materialId !== undefined ? { materialId } : {}),
+    materialId: materialId ?? MATERIAL_TERRENO_PADRAO,
     ...(params.cor !== undefined ? { color: corDe(params.cor, 'cor') } : {}),
   });
   const problema = terrainIssue({ ...terreno, order: 0 });

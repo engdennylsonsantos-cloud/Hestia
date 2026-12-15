@@ -50,7 +50,7 @@ describe('makeGuardaCorpo', () => {
 });
 
 describe('tipos padrão', () => {
-  it('traz as sete famílias padrão, todas válidas', () => {
+  it('traz as nove famílias padrão, todas válidas', () => {
     const tipos = tiposGuardaCorpo('pt');
     expect(tipos.map((t) => t.name)).toEqual([
       'Metálico com balaústres',
@@ -60,6 +60,8 @@ describe('tipos padrão', () => {
       'Tela',
       'Chapa perfurada',
       'Corrimão de parede',
+      'Vidro sem corrimão (perfil U)',
+      'Vidro sem corrimão (pinças laterais)',
     ]);
     for (const t of tipos) expect(tipoGuardaCorpoIssue(t, 'pt')).toBeNull();
   });

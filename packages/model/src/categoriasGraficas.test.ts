@@ -39,6 +39,7 @@ const ESPERADO_POR_KIND: Record<Element['kind'], GraphicsCategory | null> = {
   ramp: 'ramp',
   pool: 'pool',
   railing: 'railing',
+  brise: 'brise',
   mass: 'mass',
   room: 'room',
   furniture: 'component',
@@ -64,6 +65,7 @@ describe('categoria de cada kind (adendo 2 do ADR 0060)', () => {
   it('cobre todos os kinds da união Element, sem sobras nem faltas', () => {
     expect(Object.keys(ESPERADO_POR_KIND).sort()).toEqual([
       'beam',
+      'brise',
       'cad',
       'ceiling',
       'column',
@@ -150,6 +152,7 @@ describe('estilos e ocultação padrão das categorias novas', () => {
       'roof',
       'stair',
       'railing',
+      'brise',
       'mass',
       'site',
       'lot',

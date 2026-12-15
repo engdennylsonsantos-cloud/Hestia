@@ -5,6 +5,7 @@ import { despachanteDeQuantidades } from './resolveDespacho.ts';
 import type { QuantidadesRust } from './quantidadesTipos.ts';
 import { coveredFaceArea, cutVolume, floorCutters, floorLayerPiece, slabCoversFloor, slabCutters, wallCutters, type CutterSolid } from './junctionNet.ts';
 import { applyFacePaintAdjustments } from './facePaintQuantities.ts';
+import { projetoComAberturaVertical } from './componentes/aberturaVertical.ts';
 
 /** Uma camada de um piso. A área é a da face superior da camada, líquida: sem o que a laje ocupa (decisão 0023 §4). */
 export interface FloorLayerQuantity {
@@ -114,7 +115,8 @@ function quantifyFloor(rf: ResolvedFloor, cutters: CutterSolid[], slabs: readonl
  * aponta).
  */
 export function quantifyFloors(p: Project, levelId: Id): FloorQuantities {
-  return quantifyFloorsCom(p, levelId, despachanteDeQuantidades()?.(p, levelId, 'pisos') ?? null);
+  const rust = projetoComAberturaVertical(p) ? null : despachanteDeQuantidades()?.(p, levelId, 'pisos') ?? null;
+  return quantifyFloorsCom(p, levelId, rust);
 }
 
 /** O motor TypeScript das quantidades de piso, sem despacho: só a referência (oráculo) dos testes do Rust. */

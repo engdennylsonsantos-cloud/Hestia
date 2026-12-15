@@ -62,12 +62,15 @@ export function warmLayerStrings(g: Pick<SheetGroup, 'fills' | 'paths'>, h: numb
 }
 
 /** Conteúdo de um grupo (preenchimentos, traços e textos) já em mm de papel. Não muda durante um arraste. */
-export const GroupContent = memo(function GroupContent({ g, h }: { g: Pick<SheetGroup, 'fills' | 'paths' | 'texts'>; h: number }): ReactElement {
+export const GroupContent = memo(function GroupContent({ g, h }: { g: Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>; h: number }): ReactElement {
   const st = layerStrings(g, h);
   return (
     <>
       {g.fills.map((f, k) => (
         <path key={`f${k}`} d={st.fills[k]} fill={f.color} fillRule="evenodd" stroke="none" />
+      ))}
+      {(g.images ?? []).map((im, k) => (
+        <image key={`i${k}`} href={im.src} x={n(im.at.x)} y={n(h - im.at.y - im.h)} width={n(im.w)} height={n(im.h)} preserveAspectRatio="none" />
       ))}
       {st.runs.map((r, k) => (
         <path key={`p${k}`} d={r.d} fill="none" stroke={r.color} strokeWidth={r.widthMm} strokeDasharray={r.dash} />

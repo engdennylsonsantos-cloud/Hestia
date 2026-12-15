@@ -398,6 +398,8 @@ export interface ToolOptions {
   footingEccentricityY?: number;
   /** Guarda-corpo: tipo usado pela ferramenta ao criar. Ausente = o padrão do projeto. */
   railingTypeId?: Id;
+  /** Brise: tipo usado pela ferramenta ao criar. Ausente = o padrão do projeto. */
+  briseTypeId?: Id;
   orthoLock: boolean;
   /** Grupo Orto/Polar; ausente usa `orthoLock` para compatibilidade. */
   angleMode?: AngleMode;

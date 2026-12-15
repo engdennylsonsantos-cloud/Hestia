@@ -4,6 +4,7 @@ import { saveProjectIfc } from './ifcExport.ts';
 import { t, useI18n } from './i18n.ts';
 import { savePdf } from './savePdf.ts';
 import { pranchaDaPlantaAtual, sheetsPdfOf } from './sheetActions.ts';
+import { prepareSheetImages } from './sheetImages.ts';
 import { useUi, type ThemePref } from './state.ts';
 
 /** Ações do menu Arquivo (abrir, exportar, tema). Mensagens de resultado vão para a barra de status. */
@@ -28,6 +29,7 @@ export async function exportDxf(): Promise<void> {
 export async function exportPdf(): Promise<void> {
   try {
     // Sem prancha: cria uma com a planta do nível atual (ação com desfazer) e exporta essa.
+    await prepareSheetImages(editor.project);
     let bytes = sheetsPdfOf(editor.project, useI18n.getState().lang);
     if (!bytes) {
       pranchaDaPlantaAtual(editor.store, useUi.getState().levelId, useUi.getState().planViewId ?? undefined);

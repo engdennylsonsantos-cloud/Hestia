@@ -7,6 +7,7 @@ import { roofIssues } from './validateRoofs.ts';
 import { stairIssues } from './validateStairs.ts';
 import { rampIssues } from './validateRamps.ts';
 import { guardaCorpoIssues } from './validateGuardaCorpo.ts';
+import { briseIssues } from './validateBrise.ts';
 import { curtainWallIssues } from './wallCurtain.ts';
 import { curtainOrphanIssues } from './curtainRemap.ts';
 import { curtainOpeningIssues } from './curtainOpening.ts';
@@ -375,6 +376,7 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...stairIssues(p),
     ...rampIssues(p),
     ...guardaCorpoIssues(p),
+    ...briseIssues(p),
     ...roomIssues(p),
     ...curtainWallIssues(p),
     ...curtainOrphanIssues(p),

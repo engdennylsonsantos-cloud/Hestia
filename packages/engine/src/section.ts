@@ -26,6 +26,7 @@ import { visibleRoofEdges } from './sectionRoofEdgesVis.ts';
 import { sectionOfComponents } from './sectionComponents.ts';
 import { sectionOfCortina } from './sectionCortina.ts';
 import { sectionOfPools } from './pool.ts';
+import { sectionOfBrise } from './sectionBrise.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
 import { sectionOfGeneric } from './sectionGeneric.ts';
 import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
@@ -72,6 +73,7 @@ export interface SectionOrigin {
   beamId?: Id;
   footingId?: Id;
   poolId?: Id;
+  briseId?: Id;
 }
 
 /**
@@ -457,6 +459,11 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
       });
     }
   }
+  // Brises / painéis de ripas do nível: ripas e montantes como prismas verticais no referencial do traçado.
+  const br = sectionOfBrise(p, levelId, line);
+  for (const c of br.cut) addCut(c.materialId, c.polygon, c.origin);
+  beyond.push(...br.beyond);
+  if (br.cut.length > 0 || br.beyond.length > 0) grow(br.zMin, br.zMax);
   // Paredes cortina do nível: grade, painéis, perfis e esquadrias virtuais (ficha d10-cortina).
   const ct = sectionOfCortina(p, levelId, line);
   for (const c of ct.cuts) addCut(c.materialId, c.polygon, c.origin, c.hatch);

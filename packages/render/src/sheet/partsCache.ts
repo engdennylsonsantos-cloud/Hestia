@@ -48,7 +48,7 @@ export function computeSectionCached(p: Project, line: SectionLine): SectionResu
 }
 
 export function cacheable(view: SheetViewSource): boolean {
-  return view.kind !== '3d';
+  return view.kind !== '3d' && view.kind !== 'freeText' && view.kind !== 'freeImage';
 }
 
 /**

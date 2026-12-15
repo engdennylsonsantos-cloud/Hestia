@@ -15,35 +15,16 @@
  */
 
 import {
-  ActionError,
-  normalizeCapture,
-  type CaptureBBox,
-  type CaptureCamera,
-  type CaptureKind,
-  type CapturePort,
-  type CaptureRequest,
-  type CaptureResult,
-  type NormalizedCapture,
+  ActionError, normalizeCapture,
+  type CaptureBBox, type CaptureCamera, type CaptureKind, type CapturePort,
+  type CaptureRequest, type CaptureResult, type NormalizedCapture,
 } from '@hestia/action-api';
-import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type Sheet } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
 import {
-  LIGHT,
-  PlanFrame,
-  SectionFrame,
-  apresentacoesDaDisciplinaNoDesenho,
-  buildSheetDrawList,
-  drawPlanCpu,
-  extensaoDoModelo,
-  fitBox,
-  planFrameUpdateOf,
-  sectionBox,
-  worldToScreen,
-  type CaixaPlano,
-  type LabelOp,
-  type PlanDrawList,
-  type SheetDrawList,
-  type SheetGroup,
-  type Viewport,
+  LIGHT, PlanFrame, SectionFrame, apresentacoesDaDisciplinaNoDesenho, buildSheetDrawList,
+  drawPlanCpu, extensaoDoModelo, fitBox, planFrameUpdateOf, sectionBox, worldToScreen,
+  type CaixaPlano, type LabelOp, type PlanDrawList, type SheetDrawList, type SheetGroup,
+  type SheetImage, type Viewport,
 } from '@hestia/render';
 import { computeSection } from '@hestia/engine';
 import * as THREE from 'three';
@@ -52,7 +33,7 @@ import * as THREE from 'three';
 export interface CaptureCanvas {
   width: number;
   height: number;
-  getContext(tipo: '2d'): CanvasRenderingContext2D | null;
+  getContext(tipo: '2d', opcoes?: { willReadFrequently?: boolean }): CanvasRenderingContext2D | null;
   toDataURL(tipo?: string): string;
 }
 
@@ -124,33 +105,39 @@ function desenharRotulos(
   ctx.restore();
 }
 
+/**
+ * Contexto 2D da captura sempre em leitura na CPU (`willReadFrequently`): o canvas fora da tela é desenhado e lido no
+ * mesmo quadro, e um canvas 2D acelerado pela GPU pode devolver o PNG vazio/transparente na leitura imediata.
+ */
+function contexto2d(canvas: CaptureCanvas): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  return ctx;
+}
+
 function desenharLista(canvas: CaptureCanvas, dl: PlanDrawList, v: Viewport): string {
   canvas.width = v.width;
   canvas.height = v.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  const ctx = contexto2d(canvas);
+  // Canvas reaproveitado (ou dublê de teste) pode vir com transformação/traço sujos: a captura sempre parte do zero.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
   drawPlanCpu(ctx, dl, v, 1);
   desenharRotulos(ctx, dl.labels, v);
   return pngBase64(canvas);
 }
 
-function viewportDe(width: number, height: number): Viewport {
-  return { cx: 5, cy: 3.5, zoom: 60, width, height };
-}
+function viewportDe(width: number, height: number): Viewport { return { cx: 5, cy: 3.5, zoom: 60, width, height }; }
 
-function viewportComCaixa(
-  caixa: { minX: number; minY: number; maxX: number; maxY: number } | null,
-  width: number,
-  height: number,
-): Viewport {
+type Caixa = { minX: number; minY: number; maxX: number; maxY: number };
+function viewportComCaixa(caixa: Caixa | null, width: number, height: number): Viewport {
   const v = viewportDe(width, height);
   return caixa ? fitBox(v, caixa, MARGEM_PX) : v;
 }
 
 /** Converte o `bbox` do contrato (cantos) para a caixa plana do desenho (min/max por eixo). */
-function caixaDoBBox(bbox: CaptureBBox): CaixaPlano {
-  return { minX: bbox.min.x, minY: bbox.min.y, maxX: bbox.max.x, maxY: bbox.max.y };
-}
+function caixaDoBBox(bbox: CaptureBBox): CaixaPlano { return { minX: bbox.min.x, minY: bbox.min.y, maxX: bbox.max.x, maxY: bbox.max.y }; }
 
 /** Enquadramento da planta: o `bbox` pedido manda; sem ele, a extensão do nível (comportamento de sempre). */
 export function viewportDaPlanta(
@@ -199,6 +186,36 @@ function capturarPlanta(deps: CaptureDeps, n: NormalizedCapture): CaptureResult 
   return { kind: 'plan', mime: 'image/png', base64, width: n.width, height: n.height };
 }
 
+/** Ids de todas as anotações de uma vista de corte/elevação (a categoria `annotation` os alcança no Hide in View). */
+function idsDasAnotacoesDaSecao(a: SectionAnnotations): Id[] {
+  return [
+    ...a.dimensions,
+    ...a.texts,
+    ...a.detailLines,
+    ...a.detailRegions,
+    ...a.tags,
+    ...(a.spots ?? []),
+    ...(a.revisionClouds ?? []),
+    ...(a.symbols ?? []),
+  ].map((x) => x.id);
+}
+
+/** Anotações da vista sem as ocultas (Hide in View por elemento ou pela categoria `annotation`), como na tela. */
+function semAnotacoesOcultasDaSecao(a: SectionAnnotations, hidden: ReadonlySet<Id>): SectionAnnotations {
+  if (hidden.size === 0) return a;
+  const keep = <T extends { id: Id }>(xs: T[] | undefined): T[] => (xs ?? []).filter((x) => !hidden.has(x.id));
+  return {
+    dimensions: keep(a.dimensions),
+    texts: keep(a.texts),
+    detailLines: keep(a.detailLines),
+    detailRegions: keep(a.detailRegions),
+    tags: keep(a.tags),
+    ...(a.spots ? { spots: keep(a.spots) } : {}),
+    ...(a.revisionClouds ? { revisionClouds: keep(a.revisionClouds) } : {}),
+    ...(a.symbols ? { symbols: keep(a.symbols) } : {}),
+  };
+}
+
 function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   const p = deps.read();
   const sectionId = n.sectionId as Id;
@@ -207,7 +224,10 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   const section = computeSection(p, sectionLineOf(p, view));
   const v = viewportComCaixa(sectionBox(section), n.width, n.height);
   const frame = new SectionFrame();
-  const hidden = hiddenElementIdsOf(p, view.hidden);
+  const annotations = sectionAnnotationsOf(view);
+  const hiddenIds = hiddenElementIdsOf(p, view.hidden);
+  if (view.hidden?.categories?.includes('annotation')) hiddenIds.push(...idsDasAnotacoesDaSecao(annotations));
+  const hidden = new Set<Id>(hiddenIds);
   const dl = frame.drawList(
     {
       project: p,
@@ -217,8 +237,8 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
       theme: THEME,
       dark: false,
       showGrid: false,
-      hidden: new Set<Id>(hidden),
-      annotations: sectionAnnotationsOf(view),
+      hidden,
+      annotations: semAnotacoesOcultasDaSecao(annotations, hidden),
       levelExtents: view.levelExtents,
       levelHeads: view.levelHeads,
       apresentacoes: apresentacoesDaDisciplinaNoDesenho(p, view.discipline ?? DEFAULT_DISCIPLINE),
@@ -341,6 +361,20 @@ export function sheetPlacement(widthMm: number, heightMm: number, width: number,
 const papelX = (p: SheetPlacement, mm: number): number => p.left + mm * p.scale;
 const papelY = (p: SheetPlacement, mm: number): number => p.bottom - mm * p.scale;
 
+const imagens = new Map<string, HTMLImageElement>();
+
+/** Imagem da prancha (logotipo, imagem livre): desenha se já carregou; a primeira vez só dispara o carregamento. */
+function desenharImagem(ctx: CanvasRenderingContext2D, im: SheetImage, p: SheetPlacement): void {
+  let el = imagens.get(im.src);
+  if (!el && typeof Image !== 'undefined') {
+    el = new Image();
+    el.src = im.src;
+    imagens.set(im.src, el);
+  }
+  if (!el || !el.complete || el.naturalWidth === 0) return;
+  ctx.drawImage(el, papelX(p, im.at.x), papelY(p, im.at.y + im.h), im.w * p.scale, im.h * p.scale);
+}
+
 /** Um grupo da prancha: recorte da vista (quando há), preenchimentos, traços e textos — na ordem do PDF. */
 function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPlacement): void {
   ctx.save();
@@ -363,6 +397,7 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
     ctx.fillStyle = f.color;
     ctx.fill('evenodd');
   }
+  for (const im of g.images ?? []) desenharImagem(ctx, im, p);
   for (const s of g.paths) {
     if (s.pts.length < 2) continue;
     const [first, ...rest] = s.pts;
@@ -394,6 +429,10 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
 /** Rasteriza a lista da prancha: fundo branco, folha centrada e grupos (vistas, depois moldura/legendas/carimbo). */
 export function drawSheetDrawList(ctx: CanvasRenderingContext2D, list: SheetDrawList, width: number, height: number): void {
   ctx.save();
+  // Estado inicial determinístico: a folha começa sem transformação, sem transparência e sem tracejado herdados.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   const p = sheetPlacement(list.widthMm, list.heightMm, width, height);
@@ -430,8 +469,7 @@ function capturarPrancha(deps: CaptureDeps, n: NormalizedCapture): CaptureResult
   const canvas = (deps.createCanvas ?? canvasPadrao)();
   canvas.width = n.width;
   canvas.height = n.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  const ctx = contexto2d(canvas);
   drawSheetDrawList(ctx, comAviso3d(lista, sheet), n.width, n.height);
   const base64 = pngBase64(canvas);
   return { kind: 'sheet', mime: 'image/png', base64, width: n.width, height: n.height };

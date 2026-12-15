@@ -5,6 +5,7 @@ import { despachanteDeQuantidades } from './resolveDespacho.ts';
 import type { QuantidadesRust } from './quantidadesTipos.ts';
 import { coveredFaceArea, cutVolume, floorCutters, slabCutters, slabLayerPiece, wallCutters, type CutterSolid } from './junctionNet.ts';
 import { applyFacePaintAdjustments } from './facePaintQuantities.ts';
+import { projetoComAberturaVertical } from './componentes/aberturaVertical.ts';
 
 /**
  * Uma camada de uma laje. A espessura é vertical e igual em todo o plano (a camada acompanha a inclinação), então o
@@ -118,7 +119,8 @@ function quantifySlab(rs: ResolvedSlab, cutters: readonly CutterSolid[], rust: Q
  * planta. Lajes sem tipo válido ou com contorno de menos de 3 pontos não entram (a validação aponta).
  */
 export function quantifySlabs(p: Project, levelId: Id): SlabQuantities {
-  return quantifySlabsCom(p, levelId, despachanteDeQuantidades()?.(p, levelId, 'lajes') ?? null);
+  const rust = projetoComAberturaVertical(p) ? null : despachanteDeQuantidades()?.(p, levelId, 'lajes') ?? null;
+  return quantifySlabsCom(p, levelId, rust);
 }
 
 /** O motor TypeScript das quantidades de laje, sem despacho: só a referência (oráculo) dos testes do Rust. */

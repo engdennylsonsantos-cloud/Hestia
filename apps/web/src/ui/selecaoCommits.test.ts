@@ -16,9 +16,10 @@ const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ler = (rel: string): string => readFileSync(path.join(SRC, rel), 'utf8');
 
 describe('seleção sem commits extras', () => {
-  it('a faixa lê a seleção no mesmo commit do clique; só o painel de propriedades adia (limite de 3 commits)', () => {
-    expect(ler('ui/ribbon/useCtx.ts')).not.toMatch(/useDeferredValue/);
+  it('faixa e painel de propriedades adiam a seleção (resposta rápida, limite de 4 commits); o desenho lê a imediata', () => {
+    expect(ler('ui/ribbon/useCtx.ts')).toMatch(/useDeferredValue\(useUi\(\(s\) => s\.selection\)\)/);
     expect(ler('ui/Properties.tsx')).toMatch(/useDeferredValue\(useUi\(\(s\) => s\.selection\)\)/);
+    expect(ler('ui/ViewportCanvas.tsx')).not.toMatch(/useDeferredValue/);
   });
 
   it('o contexto da faixa não repete a seleção dentro do seletor raso (identidade do contexto muda uma vez só)', () => {

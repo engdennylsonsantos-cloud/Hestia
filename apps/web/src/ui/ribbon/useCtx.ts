@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useDeferredValue, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useProject } from '../../editor/controller.ts';
 import { usePerimeter } from '../../editor/perimeter.ts';
@@ -16,9 +16,9 @@ export function useRibbonCtx(): RibbonCtx {
     facePaintActive: s.facePaint.active,
     facePaintMode: s.facePaint.mode,
   })));
-  // A seleção entra no contexto no mesmo commit do clique: a aba contextual, os botões e o painel de propriedades mudam juntos
-  // (um desenho de prioridade baixa separado custava 2 a 3 commits extras por clique: troca de aba e nova medição da faixa).
-  const selection = useUi((s) => s.selection);
+  // A faixa (aba contextual, botões) lê a seleção num desenho de prioridade baixa: o clique/caixa e o realce no desenho não esperam
+  // os ~70 botões. A seleção fica fora do seletor raso para o contexto mudar de identidade uma vez só, já com a seleção nova.
+  const selection = useDeferredValue(useUi((s) => s.selection));
   // Mesma identidade enquanto nada do que a faixa lê mudou: os painéis (`memo`) só redesenham quando o contexto muda de fato.
   const perimAtivo = perim.active;
   const perimModify = perim.modify;

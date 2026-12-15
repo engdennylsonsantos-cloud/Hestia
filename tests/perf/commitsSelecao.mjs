@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { existsSync, readFileSync } from 'node:fs';
 
 const BASE = process.env.PERF_URL ?? 'http://127.0.0.1:5230/';
-const LIMITE = Number(process.env.PERF_LIMITE ?? 3);
+const LIMITE = Number(process.env.PERF_LIMITE ?? 4);
 const REPS = Number(process.env.PERF_REPS ?? 5);
 const exe = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/opt/pw-browsers/chromium'].find((p) => p && existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

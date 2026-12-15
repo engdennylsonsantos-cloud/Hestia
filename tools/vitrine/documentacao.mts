@@ -508,8 +508,8 @@ corteNaPrancha(pf2, fachada('west'), 50, { x: X0 + 10, y: Y0 + 30 }, 'Fachada oe
 }
 // A-08 perspectivas
 const pq = nova('A-08', 'Perspectivas', 'Sem escala');
-vista3d(pq, { x: X0 + 10, y: Y0 + 30 }, { w: 360, h: 530 }, 'Vista aérea (sudeste)', { az: 300, el: 36, dist: 48, alvo: { x: 10, y: 17, z: 1 } });
-vista3d(pq, { x: 385, y: Y0 + 30 }, { w: 370, h: 530 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 40, alvo: { x: 11, y: 20, z: 2.5 } });
+vista3d(pq, { x: X0 + 10, y: Y0 + 30 }, { w: 360, h: 530 }, 'Vista aérea (sudeste)', { az: 300, el: 34, dist: 95, alvo: { x: 10, y: 18, z: 1 } });
+vista3d(pq, { x: 385, y: Y0 + 30 }, { w: 370, h: 530 }, 'Piscina e varanda gourmet (noroeste)', { az: 128, el: 14, dist: 62, alvo: { x: 11, y: 20, z: 2.5 } });
 
 // lista de desenhos na capa (texto livre gerado da própria lista de pranchas)
 {

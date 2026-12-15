@@ -196,7 +196,7 @@ const pegada = (c: any): MultiPolygon => {
   return [[[o, { x: o.x + u.x * L, y: o.y + u.y * L }, { x: o.x + u.x * L + v.x * P, y: o.y + u.y * L + v.y * P }, { x: o.x + v.x * P, y: o.y + v.y * P }]]];
 };
 const centro = (c: any): V => { const g = pegada(c)[0]![0]!; return { x: (g[0]!.x + g[2]!.x) / 2, y: (g[0]!.y + g[2]!.y) / 2 }; };
-const aereo = (c: any) => (c.z ?? 0) >= 0.9 || c.familyId === 'fam_painel_tv';
+const aereo = (c: any) => (c.z ?? 0) >= 0.9 || ['fam_painel_tv', 'fam_ducha_teto'].includes(c.familyId); // peças de parede no alto (TV, ducha de teto)
 const lista: Record<string, string[]> = {};
 const fora: string[] = [], sobre: string[] = [];
 for (const c of comps) {

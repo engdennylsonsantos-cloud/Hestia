@@ -82,7 +82,17 @@ try {
       await page.locator('.canvas-wrap').first().screenshot({ path: f });
       console.log('PNG', f);
     }
-    await page.screenshot({ path: path.join(saida, `${prefixo}00-app-planta.png`) });
+      for (const sid of (process.env.VITRINE_CORTES ?? '').split(',').filter(Boolean)) {
+      // a ação de captura devolve o corte em branco (registrado); o corte sai da tela do app
+      await page.evaluate(async (id) => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: 'section', viewId: id }), sid);
+      await page.waitForTimeout(4000);
+      await page.evaluate(() => window.__hestia.editor.zoomExtents?.());
+      await page.waitForTimeout(2500);
+      const f = path.join(saida, `${prefixo}22-corte-${sid}.png`);
+      await page.locator('.canvas-wrap').first().screenshot({ path: f });
+      console.log('PNG', f);
+    }
+  await page.screenshot({ path: path.join(saida, `${prefixo}00-app-planta.png`) });
     await page.evaluate(async () => (await import('/src/editor/viewTabActions.ts')).activateView({ kind: '3d' }));
     await page.evaluate(() => window.__hestia3dModel?.fit?.());
     await page.waitForFunction(() => window.__hestia3dModel, null, { timeout: 180000 });

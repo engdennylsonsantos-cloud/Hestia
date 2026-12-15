@@ -82,23 +82,23 @@ function trechosVisiveis(p: Project, eixo: 'u' | 'v', pos: number): Array<{ de: 
   return g!.segmentos.filter((sg) => sg.linha === global && !sg.removido).map((sg) => ({ de: sg.de, ate: sg.ate }));
 }
 
-describe('porta em 1 ou 2 módulos inteiros da grade (fit grid)', () => {
-  it('uma porta ocupa a largura livre do módulo, do piso à bandeira, com travessa só na célula', () => {
+describe('porta no tamanho do tipo, com a sobra em vidro fixo (fit grid)', () => {
+  it('porta de 0,90 m fica com 0,90 m no centro do módulo, com travessa só sobre ela', () => {
     const s = cena();
     s.exec({ type: 'upsertOpeningType', openingType: tipoDe(s.project, 'ot_p80', 'ot_p09', { width: 0.9, height: 2.1, sill: 0, leaves: 1, plan: 'swing' }) });
     colocar(s, 'ot_p09', { i: 1, j: 0 });
     const v = vao(s.project);
-    // Coluna 1 (1,3 a 2,6 m): faces livres 1,325..2,575; folga 4 mm de cada lado.
-    expect(v.s0).toBeCloseTo(1.329, 3);
-    expect(v.s1).toBeCloseTo(2.571, 3);
-    expect(v.largura).toBeCloseTo(1.242, 3);
+    // Coluna 1 (1,3 a 2,6 m), centro em 1,95 m.
+    expect(v.s0).toBeCloseTo(1.5, 3);
+    expect(v.s1).toBeCloseTo(2.4, 3);
+    expect(v.largura).toBeCloseTo(0.9, 3);
     expect(v.z0).toBeCloseTo(0, 6);
     expect(v.altura).toBeCloseTo(2.1, 3);
-    // Travessa em 2,125 m só de 1,3 a 2,6 m (nada atravessa a vidraça inteira).
+    // Travessa em 2,125 m só entre os montantes da porta, 1,471 a 2,429 m (nada atravessa a vidraça inteira).
     const t = trechosVisiveis(s.project, 'v', 2.125);
     expect(t).toHaveLength(1);
-    expect(t[0]!.de).toBeCloseTo(1.3, 3);
-    expect(t[0]!.ate).toBeCloseTo(2.6, 3);
+    expect(t[0]!.de).toBeCloseTo(1.471, 3);
+    expect(t[0]!.ate).toBeCloseTo(2.429, 3);
     // A bandeira acima (2,125..2,4 m) é painel fixo, não esquadria.
     const g = servicoCortina().grade(s.project, 'lv_0')?.get('ct1');
     const celBandeira = (g?.celulas ?? []).find((c) => c.s0 <= 1.95 && 1.95 <= c.s1 && c.z0 <= 2.3 && 2.3 <= c.z1);
@@ -106,20 +106,20 @@ describe('porta em 1 ou 2 módulos inteiros da grade (fit grid)', () => {
     expect((celBandeira!.flags & FLAGS_CELULA.esquadria) !== 0).toBe(false);
   });
 
-  it('porta dupla ocupa dois módulos inteiros (2,6 a 5,2 m) com a divisória interna removida nas fileiras da porta', () => {
+  it('porta dupla de 1,80 m funde dois módulos, com a sobra fixa à direita e a divisória interna removida nas fileiras da porta', () => {
     const s = cena();
     s.exec({ type: 'upsertOpeningType', openingType: tipoDe(s.project, 'ot_p160', 'ot_p18', { width: 1.8, height: 2.1, sill: 0, leaves: 2, plan: 'double' }) });
     colocar(s, 'ot_p18', { i: 2, j: 0, align: 'start' });
     const v = vao(s.project);
     expect(v.s0).toBeCloseTo(2.629, 3);
-    expect(v.s1).toBeCloseTo(5.171, 3);
-    expect(v.largura).toBeCloseTo(2.542, 3);
+    expect(v.s1).toBeCloseTo(4.429, 3);
+    expect(v.largura).toBeCloseTo(1.8, 3);
     expect(v.altura).toBeCloseTo(2.1, 3);
     const t = trechosVisiveis(s.project, 'v', 2.125);
     expect(t.length).toBeGreaterThan(0);
     expect(Math.min(...t.map((q) => q.de))).toBeCloseTo(2.6, 3);
-    expect(Math.max(...t.map((q) => q.ate))).toBeCloseTo(5.2, 3);
-    expect(t.every((q) => q.de >= 2.6 - TOL && q.ate <= 5.2 + TOL)).toBe(true);
+    expect(Math.max(...t.map((q) => q.ate))).toBeCloseTo(4.458, 3);
+    expect(t.every((q) => q.de >= 2.6 - TOL && q.ate <= 4.458 + TOL)).toBe(true);
     // A divisória de 3,9 m não tem trecho visível na altura da porta.
     const div = trechosVisiveis(s.project, 'u', 3.9);
     expect(div.some((q) => q.de < 2.1 && q.ate > 0.1)).toBe(false);
@@ -165,11 +165,11 @@ describe('desenho e símbolo da porta na cortina (puxador, perfil, planta e elev
     expect(openingLinePaths(ab!.model, ab!.viewSide, ab!.openingLine, 'elevation').length).toBeGreaterThan(0);
   });
 
-  it('porta de correr grande ocupa dois módulos inteiros e desenha as folhas com puxador', () => {
+  it('porta de correr grande mantém 1,80 m em dois módulos e desenha as folhas com puxador', () => {
     const s = cena({ u: { mode: 'fixedNumber', count: 4 }, L: 4, v: { mode: 'manual', positions: [2.4], anchor: 'start' } });
     colocar(s, 'ot_cortina_pcorrer_vidro_180x210', { i: 1, j: 0, align: 'start' });
     const v = vao(s.project);
-    expect(v.largura).toBeCloseTo(1.942, 3);
+    expect(v.largura).toBeCloseTo(1.8, 3);
     expect(v.altura).toBeCloseTo(2.1, 3);
     const m = modeloDaEsquadriaCortina(s.project, v.esq);
     expect(m.openings.filter((o) => o.kind === 'slide').length).toBeGreaterThanOrEqual(2);
@@ -178,11 +178,11 @@ describe('desenho e símbolo da porta na cortina (puxador, perfil, planta e elev
     expect(plano.some((q) => q.role === 'arrow' || (q.role === 'leaf' && q.closed))).toBe(true);
   });
 
-  it('porta pivotante grande ocupa dois módulos e tem arco/símbolo de abertura', () => {
+  it('porta pivotante grande mantém 1,20 m em dois módulos e tem arco/símbolo de abertura', () => {
     const s = cena({ u: { mode: 'fixedNumber', count: 4 }, L: 4, v: { mode: 'manual', positions: [3], anchor: 'start' } });
     colocar(s, 'ot_cortina_ppiv_vidro_120x270', { i: 1, j: 0, align: 'start' });
     const v = vao(s.project);
-    expect(v.largura).toBeCloseTo(1.942, 3);
+    expect(v.largura).toBeCloseTo(1.2, 3);
     expect(v.altura).toBeCloseTo(2.7, 3);
     const m = modeloDaEsquadriaCortina(s.project, v.esq);
     expect(m.openings.some((o) => o.kind === 'pivot')).toBe(true);

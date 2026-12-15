@@ -47,8 +47,19 @@ export function podeEncaixeDnNaPorta(p: Project, componentId: Id): boolean {
 }
 
 /** Regras de conexão do trecho: as do tipo de tubulação da família para o DN, com as edições do projeto (ficha M30), ou as fixas do domínio; null se não há. */
+const REGRAS_DO_DOMINIO = new WeakMap<Project, Map<string, RegrasConexao | null>>();
+
 export function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
-  return regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
+  const chave = `${ctx.familia.id}|${ctx.pontas.inicio.dominio}|${dn}`;
+  let porChave = REGRAS_DO_DOMINIO.get(p);
+  if (!porChave) {
+    porChave = new Map();
+    REGRAS_DO_DOMINIO.set(p, porChave);
+  }
+  if (porChave.has(chave)) return porChave.get(chave) ?? null;
+  const regras = regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
+  porChave.set(chave, regras);
+  return regras;
 }
 
 /** Verdadeiro se o projeto tem alguma família de conexão (não o tubo) das regras. */

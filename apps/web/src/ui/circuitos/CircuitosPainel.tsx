@@ -1,4 +1,3 @@
-import { comprimentoDoCircuito } from '@hestia/engine';
 import { consultarCircuitos, ehPontoEletrico } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
@@ -6,6 +5,7 @@ import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { CircuitosView, type AcoesCircuitos } from './CircuitosView.tsx';
 import * as acao from './circuitosAcoes.ts';
+import { comprimentosDosCircuitos } from './comprimentosMemo.ts';
 
 /** Painel Circuitos (ficha C4): liga a vista aos comandos do projeto. Seleção do desenho = componentes a atribuir. */
 export function CircuitosPainel(): ReactElement {
@@ -15,7 +15,7 @@ export function CircuitosPainel(): ReactElement {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const consulta = useMemo(() => consultarCircuitos(project), [project]);
-  const comprimentos = useMemo(() => Object.fromEntries(consulta.circuitos.map((c) => [c.id, comprimentoDoCircuito(project, c).comprimentoM])), [project, consulta]);
+  const comprimentos = useMemo(() => comprimentosDosCircuitos(project, consulta.circuitos), [project, consulta]);
   const selecionados = selecao.filter((id) => ehPontoEletrico(project, project.elements[id])).length;
   const ignorados = selecao.filter((id) => project.elements[id] !== undefined && !ehPontoEletrico(project, project.elements[id])).length;
   const alvo = editor.store;

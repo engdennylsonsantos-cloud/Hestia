@@ -71,8 +71,24 @@ const textos = (codigo: string, lang: Lang, valor?: number, limite?: number): { 
   }
 };
 
+/** Resultado por projeto imutável e idioma: abrir a janela de novo com o mesmo projeto não refaz a conferência inteira. */
+const memoConferir = new WeakMap<Project, Map<Lang, ItemConferir[]>>();
+
 /** Junta todas as fontes numa lista única, sem repetir `(codigo, elementId, circuitoId)`, ordenada por gravidade, tipo e elemento. */
 export function conferirEletrica(p: Project, lang: Lang = 'pt'): ItemConferir[] {
+  let porLang = memoConferir.get(p);
+  if (!porLang) {
+    porLang = new Map();
+    memoConferir.set(p, porLang);
+  }
+  const guardado = porLang.get(lang);
+  if (guardado) return guardado;
+  const resultado = conferirEletricaCalculada(p, lang);
+  porLang.set(lang, resultado);
+  return resultado;
+}
+
+function conferirEletricaCalculada(p: Project, lang: Lang): ItemConferir[] {
   const itens: ItemConferir[] = [];
   const vistos = new Set<string>();
   const adicionar = (codigo: string, elementId: Id | undefined, circuitoId: Id | undefined, valor?: number, limite?: number): void => {

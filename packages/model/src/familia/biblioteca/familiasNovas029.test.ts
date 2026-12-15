@@ -28,7 +28,7 @@ const CAIXA: Record<string, Caixa> = {
   fam_banheira_apoio: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
   fam_ducha_teto: { x: ['0', 'L'], y: ['P - L', 'P'], z: ['hInst', 'hInst + A'] },
   fam_box_vidro: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
-  fam_churrasqueira_bancada: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A + hFolga + hCoifa + hCh'] },
+  fam_churrasqueira_bancada: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
   fam_espreguicadeira: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', '200'] },
   fam_espreguicadeira_prainha: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', '40'] },
   fam_closet_sapateira: { x: ['0', 'L'], y: ['0', 'P'], z: ['0', 'A'] },
@@ -168,15 +168,17 @@ describe('churrasqueira e espreguiçadeira (desenho 0.2.9): coifa, chaminé e ar
   const churrasqueira = CHURRASQUEIRAS[0]!;
   const espreguicadeira = ESPREGUICADEIRAS[0]!;
 
-  it('churrasqueira: coifa começa a 0,6 m acima da bancada e a chaminé chega ao teto (2,60 m) em todos os tipos', () => {
+  it('churrasqueira: o volume vai do piso ao teto (A) e a boca tem peitoril de 0,85 a 1,00 m em todos os tipos', () => {
     const corpos = new Map((churrasqueira.corpos ?? []).map((c) => [c.id, c] as const));
     for (const t of churrasqueira.tipos) {
       const env = ambiente(churrasqueira, t.id);
-      const coifa = corpos.get('coifa')!;
-      const chamine = corpos.get('chamine')!;
-      expect(numero(coifa.quadro.origem[2], env), t.id).toBeCloseTo(numero('A + 600', env), 6);
-      const topo = numero(chamine.quadro.origem[2], env) + numero('hCh', env);
-      expect(topo, t.id).toBeGreaterThanOrEqual(2600 - TOL);
+      const corpo = corpos.get('chamine')!;
+      const forma = corpo.forma as { comprimento: string };
+      const topo = numero(corpo.quadro.origem[2], env) + numero(forma.comprimento, env);
+      expect(topo, t.id).toBeCloseTo(numero('A', env), 6);
+      const peitoril = numero('peitoril', env);
+      expect(peitoril, t.id).toBeGreaterThanOrEqual(850);
+      expect(peitoril, t.id).toBeLessThanOrEqual(1000);
     }
   });
 

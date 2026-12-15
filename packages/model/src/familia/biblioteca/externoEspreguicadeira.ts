@@ -11,8 +11,6 @@ import { bloco, booleano, comprimento, material, nova } from './novosApoio.ts';
  */
 
 const TRILHO = 40;
-const Z_TRILHO = 120;
-const Z_RIPAS = Z_TRILHO + TRILHO;
 const N_RIPAS = 11;
 const ESP_ALMOFADA = 80;
 const RODA = 50;
@@ -28,6 +26,7 @@ export const FAMILIA_ESPREGUICADEIRA: Familia = {
     parametros: [
       comprimento('L', 'Largura', 700, 600, 800, 10),
       comprimento('P', 'Comprimento', 1950, 1800, 2100, 10),
+      comprimento('A', 'Altura da estrutura', 120, 100, 400, 10),
       { id: 'ang', nome: 'Inclinação do encosto', tipo: 'angulo', escopo: 'instancia', padrao: 30, min: 0, max: 70, passo: 5, grupo: 'Dimensões' },
       booleano('rodinhas', 'Rodinhas nos pés dianteiros', false),
       material('estrutura', 'Estrutura de alumínio', 'comp_aluminio'),
@@ -36,15 +35,15 @@ export const FAMILIA_ESPREGUICADEIRA: Familia = {
       material('rodas', 'Rodinhas', 'comp_preto_fosco'),
     ],
     pecas: [
-      bloco('pernaDE', 'Pé dianteiro esquerdo', '0', '0', `rodinhas ? ${RODA} : 0`, '40', '40', `rodinhas ? ${Z_TRILHO - RODA} : ${Z_TRILHO}`, 'estrutura'),
-      bloco('pernaDD', 'Pé dianteiro direito', 'L - 40', '0', `rodinhas ? ${RODA} : 0`, '40', '40', `rodinhas ? ${Z_TRILHO - RODA} : ${Z_TRILHO}`, 'estrutura'),
-      bloco('pernaTE', 'Pé traseiro esquerdo', '0', 'P * 0.5 - 40', '0', '40', '40', `${Z_TRILHO}`, 'estrutura'),
-      bloco('pernaTD', 'Pé traseiro direito', 'L - 40', 'P * 0.5 - 40', '0', '40', '40', `${Z_TRILHO}`, 'estrutura'),
-      bloco('trilhoE', 'Trilho lateral esquerdo', '0', '0', `${Z_TRILHO}`, `${TRILHO}`, 'P * 0.5', `${TRILHO}`, 'estrutura'),
-      bloco('trilhoD', 'Trilho lateral direito', 'L - 40', '0', `${Z_TRILHO}`, `${TRILHO}`, 'P * 0.5', `${TRILHO}`, 'estrutura'),
-      bloco('travessa', 'Travessa central', '40', 'P * 0.25 - 20', `${Z_TRILHO}`, 'L - 80', '40', '40', 'estrutura'),
-      bloco('eixoEncosto', 'Eixo do encosto', '40', 'P * 0.5 - 20', `${Z_TRILHO}`, 'L - 80', '40', '40', 'estrutura'),
-      bloco('ripa', 'Ripa do assento', '40', '(i - 1) * (P * 0.5 - 40) / 10', `${Z_RIPAS}`, 'L - 80', '40', '20', 'ripas', { repetir: `${N_RIPAS}` }),
+      bloco('pernaDE', 'Pé dianteiro esquerdo', '0', '0', `rodinhas ? ${RODA} : 0`, '40', '40', `rodinhas ? A - ${RODA} : A`, 'estrutura'),
+      bloco('pernaDD', 'Pé dianteiro direito', 'L - 40', '0', `rodinhas ? ${RODA} : 0`, '40', '40', `rodinhas ? A - ${RODA} : A`, 'estrutura'),
+      bloco('pernaTE', 'Pé traseiro esquerdo', '0', 'P * 0.5 - 40', '0', '40', '40', `A`, 'estrutura'),
+      bloco('pernaTD', 'Pé traseiro direito', 'L - 40', 'P * 0.5 - 40', '0', '40', '40', `A`, 'estrutura'),
+      bloco('trilhoE', 'Trilho lateral esquerdo', '0', '0', `A`, `${TRILHO}`, 'P * 0.5', `${TRILHO}`, 'estrutura'),
+      bloco('trilhoD', 'Trilho lateral direito', 'L - 40', '0', `A`, `${TRILHO}`, 'P * 0.5', `${TRILHO}`, 'estrutura'),
+      bloco('travessa', 'Travessa central', '40', 'P * 0.25 - 20', `A`, 'L - 80', '40', '40', 'estrutura'),
+      bloco('eixoEncosto', 'Eixo do encosto', '40', 'P * 0.5 - 20', `A`, 'L - 80', '40', '40', 'estrutura'),
+      bloco('ripa', 'Ripa do assento', '40', '(i - 1) * (P * 0.5 - 40) / 10', `A + ${TRILHO}`, 'L - 80', '40', '20', 'ripas', { repetir: `${N_RIPAS}` }),
     ],
     tipos: [
       { id: 'padrao', nome: 'Espreguiçadeira 0,70 × 1,95 m (30°)', valores: { L: 700, P: 1950, ang: 30 } },
@@ -64,7 +63,7 @@ export const FAMILIA_ESPREGUICADEIRA: Familia = {
         comprimento: String(ESP_ALMOFADA),
         arredondarArestas: '30',
       },
-      ['L / 2', 'P * 0.5 + P * 0.25 * cos(ang)', `${Z_RIPAS} + P * 0.25 * sin(ang)`],
+      ['L / 2', 'P * 0.5 + P * 0.25 * cos(ang)', `A + ${TRILHO} + P * 0.25 * sin(ang)`],
       'almofada',
       ['ang', '0', '0'],
     ),

@@ -16,7 +16,7 @@ import type { Localizacao } from './localizacao.ts';
 import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
-import type { Sheet } from './sheet.ts';
+import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
@@ -72,7 +72,7 @@ export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
-export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolType } from './poolTypes.ts';
+export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
 export type { Ramp, RampInputMode, RampNormProfile, RampNormRow, RampShape, RampType } from './rampTypes.ts';
 export type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 export type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -1170,6 +1170,12 @@ export interface SectionView {
   a: Vec2;
   b: Vec2;
   depth: number;
+  /**
+   * Vértices intermediários da linha segmentada em planta, do primeiro salto até o último (sem repetir `a`/`b`).
+   * Ausente ou vazio = linha reta a→b, como nos projetos antigos. Cada trecho corta no seu próprio plano e a vista
+   * junta os trechos ao longo do eixo do corte.
+   */
+  vertices?: Vec2[];
   /** Identificação curta da marca (ex.: "A"). Ausente = usa `name`. */
   number?: string;
   /** Título completo para a prancha (ex.: "Corte AA — Escada"). Ausente = usa `name`. */
@@ -1342,6 +1348,11 @@ export interface Project {
   render?: ProjectRender;
   /** Pranchas (decisão 0022); ausente = nenhuma. */
   sheets?: Sheet[];
+  /**
+   * Modelo do rótulo de vista das pranchas (posição/tamanhos da escala e do número, linha sob o nome). Ausente em
+   * arquivo antigo = aparência anterior; projeto novo nasce com a escala abaixo do nome e menor.
+   */
+  sheetViewLabel?: SheetViewLabelConfig;
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
   /** Tipos de grade gravados; os padrão (`DEFAULT_GRID_TYPES`) valem sem estar aqui. */

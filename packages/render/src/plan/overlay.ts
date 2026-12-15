@@ -198,6 +198,7 @@ export function previewOverlay(items: PreviewItem[], theme: PlanTheme, highlight
         else o.labels.push({ at: it.at, text: it.text, dx: 10, dy: -14, tone: 'accent' });
         break;
       case 'point':
+      case 'sectionHandle':
         o.strokes.push({ ...tracoEm(it.at, cantosDoQuadrado(3), true), widthPx: 1.5, color: theme.accent, alpha: 1 });
         break;
       case 'highlight':

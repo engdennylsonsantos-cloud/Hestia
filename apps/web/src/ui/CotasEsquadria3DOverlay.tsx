@@ -54,7 +54,7 @@ export function CotasEsquadria3DOverlay({ vista }: { vista: () => VistaDasCotas 
   };
   return (
     <div className="cotas3d" role="group" aria-label={t('eds_cota3d_aria')} data-testid="cotas-esquadria3d">
-      <svg width={v.rect.width} height={v.rect.height} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}>
+      <svg className="cotas3d-svg" width={v.rect.width} height={v.rect.height}>
         {cotas.map((c) => {
           const pa = projetarParaTela(v.camera, v.rect, ladoDaCamera(v, c, c.a, metade));
           const pb = projetarParaTela(v.camera, v.rect, ladoDaCamera(v, c, c.b, metade));

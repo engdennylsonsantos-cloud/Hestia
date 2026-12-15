@@ -1,6 +1,7 @@
 import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { guardaCorpoCorteOps } from './guardaCorpo.ts';
 import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
+import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
 import { conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
@@ -11,6 +12,7 @@ import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachur
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
+import type { Lang } from '../i18n.ts';
 import type { Espessura, FillOp, HachuraPapel, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
@@ -51,15 +53,15 @@ export interface SectionInput {
   apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
   /** Estilo visual desta lista (ausente = o do projeto). A miniatura da prévia usa `'shaded'` para levar a cor do material. */
   visual?: PlanVisual;
+  /** Idioma dos textos do desenho (marca da divisa do lote); ausente = português. */
+  lang?: Lang;
 }
 
 /** Reserva de cor do vidro e da folha de porta quando o material não está no projeto (a cor real vem do material). */
-const GLASS_FILL = '#bfe3f5';
-const DOOR_FILL = '#e6d2ae';
+const GLASS_FILL = '#bfe3f5', DOOR_FILL = '#e6d2ae';
 
 /** Borda do modo Reveal (Hide in View/Reveal): azul de 2 px sobre o desenho normal. */
-const REVEAL_COLOR = '#2563eb';
-const REVEAL_WIDTH = 2;
+const REVEAL_COLOR = '#2563eb', REVEAL_WIDTH = 2;
 
 /**
  * Zoom mínimo da hachura do corte/elevação (px/m). Abaixo dele o padrão some, como sempre: antes a decisão era tomada ao
@@ -75,8 +77,6 @@ export const SECTION_HATCH_ZOOM_MIN = 40;
 const HATCH_ZOOM_EPS = 1e-3;
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
-
-
 const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
 
 /**
@@ -85,8 +85,7 @@ const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${f
  */
 const categoryOf = (o: SectionOrigin, p: Project): GraphicsCategory => ownerOf(o, p)?.kind ?? 'wall';
 
-const materialComponente = (id: Id): Material | undefined =>
-  MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined);
+const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined);
 
 /**
  * Lista de desenho do corte/elevação: x = distância ao longo da linha, y = cota. Os polígonos já são a parte visível
@@ -99,13 +98,11 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Corpos das famílias (ficha B4): corte com furos e silhueta além do plano entram como mais um componente. Sem corpos, `s` é a seção de sempre.
   const corpos = input.section.plano ? corposNoCorte(p, input.section.plano) : null;
   const comCorpos = corpos !== null && (corpos.cut.length > 0 || corpos.beyond.length > 0);
-  const s: SectionResult = comCorpos
-    ? {
-        ...input.section,
-        cut: [...input.section.cut, ...corpos.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))],
-        beyond: [...input.section.beyond, ...corpos.beyond.map((b) => ({ ...b, layerIndex: 0 }))],
-      }
-    : input.section;
+  const s: SectionResult = comCorpos ? {
+    ...input.section,
+    cut: [...input.section.cut, ...corpos.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))],
+    beyond: [...input.section.beyond, ...corpos.beyond.map((b) => ({ ...b, layerIndex: 0 }))],
+  } : input.section;
   const fills: FillOp[] = [];
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
@@ -153,8 +150,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hatchColor = (color: string, pt: PlanPaint): string => halftone(corDaHachuraPrancha(color, pt, theme.ink, paper), pt);
   // Para o contorno externo de uma vista com categoria oculta: a silhueta do motor une tudo, então ela é refeita dos itens visíveis.
   const silhouetteParts: MultiPolygon[] = [];
-  // Hide in View/Reveal: o input já traz os conjuntos efetivos da vista. `hidden` não é desenhado; `revealed` só ganha
-  // contorno azul por cima do desenho normal (a vista tira os revelados de `hidden`, mas os dois são independentes aqui).
+  // Hide in View/Reveal: o input já traz os conjuntos efetivos da vista. `hidden` não é desenhado; `revealed` só ganha contorno azul por cima do desenho normal (a vista tira os revelados de `hidden`, mas os dois são independentes aqui).
   const hidden = input.hidden;
   const revealed = input.revealed;
   const hasHidden = (hidden?.size ?? 0) > 0;
@@ -170,7 +166,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
 
   // Terreno (ficha V3): do kernel, ANTES do edifício (fica atrás); a categoria `site` desligada ou o terreno oculto não saem.
-  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor }, revealed);
+  // O solo cortado não ocupa o que está dentro dele: a caixa da piscina cortada (e a água e os internos dentro dela) recorta o solo.
+  const dasPiscinas = s.cut.filter((c) => c.sources.some((o) => o.poolId !== undefined)).flatMap((c) => c.polygons);
+  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor, recorte: dasPiscinas.length > 0 ? union(...dasPiscinas.map((pg) => [pg])) : undefined }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
@@ -486,6 +484,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       labels.push(...sb.labels);
     }
   }
+
+  // Divisas do lote no corte/elevação: marca vertical onde a linha da vista cruza o contorno, da superfície do terreno
+  // cortado para cima, com o rótulo do lado. Categoria `lot` desligada ou lote oculto não desenha.
+  const lotes = loteCorteOps(p, s, theme, input.dark, hidden, paint.lot, style.scale, input.lang ?? 'pt'); strokes.push(...lotes.strokes); labels.push(...lotes.labels);
 
   if (input.thinLines) {
     thinStrokes(strokes);

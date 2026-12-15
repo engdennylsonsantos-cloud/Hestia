@@ -88,7 +88,7 @@ function conteudoQuadroDeCargas(p: Project, view: Extract<SheetViewSource, { kin
         { texto: String(l.pontos.tomadas + l.pontos.interruptores + l.pontos.luminarias + l.pontos.outros), direita: true },
         { texto: `${numero(p, l.potenciaVA, 0)} VA`, direita: true },
         { texto: l.comprimentoM === null ? '—' : `${numero(p, l.comprimentoM, 2)} m`, direita: true },
-        { texto: d?.secaoSugeridaMm2 === null || d?.secaoSugeridaMm2 === undefined ? '-' : `${numero(p, d.secaoSugeridaMm2, 1)} mm²`, direita: true },
+        { texto: d?.secaoSugeridaMm2 === null || d?.secaoSugeridaMm2 === undefined ? '-' : `${numero(p, d.secaoSugeridaMm2, 1)} mm²`, direita: true }, // units-ok: seção sugerida do condutor em mm² (grandeza técnica fixa)
         { texto: d?.disjuntorSugeridoA === null || d?.disjuntorSugeridoA === undefined ? '-' : `${numero(p, d.disjuntorSugeridoA, 0)} A`, direita: true },
         { texto: d?.quedaPct === null || d?.quedaPct === undefined ? '-' : `${numero(p, d.quedaPct, 2)}%`, direita: true },
       ],

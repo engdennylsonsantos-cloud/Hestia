@@ -57,6 +57,8 @@ pub const PATHTRACE_FLAG_SUB_FRUSTUM_TILE: u32 = 4;
 pub const PATHTRACE_FLAG_ADAPTIVE_STOP: u32 = 8;
 /// Bit de `PathTraceUniform.flags.w`: buffer de portais de janela ativo para amostragem por importância (MIS).
 pub const PATHTRACE_FLAG_HAS_PORTALS: u32 = 16;
+/// Bit de `PathTraceUniform.flags.w`: cache de radiância DDGI pronto para rebatimentos difusos profundos (`>= 2`).
+pub const PATHTRACE_FLAG_HAS_DDGI_CACHE: u32 = 32;
 /// Número máximo de portais de abertura enviados ao traceador de caminhos por captura.
 pub const PATHTRACE_MAX_PORTALS: usize = 16;
 /// Número máximo de passos Halton subpixel com GBuffer rasterizado antes de reusar o GBuffer em blocos com arestas.

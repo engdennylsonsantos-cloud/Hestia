@@ -58,7 +58,7 @@ import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
 import { alternarModoGizmo, tabTrocaModoGizmo } from './modoGizmo.ts';
-import { clickSelect3d, key3d, setSnap, toggleOrtho, togglePolar, useUi } from './state.ts';
+import { clickSelect3d, key3d, setSnap, toggleOrtho, togglePolar, useUi, type UiState } from './state.ts';
 import { defaultOpenViews, type PlanKind } from './openViews.ts';
 import { casador, useAtalhos } from './shortcutConfig.ts'; import { clearSelectionForTool } from './toolSelection.ts';
 import { pedirConfirmacao } from './confirmacaoPrompt.ts';
@@ -322,7 +322,7 @@ export class Editor {
     opcoesEncaixe: (alt) => opcoesDeEncaixeAtuais(alt),
     viewScale: () => this.viewScale(),
     gridStep: () => effectiveGridStep(this.viewport()?.zoom ?? 60, useUi.getState().gridStep),
-    say: (m) => useUi.setState({ status: m }), lang: () => useI18n.getState().lang, confirmHostedLoss: (losses, message) => pedirConfirmacaoHostedLoss(losses, message),
+    say: (m) => { if (useUi.getState().status !== m) useUi.setState({ status: m }); }, lang: () => useI18n.getState().lang, confirmHostedLoss: (losses, message) => pedirConfirmacaoHostedLoss(losses, message),
     alert: (m, ids) => pedirAlerta(m, ids),
     done: () => this.setTool('select'),
     trocarFerramenta: (id) => this.setTool(id),
@@ -821,15 +821,15 @@ export class Editor {
     return true;
   }
 
-  bump(): void {
+  bump(extra?: Partial<UiState>): void {
     // Sem campo numérico a caixa some; o buffer digitado não pode sobreviver a ela, senão prende os atalhos de letra sem aviso.
     useUi.setState((s) => {
       const prompt = this.tool.inputPrompt();
-      return { previewTick: s.previewTick + 1, prompt, typed: prompt ? s.typed : '' };
+      return { ...extra, previewTick: s.previewTick + 1, prompt, typed: prompt ? s.typed : '' };
     });
   }
 
-  pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo): void {
+  pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
     const ui = useUi.getState();
     // Escolha de nova referência de cota (Shift+clique na alça): o próximo clique na planta define a ponta.
     if (kind === 'click' && ui.dimRefPick) { this.escolherReferenciaCota(ui.dimRefPick, info); this.bump(); return; }
@@ -917,7 +917,7 @@ export class Editor {
         t.click(info);
         break;
     }
-    this.bump();
+    this.bump(extra);
   }
 
   // ---------- teclado ----------
@@ -1584,7 +1584,8 @@ export class Editor {
     this.viewports.clear();
     this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
     // Abas de vista são da sessão: projeto novo começa só com o nível ativo, sem herdar abas do anterior.
-    useUi.setState({ selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
+    // Carregar um projeto entra no editor (vale para a tela inicial, o gancho de depuração e os roteiros).
+    useUi.setState({ tela: 'editor', selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
     this.setTool('select');
     this.aquecerCorteSeInclinada(true);
     this.avisarIdentidade();

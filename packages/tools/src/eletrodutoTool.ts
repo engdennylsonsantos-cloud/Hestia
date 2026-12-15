@@ -1,5 +1,6 @@
 import { LIMITE_CURVAS_ENTRE_CAIXAS, tipoSemConexoes, trechosAcimaDoLimite, type TrechoEncontro } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
+import { planejarLigacao } from './ligarRota.ts';
 import { planejarCadeiaFlexivel, planejarFlexivel } from './eletrodutoFlexivel.ts';
 import { pontosParedeCurva } from './tuboEixoHospedeiro.ts';
 import { ligacoesAbertas, regrasDoDominio, type ContextoTraco } from './tuboApoio.ts';
@@ -158,11 +159,39 @@ export class EletrodutoTool extends TuboTool {
     // Corrugado não deriva (ficha F5): clicar no meio de outro trecho bloqueia com o motivo e a sugestão de caixa.
     const sem = bloqueioDeDerivacao(ctx, null, a, b);
     if (sem) return sem;
+    const rota = this.rotaDoPlanejador(ctx, a, b);
+    if (rota) return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), rota);
     const ptsCurva = pontosParedeCurva(this.env.project(), this.env.levelId(), a, b, true, false, false);
     if (ptsCurva) {
       return planejarCadeiaFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), ptsCurva);
     }
     return planejarFlexivel(this.env.project(), ctx.familia, this.opc.dn, this.env.levelId(), a, b);
+  }
+
+  /**
+   * Flexível entre duas portas (caixa, luminária, quadro...): a rota é a do planejador por tipo de tubo (embutido nas paredes e lajes,
+   * margeando as faces, atravessando com furo), a mesma do Ligar. Sem rota com mais de um trecho, devolve `null` (segue o trecho reto).
+   */
+  private rotaDoPlanejador(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): PontoTubo[] | null {
+    if (!a.alvo || !b.alvo || this.opc.embutido === false) return null;
+    const p = this.env.project();
+    // Só entre duas portas de componentes (caixa, luminária, quadro...): continuar de um trecho já traçado segue o clique a clique.
+    const donoDe = (pt: PontoTubo): boolean => { const c = p.elements[pt.alvo!.componentId]; return isComponent(c) && c.familyId !== ctx.familia.id; };
+    if (!donoDe(a) || !donoDe(b)) return null;
+    // Sem parede no pavimento não há o que embutir nem margear: o trecho livre entre as duas portas continua (direção livre).
+    if (!Object.values(p.elements).some((e) => e.kind === 'wall' && e.levelId === this.env.levelId())) return null;
+    const abertas = ligacoesAbertas(p);
+    const de = abertas.find((l) => l.componentId === a.alvo!.componentId && l.lig.id === a.alvo!.ligacaoId);
+    const para = abertas.find((l) => l.componentId === b.alvo!.componentId && l.lig.id === b.alvo!.ligacaoId);
+    if (!de || !para) return null;
+    // Mesma rota do Ligar: um só planejador por tipo de tubo para qualquer par de pontas.
+    const alt = planejarLigacao(p, de, { tipo: 'porta', alvo: para }, { familiaId: ctx.familia.id, ensaiar: false }).find((x) => x.bloqueado === undefined && x.doTubo === true && x.fantasmas.length > 1);
+    if (!alt) return null;
+    const vs = [alt.fantasmas[0]!.a, ...alt.fantasmas.map((f) => f.b)];
+    const pts = vs.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null }));
+    pts[0] = a;
+    pts[pts.length - 1] = b;
+    return pts;
   }
 
   /** Corrugado: a ponta liga DIRETO ao que há no ponto (trecho anterior, caixa ou dispositivo); sem peça, sem recuo. */

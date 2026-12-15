@@ -104,6 +104,25 @@ export interface CurtainPanelType {
 
 // ───────────── Sistema (§4.2) ─────────────
 
+/** Classe de perfil configurável no tipo: montante/travessa × borda/interno. */
+export type CurtainProfileRole = 'mullionBorder' | 'mullionInterior' | 'transomBorder' | 'transomInterior';
+
+/** Ajuste de um perfil no tipo (m): largura vista, profundidade, espessura da chapa e material (cor). */
+export interface CurtainProfileOverride {
+  width?: number;
+  depth?: number;
+  thickness?: number;
+  materialId?: Id;
+}
+
+/** Perfis por classe no tipo (decisão desta ficha): largura/espessura e cor diferentes por papel. */
+export interface CurtainProfileOverrides {
+  mullionBorder?: CurtainProfileOverride;
+  mullionInterior?: CurtainProfileOverride;
+  transomBorder?: CurtainProfileOverride;
+  transomInterior?: CurtainProfileOverride;
+}
+
 export interface CurtainSpec {
   /** Profundidade do sistema (m): é a espessura da parede (`wallThicknessOf`). > 0. */
   depth: number;
@@ -112,6 +131,15 @@ export interface CurtainSpec {
   mullions: CurtainMullions;
   /** Painel de toda célula sem sobrescrita. */
   defaultPanelTypeId: Id;
+  /** Perfis por classe (opcional; ausente = usa o tipo de montante escolhido em `mullions`). */
+  profiles?: CurtainProfileOverrides;
+  /** Vidro estrutural: perfis internos (montante e travessa) quase invisíveis; bordas continuam visíveis. */
+  structuralGlazing?: boolean;
+  /** Módulo alvo (m) do módulo regular: distribui os montantes por igual na largura. */
+  regularModule?: number;
+  /** Nível do projeto em que a travessa principal fica alinhada (ou a altura `mainTransomHeight`, em m sobre a base). */
+  mainTransomLevelId?: Id | null;
+  mainTransomHeight?: number | null;
   /**
    * Sobra menor que isto é fundida à célula vizinha em vez de virar célula (m), do sistema inteiro (decisão do dono,
    * §14.1). Ausente = `CURTAIN_MIN_REMAINDER` (0,05). Configurável no tipo.
@@ -126,6 +154,10 @@ export interface CurtainSpec {
 /** Valores padrão dos limiares (decisão do dono, §14.1): ponto de partida, editáveis em `CurtainSpec`. */
 export const CURTAIN_MIN_REMAINDER = 0.05;
 export const CURTAIN_MIN_CELL = 0.15;
+
+/** Perfil interno do vidro estrutural (m): junta fina, quase invisível. // CONFERIR: valor típico de mercado (conferir) */
+export const CURTAIN_STRUCTURAL_GLAZING_WIDTH = 0.012;
+export const CURTAIN_STRUCTURAL_GLAZING_DEPTH = 0.02;
 
 // ───────────── Instância (§4.3) ─────────────
 
@@ -200,6 +232,11 @@ export interface OpeningCellOverride {
   fit?: 'cell' | 'grid';
   /** Alinhamento da porta na célula original quando fit = 'grid'. */
   align?: 'center' | 'start' | 'end';
+  /**
+   * Porta encaixada em 1 ou 2 módulos inteiros da grade (ficha d10-cortina): ocupa a largura livre do módulo/região,
+   * do piso até a travessa. Ausente = projeto antigo ou porta com ajuste nominal (comportamento anterior preservado).
+   */
+  wholeModule?: boolean;
   /** Ids das `AddedGridLine` criadas para esta esquadria (a remoção da esquadria remove as linhas que sobraram sem uso). */
   linkedLines?: Id[];
   /**
@@ -208,6 +245,11 @@ export interface OpeningCellOverride {
    * opcional: projeto antigo não o tem e abre igual (as linhas presas se apagam com os segmentos delas).
    */
   linkedSegments?: SegmentRef[];
+  /**
+   * Segmentos de linhas GERADAS removidos para a porta ocupar módulos inteiros (ficha d10-cortina): voltam ao apagar ou
+   * trocar a esquadria. Campo separado de `linkedSegments` para o contrato antigo (segmentos só de linhas presas) ficar intacto.
+   */
+  restoreSegments?: SegmentRef[];
   /** Altura de peitoril por instância (janela). Ausente = a base da célula. */
   sillOverride?: number | null;
   /**

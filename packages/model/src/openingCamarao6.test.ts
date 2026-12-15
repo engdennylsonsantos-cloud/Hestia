@@ -16,7 +16,7 @@ describe('camarão de 6 folhas: família e validação do tipo', () => {
     expect(openingFamilies('door', 'pt').map((f) => [f.id, [...f.leaves]])).toEqual([
       ['door_swing', [1]],
       ['door_double', [2]],
-      ['door_sliding', [2, 1]],
+      ['door_sliding', [2, 1, 3, 4, 6]],
       ['door_pivot', [1]],
       ['door_dblact', [1, 2]],
       ['door_pocket', [1]],

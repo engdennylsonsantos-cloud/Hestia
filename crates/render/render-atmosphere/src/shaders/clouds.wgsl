@@ -135,6 +135,8 @@ const CLOUD_SEED_WEATHER_G: u32 = 7331u;
 const CLOUD_SEED_WEATHER_B: u32 = 31337u;
 const CLOUD_SEED_CIRRUS: u32 = 4242u;
 const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
+// Passo fino de erosão de borda e marcha de luz longa ligados só na captura por pixel (`0x800`).
+var<private> cloud_capture_detail: bool = false;
 
 // ---------------------------------------------------------------------------------------------
 // Mapa de clima e tipos — W28-N3 (modelo Nubis, SPEC-ATMOSFERA-V2 §4.1–§4.2)
@@ -492,7 +494,7 @@ fn density_cheap(p: vec3<f32>) -> f32 {
     return clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
 }
 
-fn density_at(p: vec3<f32>) -> f32 {
+fn density_at_filtered(p: vec3<f32>, fw_m: f32, step_m: f32) -> f32 {
     let base = frame.cloud.x;
     let thickness = frame.cloud.y;
     let density = frame.cloud.z;
@@ -535,10 +537,29 @@ fn density_at(p: vec3<f32>) -> f32 {
         return 0.0;
     }
     // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl + degradê longo pow(eroded, 1,55).
-    let eroded = erode_coverage(ratio, detail_at(d), h);
+    var eroded = erode_coverage(ratio, detail_at(d), h);
+    // Na captura em resolução cheia, adiciona detalhe de borda filtrado pelo footprint (Nyquist) sem serrilhado diagonal.
+    if (cloud_capture_detail) {
+        let nyq = 1.0 - smoothstep(14.0, 48.0, max(fw_m, step_m * 0.80));
+        let edge_w = 4.0 * eroded * (1.0 - eroded) * nyq;
+        if (edge_w > 0.005) {
+            let dh_pos = vec3<f32>(
+                (d.x * 0.8660254 - d.y * 0.5) * (CLOUD_DETAIL_SCALE * 1.35) + 0.37,
+                (d.x * 0.5 + d.y * 0.8660254) * (CLOUD_DETAIL_SCALE * 1.35) - 0.19,
+                d.z * (CLOUD_DETAIL_SCALE * 1.35) + 0.61,
+            );
+            let s_hf = sample_cloud_detail(dh_pos);
+            let det_hf = CLOUD_DETAIL_WEIGHT_R * s_hf.r + CLOUD_DETAIL_WEIGHT_G * s_hf.g + CLOUD_DETAIL_WEIGHT_B * s_hf.b;
+            eroded = clamp(eroded + (det_hf - 0.5) * 0.085 * edge_w, 0.0, 1.0);
+        }
+    }
     // Base escura: a precipitação adensa a base (1−h) em até CLOUD_PRECIP_GAIN.
     let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * clamp(w.z, 0.0, 1.0) * (1.0 - h);
     return CLOUD_DENSITY_BASE * precip_gain * CLOUD_COVERAGE_GAIN * pow(eroded, CLOUD_EDGE_POWER);
+}
+
+fn density_at(p: vec3<f32>) -> f32 {
+    return density_at_filtered(p, 1.0e6, 1.0e6);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -767,9 +788,10 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
     if (thickness > 0.0) {
         let interval = slab_interval(eye, dir, base, base + thickness, frame.cache.z);
         if (interval.y > interval.x) {
-            let max_fine_steps = frame.march.x * 2u;
+            let max_fine_steps = select(frame.march.x * 2u, min(frame.march.x * 2u, 128u), cloud_capture_detail);
             let fine_step = (interval.y - interval.x) / f32(max_fine_steps);
             let coarse_step = 2.0 * fine_step;
+            let px_angle = max(frame.ground_light.w, 1e-4);
             var t = interval.x + jitter * coarse_step;
             var in_cloud = false;
             var empty_fine = 0u;
@@ -810,7 +832,7 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                             best_p = p;
                         }
                     }
-                    let rho = density_at(p);
+                    let rho = select(density_at(p), density_at_filtered(p, t * px_angle, fine_step), cloud_capture_detail);
                     if (rho > 0.0) {
                         empty_fine = 0u;
                         let tau = light_tau(p, sun);
@@ -980,6 +1002,58 @@ fn live_dir(texel: vec2<u32>) -> vec3<f32> {
     return live_dir_sub(texel, vec2<f32>(0.5));
 }
 
+fn cache_oct_uv(dir: vec3<f32>) -> vec2<f32> {
+    let n = normalize3(dir);
+    let z = max(n.z, 0.0);
+    let sum = max(abs(n.x) + abs(n.y) + z, 1e-6);
+    let ox = n.x / sum;
+    let oy = n.y / sum;
+    return clamp(vec2<f32>(0.5 * (ox + oy) + 0.5, 0.5 * (ox - oy) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn sample_cache_neighbor_bounds(uv: vec2<f32>) -> array<vec4<f32>, 4> {
+    let dims = vec2<f32>(f32(max(frame.cache.x, 1.0)), f32(max(frame.cache.y, 1.0)));
+    let hi = vec2<i32>(i32(dims.x) - 1, i32(dims.y) - 1);
+    let x = uv.x * dims.x - 0.5;
+    let y = uv.y * dims.y - 0.5;
+    let b = vec2<i32>(i32(floor(x)), i32(floor(y)));
+    let f = vec2<f32>(x - floor(x), y - floor(y));
+    let p00 = clamp(b, vec2<i32>(0), hi);
+    let p10 = clamp(b + vec2<i32>(1, 0), vec2<i32>(0), hi);
+    let p01 = clamp(b + vec2<i32>(0, 1), vec2<i32>(0), hi);
+    let p11 = clamp(b + vec2<i32>(1, 1), vec2<i32>(0), hi);
+
+    let r00 = textureLoad(radiance_prev, p00, 0);
+    let r10 = textureLoad(radiance_prev, p10, 0);
+    let r01 = textureLoad(radiance_prev, p01, 0);
+    let r11 = textureLoad(radiance_prev, p11, 0);
+    let t00 = textureLoad(transmittance_prev, p00, 0);
+    let t10 = textureLoad(transmittance_prev, p10, 0);
+    let t01 = textureLoad(transmittance_prev, p01, 0);
+    let t11 = textureLoad(transmittance_prev, p11, 0);
+
+    let r_bi = mix(mix(r00, r10, f.x), mix(r01, r11, f.x), f.y);
+    let t_bi = mix(mix(t00, t10, f.x), mix(t01, t11, f.x), f.y);
+    let min_tr = min(min(t00.r, t10.r), min(t01.r, t11.r));
+    let max_tr = max(max(t00.r, t10.r), max(t01.r, t11.r));
+    let max_ci = max(max(t00.b, t10.b), max(t01.b, t11.b));
+
+    let l00 = 0.2126 * r00.r + 0.7152 * r00.g + 0.0722 * r00.b;
+    let l10 = 0.2126 * r10.r + 0.7152 * r10.g + 0.0722 * r10.b;
+    let l01 = 0.2126 * r01.r + 0.7152 * r01.g + 0.0722 * r01.b;
+    let l11 = 0.2126 * r11.r + 0.7152 * r11.g + 0.0722 * r11.b;
+    let l_min = min(min(l00, l10), min(l01, l11));
+    let l_max = max(max(l00, l10), max(l01, l11));
+    let lum_rel = (l_max - l_min) / max(l_max, 0.25);
+
+    return array<vec4<f32>, 4>(
+        r_bi,
+        t_bi,
+        vec4<f32>(min_tr, max_tr, max_ci, lum_rel),
+        vec4<f32>(0.0),
+    );
+}
+
 // Halton (2, 3): posição subpixel da amostra `n` (antisserrilhado das nuvens na captura em camadas).
 fn halton2(n: u32) -> vec2<f32> {
     var f = 0.5;
@@ -1081,31 +1155,63 @@ fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     if (still_accumulate) {
-        // 0.2.9: captura em camadas — `still_k` amostras sub-pixel (Halton) com jitter estratificado, médias no
-        // próprio texel: borda suave e sem pontilhado, num único despacho.
-        let n_samples = max(still_k, 1u);
+        // 0.2.9: captura refinada por pixel — reutiliza o cache octaédrico em céu limpo ou miolos planos e concentra
+        // marcha adaptativa + amostragem subpixel (Halton 2,3) nas bordas, relevo e cirros (`0x800` / `0x2000`).
+        let use_cache = (live.params.w & 0x2000u) != 0u;
+        var is_sharp = true;
+        if (use_cache) {
+            let cb = sample_cache_neighbor_bounds(cache_oct_uv(dir));
+            let min_tr = cb[2].x;
+            let max_tr = cb[2].y;
+            let max_ci = cb[2].z;
+            let lum_rel = cb[2].w;
+            if ((min_tr > 0.995 && max_ci < 0.0015) || (max_tr < 0.025 && lum_rel < 0.07 && max_ci < 0.01)) {
+                textureStore(radiance_out, coord, cb[0]);
+                textureStore(transmittance_out, coord, cb[1]);
+                return;
+            }
+            is_sharp = (min_tr < 0.96 && max_tr > 0.04) || lum_rel > 0.16 || max_ci > 0.01;
+        }
+        cloud_capture_detail = (live.params.w & 0x800u) != 0u;
+        let n_samples = select(1u, min(max(still_k, 1u), 2u), is_sharp);
+        let sample_base = live.params.x * max(still_k, 1u);
         var acc_rad = vec4<f32>(0.0);
         var acc_tr = vec4<f32>(0.0);
         for (var n = 0u; n < n_samples; n++) {
-            let sdir = live_dir_sub(texel, halton2(n));
-            let sj = (f32(n) + ign(texel, 17u)) / f32(n_samples);
+            let sdir = live_dir_sub(texel, halton2(sample_base + n));
+            let pixel_seed = (texel.x * 1973u) ^ (texel.y * 9277u) ^ (live.params.x * 26699u) ^ (n * 48611u);
+            let sj = (f32(n) + hash01(pixel_seed)) / f32(n_samples);
             let ss = march_clouds_jitter(frame.camera_pos.xyz, sdir, sj);
             acc_rad += vec4<f32>(ss.radiance, ss.ref_lum);
             acc_tr += vec4<f32>(ss.transmittance, ss.cumulus_tau, ss.cirrus_tau, ss.base_cov);
         }
+        cloud_capture_detail = false;
         textureStore(radiance_out, coord, acc_rad / f32(n_samples));
         textureStore(transmittance_out, coord, acc_tr / f32(n_samples));
         return;
     }
-    let jitter = ign(texel, live.params.x);
+    let jitter = 0.5;
     ly_live = true;
     let s = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     var out_rad = vec4<f32>(s.radiance, s.ref_lum);
     var out_tr = vec4<f32>(s.transmittance, s.cumulus_tau, s.cirrus_tau, s.base_cov);
     if (has_history) {
         let h = live_history(prev_uv);
-        out_rad = mix(h[0], out_rad, LIVE_NEW_WEIGHT);
-        out_tr = mix(h[1], out_tr, LIVE_NEW_WEIGHT);
+        let hi = vec2<i32>(i32(live.params.y) - 1, i32(live.params.z) - 1);
+        let hc = vec2<i32>(floor(prev_uv * vec2<f32>(f32(live.params.y), f32(live.params.z))));
+        var nb_min = h[0].rgb;
+        var nb_max = h[0].rgb;
+        for (var oy = -1; oy <= 1; oy++) {
+            for (var ox = -1; ox <= 1; ox++) {
+                let s_nb = textureLoad(radiance_prev, clamp(hc + vec2<i32>(ox, oy), vec2<i32>(0), hi), 0).rgb;
+                nb_min = min(nb_min, s_nb);
+                nb_max = max(nb_max, s_nb);
+            }
+        }
+        let clamped_rad = clamp(out_rad.rgb, nb_min, nb_max + vec3<f32>(0.005));
+        let live_w = 0.28;
+        out_rad = vec4<f32>(mix(h[0].rgb, clamped_rad, live_w), mix(h[0].a, out_rad.a, live_w));
+        out_tr = mix(h[1], out_tr, live_w);
     }
     textureStore(radiance_out, coord, out_rad);
     textureStore(transmittance_out, coord, out_tr);

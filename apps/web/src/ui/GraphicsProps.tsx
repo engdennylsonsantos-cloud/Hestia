@@ -29,7 +29,7 @@ export function LevelGraphicsGroup({ levelId, planViewId }: { levelId: Id; planV
   return (
     <Group title={t('prd_pgrp_view_graphics')} open={false}>
       <Row label={t('scale')} htmlFor="lg-scale">
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span className="prow-par">
           <select id="lg-scale" className="select" value={isPreset ? String(g.scale) : ''} onChange={(e) => e.target.value && edit({ scale: Number(e.target.value) })} aria-label={t('prd_aria_plan_scale')}>
             {!isPreset && <option value="">{t('prd_opt_other_scale')}</option>}
             {PLAN_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}
@@ -77,7 +77,7 @@ export function SectionGraphicsGroup(): ReactElement {
   return (
     <Group title={t('prd_pgrp_view_graphics')} open={false}>
       <Row label={t('scale')} htmlFor="sg-scale">
-        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span className="prow-par">
           <select id="sg-scale" className="select" value={isPreset ? String(g.scale) : ''} onChange={(e) => e.target.value && edit({ scale: Number(e.target.value) })} aria-label={t('prd_aria_section_scale')}>
             {!isPreset && <option value="">{t('prd_opt_other_scale')}</option>}
             {PLAN_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}

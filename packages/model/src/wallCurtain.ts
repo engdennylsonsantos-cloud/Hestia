@@ -7,8 +7,12 @@ import { isCurtainType } from './wallType.ts';
 import { isOpening, isWall, type Id, type Layer, type Project, type WallType } from './types.ts';
 import {
   CURTAIN_LIMITS,
+  CURTAIN_STRUCTURAL_GLAZING_DEPTH,
+  CURTAIN_STRUCTURAL_GLAZING_WIDTH,
   type CurtainMullions,
   type CurtainPanelType,
+  type CurtainProfileOverride,
+  type CurtainProfileRole,
   type CurtainSpec,
   type GridAxisSpec,
   type MullionProfile,
@@ -63,6 +67,73 @@ export function curtainShadowLayer(p: Project, spec: CurtainSpec): Layer {
     .find((mt): mt is MullionType => mt !== undefined);
   const painel = curtainPanelTypesOf(p)[spec.defaultPanelTypeId];
   return { function: 'structure', materialId: montante?.materialId ?? painel?.materialId ?? 'mat_aluminio', thickness: spec.depth, wraps: false };
+}
+
+
+/** Classe configurável de um papel de montante (montante/travessa × borda/interno). */
+export function classeDoPerfil(papel: keyof CurtainMullions): CurtainProfileRole | null {
+  switch (papel) {
+    case 'interiorVertical':
+      return 'mullionInterior';
+    case 'interiorHorizontal':
+      return 'transomInterior';
+    case 'borderStart':
+    case 'borderEnd':
+    case 'corner':
+      return 'mullionBorder';
+    case 'borderBottom':
+    case 'borderTop':
+      return 'transomBorder';
+    default:
+      return null;
+  }
+}
+
+/** Perfil efetivo de um papel do tipo: o tipo de montante escolhido com os ajustes de `profiles` e do vidro estrutural. */
+export function mullionEfetivo(p: Project, spec: CurtainSpec, papel: keyof CurtainMullions): MullionType | null {
+  const id = spec.mullions[papel];
+  if (!id) return null;
+  const base = mullionTypesOf(p)[id];
+  if (!base) return null;
+  const classe = classeDoPerfil(papel);
+  if (!classe) return base;
+  const ov = spec.profiles?.[classe];
+  let profile: MullionProfile = { ...base.profile };
+  let materialId = base.materialId;
+  if (ov) {
+    if (ov.width !== undefined) profile.width = ov.width;
+    if (ov.depth !== undefined) profile.depth = ov.depth;
+    if (ov.thickness !== undefined) profile.thickness = ov.thickness;
+    if (ov.materialId !== undefined) materialId = ov.materialId;
+  }
+  if (spec.structuralGlazing && (classe === 'mullionInterior' || classe === 'transomInterior')) {
+    profile = {
+      shape: 'rect',
+      width: CURTAIN_STRUCTURAL_GLAZING_WIDTH,
+      depth: Math.min(profile.depth > 0 ? profile.depth : CURTAIN_STRUCTURAL_GLAZING_DEPTH, CURTAIN_STRUCTURAL_GLAZING_DEPTH),
+    };
+  }
+  return { ...base, profile, materialId };
+}
+
+/** Perfis efetivos de todos os papéis do tipo (null = sem montante naquele papel). */
+export function mullionsEfetivosDoTipo(p: Project, spec: CurtainSpec): Record<keyof Omit<CurtainMullions, 'joinPriority'>, MullionType | null> {
+  return {
+    interiorVertical: mullionEfetivo(p, spec, 'interiorVertical'),
+    interiorHorizontal: mullionEfetivo(p, spec, 'interiorHorizontal'),
+    borderStart: mullionEfetivo(p, spec, 'borderStart'),
+    borderEnd: mullionEfetivo(p, spec, 'borderEnd'),
+    borderBottom: mullionEfetivo(p, spec, 'borderBottom'),
+    borderTop: mullionEfetivo(p, spec, 'borderTop'),
+    corner: mullionEfetivo(p, spec, 'corner'),
+  };
+}
+
+function overrideValido(ov: CurtainProfileOverride): boolean {
+  if (ov.width !== undefined && !(Number.isFinite(ov.width) && ov.width > 0)) return false;
+  if (ov.depth !== undefined && !(Number.isFinite(ov.depth) && ov.depth > 0)) return false;
+  if (ov.thickness !== undefined && !(Number.isFinite(ov.thickness) && ov.thickness > 0)) return false;
+  return true;
 }
 
 const PASSO_MODO = ['fixedNumber', 'fixedDistance', 'maxDistance', 'manual'] as const;
@@ -131,17 +202,26 @@ export function curtainTypeIssue(type: WallType, p: Project, lang: Lang = 'pt'):
   if ((c.minRemainder !== undefined && !(c.minRemainder >= 0)) || (c.minCell !== undefined && !(c.minCell >= 0))) {
     return t(lang, 'md_ct_limits_negative');
   }
+  if (c.profiles) {
+    for (const ov of Object.values(c.profiles)) if (ov && !overrideValido(ov)) return t(lang, 'md_ct_curtain_invalid');
+  }
+  if (c.regularModule !== undefined && !(Number.isFinite(c.regularModule) && c.regularModule > 0)) return t(lang, 'md_ct_curtain_invalid');
+  if (c.mainTransomHeight !== undefined && c.mainTransomHeight !== null && !(Number.isFinite(c.mainTransomHeight) && c.mainTransomHeight > 0)) return t(lang, 'md_ct_curtain_invalid');
+  if (c.mainTransomLevelId && !p.levels.some((l) => l.id === c.mainTransomLevelId)) return t(lang, 'md_ct_curtain_invalid');
   const painel = curtainPanelTypesOf(p)[c.defaultPanelTypeId];
   if (!painel) return t(lang, 'md_ct_panel_missing');
   const painelErro = painelIssue(painel, lang);
   if (painelErro) return painelErro;
   if (c.mullions.joinPriority !== 'vertical' && c.mullions.joinPriority !== 'horizontal') return t(lang, 'md_ct_curtain_invalid');
   const mullions = mullionTypesOf(p);
-  for (const id of papeisDeMontante(c.mullions)) {
+  const papeis: Array<keyof Omit<CurtainMullions, 'joinPriority'>> = ['interiorVertical', 'interiorHorizontal', 'borderStart', 'borderEnd', 'borderBottom', 'borderTop', 'corner'];
+  for (const papel of papeis) {
+    const id = c.mullions[papel];
     if (id === null) continue;
     const mt = mullions[id];
     if (!mt) return t(lang, 'md_ct_mullion_missing');
-    const erro = montanteIssue(mt, lang);
+    const efetivo = mullionEfetivo(p, c, papel) ?? mt;
+    const erro = montanteIssue(efetivo, lang);
     if (erro) return erro;
   }
   // Camada-sombra (§4.1): a espessura do único elemento tem de ser a profundidade do sistema.
@@ -151,9 +231,12 @@ export function curtainTypeIssue(type: WallType, p: Project, lang: Lang = 'pt'):
 
 /** Os tipos de montante que o sistema usa (sem repetição). */
 function montantesDoSistema(c: CurtainSpec, p: Project): MullionType[] {
-  const mullions = mullionTypesOf(p);
-  const ids = new Set(papeisDeMontante(c.mullions).filter((id): id is Id => id !== null));
-  return [...ids].map((id) => mullions[id]).filter((mt): mt is MullionType => mt !== undefined);
+  const out: MullionType[] = [];
+  for (const papel of ['interiorVertical', 'interiorHorizontal', 'borderStart', 'borderEnd', 'borderBottom', 'borderTop', 'corner'] as const) {
+    const mt = mullionEfetivo(p, c, papel);
+    if (mt) out.push(mt);
+  }
+  return out;
 }
 
 /** Avisos de um tipo de parede cortina (não bloqueiam): profundidade do montante e campos de parede comum ignorados. */

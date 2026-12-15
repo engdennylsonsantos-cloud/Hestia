@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- estado base da sessão de render (ciclo de vida, protocolo, pausa e eventos) num só dono. */
 /**
  * Núcleo da `RenderSession` (F1.12): estado, snapshot, assinatura, transporte e efeitos da máquina.
  *

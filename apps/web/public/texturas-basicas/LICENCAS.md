@@ -18,8 +18,8 @@ Todos os mapas de textura embutidos neste diretório foram obtidos exclusivament
 | `Plaster003` | Reboco / Pintura Texturizada (fachada) | Color, NormalGL, Roughness | ambientCG | https://ambientcg.com/view?id=Plaster003 | CC0 1.0 Universal |
 | `Bricks051` | Tijolo Aparente Tradicional (fachada) | Color, NormalGL, Roughness | ambientCG | https://ambientcg.com/view?id=Bricks051 | CC0 1.0 Universal |
 | `Concrete034` | Concreto Aparente (fachada, pedras) | Color, NormalGL, Roughness | ambientCG | https://ambientcg.com/view?id=Concrete034 | CC0 1.0 Universal |
-| `Tiles074` | Porcelanato Polido / Fachada | Color, NormalGL, Roughness | ambientCG | https://ambientcg.com/view?id=Tiles074 | CC0 1.0 Universal |
-| `Tiles093` | Cerâmica Acetinada (pisos, paredes, soleira/peitoril) | Color, NormalGL, Roughness, AO | ambientCG | https://ambientcg.com/view?id=Tiles093 | CC0 1.0 Universal |
+| `Tiles074` | Porcelanato Polido / Fachada | Color, NormalGL, Roughness | Derivada no projeto a partir de `Marble001` (CC0) | local | CC0 1.0 Universal |
+| `Tiles093` | Cerâmica Acetinada (pisos, paredes, soleira/peitoril) | Color, NormalGL, Roughness, AO | Derivada no projeto a partir de `Marble001` (CC0) | local | CC0 1.0 Universal |
 | `WoodFloor043` | Piso Vinílico Amadeirado | Color, NormalGL, Roughness, AO | ambientCG | https://ambientcg.com/view?id=WoodFloor043 | CC0 1.0 Universal |
 | `Fabric030` | Tecido Linho | Color, NormalGL, Roughness, AO | ambientCG | https://ambientcg.com/view?id=Fabric030 | CC0 1.0 Universal |
 

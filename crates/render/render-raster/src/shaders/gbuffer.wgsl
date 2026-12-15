@@ -180,11 +180,23 @@ fn perturb_normal(
 ) -> vec3<f32> {
     let det = duv_x.x * duv_y.y - duv_y.x * duv_x.y;
     let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
-    let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
-    let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let raw_t = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
+    let raw_b = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let ortho_t = raw_t - n * dot(raw_t, n);
+    let len_t2 = dot(ortho_t, ortho_t);
+    if (len_t2 <= 1e-12) {
+        return n;
+    }
+    let t = ortho_t * inverseSqrt(len_t2);
+    let ortho_b = raw_b - n * dot(raw_b, n) - t * dot(raw_b, t);
+    let len_b2 = dot(ortho_b, ortho_b);
+    if (len_b2 <= 1e-12) {
+        return n;
+    }
+    let b = ortho_b * inverseSqrt(len_b2);
     let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
-    let ts = vec3<f32>(nt.xy * strength, nt.z);
-    let raw = tangent * ts.x + bitangent * ts.y + n * ts.z;
+    let ts = vec3<f32>(nt.xy * strength, max(nt.z, 1e-4));
+    let raw = t * ts.x + b * ts.y + n * ts.z;
     return select(n, normalize(raw), dot(raw, raw) > 1e-20);
 }
 

@@ -146,6 +146,12 @@ export function informacoesDoTipo(subject: PreviewSubject, lang: Lang, units: Re
       ];
     case 'railing':
       return [{ rotulo: t(lang, 'thb_info_height'), valor: medida(units, subject.type.altura, true) }];
+    case 'pool':
+      return [
+        { rotulo: t(lang, 'pro_pool_width'), valor: medida(units, subject.type.defaultWidth, true) },
+        { rotulo: t(lang, 'pro_pool_length'), valor: medida(units, subject.type.defaultLength, true) },
+        { rotulo: t(lang, 'pro_pool_depth'), valor: medida(units, subject.type.depth, true) },
+      ];
     case 'dimension':
     case 'tag':
     case 'line':
@@ -167,6 +173,7 @@ export function descricaoDoTipo(subject: PreviewSubject): string {
     case 'beam':
     case 'footing':
     case 'railing':
+    case 'pool':
       return subject.type.description ?? '';
     case 'door':
     case 'window':

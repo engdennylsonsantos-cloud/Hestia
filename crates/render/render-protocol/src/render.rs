@@ -245,6 +245,9 @@ pub struct SunSettings {
     pub moon_intensity: f64,
     pub moon_size: f64,
     pub star_brightness: f64,
+    /// Escala artística do disco solar visível (1..=8, aditivo; ausente = 1,0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_size: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -743,8 +746,11 @@ impl RenderSettings {
 
         range("sun.intensity", a.sun.intensity, 0.0, 2.0)?;
         range("sun.moonIntensity", a.sun.moon_intensity, 0.0, 2.0)?;
-        range("sun.moonSize", a.sun.moon_size, 0.5, 5.0)?;
+        range("sun.moonSize", a.sun.moon_size, 0.5, 8.0)?;
         range("sun.starBrightness", a.sun.star_brightness, 0.0, 3.0)?;
+        if let Some(sun_size) = a.sun.sun_size {
+            range("sun.sunSize", sun_size, 1.0, 8.0)?;
+        }
 
         range("clouds.density", a.clouds.density, 0.0, 1.0)?;
         range("clouds.variety", a.clouds.variety, 0.0, 1.0)?;

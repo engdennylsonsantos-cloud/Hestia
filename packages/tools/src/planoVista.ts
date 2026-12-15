@@ -249,7 +249,8 @@ export function projetarItemPlanoNaVista(q: QuadroVista, item: PreviewItem, z: n
   };
   if (item.kind === 'line') return { ...item, a: proj(item.a), b: proj(item.b) };
   if (item.kind === 'polygon') return { ...item, ring: item.ring.map(proj) };
-  if (item.kind === 'point') return { ...item, at: proj(item.at) };
+  if (item.kind === 'point' || item.kind === 'sectionHandle') return { ...item, at: proj(item.at) };
+  if (item.kind === 'sectionLine') return { ...item, a: proj(item.a), b: proj(item.b), ...(item.vertices ? { vertices: item.vertices.map(proj) } : {}) };
   if (item.kind === 'label') return { ...item, at: proj(item.at) };
   return item;
 }

@@ -1,6 +1,7 @@
 import type { Polygon, Vec2 } from '@hestia/geom';
 import {
   analisarPlanta,
+  type Lang,
   isComponent,
   PERFIL_PADRAO,
   plantaAnalisavel,
@@ -9,6 +10,7 @@ import {
   type PlantaAnalisavel,
   type Project,
   type ResultadoAnalise,
+  TODAS_AS_REGRAS,
 } from '@hestia/model';
 import { caixaLocalDoComponente } from './componentes/encaixeProjeto.ts';
 import { resolveAllRooms, roomRegions } from './rooms.ts';
@@ -37,7 +39,7 @@ export function geometriaParaCritico(p: Project): EntradaGeometria {
 export const plantaDoProjeto = (p: Project): PlantaAnalisavel => plantaAnalisavel(p, geometriaParaCritico(p));
 
 /** Resumo da planta e análise em uma chamada, com a geometria resolvida pelo motor. */
-export function analisarProjetoResolvido(p: Project, perfil: PerfilCritico = PERFIL_PADRAO): ResultadoAnalise & { planta: PlantaAnalisavel } {
+export function analisarProjetoResolvido(p: Project, perfil: PerfilCritico = PERFIL_PADRAO, lang?: Lang): ResultadoAnalise & { planta: PlantaAnalisavel } {
   const planta = plantaDoProjeto(p);
-  return { ...analisarPlanta(planta, perfil), planta };
+  return { ...analisarPlanta(planta, perfil, TODAS_AS_REGRAS, lang), planta };
 }

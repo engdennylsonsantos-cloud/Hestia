@@ -472,6 +472,7 @@ function normalizarLuminariasDoProjeto(p: Project): Project {
 export function migrateProject(raw: unknown): Project {
   if (!raw || typeof raw !== 'object') throw new SchemaError('Arquivo inválido');
   let obj = raw as Record<string, unknown>;
+  const rawHasSheetViewLabel = Object.prototype.hasOwnProperty.call(obj, 'sheetViewLabel');
   let v = typeof obj.schemaVersion === 'number' ? obj.schemaVersion : NaN;
   if (!Number.isFinite(v)) throw new SchemaError('Arquivo sem versão de esquema');
   if (v > SCHEMA_VERSION) throw new SchemaError(`Arquivo de versão ${v} é mais novo que este programa (${SCHEMA_VERSION})`);
@@ -502,7 +503,15 @@ export function migrateProject(raw: unknown): Project {
   const p = obj as Partial<Project>;
   if (!p.elements || !p.wallTypes || !p.levels || !p.materials || !p.openingTypes) throw new SchemaError('Arquivo incompleto');
   const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, migrarOpticaDoCatalogo(normalizarMaterial(m))]));
-  const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
+  // Projeto salvo antes do modelo de rótulo de vista não ganha o padrão novo: mantém a aparência anterior.
+  const { sheetViewLabel: _novoRotuloDeVista, ...baseSemRotuloDeVista } = base;
+  const out = {
+    ...(rawHasSheetViewLabel ? base : baseSemRotuloDeVista),
+    ...p,
+    materials,
+    defaults: { ...base.defaults, ...(p.defaults ?? {}) },
+    settings: { ...base.settings, ...(p.settings ?? {}) },
+  } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
   return migrarMesasSeparadas(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))));

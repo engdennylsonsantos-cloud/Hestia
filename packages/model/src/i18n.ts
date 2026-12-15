@@ -514,6 +514,7 @@ const PT = {
   md_cmd_viewport_offset: 'O deslocamento da vista deve ser um ponto finito.',
   md_cmd_viewport_anchor: 'A âncora da vista deve ser um ponto finito.',
   md_cmd_viewport_label_size: 'O tamanho da legenda deve ser maior que zero.',
+  md_cmd_viewport_label_position: 'A posição da escala do rótulo é inválida.',
   md_cmd_viewport_outside: 'A vista sai da folha.',
 
   // ---- família de cotas: validação ------------------------------------------------------------------------
@@ -1220,6 +1221,7 @@ const EN: Record<Key, string> = {
   md_cmd_viewport_offset: 'The view offset must be a finite point.',
   md_cmd_viewport_anchor: 'The view anchor must be a finite point.',
   md_cmd_viewport_label_size: 'The label size must be greater than zero.',
+  md_cmd_viewport_label_position: 'The label scale position is invalid.',
   md_cmd_viewport_outside: 'The view falls outside the sheet.',
 
   md_dim_name_required: 'The dimension family needs a name.',
@@ -2065,6 +2067,7 @@ const ES: Record<Key, string> = {
   md_cmd_viewport_offset: 'El desplazamiento de la vista debe ser un punto finito.',
   md_cmd_viewport_anchor: 'El ancla de la vista debe ser un punto finito.',
   md_cmd_viewport_label_size: 'El tamaño del rótulo debe ser mayor que cero.',
+  md_cmd_viewport_label_position: 'La posición de la escala del rótulo no es válida.',
   md_cmd_viewport_outside: 'La vista sale de la hoja.',
 
   // ---- família de cotas: validação ------------------------------------------------------------------------
@@ -2795,6 +2798,7 @@ const DE: Record<Key, string> = {
   md_cmd_viewport_offset: 'Der Versatz der Ansicht muss ein endlicher Punkt sein.',
   md_cmd_viewport_anchor: 'Der Anker der Ansicht muss ein endlicher Punkt sein.',
   md_cmd_viewport_label_size: 'Die Größe der Beschriftung muss größer als null sein.',
+  md_cmd_viewport_label_position: 'Die Position des Maßstabs in der Beschriftung ist ungültig.',
   md_cmd_viewport_outside: 'Die Ansicht liegt außerhalb des Blattes.',
 
   // ---- família de cotas: validação ------------------------------------------------------------------------
@@ -3525,6 +3529,7 @@ const FR: Record<Key, string> = {
   md_cmd_viewport_offset: 'Le décalage de la vue doit être un point fini.',
   md_cmd_viewport_anchor: 'L\'ancre de la vue doit être un point fini.',
   md_cmd_viewport_label_size: 'La taille de la légende doit être supérieure à zéro.',
+  md_cmd_viewport_label_position: 'La position de l’échelle du libellé est invalide.',
   md_cmd_viewport_outside: 'La vue dépasse de la feuille.',
 
   // ---- família de cotas: validação ------------------------------------------------------------------------
@@ -4255,6 +4260,7 @@ const IT: Record<Key, string> = {
   md_cmd_viewport_offset: 'Lo scostamento della vista deve essere un punto finito.',
   md_cmd_viewport_anchor: 'L\'ancora della vista deve essere un punto finito.',
   md_cmd_viewport_label_size: 'La dimensione della legenda deve essere maggiore di zero.',
+  md_cmd_viewport_label_position: 'La posizione della scala nell’etichetta non è valida.',
   md_cmd_viewport_outside: 'La vista esce dal foglio.',
 
   // ---- família de cotas: validação ------------------------------------------------------------------------
@@ -4998,6 +5004,7 @@ const PL: Record<Key, string> = {
   md_cmd_viewport_offset: 'Przesunięcie widoku musi być skończonym punktem.',
   md_cmd_viewport_anchor: 'Punkt zaczepienia widoku musi być skończonym punktem.',
   md_cmd_viewport_label_size: 'Rozmiar legendy musi być większy od zera.',
+  md_cmd_viewport_label_position: 'Położenie skali w etykiecie jest nieprawidłowe.',
   md_cmd_viewport_outside: 'Widok wychodzi poza arkusz.',
 
   // ---- família de cotas: validação ------------------------------------------------------------------------

@@ -529,6 +529,8 @@ struct LiveTargets {
     sets: [LiveSet; 2],
     /// `binds[i]` escreve em `sets[i]` e lê o histórico de `sets[1 - i]`.
     binds: [wgpu::BindGroup; 2],
+    /// `still_binds[live_idx][cache_idx]` escreve em `sets[live_idx]` e lê o cache octaédrico convergido `self.sets[cache_idx]`.
+    still_binds: [[wgpu::BindGroup; 2]; 2],
     current: usize,
 }
 
@@ -1008,11 +1010,44 @@ impl CloudsGpu {
             })
         };
         let binds = [bind(&sets[0], &sets[1]), bind(&sets[1], &sets[0])];
+        let bind_still = |out: &LiveSet, cache: &CacheSet| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.clouds.live.still_cache"),
+                layout: &self.outputs_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&out.radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&out.transmittance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&self.live_dummy_shadow),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&cache.radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&cache.transmittance_view),
+                    },
+                ],
+            })
+        };
+        let still_binds = [
+            [bind_still(&sets[0], &self.sets[0]), bind_still(&sets[0], &self.sets[1])],
+            [bind_still(&sets[1], &self.sets[0]), bind_still(&sets[1], &self.sets[1])],
+        ];
         self.live = Some(LiveTargets {
             width,
             height,
             sets,
             binds,
+            still_binds,
             current: 0,
         });
         true
@@ -1030,7 +1065,16 @@ impl CloudsGpu {
         let mut value = *live_frame;
         value.params[1] = live.width;
         value.params[2] = live.height;
+        let still_use_cache = (value.params[3] & 0x400) != 0 && self.has_completed_once;
+        if still_use_cache {
+            value.params[3] |= 0x2000;
+        }
         queue.write_buffer(&self.live_uniform, 0, bytemuck::bytes_of(&value));
+        let bind_group = if still_use_cache {
+            &live.still_binds[next][self.current]
+        } else {
+            &live.binds[next]
+        };
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("clouds-live"),
@@ -1038,7 +1082,7 @@ impl CloudsGpu {
             });
             pass.set_pipeline(&self.live_pipeline);
             pass.set_bind_group(0, &self.frame_bind, &[0]);
-            pass.set_bind_group(1, &live.binds[next], &[]);
+            pass.set_bind_group(1, bind_group, &[]);
             pass.set_bind_group(2, self.noise.bind_group(), &[]);
             pass.set_bind_group(3, &self.live_bind, &[]);
             pass.dispatch_workgroups(live.width.div_ceil(8), live.height.div_ceil(8), 1);

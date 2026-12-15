@@ -205,19 +205,19 @@ impl SkyUniform {
     }
 }
 
-/// Uniforme astronômico (112 B: 7 × `vec4`), `AstroFrame` em `sky_gpu.wgsl`.
+/// Uniforme astronômico (128 B: 8 × `vec4`), `AstroFrame` em `sky_gpu.wgsl`.
 ///
 /// Padrão `disabled()` preserva integralmente os testes antigos do `SkyGpu`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct AstroUniform {
-    /// `xyz` = direção aparente refratada da Lua; `w` = raio angular real em rad (`0` = Lua desligada).
+    /// `xyz` = direção aparente refratada da Lua; `w` = raio angular visual em rad (`0` = Lua desligada).
     pub moon_dir_rad: [f32; 4],
     /// `xyz` = eixo tangente leste da face visível; `w` = fator de achatamento vertical da Lua.
     pub moon_right_flat: [f32; 4],
     /// `xyz` = eixo tangente norte da face visível; `w` = fator fotométrico de fase `0..1`.
     pub moon_up_phase: [f32; 4],
-    /// `xyz` = direção aparente do Sol real; `w` = raio angular solar real em rad (`0` = usar legado).
+    /// `xyz` = direção aparente do Sol real; `w` = raio angular solar físico em rad (`0` = usar legado).
     pub sun_true_rad: [f32; 4],
     /// `xyz` = eixo da sombra da Terra na Lua; `w` = raio angular da umbra em rad.
     pub eclipse_shadow: [f32; 4],
@@ -225,6 +225,14 @@ pub struct AstroUniform {
     pub eclipse_extra: [f32; 4],
     /// `x` = iluminância lunar no topo da atmosfera (lx); `y` = `star_brightness`; `z` = luz cinérea (`0..1`); `w` = ativo (`1.0`).
     pub night_params: [f32; 4],
+    /// `x` = escala visual da Lua (`0.5..=8`); `y` = escala visual do Sol (`1..=8`); `z` = raio lunar físico (rad); `w` = raio solar físico (rad).
+    pub visual_scales: [f32; 4],
+}
+
+/// Raio angular visual do disco celeste a partir do raio físico (baseado na distância orbital) e da escala artística.
+#[must_use]
+pub fn apparent_disk_radius_rad(physical_rad: f64, scale: f64, min: f64, max: f64) -> f64 {
+    physical_rad.max(0.0) * scale.clamp(min, max)
 }
 
 impl AstroUniform {
@@ -239,13 +247,15 @@ impl AstroUniform {
             eclipse_shadow: [0.0, 0.0, -1.0, 0.0],
             eclipse_extra: [0.0, 0.0, 1.0, 0.0],
             night_params: [0.0, 0.0, 0.0, 0.0],
+            visual_scales: [1.0, 1.0, 0.0, 0.0],
         }
     }
 
     /// Constrói a partir do estado celeste e dos parâmetros de Lua/estrelas do projeto.
     #[must_use]
     pub fn from_celestial(c: &CelestialState, moon_size: f64, moon_intensity: f64, star_brightness: f64) -> Self {
-        let moon_r = (c.moon.angular_radius_rad * moon_size.clamp(0.5, 5.0)) as f32;
+        let moon_scale = moon_size.clamp(0.5, 8.0);
+        let moon_r = apparent_disk_radius_rad(c.moon.angular_radius_rad, moon_scale, 0.5, 8.0) as f32;
         let earthshine = (1.0 - c.moon.illuminated_fraction).powf(0.85).clamp(0.0, 1.0) as f32;
         // Iluminância lunar equivalente acima da atmosfera modulada pela fase e eclipse (a atenuação atmosférica entra no shader via LUT).
         let moon_toa_equiv_lux =
@@ -289,7 +299,20 @@ impl AstroUniform {
                 earthshine,
                 1.0,
             ],
+            visual_scales: [
+                moon_scale as f32,
+                1.0,
+                c.moon.angular_radius_rad as f32,
+                c.sun.angular_radius_rad as f32,
+            ],
         }
+    }
+
+    /// Define apenas a escala visual artística do disco solar (`1..=8`), preservando física, luz e penumbra.
+    #[must_use]
+    pub fn with_sun_size(mut self, sun_size: f64) -> Self {
+        self.visual_scales[1] = sun_size.clamp(1.0, 8.0) as f32;
+        self
     }
 }
 

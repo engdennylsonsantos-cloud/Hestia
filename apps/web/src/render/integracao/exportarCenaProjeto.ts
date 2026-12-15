@@ -16,6 +16,14 @@
  * com texturas pendentes (elas saem da cena, o material perde só os slots de mapa).
  */
 
+import {
+  definirGerenciadorDaCortina,
+  definirGerenciadorDaMassa,
+  definirGerenciadorDoGuardaCorpo,
+  definirGerenciadorDoTerreno,
+  gerenciadorDoKernel,
+} from '@hestia/engine';
+import { GerenciadorKernelV2 } from '@hestia/geom';
 import { migrateProject, renderOf, type Project } from '@hestia/model';
 import {
   type RenderCamera,
@@ -27,7 +35,7 @@ import { caixaDaCena, cameraInicial } from '../camera/orbit.ts';
 import { poseDeVista, vistasDoProjeto } from '../camera/vistas.ts';
 import { snapshotParaOFio } from '../session/malhasCompartilhadas.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
-import { montarCenaDoProjeto, montarSettingsDoProjeto } from './cenaHost.ts';
+import { limparCacheCenaHost, montarCenaDoProjeto, montarSettingsDoProjeto } from './cenaHost.ts';
 
 /** Sessão padrão do painel Render (o mesmo default de `useRenderView`). */
 export function sessaoPadraoDoPainel(): RenderViewSessionState {
@@ -105,6 +113,39 @@ export function exportarCenaDoProjeto(p: Project, opcoes: OpcoesExportacao = {})
 /** Mesma entrada do app ao abrir arquivo: `JSON.parse` + `migrateProject`. */
 export function exportarProjetoDoTexto(texto: string, opcoes: OpcoesExportacao = {}): CenaExportada {
   return exportarCenaDoProjeto(migrateProject(JSON.parse(texto) as unknown), opcoes);
+}
+
+/**
+ * Carrega o núcleo de geometria em `geom_wasm.wasm` (`GerenciadorKernelV2`), registra-o nos serviços
+ * de terreno/cortina/massa/guarda-corpo, exporta a cena pelo mesmo caminho do app e restaura os
+ * provedores originais ao final. Uso headless (Node/CLI/testes).
+ */
+export async function exportarCenaComKernel(p: Project, opcoes: OpcoesExportacao = {}): Promise<CenaExportada> {
+  const { readFile } = await import('node:fs/promises');
+  const wasmUrl = new URL('../../../../../packages/geom/assets/geom_wasm.wasm', import.meta.url);
+  const bytes = await readFile(wasmUrl);
+  const ger = await GerenciadorKernelV2.dosBytes(bytes);
+  const anterior = () => gerenciadorDoKernel();
+  limparCacheCenaHost();
+  definirGerenciadorDoTerreno(() => ger);
+  definirGerenciadorDaCortina(() => ger);
+  definirGerenciadorDaMassa(() => ger);
+  definirGerenciadorDoGuardaCorpo(() => ger);
+  try {
+    return exportarCenaDoProjeto(p, opcoes);
+  } finally {
+    limparCacheCenaHost();
+    definirGerenciadorDoTerreno(anterior);
+    definirGerenciadorDaCortina(anterior);
+    definirGerenciadorDaMassa(anterior);
+    definirGerenciadorDoGuardaCorpo(anterior);
+    ger.desligar('exportação headless concluída');
+  }
+}
+
+/** Entrada completa do arquivo JSON com o núcleo de geometria real ativo (terreno, piscinas e internos). */
+export async function exportarProjetoComKernelDoTexto(texto: string, opcoes: OpcoesExportacao = {}): Promise<CenaExportada> {
+  return exportarCenaComKernel(migrateProject(JSON.parse(texto) as unknown), opcoes);
 }
 
 /** `scene.snapshot` pronta (o `seq` é reescrito pelo cliente da bancada). */

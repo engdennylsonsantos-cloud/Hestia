@@ -37,7 +37,7 @@ export const COR_PADRAO_CONDUTOR: Readonly<Record<PapelCondutor, { cor: string; 
   viajante: { cor: '#e03131', nome: 'vermelho' },
 };
 
-/** Diâmetro externo típico do condutor isolado (mm) por seção (mm²). Valor típico de mercado (conferir). */
+/** Diâmetro externo típico do condutor isolado (mm) por seção (milímetros quadrados). Valor típico de mercado (conferir). */
 const DIAMETRO_CABO: readonly (readonly [number, number])[] = [[1.5, 3.0], [2.5, 3.7], [4, 4.3], [6, 5.0], [10, 6.5], [16, 7.7], [25, 9.8], [35, 11.0], [50, 11.6], [70, 14.0]];
 
 /** Diâmetro interno típico do eletroduto (mm) por DN, quando a família não informa `De` e `e`. Valor típico (conferir). */
@@ -84,9 +84,9 @@ export interface CondutorNoTrecho {
 }
 
 export interface OcupacaoDoTrecho {
-  /** Área (mm²) somada dos condutores. */
+  /** Área (milímetros quadrados) somada dos condutores. */
   areaCondutoresMm2: number;
-  /** Área interna (mm²) do eletroduto; `null` quando o trecho não tem diâmetro (eletrocalha). */
+  /** Área interna (milímetros quadrados) do eletroduto; `null` quando o trecho não tem diâmetro (eletrocalha). */
   areaInternaMm2: number | null;
   /** Taxa de ocupação (%); `null` sem área interna. */
   pct: number | null;

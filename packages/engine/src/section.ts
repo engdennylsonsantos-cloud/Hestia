@@ -15,6 +15,7 @@ import { frameOfWall, openingGeometry, resolveLevel } from './resolve.ts';
 import { buildOpeningModel } from './openingModel.ts';
 import type { OpeningModel } from './openingModelTypes.ts';
 import { EPS_T, limpaAneis, lineIntervals, prismProjection, rect, sectionFrame, semFrestas, slabQuad, type SectionLine } from './sectionGeom.ts';
+import { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, segmentosDoCorte } from './sectionSegmented.ts';
 import { resolveStairsOnLevel } from './stairs.ts';
 import { sectionOfStairs } from './sectionStairs.ts';
 import { resolveRampsOnLevel } from './ramps.ts';
@@ -23,8 +24,10 @@ import { sectionOfRamps } from './sectionRamps.ts';
 import { sectionOfStructural } from './sectionStructural.ts';
 import { visibleRoofEdges } from './sectionRoofEdgesVis.ts';
 import { sectionOfComponents } from './sectionComponents.ts';
+import { sectionOfCortina } from './sectionCortina.ts';
 import { sectionOfPools } from './pool.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
+import { sectionOfGeneric } from './sectionGeneric.ts';
 import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
 import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
@@ -33,6 +36,7 @@ import { contornoDoOpeningNaSecao, faceComFuros, faixasNaVista, faixasSemVazio, 
 import { tiltBandBeyond, tiltBandCut, tiltSectionMap } from './wallTiltSection.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
+export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
 export { getRoofLinesMode, roofDrawingsOf, setRoofLinesMode, type RoofDrawing, type RoofFill, type RoofLinesMode } from './sectionRoofDraw.ts';
 export { type SectionPart } from './sectionParts.ts';
 
@@ -62,6 +66,7 @@ export interface SectionOrigin {
   rampId?: Id;
   componentId?: Id;
   furnitureId?: Id; // móvel importado (malha de arquivo)
+  genericId?: Id; // objeto importado (malha triangular)
   openingId?: Id;
   columnId?: Id;
   beamId?: Id;
@@ -219,7 +224,7 @@ export interface SectionLevelPart {
 }
 
 /** Parte do corte vinda de um único pavimento: cortes por material, além do plano, vãos, membranas e capturas. */
-export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): SectionLevelPart {
+function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): SectionLevelPart {
   const { length, d, n, slab } = sectionFrame(line);
   const cuts: SectionLevelPart['cuts'] = [];
   const addCut = (materialId: Id, polygon: Polygon, origin: SectionOrigin, hatch?: HatchKind): void => {
@@ -343,15 +348,15 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
   grow(rk.zMin, rk.zMax);
   // Piscinas do nível: caixa com espessura, revestimento, borda, água e fundo inclinado (decisão do dono, 13/12).
   const pl = sectionOfPools(p, levelId, line);
-  for (const c of pl.cut) for (const poly of c.polygons) addCut(c.materialId, poly, { poolId: c.poolId });
-  for (const b of pl.beyond) for (const poly of b.polygons) beyond.push({ poolId: b.poolId, materialId: b.materialId, layerIndex: 0, depth: 0, polygons: [poly] });
-  if (pl.cut.length > 0) grow(pl.zMin, pl.zMax);
+  for (const c of pl.cut) for (const poly of c.polygons) addCut(c.materialId, poly, { poolId: c.poolId }, c.hatch);
+  for (const b of pl.beyond) for (const poly of b.polygons) beyond.push({ poolId: b.poolId, materialId: b.materialId, layerIndex: 0, depth: b.depth ?? 0, polygons: [poly] });
+  if (pl.cut.length > 0 || pl.beyond.length > 0) grow(pl.zMin, pl.zMax);
   // Elementos estruturais: pilares, vigas e sapatas (corte e elevação).
   const st = sectionOfStructural(p, levelId, line);
   for (const c of st.cut) addCut(c.materialId, c.polygon, c.origin);
   beyond.push(...st.beyond);
   grow(st.zMin, st.zMax);
-  for (const m of [sectionOfComponents(p, levelId, line), sectionOfFurniture(p, levelId, line)]) { // componentes e móveis importados
+  for (const m of [sectionOfComponents(p, levelId, line), sectionOfFurniture(p, levelId, line), sectionOfGeneric(p, levelId, line)]) { // componentes, móveis e genéricos importados
     m.cut.forEach((c) => addCut(c.materialId, c.polygon, c.origin)); beyond.push(...m.beyond); grow(m.zMin, m.zMax);
   }
   for (const w of wallsOnLevel(p, levelId)) {
@@ -452,7 +457,26 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
       });
     }
   }
+  // Paredes cortina do nível: grade, painéis, perfis e esquadrias virtuais (ficha d10-cortina).
+  const ct = sectionOfCortina(p, levelId, line);
+  for (const c of ct.cuts) addCut(c.materialId, c.polygon, c.origin, c.hatch);
+  beyond.push(...ct.beyond);
+  openings.push(...ct.openings);
+  if (Number.isFinite(ct.zMin) && Number.isFinite(ct.zMax)) grow(ct.zMin, ct.zMax);
   return { cuts, beyond, openings, membranes, snapRings, roofEdges, zMin, zMax };
+}
+
+/**
+ * Parte do corte de um pavimento: linha reta ou segmentada. Na segmentada, cada trecho corta no seu plano com a mesma
+ * profundidade e a projeção é contínua ao longo do eixo do corte (os trechos entram lado a lado, somando comprimentos).
+ */
+export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): SectionLevelPart {
+  if (!line.vertices || line.vertices.length === 0) return sectionLevelPartReto(p, levelId, line);
+  const segmentos = segmentosDoCorte(line);
+  if (segmentos.length <= 1) return sectionLevelPartReto(p, levelId, segmentos[0]!.line);
+  const out = parteDeCorteVazia();
+  for (const seg of segmentos) anexarParteDeslocada(out, sectionLevelPartReto(p, levelId, seg.line), seg.offset);
+  return out;
 }
 
 export function computeSection(p: Project, line: SectionLine, levelIds: Id[] = p.levels.map((l) => l.id)): SectionResult {
@@ -473,7 +497,7 @@ export function assembleSection(p: Project, line: SectionLine, parts: readonly S
 }
 
 function assembleSectionBase(p: Project, line: SectionLine, parts: readonly SectionLevelPart[]): SectionResult {
-  const { length } = sectionFrame(line);
+  const length = comprimentoDaLinhaDeCorte(line);
   const empty: SectionResult = { length, zMin: 0, zMax: 3, cut: [], silhouette: [], beyond: [], openings: [], membranes: [], levels: [] };
   if (length < 1e-6) return empty;
   const cutBy = new Map<string, { materialId: Id; hatch?: HatchKind; items: Array<{ polygon: Polygon; origin: SectionOrigin }> }>();

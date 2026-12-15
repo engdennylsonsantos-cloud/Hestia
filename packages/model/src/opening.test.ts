@@ -39,7 +39,7 @@ describe('famílias de abertura', () => {
   it('folhas aceitas por família: giro 1, dupla 2, correr 2, pivotante 1, vão livre 0; janela de correr 2 e 3', () => {
     expect(openingLeaves({ kind: 'door', plan: 'swing', leaves: 1 })).toEqual([1]);
     expect(openingLeaves({ kind: 'door', plan: 'double', leaves: 2 })).toEqual([2]);
-    expect(openingLeaves({ kind: 'door', plan: 'sliding', leaves: 2 })).toEqual([2, 1]);
+    expect(openingLeaves({ kind: 'door', plan: 'sliding', leaves: 2 })).toEqual([2, 1, 3, 4, 6]);
     expect(openingLeaves({ kind: 'door', plan: 'pivot', leaves: 1 })).toEqual([1]);
     expect(openingLeaves({ kind: 'door', plan: 'swing', leaves: 0 })).toEqual([0]);
     expect(openingLeaves({ kind: 'window', plan: 'sliding', leaves: 3 })).toEqual([2, 3, 4]);

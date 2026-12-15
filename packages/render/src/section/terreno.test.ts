@@ -53,7 +53,7 @@ describe('terreno no corte: operações de desenho', () => {
     const { cut, proj } = sectionStyleOf(p, 60).paint.site;
     expect(r.fills).toHaveLength(1);
     expect(r.fills[0]!.polygons[0]![0]).toHaveLength(8);
-    expect(r.fills[0]!.hatch).toBeUndefined();
+    expect(r.fills[0]!.hatch).toMatchObject({ kind: 'earth' });
     const fechados = r.strokes.filter((s) => s.closed && s.widthPx === cut.widthPx && s.pts.length === 8);
     expect(fechados).toHaveLength(1);
     const t = tracejados(r) as typeof r.strokes;
@@ -96,7 +96,7 @@ describe('terreno no corte: operações de desenho', () => {
     falso(T2);
     const p = projetoTerreno('T2');
     const sem = buildSectionDrawList(entrada(p, secao()));
-    expect(sem.fills[0]!.hatch).toBeUndefined();
+    expect(sem.fills[0]!.hatch).toMatchObject({ kind: 'earth' });
     expect(sem.fills[0]!.color).not.toBe(COR_PADRAO_TERRENO);
     const st = new ProjectStore(p);
     st.exec({ type: 'updateTerrain', id: 'tn_t2', patch: { materialId: 'mat_concreto' } });

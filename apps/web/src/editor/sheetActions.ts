@@ -1,4 +1,4 @@
-import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionPoints, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { computeSectionCached, buildSheetDrawList, levelBox, mepSheetSizeMm, sectionBox, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -23,7 +23,7 @@ export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
 }
 
 /** Prancha nova, A3 deitada, com o carimbo preenchido com o nome do projeto e a data de hoje. */
-export function newSheet(p: Pick<Project, 'sheets' | 'name'>, today = new Date()): Sheet {
+export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date()): Sheet {
   const lang = useI18n.getState().lang;
   return {
     id: newSheetId(),
@@ -34,6 +34,7 @@ export function newSheet(p: Pick<Project, 'sheets' | 'name'>, today = new Date()
     margin: 10,
     titleBlock: { project: p.name, client: '', author: '', date: fmtDate(lang, today), revision: '0' },
     viewports: [],
+    ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
   };
 }
 
@@ -90,7 +91,15 @@ export function duplicateSheetCommand(p: Pick<Project, 'sheets'>, id: Id): Comma
     number: nextSheetNumber(p),
     name: `${src.name}${t(lang, 'cvs_copy_suffix')}`,
     titleBlock: { ...src.titleBlock },
-    viewports: src.viewports.map((v) => ({ ...v, id: newViewportId(), at: { ...v.at }, size: { ...v.size }, ...(v.anchor ? { anchor: { ...v.anchor } } : {}) })),
+    ...(src.viewLabel ? { viewLabel: { ...src.viewLabel } } : {}),
+    viewports: src.viewports.map((v) => ({
+      ...v,
+      id: newViewportId(),
+      at: { ...v.at },
+      size: { ...v.size },
+      ...(v.anchor ? { anchor: { ...v.anchor } } : {}),
+      ...(v.label ? { label: { ...v.label } } : {}),
+    })),
   };
   return { type: 'batch', commands: [{ type: 'addSheet', sheet: copy }] };
 }
@@ -180,8 +189,7 @@ export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number;
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return null;
-    const pts = sectionPoints(p, section);
-    const box = sectionBox(computeSectionCached(p, { a: pts.a, b: pts.b, depth: section.depth }));
+    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
     return box ? { w: box.maxX - box.minX, h: box.maxY - box.minY } : null;
   }
   return null;

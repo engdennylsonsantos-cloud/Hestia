@@ -12,8 +12,13 @@ use crate::secoes_a1::{bool01, chaves_validas, f64s, finito, u32s, u8s};
 
 /// Maior código de `plano` (`PlanSymbol`, ver o esquema): `louver`.
 pub const PLANO_MAX: u8 = 15;
-/// Maior número de folhas (`OpeningLeaves`).
-pub const FOLHAS_MAX: u8 = 4;
+/// Maior número de folhas (`OpeningLeaves`): 6 é a camarão de seis folhas; 5 não existe.
+pub const FOLHAS_MAX: u8 = 6;
+
+/// Valores válidos de `OpeningLeaves`: 0, 1, 2, 3, 4 e 6.
+fn folhas_valida(f: u8) -> bool {
+    f <= 4 || f == FOLHAS_MAX
+}
 
 /// Linha de `tipos_abertura`: o tipo já normalizado para o vão (`openingType`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,7 +142,7 @@ fn decodificar(secao: u32, n_linhas: u32, bytes: &[u8]) -> Result<Lote, u32> {
                 };
                 let (fc, es, mp) = (g(fecha.get(i))?, g(estilo.get(i))?, g(modo.get(i))?);
                 if !(finito(l) && finito(a) && finito(p) && finito(w) && finito(h) && finito(pd) && finito(wb) && finito(ep))
-                    || f > FOLHAS_MAX
+                    || !folhas_valida(f)
                     || pl > PLANO_MAX
                     || fc > FECHAMENTO_HERDA
                     || es > ESTILO_MAX

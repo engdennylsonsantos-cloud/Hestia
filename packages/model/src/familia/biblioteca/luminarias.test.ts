@@ -51,7 +51,7 @@ const ELETRODUTOS_ESPERADOS: Record<string, string[]> = {
   fam_luminaria_painel_led_quadrado: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
   fam_luminaria_painel_led_retangular: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
   fam_luminaria_spot_embutido: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
-  fam_luminaria_pendente: ['eletroduto'],
+  fam_luminaria_pendente: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir'], // ligação em cadeia luminária → luminária (dono, rodada 4)
   fam_luminaria_arandela: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_topo', 'eletroduto_base'],
   fam_luminaria_linear: ['eletroduto', 'eletroduto_esq', 'eletroduto_frente'],
 };

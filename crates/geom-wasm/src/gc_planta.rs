@@ -29,8 +29,9 @@ pub enum FormaGC {
     Vertical { x: f64, y: f64, z0: f64, z1: f64, largura: f64, profundidade: f64, circular: bool },
     /// Varredura de seção `largura` por `altura`, centrada na polilinha `nos`.
     Varrida { nos: Vec<No3>, largura: f64, altura: f64 },
-    /// Placa que vai de `a` a `b` (base), com `altura` e `espessura`.
-    Painel { a: No3, b: No3, altura: f64, espessura: f64 },
+    /// Placa plana que segue a polilinha `nos` (base), com `altura` e `espessura`. Um painel reto tem dois nós; num caminho
+    /// com quina, os nós interiores preservam o contorno em planta/corte em cada trecho, sem a corda entre as pontas.
+    Painel { nos: Vec<No3>, altura: f64, espessura: f64 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +86,12 @@ impl PecaGC {
     }
 
     pub fn painel(guarda: u32, a: No3, b: No3, altura: f64, espessura: f64) -> PecaGC {
-        PecaGC { guarda, papel: PAPEL_PAINEL, perfil_num: 0, material_num: 0, area_secao: altura * espessura, perimetro: 2.0 * (altura + espessura), forma: FormaGC::Painel { a, b, altura, espessura } }
+        Self::painel_nos(guarda, vec![a, b], altura, espessura)
+    }
+
+    /// Painel com a polilinha completa da base (um ou mais trechos retos).
+    pub fn painel_nos(guarda: u32, nos: Vec<No3>, altura: f64, espessura: f64) -> PecaGC {
+        PecaGC { guarda, papel: PAPEL_PAINEL, perfil_num: 0, material_num: 0, area_secao: altura * espessura, perimetro: 2.0 * (altura + espessura), forma: FormaGC::Painel { nos, altura, espessura } }
     }
 
     /// Faixa de cotas `(min, max)` ocupada.
@@ -97,7 +103,11 @@ impl PecaGC {
                 let hi = nos.iter().map(|n| n.z).fold(f64::NEG_INFINITY, f64::max);
                 (lo - altura / 2.0, hi + altura / 2.0)
             }
-            FormaGC::Painel { a, b, altura, .. } => (a.z.min(b.z), a.z.max(b.z) + altura),
+            FormaGC::Painel { nos, altura, .. } => {
+                let lo = nos.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+                let hi = nos.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
+                (lo, hi + altura)
+            }
         }
     }
 
@@ -120,7 +130,7 @@ impl PecaGC {
                 }
             }
             FormaGC::Varrida { nos, largura, .. } => nos.windows(2).filter_map(|w| faixa_planta(w[0], w[1], *largura)).collect(),
-            FormaGC::Painel { a, b, espessura, .. } => faixa_planta(*a, *b, *espessura).into_iter().collect(),
+            FormaGC::Painel { nos, espessura, .. } => nos.windows(2).filter_map(|w| faixa_planta(w[0], w[1], *espessura)).collect(),
         }
     }
 }

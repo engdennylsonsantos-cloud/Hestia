@@ -390,10 +390,11 @@ pub fn calcular(ex: &Existente, mut regioes: Vec<Regiao>) -> Result<Proposta, u3
     }
     // (b) contorno adensado de todas as regiões.
     let aneis: Vec<Vec<Option<u32>>> = densos.iter().map(|d| d.iter().map(|&q| e.cota(q.x, q.y).map(|z| vs.adicionar(q, aplicar(&regioes, q, z), ID_AUSENTE))).collect()).collect();
-    // (c) gêmeos das regiões planas.
+    // (c) gêmeos das regiões planas. Um gêmeo que cai dentro de OUTRA região plana (plataformas vizinhas ou uma dentro da outra) fica com a cota dessa região
+    // (`aplicar` já devolve `zP` no ponto): é ele que faz o degrau vertical de 1 cm entre as duas, em vez de uma rampa atravessando a região.
     for &i in &planas {
         for t in gemeos(&densos[i]) {
-            if let Some(z) = e.cota(t.x, t.y).filter(|_| !dentro_de_plana(t)) {
+            if let Some(z) = e.cota(t.x, t.y).filter(|_| !regioes[i].estritamente_dentro(t)) {
                 vs.adicionar(t, aplicar(&regioes, t, z), ID_AUSENTE);
             }
         }

@@ -149,6 +149,9 @@ export interface PerfilCritico {
     apoioTolerancia: number;
     /** Sem leitura de vigas, o trecho sem apoio é observação; acima deste comprimento (m), ou em parede externa, é importante. */
     apoioTrechoImportante: number;
+    /** Maior avanço (m) de laje em balanço além do apoio de baixo que ainda conta como apoio da parede de cima. */
+    // CONFERIR: valor típico de mercado (conferir)
+    apoioBalancoMax: number;
     /** Módulo de projeto (m); 0 = desligado. */
     modulo: number;
     moduloTolerancia: number;
@@ -237,6 +240,7 @@ export const PERFIL_PADRAO: PerfilCritico = {
     lacunaContinuidade: 0.6,
     apoioTolerancia: 0.1,
     apoioTrechoImportante: 3,
+    apoioBalancoMax: 1.5,
     modulo: 0,
     moduloTolerancia: 0.01,
   },

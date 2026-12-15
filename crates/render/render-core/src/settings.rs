@@ -688,6 +688,9 @@ pub struct Sun {
     pub moon_intensity: f64,
     pub moon_size: f64,
     pub star_brightness: f64,
+    /// Escala artística do disco solar visível (1..=8, aditivo; ausente = 1,0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_size: Option<f64>,
 }
 
 impl Default for Sun {
@@ -697,16 +700,26 @@ impl Default for Sun {
             moon_intensity: 1.0,
             moon_size: 1.0,
             star_brightness: 1.0,
+            sun_size: None,
         }
     }
 }
 
 impl Sun {
+    /// Fator efetivo de escala artística do disco solar visível (`1.0` = tamanho real).
+    #[must_use]
+    pub fn effective_sun_size(&self) -> f64 {
+        self.sun_size.unwrap_or(1.0).clamp(1.0, 8.0)
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.sun.intensity", self.intensity, 0.0, 2.0, push);
         range("atmosphere.sun.moonIntensity", self.moon_intensity, 0.0, 2.0, push);
-        range("atmosphere.sun.moonSize", self.moon_size, 0.5, 5.0, push);
+        range("atmosphere.sun.moonSize", self.moon_size, 0.5, 8.0, push);
         range("atmosphere.sun.starBrightness", self.star_brightness, 0.0, 3.0, push);
+        if let Some(sun_size) = self.sun_size {
+            range("atmosphere.sun.sunSize", sun_size, 1.0, 8.0, push);
+        }
     }
 }
 

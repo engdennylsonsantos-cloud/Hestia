@@ -54,9 +54,9 @@ describe('"Ligar todas as portas" na faixa (P2-1)', () => {
     expect(ACTIONS.ligarTodasPortas.disabled?.({ view: 'sheet' } as never)).not.toBe(false);
   });
 
-  it('fica na aba Sistemas, no grupo Hidráulica, ao lado do Ligar; o Aparelho sanitário ganha botão grande com rótulo', () => {
+  it('fica na aba Sistemas, no grupo Ligações, ao lado do Ligar; o Aparelho sanitário (Hidráulica) ganha botão grande com rótulo', () => {
+    const ligarTodas = folhas(painel('sis-ligacoes').items).find((it) => it.kind === 'action' && it.action === 'ligarTodasPortas');
     const itens = folhas(painel('sis-hidraulica').items);
-    const ligarTodas = itens.find((it) => it.kind === 'action' && it.action === 'ligarTodasPortas');
     const aparelho = itens.find((it) => it.kind === 'action' && it.action === 'aparelhoSanitario');
     expect(ligarTodas).toMatchObject({ kind: 'action', size: 'small' });
     expect(aparelho).toMatchObject({ kind: 'action', size: 'large' });

@@ -46,6 +46,7 @@ import { componentsPlanOps } from './planComponents.ts';
 import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
 import { projectionStrokes } from './projections.ts';
+import { contornoDoGenerico } from './genericoContorno.ts';
 
 import { buildPlanHalftone } from './halftone.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
@@ -626,7 +627,11 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Objetos importados (viga, pilar, mobiliário...) e componentes (móveis), em planta: leitura fiel ao 3D.
   if (profile.generic) {
     if (paint.generic.visible) {
-      for (const e of Object.values(p.elements)) if (isGeneric(e) && e.levelId === input.levelId && !hidden?.has(e.id) && e.outline?.length) strokes.push({ pts: e.outline, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+      for (const e of Object.values(p.elements)) {
+        if (!isGeneric(e) || e.levelId !== input.levelId || hidden?.has(e.id)) continue;
+        const contorno = contornoDoGenerico(e);
+        if (contorno.length >= 3) strokes.push({ pts: contorno, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+      }
       // CAD importado (fase 5): os traços e textos do desenho, finos e na cor de cada camada/entidade.
       const cad = cadPlanOps(semElementosOcultos(p, hidden), input.levelId, theme, style.scale);
       strokes.push(...cad.strokes);

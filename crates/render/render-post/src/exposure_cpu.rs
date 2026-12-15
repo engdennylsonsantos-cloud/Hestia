@@ -173,7 +173,11 @@ impl Histogram {
     pub fn log2_mean(&self) -> Option<f32> {
         let low = self.log2_percentile(EXPOSURE_PCT_LOW)?;
         let high = self.log2_percentile(EXPOSURE_PCT_HIGH)?;
-        Some((low + high) * 0.5)
+        let span = high - low;
+        let base_low = low.max(high - 7.5);
+        let mid = (base_low + high) * 0.5;
+        let t = ((span - 7.5) / 3.5).clamp(0.0, 1.0);
+        Some(mid + (high - 0.15 - mid) * t)
     }
 }
 

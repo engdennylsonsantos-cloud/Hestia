@@ -59,6 +59,27 @@ struct PtPortals {
 @group(2) @binding(9) var sky_oct: texture_2d<f32>;
 @group(2) @binding(10) var sky_oct_sampler: sampler;
 
+struct PtDdgiFrame {
+    grid_origin: vec4<f32>,
+    grid_spacing: vec4<f32>,
+    grid_counts: vec4<u32>,
+    dispatch: vec4<u32>,
+    params: vec4<f32>,
+    bias: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_color: vec4<f32>,
+    sky_zenith: vec4<f32>,
+    sky_horizon: vec4<f32>,
+    ground_color: vec4<f32>,
+    rotation: vec4<f32>,
+    atlas: vec4<u32>,
+};
+
+@group(2) @binding(11) var<uniform> pt_ddgi: PtDdgiFrame;
+@group(2) @binding(12) var<storage, read> pt_probe_offsets: array<vec4<f32>>;
+@group(2) @binding(13) var pt_ddgi_irrad: texture_2d<f32>;
+@group(2) @binding(14) var pt_ddgi_depth: texture_2d<f32>;
+
 // spec: ficha G-pathtrace — constantes espelhadas de `pathtrace_cpu.rs` / `params.rs`.
 const PT_PI: f32 = 3.141592653589793;
 const PT_TAU: f32 = 6.283185307179586;
@@ -76,7 +97,7 @@ const PT_RR_MAX_PROB: f32 = 0.95;
 const PT_MAX_POINT_LIGHTS: u32 = 32u;
 const PT_MAX_AREA_LIGHTS: u32 = 8u;
 const PT_SUN_FACING_FADE: f32 = 0.02;
-const PT_RAY_BIAS_M: f32 = 0.004;
+const PT_RAY_BIAS_M: f32 = 0.0012;
 const PT_INDIRECT_CLAMP: f32 = 4.0;
 const PT_EMISSIVE_INDIRECT_CLAMP: f32 = 24.0;
 const PT_R2_ALPHA: vec2<f32> = vec2<f32>(0.7548776662, 0.5698402909);
@@ -85,6 +106,7 @@ const PT_FLAG_HAS_SKY_OCT: u32 = 2u;
 const PT_FLAG_SUB_FRUSTUM_TILE: u32 = 4u;
 const PT_FLAG_ADAPTIVE_STOP: u32 = 8u;
 const PT_FLAG_HAS_PORTALS: u32 = 16u;
+const PT_FLAG_HAS_DDGI_CACHE: u32 = 32u;
 const PT_MAX_PORTALS: u32 = 4u;
 const PT_PORTAL_MIX_PROB: f32 = 0.25;
 const PT_MAX_GLASS_STEPS: u32 = 6u;
@@ -480,6 +502,93 @@ fn pt_ggx_sample_vndf(u1: f32, u2: f32, alpha: f32, n: vec3<f32>, v: vec3<f32>) 
     return normalize(basis[0] * h_local.x + basis[1] * h_local.y + n * h_local.z);
 }
 
+// Amostra o volume de radiância DDGI pré-aquecido para encerrar rebatimentos difusos profundos em superfícies foscas.
+// Devolve `vec4(irradiância_em_unidade_raster_div_pi, peso_total)`. Só aceito com `peso_total > 0.05` dentro da grade.
+fn pt_eval_ddgi_cache(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: vec3<f32>) -> vec4<f32> {
+    let min_step = min(min(pt_ddgi.grid_spacing.x, pt_ddgi.grid_spacing.y), pt_ddgi.grid_spacing.z);
+    let bias_step = min(min_step, 1.2);
+    let sample_pos = world_pos + (geom_n * pt_ddgi.bias.x + view * pt_ddgi.bias.y) * bias_step;
+    let rel = (sample_pos - pt_ddgi.grid_origin.xyz) / max(pt_ddgi.grid_spacing.xyz, vec3<f32>(1e-4));
+    let max_coord = vec3<f32>(pt_ddgi.grid_counts.xyz) - vec3<f32>(1.0);
+    let fade = clamp(min(min(min(rel.x, rel.y), rel.z), min(min(max_coord.x - rel.x, max_coord.y - rel.y), max_coord.z - rel.z)), 0.0, 1.0);
+    if (fade < 0.25 || pt_ddgi.grid_counts.x < 2u || pt_ddgi.grid_counts.y < 2u || pt_ddgi.grid_counts.z < 2u) {
+        return vec4<f32>(0.0);
+    }
+
+    let base = clamp(vec3<i32>(floor(rel)), vec3<i32>(0), vec3<i32>(pt_ddgi.grid_counts.xyz) - vec3<i32>(2));
+    let alpha = clamp(rel - vec3<f32>(base), vec3<f32>(0.0), vec3<f32>(1.0));
+    let gx = i32(pt_ddgi.grid_counts.x);
+    let gy = i32(pt_ddgi.grid_counts.y);
+    let oct_n = pt_oct_encode(normalize(normal));
+    let irrad_cols = max(pt_ddgi.atlas.x, 1u);
+    let irrad_rows = max(pt_ddgi.atlas.y, 1u);
+    let irrad_tile = max(pt_ddgi.atlas.z, 1u);
+    let depth_tile = max(pt_ddgi.atlas.w, 1u);
+    let inv_irrad_size = vec2<f32>(1.0 / f32(irrad_cols * irrad_tile), 1.0 / f32(irrad_rows * irrad_tile));
+    let u_n = 1.0 + (oct_n.x * 0.5 + 0.5) * f32(max(irrad_tile - 2u, 1u));
+    let v_n = 1.0 + (oct_n.y * 0.5 + 0.5) * f32(max(irrad_tile - 2u, 1u));
+    let depth_inner = max(depth_tile - 2u, 1u);
+
+    var sum_irr = vec3<f32>(0.0);
+    var sum_w = 0.0;
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
+        let p_coord = base + off;
+        let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
+        let po = pt_probe_offsets[probe_idx];
+        if (po.w <= 0.5) {
+            continue;
+        }
+        let probe_pos = pt_ddgi.grid_origin.xyz + vec3<f32>(p_coord) * pt_ddgi.grid_spacing.xyz + po.xyz;
+        let unbias_to_probe = probe_pos - world_pos;
+        let dir_unbias = select(normal, unbias_to_probe / max(length(unbias_to_probe), 1e-4), dot(unbias_to_probe, unbias_to_probe) > 1e-8);
+        let bias_to_probe = probe_pos - sample_pos;
+        let dist = length(bias_to_probe);
+        let dir_bias = select(-dir_unbias, -bias_to_probe / dist, dist > 1e-4);
+
+        let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
+            * select(1.0 - alpha.y, alpha.y, off.y == 1)
+            * select(1.0 - alpha.z, alpha.z, off.z == 1);
+        let side_t = clamp((dot(dir_unbias, geom_n) + 0.005) / 0.01, 0.0, 1.0);
+        let plane_gate = side_t * side_t * (3.0 - 2.0 * side_t);
+        let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
+        var w = (smooth_back * smooth_back) * plane_gate;
+
+        let oct_d = pt_oct_encode(normalize(dir_bias));
+        let col_d = probe_idx % irrad_cols;
+        let row_d = probe_idx / irrad_cols;
+        let u_d = 1.0 + (oct_d.x * 0.5 + 0.5) * f32(depth_inner);
+        let v_d = 1.0 + (oct_d.y * 0.5 + 0.5) * f32(depth_inner);
+        let uv_d = vec2<f32>(f32(col_d * depth_tile) + u_d, f32(row_d * depth_tile) + v_d)
+            / vec2<f32>(f32(irrad_cols * depth_tile), f32(irrad_rows * depth_tile));
+        let moments = textureSampleLevel(pt_ddgi_depth, sky_oct_sampler, uv_d, 0.0).rg;
+        if (dist > moments.x) {
+            let variance = max(moments.y - moments.x * moments.x, 0.012);
+            let delta = dist - moments.x;
+            let cheb = variance / (variance + delta * delta);
+            w = w * max(cheb * cheb * cheb, 0.0);
+        }
+        let crush = 0.12;
+        if (w < crush) {
+            w = w * (w / crush);
+        }
+        w = w * trilinear;
+        if (w <= 1e-5) {
+            continue;
+        }
+        let col_i = probe_idx % irrad_cols;
+        let row_i = probe_idx / irrad_cols;
+        let uv_i = vec2<f32>(f32(col_i * irrad_tile) + u_n, f32(row_i * irrad_tile) + v_n) * inv_irrad_size;
+        let irr_enc = max(textureSampleLevel(pt_ddgi_irrad, sky_oct_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
+        sum_irr = sum_irr + (irr_enc * irr_enc) * w;
+        sum_w = sum_w + w;
+    }
+    if (sum_w <= 0.05) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sum_irr / sum_w, sum_w);
+}
+
 fn pt_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     let d = normalize(dir);
     if ((pt.flags.w & PT_FLAG_HAS_SKY_OCT) != 0u) {
@@ -611,6 +720,7 @@ fn pt_eval_direct_nee(
     rng: ptr<function, u32>,
 ) -> vec3<f32> {
     let diffuse = albedo * (1.0 - metalness);
+    let skip_spec = !is_primary && roughness >= 0.45 && metalness < 0.25;
     let alpha = roughness * roughness;
     let n_dot_v = max(dot(n, v), 1e-4);
     let p_shadow = p + geom_n * PT_RAY_BIAS_M;
@@ -629,14 +739,20 @@ fn pt_eval_direct_nee(
                 vis = pt_shadow_visibility(p_shadow, sun_sample, PT_MAX_DIST);
             }
             if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
-                let h = normalize(sun_sample + v);
-                let n_dot_h = max(dot(n, h), 0.0);
-                let v_dot_h = max(dot(v, h), 0.0);
-                let spec_brdf = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(n_dot_l, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                 let sun_e = pt.sun_color.rgb * vis * (n_dot_l * facing);
-                out = out + diffuse * sun_e + min(sun_e * (PT_PI * spec_brdf), vec3<f32>(PT_HDR_F16_MAX));
+                var sun_spec = vec3<f32>(0.0);
+                if (!skip_spec) {
+                    let h = normalize(sun_sample + v);
+                    let n_dot_h = max(dot(n, h), 0.0);
+                    let v_dot_h = max(dot(v, h), 0.0);
+                    let spec_brdf = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(n_dot_l, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
+                    sun_spec = min(sun_e * (PT_PI * spec_brdf), vec3<f32>(PT_HDR_F16_MAX));
+                }
+                out = out + diffuse * sun_e + sun_spec;
                 if (sheen.x > 0.0) {
-                    out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, n_dot_l, n_dot_v, n_dot_h)) * pt_sheen_color(albedo, sheen.z);
+                    let hs = normalize(sun_sample + v);
+                    let n_dot_hs = max(dot(n, hs), 0.0);
+                    out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, n_dot_l, n_dot_v, n_dot_hs)) * pt_sheen_color(albedo, sheen.z);
                 }
             }
         }
@@ -654,19 +770,37 @@ fn pt_eval_direct_nee(
     var res_picked_contrib = array<vec3<f32>, 4>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
     var pt_ord = 0u;
     for (var i = 0u; i < n_pts; i = i + 1u) {
+        let to_l_pre = lights[i].pos_range.xyz - p;
+        let d2_pre = dot(to_l_pre, to_l_pre);
+        let r_eff_pre = select(derived_range(lights[i].color_int.w), lights[i].pos_range.w, lights[i].pos_range.w > 0.0);
+        if (d2_pre >= r_eff_pre * r_eff_pre || dot(to_l_pre, n) <= 0.0) {
+            continue;
+        }
+        if ((lights[i].info.x & LIGHT_FLAG_SPOT) != 0u) {
+            let inv_d_pre = inverseSqrt(max(d2_pre, 1e-12));
+            if (!(dot(lights[i].dir_cone.xyz, -to_l_pre * inv_d_pre) > lights[i].dir_cone.w)) {
+                continue;
+            }
+        }
         let s = light_incident(p, lights[i]);
         if (s.visible) {
             let nl = max(dot(n, s.l), 0.0);
             if (nl > 0.0) {
                 let ies = ies_profile_factor(ies_profiles, s.l, lights[i].dir_cone.xyz, lights[i].info.w);
-                let h = normalize(s.l + v);
-                let n_dot_h = max(dot(n, h), 0.0);
-                let v_dot_h = max(dot(v, h), 0.0);
-                let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                 let incident = s.radiance * ies * nl / PT_PI * light_scale;
-                var contrib = diffuse * incident + min(incident * (PT_PI * spec), vec3<f32>(PT_HDR_F16_MAX));
+                var local_spec = vec3<f32>(0.0);
+                if (!skip_spec) {
+                    let h = normalize(s.l + v);
+                    let n_dot_h = max(dot(n, h), 0.0);
+                    let v_dot_h = max(dot(v, h), 0.0);
+                    let spec = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(nl, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
+                    local_spec = min(incident * (PT_PI * spec), vec3<f32>(PT_HDR_F16_MAX));
+                }
+                var contrib = diffuse * incident + local_spec;
                 if (sheen.x > 0.0) {
-                    contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_h)) * pt_sheen_color(albedo, sheen.z);
+                    let hl = normalize(s.l + v);
+                    let n_dot_hl = max(dot(n, hl), 0.0);
+                    contrib = contrib + incident * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, nl, n_dot_v, n_dot_hl)) * pt_sheen_color(albedo, sheen.z);
                 }
                 if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) == 0u) {
                     out = out + contrib;
@@ -700,14 +834,26 @@ fn pt_eval_direct_nee(
         }
     }
 
-    // 3. Luzes de área (quad/disco) + perfil fotométrico + WRS estratificado (2 estratos).
+    // 3. Luzes de área (quad/disco) + perfil fotométrico + WRS estratificado (2 estratos no primário, 1 nos rebatimentos).
     let n_area = min(area_lights_count.count.x, PT_MAX_AREA_LIGHTS);
+    let n_area_strata = select(1u, 2u, is_primary);
     var area_w_sum = array<f32, 2>(0.0, 0.0);
     var area_picked_w = array<f32, 2>(0.0, 0.0);
     var area_picked_idx = array<u32, 2>(0u, 0u);
     var area_picked_contrib = array<vec3<f32>, 2>(vec3<f32>(0.0), vec3<f32>(0.0));
     var area_ord = 0u;
     for (var i = 0u; i < n_area; i = i + 1u) {
+        let to_area = area_lights[i].pos_halfw.xyz - p;
+        let area_n = normalize(area_lights[i].dir_halfh.xyz);
+        if (dot(-to_area, area_n) <= 0.0) {
+            continue;
+        }
+        let hw = area_lights[i].pos_halfw.w;
+        let hh = select(area_lights[i].dir_halfh.w, hw, area_lights[i].info.x == AREA_LIGHT_SHAPE_DISC);
+        let r_emit = sqrt(hw * hw + hh * hh);
+        if (dot(to_area, n) + r_emit <= 0.0 && dot(to_area, geom_n) + r_emit <= 0.0) {
+            continue;
+        }
         let s = area_light_sample(p, n, v, diffuse, f0, roughness, area_lights[i]);
         if (s.visible) {
             let ies = ies_profile_factor(ies_profiles, s.l, area_lights[i].dir_halfh.xyz, area_lights[i].info.w);
@@ -716,7 +862,7 @@ fn pt_eval_direct_nee(
                 out = out + contrib;
             } else {
                 let w = max(pt_luma(contrib), 1e-6);
-                let slot = area_ord & 1u;
+                let slot = area_ord % n_area_strata;
                 area_ord = area_ord + 1u;
                 area_w_sum[slot] = area_w_sum[slot] + w;
                 if (pt_rand(rng) * area_w_sum[slot] <= w) {
@@ -727,7 +873,7 @@ fn pt_eval_direct_nee(
             }
         }
     }
-    for (var slot = 0u; slot < 2u; slot = slot + 1u) {
+    for (var slot = 0u; slot < n_area_strata; slot = slot + 1u) {
         let pick_w = area_picked_w[slot];
         if (pick_w > 0.0) {
             let idx = area_picked_idx[slot];
@@ -749,6 +895,43 @@ fn pt_eval_direct_nee(
     }
 
     return out;
+}
+
+fn pt_world_from_depth(coord: vec2<i32>, dims: vec2<f32>, depth: f32) -> vec3<f32> {
+    let uv = (vec2<f32>(coord) + vec2<f32>(0.5)) / dims;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let clip_w = pt.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
+    return clip_w.xyz / clip_w.w;
+}
+
+// Micro-AO de frestas no path tracer para quinas e frisos rasos (~3..50 mm) em metais e superfícies lisas.
+fn pt_micro_crevice_ao(coord: vec2<i32>, dims: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> f32 {
+    let max_coord = dims - vec2<i32>(1);
+    let dims_f = vec2<f32>(dims);
+    let offs = array<vec2<i32>, 4>(
+        vec2<i32>(1, 0),
+        vec2<i32>(-1, 0),
+        vec2<i32>(0, 1),
+        vec2<i32>(0, -1),
+    );
+    var conc = 0.0;
+    for (var k = 0u; k < 4u; k = k + 1u) {
+        let tap = clamp(coord + offs[k], vec2<i32>(0), max_coord);
+        let td = textureLoad(gbuffer_depth, tap, 0);
+        if (td <= 0.0) {
+            continue;
+        }
+        let pw = pt_world_from_depth(tap, dims_f, td);
+        let dv = pw - world;
+        let len2 = dot(dv, dv);
+        if (len2 > 1e-6 && len2 < 0.025) {
+            let elev = dot(dv, geom_n);
+            if (elev > 0.002 && elev < 0.055) {
+                conc = conc + smoothstep(0.002, 0.008, elev) * (1.0 - smoothstep(0.035, 0.055, elev));
+            }
+        }
+    }
+    return clamp(1.0 - conc * 0.28, 0.45, 1.0);
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -777,6 +960,21 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let max_bounces = max(pt.counts.w, 1u);
     let spp = max(pt.flags.x, 1u);
     let prior_n = select(select(sample_idx * spp, sample_idx, sub_frustum), 0u, pt.flags.y != 0u);
+
+    let px_rse_thr = bitcast<f32>(pt_portals.counts.y);
+    if ((pt.flags.w & PT_FLAG_ADAPTIVE_STOP) != 0u && prior_n >= 16u && pt.flags.y == 0u && px_rse_thr > 0.0) {
+        let prev_acc = accum[px_idx];
+        let prev_luma = pt_luma(max(prev_acc.rgb, vec3<f32>(0.0)));
+        let req_n = select(select(32u, 22u, prev_luma > 0.025), 16u, prev_luma > 0.055);
+        if (prior_n >= req_n) {
+            let var_l = max(prev_acc.a, 0.0) / f32(prior_n - 1u);
+            let px_rse = sqrt(var_l / f32(prior_n)) / max(prev_luma, 0.02);
+            if (px_rse <= px_rse_thr) {
+                textureStore(out_hdr, coord, vec4<f32>(min(prev_acc.rgb, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
+                return;
+            }
+        }
+    }
 
     let depth = textureLoad(gbuffer_depth, coord, 0);
     let uv = (vec2<f32>(f32(px.x) + 0.5, f32(px.y) + 0.5)) / vec2<f32>(f32(w), f32(h));
@@ -810,7 +1008,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             let weight = f32(spp) / f32(prior_n + spp);
             avg = mix(prev, sky_rad, weight);
         }
-        accum[px_idx] = vec4<f32>(avg, 0.0);
+        accum[px_idx] = vec4<f32>(avg, -1.0);
         textureStore(out_hdr, coord, vec4<f32>(min(avg, vec3<f32>(PT_HDR_F16_MAX)), 1.0));
         return;
     }
@@ -827,9 +1025,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     var coat0 = 0.0;
     var coat_rough0 = 0.1;
     var sheen0 = vec3<f32>(0.0);
+    var material_ao0 = 1.0;
     if (primary_glass_prim == MISS) {
         let albedo_s = textureLoad(gbuffer_albedo, coord, 0);
         albedo0 = albedo_s.rgb;
+        material_ao0 = clamp(albedo_s.a, 0.0, 1.0);
         let normal_s = textureLoad(gbuffer_normal_rough, coord, 0);
         n0 = normalize(normal_s.xyz);
         let edges = textureLoad(gbuffer_bent_normal, coord, 0);
@@ -857,6 +1057,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         coat0 = clamp(ext0.r, 0.0, 1.0);
         coat_rough0 = ext0.g;
         sheen0 = pt_sheen_from_ext_alpha(ext0.a);
+        material_ao0 = material_ao0 * pt_micro_crevice_ao(coord, vec2<i32>(i32(w), i32(h)), p0, geom_n0);
     }
 
     var mean_rgb = vec3<f32>(0.0);
@@ -868,11 +1069,14 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         m2_luma = max(prev.a, 0.0);
     }
 
+    var has_pair = false;
+    var pair_rad = vec3<f32>(0.0);
     for (var s_i = 0u; s_i < spp; s_i = s_i + 1u) {
         let global_s = prior_n + s_i;
         var rng = pt_pcg_hash(pixel_seed ^ ((global_s + 1u) * 1664525u + 1013904223u));
         var rad = select(vec3<f32>(0.0), emissive0, primary_glass_prim == MISS);
         var throughput = vec3<f32>(1.0);
+        var cur_mat_ao = material_ao0;
         var p = p0;
         var n = n0;
         var geom_n = geom_n0;
@@ -909,11 +1113,12 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     let fab_front = select(fab_n, -fab_n, fab_back);
                     let fab_open = (1.0 - gsurf.albedo_metal.a) * PT_FABRIC_OPEN_PER_TRANSPARENCY;
                     let fab_t = clamp(gsurf.emissive_flags.w - PT_FABRIC_CLASS_BASE, 0.0, 1.0);
-                    if (pt_rand(&rng) < fab_open) {
+                    let uf = pt_lds2(pixel_seed, global_s, 40u + glass_steps);
+                    if (uf.x < fab_open) {
                         next_origin = cur_glass_p + cur_ray_dir * PT_RAY_BIAS_M;
                     } else {
                         fabric_shade = true;
-                        let transmit = pt_rand(&rng) < fab_t;
+                        let transmit = uf.y < fab_t;
                         let side = select(fab_front, -fab_front, transmit);
                         cur_glass_prim = MISS;
                         p = cur_glass_p;
@@ -948,7 +1153,18 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     }
 
                     next_origin = cur_glass_p + oriented_n * PT_RAY_BIAS_M;
-                    if (pt_rand(&rng) < fresnel) {
+                    let primary_glass_split = glass_steps == 1u && diffuse_bounces == 0u && !water;
+                    var pick_refl = false;
+                    if (primary_glass_split) {
+                        // Divisão alternada 50/50 determinística no vidro primário: zera a variância Bernoulli do Fresnel
+                        // quando pareada no acumulador (vidros noturnos sem pontilhado, estimador imparcial).
+                        pick_refl = ((global_s + (pixel_seed & 1u)) & 1u) == 0u;
+                        let branch_w = select(2.0 * (1.0 - fresnel), 2.0 * fresnel, pick_refl);
+                        throughput = throughput * branch_w;
+                    } else {
+                        pick_refl = pt_lds2(pixel_seed, global_s, 48u + glass_steps).x < fresnel;
+                    }
+                    if (pick_refl) {
                         next_dir = reflect(cur_ray_dir, h_g);
                         if (dot(next_dir, oriented_n) <= 0.0) {
                             next_dir = reflect(cur_ray_dir, oriented_n);
@@ -1055,15 +1271,29 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             let f0 = pt_f0_de(albedo, metal, spec_v);
             let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, sheen, diffuse_bounces == 0u && glass_steps == 0u, true, &rng);
-            let contrib_v = throughput * direct;
+            let ao_direct = select(1.0, mix(0.35, 1.0, cur_mat_ao), diffuse_bounces == 0u && glass_steps == 0u);
+            let contrib_v = throughput * direct * ao_direct;
             if (diffuse_bounces == 0u) {
                 rad = rad + contrib_v;
+                if (glass_steps == 0u && cur_mat_ao < 1.0) {
+                    throughput = throughput * cur_mat_ao;
+                    cur_mat_ao = 1.0;
+                }
             } else {
                 rad = rad + pt_clamp_firefly(contrib_v, PT_INDIRECT_CLAMP);
             }
 
             if (diffuse_bounces + 1u >= eff_max_bounces) {
                 break;
+            }
+            if ((pt.flags.w & PT_FLAG_HAS_DDGI_CACHE) != 0u && diffuse_bounces >= 2u && rough >= 0.30 && metal < 0.25) {
+                let gi_cache = pt_eval_ddgi_cache(p, n, geom_n, v);
+                if (gi_cache.w > 0.05) {
+                    let gi_gain_c = clamp(pt.sky_horizon.w, 0.0, 2.0);
+                    let cached_bounce = throughput * (albedo * (1.0 - metal)) * gi_gain_c * gi_cache.rgb;
+                    rad = rad + pt_clamp_firefly(cached_bounce, PT_INDIRECT_CLAMP);
+                    break;
+                }
             }
             if (diffuse_bounces >= PT_RR_MIN_BOUNCE) {
                 let peak = max(throughput.r, max(throughput.g, throughput.b));
@@ -1202,12 +1432,28 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             rad = mix(rad, haze, fog_t);
         }
         let sample_rad = pt_clamp_firefly(rad, pt.lighting.z);
-        total_n = total_n + 1u;
-        let lum_new = pt_luma(sample_rad);
-        let lum_old = pt_luma(mean_rgb);
-        mean_rgb = mean_rgb + (sample_rad - mean_rgb) / f32(total_n);
-        let lum_after = pt_luma(mean_rgb);
-        m2_luma = max(m2_luma + (lum_new - lum_old) * (lum_new - lum_after), 0.0);
+        if ((s_i & 1u) == 0u && (s_i + 1u) < spp) {
+            pair_rad = sample_rad;
+            has_pair = true;
+        } else if (has_pair) {
+            let paired = 0.5 * (pair_rad + sample_rad);
+            let lum_p = pt_luma(paired);
+            for (var k = 0u; k < 2u; k = k + 1u) {
+                total_n = total_n + 1u;
+                let lum_old = pt_luma(mean_rgb);
+                mean_rgb = mean_rgb + (paired - mean_rgb) / f32(total_n);
+                let lum_after = pt_luma(mean_rgb);
+                m2_luma = max(m2_luma + (lum_p - lum_old) * (lum_p - lum_after), 0.0);
+            }
+            has_pair = false;
+        } else {
+            total_n = total_n + 1u;
+            let lum_new = pt_luma(sample_rad);
+            let lum_old = pt_luma(mean_rgb);
+            mean_rgb = mean_rgb + (sample_rad - mean_rgb) / f32(total_n);
+            let lum_after = pt_luma(mean_rgb);
+            m2_luma = max(m2_luma + (lum_new - lum_old) * (lum_new - lum_after), 0.0);
+        }
     }
 
     accum[px_idx] = vec4<f32>(mean_rgb, m2_luma);

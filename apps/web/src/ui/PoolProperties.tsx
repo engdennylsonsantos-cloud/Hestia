@@ -3,7 +3,11 @@ import { poolDefaultMepPoints, poolTypeOf, type Id, type Pool, type PoolInternal
 import { poolQuantities } from '@hestia/engine';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
+import { useFormat } from './useUnits.ts';
 import { duplicatePoolType, editPoolType, patchPools } from '../editor/poolActions.ts';
+import { PoolPlacement } from './PoolPlacement.tsx';
+import { TypeSelector } from './TypeSelector.tsx';
+import { poolOptions } from './typeOptions.ts';
 import { Alternar, Botao, CampoNumero, CampoTexto, Lista, LinhaCampo, Secao } from './kit/index.ts';
 import type { OpcaoSeletor } from './kit/index.ts';
 
@@ -20,7 +24,8 @@ const FORMAS: PoolShape[] = ['rect', 'lshape', 'oval', 'circle', 'free'];
  * tipo, elementos internos e pontos MEP. Só o kit de UI; cada alteração é um passo de desfazer.
  */
 export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const fmt = useFormat();
   const p = useProject();
   const ids = pools.map((x) => x.id);
   const single = pools.length === 1 ? pools[0]! : null;
@@ -35,7 +40,6 @@ export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
   const ry = params.ry ?? length / 2;
   const legWidth = params.legWidth ?? Math.min(width, length) / 3;
   const qty = useMemo(() => (single ? poolQuantities(p).find((q) => q.poolId === single.id) ?? null : null), [p, single]);
-  const typeOptions: OpcaoSeletor[] = Object.entries(p.poolTypes ?? {}).map(([id, tp]) => ({ valor: id, rotulo: tp.name }));
   const shapeOptions: OpcaoSeletor[] = FORMAS.map((s) => ({ valor: s, rotulo: shapeLabel(t, s) }));
   const internals = single ? (single.internals ?? type.defaultInternals ?? []) : [];
   const has = (kind: PoolInternal['kind']): boolean => internals.some((i) => i.kind === kind);
@@ -53,10 +57,17 @@ export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
 
   return (
     <>
+      <TypeSelector
+        triggerId="prop-pooltype"
+        label={t('pro_pool_type')}
+        categoryLabel={`${t('pro_pool_section')} (${pools.length})`}
+        options={poolOptions(p, lang)}
+        selectedId={typeId.mixed ? null : typeId.value}
+        editDisabled={typeId.mixed}
+        onSelect={(id) => { if (id !== typeId.value) patch({ typeId: id }); }}
+        onEdit={() => document.getElementById('pool-tipo-depth')?.scrollIntoView({ block: 'nearest' })}
+      />
       <Secao titulo={t('pro_pool_section')} estadoId="pool.principal">
-        <LinhaCampo rotulo={t('pro_pool_type')}>
-          <Lista value={typeId.value} opcoes={typeOptions} onChange={(v) => { if (v !== typeId.value) patch({ typeId: v }); }} />
-        </LinhaCampo>
         <LinhaCampo rotulo={t('pro_pool_shape')}>
           <Lista value={shape.value} opcoes={shapeOptions} onChange={(v) => {
             const s = v as PoolShape;
@@ -108,7 +119,7 @@ export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
       </Secao>
       <Secao titulo={t('pro_pool_type_section')} estadoId="pool.tipo" recolhivel>
         <LinhaCampo rotulo={t('pro_pool_depth')} unidade="m">
-          <CampoNumero quantity="length" value={type.depth} min={0.2} max={5} onCommit={(v) => patchType({ depth: v })} />
+          <CampoNumero id="pool-tipo-depth" quantity="length" value={type.depth} min={0.2} max={5} onCommit={(v) => patchType({ depth: v })} />
         </LinhaCampo>
         <LinhaCampo rotulo={t('pro_pool_box')} unidade="m">
           <CampoNumero quantity="length" value={type.boxThickness} min={0.05} max={1} onCommit={(v) => patchType({ boxThickness: v })} />
@@ -136,10 +147,11 @@ export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
           </Alternar>
         ))}
       </Secao>
+      {single ? <PoolPlacement pool={single} type={type} /> : null}
       <Secao titulo={t('pro_pool_quantities')} estadoId="pool.quantidades" recolhivel>
-        <LinhaCampo rotulo={t('pro_pool_water_volume')} unidade="m³">{<span>{qty ? qty.waterVolume.toFixed(2) : '—'}</span>}</LinhaCampo>
-        <LinhaCampo rotulo={t('pro_pool_lining_area')} unidade="m²">{<span>{qty ? qty.liningArea.toFixed(2) : '—'}</span>}</LinhaCampo>
-        <LinhaCampo rotulo={t('pro_pool_edge_perimeter')} unidade="m">{<span>{qty ? qty.edgePerimeter.toFixed(2) : '—'}</span>}</LinhaCampo>
+        <LinhaCampo rotulo={t('pro_pool_water_volume')}>{<span>{qty ? fmt('volume', qty.waterVolume, { decimals: 2 }) : '—'}</span>}</LinhaCampo>
+        <LinhaCampo rotulo={t('pro_pool_lining_area')}>{<span>{qty ? fmt('area', qty.liningArea, { decimals: 2 }) : '—'}</span>}</LinhaCampo>
+        <LinhaCampo rotulo={t('pro_pool_edge_perimeter')}>{<span>{qty ? fmt('length', qty.edgePerimeter, { decimals: 2 }) : '—'}</span>}</LinhaCampo>
       </Secao>
       <Secao titulo={t('pro_pool_mep')} estadoId="pool.mep" recolhivel>
         {single ? (

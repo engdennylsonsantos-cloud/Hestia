@@ -4,7 +4,7 @@
  * Compartilhado entre o transporte nativo no app (E1) e o bridge MCP externo (`tools/hestia-mcp`).
  */
 
-import type { CaptureKind, CaptureRequest, CaptureResult } from '../capture.ts';
+import { normalizeCapture, type CaptureBBox, type CaptureCamera, type CaptureKind, type CaptureRequest, type CaptureResult } from '../capture.ts';
 import type { ChatCriticReport } from '../chat.ts';
 import { ActionError, type DescribedAction, type JsonValue } from '../types.ts';
 import {
@@ -234,6 +234,14 @@ async function desfazer(portas: ChatToolPorts): Promise<ChatToolOutcome> {
   return saida(resultado.message, { undone: false, code: resultado.code, message: resultado.message });
 }
 
+function normalizarCamera(camera: CaptureCamera): CaptureCamera {
+  return normalizeCapture({ kind: '3d', camera }).camera as CaptureCamera;
+}
+
+function normalizarBBox(bbox: CaptureBBox): CaptureBBox {
+  return normalizeCapture({ kind: 'plan', levelId: '_', bbox }).bbox as CaptureBBox;
+}
+
 async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutcome> {
   const kind = textoObrigatorio(args, 'kind', 20);
   if (kind !== 'plan' && kind !== '3d' && kind !== 'section' && kind !== 'sheet') {
@@ -244,6 +252,8 @@ async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
   const sheetId = textoOpcional(args, 'sheetId', 160);
   const width = lado(args, 'width');
   const height = lado(args, 'height');
+  const camera = args.camera === undefined || args.camera === null ? undefined : normalizarCamera(args.camera as unknown as CaptureCamera);
+  const bbox = args.bbox === undefined || args.bbox === null ? undefined : normalizarBBox(args.bbox as unknown as CaptureBBox);
   const request: CaptureRequest = {
     kind: kind as CaptureKind,
     ...(levelId === undefined ? {} : { levelId }),
@@ -251,6 +261,8 @@ async function capturar(args: Args, portas: ChatToolPorts): Promise<ChatToolOutc
     ...(sheetId === undefined ? {} : { sheetId }),
     ...(width === undefined ? {} : { width }),
     ...(height === undefined ? {} : { height }),
+    ...(camera === undefined ? {} : { camera }),
+    ...(bbox === undefined ? {} : { bbox }),
   };
   const png = await portas.capture(request);
   return saida(`png ${png.width}x${png.height}`, {

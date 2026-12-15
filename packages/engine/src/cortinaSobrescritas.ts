@@ -132,6 +132,7 @@ export function sobrescritasDaInstancia(
         flipFacing: o.flipFacing,
         fit: o.fit ?? 'cell',
         ...(o.align ? { align: o.align } : {}),
+        ...(o.wholeModule ? { wholeModule: true } : {}),
         // Janela com linha de base: o kernel mede o peitoril sobre a base da região que sobrou (`sillInRegion`), não sobre a original.
         ...(typeof (o.sillInRegion ?? o.sillOverride) === 'number' ? { sillOverride: (o.sillInRegion ?? o.sillOverride) as number } : {}),
       });

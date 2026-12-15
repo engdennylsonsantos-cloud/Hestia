@@ -22,6 +22,7 @@ import { grupoSoEixos, montarGrupoCortina } from './cortinaGrupo3d.ts';
 import { RealceSubelementoCortina } from './cortinaSub3d.ts';
 import { buildGenericSolids } from './genericSolids.ts';
 import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
+import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
 import { MoveisDaCena } from './furnitureCena.ts';
 import type { OpcoesMoveis } from './furnitureSolids.ts';
@@ -36,6 +37,7 @@ import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
+import { buildPoolSolids } from './poolSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 import { CacheMalhas, bytesDeNivel, disposeNivel, type EntradaNivel, type PickSource } from './cacheMalhas3d.ts';
@@ -329,6 +331,8 @@ export class ModelScene {
   private cortinaNaCena: EntradaCortina[] = [];
   /** Terrenos (malha do kernel, categoria `site`), um grupo por terreno: editar um terreno só refaz o grupo dele. */
   private terrenoNaCena: EntradaTerreno[] = [];
+  /** Linhas de divisa dos lotes (categoria `lot`), finas e acompanhando a superfície do terreno; fora do render. */
+  private readonly lote3d = new THREE.Group();
   /** Fonte da malha do terreno (o serviço do kernel; os testes trocam). */
   fonteTerreno: FonteTerreno = fonteDoServicoTerreno;
   /** Lote 3D das massas, um grupo por nível, com chave de geometria e chave de cor próprias; o cache de peças por massa fica em `massas`. */
@@ -395,10 +399,16 @@ export class ModelScene {
     // O zoom da órbita não atravessa as paredes do modelo (a cena fornece a primeira superfície sobre o eixo de visão).
     this.orbit.obstacle = (origin, dir) => firstSurfaceDistance(this.model, origin, dir);
     this.scene.add(this.model);
+    this.lote3d.userData = { lotes: true };
+    this.model.add(this.lote3d);
     this.scene.add(this.pickLayer);
-    this.niveis3d.userData = { levels: true };
+    this.niveis3d.userData = { levels: true, naoCapturar: true };
     this.scene.add(this.niveis3d);
     this.scene.add(this.eixosOrigem.group);
+    // Camadas de edição nunca saem na captura 3D (ver `ocultarAjudasDaCaptura3D`): datum, picking e realces.
+    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada]) {
+      camada.userData = { ...camada.userData, naoCapturar: true };
+    }
     this.scene.add(this.realces.camada);
     this.scene.add(this.realceCortina.camada);
     this.scene.add(this.realceSub.camada);
@@ -411,8 +421,8 @@ export class ModelScene {
     this.sun.position.set(14, -10, 22);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.004;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     // Chão só com sombra: sem cor, o que está abaixo do nível 0 fica visível; a grade continua.
@@ -610,6 +620,7 @@ export class ModelScene {
     this.atualizarGuardaCorpo(p, opt, levels);
     this.atualizarCortina(p, opt, levels);
     this.atualizarTerreno(p, levels, opt);
+    this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';
@@ -868,6 +879,7 @@ export class ModelScene {
     for (const g of this.guardaCorpoNaCena) this.model.add(g.grupo);
     for (const g of this.cortinaNaCena) this.model.add(g.grupo);
     for (const g of this.terrenoNaCena) this.model.add(g.grupo);
+    this.model.add(this.lote3d);
     for (const g of this.massaNaCena) this.model.add(g.grupo);
     const res = this.lotes.atualizar(this.cenaNiveis, { instanciar: true, arestas: this.frame.edges, sombras: this.frame.shadows }, true);
     for (const m of res.solidas) this.model.add(m);
@@ -1106,6 +1118,42 @@ export class ModelScene {
   private liberarTerreno(g: EntradaTerreno): void {
     g.grupo.traverse((o) => (o as { geometry?: THREE.BufferGeometry }).geometry?.dispose());
     for (const s of g.picks) s.geo.dispose();
+  }
+
+  /**
+   * Linhas de divisa dos lotes na vista 3D de trabalho (categoria `lot`): finas, de cor de anotação, acompanhando a
+   * superfície do terreno (sem terreno, na cota do nível). Não são malha nem sólido: ficam num grupo só de
+   * `LineSegments`, fora do export de cena do render. Categoria desligada, lote oculto ou nível fora da cena: some.
+   */
+  private atualizarLote3d(p: Project, levels: readonly ResolvedLevel[]): void {
+    for (const filho of [...this.lote3d.children]) {
+      (filho as THREE.LineSegments).geometry?.dispose();
+      this.lote3d.remove(filho);
+    }
+    const view = this.frame.view;
+    if (!view.overrides.lot.visible) return;
+    const levelIds = new Set<Id>(levels.map((l) => l.levelId));
+    let temLote = false;
+    for (const e of Object.values(p.elements)) {
+      if (e.kind === 'lot' && levelIds.has(e.levelId)) {
+        temLote = true;
+        break;
+      }
+    }
+    if (!temLote) return;
+    const malhas = temTerreno(p) && this.fonteTerreno.pronto() ? this.fonteTerreno.malha(p) : null;
+    const linhas = linhasDosLotes3d(p, { levelIds, ocultos: this.ocultos, malhas });
+    if (linhas.length === 0) return;
+    if (this.lote3d.parent !== this.model) this.model.add(this.lote3d);
+    const cor = view.overrides.annotation.color ?? (this.frame.dark ? COR_LINHA_LOTE_3D.dark : COR_LINHA_LOTE_3D.light);
+    const material = this.mats.cached(`lot-line|${this.frame.dark}|${cor}`, () => new THREE.LineBasicMaterial({ color: cor, transparent: true, opacity: 0.9, depthWrite: false }));
+    for (const l of linhas) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(l.positions, 3));
+      const line = new THREE.LineSegments(geo, material);
+      line.userData = { kind: 'lot', category: 'lot', lotId: l.lotId, naoRender: true };
+      this.lote3d.add(line);
+    }
   }
 
   /** Material do contorno azul do Reveal (um por cena, do cache de materiais). */
@@ -1514,6 +1562,7 @@ export class ModelScene {
       ...buildFloorSolids(floors, juncao, p),
       ...buildCeilingSolids(ceilings),
       ...buildSlabSolids(slabs, juncao, p),
+      ...(shown('pool') ? buildPoolSolids(p, lv.levelId, oculto) : []),
       ...buildRoofSolids(roofs),
       ...eave.batches,
       ...buildStairSolids(escadasNivel, (s) => stairArrivalTop(p, s).top),
@@ -1773,6 +1822,7 @@ export class ModelScene {
       this.realceCortina.camada,
       this.realceSub.camada,
       this.eixosOrigem.group,
+      this.lote3d,
     ];
     for (const o of partes) o.visible = !ligado;
   }
@@ -1809,6 +1859,10 @@ export class ModelScene {
     this.cortinaNaCena = [];
     for (const g of this.terrenoNaCena) this.liberarTerreno(g);
     this.terrenoNaCena = [];
+    for (const filho of [...this.lote3d.children]) {
+      (filho as THREE.LineSegments).geometry?.dispose();
+      this.lote3d.remove(filho);
+    }
     this.grupoRealceCortina = [];
     this.realceCortina.dispose();
     this.realceSub.dispose();

@@ -31,7 +31,7 @@ export function sincronizarLigacoes3d(
   let est = POR_CENA.get(cena);
   if (!est) {
     const vis = new LigacoesNaCena();
-    vis.grupo.userData = { semPick: true };
+    vis.grupo.userData = { semPick: true, naoCapturar: true };
     cena.add(vis.grupo);
     est = { vis, chave: '' };
     POR_CENA.set(cena, est);

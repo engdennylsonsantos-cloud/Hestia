@@ -190,7 +190,7 @@ export const poolPolygon = (pool: Pool, type: PoolType): MultiPolygon => {
   return outer.length >= 3 ? [[outer, ...poolHoles(pool)]] : [];
 };
 
-/** Área líquida em planta (contorno menos furos), m². */
+/** Área líquida em planta (contorno menos furos), metros quadrados. */
 export const poolArea = (pool: Pool, type: PoolType): number => multiArea(poolPolygon(pool, type));
 
 /** Perímetro do contorno externo, m. */
@@ -220,7 +220,7 @@ export function poolWaterRing(pool: Pool, type: PoolType): Vec2[] {
   return poolWaterPolygon(pool, type)[0]?.[0] ?? [];
 }
 
-/** Área da superfície da água, m². */
+/** Área da superfície da água, metros quadrados. */
 export const poolWaterArea = (pool: Pool, type: PoolType): number => multiArea(poolWaterPolygon(pool, type));
 
 /** Profundidade média da água (fundo inclinado usa a média entre raso e fundo), m. */

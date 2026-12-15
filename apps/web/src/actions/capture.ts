@@ -25,11 +25,12 @@ import {
   type CaptureResult,
   type NormalizedCapture,
 } from '@hestia/action-api';
-import { sectionAnnotationsOf, sheetOf, type Id, type Project, type Sheet } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type Sheet } from '@hestia/model';
 import {
   LIGHT,
   PlanFrame,
   SectionFrame,
+  apresentacoesDaDisciplinaNoDesenho,
   buildSheetDrawList,
   drawPlanCpu,
   extensaoDoModelo,
@@ -170,6 +171,7 @@ function capturarPlanta(deps: CaptureDeps, n: NormalizedCapture): CaptureResult 
   }
   const v = viewportDaPlanta(p, levelId, n.bbox, n.width, n.height);
   const frame = new PlanFrame({ setSlot: () => undefined, setBackground: () => undefined });
+  const hidden = hiddenElementIdsOf(p, planHiddenOf(p, levelId));
   const update = planFrameUpdateOf({
     project: p,
     version: deps.version?.() ?? 0,
@@ -187,7 +189,7 @@ function capturarPlanta(deps: CaptureDeps, n: NormalizedCapture): CaptureResult 
     hover: null,
     preview: [],
     inference: null,
-    hidden: new Set<Id>(),
+    hidden: new Set<Id>(hidden),
     revealed: new Set<Id>(),
     resolve: (id) => ({ levelId: id, walls: {}, clusters: [] }),
     lang: 'pt',
@@ -202,9 +204,10 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   const sectionId = n.sectionId as Id;
   const view = p.views.find((x) => x.id === sectionId);
   if (!view) throw new ActionError('not_found', `corte/elevação inexistente: "${sectionId}"`, { sectionId });
-  const section = computeSection(p, { a: view.a, b: view.b, depth: view.depth });
+  const section = computeSection(p, sectionLineOf(p, view));
   const v = viewportComCaixa(sectionBox(section), n.width, n.height);
   const frame = new SectionFrame();
+  const hidden = hiddenElementIdsOf(p, view.hidden);
   const dl = frame.drawList(
     {
       project: p,
@@ -214,8 +217,11 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
       theme: THEME,
       dark: false,
       showGrid: false,
+      hidden: new Set<Id>(hidden),
       annotations: sectionAnnotationsOf(view),
       levelExtents: view.levelExtents,
+      levelHeads: view.levelHeads,
+      apresentacoes: apresentacoesDaDisciplinaNoDesenho(p, view.discipline ?? DEFAULT_DISCIPLINE),
       thinLines: false,
     },
     v,
@@ -251,6 +257,24 @@ export function cameraDaCaptura(
   return cam;
 }
 
+/**
+ * Oculta da cena os aparatos de edição que não fazem parte do desenho capturado: eixos da origem, gizmo do componente,
+ * prévias/fantasmas, realces e demais camadas marcadas para não sair na captura. Devolve a restauração das visibilidades.
+ */
+export function ocultarAjudasDaCaptura3D(raiz: THREE.Object3D): () => void {
+  const alterados: Array<{ obj: THREE.Object3D; visivel: boolean }> = [];
+  raiz.traverse((o) => {
+    const u = o.userData as Record<string, unknown>;
+    const ajuda = u.eixosOrigem === true || u.eixoOrigem !== undefined || u.gizmoComponente === true || u.ghost === true || u.naoCapturar === true;
+    if (!ajuda || !o.visible) return;
+    alterados.push({ obj: o, visivel: o.visible });
+    o.visible = false;
+  });
+  return () => {
+    for (const { obj, visivel } of alterados) obj.visible = visivel;
+  };
+}
+
 function capturar3d(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   // Sem preparo (primeira montagem) a cena pode existir vazia; o host decide se tenta de novo.
   deps.prepare3d?.();
@@ -269,6 +293,7 @@ function capturar3d(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
     preserveDrawingBuffer: true,
   });
   const fundoAnterior = viva.scene.background;
+  const restaurarAjudas = ocultarAjudasDaCaptura3D(viva.scene);
   try {
     renderizador.setPixelRatio(1);
     renderizador.setSize(n.width, n.height, false);
@@ -281,6 +306,7 @@ function capturar3d(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
     if (e instanceof ActionError) throw e;
     throw new ActionError('internal', `falha ao renderizar o 3D: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
+    restaurarAjudas();
     viva.scene.background = fundoAnterior;
     try {
       renderizador.dispose();

@@ -64,10 +64,11 @@ use render_raster::params::{
 };
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
-    capture_batch_spp, extract_window_portals, pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal,
-    CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE,
-    PATHTRACE_FLAG_HAS_PORTALS, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
+    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE,
+    PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
 };
+#[cfg(feature = "native")]
+use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -5561,6 +5562,7 @@ impl FrameGraph {
     /// Prévia ao vivo da captura com a cadeia real de pós (bloom, brilho de lente, tonemap): reduz o HDR filtrado dos blocos
     /// prontos para o canvas e o passa pelo mesmo caminho do quadro final; só os blocos prontos são trocados no canvas.
     /// Devolve `true` se o canvas mudou. Falhas não interrompem a captura (a prévia simples por bloco continua valendo).
+    #[cfg(feature = "native")]
     #[allow(clippy::too_many_arguments)]
     fn refresh_live_chain_preview(
         &mut self,

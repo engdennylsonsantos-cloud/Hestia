@@ -1,3 +1,4 @@
+import type { Lang } from '../i18n.ts';
 import type { Id, Project } from '../types.ts';
 import { plantaAnalisavel, type EntradaGeometria } from './plantaAnalisavel.ts';
 import type { PerfilCritico } from './perfis.ts';
@@ -18,8 +19,8 @@ export function notaDe(problemas: readonly ProblemaCritico[], nAmbientes: number
 }
 
 /** Analisa a planta com o perfil dado. Pura: não altera nada. */
-export function analisarPlanta(planta: PlantaAnalisavel, perfil: PerfilCritico = PERFIL_PADRAO, regras: readonly Regra[] = TODAS_AS_REGRAS): ResultadoAnalise {
-  const ctx = { planta, perfil };
+export function analisarPlanta(planta: PlantaAnalisavel, perfil: PerfilCritico = PERFIL_PADRAO, regras: readonly Regra[] = TODAS_AS_REGRAS, lang?: Lang): ResultadoAnalise {
+  const ctx = { planta, perfil, ...(lang ? { lang } : {}) };
   const aplicadas = regras.filter((r) => r.aplica(ctx));
   const problemas = aplicadas.flatMap((r) => r.verifica(ctx));
   const ordem: Record<Severidade, number> = { grave: 0, importante: 1, observacao: 2 };
@@ -49,7 +50,7 @@ export function analisarPlanta(planta: PlantaAnalisavel, perfil: PerfilCritico =
  * Atalho: monta o resumo da planta e analisa. A geometria resolvida (contornos dos ambientes) vem do chamador; no app,
  * o adaptador do motor (`analisarProjetoResolvido`, em @hestia/engine) a calcula.
  */
-export function analisarProjeto(p: Project, perfil: PerfilCritico = PERFIL_PADRAO, geo: EntradaGeometria): ResultadoAnalise & { planta: PlantaAnalisavel } {
+export function analisarProjeto(p: Project, perfil: PerfilCritico = PERFIL_PADRAO, geo: EntradaGeometria, lang?: Lang): ResultadoAnalise & { planta: PlantaAnalisavel } {
   const planta = plantaAnalisavel(p, geo);
-  return { ...analisarPlanta(planta, perfil), planta };
+  return { ...analisarPlanta(planta, perfil, TODAS_AS_REGRAS, lang), planta };
 }

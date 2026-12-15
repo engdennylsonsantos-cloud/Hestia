@@ -10,8 +10,8 @@ function mascaraCirculo(cx: string, cy: string, rExpr: string, borda: boolean): 
   const pts: [string, string][] = [];
   for (let i = 0; i < 16; i++) {
     const a = (2 * Math.PI * i) / 16;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: expressão geométrica paramétrica
+    const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     pts.push([`(${cx}) + (${rExpr}) * ${c}`, `(${cy}) + (${rExpr}) * ${s}`]);
   }
   return { tipo: 'mascara', pontos: pts, borda };
@@ -179,7 +179,7 @@ export function simboloQuadroEsquematico(): Simbolo2D {
     { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
   ];
   for (let k = 1; k <= 9; k++) {
-    const f = (k / 10).toFixed(2);
+    const f = (k / 10).toFixed(2); // units-ok: expressão geométrica paramétrica
     primitivos.push({ tipo: 'linha', de: [`L * ${f}`, '0'], ate: [`L * ${f}`, `P * ${f}`] });
   }
   return simboloEletricoPlanta('Quadro de distribuição (planta)', primitivos);
@@ -206,7 +206,7 @@ export function simboloCaixaEsquematico(tipo: '4x2' | '4x4' | 'octogonal' | 'pas
     const pts: [string, string][] = [];
     for (let k = 0; k < 8; k++) {
       const a = Math.PI / 8 + (k * Math.PI) / 4;
-      pts.push([`L / 2 + (L * 0.46) * ${Math.cos(a).toFixed(4)}`, `P / 2 + (L * 0.46) * ${Math.sin(a).toFixed(4)}`]);
+      pts.push([`L / 2 + (L * 0.46) * ${Math.cos(a).toFixed(4)}`, `P / 2 + (L * 0.46) * ${Math.sin(a).toFixed(4)}`]); // units-ok: expressão geométrica paramétrica
     }
     return simboloEletricoPlanta('Caixa octogonal (planta)', [
       { tipo: 'mascara', pontos: pts, borda: true },
@@ -238,8 +238,8 @@ export function simboloLuminariaTetoEsquematico(): Simbolo2D {
   ];
   for (let k = 0; k < 8; k++) {
     const a = (Math.PI / 4) * k;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: expressão geométrica paramétrica
+    const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     primitivos.push({
       tipo: 'linha',
       de: [`${cx} + (min(L, P) * 0.33) * ${c}`, `${cy} + (min(L, P) * 0.33) * ${s}`],

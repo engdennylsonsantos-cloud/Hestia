@@ -47,6 +47,8 @@ export class TuboTool extends ToolBase {
   private porta: LigacaoAberta | null = null;
   private meio: MeioDeTubo | null = null;
   private reuso: readonly Component[] = [];
+  /** Último trecho conferido: mover o cursor dentro do mesmo trecho (ou clicar logo após a prévia) não refaz a rota. */
+  private verificacaoCache: { projeto: object; chave: string; avisos: string[]; verificacao: Verificacao } | null = null;
   private cursor3d: [number, number, number] | null = null;
   private segs3d: SegmentoPrevia3D[] = [];
   private eixoAtivo: { origem: Vec2; ponto: Vec2; rotulo: string } | null = null;
@@ -77,6 +79,7 @@ export class TuboTool extends ToolBase {
 
   protected reset(): void {
     this.items = [];
+    this.verificacaoCache = null;
     this.inf = null;
     this.inicio = null;
     this.bloqueio = null;
@@ -142,10 +145,16 @@ export class TuboTool extends ToolBase {
     return false;
   }
 
+  private contextoCache: { projeto: object; chave: string; valor: ContextoTraco } | null = null;
+
   /** Família escolhida (opções) ou a padrão do domínio, e as pontas dela; avisa e devolve null se faltar algo. */
   protected contexto(): ContextoTraco | null {
-    const fams = this.env.project().componentFamilies;
+    const projeto = this.env.project();
+    const fams = projeto.componentFamilies;
     const id = this.cfg.familiaInicial(fams, this.env.options().componentFamilyId);
+    const chave = `${this.cfg.id}|${id}|${this.opc.dn}|${this.env.options().componentFamilyId ?? ''}|${fams?.[id] !== undefined ? 'p' : 'b'}`;
+    const cache = this.contextoCache;
+    if (cache && cache.projeto === projeto && cache.chave === chave) return cache.valor;
     // Sem a família no projeto, usa a da biblioteca MEP (ela entra no projeto junto com o primeiro trecho, em `criar`).
     const familia = fams?.[id] ?? familiaDaBiblioteca(id);
     if (!familia) {
@@ -165,7 +174,9 @@ export class TuboTool extends ToolBase {
     // A ponta do trecho em curso nasce com o DN do painel. Sem ele a captura de porta compararia o diâmetro do tubo (DN, 20 mm)
     // com o `De` da caixa/dispositivo (25 mm para o DN 20) e recusaria a entrada mesmo com bitola nominal igual.
     const comDn = (l: typeof pontas.inicio): typeof pontas.inicio => ({ ...l, dnNominal: this.opc.dn });
-    return { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) } };
+    const valor: ContextoTraco = { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) } };
+    this.contextoCache = { projeto, chave, valor };
+    return valor;
   }
 
   /** Há redução no projeto: a captura de porta ignora a bitola. */
@@ -471,7 +482,34 @@ export class TuboTool extends ToolBase {
    * Plano e viabilidade do trecho `a`→`b` SEM gravar (o clique e a prévia usam a mesma conta): a cadeia de pontos e de instâncias, ou o
    * bloqueio com motivo e sugestão (`naFala`: a sugestão entra na fala). Com meio de tubo na origem ou no alvo, a rota até lá (F5).
    */
+  private chaveVerificacao(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): string {
+    const ponto = (q: PontoTubo): string =>
+      `${q.xyz.join(',')}|${q.derivacao === true ? 'd' : ''}|${q.alvo !== null ? `${q.alvo.componentId}:${q.alvo.ligacaoId}` : ''}|${q.direcao?.join(',') ?? ''}|${q.emenda ?? ''}|${q.saidaDeTubo?.join(',') ?? ''}`;
+    return [
+      this.id, ctx.familia.id, ctx.pontas.inicio.id, ctx.pontas.fim.id,
+      this.opc.dn, this.opc.z, this.opc.modoCota, this.opc.declividade, this.opc.usarDeclividadePadrao === true ? '1' : '0',
+      this.opc.embutido === false ? '0' : '1', this.declividade(ctx), this.env.levelId(), this.uiLang(),
+      ponto(a), ponto(b),
+    ].join('|');
+  }
+
   protected verificar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao {
+    const projeto = this.env.project();
+    const chave = this.chaveVerificacao(ctx, a, b);
+    const cache = this.verificacaoCache;
+    if (cache && cache.projeto === projeto && cache.chave === chave) {
+      avisos.push(...cache.avisos);
+      return cache.verificacao;
+    }
+    const avisosCalculados: string[] = [];
+    const verificacao = this.calcularTraco(ctx, a, b, avisosCalculados);
+    this.verificacaoCache = { projeto, chave, avisos: avisosCalculados, verificacao };
+    avisos.push(...avisosCalculados);
+    return verificacao;
+  }
+
+  /** Conta comum do traçado (Tubo rígido): a rota do trecho entre `a` e `b`, sem gravar. */
+  private calcularTraco(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao {
     const ent = this.entrada(ctx);
     if (!tipoSemConexoes(ctx.familia.id) && ent.regras) {
       const ptsCurva = pontosParedeCurva(

@@ -117,6 +117,57 @@ export function criarPedidoDeQuadro(agendador: AgendadorDeQuadro, aoDesenhar: ()
   };
 }
 
+/** Coalescedor de um valor qualquer (ex.: último ponteiro da prévia) para o próximo quadro. */
+export interface CoalescedorDeValor<T> {
+  /** Guarda o valor mais recente e garante UM único quadro agendado, mesmo com vários eventos. */
+  agendar(valor: T): void;
+  /** Fim do gesto/evento: cancela o quadro pendente e aplica agora o valor mais recente; false se não havia nada. */
+  soltar(): boolean;
+  /** Descarta o valor pendente sem aplicar (desmontagem). */
+  cancelar(): void;
+  pendente(): boolean;
+}
+
+/** Aplica uma vez por quadro o último valor agendado; valores intermediários do mesmo quadro são substituídos. */
+export function criarCoalescedorDeValor<T>(agendador: AgendadorDeQuadro, aplicar: (valor: T) => void): CoalescedorDeValor<T> {
+  let valor: T | null = null;
+  let tem = false;
+  let pedido: number | null = null;
+  const rodar = (): void => {
+    pedido = null;
+    if (!tem) return;
+    tem = false;
+    const v = valor as T;
+    valor = null;
+    aplicar(v);
+  };
+  return {
+    agendar(v) {
+      valor = v;
+      tem = true;
+      pedido ??= agendador.agendar(rodar);
+    },
+    soltar() {
+      if (pedido !== null) {
+        agendador.cancelar(pedido);
+        pedido = null;
+      }
+      if (!tem) return false;
+      rodar();
+      return true;
+    },
+    cancelar() {
+      if (pedido !== null) {
+        agendador.cancelar(pedido);
+        pedido = null;
+      }
+      tem = false;
+      valor = null;
+    },
+    pendente: () => pedido !== null,
+  };
+}
+
 /** Campos de `UiState` que `visibilityOf` lê além do projeto e do `viewTemp` da vista (ver `viewVisibility.ts`). */
 export interface CamposDeVisibilidade {
   view: string;

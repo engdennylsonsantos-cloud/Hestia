@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- inserção de blocos no viewport reúne transformação, prévia e commit no mesmo fluxo. */
 import {
   caixaLocalDoComponente,
   corposDoNivel,

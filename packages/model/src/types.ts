@@ -1170,6 +1170,12 @@ export interface SectionView {
   a: Vec2;
   b: Vec2;
   depth: number;
+  /**
+   * Vértices intermediários da linha segmentada em planta, do primeiro salto até o último (sem repetir `a`/`b`).
+   * Ausente ou vazio = linha reta a→b, como nos projetos antigos. Cada trecho corta no seu próprio plano e a vista
+   * junta os trechos ao longo do eixo do corte.
+   */
+  vertices?: Vec2[];
   /** Identificação curta da marca (ex.: "A"). Ausente = usa `name`. */
   number?: string;
   /** Título completo para a prancha (ex.: "Corte AA — Escada"). Ausente = usa `name`. */

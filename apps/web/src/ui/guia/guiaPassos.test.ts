@@ -93,7 +93,7 @@ describe('M63 · dados do guia de uso', () => {
   });
 
   it('não tem emoji nem nome de norma nos textos', () => {
-    const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+    const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]|\u{FE0F}/u;
     for (const shard of [PT_MEP029_GUIA, EN_MEP029_GUIA]) {
       for (const texto of Object.values(shard)) {
         expect(texto).not.toMatch(emoji);

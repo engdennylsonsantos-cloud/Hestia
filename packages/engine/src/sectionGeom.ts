@@ -7,8 +7,13 @@ import { convexHull, orientedRect, triangulate, unionClipper, type MultiPolygon,
 export interface SectionLine {
   a: Vec2;
   b: Vec2;
-  /** Profundidade visível além do plano de corte. */
+  /** Profundidade visível além do plano de corte (por trecho, no corte segmentado). */
   depth: number;
+  /**
+   * Vértices intermediários da linha segmentada (sem repetir `a`/`b`). Ausente = corte reto a→b. Cada trecho corta
+   * no seu próprio plano e a projeção é contínua ao longo do eixo do corte.
+   */
+  vertices?: Vec2[];
 }
 
 /** Tolerância (m) para descartar intervalos de corte de tamanho nulo. */

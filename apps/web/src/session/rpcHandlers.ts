@@ -16,6 +16,8 @@
 import {
   ActionError,
   type ActionResult,
+  type CaptureBBox,
+  type CaptureCamera,
   type CapturePort,
   type CaptureRequest,
   type CaptureKind,
@@ -278,6 +280,8 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
   };
   const width = lado('width');
   const height = lado('height');
+  const camera = params.camera === undefined ? undefined : (params.camera as unknown as CaptureCamera);
+  const bbox = params.bbox === undefined ? undefined : (params.bbox as unknown as CaptureBBox);
   return {
     kind: kind as CaptureKind,
     ...(levelId === undefined ? {} : { levelId }),
@@ -285,6 +289,8 @@ function pedidoDeCaptura(params: Readonly<Record<string, unknown>>): CaptureRequ
     ...(sheetId === undefined ? {} : { sheetId }),
     ...(width === undefined ? {} : { width }),
     ...(height === undefined ? {} : { height }),
+    ...(camera === undefined ? {} : { camera }),
+    ...(bbox === undefined ? {} : { bbox }),
   };
 }
 

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- shard de dicionário do editor de famílias (7 idiomas); a paridade é garantida pelo tipo. */
 import { PT_GERADORES, EN_GERADORES, ES_GERADORES, DE_GERADORES, FR_GERADORES, IT_GERADORES, PL_GERADORES } from './familiasGeradores.ts';
 import { PT_CORPO, EN_CORPO, ES_CORPO, DE_CORPO } from './familiasCorpo.ts';
 import { FR_CORPO, IT_CORPO, PL_CORPO } from './familiasCorpoOutros.ts';

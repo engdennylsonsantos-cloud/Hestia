@@ -1,5 +1,5 @@
 import { areaTableAllRows, resolveLevel } from '@hestia/engine';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionPoints, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawList, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
@@ -223,15 +223,14 @@ export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt
 }
 
 /** Corte ou elevação de uma vista de seção do projeto na escala da vista, centrada na caixa do corte. */
-export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): ViewportParts {
+export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) return emptyParts();
   const trabalho = view.discipline ?? DEFAULT_DISCIPLINE;
   const apresentacoes = apresentacoesDaDisciplinaNoDesenho(p, trabalho);
   const pp = withSheetScale(p, { kind: 'section', sectionId }, vp.scale);
-  const pts = sectionPoints(p, view);
   // O motor do corte não depende da escala: o resultado é reaproveitado entre escalas e entre chamadas.
-  const section = computeSectionCached(pp, { a: pts.a, b: pts.b, depth: view.depth });
+  const section = computeSectionCached(pp, sectionLineOf(p, view));
   const m = viewMappingOf(vp, centreOf(sectionBox(section)));
   // Hide in View da vista (elemento ou categoria), como na tela; o tom `hidden` da disciplina entra por `apresentacoes`.
   const oculto = ocultosNaPrancha(p, view.hidden, () => sectionAnnotationIds(view));
@@ -248,6 +247,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): Vi
     annotations: semAnotacoesOcultasDaSecao(sectionAnnotationsOf(view), oculto),
     levelExtents: view.levelExtents,
     levelHeads: view.levelHeads,
+    lang,
   });
   return partsOf(list, toPaper(vp, m), LIGHT);
 }

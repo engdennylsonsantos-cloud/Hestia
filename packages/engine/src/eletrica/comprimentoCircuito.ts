@@ -1,6 +1,7 @@
 import { isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { resolverComponente } from '../componentes/instancia.ts';
 import { ligacaoNoMundo } from '../componentes/ligacoesEncaixe.ts';
+import { memoDoProjetoMotor } from '../memoProjeto.ts';
 
 /*
  * Comprimento do circuito pela REDE DE LIGAÇÕES (ficha C5): soma dos comprimentos dos trechos de eletroduto no caminho mais curto
@@ -20,6 +21,11 @@ export interface ComprimentoDoCircuito {
 
 /** Comprimento (m) da peça: distância entre as duas primeiras ligações de eletroduto; 0 para dispositivos ou peça sem duas pontas. */
 export function comprimentoDaPeca(p: Project, c: Component): number {
+  if (p.elements[c.id] !== c) return comprimentoDaPecaCalculado(p, c);
+  return memoDoProjetoMotor(p, `eletrica:comprimentoPeca|${c.id}`, () => comprimentoDaPecaCalculado(p, c));
+}
+
+function comprimentoDaPecaCalculado(p: Project, c: Component): number {
   if (p.componentFamilies?.[c.familyId]?.categoria === 'dispositivo_eletrico') return 0;
   const pontas = (resolverComponente(p, c).ligacoes ?? []).filter((l) => l.dominio === 'eletroduto').map((l) => ligacaoNoMundo(l, c).posicaoMundo);
   const [a, b] = pontas;
@@ -29,53 +35,58 @@ export function comprimentoDaPeca(p: Project, c: Component): number {
 /**
  * Vizinhos por conexão gravada, nos dois sentidos (só instâncias que existem). Ficha M59: o dispositivo que está DENTRO de uma caixa
  * (`Component.caixaId`) também é vizinho da caixa, mesmo sem eletroduto entre os dois; o custo desse passo é zero (dispositivo vale 0 m).
+ * Memorizado por projeto imutável (a mesma topologia serve a todos os circuitos que abrem a consulta).
  */
 function vizinhos(p: Project): Map<Id, Set<Id>> {
-  const mapa = new Map<Id, Set<Id>>();
-  const liga = (a: Id, b: Id): void => {
-    const s = mapa.get(a) ?? new Set<Id>();
-    s.add(b);
-    mapa.set(a, s);
-  };
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e)) continue;
-    for (const cx of Object.values(e.ligacoes ?? {})) {
-      if (isComponent(p.elements[cx.componenteId])) {
-        liga(e.id, cx.componenteId);
-        liga(cx.componenteId, e.id);
+  return memoDoProjetoMotor(p, 'eletrica:vizinhos', () => {
+    const mapa = new Map<Id, Set<Id>>();
+    const liga = (a: Id, b: Id): void => {
+      const s = mapa.get(a) ?? new Set<Id>();
+      s.add(b);
+      mapa.set(a, s);
+    };
+    for (const e of Object.values(p.elements)) {
+      if (!isComponent(e)) continue;
+      for (const cx of Object.values(e.ligacoes ?? {})) {
+        if (isComponent(p.elements[cx.componenteId])) {
+          liga(e.id, cx.componenteId);
+          liga(cx.componenteId, e.id);
+        }
+      }
+      if (e.caixaId !== undefined && e.caixaId !== e.id && isComponent(p.elements[e.caixaId])) {
+        liga(e.id, e.caixaId);
+        liga(e.caixaId, e.id);
       }
     }
-    if (e.caixaId !== undefined && e.caixaId !== e.id && isComponent(p.elements[e.caixaId])) {
-      liga(e.id, e.caixaId);
-      liga(e.caixaId, e.id);
-    }
-  }
-  return mapa;
+    return mapa;
+  });
 }
 
 /** Distâncias mínimas (m) a partir do quadro e o nó anterior de cada um no caminho (Dijkstra; o custo é o comprimento da peça em que se entra). */
 function caminhos(p: Project, origem: Id): { dist: Map<Id, number>; anterior: Map<Id, Id> } {
-  const viz = vizinhos(p);
-  const anterior = new Map<Id, Id>();
-  const dist = new Map<Id, number>([[origem, 0]]);
-  const abertos = new Set<Id>([origem]);
-  while (abertos.size > 0) {
-    let atual: Id | undefined;
-    for (const id of abertos) if (atual === undefined || (dist.get(id) ?? Infinity) < (dist.get(atual) ?? Infinity)) atual = id;
-    if (atual === undefined) break;
-    abertos.delete(atual);
-    for (const v of viz.get(atual) ?? []) {
-      const e = p.elements[v];
-      if (!isComponent(e)) continue;
-      const d = (dist.get(atual) ?? 0) + comprimentoDaPeca(p, e);
-      if (d < (dist.get(v) ?? Infinity) - 1e-12) {
-        dist.set(v, d);
-        anterior.set(v, atual);
-        abertos.add(v);
+  return memoDoProjetoMotor(p, `eletrica:caminhos|${origem}`, () => {
+    const viz = vizinhos(p);
+    const anterior = new Map<Id, Id>();
+    const dist = new Map<Id, number>([[origem, 0]]);
+    const abertos = new Set<Id>([origem]);
+    while (abertos.size > 0) {
+      let atual: Id | undefined;
+      for (const id of abertos) if (atual === undefined || (dist.get(id) ?? Infinity) < (dist.get(atual) ?? Infinity)) atual = id;
+      if (atual === undefined) break;
+      abertos.delete(atual);
+      for (const v of viz.get(atual) ?? []) {
+        const e = p.elements[v];
+        if (!isComponent(e)) continue;
+        const d = (dist.get(atual) ?? 0) + comprimentoDaPeca(p, e);
+        if (d < (dist.get(v) ?? Infinity) - 1e-12) {
+          dist.set(v, d);
+          anterior.set(v, atual);
+          abertos.add(v);
+        }
       }
     }
-  }
-  return { dist, anterior };
+    return { dist, anterior };
+  });
 }
 
 /**

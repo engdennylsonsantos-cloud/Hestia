@@ -26,8 +26,8 @@ export function simboloCircularComMascara(cx: string, cy: string, rx: string, ry
   const pts: [string, string][] = [];
   for (let i = 0; i < 16; i++) {
     const a = (2 * Math.PI * i) / 16;
-    const c = Math.cos(a).toFixed(4);
-    const s = Math.sin(a).toFixed(4);
+    const c = Math.cos(a).toFixed(4); // units-ok: expressão geométrica paramétrica
+    const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     pts.push([`(${cx}) + (${rx}) * ${c}`, `(${cy}) + (${ry}) * ${s}`]);
   }
   return simboloComMascara(pts, extra, borda);
@@ -40,8 +40,8 @@ function poligonoOval(rxExpr: string, ryExpr: string, n = 24, assimetria = 0.08)
     const a = (2 * Math.PI * i) / n;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    const uF = (c * (1 + assimetria * s)).toFixed(5);
-    const vF = s.toFixed(5);
+    const uF = (c * (1 + assimetria * s)).toFixed(5); // units-ok: expressão geométrica paramétrica
+    const vF = s.toFixed(5); // units-ok: expressão geométrica paramétrica
     pontos.push([`(${rxExpr}) * ${uF}`, `(${ryExpr}) * ${vF}`]);
   }
   return { tipo: 'poligono', pontos };

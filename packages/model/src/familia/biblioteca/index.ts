@@ -26,6 +26,8 @@ import { ELETRICA_CORRUGADO_FAMILIAS } from './eletricaCorrugado.ts';
 import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
 import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
+import { BANHEIRAS } from './banhoBanheiras.ts';
+import { DUCHAS } from './banhoDucha.ts';
 import { LOUCAS_SANITARIAS } from './loucasSanitarias.ts';
 import { RESERVATORIO_PRUMADAS } from './reservatorioPrumadas.ts';
 import { EQUIPAMENTOS_HIDRO } from './equipamentosHidro.ts';
@@ -89,6 +91,8 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...QUADROS_ELETRICOS,
   ...APARELHOS_COZINHA_SERVICO,
   ...APARELHOS_BANHO,
+  ...BANHEIRAS,
+  ...DUCHAS,
   ...LOUCAS_SANITARIAS,
   ...RESERVATORIO_PRUMADAS,
   ...EQUIPAMENTOS_HIDRO,

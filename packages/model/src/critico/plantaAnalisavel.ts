@@ -1,9 +1,12 @@
-import { arcFromSagitta, arcPointAt, arcTangentAt, boxOf, pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
+import { boxOf, pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { levelAbove, levelElevation, wallType } from '../queries.ts';
 import { localizacaoDe } from '../localizacao.ts';
 import { roomCeilingHeight, roomsOnLevel } from '../room.ts';
-import { isComponent, isOpening, isRamp, isStair, isWall, type Component, type Id, type Opening, type Project, type Wall } from '../types.ts';
+import { isBeam, isComponent, isOpening, isRamp, isSlab, isStair, isWall, type Component, type Id, type Opening, type Project } from '../types.ts';
+import { categoryById } from '../areaPlan.ts';
+import { slabPolygon } from '../slab.ts';
 import { wallThicknessOf } from '../wallType.ts';
+import { aberturasDaCortina, fatoresDeAbertura, pontoDaParede, PLANOS_DE_GIRO } from './plantaCortina.ts';
 import { isFurniture } from '../furniture/geometry.ts';
 import type { Furniture } from '../furniture/types.ts';
 import type { StairLanding, StairRun } from '../stairTypes.ts';
@@ -58,32 +61,6 @@ function orientacaoDe(n: Vec2, norteRad: number): Orientacao {
   return nomes[Math.round(graus / 45) % 8]!;
 }
 
-/** Ponto e tangente do eixo da parede a `offset` metros do início (arco incluído). */
-function pontoDaParede(w: Wall, offset: number): { c: Vec2; u: Vec2 } {
-  const arc = arcFromSagitta(w.a, w.b, w.sag);
-  if (arc && Math.abs(w.sag) > 1e-9) {
-    const t = Math.min(1, Math.max(0, offset / arc.length));
-    return { c: arcPointAt(arc, t), u: arcTangentAt(arc, t) };
-  }
-  const L = distancia(w.a, w.b) || 1;
-  const u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
-  return { c: { x: w.a.x + u.x * offset, y: w.a.y + u.y * offset }, u };
-}
-
-const FATOR_VENTILACAO: Record<string, number> = {
-  fixed: 0,
-  sliding: 0.5,
-  hung: 0.5,
-  tilt: 0.5,
-  casement: 0.5,
-  hinged: 0.9,
-  pivotwin: 0.9,
-  louver: 0.8,
-  pocket: 0.5,
-};
-
-const PLANOS_DE_GIRO = new Set(['swing', 'double', 'pivot', 'hinged']);
-
 export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnalisavel {
   const avisos: string[] = [];
   const loc = localizacaoDe(p);
@@ -101,7 +78,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       }
       const med = medirPoligono(poly);
       if (med.area < 0.2) continue;
-      const u = usoDoAmbiente(r.name, r.categoryId);
+      const categoria = categoryById(p, r.categoryId);
+      const u = usoDoAmbiente(r.name, r.categoryId, categoria?.name);
       ambientes.push({
         id: r.id,
         nome: r.name || r.number || r.id,
@@ -176,8 +154,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       const ladoFolha = giraPara === 'esquerda' ? esquerda : giraPara === 'direita' ? direita : null;
       const dobradica: 'a' | 'b' | null = giraPara && tipo.leaves === 1 ? (o.flipHand ? 'b' : 'a') : null;
       const varredura = giraPara ? varreduraDaFolha({ c, u, n, espessura: esp, largura, giraPara, folhas: tipo.leaves, flipHand: !!o.flipHand }) : undefined;
-      // Porta cega não ventila; porta envidraçada conta metade; vão livre para o exterior (ex.: para a varanda) ventila inteiro.
-      const fator = ehPorta ? (vaoLivre ? 1 : tipo.leafStyle === 'glass' || tipo.leafStyle === 'fullglass' ? 0.5 : 0) : (FATOR_VENTILACAO[tipo.plan] ?? 0.5);
+      // Porta cega não ventila; porta/janela de vidro conta a fração de vidro/operável; vão livre ventila inteiro.
+      const fatores = fatoresDeAbertura(tipo, ehPorta);
       aberturas.push({
         id: o.id,
         tipo: ehPorta ? 'porta' : 'janela',
@@ -193,7 +171,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
         peitoril,
         larguraLivre: largura,
         areaVao: largura * altura,
-        fatorVentilacao: fator,
+        fatorIluminacao: fatores.ilum,
+        fatorVentilacao: fatores.vent,
         folhas: tipo.leaves,
         vaoLivre,
         plano: tipo.plan,
@@ -212,14 +191,19 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
         flipFacing: !!o.flipFacing,
       });
     }
+    // paredes cortina: cada região de células conta como janela (iluminação pela parte de vidro; ventilação pela parte operável/esquadria)
+    for (const w of paredes) {
+      for (const ab of aberturasDaCortina({ p, w, nivelId: nivel.id, ladoEm, orientacaoDe: (n) => orientacaoDe(n, loc.norteVerdadeiro) })) aberturas.push(ab);
+    }
+
     const porAmb = new Map(ambientes.map((a) => [a.id, a]));
     for (const ab of aberturas) {
       for (const l of [ab.esquerda, ab.direita]) if (l.tipo === 'ambiente') porAmb.get(l.ambienteId!)?.aberturaIds.push(ab.id);
       const amb = ab.paraExterior ? porAmb.get(ab.ambienteInterno!) : undefined;
-      // Janela conta o vão inteiro; porta envidraçada exterior conta metade (parte opaca e caixilho).
-      const iluminante = ab.tipo === 'janela' || ab.fatorVentilacao > 0;
-      if (amb && iluminante) {
-        amb.areaJanelas += ab.tipo === 'janela' ? ab.areaVao : ab.areaVao * 0.5;
+      // Janela/parede cortina conta a área de vidro; porta envidraçada conta a fração de vidro; ventilação pela parte operável.
+      const ilum = ab.fatorIluminacao ?? (ab.tipo === 'janela' ? 1 : ab.fatorVentilacao > 0 ? 0.5 : 0);
+      if (amb && (ilum > 0 || ab.fatorVentilacao > 0)) {
+        amb.areaJanelas += ab.areaVao * ilum;
         amb.areaVentilacao += ab.areaVao * ab.fatorVentilacao;
         amb.temJanelaExterior = true;
       }
@@ -268,6 +252,14 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
     }
     for (const m of moveis) if (m.ambienteId) porAmb.get(m.ambienteId)?.moveisIds.push(m.id);
 
+    const lajes = Object.values(p.elements)
+      .filter(isSlab)
+      .filter((sl) => sl.levelId === nivel.id)
+      .map((sl) => ({ id: sl.id, poligono: slabPolygon(sl) }));
+    const vigas = Object.values(p.elements)
+      .filter(isBeam)
+      .filter((bm) => bm.levelId === nivel.id)
+      .map((bm) => ({ id: bm.id, a: bm.a, b: bm.b, sag: bm.sag ?? 0, espessura: p.beamTypes?.[bm.typeId]?.width ?? 0.15 }));
     pavimentos.push({
       id: nivel.id,
       nome: nivel.name,
@@ -280,6 +272,8 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       escadas: [],
       moveis,
       paredes: paredes.map((w) => ({ id: w.id, a: w.a, b: w.b, sag: w.sag, espessura: wallThicknessOf(wallType(p, w)) })),
+      lajes,
+      vigas,
       areaAmbientes: ambientes.reduce((s, a) => s + a.area, 0),
       areaCirculacao: ambientes.filter((a) => a.zona === 'circulacao').reduce((s, a) => s + a.area, 0),
     });
@@ -291,8 +285,18 @@ export function plantaAnalisavel(p: Project, geo: EntradaGeometria): PlantaAnali
       if (b.uso !== 'banho') continue;
       const vizinhos = new Set(pv.conexoes.flatMap((c) => (c.a === b.id ? [c.b] : c.b === b.id ? [c.a] : [])));
       if (vizinhos.size !== 1) continue;
-      const q = pv.ambientes.find((a) => a.id === [...vizinhos][0] && a.uso === 'quarto');
+      const unico = [...vizinhos][0];
+      const q = pv.ambientes.find((a) => a.id === unico && a.uso === 'quarto');
       if (q) q.suite = true;
+      else {
+        const cl = pv.ambientes.find((a) => a.id === unico && a.uso === 'closet');
+        if (cl) {
+          const doCloset = new Set(pv.conexoes.flatMap((c) => (c.a === cl.id ? [c.b] : c.b === cl.id ? [c.a] : [])));
+          doCloset.delete(b.id);
+          const quartos = [...doCloset].map((id) => pv.ambientes.find((a) => a.id === id && a.uso === 'quarto')).filter((a): a is Ambiente => !!a);
+          if (quartos.length === 1 && doCloset.size === 1) quartos[0]!.suite = true;
+        }
+      }
     }
   }
 

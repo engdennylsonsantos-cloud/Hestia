@@ -9,7 +9,7 @@ import { Check, Group, NumField, Row, TextField } from './fields.tsx';
 import { useFormat } from './useUnits.ts';
 
 
-const ROOM_DEFAULT_COLOR = '#b8c4d4';
+import { ROOM_DEFAULT_COLOR } from './roomColor.ts';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 
@@ -227,7 +227,7 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
         <Row label={rooms.length > 1 ? t('pra_fld_perimeter_total') : t('pra_fld_perimeter')}><span className="val">{fmt('length', sum((r) => r.perimeter))}</span></Row>
         <Row label={rooms.length > 1 ? t('pra_fld_volume_total') : t('pra_fld_volume')}><span className="val">{fmt('volume', sum((r) => r.volume))}</span></Row>
         <Row label={t('pra_fld_area_percent')} htmlFor="p-rapct">
-          <NumField id="p-rapct" value={areaPercent.value} mixed={areaPercent.mixed} min={0} max={100} decimals={0} unit="%" onCommit={(v) => patch(ids, { areaPercent: v })} />
+          <NumField id="p-rapct" value={areaPercent.value} mixed={areaPercent.mixed} min={0} max={100} decimals={0} unit="%" onCommit={(v) => patch(ids, { areaPercent: v })} /> {/* units-ok: percentual de área do ambiente (0..100) */}
         </Row>
         <div className="hint">{t('pra_msg_area_percent')}</div>
       </Group>

@@ -14,7 +14,7 @@ export function previaDoComponenteEmPlanta(p: Project, c: Component, theme: Plan
   const out: PreviewItem[] = [];
   const vistos = new Set<string>();
   const chave = (pts: readonly { x: number; y: number }[], fechado: boolean): string =>
-    `${fechado ? 'c' : 'l'}:${pts.map((q) => `${q.x.toFixed(5)},${q.y.toFixed(5)}`).join(';')}`;
+    `${fechado ? 'c' : 'l'}:${pts.map((q) => `${q.x.toFixed(5)},${q.y.toFixed(5)}`).join(';')}`; // units-ok: chave de cache de contorno em coordenadas do modelo
   for (const traco of contornoDaPreviaEmPlanta(p, c, theme)) {
     const pts = traco.pts;
     if (pts.length < 2) continue;

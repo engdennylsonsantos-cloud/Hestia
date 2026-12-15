@@ -109,6 +109,24 @@ export interface SessionPort {
 
 export type ActionCaptureKind = 'plan' | '3d' | 'section' | 'sheet';
 
+export interface ActionCaptureVec3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface ActionCaptureCamera {
+  readonly eye: ActionCaptureVec3;
+  readonly target: ActionCaptureVec3;
+  readonly up?: ActionCaptureVec3;
+  readonly fov?: number;
+}
+
+export interface ActionCaptureBBox {
+  readonly min: { readonly x: number; readonly y: number };
+  readonly max: { readonly x: number; readonly y: number };
+}
+
 export interface ActionCaptureRequest {
   readonly kind: ActionCaptureKind;
   readonly levelId?: string;
@@ -116,6 +134,8 @@ export interface ActionCaptureRequest {
   readonly sheetId?: string;
   readonly width?: number;
   readonly height?: number;
+  readonly camera?: ActionCaptureCamera;
+  readonly bbox?: ActionCaptureBBox;
 }
 
 export interface ActionCaptureResult {

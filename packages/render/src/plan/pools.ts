@@ -1,6 +1,6 @@
 import { difference, multiArea, union, type Vec2 } from '@hestia/geom';
 import { poolParts, poolTroughRings } from '@hestia/engine';
-import { isPool, poolDefaultMepPoints, poolEdgePolygon, poolFrame, poolInfiniteSides, poolInternalGeoms, poolLevels, poolOutline, poolPolygon, poolResolved, poolSpasOf, poolTroughOf, poolTypeOf, poolWaterPolygon, poolWaterSurface, type Id, type Pool, type PoolType, type Project } from '@hestia/model';
+import { formatQuantity, isPool, poolDefaultMepPoints, poolEdgePolygon, poolFrame, poolInfiniteSides, poolInternalGeoms, poolLevels, poolOutline, poolPolygon, poolResolved, poolSpasOf, poolTroughOf, poolTypeOf, poolWaterPolygon, poolWaterSurface, unitsOf, type Id, type Pool, type PoolType, type Project } from '@hestia/model';
 import type { FloorOps } from './floors.ts';
 import { mix } from './color.ts';
 import { espessuraDeCorte, espessuraDeProjecao, type PlanPaint } from './style.ts';
@@ -121,7 +121,7 @@ function poolDetailOps(
     const pts = same.flatMap((q) => q.poly.flatMap((poly) => poly[0] ?? []));
     if (pts.length === 0) continue;
     const depth = lv.waterTop - Math.max(...same.map((q) => q.z1));
-    out.labels.push({ at: centroid(pts), text: `-${depth.toFixed(2)}`, color: st.suave, fontPx: 8, center: true });
+    out.labels.push({ at: centroid(pts), text: `-${formatQuantity(unitsOf(p), 'length', depth, { decimals: 2, withUnit: false })}`, color: st.suave, fontPx: 8, center: true });
   }
   // Fundo inclinado: traços de nível ao longo da rampa e seta do raso para o fundo.
   for (const g of poolInternalGeoms(el, type)) {

@@ -28,7 +28,7 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
     case 'unifilar':
       return unifilarPartsOf(p, v, lang);
     case 'section':
-      return sectionPartsOf(p, v.view.sectionId, v);
+      return sectionPartsOf(p, v.view.sectionId, v, lang);
     case 'familyDetail':
       return familyDetailPartsOf(p, v);
     case '3d':

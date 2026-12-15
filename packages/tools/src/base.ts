@@ -1,4 +1,4 @@
-import { newId, type DetailLine, type DetailRegion, type Dimension, type ElementTag, type Id, type RevisionCloud, type SectionAnnotations, type SpotAnnotation, type SymbolAnnotation, type TextNote, type Wall } from '@hestia/model';
+import { newId, type DetailLine, type DetailRegion, type Dimension, type ElementTag, type Id, type Project, type RevisionCloud, type SectionAnnotations, type SpotAnnotation, type SymbolAnnotation, type TextNote, type Wall } from '@hestia/model';
 import type { Inference, PointerInfo, PreviewItem, Tool, ToolEnv } from './types.ts';
 import { infer, type InferContext } from './infer.ts';
 import { floorEdges, floorVertices } from './floorPick.ts';
@@ -10,7 +10,7 @@ import { cadSnapIndexes } from './snapCad.ts';
 import { TOP_FACE_TOOLS } from './snapTopFace.ts';
 import type { Vec2 } from '@hestia/geom';
 import { t as translate, type DictKey, type Lang } from './i18n.ts';
-import { podeCapturar } from './visibilidade.ts';
+import { registrarCauda } from './snapAccel.ts';
 
 
 /**
@@ -18,6 +18,74 @@ import { podeCapturar } from './visibilidade.ts';
  * É o mesmo que as ferramentas de planta usam em `ToolBase.ctx` e que a vista 3D usa para pegar os pontos como na planta:
  * `levelId` e `mpp` (metros por pixel da captura) podem ser substituídos pelo plano de trabalho e pela câmera 3D.
  */
+/** Geometria base da captura da planta (independente do cursor, da ferramenta e do ponto anterior): cache por projeto imutável. */
+interface BaseCapturaPlanta {
+  hidden: ReadonlySet<Id> | undefined;
+  isVisible: ((w: Wall) => boolean) | undefined;
+  indexed: NonNullable<InferContext['indexed']>;
+  extraPoints: NonNullable<InferContext['extraPoints']>;
+  extraSegments: NonNullable<InferContext['extraSegments']>;
+  cad: NonNullable<InferContext['cad']>;
+}
+
+const BASE_CAPTURA = new WeakMap<Project, Map<string, BaseCapturaPlanta>>();
+
+function baseDaCaptura(
+  project: Project,
+  levelId: Id,
+  planId: Id | undefined,
+  under: Id | null,
+  hidden: ReadonlySet<Id> | undefined,
+  onWallsOnly: boolean,
+): BaseCapturaPlanta {
+  const chave = `${levelId}|${planId ?? ''}|${under ?? ''}|${onWallsOnly ? '1' : '0'}`;
+  let porChave = BASE_CAPTURA.get(project);
+  if (!porChave) {
+    porChave = new Map();
+    BASE_CAPTURA.set(project, porChave);
+  }
+  const guardada = porChave.get(chave);
+  if (guardada && guardada.hidden === hidden) return guardada;
+
+  const levels = under ? [levelId, under] : [levelId];
+  const visible = hidden ? (w: Wall) => !hidden.has(w.id) : undefined;
+  const visibleId = hidden ? (id: Id) => !hidden.has(id) : undefined;
+  // Aberturas entram na captura com cantos, centro e ombreiras; na inserção de abertura (só paredes) ficam de fora.
+  // O filtro olha a parede E a própria abertura: ocultar a abertura tira os pontos dela, não os da parede.
+  const openings = onWallsOnly ? [] : levels.flatMap((l) => openingSnapGeometry(project, l, visible, visibleId));
+  // Escadas, rampas e guarda-corpos entram indexados (vértices, meios, centros e arestas): milhares de pontos custam só o que está perto do cursor.
+  const components = onWallsOnly ? [] : levels.flatMap((l) => [componentSnapIndex(project, l), moveisSnapIndex(project, l)]);
+  // Pisos e lajes também são capturados pelos vértices/arestas: o oculto na vista sai de lá como sai das fontes indexadas.
+  const visivel = (id: Id | undefined): boolean => id === undefined || !hidden?.has(id);
+  const base: BaseCapturaPlanta = {
+    hidden,
+    isVisible: visible,
+    indexed: components,
+    // Vértices dos pisos do nível entram sempre; os pontos que a ferramenta passa (contorno em construção) somam-se a eles.
+    extraPoints: [
+      ...levels.flatMap((l) => floorVertices(project, l)).filter((q) => visivel(q.hostId)),
+      ...openings.flatMap((g) => g.points),
+      // Pontas e ponto médio das linhas de detalhe da vista (planta de piso ou de área).
+      ...detailPoints(project, levelId, planId, hidden),
+    ],
+    extraSegments: [
+      ...levels.flatMap((l) => floorEdges(project, l)).filter((e) => visivel(e.hostId)),
+      ...openings.flatMap((g) => g.segments),
+      ...detailEdges(project, levelId, planId, hidden),
+    ],
+    // Desenhos CAD importados visíveis: o que a vista oculta (temporária ou permanentemente) não se captura.
+    cad: cadSnapIndexes(project, levels).filter((ix) => visivel(ix.id)),
+  };
+  porChave.set(chave, base);
+  return base;
+}
+
+/** Acrescenta a cauda pequena da ferramenta à lista base sem refazer o índice espacial da lista base (ver `snapAccel`). */
+function comCauda<T>(base: T[], cauda: readonly T[] | undefined): T[] {
+  if (!cauda || cauda.length === 0) return base;
+  return registrarCauda([...base, ...cauda], base);
+}
+
 export function contextoDeCapturaDePlanta(
   env: ToolEnv,
   toolId: string,
@@ -29,25 +97,13 @@ export function contextoDeCapturaDePlanta(
   const hidden = env.hiddenInView?.();
   const planId = viewPlanId(env);
   const under = env.underlayLevelId?.() ?? null;
-  const levelsIn = (l: string): string[] => (under ? [l, under] : [l]);
-  // O ambiente da captura usa o conjunto já lido: `podeCapturar` não reconsulta a visibilidade da vista a cada ponto.
-  const envCaptura = hidden ? { hiddenInView: () => hidden } : env;
-  const visible = hidden ? (w: Wall) => podeCapturar(envCaptura, w.id) : undefined;
-  const visibleId = hidden ? (id: Id) => podeCapturar(envCaptura, id) : undefined;
-  const levels = levelsIn(levelId);
-  // Aberturas entram na captura com cantos, centro e ombreiras; na inserção de abertura (só paredes) ficam de fora.
-  // O filtro olha a parede E a própria abertura: ocultar a abertura tira os pontos dela, não os da parede.
-  const openings = extra.onWallsOnly ? [] : levels.flatMap((l) => openingSnapGeometry(project, l, visible, visibleId));
-  // Escadas, rampas e guarda-corpos entram indexados (vértices, meios, centros e arestas): milhares de pontos custam só o que está perto do cursor.
-  const components = extra.onWallsOnly ? [] : levels.flatMap((l) => [componentSnapIndex(project, l), moveisSnapIndex(project, l)]);
-  // Pisos e lajes também são capturados pelos vértices/arestas: o oculto na vista sai de lá como sai das fontes indexadas.
-  const visivel = (id: Id | undefined): boolean => id === undefined || podeCapturar(envCaptura, id);
+  const base = baseDaCaptura(project, levelId, planId, under, hidden, extra.onWallsOnly === true);
   const options = env.options();
   const angle = options.angleMode;
   return {
     project,
     levelId,
-    isVisible: visible,
+    isVisible: base.isVisible,
     underlayLevelId: under,
     mpp: opcoes.mpp ?? env.metersPerPixel(),
     gridStep: env.gridStep(),
@@ -57,24 +113,11 @@ export function contextoDeCapturaDePlanta(
     snap: options.snap,
     topFaceTool: TOP_FACE_TOOLS.has(toolId),
     ...extra,
-    indexed: [...components, ...(extra.indexed ?? [])],
+    indexed: extra.indexed && extra.indexed.length > 0 ? [...base.indexed, ...extra.indexed] : base.indexed,
     ...(hidden ? { hiddenIds: hidden } : {}),
-    // Vértices dos pisos do nível entram sempre; os pontos que a ferramenta passa (contorno em construção) somam-se a eles.
-    extraPoints: [
-      ...levels.flatMap((l) => floorVertices(project, l)).filter((q) => visivel(q.hostId)),
-      ...openings.flatMap((g) => g.points),
-      // Pontas e ponto médio das linhas de detalhe da vista (planta de piso ou de área).
-      ...detailPoints(project, levelId, planId, hidden),
-      ...(extra.extraPoints ?? []),
-    ],
-    extraSegments: [
-      ...levels.flatMap((l) => floorEdges(project, l)).filter((e) => visivel(e.hostId)),
-      ...openings.flatMap((g) => g.segments),
-      ...detailEdges(project, levelId, planId, hidden),
-      ...(extra.extraSegments ?? []),
-    ],
-    // Desenhos CAD importados visíveis: o que a vista oculta (temporária ou permanentemente) não se captura.
-    cad: cadSnapIndexes(project, levels).filter((ix) => visivel(ix.id)),
+    extraPoints: comCauda(base.extraPoints, extra.extraPoints),
+    extraSegments: comCauda(base.extraSegments, extra.extraSegments),
+    cad: base.cad,
   };
 }
 

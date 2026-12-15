@@ -6,6 +6,7 @@ import type { Malha } from './malha.ts';
 import { gradeDaSilhueta, silhuetaDeAneis } from './silhuetaDeTriangulos.ts';
 import { resolverComponente } from './instancia.ts';
 import { rect, sectionFrame, type SectionLine } from '../sectionGeom.ts';
+import { segmentosDoCorte as segmentosDaLinha } from '../sectionSegmented.ts';
 
 /*
  * Corte e elevação dos corpos (ficha B4, CONTRATO §4). MÉTODO do corte: cada triângulo da malha sólida é cortado pelo plano
@@ -426,7 +427,18 @@ const CORPOS_CORTE_CACHE = new WeakMap<Project['elements'], Map<string, CacheCor
  * corte. Componente sem corpos (famílias antigas) não gera nada. Sem oclusão entre si e com o resto (a pintura por profundidade resolve).
  */
 export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
-  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)}`; // units-ok: chave interna de cache
+  if (line.vertices && line.vertices.length > 0) {
+    const out: CorposNoCorte = { cut: [], beyond: [] };
+    const shift = (m: MultiPolygon, dx: number): MultiPolygon => m.map((poly) => poly.map((ring) => ring.map((q) => ({ x: q.x + dx, y: q.y }))));
+    for (const seg of segmentosDaLinha(line)) {
+      const r = corposNoCorte(p, seg.line);
+      out.cut.push(...r.cut.map((c) => ({ ...c, polygons: shift(c.polygons, seg.offset) })));
+      out.beyond.push(...r.beyond.map((b) => ({ ...b, polygons: shift(b.polygons, seg.offset) })));
+    }
+    return out;
+  }
+  const verts = (line.vertices ?? []).map((v) => `${v.x.toFixed(4)}:${v.y.toFixed(4)}`).join(';');
+  const chave = `${line.a.x.toFixed(4)},${line.a.y.toFixed(4)},${line.b.x.toFixed(4)},${line.b.y.toFixed(4)},${line.depth.toFixed(4)},${verts}`; // units-ok: chave interna de cache
   let porVista = CORPOS_CORTE_CACHE.get(p.elements);
   const hit = porVista?.get(chave);
   if (hit && hit.levels === p.levels && hit.fams === p.componentFamilies) return hit.res;

@@ -112,7 +112,8 @@ export class Materiais3D {
         polygonOffsetUnits: 1,
       }));
     }
-    const tex = m?.id ? obterTexturasAcabamento(m.id) : null;
+    const receita = m?.aparencia?.textura?.imagemId;
+    const tex = (receita?.startsWith('comp_') ? obterTexturasAcabamento(receita) : null) ?? (m?.id ? obterTexturasAcabamento(m.id) : null);
     const gloss = m?.gloss ?? 0.1;
     const base = tex?.opacity ?? m?.opacity ?? 1;
     const colorOf = ov.color ?? m?.color ?? fallback;

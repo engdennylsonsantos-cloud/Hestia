@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { newId, type Command, type Id, type ProjectStore } from '@hestia/model';
+import { MATERIAL_TERRENO_PADRAO, newId, type Command, type Id, type ProjectStore } from '@hestia/model';
 import type { Lang } from './i18n.ts';
 import {
   bloqueioDaImportacao,
@@ -104,7 +104,7 @@ export function aplicarImportacaoTerreno(store: ProjectStore, entrada: EntradaIm
   const comandos: Command[] = [];
   if (aceita) comandos.push({ type: 'setLocalizacao', localizacao: localizacaoDaProposta(proposta) });
   comandos.push(
-    { type: 'addTerrain', terrain: terrenoDasFontes(id, entrada.levelId, entrada.nome, fontesVazias()) },
+    { type: 'addTerrain', terrain: { ...terrenoDasFontes(id, entrada.levelId, entrada.nome, fontesVazias()), materialId: MATERIAL_TERRENO_PADRAO } },
     { type: 'editTerrainFontes', terrenoId: id, ops: [{ op: 'substituirFontes', pontos: finais.pontos, curvas: finais.curvas, quebras: finais.quebras }] },
   );
   store.exec({ type: 'batch', commands: comandos }, entrada.rotulo, lang);

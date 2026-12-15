@@ -14,7 +14,7 @@ import { columnTypes } from './column.ts';
 import { beamTypes } from './beam.ts';
 import { footingTypes } from './footing.ts';
 import { makeLevel } from './level.ts';
-import { materiaisTecidosDoCatalogo } from './catalogoMateriaisUnico.ts';
+import { materiaisTecidosDoCatalogo, materiaisTerrenoDoCatalogo } from './catalogoMateriaisUnico.ts';
 import { ot } from './catalogoAberturasBase.ts';
 import { catalogoJanelas } from './catalogoJanelas.ts';
 import { catalogoPortas } from './catalogoPortas.ts';
@@ -83,12 +83,19 @@ export function materials(lang: Lang = 'pt'): Material[] {
 export const DEFAULT_MATERIALS: Material[] = materials('pt');
 
 /**
- * Biblioteca de materiais da interface (gerenciador e aba Materiais do render): os materiais do projeto + os tecidos
- * do catálogo único. NÃO é `DEFAULT_MATERIALS`: um projeto novo/antigo continua só com os materiais de antes; o tecido
- * entra no projeto quando aplicado. Respeita o filtro de categoria `tecido` (`render.materials.cat.fabric`).
+ * Biblioteca de materiais da interface (gerenciador, painéis de propriedades e aba Materiais do render): os materiais
+ * padrão + os tecidos e terrenos do catálogo único. NÃO é `DEFAULT_MATERIALS`: um projeto novo/antigo continua só com
+ * os materiais de antes; o material da biblioteca entra no projeto quando aplicado. Quando o catálogo único tem o mesmo
+ * id de um padrão (ex.: `mat_brita`), a definição do catálogo (com textura) vence na biblioteca.
  */
 export function catalogoMateriais(lang: Lang = 'pt'): Material[] {
-  return [...materials(lang), ...materiaisTecidosDoCatalogo(lang)];
+  const out = materials(lang).slice();
+  for (const m of [...materiaisTecidosDoCatalogo(lang), ...materiaisTerrenoDoCatalogo(lang)]) {
+    const i = out.findIndex((x) => x.id === m.id);
+    if (i >= 0) out[i] = m;
+    else out.push(m);
+  }
+  return out;
 }
 
 const L = (fn: Layer['function'], materialId: string, thickness: number, wraps = false): Layer => ({

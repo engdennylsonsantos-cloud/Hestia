@@ -1,6 +1,6 @@
 import { difference, multiArea, type MultiPolygon } from '@hestia/geom';
 import { guardaCorpoNoPonto, mapaCorteAterroLigado, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, servicoTerreno, ServicoTerreno, type LinhaCorteTN, type LinhaVistaGC, type SectionResult } from '@hestia/engine';
-import { soloDoTerreno, terrenoComTipo, type HatchKind, type Id, type Project, type Terrain } from '@hestia/model';
+import { materialDoCatalogoUnico, soloDoTerreno, terrenoComTipo, type HatchKind, type Id, type Project, type Terrain } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import { ALFA_MAPA, COR_ATERRO, COR_CORTE } from '../plan/terrenoMapa.ts';
 import type { PlanPaint } from '../plan/style.ts';
@@ -90,9 +90,14 @@ export function terrenoCorteOps(
     const bruto = p.elements[l.terrenoId] as Terrain | undefined;
     // O corpo cortado é o SOLO: o do tipo do terreno; sem tipo (ou sem solo no tipo), a aparência da superfície, como antes do tipo.
     const solo = bruto ? soloDoTerreno(p.settings, bruto) : undefined;
-    const t = bruto ? terrenoComTipo(p.settings, bruto) : undefined;
+    const tBase = bruto ? terrenoComTipo(p.settings, bruto) : undefined;
+    // O material próprio da superfície do terreno vence o do tipo; sem ele, vale o tipo (comportamento anterior).
+    const t = tBase && bruto?.materialId !== undefined ? { ...tBase, materialId: bruto.materialId } : tBase;
     const donoDaCor = solo ?? t;
-    const material = donoDaCor?.materialId ? p.materials[donoDaCor.materialId] : undefined;
+    const materialDoId = (id: Id | undefined): ReturnType<typeof materialDoCatalogoUnico> =>
+      id ? (p.materials[id] ?? materialDoCatalogoUnico(id)) : undefined;
+    // O solo do tipo com material próprio manda no corpo cortado; sem ele, o material escolhido no terreno (do tipo ou dele).
+    const material = materialDoId(solo?.materialId) ?? materialDoId(t?.materialId);
     const base = paint.color ?? material?.color ?? donoDaCor?.color ?? COR_PADRAO_TERRENO;
     if (l.papel === 'cortado') {
       const inteiro: MultiPolygon = [[pts]];

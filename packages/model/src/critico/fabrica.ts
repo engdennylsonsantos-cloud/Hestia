@@ -2,7 +2,7 @@ import type { Polygon } from '@hestia/geom';
 import type { Id } from '../types.ts';
 import { medirPoligono } from './geometria.ts';
 import { varreduraDaFolha } from './geometriaPortas.ts';
-import type { AberturaAnalisavel, Ambiente, CategoriaMovel, ConexaoAmbientes, EscadaResumo, MovelResumo, ParedeResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
+import type { AberturaAnalisavel, Ambiente, CategoriaMovel, ConexaoAmbientes, EscadaResumo, LajeResumo, MovelResumo, ParedeResumo, PavimentoAnalisavel, PlantaAnalisavel, UsoAmbiente } from './tipos.ts';
 import { ehPermanencia, ehUmido, zonaDoUso } from './uso.ts';
 
 /**
@@ -93,6 +93,8 @@ export interface PavimentoFabrica {
   aberturas?: AberturaAnalisavel[];
   moveis?: MovelResumo[];
   paredes?: ParedeResumo[];
+  lajes?: LajeResumo[];
+  vigas?: ParedeResumo[];
 }
 
 /** Porta entre dois ambientes (ou um ambiente e o exterior) com a largura dada. */
@@ -114,6 +116,7 @@ export function porta(id: Id, esquerda: Id | 'exterior', direita: Id | 'exterior
     peitoril: 0,
     larguraLivre: largura,
     areaVao: largura * 2.1,
+    fatorIluminacao: 0,
     fatorVentilacao: 0,
     folhas: 1,
     vaoLivre: false,
@@ -174,6 +177,7 @@ export function janelaExt(id: Id, ambienteId: Id, centro: { x: number; y: number
     peitoril: o.peitoril ?? 1,
     altura,
     areaVao: largura * altura,
+    fatorIluminacao: 1,
     fatorVentilacao: 0.5,
     giraPara: null,
     dobradica: null,
@@ -212,6 +216,12 @@ export function movel(id: Id, categoria: CategoriaMovel, r: Retangulo, ambienteI
 /** Parede reta de a até b, com espessura. */
 export const paredeReta = (id: Id, a: [number, number], b: [number, number], espessura = 0.1): ParedeResumo => ({ id, a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] }, sag: 0, espessura });
 
+/** Laje retangular em planta (fábrica de testes). */
+export const laje = (id: Id, r: Retangulo): LajeResumo => ({
+  id,
+  poligono: [[{ x: r[0], y: r[1] }, { x: r[2], y: r[1] }, { x: r[2], y: r[3] }, { x: r[0], y: r[3] }]],
+});
+
 /** Escada reta subindo para +y: pé em (x, y0), chegada em (x, yFim); o contorno é o retângulo dos degraus. */
 export function escadaReta(id: Id, base: Id, topo: Id, o: { x: number; y0: number; yFim: number; largura?: number; ambienteBaseId?: Id; ambienteTopoId?: Id; abertura?: EscadaResumo['abertura']; guardaCorpo?: EscadaResumo['guardaCorpo'] }): EscadaResumo {
   const w = o.largura ?? 1;
@@ -246,6 +256,8 @@ export function planta(pavs: PavimentoFabrica[], extra: Partial<Pick<PlantaAnali
       escadas: p.escadas ?? [],
       moveis: (p.moveis ?? []).map((m) => ({ ...m, pavimentoId: id })),
       paredes: p.paredes ?? [],
+      lajes: p.lajes ?? [],
+      vigas: p.vigas ?? [],
       areaAmbientes: ambientes.reduce((s, a) => s + a.area, 0),
       areaCirculacao: ambientes.filter((a) => a.zona === 'circulacao').reduce((s, a) => s + a.area, 0),
     };

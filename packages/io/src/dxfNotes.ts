@@ -1,4 +1,4 @@
-import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, type DetailRegion, detailLineSegments, filledRegionTypeFor } from '@hestia/model';
+import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, tagFamilyFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, type DetailRegion, detailLineSegments, filledRegionTypeFor } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfTextEntity } from './dxfDoc.ts';
@@ -25,10 +25,50 @@ export interface DxfNotes {
   lines: Array<[DxfPoint, DxfPoint]>;
   texts: DxfNoteText[];
   otherLines?: Array<{ a: DxfPoint; b: DxfPoint; layer: string }>;
+  /** Polilinhas fechadas das anotações (contorno da etiqueta em círculo/hexágono/retângulo), na camada dada. */
+  polylines?: Array<{ pts: DxfPoint[]; closed: boolean; layer: string }>;
   /** Contornos das regiões preenchidas (externo e furos), como polilinhas fechadas na camada de detalhe. */
   regions?: DxfPoint[][];
   /** Hachuras das regiões preenchidas (entidade HATCH). Em metros de desenho, já na escala da vista. */
   hatches?: Array<Omit<DxfHatchEntity, 'layer'>>;
+}
+
+/**
+ * Contorno da etiqueta (círculo/hexágono/retângulo) no DXF, em metros de desenho, centrado no ponto do texto e girado
+ * pela orientação da etiqueta. Mesma aproximação de tamanho do desenho na prancha (`convert.ts`), para o contorno da
+ * família de esquadria sair também no DXF (antes só o texto saía).
+ */
+export function tagBadgePolyline(p: Project, tag: Pick<ElementTag, 'at' | 'orientation' | 'familyId' | 'property'>, value: string, mPerMm: number): { pts: DxfPoint[]; closed: boolean; layer: string } | null {
+  const family = tagFamilyFor(p.settings, tag);
+  if (family.shape === 'none' || value === '') return null;
+  const size = family.textMm * mPerMm;
+  const lines = value.split('\n');
+  const textW = Math.max(1, ...lines.map((s) => s.length)) * size * 0.62;
+  const textH = lines.length * size * 1.15;
+  const local: DxfPoint[] = [];
+  if (family.shape === 'circle') {
+    const r = Math.max(textW + 0.8 * size, textH + 0.76 * size, 2.1 * size) / 2;
+    for (let i = 0; i < 32; i++) {
+      const a = (2 * Math.PI * i) / 32;
+      local.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+    }
+  } else if (family.shape === 'hexagon') {
+    const hw = (textW + 1.7 * size) / 2;
+    const hh = (textH + 0.8 * size) / 2;
+    local.push({ x: -hw / 2, y: hh }, { x: hw / 2, y: hh }, { x: hw, y: 0 }, { x: hw / 2, y: -hh }, { x: -hw / 2, y: -hh }, { x: -hw, y: 0 });
+  } else {
+    const hw = (textW + 1.0 * size) / 2;
+    const hh = (textH + 0.56 * size) / 2;
+    local.push({ x: -hw, y: hh }, { x: hw, y: hh }, { x: hw, y: -hh }, { x: -hw, y: -hh });
+  }
+  const rad = (((tag.orientation === 'vertical' ? 90 : 0)) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    pts: local.map((q) => ({ x: tag.at.x + q.x * cos - q.y * sin, y: tag.at.y + q.x * sin + q.y * cos })),
+    closed: true,
+    layer: DXF_LAYER_ETIQUETAS,
+  };
 }
 
 /** Marcas de ponta da cota no DXF (traço/ponto/seta), na escala da vista. Exportada para o DXF do corte/elevação. */
@@ -130,7 +170,12 @@ export function notesDxfOf(p: Project, levelId: Id, scale: number, planId?: Id):
       const anchor = host ? isWall(host) ? { x: (host.a.x + host.b.x) / 2, y: (host.a.y + host.b.y) / 2 } : 'point' in host ? host.point : 'boundary' in host && (host.boundary?.length ?? 0) > 0 && host.boundary ? { x: host.boundary.reduce((s, q) => s + q.x, 0) / host.boundary.length, y: host.boundary.reduce((s, q) => s + q.y, 0) / host.boundary.length } : null : null;
       if (anchor) out.otherLines!.push({ a: anchor, b: tag.at, layer: DXF_LAYER_ETIQUETAS });
     }
-    if (value) out.texts.push({ at: tag.at, text: value, height: 1.6 * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+    if (value) {
+      const family = tagFamilyFor(p.settings, tag);
+      out.texts.push({ at: tag.at, text: value, height: family.textMm * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+      const badge = tagBadgePolyline(p, tag, value, mPerMm);
+      if (badge) (out.polylines ??= []).push(badge);
+    }
   }
   return { ...out, ...regionsDxfOf(p, own ? own.detailRegions : level?.detailRegions ?? [], scale) };
 }

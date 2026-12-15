@@ -12,12 +12,15 @@ import { FootingScheduleDialog } from './FootingScheduleDialog.tsx';
 import { FootingTypeDialog } from './FootingTypeDialog.tsx';
 import { TagAllDialog } from './TagAllDialog.tsx';
 import { TagFamiliesDialog } from './TagFamiliesDialog.tsx';
+import { RoomLabelFamiliesDialog } from './RoomLabelFamiliesDialog.tsx';
 
 /** Diálogos das famílias de anotação (etiquetas, texto, cotas de nível e de coordenada, nuvem, norte) e da tríade estrutural. */
 export function DialogoExtra({ kind, arg }: { kind: DialogKind; arg: string | null }): ReactElement | null {
   switch (kind) {
     case 'tagFamilies':
       return <TagFamiliesDialog />;
+    case 'roomLabelFamilies':
+      return <RoomLabelFamiliesDialog />;
     case 'tagAll':
       return <TagAllDialog />;
     case 'textFamilies':

@@ -243,6 +243,12 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir família de etiqueta';
     case 'setDefaultTagFamily':
       return 'Família de etiqueta padrão';
+    case 'upsertRoomLabelFamily':
+      return 'Família de rótulo de ambiente';
+    case 'removeRoomLabelFamily':
+      return 'Excluir família de rótulo de ambiente';
+    case 'setDefaultRoomLabelFamily':
+      return 'Família de rótulo de ambiente padrão';
     case 'setMarks':
       return 'Numerar marcas';
     case 'setDxfLayerStyle':

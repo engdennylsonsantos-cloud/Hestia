@@ -1,7 +1,7 @@
 import { areaTableAllRows, resolveLevel } from '@hestia/engine';
 import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
-import { buildPlanDrawList, levelBox } from '../plan/build.ts';
+import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
 import { annotationsOfLevel } from '../plan/notes.ts';
 import { LIGHT } from '../plan/types.ts';
@@ -111,7 +111,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     ),
     tons.hidden,
   );
-  const list = buildPlanDrawList({
+  const list = buildPlanDrawListPapel({
     project: pp,
     levelId,
     ...(pid === undefined ? {} : { planId: pid }),
@@ -155,7 +155,7 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
     ocultosNaPrancha(p, plan.hidden, () => planAnnotationIds(planOwnsAnnotations(plan) ? plan : { annotations: annotationsOfLevel(p, plan.levelId) })),
     tons.hidden,
   );
-  const list = buildPlanDrawList({
+  const list = buildPlanDrawListPapel({
     project: pp,
     levelId: plan.levelId,
     ...(oculto === undefined ? {} : { hidden: oculto }),

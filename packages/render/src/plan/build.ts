@@ -694,4 +694,24 @@ export function buildPlanDrawList(input: PlanInput): PlanDrawList {
   };
 }
 
+/**
+ * Lista de desenho da prancha: preenchimentos e traços resolvidos para o zoom da folha, mas rótulos ainda em papel
+ * (`papel.fontMm` / `papel.desvio` em mm). Assim a folha converte o deslocamento em mm de papel, e não em pixel de tela
+ * (o desvio de dois campos do rótulo de ambiente saía deslocado na prancha/PDF).
+ */
+export function buildPlanDrawListPapel(input: PlanInput): PlanDrawList {
+  const zoom = input.viewport.zoom;
+  const gOps = buildPlanGeometry(input);
+  const oOps = buildPlanOverlay(input);
+  const g = resolverZoom({ ...gOps, labels: [] }, zoom);
+  const o = resolverZoom({ ...oOps, labels: [] }, zoom);
+  const grid = input.showGrid ? gridStrokes(input.viewport, input.theme) : [];
+  return {
+    background: input.theme.bg,
+    fills: [...g.fills, ...o.fills],
+    strokes: [...grid, ...g.strokes, ...o.strokes],
+    labels: [...gOps.labels, ...oOps.labels],
+  };
+}
+
 export { elevationFrameBox, levelBox, levelFrameBox } from './molduraDoNivel.ts';

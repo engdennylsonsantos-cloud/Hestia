@@ -25,7 +25,7 @@ import {
   type CaptureResult,
   type NormalizedCapture,
 } from '@hestia/action-api';
-import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type Sheet } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
 import {
   LIGHT,
   PlanFrame,
@@ -129,28 +129,25 @@ function desenharLista(canvas: CaptureCanvas, dl: PlanDrawList, v: Viewport): st
   canvas.height = v.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  // Canvas reaproveitado (ou dublê de teste) pode vir com transformação/traço sujos: a captura sempre parte do zero.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
   drawPlanCpu(ctx, dl, v, 1);
   desenharRotulos(ctx, dl.labels, v);
   return pngBase64(canvas);
 }
 
-function viewportDe(width: number, height: number): Viewport {
-  return { cx: 5, cy: 3.5, zoom: 60, width, height };
-}
+function viewportDe(width: number, height: number): Viewport { return { cx: 5, cy: 3.5, zoom: 60, width, height }; }
 
-function viewportComCaixa(
-  caixa: { minX: number; minY: number; maxX: number; maxY: number } | null,
-  width: number,
-  height: number,
-): Viewport {
+type Caixa = { minX: number; minY: number; maxX: number; maxY: number };
+function viewportComCaixa(caixa: Caixa | null, width: number, height: number): Viewport {
   const v = viewportDe(width, height);
   return caixa ? fitBox(v, caixa, MARGEM_PX) : v;
 }
 
 /** Converte o `bbox` do contrato (cantos) para a caixa plana do desenho (min/max por eixo). */
-function caixaDoBBox(bbox: CaptureBBox): CaixaPlano {
-  return { minX: bbox.min.x, minY: bbox.min.y, maxX: bbox.max.x, maxY: bbox.max.y };
-}
+function caixaDoBBox(bbox: CaptureBBox): CaixaPlano { return { minX: bbox.min.x, minY: bbox.min.y, maxX: bbox.max.x, maxY: bbox.max.y }; }
 
 /** Enquadramento da planta: o `bbox` pedido manda; sem ele, a extensão do nível (comportamento de sempre). */
 export function viewportDaPlanta(
@@ -199,6 +196,36 @@ function capturarPlanta(deps: CaptureDeps, n: NormalizedCapture): CaptureResult 
   return { kind: 'plan', mime: 'image/png', base64, width: n.width, height: n.height };
 }
 
+/** Ids de todas as anotações de uma vista de corte/elevação (a categoria `annotation` os alcança no Hide in View). */
+function idsDasAnotacoesDaSecao(a: SectionAnnotations): Id[] {
+  return [
+    ...a.dimensions,
+    ...a.texts,
+    ...a.detailLines,
+    ...a.detailRegions,
+    ...a.tags,
+    ...(a.spots ?? []),
+    ...(a.revisionClouds ?? []),
+    ...(a.symbols ?? []),
+  ].map((x) => x.id);
+}
+
+/** Anotações da vista sem as ocultas (Hide in View por elemento ou pela categoria `annotation`), como na tela. */
+function semAnotacoesOcultasDaSecao(a: SectionAnnotations, hidden: ReadonlySet<Id>): SectionAnnotations {
+  if (hidden.size === 0) return a;
+  const keep = <T extends { id: Id }>(xs: T[] | undefined): T[] => (xs ?? []).filter((x) => !hidden.has(x.id));
+  return {
+    dimensions: keep(a.dimensions),
+    texts: keep(a.texts),
+    detailLines: keep(a.detailLines),
+    detailRegions: keep(a.detailRegions),
+    tags: keep(a.tags),
+    ...(a.spots ? { spots: keep(a.spots) } : {}),
+    ...(a.revisionClouds ? { revisionClouds: keep(a.revisionClouds) } : {}),
+    ...(a.symbols ? { symbols: keep(a.symbols) } : {}),
+  };
+}
+
 function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   const p = deps.read();
   const sectionId = n.sectionId as Id;
@@ -207,7 +234,10 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
   const section = computeSection(p, sectionLineOf(p, view));
   const v = viewportComCaixa(sectionBox(section), n.width, n.height);
   const frame = new SectionFrame();
-  const hidden = hiddenElementIdsOf(p, view.hidden);
+  const annotations = sectionAnnotationsOf(view);
+  const hiddenIds = hiddenElementIdsOf(p, view.hidden);
+  if (view.hidden?.categories?.includes('annotation')) hiddenIds.push(...idsDasAnotacoesDaSecao(annotations));
+  const hidden = new Set<Id>(hiddenIds);
   const dl = frame.drawList(
     {
       project: p,
@@ -217,8 +247,8 @@ function capturarCorte(deps: CaptureDeps, n: NormalizedCapture): CaptureResult {
       theme: THEME,
       dark: false,
       showGrid: false,
-      hidden: new Set<Id>(hidden),
-      annotations: sectionAnnotationsOf(view),
+      hidden,
+      annotations: semAnotacoesOcultasDaSecao(annotations, hidden),
       levelExtents: view.levelExtents,
       levelHeads: view.levelHeads,
       apresentacoes: apresentacoesDaDisciplinaNoDesenho(p, view.discipline ?? DEFAULT_DISCIPLINE),
@@ -394,6 +424,10 @@ function desenharGrupo(ctx: CanvasRenderingContext2D, g: SheetGroup, p: SheetPla
 /** Rasteriza a lista da prancha: fundo branco, folha centrada e grupos (vistas, depois moldura/legendas/carimbo). */
 export function drawSheetDrawList(ctx: CanvasRenderingContext2D, list: SheetDrawList, width: number, height: number): void {
   ctx.save();
+  // Estado inicial determinístico: a folha começa sem transformação, sem transparência e sem tracejado herdados.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   const p = sheetPlacement(list.widthMm, list.heightMm, width, height);

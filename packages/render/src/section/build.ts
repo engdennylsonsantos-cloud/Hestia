@@ -99,8 +99,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const corpos = input.section.plano ? corposNoCorte(p, input.section.plano) : null;
   const comCorpos = corpos !== null && (corpos.cut.length > 0 || corpos.beyond.length > 0);
   const s: SectionResult = comCorpos
-    ? {
-        ...input.section,
+    ? { ...input.section,
         cut: [...input.section.cut, ...corpos.cut.map((c) => ({ materialId: c.materialId, polygons: c.polygons, sources: [{ componentId: c.componentId }] }))],
         beyond: [...input.section.beyond, ...corpos.beyond.map((b) => ({ ...b, layerIndex: 0 }))],
       }

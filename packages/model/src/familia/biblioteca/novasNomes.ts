@@ -16,6 +16,7 @@ export const NOMES_FAMILIAS_NOVAS: Readonly<Record<string, NomeFamiliaI18n>> = {
   fam_box_vidro: { pt: 'Box de vidro de canto com porta de correr', en: 'Corner glass shower enclosure with sliding door', es: 'Mampara de esquina con puerta corredera' },
   fam_churrasqueira_bancada: { pt: 'Churrasqueira de bancada com coifa', en: 'Countertop barbecue with hood', es: 'Parrilla de encimera con campana' },
   fam_espreguicadeira: { pt: 'Espreguiçadeira de área externa', en: 'Outdoor sun lounger', es: 'Tumbona de exterior' },
+  fam_espreguicadeira_prainha: { pt: 'Espreguiçadeira de prainha', en: 'Water-entry sun lounger', es: 'Tumbona para agua' },
   fam_closet_sapateira: { pt: 'Sapateira de closet', en: 'Closet shoe rack', es: 'Zapatero de vestidor' },
   fam_closet_cabideiro: { pt: 'Cabideiro de closet', en: 'Closet hanging module', es: 'Módulo colgador de vestidor' },
   fam_closet_gaveteiro: { pt: 'Gaveteiro de closet', en: 'Closet drawer unit', es: 'Cajonera de vestidor' },

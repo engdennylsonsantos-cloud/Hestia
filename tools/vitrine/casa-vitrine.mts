@@ -338,7 +338,7 @@ lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR1', typeId: 'ls_v_clar
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-CLAR2', typeId: 'ls_v_claraboia', levelId: C, heightOffset: 0.03, boundary: rasgoBanho3 }) });
 // Marquise de entrada: face inferior na linha das vergas (2,60), avança 2,9 m sobre a calçada.
 // (lançada no nível superior, 35 cm abaixo dele: no térreo o aviso de sobreposição com a rampa ignora a diferença de cota)
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-MARQUISE', typeId: 'ls_v_marquise', levelId: S, heightOffset: VERGA + 0.15 - 3.1, boundary: rect(11.0, 2.9, 16.8, 4.9) }) });
+// Marquise removida (laje solta na fachada). lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-MARQUISE', typeId: 'ls_v_marquise', levelId: S, heightOffset: VERGA + 0.15 - 3.1, boundary: rect(11.0, 2.9, 16.8, 4.9) }) });
 // Acesso: rampa de concreto da rua (+0,45) até a casa (0,00), 7,6 %.
 lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-ACESSO', typeId: 'ls_v_acesso', levelId: T, boundary: rect(1.4, 0.0, 14.2, 5.9), slope: { origin: P(0, 5.9), dir: P(0, -1), percent: 7.6 } }) });
 
@@ -680,7 +680,7 @@ plafons(S, [[2.9, 11.0], [8.4, 12.2], [17.1, 10.4], [3.1, 19.2], [14.6, 10.6]]);
 plafons(S, [[6.2, 13.5], [9.5, 13.5], [12.8, 10.6], [9.55, 16.0]]); // circulações e mezanino
 plafons(T, [[3.6, 24.1], [6.3, 24.1], [9.0, 24.1]], TETO_VARANDA); // varanda gourmet
 plafons(S, [[3.6, 24.1], [8.2, 24.1]]); // loggia da suíte máster
-plafons(T, [[13.1, 4.0]], VERGA); // marquise de entrada
+// (sem marquise: sem plafon externo na entrada)
 
 // ------------------------------------------------------------------ aplica (ordem: paredes, lajes, aberturas, resto)
 for (const c of paredes) exec(c, (c as any).wall.id);

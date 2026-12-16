@@ -1,10 +1,11 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { templates } from '@hestia/model';
 import { COMANDOS_COM_ATALHO, TOOL_GROUPS, type ShortcutCommand } from '@hestia/tools';
 import { nomeComandoLang, useT, type Dict } from '../../editor/i18n.ts';
 import { editor, useProject } from '../../editor/controller.ts';
 import { commitLevelElevation } from '../../editor/commitLevelElevation.ts';
 import { hasAutosave } from '../../editor/storage.ts';
+import { atualizarModeloVitrine, carregarModeloVitrine } from '../../editor/modeloVitrine.ts';
 import { useUi } from '../../editor/state.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { createLevel, renameLevel } from '../ribbon/actions/project.ts';
@@ -81,6 +82,25 @@ export function StartDialog(): ReactElement {
   // Auditoria P2-13: o modelo "Teste de disciplinas" (casa-disciplinas) é material de conferência do MEP e aparece aqui.
   // Os outros exemplos continuam fora da tela inicial: abrir o app nunca deve começar por um projeto de exemplo.
   const modeloDisciplinas = templates(lang).find((m) => m.id === 'casa-disciplinas');
+  // Casa vitrine: cópia embutida + atualização do GitHub em segundo plano (ver modeloVitrine.ts). A atualização começa ao abrir a lista.
+  const atualizacao = useRef<Promise<boolean> | null>(null);
+  const [carregandoVitrine, setCarregandoVitrine] = useState(false);
+  useEffect(() => {
+    atualizacao.current = atualizarModeloVitrine();
+  }, []);
+  const abrirVitrine = (): void => {
+    if (carregandoVitrine) return;
+    setCarregandoVitrine(true);
+    void (async () => {
+      try {
+        await atualizacao.current; // já limitada a ~4 s e nunca rejeita
+        editor.load(await carregarModeloVitrine(), 'projeto.hestia.json');
+        close();
+      } catch {
+        setCarregandoVitrine(false);
+      }
+    })();
+  };
   const emBranco = (): void => {
     editor.newProject('blank');
     close();
@@ -114,6 +134,14 @@ export function StartDialog(): ReactElement {
             <span className="tpl-name">{t('dlm_tpl_blank')}</span>
             <span className="tpl-desc">{t('dlm_tpl_blank_desc')}</span>
             <span className="tpl-meta">{t('dlm_tpl_blank_meta')}<span className="area">{t('dlm_tag_new')}</span></span>
+          </span>
+        </button>
+        <button className="tpl" onClick={abrirVitrine} disabled={carregandoVitrine}>
+          {icone('M3 21V9l9-6 9 6v12z M9 21v-6h6v6')}
+          <span className="tpl-body">
+            <span className="tpl-name">{t('dlm_tpl_vitrine')}</span>
+            <span className="tpl-desc">{t('dlm_tpl_vitrine_desc')}</span>
+            <span className="tpl-meta">{carregandoVitrine ? t('dlm_tpl_vitrine_loading') : t('dlm_tpl_vitrine_area')}<span className="area">{t('dlm_tag_template')}</span></span>
           </span>
         </button>
         {modeloDisciplinas ? (

@@ -33,6 +33,8 @@ import {
   makeTerrain,
   makeTerrainRegion,
   makeWall,
+  definirCorrimaoDoVidro,
+  tiposGuardaCorpo,
   serializeProject,
   type Command,
   type FloorType,
@@ -380,7 +382,14 @@ GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 
 GC('GC-VARANDA', S, 'gct_vidro_perfil_u', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
 GC('GC-VAZIO', S, 'gct_vidro_perfil_u', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
 // Guarda-corpo da escada (lado aberto para o hall)
-gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA', levelId: T, typeId: 'gct_vidro_pincas', hospedeiro: { tipo: 'escada', escadaId: 'ESC-01', lados: { esquerdo: { lance: false, patamar: false }, direito: { lance: true, patamar: false } }, posicaoBase: 'degrau' } }) } as unknown as Command);
+// Tipo próprio: vidro com pinças e corrimão de cumaru 6 × 4 cm em cima (mesma madeira da fachada), pontas estendidas 30 cm.
+{
+  const base = tiposGuardaCorpo('pt').find((t) => t.id === 'gct_vidro_pincas')!;
+  const t = definirCorrimaoDoVidro(base, 'tubular');
+  t.corrimaos[0] = { ...t.corrimaos[0]!, nome: 'Corrimão de cumaru', perfil: { forma: 'retangular', largura: 0.06, altura: 0.04 }, materialId: 'mat_cumaru' };
+  exec({ type: 'upsertTipoGuardaCorpo', tipo: { ...t, id: 'gct_v_escada_cumaru', name: 'Vidro com pinças e corrimão de cumaru', code: 'GC-EC', description: 'Vidro laminado 10 mm em pinças, corrimão de cumaru 6 × 4 cm.' } } as unknown as Command, 'tipo guarda-corpo da escada');
+}
+gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA', levelId: T, typeId: 'gct_v_escada_cumaru', hospedeiro: { tipo: 'escada', escadaId: 'ESC-01', lados: { esquerdo: { lance: false, patamar: false }, direito: { lance: true, patamar: false } }, posicaoBase: 'degrau' } }) } as unknown as Command);
 
 // ------------------------------------------------------------------ piscina de alto padrão + spa (elementos piscina do programa)
 const tiposPiscina = store.project.poolTypes as any;

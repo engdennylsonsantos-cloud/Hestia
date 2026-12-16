@@ -34,6 +34,7 @@ const VISTAS3D = [
   ['06-fachada-leste', { eye: { x: 52, y: 16, z: 3.5 }, target: { x: 10, y: 16, z: 3.2 }, fov: 34 }],
   ['07-fachada-oeste', { eye: { x: -32, y: 16, z: 3.5 }, target: { x: 10, y: 16, z: 3.2 }, fov: 34 }],
   ['08-estar-pe-direito-duplo', { eye: { x: 17.6, y: 13.0, z: 1.6 }, target: { x: 13.5, y: 21.5, z: 3.2 }, fov: 70 }],
+  ['22-escada-e-corrimao', { eye: { x: 14.0, y: 12.6, z: 1.6 }, target: { x: 11.4, y: 8.8, z: 1.6 }, fov: 70 }],
   ['09-sacada-e-varanda-gourmet', { eye: { x: 16, y: 31, z: 2.2 }, target: { x: 6, y: 23, z: 3 }, fov: 55 }],
   ['10-varanda-frontal-e-entrada', { eye: { x: 16.5, y: -3, z: 2.0 }, target: { x: 8, y: 6, z: 3.6 }, fov: 55 }],
   ['11-vista-aerea', { eye: { x: 32, y: -10, z: 28 }, target: { x: 10, y: 17, z: 1 }, fov: 40 }],

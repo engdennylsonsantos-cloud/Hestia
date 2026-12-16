@@ -21,7 +21,8 @@ export function addLotes(c: IfcCtx, site: { id: number; place: number }, context
     const pontos = l.contorno.map((q) => w.add('IFCCARTESIANPOINT', [list([num(q.x), num(q.y), num(z)])]));
     // Fecha com a MESMA referência do primeiro ponto (GEM111).
     const curva = w.add('IFCPOLYLINE', [list([...pontos, pontos[0]!].map(ref))]);
-    const rep = w.add('IFCSHAPEREPRESENTATION', [ref(sub), "'Annotation'", "'GeometricCurveSet'", list([ref(curva)])]);
+    const conjunto = w.add('IFCGEOMETRICCURVESET', [list([ref(curva)])]);
+    const rep = w.add('IFCSHAPEREPRESENTATION', [ref(sub), "'Annotation'", "'GeometricCurveSet'", list([ref(conjunto)])]);
     const shape = w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
     const place = localPlacement(w, site.place, [0, 0, 0]);
     const produto = w.add('IFCANNOTATION', [gid(`lote:${l.id}`), OMIT, stepString(l.name || l.id), OMIT, stepString('Lote'), ref(place), ref(shape)]);

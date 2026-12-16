@@ -149,6 +149,9 @@ function addRailing(c: IfcCtx, types: Map<Id, TypeEntry>, geo: IfcGuardaCorpoGeo
     const faceSet = faceSetOf(c.w, parte.mesh, st.elev);
     if (faceSet === null) return;
     const info = parteIfc(parte);
+    // Estilo no próprio sólido: sem ele, há visualizadores que mostram o vidro opaco ou não o mostram.
+    (c.styleOnly ??= new Set()).add(parte.materialId);
+    c.itemStyles?.push({ item: faceSet, materialId: parte.materialId });
     // Parte agregada: o placement é relativo ao do todo (OJP001).
     const pPlace = localPlacement(c.w, place, [0, 0, 0]);
     const shape = tessellatedShape(c.w, c.ctx, faceSet);

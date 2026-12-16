@@ -9,6 +9,9 @@ import { unifilarPartsOf } from './unifilar.ts';
 import { familyDetailPartsOf } from './familyDetail.ts';
 import { vista3dParts } from './vista3d.ts';
 import { freeImageParts, freeTextParts } from './freeItems.ts';
+import { scheduleTablePartsOf } from './scheduleTables.ts';
+import { sheetListPartsOf } from './sheetList.ts';
+import { prepararKernelEmNode } from '@hestia/engine';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
 import type { Lang } from '../i18n.ts';
 
@@ -20,6 +23,10 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return areaPlanPartsOf(p, v.view.planId, v, lang);
     case 'areaTable':
       return areaTablePartsOf(p, v, lang);
+    case 'scheduleTable':
+      return scheduleTablePartsOf(p, v, v.view, lang);
+    case 'sheetList':
+      return sheetListPartsOf(p, v, lang);
     case 'mepLegend':
     case 'loadSchedule':
     case 'mepTable':
@@ -73,6 +80,7 @@ export interface SheetLayers {
 
 /** Camadas da prancha para a tela (usa e alimenta o cache; mover uma vista não recalcula nenhum desenho). */
 export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt'): SheetLayers | null {
+  prepararKernelEmNode();
   const s = sheetOf(p, sheetId);
   if (!s) return null;
   const d = sheetDimsMm(s);
@@ -90,6 +98,7 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt'): Sh
  * (o PDF e o DXF saem idênticos ao cálculo direto).
  */
 export function buildSheetDrawList(p: Project, sheetId: Id, lang: Lang = 'pt'): SheetDrawList | null {
+  prepararKernelEmNode();
   const s = sheetOf(p, sheetId);
   if (!s) return null;
   const d = sheetDimsMm(s);

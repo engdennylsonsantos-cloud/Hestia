@@ -79,8 +79,9 @@ import type { DimensionStyle } from './dimensionContract.ts';
 import { removeTagFamilyFrom, tagFamiliesOf, tagFamilyIssue, writeTagFamily, type TagFamily } from './tagFamily.ts';
 import {
   removeNorthArrowFamilyFrom, removeRevisionCloudFamilyFrom, removeSpotFamilyFrom, removeTextFamilyFrom,
+  removeRoomLabelFamilyFrom, roomLabelFamiliesOf, roomLabelFamilyIssue, writeRoomLabelFamily,
   writeNorthArrowFamily, writeRevisionCloudFamily, writeSpotFamily, writeTextFamily,
-  type NorthArrowFamily, type RevisionCloudFamily, type SpotFamily, type TextFamily,
+  type NorthArrowFamily, type RevisionCloudFamily, type RoomLabelFamily, type SpotFamily, type TextFamily,
 } from './annotationFamilies.ts';
 import {
   removeLotFamilyFrom, removeTerrainTextFamilyFrom, writeLotFamily, writeTerrainTextFamily,
@@ -341,6 +342,9 @@ export type Command =
   | { type: 'upsertTagFamily'; family: TagFamily }
   | { type: 'removeTagFamily'; id: Id }
   | { type: 'setDefaultTagFamily'; id: Id }
+  | { type: 'upsertRoomLabelFamily'; family: RoomLabelFamily }
+  | { type: 'removeRoomLabelFamily'; id: Id }
+  | { type: 'setDefaultRoomLabelFamily'; id: Id }
   | { type: 'upsertTextFamily'; family: TextFamily }
   | { type: 'removeTextFamily'; id: Id }
   | { type: 'setDefaultTextFamily'; id: Id }
@@ -390,7 +394,7 @@ export type Command =
   | { type: 'updateRoomTag'; planId: Id; id: Id; patch: Partial<Omit<RoomTag, 'id' | 'planId' | 'roomId'>> }
   | { type: 'removeRoomTag'; planId: Id; id: Id }
   | { type: 'setRoomReference'; id: Id; point: Vec2 | null }
-  | { type: 'setRoomLabel'; id: Id; position: Vec2 | null; rotation?: number; leader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed'; fields?: TagField[] | null }
+  | { type: 'setRoomLabel'; id: Id; position: Vec2 | null; rotation?: number; leader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed'; fields?: TagField[] | null; familyId?: Id | null }
   | { type: 'upsertRoomCategory'; category: RoomCategory }
   | { type: 'removeRoomCategory'; id: Id }
   | { type: 'upsertColorScheme'; scheme: ColorScheme }
@@ -854,7 +858,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'deleteLevel': {
       if (p.levels.length <= 1) throw new Error(t(lang, 'md_cmd_last_level'));
       // Escada também conta pelo nível de topo explícito; o topo automático segue o nível acima e não prende o nível.
-      if (Object.values(p.elements).some((e) => (hasLevel(e) && e.levelId === c.id) || (isStair(e) && e.topLevelId === c.id) || (isRamp(e) && e.topLevelId === c.id) || (isColumn(e) && e.topLevelId === c.id))) throw new Error(t(lang, 'md_cmd_level_in_use'));
+      if (Object.values(p.elements).some((e) => (hasLevel(e) && e.levelId === c.id) || (isStair(e) && e.topLevelId === c.id) || (isRamp(e) && e.topLevelId === c.id) || (isColumn(e) && e.topLevelId === c.id) || (e.kind === 'component' && e.topLevelId === c.id))) throw new Error(t(lang, 'md_cmd_level_in_use'));
       p.levels = p.levels.filter((l) => l.id !== c.id);
       dropAreaPlansOfLevel(p, c.id);
       dropPlanViewsOfLevel(p, c.id);
@@ -1092,6 +1096,21 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setDefaultTagFamily': {
       if (!tagFamiliesOf(p.settings, lang).some((f) => f.id === c.id)) throw new Error(textFor(lang, 'A família de etiqueta não existe.', 'The tag family does not exist.'));
       p.settings = { ...p.settings, defaultTagFamilyId: c.id };
+      break;
+    }
+    case 'upsertRoomLabelFamily': {
+      const others = roomLabelFamiliesOf(p.settings).filter((f) => f.id !== c.family.id);
+      const issue = roomLabelFamilyIssue(c.family, others);
+      if (issue) throw new Error(issue);
+      p.settings = writeRoomLabelFamily(p.settings, { ...c.family, name: c.family.name.trim() });
+      break;
+    }
+    case 'removeRoomLabelFamily':
+      p.settings = removeRoomLabelFamilyFrom(p.settings, c.id);
+      break;
+    case 'setDefaultRoomLabelFamily': {
+      if (!roomLabelFamiliesOf(p.settings).some((f) => f.id === c.id)) throw new Error('A família de rótulo de ambiente não existe.');
+      p.settings = { ...p.settings, defaultRoomLabelFamilyId: c.id };
       break;
     }
     case 'upsertTextFamily':

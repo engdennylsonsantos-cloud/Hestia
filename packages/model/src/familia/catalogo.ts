@@ -116,6 +116,10 @@ export const CATALOGO_PADRAO: Catalogo = {
     { id: 'pe_roldana_75', nome: 'Pé com roldana (rodízio) de 75 mm', unidade: 'un', custo: 18, alturaMin: 75, alturaMax: 75, cargaKg: 35, ilustrativo: true },
     { id: 'pe_roldana_100_freio', nome: 'Pé com roldana (rodízio) de 100 mm com freio', unidade: 'un', custo: 28, alturaMin: 100, alturaMax: 100, cargaKg: 60, ilustrativo: true },
     { id: 'pe_nivelador_metal', nome: 'Pé nivelador de metal', unidade: 'un', custo: 12, alturaMin: 20, alturaMax: 40, cargaKg: 80, ilustrativo: true },
+    // Acessórios de box e de closet: custos ILUSTRATIVOS.
+    { id: 'roldana_box', nome: 'Roldana de porta de box', unidade: 'un', custo: 15, ilustrativo: true },
+    { id: 'vedacao_box', nome: 'Perfil de vedação de box', unidade: 'm', custo: 12, ilustrativo: true },
+    { id: 'suporte_cabide', nome: 'Suporte de barra de cabide', unidade: 'un', custo: 5, ilustrativo: true },
     // Ferragens de móveis (E10): puxadores, dobradiças e corrediças com forma e medida — ver `ferragensMoveis.ts`.
     ...FERRAGENS_MOVEIS,
   ],

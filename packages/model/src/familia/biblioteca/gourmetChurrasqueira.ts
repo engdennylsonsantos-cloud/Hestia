@@ -1,6 +1,6 @@
 import type { Familia } from '../tipos.ts';
 import { corpo } from './mepCorposComum.ts';
-import { bloco, comprimento, derivado, material, nova, placaY } from './novosApoio.ts';
+import { bloco, booleano, comprimento, derivado, enumerado, material, nova, placaY } from './novosApoio.ts';
 
 /*
  * Churrasqueira normal (alvenaria revestida) para a varanda gourmet, de piso ao teto. Volume único: base maciça com porta
@@ -22,13 +22,17 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
   categoria: 'equipamento',
   disciplina: 'arquitetura',
   descricao:
-    'Churrasqueira de alvenaria revestida, do piso ao teto: boca frontal com braseiro, grelha e espeto, porta de lenha na base e chaminé estreitando até a laje. A frente fica em y = 0.',
+    'Churrasqueira de alvenaria revestida, do piso ao teto: boca frontal com braseiro, grelha e espeto, porta de lenha na base e chaminé estreitando até a laje; pode subir até a cobertura mais uma folga, furando as lajes e telhados que atravessa, com chapéu opcional na saída. A frente fica em y = 0.',
   parametros: [
     comprimento('L', 'Largura', 1200, 900, 1800, 10),
     comprimento('P', 'Profundidade', 600, 500, 800, 10),
-    comprimento('A', 'Altura total (piso ao teto)', 2800, 2400, 3200, 10),
+    comprimento('A', 'Altura total (piso ao teto)', 2800, 1800, 20000, 10),
     comprimento('peitoril', 'Altura do peitoril da boca', 900, 850, 1000, 10),
     comprimento('alturaBoca', 'Altura da boca', 600, 500, 700, 10),
+    enumerado('restricaoTopo', 'Restrição de topo', 'ateCobertura', [['alturaFixa', 'Altura fixa'], ['ateCobertura', 'Até a cobertura']]),
+    comprimento('acimaCobertura', 'Acima da cobertura (X)', 600, 0, 6000, 10),
+    comprimento('folgaFuro', 'Folga do furo (por lado)', 20, 0, 300, 5),
+    booleano('chapeu', 'Chapéu/coifa na saída', true),
     derivado('bw', 'Largura da boca', `L * ${FRACAO_BOCA}`),
     derivado('xo', 'Início da boca (da esquerda)', '(L - bw) / 2'),
     derivado('zt', 'Topo da boca', 'peitoril + alturaBoca'),
@@ -39,8 +43,12 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
     material('matPorta', 'Porta de lenha', 'comp_carvalho'),
   ],
   pecas: [
-    bloco('base', 'Base maciça', '0', '0', '0', 'L', 'P', 'peitoril', 'matAlvenaria'),
+    bloco('base', 'Base maciça', '0', `${ESP_PORTA}`, '0', 'L', `P - ${ESP_PORTA}`, 'peitoril', 'matAlvenaria'),
     placaY('portaLenha', 'Porta de lenha', 'porta', `L * 0.12`, '0', '80', `L * 0.76`, 'peitoril - 160', `${ESP_PORTA}`, 'matPorta'),
+    bloco('baseFrenteE', 'Base à esquerda da porta de lenha', '0', '0', '80', 'L * 0.12', `${ESP_PORTA}`, 'peitoril - 160', 'matAlvenaria'),
+    bloco('baseFrenteD', 'Base à direita da porta de lenha', 'L * 0.88', '0', '80', 'L * 0.12', `${ESP_PORTA}`, 'peitoril - 160', 'matAlvenaria'),
+    bloco('baseFrenteInf', 'Base abaixo da porta de lenha', '0', '0', '0', 'L', `${ESP_PORTA}`, '80', 'matAlvenaria'),
+    bloco('baseFrenteSup', 'Base acima da porta de lenha', '0', '0', 'peitoril - 80', 'L', `${ESP_PORTA}`, '80', 'matAlvenaria'),
     bloco('ladoE', 'Alvenaria à esquerda da boca', '0', '0', 'peitoril', 'xo', 'P', 'alturaBoca', 'matAlvenaria'),
     bloco('ladoD', 'Alvenaria à direita da boca', 'xo + bw', '0', 'peitoril', 'L - xo - bw', 'P', 'alturaBoca', 'matAlvenaria'),
     bloco('fundoCamara', 'Fundo da câmara', 'xo', 'dCam', 'peitoril', 'bw', 'P - dCam', 'alturaBoca', 'matAlvenaria'),
@@ -51,6 +59,7 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
     bloco('braseiro', 'Braseiro (refratário)', 'xo', '0', 'peitoril', 'bw', 'dCam', `${ALTURA_BRASEIRO}`, 'matRefrat'),
     bloco('grelha', 'Barra da grelha', 'xo + bw * 0.05', 'dCam * 0.05 + (i - 1) * dCam * 0.1', `peitoril + ${ALTURA_BRASEIRO + 120}`, 'bw * 0.9', '12', '8', 'matBraseiro', { repetir: '9' }),
     bloco('espeto', 'Espeto', 'xo + bw * 0.05', 'dCam * 0.5', `peitoril + ${ALTURA_BRASEIRO + 200}`, 'bw * 0.9', '14', '14', 'matBraseiro'),
+    bloco('chapeu', 'Chapéu da chaminé (coifa)', 'L * 0.14', 'P * 0.14', 'A - 160', 'L * 0.72', 'P * 0.72', '160', 'matAlvenaria', { quando: 'chapeu' }),
   ],
   corpos: [
     corpo(
@@ -67,6 +76,8 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
       'matAlvenaria',
     ),
   ],
+  restricaoTopo: { parametro: 'restricaoTopo', valorNivel: 'ateCobertura', alturaParametro: 'A', offsetParametro: 'acimaCobertura', offsetPadraoMm: 600 },
+  aberturaVertical: { folgaParametro: 'folgaFuro' },
   tipos: [
     { id: 'padrao', nome: 'Churrasqueira 1,20 m', valores: { L: 1200, P: 600, A: 2800, peitoril: 900, alturaBoca: 600 } },
     { id: 'compacta', nome: 'Churrasqueira 0,90 m', valores: { L: 900, P: 550, A: 2800, peitoril: 900, alturaBoca: 550 } },

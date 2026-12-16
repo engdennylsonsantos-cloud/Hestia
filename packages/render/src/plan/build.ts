@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
+import { conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -584,7 +584,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Linhas de corte e elevação: aparecem em todas as plantas, porque o corte atravessa os níveis. Seguem a categoria
   // 'anotação' (visibilidade, cor e peso) e a escala da vista, com geometria em mm de papel.
   if (profile.sectionMarks) {
-    const marks = sectionMarksOf(pNotas, theme, paint.annotation, scale, input.selection);
+    const graphics = areaPlan ? undefined : planGraphicsOf(p, input.levelId, input.planId);
+    const elevationLines = areaPlan ? areaPlan.graphics.showElevationLines !== false : graphics?.elevationLines !== false;
+    const marks = sectionMarksOf(pNotas, theme, paint.annotation, scale, input.selection, { elevationLines });
     fills.push(...marks.fills);
     strokes.push(...marks.strokes);
     labels.push(...marks.labels);
@@ -691,6 +693,26 @@ export function buildPlanDrawList(input: PlanInput): PlanDrawList {
     fills: [...g.fills, ...o.fills],
     strokes: [...grid, ...g.strokes, ...o.strokes],
     labels: [...g.labels, ...o.labels],
+  };
+}
+
+/**
+ * Lista de desenho da prancha: preenchimentos e traços resolvidos para o zoom da folha, mas rótulos ainda em papel
+ * (`papel.fontMm` / `papel.desvio` em mm). Assim a folha converte o deslocamento em mm de papel, e não em pixel de tela
+ * (o desvio de dois campos do rótulo de ambiente saía deslocado na prancha/PDF).
+ */
+export function buildPlanDrawListPapel(input: PlanInput): PlanDrawList {
+  const zoom = input.viewport.zoom;
+  const gOps = buildPlanGeometry(input);
+  const oOps = buildPlanOverlay(input);
+  const g = resolverZoom({ ...gOps, labels: [] }, zoom);
+  const o = resolverZoom({ ...oOps, labels: [] }, zoom);
+  const grid = input.showGrid ? gridStrokes(input.viewport, input.theme) : [];
+  return {
+    background: input.theme.bg,
+    fills: [...g.fills, ...o.fills],
+    strokes: [...grid, ...g.strokes, ...o.strokes],
+    labels: [...gOps.labels, ...oOps.labels],
   };
 }
 

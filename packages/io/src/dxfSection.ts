@@ -132,6 +132,7 @@ function noteLayersOf(notes: DxfNotes | undefined): string[] {
   const found = new Set<string>();
   for (const t of notes.texts) found.add(t.layer);
   for (const l of notes.otherLines ?? []) found.add(l.layer);
+  for (const pl of notes.polylines ?? []) found.add(pl.layer);
   if (notes.lines.length > 0) found.add(DXF_LAYER_COTAS);
   return [...found].filter((l) => NOTE_LAYERS.includes(l)).sort();
 }
@@ -177,6 +178,7 @@ function shapesOf(geo: DxfSectionGeometry): Shape[] {
   for (const tn of geo.terrain ?? []) {
     if (tn.pts.length >= 2) out.push({ layer: dxfSectionLayerOf('site'), pts: tn.pts, closed: tn.closed, ...(tn.dashed === true ? { dashed: true } : {}) });
   }
+  for (const pl of geo.notes?.polylines ?? []) if (pl.pts.length >= 2) out.push({ layer: pl.layer, pts: pl.pts, closed: pl.closed });
   return out;
 }
 

@@ -23,6 +23,8 @@ export interface MarkSpec {
   sheetLabel?: string;
   dashed?: boolean;
   elevation?: boolean;
+  /** Desenha a linha da vista (padrão true). `false` = só a marca/pino, sem o traço que liga as pontas. */
+  showLine?: boolean;
   /** Aparência configurada na vista; ausente = padrão. */
   mark?: SectionMarkStyle;
   selected?: boolean;
@@ -64,7 +66,7 @@ export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<Mar
   const scale = look?.scale ?? 100;
   const mPerMm = scale / 1000;
   const label = m.dashed ? undefined : m.label;
-  const g = sectionMarkGeometry(m.a, m.b, m.elevation ? 'elevation' : 'section', label, mPerMm, m.mark, m.dashed, m.dashed ? undefined : m.sheetLabel, m.vertices);
+  const g = sectionMarkGeometry(m.a, m.b, m.elevation ? 'elevation' : 'section', label, mPerMm, m.mark, m.dashed, m.dashed ? undefined : m.sheetLabel, m.vertices, m.showLine !== false);
   const color = m.dashed ? theme.accent : m.selected ? look?.selectColor ?? theme.select : look?.color ?? theme.ink;
   const espessura: Espessura = look?.espessura ?? { widthPx: m.dashed ? 1.5 : m.elevation ? 1 : 1.2 };
   const fontMm = look?.fontMm ?? sectionMarkLookOf(m.elevation ? 'elevation' : 'section', m.mark).textMm;
@@ -86,6 +88,7 @@ export function sectionMarksOf(
   paint: PlanPaint,
   scale: number,
   selection: Id[] = [],
+  opts: { elevationLines?: boolean } = {},
 ): MarkOps {
   const out: MarkOps = { fills: [], strokes: [], labels: [] };
   if (!paint.visible) return out;
@@ -95,7 +98,7 @@ export function sectionMarksOf(
     const a = path[0]!, b = path[path.length - 1]!;
     const vertices = path.slice(1, -1);
     const m = sectionMarkOps(
-      { a, b, ...(vertices.length > 0 ? { vertices } : {}), label: sectionLabelOf(view), sheetLabel: sectionSheetNumberOf(p, view.id), elevation: view.kind === 'elevation', mark: view.mark, selected: selection.includes(view.id) },
+      { a, b, ...(vertices.length > 0 ? { vertices } : {}), label: sectionLabelOf(view), sheetLabel: sectionSheetNumberOf(p, view.id), elevation: view.kind === 'elevation', showLine: view.kind !== 'elevation' || opts.elevationLines !== false, mark: view.mark, selected: selection.includes(view.id) },
       theme,
       {
         color: paint.color ?? theme.ink,

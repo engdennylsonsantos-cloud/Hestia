@@ -182,6 +182,26 @@ describe('churrasqueira e espreguiçadeira (desenho 0.2.9): coifa, chaminé e ar
     }
   });
 
+  it('churrasqueira: restrição de topo por nível, folga do furo e chapéu opcional estão declarados', () => {
+    const param = (id: string) => churrasqueira.parametros.find((p) => p.id === id)!;
+    expect(param('restricaoTopo').tipo).toBe('enum');
+    expect(param('restricaoTopo').opcoes?.map((o) => o.valor)).toEqual(['alturaFixa', 'ateCobertura']);
+    expect(param('restricaoTopo').padrao).toBe('ateCobertura');
+    expect(param('acimaCobertura').padrao).toBe(600);
+    expect(param('folgaFuro').padrao).toBe(20);
+    expect(param('chapeu').tipo).toBe('booleano');
+    expect(churrasqueira.restricaoTopo).toMatchObject({
+      parametro: 'restricaoTopo',
+      valorNivel: 'ateCobertura',
+      alturaParametro: 'A',
+      offsetParametro: 'acimaCobertura',
+      offsetPadraoMm: 600,
+    });
+    expect(churrasqueira.aberturaVertical).toEqual({ folgaParametro: 'folgaFuro' });
+    const chapeu = churrasqueira.pecas.find((p) => p.id === 'chapeu');
+    expect(chapeu?.quando).toBe('chapeu');
+  });
+
   it('espreguiçadeira: o encosto gira pelo ângulo do parâmetro e a almofada tem volume arredondado', () => {
     const almofada = (espreguicadeira.corpos ?? []).find((c) => c.id === 'almofada')!;
     expect(almofada.quadro.rotacao?.[0]).toBe('ang');

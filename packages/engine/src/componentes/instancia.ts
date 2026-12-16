@@ -1,4 +1,4 @@
-import { levelElevation, matrizDoComponente, type Component, type Familia, type Project } from '@hestia/model';
+import { levelAbove, levelElevation, matrizDoComponente, type Component, type Familia, type Project, type Valor } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -40,6 +40,41 @@ function chaveDosValores(values: Component['values']): string {
   return JSON.stringify(nomes.map((nome) => [nome, values[nome]]));
 }
 
+function valorBrutoDoParametro(familia: Familia, c: Component, id: string): Valor | undefined {
+  const param = familia.parametros.find((q) => q.id === id);
+  if (!param) return undefined;
+  const tipo = c.typeId === null ? undefined : familia.tipos.find((t) => t.id === c.typeId);
+  return c.values?.[id] ?? tipo?.valores[id] ?? param.padrao;
+}
+
+/**
+ * Valores da instância com a restrição de topo por nível aplicada (0.2.9): quando a família declara `restricaoTopo` e
+ * o modo escolhido é o de nível, a altura total vira a distância entre a base da instância e o nível de topo explícito
+ * (`Component.topLevelId`) ou o imediatamente acima, mais a folga (`Component.topOffset` ou o parâmetro da família).
+ * Sem nível de topo (ou sem altura positiva), valem os valores gravados, como antes.
+ */
+export function valoresDoComponente(p: Project, c: Component, familia: Familia | undefined = p.componentFamilies?.[c.familyId]): Component['values'] {
+  if (!familia?.restricaoTopo) return c.values;
+  const topo = familia.restricaoTopo;
+  if (String(valorBrutoDoParametro(familia, c, topo.parametro)) !== topo.valorNivel) return c.values;
+  const topoId = c.topLevelId ?? levelAbove(p, c.levelId)?.id ?? null;
+  const lvTopo = topoId === null ? undefined : p.levels.find((l) => l.id === topoId);
+  const lvBase = p.levels.find((l) => l.id === c.levelId);
+  if (!lvTopo || !lvBase) return c.values;
+  let offsetM: number;
+  if (c.topOffset !== undefined) {
+    offsetM = c.topOffset;
+  } else {
+    const bruto = topo.offsetParametro === undefined ? undefined : valorBrutoDoParametro(familia, c, topo.offsetParametro);
+    const mm = typeof bruto === 'number' ? bruto : typeof bruto === 'string' && bruto.trim() !== '' ? Number(bruto) : Number.NaN;
+    offsetM = Number.isFinite(mm) ? mm / 1000 : (topo.offsetPadraoMm ?? 0) / 1000;
+  }
+  const alturaM = lvTopo.elevation + offsetM - (lvBase.elevation + c.z);
+  if (!(alturaM > 0)) return c.values;
+  const alturaMm = Math.round(alturaM * 1e6) / 1000;
+  return { ...(c.values ?? {}), [topo.alturaParametro]: alturaMm };
+}
+
 /**
  * Resolve a família da instância com o tipo (`c.typeId`, `null` = padrão da família), os valores da instância (`c.values`, em mm) e as
  * famílias do projeto como biblioteca (para aninhados). Família ausente em `p.componentFamilies`: devolve `{ pecas: [], ferragens: [], env: {},
@@ -51,14 +86,15 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const biblioteca = p.componentFamilies ?? SEM_FAMILIAS;
   let porChave = MEMORIA.get(biblioteca);
   if (!porChave) { porChave = new Map<string, ResolucaoFamilia>(); MEMORIA.set(biblioteca, porChave); }
-  const chave = `${c.familyId}|${c.typeId ?? ''}|${chaveDosValores(c.values)}`;
+  const familia = biblioteca[c.familyId];
+  const valores = valoresDoComponente(p, c, familia);
+  const chave = `${c.familyId}|${c.typeId ?? ''}|${chaveDosValores(valores)}`;
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
-  const familia = biblioteca[c.familyId];
   // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
   // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
   const porConteudo = familia && familia.aninhados.length === 0
-    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${chaveDosValores(c.values)}`
+    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${chaveDosValores(valores)}`
     : null;
   const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
   if (doConteudo) {
@@ -68,7 +104,7 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const resultado: ResolucaoFamilia = familia
     ? resolverFamilia(familia, {
       tipoId: c.typeId ?? undefined,
-      valores: c.values,
+      valores,
       biblioteca: (id) => biblioteca[id],
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };

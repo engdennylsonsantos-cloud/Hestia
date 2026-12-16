@@ -15,36 +15,16 @@
  */
 
 import {
-  ActionError,
-  normalizeCapture,
-  type CaptureBBox,
-  type CaptureCamera,
-  type CaptureKind,
-  type CapturePort,
-  type CaptureRequest,
-  type CaptureResult,
-  type NormalizedCapture,
+  ActionError, normalizeCapture,
+  type CaptureBBox, type CaptureCamera, type CaptureKind, type CapturePort,
+  type CaptureRequest, type CaptureResult, type NormalizedCapture,
 } from '@hestia/action-api';
 import { DEFAULT_DISCIPLINE, hiddenElementIdsOf, planHiddenOf, sectionAnnotationsOf, sectionLineOf, sheetOf, type Id, type Project, type SectionAnnotations, type Sheet } from '@hestia/model';
 import {
-  LIGHT,
-  PlanFrame,
-  SectionFrame,
-  apresentacoesDaDisciplinaNoDesenho,
-  buildSheetDrawList,
-  drawPlanCpu,
-  extensaoDoModelo,
-  fitBox,
-  planFrameUpdateOf,
-  sectionBox,
-  worldToScreen,
-  type CaixaPlano,
-  type LabelOp,
-  type PlanDrawList,
-  type SheetDrawList,
-  type SheetGroup,
-  type SheetImage,
-  type Viewport,
+  LIGHT, PlanFrame, SectionFrame, apresentacoesDaDisciplinaNoDesenho, buildSheetDrawList,
+  drawPlanCpu, extensaoDoModelo, fitBox, planFrameUpdateOf, sectionBox, worldToScreen,
+  type CaixaPlano, type LabelOp, type PlanDrawList, type SheetDrawList, type SheetGroup,
+  type SheetImage, type Viewport,
 } from '@hestia/render';
 import { computeSection } from '@hestia/engine';
 import * as THREE from 'three';
@@ -53,7 +33,7 @@ import * as THREE from 'three';
 export interface CaptureCanvas {
   width: number;
   height: number;
-  getContext(tipo: '2d'): CanvasRenderingContext2D | null;
+  getContext(tipo: '2d', opcoes?: { willReadFrequently?: boolean }): CanvasRenderingContext2D | null;
   toDataURL(tipo?: string): string;
 }
 
@@ -125,11 +105,20 @@ function desenharRotulos(
   ctx.restore();
 }
 
+/**
+ * Contexto 2D da captura sempre em leitura na CPU (`willReadFrequently`): o canvas fora da tela é desenhado e lido no
+ * mesmo quadro, e um canvas 2D acelerado pela GPU pode devolver o PNG vazio/transparente na leitura imediata.
+ */
+function contexto2d(canvas: CaptureCanvas): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  return ctx;
+}
+
 function desenharLista(canvas: CaptureCanvas, dl: PlanDrawList, v: Viewport): string {
   canvas.width = v.width;
   canvas.height = v.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  const ctx = contexto2d(canvas);
   // Canvas reaproveitado (ou dublê de teste) pode vir com transformação/traço sujos: a captura sempre parte do zero.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
@@ -480,8 +469,7 @@ function capturarPrancha(deps: CaptureDeps, n: NormalizedCapture): CaptureResult
   const canvas = (deps.createCanvas ?? canvasPadrao)();
   canvas.width = n.width;
   canvas.height = n.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new ActionError('internal', 'canvas 2D indisponível para a captura');
+  const ctx = contexto2d(canvas);
   drawSheetDrawList(ctx, comAviso3d(lista, sheet), n.width, n.height);
   const base64 = pngBase64(canvas);
   return { kind: 'sheet', mime: 'image/png', base64, width: n.width, height: n.height };

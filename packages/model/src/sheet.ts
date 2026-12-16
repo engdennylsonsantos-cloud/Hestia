@@ -59,12 +59,19 @@ export interface SheetView3DCamera {
   ortho: boolean;
 }
 
+/** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings';
+
 /** O que a vista mostra: planta de um nível, planta de área, tabela de áreas, diagrama unifilar, corte/elevação ou o 3D vetorial. */
 export type SheetViewSource =
   /** `planId` ausente = planta padrão do nível (prancha antiga); presente e válido = planta adicional (decisão 0060 §6). */
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
   | { kind: 'areaTable' }
+  /** Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas, rampas, guarda-corpos). */
+  | { kind: 'scheduleTable'; table: SheetScheduleTable }
+  /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
+  | { kind: 'sheetList' }
   /** Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro. */
   | { kind: 'mepLegend'; levelId?: Id; planId?: Id }
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */

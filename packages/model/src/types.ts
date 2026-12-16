@@ -3,7 +3,7 @@ import type { DimensionElementRef, DimensionStyle } from './dimensionContract.ts
 import type { TagFamily } from './tagFamily.ts';
 import type { LotFamily, TerrainTextFamily } from './terrainLotFamilies.ts';
 import type { TerrainType } from './terrainTipo.ts';
-import type { NorthArrowFamily, RevisionCloudFamily, SpotFamily, TextFamily } from './annotationFamilies.ts';
+import type { NorthArrowFamily, RevisionCloudFamily, RoomLabelFamily, SpotFamily, TextFamily } from './annotationFamilies.ts';
 import type { DimensionFamily } from './dimensionFamily.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
@@ -879,6 +879,8 @@ export interface Room {
   labelLeader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed';
   /** Campos do rótulo compartilhado por todas as vistas. Ausente = ['name']. A planta de área pode sobrescrever via RoomTag. */
   labelFields?: TagField[];
+  /** Família (estilo/tipo) do rótulo do ambiente (`ProjectSettings.roomLabelFamilies`); ausente = a padrão do projeto. */
+  labelFamilyId?: Id;
   /** Categoria do ambiente (Sala, Banho, Circulação…). Ausente = sem categoria. */
   categoryId?: Id;
   /** Percentual próprio da área construída (0 a 100), sobrepondo o da categoria. Ausente = o da categoria. */
@@ -1035,6 +1037,15 @@ export interface Component {
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
    */
   hospedeiro?: HospedeiroDePeca;
+  /**
+   * Topo ligado a um nível (0.2.9, campo aditivo, sem bump de esquema), quando a família declara `restricaoTopo`:
+   * ausente ou `null` usa o nível imediatamente acima (como escadas e rampas); a altura acompanha a cota do nível.
+   */
+  topLevelId?: Id | null;
+  /** Folga (m) acima do nível de topo; ausente usa a folga da família (`RestricaoTopoFamilia.offsetPadraoMm`). */
+  topOffset?: number;
+  /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
+  cutHost?: boolean;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -1097,6 +1108,10 @@ export interface ProjectSettings {
   tagFamilies?: TagFamily[];
   /** Família usada nas etiquetas novas (ausente = a primeira da lista). */
   defaultTagFamilyId?: Id;
+  /** Famílias (estilos/tipos) do rótulo de ambiente (`rooms.ts`). Ausente = as predefinidas. */
+  roomLabelFamilies?: RoomLabelFamily[];
+  /** Família usada pelos rótulos de ambiente novos/sem família própria. Ausente = a primeira da lista. */
+  defaultRoomLabelFamilyId?: Id;
   /** Famílias de texto, cota de elevação/coordenada, nuvem de revisão e seta norte. */
   textFamilies?: TextFamily[];
   defaultTextFamilyId?: Id;

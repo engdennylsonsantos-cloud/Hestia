@@ -33,7 +33,7 @@ const REPRESENTANTES = [
   { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aco', 'comp_cromado'] },
   { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
-  { familiaId: 'fam_luz_spot_embutir', categoria: 'luminaria', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffed8e_18.00'] },
+  { familiaId: 'fam_luz_spot_embutir', categoria: 'luminaria', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffb96e_18.00'] },
 ] as const;
 
 interface Instancia {
@@ -160,11 +160,11 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
     const e = entidade(ab, 'ab');
     // Ordem dos grupos = ordem dos lotes (ids ordenados por `buildComponentSolids`).
     const esperado = [
-      ['comp_corpo', '#c9a176', 0.1875],
-      ['comp_fundo', '#c2b59f', 0.1125],
-      ['comp_porta', '#ede7dc', 0.3],
-      ['comp_rodape', '#3c4046', 0.225],
-      ['comp_tampo', '#e9e5dc', 0.45],
+      ['comp_corpo', '#c9a176', 0.38],
+      ['comp_fundo', '#c2b59f', 0.28],
+      ['comp_porta', '#ede7dc', 0.62],
+      ['comp_rodape', '#3c4046', 0.5],
+      ['comp_tampo', '#e9e5dc', 0.76],
     ] as const;
     expect(e.mesh!.groups.map((g) => g.materialId)).toEqual(esperado.map(([id]) => id));
     for (const [id, color, gloss] of esperado) {
@@ -175,14 +175,14 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
   it('as cores literais de cada peça/acabamento saem no material do grupo', () => {
     // Acabamentos do catálogo (ACABAMENTOS_MOVEIS) e bases por papel (MATERIAIS_DE_COMPONENTE).
     const cores: Record<string, { color: string; gloss: number; opacity: number }> = {
-      comp_corpo: { color: '#c9a176', gloss: 0.1875, opacity: 1 },
-      comp_fundo: { color: '#c2b59f', gloss: 0.1125, opacity: 1 },
-      comp_porta: { color: '#ede7dc', gloss: 0.3, opacity: 1 },
-      comp_rodape: { color: '#3c4046', gloss: 0.225, opacity: 1 },
-      comp_tampo: { color: '#e9e5dc', gloss: 0.45, opacity: 1 },
-      comp_aluminio: { color: '#b9bec4', gloss: 0.585, opacity: 1 },
-      comp_branco: { color: '#f4f4f1', gloss: 0.315, opacity: 1 },
-      comp_grafite: { color: '#3c4046', gloss: 0.225, opacity: 1 },
+      comp_corpo: { color: '#c9a176', gloss: 0.38, opacity: 1 },
+      comp_fundo: { color: '#c2b59f', gloss: 0.28, opacity: 1 },
+      comp_porta: { color: '#ede7dc', gloss: 0.62, opacity: 1 },
+      comp_rodape: { color: '#3c4046', gloss: 0.5, opacity: 1 },
+      comp_tampo: { color: '#e9e5dc', gloss: 0.76, opacity: 1 },
+      comp_aluminio: { color: '#b9bec4', gloss: 0.72, opacity: 1 },
+      comp_branco: { color: '#f4f4f1', gloss: 0.64, opacity: 1 },
+      comp_grafite: { color: '#3c4046', gloss: 0.52, opacity: 1 },
     };
     for (const [id, esperado] of Object.entries(cores)) {
       const m = material(c, id);
@@ -195,7 +195,9 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
     const cc = contratoDe(pc);
     const m = entidade(cc, 'tn').mesh!;
     expect(m.groups.map((g) => g.materialId)).toEqual(['comp_fundo', 'comp_nogueira']);
-    expect(material(cc, 'comp_nogueira')).toMatchObject({ color: '#5c3c28', gloss: 0.21, opacity: 1 });
+    // comp_nogueira tem rugosidade 0.56 ⇒ 1 - 0.56 = 0.43999999999999995 em ponto flutuante binário
+    expect(material(cc, 'comp_nogueira')).toMatchObject({ color: '#5c3c28', opacity: 1 });
+    expect(material(cc, 'comp_nogueira').gloss).toBeCloseTo(0.44, 6);
     expect(cc.materials.filter((x) => x.id === 'comp_nogueira')).toHaveLength(1);
   });
 
@@ -303,7 +305,7 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
     expect(m).toMatchObject({ color: '#b9bec4', gloss: 0.65, metalness: 0.72, opacity: 1 });
     // Os outros papéis, sem aparência, continuam exatamente com o material da biblioteca (sem chave metalness).
     const fundo = material(cc, 'comp_fundo');
-    expect(fundo).toMatchObject({ color: '#c2b59f', gloss: 0.1125, opacity: 1 });
+    expect(fundo).toMatchObject({ color: '#c2b59f', gloss: 0.28, opacity: 1 });
     expect('metalness' in fundo).toBe(false);
   });
 

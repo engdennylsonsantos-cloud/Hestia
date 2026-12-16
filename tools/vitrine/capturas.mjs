@@ -44,6 +44,9 @@ const VISTAS3D = [
   ['19-suite-2-quarto', { eye: { x: 5.7, y: 9.7, z: 4.75 }, target: { x: 2.0, y: 7.4, z: 3.8 }, fov: 75 }],
   ['20-banho-master', { eye: { x: 4.3, y: 21.5, z: 4.8 }, target: { x: 2.2, y: 17.6, z: 3.7 }, fov: 75 }],
   ['21-varanda-gourmet-bancada', { eye: { x: 9.5, y: 25.7, z: 1.7 }, target: { x: 1.6, y: 23.6, z: 0.9 }, fov: 60 }],
+  ['23-lanternim-sobre-a-cobertura', { eye: { x: 24, y: 8, z: 10.5 }, target: { x: 14.5, y: 17, z: 6.6 }, fov: 45 }],
+  ['24-estar-cortina-vista-de-fora', { eye: { x: 15, y: 36, z: 4.2 }, target: { x: 14.5, y: 22, z: 4.0 }, fov: 55 }],
+  ['25-piscina-degraus-e-banco', { eye: { x: 11.0, y: 33.5, z: 3.3 }, target: { x: 10.4, y: 28.6, z: -0.4 }, fov: 50 }],
   ['16-balanco-sobre-o-terraco', { eye: { x: 21, y: 36, z: 1.2 }, target: { x: 7, y: 23, z: 3.2 }, fov: 50 }],
 ];
 const PLANTAS = [

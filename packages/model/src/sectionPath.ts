@@ -1,4 +1,4 @@
-import { add, dist, dot, mul, perp, sub, type Vec2 } from '@hestia/geom';
+import { add, closestOnSegment, dist, dot, mul, perp, sub, type Vec2 } from '@hestia/geom';
 
 /** Comprimento mínimo de um trecho de linha de corte/elevação (m): abaixo disso os pontos coincidem. */
 export const SECTION_MIN_LENGTH = 0.001;
@@ -81,34 +81,76 @@ export function sectionJogsOf(a: Vec2, b: Vec2, vertices?: readonly Vec2[]): Sec
   return out;
 }
 
-/** Insere um salto em U (quatro vértices ortogonais) no trecho `segmentIndex` do caminho, com o meio em `at`. */
+/** Resultado de um degrau aplicado à linha: os dois vértices novos, as pontas e quais pontas se moveram. */
+export interface SectionStepResult {
+  a: Vec2;
+  b: Vec2;
+  vertices: Vec2[];
+  movedA: boolean;
+  movedB: boolean;
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Insere um DEGRAU (dois vértices) no trecho `segmentIndex` do caminho. O trecho se divide no ponto agarrado e o lado
+ * da alça (`fraction` em 1/4 = lado da ponta a, em 3/4 = lado da ponta b) se desloca paralelo acompanhando `at`.
+ * `fraction` ausente infere o lado pela projeção de `at` no trecho. Se o lado inclui a ponta, ela se move junto.
+ */
+export function insertSectionStep(
+  a: Vec2,
+  b: Vec2,
+  vertices: readonly Vec2[] | undefined,
+  segmentIndex: number,
+  at: Vec2,
+  fraction?: number,
+): SectionStepResult | null {
+  const path = sectionPathPoints(a, b, vertices);
+  if (segmentIndex < 0 || segmentIndex + 1 >= path.length) return null;
+  const p = path[segmentIndex]!, q = path[segmentIndex + 1]!;
+  const dseg = sub(q, p);
+  const len = Math.hypot(dseg.x, dseg.y);
+  if (len < 2 * SECTION_MIN_LENGTH) return null;
+  const u = { x: dseg.x / len, y: dseg.y / len };
+  const n = perp(u);
+  const atAlong = dot(sub(at, p), u);
+  const offset = dot(sub(at, p), n);
+  const split = clamp(atAlong, SECTION_MIN_LENGTH, len - SECTION_MIN_LENGTH);
+  const f = fraction !== undefined && Number.isFinite(fraction) ? clamp(fraction, 0.01, 0.99) : (split < len / 2 ? 0.25 : 0.75);
+  const hAlong = f * len;
+  const sideA = f < 0.5;
+  const delta = add(mul(u, split - hAlong), mul(n, offset));
+  const moved = path.map((v) => ({ ...v }));
+  if (sideA) {
+    for (let i = 0; i <= segmentIndex; i++) moved[i] = add(moved[i]!, delta);
+  } else {
+    for (let i = segmentIndex + 1; i < moved.length; i++) moved[i] = add(moved[i]!, delta);
+  }
+  const baseSplit = add(p, mul(u, split));
+  const movedSplit = add(baseSplit, mul(n, offset));
+  const v1 = sideA ? movedSplit : baseSplit;
+  const v2 = sideA ? baseSplit : movedSplit;
+  const nextPath = [...moved.slice(0, segmentIndex + 1), v1, v2, ...moved.slice(segmentIndex + 1)];
+  if (nextPath.length - 2 > SECTION_MAX_VERTICES) return null;
+  return {
+    a: { ...nextPath[0]! },
+    b: { ...nextPath[nextPath.length - 1]! },
+    vertices: nextPath.slice(1, -1).map((v) => ({ ...v })),
+    movedA: sideA,
+    movedB: !sideA,
+  };
+}
+
+/** Insere um degrau (dois vértices) e devolve só os vértices intermediários (compatibilidade). */
 export function insertSectionJog(
   a: Vec2,
   b: Vec2,
   vertices: readonly Vec2[] | undefined,
   segmentIndex: number,
   at: Vec2,
-  gapOverride?: number,
+  fraction?: number,
 ): Vec2[] | null {
-  const path = sectionPathPoints(a, b, vertices);
-  if (segmentIndex < 0 || segmentIndex + 1 >= path.length) return null;
-  const p = path[segmentIndex]!, q = path[segmentIndex + 1]!;
-  const len = dist(p, q);
-  if (len < 2 * SECTION_MIN_LENGTH) return null;
-  const u = safeUnit(sub(q, p));
-  if (!u) return null;
-  const n = perp(u);
-  const gap = Math.max(SECTION_MIN_LENGTH, Math.min(gapOverride ?? Math.min(0.5, len * 0.15), len * 0.25));
-  const along = Math.max(gap, Math.min(len - gap, dot(sub(at, p), u)));
-  const offset = dot(sub(at, p), n);
-  const m = add(p, mul(u, along));
-  const v1 = sub(m, mul(u, gap));
-  const v2 = add(v1, mul(n, offset));
-  const v3 = add(add(m, mul(u, gap)), mul(n, offset));
-  const v4 = add(m, mul(u, gap));
-  const out = (vertices ?? []).map((v) => ({ ...v }));
-  out.splice(segmentIndex, 0, v1, v2, v3, v4);
-  return out;
+  return insertSectionStep(a, b, vertices, segmentIndex, at, fraction)?.vertices ?? null;
 }
 
 /** Atualiza o salto reconhecido em `vertexStart`: move o trecho deslocado ou o remove ao voltar à base. */
@@ -132,18 +174,80 @@ export function updateSectionJog(
   return out;
 }
 
-/** Remove o último salto ortogonal reconhecido (ou o último vértice, se não houver salto). */
+/** Remove os vértices repetidos (< SECTION_MIN_LENGTH do vizinho) e os colineares que não fazem curva. */
+export function simplifySectionVertices(a: Vec2, b: Vec2, vertices?: readonly Vec2[]): Vec2[] {
+  const raw = sectionPathPoints(a, b, vertices);
+  if (raw.length <= 2) return [];
+  const kept: Vec2[] = [{ ...raw[0]! }];
+  for (let i = 1; i < raw.length - 1; i++) {
+    const p = raw[i]!;
+    if (dist(kept[kept.length - 1]!, p) < SECTION_MIN_LENGTH) continue;
+    kept.push({ ...p });
+  }
+  const last = raw[raw.length - 1]!;
+  while (kept.length > 1 && dist(kept[kept.length - 1]!, last) < SECTION_MIN_LENGTH) kept.pop();
+  kept.push({ ...last });
+  let changed = true;
+  while (changed && kept.length > 2) {
+    changed = false;
+    for (let i = 1; i < kept.length - 1; i++) {
+      const prev = kept[i - 1]!, cur = kept[i]!, next = kept[i + 1]!;
+      const d1 = sub(cur, prev);
+      const d2 = sub(next, cur);
+      if (dot(d1, d2) <= 0) continue;
+      const cross = Math.abs(cross2(d1, d2));
+      const base = Math.hypot(next.x - prev.x, next.y - prev.y);
+      if (base < 1e-12) continue;
+      if (cross / base <= 1e-6) {
+        kept.splice(i, 1);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return kept.slice(1, -1).map((v) => ({ ...v }));
+}
+
+/** Remove o vértice `index` dos vértices intermediários (sem simplificar; quem chama aplica a limpeza). */
+export function removeSectionVertex(vertices: readonly Vec2[], index: number): Vec2[] | null {
+  if (!Number.isInteger(index) || index < 0 || index >= vertices.length) return null;
+  const out = vertices.map((v) => ({ ...v }));
+  out.splice(index, 1);
+  return out;
+}
+
+/** Projeta `at` no trecho `segmentIndex` e insere um vértice na linha, sem mudar o desenho. */
+export function insertSectionVertex(
+  a: Vec2,
+  b: Vec2,
+  vertices: readonly Vec2[] | undefined,
+  segmentIndex: number,
+  at: Vec2,
+): Vec2[] | null {
+  const path = sectionPathPoints(a, b, vertices);
+  if (segmentIndex < 0 || segmentIndex + 1 >= path.length) return null;
+  const p = path[segmentIndex]!, q = path[segmentIndex + 1]!;
+  if (dist(p, q) < 2 * SECTION_MIN_LENGTH) return null;
+  const proj = closestOnSegment(at, p, q);
+  if (dist(proj, p) < SECTION_MIN_LENGTH || dist(proj, q) < SECTION_MIN_LENGTH) return null;
+  const out = (vertices ?? []).map((v) => ({ ...v }));
+  out.splice(segmentIndex, 0, { ...proj });
+  return out.length > SECTION_MAX_VERTICES ? null : out;
+}
+
+/** Remove o último salto ortogonal reconhecido (ou o último degrau/vértice, se não houver). */
 export function removeLastSectionJog(vertices: readonly Vec2[] | undefined): Vec2[] {
   const list = (vertices ?? []).map((v) => ({ ...v }));
   if (list.length === 0) return list;
-  // O padrão de salto tem quatro vértices consecutivos; remove o último grupo que fecha um degrau.
+  // O padrão de salto antigo tem quatro vértices consecutivos; remove o último grupo que fecha um degrau.
   for (let i = list.length - 4; i >= 0; i--) {
     if (isJogGroup(list, i)) {
       list.splice(i, 4);
       return list;
     }
   }
-  list.pop();
+  if (list.length >= 2) list.splice(list.length - 2, 2);
+  else list.pop();
   return list;
 }
 

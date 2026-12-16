@@ -74,6 +74,16 @@ export * from './hospedagemInsercao.ts';
 export * from './hostedGuard.ts';
 export * from './selectionFilters.ts';
 export { registrarAlcasDeElemento, type GripHold, type GripProvider } from './selectGrips.ts';
+export {
+  insertSectionMarkVertex,
+  removeSectionMarkVertex,
+  sectionMarkGripAt,
+  sectionMarkHandlePreview,
+  sectionMarkHold,
+  sectionMarkLineAt,
+  type SectionMarkGrip,
+  type SectionMarkMenuTarget,
+} from './sectionMarkGrips.ts';
 export { encaixeNaGradeDaParede } from './curtainGridLineTool.ts';
 export * from './enclosed.ts';
 export * from './roomPick.ts';

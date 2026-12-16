@@ -1,7 +1,9 @@
-import { dist, type Vec2 } from '@hestia/geom';
+import { closestOnSegment, dist, type Vec2 } from '@hestia/geom';
 import {
   formatQuantity,
-  insertSectionJog,
+  insertSectionStep,
+  insertSectionVertex,
+  removeSectionVertex,
   sectionJogsOf,
   sectionLabelOf,
   sectionPath,
@@ -9,6 +11,7 @@ import {
   sectionPoints,
   sectionViewIssue,
   SECTION_MIN_LENGTH,
+  simplifySectionVertices,
   unitsOf,
   updateSectionJog,
   type Id,
@@ -20,14 +23,19 @@ import type { GripHold } from './selectGrips.ts';
 import { langOf, t as translate } from './i18n.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
 
-/** Alça da linha de corte/elevação: ponta `a`/`b`, vértice intermediário ou salto (inserir/remover/mover). */
+/** Alça da linha de corte/elevação: ponta `a`/`b`, vértice intermediário ou salto/degrau. */
 export type SectionMarkGrip =
   | { id: Id; kind: 'end'; end: 'a' | 'b'; at: Vec2 }
   | { id: Id; kind: 'vertex'; index: number; at: Vec2 }
-  | { id: Id; kind: 'jog'; segment: number; at: Vec2; jog: SectionJogInfo | null };
+  | { id: Id; kind: 'jog'; segment: number; at: Vec2; jog: SectionJogInfo | null; fraction?: number };
+
+/** Alvo de linha/alça de corte para o menu de contexto e o duplo clique. */
+export type SectionMarkMenuTarget =
+  | { kind: 'vertex'; id: Id; index: number }
+  | { kind: 'line'; id: Id; segment: number; at: Vec2 };
 
 /** Vistas selecionadas cuja marca está visível na planta. */
-const selectedMarks = (p: Project, ids: Id[]): SectionView[] => p.views.filter((v) => ids.includes(v.id) && v.mark?.visible !== false);
+const selectedMarks = (p: Project, ids: readonly Id[]): SectionView[] => p.views.filter((v) => ids.includes(v.id) && v.mark?.visible !== false);
 
 const atFraction = (a: Vec2, b: Vec2, f: number): Vec2 => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
 
@@ -39,15 +47,15 @@ function candidatesOf(p: Project, v: SectionView): SectionMarkGrip[] {
   (v.vertices ?? []).forEach((at, index) => out.push({ id: v.id, kind: 'vertex', index, at: { ...at } }));
   const jogs = sectionJogsOf(a, b, v.vertices);
   for (const jog of jogs) out.push({ id: v.id, kind: 'jog', segment: jog.offsetSegment, at: jog.center, jog });
-  // Alças de inserir salto: nas frações 1/4 e 3/4 de cada trecho fora de um salto existente (o meio continua sendo
+  // Alças de inserir degrau: nas frações 1/4 e 3/4 de cada trecho fora de um salto existente (o meio continua sendo
   // agarrado para mover a linha inteira, como antes).
   for (let i = 0; i + 1 < path.length; i++) {
     const p0 = path[i]!, p1 = path[i + 1]!;
     if (dist(p0, p1) < 2 * SECTION_MIN_LENGTH) continue;
     if (jogs.some((j) => i >= j.vertexStart && i <= j.vertexStart + 4)) continue;
     out.push(
-      { id: v.id, kind: 'jog', segment: i, at: atFraction(p0, p1, 0.25), jog: null },
-      { id: v.id, kind: 'jog', segment: i, at: atFraction(p0, p1, 0.75), jog: null },
+      { id: v.id, kind: 'jog', segment: i, at: atFraction(p0, p1, 0.25), jog: null, fraction: 0.25 },
+      { id: v.id, kind: 'jog', segment: i, at: atFraction(p0, p1, 0.75), jog: null, fraction: 0.75 },
     );
   }
   return out;
@@ -75,7 +83,27 @@ export function sectionMarkGripAt(p: Project, ids: Id[], at: Vec2, mpp: number):
   return null;
 }
 
-/** Alças desenhadas: pontas (pontos, como antes) e alças de vértice/salto. */
+/** Linha da marca de corte/elevação sob o cursor: trecho e ponto projetado. `ids` ausente considera todas as visíveis. */
+export function sectionMarkLineAt(p: Project, ids: Id[] | undefined, at: Vec2, mpp: number): { viewId: Id; segment: number; at: Vec2 } | null {
+  const tol = 9 * mpp;
+  const views = ids ? selectedMarks(p, ids) : p.views.filter((v) => v.mark?.visible !== false);
+  let best: { viewId: Id; segment: number; at: Vec2 } | null = null;
+  let bestD = Infinity;
+  for (const v of views) {
+    const path = sectionPath(p, v);
+    for (let i = 0; i + 1 < path.length; i++) {
+      const proj = closestOnSegment(at, path[i]!, path[i + 1]!);
+      const d = dist(at, proj);
+      if (d <= tol && d < bestD) {
+        best = { viewId: v.id, segment: i, at: { ...proj } };
+        bestD = d;
+      }
+    }
+  }
+  return best;
+}
+
+/** Alça desenhada: pontas (pontos, como antes) e alças de vértice/salto. */
 export function sectionMarkHandlePreview(p: Project, ids: Id[]): PreviewItem[] {
   return selectedMarks(p, ids).flatMap((v) => {
     const path = sectionPath(p, v);
@@ -110,7 +138,37 @@ function commitPath(env: Pick<ToolEnv, 'exec'>, view: SectionView, patch: { a?: 
  */
 export function moveSectionMarkEnd(env: Pick<ToolEnv, 'exec'>, view: SectionView, end: 'a' | 'b', to: Vec2): void {
   const refs = view.refs ? { ...view.refs, [end]: undefined } : undefined;
-  env.exec({ type: 'updateView', id: view.id, patch: { [end]: to, refs } });
+  const a = end === 'a' ? to : view.a;
+  const b = end === 'b' ? to : view.b;
+  const vertices = view.vertices ? simplifySectionVertices(a, b, view.vertices) : undefined;
+  env.exec({
+    type: 'updateView',
+    id: view.id,
+    patch: {
+      [end]: to,
+      refs,
+      ...(vertices !== undefined ? { vertices: vertices.length > 0 ? vertices : undefined } : {}),
+    },
+  });
+}
+
+/** Remove o vértice `index` de uma vista (e limpa repetidos/colineares), em um passo de desfazer. */
+export function removeSectionMarkVertex(env: ToolEnv, view: SectionView, index: number): boolean {
+  const pathNow = sectionPath(env.project(), view);
+  const a = pathNow[0]!, b = pathNow[pathNow.length - 1]!;
+  const without = removeSectionVertex(view.vertices ?? [], index);
+  if (!without) return false;
+  const vertices = simplifySectionVertices(a, b, without);
+  return commitPath(env, view, { vertices });
+}
+
+/** Insere um vértice na linha (projeção no trecho), sem limpar o colinear explicitamente inserido. */
+export function insertSectionMarkVertex(env: ToolEnv, view: SectionView, segmentIndex: number, at: Vec2): boolean {
+  const pathNow = sectionPath(env.project(), view);
+  const a = pathNow[0]!, b = pathNow[pathNow.length - 1]!;
+  const vertices = insertSectionVertex(a, b, view.vertices, segmentIndex, at);
+  if (!vertices) return false;
+  return commitPath(env, view, { vertices });
 }
 
 function linePreview(v: SectionView, path: Vec2[], u: ReturnType<typeof unitsOf>): PreviewItem[] {
@@ -135,20 +193,22 @@ export function sectionMarkHold(env: ToolEnv, g: SectionMarkGrip): GripHold {
       if (!v) return [];
       const pathNow = sectionPath(env.project(), v);
       const a = pathNow[0]!, b = pathNow[pathNow.length - 1]!;
-      point = snap({});
       const u = unitsOf(env.project());
       if (g.kind === 'vertex') {
         const vertices = (v.vertices ?? []).map((q) => ({ ...q }));
         if (g.index < 0 || g.index >= vertices.length) return [];
+        point = snap({ from: pathNow[g.index]! });
         vertices[g.index] = point;
         return linePreview(v, [a, ...vertices, b], u);
       }
       if (g.jog) {
+        point = snap({ from: g.jog.baseStart });
         const vertices = updateSectionJog(a, b, v.vertices ?? [], g.jog.vertexStart, point) ?? [];
         return linePreview(v, [a, ...vertices, b], u);
       }
-      const vertices = insertSectionJog(a, b, v.vertices, g.segment, point);
-      return vertices ? linePreview(v, [a, ...vertices, b], u) : [];
+      point = snap({ from: g.at });
+      const step = insertSectionStep(a, b, v.vertices, g.segment, point, g.fraction);
+      return step ? linePreview(v, [step.a, ...step.vertices, step.b], u) : [];
     },
     release() {
       if (dist(point, g.at) <= 1e-6) return;
@@ -156,18 +216,31 @@ export function sectionMarkHold(env: ToolEnv, g: SectionMarkGrip): GripHold {
       if (!v) return;
       const pathNow = sectionPath(env.project(), v);
       const a = pathNow[0]!, b = pathNow[pathNow.length - 1]!;
-      let vertices: Vec2[] | null = null;
+      let ok = false;
       if (g.kind === 'vertex') {
-        vertices = (v.vertices ?? []).map((q) => ({ ...q }));
+        const vertices = (v.vertices ?? []).map((q) => ({ ...q }));
         if (g.index < 0 || g.index >= vertices.length) return;
         vertices[g.index] = point;
-      } else if (g.kind === 'jog') {
-        vertices = g.jog
-          ? updateSectionJog(a, b, v.vertices ?? [], g.jog.vertexStart, point)
-          : insertSectionJog(a, b, v.vertices, g.segment, point);
+        const simplified = simplifySectionVertices(a, b, vertices);
+        ok = commitPath(env, v, { vertices: simplified });
+      } else if (g.jog) {
+        const next = updateSectionJog(a, b, v.vertices ?? [], g.jog.vertexStart, point);
+        if (!next) return;
+        const simplified = simplifySectionVertices(a, b, next);
+        ok = commitPath(env, v, { vertices: simplified });
+      } else {
+        const step = insertSectionStep(a, b, v.vertices, g.segment, point, g.fraction);
+        if (!step) return;
+        const simplified = simplifySectionVertices(step.a, step.b, step.vertices);
+        const patch: { a?: Vec2; b?: Vec2; vertices?: Vec2[]; refs?: SectionView['refs'] } = { vertices: simplified };
+        if (step.movedA) patch.a = step.a;
+        if (step.movedB) patch.b = step.b;
+        if ((step.movedA || step.movedB) && v.refs) {
+          patch.refs = { ...v.refs, ...(step.movedA ? { a: undefined } : {}), ...(step.movedB ? { b: undefined } : {}) };
+        }
+        ok = commitPath(env, v, patch);
       }
-      if (!vertices) return;
-      if (!commitPath(env, v, { vertices })) {
+      if (!ok) {
         env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
       }
     },
@@ -208,7 +281,13 @@ function endHold(
         env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
         return;
       }
-      moveSectionMarkEnd(env, v, g.end, point);
+      const nextA = g.end === 'a' ? point : pts.a;
+      const nextB = g.end === 'b' ? point : pts.b;
+      const vertices = simplifySectionVertices(nextA, nextB, v.vertices);
+      const refs = v.refs ? { ...v.refs, [g.end]: undefined } : undefined;
+      if (!commitPath(env, v, { ...(g.end === 'a' ? { a: point } : { b: point }), vertices, refs })) {
+        env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
+      }
     },
   };
 }

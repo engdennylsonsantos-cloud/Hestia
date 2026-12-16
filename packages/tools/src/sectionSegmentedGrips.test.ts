@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, insertSectionJog, type Id, type SectionView } from '@hestia/model';
+import { ProjectStore, createEmptyProject, type Id, type SectionView } from '@hestia/model';
 import type { PointerInfo, ToolEnv, ToolOptions } from './index.ts';
 import { gripHoldAt, ringHandlePreview } from './selectGrips.ts';
 import { sectionMarkGripAt, sectionMarkHandlePreview } from './sectionMarkGrips.ts';
@@ -43,7 +43,7 @@ describe('alças do corte segmentado: inserir e remover salto', () => {
     expect(sectionMarkGripAt(store.project, ['v1'], { x: 2, y: 2 }, 0.01)).toMatchObject({ kind: 'jog', jog: null });
   });
 
-  it('draga a alça na perpendicular e insere um salto ortogonal em um passo de desfazer', () => {
+  it('draga a alça na perpendicular e cria um degrau de 2 vértices em um passo de desfazer', () => {
     const { store, env, select } = makeEnv();
     store.exec({ type: 'addView', view: { ...VIEW } });
     select(['v1']);
@@ -54,9 +54,10 @@ describe('alças do corte segmentado: inserir e remover salto', () => {
     expect(viewOf(store).vertices).toBeUndefined();
     hold.release(P(2, 3.5), () => {});
     const v = viewOf(store);
-    expect(v.vertices).toHaveLength(4);
-    expect(v.a).toEqual(VIEW.a);
+    expect(v.vertices).toHaveLength(2);
+    expect(v.a).toEqual({ x: 1, y: 3.5 });
     expect(v.b).toEqual(VIEW.b);
+    expect(v.vertices).toEqual([{ x: 2, y: 3.5 }, { x: 2, y: 2 }]);
     const path = [v.a, ...v.vertices!, v.b];
     for (let i = 1; i < path.length; i++) {
       const dx = Math.abs(path[i]!.x - path[i - 1]!.x), dy = Math.abs(path[i]!.y - path[i - 1]!.y);
@@ -69,7 +70,7 @@ describe('alças do corte segmentado: inserir e remover salto', () => {
 
   it('draga a alça do salto de volta para a linha e remove o salto', () => {
     const { store, env, select } = makeEnv();
-    const vertices = insertSectionJog(VIEW.a, VIEW.b, [], 0, { x: 2, y: 3.5 })!;
+    const vertices = [{ x: 1.5, y: 2 }, { x: 1.5, y: 3.5 }, { x: 2.5, y: 3.5 }, { x: 2.5, y: 2 }];
     const jogged: SectionView = { ...VIEW, vertices };
     store.exec({ type: 'addView', view: jogged });
     select(['v1']);

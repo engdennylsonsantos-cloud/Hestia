@@ -41,7 +41,24 @@ export {
   type SectionMarkLabel,
   type SectionMarkLook,
 } from './sectionMarkGeom.ts';
-export { SECTION_MIN_LENGTH, SECTION_JOG_REMOVE, SECTION_MAX_VERTICES, insertSectionJog, removeLastSectionJog, sectionJogsOf, sectionPathLength, sectionPathLengthPoints, sectionPathPoints, updateSectionJog, type SectionJogInfo } from './sectionPath.ts';
+export {
+  SECTION_MIN_LENGTH,
+  SECTION_JOG_REMOVE,
+  SECTION_MAX_VERTICES,
+  insertSectionJog,
+  insertSectionStep,
+  insertSectionVertex,
+  removeLastSectionJog,
+  removeSectionVertex,
+  sectionJogsOf,
+  sectionPathLength,
+  sectionPathLengthPoints,
+  sectionPathPoints,
+  simplifySectionVertices,
+  updateSectionJog,
+  type SectionJogInfo,
+  type SectionStepResult,
+} from './sectionPath.ts';
 
 const MAX_NAME = 80;
 const MAX_TEXT = 120;

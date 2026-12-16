@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import { isFacePaintableElement, isWall, type Id } from '@hestia/model';
 import { sistemasDoComponente } from '@hestia/engine';
-import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type ToolEnv, type ToolId } from '@hestia/tools';
+import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type SectionMarkMenuTarget, type ToolEnv, type ToolId } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
 import { perimeterActions } from '../editor/perimeter.ts';
+import { insertSectionVertexAction, removeSectionVertexAction } from '../editor/sectionViewActions.ts';
 import { buildContextMenu, type ContextMenuCtx, type MenuEntry, type MenuView } from '../editor/contextMenu.ts';
 import { useI18n, toolLabel } from '../editor/i18n.ts';
 import { repeatLast, selectPrevious, useRecent } from '../editor/recentCommands.ts';
@@ -28,6 +29,8 @@ export interface CanvasMenu {
   items: MenuEntry[];
   /** Ponto da planta (m) em que o menu foi aberto; ausente no 3D, no corte e pelo teclado. */
   mundo?: Vec2;
+  /** Alça de vértice ou linha de corte/elevação sob o clique direito (menu e comandos de vértice). */
+  section?: SectionMarkMenuTarget;
 }
 
 export const useCanvasMenu = create<{ menu: CanvasMenu | null }>()(() => ({ menu: null }));
@@ -80,19 +83,27 @@ function contextoAtual(view: MenuView): ContextMenuCtx {
  * Clique em elemento fora da seleção seleciona só ele (como em apps do Windows); sobre um selecionado, a seleção fica.
  * No vazio o menu é o de "sem seleção", e a seleção é mantida.
  */
-export function abrirMenuDeContexto(x: number, y: number, alvo: Id | null | undefined, view: MenuView, mundo?: Vec2): void {
+export function abrirMenuDeContexto(
+  x: number,
+  y: number,
+  alvo: Id | null | undefined,
+  view: MenuView,
+  mundo?: Vec2,
+  section?: SectionMarkMenuTarget,
+): void {
   if (alvo && editor.bloqueadoNaVista(alvo)) {
     editor.avisarBloqueado(alvo);
     return;
   }
   if (alvo && !useUi.getState().selection.includes(alvo)) clickSelect3d(alvo, false);
-  const ctx = contextoAtual(view);
+  const base = contextoAtual(view);
+  const ctx = section ? { ...base, sectionVertex: section.kind === 'vertex', sectionLine: section.kind === 'line' } : base;
   const noVazio = alvo === null ? { ...ctx, hasSelection: false, selectionKinds: [], singleType: false, canCopy: false } : ctx;
   const editavel = noVazio.hasSelection && idPerimetroEditavel(editor.project, useUi.getState().selection) !== null;
   const itens = comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel);
   const componentes = componentesDaSelecao(editor.project, useUi.getState().selection);
   const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies, editor.project);
-  useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp, ...(mundo ? { mundo } : {}) } });
+  useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp, ...(mundo ? { mundo } : {}), ...(section ? { section } : {}) } });
 }
 
 export function fecharMenuDeContexto(): void {
@@ -130,6 +141,17 @@ function envDeComponente(): ToolEnv {
 
 /** Executa o comando de uma entrada. Entradas desabilitadas ("ainda não disponível") não chegam aqui. */
 export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3dMenu, centro: { x: number; y: number }, mundo?: Vec2): void {
+  if (id === 'sectionRemoveVertex' || id === 'sectionInsertVertex') {
+    const section = useCanvasMenu.getState().menu?.section;
+    if (!section) return;
+    const err = id === 'sectionRemoveVertex' && section.kind === 'vertex'
+      ? removeSectionVertexAction(editor.store, section.id, section.index)
+      : id === 'sectionInsertVertex' && section.kind === 'line'
+        ? insertSectionVertexAction(editor.store, section.id, section.segment, section.at)
+        : null;
+    if (err) useUi.setState({ status: err });
+    return;
+  }
   if (id === ID_EDITAR_SISTEMA || id.startsWith(`${ID_EDITAR_SISTEMA}:`)) {
     const sel = useUi.getState().selection;
     const alvo = sel.length === 1 ? editor.project.elements[sel[0]!] : undefined;

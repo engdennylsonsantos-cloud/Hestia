@@ -40,6 +40,10 @@ export interface ContextMenuCtx {
   hasClip: boolean;
   /** A seleção tem algo que Copiar leva (paredes, pisos, lajes, telhados, escadas, rampas, ambientes e aberturas). */
   canCopy: boolean;
+  /** Clique direito na alça de vértice de uma linha de corte/elevação: libera "Remover vértice". */
+  sectionVertex?: boolean;
+  /** Clique direito na linha de um corte/elevação: libera "Adicionar vértice aqui". */
+  sectionLine?: boolean;
 }
 
 /** Entrada do menu. `soon`: recurso do Revit que o Hestia ainda não tem (esmaecido, com dica). */
@@ -96,6 +100,8 @@ const TEXTOS = {
   selectAllVisible: 'edc_ctx_select_all_visible',
   selectAllProject: 'edc_ctx_select_all_project',
   delete: 'edc_ctx_delete',
+  sectionRemoveVertex: 'edc_ctx_section_remove_vertex',
+  sectionAddVertex: 'edc_ctx_section_add_vertex',
   attachTopBase: 'edc_ctx_attach_top_base',
   detachTopBase: 'edc_ctx_detach_top_base',
   detachAll: 'edc_ctx_detach_all',
@@ -242,6 +248,11 @@ export function buildContextMenu(ctx: ContextMenuCtx): MenuEntry[] {
         { id: 'detachAll', label: T('detachAll') },
       ]);
     }
+    const secao: MenuEntry[] = [
+      ...(ctx.sectionVertex ? [{ id: 'sectionRemoveVertex', label: T('sectionRemoveVertex') }] : []),
+      ...(ctx.sectionLine ? [{ id: 'sectionInsertVertex', label: T('sectionAddVertex') }] : []),
+    ];
+    if (secao.length > 0) grupos.push(secao);
     grupos.push([{ id: 'delete', label: T('delete') }, ...locate]);
     grupos.push([...steer, ...zoom]);
   } else {

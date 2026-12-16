@@ -46,6 +46,7 @@ import { annotationAt, annotationIdsInBox, detailItemAt, dimBodyAt, dimElbowGrip
 import { itemDeTerrenoNoPonto, itensDeTerrenoNaJanela, geometriaDoItemDeTerreno } from './terrainItensPick.ts';
 import { anguloDaSetaGraus, symbolRotationGripAt, symbolRotationHandlePoint, symbolRotationPreview } from './northArrowRotate.ts';
 import { sectionMarkAt, sectionMarkIdsInBox } from './sectionMarkPick.ts';
+import { removeSectionMarkVertex, sectionMarkGripAt } from './sectionMarkGrips.ts';
 import { DIM_MIN_LENGTH, dimensionGeometry, dimensionPoints, sectionPoints } from '@hestia/model';
 import { gridGhosts, gridHandlePreview, gridIdsInBox, moveGrids, pickGridAt, selectedGrids } from './gridGeom.ts';
 import { stairHandlePreview } from './stairGrips.ts';
@@ -511,6 +512,15 @@ export class SelectTool extends ToolBase {
   /** Delete com vértice de piso em foco: remove o vértice (mantendo ao menos 3). Senão, o Delete exclui a seleção. */
   deleteKey(): boolean {
     const pr = this.env.project();
+    // Cursor sobre a alça de vértice de uma linha de corte/elevação selecionada: remove o vértice, não a vista.
+    if (this.mode === 'idle') {
+      const g = sectionMarkGripAt(pr, this.env.selection(), this.raw, this.env.metersPerPixel());
+      if (g?.kind === 'vertex') {
+        const view = pr.views.find((v) => v.id === g.id && v.mark?.visible !== false);
+        if (view) removeSectionMarkVertex(this.env, view, g.index);
+        return true;
+      }
+    }
     // Vértice de região de terreno em foco: remove o vértice (a região mantém ao menos 3).
     if (this.focus) {
       const r = removerVerticeDaRegiao(this.env, this.focus);

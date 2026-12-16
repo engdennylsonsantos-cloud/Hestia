@@ -26,7 +26,7 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
   parametros: [
     comprimento('L', 'Largura', 1200, 900, 1800, 10),
     comprimento('P', 'Profundidade', 600, 500, 800, 10),
-    comprimento('A', 'Altura total (piso ao teto)', 2800, 1000, 20000, 10),
+    comprimento('A', 'Altura total (piso ao teto)', 2800, 1800, 20000, 10),
     comprimento('peitoril', 'Altura do peitoril da boca', 900, 850, 1000, 10),
     comprimento('alturaBoca', 'Altura da boca', 600, 500, 700, 10),
     enumerado('restricaoTopo', 'Restrição de topo', 'ateCobertura', [['alturaFixa', 'Altura fixa'], ['ateCobertura', 'Até a cobertura']]),
@@ -43,8 +43,12 @@ export const FAMILIA_CHURRASQUEIRA_BANCADA: Familia = nova({
     material('matPorta', 'Porta de lenha', 'comp_carvalho'),
   ],
   pecas: [
-    bloco('base', 'Base maciça', '0', '0', '0', 'L', 'P', 'peitoril', 'matAlvenaria'),
+    bloco('base', 'Base maciça', '0', `${ESP_PORTA}`, '0', 'L', `P - ${ESP_PORTA}`, 'peitoril', 'matAlvenaria'),
     placaY('portaLenha', 'Porta de lenha', 'porta', `L * 0.12`, '0', '80', `L * 0.76`, 'peitoril - 160', `${ESP_PORTA}`, 'matPorta'),
+    bloco('baseFrenteE', 'Base à esquerda da porta de lenha', '0', '0', '80', 'L * 0.12', `${ESP_PORTA}`, 'peitoril - 160', 'matAlvenaria'),
+    bloco('baseFrenteD', 'Base à direita da porta de lenha', 'L * 0.88', '0', '80', 'L * 0.12', `${ESP_PORTA}`, 'peitoril - 160', 'matAlvenaria'),
+    bloco('baseFrenteInf', 'Base abaixo da porta de lenha', '0', '0', '0', 'L', `${ESP_PORTA}`, '80', 'matAlvenaria'),
+    bloco('baseFrenteSup', 'Base acima da porta de lenha', '0', '0', 'peitoril - 80', 'L', `${ESP_PORTA}`, '80', 'matAlvenaria'),
     bloco('ladoE', 'Alvenaria à esquerda da boca', '0', '0', 'peitoril', 'xo', 'P', 'alturaBoca', 'matAlvenaria'),
     bloco('ladoD', 'Alvenaria à direita da boca', 'xo + bw', '0', 'peitoril', 'L - xo - bw', 'P', 'alturaBoca', 'matAlvenaria'),
     bloco('fundoCamara', 'Fundo da câmara', 'xo', 'dCam', 'peitoril', 'bw', 'P - dCam', 'alturaBoca', 'matAlvenaria'),

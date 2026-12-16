@@ -15,7 +15,7 @@ import { bloco, comprimento, contornoOval, nova } from './novosApoio.ts';
  */
 
 const LOUCA = 'comp_branco';
-const METAL = 'comp_cromado';
+const METAL = 'mat_cromado';
 const CLASSE: ClasseIfc = 'IFCSANITARYTERMINAL';
 
 /** Ligação redonda de ponto com o sistema padrão do tubo que chega nela. */

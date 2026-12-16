@@ -57,11 +57,12 @@ use render_post::{awb::AwbPass, ExposureParams, ExposurePass, LocalTonemapPass, 
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
-    DDGI_CAPTURE_PASSES, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_ORIGIN_OFFSET_BASE_M,
-    RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
-    SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE,
+    DDGI_CAPTURE_PASSES, DDGI_MAX_RADIANCE, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS,
+    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, HDR_F16_MAX, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M,
+    RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
+    SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
+use render_raster::idle_rt::IdleRtPass;
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
     pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE,
@@ -91,6 +92,7 @@ use crate::post_plan::{bloom_plan_for_hdr, dof_params, grade_params, motion_blur
 use crate::repouso::PlanoRepouso;
 use crate::rt_bvh_async::AsyncBvhBuilder;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
+use crate::sky_seen::SkySeenMap;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
 
@@ -249,6 +251,15 @@ fn capture_tone_params_with_sky(
     tone.with_night_look(false, night_look_strength)
 }
 
+/// Teto de radiância por amostra dos raios da captura, relativo à exposição do quadro.
+#[cfg(feature = "native")]
+fn capture_firefly_clamp(settings: &RenderSettings, frozen_ev: Option<f32>, frame_sky: &FrameSkyState) -> f32 {
+    let exposure = capture_tone_params_with_sky(settings, frozen_ev, frame_sky.pre_exp_stops, frame_sky.night_look_strength)
+        .exposure
+        .max(0.05);
+    ((PATHTRACE_FIREFLY_CLAMP * 2.0) / exposure).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX)
+}
+
 /// Estado completo de céu, astronomia, luz direcional (Sol ou Lua), nuvens e pré-exposição noturna do quadro.
 struct FrameSkyState {
     /// Parâmetros físicos de iluminação de cena (direção solar ou lunar para sombras, IBL, direto e DDGI; escalado por `S_scene`).
@@ -265,7 +276,12 @@ struct FrameSkyState {
     night_ev_limit: f32,
     night_ev_cap: Option<f32>,
     night_look_strength: f32,
-    night_local_tonemap: f32,
+    sunset_k: f32,
+    sunset_local_tonemap: f32,
+    highlight_compress: f32,
+    warm_wb: f32,
+    light_night_boost: f32,
+    auto_ev_bias: f32,
     has_lamps: bool,
     ibl_dir: [f32; 3],
 }
@@ -309,7 +325,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
                 (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * w;
             let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
             let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
-            let base_tint = [0.93 + 0.42 * hor_warm, 0.97 - 0.20 * hor_warm, 1.08 - 0.68 * hor_warm];
+            let base_tint = [1.00 + 0.42 * hor_warm, 0.99 - 0.20 * hor_warm, 0.98 - 0.60 * hor_warm];
             let ecl_tint = [1.45, 0.25, 0.04];
             for c in 0..3 {
                 let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
@@ -317,8 +333,8 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
             }
             let moon_sky_r = (e_moon / 98_000.0).max(0.0) * sky_scale * w;
             let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
-            let z_base = [0.22 * moon_sky_r, 0.42 * moon_sky_r, 0.78 * moon_sky_r];
-            let h_base = [0.68 * moon_sky_r, 0.78 * moon_sky_r, 0.92 * moon_sky_r];
+            let z_base = [0.48 * moon_sky_r, 0.50 * moon_sky_r, 0.54 * moon_sky_r];
+            let h_base = [0.78 * moon_sky_r, 0.79 * moon_sky_r, 0.82 * moon_sky_r];
             for c in 0..3 {
                 light_sky.zenith[c] = z_base[c].max(airglow_z[c]);
                 light_sky.horizon[c] = h_base[c].max(airglow_z[c] * 1.4);
@@ -379,26 +395,41 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let night_ev_cap = if night_ramp > 0.0 {
         // Preserva o breu realista da noite: lua cheia fica ~4 stops abaixo da luz do dia (~0,2 lx vs 100 000 lx).
         let moon_gain = (e_moon / 0.05).clamp(0.0, 1.0);
-        Some(if has_lamps { 5.8 } else { 1.8 + 1.1 * moon_gain })
+        Some(if has_lamps { 2.5 } else { 1.8 + 1.1 * moon_gain })
     } else if solar_obsc > 0.92 {
         // Totalidade solar: evita que a auto-exposição em telefoto clareie o fundo para cinza claro.
         Some(0.8)
     } else {
         None
     };
-    let night_look_strength = if settings.atmosphere.grade.effective_night_look() && night_ramp > 0.0 {
+    // Sem luminárias, a grade noturna opcional pode azular paisagens noturnas; com luminárias, preserva a cor real das fontes.
+    let night_look_strength = if !has_lamps && settings.atmosphere.grade.effective_night_look() && night_ramp > 0.0 {
         let ecl_preserve = (1.0 - celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32 * 0.92).max(0.08);
-        let base_strength = if has_lamps { 0.42 } else { 0.85 };
-        base_strength * night_ramp * ecl_preserve
+        0.85 * night_ramp * ecl_preserve
     } else {
         0.0
     };
-    let night_local_tonemap = if has_lamps && night_ramp > 0.3 {
-        0.36 * night_ramp
+    let sun_z = atm_sky.sun_direction[2];
+    let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
+    let sunset_local_tonemap = 0.24 * sunset_k;
+    let lamp_hl = if has_lamps && night_ramp > 0.0 { 0.95 * night_ramp } else { 0.0 };
+    let day_k = ((daylight - 0.25) / 0.75).clamp(0.0, 1.0);
+    let day_hl = 0.90 * day_k;
+    let highlight_compress = lamp_hl.max(0.72 * sunset_k).max(day_hl);
+    let warm_wb = if has_lamps && night_ramp > 0.0 && settings.atmosphere.grade.color_temperature_strength <= 1e-4 {
+        0.85 * night_ramp
     } else {
         0.0
     };
-    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 5.5 } else { 1.0 };
+    let dusk_light_factor = (1.0 - daylight).max(1.8 * sunset_k);
+    let light_night_boost = dusk_light_factor * (LIGHT_NIGHT_BOOST - 1.0);
+    // Em `exposure.wgsl`, `ev_alvo = ... + bias` ⇒ bias negativo escurece a imagem, positivo clareia.
+    let sunset_ev_bias = if !has_lamps || daylight > 0.2 { -0.45 * sunset_k } else { 0.0 };
+    // Contém estouro nas paredes próximas em interiores/fachadas à noite sob luminárias (bias negativo escurece).
+    let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 { -1.25 * night_ramp } else { 0.0 };
+    let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
+    let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
+    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 50.0 } else { 1.0 };
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -414,7 +445,12 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         night_ev_limit,
         night_ev_cap,
         night_look_strength,
-        night_local_tonemap,
+        sunset_k,
+        sunset_local_tonemap,
+        highlight_compress,
+        warm_wb,
+        light_night_boost,
+        auto_ev_bias,
         has_lamps,
         ibl_dir,
     }
@@ -1418,6 +1454,18 @@ pub struct FrameGraph {
     ibl_key: Option<SkyIblKey>,
     /// A LUT de BRDF 64² não depende do sol e é gerada uma única vez por vida do grafo.
     ibl_brdf_ready: bool,
+    /// Céu exibido (com nuvens) visto por vidros e espelhos, comum à prévia e à captura.
+    sky_seen: SkySeenMap,
+    /// Indireta por raio da prévia parada (criada no primeiro repouso; `None` = só DDGI + SSR).
+    idle_rt: Option<IdleRtPass>,
+    /// Tamanho em que o passe não coube no dispositivo (não tenta de novo a cada quadro).
+    idle_rt_failed: Option<(u32, u32)>,
+    idle_rt_enabled: bool,
+    /// BVH completo (com vidro e água, o mesmo da captura) para a indireta no repouso, com a chave do BVH opaco
+    /// que o originou. O BVH opaco segue para sombras e sondas.
+    idle_scene: Option<(u64, RtScene)>,
+    idle_scene_async: AsyncBvhBuilder,
+    idle_scene_glass: bool,
     /// Direção do sol usada no último pré-filtro do IBL (histerese angular na prévia).
     ibl_sun: Option<[f32; 3]>,
     ibl_last_sun: Option<[f32; 3]>,
@@ -1469,10 +1517,14 @@ pub struct FrameGraph {
     /// Estado da última amostra de captura still para decidir pós-cadeia no OIDN.
     still_last_pt_ready: bool,
     last_interior_day: bool,
+    last_enclosure_sky_vis: f32,
     last_depth_ab: [f32; 2],
     last_pre_exp_stops: f32,
     last_night_look_strength: f32,
-    last_night_local_tonemap: f32,
+    last_sunset_k: f32,
+    last_sunset_local_tonemap: f32,
+    last_highlight_compress: f32,
+    last_warm_wb: f32,
     last_has_lamps: bool,
     last_daylight: f32,
     last_sun_up: bool,
@@ -1904,7 +1956,10 @@ impl FrameGraph {
         let height = height.max(1);
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
-        let ssr = SsrPass::new(&gpu.device, &pipelines);
+        let sky_seen = SkySeenMap::new(&gpu.device, gpu.pipeline_cache());
+        gpu.texture_bytes += SkySeenMap::texture_bytes();
+        let mut ssr = SsrPass::new(&gpu.device, &pipelines);
+        ssr.set_sky_seen_view(sky_seen.view().clone());
         let volumetric = render_raster::volumetric::VolumetricPass::new(&gpu.device, &pipelines.shadow_sample_layout);
         let alpha = AlphaPipelines::new(&gpu.device, &pipelines, &ssr.glass_layout);
         let ao = AoPass::new(&mut gpu, &pipelines);
@@ -2033,6 +2088,13 @@ impl FrameGraph {
             ibl_capture_view,
             ibl_key: None,
             ibl_brdf_ready: false,
+            sky_seen,
+            idle_rt: None,
+            idle_rt_failed: None,
+            idle_rt_enabled: true,
+            idle_scene: None,
+            idle_scene_async: AsyncBvhBuilder::new(),
+            idle_scene_glass: false,
             ibl_sun: None,
             ibl_last_sun: None,
             ibl_stable_frames: 0,
@@ -2065,10 +2127,14 @@ impl FrameGraph {
             still_hdr_accum: None,
             still_last_pt_ready: false,
             last_interior_day: false,
+            last_enclosure_sky_vis: 1.0,
             last_depth_ab: [0.0, 1.0],
             last_pre_exp_stops: 0.0,
             last_night_look_strength: 0.0,
-            last_night_local_tonemap: 0.0,
+            last_sunset_k: 0.0,
+            last_sunset_local_tonemap: 0.0,
+            last_highlight_compress: 0.0,
+            last_warm_wb: 0.0,
             last_has_lamps: false,
             last_daylight: 1.0,
             last_sun_up: true,
@@ -2232,6 +2298,7 @@ impl FrameGraph {
         // `texture_bytes` foi zerado: `shadow.csm`, IBL e DDGI (independentes de tela) voltam a ser contados.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.gpu.texture_bytes += self.ibl.texture_bytes();
+        self.gpu.texture_bytes += SkySeenMap::texture_bytes();
         self.gpu.texture_bytes += self.ddgi.as_ref().map_or(0, DdgiLink::texture_bytes);
         self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
         // W69: o alvo do chanfro é do tamanho interno; recria junto com os alvos.
@@ -2323,6 +2390,81 @@ impl FrameGraph {
             }));
         }
         self.preview_readback.poll_ready(&self.gpu.device)
+    }
+
+    /// Liga/desliga a indireta por raio da prévia parada (bancos de prova e comparação A/B).
+    pub fn set_idle_rt_enabled(&mut self, enabled: bool) {
+        self.idle_rt_enabled = enabled;
+    }
+
+    /// Quadros já traçados pela indireta do repouso (0 = prévia só com DDGI + SSR).
+    #[must_use]
+    pub fn idle_rt_frames(&self) -> u32 {
+        self.idle_rt.as_ref().map_or(0, IdleRtPass::frames)
+    }
+
+    fn idle_scene_key(opaque_key: u64, lamp_cache_key: u64, lamp_emissive_scale: f32) -> u64 {
+        opaque_key ^ lamp_cache_key.rotate_left(13) ^ u64::from(lamp_emissive_scale.to_bits())
+    }
+
+    /// Mantém o BVH completo do repouso em dia com a cena: em segundo plano na prévia ao vivo, na hora no modo síncrono.
+    fn update_idle_scene(&mut self, scene: &SceneSnapshot, lamp_emissive_scale: f32, in_background: bool) {
+        let Some(opaque_key) = self.rt_scene.as_ref().map(|rt_scene| rt_scene.key) else {
+            return;
+        };
+        let idle_key = Self::idle_scene_key(opaque_key, self.lamp_cache_key, lamp_emissive_scale);
+        if self.idle_scene.as_ref().is_some_and(|(key, _)| *key == idle_key) {
+            return;
+        }
+        let finished = if let Some(done) = self.idle_scene_async.poll() {
+            done
+        } else if self.idle_scene_async.is_pending() {
+            return;
+        } else {
+            let (world, surfaces, has_glass) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
+                scene,
+                &self.lamp_entities,
+                &self.lamp_materials,
+                lamp_emissive_scale,
+            );
+            self.idle_scene_glass = has_glass;
+            if in_background {
+                self.idle_scene_async.submit(world, Some(surfaces));
+                return;
+            }
+            crate::rt_bvh_async::BvhBuiltResult {
+                key: world.key,
+                bvh: Bvh::build(&world.positions, &world.indices).ok(),
+                world,
+                surfaces: Some(surfaces),
+            }
+        };
+        let uploaded = finished
+            .bvh
+            .and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &finished.world.positions, &finished.world.indices).ok());
+        self.idle_scene = uploaded.map(|bvh| {
+            (
+                idle_key,
+                RtScene {
+                    key: finished.world.key,
+                    bvh,
+                    bounds: finished.world.bounds,
+                    tri_surfaces: finished.surfaces.as_ref().map(|s| upload_tri_surfaces(&self.gpu, &s.surfaces)),
+                    has_glass: self.idle_scene_glass,
+                    portals: None,
+                },
+            )
+        });
+    }
+
+    fn drop_idle_rt(&mut self) {
+        if let Some(pass) = self.idle_rt.take() {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(pass.texture_bytes());
+            self.ssr.set_idle_specular_views(None, None);
+            if let Some(ddgi) = self.ddgi.as_mut() {
+                ddgi.set_idle_diffuse_view(None);
+            }
+        }
     }
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
@@ -2474,6 +2616,7 @@ impl FrameGraph {
                     camera_pos: camera.position,
                     sky: &ddgi_sky,
                     night,
+                    light_night_boost: frame_sky.light_night_boost,
                     ambient_strength: AMBIENT_STRENGTH,
                     gi_scale: settings.gi_intensity(),
                     point_light_count: scene.lights.len() as u32,
@@ -2512,6 +2655,12 @@ impl FrameGraph {
         let Some(ddgi) = self.ddgi.as_mut() else {
             return Ok(());
         };
+        ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
+        ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
+            Some(ddgi_night_max_radiance(frame_sky.pre_exp_stops, self.last_enclosure_sky_vis))
+        } else {
+            None
+        });
         let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, self.last_interior_day);
         let info = DdgiSceneLighting {
             scene_hash: &scene.scene_hash,
@@ -2519,6 +2668,7 @@ impl FrameGraph {
             camera_pos: camera.position,
             sky: &ddgi_sky,
             night,
+            light_night_boost: frame_sky.light_night_boost,
             ambient_strength: AMBIENT_STRENGTH,
             gi_scale: settings.gi_intensity(),
             point_light_count: scene.lights.len() as u32,
@@ -3127,7 +3277,10 @@ impl FrameGraph {
         let daylight = frame_sky.daylight;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
-        self.last_night_local_tonemap = frame_sky.night_local_tonemap;
+        self.last_sunset_k = frame_sky.sunset_k;
+        self.last_sunset_local_tonemap = frame_sky.sunset_local_tonemap;
+        self.last_highlight_compress = frame_sky.highlight_compress;
+        self.last_warm_wb = frame_sky.warm_wb;
         self.last_has_lamps = frame_sky.has_lamps;
         self.last_daylight = frame_sky.daylight;
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
@@ -3165,12 +3318,25 @@ impl FrameGraph {
             scaled_lights.as_slice()
         };
         let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        let base_lamp_scale = settings.artificial_light_scale();
+        let mut base_lamp_lights = Vec::new();
+        let lamp_source_lights = if (base_lamp_scale - artificial_scale).abs() < 1e-6 {
+            scene_lights
+        } else if base_lamp_scale == 1.0 {
+            scene.lights.as_slice()
+        } else {
+            base_lamp_lights.clone_from(&scene.lights);
+            render_core::scene::scale_artificial_lights(&mut base_lamp_lights, base_lamp_scale);
+            base_lamp_lights.as_slice()
+        };
+        let _ = lamp_key;
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(lamp_source_lights);
         if lamp_key != self.lamp_cache_key {
             if lamp_key == 0 {
                 self.lamp_entities.clear();
                 self.lamp_materials.clear();
             } else {
-                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(lamp_source_lights);
                 self.lamp_entities = ents;
                 self.lamp_materials = mats;
             }
@@ -3191,12 +3357,13 @@ impl FrameGraph {
             (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
         };
         let texture_warnings = self.sync_textures(scene);
+        let lamp_emissive_scale = settings.lamp_brightness() * frame_sky.pre_exp_scale;
         let tex_cfg = settings.effective_textures();
         let upload_cfg = render_raster::MaterialUploadConfig {
             texture_max_side: plan.texture_max_side,
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
-            emissive_scale: settings.lamp_brightness() * frame_sky.pre_exp_scale,
+            emissive_scale: lamp_emissive_scale,
         };
         let upload = self
             .uploader
@@ -3267,6 +3434,7 @@ impl FrameGraph {
         // de céu aberto e não recebe o teto de EV.
         let interior_day = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES && daylight >= INTERIOR_DAYLIGHT_MIN;
         self.last_interior_day = interior_day;
+        self.last_enclosure_sky_vis = render_raster::interior::sky_visibility_factor(enclosure_faces);
         let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
         self.last_depth_ab = [depth_a, depth_b];
         let sky_visibility_for_frame = if interior_day {
@@ -3362,7 +3530,12 @@ impl FrameGraph {
             None
         } else {
             let (world, surfaces_opt, tri_has_glass) = if pt_wanted && still {
-                let (w, s, hg) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
+                let (w, s, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
+                    scene,
+                    &self.lamp_entities,
+                    &self.lamp_materials,
+                    lamp_emissive_scale,
+                );
                 (w, Some(s), hg)
             } else {
                 let (w, s) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
@@ -3447,9 +3620,35 @@ impl FrameGraph {
         };
         if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
             match PathTracerPass::new(&mut self.gpu, self.width, self.height) {
-                Ok(pass) => self.path_tracer = Some(pass),
+                Ok(mut pass) => {
+                    pass.set_sky_seen_view(self.sky_seen.view().clone());
+                    self.path_tracer = Some(pass);
+                }
                 Err(_) => self.path_tracer_failed = true,
             }
+        }
+        // Passe da indireta no repouso: criado na primeira parada e refeito quando o tamanho interno muda.
+        let idle_fits = self.idle_rt.as_ref().is_some_and(|pass| pass.matches(self.width, self.height));
+        if self.idle_rt.is_some() && !idle_fits {
+            self.drop_idle_rt();
+        }
+        if !still && repouso.acumulando && self.idle_rt_enabled && self.rt_scene.is_some() && self.idle_rt.is_none() && self.idle_rt_failed != Some((self.width, self.height)) {
+            match IdleRtPass::new(&mut self.gpu, self.width, self.height) {
+                Ok(mut pass) => {
+                    pass.set_sky_seen_view(self.sky_seen.view().clone());
+                    self.gpu.texture_bytes += pass.texture_bytes();
+                    self.ssr.set_idle_specular_views(Some(pass.glass_view().clone()), Some(pass.opaque_view().clone()));
+                    self.idle_rt = Some(pass);
+                }
+                Err(_) => self.idle_rt_failed = Some((self.width, self.height)),
+            }
+        }
+        if !still && repouso.acumulando && self.idle_rt.is_some() {
+            self.update_idle_scene(scene, lamp_emissive_scale, async_bvh);
+        }
+        // O volume DDGI pode nascer depois do passe (BVH assíncrono): a ligação é refeita a cada quadro.
+        if let (Some(idle), Some(ddgi)) = (self.idle_rt.as_ref(), self.ddgi.as_mut()) {
+            ddgi.set_idle_diffuse_view(Some(idle.diffuse_view().clone()));
         }
         let pt_ready = pt_wanted && self.path_tracer.is_some() && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
         if !pt_ready {
@@ -3473,6 +3672,7 @@ impl FrameGraph {
                     camera_pos: camera.position,
                     sky: &ddgi_sky,
                     night: 1.0 - daylight,
+                    light_night_boost: frame_sky.light_night_boost,
                     ambient_strength: AMBIENT_STRENGTH,
                     gi_scale: settings.gi_intensity(),
                     point_light_count: scene.lights.len() as u32,
@@ -3514,7 +3714,7 @@ impl FrameGraph {
                     ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1),
                 ),
                 0.0,
-                (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0),
+                frame_sky.light_night_boost,
             ],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
@@ -3640,9 +3840,11 @@ impl FrameGraph {
         };
         let mut tone = tone
             .with_night_look(suppress_bayer, frame_sky.night_look_strength)
+            .with_highlight_compress(frame_sky.highlight_compress)
+            .with_warm_wb(frame_sky.warm_wb)
             .with_grain_seed(grain_seed)
             .with_sun_fx(self.lens_sun);
-        tone.photo[0] = tone.photo[0].max(frame_sky.night_local_tonemap);
+        tone.photo[0] = tone.photo[0].max(frame_sky.sunset_local_tonemap);
         if !self.last_sun_up || frame_sky.daylight <= 0.01 {
             tone.lens_fx[1] = 0.0;
         }
@@ -3652,8 +3854,13 @@ impl FrameGraph {
             } else {
                 None
             };
-            let plan = bloom_plan_for_hdr(settings, interior_day, frame_sky.pre_exp_stops, frame_sky.daylight, effective_ev);
-            if frame_sky.daylight <= 0.5 || frame_sky.pre_exp_stops.abs() > 1e-4 {
+            let mut plan = bloom_plan_for_hdr(settings, interior_day, frame_sky.pre_exp_stops, frame_sky.daylight, effective_ev);
+            if frame_sky.sunset_k > 0.0 {
+                plan.threshold *= 1.0 + 3.0 * frame_sky.sunset_k;
+                plan.knee = plan.threshold * 0.5;
+                plan.intensity *= 1.0 - 0.68 * frame_sky.sunset_k;
+            }
+            if frame_sky.sunset_k > 0.0 || frame_sky.daylight <= 0.5 || frame_sky.pre_exp_stops.abs() > 1e-4 {
                 tone.bloom[0] = plan.intensity;
             }
             Some(plan)
@@ -3668,6 +3875,7 @@ impl FrameGraph {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
                 params.ev_limit = exposure_ev_limit;
+                params.bias += frame_sky.auto_ev_bias;
                 // W66: interior fechado de dia não clareia além do teto do EV aplicado.
                 params.ev_cap = exposure_ev_cap;
                 params
@@ -4008,7 +4216,7 @@ impl FrameGraph {
                     let params = RtLightShadowParams {
                         counts: [layers, self.width, self.height, light_samples],
                         offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
-                        ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, light_frame, 0.0],
+                        ray: [RT_T_MIN_PER_DEPTH, 0.02_f32.min(RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M), light_frame, 0.0],
                     };
                     let inputs = RtLightShadowInputs {
                         frame: &self.frame_uniform,
@@ -4064,6 +4272,7 @@ impl FrameGraph {
                 frame_sky.sky_display_pre_exp,
                 Some(frame_sky.cloud_lighting),
             );
+            link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
             let disk_ev = if auto_exposure {
                 frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
             } else {
@@ -4198,7 +4407,7 @@ impl FrameGraph {
                     link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &frame_sky.atm_sky, sky_scale);
                 }
                 let inputs = IblInputs { sky: &self.ibl_capture_view };
-                if refresh_prefilter || (cloud_changed && cloud_capture_mode) {
+                if refresh_prefilter || (cloud_changed && (cloud_capture_mode || repouso.em_repouso())) {
                     // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
                     self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
                     self.ibl_cloud_generation = cloud_target;
@@ -4223,6 +4432,16 @@ impl FrameGraph {
                     self.ibl_brdf_ready = true;
                 }
             }
+            let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
+            link.encode_sky_seen(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &mut self.sky_seen,
+                &frame_sky.atm_sky,
+                sky_scale,
+                frame_sky.astro.moon_dir_rad,
+            );
         }
         if ddgi_ready {
             // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
@@ -4230,6 +4449,29 @@ impl FrameGraph {
         }
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
+
+        // Uniforme de cena dos raios: a captura e a indireta da prévia parada recebem a mesma luz e o mesmo céu.
+        let night_boost = frame_sky.light_night_boost;
+        let pt_ev = if auto_exposure {
+            frozen_ev.or(self.preview_exposure_ev).unwrap_or(manual_ev_hdr)
+        } else {
+            manual_ev_hdr
+        };
+        let pt_exp = ToneParams::from_settings(settings).with_exposure_ev(pt_ev).exposure.max(0.05);
+        let pt_firefly = ((PATHTRACE_FIREFLY_CLAMP * 2.0) / pt_exp).clamp(PATHTRACE_FIREFLY_CLAMP * 2.0, HDR_F16_MAX);
+        let scene_rt_uniform = |flags: [u32; 4]| PathTraceUniform {
+            inv_view_proj: mat4_to_uniform(&jittered_vp.inverse().unwrap_or(inv_view_projection)),
+            camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
+            sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
+            sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
+            sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
+            sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
+            ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
+            lighting: [0.0, night_boost, pt_firefly, sky_visibility_for_frame],
+            counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
+            flags,
+            tile: [0, 0, self.width, self.height],
+        };
 
         // 4. direct-lighting-materials (+ path tracer em G-pathtrace) e 5. GI/ambient/SVGF/SSR/névoa.
         let (ao_run, ssr_glass_bind) = if pt_ready {
@@ -4250,7 +4492,6 @@ impl FrameGraph {
                 settings.lamp_brightness(),
             );
             let reset_pt = first_still || repouso.limpar_acumulacao || self.path_tracer_state_key != Some(pt_key);
-            let inv_jittered_vp = jittered_vp.inverse().unwrap_or(inv_view_projection);
             let bent_normal_view = if edges_active {
                 self.edges.view().expect("alvo do chanfro criado no new")
             } else {
@@ -4263,20 +4504,10 @@ impl FrameGraph {
             } else {
                 0
             };
-            let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
-            let mut pt_uniform = PathTraceUniform {
-                inv_view_proj: mat4_to_uniform(&inv_jittered_vp),
-                camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
-                sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
-                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
-                sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
-                sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
-                ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
-                lighting: [0.0, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
-                counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
-                flags: [spp_for_pass, u32::from(reset_pt), u32::from(settings.shadows.enabled), pt_flags_w],
-                tile: [0, 0, self.width, self.height],
-            };
+            let mut pt_uniform = scene_rt_uniform([spp_for_pass, u32::from(reset_pt), u32::from(settings.shadows.enabled), pt_flags_w]);
+            if let Some(pt) = self.path_tracer.as_mut() {
+                pt.set_cloud_shadow_view(cloud_shadow.cloned());
+            }
             if tile_plan.tiles.len() <= 1 {
                 if let Some(pt) = self.path_tracer.as_mut() {
                     pt.encode(
@@ -4445,6 +4676,7 @@ impl FrameGraph {
                         camera_pos: camera.position,
                         sky: &ddgi_sky,
                         night: 1.0 - daylight,
+                        light_night_boost: frame_sky.light_night_boost,
                         ambient_strength: AMBIENT_STRENGTH,
                         gi_scale: settings.gi_intensity(),
                         point_light_count: scene.lights.len() as u32,
@@ -4463,7 +4695,18 @@ impl FrameGraph {
                     } else {
                         economia.gi_raios_divisor()
                     };
-                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, repouso.ddgi_budget, gi_divisor);
+                    let budget_override = repouso
+                        .ddgi_budget
+                        .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some((DDGI_PROBES_CAPTURE, render_raster::params::DDGI_RAYS_STILL)));
+                    let desc = {
+                        ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
+                        ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
+                            Some(ddgi_night_max_radiance(frame_sky.pre_exp_stops, self.last_enclosure_sky_vis))
+                        } else {
+                            None
+                        });
+                        ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, budget_override, gi_divisor)
+                    };
                     ddgi.encode_update(
                         &self.gpu.device,
                         &self.gpu.queue,
@@ -4506,6 +4749,54 @@ impl FrameGraph {
                 pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
             }
             passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+            // Prévia parada: coleta difusa e reflexo por raio no lugar da aproximação por sondas/tela.
+            let idle_rt_wanted = !still && repouso.acumulando && ddgi_ready && ibl_on && self.idle_rt_enabled;
+            let idle_key_expected = self
+                .rt_scene
+                .as_ref()
+                .map(|rt_scene| Self::idle_scene_key(rt_scene.key, self.lamp_cache_key, lamp_emissive_scale));
+            let idle_scene_current = idle_key_expected == self.idle_scene.as_ref().map(|(key, _)| *key);
+            if let (Some(idle), Some((_, rt_scene))) = (self.idle_rt.as_mut(), self.idle_scene.as_ref()) {
+                if let Some((tri_surfaces, _)) = rt_scene.tri_surfaces.as_ref() {
+                    let ddgi_cache = self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash));
+                    let ready = idle_rt_wanted && idle_scene_current && ddgi_cache.is_some();
+                    let inputs = PathTracerInputs {
+                        bvh: &rt_scene.bvh,
+                        tri_surfaces,
+                        lights: &self.lights,
+                        targets: &self.targets,
+                        bent_normal_view: &self.targets.gbuffer_normal_rough.view,
+                        sky_oct_view: Some(self.ibl.prefiltered_view()),
+                        ddgi_cache,
+                    };
+                    let glass = if rt_scene.has_glass {
+                        render_raster::pathtrace_cpu::PATHTRACE_FLAG_HAS_GLASS
+                    } else {
+                        0
+                    };
+                    let uniform = scene_rt_uniform([1, 0, u32::from(settings.shadows.enabled), glass]);
+                    if ready {
+                        let key = pt_state_hash(
+                            &view_projection,
+                            &scene.scene_hash,
+                            scene.revision,
+                            &sky,
+                            ground_color,
+                            settings.ground.roughness as f32,
+                            settings.shadows.enabled,
+                            settings.gi_intensity(),
+                            sky_visibility_for_frame,
+                            daylight,
+                            settings.artificial_light_scale(),
+                            settings.lamp_brightness(),
+                        );
+                        idle.set_cloud_shadow_view(cloud_shadow.cloned());
+                        idle.encode(&self.gpu.queue, &mut encoder, &inputs, uniform, key);
+                    } else {
+                        idle.release(&self.gpu.queue, &mut encoder, &inputs, uniform);
+                    }
+                }
+            }
             // W37: soma a irradiância difusa indireta das sondas DDGI em resolução cheia no `hdr`.
             if ddgi_ready {
                 if let (Some(ddgi), Some(ao_view)) = (self.ddgi.as_ref(), self.ao.ao_full_view()) {
@@ -4582,6 +4873,7 @@ impl FrameGraph {
                 if !still {
                     self.ssr_frame = self.ssr_frame.wrapping_add(1);
                 }
+                self.ssr.set_max_radiance((SSR_MAX_RADIANCE * frame_sky.pre_exp_scale).min(HDR_F16_MAX));
                 self.ssr.encode(
                     &self.gpu.device,
                     &self.gpu.queue,
@@ -4591,6 +4883,8 @@ impl FrameGraph {
                     &self.texture_bind,
                     ambient_bind,
                     planar_view,
+                    self.lights.point_count_buffer(),
+                    self.lights.point_storage_buffer(),
                     &SsrFrameParams {
                         view_proj: mat4_to_uniform(&jittered_vp),
                         inv_view_proj: mat4_to_uniform(&inv_view_projection),
@@ -4709,7 +5003,12 @@ impl FrameGraph {
                     .filter(|entity| crate::ground::casts_shadow(&entity.id))
                     .map(|entity| entity.bounds_world),
             );
-            let density = density_for_coverage(base_density, indoor);
+            let outdoor_sun_fade = if indoor {
+                1.0
+            } else {
+                ((frame_sky.atm_sky.sun_direction[2] - 0.10) / 0.22).clamp(0.0, 1.0)
+            };
+            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             let vol_frame = if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
@@ -4921,7 +5220,7 @@ impl FrameGraph {
                         width: self.display_width,
                         height: self.display_height,
                         fresh,
-                        keep_cast: awb_keep_cast(settings, sky.sun_direction, frame_sky.has_lamps),
+                        keep_cast: awb_keep_cast(settings, sky.sun_direction),
                     },
                 );
                 self.awb_has_result = true;
@@ -4930,8 +5229,8 @@ impl FrameGraph {
         } else {
             self.awb_has_result = false;
         }
-        let eff_local_tonemap = (photo.local_tonemap as f32).max(frame_sky.night_local_tonemap);
-        let base_luma_view: Option<&wgpu::TextureView> = if eff_local_tonemap > 0.0 {
+        let eff_local_tonemap = (photo.local_tonemap as f32).max(frame_sky.sunset_local_tonemap);
+        let base_luma_view: Option<&wgpu::TextureView> = if eff_local_tonemap > 0.0 || frame_sky.highlight_compress > 0.0 {
             let _ = self.local_tonemap.encode(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -5078,11 +5377,11 @@ impl FrameGraph {
                     settings.atmosphere.exposure.ev as f32,
                     exposure_ev_limit,
                     EXPOSURE_SETTLE_EV,
-                    mode_bias_ev(exposure_mode),
+                    mode_bias_ev(exposure_mode) + frame_sky.auto_ev_bias,
                     exposure_ev_cap,
                 )
             });
-        let gi_settling = ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling);
+        let gi_settling = (ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling)) || self.idle_rt.as_ref().is_some_and(IdleRtPass::settling);
         let bvh_settling = self.rt_async.is_pending();
         let settling = frame_settling(cloud_settling || gi_settling || bvh_settling, exposure_settling, self.taa_warmup);
 
@@ -5691,7 +5990,12 @@ impl FrameGraph {
             } else {
                 None
             };
-            let plan = bloom_plan_for_hdr(settings, self.last_interior_day, self.last_pre_exp_stops, self.last_daylight, effective_ev);
+            let mut plan = bloom_plan_for_hdr(settings, self.last_interior_day, self.last_pre_exp_stops, self.last_daylight, effective_ev);
+            if self.last_sunset_k > 0.0 {
+                plan.threshold *= 1.0 + 3.0 * self.last_sunset_k;
+                plan.knee = plan.threshold * 0.5;
+                plan.intensity *= 1.0 - 0.68 * self.last_sunset_k;
+            }
             self.post.ensure_bloom(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -5729,13 +6033,15 @@ impl FrameGraph {
             }
         }
 
-        let mut tone = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
-        tone.photo[0] = tone.photo[0].max(self.last_night_local_tonemap);
+        let mut tone = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength)
+            .with_highlight_compress(self.last_highlight_compress)
+            .with_warm_wb(self.last_warm_wb);
+        tone.photo[0] = tone.photo[0].max(self.last_sunset_local_tonemap);
         if !self.last_sun_up || self.last_daylight <= 0.01 {
             tone.lens_fx[1] = 0.0;
         }
         if let Some(bp) = bloom_plan {
-            if self.last_daylight <= 0.5 || self.last_pre_exp_stops.abs() > 1e-4 {
+            if self.last_sunset_k > 0.0 || self.last_daylight <= 0.5 || self.last_pre_exp_stops.abs() > 1e-4 {
                 tone.bloom[0] = bp.intensity;
             }
         }
@@ -5838,8 +6144,8 @@ impl FrameGraph {
         if photo.auto_white_balance && self.awb_has_result {
             self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
         }
-        let eff_local_tonemap = (photo.local_tonemap as f32).max(self.last_night_local_tonemap);
-        let base_luma_view: Option<&wgpu::TextureView> = if eff_local_tonemap > 0.0 {
+        let eff_local_tonemap = (photo.local_tonemap as f32).max(self.last_sunset_local_tonemap);
+        let base_luma_view: Option<&wgpu::TextureView> = if eff_local_tonemap > 0.0 || self.last_highlight_compress > 0.0 {
             let _ = self
                 .local_tonemap
                 .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, color_view, dst_w, dst_h);
@@ -5963,6 +6269,136 @@ impl FrameGraph {
         result
     }
 
+    /// Coleta final da captura: a mesma indireta difusa da prévia parada, com mais amostras, num G-buffer próprio
+    /// de até [`crate::captura_blocos::GATHER_MAX_WIDTH`]. `None` = sem sondas/memória: o traceador resolve sozinho.
+    #[allow(clippy::too_many_arguments)]
+    fn gather_for_capture(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        target: (u32, u32),
+        entities: &[UploadedEntity],
+        material_set: &render_raster::pipeline::MaterialSet,
+        keep_going: &dyn Fn() -> bool,
+        mut uniform: PathTraceUniform,
+        depth_ab: (f32, f32),
+    ) -> Option<[wgpu::TextureView; 2]> {
+        self.ddgi.as_ref()?.cache_for_pt(&scene.scene_hash)?;
+        let (w, h) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let vp = camera.sub_frustum_view_projection(w, h, 0, 0, w, h, [0.0, 0.0], true)?;
+        let inv_vp = vp.inverse()?;
+        let mut pass = IdleRtPass::new(&mut self.gpu, w, h).ok()?;
+        pass.set_sky_seen_view(self.sky_seen.view().clone());
+        pass.set_cloud_shadow_view(self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view).cloned());
+        let targets = FrameTargets::new(&mut self.gpu, w, h);
+        uniform.inv_view_proj = mat4_to_uniform(&inv_vp);
+        let mut frame = zero_uniforms(w, h);
+        frame.view_proj = mat4_to_uniform(&vp);
+        frame.prev_view_proj = frame.view_proj;
+        frame.inv_view_proj = uniform.inv_view_proj;
+        frame.camera_pos = [camera.position.x, camera.position.y, camera.position.z, 1.0];
+        frame.sun_dir = [uniform.sun_dir[0], uniform.sun_dir[1], uniform.sun_dir[2], 0.0];
+        frame.depth_ab = [depth_ab.0, depth_ab.1, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS];
+        self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&frame));
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.gather.gbuffer"),
+        });
+        self.encode_capture_gbuffer(&mut encoder, &targets, &vp, entities, material_set);
+        self.gpu.queue.submit(Some(encoder.finish()));
+        let rt_scene = self.rt_scene.as_ref()?;
+        let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref()?;
+        let inputs = PathTracerInputs {
+            bvh: &rt_scene.bvh,
+            tri_surfaces,
+            lights: &self.lights,
+            targets: &targets,
+            bent_normal_view: &targets.gbuffer_normal_rough.view,
+            sky_oct_view: Some(self.ibl.prefiltered_view()),
+            ddgi_cache: self.ddgi.as_ref().and_then(|d| d.cache_for_pt(&scene.scene_hash)),
+        };
+        pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_blocos::GATHER_SAMPLES, &mut || keep_going())
+    }
+
+    /// G-buffer de captura (bloco ou quadro da coleta) para a matriz `vp`, com a máscara de chão.
+    fn encode_capture_gbuffer(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        targets: &FrameTargets,
+        vp: &Mat4,
+        entities: &[UploadedEntity],
+        material_set: &render_raster::pipeline::MaterialSet,
+    ) {
+        let culling = cull(entities, &render_raster::Frustum::from_view_projection(vp));
+        let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
+            culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
+        } else {
+            (Vec::new(), culling.visible.clone())
+        };
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tile-gbuffer"),
+                color_attachments: &[
+                    Some(clear_attachment(&targets.gbuffer_albedo.view)),
+                    Some(clear_attachment(&targets.gbuffer_normal_rough.view)),
+                    Some(clear_attachment(&targets.gbuffer_material.view)),
+                    Some(clear_attachment(&targets.gbuffer_geom_normal.view)),
+                    Some(clear_attachment(&targets.gbuffer_velocity.view)),
+                    Some(clear_attachment(&targets.gbuffer_ext.view)),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &targets.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, material_set, &project_draws);
+        }
+        if !ground_draws.is_empty() {
+            encoder.copy_texture_to_texture(
+                depth_copy(&targets.gbuffer_depth),
+                depth_copy(&targets.ground_project_depth),
+                wgpu::Extent3d {
+                    width: targets.width,
+                    height: targets.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let project_depth_bind = self
+                .pipelines
+                .ground_depth_bind_group(&self.gpu.device, &targets.ground_project_depth_view);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tile-gbuffer-ground"),
+                color_attachments: &[
+                    Some(load_attachment(&targets.gbuffer_albedo.view)),
+                    Some(load_attachment(&targets.gbuffer_normal_rough.view)),
+                    Some(load_attachment(&targets.gbuffer_material.view)),
+                    Some(load_attachment(&targets.gbuffer_geom_normal.view)),
+                    Some(load_attachment(&targets.gbuffer_velocity.view)),
+                    Some(load_attachment(&targets.gbuffer_ext.view)),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &targets.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.pipelines
+                .draw_gbuffer_ground(&mut pass, &self.frame_bind, material_set, &project_depth_bind, &ground_draws);
+        }
+    }
+
     #[cfg(feature = "native")]
     fn run_tiled_capture_inner(
         &mut self,
@@ -5972,9 +6408,7 @@ impl FrameGraph {
         opts: &mut crate::captura_blocos::TiledCaptureOptions<'_>,
     ) -> Result<crate::captura_blocos::TiledCaptureResult, FrameError> {
         use render_post::oidn::{is_oidn_available, unpack_normal_rgba16f_to_rgb32, unpack_rgba8_srgb_to_rgb32, OidnBuffers, OidnSession};
-        use render_raster::pathtrace_cpu::{
-            PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN,
-        };
+        use render_raster::pathtrace_cpu::{PATHTRACE_FLAG_HAS_GLASS, PATHTRACE_FLAG_SUB_FRUSTUM_TILE, PATHTRACE_SUN_ANGULAR_TAN};
         use render_raster::pathtrace_tile::{
             avaliar_convergencia_bloco, gerar_blocos_centro_para_fora, orcamento_adaptativo, orcamento_adaptativo_denoise, CAPTURE_PT_TILE_SIZE,
             COARSE_PASS_SPP,
@@ -6068,8 +6502,10 @@ impl FrameGraph {
         let frozen_ev = initial_ev.or_else(|| coarse_frame.stats.exposure_ev.map(|ev| ev as f32));
         let awb_bytes = preview_awb_bytes.or_else(|| if self.awb_has_result { self.read_awb_bytes().ok() } else { None });
         // Blocos ao vivo com a mesma exposição, AWB, curva e estilo do tonemap final (o EV MAIOR escurece).
-        let mut live_tone_src = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
-        live_tone_src.photo[0] = live_tone_src.photo[0].max(self.last_night_local_tonemap);
+        let mut live_tone_src = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength)
+            .with_highlight_compress(self.last_highlight_compress)
+            .with_warm_wb(self.last_warm_wb);
+        live_tone_src.photo[0] = live_tone_src.photo[0].max(self.last_sunset_local_tonemap);
         let live_tone = crate::captura_blocos::LiveTone::from_tone(
             &live_tone_src,
             settings.effective_photo().color_look,
@@ -6099,7 +6535,10 @@ impl FrameGraph {
         let sky = frame_sky.light_sky;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
-        self.last_night_local_tonemap = frame_sky.night_local_tonemap;
+        self.last_sunset_k = frame_sky.sunset_k;
+        self.last_sunset_local_tonemap = frame_sky.sunset_local_tonemap;
+        self.last_highlight_compress = frame_sky.highlight_compress;
+        self.last_warm_wb = frame_sky.warm_wb;
         self.last_has_lamps = frame_sky.has_lamps;
         self.last_daylight = frame_sky.daylight;
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
@@ -6129,13 +6568,24 @@ impl FrameGraph {
             render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
             scaled_lights.as_slice()
         };
-        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        let base_lamp_scale = settings.artificial_light_scale();
+        let mut base_lamp_lights = Vec::new();
+        let lamp_source_lights = if (base_lamp_scale - artificial_scale).abs() < 1e-6 {
+            scene_lights
+        } else if base_lamp_scale == 1.0 {
+            scene.lights.as_slice()
+        } else {
+            base_lamp_lights.clone_from(&scene.lights);
+            render_core::scene::scale_artificial_lights(&mut base_lamp_lights, base_lamp_scale);
+            base_lamp_lights.as_slice()
+        };
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(lamp_source_lights);
         if lamp_key != self.lamp_cache_key {
             if lamp_key == 0 {
                 self.lamp_entities.clear();
                 self.lamp_materials.clear();
             } else {
-                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(lamp_source_lights);
                 self.lamp_entities = ents;
                 self.lamp_materials = mats;
             }
@@ -6155,12 +6605,13 @@ impl FrameGraph {
             extra_materials_buf = mats;
             (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
         };
+        let lamp_emissive_scale = settings.lamp_brightness() * frame_sky.pre_exp_scale;
         let tex_cfg = settings.effective_textures();
         let upload_cfg = render_raster::MaterialUploadConfig {
             texture_max_side: state_prep.plan.texture_max_side,
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
-            emissive_scale: settings.lamp_brightness() * frame_sky.pre_exp_scale,
+            emissive_scale: lamp_emissive_scale,
         };
         let upload = self
             .uploader
@@ -6188,28 +6639,33 @@ impl FrameGraph {
             self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
         }
 
-        let rt_scene_present = self.rt_scene.as_ref().is_some_and(|rt| rt.tri_surfaces.is_some());
-        if !rt_scene_present {
-            let (pt_world, pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
-            if !pt_world.indices.is_empty() {
-                let built = Bvh::build(&pt_world.positions, &pt_world.indices).ok();
-                let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &pt_world.positions, &pt_world.indices).ok());
-                self.rt_scene = uploaded.map(|bvh| {
-                    let (buf, bytes) = upload_tri_surfaces(&self.gpu, &pt_surfs.surfaces);
-                    let portals = hg.then(|| extract_window_portals(&pt_world.positions, &pt_world.indices, &pt_surfs.surfaces));
-                    RtScene {
-                        key: pt_world.key,
-                        bvh,
-                        bounds: pt_world.bounds,
-                        tri_surfaces: Some((buf, bytes)),
-                        has_glass: hg,
-                        portals,
-                    }
-                });
-            }
+        let (pt_world, pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
+            scene,
+            &self.lamp_entities,
+            &self.lamp_materials,
+            lamp_emissive_scale,
+        );
+        let rt_scene_present = self
+            .rt_scene
+            .as_ref()
+            .is_some_and(|rt| rt.tri_surfaces.is_some() && rt.key == pt_world.key && rt.has_glass == hg);
+        if !rt_scene_present && !pt_world.indices.is_empty() {
+            let built = Bvh::build(&pt_world.positions, &pt_world.indices).ok();
+            let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &pt_world.positions, &pt_world.indices).ok());
+            self.rt_scene = uploaded.map(|bvh| {
+                let (buf, bytes) = upload_tri_surfaces(&self.gpu, &pt_surfs.surfaces);
+                let portals = hg.then(|| extract_window_portals(&pt_world.positions, &pt_world.indices, &pt_surfs.surfaces));
+                RtScene {
+                    key: pt_world.key,
+                    bvh,
+                    bounds: pt_world.bounds,
+                    tri_surfaces: Some((buf, bytes)),
+                    has_glass: hg,
+                    portals,
+                }
+            });
         }
         if self.rt_scene.as_ref().is_some_and(|rt| rt.tri_surfaces.is_some() && rt.has_glass && rt.portals.is_none()) {
-            let (pt_world, pt_surfs, _) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
             let extracted = extract_window_portals(&pt_world.positions, &pt_world.indices, &pt_surfs.surfaces);
             if let Some(rt) = self.rt_scene.as_mut() {
                 rt.portals = Some(extracted);
@@ -6269,12 +6725,14 @@ impl FrameGraph {
         let ddgi_sky = ddgi_sky_params(&sky, settings, daylight, interior_day);
         let sun = sky.sun_direction;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
-        let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
+        let night_boost = frame_sky.light_night_boost;
 
         let tile_cap = CAPTURE_PT_TILE_SIZE.max(384);
         let saved_tex_bytes = self.gpu.texture_bytes;
         let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
         let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;
+        tile_pt.set_sky_seen_view(self.sky_seen.view().clone());
+        tile_pt.set_cloud_shadow_view(self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view).cloned());
         let aux_align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let aux_staging_bytes = u64::from((tile_cap * 4).div_ceil(aux_align) * aux_align + (tile_cap * 8).div_ceil(aux_align) * aux_align) * u64::from(tile_cap);
         let aux_staging = create_readback_sized(&self.gpu.device, aux_staging_bytes, "hestia.tile.aux_readback");
@@ -6312,6 +6770,32 @@ impl FrameGraph {
         } else {
             0
         };
+        const USE_CAPTURE_GATHER: bool = false;
+        let gather_t0 = Instant::now();
+        if USE_CAPTURE_GATHER {
+            if let Some(views) = self.gather_for_capture(scene, camera, (target_w, target_h), &upload.entities, &material_set, &|| {
+                check_guard(opts.cancel, opts.deadline_at).is_ok()
+            }, PathTraceUniform {
+                inv_view_proj: [[0.0; 4]; 4],
+                camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
+                sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
+                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
+                sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
+                sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
+                ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
+                lighting: [0.0, night_boost, capture_firefly_clamp(settings, frozen_ev, &frame_sky), sky_visibility_for_frame],
+                counts: [0; 4],
+                flags: [1, 1, u32::from(settings.shadows.enabled), if has_glass { PATHTRACE_FLAG_HAS_GLASS } else { 0 }],
+                tile: [0; 4],
+            }, (depth_a, depth_b)) {
+                tile_pt.set_gather(views, [target_w, target_h]);
+            }
+        }
+        check_guard(opts.cancel, opts.deadline_at)?;
+        let prof_gather_ms = gather_t0.elapsed().as_secs_f64() * 1000.0;
+        if profile_on {
+            println!("CAPTURE_GATHER ms={prof_gather_ms:.0}");
+        }
         tile_pt.set_portals_and_rse(&self.gpu.queue, &portals_owned, adaptive_rse);
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
@@ -6406,8 +6890,10 @@ impl FrameGraph {
                             let cur_batch_idx = batch_idx;
                             let sky_subpixel_aa = all_sky && tile_has_sky && cur_batch_idx < sky_max_batches;
                             let effective_aa_batches = if sky_subpixel_aa { sky_max_batches } else { aa_batches };
-                            let min_non_sky_spp = if use_ai_denoise && orc.max_spp >= 64 {
-                                orc.min_spp.min(8)
+                            let min_non_sky_spp = if let Some(v) = std::env::var("HESTIA_TMP_MIN").ok().and_then(|v| v.parse().ok()) {
+                                v // TEMP-REF
+                            } else if use_ai_denoise && orc.max_spp >= 64 {
+                                orc.min_spp.min(if has_glass { 14 } else { 10 })
                             } else {
                                 orc.min_spp
                             };
@@ -6423,13 +6909,13 @@ impl FrameGraph {
                             let batch = if use_ai_denoise && orc.max_spp >= 64 && !all_sky {
                                 let rem = orc.max_spp.saturating_sub(samples_done);
                                 if cur_batch_idx == 0 {
-                                    2_u32.min(rem).max(1)
+                                    4_u32.min(rem).max(1)
                                 } else if needs_aa && cur_batch_idx < aa_batches {
-                                    2_u32.min(rem).max(1)
+                                    4_u32.min(rem).max(1)
                                 } else if !needs_aa && cur_batch_idx == 1 && samples_done < min_non_sky_spp {
                                     (min_non_sky_spp - samples_done).min(rem).max(1)
                                 } else if cur_batch_idx >= effective_aa_batches && samples_done >= min_non_sky_spp && base_batch > 0 {
-                                    8_u32.min(rem).max(1)
+                                    12_u32.min(rem).max(1)
                                 } else {
                                     base_batch
                                 }
@@ -6444,9 +6930,9 @@ impl FrameGraph {
                                 break 'tiles;
                             }
                             let mut sky_encoded_this_batch = false;
-                            let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < aa_batches);
+                            let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < 8);
                             if need_gbuffer {
-                                let jitter = if needs_aa && cur_batch_idx + 1 >= aa_batches {
+                                let jitter = if cur_batch_idx == 0 {
                                     [0.0, 0.0]
                                 } else {
                                     tile_aa_jitter_ndc(cur_batch_idx, target_w, target_h)
@@ -6460,14 +6946,6 @@ impl FrameGraph {
                                     break 'tiles;
                                 };
                                 last_tile_inv_vp = tile_inv_vp;
-                                let tile_frustum = render_raster::Frustum::from_view_projection(&tile_vp);
-                                let tile_culling = cull(&upload.entities, &tile_frustum);
-                                let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
-                                    tile_culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
-                                } else {
-                                    (Vec::new(), tile_culling.visible.clone())
-                                };
-
                                 let tile_uniforms = FrameUniforms {
                                     view_proj: mat4_to_uniform(&tile_vp),
                                     inv_view_proj: mat4_to_uniform(&tile_inv_vp),
@@ -6493,69 +6971,7 @@ impl FrameGraph {
                                 let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                     label: Some("hestia.tile.gbuffer_sky"),
                                 });
-                                {
-                                    let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                        label: Some("tile-gbuffer"),
-                                        color_attachments: &[
-                                            Some(clear_attachment(&tile_targets.gbuffer_albedo.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_normal_rough.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_material.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_geom_normal.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_velocity.view)),
-                                            Some(clear_attachment(&tile_targets.gbuffer_ext.view)),
-                                        ],
-                                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                            view: &tile_targets.gbuffer_depth_view,
-                                            depth_ops: Some(wgpu::Operations {
-                                                load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
-                                                store: wgpu::StoreOp::Store,
-                                            }),
-                                            stencil_ops: None,
-                                        }),
-                                        timestamp_writes: None,
-                                        occlusion_query_set: None,
-                                        multiview_mask: None,
-                                    });
-                                    self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
-                                }
-                                if !ground_draws.is_empty() {
-                                    g_enc.copy_texture_to_texture(
-                                        depth_copy(&tile_targets.gbuffer_depth),
-                                        depth_copy(&tile_targets.ground_project_depth),
-                                        wgpu::Extent3d {
-                                            width: tile_cap,
-                                            height: tile_cap,
-                                            depth_or_array_layers: 1,
-                                        },
-                                    );
-                                    let project_depth_bind = self
-                                        .pipelines
-                                        .ground_depth_bind_group(&self.gpu.device, &tile_targets.ground_project_depth_view);
-                                    let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                        label: Some("tile-gbuffer-ground"),
-                                        color_attachments: &[
-                                            Some(load_attachment(&tile_targets.gbuffer_albedo.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_normal_rough.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_material.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_geom_normal.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_velocity.view)),
-                                            Some(load_attachment(&tile_targets.gbuffer_ext.view)),
-                                        ],
-                                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                            view: &tile_targets.gbuffer_depth_view,
-                                            depth_ops: Some(wgpu::Operations {
-                                                load: wgpu::LoadOp::Load,
-                                                store: wgpu::StoreOp::Store,
-                                            }),
-                                            stencil_ops: None,
-                                        }),
-                                        timestamp_writes: None,
-                                        occlusion_query_set: None,
-                                        multiview_mask: None,
-                                    });
-                                    self.pipelines
-                                        .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
-                                }
+                                self.encode_capture_gbuffer(&mut g_enc, &tile_targets, &tile_vp, &upload.entities, &material_set);
                                 used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
                                     let _ = edges.prepare(
                                         &mut self.gpu,
@@ -6596,6 +7012,7 @@ impl FrameGraph {
                                             frame_sky.sky_display_pre_exp,
                                             Some(frame_sky.cloud_lighting),
                                         );
+                                        link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
                                         link.encode_sky(
                                             &self.gpu.device,
                                             &self.gpu.queue,
@@ -6735,6 +7152,7 @@ impl FrameGraph {
                                 0
                             };
                             let batch_flags = base_flags | portal_flag;
+                            let pt_firefly = capture_firefly_clamp(settings, frozen_ev, &frame_sky);
                             let pt_uniform = PathTraceUniform {
                                 inv_view_proj: mat4_to_uniform(&last_tile_inv_vp),
                                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
@@ -6743,7 +7161,7 @@ impl FrameGraph {
                                 sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
                                 sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
                                 ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
-                                lighting: [fog_density_pt, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
+                                lighting: [fog_density_pt, night_boost, pt_firefly, sky_visibility_for_frame],
                                 counts: [tile_cap, tile_cap, 0, orc.max_bounces],
                                 flags: [batch, u32::from(reset_batch), u32::from(settings.shadows.enabled), batch_flags],
                                 tile: [tile.x, tile.y, tile.width, tile.height],
@@ -6767,6 +7185,7 @@ impl FrameGraph {
                                         frame_sky.sky_display_pre_exp,
                                         Some(frame_sky.cloud_lighting),
                                     );
+                                    link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
                                     let disk_exp_gain = (capture_tone_params_with_sky(settings, frozen_ev, frame_sky.pre_exp_stops, frame_sky.night_look_strength).exposure
                                         * frame_sky.pre_exp_scale)
                                         .clamp(1e-6, 1e6);
@@ -6879,20 +7298,24 @@ impl FrameGraph {
                                 let has_dark = dark_px * 50 > valid_acc.len();
                                 let has_dark_glass = has_glass && dark_spike_px * 60 > valid_acc.len();
                                 render_raster::pathtrace_tile::OrcamentoAdaptativo {
-                                    min_spp: orc.min_spp.min(8),
-                                    noise_target: if has_dark_glass {
-                                        (orc.noise_target * 3.80).max(0.36)
+                                    min_spp: if has_dark_glass {
+                                        orc.min_spp.min(16)
                                     } else if has_dark {
-                                        (orc.noise_target * 4.80).max(0.44)
+                                        orc.min_spp.min(14)
                                     } else {
-                                        (orc.noise_target * 4.60).max(0.42)
+                                        orc.min_spp.min(10)
+                                    },
+                                    noise_target: if has_dark_glass {
+                                        (orc.noise_target * 3.4).max(0.32)
+                                    } else if has_dark {
+                                        (orc.noise_target * 3.8).max(0.36)
+                                    } else {
+                                        (orc.noise_target * 3.4).max(0.32)
                                     },
                                     rse_quantile: if has_dark_glass {
-                                        0.68
-                                    } else if has_dark {
-                                        0.62
+                                        0.70
                                     } else {
-                                        0.65
+                                        0.68
                                     },
                                     ..orc
                                 }
@@ -7136,9 +7559,10 @@ impl FrameGraph {
                 let prof_tonemap_ms = tm_t0.elapsed().as_secs_f64() * 1000.0;
                 let total_ms = started.elapsed().as_secs_f64() * 1000.0;
                 eprintln!(
-                    "CAPTURE_PROFILE w={} h={} tiles={} aa_tiles={} batches={} sky_calls={} aux_reads={} pt_reads={} avg_spp={:.1} total_ms={:.0} coarse_prep_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_clouds_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_readback_ms={:.0} extract_ms={:.0} oidn_ms={:.0} tonemap_ms={:.0}",
+                    "CAPTURE_PROFILE w={} h={} tiles={} aa_tiles={} batches={} sky_calls={} aux_reads={} pt_reads={} avg_spp={:.1} frozen_ev={:?} prev_ev={:?} pre_exp_stops={:.2} pre_exp={:.2} awb={} total_ms={:.0} coarse_prep_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_clouds_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_readback_ms={:.0} extract_ms={:.0} oidn_ms={:.0} tonemap_ms={:.0}",
                     target_w, target_h, tiles_completed, prof_aa_tiles, prof_batches, prof_sky_calls, prof_aux_reads, prof_pt_reads,
                     if tiles_completed > 0 { spp_sum as f64 / f64::from(tiles_completed) } else { 0.0 },
+                    frozen_ev, self.preview_exposure_ev, self.last_pre_exp_stops, self.last_pre_exp_stops.exp2(), self.awb_has_result,
                     total_ms, prof_coarse_ms, prof_scene_prep_ms, prof_gbuffer_ms, prof_sky_ms, prof_gbuffer_submit_ms,
                     prof_aux_read_ms, prof_pt_dispatch_ms, prof_pt_read_ms, prof_extract_ms, prof_oidn_ms, prof_tonemap_ms
                 );
@@ -7313,8 +7737,55 @@ fn ddgi_sky_params(sky: &SkyParams, settings: &RenderSettings, daylight: f32, in
             out.horizon[c] = out.horizon[c] * (1.0 - daylight) + summary.horizon[c] * scale;
             out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
         }
+    } else if !interior_day && daylight > 0.01 && settings.sky_intensity() > 0.0 {
+        let sun = out.sun_direction;
+        let len = (sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]).sqrt();
+        let sun_z = if len > 1e-6 { sun[2] / len } else { 1.0 };
+        let sunset_k = ((sun_z + 0.02) / 0.04).clamp(0.0, 1.0) * (1.0 - ((sun_z - 0.05) / 0.15).clamp(0.0, 1.0));
+        let summary = render_atmosphere::nishita_cpu::nishita_diffuse_sky_summary(sun_z.clamp(-1.0, 1.0).asin());
+        let scale = (1.0 / AMBIENT_STRENGTH) * settings.sky_intensity();
+        let day_sky_k = if settings.atmosphere.clouds.is_layered() {
+            let clean = ((1.2 - settings.atmosphere.clouds.haze_amount() as f32) / 0.95).clamp(0.0, 1.0);
+            daylight * (1.0 - sunset_k) * (0.65 + 0.35 * clean)
+        } else {
+            0.0
+        };
+        let boost = (settings.atmosphere.clouds.sky_boost_amount() as f32).clamp(0.0, 1.0) * day_sky_k;
+        let day_z = [
+            1.0 - 0.04 * day_sky_k,
+            1.0 + 0.04 * day_sky_k,
+            1.0 + 0.12 * day_sky_k + 0.08 * boost,
+        ];
+        let day_h = [
+            1.0 - 0.06 * day_sky_k,
+            1.0 + 0.03 * day_sky_k,
+            1.0 + 0.14 * day_sky_k + 0.08 * boost,
+        ];
+        let warm_z = [
+            1.0 + 0.04 * sunset_k,
+            1.0 - 0.08 * sunset_k,
+            1.0 - 0.22 * sunset_k,
+        ];
+        let warm_h = [
+            1.0 - 0.02 * sunset_k,
+            1.0 - 0.16 * sunset_k,
+            1.0 - 0.34 * sunset_k,
+        ];
+        let mix_k = daylight.max(sunset_k);
+        for c in 0..3 {
+            out.zenith[c] = out.zenith[c] * (1.0 - mix_k) + summary.zenith[c] * scale * warm_z[c] * day_z[c] * mix_k;
+            out.horizon[c] = out.horizon[c] * (1.0 - mix_k) + summary.horizon[c] * scale * warm_h[c] * day_h[c] * mix_k;
+            out.irradiance[c] = out.horizon[c] * 0.65 + out.zenith[c] * 0.35;
+        }
     }
     out
+}
+
+/// Limite superior aberto de radiância para o volume DDGI em cenas noturnas pré-expostas.
+fn ddgi_night_max_radiance(pre_exp_stops: f32, sky_visibility: f32) -> f32 {
+    let interior_k = (1.0 - sky_visibility.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let cap = 20.0 + interior_k * 24.0;
+    (DDGI_MAX_RADIANCE * (1.0 + 0.22 * pre_exp_stops.max(0.0) * (0.4 + 1.4 * interior_k))).clamp(DDGI_MAX_RADIANCE, cap)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7867,10 +8338,7 @@ mod tests {
 
 /// 0.2.9 — no céu em camadas com o sol baixo, o AWB deixa passar parte da dominante quente: a luz do
 /// poente dourada nos interiores, em vez de neutralizada. Fora disso (meio-dia, céu de sempre) = 0.
-fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3], has_lamps: bool) -> f32 {
-    if has_lamps && sun[2] < -0.015 {
-        return 0.78;
-    }
+fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3]) -> f32 {
     if !settings.atmosphere.clouds.is_layered() {
         return 0.0;
     }
@@ -7880,4 +8348,157 @@ fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3], has_lamps: bool) -> f
     };
     let z = sun[2];
     0.30 * (1.0 - ss(0.04, 0.22, z)) * ss(-0.015, 0.025, z)
+}
+
+#[cfg(test)]
+mod casa_vitrine_v3_tests {
+    use super::*;
+    use render_core::scene::{LightKind, SceneLight};
+
+    #[test]
+    fn noite_com_luminarias_nao_forca_cast_quente_nem_look_global() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.time_of_day = 22.0;
+        let lamps = vec![SceneLight {
+            id: "l1".to_owned(),
+            kind: LightKind::Spot,
+            position: Vec3::new(0.0, 0.0, 2.5),
+            direction: Some(Vec3::new(0.0, 0.0, -1.0)),
+            color: "#ff9b42".to_owned(),
+            intensity: 400.0,
+            unit: "cd".to_owned(),
+            inner_cone_deg: Some(28.0),
+            outer_cone_deg: Some(84.0),
+            range: Some(12.0),
+            width: None,
+            height: None,
+            cast_shadow: true,
+            ies: None,
+            ies_profile: None,
+            ies_data: None,
+            visible_lamp: Some(true),
+            lamp_radius: Some(0.04),
+            diffuser_color: None,
+        }];
+        let fs = compute_frame_sky(&settings, &lamps);
+        assert_eq!(awb_keep_cast(&settings, fs.atm_sky.sun_direction), 0.0);
+        assert_eq!(fs.night_look_strength, 0.0);
+        assert_eq!(fs.sunset_local_tonemap, 0.0);
+        assert!(fs.auto_ev_bias < -0.5, "EV bias negativo com luminárias escurece evitando estouro: {}", fs.auto_ev_bias);
+    }
+
+    #[test]
+    fn poente_ativa_contencao_de_estouro_e_lua_em_cena_com_luzes_fica_neutra() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-10-31".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        settings.atmosphere.time_of_day = 18.12;
+        let fs_sunset = compute_frame_sky(&settings, &[]);
+        assert!(fs_sunset.sunset_k > 0.1, "pôr do sol deve ativar sunset_k");
+        assert!(fs_sunset.auto_ev_bias < 0.0, "EV bias negativo no poente para conter estouro: {}", fs_sunset.auto_ev_bias);
+        assert!(fs_sunset.sunset_local_tonemap > 0.0, "compressão local preservando sombra da casa");
+
+        // Lua alta: tom neutro no IBL/sol lunar para não azular fachadas brancas.
+        let mut night = RenderSettings::default();
+        night.atmosphere.date = "2026-06-30".to_owned();
+        night.atmosphere.latitude = -23.55;
+        night.atmosphere.longitude = -46.63;
+        night.atmosphere.time_zone = -3;
+        night.atmosphere.time_of_day = 5.5;
+        let fs_night = compute_frame_sky(&night, &[]);
+        assert!(fs_night.light_sky.zenith[2] > 0.0, "lua alta deve gerar radiância lunar");
+        let ratio_br = fs_night.light_sky.zenith[2] / fs_night.light_sky.zenith[0].max(1e-12);
+        assert!(ratio_br < 1.25, "zenith lunar não pode puxar forte para o azul: {ratio_br}");
+    }
+}
+
+#[cfg(test)]
+mod casa_vitrine_v4_tests {
+    use super::*;
+    use render_core::scene::{LightKind, SceneLight};
+
+    fn night_lamp() -> SceneLight {
+        SceneLight {
+            id: "l_test".to_owned(),
+            kind: LightKind::Spot,
+            position: Vec3::new(0.0, 0.0, 2.5),
+            direction: Some(Vec3::new(0.0, 0.0, -1.0)),
+            color: "#ffae59".to_owned(),
+            intensity: 280.0,
+            unit: "cd".to_owned(),
+            inner_cone_deg: Some(30.0),
+            outer_cone_deg: Some(88.0),
+            range: Some(10.0),
+            width: None,
+            height: None,
+            cast_shadow: true,
+            ies: None,
+            ies_profile: None,
+            ies_data: None,
+            visible_lamp: Some(true),
+            lamp_radius: Some(0.04),
+            diffuser_color: Some("#ffae59".to_owned()),
+        }
+    }
+
+    #[test]
+    fn noite_pre_expoe_e_limita_ev_e_sky_display_com_e_sem_luminarias() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-06-30".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        settings.atmosphere.time_of_day = 5.5;
+
+        let with_lamps = compute_frame_sky(&settings, &[night_lamp()]);
+        let sky_only = compute_frame_sky(&settings, &[]);
+        assert!(with_lamps.pre_exp_scale > 1.0, "cena noturna pré-exposta");
+        assert!(with_lamps.pre_exp_stops > 0.0);
+        assert!(with_lamps.sky_display_pre_exp > with_lamps.pre_exp_scale);
+        assert_eq!(sky_only.sky_display_pre_exp, sky_only.pre_exp_scale);
+        assert!(with_lamps.auto_ev_bias < sky_only.auto_ev_bias, "luminárias pedem EV bias mais contido que cena só sob a lua");
+        assert_eq!(with_lamps.night_ev_cap, Some(2.5));
+        assert!(sky_only.night_ev_cap.is_some_and(|c| (1.8..=2.9 + 1e-4).contains(&c)));
+    }
+
+    #[test]
+    fn ddgi_night_max_radiance_em_malha_aberta_distingue_exterior_de_interior() {
+        let ext = ddgi_night_max_radiance(7.74, 1.0);
+        let int_room = ddgi_night_max_radiance(7.74, render_raster::interior::INTERIOR_SKY_VISIBILITY);
+        assert!(ext >= DDGI_MAX_RADIANCE && ext <= 20.0 + 1e-4, "exterior noturno limitado sem estourar 2º piso: {ext}");
+        assert!(int_room > ext && int_room <= 44.0 + 1e-4, "interior noturno permite mais rebote multi-bounce sem estourar parede: {int_room}");
+    }
+
+    #[test]
+    fn poente_e_captura_compartilham_paridade_e_reforco_crepuscular() {
+        let mut dusk = RenderSettings::default();
+        dusk.atmosphere.date = "2026-10-31".to_owned();
+        dusk.atmosphere.latitude = -23.55;
+        dusk.atmosphere.longitude = -46.63;
+        dusk.atmosphere.time_zone = -3;
+        dusk.atmosphere.time_of_day = 18.12;
+        let lamps = vec![night_lamp()];
+        let fs_dusk = compute_frame_sky(&dusk, &lamps);
+        assert!(fs_dusk.light_night_boost > 0.0, "poente deve acender calor das luminárias internas");
+
+        // Prévia e captura recebem exatamente o mesmo highlight_compress e warm_wb no ToneParams.
+        let mut cap_tone = capture_tone_params_with_sky(&dusk, Some(-1.8), fs_dusk.pre_exp_stops, fs_dusk.night_look_strength)
+            .with_highlight_compress(fs_dusk.highlight_compress)
+            .with_warm_wb(fs_dusk.warm_wb);
+        let prv_tone = ToneParams::from_settings(&dusk)
+            .with_exposure_ev(-1.8)
+            .with_night_look(false, fs_dusk.night_look_strength)
+            .with_highlight_compress(fs_dusk.highlight_compress)
+            .with_warm_wb(fs_dusk.warm_wb);
+        cap_tone.dither[3] = prv_tone.dither[3];
+        assert_eq!(cap_tone.dither[2], prv_tone.dither[2], "mesmo empacotamento prévia × captura");
+        assert!((cap_tone.exposure - prv_tone.exposure).abs() < 1e-6);
+
+        let mut noon = dusk;
+        noon.atmosphere.time_of_day = 12.0;
+        let fs_noon = compute_frame_sky(&noon, &lamps);
+        assert_eq!(fs_noon.light_night_boost, 0.0, "meio-dia mantém reforço crepuscular desligado");
+    }
 }

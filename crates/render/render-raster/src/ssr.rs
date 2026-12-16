@@ -9,8 +9,8 @@ use bytemuck::{Pod, Zeroable};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
-    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
-    SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
+    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_RADIANCE, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE,
+    SSR_MAX_STEPS_PREVIEW, SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
 use crate::ssr_cpu::ssr_trace_dimensions_with_downscale;
@@ -37,7 +37,7 @@ pub struct SsrUniform {
     pub full_screen: [f32; 4],
     /// `(trace_w, trace_h, 1/trace_w, 1/trace_h)`.
     pub trace_screen: [f32; 4],
-    /// `(jitter.x, jitter.y, 0, 0)` em NDC.
+    /// `(jitter.x, jitter.y, max_radiance, 0)` (max_radiance > 0 sobrescreve SSR_MAX_RADIANCE).
     pub jitter: [f32; 4],
     /// `(scale, max_steps, max_hiz_level, frame_seed)`.
     pub counts: [u32; 4],
@@ -127,9 +127,15 @@ pub struct SsrPass {
     dummy_planar_view: wgpu::TextureView,
     targets: Option<SsrTargets>,
     glass_bind: Option<wgpu::BindGroup>,
+    /// Céu exibido com nuvens para o reflexo (`None` = mapa neutro 1×1 com alfa 0).
+    sky_seen_view: Option<wgpu::TextureView>,
+    /// Reflexos traçados no repouso: lâmina de vidro/água e superfície opaca (`None` = 1×1 com alfa 0).
+    idle_spec_view: Option<wgpu::TextureView>,
+    idle_opaque_view: Option<wgpu::TextureView>,
     history_index: usize,
     last_resolved: usize,
     spatial_denoise_enabled: bool,
+    max_radiance: f32,
 }
 
 impl SsrPass {
@@ -318,6 +324,7 @@ impl SsrPass {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                tex_float(5, false, fs),
             ],
         });
         let comp_p_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -373,6 +380,28 @@ impl SsrPass {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: fs,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(16),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: fs,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(64),
+                    },
+                    count: None,
+                },
+                tex_float(6, true, fs),
+                tex_float(7, false, fs),
             ],
         });
 
@@ -416,10 +445,23 @@ impl SsrPass {
             dummy_planar_view,
             targets: None,
             glass_bind: None,
+            sky_seen_view: None,
+            idle_spec_view: None,
+            idle_opaque_view: None,
             history_index: 0,
             last_resolved: 0,
             spatial_denoise_enabled: true,
+            max_radiance: SSR_MAX_RADIANCE,
         }
+    }
+
+    /// Ajusta o teto de radiância do SSR/vidro para preservar faixa dinâmica em noites pré-expostas.
+    pub fn set_max_radiance(&mut self, max_radiance: f32) {
+        self.max_radiance = if max_radiance.is_finite() && max_radiance > SSR_MAX_RADIANCE {
+            max_radiance
+        } else {
+            SSR_MAX_RADIANCE
+        };
     }
 
     /// Controla o filtro à-trous de 3 níveis para reflexos em rugosidade média (A/B em benchmarks).
@@ -441,13 +483,72 @@ impl SsrPass {
         self.last_resolved = 0;
     }
 
+    /// Liga o mapa do céu visto (chamado uma vez, antes do primeiro quadro; a vista é estável).
+    pub fn set_sky_seen_view(&mut self, view: wgpu::TextureView) {
+        self.sky_seen_view = Some(view);
+        self.release();
+    }
+
+    /// Liga (ou desliga, com `None`) o reflexo por raio do repouso; troca só quando o alvo é recriado.
+    pub fn set_idle_specular_views(&mut self, glass: Option<wgpu::TextureView>, opaque: Option<wgpu::TextureView>) {
+        self.idle_spec_view = glass;
+        self.idle_opaque_view = opaque;
+        self.release();
+    }
+
+    /// Copia o HDR corrente para o mip 0 da pirâmide e refaz os mips.
+    fn encode_color_pyramid(&self, encoder: &mut wgpu::CommandEncoder, targets: &FrameTargets, t: &SsrTargets) {
+        let (width, height) = (targets.width, targets.height);
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &targets.hdr.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &t.color_pyr,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        {
+            let mut cpass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("ssr.color_pyramid"),
+                timestamp_writes: None,
+            });
+            cpass.set_bind_group(0, &self.uniform_bind, &[]);
+            cpass.set_pipeline(&self.color_down_pipe);
+            for (idx, bind) in t.color_down_binds.iter().enumerate() {
+                let m = idx + 1;
+                let mw = (width >> m).max(1);
+                let mh = (height >> m).max(1);
+                cpass.set_bind_group(1, bind, &[]);
+                cpass.dispatch_workgroups(mw.div_ceil(SSR_LOCAL_SIZE), mh.div_ceil(SSR_LOCAL_SIZE), 1);
+            }
+        }
+    }
+
     /// Bind group `@group(3)` para o passe de vidro (`alpha-pass`) amostrar o SSR da cena opaca.
     #[must_use]
     pub fn glass_bind_group(&self) -> Option<&wgpu::BindGroup> {
         self.glass_bind.as_ref()
     }
 
-    fn ensure_targets(&mut self, device: &wgpu::Device, targets: &FrameTargets, downscale: u32) {
+    fn ensure_targets(
+        &mut self,
+        device: &wgpu::Device,
+        targets: &FrameTargets,
+        downscale: u32,
+        point_lights_count: &wgpu::Buffer,
+        point_lights: &wgpu::Buffer,
+    ) {
         let width = targets.width;
         let height = targets.height;
         let (trace_w, trace_h, scale) = ssr_trace_dimensions_with_downscale(width, height, downscale);
@@ -562,6 +663,22 @@ impl SsrPass {
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: point_lights_count.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: point_lights.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(self.sky_seen_view.as_ref().unwrap_or(&self.dummy_planar_view)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(self.idle_spec_view.as_ref().unwrap_or(&self.dummy_planar_view)),
                 },
             ],
         });
@@ -772,6 +889,10 @@ impl SsrPass {
                         binding: 4,
                         resource: wgpu::BindingResource::Sampler(&self.sampler),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::TextureView(self.idle_opaque_view.as_ref().unwrap_or(&self.dummy_planar_view)),
+                    },
                 ],
             })
         };
@@ -826,11 +947,13 @@ impl SsrPass {
         texture_bind: &wgpu::BindGroup,
         ambient_bind: &wgpu::BindGroup,
         planar_view: Option<&wgpu::TextureView>,
+        point_lights_count: &wgpu::Buffer,
+        point_lights: &wgpu::Buffer,
         params: &SsrFrameParams,
     ) {
         let width = targets.width;
         let height = targets.height;
-        self.ensure_targets(device, targets, params.downscale);
+        self.ensure_targets(device, targets, params.downscale, point_lights_count, point_lights);
         let t = self.targets.as_ref().expect("alvos SSR criados acima");
 
         let max_steps = if params.full_res {
@@ -858,7 +981,7 @@ impl SsrPass {
             depth_ab: [params.depth_ab[0], params.depth_ab[1], params.near, params.far],
             full_screen: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
             trace_screen: [t.trace_w as f32, t.trace_h as f32, 1.0 / t.trace_w as f32, 1.0 / t.trace_h as f32],
-            jitter: [params.jitter[0], params.jitter[1], 0.0, 0.0],
+            jitter: [params.jitter[0], params.jitter[1], self.max_radiance, 0.0],
             counts: [t.scale, max_steps, t.hiz_levels.saturating_sub(1), params.frame_seed],
             params: [
                 SSR_MAX_DISTANCE_M,
@@ -871,42 +994,15 @@ impl SsrPass {
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
 
-        // 1. Copia HDR atual -> mip 0 da pirâmide e gera mips para o cone por rugosidade.
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &targets.hdr.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyTextureInfo {
-                texture: &t.color_pyr,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
+        // 1. HDR atual -> pirâmide (mip 0 + cone por rugosidade).
+        self.encode_color_pyramid(encoder, targets, t);
         let run_atrous = !params.full_res && !params.camera_moving && self.spatial_denoise_enabled;
         {
             let mut cpass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("ssr.color_and_hiz"),
+                label: Some("ssr.hiz_and_trace"),
                 timestamp_writes: None,
             });
             cpass.set_bind_group(0, &self.uniform_bind, &[]);
-            cpass.set_pipeline(&self.color_down_pipe);
-            for (idx, bind) in t.color_down_binds.iter().enumerate() {
-                let m = idx + 1;
-                let mw = (width >> m).max(1);
-                let mh = (height >> m).max(1);
-                cpass.set_bind_group(1, bind, &[]);
-                cpass.dispatch_workgroups(mw.div_ceil(SSR_LOCAL_SIZE), mh.div_ceil(SSR_LOCAL_SIZE), 1);
-            }
-
             // 2. Hi-Z nível 0 + níveis seguintes.
             cpass.set_pipeline(&self.hiz_init_pipe);
             cpass.set_bind_group(1, &t.hiz_init_bind, &[]);
@@ -978,6 +1074,10 @@ impl SsrPass {
                         binding: 4,
                         resource: wgpu::BindingResource::Sampler(&self.sampler),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::TextureView(self.idle_opaque_view.as_ref().unwrap_or(&self.dummy_planar_view)),
+                    },
                 ],
             })
         });
@@ -1008,6 +1108,10 @@ impl SsrPass {
         rpass.set_bind_group(2, ambient_bind, &[]);
         rpass.set_bind_group(3, comp_bind, &[]);
         rpass.draw(0..3, 0..1);
+        drop(rpass);
+        // O vidro lê o fundo desta pirâmide: sem refazê-la, piso e tampos vistos através dele ficavam com o
+        // reflexo de céu não ocluído que a composição acabou de corrigir (mais claros só atrás do vidro).
+        self.encode_color_pyramid(encoder, targets, t);
     }
 }
 

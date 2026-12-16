@@ -30,6 +30,8 @@ export interface HandleSpec {
   inward: 1 | -1;
   /** Puxador de barra nas duas faces (porta de vidro da cortina): padrão só na face externa. */
   bothSides?: boolean;
+  /** Meia espessura do sistema (cortina): o puxador de barra não passa dessa face. */
+  maxHalfDepth?: number;
 }
 
 /** Lados do polígono: 16 para discos e roseta, 12 para hastes e o braço. Múltiplo de 4, então a caixa do círculo é exata. */
@@ -89,7 +91,9 @@ export function handleParts(h: HandleSpec): HandlePiece[] {
     const lados: Array<1 | -1> = h.bothSides ? [h.side, -h.side as 1 | -1] : [h.side];
     lados.forEach((lado, n) => {
       const sufixo = n === 0 ? '' : '-b';
-      const sBarra = face(lado) + lado * 0.05;
+      const bruto = face(lado) + lado * 0.05;
+      const maxCentro = h.maxHalfDepth === undefined ? Infinity : Math.max(0, h.maxHalfDepth - 0.0125 - 1e-6);
+      const sBarra = Math.abs(bruto) <= maxCentro ? bruto : Math.sign(bruto) * maxCentro;
       out.push(tuboZ(`handle-${i}-pull-bar${sufixo}`, tR, sBarra, 0.0125, z - 0.2, z + 0.2));
       for (const [k, dz] of [
         [0, -0.16],

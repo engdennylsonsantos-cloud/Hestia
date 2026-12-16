@@ -9,7 +9,31 @@
  * vão da célula não são as nominais do tipo no modo "preencher"). O quadro da parede é o da cortina com uma camada de estrutura de uma profundidade só
  * (`curtain.depth`), de modo que o núcleo é o sistema inteiro e o plano central (`sMid`) é o mesmo do kernel.
  */
-import { isWall, openingTypeById, resolverParede, type CellKey, type Id, type Opening, type OpeningType, type Project, type SubelementoCortina, type Wall, type WallType } from '@hestia/model';
+import {
+  CURTAIN_LEAF_GAP,
+  CURTAIN_MIN_CELL,
+  CURTAIN_MIN_REMAINDER,
+  curtainShadowLayer,
+  folgasDaRegiao,
+  isWall,
+  mullionEfetivo,
+  mullionTypesOf,
+  openingTypeById,
+  resolverParede,
+  retanguloDaRegiao,
+  type CellKey,
+  type CurtainSpec,
+  type Id,
+  type MullionType,
+  type Opening,
+  type OpeningType,
+  type ParedeResolvida,
+  type Project,
+  type Retangulo,
+  type SubelementoCortina,
+  type Wall,
+  type WallType,
+} from '@hestia/model';
 import { buildFrame, normalAt, pointAt, tangentAt, type WallFrame } from './frame.ts';
 import { temCortina, zDaCortina } from './cortinaProjeto.ts';
 import { servicoCortina, type PortaCortinaProjeto } from './kernelCortinaServico.ts';
@@ -17,7 +41,7 @@ import { PAPEL_PLANTA_CORTINA } from './kernelCortinaTabelas.ts';
 import { buildOpeningModel } from './openingModel.ts';
 import type { OmitirLados } from './openingModelContext.ts';
 import { SEM_CONTEXTO_PEDRA, contextoPedraDaAbertura, resolverSoleiraDaAbertura, type ContextoPedraAbertura } from './openingStoneContext.ts';
-import type { OpeningModel } from './openingModelTypes.ts';
+import type { OpeningModel, OpeningPart } from './openingModelTypes.ts';
 import type { OpeningGeometry } from './types.ts';
 
 /** Prefixo do id da esquadria virtual (nunca colide com o id de um elemento do projeto). */
@@ -57,6 +81,8 @@ export interface EsquadriaCortina {
   porta: PortaCortinaProjeto;
   /** Lados em que o montante/travessa da grade já é o batente: omite o marco próprio (decisão 0056 §7.6). */
   omitirLados: OmitirLados;
+  /** Arremates maciços das sobras pequenas do ajuste de grade (fora do vão virtual), com papel de marco. */
+  arremates?: OpeningPart[];
 }
 
 /**
@@ -93,6 +119,112 @@ function inicioDaCortina(p: Project, w: Wall, f: WallFrame): number {
   let t = Infinity;
   for (const q of c.pontos) t = Math.min(t, (q.x - f.a.x) * f.u.x + (q.y - f.a.y) * f.u.y);
   return Number.isFinite(t) && Math.abs(t) > 1e-6 ? Math.max(0, t) : 0;
+}
+
+/** Perfil do montante vizinho de uma fronteira da região (a do lado ou a de cima), com as sobrescritas da linha. */
+function montanteDaFronteira(p: Project, w: Wall, res: ParedeResolvida, r: Retangulo, lado: 'esq' | 'dir' | 'topo'): MullionType | null {
+  const spec = p.wallTypes[w.typeId]?.curtain;
+  if (!spec) return null;
+  const tipos = mullionTypesOf(p);
+  if (lado === 'topo') {
+    const idx = r.j1 + 1;
+    const linha = idx > 0 && idx < res.nv ? res.v[idx - 1] : undefined;
+    if (linha?.montante !== undefined) return linha.montante === null ? null : (tipos[linha.montante] ?? null);
+    return mullionEfetivo(p, spec, idx === res.nv ? 'borderTop' : 'interiorHorizontal');
+  }
+  const idx = lado === 'esq' ? r.i0 : r.i1 + 1;
+  const linha = idx > 0 && idx < res.nu ? res.u[idx - 1] : undefined;
+  if (linha?.montante !== undefined) return linha.montante === null ? null : (tipos[linha.montante] ?? null);
+  const papel = lado === 'esq' ? (idx === 0 ? 'borderStart' : 'interiorVertical') : (idx === res.nu ? 'borderEnd' : 'interiorVertical');
+  return mullionEfetivo(p, spec, papel);
+}
+
+/** Peça de arremate maciça com a profundidade e o material do montante vizinho, no sistema local do vão. */
+function pecaDeArremate(
+  p: Project,
+  f: WallFrame,
+  spec: CurtainSpec,
+  perfil: MullionType | null,
+  id: string,
+  role: 'jamb' | 'head',
+  t0: number,
+  t1: number,
+  z0: number,
+  z1: number,
+): OpeningPart {
+  const fallback =
+    perfil ??
+    mullionEfetivo(p, spec, 'interiorVertical') ??
+    mullionEfetivo(p, spec, 'borderStart') ??
+    mullionEfetivo(p, spec, 'interiorHorizontal') ??
+    mullionEfetivo(p, spec, 'borderTop') ??
+    null;
+  const materialId = fallback?.materialId ?? curtainShadowLayer(p, spec).materialId;
+  const prof = fallback ? (fallback.profile.shape === 'round' ? fallback.profile.width : fallback.profile.depth) : f.thickness;
+  const desloc = fallback?.offset ?? 0;
+  const sa = f.sign * (desloc - prof / 2);
+  const sb = f.sign * (desloc + prof / 2);
+  return {
+    id,
+    role,
+    material: 'frame',
+    materialId,
+    box: {
+      t0: Math.min(t0, t1),
+      t1: Math.max(t0, t1),
+      s0: Math.min(sa, sb),
+      s1: Math.max(sa, sb),
+      z0: Math.min(z0, z1),
+      z1: Math.max(z0, z1),
+    },
+  };
+}
+
+/**
+ * Arremates de sobra pequena do ajuste de grade (D27): quando a sobra não chega ao limiar do tipo, não nasce linha nem painel;
+ * um perfil maciço do vão até a face do montante fecha o buraco, com o perfil do montante vizinho. Sobra menor que 1 mm não
+ * cria peça; projeto antigo com `wholeModule` não tem sobra e fica idêntico.
+ */
+function arrematesDaEsquadria(
+  p: Project,
+  w: Wall,
+  f: WallFrame,
+  res: ParedeResolvida,
+  q: PortaCortinaProjeto,
+  inicio: number,
+  spec: CurtainSpec | undefined,
+  wholeModule: boolean,
+): OpeningPart[] {
+  if (!spec || !q.grade || wholeModule) return [];
+  if (q.i < 0 || q.j < 0 || q.i >= res.nu || q.j >= res.nv) return [];
+  const limiar = Math.max(spec.minRemainder ?? CURTAIN_MIN_REMAINDER, spec.minCell ?? CURTAIN_MIN_CELL);
+  const MIN_SOBRA = 0.001;
+  const r = retanguloDaRegiao(res, q.i, q.j);
+  const fg = folgasDaRegiao(p, w, res, r);
+  const fs0 = fg.s0 + fg.meioEsq;
+  const fs1 = fg.s1 - fg.meioDir;
+  const fzTopo = fg.z1 - fg.meioTopo;
+  const qmid = (q.s0 + q.s1) / 2;
+  const center = inicio + qmid;
+  const half = (q.s1 - q.s0) / 2;
+  const H = q.z1 - q.z0;
+  const out: OpeningPart[] = [];
+  const sobraEsq = inicio + q.s0 - fs0 - CURTAIN_LEAF_GAP;
+  if (sobraEsq >= MIN_SOBRA - 1e-9 && sobraEsq < limiar - 1e-9) {
+    const perfil = montanteDaFronteira(p, w, res, r, 'esq');
+    out.push(pecaDeArremate(p, f, spec, perfil, 'arremate-left', 'jamb', fs0 - center, -half, 0, H));
+  }
+  const sobraDir = fs1 - (inicio + q.s1) - CURTAIN_LEAF_GAP;
+  if (sobraDir >= MIN_SOBRA - 1e-9 && sobraDir < limiar - 1e-9) {
+    const perfil = montanteDaFronteira(p, w, res, r, 'dir');
+    out.push(pecaDeArremate(p, f, spec, perfil, 'arremate-right', 'jamb', half, fs1 - center, 0, H));
+  }
+  const sobraTopo = fzTopo - q.z1;
+  if (sobraTopo >= MIN_SOBRA - 1e-9 && sobraTopo < limiar - 1e-9) {
+    const perfil = montanteDaFronteira(p, w, res, r, 'topo');
+    out.push(pecaDeArremate(p, f, spec, perfil, 'arremate-top', 'head', fs0 - center, fs1 - center, H, H + sobraTopo));
+  }
+  return out;
 }
 
 const memo = new WeakMap<Project, EsquadriaCortina[]>();
@@ -135,7 +267,8 @@ function montar(p: Project): EsquadriaCortina[] {
     if (!entrada || entrada.override.kind !== 'opening') continue;
     const ov = entrada.override;
     if (!inicios.has(w.id)) inicios.set(w.id, inicioDaCortina(p, w, f));
-    const offset = inicios.get(w.id)! + (q.s0 + q.s1) / 2;
+    const inicio = inicios.get(w.id)!;
+    const offset = inicio + (q.s0 + q.s1) / 2;
     const id = idEsquadriaCortina(w.id, q.i, q.j);
     const opening: Opening = { id, kind: tipo.kind, typeId: tipo.id, hostId: w.id, offset, flipHand: q.flipMao, flipFacing: q.flipSentido, sillOverride: null, mark: ov.mark };
     const largura = q.s1 - q.s0;
@@ -162,7 +295,22 @@ function montar(p: Project): EsquadriaCortina[] {
       offset,
     };
     const omitirLados = omitirLadosDaEsquadria(q, tipo, opening, contextoPedraDaAbertura(p, opening, f));
-    out.push({ id, wallId: w.id, i: q.i, j: q.j, celula: entrada.key, opening, geometria, quadro: f, baseZ: z.z0, altura: z.height, porta: q, omitirLados });
+    const arremates = arrematesDaEsquadria(p, w, f, res!, q, inicio, tipoParede?.curtain, entrada.override.wholeModule === true);
+    out.push({
+      id,
+      wallId: w.id,
+      i: q.i,
+      j: q.j,
+      celula: entrada.key,
+      opening,
+      geometria,
+      quadro: f,
+      baseZ: z.z0,
+      altura: z.height,
+      porta: q,
+      omitirLados,
+      ...(arremates.length > 0 ? { arremates } : {}),
+    });
   }
   return out;
 }
@@ -173,7 +321,8 @@ const modelos = new WeakMap<EsquadriaCortina, OpeningModel>();
 export function modeloDaEsquadriaCortina(p: Project, e: EsquadriaCortina): OpeningModel {
   let m = modelos.get(e);
   if (!m) {
-    m = buildOpeningModel(p, e.opening, e.geometria, e.quadro, { omitirLados: e.omitirLados });
+    const base = buildOpeningModel(p, e.opening, e.geometria, e.quadro, { omitirLados: e.omitirLados });
+    m = e.arremates && e.arremates.length > 0 ? { ...base, parts: [...base.parts, ...e.arremates] } : base;
     modelos.set(e, m);
   }
   return m;

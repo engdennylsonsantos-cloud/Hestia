@@ -11,7 +11,7 @@ use render_raster::ddgi::{DdgiCompositeInputs, DdgiFrameDesc, DdgiPass, DdgiTrac
 use render_raster::ddgi_cpu::DdgiGrid;
 use render_raster::params::{
     DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_PROBES_CAPTURE, DDGI_PROBES_HIGH, DDGI_PROBES_MOVING, DDGI_PROBES_STILL,
-    DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL, LIGHT_NIGHT_BOOST,
+    DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL,
 };
 use render_raster::{FrameTargets, GpuContext};
 
@@ -56,6 +56,7 @@ pub struct DdgiSceneLighting<'a> {
     pub camera_pos: Vec3,
     pub sky: &'a SkyParams,
     pub night: f32,
+    pub light_night_boost: f32,
     pub ambient_strength: f32,
     /// Multiplicador global da luz rebatida (W68; `1` = comportamento anterior).
     // spec: ficha W68 §"Campos novos" — `lighting.giIntensity`.
@@ -101,6 +102,21 @@ impl DdgiLink {
     #[must_use]
     pub const fn texture_bytes(&self) -> u64 {
         self.pass.texture_bytes()
+    }
+
+    /// Liga a coleta difusa por raio da prévia parada na composição (`None` = só sondas).
+    pub fn set_idle_diffuse_view(&mut self, view: Option<wgpu::TextureView>) {
+        self.pass.set_idle_diffuse_view(view);
+    }
+
+    /// Ajusta a escala de pré-exposição do quadro para evitar esmagamento de GI noturno.
+    pub fn set_pre_exp_scale(&mut self, scale: f32) {
+        self.pass.set_pre_exp_scale(scale);
+    }
+
+    /// Sobrescreve o teto de radiância por sonda do DDGI durante pré-exposição noturna.
+    pub fn set_max_radiance_override(&mut self, max_rad: Option<f32>) {
+        self.pass.set_max_radiance_override(max_rad);
     }
 
     /// Bytes em buffers GPU (para `gpu.buffer_bytes`).
@@ -241,7 +257,7 @@ impl DdgiLink {
         self.last_lighting_sig = Some(sig);
 
         let (probe_count, rays_per_probe) = budget_override.unwrap_or_else(|| ddgi_step_budget(tier, moving));
-        let probe_count = probe_count.clamp(1, total.max(1));
+        let probe_count = probe_count.clamp(1, DDGI_PROBES_CAPTURE.min(total).max(1));
         // W60: nível 2 do orçamento reduz os raios por sonda (¼); 0/1 não mexem no preset.
         let rays_per_probe = ddgi_rays_with_divisor(rays_per_probe, rays_divisor);
         let start_probe = self.cursor % total.max(1);
@@ -286,7 +302,7 @@ impl DdgiLink {
             night: info.night,
             ground_enabled: info.ground_enabled,
             ground_color: info.ground_color,
-            night_boost: info.night * (LIGHT_NIGHT_BOOST - 1.0),
+            night_boost: info.light_night_boost,
             gi_scale: info.gi_scale,
         }
     }

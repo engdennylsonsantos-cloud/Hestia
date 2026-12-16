@@ -67,14 +67,15 @@ fn previa_agua_ssr_tem_hiz_bilinear_caustica_e_fresnel_unitario() {
     assert!(ALPHA_SSR_SHADER.contains("fn al_sample_hiz_depth_bilinear("));
     assert!(ALPHA_SSR_SHADER.contains("fn al_caustic_gain("));
     assert!(ALPHA_SSR_SHADER.contains("select(thin_slab_fresnel(n_dot_v, f0_diel), schlick_fresnel_scalar(n_dot_v, f0_diel), is_water)"));
-    assert!(ALPHA_SSR_SHADER.contains("let shallow_fade = smoothstep(0.02, 0.25, depth_here);"));
+    assert!(ALPHA_SSR_SHADER.contains("let shallow_fade = smoothstep(0.08, 0.45, depth_here);"));
 }
 
 #[test]
 fn previa_screen_tem_sombra_de_contato_e_micro_ao() {
     assert!(SCREEN_LIGHTS_SHADER.contains("fn contact_shadow_sun("));
     assert!(SCREEN_LIGHTS_SHADER.contains("fn micro_crevice_ao("));
-    assert!(SCREEN_LIGHTS_SHADER.contains("visibility = min(visibility, contact_shadow_sun("));
+    assert!(SCREEN_LIGHTS_SHADER.contains("let cs_vis = contact_shadow_sun("));
+    assert!(SCREEN_LIGHTS_SHADER.contains("visibility = min(visibility, mix(1.0, cs_vis, contact_sun_w))"));
 }
 
 #[test]
@@ -91,7 +92,30 @@ fn alpha_agua_espelhada_e_cache_indireto_apos_3_rebatimentos() {
         "alpha_ssr.wgsl deve limitar rugosidade refletida da água"
     );
     assert!(
-        PATHTRACE_WGSL.contains("diffuse_bounces >= 2u && rough >= 0.30 && metal < 0.25"),
+        PATHTRACE_WGSL.contains("diffuse_bounces >= 2u && metal < 0.5"),
         "cache DDGI deve ativar a partir do segundo rebatimento difuso"
+    );
+}
+
+#[test]
+fn vidro_arquitetonico_usa_fresnel_duplo_e_reflexo_nitido_no_ceu() {
+    let _pt = validate("pathtrace_fresnel", &PATHTRACE_WGSL);
+    let _al = validate("alpha_fresnel", ALPHA_SHADER);
+    let _as = validate("alpha_ssr_fresnel", ALPHA_SSR_SHADER);
+    assert!(
+        PATHTRACE_WGSL.contains("(2.0 * f1) / (1.0 + f1)"),
+        "pathtrace.wgsl deve combinar as duas faces da lâmina no Fresnel do vidro fino"
+    );
+    assert!(
+        PATHTRACE_WGSL.contains("let miss_clamp = select(PT_INDIRECT_CLAMP, pt.lighting.z, diffuse_bounces == 0u && primary_glass_refl);"),
+        "reflexo primário no vidro deve preservar altas luzes do céu sem cortar em 4,0"
+    );
+    assert!(
+        ALPHA_SHADER.contains("mix(min(roughness * roughness, 0.02), roughness * roughness, frost)"),
+        "alpha.wgsl deve manter vidro arquitetônico liso com reflexo nítido"
+    );
+    assert!(
+        ALPHA_SSR_SHADER.contains("mix(min(roughness * roughness, 0.02), roughness * roughness, frost)"),
+        "alpha_ssr.wgsl deve manter vidro arquitetônico liso com reflexo nítido"
     );
 }

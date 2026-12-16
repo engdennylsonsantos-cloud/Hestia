@@ -45,6 +45,7 @@ pub mod gpu;
 pub mod ground_mask;
 pub mod highlight;
 pub mod highlight_cpu;
+pub mod idle_rt;
 pub mod ies_cpu;
 pub mod ies_lights;
 pub mod interior;

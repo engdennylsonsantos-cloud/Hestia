@@ -17,7 +17,7 @@ import {
   type WallType,
 } from './index.ts';
 
-// Parede cortina (ficha d10-cortina): porta em 1 ou 2 módulos inteiros com bandeira fixa, vizinhas, perfis
+// Parede cortina (ficha d10-cortina): porta no tamanho do tipo com sobra e bandeira em vidro fixo, vizinhas, perfis
 // configuráveis/vidro estrutural e módulo regular + travessa principal. Valores literais conferidos à mão.
 
 const base = (): WallType => createEmptyProject().wallTypes.wt_alv14!;
@@ -84,47 +84,57 @@ const colocar = (over: Partial<Extract<Command, { type: 'setCellOpening' }>> = {
   ...over,
 });
 
-describe('porta no ajuste de grade: 1 ou 2 módulos inteiros + bandeira fixa', () => {
-  it('ocupa um módulo existente, sem linha vertical nova, e cria a bandeira só dentro da célula', () => {
+describe('porta no ajuste de grade: tamanho do tipo, sobra e bandeira em vidro fixo só na célula', () => {
+  it('porta de 0,90 m no módulo de 1,30 m: montantes da sobra e bandeira só dentro da célula', () => {
     const s = cenario();
     s.exec(colocar({ i: 1, j: 0 }));
     const inst = instDe(s);
     const linhas = inst.addedLines ?? [];
-    expect(linhas).toHaveLength(1);
-    expect(linhas[0]).toMatchObject({ axis: 'v', pos: 2.125 });
-    expect(linhas.filter((l) => l.axis === 'u')).toHaveLength(0);
-    // A linha da bandeira está visível só na coluna 1 (0,9 m + meio montante 0,025 m); fora dela, os trechos foram removidos.
-    const id = linhas[0]!.id;
+    expect(linhas).toHaveLength(3);
+    // Centro em 1,95 m: 0,45 m de vão + 4 mm de folga + meio montante (25 mm) para cada lado.
+    const verticais = linhas.filter((l) => l.axis === 'u').sort((a, b) => a.pos - b.pos);
+    expect(verticais.map((l) => Math.round(l.pos * 1000) / 1000)).toEqual([1.471, 2.429]);
+    const bandeira = linhas.find((l) => l.axis === 'v')!;
+    expect(bandeira.pos).toBeCloseTo(2.125, 9);
+    // A linha da bandeira está visível só na coluna da porta; fora dela, os trechos foram removidos.
+    const id = bandeira.id;
     const removidosLinha = (inst.removedSegments ?? []).filter((sg) => 'added' in sg.line && sg.line.added === id);
-    expect(removidosLinha.map((sg) => sg.k).sort((a, b) => a - b)).toEqual([0, 2, 3, 4, 5]);
+    expect(removidosLinha.map((sg) => sg.k).sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5, 6, 7]);
+    // Os montantes da sobra vão do piso à travessa principal (2,4 m): separam a porta e a bandeira dos vidros laterais.
+    for (const l of verticais) expect((inst.removedSegments ?? []).filter((sg) => 'added' in sg.line && sg.line.added === l.id).map((sg) => sg.k).sort((a, b) => a - b)).toEqual([2]);
     const cel = aberturas(s)[0]!;
-    expect(cel.override).toMatchObject({ kind: 'opening', fit: 'grid', wholeModule: true, linkedLines: [id] });
-    expect(cel.key).toMatchObject({ i: 1, j: 0 });
+    expect(cel.override).toMatchObject({ kind: 'opening', fit: 'grid' });
+    expect(cel.override).not.toHaveProperty('wholeModule');
+    expect([...((cel.override as { linkedLines?: string[] }).linkedLines ?? [])].sort()).toEqual(linhas.map((l) => l.id).sort());
+    expect(cel.key).toMatchObject({ i: 2, j: 0 });
     // Nada de linhas geradas tocadas: a grade existente continua com os mesmos montantes.
-    expect((inst.removedSegments ?? []).every((sg) => 'added' in sg.line && sg.line.added === id)).toBe(true);
+    expect((inst.removedSegments ?? []).every((sg) => 'added' in sg.line)).toBe(true);
     // A porta fica no vão inferior (0 a 2,125 m de linha, livre de 2,10 m); acima é a bandeira fixa (2,125 a 2,4 m).
     const res = resolverParede(s.project, paredeDe(s))!;
     expect(res.v.map((l) => l.pos)).toEqual([2.125, 2.4]);
-    expect(res.bu).toEqual([0, 1.3, 2.6, 3.9, 5.2, 6.5, 7.8]);
+    expect(res.bu.map((b) => Math.round(b * 1000) / 1000)).toEqual([0, 1.3, 1.471, 2.429, 2.6, 3.9, 5.2, 6.5, 7.8]);
   });
 
-  it('porta dupla ocupa dois módulos vizinhos inteiros e restringe a linha à largura dos dois', () => {
+  it('porta dupla de 1,80 m funde dois módulos, encosta no início e a sobra vira vidro fixo', () => {
     const s = cenario();
     s.exec(colocar({ i: 2, j: 0, openingTypeId: 'ot_porta18', align: 'start' }));
     const inst = instDe(s);
     const linhas = inst.addedLines ?? [];
-    expect(linhas).toHaveLength(1);
-    const id = linhas[0]!.id;
-    expect(linhas[0]).toMatchObject({ axis: 'v', pos: 2.125 });
+    expect(linhas).toHaveLength(2);
+    // Começa em 2,6 + 0,025 + 0,004; o montante da sobra fica em 2,629 + 1,8 + 0,004 + 0,025.
+    expect(linhas.find((l) => l.axis === 'u')!.pos).toBeCloseTo(4.458, 6);
+    const bandeira = linhas.find((l) => l.axis === 'v')!;
+    expect(bandeira.pos).toBeCloseTo(2.125, 9);
+    const id = bandeira.id;
     const removidosLinha = (inst.removedSegments ?? []).filter((sg) => 'added' in sg.line && sg.line.added === id);
-    expect(removidosLinha.map((sg) => sg.k).sort((a, b) => a - b)).toEqual([0, 1, 4, 5]);
+    expect(removidosLinha.map((sg) => sg.k).sort((a, b) => a - b)).toEqual([0, 1, 4, 5, 6]);
     // A divisória vertical entre as colunas 2 e 3 (linha gerada em 3,9 m) só some nas fileiras da porta/bandeira (k 0 e 1).
     const res = resolverParede(s.project, paredeDe(s))!;
     const divisoria = res.u.find((l) => Math.abs(l.pos - 3.9) < 1e-9)!;
     const removidosDivisoria = inst.removedSegments!.filter((sg) => !('added' in sg.line) && sg.line.axis === 'u' && sg.line.index === divisoria.indice).map((sg) => sg.k).sort((a, b) => a - b);
     expect(removidosDivisoria).toEqual([0, 1]);
     const cel = aberturas(s)[0]!;
-    expect(cel.override).toMatchObject({ wholeModule: true });
+    expect(cel.override).not.toHaveProperty('wholeModule');
     expect(cel.key).toMatchObject({ i: 2, j: 0 });
   });
 
@@ -132,7 +142,7 @@ describe('porta no ajuste de grade: 1 ou 2 módulos inteiros + bandeira fixa', (
     const s = cenario();
     const antes = JSON.parse(JSON.stringify(instDe(s)));
     s.exec(colocar({ i: 1, j: 0, openingTypeId: 'ot_porta18' }));
-    expect((instDe(s).addedLines ?? []).length).toBe(1);
+    expect((instDe(s).addedLines ?? []).length).toBe(3);
     const cel = aberturas(s)[0]!.key;
     s.exec({ type: 'removeCellOpening', wallId: 'w_ct', i: cel.i, j: cel.j });
     expect(instDe(s).addedLines ?? []).toEqual([]);
@@ -146,11 +156,11 @@ describe('porta no ajuste de grade: 1 ou 2 módulos inteiros + bandeira fixa', (
     expect(JSON.parse(JSON.stringify(instDe(s)))).toEqual(antes);
   });
 
-  it('porta mais alta que a primeira fileira ocupa a fileira de baixo até a travessa de cima (módulo vertical inteiro)', () => {
+  it('porta mais alta que a primeira fileira ocupa a fileira de baixo até a bandeira, sem a regra de módulo inteiro', () => {
     const s = cenario({ u: { mode: 'fixedNumber', count: 4 }, v: { mode: 'fixedNumber', count: 2 } }, 4, 2.8);
     s.exec(colocar({ i: 1, j: 0, openingTypeId: 'ot_porta08' }));
     const cel = aberturas(s)[0]!;
-    expect(cel.override).toMatchObject({ wholeModule: true });
+    expect(cel.override).not.toHaveProperty('wholeModule');
     const res = resolverParede(s.project, paredeDe(s))!;
     expect(res.v.map((l) => l.pos)).toEqual([1.4, 2.125]);
     const removidos = instDe(s).removedSegments ?? [];

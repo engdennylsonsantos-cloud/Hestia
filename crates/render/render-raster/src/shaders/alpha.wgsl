@@ -379,8 +379,12 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
 
     let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
     let roughness = clamp(m.params.x * rough_tex_value, ROUGHNESS_FLOOR, 1.0);
-    let r_refl = clamp(select(roughness * roughness, min(roughness * roughness, 0.015), water), ROUGHNESS_FLOOR, 1.0);
     let frost = smoothstep(GLASS_FROST_LOW, GLASS_FROST_HIGH, roughness);
+    let r_refl = clamp(
+        select(mix(min(roughness * roughness, 0.02), roughness * roughness, frost), min(roughness * roughness, 0.015), water),
+        ROUGHNESS_FLOOR,
+        1.0,
+    );
 
     let has_metal = (m.flags.w & 2u) != 0u;
     let has_ao = (m.flags.w & 4u) != 0u;

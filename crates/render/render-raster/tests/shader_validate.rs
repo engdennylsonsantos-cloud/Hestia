@@ -441,7 +441,7 @@ fn constantes_da_sombra_rasante_batem_com_params_rs() {
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_NORMAL_OFFSET_MAX_M"), SHADOW_NORMAL_OFFSET_MAX_M);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_GRAZING_FADE_COS"), SHADOW_GRAZING_FADE_COS);
     // A terminação suave entra no termo do sol e o PCSS usa o gap de plano direcional por centro de texel.
-    assert!(SCREEN_SHADER.contains("visibility * cloud_visibility * termination"));
+    assert!(SCREEN_SHADER.contains("visibility * cloud_visibility * term_eff * facing"));
     assert!(SCREEN_SHADER.contains("shadow_plane_gap(length(delta)"));
     assert!(SCREEN_SHADER.contains("caster_slope"));
 }
@@ -479,7 +479,7 @@ fn passe_de_sombra_grava_bias_do_caster_em_frag_depth() {
 fn gate_geometrico_da_sombra_bate_com_params_rs() {
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_GEOM_FACING_FADE"), SHADOW_GEOM_FACING_FADE);
     assert!(SCREEN_SHADER.contains("let facing = smoothstep(0.0, SHADOW_GEOM_FACING_FADE, geom_sun_cos)"));
-    assert!(SCREEN_SHADER.contains("termination * facing"));
+    assert!(SCREEN_SHADER.contains("term_eff * facing"));
     assert!(include_str!("../src/rt/rt_shadow.wgsl").contains("geom_sun_cos > 0.0"));
 }
 

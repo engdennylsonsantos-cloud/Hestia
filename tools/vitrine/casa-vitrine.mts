@@ -483,11 +483,9 @@ function F(nivel: string, r: V[], h: number): void {
 // Placa + estrutura metálica (100 mm): face de baixo a 2,80 m e topo encostado na laje (2,90 m), sem fresta nas bordas
 // voltadas para o vazio; os spots ficam embutidos na espessura. Nas bordas do vazio o forro recua 10 cm da laje.
 const FORRO = 2.8;
-F(T, [P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9)], FORRO); // hall (sem cobrir a escada)
+// Térreo social integrado (hall, jantar, cozinha e estar íntimo, sem parede entre eles): um forro único, sem fresta
+F(T, [P(1.6, 17.275), P(4.775, 17.275), P(4.775, 12.275), P(10.7, 12.275), P(10.7, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9), P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(18.4, 12.2), P(18.4, 16.3), P(10.7, 16.3), P(10.7, 21.9), P(1.6, 21.9)], FORRO); // sem cobrir a escada
 F(T, rect(14.375, 6.1, 18.4, 9.925), FORRO); // escritório
-F(T, rect(4.775, 12.275, 10.7, 17.2), FORRO); // jantar
-F(T, rect(1.6, 17.275, 10.7, 21.9), FORRO); // cozinha
-F(T, rect(10.7, 12.275, 18.4, 16.3), FORRO); // estar íntimo (sob a sala íntima)
 F(S, rect(4.775, 17.675, 10.625, 21.925), FORRO); // suíte máster
 F(S, rect(4.775, 14.225, 8.325, 17.525), FORRO); // closet máster
 F(S, rect(1.575, 12.875, 4.625, 16.325), FORRO); // estúdio

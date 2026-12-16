@@ -46,7 +46,7 @@ describe('modelo Casa vitrine', () => {
   });
 
   it('atualização guarda no cache só o que é aceitável', async () => {
-    const ok = deps({ remoto: comRevisao(2, 'Nova') });
+    const ok = deps({ remoto: comRevisao((JSON.parse(OFICIAL).modeloRevisao ?? 0) + 1, 'Nova') });
     expect(await atualizarModeloVitrine(ok)).toBe(true);
     expect(JSON.parse(ok.cacheRef.v!).appVersao).toBe('1.0.0');
     for (const remoto of ['{lixo', JSON.stringify({ ...JSON.parse(OFICIAL), schemaVersion: SCHEMA_VERSION + 1 })]) {
@@ -66,7 +66,7 @@ describe('modelo Casa vitrine', () => {
   });
 
   it('usa a mais nova entre embutida e cache', async () => {
-    const maior = deps({ cache: { v: entrada(comRevisao(3, 'Do cache')) } });
+    const maior = deps({ cache: { v: entrada(comRevisao((JSON.parse(OFICIAL).modeloRevisao ?? 0) + 2, 'Do cache')) } });
     expect((await carregarModeloVitrine(maior)).name).toBe('Do cache');
     const menor = deps({ cache: { v: entrada(comRevisao(-1, 'Velha')) } });
     expect((await carregarModeloVitrine(menor)).name).toBe(JSON.parse(OFICIAL).name);
@@ -74,7 +74,7 @@ describe('modelo Casa vitrine', () => {
 
   it('empate: o cache de outra versão do app perde para a embutida; o da mesma versão vale', () => {
     const emb = validarModelo(OFICIAL)!;
-    const c = validarModelo(comRevisao(0, 'Cache'))!;
+    const c = validarModelo(comRevisao(JSON.parse(OFICIAL).modeloRevisao ?? 0, 'Cache'))!;
     expect(escolherMaisNova(emb, { v: c, appVersao: '0.9' }, '1.0.0')?.name).toBe(JSON.parse(OFICIAL).name);
     expect(escolherMaisNova(emb, { v: c, appVersao: '1.0.0' }, '1.0.0')?.name).toBe('Cache');
   });

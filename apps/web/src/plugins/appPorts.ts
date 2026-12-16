@@ -1,5 +1,5 @@
 import { newId, pluginProjectUid, pluginViewOverrides, type Id } from '@hestia/model';
-import { PluginHost, RENDERER_CAPABILITIES, type CameraPort, type HostPorts, type OverridesPort, type PluginEntry, type ScenePort } from '@hestia/plugin-api';
+import { PluginHost, type CameraPort, type HostPorts, type OverridesPort, type ScenePort } from '@hestia/plugin-api';
 import { editor } from '../editor/controller.ts';
 import { aplicarCamera3DAoVivo, camera3DAtual, lerCena3D, prepararCena3D } from '../editor/vista3dAoVivo.ts';
 import { safeGet, safeSet } from '../editor/storage.ts';
@@ -88,27 +88,15 @@ export const hostPorts: HostPorts = {
   capture: createCapturePort(appActionDeps.capture),
 };
 
-/** Entrada embutida do renderizador arquitetônico independente: endereço padrão, desabilitado até o usuário habilitar. */
-export const RENDERER_ENTRY: PluginEntry = {
-  key: 'renderer-local',
-  label: 'Renderizador arquitetônico',
-  endpoint: { host: '127.0.0.1', port: 47800 },
-  enabled: false,
-  grants: [],
-  suggested: [...RENDERER_CAPABILITIES],
-  expectedKind: 'renderer',
-  builtin: true,
-};
-
 let host: PluginHost | null = null;
 
 /** Gerenciador único do app (criado na primeira vez que a tela ou a abertura do app precisar). */
 export function pluginHost(): PluginHost {
   host ??= new PluginHost({
     ports: hostPorts,
+    builtins: [],
     connect: connectWebSocket,
     store: { get: safeGet, set: safeSet },
-    builtins: [RENDERER_ENTRY],
     // Pareamento por token: obrigatório em uso real; opcional só em desenvolvimento (a tela avisa).
     tokenPolicy: politicaDoToken(),
     getToken: lerToken,

@@ -33,7 +33,7 @@ The interface is available in **7 languages**: Portuguese, English, Spanish, Ger
 
 ## What's new in 0.2.9
 
-- **Render, real moon and layered sky:** astronomical sun and moon positions, layered volumetric clouds, physical night rendering, water with ripples and caustics, translucent voil and fabrics, material eyedropper, sky reflections in glass and mirrors, ray-traced idle preview GI, and adaptive-convergence indoor night captures in up to 40 seconds on reference hardware.
+- **Render, real moon and layered sky:** astronomical sun and moon positions, layered volumetric clouds, physical night rendering, water with ripples and caustics, translucent voil and fabrics, material eyedropper, sky reflections in glass and mirrors, ray-traced idle preview GI and adaptive-convergence captures.
 - **Direct 3D, section and elevation drawing:** unified snaps, 3-mode work plane (active level, face under cursor or another level), editable 3D temporary dimensions, segmented section cuts and automatic dimension chains.
 - **Complete pools, terrain and facade elements:** pools with beach entry, attached overflowing spa, terrain cut/fill platforms with slopes and textures, curtain walls with cell-fitted doors/windows and structural glass, sliding doors up to 6 leaves, brise slat panels and handrail-free glass railings.
 - **MEP systems by discipline:** Hydraulic, Electrical, Fire prevention and HVAC organization, unified rigid/flexible conduit routing, junction boxes, chained luminaires, basic residential electrical sizing (editable "check" values) and fire coverage tools.

@@ -45,7 +45,7 @@ const modoMassa = (modo: ModoMassa, label: Txt, icon: string): RibbonItem => ({
   restart: 'mass',
 });
 
-/** Base da aba Suplementos: o renderizador e demais processos externos continuam acessíveis por aqui. */
+/** Base da aba Suplementos: processos externos ficam acessíveis por aqui. */
 export const SUPLEMENTOS_TAB: RibbonTab = tab('suplementos', t('Suplementos', 'Add-Ins'), panel('sup-externas', t('Ferramentas externas', 'External Tools'), act('externalTools')));
 
 export const TABS_SOON: RibbonTab[] = [

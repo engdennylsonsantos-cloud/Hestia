@@ -33,7 +33,7 @@ A interface está disponível em **7 idiomas**: português, inglês, espanhol, a
 
 ## Novidades da 0.2.9
 
-- **Render, lua real e céu em camadas:** posições astronômicas do sol e da lua, nuvens volumétricas em camadas, render noturno físico, água com ondulações e cáusticas, voil e tecidos translúcidos, conta-gotas de materiais, reflexos do céu em vidros e espelhos, iluminação global por traçado de raios na prévia ociosa e capturas internas noturnas em até 40 s em equipamento de referência.
+- **Render, lua real e céu em camadas:** posições astronômicas do sol e da lua, nuvens volumétricas em camadas, render noturno físico, água com ondulações e cáusticas, voil e tecidos translúcidos, conta-gotas de materiais, reflexos do céu em vidros e espelhos, iluminação global por traçado de raios na prévia ociosa e captura com convergência adaptativa.
 - **Desenho direto no 3D, corte e elevação:** capturas unificadas, plano de trabalho em três modos (nível ativo, face sob o cursor ou outro nível), cotas temporárias editáveis no 3D, cortes segmentados e cadeias automáticas de cotas.
 - **Piscina completa, terreno e fachadas:** piscina com prainha, spa encostado com transbordo, plataformas de corte e aterro com taludes configuráveis e texturas no terreno, paredes cortina com portas e janelas ajustadas à célula e opção de vidro estrutural, portas de correr de até 6 folhas, brises ripados e guarda-corpos de vidro sem corrimão.
 - **MEP por disciplina:** organização em Hidráulica, Elétrico, Incêndio e HVAC, planejador único de rota para eletroduto rígido e flexível, caixas de passagem, luminárias em cadeia, dimensionamento elétrico residencial básico (valores editáveis marcados "conferir") e prevenção de incêndio com cobertura.

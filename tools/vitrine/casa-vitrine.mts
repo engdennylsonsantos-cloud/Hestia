@@ -224,7 +224,7 @@ W('T-VO', T, [1.5, 22.0], [1.5, 26.0], PE);
 
 
 // Superior — volume de madeira de 17 × 21 m; avança 1,0 m sobre a rua e 3,9 m sobre o terraço gourmet (loggia da máster)
-W('S-O0', S, [1.5, 5.0], [1.5, 6.4], MA);
+W('S-O0', S, [1.5, 4.9], [1.5, 6.4], MA); // começa na borda da laje (y 4,9): o guarda-corpo da varanda encosta na face real da parede
 W('S-O1', S, [1.5, 6.4], [1.5, 26.0], MA);
 W('S-N1', S, [1.5, 22.0], [10.7, 22.0], MA);
 W('S-L1', S, [18.5, 16.4], [18.5, 5.0], MA);
@@ -378,7 +378,7 @@ function GC(id: string, nivel: string, typeId: string, pts: Array<[number, numbe
 }
 GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.1]] /* encosta na face da fachada */, 'varanda');
 GC('GC-VARANDA', S, 'gct_vidro_perfil_u', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
-GC('GC-VAZIO', S, 'gct_vidro_perfil_u', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
+GC('GC-VAZIO', S, 'gct_vidro_perfil_u', [[10.775, 16.385], [18.4, 16.385]], 'mezanino'); // sobre a borda da laje (16,40), de face a face das paredes (S-I13 a oeste, S-L1 a leste)
 // Guarda-corpo da escada (lado aberto para o hall)
 // Tipo próprio: vidro com pinças e corrimão de cumaru 6 × 4 cm em cima (mesma madeira da fachada), pontas estendidas 30 cm.
 {

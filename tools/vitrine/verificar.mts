@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { difference, intersection, multiArea, offsetMulti, orientedRect, pointInMulti, union, type MultiPolygon } from '@hestia/geom';
 import { migrateProject, validateProject, wallThicknessOf, type Project } from '@hestia/model';
-import { resolveRooms, resolveAllSlabs, resolveStairs, poolParts, caixaDoComponente, pegadaDoComponente } from '@hestia/engine';
+import { resolveRooms, resolveAllSlabs, resolveStairs, poolParts, caixaDoComponente, pegadaDoComponente, resolveLevel, resolveSlabs, resolveFloors, zDaCortina, ehParedeCortina } from '@hestia/engine';
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const p: Project = migrateProject(JSON.parse(readFileSync(args[0]!, 'utf8')));
@@ -42,8 +42,8 @@ for (const lv of ['lv_0', 'lv_1']) {
 }
 // cobertura cobre o último pavimento com beiral
 {
-  const cob = union(...lajesDe('lv_2').filter((s) => s.typeId === 'ls_v_cobertura').map((s) => mp(s.boundary)));
-  const pegada = union(...paredes('lv_1').filter((w) => w.topLevelId).map(pegadaParede), ...paredes('lv_0').filter((w) => w.topLevelId === 'lv_2').map(pegadaParede));
+  const cob = union(...[...lajesDe('lv_2'), ...lajesDe('lv_3')].filter((s) => s.typeId === 'ls_v_cobertura').map((s) => mp(s.boundary)));
+  const pegada = union(...paredes('lv_1').filter((w) => w.topLevelId).map(pegadaParede), ...paredes('lv_0').filter((w) => w.topLevelId === 'lv_2' || w.topLevelId === 'lv_3').map(pegadaParede));
   const descoberto = multiArea(difference(pegada, cob));
   const minBeiral = (() => { let m = Infinity; for (const d of [0.3, 0.5, 0.6, 0.7, 0.8]) if (multiArea(difference(offsetMulti(pegada, d), cob)) < 0.01) m = d; return m; })();
   chk('cobertura cobre o pavimento superior com beiral', descoberto < 0.01, `área de paredes sem cobertura ${descoberto.toFixed(3)} m²; beiral mínimo (folga em todo o contorno) ≥ ${minBeiral} m`);
@@ -75,7 +75,7 @@ for (const lv of ['lv_0', 'lv_1']) {
   const balanco = Math.max(...sac.boundary.map((q: any) => q.y)) - 22.1;
   const gcS = els.find((x) => x.id === 'GC-SACADA');
   const porta = els.find((x) => x.kind === 'door' && x.hostId === 'S-N1');
-  chk('sacada da suíte máster', !!sac && !!gcS && !!porta && !pointInMulti({ x: 6, y: 23.5 }, placa(sup)), `laje L-SACADA em balanço ${balanco.toFixed(2)} m além da face norte (apoio: empena de pedra T-VO a oeste e paredes-viga do volume; canto nordeste livre, sem pilar), −5 cm do piso interno; guarda-corpo de vidro em 3 lados; acesso pela porta ${porta?.mark} (${porta?.typeId}) a partir da Suíte máster`);
+  chk('sacada da suíte máster', !!sac && !!gcS && !!porta && !pointInMulti({ x: 6, y: 23.5 }, placa(sup)), `laje L-SACADA em balanço ${balanco.toFixed(2)} m além da face norte (apoio: empena de pedra T-VO a oeste e paredes-viga do volume; canto nordeste livre, sem pilar), topo na cota do piso interno (face de baixo alinhada à da laje do superior); guarda-corpo de vidro em 3 lados; acesso pela porta ${porta?.mark} (${porta?.typeId}) a partir da Suíte máster`);
   const gcV = els.find((x) => x.id === 'GC-VARANDA');
   const portas = els.filter((x) => x.kind === 'door' && x.hostId === 'S-S1').map((x) => x.mark);
   chk('varanda do pavimento superior', !!gcV && portas.length >= 2, `faixa de 1,40 m em balanço 1,0 m sobre a fachada da garagem (y 4,9→6,3); guarda-corpo de vidro; acessos ${portas.join(', ')} pelas suítes 2 e 3; brise de madeira à frente da suíte 2`);
@@ -206,7 +206,7 @@ for (const lv of ['lv_0', 'lv_1']) {
   const sup = nivel('lv_1').elevation, cob = nivel('lv_2').elevation;
   const eL = (id: string) => { const s = els.find((x) => x.id === id); const t = p.slabTypes[s.typeId]!; return t.layers.reduce((a, l) => a + l.thickness, 0); };
   const peT = sup - eL('L-SUP'), peS = cob - eL('L-COB') - sup;
-  chk('pés-direitos coerentes', peT >= 2.7 && peT <= 3.05 && peS >= 2.7 && peS <= 3.05 && cob - eL('L-COB') > 5.6, `térreo ${peT.toFixed(2)} m (forro 2,90), superior ${peS.toFixed(2)} m, estar duplo ${(cob - eL('L-COB')).toFixed(2)} m até a laje (forro 5,80 opcional); sacada −5 cm; deck e varanda no nível 0,00`);
+  chk('pés-direitos coerentes', peT >= 2.7 && peT <= 3.05 && peS >= 2.7 && peS <= 3.05 && cob - eL('L-COB') > 5.6, `térreo ${peT.toFixed(2)} m (forro 2,90), superior ${peS.toFixed(2)} m, estar duplo ${(cob - eL('L-COB')).toFixed(2)} m até a laje (forro 5,80 opcional); loggia e deck no nível dos pisos`);
 }
 // piscina(s): dentro da área do deck, sem conflito com solário/degraus/varanda, profundidades coerentes
 {
@@ -244,21 +244,6 @@ for (const lv of ['lv_0', 'lv_1']) {
   const tipos: Record<string, any> = { slab: p.slabTypes, floor: p.floorTypes, ceiling: p.ceilingTypes };
   const faces = (els.filter((e) => ['slab', 'floor', 'ceiling'].includes(e.kind)) as any[]).map((s) => ({ id: s.id, z: elev(s.levelId) + (s.heightOffset ?? (s.kind === 'ceiling' ? 2.6 : 0)) - espTipo((tipos[s.kind] as any)?.[s.typeId]), mp: placa(s) }));
   const prob: string[] = []; let n = 0;
-  for (const g of els.filter((e) => e.kind === 'railing')) {
-    if (g.hospedeiro?.tipo !== 'manual') continue; n++;
-    const z = elev(g.levelId) + (g.cotaBase ?? 0); const c = g.hospedeiro.caminho;
-    const ruins: string[] = [];
-    for (let i = 0; i + 1 < c.length; i++) for (let k = 0; k <= 40; k++) {
-      const x = c[i].x + (c[i + 1].x - c[i].x) * k / 40, y = c[i].y + (c[i + 1].y - c[i].y) * k / 40;
-      if (!sobrePlaca(x, y, z) && !pertoParede(x, y, 0.01)) ruins.push(`(${x.toFixed(2)}, ${y.toFixed(2)})`);
-    }
-    if (ruins.length) prob.push(`${g.id}: ${ruins.length} pontos sem piso/laje na cota ${z.toFixed(2)} m, ex. ${ruins.slice(0, 3).join(' ')}`);
-    // laterais: ponta aberta encosta em parede (face) ou em outro guarda-corpo
-    if (!g.hospedeiro.fechado) for (const q of [c[0], c[c.length - 1]]) {
-      const noOutro = els.some((o) => o !== g && o.kind === 'railing' && o.hospedeiro?.tipo === 'manual' && o.hospedeiro.caminho.some((r: any) => Math.hypot(r.x - q.x, r.y - q.y) <= 0.03));
-      if (!pertoParede(q.x, q.y, 0.02) && !noOutro) prob.push(`${g.id}: ponta (${q.x}, ${q.y}) solta, sem parede ou guarda-corpo encostado`);
-    }
-  }
   for (const b of els.filter((e) => e.kind === 'brise')) {
     n++; const z = elev(b.levelId) + (b.cotaBase ?? 0);
     // painel à esquerda de a→b quando o afastamento é positivo; confere embaixo, em cima (até a laje) e nas laterais
@@ -307,7 +292,104 @@ for (const lv of ['lv_0', 'lv_1']) {
       if (fora.length) prob.push(`${nome}: base a ${z.toFixed(2)} m, ${fora.length}/${pts.length} pontos sem piso/laje nessa cota`);
     }
   }
-  chk('apoio real: guarda-corpos, brise, escada e componentes apoiados (nada flutuando)', prob.length === 0, prob.length ? `${prob.length} problemas: ${prob.join('; ')}` : `${n} elementos conferidos, todos apoiados`);
+  chk('apoio real: brise, escada e componentes apoiados (nada flutuando)', prob.length === 0, prob.length ? `${prob.length} problemas: ${prob.join('; ')}` : `${n} elementos conferidos, todos apoiados`);
+}
+// GEOMETRIA REAL DO MOTOR: paredes (camadas resolvidas, cortina com a espessura do tipo), lajes e pisos resolvidos (cota de topo e de face inferior)
+{
+  const TOL_Z = 0.01, TOL_A = 0.001, TOL_D = 0.01;
+  type Placa = { id: string; top: number; bottom: number; poly: MultiPolygon; inclinada: boolean };
+  const placasR: Placa[] = [];
+  const nivelRes: Record<string, any> = {};
+  for (const lv of p.levels) {
+    nivelRes[lv.id] = resolveLevel(p, lv.id);
+    for (const s of resolveSlabs(p, lv.id) as any[]) placasR.push({ id: s.slabId, top: s.topZ, bottom: s.bottomZ, poly: s.polygon, inclinada: !!s.slope });
+    for (const f of resolveFloors(p, lv.id) as any[]) placasR.push({ id: f.floorId, top: f.topZ, bottom: f.bottomZ, poly: f.polygon, inclinada: false });
+  }
+  const cobrirCom = (alvo: MultiPolygon, lista: Placa[]): number => multiArea(difference(alvo, ...(lista.length ? lista.map((q) => q.poly) : [[] as MultiPolygon])));
+  type PW = { id: string; levelId: string; cortina: boolean; poly: MultiPolygon; z0: number; h: number; perfil?: Array<{ t: number; h: number }>; w: any };
+  const pws: PW[] = [];
+  for (const w of els.filter((e) => e.kind === 'wall' && !(e.baseOffset < 0))) {
+    if (ehParedeCortina(p, w)) {
+      const z = zDaCortina(p, w)!;
+      pws.push({ id: w.id, levelId: w.levelId, cortina: true, poly: pegadaParede(w), z0: z.z0, h: z.height, perfil: z.profile as any, w });
+    } else {
+      const r = nivelRes[w.levelId].walls[w.id];
+      const poly = union(...r.layers.map((l: any) => l.fragment as MultiPolygon));
+      pws.push({ id: w.id, levelId: w.levelId, cortina: false, poly, z0: r.baseZ, h: r.height, perfil: r.profileTop, w });
+    }
+  }
+  const alturaEm = (q: PW, t: number): number => {
+    if (!q.perfil?.length) return q.h;
+    const f = q.perfil; if (t <= f[0]!.t) return f[0]!.h; if (t >= f[f.length - 1]!.t) return f[f.length - 1]!.h;
+    for (let i = 0; i + 1 < f.length; i++) if (t <= f[i + 1]!.t) { const k = (t - f[i]!.t) / (f[i + 1]!.t - f[i]!.t || 1); return f[i]!.h + (f[i + 1]!.h - f[i]!.h) * k; }
+    return q.h;
+  };
+  // a) base: a pegada real inteira sobre laje/piso cujo topo = baseZ
+  const baseRuim: string[] = [];
+  for (const q of pws) {
+    const sup = placasR.filter((x) => !x.inclinada && Math.abs(x.top - q.z0) <= TOL_Z);
+    const fora = cobrirCom(q.poly, sup);
+    if (fora > TOL_A) {
+      const mais = placasR.filter((x) => multiArea(intersection(q.poly, x.poly)) > TOL_A).map((x) => `${x.id} topo ${x.top.toFixed(3)}`).join(', ');
+      baseRuim.push(`${q.id}${q.cortina ? ' (cortina)' : ''} base ${q.z0.toFixed(3)}: ${fora.toFixed(3)} m² sem apoio${mais ? ` [sob ela: ${mais}]` : ' [nenhuma placa sob a pegada]'}`);
+    }
+  }
+  chk(`GEOMETRIA REAL: base de toda parede (inclusive cortina) com a pegada inteira sobre laje/piso no topo = baseZ (±${TOL_Z * 100} cm)`, baseRuim.length === 0, baseRuim.length ? `${baseRuim.length} paredes: ${baseRuim.join(' | ')}` : `${pws.length} paredes conferidas pela pegada resolvida pelo motor`);
+  // b) topo: onde a parede vai até um nível/laje acima (ou termina rente a uma laje), o topo encosta na face de baixo, em toda a pegada
+  const topoRuim: string[] = []; let nTopo = 0;
+  for (const q of pws) {
+    const zTopo = q.z0 + q.h;
+    // parede sem nível de topo que termina rente (±1 cm) à face de baixo de uma laje a menos de 30 cm da pegada também precisa encostar nela
+    const vizinhanca = offsetMulti(q.poly, 0.3);
+    const perto = placasR.filter((x) => !x.inclinada && Math.abs(x.bottom - zTopo) <= TOL_Z && x.bottom > q.z0 + 0.5 && multiArea(intersection(vizinhanca, x.poly)) > TOL_A);
+    const exige = q.w.topLevelId || q.w.attachTopToFloor || perto.length > 0;
+    if (!exige) continue; nTopo++;
+    const L = Math.hypot(q.w.b.x - q.w.a.x, q.w.b.y - q.w.a.y);
+    const passos = q.perfil?.length ? Math.max(1, Math.ceil(L / 0.25)) : 1;
+    const u = { x: (q.w.b.x - q.w.a.x) / L, y: (q.w.b.y - q.w.a.y) / L };
+    const meio = q.cortina ? 0.06 : Math.max(esp(q.w) / 2, 0.01);
+    let pior = 0; const falhas: string[] = [];
+    for (let k = 0; k < passos; k++) {
+      const t0 = (L * k) / passos, t1 = (L * (k + 1)) / passos; const tm = (t0 + t1) / 2;
+      const zt = q.z0 + alturaEm(q, tm);
+      const celula: MultiPolygon = passos === 1 ? q.poly : intersection(q.poly, [[orientedRect(q.w.a.x + u.x * tm, q.w.a.y + u.y * tm, u.x, u.y, (t1 - t0) / 2, meio + 0.3)]]);
+      if (multiArea(celula) < TOL_A) continue;
+      const sup = placasR.filter((x) => !x.inclinada && Math.abs(x.bottom - zt) <= TOL_Z);
+      const fora = cobrirCom(celula, sup); pior = Math.max(pior, fora);
+      if (fora > TOL_A) { const faces = placasR.filter((x) => multiArea(intersection(celula, x.poly)) > TOL_A && x.bottom > q.z0 + 0.5).map((x) => `${x.id} face ${x.bottom.toFixed(3)}`).join(', '); falhas.push(`s ${t0.toFixed(2)}–${t1.toFixed(2)} topo ${zt.toFixed(3)}: ${fora.toFixed(3)} m² sem laje encostada [${faces || 'nada acima'}]`); }
+    }
+    if (falhas.length) topoRuim.push(`${q.id}${q.cortina ? ' (cortina)' : ''}: ${falhas.slice(0, 2).join('; ')}${falhas.length > 2 ? ` (+${falhas.length - 2} trechos)` : ''}`);
+  }
+  chk(`GEOMETRIA REAL: topo de toda parede que vai até laje/cobertura encosta na face de baixo em toda a pegada (±${TOL_Z * 100} cm)`, topoRuim.length === 0, topoRuim.length ? `${topoRuim.length} paredes: ${topoRuim.join(' | ')}` : `${nTopo} paredes com topo contra laje conferidas`);
+  // c) guarda-corpos
+  const dPonto = (pt: { x: number; y: number }, m: MultiPolygon): number => {
+    if (pointInMulti(pt, m)) return 0; let d = Infinity;
+    for (const poly of m) for (const ring of poly) for (let i = 0; i < ring.length; i++) { const A = ring[i]!, B = ring[(i + 1) % ring.length]!; d = Math.min(d, dSeg(pt, A, B)); }
+    return d;
+  };
+  const dSeg = (pt: { x: number; y: number }, A: { x: number; y: number }, B: { x: number; y: number }): number => {
+    const dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((pt.x - A.x) * dx + (pt.y - A.y) * dy) / L2));
+    return Math.hypot(pt.x - (A.x + t * dx), pt.y - (A.y + t * dy));
+  };
+  const gcRuim: string[] = []; let nGc = 0;
+  const gcs = els.filter((e) => e.kind === 'railing' && e.hospedeiro?.tipo === 'manual');
+  for (const g of gcs) {
+    nGc++;
+    const c = g.hospedeiro.caminho as Array<{ x: number; y: number }>; const z = nivel(g.levelId).elevation + (g.cotaBase ?? 0);
+    // base: o perfil de 3 cm de largura ao longo do caminho, sobre placa na cota (ou embutido numa parede que a cobre)
+    const rects: MultiPolygon = c.slice(0, -1).map((a, i) => { const b = c[i + 1]!; const L = Math.hypot(b.x - a.x, b.y - a.y); return [orientedRect((a.x + b.x) / 2, (a.y + b.y) / 2, (b.x - a.x) / L, (b.y - a.y) / L, L / 2 + 0.015, 0.015)] as MultiPolygon[number]; });
+    const base = union(...rects.map((r) => [r] as MultiPolygon));
+    const sup = placasR.filter((x) => !x.inclinada && Math.abs(x.top - z) <= TOL_Z);
+    const paredesNaCota = pws.filter((q) => q.z0 <= z + TOL_Z && q.z0 + q.h >= z - TOL_Z).map((q) => q.poly);
+    const fora = multiArea(difference(base, ...sup.map((x) => x.poly), ...paredesNaCota));
+    if (fora > TOL_A) gcRuim.push(`${g.id}: ${fora.toFixed(3)} m² da base sem placa na cota ${z.toFixed(3)} (placas na cota: ${sup.map((x) => x.id).join(', ') || 'nenhuma'})`);
+    if (!g.hospedeiro.fechado) for (const [i, q] of [[0, c[0]!], [1, c[c.length - 1]!]] as Array<[number, { x: number; y: number }]>) {
+      const dp = Math.min(...pws.filter((w) => w.levelId === g.levelId || (w.z0 <= z + TOL_Z && w.z0 + w.h >= z)).map((w) => dPonto(q, w.poly)));
+      const dg = Math.min(...gcs.filter((o) => o !== g).map((o) => { const cc = o.hospedeiro.caminho as Array<{ x: number; y: number }>; let d = Infinity; for (let k = 0; k + 1 < cc.length; k++) d = Math.min(d, dSeg(q, cc[k]!, cc[k + 1]!)); return d; }), Infinity);
+      if (Math.min(dp, dg) > TOL_D) gcRuim.push(`${g.id}: ponta ${i ? 'final' : 'inicial'} (${q.x}, ${q.y}) a ${(Math.min(dp, dg) * 100).toFixed(1)} cm da parede/guarda-corpo mais próximo`);
+    }
+  }
+  chk(`GEOMETRIA REAL: guarda-corpos com a base sobre placa na cota e cada ponta aberta encostada na parede real ou em outro guarda-corpo (≤ ${TOL_D * 100} cm)`, gcRuim.length === 0, gcRuim.length ? `${gcRuim.length} problemas: ${gcRuim.join(' | ')}` : `${nGc} guarda-corpos conferidos (o da escada é hospedado na escada)`);
 }
 // validação do modelo e lajes resolvidas
 {

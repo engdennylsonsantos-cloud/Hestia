@@ -116,6 +116,7 @@ const ELEMENTOS: readonly ElementoDoTeste[] = [
   { id: 'cd_telhado', kind: 'roof', level: 'lv_1', categoria: 'roof', disciplina: 'arquitetura' },
   { id: 'cd_rampa', kind: 'ramp', level: 'lv_1', categoria: 'ramp', disciplina: 'arquitetura' },
   { id: 'cd_guarda_corpo', kind: 'railing', level: 'lv_1', categoria: 'railing', disciplina: 'arquitetura' },
+  { id: 'cd_brise', kind: 'brise', level: 'lv_0', categoria: 'brise', disciplina: 'arquitetura' },
   { id: 'cd2_amb_dorm', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   { id: 'cd2_amb_banho', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   // Pavimento 2 — estrutura.

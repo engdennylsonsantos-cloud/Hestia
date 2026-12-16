@@ -21,6 +21,7 @@ import {
   LIGHT,
   areaPlanPartsOf,
   buildPlanDrawList,
+  buildPlanDrawListPapel,
   buildSectionDrawList,
   levelBox,
   partsOf,
@@ -60,10 +61,10 @@ function projeto(): Project {
   return buildTemplate('casa-disciplinas');
 }
 
-/** Lista da TELA de uma planta, com exatamente os conjuntos que o canvas recebe de `visibilityOf`. */
-function telaDaPlanta(p: Project, levelId: Id, planId: Id | undefined, vp: SheetViewport, vis: ReturnType<typeof visibilityOf>) {
+/** Entrada da lista de desenho de uma planta, com exatamente os conjuntos que o canvas recebe de `visibilityOf`. */
+function entradaDaPlanta(p: Project, levelId: Id, planId: Id | undefined, vp: SheetViewport, vis: ReturnType<typeof visibilityOf>) {
   const m = viewMappingOf(vp, centro(levelBox(p, levelId)!));
-  const list = buildPlanDrawList({
+  const entrada = {
     project: p,
     levelId,
     ...(planId === undefined ? {} : { planId }),
@@ -80,9 +81,24 @@ function telaDaPlanta(p: Project, levelId: Id, planId: Id | undefined, vp: Sheet
     preview: [],
     inference: null,
     showGrid: false,
-    lang: 'pt',
-  });
-  return partsOf(list, toPaper(vp, m), LIGHT);
+    lang: 'pt' as const,
+  };
+  return { entrada, m };
+}
+
+/** Lista da prancha de uma planta (rótulos em papel, como a folha os usa), com os conjuntos da tela. */
+function telaDaPlanta(p: Project, levelId: Id, planId: Id | undefined, vp: SheetViewport, vis: ReturnType<typeof visibilityOf>) {
+  const { entrada, m } = entradaDaPlanta(p, levelId, planId, vp, vis);
+  return partsOf(buildPlanDrawListPapel(entrada), toPaper(vp, m), LIGHT);
+}
+
+/** Conteúdo da lista de desenho que não depende de zoom nem de papel: preenchimentos, traços e textos dos rótulos. */
+function conteudoDaLista(list: ReturnType<typeof buildPlanDrawList>) {
+  return {
+    fills: list.fills.map((f) => f.color).sort(),
+    strokes: list.strokes.length,
+    textos: list.labels.map((l) => l.text).sort(),
+  };
 }
 
 describe('prancha igual à tela para todas as disciplinas (plantas)', () => {
@@ -99,6 +115,9 @@ describe('prancha igual à tela para todas as disciplinas (plantas)', () => {
       expect(vis.hidden.size + vis.halftone.size, `${alvo.nome} sem tons`).toBeGreaterThan(0);
       const prancha = planPartsOf(p, alvo.levelId, vp, 'pt', alvo.planId);
       expect(prancha, `prancha × tela: ${alvo.nome}`).toEqual(telaDaPlanta(p, alvo.levelId, alvo.planId, vp, vis));
+      // O conteúdo (preenchimentos, traços e textos) é o mesmo da lista da tela; só a medida dos rótulos muda do pixel para o papel.
+      const { entrada } = entradaDaPlanta(p, alvo.levelId, alvo.planId, vp, vis);
+      expect(conteudoDaLista(buildPlanDrawListPapel(entrada)), `conteúdo prancha × tela: ${alvo.nome}`).toEqual(conteudoDaLista(buildPlanDrawList(entrada)));
       // DXF: tudo o que a tela oculta (Hide in View + tom `hidden`) sai da geometria.
       const geo = dxfGeometryOf(p, alvo.levelId, true, undefined, alvo.planId);
       expect((geo.structuralHidden ?? []).filter((id) => vis.hidden.has(id)), `DXF ocultos: ${alvo.nome}`).toHaveLength(vis.hidden.size);
@@ -200,29 +219,28 @@ describe('prancha de área: ocultos e tons iguais aos da tela', () => {
     const vis = visibilityOf(p, estadoArea(PISO, plan.id));
     const m = viewMappingOf(vp, centro(levelBox(p, PISO)!));
     const areaDoDesenho: AreaPlan = { ...plan, scale: vp.scale, graphics: { ...plan.graphics, referenceLines: plan.graphics.referenceLinesPrint ? plan.graphics.referenceLines : 'never' } };
-    const tela = partsOf(
-      buildPlanDrawList({
-        project: p,
-        levelId: PISO,
-        hidden: vis.hidden,
-        halftone: vis.halftone,
-        apresentacoes: vis.apresentacoes,
-        resolved: resolveLevel(p, PISO),
-        below: null,
-        areaPlan: areaDoDesenho,
-        viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
-        theme: LIGHT,
-        dark: false,
-        selection: [],
-        hover: null,
-        preview: [],
-        inference: null,
-        showGrid: false,
-        lang: 'pt',
-      }),
-      toPaper(vp, m),
-      LIGHT,
-    );
+    const entrada = {
+      project: p,
+      levelId: PISO,
+      hidden: vis.hidden,
+      halftone: vis.halftone,
+      apresentacoes: vis.apresentacoes,
+      resolved: resolveLevel(p, PISO),
+      below: null,
+      areaPlan: areaDoDesenho,
+      viewport: { cx: m.cx, cy: m.cy, zoom: m.zoom, width: m.width, height: m.height },
+      theme: LIGHT,
+      dark: false,
+      selection: [],
+      hover: null,
+      preview: [],
+      inference: null,
+      showGrid: false,
+      lang: 'pt' as const,
+    };
+    const tela = partsOf(buildPlanDrawListPapel(entrada), toPaper(vp, m), LIGHT);
+    // Mesmo conteúdo da lista da tela (preenchimentos, traços e textos); só a medida dos rótulos muda do pixel para o papel.
+    expect(conteudoDaLista(buildPlanDrawListPapel(entrada))).toEqual(conteudoDaLista(buildPlanDrawList(entrada)));
     expect(areaPlanPartsOf(p, plan.id, vp)).toEqual(tela);
   });
 

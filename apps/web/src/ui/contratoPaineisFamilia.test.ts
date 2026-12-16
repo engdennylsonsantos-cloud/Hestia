@@ -15,6 +15,7 @@ const temCabecalho = (arq: string): boolean => /<TypeSelector\b/.test(fonte(arq)
 /** Painéis de elemento com família: cabeçalho de tipo obrigatório (Properties.tsx cobre parede e esquadria). */
 const COM_FAMILIA = [
   'PoolProperties.tsx',
+  'BriseProperties.tsx',
   'Properties.tsx',
   'FloorProperties.tsx',
   'SlabProperties.tsx',

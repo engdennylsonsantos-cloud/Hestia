@@ -36,6 +36,7 @@ const LINEARES: Record<string, string> = {
   stair: 'stairTool.ts',
   stairrun: 'stairRunTool.ts',
   ramp: 'rampTool.ts',
+  brise: 'briseTool.ts',
   angularDimension: 'angularDimensionTool.ts',
   // Topografia: as curvas de nível são polilinhas desenhadas pelo núcleo comum (os pontos soltos são cliques únicos).
   terrain: 'terrainTool.ts',

@@ -259,38 +259,37 @@ describe('Espaço e Tab invertem o giro e o sentido antes do clique', () => {
 /** Deixa a resposta assíncrona da confirmação chegar (a ferramenta espera a `Promise` do `confirm`). */
 const esperar = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
-describe('fusão de células vizinhas (confirmação)', () => {
-  it('porta maior que a célula pede confirmação; sim funde as vizinhas e grava a porta', async () => {
+describe('porta do tipo maior que a célula (sem fusão nem confirmação)', () => {
+  it('a porta entra no tamanho do tipo, sem pedir confirmação, e a sobra fica em vidro fixo com linhas presas à célula', async () => {
     const c = ambiente({ confirma: true, opcoes: { doorTypeId: 'ot_p80' } });
+    const antes = ((c.store.project.elements.ct1 as { curtain?: { addedLines?: unknown[] } }).curtain?.addedLines ?? []).length;
     ferramenta(c.env).click(P(1, 0.02));
     await esperar();
-    expect(c.confirmacoes).toHaveLength(1);
-    expect(c.confirmacoes[0]).toContain('não cabe na célula');
-    expect(c.confirmacoes[0]).toContain('(0,80 m × 2,10 m)');
+    expect(c.confirmacoes).toHaveLength(0);
     const e = esquadriasDe(c.store);
     expect(e).toHaveLength(1);
     expect(e[0]!.override).toMatchObject({ openingTypeId: 'ot_p80' });
-    // A fusão grava os segmentos removidos entre as células.
-    const cortina = (c.store.project.elements.ct1 as { curtain?: { removedSegments?: unknown[] } }).curtain;
-    expect(cortina?.removedSegments?.length ?? 0).toBeGreaterThan(0);
+    // O arremate em vidro fixo vem de linhas novas presas à célula da porta (a grade não funde células vizinhas).
+    const cortina = (c.store.project.elements.ct1 as { curtain?: { addedLines?: Array<{ boundTo?: unknown }> } }).curtain;
+    const novas = (cortina?.addedLines ?? []).slice(antes);
+    expect(novas.length).toBeGreaterThan(0);
+    expect(novas.every((l) => l.boundTo !== undefined)).toBe(true);
   });
 
-  it('não: nada muda e a barra diz que a esquadria não foi inserida', async () => {
+  it('com confirmação na interface, a porta também entra direto e a barra não pede nada', async () => {
     const c = ambiente({ confirma: false, opcoes: { doorTypeId: 'ot_p80' } });
-    const antes = JSON.stringify(c.store.project.elements.ct1);
     ferramenta(c.env).click(P(1, 0.02));
     await esperar();
-    expect(c.confirmacoes).toHaveLength(1);
-    expect(esquadriasDe(c.store)).toHaveLength(0);
-    expect(JSON.stringify(c.store.project.elements.ct1)).toBe(antes);
-    expect(c.sala.say.at(-1)).toBe('Nada mudou: a esquadria não foi inserida.');
+    expect(c.confirmacoes).toHaveLength(0);
+    expect(esquadriasDe(c.store)).toHaveLength(1);
+    expect(c.sala.say.at(-1)).not.toBe('Nada mudou: a esquadria não foi inserida.');
   });
 
-  it('sem confirmação na interface, a recusa mostra a mensagem do modelo (não cabe)', () => {
+  it('sem confirmação na interface, a porta do tipo entra e a barra não mostra a mensagem de não caber', () => {
     const c = ambiente({ opcoes: { doorTypeId: 'ot_p80' } });
     ferramenta(c.env).click(P(1, 0.02));
-    expect(esquadriasDe(c.store)).toHaveLength(0);
-    expect(c.sala.say.at(-1)).toBe(tDoModelo('pt', 'md_ct_opening_no_fit'));
+    expect(esquadriasDe(c.store)).toHaveLength(1);
+    expect(c.sala.say.at(-1)).not.toBe(tDoModelo('pt', 'md_ct_opening_no_fit'));
   });
 
   it('se a fusão deixaria a região sem forma retangular, mostra a mensagem do modelo (md_ct_*)', () => {

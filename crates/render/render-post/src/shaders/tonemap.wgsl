@@ -423,7 +423,9 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
 
     let dither_z_bits = u32(max(tone.dither.z, 0.0) + 0.5);
     let suppress_dither = (dither_z_bits & 1u) != 0u;
-    let night_look = clamp(f32(dither_z_bits >> 1u) / 255.0, 0.0, 1.0);
+    let night_look = clamp(f32((dither_z_bits >> 1u) & 255u) / 255.0, 0.0, 1.0);
+    let hl_compress = clamp(f32((dither_z_bits >> 9u) & 255u) / 255.0, 0.0, 1.0);
+    let warm_wb = clamp(f32((dither_z_bits >> 17u) & 127u) / 127.0, 0.0, 1.0);
 
     // Efeitos de lente do sol (G-foto, `lensFlare`): glare, pontas de difração e reflexos ao longo do eixo imagem→sol. Dependem
     // do ângulo do sol à câmera (`bloom.yzw` = sol em NDC e raio do disco; `ToneParams::with_sun_fx`) e do brilho que o
@@ -473,6 +475,75 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
         let rod_lum = dot(max(color, vec3<f32>(0.0)), vec3<f32>(0.08, 0.62, 0.30));
         let rod_tint = rod_lum * vec3<f32>(0.56, 0.82, 1.44);
         color = mix(color, rod_tint, 0.44 * mesopic_w);
+    }
+
+    // Balanço de branco parcial para luz artificial quente (~2700 K): parede branca fica branca levemente
+    // quente sem alterar azul do céu noturno nem ciano da piscina.
+    if (warm_wb > 1.0e-4) {
+        let cl_wb = max(color, vec3<f32>(0.0));
+        let wb_peak = max(cl_wb.r, max(cl_wb.g, cl_wb.b));
+        if (wb_peak > 1.0e-6) {
+            let warm_w = smoothstep(0.05, 0.45, (cl_wb.r - cl_wb.b) / wb_peak);
+            let wb_tint = cl_wb * vec3<f32>(0.76, 1.00, 1.58);
+            let wb_l = dot(cl_wb, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let wb_nl = max(dot(wb_tint, vec3<f32>(0.2126, 0.7152, 0.0722)), 1.0e-6);
+            color = mix(cl_wb, wb_tint * (wb_l / wb_nl), warm_wb * warm_w);
+        }
+    }
+
+    // Compressão regional de claros (item 1/4): comprime apenas regiões superexpostas (interiores acesos
+    // à noite, horizonte claro do poente, áreas lavadas ao sol) preservando textura local, emissores, Lua e sombras.
+    if (hl_compress > 1.0e-4) {
+        let cl_hl = max(color, vec3<f32>(0.0));
+        let luma_hl = dot(cl_hl, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let peak_hl = max(luma_hl, max(cl_hl.r, max(cl_hl.g, cl_hl.b)));
+        if (peak_hl > 1.0e-6) {
+            let uv01_hl = clamp(in.position.xy / max(size, vec2<f32>(1.0)), vec2<f32>(0.0), vec2<f32>(1.0));
+            let exp_log = log2(max(tone.exposure, 1.0e-4));
+            let base_wide_z = textureSampleLevel(base_luma, linear_sampler, uv01_hl, 0.0).z + exp_log;
+            let region_gate = smoothstep(-4.0, -1.8, base_wide_z);
+            if (region_gate > 1.0e-4) {
+                let log_p = log2(max(peak_hl, 1.0e-4));
+                let b_dims = vec2<i32>(textureDimensions(base_luma));
+                let bp = uv01_hl * vec2<f32>(b_dims) - vec2<f32>(0.5);
+                let b0 = vec2<i32>(floor(bp));
+                let bf = clamp(bp - vec2<f32>(b0), vec2<f32>(0.0), vec2<f32>(1.0));
+                let max_b = b_dims - vec2<i32>(1);
+                var base_acc = 0.0;
+                var base_w = 0.0;
+                for (var by = 0; by <= 1; by = by + 1) {
+                    let wy = select(1.0 - bf.y, bf.y, by == 1);
+                    for (var bx = 0; bx <= 1; bx = bx + 1) {
+                        let wx = select(1.0 - bf.x, bf.x, bx == 1);
+                        let bc = clamp(b0 + vec2<i32>(bx, by), vec2<i32>(0), max_b);
+                        let bv = textureLoad(base_luma, bc, 0).y + exp_log;
+                        let diff = bv - log_p;
+                        let wr = exp(-0.5 * (diff * diff) / (0.95 * 0.95));
+                        let w = wx * wy * wr;
+                        base_acc += bv * w;
+                        base_w += w;
+                    }
+                }
+                let base_peak = select(log_p, base_acc / max(base_w, 1.0e-6), base_w > 1.0e-6);
+                let knee = -0.58;
+                if (base_peak > knee) {
+                    let excess = base_peak - knee;
+                    let headroom = mix(2.0, 0.62, hl_compress);
+                    let base_out = knee + excess / (1.0 + excess / headroom);
+                    let detail = log_p - base_peak;
+                    var detail_out: f32;
+                    if (detail < 0.0) {
+                        detail_out = detail * (1.0 + 0.12 * hl_compress);
+                    } else {
+                        let d_diff = detail / (1.0 + detail * 0.72 * hl_compress);
+                        let t_em = smoothstep(2.0, 3.2, detail);
+                        detail_out = mix(d_diff, min(detail, 3.8), t_em);
+                    }
+                    let gain_hl = clamp(exp2((base_out + detail_out) - log_p), 0.02, 1.0);
+                    color *= mix(1.0, gain_hl, region_gate);
+                }
+            }
+        }
     }
 
     // Tonemap local (G-foto): equilibra janelas e sombras usando a camada base log2(L) em ¼.

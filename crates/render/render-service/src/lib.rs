@@ -46,6 +46,7 @@ pub mod scene_channel;
 pub mod settings;
 pub mod settings_class;
 pub mod shadow_denoise_link;
+pub mod sky_seen;
 pub mod state;
 
 #[cfg(feature = "native")]

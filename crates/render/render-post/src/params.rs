@@ -222,19 +222,43 @@ impl ToneParams {
         }
     }
 
-    /// Empacota supressão de dither (bit 0) e força de aparência noturna 0..1 (bits 1..8) em `dither[2]`.
-    /// Quando `strength <= 0.0`, mantém exatamente `0.0` ou `1.0` como antes.
+    /// Empacota supressão de dither (bit 0), aparência noturna 0..1 (bits 1..8) e compressão regional
+    /// de claros 0..1 (bits 9..16) em `dither[2]`.
+    /// Quando `strength <= 0.0` e `highlight_compress == 0`, mantém exatamente `0.0` ou `1.0` como antes.
     #[must_use]
     pub fn with_night_look(mut self, suppress_bayer: bool, strength: f32) -> Self {
         let s = strength.clamp(0.0, 1.0);
         let bit0 = u32::from(suppress_bayer);
-        let encoded = if s <= 0.0 {
+        let high = (self.dither[2].max(0.0).round() as u32) & !0x1FFu32;
+        let low = if s <= 0.0 {
             bit0
         } else {
             let q = (s * 255.0).round() as u32;
             bit0 | (q.max(1) << 1)
         };
-        self.dither[2] = encoded as f32;
+        self.dither[2] = (high | low) as f32;
+        self
+    }
+
+    /// Empacota compressão regional de claros 0..1 (bits 9..16) em `dither[2]`.
+    #[must_use]
+    pub fn with_highlight_compress(mut self, strength: f32) -> Self {
+        let s = strength.clamp(0.0, 1.0);
+        let q = (s * 255.0).round() as u32;
+        let cur = self.dither[2].max(0.0).round() as u32;
+        let keep = cur & !(0xFFu32 << 9);
+        self.dither[2] = (keep | (q << 9)) as f32;
+        self
+    }
+
+    /// Empacota balanço de branco parcial para luz quente ~2700 K 0..1 (bits 17..23) em `dither[2]`.
+    #[must_use]
+    pub fn with_warm_wb(mut self, strength: f32) -> Self {
+        let s = strength.clamp(0.0, 1.0);
+        let q = (s * 127.0).round() as u32;
+        let cur = self.dither[2].max(0.0).round() as u32;
+        let keep = cur & !(0x7Fu32 << 17);
+        self.dither[2] = (keep | (q << 17)) as f32;
         self
     }
 
@@ -486,5 +510,19 @@ mod tests {
         let both = base.with_night_look(true, 0.5).dither[2] as u32;
         assert_eq!(both & 1, 1);
         assert!((both >> 1) >= 127);
+    }
+
+    #[test]
+    fn highlight_compress_e_warm_wb_empacotam_sem_conflito_com_night_look() {
+        let base = ToneParams::from_settings(&render_core::settings::RenderSettings::default());
+        let packed = base
+            .with_night_look(true, 0.5)
+            .with_highlight_compress(0.95)
+            .with_warm_wb(0.85);
+        let bits = packed.dither[2] as u32;
+        assert_eq!(bits & 1, 1, "bit de night_look invertido preservado");
+        assert_eq!((bits >> 1) & 0xFF, 128, "força do night_look preservada em bits 1..8");
+        assert!(((bits >> 9) & 0xFF) >= 240, "highlight_compress nos bits 9..16");
+        assert!(((bits >> 17) & 0x7F) >= 106, "warm_wb nos bits 17..23");
     }
 }

@@ -18,6 +18,7 @@ use crate::gpu::texture_bytes_for;
 use crate::params::{
     DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_SHARPNESS, DDGI_DEPTH_TILE, DDGI_GAMMA, DDGI_IRRAD_TILE, DDGI_LOCAL_SIZE,
     DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS,
+    HDR_F16_MAX,
 };
 use crate::rt::GpuBvh;
 
@@ -84,7 +85,20 @@ pub struct DdgiFrameDesc {
 impl DdgiUniform {
     #[must_use]
     pub fn from_desc(desc: &DdgiFrameDesc) -> Self {
+        Self::from_desc_with_pre_exp_scale(desc, 1.0)
+    }
+
+    /// Constrói o uniforme escalando o teto de radiância por `pre_exp_scale` para não esmagar
+    /// cenas noturnas pré-expostas durante o traço das sondas DDGI.
+    #[must_use]
+    pub fn from_desc_with_pre_exp_scale(desc: &DdgiFrameDesc, pre_exp_scale: f32) -> Self {
         let total = desc.grid.total_probes();
+        let scale = if pre_exp_scale.is_finite() && pre_exp_scale > 1.0 {
+            pre_exp_scale
+        } else {
+            1.0
+        };
+        let max_radiance = (DDGI_MAX_RADIANCE * scale).clamp(DDGI_MAX_RADIANCE, HDR_F16_MAX * 0.5);
         Self {
             grid_origin: [desc.grid.origin[0], desc.grid.origin[1], desc.grid.origin[2], 0.0],
             grid_spacing: [desc.grid.spacing[0], desc.grid.spacing[1], desc.grid.spacing[2], 0.0],
@@ -95,7 +109,7 @@ impl DdgiUniform {
                 desc.rays_per_probe.clamp(1, DDGI_RAYS_CAPTURE),
                 desc.seed,
             ],
-            params: [desc.hysteresis, DDGI_MULTIBOUNCE_GAIN, DDGI_MAX_RADIANCE, desc.ambient_strength],
+            params: [desc.hysteresis, DDGI_MULTIBOUNCE_GAIN, max_radiance, desc.ambient_strength],
             bias: [DDGI_NORMAL_BIAS, DDGI_VIEW_BIAS, DDGI_DEPTH_SHARPNESS, DDGI_GAMMA],
             sun_dir: [desc.sun_dir[0], desc.sun_dir[1], desc.sun_dir[2], f32::from(u8::from(desc.ground_enabled))],
             sun_color: [desc.sun_color[0], desc.sun_color[1], desc.sun_color[2], 0.0],
@@ -153,6 +167,11 @@ pub struct DdgiPass {
     composite_pipeline: wgpu::RenderPipeline,
     composite_gbuf_layout: wgpu::BindGroupLayout,
     composite_atlas_binds: [wgpu::BindGroup; 2],
+    pre_exp_scale: f32,
+    max_radiance_override: Option<f32>,
+    /// Coleta difusa do repouso (`IdleRtPass::diffuse_view`); sem ela vale a textura neutra 1×1.
+    idle_diffuse: Option<wgpu::TextureView>,
+    idle_none: wgpu::TextureView,
 }
 
 impl DdgiPass {
@@ -335,6 +354,22 @@ impl DdgiPass {
             })
         });
 
+        let idle_none = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("hestia.ddgi.idle_none"),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: crate::gbuffer::HDR_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
         let composite_gbuf_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ddgi.composite.gbuf"),
             entries: &[
@@ -345,6 +380,7 @@ impl DdgiPass {
                 tex_entry(4, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
                 tex_entry(5, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
                 uniform_entry(6, wgpu::ShaderStages::FRAGMENT, 144),
+                tex_entry(7, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
         let composite_atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -504,7 +540,21 @@ impl DdgiPass {
             composite_pipeline,
             composite_gbuf_layout,
             composite_atlas_binds,
+            pre_exp_scale: 1.0,
+            max_radiance_override: None,
+            idle_diffuse: None,
+            idle_none,
         })
+    }
+
+    /// Ajusta a escala de pré-exposição do quadro para o teto de radiância nas sondas DDGI.
+    pub fn set_pre_exp_scale(&mut self, scale: f32) {
+        self.pre_exp_scale = if scale.is_finite() && scale > 1.0 { scale } else { 1.0 };
+    }
+
+    /// Sobrescreve o teto de radiância por sonda para alinhar o indireto noturno com o path tracer.
+    pub fn set_max_radiance_override(&mut self, max_rad: Option<f32>) {
+        self.max_radiance_override = max_rad.filter(|v| v.is_finite() && *v > 0.0);
     }
 
     /// Memória de texturas (atlas duplos de irradiância + profundidade).
@@ -551,7 +601,10 @@ impl DdgiPass {
 
     /// Grava o traço das sondas atualizadas neste despacho (`gi-trace`).
     pub fn encode_trace(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, desc: &DdgiFrameDesc, inputs: &DdgiTraceInputs) {
-        let uniform = DdgiUniform::from_desc(desc);
+        let mut uniform = DdgiUniform::from_desc_with_pre_exp_scale(desc, self.pre_exp_scale);
+        if let Some(cap) = self.max_radiance_override {
+            uniform.params[2] = cap.clamp(1.0, HDR_F16_MAX * 0.5);
+        }
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
 
         let bvh_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -668,6 +721,11 @@ impl DdgiPass {
         self.current = next;
     }
 
+    /// Liga (ou desliga, com `None`) a coleta difusa por raio da prévia parada.
+    pub fn set_idle_diffuse_view(&mut self, view: Option<wgpu::TextureView>) {
+        self.idle_diffuse = view;
+    }
+
     /// Compõe a irradiância DDGI difusa sobre `targets.hdr` em resolução cheia (`ambient-ibl-ssao`).
     pub fn encode_composite(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, inputs: &DdgiCompositeInputs) {
         let gbuf_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -701,6 +759,10 @@ impl DdgiPass {
                 wgpu::BindGroupEntry {
                     binding: 6,
                     resource: inputs.sky_sh.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(self.idle_diffuse.as_ref().unwrap_or(&self.idle_none)),
                 },
             ],
         });

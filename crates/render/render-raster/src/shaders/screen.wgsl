@@ -870,10 +870,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let rt_size = vec2<i32>(textureDimensions(shadow_rt)) - vec2<i32>(1);
     visibility = min(visibility, rt_visibility(coord, depth, normal, rt_size));
     let crevice = micro_crevice_ao(coord, world, geom);
-    if (visibility > 0.05 && n_dot_l > 0.05 && sun.z > 0.02) {
-        visibility = min(visibility, contact_shadow_sun(world, geom, sun, linear_depth(depth)));
+    let contact_sun_w = smoothstep(0.08, 0.22, sun.z);
+    if (visibility > 0.05 && n_dot_l > 0.05 && contact_sun_w > 1e-3) {
+        let cs_vis = contact_shadow_sun(world, geom, sun, linear_depth(depth));
+        visibility = min(visibility, mix(1.0, cs_vis, contact_sun_w));
     }
-    visibility = visibility * mix(0.45, 1.0, crevice);
+    visibility = visibility * mix(0.75, 1.0, crevice);
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez.
     // PBR direto: Lo = sun·π·NdotL·(difusa/π + D·V·F). O `1/π` do D já está na normalização de GGX;
     // a difusa sai igual à F1 (π/π) e só o especular ganha o π do sol.
@@ -884,7 +886,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // A sombra multiplica só este termo do sol. W25a: sombra de nuvem em mapa 2D amostrado pela posição do pixel
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination * facing);
+    let term_eff = select(termination, mix(termination, 1.0, smoothstep(0.14, 0.03, sun.z)), rt_size.x > 0);
+    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * term_eff * facing);
     // Ficha W66: a visibilidade do céu (1 no exterior, 0,12 num interior fechado) pondera todo
     // preenchimento de céu. A luz direta do sol e as luzes artificiais não passam por ela.
     let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);

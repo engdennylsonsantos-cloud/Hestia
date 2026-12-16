@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot, UvSource};
+use render_core::scene::{AlphaMode, MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot, UvSource};
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
@@ -398,16 +398,33 @@ impl MeshUploader {
             }
             let mut draws = Vec::with_capacity(ranges.len());
             for (first_index, index_count, material) in ranges {
+                // Piscina: revestimento interno (não-água) pode chegar com opacidade < 1 no catálogo; na
+                // prévia precisa subir opaco junto com o BVH para receber sombras/GI e alinhar à captura.
+                let force_opaque = entity.kind == "pool"
+                    && material.is_some_and(|m| crate::material_optics::water_params(m).is_none() && is_transparent_material(m.alpha_mode, m.opacity));
                 // `uvSource = mesh` sem UVs na malha: usa o fator de cor, sem textura (W9).
                 let uv_fallback = material.is_some_and(|m| m.uv_source == UvSource::Mesh && !m.textures.is_empty()) && !mesh_has_uvs;
                 if uv_fallback {
                     uv_fallback_groups += 1;
                 }
-                let signature = material_signature(material, config, extents) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
+                let signature = material_signature(material, config, extents)
+                    ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 }
+                    ^ if force_opaque { 0x517c_c1b7_2722_0a95 } else { 0 };
                 let index = if let Some(index) = material_index.get(&signature) {
                     *index
                 } else {
-                    let entry = match material {
+                    let opaque_clone;
+                    let eff_material = match material {
+                        Some(m) if force_opaque => {
+                            let mut c = m.clone();
+                            c.alpha_mode = AlphaMode::Opaque;
+                            c.opacity = 1.0;
+                            opaque_clone = c;
+                            Some(&opaque_clone)
+                        }
+                        other => other,
+                    };
+                    let entry = match eff_material {
                         Some(material) if uv_fallback => {
                             let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
                             gpu_material.mapping[3] = 0.0;

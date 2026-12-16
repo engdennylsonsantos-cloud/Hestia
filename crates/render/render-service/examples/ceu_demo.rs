@@ -1,11 +1,13 @@
 //! Mede e grava o céu: quadros de prévia (tempo por quadro, PNG do último) e captura final opcional.
-//! Uso: `ceu_demo PASTA --out prefixo [--w 1280 --h 720 --samples 16 --frames 60 --no-capture --no-oidn]`.
+//! Uso: `ceu_demo PASTA --out prefixo [--w 1280 --h 720 --samples 16 --frames 60 --repouso --no-capture --no-oidn]`.
 
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
 use render_core::Camera;
 use render_service::captura_blocos::TiledCaptureOptions;
 use render_service::frame_graph::FrameGraph;
+use render_service::orcamento_quadro::Economia;
+use render_service::repouso::{RefinoConfig, RefinoRepouso, REFINO_ALVO_QUADRO_MS};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -69,7 +71,49 @@ fn main() {
             tempos.len()
         );
     }
-    let f = last.unwrap();
+    let mut f = last.unwrap();
+    // `--repouso`: a prévia que se vê no app com a câmera parada (mesma escada `RefinoRepouso` do laço ao vivo).
+    if a.iter().any(|x| x == "--repouso") {
+        let cfg = RefinoConfig::from_quality(&settings.quality);
+        let mut escada = RefinoRepouso::novo();
+        let inicio = Instant::now();
+        let mut ultimo = None;
+        let mut ms = Vec::new();
+        loop {
+            let plano = escada.observar(inicio.elapsed().as_millis() as u64, false, &cfg).plano;
+            if plano.estagio.em_repouso() && plano.concluido {
+                break;
+            }
+            if let Some(pronto) = graph.poll_preview_readback().unwrap() {
+                ultimo = Some(pronto);
+            }
+            let t = Instant::now();
+            graph
+                .run_preview_frame_com_repouso(&scene, &cam0, &settings, plano.economia_override.unwrap_or(Economia::CHEIO), &plano)
+                .unwrap();
+            graph.aguardar_gpu().unwrap();
+            let quadro = t.elapsed().as_secs_f64() * 1000.0;
+            if plano.estagio.em_repouso() {
+                ms.push(quadro);
+                escada.registrar_tempo_quadro(quadro, REFINO_ALVO_QUADRO_MS);
+                escada.registrar_quadro_submetido();
+            }
+        }
+        while let Some(pronto) = graph.poll_preview_readback().unwrap() {
+            ultimo = Some(pronto);
+        }
+        let media = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+        println!(
+            "repouso quadros={} raios={} ms_inicio={:.1} ms_fim={:.1} total_s={:.1}",
+            ms.len(),
+            graph.idle_rt_frames(),
+            media(&ms[..ms.len().min(60)]),
+            media(&ms[ms.len().saturating_sub(60)..]),
+            inicio.elapsed().as_secs_f64()
+        );
+        let pronto = ultimo.expect("prévia em repouso sem pixels");
+        f.pixels = pronto.pixels;
+    }
     let png = render_post::encode_png_srgb_with_alpha(f.width, f.height, &f.pixels, true).unwrap();
     std::fs::write(format!("{out}_previa.png"), &png).unwrap();
     if a.iter().any(|x| x == "--no-capture") {

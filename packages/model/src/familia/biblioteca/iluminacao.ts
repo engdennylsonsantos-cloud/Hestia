@@ -151,6 +151,7 @@ export const FAMILIA_LUZ_PENDENTE: Familia = familia({
     fluxoLm: 900,
     tamanhoMm: { largura: 80, raio: 40 },
     projetaSombra: true,
+    lampadaVisivel: true,
     // 15 mm abaixo do aro da cúpula (a boca por onde a luz sai); fora do volume da peça.
     posicaoLocalMm: { x: 150, y: 150, z: -15 },
     direcaoLocal: { x: 0, y: 0, z: -1 },

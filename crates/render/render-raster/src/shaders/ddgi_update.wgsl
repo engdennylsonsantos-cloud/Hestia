@@ -116,7 +116,9 @@ fn cs_ddgi_irradiance(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invo
         } else {
             let curr_lin = select(vec3<f32>(0.0), sum / w_sum, w_sum > 1e-5);
             let curr = sqrt(max(curr_lin, vec3<f32>(0.0)));
-            let hyst = min(prev_count / (prev_count + 1.0), ddgi.params.x);
+            let raw_hyst = prev_count / (prev_count + 1.0);
+            let warm_hyst = select(raw_hyst, min(raw_hyst, 0.35), prev_count < 3.0);
+            let hyst = min(warm_hyst, ddgi.params.x);
             tile_irrad[lid.y * DDGI_IRRAD_TILE + lid.x] = vec4<f32>(mix(curr, prev, hyst), 1.0);
         }
     }

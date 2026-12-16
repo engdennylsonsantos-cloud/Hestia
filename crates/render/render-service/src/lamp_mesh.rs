@@ -265,11 +265,13 @@ fn ortho_basis(axis: [f32; 3]) -> ([f32; 3], [f32; 3]) {
     (right, up)
 }
 
-/// Calota esférica suave orientada na direção de emissão do spot (`dir`).
+/// Calota hemisférica suave em anéis orientada na direção de emissão do spot (`dir`),
+/// garantindo volume visível mesmo sob ângulo rasante em interiores.
 fn build_spot_cap(pos: [f32; 3], dir: [f32; 3], radius: f32) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<u32>) {
+    const CAP_RINGS: usize = 3;
     let (right, up) = ortho_basis(dir);
-    let depth = radius * 0.28;
-    // Slight offset forward so ceiling trim does not z-fight the recessed diffuser.
+    let depth = radius * 0.55;
+    // Slight offset forward so ceiling/cupola trim does not z-fight the recessed diffuser.
     let origin = [pos[0] + dir[0] * 0.002, pos[1] + dir[1] * 0.002, pos[2] + dir[2] * 0.002];
 
     let mut positions = Vec::new();
@@ -282,22 +284,48 @@ fn build_spot_cap(pos: [f32; 3], dir: [f32; 3], radius: f32) -> (Vec<f32>, Vec<f
     normals.extend_from_slice(&dir);
     uvs.extend_from_slice(&[0.5, 0.5]);
 
-    for seg in 0..LAMP_RADIAL_SEGMENTS {
-        let angle = (seg as f32 / LAMP_RADIAL_SEGMENTS as f32) * std::f32::consts::TAU;
-        let (sin, cos) = angle.sin_cos();
-        let radial = [right[0] * cos + up[0] * sin, right[1] * cos + up[1] * sin, right[2] * cos + up[2] * sin];
-        let rim = [origin[0] + radial[0] * radius, origin[1] + radial[1] * radius, origin[2] + radial[2] * radius];
-        let n = normalize_pair(radial, dir, 0.35, 0.94);
-        positions.extend_from_slice(&rim);
-        normals.extend_from_slice(&n);
-        uvs.extend_from_slice(&[0.5 + 0.5 * cos, 0.5 + 0.5 * sin]);
+    let stride = LAMP_RADIAL_SEGMENTS as u32;
+    for ring in 0..CAP_RINGS {
+        let phi = ((ring + 1) as f32 / CAP_RINGS as f32) * std::f32::consts::FRAC_PI_2;
+        let (sin_p, cos_p) = phi.sin_cos();
+        let ring_r = radius * sin_p;
+        let ring_z = depth * cos_p;
+        for seg in 0..LAMP_RADIAL_SEGMENTS {
+            let angle = (seg as f32 / LAMP_RADIAL_SEGMENTS as f32) * std::f32::consts::TAU;
+            let (sin, cos) = angle.sin_cos();
+            let radial = [right[0] * cos + up[0] * sin, right[1] * cos + up[1] * sin, right[2] * cos + up[2] * sin];
+            let p = [
+                origin[0] + radial[0] * ring_r + dir[0] * ring_z,
+                origin[1] + radial[1] * ring_r + dir[1] * ring_z,
+                origin[2] + radial[2] * ring_r + dir[2] * ring_z,
+            ];
+            let n = normalize_pair(radial, dir, sin_p, cos_p);
+            positions.extend_from_slice(&p);
+            normals.extend_from_slice(&n);
+            uvs.extend_from_slice(&[0.5 + 0.5 * sin_p * cos, 0.5 + 0.5 * sin_p * sin]);
+        }
     }
 
-    for seg in 0..LAMP_RADIAL_SEGMENTS {
-        let next = (seg + 1) % LAMP_RADIAL_SEGMENTS;
+    // Fan around the pole
+    for seg in 0..stride {
+        let next = (seg + 1) % stride;
         indices.push(0);
-        indices.push(1 + seg as u32);
-        indices.push(1 + next as u32);
+        indices.push(1 + seg);
+        indices.push(1 + next);
+    }
+
+    // Quads between consecutive rings down to the rim
+    for ring in 0..(CAP_RINGS as u32 - 1) {
+        let r0 = 1 + ring * stride;
+        let r1 = r0 + stride;
+        for seg in 0..stride {
+            let next = (seg + 1) % stride;
+            let a = r0 + seg;
+            let b = r0 + next;
+            let c = r1 + seg;
+            let d = r1 + next;
+            indices.extend_from_slice(&[a, c, d, a, d, b]);
+        }
     }
 
     (positions, normals, uvs, indices)

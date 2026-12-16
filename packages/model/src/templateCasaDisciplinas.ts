@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- modelo de teste: uma linha por elemento das categorias gráficas nos dois pavimentos. */
 import { emptyPlanAnnotations } from './areaPlan.ts';
 import { makeBeam } from './beam.ts';
+import { DEFAULT_TIPO_BRISE_ID, makeBrise } from './brise.ts';
 import { makeCeiling } from './ceiling.ts';
 import { makeColumn } from './column.ts';
 import type { Command } from './commands.ts';
@@ -284,6 +285,19 @@ const GUARDA_CORPO: Command = {
   }),
 };
 
+/** Brise ripado na fachada leste do térreo (categoria `brise`, cobertura do modelo de teste). */
+const BRISE: Command = {
+  type: 'addBrise',
+  brise: makeBrise({
+    id: 'cd_brise',
+    levelId: TERREO,
+    typeId: DEFAULT_TIPO_BRISE_ID,
+    a: { x: 6.15, y: 4 },
+    b: { x: 6.15, y: 1 },
+    mark: 'BR-01',
+  }),
+};
+
 const ESTRUTURA: Command[] = [
   { type: 'addColumn', column: makeColumn({ id: 'cd_col_so', typeId: 'ct_conc_20x40', levelId: TERREO, at: { x: 0.2, y: 0.2 }, mark: 'PL-01' }) },
   { type: 'addColumn', column: makeColumn({ id: 'cd_col_se', typeId: 'ct_conc_20x40', levelId: TERREO, at: { x: 5.8, y: 0.2 }, mark: 'PL-02' }) },
@@ -561,6 +575,7 @@ export function casaDisciplinas(cmds: Command[], lang: Lang = 'pt'): void {
   cmds.push(rampa());
   cmds.push(piscina());
   cmds.push(GUARDA_CORPO);
+  cmds.push(BRISE);
   for (const c of ESTRUTURA) cmds.push(c);
   for (const c of ambientes(lang)) cmds.push(c);
   for (const c of SITIO) cmds.push(c);

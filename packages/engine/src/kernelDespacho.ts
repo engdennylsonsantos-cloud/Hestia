@@ -179,9 +179,10 @@ export class DespachoKernel {
 
   /** O despachante de `resolveLevel`. */
   resolver(p: Project, levelId: Id, opts: PlanResolveOptions, ts: () => ResolvedLevel): ResolvedLevel {
-    p = projetoParaGeometriaDoNivel(p);
     const cfg = this.opcoes.config();
-    if (!fatiaEfetiva(cfg.fatiaA, projetoTemParedeInclinada(p))) return ts(); // parede inclinada: sempre TS (E5)
+    // No modo sombra o memo usa o objeto recebido: cada projeto novo ainda é comparado e conta no registro/contador.
+    const pBase = cfg.sombra ? p : projetoParaGeometriaDoNivel(p);
+    if (!fatiaEfetiva(cfg.fatiaA, projetoTemParedeInclinada(pBase))) return ts(); // parede inclinada: sempre TS (E5)
     const ger = this.opcoes.gerenciador();
     if (!ger) throw this.semKernel('A', levelId); // wasm ainda não carregado: pendente, nunca TypeScript
     if (!ger.ligado) {
@@ -189,7 +190,7 @@ export class DespachoKernel {
       this.ultimoErro = motivo;
       throw new ErroDespachoKernel('A', levelId, `kernel desligado: ${motivo}`);
     }
-    return cfg.sombra ? this.emSombra(p, levelId, opts, ts, ger) : this.noRust(p, levelId, opts, ts, ger);
+    return cfg.sombra ? this.emSombra(pBase, levelId, opts, ts, ger) : this.noRust(pBase, levelId, opts, ts, ger);
   }
 
   /** Sem wasm: `KernelPendente` enquanto carrega; `ErroDespachoKernel` se o carregamento falhou. */

@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { difference, intersection, multiArea, offsetMulti, orientedRect, pointInMulti, union, type MultiPolygon } from '@hestia/geom';
 import { migrateProject, validateProject, wallThicknessOf, type Project } from '@hestia/model';
-import { resolveRooms, resolveAllSlabs, resolveStairs } from '@hestia/engine';
+import { resolveRooms, resolveAllSlabs, resolveStairs, poolParts, caixaDoComponente, pegadaDoComponente } from '@hestia/engine';
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const p: Project = migrateProject(JSON.parse(readFileSync(args[0]!, 'utf8')));
@@ -226,6 +226,88 @@ for (const lv of ['lv_0', 'lv_1']) {
     txt.push(`${q.mark} ${q.params.width.toFixed(2)} × ${q.params.length.toFixed(2)} m, profundidade ${t.depth} m${(q.internals ?? []).length ? ', internos: ' + q.internals.map((i: any) => `${i.id} (${i.kind}, ${i.depth} m)`).join(', ') : ''}`);
   }
   chk('piscina e spa dentro do deck, sem conflito e com profundidades coerentes', prob.length === 0, prob.length ? prob.join('; ') : txt.join(' | ') + '; spa elevado 0,45 m transbordando para a raia (mureta de 0,40 m)');
+}
+// apoio real: guarda-corpos, brise, escada e componentes não podem flutuar (nem ficar fora de piso/laje/parede/forro)
+{
+  const TOL_Z = 0.03, DENTRO = 0.02;
+  const elev = (lv: string) => nivel(lv).elevation;
+  const placas: Array<{ id: string; top: number; mp: MultiPolygon }> = (els.filter((e) => e.kind === 'slab' || e.kind === 'floor') as any[]).map((s) => ({ id: s.id, top: elev(s.levelId) + (s.heightOffset ?? 0), mp: placa(s) }));
+  const forrosZ = (els.filter((e) => e.kind === 'ceiling') as any[]).map((c) => ({ id: c.id, top: elev(c.levelId) + c.heightOffset, mp: placa(c) }));
+  const todasParedes = els.filter((e) => e.kind === 'wall');
+  const sobrePlaca = (x: number, y: number, z: number, folga = DENTRO) => placas.find((q) => Math.abs(q.top - z) <= TOL_Z && pointInMulti({ x, y }, offsetMulti(q.mp, -folga)));
+  const pertoParede = (x: number, y: number, d = 0.2) => todasParedes.some((w) => {
+    const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, L2 = dx * dx + dy * dy; const ext = 0.1 / Math.sqrt(L2); /* emenda de canto: a parede cobre o canto até a face da vizinha */ const t = Math.max(-ext, Math.min(1 + ext, ((x - w.a.x) * dx + (y - w.a.y) * dy) / L2));
+    return Math.hypot(x - (w.a.x + t * dx), y - (w.a.y + t * dy)) <= esp(w) / 2 + d;
+  });
+  // faces de baixo (forro, laje, piso, telhado) para o que fica no teto
+  const espTipo = (t: any) => (t?.layers ?? []).reduce((a: number, l: any) => a + (l.thickness ?? 0), 0);
+  const tipos: Record<string, any> = { slab: p.slabTypes, floor: p.floorTypes, ceiling: p.ceilingTypes };
+  const faces = (els.filter((e) => ['slab', 'floor', 'ceiling'].includes(e.kind)) as any[]).map((s) => ({ id: s.id, z: elev(s.levelId) + (s.heightOffset ?? (s.kind === 'ceiling' ? 2.6 : 0)) - espTipo((tipos[s.kind] as any)?.[s.typeId]), mp: placa(s) }));
+  const prob: string[] = []; let n = 0;
+  for (const g of els.filter((e) => e.kind === 'railing')) {
+    if (g.hospedeiro?.tipo !== 'manual') continue; n++;
+    const z = elev(g.levelId) + (g.cotaBase ?? 0); const c = g.hospedeiro.caminho;
+    const ruins: string[] = [];
+    for (let i = 0; i + 1 < c.length; i++) for (let k = 0; k <= 40; k++) {
+      const x = c[i].x + (c[i + 1].x - c[i].x) * k / 40, y = c[i].y + (c[i + 1].y - c[i].y) * k / 40;
+      if (!sobrePlaca(x, y, z) && !pertoParede(x, y, 0.01)) ruins.push(`(${x.toFixed(2)}, ${y.toFixed(2)})`);
+    }
+    if (ruins.length) prob.push(`${g.id}: ${ruins.length} pontos sem piso/laje na cota ${z.toFixed(2)} m, ex. ${ruins.slice(0, 3).join(' ')}`);
+    // laterais: ponta aberta encosta em parede (face) ou em outro guarda-corpo
+    if (!g.hospedeiro.fechado) for (const q of [c[0], c[c.length - 1]]) {
+      const noOutro = els.some((o) => o !== g && o.kind === 'railing' && o.hospedeiro?.tipo === 'manual' && o.hospedeiro.caminho.some((r: any) => Math.hypot(r.x - q.x, r.y - q.y) <= 0.03));
+      if (!pertoParede(q.x, q.y, 0.02) && !noOutro) prob.push(`${g.id}: ponta (${q.x}, ${q.y}) solta, sem parede ou guarda-corpo encostado`);
+    }
+  }
+  for (const b of els.filter((e) => e.kind === 'brise')) {
+    n++; const z = elev(b.levelId) + (b.cotaBase ?? 0);
+    // painel à esquerda de a→b quando o afastamento é positivo; confere embaixo, em cima (até a laje) e nas laterais
+    const dx = b.b.x - b.a.x, dy = b.b.y - b.a.y, Lb = Math.hypot(dx, dy), af = b.afastamento ?? 0;
+    const pp = (t: number) => ({ x: b.a.x + dx * t - dy / Lb * af, y: b.a.y + dy * t + dx / Lb * af });
+    const alt = b.altura ?? 0; const topo = z + alt;
+    const semBase: string[] = [], semTopo: string[] = [];
+    for (let k = 0; k <= 20; k++) {
+      const q = pp(k / 20);
+      if (!sobrePlaca(q.x, q.y, z, 0)) semBase.push(`(${q.x.toFixed(2)}, ${q.y.toFixed(2)})`);
+      const acima = faces.filter((f) => pointInMulti(q, f.mp) && f.z > z + 0.5).sort((u, w) => u.z - w.z)[0];
+      if (acima && acima.z - topo < 0.3 && Math.abs(acima.z - topo) > 0.01) semTopo.push(`(${q.x.toFixed(2)}, ${q.y.toFixed(2)}) folga ${(acima.z - topo).toFixed(3)} m`);
+    }
+    if (semBase.length) prob.push(`${b.id}: ${semBase.length} pontos sem apoio embaixo, ex. ${semBase.slice(0, 2).join(' ')}`);
+    if (semTopo.length) prob.push(`${b.id}: não encosta na laje de cima, ex. ${semTopo.slice(0, 2).join(' ')}`);
+    for (const q of [pp(0), pp(1)]) if (!pertoParede(q.x, q.y, 0.02)) prob.push(`${b.id}: lateral (${q.x.toFixed(2)}, ${q.y.toFixed(2)}) sem parede encostada`);
+  }
+  for (const st of els.filter((e) => e.kind === 'stair')) {
+    n++; const r0 = st.components[0].risers[0]; const m = { x: (r0.a.x + r0.b.x) / 2, y: (r0.a.y + r0.b.y) / 2 };
+    if (!sobrePlaca(m.x, m.y - 0.05, elev(st.levelId) + (st.baseOffset ?? 0), 0)) prob.push(`${st.id}: primeiro degrau sem piso embaixo`);
+  }
+  // superfícies de apoio da piscina (prainha, banco, degraus)
+  for (const q of els.filter((x) => x.kind === 'pool')) for (const pt of poolParts(p, q) as any[]) if (pt.kind === 'internal') placas.push({ id: `${q.mark}:${pt.kind}`, top: pt.z1, mp: pt.poly });
+  const TETO = new Set(['fam_luz_spot_embutir', 'fam_luz_plafon', 'fam_luz_pendente', 'fam_luz_painel_led']);
+  const PAREDE = new Set(['fam_luz_arandela', 'fam_ducha_teto', 'fam_espelho_moldura', 'fam_painel_tv', 'fam_painel_ripado_rack']);
+  for (const c of els.filter((e) => e.kind === 'component')) {
+    n++; const nome = `${c.id} ${c.familyId.replace('fam_', '')}`;
+    const cx = caixaDoComponente(p, c); if (!cx) { prob.push(`${nome}: sem geometria`); continue; }
+    const pg = pegadaDoComponente(p, c);
+    const centro = { x: (cx.min[0] + cx.max[0]) / 2, y: (cx.min[1] + cx.max[1]) / 2 };
+    if (TETO.has(c.familyId)) {
+      // o topo da peça encosta na face de baixo do forro/laje que cobre o centro (embutida: até 5 mm acima da face)
+      const f = faces.find((q) => pointInMulti(centro, q.mp) && cx.max[2] >= q.z - TOL_Z && cx.max[2] <= q.z + 0.12);
+      if (!f) {
+        const acima = faces.filter((q) => pointInMulti(centro, q.mp) && q.z > cx.max[2]).sort((u, v) => u.z - v.z)[0];
+        prob.push(`${nome}: topo a ${cx.max[2].toFixed(2)} m não encosta no teto${acima ? ` (${acima.id}, face de baixo a ${acima.z.toFixed(2)} m)` : ' (nada acima)'}`);
+      }
+    } else if (PAREDE.has(c.familyId)) {
+      if (!pertoParede(centro.x, centro.y, Math.max(cx.max[0] - cx.min[0], cx.max[1] - cx.min[1]) / 2 + 0.05)) prob.push(`${nome}: de parede, mas sem parede junto`);
+    } else {
+      const z = cx.min[2];
+      const pts = [centro, ...offsetMulti(pg, -0.03).flatMap((poly) => poly[0] ?? [])];
+      const fora = pts.filter((q) => !sobrePlaca(q.x, q.y, z, 0));
+      const SUSPENSO = new Set(['fam_bancada_cuba']); // bancada suspensa: presa na parede
+      if (fora.length && SUSPENSO.has(c.familyId) && pg.some((poly) => (poly[0] ?? []).some((q) => pertoParede(q.x, q.y, 0.03)))) continue;
+      if (fora.length) prob.push(`${nome}: base a ${z.toFixed(2)} m, ${fora.length}/${pts.length} pontos sem piso/laje nessa cota`);
+    }
+  }
+  chk('apoio real: guarda-corpos, brise, escada e componentes apoiados (nada flutuando)', prob.length === 0, prob.length ? `${prob.length} problemas: ${prob.join('; ')}` : `${n} elementos conferidos, todos apoiados`);
 }
 // validação do modelo e lajes resolvidas
 {

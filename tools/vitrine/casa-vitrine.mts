@@ -195,6 +195,7 @@ function W(id: string, nivel: string, a: [number, number], b: [number, number], 
 const BR = 'wt_v_ext_branca', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
 /** Diferença de cota entre a cobertura geral (+6,35) e a da caixa do estar (+7,25). */
 const LANTERNIM = 0.9;
+const TETO_VARANDA = 3.1 - 0.07 - 0.2; // face de baixo da laje da loggia
 
 // Térreo — externas (sentido horário): base de pedra; a caixa do estar (vidro + empena branca) sobe até a cobertura alta
 W('T-O1', T, [1.5, 6.0], [1.5, 12.2], PE);
@@ -369,16 +370,13 @@ const escada: Command = {
   }),
 };
 
-// ------------------------------------------------------------------ guarda-corpos (vidro sem corrimão aparente) e brise de madeira
+// ------------------------------------------------------------------ guarda-corpos (vidro sem corrimão aparente)
 // Guarda-corpos de vidro SEM corrimão do catálogo: perfil U embutido no piso (sacada, varanda, vazio) e pinças na escada.
-// Brise de ripas de cumaru à frente da varanda frontal (elemento brise do programa), do piso do superior à laje de cobertura.
-exec({ type: 'upsertTipoBrise', tipo: { ...(tiposBrise('pt').find((t) => t.id === 'brise_ripado_vertical')!), id: 'brise_v_cumaru', name: 'Brise de ripas verticais de cumaru 4 × 7 cm', code: 'BR-CU', description: 'Ripas de cumaru 4 × 7 cm com 6 cm livres, estrutura de alumínio preto.', secaoRipas: { largura: 0.04, espessura: 0.07 }, espacamento: 0.06, afastamento: 0.12, altura: 2.9, materialRipasId: 'mat_cumaru', materialEstruturaId: 'mat_aluminio_preto', estrutura: { secaoLargura: 0.04, secaoEspessura: 0.04, espacamentoMaximo: 1.5, materialId: 'mat_aluminio_preto' } } } as unknown as Command, 'tipo brise');
-const brise: Command = { type: 'addBrise', brise: makeBrise({ id: 'BR-01', levelId: S, typeId: 'brise_v_cumaru', a: P(12.0, 4.9), b: P(1.6, 4.9), cotaBase: 0, altura: 2.9, afastamento: 0.12, mark: 'BR-01' }) } as unknown as Command;
 const gcs: Command[] = [];
 function GC(id: string, nivel: string, typeId: string, pts: Array<[number, number]>, uso: 'varanda' | 'borda-laje' | 'mezanino' | 'livre', cotaBase = 0): void {
   gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id, levelId: nivel, typeId, cotaBase, hospedeiro: { tipo: 'manual', uso, caminho: pts.map(([x, y]) => ({ x, y, dz: 0 })), fechado: false, ladoDeslocamento: 'centro' } }) } as unknown as Command);
 }
-GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.15]], 'varanda', -0.02);
+GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.1]] /* encosta na face da fachada */, 'varanda', -0.02);
 GC('GC-VARANDA', S, 'gct_vidro_perfil_u', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
 GC('GC-VAZIO', S, 'gct_vidro_perfil_u', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
 // Guarda-corpo da escada (lado aberto para o hall)
@@ -459,23 +457,26 @@ const separadores: Array<[string, [number, number], [number, number]]> = [
 const seps: Command[] = separadores.map(([nivel, a, b], i) => ({ type: 'addRoomSeparator', levelId: nivel, separator: { id: `SEP-${i + 1}`, a: P(...a), b: P(...b) } }) as unknown as Command);
 
 // ------------------------------------------------------------------ forros de gesso (onde há forro; o estar duplo mostra a laje)
-const forros: Command[] = [];
+const forros: Command[] = [{ type: 'upsertCeilingType', ceilingType: { ...store.project.ceilingTypes.ct_gesso!, id: 'ct_v_gesso', name: 'Forro de gesso com estrutura 100 mm', layers: store.project.ceilingTypes.ct_gesso!.layers.map((l, i, t) => ({ ...l, thickness: i === 0 ? 0.1 - t.slice(1).reduce((q, r) => q + r.thickness, 0) : l.thickness })) } } as Command];
 let nF = 0;
 function F(nivel: string, r: V[], h: number): void {
-  forros.push({ type: 'addCeiling', ceiling: makeCeiling({ id: `FO-${++nF}`, typeId: 'ct_gesso', levelId: nivel, boundary: r, heightOffset: h }) } as Command);
+  forros.push({ type: 'addCeiling', ceiling: makeCeiling({ id: `FO-${++nF}`, typeId: 'ct_v_gesso', levelId: nivel, boundary: r, heightOffset: h + 0.1 }) /* topo = face de baixo + 100 mm */ } as Command);
 }
-F(T, rect(10.8, 6.1, 14.225, 12.2), 2.9); // hall
-F(T, rect(14.375, 6.1, 18.4, 9.925), 2.9); // escritório
-F(T, rect(4.775, 12.275, 10.7, 17.2), 2.9); // jantar
-F(T, rect(1.6, 17.275, 10.7, 21.9), 2.9); // cozinha
-F(T, rect(10.7, 12.275, 18.4, 16.4), 2.9); // estar íntimo (sob a sala íntima)
-F(S, rect(4.775, 17.675, 10.625, 21.925), 2.85); // suíte máster
-F(S, rect(4.775, 14.225, 8.325, 17.525), 2.85); // closet máster
-F(S, rect(1.575, 12.875, 4.625, 16.325), 2.85); // estúdio
-F(S, rect(1.575, 6.475, 6.025, 9.925), 2.85); // suíte 2
-F(S, rect(6.175, 6.475, 10.625, 9.925), 2.85); // suíte 3
-F(S, rect(12.175, 5.075, 18.425, 8.925), 2.85); // suíte 4
-F(S, rect(13.575, 12.275, 18.425, 16.4), 2.85); // sala íntima
+// Placa + estrutura metálica (100 mm): face de baixo a 2,80 m e topo encostado na laje (2,90 m), sem fresta nas bordas
+// voltadas para o vazio; os spots ficam embutidos na espessura. Nas bordas do vazio o forro recua 10 cm da laje.
+const FORRO = 2.8;
+F(T, [P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9)], FORRO); // hall (sem cobrir a escada)
+F(T, rect(14.375, 6.1, 18.4, 9.925), FORRO); // escritório
+F(T, rect(4.775, 12.275, 10.7, 17.2), FORRO); // jantar
+F(T, rect(1.6, 17.275, 10.7, 21.9), FORRO); // cozinha
+F(T, rect(10.7, 12.275, 18.4, 16.3), FORRO); // estar íntimo (sob a sala íntima)
+F(S, rect(4.775, 17.675, 10.625, 21.925), FORRO); // suíte máster
+F(S, rect(4.775, 14.225, 8.325, 17.525), FORRO); // closet máster
+F(S, rect(1.575, 12.875, 4.625, 16.325), FORRO); // estúdio
+F(S, rect(1.575, 6.475, 6.025, 9.925), FORRO); // suíte 2
+F(S, rect(6.175, 6.475, 10.625, 9.925), FORRO); // suíte 3
+F(S, rect(12.175, 5.075, 18.425, 8.925), FORRO); // suíte 4
+F(S, rect(13.575, 12.275, 18.425, 16.3), FORRO); // sala íntima
 
 // ------------------------------------------------------------------ móveis da biblioteca
 const familias = new Map([...BIBLIOTECA_BASE, ...BIBLIOTECA_MEP].map((f) => [f.id, f]));
@@ -485,7 +486,7 @@ let nM = 0;
 type Frente = 'N' | 'S' | 'L' | 'O';
 const ROT: Record<Frente, number> = { S: 0, N: Math.PI, L: Math.PI / 2, O: -Math.PI / 2 };
 /** Peça com centro (cx, cy), frente voltada para `frente`; L e P em metros (largura e profundidade da família). */
-function M(nivel: string, familyId: string, cx: number, cy: number, frente: Frente, L: number, Pm: number, values: Record<string, number | string | boolean> = {}, z = 0): void {
+function M(nivel: string, familyId: string, cx: number, cy: number, frente: Frente, L: number, Pm: number, values: Record<string, number | string | boolean> = {}, z = 0, extra: Record<string, unknown> = {}): void {
   if (!familias.has(familyId)) { falhas.push(`família ${familyId} não existe na biblioteca`); return; }
   usadas.add(familyId);
   const th = ROT[frente];
@@ -493,7 +494,7 @@ function M(nivel: string, familyId: string, cx: number, cy: number, frente: Fren
   // origem local (0,0) = centro − R·(L/2, P/2)
   const x = cx - (c * L / 2 - s * Pm / 2);
   const y = cy - (s * L / 2 + c * Pm / 2);
-  moveis.push({ type: 'addComponent', component: { id: `MV-${++nM}`, kind: 'component', familyId, typeId: null, levelId: nivel, x, y, z, rotation: th, mirrored: false, values: { L: Math.round(L * 1000), P: Math.round(Pm * 1000), ...values }, mark: '' } } as unknown as Command);
+  moveis.push({ type: 'addComponent', component: { id: `MV-${++nM}`, kind: 'component', familyId, typeId: null, levelId: nivel, x, y, z, rotation: th, mirrored: false, values: { L: Math.round(L * 1000), P: Math.round(Pm * 1000), ...values }, mark: '', ...extra } } as unknown as Command);
 }
 // Rodada 4: mobiliário completo por cômodo (frente = lado para onde a peça "olha"; costas na parede).
 // Rodada 5: só peças reais da biblioteca (banheira, ducha, box, churrasqueira, adega, cabideiro, gaveteiro, sapateira, espreguiçadeira).
@@ -546,7 +547,7 @@ for (const dx of [-0.9, 0, 0.9]) {
 // Varanda gourmet: bancada ENCOSTADA na empena de pedra da casa (pia, adega/frigobar, churrasqueira); mesa entre a bancada e a piscina
 M(T, 'fam_base_pia', 1.9, 22.8, 'L', 1.2, 0.6);
 M(T, 'fam_adega_sob_bancada', 1.875, 23.75, 'L', 0.6, 0.55);
-M(T, 'fam_churrasqueira_bancada', 1.9, 24.75, 'L', 1.2, 0.6, { A: 2780 }); // piso-teto até a laje da loggia
+M(T, 'fam_churrasqueira_bancada', 1.9, 24.75, 'L', 1.2, 0.6, { restricaoTopo: 'ateCobertura', acimaCobertura: 600 }, 0, { topLevelId: C, topOffset: 0.6 }); // a chaminé atravessa a loggia e sai acima da cobertura
 M(T, 'fam_mesa_jantar', 6.3, 24.2, 'S', 2.2, 0.9, { tipoTampo: 'madeira' });
 for (const dx of [-0.75, 0, 0.75]) {
   M(T, 'fam_cadeira', 6.3 + dx, 24.2 - 0.75, 'N', 0.48, 0.5);
@@ -634,13 +635,41 @@ M(S, 'fam_poltrona', 3.0, 24.6, 'N', 0.8, 0.85);
 M(S, 'fam_poltrona', 4.2, 24.6, 'N', 0.8, 0.85);
 M(S, 'fam_mesa_lateral', 3.6, 25.3, 'S', 0.45, 0.45);
 
+// ------------------------------------------------------------------ luminárias (posição = centro da peça; z = face de baixo sobre o nível)
+const spots = (nivel: string, pts: Array<[number, number]>): void => { for (const [x, y] of pts) M(nivel, 'fam_luz_spot_embutir', x, y, 'S', 0.09, 0.09, {}, FORRO - 0.005); };
+const plafons = (nivel: string, pts: Array<[number, number]>, teto = 2.9): void => { for (const [x, y] of pts) M(nivel, 'fam_luz_plafon', x, y, 'S', 0.4, 0.4, {}, teto - 0.08); };
+spots(T, [[13.1, 7.0], [13.1, 9.0], [13.1, 11.0]]); // hall
+spots(T, [[15.4, 7.0], [17.4, 7.0], [15.4, 9.0], [17.4, 9.0]]); // escritório
+spots(T, [[5.6, 13.3], [9.8, 13.3], [5.6, 16.4], [9.8, 16.4]]); // jantar (os pendentes iluminam a mesa)
+spots(T, [[2.8, 18.5], [2.8, 20.6], [9.6, 18.5], [9.6, 20.6]]); // cozinha
+spots(T, [[12.0, 13.4], [12.0, 15.4], [14.4, 13.4], [14.4, 15.4], [17.4, 13.4], [17.4, 15.4]]); // estar íntimo
+plafons(T, [[15.15, 11.1], [17.0, 11.1]]); // antecâmara e lavabo
+for (const [x, y] of [[4.2, 9.0], [7.9, 9.0], [3.1, 14.7]] as Array<[number, number]>) M(T, 'fam_luz_painel_led', x, y, 'S', 0.6, 0.6, {}, 2.87); // garagem e lavanderia
+// Estar de pé-direito duplo: três pendentes em alturas diferentes presos à laje (6,90) e luminária de piso junto ao sofá
+for (const [x, y, a] of [[14.2, 18.6, 1.6], [15.0, 19.5, 2.0], [15.8, 18.7, 1.8]] as Array<[number, number, number]>) M(T, 'fam_luz_pendente', x, y, 'S', 0.3, 0.3, { A: a * 1000 }, 6.9 - a);
+M(T, 'fam_luz_piso', 12.2, 21.2, 'S', 0.35, 0.35);
+// Escada: arandelas na parede oeste, acompanhando a subida
+M(T, 'fam_luz_arandela', 10.815, 8.4, 'L', 0.12, 0.08, {}, 2.5);
+M(T, 'fam_luz_arandela', 10.815, 10.8, 'L', 0.12, 0.08, {}, 4.2);
+spots(S, [[2.6, 7.3], [2.6, 9.1], [4.9, 7.3], [4.9, 9.1]]); // suíte 2
+spots(S, [[7.3, 7.3], [7.3, 9.1], [9.6, 7.3], [9.6, 9.1]]); // suíte 3
+spots(S, [[13.6, 6.0], [13.6, 8.0], [16.4, 6.0], [16.4, 8.0]]); // suíte 4
+spots(S, [[6.0, 18.8], [6.0, 20.8], [9.2, 18.8], [9.2, 20.8]]); // suíte máster
+spots(S, [[5.8, 15.3], [7.3, 15.3], [6.5, 16.9]]); // closet máster
+spots(S, [[2.4, 14.6], [3.9, 14.6]]); // estúdio
+spots(S, [[14.6, 13.4], [17.4, 13.4], [14.6, 15.4], [17.4, 15.4]]); // sala íntima
+plafons(S, [[2.9, 11.0], [8.4, 12.2], [17.1, 10.4], [3.1, 19.2], [14.6, 10.6]]); // banhos e closet da suíte 4
+plafons(S, [[6.2, 13.5], [9.5, 13.5], [12.8, 10.6], [9.55, 16.0]]); // circulações e mezanino
+plafons(T, [[3.6, 24.1], [6.3, 24.1], [9.0, 24.1]], TETO_VARANDA); // varanda gourmet
+plafons(S, [[3.6, 24.1], [8.2, 24.1]]); // loggia da suíte máster
+plafons(T, [[13.1, 4.0]], VERGA); // marquise de entrada
+
 // ------------------------------------------------------------------ aplica (ordem: paredes, lajes, aberturas, resto)
 for (const c of paredes) exec(c, (c as any).wall.id);
 for (const c of lajes) exec(c, (c as any).slab?.id ?? (c as any).floor?.id);
 for (const c of aberturas) exec(c, `${(c as any).opening.id} em ${(c as any).opening.hostId}`);
 exec(escada, 'escada');
 for (const c of gcs) exec(c, (c as any).guardaCorpo.id);
-exec(brise, 'brise');
 for (const c of piscinas) exec(c, (c as any).pool.id);
 for (const c of terreno) exec(c, 'terreno');
 // Plataforma "Por elemento" sobre a piscina (a mesma função da ferramenta): o terreno se ajusta à caixa e à calha

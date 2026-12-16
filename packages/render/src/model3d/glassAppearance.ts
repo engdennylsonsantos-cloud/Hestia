@@ -12,6 +12,8 @@ export interface AparenciaVidro {
   opacity: number;
   /** Brilho 0 (fosco) … 1 (espelhado). Ausente = o do material base. */
   gloss?: number;
+  /** Metalicidade 0..1 (para vidro refletivo/espelhado). */
+  metal?: number;
 }
 
 /** Aparência dos tipos de vidro que não são incolores. */
@@ -24,6 +26,7 @@ export const APARENCIA_VIDRO: Readonly<Record<Exclude<OpeningGlassKind, 'clear'>
   wired: { color: '#c9d3d6', opacity: 0.6, gloss: 0.5 },
   laminated: { color: '#9ec8e6', opacity: 0.38 },
   tempered: { color: '#a6d8c4', opacity: 0.35 },
+  reflective: { color: '#6b7d8a', opacity: 0.52, gloss: 0.98, metal: 0.55 },
 };
 
 const SEPARADOR = '#';
@@ -50,10 +53,17 @@ export function materialNoProjeto(materiais: Readonly<Record<Id, Material>>, id:
   const base = materiais[id.slice(0, i)];
   const ap = APARENCIA_VIDRO[id.slice(i + 1) as Exclude<OpeningGlassKind, 'clear'>];
   if (!base || !ap) return undefined;
-  const chave = `${id}|${base.color}|${base.opacity}|${base.gloss}`;
+  const chave = `${id}|${base.color}|${base.opacity}|${base.gloss}|${base.aparencia?.metal ?? ''}`;
   let m = cache.get(chave);
   if (!m) {
-    m = { ...base, id, color: ap.color, opacity: ap.opacity, gloss: ap.gloss ?? base.gloss };
+    m = {
+      ...base,
+      id,
+      color: ap.color,
+      opacity: ap.opacity,
+      gloss: ap.gloss ?? base.gloss,
+      ...(ap.metal !== undefined ? { aparencia: { ...base.aparencia, metal: ap.metal } } : {}),
+    };
     cache.set(chave, m);
   }
   return m;

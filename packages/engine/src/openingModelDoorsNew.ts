@@ -27,6 +27,7 @@ import type { OpeningGeometry } from './types.ts';
 import type { LeafOpening, OpeningPart, PartBox, PartMaterial, PartMotion, PartProfile, PartRole } from './openingModelTypes.ts';
 import { hingeBoxes, thresholdPart } from './openingModelDetails.ts';
 import { handleParts } from './openingModelHandles.ts';
+import { contextoPedraDaAbertura, type ContextoPedraAbertura } from './openingStoneContext.ts';
 
 /** Folga do vão do portão seccionado (m): o portão não tem folga inferior de tabela e mantém o valor antigo. */
 const PORTAO_FOLGA = 0.008;
@@ -59,6 +60,7 @@ interface Ctx {
   /** Face inferior da folha (m do piso): soleira mais folga inferior (portão: folga antiga). */
   zBottom: number;
   omitirLados?: OmitirLados;
+  pedra: ContextoPedraAbertura;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -150,6 +152,7 @@ function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, omiti
     handle: openingHandle(t),
     zBottom: t.plan === 'garage' ? PORTAO_FOLGA : openingLeafBottom(t),
     ...(omitirLados ? { omitirLados } : {}),
+    pedra: contextoPedraDaAbertura(p, o, f),
     parts: [],
     openings: [],
   };
@@ -462,7 +465,7 @@ export function buildNewDoorParts(
   }
   // Soleira da família (tabela): peça fixa entre as ombreiras; o portão não tem e o lado base omitido não a desenha.
   if (!c.omitirLados?.base) {
-    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D);
+    const sill = thresholdPart(c.t, c.hw, c.J, c.Cd, c.D, { wallThickness: c.thickness, o: c.o, pedra: c.pedra });
     if (sill) c.parts.push(sill);
   }
   return { parts: c.parts, openings: c.openings };

@@ -26,7 +26,7 @@ const nomeDaSecao = (id: number): NomeSecao | undefined => (Object.keys(SECOES) 
 /** Colunas de coordenada/espessura da seção `paredes` (validadas contra `COORD_MAX`). */
 const COORDENADAS = new Set(['ax', 'ay', 'bx', 'by', 'espessura', 'ordem', 'sag', 'z0', 'topo', 'prioridade']);
 /** Maior valor aceito em colunas `u8` de enum/flag (como `secoes_a1.rs`); as demais `u8` valem 0 ou 1. */
-const MAXIMO_U8: Record<string, number> = { linha_loc: 5, funcao: 5, wrap_ends: 3, wrap_inserts: 3, folhas: 4, plano: 15, fechamento: 4, estilo_batente: 3, modo_prof: 2, lista: 2, modo: 3, problema: 2, termino: 5, limite_externo: 2, tipo_el: 1, papel: 3 };
+const MAXIMO_U8: Record<string, number> = { linha_loc: 5, funcao: 5, wrap_ends: 3, wrap_inserts: 3, folhas: 6, plano: 15, fechamento: 4, estilo_batente: 3, modo_prof: 2, lista: 2, modo: 3, problema: 2, termino: 5, limite_externo: 2, tipo_el: 1, papel: 3 };
 /** Nível válido de argumento: inteiro em [0, 2^32) (`arg_nivel` em `consultas.rs`). */
 const nivelValido = (v: number): boolean => Number.isInteger(v) && v >= 0 && v <= 0xffffffff;
 
@@ -126,7 +126,7 @@ export function criarInstanciaFalsa(opcoes: OpcoesFalso = {}): InstanciaFalsa {
         const v = cols[c.nome]![i]!;
         if (c.tipo === 'f64' && !Number.isFinite(v)) return falhar(CODIGOS.ENTRADA, `${c.nome} não finito`);
         if (COORDENADAS.has(c.nome) && !coordValida(v)) return falhar(CODIGOS.ENTRADA, `${c.nome} fora de ±1e12`);
-        if (c.tipo === 'u8' && v > (MAXIMO_U8[c.nome] ?? 1)) return falhar(CODIGOS.ENTRADA, `${c.nome} fora do domínio`);
+        if (c.tipo === 'u8' && (v > (MAXIMO_U8[c.nome] ?? 1) || (c.nome === 'folhas' && v === 5))) return falhar(CODIGOS.ENTRADA, `${c.nome} fora do domínio`);
         if (c.nome === 'espessura' && v < 0) return falhar(CODIGOS.ENTRADA, 'espessura negativa');
         if (c.nome === 'nivel_num' && v === NIVEL_TODOS) return falhar(CODIGOS.ENTRADA, 'nivel_num 0xFFFFFFFF é reservado');
         l[c.nome] = v;

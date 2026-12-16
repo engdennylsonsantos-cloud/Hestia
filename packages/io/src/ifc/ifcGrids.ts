@@ -1,5 +1,6 @@
 import { projectGrids, type Grid } from '@hestia/model';
-import { gid, type IfcCtx } from './ifcCtx.ts';
+import { gid, langOf, type IfcCtx } from './ifcCtx.ts';
+import { t } from '../i18n.ts';
 import { localPlacement } from './ifcSolids.ts';
 import { list, num, OMIT, ref, stepString } from './ifcStep.ts';
 import type { IfcPoint } from './ifcTypes.ts';
@@ -60,7 +61,7 @@ function axisCurve(c: IfcCtx, g: Grid): number {
   return c.w.add('IFCPOLYLINE', [list(points)]);
 }
 
-/** Família do eixo pelo nome, no padrão do Revit: letra em U, número em V; o resto (fora do padrão) vai em W. */
+/** Família do eixo pelo nome: letra em U, número em V; o resto (fora do padrão) vai em W. */
 export function axisFamily(name: string): 'U' | 'V' | 'W' {
   const tag = name.trim();
   if (tag === '') return 'W';
@@ -71,13 +72,19 @@ export function axisFamily(name: string): 'U' | 'V' | 'W' {
 
 /**
  * Grades: um `IFCGRID` para o sistema de eixos do projeto, com um `IFCGRIDAXIS(AxisTag, AxisCurve, SameSense)` por grade
- * (`Grid.name` é o `AxisTag`) e o eixo em `UAxes` (letras), `VAxes` (números) ou `WAxes` (nomes fora do padrão), como o
- * Revit e o ArchiCAD exportam. Os eixos vão em coordenadas de mundo; não há containment (grade é do projeto, não do
+ * (`Grid.name` é o `AxisTag`) e o eixo em `UAxes` (letras), `VAxes` (números) ou `WAxes` (nomes fora do padrão), como os
+ * exportadores IFC fazem. Os eixos vão em coordenadas de mundo; a grade é contida no edifício (é do projeto, não do
  * pavimento). O `GlobalId` do sistema sai da primeira grade, na ordem de criação.
  */
 export function addGrids(c: IfcCtx): void {
   const grids = projectGrids(c.p).filter((g) => g.points.length >= 2);
   if (grids.length === 0) return;
+  // `IfcGrid` exige ao menos um eixo em `UAxes` e um em `VAxes` (esquema IFC4): com eixos só numa direção não há grade válida.
+  const familias = grids.map((g) => axisFamily(g.name));
+  if (!familias.includes('U') || !familias.includes('V')) {
+    c.avisos?.push(t(langOf(c), 'io_ifc_grid_one_direction', { names: grids.map((g) => g.name).join(', ') }));
+    return;
+  }
   const u: number[] = [];
   const v: number[] = [];
   const w: number[] = [];
@@ -88,7 +95,7 @@ export function addGrids(c: IfcCtx): void {
     else w.push(axis);
   }
   const place = localPlacement(c.w, null, [0, 0, 0]);
-  c.w.add('IFCGRID', [
+  const grid = c.w.add('IFCGRID', [
     gid(`grid:${grids[0]!.id}`),
     OMIT,
     stepString('Eixos'),
@@ -101,4 +108,6 @@ export function addGrids(c: IfcCtx): void {
     w.length > 0 ? list(w.map(ref)) : OMIT,
     OMIT,
   ]);
+  // `IfcGrid` precisa estar contido numa estrutura espacial (regra SPS007): o eixo é do projeto, então vai ao edifício.
+  if (c.buildingId !== undefined) c.w.add('IFCRELCONTAINEDINSPATIALSTRUCTURE', [gid('contain:grids'), OMIT, OMIT, OMIT, list([ref(grid)]), ref(c.buildingId)]);
 }

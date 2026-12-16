@@ -44,6 +44,10 @@ export const PT_FAMILIAS_UI = {
   fam_ui_col_codigo: 'Código',
   fam_ui_col_unidade: 'Unidade',
   fam_ui_col_custo: 'Custo',
+  fam_ui_disciplina_titulo: 'Disciplina da família',
+  fam_ui_disciplina_rotulo: 'Disciplina',
+  fam_ui_disciplina_dica: 'Vale para os componentes desta família. As disciplinas do projeto aparecem quando o editor é aberto a partir de um projeto.',
+  fam_ui_disciplina_acao: 'Mudar disciplina da família',
 } as const;
 
 type D = Record<keyof typeof PT_FAMILIAS_UI, string>;
@@ -89,6 +93,10 @@ export const EN_FAMILIAS_UI: D = {
   fam_ui_col_codigo: 'Code',
   fam_ui_col_unidade: 'Unit',
   fam_ui_col_custo: 'Cost',
+  fam_ui_disciplina_titulo: 'Family discipline',
+  fam_ui_disciplina_rotulo: 'Discipline',
+  fam_ui_disciplina_dica: 'Applies to the components of this family. Project disciplines appear when the editor is opened from a project.',
+  fam_ui_disciplina_acao: 'Change family discipline',
 };
 
 export const ES_FAMILIAS_UI: D = {
@@ -132,6 +140,10 @@ export const ES_FAMILIAS_UI: D = {
   fam_ui_col_codigo: 'Código',
   fam_ui_col_unidade: 'Unidad',
   fam_ui_col_custo: 'Coste',
+  fam_ui_disciplina_titulo: 'Disciplina de la familia',
+  fam_ui_disciplina_rotulo: 'Disciplina',
+  fam_ui_disciplina_dica: 'Vale para los componentes de esta familia. Las disciplinas del proyecto aparecen cuando el editor se abre desde un proyecto.',
+  fam_ui_disciplina_acao: 'Cambiar disciplina de la familia',
 };
 
 export const DE_FAMILIAS_UI: D = {
@@ -175,6 +187,10 @@ export const DE_FAMILIAS_UI: D = {
   fam_ui_col_codigo: 'Code',
   fam_ui_col_unidade: 'Einheit',
   fam_ui_col_custo: 'Kosten',
+  fam_ui_disciplina_titulo: 'Disziplin der Familie',
+  fam_ui_disciplina_rotulo: 'Disziplin',
+  fam_ui_disciplina_dica: 'Gilt für die Komponenten dieser Familie. Projektdisziplinen erscheinen, wenn der Editor aus einem Projekt geöffnet wird.',
+  fam_ui_disciplina_acao: 'Familiendisziplin ändern',
 };
 
 export const FR_FAMILIAS_UI: D = {
@@ -218,6 +234,10 @@ export const FR_FAMILIAS_UI: D = {
   fam_ui_col_codigo: 'Code',
   fam_ui_col_unidade: 'Unité',
   fam_ui_col_custo: 'Coût',
+  fam_ui_disciplina_titulo: 'Discipline de la famille',
+  fam_ui_disciplina_rotulo: 'Discipline',
+  fam_ui_disciplina_dica: 'Vaut pour les composants de cette famille. Les disciplines du projet apparaissent lorsque l’éditeur est ouvert depuis un projet.',
+  fam_ui_disciplina_acao: 'Changer la discipline de la famille',
 };
 
 export const IT_FAMILIAS_UI: D = {
@@ -261,6 +281,10 @@ export const IT_FAMILIAS_UI: D = {
   fam_ui_col_codigo: 'Codice',
   fam_ui_col_unidade: 'Unità',
   fam_ui_col_custo: 'Costo',
+  fam_ui_disciplina_titulo: 'Disciplina della famiglia',
+  fam_ui_disciplina_rotulo: 'Disciplina',
+  fam_ui_disciplina_dica: 'Vale per i componenti di questa famiglia. Le discipline del progetto compaiono quando l’editor viene aperto da un progetto.',
+  fam_ui_disciplina_acao: 'Cambia disciplina della famiglia',
 };
 
 export const PL_FAMILIAS_UI: D = {
@@ -304,4 +328,8 @@ export const PL_FAMILIAS_UI: D = {
   fam_ui_col_codigo: 'Kod',
   fam_ui_col_unidade: 'Jednostka',
   fam_ui_col_custo: 'Koszt',
+  fam_ui_disciplina_titulo: 'Dyscyplina rodziny',
+  fam_ui_disciplina_rotulo: 'Dyscyplina',
+  fam_ui_disciplina_dica: 'Dotyczy komponentów tej rodziny. Dyscypliny projektu pojawiają się, gdy edytor jest otwierany z projektu.',
+  fam_ui_disciplina_acao: 'Zmień dyscyplinę rodziny',
 };

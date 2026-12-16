@@ -17,6 +17,8 @@ import {
   createEmptyProject,
   defaultStairTypeId,
   makeBeam,
+  makeBrise,
+  DEFAULT_TIPO_BRISE_ID,
   makeCeiling,
   makeColumn,
   makeFloor,
@@ -27,6 +29,7 @@ import {
   makeTerrainRegion,
   makeMass,
   makeRamp,
+  makePool,
   makeRoof,
   makeRoom,
   makeSlab,
@@ -98,6 +101,7 @@ const CASOS: Record<Element['kind'], Caso> = {
     // A rampa é um caso à parte (precisa de nível de topo); ver o teste dedicado abaixo.
     projeto: () => com(),
   },
+  pool: { entra: true, projeto: () => com({ type: 'addPool', pool: makePool({ id: 'p1', levelId: 'lv_0', typeId: 'pool_alvenaria', shape: 'rect', params: { center: v(60, 60), width: 4, length: 8 } }) }), alvo: [v(58, 56), v(62, 64)] },
   railing: {
     entra: true,
     projeto: () =>
@@ -107,6 +111,7 @@ const CASOS: Record<Element['kind'], Caso> = {
       }),
     alvo: [v(50, 8), v(54, 11)],
   },
+  brise: { entra: true, projeto: () => com({ type: 'addBrise', brise: makeBrise({ id: 'br1', levelId: 'lv_0', typeId: DEFAULT_TIPO_BRISE_ID, a: v(40, 40), b: v(44, 40) }) }), alvo: [v(40, 40), v(44, 40)] },
   terrain: { entra: true, projeto: () => com({ type: 'addTerrain', terrain: makeTerrain({ id: 'tn1', levelId: 'lv_0', pontos: [80, 80, 1, 90, 80, 2, 85, 90, 3] }) }), alvo: [v(80, 80), v(90, 80), v(85, 90)] },
   terrainRegion: {
     entra: true,

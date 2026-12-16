@@ -19,8 +19,10 @@ use crate::camadas::{ponto_no_corte, Borda};
 use crate::cena::Cena;
 use crate::consultas::Saida;
 use crate::esquema::ENTRADA;
+use crate::geo2d::v;
+use crate::juncoes::Corte;
 use crate::ops::{interseccao_com_escala, ESCALA_FINA};
-use crate::quadro::s_na_profundidade;
+use crate::quadro::{para_local, ponto_em, s_na_profundidade, Quadro};
 use crate::MultiPoligono;
 
 /// `EPS` de `profile.ts` (faixas e trechos) e de `profile.ts` do modelo (`profileHeightAt`).
@@ -212,6 +214,116 @@ pub fn recortar_pela_base(faixas: &[FaixaVertical], a: [f64; 2], u: [f64; 2], le
     Ok(out)
 }
 
+/// `bandLimits`: limites de espessura (`s`) de uma faixa, medidos nos vértices do polígono dela.
+fn limites_da_faixa(q: &Quadro, band: &FaixaVertical) -> Option<(f64, f64)> {
+    let mut s_lo = f64::INFINITY;
+    let mut s_hi = f64::NEG_INFINITY;
+    for poly in &band.poly {
+        for anel in poly {
+            for p in anel {
+                let (_, s) = para_local(q, v(p[0], p[1]));
+                s_lo = s_lo.min(s);
+                s_hi = s_hi.max(s);
+            }
+        }
+    }
+    (s_lo.is_finite() && s_hi.is_finite() && s_hi - s_lo >= 1e-9).then_some((s_lo, s_hi))
+}
+
+/// `arcBandRing`: anel da faixa entre `t0` e `t1` no arco, com as duas faces de arco e as tampas radiais.
+fn anel_da_faixa_em_arco(q: &Quadro, fim: &[Corte; 2], s_lo: f64, s_hi: f64, t0: f64, t1: f64) -> Result<Vec<[f64; 2]>, u32> {
+    let n = (1.0f64).max(((t1 - t0) / 0.1).ceil());
+    if !n.is_finite() || n > 1_000_000.0 {
+        return Err(ENTRADA);
+    }
+    let n = n as usize;
+    let ponto = |t: f64, s: f64| -> [f64; 2] {
+        let p = if t <= 1e-9 {
+            ponto_no_corte(q, 0, &fim[0], s, Borda::Baixa)
+        } else if t >= q.length - 1e-9 {
+            ponto_no_corte(q, 1, &fim[1], s, Borda::Baixa)
+        } else {
+            ponto_em(q, t, s)
+        };
+        [p.x, p.y]
+    };
+    let mut externo: Vec<[f64; 2]> = Vec::with_capacity(n + 1);
+    let mut interno: Vec<[f64; 2]> = Vec::with_capacity(n + 1);
+    for i in 0..=n {
+        let t = t0 + ((t1 - t0) * i as f64) / n as f64;
+        externo.push(ponto(t, s_hi));
+        interno.push(ponto(t, s_lo));
+    }
+    externo.extend(interno.into_iter().rev());
+    Ok(externo)
+}
+
+/// `clipArcBandsToProfile`: recorta as faixas de uma parede curva pelo perfil superior, intersectando com o polígono já recortado da faixa.
+pub fn recortar_pelo_topo_em_arco(q: &Quadro, fim: &[Corte; 2], faixas: &[FaixaVertical], pts: &[(f64, f64)]) -> Result<Vec<FaixaVertical>, u32> {
+    let length = q.length;
+    let mut out: Vec<FaixaVertical> = Vec::new();
+    for band in faixas {
+        let Some((s_lo, s_hi)) = limites_da_faixa(q, band) else { continue };
+        for s in trechos(pts, 0.0, length, &[band.z0, band.z1]) {
+            let mn = s.fa.min(s.fb);
+            let mx = s.fa.max(s.fb);
+            if mx <= band.z0 + EPS {
+                continue;
+            }
+            let anel = anel_da_faixa_em_arco(q, fim, s_lo, s_hi, s.ta, s.tb)?;
+            let poly = interseccao_com_escala(&band.poly, &vec![vec![anel]], ESCALA_FINA)?;
+            if poly.is_empty() {
+                continue;
+            }
+            if mn >= band.z1 - EPS {
+                out.push(faixa_nova(band.z0, band.z1, poly, None));
+            } else if mx - mn < EPS {
+                out.push(faixa_nova(band.z0, mn, poly, None));
+            } else {
+                let a = ponto_em(q, s.ta, 0.0);
+                let b = ponto_em(q, s.tb, 0.0);
+                let len = crate::geo2d::hipot(b.x - a.x, b.y - a.y);
+                let inclinacao = (len > 1e-9).then_some(Inclinacao {
+                    o: [a.x, a.y],
+                    d: [(b.x - a.x) / len, (b.y - a.y) / len],
+                    t0: 0.0,
+                    t1: len,
+                    h0: s.fa,
+                    h1: s.fb,
+                });
+                out.push(faixa_nova(band.z0, mx, poly, inclinacao));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `withBottomProfile` em parede curva: cada trecho do perfil levanta a base; preserva a inclinação da faixa.
+pub fn recortar_pela_base_em_arco(q: &Quadro, fim: &[Corte; 2], faixas: &[FaixaVertical], pts: &[(f64, f64)]) -> Result<Vec<FaixaVertical>, u32> {
+    let mut out: Vec<FaixaVertical> = Vec::new();
+    for band in faixas {
+        let Some((s_lo, s_hi)) = limites_da_faixa(q, band) else {
+            out.push(band.clone());
+            continue;
+        };
+        for s in trechos(pts, 0.0, q.length, &[band.z0, band.z1]) {
+            let mn = s.fa.min(s.fb);
+            let mx = s.fa.max(s.fb);
+            if mn >= band.z1 - EPS {
+                continue;
+            }
+            let anel = anel_da_faixa_em_arco(q, fim, s_lo, s_hi, s.ta, s.tb)?;
+            let poly = interseccao_com_escala(&band.poly, &vec![vec![anel]], ESCALA_FINA)?;
+            if poly.is_empty() {
+                continue;
+            }
+            let z0 = if mx <= band.z0 + EPS { band.z0 } else { mx };
+            out.push(FaixaVertical { z0, z1: band.z1, poly, inclinacao: band.inclinacao });
+        }
+    }
+    Ok(out)
+}
+
 /// Perfis de uma parede (`perfis_z`): topo e base derivados de `wallZRange`, e o `topProfile` do modelo.
 #[derive(Default, Clone)]
 pub(crate) struct PerfisDaParede {
@@ -262,22 +374,29 @@ pub(crate) fn aplicar_perfis(cena: &Cena, pintado: &NivelPintado, grupos: &mut [
         for &mi in &g.membros {
             let q = &pintado.quadros[mi];
             let linha = cena.a1.quadros.get(&q.id).ok_or(ENTRADA)?;
-            if linha.sag != 0.0 {
-                continue;
-            }
             let p = perfis.get(&q.id).cloned().unwrap_or_default();
             let a = [q.a.x, q.a.y];
             let u = [q.u.x, q.u.y];
             let topo = p.topo.as_ref().or(p.modelo.as_ref());
+            let fim = &pintado.pontas[mi];
             for c in grupos[gi].camadas.iter_mut() {
                 if pintado.grupos[gi].itens[c.item].parede != q.id {
                     continue;
                 }
-                if let Some(b) = p.base.as_ref().filter(|b| b.len() >= 2) {
-                    c.faixas = recortar_pela_base(&c.faixas, a, u, q.length, b)?;
-                }
-                if let Some(t) = topo.filter(|t| t.len() >= 2) {
-                    c.faixas = recortar_pelo_topo(&c.faixas, a, u, q.length, t)?;
+                if linha.sag == 0.0 {
+                    if let Some(b) = p.base.as_ref().filter(|b| b.len() >= 2) {
+                        c.faixas = recortar_pela_base(&c.faixas, a, u, q.length, b)?;
+                    }
+                    if let Some(t) = topo.filter(|t| t.len() >= 2) {
+                        c.faixas = recortar_pelo_topo(&c.faixas, a, u, q.length, t)?;
+                    }
+                } else {
+                    if let Some(b) = p.base.as_ref().filter(|b| b.len() >= 2) {
+                        c.faixas = recortar_pela_base_em_arco(q, fim, &c.faixas, b)?;
+                    }
+                    if let Some(t) = topo.filter(|t| t.len() >= 2) {
+                        c.faixas = recortar_pelo_topo_em_arco(q, fim, &c.faixas, t)?;
+                    }
                 }
             }
         }

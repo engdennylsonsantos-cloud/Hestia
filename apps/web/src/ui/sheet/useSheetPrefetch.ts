@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { areaPlansOf, planViewsOfLevel, sheetDimsMm, type Project, type Sheet, type SheetViewSource } from '@hestia/model';
 import { prefetchViewportParts } from '@hestia/render';
 import { useI18n } from '../../editor/i18n.ts';
@@ -18,6 +19,7 @@ export function draggableViews(p: Project): SheetViewSource[] {
     ]),
     ...areaPlansOf(p).map((a): SheetViewSource => ({ kind: 'areaPlan', planId: a.id })),
     ...p.views.map((v): SheetViewSource => ({ kind: 'section', sectionId: v.id })),
+    ...listarOpcoesQuadroDeCargas(p).map((q): SheetViewSource => ({ kind: 'unifilar', ...(q.quadroId === null ? {} : { quadroId: q.quadroId }) })),
   ].slice(0, PREFETCH_MAX_VIEWS);
 }
 

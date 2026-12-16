@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  ehVideo,
   extensaoDaCaptura,
   formatarData,
   formatarResolucao,
@@ -110,17 +111,22 @@ describe('formatarData', () => {
 });
 
 describe('extensão, resolução e prévia', () => {
-  it('aceita png/exr e ignora o resto', () => {
+  it('aceita png/exr/mp4 e ignora o resto', () => {
     expect(extensaoDaCaptura('render-20261123-120000.png')).toBe('png');
     expect(extensaoDaCaptura('captura.EXR')).toBe('exr');
+    expect(extensaoDaCaptura('tour-20261123-120500.MP4')).toBe('mp4');
     expect(extensaoDaCaptura('nota.txt')).toBeNull();
+    expect(extensaoDaCaptura('clipe.webm')).toBeNull();
     expect(extensaoDaCaptura('png')).toBeNull();
     expect(extensaoDaCaptura('.png')).toBeNull();
   });
 
-  it('só PNG abre em <img>; EXR é HDR linear', () => {
+  it('só PNG abre em <img>; EXR é HDR linear e MP4 é vídeo', () => {
     expect(previsualizavel('a.png')).toBe(true);
     expect(previsualizavel('a.exr')).toBe(false);
+    expect(previsualizavel('tour.mp4')).toBe(false);
+    expect(ehVideo('tour.MP4')).toBe(true);
+    expect(ehVideo('a.png')).toBe(false);
   });
 
   it('resolução formatada como na UI', () => {

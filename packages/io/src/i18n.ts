@@ -91,8 +91,14 @@ const PT = {
   // Nomes e propriedades do IFC exportado.
   io_ifc_material_undefined: 'Material não definido',
   io_ifc_curtain_without_kernel: 'Parede cortina {name} sem geometria do kernel: exportada como parede genérica (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Parede cortina {name}: {piece} sem geometria válida: não exportado no IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Parede cortina {name}: esquadria {opening} sem geometria válida: não exportada no IFC.',
   io_ifc_terrain_without_kernel: 'Terreno {name} sem malha do kernel: não exportado no IFC.',
+  io_ifc_furniture_without_mesh: 'Móvel {name} sem malha: não exportado no IFC.',
+  io_ifc_no_georef: 'O projeto não tem Localização com zona UTM: o IFC sai sem sistema de coordenadas (sem georreferência). Defina a Localização para incluí-la.',
   io_ifc_mass_without_kernel: 'Massa {name} sem geometria do kernel: não exportada.',
+  io_ifc_pool_without_level: 'Piscina {name} sem nível válido: não exportada.',
+  io_ifc_grid_one_direction: 'Eixos só em uma direção ({names}): o IFC exige letras e números; os eixos não foram exportados.',
   io_dxf_layer_curtain_mullion: 'CORTINA-MONTANTE',
   io_dxf_layer_curtain_glass: 'CORTINA-VIDRO',
   io_dxf_layer_curtain_solid: 'CORTINA-SOLIDO',
@@ -193,6 +199,7 @@ const PT = {
   io_dxf_group_areas: 'Plantas de área',
   io_dxf_group_sections: 'Cortes e elevações',
   io_dxf_group_sheets: 'Pranchas',
+  io_ifc_brise_without_level: 'Brise {name} sem nível válido ou sem ripas: não exportado.',
 } as const;
 
 export type IoKey = keyof typeof PT;
@@ -277,8 +284,14 @@ const EN: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Undefined material',
   io_ifc_curtain_without_kernel: 'Curtain wall {name} has no kernel geometry: exported as a generic wall (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Curtain wall {name}: {piece} has no valid geometry: not exported to the IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Curtain wall {name}: opening {opening} has no valid geometry: not exported to the IFC.',
   io_ifc_terrain_without_kernel: 'Terrain {name} has no kernel mesh: not exported to the IFC.',
+  io_ifc_furniture_without_mesh: 'Furniture {name} has no mesh: not exported to the IFC.',
+  io_ifc_no_georef: 'The project has no Location with a UTM zone: the IFC is written without a coordinate system (not georeferenced). Set the Location to include it.',
   io_ifc_mass_without_kernel: 'Mass {name} has no kernel geometry: not exported.',
+  io_ifc_pool_without_level: 'Pool {name} has no valid level: not exported.',
+  io_ifc_grid_one_direction: 'Grid lines in one direction only ({names}): IFC needs both letters and numbers; the grid was not exported.',
   io_dxf_layer_curtain_mullion: 'CURTAIN_MULLION',
   io_dxf_layer_curtain_glass: 'CURTAIN_GLASS',
   io_dxf_layer_curtain_solid: 'CURTAIN_SOLID',
@@ -375,6 +388,7 @@ const EN: Record<IoKey, string> = {
   io_dxf_group_areas: 'Area Plans',
   io_dxf_group_sections: 'Sections and Elevations',
   io_dxf_group_sheets: 'Sheets',
+  io_ifc_brise_without_level: 'Brise {name} has no valid level or slats: not exported.',
 };
 
 const ES: Record<IoKey, string> = {
@@ -462,8 +476,14 @@ const ES: Record<IoKey, string> = {
   // Nomes e propriedades do IFC exportado.
   io_ifc_material_undefined: 'Material no definido',
   io_ifc_curtain_without_kernel: 'Muro cortina {name} sin geometría del kernel: exportado como muro genérico (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Muro cortina {name}: {piece} sin geometría válida: no exportado al IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Muro cortina {name}: puerta/ventana {opening} sin geometría válida: no exportada al IFC.',
   io_ifc_terrain_without_kernel: 'Terreno {name} sin malla del kernel: no exportado al IFC.',
+  io_ifc_furniture_without_mesh: 'Mobiliario {name} sin malla: no exportado al IFC.',
+  io_ifc_no_georef: 'El proyecto no tiene Ubicación con zona UTM: el IFC se escribe sin sistema de coordenadas (sin georreferencia). Defina la Ubicación para incluirla.',
   io_ifc_mass_without_kernel: 'Masa {name} sin geometría del kernel: no exportada.',
+  io_ifc_pool_without_level: 'Piscina {name} sin nivel válido: no exportada.',
+  io_ifc_grid_one_direction: 'Ejes solo en una dirección ({names}): el IFC exige letras y números; los ejes no se exportaron.',
   io_dxf_layer_curtain_mullion: 'CORTINA_MONTANTE',
   io_dxf_layer_curtain_glass: 'CORTINA_VIDRIO',
   io_dxf_layer_curtain_solid: 'CORTINA_SOLIDO',
@@ -564,6 +584,7 @@ const ES: Record<IoKey, string> = {
   io_dxf_group_areas: 'Planos de área',
   io_dxf_group_sections: 'Cortes y alzados',
   io_dxf_group_sheets: 'Planos',
+  io_ifc_brise_without_level: 'Brise {name} sin nivel válido o sin lamas: no exportado.',
 };
 
 const DE: Record<IoKey, string> = {
@@ -646,8 +667,14 @@ const DE: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Material nicht definiert',
   io_ifc_curtain_without_kernel: 'Vorhangfassade {name} ohne Kernel-Geometrie: als allgemeine Wand (IFCWALL) exportiert.',
+  io_ifc_curtain_part_without_geometry: 'Vorhangfassade {name}: {piece} ohne gültige Geometrie: nicht in die IFC exportiert.',
+  io_ifc_curtain_opening_without_geometry: 'Vorhangfassade {name}: Tür/Fenster {opening} ohne gültige Geometrie: nicht in die IFC exportiert.',
   io_ifc_terrain_without_kernel: 'Gelände {name} ohne Kernel-Netz: nicht in die IFC exportiert.',
+  io_ifc_furniture_without_mesh: 'Möbel {name} ohne Netz: nicht in die IFC exportiert.',
+  io_ifc_no_georef: 'Das Projekt hat keinen Standort mit UTM-Zone: Die IFC wird ohne Koordinatensystem geschrieben (nicht georeferenziert). Standort festlegen, um es aufzunehmen.',
   io_ifc_mass_without_kernel: 'Baukörper {name} ohne Kernel-Geometrie: nicht exportiert.',
+  io_ifc_pool_without_level: 'Becken {name} ohne gültiges Geschoss: nicht exportiert.',
+  io_ifc_grid_one_direction: 'Achsen nur in einer Richtung ({names}): IFC verlangt Buchstaben und Zahlen; das Raster wurde nicht exportiert.',
   io_dxf_layer_curtain_mullion: 'VORHANG_PFOSTEN',
   io_dxf_layer_curtain_glass: 'VORHANG_GLAS',
   io_dxf_layer_curtain_solid: 'VORHANG_VOLL',
@@ -744,6 +771,7 @@ const DE: Record<IoKey, string> = {
   io_dxf_group_areas: 'Flächenpläne',
   io_dxf_group_sections: 'Schnitte und Ansichten',
   io_dxf_group_sheets: 'Pläne',
+  io_ifc_brise_without_level: 'Brise {name} ohne gültige Ebene oder Lamellen: nicht exportiert.',
 };
 
 const FR: Record<IoKey, string> = {
@@ -826,8 +854,14 @@ const FR: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Matériau non défini',
   io_ifc_curtain_without_kernel: 'Mur-rideau {name} sans géométrie du noyau : exporté comme mur générique (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Mur-rideau {name} : {piece} sans géométrie valide : non exporté dans l\'IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Mur-rideau {name} : porte/fenêtre {opening} sans géométrie valide : non exportée dans l\'IFC.',
   io_ifc_terrain_without_kernel: 'Terrain {name} sans maillage du noyau : non exporté dans l\'IFC.',
+  io_ifc_furniture_without_mesh: 'Mobilier {name} sans maillage : non exporté dans l\'IFC.',
+  io_ifc_no_georef: 'Le projet n\'a pas de localisation avec fuseau UTM : l\'IFC est écrit sans système de coordonnées (non géoréférencé). Définissez la localisation pour l\'inclure.',
   io_ifc_mass_without_kernel: 'Masse {name} sans géométrie du noyau : non exportée.',
+  io_ifc_pool_without_level: 'Piscine {name} sans niveau valide : non exportée.',
+  io_ifc_grid_one_direction: 'Axes dans une seule direction ({names}) : l’IFC exige lettres et chiffres ; la grille n’a pas été exportée.',
   io_dxf_layer_curtain_mullion: 'RIDEAU_MONTANT',
   io_dxf_layer_curtain_glass: 'RIDEAU_VERRE',
   io_dxf_layer_curtain_solid: 'RIDEAU_PLEIN',
@@ -924,6 +958,7 @@ const FR: Record<IoKey, string> = {
   io_dxf_group_areas: 'Plans de surface',
   io_dxf_group_sections: 'Coupes et élévations',
   io_dxf_group_sheets: 'Feuilles',
+  io_ifc_brise_without_level: 'Brise {name} sans niveau valide ou sans lames : non exporté.',
 };
 
 const IT: Record<IoKey, string> = {
@@ -1006,8 +1041,14 @@ const IT: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Materiale non definito',
   io_ifc_curtain_without_kernel: 'Parete continua {name} senza geometria del kernel: esportata come parete generica (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Parete continua {name}: {piece} senza geometria valida: non esportato nell\'IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Parete continua {name}: porta/finestra {opening} senza geometria valida: non esportata nell\'IFC.',
   io_ifc_terrain_without_kernel: 'Terreno {name} senza mesh del kernel: non esportato nell\'IFC.',
+  io_ifc_furniture_without_mesh: 'Arredo {name} senza mesh: non esportato nell\'IFC.',
+  io_ifc_no_georef: 'Il progetto non ha una posizione con zona UTM: l\'IFC viene scritto senza sistema di coordinate (non georeferenziato). Definire la posizione per includerlo.',
   io_ifc_mass_without_kernel: 'Massa {name} senza geometria del kernel: non esportata.',
+  io_ifc_pool_without_level: 'Piscina {name} senza livello valido: non esportata.',
+  io_ifc_grid_one_direction: 'Assi in una sola direzione ({names}): l’IFC richiede lettere e numeri; la griglia non è stata esportata.',
   io_dxf_layer_curtain_mullion: 'FACCIATA_MONTANTE',
   io_dxf_layer_curtain_glass: 'FACCIATA_VETRO',
   io_dxf_layer_curtain_solid: 'FACCIATA_PIENO',
@@ -1104,6 +1145,7 @@ const IT: Record<IoKey, string> = {
   io_dxf_group_areas: 'Piante delle aree',
   io_dxf_group_sections: 'Sezioni e prospetti',
   io_dxf_group_sheets: 'Fogli',
+  io_ifc_brise_without_level: 'Brise {name} senza livello valido o senza doghe: non esportato.',
 };
 
 const PL: Record<IoKey, string> = {
@@ -1186,8 +1228,14 @@ const PL: Record<IoKey, string> = {
 
   io_ifc_material_undefined: 'Materiał niezdefiniowany',
   io_ifc_curtain_without_kernel: 'Ściana osłonowa {name} bez geometrii jądra: wyeksportowana jako ściana ogólna (IFCWALL).',
+  io_ifc_curtain_part_without_geometry: 'Ściana osłonowa {name}: {piece} bez prawidłowej geometrii: nie wyeksportowano do IFC.',
+  io_ifc_curtain_opening_without_geometry: 'Ściana osłonowa {name}: drzwi/okno {opening} bez prawidłowej geometrii: nie wyeksportowano do IFC.',
   io_ifc_terrain_without_kernel: 'Teren {name} bez siatki jądra: nie wyeksportowano do IFC.',
+  io_ifc_furniture_without_mesh: 'Mebel {name} bez siatki: nie wyeksportowano do IFC.',
+  io_ifc_no_georef: 'Projekt nie ma lokalizacji ze strefą UTM: IFC jest zapisywany bez układu współrzędnych (bez georeferencji). Ustaw lokalizację, aby go dodać.',
   io_ifc_mass_without_kernel: 'Bryła {name} bez geometrii jądra: nie wyeksportowana.',
+  io_ifc_pool_without_level: 'Basen {name} bez prawidłowego poziomu: nie wyeksportowany.',
+  io_ifc_grid_one_direction: 'Osie tylko w jednym kierunku ({names}): IFC wymaga liter i cyfr; siatka nie została wyeksportowana.',
   io_dxf_layer_curtain_mullion: 'SCIANA_SLUPEK',
   io_dxf_layer_curtain_glass: 'SCIANA_SZKLO',
   io_dxf_layer_curtain_solid: 'SCIANA_PELNA',
@@ -1284,6 +1332,7 @@ const PL: Record<IoKey, string> = {
   io_dxf_group_areas: 'Rzuty powierzchni',
   io_dxf_group_sections: 'Przekroje i elewacje',
   io_dxf_group_sheets: 'Arkusze',
+  io_ifc_brise_without_level: 'Brise {name} bez prawidłowego poziomu lub listew: nie wyeksportowany.',
 };
 
 /** Dicionário PT do pacote (exportado para o shard de i18n do app). */

@@ -107,6 +107,10 @@ export interface DadosNova {
   hospedagem?: Hospedagem;
   parametros: Parametro[];
   pecas: Peca[];
+  corpos?: Familia['corpos'];
+  alcas?: Familia['alcas'];
+  restricaoTopo?: Familia['restricaoTopo'];
+  aberturaVertical?: Familia['aberturaVertical'];
   aninhados?: Aninhado[];
   ferragens?: Ferragem[];
   conectores?: Conector[];
@@ -131,6 +135,10 @@ export function nova(d: DadosNova): Familia {
     parametros: d.parametros,
     planos: [],
     pecas: d.pecas,
+    ...(d.corpos === undefined ? {} : { corpos: d.corpos }),
+    ...(d.alcas === undefined ? {} : { alcas: d.alcas }),
+    ...(d.restricaoTopo === undefined ? {} : { restricaoTopo: d.restricaoTopo }),
+    ...(d.aberturaVertical === undefined ? {} : { aberturaVertical: d.aberturaVertical }),
     aninhados: d.aninhados ?? [],
     ferragens: d.ferragens ?? [],
     conectores: d.conectores ?? conectoresDe(d.etiqueta ?? 'movel'),

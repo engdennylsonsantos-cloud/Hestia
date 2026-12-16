@@ -79,8 +79,9 @@ function addRing(c: Ctx, ring: CasingRing): void {
   const s0 = sign * (c.thickness / 2);
   const s1 = sign * (c.thickness / 2 + r.thickness);
   const { inner, outer } = r;
+  const matId = c.t.composition?.casing?.materialId;
   const add = (id: string, t0: number, t1: number, z0: number, z1: number): void =>
-    addPart(c, `casing-${id}-${sign < 0 ? 'a' : 'b'}`, 'casing', 'casing', box(t0, t1, s0, s1, z0, z1), { group });
+    addPart(c, `casing-${id}-${sign < 0 ? 'a' : 'b'}`, 'casing', 'casing', box(t0, t1, s0, s1, z0, z1), { group, ...(matId ? { materialId: matId } : {}) });
   add('left', outer.t0, inner.t0, inner.z0, inner.z1);
   add('right', inner.t1, outer.t1, inner.z0, inner.z1);
   add('head', outer.t0, outer.t1, inner.z1, outer.z1);

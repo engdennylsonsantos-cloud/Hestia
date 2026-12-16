@@ -43,7 +43,7 @@ export function buildSectionFrame(v: Viewport, dark: boolean, hidden?: ReadonlyS
     textoCotaOculto,
     levelExtents: view?.levelExtents,
     levelHeads: view?.levelHeads,
-    highlight: { selection: st.selection, hover: st.hover, aviso: st.avisoParede ? [st.avisoParede] : [] },
+    highlight: { selection: st.selection, hover: st.hover, aviso: st.avisoParede ? [st.avisoParede] : [], ligacao: st.ligacaoSelecionada },
     thinLines: thinLinesOn(projeto ?? editor.project, 'section'),
     toneCategories,
     apresentacoes,

@@ -93,6 +93,8 @@ export const RENDER_REQUIRED_CAPABILITY: Readonly<Record<string, readonly string
   'render.job.stop': ['render.control'],
   'render.job.pause': ['render.control'],
   'render.job.resume': ['render.control'],
+  'render.preview.pause': ['render.control'],
+  'render.preview.resume': ['render.control'],
   'render.still.request': ['render.still'],
   'render.panorama.request': ['render.panorama'],
   'render.video.request': ['render.video'],
@@ -240,12 +242,22 @@ export type HorizonPlate = 'off' | 'white' | 'desert' | 'forest' | 'mountains' |
 export type GroundMode = 'project' | 'plane' | 'none';
 export type RenderMaxFps = 0 | 30 | 60;
 
-export interface SunSettings { intensity: number; moonIntensity: number; moonSize: number; starBrightness: number }
+export interface SunSettings { intensity: number; moonIntensity: number; moonSize: number; starBrightness: number; sunSize?: number }
 export interface CloudSettings {
   /** Clima automático (W28-N5); ausente = false e hash antigo preservado. */
   auto?: boolean;
   density: number; variety: number; cirrus: number; contrails: number;
   baseHeight: number; thickness: number; offsetX: number; offsetZ: number;
+  /** Céu em camadas (0.2.9, aditivo): `'layered'`; ausente = o céu de sempre. */
+  style?: 'layered';
+  /** Altocúmulos (0.2.9, aditivo, 0..1). */
+  altocumulus?: number;
+  /** Predefinição de céu do painel (0.2.9, aditivo, informativo). */
+  preset?: 'clear' | 'few' | 'partly' | 'overcast' | 'cirrus';
+  /** Névoa do céu em camadas (0.2.9, aditivo, 0..1). */
+  haze?: number;
+  /** Realce do céu em camadas (0.2.9, aditivo, 0..1). */
+  skyBoost?: number;
 }
 export interface WindSettings { strength: number; direction: number }
 export interface FogSettings { density: number; height: number; steps: number }
@@ -257,6 +269,7 @@ export interface ExposureSettings { auto: boolean; mode?: 'auto' | 'interior' | 
 export interface GradeSettings {
   autoContrast: boolean; saturation: number; colorTemperature: number; colorTemperatureStrength: number;
   vignette: number; bloom: number; lensFlare: number; chromaticAberration: number;
+  nightLook?: boolean;
 }
 export interface RenderAtmosphere {
   timeOfDay: number; date: string; timeZone: number; latitude: number; longitude: number; trueNorthOffset: number;
@@ -341,6 +354,10 @@ export interface PhotoSettings {
   filmGrain: number;
   lensFlare: number;
   chromaticAberration: number;
+  godRays?: number;
+  sunGlow?: number;
+  sunStar?: number;
+  sunGhosts?: number;
 }
 
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */
@@ -365,6 +382,17 @@ export interface RenderSettingsSetMsg extends Envelope {
   t: 'render.settings.set';
   settingsRev: number;
   settings: RenderSettings;
+}
+
+/**
+ * `render.highlight.set` (interface → render, aditivo 0.2.9): destaque de material do conta-gotas.
+ * Overlay do motor, fora da cena, dos materiais e do hash de settings. Lista vazia desliga.
+ */
+export interface RenderHighlightSetMsg extends Envelope {
+  t: 'render.highlight.set';
+  materialIds: string[];
+  /** `pulse` (padrão): verde pulsando ~1 s e depois contorno; `outline`: direto ao contorno. */
+  mode?: 'pulse' | 'outline';
 }
 
 /** `render.perf.set` (interface → render, aditivo FP-30): preferência manual da máquina fora do hash. */
@@ -522,6 +550,8 @@ export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId
 /** G-video: pausar e retomar o job de vídeo entre quadros. */
 export interface RenderJobPauseMsg extends Envelope { t: 'render.job.pause'; jobId: string }
 export interface RenderJobResumeMsg extends Envelope { t: 'render.job.resume'; jobId: string }
+export interface RenderPreviewPauseMsg extends Envelope { t: 'render.preview.pause' }
+export interface RenderPreviewResumeMsg extends Envelope { t: 'render.preview.resume' }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Contrato v2 (aditivo): viewport, delta de cena, estado e estatísticas

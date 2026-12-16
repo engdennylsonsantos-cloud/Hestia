@@ -12,9 +12,27 @@ import { PT_ALL, EN_ALL } from './i18n/areas/index.ts';
 import { PT_PAINEIS, EN_PAINEIS, ES_PAINEIS, DE_PAINEIS, FR_PAINEIS, IT_PAINEIS, PL_PAINEIS } from './i18n/areas/paineis.ts';
 import { PT_MOVEIS, EN_MOVEIS, ES_MOVEIS, DE_MOVEIS, FR_MOVEIS, IT_MOVEIS, PL_MOVEIS } from './i18n/areas/moveis.ts';
 import { PT_FAMILIAS, EN_FAMILIAS, ES_FAMILIAS, DE_FAMILIAS, FR_FAMILIAS, IT_FAMILIAS, PL_FAMILIAS } from './i18n/areas/familias.ts';
+import { PT_MINIATURAS, EN_MINIATURAS, ES_MINIATURAS, DE_MINIATURAS, FR_MINIATURAS, IT_MINIATURAS, PL_MINIATURAS } from './i18n/areas/miniaturas.ts';
 import { PT_FACE_ESTUDIO, EN_FACE_ESTUDIO, ES_FACE_ESTUDIO, DE_FACE_ESTUDIO, FR_FACE_ESTUDIO, IT_FACE_ESTUDIO, PL_FACE_ESTUDIO } from './i18n/areas/face-estudio.ts';
+import { PT_MATPRO, EN_MATPRO, ES_MATPRO, DE_MATPRO, FR_MATPRO, IT_MATPRO, PL_MATPRO } from './i18n/areas/materiais-pro.ts';
 import { PT_COLABORAR, EN_COLABORAR, ES_COLABORAR, DE_COLABORAR, FR_COLABORAR, IT_COLABORAR, PL_COLABORAR } from './i18n/areas/colaborar.ts';
 import { PT_KIT, EN_KIT, ES_KIT, DE_KIT, FR_KIT, IT_KIT, PL_KIT } from './i18n/areas/kit.ts';
+import { PT_MEP029_PECAS, EN_MEP029_PECAS, ES_MEP029_PECAS, DE_MEP029_PECAS, FR_MEP029_PECAS, IT_MEP029_PECAS, PL_MEP029_PECAS } from './i18n/areas/mep029-pecas.ts';
+import { PT_MEP029_VISTAS, EN_MEP029_VISTAS, ES_MEP029_VISTAS, DE_MEP029_VISTAS, FR_MEP029_VISTAS, IT_MEP029_VISTAS, PL_MEP029_VISTAS } from './i18n/areas/mep029-vistas.ts';
+import { PT_MEP029_APARELHOS, EN_MEP029_APARELHOS, ES_MEP029_APARELHOS, DE_MEP029_APARELHOS, FR_MEP029_APARELHOS, IT_MEP029_APARELHOS, PL_MEP029_APARELHOS } from './i18n/areas/mep029-aparelhos.ts';
+import { PT_FIACAO, EN_FIACAO, ES_FIACAO, DE_FIACAO, FR_FIACAO, IT_FIACAO, PL_FIACAO } from './i18n/areas/fiacao.ts';
+import { PT_MEP029_ELETRICA, EN_MEP029_ELETRICA, ES_MEP029_ELETRICA, DE_MEP029_ELETRICA, FR_MEP029_ELETRICA, IT_MEP029_ELETRICA, PL_MEP029_ELETRICA } from './i18n/areas/mep029-eletrica.ts';
+import { PT_MEP029_DISCIPLINAS, EN_MEP029_DISCIPLINAS, ES_MEP029_DISCIPLINAS, DE_MEP029_DISCIPLINAS, FR_MEP029_DISCIPLINAS, IT_MEP029_DISCIPLINAS, PL_MEP029_DISCIPLINAS } from './i18n/areas/mep029-disciplinas.ts';
+import { PT_MEP029_INCENDIO, EN_MEP029_INCENDIO, ES_MEP029_INCENDIO, DE_MEP029_INCENDIO, FR_MEP029_INCENDIO, IT_MEP029_INCENDIO, PL_MEP029_INCENDIO } from './i18n/areas/mep029-incendio.ts';
+import { PT_PRANCHAS029, EN_PRANCHAS029, ES_PRANCHAS029, DE_PRANCHAS029, FR_PRANCHAS029, IT_PRANCHAS029, PL_PRANCHAS029 } from './i18n/areas/pranchas029.ts';
+import { PT_POOL029, EN_POOL029, ES_POOL029, DE_POOL029, FR_POOL029, IT_POOL029, PL_POOL029 } from './i18n/areas/pool029.ts';
+import { PT_BRISE029, EN_BRISE029, ES_BRISE029, DE_BRISE029, FR_BRISE029, IT_BRISE029, PL_BRISE029 } from './i18n/areas/brise029.ts';
+import { PT_MEP029_GUIA, EN_MEP029_GUIA, ES_MEP029_GUIA, DE_MEP029_GUIA, FR_MEP029_GUIA, IT_MEP029_GUIA, PL_MEP029_GUIA } from './i18n/areas/mep029-guia.ts';
+import { PT_MEP029_SISTEMAS, EN_MEP029_SISTEMAS, ES_MEP029_SISTEMAS, DE_MEP029_SISTEMAS, FR_MEP029_SISTEMAS, IT_MEP029_SISTEMAS, PL_MEP029_SISTEMAS } from './i18n/areas/mep029-sistemas.ts';
+import { PT_CDIM_HIDRAULICA, EN_CDIM_HIDRAULICA, ES_CDIM_HIDRAULICA, DE_CDIM_HIDRAULICA, FR_CDIM_HIDRAULICA, IT_CDIM_HIDRAULICA, PL_CDIM_HIDRAULICA } from './i18n/areas/mep029-hidraulica.ts';
+import { PT_MEP029_SIMBOLOS, EN_MEP029_SIMBOLOS, ES_MEP029_SIMBOLOS, DE_MEP029_SIMBOLOS, FR_MEP029_SIMBOLOS, IT_MEP029_SIMBOLOS, PL_MEP029_SIMBOLOS } from './i18n/areas/mep029-simbolos.ts';
+import { PT_PROJECOES, EN_PROJECOES, ES_PROJECOES, DE_PROJECOES, FR_PROJECOES, IT_PROJECOES, PL_PROJECOES } from './i18n/areas/projecoes.ts';
+import { PT_DOCROTULO029, EN_DOCROTULO029, ES_DOCROTULO029, DE_DOCROTULO029, FR_DOCROTULO029, IT_DOCROTULO029, PL_DOCROTULO029 } from './i18n/areas/docrotulo029.ts';
 import { ES_ALL } from './i18n/langs/es/index.ts';
 import { DE_ALL } from './i18n/langs/de/index.ts';
 import { FR_ALL } from './i18n/langs/fr/index.ts';
@@ -81,10 +99,27 @@ export const I18N = {
     ...PT_ALL,
     ...PT_PAINEIS,
     ...PT_MOVEIS,
+    ...PT_MINIATURAS,
     ...PT_FAMILIAS,
     ...PT_FACE_ESTUDIO,
-    ...PT_COLABORAR,
+    ...PT_COLABORAR, ...PT_MATPRO,
     ...PT_KIT,
+    ...PT_MEP029_PECAS,
+    ...PT_MEP029_VISTAS,
+    ...PT_MEP029_APARELHOS,
+    ...PT_MEP029_ELETRICA,
+    ...PT_MEP029_SIMBOLOS,
+    ...PT_FIACAO,
+    ...PT_MEP029_DISCIPLINAS,
+    ...PT_MEP029_INCENDIO,
+    ...PT_MEP029_GUIA,
+    ...PT_POOL029,
+    ...PT_BRISE029,
+    ...PT_PRANCHAS029,
+    ...PT_MEP029_SISTEMAS,
+    ...PT_CDIM_HIDRAULICA,
+    ...PT_PROJECOES,
+    ...PT_DOCROTULO029,
     ...PT_TABELAS,
     // Abas do Ribbon
     ribbon_arch: 'Arquitetura',
@@ -131,6 +166,8 @@ export const I18N = {
     tool_grid: 'Grade',
     tool_component: 'Componente',
     tool_roomsep: 'Separador de ambiente',
+    tool_openingFace: 'Abertura por face',
+    tool_openingShaft: 'Poço',
     tool_text: 'Texto',
     tool_detailLine: 'Linha de detalhe',
     tool_filledRegion: 'Região preenchida',
@@ -162,8 +199,12 @@ export const I18N = {
     tool_joins: 'Unir geometria',
     tool_split: 'Dividir elemento',
     tool_rehost: 'Trocar hospedeiro',
-    tool_attachroof: 'Anexar topo',
-    tool_detachroof: 'Desanexar topo',
+    tool_attachroof: 'Anexar topo/base',
+    tool_detachroof: 'Desanexar topo/base',
+    tool_detachall: 'Desanexar tudo',
+    attach_opt_top: 'Topo',
+    attach_opt_base: 'Base',
+    attach_opt_kind: 'Anexar topo ou base',
     tool_measure: 'Medir',
     tool_level: 'Nível',
     tool_section: 'Corte',
@@ -381,6 +422,8 @@ export const I18N = {
     stt_delete_blocked: 'Exclusão bloqueada: {reason}',
     stt_current_preset: 'Predefinição atual',
     tool_ramp: 'Rampa',
+    tool_pool: 'Piscina',
+    tool_poolContour: 'Piscina por contorno',
     tool_railing: 'Guarda-corpo',
     ramp_type_title: 'Tipo de rampa',
     ramp_mode_length: 'Comprimento → inclinação',
@@ -450,10 +493,27 @@ export const I18N = {
     ...EN_ALL,
     ...EN_PAINEIS,
     ...EN_MOVEIS,
+    ...EN_MINIATURAS,
     ...EN_FAMILIAS,
     ...EN_FACE_ESTUDIO,
-    ...EN_COLABORAR,
+    ...EN_COLABORAR, ...EN_MATPRO,
     ...EN_KIT,
+    ...EN_MEP029_PECAS,
+    ...EN_MEP029_VISTAS,
+    ...EN_MEP029_APARELHOS,
+    ...EN_MEP029_ELETRICA,
+    ...EN_MEP029_SIMBOLOS,
+    ...EN_FIACAO,
+    ...EN_MEP029_DISCIPLINAS,
+    ...EN_MEP029_INCENDIO,
+    ...EN_MEP029_GUIA,
+    ...EN_POOL029,
+    ...EN_BRISE029,
+    ...EN_PRANCHAS029,
+    ...EN_MEP029_SISTEMAS,
+    ...EN_CDIM_HIDRAULICA,
+    ...EN_PROJECOES,
+    ...EN_DOCROTULO029,
     ...EN_TABELAS,
     // Ribbon Tabs
     ribbon_arch: 'Architecture',
@@ -500,6 +560,8 @@ export const I18N = {
     tool_grid: 'Grid',
     tool_component: 'Component',
     tool_roomsep: 'Room Separator',
+    tool_openingFace: 'Opening by Face',
+    tool_openingShaft: 'Shaft',
     tool_text: 'Text',
     tool_detailLine: 'Detail Line',
     tool_filledRegion: 'Filled Region',
@@ -533,6 +595,10 @@ export const I18N = {
     tool_rehost: 'Pick New Host',
     tool_attachroof: 'Attach Top/Base',
     tool_detachroof: 'Detach Top/Base',
+    tool_detachall: 'Detach All',
+    attach_opt_top: 'Top',
+    attach_opt_base: 'Base',
+    attach_opt_kind: 'Attach top or base',
     tool_measure: 'Measure',
     tool_level: 'Level',
     tool_section: 'Section',
@@ -751,6 +817,8 @@ export const I18N = {
     stt_delete_blocked: 'Deletion blocked: {reason}',
     stt_current_preset: 'Current preset',
     tool_ramp: 'Ramp',
+    tool_pool: 'Pool',
+    tool_poolContour: 'Pool by Outline',
     tool_railing: 'Railing',
     ramp_type_title: 'Ramp Type',
     ramp_mode_length: 'Length → slope',
@@ -818,11 +886,11 @@ export const I18N = {
   },
   // Idiomas em preenchimento: cada chave do PT/EN precisa ganhar tradução aqui.
   // A ausência faz `_I18nParityEs/De/Fr/It/Pl` abaixo falhar no typecheck de propósito — é o checklist de tradução.
-  es: { ...ES_ALL, ...ES_PAINEIS, ...ES_MOVEIS, ...ES_FAMILIAS, ...ES_FACE_ESTUDIO, ...ES_COLABORAR, ...ES_KIT, ...ES_TABELAS, ...ES_BASE_CORE_1, ...ES_BASE_CORE_2, ...ES_BASE_CORE_3 },
-  de: { ...DE_ALL, ...DE_PAINEIS, ...DE_MOVEIS, ...DE_FAMILIAS, ...DE_FACE_ESTUDIO, ...DE_COLABORAR, ...DE_KIT, ...DE_TABELAS, ...DE_BASE_CORE_1, ...DE_BASE_CORE_2, ...DE_BASE_CORE_3 },
-  fr: { ...FR_ALL, ...FR_PAINEIS, ...FR_MOVEIS, ...FR_FAMILIAS, ...FR_FACE_ESTUDIO, ...FR_COLABORAR, ...FR_KIT, ...FR_TABELAS, ...FR_BASE_CORE_1, ...FR_BASE_CORE_2, ...FR_BASE_CORE_3 },
-  it: { ...IT_ALL, ...IT_PAINEIS, ...IT_MOVEIS, ...IT_FAMILIAS, ...IT_FACE_ESTUDIO, ...IT_COLABORAR, ...IT_KIT, ...IT_TABELAS, ...IT_BASE_CORE_1, ...IT_BASE_CORE_2, ...IT_BASE_CORE_3 },
-  pl: { ...PL_ALL, ...PL_PAINEIS, ...PL_MOVEIS, ...PL_FAMILIAS, ...PL_FACE_ESTUDIO, ...PL_COLABORAR, ...PL_KIT, ...PL_TABELAS, ...PL_BASE_CORE_1, ...PL_BASE_CORE_2, ...PL_BASE_CORE_3 },
+  es: { ...ES_ALL, ...ES_PAINEIS, ...ES_MOVEIS, ...ES_MINIATURAS, ...ES_FAMILIAS, ...ES_FACE_ESTUDIO, ...ES_COLABORAR, ...ES_MATPRO, ...ES_KIT, ...ES_MEP029_PECAS, ...ES_MEP029_VISTAS, ...ES_MEP029_APARELHOS, ...ES_MEP029_ELETRICA, ...ES_MEP029_DISCIPLINAS, ...ES_MEP029_INCENDIO, ...ES_MEP029_GUIA, ...ES_POOL029, ...ES_BRISE029, ...ES_PRANCHAS029, ...ES_MEP029_SISTEMAS, ...ES_CDIM_HIDRAULICA, ...ES_PROJECOES, ...ES_DOCROTULO029, ...ES_TABELAS, ...ES_BASE_CORE_1, ...ES_BASE_CORE_2, ...ES_BASE_CORE_3, ...ES_FIACAO, ...ES_MEP029_SIMBOLOS },
+  de: { ...DE_ALL, ...DE_PAINEIS, ...DE_MOVEIS, ...DE_MINIATURAS, ...DE_FAMILIAS, ...DE_FACE_ESTUDIO, ...DE_COLABORAR, ...DE_MATPRO, ...DE_KIT, ...DE_MEP029_PECAS, ...DE_MEP029_VISTAS, ...DE_MEP029_APARELHOS, ...DE_MEP029_ELETRICA, ...DE_MEP029_DISCIPLINAS, ...DE_MEP029_INCENDIO, ...DE_MEP029_GUIA, ...DE_POOL029, ...DE_BRISE029, ...DE_PRANCHAS029, ...DE_MEP029_SISTEMAS, ...DE_CDIM_HIDRAULICA, ...DE_PROJECOES, ...DE_DOCROTULO029, ...DE_TABELAS, ...DE_BASE_CORE_1, ...DE_BASE_CORE_2, ...DE_BASE_CORE_3, ...DE_FIACAO, ...DE_MEP029_SIMBOLOS },
+  fr: { ...FR_ALL, ...FR_PAINEIS, ...FR_MOVEIS, ...FR_MINIATURAS, ...FR_FAMILIAS, ...FR_FACE_ESTUDIO, ...FR_COLABORAR, ...FR_MATPRO, ...FR_KIT, ...FR_MEP029_PECAS, ...FR_MEP029_VISTAS, ...FR_MEP029_APARELHOS, ...FR_MEP029_ELETRICA, ...FR_MEP029_DISCIPLINAS, ...FR_MEP029_INCENDIO, ...FR_MEP029_GUIA, ...FR_POOL029, ...FR_BRISE029, ...FR_PRANCHAS029, ...FR_MEP029_SISTEMAS, ...FR_CDIM_HIDRAULICA, ...FR_PROJECOES, ...FR_DOCROTULO029, ...FR_TABELAS, ...FR_BASE_CORE_1, ...FR_BASE_CORE_2, ...FR_BASE_CORE_3, ...FR_FIACAO, ...FR_MEP029_SIMBOLOS },
+  it: { ...IT_ALL, ...IT_PAINEIS, ...IT_MOVEIS, ...IT_MINIATURAS, ...IT_FAMILIAS, ...IT_FACE_ESTUDIO, ...IT_COLABORAR, ...IT_MATPRO, ...IT_KIT, ...IT_MEP029_PECAS, ...IT_MEP029_VISTAS, ...IT_MEP029_APARELHOS, ...IT_MEP029_ELETRICA, ...IT_MEP029_DISCIPLINAS, ...IT_MEP029_INCENDIO, ...IT_MEP029_GUIA, ...IT_POOL029, ...IT_BRISE029, ...IT_PRANCHAS029, ...IT_MEP029_SISTEMAS, ...IT_CDIM_HIDRAULICA, ...IT_PROJECOES, ...IT_DOCROTULO029, ...IT_TABELAS, ...IT_BASE_CORE_1, ...IT_BASE_CORE_2, ...IT_BASE_CORE_3, ...IT_FIACAO, ...IT_MEP029_SIMBOLOS },
+  pl: { ...PL_ALL, ...PL_PAINEIS, ...PL_MOVEIS, ...PL_MINIATURAS, ...PL_FAMILIAS, ...PL_FACE_ESTUDIO, ...PL_COLABORAR, ...PL_MATPRO, ...PL_KIT, ...PL_MEP029_PECAS, ...PL_MEP029_VISTAS, ...PL_MEP029_APARELHOS, ...PL_MEP029_ELETRICA, ...PL_MEP029_DISCIPLINAS, ...PL_MEP029_INCENDIO, ...PL_MEP029_GUIA, ...PL_POOL029, ...PL_BRISE029, ...PL_PRANCHAS029, ...PL_MEP029_SISTEMAS, ...PL_CDIM_HIDRAULICA, ...PL_PROJECOES, ...PL_DOCROTULO029, ...PL_TABELAS, ...PL_BASE_CORE_1, ...PL_BASE_CORE_2, ...PL_BASE_CORE_3, ...PL_FIACAO, ...PL_MEP029_SIMBOLOS },
 } as const;
 
 /** Dicionário derivado do PT: toda chave do dicionário é uma string. */

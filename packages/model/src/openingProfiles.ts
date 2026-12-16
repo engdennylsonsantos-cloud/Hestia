@@ -1,4 +1,5 @@
 import type { Id } from './types.ts';
+import type { OpeningType } from './openingTypes.ts';
 import {
   OPENING_PROFILE_PRESETS,
   PROFILE_MATERIAL_IDS,
@@ -35,6 +36,28 @@ export function resolveProfile(r: ProfileRef, presets: Readonly<Record<Id, Profi
   const spec: ProfileSpec = { ...base, ...o };
   if (o.glassRebate || base.glassRebate) spec.glassRebate = { ...(base.glassRebate ?? { depth: 0, clearance: 0, bead: 0 }), ...(o.glassRebate ?? {}) };
   return cloneSpec(spec);
+}
+
+/** Material lógico do projeto correspondente ao perfil (`PROFILE_MATERIAL_IDS`). */
+export function materialIdDoPerfil(r: ProfileRef | undefined, presets: Readonly<Record<Id, ProfilePreset>> = DEFAULT_MAP): Id | undefined {
+  if (!r) return undefined;
+  return PROFILE_MATERIAL_IDS[resolveProfile(r, presets).material];
+}
+
+/**
+ * Material efetivo do batente do tipo: quando o perfil da composição foi trocado para alumínio ou PVC mas
+ * `frameMaterialId` ficou preso no padrão `'mat_madeira'`, resolve para o material do perfil (`mat_aluminio` / `mat_pvc`).
+ */
+export function materialEfetivoDoBatente(
+  t: Pick<OpeningType, 'frameMaterialId' | 'composition'>,
+  presets: Readonly<Record<Id, ProfilePreset>> = DEFAULT_MAP,
+): Id {
+  const perfil = t.composition?.frame?.profile;
+  if (perfil && t.frameMaterialId === 'mat_madeira') {
+    const mat = resolveProfile(perfil, presets).material;
+    if (mat === 'aluminum' || mat === 'pvc') return PROFILE_MATERIAL_IDS[mat];
+  }
+  return t.frameMaterialId;
 }
 
 /** Material de perfil para um material lógico do projeto (aço vira alumínio até a rodada de aço; desconhecido, madeira). */

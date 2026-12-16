@@ -524,7 +524,7 @@ impl StillRenderer for GpuStillRenderer {
         let mut ran_oidn = false;
         if self.will_denoise_capture(settings) {
             self.denoise_report = DenoiseReport::Failed;
-            match render_post::oidn::OidnSession::open(None) {
+            match render_post::oidn::OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here())) {
                 Ok(mut session) => match session.denoise_hdr_cancellable(&mut pending.buffers, &|| cancel.is_cancelled()) {
                     Ok(()) => {
                         ran_oidn = true;
@@ -542,6 +542,10 @@ impl StillRenderer for GpuStillRenderer {
                     eprintln!("[hestia-render] aviso: remoção de ruído (OIDN) indisponível ({error}); a captura sai sem filtro");
                 }
             }
+        }
+        if !ran_oidn && settings.quality.ai_denoise_enabled() && render_post::denoise_simples::denoise_guided_hdr(&mut pending.buffers) {
+            // Reserva: sem o OIDN (ausente ou com falha) a captura não sai crua; o relatório continua dizendo a verdade.
+            eprintln!("[hestia-render] aviso: filtro simples de reserva aplicado no lugar do OIDN");
         }
         let pixels = graph
             .tonemap_hdr_rgb32_lightweight(

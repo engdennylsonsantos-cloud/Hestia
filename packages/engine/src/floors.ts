@@ -5,7 +5,9 @@ import { layerCoreFlags } from './junctionPlanar.ts';
 import { resolveBoundary, type OutlineProblem } from './outlineBound.ts';
 import { cutStairOpenings } from './stairOpenings.ts';
 import { holesFor, openingsOnLevel } from './levelOpenings.ts';
+import { poolHolesForHost } from './pool.ts';
 import { despachanteDePisos } from './resolveDespacho.ts';
+import { aberturasVerticaisNoZ, projetoComAberturaVertical } from './componentes/aberturaVertical.ts';
 
 /** Camada resolvida do piso: o mesmo polígono em planta, entre as cotas absolutas z0 e z1. */
 export interface ResolvedFloorLayer {
@@ -74,7 +76,7 @@ export const resolveAllFloors = (p: Project, opts: FloorResolveOptions = {}): Re
  */
 export function resolveFloors(p: Project, levelId: Id, opts: FloorResolveOptions = {}): ResolvedFloor[] {
   // Fatia B do kernel Rust (0050, B5): só a chamada padrão é despachada; `layers: false` (a cena de paredes) fica sempre no TypeScript.
-  const d = despachanteDePisos();
+  const d = projetoComAberturaVertical(p) ? null : despachanteDePisos();
   return d && Object.keys(opts).length === 0 ? d(p, levelId, () => resolveFloorsTs(p, levelId, opts)) : resolveFloorsTs(p, levelId, opts);
 }
 
@@ -106,7 +108,9 @@ export function resolveFloorsTs(p: Project, levelId: Id, opts: FloorResolveOptio
     });
     const bottomZ = z;
     const core = layerCoreFlags(type.layers);
-    const base: MultiPolygon = [[boundary, ...holes]];
+    // Piscina no mesmo nível recorta o piso, como a laje: o contorno externo vira furo.
+    const componentHoles = aberturasVerticaisNoZ(p, topZ, [[boundary, ...holes]]);
+    const base: MultiPolygon = [[boundary, ...holes, ...poolHolesForHost(p, f.levelId, [[boundary, ...holes]]), ...componentHoles]];
     const cut = memoCut((m) => cutStairOpenings(m, holesFor(openings, bottomZ)));
     const polygon = cut(base);
     if (polygon.length === 0) continue;

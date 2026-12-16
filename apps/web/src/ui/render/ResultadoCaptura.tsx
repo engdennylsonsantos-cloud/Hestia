@@ -80,7 +80,7 @@ export function ResultadoCaptura({ capture }: ResultadoCapturaProps): ReactEleme
   };
 
   const metaLine = `${capture.width}×${capture.height}${
-    capture.elapsedMs !== null ? ` · ${(capture.elapsedMs / 1000).toFixed(1)} s` : ''
+    capture.elapsedMs !== null ? ` · ${(capture.elapsedMs / 1000).toFixed(1)} s` : '' // units-ok: tempo de captura em segundos, diagnóstico
   }`;
 
   return (

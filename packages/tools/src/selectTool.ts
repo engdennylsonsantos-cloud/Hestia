@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- seleção reúne alças, arrastes e as etiquetas de ambiente da vista (decisão 0039). */
 import { add, boxOf, dist, dot, mul, norm, sub, type Vec2 } from '@hestia/geom';
-import { ceilingOutline, frameOfWall, pegadaDoComponente } from '@hestia/engine';
+import { ceilingOutline, expandirMovimentoComCaixa, frameOfWall, pegadaDoComponente } from '@hestia/engine';
 import {
   angularDimensionGeometry, areaPlanOf, beamPolygon, columnPolygon, comandoRotacaoDaSetaNorte, findBeamType, findColumnType, findFootingType,
   footingPolygon, formatQuantity, isBeam, isCeiling, isColumn, isComponent, isFloor, isFooting, isGuardaCorpo, isOpening, isRamp,
@@ -13,14 +13,19 @@ import { ToolBase, viewPlanId } from './base.ts';
 import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews } from './edit.ts';
 import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, columnIdsInBox, beamIdsInBox, footingIdsInBox } from './pick.ts';
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
+import { pickBriseAt, briseIdsInBox } from './brisePick.ts';
 import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
+import { registrarAlcasDaPiscina } from './poolHandles.ts';
 import { registrarAlcasDoLote, removerVerticeDoFocoDoLote } from './lotHandles.ts';
+import { registrarPegadoresDoTrecho } from './tuboPegadores.ts';
+import { registrarAlcasDeLigacao } from './ligacaoAlcas.ts';
 import { lotIdsInBox, pickLoteAt } from './lotPick.ts';
 import { massIdsInBox, pickMassAt } from './massPick.ts';
 import { massHandlePreview } from './massHandles.ts';
 import { componentGhostItemsNasPoses } from './componentGhost.ts';
 import { ArrastoComponentes, textoStatusArrastoComponentes, type ResultadoArrastoComponentes } from './componentDrag.ts';
+import { aplicarPlanoDoGesto, itensDoPlano, planoDoGesto } from './movimentoLigadoTools.ts';
 import { floorIdsInBox, pickFloorAt, ringRemoveVertex } from './floorPick.ts';
 import { pickRoomAt, roomIdsInBox } from './roomPick.ts';
 import { pickRoomSeparatorAt } from './roomSeparatorPick.ts';
@@ -41,6 +46,7 @@ import { annotationAt, annotationIdsInBox, detailItemAt, dimBodyAt, dimElbowGrip
 import { itemDeTerrenoNoPonto, itensDeTerrenoNaJanela, geometriaDoItemDeTerreno } from './terrainItensPick.ts';
 import { anguloDaSetaGraus, symbolRotationGripAt, symbolRotationHandlePoint, symbolRotationPreview } from './northArrowRotate.ts';
 import { sectionMarkAt, sectionMarkIdsInBox } from './sectionMarkPick.ts';
+import { removeSectionMarkVertex, sectionMarkGripAt } from './sectionMarkGrips.ts';
 import { DIM_MIN_LENGTH, dimensionGeometry, dimensionPoints, sectionPoints } from '@hestia/model';
 import { gridGhosts, gridHandlePreview, gridIdsInBox, moveGrids, pickGridAt, selectedGrids } from './gridGeom.ts';
 import { stairHandlePreview } from './stairGrips.ts';
@@ -49,18 +55,25 @@ import { spiralHandlePreview } from './stairSpiralGrips.ts';
 import { rampHandlePreview } from './rampGrips.ts';
 import { bloqueadosNaVista, meioTomNaVista, ocultosNaVista, podeSelecionar, temNaoSelecionavel, type VisibilidadeEnv } from './visibilidade.ts';
 import type { PointerInfo } from './types.ts';
+import { langOf, t as translate } from './i18n.ts';
+import { extremosDoTubo } from './tuboGeometria.ts';
 
 // As alças de vértice da região de terreno entram na seleção (uma vez só; ver `terrainRegionHandles.ts`).
 registrarAlcasDaRegiao();
 // As alças de vértice do lote (mover, inserir e remover vértice) entram na seleção do mesmo jeito.
 registrarAlcasDoLote();
+registrarAlcasDaPiscina();
+// Os pegadores do trecho de tubo ou eletroduto selecionado (pontas e meio) entram do mesmo jeito (`tuboPegadores.ts`).
+registrarPegadoresDoTrecho();
+// As alças "+" nos pontos de ligação livres do componente selecionado puxam tubo/eletroduto sem mover a peça (`ligacaoAlcas.ts`).
+registrarAlcasDeLigacao();
 
 type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove' | 'symbolrotate';
 
 /** Elemento sob o cursor: parede, abertura ou piso. */
 interface AnyHit {
   id: Id;
-  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing';
+  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing';
 }
 
 const fmtLen = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length', m);
@@ -93,7 +106,7 @@ function expandirConjuntos(p: Project, ids: readonly Id[]): Id[] {
  * Categorias de modelo: na planta de área elas só se selecionam (clique e janela). Arrasto, alças e fantasmas de mover
  * são de edição, e a planta de área é vista de análise/anotação. Anotação, vista e separador de ambiente não são modelo.
  */
-const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing']);
+const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing']);
 const ehModelo = (kind: AnyHit['kind']): boolean => MODELO.has(kind);
 
 export class SelectTool extends ToolBase {
@@ -137,7 +150,7 @@ export class SelectTool extends ToolBase {
   /** Setas de norte: alça de rotação pressionada e o ângulo (graus) que ela assume ao soltar. */
   private symbolRotateGraus: number | null = null;
   /** Cache do projeto sem os elementos que o perfil da vista oculta (planta de área). */
-  private viewCache: { pr: Project; key: string; view: Project } | null = null;
+  private viewCache: { pr: Project; key: string; sets: readonly unknown[]; view: Project } | null = null;
   /** Arrasto de componentes da seleção, com o encaixe na parede/vizinho (criado no início do arrasto). */
   private compArrasto: ArrastoComponentes | null = null;
   /** Última prévia do arrasto de componentes: é ela que o `up` aplica. */
@@ -164,7 +177,11 @@ export class SelectTool extends ToolBase {
     const temFiltro = temNaoSelecionavel(vista);
     if (!temFiltro && (!ly || (ly.walls !== 'hidden' && ly.openings && ly.floors))) return pr;
     const key = `${ly?.walls ?? ''}|${ly?.openings ?? ''}|${ly?.floors ?? ''}`;
-    if (!temFiltro && this.viewCache && this.viewCache.pr === pr && this.viewCache.key === key) return this.viewCache.view;
+    // Ficha N3: com ocultos, meio-tom ou bloqueados (tubos e conexões de outra disciplina) a cópia filtrada também é guardada, enquanto o
+    // projeto, as camadas e os TRÊS conjuntos da vista forem os mesmos objetos (a visibilidade é memoizada por projeto e vista).
+    const conjuntos: readonly unknown[] = [ocultosNaVista(vista), meioTomNaVista(vista), bloqueadosNaVista(vista)];
+    const c = this.viewCache;
+    if (c && c.pr === pr && c.key === key && c.sets.length === conjuntos.length && c.sets.every((x, i) => x === conjuntos[i])) return c.view;
     const elements: Project['elements'] = {};
     for (const [id, e] of Object.entries(pr.elements)) {
       if (!podeSelecionar(vista, id, 'clique')) continue;
@@ -174,7 +191,7 @@ export class SelectTool extends ToolBase {
       elements[id] = e;
     }
     const view = { ...pr, elements };
-    if (!temFiltro) this.viewCache = { pr, key, view };
+    this.viewCache = { pr, key, sets: conjuntos, view };
     return view;
   }
 
@@ -317,6 +334,8 @@ export class SelectTool extends ToolBase {
     // Guarda-corpo (antes da escada e da rampa que o hospedam, que estão por baixo do desenho dele): a planta só o acha pelo caminho desenhado (manual) ou pelo gancho do hospedado; oculto não é alvo.
     const rl = pickRailingAt(vp, lv, at, mpp, hidden);
     if (rl && sel(rl)) return { id: rl, kind: 'railing' };
+    const br = pickBriseAt(vp, lv, at, mpp, hidden);
+    if (br && sel(br)) return { id: br, kind: 'brise' };
     const col = pickColumnAt(vp, lv, at, mpp);
     if (col) return { id: col, kind: 'column' };
     const bm = pickBeamAt(vp, lv, at, mpp);
@@ -408,6 +427,7 @@ export class SelectTool extends ToolBase {
       }
     }
     this.inf = grip ? { point: grip.at, kind: 'endpoint', guides: [] } : null;
+    if (grip?.hoverItems) this.items.push(...grip.hoverItems);
     // Alças do piso, laje ou telhado selecionado: vértices, meio das arestas, foco e seta do caimento. Na planta de
     // área ficam só as alças do separador de ambiente (as de modelo não são desenhadas).
     if (this.mode === 'idle') {
@@ -492,6 +512,15 @@ export class SelectTool extends ToolBase {
   /** Delete com vértice de piso em foco: remove o vértice (mantendo ao menos 3). Senão, o Delete exclui a seleção. */
   deleteKey(): boolean {
     const pr = this.env.project();
+    // Cursor sobre a alça de vértice de uma linha de corte/elevação selecionada: remove o vértice, não a vista.
+    if (this.mode === 'idle') {
+      const g = sectionMarkGripAt(pr, this.env.selection(), this.raw, this.env.metersPerPixel());
+      if (g?.kind === 'vertex') {
+        const view = pr.views.find((v) => v.id === g.id && v.mark?.visible !== false);
+        if (view) removeSectionMarkVertex(this.env, view, g.index);
+        return true;
+      }
+    }
     // Vértice de região de terreno em foco: remove o vértice (a região mantém ao menos 3).
     if (this.focus) {
       const r = removerVerticeDaRegiao(this.env, this.focus);
@@ -763,7 +792,7 @@ export class SelectTool extends ToolBase {
         const sel = this.env.selection();
         const els = selectedMovables(pr, sel);
         const grids = selectedGrids(pr, sel);
-        const comps = sel.filter((id) => isComponent(pr.elements[id]));
+        const comps = expandirMovimentoComCaixa(pr, sel.filter((id) => isComponent(pr.elements[id])));
         // Sem `ignore`: arrastar uma escada/rampa também captura os vértices dela como base e destino.
         // Móveis fora da captura no arrasto: o deslocamento deles vem do encaixe de `ArrastoComponentes` (parede e vizinhos), e
         // os cantos dos móveis (inclusive os do próprio e os do conjunto) não podem puxar o cursor de quem se move.
@@ -776,8 +805,17 @@ export class SelectTool extends ToolBase {
         this.items.push(...ghostBands(pr, els, t), ...ghostViews(pr, sel, t), ...gridGhosts(pr, grids, this.delta));
         if (comps.length) {
           const resultado = this.calcularArrastoComponentes(pr, comps, p.alt);
-          this.items.push(...componentGhostItemsNasPoses(pr, resultado.poses));
-          this.env.say(textoStatusArrastoComponentes(pr, resultado));
+          // F4: as ligações acompanham no arrasto (Alt solta): tubos esticados em fantasma, ou o trecho bloqueado em vermelho.
+          const plano = planoDoGesto(pr, resultado.poses, !p.alt);
+          this.items.push(...componentGhostItemsNasPoses(pr, resultado.poses), ...itensDoPlano(pr, plano));
+          const quebraLigacao = !p.alt && this.liderEhTrecho(pr) && plano?.alertas.some((a) => a.codigo === 'ligacao_desfeita');
+          this.env.say(
+            plano?.bloqueado !== undefined
+              ? `Bloqueado: ${plano.bloqueado}`
+              : quebraLigacao
+                ? translate(langOf(this.env), 'tl_msg_mep_tubo_arrasto')
+                : textoStatusArrastoComponentes(pr, resultado),
+          );
         }
         break;
       }
@@ -903,7 +941,7 @@ export class SelectTool extends ToolBase {
           if (els.length) moveWalls(this.env, els, this.delta, true, p.alt);
           if (views.length) transformViews(this.env, views, { kind: 'translate', d: this.delta });
           if (grids.length) this.env.transaction('Mover grade', () => moveGrids(this.env, grids, this.delta, false));
-          if (comps.length && this.compPoses && this.compArrasto) this.compArrasto.aplicar(this.env, this.compPoses.poses);
+          if (comps.length && this.compPoses && this.compArrasto) this.soltarComponentes(pr, p.alt);
         }
         break;
       }
@@ -931,6 +969,7 @@ export class SelectTool extends ToolBase {
           ...columnIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...beamIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...footingIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
+          ...briseIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
           ...componentIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, vista),
           ...(ly && !ly.grids ? [] : gridIdsInBox(pr, this.downPt, p.raw)),
           ...(ly && !ly.sectionMarks ? [] : sectionMarkIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, this.planId())),
@@ -992,6 +1031,36 @@ export class SelectTool extends ToolBase {
     const resultado = this.compArrasto.mover(this.delta, enc.semEncaixe, enc.encaixeVizinho);
     this.compPoses = resultado;
     return resultado;
+  }
+
+  /** Grava o arrasto de componentes e o plano das ligações (Alt solta) num só passo de desfazer (ficha F4); plano bloqueado grava nada. */
+  private soltarComponentes(pr: Project, alt: boolean): void {
+    const poses = this.compPoses?.poses;
+    if (!poses || !this.compArrasto) return;
+    if (this.compPoses?.saiuDaParede && !alt) {
+      this.env.say(translate(langOf(this.env), 'tl_msg_mep_parede_fora'));
+      return;
+    }
+    const plano = planoDoGesto(pr, poses, !alt);
+    if (plano?.bloqueado !== undefined) {
+      this.env.say(`Bloqueado: ${plano.bloqueado}`);
+      return;
+    }
+    // Eletroduto/tubo ligado: perder ligação no arrasto do corpo não pode ser silencioso nem virar diálogo genérico. Alt desconecta de propósito.
+    if (!alt && this.liderEhTrecho(pr) && plano?.alertas.some((a) => a.codigo === 'ligacao_desfeita')) {
+      this.env.say(translate(langOf(this.env), 'tl_msg_mep_tubo_arrasto'));
+      return;
+    }
+    this.env.transaction('Mover componente', () => {
+      this.compArrasto?.aplicar(this.env, poses);
+      if (plano) aplicarPlanoDoGesto(this.env, plano, [...poses.keys()]);
+    });
+  }
+
+  /** O líder do arrasto é um trecho de tubo/eletroduto (tem eixo e duas pontas), não uma peça de conexão. */
+  private liderEhTrecho(pr: Project): boolean {
+    const c = this.compLider === null ? undefined : pr.elements[this.compLider];
+    return isComponent(c) && extremosDoTubo(pr, c) !== null;
   }
 
   /** Caixa envolvente da seleção, para zoom e dimensões. */

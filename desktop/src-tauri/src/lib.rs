@@ -24,6 +24,9 @@ mod video_encode;
 mod material_cache;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
+// 0.2.9 (E1): chat nativo de IA no app + cofre de senhas do sistema.
+mod ia_cofre;
+mod ia_chat;
 
 /// Consulta o updater e devolve a versão nova com as notas (`notes` do latest.json).
 /// `null` significa que já estamos na versão mais recente.
@@ -114,6 +117,7 @@ pub fn run() {
             // W10c — galeria da pasta de saída (só metadados/bytes de .png/.exr dentro da pasta).
             render::render_listar_capturas,
             render::render_ler_captura,
+            render::render_caminho_captura,
             render::render_ler_miniatura,
             render::render_gerar_miniaturas_faltantes,
             render::render_excluir_captura,
@@ -158,12 +162,23 @@ pub fn run() {
             blender_render::blender_render_poll,
             blender_render::blender_render_cancel,
             // SUPLEMENTOS (Fase D)
-            suplementos::suplementos_ler_pasta
+            suplementos::suplementos_ler_pasta,
+            // 0.2.9 (E1) — chat nativo de IA (cofre + provedor + streaming SSE)
+            ia_chat::ia_info,
+            ia_chat::ia_listar_modelos,
+            ia_chat::ia_salvar_config,
+            ia_chat::ia_esquecer_chave,
+            ia_chat::ia_stream_iniciar,
+            ia_chat::ia_stream_cancelar
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Hestia");
 
     app.run(|_app, evento| match evento {
+        tauri::RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(focado),
+            ..
+        } => render_nativo::definir_foco_janela(focado),
         // A janela filha da prévia nativa tem de sumir antes do toplevel ser destruído.
         tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::CloseRequested { .. },
@@ -174,6 +189,7 @@ pub fn run() {
             render_nativo::encerrar();
             render::encerrar_no_exit();
             blender_render::encerrar_no_exit();
+            ia_chat::encerrar_no_exit();
         }
         _ => {}
     });

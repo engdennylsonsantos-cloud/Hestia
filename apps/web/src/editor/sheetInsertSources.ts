@@ -1,4 +1,5 @@
-import { planViewsOfLevel, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
+import { legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
+import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
 
@@ -8,7 +9,7 @@ import { planKey, viewKey } from './viewIdentity.ts';
  * desenha o que sai daqui.
  */
 
-export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d';
+export type TipoFonteVista = 'plan' | 'section' | 'elevation' | '3d' | 'legend' | 'table' | 'schedule' | 'unifilar';
 
 export interface FonteVista {
   /** Chave estável da marcação: `plan:<nível>`, `section:<vista>`, `3d:<ponto>` ou `3d` (enquadramento padrão). */
@@ -35,6 +36,13 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   if (v.kind === 'plan') return planKey(v.levelId, v.planId);
   if (v.kind === 'section') return viewKey({ kind: 'section', viewId: v.sectionId });
   if (v.kind === '3d') return v.pointId ? `3d:${v.pointId}` : '3d';
+  if (v.kind === 'mepLegend') return `legend:${v.levelId ?? ''}:${v.planId ?? ''}`;
+  if (v.kind === 'loadSchedule') return `load:${v.quadroId ?? 'sem'}`;
+  if (v.kind === 'mepTable') return `table:${v.table}`;
+  if (v.kind === 'areaTable') return 'sched:areas';
+  if (v.kind === 'scheduleTable') return `sched:${v.table}`;
+  if (v.kind === 'sheetList') return 'sched:sheetlist';
+  if (v.kind === 'unifilar') return `unif:${v.quadroId ?? 'sem-quadro'}`;
   return null;
 }
 
@@ -53,11 +61,68 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
     ...projectView3DPoints(p).map((ponto) => ({ key: `3d:${ponto.id}`, label: ponto.name, view: { kind: '3d' as const, pointId: ponto.id } })),
     { key: '3d', label: t(lang, 'dlc_src_3d_default'), view: { kind: '3d' } },
   ];
+  // Legendas elétricas e tabelas MEP (G4): só aparecem quando o projeto tem o que desenhar. Ficam depois das vistas.
+  const legendas: FonteVista[] = p.levels
+    .filter((l) => legendaDaVista(p, l.id).length > 0)
+    .map((l): FonteVista => ({
+      key: `legend:${l.id}:`,
+      label: `${t(lang, 'cvs_ins_legend_name')} · ${l.name}`,
+      view: { kind: 'mepLegend', levelId: l.id },
+    }));
+  const tabelas: FonteVista[] = [];
+  for (const q of listarOpcoesQuadroDeCargas(p)) {
+    tabelas.push({
+      key: `load:${q.quadroId ?? 'sem'}`,
+      label: `${t(lang, 'cvs_ins_load_name')} · ${q.nome}`,
+      view: { kind: 'loadSchedule', quadroId: q.quadroId },
+    });
+  }
+  const categoriasMep = new Set(['dispositivo_eletrico', 'eletroduto', 'luminaria', 'iluminacao', 'tubulacao', 'conexao_tubo', 'loucas', 'terminal_hidraulico']);
+  const temMep = Object.values(p.elements).some((e) => {
+    const categoria = e.kind === 'component' ? p.componentFamilies?.[e.familyId]?.categoria : undefined;
+    return categoria !== undefined && categoriasMep.has(categoria);
+  });
+  if (temMep) {
+    tabelas.push({ key: 'table:eletrico', label: t(lang, 'cvs_ins_table_electrical'), view: { kind: 'mepTable', table: 'eletrico' } });
+    tabelas.push({ key: 'table:hidraulico', label: t(lang, 'cvs_ins_table_hydraulic'), view: { kind: 'mepTable', table: 'hidraulico' } });
+  }
+  // Tabelas e quadros do programa (D-1/D-8): listados quando há o que desenhar; a lista de desenhos aparece quando o
+  // projeto já tem prancha (a capa). A área continua na vista própria `areaTable`.
+  const doPrograma: FonteVista[] = [];
+  const kinds = new Set(Object.values(p.elements).map((e) => e.kind));
+  if ((p.areaPlans ?? []).length > 0) doPrograma.push({ key: 'sched:areas', label: t(lang, 'cvs_ins_table_areas'), view: { kind: 'areaTable' } });
+  const addTabela = (table: Extract<SheetViewSource, { kind: 'scheduleTable' }>['table'], labelKey: Parameters<typeof t>[1], quando: boolean): void => {
+    if (quando) doPrograma.push({ key: `sched:${table}`, label: t(lang, labelKey), view: { kind: 'scheduleTable', table } });
+  };
+  addTabela('openings', 'cvn_br_sched_openings', kinds.has('door') || kinds.has('window'));
+  addTabela('rooms', 'cvn_br_sched_rooms', kinds.has('room'));
+  addTabela('walls', 'cvn_br_sched_walls', kinds.has('wall'));
+  addTabela('materials', 'cvs_ins_table_materials', kinds.has('wall'));
+  addTabela('floors', 'cvn_br_sched_floors', kinds.has('floor'));
+  addTabela('slabs', 'cvn_br_sched_slabs', kinds.has('slab'));
+  addTabela('ceilings', 'cvn_br_sched_ceilings', kinds.has('ceiling'));
+  addTabela('roofs', 'cvn_br_sched_roofs', kinds.has('roof'));
+  addTabela('stairs', 'cvn_br_sched_stairs', kinds.has('stair'));
+  addTabela('ramps', 'cvn_br_sched_ramps', kinds.has('ramp'));
+  addTabela('railings', 'cvs_ins_table_railings', kinds.has('railing'));
+  if (projectSheets(p).length > 0) doPrograma.push({ key: 'sched:sheetlist', label: t(lang, 'cvs_ins_table_sheetlist'), view: { kind: 'sheetList' } });
   const grupos: GrupoVistas[] = [
     { tipo: 'plan', titulo: t(lang, 'cvs_ins_group_plan'), fontes: plantas },
     { tipo: 'section', titulo: t(lang, 'cvs_ins_group_section'), fontes: porTipo('section') },
     { tipo: 'elevation', titulo: t(lang, 'cvs_ins_group_elevation'), fontes: porTipo('elevation') },
     { tipo: '3d', titulo: t(lang, 'cvs_ins_group_3d'), fontes: modelos },
+    { tipo: 'legend', titulo: t(lang, 'cvs_ins_group_legend'), fontes: legendas },
+    { tipo: 'table', titulo: t(lang, 'cvs_ins_group_table'), fontes: tabelas },
+    { tipo: 'schedule', titulo: t(lang, 'cvs_ins_group_schedule'), fontes: doPrograma },
+    {
+      tipo: 'unifilar',
+      titulo: t(lang, 'm67_unifilar_node'),
+      fontes: listarOpcoesQuadroDeCargas(p).map((q): FonteVista => ({
+        key: `unif:${q.quadroId ?? 'sem-quadro'}`,
+        label: q.quadroId === null ? t(lang, 'm52_sem_quadro') : q.nome,
+        view: { kind: 'unifilar', ...(q.quadroId === null ? {} : { quadroId: q.quadroId }) },
+      })),
+    },
   ];
   return grupos.filter((g) => g.fontes.length > 0);
 }

@@ -112,7 +112,8 @@ const hash = (text: string): string => createHash('sha256').update(text).digest(
 
 describe('DXF da planta: caso padrão idêntico ao anterior (hash literal)', () => {
   it('o arquivo padrão (nada oculto) tem o hash de antes da etapa 4.5b', () => {
-    expect(hash(planDxf(projeto(), 'lv_0'))).toBe('93a7979aad360d8c17b0dba6b27bea887e2ad65545fd3d45733de360897b2959');
+    // premissa atualizada: liberado pelo dono 12/12 — o vaso sanitário foi refeito com medidas reais (L1), o DXF muda.
+    expect(hash(planDxf(projeto(), 'lv_0'))).toBe('651a45d0eb6b223aa6b69e080a90fbc7ccac9a81402e12fd44d546eb54e2c132');
   });
 
   it('o arquivo traz as camadas das categorias: parede, pilar, viga, sapata, laje, escada, rampa e componentes', () => {

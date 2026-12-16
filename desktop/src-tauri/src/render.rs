@@ -1528,6 +1528,17 @@ pub struct MetaNuvens {
     pub thickness: f64,
     pub offset_x: f64,
     pub offset_z: f64,
+    /// Céu em camadas (0.2.9); ausente = o céu de sempre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altocumulus: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky_boost: Option<f64>,
 }
 
 /// Qualidade e amostras do still.
@@ -1588,7 +1599,8 @@ pub struct PreferenciasSaida {
     pub salvar_sem_perguntar: bool,
 }
 
-/// Extensão aceita pela galeria: `png` (sRGB) ou `exr` (linear), sem diferenciar maiúsculas.
+/// Extensão aceita pela galeria: `png` (sRGB), `exr` (linear) ou `mp4` (vídeo), sem diferenciar
+/// maiúsculas.
 fn extensao_captura(nome: &str) -> Option<&'static str> {
     let (prefixo, extensao) = nome.rsplit_once('.')?;
     if prefixo.is_empty() {
@@ -1597,6 +1609,7 @@ fn extensao_captura(nome: &str) -> Option<&'static str> {
     match extensao.to_ascii_lowercase().as_str() {
         "png" => Some("png"),
         "exr" => Some("exr"),
+        "mp4" => Some("mp4"),
         _ => None,
     }
 }
@@ -1604,8 +1617,8 @@ fn extensao_captura(nome: &str) -> Option<&'static str> {
 /// Valida o `nome` de uma captura antes de tocar no disco (W10c).
 ///
 /// O webview só manda o nome do arquivo: nada de separadores, `..`, caminho absoluto ou extensão
-/// fora de `.png`/`.exr`. Qualquer coisa diferente disso é recusada antes de resolvê-la contra a
-/// pasta de saída.
+/// fora de `.png`/`.exr`/`.mp4`. Qualquer coisa diferente disso é recusada antes de resolvê-la
+/// contra a pasta de saída.
 fn validar_nome_captura(nome: &str) -> Result<(), String> {
     if nome.is_empty() {
         return Err("nome de captura vazio".to_owned());
@@ -1628,7 +1641,7 @@ fn validar_nome_captura(nome: &str) -> Result<(), String> {
         return Err("nome de captura aceita só letras ASCII, dígitos, '.', '_' e '-'".to_owned());
     }
     if extensao_captura(nome).is_none() {
-        return Err("captura precisa ter extensão .png ou .exr".to_owned());
+        return Err("captura precisa ter extensão .png, .exr ou .mp4".to_owned());
     }
     Ok(())
 }
@@ -1890,8 +1903,8 @@ fn gerar_miniaturas_faltantes_em(dir: &Path, limite: usize) -> Result<usize, Str
     Ok(geradas)
 }
 
-/// Lista as capturas da pasta: só `.png`/`.exr` com nome válido, mais novas primeiro, no máximo
-/// `CAPTURAS_LISTA_MAX`. O desempate por nome mantém a saída determinística (regra 10).
+/// Lista as capturas da pasta: só `.png`/`.exr`/`.mp4` com nome válido, mais novas primeiro, no
+/// máximo `CAPTURAS_LISTA_MAX`. O desempate por nome mantém a saída determinística (regra 10).
 fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String> {
     let pasta = pasta_de_capturas(dir)?;
     let thumbs_dir = pasta.join(THUMB_DIR);
@@ -2383,6 +2396,25 @@ pub async fn render_ler_captura(
     .map(Response::new)
 }
 
+/// Caminho absoluto de uma captura validada dentro da pasta de saída (para tocar vídeo no webview).
+#[tauri::command]
+pub async fn render_caminho_captura(
+    app: AppHandle,
+    nome: String,
+    projeto: Option<PastaProjeto>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
+        let caminho = captura_no_disco(&pasta, &nome)?;
+        app.asset_protocol_scope()
+            .allow_file(&caminho)
+            .map_err(|e| format!("não foi possível liberar a captura para o player: {e}"))?;
+        Ok(caminho.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("falha interna ao resolver o caminho da captura: {e}"))?
+}
+
 /// Bytes crus da miniatura PNG (≤ 256 px em `.thumbs/<nome>`), gerando sob demanda para capturas antigas.
 #[tauri::command]
 pub async fn render_ler_miniatura(
@@ -2601,6 +2633,7 @@ mod tests {
         for aceito in [
             "render-20261123-120000.png",
             "render-20261123-120000.exr",
+            "tour-20261123-120000.mp4",
             "A.PNG",
             "captura_1.exr",
         ] {
@@ -2619,6 +2652,7 @@ mod tests {
             "render-20261123.txt",
             "render 1.png",
             "captura.jpeg",
+            "tour-20261123.webm",
         ] {
             assert!(
                 validar_nome_captura(recusado).is_err(),
@@ -2656,6 +2690,32 @@ mod tests {
         assert_eq!(lista[0].tamanho_bytes, 1);
         assert_eq!(lista[0].modificado_epoch_ms, 7_000);
         assert_eq!(lista[4].modificado_epoch_ms, 1_000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lista_inclui_mp4_valido_e_recusa_nome_fora_do_padrao() {
+        let dir = pasta_temporaria("lista-mp4");
+        gravar_captura(&dir, "render-20261123-120000.png", b"png", 1_000);
+        gravar_captura(&dir, "tour-20261123-120500.mp4", b"mp4", 3_000);
+        gravar_captura(&dir, "tour com espaço.mp4", b"x", 4_000);
+        gravar_captura(&dir, "tour-20261123.webm", b"x", 5_000);
+
+        let lista = listar_capturas_em(&dir).expect("lista");
+        let nomes: Vec<&str> = lista.iter().map(|c| c.nome.as_str()).collect();
+        assert_eq!(
+            nomes,
+            vec!["tour-20261123-120500.mp4", "render-20261123-120000.png"],
+            "mp4 válido entra; nome com espaço e extensão fora da regra ficam de fora"
+        );
+        let mp4 = &lista[0];
+        assert_eq!(mp4.largura, None);
+        assert_eq!(mp4.altura, None);
+        assert!(!mp4.tem_miniatura, "vídeo não gera miniatura em imagem");
+        let pasta = pasta_de_capturas(&dir).expect("pasta canônica");
+        let caminho = captura_no_disco(&pasta, "tour-20261123-120500.mp4").expect("caminho");
+        assert!(caminho.starts_with(&pasta));
+        assert!(captura_no_disco(&pasta, "../tour-20261123-120500.mp4").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2791,6 +2851,11 @@ mod tests {
                 thickness: 800.0,
                 offset_x: 0.0,
                 offset_z: 0.0,
+                style: None,
+                altocumulus: None,
+                preset: None,
+                haze: None,
+                sky_boost: None,
             },
             qualidade: MetaQualidade {
                 capture: "capture".to_owned(),

@@ -115,6 +115,13 @@ const pairCuts = (c: PlanarPiece, t: PlanarPiece): boolean => {
   return !(c.owner !== undefined && c.owner === t.owner) && !(c.meta.kind === 'wall' && t.meta.kind === 'wall');
 };
 
+/**
+ * Folga (m) do pré-filtro de caixas da junção: duas caixas que se encostam a menos de 1 µm contam como se sobrepusessem. Peças que só se tocam saem da grade
+ * de 1e-7 do TS (e da grade do `i_overlay`) com um ruído de até dezenas de nanômetros, e sem folga o mesmo contato entrava ou não como vencedora conforme o ruído
+ * (e dividia a faixa de cota em duas partes iguais num motor e não no outro). O Rust usa a mesma folga (`BOX_PAD` em `b3.rs`).
+ */
+const BOX_PAD = 1e-6;
+
 export function resolveJunction(pieces: readonly PlanarPiece[]): ResolvedPrism[][] {
   // Caixa de cada camada: pré-filtro barato para o par não entrar no `difference` quando não há sobreposição em planta.
   const boxes = pieces.map((t) => (t.poly.length ? boxOf(multiPoints(t.poly)) : null));
@@ -123,7 +130,7 @@ export function resolveJunction(pieces: readonly PlanarPiece[]): ResolvedPrism[]
     const bi = boxes[i];
     const winners = pieces.filter((c, j) => {
       const bj = boxes[j];
-      return j !== i && bi && bj && boxesOverlap(bi, bj) && pairCuts(c, t) && zOverlaps(t, c) && winsOver(c.meta, t.meta) === true;
+      return j !== i && bi && bj && boxesOverlap(bi, bj, BOX_PAD) && pairCuts(c, t) && zOverlaps(t, c) && winsOver(c.meta, t.meta) === true;
     });
     if (winners.length === 0) return [{ poly: t.poly, z0: t.z0, z1: t.z1 }];
     // Mesma grade de EPS_Z das alturas de parede (resolve.ts): alturas quase iguais não criam fatias minúsculas.

@@ -1,16 +1,21 @@
+import { APARENCIA_AGUA_PADRAO } from './materialOpticaMigracao.ts';
 import { roomCategories } from './areaPlan.ts';
+import { DEFAULT_SHEET_VIEW_LABEL } from './sheet.ts';
 import { floorTypes } from './floor.ts';
 import { ceilingTypes } from './ceiling.ts';
 import { slabTypes } from './slab.ts';
 import { roofTypes } from './roof.ts';
 import { stairTypes } from './stair.ts';
 import { rampTypes } from './ramp.ts';
+import { poolTypes } from './pool.ts';
 import { tiposGuardaCorpo } from './guardaCorpo.ts';
+import { tiposBrise } from './brise.ts';
 import { curtainWallTypes } from './wallCurtainPresets.ts';
 import { columnTypes } from './column.ts';
 import { beamTypes } from './beam.ts';
 import { footingTypes } from './footing.ts';
 import { makeLevel } from './level.ts';
+import { materiaisTecidosDoCatalogo, materiaisTerrenoDoCatalogo } from './catalogoMateriaisUnico.ts';
 import { ot } from './catalogoAberturasBase.ts';
 import { catalogoJanelas } from './catalogoJanelas.ts';
 import { catalogoPortas } from './catalogoPortas.ts';
@@ -65,12 +70,34 @@ export function materials(lang: Lang = 'pt'): Material[] {
     mat('mat_madeira_topo', t(lang, 'md_mat_timber_end'), '#a9794a', 'timberEnd'),
     mat('mat_camara_ar', t(lang, 'md_mat_air_gap'), '#ffffff', 'none', { opacity: 1, cost: 0 }),
     mat('mat_chapa_aco', t(lang, 'md_mat_steel_sheet'), '#7b8189', 'steel', { unit: 'm2' }),
+    // Água da piscina: IOR 1,33, absorção por profundidade (turquesa que escurece no fundo: o vermelho some primeiro) e ondulação leve.
+    mat('mat_agua', t(lang, 'md_mat_water'), '#3f9fd0', 'none', {
+      gloss: 0.85,
+      opacity: 0.55,
+      aparencia: { ...APARENCIA_AGUA_PADRAO },
+    }),
     ...materiaisExtras(lang),
   ];
 }
 
 /** Materiais padrão em PT (compatibilidade); use `materials(lang)` para o idioma ativo. */
 export const DEFAULT_MATERIALS: Material[] = materials('pt');
+
+/**
+ * Biblioteca de materiais da interface (gerenciador, painéis de propriedades e aba Materiais do render): os materiais
+ * padrão + os tecidos e terrenos do catálogo único. NÃO é `DEFAULT_MATERIALS`: um projeto novo/antigo continua só com
+ * os materiais de antes; o material da biblioteca entra no projeto quando aplicado. Quando o catálogo único tem o mesmo
+ * id de um padrão (ex.: `mat_brita`), a definição do catálogo (com textura) vence na biblioteca.
+ */
+export function catalogoMateriais(lang: Lang = 'pt'): Material[] {
+  const out = materials(lang).slice();
+  for (const m of [...materiaisTecidosDoCatalogo(lang), ...materiaisTerrenoDoCatalogo(lang)]) {
+    const i = out.findIndex((x) => x.id === m.id);
+    if (i >= 0) out[i] = m;
+    else out.push(m);
+  }
+  return out;
+}
 
 const L = (fn: Layer['function'], materialId: string, thickness: number, wraps = false): Layer => ({
   function: fn,
@@ -310,7 +337,9 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     roofTypes: toRecord(roofTypes(activeLang)),
     stairTypes: toRecord(stairTypes(activeLang)),
     rampTypes: toRecord(rampTypes(activeLang)),
+    poolTypes: toRecord(poolTypes(activeLang)),
     tiposGuardaCorpo: toRecord(tiposGuardaCorpo(activeLang)),
+    tiposBrise: toRecord(tiposBrise(activeLang)),
     openingTypes: toRecord(openingTypeCatalog(activeLang)),
     columnTypes: toRecord(columnTypes(activeLang)),
     beamTypes: toRecord(beamTypes(activeLang)),
@@ -319,6 +348,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     nextOrder: 1,
     settings: { joinTolerance: 0.02, showTags: false, debugJoins: false, detail: 'medium' },
     views: [],
+    sheetViewLabel: { ...DEFAULT_SHEET_VIEW_LABEL },
     areaPlans: [],
     roomCategories: roomCategories(activeLang),
     colorSchemes: [],

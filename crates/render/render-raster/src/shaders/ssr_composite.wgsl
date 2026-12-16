@@ -53,6 +53,7 @@ struct SsrFrame {
 @group(3) @binding(2) var ssr_resolved: texture_2d<f32>;
 @group(3) @binding(3) var planar_refl: texture_2d<f32>;
 @group(3) @binding(4) var ssr_sampler: sampler;
+@group(3) @binding(5) var idle_specular: texture_2d<f32>;
 
 const DIELECTRIC_F0_SCALE: f32 = 0.08;
 const GBUFFER_SPECULAR_UNORM: f32 = 0.5019608;
@@ -228,6 +229,46 @@ fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, eff_rough: f32
     return textureLoad(ssr_resolved, clamp(coord / scale, vec2<i32>(0), trace_dims), 0);
 }
 
+// Acabamento determinístico 3×3 sobre o reflexo pré-filtrado pelo passe à-trous de `idle_rt`.
+fn idle_specular_filtered(coord: vec2<i32>, dist: f32, n: vec3<f32>, rough: f32) -> vec4<f32> {
+    let dims = vec2<i32>(textureDimensions(idle_specular));
+    if (dims.x < 2) {
+        return vec4<f32>(0.0);
+    }
+    let _r_hint = rough;
+    let dist_tol = 0.04 + 0.04 * dist;
+    var sum = vec3<f32>(0.0);
+    var w_sum = 0.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            let q = coord + vec2<i32>(dx, dy);
+            if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
+                continue;
+            }
+            let s = textureLoad(idle_specular, q, 0);
+            if (s.a <= 0.0 || abs(s.a - dist) > dist_tol) {
+                continue;
+            }
+            let nq = textureLoad(gbuffer_normal_rough, q, 0).xyz;
+            if (dot(nq, nq) < 1e-6) {
+                continue;
+            }
+            let d2 = dx * dx + dy * dy;
+            let w_k = select(select(2.0, 4.0, d2 == 0), 1.0, d2 == 2);
+            let w = w_k * pow(max(dot(normalize(nq), n), 0.0), 16.0);
+            if (w <= 1e-4) {
+                continue;
+            }
+            sum = sum + max(s.rgb, vec3<f32>(0.0)) * w;
+            w_sum = w_sum + w;
+        }
+    }
+    if (w_sum <= 1e-4) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sum / w_sum, 1.0);
+}
+
 @fragment
 fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let max_coord = vec2<i32>(frame.screen.xy) - vec2<i32>(1);
@@ -275,7 +316,19 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
         }
     }
 
-    // 2. SSR hierárquico com upsample bilateral para os demais pixels brilhantes.
+    // 2. Câmera parada: reflexo traçado na cena (oclusão e objetos fora da tela corretos).
+    var traced = false;
+    if (weight < 0.999) {
+        world = world_from_depth(pos.xy, depth);
+        have_world = true;
+        let t = idle_specular_filtered(coord, length(frame.camera_pos.xyz - world), normal, eff_rough);
+        if (t.a > 0.5) {
+            refl_rgb = t.rgb;
+            weight = 1.0;
+            traced = true;
+        }
+    }
+    // 3. SSR hierárquico com upsample bilateral para os demais pixels brilhantes.
     if (weight < 0.999) {
         let lin = linear_depth_px(depth);
         let ssr_sample = sample_ssr_bilateral(coord, lin, normal, eff_rough);
@@ -343,11 +396,14 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     }
 
     let eff_rw = max(ssr_roughness_weight(eff_rough), 1e-4);
-    let base_w = select(weight * clamp(ssr_roughness_weight(roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
+    let rough_clean = 1.0 - smoothstep(0.38, 0.58, roughness);
+    let base_w = select(weight * rough_clean * clamp(ssr_roughness_weight(roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
     let coat_w = select(weight * clamp(ssr_roughness_weight(coat_roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
 
-    let new_base = refl_rgb * brdf_term * spec_occlusion;
-    let new_coat = coat_weight * refl_rgb * coat_brdf * spec_occlusion;
+    let spec_energy = mix(1.0, ddgi_spec_scale, smoothstep(0.25, 0.50, roughness));
+    // O traço já contém a oclusão: nada de oclusão especular nem de desconto de energia por cima.
+    let new_base = refl_rgb * brdf_term * select(spec_occlusion * spec_energy, 1.0, traced);
+    let new_coat = coat_weight * refl_rgb * coat_brdf * select(spec_occlusion, 1.0, traced);
     let replaced = (new_base - old_spec) * base_w + (new_coat - old_coat) * coat_w;
     let out = min(max(base_hdr + replaced, vec3<f32>(0.0)), vec3<f32>(HDR_F16_MAX));
     return vec4<f32>(out, 1.0);

@@ -145,5 +145,7 @@ export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotatio
   const ops = noteOps(p, levelId ?? '', paint, look, scale, input.viewport, notes);
   // Alças da cota selecionada (quadrado do afastamento e losango do texto), as mesmas da planta.
   const alcas = alcasDaCotaSelecionadaOps(p, levelId ?? '', scale, look, new Set(look.selection), notes, input.viewport);
-  return { fills: [...ops.fills, ...alcas.fills], strokes: [...ops.strokes, ...alcas.strokes], labels: ops.labels };
+  // Região preenchida "atrás do modelo": no corte vai antes do resto das anotações (a vista tem uma camada só).
+  const atras = ops.atras;
+  return { fills: [...(atras?.fills ?? []), ...ops.fills, ...alcas.fills], strokes: [...(atras?.strokes ?? []), ...ops.strokes, ...alcas.strokes], labels: [...(atras?.labels ?? []), ...ops.labels] };
 }

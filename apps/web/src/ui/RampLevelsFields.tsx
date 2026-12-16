@@ -59,7 +59,7 @@ export function RampLevelsFields({ project: p, levelId, idPrefix, value, onChang
         <span className="val">{baseName}</span>
       </Field>
       <Field label={t.ramp_levels_base_offset} htmlFor={`${idPrefix}-base`}>
-        <NumField id={`${idPrefix}-base`} value={value.baseOffset} unit="m" onCommit={(v) => onChange({ baseOffset: v })} />
+        <NumField id={`${idPrefix}-base`} value={value.baseOffset} quantity="length" onCommit={(v) => onChange({ baseOffset: v })} />
       </Field>
       <Field label={t.ramp_levels_top} htmlFor={`${idPrefix}-top`}>
         <select id={`${idPrefix}-top`} className="select" value={value.topLevelId ?? ''} onChange={(e) => onChange({ topLevelId: e.target.value || null })}>
@@ -68,11 +68,11 @@ export function RampLevelsFields({ project: p, levelId, idPrefix, value, onChang
         </select>
       </Field>
       <Field label={t.ramp_levels_top_offset} htmlFor={`${idPrefix}-topoff`}>
-        <NumField id={`${idPrefix}-topoff`} value={value.topOffset} unit="m" onCommit={(v) => onChange({ topOffset: v })} />
+        <NumField id={`${idPrefix}-topoff`} value={value.topOffset} quantity="length" onCommit={(v) => onChange({ topOffset: v })} />
       </Field>
       {noLevelAbove && value.topLevelId === null && (
         <Field label={t.ramp_levels_height} htmlFor={`${idPrefix}-height`}>
-          <NumField id={`${idPrefix}-height`} value={value.height} unit="m" min={0.1} onCommit={(v) => onChange({ height: v })} />
+          <NumField id={`${idPrefix}-height`} value={value.height} quantity="length" min={0.1} onCommit={(v) => onChange({ height: v })} />
         </Field>
       )}
     </>

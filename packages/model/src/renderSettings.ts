@@ -72,6 +72,12 @@ export interface RenderSunSettings {
   moonIntensity: number;
   moonSize: number;
   starBrightness: number;
+  /** Escala artística do disco solar visível (1–8×, opcional; ausente = 1× realista). */
+  sunSize?: number;
+}
+
+export function effectiveSunSize(sun: Pick<RenderSunSettings, 'sunSize'> | undefined): number {
+  return sun?.sunSize ?? 1;
 }
 
 export interface RenderCloudSettings {
@@ -88,7 +94,156 @@ export interface RenderCloudSettings {
   thickness: number;
   offsetX: number;
   offsetZ: number;
+  /** Céu em camadas (0.2.9). Aditivo: ausente = o céu de sempre (o `settingsHash` antigo não muda). */
+  style?: RenderCloudStyle;
+  /** Altocúmulos do céu em camadas (0..1). Aditivo. */
+  altocumulus?: number;
+  /** Predefinição de céu escolhida no painel (informativo). Aditivo. */
+  preset?: RenderCloudPreset;
+  /** Névoa do céu em camadas (0..1; 0,5 = a de sempre). Aditivo: ausente = dia limpo (0,2) no céu em camadas. */
+  haze?: number;
+  /** Realce do céu em camadas (0..1): saturação/contraste só do céu. Aditivo: ausente = 0,3 no céu em camadas. */
+  skyBoost?: number;
 }
+
+/** Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5). Espelho do Rust. */
+export const LAYERED_HAZE_DEFAULT = 0.2;
+/** Realce padrão do céu em camadas. Espelho do Rust. */
+export const LAYERED_SKY_BOOST_DEFAULT = 0.3;
+
+export type RenderCloudStyle = 'layered';
+export type RenderCloudPreset = 'clear' | 'few' | 'partly' | 'overcast' | 'cirrus';
+export const RENDER_CLOUD_PRESETS: readonly RenderCloudPreset[] = ['clear', 'few', 'partly', 'overcast', 'cirrus'];
+
+/**
+ * Valores que cada predefinição de céu grava (0.2.9). Todas ligam o céu em camadas (`style: 'layered'`);
+ * `density` é a cobertura dos cúmulos, `cirrus` a dos cirros altos e `altocumulus` a das nuvens médias.
+ */
+export const RENDER_CLOUD_PRESET_VALUES: Readonly<Record<RenderCloudPreset, { density: number; variety: number; cirrus: number; altocumulus: number }>> = {
+  clear: { density: 0, variety: 0.5, cirrus: 0, altocumulus: 0 },
+  few: { density: 0.25, variety: 0.45, cirrus: 0.15, altocumulus: 0 },
+  partly: { density: 0.5, variety: 0.5, cirrus: 0.25, altocumulus: 0.25 },
+  overcast: { density: 0.93, variety: 0.3, cirrus: 0.1, altocumulus: 0.5 },
+  cirrus: { density: 0.06, variety: 0.5, cirrus: 0.85, altocumulus: 0.1 },
+};
+
+/** Predefinições completas de céu e ambiente (Parte A): hora/sol, cobertura, névoa, raios e noite. */
+export type RenderSkyScenePresetId =
+  | 'morningCumulus'
+  | 'middayClear'
+  | 'partlyCloudy'
+  | 'overcastPreRain'
+  | 'cirrusSky'
+  | 'afternoonSilver'
+  | 'pinkSunset'
+  | 'sunRays'
+  | 'fullMoonNight';
+
+export const RENDER_SKY_SCENE_PRESETS: readonly RenderSkyScenePresetId[] = [
+  'morningCumulus',
+  'middayClear',
+  'partlyCloudy',
+  'overcastPreRain',
+  'cirrusSky',
+  'afternoonSilver',
+  'pinkSunset',
+  'sunRays',
+  'fullMoonNight',
+];
+
+export interface RenderSkyScenePreset {
+  timeOfDay: number;
+  date?: string;
+  clouds: {
+    style: 'layered';
+    preset?: RenderCloudPreset;
+    density: number;
+    variety: number;
+    cirrus: number;
+    altocumulus: number;
+    baseHeight: number;
+    thickness: number;
+    offsetX: number;
+    offsetZ: number;
+    haze: number;
+    skyBoost: number;
+  };
+  fog?: { density: number };
+  sun?: { moonIntensity?: number; starBrightness?: number };
+  exposure?: { auto?: boolean; mode?: RenderExposureMode; ev?: number };
+  grade?: { nightLook?: boolean };
+  photo?: { godRays?: number; lensFlare?: number };
+}
+
+/** Valores exatos das 8 folhas de céu diurno/poente + Noite de lua cheia (1 clique, editáveis depois). */
+export const RENDER_SKY_SCENE_PRESET_VALUES: Readonly<Record<RenderSkyScenePresetId, RenderSkyScenePreset>> = {
+  morningCumulus: {
+    timeOfDay: 9.0,
+    clouds: { style: 'layered', preset: 'partly', density: 0.45, variety: 0.5, cirrus: 0.1, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  middayClear: {
+    timeOfDay: 12.5,
+    clouds: { style: 'layered', preset: 'few', density: 0.35, variety: 0.5, cirrus: 0.1, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  partlyCloudy: {
+    timeOfDay: 14.5,
+    clouds: { style: 'layered', preset: 'partly', density: 0.5, variety: 0.5, cirrus: 0.15, altocumulus: 0.25, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  overcastPreRain: {
+    timeOfDay: 13.0,
+    clouds: { style: 'layered', preset: 'overcast', density: 0.9, variety: 0.4, cirrus: 0.0, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  cirrusSky: {
+    timeOfDay: 11.0,
+    clouds: { style: 'layered', preset: 'cirrus', density: 0.0, variety: 0.5, cirrus: 0.7, altocumulus: 0.15, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  afternoonSilver: {
+    timeOfDay: 16.75,
+    clouds: { style: 'layered', preset: 'partly', density: 0.48, variety: 0.55, cirrus: 0.2, altocumulus: 0.15, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  pinkSunset: {
+    timeOfDay: 18.21,
+    clouds: { style: 'layered', density: 0.52, variety: 0.5, cirrus: 0.55, altocumulus: 0.0, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  sunRays: {
+    timeOfDay: 16.75,
+    clouds: { style: 'layered', preset: 'partly', density: 0.48, variety: 0.68, cirrus: 0.0, altocumulus: 0.05, baseHeight: 1200, thickness: 2200, offsetX: 1150, offsetZ: 80, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0.9, lensFlare: 0.45 },
+  },
+  fullMoonNight: {
+    date: '2025-04-12',
+    timeOfDay: 21.37,
+    clouds: { style: 'layered', preset: 'few', density: 0.15, variety: 0.5, cirrus: 0.1, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.15, skyBoost: 0.2 },
+    fog: { density: 0 },
+    sun: { moonIntensity: 1.0, starBrightness: 1.0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    grade: { nightLook: true },
+    photo: { godRays: 0 },
+  },
+};
 
 export interface RenderWindSettings {
   strength: number;
@@ -138,6 +293,8 @@ export interface RenderGradeSettings {
   bloom: number;
   lensFlare: number;
   chromaticAberration: number;
+  /** Aparência perceptual noturna (padrão ligada quando ausente). */
+  nightLook?: boolean;
 }
 
 /** `settings.atmosphere` inteiro; o mesmo conteúdo em projeto e fio (`SCHEMAS §1`). */
@@ -316,6 +473,12 @@ export interface RenderPhotoSettings {
   filmGrain: number;
   lensFlare: number;
   chromaticAberration: number;
+  /** Raios de luz em tela, 0..1 (opcional: ausente = desligado e o `settingsHash` de projetos antigos não muda). */
+  godRays?: number;
+  /** Efeitos do sol em `lensFlare` (0..1, opcionais; ausente = padrão `RENDER_SUN_FX_DEFAULTS`, sem mudar o hash de projetos antigos). */
+  sunGlow?: number;
+  sunStar?: number;
+  sunGhosts?: number;
 }
 
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
@@ -696,7 +859,13 @@ export const RENDER_PHOTO_LIMITS = {
   lensFlareMax: 1,
   chromaticAberrationMin: 0,
   chromaticAberrationMax: 1,
+  godRaysMin: 0,
+  godRaysMax: 1,
+  sunFxMin: 0,
+  sunFxMax: 1,
 } as const;
+/** Padrões dos efeitos do sol quando o campo está ausente (brilho suave, estrela curta, reflexos discretos). */
+export const RENDER_SUN_FX_DEFAULTS = { sunGlow: 0.5, sunStar: 0.5, sunGhosts: 0.25 } as const;
 /** Padrão neutro (`G-foto`): tudo desligado / ACES / Neutro, saída idêntica à anterior. */
 export const DEFAULT_RENDER_PHOTO: RenderPhotoSettings = {
   localTonemap: 0,
@@ -719,15 +888,21 @@ export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
   lensFlare: 0.15,
   chromaticAberration: 0.12,
 };
-export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 128, level: 'high', alpha: true };
+export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 32, level: 'high', alpha: true };
 
 /** Níveis da imagem final em ordem crescente: amostras por pixel e tempo-base em Full HD (RX 580, estimativa). */
 export const RENDER_OUTPUT_LEVELS: ReadonlyArray<{ id: Exclude<RenderOutputLevel, 'custom'>; samples: number; baseSeconds: number }> = [
-  { id: 'draft', samples: 32, baseSeconds: 12 },
-  { id: 'good', samples: 64, baseSeconds: 25 },
-  { id: 'high', samples: 128, baseSeconds: 40 },
-  { id: 'max', samples: 256, baseSeconds: 75 },
+  { id: 'draft', samples: 8, baseSeconds: 17 },
+  { id: 'good', samples: 16, baseSeconds: 20 },
+  { id: 'high', samples: 32, baseSeconds: 25 },
+  { id: 'max', samples: 128, baseSeconds: 58 },
 ];
+/**
+ * Amostras que cada nível tinha até a 0.2.8 (antes do denoise por IA sempre ligado). Um projeto que salvou o nível com
+ * exatamente esse valor é migrado para o nível de mesmo nome na leitura (Alta continua Alta); qualquer outro valor
+ * continua como está (nível correspondente ou "Personalizado").
+ */
+const RENDER_LEGACY_LEVEL_SAMPLES: Readonly<Record<string, number>> = { draft: 32, good: 64, high: 128, max: 256 };
 /** Nível padrão da captura final. */
 export const RENDER_DEFAULT_OUTPUT_LEVEL: RenderOutputLevel = 'high';
 /** Antigo padrão de amostras (anterior aos níveis): sem nível salvo, vira o novo padrão (Alta). */
@@ -790,7 +965,7 @@ export const RENDER_EXPOSURE_MODES: readonly RenderExposureMode[] = ['auto', 'in
 export const RENDER_SKY_MODES: readonly RenderSkyMode[] = ['cubemap', 'screen', 'hq'];
 export const RENDER_HORIZON_PLATES: readonly RenderHorizonPlate[] = ['off', 'white', 'desert', 'forest', 'mountains', 'site', 'town', 'urban', 'whiteGround'];
 export const RENDER_FORMATS: readonly RenderFormat[] = ['png', 'exr'];
-export const RENDER_SAMPLES: readonly RenderSamples[] = [0, 32, 64, 128, 256];
+export const RENDER_SAMPLES: readonly RenderSamples[] = [0, 8, 16, 32, 64, 128, 256];
 export const RENDER_MAX_FPS: readonly RenderMaxFps[] = [0, 30, 60];
 
 /** Data local de hoje em `YYYY-MM-DD` (sem UTC, para não trocar o dia no fuso do usuário). */
@@ -962,18 +1137,28 @@ function optionalText(raw: unknown, path: string, ctx: NormalizeCtx): string | u
 
 function normalizeSun(raw: unknown, path: string, ctx: NormalizeCtx): RenderSunSettings {
   const s = objectOf(raw, DEFAULT_RENDER_SUN, path, ctx);
-  return {
+  const out: RenderSunSettings = {
     ...s,
     intensity: numOf(s.intensity, 1, 0, 2, `${path}.intensity`, ctx),
     moonIntensity: numOf(s.moonIntensity, 1, 0, 2, `${path}.moonIntensity`, ctx),
-    moonSize: numOf(s.moonSize, 1, 0.5, 5, `${path}.moonSize`, ctx),
+    moonSize: numOf(s.moonSize, 1, 0.5, 8, `${path}.moonSize`, ctx),
     starBrightness: numOf(s.starBrightness, 1, 0, 3, `${path}.starBrightness`, ctx),
   };
+  const rawSun = (s as unknown as Record<string, unknown>).sunSize;
+  delete (out as unknown as Record<string, unknown>).sunSize;
+  if (rawSun !== undefined) {
+    if (typeof rawSun === 'number' && Number.isFinite(rawSun) && rawSun >= 1 && rawSun <= 8) {
+      if (Math.abs(rawSun - 1) > 1e-6) out.sunSize = rawSun;
+    } else {
+      markInvalid(ctx, `${path}.sunSize`);
+    }
+  }
+  return out;
 }
 
 function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderCloudSettings {
   const s = objectOf(raw, DEFAULT_RENDER_CLOUDS, path, ctx);
-  return {
+  const out: RenderCloudSettings = {
     ...s,
     auto: boolOf(s.auto, false, `${path}.auto`, ctx),
     density: numOf(s.density, 0.4, 0, 1, `${path}.density`, ctx),
@@ -985,7 +1170,22 @@ function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderC
     offsetX: numOf(s.offsetX, 0, -20000, 20000, `${path}.offsetX`, ctx),
     offsetZ: numOf(s.offsetZ, 0, -20000, 20000, `${path}.offsetZ`, ctx),
   };
+  // Aditivos (0.2.9): ausentes ficam ausentes (sem preencher padrão, para o hash antigo não mudar) e valores
+  // inválidos são descartados (o céu volta ao de sempre).
+  const raw3 = s as Record<string, unknown>;
+  delete (out as unknown as Record<string, unknown>).style;
+  delete (out as unknown as Record<string, unknown>).altocumulus;
+  delete (out as unknown as Record<string, unknown>).preset;
+  delete (out as unknown as Record<string, unknown>).haze;
+  delete (out as unknown as Record<string, unknown>).skyBoost;
+  if (raw3.style === 'layered') out.style = 'layered';
+  if (typeof raw3.altocumulus === 'number') out.altocumulus = numOf(raw3.altocumulus, 0, 0, 1, `${path}.altocumulus`, ctx);
+  if (typeof raw3.preset === 'string' && (RENDER_CLOUD_PRESETS as readonly string[]).includes(raw3.preset)) out.preset = raw3.preset as RenderCloudPreset;
+  if (typeof raw3.haze === 'number') out.haze = numOf(raw3.haze, 0.2, 0, 1, `${path}.haze`, ctx);
+  if (typeof raw3.skyBoost === 'number') out.skyBoost = numOf(raw3.skyBoost, 0.3, 0, 1, `${path}.skyBoost`, ctx);
+  return out;
 }
+
 
 function normalizeWind(raw: unknown, path: string, ctx: NormalizeCtx): RenderWindSettings {
   const s = objectOf(raw, DEFAULT_RENDER_WIND, path, ctx);
@@ -1089,7 +1289,7 @@ function normalizeExposure(raw: unknown, path: string, ctx: NormalizeCtx): Rende
     auto: mode !== 'manual',
     mode,
     target: numOf(s.target, 0.18, 0.05, 0.95, `${path}.target`, ctx),
-    ev: numOf(s.ev, 0, -5, 5, `${path}.ev`, ctx),
+    ev: numOf(s.ev, 0, -18, 10, `${path}.ev`, ctx),
     adaptationSpeed: numOf(s.adaptationSpeed, 2, 0.1, 10, `${path}.adaptationSpeed`, ctx),
   };
 }
@@ -1106,6 +1306,7 @@ function normalizeGrade(raw: unknown, path: string, ctx: NormalizeCtx): RenderGr
     bloom: numOf(s.bloom, 0.1, 0, 1, `${path}.bloom`, ctx),
     lensFlare: numOf(s.lensFlare, 0.1, 0, 1, `${path}.lensFlare`, ctx),
     chromaticAberration: numOf(s.chromaticAberration, 0, 0, 1, `${path}.chromaticAberration`, ctx),
+    ...(s.nightLook === undefined ? {} : { nightLook: boolOf(s.nightLook, true, `${path}.nightLook`, ctx) }),
   };
 }
 
@@ -1417,6 +1618,27 @@ function normalizePhoto(raw: unknown, path: string, ctx: NormalizeCtx): RenderPh
       `${path}.chromaticAberration`,
       ctx,
     ),
+    ...(raw.godRays === undefined
+      ? {}
+      : {
+          godRays: numOf(
+            raw.godRays,
+            0,
+            RENDER_PHOTO_LIMITS.godRaysMin,
+            RENDER_PHOTO_LIMITS.godRaysMax,
+            `${path}.godRays`,
+            ctx,
+          ),
+        }),
+    ...(['sunGlow', 'sunStar', 'sunGhosts'] as const).reduce<Partial<Record<'sunGlow' | 'sunStar' | 'sunGhosts', number>>>(
+      (acc, key) => {
+        if (raw[key] !== undefined) {
+          acc[key] = numOf(raw[key], RENDER_SUN_FX_DEFAULTS[key], RENDER_PHOTO_LIMITS.sunFxMin, RENDER_PHOTO_LIMITS.sunFxMax, `${path}.${key}`, ctx);
+        }
+        return acc;
+      },
+      {},
+    ),
   };
 }
 
@@ -1439,9 +1661,9 @@ function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): Render
 }
 
 /**
- * Amostras da captura na leitura (0.2.8): ausente = padrão (128, Alta); inteiro de 0 a 1024 passa; inteiro
+ * Amostras da captura na leitura (0.2.8): ausente = padrão (32, Alta); inteiro de 0 a 1024 passa; inteiro
  * acima de 1024 (até o teto antigo de 65 536) é limitado a 1024 (o antigo padrão 64 sem `level` salvo
- * vira o novo padrão, 128/Alta; com `level` salvo é respeitado); qualquer outra coisa é inválida (aviso + padrão).
+ * vira o novo padrão, 32/Alta; com `level` salvo é respeitado); qualquer outra coisa é inválida (aviso + padrão).
  */
 function normalizeSamples(raw: unknown, level: unknown, path: string, ctx: NormalizeCtx): number {
   const padrao = DEFAULT_RENDER_OUTPUT.samples;
@@ -1450,6 +1672,7 @@ function normalizeSamples(raw: unknown, level: unknown, path: string, ctx: Norma
     if (raw > RENDER_MAX_OUTPUT_SAMPLES) return RENDER_MAX_OUTPUT_SAMPLES;
     const nivelSalvo = typeof level === 'string' && (level === 'custom' || RENDER_OUTPUT_LEVELS.some((l) => l.id === level));
     if (raw === RENDER_LEGACY_DEFAULT_SAMPLES && !nivelSalvo) return padrao;
+    if (typeof level === 'string' && RENDER_LEGACY_LEVEL_SAMPLES[level] === raw) return RENDER_OUTPUT_LEVELS.find((l) => l.id === level)?.samples ?? raw;
     return raw;
   }
   markInvalid(ctx, path);
@@ -1942,7 +2165,13 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
   latitude: a.latitude,
   longitude: a.longitude,
   trueNorthOffset: a.trueNorthOffset,
-  sun: { intensity: a.sun.intensity, moonIntensity: a.sun.moonIntensity, moonSize: a.sun.moonSize, starBrightness: a.sun.starBrightness },
+  sun: {
+    intensity: a.sun.intensity,
+    moonIntensity: a.sun.moonIntensity,
+    moonSize: a.sun.moonSize,
+    starBrightness: a.sun.starBrightness,
+    ...(typeof a.sun.sunSize === 'number' && Math.abs(a.sun.sunSize - 1) > 1e-6 ? { sunSize: a.sun.sunSize } : {}),
+  },
   clouds: {
     // Aditivo: `false` fica fora do fio (o Rust também o omite), preservando o hash anterior.
     ...(a.clouds.auto === true ? { auto: true } : {}),
@@ -1954,6 +2183,12 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     thickness: a.clouds.thickness,
     offsetX: a.clouds.offsetX,
     offsetZ: a.clouds.offsetZ,
+    // Aditivos (0.2.9): ausentes ficam fora do fio, preservando o hash anterior.
+    ...(a.clouds.style === 'layered' ? { style: 'layered' } : {}),
+    ...(typeof a.clouds.altocumulus === 'number' ? { altocumulus: a.clouds.altocumulus } : {}),
+    ...(typeof a.clouds.preset === 'string' ? { preset: a.clouds.preset } : {}),
+    ...(typeof a.clouds.haze === 'number' ? { haze: a.clouds.haze } : {}),
+    ...(typeof a.clouds.skyBoost === 'number' ? { skyBoost: a.clouds.skyBoost } : {}),
   },
   wind: { strength: a.wind.strength, direction: a.wind.direction },
   fog: { density: a.fog.density, height: a.fog.height, steps: a.fog.steps },
@@ -1983,6 +2218,7 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     bloom: a.grade.bloom,
     lensFlare: a.grade.lensFlare,
     chromaticAberration: a.grade.chromaticAberration,
+    ...(typeof a.grade.nightLook === 'boolean' ? { nightLook: a.grade.nightLook } : {}),
   },
   // Aditivo: só entra no fio quando o projeto materializa o bloco; ausente mantém o hash antigo.
   ...(a.volumetric !== undefined

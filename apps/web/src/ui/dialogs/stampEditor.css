@@ -1,0 +1,31 @@
+/* Editor de carimbo e janela de modelos de prancha (0.2.9). Só tokens do tema. */
+.pr29-editor { display: grid; grid-template-columns: 260px minmax(360px, 1fr) 280px; gap: 12px; min-height: 420px; outline: none; }
+.pr29-side, .pr29-props { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-y: auto; max-height: 70vh; }
+.pr29-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pr29-toolbar { flex-wrap: wrap; }
+.pr29-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+.pr29-scroll { flex: 1; min-height: 220px; max-height: 62vh; overflow: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); }
+.pr29-canvas { display: block; width: calc(var(--pr29-zoom, 1) * 100%); height: auto; background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r, 4px); touch-action: none; user-select: none; }
+.pr29-paper { fill: var(--sheet, var(--panel)); stroke: var(--line-strong); stroke-width: 0.2; }
+.pr29-grid line { stroke: var(--line); stroke-width: 0.08; opacity: 0.55; }
+.pr29-grid line.major { stroke: var(--line-strong); stroke-width: 0.12; opacity: 0.7; }
+.pr29-hit { fill: transparent; stroke: none; cursor: move; }
+.pr29-hit:hover { stroke: var(--accent); stroke-width: 0.25; stroke-dasharray: 1 0.8; }
+.pr29-hit.on { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 0.35; stroke-dasharray: none; }
+.pr29-handle { fill: var(--accent-fg, var(--panel)); stroke: var(--accent); stroke-width: 0.3; cursor: pointer; }
+.pr29-logo-ph rect, .pr29-logo-ph line { fill: none; stroke: var(--fg-faint); stroke-width: 0.25; stroke-dasharray: 1 0.8; }
+.pr29-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.pr29-item { width: 100%; text-align: left; background: transparent; color: var(--fg); border: 1px solid transparent; border-radius: 3px; padding: 2px 6px; font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr29-item:hover { border-color: var(--line-strong); }
+.pr29-item.on { background: var(--accent-soft); border-color: var(--accent); }
+.pr29-tpl-grid { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.4fr); gap: 12px; }
+.pr29-tpl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow-y: auto; }
+.pr29-tpl-card { width: 100%; text-align: left; background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.pr29-tpl-card.on { background: var(--accent-soft); border-color: var(--accent); }
+.pr29-tpl-card small { color: var(--fg-soft); }
+.pr29-thumb { width: 100%; height: 70px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; }
+.pr29-thumb-paper { fill: var(--sheet, var(--panel)); stroke: var(--line-strong); stroke-width: 0.8; }
+.pr29-thumb-stamp { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 0.8; }
+.pr29-guide-row { display: flex; align-items: center; gap: 8px; }
+.pr29-free-row { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+.pr29-textarea { width: 100%; box-sizing: border-box; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 3px; padding: 4px 6px; resize: vertical; }

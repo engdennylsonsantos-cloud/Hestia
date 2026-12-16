@@ -201,6 +201,9 @@ export function DimensionFamiliesDialog(): ReactElement {
             {selectRow('leaderOrigin', t('dlt_fld_leader_origin'), LEADER_ORIGIN_OPTIONS)}
             {selectRow('textFit', t('dlt_fld_text_fit'), TEXT_FIT_OPTIONS)}
             {selectRow('unit', t('dlt_fld_unit_measure'), UNIT_OPTIONS)}
+            <Row label={t('dlt_fld_show_unit')} htmlFor="dfam-showUnit">
+              <Alternar id="dfam-showUnit" checked={atual.showUnit !== false} onChange={(v) => trocar({ showUnit: v })} />
+            </Row>
             {selectRow('precision', t('dlt_fld_precision'), PRECISION_OPTIONS)}
             <Row label={t('dlt_fld_prefix')} htmlFor="dfam-prefix">
               <TextField id="dfam-prefix" value={atual.prefix} onCommit={(v) => trocar({ prefix: v.slice(0, STYLE_TEXT_MAX) })} />

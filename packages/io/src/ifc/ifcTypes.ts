@@ -33,6 +33,11 @@ export interface IfcWallGeo {
   baseZ: number;
   height: number;
   /** Parede inclinada: mapa de planta (x, y, z relativa à base) e se o eixo é reto (extrusão oblíqua) ou em arco (malha); `zs` = cotas intermediárias (junção exata de arco, J4) em que a malha parte as laterais. */
+  /**
+   * Perfil de topo resolvido pelo motor (altura acima da base em cada `t` ao longo do eixo, do ponto `a` para o `b`): o topo
+   * anexado ao telhado, ao piso ou editado à mão. Só em parede reta e vertical. `height` é a altura máxima do perfil.
+   */
+  topProfile?: Array<{ t: number; h: number }>;
   tilt?: { map: (x: number, y: number, z: number) => [number, number]; straight: boolean; zs?: number[] };
 }
 
@@ -141,6 +146,8 @@ export interface IfcRampGeo {
  */
 export interface IfcGeometry {
   walls: IfcWallGeo[];
+  /** Cota resolvida de cada pilar (anexos a piso/laje/telhado); ausente = `columnElevationSpan` do modelo. */
+  columnSpans?: Record<Id, { z0: number; z1: number }>;
   openings: IfcOpeningGeo[];
   floors: Array<{ floorId: Id; prisms: IfcPrism[] }>;
   slabs: Array<{ slabId: Id; prisms: IfcPrism[] }>;
@@ -181,7 +188,7 @@ export interface IfcMassaGeo {
   mesh: { positions: number[]; indices: number[] };
   /** Número de cascas (cópias do arranjo) na malha. */
   copias: number;
-  /** Volume, áreas e altura somados sobre as cópias; ausente = sem `Pset_Hestia_Massa` de quantidades. */
+  /** Volume, áreas e altura somados sobre as cópias; ausente = sem `Hestia_Massa` de quantidades. */
   quantidades?: { volume: number; areaLateral: number; areaBase: number; areaTopo: number; altura: number };
 }
 
@@ -220,12 +227,35 @@ export interface IfcCurtainQuantities {
   mullionLength: number;
 }
 
-/** Parede cortina resolvida pelo kernel: contorno em planta (para a face externa), instâncias e quantitativos. */
+/** Esquadria de célula da cortina: peças do modelo único no sistema local do vão, com posição absoluta na parede. */
+export interface IfcCurtainOpeningGeo {
+  /** Id estável da esquadria virtual (`cortina-esq|...`). */
+  openingId: Id;
+  /** Tipo de abertura do projeto (`IFCDOORTYPE`/`IFCWINDOWTYPE`). */
+  typeId: Id;
+  kind: 'door' | 'window';
+  /** Centro do vão em planta (mundo). */
+  center: IfcPoint;
+  /** Direção ao longo da parede (unitária). */
+  u: IfcPoint;
+  width: number;
+  height: number;
+  /** Cota absoluta do peitoril/base do vão. */
+  sillZ: number;
+  thickness: number;
+  parts: IfcOpeningPartGeo[];
+  mark?: string;
+  flipHand?: boolean;
+}
+
+/** Parede cortina resolvida pelo kernel: contorno em planta (para a face externa), instâncias, esquadrias e quantitativos. */
 export interface IfcCurtainWallGeo {
   wallId: Id;
   /** Contorno da cortina em planta (um polígono: [contorno]), para decidir se a face dá para fora. */
   footprint: IfcPolygon;
   instances: IfcCurtainInstanceGeo[];
+  /** Esquadrias das células da cortina (agregadas à `IFCCURTAINWALL`, sem vão nem contenção própria). */
+  openings?: IfcCurtainOpeningGeo[];
   quantities: IfcCurtainQuantities;
 }
 

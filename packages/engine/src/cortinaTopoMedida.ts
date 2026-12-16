@@ -165,12 +165,12 @@ export function cobertura(tris: Map<number, Tri[]>, L: number, H: number, topo: 
         // (a borda de um polígono inclinado cai entre duas amostras) é ruído da medida, não falta de peça.
         if (vazio(i, j) && vazio(i + 1, j) && vazio(i, j + 1) && vazio(i + 1, j + 1)) {
           r.furos++;
-          if (r.exemplosFuros.length < 6) r.exemplosFuros.push({ s: +s.toFixed(3), z: +z.toFixed(3) });
+          if (r.exemplosFuros.length < 6) r.exemplosFuros.push({ s: +s.toFixed(3), z: +z.toFixed(3) }); // units-ok: amostras do diagnóstico (formato de máquina)
         }
         if (dupla(i, j) && dupla(i + 1, j) && dupla(i, j + 1) && dupla(i + 1, j + 1)) r.sobrepostos++;
       } else if (p + outros[k]! > 0 && z > topo(s) + 0.0025) {
         r.forasDoContorno++;
-        if (r.exemplosFora.length < 6) r.exemplosFora.push({ s: +s.toFixed(3), z: +z.toFixed(3) });
+        if (r.exemplosFora.length < 6) r.exemplosFora.push({ s: +s.toFixed(3), z: +z.toFixed(3) }); // units-ok: amostras do diagnóstico (formato de máquina)
       }
     }
   }

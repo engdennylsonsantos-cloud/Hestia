@@ -10,6 +10,7 @@ import type { RampToolOptions } from './rampOptions.ts';
 import type { StructuralAnchorPreset } from './structuralPresets.ts';
 import type { Lang } from './i18n.ts';
 import type { ModoMassa, PerfilTipo } from './massToolOpcoes.ts';
+import type { OrigemDoTraco } from './tuboOrigem.ts';
 
 export type SnapKind = 'endpoint' | 'face' | 'core' | 'midpoint' | 'intersection' | 'perpendicular' | 'nearest' | 'alignment' | 'ortho' | 'polar' | 'grid' | 'center' | 'tangent' | 'topFace' | 'contour' | 'none';
 
@@ -29,8 +30,8 @@ export interface Inference {
   z?: number;
 }
 
-/** Tom da prévia: os da escada e o de erro (abertura sem espaço, em vermelho). */
-export type PreviewTone = StairTone | 'invalid';
+/** Tom da prévia: os da escada, o de erro (abertura sem espaço, em vermelho) e os da cobertura do preventivo (M94: verde alcançado, vermelho não alcançado). */
+export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached';
 
 /** O que a ferramenta mostra antes do clique (docs/03 §5: pré-visualização sempre). */
 export type PreviewItem =
@@ -40,9 +41,11 @@ export type PreviewItem =
   | { kind: 'wallBand'; a: Vec2; b: Vec2; thickness: number; sMid: number; sag?: number }
   | { kind: 'label'; at: Vec2; text: string; dimensionStyle?: boolean; rotation?: number }
   | { kind: 'point'; at: Vec2 }
+  /** Alça de salto/vértice da linha de corte segmentada. */
+  | { kind: 'sectionHandle'; at: Vec2 }
   | { kind: 'highlight'; ids: Id[] }
   /** Linha de corte ou elevação com a seta do lado de visão (a pré-visualização usa `dashed`). */
-  | { kind: 'sectionLine'; a: Vec2; b: Vec2; dashed?: boolean; label?: string; elevation?: boolean };
+  | { kind: 'sectionLine'; a: Vec2; b: Vec2; vertices?: Vec2[]; dashed?: boolean; label?: string; elevation?: boolean };
 
 /** Contexto de uma vista de corte/elevação para as ferramentas que também funcionam nela. */
 export interface SectionToolContext {
@@ -54,6 +57,10 @@ export interface SectionToolContext {
   setAnnotations(annotations: SectionAnnotations | undefined): void;
   /** Contexto de inferência em coordenadas (t, z) da seção, usando só o que está visível. */
   inferContext(extra?: Partial<InferContext>): InferContext;
+  /** Geometria da linha de corte/elevação em planta (`a -> b`, profundidade `depth`). */
+  line?: { a: Vec2; b: Vec2; depth: number };
+  /** Verdadeiro quando a vista ativa é uma elevação (plano frontal). */
+  elevation?: boolean;
   /** Resultado cacheado da seção ativa (geometria já ocluída/visível), em (t,z). */
   result(): SectionResult;
   /** Elementos ocultos nesta vista (Hide in View, isolar, categorias): não são alvo de clique nem de alinhamento. Ausente = nenhum. */
@@ -95,6 +102,12 @@ export interface ToolEnv {
    * Mensagem “Pertence a <disciplina>; …” para o elemento bloqueado, no idioma da interface. Ausente = sem mensagem.
    */
   mensagemBloqueado?(id: Id): string | null;
+  /** Abre o traçado de Tubo ou Eletroduto na porta livre do componente `id` (Dividir com tê: o ramal). Ausente = só avisa. */
+  abrirTracado?(componentId: Id): void;
+  /** Abre o traçado já na porta escolhida (alça de ligação da peça selecionada), com o DN e a cota da porta. Ausente = só avisa. */
+  iniciarTracadoEm?(origem: OrigemDoTraco): void;
+  /** Alça de ligação: começa Tubo/Eletroduto na porta `ligacaoId` do componente; `destino` (arraste) já lança o primeiro trecho até lá. */
+  iniciarTuboDaLigacao?(componentId: Id, ligacaoId: string, destino?: PointerInfo): void;
   /** Planta de área aberta na vista, quando a planta ativa é uma planta de área; null/ausente na planta de piso. */
   areaPlanId?(): Id | null;
   /**
@@ -125,8 +138,8 @@ export interface ToolEnv {
   confirm?(message: string): boolean | Promise<boolean>;
   /** Pede à interface para voltar à ferramenta de seleção. */
   done(): void;
-  /** Troca para a ferramenta Porta ou Janela normal (ex.: porta na cortina clicada numa parede comum). Ausente = a ferramenta só avisa. */
-  trocarFerramenta?(id: 'door' | 'window'): void;
+  /** Troca para a ferramenta Porta, Janela ou Ligar a partir da ferramenta ativa. Ausente = a ferramenta só avisa. */
+  trocarFerramenta?(id: 'door' | 'window' | 'ligar'): void;
   /** Abre uma vista de corte/elevação na área de desenho. Ausente = a interface não abre a vista sozinha. */
   openView?(id: Id): void;
   /** Ferramenta "Definir norte na planta": recebe o ângulo medido (graus) para reabrir a Localização preenchida. */
@@ -168,6 +181,7 @@ export type ArrayAnchor = 'second' | 'last';
  * segunda parede; 'varios' acumula paredes com Shift e aplica todas na referência.
  */
 export type TrimMode = 'canto' | 'unico' | 'varios';
+export type SplitTuboInserir = 'luva' | 'uniao' | 'te' | 'livre';
 
 /** Quais capturas estão ligadas (AutoCAD / Revit Snaps). */
 export interface SnapOptions {
@@ -254,11 +268,17 @@ export type BeamDrawShape =
 export interface ToolOptions {
   /** Capturas ligadas; ausente = padrão. */
   snap?: SnapOptions;
+  /** Plano de trabalho 3D (0.2.9): nível ativo (padrão), face sob o cursor ou outro nível. Ver `planoTrabalho3d.ts`. */
+  plano3d?: import('./planoTrabalho3d.ts').ConfigPlano3D;
+  /** Anexar topo/base: 'top' (padrão) ou 'base'. Lido pela ferramenta `attachroof` a cada aplicação. */
+  attachKind?: 'top' | 'base';
   wallTypeId: Id;
   locationLine: LocationLine;
   wallHeight: number;
   /** Restrições padrão para paredes novas. `null` mantém o topo livre e usa `wallHeight`. */
   wallBaseOffset?: number;
+  /** Restrição da base escolhida na criação (planta e 3D). Ausente/null = o nível do plano de trabalho (ativo, ou o do piso/face no 3D). */
+  wallBaseLevelId?: Id | null;
   wallTopLevelId?: Id | null;
   wallTopOffset?: number;
   wallFlipped?: boolean;
@@ -295,6 +315,15 @@ export interface ToolOptions {
   openingSillOverride?: number | null;
   placementMark?: string;
   placementComments?: string;
+  /**
+   * Modo "clicar no ambiente" da ferramenta Componente (ficha M45): id do kit em colocação. Ausente = componente comum. O clique
+   * dentro de um ambiente aplica o kit inteiro; R gira a prévia. As opções voltam a vazio ao sair da ferramenta.
+   */
+  kitAmbienteId?: string;
+  /** Quartos de volta (0–3) da prévia do kit; R avança um. */
+  kitGiros?: number;
+  /** "Ligar à rede" escolhido na paleta do kit: o aplicador registrado pela interface liga os aparelhos criados (M13). */
+  kitLigarAoAplicar?: boolean;
   roomName?: string;
   roomNumber?: string;
   roomHeightOffset?: number;
@@ -331,6 +360,10 @@ export interface ToolOptions {
   tagOrientation?: 'horizontal' | 'vertical';
   regionMask?: boolean;
   regionColor?: string;
+  /** Tipo (família) das regiões preenchidas novas (`Project.filledRegionTypes`); ausente = Sólida. */
+  regionTypeId?: Id;
+  /** Posição das regiões novas em relação ao modelo; ausente = na frente. */
+  regionPosition?: 'front' | 'back';
   /** Estilo de linha (`Project.lineStyles`) das linhas de detalhe novas; ausente = Fina. */
   detailLineStyleId?: Id;
   /** Rótulo de comprimento das linhas novas: ausente herda do estilo. */
@@ -365,6 +398,8 @@ export interface ToolOptions {
   footingEccentricityY?: number;
   /** Guarda-corpo: tipo usado pela ferramenta ao criar. Ausente = o padrão do projeto. */
   railingTypeId?: Id;
+  /** Brise: tipo usado pela ferramenta ao criar. Ausente = o padrão do projeto. */
+  briseTypeId?: Id;
   orthoLock: boolean;
   /** Grupo Orto/Polar; ausente usa `orthoLock` para compatibilidade. */
   angleMode?: AngleMode;
@@ -380,6 +415,8 @@ export interface ToolOptions {
   offsetDistance: number;
   /** Aparar/Estender: canto (duas paredes), um elemento (só a segunda muda) ou vários (Shift+clique). Ausente = vários. */
   trimMode?: TrimMode;
+  /** Dividir sobre tubo ou eletroduto (ficha F6a): o que entra no corte. Ausente = luva. */
+  splitTuboInserir?: SplitTuboInserir;
   rotateCopy: boolean;
   mirrorCopy: boolean;
   offsetCopy: boolean;
@@ -396,6 +433,8 @@ export interface ToolOptions {
   floorOffset: number;
   /** Estender até o núcleo (perímetro do piso): o contorno avança por baixo do reboco até a face do núcleo. Ausente = falso. */
   floorCore?: boolean;
+  /** Piso, laje, forro e telhado no 3D: escolher paredes (o clique na parede acrescenta a face/eixo ao contorno). Ausente = falso. */
+  outlinePickWalls?: boolean;
   /** Parede paralela: distância medida entre faces (padrão) ou entre eixos. */
   offsetFrom?: 'axis' | 'face';
   /** Tipo, deslocamento do topo (m) e inclinação (%) da ferramenta Laje e de "Definir inclinação". */
@@ -409,6 +448,9 @@ export interface ToolOptions {
   roofTypeId?: Id;
   roofSlope?: number;
   roofOverhang?: number;
+  /** Poço (abertura na laje/piso): níveis de base e de topo escolhidos na barra. Ausentes = o nível da face e o seguinte. */
+  shaftBaseLevelId?: Id;
+  shaftTopLevelId?: Id;
   /** Deslocamento do beiral (m). `null` = automático: altura da parede mais alta do nível, ou 2,8 m sem paredes. */
   roofOffset?: number | null;
   /** Grade (ferramenta `grid`): modo de desenho e tipo. Ausente = linha, primeiro tipo padrão. */
@@ -419,12 +461,26 @@ export interface ToolOptions {
   stairRun?: StairRunToolOptions;
   /** Rampa (ferramenta `ramp`). Ausente = reta, modo comprimento e padrões do tipo. */
   ramp?: RampToolOptions;
+  /** Piscina (ferramenta `pool`): tipo e forma pronta. Ausentes = primeiro tipo do projeto e retangular. */
+  poolTypeId?: Id;
+  poolShape?: 'rect' | 'lshape' | 'oval' | 'circle' | 'free';
   /** Massa (ferramenta `mass`): modo, perfil, altura (m) e lados do polígono. Ausente = padrões da ficha T1a (extrusão, círculo, 9 m, 6 lados). */
   mass?: { modo: ModoMassa; perfil: PerfilTipo; altura: number; lados: number };
   /** Componente (ferramenta `component`): família escolhida na barra de opções. Ausente = nenhuma. */
   componentFamilyId?: Id;
   /** Tipo da família (`null` = tipo padrão da família). */
   componentTypeId?: Id | null;
+  /** Luminária de teto: coloca a caixa octogonal no forro junto com ela. Ausente = ligado; `false` desliga. */
+  caixaNoForro?: boolean;
+  /** Peça em linha (ferramenta `pecaLinha`): família escolhida e giro em torno do eixo (múltiplos de 90°). */
+  pecaLinhaFamilyId?: Id;
+  pecaLinhaGiro?: number;
+  /** Profundidade de trabalho (m) em relação ao plano de corte/elevação. */
+  vistaProfundidade?: number;
+  /** Grade de chuveiros no ambiente (M96): ligar à rede de incêndio via M13 ao confirmar. */
+  gradeLigarRede?: boolean;
+  /** T2: proposta de inserir caixa de passagem no vértice quando o eletroduto rígido muda de direção fora de 0°/45°/90°. */
+  propostaCaixaVertice?: { anguloGraus: number; motivo: string };
 }
 
 export interface PointerInfo {
@@ -440,6 +496,48 @@ export interface PointerInfo {
   hit3d?: Id | null;
   /** Vista 3D: altura absoluta (m) do ponto da superfície sob o cursor (com `hit3d`). Ausente na planta. */
   hitZ?: number;
+  /** Vista 3D: raio do mouse no mundo e candidatos de superfície em ordem. */
+  ray3d?: Raio3DInfo;
+  superficies3d?: readonly Superficie3DInfo[];
+  /** Vista 3D: a câmera em pixels (tolerância dos snaps em pixels de tela, como na planta, e snap entre níveis pela tela). */
+  tela3d?: Tela3DInfo;
+}
+
+/** Câmera da vista 3D vista pelas ferramentas: só o que os snaps precisam, sem depender da biblioteca gráfica. */
+export interface Tela3DInfo {
+  /** Posição do cursor na tela (pixels do viewport). */
+  cursorPx: readonly [number, number];
+  /** Metros do mundo que um pixel de tela cobre na profundidade de `p` (perspectiva: cresce com a distância da câmera). */
+  metrosPorPixel(p: readonly [number, number, number]): number;
+  /** Ponto do mundo em pixels de tela; null atrás da câmera ou fora do volume visível. */
+  projetar(p: readonly [number, number, number]): readonly [number, number] | null;
+}
+
+export interface Raio3DInfo {
+  origem: readonly [number, number, number];
+  direcao: readonly [number, number, number];
+}
+
+export interface Superficie3DInfo {
+  elementId: Id;
+  ponto: readonly [number, number, number];
+  distancia: number;
+}
+
+export interface SegmentoPrevia3D {
+  a: readonly [number, number, number];
+  b: readonly [number, number, number];
+  dashed?: boolean;
+  invalid?: boolean;
+  point?: readonly [number, number, number];
+  /** Marcador de snap em ponto de ligação 3D: 'livre' (anel azul) ou 'ativa' (anel duplo + seta verde). */
+  portKind?: 'livre' | 'ativa';
+  normal?: readonly [number, number, number];
+  label?: string;
+  /** Eixo do mundo que o segmento indica (inferência 3D): a vista pinta X vermelho, Y verde, Z azul. */
+  eixo?: 'x' | 'y' | 'z';
+  /** Linha da grade do plano de trabalho (traço fino e discreto, sem tracejado azul). */
+  grade?: boolean;
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */
@@ -484,6 +582,8 @@ export interface Tool {
   drag?(p: PointerInfo): void;
   up?(p: PointerInfo): void;
   preview(): PreviewItem[];
+  /** Prévia em 3D (M22): segmentos e marcador de snap no espaço 3D do mundo. Ausente fora das ferramentas 3D. */
+  preview3d?(): SegmentoPrevia3D[];
   /** Cursor "não permitido": verdadeiro quando o clique agora não grava nada (sem alvo válido). Ausente = nunca. */
   blocked?(): boolean;
   /** Recalcula a prévia no último ponteiro (ex.: o resultado do corte foi publicado depois da última passada). */
@@ -498,4 +598,8 @@ export interface Tool {
   adjust?(): boolean;
   /** Rótulo do campo numérico pendente (ex.: "Comprimento"), ou null se a ferramenta não espera valor. */
   inputPrompt(): string | null;
+  /** Há um passo em andamento que o primeiro Esc cancela (ex.: origem do Tubo/Ligar já escolhida). */
+  emAndamento?(): boolean;
+  /** Começa o Ligar numa porta livre já resolvida (clique perto do ponto de ligação no 3D). */
+  iniciarNaLigacao?(componentId: Id, ligacaoId: string): boolean;
 }

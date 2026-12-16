@@ -11,6 +11,7 @@ import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
 import { GerenciadorKernelV2 } from '../packages/geom/src/kernel/v2/gerenciador.ts';
 import { planDxf, sectionDxf } from '../apps/web/src/editor/dxfExport.ts';
 import { ifcGeometryOf, projectIfcComAvisos } from '../apps/web/src/editor/ifcExport.ts';
+import { dumpIfc } from './dumpIfc.ts';
 import { addSheetAction, addViewAction, sheetsPdfOf } from '../apps/web/src/editor/sheetActions.ts';
 
 const caminho = caminhoDoWasm();
@@ -60,6 +61,7 @@ describe('terreno no IFC com o kernel real', () => {
     expect(Math.max(...z)).toBeLessThan(10 + 1e-9);
     const { texto, avisos } = projectIfcComAvisos(s.project, DATA, 'pt');
     expect(avisos).toEqual([]);
+    dumpIfc('terreno', texto);
     expect(count(texto, 'IFCGEOGRAPHICELEMENT')).toBe(1);
     expect(texto.split('\n').find((l) => l.includes('=IFCGEOGRAPHICELEMENT('))).toContain('.TERRAIN.');
     expect(texto.split('\n').find((l) => l.includes('=IFCSITE('))).toMatch(/,700\.0+,\$,\$\);$/);

@@ -782,7 +782,7 @@ Dentro de uma fase, **Rust e TS** (UI, quantidades) rodam juntos depois que o JS
 ## 11. Quantidades, IFC e DXF (resumo; detalhes em §5.7, §7.8 e na fase 6)
 
 - **Quantidades:** §5.7. Agregação em `engine/src/curtainQuantities.ts` (TS só soma o que `quant_cortina` devolve). Entra no quadro de elementos por tipo, no de materiais (por `materialId` de montantes e painéis) e no quantitativo de esquadrias (célula-porta).
-- **IFC (esquema IFC4, `io/src/ifc/ifcCurtainWall.ts`):** `IFCCURTAINWALL` contido no pavimento; partes por `IFCRELAGGREGATES`: `IFCPLATE` (`CURTAIN_PANEL` vidro, `SHEET` sólido), `IFCMEMBER` (`MULLION`), `IFCDOOR`/`IFCWINDOW` das células; geometria por `IFCMAPPEDITEM` por protótipo; `Pset_CurtainWallCommon` e `Qto_CurtainWallBaseQuantities`; `IFCCURTAINWALLTYPE` por `WallType`. Escolhas de enumeração e a presença de porta agregada à cortina: [A CONFIRMAR] com BIMcollab, Solibri e Revit na fase 6.
+- **IFC (esquema IFC4, `io/src/ifc/ifcCurtainWall.ts`):** `IFCCURTAINWALL` contido no pavimento; partes por `IFCRELAGGREGATES`: `IFCPLATE` (`CURTAIN_PANEL` vidro, `SHEET` sólido), `IFCMEMBER` (`MULLION`), `IFCDOOR`/`IFCWINDOW` das células; geometria por `IFCMAPPEDITEM` por protótipo; `Pset_CurtainWallCommon` e `Qto_CurtainWallQuantities`; `IFCCURTAINWALLTYPE` por `WallType`. Escolhas de enumeração e a presença de porta agregada à cortina: [A CONFIRMAR] com visualizadores de referência na fase 6.
 - **DXF R2000:** planta em três níveis (reusa `cortina_planta`) com camadas separadas por papel; elevação e corte pela consulta 103.
 
 ---

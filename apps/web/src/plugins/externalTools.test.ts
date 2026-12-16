@@ -17,16 +17,20 @@ describe('Suplementos › Ferramentas externas', () => {
     ACTIONS.externalTools.run();
     expect(useUi.getState().dialog).toBe('externalTools');
   });
-  it('as demais abas "em breve" continuam desabilitadas e Colaborar expõe ações de sessão', () => {
-    const analisar = TABS.find((t) => t.id === 'analisar')!.panels.flatMap((p) => p.items);
-    expect(analisar.every((i) => i.kind === 'soon')).toBe(true);
+  // Pré-moldado segue "em breve"; Sistemas, Analisar e Aço têm ações reais e Colaborar expõe ações de sessão.
+  it('Pré-moldado segue "em breve", Sistemas, Analisar e Aço têm ações reais e Colaborar expõe ações de sessão', () => {
+    const soon = TABS.filter((t) => t.id === 'premoldado')
+      .flatMap((t) => t.panels.flatMap((p) => p.items));
+    expect(soon.every((i) => i.kind === 'soon')).toBe(true);
 
-    const sistemas = TABS.find((t) => t.id === 'sistemas')!.panels.flatMap((p) => p.items);
-    expect(sistemas.filter((i) => i.kind !== 'soon')).toMatchObject([{ kind: 'action', action: 'lightFixture' }]);
-
-    const aco = TABS.find((t) => t.id === 'aco')!.panels.flatMap((p) => p.items)
-      .flatMap((i) => (i.kind === 'stack' ? i.items : [i]));
-    expect(aco.every((i) => i.kind === 'soon')).toBe(true);
+    const desenrolar = (items: typeof TABS[number]['panels'][number]['items']): typeof items =>
+      items.flatMap((i) => (i.kind === 'stack' ? desenrolar(i.items) : i.kind === 'split' ? desenrolar([i.main, ...i.menu]) : [i]));
+    const acoes = (id: string): string[] => desenrolar(TABS.find((t) => t.id === id)!.panels.flatMap((p) => p.items))
+      .filter((i) => i.kind === 'action')
+      .map((i) => (i.kind === 'action' ? i.action : ''));
+    expect(acoes('sistemas')).toEqual(expect.arrayContaining(['familiasHidro', 'catalogoMep', 'familiasEletrico', 'familiasHvac']));
+    expect(acoes('analisar')).toEqual(expect.arrayContaining(['verificarRede', 'conferirEletrica', 'tabelasDimensionamento', 'quadroDeCargas']));
+    expect(acoes('aco')).toContain('familiasEstrutura');
 
     const colab = TABS.find((t) => t.id === 'colaborar')!;
     const colabActions = colab.panels.flatMap((p) => p.items)

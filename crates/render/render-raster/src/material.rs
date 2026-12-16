@@ -606,6 +606,15 @@ impl MaterialEntry {
         self.gpu.flags[1] = u32::from(normal.is_some());
         self.gpu.flags[2] = u32::from(rough.is_some());
         self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling);
+        // Texturas planares (uvSource = world, mapping.w == 0) carregam a cor de amostra do material
+        // como fallback e não devem ser tingidas em dobro; texturas embutidas de malha
+        // (uvSource = mesh, mapping.w == 1) já chegam brancas por padrão e preservam o fator de cor
+        // quando há ajuste de tint explícito no contrato.
+        if color.is_some() && self.gpu.mapping[3] < 0.5 {
+            self.gpu.color[0] = 1.0;
+            self.gpu.color[1] = 1.0;
+            self.gpu.color[2] = 1.0;
+        }
         self.color = color;
         self.normal = normal;
         self.rough = rough;

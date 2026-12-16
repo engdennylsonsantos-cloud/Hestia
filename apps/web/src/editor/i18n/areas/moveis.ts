@@ -1,3 +1,4 @@
+import { PT_MOVEIS_MEP, EN_MOVEIS_MEP, ES_MOVEIS_MEP, DE_MOVEIS_MEP, FR_MOVEIS_MEP, IT_MOVEIS_MEP, PL_MOVEIS_MEP } from './moveisMep.ts';
 /* eslint-disable max-lines -- shard de dicionário da frente de móveis (7 idiomas); a paridade é garantida pelo tipo. */
 /**
  * Shard de dicionário: móveis (componentes), biblioteca, montar fila, orçamento e acabamentos 3D.
@@ -183,6 +184,11 @@ export const PT_MOVEIS = {
   mov_fita_c2: 'Fita C2',
   mov_fita_l1: 'Fita L1',
   mov_fita_l2: 'Fita L2',
+  mov_fita_frente: 'Frente',
+  mov_fita_fundo: 'Fundo',
+  mov_fita_esq: 'Esq.',
+  mov_fita_dir: 'Dir.',
+  mov_lista_fita_material: 'Fita por material',
   mov_lista_furos: 'Furos',
   mov_lista_rasgos: 'Rasgos',
   mov_lista_recortes: 'Recortes',
@@ -218,6 +224,9 @@ export const PT_MOVEIS = {
   mov_acab_comp_vidro_fume: 'Vidro Reflecta Fumê',
   mov_acab_comp_aluminio: 'Alumínio Escovado',
   mov_acab_comp_cobre: 'Bronze / Cobre',
+  mov_acab_comp_aco_preto_fosco: 'Aço Preto Fosco',
+  mov_acab_comp_inox_escovado: 'Inox Escovado',
+  mov_acab_comp_laton: 'Latão',
   mov_acab_comp_vidro_incolor: 'Vidro Incolor',
   mov_acab_comp_vidro_bronze: 'Vidro Bronze',
   mov_acab_comp_vidro_verde: 'Vidro Verde',
@@ -278,6 +287,7 @@ export const PT_MOVEIS = {
   mov_luz_ajustar_teto: 'Ajustar ao teto',
   mov_status_luz_teto: '{n} luminária(s) ajustada(s) ao teto.',
   mov_undo_luz_teto: 'Ajustar luminária ao teto',
+  ...PT_MOVEIS_MEP,
 } as const;
 
 type D = Record<keyof typeof PT_MOVEIS, string>;
@@ -447,6 +457,11 @@ export const EN_MOVEIS: D = {
   mov_fita_c2: 'Edge C2',
   mov_fita_l1: 'Edge L1',
   mov_fita_l2: 'Edge L2',
+  mov_fita_frente: 'Front',
+  mov_fita_fundo: 'Back',
+  mov_fita_esq: 'Left',
+  mov_fita_dir: 'Right',
+  mov_lista_fita_material: 'Edgeband by material',
   mov_lista_furos: 'Holes',
   mov_lista_rasgos: 'Slots',
   mov_lista_recortes: 'Cutouts',
@@ -480,6 +495,9 @@ export const EN_MOVEIS: D = {
   mov_acab_comp_vidro_fume: 'Reflecta Smoked Glass',
   mov_acab_comp_aluminio: 'Brushed Aluminum',
   mov_acab_comp_cobre: 'Bronze / Copper',
+  mov_acab_comp_aco_preto_fosco: 'Matte Black Steel',
+  mov_acab_comp_inox_escovado: 'Brushed Stainless',
+  mov_acab_comp_laton: 'Brass',
   mov_acab_comp_vidro_incolor: 'Clear Glass',
   mov_acab_comp_vidro_bronze: 'Bronze Glass',
   mov_acab_comp_vidro_verde: 'Green Glass',
@@ -538,6 +556,7 @@ export const EN_MOVEIS: D = {
   mov_luz_ajustar_teto: 'Adjust to ceiling',
   mov_status_luz_teto: '{n} light fixture(s) adjusted to the ceiling.',
   mov_undo_luz_teto: 'Adjust light fixture to ceiling',
+  ...EN_MOVEIS_MEP,
 };
 
 export const ES_MOVEIS: D = {
@@ -705,6 +724,11 @@ export const ES_MOVEIS: D = {
   mov_fita_c2: 'Canto C2',
   mov_fita_l1: 'Canto L1',
   mov_fita_l2: 'Canto L2',
+  mov_fita_frente: 'Frente',
+  mov_fita_fundo: 'Fondo',
+  mov_fita_esq: 'Izq.',
+  mov_fita_dir: 'Der.',
+  mov_lista_fita_material: 'Canto por material',
   mov_lista_furos: 'Agujeros',
   mov_lista_rasgos: 'Ranuras',
   mov_lista_recortes: 'Recortes',
@@ -738,6 +762,9 @@ export const ES_MOVEIS: D = {
   mov_acab_comp_vidro_fume: 'Vidrio reflectante ahumado',
   mov_acab_comp_aluminio: 'Aluminio cepillado',
   mov_acab_comp_cobre: 'Bronce / Cobre',
+  mov_acab_comp_aco_preto_fosco: 'Acero Negro Mate',
+  mov_acab_comp_inox_escovado: 'Inox Cepillado',
+  mov_acab_comp_laton: 'Latón',
   mov_acab_comp_vidro_incolor: 'Vidrio incoloro',
   mov_acab_comp_vidro_bronze: 'Vidrio bronce',
   mov_acab_comp_vidro_verde: 'Vidrio verde',
@@ -796,6 +823,7 @@ export const ES_MOVEIS: D = {
   mov_luz_ajustar_teto: 'Ajustar al techo',
   mov_status_luz_teto: '{n} luminaria(s) ajustada(s) al techo.',
   mov_undo_luz_teto: 'Ajustar luminaria al techo',
+  ...ES_MOVEIS_MEP,
 };
 
 export const DE_MOVEIS: D = {
@@ -963,6 +991,11 @@ export const DE_MOVEIS: D = {
   mov_fita_c2: 'Kante C2',
   mov_fita_l1: 'Kante L1',
   mov_fita_l2: 'Kante L2',
+  mov_fita_frente: 'Vorne',
+  mov_fita_fundo: 'Hinten',
+  mov_fita_esq: 'Links',
+  mov_fita_dir: 'Rechts',
+  mov_lista_fita_material: 'Kantenband nach Material',
   mov_lista_furos: 'Bohrungen',
   mov_lista_rasgos: 'Nuten',
   mov_lista_recortes: 'Ausschnitte',
@@ -996,6 +1029,9 @@ export const DE_MOVEIS: D = {
   mov_acab_comp_vidro_fume: 'Reflecta-Rauchglas',
   mov_acab_comp_aluminio: 'Gebürstetes Aluminium',
   mov_acab_comp_cobre: 'Bronze / Kupfer',
+  mov_acab_comp_aco_preto_fosco: 'Stahl schwarz matt',
+  mov_acab_comp_inox_escovado: 'Edelstahl gebürstet',
+  mov_acab_comp_laton: 'Messing',
   mov_acab_comp_vidro_incolor: 'Klarglas',
   mov_acab_comp_vidro_bronze: 'Bronzeglas',
   mov_acab_comp_vidro_verde: 'Grünglas',
@@ -1054,6 +1090,7 @@ export const DE_MOVEIS: D = {
   mov_luz_ajustar_teto: 'An die Decke anpassen',
   mov_status_luz_teto: '{n} Leuchte(n) an die Decke angepasst.',
   mov_undo_luz_teto: 'Leuchte an die Decke anpassen',
+  ...DE_MOVEIS_MEP,
 };
 
 export const FR_MOVEIS: D = {
@@ -1221,6 +1258,11 @@ export const FR_MOVEIS: D = {
   mov_fita_c2: 'Chant C2',
   mov_fita_l1: 'Chant L1',
   mov_fita_l2: 'Chant L2',
+  mov_fita_frente: 'Avant',
+  mov_fita_fundo: 'Arrière',
+  mov_fita_esq: 'Gauche',
+  mov_fita_dir: 'Droite',
+  mov_lista_fita_material: 'Chant par matériau',
   mov_lista_furos: 'Perçages',
   mov_lista_rasgos: 'Rainures',
   mov_lista_recortes: 'Découpes',
@@ -1254,6 +1296,9 @@ export const FR_MOVEIS: D = {
   mov_acab_comp_vidro_fume: 'Verre réfléchissant fumé',
   mov_acab_comp_aluminio: 'Aluminium brossé',
   mov_acab_comp_cobre: 'Bronze / Cuivre',
+  mov_acab_comp_aco_preto_fosco: 'Acier noir mat',
+  mov_acab_comp_inox_escovado: 'Inox brossé',
+  mov_acab_comp_laton: 'Laiton',
   mov_acab_comp_vidro_incolor: 'Verre incolore',
   mov_acab_comp_vidro_bronze: 'Verre bronze',
   mov_acab_comp_vidro_verde: 'Verre vert',
@@ -1312,6 +1357,7 @@ export const FR_MOVEIS: D = {
   mov_luz_ajustar_teto: 'Ajuster au plafond',
   mov_status_luz_teto: '{n} luminaire(s) ajusté(s) au plafond.',
   mov_undo_luz_teto: 'Ajuster le luminaire au plafond',
+  ...FR_MOVEIS_MEP,
 };
 
 export const IT_MOVEIS: D = {
@@ -1479,6 +1525,11 @@ export const IT_MOVEIS: D = {
   mov_fita_c2: 'Bordo C2',
   mov_fita_l1: 'Bordo L1',
   mov_fita_l2: 'Bordo L2',
+  mov_fita_frente: 'Fronte',
+  mov_fita_fundo: 'Retro',
+  mov_fita_esq: 'Sinistra',
+  mov_fita_dir: 'Destra',
+  mov_lista_fita_material: 'Bordatura per materiale',
   mov_lista_furos: 'Fori',
   mov_lista_rasgos: 'Scanalature',
   mov_lista_recortes: 'Ritagli',
@@ -1512,6 +1563,9 @@ export const IT_MOVEIS: D = {
   mov_acab_comp_vidro_fume: 'Vetro riflettente fumé',
   mov_acab_comp_aluminio: 'Alluminio spazzolato',
   mov_acab_comp_cobre: 'Bronzo / Rame',
+  mov_acab_comp_aco_preto_fosco: 'Acciaio nero opaco',
+  mov_acab_comp_inox_escovado: 'Inox spazzolato',
+  mov_acab_comp_laton: 'Ottone',
   mov_acab_comp_vidro_incolor: 'Vetro incolore',
   mov_acab_comp_vidro_bronze: 'Vetro bronzo',
   mov_acab_comp_vidro_verde: 'Vetro verde',
@@ -1570,6 +1624,7 @@ export const IT_MOVEIS: D = {
   mov_luz_ajustar_teto: 'Regola al soffitto',
   mov_status_luz_teto: '{n} lampada/e regolata/e al soffitto.',
   mov_undo_luz_teto: 'Regola la lampada al soffitto',
+  ...IT_MOVEIS_MEP,
 };
 
 export const PL_MOVEIS: D = {
@@ -1737,6 +1792,11 @@ export const PL_MOVEIS: D = {
   mov_fita_c2: 'Okleina C2',
   mov_fita_l1: 'Okleina L1',
   mov_fita_l2: 'Okleina L2',
+  mov_fita_frente: 'Przód',
+  mov_fita_fundo: 'Tył',
+  mov_fita_esq: 'Lewa',
+  mov_fita_dir: 'Prawa',
+  mov_lista_fita_material: 'Okleina wg materiału',
   mov_lista_furos: 'Otwory',
   mov_lista_rasgos: 'Rowki',
   mov_lista_recortes: 'Wycięcia',
@@ -1770,6 +1830,9 @@ export const PL_MOVEIS: D = {
   mov_acab_comp_vidro_fume: 'Szkło refleksyjne przydymione',
   mov_acab_comp_aluminio: 'Aluminium szczotkowane',
   mov_acab_comp_cobre: 'Brąz / Miedź',
+  mov_acab_comp_aco_preto_fosco: 'Stal czarna matowa',
+  mov_acab_comp_inox_escovado: 'Inox szczotkowany',
+  mov_acab_comp_laton: 'Mosiądz',
   mov_acab_comp_vidro_incolor: 'Szkło bezbarwne',
   mov_acab_comp_vidro_bronze: 'Szkło brązowe',
   mov_acab_comp_vidro_verde: 'Szkło zielone',
@@ -1828,4 +1891,5 @@ export const PL_MOVEIS: D = {
   mov_luz_ajustar_teto: 'Dopasuj do sufitu',
   mov_status_luz_teto: 'Dopasowano {n} opraw(y) do sufitu.',
   mov_undo_luz_teto: 'Dopasuj oprawę do sufitu',
+  ...PL_MOVEIS_MEP,
 };

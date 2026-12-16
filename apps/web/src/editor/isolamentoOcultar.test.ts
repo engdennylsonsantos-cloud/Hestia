@@ -92,6 +92,7 @@ const ELEMENTOS: readonly ElementoDoTeste[] = [
   { id: 'cd_regiao', kind: 'terrainRegion', level: 'lv_0', categoria: 'site', disciplina: 'arquitetura' },
   { id: 'cd_lote', kind: 'lot', level: 'lv_0', categoria: 'lot', disciplina: 'arquitetura' },
   { id: 'cd_massa', kind: 'mass', level: 'lv_0', categoria: 'mass', disciplina: 'arquitetura' },
+  { id: 'cd_piscina', kind: 'pool', level: 'lv_0', categoria: 'pool', disciplina: 'arquitetura' },
   { id: 'cd_cad', kind: 'cad', level: 'lv_0', categoria: 'generic', disciplina: 'geral' },
   { id: 'cd_generico', kind: 'generic', level: 'lv_0', categoria: 'generic', disciplina: 'geral' },
   // Térreo — instalações importadas do IFC (adendo 3, fase 7): disciplina e categoria pela classe de origem.
@@ -115,6 +116,7 @@ const ELEMENTOS: readonly ElementoDoTeste[] = [
   { id: 'cd_telhado', kind: 'roof', level: 'lv_1', categoria: 'roof', disciplina: 'arquitetura' },
   { id: 'cd_rampa', kind: 'ramp', level: 'lv_1', categoria: 'ramp', disciplina: 'arquitetura' },
   { id: 'cd_guarda_corpo', kind: 'railing', level: 'lv_1', categoria: 'railing', disciplina: 'arquitetura' },
+  { id: 'cd_brise', kind: 'brise', level: 'lv_0', categoria: 'brise', disciplina: 'arquitetura' },
   { id: 'cd2_amb_dorm', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   { id: 'cd2_amb_banho', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   // Pavimento 2 — estrutura.
@@ -145,7 +147,7 @@ const POR_ID = new Map(ELEMENTOS.map((e) => [e.id, e]));
 const NIVEIS: readonly Nivel[] = ['lv_0', 'lv_1'];
 const DISCIPLINAS: readonly ElementDiscipline[] = ['arquitetura', 'estrutura', 'hidrossanitario', 'eletrico', 'hvac', 'geral'];
 const CATEGORIAS: readonly GraphicsCategory[] = [
-  'wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'ramp', 'railing', 'mass',
+  'wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'ramp', 'pool', 'railing', 'mass',
   'room', 'site', 'lot', 'generic', 'column', 'beam', 'footing', 'ceiling',
   'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment',
 ];

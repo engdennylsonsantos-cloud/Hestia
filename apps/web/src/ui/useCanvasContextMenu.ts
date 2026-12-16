@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { isFacePaintableElement, isWall, type Id } from '@hestia/model';
-import { selectedTypeId, type ToolEnv, type ToolId } from '@hestia/tools';
+import { sistemasDoComponente } from '@hestia/engine';
+import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type SectionMarkMenuTarget, type ToolEnv, type ToolId } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
 import { perimeterActions } from '../editor/perimeter.ts';
+import { insertSectionVertexAction, removeSectionVertexAction } from '../editor/sectionViewActions.ts';
 import { buildContextMenu, type ContextMenuCtx, type MenuEntry, type MenuView } from '../editor/contextMenu.ts';
 import { useI18n, toolLabel } from '../editor/i18n.ts';
 import { repeatLast, selectPrevious, useRecent } from '../editor/recentCommands.ts';
@@ -14,7 +16,10 @@ import { annotationTypeOf, selectedAnnotations } from '../editor/viewAnnotations
 import { startCreateSimilar } from '../editor/createSimilar.ts';
 import { comEditarPerimetro, EDITAR_PERIMETRO_ID, idPerimetroEditavel } from './perimeter/perimeterEditavel.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
-import { comComponente, executarComandoDeComponente, PREFIXO_COMPONENTE } from './componenteMenu.ts';
+import { comComponente, executarComandoDeComponente, FAMILIA_CAIXA_PASSAGEM, ID_CAIXA_PASSAGEM_AQUI, ID_EDITAR_SISTEMA, ID_TUBO_AQUI, PREFIXO_COMPONENTE } from './componenteMenu.ts';
+import { entrarEdicaoSistema } from '../editor/edicaoSistema.ts';
+import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
+import type { Vec2 } from '@hestia/geom';
 
 /** Menu aberto: posição na tela, o contexto em que foi montado e as entradas. */
 export interface CanvasMenu {
@@ -22,6 +27,10 @@ export interface CanvasMenu {
   y: number;
   ctx: ContextMenuCtx;
   items: MenuEntry[];
+  /** Ponto da planta (m) em que o menu foi aberto; ausente no 3D, no corte e pelo teclado. */
+  mundo?: Vec2;
+  /** Alça de vértice ou linha de corte/elevação sob o clique direito (menu e comandos de vértice). */
+  section?: SectionMarkMenuTarget;
 }
 
 export const useCanvasMenu = create<{ menu: CanvasMenu | null }>()(() => ({ menu: null }));
@@ -54,7 +63,9 @@ function contextoAtual(view: MenuView): ContextMenuCtx {
     hasSelection: ui.selection.length > 0,
     singleType: soNotas ? tipoDeNota !== null : mesmoTipoDeCoisa && !!tipo && !('error' in tipo),
     recent: rec.recent.map((id) => ({ id, label: toolLabel(id, lang) })),
-    last: rec.last ? { id: rec.last, label: toolLabel(rec.last, lang) } : null,
+    last: rec.repeatable
+      ? { id: 'repeatable', label: rec.repeatable.label }
+      : rec.last ? { id: rec.last, label: toolLabel(rec.last, lang) } : null,
     canSelectPrevious: rec.prevSelection.some((id) => p.elements[id] !== undefined),
     propsOpen: ui.propsOpen,
     browserOpen: ui.browserOpen,
@@ -72,19 +83,27 @@ function contextoAtual(view: MenuView): ContextMenuCtx {
  * Clique em elemento fora da seleção seleciona só ele (como em apps do Windows); sobre um selecionado, a seleção fica.
  * No vazio o menu é o de "sem seleção", e a seleção é mantida.
  */
-export function abrirMenuDeContexto(x: number, y: number, alvo: Id | null | undefined, view: MenuView): void {
+export function abrirMenuDeContexto(
+  x: number,
+  y: number,
+  alvo: Id | null | undefined,
+  view: MenuView,
+  mundo?: Vec2,
+  section?: SectionMarkMenuTarget,
+): void {
   if (alvo && editor.bloqueadoNaVista(alvo)) {
     editor.avisarBloqueado(alvo);
     return;
   }
   if (alvo && !useUi.getState().selection.includes(alvo)) clickSelect3d(alvo, false);
-  const ctx = contextoAtual(view);
+  const base = contextoAtual(view);
+  const ctx = section ? { ...base, sectionVertex: section.kind === 'vertex', sectionLine: section.kind === 'line' } : base;
   const noVazio = alvo === null ? { ...ctx, hasSelection: false, selectionKinds: [], singleType: false, canCopy: false } : ctx;
   const editavel = noVazio.hasSelection && idPerimetroEditavel(editor.project, useUi.getState().selection) !== null;
   const itens = comEditarPerimetro(buildContextMenu(noVazio), noVazio.lang, editavel);
   const componentes = componentesDaSelecao(editor.project, useUi.getState().selection);
-  const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies);
-  useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp } });
+  const comComp = comComponente(itens, noVazio, noVazio.lang, componentes, editor.project.componentFamilies, editor.project);
+  useCanvasMenu.setState({ menu: { x, y, ctx: noVazio, items: comComp, ...(mundo ? { mundo } : {}), ...(section ? { section } : {}) } });
 }
 
 export function fecharMenuDeContexto(): void {
@@ -121,7 +140,49 @@ function envDeComponente(): ToolEnv {
 }
 
 /** Executa o comando de uma entrada. Entradas desabilitadas ("ainda não disponível") não chegam aqui. */
-export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3dMenu, centro: { x: number; y: number }): void {
+export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3dMenu, centro: { x: number; y: number }, mundo?: Vec2): void {
+  if (id === 'sectionRemoveVertex' || id === 'sectionInsertVertex') {
+    const section = useCanvasMenu.getState().menu?.section;
+    if (!section) return;
+    const err = id === 'sectionRemoveVertex' && section.kind === 'vertex'
+      ? removeSectionVertexAction(editor.store, section.id, section.index)
+      : id === 'sectionInsertVertex' && section.kind === 'line'
+        ? insertSectionVertexAction(editor.store, section.id, section.segment, section.at)
+        : null;
+    if (err) useUi.setState({ status: err });
+    return;
+  }
+  if (id === ID_EDITAR_SISTEMA || id.startsWith(`${ID_EDITAR_SISTEMA}:`)) {
+    const sel = useUi.getState().selection;
+    const alvo = sel.length === 1 ? editor.project.elements[sel[0]!] : undefined;
+    if (alvo?.kind !== 'component') return;
+    const sistemas = sistemasDoComponente(editor.project, alvo);
+    const sistemaId = id === ID_EDITAR_SISTEMA ? sistemas[0]?.id : id.slice(ID_EDITAR_SISTEMA.length + 1);
+    if (sistemaId) entrarEdicaoSistema(editor.project, sistemaId);
+    return;
+  }
+  if (id === ID_TUBO_AQUI) { criarTuboAPartirDaqui(editor, useUi.getState().selection, mundo); return; }
+  if (id === ID_CAIXA_PASSAGEM_AQUI) {
+    const sel = useUi.getState().selection;
+    if (sel.length !== 1) return;
+    const antes = new Set(Object.keys(editor.project.elements));
+    const plano = planejarPecaEmLinha(editor.project, sel[0]!, FAMILIA_CAIXA_PASSAGEM, mundo ? { at: mundo } : {});
+    if (plano.bloqueado !== undefined) {
+      useUi.setState({ status: plano.bloqueado + (plano.sugestao ? ` ${plano.sugestao}` : '') });
+      return;
+    }
+    const r = aplicarPlanoPecaEmLinha(envDeComponente(), plano, 'Inserir caixa de passagem');
+    if (!r.ok) {
+      useUi.setState({ status: r.motivo ?? '' });
+      return;
+    }
+    const caixa = Object.values(editor.project.elements).find(
+      (e) => e.kind === 'component' && !antes.has(e.id) && e.familyId === FAMILIA_CAIXA_PASSAGEM,
+    );
+    if (caixa) useUi.setState({ selection: [caixa.id] });
+    useUi.setState({ status: plano.nota ?? '' });
+    return;
+  }
   if (id.startsWith('recent:')) { editor.setTool(id.slice('recent:'.length) as ToolId); return; }
   if (id.startsWith(PREFIXO_COMPONENTE)) { executarComandoDeComponente(id, envDeComponente()); return; }
   switch (id) {
@@ -143,6 +204,9 @@ export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3
     case 'browser': useUi.setState((s) => ({ browserOpen: !s.browserOpen })); return;
     case 'properties': useUi.setState((s) => ({ propsOpen: !s.propsOpen })); return;
     case 'delete': editor.deleteSelection(); return;
+    case 'attachTopBase': editor.setTool('attachroof'); return;
+    case 'detachTopBase': editor.setTool('detachroof'); return;
+    case 'detachAll': editor.setTool('detachall'); return;
     case 'copySelection': editor.copySelection(); return;
     case 'pasteAligned': editor.pasteAligned(); return;
     case 'pasteAlignedLevels': editor.openPasteLevelsDialog(); return;

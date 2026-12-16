@@ -1,0 +1,4 @@
+/* Barra "Próximo passo" (ficha M62): fina, sem animação, acima da barra de status. */
+.pp-barra { display: flex; align-items: center; gap: 8px; padding: 2px 10px; min-height: 28px; font-size: 12px; border-top: 1px solid var(--line, #8884); background: var(--panel, #f4f6f8); }
+.pp-rotulo { font-weight: 600; color: var(--muted, #5b6369); white-space: nowrap; }
+.pp-texto { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -456,6 +456,18 @@ pub struct PhotoSettings {
     pub lens_flare: f64,
     #[serde(default)]
     pub chromatic_aberration: f64,
+    /// Raios de luz em tela (opcional, 0..1): ausente/0 = desligado. Só vale com o sol no quadro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub god_rays: Option<f64>,
+    /// Brilho do sol (0..1): halo suave ao redor do disco. Ausente = [`SUN_GLOW_DEFAULT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_glow: Option<f64>,
+    /// Estrela do sol (0..1): raios de difração. Ausente = [`SUN_STAR_DEFAULT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_star: Option<f64>,
+    /// Reflexos coloridos do sol (0..1). Ausente = [`SUN_GHOSTS_DEFAULT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_ghosts: Option<f64>,
 }
 
 impl Default for PhotoSettings {
@@ -469,17 +481,55 @@ impl Default for PhotoSettings {
             film_grain: 0.0,
             lens_flare: 0.0,
             chromatic_aberration: 0.0,
+            god_rays: None,
+            sun_glow: None,
+            sun_star: None,
+            sun_ghosts: None,
         }
     }
 }
 
+/// Padrões (quando o campo está ausente) dos três efeitos do sol em `photo.lensFlare`: brilho suave, estrela curta e
+/// reflexos coloridos discretos (arquitetura: sutil por padrão). Os números do painel mostram estes valores.
+pub const SUN_GLOW_DEFAULT: f64 = 0.5;
+pub const SUN_STAR_DEFAULT: f64 = 0.5;
+pub const SUN_GHOSTS_DEFAULT: f64 = 0.25;
+
 impl PhotoSettings {
+    /// Brilho do sol efetivo (0..1).
+    #[must_use]
+    pub fn effective_sun_glow(&self) -> f64 {
+        self.sun_glow.unwrap_or(SUN_GLOW_DEFAULT)
+    }
+    /// Estrela do sol efetiva (0..1).
+    #[must_use]
+    pub fn effective_sun_star(&self) -> f64 {
+        self.sun_star.unwrap_or(SUN_STAR_DEFAULT)
+    }
+    /// Reflexos coloridos efetivos (0..1).
+    #[must_use]
+    pub fn effective_sun_ghosts(&self) -> f64 {
+        self.sun_ghosts.unwrap_or(SUN_GHOSTS_DEFAULT)
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("photo.localTonemap", self.local_tonemap, 0.0, 1.0, push);
         range("photo.colorLookStrength", self.color_look_strength, 0.0, 1.0, push);
         range("photo.filmGrain", self.film_grain, 0.0, 1.0, push);
         range("photo.lensFlare", self.lens_flare, 0.0, 1.0, push);
         range("photo.chromaticAberration", self.chromatic_aberration, 0.0, 1.0, push);
+        if let Some(g) = self.god_rays {
+            range("photo.godRays", g, 0.0, 1.0, push);
+        }
+        if let Some(g) = self.sun_glow {
+            range("photo.sunGlow", g, 0.0, 1.0, push);
+        }
+        if let Some(g) = self.sun_star {
+            range("photo.sunStar", g, 0.0, 1.0, push);
+        }
+        if let Some(g) = self.sun_ghosts {
+            range("photo.sunGhosts", g, 0.0, 1.0, push);
+        }
     }
 }
 
@@ -638,6 +688,9 @@ pub struct Sun {
     pub moon_intensity: f64,
     pub moon_size: f64,
     pub star_brightness: f64,
+    /// Escala artística do disco solar visível (1..=8, aditivo; ausente = 1,0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_size: Option<f64>,
 }
 
 impl Default for Sun {
@@ -647,16 +700,26 @@ impl Default for Sun {
             moon_intensity: 1.0,
             moon_size: 1.0,
             star_brightness: 1.0,
+            sun_size: None,
         }
     }
 }
 
 impl Sun {
+    /// Fator efetivo de escala artística do disco solar visível (`1.0` = tamanho real).
+    #[must_use]
+    pub fn effective_sun_size(&self) -> f64 {
+        self.sun_size.unwrap_or(1.0).clamp(1.0, 8.0)
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.sun.intensity", self.intensity, 0.0, 2.0, push);
         range("atmosphere.sun.moonIntensity", self.moon_intensity, 0.0, 2.0, push);
-        range("atmosphere.sun.moonSize", self.moon_size, 0.5, 5.0, push);
+        range("atmosphere.sun.moonSize", self.moon_size, 0.5, 8.0, push);
         range("atmosphere.sun.starBrightness", self.star_brightness, 0.0, 3.0, push);
+        if let Some(sun_size) = self.sun_size {
+            range("atmosphere.sun.sunSize", sun_size, 1.0, 8.0, push);
+        }
     }
 }
 
@@ -677,6 +740,69 @@ pub struct Clouds {
     pub thickness: f64,
     pub offset_x: f64,
     pub offset_z: f64,
+    /// Estilo do céu (0.2.9, aditivo): `"layered"` liga o céu em camadas (cúmulos, altocúmulos e cirros com
+    /// iluminação física); ausente = o céu de sempre. Não entra no JSON canônico quando ausente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Quantidade de altocúmulos (0..1) do céu em camadas (0.2.9, aditivo); ausente = 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altocumulus: Option<f64>,
+    /// Predefinição de céu escolhida no painel (0.2.9, aditivo; informativo): `clear`, `few`, `partly`,
+    /// `overcast` ou `cirrus`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// Névoa do céu em camadas (0.2.9, aditivo, 0..1): 0 = dia muito limpo, 0,5 = a névoa de sempre, 1 = denso.
+    /// Ausente = [`LAYERED_HAZE_DEFAULT`] no céu em camadas; no céu de sempre não tem efeito.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f64>,
+    /// Realce do céu em camadas (0.2.9, aditivo, 0..1): saturação e contraste aplicados só ao céu visto
+    /// (não à luz da cena). Ausente = [`LAYERED_SKY_BOOST_DEFAULT`] no céu em camadas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky_boost: Option<f64>,
+}
+
+/// Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5).
+pub const LAYERED_HAZE_DEFAULT: f64 = 0.2;
+/// Realce padrão do céu em camadas.
+pub const LAYERED_SKY_BOOST_DEFAULT: f64 = 0.3;
+
+/// Valores aceitos em `atmosphere.clouds.style`.
+pub const CLOUD_STYLES: [&str; 1] = ["layered"];
+/// Valores aceitos em `atmosphere.clouds.preset`.
+pub const CLOUD_PRESETS: [&str; 5] = ["clear", "few", "partly", "overcast", "cirrus"];
+
+impl Clouds {
+    /// Céu em camadas ligado (0.2.9)?
+    #[must_use]
+    pub fn is_layered(&self) -> bool {
+        self.style.as_deref() == Some("layered")
+    }
+
+    /// Altocúmulos efetivos (0 com o campo ausente).
+    #[must_use]
+    pub fn altocumulus_amount(&self) -> f64 {
+        self.altocumulus.unwrap_or(0.0).clamp(0.0, 1.0)
+    }
+
+    /// Névoa efetiva: 0,5 (a de sempre) fora do céu em camadas; no céu em camadas o campo ou o padrão limpo.
+    #[must_use]
+    pub fn haze_amount(&self) -> f64 {
+        if self.is_layered() {
+            self.haze.unwrap_or(LAYERED_HAZE_DEFAULT).clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
+    }
+
+    /// Realce efetivo do céu: 0 fora do céu em camadas.
+    #[must_use]
+    pub fn sky_boost_amount(&self) -> f64 {
+        if self.is_layered() {
+            self.sky_boost.unwrap_or(LAYERED_SKY_BOOST_DEFAULT).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 impl Default for Clouds {
@@ -691,6 +817,11 @@ impl Default for Clouds {
             thickness: 800.0,
             offset_x: 0.0,
             offset_z: 0.0,
+            style: None,
+            altocumulus: None,
+            preset: None,
+            haze: None,
+            sky_boost: None,
         }
     }
 }
@@ -707,6 +838,25 @@ impl Clouds {
         range("atmosphere.clouds.thickness", self.thickness, 100.0, 3000.0, push);
         range("atmosphere.clouds.offsetX", self.offset_x, -20_000.0, 20_000.0, push);
         range("atmosphere.clouds.offsetZ", self.offset_z, -20_000.0, 20_000.0, push);
+        if let Some(style) = &self.style {
+            if !CLOUD_STYLES.contains(&style.as_str()) {
+                push("atmosphere.clouds.style", format!("style = {style:?} fora de {CLOUD_STYLES:?}"));
+            }
+        }
+        if let Some(alto) = self.altocumulus {
+            range("atmosphere.clouds.altocumulus", alto, 0.0, 1.0, push);
+        }
+        if let Some(preset) = &self.preset {
+            if !CLOUD_PRESETS.contains(&preset.as_str()) {
+                push("atmosphere.clouds.preset", format!("preset = {preset:?} fora de {CLOUD_PRESETS:?}"));
+            }
+        }
+        if let Some(haze) = self.haze {
+            range("atmosphere.clouds.haze", haze, 0.0, 1.0, push);
+        }
+        if let Some(boost) = self.sky_boost {
+            range("atmosphere.clouds.skyBoost", boost, 0.0, 1.0, push);
+        }
     }
 }
 
@@ -943,7 +1093,7 @@ impl Exposure {
 
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.exposure.target", self.target, 0.05, 0.95, push);
-        range("atmosphere.exposure.ev", self.ev, -5.0, 5.0, push);
+        range("atmosphere.exposure.ev", self.ev, -18.0, 10.0, push);
         range("atmosphere.exposure.adaptationSpeed", self.adaptation_speed, 0.1, 10.0, push);
         if let Some(mode) = self.mode {
             if mode.is_auto() != self.auto {
@@ -963,8 +1113,14 @@ pub struct Grade {
     pub color_temperature_strength: f64,
     pub vignette: f64,
     pub bloom: f64,
+    /// Campo legado, gravado e validado mas NÃO lido pelo render: o controle vivo
+    /// do reflexo de lente é `photo.lens_flare` (o padrão 0.1 daqui mudaria todos
+    /// os projetos antigos se passasse a valer). Mantido por compatibilidade.
     pub lens_flare: f64,
     pub chromatic_aberration: f64,
+    /// Aparência perceptual noturna (padrão ligada quando ausente).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night_look: Option<bool>,
 }
 
 impl Default for Grade {
@@ -978,11 +1134,17 @@ impl Default for Grade {
             bloom: 0.1,
             lens_flare: 0.1,
             chromatic_aberration: 0.0,
+            night_look: None,
         }
     }
 }
 
 impl Grade {
+    /// Aparência noturna efetiva (padrão ligada).
+    #[must_use]
+    pub fn effective_night_look(&self) -> bool {
+        self.night_look.unwrap_or(true)
+    }
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.grade.saturation", self.saturation, 0.0, 2.0, push);
         range("atmosphere.grade.colorTemperature", self.color_temperature, 2000.0, 12_000.0, push);
@@ -1628,6 +1790,74 @@ mod tests {
         assert_eq!(reparsed.settings_hash(), auto.settings_hash());
     }
 
+    /// 0.2.9: `haze`/`skyBoost` são aditivos: ausentes não mudam o hash; o padrão limpo só vale no céu em
+    /// camadas; fora dele a névoa é a de sempre (0,5) e o realce é 0; valores fora de 0..1 são recusados.
+    #[test]
+    fn nevoa_e_realce_do_ceu_sao_aditivos_e_so_valem_no_ceu_em_camadas() {
+        let settings = legacy();
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        assert_eq!(settings.atmosphere.clouds.haze_amount(), 0.5);
+        assert_eq!(settings.atmosphere.clouds.sky_boost_amount(), 0.0);
+        for campo in ["haze", "skyBoost"] {
+            assert!(!settings.to_canonical_string().contains(campo), "{campo} ausente não entra no canônico");
+        }
+        let mut json: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        json["atmosphere"]["clouds"]["haze"] = serde_json::json!(0.8);
+        let sem_camadas = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        assert_eq!(sem_camadas.atmosphere.clouds.haze_amount(), 0.5, "sem camadas a névoa é a de sempre");
+        json["atmosphere"]["clouds"]["style"] = serde_json::json!("layered");
+        let camadas = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        assert_eq!(camadas.atmosphere.clouds.haze_amount(), 0.8);
+        assert_eq!(camadas.atmosphere.clouds.sky_boost_amount(), LAYERED_SKY_BOOST_DEFAULT);
+        assert!(camadas.to_canonical_string().contains("\"haze\":0.8"));
+        let reparsed = RenderSettings::from_json_str(&camadas.to_wire_value().to_string()).expect("ida e volta");
+        assert_eq!(reparsed, camadas);
+        json["atmosphere"]["clouds"].as_object_mut().expect("objeto").remove("haze");
+        let padrao = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        assert_eq!(padrao.atmosphere.clouds.haze_amount(), LAYERED_HAZE_DEFAULT);
+        json["atmosphere"]["clouds"]["haze"] = serde_json::json!(1.5);
+        json["atmosphere"]["clouds"]["skyBoost"] = serde_json::json!(-0.1);
+        let ruim = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        let campos: Vec<String> = ruim.validate().into_iter().map(|issue| issue.field).collect();
+        for campo in ["atmosphere.clouds.haze", "atmosphere.clouds.skyBoost"] {
+            assert!(campos.iter().any(|f| f == campo), "{campo} deveria ser recusado: {campos:?}");
+        }
+    }
+
+    /// 0.2.9: `style`/`altocumulus`/`preset` das nuvens são aditivos: ausentes não mudam o hash de ouro,
+    /// presentes entram no canônico, fazem ida e volta e valores inválidos são recusados.
+    #[test]
+    fn ceu_em_camadas_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert!(!settings.atmosphere.clouds.is_layered(), "ausente = céu de sempre");
+        assert_eq!(settings.atmosphere.clouds.altocumulus_amount(), 0.0);
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        for campo in ["style", "altocumulus", "preset"] {
+            assert!(!settings.to_canonical_string().contains(campo), "{campo} ausente não entra no canônico");
+        }
+
+        let mut json: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        json["atmosphere"]["clouds"]["style"] = serde_json::json!("layered");
+        json["atmosphere"]["clouds"]["altocumulus"] = serde_json::json!(0.25);
+        json["atmosphere"]["clouds"]["preset"] = serde_json::json!("partly");
+        let layered = RenderSettings::from_json_str(&json.to_string()).expect("camadas");
+        assert!(layered.atmosphere.clouds.is_layered());
+        assert_eq!(layered.atmosphere.clouds.altocumulus_amount(), 0.25);
+        assert_eq!(layered.validate(), Vec::new());
+        assert_ne!(layered.settings_hash(), LEGACY_HASH, "ligar as camadas muda o hash");
+        let reparsed = RenderSettings::from_json_str(&layered.to_wire_value().to_string()).expect("ida e volta");
+        assert_eq!(reparsed, layered);
+
+        json["atmosphere"]["clouds"]["style"] = serde_json::json!("fofo");
+        json["atmosphere"]["clouds"]["altocumulus"] = serde_json::json!(1.5);
+        json["atmosphere"]["clouds"]["preset"] = serde_json::json!("tempestade");
+        let ruim = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        let campos: Vec<String> = ruim.validate().into_iter().map(|issue| issue.field).collect();
+        for campo in ["atmosphere.clouds.style", "atmosphere.clouds.altocumulus", "atmosphere.clouds.preset"] {
+            assert!(campos.iter().any(|f| f == campo), "{campo} deveria ser recusado: {campos:?}");
+        }
+    }
+
     #[test]
     fn modo_de_exposicao_e_aditivo_e_preserva_o_hash_antigo() {
         let settings = legacy();
@@ -2079,5 +2309,21 @@ mod tests {
         assert!(!off.quality.ai_denoise_enabled());
         assert_eq!(off.validate(), Vec::new());
         assert_ne!(off.settings_hash(), LEGACY_HASH);
+    }
+
+    #[test]
+    fn night_look_e_aditivo_e_ev_aceita_faixa_noturna() {
+        let legacy_s = legacy();
+        assert!(legacy_s.atmosphere.grade.effective_night_look());
+        assert_eq!(legacy_s.settings_hash(), LEGACY_HASH);
+        assert!(!legacy_s.to_canonical_string().contains("\"nightLook\""));
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["atmosphere"]["exposure"]["ev"] = serde_json::json!(-15.0);
+        value["atmosphere"]["grade"]["nightLook"] = serde_json::json!(false);
+        let night = RenderSettings::from_json_str(&value.to_string()).expect("config noturna");
+        assert!(!night.atmosphere.grade.effective_night_look());
+        assert_eq!(night.atmosphere.exposure.ev, -15.0);
+        assert_eq!(night.validate(), Vec::new());
     }
 }

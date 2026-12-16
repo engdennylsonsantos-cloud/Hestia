@@ -1,7 +1,8 @@
 import { isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
 import { gid, langOf, materialOf, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
+import { addPropertySet } from './ifcProperties.ts';
 import { localPlacement, normalizePolygon, prismsShape, ringArea, ringChainDirection, ringChainStep } from './ifcSolids.ts';
-import { en, int, list, num, OMIT, ref, stepString } from './ifcStep.ts';
+import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 import { t } from '../i18n.ts';
 import type { IfcFlightGeo, IfcGeometry, IfcPoint, IfcPrism, IfcRampGeo, IfcRing } from './ifcTypes.ts';
 
@@ -51,6 +52,8 @@ interface PlateSpec {
   /** IFCSLAB para piso/laje/patamar/água; IFCCOVERING para forro (IfcSlabTypeEnum não tem CEILING no IFC4). */
   entity: 'IFCSLAB' | 'IFCCOVERING';
   layers: readonly Layer[];
+  /** Colocação do todo, quando a peça é parte agregada (água de telhado): relativa a ela e fora da contenção espacial. */
+  parent?: number;
 }
 
 /** Nome do material do projeto (mesmo rótulo de `materialOf`). */
@@ -113,10 +116,11 @@ function addVoids(c: IfcCtx, st: IfcStorey, host: number, spec: PlateSpec): void
 function plateEntity(c: IfcCtx, st: IfcStorey, spec: PlateSpec): number | null {
   if (spec.prisms.length === 0) return null;
   const shape = prismsShape(c.w, c.ctx, spec.prisms, st.elev, langOf(c));
-  const place = localPlacement(c.w, st.place, [0, 0, 0]);
+  // Parte agregada: colocação relativa à do todo (OJP001) e não contida no pavimento (SPS005: uma só relação espacial).
+  const place = localPlacement(c.w, spec.parent ?? st.place, [0, 0, 0]);
   const id = c.w.add(spec.entity, [gid(spec.key), OMIT, stepString(spec.name), OMIT, OMIT, ref(place), ref(shape), OMIT, en(spec.kind)]);
   if (spec.elementId) c.products?.set(spec.elementId, id);
-  st.contained.push(id);
+  if (spec.parent === undefined) st.contained.push(id);
   addVoids(c, st, id, spec);
   addMaterialLayers(c, spec.key, spec.name, spec.layers, [id]);
   return id;
@@ -176,6 +180,7 @@ export function addRoofs(c: IfcCtx, geo: IfcGeometry): void {
           kind: 'ROOF',
           entity: 'IFCSLAB',
           layers: type?.layers ?? [],
+          parent: place,
         }),
       )
       .filter((id): id is number => id !== null);
@@ -268,7 +273,8 @@ export function addStairs(c: IfcCtx, geo: IfcGeometry): void {
     st.contained.push(stair);
     const flightMaterial = type?.materialId || (c.p.materials['mat_concreto'] ? 'mat_concreto' : '');
     const flights = s.flights.map((f) => {
-      const fPlace = localPlacement(c.w, st.place, [0, 0, 0]);
+      // Parte agregada: colocação relativa à do todo (regra OJP001); o todo está na origem do pavimento, nada se move.
+      const fPlace = localPlacement(c.w, place, [0, 0, 0]);
       const shape = prismsShape(c.w, c.ctx, f.pieces, st.elev, langOf(c));
       const treadLength = flightTreadLength(f);
       const flight = c.w.add('IFCSTAIRFLIGHT', [
@@ -280,12 +286,25 @@ export function addStairs(c: IfcCtx, geo: IfcGeometry): void {
         ref(fPlace),
         ref(shape),
         OMIT,
-        int(f.risers),
-        int(f.treads),
-        s.riserHeight > 0 ? num(s.riserHeight) : OMIT,
-        treadLength !== null && treadLength > 0 ? num(treadLength) : OMIT,
+        // NumberOfRisers/NumberOfTreads/RiserHeight/TreadLength são obsoletos no IFC4 (regra IFC102): vão no pset comum.
+        OMIT,
+        OMIT,
+        OMIT,
+        OMIT,
         en(s.spiral ? 'SPIRAL' : 'STRAIGHT'),
       ]);
+      addPropertySet(
+        c,
+        `pset:flight:${s.stairId}:${f.componentIndex}`,
+        'Pset_StairFlightCommon',
+        [
+          ['NumberOfRiser', { ifc: 'IFCCOUNTMEASURE', value: f.risers }],
+          ['NumberOfTreads', { ifc: 'IFCCOUNTMEASURE', value: f.treads }],
+          ...(s.riserHeight > 0 ? ([['RiserHeight', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: s.riserHeight }]] as const) : []),
+          ...(treadLength !== null && treadLength > 0 ? ([['TreadLength', { ifc: 'IFCPOSITIVELENGTHMEASURE', value: treadLength }]] as const) : []),
+        ],
+        flight,
+      );
       // O lance não tem camadas próprias: o material do tipo (concreto/aço) evita o branco padrão do visualizador.
       if (flightMaterial) c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:flight:${s.stairId}:${f.componentIndex}`), OMIT, OMIT, OMIT, list([ref(flight)]), ref(materialOf(c, flightMaterial))]);
       return flight;
@@ -327,7 +346,7 @@ export function addRamps(c: IfcCtx, geo: IfcGeometry): void {
     const ramp = c.w.add('IFCRAMP', [gid(`ramp:${r.rampId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(rampKindOf(r.shape, r.flights.length))]);
     st.contained.push(ramp);
     const flights = r.flights.map((f) => {
-      const fPlace = localPlacement(c.w, st.place, [0, 0, 0]);
+      const fPlace = localPlacement(c.w, place, [0, 0, 0]);
       const shape = prismsShape(c.w, c.ctx, [f.prism], st.elev, langOf(c));
       return c.w.add('IFCRAMPFLIGHT', [
         gid(`rampflight:${r.rampId}:${f.componentIndex}`),

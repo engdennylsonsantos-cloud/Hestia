@@ -1,4 +1,4 @@
-import { diagnosticoDeGeometria, type PecaResolvida } from '@hestia/engine';
+import { diagnosticoDeGeometria, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
 import {
   cortesDaFachada,
   gradeDaCaixaria,
@@ -6,17 +6,27 @@ import {
   retanguloDaParteMm,
   type Familia,
 } from '@hestia/model';
-import { VisualizadorFamilia, type AlvoSelecao3D } from '@hestia/render';
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import type { VisualizadorFamilia, AlvoSelecao3D } from '@hestia/render';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReact, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { PopupMenu } from '../PopupMenu.tsx';
 import { Familia3DControles } from './Familia3DControles.tsx';
+import { Familia3DAlcasValor } from './Familia3DAlcasValor.tsx';
 import { Familia3DCota } from './Familia3DCota.tsx';
-import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
+import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3dSonda.ts';
 import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
+import { texturas3d } from '../../editor/texturas3d.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
+import { useLigacaoSel } from './FamiliaLigacoesPainel.tsx';
+import { menuDaPeca } from './familiaMenuPeca.ts';
+import { menuDaPecaCriador } from './criadorMenuPeca.ts';
+import { criarVariacao } from './criadorMoveis.ts';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
+import { liberarVisualizadorFamilia, obterVisualizadorFamilia } from './visualizadorCompartilhado.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { medidasParaGrade } from './frentesTela.ts';
@@ -32,10 +42,19 @@ import './familiaCaixaria.css';
  * materiais (E9), luz, fachada e alças de redimensionamento. Cliques e sondas vivem em `familia3dSonda.ts`.
  */
 
+/** Sem corpos: lista fixa, para o efeito de corpos não rodar a cada render. */
+const SEM_CORPOS: readonly CorpoResolvido[] = [];
+/** Sem ligações: lista fixa, para o efeito das ligações não rodar a cada render. */
+const SEM_LIGACOES: readonly LigacaoResolvida[] = [];
+
 export interface Familia3DProps {
   familia: Familia;
   env: Record<string, unknown>;
   pecas: readonly PecaResolvida[];
+  /** Corpos resolvidos (`res.corpos`); ausente = nenhum corpo. */
+  corpos?: readonly CorpoResolvido[];
+  /** Ligações resolvidas (`res.ligacoes`, ficha C2b); ausente = nenhuma. */
+  ligacoes?: readonly LigacaoResolvida[];
   sel: string | null;
   onSel: (id: string | null) => void;
   explodir: number;
@@ -49,6 +68,8 @@ export function Familia3D({
   familia,
   env,
   pecas,
+  corpos = SEM_CORPOS,
+  ligacoes = SEM_LIGACOES,
   sel,
   onSel,
   explodir,
@@ -69,18 +90,36 @@ export function Familia3D({
   const [indisponivel, setIndisponivel] = useState(false);
 
   const materiais = useMateriaisFamilia();
+  const catalogo = useFamilia((s) => s.catalogo);
+  const fitas = useMemo(
+    () => Object.fromEntries(catalogo.fitas.map((f) => [f.id, { cor: f.cor, espessura: f.espessura }])),
+    [catalogo],
+  );
+  const fitasRef = useRef(fitas);
+  fitasRef.current = fitas;
   const modo3d = useFamilia((s) => s.modo3d);
+  const ligacaoSel = useLigacaoSel((s) => s.id);
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const vaoSel = useFamilia((s) => s.vaoSel);
   const hoverVao = useFamilia((s) => s.hoverVao);
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
+  const mostrarPlanos = useFamilia((s) => s.mostrarPlanos);
   const vaosMarcados = useFamilia((s) => s.vaosMarcados);
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const alvoSelecao = useFamilia((s) => s.alvoSelecao);
   const parteSel = useFamilia((s) => s.parteSel);
+  const pecasSel = useFamilia((s) => s.pecasSel);
+  const raioX = useFamilia((s) => s.raioX);
+  const isolarPeca = useFamilia((s) => s.isolarPeca);
+  const pecasOcultas = useFamilia((s) => s.pecasOcultas);
+  const [menuPeca, setMenuPeca] = useState<{ x: number; y: number } | null>(null);
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
-  const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
+  const indicesSelecionados = useMemo(() => {
+    const ids = new Set(pecasSel);
+    if (sel !== null) ids.add(sel);
+    return indicesDasPecas(pecas, [...ids]);
+  }, [pecas, pecasSel, sel]);
   const corteEfetivo = useMemo(
     () => ({ ...corte, posicao: limitarPosicao(corte.posicao, limites[corte.eixo]) }),
     [corte, limites],
@@ -114,16 +153,20 @@ export function Familia3D({
   useEffect(() => { onSelRef.current = onSel; }, [onSel]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
     const container = containerRef.current;
-    if (canvas === null || container === null) return;
-    let visualizador: VisualizadorFamilia;
+    if (container === null) return;
+    let compartilhado: ReturnType<typeof obterVisualizadorFamilia>;
     try {
-      visualizador = new VisualizadorFamilia(canvas, { materiais: {} });
+      compartilhado = obterVisualizadorFamilia();
     } catch {
       setIndisponivel(true);
       return;
     }
+    const { canvas, visualizador } = compartilhado;
+    canvasRef.current = canvas;
+    container.insertBefore(canvas, container.firstChild);
+    visualizador.reiniciarEnquadramento();
+    visualizador.redimensionar(container.clientWidth || 1, container.clientHeight || 1);
     visualizadorRef.current = visualizador;
     const cancelarSelecao = visualizador.aoSondar((sonda) => {
       tratarSonda3D(sonda, pecasRef.current, envRef.current, (id) => onSelRef.current(id), tRef.current);
@@ -145,14 +188,31 @@ export function Familia3D({
       cancelarCliqueVao();
       cancelarCliqueFace();
       observador.disconnect();
-      visualizador.destruir();
       visualizadorRef.current = null;
       useFamilia.getState().set({ hoverVao: null });
+      if (canvas.parentElement === container) container.removeChild(canvas);
+      canvasRef.current = null;
+      liberarVisualizadorFamilia();
     };
   }, []);
 
   useEffect(() => { visualizadorRef.current?.definirMateriais(materiais.cores); }, [materiais]);
+  useEffect(() => { visualizadorRef.current?.definirMateriaisVisuais(materiais.porId, texturas3d); }, [materiais]);
+  useEffect(() => texturas3d.aoMudar(() => visualizadorRef.current?.atualizarAparencia()), []);
+  useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
+  // Conta-gotas: destaque verde em todas as peças que usam o material capturado (some ao sair da ferramenta).
+  const contaGotas = useFamilia((s) => s.contaGotas);
+  const modoMaterial = useFamilia((s) => s.modo3d === 'material_conta_gotas');
+  useEffect(() => {
+    const v = visualizadorRef.current;
+    if (!v) return;
+    if (!contaGotas || !modoMaterial) {
+      v.definirDestaqueMaterial([]);
+      return;
+    }
+    v.definirDestaqueMaterial(indicesDasPecas(pecas, contaGotas.pecas.map((u) => u.pecaId)));
+  }, [contaGotas, modoMaterial, pecas]);
   useEffect(() => { visualizadorRef.current?.definirVaos(vaos); }, [vaos]);
   useEffect(() => { visualizadorRef.current?.definirAuxiliarLuz(auxiliarLuz); }, [auxiliarLuz]);
   useEffect(() => { visualizadorRef.current?.definirModoInteracao(modo3d, espessuraPadrao); }, [modo3d, espessuraPadrao]);
@@ -177,6 +237,27 @@ export function Familia3D({
   }, [familia, env, gradeFrentes]);
 
   useEffect(() => {
+    visualizadorRef.current?.definirCorpos(corpos);
+  }, [corpos]);
+
+  useEffect(() => {
+    visualizadorRef.current?.definirSubstituirPecasPorCorpos(familia.corposSubstituemPecas3d === true);
+  }, [familia.corposSubstituemPecas3d]);
+
+  useEffect(() => {
+    const lista = familia.planos.map((p) => ({
+      id: p.id,
+      eixo: p.eixo,
+      posM: typeof env[p.id] === 'number' ? Number(env[p.id]) / 1000 : 0,
+    }));
+    visualizadorRef.current?.definirPlanos(lista, mostrarPlanos);
+  }, [familia.planos, env, mostrarPlanos]);
+
+  useEffect(() => {
+    visualizadorRef.current?.definirLigacoes(ligacoes, ligacaoSel);
+  }, [ligacoes, ligacaoSel]);
+
+  useEffect(() => {
     const cx = familia.caixaria;
     if (cx === undefined || parteSel === null) {
       visualizadorRef.current?.definirParteFachadaSelecionada(null);
@@ -199,7 +280,10 @@ export function Familia3D({
   }, [alvoPorta, temFrentes]);
 
   useEffect(() => { visualizadorRef.current?.selecionarVao(vaoSel); }, [vaoSel]);
-  useEffect(() => { visualizadorRef.current?.selecionar(indiceSel); }, [indiceSel, aninhadosSel]);
+  useEffect(() => { visualizadorRef.current?.definirSelecionadas(indicesSelecionados); }, [indicesSelecionados]);
+  useEffect(() => { visualizadorRef.current?.definirRaioX(raioX); }, [raioX]);
+  useEffect(() => { visualizadorRef.current?.definirIsolar(isolarPeca); }, [isolarPeca]);
+  useEffect(() => { visualizadorRef.current?.definirOcultas(pecasOcultas); }, [pecasOcultas]);
 
   const indicesAlerta = useMemo(() => diagnosticoDeGeometria(pecas, env).indices, [pecas, env]);
   useEffect(() => { visualizadorRef.current?.definirAlertaPecas(indicesAlerta); }, [indicesAlerta]);
@@ -215,20 +299,74 @@ export function Familia3D({
   useEffect(() => { visualizadorRef.current?.definirCorte(corteEfetivo); }, [corteEfetivo]);
 
   const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
-  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, pecas, vaos, explodir);
+  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, familia, env, pecas, vaos, explodir);
   const gesto = useFachadaGesto(visualizadorRef, canvasRef, familia, env);
 
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
   };
 
+  const aoMenuContexto = (e: MouseEventReact<HTMLDivElement>): void => {
+    // Só o canvas abre o menu da peça; a barra de controles por cima mantém o comportamento normal.
+    if (!(e.target instanceof HTMLCanvasElement)) return;
+    e.preventDefault();
+    const id = visualizadorRef.current?.idPecaNoPonto(e.clientX, e.clientY) ?? null;
+    if (id === null) { setMenuPeca(null); return; }
+    const st = useFamilia.getState();
+    if (!st.pecasSel.includes(id)) st.selecionarPeca(id);
+    setMenuPeca({ x: e.clientX, y: e.clientY });
+  };
+
+  /** Guarda uma cópia do móvel inteiro em "Meus modelos" com id novo; a faixa de aviso desfaz em 8 s. */
+  const salvarVariacao = (): void => {
+    const storage = armazenamentoDoNavegador();
+    const aviso = useAvisoDesfazer.getState();
+    if (storage === null) {
+      aviso.mostrar(t('cr_variacao_erro'), () => undefined, 5000);
+      return;
+    }
+    const variacao = criarVariacao(familia, lerMeusModelos(storage).map((f) => f.id));
+    guardarModelo(storage, variacao);
+    aviso.mostrar(t('cr_variacao_salva', { nome: variacao.nome }), () => { removerModelo(storage, variacao.id); }, 8000);
+  };
+
+  const escolherNoMenu = (id: string): void => {
+    const st = useFamilia.getState();
+    if (id === 'ocultarPeca') st.ocultarPecas();
+    else if (id === 'ocultarOutrasPecas') st.ocultarOutrasPecas();
+    else if (id === 'mostrarTodasPecas') st.mostrarTodasPecas();
+    else if (id === 'trocarPeca') st.set({ dialogo: 'trocarPeca' });
+    else if (id === 'salvarVariacao') salvarVariacao();
+    setMenuPeca(null);
+  };
+
+  const itensMenuPeca = [
+    ...menuDaPeca({
+      ocultar: t('famf_ocultar'),
+      ocultarDica: t('famf_ocultar_dica'),
+      ocultarOutras: t('famf_ocultar_outras'),
+      ocultarOutrasDica: t('famf_ocultar_outras_dica'),
+      mostrarTudo: t('famf_mostrar_tudo'),
+      mostrarTudoDica: t('famf_mostrar_tudo_dica'),
+      nadaOculto: t('famf_nada_oculto'),
+    }, pecasOcultas.length > 0),
+    ...menuDaPecaCriador({
+      trocar: t('cr_menu_trocar'),
+      trocarDica: t('cr_menu_trocar_dica'),
+      variacao: t('cr_menu_variacao'),
+      variacaoDica: t('cr_menu_variacao_dica'),
+    }, pecasSel.length > 0),
+  ];
+
   return (
-    <div ref={containerRef} className="fam3d-root">
+    <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length} onContextMenu={aoMenuContexto}>
       {indisponivel ? (
         <p className="fam3d-aviso" role="alert">3D indisponível neste navegador (WebGL)</p>
       ) : (
         <>
-          <canvas ref={canvasRef} className="fam3d-canvas" aria-label="Família, vista 3D" />
+          {menuPeca !== null && (
+            <PopupMenu x={menuPeca.x} y={menuPeca.y} items={itensMenuPeca} onPick={escolherNoMenu} onClose={() => setMenuPeca(null)} />
+          )}
           <Familia3DControles
             aoVista={aoVista}
             explodir={explodir}
@@ -238,6 +376,11 @@ export function Familia3D({
             corte={corte}
             aoCorte={(patch) => useFamilia.setState((s) => ({ corte: { ...s.corte, ...patch } }))}
             limites={limites}
+            raioX={raioX}
+            aoRaioX={(v) => useFamilia.getState().set({ raioX: v })}
+            isolar={isolarPeca}
+            sel={sel}
+            aoIsolar={(id) => useFamilia.getState().set({ isolarPeca: id })}
           />
           {arrastoGizmo !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
@@ -245,6 +388,7 @@ export function Familia3D({
             </div>
           )}
           <Familia3DCota estado={cotaPeca} />
+          {sel === null && <Familia3DAlcasValor visualizadorRef={visualizadorRef} familia={familia} env={env} />}
           {gesto.texto !== null && (
             <div className={`fam3d-badge fam3d-badge-cota${gesto.invalido ? ' fam3d-badge-aviso' : ''}`} role="status" aria-live="polite">
               <span className="fam3d-badge-medida">{gesto.texto}</span>

@@ -101,12 +101,19 @@ fn ddgi_atlas_uv(probe_index: u32, dir: vec3<f32>, inner_size: u32, tile_size: u
     );
 }
 
+fn ddgi_clamp_radiance(rad: vec3<f32>, max_comp: f32) -> vec3<f32> {
+    let r = max(rad, vec3<f32>(0.0));
+    let peak = max(r.r, max(r.g, r.b));
+    if (peak > max_comp && max_comp > 0.0) {
+        return r * (max_comp / peak);
+    }
+    return r;
+}
+
 fn ddgi_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     let t = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
     let sky_rad = mix(ddgi.sky_horizon.rgb, ddgi.sky_zenith.rgb, pow(t, 0.65));
-    let night = ddgi.sky_zenith.w;
-    let moonlight = vec3<f32>(0.008, 0.011, 0.018) * night;
-    return (sky_rad + moonlight) * ddgi.params.w;
+    return max(sky_rad, vec3<f32>(0.0)) * ddgi.params.w;
 }
 
 fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
@@ -187,7 +194,7 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) ->
         let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
 
         let blocked = dist > moments.x;
-        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
+        let external_blocked = interior_has_closed_probe && blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
         let sky_gap = probe_sky - min_front_sky;
         let exterior_wall_leak = interior_has_closed_probe && probe_sky > 0.26 && sky_gap > 0.22;
         let sky_leak_fade = select(1.0, 1.0 - smoothstep(0.12, 0.22, sky_gap), interior_has_closed_probe && probe_sky > 0.20 && sky_gap > 0.12);
@@ -252,7 +259,7 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let probe_pos = base_pos + probe_offsets[probe_idx].xyz;
 
     let dir = normalize(ddgi_rotate_quat(ddgi_fibonacci(ray_idx, ddgi.dispatch.z, probe_idx), ddgi.rotation));
-    let tr = traverse(probe_pos, dir, 1e-3, DDGI_MAX_DIST, false);
+    let tr = traverse(probe_pos, dir, 1e-4, DDGI_MAX_DIST, false);
 
     var hit_dist = DDGI_MAX_DIST;
     var hit_tri = false;
@@ -271,7 +278,7 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     if (!hit_tri && !hit_ground) {
-        let sky_rad = min(ddgi_sky_miss(dir), vec3<f32>(ddgi.params.z));
+        let sky_rad = ddgi_clamp_radiance(ddgi_sky_miss(dir), ddgi.params.z);
         ray_hits[idx] = DdgiRayHit(vec4<f32>(sky_rad, DDGI_MAX_DIST), vec4<f32>(dir, 1.0));
         return;
     }
@@ -297,14 +304,14 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
 
     let p_hit = probe_pos + dir * hit_dist;
     let diffuse = albedo * (1.0 - metalness);
-    let p_shadow = p_hit + n_hit * 0.015;
+    let p_shadow = p_hit + n_hit * 0.004;
     var rad = emissive;
 
     // 1. Luz solar direta com teste de visibilidade no BVH.
     let sun = normalize(ddgi.sun_dir.xyz);
     let n_dot_sun = dot(n_hit, sun);
     if (sun.z > 0.0 && n_dot_sun > 0.0) {
-        let sun_tr = traverse(p_shadow, sun, 1e-3, DDGI_MAX_DIST, true);
+        let sun_tr = traverse(p_shadow, sun, 1e-4, DDGI_MAX_DIST, true);
         if (sun_tr.hit.prim == MISS) {
             rad = rad + diffuse * ddgi.sun_color.rgb * n_dot_sun;
         }
@@ -321,8 +328,8 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 var vis = true;
                 if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) != 0u) {
                     let dist_l = length(lights[i].pos_range.xyz - p_hit);
-                    if (dist_l > 0.03) {
-                        let sh = traverse(p_shadow, s.l, 1e-3, dist_l - 0.02, true);
+                    if (dist_l > 0.02) {
+                        let sh = traverse(p_shadow, s.l, 1e-4, dist_l - 0.008, true);
                         vis = sh.hit.prim == MISS;
                     }
                 }
@@ -353,9 +360,11 @@ fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
     }
 
-    // 4. Multi-rebote sobre o cache anterior de sondas (conservando energia < 1).
+    // 4. Multi-rebote sobre o cache anterior de sondas (conservando energia < 1 e evitando saturação de cor no beiral).
     let prev_irr = sample_prev_ddgi(p_hit, n_hit, -dir);
-    rad = rad + diffuse * prev_irr * ddgi.params.y;
-    rad = min(max(rad, vec3<f32>(0.0)), vec3<f32>(ddgi.params.z));
+    let bounce_irr = diffuse * prev_irr * ddgi.params.y;
+    let b_lum = 0.2126 * bounce_irr.r + 0.7152 * bounce_irr.g + 0.0722 * bounce_irr.b;
+    rad = rad + mix(vec3<f32>(b_lum), bounce_irr, 0.82);
+    rad = ddgi_clamp_radiance(rad, ddgi.params.z);
     ray_hits[idx] = DdgiRayHit(vec4<f32>(rad, hit_dist), vec4<f32>(dir, 1.0));
 }

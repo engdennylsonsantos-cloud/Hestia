@@ -1,4 +1,4 @@
-import { disciplineLabel, isFacePaintableElement, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project } from '@hestia/model';
+import { isFacePaintableElement, rotuloDaDisciplina, sheetOf, view3dViewOf, type FaceLayerTarget, type FaceSlot, type Id, type Project } from '@hestia/model';
 import { openAreaPlan } from './areaPlanActions.ts';
 import { editor } from './controller.ts';
 import { t, useI18n } from './i18n.ts';
@@ -18,7 +18,9 @@ export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube'
       // nível) a aba some. O nome padrão já cita o nível, então a disciplina é o contexto que falta na barra de abas.
       if (planKindOf(v) === 'floor' && v.planViewId) {
         const pv = (p.planViews ?? []).find((x) => x.id === v.planViewId && x.levelId === v.levelId);
-        return pv ? { icon: 'plan', label: `${pv.name} · ${disciplineLabel(lang, pv.discipline)}` } : null;
+        // Disciplinas do projeto (ex.: Preventivo de incêndio) usam o nome declarado; antes o rótulo embutido devolvia
+        // `undefined` e a aba aparecia como "Térreo - Preventivo de incêndio · undefined" (auditoria P2-8).
+        return pv ? { icon: 'plan', label: `${pv.name} · ${rotuloDaDisciplina(p, lang, pv.discipline)}` } : null;
       }
       if (planKindOf(v) === 'area') {
         const ap = v.areaPlanId ? (p.areaPlans ?? []).find((x) => x.id === v.areaPlanId) : undefined;

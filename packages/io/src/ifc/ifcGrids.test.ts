@@ -116,13 +116,14 @@ describe('addGrids', () => {
   });
 
   it('grade em arco sai amostrada em polilinha (a flecha não vira arco IFC)', () => {
-    const arc = projectWithGrids([grid('arc', 'A', { points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], sag: 1 })]);
+    // Com um eixo reto numa segunda direção ('1'): o IfcGrid exige U e V.
+    const arc = projectWithGrids([grid('arc', 'A', { points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], sag: 1 }), grid('reta', '1', { points: [{ x: 0, y: 0 }, { x: 0, y: 10 }] })]);
     const ca = ctxOf(arc);
     addGrids(ca);
     const out = ca.w.text({ fileName: 'grade-arco.ifc', timestamp: TS });
     // 1 ponto da origem do mundo (contexto) + 1 da origem do IFCGRID + os pontos amostrados do arco.
-    expect(count(out, 'IFCCARTESIANPOINT')).toBe(2 + ARC_SEGMENTS + 1);
-    expect(count(out, 'IFCPOLYLINE')).toBe(1);
+    expect(count(out, 'IFCCARTESIANPOINT')).toBe(2 + ARC_SEGMENTS + 1 + 2);
+    expect(count(out, 'IFCPOLYLINE')).toBe(2);
     expect(danglingRefs(out)).toEqual([]);
   });
 
@@ -132,5 +133,26 @@ describe('addGrids', () => {
     const out = c0.w.text({ fileName: 'vazio.ifc', timestamp: TS });
     expect(count(out, 'IFCGRID')).toBe(0);
     expect(count(out, 'IFCGRIDAXIS')).toBe(0);
+  });
+});
+
+describe('addGrids: eixos só numa direção (IfcGrid exige U e V, esquema IFC4)', () => {
+  it('só letras: nenhum IfcGrid nem eixo órfão, e um aviso com os nomes', () => {
+    const c = ctxOf(projectWithGrids([grid('g1', 'A'), grid('g2', 'B', { points: [{ x: 5, y: 0 }, { x: 5, y: 10 }] })]));
+    c.avisos = [];
+    addGrids(c);
+    const text = c.w.text({ fileName: 'g.ifc', timestamp: TS });
+    expect(count(text, 'IFCGRID')).toBe(0);
+    expect(count(text, 'IFCGRIDAXIS')).toBe(0);
+    expect(c.avisos).toHaveLength(1);
+    expect(c.avisos[0]).toContain('A, B');
+  });
+
+  it('só números também não gera grade', () => {
+    const c = ctxOf(projectWithGrids([grid('g1', '1')]));
+    c.avisos = [];
+    addGrids(c);
+    expect(count(c.w.text({ fileName: 'g.ifc', timestamp: TS }), 'IFCGRID')).toBe(0);
+    expect(c.avisos).toHaveLength(1);
   });
 });

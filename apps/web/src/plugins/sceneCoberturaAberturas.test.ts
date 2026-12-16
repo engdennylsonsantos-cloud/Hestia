@@ -152,7 +152,8 @@ describe('W9c — portas, janelas e escadas chegam ao contrato com geometria e m
     expect(e.mesh!.vertexCount).toBeGreaterThan(100); // batente em L, folha, ferragens e dobradiças: não é a caixa de picking
     expect(e.mesh!.indexCount).toBe(e.mesh!.groups.reduce((s, g) => s + g.count, 0));
     expect(e.mesh!.hash).toMatch(/^blake3:[0-9a-f]{64}$/);
-    expect(idsDosGrupos(c, 'porta')).toEqual(['mat_aco', 'mat_batente', 'mat_folha']);
+    // Porta externa recebe soleira padrão (mat_granito_sao_gabriel); batente, folha e ferragens seguem inalterados.
+    expect(idsDosGrupos(c, 'porta')).toEqual(['mat_aco', 'mat_batente', 'mat_folha', 'mat_granito_sao_gabriel']);
     expect(materialDoGrupo(c, 'porta', 'mat_folha').material.color).toBe('#a0522d');
     expect(materialDoGrupo(c, 'porta', 'mat_batente').material.color).toBe('#6b4a2f');
     expect(materialDoGrupo(c, 'porta', 'mat_aco').material.color).toBe('#7b8189');
@@ -165,7 +166,8 @@ describe('W9c — portas, janelas e escadas chegam ao contrato com geometria e m
     const e = c.entities.find((x) => x.id === 'janela')!;
     expect(e.mesh).not.toBeNull();
     expect(e.mesh!.vertexCount).toBeGreaterThan(100);
-    expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_vidro_azul']);
+    // Janela externa recebe peitoril padrão (mat_granito_sao_gabriel); caixilho, folha, ferragens e vidro seguem inalterados.
+    expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_granito_sao_gabriel', 'mat_vidro_azul']);
     expect(materialDoGrupo(c, 'janela', 'mat_caixilho').material.color).toBe('#d4d4d4');
     expect(materialDoGrupo(c, 'janela', 'mat_folha_janela').material.color).toBe('#9aa7b0');
     const vidro = materialDoGrupo(c, 'janela', 'mat_vidro_azul');
@@ -213,15 +215,15 @@ describe('W9c — portas, janelas e escadas chegam ao contrato com geometria e m
 
   it('caminho de referência (instanciar:false) e wireframe também levam o material por grupo', () => {
     for (const c of [contrato(false), contrato(true, null, 'wireframe')]) {
-      expect(idsDosGrupos(c, 'porta')).toEqual(['mat_aco', 'mat_batente', 'mat_folha']);
-      expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_vidro_azul']);
+      expect(idsDosGrupos(c, 'porta')).toEqual(['mat_aco', 'mat_batente', 'mat_folha', 'mat_granito_sao_gabriel']);
+      expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_granito_sao_gabriel', 'mat_vidro_azul']);
       expect(idsDosGrupos(c, 'escada')).toEqual(['mat_degrau', 'mat_escada', 'mat_espelho_escada']);
     }
   });
 
   it('janela com vidro fumê usa a variante mat_vidro_azul#smoke, com #5f6368 e opacidade 0,55', () => {
     const c = contrato(true, 'smoke');
-    expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_vidro_azul#smoke']);
+    expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_granito_sao_gabriel', 'mat_vidro_azul#smoke']);
     const v = materialDoGrupo(c, 'janela', 'mat_vidro_azul#smoke');
     expect(v.material.name).toBe('Vidro azul');
     expect(v.material.color).toBe('#5f6368');

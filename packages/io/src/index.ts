@@ -1,5 +1,6 @@
 export * from './dxf.ts';
 export * from './dxfDoc.ts';
+export * from './dxfHatch.ts';
 export { parseDxfText, METROS_POR_UNIDADE, type DxfImportResult } from './dxfImport.ts';
 export * from './dxfTerreno.ts';
 export * from './dxfPlantaTerreno.ts';
@@ -56,3 +57,4 @@ export {
   type ImportedMaterial as FurnitureImportedMaterial,
   type ImportCategory as FurnitureImportCategory,
 } from './furniture/types.ts';
+export * from './notasPadraoArquivo.ts';

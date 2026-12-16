@@ -26,15 +26,14 @@ export interface ExtraOpsLook {
   levelElevation?: number;
 }
 
-function formatMeasure(p: Project, valM: number, unit: 'project' | 'm' | 'cm' | 'mm', precision: 0 | 1 | 2 | 3): string {
+function formatMeasure(p: Project, valM: number, unit: 'project' | 'm' | 'cm' | 'mm', precision: 0 | 1 | 2 | 3, showUnit = true): string {
   const u = unitsOf(p);
-  if (unit === 'project') {
-    const sign = valM > 1e-4 ? '+' : valM < -1e-4 ? '-' : '±';
-    return `${sign}${formatQuantity(u, 'length', Math.abs(valM), { decimals: precision })}`;
-  }
-  const factor = unit === 'm' ? 1 : unit === 'cm' ? 100 : 1000;
   const sign = valM > 1e-4 ? '+' : valM < -1e-4 ? '-' : '±';
-  return `${sign}${(Math.abs(valM) * factor).toFixed(precision)} ${unit}`;
+  if (unit === 'project') {
+    return `${sign}${formatQuantity(u, 'length', Math.abs(valM), { decimals: precision, withUnit: showUnit })}`;
+  }
+  const text = formatQuantity(u, 'length', Math.abs(valM), { unit, decimals: precision, withUnit: false });
+  return `${sign}${text}${showUnit ? ` ${unit}` : ''}`;
 }
 
 export function circlePts(c: Vec2, r: number, sides = 24): Vec2[] {
@@ -92,10 +91,11 @@ export function spotAnnotationOps(
     const strokeStyle = isSel ? { widthPx: 1.8, color, alpha: 1 } : { ...espessuraDeProjecao(paint), color, alpha: 1 };
     const r = (fam.symbolMm / 2) * mPerMm;
 
+    const showUnit = fam.showUnit !== false;
     if (spot.kind === 'elevation') {
       const zWorld = look.isSection ? spot.target.y : (spot.z ?? levelElev);
       const medida = elevacaoDaBase(p, fam.base, zWorld, levelElev);
-      const valText = `${fam.prefix}${formatMeasure(p, medida, fam.unit, fam.precision)}`;
+      const valText = `${fam.prefix}${formatMeasure(p, medida, fam.unit, fam.precision, showUnit)}`;
 
       if (look.isSection) {
         // Símbolo técnico NBR 6492 / Revit em corte: triângulo invertido apoiado na linha horizontal.
@@ -149,7 +149,7 @@ export function spotAnnotationOps(
       strokes.push({ pts: [{ x: c.x, y: c.y - ext }, { x: c.x, y: c.y + ext }], closed: false, ...strokeStyle });
       const pts = spot.elbow ? [c, spot.elbow, spot.at] : [c, spot.at];
       strokes.push({ pts, closed: false, ...strokeStyle });
-      const text = `${fam.prefix}N ${formatMeasure(p, dy, fam.unit, fam.precision)}\n${fam.prefix}E ${formatMeasure(p, dx, fam.unit, fam.precision)}`;
+      const text = `${fam.prefix}N ${formatMeasure(p, dy, fam.unit, fam.precision, showUnit)}\n${fam.prefix}E ${formatMeasure(p, dx, fam.unit, fam.precision, showUnit)}`;
       labels.push({ ...noteLabel(spot.at, text, fam.textMm, scale, 0), ...(isSel ? { color: selectColor } : {}) });
     }
   }

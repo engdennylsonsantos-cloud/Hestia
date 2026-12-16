@@ -75,6 +75,22 @@ pub fn photo_uses_bloom(settings: &RenderSettings) -> bool {
     settings.effective_photo().lens_flare > 0.0
 }
 
+/// Posição do sol na tela para os efeitos de lente: `(ndc, raio_do_disco_como_fração_da_altura)`, ou `None` quando o sol
+/// está atrás da câmera. Pode cair fora do quadro (o shader decide; as reflexões de lente ainda dependem do eixo).
+/// `view_proj` é a view-projection da câmera, `sun_dir` a direção para o sol (mundo), `tan_half_fov_y` a tangente da
+/// metade do campo vertical e `sun_radius_rad` o raio angular do disco.
+#[must_use]
+pub fn sun_screen_fx(view_proj: &render_core::Mat4, sun_dir: [f32; 3], tan_half_fov_y: f32, sun_radius_rad: f32) -> Option<([f32; 2], f32)> {
+    let clip = view_proj.mul_vec4([sun_dir[0], sun_dir[1], sun_dir[2], 0.0]);
+    if clip[3] <= 1e-6 || !tan_half_fov_y.is_finite() || tan_half_fov_y <= 0.0 {
+        return None;
+    }
+    let ndc = [clip[0] / clip[3], clip[1] / clip[3]];
+    // Altura total da imagem = 2·tan(fov/2) em unidades de tangente: o raio vale `tan(R) / (2·tan(fov/2))` da altura.
+    let radius_frac = sun_radius_rad.tan() / (2.0 * tan_half_fov_y);
+    Some((ndc, radius_frac))
+}
+
 /// Decide os passes de pós a partir de `atmosphere.grade` e `lens` (função pura, testável em CPU).
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
@@ -175,6 +191,8 @@ pub const BLOOM_HIGHLIGHT_LEVEL: f32 = 1.0;
 /// Janela do limiar suave do bloom, como fração do limiar (smoothstep); 0 seria degrau.
 // spec: ficha W74 §véu — rampa de meio limiar para o realce não cintilar na parede.
 pub const BLOOM_HIGHLIGHT_KNEE_FRACTION: f32 = 0.5;
+/// Níveis da pirâmide do bloom no plano do projeto (prévia e captura); o padrão do módulo é 6.
+pub const BLOOM_MIPS_WIDE: u32 = 8;
 
 /// Fator de intensidade do bloom num interior fechado de dia (W74).
 // spec: ficha W74 §véu — o peso do painel (`grade.bloom`) é reduzido à metade no interior.
@@ -214,11 +232,52 @@ pub fn bloom_plan_for(settings: &RenderSettings, interior_day: bool) -> BloomPla
     let mut plan = BloomPlan {
         threshold,
         knee: threshold * BLOOM_HIGHLIGHT_KNEE_FRACTION,
+        // 8 níveis (6 antes): o halo do sol/janelas alcança ~250 px a 1440p e fecha suave, sem borda do último nível.
+        mips: BLOOM_MIPS_WIDE,
         ..BloomPlan::from_settings(settings)
     };
     if interior_day {
         plan.intensity *= BLOOM_INDOOR_INTENSITY_FACTOR;
     }
+    plan
+}
+
+/// Plano do bloom adaptado ao HDR pré-exposto do quadro (noite com pré-exposição e auto-exposição):
+/// de dia com `pre_exp_stops == 0` devolve o mesmo plano de [`bloom_plan_for`]; à noite escala o
+/// limiar para o EV efetivo e reduz a intensidade para preservar discos nítidos (~0,5° para a Lua).
+#[must_use]
+pub fn bloom_plan_for_hdr(
+    settings: &RenderSettings,
+    interior_day: bool,
+    pre_exp_stops: f32,
+    daylight: f32,
+    applied_ev: Option<f32>,
+) -> BloomPlan {
+    if daylight > 0.5 && pre_exp_stops.abs() <= 1e-4 {
+        return bloom_plan_for(settings, interior_day);
+    }
+    let day_k = (daylight * 2.0).clamp(0.0, 1.0);
+    let base_ev = if interior_day {
+        EXPOSURE_INTERIOR_APPLIED_EV_LIMIT + pre_exp_stops
+    } else if let Some(ev) = applied_ev.filter(|v| v.is_finite()) {
+        ev
+    } else {
+        settings.atmosphere.exposure.ev as f32 + pre_exp_stops
+    };
+    let night_boost_stops = 5.0 * (1.0 - day_k);
+    let threshold = bloom_threshold_for_ev(base_ev + night_boost_stops);
+    let night_day_w = day_k * day_k;
+    let mips = if day_k < 0.25 { 4 } else { BLOOM_MIPS_WIDE };
+    let mut plan = BloomPlan {
+        threshold,
+        knee: threshold * BLOOM_HIGHLIGHT_KNEE_FRACTION,
+        mips,
+        ..BloomPlan::from_settings(settings)
+    };
+    if interior_day {
+        plan.intensity *= BLOOM_INDOOR_INTENSITY_FACTOR;
+    }
+    plan.intensity *= 0.002 + 0.998 * night_day_w;
     plan
 }
 
@@ -331,6 +390,23 @@ mod tests {
         // O peso da composição é literalmente o do painel.
         let tone = render_post::ToneParams::from_settings(&settings);
         assert_eq!(tone.bloom, [0.5, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn sol_na_tela_projeta_a_direcao_e_o_raio_do_disco() {
+        // Câmera olhando para +Y (Z para cima), fov vertical 60°, aspecto 1: o sol 30° à direita do eixo cai no NDC x = tan30/tan30.
+        let id = render_core::Mat4::IDENTITY;
+        // Identidade: clip = dir; w = 0 => atrás/no infinito, sem sol.
+        assert!(sun_screen_fx(&id, [0.0, 1.0, 0.0], 0.577, 0.0046).is_none());
+        // Matriz que põe w = z (como uma projeção simples olhando para +Z).
+        let mut m = render_core::Mat4::IDENTITY.0;
+        m[11] = 1.0; // linha 3, coluna 2: w = z
+        m[15] = 0.0;
+        let vp = render_core::Mat4(m);
+        let (ndc, r) = sun_screen_fx(&vp, [0.5, 0.25, 1.0], 0.5, 0.0046).expect("à frente");
+        assert!((ndc[0] - 0.5).abs() < 1e-6 && (ndc[1] - 0.25).abs() < 1e-6);
+        assert!((r - 0.0046 / 1.0).abs() < 1e-4, "raio {r}");
+        assert!(sun_screen_fx(&vp, [0.0, 0.0, -1.0], 0.5, 0.0046).is_none());
     }
 
     #[test]
@@ -556,5 +632,22 @@ mod tests {
         });
         assert!(photo_uses_bloom(&settings));
         assert!(passes_de_pos(&settings, Tier::Medium).bloom_down);
+    }
+
+    #[test]
+    fn bloom_noturno_escala_com_pre_exposicao_e_suaviza_intensidade() {
+        let mut settings = settings_neutro();
+        settings.atmosphere.grade.bloom = 0.1;
+        // De dia com pre_exp_stops = 0 mantém exatamente o plano padrão.
+        assert_eq!(bloom_plan_for_hdr(&settings, false, 0.0, 1.0, None), bloom_plan_for(&settings, false));
+        // À noite com auto-exposição em EV efetivo -2,9 (pré-exposição 4096×): limiar sobe (+5,0 stops), mips compactos e intensidade ultra-suave preservando o disco de 0,5°.
+        let noite_auto = bloom_plan_for_hdr(&settings, false, 12.0, 0.0, Some(-2.9));
+        let expected_thresh = bloom_threshold_for_ev(-2.9 + 5.0);
+        assert!((noite_auto.threshold - expected_thresh).abs() < 1e-4, "threshold = {}", noite_auto.threshold);
+        assert!((noite_auto.intensity - 0.1 * 0.002).abs() < 1e-7, "intensity = {}", noite_auto.intensity);
+        assert_eq!(noite_auto.mips, 4);
+        // Em manual com pre_exp_stops = 12 e EV 0: acompanha 12 + 5,0 stops.
+        let noite_manual = bloom_plan_for_hdr(&settings, false, 12.0, 0.0, None);
+        assert!((noite_manual.threshold - bloom_threshold_for_ev(17.0)).abs() < 1e-1);
     }
 }

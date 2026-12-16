@@ -1,16 +1,21 @@
 import {
   ACABAMENTOS_MOVEIS,
   CATALOGO_PADRAO,
+  MAPA_MATERIAL_PECA,
+  MATERIAIS_PACOTE_MOVEIS,
   materialDoAcabamento,
+  materialDoCatalogoUnico,
   type Material,
 } from '@hestia/model';
 import { useMemo } from 'react';
 import { useProject } from '../../editor/controller.ts';
+import { combinarMateriaisComPacote } from '../../editor/garantirMateriaisPacote.ts';
+import { useI18n } from '../../editor/i18n.ts';
 
 /*
- * Integra o catálogo de acabamentos de marcenaria (`ACABAMENTOS_MOVEIS`) e os materiais do projeto ao editor 3D
- * de móveis (E9): devolve os `Material[]` para as esferas PBR (`MaterialSphereThumb`) e o mapa id → `#rrggbb` para
- * `VisualizadorFamilia`.
+ * Integra o catálogo único de materiais (`catalogoMateriaisUnico.ts`) e os materiais do projeto ao editor 3D de móveis
+ * (E9): devolve os `Material[]` para as esferas PBR (`MaterialSphereThumb`), o mapa id → `#rrggbb` para o
+ * `VisualizadorFamilia` e o mapa id → `Material` (aparência completa: textura, escala/veio e rugosidade) para o 3D.
  */
 
 const CORES_PADRAO_MOVEL: Readonly<Record<string, string>> = {
@@ -23,6 +28,8 @@ const CORES_PADRAO_MOVEL: Readonly<Record<string, string>> = {
 export interface MapaMateriaisFamilia {
   lista: Material[];
   cores: Record<string, string>;
+  /** Aparência completa por id (o 3D do editor usa a MESMA textura/escala/rugosidade do 3D normal e do render). */
+  porId: Record<string, Material>;
 }
 
 /** Constrói a lista unificada de materiais (padrões do móvel + projeto, sem repetição de id) e o mapa de cores 3D. */
@@ -33,26 +40,47 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
   for (const ch of CATALOGO_PADRAO.chapas) {
     if (ch.cor !== undefined) cores[ch.id] = ch.cor;
   }
+  const mapaProj = new Map(materiaisProjeto.map((m) => [m.id, m]));
+  // Materiais PBR do pacote de móveis aparecem logo no topo do seletor Acabamento.
+  for (const id of MATERIAIS_PACOTE_MOVEIS) {
+    const m = mapaProj.get(id);
+    if (m) {
+      porId.set(m.id, m);
+      cores[m.id] = m.color;
+    }
+  }
   for (const a of ACABAMENTOS_MOVEIS) {
     const m = materialDoAcabamento(a);
     porId.set(m.id, m);
     cores[m.id] = m.color;
   }
   for (const m of materiaisProjeto) {
-    if (!porId.has(m.id)) porId.set(m.id, m);
+    if (!porId.has(m.id)) {
+      // Apelido antigo (`mat_*`) do catálogo único usa a aparência canônica no seletor de móvel; o id é preservado.
+      const canonico = MAPA_MATERIAL_PECA[m.id];
+      porId.set(m.id, canonico !== undefined ? (materialDoCatalogoUnico(m.id) ?? m) : m);
+    }
     cores[m.id] = m.color;
+  }
+  // Apelidos `mat_*` das peças/corpos das famílias novas: o 3D pinta pelo acabamento `comp_*` equivalente. Sem isto a
+  // peça de estofado/couro/madeira cai no bege neutro e o material escolhido no gerador não aparece.
+  for (const [apelido, acabamento] of Object.entries(MAPA_MATERIAL_PECA)) {
+    const cor = cores[acabamento];
+    if (cor !== undefined) cores[apelido] = cor;
   }
 
   return {
     lista: Array.from(porId.values()),
     cores,
+    porId: Object.fromEntries(porId),
   };
 }
 
-/** Hook React que mantém a lista e o mapa de cores sincronizados com os materiais do projeto ativo. */
+/** Hook React que mantém a lista e o mapa de cores sincronizados com os materiais do projeto ativo (inclui pacote PBR). */
 export function useMateriaisFamilia(): MapaMateriaisFamilia {
   const projetoMats = useProject().materials;
-  return useMemo(() => montarMateriaisFamilia(Object.values(projetoMats)), [projetoMats]);
+  const lang = useI18n((s) => s.lang);
+  return useMemo(() => montarMateriaisFamilia(Object.values(combinarMateriaisComPacote(projetoMats, lang))), [projetoMats, lang]);
 }
 
 /** Nome legível de um id de acabamento ou material. */

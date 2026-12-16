@@ -169,7 +169,7 @@ export function TagFamiliesDialog(): ReactElement {
               />
             </Row>
             <Row label={t('tg_fld_text_size')} htmlFor="tfam-mm">
-              <NumField id="tfam-mm" value={atual.textMm} decimals={1} unit="mm" min={1} max={6} onCommit={(v) => trocar({ textMm: v })} />
+              <NumField id="tfam-mm" value={atual.textMm} decimals={1} unit="mm" min={1} max={6} onCommit={(v) => trocar({ textMm: v })} /> {/* units-ok: altura do texto em mm de papel */}
             </Row>
             <Row label={t('tg_fld_fill')} htmlFor="tfam-fill">
               <Alternar id="tfam-fill" checked={atual.fill === true} onChange={(v) => trocar({ fill: v })}>{t('tg_fld_fill_hint')}</Alternar>

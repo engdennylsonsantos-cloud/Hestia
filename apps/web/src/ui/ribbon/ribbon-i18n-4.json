@@ -370,10 +370,10 @@
   {
     "pt": "Aparelho sanitário",
     "es": "Aparato sanitario",
-    "de": "Sanitärarmatur",
+    "de": "Sanitärobjekt",
     "fr": "Appareil sanitaire",
     "it": "Apparecchio sanitario",
-    "pl": "Urządzenie sanitarne"
+    "pl": "Przybór sanitarny"
   },
   {
     "pt": "Elétrico",
@@ -1550,5 +1550,1349 @@
     "fr": "Le rendu en temps réel arrive dans la version 0.2.9",
     "it": "Il rendering in tempo reale arriva nella versione 0.2.9",
     "pl": "Renderowanie w czasie rzeczywistym pojawi się w wersji 0.2.9"
+  },
+  {
+    "pt": "Tubos e conexões",
+    "es": "Tubos y conexiones",
+    "de": "Rohre und Verbindungen",
+    "fr": "Tubes et raccords",
+    "it": "Tubi e raccordi",
+    "pl": "Rury i połączenia"
+  },
+  {
+    "pt": "Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria da Krona entre elas): clique ou arraste para posicionar.",
+    "es": "Biblioteca de tubos, conexiones, cajas y depósitos (desagüe y agua fría de Krona, entre ellas): haga clic o arrastre para colocar.",
+    "de": "Bibliothek mit Rohren, Verbindungen, Kästen und Behältern (darunter Abwasser- und Kaltwasserrohre von Krona): anklicken oder ziehen, um zu platzieren.",
+    "fr": "Bibliothèque de tubes, raccords, boîtes et réservoirs (dont évacuations et eau froide Krona) : cliquez ou faites glisser pour placer.",
+    "it": "Libreria di tubi, raccordi, scatole e serbatoi (tra cui scarico e acqua fredda Krona): clic o trascina per posizionare.",
+    "pl": "Biblioteka rur, połączeń, skrzynek i zbiorników (m.in. kanalizacja i zimna woda Krona): kliknij lub przeciągnij, aby umieścić."
+  },
+  {
+    "pt": "Dispositivos elétricos",
+    "es": "Dispositivos eléctricos",
+    "de": "Elektrische Geräte",
+    "fr": "Dispositifs électriques",
+    "it": "Dispositivi elettrici",
+    "pl": "Urządzenia elektryczne"
+  },
+  {
+    "pt": "Biblioteca de eletrodutos, eletrocalhas, caixas, tomadas, interruptores e luminárias.",
+    "es": "Biblioteca de tuberías eléctricas, bandejas portacables, cajas, tomas, interruptores y luminarias.",
+    "de": "Bibliothek mit Leerrohren, Kabeltrassen, Dosen, Steckdosen, Schaltern und Leuchten.",
+    "fr": "Bibliothèque de conduits, chemins de câbles, boîtes, prises, interrupteurs et luminaires.",
+    "it": "Libreria di tubazioni elettriche, passerelle portacavi, scatole, prese, interruttori e apparecchi di illuminazione.",
+    "pl": "Biblioteka rur osłonowych, korytek kablowych, puszek, gniazd, włączników i opraw oświetleniowych."
+  },
+  {
+    "pt": "Dutos e difusores",
+    "es": "Conductos y difusores",
+    "de": "Kanäle und Auslässe",
+    "fr": "Gaines et bouches",
+    "it": "Condotti e bocchette",
+    "pl": "Przewody i nawiewniki"
+  },
+  {
+    "pt": "Biblioteca de dutos, curvas, reduções, difusores, grelha e split.",
+    "es": "Biblioteca de conductos, codos, reducciones, difusores, rejilla y split.",
+    "de": "Bibliothek mit Kanälen, Bögen, Reduzierungen, Auslässen, Gitter und Split-Geräten.",
+    "fr": "Bibliothèque de gaines, coudes, réductions, bouches, grille et split.",
+    "it": "Libreria di condotti, curve, riduzioni, bocchette, griglia e split.",
+    "pl": "Biblioteka przewodów, kolan, redukcji, nawiewników, kratki i split."
+  },
+  {
+    "pt": "Perfis e chapas",
+    "es": "Perfiles y chapas",
+    "de": "Profile und Bleche",
+    "fr": "Profilés et tôles",
+    "it": "Profili e lamiere",
+    "pl": "Profile i blachy"
+  },
+  {
+    "pt": "Biblioteca de perfis metálicos, chapa de base e parafuso.",
+    "es": "Biblioteca de perfiles metálicos, placa base y perno.",
+    "de": "Bibliothek mit Metallprofilen, Fußplatte und Schraube.",
+    "fr": "Bibliothèque de profilés métalliques, platine de base et boulon.",
+    "it": "Libreria di profili metallici, piastra di base e bullone.",
+    "pl": "Biblioteca profili metalowych, blachy podstawy i śruby."
+  },
+  {
+    "pt": "Catálogo de tubos",
+    "es": "Catálogo de tubos",
+    "de": "Rohrkatalog",
+    "fr": "Catalogue de tubes",
+    "it": "Catalogo tubi",
+    "pl": "Katalog rur"
+  },
+  {
+    "pt": "Catálogos de fabricante (Krona) e os seus: ver as medidas, importar CSV e criar famílias de tubo e conexão.",
+    "es": "Catálogos de fabricante (Krona) y los propios: ver las medidas, importar CSV y crear familias de tubo y conexión.",
+    "de": "Herstellerkataloge (Krona) und eigene: Abmessungen ansehen, CSV importieren und Rohr- und Verbindungsfamilien erstellen.",
+    "fr": "Catalogues fabricant (Krona) et les vôtres : voir les dimensions, importer un CSV et créer des familles de tube et de raccord.",
+    "it": "Cataloghi del produttore (Krona) e i propri: vedere le misure, importare CSV e creare famiglie di tubo e raccordo.",
+    "pl": "Katalogi producentów (Krona) i własne: podgląd wymiarów, import CSV i tworzenie rodzin rur i połączeń."
+  },
+  {
+    "pt": "Circuitos",
+    "es": "Circuitos",
+    "de": "Stromkreise",
+    "fr": "Circuits",
+    "it": "Circuiti",
+    "pl": "Obwody"
+  },
+  {
+    "pt": "Cria circuitos elétricos, escolhe o quadro, atribui os componentes selecionados e mostra a potência por circuito e por quadro.",
+    "es": "Crea circuitos eléctricos, elige el cuadro, asigna los componentes seleccionados y muestra la potencia por circuito y por cuadro.",
+    "de": "Erstellt Stromkreise, wählt die Verteilung, weist die ausgewählten Komponenten zu und zeigt die Leistung je Stromkreis und je Verteilung.",
+    "fr": "Crée des circuits électriques, choisit le tableau, affecte les composants sélectionnés et affiche la puissance par circuit et par tableau.",
+    "it": "Crea circuiti elettrici, sceglie il quadro, assegna i componenti selezionati e mostra la potenza per circuito e per quadro.",
+    "pl": "Tworzy obwody elektryczne, wybiera rozdzielnicę, przypisuje zaznaczone elementy i pokazuje moc według obwodu i rozdzielnicy."
+  },
+  {
+    "pt": "Quantitativos elétricos",
+    "es": "Cuantitativos eléctricos",
+    "de": "Elektro-Mengenermittlung",
+    "fr": "Quantitatifs électriques",
+    "it": "Quantità elettriche",
+    "pl": "Zestawienie elektryczne"
+  },
+  {
+    "pt": "Quadro de cargas",
+    "es": "Cuadro de cargas",
+    "de": "Lastenverzeichnis",
+    "fr": "Tableau de charges",
+    "it": "Tabella dei carichi",
+    "pl": "Zestawienie obciążeń"
+  },
+  {
+    "pt": "Lista por quadro: um circuito por linha, com pontos por tipo, potência em VA, comprimento pelo traçado e posições livres, com tabela e CSV. Só lista, sem dimensionamento.",
+    "es": "Lista por cuadro: un circuito por fila, con puntos por tipo, potencia en VA, longitud por el trazado y posiciones libres, con tabla y CSV. Solo lista, sin dimensionar.",
+    "de": "Liste je Verteiler: ein Stromkreis pro Zeile, mit Punkten je Art, VA, Trassenlänge und freien Plätzen, als Tabelle und CSV. Nur Auflistung, keine Bemessung.",
+    "fr": "Liste par tableau : un circuit par ligne, avec points par type, VA, longueur du tracé et positions libres, en tableau et CSV. Liste seulement, sans dimensionnement.",
+    "it": "Elenco per quadro: un circuito per riga, con punti per tipo, VA, lunghezza del tracciato e posizioni libere, in tabella e CSV. Solo elenco, senza dimensionamento.",
+    "pl": "Zestawienie na rozdzielnicy: jeden obwód w wierszu, z punktami według typu, VA, długością trasy i wolnymi pozycjami, w tabeli i CSV. Tylko zestawienie, bez doboru."
+  },
+  {
+    "pt": "Eletrodutos por bitola, curvas, luvas, caixas, quadros, pontos e VA por circuito, com tabela e CSV. Traçado, sem dimensionamento.",
+    "es": "Tuberías eléctricas por diámetro, codos, manguitos, cajas, cuadros, puntos y VA por circuito, con tabla y CSV. Trazado, sin dimensionamiento.",
+    "de": "Leerrohre nach Nennweite, Bögen, Muffen, Dosen, Verteilungen, Punkte und VA je Stromkreis, mit Tabelle und CSV. Trassierung, ohne Bemessung.",
+    "fr": "Conduits par diamètre, coudes, manchons, boîtes, tableaux, points et VA par circuit, avec tableau et CSV. Tracé, sans dimensionnement.",
+    "it": "Tubazioni per diametro, curve, manicotti, scatole, quadri, punti e VA per circuito, con tabella e CSV. Tracciato, senza dimensionamento.",
+    "pl": "Rury osłonowe według średnicy, kolana, mufy, puszki, rozdzielnice, punkty i VA na obwód, z tabelą i CSV. Trasowanie, bez doboru."
+  },
+  {
+    "pt": "Verificar rede",
+    "es": "Verificar red",
+    "de": "Netz prüfen",
+    "fr": "Vérifier le réseau",
+    "it": "Verifica rete",
+    "pl": "Sprawdź sieć"
+  },
+  {
+    "pt": "Procura ligações abertas, conexões desfeitas ou incompatíveis, trechos fora da declividade e redes sem saída.",
+    "es": "Busca conexiones abiertas, uniones deshechas o incompatibles, tramos fuera de pendiente y redes sin salida.",
+    "de": "Sucht offene Anschlüsse, gelöste oder inkompatible Verbindungen, Strecken außerhalb des Gefälles und Netze mit Sackgassen.",
+    "fr": "Recherche les liaisons ouvertes, les raccords défaits ou incompatibles, les tronçons hors pente et les réseaux sans sortie.",
+    "it": "Cerca collegamenti aperti, raccordi scollegati o incompatibili, tratti fuori pendenza e reti senza uscita.",
+    "pl": "Szuka otwartych połączeń, rozłączonych lub niezgodnych złączy, odcinków poza spadkiem i ślepych odcinków sieci."
+  },
+  {
+    "pt": "Tubulação",
+    "es": "Tuberías",
+    "de": "Rohrleitung",
+    "fr": "Tuyauterie",
+    "it": "Tubazioni",
+    "pl": "Instalacja rurowa"
+  },
+  {
+    "pt": "Parafuso e chapa",
+    "es": "Perno y placa",
+    "de": "Bolzen und Blech",
+    "fr": "Boulon et tôle",
+    "it": "Bullone e lamiera",
+    "pl": "Śruba i blacha"
+  },
+  {
+    "pt": "Quantitativos hidráulicos",
+    "es": "Cuantitativos hidráulicos",
+    "de": "Hydraulik-Mengenermittlung",
+    "fr": "Quantitatifs hydrauliques",
+    "it": "Quantità idrauliche",
+    "pl": "Zestawienie hydrauliczne"
+  },
+  {
+    "pt": "Navegador de sistemas",
+    "es": "Navegador de sistemas",
+    "de": "Systemnavigator",
+    "fr": "Navigateur de systèmes",
+    "it": "Navigatore di sistemi",
+    "pl": "Nawigator systemów"
+  },
+  {
+    "pt": "Árvore dos sistemas hidráulicos e elétricos (quadros, circuitos e pontos): selecione um sistema ou elemento, filtre e vá até ele no desenho. Janela flutuante, não modal.",
+    "es": "Árbol de los sistemas hidráulicos y eléctricos (cuadros, circuitos y puntos): seleccione un sistema o elemento, filtre y vaya a él en el dibujo. Ventana flotante, no modal.",
+    "de": "Baum der Sanitär- und Elektrosysteme (Verteiler, Stromkreise und Punkte): ein System oder Element auswählen, filtern und in der Zeichnung dorthin gehen. Schwebendes Fenster, nicht modal.",
+    "fr": "Arbre des systèmes hydrauliques et électriques (tableaux, circuits et points) : sélectionnez un système ou un élément, filtrez et allez-y dans le dessin. Fenêtre flottante, non modale.",
+    "it": "Albero dei sistemi idraulici ed elettrici (quadri, circuiti e punti): seleziona un sistema o un elemento, filtra e vai fino a esso nel disegno. Finestra mobile, non modale.",
+    "pl": "Drzewo systemów hydraulicznych i elektrycznych (rozdzielnice, obwody i punkty): wybierz system lub element, filtruj i przejdź do niego na rysunku. Okno pływające, niemodalne."
+  },
+  {
+    "pt": "Tubos por bitola com as barras reais e as sobras, comprimento total e conexões (curvas, tês, reduções, luvas de emenda), com tabela e CSV. Traçado, sem dimensionamento.",
+    "es": "Tubos por diámetro con las barras reales y los sobrantes, longitud total y conexiones (codos, tes, reducciones, manguitos de empalme), con tabla y CSV. Trazado, sin dimensionamiento.",
+    "de": "Rohre nach Nennweite mit echten Stangen und Resten, Gesamtlänge und Verbindungen (Bögen, T-Stücke, Reduzierungen, Verbindungsmuffen), mit Tabelle und CSV. Trassierung, ohne Bemessung.",
+    "fr": "Tubes par diamètre avec les barres réelles et les chutes, longueur totale et raccords (coudes, tés, réductions, manchons d'assemblage), avec tableau et CSV. Tracé, sans dimensionnement.",
+    "it": "Tubi per diametro con le barre reali e gli sfridi, lunghezza totale e raccordi (curve, T, riduzioni, manicotti di giunzione), con tabella e CSV. Tracciato, senza dimensionamento.",
+    "pl": "Rury wg średnicy z rzeczywistymi sztangami i resztkami, długość całkowita i połączenia (kolana, trójniki, redukcje, mufy łączące), z tabelą i CSV. Trasowanie, bez wymiarowania."
+  },
+  {
+    "pt": "Etiquetas",
+    "es": "Etiquetas",
+    "de": "Beschriftungen",
+    "fr": "Étiquettes",
+    "it": "Etichette",
+    "pl": "Etykiety"
+  },
+  {
+    "pt": "Ligar",
+    "es": "Conectar",
+    "de": "Verbinden",
+    "fr": "Connecter",
+    "it": "Collega",
+    "pl": "Połącz"
+  },
+  {
+    "pt": "Liga e desliga as etiquetas da planta: DN, cota e declividade do tubo, nome do sistema, conexão, circuito e quadro. Janela flutuante, não modal.",
+    "es": "Activa y desactiva las etiquetas de la planta: DN, cota y pendiente del tubo, nombre del sistema, conexión, circuito y cuadro. Ventana flotante, no modal.",
+    "de": "Schaltet die Beschriftungen im Grundriss ein und aus: DN, Höhe und Gefälle des Rohrs, Systemname, Formstück, Stromkreis und Verteiler. Schwebendes Fenster, nicht modal.",
+    "fr": "Active et désactive les étiquettes du plan : DN, cote et pente du tube, nom du système, raccord, circuit et tableau. Fenêtre flottante, non modale.",
+    "it": "Attiva e disattiva le etichette della pianta: DN, quota e pendenza del tubo, nome del sistema, raccordo, circuito e quadro. Finestra mobile, non modale.",
+    "pl": "Włącza i wyłącza etykiety rzutu: DN, rzędną i spadek rury, nazwę systemu, kształtkę, obwód i rozdzielnicę. Okno pływające, niemodalne."
+  },
+  {
+    "pt": "Planta de Hidrossanitário",
+    "es": "Plano de Sanitaria",
+    "de": "Sanitärplan",
+    "fr": "Plan de plomberie",
+    "it": "Pianta idrosanitaria",
+    "pl": "Rzut instalacji sanitarnych"
+  },
+  {
+    "pt": "Planta de Elétrico",
+    "es": "Plano de Eléctrica",
+    "de": "Elektroplan",
+    "fr": "Plan d’électricité",
+    "it": "Pianta elettrica",
+    "pl": "Rzut instalacji elektrycznych"
+  },
+  {
+    "pt": "Planta de HVAC",
+    "es": "Plano de HVAC",
+    "de": "HLK-Plan",
+    "fr": "Plan CVC",
+    "it": "Pianta HVAC",
+    "pl": "Rzut HVAC"
+  },
+  {
+    "pt": "Preparar projeto de incêndio",
+    "es": "Preparar proyecto de incendio",
+    "de": "Brandschutzprojekt vorbereiten",
+    "fr": "Préparer le projet incendie",
+    "it": "Prepara il progetto antincendio",
+    "pl": "Przygotuj projekt przeciwpożarowy"
+  },
+  {
+    "pt": "Cria (ou reabre) a planta do pavimento com a hidráulica normal, a arquitetura em meio-tom e a elétrica oculta.",
+    "es": "Crea (o reabre) el plano de la planta con la hidráulica normal, la arquitectura en semitono y la eléctrica oculta.",
+    "de": "Erstellt (oder öffnet erneut) den Geschossplan mit normaler Hydraulik, Architektur im Halbton und ausgeblendetem Elektrobereich.",
+    "fr": "Crée (ou rouvre) le plan du niveau avec la plomberie normale, l’architecture en demi-teinte et l’électricité masquée.",
+    "it": "Crea (o riapre) la pianta del piano con l’idraulica normale, l’architettura in mezzatinta e l’elettrico nascosto.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut kondygnacji z normalną hydrauliką, architekturą w półtonie i ukrytą elektryką."
+  },
+  {
+    "pt": "Cria (ou reabre) a planta do pavimento com a elétrica normal, a arquitetura em meio-tom e a hidráulica e o incêndio ocultos.",
+    "es": "Crea (o reabre) el plano de la planta con la eléctrica normal, la arquitectura en semitono y la hidráulica y el incendio ocultos.",
+    "de": "Erstellt (oder öffnet erneut) den Geschossplan mit normalem Elektrobereich, Architektur im Halbton und ausgeblendeter Hydraulik und ausgeblendetem Brandschutz.",
+    "fr": "Crée (ou rouvre) le plan du niveau avec l’électricité normale, l’architecture en demi-teinte et la plomberie et l’incendie masqués.",
+    "it": "Crea (o riapre) la pianta del piano con l’elettrico normale, l’architettura in mezzatinta e l’idraulica e l’antincendio nascosti.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut kondygnacji z normalną elektryką, architekturą w półtonie oraz ukrytą hydrauliką i ochroną przeciwpożarową."
+  },
+  {
+    "pt": "Cria (ou reabre) a planta do pavimento com o ar condicionado normal e a arquitetura em meio-tom.",
+    "es": "Crea (o reabre) el plano de la planta con el aire acondicionado normal y la arquitectura en semitono.",
+    "de": "Erstellt (oder öffnet erneut) den Geschossplan mit normaler Klimatisierung und Architektur im Halbton.",
+    "fr": "Crée (ou rouvre) le plan du niveau avec la climatisation normale et l’architecture en demi-teinte.",
+    "it": "Crea (o riapre) la pianta del piano con la climatizzazione normale e l’architettura in mezzatinta.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut kondygnacji z normalną klimatyzacją i architekturą w półtonie."
+  },
+  {
+    "pt": "Cria (ou reabre) a planta \"<Pavimento> - Incêndio\" só com o sistema de incêndio normal. Repetir não duplica nada.",
+    "es": "Crea (o reabre) el plano \"<Pavimento> - Incendio\" solo con el sistema de incendio normal. Repetir no duplica nada.",
+    "de": "Erstellt (oder öffnet erneut) den Plan \"<Geschoss> - Brandschutz\" nur mit dem normalen Brandschutzsystem. Wiederholen dupliziert nichts.",
+    "fr": "Crée (ou rouvre) le plan « <Niveau> - Incendie » avec seulement le système incendie normal. Répéter ne duplique rien.",
+    "it": "Crea (o riapre) la pianta \"<Piano> - Antincendio\" solo con il sistema antincendio normale. Ripetere non duplica nulla.",
+    "pl": "Tworzy (lub ponownie otwiera) rzut \"<Kondygnacja> - Ochrona przeciwpożarowa\" tylko z normalnym systemem przeciwpożarowym. Powtarzanie niczego nie duplikuje."
+  },
+  {
+    "pt": "Extintor",
+    "es": "Extintor",
+    "de": "Feuerlöscher",
+    "fr": "Extincteur",
+    "it": "Estintore",
+    "pl": "Gaśnica"
+  },
+  {
+    "pt": "Placa",
+    "es": "Placa",
+    "de": "Schild",
+    "fr": "Panneau",
+    "it": "Cartello",
+    "pl": "Znak"
+  },
+  {
+    "pt": "Pó químico 4 kg",
+    "es": "Polvo químico 4 kg",
+    "de": "Trockenpulver 4 kg",
+    "fr": "Poudre chimique 4 kg",
+    "it": "Polvere chimica 4 kg",
+    "pl": "Proszek chemiczny 4 kg"
+  },
+  {
+    "pt": "Pó químico 6 kg",
+    "es": "Polvo químico 6 kg",
+    "de": "Trockenpulver 6 kg",
+    "fr": "Poudre chimique 6 kg",
+    "it": "Polvere chimica 6 kg",
+    "pl": "Proszek chemiczny 6 kg"
+  },
+  {
+    "pt": "Pó químico 12 kg",
+    "es": "Polvo químico 12 kg",
+    "de": "Trockenpulver 12 kg",
+    "fr": "Poudre chimique 12 kg",
+    "it": "Polvere chimica 12 kg",
+    "pl": "Proszek chemiczny 12 kg"
+  },
+  {
+    "pt": "CO2 4 kg",
+    "es": "CO2 4 kg",
+    "de": "CO2 4 kg",
+    "fr": "CO2 4 kg",
+    "it": "CO2 4 kg",
+    "pl": "CO2 4 kg"
+  },
+  {
+    "pt": "CO2 6 kg",
+    "es": "CO2 6 kg",
+    "de": "CO2 6 kg",
+    "fr": "CO2 6 kg",
+    "it": "CO2 6 kg",
+    "pl": "CO2 6 kg"
+  },
+  {
+    "pt": "Água 10 L",
+    "es": "Agua 10 L",
+    "de": "Wasser 10 L",
+    "fr": "Eau 10 L",
+    "it": "Acqua 10 L",
+    "pl": "Woda 10 L"
+  },
+  {
+    "pt": "Placa de saída",
+    "es": "Placa de salida",
+    "de": "Ausgangsschild",
+    "fr": "Panneau de sortie",
+    "it": "Cartello di uscita",
+    "pl": "Znak wyjścia"
+  },
+  {
+    "pt": "Placa de extintor",
+    "es": "Placa de extintor",
+    "de": "Feuerlöscherschild",
+    "fr": "Panneau d’extincteur",
+    "it": "Cartello estintore",
+    "pl": "Znak gaśnicy"
+  },
+  {
+    "pt": "Placa de hidrante",
+    "es": "Placa de hidrante",
+    "de": "Hydrantenschild",
+    "fr": "Panneau de bouche d’incendie",
+    "it": "Cartello idrante",
+    "pl": "Znak hydrantu"
+  },
+  {
+    "pt": "Placa de acionador",
+    "es": "Placa de pulsador",
+    "de": "Handmelderschild",
+    "fr": "Panneau de déclencheur",
+    "it": "Cartello del pulsante",
+    "pl": "Znak przycisku"
+  },
+  {
+    "pt": "Placa de seta",
+    "es": "Placa de flecha",
+    "de": "Pfeilschild",
+    "fr": "Panneau de flèche",
+    "it": "Cartello a freccia",
+    "pl": "Znak strzałki"
+  },
+  {
+    "pt": "Coloca o extintor na planta (a base na altura da nota \"Altura da base\"). Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el extintor en el plano (la base a la altura de la nota \"Altura de la base\"). Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Feuerlöscher in den Plan (Boden auf der Höhe des Hinweises \"Bodenhöhe\"). Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’extincteur sur le plan (la base à la hauteur de la note « Hauteur de la base »). Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’estintore nella pianta (la base all’altezza della nota \"Altezza della base\"). Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza gaśnicę w rzucie (podstawa na wysokości uwagi \"Wysokość podstawy\"). Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Coloca a placa de sinalização na parede. Clique para posicionar, Esc cancela.",
+    "es": "Coloca la placa de señalización en la pared. Haga clic para posicionar, Esc cancela.",
+    "de": "Setzt das Hinweisschild an die Wand. Klicken zum Platzieren, Esc bricht ab.",
+    "fr": "Place le panneau de signalisation sur le mur. Cliquez pour positionner, Échap annule.",
+    "it": "Posiziona il cartello di segnalazione sulla parete. Clicca per posizionare, Esc annulla.",
+    "pl": "Umieszcza znak informacyjny na ścianie. Kliknij, aby ustawić, Esc anuluje."
+  },
+  {
+    "pt": "Mostrar cobertura",
+    "es": "Mostrar cobertura",
+    "de": "Abdeckung anzeigen",
+    "fr": "Afficher la couverture",
+    "it": "Mostra copertura",
+    "pl": "Pokaż zasięg"
+  },
+  {
+    "pt": "Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.",
+    "es": "Pinta en el plano lo que cada extintor alcanza caminando (sin atravesar paredes): verde alcanza, rojo no. Haga clic de nuevo para desactivar.",
+    "de": "Zeichnet im Plan, was jeder Feuerlöscher zu Fuß erreicht (ohne Wände zu durchqueren): Grün erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
+    "fr": "Peint sur le plan ce que chaque extincteur atteint à pied (sans traverser les murs) : le vert est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
+    "it": "Disegna sulla pianta ciò che ogni estintore raggiunge a piedi (senza attraversare pareti): il verde è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
+    "pl": "Rysuje w rzucie to, co każda gaśnica osiąga pieszo (bez przechodzenia przez ściany): zielony jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
+  },
+  {
+    "pt": "Conferir extintores",
+    "es": "Comprobar extintores",
+    "de": "Feuerlöscher prüfen",
+    "fr": "Vérifier les extincteurs",
+    "it": "Verificare gli estintori",
+    "pl": "Sprawdź gaśnice"
+  },
+  {
+    "pt": "Lista o que está fora do alcance e extintor com alça alta, base baixa ou sem placa. Só confere; não corrige nem sugere onde colocar.",
+    "es": "Lista lo que está fuera del alcance y extintores con asa alta, base baja o sin placa. Solo comprueba; no corrige ni sugiere dónde colocar.",
+    "de": "Listet auf, was außer Reichweite ist, und Feuerlöscher mit hohem Griff, niedrigem Boden oder ohne Schild. Es prüft nur; es korrigiert nicht und schlägt keinen Ort vor.",
+    "fr": "Liste ce qui est hors de portée et les extincteurs avec poignée haute, base basse ou sans panneau. Il vérifie seulement ; il ne corrige pas et ne suggère pas d’emplacement.",
+    "it": "Elenca ciò che è fuori portata e gli estintori con maniglia alta, base bassa o senza cartello. Verifica soltanto; non corregge né suggerisce dove posizionare.",
+    "pl": "Wylicza to, co jest poza zasięgiem, oraz gaśnice z wysokim uchwytem, niską podstawą lub bez znaku. Tylko sprawdza; nie poprawia ani nie proponuje miejsca."
+  },
+  {
+    "pt": "Rota de fuga",
+    "es": "Ruta de evacuación",
+    "de": "Fluchtweg",
+    "fr": "Voie d’évacuation",
+    "it": "Via di esodo",
+    "pl": "Droga ewakuacyjna"
+  },
+  {
+    "pt": "Sugerir placas",
+    "es": "Sugerir placas",
+    "de": "Schilder vorschlagen",
+    "fr": "Suggérer des panneaux",
+    "it": "Suggerisci cartelli",
+    "pl": "Zaproponuj znaki"
+  },
+  {
+    "pt": "Conferir rotas",
+    "es": "Comprobar rutas",
+    "de": "Fluchtwege prüfen",
+    "fr": "Vérifier les voies",
+    "it": "Verificare i percorsi",
+    "pl": "Sprawdź drogi"
+  },
+  {
+    "pt": "Mostra em cinza as placas de saída e as setas ao longo da rota de fuga. Enter aplica numa só operação; Esc cancela. Só placas de sinalização: nunca luminária, tomada nem bloco de emergência.",
+    "es": "Muestra en gris las placas de salida y las flechas a lo largo de la ruta de evacuación. Enter aplica en una sola operación; Esc cancela. Solo placas de señalización: nunca luminaria, toma ni bloque de emergencia.",
+    "de": "Zeigt grau die Ausgangsschilder und Pfeile entlang des Fluchtwegs. Enter wendet in einem Vorgang an; Esc bricht ab. Nur Hinweisschilder: nie Leuchte, Steckdose oder Notleuchte.",
+    "fr": "Affiche en gris les panneaux de sortie et les flèches le long de la voie d’évacuation. Entrée applique en une seule opération ; Échap annule. Uniquement des panneaux de signalisation : jamais luminaire, prise ni bloc d’éclairage de secours.",
+    "it": "Mostra in grigio i cartelli di uscita e le frecce lungo la via di esodo. Invio applica in un’unica operazione; Esc annulla. Solo cartelli di segnalazione: mai luminaria, presa o blocco di emergenza.",
+    "pl": "Pokazuje na szaro znaki wyjścia i strzałki wzdłuż drogi ewakuacyjnej. Enter zatwierdza w jednej operacji; Esc anuluje. Tylko znaki informacyjne: nigdy oprawa oświetleniowa, gniazdo ani oprawa awaryjna."
+  },
+  {
+    "pt": "Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.",
+    "es": "Lista la distancia hasta la salida, el ancho de la salida y de la ruta, la pared atravesada y la placa de salida. Solo comprueba; no corrige.",
+    "de": "Listet die Entfernung zum Ausgang, die Breite von Ausgang und Fluchtweg, durchquerte Wände und das Ausgangsschild auf. Es prüft nur; es korrigiert nicht.",
+    "fr": "Liste la distance jusqu’à la sortie, la largeur de la sortie et de la voie, le mur traversé et le panneau de sortie. Il vérifie seulement ; il ne corrige pas.",
+    "it": "Elenca la distanza fino all’uscita, la larghezza dell’uscita e del percorso, la parete attraversata e il cartello di uscita. Verifica soltanto; non corregge.",
+    "pl": "Wylicza odległość do wyjścia, szerokość wyjścia i drogi, przechodzenie przez ściany oraz znak wyjścia. Tylko sprawdza; nie poprawia."
+  },
+  {
+    "pt": "Hidrante",
+    "es": "Hidrante",
+    "de": "Hydrant",
+    "fr": "Bouche d’incendie",
+    "it": "Idrante",
+    "pl": "Hydrant"
+  },
+  {
+    "pt": "Abrigo de hidrante",
+    "es": "Armario de hidrante",
+    "de": "Hydrantenschrank",
+    "fr": "Armoire d’incendie",
+    "it": "Cassetta idrante",
+    "pl": "Szafka hydrantowa"
+  },
+  {
+    "pt": "Mangotinho",
+    "es": "Devanadera",
+    "de": "Schlauchhaspel",
+    "fr": "Dévidoir",
+    "it": "Naspo",
+    "pl": "Zwijadło"
+  },
+  {
+    "pt": "Registro de recalque",
+    "es": "Registro de recalque",
+    "de": "Füllanschluss",
+    "fr": "Raccord de remplissage",
+    "it": "Attacco di alimentazione",
+    "pl": "Przyłącze zasilające"
+  },
+  {
+    "pt": "Mostrar alcance",
+    "es": "Mostrar alcance",
+    "de": "Reichweite anzeigen",
+    "fr": "Afficher la portée",
+    "it": "Mostra portata",
+    "pl": "Pokaż zasięg"
+  },
+  {
+    "pt": "Conferir hidrantes",
+    "es": "Comprobar hidrantes",
+    "de": "Hydranten prüfen",
+    "fr": "Vérifier les bouches d’incendie",
+    "it": "Verificare gli idranti",
+    "pl": "Sprawdź hydranty"
+  },
+  {
+    "pt": "Coloca o equipamento na parede, com o registro na altura da nota \"Altura do registro\". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.",
+    "es": "Coloca el equipo en la pared, con el registro a la altura de la nota \"Altura del registro\". Haga clic para posicionar, R gira, Esc cancela. Para conectar a la red use Conectar todas las conexiones.",
+    "de": "Setzt das Gerät an die Wand, mit dem Absperrventil auf der Höhe des Hinweises \"Ventilhöhe\". Klicken zum Platzieren, R dreht, Esc bricht ab. Zum Verbinden mit dem Netz Alle Anschlüsse verbinden verwenden.",
+    "fr": "Place l’équipement sur le mur, avec le robinet à la hauteur de la note « Hauteur du robinet ». Cliquez pour positionner, R fait tourner, Échap annule. Pour raccorder au réseau, utilisez Raccorder tous les ports.",
+    "it": "Posiziona l’apparecchiatura sulla parete, con il rubinetto all’altezza della nota \"Altezza del rubinetto\". Clicca per posizionare, R ruota, Esc annulla. Per collegare alla rete usa Collega tutti gli attacchi.",
+    "pl": "Umieszcza urządzenie na ścianie, z zaworem na wysokości uwagi \"Wysokość zaworu\". Kliknij, aby ustawić, R obraca, Esc anuluje. Aby połączyć z siecią, użyj Połącz wszystkie przyłącza."
+  },
+  {
+    "pt": "Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.",
+    "es": "Pinta en el plano hasta dónde llega la manguera caminando (sin atravesar paredes): azul llega, rojo no. Haga clic de nuevo para desactivar.",
+    "de": "Zeichnet im Plan, wie weit der Schlauch zu Fuß reicht (ohne Wände zu durchqueren): Blau erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
+    "fr": "Peint sur le plan jusqu’où le tuyau arrive à pied (sans traverser les murs) : le bleu est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
+    "it": "Disegna sulla pianta fino a dove arriva la manichetta a piedi (senza attraversare pareti): il blu è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
+    "pl": "Rysuje w rzucie, jak daleko dociera wąż pieszo (bez przechodzenia przez ściany): niebieski jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
+  },
+  {
+    "pt": "Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.",
+    "es": "Lista piso fuera del alcance, armario sin red, registro fuera de la altura de la nota y reserva de incendio baja. Dimensionamiento hidráulico fuera de alcance.",
+    "de": "Listet Boden außerhalb der Reichweite, Schränke ohne Netz, Ventile außerhalb der Hinweis-Höhe und niedrige Löschwasserreserve auf. Hydraulische Bemessung außerhalb des Umfangs.",
+    "fr": "Liste le sol hors de portée, les armoires sans réseau, les robinets hors de la hauteur de la note et la réserve incendie basse. Dimensionnement hydraulique hors périmètre.",
+    "it": "Elenca pavimento fuori portata, cassette senza rete, rubinetti fuori dall’altezza della nota e riserva antincendio bassa. Dimensionamento idraulico fuori ambito.",
+    "pl": "Wylicza podłogę poza zasięgiem, szafki bez sieci, zawory poza wysokością z uwagi i niski zapas przeciwpożarowy. Wymiarowanie hydrauliczne poza zakresem."
+  },
+  {
+    "pt": "Grade no ambiente",
+    "es": "Cuadrícula en el ambiente",
+    "de": "Raster im Raum",
+    "fr": "Grille dans la pièce",
+    "it": "Griglia nell’ambiente",
+    "pl": "Siatka w pomieszczeniu"
+  },
+  {
+    "pt": "Conferir chuveiros e detectores",
+    "es": "Comprobar rociadores y detectores",
+    "de": "Sprinkler und Melder prüfen",
+    "fr": "Vérifier les sprinklers et détecteurs",
+    "it": "Verificare sprinkler e rilevatori",
+    "pl": "Sprawdź tryskacze i czujki"
+  },
+  {
+    "pt": "Lista espaçamento, afastamento da parede, chuveiro sem rede e ambiente sem chuveiro ou sem detector. Detectores são só conferidos: o programa não os coloca.",
+    "es": "Lista espaciamiento, distanciamiento de la pared, rociador sin red y ambiente sin rociador o sin detector. Los detectores solo se comprueban: el programa no los coloca.",
+    "de": "Listet Abstände, Wandabstand, Sprinkler ohne Netz und Räume ohne Sprinkler oder Melder auf. Melder werden nur geprüft: Das Programm setzt sie nicht.",
+    "fr": "Liste l’espacement, l’éloignement du mur, le sprinkler sans réseau et la pièce sans sprinkler ou sans détecteur. Les détecteurs sont seulement vérifiés : le programme ne les place pas.",
+    "it": "Elenca spaziatura, distanza dalla parete, sprinkler senza rete e ambiente senza sprinkler o senza rilevatore. I rilevatori sono solo verificati: il programma non li posiziona.",
+    "pl": "Wylicza rozstaw, oddalenie od ściany, tryskacz bez sieci i pomieszczenie bez tryskacza lub czujki. Czujki są tylko sprawdzane: program ich nie umieszcza."
+  },
+  {
+    "pt": "Alarme",
+    "es": "Alarma",
+    "de": "Alarm",
+    "fr": "Alarme",
+    "it": "Allarme",
+    "pl": "Alarm"
+  },
+  {
+    "pt": "Detector de fumaça",
+    "es": "Detector de humo",
+    "de": "Rauchmelder",
+    "fr": "Détecteur de fumée",
+    "it": "Rilevatore di fumo",
+    "pl": "Czujka dymu"
+  },
+  {
+    "pt": "Detector de temperatura",
+    "es": "Detector de temperatura",
+    "de": "Wärmemelder",
+    "fr": "Détecteur de chaleur",
+    "it": "Rilevatore di calore",
+    "pl": "Czujka ciepła"
+  },
+  {
+    "pt": "Acionador manual",
+    "es": "Pulsador manual",
+    "de": "Handmelder",
+    "fr": "Déclencheur manuel",
+    "it": "Pulsante manuale",
+    "pl": "Przycisk ręczny"
+  },
+  {
+    "pt": "Avisador sonoro",
+    "es": "Avisador acústico",
+    "de": "Signalgeber",
+    "fr": "Avertisseur sonore",
+    "it": "Avvisatore acustico",
+    "pl": "Sygnalizator dźwiękowy"
+  },
+  {
+    "pt": "Central de alarme",
+    "es": "Central de alarma",
+    "de": "Brandmeldezentrale",
+    "fr": "Centrale d’alarme",
+    "it": "Centrale di allarme",
+    "pl": "Centrala alarmowa"
+  },
+  {
+    "pt": "Bloco de emergência",
+    "es": "Bloque de emergencia",
+    "de": "Notleuchte",
+    "fr": "Bloc d’éclairage de secours",
+    "it": "Blocco di emergenza",
+    "pl": "Oprawa awaryjna"
+  },
+  {
+    "pt": "Conferir alarme e emergência",
+    "es": "Comprobar alarma y emergencia",
+    "de": "Alarm und Notlicht prüfen",
+    "fr": "Vérifier alarme et secours",
+    "it": "Verificare allarme ed emergenza",
+    "pl": "Sprawdź alarm i oświetlenie awaryjne"
+  },
+  {
+    "pt": "Coloca o dispositivo onde você clicar, na altura da nota do projeto. O programa nunca sugere a posição. Depois crie o circuito de alarme ou de emergência com a seleção.",
+    "es": "Coloca el dispositivo donde usted haga clic, a la altura de la nota de proyecto. El programa nunca sugiere la posición. Después cree el circuito de alarma o de emergencia con la selección.",
+    "de": "Setzt das Gerät dorthin, wo Sie klicken, in der Höhe aus den Projekthinweisen. Das Programm schlägt die Position nie vor. Legen Sie danach den Alarm- oder Notlichtstromkreis aus der Auswahl an.",
+    "fr": "Place le dispositif là où vous cliquez, à la hauteur de la note de projet. Le programme ne suggère jamais la position. Créez ensuite le circuit d’alarme ou de secours à partir de la sélection.",
+    "it": "Posiziona il dispositivo dove clicchi, all’altezza della nota di progetto. Il programma non suggerisce mai la posizione. Poi crea il circuito di allarme o di emergenza dalla selezione.",
+    "pl": "Umieszcza urządzenie tam, gdzie klikniesz, na wysokości z uwagi projektowej. Program nigdy nie proponuje położenia. Następnie utwórz obwód alarmowy lub awaryjny z zaznaczenia."
+  },
+  {
+    "pt": "Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.",
+    "es": "Lista central ausente, pulsador lejos de la salida, bloques de emergencia separados, ambiente de la ruta sin bloque y dispositivo fuera de circuito. Solo comprueba; no sugiere posiciones.",
+    "de": "Listet fehlende Zentrale, Handmelder weit vom Ausgang, zu weit auseinanderliegende Notleuchten, Räume des Fluchtwegs ohne Notleuchte und Geräte außerhalb eines Stromkreises auf. Es prüft nur; es schlägt keine Positionen vor.",
+    "fr": "Liste la centrale absente, le déclencheur loin de la sortie, les blocs d’éclairage de secours éloignés, la pièce de la voie sans bloc et le dispositif hors circuit. Il vérifie seulement ; il ne suggère pas de positions.",
+    "it": "Elenca centrale assente, pulsante lontano dall’uscita, blocchi di emergenza distanti, ambiente del percorso senza blocco e dispositivo fuori circuito. Verifica soltanto; non suggerisce posizioni.",
+    "pl": "Wylicza brak centrali, przycisk daleko od wyjścia, oddalone oprawy awaryjne, pomieszczenie na drodze bez oprawy i urządzenie poza obwodem. Tylko sprawdza; nie proponuje położeń."
+  },
+  {
+    "pt": "Guia",
+    "es": "Guía",
+    "de": "Leitfaden",
+    "fr": "Guide",
+    "it": "Guida",
+    "pl": "Przewodnik"
+  },
+  {
+    "pt": "Próximo passo",
+    "es": "Siguiente paso",
+    "de": "Nächster Schritt",
+    "fr": "Étape suivante",
+    "it": "Passo successivo",
+    "pl": "Następny krok"
+  },
+  {
+    "pt": "Mostra o próximo passo do projeto na disciplina em que você está trabalhando e faz a ação dele. O guia pode ser ocultado e mostrado de novo aqui.",
+    "es": "Muestra el siguiente paso del proyecto en la disciplina en la que está trabajando y ejecuta su acción. La guía se puede ocultar y volver a mostrar aquí.",
+    "de": "Zeigt den nächsten Projektschritt in der Disziplin, in der Sie arbeiten, und führt seine Aktion aus. Der Leitfaden kann hier ausgeblendet und wieder angezeigt werden.",
+    "fr": "Affiche l’étape suivante du projet dans la discipline où vous travaillez et exécute son action. Le guide peut être masqué et réaffiché ici.",
+    "it": "Mostra il passo successivo del progetto nella disciplina in cui stai lavorando ed esegue la sua azione. La guida può essere nascosta e mostrata di nuovo qui.",
+    "pl": "Pokazuje następny krok projektu w branży, w której pracujesz, i wykonuje jego akcję. Przewodnik można tutaj ukryć i ponownie pokazać."
+  },
+  {
+    "pt": "Família ainda não disponível na biblioteca.",
+    "es": "Familia aún no disponible en la biblioteca.",
+    "de": "Familie in der Bibliothek noch nicht verfügbar.",
+    "fr": "Famille pas encore disponible dans la bibliothèque.",
+    "it": "Famiglia non ancora disponibile nella libreria.",
+    "pl": "Rodzina nie jest jeszcze dostępna w bibliotece."
+  },
+  {
+    "pt": "Quadro de distribuição",
+    "es": "Cuadro de distribución",
+    "de": "Verteiler",
+    "fr": "Tableau électrique",
+    "it": "Quadro elettrico",
+    "pl": "Rozdzielnica"
+  },
+  {
+    "pt": "Clique na parede: o quadro entra na altura da nota de projeto e ganha o nome QD1, QD2... R gira e Esc cancela.",
+    "es": "Haz clic en la pared: el cuadro entra a la altura de la nota de proyecto y recibe el nombre QD1, QD2... R gira y Esc cancela.",
+    "de": "Auf die Wand klicken: Der Schrank wird in der Höhe der Projektnotiz gesetzt und heißt QD1, QD2... R dreht, Esc bricht ab.",
+    "fr": "Cliquez sur le mur : le tableau se place à la hauteur de la note de projet et s'appelle QD1, QD2... R pivote, Échap annule.",
+    "it": "Clicca sulla parete: il quadro viene posto all'altezza della nota di progetto e si chiama QD1, QD2... R ruota, Esc annulla.",
+    "pl": "Kliknij ścianę: rozdzielnica trafia na wysokość z notatki projektu i dostaje nazwę QD1, QD2... R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Conferir elétrica",
+    "es": "Revisar eléctrica",
+    "de": "Elektrik prüfen",
+    "fr": "Vérifier l'électrique",
+    "it": "Verifica impianto elettrico",
+    "pl": "Sprawdź elektrykę"
+  },
+  {
+    "pt": "Abre o painel Circuitos na aba Conferir: dispositivo sem caixa, circuito sem quadro, luminária sem comando e limites das notas. Só avisa.",
+    "es": "Abre el panel Circuitos en la pestaña Revisar: dispositivo sin caja, circuito sin cuadro, luminaria sin mando y límites de las notas. Solo avisa.",
+    "de": "Öffnet das Schaltkreis-Fenster im Reiter Prüfen: Gerät ohne Dose, Stromkreis ohne Verteiler, Leuchte ohne Schalter und Grenzwerte der Notizen. Nur Hinweise.",
+    "fr": "Ouvre le panneau Circuits dans l'onglet Vérifier : appareil sans boîte, circuit sans tableau, luminaire sans commande et limites des notes. Avertit seulement.",
+    "it": "Apre il pannello Circuiti nella scheda Verifica: dispositivo senza scatola, circuito senza quadro, apparecchio senza comando e limiti delle note. Solo avvisi.",
+    "pl": "Otwiera panel Obwody na karcie Sprawdź: urządzenie bez puszki, obwód bez rozdzielnicy, oprawa bez sterowania i limity z notatek. Tylko ostrzega."
+  },
+  {
+    "pt": "Estilos de linha",
+    "es": "Estilos de línea",
+    "de": "Linienstile",
+    "fr": "Styles de ligne",
+    "it": "Stili di linea",
+    "pl": "Style linii"
+  },
+  {
+    "pt": "Cria e edita estilos de linha: peso, cor, padrão de traço e rótulo de comprimento.",
+    "es": "Crea y edita estilos de línea: grosor, color, patrón de trazo y rótulo de longitud.",
+    "de": "Erstellt und bearbeitet Linienstile: Stärke, Farbe, Strichmuster und Längenbeschriftung.",
+    "fr": "Crée et modifie des styles de ligne : épaisseur, couleur, motif de tracé et étiquette de longueur.",
+    "it": "Crea e modifica stili di linea: spessore, colore, motivo del tratto ed etichetta di lunghezza.",
+    "pl": "Tworzy i edytuje style linii: grubość, kolor, wzór kreski i etykietę długości."
+  },
+  {
+    "pt": "Criador de componentes",
+    "es": "Creador de componentes",
+    "de": "Komponenten-Ersteller",
+    "fr": "Créateur de composants",
+    "it": "Creatore di componenti",
+    "pl": "Kreator komponentów"
+  },
+  {
+    "pt": "Crie e edite componentes e móveis paramétricos: caixaria, portas, gavetas, ferragens e acabamento (Meus modelos).",
+    "es": "Crea y edita componentes y muebles paramétricos: carpintería, puertas, cajones, herrajes y acabados (Mis modelos).",
+    "de": "Erstellen und bearbeiten Sie parametrische Komponenten und Möbel: Korpus, Türen, Schubladen, Beschläge und Oberflächen (Meine Modelle).",
+    "fr": "Créez et modifiez des composants et meubles paramétriques : caisson, portes, tiroirs, quincaillerie et finitions (Mes modèles).",
+    "it": "Crea e modifica componenti e mobili parametrici: struttura, ante, cassetti, ferramenta e finiture (I miei modelli).",
+    "pl": "Twórz i edytuj parametryczne komponenty i meble: korpusy, drzwi, szuflady, okucia i wykończenia (Moje modele)."
+  },
+  {
+    "pt": "Ponto elétrico",
+    "es": "Punto eléctrico",
+    "de": "Elektropunkt",
+    "fr": "Point électrique",
+    "it": "Punto elettrico",
+    "pl": "Punkt elektryczny"
+  },
+  {
+    "pt": "Comando de luz",
+    "es": "Mando de luz",
+    "de": "Lichtschaltung",
+    "fr": "Commande d'éclairage",
+    "it": "Comando luce",
+    "pl": "Sterowanie światłem"
+  },
+  {
+    "pt": "Definir norte",
+    "es": "Definir norte",
+    "de": "Norden festlegen",
+    "fr": "Définir le nord",
+    "it": "Definisci nord",
+    "pl": "Ustaw północ"
+  },
+  {
+    "pt": "Clique na parede: o ponto entra dentro de uma caixa. Ctrl cria caixa nova, Alt usa a altura de bancada, Shift empilha; R gira e Esc cancela.",
+    "es": "Haz clic en la pared: el punto entra dentro de una caja. Ctrl crea una caja nueva, Alt usa la altura de encimera, Shift apila; R gira y Esc cancela.",
+    "de": "Auf die Wand klicken: Der Punkt kommt in eine Dose. Strg erzeugt eine neue Dose, Alt nutzt die Arbeitsplattenhöhe, Umschalt stapelt; R dreht, Esc bricht ab.",
+    "fr": "Cliquez sur le mur : le point se place dans une boîte. Ctrl crée une nouvelle boîte, Alt utilise la hauteur de plan de travail, Maj empile ; R pivote, Échap annule.",
+    "it": "Clicca sulla parete: il punto entra in una scatola. Ctrl crea una scatola nuova, Alt usa l'altezza del piano di lavoro, Maiusc impila; R ruota, Esc annulla.",
+    "pl": "Kliknij ścianę: punkt trafia do puszki. Ctrl tworzy nową puszkę, Alt używa wysokości blatu, Shift układa w stos; R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Plantas por disciplina",
+    "es": "Plantas por disciplina",
+    "de": "Pläne nach Disziplin",
+    "fr": "Plans par discipline",
+    "it": "Piante per disciplina",
+    "pl": "Rzuty wg dyscypliny"
+  },
+  {
+    "pt": "Plantas",
+    "es": "Plantas",
+    "de": "Pläne",
+    "fr": "Plans",
+    "it": "Piante",
+    "pl": "Rzuty"
+  },
+  {
+    "pt": "Adicionar disciplina Preventivo",
+    "es": "Añadir disciplina de protección contra incendios",
+    "de": "Disziplin Brandschutz hinzufügen",
+    "fr": "Ajouter la discipline Protection incendie",
+    "it": "Aggiungi la disciplina Antincendio",
+    "pl": "Dodaj dyscyplinę Ochrona przeciwpożarowa"
+  },
+  {
+    "pt": "Cria a disciplina \"Preventivo de incêndio\" no projeto e manda para ela as peças de incêndio (extintores, hidrantes, chuveiros, detectores, alarme, emergência e placas). Depois você pode renomear, mudar a cor ou apagar em Configurar disciplinas. A tubulação de incêndio continua na hidráulica.",
+    "es": "Crea la disciplina \"Protección contra incendios\" en el proyecto y le asigna las piezas de incendio (extintores, hidrantes, rociadores, detectores, alarma, emergencia y señales). Después puede renombrarla, cambiar el color o borrarla en Configurar disciplinas. La tubería de incendio sigue en la hidráulica.",
+    "de": "Legt die Disziplin \"Brandschutz\" im Projekt an und ordnet ihr die Brandschutzteile zu (Feuerlöscher, Hydranten, Sprinkler, Melder, Alarm, Notbeleuchtung und Schilder). Danach können Sie sie unter Disziplinen konfigurieren umbenennen, einfärben oder löschen. Die Löschleitungen bleiben in der Sanitärtechnik.",
+    "fr": "Crée la discipline \"Protection incendie\" dans le projet et lui attribue les pièces d'incendie (extincteurs, bouches d'incendie, sprinklers, détecteurs, alarme, éclairage de secours et panneaux). Vous pouvez ensuite la renommer, changer sa couleur ou la supprimer dans Configurer les disciplines. Les canalisations d'incendie restent dans la plomberie.",
+    "it": "Crea la disciplina \"Antincendio\" nel progetto e vi assegna i pezzi antincendio (estintori, idranti, sprinkler, rivelatori, allarme, emergenza e cartelli). Poi puoi rinominarla, cambiarne il colore o eliminarla in Configura discipline. Le tubazioni antincendio restano nell'idrosanitario.",
+    "pl": "Tworzy w projekcie dyscyplinę \"Ochrona przeciwpożarowa\" i przypisuje do niej elementy ppoż. (gaśnice, hydranty, tryskacze, czujki, alarm, oświetlenie awaryjne i znaki). Potem możesz ją zmienić, zmienić kolor lub usunąć w Konfiguruj dyscypliny. Rury ppoż. zostają w instalacjach sanitarnych."
+  },
+  {
+    "pt": "O projeto já tem a disciplina Preventivo configurada.",
+    "es": "El proyecto ya tiene la disciplina de protección contra incendios configurada.",
+    "de": "Das Projekt hat die Disziplin Brandschutz bereits eingerichtet.",
+    "fr": "Le projet a déjà la discipline Protection incendie configurée.",
+    "it": "Il progetto ha già la disciplina Antincendio configurata.",
+    "pl": "Projekt ma już skonfigurowaną dyscyplinę Ochrona przeciwpożarowa."
+  },
+  {
+    "pt": "Peça em linha",
+    "es": "Accesorio en línea",
+    "de": "Rohreinbauteil",
+    "fr": "Raccord en ligne",
+    "it": "Raccordo in linea",
+    "pl": "Armatura na rurociągu"
+  },
+  {
+    "pt": "Tomada",
+    "es": "Toma de corriente",
+    "de": "Steckdose",
+    "fr": "Prise",
+    "it": "Presa",
+    "pl": "Gniazdko"
+  },
+  {
+    "pt": "Tomada dupla",
+    "es": "Toma doble",
+    "de": "Doppelsteckdose",
+    "fr": "Prise double",
+    "it": "Presa doppia",
+    "pl": "Gniazdko podwójne"
+  },
+  {
+    "pt": "Tomada de uso específico",
+    "es": "Toma de uso específico",
+    "de": "Steckdose für Sonderverbraucher",
+    "fr": "Prise spécialisée",
+    "it": "Presa dedicata",
+    "pl": "Gniazdko dedykowane"
+  },
+  {
+    "pt": "Interruptor",
+    "es": "Interruptor",
+    "de": "Schalter",
+    "fr": "Interrupteur",
+    "it": "Interruttore",
+    "pl": "Łącznik"
+  },
+  {
+    "pt": "Interruptor paralelo",
+    "es": "Interruptor de tres vías",
+    "de": "Wechselschalter",
+    "fr": "Interrupteur va-et-vient",
+    "it": "Interruttore deviatore",
+    "pl": "Łącznik schodowy"
+  },
+  {
+    "pt": "Ponto de TV",
+    "es": "Punto de TV",
+    "de": "TV-Anschluss",
+    "fr": "Point TV",
+    "it": "Punto TV",
+    "pl": "Punkt TV"
+  },
+  {
+    "pt": "Ponto de dados",
+    "es": "Punto de datos",
+    "de": "Datenanschluss",
+    "fr": "Point données",
+    "it": "Punto dati",
+    "pl": "Punkt danych"
+  },
+  {
+    "pt": "Ponto de telefone",
+    "es": "Punto de teléfono",
+    "de": "Telefonanschluss",
+    "fr": "Point téléphone",
+    "it": "Punto telefono",
+    "pl": "Punkt telefoniczny"
+  },
+  {
+    "pt": "Sensor de presença",
+    "es": "Sensor de presencia",
+    "de": "Präsenzmelder",
+    "fr": "Détecteur de présence",
+    "it": "Sensore di presenza",
+    "pl": "Czujnik ruchu"
+  },
+  {
+    "pt": "Ligar todas as portas",
+    "es": "Conectar todas las conexiones",
+    "de": "Alle Anschlüsse verbinden",
+    "fr": "Raccorder tous les ports",
+    "it": "Collega tutti gli attacchi",
+    "pl": "Połącz wszystkie przyłącza"
+  },
+  {
+    "pt": "Liga as portas abertas de todos os aparelhos selecionados à rede ou à prumada do mesmo sistema. Funciona com seleção mista e mostra o resumo na barra.",
+    "es": "Conecta las conexiones abiertas de todos los aparatos seleccionados a la red o a la montante del mismo sistema. Funciona con selección mixta y muestra el resumen en la barra.",
+    "de": "Verbindet die offenen Anschlüsse aller ausgewählten Geräte mit dem Netz oder der Steigleitung desselben Systems. Funktioniert auch bei gemischter Auswahl und zeigt die Zusammenfassung in der Statusleiste.",
+    "fr": "Raccorde les ports ouverts de tous les appareils sélectionnés au réseau ou à la colonne du même système. Fonctionne avec une sélection mixte et affiche le résumé dans la barre.",
+    "it": "Collega gli attacchi aperti di tutti gli apparecchi selezionati alla rete o alla colonna dello stesso sistema. Funziona con selezione mista e mostra il riepilogo nella barra.",
+    "pl": "Łączy otwarte przyłącza wszystkich wybranych urządzeń z siecią lub pionem tego samego systemu. Działa przy zaznaczeniu mieszanym i pokazuje podsumowanie na pasku."
+  },
+  {
+    "pt": "Hidráulica: dimensionamento e quantitativos",
+    "es": "Hidráulica: dimensionamiento y cuantitativos",
+    "de": "Sanitär: Dimensionierung und Mengen",
+    "fr": "Plomberie : dimensionnement et quantitatifs",
+    "it": "Idraulica: dimensionamento e computi",
+    "pl": "Hydraulika: wymiarowanie i zestawienia"
+  },
+  {
+    "pt": "Dimensionamento simplificado por trecho (unidades de descarga no esgoto, peso e velocidade na água) e quantitativos de traçado. Valores típicos de mercado, a conferir pelo responsável técnico.",
+    "es": "Dimensionamiento simplificado por tramo (unidades de descarga en el desagüe, peso y velocidad en el agua) y cuantitativos de trazado. Valores típicos de mercado, a revisar por el responsable técnico.",
+    "de": "Vereinfachte Dimensionierung je Abschnitt (Anschlusswerte im Abwasser, Gewicht und Geschwindigkeit im Wasser) und Mengen der Trasse. Marktübliche Werte, durch die fachliche Verantwortung zu prüfen.",
+    "fr": "Dimensionnement simplifié par tronçon (unités de décharge pour l'évacuation, poids et vitesse pour l'eau) et quantitatifs de tracé. Valeurs typiques du marché, à vérifier par le responsable technique.",
+    "it": "Dimensionamento semplificato per tratto (unità di scarico per lo scarico, peso e velocità per l'acqua) e computi del tracciato. Valori tipici di mercato, da verificare da parte del responsabile tecnico.",
+    "pl": "Uproszczone wymiarowanie odcinka (jednostki odpływu w kanalizacji, ciężar i prędkość w wodzie) oraz zestawienia trasy. Typowe wartości rynkowe, do sprawdzenia przez osobę odpowiedzialną technicznie."
+  },
+  {
+    "pt": "Diagrama unifilar",
+    "es": "Diagrama unifilar",
+    "de": "Einliniendiagramm",
+    "fr": "Schéma unifilaire",
+    "it": "Schema unifilare",
+    "pl": "Schemat jednokreskowy"
+  },
+  {
+    "pt": "Aplicar bitola",
+    "es": "Aplicar diámetro",
+    "de": "Nennweite anwenden",
+    "fr": "Appliquer le diamètre",
+    "it": "Applica diametro",
+    "pl": "Zastosuj średnicę"
+  },
+  {
+    "pt": "Editar sistema",
+    "es": "Editar sistema",
+    "de": "System bearbeiten",
+    "fr": "Modifier le système",
+    "it": "Modifica sistema",
+    "pl": "Edytuj system"
+  },
+  {
+    "pt": "Selecione um tubo ou eletroduto.",
+    "es": "Seleccione una tubería o canalización.",
+    "de": "Wählen Sie ein Rohr oder eine Leitung aus.",
+    "fr": "Sélectionnez un tuyau ou un conduit.",
+    "it": "Seleziona un tubo o una canalina.",
+    "pl": "Wybierz rurę lub kanał."
+  },
+  {
+    "pt": "A peça selecionada não está em um sistema.",
+    "es": "La pieza seleccionada no está en un sistema.",
+    "de": "Das ausgewählte Teil ist in keinem System.",
+    "fr": "La pièce sélectionnée n'appartient à aucun système.",
+    "it": "Il componente selezionato non è in un sistema.",
+    "pl": "Wybrany element nie należy do systemu."
+  },
+  {
+    "pt": "Reaplicar tipo",
+    "es": "Reaplicar tipo",
+    "de": "Typ erneut anwenden",
+    "fr": "Réappliquer le type",
+    "it": "Riapplica tipo",
+    "pl": "Zastosuj ponownie typ"
+  },
+  {
+    "pt": "Caixa de passagem",
+    "es": "Caja de paso",
+    "de": "Abzweigdose",
+    "fr": "Boîte de dérivation",
+    "it": "Scatola di derivazione",
+    "pl": "Puszka odgałęźna"
+  },
+  {
+    "pt": "Selecione um eletroduto.",
+    "es": "Seleccione una canalización.",
+    "de": "Wählen Sie eine Leitung aus.",
+    "fr": "Sélectionnez un conduit.",
+    "it": "Seleziona una canalina.",
+    "pl": "Wybierz kanał."
+  },
+  {
+    "pt": "Selecione um telhado, piso, laje, forro ou região preenchida",
+    "es": "Seleccione un tejado, piso, losa, techo o región rellena",
+    "de": "Wählen Sie ein Dach, einen Boden, eine Decke, eine Rohdecke oder einen gefüllten Bereich aus",
+    "fr": "Sélectionnez un toit, un sol, une dalle, un plafond ou une région remplie",
+    "it": "Seleziona un tetto, un pavimento, una soletta, un controsoffitto o una regione riempita",
+    "pl": "Wybierz dach, podłogę, strop, sufit lub region wypełniony"
+  },
+  {
+    "pt": "Lista as plantas de origem que esta planta desenha como linhas (projeções entre plantas).",
+    "es": "Enumera las plantas de origen que esta planta dibuja como líneas (proyecciones entre plantas).",
+    "de": "Listet die Ursprungsgeschosse auf, die dieser Plan als Linien zeichnet (Geschossprojektionen).",
+    "fr": "Liste les niveaux d'origine que ce plan dessine en lignes (projections entre niveaux).",
+    "it": "Elenca i piani di origine che questo piano disegna come linee (proiezioni tra piani).",
+    "pl": "Wyświetla rzuty źródłowe, które ten rzut rysuje jako linie (rzuty między kondygnacjami)."
+  },
+  {
+    "pt": "Só em planta de piso.",
+    "es": "Solo en planta de piso.",
+    "de": "Nur im Grundriss.",
+    "fr": "Uniquement en plan d'étage.",
+    "it": "Solo in pianta del piano.",
+    "pl": "Tylko w rzucie kondygnacji."
+  },
+  {
+    "pt": "Trocar bitola",
+    "es": "Cambiar diámetro",
+    "de": "Nennweite ändern",
+    "fr": "Changer le diamètre",
+    "it": "Cambia diametro",
+    "pl": "Zmień średnicę"
+  },
+  {
+    "pt": "Declividade",
+    "es": "Pendiente",
+    "de": "Gefälle",
+    "fr": "Pente",
+    "it": "Pendenza",
+    "pl": "Spadek"
+  },
+  {
+    "pt": "Inserir peça em linha",
+    "es": "Insertar accesorio en línea",
+    "de": "Formstück in Linie einfügen",
+    "fr": "Insérer un raccord en ligne",
+    "it": "Inserisci raccordo in linea",
+    "pl": "Wstaw kształtkę w linii"
+  },
+  {
+    "pt": "Modificar | Regiões preenchidas",
+    "es": "Modificar | Regiones rellenas",
+    "de": "Ändern | Gefüllte Bereiche",
+    "fr": "Modifier | Régions remplies",
+    "it": "Modifica | Regioni riempite",
+    "pl": "Modyfikuj | Regiony wypełnione"
+  },
+  {
+    "pt": "Modificar | Eletroduto",
+    "es": "Modificar | Canalización",
+    "de": "Ändern | Leitung",
+    "fr": "Modifier | Conduit",
+    "it": "Modifica | Canalina",
+    "pl": "Modyfikuj | Kanał"
+  },
+  {
+    "pt": "Modificar | Tubo",
+    "es": "Modificar | Tubería",
+    "de": "Ändern | Rohr",
+    "fr": "Modifier | Tuyau",
+    "it": "Modifica | Tubo",
+    "pl": "Modyfikuj | Rura"
+  },
+  {
+    "pt": "Analisar sistemas",
+    "es": "Analizar sistemas",
+    "de": "Systeme analysieren",
+    "fr": "Analyser les systèmes",
+    "it": "Analizza sistemi",
+    "pl": "Analizuj systemy"
+  },
+  {
+    "pt": "Dimensionar",
+    "es": "Dimensionar",
+    "de": "Dimensionieren",
+    "fr": "Dimensionner",
+    "it": "Dimensiona",
+    "pl": "Wymiaruj"
+  },
+  {
+    "pt": "Quantitativos",
+    "es": "Cuantitativos",
+    "de": "Mengen",
+    "fr": "Quantitatifs",
+    "it": "Computi",
+    "pl": "Zestawienia ilościowe"
+  },
+  {
+    "pt": "Caixa",
+    "es": "Caja",
+    "de": "Dose",
+    "fr": "Boîte",
+    "it": "Scatola",
+    "pl": "Puszka"
+  },
+  {
+    "pt": "Fiação",
+    "es": "Cableado",
+    "de": "Verkabelung",
+    "fr": "Câblage",
+    "it": "Cablaggio",
+    "pl": "Okablowanie"
+  },
+  {
+    "pt": "Quadro",
+    "es": "Cuadro",
+    "de": "Schaltschrank",
+    "fr": "Tableau",
+    "it": "Quadro",
+    "pl": "Rozdzielnica"
+  },
+  {
+    "pt": "Dispositivo",
+    "es": "Dispositivo",
+    "de": "Gerät",
+    "fr": "Dispositif",
+    "it": "Dispositivo",
+    "pl": "Urządzenie"
+  },
+  {
+    "pt": "Mais",
+    "es": "Más",
+    "de": "Mehr",
+    "fr": "Plus",
+    "it": "Altro",
+    "pl": "Więcej"
+  },
+  {
+    "pt": "Bandeja/eletrocalha",
+    "es": "Bandeja/canaleta",
+    "de": "Kabelrinne/Kanal",
+    "fr": "Chemin de câbles",
+    "it": "Passerella/canaletta",
+    "pl": "Korytko/grzebień"
+  },
+  {
+    "pt": "Dados e telefone",
+    "es": "Datos y teléfono",
+    "de": "Daten und Telefon",
+    "fr": "Données et téléphone",
+    "it": "Dati e telefono",
+    "pl": "Dane i telefon"
+  },
+  {
+    "pt": "Equipamento elétrico",
+    "es": "Equipo eléctrico",
+    "de": "Elektrisches Gerät",
+    "fr": "Équipement électrique",
+    "it": "Apparecchiatura elettrica",
+    "pl": "Urządzenie elektryczne"
+  },
+  {
+    "pt": "Famílias elétricas",
+    "es": "Familias eléctricas",
+    "de": "Elektrische Familien",
+    "fr": "Familles électriques",
+    "it": "Famiglie elettriche",
+    "pl": "Rodziny elektryczne"
+  },
+  {
+    "pt": "Hidráulica",
+    "es": "Hidráulica",
+    "de": "Sanitär",
+    "fr": "Plomberie",
+    "it": "Idraulica",
+    "pl": "Hydraulika"
+  },
+  {
+    "pt": "Registro",
+    "es": "Válvula",
+    "de": "Absperrventil",
+    "fr": "Robinet",
+    "it": "Valvola",
+    "pl": "Zawór"
+  },
+  {
+    "pt": "Prumada",
+    "es": "Montante",
+    "de": "Steigleitung",
+    "fr": "Colonne montante",
+    "it": "Colonna montante",
+    "pl": "Pion"
+  },
+  {
+    "pt": "Ralo",
+    "es": "Sumidero",
+    "de": "Ablauf",
+    "fr": "Siphon de sol",
+    "it": "Scarico a pavimento",
+    "pl": "Wpust"
+  },
+  {
+    "pt": "Caixa d'água",
+    "es": "Depósito de agua",
+    "de": "Wassertank",
+    "fr": "Réservoir d'eau",
+    "it": "Serbatoio d'acqua",
+    "pl": "Zbiornik wody"
+  },
+  {
+    "pt": "Caixa de inspeção",
+    "es": "Arqueta de inspección",
+    "de": "Kontrollschacht",
+    "fr": "Regard de visite",
+    "it": "Pozzetto d'ispezione",
+    "pl": "Studzienka kontrolna"
+  },
+  {
+    "pt": "Caixa de gordura",
+    "es": "Separador de grasas",
+    "de": "Fettabscheider",
+    "fr": "Bac à graisse",
+    "it": "Separatore di grassi",
+    "pl": "Separator tłuszczu"
+  },
+  {
+    "pt": "Sifão",
+    "es": "Sifón",
+    "de": "Siphon",
+    "fr": "Siphon",
+    "it": "Sifone",
+    "pl": "Syfon"
+  },
+  {
+    "pt": "Acessórios",
+    "es": "Accesorios",
+    "de": "Zubehör",
+    "fr": "Accessoires",
+    "it": "Accessori",
+    "pl": "Akcesoria"
+  },
+  {
+    "pt": "Barrilete",
+    "es": "Distribuidor",
+    "de": "Verteiler",
+    "fr": "Collecteur",
+    "it": "Collettore",
+    "pl": "Rozdzielacz"
+  },
+  {
+    "pt": "Famílias hidráulicas",
+    "es": "Familias hidráulicas",
+    "de": "Sanitärfamilien",
+    "fr": "Familles de plomberie",
+    "it": "Famiglie idrauliche",
+    "pl": "Rodziny hydrauliczne"
+  },
+  {
+    "pt": "Terminal de ar",
+    "es": "Terminal de aire",
+    "de": "Luftauslass",
+    "fr": "Terminal d'air",
+    "it": "Terminale aria",
+    "pl": "Nawiewnik"
+  },
+  {
+    "pt": "Famílias de HVAC",
+    "es": "Familias de HVAC",
+    "de": "HVAC-Familien",
+    "fr": "Familles CVC",
+    "it": "Famiglie HVAC",
+    "pl": "Rodziny HVAC"
+  },
+  {
+    "pt": "Detector",
+    "es": "Detector",
+    "de": "Melder",
+    "fr": "Détecteur",
+    "it": "Rivelatore",
+    "pl": "Czujka"
+  },
+  {
+    "pt": "Sprinkler",
+    "es": "Rociador",
+    "de": "Sprinkler",
+    "fr": "Sprinkler",
+    "it": "Sprinkler",
+    "pl": "Tryskacz"
+  },
+  {
+    "pt": "Iluminação de emergência",
+    "es": "Iluminación de emergencia",
+    "de": "Notbeleuchtung",
+    "fr": "Éclairage de secours",
+    "it": "Illuminazione di emergenza",
+    "pl": "Oświetlenie awaryjne"
+  },
+  {
+    "pt": "Grade de chuveiros",
+    "es": "Rejilla de rociadores",
+    "de": "Sprinklergitter",
+    "fr": "Grille de sprinklers",
+    "it": "Griglia di sprinkler",
+    "pl": "Siatka tryskaczy"
+  },
+  {
+    "pt": "Placas",
+    "es": "Señales",
+    "de": "Schilder",
+    "fr": "Panneaux",
+    "it": "Cartelli",
+    "pl": "Znaki"
+  },
+  {
+    "pt": "Ligações",
+    "es": "Conexiones",
+    "de": "Verbindungen",
+    "fr": "Connexions",
+    "it": "Connessioni",
+    "pl": "Połączenia"
+  },
+  {
+    "pt": "Aparar/estender",
+    "es": "Recortar/Extender",
+    "de": "Kürzen/Verlängern",
+    "fr": "Ajuster/Prolonger",
+    "it": "Taglia/Estendi",
+    "pl": "Przytnij/Wydłuż"
+  },
+  {
+    "pt": "Unir",
+    "es": "Unir",
+    "de": "Verbinden",
+    "fr": "Joindre",
+    "it": "Unisci",
+    "pl": "Połącz"
+  },
+  {
+    "pt": "Anexar paredes de baixo",
+    "es": "Adjuntar muros inferiores",
+    "de": "Untere Wände anfügen",
+    "fr": "Attacher les murs du dessous",
+    "it": "Collega i muri sottostanti",
+    "pl": "Dołącz ściany poniżej"
+  },
+  {
+    "pt": "Anexa o topo das paredes que ficam sob o telhado selecionado. Um clique; Ctrl+Z desfaz.",
+    "es": "Adjunta la parte superior de los muros bajo el tejado seleccionado. Un clic; Ctrl+Z deshace.",
+    "de": "Fügt die Oberkante der Wände unter dem gewählten Dach an. Ein Klick; Ctrl+Z macht rückgängig.",
+    "fr": "Attache le haut des murs sous le toit sélectionné. Un clic ; Ctrl+Z annule.",
+    "it": "Collega la sommità dei muri sotto il tetto selezionato. Un clic; Ctrl+Z annulla.",
+    "pl": "Dołącza górę ścian pod wybranym dachem. Jedno kliknięcie; Ctrl+Z cofa."
   }
 ]

@@ -29,6 +29,8 @@ import { EmptyViews } from './ui/EmptyViews.tsx';
 import { OptionsBar } from './ui/OptionsBar.tsx';
 import { Ribbon } from './ui/Ribbon.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
+import { PainelPreventivo } from './ui/preventivo/PainelPreventivo.tsx';
+import { ProximoPassoBarra } from './ui/guia/ProximoPassoBarra.tsx';
 import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
@@ -42,6 +44,9 @@ import { startPaneSync } from './editor/paneStore.ts';
 import { PaneGrid } from './ui/PaneGrid.tsx';
 import { useNarrow } from './ui/useNarrow.ts';
 import { SheetDialog } from './ui/dialogs/SheetDialog.tsx';
+import { StampEditorDialog } from './ui/dialogs/StampEditorDialog.tsx';
+import { SheetTemplatesDialog } from './ui/dialogs/SheetTemplatesDialog.tsx';
+import { SheetLayoutDialog } from './ui/dialogs/SheetLayoutDialog.tsx';
 import { AddViewDialog } from './ui/dialogs/AddViewDialog.tsx';
 import { RenumberSheetsDialog } from './ui/dialogs/RenumberSheetsDialog.tsx';
 import { WallTiltDialog } from './ui/dialogs/WallTiltDialog.tsx';
@@ -84,10 +89,12 @@ import { MassPisosDialog } from './ui/dialogs/MassPisosDialog.tsx';
 import { MassParedesDialog } from './ui/dialogs/MassParedesDialog.tsx';
 import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
+import { ProjectionsDialog } from './ui/dialogs/ProjectionsDialog.tsx';
 import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
 import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
 import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
 import { LineStylesDialog } from './ui/dialogs/LineStylesDialog.tsx';
+import { FilledRegionTypesDialog } from './ui/dialogs/FilledRegionTypesDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
 import { ImportTerrenoDialog } from './ui/dialogs/ImportTerrenoDialog.tsx';
@@ -98,6 +105,19 @@ import { LoteScheduleDialog } from './ui/dialogs/LoteScheduleDialog.tsx';
 import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
+import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
+import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
+import { SistemasDialog } from './ui/dialogs/SistemasDialog.tsx';
+import { GuiaDialog } from './ui/guia/GuiaPainel.tsx';
+import { EtiquetasMepDialog } from './ui/dialogs/EtiquetasMepDialog.tsx';
+import { QuantitativosEletricosDialog } from './ui/dialogs/QuantitativosEletricosDialog.tsx';
+import { QuantitativosHidraulicosDialog } from './ui/dialogs/QuantitativosHidraulicosDialog.tsx';
+import { QuadroDeCargasDialog } from './ui/dialogs/QuadroDeCargasDialog.tsx';
+import { DiagramaUnifilarDialog } from './ui/circuitos/DiagramaUnifilarDialog.tsx';
+import { NotasProjetoDialog } from './ui/dialogs/NotasProjetoDialog.tsx';
+import { TabelasDimensionamentoDialog } from './ui/circuitos/TabelasDimensionamentoDialog.tsx';
+import { PecasDoTipoDialog } from './ui/dialogs/PecasDoTipoDialog.tsx';
+import { PaletaAparelhos } from './ui/ribbon/PaletaAparelhos.tsx';
 import { ExperimentosDialog } from './ui/dialogs/ExperimentosDialog.tsx';
 import { renderHabilitado } from './editor/recursos.ts';
 import { OptionalComponentsDialog } from './ui/dialogs/OptionalComponentsDialog.tsx';
@@ -107,6 +127,11 @@ import { PluginBatchPreviewDialog } from './ui/dialogs/PluginBatchPreviewDialog.
 import { ExternalToolsDialog } from './ui/dialogs/ExternalToolsDialog.tsx';
 import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
+import { ChatPanel } from './ui/agent/ChatPanel.tsx';
+import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
+import { ChatRuntime } from './ui/agent/ChatRuntime.tsx';
+import { useChat } from './chat/store.ts';
+import { larguraChatEfetiva } from './chat/layoutPainel.ts';
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
 import { isManagerShortcut } from './plugins/supShortcut.ts'; // SUPLEMENTOS: fase J
 import { alternarPerf, isPerfShortcut } from './debug/perf/index.ts'; // WP-A0: diagnóstico 3D (Ctrl+Shift+P)
@@ -114,6 +139,7 @@ import { autoPrepararBenchOrbita } from './debug/perf/benchPreparo.ts'; // WP-A0
 import { PluginResultDialog } from './ui/dialogs/PluginResultDialog.tsx';
 import { PluginSchedule } from './ui/PluginSchedule.tsx';
 import { startSupplements } from './plugins/supApp.ts';
+import { registrarLigadorDeRedePadrao } from './ui/ribbon/registrarLigadorKit.ts';
 import { AvisoAtualizacaoDialog } from './ui/dialogs/AvisoAtualizacaoDialog.tsx';
 import { verificarAvisoAoAbrir } from './editor/atualizacao/auto.ts';
 import { definirAtualizacaoPendente } from './editor/atualizacao/ponte.ts';
@@ -237,6 +263,12 @@ function Dialogs(): ReactElement | null {
       return arg ? <SheetDialog sheetId={arg} /> : null;
     case 'addView':
       return arg ? <AddViewDialog sheetId={arg} /> : null;
+    case 'stampEditor':
+      return <StampEditorDialog templateId={arg ?? ''} />;
+    case 'sheetTemplates':
+      return <SheetTemplatesDialog sheetId={arg ?? ''} />;
+    case 'sheetLayout':
+      return arg ? <SheetLayoutDialog sheetId={arg} /> : null;
     case 'renumberSheets':
       return <RenumberSheetsDialog />;
     case 'wallTilt':
@@ -247,6 +279,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <RevisionDialog sheetId={arg} /> : null;
     case 'graphicsVisibility':
       return arg ? <GraphicsVisibilityDialog target={arg} /> : null;
+    case 'projections':
+      return arg ? <ProjectionsDialog target={arg} /> : null;
     case 'disciplineConfig':
       return <DisciplineConfigDialog />;
     case 'lineWeights':
@@ -255,6 +289,8 @@ function Dialogs(): ReactElement | null {
       return <PenSetsDialog />;
     case 'lineStyles':
       return <LineStylesDialog />;
+    case 'filledRegionTypes':
+      return <FilledRegionTypesDialog />;
     case 'dxfLayers':
       return <DxfExportDialog />;
     case 'importCad':
@@ -263,6 +299,32 @@ function Dialogs(): ReactElement | null {
       return <ImportFurnitureDialog />;
     case 'manageCad':
       return <ManageCadDialog />;
+    case 'redeDiagnostico':
+      return <RedeDiagnosticoDialog />;
+    case 'circuitos':
+      return <CircuitosDialog />;
+    case 'quantitativosEletricos':
+      return <QuantitativosEletricosDialog />;
+    case 'quantitativosHidraulicos':
+      return <QuantitativosHidraulicosDialog />;
+    case 'quadroDeCargas':
+      return <QuadroDeCargasDialog />;
+    case 'diagramaUnifilar':
+      return <DiagramaUnifilarDialog />;
+    case 'notasProjeto':
+      return <NotasProjetoDialog />;
+    case 'tabelasDimensionamento':
+      return <TabelasDimensionamentoDialog />;
+    case 'pecasDoTipo':
+      return <PecasDoTipoDialog />;
+    case 'aparelhoSanitario':
+      return <PaletaAparelhos />;
+    case 'sistemas':
+      return <SistemasDialog />;
+    case 'guia':
+      return <GuiaDialog />;
+    case 'etiquetasMep':
+      return <EtiquetasMepDialog />;
     case 'experimentos':
       return <ExperimentosDialog />;
     case 'optionalComponents':
@@ -367,6 +429,16 @@ export function App(): ReactElement {
   // Com a aba de família à frente, as teclas do projeto (atalhos de ferramenta) não disparam por baixo dela.
   const familiaAberta = useFamilia((s) => s.aberta);
   const narrow = useNarrow();
+  const chatAberto = useChat((s) => s.painelAberto);
+  const chatLargura = useChat((s) => s.larguraPainel);
+  const [viewportW, setViewportW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1366));
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const aoRedim = (): void => setViewportW(window.innerWidth);
+    window.addEventListener('resize', aoRedim);
+    return () => window.removeEventListener('resize', aoRedim);
+  }, []);
+  const chatW = !renderAtivo && !narrow ? larguraChatEfetiva(viewportW, widths.left, widths.right, chatLargura, chatAberto) : 0;
   // A restauração do projeto só acontece na montagem; a dica de status acompanha o idioma.
   const initialized = useRef(false);
   // Sessão da aba (F5): enquanto a retomada não termina, fica na tela neutra — nunca na Home.
@@ -394,7 +466,7 @@ export function App(): ReactElement {
   // Chrome sem automação). O efeito vive na raiz porque na tela de projetos o `ViewportCanvas` nem monta.
   useEffect(() => { autoPrepararBenchOrbita(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
-  useEffect(() => { startSupplements(); }, []);
+  useEffect(() => { registrarLigadorDeRedePadrao(); startSupplements(); }, []);
   useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de
@@ -542,19 +614,29 @@ export function App(): ReactElement {
       <Ribbon />
       {/* View Render: opções, docks, gizmos e controles de edição saem do DOM (UI §4), não só ficam transparentes. */}
       {chromeDoEditorVisivel(renderAtivo ? 'render' : vista) && <OptionsBar />}
-      <div className="workspace" style={{ gridTemplateColumns: renderAtivo ? 'minmax(0, 1fr)' : `${widths.left}px minmax(0, 1fr) ${widths.right}px` }}>
+      <div className="workspace" style={{ gridTemplateColumns: renderAtivo ? 'minmax(0, 1fr)' : chatAberto && !narrow ? `${widths.left}px minmax(0, 1fr) ${widths.right}px ${chatW}px` : `${widths.left}px minmax(0, 1fr) ${widths.right}px` }}>
         {!renderAtivo && <Dock side="left" />}
         <Palco />
         {!renderAtivo && <Dock side="right" />}
-        {!renderAtivo && narrow && (propsOpen || browserOpen) && (
-          <div className="dock-scrim" aria-hidden="true" onPointerDown={() => useUi.setState({ propsOpen: false, browserOpen: false })} />
+        {!renderAtivo && chatAberto && (
+          <ChatBoundary>
+            <ChatPanel />
+          </ChatBoundary>
+        )}
+        {!renderAtivo && narrow && (propsOpen || browserOpen || chatAberto) && (
+          <div className="dock-scrim" aria-hidden="true" onPointerDown={() => { useUi.setState({ propsOpen: false, browserOpen: false }); useChat.getState().fecharPainel(); }} />
         )}
       </div>
+      {/* Barra "Próximo passo" (0.2.9, M62): uma sugestão por vez, sem animação; some com "Ocultar guia". */}
+      {!renderAtivo && <ProximoPassoBarra />}
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
+      <ChatRuntime />
       <Dialogs />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />
+      {/* Preventivo de incêndio (0.2.9, M94 a M98): painel de conferência e cobertura na planta, com store próprio (fora do DialogKind). */}
+      <PainelPreventivo />
       {/* Diálogos do terreno têm mini-store próprio (não entram no DialogKind): abertos pela faixa e pelas propriedades. */}
       <ImportTerrenoDialog />
       <LocalizacaoDialog />

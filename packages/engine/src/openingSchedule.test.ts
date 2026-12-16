@@ -103,7 +103,7 @@ describe('CSV da tabela de portas e janelas', () => {
   });
 
   it('decimal com vírgula e categoria Porta/Janela', () => {
-    expect(lines[1]).toBe('P-02;Porta 80 x 210;Porta de giro;Porta;0,80;2,10;0,80;2,10;0,00;1;0,00;0,00;1;1,68;1,68;0,72;2,05;Madeira;dobradiça padrão, abre à esquerda de a→b;;"maçaneta a 1,00 m; 3 dobradiças; folga inferior 0,7 cm"');
+    expect(lines[1]).toBe('P-02;Porta 80 x 210;Porta de giro;Porta;0,80;2,10;0,80;2,10;0,00;1;0,00;0,00;1;1,68;1,68;0,72;2,05;Madeira;dobradiça padrão, abre à esquerda de a→b;;"maçaneta a 1,00 m; 3 dobradiças; folga inferior 0,7 cm; soleira 2,0 cm"');
     expect(lines[5]).toBe('J-06;Janela de correr 240 x 120 (3 folhas);Janela de correr;Janela;2,40;1,20;2,40;1,20;1,10;3;0,00;0,00;1;2,88;2,88;2,32;1,15;Alumínio;dobradiça padrão, abre à esquerda de a→b;;');
   });
 
@@ -175,7 +175,7 @@ describe('folha, material, ferragens e sentido no quadro', () => {
   });
 
   it('ferragens só do que a família oferece: maçaneta, dobradiças e folga inferior', () => {
-    expect(row.hardware).toBe('maçaneta a 1,00 m; 3 dobradiças; folga inferior 0,7 cm');
+    expect(row.hardware).toBe('maçaneta a 1,00 m; 3 dobradiças; folga inferior 0,7 cm; soleira 2,0 cm');
   });
 
   it('material do batente vem do tipo; material da folha fica vazio quando o tipo não informa', () => {

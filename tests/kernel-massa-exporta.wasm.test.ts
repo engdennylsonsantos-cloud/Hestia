@@ -12,6 +12,7 @@ import { massaM1, massaM3, massaM5Bulbo, massaM5Petala, projetoComMassas } from 
 import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
 import { GerenciadorKernelV2 } from '../packages/geom/src/kernel/v2/gerenciador.ts';
 import { ifcGeometryOf, projectIfcComAvisos } from '../apps/web/src/editor/ifcExport.ts';
+import { dumpIfc } from './dumpIfc.ts';
 import { dxfGeometryOf, planDxf, sectionDxf, sectionDxfGeometryOf } from '../apps/web/src/editor/dxfExport.ts';
 import { sheetsPdfOf } from '../apps/web/src/editor/sheetActions.ts';
 
@@ -85,6 +86,7 @@ describe('massa X1: IFC com o kernel real', () => {
     expect(geo.masses!.find((g) => g.massaId === 'm5p')!.copias).toBe(12);
     const { texto, avisos } = projectIfcComAvisos(p, DATA, 'pt');
     expect(avisos).toEqual([]);
+    dumpIfc('massa', texto);
     // Um proxy por massa (a flor tem duas: o bulbo do centro e a pétala em 12 cópias, cascas na mesma malha).
     expect(count(texto, 'IFCBUILDINGELEMENTPROXY')).toBe(3);
     expect(texto).toContain("'M1 caixa'");
@@ -98,7 +100,7 @@ describe('massa X1: IFC com o kernel real', () => {
       const q = quant.find((x) => x.massaId === id)!;
       expect(Math.abs(volumes[i]! / q.volume - 1), id).toBeLessThan(1e-6);
     }
-    expect(texto).toContain('Pset_Hestia_Massa');
+    expect(texto).toContain('Hestia_Massa');
   });
 
   it.skipIf(!bytes)('o IFC da massa é determinístico e não deixa referência solta', () => {

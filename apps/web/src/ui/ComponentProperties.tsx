@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { caixaDoComponente, resolverComponente } from '@hestia/engine';
+import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
 import { type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -12,6 +12,14 @@ import { useFormat } from './useUnits.ts';
 import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
+import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { ComponenteCondutores } from './ComponenteCondutores.tsx';
+import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
+import { selecaoTemPortasMep } from './componentPropMep.ts';
+import { ReaplicarTipoBotao } from './ReaplicarTipoBotao.tsx';
+import { SeletorPecaConexao } from './SeletorPecaConexao.tsx';
+import { tipoQueMostraODn, trocarDnPeloPainel, trocarTipoPeloPainel } from './componentPropBitola.ts';
+import { trocarComprimentoPeloPainel } from './componentPropComprimento.ts';
 import { tm } from './moveisTextos.ts';
 import {
   aplicarAcabamentoComponentes,
@@ -96,9 +104,15 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   const familia = familiaComum.misto ? undefined : p.componentFamilies?.[familiaComum.valor];
   const nomeDaFamilia = familiaComum.misto ? tm('mov_varios') : familia?.nome ?? familiaComum.valor;
   const tipoComum = comumDe(components, (c) => c.typeId ?? '');
+  // Tubo criado sem tipo (pelo Ligar ou pela ferramenta Tubo) mostra no campo "Tipo" o DN ATUAL, não "Padrão da família".
+  const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
+  const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
   const parametros = familia ? parametrosDeInstancia(familia) : [];
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
+    // Tubo com tipo de tubulação: escolher outro tipo (outro DN) troca a bitola pelo motor de rede (conexões, redução, alerta).
+    const troca = familia && patch.typeId !== undefined ? trocarTipoPeloPainel(editor.store, components, familia, patch.typeId) : null;
+    if (troca?.tratado) { useUi.setState({ status: troca.mensagem }); return; }
     try {
       aplicarPatchDeComponente(editor.store, components.map((c) => c.id), patch, rotulo);
     } catch (e) {
@@ -107,6 +121,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   };
 
   const gravarParametro = (param: Parametro, valor: Valor | null): void => {
+    const troca = param.id === 'DN' && typeof valor === 'number' ? trocarDnPeloPainel(editor.store, components, valor) : param.id === 'L' && typeof valor === 'number' ? trocarComprimentoPeloPainel(editor.store, components, valor) : null;
+    if (troca?.tratado) { definirMensagem(param.id, troca.recusa ?? null); useUi.setState({ status: troca.mensagem }); return; }
     const r = aplicarValorDeParametro(editor.store, components.map((c) => c.id), param.id, valor);
     setMensagens((atuais) => {
       const proximas = { ...atuais };
@@ -132,7 +148,9 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
     const numero = numeroOuNulo(efetivo.valor);
     const id = `p-comp-${param.id}`;
     const erro = mensagens[param.id];
-    const limites = limitesDe(param);
+    // F6c: tubo com emenda possível aceita comprimento acima da barra (as barras e emendas são recalculadas); sem emenda, vale o máximo da família.
+    const emendavel = param.id === 'L' && components.length === 1 && emendaPossivel(editor.store.project, components[0]!);
+    const limites = limitesDe(emendavel ? { ...param, max: undefined } : param);
     const aviso = (motivo: 'invalido' | 'fora'): string =>
       motivo === 'fora' && limites !== null ? tm('mov_fora_faixa', { faixa: limites.faixa }) : tm('mov_valor_invalido');
     const recusar = (motivo: 'invalido' | 'fora'): void => definirMensagem(param.id, aviso(motivo));
@@ -282,11 +300,12 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
             </button>
           </Row>
         )}
+        <SeletorPecaConexao components={components} />
         {familia ? (
           <Row label={t('mov_tipo')} htmlFor="p-comp-type">
             <SeletorEstavel
               id="p-comp-type"
-              value={tipoComum.misto ? VALOR_MISTO : tipoComum.valor}
+              value={valorDoTipo}
               opcoes={[
                 ...(tipoComum.misto ? [{ valor: VALOR_MISTO, rotulo: tm('mov_variados'), desabilitada: true }] : []),
                 { valor: '', rotulo: t('mov_padrao_familia') },
@@ -301,6 +320,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         ) : (
           <div className="hint">{t('mov_sel_mesma_familia')}</div>
         )}
+        {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>
       {familia && (
         <Group title={t('mov_grp_parametros')}>
@@ -331,6 +351,14 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
           </div>
         </Group>
       )}
+      {familia && <ComponentePropriedadesMep familia={familia} components={components} />}
+      <ComponenteCondutores components={components} />
+      {/* Auditoria P2-1: com famílias mistas (vaso + lavatório + chuveiro) o painel MEP não aparece; o lote continua acessível. */}
+      {!familia && selecaoTemPortasMep(p, components) ? (
+        <Group title={t('mi_grp_conexoes')}>
+          <BotaoLigarTodas ids={components.map((c) => c.id)} />
+        </Group>
+      ) : null}
       <Group title={t('mov_grp_acabamentos')}>
         <Row label={t('mov_alinhamento')}>
           <button

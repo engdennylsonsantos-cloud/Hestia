@@ -35,7 +35,7 @@ export interface Conflito {
 
 /** Tolerância de planta: 1 cm (o mesmo valor citado nas conferências de vão e de batente). */
 const TOL = 0.01;
-/** Área mínima para considerar que dois polígonos se interpenetram (1 cm²), evitando o toque de aresta. */
+/** Área mínima para considerar que dois polígonos se interpenetram (1 centímetro quadrado), evitando o toque de aresta. */
 const AREA_MIN = 1e-4;
 /** Passo da aproximação de arcos em planta. */
 const PASSO_ARCO = 0.1;

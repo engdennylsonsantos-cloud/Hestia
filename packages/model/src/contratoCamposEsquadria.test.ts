@@ -94,6 +94,7 @@ const LEITORES: Readonly<Record<string, readonly Leitor[]>> = {
   cost: ['quadro'],
   manufacturer: ['quadro', 'ifc'],
   leafMaterialId: ['3D', 'quadro'],
+  hardwareMaterialId: ['3D'],
   glassKind: ['resolve', '3D', 'quadro'],
   tiltAxis: ['resolve', '3D'],
   nominalRef: ['resolve', 'vao'],
@@ -119,10 +120,6 @@ const LEITORES: Readonly<Record<string, readonly Leitor[]>> = {
  * para o fiscal decidir. Quando o campo passar a ser lido, este teste falha e pede para remover a entrada.
  */
 const EXCECOES_CONHECIDAS: readonly { campo: string; motivo: string }[] = [
-  // campo morto conhecido: o diálogo grava glassRatio (porta-balcão do catálogo usa 0,5), mas nenhum consumidor lê o valor.
-  // Só é copiado para LeafOptions (openingCompositionOf.ts / openingCompositionSync.ts) e apagado do vão sintético
-  // (openingModelCells.ts). Motor e 3D ignoram a proporção de vidro.
-  { campo: 'glassRatio', motivo: 'grava e copia para LeafOptions, mas nenhum consumidor lê o valor (campo morto conhecido)' },
   // campo morto conhecido: composition.version é preenchido com COMPOSITION_VERSION ao criar, mas nenhuma leitura de versão
   // existe em produção (a validação de formato do projeto ainda não a confere).
   { campo: 'composition.version', motivo: 'gravado com COMPOSITION_VERSION e nunca conferido na leitura (campo morto conhecido)' },

@@ -43,12 +43,12 @@ export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
 
 /** Corte/elevação em cache: o motor só depende do modelo e da linha (a escala da vista não entra no cálculo). */
 export function computeSectionCached(p: Project, line: SectionLine): SectionResult {
-  const key = JSON.stringify([line.a, line.b, line.depth]);
+  const key = JSON.stringify([line.a, line.b, line.depth, line.vertices ?? []]);
   return memo(sectionCache, key, modelSig(p), () => computeSection(p, line));
 }
 
 export function cacheable(view: SheetViewSource): boolean {
-  return view.kind !== '3d';
+  return view.kind !== '3d' && view.kind !== 'freeText' && view.kind !== 'freeImage' && view.kind !== 'sheetList';
 }
 
 /**

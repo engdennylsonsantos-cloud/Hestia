@@ -2,6 +2,7 @@
 // (normalizar, partir, ajustar) fica em curtainRemap.ts. Regras e decisões de implementação: ver o cabeçalho de curtainRemap.ts.
 
 import { alturaDaCortina } from './curtainTop.ts';
+import { eixosEfetivosCurtain } from './curtainGridConfig.ts';
 import { wallLength } from './queries.ts';
 import type { Id, Project, Wall } from './types.ts';
 import { isCurtainType } from './wallType.ts';
@@ -10,7 +11,6 @@ import {
   bordasDe,
   centroEntre,
   celulaEm,
-  eixoEfetivo,
   linhasGeradas,
   montarLinhas,
   regioesDe,
@@ -24,19 +24,27 @@ import {
  * `cortina-override-orfao`) e sai da lista. A esquadria em si segue na célula.
  */
 function ligacoesVivas(ov: CellOverride, extras: Map<Id, AddedGridLine>, orfas: Orfa[], x: number, z: number, religar: (sg: SegmentRef) => SegmentRef | null): CellOverride {
-  if (ov.kind !== 'opening' || !ov.linkedLines) return ov;
-  for (const id of ov.linkedLines) if (!extras.has(id)) orfas.push({ tipo: 'linha', x, z });
-  const vivas = ov.linkedLines.filter((id) => extras.has(id));
+  if (ov.kind !== 'opening') return ov;
   const copia: OpeningCellOverride = { ...ov };
-  if (vivas.length > 0) copia.linkedLines = vivas;
-  else delete copia.linkedLines;
-  // Segmentos presos: remapeados como os removidos (a linha presa viva e o centro do segmento); os que não acham lugar saem em silêncio.
-  if (ov.linkedSegments) {
-    const ligados = ov.linkedSegments.map(religar).filter((sg): sg is SegmentRef => sg !== null);
-    const unicos = ligados.filter((sg, n) => ligados.findIndex((q) => JSON.stringify(q.line) === JSON.stringify(sg.line) && q.k === sg.k) === n);
-    if (unicos.length > 0) copia.linkedSegments = unicos;
-    else delete copia.linkedSegments;
+  if (ov.linkedLines) {
+    for (const id of ov.linkedLines) if (!extras.has(id)) orfas.push({ tipo: 'linha', x, z });
+    const vivas = ov.linkedLines.filter((id) => extras.has(id));
+    if (vivas.length > 0) copia.linkedLines = vivas;
+    else delete copia.linkedLines;
   }
+  // Segmentos presos: remapeados como os removidos (a linha presa viva e o centro do segmento); os que não acham lugar saem em silêncio.
+  const remapear = (segs: SegmentRef[] | undefined): SegmentRef[] | undefined => {
+    if (!segs) return undefined;
+    const ligados = segs.map(religar).filter((sg): sg is SegmentRef => sg !== null);
+    const unicos = ligados.filter((sg, n) => ligados.findIndex((q) => JSON.stringify(q.line) === JSON.stringify(sg.line) && q.k === sg.k) === n);
+    return unicos.length > 0 ? unicos : undefined;
+  };
+  const ligados = remapear(ov.linkedSegments);
+  if (ligados) copia.linkedSegments = ligados;
+  else delete copia.linkedSegments;
+  const restaurados = remapear(ov.restoreSegments);
+  if (restaurados) copia.restoreSegments = restaurados;
+  else delete copia.restoreSegments;
   return copia;
 }
 
@@ -132,7 +140,7 @@ export function resolverParede(p: Project, w: Wall): ParedeResolvida | null {
   const inst: CurtainInstance = w.curtain ?? {};
   const r = c.minRemainder ?? CURTAIN_MIN_REMAINDER;
   const A: Record<Eixo, number> = { u: L, v: H };
-  const specs: Record<Eixo, GridAxisSpec> = { u: eixoEfetivo(c.u, inst.grid?.u), v: eixoEfetivo(c.v, inst.grid?.v) };
+  const specs: Record<Eixo, GridAxisSpec> = eixosEfetivosCurtain(p, w, c, H, inst.grid);
   const geradas: Record<Eixo, number[]> = { u: linhasGeradas(L, specs.u, r), v: linhasGeradas(H, specs.v, r) };
   const extras: Record<Eixo, AddedGridLine[]> = { u: [], v: [] };
   const extraPorId = new Map<Id, AddedGridLine>();

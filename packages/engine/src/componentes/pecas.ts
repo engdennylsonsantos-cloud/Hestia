@@ -1,4 +1,6 @@
-import type { Eixo, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Eixo, FacePeca, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
+import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
 /*
  * CONTRATO das peças resolvidas (ADR 0049 §5.1). É a FRONTEIRA com o Rust: só números (metros, arredondados a 1 µm),
@@ -30,7 +32,15 @@ export interface UsinagemResolvida {
   profundidade: number;
 }
 
+/** Aparência resolvida de uma face (0.2.9): `material` nulo herda o da peça; `giro` orienta a UV de caixa. */
+export interface AcabamentoFaceResolvido {
+  material: string | null;
+  veio: 'a' | 'b' | 'livre' | null;
+  giro: 0 | 90 | 180 | 270;
+}
+
 export interface PecaResolvida {
+
   /** Id da peça na família (várias peças repetidas compartilham o id e diferem em `indice`). */
   id: string;
   nome: string;
@@ -49,18 +59,26 @@ export interface PecaResolvida {
   extensao: [number, number, number];
   /** Contorno poligonal no plano da chapa, pares (u, v) em m, anti-horário, origem no canto mínimo; `null` = retângulo `tamanho`. */
   contorno: number[] | null;
-  /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). */
+  /** Inclinação da chapa em RADIANOS em torno do eixo `u` na borda `v = 0` (ver `Peca.inclinacao`); ausente = reta. */
+  inclinacao?: number;
+  /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). Aparência visual da peça. */
   material: string | null;
+  /** Chapa de PRODUÇÃO (0.2.9). `null` = peça de material livre, como antes. */
+  chapa: string | null;
+  /** Aparência por face (0.2.9); face ausente herda `material`. */
+  faces?: Partial<Record<FacePeca, AcabamentoFaceResolvido>>;
   fita: { n?: string; s?: string; l?: string; o?: string } | null;
   veio: 'a' | 'b' | 'livre' | null;
   grupo: string | null;
-  /** Id da chapa (valor do parâmetro `chapa` a que o `material` da peça se refere); `null` em peça de material livre. */
-  chapa: string | null;
   usinagens: UsinagemResolvida[];
   /** Id do `Aninhado` de que a peça veio (peças da própria família: `null`). */
   deAninhado: string | null;
   /** Níveis de detalhe em que a peça aparece (da `Peca`); ausente = decide o papel. */
   detalhe3d?: NivelDetalhe[];
+  /** Pilha de deformadores já resolvida (0.2.9); ausente = sem deformação. */
+  deformar?: DeformadorResolvido[];
+  /** Cópia de matriz ou espelho (0.2.9); ausente = a peça original, no lugar. */
+  transformacao?: TransformacaoResolvida;
 }
 
 /** Ferragem resolvida (quantidade já calculada) para a lista de peças e o custo. */
@@ -97,6 +115,27 @@ export interface ResolucaoFamilia {
   erros: ErroResolucao[];
   /** Valores finais de parâmetros, derivados e planos, em mm (para inspeção, validação e interface). */
   env: Record<string, Valor>;
+  /** Categoria da família resolvida (tubulação/eletroduto usam o DN nominal na compatibilidade). */
+  categoria?: string;
+  /**
+   * Nome do tipo resolvido (ex.: "DN 100 x 75"), quando há tipo. A bitola composta do catálogo não tem parâmetro `DN`/`DN2`:
+   * as duas medidas nominais vêm do nome do tipo, para a compatibilidade comparar DN com DN.
+   */
+  tipoNome?: string;
+  /**
+   * Corpos resolvidos (ficha A7). Opcional só por compatibilidade: `resolverFamilia` sempre preenche; o retorno de "família
+   * inexistente" (instancia.ts) ainda não os traz, e o consumidor trata ausente como lista vazia.
+   */
+  corpos?: CorpoResolvido[];
+  /** Ligações resolvidas (ficha A7); mesma nota de `corpos`. */
+  ligacoes?: LigacaoResolvida[];
+  /** Caixa envolvente dos corpos sólidos, em m; `null` sem corpos. Mesma nota de `corpos`. */
+  caixaCorpos?: { min: [number, number, number]; max: [number, number, number] } | null;
+  /**
+   * Símbolos 2D resolvidos (ficha A7b, D1): primitivos em m e ângulos em rad; lista vazia quando a família não tem símbolos. Os erros
+   * de símbolo vão para `erros` com `onde` `simbolos[id]...`.
+   */
+  simbolos?: SimboloResolvido[];
 }
 
 /** Aninhamento máximo (família dentro de família dentro de…); acima disso é erro, nunca recursão infinita. */

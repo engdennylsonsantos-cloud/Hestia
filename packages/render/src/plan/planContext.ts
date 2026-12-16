@@ -26,15 +26,8 @@ export function planBelowOf(p: Project, levelId: Id, resolve: (id: Id) => Resolv
   return { below: resolve(id), belowFloors: pisosDoNivel(p, id), belowSlabs: lajesDoNivel(p, id), belowRoofs: telhadosDoNivel(p, id), belowRooms: ambientesDoNivel(p, id) };
 }
 
-/** Filtra as anotações de uma vista de área pelos ids ocultos (o mesmo `hidden` do modelo). */
+/** Filtra TODAS as anotações de uma vista (de área ou de disciplina) pelos ids ocultos, inclusive cotas de ponto, nuvens e símbolos. */
 export function anotacoesSemOcultos(a: AreaPlanAnnotations, hidden: ReadonlySet<Id> | undefined): AreaPlanAnnotations {
-  if (!hidden?.size) return a;
-  const keep = <T extends { id: Id }>(xs: T[]): T[] => xs.filter((x) => !hidden.has(x.id));
-  return { dimensions: keep(a.dimensions), texts: keep(a.texts), detailLines: keep(a.detailLines), detailRegions: keep(a.detailRegions), tags: keep(a.tags) };
-}
-
-/** Filtra TODAS as anotações de uma planta de disciplina pelos ids ocultos (inclui cotas de ponto, nuvens e símbolos). */
-export function anotacoesDePlantaSemOcultos(a: AreaPlanAnnotations, hidden: ReadonlySet<Id> | undefined): AreaPlanAnnotations {
   if (!hidden?.size) return a;
   const keep = <T extends { id: Id }>(xs: T[]): T[] => xs.filter((x) => !hidden.has(x.id));
   return {
@@ -44,8 +37,8 @@ export function anotacoesDePlantaSemOcultos(a: AreaPlanAnnotations, hidden: Read
 }
 
 /**
- * Projeto do nível sem as anotações ocultas (cotas, textos, linhas/regiões de detalhe, separadores e etiquetas) e sem as
- * marcas de corte ocultas: `noteOps` e as etiquetas leem o nível, não recebem um conjunto de ocultos, então o filtro
+ * Projeto do nível sem as anotações ocultas (cotas, textos, linhas/regiões de detalhe, separadores, etiquetas, cotas de
+ * ponto, nuvens e símbolos) e sem as marcas de corte ocultas: `noteOps` e as etiquetas leem o nível, não recebem um conjunto de ocultos, então o filtro
  * entra antes do desenho. Sem ocultos, o mesmo projeto (o caminho comum não cria objeto novo).
  */
 export function semAnotacoesOcultas(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined): Project {
@@ -60,6 +53,9 @@ export function semAnotacoesOcultas(p: Project, levelId: Id, hidden: ReadonlySet
     if (l.detailRegions) next.detailRegions = keep(l.detailRegions);
     if (l.roomSeparators) next.roomSeparators = keep(l.roomSeparators);
     if (l.tags) next.tags = keep(l.tags);
+    if (l.spots) next.spots = keep(l.spots);
+    if (l.revisionClouds) next.revisionClouds = keep(l.revisionClouds);
+    if (l.symbols) next.symbols = keep(l.symbols);
     return next;
   });
   return { ...p, levels, views: p.views.filter((v) => !hidden.has(v.id)) };

@@ -188,8 +188,9 @@ describe('Linhas finas (tela) valem também para as hachuras', () => {
 });
 
 describe('tabela de padrões por primitivas (hatchDefs)', () => {
-  it('são 11 padrões novos, cada um com 1 a MAX_PRIMS primitivas', () => {
-    expect(PRIM_KINDS).toEqual(['cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel']);
+  it('são 16 padrões novos, cada um com 1 a MAX_PRIMS primitivas', () => {
+    // premissa atualizada (dono 10/12): a Etapa 1 da região preenchida acrescentou horizontal, vertical, fill, grass e glass.
+    expect(PRIM_KINDS).toEqual(['cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass']);
     for (const k of PRIM_KINDS) {
       const n = PRIM_HATCHES[k]!.length;
       expect(n, k).toBeGreaterThanOrEqual(1);

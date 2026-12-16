@@ -41,6 +41,26 @@ function servirWasmNoDev() {
   };
 }
 
+/** Serve `modelos/*.hestia.json` (raiz do repositório) em `/modelos/` no servidor de desenvolvimento. */
+function servirModelosNoDev() {
+  const pasta = fileURLToPath(new URL('../../modelos/', import.meta.url));
+  return {
+    name: 'hestia-modelos-dev',
+    configureServer(servidor: { middlewares: { use: (fn: unknown) => void } }) {
+      servidor.middlewares.use((req: { url?: string }, res: { writeHead: (n: number, h: Record<string, string>) => void; end: (b: Buffer) => void }, next: () => void) => {
+        const m = /^\/modelos\/([a-z0-9-]+\.hestia\.json)$/.exec((req.url ?? '').split('?')[0]);
+        const arq = m ? pasta + m[1] : '';
+        if (!m || !existsSync(arq)) {
+          next();
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(readFileSync(arq));
+      });
+    },
+  };
+}
+
 /**
  * Carimba a versão no HTML publicado.
  *
@@ -61,6 +81,6 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(VERSAO_APP),
   },
-  plugins: [react(), viteSingleFile(), servirWasmNoDev(), carimbarVersao()],
+  plugins: [react(), viteSingleFile(), servirWasmNoDev(), servirModelosNoDev(), carimbarVersao()],
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, cssCodeSplit: false },
 });

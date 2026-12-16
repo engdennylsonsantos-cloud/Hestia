@@ -25,16 +25,19 @@
 //! 3. o disco solar pode passar do teto do `Rgba16Float`; ele é limitado na composição.
 
 use bytemuck::{Pod, Zeroable};
+use render_atmosphere::astronomy::CelestialState;
 use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
 use render_atmosphere::cloud_gpu_job::{plan_cloud_gpu, CloudGpuPoll, CloudJobStatus, CloudsGpuJob};
 use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
-use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
+use render_atmosphere::clouds_cache::{
+    cache_key, shadow_center, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
+};
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
-use render_atmosphere::gpu_params::{SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
+use render_atmosphere::gpu_params::{AstroUniform, SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
 use render_atmosphere::ibl::IblCloudInputs;
 use render_atmosphere::params::{
     CLOUD_STEPS_DRAFT, CLOUD_STEPS_HIGH, CLOUD_STEPS_MAX, CLOUD_STEPS_MEDIUM, FOG_STEPS_DRAFT, FOG_STEPS_HIGH, FOG_STEPS_MAX, FOG_STEPS_MEDIUM,
@@ -165,6 +168,55 @@ pub fn project_seconds(settings: &RenderSettings) -> f32 {
     (settings.atmosphere.time_of_day * 3600.0) as f32
 }
 
+/// Iluminação física das nuvens pelo Sol ou pela Lua à noite (com cor de horizonte/eclipse lunar).
+#[must_use]
+pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &CelestialState) -> CloudLighting {
+    let mut lighting = CloudLighting::from_settings(settings);
+    let solar_obsc = celestial.eclipse.solar_obscuration as f32;
+    if solar_obsc > 0.001 {
+        let unc = (1.0 - solar_obsc).clamp(0.0005, 1.0);
+        let sky_unc = unc.max(0.002);
+        for c in 0..3 {
+            lighting.sun_irradiance[c] *= unc;
+            lighting.sky_irradiance[c] *= sky_unc;
+            lighting.sky_irradiance_top[c] *= sky_unc;
+            lighting.ground_irradiance[c] *= unc.max(0.002);
+        }
+    }
+    let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
+    let moon_elev_deg = celestial.moon.elevation_apparent_rad.to_degrees() as f32;
+    let moon_i = (settings.atmosphere.sun.moon_intensity as f32).max(0.0) * settings.sun_intensity();
+    if sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && moon_i > 0.0 {
+        let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
+        if e_moon > 0.0 {
+            let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
+            let sun_gone = ((-sun_elev_deg - 0.8) / 1.2).clamp(0.0, 1.0);
+            let w = moon_up * sun_gone;
+            let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
+            let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
+            let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
+            let ecl_tint = [1.45, 0.25, 0.04];
+            let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
+            lighting.sun_direction = celestial.moon.dir_world;
+            for c in 0..3 {
+                let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
+                lighting.sun_irradiance[c] = e_moon * w * (0.36 * elev_sin) * t;
+                let sky_m = e_moon * w * 0.042 * [0.55, 0.78, 1.32][c];
+                lighting.sky_irradiance[c] = sky_m;
+                lighting.sky_irradiance_top[c] = sky_m * 0.80;
+                lighting.ground_irradiance[c] = 0.06 * (e_moon * w * 0.35 + sky_m);
+            }
+        }
+    }
+    lighting
+}
+
+/// Versão a partir apenas de `RenderSettings` (para chaves e cache de captura).
+#[must_use]
+pub fn cloud_lighting_for_frame(settings: &RenderSettings) -> CloudLighting {
+    cloud_lighting_from_celestial(settings, &CelestialState::from_settings(settings))
+}
+
 /// Quanto a hora do projeto desloca/evolui as nuvens, em time-lapse: 1 h do relógio do projeto
 /// = 1 min de vento real. Com 1:1 (antes) arrastar 1 h movia o céu 72 km (vento 20 m/s) e cada
 /// quadro do arrasto mostrava um céu sem relação com o anterior ("nuvem tremendo"). Com 1/60 o
@@ -180,6 +232,10 @@ pub const CLOUD_LIVE_PREVIEW: bool = true;
 /// Divisor da resolução do alvo das nuvens vivas em relação à prévia (¼ por eixo).
 // fonte: W49 (2026-11-26) — ~3–4 ms na RX 580 com 1/16 dos texels por quadro.
 pub const CLOUD_LIVE_DOWNSCALE: u32 = 4;
+/// Passadas (sub-pixel) das nuvens por pixel na captura adaptativa por bloco (cúmulos/cirros nítidos).
+pub const CLOUD_LAYERED_STILL_TRACES: u32 = 2;
+/// Amostras sub-pixel por pixel (Halton) em cada passada das nuvens na captura por bloco.
+pub const CLOUD_LAYERED_STILL_SAMPLES: u32 = 4;
 /// Blocos do mapa de sombra das nuvens refeitos por quadro no modo vivo (rodízio).
 // fonte: W49 (2026-11-26).
 pub const CLOUD_LIVE_SHADOW_BLOCKS: usize = 2;
@@ -269,9 +325,28 @@ struct LiveCloudState {
     frame: u32,
     trace_index: u32,
     still_traces: u32,
+    high_q: bool,
 }
 
 /// Detecta salto grande na direção solar (~5,7°) para invalidar a radiância das nuvens vivas.
+/// Ângulo (rad) de um pixel no centro do quadro, pela inversa da view-projection (filtro de detalhe do céu).
+fn pixel_angle_rad(inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3], width: u32, height: u32) -> f32 {
+    let dir = |nx: f32, ny: f32| {
+        let m = inv_view_proj;
+        // Colunas (`m[coluna][linha]`), plano intermediário z = 0,5 como no `sky_ray` do WGSL.
+        let v = [0, 1, 2, 3].map(|r| m[0][r] * nx + m[1][r] * ny + m[2][r] * 0.5 + m[3][r]);
+        let w = if v[3].abs() > 1e-12 { v[3] } else { 1.0 };
+        let d = [v[0] / w - camera_pos[0], v[1] / w - camera_pos[1], v[2] / w - camera_pos[2]];
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
+        [d[0] / len, d[1] / len, d[2] / len]
+    };
+    let a = dir(0.0, 0.0);
+    let dx = dir(2.0 / width.max(1) as f32, 0.0);
+    let dy = dir(0.0, 2.0 / height.max(1) as f32);
+    let angle = |p: [f32; 3], q: [f32; 3]| (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]).clamp(-1.0, 1.0).acos();
+    angle(a, dx).max(angle(a, dy)).clamp(1e-5, 0.01)
+}
+
 const fn sun_direction_jumped(prev: [f32; 3], current: [f32; 3]) -> bool {
     let dot = prev[0] * current[0] + prev[1] * current[1] + prev[2] * current[2];
     dot < 0.995
@@ -339,6 +414,9 @@ pub fn cloud_time_seconds(settings: &RenderSettings, still: bool, wall_seconds: 
 /// Radiação física (cd/m²) → unidades do raster; a mesma escala de `LIGHT_TO_RASTER_SCALE`.
 // spec: SPEC-ATMOSFERA-V2 §2.4 — a radiação do céu entra no buffer HDR na escala do raster.
 pub const SKY_RADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE;
+/// Passadas do cache direcional gravado com a prévia parada (o mapa é visto em reflexo, não direto).
+// fonte: calibração Casa Vitrine (2026-12-15) — 2 passadas de 16 quadros fecham dentro dos 64 quadros do repouso.
+pub const CLOUD_IDLE_CACHE_ACCUM: u32 = 2;
 /// Irradiância física (lx) → unidades de radiação lambertiana do raster: `E/π · escala`.
 // spec: SPEC-ATMOSFERA-V2 §2.4 — a irradiância do céu alimenta o preenchimento difuso do raster.
 pub const SKY_IRRADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE / std::f32::consts::PI;
@@ -441,7 +519,9 @@ impl AtmospherePlan {
     /// o preset (`draft < balanced < high`).
     #[must_use]
     pub fn from_settings(settings: &RenderSettings, tier: Tier, capture: bool) -> Self {
-        let clouds = settings.atmosphere.clouds.density > 0.0;
+        let c = &settings.atmosphere.clouds;
+        // 0.2.9: no céu em camadas, cirros e altocúmulos também ligam o passe (mesmo com cúmulos em 0).
+        let clouds = c.density > 0.0 || (c.is_layered() && (c.cirrus > 0.0 || c.altocumulus_amount() > 0.0));
         let fog = settings.atmosphere.fog.density > 0.0;
         Self {
             clouds,
@@ -643,6 +723,51 @@ fn camera_has_moved(prev_pos: Option<[f32; 3]>, pos: [f32; 3], prev_inv_vp: Opti
     false
 }
 
+/// Relógio das nuvens da captura: o instantâneo da prévia (mesmo projeto, até 1 s de diferença) ou o relógio do projeto.
+/// Devolve `(segundos, deslocamento_do_vento_m)`. Compartilhado entre o quadro de captura e o preparo do cache.
+fn resolve_cloud_clock(
+    settings: &RenderSettings,
+    still: bool,
+    wall_seconds: f64,
+    still_snapshot: Option<CloudPreviewSnapshot>,
+    last_preview: Option<CloudPreviewSnapshot>,
+) -> (f64, [f32; 2]) {
+    let project_s = project_seconds(settings);
+    let still_snap = if still {
+        still_snapshot.or(last_preview).filter(|snap| (snap.project_seconds - project_s).abs() <= 1.0)
+    } else {
+        None
+    };
+    let seconds = match still_snap {
+        Some(snap) => snap.time_seconds,
+        None => cloud_time_seconds(settings, still, wall_seconds),
+    };
+    let current = match still_snap {
+        Some(snap) => snap.wind_m,
+        None => wind_displacement_m(&settings.atmosphere.wind, seconds as f32),
+    };
+    (seconds, current)
+}
+
+/// Uniforme, chave do cache e altura da camada do cache de nuvens da captura. Uma só fonte para o quadro de captura e o
+/// preparo: chaves diferentes recomeçariam a geração do cache.
+fn still_cloud_job(
+    settings: &RenderSettings,
+    plan: &AtmospherePlan,
+    lighting: &CloudLighting,
+    current: [f32; 2],
+    seconds: f64,
+    center: [f32; 2],
+) -> (CloudsUniform, CloudCacheKey, f32) {
+    let params = params_with_wind_and_time(settings, current, seconds as f32);
+    let key = cache_key(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center);
+    let frame = CloudsUniform::new(&params, lighting)
+        .with_march(plan.steps.cloud, plan.steps.cloud_light)
+        .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
+        .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+    (frame, key, params.base_height + 0.5 * params.thickness)
+}
+
 fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, shadow_center: [f32; 2]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let a = &settings.atmosphere;
@@ -673,6 +798,11 @@ fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, sha
         hash_bytes(&mut hash, &canonical_f32(value).to_bits().to_le_bytes());
     }
     hash_bytes(&mut hash, &[u8::from(a.clouds.auto)]);
+    // 0.2.9: o céu em camadas refaz as nuvens; desligado não mistura nada (assinatura de antes intacta).
+    if a.clouds.is_layered() {
+        hash_bytes(&mut hash, &[1]);
+        hash_bytes(&mut hash, &canonical_f64(a.clouds.altocumulus_amount()).to_bits().to_le_bytes());
+    }
     hash
 }
 
@@ -1189,6 +1319,10 @@ pub struct AtmosphereLink {
     last_preview_cloud: Option<CloudPreviewSnapshot>,
     /// Instantâneo opcional fixado para o still (W31 item 1).
     still_cloud_snapshot: Option<CloudPreviewSnapshot>,
+    /// Captura em camadas (0.2.9): índice do lote dentro do bloco (`None` = quadro único).
+    capture_cloud_batch: Option<u32>,
+    /// A composição do quadro corrente lê o alvo de tela das nuvens (captura em camadas).
+    layered_still_on: bool,
     /// Relógio de parede acumulado da prévia (s) e o instante do quadro anterior.
     preview_wall_seconds: f64,
     last_wall: Option<std::time::Instant>,
@@ -1216,6 +1350,15 @@ pub struct AtmosphereLink {
     /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
     /// depois de o 1º quadro sem nuvens já ter sido submetido/publicado).
     preview_frames: u32,
+    /// Pré-exposição HDR da cena (`S_scene = 2^pre_exp_stops`, 1,0 de dia/poente).
+    pre_exp_scale: f32,
+    ibl_pre_exp_scale: f32,
+    /// `true` quando o céu astronômico físico está alimentando `SkyGpu`.
+    astro_active: bool,
+    /// Escala visual da Lua para carga sob demanda do mosaico `2048×1024`.
+    astro_moon_scale: f32,
+    /// Sobrescrita de iluminação noturna/eclipse para as nuvens.
+    cloud_lighting_override: Option<CloudLighting>,
 }
 
 impl AtmosphereLink {
@@ -1487,6 +1630,8 @@ impl AtmosphereLink {
             clouds_enabled_frame: false,
             last_preview_cloud: None,
             still_cloud_snapshot: None,
+            capture_cloud_batch: None,
+            layered_still_on: false,
             preview_wall_seconds: 0.0,
             last_wall: None,
             last_wall_delta: 1.0 / 60.0,
@@ -1501,7 +1646,33 @@ impl AtmosphereLink {
             live_idle_frames: 0,
             shadow_live_seeded: 0,
             preview_frames: 0,
+            pre_exp_scale: 1.0,
+            ibl_pre_exp_scale: 1.0,
+            astro_active: false,
+            astro_moon_scale: 1.0,
+            cloud_lighting_override: None,
         })
+    }
+
+    /// Configura estado astronômico (Lua, Sol real, eclipses), pré-exposição noturna e luz lunar das nuvens.
+    pub fn set_frame_astronomy(
+        &mut self,
+        queue: &wgpu::Queue,
+        astro: &AstroUniform,
+        pre_exp_scale: f32,
+        cloud_lighting: Option<CloudLighting>,
+    ) {
+        self.pre_exp_scale = pre_exp_scale;
+        self.ibl_pre_exp_scale = pre_exp_scale;
+        self.astro_active = astro.night_params[3] > 0.5;
+        self.astro_moon_scale = astro.visual_scales[0];
+        self.cloud_lighting_override = cloud_lighting;
+        self.sky.set_astronomy(queue, astro);
+    }
+
+    /// Ajusta a pré-exposição física usada no IBL/irradiância/névoa separada do céu visível.
+    pub fn set_ibl_pre_exp_scale(&mut self, scale: f32) {
+        self.ibl_pre_exp_scale = scale;
     }
 
     /// F6: informa se a prévia está em refino estacionário (`idle_refining = true`) para congelar
@@ -1607,6 +1778,17 @@ impl AtmosphereLink {
     /// Chamado pelo frame graph só quando a [`crate::frame_graph`] detecta mudança da direção do
     /// sol ou da escala do céu; a escala é `SKY_RADIANCE_TO_WORKING × sky_scale` (a mesma da
     /// composição do céu), com `sky_scale` = `lighting.skyIntensity` (W68).
+    /// 0.2.9: visual empacotado do céu (névoa/realce do céu em camadas) para a chave do IBL.
+    /// Define o ganho de exposição do quadro (`2^(-(EV - pre_exp_stops))`) para o mapeamento tonal próprio dos discos celestes.
+    pub fn set_frame_exposure_gain(&self, gain: f32) {
+        self.sky.set_exposure_gain(gain);
+    }
+
+    #[must_use]
+    pub fn sky_look(&self) -> f32 {
+        self.sky.look()
+    }
+
     pub fn encode_ibl_capture(
         &self,
         queue: &wgpu::Queue,
@@ -1615,7 +1797,51 @@ impl AtmosphereLink {
         sky_params: &SkyParams,
         sky_scale: f32,
     ) {
-        self.sky.encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING * sky_scale);
+        self.sky
+            .encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING * sky_scale * self.ibl_pre_exp_scale);
+    }
+
+    /// Refaz o mapa do céu visto por vidros e espelhos quando o céu exibido muda (sol, escala, visual, astros
+    /// ou uma geração nova das nuvens). Usa a escala do céu **exibido** (`set_frame_astronomy`), não a do IBL.
+    pub fn encode_sky_seen(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        map: &mut crate::sky_seen::SkySeenMap,
+        sky_params: &SkyParams,
+        sky_scale: f32,
+        astro_key: [f32; 4],
+    ) {
+        let scale = SKY_RADIANCE_TO_WORKING * sky_scale * self.pre_exp_scale;
+        let clouds = self.ibl_cloud_inputs().map(|c| crate::sky_seen::SkySeenClouds {
+            radiance: c.radiance,
+            transmittance: c.transmittance,
+            scale,
+            fade: self.cloud_ibl_fade,
+        });
+        let d = sky_params.sun_direction;
+        // Sol quantizado em ~0,06° e fade em 1/16: arrastar a hora não refaz o mapa por arredondamento.
+        let q = |v: f32| (v * 1000.0).round();
+        let values = [
+            q(d[0]),
+            q(d[1]),
+            q(d[2]),
+            scale,
+            self.sky.look(),
+            q(astro_key[0]),
+            q(astro_key[1]),
+            q(astro_key[2]),
+            astro_key[3],
+            clouds.as_ref().map_or(0.0, |c| (c.fade * 16.0).round()),
+        ];
+        let key = crate::sky_seen::sky_seen_key(&values, clouds.is_some().then_some(self.cloud_generation));
+        if !map.needs_update(key) {
+            return;
+        }
+        self.sky
+            .encode_seen(queue, encoder, map.raw_view(), crate::sky_seen::SKY_SEEN_SIZE, sky_params, scale);
+        map.encode(device, queue, encoder, clouds.as_ref());
     }
 
     /// `true` quando o cache de direção corrente já completou uma geração.
@@ -1648,7 +1874,7 @@ impl AtmosphereLink {
         Some(IblCloudInputs {
             radiance: clouds.radiance_view(),
             transmittance: clouds.transmittance_view(),
-            scale: SKY_RADIANCE_TO_WORKING,
+            scale: SKY_RADIANCE_TO_WORKING * self.ibl_pre_exp_scale,
             fade: self.cloud_ibl_fade,
         })
     }
@@ -1858,6 +2084,12 @@ impl AtmosphereLink {
         }
     }
 
+    /// Captura em camadas (0.2.9): índice do lote do bloco corrente (as nuvens por pixel são traçadas nos
+    /// primeiros `CLOUD_LAYERED_STILL_TRACES` lotes e reaproveitadas nos demais); `None` = quadro único.
+    pub fn set_capture_cloud_batch(&mut self, batch: Option<u32>) {
+        self.capture_cloud_batch = batch;
+    }
+
     /// Executa céu físico, nuvens (se ligadas) e a composição em `sky.color` + irradiância 1×1.
     ///
     /// `still = true` (captura) congela as nuvens no relógio do projeto; na prévia elas derivam com
@@ -1885,6 +2117,9 @@ impl AtmosphereLink {
         if perfil_ensure > 50.0 {
             perfil_log(&format!("encode_sky: ensure_clouds {perfil_ensure:.1} ms (clouds={})", self.clouds.is_some()));
         }
+        let c = &settings.atmosphere.clouds;
+        self.sky.set_look(c.is_layered(), c.haze_amount(), c.sky_boost_amount());
+        self.sky.ensure_moon_hd(device, queue, self.astro_moon_scale);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
         let mut cloud_shift_vec = [0.0_f32; 2];
@@ -1892,15 +2127,16 @@ impl AtmosphereLink {
         let mut cloud_layer_m = 1.0_f32;
         let mut cloud_light_scale = 1.0_f32;
         let mut cloud_live = [1.0_f32, 0.0, 1.0, 0.0];
+        let mut layered_still = false;
+        let camera_moving = !still && camera_has_moved(self.last_camera_pos, camera_pos, self.last_inv_view_proj, inv_view_proj);
         let (wall_seconds, dt_s) = if still {
             (0.0, 0.0)
-        } else if self.idle_refining {
+        } else if self.idle_refining || (!camera_moving && self.live_clouds.is_some_and(|p| p.high_q)) {
             self.last_wall = Some(std::time::Instant::now());
             (self.preview_wall_seconds, 0.0)
         } else {
             self.advance_preview_clock()
         };
-        let camera_moving = !still && camera_has_moved(self.last_camera_pos, camera_pos, self.last_inv_view_proj, inv_view_proj);
         if !still {
             self.last_camera_pos = Some(camera_pos);
             self.last_inv_view_proj = Some(inv_view_proj);
@@ -1909,28 +2145,16 @@ impl AtmosphereLink {
         if self.clouds_enabled_frame && (still || render_atmosphere::tabelas_cpu_prontas()) {
             if let Some(clouds) = &mut self.clouds {
                 let project_s = project_seconds(settings);
-                let still_snap = if still {
-                    self.still_cloud_snapshot
-                        .or(self.last_preview_cloud)
-                        .filter(|snap| (snap.project_seconds - project_s).abs() <= 1.0)
-                } else {
-                    None
-                };
-                let seconds = match still_snap {
-                    Some(snap) => snap.time_seconds,
-                    None => cloud_time_seconds(settings, still, wall_seconds),
-                };
-                let current = match still_snap {
-                    Some(snap) => snap.wind_m,
-                    None => wind_displacement_m(&settings.atmosphere.wind, seconds as f32),
-                };
+                let (seconds, current) = resolve_cloud_clock(settings, still, wall_seconds, self.still_cloud_snapshot, self.last_preview_cloud);
                 {
                     let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                     if ms > 50.0 {
                         perfil_log(&format!("encode_sky: até antes_lighting {ms:.1} ms"));
                     }
                 }
-                let lighting = CloudLighting::from_settings(settings);
+                let lighting = self
+                    .cloud_lighting_override
+                    .unwrap_or_else(|| cloud_lighting_for_frame(settings));
                 {
                     let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                     if ms > 50.0 {
@@ -1940,14 +2164,30 @@ impl AtmosphereLink {
                 let center = shadow_center(camera_pos);
                 let target_effective = effective_clouds_for(settings);
                 if still {
-                    let params = params_with_wind_and_time(settings, current, seconds as f32);
-                    let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
-                    let frame = CloudsUniform::new(&params, &lighting)
-                        .with_march(plan.steps.cloud, plan.steps.cloud_light)
-                        .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
-                        .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+                    let (frame, key, layer_m) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
                     self.cloud_run = clouds.encode(queue, encoder, &frame, key);
-                    cloud_layer_m = params.base_height + 0.5 * params.thickness;
+                    cloud_layer_m = layer_m;
+                    // 0.2.9: na captura final traça TODAS as nuvens (em camadas ou padrão) POR PIXEL do bloco
+                    // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
+                    let k = self.capture_cloud_batch.unwrap_or(0);
+                    let recreated = clouds.ensure_live_sized(queue, self.width, self.height, true);
+                    if k < CLOUD_LAYERED_STILL_TRACES || recreated {
+                        let params = params_with_wind_and_time(settings, current, seconds as f32);
+                        let frame_live = CloudsUniform::new(&params, &lighting)
+                            .with_march(plan.steps.cloud, plan.steps.cloud_light)
+                            .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
+                            .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height));
+                        let live_frame = LiveCloudsUniform {
+                            inv_view_proj,
+                            prev_view_proj: inv_view_proj,
+                            camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+                            prev_camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+                            wind_delta: [0.0, 0.0, layer_m, 1.0],
+                            params: [k, 0, 0, 1 | 0x400 | 0x800 | (CLOUD_LAYERED_STILL_SAMPLES.min(15) << 12)],
+                        };
+                        clouds.encode_live(queue, encoder, &frame_live, &live_frame);
+                    }
+                    layered_still = true;
                 } else if CLOUD_LIVE_PREVIEW {
                     // W49: nuvens vivas — vento real, 1/16 dos texels traçados por quadro.
                     let params = params_with_wind_and_time(settings, current, seconds as f32);
@@ -1956,22 +2196,41 @@ impl AtmosphereLink {
                         .is_some_and(|prev| (current[0] - prev.wind[0]).hypot(current[1] - prev.wind[1]) > CLOUD_LIVE_FAST_WIND_M);
                     let frame_index = self.live_clouds.map_or(0, |prev| prev.frame.wrapping_add(1));
                     let shadow_seeded = self.shadow_live_seeded >= CLOUD_LIVE_SHADOW_TOTAL_BLOCKS;
+                    let prev_hd = self.live_clouds.is_some_and(|p| p.high_q);
+                    let prev_traces = self.live_clouds.map_or(0, |p| p.still_traces);
+                    let still_hd = !fast && !camera_moving && (self.idle_refining || prev_hd || prev_traces >= 2);
                     let (effective_divisor, shadow_blocks) =
                         cloud_live_moving_budget(camera_moving, self.idle_refining, cloud_step_divisor, frame_index, shadow_seeded);
-                    // W60/F6b: metade dos passos das nuvens vivas em movimento e no nível 2.
-                    let (march, light_march) = cloud_march_steps(plan.steps.cloud, plan.steps.cloud_light, effective_divisor, fast);
+                    // W60/F6b: metade dos passos das nuvens vivas em movimento e no nível 2; parada usa passos de captura.
+                    let (march, light_march) = if still_hd {
+                        let s = steps_for_tier(Tier::Capture);
+                        (s.cloud, s.cloud_light)
+                    } else {
+                        cloud_march_steps(plan.steps.cloud, plan.steps.cloud_light, effective_divisor, fast)
+                    };
                     {
                         let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                         if ms > 50.0 {
                             perfil_log(&format!("encode_sky: até antes_uniform_live {ms:.1} ms"));
                         }
                     }
+                    let footprint_scale = if still_hd { 2.0 } else { CLOUD_LIVE_DOWNSCALE as f32 };
                     let frame = CloudsUniform::new(&params, &lighting)
                         .with_march(march, light_march)
                         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
-                        .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+                        .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE)
+                        .with_footprint(pixel_angle_rad(inv_view_proj, camera_pos, self.width, self.height) * footprint_scale);
                     let perfil_ensure_live = std::time::Instant::now();
-                    let recreated = clouds.ensure_live(queue, self.width.div_ceil(CLOUD_LIVE_DOWNSCALE), self.height.div_ceil(CLOUD_LIVE_DOWNSCALE));
+                    let recreated = if still_hd {
+                        clouds.ensure_live_sized(queue, self.width.div_ceil(2), self.height.div_ceil(2), true)
+                    } else {
+                        clouds.ensure_live_sized(
+                            queue,
+                            self.width.div_ceil(CLOUD_LIVE_DOWNSCALE),
+                            self.height.div_ceil(CLOUD_LIVE_DOWNSCALE),
+                            prev_hd,
+                        )
+                    };
                     {
                         let ms = perfil_ensure_live.elapsed().as_secs_f64() * 1e3;
                         if ms > 50.0 {
@@ -1996,6 +2255,7 @@ impl AtmosphereLink {
                         let reproject_only = cloud_live_reproject_only(reset, fast, self.idle_refining, camera_moving, frame_index, still_traces);
                         let reproject_flag = if reproject_only { 0x200_u32 } else { 0 };
                         let trace_index = prev.map_or(0, |p| if reproject_only { p.trace_index } else { p.trace_index.wrapping_add(1) });
+                        let high_q_flag = if still_hd { 0x4000_u32 } else { 0 };
                         let live_frame = LiveCloudsUniform {
                             inv_view_proj,
                             prev_view_proj: prev.map_or(view_proj, |prev| prev.view_proj),
@@ -2004,7 +2264,7 @@ impl AtmosphereLink {
                                 [prev.camera[0], prev.camera[1], prev.camera[2], 1.0]
                             }),
                             wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
-                            params: [trace_index, 0, 0, stride_base | reproject_flag],
+                            params: [trace_index, 0, 0, stride_base | reproject_flag | high_q_flag],
                         };
                         let perfil_encode_live = std::time::Instant::now();
                         clouds.encode_live(queue, encoder, &frame, &live_frame);
@@ -2041,10 +2301,25 @@ impl AtmosphereLink {
                             frame: frame_index,
                             trace_index,
                             still_traces: next_still_traces,
+                            high_q: still_hd,
                         });
                         if self.idle_refining {
                             self.live_idle_frames = if reset { 1 } else { self.live_idle_frames.saturating_add(1) };
                         }
+                    }
+                    // Em repouso (vento congelado, alvo de tela pronto) grava o cache direcional aos poucos: é ele
+                    // que põe as nuvens no reflexo dos vidros e no IBL, como na captura.
+                    if skip_idle_live && !camera_moving {
+                        let (cache_frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
+                        self.cloud_run = clouds.encode_with_budget_accum(
+                            queue,
+                            encoder,
+                            &cache_frame,
+                            key,
+                            CLOUD_CACHE_BLOCKS_PER_FRAME,
+                            CLOUD_SHADOW_BLOCKS_PER_FRAME,
+                            CLOUD_IDLE_CACHE_ACCUM,
+                        );
                     }
                     cloud_layer_m = layer;
                     self.last_preview_cloud = Some(CloudPreviewSnapshot {
@@ -2167,7 +2442,9 @@ impl AtmosphereLink {
         }
         self.cloud_ibl_fade = cloud_fade;
         // W49: a composição lê o alvo de tela das nuvens vivas.
-        let live_on = !still && CLOUD_LIVE_PREVIEW && self.clouds_enabled_frame && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
+        let live_on = ((!still && CLOUD_LIVE_PREVIEW) || layered_still)
+            && self.clouds_enabled_frame
+            && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         let perfil_sky_encode = std::time::Instant::now();
@@ -2180,14 +2457,31 @@ impl AtmosphereLink {
         }
         let clouds_on = if self.clouds_enabled_frame { 1.0_f32 } else { 0.0 };
         let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let fog_rho = settings.atmosphere.fog.density.clamp(0.0, 1.0) as f32;
+        let fog_h = (settings.atmosphere.fog.height as f32).clamp(1.0, 500.0);
+        let fog_tau_z = if fog_rho > 0.0 {
+            fog_rho * 0.0055 * fog_h
+        } else {
+            0.0
+        };
         let compose = SkyComposeUniform {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
             // W68: `skyIntensity` multiplica o céu visível (a captura do IBL usa a mesma escala).
-            params: [SKY_RADIANCE_TO_WORKING * settings.sky_intensity(), clouds_on, night, cloud_light_scale],
+            params: [
+                SKY_RADIANCE_TO_WORKING * settings.sky_intensity() * self.pre_exp_scale,
+                clouds_on,
+                night,
+                cloud_light_scale,
+            ],
             cloud_shift: [cloud_shift_vec[0], cloud_shift_vec[1], cloud_layer_m, cloud_flow_param],
             cloud_live,
-            cloud_fade: [cloud_fade, if live_on { 1.0 } else { 0.0 }, 0.0, 0.0],
+            cloud_fade: [
+                cloud_fade,
+                if live_on { 1.0 } else { 0.0 },
+                if self.astro_active { 1.0 } else { 0.0 },
+                fog_tau_z,
+            ],
         };
         {
             let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
@@ -2243,7 +2537,7 @@ impl AtmosphereLink {
         }
 
         // Irradiância difusa 1×1: física (lx) → interface do `screen.wgsl`.
-        let scale: [f32; 4] = [SKY_IRRADIANCE_TO_WORKING, 0.0, 0.0, 0.0];
+        let scale: [f32; 4] = [SKY_IRRADIANCE_TO_WORKING * self.ibl_pre_exp_scale, 0.0, 0.0, 0.0];
         queue.write_buffer(&self.irradiance_uniform, 0, bytemuck::bytes_of(&scale));
         let irradiance_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.atmosphere.irradiance.textures"),
@@ -2279,6 +2573,69 @@ impl AtmosphereLink {
             if ms > 50.0 {
                 perfil_log(&format!("encode_sky: até fim {ms:.1} ms"));
             }
+        }
+    }
+
+    /// Preparo da captura: avança o cache de direção das nuvens (e o mapa de sombra) em UM passo de 16 blocos, só com os
+    /// passes de nuvem (sem quadro, céu, sombras nem path tracer). Devolve `None` sem nuvens ligadas ou sem cache.
+    /// Cada chamada vai num `encoder` próprio: o buffer de uniformes do cache é reescrito a cada passo.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_still_cloud_cache_step(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+        visible_blocks: Option<&dyn Fn([u32; 4]) -> bool>,
+    ) -> Option<CloudCacheRun> {
+        render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
+        self.ensure_clouds(device, queue, plan, true);
+        if !self.clouds_enabled_frame {
+            return None;
+        }
+        if visible_blocks.is_some() {
+            self.set_capture_visible_cloud_blocks(visible_blocks);
+        }
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = cloud_lighting_for_frame(settings);
+        let center = shadow_center(camera_pos);
+        let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
+        let clouds = self.clouds.as_mut()?;
+        let run = clouds.encode(queue, encoder, &frame, key);
+        if run.completed {
+            // Igual ao quadro de captura: uma geração fechada invalida o pré-filtro do IBL e arma o fade de entrada.
+            self.cloud_generation = self.cloud_generation.wrapping_add(1);
+            self.cloud_open_fade.start();
+        }
+        self.cloud_run = run;
+        Some(run)
+    }
+
+    /// O cache de nuvens já é uma geração completa do estado que a captura vai pedir (mesma chave do quadro de captura)?
+    /// Sem nuvens ligadas não há cache a esperar (`true`). Diferente de [`Self::cloud_cache_ready`], que só diz que não
+    /// há geração em curso: depois de mudar a hora/as nuvens na prévia o cache "pronto" é o antigo, e a captura o
+    /// mostrava nos primeiros blocos enquanto a geração nova recomeçava (bloco com nuvens de outra hora).
+    #[must_use]
+    pub fn still_cloud_cache_current(&self, camera_pos: [f32; 3], settings: &RenderSettings, plan: &AtmospherePlan) -> bool {
+        if !self.clouds_active() {
+            return true;
+        }
+        let Some(clouds) = self.clouds.as_ref() else {
+            return true;
+        };
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = cloud_lighting_for_frame(settings);
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos));
+        clouds.is_current_for(key, CLOUD_CACHE_ACCUM_SAMPLES)
+    }
+
+    /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em
+    /// curso. `None` restaura a marcha completa (prévia). Sem nuvens montadas, não faz nada.
+    pub fn set_capture_visible_cloud_blocks(&mut self, visible: Option<&dyn Fn([u32; 4]) -> bool>) {
+        if let Some(clouds) = self.clouds.as_mut() {
+            clouds.set_visible_cloud_blocks(visible);
         }
     }
 
@@ -2345,7 +2702,7 @@ impl AtmosphereLink {
                 depth_or_array_layers: 1,
             },
         );
-        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, 0.0, 0.0, 0.0];
+        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING * self.ibl_pre_exp_scale, 0.0, 0.0, 0.0];
         queue.write_buffer(&self.fog_uniform, 0, bytemuck::bytes_of(&params));
         let result_view = self.fog.as_ref().expect("névoa criada").result_view();
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2450,6 +2807,47 @@ mod tests {
         // Still: passos máximos independentemente do preset do plano.
         let still = AtmospherePlan::from_settings(&settings, Tier::Draft, true);
         assert_eq!(still.steps, steps_for_tier(Tier::Capture));
+    }
+
+    /// 0.2.9: no céu em camadas, cirros ou altocúmulos ligam o passe mesmo sem cúmulos; no céu de sempre, não.
+    #[test]
+    fn camadas_ligam_o_passe_so_com_cirros_ou_altocumulos() {
+        let mut settings = settings();
+        settings.atmosphere.clouds.density = 0.0;
+        settings.atmosphere.clouds.cirrus = 0.6;
+        assert!(
+            !AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds,
+            "céu de sempre: cirros sozinhos não ligam"
+        );
+        settings.atmosphere.clouds.style = Some("layered".to_owned());
+        let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
+        assert!(plan.clouds && plan.cloud_shadow, "camadas + cirros ligam");
+        settings.atmosphere.clouds.cirrus = 0.0;
+        assert!(
+            !AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds,
+            "camadas sem nada = céu limpo"
+        );
+        settings.atmosphere.clouds.altocumulus = Some(0.3);
+        assert!(AtmospherePlan::from_settings(&settings, Tier::Medium, false).clouds, "altocúmulos ligam");
+    }
+
+    /// 0.2.9: a assinatura do alvo das nuvens só muda com o céu em camadas ligado (projetos antigos intactos).
+    #[test]
+    fn assinatura_das_nuvens_so_muda_com_camadas() {
+        let mut settings = settings();
+        let steps = steps_for_tier(Tier::Medium);
+        let antes = cloud_target_signature(&settings, steps, [0.0, 0.0]);
+        settings.atmosphere.clouds.altocumulus = Some(0.5);
+        assert_eq!(
+            cloud_target_signature(&settings, steps, [0.0, 0.0]),
+            antes,
+            "altocúmulos sem camadas não contam"
+        );
+        settings.atmosphere.clouds.style = Some("layered".to_owned());
+        let ligado = cloud_target_signature(&settings, steps, [0.0, 0.0]);
+        assert_ne!(ligado, antes);
+        settings.atmosphere.clouds.altocumulus = Some(0.9);
+        assert_ne!(cloud_target_signature(&settings, steps, [0.0, 0.0]), ligado);
     }
 
     #[test]

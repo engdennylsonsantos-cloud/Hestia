@@ -93,6 +93,11 @@ export interface DimensionStyle {
   precision: 0 | 1 | 2 | 3;
   prefix: string;
   suffix: string;
+  /**
+   * Mostrar a unidade no valor de cota de comprimento ("3,50 m" ou "3,50" com `false`). Opcional: ausente = mostra
+   * (projetos antigos não mudam). Não vale para cotas angulares (°), pés e polegadas, áreas nem cotas de nível.
+   */
+  showUnit?: boolean;
 }
 
 /** Resultado de resolver uma referência numa vista. `null` = elemento sumiu ou feição inválida. */

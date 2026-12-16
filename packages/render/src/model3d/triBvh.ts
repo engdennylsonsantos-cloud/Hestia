@@ -142,6 +142,10 @@ export function buildTriBvh(positions: ArrayLike<number>, indices: ArrayLike<num
  * Triângulo mais próximo atingido por `ray` (espaço local), com interseção de Möller–Trumbore. O `side` segue o
  * material da malha, como o `Raycaster`: `FrontSide` descarta as faces de trás, `BackSide` as da frente e `DoubleSide`
  * aceita as duas. `accept` filtra triângulos (usado para exigir uma faixa de elemento).
+ *
+ * `raio` > 0 transforma o raio num raio "grosso" (cápsula): um triângulo a até `raio` metros do eixo conta como
+ * atingido. É o que dá a tolerância em pixels das peças MEP finas sem varrer todas as peças. O ponto devolvido é o do
+ * eixo do raio no `t` de maior aproximação (na interseção exata, o próprio ponto da face).
  */
 export function raycastTriBvh(
   bvh: TriBvh,
@@ -149,6 +153,7 @@ export function raycastTriBvh(
   maxDist = Infinity,
   side: THREE.Side = THREE.DoubleSide,
   accept?: (faceIndex: number) => boolean,
+  raio = 0,
 ): TriBvhHit | null {
   bvh.stats.tested = 0;
   if (!bvh.stats.triangles || maxDist <= 0) return null;
@@ -163,10 +168,11 @@ export function raycastTriBvh(
   let bestT = maxDist;
   let bestFace = -1;
   const stack: number[] = [0];
+  const espesso = raio > 0;
 
   while (stack.length) {
     const node = stack.pop()!;
-    if (!hitBox(bounds, node, ox, oy, oz, dx, dy, dz, bestT)) continue;
+    if (!hitBox(bounds, node, ox, oy, oz, dx, dy, dz, bestT, raio)) continue;
     if (left[node] === -1) {
       const f = first[node]!;
       const end = f + count[node]!;
@@ -174,7 +180,9 @@ export function raycastTriBvh(
         const face = order[i]!;
         bvh.stats.tested++;
         if (accept && !accept(face)) continue;
-        const t = intersectTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, side);
+        const t = espesso
+          ? closestTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, raio)
+          : intersectTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, side);
         if (t !== null && (t < bestT || (t === bestT && (bestFace < 0 || face < bestFace)))) {
           bestT = t;
           bestFace = face;
@@ -187,6 +195,141 @@ export function raycastTriBvh(
 
   if (bestFace < 0) return null;
   return { faceIndex: bestFace, distance: bestT, point: ray.at(bestT, new THREE.Vector3()) };
+}
+
+/**
+ * Menor `t` do raio em que ele chega a até `raio` do triângulo; null se o triângulo fica mais longe. Primeiro testa a
+ * projeção do raio no plano do triângulo (interseção ou passagem por dentro); se ficar fora, mede a distância às três
+ * arestas. É a conta exata de distância raio–triângulo, e não uma amostragem de raios vizinhos.
+ */
+function closestTriangle(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+  face: number,
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  raio: number,
+): number | null {
+  const ia = indices[face * 3]! * 3;
+  const ib = indices[face * 3 + 1]! * 3;
+  const ic = indices[face * 3 + 2]! * 3;
+  const ax = positions[ia]!;
+  const ay = positions[ia + 1]!;
+  const az = positions[ia + 2]!;
+  const bx = positions[ib]!;
+  const by = positions[ib + 1]!;
+  const bz = positions[ib + 2]!;
+  const cx = positions[ic]!;
+  const cy = positions[ic + 1]!;
+  const cz = positions[ic + 2]!;
+
+  const e1x = bx - ax;
+  const e1y = by - ay;
+  const e1z = bz - az;
+  const e2x = cx - ax;
+  const e2y = cy - ay;
+  const e2z = cz - az;
+  const nx = e1y * e2z - e1z * e2y;
+  const ny = e1z * e2x - e1x * e2z;
+  const nz = e1x * e2y - e1y * e2x;
+  const n2 = nx * nx + ny * ny + nz * nz;
+  if (n2 === 0) return null;
+  const denom = dx * nx + dy * ny + dz * nz;
+
+  if (denom !== 0) {
+    const tPlano = -((ox - ax) * nx + (oy - ay) * ny + (oz - az) * nz) / denom;
+    if (tPlano >= 0) {
+      const px = ox + dx * tPlano;
+      const py = oy + dy * tPlano;
+      const pz = oz + dz * tPlano;
+      // Baricêntricas por produto interno (robusto também para triângulos muito finos).
+      const v0x = e1x;
+      const v0y = e1y;
+      const v0z = e1z;
+      const v1x = e2x;
+      const v1y = e2y;
+      const v1z = e2z;
+      const v2x = px - ax;
+      const v2y = py - ay;
+      const v2z = pz - az;
+      const d00 = v0x * v0x + v0y * v0y + v0z * v0z;
+      const d01 = v0x * v1x + v0y * v1y + v0z * v1z;
+      const d11 = v1x * v1x + v1y * v1y + v1z * v1z;
+      const d20 = v2x * v0x + v2y * v0y + v2z * v0z;
+      const d21 = v2x * v1x + v2y * v1y + v2z * v1z;
+      const den = d00 * d11 - d01 * d01;
+      if (den !== 0) {
+        const u = (d11 * d20 - d01 * d21) / den;
+        const v = (d00 * d21 - d01 * d20) / den;
+        if (u >= 0 && v >= 0 && u + v <= 1) return tPlano;
+      }
+    }
+  }
+
+  let melhor: number | null = null;
+  const raio2 = raio * raio;
+  for (const [ex, ey, ez, fx, fy, fz] of [
+    [ax, ay, az, bx, by, bz],
+    [bx, by, bz, cx, cy, cz],
+    [cx, cy, cz, ax, ay, az],
+  ] as const) {
+    const d2 = distanciaRaioSegmento(ox, oy, oz, dx, dy, dz, ex, ey, ez, fx, fy, fz);
+    if (d2.distancia2 <= raio2 && (melhor === null || d2.t < melhor)) melhor = d2.t;
+  }
+  return melhor;
+}
+
+/** Distância ao quadrado entre o raio (t ≥ 0) e o segmento [a, b], com o `t` do ponto mais próximo do raio. */
+function distanciaRaioSegmento(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+): { t: number; distancia2: number } {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const vz = bz - az;
+  const wx = ox - ax;
+  const wy = oy - ay;
+  const wz = oz - az;
+  const a = dx * dx + dy * dy + dz * dz;
+  const b = dx * vx + dy * vy + dz * vz;
+  const c = vx * vx + vy * vy + vz * vz;
+  const d = dx * wx + dy * wy + dz * wz;
+  const e = vx * wx + vy * wy + vz * wz;
+  const den = a * c - b * b;
+  let tc = den === 0 ? 0 : (a * e - b * d) / den;
+  if (tc < 0) tc = 0;
+  else if (tc > 1) tc = 1;
+  let sc = a === 0 ? 0 : (b * tc - d) / a;
+  if (sc < 0) {
+    sc = 0;
+    tc = c === 0 ? 0 : e / c;
+    if (tc < 0) tc = 0;
+    else if (tc > 1) tc = 1;
+  }
+  const px = ox + dx * sc;
+  const py = oy + dy * sc;
+  const pz = oz + dz * sc;
+  const qx = ax + vx * tc;
+  const qy = ay + vy * tc;
+  const qz = az + vz * tc;
+  const rx = px - qx;
+  const ry = py - qy;
+  const rz = pz - qz;
+  return { t: sc, distancia2: rx * rx + ry * ry + rz * rz };
 }
 
 /**
@@ -227,6 +370,7 @@ function hitBox(
   dy: number,
   dz: number,
   maxDist: number,
+  raio = 0,
 ): boolean {
   const b = node * 6;
   let tmin = 0;
@@ -234,8 +378,8 @@ function hitBox(
   for (let axis = 0; axis < 3; axis++) {
     const o = axis === 0 ? ox : axis === 1 ? oy : oz;
     const d = axis === 0 ? dx : axis === 1 ? dy : dz;
-    const lo = bounds[b + axis]!;
-    const hi = bounds[b + 3 + axis]!;
+    const lo = bounds[b + axis]! - raio;
+    const hi = bounds[b + 3 + axis]! + raio;
     if (d === 0) {
       if (o < lo || o > hi) return false;
       continue;

@@ -48,6 +48,7 @@ const CAMPOS_FAMILIA = [
   'origem',
   'parametros',
   'planos',
+  'cotasPlano',
   'pecas',
   'aninhados',
   'ferragens',
@@ -58,6 +59,21 @@ const CAMPOS_FAMILIA = [
   'montagemTeto',
   'tipos',
   'tipoPadrao',
+  'criadorTipo',
+  'caixaria',
+  // Versão 2 (ADR 0061, CONTRATO.md §9): representações e corpos novos.
+  'corpos',
+  'corposSubstituemPecas3d',
+  'alcas',
+  'ligacoes',
+  'simbolos',
+  'detalhes',
+  'tabelas',
+  'verificacoes',
+  'ifc',
+  // 0.2.9 (aditivo): restrição de topo por nível e abertura vertical automática.
+  'restricaoTopo',
+  'aberturaVertical',
 ] as const;
 
 function ehObjetoSimples(v: unknown): v is Record<string, unknown> {

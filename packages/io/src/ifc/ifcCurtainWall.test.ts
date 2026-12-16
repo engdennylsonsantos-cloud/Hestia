@@ -103,23 +103,27 @@ describe('exportIfc: parede cortina pelo kernel', () => {
     expect(plates.filter((l) => l.endsWith(".SHEET.);"))).toHaveLength(1);
   });
 
-  it('cada protótipo vira UMA IFCREPRESENTATIONMAP; cada peça um IFCMAPPEDITEM que aponta para ela', () => {
-    expect(count(text, 'IFCREPRESENTATIONMAP')).toBe(3);
-    expect(count(text, 'IFCMAPPEDITEM')).toBe(5);
-    const mapped = linhas(text, 'IFCMAPPEDITEM');
-    // Dois montantes apontam para o mesmo mapa (o do protótipo 0).
-    const mapas = mapped.map((l) => l.match(/IFCMAPPEDITEM\((#\d+),/)![1]);
-    expect(new Set(mapas).size).toBe(3);
-    expect(mapas[0]).toBe(mapas[1]);
+  it('cada peça leva a sua geometria: um IFCTRIANGULATEDFACESET por peça, sem mapa nem escala, com estilo próprio', () => {
+    expect(count(text, 'IFCREPRESENTATIONMAP')).toBe(0);
+    expect(count(text, 'IFCMAPPEDITEM')).toBe(0);
+    const faces = linhas(text, 'IFCTRIANGULATEDFACESET').map((l) => l.match(/^#(\d+)=/)![1]!);
+    expect(faces).toHaveLength(5);
+    const comEstilo = new Set(linhas(text, 'IFCSTYLEDITEM').map((l) => l.match(/IFCSTYLEDITEM\(#(\d+),/)?.[1]));
+    expect(faces.every((id) => comEstilo.has(id))).toBe(true);
   });
 
-  it('o operador leva o protótipo à matriz: escalas são os comprimentos das colunas, origem na cota do pavimento', () => {
-    const op = linhas(text, 'IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM')[0]!;
-    // Escala X = largura (0,05), Y = profundidade (0,10), Z = altura (3,0).
-    expect(op).toMatch(/,0\.050000,#\d+,0\.100000,3\.000000\);$/);
-    // Origem do primeiro montante: (0, 0, 0) no nível 0.
-    const origem = linhas(text, 'IFCCARTESIANPOINT').find((l) => l.includes('(0.000000,0.000000,0.000000)'));
-    expect(origem).toBeDefined();
+  it('os vértices saem na medida real da matriz, com a origem da peça no placement', () => {
+    expect(text).not.toContain('IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM');
+    const caixas = linhas(text, 'IFCCARTESIANPOINTLIST3D').map((l) => {
+      const pts = [...l.matchAll(/\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+      return [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k]!)) - Math.min(...pts.map((p) => p[k]!)));
+    });
+    const esperadas = [[0.05, 0.1, 3], [0.05, 0.1, 3], [1.4, 0.01, 2.8], [1.4, 0.01, 2.8], [1.4, 0.004, 2.8]];
+    expect(caixas).toHaveLength(esperadas.length);
+    esperadas.forEach((e, n) => e.forEach((v, k) => expect(caixas[n]![k]).toBeCloseTo(v, 5)));
+    // Origem do segundo montante e do primeiro vidro.
+    expect(text).toContain('(6.000000,0.000000,0.000000)');
+    expect(text).toContain('(0.500000,0.000000,0.100000)');
   });
 
   it('a cota da origem desconta a elevação do pavimento', () => {
@@ -133,16 +137,17 @@ describe('exportIfc: parede cortina pelo kernel', () => {
     expect(out).not.toContain('(1.500000,0.000000,3.200000)');
   });
 
-  it('Pset_CurtainWallCommon, Pset_MemberCommon, Pset_PlateCommon e o Qto_CurtainWallBaseQuantities', () => {
+  it('Pset_CurtainWallCommon, Pset_MemberCommon, Pset_PlateCommon e o Qto_CurtainWallQuantities', () => {
     // Um conjunto por peça e um da parede: 1 de parede, 2 de montante e 3 de painel (o projeto tem o seu próprio conjunto).
     expect(linhas(text, 'IFCPROPERTYSET').filter((l) => l.includes("'Pset_CurtainWallCommon'"))).toHaveLength(1);
     expect(linhas(text, 'IFCPROPERTYSET').filter((l) => l.includes("'Pset_MemberCommon'"))).toHaveLength(2);
     expect(linhas(text, 'IFCPROPERTYSET').filter((l) => l.includes("'Pset_PlateCommon'"))).toHaveLength(3);
-    expect(text).toContain("'Qto_CurtainWallBaseQuantities'");
+    expect(text).toContain("'Qto_CurtainWallQuantities'");
+    expect(text).toContain("'Hestia_CurtainWallQuantities'");
     expect(text).toMatch(/IFCQUANTITYAREA\('GlassArea',\$,\$,5\.600000,\$\)/);
     expect(text).toMatch(/IFCQUANTITYAREA\('SolidArea',\$,\$,3\.920000,\$\)/);
     expect(text).toMatch(/IFCQUANTITYLENGTH\('MullionLength',\$,\$,6\.000000,\$\)/);
-    expect(text).toMatch(/IFCQUANTITYAREA\('GrossArea',\$,\$,18\.000000,\$\)/);
+    expect(text).toMatch(/IFCQUANTITYAREA\('GrossSideArea',\$,\$,18\.000000,\$\)/);
   });
 
   it('tipos: IFCCURTAINWALLTYPE, IFCMEMBERTYPE e IFCPLATETYPE, ligados por IFCRELDEFINESBYTYPE', () => {
@@ -176,7 +181,7 @@ describe('exportIfc: montante em canto e instâncias descartadas', () => {
     ];
     const out = exportIfc(projeto(), geoCom({ prototypes: PROTOS, walls }), { timestamp: TS });
     expect(count(out, 'IFCMEMBER')).toBe(1);
-    expect(count(out, 'IFCMAPPEDITEM')).toBe(1);
+    expect(count(out, 'IFCTRIANGULATEDFACESET')).toBe(1);
   });
 
   it('cortina sem instâncias ainda sai como IFCCURTAINWALL, sem agregado', () => {

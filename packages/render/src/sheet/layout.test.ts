@@ -94,14 +94,33 @@ describe('recorte e moldura por vista', () => {
 });
 
 describe('legenda configurável', () => {
-  it('label.show: false esconde o texto da legenda', () => {
+  it('label.show: false esconde o nome e a escala da legenda', () => {
     const texts = furnitureOf([planVp({ label: { show: false } })]).texts.map((t) => t.text);
-    expect(texts).not.toContain('Térreo · 1:100');
+    expect(texts).not.toContain('Térreo');
+    expect(texts).not.toContain('1:100');
   });
 
-  it('label.sizeMm define o tamanho do texto', () => {
-    const caption = furnitureOf([planVp({ label: { sizeMm: 3.5 } })]).texts.find((t) => t.text === 'Térreo · 1:100');
-    expect(caption?.sizeMm).toBe(3.5);
+  it('label.sizeMm define o tamanho do nome; a escala sai em 80% dele', () => {
+    const f = furnitureOf([planVp({ label: { sizeMm: 3.5 } })]);
+    expect(f.texts.find((t) => t.text === 'Térreo')?.sizeMm).toBe(3.5);
+    expect(f.texts.find((t) => t.text === '1:100')?.sizeMm).toBeCloseTo(3.5 * 0.8, 9);
+  });
+
+  it('a escala fica logo abaixo da linha do nome, em linha própria, com ou sem linha', () => {
+    const withRule = furnitureOf([planVp({ label: { rule: true } })]);
+    const without = furnitureOf([planVp({ label: { rule: false } })]);
+    const nome = withRule.texts.find((t) => t.text === 'Térreo')!;
+    const escala = withRule.texts.find((t) => t.text === '1:100')!;
+    // Nome na base `at.y - 3,5` (16,5); linha 1 mm abaixo dele (15,5); escala com 0,5 mm de folga sob a linha.
+    const rule = withRule.paths.find((p) => !p.closed && p.pts.length === 2 && p.pts.every((q) => Math.abs(q.y - 15.5) < 1e-9))!;
+    expect(nome.at).toEqual({ x: 20, y: 16.5 });
+    expect(escala.at.x).toBe(nome.at.x);
+    expect(escala.at.y).toBeLessThan(rule.pts[0]!.y);
+    expect(rule.pts[0]!.y - escala.at.y - escala.sizeMm).toBeCloseTo(0.5, 9);
+    // Sem a linha, a escala fica na mesma posição (abaixo do nome).
+    const escalaSemLinha = without.texts.find((t) => t.text === '1:100')!;
+    expect(escalaSemLinha.at).toEqual(escala.at);
+    expect(escalaSemLinha.at.y).toBeLessThan(nome.at.y);
   });
 
   it('rule: true desenha a linha sob o texto com metade da caixa', () => {
@@ -124,7 +143,8 @@ describe('legenda configurável', () => {
       .filter((p) => p.pts.some((q) => q.y >= 16.5 - 1e-9 && q.y <= 18.1 + 1e-9 && q.x > 20 && q.x < 200))
       .flatMap((p) => p.pts);
     const xs = barPts.map((q) => q.x);
-    expect(Math.min(...xs)).toBeGreaterThan(20 + 'Térreo · 1:100'.length * 2.5 * 0.6);
+    // Ao lado do nome (sem a escala): começa no fim de "Térreo" mais 3 mm.
+    expect(Math.min(...xs)).toBeCloseTo(20 + 'Térreo'.length * 2.5 * 0.6 + 3, 9);
     expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(20, 9);
   });
 });

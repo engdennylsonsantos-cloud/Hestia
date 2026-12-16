@@ -9,6 +9,7 @@ import {
   type OpeningType,
   type Project,
   type TagFamily,
+  tiposBriseOf,
 } from '@hestia/model';
 import { t as traduzir, useI18n, type Lang } from '../editor/i18n.ts';
 import { familyName, openingFamilyName } from './typeFamilies.ts';
@@ -82,13 +83,24 @@ export function footingOptions(p: Project, lang: Lang = useI18n.getState().lang)
   }));
 }
 
+/** Tipos de piscina: cada tipo é uma família de piscina com medidas e revestimentos próprios. */
+export function poolOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return Object.values(p.poolTypes ?? {}).map((t) => ({
+    id: t.id,
+    name: t.name,
+    code: t.code,
+    family: traduzir(lang, 'pro_pool_section'),
+    subject: { kind: 'pool', type: t },
+  }));
+}
+
 /** Portas (kind `door`) ou janelas (`window`), com a família do símbolo de planta (Porta de giro, Janela de correr…). */
 export function openingOptions(p: Project, kind: 'door' | 'window', lang: Lang = useI18n.getState().lang, aceita: (t: OpeningType) => boolean = () => true): TypeOption[] {
   return Object.values(p.openingTypes)
     .filter((t) => t.kind === kind && aceita(t))
     .map((t) => {
       const shape = t.shape?.kind ?? 'rect';
-      return { id: t.id, name: t.name, code: t.code ?? '', family: openingFamilyName(t, lang), shape, shapeLabel: traduzir(lang, SHAPE_LABEL[shape]), subject: { kind, type: t } };
+      return { id: t.id, name: t.name, code: t.code ?? '', family: openingFamilyName(t, lang), shape, shapeLabel: traduzir(lang, SHAPE_LABEL[shape]), subject: { kind, type: t, materials: p.materials } };
     });
 }
 
@@ -97,6 +109,11 @@ export function openingOptionsDaCortina(p: Project, kind: 'door' | 'window', lan
   const opcoes = openingOptions(p, kind, lang, (t) => !embutirNaCortina(t));
   // Os tipos próprios de cortina (perfil fino, sem guarnição) vêm primeiro; a ordem dos demais se mantém.
   return [...opcoes.filter((o) => ehEsquadriaDeCortina(o.id)), ...opcoes.filter((o) => !ehEsquadriaDeCortina(o.id))];
+}
+
+/** Tipos de brise: a lista do seletor, todos no grupo `family`. */
+export function briseOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return Object.values(tiposBriseOf(p, lang)).map((t) => ({ id: t.id, name: t.name, code: t.code, family: traduzir(lang, 'cvn_cat_brise'), subject: { kind: 'brise', type: t } }));
 }
 
 /** Tipos de guarda-corpo: a lista do seletor, todos no grupo `family` (o rótulo vem de quem chama, no idioma ativo). */

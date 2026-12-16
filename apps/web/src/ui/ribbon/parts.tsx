@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { areaPlanToolAllowed, editor } from '../../editor/controller.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
@@ -10,11 +10,16 @@ import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { estadoNoEsboco } from './perimeterFace.ts';
 import { FERRAMENTAS_SO_CORTINA, temParedeCortina } from './paredeCortina.ts';
 import { toolDisabledOnSheet } from './sheetTools.ts';
-import { txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
+import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
+import { abrirPlantaDaDisciplina } from './plantaDaDisciplina.ts';
+import { disciplinasComPlanta, disciplinasDoProjeto } from '@hestia/model';
+import { duplicateViewAction } from '../../editor/sectionViewActions.ts';
 import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
 
 /** Tudo que um botão da faixa precisa para se desenhar e reagir; vem de `useFace` a partir do item do modelo. */
-interface Face {
+export interface Face {
   icon: string;
   label: string;
   title: string;
@@ -113,6 +118,7 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
     }
     case 'split':
     case 'stack':
+    case 'plantasDisciplina':
       return { icon: 'soon', label: '', title: '', on: false, soon: true, disabled: true, onClick: () => undefined };
   }
 }
@@ -120,18 +126,42 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
 const cls = (...c: Array<string | false>): string => c.filter(Boolean).join(' ');
 
 /**
+ * Dois botões da faixa desenham igual quando a face tem os mesmos campos visíveis (e o mesmo clique estável, ver
+ * `useCliqueEstavel`) e o mesmo tamanho: um redesenho da faixa por seleção, edição ou ferramenta só refaz os botões cuja
+ * aparência mudou, em vez dos 70 e tantos botões com os ícones.
+ */
+export function mesmoBotao(a: { f: Face; size: Size; arrow?: boolean }, b: { f: Face; size: Size; arrow?: boolean }): boolean {
+  return a.size === b.size && !!a.arrow === !!b.arrow
+    && a.f.icon === b.f.icon && a.f.label === b.f.label && a.f.title === b.f.title
+    && a.f.on === b.f.on && a.f.soon === b.f.soon && a.f.disabled === b.f.disabled && a.f.onClick === b.f.onClick;
+}
+
+/** Rótulo de botão grande com ponto de quebra depois de "/" (ex.: "Visibilidade/Gráficos"), que o navegador não quebra sozinho. Título e aria-label seguem com o texto original. */
+export function rotuloQuebravel(rotulo: string): string {
+  return rotulo.replace(/\//g, '/\u200b');
+}
+
+/** Clique de identidade fixa que sempre chama a versão mais recente (o `ctx` capturado no clique nunca fica velho). */
+function useCliqueEstavel(clique: () => void): () => void {
+  const ref = useRef(clique);
+  useLayoutEffect(() => { ref.current = clique; });
+  return useCallback(() => ref.current(), []);
+}
+
+/**
  * Botão de uma peça só. O grande mostra ícone e rótulo; o pequeno é só ícone (o rótulo vai no tooltip e no aria-label,
  * com o atalho quando há), como no Revit.
  */
-function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean }): ReactElement {
+const Btn = memo(function Btn({ f, size, arrow = false }: { f: Face; size: Size; arrow?: boolean }): ReactElement {
   const large = size === 'large';
   return (
     <button className={cls('rb-btn', large ? 'rb-large' : 'rb-small rb-iconly', f.on && 'on', f.soon && 'soon')} title={f.title} aria-label={f.label} aria-pressed={f.on || undefined} disabled={f.disabled} onClick={f.onClick}>
       <Icon name={f.icon} size={large ? 28 : 16} />
-      {large && <span className="rb-lbl">{f.label}{arrow ? ' ▾' : ''}</span>}
+      {large && <span className="rb-lbl">{rotuloQuebravel(f.label)}{arrow ? ' ▾' : ''}</span>}
+      {!large && <span className="rb-lbl-s">{f.label}</span>}
     </button>
   );
-}
+}, mesmoBotao);
 
 /** Menu suspenso fixo na tela (a faixa rola na horizontal e cortaria um menu posicionado dentro dela). */
 function Menu({ anchor, onClose, children }: { anchor: DOMRect; onClose: () => void; children: ReactElement[] }): ReactElement {
@@ -185,6 +215,7 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
       <div ref={box} className="rb-split small">
         <button className={cls('rb-btn rb-small rb-iconly', f.on && 'on')} title={f.title} aria-label={label} disabled={f.disabled} onClick={f.onClick}>
           <Icon name={f.icon} size={16} />
+          {item.label ? <span className="rb-lbl-s">{label}</span> : null}
         </button>
         <button className="rb-btn rb-arrow" aria-haspopup="menu" aria-label={label} onClick={open}>▾</button>
         {menu}
@@ -196,8 +227,62 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
       <button className="rb-btn rb-large rb-top" title={f.title} aria-label={label} disabled={f.disabled} onClick={f.onClick}>
         <Icon name={f.icon} size={28} />
       </button>
-      <button className="rb-btn rb-bottom" aria-haspopup="menu" title={f.title} onClick={open}>
-        <span className="rb-lbl">{label} ▾</span>
+      <button className="rb-btn rb-bottom" aria-haspopup="menu" title={label} onClick={open}>
+        <span className="rb-lbl">{rotuloQuebravel(label)} ▾</span>
+      </button>
+      {menu}
+    </div>
+  );
+}
+
+/**
+ * Plantas por disciplina (0.2.9): botão com menu GERADO das disciplinas do projeto. Cada entrada cria, ou reabre se já existe, a planta
+ * da disciplina no pavimento ativo; as embutidas e as criadas no gerenciador aparecem iguais, sem lista fixa na faixa.
+ */
+function PlantasDisciplina({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'plantasDisciplina' }>; ctx: RibbonCtx; lang: Lang }): ReactElement {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const rotulo = txt(t2('Plantas por disciplina', 'Plans by discipline'), lang);
+  const open = (): void => setAnchor(box.current?.getBoundingClientRect() ?? null);
+  // Com um corte/elevação ativo, o mesmo menu cria a DEPENDENTE dessa vista na disciplina escolhida (uma transação).
+  const view = useUi((s) => s.view);
+  const sectionId = useUi((s) => s.sectionId);
+  const secao = view === 'section' && sectionId ? ctx.p.views.find((v) => v.id === sectionId) : undefined;
+  const acaoNaDisciplina = t(lang, 'cvn_br_this_view_discipline');
+  const criarDependenteNaDisciplina = (discipline: string): void => {
+    if (!secao) return;
+    const r = duplicateViewAction(editor.store, secao.id, { dependent: true, discipline });
+    if ('error' in r) {
+      useUi.setState({ status: r.error });
+      return;
+    }
+    editor.openSection(r.id);
+    useUi.setState({ status: { key: 'cvn_br_status_view_dependent', args: { name: r.name } } });
+  };
+  const menu = anchor && (
+    <Menu anchor={anchor} onClose={() => setAnchor(null)}>
+      {secao
+        ? disciplinasDoProjeto(ctx.p).map((d) => (
+            <button key={d.id} role="menuitem" className="rb-menuitem" data-discipline={d.id} title={acaoNaDisciplina} onClick={() => { setAnchor(null); criarDependenteNaDisciplina(d.id); }}>
+              <Icon name={iconeDaDisciplina(d.id)} size={20} />
+              <span>{rotuloDaDisciplina(ctx.p, lang, d.id)} · {acaoNaDisciplina}</span>
+            </button>
+          ))
+        : disciplinasComPlanta(ctx.p).map((d) => (
+            <button key={d.id} role="menuitem" className="rb-menuitem" data-discipline={d.id} onClick={() => { setAnchor(null); abrirPlantaDaDisciplina(d.id); }}>
+              <Icon name={iconeDaDisciplina(d.id)} size={20} />
+              <span>{rotuloDaDisciplina(ctx.p, lang, d.id)}</span>
+            </button>
+          ))}
+    </Menu>
+  );
+  return (
+    <div ref={box} className="rb-split large">
+      <button className="rb-btn rb-large rb-top" title={rotulo} aria-label={rotulo} aria-haspopup="menu" onClick={open}>
+        <Icon name={item.icon} size={28} />
+      </button>
+      <button className="rb-btn rb-bottom" aria-haspopup="menu" title={rotulo} onClick={open}>
+        <span className="rb-lbl">{rotulo} ▾</span>
       </button>
       {menu}
     </div>
@@ -205,6 +290,7 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
 }
 
 export function ItemView({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
+  if (item.kind === 'plantasDisciplina') return <PlantasDisciplina item={item} ctx={ctx} lang={lang} />;
   if (item.kind === 'stack') {
     return <div className="rb-stack">{item.items.slice(0, 3).map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>;
   }
@@ -214,17 +300,20 @@ export function ItemView({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx
 
 function Leaf({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {
   const f = useFace(item, ctx, lang);
-  return <Btn f={f} size={item.kind === 'stack' ? 'small' : item.size} />;
+  const clique = useCliqueEstavel(f.onClick);
+  return <Btn f={{ ...f, onClick: clique }} size={item.kind === 'stack' ? 'small' : item.size} />;
 }
 
-export function PanelView({ panel, ctx, lang }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang }): ReactElement {
+export const PanelView = memo(function PanelView({ panel, ctx, lang, titleFirst = false }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang; titleFirst?: boolean }): ReactElement {
+  const title = <div className="rb-title">{txt(panel.title, lang)}</div>;
   return (
-    <div className="rb-panel" role="group" aria-label={txt(panel.title, lang)}>
+    <div className="rb-panel" data-panel={panel.id} role="group" aria-label={txt(panel.title, lang)}>
+      {titleFirst ? title : null}
       <div className="rb-cols">{panel.items.map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>
-      <div className="rb-title">{txt(panel.title, lang)}</div>
+      {titleFirst ? null : title}
     </div>
   );
-}
+});
 
 /** Botão só de ícone (barra de acesso rápido), com o mesmo comportamento dos botões da faixa. */
 export function QuickButton({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lang }): ReactElement {

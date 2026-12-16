@@ -25,8 +25,9 @@ export interface FillOp {
    * Hachura por cima do preenchimento; `alpha` (0..1) é a transparência da categoria (decisão 0015 §2.4). `zoomMin`: só
    * aparece a partir deste zoom (px/m): o shader a esconde abaixo dele, e a geometria não muda com o zoom. `fina`: a opção
    * "Linhas finas (tela)" está ligada: a espessura da hachura de papel fica limitada a um fio (ver `medidasDaHachura`).
+   * `angulo`: rotação do padrão em graus (anti-horário, em torno da origem do mundo); ausente ou 0 = o padrão de sempre.
    */
-  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean };
+  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean; angulo?: number };
   /** Faixa de contorno do elemento (não é superfície): fica no estilo arame e não sofre a transparência da categoria. */
   contour?: boolean;
   /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */
@@ -188,6 +189,8 @@ export interface PlanProfile {
   grids: boolean;
   /** Marcas de corte e elevação. */
   sectionMarks: boolean;
+  /** Linha das marcas de elevação na planta (false = só as marcas/pinos). */
+  elevationLines: boolean;
   /** Ambientes: preenchimento, contorno, diagonais e etiqueta de ambiente. */
   rooms: boolean;
   /** Diagonais de referência dos ambientes (planta de área). */
@@ -221,6 +224,7 @@ export const FLOOR_PLAN_PROFILE: PlanProfile = {
   tags: true,
   grids: true,
   sectionMarks: true,
+  elevationLines: true,
   rooms: true,
   referenceLines: false,
   underlay: true,
@@ -244,6 +248,7 @@ export const AREA_PLAN_PROFILE: PlanProfile = {
   tags: true,
   grids: true,
   sectionMarks: true,
+  elevationLines: true,
   rooms: true,
   referenceLines: true,
   underlay: false,
@@ -273,6 +278,7 @@ export function areaPlanProfile(plan: Pick<AreaPlan, 'graphics'>): PlanProfile {
     tags: g.showAnnotations,
     grids: g.showGrids === true,
     sectionMarks: g.showSectionMarks === true,
+    elevationLines: g.showElevationLines !== false,
     rooms: true,
     referenceLines: g.referenceLines !== 'never',
     underlay: g.showBelowLevel,

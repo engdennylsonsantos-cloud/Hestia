@@ -137,13 +137,15 @@ describe('addQuantities', () => {
     expect(gross!).toBeGreaterThan(0);
   });
 
-  it('o piso leva áreas, volume e espessura, e o piso sem entidade fica de fora', () => {
+  it('o piso leva áreas, volume e espessura (Width), e o piso sem entidade fica de fora', () => {
     expect(quantityValue(text, 'IFCQUANTITYAREA', 'GrossArea')).toBeCloseTo(20, 6);
     const netArea = quantityValue(text, 'IFCQUANTITYAREA', 'NetArea');
     expect(netArea).not.toBeNull();
     expect(netArea!).toBeGreaterThan(0);
     expect(netArea!).toBeLessThanOrEqual(20 + 1e-6);
-    expect(quantityValue(text, 'IFCQUANTITYLENGTH', 'Thickness')).toBeCloseTo(0.19, 6);
+    // `Width` aparece também na parede (0,184): o piso é o de 0,19.
+    const widths = [...text.matchAll(/=IFCQUANTITYLENGTH\('Width',\$,\$,([-0-9.]+),\$\)/g)].map((m) => Number(m[1]));
+    expect(widths.some((w) => Math.abs(w - 0.19) < 1e-6)).toBe(true);
     expect(quantityValue(text, 'IFCQUANTITYVOLUME', 'NetVolume')).not.toBeNull();
     expect(text).not.toContain(gid('qto:floor:fl2'));
   });

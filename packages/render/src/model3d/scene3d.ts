@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a cena 3D reúne o port GPU (faixas/sombras) e o alizar/esquadrias do plano; extrair depois. */
 import * as THREE from 'three';
 import { servicoMassa, entradaMassaDoProjeto, massasDoProjeto, servicoCortina, temTerreno, type MalhaTerreno, esquadriasDaCortina, modeloDaEsquadriaCortina, paredesCortina, temCortina, servicoGuardaCorpo, ServicoGuardaCorpo, applyPartialStructure, frameOfWall, openingGeometry, junctionOfWalls, pisoOuLajeNaFaixa, type JunctionLevel, type ResolvedWall, resolveCeilings, junctionLevel, resolveFloors, resolveRamps, resolveRoofs, resolveSlabs, resolveStairs, stairArrivalTop, type ResolvedLevel } from '@hestia/engine';
-import { apresentacaoDe, massIssue, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
+import { aplicarTexturaDoMaterial, lerVeio, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
 import { DARK, LIGHT } from '../plan/types.ts';
 import { AVISO } from '../aviso.ts';
 import { projetoDaJuncao } from '../plan/viewContext.ts';
@@ -22,6 +22,7 @@ import { grupoSoEixos, montarGrupoCortina } from './cortinaGrupo3d.ts';
 import { RealceSubelementoCortina } from './cortinaSub3d.ts';
 import { buildGenericSolids } from './genericSolids.ts';
 import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
+import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
 import { MoveisDaCena } from './furnitureCena.ts';
 import type { OpcoesMoveis } from './furnitureSolids.ts';
@@ -36,6 +37,8 @@ import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
+import { buildPoolSolids } from './poolSolids.ts';
+import { buildBriseSolids } from './briseSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
 import { CacheMalhas, bytesDeNivel, disposeNivel, type EntradaNivel, type PickSource } from './cacheMalhas3d.ts';
@@ -62,6 +65,23 @@ export interface VetoresDaCena {
   edges: Float32Array;
   /** Caixa do modelo (sem datum, chão ou grade). */
   box: THREE.Box3;
+}
+
+function materialDaCena(mats: Project['materials'] | undefined, id: Id): Material | undefined {
+  if (!mats) return undefined;
+  const direta = materialNoProjeto(mats, id);
+  if (direta) return direta;
+  const dec = decodificarChaveMaterialDaCamada(id);
+  if (dec.baseId !== id) {
+    const base = materialNoProjeto(mats, dec.baseId);
+    if (base) return { ...aplicarTexturaDoMaterial(base, dec), id };
+  }
+  const projId = materialProjetoDoAcabamento(id);
+  if (projId) {
+    const pbr = materialNoProjeto(mats, projId);
+    if (pbr) return { ...pbr, id };
+  }
+  return undefined;
 }
 
 /**
@@ -312,6 +332,8 @@ export class ModelScene {
   private cortinaNaCena: EntradaCortina[] = [];
   /** Terrenos (malha do kernel, categoria `site`), um grupo por terreno: editar um terreno só refaz o grupo dele. */
   private terrenoNaCena: EntradaTerreno[] = [];
+  /** Linhas de divisa dos lotes (categoria `lot`), finas e acompanhando a superfície do terreno; fora do render. */
+  private readonly lote3d = new THREE.Group();
   /** Fonte da malha do terreno (o serviço do kernel; os testes trocam). */
   fonteTerreno: FonteTerreno = fonteDoServicoTerreno;
   /** Lote 3D das massas, um grupo por nível, com chave de geometria e chave de cor próprias; o cache de peças por massa fica em `massas`. */
@@ -362,7 +384,15 @@ export class ModelScene {
     this.sombraMaxTriangulos = opcoes.sombraMaxTriangulos ?? SOMBRA_MAX_TRIANGULOS;
     this.lotes = new LotesPorFaixa({
       caixaUnitaria: this.caixaUnitaria,
-      material: (categoria, materialId, extras) => this.mats.face(extras ?? (this.projeto ? materialNoProjeto(this.projeto.materials, materialId) : undefined) ?? MATERIAIS_DE_COMPONENTE[materialId], categoria),
+      material: (categoria, materialId, extras) => {
+        if (extras) return this.mats.face(extras, categoria);
+        const resolvido = (id: Id): Material | undefined => materialDaCena(this.projeto?.materials, id) ?? MATERIAIS_DE_COMPONENTE[id];
+        // Variante de veio (`<material>~veio<t|x><n>`): o mesmo material com a textura deslocada ou girada (peças repetidas, travessas).
+        const veio = lerVeio(materialId);
+        const base = veio === null ? undefined : resolvido(veio.base);
+        if (veio !== null && base !== undefined) return this.mats.face(materialComVeio(base, veio.tipo, veio.variante, materialId), categoria);
+        return this.mats.face(resolvido(materialId), categoria);
+      },
       materialArestas: () => this.mats.edge(),
       niveisPorFaixa: opcoes.niveisPorFaixa,
       faixasMax: opcoes.faixasMax,
@@ -370,10 +400,16 @@ export class ModelScene {
     // O zoom da órbita não atravessa as paredes do modelo (a cena fornece a primeira superfície sobre o eixo de visão).
     this.orbit.obstacle = (origin, dir) => firstSurfaceDistance(this.model, origin, dir);
     this.scene.add(this.model);
+    this.lote3d.userData = { lotes: true };
+    this.model.add(this.lote3d);
     this.scene.add(this.pickLayer);
-    this.niveis3d.userData = { levels: true };
+    this.niveis3d.userData = { levels: true, naoCapturar: true };
     this.scene.add(this.niveis3d);
     this.scene.add(this.eixosOrigem.group);
+    // Camadas de edição nunca saem na captura 3D (ver `ocultarAjudasDaCaptura3D`): datum, picking e realces.
+    for (const camada of [this.pickLayer, this.realces.camada, this.realceCortina.camada, this.realceSub.camada]) {
+      camada.userData = { ...camada.userData, naoCapturar: true };
+    }
     this.scene.add(this.realces.camada);
     this.scene.add(this.realceCortina.camada);
     this.scene.add(this.realceSub.camada);
@@ -386,8 +422,8 @@ export class ModelScene {
     this.sun.position.set(14, -10, 22);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.004;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
     // Chão só com sombra: sem cor, o que está abaixo do nível 0 fica visível; a grade continua.
@@ -585,6 +621,7 @@ export class ModelScene {
     this.atualizarGuardaCorpo(p, opt, levels);
     this.atualizarCortina(p, opt, levels);
     this.atualizarTerreno(p, levels, opt);
+    this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';
@@ -790,7 +827,7 @@ export class ModelScene {
         m.visible = false;
         entrada.grupo.add(m);
       }
-      m.userData = { kind: g.categoria, ranges: faixasDosIds(g.ids), caixasPick: true };
+      m.userData = { kind: g.categoria, materialId: g.materialId, ranges: faixasDosIds(g.ids), caixasPick: true };
     });
     const lotes = [...entrada.lotes.filter((b) => !(b.ids.length && b.ids.every((r) => ids.has(r.id)))), ...prismas];
     // Arestas (padrão da vista): trocam só as das paredes alteradas; as de sólidos e esquadrias não mudam.
@@ -843,6 +880,7 @@ export class ModelScene {
     for (const g of this.guardaCorpoNaCena) this.model.add(g.grupo);
     for (const g of this.cortinaNaCena) this.model.add(g.grupo);
     for (const g of this.terrenoNaCena) this.model.add(g.grupo);
+    this.model.add(this.lote3d);
     for (const g of this.massaNaCena) this.model.add(g.grupo);
     const res = this.lotes.atualizar(this.cenaNiveis, { instanciar: true, arestas: this.frame.edges, sombras: this.frame.shadows }, true);
     for (const m of res.solidas) this.model.add(m);
@@ -1060,7 +1098,7 @@ export class ModelScene {
       this.picks = picks;
       this.mats.noNivel = mats;
       const indices = lotes.reduce((s, b) => s + b.indices.length, 0);
-      this.desenharLotes(grupo, lotes, this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES, (id) => p.materials[id] ?? materialDeCorTN(id));
+      this.desenharLotes(grupo, lotes, this.frame.edges && indices <= ARESTAS_TERRENO_MAX_INDICES, (id) => p.materials[id] ?? materialDeCorTN(id) ?? materialDoCatalogoUnico(id));
       this.picks = picksAnt;
       this.mats.noNivel = matsAnt;
     } else if (semKernel) {
@@ -1081,6 +1119,42 @@ export class ModelScene {
   private liberarTerreno(g: EntradaTerreno): void {
     g.grupo.traverse((o) => (o as { geometry?: THREE.BufferGeometry }).geometry?.dispose());
     for (const s of g.picks) s.geo.dispose();
+  }
+
+  /**
+   * Linhas de divisa dos lotes na vista 3D de trabalho (categoria `lot`): finas, de cor de anotação, acompanhando a
+   * superfície do terreno (sem terreno, na cota do nível). Não são malha nem sólido: ficam num grupo só de
+   * `LineSegments`, fora do export de cena do render. Categoria desligada, lote oculto ou nível fora da cena: some.
+   */
+  private atualizarLote3d(p: Project, levels: readonly ResolvedLevel[]): void {
+    for (const filho of [...this.lote3d.children]) {
+      (filho as THREE.LineSegments).geometry?.dispose();
+      this.lote3d.remove(filho);
+    }
+    const view = this.frame.view;
+    if (!view.overrides.lot.visible) return;
+    const levelIds = new Set<Id>(levels.map((l) => l.levelId));
+    let temLote = false;
+    for (const e of Object.values(p.elements)) {
+      if (e.kind === 'lot' && levelIds.has(e.levelId)) {
+        temLote = true;
+        break;
+      }
+    }
+    if (!temLote) return;
+    const malhas = temTerreno(p) && this.fonteTerreno.pronto() ? this.fonteTerreno.malha(p) : null;
+    const linhas = linhasDosLotes3d(p, { levelIds, ocultos: this.ocultos, malhas });
+    if (linhas.length === 0) return;
+    if (this.lote3d.parent !== this.model) this.model.add(this.lote3d);
+    const cor = view.overrides.annotation.color ?? (this.frame.dark ? COR_LINHA_LOTE_3D.dark : COR_LINHA_LOTE_3D.light);
+    const material = this.mats.cached(`lot-line|${this.frame.dark}|${cor}`, () => new THREE.LineBasicMaterial({ color: cor, transparent: true, opacity: 0.9, depthWrite: false }));
+    for (const l of linhas) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(l.positions, 3));
+      const line = new THREE.LineSegments(geo, material);
+      line.userData = { kind: 'lot', category: 'lot', lotId: l.lotId, naoRender: true };
+      this.lote3d.add(line);
+    }
   }
 
   /** Material do contorno azul do Reveal (um por cena, do cache de materiais). */
@@ -1489,6 +1563,8 @@ export class ModelScene {
       ...buildFloorSolids(floors, juncao, p),
       ...buildCeilingSolids(ceilings),
       ...buildSlabSolids(slabs, juncao, p),
+      ...(shown('pool') ? buildPoolSolids(p, lv.levelId, oculto) : []),
+      ...(shown('brise') ? buildBriseSolids(p, lv.levelId, oculto) : []),
       ...buildRoofSolids(roofs),
       ...eave.batches,
       ...buildStairSolids(escadasNivel, (s) => stairArrivalTop(p, s).top),
@@ -1531,13 +1607,24 @@ export class ModelScene {
       if (revEscadas.length) arestasDe(buildStairSolids(revEscadas, (s) => stairArrivalTop(p, s).top));
       const revRampas = rampasNivel.filter((r) => revelado(r.id));
       if (revRampas.length) arestasDe(buildRampSolids(revRampas));
+      const revBrises = Object.values(p.elements).filter((e) => e.kind === 'brise' && e.levelId === lv.levelId && revelado(e.id));
+      if (revBrises.length) {
+        const idsRevelados = new Set(revBrises.map((e) => e.id));
+        arestasDe(buildBriseSolids(p, lv.levelId, (id) => !idsRevelados.has(id)));
+      }
       arestasDe(buildGenericSolids(this.soRevelados ?? p, lv.levelId, genericoVisivel));
       const revEstrutural = buildStructuralSolids(p, lv.levelId, (id) => !revelado(id)).filter((b) => shown(b.category));
       if (revEstrutural.length) arestasDe(revEstrutural);
       const revComponentes = buildComponentSolids(this.soRevelados ?? p, lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
-    const materialOf = (id: Id): Material | undefined => materialNoProjeto(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialOf = (id: Id): Material | undefined => {
+      const veio = lerVeio(id);
+      if (veio === null) return materialBaseOf(id);
+      const base = materialBaseOf(veio.base);
+      return base === undefined ? undefined : materialComVeio(base, veio.tipo, veio.variante, id);
+    };
     // Caminho de referência (`instanciar: false`): cada nível tem as suas malhas. Caminho padrão: os sólidos vão para os
     // lotes globais por categoria/material (o gestor de GPU os junta e atualiza por faixa).
     const lotes: LoteSolido[] = [];
@@ -1742,6 +1829,7 @@ export class ModelScene {
       this.realceCortina.camada,
       this.realceSub.camada,
       this.eixosOrigem.group,
+      this.lote3d,
     ];
     for (const o of partes) o.visible = !ligado;
   }
@@ -1778,6 +1866,10 @@ export class ModelScene {
     this.cortinaNaCena = [];
     for (const g of this.terrenoNaCena) this.liberarTerreno(g);
     this.terrenoNaCena = [];
+    for (const filho of [...this.lote3d.children]) {
+      (filho as THREE.LineSegments).geometry?.dispose();
+      this.lote3d.remove(filho);
+    }
     this.grupoRealceCortina = [];
     this.realceCortina.dispose();
     this.realceSub.dispose();

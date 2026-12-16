@@ -12,7 +12,8 @@ describe('ViewControlBar: escala, detalhe, estilo e disciplina', () => {
   it('as listas da barra são ListaSuspensa (nenhum <select> nativo, que abria por cima do controle e escolhia sozinho)', () => {
     expect(fonte).not.toMatch(/<select[\s>]/);
     expect(fonte).not.toMatch(/<SeletorEstavel/);
-    expect(fonte.match(/<ListaSuspensa/g)?.length).toBe(4);
+    // Premissa atualizada (decisão 0063 / dono 10/12): a lista "Minha disciplina" saiu; restam escala, detalhe e estilo.
+    expect(fonte.match(/<ListaSuspensa/g)?.length).toBe(3);
   });
 
   it('nenhuma lista da barra tem `key` (foco ou valor não remonta o nó)', () => {

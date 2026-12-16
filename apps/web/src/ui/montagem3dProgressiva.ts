@@ -82,6 +82,12 @@ export interface OpcoesMontagem {
   interacaoAtiva?: () => boolean;
   /** Roda `acao` quando não houver gesto ativo (espera e confere de novo). Padrão: `quandoLivre` do sinal global. */
   quandoLivre?: (acao: () => void) => unknown;
+  /**
+   * Adia a primeira fatia de uma EDIÇÃO (não da montagem inicial) para o tempo ocioso: o evento que pediu o colar, o
+   * desfazer ou a troca responde antes de remontar o nível, e a cena antiga segue na tela até a nova chegar. Padrão:
+   * falso (a edição entra no mesmo turno, como sempre). A vista 3D do app liga.
+   */
+  adiarRevalidacao?: boolean;
 }
 
 /** Níveis na ordem de montagem: o visível primeiro, depois os mais perto dele. Empate: a ordem do projeto. */
@@ -167,6 +173,8 @@ export class Montagem3dProgressiva {
   private antigos = new Map<Id, ResolvedLevel>();
   private readonly orcamentoMs: number;
   private readonly prazoWorkerMs: number;
+  /** A primeira fatia de uma edição espera o tempo ocioso (ver `OpcoesMontagem.adiarRevalidacao`). */
+  private readonly adiarRevalidacao: boolean;
   /** Worker dos níveis; `null` depois de desistir dele (duas falhas) ou quando não há. */
   private worker: FonteWorker | null;
   /** Níveis pedidos e ainda sem resposta. */
@@ -187,6 +195,7 @@ export class Montagem3dProgressiva {
     this.esperarGesto = op.quandoLivre ?? quandoLivre;
     this.orcamentoMs = op.orcamentoMs ?? ORCAMENTO_PADRAO_MS;
     this.prazoWorkerMs = op.prazoWorkerMs ?? PRAZO_WORKER_MS;
+    this.adiarRevalidacao = op.adiarRevalidacao ?? false;
     this.worker = op.worker ?? null;
   }
 
@@ -376,23 +385,38 @@ export class Montagem3dProgressiva {
     this.soFatias = false;
     this.recebidosDesdeAplicar = 0;
     this.falhas = 0;
-    // Uma edição alcança poucos níveis: a primeira fatia sai no mesmo quadro (o nível editado, que é o visível). Os
-    // demais níveis alcançados (vizinhos por cota, edição global) entram um por tarefa, e a cena segue mostrando a malha
-    // antiga deles até lá (`antigos`): nada some nem pisca. Com gesto de câmera ativo, nem a primeira fatia roda agora.
+    // Uma edição alcança poucos níveis: com o caminho de sempre, a primeira fatia sai no mesmo quadro (o nível editado,
+    // que é o visível); com `adiarRevalidacao`, sai no tempo ocioso. Os demais níveis alcançados (vizinhos por cota,
+    // edição global) entram um por tarefa, e a cena segue mostrando a malha antiga deles até lá (`antigos`): nada some
+    // nem pisca. Com gesto de câmera ativo, nem a primeira fatia roda agora.
     this.lote = 1;
     if (this.pendentes.length === 0) {
       this.aplicar();
       return this.concluir();
     }
     this.concluido = false;
-    this.worker?.iniciar(p);
-    if (this.emGesto()) {
-      this.agendar(() => this.esperarGesto(() => this.fatia(geracao)));
-      if (this.worker) this.bombear(geracao);
+    if (!this.adiarRevalidacao) {
+      this.worker?.iniciar(p);
+      if (this.emGesto()) {
+        this.agendar(() => this.esperarGesto(() => this.fatia(geracao)));
+        if (this.worker) this.bombear(geracao);
+        return;
+      }
+      this.fatia(geracao);
+      if (this.worker && this.pendentes.length > 0) this.bombear(geracao);
       return;
     }
-    this.fatia(geracao);
-    if (this.worker && this.pendentes.length > 0) this.bombear(geracao);
+    // A remontagem da edição não roda no meio do evento que a pediu. Um nível grande custa centenas de ms (segundos no
+    // aparelho do usuário); colar a casa, desfazer a colagem e trocar um elemento ficam com resposta curta e a cena
+    // antiga continua na tela até a fatia nova chegar (ver `antigos`). A primeira montagem (`iniciar`) segue síncrona: o
+    // primeiro quadro precisa do nível visível.
+    const comecar = (): void => {
+      if (geracao !== this.geracao) return;
+      this.worker?.iniciar(p);
+      this.fatia(geracao);
+      if (this.worker && !this.soFatias && this.pendentes.length > 0) this.bombear(geracao);
+    };
+    this.agendar(() => this.esperarGesto(comecar));
   }
 
   /** Invalida a montagem em curso (fatias e pedidos) e devolve a geração nova. */

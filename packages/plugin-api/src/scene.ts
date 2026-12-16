@@ -120,6 +120,31 @@ export interface SceneMaterial {
   anisotropy?: SceneAnisotropy;
   /** W55: altura do relevo em metros (só com textura no slot `height`); ausente = sem POM. */
   heightScale?: number;
+  /** 0.2.9: óptica de meio translúcido (tecido que difunde a luz, água com absorção e ondulação). Ausente = imagem de antes. */
+  optics?: SceneOptics;
+}
+
+/** Óptica de meio translúcido (0.2.9): todos os campos opcionais; ausentes não mudam imagem nem hash. */
+export interface SceneOptics {
+  /** 0…1: fração da luz que atravessa o tecido e sai espalhada (voil); 0/ausente = película sem espalhamento. */
+  diffuseTransmission?: number;
+  /** Absorção por profundidade (Beer–Lambert): a cor que sobra depois de `distance` metros dentro do meio. */
+  absorption?: SceneAbsorption;
+  /** Ondulação procedural da superfície (normal perturbada; estática na captura, animável pela fase). */
+  ripple?: SceneRipple;
+}
+
+/** Absorção por profundidade: `color` (`#rrggbb` sRGB) é a transmitância depois de `distance` metros (`0 < distance ≤ 100`). */
+export interface SceneAbsorption {
+  color: string;
+  distance: number;
+}
+
+/** Ondulação da água: altura máxima (m, 0…0,05), comprimento de onda (m, 0,05…5; ausente = 0,35) e fase (rad). */
+export interface SceneRipple {
+  amplitude: number;
+  wavelength?: number;
+  phase?: number;
 }
 
 /** Sheen de tecido (W55): cor sRGB, rugosidade e peso próprios. */
@@ -247,7 +272,7 @@ export interface SceneSnapshot {
   lights?: SceneLight[];
   camera: SceneCamera;
   /** Terreno (geometria/fallback); obrigatório no Rust. */
-  terrain?: { planeFallback?: { color: string; roughness: number } };
+  terrain?: { entityId?: EntityId | null; planeFallback?: { color: string; roughness: number } };
   /** Substituições de visualização deste plugin, por id do material de origem. */
   overrides: Record<MaterialId, ViewMaterialOverride>;
 }

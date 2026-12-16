@@ -14,7 +14,7 @@ import { TypeSelector } from './TypeSelector.tsx';
 import { rampOptions } from './typeOptions.ts';
 import { rampSummaryLines } from './rampFormat.ts';
 import { useAdiado } from './useAdiado.ts';
-import { useFormat } from './useUnits.ts';
+import { useFormat, useUnits } from './useUnits.ts';
 
 const SHAPE_LABEL_KEY: Record<RampShape, keyof Dict> = {
   straight: 'prb_opt_shape_straight',
@@ -36,6 +36,7 @@ function issuesOf(p: Project, id: Id, lang: Lang): ValidationIssue[] {
 export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
   const p = useProject();
   const fmt = useFormat();
+  const units = useUnits();
   const { t, lang } = useT();
   const ids = ramps.map((r) => r.id);
   const typeId = commonOf(ramps, (r) => r.typeId);
@@ -166,7 +167,7 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
             {mode === 'slope' ? (
               <>
                 <Row label={t('ramp_prop_slope_target')} htmlFor="p-rslope">
-                  <NumField id="p-rslope" value={slope} scale={100} unit="%" decimals={2} min={0.1} onCommit={(v) => editGeometry('slope', { slope: v })} />
+                  <NumField id="p-rslope" value={slope} quantity="slope" min={0.001} onCommit={(v) => editGeometry('slope', { slope: v })} />
                 </Row>
                 {fieldError('slope')}
               </>
@@ -191,7 +192,7 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
       </Group>
       <Group title={t('prb_pgrp_results')} open={!!quantities}>
         {single && quantities ? (
-          rampSummaryLines(quantities.rr, quantities.q, lang).map((line) => (
+          rampSummaryLines(quantities.rr, quantities.q, lang, units).map((line) => (
             <Row key={line.label} label={line.label}><span className="val">{line.value}</span></Row>
           ))
         ) : (

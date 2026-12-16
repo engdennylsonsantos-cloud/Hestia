@@ -24,9 +24,12 @@ import {
   type RenderJobStopMsg,
   type RenderJobPauseMsg,
   type RenderJobResumeMsg,
+  type RenderPreviewPauseMsg,
+  type RenderPreviewResumeMsg,
   type RenderHelloMsg,
   type RenderMaterialPreviewMsg,
   type RenderMaterialPreviewResultMsg,
+  type RenderHighlightSetMsg,
   type RenderPerfSetMsg,
   type RenderPickMsg,
   type RenderPickResultMsg,
@@ -56,19 +59,20 @@ const isInt = (x: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): x is number 
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type RenderMessage =
-  | RenderHelloMsg | RenderWelcomeMsg | RenderCameraUpdateMsg | RenderSettingsSetMsg | RenderPerfSetMsg
+  | RenderHelloMsg | RenderWelcomeMsg | RenderCameraUpdateMsg | RenderSettingsSetMsg | RenderPerfSetMsg | RenderHighlightSetMsg
   | SceneMaterialsUpdateMsg | RenderPickMsg | RenderPickResultMsg
   | RenderMaterialPreviewMsg | RenderMaterialPreviewResultMsg
   | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg | RenderJobStopMsg
-  | RenderJobPauseMsg | RenderJobResumeMsg
+  | RenderJobPauseMsg | RenderJobResumeMsg | RenderPreviewPauseMsg | RenderPreviewResumeMsg
   | ViewportRectMsg | SceneDeltaMsg | RenderStateMsg | RenderStatsMsg
   | JobAcceptedMsg | JobProgressMsg | JobDoneMsg | JobErrorMsg;
 
 /** Tipos aceitos: o mesmo conjunto de `MessageKind` no Rust (panorama é F5). */
 export const RENDER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'hello', 'welcome', 'scene.snapshot', 'scene.delta', 'scene.resync', 'scene.materials.update', 'camera.update',
-  'render.settings.set', 'render.perf.set', 'render.still.request', 'render.video.request',
+  'render.settings.set', 'render.perf.set', 'render.highlight.set', 'render.still.request', 'render.video.request',
   'render.cancel', 'render.job.stop', 'render.job.pause', 'render.job.resume',
+  'render.preview.pause', 'render.preview.resume',
   'render.pick', 'render.pick.result', 'render.materialPreview', 'render.materialPreview.result',
   'viewport.rect', 'render.state', 'render.stats',
   'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',

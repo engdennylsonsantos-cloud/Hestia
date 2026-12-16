@@ -15,6 +15,8 @@ import {
   isColumn,
   isBeam,
   isFooting,
+  isPool,
+  isBrise,
   type Ceiling,
   type CeilingType,
   type Column,
@@ -35,6 +37,9 @@ import {
   type StairLanding,
   type StairRun,
   type StairType,
+  type Pool,
+  type Brise,
+  type PoolType,
   type Ramp,
   type RampType,
   type JoinConfig,
@@ -58,8 +63,10 @@ import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
 import { applyElementLevel, hasLevel, type SetElementLevel } from './elementLevel.ts';
 import { transformStair } from './stairTransform.ts';
+import { poolTypes } from './pool.ts';
 import { transformRamp } from './rampTransform.ts';
 import { semOrigemMassa, transformCad, transformCeiling, transformFloor, transformRoof, transformSlab } from './transformPlanar.ts';
+import { CONJUNTO_PADRAO_ID, normalizarConjunto } from './conjuntosSimbolos.ts';
 import { isCad, type CadDrawing } from './cad.ts';
 import { stairTypeIssue } from './stair.ts';
 import { rampTypeIssue } from './ramp.ts';
@@ -72,8 +79,9 @@ import type { DimensionStyle } from './dimensionContract.ts';
 import { removeTagFamilyFrom, tagFamiliesOf, tagFamilyIssue, writeTagFamily, type TagFamily } from './tagFamily.ts';
 import {
   removeNorthArrowFamilyFrom, removeRevisionCloudFamilyFrom, removeSpotFamilyFrom, removeTextFamilyFrom,
+  removeRoomLabelFamilyFrom, roomLabelFamiliesOf, roomLabelFamilyIssue, writeRoomLabelFamily,
   writeNorthArrowFamily, writeRevisionCloudFamily, writeSpotFamily, writeTextFamily,
-  type NorthArrowFamily, type RevisionCloudFamily, type SpotFamily, type TextFamily,
+  type NorthArrowFamily, type RevisionCloudFamily, type RoomLabelFamily, type SpotFamily, type TextFamily,
 } from './annotationFamilies.ts';
 import {
   removeLotFamilyFrom, removeTerrainTextFamilyFrom, writeLotFamily, writeTerrainTextFamily,
@@ -81,6 +89,7 @@ import {
 } from './terrainLotFamilies.ts';
 import type { MarkAssignment } from './marks.ts';
 import { dimensionFamilyIssue, dimensionFamiliesOf, removeDimensionFamilyFrom, writeDimensionFamily, type DimensionFamily } from './dimensionFamily.ts';
+import type { ChaveDePeca } from './categoriasDePeca.ts';
 import type { DeepPartial, GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
 import { applyViewHidden } from './viewHiddenCommands.ts';
 import { applySectionAnnotations } from './sectionAnnotationCommands.ts';
@@ -105,6 +114,8 @@ import type { ProjectRender, RenderDeepPartial } from './renderSettings.ts';
 import type { UserPenSet } from './penSets.ts';
 import type { LineStyle } from './lineStyles.ts';
 import { applyRemoveLineStyle, applyUpsertLineStyle } from './lineStyleCommands.ts';
+import type { FilledRegionType } from './filledRegionTypes.ts';
+import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './filledRegionCommands.ts';
 
 import { newId } from './ids.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
@@ -113,12 +124,15 @@ import { applyPluginDataCommand, type PluginDataCommand } from './pluginData.ts'
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
 import { applyStructuralCommand, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
+import { applyMep029Command, limparRotasDoNivel, type Mep029Command } from './mep029Commands.ts';
 import { ajustarLinhasDeGrupos, applyComponentCommand, removerMembrosExcluidos, type ComponentCommand } from './componentCommands.ts';
 import { transformComponent } from './componentes.ts';
 import { applyViewCommand } from './viewCommands.ts';
 import { applyCeilingCommand } from './ceilingCommands.ts';
 import { applyPluginContentCommand, type PluginContentCommand } from './pluginContentCommands.ts'; // SUPLEMENTOS:
 import { applyGuardaCorpoCommand } from './guardaCorpoCommands.ts';
+import { applyBriseCommand, transformBrise } from './briseCommands.ts';
 import { applyTerrainCommand } from './terrainCommands.ts';
 import { applyLotCommand } from './lotCommands.ts';
 import { isTerrain, isTerrainRegion, transformTerrain, transformTerrainRegion } from './terrain.ts';
@@ -135,6 +149,7 @@ import type { AddedGridLine, CellOpeningPatch, CurtainHost, CurtainPanelType, Li
 import { ajustarCortinasAlteradas, dimensoesCortinas } from './curtainRemap.ts';
 import { applyCurtainOpeningCommand } from './curtainOpeningCommands.ts';
 import { applyCurtainHostCommand, sincronizarCortinasEmbutidas, temCortinaEmbutida, transformarHospedados } from './curtainHost.ts';
+import { rehostPecasHospedadas, sincronizarPecasHospedadas, soltarPecasDeHospedeirosExcluidos, temPecaHospedada, transformarPecasHospedadas } from './pecasHospedadas.ts';
 import { transformarGuardaCorpos } from './guardaCorpoTransform.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
@@ -147,6 +162,8 @@ import { isFurniture, transformFurniture } from './furniture/geometry.ts';
 import { applyFacePaintCommand, type FacePaintCommand } from './facePaint.ts';
 import type { CopyLink } from './copyLink.ts';
 import { applyPlanViewCommand, dropPlanViewsOfLevel, type PlanViewPatch } from './planViewCommands.ts';
+import { applyProjectionCommand } from './projections.ts';
+import type { PlanProjection } from './projections.ts';
 import { applyView3dViewCommand, type View3dViewPatch } from './view3dViewCommands.ts';
 import type { View3DView } from './view3dViews.ts';
 import type { Discipline, PlanView } from './planView.ts';
@@ -191,6 +208,11 @@ export type Command =
   | { type: 'upsertStairType'; stairType: StairType }
   | { type: 'deleteStairType'; id: Id }
   | { type: 'addRamp'; ramp: Omit<Ramp, 'order'> } | { type: 'upsertRampType'; rampType: RampType } | { type: 'deleteRampType'; id: Id }
+  // Piscina (0.2.9): geometria, tipos e elementos internos. Apagar usa `deleteElements`.
+  | { type: 'addPool'; pool: Omit<Pool, 'order'> }
+  | { type: 'updatePool'; id: Id; patch: Partial<Omit<Pool, 'id' | 'kind' | 'order'>> }
+  | { type: 'upsertPoolType'; poolType: PoolType }
+  | { type: 'deletePoolType'; id: Id }
   // Guarda-corpo (decisão 0055 §4.4): tratados em guardaCorpoCommands.ts.
   | { type: 'addGuardaCorpo'; guardaCorpo: Omit<GuardaCorpo, 'order'> }
   | { type: 'updateGuardaCorpo'; id: Id; patch: Partial<Omit<GuardaCorpo, 'id' | 'kind' | 'order'>> }
@@ -200,6 +222,12 @@ export type Command =
   | { type: 'upsertPerfilNorma'; perfil: PerfilNorma }
   | { type: 'deletePerfilNorma'; id: Id }
   | { type: 'setNormaGuardaCorpo'; id: Id }
+  // Brise / painel de ripas: comandos próprios em briseCommands.ts.
+  | { type: 'addBrise'; brise: Omit<Brise, 'order'> }
+  | { type: 'updateBrise'; id: Id; patch: Partial<Omit<Brise, 'id' | 'kind' | 'order'>> }
+  | { type: 'deleteBrise'; id: Id }
+  | { type: 'upsertTipoBrise'; tipo: import('./briseTypes.ts').TipoBrise }
+  | { type: 'deleteTipoBrise'; id: Id }
   // Terreno, região de terreno, lote e localização (A.3 item 4): tratados em terrainCommands.ts e lotCommands.ts; apagar usa `deleteElements`.
   | { type: 'addTerrain'; terrain: Omit<Terrain, 'order'> }
   | { type: 'updateTerrain'; id: Id; patch: Partial<Pick<Terrain, 'name' | 'levelId' | 'intervaloCurvas' | 'mestraCada' | 'espessuraBase' | 'mostrarExistente' | 'materialId' | 'color' | 'rotuloFamilyId' | 'cotadoFamilyId'>> & { tipoId?: Id | null } }
@@ -222,7 +250,7 @@ export type Command =
   | { type: 'deleteSlabType'; id: Id }
   | { type: 'upsertFloorType'; floorType: FloorType }
   | { type: 'deleteFloorType'; id: Id }
-  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> }
+  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> | Partial<Pool> | Partial<Brise> }
   | { type: 'detachOutline'; id: Id }
   | { type: 'relinkOutline'; id: Id }
   | { type: 'detachCeilingRoom'; id: Id }
@@ -275,11 +303,15 @@ export type Command =
   | SobreposicaoCommand
   | GridCommand
   | ComponentCommand
+  | CircuitoCommand
+  | Mep029Command
   | { type: 'deleteLevel'; id: Id }
   | { type: 'setLevelViewRange'; levelId: Id; patch: Partial<ViewRange> }
   | { type: 'setProjectGraphics'; patch: DeepPartial<ProjectGraphics> }
   | { type: 'upsertLineStyle'; style: LineStyle }
   | { type: 'removeLineStyle'; id: Id; reassignTo?: Id }
+  | { type: 'upsertFilledRegionType'; regionType: FilledRegionType }
+  | { type: 'removeFilledRegionType'; id: Id; reassignTo?: Id }
   | { type: 'savePenSet'; penSet: UserPenSet }
   | { type: 'deletePenSet'; id: Id }
   | { type: 'setLevelGraphics'; levelId: Id; patch: DeepPartial<ViewGraphics> }
@@ -301,6 +333,8 @@ export type Command =
   | { type: 'setProjectName'; name: string }
   | { type: 'setDefaults'; patch: Partial<Project['defaults']> }
   | { type: 'setSettings'; patch: Partial<Project['settings']> }
+  /** Substitui a coleção de conjuntos de símbolos (0.2.9); `undefined` volta a ter só o padrão do programa. */
+  | { type: 'setConjuntosSimbolos'; conjuntos: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] | undefined }
   | { type: 'setDimensionStyle'; patch: Partial<DimensionStyle> }
   | { type: 'upsertDimensionFamily'; family: DimensionFamily }
   | { type: 'removeDimensionFamily'; id: Id }
@@ -308,6 +342,9 @@ export type Command =
   | { type: 'upsertTagFamily'; family: TagFamily }
   | { type: 'removeTagFamily'; id: Id }
   | { type: 'setDefaultTagFamily'; id: Id }
+  | { type: 'upsertRoomLabelFamily'; family: RoomLabelFamily }
+  | { type: 'removeRoomLabelFamily'; id: Id }
+  | { type: 'setDefaultRoomLabelFamily'; id: Id }
   | { type: 'upsertTextFamily'; family: TextFamily }
   | { type: 'removeTextFamily'; id: Id }
   | { type: 'setDefaultTextFamily'; id: Id }
@@ -346,8 +383,10 @@ export type Command =
   | { type: 'removeView3d'; id: Id }
   | { type: 'setPlanGraphics'; planId: Id; patch: DeepPartial<ViewGraphics> }
   | { type: 'resetPlanGraphics'; planId: Id }
+  /** Projeções entre plantas da planta de piso; `undefined` volta à linha predefinida, `[]` não desenha nenhuma. */
+  | { type: 'setPlanProjections'; levelId: Id; planId?: Id; projections: PlanProjection[] | undefined }
   | { type: 'setDisciplineProfile'; discipline: Discipline; tones: DisciplineProfile | null }
-  | { type: 'setCategoryDiscipline'; category: GraphicsCategory; discipline?: Discipline }
+  | { type: 'setCategoryDiscipline'; category: GraphicsCategory | ChaveDePeca; discipline?: Discipline }
   | { type: 'addProjectDiscipline'; discipline: ProjectDiscipline }
   | { type: 'updateProjectDiscipline'; id: Discipline; name?: string; color?: string }
   | { type: 'removeProjectDiscipline'; id: Discipline }
@@ -355,7 +394,7 @@ export type Command =
   | { type: 'updateRoomTag'; planId: Id; id: Id; patch: Partial<Omit<RoomTag, 'id' | 'planId' | 'roomId'>> }
   | { type: 'removeRoomTag'; planId: Id; id: Id }
   | { type: 'setRoomReference'; id: Id; point: Vec2 | null }
-  | { type: 'setRoomLabel'; id: Id; position: Vec2 | null; rotation?: number; leader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed'; fields?: TagField[] | null }
+  | { type: 'setRoomLabel'; id: Id; position: Vec2 | null; rotation?: number; leader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed'; fields?: TagField[] | null; familyId?: Id | null }
   | { type: 'upsertRoomCategory'; category: RoomCategory }
   | { type: 'removeRoomCategory'; id: Id }
   | { type: 'upsertColorScheme'; scheme: ColorScheme }
@@ -380,6 +419,8 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const e of Object.values(p.elements)) if (isOpening(e) && doomed.has(e.hostId)) doomed.add(e.id);
   // Apagar um terreno apaga as suas regiões, na mesma transação (A.3 item 4).
   for (const e of Object.values(p.elements)) if (isTerrainRegion(e) && doomed.has(e.terrenoId)) doomed.add(e.id);
+  // Peças hospedadas no que está sendo apagado ficam soltas, no lugar, mantendo a geometria e as conexões (0.2.9).
+  soltarPecasDeHospedeirosExcluidos(p, [...doomed]);
   unlinkFootingsOfDeletedColumns(p, doomed);
   for (const id of doomed) delete p.elements[id];
   removerMembrosExcluidos(p, doomed);
@@ -429,7 +470,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   transformEach(p, c, isCad, (cad, t) => transformCad(cad, t, !!c.copy?.idMap));
   // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
   transformEach(p, c, isFurniture, transformFurniture);
-  transformEach(p, c, isComponent, transformComponent, ({ groupId: _grupo, ...solto }) => solto);
+  transformEach(p, c, isComponent, transformComponent, ({ groupId: _grupo, ligacoes: _ligacoes, ...solto }) => solto);
   transformEach(p, c, isFloor, (f, t) => transformFloor(f, t, !!c.copy?.idMap));
   transformEach(p, c, isCeiling, (f, t) => transformCeiling(f, t, !!c.copy?.idMap));
   transformEach(p, c, isColumn, transformColumn);
@@ -442,6 +483,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     idMap ? (f) => ({ ...f, columnId: f.columnId && idMap[f.columnId] ? idMap[f.columnId] : f.columnId }) : undefined,
   );
   syncLinkedFootingsOnTransform(p, c);
+  transformEach(p, c, isBrise, transformBrise);
   transformEach(p, c, isRoom, (r, t) => ({
     ...r,
     point: applyTransform(t, r.point),
@@ -466,6 +508,8 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   }
   // Cortina embutida (§8.4, regra 3): acompanha o hospedeiro (espelho inverte o offset; cópia leva a cortina junto).
   transformarHospedados(p, c.transform.kind === 'mirror', c.ids, idMap);
+  // Peças hospedadas (0.2.9): a face escolhida é mantida no espelho; na cópia, só continua hospedada se o hospedeiro também foi.
+  transformarPecasHospedadas(p, c.transform, c.ids, idMap);
   if (!idMap) {
     // Espelhar troca a face para onde a folha abre (`flipFacing`); a mão da dobradiça (`flipHand`) fica.
     // Só as aberturas das paredes realmente transformadas mudam.
@@ -535,9 +579,11 @@ export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
 let profundidadeComando = 0;
 
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
-  // Cortina embutida (§8.1): depois de qualquer comando, a posição da cortina volta a vir do hospedeiro (e as órfãs de
-  // hospedeiro apagado são promovidas). Sem cortina embutida, o caminho é o de sempre.
-  if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p)) {
+  // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
+  // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
+  const temPeca = temPecaHospedada(p);
+  const mudaPecas = c.type === 'addComponent' || c.type === 'updateComponent' || c.type === 'batch';
+  if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p) && !temPeca && !mudaPecas) {
     applyCommandBase(p, c, lang);
     return;
   }
@@ -545,10 +591,11 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
   applyCommandBase(p, c, lang);
   sincronizarCortinasEmbutidas(p);
   if (antes.size > 0) ajustarCortinasAlteradas(p, antes);
+  if (temPeca || temPecaHospedada(p)) sincronizarPecasHospedadas(p);
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
-  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
+  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
       if (c.wall.tilt !== undefined) {
@@ -634,6 +681,26 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       delete p.stairTypes[c.id];
       break;
     }
+    case 'addPool': {
+      p.poolTypes ??= Object.fromEntries(poolTypes(lang).map((t) => [t.id, t]));
+      if (!p.poolTypes[c.pool.typeId]) throw new Error(t(lang, 'md_cmd_pool_type_missing'));
+      p.elements[c.pool.id] = { ...c.pool, order: p.nextOrder++ };
+      break;
+    }
+    case 'updatePool': {
+      const el = p.elements[c.id];
+      if (!isPool(el)) throw new Error(t(lang, 'md_cmd_pool_missing'));
+      p.elements[c.id] = { ...el, ...c.patch };
+      break;
+    }
+    case 'upsertPoolType': p.poolTypes ??= Object.fromEntries(poolTypes(lang).map((t) => [t.id, t])); p.poolTypes[c.poolType.id] = c.poolType; break;
+    case 'deletePoolType': {
+      p.poolTypes ??= Object.fromEntries(poolTypes(lang).map((t) => [t.id, t]));
+      if (Object.values(p.elements).some((e) => isPool(e) && e.typeId === c.id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
+      if (Object.keys(p.poolTypes).length <= 1) throw new Error(t(lang, 'md_cmd_last_pool_type'));
+      delete p.poolTypes[c.id];
+      break;
+    }
     case 'addRamp':
       if (!p.rampTypes[c.ramp.typeId]) throw new Error(t(lang, 'md_cmd_ramp_type_missing'));
       p.elements[c.ramp.id] = { ...c.ramp, order: p.nextOrder++ }; break;
@@ -710,6 +777,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (movesEnds && isWall(e)) {
           const next = { ...e, ...c.patch } as Wall;
           rehostOpenings(p, e, next, ends);
+          rehostPecasHospedadas(p, e, next, ends);
           p.elements[id] = next;
           continue;
         }
@@ -733,6 +801,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       if (c.b) patch.b = c.b;
       const next = { ...w, ...patch };
       rehostOpenings(p, w, next, patch);
+      rehostPecasHospedadas(p, w, next, patch);
       w.a = next.a;
       w.b = next.b;
       break;
@@ -789,10 +858,11 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'deleteLevel': {
       if (p.levels.length <= 1) throw new Error(t(lang, 'md_cmd_last_level'));
       // Escada também conta pelo nível de topo explícito; o topo automático segue o nível acima e não prende o nível.
-      if (Object.values(p.elements).some((e) => (hasLevel(e) && e.levelId === c.id) || (isStair(e) && e.topLevelId === c.id) || (isRamp(e) && e.topLevelId === c.id) || (isColumn(e) && e.topLevelId === c.id))) throw new Error(t(lang, 'md_cmd_level_in_use'));
+      if (Object.values(p.elements).some((e) => (hasLevel(e) && e.levelId === c.id) || (isStair(e) && e.topLevelId === c.id) || (isRamp(e) && e.topLevelId === c.id) || (isColumn(e) && e.topLevelId === c.id) || (e.kind === 'component' && e.topLevelId === c.id))) throw new Error(t(lang, 'md_cmd_level_in_use'));
       p.levels = p.levels.filter((l) => l.id !== c.id);
       dropAreaPlansOfLevel(p, c.id);
       dropPlanViewsOfLevel(p, c.id);
+      limparRotasDoNivel(p, c.id);
       dropOrphanViewports(p);
       break;
     }
@@ -820,6 +890,10 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'updateViewport':
     case 'removeViewport':
     case 'setSheetOrder':
+    case 'upsertStampTemplate':
+    case 'removeStampTemplate':
+    case 'upsertSheetTemplate':
+    case 'removeSheetTemplate':
       applySheetCommand(p, c, lang);
       break;
     case 'ensurePluginProjectUid':
@@ -837,13 +911,45 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'addComponent':
     case 'updateComponent':
+    case 'setComponentInclination':
     case 'upsertFamily':
     case 'deleteFamily':
     case 'upsertComponentGroup':
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'connectComponents':
+    case 'disconnectComponents':
+    case 'setSistemaDasConexoes':
+    case 'renameMepSystem':
       applyComponentCommand(p, c);
+      break;
+    case 'addCircuitoEletrico':
+    case 'renameCircuitoEletrico':
+    case 'updateCircuitoEletrico':
+    case 'removeCircuitoEletrico':
+    case 'assignPontoCircuito':
+    case 'removePontoCircuito':
+    case 'moveCircuitoEletrico':
+    case 'renameQuadroEletrico':
+      applyCircuitoCommand(p, c);
+      break;
+    case 'setTipoTubulacaoEdicao':
+    case 'setNotaProjeto':
+    case 'resetNotaProjeto':
+    case 'addComandoEletrico':
+    case 'updateComandoEletrico':
+    case 'removeComandoEletrico':
+    case 'setProximoPassoIgnorado':
+    case 'setCaixaDoDispositivo':
+    case 'setTabelasDimensionamento':
+    case 'setEscolhaCircuito':
+    case 'setConfigFiacao':
+    case 'addRotaFuga':
+    case 'updateRotaFuga':
+    case 'removeRotaFuga':
+    case 'setFiltroSistemaVista':
+      applyMep029Command(p, c);
       break;
     case 'addGrid':
     case 'updateGrid':
@@ -884,6 +990,12 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'removeLineStyle':
       applyRemoveLineStyle(p, c.id, c.reassignTo, lang);
+      break;
+    case 'upsertFilledRegionType':
+      applyUpsertFilledRegionType(p, c.regionType, lang);
+      break;
+    case 'removeFilledRegionType':
+      applyRemoveFilledRegionType(p, c.id, c.reassignTo, lang);
       break;
     case 'savePenSet':
       applySavePenSet(p, c.penSet, lang);
@@ -942,6 +1054,17 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setSettings':
       p.settings = { ...p.settings, ...c.patch };
       break;
+    case 'setConjuntosSimbolos': {
+      const lista: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] = [];
+      for (const item of c.conjuntos ?? []) {
+        const normalizado = normalizarConjunto(item);
+        if (normalizado && normalizado.origem === 'escritorio' && normalizado.id !== CONJUNTO_PADRAO_ID) lista.push(normalizado);
+      }
+      p.conjuntosSimbolos = lista.length === 0 ? undefined : lista;
+      const ativo = p.settings.conjuntoSimbolosId;
+      if (ativo !== undefined && ativo !== CONJUNTO_PADRAO_ID && !lista.some((x) => x.id === ativo)) delete p.settings.conjuntoSimbolosId;
+      break;
+    }
     case 'setDimensionStyle':
       p.settings = { ...p.settings, dimensionStyle: { ...(p.settings.dimensionStyle ?? {}), ...c.patch } };
       break;
@@ -973,6 +1096,21 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setDefaultTagFamily': {
       if (!tagFamiliesOf(p.settings, lang).some((f) => f.id === c.id)) throw new Error(textFor(lang, 'A família de etiqueta não existe.', 'The tag family does not exist.'));
       p.settings = { ...p.settings, defaultTagFamilyId: c.id };
+      break;
+    }
+    case 'upsertRoomLabelFamily': {
+      const others = roomLabelFamiliesOf(p.settings).filter((f) => f.id !== c.family.id);
+      const issue = roomLabelFamilyIssue(c.family, others);
+      if (issue) throw new Error(issue);
+      p.settings = writeRoomLabelFamily(p.settings, { ...c.family, name: c.family.name.trim() });
+      break;
+    }
+    case 'removeRoomLabelFamily':
+      p.settings = removeRoomLabelFamilyFrom(p.settings, c.id);
+      break;
+    case 'setDefaultRoomLabelFamily': {
+      if (!roomLabelFamiliesOf(p.settings).some((f) => f.id === c.id)) throw new Error('A família de rótulo de ambiente não existe.');
+      p.settings = { ...p.settings, defaultRoomLabelFamilyId: c.id };
       break;
     }
     case 'upsertTextFamily':

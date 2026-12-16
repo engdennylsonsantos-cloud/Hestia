@@ -381,6 +381,20 @@ fn trace_ssr_hiz(world_origin: vec3<f32>, n_origin: vec3<f32>, origin: vec3<f32>
     return vec4<f32>(0.0);
 }
 
+fn ssr_max_rad() -> f32 {
+    return select(SSR_MAX_RADIANCE, ssr.jitter.z, ssr.jitter.z > 0.0);
+}
+
+fn ssr_clamp_rad(c: vec3<f32>) -> vec3<f32> {
+    let r = max(c, vec3<f32>(0.0));
+    let m = ssr_max_rad();
+    let peak = max(r.r, max(r.g, r.b));
+    if (peak > m && m > 0.0) {
+        return r * (m / peak);
+    }
+    return r;
+}
+
 fn luma_karis_weight(c: vec3<f32>) -> f32 {
     let l = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
     return 1.0 / (1.0 + max(l, 0.0));
@@ -395,11 +409,11 @@ fn cs_color_down(@builtin(global_invocation_id) gid: vec3<u32>) {
     let inv_src = 1.0 / vec2<f32>(textureDimensions(color_src));
     let uv = (vec2<f32>(gid.xy) + vec2<f32>(0.5)) / vec2<f32>(dims);
     let o = inv_src * 0.75;
-    let c0 = clamp(textureSampleLevel(color_src, color_sampler, uv, 0.0).rgb, vec3<f32>(0.0), vec3<f32>(SSR_MAX_RADIANCE));
-    let c1 = clamp(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(-o.x, -o.y), 0.0).rgb, vec3<f32>(0.0), vec3<f32>(SSR_MAX_RADIANCE));
-    let c2 = clamp(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(o.x, -o.y), 0.0).rgb, vec3<f32>(0.0), vec3<f32>(SSR_MAX_RADIANCE));
-    let c3 = clamp(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(-o.x, o.y), 0.0).rgb, vec3<f32>(0.0), vec3<f32>(SSR_MAX_RADIANCE));
-    let c4 = clamp(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(o.x, o.y), 0.0).rgb, vec3<f32>(0.0), vec3<f32>(SSR_MAX_RADIANCE));
+    let c0 = ssr_clamp_rad(textureSampleLevel(color_src, color_sampler, uv, 0.0).rgb);
+    let c1 = ssr_clamp_rad(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(-o.x, -o.y), 0.0).rgb);
+    let c2 = ssr_clamp_rad(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(o.x, -o.y), 0.0).rgb);
+    let c3 = ssr_clamp_rad(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(-o.x, o.y), 0.0).rgb);
+    let c4 = ssr_clamp_rad(textureSampleLevel(color_src, color_sampler, uv + vec2<f32>(o.x, o.y), 0.0).rgb);
 
     let w0 = 0.40 * luma_karis_weight(c0);
     let w1 = 0.15 * luma_karis_weight(c1);
@@ -544,13 +558,34 @@ fn cs_ssr_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let lin = linear_depth(raw);
     let world = world_from_full_pixel(full_c, raw);
     let view = normalize(ssr.camera_pos.xyz - world);
-    let r_ideal = reflect(-view, n);
+    var n_trace = n;
+    if (roughness > 0.10) {
+        let full_max = vec2<i32>(textureDimensions(trace_depth_full)) - vec2<i32>(1);
+        var n_acc = n;
+        let offs = array<vec2<i32>, 4>(vec2<i32>(-4, 0), vec2<i32>(4, 0), vec2<i32>(0, -4), vec2<i32>(0, 4));
+        for (var k = 0; k < 4; k = k + 1) {
+            let sc = clamp(full_c + offs[k], vec2<i32>(0), full_max);
+            let sraw = textureLoad(trace_depth_full, sc, 0);
+            if (sraw > 0.0) {
+                let slin = linear_depth(sraw);
+                if (abs(slin - lin) < 0.08 * max(lin, 0.25)) {
+                    let snr = textureLoad(trace_normal_rough, sc, 0).xyz;
+                    if (length(snr) > 1e-6) {
+                        n_acc = n_acc + normalize(snr);
+                    }
+                }
+            }
+        }
+        let n_smooth = normalize(n_acc);
+        n_trace = normalize(mix(n, n_smooth, smoothstep(0.10, 0.22, roughness)));
+    }
+    let r_ideal = reflect(-view, n_trace);
     let back = ssr_back_fade(dot(view, r_ideal));
     if (back <= 1e-4) {
         textureStore(ssr_raw_dst, q, vec4<f32>(0.0));
         return;
     }
-    let dir = sample_glossy_dir(q, n, r_ideal, roughness);
+    let dir = sample_glossy_dir(q, n_trace, r_ideal, roughness * 0.15);
     let origin = world + n * (SSR_ORIGIN_OFFSET_M + SSR_ORIGIN_OFFSET_PER_DEPTH * lin);
     let hit = trace_ssr_hiz(world, n, origin, dir);
     if (hit.w <= 1e-4) {
@@ -566,12 +601,8 @@ fn cs_ssr_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         textureStore(ssr_raw_dst, q, vec4<f32>(0.0));
         return;
     }
-    let mip = ssr_cone_mip(roughness, hit_dist, ssr.params.w);
-    let sampled = clamp(
-        textureSampleLevel(trace_color_pyr, trace_color_sampler, hit.xy, mip).rgb,
-        vec3<f32>(0.0),
-        vec3<f32>(SSR_MAX_RADIANCE),
-    );
+    let mip = min(ssr_cone_mip(roughness, hit_dist, ssr.params.w) + smoothstep(0.08, 0.30, roughness) * 4.2, ssr.params.w);
+    let sampled = ssr_clamp_rad(textureSampleLevel(trace_color_pyr, trace_color_sampler, hit.xy, mip).rgb);
     textureStore(ssr_raw_dst, q, vec4<f32>(sampled, conf));
 }
 
@@ -618,7 +649,8 @@ fn cs_ssr_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
             let nr_eff = effective_roughness(nnr.w, next);
             let nlin = linear_depth(nraw);
             let dz = abs(nlin - lin) / max(lin, 0.25);
-            let dn = pow(max(dot(n, normalize(nnr.xyz)), 0.0), 12.0);
+            let n_pow = mix(12.0, 2.5, smoothstep(0.10, 0.30, roughness));
+            let dn = pow(max(dot(n, normalize(nnr.xyz)), 0.0), n_pow);
             let dr = abs(nr_eff - roughness);
             let spatial_k = exp(-f32(dx * dx + dy * dy) * 0.35);
             let w = spatial_k * exp(-dz * 14.0 - dr * 10.0) * dn;
@@ -674,7 +706,7 @@ fn cs_ssr_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let sigma = sqrt(variance);
     let gamma = select(1.6, 1.15, alpha > 0.18);
     let box_lo = max(mean - sigma * gamma, vec3<f32>(0.0));
-    let box_hi = min(mean + sigma * gamma, vec3<f32>(SSR_MAX_RADIANCE));
+    let box_hi = min(mean + sigma * gamma, vec3<f32>(ssr_max_rad()));
     let hist_rgb = clamp(hist.rgb, box_lo, box_hi);
     let hist_conf = clamp(hist.a, conf_min, conf_max);
     let out_rgb = mix(hist_rgb, spatial_rgb, alpha);

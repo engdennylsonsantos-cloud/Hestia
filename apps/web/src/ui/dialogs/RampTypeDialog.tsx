@@ -111,13 +111,13 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
             <FamilyRow label={t.dlt_col_code} htmlFor="rt-code"><TextField id="rt-code" value={draft.code} onCommit={(v) => set({ code: v })} /></FamilyRow>
             <FamilyRow label={t.stt_f_description} htmlFor="rt-desc"><TextField id="rt-desc" value={draft.description} onCommit={(v) => set({ description: v })} /></FamilyRow>
             <FamilyRow label={t.dlt_ramp_cost} htmlFor="rt-cost" title={t.dlt_ramp_tt_cost}><NumField id="rt-cost" value={draft.cost} decimals={2} min={0} onCommit={(v) => set({ cost: v })} /></FamilyRow>
-            <FamilyRow label={t.dlt_ramp_structural_depth} htmlFor="rt-depth"><NumField id="rt-depth" value={draft.structuralDepth} scale={100} unit="cm" decimals={1} min={0.01} onCommit={(v) => set({ structuralDepth: v })} /></FamilyRow>
-            <FamilyRow label={t.stt_f_landingThickness} htmlFor="rt-landth"><NumField id="rt-landth" value={draft.landingThickness} scale={100} unit="cm" decimals={1} min={0.01} onCommit={(v) => set({ landingThickness: v })} /></FamilyRow>
-            <FamilyRow label={t.dlt_ramp_default_width} htmlFor="rt-width"><NumField id="rt-width" value={draft.defaultWidth} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ defaultWidth: v })} /></FamilyRow>
-            <FamilyRow label={t.dlt_ramp_min_width} htmlFor="rt-minwidth"><NumField id="rt-minwidth" value={draft.minWidth} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minWidth: v })} /></FamilyRow>
-            <FamilyRow label={t.dlt_ramp_landing_min} htmlFor="rt-landsize"><NumField id="rt-landsize" value={draft.landingMinLength} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ landingMinLength: v })} /></FamilyRow>
-            <FamilyRow label={t.stt_f_minHeadroom} htmlFor="rt-head"><NumField id="rt-head" value={draft.minHeadroom} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minHeadroom: v })} /></FamilyRow>
-            <FamilyRow label={t.dlt_ramp_default_slope} htmlFor="rt-slope"><NumField id="rt-slope" value={draft.defaultSlope} scale={100} unit="%" decimals={2} min={0.1} onCommit={(v) => set({ defaultSlope: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_structural_depth} htmlFor="rt-depth"><NumField id="rt-depth" value={draft.structuralDepth} quantity="smallLength" min={0.01} onCommit={(v) => set({ structuralDepth: v })} /></FamilyRow>
+            <FamilyRow label={t.stt_f_landingThickness} htmlFor="rt-landth"><NumField id="rt-landth" value={draft.landingThickness} quantity="smallLength" min={0.01} onCommit={(v) => set({ landingThickness: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_default_width} htmlFor="rt-width"><NumField id="rt-width" value={draft.defaultWidth} quantity="length" min={0.01} onCommit={(v) => set({ defaultWidth: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_min_width} htmlFor="rt-minwidth"><NumField id="rt-minwidth" value={draft.minWidth} quantity="length" min={0.01} onCommit={(v) => set({ minWidth: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_landing_min} htmlFor="rt-landsize"><NumField id="rt-landsize" value={draft.landingMinLength} quantity="length" min={0.01} onCommit={(v) => set({ landingMinLength: v })} /></FamilyRow>
+            <FamilyRow label={t.stt_f_minHeadroom} htmlFor="rt-head"><NumField id="rt-head" value={draft.minHeadroom} quantity="length" min={0.01} onCommit={(v) => set({ minHeadroom: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_default_slope} htmlFor="rt-slope"><NumField id="rt-slope" value={draft.defaultSlope} quantity="slope" min={0.001} onCommit={(v) => set({ defaultSlope: v })} /></FamilyRow>
             <FamilyRow label={t.stt_f_materialId} htmlFor="rt-mat">
               <Lista
                 id="rt-mat"
@@ -172,8 +172,8 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
           <tbody>
             {draft.normTable.map((row, i) => (
               <tr key={i}>
-                <td><NumField value={row.maxSlope} scale={100} unit="%" decimals={2} min={0.01} onCommit={(v) => setRow(i, { maxSlope: v })} /></td>
-                <td><NumField value={row.maxRise} unit="m" decimals={2} min={0.01} onCommit={(v) => setRow(i, { maxRise: v })} /></td>
+                <td><NumField value={row.maxSlope} quantity="slope" min={0.0001} onCommit={(v) => setRow(i, { maxSlope: v })} /></td>
+                <td><NumField value={row.maxRise} quantity="length" min={0.01} onCommit={(v) => setRow(i, { maxRise: v })} /></td>
                 <td>
                   <NumField
                     value={row.maxFlights}

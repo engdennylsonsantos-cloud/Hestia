@@ -85,7 +85,13 @@ if (new URLSearchParams(location.search).has('debug')) {
         : {}),
       model: m,
       engine: e,
+      actions: () => import('./actions/registry.ts'),
+      renderView: () => import('./editor/renderView.ts'),
+      session: () => import('./session/host.ts'),
+      tools: t,
       useFamilia: f.useFamilia,
+      // Preventivo de incêndio (0.2.9, M94): store da cobertura e do painel, para o e2e.
+      preventivo: () => import('./ui/preventivo/preventivoStore.ts'),
     };
   });
 }

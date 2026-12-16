@@ -136,4 +136,19 @@ describe('texturas 3D (triplanar, escala real)', () => {
     expect(shader.fragmentShader).toContain('tx.zxy * tpW.x');
     expect(shader.fragmentShader).not.toContain('tx.zyx');
   });
+
+  it('convenção de normal GL (+1) vs DX (-1) preenche tpMap.w e chaveDaTextura distingue gl', () => {
+    const base = THREE.ShaderLib.standard;
+    const mk = () => ({ uniforms: {} as Record<string, { value: unknown }>, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader });
+    const sg = mk();
+    injetarTriplanar(sg, { cor: tex(), normal: tex(), convencaoNormal: 'gl' }, mapeamentoDaTextura(textura));
+    expect((sg.uniforms.tpMap!.value as THREE.Vector4).w).toBe(1);
+    const sd = mk();
+    injetarTriplanar(sd, { cor: tex(), normal: tex(), convencaoNormal: 'dx' }, mapeamentoDaTextura(textura));
+    expect((sd.uniforms.tpMap!.value as THREE.Vector4).w).toBe(-1);
+
+    const m = mat({ textura });
+    const glProv: TexturasProvedor3D = { versao: 1, obter: () => ({ cor: tex(), normal: tex(), convencaoNormal: 'gl' }) };
+    expect(chaveDaTextura(m, glProv)).toBe('tx:catalogo:A1:cn:0.5:90:0.25,0:1:gl');
+  });
 });

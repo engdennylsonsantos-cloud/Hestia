@@ -10,7 +10,7 @@ import type { IfcGeometry, IfcMassaGeo } from './ifcTypes.ts';
 /**
  * Massa conceitual no IFC4 (plano de massa, ficha X1): um `IFCBUILDINGELEMENTPROXY` por massa, contido no pavimento do nível dela, com a malha `lod 2`
  * do kernel em `IFCTRIANGULATEDFACESET` (molde do objeto importado, `ifcGeneric.ts`). As cópias do arranjo são cascas da mesma malha: um proxy por
- * massa, não por cópia. O nome da massa vai em `Name`; Altura, Volume e áreas vão em `Pset_Hestia_Massa` quando o kernel deu as quantidades.
+ * massa, não por cópia. O nome da massa vai em `Name`; Altura, Volume e áreas vão em `Hestia_Massa` quando o kernel deu as quantidades.
  *
  * O io não tem geometria da massa (A.5: nenhum caminho TS a gera): sem a malha do kernel a massa NÃO sai e o exportador avisa.
  */
@@ -43,7 +43,7 @@ function addMassa(c: IfcCtx, m: Mass, g: IfcMassaGeo): boolean {
   ]);
   c.products?.set(m.id, proxy);
   st.contained.push(proxy);
-  addPropertySet(c, `pset:mass:${m.id}`, 'Pset_Hestia_Massa', propriedadesDe(m, g), proxy);
+  addPropertySet(c, `pset:mass:${m.id}`, 'Hestia_Massa', propriedadesDe(m, g), proxy);
   return true;
 }
 

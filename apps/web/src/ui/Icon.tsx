@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { ICONES_MASSA_TERRENO } from './iconesMassaTerreno.ts';
+import { ICONES_MEP } from './iconesMep.ts';
 
 /**
  * Ícones de ferramenta no estilo da faixa do Revit: sólidos cinza sombreados em 3D (luz de cima-esquerda),
@@ -13,6 +14,7 @@ const ESFERA_XADREZ = 'M16 29L16 29L16 28.9L15.2 28.9L14.3 28.8L13.5 28.7L12.8 2
 
 const R: Record<string, string> = {
   ...ICONES_MASSA_TERRENO,
+  ...ICONES_MEP,
   spotElevation:
     '<circle class="ic-s1" cx="16" cy="18" r="8"/>' +
     p('s3', 'M16 10A8 8 0 0 1 24 18H16Z') +
@@ -65,6 +67,7 @@ const R: Record<string, string> = {
   rehost: p('s3', 'M3 5H9V27H3Z') + p('s3', 'M23 5H29V27H23Z') + p('ac', 'M12 11H20M20 21H12') + p('fa', 'M21 11L17 8V14ZM11 21L15 18V24Z'),
   attachroof: p('s1', 'M3 15L16 5L29 15Z') + p('s2', 'M6 15H26V28H6Z') + p('ac', 'M16 25V19') + p('fa', 'M16 16L12.5 20.5H19.5Z'),
   detachroof: p('s1', 'M3 10L16 2L29 10Z') + p('s2', 'M6 19H26V29H6Z') + p('ac', 'M16 12V16') + p('fa', 'M16 18L12.5 13.5H19.5Z'),
+  detachall: p('s1', 'M3 10L16 2L29 10Z') + p('s2', 'M6 19H26V29H6Z') + p('ac', 'M10 14L22 26M22 14L10 26'),
   sametype: p('bl', 'M4 4H14V14H4Z') + p('bl', 'M18 4H28V14H18Z') + p('bl', 'M4 18H14V28H4Z') + p('bl', 'M18 18H28V28H18Z'),
   samename: p('s1', 'M3 7H29V25H3Z') + '<text class="ic-tx" x="16" y="20" text-anchor="middle">Aa</text>',
 
@@ -118,7 +121,7 @@ const R: Record<string, string> = {
   cube: p('s1', 'M16 3L28 10L16 17L4 10Z') + p('s2', 'M4 10L16 17V30L4 23Z') + p('s3', 'M16 17L28 10V23L16 30Z'),
   sun: '<circle class="ic-fa" cx="16" cy="16" r="6"/>' + p('ac', 'M16 3V7M16 25V29M3 16H7M25 16H29M7 7L9.5 9.5M22.5 22.5L25 25M7 25L9.5 22.5M22.5 9.5L25 7'),
   layers: p('s3', 'M3 21L16 15L29 21L16 27Z') + p('s2', 'M3 15L16 9L29 15L16 21Z') + p('bl', 'M3 9L16 3L29 9L16 15Z'),
-  materialSphere: '<circle cx="16" cy="16" r="13" fill="#0b3a78"/>' + `<path fill="#62b8f5" d="${ESFERA_XADREZ}"/>` + '<circle cx="16" cy="16" r="13" fill="url(#ic-esfera-volume)"/>' + '<ellipse cx="11.6" cy="10.2" rx="3.2" ry="2.2" transform="rotate(-35 11.6 10.2)" fill="url(#ic-esfera-brilho)"/>' + '<circle class="ic-ln" cx="16" cy="16" r="13"/>',
+  materialSphere: '<circle cx="16" cy="16" r="13" fill="var(--accent)"/>' + `<path fill="var(--accent-fg)" d="${ESFERA_XADREZ}"/>` + '<circle cx="16" cy="16" r="13" fill="url(#ic-esfera-volume)"/>' + '<ellipse cx="11.6" cy="10.2" rx="3.2" ry="2.2" transform="rotate(-35 11.6 10.2)" fill="url(#ic-esfera-brilho)"/>' + '<circle class="ic-ln" cx="16" cy="16" r="13"/>',
   paintBucket:
     p('s2', 'M11 8L21 16L14 25L4 17Z') +
     p('s3', 'M11 8L21 16L19 18L9 10Z') +
@@ -209,6 +212,8 @@ const P: Record<string, string> = {
   up: 'M6 14l6-6 6 6M12 8v12',
   down: 'M6 10l6 6 6-6M12 16V4',
   close: 'M6 6l12 12M18 6 6 18',
+  star: 'M12 3.5l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.9l6-.9z',
+  starFilled: 'M12 3.5l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.9l6-.9zM12 8v8',
   eyedropper: 'M18.5 3.5a2.1 2.1 0 0 1 3 3l-2.6 2.6 1.4 1.4-1.4 1.4-1.4-1.4-7.9 7.9c-.6.6-1.4 1-2.2 1.1L4.5 20l.5-2.9c.1-.8.5-1.6 1.1-2.2l7.9-7.9-1.4-1.4L14 4.2l1.4 1.4z',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01',
   reset: 'M4 12a8 8 0 1 0 2.3-5.6L4 9M4 4v5h5',
@@ -255,8 +260,8 @@ export function IconDefs(): ReactElement {
         <radialGradient id="ic-esfera-volume" cx="0.38" cy="0.32" r="0.85">
           <stop offset="0" stopColor="#ffffff" stopOpacity={0.32} />
           <stop offset="0.35" stopColor="#ffffff" stopOpacity={0} />
-          <stop offset="0.62" stopColor="#00243f" stopOpacity={0} />
-          <stop offset="1" stopColor="#00243f" stopOpacity={0.7} />
+          <stop offset="0.62" stopColor="var(--accent-soft)" stopOpacity={0} />
+          <stop offset="1" stopColor="var(--accent-soft)" stopOpacity={0.7} />
         </radialGradient>
         <radialGradient id="ic-esfera-brilho" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor="#ffffff" stopOpacity={0.95} />

@@ -36,6 +36,7 @@ const LINEARES: Record<string, string> = {
   stair: 'stairTool.ts',
   stairrun: 'stairRunTool.ts',
   ramp: 'rampTool.ts',
+  brise: 'briseTool.ts',
   angularDimension: 'angularDimensionTool.ts',
   // Topografia: as curvas de nível são polilinhas desenhadas pelo núcleo comum (os pontos soltos são cliques únicos).
   terrain: 'terrainTool.ts',
@@ -47,6 +48,12 @@ const LINEARES: Record<string, string> = {
   // Linhas de propriedade (lote): o polígono é desenhado pelo núcleo comum (Enter ou C fecha).
   lot: 'lotTool.ts',
   beam: 'beamTool.ts',
+  // Tubo (ficha C5): trecho reto entre dois pontos; o comprimento digitado vem do núcleo comum.
+  tubo: 'tuboTool.ts',
+  // Eletroduto (ficha C3): mesmo motor de traço do Tubo, configurado para o contexto elétrico.
+  eletroduto: 'tuboTool.ts',
+  // Rota de fuga (ficha M98): polilinha de cliques pelo núcleo comum (RascunhoPolilinha).
+  rotaFuga: 'rotaFugaTool.ts',
   // SUPLEMENTOS (fase H): a ferramenta de suplemento recebe os pontos já com os snaps do núcleo comum.
   plugin: 'pluginTool.ts',
 };
@@ -63,11 +70,15 @@ const EXCECOES_TODO: Record<string, string> = {
 /** Ferramentas que não traçam elemento linear (seleção, edição, inserção por clique único, anotação pontual). */
 const SEM_TRACADO = new Set([
   'select', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'move', 'copy', 'rotate', 'mirror', 'array',
-  'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'measure', 'level', 'rehost', 'attachroof', 'detachroof', 'text', 'room', 'tag', 'paste', 'column', 'footing', 'component', 'furniture',
+  'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'measure', 'level', 'rehost', 'attachroof', 'detachroof', 'detachall', 'pool', 'poolContour', 'openingFace', 'openingShaft', 'text', 'room', 'tag', 'paste', 'column', 'footing', 'component', 'furniture',
   // Anotações pontuais (um clique): cota de nível, cota de coordenada e seta de norte; e a cota de ponto do terreno.
   'spotElevation', 'spotCoordinate', 'northArrow', 'terrainSpot',
   // Definir norte (N3): dois cliques só medem o ângulo; não criam elemento no modelo.
   'defineNorth',
+  // Ficha M12 implementou `ligar` (2 cliques), M15 `pecaLinha` (1 clique sobre o eixo do tubo) e M96 `gradeAmbiente` (1 clique
+  // no ambiente + Enter): não traçam polilinha, portanto ficam em SEM_TRACADO. `rotaFuga` (M98) traça polilinha pelo núcleo
+  // comum e está em LINEARES. Bandeja e Interruptor seguem placeholders da M01, sem traçado.
+  'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente',
 ]);
 
 function idsDoRegistro(): string[] {

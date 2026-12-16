@@ -1,19 +1,7 @@
+/* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
-import {
-  dimmerDaLuzDaInstancia,
-  familiaDoComponente,
-  isComponent,
-  luzDaInstancia,
-  luzDaInstanciaAcesa,
-  meshHashOf,
-  metalDoMaterial,
-  parseSlot,
-  pbrEstendidoDoContrato,
-  slotDeComponente,
-  type Material,
-  type Project,
-  type SobreposicoesDe,
-} from '@hestia/model';
+import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
+import { esquadriasDaCortina, lerIdEsquadriaCortina } from '@hestia/engine';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -131,6 +119,10 @@ export function extractElementMeshes(
   const materialDoGrupo = (chave: string, id: string): string | null => {
     if (chave === '') return materialIdOf(id);
     if (!materialIdsValidos || materialIdsValidos.has(chave)) return chave;
+    const veio = lerVeio(chave);
+    if (veio !== null && materialIdsValidos.has(veio.base)) return chave;
+    const dec = decodificarChaveMaterialDaCamada(chave);
+    if (dec.baseId !== chave && materialIdsValidos.has(dec.baseId)) return chave;
     const i = chave.lastIndexOf('#');
     if (i > 0) {
       const base = chave.slice(0, i);
@@ -149,7 +141,7 @@ export function extractElementMeshes(
 
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || !mesh.geometry.getAttribute('position')) return;
+    if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || o.userData.naoRender === true || !mesh.geometry.getAttribute('position')) return;
     const matDaMalha = typeof mesh.userData.materialId === 'string' ? (mesh.userData.materialId as string) : '';
     const total = mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.getAttribute('position').count;
     const donos = mesh.userData.donos as string[] | undefined;
@@ -197,8 +189,22 @@ export function extractElementMeshes(
 
 type Typed = { typeId?: string; levelId?: string; kind: string; id: string; name?: string };
 
-/** Materiais das camadas do tipo do elemento (em ordem, sem repetir). */
+/** Materiais das camadas (ou da esquadria) do tipo do elemento (em ordem, sem repetir). */
 function materialIdsOf(p: Project, e: Typed): string[] {
+  if (e.kind === 'terrain') return [materialDoTerrenoNoRender(p, e as unknown as Terrain)];
+  if (e.kind === 'terrainRegion') return [materialDaRegiaoNoRender(p, e as unknown as TerrainRegion)];
+  if (e.kind === 'door' || e.kind === 'window') {
+    const ot = e.typeId ? p.openingTypes[e.typeId] : undefined;
+    if (!ot) return [];
+    const list = [
+      ot.frameMaterialId,
+      ot.leafMaterialId,
+      ot.glassMaterialId,
+      ot.hardwareMaterialId,
+      ot.threshold?.materialId,
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+    return [...new Set(list)];
+  }
   const tipos = [p.wallTypes, p.floorTypes, p.slabTypes, p.ceilingTypes, p.roofTypes, p.stairTypes, p.rampTypes] as unknown as Array<Record<string, { layers?: Array<{ materialId: string }> } | undefined>>;
   const t = e.typeId ? tipos.map((m) => m[e.typeId!]).find(Boolean) : undefined;
   return [...new Set((t?.layers ?? []).map((l) => l.materialId))];
@@ -295,10 +301,33 @@ export function buildSceneContent(
     const e = el as unknown as Typed;
     materialPrincipal.set(e.id, materialIdsOf(project, e)[0] ?? null);
   }
+  // Portas e janelas das células da parede cortina: não são elementos do projeto (o 3D as desenha com um id virtual), mas
+  // são sólidos da cena como qualquer esquadria.
+  const virtuais = new Map(esquadriasDaCortina(project).map((q) => [q.id, q.opening as unknown as Typed] as const));
+  for (const [id, o] of virtuais) materialPrincipal.set(id, materialIdsOf(project, o)[0] ?? null);
   // Os componentes da biblioteca desenham com os ids de `MATERIAIS_DE_COMPONENTE` (acabamentos e as cinco bases), que não
   // estão em `project.materials`: sem eles no conjunto válido o grupo cairia no material principal (null). O `SceneMaterial`
-  // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto.
-  const materiaisValidos = new Set([...Object.keys(project.materials), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
+  // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto. Terrenos e regiões usam a
+  // biblioteca única (grama, terra, brita, cascalho) mesmo quando o projeto ainda não tem o material gravado.
+  const materiaisCena: Record<string, Material> = { ...project.materials };
+  const incluirMaterialTerreno = (id: string | undefined): void => {
+    if (!id || materiaisCena[id]) return;
+    const m = materialDoCatalogoUnico(id);
+    if (m) materiaisCena[id] = m;
+  };
+  for (const el of Object.values(project.elements)) {
+    if (isTerrain(el)) {
+      incluirMaterialTerreno(materialDoTerrenoNoRender(project, el));
+      incluirMaterialTerreno(el.materialId);
+      const tipo = tipoDoTerreno(project.settings, el);
+      incluirMaterialTerreno(tipo?.superficieMaterialId);
+      incluirMaterialTerreno(tipo?.soloMaterialId);
+    } else if (isTerrainRegion(el)) {
+      incluirMaterialTerreno(materialDaRegiaoNoRender(project, el));
+      incluirMaterialTerreno(el.materialId);
+    }
+  }
+  const materiaisValidos = new Set([...Object.keys(materiaisCena), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
   const meshes = root
     ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
     : new Map<string, SceneMesh>();
@@ -309,7 +338,7 @@ export function buildSceneContent(
   // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
   // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
   const ctx: ContextoMaterial = {
-    materiais: project.materials,
+    materiais: materiaisCena,
     componentes: MATERIAIS_DE_COMPONENTE,
     vidro: APARENCIA_VIDRO,
     assets: project.furniture?.assets ?? {},
@@ -344,7 +373,8 @@ export function buildSceneContent(
     const brilhoDifusor = luzCena?.visibleLamp === true && dimmer > 0 ? Math.round(18 * dimmer * 100) / 100 : 0;
     const corDifusor = luzCena?.diffuserColor ?? luzCena?.color ?? '#ffffff';
     const instancia = el.sobreposicoes;
-    if (!instancia && !(brilhoDifusor > 0)) continue;
+    const temVeio = malha.groups.some((g) => typeof g.materialId === 'string' && lerVeio(g.materialId) !== null);
+    if (!instancia && !(brilhoDifusor > 0) && !temVeio) continue;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
     if (instancia) {
       for (const slot of Object.keys(instancia).sort()) {
@@ -358,6 +388,31 @@ export function buildSceneContent(
     const grupos = malha.groups.map((g) => {
       let materialId = g.materialId;
       if (!materialId) return g;
+      const veio = lerVeio(materialId);
+      if (veio !== null) {
+        // Veio variado por tábua: a mesma textura deslocada (mesma conta do 3D), sem trocar material nem cor.
+        const slot = slotDeComponente(veio.base);
+        const r0 = resolverMaterial(ctx, { tipo: 'componente', materialId: veio.base, ...(instancia ? { instancia } : {}) }, slot);
+        const m0 = r0?.material;
+        if (r0 === null || m0 === undefined || Object.keys(m0.texturas).length === 0 || instancia?.[slot] !== undefined) {
+          materialId = r0?.id ?? veio.base;
+          if (r0 !== null && r0.id !== veio.base && instancia) variantesDeComponente.set(r0.id, { materialId: veio.base, instancia });
+          mudou = true;
+          return { ...g, materialId };
+        }
+        const a = ajusteDoVeio(veio.tipo, veio.variante, m0.mapeamento.sizeM);
+        const sintetica: SobreposicoesDe = {
+          ...(instancia ?? {}),
+          [slot]: { tipo: 'ajuste', mapeamento: { deslocamentoM: [m0.mapeamento.deslocamentoM[0] + a.dx, m0.mapeamento.deslocamentoM[1] + a.dy], rotacaoGraus: m0.mapeamento.rotacaoGraus + a.rotacaoExtra } },
+        };
+        const r = resolverMaterial(ctx, { tipo: 'componente', materialId: veio.base, instancia: sintetica }, slot);
+        if (r) {
+          variantesDeComponente.set(r.id, { materialId: veio.base, instancia: sintetica });
+          materialId = r.id;
+        } else materialId = veio.base;
+        mudou = true;
+        return { ...g, materialId };
+      }
       if (instancia) {
         const r = resolverMaterial(ctx, { tipo: 'componente', materialId, instancia }, slotDeComponente(materialId));
         if (r && r.id !== materialId) {
@@ -392,6 +447,8 @@ export function buildSceneContent(
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
     if (e.kind === 'furniture') continue; // blocos: entidades por instância, abaixo
+    // A linha de divisa do lote é anotação da vista 3D de trabalho: não entra no render fotorrealista.
+    if (e.kind === 'lot') continue;
     // A5: componente da biblioteca com a mesma visibilidade do 3D (`buildComponentSolids` desenha na categoria genérica).
     // Oculto ⇒ não vira entidade (o `diffScene` manda `entity.remove`; reexibir manda `entity.add`).
     if (isComponent(el) && !blocoVisivel(el, visibilidade)) continue;
@@ -409,8 +466,25 @@ export function buildSceneContent(
       visible: true,
     });
   }
-  for (const m of Object.values(project.materials)) {
-    // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto).
+  // Só as que o 3D desenhou: cortina oculta não tem malha, e a esquadria dela também não vira entidade.
+  for (const [id, mesh] of meshes) {
+    const celula = lerIdEsquadriaCortina(id);
+    if (!celula) continue;
+    const o = virtuais.get(id);
+    const parede = project.elements[celula.wallId] as unknown as Typed | undefined;
+    const mats = o ? materialIdsOf(project, o) : [];
+    entities.push({
+      id,
+      kind: o?.kind ?? 'door',
+      ...(parede?.levelId ? { levelId: parede.levelId } : {}),
+      ...(mats.length ? { materialIds: mats } : {}),
+      transform: [...IDENTITY_MATRIX],
+      mesh,
+      visible: true,
+    });
+  }
+  for (const m of Object.values(materiaisCena)) {
+    // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto ou da biblioteca de terreno).
     const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
     if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
     guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: m.id }));
@@ -422,12 +496,13 @@ export function buildSceneContent(
   for (const e of entities) {
     for (const g of e.mesh?.groups ?? []) {
       const id = g.materialId;
-      if (id && !materiais.has(id) && MATERIAIS_DE_COMPONENTE[id]) componentesUsados.add(id);
+      if (id && !materiais.has(id) && (MATERIAIS_DE_COMPONENTE[id] || project.materials[id])) componentesUsados.add(id);
     }
   }
   for (const id of [...componentesUsados].sort()) {
-    const m = MATERIAIS_DE_COMPONENTE[id]!;
-    const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
+    const m = project.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    if (!m) continue;
+    const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
     if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
     guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
   }
@@ -438,10 +513,18 @@ export function buildSceneContent(
   }
   // Difusores iluminados por luminárias com `lampadaVisivel: true` (`G-luminarias`).
   for (const [id, d] of [...difusoresEmissivos].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const base =
-      materiais.get(d.baseId) ??
-      resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId })?.scene ??
-      resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId })?.scene;
+    let base = materiais.get(d.baseId);
+    if (!base) {
+      // O difusor herda a textura do material base; se o base não entrou na cena por outro caminho, a `SceneTexture`
+      // procedural dele precisa entrar aqui, senão o material referencia uma textura que não existe no snapshot e o
+      // sidecar recusa a cena inteira (primeiro frame que nunca chega).
+      const r = resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId }) ?? resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId });
+      if (r) {
+        const procedural = procedurais ? texturaProceduralDoMaterial(r.material) : null;
+        if (procedural) sceneTextures.set(procedural.id, procedural);
+        base = r.scene;
+      }
+    }
     const sceneMat: SceneMaterial = {
       ...(base ?? { id, name: id, color: d.color, gloss: 0.3, opacity: 1 }),
       id,
@@ -463,6 +546,19 @@ export function buildSceneContent(
     const materialId = id.slice(0, i);
     if (!ctx.materiais[materialId] || !aparenciaDoTipo(id.slice(i + 1))) continue;
     guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId, vidro: id.slice(i + 1) }));
+  }
+  // Variantes por camada com escala/rotação de textura (`<baseId>@tx:<escala>:<rotacao>`).
+  const camadasTx = new Set<string>();
+  for (const e of entities) for (const g of e.mesh?.groups ?? []) if (g.materialId?.includes('@tx:')) camadasTx.add(g.materialId);
+  for (const id of [...camadasTx].sort()) {
+    if (materiais.has(id)) continue;
+    const dec = decodificarChaveMaterialDaCamada(id);
+    const base = project.materials[dec.baseId];
+    if (!base) continue;
+    const ajustado = aplicarTexturaDoMaterial(base, dec);
+    const tx = texturasDoMaterial(ajustado, texturas.catalogo, texturas.base);
+    if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
+    guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: id }));
   }
   const doBloco = blocosDaCena(project, ctx, blocos, visibilidade);
   entities.push(...doBloco.entities);

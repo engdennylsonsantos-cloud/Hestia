@@ -98,6 +98,60 @@ pub fn local_tonemap_gain(luma: f32, base_log_luma: f32, strength: f32) -> f32 {
     (out_log - log_l).exp2().clamp(LOCAL_TONEMAP_GAIN_MIN, LOCAL_TONEMAP_GAIN_MAX)
 }
 
+/// Joelho unilateral da compressão regional de claros (`log2` do pico exposto ~0,73): sombras e tons médios abaixo ficam intactos.
+pub const REGIONAL_HIGHLIGHT_KNEE_LOG2: f32 = -0.58;
+
+/// Balanço de branco parcial para fontes quentes ~2700 K: adapta apenas superfícies iluminadas em laranja/quente
+/// (deixando paredes brancas como branco levemente quente) sem alterar céu noturno ou água azulada.
+#[must_use]
+pub fn partial_warm_wb_rgb(color: [f32; 3], strength: f32) -> [f32; 3] {
+    let k = strength.clamp(0.0, 1.0);
+    let cl = color.map(|v| v.max(0.0));
+    let peak = cl[0].max(cl[1]).max(cl[2]);
+    if k <= 1e-4 || peak <= 1e-6 || !peak.is_finite() {
+        return cl;
+    }
+    let u = (((cl[0] - cl[2]) / peak - 0.05) / 0.40).clamp(0.0, 1.0);
+    let warm_w = u * u * (3.0 - 2.0 * u);
+    let tint = [cl[0] * 0.76, cl[1], cl[2] * 1.58];
+    let l_in = luma_rec709(cl);
+    let l_out = luma_rec709(tint).max(1e-6);
+    let scale = l_in / l_out;
+    let t = k * warm_w;
+    [
+        cl[0] + (tint[0] * scale - cl[0]) * t,
+        cl[1] + (tint[1] * scale - cl[1]) * t,
+        cl[2] + (tint[2] * scale - cl[2]) * t,
+    ]
+}
+
+/// Ganho unilateral por região (`<= 1,0`) para comprimir apenas zonas superexpostas (interiores acesos à noite,
+/// horizonte claro no poente, áreas muito claras ao sol) sem escurecer sombras, céu noturno, Lua ou emissores.
+#[must_use]
+pub fn regional_highlight_gain(peak_luma: f32, base_log_peak: f32, strength: f32) -> f32 {
+    let k = strength.clamp(0.0, 1.0);
+    if k <= 1e-4 || !peak_luma.is_finite() || peak_luma <= 1e-6 || !base_log_peak.is_finite() {
+        return 1.0;
+    }
+    if base_log_peak <= REGIONAL_HIGHLIGHT_KNEE_LOG2 {
+        return 1.0;
+    }
+    let log_p = peak_luma.max(1e-4).log2();
+    let excess = base_log_peak - REGIONAL_HIGHLIGHT_KNEE_LOG2;
+    let headroom = 2.0 + (0.62 - 2.0) * k;
+    let base_out = REGIONAL_HIGHLIGHT_KNEE_LOG2 + excess / (1.0 + excess / headroom);
+    let detail = log_p - base_log_peak;
+    let detail_out = if detail < 0.0 {
+        detail * (1.0 + 0.12 * k)
+    } else {
+        let d_diff = detail / (1.0 + detail * 0.72 * k);
+        let u = ((detail - 2.0) / 1.2).clamp(0.0, 1.0);
+        let t_em = u * u * (3.0 - 2.0 * u);
+        d_diff + (detail.min(3.8) - d_diff) * t_em
+    };
+    ((base_out + detail_out) - log_p).exp2().clamp(0.02, 1.0)
+}
+
 /// Referência CPU do balanço de branco automático gray-world robusto: recebe `(rgb_hdr, depth_raw)`.
 /// Ignora céu (`depth_raw <= 0`), pretos extremos e fontes emissivas/estouradas.
 #[must_use]
@@ -140,6 +194,9 @@ pub fn estimate_awb_gain(samples: &[([f32; 3], f32)]) -> [f32; 3] {
         (avg_luma / avg[1].max(1e-4)).clamp(AWB_GAIN_MIN, AWB_GAIN_MAX),
         (avg_luma / avg[2].max(1e-4)).clamp(AWB_GAIN_MIN, AWB_GAIN_MAX),
     ];
+    // O balanço de branco corrige a temperatura (eixo azul-amarelo), não o matiz (verde-magenta): sem isto, uma
+    // dominante vermelho-magenta natural (pôr do sol) era "corrigida" somando VERDE e saía verde-oliva nas nuvens.
+    gain[1] = (gain[0] * gain[2]).sqrt();
     let gain_luma = luma_rec709(gain).max(1e-4);
     for c in &mut gain {
         *c /= gain_luma;
@@ -385,6 +442,17 @@ mod tests {
     }
 
     #[test]
+    fn awb_nao_soma_verde_para_corrigir_dominante_magenta_do_poente() {
+        // Parede iluminada pelo poente: muito vermelho, pouco verde, azul médio (dominante vermelho-magenta).
+        let cena = vec![([0.60, 0.16, 0.30], 0.4); 32];
+        let gain = estimate_awb_gain(&cena);
+        // O ganho do verde fica entre o do vermelho e o do azul (média geométrica): só temperatura, sem deslocar o matiz.
+        assert!((gain[1] * gain[1] - gain[0] * gain[2]).abs() < 1e-4, "{gain:?}");
+        assert!(gain[1] <= gain[0].max(gain[2]) && gain[1] >= gain[0].min(gain[2]), "{gain:?}");
+        assert!((luma_rec709(gain) - 1.0).abs() < 1e-4, "{gain:?}");
+    }
+
+    #[test]
     fn agx_e_monotonica_e_dessatura_altas_luzes() {
         let black = agx_tonemap([0.0, 0.0, 0.0]);
         let dark = agx_tonemap([0.02, 0.02, 0.02]);
@@ -441,5 +509,31 @@ mod tests {
         assert_eq!(starburst_intensity(5.0, 0.0), 0.0);
         assert_eq!(starburst_intensity(1.5, 1.0), 0.0);
         assert!(starburst_intensity(6.0, 1.0) > 0.0);
+    }
+
+    #[test]
+    fn regional_highlight_gain_comprime_parede_clara_preservando_emissor_e_contraste() {
+        // Sombra/meio-tom abaixo do joelho permanece intocado (ganho = 1.0).
+        assert_eq!(regional_highlight_gain(0.25, -2.0, 0.95), 1.0);
+        // Parede interna clara superexposta é contida para manter móveis/relevo legíveis.
+        let wall_gain = regional_highlight_gain(3.0, 1.5, 0.95);
+        assert!(wall_gain < 0.75, "parede superexposta precisa compressão: {wall_gain}");
+        // Emissor pequeno e brilhante (detalhe alto acima do entorno) preserva mais pico que a parede ao redor.
+        let emitter_gain = regional_highlight_gain(14.0, 1.5, 0.95);
+        assert!(emitter_gain * 14.0 > wall_gain * 3.0 * 2.0, "emissor deve seguir visível sobre a parede");
+    }
+
+    #[test]
+    fn partial_warm_wb_rgb_atenua_laranja_mantendo_luminancia() {
+        let warm_wall = [1.0_f32, 0.58, 0.28];
+        let unchanged = partial_warm_wb_rgb(warm_wall, 0.0);
+        assert_eq!(unchanged, warm_wall);
+
+        let wb = partial_warm_wb_rgb(warm_wall, 0.85);
+        assert!(wb[2] > warm_wall[2], "balanço parcial sobe azul na parede iluminada: {wb:?}");
+        assert!(wb[0] < warm_wall[0], "balanço parcial reduz excesso de vermelho: {wb:?}");
+        let lin = luma_rec709(warm_wall);
+        let lout = luma_rec709(wb);
+        assert!((lin - lout).abs() < 0.02, "luminância preservada: {lin} vs {lout}");
     }
 }

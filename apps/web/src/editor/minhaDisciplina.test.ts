@@ -4,9 +4,9 @@ import { useUi } from './state.ts';
 import { visibilityOf } from './viewVisibility.ts';
 
 /*
- * Minha disciplina (decisão 0060, adendo 3, decisão 5): a disciplina de trabalho é pessoal, mora só na sessão e
- * muda o tom das categorias da planta. Valores literais da tabela §4.2 (linha Arquitetura e linha Estrutura).
- * Nenhum teste aqui grava `minhaDisciplina` no projeto.
+ * Disciplina única da vista (decisão 0063): a disciplina de trabalho é a da própria vista (Level.discipline,
+ * PlanView.discipline, SectionView.discipline, View3DSettings.discipline) e muda o tom das categorias da planta.
+ * Valores literais da tabela §4.2 (linha Arquitetura e linha Estrutura). O valor de sessão antigo é ignorado.
  */
 
 afterEach(() =>
@@ -35,7 +35,7 @@ const vista = (planViewId: string | null, minhaDisciplina: Discipline | null) =>
   viewTemp: {},
 });
 
-describe('minha disciplina pessoal muda o tom por categoria (adendo 3, decisão 5)', () => {
+describe('a disciplina da vista muda o tom por categoria (decisão 0063)', () => {
   it('sem minhaDisciplina, a planta padrão (Arquitetura) mantém o desenho de hoje', () => {
     const p = projetoBase();
     const vis = visibilityOf(p, vista(null, null));
@@ -44,14 +44,16 @@ describe('minha disciplina pessoal muda o tom por categoria (adendo 3, decisão 
     expect(vis.revealed.size).toBe(0);
   });
 
-  it("com minhaDisciplina 'estrutura' na planta padrão, parede/porta ficam em meio-tom e pilar/viga normais", () => {
+  it("com a vista de Estrutura na planta padrão, parede/porta ficam em meio-tom e pilar/viga normais", () => {
     const p = projetoBase();
     const parede = doTipo(p, 'wall');
     const porta = doTipo(p, 'door');
     const pilar = elementoForjado(p, 'col_teste', 'column');
     const viga = elementoForjado(p, 'viga_teste', 'beam');
 
-    const vis = visibilityOf(p, vista(null, 'estrutura'));
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da vista, não a de sessão.
+    p.levels = p.levels.map((l) => (l.id === 'lv_0' ? { ...l, discipline: 'estrutura' } : l));
+    const vis = visibilityOf(p, vista(null, null));
     expect(vis.halftone.has(parede.id)).toBe(true);
     expect(vis.halftone.has(porta.id)).toBe(true);
     expect(vis.hidden.has(parede.id)).toBe(false);
@@ -61,34 +63,40 @@ describe('minha disciplina pessoal muda o tom por categoria (adendo 3, decisão 
     expect(vis.hidden.has(viga.id)).toBe(false);
   });
 
-  it("com minhaDisciplina 'estrutura' numa planta de Elétrico, o tom de Estrutura vence o da planta", () => {
+  it("com uma planta de Estrutura, o tom de Estrutura vence o da planta de Elétrico", () => {
     const p = projetoBase();
-    p.planViews = [makePlanView({ id: 'pv_ele', levelId: 'lv_0', name: 'Elétrico', discipline: 'eletrico' })];
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da vista; duas plantas no mesmo nível.
+    p.planViews = [
+      makePlanView({ id: 'pv_ele', levelId: 'lv_0', name: 'Elétrico', discipline: 'eletrico' }),
+      makePlanView({ id: 'pv_est', levelId: 'lv_0', name: 'Estrutura', discipline: 'estrutura' }),
+    ];
     const parede = doTipo(p, 'wall');
     const pilar = elementoForjado(p, 'col_teste', 'column');
 
-    // Sem minha disciplina, a planta de Elétrico põe Arquitetura e Estrutura em meio-tom (§4.2, linha Elétrico).
+    // Na planta de Elétrico, Arquitetura e Estrutura ficam em meio-tom (§4.2, linha Elétrico).
     const semMinha = visibilityOf(p, vista('pv_ele', null));
     expect(semMinha.halftone.has(parede.id)).toBe(true);
     expect(semMinha.halftone.has(pilar.id)).toBe(true);
 
-    // Com a disciplina de trabalho Estrutura, a parede continua em meio-tom e o pilar passa a normal.
-    const comMinha = visibilityOf(p, vista('pv_ele', 'estrutura'));
-    expect(comMinha.halftone.has(parede.id)).toBe(true);
-    expect(comMinha.halftone.has(pilar.id)).toBe(false);
-    expect(comMinha.hidden.has(pilar.id)).toBe(false);
+    // Na planta de Estrutura, a parede continua em meio-tom e o pilar passa a normal.
+    const comVista = visibilityOf(p, vista('pv_est', null));
+    expect(comVista.halftone.has(parede.id)).toBe(true);
+    expect(comVista.halftone.has(pilar.id)).toBe(false);
+    expect(comVista.hidden.has(pilar.id)).toBe(false);
   });
 
-  it('voltar minhaDisciplina para null restaura os tons da planta (o cache não reaproveita o tom anterior)', () => {
-    const p = projetoBase();
-    const parede = doTipo(p, 'wall');
+  it('trocar a disciplina da vista restaura os tons da planta (o cache não reaproveita o tom anterior)', () => {
+    const base = projetoBase();
+    const parede = doTipo(base, 'wall');
 
-    useUi.setState({ minhaDisciplina: 'estrutura' });
-    const comMinha = visibilityOf(p, vista(null, 'estrutura'));
-    expect(comMinha.halftone.has(parede.id)).toBe(true);
+    // premissa atualizada (decisão 0063 / dono 10/12): a disciplina é a da vista; cada comando do store cria um projeto novo.
+    const comVista = structuredClone(base);
+    comVista.levels = comVista.levels.map((l) => (l.id === 'lv_0' ? { ...l, discipline: 'estrutura' } : l));
+    expect(visibilityOf(comVista, vista(null, null)).halftone.has(parede.id)).toBe(true);
 
-    useUi.setState({ minhaDisciplina: null });
-    const semMinha = visibilityOf(p, vista(null, null));
+    const semDisciplina = structuredClone(comVista);
+    semDisciplina.levels = semDisciplina.levels.map((l) => (l.id === 'lv_0' ? { ...l, discipline: undefined } : l));
+    const semMinha = visibilityOf(semDisciplina, vista(null, null));
     expect(semMinha.halftone.has(parede.id)).toBe(false);
     expect(semMinha.hidden.has(parede.id)).toBe(false);
   });

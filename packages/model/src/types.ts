@@ -3,10 +3,12 @@ import type { DimensionElementRef, DimensionStyle } from './dimensionContract.ts
 import type { TagFamily } from './tagFamily.ts';
 import type { LotFamily, TerrainTextFamily } from './terrainLotFamilies.ts';
 import type { TerrainType } from './terrainTipo.ts';
-import type { NorthArrowFamily, RevisionCloudFamily, SpotFamily, TextFamily } from './annotationFamilies.ts';
+import type { NorthArrowFamily, RevisionCloudFamily, RoomLabelFamily, SpotFamily, TextFamily } from './annotationFamilies.ts';
 import type { DimensionFamily } from './dimensionFamily.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
+import type { Pool, PoolType } from './poolTypes.ts';
+import type { Brise, TipoBrise } from './briseTypes.ts';
 import type { Ramp, RampType } from './rampTypes.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -15,24 +17,32 @@ import type { Localizacao } from './localizacao.ts';
 import type { Mass } from './massTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
 import type { ViewRange } from './viewRange.ts';
-import type { Sheet } from './sheet.ts';
+import type { Sheet, SheetViewLabelConfig } from './sheet.ts';
+import type { SheetTemplate, StampTemplate } from './stamp.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
 import type { UserPenSet } from './penSets.ts';
 import type { LineStyle } from './lineStyles.ts';
+import type { FilledRegionType } from './filledRegionTypes.ts';
 import type { SectionAnnotations, SectionDimRef } from './sectionAnnotations.ts';
 import type { Opening, OpeningLineConvention, OpeningType } from './openingTypes.ts';
 import type { ProfilePreset } from './openingComposition.ts';
 import type { Familia } from './familia/tipos.ts';
+import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
+import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
+import type { ComandoEletrico, DimensionamentoEletrico, EdicaoTipoTubulacao, FiltroSistemasVista, NotaProjetoEditada, RotaFuga } from './mep029Tipos.ts';
+import type { EtiquetasMep } from './etiquetasMep.ts';
 import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
 import type { ProjectRender } from './renderSettings.ts';
 import type { Discipline, PlanView } from './planView.ts';
+import type { PlanProjection } from './projections.ts';
 import type { View3DView } from './view3dViews.ts';
 import type { DisciplineProfile, ProjectDiscipline } from './disciplineProfile.ts';
+import type { ChaveDePeca } from './categoriasDePeca.ts';
 import type { DxfLayerStyle } from './dxfLayerStyle.ts';
 import type { CadDrawing } from './cad.ts';
 import type { CopyLink } from './copyLink.ts';
@@ -44,6 +54,7 @@ import type { Footing, FootingType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
+import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -54,12 +65,17 @@ export type Id = string;
 /** v28: tríade estrutural (pilar, viga, sapata): a migração 27 → 28 popula os tipos padrão ausentes. */
 /** v27: `Wall.tilt` (parede inclinada, opcional; ausente = vertical): a migração 26 → 27 só avança a versão. */
 /** v26: massa conceitual (`Mass`, kind 'mass'). Arquivo antigo não tem massas: a migração 25 → 26 só avança a versão. */
-export const SCHEMA_VERSION = 33;
+/** v34: `Component.inclinacao`, `Component.ligacoes` e `Project.sistemasMep` (ADR 0061, ficha B1). A migração 33 → 34 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos e os apagaria ao salvar. */
+/** v35: `Project.circuitosEletricos` e `Project.quadrosEletricos` (ficha C4), `Corpo.furar` (D2) e `Ligacao.flexivel` (F2). A migração 34 → 35 é identidade: tudo é opcional e aditivo; o bump existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar (agora o recusa). */
+/** v37: campos novos da 0.2.9, todos opcionais e aditivos (ficha M00): `Project.tiposTubulacaoEdicoes`, `notasProjeto`, `comandosEletricos`, `proximoPassoIgnorados`, `dimensionamentoEletrico`, `rotasFuga`, `Component.caixaId` e o filtro `sistemas` em `Level`, `PlanView`, `SectionView` e `View3DSettings`. A migração 36 → 37 é identidade; o bump existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar (agora o recusa). Número final decidido na junção com a main. */
+export const SCHEMA_VERSION = 37;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
+export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
+export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
 export type { Ramp, RampInputMode, RampNormProfile, RampNormRow, RampShape, RampType } from './rampTypes.ts';
 export type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 export type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -76,7 +92,7 @@ export type LayerFunction = 'structure' | 'substrate' | 'thermal' | 'membrane' |
  * `rcConcrete`, `stone`, `gravel`, `sand`, `eps`, `woolZigzag`, `gypsum`, `timberEnd`, `steel`) são aditivos: arquivos antigos
  * continuam válidos.
  */
-export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel';
+export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel' | 'horizontal' | 'vertical' | 'fill' | 'grass' | 'glass';
 
 export interface Material {
   id: Id;
@@ -123,6 +139,8 @@ export interface Layer {
    * como antes. Só pisos e lajes.
    */
   limiteExterno?: LayerLimiteExterno;
+  /** Ajuste opcional da textura PBR na camada (escala em m e rotação em graus, ex. 0/45/90). Sem migração de esquema. */
+  textura?: { escalaMetros?: number; rotacao?: number };
 }
 
 /**
@@ -238,6 +256,8 @@ export interface Level {
   graphics?: ViewGraphics;
   /** Elementos/categorias ocultos na planta de piso deste nível (Hide in View). */
   hidden?: ViewHidden;
+  /** Filtro de sistemas da planta padrão deste nível (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
   /**
    * Disciplina da planta PADRÃO deste nível (ausente = `DEFAULT_DISCIPLINE`, arquitetura, que é o comportamento de
    * hoje). Dado inválido é ignorado na leitura (cai na padrão), nunca quebra.
@@ -263,6 +283,11 @@ export interface Level {
   symbols?: SymbolAnnotation[];
   /** Linhas de separação de ambiente (decisão 0031 §3; Revit: Room Separation Line); ausente = nenhuma. */
   roomSeparators?: RoomSeparator[];
+  /**
+   * Projeções entre plantas desta planta de piso (issue #64). Ausente = a linha predefinida (planta do nível acima,
+   * contorno externo, tracejada); lista vazia = nenhuma. Campo opcional e aditivo: não muda `SCHEMA_VERSION`.
+   */
+  projections?: PlanProjection[];
 }
 
 /** Linha de separação de ambiente: divide a área livre entre paredes em dois ambientes (Revit: Room Separation Line). */
@@ -396,8 +421,24 @@ export interface DetailLine {
   sag?: number;
 }
 
-/** Região 2D vista-específica; `mask` cobre a geometria atrás da região. */
-export interface DetailRegion { id: Id; boundary: Vec2[]; color?: string; mask?: boolean; }
+/** Ordem de desenho da região preenchida em relação ao modelo (`'front'` = na frente, `'back'` = atrás). */
+export type DetailRegionPosition = 'front' | 'back';
+
+/** Região 2D vista-específica; pode ter furos, tipo paramétrico e ordem (na frente ou atrás do modelo). */
+export interface DetailRegion {
+  id: Id;
+  boundary: Vec2[];
+  /** Furos internos (anéis fechados); ausente = sem furos. */
+  holes?: Vec2[][];
+  /** Tipo da família de região preenchida (`Project.filledRegionTypes`); ausente só em arquivos antigos antes da conversão. */
+  typeId?: Id;
+  /** Posição em relação ao modelo: `'front'` (padrão) ou `'back'`. */
+  position?: DetailRegionPosition;
+  /** @deprecated Campo legado; migrado na leitura para `typeId`. */
+  color?: string;
+  /** @deprecated Campo legado; migrado na leitura para `typeId` (Máscara). */
+  mask?: boolean;
+}
 
 /** Etiqueta vinculada ao elemento: o valor é consultado no modelo e se atualiza junto com ele. */
 export interface ElementTag {
@@ -485,6 +526,11 @@ export interface Wall {
    * Ausente/false (paredes antigas): só o eixo, como antes.
    */
   attachTopRoofFull?: boolean;
+  /**
+   * Topo anexado ao forro escolhido (comando Anexar topo/base): a parede sobe (ou desce) até a face INFERIOR do forro.
+   * Ausente = nenhum forro escolhido. Cálculo no engine (`wallZRange`), como o telhado e o piso.
+   */
+  attachTopToCeilingId?: Id;
   locationLine: LocationLine;
   /** Inverte qual lado é o externo (padrão: externo à esquerda de a→b). */
   flipped: boolean;
@@ -833,8 +879,12 @@ export interface Room {
   labelLeader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed';
   /** Campos do rótulo compartilhado por todas as vistas. Ausente = ['name']. A planta de área pode sobrescrever via RoomTag. */
   labelFields?: TagField[];
+  /** Família (estilo/tipo) do rótulo do ambiente (`ProjectSettings.roomLabelFamilies`); ausente = a padrão do projeto. */
+  labelFamilyId?: Id;
   /** Categoria do ambiente (Sala, Banho, Circulação…). Ausente = sem categoria. */
   categoryId?: Id;
+  /** Percentual próprio da área construída (0 a 100), sobrepondo o da categoria. Ausente = o da categoria. */
+  areaPercent?: number;
   /** Deslocamento da base em relação ao nível (m). Ausente = 0. */
   heightOffset?: number;
   /** Pé-direito (m). Ausente = `defaults.wallHeight` (leitura). */
@@ -900,7 +950,41 @@ export interface Generic {
   ifcProperties?: IfcProperty[];
 }
 
-export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture;
+export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
+
+/** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
+export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
+/** Face de uma laje ou forro onde uma peça pode estar presa (a de cima, ou a de baixo/visível). */
+export type FaceDaPlacaHospedeira = 'cima' | 'baixo';
+
+/** Peça hospedada numa parede reta e vertical: acompanha a face quando o hospedeiro é transformado. */
+export interface HospedeiroDePecaParede {
+  tipo: 'parede';
+  id: Id;
+  lado: LadoDaFaceHospedeira;
+  /** Distância (m) do centro da peça ao início `a` da parede, medida no eixo a→b. */
+  aoLongo: number;
+  /** Profundidade (mm) de embutir a partir da face; 0 = frente rente à face. */
+  profundidadeMm: number;
+}
+
+/** Peça hospedada numa laje ou forro: mantém a posição no plano e acompanha a cota da face do hospedeiro. */
+export interface HospedeiroDePecaPlaca {
+  tipo: 'laje' | 'forro';
+  id: Id;
+  face: FaceDaPlacaHospedeira;
+  /** Posição (m) da origem da peça no plano, no mundo. */
+  x: number;
+  y: number;
+  /** Rotação (rad) da peça no plano. */
+  rotacao: number;
+  /** Profundidade (mm) para dentro do hospedeiro a partir da face; 0 = peça rente à face. */
+  profundidadeMm: number;
+}
+
+/** Vínculo de hospedagem de uma peça (0.2.9, campo aditivo): parede, laje ou forro que ela acompanha. */
+export type HospedeiroDePeca = HospedeiroDePecaParede | HospedeiroDePecaPlaca;
+
 /**
  * Instância de um componente (móvel, louça, equipamento) no projeto (ADR 0049). Aponta para uma família do projeto
  * (`Project.componentFamilies`); a geometria sai da resolução da família, nunca é gravada aqui. Mundo = `R(rotation) · E · local + (x, y)`,
@@ -925,6 +1009,8 @@ export interface Component {
   mark: string;
   /** Conjunto ou fila a que o componente pertence (`Project.componentGroups`); ausente = solto. Um componente está em no máximo um. */
   groupId?: Id;
+  /** Dispositivo elétrico (tomada, interruptor...) que está DENTRO desta caixa (instância de família de caixa); ausente = solto (ficha M00). */
+  caixaId?: Id;
   /**
    * Liga/desliga a luz DESTA instância (só tem efeito na família com bloco `luz`); ausente = acesa (ficha W67).
    * Campo aditivo, sem bump de esquema.
@@ -937,6 +1023,29 @@ export interface Component {
    * (`comp_corpo`, `comp_nogueira`…); ausente = nenhuma. Campo aditivo, sem bump de esquema.
    */
   sobreposicoes?: SobreposicoesDe;
+  /**
+   * Inclinação 3D (rad), ADR 0061 §D6: `inclinacao = [inclinação, giro]` e
+   * `mundo = Rz(rotation) · E · Ry(inclinação) · Rz(giro) · local + (x, y, z)`: o `giro` roda a peça em torno do PRÓPRIO eixo Z
+   * local (duto retangular), a `inclinação` a inclina para +X local (0 = vertical, π/2 = deitada). Ausente = `[0, 0]`
+   * (comportamento de sempre). Tubo com caimento e peça inclinada usam este campo.
+   */
+  inclinacao?: [number, number];
+  /** Conexões desta instância por id de ligação da família (MEP); simétricas com a outra ponta. Ausente = nenhuma. */
+  ligacoes?: Record<string, ConexaoComponente>;
+  /**
+   * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
+   * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
+   */
+  hospedeiro?: HospedeiroDePeca;
+  /**
+   * Topo ligado a um nível (0.2.9, campo aditivo, sem bump de esquema), quando a família declara `restricaoTopo`:
+   * ausente ou `null` usa o nível imediatamente acima (como escadas e rampas); a altura acompanha a cota do nível.
+   */
+  topLevelId?: Id | null;
+  /** Folga (m) acima do nível de topo; ausente usa a folga da família (`RestricaoTopoFamilia.offsetPadraoMm`). */
+  topOffset?: number;
+  /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
+  cutHost?: boolean;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -999,6 +1108,10 @@ export interface ProjectSettings {
   tagFamilies?: TagFamily[];
   /** Família usada nas etiquetas novas (ausente = a primeira da lista). */
   defaultTagFamilyId?: Id;
+  /** Famílias (estilos/tipos) do rótulo de ambiente (`rooms.ts`). Ausente = as predefinidas. */
+  roomLabelFamilies?: RoomLabelFamily[];
+  /** Família usada pelos rótulos de ambiente novos/sem família própria. Ausente = a primeira da lista. */
+  defaultRoomLabelFamilyId?: Id;
   /** Famílias de texto, cota de elevação/coordenada, nuvem de revisão e seta norte. */
   textFamilies?: TextFamily[];
   defaultTextFamilyId?: Id;
@@ -1028,6 +1141,10 @@ export interface ProjectSettings {
   units?: UnitsSettings;
   /** Perfil de norma do guarda-corpo do projeto (ausente = `nbr-br`). Só gera avisos. */
   normaGuardaCorpoId?: Id;
+  /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
+  etiquetasMep?: Partial<EtiquetasMep>;
+  /** Conjunto de símbolos ativo do projeto; ausente = o padrão do programa. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntoSimbolosId?: Id;
 }
 
 /** Direção de uma elevação gerada automaticamente. A identidade fica no papel, não no nome editável. */
@@ -1071,6 +1188,12 @@ export interface SectionView {
   a: Vec2;
   b: Vec2;
   depth: number;
+  /**
+   * Vértices intermediários da linha segmentada em planta, do primeiro salto até o último (sem repetir `a`/`b`).
+   * Ausente ou vazio = linha reta a→b, como nos projetos antigos. Cada trecho corta no seu próprio plano e a vista
+   * junta os trechos ao longo do eixo do corte.
+   */
+  vertices?: Vec2[];
   /** Identificação curta da marca (ex.: "A"). Ausente = usa `name`. */
   number?: string;
   /** Título completo para a prancha (ex.: "Corte AA — Escada"). Ausente = usa `name`. */
@@ -1090,8 +1213,23 @@ export interface SectionView {
   auto?: true;
   /** Elementos/categorias ocultos nesta vista de corte/elevação (Hide in View). */
   hidden?: ViewHidden;
+  /** Filtro de sistemas desta vista de corte/elevação (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
+  /** Conjunto de símbolos desta vista; ausente = o do projeto. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntoSimbolosId?: Id;
   /** Cotas, textos e detalhes pertencentes só a esta vista de corte/elevação. */
   annotations?: SectionAnnotations;
+  /**
+   * Disciplina de trabalho da vista (como `Level.discipline` na planta padrão e `PlanView.discipline` nas demais).
+   * Ausente = Arquitetura, o desenho de sempre; não muda `SCHEMA_VERSION` porque é aditivo.
+   */
+  discipline?: import('./planView.ts').Discipline;
+  /**
+   * Vista de origem de uma DEPENDENTE (Revit: dependent view): a geometria (linha, profundidade, referências e
+   * extensões das linhas de nível) vem da origem; a dependente só guarda disciplina, ocultação e anotações próprias.
+   * Ausente = vista independente. Sem correntes: a origem não pode ser ela mesma dependente.
+   */
+  dependentOf?: Id;
   /**
    * Extensões 2D das linhas de nível nesta vista, em coordenadas `t` da linha do corte (0 = início a→b).
    * Ausente = a linha do nível atravessa a vista inteira, como antes.
@@ -1132,13 +1270,37 @@ export interface Project {
   stairTypes: Record<Id, StairType>;
   /** Tipos de rampa (Revit: Ramp Type). Mesmo papel dos demais mapas de tipos. */
   rampTypes: Record<Id, RampType>;
+  /** Tipos de piscina (0.2.9). Ausente em arquivo antigo: os tipos prontos valem por leitura, sem mudar o esquema. */
+  poolTypes?: Record<Id, PoolType>;
   /** Tipos de guarda-corpo e corrimão (decisão 0055). Mesmo papel dos demais mapas de tipos; a migração 23 → 24 semeia os iniciais. */
   tiposGuardaCorpo: Record<Id, TipoGuardaCorpo>;
+  /** Tipos de brise/painel de ripas (0.2.9). Ausente em arquivo antigo: os tipos prontos valem por leitura, sem mudar o esquema. */
+  tiposBrise?: Record<Id, TipoBrise>;
   openingTypes: Record<Id, OpeningType>;
   /** Famílias de componentes do projeto (ADR 0049), por id; ausente = nenhuma. As instâncias (`Component`) apontam para elas. */
   componentFamilies?: Record<Id, Familia>;
+  /** Conjuntos de símbolos 2D do escritório (0.2.9); ausente = só o padrão do programa. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntosSimbolos?: ConjuntoSimbolos[];
   /** Conjuntos e filas de componentes (modelagem fluida), por id; ausente = nenhum. */
   componentGroups?: Record<Id, ComponentGroup>;
+  /** Sistemas de MEP (redes) por id (ADR 0061 §D6); ausente = nenhum. */
+  sistemasMep?: Record<Id, SistemaMep>;
+  /** Circuitos elétricos por id (ficha C4); ausente = nenhum. Aditivo e opcional: `SCHEMA_VERSION` não mudou (ver ESTADO). */
+  circuitosEletricos?: Record<Id, CircuitoEletrico>;
+  /** Nomes dos quadros de distribuição, pelo id do componente (ficha C4); ausente = nomes automáticos. */
+  quadrosEletricos?: Record<Id, QuadroEletrico>;
+  /** Edições do usuário sobre os tipos de tubulação, por id do tipo (ficha M00); ausente = os tipos padrão. */
+  tiposTubulacaoEdicoes?: Record<string, EdicaoTipoTubulacao>;
+  /** Notas de projeto editadas, por chave (ficha M00); ausente = os valores padrão, marcados "conferir". */
+  notasProjeto?: Record<string, NotaProjetoEditada>;
+  /** Comandos de iluminação (interruptor liga luminárias), por id (ficha M00); ausente = nenhum. */
+  comandosEletricos?: Record<Id, ComandoEletrico>;
+  /** Chaves das sugestões de "próximo passo" que o usuário ignorou (ficha M00); ausente = nenhuma. */
+  proximoPassoIgnorados?: string[];
+  /** Tabelas do dimensionamento básico editadas e escolhas manuais por circuito (ficha M00); ausente = padrão e sugestão. */
+  dimensionamentoEletrico?: DimensionamentoEletrico;
+  /** Rotas de fuga desenhadas pelo usuário, por id (ficha M00); ausente = nenhuma. */
+  rotasFuga?: Record<Id, RotaFuga>;
   /** Catálogo de marcenaria (chapas, fitas, ferragens) do projeto; ausente = o catálogo padrão. */
   catalog?: Catalogo;
   /** Presets de perfil das esquadrias (editáveis); a migração 19 → 20 semeia os iniciais. Ausente = os iniciais por leitura. */
@@ -1179,6 +1341,11 @@ export interface Project {
    * (`LINE_STYLES_DEFAULT`); a primeira edição grava a lista inteira. Opcional e aditivo: não muda SCHEMA_VERSION.
    */
   lineStyles?: LineStyle[];
+  /**
+   * Tipos de região preenchida do projeto (hachura, fundo, contorno e rótulo). Ausente = os 14 embutidos
+   * (`FILLED_REGION_TYPES_DEFAULT`); a primeira edição ou migração de região antiga grava a lista. Não muda SCHEMA_VERSION.
+   */
+  filledRegionTypes?: FilledRegionType[];
   /** Gráficos do modelo 3D (decisão 0015); ausente = padrão. */
   view3d?: View3DSettings;
   /** ID estável do projeto e substituições de visualização de plugins (pluginData.ts); ausente = nenhum. */
@@ -1201,6 +1368,14 @@ export interface Project {
   render?: ProjectRender;
   /** Pranchas (decisão 0022); ausente = nenhuma. */
   sheets?: Sheet[];
+  /**
+   * Modelo do rótulo de vista das pranchas (posição/tamanhos da escala e do número, linha sob o nome). Ausente em
+   * arquivo antigo = aparência anterior; projeto novo nasce com a escala abaixo do nome e menor.
+   */
+  sheetViewLabel?: SheetViewLabelConfig;
+  /** Modelos de carimbo e de prancha do projeto (os embutidos valem sem estar aqui). Ver `stamp.ts`. */
+  stampTemplates?: StampTemplate[];
+  sheetTemplates?: SheetTemplate[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */
   grids?: Grid[];
   /** Tipos de grade gravados; os padrão (`DEFAULT_GRID_TYPES`) valem sem estar aqui. */
@@ -1223,9 +1398,11 @@ export interface Project {
   disciplineProfiles?: Record<string, DisciplineProfile>;
   /**
    * Remapeamento da disciplina de origem de uma categoria (adendo 3, decisão 3). Ausente = origem do registro
-   * (`registroCategorias.ts`); valor inválido é ignorado na leitura, nunca quebra.
+   * (`registroCategorias.ts`); valor inválido é ignorado na leitura, nunca quebra. As chaves `peca:<categoria>`
+   * (`categoriasDePeca.ts`) mandam as famílias de uma categoria de peça para outra disciplina (0.2.9, disciplinas por
+   * configuração); são chaves de texto novas dentro do mesmo campo, então não há campo nem versão de esquema novos.
    */
-  categoryDiscipline?: Partial<Record<GraphicsCategory, Discipline>>;
+  categoryDiscipline?: Partial<Record<GraphicsCategory | ChaveDePeca, Discipline>>;
   /** Categorias de ambiente; ausente = as padrão (`DEFAULT_ROOM_CATEGORIES`). */
   roomCategories?: RoomCategory[];
   /** Esquemas de cores das plantas de área; ausente = nenhum. */
@@ -1252,9 +1429,11 @@ export const isOpening = (e: Element | undefined): e is Opening => e?.kind === '
 export const isStair = (e: Element | undefined): e is Stair => e?.kind === 'stair';
 export const isRamp = (e: Element | undefined): e is Ramp => e?.kind === 'ramp';
 export const isGuardaCorpo = (e: Element | undefined): e is GuardaCorpo => e?.kind === 'railing';
+export const isBrise = (e: Element | undefined): e is Brise => e?.kind === 'brise';
 export const isRoom = (e: Element | undefined): e is Room => e?.kind === 'room';
 export const isGeneric = (e: Element | undefined): e is Generic => e?.kind === 'generic';
 export const isColumn = (e: Element | undefined): e is Column => e?.kind === 'column';
 export const isBeam = (e: Element | undefined): e is Beam => e?.kind === 'beam';
 export const isFooting = (e: Element | undefined): e is Footing => e?.kind === 'footing';
 export const isComponent = (e: Element | undefined): e is Component => e?.kind === 'component';
+export const isPool = (e: Element | undefined): e is Pool => e?.kind === 'pool';

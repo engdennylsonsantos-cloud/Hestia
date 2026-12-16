@@ -50,7 +50,8 @@ export function CollabPresenceOverlay(): ReactElement | null {
   const levelId = useUi((s) => s.levelId);
   const sectionId = useUi((s) => s.sectionId);
   const sheetId = useUi((s) => s.sheetId);
-  useUi((s) => s.previewTick);
+  // Sem sessão colaborativa não há cursor remoto para reprojetar: não assina o `previewTick` (um por movimento do mouse).
+  useUi((s) => (useCollab.getState().mode === 'off' ? 0 : s.previewTick));
 
   if (mode === 'off') return null;
 

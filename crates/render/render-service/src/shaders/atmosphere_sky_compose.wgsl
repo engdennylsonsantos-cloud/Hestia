@@ -130,8 +130,16 @@ fn sample_cloud(tex: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let dims = textureDimensions(sky_raw);
     let coord = clamp(vec2<i32>(in.position.xy), vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1));
-    var color = textureLoad(sky_raw, coord, 0).rgb * compose.params.x;
+    let raw_sample = textureLoad(sky_raw, coord, 0);
+    let cel_frac = clamp(raw_sample.a, 0.0, 1.0);
+    var color = raw_sample.rgb * compose.params.x;
     let dir = sky_ray(in.position.xy, dims);
+    let sky_atmos = color * (1.0 - cel_frac);
+    var celestial = color * cel_frac;
+    // Ordem física: névoa/neblina e extinção atmosférica atenuam estrelas, Lua, halo e Sol atrás do céu.
+    if (compose.cloud_fade.w > 0.0) {
+        celestial *= exp(-compose.cloud_fade.w / max(dir.z, 0.04));
+    }
     if (compose.params.y > 0.5) {
         let fade = clamp(compose.cloud_fade.x, 0.0, 1.0);
         var rad_tex: vec4<f32>;
@@ -157,6 +165,9 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             rad_tex = sample_cloud(cloud_radiance, uv);
             tr_tex = sample_cloud(cloud_transmittance, uv);
         }
+        let max_bg = max(sky_atmos.r, max(sky_atmos.g, sky_atmos.b));
+        let scale_bg = min(1.0, 1.4 / max(max_bg, 1.0e-5));
+        let sky_bg = sky_atmos * scale_bg;
         if (compose.cloud_live.w > 0.5) {
             let c_tau_b = tr_tex.g;
             let ci_tau_b = tr_tex.b;
@@ -170,23 +181,39 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             let new_c_tau = max(0.0, c_tau_b * eff_scale);
             let new_ci_tau = max(0.0, ci_tau_b * cirrus_gain);
             let tr_live = exp(-(new_c_tau + new_ci_tau));
-            let old_opacity = max(1.0 - tr_tex.r, 1e-5);
+            // Usa opacidade bruta pré-aérea (não tr_tex.r diluído) para evitar faíscas nas bases distantes na prévia.
+            let old_raw_op = max(1.0 - exp(-(c_tau_b + ci_tau_b)), 1.0e-4);
             let new_opacity = clamp(1.0 - tr_live, 0.0, 1.0);
-            var rad_live = select(vec3<f32>(0.0), rad_tex.rgb * (new_opacity / old_opacity), tr_tex.r < 0.99999);
+            let rad_scale = clamp(new_opacity / old_raw_op, 0.0, 2.0);
+            var rad_live = select(vec3<f32>(0.0), rad_tex.rgb * rad_scale, (c_tau_b + ci_tau_b) > 1.0e-4);
             let latent = clamp((base_cov + cov_shift - 0.28) / 0.72, 0.0, 1.0);
             let expand_w = max(0.0, latent - clamp(c_tau_b * 1.8, 0.0, 1.0)) * clamp(cov_shift * 2.0, 0.0, 1.0);
             let tr_expand = exp(-expand_w * 0.9 * max(cumulus_gain, 0.35));
             let expand_opacity = 1.0 - tr_expand;
             rad_live += vec3<f32>(ref_lum) * expand_opacity * 0.92;
             let final_tr = min(tr_live, tr_expand);
-            color = mix(color, color * final_tr + rad_live * compose.params.x * compose.params.w, fade);
+            // Estrelas, Lua, halo e disco solar ficam ATRÁS das nuvens: usa espessura óptica bruta (sem aerial) com corte opaco completo.
+            let tau_raw = max(new_c_tau + new_ci_tau + expand_w * 0.9, 0.0);
+            let celestial_tr = exp(-tau_raw * 1.45) * (1.0 - smoothstep(2.5, 4.5, tau_raw));
+            color = mix(sky_atmos + celestial, sky_bg * final_tr + celestial * celestial_tr + rad_live * compose.params.x * compose.params.w, fade);
         } else {
             let transmittance = tr_tex.r;
             let radiance = rad_tex.rgb * compose.params.x * compose.params.w;
-            color = mix(color, color * transmittance + radiance, fade);
+            let tau_raw = max(tr_tex.g, 0.0) + max(tr_tex.b, 0.0);
+            let celestial_tr = exp(-tau_raw * 1.45) * (1.0 - smoothstep(2.5, 4.5, tau_raw));
+            color = mix(sky_atmos + celestial, sky_bg * transmittance + celestial * celestial_tr + radiance, fade);
         }
+    } else {
+        color = sky_atmos + celestial;
     }
-    // Céu noturno: piso azul escuro (o céu físico sem lua é preto).
-    color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);
-    return vec4<f32>(min(color, vec3<f32>(HDR_F16_MAX)), 1.0);
+    // Céu noturno: sem o céu astronômico físico usa piso azul escuro; com astronomia física, preserva preto real sem lua.
+    if (compose.cloud_fade.z < 0.5) {
+        color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);
+    }
+    let safe_color = vec3<f32>(
+        select(0.0, color.x, color.x >= 0.0 && color.x <= 1.0e30),
+        select(0.0, color.y, color.y >= 0.0 && color.y <= 1.0e30),
+        select(0.0, color.z, color.z >= 0.0 && color.z <= 1.0e30),
+    );
+    return vec4<f32>(min(safe_color, vec3<f32>(HDR_F16_MAX)), 1.0);
 }

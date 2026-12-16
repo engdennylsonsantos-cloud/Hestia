@@ -28,6 +28,9 @@ import { setPluginResult } from '../../plugins/pluginResult.ts';
 import { pluginRegistry } from '../../plugins/registry.ts';
 import { definirAtualizacaoPendente } from '../../editor/atualizacao/ponte.ts';
 import { AddViewDialog } from '../dialogs/AddViewDialog.tsx';
+import { FilledRegionTypesDialog } from '../dialogs/FilledRegionTypesDialog.tsx';
+import { ProjectionsDialog } from '../dialogs/ProjectionsDialog.tsx';
+import { planDialogTarget } from '../../editor/viewIdentity.ts';
 import { AlertaDialog } from '../dialogs/AlertaDialog.tsx';
 import { AreaMergeDialog } from '../dialogs/AreaMergeDialog.tsx';
 import { AutoCotaDialog } from '../dialogs/AutoCotaDialog.tsx';
@@ -58,6 +61,16 @@ import { MassScheduleDialog } from '../dialogs/MassScheduleDialog.tsx';
 import { MassSecoesDialog } from '../dialogs/MassSecoesDialog.tsx';
 import { MaterialsDialog } from '../dialogs/MaterialsDialog.tsx';
 import { OpeningScheduleDialog } from '../dialogs/OpeningScheduleDialog.tsx';
+import { QuadroDeCargasDialog } from '../dialogs/QuadroDeCargasDialog.tsx';
+import { DiagramaUnifilarDialog } from '../circuitos/DiagramaUnifilarDialog.tsx';
+import { NotasProjetoDialog } from '../dialogs/NotasProjetoDialog.tsx';
+import { GuiaDialog } from '../guia/GuiaPainel.tsx';
+import { TabelasDimensionamentoDialog } from '../circuitos/TabelasDimensionamentoDialog.tsx';
+import { PecasDoTipoDialog } from '../dialogs/PecasDoTipoDialog.tsx';
+import { PaletaAparelhos } from '../ribbon/PaletaAparelhos.tsx';
+import { QuantitativosEletricosDialog } from '../dialogs/QuantitativosEletricosDialog.tsx';
+import { QuantitativosHidraulicosDialog } from '../dialogs/QuantitativosHidraulicosDialog.tsx';
+import { RedeDiagnosticoDialog } from '../dialogs/RedeDiagnosticoDialog.tsx';
 import { OptionalComponentsDialog } from '../dialogs/OptionalComponentsDialog.tsx';
 import { LevelsDialog, OpeningTypeDialog, ShortcutsDialog, StartDialog } from '../dialogs/OtherDialogs.tsx';
 import { PenSetsDialog } from '../dialogs/PenSetsDialog.tsx';
@@ -76,6 +89,9 @@ import { RoomScheduleDialog } from '../dialogs/RoomScheduleDialog.tsx';
 import { SalvarSemPastaDialog } from '../dialogs/SalvarSemPastaDialog.tsx';
 import { SelectLevelsDialog } from '../dialogs/SelectLevelsDialog.tsx';
 import { SheetDialog } from '../dialogs/SheetDialog.tsx';
+import { SheetLayoutDialog } from '../dialogs/SheetLayoutDialog.tsx';
+import { SheetTemplatesDialog } from '../dialogs/SheetTemplatesDialog.tsx';
+import { StampEditorDialog } from '../dialogs/StampEditorDialog.tsx';
 import { ShortcutsConfigDialog } from '../dialogs/ShortcutsConfigDialog.tsx';
 import { SlabScheduleDialog } from '../dialogs/SlabScheduleDialog.tsx';
 import { SlabTypeDialog } from '../dialogs/SlabTypeDialog.tsx';
@@ -209,6 +225,9 @@ function casos(): Caso[] {
     { nome: 'shortcutsConfig', el: () => h(ShortcutsConfigDialog) },
     { nome: 'schedule', el: () => h(WallScheduleDialog) },
     { nome: 'sheet', el: () => h(SheetDialog, { sheetId: ID.sheet }) },
+    { nome: 'stampEditor', el: () => h(StampEditorDialog, { templateId: '' }) },
+    { nome: 'sheetTemplates', el: () => h(SheetTemplatesDialog, { sheetId: ID.sheet }) },
+    { nome: 'sheetLayout', el: () => h(SheetLayoutDialog, { sheetId: ID.sheet }) },
     { nome: 'addView', el: () => h(AddViewDialog, { sheetId: ID.sheet }) },
     { nome: 'renumberSheets', el: () => h(RenumberSheetsDialog) },
     { nome: 'wallTilt', el: () => h(WallTiltDialog) },
@@ -216,6 +235,9 @@ function casos(): Caso[] {
     { nome: 'revision', el: () => h(RevisionDialog, { sheetId: ID.sheet }) },
     { nome: 'graphicsVisibility', el: () => h(GraphicsVisibilityDialog, { target: '3d' }) },
     { nome: 'disciplineConfig', el: () => h(DisciplineConfigDialog) },
+    // Diálogos novos da 0.2.9 (#64b projeções, #68 tipos de região), registrados no inventário (dono 10/12).
+    { nome: 'projections', el: () => h(ProjectionsDialog, { target: planDialogTarget('lv_0') }) },
+    { nome: 'filledRegionTypes', el: () => h(FilledRegionTypesDialog) },
     { nome: 'lineWeights', el: () => h(LineWeightsDialog) },
     { nome: 'penSets', el: () => h(PenSetsDialog) },
     { nome: 'lineStyles', el: () => h(LineStylesDialog) },
@@ -240,8 +262,19 @@ function casos(): Caso[] {
       el: () => h(SelectLevelsDialog, { levels: editor.project.levels.map((l) => ({ id: l.id, name: l.name, elevation: l.elevation })), originLevelIds: [], elementCount: 3, initialSelected: [], initialLink: false, onCancel: noop, onPreview: noop, onPaste: noop }),
     },
     { nome: 'salvarSemPasta', el: () => h(SalvarSemPastaDialog) },
+    { nome: 'redeDiagnostico', el: () => h(RedeDiagnosticoDialog) },
+    { nome: 'quantitativosEletricos', el: () => h(QuantitativosEletricosDialog) },
+    { nome: 'quantitativosHidraulicos', el: () => h(QuantitativosHidraulicosDialog) },
+    { nome: 'quadroDeCargas', el: () => h(QuadroDeCargasDialog) },
+    // Diagrama unifilar da 0.2.9 (frente dos circuitos), registrado no inventário do dono (11/12).
+    { nome: 'diagramaUnifilar', el: () => h(DiagramaUnifilarDialog) },
+    { nome: 'notasProjeto', el: () => h(NotasProjetoDialog) },
+    { nome: 'guia', el: () => h(GuiaDialog) },
+    { nome: 'tabelasDimensionamento', el: () => h(TabelasDimensionamentoDialog) },
+    { nome: 'pecasDoTipo', el: () => h(PecasDoTipoDialog) },
+    { nome: 'aparelhoSanitario', el: () => h(PaletaAparelhos) },
     // DialogoExtra: famílias de anotação, terreno/lote, tríade estrutural, colaboração.
-    ...(['tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies', 'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab'] as const).map((k): Caso => ({ nome: k, el: () => h(DialogoExtra, { kind: k, arg: null }) })),
+    ...(['tagFamilies', 'roomLabelFamilies', 'tagAll', 'textFamilies', 'spotFamilies', 'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab'] as const).map((k): Caso => ({ nome: k, el: () => h(DialogoExtra, { kind: k, arg: null }) })),
     { nome: 'columnType', el: () => h(DialogoExtra, { kind: 'columnType', arg: tipo(editor.project.columnTypes) }) },
     { nome: 'beamType', el: () => h(DialogoExtra, { kind: 'beamType', arg: tipo(editor.project.beamTypes) }) },
     { nome: 'footingType', el: () => h(DialogoExtra, { kind: 'footingType', arg: tipo(editor.project.footingTypes) }) },
@@ -261,21 +294,29 @@ function casos(): Caso[] {
 
 /** Janelas do switch que não renderizam sozinhas no servidor, e por quê. Cada uma tem de ser real (o teste confere). */
 const NAO_RENDERIZAVEIS: Record<string, string> = {
+  circuitos: 'painel FLUTUANTE e não modal (a planta segue clicável), sem a moldura `Janela` do kit; classificado em MOLDURAS_PROPRIAS (kitAdocao).',
+  sistemas: 'painel FLUTUANTE e não modal (navegador de sistemas), sem a moldura `Janela` do kit; classificado em MOLDURAS_PROPRIAS (kitAdocao).',
+  etiquetasMep: 'painel FLUTUANTE e não modal (etiquetas da planta), sem a moldura `Janela` do kit; classificado em MOLDURAS_PROPRIAS (kitAdocao).',
   pluginBatchPreview: 'só existe com uma proposta pendente de um suplemento de script em execução (Worker); sem ela devolve null. Coberta pela regra de código (kitAdocao: Dialog + Rodape).',
 };
 
 /** Todos os `DialogKind` do switch, para garantir que nenhum ficou fora do teste (nem da lista de exceções). */
 const KINDS_DO_SWITCH = [
+  'projections', 'filledRegionTypes',
   'wallType', 'floorType', 'floorSchedule', 'roomSchedule', 'roomCategories', 'slabType', 'slabSchedule', 'ceilingType', 'ceilingSchedule',
   'roofType', 'roofSchedule', 'gridType', 'stairType', 'stairSchedule', 'rampType', 'guardaCorpoType', 'massSecoes', 'normaGuardaCorpo',
   'rampSchedule', 'guardaCorpoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',
   'units', 'hostedLoss', 'confirmacao', 'roofStep', 'alerta', 'areaMerge', 'dimensions', 'dimensionFamilies', 'start', 'shortcuts',
-  'shortcutsConfig', 'schedule', 'sheet', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
+  'shortcutsConfig', 'schedule', 'sheet', 'stampEditor', 'sheetTemplates', 'sheetLayout', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
   'disciplineConfig', 'lineWeights', 'lineStyles', 'penSets', 'dxfLayers', 'importCad', 'importFurniture', 'manageCad', 'experimentos', 'optionalComponents',
   'about', 'externalTools', 'pluginDialog', 'pluginManager', 'pluginResult', 'pluginBatchPreview', 'pluginSchedule', 'updatePrompt', 'moveLevel',
-  'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
+  'levelMoveConflict', 'cotasAuto', 'selectLevels', 'salvarSemPasta', 'tagFamilies', 'roomLabelFamilies', 'tagAll', 'textFamilies', 'spotFamilies',
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',
-  'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab',
+  'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab', 'guia',
+  // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
+  'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'diagramaUnifilar', 'circuitos', 'sistemas', 'etiquetasMep',
+  // MEP 0.2.9: notas de projeto.
+  'notasProjeto', 'tabelasDimensionamento', 'pecasDoTipo', 'aparelhoSanitario',
 ] as const;
 
 // ---- Análise do HTML -------------------------------------------------------------------------------------------------

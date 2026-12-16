@@ -83,6 +83,7 @@ const CATEGORY_LAYER: Record<GraphicsCategory, string> = {
   roof: 'CORTE_TELHADO',
   stair: 'CORTE_ESCADA',
   railing: 'CORTE_GUARDA_CORPO',
+  brise: 'CORTE_BRISE',
   site: 'CORTE_TERRENO',
   lot: 'CORTE_LOTE',
   mass: 'CORTE_MASSA',
@@ -94,6 +95,7 @@ const CATEGORY_LAYER: Record<GraphicsCategory, string> = {
   beam: 'CORTE_LAJE',
   footing: 'CORTE_LAJE',
   ceiling: 'CORTE_PISO',
+  pool: 'PISCINA',
   ramp: 'CORTE_ESCADA',
   component: 'CORTE_IMPORTADO',
   plumbingFixture: 'CORTE_IMPORTADO',
@@ -130,6 +132,7 @@ function noteLayersOf(notes: DxfNotes | undefined): string[] {
   const found = new Set<string>();
   for (const t of notes.texts) found.add(t.layer);
   for (const l of notes.otherLines ?? []) found.add(l.layer);
+  for (const pl of notes.polylines ?? []) found.add(pl.layer);
   if (notes.lines.length > 0) found.add(DXF_LAYER_COTAS);
   return [...found].filter((l) => NOTE_LAYERS.includes(l)).sort();
 }
@@ -175,6 +178,7 @@ function shapesOf(geo: DxfSectionGeometry): Shape[] {
   for (const tn of geo.terrain ?? []) {
     if (tn.pts.length >= 2) out.push({ layer: dxfSectionLayerOf('site'), pts: tn.pts, closed: tn.closed, ...(tn.dashed === true ? { dashed: true } : {}) });
   }
+  for (const pl of geo.notes?.polylines ?? []) if (pl.pts.length >= 2) out.push({ layer: pl.layer, pts: pl.pts, closed: pl.closed });
   return out;
 }
 
@@ -201,6 +205,7 @@ export function sectionDxfDocOf(geo: DxfSectionGeometry, lang: Lang = 'pt'): Dxf
   const notes = geo.notes;
   const noteLines = (notes?.lines ?? []).map(([a, b]): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(DXF_LAYER_COTAS, lang), a, b }));
   const noteLeaders = (notes?.otherLines ?? []).map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(l.layer, lang), a: l.a, b: l.b }));
+  const noteHatches = (notes?.hatches ?? []).map((h): DxfDocEntity => ({ ...h, layer: dxfLayerName(DXF_LAYER_DETALHE, lang) }));
   const noteRegions = (notes?.regions ?? []).filter((r) => r.length >= 3).map((r): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(DXF_LAYER_DETALHE, lang), points: r, closed: true }));
   const noteTexts = (notes?.texts ?? []).map((text) => dxfTextEntity({ ...text, layer: dxfLayerName(text.layer, lang) }));
   const lineLayers = (geo.lines ?? []).map((l) => dxfSectionLayerOf(l.category, 'projection'));
@@ -212,6 +217,7 @@ export function sectionDxfDocOf(geo: DxfSectionGeometry, lang: Lang = 'pt'): Dxf
   const entities: DxfDocEntity[] = [
     ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.bulges === undefined ? {} : { bulges: s.bulges }), ...(s.dashed === true ? { dashed: true } : {}) })),
     ...(geo.lines ?? []).map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(dxfSectionLayerOf(l.category, 'projection'), lang), a: l.a, b: l.b })),
+    ...noteHatches,
     ...noteRegions,
     ...noteLines,
     ...noteLeaders,

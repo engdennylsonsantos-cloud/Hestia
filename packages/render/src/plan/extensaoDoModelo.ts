@@ -4,6 +4,7 @@ import { pontosDaMassaEmPlanta } from './massa.ts';
 import { pegadaDoComponente, resolveRampOne, resolveStairOne } from '@hestia/engine';
 import {
   beamPolygon,
+  brisePontosExtensao,
   columnPolygon,
   findBeamType,
   findColumnType,
@@ -12,6 +13,8 @@ import {
   furnitureBounds,
   isOpening,
   isRamp,
+  poolOutline,
+  poolTypeOf,
   isStair,
   isWall,
   type Element,
@@ -89,6 +92,7 @@ const COLETORES: Coletores = {
   roof: { entra: true, pontos: (e) => e.boundary },
   stair: { entra: true, pontos: (e, p) => pontosDaEscada(p, e.id) },
   ramp: { entra: true, pontos: (e, p) => pontosDaRampa(p, e.id) },
+  pool: { entra: true, pontos: (e, p) => poolOutline(e, poolTypeOf(p.poolTypes, e.typeId)) },
   railing: {
     entra: true,
     pontos: (e, p) => {
@@ -113,6 +117,7 @@ const COLETORES: Coletores = {
   cad: { entra: false, motivo: 'O desenho CAD importado é só de planta (traços 2D); não aparece em corte nem em elevação.', pontos: nenhum },
   column: { entra: true, pontos: (e, p) => columnPolygon(e, findColumnType(p, e.typeId)) },
   beam: { entra: true, pontos: (e, p) => beamPolygon(e, findBeamType(p, e.typeId)) },
+  brise: { entra: true, pontos: (e, p) => brisePontosExtensao(p, e) },
   footing: { entra: true, pontos: (e, p) => footingPolygon(e, findFootingType(p, e.typeId)) },
   // O móvel entra pela pegada em planta (as peças dele aparecem no corte e na elevação).
   component: { entra: true, pontos: (e, p) => pontosDeMulti(pegadaDoComponente(p, e)) },

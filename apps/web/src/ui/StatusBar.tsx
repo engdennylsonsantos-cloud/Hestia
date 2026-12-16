@@ -9,6 +9,7 @@ import { usePerimeter } from '../editor/perimeter.ts';
 import { Icon } from './Icon.tsx';
 import { IssuesButton } from './IssuesButton.tsx';
 import { FurnitureBudgetChip } from './FurnitureBudgetChip.tsx';
+import { MudarParaDisciplinaBotao } from './MudarParaDisciplinaBotao.tsx';
 import { SnapButton } from './SnapButton.tsx';
 import { OrthoButton } from './OrthoButton.tsx';
 import { GravidadeButton } from './GravidadeButton.tsx';
@@ -68,31 +69,45 @@ export function StatusBar(): ReactElement {
   return renderAtivo ? <RenderStatusBar /> : <EditorStatusBar />;
 }
 
-function EditorStatusBar(): ReactElement {
+/**
+ * Coordenadas do cursor, cota do terreno e tipo de snap: o trecho da barra que muda a CADA movimento do mouse. Fica num
+ * componente próprio para que só ele re-renderize por movimento (os botões da barra, que não leem o cursor, ficam parados).
+ */
+function CursorNaBarra(): ReactElement {
   const units = useUnits();
   const { t, lang } = useT();
-  const uiStatus = useUi((s) => s.status);
-  const perim = usePerimeter();
-  const status = perim.active && perim.status ? perim.status : uiStatus;
-  const statusText = resolveText(status, lang);
   const cursor = useUi((s) => s.cursor);
   const snap = useUi((s) => s.snapKind);
   const view = useUi((s) => s.view);
-  const pendente = useAtalhos((s) => s.pendente);
-  const nSel = useUi((s) => s.selection.length);
-  const gpu = useUi((s) => s.gpu);
-  const engine = gpu === 'pending' ? '…' : gpu === 'cpu' ? 'CPU' : gpu === 'webgpu' ? 'WebGPU' : 'WebGL2';
   const snapKey = snap ? SNAP[snap] : undefined;
   const zTerreno = useCotaDoTerreno(() => editor.ocultosDaPlanta());
   return (
-    <footer className="statusbar" role="status">
-      <span className="msg" title={statusText}>{statusText}</span>
-      {pendente ? <span className="mono" aria-label={t('shc_sb_shortcut_pending')}>{pendente}…</span> : null}
+    <>
       {view === 'plan' && cursor ? <span className="mono sb-coords">x {formatQuantity(units, 'length', cursor.x, { lang })}  y {formatQuantity(units, 'length', cursor.y, { lang })}</span> : null}
       {zTerreno !== null ? <span className="mono sb-coords" title={t('ui_tn_sb_z_tip')}>{t('ui_tn_sb_z', { v: textoDaCotaDoTerreno(editor.project, units, zTerreno, lang) })}</span> : null}
       {/* Corte/elevação trabalham em (t,z): t é a distância ao longo da linha e z a cota. Não são x/y de planta. */}
       {view === 'section' && cursor ? <span className="mono sb-coords">t {formatQuantity(units, 'length', cursor.x, { lang })}  z {formatQuantity(units, 'length', cursor.y, { lang })}</span> : null}
       <span className="mono sb-snap">{snapKey ? t(snapKey) : view === 'section' && snap ? snap : ''}</span>
+    </>
+  );
+}
+
+function EditorStatusBar(): ReactElement {
+  const { t, lang } = useT();
+  const uiStatus = useUi((s) => s.status);
+  const perim = usePerimeter();
+  const status = perim.active && perim.status ? perim.status : uiStatus;
+  const statusText = resolveText(status, lang);
+  const pendente = useAtalhos((s) => s.pendente);
+  const nSel = useUi((s) => s.selection.length);
+  const gpu = useUi((s) => s.gpu);
+  const engine = gpu === 'pending' ? '…' : gpu === 'cpu' ? 'CPU' : gpu === 'webgpu' ? 'WebGPU' : 'WebGL2';
+  return (
+    <footer className="statusbar" role="status">
+      <span className="msg" title={statusText}>{statusText}</span>
+      <MudarParaDisciplinaBotao />
+      {pendente ? <span className="mono" aria-label={t('shc_sb_shortcut_pending')}>{pendente}…</span> : null}
+      <CursorNaBarra />
       <SnapButton />
       <OrthoButton />
       <GravidadeButton />

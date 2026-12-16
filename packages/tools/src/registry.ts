@@ -27,16 +27,19 @@ import { ParallelTool } from './parallelTool.ts';
 import { RoofTool } from './roofTool.ts';
 import { RoofExtrusionTool } from './roofExtrusionTool.ts';
 import { RoofArrowTool } from './roofArrowTool.ts';
-import { AttachRoofTool, DetachRoofTool } from './attachRoofTool.ts';
+import { AttachRoofTool, DetachAllTool, DetachRoofTool } from './attachRoofTool.ts';
 import { StairTool } from './stairTool.ts';
 import { StairRunTool } from './stairRunTool.ts';
 import { RampTool } from './rampTool.ts';
+import { PoolContourTool, PoolTool } from './poolTool.ts';
 import { GuardaCorpoTool } from './guardaCorpoTool.ts';
+import { BriseTool } from './briseTool.ts';
 import { DimensionTool } from './dimensionTool.ts';
 import { AngularDimensionTool } from './angularDimensionTool.ts';
 import { TextTool } from './textTool.ts';
 import { RoomTool } from './roomTool.ts';
 import { RoomSeparatorTool } from './roomSeparatorTool.ts';
+import { OpeningFaceTool3d, OpeningShaftTool3d } from './aberturaTool3d.ts';
 import { DetailLineTool } from './detailLineTool.ts';
 import { DetailRegionTool } from './detailRegionTool.ts';
 import { TagTool } from './tagTool.ts';
@@ -55,12 +58,20 @@ import { FootingTool } from './footingTool.ts';
 import { MassTool } from './massTool.ts';
 import { ComponentTool } from './componentTool.ts';
 import { FurnitureTool } from './furnitureTool.ts';
+import { TuboTool } from './tuboTool.ts';
+import { EletrodutoTool } from './eletrodutoTool.ts';
+import { LigarTool } from './ligarTool.ts';
+import { PecaLinhaTool } from './pecaLinhaTool.ts';
+import { BandejaTool } from './bandejaTool.ts';
+import { InterruptorTool } from './interruptorTool.ts';
+import { GradeAmbienteTool } from './gradeAmbienteTool.ts';
+import { RotaFugaTool } from './rotaFugaTool.ts';
 
-export type ToolId = 'select' | 'wall' | 'component' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot';
+export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'detachall' | 'stair' | 'stairrun' | 'ramp' | 'pool' | 'poolContour' | 'railing' | 'brise' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'openingFace' | 'openingShaft' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
 
 export const TOOL_GROUPS: Array<{ title: string; tools: ToolId[] }> = [
-  { title: 'Construir', tools: ['wall', 'component', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'railing', 'room'] },
-  { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof'] },
+  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'pool', 'poolContour', 'railing', 'brise', 'room', 'openingFace', 'openingShaft'] },
+  { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof', 'detachall'] },
   { title: 'Anotar', tools: ['level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'tag', 'northArrow'] },
   { title: 'Medir', tools: ['measure'] },
 ];
@@ -86,6 +97,22 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new SelectTool(env);
     case 'furniture':
       return new FurnitureTool(env);
+    case 'tubo':
+      return new TuboTool(env);
+    case 'eletroduto':
+      return new EletrodutoTool(env);
+    case 'ligar':
+      return new LigarTool(env);
+    case 'pecaLinha':
+      return new PecaLinhaTool(env);
+    case 'bandeja':
+      return new BandejaTool(env);
+    case 'interruptor':
+      return new InterruptorTool(env);
+    case 'gradeAmbiente':
+      return new GradeAmbienteTool(env);
+    case 'rotaFuga':
+      return new RotaFugaTool(env);
     case 'paste':
       return new PasteTool(env);
     case 'terrain':
@@ -126,14 +153,22 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new AttachRoofTool(env);
     case 'detachroof':
       return new DetachRoofTool(env);
+    case 'detachall':
+      return new DetachAllTool(env);
     case 'stair':
       return new StairTool(env);
     case 'stairrun':
       return new StairRunTool(env);
     case 'ramp':
       return new RampTool(env);
+    case 'pool':
+      return new PoolTool(env);
+    case 'poolContour':
+      return new PoolContourTool(env);
     case 'railing':
       return new GuardaCorpoTool(env);
+    case 'brise':
+      return new BriseTool(env);
     case 'dimension':
       return new DimensionTool(env);
     case 'angularDimension':
@@ -146,6 +181,10 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new RoomTool(env);
     case 'roomsep':
       return new RoomSeparatorTool(env);
+    case 'openingFace':
+      return new OpeningFaceTool3d(env);
+    case 'openingShaft':
+      return new OpeningShaftTool3d(env);
     case 'detailLine':
       return new DetailLineTool(env);
     case 'filledRegion':
@@ -220,6 +259,14 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   furniture: 'Móvel',
   wall: 'Parede',
   component: 'Componente',
+  tubo: 'Tubo',
+  eletroduto: 'Eletroduto',
+  ligar: 'Ligar',
+  pecaLinha: 'Peça em linha',
+  bandeja: 'Bandeja',
+  interruptor: 'Interruptor',
+  gradeAmbiente: 'Grade no ambiente',
+  rotaFuga: 'Rota de fuga',
   floor: 'Piso',
   slab: 'Laje',
   ceiling: 'Forro',
@@ -249,10 +296,14 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   rehost: 'Trocar anfitriã',
   attachroof: 'Anexar topo',
   detachroof: 'Desanexar topo',
+  detachall: 'Desanexar tudo',
   stair: 'Escada por croqui',
   stairrun: 'Escada (reta/L/U/caracol)',
   ramp: 'Rampa',
+  pool: 'Piscina',
+  poolContour: 'Piscina por contorno',
   railing: 'Guarda-corpo',
+  brise: 'Brise',
   dimension: 'Cota',
   angularDimension: 'Cota angular',
   spotElevation: 'Cota de elevação',
@@ -264,6 +315,8 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   text: 'Texto',
   room: 'Ambiente',
   roomsep: 'Separador de ambiente/área',
+  openingFace: 'Abertura por face',
+  openingShaft: 'Poço',
   detailLine: 'Linha de detalhe',
   filledRegion: 'Região preenchida',
   tag: 'Etiqueta',

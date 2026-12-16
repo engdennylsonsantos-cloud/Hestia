@@ -1,8 +1,8 @@
 import type { Vec2 } from '@hestia/geom';
 import { mix } from '../plan/color.ts';
-import type { PlanDrawList, PlanTheme } from '../plan/types.ts';
+import type { LabelOp, PlanDrawList, PlanTheme } from '../plan/types.ts';
 import { hatchPartsOf } from './hatch.ts';
-import type { SheetPoint, ViewportParts } from './types.ts';
+import type { SheetFill, SheetPath, SheetPoint, SheetText, ViewportParts } from './types.ts';
 import type { SheetViewport } from '@hestia/model';
 import { viewportAnchor } from '@hestia/model';
 
@@ -63,6 +63,45 @@ const shifted = (p: SheetPoint, dx: number, dy: number): SheetPoint => ({ x: p.x
 /** Cor da tinta de uma lista (texto, traços) com a transparência já misturada ao branco do papel. */
 const inkOf = (color: string, alpha: number): string => (alpha >= 1 ? color : mix(WHITE, color, Math.max(0, alpha)));
 
+/** Largura média de um caractere em relação à altura do texto (a mesma estimativa do anti-colisão de rótulos). */
+const CHAR_ASPECT = 0.62;
+
+/**
+ * Geometria do contorno (badge) de uma etiqueta na folha, em mm de papel e centrada no ponto do texto. As formas seguem a
+ * família de etiqueta (círculo, hexágono ou retângulo); com `fill`, o fundo opaco é o papel. Desenha o contorno também na
+ * prancha/PDF/DXF, não só o texto (antes a família em círculo aparecia só com "P1"/"J7" na prancha).
+ */
+function badgeOf(l: LabelOp, at: SheetPoint, sizeMm: number, color: string, rotation: number): { fill?: SheetFill; path: SheetPath } | null {
+  if (!l.badge) return null;
+  const lines = l.text.split('\n');
+  const textW = Math.max(1, ...lines.map((s) => s.length)) * sizeMm * CHAR_ASPECT;
+  const textH = lines.length * sizeMm * 1.15;
+  const local: Vec2[] = [];
+  if (l.badge.shape === 'circle') {
+    const r = Math.max(textW + 0.8 * sizeMm, textH + 0.76 * sizeMm, 2.1 * sizeMm) / 2;
+    const n = 32;
+    for (let i = 0; i < n; i++) {
+      const a = (2 * Math.PI * i) / n;
+      local.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+    }
+  } else if (l.badge.shape === 'hexagon') {
+    const hw = (textW + 1.7 * sizeMm) / 2;
+    const hh = (textH + 0.8 * sizeMm) / 2;
+    local.push({ x: -hw / 2, y: hh }, { x: hw / 2, y: hh }, { x: hw, y: 0 }, { x: hw / 2, y: -hh }, { x: -hw / 2, y: -hh }, { x: -hw, y: 0 });
+  } else {
+    const hw = (textW + 1.0 * sizeMm) / 2;
+    const hh = (textH + 0.56 * sizeMm) / 2;
+    local.push({ x: -hw, y: hh }, { x: hw, y: hh }, { x: hw, y: -hh }, { x: -hw, y: -hh });
+  }
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const pts = local.map((q) => ({ x: at.x + q.x * cos - q.y * sin, y: at.y + q.x * sin + q.y * cos }));
+  const path: SheetPath = { pts, closed: true, widthMm: 0.18, color };
+  const fill: SheetFill | undefined = l.badge.fill ? { polygons: [[pts]], color: WHITE } : undefined;
+  return { ...(fill ? { fill } : {}), path };
+}
+
 /** Converte a lista de desenho (mundo + px) para as partes da folha (mm de papel). `theme` dá a cor do texto. */
 export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: PlanTheme): ViewportParts {
   // Cada preenchimento com hachura vira o próprio preenchimento mais as partes da hachura (B6), na mesma ordem.
@@ -70,8 +109,9 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     const polygons = f.polygons.map((poly) => poly.map((ring) => ring.map(to)));
     const base = { polygons, color: inkOf(f.color, f.alpha) };
     if (!f.hatch) return { fills: [base], paths: [] };
-    const hatch = hatchPartsOf(polygons, f.hatch.kind, inkOf(f.hatch.color, f.hatch.alpha ?? 1), f.hatch.papel);
-    return { fills: [base, ...hatch.fills], paths: hatch.paths };
+    const hatch = hatchPartsOf(polygons, f.hatch.kind, inkOf(f.hatch.color, f.hatch.alpha ?? 1), f.hatch.papel, f.hatch.angulo ?? 0);
+    // Hachura sobre fundo transparente (alfa 0): não há o que pintar de branco por baixo, o papel e o modelo aparecem.
+    return { fills: f.alpha <= 0 ? hatch.fills : [base, ...hatch.fills], paths: hatch.paths };
   });
   const fills = filled.flatMap((f) => f.fills);
   const paths = [...filled.flatMap((f) => f.paths), ...list.strokes.map((s) => ({
@@ -80,22 +120,41 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     // Traço com espessura de papel (`papel`): o `widthPx` da vista da folha já é mm × 1000. Traço sem ela (e todo tracejado)
     // é medido em pixels de tela: vale 96 dpi, como os deslocamentos de rótulo, e não px / 1000 (um fio de 0,001 mm e um
     // tracejado de 0,01 mm, que saía contínuo no PDF).
-    widthMm: s.papel ? s.widthPx / SHEET_PX_PER_MM : s.widthPx * SCREEN_PX_MM,
+    // Alguns traços (viga, contorno de sapata) trazem `widthPx: 1` fixo com `papel`: o piso é o peso de papel, senão
+    // saem com 0,001 mm e somem da prancha (issue #70).
+    widthMm: s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM,
     color: inkOf(s.color, s.alpha),
     ...(s.dash ? { dashMm: [s.dash[0] * SCREEN_PX_MM, s.dash[1] * SCREEN_PX_MM] as [number, number] } : {}),
   }))];
-  const texts = list.labels.map((l) => {
+  const badgeFills: SheetFill[] = [];
+  const badgePaths: SheetPath[] = [];
+  const texts = list.labels.map((l): SheetText => {
     const base = to(l.at);
-    const at = l.dx !== undefined || l.dy !== undefined ? shifted(base, l.dx ?? 0, l.dy ?? 0) : base;
+    const papel = l.papel;
+    // Rótulo ainda em papel (cortes/elevações e pranchas): `desvio` é mm de papel, já com y para cima. Rótulo resolvido
+    // para tela (`dx`/`dy` explícitos) continua em pixels de tela (96 dpi), como os traços sem `papel`.
+    let at = base;
+    if (papel?.desvio) {
+      const d = papel.desvio;
+      at = { x: base.x + (d.ux ?? 0) * d.mm, y: base.y - (d.uy ?? 0) * d.mm };
+    } else if (l.dx !== undefined || l.dy !== undefined) {
+      at = shifted(base, l.dx ?? 0, l.dy ?? 0);
+    }
+    const sizeMm = papel?.fontMm !== undefined ? papel.fontMm : l.fontPx !== undefined ? l.fontPx / SHEET_PX_PER_MM : LABEL_MM;
+    const rotation = -(l.rotation ?? 0);
+    const color = l.color ?? (l.tone === 'soft' ? mix(theme.ink, theme.bg, 0.45) : theme.ink);
+    const badge = badgeOf(l, at, sizeMm, color, rotation);
+    if (badge?.fill) badgeFills.push(badge.fill);
+    if (badge) badgePaths.push(badge.path);
     return {
       at,
       text: l.text,
-      sizeMm: l.fontPx !== undefined ? l.fontPx / SHEET_PX_PER_MM : LABEL_MM,
-      rotation: -(l.rotation ?? 0),
+      sizeMm,
+      rotation,
       center: l.center === true,
-      color: l.tone === 'soft' ? mix(theme.ink, theme.bg, 0.45) : theme.ink,
+      color,
     };
   });
-  return { fills, paths, texts };
+  return { fills: [...fills, ...badgeFills], paths: [...paths, ...badgePaths], texts };
 }
 

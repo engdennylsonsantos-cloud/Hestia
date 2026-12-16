@@ -3,6 +3,8 @@
 // fim faz um comando novo sem rótulo não compilar.
 import type { Command } from './commands.ts';
 import { componentCommandLabel } from './componentCommands.ts';
+import { circuitoCommandLabel } from './circuitosCommands.ts';
+import { mep029CommandLabel } from './mep029Commands.ts';
 import type { Lang } from './i18n.ts';
 import { furnitureLabel, isFurnitureCommand } from './furniture/commands.ts';
 import { isSobreposicaoCommand, sobreposicaoLabel } from './sobreposicaoCommands.ts';
@@ -75,6 +77,24 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Editar tipo de rampa';
     case 'deleteRampType':
       return 'Excluir tipo de rampa';
+    case 'addPool':
+      return 'Criar piscina';
+    case 'addBrise':
+      return 'Criar brise';
+    case 'updateBrise':
+      return 'Alterar brise';
+    case 'deleteBrise':
+      return 'Excluir brise';
+    case 'upsertTipoBrise':
+      return 'Editar tipo de brise';
+    case 'deleteTipoBrise':
+      return 'Excluir tipo de brise';
+    case 'updatePool':
+      return 'Alterar piscina';
+    case 'upsertPoolType':
+      return 'Editar tipo de piscina';
+    case 'deletePoolType':
+      return 'Excluir tipo de piscina';
     case 'addOpening':
       return c.opening.kind === 'door' ? 'Inserir porta' : 'Inserir janela';
     case 'updateElements':
@@ -167,6 +187,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Editar estilo de linha';
     case 'removeLineStyle':
       return 'Excluir estilo de linha';
+    case 'upsertFilledRegionType':
+      return 'Editar tipo de região preenchida';
+    case 'removeFilledRegionType':
+      return 'Excluir tipo de região preenchida';
     case 'savePenSet':
       return 'Salvar conjunto de penas';
     case 'deletePenSet':
@@ -219,6 +243,12 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir família de etiqueta';
     case 'setDefaultTagFamily':
       return 'Família de etiqueta padrão';
+    case 'upsertRoomLabelFamily':
+      return 'Família de rótulo de ambiente';
+    case 'removeRoomLabelFamily':
+      return 'Excluir família de rótulo de ambiente';
+    case 'setDefaultRoomLabelFamily':
+      return 'Família de rótulo de ambiente padrão';
     case 'setMarks':
       return 'Numerar marcas';
     case 'setDxfLayerStyle':
@@ -307,6 +337,14 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir vista da prancha';
     case 'setSheetOrder':
       return 'Reordenar pranchas';
+    case 'upsertStampTemplate':
+      return 'Salvar modelo de carimbo';
+    case 'removeStampTemplate':
+      return 'Excluir modelo de carimbo';
+    case 'upsertSheetTemplate':
+      return 'Salvar modelo de prancha';
+    case 'removeSheetTemplate':
+      return 'Excluir modelo de prancha';
     case 'ensurePluginProjectUid':
       return 'Identificar projeto para plugins';
     case 'setPluginViewOverride':
@@ -359,6 +397,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return Object.keys(c.patch).every((k) => k === 'name') ? 'Renomear vista 3D' : 'Alterar vista 3D';
     case 'removeView3d':
       return 'Excluir vista 3D';
+    case 'setPlanProjections':
+      return 'Projeções';
     case 'setPlanGraphics':
       return 'Alterar gráficos da planta';
     case 'resetPlanGraphics':
@@ -491,17 +531,49 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Definir família de seta norte padrão';
     case 'addComponent':
     case 'updateComponent':
+    case 'setComponentInclination':
     case 'upsertFamily':
     case 'deleteFamily':
     case 'upsertComponentGroup':
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'connectComponents':
+    case 'disconnectComponents':
+    case 'setSistemaDasConexoes':
+    case 'renameMepSystem':
       return componentCommandLabel(c);
+    case 'addCircuitoEletrico':
+    case 'renameCircuitoEletrico':
+    case 'updateCircuitoEletrico':
+    case 'removeCircuitoEletrico':
+    case 'assignPontoCircuito':
+    case 'removePontoCircuito':
+    case 'moveCircuitoEletrico':
+    case 'renameQuadroEletrico':
+      return circuitoCommandLabel(c);
+    case 'setTipoTubulacaoEdicao':
+    case 'setNotaProjeto':
+    case 'resetNotaProjeto':
+    case 'addComandoEletrico':
+    case 'updateComandoEletrico':
+    case 'removeComandoEletrico':
+    case 'setProximoPassoIgnorado':
+    case 'setCaixaDoDispositivo':
+    case 'setTabelasDimensionamento':
+    case 'setEscolhaCircuito':
+    case 'setConfigFiacao':
+    case 'addRotaFuga':
+    case 'updateRotaFuga':
+    case 'removeRotaFuga':
+    case 'setFiltroSistemaVista':
+      return mep029CommandLabel(c);
     case 'setFacePaint':
       return 'Pintar face';
     case 'removeFacePaint':
       return 'Remover pintura da face';
+    case 'setConjuntosSimbolos':
+      return 'Alterar conjuntos de símbolos';
     default: {
       const _nunca: never = c;
       return _nunca;

@@ -1,7 +1,8 @@
-import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, detailLineSegments } from '@hestia/model';
+import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, tagFamilyFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, type DetailRegion, detailLineSegments, filledRegionTypeFor } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfTextEntity } from './dxfDoc.ts';
+import { dxfPatternLines, type DxfHatchEntity } from './dxfHatch.ts';
 
 /** Camadas das anotações da planta (decisão 0019): cotas em LINE e TEXT; textos livres em TEXT. */
 export const DXF_LAYER_COTAS = 'COTAS';
@@ -24,7 +25,50 @@ export interface DxfNotes {
   lines: Array<[DxfPoint, DxfPoint]>;
   texts: DxfNoteText[];
   otherLines?: Array<{ a: DxfPoint; b: DxfPoint; layer: string }>;
+  /** Polilinhas fechadas das anotações (contorno da etiqueta em círculo/hexágono/retângulo), na camada dada. */
+  polylines?: Array<{ pts: DxfPoint[]; closed: boolean; layer: string }>;
+  /** Contornos das regiões preenchidas (externo e furos), como polilinhas fechadas na camada de detalhe. */
   regions?: DxfPoint[][];
+  /** Hachuras das regiões preenchidas (entidade HATCH). Em metros de desenho, já na escala da vista. */
+  hatches?: Array<Omit<DxfHatchEntity, 'layer'>>;
+}
+
+/**
+ * Contorno da etiqueta (círculo/hexágono/retângulo) no DXF, em metros de desenho, centrado no ponto do texto e girado
+ * pela orientação da etiqueta. Mesma aproximação de tamanho do desenho na prancha (`convert.ts`), para o contorno da
+ * família de esquadria sair também no DXF (antes só o texto saía).
+ */
+export function tagBadgePolyline(p: Project, tag: Pick<ElementTag, 'at' | 'orientation' | 'familyId' | 'property'>, value: string, mPerMm: number): { pts: DxfPoint[]; closed: boolean; layer: string } | null {
+  const family = tagFamilyFor(p.settings, tag);
+  if (family.shape === 'none' || value === '') return null;
+  const size = family.textMm * mPerMm;
+  const lines = value.split('\n');
+  const textW = Math.max(1, ...lines.map((s) => s.length)) * size * 0.62;
+  const textH = lines.length * size * 1.15;
+  const local: DxfPoint[] = [];
+  if (family.shape === 'circle') {
+    const r = Math.max(textW + 0.8 * size, textH + 0.76 * size, 2.1 * size) / 2;
+    for (let i = 0; i < 32; i++) {
+      const a = (2 * Math.PI * i) / 32;
+      local.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+    }
+  } else if (family.shape === 'hexagon') {
+    const hw = (textW + 1.7 * size) / 2;
+    const hh = (textH + 0.8 * size) / 2;
+    local.push({ x: -hw / 2, y: hh }, { x: hw / 2, y: hh }, { x: hw, y: 0 }, { x: hw / 2, y: -hh }, { x: -hw / 2, y: -hh }, { x: -hw, y: 0 });
+  } else {
+    const hw = (textW + 1.0 * size) / 2;
+    const hh = (textH + 0.56 * size) / 2;
+    local.push({ x: -hw, y: hh }, { x: hw, y: hh }, { x: hw, y: -hh }, { x: -hw, y: -hh });
+  }
+  const rad = (((tag.orientation === 'vertical' ? 90 : 0)) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    pts: local.map((q) => ({ x: tag.at.x + q.x * cos - q.y * sin, y: tag.at.y + q.x * sin + q.y * cos })),
+    closed: true,
+    layer: DXF_LAYER_ETIQUETAS,
+  };
 }
 
 /** Marcas de ponta da cota no DXF (traço/ponto/seta), na escala da vista. Exportada para o DXF do corte/elevação. */
@@ -123,12 +167,41 @@ export function notesDxfOf(p: Project, levelId: Id, scale: number, planId?: Id):
     if (tag.leader) {
       const e = p.elements[tag.hostId]!;
       const host = isOpening(e) ? p.elements[e.hostId] : e;
-      const anchor = host ? isWall(host) ? { x: (host.a.x + host.b.x) / 2, y: (host.a.y + host.b.y) / 2 } : 'point' in host ? host.point : 'boundary' in host && host.boundary.length ? { x: host.boundary.reduce((s, q) => s + q.x, 0) / host.boundary.length, y: host.boundary.reduce((s, q) => s + q.y, 0) / host.boundary.length } : null : null;
+      const anchor = host ? isWall(host) ? { x: (host.a.x + host.b.x) / 2, y: (host.a.y + host.b.y) / 2 } : 'point' in host ? host.point : 'boundary' in host && (host.boundary?.length ?? 0) > 0 && host.boundary ? { x: host.boundary.reduce((s, q) => s + q.x, 0) / host.boundary.length, y: host.boundary.reduce((s, q) => s + q.y, 0) / host.boundary.length } : null : null;
       if (anchor) out.otherLines!.push({ a: anchor, b: tag.at, layer: DXF_LAYER_ETIQUETAS });
     }
-    if (value) out.texts.push({ at: tag.at, text: value, height: 1.6 * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+    if (value) {
+      const family = tagFamilyFor(p.settings, tag);
+      out.texts.push({ at: tag.at, text: value, height: family.textMm * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+      const badge = tagBadgePolyline(p, tag, value, mPerMm);
+      if (badge) (out.polylines ??= []).push(badge);
+    }
   }
-  return { ...out, regions: (own ? own.detailRegions : level?.detailRegions ?? []).map((r) => r.boundary) };
+  return { ...out, ...regionsDxfOf(p, own ? own.detailRegions : level?.detailRegions ?? [], scale) };
+}
+
+/**
+ * Regiões preenchidas no DXF: o contorno de cada uma (externo e furos) e a HATCH do tipo (fundo sólido e hachura, com o
+ * passo em mm de papel na escala da vista e o ângulo do tipo). A Máscara não tem HATCH (ela só esconde o modelo na tela).
+ */
+export function regionsDxfOf(p: Project, regions: readonly DetailRegion[], scale: number): Pick<DxfNotes, 'regions' | 'hatches'> {
+  const rings: DxfPoint[][] = [];
+  const hatches: NonNullable<DxfNotes['hatches']> = [];
+  const mPerMm = scale / 1000;
+  for (const r of regions) {
+    if (r.boundary.length < 3) continue;
+    const type = filledRegionTypeFor(p, r.typeId || r.mask || r.color !== undefined ? r : { ...r, color: '#f5d782' });
+    const loops = [r.boundary, ...(r.holes ?? [])].filter((x) => x.length >= 3);
+    if (type.borderStyleId !== null) rings.push(...loops);
+    const rgb = (c: string): { rgb?: string } => (/^#[0-9a-fA-F]{6}$/.test(c) ? { rgb: c } : {});
+    if (type.background !== null && type.background !== 'paper' && type.hatch !== 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.background) });
+    if (type.hatch === 'solid') hatches.push({ kind: 'hatch', loops, pattern: 'SOLID', solid: true, ...rgb(type.hatchColor) });
+    else if (type.hatch !== 'none') {
+      const lines = dxfPatternLines(type.hatch, type.hatchSpacingMm * mPerMm);
+      if (lines.length) hatches.push({ kind: 'hatch', loops, pattern: `HESTIA_${type.hatch.toUpperCase()}`, angle: type.hatchAngleDeg, lines, ...rgb(type.hatchColor) });
+    }
+  }
+  return { regions: rings, ...(hatches.length ? { hatches } : {}) };
 }
 
 /**

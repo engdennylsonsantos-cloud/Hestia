@@ -96,7 +96,7 @@ describe('F2.12 · exportação IFC de parede inclinada', () => {
   });
 
   it('IFC de terceiros sem o pset Hestia: paredes verticais, sem erro', () => {
-    const text = projectIfc(projeto({ tilt: 15 }).project, NOW).split('\n').filter((l) => !l.includes('Pset_Hestia') && !l.includes('HestiaJSON')).join('\n');
+    const text = projectIfc(projeto({ tilt: 15 }).project, NOW).split('\n').filter((l) => !l.includes("'Hestia_") && !l.includes('HestiaJSON')).join('\n');
     let volta: ReturnType<typeof importIfc> | undefined;
     expect(() => { volta = importIfc(text); }).not.toThrow();
     for (const w of Object.values(volta!.project.elements).filter(isWall)) expect(w.tilt ?? 0).toBe(0);

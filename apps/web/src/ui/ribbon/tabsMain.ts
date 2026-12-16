@@ -13,7 +13,7 @@ export const TAB_ARQUITETURA: RibbonTab = {
       'construir',
       t('Construir', 'Build'),
       tool('wall'),
-      stack(tool('attachroof', 'small'), tool('detachroof', 'small')),
+      stack(tool('attachroof', 'small'), tool('detachroof', 'small'), tool('detachall', 'small')),
       // Porta e janela na cortina ficam no menu das esquadrias, com ícone próprio de cortina (distinto da porta e da janela comuns).
       split(tool('door'), [tool('curtainDoor', 'small', { icon: 'curtain' })]),
       split(tool('window'), [tool('curtainWindow', 'small', { icon: 'curtain' }), tool('curtainGridLine', 'small', { icon: 'grid' })]),
@@ -40,7 +40,9 @@ export const TAB_ARQUITETURA: RibbonTab = {
       'circulacao',
       t('Circulação', 'Circulation'),
       split(tool('railing', 'large', { label: t('Guarda-corpo', 'Railing') }), [act('railingForHost', 'small', t('Da escada ou rampa selecionada', 'From selected stair or ramp'))]),
+      tool('brise', 'large', { label: t('Brise', 'Brise'), icon: 'railing' }),
       tool('ramp', 'large', { label: t('Rampa', 'Ramp') }),
+      split(tool('pool', 'large', { label: t('Piscina', 'Pool'), icon: 'ramp' }), [tool('poolContour', 'small', { label: t('Piscina por contorno (linhas e arcos)', 'Pool by Outline (lines and arcs)') })]),
       split(tool('stairrun', 'large', { label: t('Escada', 'Stair') }), [
         tool('stairrun', 'small', { label: t('Escada por lances', 'Stair by Run') }),
         tool('stair', 'small'),
@@ -53,7 +55,7 @@ export const TAB_ARQUITETURA: RibbonTab = {
       tool('room'),
       stack(tool('roomsep', 'small'), act('tagRoom', 'small', t('Etiquetar ambiente', 'Tag Room'))),
     ),
-    panel('abertura', t('Abertura', 'Opening'), soon(t('Por face', 'By Face'), 'opening'), soon(t('Poço', 'Shaft'), 'opening'), soon(t('Parede', 'Wall'), 'opening'), soon(t('Vertical', 'Vertical'), 'opening'), soon(t('Água-furtada', 'Dormer'), 'opening')),
+    panel('abertura', t('Abertura', 'Opening'), tool('openingFace', 'small', { label: t('Por face', 'By Face'), icon: 'opening' }), tool('openingShaft', 'small', { label: t('Poço', 'Shaft'), icon: 'shaft' }), soon(t('Parede', 'Wall'), 'opening'), soon(t('Vertical', 'Vertical'), 'opening'), soon(t('Água-furtada', 'Dormer'), 'opening')),
     panel('referencia', t('Referência', 'Datum'), tool('level', 'large', { label: t('Nível (LL)', 'Level (LL)'), icon: 'level' }), stack(act('levels', 'small', t('Gerenciar níveis', 'Manage Levels'))), tool('grid', 'large', { label: t('Grade', 'Grid'), icon: 'grid' })),
     panel('plano-trabalho', t('Plano de trabalho', 'Work Plane'), soon(t('Definir', 'Set'), 'soon'), stack(soonS(t('Exibir', 'Show'), 'eye'), soonS(t('Plano de referência', 'Ref Plane'), 'soon'), soonS(t('Visualizador', 'Viewer'), 'soon'))),
   ],
@@ -140,6 +142,7 @@ export const TAB_GERENCIAR: RibbonTab = {
       stack(soonS(t('Informações do projeto', 'Project Information'), 'soon'), soonS(t('Parâmetros do projeto', 'Project Parameters'), 'soon'), act('units', 'small')),
       stack(soonS(t('Transferir padrões', 'Transfer Standards'), 'soon'), soonS(t('Limpar não usados', 'Purge Unused'), 'soon')),
       stack(act('lineWeights', 'small'), act('lineStyles', 'small'), act('penSets', 'small')),
+      stack(act('notasProjeto', 'small'), act('tabelasDimensionamento', 'small')),
     ),
     panel('gerenciar-projeto', t('Gerenciar projeto', 'Manage Project'), act('manageCad', 'large', t('Gerenciar CAD', 'Manage CAD')), act('localizacao', 'large'), soon(t('Gerenciar links', 'Manage Links'), 'link'), soon(t('Gerenciar imagens', 'Manage Images'), 'sheet'), soon(t('Vista inicial', 'Starting View'), 'eye')),
     panel('fases', t('Fases', 'Phasing'), soon(t('Fases', 'Phases'), 'soon')),
@@ -180,6 +183,8 @@ export const TAB_INSERIR: RibbonTab = {
       soon(t('Importar PDF', 'Import PDF'), 'sheet'),
       soon(t('Imagem', 'Image'), 'sheet'),
     ),
+    // Tubo e Verificar rede foram para Sistemas > Hidráulica e tubulação (ficha J3); aqui fica só o atalho para a Biblioteca de tubos.
+    panel('ins-tubulacao', t('Tubulação', 'Piping'), act('familiasHidro', 'large')),
     panel('ins-moveis', t('Móveis', 'Furniture'), act('importFurniture', 'large'), act('myBlocks', 'large'), tool('furniture', 'large', { label: t('Colocar móvel', 'Place furniture'), icon: 'component' })),
     panel(
       'ins-biblioteca',

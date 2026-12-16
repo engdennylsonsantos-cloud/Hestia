@@ -21,6 +21,7 @@ export const DEFAULT_DIMENSION_STYLE: DimensionStyle = {
   precision: 2,
   prefix: '',
   suffix: '',
+  showUnit: true,
 };
 
 /** Estilo efetivo: padrão + o que o projeto definiu (campos ausentes caem no padrão). */
@@ -33,7 +34,7 @@ export function dimensionStyleOf(settings: { dimensionStyle?: Partial<DimensionS
  * projeto (o padrão `precision: 2` não pode apagar as casas das unidades do projeto). É a ponte única entre um estilo
  * (família) e o texto da cota, usada pelo desenho, pelo DXF e pela prancha.
  */
-export function dimensionFormatStyle(style: DimensionStyle | undefined): Partial<Pick<DimensionStyle, 'unit' | 'precision' | 'prefix' | 'suffix'>> {
+export function dimensionFormatStyle(style: DimensionStyle | undefined): Partial<Pick<DimensionStyle, 'unit' | 'precision' | 'prefix' | 'suffix' | 'showUnit'>> {
   if (!style) return {};
   const D = DEFAULT_DIMENSION_STYLE;
   return {
@@ -41,6 +42,8 @@ export function dimensionFormatStyle(style: DimensionStyle | undefined): Partial
     ...(style.precision !== D.precision ? { precision: style.precision } : {}),
     ...(style.prefix !== D.prefix ? { prefix: style.prefix } : {}),
     ...(style.suffix !== D.suffix ? { suffix: style.suffix } : {}),
+    // Ausente = mostra a unidade (o padrão); só `false` precisa ir adiante.
+    ...(style.showUnit === false ? { showUnit: false } : {}),
   };
 }
 

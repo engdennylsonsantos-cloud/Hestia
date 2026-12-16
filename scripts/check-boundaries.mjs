@@ -13,7 +13,9 @@ const ALLOWED = {
   io: ['model', 'engine'],
   // Pacote sem dependências: contrato público de plugins e protocolo (docs/plugins).
   'plugin-api': [],
-  web: ['geom', 'model', 'engine', 'tools', 'render', 'io', 'plugin-api'],
+  // Canal de IA (docs/ia): contrato de ações e sessões; sem dependências, como o plugin-api.
+  'action-api': [],
+  web: ['geom', 'model', 'engine', 'tools', 'render', 'io', 'plugin-api', 'action-api'],
 };
 
 function* files(dir) {

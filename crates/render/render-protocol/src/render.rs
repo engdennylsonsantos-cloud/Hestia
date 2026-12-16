@@ -245,6 +245,9 @@ pub struct SunSettings {
     pub moon_intensity: f64,
     pub moon_size: f64,
     pub star_brightness: f64,
+    /// Escala artística do disco solar visível (1..=8, aditivo; ausente = 1,0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_size: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -261,6 +264,21 @@ pub struct CloudSettings {
     pub thickness: f64,
     pub offset_x: f64,
     pub offset_z: f64,
+    /// Céu em camadas (0.2.9, aditivo): `"layered"`; ausente = o céu de sempre e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Altocúmulos (0.2.9, aditivo, 0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altocumulus: Option<f64>,
+    /// Predefinição de céu escolhida no painel (0.2.9, aditivo; informativo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// Névoa do céu em camadas (0.2.9, aditivo, 0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f64>,
+    /// Realce do céu em camadas (0.2.9, aditivo, 0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky_boost: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -358,6 +376,8 @@ pub struct GradeSettings {
     pub bloom: f64,
     pub lens_flare: f64,
     pub chromatic_aberration: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night_look: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -578,6 +598,18 @@ pub struct PhotoSettings {
     pub lens_flare: f64,
     #[serde(default)]
     pub chromatic_aberration: f64,
+    /// Raios de luz em tela (opcional, 0..1): ausente/0 = desligado. Só vale com o sol no quadro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub god_rays: Option<f64>,
+    /// Brilho do sol (0..1): halo suave ao redor do disco. Ausente = 0,5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_glow: Option<f64>,
+    /// Estrela do sol (0..1): raios de difração. Ausente = 0,5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_star: Option<f64>,
+    /// Reflexos coloridos do sol (0..1). Ausente = 0,25.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sun_ghosts: Option<f64>,
 }
 
 // spec: G-foto §Parte A.3 — intensidade padrão do estilo 3D LUT em 0..=1.
@@ -714,8 +746,11 @@ impl RenderSettings {
 
         range("sun.intensity", a.sun.intensity, 0.0, 2.0)?;
         range("sun.moonIntensity", a.sun.moon_intensity, 0.0, 2.0)?;
-        range("sun.moonSize", a.sun.moon_size, 0.5, 5.0)?;
+        range("sun.moonSize", a.sun.moon_size, 0.5, 8.0)?;
         range("sun.starBrightness", a.sun.star_brightness, 0.0, 3.0)?;
+        if let Some(sun_size) = a.sun.sun_size {
+            range("sun.sunSize", sun_size, 1.0, 8.0)?;
+        }
 
         range("clouds.density", a.clouds.density, 0.0, 1.0)?;
         range("clouds.variety", a.clouds.variety, 0.0, 1.0)?;
@@ -748,7 +783,7 @@ impl RenderSettings {
         range("sky.skybox.brightness", a.sky.skybox.brightness, 0.0, 2.0)?;
 
         range("exposure.target", a.exposure.target, 0.05, 0.95)?;
-        range("exposure.ev", a.exposure.ev, -5.0, 5.0)?;
+        range("exposure.ev", a.exposure.ev, -18.0, 10.0)?;
         range("exposure.adaptationSpeed", a.exposure.adaptation_speed, 0.1, 10.0)?;
         if let Some(mode) = a.exposure.mode {
             if mode.is_auto() != a.exposure.auto {
@@ -1443,6 +1478,34 @@ impl RenderJobResumeMsg {
     }
 }
 
+/// Pausa a prévia ao vivo enquanto a aba fica inativa, fechada ou minimizada (aditivo).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPreviewPauseMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+}
+
+impl RenderPreviewPauseMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        Ok(())
+    }
+}
+
+/// Retoma a prévia ao vivo ao voltar para a aba ou restaurar o foco da janela (aditivo).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPreviewResumeMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+}
+
+impl RenderPreviewResumeMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        Ok(())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Pedido de vídeo por cenas (`render.video.request`, aditivo, G-video)
 // ---------------------------------------------------------------------------
@@ -1759,6 +1822,8 @@ pub enum StudioPreset {
     Neutral,
     Light,
     Dark,
+    /// Céu aberto e chão de grama (aditivo 0.2.9).
+    Exterior,
 }
 
 /// `render.materialPreview` (host → plugin, `G-materiais-vivo`): renderiza esfera PBR em cena fixa "estúdio".
@@ -1991,6 +2056,66 @@ impl RenderPerfSetMsg {
             }
         }
         Ok(())
+    }
+}
+
+/// `render.highlight.set` (interface → render, aditivo 0.2.9): materiais a destacar no palco (conta-gotas).
+///
+/// Overlay do motor: não altera cena, materiais nem hash de settings. Lista vazia desliga o destaque.
+/// `modo` `pulse` mistura verde translúcido pulsando por ~1 s e depois vira contorno; `outline` vai
+/// direto ao contorno (painel já aberto).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderHighlightSetMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub material_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<HighlightMode>,
+}
+
+/// Modo inicial do destaque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HighlightMode {
+    Pulse,
+    Outline,
+}
+
+/// Teto de materiais num destaque (defesa contra mensagens enormes).
+pub const HIGHLIGHT_MAX_MATERIALS: usize = 256;
+
+impl RenderHighlightSetMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if self.material_ids.len() > HIGHLIGHT_MAX_MATERIALS {
+            return Err(ProtocolError::bad_request(format!(
+                "render.highlight.set.materialIds excede {HIGHLIGHT_MAX_MATERIALS}"
+            )));
+        }
+        if self.material_ids.iter().any(|id| id.is_empty() || id.len() > 256) {
+            return Err(ProtocolError::bad_request("render.highlight.set.materialIds contém id vazio ou longo demais"));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::*;
+
+    #[test]
+    fn highlight_roundtrip_e_validacao() {
+        let ok = r#"{"t":"render.highlight.set","seq":3,"materialIds":["mat_tinta"],"mode":"pulse"}"#;
+        let msg = crate::envelope::decode_str(ok, &crate::ProtocolLimits::desktop()).unwrap();
+        let raw = msg.encode_canonical_string().unwrap();
+        assert!(raw.contains("\"t\":\"render.highlight.set\""));
+        assert_eq!(crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap(), msg);
+        let vazio = r#"{"t":"render.highlight.set","seq":4,"materialIds":[]}"#;
+        assert!(crate::envelope::decode_str(vazio, &crate::ProtocolLimits::desktop()).is_ok());
+        let ruim = r#"{"t":"render.highlight.set","seq":5,"materialIds":[""]}"#;
+        assert!(crate::envelope::decode_str(ruim, &crate::ProtocolLimits::desktop()).is_err());
+        let sem = r#"{"t":"render.highlight.set","seq":6}"#;
+        assert!(crate::envelope::decode_str(sem, &crate::ProtocolLimits::desktop()).is_err());
     }
 }
 
@@ -2325,5 +2450,24 @@ mod samples_tests {
 
         let perf_bad = r#"{"t":"render.perf.set","seq":17,"minScalePct":40}"#;
         assert!(crate::envelope::decode_str(perf_bad, &crate::ProtocolLimits::desktop()).is_err());
+    }
+
+    #[test]
+    fn preview_pause_resume_roundtrip_and_capabilities() {
+        let pause = crate::envelope::Message::PreviewPause(RenderPreviewPauseMsg { envelope: envelope(18) });
+        let raw_pause = pause.encode_canonical_string().unwrap();
+        assert!(raw_pause.contains("\"t\":\"render.preview.pause\""));
+        let dec_pause = crate::envelope::decode_str(&raw_pause, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(dec_pause, pause);
+        assert!(dec_pause.check_capability(&["render.control".to_owned()]).is_ok());
+        assert!(dec_pause.check_capability(&[]).is_err());
+
+        let resume = crate::envelope::Message::PreviewResume(RenderPreviewResumeMsg { envelope: envelope(19) });
+        let raw_resume = resume.encode_canonical_string().unwrap();
+        assert!(raw_resume.contains("\"t\":\"render.preview.resume\""));
+        let dec_resume = crate::envelope::decode_str(&raw_resume, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(dec_resume, resume);
+        assert!(dec_resume.check_capability(&["render.control".to_owned()]).is_ok());
+        assert!(dec_resume.check_capability(&[]).is_err());
     }
 }

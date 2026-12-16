@@ -1,5 +1,7 @@
+/* eslint-disable max-lines -- o escritor R2000 concentra todas as entidades; o corpo da HATCH já mora em dxfHatch.ts. */
 import type { DxfPoint } from './dxf.ts';
 import { dxfEscapeText } from './dxfNotes.ts';
+import { writeHatch, type DxfHatchEntity } from './dxfHatch.ts';
 
 /**
  * Escritor DXF R2000 (AC1015) do Hestia.
@@ -84,7 +86,7 @@ export interface DxfTextEntity {
   color?: number;
 }
 
-export type DxfDocEntity = DxfPolylineEntity | DxfLineEntity | DxfTextEntity;
+export type DxfDocEntity = DxfPolylineEntity | DxfLineEntity | DxfTextEntity | DxfHatchEntity;
 
 /** Documento DXF completo: camadas, entidades, a extensão do desenho e a unidade de saída. */
 export interface DxfDoc {
@@ -139,6 +141,7 @@ function extentsOf(doc: DxfDoc): { min: DxfPoint; max: DxfPoint } {
   const pts: DxfPoint[] = [];
   for (const e of doc.entities) {
     if (e.kind === 'polyline') pts.push(...e.points);
+    else if (e.kind === 'hatch') for (const l of e.loops) pts.push(...l);
     else if (e.kind === 'line') pts.push(e.a, e.b);
     else pts.push(e.at);
   }
@@ -407,6 +410,8 @@ export function writeDxf2000(doc: DxfDoc): string {
       rec(330, handle);
       rec(100, 'AcDbEntity');
       rec(8, layer);
+    } else if (e.kind === 'hatch') {
+      writeHatch(e, h(), common, rec, len, fmt);
     } else if (e.kind === 'line') {
       common(h(), 'LINE');
       if (e.color !== undefined) rec(62, e.color);

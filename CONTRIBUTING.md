@@ -26,6 +26,7 @@ resto do projeto. Veja [LICENSING.md](LICENSING.md) e [NOTICE](NOTICE).
 - Mantenha o padrão do projeto: TypeScript, testes para o modelo, arquivos com no
   máximo ~420 linhas e mudanças de esquema com migração.
 - Para mudanças grandes, abra uma issue antes para alinhar o escopo.
+- Se mexer em exportação IFC ou criar elemento/ferramenta nova, siga [docs/ifc/regras-exportacao.md](docs/ifc/regras-exportacao.md).
 - Não envie código de terceiros sem licença compatível com a MIT.
 - Não inclua credenciais, dados de clientes ou arquivos de projeto reais.
 

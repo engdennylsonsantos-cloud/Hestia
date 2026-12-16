@@ -24,14 +24,14 @@ export function Browser(): ReactElement {
       <div className="panel-scroll">
         <Tree label={t('project_browser_title')}>
           <ViewsTree />
-          <SchedulesTree />
-          <SheetsTree />
           <CadTree />
           <TerrenosTree />
           <LotesTree />
-          <FamiliesTree />
           <Node id="g:groups" label={t('shc_browser_groups')} group empty={t('shc_browser_soon')} />
           <Node id="g:links" label={t('shc_browser_links')} group empty={t('shc_browser_soon')} />
+          <SchedulesTree />
+          <SheetsTree />
+          <FamiliesTree recolhido />
         </Tree>
       </div>
     </aside>

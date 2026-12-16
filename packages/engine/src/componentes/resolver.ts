@@ -1,6 +1,11 @@
-import { LIMITES, ordemDeAvaliacao, tentar, type Env, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
+import { LIMITES, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
 import { resolverAninhados } from './aninhados.ts';
-import { orientarAntiHorario, validarContorno } from './contorno.ts';
+import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
+import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
+import { resolverSimbolos } from './simbolosResolvidos.ts';
+import type { SimboloResolvido } from './corposTipos.ts';
+import type { TransformacaoResolvida } from './transformacoesTipos.ts';
+import { arredondarContorno, orientarAntiHorario, retanguloArredondado, validarContorno } from './contorno.ts';
 import type { EntradaResolucao, ErroResolucao, FerragemResolvida, PecaResolvida, ResolucaoFamilia, UsinagemResolvida } from './pecas.ts';
 
 /*
@@ -19,7 +24,7 @@ type Erros = ErroResolucao[];
 function valorInicial(p: Parametro, tipo: Familia['tipos'][number] | undefined, entrada: EntradaResolucao, erros: Erros): Valor {
   const bruto = entrada.valores?.[p.id] ?? tipo?.valores[p.id] ?? p.padrao;
   switch (p.tipo) {
-    case 'comprimento': case 'numero': case 'inteiro': {
+    case 'comprimento': case 'numero': case 'angulo': case 'inteiro': {
       const n = typeof bruto === 'number' ? bruto : Number(bruto);
       if (!Number.isFinite(n)) { erros.push({ onde: `parametro:${p.id}`, mensagem: 'valor não numérico; usado o padrão' }); return Number(p.padrao) || 0; }
       const v = p.tipo === 'inteiro' ? Math.round(n) : mm3(n);
@@ -79,6 +84,47 @@ function materialDe(p: Peca, env: Env): string | null {
   if (p.material === undefined) return null;
   const v = env[p.material];
   return typeof v === 'string' ? v : p.material;
+}
+
+/** Texto de um id de material/chapa/aparência: valor do env quando é string, senão o próprio id. */
+function textoDe(valor: string | undefined, env: Env): string | null {
+  if (valor === undefined) return null;
+  const v = env[valor];
+  return typeof v === 'string' ? v : valor;
+}
+
+/**
+ * Veio da peça (0.2.9): o parâmetro enum quando ele resolve para `a`/`b`/`livre`; senão o veio literal.
+ * Os geradores de móveis expõem a direção do veio como opção e caem no literal ao abrir arquivos antigos.
+ */
+function veioDe(p: Peca, env: Env): PecaResolvida['veio'] {
+  if (p.veioParametro !== undefined) {
+    const v = env[p.veioParametro];
+    if (v === 'a' || v === 'b' || v === 'livre') return v;
+  }
+  return p.veio ?? null;
+}
+
+const FACES_PECA: ReadonlySet<string> = new Set(['frente', 'fundo', 'topo', 'base', 'esq', 'dir']);
+
+/** Normaliza o giro da textura de caixa para 0/90/180/270; qualquer outro valor vira 0. */
+function giroDeFace(giro: number | undefined): 0 | 90 | 180 | 270 {
+  return giro === 90 || giro === 180 || giro === 270 ? giro : 0;
+}
+
+/** Aparência por face resolvida (0.2.9); `material` nulo herda o da peça. */
+function resolverFaces(p: Peca, env: Env): PecaResolvida['faces'] | undefined {
+  if (p.faces === undefined) return undefined;
+  const saida: NonNullable<PecaResolvida['faces']> = {};
+  for (const [face, acabamento] of Object.entries(p.faces)) {
+    if (!FACES_PECA.has(face) || acabamento === undefined) continue;
+    saida[face as FacePeca] = {
+      material: textoDe(acabamento.material, env),
+      veio: acabamento.veio ?? null,
+      giro: giroDeFace(acabamento.giro),
+    };
+  }
+  return Object.keys(saida).length > 0 ? saida : undefined;
 }
 
 /** Usinagens da peça (instância `e`, com `i`/`n` da peça); erro numa usinagem descarta só ela. Dimensões em m, plano `a × b` (m). */
@@ -143,66 +189,142 @@ function resolverUsinagens(p: Peca, e: Env, espessura: number, a: number, b: num
 }
 
 function resolverPeca(p: Peca, env: Record<string, Valor>, chapas: ReadonlySet<string>, erros: Erros): PecaResolvida[] {
+  const numeroLocal = (src: string, onde: string): number | null => numero(src, env, onde, erros);
+  // MATRIZ (0.2.9): a contagem vem dela e cada cópia leva a sua transformação. `repetir` continua valendo quando não há matriz.
+  const matriz = p.matriz === undefined ? null : resolverMatriz(p.matriz, { env, numero: numeroLocal }, `peca:${p.id}.matriz`);
+  if (p.matriz !== undefined && matriz === null) return [];
+  const espelho = p.espelho === undefined ? null : resolverEspelhoParaCopia(p.espelho, { env, numero: numeroLocal }, `peca:${p.id}.espelho`);
+  if (p.espelho !== undefined && espelho === null) return [];
+
   let n = 1;
-  if (p.repetir !== undefined) {
+  if (matriz === null && p.repetir !== undefined) {
     const r = numero(p.repetir, env, `peca:${p.id}.repetir`, erros);
     if (r === null) return [];
     n = Math.max(0, Math.min(LIMITES.repeticao, Math.floor(r)));
   }
+  const total = matriz === null ? n : matriz.quantidade;
   const saida: PecaResolvida[] = [];
-  for (let i = 1; i <= n; i++) {
-    const e: Env = p.repetir !== undefined ? { ...env, i, n } : env;
+  for (let i = 1; i <= total; i++) {
+    const e: Env = p.repetir !== undefined || matriz !== null ? { ...env, i, n: total } : env;
     if (p.quando !== undefined) {
       const q = tentar(p.quando, e);
       if (!q.ok) { erros.push({ onde: `peca:${p.id}.quando`, mensagem: q.erro.message }); continue; }
       if (!(typeof q.valor === 'string' ? q.valor !== '' : Boolean(q.valor))) continue;
     }
-    const o = p.origem.map((s, k) => numero(s, e, `peca:${p.id}.origem[${k}]`, erros));
-    const t = p.tamanho.map((s, k) => numero(s, e, `peca:${p.id}.tamanho[${k}]`, erros));
-    const esp = numero(p.espessura, e, `peca:${p.id}.espessura`, erros);
-    if (o.includes(null) || t.includes(null) || esp === null) continue;
-    const [a, b] = t as [number, number];
-    if (!(a > 0 && b > 0 && esp > 0)) { erros.push({ onde: `peca:${p.id}.dimensao`, mensagem: `dimensão ≤ 0 (${a} × ${b} × ${esp} mm)` }); continue; }
-    let contorno: number[] | null = null;
-    if (p.contorno?.tipo === 'poligono') {
-      const pts: number[] = [];
-      let ok = true;
-      p.contorno.pontos.forEach(([u, v], k) => {
-        const cu = numero(u, e, `peca:${p.id}.contorno[${k}][0]`, erros);
-        const cv = numero(v, e, `peca:${p.id}.contorno[${k}][1]`, erros);
-        if (cu === null || cv === null) ok = false; else pts.push(metros(cu), metros(cv));
-      });
-      if (!ok) continue;
-      const motivo = validarContorno(pts);
-      if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); continue; }
-      contorno = orientarAntiHorario(pts);
+    const transformacao = matriz === null ? undefined : matriz.transformacao(i);
+    if (p.deformar !== undefined) {
+      const defs = resolverDeformadores(p.deformar, { env: e, numero: (src, onde) => numero(src, e, onde, erros) }, `peca:${p.id}.deformar`);
+      if (defs === null) continue;
+      const resolvida = resolverPecaUnica(p, e, chapas, erros, i, total, transformacao, defs);
+      if (resolvida !== null) {
+        saida.push(resolvida);
+        if (espelho !== null) saida.push({ ...resolvida, nome: `${resolvida.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
+      }
+      continue;
     }
-    const [ox, oy, oz] = o as [number, number, number];
-    const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
-    saida.push({
-      id: p.id,
-      nome: p.repetir !== undefined && n > 1 ? `${p.nome} ${i}` : p.nome,
-      indice: i,
-      papel: p.papel,
-      eixo: p.eixo,
-      vazio: p.vazio === true,
-      origem: [metros(ox), metros(oy), metros(oz)],
-      tamanho: [metros(a), metros(b)],
-      espessura: metros(esp),
-      extensao,
-      contorno,
-      material: materialDe(p, env),
-      chapa: p.material !== undefined && chapas.has(p.material) && typeof env[p.material] === 'string' ? String(env[p.material]) : null,
-      usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
-      fita: p.fita ? { ...p.fita } : null,
-      veio: p.veio ?? null,
-      grupo: p.grupo ?? null,
-      deAninhado: null,
-      ...(p.detalhe3d !== undefined ? { detalhe3d: [...p.detalhe3d] } : {}),
-    });
+    const resolvida = resolverPecaUnica(p, e, chapas, erros, i, total, transformacao, undefined);
+    if (resolvida !== null) {
+      saida.push(resolvida);
+      if (espelho !== null) saida.push({ ...resolvida, nome: `${resolvida.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
+    }
   }
   return saida;
 }
+
+/** Uma peça resolvida para a repetição `i` (o `n` já vai no ambiente). `null` quando alguma fórmula falha. */
+function resolverPecaUnica(
+  p: Peca,
+  e: Env,
+  chapas: ReadonlySet<string>,
+  erros: Erros,
+  i: number,
+  total: number,
+  transformacao: TransformacaoResolvida | undefined,
+  deformar: PecaResolvida['deformar'],
+): PecaResolvida | null {
+  const o = p.origem.map((s, k) => numero(s, e, `peca:${p.id}.origem[${k}]`, erros));
+  const t = p.tamanho.map((s, k) => numero(s, e, `peca:${p.id}.tamanho[${k}]`, erros));
+  const esp = numero(p.espessura, e, `peca:${p.id}.espessura`, erros);
+  if (o.includes(null) || t.includes(null) || esp === null) return null;
+  const [a, b] = t as [number, number];
+  if (!(a > 0 && b > 0 && esp > 0)) { erros.push({ onde: `peca:${p.id}.dimensao`, mensagem: `dimensão ≤ 0 (${a} × ${b} × ${esp} mm)` }); return null; }
+  let contorno: number[] | null = null;
+  if (p.contorno?.tipo === 'poligono') {
+    const pts: number[] = [];
+    let ok = true;
+    p.contorno.pontos.forEach(([u, v], k) => {
+      const cu = numero(u, e, `peca:${p.id}.contorno[${k}][0]`, erros);
+      const cv = numero(v, e, `peca:${p.id}.contorno[${k}][1]`, erros);
+      if (cu === null || cv === null) ok = false; else pts.push(metros(cu), metros(cv));
+    });
+    if (!ok) return null;
+    const raios: number[] = [];
+    let raiosOk = true;
+    (p.contorno.raios ?? []).forEach((r, k) => {
+      const cr = numero(r, e, `peca:${p.id}.contorno.raios[${k}]`, erros);
+      if (cr === null) raiosOk = false; else raios.push(metros(cr));
+    });
+    if (!raiosOk) return null;
+    const poligono = raios.some((r) => r !== 0) ? arredondarContorno(pts, raios) : orientarAntiHorario(pts);
+    if (typeof poligono === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: poligono }); return null; }
+    const motivo = validarContorno(poligono);
+    if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); return null; }
+    contorno = poligono;
+  } else if (p.contorno?.tipo === 'retangulo') {
+    const raioCanto = p.contorno.raioCanto;
+    if (raioCanto === undefined) return null;
+    const r = numero(raioCanto, e, `peca:${p.id}.contorno.raioCanto`, erros);
+    if (r === null) return null;
+    if (r === 0) return null;
+    const arredondado = retanguloArredondado(metros(a), metros(b), metros(r));
+    if (typeof arredondado === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: arredondado }); return null; }
+    const motivo = validarContorno(arredondado);
+    if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); return null; }
+    contorno = arredondado;
+  }
+  let inclinacao: number | undefined;
+  if (p.inclinacao !== undefined) {
+    const inc = numero(p.inclinacao, e, `peca:${p.id}.inclinacao`, erros);
+    if (inc === null) return null;
+    if (inc < -90 || inc > 90) { erros.push({ onde: `peca:${p.id}.inclinacao`, mensagem: 'inclinação fora de -90 a 90 graus' }); return null; }
+    if (Math.abs(inc) > 1e-9) inclinacao = (inc * Math.PI) / 180;
+  }
+  const [ox, oy, oz] = o as [number, number, number];
+  const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
+  // Chapa de PRODUÇÃO: `chapa` explícita (parâmetro ou id do catálogo) ou o `material` antigo quando é parâmetro `chapa`.
+  const chapa = p.chapa !== undefined
+    ? textoDe(p.chapa, e)
+    : p.material !== undefined && chapas.has(p.material) && typeof e[p.material] === 'string' ? String(e[p.material]) : null;
+  // APARÊNCIA visual: explícita, senão o `material` antigo e, por último, a chapa (aparência derivada da chapa).
+  const material = p.aparencia !== undefined ? textoDe(p.aparencia, e) : p.material !== undefined ? materialDe(p, e) : chapa;
+  const faces = resolverFaces(p, e);
+  return {
+    id: p.id,
+    nome: (p.repetir !== undefined || p.matriz !== undefined) && total > 1 ? `${p.nome} ${i}` : p.nome,
+    indice: i,
+    papel: p.papel,
+    eixo: p.eixo,
+    vazio: p.vazio === true,
+    origem: [metros(ox), metros(oy), metros(oz)],
+    tamanho: [metros(a), metros(b)],
+    espessura: metros(esp),
+    extensao,
+    contorno,
+    ...(inclinacao !== undefined ? { inclinacao } : {}),
+    material,
+    chapa,
+    ...(faces !== undefined ? { faces } : {}),
+    usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
+    fita: p.fita ? { ...p.fita } : null,
+    veio: veioDe(p, e),
+    grupo: p.grupo ?? null,
+    deAninhado: null,
+    ...(p.detalhe3d !== undefined ? { detalhe3d: [...p.detalhe3d] } : {}),
+    ...(deformar !== undefined && deformar.length > 0 ? { deformar } : {}),
+    ...(transformacao !== undefined ? { transformacao } : {}),
+  };
+}
+
 
 function resolverFerragens(f: Familia, env: Env, erros: Erros): FerragemResolvida[] {
   const saida: FerragemResolvida[] = [];
@@ -220,18 +342,33 @@ function resolverFerragens(f: Familia, env: Env, erros: Erros): FerragemResolvid
   return saida;
 }
 
+/** `simbolo:<id>.<campo>` (D1) vira `simbolos[<id>].<campo>` (ficha A7b); outros `onde` (ex.: `simbolos[k]`) ficam como estão. */
+function ondeDoSimbolo(onde: string): string {
+  const m = /^simbolo:([^.]+)\.(.*)$/.exec(onde);
+  return m ? `simbolos[${m[1]}].${m[2]}` : onde;
+}
+
 export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): ResolucaoFamilia {
   const erros: Erros = [];
   let env: Record<string, Valor> = {};
   const pecas: PecaResolvida[] = [];
+  const tipoNome = f.tipos.find((t) => t.id === (entrada.tipoId ?? f.tipoPadrao))?.nome;
+  const categoria = f.categoria;
   let ferragens: FerragemResolvida[] = [];
+  let corposR: ResultadoCorposDaFamilia = { corpos: [], ligacoes: [], caixaCorpos: null, erros: [] };
+  let simbolos: SimboloResolvido[] = [];
   try {
     env = prepararEnv(f, entrada, erros);
-    if (!avaliarOrdem(f, env, erros)) return { pecas: [], ferragens: [], erros, env };
+    if (!avaliarOrdem(f, env, erros)) return { pecas: [], ferragens: [], erros, env, categoria, tipoNome, corpos: [], ligacoes: [], caixaCorpos: null, simbolos: [] };
     const chapas = new Set(f.parametros.filter((q) => q.tipo === 'chapa').map((q) => q.id));
     for (const p of f.pecas) {
       try { pecas.push(...resolverPeca(p, env, chapas, erros)); } catch (e) { erros.push({ onde: `peca:${String((p as { id?: unknown }).id)}`, mensagem: `peça malformada: ${(e as Error).message}` }); }
     }
+    corposR = resolverCorposDaFamilia(f, env);
+    erros.push(...corposR.erros);
+    const simb = resolverSimbolos(f, env);
+    for (const d of simb.diagnosticos) erros.push({ onde: ondeDoSimbolo(d.onde), mensagem: d.mensagem });
+    simbolos = simb.simbolos;
     ferragens = resolverFerragens(f, env, erros);
     if (f.aninhados.length > 0) {
       const r = resolverAninhados({ familia: f, env, entrada, resolver: resolverFamilia });
@@ -241,5 +378,21 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
   } catch (e) {
     erros.push({ onde: 'familia', mensagem: `família malformada: ${(e as Error).message}` });
   }
-  return { pecas, ferragens, erros, env };
+  return { pecas, ferragens, erros, env, categoria, tipoNome, corpos: corposR.corpos, ligacoes: corposR.ligacoes, caixaCorpos: corposR.caixaCorpos, simbolos };
+}
+
+/**
+ * `resolverFamilia` guardado por objeto de família e por entrada (tipo e valores), para quem só LÊ o resultado (posição das ligações, `De`, bolsa):
+ * a ferramenta Tubo pergunta a mesma peça (um tê DN 100 × 50, o joelho) a cada movimento do mouse, e cada resolução refaz os corpos da família
+ * (CSG do tê: dezenas de ms). A família é imutável (cada edição troca o objeto); quem recebe o resultado não o altera. Sem `biblioteca`: aninhados
+ * não se resolvem aqui (use `resolverFamilia`).
+ */
+const RESOLUCOES_DA_FAMILIA = new WeakMap<Familia, Map<string, ResolucaoFamilia>>();
+export function resolverFamiliaEmCache(f: Familia, entrada: Pick<EntradaResolucao, 'tipoId' | 'valores'> = {}): ResolucaoFamilia {
+  let porEntrada = RESOLUCOES_DA_FAMILIA.get(f);
+  if (!porEntrada) RESOLUCOES_DA_FAMILIA.set(f, (porEntrada = new Map()));
+  const chave = JSON.stringify([entrada.tipoId ?? null, entrada.valores ? Object.entries(entrada.valores).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null]);
+  let r = porEntrada.get(chave);
+  if (!r) porEntrada.set(chave, (r = resolverFamilia(f, entrada)));
+  return r;
 }

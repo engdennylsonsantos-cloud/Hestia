@@ -14,6 +14,8 @@ const temCabecalho = (arq: string): boolean => /<TypeSelector\b/.test(fonte(arq)
 
 /** Painéis de elemento com família: cabeçalho de tipo obrigatório (Properties.tsx cobre parede e esquadria). */
 const COM_FAMILIA = [
+  'PoolProperties.tsx',
+  'BriseProperties.tsx',
   'Properties.tsx',
   'FloorProperties.tsx',
   'SlabProperties.tsx',
@@ -30,7 +32,7 @@ const COM_FAMILIA = [
 ];
 
 /** Painéis sem família/tipo (não têm seletor de tipo). */
-const SEM_FAMILIA = ['AreaPlanProperties.tsx', 'GridProperties.tsx', 'PlacementProperties.tsx', 'RoomProperties.tsx', 'MassProperties.tsx', 'TerrainRegionProperties.tsx', 'TerrainPontoProperties.tsx'];
+const SEM_FAMILIA = ['AreaPlanProperties.tsx', 'GradeAmbienteProperties.tsx', 'GridProperties.tsx', 'PlacementProperties.tsx', 'RoomProperties.tsx', 'MassProperties.tsx', 'TerrainRegionProperties.tsx', 'TerrainPontoProperties.tsx', 'TuboProperties.tsx', 'PecaLinhaProperties.tsx'];
 
 /**
  * Exceções EXPLÍCITAS, com TODO: painel de família fora do padrão. Quando passar a usar o cabeçalho padrão, o teste

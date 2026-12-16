@@ -1,8 +1,8 @@
 import { useMemo, type ReactElement } from 'react';
 import { genericQuantities } from '@hestia/engine';
-import type { Generic } from '@hestia/model';
+import { formatQuantity, unitsOf, type Generic } from '@hestia/model';
 import { useProject } from '../editor/controller.ts';
-import { fmtNum, t, useI18n, useT, type Lang } from '../editor/i18n.ts';
+import { t, useI18n, useT, type Lang } from '../editor/i18n.ts';
 import { Group, Row } from './fields.tsx';
 
 /** Máximo de propriedades IFC listadas por objeto; o resto vira um aviso "+N". */
@@ -18,7 +18,7 @@ function commonText(values: Array<string | undefined>, lang: Lang): string | nul
 
 /** Chave de um vértice pela posição: a malha importada duplica os vértices por triângulo, então o índice não serve. */
 function vertexKey(positions: ArrayLike<number>, i: number): string {
-  return `${positions[i * 3]!.toFixed(6)},${positions[i * 3 + 1]!.toFixed(6)},${positions[i * 3 + 2]!.toFixed(6)}`;
+  return `${positions[i * 3]!.toFixed(6)},${positions[i * 3 + 1]!.toFixed(6)},${positions[i * 3 + 2]!.toFixed(6)}`; // units-ok: chave de vértice da malha (formato de máquina)
 }
 
 /**
@@ -102,6 +102,7 @@ export function selectionLabel(c: SelectionLabelInput, lang: Lang = useI18n.getS
 export function GenericProps({ items }: { items: Generic[] }): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
+  const units = unitsOf(p, lang);
   const quantities = useMemo(() => new Map(genericQuantities(p).map((q) => [q.id, q])), [p]);
   const levelName = (levelId: string): string => p.levels.find((l) => l.id === levelId)?.name ?? levelId;
   const sourceClass = commonText(items.map((g) => g.sourceClass), lang) ?? '';
@@ -123,8 +124,8 @@ export function GenericProps({ items }: { items: Generic[] }): ReactElement {
           <Group key={g.id} title={g.name}>
             <Row label={t('prc_fld_level')} readOnly><span className="val">{levelName(g.levelId)}</span></Row>
             <Row label={t('prc_fld_triangles')} readOnly><span className="val">{q?.triangles ?? 0}</span></Row>
-            <Row label={open ? t('prc_fld_indicative_volume') : t('prc_fld_volume')} readOnly><span className="val">{fmtNum(q?.volume ?? 0, 2, lang)} m³</span></Row>
-            <Row label={t('prc_fld_area')} readOnly><span className="val">{fmtNum(q?.area ?? 0, 2, lang)} m²</span></Row>
+            <Row label={open ? t('prc_fld_indicative_volume') : t('prc_fld_volume')} readOnly><span className="val">{formatQuantity(units, 'volume', q?.volume ?? 0, { decimals: 2 })}</span></Row>
+            <Row label={t('prc_fld_area')} readOnly><span className="val">{formatQuantity(units, 'area', q?.area ?? 0, { decimals: 2 })}</span></Row>
             {shown.map((prop, i) => {
               const text = propText(prop.value, lang);
               return (

@@ -1,6 +1,8 @@
 import {
   sectionAnnotationsOf,
+  tagFamilyFor,
   type Dimension,
+  type ElementTag,
   type Id,
   type Project,
   type TextNote,
@@ -11,6 +13,8 @@ import {
   DXF_LAYER_ETIQUETAS,
   DXF_LAYER_TEXTOS,
   dimensionLinesDxfOf,
+  regionsDxfOf,
+  tagBadgePolyline,
   tagValueText,
   type DxfNotes,
 } from './dxfNotes.ts';
@@ -32,11 +36,14 @@ function withoutRefs(dims: readonly Dimension[]): Dimension[] {
 }
 
 /** Texto da etiqueta na vista: valor do modelo, no ponto e na orientação gravados; sem líder (o líder é da planta). */
-function tagTextsOf(p: Project, tags: readonly { hostId: Id; at: { x: number; y: number }; orientation?: 'horizontal' | 'vertical' }[], out: DxfNotes, mPerMm: number): void {
+function tagTextsOf(p: Project, tags: readonly ElementTag[], out: DxfNotes, mPerMm: number): void {
   for (const tag of tags) {
-    const value = tagValueText(p, tag as never);
+    const value = tagValueText(p, tag);
     if (!value) continue;
-    out.texts.push({ at: tag.at, text: value, height: 1.6 * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+    const family = tagFamilyFor(p.settings, tag);
+    out.texts.push({ at: tag.at, text: value, height: family.textMm * mPerMm, rotation: tag.orientation === 'vertical' ? 90 : 0, layer: DXF_LAYER_ETIQUETAS });
+    const badge = tagBadgePolyline(p, tag, value, mPerMm);
+    if (badge) (out.polylines ??= []).push(badge);
   }
 }
 
@@ -62,5 +69,5 @@ export function sectionNotesDxfOf(p: Project, sectionId: Id, scale: number): Dxf
   }
   for (const line of annotations.detailLines) for (const [a, b] of detailLineSegments(line)) out.otherLines!.push({ a, b, layer: DXF_LAYER_DETALHE });
   tagTextsOf(p, annotations.tags, out, mPerMm);
-  return { ...out, regions: annotations.detailRegions.map((r) => r.boundary) };
+  return { ...out, ...regionsDxfOf(p, annotations.detailRegions, scale) };
 }

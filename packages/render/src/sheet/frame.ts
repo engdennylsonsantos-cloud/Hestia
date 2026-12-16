@@ -1,7 +1,8 @@
-import type { Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
-import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, viewportLabel } from '@hestia/model';
+import type { Id, Project, Sheet, SheetViewport, SheetViewSource } from '@hestia/model';
+import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, viewportFrameVisible, resolveViewportLabel, viewportNumberText } from '@hestia/model';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
+import { stampParts } from './stamp.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
 export const STAMP_W = 120;
@@ -20,6 +21,14 @@ const SCALE_BAR_H_MM = 1.6;
 const SCALE_BAR_GAP_MM = 3;
 /** Largura média de um caractere (fração da altura), a mesma estimativa de `plan/dimLabels.ts`. */
 const CHAR_W = 0.6;
+/** Folga entre a linha sob o nome e a escala (mm de papel). */
+const SCALE_LINE_GAP_MM = 0.5;
+/** Folga entre o nome e a escala ao lado (mm de papel). */
+const SCALE_BESIDE_GAP_MM = 2;
+/** Folga entre o número da vista e o nome (mm de papel). */
+const NUMBER_GAP_MM = 1.5;
+/** Linha sob o nome: 1 mm abaixo da base do texto do nome. */
+const RULE_DROP_MM = 1;
 
 const rectPts = (x0: number, y0: number, x1: number, y1: number) => [
   { x: x0, y: y0 },
@@ -30,9 +39,21 @@ const rectPts = (x0: number, y0: number, x1: number, y1: number) => [
 
 /** Nome da vista na legenda: nível, corte ou o ponto de vista 3D. Vista sem origem válida fica "Vista inexistente". */
 export function captionOf(p: Project, view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
-  const base = vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
-  // Vista 3D não tem escala de desenho (a câmera define o enquadramento): o Revit imprime "NTS".
-  return view.kind === '3d' ? `${base} · ${translate(lang, 'rn_sheet_no_scale')}` : `${base} · 1:${vp.scale}`;
+  return vp.title?.trim() ? vp.title.trim() : sourceName(p, view, lang);
+}
+
+/** Linha de escala da legenda, logo abaixo do nome: "1:50". Vista 3D e tabela de papel não têm escala de desenho: "Sem escala". */
+export function scaleCaptionOf(view: SheetViewSource, vp: SheetViewport, lang: Lang = 'pt'): string {
+  // Legenda e tabelas são desenho em mm de papel: não têm escala de vista (como o 3D).
+  const semEscala = view.kind === 'freeText' || view.kind === 'freeImage' || view.kind === '3d' || view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
+  return semEscala ? translate(lang, 'rn_sheet_no_scale') : `1:${vp.scale}`;
+}
+
+/** Nome do detalhe da família da instância (ou null se a instância ou o detalhe não existem). */
+function familyDetailName(p: Project, view: { componentId: Id; detailId: string }): string | null {
+  const c = p.elements[view.componentId];
+  const familia = c?.kind === 'component' ? p.componentFamilies?.[c.familyId] : undefined;
+  return (familia?.detalhes ?? []).find((d) => d.id === view.detailId)?.nome ?? null;
 }
 
 function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
@@ -41,16 +62,42 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'plan') return planViewFor(p, view.levelId, view.planId)?.name ?? p.levels.find((l) => l.id === view.levelId)?.name ?? missing;
   if (view.kind === 'areaPlan') return areaPlanOf(p, view.planId)?.name ?? missing;
   if (view.kind === 'areaTable') return translate(lang, 'rn_sheet_area_table');
+  if (view.kind === 'scheduleTable') {
+    const key = {
+      openings: 'rn_sheet_schedule_openings',
+      rooms: 'rn_sheet_schedule_rooms',
+      walls: 'rn_sheet_schedule_walls',
+      materials: 'rn_sheet_schedule_materials',
+      floors: 'rn_sheet_schedule_floors',
+      slabs: 'rn_sheet_schedule_slabs',
+      ceilings: 'rn_sheet_schedule_ceilings',
+      roofs: 'rn_sheet_schedule_roofs',
+      stairs: 'rn_sheet_schedule_stairs',
+      ramps: 'rn_sheet_schedule_ramps',
+      railings: 'rn_sheet_schedule_railings',
+    } as const;
+    return translate(lang, key[view.table]);
+  }
+  if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
+  if (view.kind === 'mepLegend') return translate(lang, 'rn_sheet_legend_electrical');
+  if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
+  if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : 'rn_sheet_mep_table_hydraulic');
+  if (view.kind === 'tabelaDimensionamentoHidraulico') return translate(lang, 'rn_sheet_hidro_table');
+  if (view.kind === 'unifilar') return translate(lang, 'rn_sheet_unifilar');
   if (view.kind === 'section') {
     const found = p.views.find((v) => v.id === view.sectionId);
     return found ? sectionTitleOf(found) : missing;
   }
+  if (view.kind === 'familyDetail') return familyDetailName(p, view) ?? missing;
+  if (view.kind === 'freeText') return view.text.split('\n')[0] ?? '';
+  if (view.kind === 'freeImage') return '';
   return (view.pointId ? view3DPointOf(p, view.pointId)?.name : undefined) ?? '3D';
 }
 
 /** Escalas usadas na prancha, sem repetição, em ordem: "1:50 · 1:100". Só vistas com escala (o 3D não entra). */
 function scalesLine(s: Sheet, lang: Lang): string {
-  const set = [...new Set(s.viewports.filter((v) => v.view.kind !== '3d').map((v) => v.scale))];
+  const comEscala = (v: SheetViewport): boolean => v.view.kind !== 'freeText' && v.view.kind !== 'freeImage' && v.view.kind !== '3d' && v.view.kind !== 'mepLegend' && v.view.kind !== 'loadSchedule' && v.view.kind !== 'mepTable' && v.view.kind !== 'tabelaDimensionamentoHidraulico' && v.view.kind !== 'scheduleTable' && v.view.kind !== 'sheetList';
+  const set = [...new Set(s.viewports.filter(comEscala).map((v) => v.scale))];
   return set.length ? set.map((k) => `1:${k}`).join(' · ') : translate(lang, 'rn_sheet_no_scale');
 }
 
@@ -79,54 +126,42 @@ export function furnitureParts(p: Project, s: Sheet, lang: Lang = 'pt'): Viewpor
   const out = emptyParts();
   const box = sheetInnerBox(s);
   out.paths.push({ pts: rectPts(box.x0, box.y0, box.x1, box.y1), closed: true, widthMm: FRAME_MM, color: paperInk });
-  for (const v of s.viewports) {
+  for (const [viewIndex, v] of s.viewports.entries()) {
     // Moldura e legenda são opcionais por vista (Revit: *Crop Region* e *View Title*).
     if (viewportFrameVisible(v)) {
       out.paths.push({ pts: rectPts(v.at.x, v.at.y, v.at.x + v.size.w, v.at.y + v.size.h), closed: true, widthMm: VIEW_MM, color: paperInk });
     }
-    const label = viewportLabel(v);
+    // Texto e imagem livres não têm legenda de vista.
+    if (v.view.kind === 'freeText' || v.view.kind === 'freeImage') continue;
+    const label = resolveViewportLabel(v, s, p, viewportNumberText(p, v, viewIndex));
     if (!label.show) continue;
-    const caption = captionOf(p, v.view, v, lang);
+    const name = captionOf(p, v.view, v, lang);
     const yBase = v.at.y - 3.5;
-    out.texts.push({ at: { x: v.at.x, y: yBase }, text: caption, sizeMm: label.sizeMm, rotation: 0, center: false, color: paperInk });
-    if (label.rule) {
-      // Linha do Revit sob o texto: metade da caixa, no mínimo 20 mm, nunca maior que a caixa.
-      const w = Math.min(v.size.w, Math.max(20, v.size.w / 2));
-      out.paths.push({ pts: [{ x: v.at.x, y: yBase - 1 }, { x: v.at.x + w, y: yBase - 1 }], closed: false, widthMm: VIEW_MM, color: paperInk });
+    let xName = v.at.x;
+    if (label.showNumber && label.number) {
+      out.texts.push({ at: { x: v.at.x, y: yBase }, text: label.number, sizeMm: label.numberSizeMm, rotation: 0, center: false, color: paperInk });
+      xName = v.at.x + label.number.length * label.numberSizeMm * CHAR_W + NUMBER_GAP_MM;
     }
-    if (label.scaleBar && v.view.kind !== '3d') scaleBarParts(out, v.at.x + caption.length * label.sizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
+    out.texts.push({ at: { x: xName, y: yBase }, text: name, sizeMm: label.nameSizeMm, rotation: 0, center: false, color: paperInk });
+    const yRule = yBase - RULE_DROP_MM;
+    if (label.rule) {
+      // Linha sob o nome: metade da caixa, no mínimo 20 mm, nunca maior que a caixa.
+      const w = Math.min(v.size.w, Math.max(20, v.size.w / 2));
+      out.paths.push({ pts: [{ x: xName, y: yRule }, { x: xName + w, y: yRule }], closed: false, widthMm: VIEW_MM, color: paperInk });
+    }
+    const semEscala = v.view.kind === '3d' || v.view.kind === 'mepLegend' || v.view.kind === 'loadSchedule' || v.view.kind === 'mepTable' || v.view.kind === 'tabelaDimensionamentoHidraulico' || v.view.kind === 'scheduleTable' || v.view.kind === 'sheetList';
+    if (label.showScale) {
+      if (label.scalePosition === 'beside') {
+        const xScale = xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BESIDE_GAP_MM;
+        out.texts.push({ at: { x: xScale, y: yBase }, text: scaleCaptionOf(v.view, v, lang), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
+      } else {
+        // Escala abaixo da linha (ou do nome, sem linha): a posição não depende de `rule`.
+        const yScale = yRule - SCALE_LINE_GAP_MM - label.scaleSizeMm;
+        out.texts.push({ at: { x: xName, y: yScale }, text: scaleCaptionOf(v.view, v, lang), sizeMm: label.scaleSizeMm, rotation: 0, center: false, color: paperInk });
+      }
+      if (label.scaleBar && !semEscala) scaleBarParts(out, xName + name.length * label.nameSizeMm * CHAR_W + SCALE_BAR_GAP_MM, yBase);
+    }
   }
-  const tb = s.titleBlock;
-  const x0 = box.x1 - STAMP_W;
-  const y0 = box.y0;
-  const top = y0 + stampHeightOf(s);
-  /** Topo do carimbo clássico; a tabela de revisões fica logo acima, entre `top` e `stampTop`. */
-  const stampTop = y0 + STAMP_H;
-  out.fills.push({ polygons: [[rectPts(x0, y0, box.x1, top)]], color: '#ffffff' });
-  out.paths.push({ pts: rectPts(x0, y0, box.x1, top), closed: true, widthMm: FRAME_MM, color: paperInk });
-  for (let i = 1; i <= 4; i++) {
-    const y = stampTop - STAMP_HEAD - (i - 1) * STAMP_ROW;
-    out.paths.push({ pts: [{ x: x0, y }, { x: box.x1, y }], closed: false, widthMm: LINE_MM, color: paperInk });
-  }
-  const text = (x: number, y: number, value: string, size = 2.5) => out.texts.push({ at: { x, y }, text: value, sizeMm: size, rotation: 0, center: false, color: paperInk });
-  // Disciplina entra no cabeçalho, ao lado do número e do nome da prancha.
-  const head = s.discipline?.trim() ? `${s.number}  ${s.name}  ·  ${s.discipline.trim()}` : `${s.number}  ${s.name}`;
-  text(x0 + 3, stampTop - 8, head, 4.5);
-  const row = (i: number) => stampTop - STAMP_HEAD - (i - 1) * STAMP_ROW - 5;
-  text(x0 + 3, row(1), translate(lang, 'rn_sheet_tb_project', { value: tb.project }));
-  text(x0 + 3, row(2), translate(lang, 'rn_sheet_tb_client', { value: tb.client }));
-  text(x0 + 3, row(3), translate(lang, 'rn_sheet_tb_author', { value: tb.author }));
-  text(x0 + 62, row(3), translate(lang, 'rn_sheet_tb_date', { value: tb.date }));
-  text(x0 + 3, row(4), translate(lang, 'rn_sheet_tb_revision', { value: tb.revision }));
-  text(x0 + 62, row(4), translate(lang, 'rn_sheet_tb_scale', { value: tb.scaleNote?.trim() ? tb.scaleNote : scalesLine(s, lang) }));
-  // Tabela de revisões ACIMA do carimbo: uma linha por revisão, com separador sob cada uma.
-  const revisions = s.revisions ?? [];
-  revisions.forEach((r, i) => {
-    const bottom = top - (i + 1) * STAMP_ROW;
-    text(x0 + 3, bottom + 3, translate(lang, 'rn_sheet_tb_rev', { tag: r.tag }), 2.2);
-    text(x0 + 22, bottom + 3, r.date, 2.2);
-    text(x0 + 48, bottom + 3, r.description, 2.2);
-    out.paths.push({ pts: [{ x: x0, y: bottom }, { x: box.x1, y: bottom }], closed: false, widthMm: LINE_MM, color: paperInk });
-  });
+  stampParts(out, p, s, scalesLine(s, lang), lang);
   return out;
 }

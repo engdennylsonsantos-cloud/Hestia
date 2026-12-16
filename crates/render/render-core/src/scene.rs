@@ -707,6 +707,56 @@ pub struct SceneMaterial {
     /// Índice de refração dielétrico (aditivo; ausente = 1,5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ior: Option<f32>,
+    /// Óptica de meio translúcido (tecido que difunde a luz, água com absorção e ondulação). Ausente = vidro/película de antes.
+    // spec: 0.2.9 materiais-pro §1 (optics aditivo, contrato render-scene/1.3)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optics: Option<SceneOptics>,
+}
+
+/// Óptica de meio translúcido: transmissão difusa (voil), absorção de Beer–Lambert (água) e ondulação da superfície.
+// spec: 0.2.9 materiais-pro §1 — todos os campos opcionais; ausentes não mudam imagem nem hash.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneOptics {
+    /// Fração `[0, 1]` da luz que atravessa o tecido e sai espalhada (sem ser vidro); `0` = película sem espalhamento.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub diffuse_transmission: f32,
+    /// Absorção por profundidade (Beer–Lambert): a cor que sobra depois de `distance` metros dentro do meio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absorption: Option<SceneAbsorption>,
+    /// Ondulação procedural da superfície (normal perturbada; estática na captura, animável pela fase).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ripple: Option<SceneRipple>,
+}
+
+/// Absorção por profundidade: `color` é a transmitância (`#rrggbb` sRGB) depois de `distance` metros.
+// spec: 0.2.9 materiais-pro §1 — T(d) = cor^(d / distance) por canal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneAbsorption {
+    /// `#rrggbb` sRGB da luz que sobra depois de `distance`.
+    pub color: String,
+    /// Metros de percurso dentro do meio em que a transmitância vale `color` (`> 0`).
+    pub distance: f32,
+}
+
+/// Ondulação da superfície da água (soma de senoides em direções fixas).
+// spec: 0.2.9 materiais-pro §1 — amplitude em metros, comprimento de onda em metros, fase em radianos.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneRipple {
+    /// Altura máxima da onda (metros, `[0, 0,05]`).
+    pub amplitude: f32,
+    /// Comprimento de onda dominante (metros); ausente = 0,35.
+    #[serde(default = "ripple_wavelength_default")]
+    pub wavelength: f32,
+    /// Fase (radianos): o parâmetro de animação; a captura usa o valor fixo.
+    #[serde(default)]
+    pub phase: f32,
+}
+
+fn ripple_wavelength_default() -> f32 {
+    crate::params::RIPPLE_WAVELENGTH_DEFAULT_M
 }
 
 /// Sheen de tecido (`SPEC-MATERIAIS-PBR` estendido, W55): cor, rugosidade e peso.
@@ -797,6 +847,7 @@ impl SceneMaterial {
             anisotropy: None,
             height_scale: None,
             ior: None,
+            optics: None,
         }
     }
 }

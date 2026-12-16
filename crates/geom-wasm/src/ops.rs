@@ -129,6 +129,19 @@ fn preparar(m: &MultiPoligono, escala: f64) -> Result<Formas, u32> {
     Ok(formas)
 }
 
+/// Algum furo de algum polígono atravessa o anel externo (a parte dele fora do contorno não é região)? Verifica na grade de `escala`, a mesma de [`preparar`],
+/// com o encostar na borda valendo como dentro. Coordenada inválida (NaN, fora da faixa) conta como "não": quem usa a forma recusa a entrada adiante.
+pub fn furo_sai_do_contorno(m: &MultiPoligono, escala: f64) -> bool {
+    let grade = |anel: &Anel| -> Option<Anel> { anel.iter().map(|p| Some([quantizar(p[0], escala).ok()?, quantizar(p[1], escala).ok()?])).collect() };
+    m.iter().any(|poli| {
+        if poli.len() < 2 || poli[0].len() < 3 {
+            return false;
+        }
+        let Some(externo) = grade(&poli[0]) else { return false };
+        poli[1..].iter().filter(|f| f.len() >= 3).any(|furo| grade(furo).is_some_and(|f| !furo_dentro_do_externo(&f, &externo)))
+    })
+}
+
 /// Posição de `p` em relação às arestas candidatas `candidatos` (coordenadas inteiras da grade): `1` dentro, `-1` fora, `0` sobre a borda.
 fn posicao_em_arestas(p: [f64; 2], externo: &Anel, candidatos: &[usize]) -> i8 {
     let (px, py) = (p[0] as i128, p[1] as i128);
@@ -1051,9 +1064,16 @@ pub fn offset_clipper(m: &MultiPoligono, delta: f64) -> Result<MultiPoligono, u3
         }
         deslocados.push(saida);
     }
-    // Execute: união pelo enrolamento positivo, direto sobre os inteiros de 1 µm (`Overlay` do `i_overlay`, sem o adaptador de ponto flutuante: ele
-    // centra a grade na caixa dos pontos e, com a caixa de extensão ímpar, devolve coordenadas em meio micrômetro; o Clipper trabalha na grade
-    // absoluta de 1 µm). O enrolamento decide externo e furo, por isso todo caminho entra como contorno do mesmo operando.
+    // Execute: união pelo enrolamento positivo (`Overlay` do `i_overlay`, sem o adaptador de ponto flutuante: ele centra a grade na caixa dos pontos e,
+    // com a caixa de extensão ímpar, devolve coordenadas em meio micrômetro; o Clipper trabalha na grade absoluta de 1 µm). O enrolamento decide externo
+    // e furo, por isso todo caminho entra como contorno do mesmo operando.
+    //
+    // Os vértices de cruzamento (onde as pontas de um canto côncavo se cruzam) o Clipper arredonda ao inteiro de 1 µm MAIS PRÓXIMO do cruzamento
+    // exato. O `i_overlay` sobre a própria grade de 1 µm erra o cruzamento em até 1 µm (as divisões sucessivas da mesma aresta acumulam arredondamento;
+    // medido: cruzamento exato em 12020950,73 µm saía 12020950, o Clipper dá 12020951). Por isso a união roda numa grade `SUBGRADE` vezes mais fina
+    // (as coordenadas de entrada, inteiras em µm, continuam exatas) e cada vértice de saída volta ao µm mais próximo (`arredonda_clipper`); o anel que
+    // passar a tocar a si mesmo nesse arredondamento é dividido por [`poligono_simples`], como em toda saída da biblioteca.
+    const SUBGRADE: f64 = 1000.0;
     let total: usize = deslocados.iter().map(|c| c.len()).sum();
     let mut sobrepor: Overlay<i64> = Overlay::new(total);
     let mut algum = false;
@@ -1061,7 +1081,7 @@ pub fn offset_clipper(m: &MultiPoligono, delta: f64) -> Result<MultiPoligono, u3
         if c.len() < 3 {
             continue;
         }
-        let pontos: Vec<IntPoint<i64>> = c.iter().map(|p| IntPoint::new(p[0] as i64, p[1] as i64)).collect();
+        let pontos: Vec<IntPoint<i64>> = c.iter().map(|p| IntPoint::new((p[0] * SUBGRADE) as i64, (p[1] * SUBGRADE) as i64)).collect();
         sobrepor.add_contour(&pontos, ShapeType::Subject);
         algum = true;
     }
@@ -1069,23 +1089,16 @@ pub fn offset_clipper(m: &MultiPoligono, delta: f64) -> Result<MultiPoligono, u3
         return Ok(Vec::new());
     }
     let resultado = sobrepor.overlay(OverlayRule::Union, FillRule::Positive);
-    let mut saida: MultiPoligono = Vec::with_capacity(resultado.len());
-    for forma in resultado {
-        let mut aneis: Poligono = Vec::with_capacity(forma.len());
-        for contorno in forma {
-            let mut anel: Anel = contorno.iter().map(|p| [p.x as f64 / ESCALA, p.y as f64 / ESCALA]).collect();
-            if anel.len() > 1 && anel[0] == anel[anel.len() - 1] {
-                anel.pop();
-            }
-            if anel.len() >= 3 {
-                aneis.push(anel);
-            }
-        }
-        if !aneis.is_empty() {
-            saida.push(aneis);
-        }
-    }
-    Ok(saida)
+    let formas: Formas = resultado
+        .into_iter()
+        .map(|forma| {
+            forma
+                .into_iter()
+                .map(|contorno| contorno.iter().map(|p| [arredonda_clipper(p.x as f64 / SUBGRADE), arredonda_clipper(p.y as f64 / SUBGRADE)]).collect::<Anel>())
+                .collect::<Poligono>()
+        })
+        .collect();
+    Ok(converter(formas, ESCALA))
 }
 
 #[cfg(test)]
@@ -1124,6 +1137,30 @@ mod testes {
         let mut q = quadrado(0.0, 0.0, 10.0);
         q[0].push(vec![[4.0, 7.0], [6.0, 7.0], [6.0, 11.0], [4.0, 11.0]]);
         q
+    }
+
+    /// Caso A da paridade (docs/decisoes/0062-paridade-rust-ts.md): o canto do piso que o `{cm}` desloca. O cruzamento exato da aresta inclinada
+    /// (de (12,121; -0,121) a (12,117; 8)) deslocada 10 cm com y = -0,021 está em x = 12,0209507329 m. O Clipper (referência TS) arredonda ao µm mais
+    /// próximo, 12,020951; o `i_overlay` na grade de 1 µm devolvia 12,020950 (erro de 0,73 µm).
+    #[test]
+    fn offset_clipper_arredonda_o_cruzamento_ao_micrometro_mais_proximo() {
+        let anel = vec![[12.117, 8.0], [12.0475, 8.0], [12.0475, 12.111], [-0.121, 12.111], [-0.121, -0.121], [12.121, -0.121]];
+        let r = offset_clipper(&vec![vec![anel]], -0.1).unwrap();
+        let vertices: Vec<[f64; 2]> = r.iter().flat_map(|p| p[0].iter().copied()).collect();
+        let tem = |x: f64, y: f64| vertices.iter().any(|v| (v[0] - x).abs() < 1e-9 && (v[1] - y).abs() < 1e-9);
+        assert!(tem(12.020951, -0.021), "canto de baixo: {vertices:?}");
+        assert!(tem(12.017049, 7.9), "canto de cima: {vertices:?}");
+        assert_eq!(vertices.len(), 6, "{vertices:?}");
+    }
+
+    #[test]
+    fn furo_sai_do_contorno_so_quando_atravessa_o_anel_externo() {
+        let dentro = vec![vec![vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]], vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]]]];
+        let encostado = vec![vec![vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]], vec![[0.0, 1.0], [1.0, 1.0], [1.0, 2.0], [0.0, 2.0]]]];
+        let saindo = vec![vec![vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]], vec![[3.5, 1.0], [4.5, 1.0], [4.5, 2.0], [3.5, 2.0]]]];
+        assert!(!furo_sai_do_contorno(&dentro, ESCALA_FINA));
+        assert!(!furo_sai_do_contorno(&encostado, ESCALA_FINA));
+        assert!(furo_sai_do_contorno(&saindo, ESCALA_FINA));
     }
 
     #[test]

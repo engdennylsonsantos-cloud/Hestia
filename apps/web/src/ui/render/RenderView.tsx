@@ -79,7 +79,8 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const lang = useI18n((st) => st.lang);
   const projeto = useProject();
   const s = useRenderView();
-  const aiDenoiseInstalled = useOptionalComponents((st) => st.oidn.installed);
+  // OIDN embutido no instalador conta como presente: sem o aviso "instalar IA" (o filtro roda ligado por padrão).
+  const aiDenoiseInstalled = useOptionalComponents((st) => st.oidn.installed || st.oidn.bundled === true);
   const ffmpegInstalled = useOptionalComponents((st) => st.ffmpeg.installed);
   const refreshOptionalComponents = useOptionalComponents((st) => st.refresh);
   const [systemFfmpeg, setSystemFfmpeg] = useState(false);

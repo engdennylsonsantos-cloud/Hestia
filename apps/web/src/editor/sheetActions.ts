@@ -1,6 +1,7 @@
-import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionPoints, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { computeSectionCached, buildSheetDrawList, levelBox, sectionBox, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { computeSectionCached, buildSheetDrawList, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
+import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 
 /**
@@ -11,7 +12,7 @@ import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 /** Passo da grade para procurar lugar livre (mm). */
 const SPOT_STEP = 10;
 /** Tamanho padrão de uma vista nova (mm de papel); encolhe se não couber na área de desenho. */
-const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, section: { w: 180, h: 100 }, '3d': { w: 180, h: 130 } };
+const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
 export const SCALE_OPTIONS = [20, 25, 50, 100, 200, 500] as const;
 
 /** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
@@ -23,7 +24,7 @@ export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
 }
 
 /** Prancha nova, A3 deitada, com o carimbo preenchido com o nome do projeto e a data de hoje. */
-export function newSheet(p: Pick<Project, 'sheets' | 'name'>, today = new Date()): Sheet {
+export function newSheet(p: Pick<Project, 'sheets' | 'name' | 'sheetViewLabel'>, today = new Date()): Sheet {
   const lang = useI18n.getState().lang;
   return {
     id: newSheetId(),
@@ -34,6 +35,7 @@ export function newSheet(p: Pick<Project, 'sheets' | 'name'>, today = new Date()
     margin: 10,
     titleBlock: { project: p.name, client: '', author: '', date: fmtDate(lang, today), revision: '0' },
     viewports: [],
+    ...(p.sheetViewLabel ? { viewLabel: { ...p.sheetViewLabel } } : {}),
   };
 }
 
@@ -57,7 +59,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** Caixa do carimbo na folha (o carimbo cresce com as revisões da prancha). */
-const stampRect = (s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'>): Rect => {
+const stampRect = (s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>): Rect => {
   const box = sheetInnerBox(s);
   return { x: box.x1 - STAMP_W, y: box.y0, w: STAMP_W, h: stampHeightOf(s) };
 };
@@ -67,9 +69,8 @@ const stampRect = (s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'revisions
  * área de desenho sem tocar as vistas existentes nem o carimbo (canto inferior direito, por cima da folha). Sem lugar
  * livre, o canto inferior esquerdo.
  */
-export function freeSpot(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'>, size: { w: number; h: number }): { x: number; y: number } {
+export function freeSpot(s: Pick<Sheet, 'size' | 'orientation' | 'margin' | 'viewports' | 'revisions'> & Partial<Pick<Sheet, 'paperMm'>>, size: { w: number; h: number }, stamp: Rect = stampRect(s)): { x: number; y: number } {
   const box = sheetInnerBox(s);
-  const stamp = stampRect(s);
   const taken = (r: Rect): boolean => overlaps(r, stamp) || s.viewports.some((v) => overlaps(r, { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h }));
   for (let y = box.y0; y + size.h <= box.y1 + 1e-6; y += SPOT_STEP) {
     for (let x = box.x0; x + size.w <= box.x1 + 1e-6; x += SPOT_STEP) {
@@ -90,7 +91,15 @@ export function duplicateSheetCommand(p: Pick<Project, 'sheets'>, id: Id): Comma
     number: nextSheetNumber(p),
     name: `${src.name}${t(lang, 'cvs_copy_suffix')}`,
     titleBlock: { ...src.titleBlock },
-    viewports: src.viewports.map((v) => ({ ...v, id: newViewportId(), at: { ...v.at }, size: { ...v.size }, ...(v.anchor ? { anchor: { ...v.anchor } } : {}) })),
+    ...(src.viewLabel ? { viewLabel: { ...src.viewLabel } } : {}),
+    viewports: src.viewports.map((v) => ({
+      ...v,
+      id: newViewportId(),
+      at: { ...v.at },
+      size: { ...v.size },
+      ...(v.anchor ? { anchor: { ...v.anchor } } : {}),
+      ...(v.label ? { label: { ...v.label } } : {}),
+    })),
   };
   return { type: 'batch', commands: [{ type: 'addSheet', sheet: copy }] };
 }
@@ -113,19 +122,34 @@ export function areaPlanSheetSize(p: Project, planId: Id, scale: number): { w: n
  * Adiciona uma vista (planta, planta de área, corte ou 3D) na escala dada, no primeiro lugar livre. Para planta de
  * área, o tamanho sai do conteúdo do nível e a escala desce se não couber na folha. Erro no idioma ativo se recusar.
  */
-export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewSource, scale: number): Id {
+export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewSource, scale: number, centre = false): Id {
   const lang = useI18n.getState().lang;
   const s = sheetOf(store.project, sheetId);
   if (!s) throw new Error(t(lang, 'cvs_sheet_missing_err'));
   const inner = sheetInnerBox(s);
   let vpScale = scale;
-  let size = view.kind === 'areaPlan' ? areaPlanSheetSize(store.project, view.planId, vpScale) : defaultViewSize(s, view);
+  const tamanhoDaVista = (): { w: number; h: number } => {
+    if (view.kind === 'areaPlan') return areaPlanSheetSize(store.project, view.planId, vpScale);
+    if (view.kind === 'plan' || view.kind === 'section') return fitSizeMm(store.project, view, vpScale, 15) ?? defaultViewSize(s, view);
+    if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable') {
+      const t = mepSheetSizeMm(store.project, view);
+      if (t) return t;
+    }
+    if (view.kind === 'scheduleTable') return scheduleTableSizeMm(store.project, view, 'pt');
+    if (view.kind === 'sheetList') return sheetListSizeMm(store.project, 'pt');
+    return defaultViewSize(s, view);
+  };
+  let size = tamanhoDaVista();
   if (view.kind === 'areaPlan' && (size.w > inner.x1 - inner.x0 || size.h > inner.y1 - inner.y0)) {
     const k = Math.min((inner.x1 - inner.x0) / size.w, (inner.y1 - inner.y0) / size.h);
     vpScale = Math.max(10, Math.round(scale * k));
-    size = areaPlanSheetSize(store.project, view.planId, vpScale);
+    size = tamanhoDaVista();
   }
-  const at = freeSpot(s, size);
+  // A primeira vista de uma prancha vazia entra centrada na área útil (não no canto inferior esquerdo) quando quem chama
+  // pede; o caminho antigo (sem `centre`) mantém o primeiro lugar livre para não quebrar o encaixe em lote.
+  const at = centre && s.viewports.length === 0
+    ? { x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2), y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2) }
+    : freeSpot(s, size, stampBoxOf(store.project, s));
   const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale };
   store.exec({ type: 'addViewport', sheetId, viewport: vp }, t(lang, 'cvs_undo_add_view'));
   return vp.id;
@@ -167,8 +191,7 @@ export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number;
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return null;
-    const pts = sectionPoints(p, section);
-    const box = sectionBox(computeSectionCached(p, { a: pts.a, b: pts.b, depth: section.depth }));
+    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
     return box ? { w: box.maxX - box.minX, h: box.maxY - box.minY } : null;
   }
   return null;
@@ -336,7 +359,7 @@ export function sheetDrawLists(p: Project, lang: Lang = useI18n.getState().lang)
 export function sheetsPdfOf(p: Project, lang: Lang = useI18n.getState().lang): Uint8Array | null {
   const lists = sheetDrawLists(p, lang);
   if (lists.length === 0) return null;
-  return exportSheetsPdf(lists, p.name);
+  return exportSheetsPdf(lists.map(pdfSheetOf), p.name);
 }
 
 /**
@@ -351,7 +374,7 @@ export function pranchaDaPlantaAtual(store: ProjectStore, levelId: Id, planId?: 
   let id = '';
   store.transaction(t(useI18n.getState().lang, 'cvs_undo_create_sheet_plan'), () => {
     id = addSheetAction(store);
-    addViewAction(store, id, view, 100);
+    addViewAction(store, id, view, 100, true);
   });
   return id;
 }
@@ -362,7 +385,7 @@ export function pranchaDaPlantaAtual(store: ProjectStore, levelId: Id, planId?: 
  * alguma ficaria fora. É um único passo de desfazer: primeiro as vistas encolhem/movem, depois a folha muda (o comando
  * `updateSheet` valida a folha nova com as vistas já dentro). Devolve a recusa, ou null quando gravou.
  */
-export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Partial<Pick<Sheet, 'size' | 'orientation' | 'margin'>>): string | null {
+export function changeSheetAction(store: ProjectStore, sheetId: Id, patch: Partial<Pick<Sheet, 'size' | 'orientation' | 'margin' | 'paperMm' | 'stamp'>>): string | null {
   const lang = useI18n.getState().lang;
   const s = sheetOf(store.project, sheetId);
   if (!s) return t(lang, 'cvs_sheet_missing_err');

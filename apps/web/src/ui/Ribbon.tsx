@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, type ReactElement } from 'react';
+﻿import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import type { Opening, Project } from '@hestia/model';
 import { openingHasHinge } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
@@ -98,13 +98,18 @@ export function Ribbon(): ReactElement {
   const ctxLabel = renderTab?.tab.label ?? pasteTab?.tab.label ?? pTab?.label ?? faceTab?.label ?? ctxTab?.tab.label;
 
   // A aba contextual é selecionada sozinha quando nasce (ou quando o assunto muda) e, ao sumir, devolve a aba de antes.
+  // `chaveTratada` é a última chave que o efeito já aplicou ao estado: enquanto a chave nova não foi aplicada, o
+  // desenho já mostra a aba contextual (derivada na renderização), sem esperar um 2º commit só para trocar de aba.
+  const chaveTratada = useRef<string | null>(null);
   useEffect(() => {
+    chaveTratada.current = key;
     const s = useUi.getState();
     if (key && s.ribbon !== 'ctx') useUi.setState({ ribbonBack: s.ribbon, ribbon: 'ctx' });
     else if (!key && s.ribbon === 'ctx') useUi.setState({ ribbon: s.ribbonBack });
   }, [key]);
 
-  const activeId: RibbonTabId = ribbon === 'ctx' && !key ? ribbonBack : ribbon;
+  const trocaPendente = !!key && key !== chaveTratada.current && ribbon !== 'ctx';
+  const activeId: RibbonTabId = ribbon === 'ctx' && !key ? ribbonBack : trocaPendente ? 'ctx' : ribbon;
   const active: RibbonTab | undefined = activeId === 'ctx' ? (renderTab?.tab ?? pasteTab?.tab ?? ctxTab?.tab) : fixedTab(activeId, pluginPanels);
   // Escolher uma aba com a faixa recolhida abre o corpo (como no Revit): o toque na aba também revela os painéis.
   const select = (id: RibbonTabId): void => {
@@ -120,7 +125,7 @@ export function Ribbon(): ReactElement {
     }
     if (activeId === 'ctx' && pasteTab && pastePreview) {
       const niveis = ctx.p.levels.filter((l) => pastePreview.levelIds.includes(l.id)).map((l) => l.name);
-      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} /> }));
+      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} />, menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst /> }));
       // V verde confirma (um único desfazer); X vermelho cancela e volta à vista de origem.
       items.push({
         key: 'colar-alinhado',
@@ -150,6 +155,8 @@ export function Ribbon(): ReactElement {
         node: activeId === 'ctx' && panel.id === 'desenhar' && isGalleryDrawTool(ctx.tool)
           ? <DrawGalleryPanel tool={ctx.tool} />
           : <PanelView panel={panel} ctx={ctx} lang={lang} />,
+        // Recolhido, o grupo vira um botão só no "Mais painéis"; dentro dele o nome do grupo vem primeiro.
+        menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst />,
       })) ?? [];
       // Com uma porta/janela selecionada, a aba contextual ganha os controles de inversão e o alternador de etiquetas.
       const only = activeId === 'ctx' && ctx.selection.length === 1 ? ctx.p.elements[ctx.selection[0]!] : undefined;

@@ -37,6 +37,7 @@ const MIGRADOS = [
   'BeamTypeDialog.tsx',
   'FootingTypeDialog.tsx',
   'ExtraAnnotationFamilyDialogs.tsx',
+  'RoomLabelFamiliesDialog.tsx',
 ];
 
 /** Peças internas dos diálogos migrados: também não podem ter seção/linha própria. */

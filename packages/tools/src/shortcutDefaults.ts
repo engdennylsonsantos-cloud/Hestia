@@ -19,11 +19,14 @@ export type ShortcutMap = Partial<Record<ShortcutCommand, string>>;
  */
 export const PERFIL_REVIT: ShortcutMap = {
   wall: 'WA', door: 'DR', window: 'WN', curtainDoor: 'CP', curtainWindow: 'CJ', curtainGridLine: 'CG', floor: 'SB', slab: 'LJ', ceiling: 'FR', slope: 'IN', roof: 'TL', roofarrow: 'SI', roofextrusion: 'TE',
-  attachroof: 'AT', detachroof: 'DT', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
+  attachroof: 'AT', detachroof: 'DT', detachall: 'DE', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', brise: 'BR', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
+  // Abertura na laje/piso (onda 2): por face e poço. O perfil simples não tem sequência livre (ver comentário abaixo).
+  openingFace: 'AF', openingShaft: 'AS',
   column: 'CL', beam: 'BM', footing: 'FT',
   move: 'MV', copy: 'CO', rotate: 'RO', mirror: 'MM', array: 'AR', offset: 'OF', parallel: 'PP', trim: 'TR', align: 'AL', joins: 'UG',
   split: 'SL', measure: 'ME', level: 'LL', section: 'CT', rehost: 'TH', atalhos: 'KS', unidades: 'UN', createSimilar: 'CS',
-  detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO',
+  detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO', tubo: 'PI', eletroduto: 'CN',
+  ligar: 'LG', pecaLinha: 'PL', bandeja: 'BD', interruptor: 'IT', gradeAmbiente: 'GA', rotaFuga: 'RF', pool: 'PS', poolContour: 'PO',
   spotElevation: 'EL', spotCoordinate: 'SC', revisionCloud: 'RC', northArrow: 'NA',
   terrain: 'TP', terrainEdit: 'ET', terrainLabel: 'RL', terrainSpot: 'PC', terrainRegion: 'RG', lot: 'LP',
   // Visibilidade (Revit): HH/HC/HI/IC/HR são temporários; EH/VH são permanentes na vista; RH revela; EU/VU reexibe.
@@ -37,6 +40,9 @@ export const PERFIL_REVIT: ShortcutMap = {
  * usam os dígitos 1 a 8, que não conflitam com as letras (o "K" da Corte impediria "KS" por prefixo).
  * Etiqueta (VT), Grade (VG), Unidades (VU) e Criar semelhante (VS) dividem a letra V: acabaram as teclas livres, então usam duas teclas.
  * Seta de norte (VAS) e Definir norte na planta (VAD) são a família VA: com todas as combinações V+letra ocupadas, a seta deixou o VA para abrir espaço ao irmão.
+ * Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente, Rota de fuga (ficha M01) e Desanexar tudo (ficha a-anexar) ficam sem tecla no
+ * perfil simples: as 26 letras e os 10 dígitos já são comandos de uma tecla, e a letra V esgotou as 36 combinações de duas teclas. Só o perfil
+ * Revit recebe as sequências novas. (O Desanexar tudo nasceu com DL/9, que colidiam com a linha de detalhe; no Revit passou a DE.)
  */
 export const PERFIL_SIMPLES: ShortcutMap = {
   wall: 'W', floor: 'F', slab: 'B', roof: 'U', door: 'D', window: 'J', curtainDoor: 'VK', curtainWindow: 'VJ', curtainGridLine: 'VR', move: 'M', copy: 'C', rotate: 'R', mirror: 'S', array: 'A', offset: 'O',
@@ -44,7 +50,7 @@ export const PERFIL_SIMPLES: ShortcutMap = {
   dimension: 'Y', angularDimension: 'VD', text: 'X', room: 'Z', column: 'VP', beam: 'VB', footing: 'VF',
   ceiling: '1', slope: '2', roofarrow: '3', roofextrusion: '4', attachroof: '5', detachroof: '6', roomsep: '7', atalhos: '8', unidades: 'VU', createSimilar: 'VS',
   // Móvel paramétrico (Componente) e móvel importado: VC era do guarda-corpo e VW do terreno (conflitos de sequência), então ficam em VH e VI.
-  detailLine: '9', filledRegion: '0', tag: 'VT', grid: 'VG', mass: 'VM', component: 'VH', furniture: 'VI',
+  detailLine: '9', filledRegion: '0', tag: 'VT', grid: 'VG', mass: 'VM', component: 'VH', furniture: 'VI', tubo: '.', eletroduto: ';',
   spotElevation: 'VO', spotCoordinate: 'VN', revisionCloud: 'VV', northArrow: 'VA',
   // Terreno e lote: V + letra livre (VP, VB, VO e VA já são pilar, viga, cota pontual e norte).
   terrain: 'VW', terrainEdit: 'VE', terrainLabel: 'VQ', terrainSpot: 'VX', terrainRegion: 'VY', lot: 'VZ',

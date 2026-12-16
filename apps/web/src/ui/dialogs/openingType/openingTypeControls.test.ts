@@ -169,7 +169,7 @@ describe('controles novos: alterar grava o campo no tipo', () => {
   });
 
   it('tipo de vidro: os nove valores do schema; liso (padrão) tira o campo', () => {
-    expect(GLASS_KINDS.map(([v]) => v)).toEqual(['clear', 'ribbed', 'smoke', 'green', 'bronze', 'frosted', 'wired', 'laminated', 'tempered']);
+    expect(GLASS_KINDS.map(([v]) => v)).toEqual(['clear', 'ribbed', 'smoke', 'green', 'bronze', 'frosted', 'wired', 'laminated', 'tempered', 'reflective']);
     const t = nova('window_hinged');
     expect(setGlassKind(t, 'bronze').glassKind).toBe('bronze');
     expect('glassKind' in setGlassKind({ ...t, glassKind: 'bronze' }, 'clear')).toBe(false);

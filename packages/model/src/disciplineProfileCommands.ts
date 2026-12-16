@@ -1,4 +1,5 @@
 import type { Command } from './commands.ts';
+import { ehChaveDePeca, type ChaveDePeca } from './categoriasDePeca.ts';
 import { disciplinaExiste, type DisciplineProfile, type ProjectDiscipline } from './disciplineProfile.ts';
 import { GRAPHICS_CATEGORIES, type GraphicsCategory } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
@@ -46,11 +47,11 @@ export function applySetDisciplineProfile(p: Project, discipline: Discipline, to
   p.disciplineProfiles = { ...(p.disciplineProfiles ?? {}), [discipline]: copyProfile(clean) };
 }
 
-/** Remapeia a disciplina de origem de uma categoria; `undefined` remove o remapeamento (e o mapa vazio sai do projeto). */
-export function applySetCategoryDiscipline(p: Project, category: GraphicsCategory, discipline: Discipline | undefined, lang: Lang = 'pt'): void {
-  if (!(GRAPHICS_CATEGORIES as readonly string[]).includes(category)) throw new Error(t(lang, 'md_cmd_disc_category', { category: String(category) }));
+/** Remapeia a disciplina de origem de uma categoria gráfica ou de uma categoria de peça (`peca:<categoria>`); `undefined` remove o remapeamento (e o mapa vazio sai do projeto). */
+export function applySetCategoryDiscipline(p: Project, category: GraphicsCategory | ChaveDePeca, discipline: Discipline | undefined, lang: Lang = 'pt'): void {
+  if (!(GRAPHICS_CATEGORIES as readonly string[]).includes(category) && !ehChaveDePeca(category)) throw new Error(t(lang, 'md_cmd_disc_category', { category: String(category) }));
   if (discipline !== undefined && !disciplinaExiste(p, discipline)) throw new Error(t(lang, 'md_cmd_disc_missing', { id: String(discipline) }));
-  const next: Partial<Record<GraphicsCategory, Discipline>> = { ...(p.categoryDiscipline ?? {}) };
+  const next: Partial<Record<GraphicsCategory | ChaveDePeca, Discipline>> = { ...(p.categoryDiscipline ?? {}) };
   if (discipline === undefined) delete next[category];
   else next[category] = discipline;
   if (Object.keys(next).length === 0) delete p.categoryDiscipline;
@@ -108,7 +109,7 @@ export function applyRemoveProjectDiscipline(p: Project, id: Discipline, lang: L
   }
   if (p.categoryDiscipline) {
     const next = { ...p.categoryDiscipline };
-    for (const category of Object.keys(next) as GraphicsCategory[]) {
+    for (const category of Object.keys(next) as Array<GraphicsCategory | ChaveDePeca>) {
       if (next[category] === id) delete next[category];
     }
     if (Object.keys(next).length === 0) delete p.categoryDiscipline;

@@ -44,6 +44,14 @@ export function podeSelecionar(env: VisibilidadeEnv, id: Id, _modo: 'clique' | '
 }
 
 /**
+ * O elemento serve de apoio ao plano de trabalho 3D: oculto e bloqueado não; meio-tom serve (como na captura).
+ * O bloqueado continua desenhado, mas não define superfície de trabalho sem liberar a disciplina.
+ */
+export function podeUsarNoPlano(env: VisibilidadeEnv, id: Id): boolean {
+  return podeCapturar(env, id) && !bloqueado(env, id);
+}
+
+/**
  * A vista tem algum elemento que não se seleciona (oculto, bloqueado ou meio-tom)? Serve aos consumidores que precisam
  * decidir se montam a cópia filtrada do projeto, sem ler os conjuntos por conta própria.
  */

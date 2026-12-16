@@ -23,16 +23,17 @@ import type { SceneContent } from '@hestia/plugin-api';
 import { buildSceneContent, extractElementMeshes, materialDaCena } from './sceneExport.ts';
 import { carregarNoProjeto } from '../ui/familia/carregarNoProjeto.ts';
 
-const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico', 'iluminacao'] as const;
+// premissa atualizada: liberado pelo dono 11/12
+const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico', 'luminaria'] as const;
 
 /** Uma família representativa de cada categoria da biblioteca (ids reais de `BIBLIOTECA_BASE`). */
 const REPRESENTANTES = [
   { familiaId: 'fam_armario_baixo', categoria: 'marcenaria', grupos: ['comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
   { familiaId: 'fam_comoda', categoria: 'mobiliario', grupos: ['comp_aluminio', 'comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
-  { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aluminio'] },
+  { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aco', 'comp_cromado'] },
   { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
-  { familiaId: 'fam_luz_spot_embutir', categoria: 'iluminacao', grupos: ['comp_aluminio'] },
+  { familiaId: 'fam_luz_spot_embutir', categoria: 'luminaria', grupos: ['comp_aluminio', 'comp_vidro_incolor~lum_ffb96e_18.00'] },
 ] as const;
 
 interface Instancia {
@@ -150,8 +151,8 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
         expect(ids.has(g.materialId!), `${e.id} → ${g.materialId}`).toBe(true);
       }
     }
-    // 5 + 6 + 3 + 1 + 3 + 2 + 1 grupos dos representantes (nada a mais: sem móveis importados no projeto).
-    expect(grupos).toBe(18);
+    // 5 + 6 + 2 + 3 + 2 + 2 grupos (cuba inox realista: aço + válvula cromada, 0.2.9) dos representantes (nada a mais: sem móveis importados no projeto).
+    expect(grupos).toBe(20);
   });
 
   it('família/peça ⇒ cor literal no material do grupo (armário baixo, uma cor por papel)', () => {
@@ -159,11 +160,11 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
     const e = entidade(ab, 'ab');
     // Ordem dos grupos = ordem dos lotes (ids ordenados por `buildComponentSolids`).
     const esperado = [
-      ['comp_corpo', '#c9a176', 0.1875],
-      ['comp_fundo', '#c2b59f', 0.1125],
-      ['comp_porta', '#ede7dc', 0.3],
-      ['comp_rodape', '#3c4046', 0.225],
-      ['comp_tampo', '#e9e5dc', 0.45],
+      ['comp_corpo', '#c9a176', 0.38],
+      ['comp_fundo', '#c2b59f', 0.28],
+      ['comp_porta', '#ede7dc', 0.62],
+      ['comp_rodape', '#3c4046', 0.5],
+      ['comp_tampo', '#e9e5dc', 0.76],
     ] as const;
     expect(e.mesh!.groups.map((g) => g.materialId)).toEqual(esperado.map(([id]) => id));
     for (const [id, color, gloss] of esperado) {
@@ -174,14 +175,14 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
   it('as cores literais de cada peça/acabamento saem no material do grupo', () => {
     // Acabamentos do catálogo (ACABAMENTOS_MOVEIS) e bases por papel (MATERIAIS_DE_COMPONENTE).
     const cores: Record<string, { color: string; gloss: number; opacity: number }> = {
-      comp_corpo: { color: '#c9a176', gloss: 0.1875, opacity: 1 },
-      comp_fundo: { color: '#c2b59f', gloss: 0.1125, opacity: 1 },
-      comp_porta: { color: '#ede7dc', gloss: 0.3, opacity: 1 },
-      comp_rodape: { color: '#3c4046', gloss: 0.225, opacity: 1 },
-      comp_tampo: { color: '#e9e5dc', gloss: 0.45, opacity: 1 },
-      comp_aluminio: { color: '#b9bec4', gloss: 0.585, opacity: 1 },
-      comp_branco: { color: '#f4f4f1', gloss: 0.315, opacity: 1 },
-      comp_grafite: { color: '#3c4046', gloss: 0.225, opacity: 1 },
+      comp_corpo: { color: '#c9a176', gloss: 0.38, opacity: 1 },
+      comp_fundo: { color: '#c2b59f', gloss: 0.28, opacity: 1 },
+      comp_porta: { color: '#ede7dc', gloss: 0.62, opacity: 1 },
+      comp_rodape: { color: '#3c4046', gloss: 0.5, opacity: 1 },
+      comp_tampo: { color: '#e9e5dc', gloss: 0.76, opacity: 1 },
+      comp_aluminio: { color: '#b9bec4', gloss: 0.72, opacity: 1 },
+      comp_branco: { color: '#f4f4f1', gloss: 0.64, opacity: 1 },
+      comp_grafite: { color: '#3c4046', gloss: 0.52, opacity: 1 },
     };
     for (const [id, esperado] of Object.entries(cores)) {
       const m = material(c, id);
@@ -194,7 +195,9 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
     const cc = contratoDe(pc);
     const m = entidade(cc, 'tn').mesh!;
     expect(m.groups.map((g) => g.materialId)).toEqual(['comp_fundo', 'comp_nogueira']);
-    expect(material(cc, 'comp_nogueira')).toMatchObject({ color: '#5c3c28', gloss: 0.21, opacity: 1 });
+    // comp_nogueira tem rugosidade 0.56 ⇒ 1 - 0.56 = 0.43999999999999995 em ponto flutuante binário
+    expect(material(cc, 'comp_nogueira')).toMatchObject({ color: '#5c3c28', opacity: 1 });
+    expect(material(cc, 'comp_nogueira').gloss).toBeCloseTo(0.44, 6);
     expect(cc.materials.filter((x) => x.id === 'comp_nogueira')).toHaveLength(1);
   });
 
@@ -302,7 +305,7 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
     expect(m).toMatchObject({ color: '#b9bec4', gloss: 0.65, metalness: 0.72, opacity: 1 });
     // Os outros papéis, sem aparência, continuam exatamente com o material da biblioteca (sem chave metalness).
     const fundo = material(cc, 'comp_fundo');
-    expect(fundo).toMatchObject({ color: '#c2b59f', gloss: 0.1125, opacity: 1 });
+    expect(fundo).toMatchObject({ color: '#c2b59f', gloss: 0.28, opacity: 1 });
     expect('metalness' in fundo).toBe(false);
   });
 
@@ -316,5 +319,17 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
     raiz.add(malha);
     const out = extractElementMeshes(raiz, () => 'mat_base', new Set([...Object.keys(MATERIAIS_DE_COMPONENTE), 'mat_base']));
     expect(out.get('e1')!.groups).toEqual([{ start: 0, count: 3, materialId: 'mat_base' }]);
+  });
+});
+
+describe('luminária acesa: o difusor emissivo herda a textura e ela existe na cena', () => {
+  it('toda textura citada por um material está em `textures` (senão o sidecar recusa a cena e o 1º quadro não chega)', () => {
+    const p = projeto([{ id: 'lum1', familiaId: 'fam_luz_spot_embutir', x: 1 }]);
+    const c = contratoDe(p);
+    const difusor = c.materials.find((m) => m.id.startsWith('comp_vidro_incolor~lum_'));
+    expect(difusor, 'material do difusor emissivo').toBeDefined();
+    const ids = new Set(c.textures.map((t) => t.id));
+    const penduradas = c.materials.flatMap((m) => (m.textures ?? []).filter((t) => !ids.has(t.textureId)).map((t) => `${m.id} -> ${t.textureId}`));
+    expect(penduradas).toEqual([]);
   });
 });

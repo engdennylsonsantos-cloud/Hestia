@@ -97,10 +97,10 @@ describe('exportIfc: objeto genérico (IFCBUILDINGELEMENTPROXY)', () => {
       ],
     };
     const out = exportIfc(projectWith(g), EMPTY, { timestamp: TS });
-    // O exportador também escreve os psets privados do Hestia (`Pset_Hestia_Element`/`_Project`); aqui interessa o
-    // pset do usuário, que mantém o nome curto `Pset_Hestia`.
-    expect((out.match(/'Pset_Hestia'/g) ?? []).length).toBe(1);
-    expect(out).toContain("'Pset_Hestia'");
+    // O exportador também escreve os psets privados do Hestia (`Hestia_Element`/`_Project`); aqui interessa o
+    // pset do usuário, que usa o nome `Hestia_Generic`.
+    expect((out.match(/'Hestia_Generic'/g) ?? []).length).toBe(1);
+    expect(out).toContain("'Hestia_Generic'");
     expect(out).toContain("IFCLABEL('V1')");
     expect(out).toContain('IFCREAL(12.500000)');
     expect(out).toContain('IFCBOOLEAN(.T.)');
@@ -111,7 +111,7 @@ describe('exportIfc: objeto genérico (IFCBUILDINGELEMENTPROXY)', () => {
   it('objeto sem propriedades não ganha property set do usuário', () => {
     const g: Generic = { ...cube('g_viga', 'lv_0', 0), ifcProperties: [] };
     const out = exportIfc(projectWith(g), EMPTY, { timestamp: TS });
-    expect(out).not.toContain("'Pset_Hestia'");
+    expect(out).not.toContain("'Hestia_Generic'");
   });
 
   it('genérico sem malha válida ainda sai, sem representação', () => {

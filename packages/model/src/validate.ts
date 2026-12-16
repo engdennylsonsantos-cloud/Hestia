@@ -7,10 +7,12 @@ import { roofIssues } from './validateRoofs.ts';
 import { stairIssues } from './validateStairs.ts';
 import { rampIssues } from './validateRamps.ts';
 import { guardaCorpoIssues } from './validateGuardaCorpo.ts';
+import { briseIssues } from './validateBrise.ts';
 import { curtainWallIssues } from './wallCurtain.ts';
 import { curtainOrphanIssues } from './curtainRemap.ts';
 import { curtainOpeningIssues } from './curtainOpening.ts';
 import { curtainHostIssues } from './curtainHost.ts';
+import { pecasHospedadasIssues } from './pecasHospedadas.ts';
 import { structuralIssues } from './structuralCommands.ts';
 import { roomIssues } from './validateRooms.ts';
 import { profileError } from './profile.ts';
@@ -18,7 +20,7 @@ import { openingHeight, openingSill, wallBaseElevation, wallMaxHeight, wallTopEl
 import { viewRangeIssues } from './viewRange.ts';
 import { graphicsIssues, graphicsOf, levelGraphicsOf, sectionGraphicsOf, view3dOf } from './graphics.ts';
 import { renderIssues } from './renderSettings.ts';
-import { sectionRefIssues, sectionViewIssue } from './sectionView.ts';
+import { sectionRefIssues, sectionViewIssue, sectionViewProjectIssues } from './sectionView.ts';
 import { projectSheets } from './sheet.ts';
 import { viewPlanRefIssue, viewSourceBaseIssue } from './sheetCommands.ts';
 import { planViewIssues, planViewsOf } from './planView.ts';
@@ -27,6 +29,7 @@ import { isOpening, isWall, type Element, type Id, type Level, type Opening, typ
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { unitsOf } from './units.ts';
+import { problemasDeConexoes } from './sistemasMep.ts';
 
 /** `info`: aviso informativo (não é problema; ex.: parede anexada só em parte ao piso). */
 export type ValidationSeverity = 'error' | 'warning' | 'info';
@@ -277,6 +280,7 @@ function viewProblems(p: Project): ValidationIssue[] {
     byId.add(v.id);
     const issue = sectionViewIssue(v);
     if (issue) out.push({ severity: 'error', code: 'view-invalid', message: `Vista "${name}": ${issue}`, elementId: v.id });
+    for (const msg of sectionViewProjectIssues(p, v)) out.push({ severity: 'error', code: 'view-invalid', message: `Vista "${name}": ${msg}`, elementId: v.id });
     const other = byName.get(v.name);
     if (other) {
       out.push({ severity: 'error', code: 'view-name-duplicate', message: `As vistas com ids "${other}" e "${v.id}" usam o mesmo nome "${v.name}".`, elementId: v.id, ids: [other, v.id] });
@@ -372,11 +376,14 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...stairIssues(p),
     ...rampIssues(p),
     ...guardaCorpoIssues(p),
+    ...briseIssues(p),
     ...roomIssues(p),
     ...curtainWallIssues(p),
     ...curtainOrphanIssues(p),
     ...curtainOpeningIssues(p),
     ...curtainHostIssues(p),
+    ...pecasHospedadasIssues(p),
     ...structuralIssues(p),
+    ...problemasDeConexoes(p).map((x) => ({ severity: 'error' as const, code: 'mep-conexao', message: x.mensagem, elementId: x.elementId })),
   ];
 }

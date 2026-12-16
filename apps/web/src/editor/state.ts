@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Discipline, FaceLayerTarget, FaceSlot, Id, LocationLine, OpeningDimRef, SubelementoCortina, WallDimRef } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { Backend, FaceHit } from '@hestia/render';
+import type { ResumoSistema } from '@hestia/engine';
 import { DEFAULT_DISJOIN, DEFAULT_RAMP_OPTIONS, DEFAULT_SNAP, DEFAULT_STAIR_RUN_OPTIONS, RAMP_SHAPES, STAIR_RUN_SHAPES, type DimCustomTarget, type SnapOptions, type ToolId, type ToolOptions } from '@hestia/tools';
 import { safeGet, safeSet } from './storage.ts';
 import { lerFormaUltima } from './formaUltima.ts';
@@ -46,7 +47,7 @@ export interface FaceStudioState {
  * Quem quiser seguir o sistema ou usar o escuro escolhe no menu Arquivo; a escolha vale só para a sessão.
  */
 export const DEFAULT_THEME: ThemePref = 'light';
-export type DialogKind = 'wallType' | 'floorType' | 'materials' | 'levels' | 'openingType' | 'start' | 'shortcuts' | 'shortcutsConfig' | 'about' | 'schedule' | 'floorSchedule' | 'slabType' | 'slabSchedule' | 'ceilingType' | 'ceilingSchedule' | 'roofType' | 'roofSchedule' | 'stairType' | 'stairSchedule' | 'rampType' | 'guardaCorpoType' | 'massSecoes' | 'normaGuardaCorpo' | 'rampSchedule' | 'guardaCorpoSchedule' | 'openingSchedule' | 'graphicsVisibility' | 'disciplineConfig' | 'lineWeights' | 'lineStyles' | 'dxfLayers' | 'sheet' | 'addView' | 'renumberSheets' | 'revision' | 'publish' | 'roomSchedule' | 'roomCategories' | 'cotasAuto' | 'dimensionFamilies' | 'tagFamilies' | 'tagAll' | 'textFamilies' | 'spotFamilies' | 'revisionCloudFamilies' | 'northArrowFamilies' | 'terrainTypes' | 'terrainContourFamilies' | 'terrainSpotFamilies' | 'lotFamilies' | 'moveLevel' | 'levelMoveConflict' | 'gridType' | 'units' | 'dimensions' | 'hostedLoss' | 'confirmacao' | 'roofStep' | 'alerta' | 'areaMerge' | 'importCad' | 'manageCad' | 'experimentos' | 'optionalComponents' | 'selectLevels' | 'updatePrompt' | 'salvarSemPasta' | 'externalTools' | 'collab' | 'columnType' | 'beamType' | 'footingType' | 'columnSchedule' | 'beamSchedule' | 'footingSchedule' | 'massSchedule' | 'massPisos' | 'massParedes' | 'wallTilt' | null | 'pluginDialog' | 'pluginManager' | 'pluginResult' | 'pluginBatchPreview' | 'pluginSchedule' | 'importFurniture' /* SUPLEMENTOS: diálogos de suplemento */ | 'penSets';
+export type DialogKind = 'wallType' | 'floorType' | 'materials' | 'levels' | 'openingType' | 'start' | 'shortcuts' | 'shortcutsConfig' | 'about' | 'schedule' | 'floorSchedule' | 'slabType' | 'slabSchedule' | 'ceilingType' | 'ceilingSchedule' | 'roofType' | 'roofSchedule' | 'stairType' | 'stairSchedule' | 'rampType' | 'guardaCorpoType' | 'massSecoes' | 'normaGuardaCorpo' | 'rampSchedule' | 'guardaCorpoSchedule' | 'openingSchedule' | 'graphicsVisibility' | 'projections' | 'filledRegionTypes' | 'disciplineConfig' | 'lineWeights' | 'lineStyles' | 'dxfLayers' | 'sheet' | 'addView' | 'renumberSheets' | 'revision' | 'publish' | 'roomSchedule' | 'roomCategories' | 'cotasAuto' | 'dimensionFamilies' | 'tagFamilies' | 'roomLabelFamilies' | 'tagAll' | 'textFamilies' | 'spotFamilies' | 'revisionCloudFamilies' | 'northArrowFamilies' | 'terrainTypes' | 'terrainContourFamilies' | 'terrainSpotFamilies' | 'lotFamilies' | 'moveLevel' | 'levelMoveConflict' | 'gridType' | 'units' | 'dimensions' | 'hostedLoss' | 'confirmacao' | 'roofStep' | 'alerta' | 'areaMerge' | 'importCad' | 'manageCad' | 'redeDiagnostico' | 'circuitos' | 'quantitativosEletricos' | 'quantitativosHidraulicos' | 'quadroDeCargas' | 'diagramaUnifilar' | 'sistemas' | 'etiquetasMep' | 'notasProjeto' | 'tabelasDimensionamento' | 'pecasDoTipo' | 'aparelhoSanitario' | 'experimentos' | 'optionalComponents' | 'selectLevels' | 'updatePrompt' | 'salvarSemPasta' | 'externalTools' | 'collab' | 'columnType' | 'beamType' | 'footingType' | 'columnSchedule' | 'beamSchedule' | 'footingSchedule' | 'massSchedule' | 'massPisos' | 'massParedes' | 'wallTilt' | null | 'pluginDialog' | 'pluginManager' | 'pluginResult' | 'pluginBatchPreview' | 'pluginSchedule' | 'importFurniture' /* SUPLEMENTOS: diálogos de suplemento */ | 'penSets' | 'guia' | 'stampEditor' | 'sheetTemplates' | 'sheetLayout';
 
 export interface UiState {
   tool: ToolId;
@@ -70,8 +71,8 @@ export interface UiState {
   planViewId: Id | null;
   /** Vista 3D salva ativa (`Project.view3dViews`); null = 3D padrão. Só vale com `view` '3d'. */
   view3dViewId: Id | null;
-  /** Disciplina de trabalho pessoal (sessão, decidida no adendo 3 da 0060): null = usa a disciplina da vista. Nunca vai para o projeto. */
-  minhaDisciplina: Discipline | null;
+  /** @deprecated Decisão 0063: a disciplina é a da vista. Valor de sessão antigo é ignorado e não é mais inicializado. */
+  minhaDisciplina?: Discipline | null;
   /**
    * “Editar outras disciplinas” (sessão, plano de UX de 2026-11-23): libera selecionar e editar elementos de outras
    * disciplinas na vista ativa. Padrão falso; nunca vai para o projeto.
@@ -88,6 +89,13 @@ export interface UiState {
   selection: Id[];
   /** Modo "Editar terreno" (T2): terreno em edição, ou null fora do modo. Vale só com a ferramenta `terrainEdit` ativa (ver `terrenoEdicao.ts`). */
   terrenoEdicao: { terrenoId: Id } | null;
+  /**
+   * Modo de edição do sistema (sessão): só a rede de `sistemaId` fica selecionável e o resto vai para meio-tom. Com
+   * `adicionando`, as peças fora da rede podem ser escolhidas para entrar no sistema. Não vai para o arquivo do projeto.
+   */
+  edicaoSistema: { sistemaId: Id; adicionando: boolean } | null;
+  /** Resumo do último "Concluir" do modo de edição do sistema, mostrado no navegador de sistemas (sessão). */
+  resumoSistema: ResumoSistema | null;
   /** Mapa de corte e aterro ligado na planta (U2): corte em vermelho e aterro em azul sobre o terreno. Desligado por padrão. */
   mapaCorteAterro: boolean;
   /** Prévia do colar alinhado a vários níveis; null fora do modo de conferência. */
@@ -168,6 +176,8 @@ export interface UiState {
    * segmento ou a célula dentro dela. null = a parede inteira. Sessão, não vai para o projeto.
    */
   subElemento: SubelementoCortina | null;
+  /** Ligação MEP selecionada no corte/elevação ou no 3D (M21). Sessão, não vai para o projeto. */
+  ligacaoSelecionada: { componentId: Id; ligacaoId: string } | null;
 }
 
 const SNAP_KEY = 'hestia.snap';
@@ -418,7 +428,6 @@ export const useUi = create<UiState>(() => ({
   areaPlanId: null,
   planViewId: null,
   view3dViewId: null,
-  minhaDisciplina: null,
   liberarEdicao: false,
   tagDrag: null,
   sheetAlign: false,
@@ -431,6 +440,8 @@ export const useUi = create<UiState>(() => ({
   faceStudio: { tool: 'select', shape: 'rect', activeMaterialId: 'mat_tinta', bandWidth: 0.15, asBand: false, snapGrid: false, selection: { kind: 'base' } },
   selection: [],
   terrenoEdicao: null,
+  edicaoSistema: null,
+  resumoSistema: null,
   mapaCorteAterro: false,
   pastePreview: null,
   selectedLevel: null,
@@ -476,6 +487,7 @@ export const useUi = create<UiState>(() => ({
   ifcImport: null,
   openViews: DEFAULT_OPEN_VIEWS.map((v) => ({ ...v })),
   subElemento: null,
+  ligacaoSelecionada: null,
 }));
 
 /** Mesmos ids, na mesma ordem. */
@@ -539,17 +551,14 @@ export function setDimTarget(dimKey: string, target: DimCustomTarget): void {
 export function clearDimTarget(dimKey: string): void {
   useUi.setState((s) => {
     if (!(dimKey in s.dimTargets)) return s;
-    const { [dimKey]: _removida, ...resto } = s.dimTargets;
+    const { [dimKey]: _r, ...resto } = s.dimTargets;
     return { dimTargets: resto };
   });
 }
 
 /** Remove a troca de uma ponta (volta ao padrão do projeto). */
 export function clearDimOverride(key: string): void {
-  useUi.setState((s) => {
-    const { [key]: _removida, ...resto } = s.dimOverrides;
-    return { dimOverrides: resto };
-  });
+  useUi.setState((s) => { const { [key]: _r, ...resto } = s.dimOverrides; return { dimOverrides: resto }; });
 }
 
 /** Limpa as referências de sessão (volta ao padrão do projeto). */

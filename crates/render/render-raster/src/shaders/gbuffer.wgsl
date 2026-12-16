@@ -7,7 +7,7 @@
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
 //   @location(5) ext           Rgba8Unorm      — clearcoat, √clearcoatRoughness, subsurface (W21/W24);
-//                                                `a` = 1 no chão sintético (W26b), 0 no projeto
+//                                                `a` = 1 no chão sintético (W26b); no projeto 0 ou o código de sheen (1…96)/255
 // A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
 // vem do `instance_index` (= `first_instance` do draw) e lê a tabela `materials` (grupo 1).
 
@@ -180,11 +180,23 @@ fn perturb_normal(
 ) -> vec3<f32> {
     let det = duv_x.x * duv_y.y - duv_y.x * duv_x.y;
     let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
-    let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
-    let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let raw_t = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
+    let raw_b = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let ortho_t = raw_t - n * dot(raw_t, n);
+    let len_t2 = dot(ortho_t, ortho_t);
+    if (len_t2 <= 1e-12) {
+        return n;
+    }
+    let t = ortho_t * inverseSqrt(len_t2);
+    let ortho_b = raw_b - n * dot(raw_b, n) - t * dot(raw_b, t);
+    let len_b2 = dot(ortho_b, ortho_b);
+    if (len_b2 <= 1e-12) {
+        return n;
+    }
+    let b = ortho_b * inverseSqrt(len_b2);
     let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
-    let ts = vec3<f32>(nt.xy * strength, nt.z);
-    let raw = tangent * ts.x + bitangent * ts.y + n * ts.z;
+    let ts = vec3<f32>(nt.xy * strength, max(nt.z, 1e-4));
+    let raw = t * ts.x + b * ts.y + n * ts.z;
     return select(n, normalize(raw), dot(raw, raw) > 1e-20);
 }
 
@@ -355,7 +367,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     // está desligado), b = subsurface, a = 0 (W21/W24; `fs_ground` grava 1 no chão sintético, W26b).
     let coat = clamp(m.ext.x, 0.0, 1.0);
     let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
-    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), 0.0);
+    // 0.2.9: `a` leva o código de sheen do tecido (`extents.w`, 0..96, `código/255`; nunca passa de 0,38: o chão sintético
+    // grava 1 e o GTAO testa `> 0,5`). Espelho: `material_optics::sheen_ext_alpha`.
+    let sheen_alpha = clamp(m.extents.w, 0.0, 96.0) / 255.0;
+    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), sheen_alpha);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

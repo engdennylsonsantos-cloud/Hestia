@@ -1,6 +1,8 @@
 import type { PecaResolvida } from '@hestia/engine';
 import {
-  definirFitaDaPeca,
+  definirFitaPreset,
+  definirMaterialDaFace,
+  fitaSeguePreset,
   definirMaterialDaFrente,
   definirMaterialDaPeca,
   definirTamponamentosCaixaria,
@@ -16,6 +18,7 @@ import {
 } from '@hestia/model';
 import type { CliqueFace3D, CliqueVao3D, SondaClique3D } from '@hestia/render';
 import type { Dict } from '../../editor/i18n.ts';
+import { usosDoMaterial } from './contaGotasFamilia.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -149,10 +152,19 @@ export function tratarSonda3D(
 
   if (st.modo3d === 'material_conta_gotas') {
     if (peca === undefined) return;
-    if (sonda.alt) {
-      const mat = peca.material ?? 'comp_carvalho';
-      st.set({ materialAtivo: mat });
+    const faceSonda = sonda.facePeca ?? null;
+    const capturar = st.ferramentaMaterial === 'conta_gotas' || sonda.alt;
+    if (capturar) {
+      const daFace = faceSonda === null ? undefined : peca.faces?.[faceSonda]?.material;
+      const mat = daFace ?? peca.material ?? 'comp_carvalho';
+      const usos = usosDoMaterial(pecas, mat);
+      st.set({ materialAtivo: mat, contaGotas: { materialId: mat, pecas: usos, clicada: { pecaId: peca.id, face: faceSonda } } });
       useAvisoDesfazer.getState().mostrar(t('fame_mat_capturado', { nome: mat }), () => {}, 2500);
+      return;
+    }
+    if (st.materialNaFace && faceSonda !== null) {
+      const face = faceSonda;
+      executarPeca(t('fame_mat_face'), (f) => definirMaterialDaFace(f, peca.id, face, st.materialAtivo));
       return;
     }
     if ((peca.papel === 'porta' || peca.papel === 'frente_gaveta') && cx !== undefined && sonda.fachada !== null) {
@@ -163,14 +175,16 @@ export function tratarSonda3D(
         return;
       }
     }
+    // Pincel: pinta a face sob o cursor (0.2.9) ou, com "só na face" desligado, a peça inteira.
     executarPeca(t('fame_mat_peca'), (f) => definirMaterialDaPeca(f, peca.id, st.materialAtivo));
     return;
   }
 
   if (st.modo3d === 'fita_borda') {
     if (peca === undefined) return;
-    const prox = peca.fita?.n ? undefined : st.fitaAtiva;
-    executarPeca(t('fame_ferr_fita'), (f) => definirFitaDaPeca(f, peca.id, 'n', prox));
+    // Padrão "só a frente": troca o mapa inteiro, então a peça fica com UM lado (nunca 3 ou 4 por acaso).
+    const ligar = !fitaSeguePreset(peca, 'so_frente', st.fitaAtiva);
+    executarPeca(t('fame_ferr_fita'), (f) => definirFitaPreset(f, peca.id, 'so_frente', ligar ? st.fitaAtiva : undefined));
     return;
   }
 
@@ -195,4 +209,16 @@ export function tratarSonda3D(
     sonda.somar,
     sonda.espaco?.vaoId ?? null,
   );
+
+  // Guarda todas as peças sob o mesmo pixel (da mais próxima para a mais distante): Tab percorre a que está escondida.
+  if (decisao.tipo !== 'peca') {
+    st.set({ candidatosClique: [], indiceClique: 0 });
+    return;
+  }
+  const indices = sonda.indicesPeca ?? (sonda.indicePeca === null ? [] : [sonda.indicePeca]);
+  const candidatosClique = indices
+    .map((i) => pecas[i])
+    .filter((p): p is PecaResolvida => p !== undefined && p.deAninhado === null)
+    .map((p) => p.id);
+  st.set({ candidatosClique, indiceClique: 0 });
 }

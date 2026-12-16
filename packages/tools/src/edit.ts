@@ -1,10 +1,10 @@
 import { add, applyTransform, dist, dot, norm, openingSymbolPaths, perp, sub, type Transform, type Vec2 } from '@hestia/geom';
 import { frameOfWall, openingGeometry } from '@hestia/engine';
 import {
-  beamPolygon, columnPolygon, findBeamType, findColumnType, findFootingType, footingPolygon, isBeam, isCad, isColumn,
+  beamPolygon, brisePecasMundo, columnPolygon, findBeamType, findColumnType, findFootingType, footingPolygon, isBeam, isBrise, isCad, isColumn,
   isFloor, isFooting, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isWall,
   mapaDeIdsDeGuardaCorpos, newId,
-  sectionLabelOf, sectionPoints, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
+  sectionLabelOf, sectionPath, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
 } from '@hestia/model';
 import { furnitureOutline } from './furnitureFootprint.ts';
 import { followerCommands, planWallFollowers } from './wallFollow.ts';
@@ -36,6 +36,7 @@ export const selectedOpenings = (p: Project, ids: Id[]): Id[] => ids.filter((id)
 /** Móveis importados dentro da seleção (movem, giram, espelham e copiam como um objeto só). */
 export const selectedFurnitures = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isFurniture(p.elements[id]));
 export const selectedCads = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isCad(p.elements[id]));
+export const selectedBrises = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isBrise(p.elements[id]));
 /** Paredes, pisos, lajes, telhados, massas, terreno (com as suas regiões; a região sozinha também), lote e CAD: o que o comando 'transform' move, gira, espelha e copia (aberturas seguem o anfitrião). */
 export const selectedMovables = (p: Project, ids: Id[]): Id[] => [
   ...selectedWalls(p, ids),
@@ -48,6 +49,7 @@ export const selectedMovables = (p: Project, ids: Id[]): Id[] => [
   ...selectedCads(p, ids),
   ...selectedFurnitures(p, ids),
   ...selectedGuardaCorpos(p, ids),
+  ...selectedBrises(p, ids),
   ...selectedColumns(p, ids),
   ...selectedBeams(p, ids),
   ...selectedFootings(p, ids),
@@ -66,8 +68,10 @@ export function ghostViews(p: Project, ids: Id[], t: Transform): PreviewItem[] {
   for (const id of viewIdsIn(p, ids)) {
     const v = p.views.find((x) => x.id === id);
     if (!v) continue;
-    const pts = sectionPoints(p, v);
-    out.push({ kind: 'sectionLine', a: applyTransform(t, pts.a), b: applyTransform(t, pts.b), dashed: true, label: sectionLabelOf(v), elevation: v.kind === 'elevation' });
+    const path = sectionPath(p, v);
+    const a = applyTransform(t, path[0]!), b = applyTransform(t, path[path.length - 1]!);
+    const vertices = path.slice(1, -1).map((q) => applyTransform(t, q));
+    out.push({ kind: 'sectionLine', a, b, ...(vertices.length > 0 ? { vertices } : {}), dashed: true, label: sectionLabelOf(v), elevation: v.kind === 'elevation' });
   }
   return out;
 }
@@ -101,6 +105,7 @@ export function makeIdMap(p: Project, ids: Id[]): Record<Id, Id> {
     // Terreno e região NÃO entram aqui: a cópia deles tem o `terrenoId` remapeado e sai de `comandosCopiaTerreno`.
     else if (isColumn(e)) map[id] = newId('col');
     else if (isBeam(e)) map[id] = newId('bm');
+    else if (isBrise(e)) map[id] = newId('br');
     else if (isFooting(e)) map[id] = newId('ft');
     else if (isMass(e)) map[id] = newId('ms');
   }
@@ -175,6 +180,10 @@ export function ghostBands(p: Project, wallIds: Id[], t: Transform): PreviewItem
       const type = findBeamType(p, fl.typeId);
       const poly = beamPolygon(fl, type);
       out.push({ kind: 'polygon', ring: poly.map((q) => applyTransform(t, q)), dashed: true });
+      continue;
+    }
+    if (isBrise(fl)) {
+      for (const peca of brisePecasMundo(p, fl)) out.push({ kind: 'polygon', ring: peca.poligono.map((q) => applyTransform(t, q)), dashed: true });
       continue;
     }
     if (isFooting(fl)) {

@@ -1,4 +1,5 @@
 import {
+  isWall,
   openingTypeById,
   coreSpan,
   openingFrame,
@@ -10,6 +11,7 @@ import {
   openingLeafStyle,
   openingSidelights,
   openingTransom,
+  type Id,
   type Opening,
   type OpeningFrameStyle,
   type OpeningHandle,
@@ -20,6 +22,7 @@ import {
 } from '@hestia/model';
 import type { WallFrame } from './frame.ts';
 import { revealedCenter } from './openingReveal.ts';
+import { contextoPedraDaAbertura, type ContextoPedraAbertura } from './openingStoneContext.ts';
 import type { OpeningGeometry } from './types.ts';
 import type {
   LeafOpening,
@@ -71,6 +74,8 @@ export interface Ctx {
   G: number;
   side: 1 | -1;
   h: 1 | -1;
+  /** A esquadria é uma célula de parede cortina (a folha ganha perfil mais robusto e puxador/símbolo próprios). */
+  cortina: boolean;
   frameStyle: OpeningFrameStyle;
   leafStyle: OpeningLeafStyle;
   handle: OpeningHandle;
@@ -79,6 +84,8 @@ export interface Ctx {
   transom: { height: number; fixed: boolean } | null;
   sidelights: { left: boolean; right: boolean; width: number } | null;
   omitirLados?: OmitirLados;
+  /** Classificação de face externa / troca de piso na posição da abertura para peitoril e soleira automáticos. */
+  pedra: ContextoPedraAbertura;
   parts: OpeningPart[];
   openings: LeafOpening[];
 }
@@ -139,6 +146,7 @@ export interface AddOptions {
   profile?: PartProfile;
   group?: string;
   glassKind?: OpeningGlassKind;
+  materialId?: Id;
 }
 
 export function addPart(c: Ctx, id: string, role: PartRole, material: PartMaterial, b: PartBox, opts: AddOptions = {}): void {
@@ -190,6 +198,8 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
   const frameStyle = openingFrameStyle(t);
   const J = frameStyle === 'aduela' ? 0.03 : fr.frameWidth;
   const { D, Cd } = openingFramePlacement(f, t);
+  const host = p.elements[o.hostId];
+  const cortina = !!host && isWall(host) && p.wallTypes[host.typeId]?.family === 'curtain';
   return {
     p,
     o,
@@ -208,6 +218,7 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
     G: fr.glassThickness,
     side: g.flipFacing ? -1 : 1,
     h: g.flipHand ? 1 : -1,
+    cortina,
     frameStyle,
     leafStyle: openingLeafStyle(t),
     handle: openingHandle(t),
@@ -216,6 +227,7 @@ export function makeCtx(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame
     transom: openingTransom(t),
     sidelights: openingSidelights(t),
     ...(omitirLados ? { omitirLados } : {}),
+    pedra: contextoPedraDaAbertura(p, o, f),
     parts: [],
     openings: [],
   };

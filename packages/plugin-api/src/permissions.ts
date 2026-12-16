@@ -51,6 +51,17 @@ export const CAPABILITIES_V2_EXTRA = {
   'content.families': 'Contribuir famílias e tipos',
   'content.materials': 'Contribuir materiais',
   'content.schedules': 'Contribuir quantitativos e tabelas',
+  // AÇÕES COMO CAPACIDADE (ADR 0060, docs/ia/PLANO.md §5): um grupo de permissão por grupo de ação do catálogo.
+  'actions.model': 'Executar ações de modelagem',
+  'actions.project': 'Executar ações do projeto',
+  'actions.docs': 'Executar ações de documentação',
+  'actions.content': 'Executar ações de conteúdo',
+  /** Publicar ações próprias no catálogo do host (`contributes.actions[]`). */
+  'actions.contribute': 'Contribuir ações para o catálogo',
+  /** Ver o projeto por imagem (captura PNG de planta, corte, 3D ou prancha). */
+  'view.capture': 'Capturar vistas em imagem',
+  /** Abrir e dirigir sessões PRÓPRIAS (cursor, seleção e vista da sessão; nunca as do humano). */
+  'session.own': 'Abrir e dirigir sessões próprias',
   /** Reservada: rede a partir de script não existe nesta fase; o manifesto que a pedir é recusado. */
   'net.fetch': 'Acesso à rede (reservado)',
 } as const;
@@ -71,6 +82,12 @@ export const CAPABILITY_REQUIRES_V2: Readonly<Partial<Record<CapabilityV2, reado
   'io.export': ['model.read'],
   'checks.run': ['model.read'],
   'content.schedules': ['model.read'],
+  // Ações (ADR 0060): todo grupo de ação lê o modelo; contribuir também (o catálogo é do modelo).
+  'actions.model': ['model.read'],
+  'actions.project': ['model.read'],
+  'actions.docs': ['model.read'],
+  'actions.content': ['model.read'],
+  'actions.contribute': ['model.read'],
 };
 
 /**
@@ -80,3 +97,7 @@ export const CAPABILITY_REQUIRES_V2: Readonly<Partial<Record<CapabilityV2, reado
 export const CAP_MODEL_READ = 'model.read' satisfies CapabilityV2;
 export const CAP_MODEL_WRITE = 'model.write' satisfies CapabilityV2;
 export const CAP_PLUGINDATA = 'plugindata.rw' satisfies CapabilityV2;
+// AÇÕES COMO CAPACIDADE (ADR 0060): conferidas a cada chamada das portas de ação/sessão/captura.
+export const CAP_ACTIONS_CONTRIBUTE = 'actions.contribute' satisfies CapabilityV2;
+export const CAP_SESSION_OWN = 'session.own' satisfies CapabilityV2;
+export const CAP_VIEW_CAPTURE = 'view.capture' satisfies CapabilityV2;

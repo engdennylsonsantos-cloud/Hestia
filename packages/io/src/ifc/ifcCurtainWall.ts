@@ -1,22 +1,30 @@
-import { curtainPanelTypesOf, isCurtainType, isWall, mullionTypesOf, type CurtainPanelType, type Id, type MullionType } from '@hestia/model';
+import { curtainPanelTypesOf, isCurtainType, isWall, mullionTypesOf, openingFamilyName, openingTypeById, type CurtainPanelType, type Id, type MullionType, type Opening } from '@hestia/model';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
-import { faceSetOf } from './ifcGeneric.ts';
+import { faceSetOf, tessellatedShape } from './ifcGeneric.ts';
+import { openingPartSolid } from './ifcOpeningParts.ts';
+import { addOpeningQto } from './ifcOpeningLining.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
-import { axis3, direction, localPlacement } from './ifcSolids.ts';
+import { addSet } from './ifcQuantities.ts';
+import { bodyShape, localPlacement } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
-import type { IfcCurtainGeo, IfcCurtainPrototypeGeo, IfcCurtainWallGeo, IfcGeometry, IfcWallGeo } from './ifcTypes.ts';
+import { doorOperationOf, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels } from './ifcOpeningTypes.ts';
+import type { IfcCurtainGeo, IfcCurtainOpeningGeo, IfcCurtainPrototypeGeo, IfcCurtainWallGeo, IfcGeometry, IfcOpeningGeo, IfcWallGeo } from './ifcTypes.ts';
 import { t } from '../i18n.ts';
 
 /**
  * Parede cortina no IFC4 (decisão 0056, §11, fase 6). Uma `IFCCURTAINWALL` por parede, contida no pavimento, agregando por `IFCRELAGGREGATES`
- * um `IFCMEMBER` por montante (`MULLION`; `USERDEFINED` com `ObjectType` `CORNER` na forma `corner`) e um `IFCPLATE` por painel de vidro
- * (`CURTAIN_PANEL`) ou sólido (`SHEET`). Vão vazio não gera peça.
+ * um `IFCMEMBER` por montante (`MULLION`; `USERDEFINED` com `ObjectType` `CORNER` na forma `corner`), um `IFCPLATE` por painel de vidro
+ * (`CURTAIN_PANEL`) ou sólido (`SHEET`) e um `IFCDOOR`/`IFCWINDOW` por esquadria de célula. Vão vazio não gera peça.
  *
- * A geometria vem do kernel (malha por protótipos e matrizes, `cortina_malha`): cada protótipo vira UMA `IFCREPRESENTATIONMAP` (a mesma geometria
- * para todas as peças dele) e cada peça recebe um `IFCMAPPEDITEM` cujo alvo é a matriz dela, escrita como `IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM`.
- * Tipos (`IFCCURTAINWALLTYPE`, `IFCMEMBERTYPE`, `IFCPLATETYPE`) ligam as ocorrências por `IFCRELDEFINESBYTYPE`.
+ * A geometria de montantes e painéis vem do kernel (`cortina_malha`), mas já é escrita na medida real: a matriz da instância é aplicada
+ * aos vértices do protótipo (com o espelhamento no sentido dos triângulos para manter as normais para fora) e a translação fica no placement
+ * da peça. Não há escala não uniforme. Todo sólido de painel/vidro recebe `IFCSTYLEDITEM` com o estilo do seu material.
  *
- * Sem geometria do kernel para uma cortina, ela NÃO entra aqui: o exportador a escreve como parede genérica (`IFCWALL`) e registra o aviso.
+ * A esquadria de célula é a mesma do modelo único das esquadrias comuns (`IfcCurtainOpeningGeo`): entra agregada à cortina, sem
+ * `IFCOPENINGELEMENT` e sem contenção espacial própria, com o seu tipo (`IFCDOORTYPE`/`IFCWINDOWTYPE`), conjuntos de propriedades e peças.
+ *
+ * Tipos (`IFCCURTAINWALLTYPE`, `IFCMEMBERTYPE`, `IFCPLATETYPE`) ligam as ocorrências por `IFCRELDEFINESBYTYPE`. Sem geometria do kernel
+ * para uma cortina, ela NÃO entra aqui: o exportador a escreve como parede genérica (`IFCWALL`) e registra o aviso.
  */
 
 /** Entidade de tipo IFC (uma por tipo do modelo) e as ocorrências que a usam, para o `IFCRELDEFINESBYTYPE` do fim. */
@@ -25,9 +33,8 @@ interface TypeEntry {
   members: number[];
 }
 
-/** Estado da montagem das cortinas: representações por protótipo, tipos já escritos e os tipos do modelo lidos uma vez. */
+/** Estado da montagem das cortinas: tipos já escritos e os tipos do modelo lidos uma vez. */
 interface CurtainEstado {
-  mapas: Map<number, number | null>;
   tiposParede: Map<Id, TypeEntry>;
   tiposMontante: Map<Id, TypeEntry>;
   tiposPainel: Map<Id, TypeEntry>;
@@ -36,6 +43,7 @@ interface CurtainEstado {
 }
 
 const EPS_ESCALA = 1e-6;
+const EPS_PECA = 1e-9;
 
 /** Coluna `i` da matriz 3 × 4 linha-maior (`[r0 r1 r2 t]` por linha): para onde vai o eixo `i` do protótipo. */
 const coluna = (m: readonly number[], i: number): [number, number, number] => [m[i]!, m[4 + i]!, m[8 + i]!];
@@ -43,63 +51,60 @@ const coluna = (m: readonly number[], i: number): [number, number, number] => [m
 const comprimento = (v: readonly number[]): number => Math.hypot(v[0]!, v[1]!, v[2]!);
 
 /**
- * Operador do IFC que leva a geometria do protótipo ao pavimento: o eixo `i` é a coluna `i` normalizada e a escala `i` é o comprimento dela.
- * Exato para matriz afim sem cisalhamento (o caso da cortina: eixos ortogonais com escala): `M · p = t + Σ xᵢ · escalaᵢ · eixoᵢ`. A cota da origem
- * sai na cota do pavimento (`elev`). Matriz degenerada, com escala abaixo de 1 µm ou não finita, devolve `null` (a peça não sai).
+ * Malha do protótipo na medida real da instância: aplica só a parte linear da matriz (rotação, escala e espelhamento) aos vértices; a
+ * translação fica no placement do produto. Matriz não finita/ortogonal degenerada ou malha inválida devolve `null`. Determinante
+ * negativo inverte o sentido dos triângulos para as normais continuarem para fora.
  */
-function operadorDe(c: IfcCtx, m: readonly number[], elev: number): number | null {
-  if (m.length !== 12 || !m.every(Number.isFinite)) return null;
-  const cols = [coluna(m, 0), coluna(m, 1), coluna(m, 2)];
-  const escalas = cols.map(comprimento);
-  if (escalas.some((s) => !(s >= EPS_ESCALA))) return null;
-  const [e1, e2, e3] = cols.map((v, i) => v.map((x) => x / escalas[i]!));
-  const origem = c.w.add('IFCCARTESIANPOINT', [list([num(m[3]!), num(m[7]!), num(m[11]! - elev)])]);
-  return c.w.add('IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM', [
-    ref(direction(c.w, e1![0]!, e1![1]!, e1![2]!)),
-    ref(direction(c.w, e2![0]!, e2![1]!, e2![2]!)),
-    ref(origem),
-    num(escalas[0]!),
-    ref(direction(c.w, e3![0]!, e3![1]!, e3![2]!)),
-    num(escalas[1]!),
-    num(escalas[2]!),
-  ]);
+function malhaNaMedidaReal(proto: IfcCurtainPrototypeGeo, matrix: readonly number[]): { positions: number[]; indices: number[] } | null {
+  if (matrix.length !== 12 || !matrix.every(Number.isFinite)) return null;
+  const { positions, indices } = proto.mesh;
+  if (positions.length < 9 || positions.length % 3 !== 0 || indices.length < 3) return null;
+  for (let i = 0; i < positions.length; i++) if (!Number.isFinite(positions[i])) return null;
+  const c0 = coluna(matrix, 0);
+  const c1 = coluna(matrix, 1);
+  const c2 = coluna(matrix, 2);
+  if ([c0, c1, c2].some((v) => !(comprimento(v) >= EPS_ESCALA))) return null;
+  const det =
+    c0[0] * (c1[1] * c2[2] - c1[2] * c2[1]) -
+    c0[1] * (c1[0] * c2[2] - c1[2] * c2[0]) +
+    c0[2] * (c1[0] * c2[1] - c1[1] * c2[0]);
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-18) return null;
+  const outPositions = new Array<number>(positions.length);
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!;
+    const y = positions[i + 1]!;
+    const z = positions[i + 2]!;
+    outPositions[i] = matrix[0]! * x + matrix[1]! * y + matrix[2]! * z;
+    outPositions[i + 1] = matrix[4]! * x + matrix[5]! * y + matrix[6]! * z;
+    outPositions[i + 2] = matrix[8]! * x + matrix[9]! * y + matrix[10]! * z;
+  }
+  const invertido = det < 0;
+  const outIndices: number[] = [];
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const a = indices[i]!;
+    const b = indices[i + 1]!;
+    const c = indices[i + 2]!;
+    if (invertido) outIndices.push(a, c, b);
+    else outIndices.push(a, b, c);
+  }
+  return { positions: outPositions, indices: outIndices };
 }
 
 /**
- * `IFCREPRESENTATIONMAP` de um protótipo: a malha em comprimento unitário, com origem na identidade. Criada uma vez por protótipo (a mesma para
- * todas as cortinas). Malha inválida devolve `null`: as peças dele não saem.
+ * Quantidades da parede cortina. `Qto_CurtainWallQuantities` (padrão IFC4) leva `Length` e `GrossSideArea`; o que o padrão
+ * não prevê (vidro, sólido visível e comprimento de montante) vai em `Hestia_CurtainWallQuantities` (QTY001). Valor não finito sai.
  */
-function mapaDoProtipo(c: IfcCtx, proto: IfcCurtainPrototypeGeo, mapas: Map<number, number | null>): number | null {
-  const known = mapas.get(proto.proto);
-  if (known !== undefined) return known;
-  let id: number | null = null;
-  const face = faceSetOf(c.w, proto.mesh, 0);
-  if (face !== null) {
-    const rep = c.w.add('IFCSHAPEREPRESENTATION', [ref(c.ctx), stepString('Body'), stepString('Tessellation'), list([ref(face)])]);
-    id = c.w.add('IFCREPRESENTATIONMAP', [ref(axis3(c.w, [0, 0, 0])), ref(rep)]);
-  }
-  mapas.set(proto.proto, id);
-  return id;
-}
-
-/** `Qto_CurtainWallBaseQuantities` da parede: comprimento, área bruta, vidro e sólido visíveis e comprimento de montante. Valor não finito sai. */
 function quantidadesDaCortina(c: IfcCtx, curtain: number, key: string, g: IfcCurtainWallGeo): void {
   const q = g.quantities;
-  const linhas: Array<[string, number, 'IFCQUANTITYLENGTH' | 'IFCQUANTITYAREA']> = [
-    ['Length', q.length, 'IFCQUANTITYLENGTH'],
-    ['GrossArea', q.grossArea, 'IFCQUANTITYAREA'],
-    ['GlassArea', q.glassArea, 'IFCQUANTITYAREA'],
-    ['SolidArea', q.solidArea, 'IFCQUANTITYAREA'],
-    ['MullionLength', q.mullionLength, 'IFCQUANTITYLENGTH'],
-  ];
-  const refs: string[] = [];
-  for (const [nome, valor, tipo] of linhas) {
-    if (!Number.isFinite(valor)) continue;
-    refs.push(ref(c.w.add(tipo, [stepString(nome), OMIT, OMIT, num(valor), OMIT])));
-  }
-  if (refs.length === 0) return;
-  const set = c.w.add('IFCELEMENTQUANTITY', [gid(`qto:${key}`), OMIT, stepString('Qto_CurtainWallBaseQuantities'), OMIT, OMIT, list(refs)]);
-  c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`qto:${key}:rel`), OMIT, OMIT, OMIT, list([ref(curtain)]), ref(set)]);
+  addSet(c, key, 'Qto_CurtainWallQuantities', curtain, [
+    ['length', 'Length', q.length],
+    ['area', 'GrossSideArea', q.grossArea],
+  ]);
+  addSet(c, `${key}:hestia`, 'Hestia_CurtainWallQuantities', curtain, [
+    ['area', 'GlassArea', q.glassArea],
+    ['area', 'SolidArea', q.solidArea],
+    ['length', 'MullionLength', q.mullionLength],
+  ]);
 }
 
 /** Entidade de tipo: criada na primeira ocorrência e reaproveitada pelas demais do mesmo tipo do modelo. */
@@ -119,6 +124,104 @@ const nomeDaPeca = (lang: string, chave: 'montante' | 'canto' | 'vidro' | 'solid
 
 /** Montante em canto (`corner`): sai como `USERDEFINED` com `ObjectType` `CORNER`. */
 const ehCanto = (mont: MullionType | undefined): boolean => mont?.profile.shape === 'corner';
+
+/** Aviso de uma peça (montante/painel) ou esquadria da cortina que não pôde ser exportada. */
+function avisoParteSemGeometria(c: IfcCtx, nome: string, peca: string): void {
+  c.avisos?.push(t(langOf(c), 'io_ifc_curtain_part_without_geometry', { name: nome, piece: peca }));
+}
+
+function avisoEsquadriaSemGeometria(c: IfcCtx, nome: string, esquadria: string): void {
+  c.avisos?.push(t(langOf(c), 'io_ifc_curtain_opening_without_geometry', { name: nome, opening: esquadria }));
+}
+
+/** Esquadria de célula: `IFCDOOR`/`IFCWINDOW` agregada à cortina, com as mesmas peças, tipo e conjuntos das esquadrias comuns. */
+function addCurtainOpening(
+  c: IfcCtx,
+  g: IfcCurtainWallGeo,
+  op: IfcCurtainOpeningGeo,
+  curtainName: string,
+  st: { elev: number },
+  place: number,
+  external: boolean,
+): number | null {
+  const ot = openingTypeById(c.p, op.typeId);
+  const vaoParts = op.parts.filter((part) => part.t1 - part.t0 > EPS_PECA && part.s1 - part.s0 > EPS_PECA && part.z1 - part.z0 > EPS_PECA);
+  const uOk = Math.hypot(op.u.x, op.u.y) > EPS_PECA;
+  const valida =
+    !!ot &&
+    op.kind === ot.kind &&
+    uOk &&
+    Number.isFinite(op.center.x) &&
+    Number.isFinite(op.center.y) &&
+    Number.isFinite(op.sillZ) &&
+    Number.isFinite(op.thickness) &&
+    op.width > 0 &&
+    op.height > 0 &&
+    vaoParts.length > 0;
+  if (!ot || !valida) {
+    avisoEsquadriaSemGeometria(c, curtainName, op.mark?.trim() || ot?.name || op.openingId);
+    return null;
+  }
+  const items: number[] = [];
+  for (const part of vaoParts) {
+    (c.styleOnly ??= new Set()).add(part.materialId);
+    const solid = openingPartSolid(c.w, part);
+    c.itemStyles?.push({ item: solid, materialId: part.materialId });
+    items.push(solid);
+  }
+  const shape = bodyShape(c.w, c.ctx, 'SweptSolid', items);
+  const placeOpening = localPlacement(c.w, place, [op.center.x, op.center.y, op.sillZ - st.elev], op.u);
+  const family = stepString(openingFamilyName(ot) ?? ot.name);
+  const name = stepString(ot.name);
+  const fillId =
+    op.kind === 'door'
+      ? c.w.add('IFCDOOR', [gid(`door:${op.openingId}`), OMIT, name, OMIT, family, ref(placeOpening), ref(shape), optStr(op.mark), num(op.height), num(op.width), OMIT, OMIT, OMIT])
+      : c.w.add('IFCWINDOW', [gid(`window:${op.openingId}`), OMIT, name, OMIT, family, ref(placeOpening), ref(shape), optStr(op.mark), num(op.height), num(op.width), OMIT, OMIT, OMIT]);
+  const og: IfcOpeningGeo = {
+    openingId: op.openingId,
+    center: op.center,
+    u: op.u,
+    width: op.width,
+    height: op.height,
+    roughWidth: op.width,
+    roughHeight: op.height,
+    roughBottomZ: op.sillZ,
+    sillZ: op.sillZ,
+    thickness: op.thickness,
+    parts: op.parts,
+  };
+  addOpeningQto(c, og, ot, fillId);
+  // Material de fallback na ocorrência, como nas esquadrias comuns; as peças com IFCSTYLEDITEM mantêm a cor específica.
+  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:${op.kind}:${op.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(materialOf(c, ot.frameMaterialId))]);
+  const flipHand = op.flipHand ?? false;
+  if (op.kind === 'window') {
+    const panels = windowPanels(c, ot, flipHand, `winpanel:${op.openingId}`);
+    panels.forEach((panel, i) =>
+      c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${op.openingId}:${i}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(panel)]),
+    );
+  }
+  const mirrored = op.kind === 'door' && flipHand && doorOperationOf(ot, true).operation !== doorOperationOf(ot, false).operation;
+  openingTypeEntity(c, ot, mirrored);
+  const typeKey = mirrored ? `${ot.id}${MIRRORED_SUFFIX}` : ot.id;
+  const members = c.openingTypeMembers.get(typeKey);
+  if (members) members.push(fillId);
+  else c.openingTypeMembers.set(typeKey, [fillId]);
+  const pseudo: Opening = {
+    id: op.openingId,
+    kind: op.kind,
+    typeId: op.typeId,
+    hostId: g.wallId,
+    offset: 0,
+    flipHand,
+    flipFacing: false,
+    sillOverride: null,
+    ...(Math.abs(op.height - ot.height) > EPS_PECA ? { heightOverride: op.height } : {}),
+    mark: op.mark ?? '',
+  };
+  addPropertySet(c, `pset:${op.kind}:${op.openingId}`, op.kind === 'door' ? 'Pset_DoorCommon' : 'Pset_WindowCommon', openingCommonProps(pseudo, ot, external), fillId);
+  addPropertySet(c, `pset:glazing:${op.openingId}`, 'Pset_DoorWindowGlazingType', openingGlazingProps(ot), fillId);
+  return fillId;
+}
 
 /** Uma parede cortina: o `IFCCURTAINWALL`, as peças e as suas relações. Parede sem nível, sem tipo de cortina ou sem geometria não sai. */
 function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<number, IfcCurtainPrototypeGeo>, estado: CurtainEstado): void {
@@ -150,21 +253,32 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
   let indice = 0;
   for (const inst of g.instances) {
     const proto = protos.get(inst.proto);
-    if (!proto) continue;
-    const map = mapaDoProtipo(c, proto, estado.mapas);
-    if (map === null) continue;
-    const operator = operadorDe(c, inst.matrix, st.elev);
-    if (operator === null) continue;
-    const mapped = c.w.add('IFCMAPPEDITEM', [ref(map), ref(operator)]);
-    const rep = c.w.add('IFCSHAPEREPRESENTATION', [ref(c.ctx), stepString('Body'), stepString('MappedRepresentation'), list([ref(mapped)])]);
-    const shape = c.w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
-    const pPlace = localPlacement(c.w, st.place, [0, 0, 0]);
+    if (!proto) {
+      avisoParteSemGeometria(c, name, `#${inst.proto}`);
+      continue;
+    }
+    const mont = proto.typeId !== null ? estado.montantes[proto.typeId] : undefined;
+    const pn = proto.typeId !== null ? estado.paineis[proto.typeId] : undefined;
+    const canto = proto.papel === 0 && ehCanto(mont);
+    const pieceName = nomeDaPeca(lang, proto.papel === 0 ? (canto ? 'canto' : 'montante') : proto.papel === 1 ? 'vidro' : 'solido');
+    const malha = malhaNaMedidaReal(proto, inst.matrix);
+    const face = malha ? faceSetOf(c.w, malha, 0) : null;
+    if (!malha || face === null) {
+      avisoParteSemGeometria(c, name, pieceName);
+      continue;
+    }
+    const shape = tessellatedShape(c.w, c.ctx, face);
+    const materialId = proto.materialId ?? (proto.papel === 0 ? mont?.materialId ?? null : pn?.materialId ?? null);
+    if (materialId !== null) {
+      (c.styleOnly ??= new Set()).add(materialId);
+      c.itemStyles?.push({ item: face, materialId });
+    }
+    // Parte agregada: o placement é relativo ao do todo (OJP001); a translação da matriz fica aqui e a geometria já está na medida real.
+    const pPlace = localPlacement(c.w, place, [inst.matrix[3]!, inst.matrix[7]!, inst.matrix[11]! - st.elev]);
     const id = indice++;
     let entidade: number;
     if (proto.papel === 0) {
-      const mont = proto.typeId !== null ? estado.montantes[proto.typeId] : undefined;
-      const canto = ehCanto(mont);
-      const peca = `${name} - ${nomeDaPeca(lang, canto ? 'canto' : 'montante')}`;
+      const peca = `${name} - ${pieceName}`;
       entidade = c.w.add('IFCMEMBER', [
         gid(`curtain:${g.wallId}:member:${id}`),
         OMIT,
@@ -185,9 +299,8 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
       const props: Array<[string, PropValue]> = [['Reference', mont?.code?.trim() || mont?.name || 'montante'], ['IsExternal', external], ['LoadBearing', false]];
       addPropertySet(c, `pset:curtain:${g.wallId}:member:${id}`, 'Pset_MemberCommon', props, entidade);
     } else {
-      const pn = proto.typeId !== null ? estado.paineis[proto.typeId] : undefined;
       const vidro = proto.papel === 1;
-      const peca = `${name} - ${nomeDaPeca(lang, vidro ? 'vidro' : 'solido')}`;
+      const peca = `${name} - ${pieceName}`;
       entidade = c.w.add('IFCPLATE', [
         gid(`curtain:${g.wallId}:plate:${id}`),
         OMIT,
@@ -215,12 +328,18 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
     lista.push(entidade);
     porProto.set(inst.proto, lista);
   }
+  for (const op of g.openings ?? []) {
+    const opening = addCurtainOpening(c, g, op, name, st, place, external);
+    if (opening !== null) parts.push(opening);
+  }
   if (parts.length > 0) c.w.add('IFCRELAGGREGATES', [gid(`curtainagg:${g.wallId}`), OMIT, OMIT, OMIT, ref(curtain), list(parts.map(ref))]);
   // Material por protótipo: uma associação com todas as peças dele (cor e transparência do vidro vêm do material).
   for (const [protoId, members] of porProto) {
     const proto = protos.get(protoId);
-    if (!proto || proto.materialId === null) continue;
-    c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:curtain:${g.wallId}:${protoId}`), OMIT, OMIT, OMIT, list(members.map(ref)), ref(materialOf(c, proto.materialId))]);
+    if (!proto) continue;
+    const materialId = proto.materialId ?? (proto.papel === 0 ? (proto.typeId !== null ? estado.montantes[proto.typeId]?.materialId ?? null : null) : proto.typeId !== null ? estado.paineis[proto.typeId]?.materialId ?? null : null);
+    if (materialId === null) continue;
+    c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:curtain:${g.wallId}:${protoId}`), OMIT, OMIT, OMIT, list(members.map(ref)), ref(materialOf(c, materialId))]);
   }
 }
 
@@ -231,7 +350,6 @@ function addCurtainWall(c: IfcCtx, g: IfcCurtainWallGeo, protos: ReadonlyMap<num
 export function addCurtainWalls(c: IfcCtx, geo: IfcCurtainGeo): void {
   const protos = new Map(geo.prototypes.map((p) => [p.proto, p] as const));
   const estado: CurtainEstado = {
-    mapas: new Map(),
     tiposParede: new Map(),
     tiposMontante: new Map(),
     tiposPainel: new Map(),

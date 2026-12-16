@@ -228,8 +228,8 @@ describe('cozinha real (migrateProject + ModelScene): o que chega ao render', ()
   });
 
   it('3 texturas embutidas (madeira, granito, tecido): uri relativa, hash provisório e slot color por material', () => {
-    // 3 embutidas dos blocos + 17 procedurais `basica:` do projeto padrão (B3.6 + G-materiais).
-    expect(conteudo.textures).toHaveLength(20);
+    // 3 embutidas dos blocos + 19 procedurais `basica:` do projeto padrão (B3.6 + G-materiais + 0.2.9 Rock020/WoodSiding008).
+    expect(conteudo.textures).toHaveLength(22);
     const embutidas = conteudo.textures.filter((t) => t.id.startsWith('bloco-'));
     expect(embutidas).toHaveLength(3);
     for (const t of embutidas) {
@@ -255,8 +255,8 @@ describe('cozinha real (migrateProject + ModelScene): o que chega ao render', ()
   it('todos os elementos do projeto saem com um grupo por material (paredes, porta, janela, piso)', () => {
     const grupos = (id: string) => conteudo.entities.find((e) => e.id === id)!.mesh!.groups.map((g) => g.materialId);
     expect(grupos('a')).toEqual(['mat_tinta', 'mat_reboco', 'mat_bloco14']);
-    expect(grupos('d1')).toEqual(['mat_madeira', 'mat_aco']);
-    expect(grupos('j1')).toEqual(['mat_aluminio', 'mat_aco', 'mat_vidro']);
+    expect(grupos('d1')).toEqual(['mat_madeira', 'mat_aco', 'mat_granito_sao_gabriel']);
+    expect(grupos('j1')).toEqual(['mat_aluminio', 'mat_aco', 'mat_vidro', 'mat_granito_sao_gabriel']);
     expect(grupos('f')).toEqual(['mat_ceramica', 'mat_argamassa', 'mat_concreto']);
     expect(grupos('st1')).toEqual(['mat_concreto']);
     for (const e of conteudo.entities) for (const g of e.mesh?.groups ?? []) expect(conteudo.materials.some((m) => m.id === g.materialId)).toBe(true);
@@ -266,8 +266,8 @@ describe('cozinha real (migrateProject + ModelScene): o que chega ao render', ()
     const c = buildSceneContent(p, cenaDe(p, { instanciar: false }).scene);
     const grupos = (id: string) => c.entities.find((e) => e.id === id)!.mesh!.groups.map((g) => g.materialId);
     expect(grupos('a')).toEqual(['mat_tinta', 'mat_reboco', 'mat_bloco14']);
-    expect(grupos('d1')).toEqual(['mat_madeira', 'mat_aco']);
-    expect(grupos('j1')).toEqual(['mat_aluminio', 'mat_aco', 'mat_vidro']);
+    expect(grupos('d1')).toEqual(['mat_madeira', 'mat_aco', 'mat_granito_sao_gabriel']);
+    expect(grupos('j1')).toEqual(['mat_aluminio', 'mat_aco', 'mat_vidro', 'mat_granito_sao_gabriel']);
     expect(grupos('f')).toEqual(['mat_ceramica', 'mat_argamassa', 'mat_concreto']);
     expect(grupos('st1')).toEqual(['mat_concreto']);
   });

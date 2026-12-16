@@ -1,7 +1,7 @@
 /**
- * Envio coalescido de `camera.update` (F1.12/F2.9; `FLUXO §4.3`, 30 Hz no canal).
+ * Envio coalescido de `camera.update` (F1.12/F2.9; `FLUXO §4.3`, 60 Hz no canal).
  *
- * A navegação atualiza a câmera local a cada frame; o fio recebe no máximo uma pose a cada ~33 ms
+ * A navegação atualiza a câmera local a cada frame; o fio recebe no máximo uma pose a cada ~16 ms (a cadência do quadro de 60 Hz; o portão do renderizador acorda em 1 ms para aplicar a pose coalescida)
  * e sempre a última (*latest-wins*). Poses equivalentes à última enviada (≤ 1e-6 m/rad) não voltam
  * ao fio — 100 frames parados produzem um único `camera.update` e a ordem das poses é preservada.
  * Nada aqui notifica a UI.
@@ -11,7 +11,7 @@ import type { SceneCamera } from '@hestia/plugin-api';
 import { posesEquivalentes } from '../camera/pose.ts';
 import type { RelogioSessao } from './boot.ts';
 
-export const INTERVALO_CAMERA_MS = 33;
+export const INTERVALO_CAMERA_MS = 16;
 
 export class EnvioCamera {
   private timer: unknown = null;

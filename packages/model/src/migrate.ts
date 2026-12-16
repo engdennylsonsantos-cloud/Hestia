@@ -1,3 +1,4 @@
+import { normalizarFamiliaDeLuminaria } from './luminaria.ts';
 import { normalizarMaterial } from './materialBlocks.ts';
 import { DEFAULT_MATERIALS, createEmptyProject } from './defaults.ts';
 import { DEFAULT_FLOOR_TYPES } from './floor.ts';
@@ -12,6 +13,9 @@ import { DEFAULT_COLUMN_TYPES } from './column.ts';
 import { DEFAULT_BEAM_TYPES } from './beam.ts';
 import { DEFAULT_FOOTING_TYPES } from './footing.ts';
 import { DEFAULT_STAIR_CALC_RULE } from './stairTypes.ts';
+import { migrarIdsEletrica } from './migrarIdsEletrica.ts';
+import { migrarMesasSeparadas } from './migrarMesasMoveis.ts';
+import { migrarOpticaDoCatalogo } from './materialOpticaMigracao.ts';
 import { SCHEMA_VERSION, type PlanSymbol, type Project } from './types.ts';
 import { DEFAULT_VIEW_RANGE } from './viewRange.ts';
 import { compositionOfType } from './openingCompositionOf.ts';
@@ -19,6 +23,15 @@ import { defaultOpeningProfiles } from './openingProfiles.ts';
 import type { OpeningType } from './openingTypes.ts';
 import { normalizarSobreposicoes } from './sobreposicoes.ts';
 import { unificarLocalizacaoComRender } from './localizacao.ts';
+import {
+  FILLED_REGION_TYPE_MASK,
+  FILLED_REGION_TYPES_DEFAULT,
+  filledRegionTypesDefault,
+  legacyFilledRegionType,
+  normalizeRegionHex,
+  type FilledRegionType,
+} from './filledRegionTypes.ts';
+import type { DetailRegion } from './types.ts';
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
@@ -315,6 +328,47 @@ const migrations: Record<number, Migration> = {
   // e ausente preserva o comportamento anterior; a disciplina de terreno/lote é derivada e não está gravada no arquivo.
   // O bump existe porque um programa antigo ignoraria clareamento/opacidade e os apagaria ao salvar.
   32: (raw) => ({ ...raw }),
+  // v33 → v34: instância 3D e redes (ADR 0061, ficha B1): `Component.inclinacao`, `Component.ligacoes` e `Project.sistemasMep`.
+  // Tudo opcional e aditivo: ausente = `[0, 0]` / nenhuma conexão / nenhum sistema. A migração só avança a versão; o bump existe
+  // porque um programa antigo ignoraria esses campos e os apagaria ao salvar.
+  33: (raw) => ({ ...raw }),
+  // v34 → v35: circuitos e quadros elétricos (`Project.circuitosEletricos`, `Project.quadrosEletricos`, ficha C4), `Corpo.furar` (D2) e
+  // `Ligacao.flexivel` (F2). Identidade e idempotente: tudo é opcional e aditivo, e o que o arquivo já traz fica como está. O bump
+  // existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar; agora ele recusa o arquivo.
+  34: (raw) => ({ ...raw }),
+  // v35 → v36: pedras de esquadria (`OpeningType.sillBoard` e `threshold` expandidos; `Opening.sillStoneEnabled` /
+  // `thresholdEnabled`). Projetos v35 preservam aparência antiga: janelas sem `sillBoard` ficam sem peitoril; portas com
+  // `threshold` antigo recebem defaults legados (`overhang: 0`, `depthMode: 'frame'`, `flush: false`, `autoRule: 'always'`).
+  35: (raw) => {
+    const src = raw.openingTypes;
+    if (!src || typeof src !== 'object') return { ...raw };
+    const openingTypes: Record<string, unknown> = { ...(src as Record<string, unknown>) };
+    let changed = false;
+    for (const [id, item] of Object.entries(openingTypes)) {
+      if (!item || typeof item !== 'object') continue;
+      const ot = item as Record<string, unknown>;
+      const th = ot.threshold as Record<string, unknown> | undefined;
+      if (!th || typeof th !== 'object') continue;
+      if ('overhang' in th && 'depthMode' in th && 'flush' in th && 'autoRule' in th) continue;
+      changed = true;
+      openingTypes[id] = {
+        ...ot,
+        threshold: {
+          ...th,
+          overhang: th.overhang ?? 0,
+          depthMode: th.depthMode ?? 'frame',
+          flush: th.flush ?? false,
+          autoRule: th.autoRule ?? 'always',
+        },
+      };
+    }
+    return changed ? { ...raw, openingTypes } : { ...raw };
+  },
+  // v36 → v37: campos novos da 0.2.9 (ficha M00): edições de tipo de tubulação, notas de projeto, comandos de iluminação, sugestões
+  // ignoradas, dimensionamento elétrico, rotas de fuga, `Component.caixaId` e filtro de sistemas por vista. Identidade: tudo é
+  // opcional e aditivo, e ausente vale o comportamento anterior. O bump existe porque um programa antigo ignoraria esses campos
+  // e os apagaria ao salvar; agora ele recusa o arquivo.
+  36: (raw) => ({ ...raw }),
 };
 
 import { normalizeProjectMeshes } from './meshArrays.ts';
@@ -328,12 +382,97 @@ import { normalizarLuzesDaInstancia } from './luzInstancia.ts';
 // O mesmo vale para `Component.lightOn`/`Component.lightDimmer` (W67): aditivos, sem bump; valores malformados são
 // limpos por `normalizarLuzesDaInstancia`.
 
+/**
+ * Converte regiões preenchidas antigas (`{ color?, mask? }` sem `typeId`) para tipos da família. Idempotente: sem
+ * regiões legadas, devolve o projeto intocado (sem semear `filledRegionTypes` em projetos que nunca usaram o recurso).
+ */
+function normalizarRegioesPreenchidas(p: Project): Project {
+  const temLegada = (list?: readonly DetailRegion[]): boolean => !!list?.some((r) => r.typeId === undefined);
+  const precisa =
+    p.levels.some((l) => temLegada(l.detailRegions)) ||
+    (p.areaPlans ?? []).some((a) => temLegada(a.annotations?.detailRegions)) ||
+    (p.planViews ?? []).some((pv) => temLegada(pv.annotations?.detailRegions)) ||
+    p.views.some((v) => temLegada(v.annotations?.detailRegions));
+  if (!precisa) return p;
+
+  const types: FilledRegionType[] = p.filledRegionTypes?.length
+    ? p.filledRegionTypes.map((x) => ({ ...x }))
+    : filledRegionTypesDefault('pt');
+  const ensureMask = (): void => {
+    if (!types.some((t) => t.id === FILLED_REGION_TYPE_MASK)) {
+      const defMask = FILLED_REGION_TYPES_DEFAULT.find((t) => t.id === FILLED_REGION_TYPE_MASK)!;
+      types.push({ ...defMask });
+    }
+  };
+  const convertList = (list: readonly DetailRegion[]): DetailRegion[] =>
+    list.map((r) => {
+      if (r.typeId !== undefined) return r;
+      const { color, mask, ...rest } = r;
+      if (mask === true) {
+        ensureMask();
+        return { ...rest, typeId: FILLED_REGION_TYPE_MASK };
+      }
+      const col = normalizeRegionHex(color);
+      const leg = legacyFilledRegionType(col);
+      if (!types.some((t) => t.id === leg.id)) types.push(leg);
+      return { ...rest, typeId: leg.id };
+    });
+
+  return {
+    ...p,
+    filledRegionTypes: types,
+    levels: p.levels.map((l) => (temLegada(l.detailRegions) ? { ...l, detailRegions: convertList(l.detailRegions!) } : l)),
+    ...(p.areaPlans
+      ? {
+          areaPlans: p.areaPlans.map((a) =>
+            temLegada(a.annotations?.detailRegions)
+              ? { ...a, annotations: { ...a.annotations!, detailRegions: convertList(a.annotations!.detailRegions) } }
+              : a,
+          ),
+        }
+      : {}),
+    ...(p.planViews
+      ? {
+          planViews: p.planViews.map((pv) =>
+            temLegada(pv.annotations?.detailRegions)
+              ? { ...pv, annotations: { ...pv.annotations!, detailRegions: convertList(pv.annotations!.detailRegions) } }
+              : pv,
+          ),
+        }
+      : {}),
+    views: p.views.map((v) =>
+      temLegada(v.annotations?.detailRegions)
+        ? { ...v, annotations: { ...v.annotations!, detailRegions: convertList(v.annotations!.detailRegions) } }
+        : v,
+    ),
+  };
+}
+
 export class SchemaError extends Error {}
+
+/**
+ * Luminárias de arquivos antigos: a categoria `iluminacao` (Arquitetura) vira a categoria elétrica `luminaria`, sem bump
+ * de `SCHEMA_VERSION`. Só mexe nas famílias de componente do projeto e preserva todos os outros campos; projeto sem
+ * luminária antiga volta como veio.
+ */
+function normalizarLuminariasDoProjeto(p: Project): Project {
+  const familias = p.componentFamilies;
+  if (!familias) return p;
+  let mudou = false;
+  const normalizadas: NonNullable<Project['componentFamilies']> = {};
+  for (const [id, familia] of Object.entries(familias)) {
+    const normalizada = normalizarFamiliaDeLuminaria(familia);
+    if (normalizada !== familia) mudou = true;
+    normalizadas[id] = normalizada;
+  }
+  return mudou ? { ...p, componentFamilies: normalizadas } : p;
+}
 
 /** Valida e migra um JSON qualquer para o esquema atual. Lança SchemaError se inválido. */
 export function migrateProject(raw: unknown): Project {
   if (!raw || typeof raw !== 'object') throw new SchemaError('Arquivo inválido');
   let obj = raw as Record<string, unknown>;
+  const rawHasSheetViewLabel = Object.prototype.hasOwnProperty.call(obj, 'sheetViewLabel');
   let v = typeof obj.schemaVersion === 'number' ? obj.schemaVersion : NaN;
   if (!Number.isFinite(v)) throw new SchemaError('Arquivo sem versão de esquema');
   if (v > SCHEMA_VERSION) throw new SchemaError(`Arquivo de versão ${v} é mais novo que este programa (${SCHEMA_VERSION})`);
@@ -355,15 +494,25 @@ export function migrateProject(raw: unknown): Project {
     }
     obj = { ...obj, stairTypes };
   }
+  // Ids da linha elétrica sem nome de empresa (famílias e tipo de tubulação): projeto salvo com os ids antigos é reescrito aqui.
+  obj = migrarIdsEletrica(obj);
   // Moveis importados (`Project.furniture`, `elements` com kind 'furniture'): campo opcional e aditivo, sem reescrita de
   // dados; o bump para 30 (migracao 29 → 30) e o que faz um programa antigo recusar o arquivo. Projeto antigo nao o tem
   // e abre igual (os arrays ja estao em base64 no JSON).
   const base = createEmptyProject();
   const p = obj as Partial<Project>;
   if (!p.elements || !p.wallTypes || !p.levels || !p.materials || !p.openingTypes) throw new SchemaError('Arquivo incompleto');
-  const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, normalizarMaterial(m)]));
-  const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
+  const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, migrarOpticaDoCatalogo(normalizarMaterial(m))]));
+  // Projeto salvo antes do modelo de rótulo de vista não ganha o padrão novo: mantém a aparência anterior.
+  const { sheetViewLabel: _novoRotuloDeVista, ...baseSemRotuloDeVista } = base;
+  const out = {
+    ...(rawHasSheetViewLabel ? base : baseSemRotuloDeVista),
+    ...p,
+    materials,
+    defaults: { ...base.defaults, ...(p.defaults ?? {}) },
+    settings: { ...base.settings, ...(p.settings ?? {}) },
+  } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  return normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)));
+  return migrarMesasSeparadas(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))));
 }

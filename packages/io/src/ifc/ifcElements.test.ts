@@ -216,20 +216,34 @@ describe.each(CASES)('IFC de $id — pisos, lajes, forros, telhado e escada', ({
       for (const f of s.flights) {
         const flightId = idOf(`flight:${s.stairId}:${f.componentIndex}`);
         const entity = linesOf(text, 'IFCSTAIRFLIGHT').find((l) => l.startsWith(`#${flightId}=`))!;
-        // Atributos finais: NumberOfRiser, NumberOfTreads, RiserHeight, TreadLength, PredefinedType.
-        const m = /,(\d+),(\d+),([\d.]+),([\d.]+),\.(STRAIGHT|SPIRAL)\.\);$/.exec(entity);
-        expect(m, `atributos do lance de ${s.stairId}`).not.toBeNull();
-        expect(Number(m![1]), `risers de ${s.stairId}`).toBe(f.risers);
-        expect(Number(m![2]), `treads de ${s.stairId}`).toBe(f.treads);
-        expect(Number(m![3])).toBeCloseTo(s.riserHeight, 5);
-        expect(Number(m![4]), `TreadLength de ${s.stairId}`).toBeGreaterThan(0);
-        expect(m![5]).toBe(s.spiral ? 'SPIRAL' : 'STRAIGHT');
+        // IFC4: NumberOfRisers/NumberOfTreads/RiserHeight/TreadLength do IfcStairFlight são obsoletos (IFC102) e saem `$`;
+        // os valores vão no Pset_StairFlightCommon do lance.
+        expect(entity.endsWith(`,$,$,$,$,.${s.spiral ? 'SPIRAL' : 'STRAIGHT'}.);`), `atributos do lance de ${s.stairId}`).toBe(true);
+        const props = flightCommonProps(text, flightId);
+        expect(props.NumberOfRiser, `risers de ${s.stairId}`).toBe(f.risers);
+        expect(props.NumberOfTreads, `treads de ${s.stairId}`).toBe(f.treads);
+        expect(props.RiserHeight).toBeCloseTo(s.riserHeight, 5);
+        expect(props.TreadLength, `TreadLength de ${s.stairId}`).toBeGreaterThan(0);
         expect(f.risers).toBeGreaterThan(0);
         expect(f.treads).toBeGreaterThan(0);
       }
     }
   });
 });
+
+/** Valores numéricos do `Pset_StairFlightCommon` ligado ao lance `flightId` (por `IFCRELDEFINESBYPROPERTIES`). */
+function flightCommonProps(text: string, flightId: number): Record<string, number> {
+  const rel = new RegExp(`^#\\d+=IFCRELDEFINESBYPROPERTIES\\([^;]*\\(#${flightId}\\),#(\\d+)\\);$`, 'm').exec(text);
+  if (!rel) return {};
+  const set = new RegExp(`^#${rel[1]}=IFCPROPERTYSET\\([^;]*'Pset_StairFlightCommon'[^;]*\\(([^)]*)\\)\\);$`, 'm').exec(text);
+  if (!set) return {};
+  const out: Record<string, number> = {};
+  for (const ref of set[1]!.split(',')) {
+    const single = new RegExp(`^${ref.trim()}=IFCPROPERTYSINGLEVALUE\\('([A-Za-z]+)',\\$,[A-Z]+\\(([-\\d.]+)\\),\\$\\);$`, 'm').exec(text);
+    if (single) out[single[1]!] = Number(single[2]);
+  }
+  return out;
+}
 
 describe('predio10 — regressão do round-trip piso/laje', () => {
   const predio = caseOf('predio10');
@@ -245,12 +259,13 @@ describe('predio10 — regressão do round-trip piso/laje', () => {
     expect(countOf(predio.text, 'IFCSTAIR')).toBe(10);
     expect(countOf(predio.text, 'IFCSTAIRFLIGHT')).toBe(10);
     for (const line of linesOf(predio.text, 'IFCSTAIRFLIGHT')) {
-      const m = /,(\d+),(\d+),([\d.]+),([\d.]+),\.(STRAIGHT|SPIRAL)\.\);$/.exec(line);
-      expect(m, line).not.toBeNull();
-      expect(Number(m![1])).toBe(17);
-      expect(Number(m![2])).toBe(17);
-      expect(Number(m![3])).toBeGreaterThan(0);
-      expect(Number(m![4])).toBeGreaterThan(0);
+      const flightId = Number(/^#(\d+)=/.exec(line)![1]);
+      expect(line.endsWith(',$,$,$,$,.STRAIGHT.);'), line).toBe(true);
+      const props = flightCommonProps(predio.text, flightId);
+      expect(props.NumberOfRiser).toBe(17);
+      expect(props.NumberOfTreads).toBe(17);
+      expect(props.RiserHeight).toBeGreaterThan(0);
+      expect(props.TreadLength).toBeGreaterThan(0);
     }
   });
 });

@@ -158,6 +158,8 @@ export const PT_PROPS_ELEMENTS_B = {
   prb_fld_end_x: 'Fim X',
   prb_fld_end_y: 'Fim Y',
   prb_btn_invert_direction: 'Inverter direção',
+  prb_fld_segments: 'Trechos',
+  prb_btn_remove_jog: 'Remover salto',
   prb_pgrp_mark: 'Marca',
   prb_fld_visible: 'Visível',
   prb_fld_arrows: 'Setas',
@@ -204,6 +206,7 @@ export const PT_PROPS_ELEMENTS_B = {
   prb_prop_type_slab: 'Tipo de laje',
   prb_prop_type_ceiling: 'Tipo de forro',
   prb_prop_type_roof: 'Tipo de telhado',
+  prb_fld_dependent_of: 'Dependente de',
 } as const;
 
 export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -365,6 +368,8 @@ export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_x: 'End X',
   prb_fld_end_y: 'End Y',
   prb_btn_invert_direction: 'Flip Direction',
+  prb_fld_segments: 'Segments',
+  prb_btn_remove_jog: 'Remove jog',
   prb_pgrp_mark: 'Mark',
   prb_fld_visible: 'Visible',
   prb_fld_arrows: 'Arrows',
@@ -411,6 +416,7 @@ export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Slab Type',
   prb_prop_type_ceiling: 'Ceiling Type',
   prb_prop_type_roof: 'Roof Type',
+  prb_fld_dependent_of: 'Dependent of',
 };
 
 export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -567,6 +573,8 @@ export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_x: 'Fin X',
   prb_fld_end_y: 'Fin Y',
   prb_btn_invert_direction: 'Invertir dirección',
+  prb_fld_segments: 'Tramos',
+  prb_btn_remove_jog: 'Quitar salto',
   prb_pgrp_mark: 'Marca',
   prb_fld_visible: 'Visible',
   prb_fld_arrows: 'Flechas',
@@ -612,6 +620,7 @@ export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Tipo de losa',
   prb_prop_type_ceiling: 'Tipo de techo',
   prb_prop_type_roof: 'Tipo de tejado',
+  prb_fld_dependent_of: 'Dependiente de',
 };
 
 export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -768,6 +777,8 @@ export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_x: 'Ende X',
   prb_fld_end_y: 'Ende Y',
   prb_btn_invert_direction: 'Richtung umkehren',
+  prb_fld_segments: 'Abschnitte',
+  prb_btn_remove_jog: 'Versatz entfernen',
   prb_pgrp_mark: 'Markierung',
   prb_fld_visible: 'Sichtbar',
   prb_fld_arrows: 'Pfeile',
@@ -813,6 +824,7 @@ export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Deckentyp',
   prb_prop_type_ceiling: 'Deckenbekleidungstyp',
   prb_prop_type_roof: 'Dachtyp',
+  prb_fld_dependent_of: 'Abhängig von',
 };
 
 export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -969,6 +981,8 @@ export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_x: 'Fin X',
   prb_fld_end_y: 'Fin Y',
   prb_btn_invert_direction: 'Inverser la direction',
+  prb_fld_segments: 'Segments',
+  prb_btn_remove_jog: 'Supprimer le saut',
   prb_pgrp_mark: 'Repère',
   prb_fld_visible: 'Visible',
   prb_fld_arrows: 'Flèches',
@@ -1014,6 +1028,7 @@ export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Type de dalle',
   prb_prop_type_ceiling: 'Type de plafond',
   prb_prop_type_roof: 'Type de toit',
+  prb_fld_dependent_of: 'Dépendante de',
 };
 
 export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -1170,6 +1185,8 @@ export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_x: 'Fine X',
   prb_fld_end_y: 'Fine Y',
   prb_btn_invert_direction: 'Inverti direzione',
+  prb_fld_segments: 'Tratti',
+  prb_btn_remove_jog: 'Rimuovi salto',
   prb_pgrp_mark: 'Contrassegno',
   prb_fld_visible: 'Visibile',
   prb_fld_arrows: 'Frecce',
@@ -1215,6 +1232,7 @@ export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Tipo di solaio',
   prb_prop_type_ceiling: 'Tipo di soffitto',
   prb_prop_type_roof: 'Tipo di tetto',
+  prb_fld_dependent_of: 'Dipendente da',
 };
 
 export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, string> = {
@@ -1371,6 +1389,8 @@ export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_x: 'Koniec X',
   prb_fld_end_y: 'Koniec Y',
   prb_btn_invert_direction: 'Odwróć kierunek',
+  prb_fld_segments: 'Odcinki',
+  prb_btn_remove_jog: 'Usuń uskok',
   prb_pgrp_mark: 'Znacznik',
   prb_fld_visible: 'Widoczny',
   prb_fld_arrows: 'Strzałki',
@@ -1416,4 +1436,5 @@ export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_prop_type_slab: 'Typ stropu',
   prb_prop_type_ceiling: 'Typ sufitu',
   prb_prop_type_roof: 'Typ dachu',
+  prb_fld_dependent_of: 'Zależny od',
 };

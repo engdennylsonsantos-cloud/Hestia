@@ -1,5 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from './i18n.ts';
+import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
 import { isFooting, type Id, type Project } from './types.ts';
 
@@ -81,12 +82,7 @@ export function findFootingType(p: Project, typeId: Id): FootingType {
   return map[typeId] ?? DEFAULT_FOOTING_TYPES[0]!;
 }
 
-export function footingsOnLevel(p: Project, levelId: Id): Footing[] {
-  return Object.values(p.elements)
-    .filter(isFooting)
-    .filter((f) => f.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
-}
+export const footingsOnLevel = criarCachePorNivel(isFooting);
 
 export function makeFooting(
   input: { id: Id; typeId: Id; levelId: Id; at: Vec2 } & Partial<Omit<Footing, 'id' | 'kind' | 'order'>>,

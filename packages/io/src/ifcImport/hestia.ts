@@ -1,16 +1,16 @@
 /**
- * Reconhecimento da extensão Hestia no import (`Pset_Hestia_Element` / `Pset_Hestia_Project`).
+ * Reconhecimento da extensão Hestia no import (`Hestia_Element` / `Hestia_Project`).
  *
  * Quando o arquivo traz os psets privados, o elemento volta do `HestiaJSON` já com id, tipo, nível, offsets, flags e
  * juntas — o importador não passa pela heurística de geometria (a geometria do IFC continua no arquivo para os outros
- * programas). O esqueleto do projeto (níveis, tipos, materiais, padrões, ajustes) volta do `Pset_Hestia_Project`.
+ * programas). O esqueleto do projeto (níveis, tipos, materiais, padrões, ajustes) volta do `Hestia_Project`.
  *
  * Sem os psets, nada aqui muda o resultado: `readHestia` devolve vazio e a importação segue o caminho atual.
  */
 
 import type { Element, Generic, Id, IfcProperty, Level, PlanView, Project } from '@hestia/model';
 import { t as tr, type Lang } from '../i18n.ts';
-import { HESTIA_ELEMENT_PSET, HESTIA_PROJECT_PSET, HESTIA_VERSION, isHestiaPset, portableRenderOf, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
+import { HESTIA_ELEMENT_PSET, HESTIA_ELEMENT_PSET_LEGACY, HESTIA_PROJECT_PSET, HESTIA_PROJECT_PSET_LEGACY, HESTIA_VERSION, isHestiaPset, portableRenderOf, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
 import { bodyOf } from './geometry.ts';
 import { makeGeneric } from './genericElement.ts';
 import type { IfcFile } from './ifc.ts';
@@ -22,7 +22,7 @@ type ProjectTypes = Partial<
   Pick<Project, 'wallTypes' | 'floorTypes' | 'slabTypes' | 'ceilingTypes' | 'roofTypes' | 'stairTypes' | 'openingTypes' | 'gridTypes' | 'mullionTypes' | 'curtainPanelTypes'>
 >;
 
-/** Esqueleto do projeto que o `Pset_Hestia_Project` carrega. */
+/** Esqueleto do projeto que o `Hestia_Project` carrega. */
 export interface HestiaProjectData {
   schemaVersion?: number;
   nextOrder?: number;
@@ -143,7 +143,7 @@ const isRecord = (r: HestiaElementRecord | null): r is HestiaElementRecord =>
   // O vão não tem nível próprio (o nível vem da parede hospedeira), então `levelId` pode faltar.
   (r.levelId === undefined || typeof r.levelId === 'string');
 
-/** `Pset_Hestia_Project` do arquivo, com o formato lido (versão futura é ignorada de propósito). */
+/** `Hestia_Project` do arquivo, com o formato lido (versão futura é ignorada de propósito). */
 function projectDataOf(f: IfcFile, pset: StepEntity): HestiaProjectData {
   const values = valuesOf(f, pset);
   const version = intValue(values.get('HestiaVersion')) ?? HESTIA_VERSION;
@@ -196,11 +196,11 @@ export function readHestia(f: IfcFile): HestiaFileData {
     const def = f.ent(rel, 5);
     if (!def || def.type !== 'IFCPROPERTYSET') continue;
     const name = f.text(def, 2).trim();
-    if (name === HESTIA_PROJECT_PSET) {
+    if (name === HESTIA_PROJECT_PSET || name === HESTIA_PROJECT_PSET_LEGACY) {
       out.project ??= projectDataOf(f, def);
       continue;
     }
-    if (name !== HESTIA_ELEMENT_PSET) continue;
+    if (name !== HESTIA_ELEMENT_PSET && name !== HESTIA_ELEMENT_PSET_LEGACY) continue;
     const record = parseJson<HestiaElementRecord>(valuesOf(f, def).get('HestiaJSON'));
     if (!isRecord(record)) continue;
     for (const obj of f.list(rel, 4)) out.elements.push({ entity: obj.id, record });

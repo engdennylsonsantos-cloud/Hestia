@@ -50,7 +50,7 @@ describe('makeGuardaCorpo', () => {
 });
 
 describe('tipos padrão', () => {
-  it('traz as sete famílias padrão, todas válidas', () => {
+  it('traz as nove famílias padrão, todas válidas', () => {
     const tipos = tiposGuardaCorpo('pt');
     expect(tipos.map((t) => t.name)).toEqual([
       'Metálico com balaústres',
@@ -60,6 +60,8 @@ describe('tipos padrão', () => {
       'Tela',
       'Chapa perfurada',
       'Corrimão de parede',
+      'Vidro sem corrimão (perfil U)',
+      'Vidro sem corrimão (pinças laterais)',
     ]);
     for (const t of tipos) expect(tipoGuardaCorpoIssue(t, 'pt')).toBeNull();
   });
@@ -322,7 +324,7 @@ describe('validação do modelo', () => {
 
 describe('migração, esquema e serialização', () => {
   it('o esquema vai para 24', () => {
-    expect(SCHEMA_VERSION).toBe(33);
+    expect(SCHEMA_VERSION).toBe(37);
   });
 
   it('projeto 23 ganha os tipos padrão e preserva os do arquivo', () => {
@@ -330,7 +332,7 @@ describe('migração, esquema e serialização', () => {
     delete raw.tiposGuardaCorpo;
     raw.schemaVersion = 23;
     const p = migrateProject(raw);
-    expect(p.schemaVersion).toBe(33);
+    expect(p.schemaVersion).toBe(37);
     expect(Object.keys(p.tiposGuardaCorpo).sort()).toEqual(tiposGuardaCorpo('pt').map((t) => t.id).sort());
     expect(p.elements).toEqual({});
   });

@@ -71,8 +71,10 @@ describe('addSpaces', () => {
 
   it('cria um IFCSPACE por ambiente com contorno resolvido, no pavimento do nível', () => {
     expect(count(text, 'IFCSPACE')).toBe(1);
-    expect(c.storeys.get('lv_0')!.contained).toHaveLength(1);
-    expect(c.storeys.get('lv_1')!.contained).toHaveLength(0);
+    // Espaço é agregado ao pavimento (`IfcRelAggregates`, regra SPS002), não contido nele.
+    expect(c.storeys.get('lv_0')!.contained).toHaveLength(0);
+    expect(c.storeys.get('lv_0')!.spaces).toHaveLength(1);
+    expect(c.storeys.get('lv_1')!.spaces ?? []).toHaveLength(0);
     expect(text).toContain(ifcGuidOf('space:r1'));
   });
 

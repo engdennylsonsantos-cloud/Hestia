@@ -1,0 +1,426 @@
+{
+  "rotulo": "depois",
+  "data": "2026-12-08",
+  "cenario": {
+    "tamanho": {
+      "pavimentos": 4,
+      "filasEsgoto": 3,
+      "filasAgua": 2,
+      "caixas": 6
+    },
+    "componentes": 922,
+    "elementos": 958,
+    "porFamilia": {
+      "fam_krona_esgoto_tubo_corte": 306,
+      "fam_krona_esgoto_te": 72,
+      "fam_krona_esgoto_reducao_excentrica": 72,
+      "fam_krona_esgoto_joelho90": 18,
+      "fam_krona_soldavel_tubo_corte": 228,
+      "fam_krona_soldavel_te": 48,
+      "fam_krona_soldavel_luva_reducao": 48,
+      "fam_krona_soldavel_joelho90": 30,
+      "fam_quadro_distribuicao_eletrico": 4,
+      "fam_krona_eletrica_caixa_4x4": 24,
+      "fam_tomada_2p_t": 24,
+      "fam_krona_eletrica_tubo_corte": 36,
+      "fam_krona_eletrica_curva90": 12
+    }
+  },
+  "reps": 15,
+  "chrome": "157.0.8103.78",
+  "resultados": {
+    "colocar tubo de esgoto (2º clique, cadeia livre)": {
+      "sync": {
+        "n": 15,
+        "p50": 57.8,
+        "p95": 108.1,
+        "max": 108.1
+      },
+      "total": {
+        "n": 15,
+        "p50": 166.7,
+        "p95": 495.5,
+        "max": 495.5
+      }
+    },
+    "colocar tubo de água fria (2º clique)": {
+      "sync": {
+        "n": 15,
+        "p50": 56.8,
+        "p95": 61.7,
+        "max": 61.7
+      },
+      "total": {
+        "n": 15,
+        "p50": 197.1,
+        "p95": 238.4,
+        "max": 238.4
+      }
+    },
+    "colocar eletroduto (2º clique)": {
+      "sync": {
+        "n": 15,
+        "p50": 55.8,
+        "p95": 60.2,
+        "max": 60.2
+      },
+      "total": {
+        "n": 15,
+        "p50": 159,
+        "p95": 199.5,
+        "max": 199.5
+      }
+    },
+    "colocar tubo derivando de tronco (tê)": {
+      "sync": {
+        "n": 15,
+        "p50": 51.7,
+        "p95": 62.9,
+        "max": 62.9
+      },
+      "total": {
+        "n": 15,
+        "p50": 138,
+        "p95": 178.3,
+        "max": 178.3
+      }
+    },
+    "mover mouse com Tubo (sem início)": {
+      "sync": {
+        "n": 60,
+        "p50": 6.9,
+        "p95": 8.7,
+        "max": 13
+      },
+      "total": {
+        "n": 60,
+        "p50": 16.5,
+        "p95": 23.7,
+        "max": 45.1
+      }
+    },
+    "mover mouse com Tubo (com início, prévia)": {
+      "sync": {
+        "n": 60,
+        "p50": 8.3,
+        "p95": 14.9,
+        "max": 134.4
+      },
+      "total": {
+        "n": 60,
+        "p50": 18,
+        "p95": 25.7,
+        "max": 141.8
+      }
+    },
+    "mover mouse com Eletroduto (sem início)": {
+      "sync": {
+        "n": 60,
+        "p50": 3.4,
+        "p95": 4.4,
+        "max": 4.9
+      },
+      "total": {
+        "n": 60,
+        "p50": 16.9,
+        "p95": 22.1,
+        "max": 34.6
+      }
+    },
+    "mover mouse com Eletroduto (com início)": {
+      "sync": {
+        "n": 60,
+        "p50": 4.1,
+        "p95": 4.8,
+        "max": 5.6
+      },
+      "total": {
+        "n": 60,
+        "p50": 13.9,
+        "p95": 21.4,
+        "max": 55
+      }
+    },
+    "selecionar (clique em tubo)": {
+      "sync": {
+        "n": 15,
+        "p50": 57.1,
+        "p95": 251.2,
+        "max": 251.2
+      },
+      "total": {
+        "n": 15,
+        "p50": 231.4,
+        "p95": 332.9,
+        "max": 332.9
+      }
+    },
+    "mover mouse com Selecionar (hover)": {
+      "sync": {
+        "n": 60,
+        "p50": 9.7,
+        "p95": 11.4,
+        "max": 11.6
+      },
+      "total": {
+        "n": 60,
+        "p50": 20.4,
+        "p95": 26.3,
+        "max": 66.4
+      }
+    },
+    "trocar de pavimento (planta)": {
+      "sync": {
+        "n": 15,
+        "p50": 30.9,
+        "p95": 35.1,
+        "max": 35.1
+      },
+      "total": {
+        "n": 15,
+        "p50": 221.1,
+        "p95": 487.8,
+        "max": 487.8
+      }
+    },
+    "1ª abertura: corte esgoto": {
+      "sync": {
+        "n": 1,
+        "p50": 47.4,
+        "p95": 47.4,
+        "max": 47.4
+      },
+      "total": {
+        "n": 1,
+        "p50": 599.8,
+        "p95": 599.8,
+        "max": 599.8
+      }
+    },
+    "1ª abertura: corte transversal": {
+      "sync": {
+        "n": 1,
+        "p50": 41,
+        "p95": 41,
+        "max": 41
+      },
+      "total": {
+        "n": 1,
+        "p50": 642.4,
+        "p95": 642.4,
+        "max": 642.4
+      }
+    },
+    "1ª abertura: elevação sul": {
+      "sync": {
+        "n": 1,
+        "p50": 39.3,
+        "p95": 39.3,
+        "max": 39.3
+      },
+      "total": {
+        "n": 1,
+        "p50": 348.8,
+        "p95": 348.8,
+        "max": 348.8
+      }
+    },
+    "1ª abertura: elevação oeste": {
+      "sync": {
+        "n": 1,
+        "p50": 42.1,
+        "p95": 42.1,
+        "max": 42.1
+      },
+      "total": {
+        "n": 1,
+        "p50": 444.5,
+        "p95": 444.5,
+        "max": 444.5
+      }
+    },
+    "planta -> corte (esgoto)": {
+      "sync": {
+        "n": 15,
+        "p50": 28.5,
+        "p95": 37,
+        "max": 37
+      },
+      "total": {
+        "n": 15,
+        "p50": 219.8,
+        "p95": 234,
+        "max": 234
+      }
+    },
+    "planta -> corte (transversal)": {
+      "sync": {
+        "n": 15,
+        "p50": 32.7,
+        "p95": 37.7,
+        "max": 37.7
+      },
+      "total": {
+        "n": 15,
+        "p50": 253.7,
+        "p95": 329.1,
+        "max": 329.1
+      }
+    },
+    "planta -> elevação (sul)": {
+      "sync": {
+        "n": 15,
+        "p50": 30,
+        "p95": 37.9,
+        "max": 37.9
+      },
+      "total": {
+        "n": 15,
+        "p50": 230,
+        "p95": 256.7,
+        "max": 256.7
+      }
+    },
+    "planta -> elevação (oeste)": {
+      "sync": {
+        "n": 15,
+        "p50": 32.8,
+        "p95": 37.4,
+        "max": 37.4
+      },
+      "total": {
+        "n": 15,
+        "p50": 248.8,
+        "p95": 270.5,
+        "max": 270.5
+      }
+    },
+    "corte -> elevação": {
+      "sync": {
+        "n": 15,
+        "p50": 18.1,
+        "p95": 23.9,
+        "max": 23.9
+      },
+      "total": {
+        "n": 15,
+        "p50": 198.5,
+        "p95": 308.1,
+        "max": 308.1
+      }
+    },
+    "corte -> planta": {
+      "sync": {
+        "n": 15,
+        "p50": 22.2,
+        "p95": 32.8,
+        "max": 32.8
+      },
+      "total": {
+        "n": 15,
+        "p50": 184.2,
+        "p95": 194.6,
+        "max": 194.6
+      }
+    },
+    "planta -> 3D": {
+      "sync": {
+        "n": 15,
+        "p50": 31,
+        "p95": 70.9,
+        "max": 70.9
+      },
+      "total": {
+        "n": 15,
+        "p50": 2308.1,
+        "p95": 6908.5,
+        "max": 6908.5
+      }
+    },
+    "3D -> planta": {
+      "sync": {
+        "n": 15,
+        "p50": 21.9,
+        "p95": 25.6,
+        "max": 25.6
+      },
+      "total": {
+        "n": 15,
+        "p50": 194.1,
+        "p95": 204.4,
+        "max": 204.4
+      }
+    },
+    "Verificar rede (abrir o painel)": {
+      "sync": {
+        "n": 15,
+        "p50": 82.5,
+        "p95": 88.4,
+        "max": 88.4
+      },
+      "total": {
+        "n": 15,
+        "p50": 790.6,
+        "p95": 2421.4,
+        "max": 2421.4
+      }
+    },
+    "Verificar rede (só diagnosticarRede)": {
+      "sync": {
+        "n": 15,
+        "p50": 0,
+        "p95": 66.5,
+        "max": 66.5
+      },
+      "total": {
+        "n": 15,
+        "p50": 0,
+        "p95": 66.5,
+        "max": 66.5
+      }
+    },
+    "Navegador de sistemas (abrir)": {
+      "sync": {
+        "n": 15,
+        "p50": 59.8,
+        "p95": 83.6,
+        "max": 83.6
+      },
+      "total": {
+        "n": 15,
+        "p50": 142.4,
+        "p95": 272.8,
+        "max": 272.8
+      }
+    },
+    "pan (intervalo entre quadros)": {
+      "sync": {
+        "n": 90,
+        "p50": 30.6,
+        "p95": 43.6,
+        "max": 70.1
+      },
+      "total": {
+        "n": 90,
+        "p50": 30.6,
+        "p95": 43.6,
+        "max": 70.1
+      }
+    },
+    "zoom (intervalo entre quadros)": {
+      "sync": {
+        "n": 90,
+        "p50": 34.3,
+        "p95": 39.7,
+        "max": 40.6
+      },
+      "total": {
+        "n": 90,
+        "p50": 34.3,
+        "p95": 39.7,
+        "max": 40.6
+      }
+    }
+  },
+  "erros": []
+}

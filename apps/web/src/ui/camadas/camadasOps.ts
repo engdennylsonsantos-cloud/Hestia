@@ -36,7 +36,11 @@ export const COLUNAS_CAMADAS: Record<TipoCamadas, ColunasCamadas> = {
 
 /** A camada tem alguma opção avançada diferente do padrão (ponto sobre o botão "mais"). */
 export function camadaAlterada(l: Layer, tipo: TipoCamadas): boolean {
-  return l.priority !== undefined || (COLUNAS_CAMADAS[tipo].termino && l.termino !== undefined);
+  return (
+    l.priority !== undefined ||
+    (COLUNAS_CAMADAS[tipo].termino && l.termino !== undefined) ||
+    (tipo === 'wall' && l.textura !== undefined)
+  );
 }
 
 /** Troca a camada `i` pela mesma com `patch` aplicado. */

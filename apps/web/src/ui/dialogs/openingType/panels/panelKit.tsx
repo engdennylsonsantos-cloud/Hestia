@@ -42,6 +42,8 @@ export const FIELD_LEAF: ReadonlyArray<readonly [OpeningLeafStyle, keyof Dict]> 
   ['glass', 'dlo_o_leaf_glass'],
   ['louver', 'dlo_o_leaf_louver'],
   ['grille', 'dlo_o_leaf_grille'],
+  ['boards', 'dlo_o_leaf_boards'],
+  ['fullglass', 'dlo_o_leaf_fullglass'],
 ];
 
 export const FIELD_HANDLE: ReadonlyArray<readonly [OpeningHandle, keyof Dict]> = [
@@ -82,7 +84,7 @@ export function usePanelKit(d: OpeningType, onChange: (next: OpeningType) => voi
     leafStyle: openingLeafStyle(d),
     leafFallback: openingLeafStyle({ kind: d.kind }),
     handle: openingHandle(d),
-    handleFallback: openingHandle({ kind: d.kind, plan: d.plan, leaves: d.leaves }),
+    handleFallback: openingHandle({ kind: d.kind, plan: d.plan, leaves: d.leaves, leafStyle: d.leafStyle }),
     frameStyle: openingFrameStyle(d),
     frameFallback: openingFrameStyle({}),
     angle2d: openingAngle2d(d),

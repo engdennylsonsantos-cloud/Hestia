@@ -126,7 +126,7 @@ describe('vistas de corte e elevação: identidade e geometria', () => {
   it('a bolha cresce para caber um nome longo, em vez de vazar o texto para fora dela', () => {
     const curto = sectionMarkGeometry({ x: 0, y: 0 }, { x: 4, y: 0 }, 'section', 'A', 0.1);
     const longo = sectionMarkGeometry({ x: 0, y: 0 }, { x: 4, y: 0 }, 'section', 'Corte A', 0.1);
-    expect(curto.bubbles[0]!.r).toBeCloseTo(0.35);
+    expect(curto.bubbles[0]!.r).toBeCloseTo(0.245);
     expect(longo.bubbles[0]!.r).toBeGreaterThan(curto.bubbles[0]!.r);
   });
 

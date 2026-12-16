@@ -172,9 +172,9 @@ describe('B2.0 — ouro da exportação de cena (nenhuma subficha da B2 muda a s
     }
     const ouro = JSON.parse(readFileSync(ARQUIVO_SEM_PROCEDURAIS, 'utf8')) as unknown;
     expect(atual).toEqual(ouro);
-    // Prova do diff da B3.6: as 17 texturas procedurais dos materiais `basica:` do projeto padrão (+7 na G-materiais).
+    // Prova do diff da B3.6: as 19 texturas procedurais dos materiais `basica:` do projeto padrão (+7 na G-materiais, +2 em 0.2.9).
     expect(atual.textures).toHaveLength(3);
-    expect(recorteDoOuro(buildSceneContent(p, cenaDe(p).scene)).textures).toHaveLength(20);
+    expect(recorteDoOuro(buildSceneContent(p, cenaDe(p).scene)).textures).toHaveLength(22);
   });
 
   it('é determinístico: 3 montagens produzem o mesmo recorte', () => {

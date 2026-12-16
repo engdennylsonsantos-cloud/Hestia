@@ -1,8 +1,11 @@
 /* eslint-disable max-lines */
+import { criarTuboAPartirDaqui, iniciarTracadoComOrigem, iniciarTuboDaLigacao } from './tuboAqui.ts';
+import { disciplinaParaTracar } from './disciplinaDoTraco.ts';
+import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { cotasAutomaticas, cotasAutomaticasSubstituidas, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -18,10 +21,8 @@ import {
   serializeProject,
   newId,
   isComponent,
-  disciplineLabel,
   disciplineOfElement,
-  disciplinasDoProjeto,
-  isBuiltinDiscipline,
+  rotuloDaDisciplina,
   sectionAnnotationsOf,
   setSectionDimensionResolver,
   type SectionAnnotations,
@@ -33,7 +34,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
@@ -48,7 +49,7 @@ import { desfazerOuRefazer } from './historyStatus.ts';
 import { keptFloorType } from './typeActions.ts'; import { keptSlabType } from './slabTypeActions.ts'; import { PerimeterMode } from './perimeterMode.ts';
 import { gravarAutosave } from './autosave.ts';
 import { AUTOSAVE_KEY, AUTOSAVE_SALVO_KEY, safeGet, safeSet } from './storage.ts';
-import { t, useI18n } from './i18n.ts';
+import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
@@ -57,7 +58,7 @@ import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
 import { alternarModoGizmo, tabTrocaModoGizmo } from './modoGizmo.ts';
-import { clickSelect3d, key3d, setSnap, toggleOrtho, togglePolar, useUi } from './state.ts';
+import { clickSelect3d, key3d, setSnap, toggleOrtho, togglePolar, useUi, type UiState } from './state.ts';
 import { defaultOpenViews, type PlanKind } from './openViews.ts';
 import { casador, useAtalhos } from './shortcutConfig.ts'; import { clearSelectionForTool } from './toolSelection.ts';
 import { pedirConfirmacao } from './confirmacaoPrompt.ts';
@@ -66,6 +67,7 @@ import { deleteSelectionIn } from './deleteIds.ts';
 import { deleteSectionAnnotationsIn, sectionAnnotationIdsIn } from './sectionHandles.ts';
 import { hideSelectedCategoryInView, hideSelectionInView, resetAllTemporary, temporaryHideSelection, temporaryIsolateSelection, temporarySelectedCategory, toggleRevealHidden, unhideAllInView, unhideSelectedCategoryInView, unhideSelectionInView, visibilityOf, ocultosDoSitio } from './viewVisibility.ts';
 import { destinoDoDelete, ligarSincroniaDaEdicao } from './terrenoEdicao.ts';
+import { concluirEdicaoSistema } from './edicaoSistema.ts';
 import { caixaDoCorteComTerreno } from './terrenoVista.ts';
 import { deleteViewAction, renameViewAction, updateViewAction } from './sectionViewActions.ts';
 import { entregarArquivo } from './entregarArquivo.ts';
@@ -157,8 +159,8 @@ const VIS_SEQUENCES: Record<string, VisCommand> = {
   V6: 'hideInView', V7: 'hideCategoryInView', V8: 'revealHidden', V9: 'unhideInView', V0: 'unhideCategoryInView',
 };
 
-/** Ferramentas que fazem sentido na vista de corte/elevação. As demais continuam exclusivas da planta. */
-const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy']);
+/** Ferramentas que funcionam na vista de corte/elevação. As demais continuam exclusivas da planta. Espelho do contrato de modos (`modosFerramenta.ts`): `modosFerramenta.test.ts` confere que as duas listas são iguais. */
+const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component', 'door', 'window', 'beam']);
 
 export class Editor {
   readonly store = new ProjectStore(createEmptyProject(useI18n.getState().lang));
@@ -287,6 +289,8 @@ export class Editor {
           ...extra,
         }),
         result: () => result,
+        line: { a: view.a, b: view.b, depth: view.depth },
+        elevation: view.kind === 'elevation',
         hidden: () => visibilityOf(this.project, useUi.getState()).hidden,
       };
     },
@@ -298,6 +302,9 @@ export class Editor {
     halftoneInView: () => this.meioTomDaPlanta(),
     bloqueados: () => this.bloqueadosDaVista(),
     mensagemBloqueado: (id) => this.mensagemBloqueado(id),
+    abrirTracado: (id) => { queueMicrotask(() => { criarTuboAPartirDaqui(this, [id]); }); },
+    iniciarTracadoEm: (origem) => { queueMicrotask(() => { iniciarTracadoComOrigem(this, origem); }); },
+    iniciarTuboDaLigacao: (id, ligacaoId, destino) => { queueMicrotask(() => { iniciarTuboDaLigacao(this, id, ligacaoId, destino); }); },
     underlayLevelId: () => { const st = useUi.getState(); return underlayIdOf(this.store.project, st.levelId, st.showUnderlay, st.underlayLevel); },
     selection: () => useUi.getState().selection,
     setSelection: (ids) => useUi.setState({ selection: ids, ...(ids.length ? { selectedLevel: null } : {}) }),
@@ -315,7 +322,7 @@ export class Editor {
     opcoesEncaixe: (alt) => opcoesDeEncaixeAtuais(alt),
     viewScale: () => this.viewScale(),
     gridStep: () => effectiveGridStep(this.viewport()?.zoom ?? 60, useUi.getState().gridStep),
-    say: (m) => useUi.setState({ status: m }), lang: () => useI18n.getState().lang, confirmHostedLoss: (losses, message) => pedirConfirmacaoHostedLoss(losses, message),
+    say: (m) => { if (useUi.getState().status !== m) useUi.setState({ status: m }); }, lang: () => useI18n.getState().lang, confirmHostedLoss: (losses, message) => pedirConfirmacaoHostedLoss(losses, message),
     alert: (m, ids) => pedirAlerta(m, ids),
     done: () => this.setTool('select'),
     trocarFerramenta: (id) => this.setTool(id),
@@ -459,12 +466,11 @@ export class Editor {
     if (!el) return null;
     const lang = useI18n.getState().lang;
     const dono = disciplineOfElement(el, p);
-    const disciplina = dono === 'geral'
-      ? t(lang, 'cvn_catgrp_general')
-      : isBuiltinDiscipline(dono)
-        ? disciplineLabel(lang, dono)
-        : (disciplinasDoProjeto(p).find((d) => d.id === dono)?.name ?? dono);
-    return t(lang, 'eds_msg_blocked_discipline', { disciplina });
+    const disciplina = dono === 'geral' ? t(lang, 'cvn_catgrp_general') : rotuloDaDisciplina(p, lang, dono);
+    const msg = t(lang, 'eds_msg_blocked_discipline', { disciplina });
+    // Ficha M61: o aviso vem com o botão "Mudar para <disciplina>" na barra (a troca mantém este elemento na seleção).
+    if (dono !== 'geral') ofertarMudancaDeDisciplina(dono, msg, [id], p);
+    return msg;
   }
 
   /** Avisa na barra que o elemento clicado pertence a outra disciplina. */
@@ -622,6 +628,20 @@ export class Editor {
   /** Sobe a cada carga de projeto (novo ou aberto): quem guarda estado derivado do projeto anterior o descarta. */
   geracaoDoProjeto = 0;
 
+  private readonly ouvintesDaIdentidade = new Set<() => void>();
+
+  /** Avisa quando o projeto aberto muda de identidade (carga, abrir/salvar numa pasta). Quem guarda dados POR projeto (o chat). */
+  assinarIdentidade(ouvinte: () => void): () => void {
+    this.ouvintesDaIdentidade.add(ouvinte);
+    return () => {
+      this.ouvintesDaIdentidade.delete(ouvinte);
+    };
+  }
+
+  private avisarIdentidade(): void {
+    for (const ouvinte of [...this.ouvintesDaIdentidade]) ouvinte();
+  }
+
   /** Pasta do projeto aberto na biblioteca. `null`: arquivo avulso, projeto novo ou ambiente sem pastas. */
   private pastaDaBiblioteca: string | null = null;
 
@@ -771,14 +791,26 @@ export class Editor {
       return;
     }
     if (this.perimetro.intercepta(id)) return;
-    // No corte/elevação só entram as ferramentas de leitura e anotação. As de desenho de planta não devem expulsar
-    // o usuário da vista: apenas explicam por que não estão disponíveis ali.
+    // No corte/elevação só entram as ferramentas suportadas ali. As de planta não devem expulsar o usuário da vista.
     if (st.view === 'section' && !SECTION_TOOLS.has(id)) {
-      useUi.setState({ status: { key: 'eds_msg_section_tools_only' } });
+      const view = st.sectionId ? this.project.views.find((v) => v.id === st.sectionId) : undefined;
+      useUi.setState({ status: { key: view?.kind === 'elevation' ? 'm20_ferramenta_nao_elevacao' : 'eds_msg_section_tools_only' } });
       return;
     }
     if (clearSelectionForTool(id)) useUi.setState({ selection: [] });
+    const disciplinaRede = disciplinaParaTracar(id, st, this.store.project);
+    const avisarRede = disciplinaRede !== null;
     this.activate(id);
+    // Contrato de modos (0.2.9): ferramenta de desenho sem versão 3D avisa já ao ser escolhida no 3D (o clique também avisa).
+    if (st.view === '3d' && precisaAvisoNoTresD(id)) {
+      useUi.setState({ status: { key: 'eds_msg_ferramenta_sem_3d', args: { ferramenta: toolLabel(id, useI18n.getState().lang) } } });
+    }
+    // Decisão do dono (B9): a disciplina NÃO muda; só avisa que a rede fica em meio-tom e não se seleciona. A barra oferece o botão
+    // "Mudar para <disciplina>" (ficha M61), que continua sendo uma escolha do usuário.
+    if (avisarRede) {
+      useUi.setState({ status: { key: 'eds_msg_trace_discipline_halftone' } });
+      ofertarMudancaDeDisciplina(disciplinaRede, { key: 'eds_msg_trace_discipline_halftone' }, [], this.store.project);
+    }
   }
 
   /** SUPLEMENTOS (fase H): ativa a ferramenta interativa de um suplemento; respeita as mesmas restrições de vista de `setTool`. */
@@ -789,15 +821,15 @@ export class Editor {
     return true;
   }
 
-  bump(): void {
+  bump(extra?: Partial<UiState>): void {
     // Sem campo numérico a caixa some; o buffer digitado não pode sobreviver a ela, senão prende os atalhos de letra sem aviso.
     useUi.setState((s) => {
       const prompt = this.tool.inputPrompt();
-      return { previewTick: s.previewTick + 1, prompt, typed: prompt ? s.typed : '' };
+      return { ...extra, previewTick: s.previewTick + 1, prompt, typed: prompt ? s.typed : '' };
     });
   }
 
-  pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo): void {
+  pointer(kind: 'move' | 'down' | 'drag' | 'up' | 'click', info: PointerInfo, extra?: Partial<UiState>): void {
     const ui = useUi.getState();
     // Escolha de nova referência de cota (Shift+clique na alça): o próximo clique na planta define a ponta.
     if (kind === 'click' && ui.dimRefPick) { this.escolherReferenciaCota(ui.dimRefPick, info); this.bump(); return; }
@@ -885,7 +917,7 @@ export class Editor {
         t.click(info);
         break;
     }
-    this.bump();
+    this.bump(extra);
   }
 
   // ---------- teclado ----------
@@ -941,8 +973,18 @@ export class Editor {
     }
     // 3D e corte não trocam de ferramenta: só os atalhos de visibilidade atravessam o `key3d` (HH/HR/RH/EH...).
     if (ui.view === '3d' || ui.view === 'section') {
+      const prefixo = this.visBuf;
       const vis = this.atalhoVisibilidadeDaVista(k, e);
       if (vis !== null) return vis;
+      // 3D: a primeira letra de uma sequência de visibilidade (R de RH) segurou a tecla; se a segunda quebrou a sequência, a
+      // primeira volta ao casador das ferramentas (R + A = Rampa), senão os atalhos que começam por H/E/R nunca valeriam.
+      if (ui.view === '3d' && prefixo !== '' && /^[A-Za-z0-9]$/.test(k) && !casador.pendente) for (const ch of prefixo) this.aplicarAtalhoDeFerramenta(ch);
+    }
+    // Esc no modo de edição do sistema sai pelo "Concluir" (mostra o resumo) antes de qualquer outro cancelamento.
+    if (k === 'Escape' && ui.edicaoSistema) {
+      concluirEdicaoSistema(this.store.project);
+      this.bump();
+      return true;
     }
     if (ui.view === 'section') {
       if (k === 'Escape') {
@@ -970,9 +1012,20 @@ export class Editor {
       umComponente: ui.selection.length === 1 && isComponent(this.store.project.elements[ui.selection[0]!]),
       dialogoAberto: ui.dialog !== null, alvoTag: (e.target as HTMLElement | null)?.tagName, alvoEditavel: (e.target as HTMLElement | null)?.isContentEditable === true,
     })) { alternarModoGizmo(); return true; }
+    // Setas no traçado 3D (T-traço): escolhem o eixo mesmo com o campo numérico aberto; só vale para ferramentas 3D.
+    if (
+      ui.view === '3d' && !ui.typed && (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight')
+      && this.tool.pick3d === true && this.tool.preview3d !== undefined && this.tool.onKey?.(k) === true
+    ) { this.bump(); return true; }
     // Na 3D, Esc segue o da planta (cancela a operação, senão volta à Selecionar; decisão 0016 §5). Ferramenta de escolha (Anexar topo): Enter e Tab seguem para a planta, senão a etapa não avança.
     // Tab com a Selecionar passa ao da planta (percorre o subelemento da cortina também na 3D).
-    if (ui.view === '3d' && k !== 'Escape' && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
+    const emEntrada3d =
+      this.tool.preview3d !== undefined
+      && (k === 'Enter' || k === 'Tab' || k === ' ' || (this.tool.id === 'eletroduto' && (k === 'c' || k === 'C')) || (this.tool.id === 'component' && (k === 'r' || k === 'R' || k === 'm' || k === 'M')) || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
+    // Atalhos de ferramenta (letras/dígitos, sequências de 2 letras) valem no 3D como na planta: a câmera do 3D é só mouse, então
+    // as letras não colidem com a navegação; seguem para o casador (e para `onKey`/`key` da ferramenta) abaixo.
+    const atalhoDeFerramenta3d = ui.view === '3d' && !e.altKey && !ui.typed && !this.tool.freeText && /^[A-Za-z0-9]$/.test(k);
+    if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !atalhoDeFerramenta3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
     if (k === 'Escape' && ui.view === '3d' && ui.facePaint.active) {
       useUi.setState({ facePaint: { ...ui.facePaint, active: false, mode: 'paint', hoverHit: null } });
       return true;
@@ -1039,6 +1092,7 @@ export class Editor {
         || this.tool.id === 'footing'
         || this.tool.id === 'component'
         || this.tool.id === 'furniture'
+        || this.tool.id === 'pecaLinha'
       )
     ) {
       this.tool.space?.();
@@ -1056,8 +1110,18 @@ export class Editor {
       this.bump();
       return true;
     }
+    // Atalho contextual M12: L dentro de Tubo, Eletroduto ou Bandeja abre Ligar, sem roubar L (Alinhar) do perfil simples.
+    if (!mod && !e.shiftKey && k.toUpperCase() === 'L' && useAtalhos.getState().pendente === '' && (this.tool.id === 'tubo' || this.tool.id === 'eletroduto' || this.tool.id === 'bandeja')) {
+      this.setTool('ligar');
+      return true;
+    }
     // Teclas próprias da ferramenta (Componente: R gira, Shift+R gira ao contrário, M espelha), sem sequência de atalho em andamento.
     if (this.tool.key && !mod && useAtalhos.getState().pendente === '' && this.tool.key(k, e.shiftKey)) { this.bump(); return true; }
+    return this.aplicarAtalhoDeFerramenta(k);
+  }
+
+  /** Alimenta o casador de sequências com a tecla e executa o comando completo (ferramenta, diálogo ou visibilidade). */
+  private aplicarAtalhoDeFerramenta(k: string): boolean {
     const r = casador.tecla(k);
     if (!r.tratada) return false;
     if (r.comando === 'atalhos' || r.comando === 'unidades') useUi.setState({ dialog: r.comando === 'atalhos' ? 'shortcutsConfig' : 'units', dialogArg: null });
@@ -1065,6 +1129,14 @@ export class Editor {
     else if (r.comando && this.executaComandoDeVisibilidade(r.comando)) { /* executado */ }
     else if (r.comando) this.setTool(r.comando as ToolId);
     return true;
+  }
+
+  /** Aciona uma tecla da ferramenta ativa a partir de controles do painel (ex.: botão de caixa no vértice do Eletroduto). */
+  acionarTeclaFerramenta(tecla: string, shift = false): boolean {
+    if (!this.tool.key) return false;
+    const tratou = this.tool.key(tecla, shift);
+    if (tratou) this.bump();
+    return tratou;
   }
 
   // ---------- seleção e edição ----------
@@ -1439,6 +1511,35 @@ export class Editor {
   }
 
   /**
+   * Cotas verticais automáticas da vista de corte/elevação ativa (ou da `sectionId` informada): alturas entre níveis
+   * e peitoris/vergas dos vãos visíveis, em camadas por lado. Gerar de novo substitui as automáticas anteriores da
+   * vista no mesmo passo de desfazer.
+   */
+  cotasSecaoAutomaticas(opts: AutoCotaSecaoOptions & { sectionId?: Id } = {}): void {
+    const st = useUi.getState();
+    const sectionId = opts.sectionId ?? (st.view === 'section' ? st.sectionId : null);
+    if (!sectionId) return;
+    const view = this.store.project.views.find((v) => v.id === sectionId);
+    if (!view) return;
+    const { sectionId: _sid, ...resto } = opts;
+    const cotas = cotasVerticaisSecao(this.store.project, view, { escala: this.viewScale(), ...resto });
+    const existentes = sectionAnnotationsOf(view).dimensions;
+    const antigas = cotasSecaoAutomaticasSubstituidas(existentes, view.id);
+    this.store.transaction('eds_undo_auto_dimensions', () => {
+      for (const id of antigas) this.store.exec({ type: 'removeDimension', levelId: st.levelId, sectionId: view.id, id });
+      for (const dimension of cotas) this.store.exec({ type: 'addDimension', levelId: st.levelId, sectionId: view.id, dimension });
+    });
+    useUi.setState({
+      status: cotas.length > 0
+        ? {
+            key: cotas.length === 1 ? 'eds_msg_auto_dimensions_section_one' : 'eds_msg_auto_dimensions_section_many',
+            args: { n: cotas.length },
+          }
+        : { key: 'eds_msg_auto_dimensions_none' },
+    });
+  }
+
+  /**
    * Planta a abrir quando o chamador troca só de nível (decisão 0060 §3.1). Sem `planViewId` explícito e vindo de uma
    * planta de disciplina, mantém a disciplina: abre a primeira planta do nível de destino com a mesma disciplina da
    * atual, se houver; senão a padrão. Navegar por uma planta explícita passa `planViewId` (inclusive null) e nunca
@@ -1500,15 +1601,23 @@ export class Editor {
     this.fileName = name;
     this.levels.clear(); const iniciais = this.fluxo.abrir(p, this.store.version);
     if (restaurado) for (const [id, valor] of restaurado.semeados) this.fluxo.resolucao.semear(id, valor);
-    iniciais.forEach((id) => this.resolved(id));
+    // Aquece o nível ativo. Se o wasm ainda não chegou, o `KernelPendente` é esperado: a vista mostra "calculando…"
+    // e resolve quando o kernel avisa; criar projeto logo ao abrir o app não pode estourar erro de runtime.
+    try {
+      iniciais.forEach((id) => this.resolved(id));
+    } catch (e) {
+      if (!(e instanceof KernelPendente)) throw e;
+    }
     if (restaurado) agendarGravacao(this.portasAbertura, p, restaurado);
     else void abrirComCache(this.portasAbertura, p);
     this.viewports.clear();
     this.sectionCache.clear(); this.sectionPending.clear(); this.sectionToFrame.clear(); this.sectionClient?.cancelarTodos();
     // Abas de vista são da sessão: projeto novo começa só com o nível ativo, sem herdar abas do anterior.
-    useUi.setState({ selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
+    // Carregar um projeto entra no editor (vale para a tela inicial, o gancho de depuração e os roteiros).
+    useUi.setState({ tela: 'editor', selection: [], levelId: p.levels[0]?.id ?? 'lv_0', view: 'plan', planKind: 'floor', areaPlanId: null, planViewId: null, view3dViewId: null, sectionId: null, openViews: defaultOpenViews(p.levels.map((l) => l.id)), options: { ...useUi.getState().options, wallTypeId: p.defaults.wallTypeId, doorTypeId: p.defaults.doorTypeId, windowTypeId: p.defaults.windowTypeId, floorTypeId: keptFloorType(p, useUi.getState().options.floorTypeId), slabTypeId: keptSlabType(p, useUi.getState().options.slabTypeId) } });
     this.setTool('select');
     this.aquecerCorteSeInclinada(true);
+    this.avisarIdentidade();
   }
 
   openFromText(text: string, name: string): { ok: true } | { ok: false; error: string } {
@@ -1616,6 +1725,7 @@ export class Editor {
       safeSet(AUTOSAVE_KEY, texto);
       safeSet(AUTOSAVE_SALVO_KEY, texto);
       this.pastaDaBiblioteca = pasta;
+      this.avisarIdentidade();
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : t(useI18n.getState().lang, 'bib_open_error') };
@@ -1639,6 +1749,7 @@ export class Editor {
       const doc = { pasta, nome: this.project.name.trim() || t(lang, 'bib_untitled'), conteudo, miniatura };
       const { projeto, renomearFalhou } = destino ? await biblioteca.salvarEm(destino, doc) : await biblioteca.salvar(doc);
       this.pastaDaBiblioteca = projeto.pasta;
+      this.avisarIdentidade();
       // Escolher a própria raiz no "Salvar como" é gravar na biblioteca.
       this.localExterno = destino && destino !== biblioteca.estado.raiz ? destino : null;
       // A tela inicial e o menu Arquivo mostram a mesma lista: publica a entrada nova.
@@ -1728,6 +1839,8 @@ setSectionDimensionResolver((view, annotations) => {
 export function useProjectVersion(): number {
   return useSyncExternalStore(
     (cb) => editor.store.subscribe(cb),
+    () => editor.store.version,
+    // Renderização no servidor (testes de marcação): o mesmo número, sem erro de "getServerSnapshot ausente".
     () => editor.store.version,
   );
 }

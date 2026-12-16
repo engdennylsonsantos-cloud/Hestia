@@ -16,6 +16,7 @@ import {
   type PlanView,
   type Tone,
 } from './planView.ts';
+import { chaveDePecaDaFamilia } from './categoriasDePeca.ts';
 import type { Element, Project } from './types.ts';
 
 /**
@@ -46,7 +47,9 @@ export const DISCIPLINE_OF_KIND: Record<Element['kind'], ElementDiscipline> = {
   roof: 'arquitetura',
   stair: 'arquitetura',
   ramp: 'arquitetura',
+  pool: 'arquitetura',
   railing: 'arquitetura',
+  brise: 'arquitetura',
   mass: 'arquitetura',
   room: 'arquitetura',
   furniture: 'arquitetura',
@@ -132,14 +135,24 @@ export function disciplineDaClasseIfc(sourceClass: string, predefinedType?: stri
   return IFC_CLASS_DISCIPLINE[classe] ?? 'geral';
 }
 
+/** Entrada do projeto que a derivação da disciplina lê: as famílias e, opcionais, as disciplinas e o remapeamento por configuração. */
+export type FonteDaDisciplina = Pick<Project, 'componentFamilies'> & Partial<Pick<Project, 'disciplines' | 'categoryDiscipline'>>;
+
+/** A disciplina é uma das embutidas ou foi declarada em `Project.disciplines`? (sem depender de `disciplineProfile.ts`) */
+function disciplinaDeclarada(p: Partial<Pick<Project, 'disciplines'>>, d: unknown): d is Discipline {
+  if (!isDisciplineId(d)) return false;
+  if (isDiscipline(d)) return true;
+  return (p.disciplines ?? []).some((item) => item !== null && typeof item === 'object' && item.id === d);
+}
+
 /**
- * Disciplina de um elemento (adendo 1 do ADR 0060). Para todos os kinds vale a tabela exaustiva; `component` é a
- * exceção: a disciplina vem de `Familia.disciplina`, procurada primeiro nas famílias do projeto e, se não houver, na
- * biblioteca base. Produto importado (`generic`, e `cad` quando traz a origem) usa a classe IFC de origem (fase 7);
- * sem `sourceClass`, continua `geral`, como antes. Família ausente (componente órfão), família sem o campo ou valor
- * malformado = Arquitetura, que é o comportamento dos arquivos antigos. Nunca lança.
+ * Disciplina BASE de um elemento: a da tabela por kind, a da classe IFC importada ou a da família do componente (adendo 1 do ADR 0060),
+ * sempre uma das cinco EMBUTIDAS. Para `component`, a disciplina vem de `Familia.disciplina`, procurada primeiro nas famílias do projeto
+ * e, se não houver, na biblioteca base. Família sem o campo ou com disciplina que não é embutida (uma disciplina do projeto, que esta
+ * função não conhece) recua para a da mesma família na biblioteca, e sem ela para Arquitetura (o comportamento dos arquivos antigos).
+ * É a base da categoria gráfica (linhas, DXF, ocultar categoria): nunca muda com a configuração do projeto. Nunca lança.
  */
-export function disciplineOfElement(el: Element, p: Pick<Project, 'componentFamilies'>): ElementDiscipline {
+export function disciplinaBaseDoElemento(el: Element, p: Pick<Project, 'componentFamilies'>): ElementDiscipline {
   if (el.kind === 'generic' || el.kind === 'cad') {
     const importado = el as { sourceClass?: unknown; predefinedType?: unknown; objectType?: unknown };
     if (typeof importado.sourceClass === 'string' && importado.sourceClass.trim() !== '') {
@@ -151,9 +164,31 @@ export function disciplineOfElement(el: Element, p: Pick<Project, 'componentFami
     }
   }
   if (el.kind !== 'component') return DISCIPLINE_OF_KIND[el.kind];
-  const familia = familiaDoComponente(p, el) ?? familiaDaBiblioteca(el.familyId);
-  const disciplina = familia?.disciplina;
-  return isDiscipline(disciplina) ? disciplina : DEFAULT_DISCIPLINE;
+  const doProjeto = familiaDoComponente(p, el)?.disciplina;
+  if (isDiscipline(doProjeto)) return doProjeto;
+  const dabiblioteca = familiaDaBiblioteca(el.familyId)?.disciplina;
+  return isDiscipline(dabiblioteca) ? dabiblioteca : DEFAULT_DISCIPLINE;
+}
+
+/**
+ * Disciplina de um elemento, por configuração do projeto, na ordem do mais específico ao mais geral:
+ * 1. a disciplina do PROJETO que a própria família escolheu (`Familia.disciplina` com id declarado em `Project.disciplines`);
+ * 2. o remapeamento da categoria de peça da família (`Project.categoryDiscipline['peca:<categoria>']`, `categoriasDePeca.ts`) quando
+ *    aponta para uma disciplina que existe;
+ * 3. a disciplina base (`disciplinaBaseDoElemento`).
+ * Disciplina da família que o projeto não declara (ex.: família importada de outro projeto) é ignorada e cai na base. Sem configuração
+ * (todo projeto antigo) = a base. Nunca lança.
+ */
+export function disciplineOfElement(el: Element, p: FonteDaDisciplina): ElementDiscipline {
+  const base = disciplinaBaseDoElemento(el, p);
+  if (el.kind !== 'component') return base;
+  const propria = familiaDoComponente(p, el)?.disciplina;
+  if (!isDiscipline(propria) && disciplinaDeclarada(p, propria)) return propria;
+  if (p.categoryDiscipline === undefined) return base;
+  const chave = chaveDePecaDaFamilia(el.familyId);
+  if (chave === undefined) return base;
+  const remapeada: unknown = (p.categoryDiscipline as Record<string, unknown>)[chave];
+  return disciplinaDeclarada(p, remapeada) ? remapeada : base;
 }
 
 /**
@@ -185,18 +220,21 @@ export function presetTone(trabalho: Discipline, elemento: Discipline): Tone {
  * mesmos campos `discipline` e `tones`. Entradas malformadas (disciplina ou tom inválidos, valor ausente)
  * são ignoradas: a leitura nunca quebra por dado ruim (a validação de `planViewIssues` é que sinaliza).
  * As cinco embutidas sempre saem; a própria disciplina da planta, se não for embutida, entra como `normal`.
- * Desvios só valem para as embutidas ou para a própria disciplina da planta, porque as disciplinas do projeto
- * ainda não são gravadas nesta fase (adendo 3, fase 0).
+ * Desvios valem para as embutidas, para as disciplinas declaradas no projeto (segundo argumento, 0.2.9) e para a
+ * própria disciplina da planta.
  */
-export function planTonesOf(planView?: Pick<PlanView, 'discipline' | 'tones'>): Record<string, Tone> {
+export function planTonesOf(planView?: Pick<PlanView, 'discipline' | 'tones'>, p?: Partial<Pick<Project, 'disciplines'>>): Record<string, Tone> {
   const trabalho = planView?.discipline ?? DEFAULT_DISCIPLINE;
   const out: Record<string, Tone> = {};
   for (const d of DISCIPLINES) out[d] = presetTone(trabalho, d);
+  // Disciplinas criadas no projeto (0.2.9: por configuração) entram como as embutidas: predefinido e desvio por planta.
+  const doProjeto = new Set<string>();
+  for (const item of p?.disciplines ?? []) if (item !== null && typeof item === 'object' && isDisciplineId(item.id) && !isBuiltinDiscipline(item.id)) doProjeto.add(item.id);
+  for (const d of doProjeto) out[d] = presetTone(trabalho, d);
   if (!isBuiltinDiscipline(trabalho) && isDisciplineId(trabalho)) out[trabalho] = presetTone(trabalho, trabalho);
   for (const [d, valor] of Object.entries(planView?.tones ?? {})) {
-    // Desvio só de disciplina conhecida nesta fase: embutida ou a própria disciplina da planta (as do projeto ainda
-    // não são gravadas). Mantém o comportamento dos arquivos atuais e ignora chave desconhecida sem lançar.
-    if (isDisciplineId(d) && isTomOuApresentacao(valor) && (isBuiltinDiscipline(d) || d === trabalho)) out[d] = apresentacaoDe(valor).tone;
+    // Desvio só de disciplina conhecida: embutida, do projeto ou a própria disciplina da planta. Chave desconhecida é ignorada sem lançar.
+    if (isDisciplineId(d) && isTomOuApresentacao(valor) && (isBuiltinDiscipline(d) || doProjeto.has(d) || d === trabalho)) out[d] = apresentacaoDe(valor).tone;
   }
   return out;
 }

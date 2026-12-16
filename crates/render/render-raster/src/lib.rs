@@ -43,6 +43,9 @@ pub mod gi_trace;
 pub mod gi_trace_cpu;
 pub mod gpu;
 pub mod ground_mask;
+pub mod highlight;
+pub mod highlight_cpu;
+pub mod idle_rt;
 pub mod ies_cpu;
 pub mod ies_lights;
 pub mod interior;
@@ -52,6 +55,7 @@ pub mod lights_cpu;
 pub mod material;
 pub mod material_ext;
 pub mod material_ext_cpu;
+pub mod material_optics;
 pub mod material_pbr_ext;
 pub mod material_pbr_ext_cpu;
 pub mod octahedral;
@@ -113,6 +117,7 @@ pub use material_pbr_ext::{
     PBR_EXT_GBUFFER_TARGETS, SHEEN_COLOR_GBUFFER_FORMAT,
 };
 pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
+pub use pathtrace::PathTracerDdgiCache;
 pub use planar::{PlanarPass, PlanarRenderParams, PlanarUniform, PLANAR_SHADER};
 pub use planar_cpu::{detect_planar_mirror, is_planar_mirror_material, reflect_point, reflection_matrix, PlanarMirror};
 pub use shadow::{

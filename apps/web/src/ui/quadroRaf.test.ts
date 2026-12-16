@@ -164,15 +164,14 @@ describe('memoização da visibilidade da vista', () => {
       .not.toBe(resumoDeVisibilidade({ view: 'face', levelId: 'lv_1', faceView: { elementId: 'w1', face: 'back', layer: 'all' } }));
   });
 
-  it('o resumo cobre a disciplina pessoal, a vista 3D salva e a liberação de edição (a visibilidade das disciplinas depende deles)', () => {
+  it('o resumo cobre a vista 3D salva e a liberação de edição', () => {
+    // premissa atualizada (decisão 0063 / dono 10/12): o resumo não contém mais a disciplina de sessão (minhaDisciplina).
     const base = { view: '3d', levelId: 'lv_1' };
     const r = resumoDeVisibilidade(base);
     // campo ausente vale o mesmo que o valor "vazio"
-    expect(resumoDeVisibilidade({ ...base, view3dViewId: null, minhaDisciplina: null, liberarEdicao: false })).toBe(r);
+    expect(resumoDeVisibilidade({ ...base, view3dViewId: null, liberarEdicao: false })).toBe(r);
     expect(resumoDeVisibilidade({ ...base, view3dViewId: 'v3_1' })).not.toBe(r);
     expect(resumoDeVisibilidade({ ...base, view3dViewId: 'v3_1' })).not.toBe(resumoDeVisibilidade({ ...base, view3dViewId: 'v3_2' }));
-    expect(resumoDeVisibilidade({ ...base, minhaDisciplina: 'structure' })).not.toBe(r);
-    expect(resumoDeVisibilidade({ ...base, minhaDisciplina: 'structure' })).not.toBe(resumoDeVisibilidade({ ...base, minhaDisciplina: 'mep' }));
     expect(resumoDeVisibilidade({ ...base, liberarEdicao: true })).not.toBe(r);
   });
 });

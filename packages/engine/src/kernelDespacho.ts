@@ -20,6 +20,7 @@ import { fatiaEfetiva, ativarKernelExperimental, desativarKernelExperimental, ex
 import { wallsOnLevel, openingsOfWall, type Id, type Project } from '@hestia/model';
 import { montarCenaA1 } from './kernelA1.ts';
 import { semCortina } from './cortinaProjeto.ts';
+import { projetoParaGeometriaDoNivel } from './projetoDaObra.ts';
 import { projetoTemParedeInclinada } from './wallTiltJoinLevel.ts';
 import { projetoTemContornoNoTopo } from './outlineBound.ts';
 import { DespachoB, ErroDespachoKernel, type ContextoB, type DivergenciaB } from './kernelDespachoB.ts';
@@ -154,28 +155,34 @@ export class DespachoKernel {
 
   /** O despachante de `resolveFloors` (fatia B). */
   resolverPisos(p: Project, levelId: Id, ts: () => ResolvedFloor[]): ResolvedFloor[] {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p) || projetoTemContornoNoTopo(p)) ? this.b.resolverPisos(p, levelId, ts) : ts();
   }
 
   /** O despachante de `resolveSlabs` (fatia B). */
   resolverLajes(p: Project, levelId: Id, ts: () => ResolvedSlab[]): ResolvedSlab[] {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p) || projetoTemContornoNoTopo(p)) ? this.b.resolverLajes(p, levelId, ts) : ts();
   }
 
   /** O despachante de `junctionLevel` (fatia B): só o modo sombra consulta a B3. */
   resolverJuncao(p: Project, levelId: Id, ts: () => JunctionLevel): JunctionLevel {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p)) ? this.b.resolverJuncao(p, levelId, ts) : ts();
   }
 
   /** O despachante das quantidades (fatia B, esquema v12). */
   quantificar(p: Project, levelId: Id, tipo: TipoQuant): QuantidadesRust | null {
+    p = projetoParaGeometriaDoNivel(p);
     return fatiaEfetiva(true, projetoTemParedeInclinada(p) || projetoTemContornoNoTopo(p)) ? this.b.quantificar(p, levelId, tipo) : null;
   }
 
   /** O despachante de `resolveLevel`. */
   resolver(p: Project, levelId: Id, opts: PlanResolveOptions, ts: () => ResolvedLevel): ResolvedLevel {
     const cfg = this.opcoes.config();
-    if (!fatiaEfetiva(cfg.fatiaA, projetoTemParedeInclinada(p))) return ts(); // parede inclinada: sempre TS (E5)
+    // No modo sombra o memo usa o objeto recebido: cada projeto novo ainda é comparado e conta no registro/contador.
+    const pBase = cfg.sombra ? p : projetoParaGeometriaDoNivel(p);
+    if (!fatiaEfetiva(cfg.fatiaA, projetoTemParedeInclinada(pBase))) return ts(); // parede inclinada: sempre TS (E5)
     const ger = this.opcoes.gerenciador();
     if (!ger) throw this.semKernel('A', levelId); // wasm ainda não carregado: pendente, nunca TypeScript
     if (!ger.ligado) {
@@ -183,7 +190,7 @@ export class DespachoKernel {
       this.ultimoErro = motivo;
       throw new ErroDespachoKernel('A', levelId, `kernel desligado: ${motivo}`);
     }
-    return cfg.sombra ? this.emSombra(p, levelId, opts, ts, ger) : this.noRust(p, levelId, opts, ts, ger);
+    return cfg.sombra ? this.emSombra(pBase, levelId, opts, ts, ger) : this.noRust(pBase, levelId, opts, ts, ger);
   }
 
   /** Sem wasm: `KernelPendente` enquanto carrega; `ErroDespachoKernel` se o carregamento falhou. */
@@ -393,6 +400,15 @@ export const kernelPendente = (): boolean =>
 /** Espera o carregamento do wasm terminar (com sucesso ou não). Resolve de imediato se nada está carregando. */
 /** O gerenciador do kernel v2 já carregado (ou null). Usado pelo serviço do guarda-corpo. */
 export const gerenciadorDoKernel = (): GerenciadorKernelV2 | null => gerenciadorAtual;
+
+/**
+ * Instala um gerenciador já criado (caminho headless/Node, que compila o wasm em sincronia). Não liga o despacho de
+ * `resolveLevel`: só os serviços que consultam `gerenciadorDoKernel()` (terreno, guarda-corpo, cortina, massa) o veem.
+ */
+export function definirGerenciadorDoKernel(ger: GerenciadorKernelV2 | null): void {
+  gerenciadorAtual = ger;
+  if (ger?.ligado) motivoIndisponivel = null;
+}
 
 export const aguardarKernel = (): Promise<void> => carregando ?? Promise.resolve();
 

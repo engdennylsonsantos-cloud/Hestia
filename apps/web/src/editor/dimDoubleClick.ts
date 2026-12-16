@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
 import { sectionAnnotationsOf, type Id, type Project } from '@hestia/model';
-import { annotationAt, viewAnnotationsOf } from '@hestia/tools';
+import { annotationAt, regionContains, viewAnnotationsOf } from '@hestia/tools';
 
 /** Janela (ms) e distância (px) entre dois cliques para valer como duplo clique. */
 export const DUPLO_CLIQUE_MS = 400;
@@ -33,4 +33,14 @@ export function cotaParaEditar(p: Project, alvo: AlvoDeCota, world: Vec2): Id | 
   const view = p.views.find((v) => v.id === alvo.sectionId);
   const d = sectionAnnotationsOf(view).dimensions.find((x) => x.id === alvo.hitId);
   return d && !d.angular ? d.id : null;
+}
+
+/**
+ * Id da região preenchida de planta sob o ponto (a da frente primeiro; as de trás só quando nada na frente a cobre), ou
+ * null. Alimenta o duplo clique que reabre o contorno no modo de perímetro.
+ */
+export function regiaoParaEditar(p: Project, levelId: Id, planId: Id | undefined, world: Vec2): Id | null {
+  const regioes = viewAnnotationsOf(p, levelId, planId).detailRegions;
+  const hit = (lista: typeof regioes): Id | null => [...lista].reverse().find((r) => regionContains(r, world))?.id ?? null;
+  return hit(regioes.filter((r) => r.position !== 'back')) ?? hit(regioes.filter((r) => r.position === 'back'));
 }

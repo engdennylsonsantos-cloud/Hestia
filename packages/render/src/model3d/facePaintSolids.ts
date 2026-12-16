@@ -18,6 +18,7 @@ import {
   type SideUVMapping,
 } from './facePaintGlass.ts';
 import { splitTJunctions, weldBands } from './layerTopology.ts';
+import { wallLayerRenderMaterialId } from './solids.ts';
 import { appendSolid, batchOf, emitFace, ofElement, wallLayerSolid, type LevelSolids, type SolidBatch } from './solids.ts';
 
 const LINE_EPS = 3e-7;
@@ -434,7 +435,7 @@ export function buildPaintedLevelSolids(r: ResolvedLevel, jl: JunctionLevel | un
       if (hasPaint && wallLayerHasFacePaint(w, l.layerIndex, extLayerIdx, intLayerIdx, p)) {
         appendPaintedWallLayer(byMat, rw, l, p, jl, extLayerIdx, intLayerIdx);
       } else {
-        appendSolid(batchOf(byMat, l.materialId, 'wall'), wallLayerSolid(rw, l, jl, p));
+        appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p));
       }
     }
   }

@@ -25,6 +25,7 @@ struct CliArgs {
     tex_dir: Option<PathBuf>,
     only: Option<BTreeSet<String>>,
     preview_converged: bool,
+    export_dir: Option<PathBuf>,
 }
 
 fn parse_args() -> Result<CliArgs, String> {
@@ -38,12 +39,14 @@ fn parse_args() -> Result<CliArgs, String> {
     let tex_dir = flag("--tex-dir").map(PathBuf::from);
     let only = flag("--only").map(|s| s.split(',').map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()).collect());
     let preview_converged = args.iter().any(|a| a == "--preview-converged");
+    let export_dir = flag("--export").map(PathBuf::from);
     Ok(CliArgs {
         scenes_path,
         out_dir,
         tex_dir,
         only,
         preview_converged,
+        export_dir,
     })
 }
 
@@ -148,6 +151,17 @@ fn main() {
         let g = graph.as_mut().expect("FrameGraph");
 
         let (snapshot, settings, camera) = to_hestia_scene(&spec, cli.tex_dir.as_deref()).unwrap_or_else(|e| panic!("{}: {e}", spec.id));
+        if let Some(dir) = &cli.export_dir {
+            // Pasta no formato do `medir_captura` (cena.json, settings.json, camera.json), sem renderizar.
+            let out = dir.join(&spec.id);
+            std::fs::create_dir_all(&out).expect("criar pasta de exportação");
+            let w = |name: &str, v: serde_json::Value| std::fs::write(out.join(name), serde_json::to_string(&v).unwrap()).expect("gravar exportação");
+            w("cena.json", serde_json::json!({ "snapshot": snapshot }));
+            w("settings.json", serde_json::json!({ "settings": settings }));
+            w("camera.json", serde_json::json!({ "camera": camera }));
+            println!("[export] {} -> {}", spec.id, out.display());
+            continue;
+        }
         let t0 = Instant::now();
         let (width, height, pixels, samples, exposure_ev, tex_warnings) = if cli.preview_converged {
             let (ready, samples) = render_converged_preview(g, &snapshot, &camera, &settings);

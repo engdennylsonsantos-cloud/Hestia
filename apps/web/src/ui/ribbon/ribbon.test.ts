@@ -17,8 +17,9 @@ const allPanels = (): RibbonPanel[] => TABS.flatMap((tb) => tb.panels);
 
 describe('faixa guiada por dados', () => {
   it('abas na ordem do Revit 2024, Modificar por último', () => {
-    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'inserir', 'anotar', 'analisar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
-    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Inserir', 'Anotar', 'Analisar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
+    // premissa atualizada: liberado pelo dono 12/12 (Analisar vem logo depois de Sistemas)
+    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
+    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Analisar', 'Inserir', 'Anotar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
   });
 
   it('título contextual composto também traduz (não cai em inglês)', () => {
@@ -59,6 +60,10 @@ describe('faixa guiada por dados', () => {
     // A ferramenta de suplemento ('plugin') é aberta pelos botões que o próprio suplemento contribui (aba Suplementos).
     // `terrainEdit` entra pelo botão "Editar terreno" (ação `editTerreno`: grava `terrenoEdicao` e depois liga a ferramenta; ver ribbonTerreno.test.ts).
     // 0.2.5: a massa está escondida da faixa (`MASSA_NA_FAIXA` = false): a ferramenta `mass` fica sem botão de propósito.
+    // 0.2.9 (ficha M01): perímetro não tem botão de criação na faixa (abre por `perimeterActions.begin`); Colar é o modo
+    // transitório do botão Colar/Ctrl+V; o suplemento ('plugin') entra pela aba Suplementos; Editar terreno abre pela ação
+    // `editTerreno` (ver ribbonTerreno.test.ts). Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente (M96) e Rota
+    // de fuga (M98) já têm botão na faixa, na Hidráulica, no Elétrico e no Incêndio.
     const pendente = ['perimeter', 'paste', 'plugin', 'terrainEdit', ...(MASSA_NA_FAIXA ? [] : (['mass'] as const))] as const;
     for (const id of Object.keys(TOOL_LABEL)) {
       if ((ctx as readonly string[]).includes(id) || (pendente as readonly string[]).includes(id)) continue;

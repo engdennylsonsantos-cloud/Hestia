@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { useT } from '../editor/i18n.ts';
 import { OPENING_SHAPE_KINDS } from '@hestia/model';
 import { SHAPE_LABEL } from './openingShapeLabels.ts';
 import { SHAPE_ALL, filterTypeChoices, groupTypeChoices, shapesPresent } from './typeSelectorModel.ts';
-import { TypeThumb, type PreviewSubject } from './TypePreview.tsx';
+import { cartaoDoTipo, criarControleAtraso, type ControleAtraso } from './cartaoTipos.ts';
+import { informacoesDoTipo, type LinhaInfo } from './informacoesTipo.ts';
+import { TypeDrawing, TypeThumb, type PreviewSubject } from './TypePreview.tsx';
+import { useUnits } from './useUnits.ts';
 
 /** Um tipo na lista do seletor: os campos de busca, a família do agrupamento e o que a prévia desenha. */
 export interface TypeOption {
@@ -15,6 +18,78 @@ export interface TypeOption {
   shape?: string;
   shapeLabel?: string;
   subject: PreviewSubject;
+}
+
+/** Pedido de cartão: o tipo e o retângulo do item no momento da parada do ponteiro. */
+interface CartaoPedido {
+  option: TypeOption;
+  rect: DOMRect;
+}
+
+const CARTAO_LARGURA = 440;
+const CARTAO_ALTURA_ESTIMADA = 520;
+/** Altura máxima da lista: mais alta que a de antes (430), sem passar da janela em telas pequenas. */
+const LISTA_MAX = 560;
+
+/** Posiciona o cartão ao lado do item, virando para a esquerda/cima quando não couber na janela. */
+function posicaoDoCartao(rect: DOMRect): { left: number; top: number } {
+  const margem = 8;
+  if (typeof window === 'undefined') return { left: margem, top: margem };
+  const largura = Math.min(CARTAO_LARGURA, window.innerWidth - 2 * margem);
+  const altura = Math.min(CARTAO_ALTURA_ESTIMADA, window.innerHeight - 2 * margem);
+  let left = rect.right + margem;
+  if (left + largura > window.innerWidth - margem) left = Math.max(margem, rect.left - largura - margem);
+  let top = rect.top;
+  if (top + altura > window.innerHeight - margem) top = Math.max(margem, window.innerHeight - altura - margem);
+  return { left, top };
+}
+
+/**
+ * Cartão do tipo: imagem grande, as vistas da família uma a uma (elevação, planta e corte, geradas pelo mesmo caminho
+ * do diálogo Editar tipo), os parâmetros principais e a descrição. Só monta quando o atraso do ponteiro vence; o cache
+ * de `cartaoDoTipo` faz a segunda abertura ser imediata.
+ */
+function CartaoTipoFlutuante({ pedido }: { pedido: CartaoPedido }): ReactElement {
+  const { t, lang } = useT();
+  const units = useUnits();
+  const cartao = useMemo(() => cartaoDoTipo(pedido.option.subject, lang, units), [pedido.option.subject, lang, units]);
+  const posicao = posicaoDoCartao(pedido.rect);
+  return (
+    <div className="rv-card" role="tooltip" aria-label={t('thb_card_aria')} data-tipo={pedido.option.id} style={posicao}>
+      <div className="rv-card-head">
+        <b>{pedido.option.family}</b>
+        <span>{pedido.option.name}</span>
+      </div>
+      {cartao.vistas.length > 0 ? (
+        <>
+          <div className="rv-card-main" dangerouslySetInnerHTML={{ __html: cartao.vistas[0]!.svg }} />
+          {cartao.vistas.length > 1 && (
+            <div className="rv-card-views">
+              {cartao.vistas.slice(1).map((vista) => (
+                <figure key={vista.id} className="rv-card-view">
+                  <div dangerouslySetInnerHTML={{ __html: vista.svg }} />
+                  <figcaption>{vista.titulo}</figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="rv-card-main"><TypeDrawing subject={pedido.option.subject} /></div>
+      )}
+      {cartao.linhas.length > 0 && (
+        <dl className="rv-card-params">
+          {cartao.linhas.map((linha) => (
+            <div key={linha.rotulo} style={{ display: 'contents' }}>
+              <dt>{linha.rotulo}</dt>
+              <dd>{linha.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="rv-card-desc">{cartao.descricao.trim() || t('thb_card_no_desc')}</div>
+    </div>
+  );
 }
 
 interface TypeSelectorProps {
@@ -43,29 +118,73 @@ interface TypeSelectorProps {
  * a categoria e o "Editar tipo". A lista fecha com Esc, com clique fora ou ao escolher um tipo.
  */
 export function TypeSelector({ triggerId, label, categoryLabel, options, selectedId, favoriteIds, disabled, editDisabled, onSelect, onEdit }: TypeSelectorProps): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const units = useUnits();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [shape, setShape] = useState(SHAPE_ALL);
-  const [menuMax, setMenuMax] = useState(430);
+  const [menuMax, setMenuMax] = useState(LISTA_MAX);
+  const [cartao, setCartao] = useState<CartaoPedido | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const controleRef = useRef<ControleAtraso<CartaoPedido> | null>(null);
+  if (controleRef.current === null) controleRef.current = criarControleAtraso((pedido) => setCartao(pedido));
   const selected = selectedId === null ? null : options.find((o) => o.id === selectedId) ?? null;
   // Filtro "Forma do vão" (só aberturas, e só quando a lista tem mais de uma forma).
   const shapes = shapesPresent(options, OPENING_SHAPE_KINDS);
   const groups = groupTypeChoices(filterTypeChoices(options, query, shapes.length ? shape : SHAPE_ALL), favoriteIds);
+  // Informações da lista: só campos do tipo (nenhuma imagem); calculadas ao abrir, não no botão fechado.
+  const infos = useMemo(() => {
+    const mapa = new Map<string, LinhaInfo[]>();
+    if (open) for (const option of options) mapa.set(option.id, informacoesDoTipo(option.subject, lang, units));
+    return mapa;
+  }, [open, options, lang, units]);
+
+  /** Fecha o cartão e desarma o atraso pendente (saída do mouse, Esc, fechar a lista). */
+  const esconderCartao = (): void => {
+    controleRef.current?.cancelar();
+    setCartao(null);
+  };
+
+  /** Arma o cartão para depois da parada; qualquer outro item cancela o anterior. */
+  const agendarCartao = (option: TypeOption, el: HTMLElement): void => {
+    setCartao(null);
+    controleRef.current?.agendar({ option, rect: el.getBoundingClientRect() });
+  };
 
   // Clique fora do seletor fecha a lista (o clique dentro, no botão ou na lista, não conta).
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent): void => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!wrapRef.current?.contains(e.target as Node)) {
+        esconderCartao();
+        setOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
+  // Esc fecha o cartão mesmo com o foco fora do menu; ao desmontar, o atraso também é cancelado.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      controleRef.current?.cancelar();
+      setCartao((atual) => {
+        if (atual === null) return null;
+        e.preventDefault();
+        return null;
+      });
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      controleRef.current?.cancelar();
+    };
+  }, []);
+
   const close = (focusTrigger: boolean): void => {
+    esconderCartao();
     setOpen(false);
     setQuery('');
     setShape(SHAPE_ALL);
@@ -97,15 +216,19 @@ export function TypeSelector({ triggerId, label, categoryLabel, options, selecte
             aria-haspopup="listbox"
             aria-expanded={open}
             disabled={disabled}
+            onMouseEnter={(e) => {
+              if (selected !== null && !disabled) agendarCartao(selected, e.currentTarget);
+            }}
+            onMouseLeave={esconderCartao}
             onClick={() => {
               // A lista é cortada pela paleta: limita a altura ao espaço que sobra abaixo do botão.
               const room = (wrapRef.current?.closest('aside') ?? document.body).getBoundingClientRect().bottom - (triggerRef.current?.getBoundingClientRect().bottom ?? 0);
-              setMenuMax(Math.max(160, Math.min(430, room - 10)));
+              setMenuMax(Math.max(160, Math.min(LISTA_MAX, room - 10)));
               setOpen((o) => !o);
               setQuery('');
             }}
           >
-            {selected ? <TypeThumb subject={selected.subject} /> : null}
+            {selected ? <TypeThumb subject={selected.subject} size="sm" /> : null}
             <span className="two">
               <b>{selected ? selected.family : selectedId === null && options.length ? t('prc_opt_varied') : '—'}</b>
               <span>{selected ? selected.name : ''}</span>
@@ -136,20 +259,32 @@ export function TypeSelector({ triggerId, label, categoryLabel, options, selecte
                 {groups.map((g) => (
                   <div key={g.family} role="presentation">
                     <div className="fam" role="presentation">{g.family}</div>
-                    {g.items.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="option"
-                        aria-selected={t.id === selectedId}
-                        className={`opt${t.id === selectedId ? ' on' : ''}`}
-                        onClick={() => pick(t.id)}
-                      >
-                        <TypeThumb subject={t.subject} />
-                        <span className="n">{t.name}</span>
-                        <span className="c">{t.code}</span>
-                      </button>
-                    ))}
+                    {g.items.map((t) => {
+                      const linhas = infos.get(t.id) ?? [];
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="option"
+                          aria-selected={t.id === selectedId}
+                          className={`opt${t.id === selectedId ? ' on' : ''}`}
+                          onMouseEnter={(e) => agendarCartao(t, e.currentTarget)}
+                          onMouseLeave={esconderCartao}
+                          onClick={() => pick(t.id)}
+                        >
+                          <TypeThumb subject={t.subject} />
+                          <span className="txt">
+                            <span className="n">{t.name}</span>
+                            {linhas.length > 0 && (
+                              <span className="info">
+                                {linhas.map((linha) => <span key={linha.rotulo}>{linha.rotulo}: {linha.valor}</span>)}
+                              </span>
+                            )}
+                          </span>
+                          <span className="c">{t.code}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ))}
                 {groups.length === 0 && <div className="empty">{t('prc_msg_no_types_found')}</div>}
@@ -162,6 +297,7 @@ export function TypeSelector({ triggerId, label, categoryLabel, options, selecte
           <button id={`${triggerId}-edit`} type="button" className="edit" disabled={editDisabled} onClick={onEdit}>✎ {t('edit_type_btn')}</button>
         </div>
       </div>
+      {cartao !== null && <CartaoTipoFlutuante pedido={cartao} />}
     </div>
   );
 }

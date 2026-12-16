@@ -3,6 +3,7 @@ import { areaPlanIssue, areaPlanOf, copyPlanAnnotations, DEFAULT_AREA_GRAPHICS, 
 import type { Command } from './commands.ts';
 import { dropOrphanViewports } from './sheetCommands.ts';
 import { isRoom, type Id, type Project } from './types.ts';
+import { roomLabelFamiliesOf } from './annotationFamilies.ts';
 import { t as translate, type Lang } from './i18n.ts';
 
 /** Comandos da planta de área e da etiqueta de ambiente (fora do `switch` grande de `commands.ts`). */
@@ -105,10 +106,19 @@ export function applyAreaPlanCommand(p: Project, c: Command, lang: Lang = 'pt'):
         // Cópia: o comando pode ser reaplicado no desfazer/refazer e o array não deve ser compartilhado.
         room.labelFields = [...fields];
       }
+      if (c.familyId === null) delete room.labelFamilyId;
+      else if (c.familyId !== undefined && !roomLabelFamiliesOf(p.settings).some((f) => f.id === c.familyId)) {
+        throw new Error('A família de rótulo de ambiente não existe.');
+      } else if (c.familyId !== undefined) {
+        room.labelFamilyId = c.familyId;
+      }
       return true;
     }
     case 'upsertRoomCategory': {
       if (!c.category.name.trim()) throw new Error(translate(lang, 'md_cmd_category_name'));
+      if (c.category.areaPercent !== undefined && !(Number.isFinite(c.category.areaPercent) && c.category.areaPercent >= 0 && c.category.areaPercent <= 100)) {
+        throw new Error(translate(lang, 'md_cmd_category_area_percent'));
+      }
       const list = p.roomCategories ?? DEFAULT_ROOM_CATEGORIES;
       p.roomCategories = list.some((x) => x.id === c.category.id) ? list.map((x) => (x.id === c.category.id ? c.category : x)) : [...list, c.category];
       return true;

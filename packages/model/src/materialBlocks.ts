@@ -98,6 +98,16 @@ export interface MaterialAparencia {
   textura?: MaterialTextura;
   /** W55: sheen de tecido (aditivo; ausente = a categoria decide). */
   sheen?: { cor?: string; rugosidade?: number; intensidade?: number };
+  /** 0.2.9: tecido sem o lóbulo de sheen (couro: especular suave e relevo de poros). Ausente = categoria decide. */
+  semSheen?: boolean;
+  /** 0.2.9: transmissão difusa 0..1 (voil: parte da luz atravessa o tecido e sai espalhada). Ausente = sem transmissão. */
+  transmissao?: number;
+  /** 0.2.9: folha fina desenhada dos dois lados (cortina): não some com a normal invertida. Ausente = um lado só. */
+  duplaFace?: boolean;
+  /** 0.2.9: absorção por profundidade (Beer–Lambert): `cor` é o que sobra depois de `distanciaM` metros no meio. */
+  absorcao?: { cor: string; distanciaM: number };
+  /** 0.2.9: ondulação da superfície da água: altura (m), comprimento de onda (m) e fase (rad, parâmetro de animação). */
+  ondas?: { amplitudeM: number; comprimentoM?: number; fase?: number };
   /** W55: anisotropia de metal escovado (aditivo; ausente = a categoria decide). */
   anisotropia?: { forca?: number; rotacaoGraus?: number };
   /** W55: relevo do POM em metros (aditivo; sem textura de altura o render não o aplica). */
@@ -180,7 +190,7 @@ export function materialEfetivo(m: Material): MaterialEfetivo {
   };
 }
 
-const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel']);
+const HATCHES: ReadonlySet<string> = new Set(['solid', 'diagonal', 'cross', 'dots', 'gesso', 'none', 'brick', 'concrete', 'timber', 'insulation', 'earth', 'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel', 'horizontal', 'vertical', 'fill', 'grass', 'glass']);
 
 function limpaCamada(c: unknown): PadraoCor | undefined {
   if (!c || typeof c !== 'object') return undefined;
@@ -219,6 +229,26 @@ function limpaSheen(raw: unknown): MaterialAparencia['sheen'] {
   if (typeof o.rugosidade === 'number' && Number.isFinite(o.rugosidade)) out.rugosidade = unit(o.rugosidade, 0);
   if (typeof o.intensidade === 'number' && Number.isFinite(o.intensidade)) out.intensidade = unit(o.intensidade, 0);
   return Object.keys(out).length ? out : undefined;
+}
+
+/** 0.2.9 — absorção por profundidade: cor `#rrggbb` e distância em (0, 100] m; inválida é descartada. */
+function limpaAbsorcao(raw: unknown): MaterialAparencia['absorcao'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.cor !== 'string' || !HEX.test(o.cor)) return undefined;
+  if (typeof o.distanciaM !== 'number' || !Number.isFinite(o.distanciaM) || o.distanciaM <= 0) return undefined;
+  return { cor: o.cor, distanciaM: Math.min(100, o.distanciaM) };
+}
+
+/** 0.2.9 — ondulação: altura em [0, 0,05] m, comprimento em [0,05; 5] m e fase finita. */
+function limpaOndas(raw: unknown): MaterialAparencia['ondas'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.amplitudeM !== 'number' || !Number.isFinite(o.amplitudeM)) return undefined;
+  const out: NonNullable<MaterialAparencia['ondas']> = { amplitudeM: Math.min(0.05, Math.max(0, o.amplitudeM)) };
+  if (typeof o.comprimentoM === 'number' && Number.isFinite(o.comprimentoM)) out.comprimentoM = Math.min(5, Math.max(0.05, o.comprimentoM));
+  if (typeof o.fase === 'number' && Number.isFinite(o.fase)) out.fase = o.fase;
+  return out;
 }
 
 /** W55 — anisotropia do metal escovado: força 0..1 e rotação na faixa do contrato (−360..360). */
@@ -330,6 +360,13 @@ export function normalizarMaterial(m: Material): Material {
     const anisotropia = limpaAnisotropia(a.anisotropia);
     const altura = limpaAltura(a.altura);
     if (sheen) ap.sheen = sheen;
+    if (a.semSheen === true) ap.semSheen = true;
+    if (typeof a.transmissao === 'number' && Number.isFinite(a.transmissao) && a.transmissao >= 0) ap.transmissao = unit(a.transmissao, 0);
+    if (a.duplaFace === true) ap.duplaFace = true;
+    const absorcao = limpaAbsorcao(a.absorcao);
+    const ondas = limpaOndas(a.ondas);
+    if (absorcao) ap.absorcao = absorcao;
+    if (ondas) ap.ondas = ondas;
     if (anisotropia) ap.anisotropia = anisotropia;
     if (altura) ap.altura = altura;
     if (typeof a.normalEscala === 'number' && Number.isFinite(a.normalEscala)) {

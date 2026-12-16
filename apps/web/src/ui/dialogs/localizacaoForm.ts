@@ -88,12 +88,20 @@ export function convergenciaDaLocalizacao(f: FormLocalizacao): number | null {
 }
 
 /**
- * Norte verdadeiro (graus) a partir do ângulo digitado. Na quadrícula UTM, o verdadeiro é o ângulo da
- * quadrícula + a convergência meridiana; no norte verdadeiro o valor já é o final.
+ * Norte verdadeiro (graus) a partir do ângulo digitado. O ângulo é a direção do norte vista do +y do projeto (horário).
+ * A convergência γ é o azimute do norte da quadrícula visto do norte verdadeiro (horário; positiva a leste do meridiano
+ * central no hemisfério norte). Logo o norte da quadrícula está em (verdadeiro + γ) no projeto, e portanto
+ * verdadeiro = quadrícula − γ. No norte verdadeiro o valor digitado já é o final.
+ * Conferido contra a projeção de referência: em São Paulo γ = +0,6514° e, com o +y do projeto no norte verdadeiro, a quadrícula é +0,6514°.
  */
 export function norteVerdadeiroDeAngulo(angulo: number, modo: ModoNorte, convergencia: number | null): number {
-  if (modo === 'quadricula') return normalizarAngulo180(angulo + (convergencia ?? 0));
+  if (modo === 'quadricula') return normalizarAngulo180(angulo - (convergencia ?? 0));
   return normalizarAngulo180(angulo);
+}
+
+/** Inverso de `norteVerdadeiroDeAngulo` na quadrícula: norte da quadrícula = verdadeiro + γ. */
+export function norteQuadriculaDeVerdadeiro(verdadeiro: number, convergencia: number | null): number {
+  return normalizarAngulo180(verdadeiro + (convergencia ?? 0));
 }
 
 /** Parede do nível com o comprimento (m) e o ângulo do eixo em relação ao +y do projeto (graus, horário). */
@@ -149,7 +157,7 @@ export const fusoAutomatico = (longitude: number): number => (Number.isFinite(lo
 /** Rótulo curto do fuso: `UTC−3`, `UTC+0`, `UTC+5,5`. */
 export function rotuloUtc(horas: number): string {
   if (!Number.isFinite(horas)) return '—';
-  const absoluto = String(Math.abs(horas)).replace('.', ',');
+  const absoluto = String(Math.abs(horas)).replace('.', ','); // units-ok: rótulo de fuso horário (UTC±h), não é medida do projeto
   return `UTC${horas < 0 ? '−' : '+'}${absoluto}`;
 }
 
@@ -158,7 +166,7 @@ const numeroOuNulo = (v: number | undefined): number | null => (typeof v === 'nu
 
 /** Formata uma coordenada em graus decimais com até `casas` casas, sem zeros à direita (`-3.7172`). */
 export function formatarGraus(valor: number, casas = 7): string {
-  const texto = valor.toFixed(casas).replace(/\.?0+$/, '');
+  const texto = valor.toFixed(casas).replace(/\.?0+$/, ''); // units-ok: coordenada geográfica em graus decimais (texto de entrada)
   return texto === '-0' ? '0' : texto;
 }
 

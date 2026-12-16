@@ -2,10 +2,10 @@
  * G-materiais — complemento local de mapas PBR (NormalGL / Roughness / AO) para os materiais CC0 `basica:`
  * e verificação do catálogo enxuto com 10 categorias.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MATERIALS, TEXTURAS_BASICAS_MAPAS, createEmptyProject } from '@hestia/model';
+import { DEFAULT_MATERIALS, TEXTURAS_BASICAS_MAPAS, createEmptyProject, materiaisExtras } from '@hestia/model';
 import type { SceneContent } from '@hestia/plugin-api';
 import { idTexturaProcedural, texturaProcedural } from '../../plugins/sceneTexturas.ts';
 import { completarMapasDaBiblioteca } from './complementosTextura.ts';
@@ -73,5 +73,48 @@ describe('G-materiais — 10 materiais prontos CC0 e mapas locais no snapshot', 
     const norm = out.textures.find((t) => t.id === idTexturaProcedural('basica:Tiles093_NormalGL'))!;
     expect(norm.colorSpace).toBe('linear');
     expect(norm.normalConvention).toBe('gl');
+  });
+
+  it('pacote PBR 1K embutido tem <= 50 MB, LICENCAS.md CC0 completo e cobre móveis, esquadrias e fachadas', () => {
+    const pastaWebp = path.resolve(__dirname, '../../../public/texturas-basicas');
+    const chaves = Object.keys(TEXTURAS_BASICAS_MAPAS);
+    expect(chaves.length).toBeGreaterThanOrEqual(10);
+    expect(chaves.length).toBeLessThanOrEqual(16);
+
+    for (const nome of chaves) {
+      expect(existsSync(path.join(pastaWebp, `${nome}.webp`)), `${nome}.webp`).toBe(true);
+      expect(existsSync(path.join(pastaWebp, `${nome}_NormalGL.webp`)), `${nome}_NormalGL.webp`).toBe(true);
+      expect(existsSync(path.join(pastaWebp, `${nome}_Roughness.webp`)), `${nome}_Roughness.webp`).toBe(true);
+      if (TEXTURAS_BASICAS_MAPAS[nome]?.ao) {
+        expect(existsSync(path.join(pastaWebp, `${nome}_AO.webp`)), `${nome}_AO.webp`).toBe(true);
+      }
+    }
+
+    const totalBytes = readdirSync(pastaWebp)
+      .filter((f) => f.endsWith('.webp'))
+      .reduce((acc, f) => acc + statSync(path.join(pastaWebp, f)).size, 0);
+    expect(totalBytes).toBeGreaterThan(1_000_000);
+    expect(totalBytes).toBeLessThanOrEqual(50 * 1024 * 1024);
+
+    const licencas = readFileSync(path.join(pastaWebp, 'LICENCAS.md'), 'utf8');
+    expect(licencas).toContain('CC0 1.0');
+    for (const nome of chaves) expect(licencas).toContain(nome);
+
+    const esperados = [
+      // Móveis
+      'mat_mdf_branco', 'mat_carvalho_claro', 'mat_nogueira', 'mat_freijo', 'mat_laca_preta',
+      'mat_laca_branca', 'mat_granito_sao_gabriel', 'mat_quartzo_branco', 'mat_inox', 'mat_vidro_fume',
+      // Esquadrias
+      'mat_aluminio_preto', 'mat_aluminio_branco', 'mat_aluminio_bronze', 'mat_aluminio_anodizado',
+      'mat_pvc_branco', 'mat_pvc_amadeirado',
+      // Fachadas
+      'mat_pintura_texturizada', 'mat_tijolinho_ingles', 'mat_concreto_aparente', 'mat_pedra_fachada',
+      'mat_porcelanato_fachada', 'mat_madeira_fachada', 'mat_acm_fachada',
+    ];
+    for (const lang of ['pt', 'en', 'es'] as const) {
+      const lista = materiaisExtras(lang);
+      const ids = new Set(lista.map((m) => m.id));
+      for (const id of esperados) expect(ids.has(id), `${lang}:${id}`).toBe(true);
+    }
   });
 });

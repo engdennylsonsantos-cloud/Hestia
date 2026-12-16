@@ -192,6 +192,14 @@ pub fn raster_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
     limits.max_color_attachment_bytes_per_sample = limits
         .max_color_attachment_bytes_per_sample
         .max(crate::gbuffer::GBUFFER_BYTES_PER_SAMPLE.min(adapter.max_color_attachment_bytes_per_sample));
+    // O módulo dos raios lê G-buffer, sondas, céu visto, nuvens e coleta: 17 texturas (o padrão é 16).
+    limits.max_sampled_textures_per_shader_stage = limits
+        .max_sampled_textures_per_shader_stage
+        .max(24.min(adapter.max_sampled_textures_per_shader_stage));
+    // Acumulador da indireta no repouso em 4K (167 MB) passa do padrão de 128 MB.
+    limits.max_storage_buffer_binding_size = limits
+        .max_storage_buffer_binding_size
+        .max(limits.max_buffer_size.min(adapter.max_storage_buffer_binding_size));
     limits
 }
 

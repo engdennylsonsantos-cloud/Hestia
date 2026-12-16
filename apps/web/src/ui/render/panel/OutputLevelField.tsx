@@ -1,5 +1,5 @@
 /**
- * Nível de qualidade da imagem final (0.2.8): Rascunho / Boa / Alta / Máxima, cada um com o tempo
+ * Nível de qualidade da imagem final (0.2.8): Rápido / Bom / Alto / Máximo, cada um com o tempo
  * estimado em Full HD escalado pela resolução escolhida. Escolher um nível fixa o teto de amostras por
  * pixel; o número exato mora em "Avançado" (`OutputSection`). Valor digitado que não bate com nenhum
  * nível aparece como "Personalizado". O tempo é só estimativa (RX 580, 1080p) e o texto diz isso.

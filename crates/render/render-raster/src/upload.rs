@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot, UvSource};
+use render_core::scene::{AlphaMode, MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot, UvSource};
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
@@ -109,6 +109,8 @@ pub struct SceneUpload {
     pub upload_bytes: u64,
     /// Tabela de materiais da cena. O índice 0 é o neutro de fallback (entidade sem material).
     pub materials: Vec<MaterialEntry>,
+    /// Id de cena de cada entrada de `materials` (mesmo índice; vazio no neutro e em grupos sem material).
+    pub material_ids: Vec<String>,
 }
 
 struct CachedMesh {
@@ -276,6 +278,17 @@ impl MeshUploader {
         let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
         let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
         gpu_material.extents = extents;
+        // 0.2.9: o código de sheen (peso, rugosidade, ganho da cor) viaja em `extents.w` (reservado); o `gbuffer.wgsl` o grava em `gbuffer.ext.a`.
+        gpu_material.extents[3] = crate::material_optics::sheen_code_of_material(material) as f32;
+        // 0.2.9: a óptica de água/tecido translúcido vai à prévia pelo passe alfa (só materiais transparentes; o GBuffer não os vê).
+        if is_transparent_material(material.alpha_mode, material.opacity) {
+            if let Some(o) = crate::material_optics::preview_optics(material) {
+                gpu_material.extents[3] = o.extents_w;
+                gpu_material.ext[..3].copy_from_slice(&o.ext_xyz);
+                gpu_material.emissive[..3].copy_from_slice(&o.emissive_rgb);
+                gpu_material.emissive[3] = 0.0;
+            }
+        }
         MaterialEntry::plain(gpu_material, material.double_sided)
             .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
             .with_textures(color, normal, rough, metal, ao, emissive)
@@ -323,6 +336,7 @@ impl MeshUploader {
         // Tabela de materiais: a ordem é a da primeira aparição (determinística). Índice 0 = neutro.
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
         let mut material_index: HashMap<u64, u32> = HashMap::new();
+        let mut material_ids: Vec<String> = vec![String::new()];
 
         for entity in scene.entities.iter().chain(extra_entities) {
             if !entity.visible {
@@ -384,16 +398,33 @@ impl MeshUploader {
             }
             let mut draws = Vec::with_capacity(ranges.len());
             for (first_index, index_count, material) in ranges {
+                // Piscina: revestimento interno (não-água) pode chegar com opacidade < 1 no catálogo; na
+                // prévia precisa subir opaco junto com o BVH para receber sombras/GI e alinhar à captura.
+                let force_opaque = entity.kind == "pool"
+                    && material.is_some_and(|m| crate::material_optics::water_params(m).is_none() && is_transparent_material(m.alpha_mode, m.opacity));
                 // `uvSource = mesh` sem UVs na malha: usa o fator de cor, sem textura (W9).
                 let uv_fallback = material.is_some_and(|m| m.uv_source == UvSource::Mesh && !m.textures.is_empty()) && !mesh_has_uvs;
                 if uv_fallback {
                     uv_fallback_groups += 1;
                 }
-                let signature = material_signature(material, config, extents) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
+                let signature = material_signature(material, config, extents)
+                    ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 }
+                    ^ if force_opaque { 0x517c_c1b7_2722_0a95 } else { 0 };
                 let index = if let Some(index) = material_index.get(&signature) {
                     *index
                 } else {
-                    let entry = match material {
+                    let opaque_clone;
+                    let eff_material = match material {
+                        Some(m) if force_opaque => {
+                            let mut c = m.clone();
+                            c.alpha_mode = AlphaMode::Opaque;
+                            c.opacity = 1.0;
+                            opaque_clone = c;
+                            Some(&opaque_clone)
+                        }
+                        other => other,
+                    };
+                    let entry = match eff_material {
                         Some(material) if uv_fallback => {
                             let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
                             gpu_material.mapping[3] = 0.0;
@@ -406,6 +437,7 @@ impl MeshUploader {
                     };
                     let index = materials.len() as u32;
                     materials.push(entry);
+                    material_ids.push(material.map(|m| m.id.clone()).unwrap_or_default());
                     material_index.insert(signature, index);
                     index
                 };
@@ -435,6 +467,7 @@ impl MeshUploader {
             uv_fallback_groups,
             upload_bytes,
             materials,
+            material_ids,
         }
     }
 

@@ -1,4 +1,4 @@
-import type { CellContent, OpeningType, ResolvedCell, ResolvedLayout } from '@hestia/model';
+import type { CellContent, Id, OpeningType, ResolvedCell, ResolvedLayout } from '@hestia/model';
 import { FRAMELESS_CLEARANCE_DEFAULT } from '@hestia/model';
 import type { OpeningGeometry } from './types.ts';
 import { addPart, box, makeCtx, type Ctx } from './openingModelContext.ts';
@@ -124,7 +124,9 @@ export function buildLeafCell(c: Ctx, cell: ResolvedCell, content: Leaf, leafBas
   for (const x of sc.parts) {
     if (FRAME_ROLES.has(x.role)) continue;
     if (x.leaf !== undefined) count = Math.max(count, x.leaf + 1);
-    c.parts.push(shiftPart(x, cellPartId(x.id, cell.id, content.leaves), dt, dz, leafBase));
+    const moved = shiftPart(x, cellPartId(x.id, cell.id, content.leaves), dt, dz, leafBase);
+    if (content.options.leafMaterialId && x.material === 'leaf') moved.materialId = content.options.leafMaterialId;
+    c.parts.push(moved);
   }
   for (const o of sc.openings) {
     count = Math.max(count, o.leaf + 1);
@@ -211,20 +213,20 @@ export function buildGlassCell(c: Ctx, l: ResolvedLayout, cell: ResolvedCell, co
 }
 
 /** Painel cego: placa opaca da espessura do conteúdo, no rebaixo do perfil vizinho (mesma regra do vidro). */
-export function buildPanelCell(c: Ctx, l: ResolvedLayout, cell: ResolvedCell, thickness: number): void {
+export function buildPanelCell(c: Ctx, l: ResolvedLayout, cell: ResolvedCell, thickness: number, materialId?: Id): void {
   const r = rebateOf(c, l, cell);
   const ext = Object.fromEntries(EDGES.map((e) => [e, r[e].ext])) as Record<Edge, number>;
-  addPart(c, `panel-${cell.id}`, 'leafPanel', 'leaf', plateBox(c, cell, thickness, ext));
+  addPart(c, `panel-${cell.id}`, 'leafPanel', 'leaf', plateBox(c, cell, thickness, ext), materialId ? { materialId } : {});
 }
 
 /** Veneziana: aletas horizontais na luz (`blades` aletas, ou passo de 0,055 como a folha de veneziana). */
-export function buildLouverCell(c: Ctx, cell: ResolvedCell, blades?: number): void {
+export function buildLouverCell(c: Ctx, cell: ResolvedCell, blades?: number, materialId?: Id): void {
   const u = cell.luz;
   const n = blades && blades > 0 ? Math.floor(blades) : Math.max(1, Math.floor((u.z1 - u.z0) / 0.055));
   const pitch = (u.z1 - u.z0) / n;
   const th = Math.min(0.035, pitch * 0.65);
   for (let k = 0; k < n; k++) {
     const z = u.z0 + k * pitch + (pitch - th) / 2;
-    addPart(c, `louver-${cell.id}-${k}`, 'leafPanel', 'leaf', box(u.t0, u.t1, c.Cd - c.L / 2, c.Cd + c.L / 2, z, z + th));
+    addPart(c, `louver-${cell.id}-${k}`, 'leafPanel', 'leaf', box(u.t0, u.t1, c.Cd - c.L / 2, c.Cd + c.L / 2, z, z + th), materialId ? { materialId } : {});
   }
 }

@@ -19,6 +19,8 @@ import {
   isSlab,
   isCeiling,
   isStair,
+  isPool,
+  isBrise,
   isTerrain,
   isTerrainRegion,
   isColumn,
@@ -54,7 +56,7 @@ import { fmtNum, t as traduz, toolLabel, useT, type Lang } from '../editor/i18n.
 import { editViewRange, restoreViewRangeDefault } from '../editor/viewRangeActions.ts';
 import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { definirDisciplinaDaPlanta, definirDisciplinaDaPlantaPadrao, renomearPlanta, rotuloDaDisciplina } from '../editor/planViewActions.ts';
-import { setGridStep, setRoofProjection, setSnap, useUi } from '../editor/state.ts';
+import { setGridStep, setSnap, useUi } from '../editor/state.ts';
 import { avisoLimiteInclinacao, grauDeRad, inclinarParedes, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 import { avisoSemNivelAcima, proximoNivelAcima, setBaseNoPiso, setTopoNoPiso } from '../editor/wallFloorActions.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
@@ -74,6 +76,8 @@ import { useAdiado, useAdiadoEmSegundoPlano } from './useAdiado.ts';
 import { clienteAvisosCompartilhado } from '../editor/avisosCliente.ts';
 import { CeilingProperties } from './CeilingProperties.tsx';
 import { StairProperties } from './StairProperties.tsx';
+import { PoolProperties } from './PoolProperties.tsx';
+import { BriseProperties } from './BriseProperties.tsx';
 import { RampProperties } from './RampProperties.tsx';
 import { GuardaCorpoProperties } from './GuardaCorpoProperties.tsx';
 import { MassProperties } from './MassProperties.tsx';
@@ -89,6 +93,7 @@ import { ColumnProperties } from './ColumnProperties.tsx';
 import { BeamProperties } from './BeamProperties.tsx';
 import { FootingProperties } from './FootingProperties.tsx';
 import { ComponentProperties } from './ComponentProperties.tsx';
+import { NovoCircuitoComSelecao } from './circuitos/NovoCircuitoComSelecao.tsx';
 import { FurnitureProps } from './FurnitureProps.tsx';
 import { GridProperties } from './GridProperties.tsx';
 import { gradeDaSelecao } from './gridUi.ts';
@@ -411,6 +416,27 @@ function OpeningProps({ items }: { items: Opening[] }): ReactElement {
         )}
         <Row label={t('prc_fld_flip_hand')} htmlFor="p-hand"><Check id="p-hand" checked={hand.value} mixed={hand.mixed} onChange={(v) => patch(ids, { flipHand: v })} /></Row>
         <Row label={t('prc_fld_flip_facing')} htmlFor="p-facing"><Check id="p-facing" checked={facing.value} mixed={facing.mixed} onChange={(v) => patch(ids, { flipFacing: v })} /></Row>
+        {single && (
+          <Row label={t(single.kind === 'window' ? 'prc_fld_sill_stone' : 'prc_fld_threshold_stone')} htmlFor="p-stone-ov">
+            <select
+              id="p-stone-ov"
+              className="select"
+              value={(() => {
+                const v = single.kind === 'window' ? single.sillStoneEnabled : single.thresholdEnabled;
+                return v === true ? 'on' : v === false ? 'off' : '';
+              })()}
+              onChange={(e) => {
+                const raw = e.target.value;
+                const val = raw === 'on' ? true : raw === 'off' ? false : undefined;
+                patch(ids, single.kind === 'window' ? { sillStoneEnabled: val } : { thresholdEnabled: val });
+              }}
+            >
+              <option value="">{t('prc_opt_stone_default')}</option>
+              <option value="on">{t('prc_opt_stone_on')}</option>
+              <option value="off">{t('prc_opt_stone_off')}</option>
+            </select>
+          </Row>
+        )}
       </Group>
       <Group title={t('prc_pgrp_dimensions')} stateKey="dimensions" open={!!single}>
         {type && single && (
@@ -484,7 +510,6 @@ function ViewProps(): ReactElement {
     showGrid: u.showGrid,
     gridStep: u.gridStep,
     showUnderlay: u.showUnderlay,
-    showRoofProjection: u.showRoofProjection,
     wallHeight: u.options.wallHeight,
   })));
   const lvl = p.levels.find((l) => l.id === s.levelId);
@@ -544,7 +569,6 @@ function ViewProps(): ReactElement {
         </Row>
         <Row label={t('prc_fld_underlay')}><Check id="v-under" checked={s.showUnderlay} onChange={(v) => useUi.setState({ showUnderlay: v })} /></Row>
         <UnderlayRow /><OrigemEixosRow />
-        <Row label={t('prc_fld_roof_projection')}><Check id="v-roofproj" checked={s.showRoofProjection} onChange={(v) => setRoofProjection(v)} /></Row>
         <Row label={t('prc_fld_debug_joins')}><Check id="v-debugjoins" checked={p.settings.debugJoins} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { debugJoins: v } })} /></Row>
         <Row label={t('prc_fld_detail_level')} htmlFor="v-detail">
           <select id="v-detail" className="select" value={p.settings.detail} onChange={(e) => editor.store.exec({ type: 'setSettings', patch: { detail: e.target.value as DetailLevel } })}>
@@ -577,7 +601,7 @@ const GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 5];
 export function Properties(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
-  // O painel lê a seleção num desenho de prioridade baixa: o clique/caixa não espera o painel.
+  // O corpo pesado do painel lê a seleção num desenho de prioridade baixa: o clique/caixa responde sem esperá-lo (custa 1 commit; a faixa não é adiada).
   const sel = useDeferredValue(useUi((s) => s.selection));
   // Na planta de área, cotas/textos vivem em `plan.annotations`; no corte/elevação, em `SectionView.annotations`: a
   // seleção precisa procurar na vista certa, não no nível.
@@ -603,10 +627,12 @@ export function Properties(): ReactElement {
   const columns = els.filter(isColumn);
   const beams = els.filter(isBeam);
   const footings = els.filter(isFooting);
+  const pools = els.filter(isPool);
+  const brises = els.filter(isBrise);
   // Grade é do projeto, não elemento: a seleção dela é um id que não está em `elements`.
   const grade = gradeDaSelecao(p, sel);
-  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + railings.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
-  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, railings, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
+  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + brises.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
+  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, brises, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
   const labelComponentes = components.length > 0 && components.length === count ? (components.length > 1 ? 'Componentes' : 'Componente') : null;
   const tool = useUi((s) => s.tool);
   const placing = count === 0 && hasPlacementProperties(tool);
@@ -622,6 +648,7 @@ export function Properties(): ReactElement {
         {t('properties_title')}
       </PanelHead>
       <LabelScroll>
+        <NovoCircuitoComSelecao ids={sel} alvo={editor.store} />
         {activeView === 'face' ? <FaceStudioProperties />
           : perim.active ? <PerimeterEdgePanel />
           : kinds === 1 && walls.length > 0 ? <WallProps walls={walls} />
@@ -632,7 +659,9 @@ export function Properties(): ReactElement {
           : kinds === 1 && roofs.length > 0 ? <RoofProperties roofs={roofs} />
           : kinds === 1 && stairs.length > 0 ? <StairProperties stairs={stairs} />
           : kinds === 1 && ramps.length > 0 ? <RampProperties ramps={ramps} />
+          : kinds === 1 && pools.length > 0 ? <PoolProperties pools={pools} />
           : kinds === 1 && railings.length > 0 ? <GuardaCorpoProperties railings={railings} />
+          : kinds === 1 && brises.length > 0 ? <BriseProperties brises={brises} />
           : kinds === 1 && massas.length > 0 ? <MassProperties massas={massas} />
           : kinds === 1 && rooms.length > 0 ? <RoomProperties rooms={rooms} />
           : kinds === 1 && generics.length > 0 ? <GenericProps items={generics} />

@@ -69,6 +69,16 @@ pub const LIGHT_DIRECTION_UNIT_EPSILON: f32 = 1.0e-3;
 pub const EMISSIVE_INTENSITY_MAX: f32 = 1_000.0;
 // spec: W55 §1 — rugosidade default do sheen (glTF direto) quando o material só declara a cor.
 pub const SHEEN_ROUGHNESS_DEFAULT: f32 = 0.5;
+// spec: 0.2.9 materiais-pro §1 — comprimento de onda padrão da ondulação da água (metros).
+pub const RIPPLE_WAVELENGTH_DEFAULT_M: f32 = 0.35;
+// spec: 0.2.9 materiais-pro §1 — teto da amplitude da ondulação (metros; acima disso a superfície deixa de ser "leve").
+pub const RIPPLE_AMPLITUDE_MAX_M: f32 = 0.05;
+// spec: 0.2.9 materiais-pro §1 — faixa do comprimento de onda da ondulação (metros).
+pub const RIPPLE_WAVELENGTH_MIN_M: f32 = 0.05;
+// spec: 0.2.9 materiais-pro §1 — teto do comprimento de onda da ondulação (metros).
+pub const RIPPLE_WAVELENGTH_MAX_M: f32 = 5.0;
+// spec: 0.2.9 materiais-pro §1 — distância máxima de referência da absorção (metros).
+pub const ABSORPTION_DISTANCE_MAX_M: f32 = 100.0;
 // spec: W55 §1 — teto da força de anisotropia (1 desliga o eixo menor; o shader limita a 0,999).
 pub const ANISOTROPY_STRENGTH_MAX: f32 = 1.0;
 // spec: W55 §1 — rotação da anisotropia no plano tangente, em graus (uma volta completa).

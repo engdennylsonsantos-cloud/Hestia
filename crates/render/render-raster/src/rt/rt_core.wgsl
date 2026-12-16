@@ -21,6 +21,8 @@ const MISS: u32 = 0xffffffffu;
 const SLAB_DIR_EPSILON: f32 = 1e-5;
 // fonte: Möller–Trumbore; |det| ≤ 1e-9 é triângulo degenerado/coplanar ao raio (mesmo valor do oráculo em CPU).
 const DET_EPSILON: f32 = 1e-9;
+// Margem baricêntrica estanque para juntas com 0 mm de folga entre malhas vizinhas (parede × laje).
+const TRI_EDGE_EPS: f32 = 1e-5;
 
 struct Node {
     left_min: vec3<f32>,
@@ -87,12 +89,12 @@ fn tri_hit(tri: Tri, origin: vec3<f32>, dir: vec3<f32>, t_min: f32, limit: f32) 
     let inv_det = 1.0 / det;
     let tvec = origin - tri.v0;
     let u = dot(tvec, pvec) * inv_det;
-    if (u < 0.0 || u > 1.0) {
+    if (u < -TRI_EDGE_EPS || u > 1.0 + TRI_EDGE_EPS) {
         return vec3<f32>(-1.0, 0.0, 0.0);
     }
     let qvec = cross(tvec, tri.e1);
     let v = dot(dir, qvec) * inv_det;
-    if (v < 0.0 || u + v > 1.0) {
+    if (v < -TRI_EDGE_EPS || u + v > 1.0 + TRI_EDGE_EPS) {
         return vec3<f32>(-1.0, 0.0, 0.0);
     }
     let t = dot(tri.e2, qvec) * inv_det;

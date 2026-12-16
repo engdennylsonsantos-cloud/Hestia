@@ -1,13 +1,15 @@
 import type { SketchDraft, SketchTarget, SkeletonStep } from '@hestia/geom';
 import type { PerimeterModifyKind } from '@hestia/tools';
-import { DEFAULT_CEILING_HEIGHT, isFloor, isRoof, isSlab, type Id, type Project, type Roof } from '@hestia/model';
+import { DEFAULT_CEILING_HEIGHT, isFloor, isRoof, isSlab, locateDetailRegion, type Id, type Project, type Roof } from '@hestia/model';
 import {
   OUTLINE_LOCKED_MSG,
   PerimeterTool,
+  MODOS_DAS_FERRAMENTAS,
   type ToolId,
   SKETCH_DEFAULTS,
   commitPerimeter,
   draftFromElement,
+  draftFromRegion,
   perimeterOptionsOf,
   setDefaults,
   setSegSlope,
@@ -68,6 +70,10 @@ function iniciais(target: SketchTarget, o: ToolOptions): { typeId?: Id; opts: Pe
       return { typeId: o.slabTypeId, opts: { ...padrao, extendToCore: false, heightOffset: o.slabOffset } };
     case 'ceiling':
       return { typeId: o.ceilingTypeId, opts: { ...padrao, extendToCore: false, heightOffset: o.ceilingOffset ?? DEFAULT_CEILING_HEIGHT } };
+    case 'filledRegion':
+      return { typeId: o.regionTypeId, opts: { ...padrao, extendToCore: false, heightOffset: 0, regionTypeId: o.regionTypeId, regionPosition: o.regionPosition ?? 'front' } };
+    case 'pool':
+      return { typeId: o.poolTypeId, opts: { ...padrao, extendToCore: false, heightOffset: 0 } };
   }
 }
 
@@ -80,6 +86,11 @@ function opcoesDe(s: Sessao, env: ToolEnv): CommitPerimeterOptions {
   const base = { typeId: s.typeId, levelId: s.levelId, origin: s.tool.origin(), ...(env.cotaDoTerreno ? { cotaDoTerreno: env.cotaDoTerreno.bind(env) } : {}) };
   const o = s.opts;
   if (s.target === 'roof') return { ...base, overhang: o.overhang, slopePct: o.slopePct };
+  // Região preenchida: anotação de vista. Na planta de área ou de disciplina nasce nela; o tipo e a posição vêm da barra.
+  if (s.target === 'filledRegion') {
+    const planId = env.planViewId?.() ?? env.areaPlanId?.() ?? undefined;
+    return { typeId: o.regionTypeId ?? s.typeId, levelId: s.levelId, position: o.regionPosition ?? 'front', ...(planId ? { planId } : {}) };
+  }
   return { ...base, extendToCore: o.extendToCore, heightOffset: o.heightOffset, linkToWalls: o.linkToWalls, followRoom: o.followRoom };
 }
 
@@ -116,11 +127,34 @@ export class PerimeterMode {
     this.abrir({ tool: new PerimeterTool(this.porta.env(), target), target, levelId: ui.levelId, typeId, opts });
   }
 
+  /**
+   * "Editar perímetro" de uma região preenchida (anotação de planta). Fora da planta (corte e elevação), ou com a região
+   * de outra vista, é recusada com a mesma mensagem dos elementos sem perímetro editável.
+   */
+  editRegion(id: Id): void {
+    if (this.recusaSeAberto()) return;
+    const p = this.porta.projeto();
+    const ui = useUi.getState();
+    const at = locateDetailRegion(p, id, ui.levelId);
+    const d = draftFromRegion(p, id);
+    if (!at || !d || at.sectionId || ui.view !== 'plan') {
+      this.dizer({ key: 'edc_perim_not_editable' });
+      return;
+    }
+    const tool = new PerimeterTool(this.porta.env(), 'filledRegion');
+    tool.loadDraft(d);
+    const selecaoAnterior = [...ui.selection];
+    const opts: PerimeterBarOptions = { overhang: SKETCH_DEFAULTS.overhang, slopePct: SKETCH_DEFAULTS.slopePct, extendToCore: false, heightOffset: 0, regionTypeId: at.region.typeId, regionPosition: at.region.position ?? 'front' };
+    this.abrir({ tool, target: 'filledRegion', editing: id, levelId: at.levelId, opts, selecaoAnterior });
+  }
+
   /** "Editar perímetro": abre o modo com o contorno do elemento. Elemento sem perímetro editável é recusado na barra. */
   edit(id: Id): void {
     if (this.recusaSeAberto()) return;
     const p = this.porta.projeto();
     const el = p.elements[id];
+    // Região preenchida não é elemento do modelo: tem a abertura própria.
+    if (!el && locateDetailRegion(p, id)) return this.editRegion(id);
     const d = draftFromElement(p, id);
     const opts = perimeterOptionsOf(p, id);
     if (!el || !d || !opts || !('levelId' in el)) {
@@ -150,7 +184,7 @@ export class PerimeterMode {
       this.dizer(r.message);
       return;
     }
-    const existing = s.editing ? this.porta.projeto().elements[s.editing] : undefined;
+    const existing = s.editing && s.target !== 'filledRegion' ? this.porta.projeto().elements[s.editing] : undefined;
     const alreadyChosen = isRoof(existing) && existing.closeStepGaps !== undefined;
     const env = this.porta.env();
     env.transaction(s.editing ? 'edc_perim_undo_edit' : 'edc_perim_undo_create', () => {
@@ -278,6 +312,11 @@ export class PerimeterMode {
   setOptions(patch: Partial<PerimeterBarOptions>): void {
     this.comSessao((s) => {
       s.opts = { ...s.opts, ...patch };
+      // Região preenchida: a última escolha de tipo e posição vale para as próximas regiões.
+      if (s.target === 'filledRegion' && !s.editing && (patch.regionTypeId !== undefined || patch.regionPosition !== undefined)) {
+        const cur = useUi.getState().options;
+        useUi.setState({ options: { ...cur, regionTypeId: s.opts.regionTypeId, regionPosition: s.opts.regionPosition } });
+      }
       if (s.target === 'roof' && (patch.overhang !== undefined || patch.slopePct !== undefined)) {
         s.tool.loadDraft(setDefaults(s.tool.draft(), { overhang: s.opts.overhang, slopePct: s.opts.slopePct }));
       }
@@ -304,7 +343,13 @@ export class PerimeterMode {
    */
   intercepta(id: ToolId): boolean {
     if (!this.ativo) {
+      // No 3D, piso/laje/forro/telhado declaram 'sim' e desenham direto (onda 2): não abrem o esboço na planta.
+      if (useUi.getState().view === '3d' && MODOS_DAS_FERRAMENTAS[id]?.tresD === 'sim') return false;
       const alvo = alvoDaFerramenta(id);
+      const ui = useUi.getState();
+      // Em corte/elevação e na planta de área a região continua com a ferramenta de polígono: o esboço de perímetro é de
+      // modelo e não é liberado nessas vistas (a planta de área aceita apenas anotações).
+      if (alvo === 'filledRegion' && (ui.view === 'section' || (ui.planKind === 'area' && ui.view !== '3d'))) return false;
       if (alvo) this.begin(alvo);
       return alvo !== null;
     }
@@ -360,7 +405,9 @@ export class PerimeterMode {
 
   private abrir(s: Sessao): void {
     this.sessao = s;
-    useUi.setState({ view: 'plan', sectionId: null, levelId: s.levelId, selection: [], hover: null });
+    // A região preenchida não troca a planta ativa (de área ou de disciplina): ela mora na vista onde foi aberta.
+    if (s.target === 'filledRegion') useUi.setState({ view: 'plan', sectionId: null, selection: [], hover: null });
+    else useUi.setState({ view: 'plan', sectionId: null, levelId: s.levelId, selection: [], hover: null });
     this.porta.ativar(s.tool);
     s.tool.setShape('line');
     this.porta.atualizar();

@@ -1,0 +1,112 @@
+/** Shard do diálogo de projeções entre plantas (issue #64). Prefixo `proj_`. */
+export const PT_PROJECOES = {
+  proj_title: 'Projeções',
+  proj_sub: 'Projeções desta planta',
+  proj_col_source: 'Planta de origem',
+  proj_col_content: 'O que trazer',
+  proj_col_style: 'Estilo de linha',
+  proj_content_all: 'Tudo',
+  proj_content_outline: 'Contorno externo',
+  proj_add: 'Adicionar planta',
+  proj_remove: 'Remover projeção',
+  proj_hint: 'A visibilidade é decidida só na planta de origem. Vêm só elementos do modelo e só linhas, sem preenchimento; cotas, textos, eixos e etiquetas ficam na origem. As projeções da planta de origem não vêm junto.',
+  proj_empty: 'Nenhuma planta de origem disponível.',
+  proj_only_floor: 'Só em planta de piso.',
+  proj_undo: 'Projeções',
+} as const;
+
+export const EN_PROJECOES: Record<keyof typeof PT_PROJECOES, string> = {
+  proj_title: 'Projections',
+  proj_sub: 'Projections of this plan',
+  proj_col_source: 'Source plan',
+  proj_col_content: 'What to bring',
+  proj_col_style: 'Line style',
+  proj_content_all: 'Everything',
+  proj_content_outline: 'Outer outline',
+  proj_add: 'Add plan',
+  proj_remove: 'Remove projection',
+  proj_hint: 'Visibility is decided only in the source plan. Only model elements come through, and only as lines without fill; dimensions, text, grids and tags stay in the source. The source plan projections are not included.',
+  proj_empty: 'No source plan available.',
+  proj_only_floor: 'Floor plans only.',
+  proj_undo: 'Projections',
+};
+
+export const ES_PROJECOES: Record<keyof typeof PT_PROJECOES, string> = {
+  proj_title: 'Proyecciones',
+  proj_sub: 'Proyecciones de esta planta',
+  proj_col_source: 'Planta de origen',
+  proj_col_content: 'Qué traer',
+  proj_col_style: 'Estilo de línea',
+  proj_content_all: 'Todo',
+  proj_content_outline: 'Contorno exterior',
+  proj_add: 'Añadir planta',
+  proj_remove: 'Quitar proyección',
+  proj_hint: 'La visibilidad se decide solo en la planta de origen. Solo vienen elementos del modelo y solo líneas, sin relleno; cotas, textos, ejes y etiquetas se quedan en el origen. Las proyecciones de la planta de origen no se incluyen.',
+  proj_empty: 'No hay ninguna planta de origen disponible.',
+  proj_only_floor: 'Solo en planta de piso.',
+  proj_undo: 'Proyecciones',
+};
+
+export const DE_PROJECOES: Record<keyof typeof PT_PROJECOES, string> = {
+  proj_title: 'Projektionen',
+  proj_sub: 'Projektionen dieses Grundrisses',
+  proj_col_source: 'Quellgrundriss',
+  proj_col_content: 'Was übernehmen',
+  proj_col_style: 'Linienstil',
+  proj_content_all: 'Alles',
+  proj_content_outline: 'Außenumriss',
+  proj_add: 'Grundriss hinzufügen',
+  proj_remove: 'Projektion entfernen',
+  proj_hint: 'Die Sichtbarkeit wird nur im Quellgrundriss entschieden. Es kommen nur Modellelemente und nur Linien ohne Füllung; Maße, Texte, Achsen und Beschriftungen bleiben in der Quelle. Die Projektionen des Quellgrundrisses werden nicht mit übernommen.',
+  proj_empty: 'Kein Quellgrundriss verfügbar.',
+  proj_only_floor: 'Nur in Grundrissen.',
+  proj_undo: 'Projektionen',
+};
+
+export const FR_PROJECOES: Record<keyof typeof PT_PROJECOES, string> = {
+  proj_title: 'Projections',
+  proj_sub: 'Projections de ce plan',
+  proj_col_source: 'Plan source',
+  proj_col_content: 'À reprendre',
+  proj_col_style: 'Style de ligne',
+  proj_content_all: 'Tout',
+  proj_content_outline: 'Contour extérieur',
+  proj_add: 'Ajouter un plan',
+  proj_remove: 'Retirer la projection',
+  proj_hint: 'La visibilité se décide uniquement dans le plan source. Seuls les éléments du modèle arrivent, et uniquement en lignes sans remplissage ; cotations, textes, axes et étiquettes restent dans la source. Les projections du plan source ne sont pas reprises.',
+  proj_empty: 'Aucun plan source disponible.',
+  proj_only_floor: 'Plans d’étage uniquement.',
+  proj_undo: 'Projections',
+};
+
+export const IT_PROJECOES: Record<keyof typeof PT_PROJECOES, string> = {
+  proj_title: 'Proiezioni',
+  proj_sub: 'Proiezioni di questa pianta',
+  proj_col_source: 'Pianta di origine',
+  proj_col_content: 'Cosa riportare',
+  proj_col_style: 'Stile di linea',
+  proj_content_all: 'Tutto',
+  proj_content_outline: 'Contorno esterno',
+  proj_add: 'Aggiungi pianta',
+  proj_remove: 'Rimuovi proiezione',
+  proj_hint: 'La visibilità si decide solo nella pianta di origine. Arrivano solo elementi del modello e solo linee, senza riempimento; quote, testi, assi ed etichette restano nell’origine. Le proiezioni della pianta di origine non vengono incluse.',
+  proj_empty: 'Nessuna pianta di origine disponibile.',
+  proj_only_floor: 'Solo nelle piante di piano.',
+  proj_undo: 'Proiezioni',
+};
+
+export const PL_PROJECOES: Record<keyof typeof PT_PROJECOES, string> = {
+  proj_title: 'Projekcje',
+  proj_sub: 'Projekcje tego rzutu',
+  proj_col_source: 'Rzut źródłowy',
+  proj_col_content: 'Co przenieść',
+  proj_col_style: 'Styl linii',
+  proj_content_all: 'Wszystko',
+  proj_content_outline: 'Obrys zewnętrzny',
+  proj_add: 'Dodaj rzut',
+  proj_remove: 'Usuń projekcję',
+  proj_hint: 'Widoczność jest ustalana tylko w rzucie źródłowym. Przenoszone są wyłącznie elementy modelu i tylko linie bez wypełnienia; wymiary, teksty, osie i etykiety pozostają w źródle. Projekcje rzutu źródłowego nie są dołączane.',
+  proj_empty: 'Brak dostępnego rzutu źródłowego.',
+  proj_only_floor: 'Tylko w rzutach kondygnacji.',
+  proj_undo: 'Projekcje',
+};

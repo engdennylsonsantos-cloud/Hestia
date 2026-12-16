@@ -9,6 +9,41 @@ import { ALTO_PADRAO } from './altoPadrao.ts';
 import { NOVAS } from './novas.ts';
 import { ILUMINACAO } from './iluminacao.ts';
 import { DISCIPLINAS_EXEMPLO } from './disciplinasExemplo.ts';
+import { TUBULACAO_ESGOTO } from './tuboEsgoto.ts';
+import { TUBULACAO_AGUA_FRIA } from './tuboAguaFria.ts';
+import { CAIXAS_HIDRO } from './caixasHidro.ts';
+import { PERFIS_METALICOS } from './perfisMetalicos.ts';
+import { ELETRICA } from './eletrica.ts';
+import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
+import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
+import { LUMINARIAS } from './luminarias.ts';
+import { HVAC } from './hvac.ts';
+import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
+import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
+import { KRONA_SOLDAVEL_FAMILIAS } from './kronaSoldavel.ts';
+import { ELETRICA_CATALOGO_FAMILIAS } from './eletricaCatalogo.ts';
+import { ELETRICA_CORRUGADO_FAMILIAS } from './eletricaCorrugado.ts';
+import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
+import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
+import { APARELHOS_BANHO } from './aparelhosBanho.ts';
+import { BANHEIRAS } from './banhoBanheiras.ts';
+import { DUCHAS } from './banhoDucha.ts';
+import { LOUCAS_SANITARIAS } from './loucasSanitarias.ts';
+import { RESERVATORIO_PRUMADAS } from './reservatorioPrumadas.ts';
+import { EQUIPAMENTOS_HIDRO } from './equipamentosHidro.ts';
+import { PECAS_EM_LINHA } from './pecasEmLinha.ts';
+import { TUBULACAO_VENTILACAO } from './tuboVentilacao.ts';
+import { TUBULACAO_PLUVIAL } from './tuboPluvial.ts';
+import { TUBULACAO_AGUA_QUENTE } from './tuboAguaQuente.ts';
+import { TUBULACAO_GAS } from './tuboGas.ts';
+import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
+import { PONTOS_ELETRICOS } from './pontosEletricos.ts';
+import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
+import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
+import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
+import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
+import { GERADORES_MOVEIS } from './geradores.ts';
+import { GERADORES_CORTINA } from './geradoresCortina.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este
@@ -18,9 +53,61 @@ import { DISCIPLINAS_EXEMPLO } from './disciplinasExemplo.ts';
 
 export { FAMILIA_GAVETA };
 export { NOVAS as FAMILIAS_NOVAS };
+export * from './geradores.ts';
+export * from './geradoresCortina.ts';
 export { ILUMINACAO };
 export { DISCIPLINAS_EXEMPLO };
+/*
+ * Tubulação de esgoto (ficha F1): exportada aqui, mas FORA de BIBLIOTECA_BASE de propósito. O teste de conectores da biblioteca
+ * exige cada família da base na tabela de etiquetas com conectores laterais de móvel, e a de snapshot exige uma entrada nova
+ * por família; a decisão de registrar fica com o orquestrador (ver relatório da ficha F1).
+ */
+export { TUBULACAO_ESGOTO };
+/* Estrutura metálica (ficha F7): perfis, tubos, chapa de base e parafuso. Fora de BIBLIOTECA_BASE, pela mesma razão. */
+export { PERFIS_METALICOS };
+export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuicao.ts';
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
+
+/*
+ * Biblioteca MEP (ficha F1b): famílias de instalações (hoje, a tubulação de esgoto e as conexões). Separada de BIBLIOTECA_BASE,
+ * que é só de móveis: os testes de conectores e de snapshot da base não se aplicam a elas.
+ */
+/** Famílias MEP e estruturais (ADR 0061). UMA entrada por linha: acrescentar uma lista nova não conflita com as outras. */
+export const BIBLIOTECA_MEP: readonly Familia[] = [
+  ...TUBULACAO_ESGOTO,
+  ...TUBULACAO_AGUA_FRIA,
+  ...CAIXAS_HIDRO,
+  ...PERFIS_METALICOS,
+  ...ELETRICA,
+  ...ELETRODUTOS_REDUCAO,
+  ...FOSSAS_SEPTICAS,
+  ...LUMINARIAS,
+  ...HVAC,
+  ...KRONA_ESGOTO_FAMILIAS,
+  ...KRONA_ESGOTO_ESPECIAIS,
+  ...KRONA_SOLDAVEL_FAMILIAS,
+  ...ELETRICA_CATALOGO_FAMILIAS,
+  ...ELETRICA_CORRUGADO_FAMILIAS,
+  ...QUADROS_ELETRICOS,
+  ...APARELHOS_COZINHA_SERVICO,
+  ...APARELHOS_BANHO,
+  ...BANHEIRAS,
+  ...DUCHAS,
+  ...LOUCAS_SANITARIAS,
+  ...RESERVATORIO_PRUMADAS,
+  ...EQUIPAMENTOS_HIDRO,
+  ...PECAS_EM_LINHA,
+  ...TUBULACAO_VENTILACAO,
+  ...TUBULACAO_PLUVIAL,
+  ...TUBULACAO_AGUA_QUENTE,
+  ...TUBULACAO_GAS,
+  ...TUBULACAO_INCENDIO,
+  ...PONTOS_ELETRICOS,
+  ...INCENDIO_EXTINTORES,
+  ...INCENDIO_HIDRANTES,
+  ...INCENDIO_DETECCAO,
+  ...INCENDIO_SINALIZACAO,
+];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */
 export const IDS_OBRIGATORIOS = {
@@ -32,6 +119,10 @@ export const IDS_OBRIGATORIOS = {
   disciplinasExemplo: ['fam_vaso_sanitario', 'fam_lavatorio', 'fam_ralo', 'fam_tomada', 'fam_interruptor', 'fam_luminaria_teto', 'fam_quadro_distribuicao', 'fam_difusor_teto'],
 } as const;
 
+/** Família da biblioteca (base, MEP ou geradores) pelo id; `undefined` se não existe em nenhuma. */
 export function familiaDaBiblioteca(id: string): Familia | undefined {
-  return BIBLIOTECA_BASE.find((f) => f.id === id);
+  return BIBLIOTECA_BASE.find((f) => f.id === id)
+    ?? BIBLIOTECA_MEP.find((f) => f.id === id)
+    ?? GERADORES_MOVEIS.find((f) => f.id === id)
+    ?? GERADORES_CORTINA.find((f) => f.id === id);
 }

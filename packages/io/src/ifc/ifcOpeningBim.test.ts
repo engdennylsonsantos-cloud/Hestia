@@ -45,7 +45,7 @@ const exportar = (p: Project): string => exportIfc(p, geometria(), { timestamp: 
  * Tira a extensão privada do Hestia do texto (renomeia o pset): o importador cai na leitura IFC comum, como faria com
  * um arquivo de outro programa, e o fabricante e o fator solar têm de voltar pelos psets padrão.
  */
-const semExtensaoHestia = (texto: string): string => texto.replaceAll('Pset_Hestia', 'Pset_Outra');
+const semExtensaoHestia = (texto: string): string => texto.replaceAll("'Hestia_", "'Pset_Outra_");
 
 describe('fabricante e fator solar no IFC: exportação', () => {
   it('fabricante sai no IFCWINDOWTYPE e na porta, em Pset_ManufacturerTypeInformation', () => {

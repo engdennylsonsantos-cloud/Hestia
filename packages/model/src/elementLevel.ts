@@ -15,6 +15,7 @@ import {
   isFooting,
   isComponent,
   isGuardaCorpo,
+  isBrise,
   isRamp,
   isRoof,
   isRoom,
@@ -29,6 +30,7 @@ import {
   type Footing,
   type Component,
   type GuardaCorpo,
+  type Brise,
   type Id,
   type Project,
   type Ramp,
@@ -55,7 +57,7 @@ export interface SetElementLevel {
 /** Elementos com nível próprio. Aberturas não têm: acompanham a parede anfitriã. */
 export const hasLevel = (
   e: Element | undefined,
-): e is Wall | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Mass | Terrain | TerrainRegion | Lot | Room | CadDrawing | Column | Beam | Footing | Component =>
+): e is Wall | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | CadDrawing | Column | Beam | Footing | Component =>
   isWall(e) ||
   isFloor(e) ||
   isSlab(e) ||
@@ -64,6 +66,7 @@ export const hasLevel = (
   isStair(e) ||
   isRamp(e) ||
   isGuardaCorpo(e) ||
+  isBrise(e) ||
   isMass(e) ||
   isTerrain(e) ||
   isTerrainRegion(e) ||
@@ -106,6 +109,7 @@ export function applyElementLevel(p: Project, c: SetElementLevel, lang: Lang = '
     else if (isBeam(e)) e.zOffset += delta;
     else if (isFooting(e)) e.heightOffset += delta;
     // Guarda-corpo hospedado segue a cota do hospedeiro (o nível vem dele); só o manual tem cota própria.
+    else if (isBrise(e)) e.cotaBase += delta;
     else if (isGuardaCorpo(e)) {
       if (e.hospedeiro.tipo === 'manual') e.cotaBase += delta;
     } else if (isRoom(e)) e.heightOffset = (e.heightOffset ?? 0) + delta;

@@ -25,6 +25,8 @@ pub struct LocalTonemapPass {
     down_pipeline: wgpu::ComputePipeline,
     bilateral_h_pipeline: wgpu::ComputePipeline,
     bilateral_v_pipeline: wgpu::ComputePipeline,
+    bilateral_h2_pipeline: wgpu::ComputePipeline,
+    bilateral_v2_pipeline: wgpu::ComputePipeline,
     io_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     uniform_bind: wgpu::BindGroup,
@@ -122,6 +124,8 @@ impl LocalTonemapPass {
             down_pipeline: make_pipeline("cs_downsample"),
             bilateral_h_pipeline: make_pipeline("cs_bilateral_h"),
             bilateral_v_pipeline: make_pipeline("cs_bilateral_v"),
+            bilateral_h2_pipeline: make_pipeline("cs_bilateral_h2"),
+            bilateral_v2_pipeline: make_pipeline("cs_bilateral_v2"),
             io_layout,
             uniform,
             uniform_bind,
@@ -191,6 +195,8 @@ impl LocalTonemapPass {
         let bind_down = self.io_bind(device, hdr_view, &self.base_a_view);
         let bind_h = self.io_bind(device, &self.base_a_view, &self.base_b_view);
         let bind_v = self.io_bind(device, &self.base_b_view, &self.base_a_view);
+        let bind_h2 = self.io_bind(device, &self.base_a_view, &self.base_b_view);
+        let bind_v2 = self.io_bind(device, &self.base_b_view, &self.base_a_view);
         let gx = bw.div_ceil(WG_SIZE);
         let gy = bh.div_ceil(WG_SIZE);
 
@@ -222,6 +228,26 @@ impl LocalTonemapPass {
             pass.set_pipeline(&self.bilateral_v_pipeline);
             pass.set_bind_group(0, &self.uniform_bind, &[]);
             pass.set_bind_group(1, &bind_v, &[]);
+            pass.dispatch_workgroups(gx, gy, 1);
+        }
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("local_tonemap.bilateral_h2"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.bilateral_h2_pipeline);
+            pass.set_bind_group(0, &self.uniform_bind, &[]);
+            pass.set_bind_group(1, &bind_h2, &[]);
+            pass.dispatch_workgroups(gx, gy, 1);
+        }
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("local_tonemap.bilateral_v2"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.bilateral_v2_pipeline);
+            pass.set_bind_group(0, &self.uniform_bind, &[]);
+            pass.set_bind_group(1, &bind_v2, &[]);
             pass.dispatch_workgroups(gx, gy, 1);
         }
         &self.base_a_view

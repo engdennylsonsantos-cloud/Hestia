@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import { pegadaDoComponente } from '@hestia/engine';
 import { isComponent, type Component, type Id, type Project } from '@hestia/model';
+import { previaPlantaComplemento } from './rotacaoTresEixos.ts';
 import type { PreviewItem } from './types.ts';
 
 /** Deslocamento nulo da prévia. */
@@ -16,6 +17,11 @@ export function pegadaPreviewItems(p: Project, c: Component, delta: Vec2 = ZERO,
     const ring = poly[0];
     if (!ring || ring.length < 3) continue;
     out.push({ kind: 'polygon', ring: ring.map((q) => ({ x: q.x + delta.x, y: q.y + delta.y })), dashed });
+  }
+  const fam = p.componentFamilies?.[c.familyId];
+  if (c.inclinacao !== undefined || (fam?.ligacoes?.length ?? 0) > 0) {
+    const deslocado: Component = delta.x !== 0 || delta.y !== 0 ? { ...c, x: c.x + delta.x, y: c.y + delta.y } : c;
+    out.push(...previaPlantaComplemento(p, deslocado));
   }
   return out;
 }

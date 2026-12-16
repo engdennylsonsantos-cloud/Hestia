@@ -20,6 +20,7 @@ import {
   SCENE_UNITS,
   type RenderCamera,
   type RenderSettings,
+  type SceneEntity,
   type SceneSnapshot,
   type StillFormat,
 } from '@hestia/plugin-api';
@@ -143,6 +144,13 @@ function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCac
   return { catalogo, base, procedurais: true };
 }
 
+/** Primeiro terreno visível com geometria para suprimir o plano de fallback sobre piscinas escavadas e declives. */
+export function terrenoDaCena(
+  entities: readonly Pick<SceneEntity, 'id' | 'kind' | 'visible' | 'mesh'>[],
+): string | undefined {
+  return entities.find((e) => e.visible && e.kind === 'terrain' && (e.mesh?.indexCount ?? 0) > 0)?.id;
+}
+
 /** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
   contarCenaMontada();
@@ -168,6 +176,7 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
   const conteudo = completarMapasDaBiblioteca(bruto, p, { ...texturas, locais: emDesktopComRender() });
   const luzes = conteudo.lights ?? [];
   diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length} luzes=${luzes.length}`);
+  const terrainEntityId = terrenoDaCena(conteudo.entities);
   return {
     contract: RENDER_CONTRACT,
     projectId,
@@ -185,7 +194,10 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     // 1.3: luzes artificiais (cd/cd/m²) já convertidas; ausente sem luminária, como nos snapshots anteriores.
     ...(luzes.length > 0 ? { lights: luzes } : {}),
     camera: opcoes.camera,
-    terrain: { planeFallback: { color: '#9d9c96', roughness: 0.95 } },
+    terrain: {
+      ...(terrainEntityId ? { entityId: terrainEntityId } : {}),
+      planeFallback: { color: '#9d9c96', roughness: 0.95 },
+    },
     overrides: {},
   };
 }

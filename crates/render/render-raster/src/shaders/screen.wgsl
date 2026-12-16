@@ -622,6 +622,41 @@ fn ext_subsurface(ext: vec4<f32>) -> f32 {
     return clamp(ext.b, 0.0, 1.0);
 }
 
+// 0.2.9: sheen de tecido no `gbuffer.ext.a` = código 1..96 (`código/255`; 0 = sem sheen; o chão sintético grava 1).
+// código = 1 + 16·peso + 4·rugosidade + ganho. Espelho CPU: `material_optics::decode_sheen_code`.
+const SHEEN_CODE_MAX: f32 = 96.0;
+const SHEEN_ROUGH_BASE: f32 = 0.30;
+const SHEEN_ROUGH_STEP: f32 = 0.15;
+const SHEEN_GAIN_BASE: f32 = 1.0;
+const SHEEN_GAIN_STEP: f32 = 0.7;
+const SHEEN_SIN2_FLOOR: f32 = 0.0078125;
+
+/// (peso, rugosidade, ganho da cor sobre o albedo); peso 0 = sem sheen.
+fn ext_sheen(ext: vec4<f32>) -> vec3<f32> {
+    if (ext.a < 0.5) {
+        let code = round(ext.a * 255.0);
+        if (code >= 1.0 && code <= SHEEN_CODE_MAX) {
+            let i = code - 1.0;
+            let wi = floor(i / 16.0);
+            let ri = floor(i / 4.0) - 4.0 * wi;
+            let gi = i - 4.0 * floor(i / 4.0);
+            return vec3<f32>((wi + 1.0) / 6.0, SHEEN_ROUGH_BASE + SHEEN_ROUGH_STEP * ri, SHEEN_GAIN_BASE + SHEEN_GAIN_STEP * gi);
+        }
+    }
+    return vec3<f32>(0.0);
+}
+
+/// BRDF de sheen (Charlie + Neubelt) sem o `N·L`: `peso · D_Charlie · V_Neubelt` (cor aplicada fora).
+fn sheen_brdf(weight: f32, roughness: f32, n_dot_l: f32, n_dot_v: f32, n_dot_h: f32) -> f32 {
+    let a = max(roughness * roughness, 0.0001);
+    let inv = 1.0 / a;
+    let sin2h = max(1.0 - n_dot_h * n_dot_h, SHEEN_SIN2_FLOOR);
+    let d = (2.0 + inv) * pow(sin2h, inv * 0.5) / (2.0 * PI);
+    let denom = 4.0 * (n_dot_l + n_dot_v - n_dot_l * n_dot_v);
+    let v = select(0.0, clamp(1.0 / denom, 0.0, 1.0), denom > 0.0);
+    return weight * d * v;
+}
+
 /// `D_GGX` na forma estável (`N·H²·α² + (1 − N·H²)`), necessária com a rugosidade do coat (0,005)
 /// porque a forma clássica arredonda `α² − 1` para `−1` e divide por zero no polo.
 fn d_ggx_stable(n_dot_h: f32, alpha: f32) -> f32 {
@@ -704,6 +739,79 @@ fn cloud_shadow_vis(world: vec3<f32>) -> f32 {
     return mix(mix(t00, t10, frac.x), mix(t01, t11, frac.x), frac.y);
 }
 
+// Sombra de contato em espaço de tela (passos não lineares 6..80 mm em direção ao sol):
+// capta frisos rasos (~6 mm), ripados e ressaltos que o bias do CSM deixa escapar.
+fn contact_shadow_sun(world: vec3<f32>, geom_n: vec3<f32>, sun: vec3<f32>, z_view: f32) -> f32 {
+    let dist_fade = 1.0 - smoothstep(18.0, 28.0, z_view);
+    if (dist_fade <= 1e-3 || sun.z <= 0.02 || dot(geom_n, sun) <= 0.04) {
+        return 1.0;
+    }
+    let dims = vec2<i32>(frame.screen.xy);
+    let max_coord = dims - vec2<i32>(1);
+    let origin = world + geom_n * 0.002;
+    let steps = array<f32, 4>(0.006, 0.016, 0.036, 0.080);
+    var occ = 0.0;
+    for (var i = 0u; i < 4u; i = i + 1u) {
+        let p_ray = origin + sun * steps[i];
+        let clip = frame.view_proj * vec4<f32>(p_ray, 1.0);
+        if (clip.w <= 1e-3) {
+            continue;
+        }
+        let ndc = clip.xy / clip.w;
+        if (abs(ndc.x) >= 1.0 || abs(ndc.y) >= 1.0) {
+            continue;
+        }
+        let suv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        let tap = clamp(vec2<i32>(floor(suv * frame.screen.xy)), vec2<i32>(0), max_coord);
+        let d_tap = textureLoad(gbuffer_depth, tap, 0);
+        if (d_tap <= 0.0) {
+            continue;
+        }
+        let p_surf = world_from_depth(vec2<f32>(tap) + vec2<f32>(0.5), d_tap);
+        let dz = linear_depth(clip.z / clip.w) - linear_depth(d_tap);
+        let w_dist = length(p_surf - p_ray);
+        let above_plane = dot(p_surf - origin, geom_n);
+        if (dz > 0.002 && dz < 0.045 && w_dist < 0.07 && above_plane > 0.002) {
+            let hit = smoothstep(0.002, 0.006, dz) * (1.0 - smoothstep(0.025, 0.045, dz));
+            occ = max(occ, hit);
+        }
+    }
+    return 1.0 - occ * 0.90 * dist_fade;
+}
+
+// Micro-AO em resolução cheia (vizinhos a 1 e 2 px) para vincar frisos rasos (~3..50 mm) e quinas côncavas.
+fn micro_crevice_ao(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let max_coord = vec2<i32>(frame.screen.xy) - vec2<i32>(1);
+    let offs = array<vec2<i32>, 8>(
+        vec2<i32>(1, 0),
+        vec2<i32>(-1, 0),
+        vec2<i32>(0, 1),
+        vec2<i32>(0, -1),
+        vec2<i32>(2, 0),
+        vec2<i32>(-2, 0),
+        vec2<i32>(0, 2),
+        vec2<i32>(0, -2),
+    );
+    var conc = 0.0;
+    for (var k = 0u; k < 8u; k = k + 1u) {
+        let tap = clamp(coord + offs[k], vec2<i32>(0), max_coord);
+        let td = textureLoad(gbuffer_depth, tap, 0);
+        if (td <= 0.0) {
+            continue;
+        }
+        let pw = world_from_depth(vec2<f32>(tap) + vec2<f32>(0.5), td);
+        let dv = pw - world;
+        let len2 = dot(dv, dv);
+        if (len2 > 1e-6 && len2 < 0.025) {
+            let elev = dot(dv, n);
+            if (elev > 0.002 && elev < 0.055) {
+                conc = conc + smoothstep(0.002, 0.008, elev) * (1.0 - smoothstep(0.035, 0.055, elev));
+            }
+        }
+    }
+    return clamp(1.0 - conc * (0.55 / 4.0), 0.45, 1.0);
+}
+
 @fragment
 fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let coord = screen_coord(in.position.xy);
@@ -761,6 +869,13 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // (a textura branca tem 1×1: a coordenada é limitada às dimensões da máscara antes do load)
     let rt_size = vec2<i32>(textureDimensions(shadow_rt)) - vec2<i32>(1);
     visibility = min(visibility, rt_visibility(coord, depth, normal, rt_size));
+    let crevice = micro_crevice_ao(coord, world, geom);
+    let contact_sun_w = smoothstep(0.08, 0.22, sun.z);
+    if (visibility > 0.05 && n_dot_l > 0.05 && contact_sun_w > 1e-3) {
+        let cs_vis = contact_shadow_sun(world, geom, sun, linear_depth(depth));
+        visibility = min(visibility, mix(1.0, cs_vis, contact_sun_w));
+    }
+    visibility = visibility * mix(0.75, 1.0, crevice);
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez.
     // PBR direto: Lo = sun·π·NdotL·(difusa/π + D·V·F). O `1/π` do D já está na normalização de GGX;
     // a difusa sai igual à F1 (π/π) e só o especular ganha o π do sol.
@@ -771,7 +886,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // A sombra multiplica só este termo do sol. W25a: sombra de nuvem em mapa 2D amostrado pela posição do pixel
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination * facing);
+    let term_eff = select(termination, mix(termination, 1.0, smoothstep(0.14, 0.03, sun.z)), rt_size.x > 0);
+    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * term_eff * facing);
     // Ficha W66: a visibilidade do céu (1 no exterior, 0,12 num interior fechado) pondera todo
     // preenchimento de céu. A luz direta do sol e as luzes artificiais não passam por ela.
     let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
@@ -803,6 +919,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         direct = sun_shade + diffuse * sky_fill;
         // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
         direct = min(direct, vec3<f32>(HDR_F16_MAX));
+    }
+    // 0.2.9: sheen de tecido (veludo, chenille, lã, algodão, linho) no sol; cor = albedo × ganho (cor do catálogo ÷ albedo). Sem peso de sheen a soma é pulada (imagem bit a bit a anterior).
+    let sheen_p = ext_sheen(ext);
+    if (sheen_p.x > 0.0) {
+        let sheen_color = clamp(albedo * sheen_p.z, vec3<f32>(0.0), vec3<f32>(1.0));
+        direct = min(direct + sun_term * (PI * sheen_brdf(sheen_p.x, sheen_p.y, n_dot_l, n_dot_v, n_dot_h)) * sheen_color, vec3<f32>(HDR_F16_MAX));
     }
     // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`).
     // `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol
@@ -876,7 +998,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // distância mistura a cor do horizonte em TODO pixel e, com a auto-exposição clareando, virava
     // véu. Ela só entra na proporção do céu que o pixel realmente vê.
     let distance = linear_depth(depth);
-    let haze = 1.0 - exp(-distance * 0.0025);
+    let far_d = max(distance - 40.0, 0.0);
+    let haze = 1.0 - exp(-far_d * 0.0012);
     let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.85) * 0.5 * sky_visibility);
     return vec4<f32>(color, 1.0);
 }
@@ -944,27 +1067,26 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let specular_value = select(GBUFFER_SPECULAR_UNORM, 0.0, (material_alpha_bits & 1u) != 0u);
     // F2.5: o AO e a bent normal vêm do GTAO (`ao.wgsl`); a irradiância SH9 é lida no bent normal.
     let occlusion = textureLoad(ao_texture, coord, 0);
-    // O AO do material multiplica o do GTAO — só no ambiente, nunca no sol. Material neutro: ×1,0 exato.
-    let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao, 0.0, 1.0);
+    let world = world_from_depth(in.position.xy, depth);
+    // O AO do material + micro-AO de frestas multiplicam o do GTAO — só no ambiente, nunca no sol.
+    let crevice = micro_crevice_ao(coord, world, normal);
+    let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao * crevice, 0.0, 1.0);
     let bent_length = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_length, bent_length > 1e-6);
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez (Lambert: albedo/π · E).
-    // Noite (`lighting.w` = noite × (LIGHT_NIGHT_BOOST − 1)): luar/brilho do céu fraco e azulado, para o modelo não virar um vazio preto.
-    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
     // Ficha W66: os termos de céu (SH9 difuso, IBL especular, reflexo analítico) chegam sem a
     // oclusão do cômodo — o GTAO é só de tela e de raio curto. A visibilidade do céu do frame
     // (1 no exterior; 0,12 num interior fechado) entra neles e NÃO na luz direta/DDGI.
     let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
-    let irradiance = sh9_irradiance(bent) / PI * sky_visibility + vec3<f32>(0.008, 0.011, 0.018) * night;
+    let irradiance = max(sh9_irradiance(bent) / PI, vec3<f32>(0.0)) * sky_visibility;
     // Intensidade do ambiente da F1 (`lighting.x`), agora multiplicada pela oclusão do GTAO.
     let diffuse = albedo * (1.0 - metalness) * irradiance * frame.lighting.x * ao;
     // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis, com oclusão especular.
-    let world = world_from_depth(in.position.xy, depth);
     let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let reflection_dir = reflect(-view, normal);
     let f0 = f0_de(albedo, metalness, specular_value);
-    let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness);
+    let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness) * mix(0.45, 1.0, crevice);
     // W21/W24: material estendido (0 nos dois ⇒ caminho de hoje, sem tocar em nenhuma expressão).
     let coat_weight = ext_clearcoat(ext);
     let coat_roughness = ext_clearcoat_roughness(ext);

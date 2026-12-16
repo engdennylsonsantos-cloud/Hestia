@@ -177,8 +177,8 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(r.output.width).toBe(2560);
     expect(r.output.height).toBe(1440);
     expect(r.output.formats).toEqual(['png', 'exr']);
-    // O antigo padrão 64 sem nível salvo vira o novo padrão (Alta, 128).
-    expect(r.output.samples).toBe(128);
+    // O antigo padrão 64 sem nível salvo vira o novo padrão (Alto, 32). // premissa atualizada: liberado pelo dono 11/12
+    expect(r.output.samples).toBe(32);
     expect(r.output.level).toBe('high');
     expect(r.output.level).toBe('high');
     expect(JSON.parse(JSON.stringify(p.render))).toEqual((fixture('fixtures/project.render.partial.json') as { render: unknown }).render);
@@ -214,7 +214,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(codes).toContain('render-output-limit');
     // `jpg` não é formato da v1: é descartado com aviso; o `png` válido permanece.
     expect(r.output.formats).toEqual(['png']);
-    expect(r.output.samples).toBe(128);
+    expect(r.output.samples).toBe(32); // premissa atualizada: liberado pelo dono 11/12
     expect(r.output.basename).toBeUndefined();
     // Conhecidos inválidos caem no default; os desconhecidos sobrevivem.
     expect((r as unknown as Record<string, unknown>).futureBlock).toEqual({ kept: true });
@@ -863,45 +863,50 @@ describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
 
   it('mapeia nível → amostras e amostras → nível', () => {
     expect(RENDER_OUTPUT_LEVELS.map((l) => [l.id, l.samples])).toEqual([
-      ['draft', 32],
-      ['good', 64],
-      ['high', 128],
-      ['max', 256],
-    ]);
-    expect(renderLevelSamples('draft')).toBe(32);
-    expect(renderLevelSamples('good')).toBe(64);
-    expect(renderLevelSamples('high')).toBe(128);
-    expect(renderLevelSamples('max')).toBe(256);
+      ['draft', 8],
+      ['good', 16],
+      ['high', 32],
+      ['max', 128],
+    ]); // // premissa atualizada: liberado pelo dono 11/12
+    expect(renderLevelSamples('draft')).toBe(8);
+    expect(renderLevelSamples('good')).toBe(16);
+    expect(renderLevelSamples('high')).toBe(32);
+    expect(renderLevelSamples('max')).toBe(128);
     expect(renderLevelSamples('custom')).toBeNull();
-    expect(renderLevelOfSamples(64)).toBe('good');
+    expect(renderLevelOfSamples(16)).toBe('good');
     expect(renderLevelOfSamples(300)).toBe('custom');
     expect(RENDER_MAX_OUTPUT_SAMPLES).toBe(1024);
   });
 
-  it('padrão é Alta (128)', () => {
-    expect(DEFAULT_RENDER_OUTPUT.samples).toBe(128);
+  it('padrão é Alto (32)', () => {
+    // // premissa atualizada: liberado pelo dono 11/12
+    expect(DEFAULT_RENDER_OUTPUT.samples).toBe(32);
     expect(DEFAULT_RENDER_OUTPUT.level).toBe('high');
   });
 
   it('estimativa em Full HD e escalada pela resolução', () => {
-    expect(renderLevelSeconds('draft', 1920, 1080)).toBe(12);
-    expect(renderLevelSeconds('good', 1920, 1080)).toBe(25);
-    expect(renderLevelSeconds('high', 1920, 1080)).toBe(40);
-    expect(renderLevelSeconds('max', 1920, 1080)).toBe(75);
-    expect(renderLevelSeconds('good', 3840, 2160)).toBe(100);
+    // // premissa atualizada: liberado pelo dono 11/12 (tempos medidos em Full HD)
+    expect(renderLevelSeconds('draft', 1920, 1080)).toBe(17);
+    expect(renderLevelSeconds('good', 1920, 1080)).toBe(20);
+    expect(renderLevelSeconds('high', 1920, 1080)).toBe(25);
+    expect(renderLevelSeconds('max', 1920, 1080)).toBe(58);
+    expect(renderLevelSeconds('good', 3840, 2160)).toBe(80);
     expect(renderLevelSeconds('draft', 320, 320)).toBe(1);
   });
 
-  it('projeto antigo com 64 e sem nível salvo vira o novo padrão (Alta, 128)', () => {
+  it('projeto antigo com 64 e sem nível salvo vira o novo padrão (Alto, 32)', () => {
+    // // premissa atualizada: liberado pelo dono 11/12
     const o = lido({ samples: 64 });
-    expect(o.samples).toBe(128);
+    expect(o.samples).toBe(32);
     expect(o.level).toBe('high');
   });
 
-  it('64 com nível salvo é respeitado (Boa); sem a marca vira Alta', () => {
-    expect(lido({ samples: 64, level: 'good' })).toMatchObject({ samples: 64, level: 'good' });
-    expect(lido({ samples: 64, level: 'custom' })).toMatchObject({ samples: 64, level: 'good' });
-    expect(lido({ samples: 64, level: 'lixo' })).toMatchObject({ samples: 128, level: 'high' });
+  it('64 com nível Bom salvo migra para o 16 novo; 16 já é Bom; sem a marca vira Alto', () => {
+    // // premissa atualizada: liberado pelo dono 11/12
+    expect(lido({ samples: 64, level: 'good' })).toMatchObject({ samples: 16, level: 'good' });
+    expect(lido({ samples: 16, level: 'good' })).toMatchObject({ samples: 16, level: 'good' });
+    expect(lido({ samples: 64, level: 'custom' })).toMatchObject({ samples: 64, level: 'custom' });
+    expect(lido({ samples: 64, level: 'lixo' })).toMatchObject({ samples: 32, level: 'high' });
   });
 
   it('valores acima de 1024 são limitados a 1024, sem aviso', () => {
@@ -913,25 +918,29 @@ describe('Project.render.output — níveis da imagem final (0.2.8)', () => {
   });
 
   it('valores antigos que casam com um nível ganham o nível; o resto é Personalizado', () => {
-    expect(lido({ samples: 32 }).level).toBe('draft');
+    // // premissa atualizada: liberado pelo dono 11/12
+    expect(lido({ samples: 8 }).level).toBe('draft');
+    expect(lido({ samples: 16 }).level).toBe('good');
+    expect(lido({ samples: 32 }).level).toBe('high');
+    expect(lido({ samples: 128 }).level).toBe('max');
     expect(lido({ samples: 64, level: 'good' }).level).toBe('good');
-    expect(lido({ samples: 128 }).level).toBe('high');
-    expect(lido({ samples: 256 }).level).toBe('max');
     expect(lido({ samples: 200 }).level).toBe('custom');
     // Valores que eram níveis na primeira versão (512) e o 16 antigo ficam Personalizados.
     expect(lido({ samples: 512 }).level).toBe('custom');
   });
 
   it('nível divergente das amostras não manda: valem as amostras', () => {
-    const o = lido({ samples: 128, level: 'draft' });
-    expect(o.samples).toBe(128);
-    expect(o.level).toBe('high');
+    // // premissa atualizada: liberado pelo dono 11/12
+    const o = lido({ samples: 16, level: 'max' });
+    expect(o.samples).toBe(16);
+    expect(o.level).toBe('good');
   });
 
   it('ausente = padrão; lixo = padrão com aviso; a leitura é idempotente e não grava', () => {
-    expect(lido({}).samples).toBe(128);
+    // // premissa atualizada: liberado pelo dono 11/12
+    expect(lido({}).samples).toBe(32);
     const p = comOutput({ samples: 'muitas' });
-    expect(renderOf(p, HOST).output.samples).toBe(128);
+    expect(renderOf(p, HOST).output.samples).toBe(32);
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.output.samples'))).toBe(true);
     const q = comOutput({ samples: 64, level: 'custom' });
     const antes = JSON.stringify(q.render);

@@ -5,9 +5,9 @@ import { useUi } from '../editor/state.ts';
 import {
   CUBE_FACES,
   CUBE_HALF_PX,
-  FACE_TRANSFORM,
-  cubeMatrix,
   faceCells,
+  faceMatrix,
+  faceStacking,
   turnAzimuth,
   viewForZone,
   zoneAtPoint,
@@ -33,16 +33,21 @@ interface ViewCubeProps {
 }
 
 /**
- * ViewCube: cubo em CSS 3D sobre a vista 3D, com as 26 zonas (6 faces, 12 arestas, 8 cantos) e um anel de bússola
- * (N, L, S, O em pt-BR; N, E, S, W em EN) no chão. Gira com a câmera. O palco resolve o ponteiro pela geometria
- * (`zoneAtPoint` para o cubo, `ringHit` para o anel), e não pelo teste de acerto do navegador, que falha em costuras de
- * faces giradas. Arrastar sobre o cubo orbita; sobre o anel, gira só o azimute. Clicar numa zona anima até a vista dela;
- * clicar numa letra leva ao azimute dela. As células são botões para o teclado (Tab e Enter). Não cria renderizador WebGL.
+ * ViewCube: cubo com as 26 zonas (6 faces, 12 arestas, 8 cantos) e um anel de bússola (N, L, S, O em pt-BR; N, E, S, W
+ * em EN) no chão. Gira com a câmera. Cada face é um elemento PLANO com a própria homografia (`faceMatrix`), calculada
+ * por projeção própria: ortogonal, ou perspectiva com câmera fixa e independente da cena (olho a `CUBE_PERSPECTIVE_PX`).
+ * Não há `preserve-3d` nem `perspective` em CSS: o WebKit compõe o grupo com `opacity` do cubo numa superfície à parte
+ * e perdia a ordem de profundidade das faces, e o cubo aparecia fatiado em perspectiva (defeito das partes que
+ * sumiam). O culling e a ordem de pintura vêm da geometria (`faceStacking`), não do `backface-visibility`; o teste
+ * de acerto usa a mesma projeção da vista (`zoneAtPoint` para o cubo, `ringHit` para o anel), e não o do navegador,
+ * que falha em costuras de faces giradas. Arrastar sobre o cubo orbita; sobre o anel, gira só o azimute. Clicar numa zona anima até
+ * a vista dela; clicar numa letra leva ao azimute dela. As células são botões para o teclado (Tab e Enter). Não cria
+ * renderizador WebGL.
  *
  * A rotação NÃO passa por re-render: `previewTick` é lido numa assinatura (`useUi.subscribe`) que escreve a matriz do
  * cubo e a geometria dos anéis direto no DOM — a órbita de 60 fps não reconcilia os 54 botões (WP-A1). As letras da
  * bússola são `<div>`s posicionadas por CSS, e não `<text>` do SVG: no WebKitGTK, reescrever o `transform` de quatro
- * `<text>` a cada quadro custava ~20 ms (medido), enquanto o cubo em CSS 3D — os mesmos 54 botões — é barato.
+ * `<text>` a cada quadro custava ~20 ms (medido), enquanto o cubo (54 botões com `matrix3d` plano) é barato.
  */
 export function ViewCube({ model }: ViewCubeProps): ReactElement {
   const { t, lang } = useT();
@@ -54,7 +59,8 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
   const [ringHover, setRingHover] = useState<CompassLetter | null>(null);
   const [, forcar] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
-  const cubeRef = useRef<HTMLDivElement>(null);
+  /** Faces na ordem de `CUBE_FACES`: a visibilidade é escrita direto no DOM (culling próprio, sem re-render). */
+  const facesRef = useRef<Array<HTMLDivElement | null>>([]);
   /** Letras da bússola (HTML): posição e transparência escritas direto no estilo, sem re-render. */
   const letrasRef = useRef<Array<HTMLDivElement | null>>([]);
   /** Nós do anel para a escrita imperativa; refeitos se o React substituir os elementos (`isConnected`). */
@@ -69,8 +75,21 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
   const sincronizar = (): void => {
     const az = orbit.azimuth;
     const el = orbit.elevation;
-    const cube = cubeRef.current;
-    if (cube) cube.style.transform = cubeMatrix(az, el);
+    // Cada face é um elemento plano com a própria homografia (sem `preserve-3d`/`perspective`) e a ordem de pintura vem
+    // da profundidade. O culling é próprio: só as faces de frente para a câmera do cubo ficam visíveis. Nem o
+    // `backface-visibility` nem o CSS 3D servem: em perspectiva o WebKit fatiava o cubo (partes sumiam).
+    const ortho = orbit.ortho;
+    const ordem = faceStacking(az, el, ortho);
+    facesRef.current.forEach((node, i) => {
+      if (!node) return;
+      const face = CUBE_FACES[i]!;
+      const visible = ordem[face] > 0;
+      const value = visible ? 'visible' : 'hidden';
+      if (node.style.visibility !== value) node.style.visibility = value;
+      if (!visible) return;
+      node.style.transform = faceMatrix(face, az, el, ortho);
+      node.style.zIndex = String(ordem[face]);
+    });
     const stage = stageRef.current;
     if (!stage) return;
     const a = anelRef.current;
@@ -132,7 +151,7 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
   /** Zona do cubo sob o ponteiro. */
   const zoneAt = (stage: HTMLElement, ev: { clientX: number; clientY: number }): CubeZone | null => {
     const p = local(stage, ev);
-    return zoneAtPoint(orbit.azimuth, orbit.elevation, p.x, p.y, CUBE_HALF_PX);
+    return zoneAtPoint(orbit.azimuth, orbit.elevation, p.x, p.y, CUBE_HALF_PX, orbit.ortho);
   };
   /** Ponto da faixa do anel sob o ponteiro (só vale fora do cubo, que tem prioridade). */
   const ringAt = (stage: HTMLElement, ev: { clientX: number; clientY: number }) => {
@@ -202,7 +221,9 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
   const corDaLetra = (key: CompassKey): string =>
     ringHover?.key === key ? 'var(--select)' : key === 'N' ? 'var(--accent)' : 'var(--fg-soft)';
 
-  const cubeStyle = { transform: cubeMatrix(orbit.azimuth, orbit.elevation), '--vc-half': `${CUBE_HALF_PX}px` } as CSSProperties;
+  const cubeStyle = { '--vc-half': `${CUBE_HALF_PX}px` } as CSSProperties;
+  /** O invólucro do cubo mede o lado do cubo e fica no centro do palco: o centro dele é a origem das homografias. */
+  const perspStyle: CSSProperties = { width: CUBE_HALF_PX * 2, height: CUBE_HALF_PX * 2 };
   const letraStyle = (key: CompassKey): CSSProperties => ({
     position: 'absolute',
     left: '50%',
@@ -241,26 +262,32 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
         }}
       >
         <ViewCubeRing azimuth={orbit.azimuth} elevation={orbit.elevation} hover={ringHover?.key ?? null} layer="back" />
-        <div className="vc-cube" ref={cubeRef} style={cubeStyle}>
-          {faces.map(({ face, cells }) => (
-            <div key={face} className={`vc-face vc-face--${face}`} style={{ transform: FACE_TRANSFORM[face] }}>
-              {cells.map(({ row, col, zone }) => (
-                <button
-                  key={`${row}${col}`}
-                  type="button"
-                  data-testid="viewcube"
-                  data-face={zone.id}
-                  className={`vc-cell vc-cell--${zone.kind}${hover?.id === zone.id ? ' is-hover' : ''}`}
-                  style={{ gridRow: row + 1, gridColumn: col + 1 }}
-                  aria-label={zone.name}
-                  title={zone.name}
-                  onClick={() => go(viewForZone(zone.sign, orbit.azimuth))}
-                >
-                  {zone.label}
-                </button>
-              ))}
-            </div>
-          ))}
+        <div className="vc-cube-persp" style={perspStyle}>
+          <div className="vc-cube" style={cubeStyle}>
+            {faces.map(({ face, cells }, fi) => (
+              <div
+                key={face}
+                ref={(el) => { facesRef.current[fi] = el; }}
+                className={`vc-face vc-face--${face}`}
+              >
+                {cells.map(({ row, col, zone }) => (
+                  <button
+                    key={`${row}${col}`}
+                    type="button"
+                    data-testid="viewcube"
+                    data-face={zone.id}
+                    className={`vc-cell vc-cell--${zone.kind}${hover?.id === zone.id ? ' is-hover' : ''}`}
+                    style={{ gridRow: row + 1, gridColumn: col + 1 }}
+                    aria-label={zone.name}
+                    title={zone.name}
+                    onClick={() => go(viewForZone(zone.sign, orbit.azimuth))}
+                  >
+                    {zone.label}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
         <ViewCubeRing azimuth={orbit.azimuth} elevation={orbit.elevation} hover={ringHover?.key ?? null} layer="front" />
         {/* Letras da bússola em HTML (posicionadas no `sincronizar`): ver o comentário do componente. */}

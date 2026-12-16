@@ -1,12 +1,14 @@
-import { ALL_CAPABILITIES, CAPABILITY_REQUIRES, type Capability } from './permissions.ts';
-import { validateManifest, type ManifestIssue, type PluginManifest } from './manifest.ts';
+import { ALL_CAPABILITIES_V2, CAPABILITY_REQUIRES_V2, isCapability, type CapabilityV2 } from './permissions.ts';
+import type { PluginManifest } from './manifest.ts';
+import { validateManifestAny, type ManifestV2Issue } from './manifestV2.ts';
 import type { HostPorts, SceneContent } from './hostPorts.ts';
 import { Peer, type Transport } from './transport.ts';
 import { authProof, randomNonce, verifyAuthProof, type AuthCause, type AuthPolicy } from './pairing.ts';
 import { REQUIRED_CAPABILITY, isValidCamera, type ErrorCode, type Message, type ProtocolError } from './protocol.ts';
 import { SCENE_AXES, SCENE_UNITS, type CameraMode, type SceneCamera, type SceneSnapshot } from './scene.ts';
 import { diffScene } from './sceneSync.ts';
-import { API_VERSION, PROTOCOL_VERSION, formatVersion, negotiateProtocol, parseVersion, type Version } from './version.ts';
+import { API_VERSION, PROTOCOL_VERSION, RPC_PROTOCOL_VERSION, compareVersions, formatVersion, negotiateProtocol, parseVersion, type Version } from './version.ts';
+import { createRpcHandler, rpcErrorOf, type RpcHandler } from './rpc.ts';
 
 /** Estado retido entre conexões do mesmo plugin, para a retomada (`hello.resume`). */
 export interface RetainedSession {
@@ -16,8 +18,8 @@ export interface RetainedSession {
 }
 
 export type SessionEvent =
-  | { type: 'ready'; manifest: PluginManifest; granted: Capability[]; denied: Capability[]; resumed: boolean; /** Pareamento por token concluído (protocolo 1.1). Falso = sem autenticação (só no modo opcional, de desenvolvimento). */ authenticated: boolean }
-  | { type: 'incompatible'; code: ErrorCode; message: string; issues?: ManifestIssue[]; /** Causa do pareamento, quando a falha foi de autenticação. */ cause?: AuthCause }
+  | { type: 'ready'; manifest: PluginManifest; granted: CapabilityV2[]; denied: CapabilityV2[]; resumed: boolean; /** Pareamento por token concluído (protocolo 1.1). Falso = sem autenticação (só no modo opcional, de desenvolvimento). */ authenticated: boolean }
+  | { type: 'incompatible'; code: ErrorCode; message: string; issues?: ManifestV2Issue[]; /** Causa do pareamento, quando a falha foi de autenticação. */ cause?: AuthCause }
   | { type: 'closed'; reason: string; error?: ProtocolError }
   | { type: 'camera-mode'; mode: CameraMode }
   | { type: 'denied'; message: string; messageType: string }
@@ -26,7 +28,7 @@ export type SessionEvent =
 export interface HostSessionOptions {
   ports: HostPorts;
   /** Concessões do usuário a este plugin (a sessão cruza com o que o manifesto pede). */
-  grants: readonly Capability[];
+  grants: readonly CapabilityV2[];
   /** Se informado, o manifesto precisa ter este tipo de integração. */
   expectedKind?: PluginManifest['kind'];
   /** Política do token de pareamento. `required` (padrão para uso real) recusa plugin sem 1.1 e sem prova; `optional` só em desenvolvimento. */
@@ -68,7 +70,9 @@ export class HostSession {
   private pendingHello: { m: Extract<Message, { t: 'hello' }>; version: Version; nonceP: string; nonceH: string } | null = null;
   private authenticated = false;
   private manifest: PluginManifest | null = null;
-  private granted = new Set<Capability>();
+  private granted = new Set<CapabilityV2>();
+  private negotiated: Version | null = null;
+  private rpc: RpcHandler | null = null;
   private revision = 0;
   private sent: SceneContent | null = null;
   private readonly sessionId = `s${Date.now().toString(36)}${(++sessionCounter).toString(36)}`;
@@ -101,7 +105,7 @@ export class HostSession {
 
   get currentState(): 'handshaking' | 'ready' | 'closed' { return this.state === 'authenticating' ? 'handshaking' : this.state; }
   get pluginManifest(): PluginManifest | null { return this.manifest; }
-  get grantedCapabilities(): Capability[] { return ALL_CAPABILITIES.filter((c) => this.granted.has(c)); }
+  get grantedCapabilities(): CapabilityV2[] { return ALL_CAPABILITIES_V2.filter((c) => this.granted.has(c)); }
   get mode(): CameraMode { return this.cameraMode; }
   get sceneRevision(): number { return this.revision; }
 
@@ -121,7 +125,7 @@ export class HostSession {
     if (mode === 'follow-hestia') this.sendCamera(true);
   }
 
-  private can(c: Capability): boolean { return this.granted.has(c); }
+  private can(c: CapabilityV2): boolean { return this.granted.has(c); }
 
   private fail(code: ErrorCode, message: string, detail?: Record<string, unknown>, cause?: AuthCause): void {
     const error: ProtocolError = { code, message, fatal: true, ...(detail ? { detail } : {}) };
@@ -159,12 +163,32 @@ export class HostSession {
     switch (m.t) {
       case 'scene.resync': this.scheduleResync(m.id); break;
       case 'cancel': this.cancelled.add(m.target); break;
+      case 'request': void this.onRpcRequest(m); break;
+      case 'response': break; // o host não inicia RPC; resposta órfã é ignorada
       case 'camera.mode.set': this.cameraMode = m.mode; this.o.onEvent({ type: 'camera-mode', mode: m.mode }); this.peer.send({ t: 'camera.mode', mode: m.mode, ...(m.id ? { re: m.id } : {}) }); if (m.mode === 'follow-hestia') this.sendCamera(true); break;
       case 'camera.set': this.onCameraSet(m.camera, m.cameraRev, m.id); break;
       case 'overrides.set': this.onOverride(() => this.o.ports.overrides.set(this.manifest!.id, m.materialId, m.override), m.materialId, m.id); break;
       case 'overrides.clear': this.onOverride(() => this.o.ports.overrides.clear(this.manifest!.id, m.materialId), m.materialId, m.id); break;
       case 'camera.update': this.peer.sendError({ code: 'bad_request', message: 'Use "camera.set" para dirigir a câmera.', fatal: false }, m.id); break;
       default: this.peer.sendError({ code: 'bad_request', message: `Mensagem "${m.t}" não é aceita do plugin.`, fatal: false }, m.id);
+    }
+  }
+
+  /** Protocolo 1.2: atende um pedido RPC com as portas do host; erro sempre vira `response.error`, nunca fecha. */
+  private async onRpcRequest(m: Extract<Message, { t: 'request' }>): Promise<void> {
+    if (!this.negotiated || compareVersions(this.negotiated, RPC_PROTOCOL_VERSION) < 0) {
+      this.peer.sendError({ code: 'bad_request', message: 'RPC exige protocolo 1.2.', fatal: false }, m.id);
+      return;
+    }
+    if (!this.rpc) {
+      this.peer.send({ t: 'response', id: m.id, error: { code: 'internal', message: 'RPC indisponível nesta sessão.' } });
+      return;
+    }
+    try {
+      const result = await this.rpc(m.method, m.params ?? {});
+      if (this.state === 'ready') this.peer.send({ t: 'response', id: m.id, result: result ?? null });
+    } catch (e) {
+      if (this.state === 'ready') this.peer.send({ t: 'response', id: m.id, error: rpcErrorOf(e) });
     }
   }
 
@@ -223,7 +247,7 @@ export class HostSession {
 
   /** Segunda metade do aperto de mãos (manifesto, concessões, `welcome`); roda depois do pareamento, quando há. */
   private completeHello(m: Extract<Message, { t: 'hello' }>, version: Version): void {
-    const v = validateManifest(m.manifest);
+    const v = validateManifestAny(m.manifest);
     if (!v.ok) {
       const incompat = v.issues.some((i) => i.code === 'api_incompatible');
       this.o.onEvent({ type: 'incompatible', code: incompat ? 'unsupported_version' : 'bad_manifest', message: incompat ? `API do plugin incompatível com a ${formatVersion(API_VERSION)} do Hestia.` : 'Manifesto inválido.', issues: v.issues });
@@ -231,31 +255,42 @@ export class HostSession {
       this.peer.close('bad_manifest');
       return;
     }
-    this.manifest = v.manifest;
-    if (this.o.expectedKind && v.manifest.kind !== this.o.expectedKind) {
-      this.fail('bad_manifest', `Esperava um plugin do tipo "${this.o.expectedKind}", recebeu "${v.manifest.kind}".`);
+    // O processo externo pode falar 1.x (manifesto 1.x) ou 2.0 (manifesto `runtime: external`). A vista 1.x preserva o
+    // contrato de `PluginHost`/tela; as concessões usam a tabela V2, que é superconjunto da 1.x.
+    const v2 = v.manifest;
+    const display: PluginManifest = v.v1 ?? {
+      id: v2.id, name: v2.name, version: v2.version, hestiaApi: v2.hestiaApi,
+      kind: v2.external?.kind ?? 'analysis', capabilities: v2.capabilities.filter(isCapability),
+      ...(v2.description !== undefined ? { description: v2.description } : {}),
+    };
+    this.manifest = display;
+    if (this.o.expectedKind && display.kind !== this.o.expectedKind) {
+      this.fail('bad_manifest', `Esperava um plugin do tipo "${this.o.expectedKind}", recebeu "${display.kind}".`);
       return;
     }
     // Concessão = pedido ∩ usuário, com as dependências (camera.write sem camera.read não vale).
-    const want = new Set(v.manifest.capabilities);
-    const g = new Set(this.o.grants.filter((c) => want.has(c)));
-    for (const c of [...g]) if (CAPABILITY_REQUIRES[c]?.some((r) => !g.has(r))) g.delete(c);
+    const want = new Set<string>(v2.capabilities);
+    const g = new Set<CapabilityV2>(this.o.grants.filter((c) => want.has(c)));
+    for (const c of [...g]) if (CAPABILITY_REQUIRES_V2[c]?.some((r) => !g.has(r))) g.delete(c);
     this.granted = g;
-    const denied = v.manifest.capabilities.filter((c) => !g.has(c));
+    const denied = v2.capabilities.filter((c) => !g.has(c));
+    const granted = this.grantedCapabilities;
     const ret = this.o.retained;
     const resumed = !!(m.resume && ret && m.resume.sessionId === ret.sessionId && m.resume.lastRevision === ret.revision);
+    this.negotiated = version;
+    this.rpc = createRpcHandler(this.o.ports, v2.id, () => [...this.granted]);
     this.state = 'ready';
     this.peer.setHeartbeat(this.o.heartbeatMs);
     this.peer.startHeartbeat();
-    this.peer.send({ t: 'welcome', protocol: formatVersion(version), api: formatVersion(API_VERSION), sessionId: this.sessionId, granted: this.grantedCapabilities, denied, heartbeatMs: this.o.heartbeatMs, cameraMode: this.cameraMode, resumed });
-    this.o.onEvent({ type: 'ready', manifest: v.manifest, granted: this.grantedCapabilities, denied, resumed, authenticated: this.authenticated });
+    this.peer.send({ t: 'welcome', protocol: formatVersion(version), api: formatVersion(API_VERSION), sessionId: this.sessionId, granted, denied, heartbeatMs: this.o.heartbeatMs, cameraMode: this.cameraMode, resumed });
+    this.o.onEvent({ type: 'ready', manifest: display, granted, denied, resumed, authenticated: this.authenticated });
     if (this.can('scene.read')) {
       if (resumed && ret) this.resumeFrom(ret);
       else this.sendSnapshot();
     }
     this.subscribePorts();
     if (this.can('camera.read')) this.sendCamera(true);
-    if (this.can('overrides.write') || this.can('scene.read')) this.peer.send({ t: 'overrides.state', overrides: this.o.ports.overrides.read(v.manifest.id) });
+    if (this.can('overrides.write') || this.can('scene.read')) this.peer.send({ t: 'overrides.state', overrides: this.o.ports.overrides.read(v2.id) });
   }
 
   // ---- cena ----

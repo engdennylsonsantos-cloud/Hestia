@@ -1,7 +1,7 @@
 import { pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import type { ResolvedRoom } from '@hestia/engine';
 import { areaLegendRows, areaTableRows, referenceDiagonals, resolveRooms, roomReferencePoint, schemeColor, schemeOf } from '@hestia/engine';
-import { categoryById, unitsOf, type AreaPlan, type Id, type Project, type Room, type RoomTag } from '@hestia/model';
+import { categoryById, formatQuantity, unitsOf, type AreaPlan, type Id, type Project, type Room, type RoomTag } from '@hestia/model';
 import { fmtArea, type FloorOps } from './floors.ts';
 import type { PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
@@ -28,8 +28,6 @@ const LABEL_GAP_MM = 1.0;
 
 const empty = (): FloorOps => ({ fills: [], strokes: [], labels: [] });
 const mm = (v: number, scale: number): number => (v * scale) / 1000;
-/** Número com casas fixas e o separador decimal do projeto (`1,23` no PT, `1.23` no EN). */
-const fmt = (v: number, d: number, decimalSymbol: ',' | '.'): string => (decimalSymbol === ',' ? v.toFixed(d).replace('.', ',') : v.toFixed(d));
 
 /** Ponto de referência do ambiente: override do modelo ou o centroide/polo do polígono resolvido. */
 export function referenceAt(room: Room, resolved: ResolvedRoom): Vec2 {
@@ -47,7 +45,7 @@ export function referenceSegments(room: Room, resolved: ResolvedRoom): Array<{ a
 export function roomTagLines(p: Project, room: Room, r: ResolvedRoom, campos: Pick<RoomTag, 'fields' | 'custom'>): string[] {
   const head: string[] = [];
   const tail: string[] = [];
-  const dec = unitsOf(p).decimalSymbol;
+  const u = unitsOf(p);
   for (const f of campos.fields) {
     switch (f) {
       case 'name':
@@ -68,10 +66,10 @@ export function roomTagLines(p: Project, room: Room, r: ResolvedRoom, campos: Pi
         tail.push(p.levels.find((l) => l.id === room.levelId)?.name ?? '');
         break;
       case 'perimeter':
-        tail.push(`${fmt(r.perimeter, 2, dec)} m`);
+        tail.push(formatQuantity(u, 'length', r.perimeter, { decimals: 2 }));
         break;
       case 'volume':
-        tail.push(`${fmt(r.volume, 3, dec)} m³`);
+        tail.push(formatQuantity(u, 'volume', r.volume, { decimals: 3 }));
         break;
       case 'custom':
         if (campos.custom) head.push(campos.custom);
@@ -373,7 +371,7 @@ export function areaPlanLegendOps(p: Project, plan: AreaPlan, scale: number, the
   out.fills.push({ polygons: [[[{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y1 }, { x: x0, y: y1 }]]], color: mask, alpha: 0.94 });
   out.strokes.push({ pts: [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y1 }, { x: x0, y: y1 }], closed: true, widthPx: 1, papel: { mm: 0.13, escala: scale }, color: border, alpha: 1 });
   out.labels.push({ at: { x: x0 + mm(2, scale), y: y1 - rowH * 0.5 }, text: legend.title, center: false, bold: true, color: ink, papel: { escala: scale, fontMm: 2.8 } });
-  const dec = unitsOf(p).decimalSymbol;
+  const u = unitsOf(p);
   rows.forEach((row, i) => {
     const y = y1 - rowH * (i + 1.5);
     const sw = mm(4, scale);
@@ -381,9 +379,9 @@ export function areaPlanLegendOps(p: Project, plan: AreaPlan, scale: number, the
     out.strokes.push({ pts: [{ x: x0 + mm(2, scale), y: y - sw / 2 }, { x: x0 + mm(2, scale) + sw, y: y - sw / 2 }, { x: x0 + mm(2, scale) + sw, y: y + sw / 2 }, { x: x0 + mm(2, scale), y: y + sw / 2 }], closed: true, widthPx: 1, papel: { mm: 0.1, escala: scale }, color: border, alpha: 1 });
     out.labels.push({ at: { x: x0 + mm(8, scale), y }, text: row.label, center: false, color: ink, papel: { escala: scale, fontMm: 2.1 } });
     const parts: string[] = [];
-    if (legend.showArea) parts.push(fmt(row.area, 2, dec));
+    if (legend.showArea) parts.push(formatQuantity(u, 'area', row.area, { decimals: 2 }));
     if (legend.showCount) parts.push(`${row.count}`);
-    if (legend.showPercent) parts.push(`${fmt(row.percent, 1, dec)}%`);
+    if (legend.showPercent) parts.push(formatQuantity(u, 'slope', row.percent / 100, { decimals: 1, unit: 'percent' }));
     if (parts.length) out.labels.push({ at: { x: x0 + w - mm(2, scale), y }, text: parts.join(' · '), center: false, align: 'right', color: ink, papel: { escala: scale, fontMm: 2.0 } });
   });
   out.labels.push({ at: { x: x0 + mm(2, scale), y: y0 + rowH * 0.55 }, text: schemeOf(p, plan)?.name ?? '', center: false, color: ink, papel: { escala: scale, fontMm: 1.8 } });
@@ -432,12 +430,12 @@ export function areaPlanTableOps(p: Project, plan: AreaPlan, scale: number, dark
       : t(lang, 'rn_col_volume');
     cell(i, y1 - headerH * 0.55, label, true, c === 'area' || c === 'percent' || c === 'perimeter' || c === 'volume' ? 'right' : 'left');
   });
-  const dec = unitsOf(p).decimalSymbol;
+  const u = unitsOf(p);
   rows.forEach((r, i) => {
     const y = y1 - headerH - rowH * (i + 0.5);
     const bold = r.kind !== 'room';
     cols.forEach((c, j) => {
-      const text = c === 'number' ? r.number : c === 'name' ? r.name : c === 'level' ? r.levelName : c === 'category' ? r.category : c === 'area' ? fmt(r.area, 2, dec) : c === 'percent' ? `${fmt(r.percent, 1, dec)}%` : c === 'perimeter' ? fmt(r.perimeter, 2, dec) : fmt(r.volume, 3, dec);
+      const text = c === 'number' ? r.number : c === 'name' ? r.name : c === 'level' ? r.levelName : c === 'category' ? r.category : c === 'area' ? formatQuantity(u, 'area', r.area, { decimals: 2 }) : c === 'percent' ? formatQuantity(u, 'slope', r.percent / 100, { decimals: 1, unit: 'percent' }) : c === 'perimeter' ? formatQuantity(u, 'length', r.perimeter, { decimals: 2 }) : formatQuantity(u, 'volume', r.volume, { decimals: 3 });
       cell(j, y, text, bold, c === 'area' || c === 'percent' || c === 'perimeter' || c === 'volume' ? 'right' : 'left');
     });
     if (r.kind !== 'room') line([{ x: x0, y: y1 - headerH - rowH * i }, { x: x0 + w, y: y1 - headerH - rowH * i }]);

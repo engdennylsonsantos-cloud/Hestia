@@ -8,6 +8,7 @@ import { perimeterActions, usePerimeter } from '../editor/perimeter.ts';
 import { PerimeterOptionsBar } from './perimeter/PerimeterOptionsBar.tsx';
 import { Check, NumField } from './fields.tsx';
 import { LineStyleSelect } from './LineStyleFields.tsx';
+import { RegionTypeSelect } from './RegionTypeSelect.tsx';
 import { DetailShapeFields, WallShapeFields } from './ShapeOptionFields.tsx';
 import { useUnits } from './useUnits.ts';
 import { avisoLimiteInclinacao, grauDeRad, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
@@ -20,6 +21,7 @@ import { StairOptionsBar } from './StairOptionsBar.tsx';
 import { StairRunOptionsBar } from './StairRunOptionsBar.tsx';
 import { RampOptionsBar } from './RampOptionsBar.tsx';
 import { GuardaCorpoOptionsBar } from './GuardaCorpoOptionsBar.tsx';
+import { BriseOptionsBar } from './BriseOptionsBar.tsx';
 import { MassOptionsBar } from './MassOptionsBar.tsx';
 import { ComponentOptionsBar } from './ComponentOptionsBar.tsx';
 import { ArrayOptionsBar } from './ArrayOptionsBar.tsx';
@@ -27,6 +29,9 @@ import { GridOptionsBar } from './GridOptionsBar.tsx';
 import { TerrainOptionsBar } from './TerrainOptionsBar.tsx';
 import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
+import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
+import { AttachRoofOptionsBar } from './AttachRoofOptionsBar.tsx';
+import { AberturaOptionsBar } from './AberturaOptionsBar.tsx';
 import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
 
 /** Inclinação das paredes novas (graus no campo; o mesmo valor `wallTilt` do painel de Propriedades). Exportado para os testes. */
@@ -230,6 +235,7 @@ export function OptionsBar(): ReactElement {
     return (
       <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
         <span className="tool-name">{toolLabel(tool, lang)}</span>
+      {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
         <span style={{ color: 'var(--fg-soft)' }}>{t('pro_settings_in_props')}</span>
         {tool === 'wall' && <WallShapeFields o={o} set={set} />}
         {tool === 'wall' && <WallTiltField o={o} set={set} />}
@@ -239,6 +245,7 @@ export function OptionsBar(): ReactElement {
   return (
     <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
       <span className="tool-name">{toolLabel(tool, lang)}</span>
+      {view === 'section' && ['tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component'].includes(tool) && <ProfundidadeVistaCampo compacto />}
       {areaPlan && <span style={{ color: 'var(--fg-soft)' }}>{t('pro_area_plan_note')}</span>}
       {areaPlan && <button className="btn small" onClick={() => useUi.setState({ dialog: 'cotasAuto' })} title={t('pro_auto_dim_title')}>{t('pro_auto_dim_btn')}</button>}
       {tool === 'wall' && (
@@ -294,8 +301,7 @@ export function OptionsBar(): ReactElement {
           <label>{t('pro_leader')}<select className="select" value={o.textLeader ?? 'none'} onChange={(e) => set({ textLeader: e.target.value as 'none' | 'straight' | 'elbow' })}><option value="none">{t('pro_leader_none')}</option><option value="straight">{t('pro_shape_line')}</option><option value="elbow">{t('pro_leader_elbow')}</option></select></label>
         </>
       )}
-      {tool === 'filledRegion' && <Check id="opt-region-mask" checked={o.regionMask === true} onChange={(v) => set({ regionMask: v })}>{t('pro_region_mask')}</Check>}
-      {tool === 'filledRegion' && <label>{t('pro_color')}<input className="input" type="color" value={o.regionColor ?? '#f5d782'} onChange={(e) => set({ regionColor: e.target.value })} /></label>}
+      {tool === 'filledRegion' && <label>{t('pro_region_type')}<RegionTypeSelect id="opt-region-type" p={p} value={o.regionTypeId} onChange={(v) => set({ regionTypeId: v })} /></label>}
       {tool === 'detailLine' && <label>{t('ls_field_style')}<LineStyleSelect p={p} id="opt-dl-style" value={o.detailLineStyleId ?? LINE_STYLE_FINA} onChange={(v) => set({ detailLineStyleId: v })} /></label>}
       {tool === 'detailLine' && <DetailShapeFields o={o} set={set} />}
       {tool === 'tag' && (
@@ -329,6 +335,7 @@ export function OptionsBar(): ReactElement {
       {tool === 'stairrun' && <StairRunOptionsBar />}
       {tool === 'ramp' && <RampOptionsBar />}
       {tool === 'railing' && <GuardaCorpoOptionsBar />}
+      {tool === 'brise' && <BriseOptionsBar />}
       {tool === 'mass' && <MassOptionsBar />}
       {tool === 'component' && <ComponentOptionsBar />}
       {(tool === 'door' || tool === 'window') && (
@@ -340,21 +347,16 @@ export function OptionsBar(): ReactElement {
       )}
       {(tool === 'curtainDoor' || tool === 'curtainWindow') && <CurtainOpeningOptions tool={tool} />}
       {tool === 'trim' && (
+        <label>{t('pro_mode')}<select id="opt-trimmode" className="select" value={o.trimMode ?? 'canto'} onChange={(e) => { useUi.setState({ options: { ...useUi.getState().options, trimMode: e.target.value as 'canto' | 'unico' | 'varios' } }); editor.setTool('trim'); }}><option value="canto">{t('pro_trim_corner')}</option><option value="unico">{t('pro_trim_single')}</option><option value="varios">{t('pro_trim_multi')}</option></select></label>
+      )}
+      {tool === 'split' && (
         <label>
-          {t('pro_mode')}
-          <select
-            id="opt-trimmode"
-            className="select"
-            value={o.trimMode ?? 'canto'}
-            onChange={(e) => {
-              // Trocar o modo recomeça a escolha (como no modo do Piso).
-              useUi.setState({ options: { ...useUi.getState().options, trimMode: e.target.value as 'canto' | 'unico' | 'varios' } });
-              editor.setTool('trim');
-            }}
-          >
-            <option value="canto">{t('pro_trim_corner')}</option>
-            <option value="unico">{t('pro_trim_single')}</option>
-            <option value="varios">{t('pro_trim_multi')}</option>
+          {t('pro_split_tubo')}
+          <select id="opt-splittubo" className="select" value={o.splitTuboInserir ?? 'luva'} onChange={(e) => set({ splitTuboInserir: e.target.value as 'luva' | 'uniao' | 'te' | 'livre' })}>
+            <option value="luva">{t('pro_split_tubo_luva')}</option>
+            <option value="uniao">{t('pro_split_tubo_uniao')}</option>
+            <option value="te">{t('pro_split_tubo_te')}</option>
+            <option value="livre">{t('pro_split_tubo_livre')}</option>
           </select>
         </label>
       )}
@@ -374,21 +376,11 @@ export function OptionsBar(): ReactElement {
       {tool === 'array' && <ArrayOptionsBar />}
       {tool === 'grid' && <GridOptionsBar />}
       {(tool === 'terrain' || tool === 'terrainEdit' || tool === 'terrainRegion') && <TerrainOptionsBar tool={tool} />}
+      {tool === 'attachroof' && <AttachRoofOptionsBar />}
+      {tool === 'openingShaft' && <AberturaOptionsBar tool="openingShaft" />}
       {(tool === 'column' || tool === 'beam' || tool === 'footing') && <StructuralOptionsBar tool={tool} />}
       {tool === 'align' && (
-        <label>
-          {t('pro_align_prefer')}
-          <select
-            id="opt-alignprefer"
-            className="select"
-            value={o.alignPrefer ?? 'faces'}
-            onChange={(e) => set({ alignPrefer: e.target.value as NonNullable<typeof o.alignPrefer> })}
-          >
-            <option value="faces">{t('pro_align_faces')}</option>
-            <option value="eixos">{t('pro_align_axes')}</option>
-            <option value="nucleo">{t('pro_align_core')}</option>
-          </select>
-        </label>
+        <label>{t('pro_align_prefer')}<select id="opt-alignprefer" className="select" value={o.alignPrefer ?? 'faces'} onChange={(e) => set({ alignPrefer: e.target.value as NonNullable<typeof o.alignPrefer> })}><option value="faces">{t('pro_align_faces')}</option><option value="eixos">{t('pro_align_axes')}</option><option value="nucleo">{t('pro_align_core')}</option></select></label>
       )}
       {tool === 'offset' && (
         <>

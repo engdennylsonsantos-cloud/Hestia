@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- modelo de teste: uma linha por elemento das categorias gráficas nos dois pavimentos. */
 import { emptyPlanAnnotations } from './areaPlan.ts';
 import { makeBeam } from './beam.ts';
+import { DEFAULT_TIPO_BRISE_ID, makeBrise } from './brise.ts';
 import { makeCeiling } from './ceiling.ts';
 import { makeColumn } from './column.ts';
 import type { Command } from './commands.ts';
@@ -24,14 +25,17 @@ import { t, type Lang } from './i18n.ts';
 import { ladosPadrao, makeLot } from './lot.ts';
 import { makeMass, secaoCirculo } from './mass.ts';
 import { makePlanView, type Discipline } from './planView.ts';
+import { makePool } from './pool.ts';
 import { disciplineLabel } from './planViewCommands.ts';
 import { makeRamp } from './ramp.ts';
+import { comandosDoPresetPreventivo } from './preventivoPreset.ts';
 import { makeRoom } from './room.ts';
 import { makeRoof } from './roof.ts';
 import { emptyTitleBlock } from './sheet.ts';
 import { makeSlab } from './slab.ts';
 import { makeStair } from './stair.ts';
 import { makeTerrain, makeTerrainRegion } from './terrain.ts';
+import { MATERIAL_TERRENO_PADRAO } from './terrainMaterial.ts';
 import type { Component, Id, StairRun } from './types.ts';
 import { makeWall } from './wall.ts';
 
@@ -246,6 +250,21 @@ function rampa(): Command {
   return { type: 'addRamp', ramp: makeRamp({ id: 'cd_rampa', typeId: 'rmt_nbr9050', levelId: PAV2, height: 0.25, components: [run], mark: 'RP-01' }) };
 }
 
+/** Piscina retangular no quintal do térreo (categoria `pool`, cobertura do modelo de teste). */
+function piscina(): Command {
+  return {
+    type: 'addPool',
+    pool: makePool({
+      id: 'cd_piscina',
+      levelId: TERREO,
+      typeId: 'pool_alvenaria',
+      shape: 'rect',
+      params: { center: { x: 8, y: 5.5 }, width: 3, length: 4 },
+      mark: 'PI-01',
+    }),
+  };
+}
+
 const GUARDA_CORPO: Command = {
   type: 'addGuardaCorpo',
   guardaCorpo: makeGuardaCorpo({
@@ -263,6 +282,19 @@ const GUARDA_CORPO: Command = {
       ladoDeslocamento: 'esquerdo',
     },
     mark: 'GC-01',
+  }),
+};
+
+/** Brise ripado na fachada leste do térreo (categoria `brise`, cobertura do modelo de teste). */
+const BRISE: Command = {
+  type: 'addBrise',
+  brise: makeBrise({
+    id: 'cd_brise',
+    levelId: TERREO,
+    typeId: DEFAULT_TIPO_BRISE_ID,
+    a: { x: 6.15, y: 4 },
+    b: { x: 6.15, y: 1 },
+    mark: 'BR-01',
   }),
 };
 
@@ -336,6 +368,7 @@ const SITIO: Command[] = [
       id: 'cd_terreno',
       levelId: TERREO,
       name: 'Terreno de teste',
+      materialId: MATERIAL_TERRENO_PADRAO,
       pontos: [0, 0, 0, 6, 0, 0, 6, 8, 0, 0, 8, 0],
       borda: [-5, -4, 11, -4, 11, 12, -5, 12],
     }),
@@ -530,6 +563,8 @@ const PRANCHA: Command = {
 /** Monta o teste de disciplinas completo como uma lista de comandos, no mesmo estilo dos outros modelos. */
 export function casaDisciplinas(cmds: Command[], lang: Lang = 'pt'): void {
   for (const familia of FAMILIAS) cmds.push({ type: 'upsertFamily', family: familia });
+  // Preventivo de incêndio como disciplina de CONFIGURAÇÃO (0.2.9): a disciplina e o remapeamento das peças de incêndio vêm do modelo de projeto.
+  cmds.push(...comandosDoPresetPreventivo({}, lang));
   for (const c of PAREDES) cmds.push(c);
   for (const c of ABERTURAS) cmds.push(c);
   for (const c of PISOS) cmds.push(c);
@@ -538,7 +573,9 @@ export function casaDisciplinas(cmds: Command[], lang: Lang = 'pt'): void {
   cmds.push(TELHADO);
   cmds.push(escada());
   cmds.push(rampa());
+  cmds.push(piscina());
   cmds.push(GUARDA_CORPO);
+  cmds.push(BRISE);
   for (const c of ESTRUTURA) cmds.push(c);
   for (const c of ambientes(lang)) cmds.push(c);
   for (const c of SITIO) cmds.push(c);

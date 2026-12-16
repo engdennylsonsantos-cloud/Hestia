@@ -1,7 +1,7 @@
 import type { Id } from './types.ts';
 import type { OpeningType } from './openingTypes.ts';
 import { openingNominalRef, openingSpanGap } from './openingNominal.ts';
-import { childLengths, dividerWidth, resolveLayout } from './openingCompositionLayout.ts';
+import { childLengths, dividerWidth, nominalCellOf, resolveLayout } from './openingCompositionLayout.ts';
 import { compositionIssue } from './openingCompositionRules.ts';
 import type {
   CellNode,
@@ -23,10 +23,10 @@ export const OPTION_KEYS = [
 ] as const satisfies readonly (keyof LeafOptions)[];
 
 /**
- * Campos que a composição autoral NÃO acompanha (estrutura ou perfil sem mapeamento 1:1): o diálogo deve travá-los com aviso.
- * `transom`/`sidelights` são células da composição; `frameStyle` troca a seção do perfil; `frameMaterialId` o material dos perfis.
+ * Campos que a composição autoral NÃO acompanha (estrutura ou estilo de perfil sem mapeamento 1:1): o diálogo deve travá-los com aviso.
+ * `transom`/`sidelights` são células da composição; `frameStyle` troca a seção do perfil.
  */
-export const CAMPOS_SEM_MAPEAMENTO = ['transom', 'sidelights', 'frameStyle', 'frameMaterialId'] as const satisfies readonly (keyof OpeningType)[];
+export const CAMPOS_SEM_MAPEAMENTO = ['transom', 'sidelights', 'frameStyle'] as const satisfies readonly (keyof OpeningType)[];
 
 type Presets = Readonly<Record<Id, ProfilePreset>>;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -84,6 +84,43 @@ function refitIfNeeded(c: OpeningComposition, presets?: Presets): OpeningComposi
 }
 
 /**
+ * Larguras possíveis para o campo `width` do tipo a partir da composição: a folha nominal (`nominal.width`) ou a soma
+ * dos módulos fixos em coluna com ela (é como o catálogo dimensional uma porta de correr com laterais fixas). Serve para
+ * reconhecer as medidas anteriores de um tipo novo/copiado quando ainda não há `prev` gravado.
+ */
+function largurasPossiveis(c: OpeningComposition): number[] {
+  const out = [c.nominal.width];
+  if (c.nominal.ref !== 'leaf') return out;
+  const alvo = nominalCellOf(c)?.id;
+  if (!alvo) return out;
+  let extra = 0;
+  const achar = (n: CompositionNode): boolean => {
+    if (n.kind === 'cell') return n.id === alvo;
+    for (const ch of n.children) {
+      if (!achar(ch.node)) continue;
+      if (n.axis === 'cols') {
+        for (const o of n.children) if (o !== ch && o.size.mode === 'fixed') extra += o.size.value;
+      }
+      return true;
+    }
+    return false;
+  };
+  if (achar(c.layout)) {
+    const total = c.nominal.width + extra;
+    if (Math.abs(total - c.nominal.width) > 1e-9) out.push(total);
+  }
+  return out;
+}
+
+/** Medida anterior do tipo (m) mais próxima da informada; fica nela quando o valor não mudou. */
+export function medidasAnterioresDaComposicao(c: OpeningComposition, next: { width: number; height: number }): { width: number; height: number } {
+  const larguras = largurasPossiveis(c);
+  let width = larguras[0]!;
+  for (const v of larguras) if (Math.abs(v - next.width) < Math.abs(width - next.width)) width = v;
+  return { width, height: c.nominal.height };
+}
+
+/**
  * Leva à composição AUTORAL o que mudou nos campos planos do tipo (`prev` → `next`); a divisão em módulos é preservada.
  * Regra do vão: `nominal` recebe `width`/`height`/`nominalRef`/`spanGap` do tipo (só o eixo que mudou, salvo troca de
  * referência ou de folga); o módulo livre (`fill`, ou a folha da referência 'leaf') absorve a diferença e os módulos fixos
@@ -102,8 +139,8 @@ export function syncAuthoredComposition(c: OpeningComposition, prev: OpeningType
     const ref = openingNominalRef(next);
     const nominal = {
       ref,
-      width: refChanged || wChanged ? next.width : c.nominal.width,
-      height: refChanged || hChanged ? next.height : c.nominal.height,
+      width: refChanged ? next.width : wChanged ? c.nominal.width + (next.width - prev.width) : c.nominal.width,
+      height: refChanged ? next.height : hChanged ? c.nominal.height + (next.height - prev.height) : c.nominal.height,
       ...(ref === 'leaf' ? { gap: openingSpanGap(next) } : {}),
       ...(c.nominal.nominalCellId ? { nominalCellId: c.nominal.nominalCellId } : {}),
     };

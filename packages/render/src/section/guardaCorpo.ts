@@ -40,11 +40,13 @@ export function guardaCorpoCorteOps(
   for (const l of r.linhas) {
     if (hidden?.has(l.guardaId) || l.pontos.length < 2) continue;
     const pts = l.pontos.map((q) => ({ x: q.x, y: q.y }));
+    // Peça é contorno fechado; o eixo (papel 255) é polilinha aberta e não pode ganhar a aresta de fechamento.
+    const fechada = l.papel !== 255;
     if (l.estilo === 0) {
-      if (pts.length >= 3) fills.push({ polygons: [[pts]], color: mix(cor, base, 0.7), alpha: 1 });
-      strokes.push({ pts, closed: true, ...paint.cut, color: cor, alpha: 1 });
+      if (fechada && pts.length >= 3) fills.push({ polygons: [[pts]], color: mix(cor, base, 0.7), alpha: 1 });
+      strokes.push({ pts, closed: fechada, ...paint.cut, color: cor, alpha: 1 });
     } else {
-      strokes.push({ pts, closed: true, ...paint.proj, color: fraco, alpha: 1 });
+      strokes.push({ pts, closed: fechada, ...paint.proj, color: fraco, alpha: 1 });
     }
     // Reveal: o contorno azul do guarda-corpo revelado sai por cima (o desenho normal continua).
     if (reveal?.revelados?.has(l.guardaId)) reveal.contorno(pts);

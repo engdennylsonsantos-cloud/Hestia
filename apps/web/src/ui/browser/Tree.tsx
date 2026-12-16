@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../Icon.tsx';
 import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
@@ -136,6 +136,8 @@ export interface NodeProps {
   group?: boolean;
   open?: boolean;
   bold?: boolean;
+  /** Marca de cor de disciplina antes do nome (só vistas): a cor declarada ou a classe da disciplina. */
+  mark?: { cor?: string; disciplina?: string };
   title?: string;
   /** Texto de ajuda mostrado sob o nó aberto, quando não há filhos. */
   empty?: string;
@@ -162,7 +164,7 @@ export interface DragData {
 }
 
 /** Um nó da árvore. Grupos abrem e fecham pela caixa, pela seta do teclado ou por duplo clique. */
-export function Node({ id, label, icon, group = false, open: initial = false, bold = false, title, empty, onOpen, onSelect, menu, drag, children, after }: NodeProps): ReactElement {
+export function Node({ id, label, icon, group = false, open: initial = false, bold = false, mark, title, empty, onOpen, onSelect, menu, drag, children, after }: NodeProps): ReactElement {
   const t = useContext(TreeCtx);
   const [open, setOpenState] = useState(() => openState.get(id) ?? initial);
   const [dragging, setDragging] = useState(false);
@@ -212,6 +214,7 @@ export function Node({ id, label, icon, group = false, open: initial = false, bo
       >
         <span className={`bbox${has ? '' : ' none'}`} aria-hidden="true" onClick={(e) => { e.stopPropagation(); if (has) toggle(); }}>{has ? (open ? '−' : '+') : ''}</span>
         {icon ? <Icon name={icon} size={14} /> : null}
+        {mark ? <span className="bdisc-dot" aria-hidden="true" data-disc={mark.cor ? undefined : mark.disciplina} style={mark.cor ? ({ '--bdisc': mark.cor } as CSSProperties) : undefined} /> : null}
         <span className="blabel">{label}</span>
         {menu && menu.length > 0 ? (
           <button

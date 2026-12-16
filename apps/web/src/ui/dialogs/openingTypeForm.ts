@@ -19,7 +19,7 @@ import { t as translate, type Dict, type Lang } from '../../editor/i18n.ts';
 
 /** Estilos de folha aceitos por categoria (o schema é fechado; o diálogo só oferece estes). */
 const LEAF_STYLES_BY_KIND: Record<'door' | 'window', readonly OpeningLeafStyle[]> = {
-  door: ['flush', 'panel', 'glass', 'louver', 'grille'],
+  door: ['flush', 'panel', 'glass', 'louver', 'grille', 'boards', 'fullglass'],
   window: ['glass', 'louver', 'grille'],
 };
 
@@ -167,6 +167,8 @@ const DOOR_VARIANTS: readonly OpeningVariant[] = [
   { id: 'vidro', nameKey: 'dlo_o_leaf_glass', leafStyle: 'glass' },
   { id: 'veneziana', nameKey: 'dlo_o_leaf_louver', leafStyle: 'louver' },
   { id: 'grade', nameKey: 'dlo_o_leaf_grille', leafStyle: 'grille' },
+  { id: 'tabuas', nameKey: 'dlo_o_leaf_boards', leafStyle: 'boards' },
+  { id: 'fullglass', nameKey: 'dlo_o_leaf_fullglass', leafStyle: 'fullglass' },
 ];
 
 const WINDOW_VARIANTS: readonly OpeningVariant[] = [

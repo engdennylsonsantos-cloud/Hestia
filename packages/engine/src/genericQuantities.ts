@@ -13,9 +13,9 @@ export interface GenericQuantity {
   levelId: Id;
   /** Classe IFC de origem (`IFCBEAM`, `IFCFURNISHINGELEMENT`...). */
   sourceClass: string;
-  /** Volume da malha fechada (m³), em valor absoluto. Malha aberta ou com faces invertidas pode não representar o volume real. */
+  /** Volume da malha fechada (em metros cúbicos), em valor absoluto. Malha aberta ou com faces invertidas pode não representar o volume real. */
   volume: number;
-  /** Área da superfície triangular (m²). */
+  /** Área da superfície triangular (em metros quadrados). */
   area: number;
   /** Nº de triângulos da malha (índices ÷ 3; tripla incompleta no fim é descartada). */
   triangles: number;
@@ -85,7 +85,7 @@ export function genericQuantities(p: Project, levelId?: Id): GenericQuantity[] {
   return rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/** Totais dos objetos genéricos: volume (m³), área (m²) e contagem de objetos. */
+/** Totais dos objetos genéricos: volume (em metros cúbicos), área (em metros quadrados) e contagem de objetos. */
 export function genericQuantitiesTotal(rows: readonly GenericQuantity[]): { volume: number; area: number; count: number } {
   return {
     volume: rows.reduce((s, r) => s + r.volume, 0),

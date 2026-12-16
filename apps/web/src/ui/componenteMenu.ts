@@ -1,19 +1,34 @@
-import { caixaLocalDoComponente } from '@hestia/engine';
+import { caixaLocalDoComponente, sistemasDoComponente } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import {
   componentesDoGrupo,
   familiaDoComponente,
+  isComponent,
   newId,
   normalizarAngulo,
+  planejarTrocaDeFace,
   type Component,
   type Familia,
   type Id,
   type Project,
 } from '@hestia/model';
-import { agruparSelecao, desagruparSelecao, type ToolEnv } from '@hestia/tools';
+import { tipoDaFamiliaDeTubo } from '@hestia/engine';
+import {
+  agruparSelecao,
+  aplicarReaplicarTipo,
+  aplicarRemoverPecaEmLinha,
+  aplicarTrocaDePeca,
+  desagruparSelecao,
+  extremosDoTubo,
+  ligarTodasAsPortas,
+  opcoesDeTrocaComum,
+  podeRemoverPecaEmLinha,
+  type ToolEnv,
+} from '@hestia/tools';
 import type { ContextMenuCtx, MenuEntry, MenuLang } from '../editor/contextMenu.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
-import { t } from '../editor/i18n.ts';
+import { t, useI18n } from '../editor/i18n.ts';
+import { podeCriarTuboAqui } from '../editor/tuboAqui.ts';
 
 /*
  * Entradas de COMPONENTE no menu de contexto da planta e do 3D, no mesmo espírito de `perimeter/perimeterEditavel.ts`:
@@ -35,6 +50,20 @@ const ID_TIPO = `${PREFIXO_COMPONENTE}tipo`;
 const ID_TIPO_FILHO = `${ID_TIPO}:`;
 const ID_AGRUPAR = `${PREFIXO_COMPONENTE}group`;
 const ID_DESAGRUPAR = `${PREFIXO_COMPONENTE}ungroup`;
+/** 'Criar tubo a partir daqui' (ficha F5): quem executa é `useCanvasContextMenu.ts`, que tem a ferramenta e o ponto do clique. */
+export const ID_TUBO_AQUI = `${PREFIXO_COMPONENTE}tuboaqui`;
+/** 'Ligar todas as portas' (auditoria P2-1): liga as portas abertas da seleção, inclusive mista. */
+export const ID_LIGAR_TODAS = `${PREFIXO_COMPONENTE}ligarTodas`;
+export const ID_PECA = `${PREFIXO_COMPONENTE}peca`;
+export const ID_PECA_FILHO = `${ID_PECA}:`;
+export const ID_REAPLICAR_TIPO = `${PREFIXO_COMPONENTE}reaplicar`;
+export const ID_REMOVER_PECA_LINHA = `${PREFIXO_COMPONENTE}removerPecaLinha`;
+export const FAMILIA_CAIXA_PASSAGEM = 'fam_caixa_passagem';
+export const ID_CAIXA_PASSAGEM_AQUI = `${PREFIXO_COMPONENTE}caixaPassagemAqui`;
+/** 'Trocar de face' da peça hospedada em parede/laje/forro (0.2.9). */
+export const ID_TROCAR_FACE = `${PREFIXO_COMPONENTE}trocarFace`;
+/** "Editar sistema": isolado, com o id do sistema depois dos dois pontos quando a peça está em mais de um. */
+export const ID_EDITAR_SISTEMA = `${PREFIXO_COMPONENTE}editarSistema`;
 
 /** Textos PT-BR e EN, no padrão de `editor/contextMenu.ts`. */
 const TEXTOS = {
@@ -48,6 +77,17 @@ const TEXTOS = {
   agruparMotivo: 'mov_menu_agrupar_motivo',
   desagrupar: 'mov_desagrupar',
   desagruparMotivo: 'mov_menu_desagrupar_motivo',
+  tuboAqui: 'tubo_aqui_menu',
+  eletrodutoAqui: 'tubo_aqui_menu_eletroduto',
+  ligarTodas: 'm13_ligar_todas',
+  trocarPor: 'm11_trocar_por',
+  semPecas: 'm11_sem_opcoes',
+  refazRamal: 'm11_refaz_ramal',
+  reaplicarTipo: 'm11_reaplicar_tipo',
+  removerPecaLinha: 'm15_remover_peca_linha',
+  caixaPassagemAqui: 'm55_inserir_caixa_passagem',
+  trocarFace: 's_hosped_trocar_face',
+  editarSistema: 'sis_modo_entrar',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -104,6 +144,38 @@ function entradaDesagrupar(componentes: readonly Component[], T: (k: Chave) => s
   return { id: ID_DESAGRUPAR, label: T('desagrupar'), disabled: !pode, hint: pode ? undefined : T('desagruparMotivo') };
 }
 
+function entradaTrocarPeca(
+  componentes: readonly Component[],
+  projeto: Project | undefined,
+  T: (k: Chave) => string,
+): MenuEntry | null {
+  if (!projeto) return null;
+  const opcoes = opcoesDeTrocaComum(projeto, componentes.map((c) => c.id));
+  if (opcoes.length === 0) return null;
+  return {
+    id: ID_PECA,
+    label: T('trocarPor'),
+    children: opcoes.map((o) => ({
+      id: `${ID_PECA_FILHO}${o.familyId}`,
+      label: o.recusa === 'refazer_ramal' ? `${o.nome} (${T('refazRamal')})` : o.nome,
+    })),
+  };
+}
+
+/** "Editar sistema": a peça está em ao menos um sistema; com mais de um, um submenu com o nome de cada. */
+function entradaEditarSistema(c0: Component | null, projeto: Project | undefined, T: (k: Chave) => string): MenuEntry | null {
+  if (!c0 || !projeto) return null;
+  const sistemas = sistemasDoComponente(projeto, c0);
+  if (sistemas.length === 0) return null;
+  if (sistemas.length === 1) return { id: ID_EDITAR_SISTEMA, label: T('editarSistema'), separatorBefore: true };
+  return {
+    id: ID_EDITAR_SISTEMA,
+    label: T('editarSistema'),
+    separatorBefore: true,
+    children: sistemas.map((s) => ({ id: `${ID_EDITAR_SISTEMA}:${s.id}`, label: s.nome })),
+  };
+}
+
 /**
  * Acrescenta o grupo de entradas de componente (girar, espelhar, duplicar, tipo e agrupar/desagrupar) antes de
  * "Excluir", separado por linha. Sem seleção de componentes, devolve `entradas` sem cópia.
@@ -114,10 +186,28 @@ export function comComponente(
   lang: MenuLang,
   componentes: readonly Component[],
   familias: Project['componentFamilies'],
+  projeto?: Project,
 ): MenuEntry[] {
   if (!soComponentes(ctx, componentes)) return entradas;
   const T = rotulos(lang);
+  const c0 = componentes.length === 1 ? componentes[0]! : null;
+  const tubo = c0 ? podeCriarTuboAqui(familias, c0) : null;
+  const ehEletroduto = Boolean(c0 && familias?.[c0.familyId]?.categoria === 'eletroduto' && projeto && extremosDoTubo(projeto, c0) !== null);
+  const pecas = entradaTrocarPeca(componentes, projeto, T);
+  const podeRemoverLinha = Boolean(projeto && c0 && podeRemoverPecaEmLinha(projeto, c0.id));
+  const ehRede = Boolean(c0 && (tipoDaFamiliaDeTubo(c0.familyId) !== undefined || pecas !== null));
+  const temPortas = componentes.some((c) => (familias?.[c.familyId]?.ligacoes?.length ?? 0) > 0);
+  const trocaFace = projeto && c0 ? planejarTrocaDeFace(projeto, c0.id) : null;
+  const editarSistema = entradaEditarSistema(c0, projeto, T);
   const grupo: MenuEntry[] = [
+    ...(temPortas ? [{ id: ID_LIGAR_TODAS, label: T('ligarTodas'), separatorBefore: true }] : []),
+    ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), ...(temPortas ? {} : { separatorBefore: true }) }] : []),
+    ...(ehEletroduto ? [{ id: ID_CAIXA_PASSAGEM_AQUI, label: T('caixaPassagemAqui'), ...(!tubo ? { separatorBefore: true } : {}) }] : []),
+    ...(pecas ? [pecas] : []),
+    ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
+    ...(ehRede ? [{ id: ID_REAPLICAR_TIPO, label: T('reaplicarTipo') }] : []),
+    ...(trocaFace?.ok ? [{ id: ID_TROCAR_FACE, label: T('trocarFace'), separatorBefore: true }] : []),
+    ...(editarSistema ? [editarSistema] : []),
     { id: ID_GIRAR, label: T('girar'), separatorBefore: true },
     { id: ID_GIRAR_MENOS, label: T('girarMenos') },
     { id: ID_ESPELHAR, label: T('espelhar') },
@@ -212,9 +302,38 @@ export function executarComandoDeComponente(id: string, env: ToolEnv): void {
   if (id === ID_DESAGRUPAR) { desagruparSelecao(env); return; }
   const componentes = componentesDaSelecao(env.project(), env.selection());
   if (componentes.length === 0) return;
-  if (id === ID_GIRAR) girar(componentes, env, PASSO);
+  if (id === ID_LIGAR_TODAS) {
+    const r = ligarTodasAsPortas(env, { ids: componentes.map((c) => c.id), nivelId: env.levelId() });
+    env.say(t(useI18n.getState().lang, 'm13_resumo_status', { ok: r.ligadas, pend: r.pendentes }));
+  } else if (id === ID_GIRAR) girar(componentes, env, PASSO);
   else if (id === ID_GIRAR_MENOS) girar(componentes, env, -PASSO);
   else if (id === ID_ESPELHAR) espelhar(componentes, env);
   else if (id === ID_DUPLICAR) duplicarAoLado(componentes, env);
   else if (id.startsWith(ID_TIPO_FILHO)) trocarTipo(componentes, id.slice(ID_TIPO_FILHO.length), env);
+  else if (id.startsWith(ID_PECA_FILHO)) {
+    const r = aplicarTrocaDePeca(env, componentes.map((c) => c.id), id.slice(ID_PECA_FILHO.length));
+    env.say(r.ok ? `${r.trocadas} peça(s) trocada(s).` : (r.motivo ?? 'Não foi possível trocar a peça.'));
+  } else if (id === ID_REAPLICAR_TIPO) {
+    const r = aplicarReaplicarTipo(env, componentes[0]?.id);
+    env.say(r.ok ? (r.trocadas > 0 ? `${r.trocadas} peça(s) atualizada(s).` : 'Todas as peças já seguem as regras do tipo.') : (r.motivo ?? 'Falha ao reaplicar tipo.'));
+  } else if (id === ID_TROCAR_FACE) {
+    const lang = useI18n.getState().lang;
+    env.transaction(t(lang, 's_hosped_trocar_face'), () => {
+      // A caixa é física: trocar a face de um dispositivo leva a caixa e os demais dispositivos dela; trocar a face da
+      // caixa leva os dispositivos dela no mesmo passo.
+      const alvos = new Set(componentes.map((c) => c.id));
+      for (const c of componentes) if (c.caixaId !== undefined) alvos.add(c.caixaId);
+      for (const e of Object.values(env.project().elements)) {
+        if (isComponent(e) && e.caixaId !== undefined && alvos.has(e.caixaId)) alvos.add(e.id);
+      }
+      for (const id of alvos) {
+        const plano = planejarTrocaDeFace(env.project(), id);
+        if (plano.ok && plano.patch) env.exec({ type: 'updateComponent', id, patch: plano.patch });
+      }
+    });
+    env.say(t(lang, 's_hosped_face_trocada'));
+  } else if (id === ID_REMOVER_PECA_LINHA) {
+    const r = aplicarRemoverPecaEmLinha(env, componentes[0]?.id);
+    env.say(r.ok ? 'Peça em linha removida e tubo unido.' : (r.motivo ?? 'Não foi possível remover a peça em linha.'));
+  }
 }

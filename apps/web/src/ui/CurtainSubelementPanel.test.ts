@@ -129,11 +129,15 @@ describe('célula com porta ou janela no painel (fase 5, §7.7)', () => {
     expect(d && d.kind === 'opening' && d.esquadria.openingTypeId).toBe('ot_pq2');
   });
 
-  it('trocar um tipo que não cabe na célula é recusado pelo modelo e a porta fica como estava', () => {
+  it('trocar para um tipo maior que a célula aplica o tipo novo, com vidro fixo e arremate em volta da porta', () => {
     const s = comEsquadrias();
-    expect(() => s.exec(comandoTipoEsquadria('ct1', 0, 0, 'ot_p80'), undefined, 'pt')).toThrow();
+    const linhasAntes = ((s.project.elements.ct1 as Wall).curtain?.addedLines ?? []).length;
+    s.exec(comandoTipoEsquadria('ct1', 0, 0, 'ot_p80'), undefined, 'pt');
     const d = dadosDoSubelemento(s.project, esquadria(0, 0));
-    expect(d && d.kind === 'opening' && d.esquadria.openingTypeId).toBe('ot_pq');
+    expect(d && d.kind === 'opening' && d.esquadria.openingTypeId).toBe('ot_p80');
+    const linhas = (s.project.elements.ct1 as Wall).curtain?.addedLines ?? [];
+    expect(linhas.length).toBeGreaterThanOrEqual(linhasAntes);
+    expect(linhas.every((l) => l.boundTo !== undefined)).toBe(true);
   });
 
   it('trocar para o modo "ajustar grade" cria as linhas presas e a porta passa a outra célula; o alinhamento segue a porta', () => {

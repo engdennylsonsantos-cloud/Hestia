@@ -203,27 +203,33 @@ export function doorGlazingAreaFraction(t: OpeningType, height: number): number 
   return Math.min(1, Math.max(0, (t.glassRatio * leafHeight) / height));
 }
 
+/** Sufixo da chave e do GlobalId do tipo de porta espelhado (mão invertida), à la Lapin: a mão é do tipo no IFC. */
+export const MIRRORED_SUFFIX = '#mirrored';
+
 /**
- * Tipo da abertura (`IFCDOORTYPE`/`IFCWINDOWTYPE`), um por tipo do projeto: operação e `PredefinedType` da porta, e
+ * Tipo da abertura (`IFCDOORTYPE`/`IFCWINDOWTYPE`), um por tipo do projeto (e um espelhado para a porta de mão invertida): operação e `PredefinedType` da porta, e
  * divisão de painéis da janela. O IFC4 não tem `Operation` no `IFCWINDOWTYPE`; a operação da janela vai nas
- * `IFCWINDOWPANELPROPERTIES` do tipo (`HasPropertySets`), uma por folha, como o Revit exporta.
+ * `IFCWINDOWPANELPROPERTIES` do tipo (`HasPropertySets`), uma por folha, como o formato prevê.
  */
-export function openingTypeEntity(c: IfcCtx, t: OpeningType): number {
-  const known = c.openingTypes.get(t.id);
+export function openingTypeEntity(c: IfcCtx, t: OpeningType, mirrored = false): number {
+  const key = mirrored ? `${t.id}${MIRRORED_SUFFIX}` : t.id;
+  const known = c.openingTypes.get(key);
   if (known !== undefined) return known;
   const properties: number[] = [];
+  // O tipo espelhado leva um id próprio nos conjuntos filhos, para os GlobalIds não repetirem com os do tipo original.
+  const own = mirrored ? { ...t, id: key } : t;
   if (t.kind === 'window') properties.push(...windowPanels(c, t, false, `wintypepanel:${t.id}`));
   // Lining e painéis de porta/janela (`IfcDoorLiningProperties` etc.): conjuntos do tipo, ver `ifcOpeningLining.ts`.
-  properties.push(...liningPanelIds(c, t));
-  const manufacturer = manufacturerSet(c, t);
+  properties.push(...liningPanelIds(c, own));
+  const manufacturer = manufacturerSet(c, own);
   if (manufacturer !== undefined) properties.push(manufacturer);
   const isDoor = t.kind === 'door';
-  const operation = doorOperationOf(t, false);
+  const operation = doorOperationOf(t, mirrored);
   const partition = windowPartitionOf(t);
   const id = c.w.add(isDoor ? 'IFCDOORTYPE' : 'IFCWINDOWTYPE', [
-    gid(`type:${t.id}`),
+    gid(mirrored ? `type:${t.id}${MIRRORED_SUFFIX}` : `type:${t.id}`),
     OMIT,
-    stepString(t.name),
+    stepString(mirrored ? `${t.name} (mirrored)` : t.name),
     optStr(t.description?.trim() || undefined),
     OMIT,
     properties.length > 0 ? list(properties.map(ref)) : OMIT,
@@ -235,11 +241,11 @@ export function openingTypeEntity(c: IfcCtx, t: OpeningType): number {
     OMIT,
     optStr(isDoor ? operation.userDefined : partition.userDefined),
   ]);
-  c.openingTypes.set(t.id, id);
-  // Material de fallback do tipo: leitores que propagam IFCRELDEFINESBYTYPE (IfcOpenShell, web-ifc 0.0.79+) usam
-  // quando a ocorrência não tem material próprio. O web-ifc 0.0.78 (base do Any3D) ainda não propaga, por isso
+  c.openingTypes.set(key, id);
+  // Material de fallback do tipo: leitores que propagam IFCRELDEFINESBYTYPE usam
+  // quando a ocorrência não tem material próprio. Leitores que ainda não propagam usam a ocorrência, por isso
   // `addOpenings` também associa o material à ocorrência. As peças com IFCSTYLEDITEM mantêm a cor específica.
-  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`typemat:${t.id}`), OMIT, OMIT, OMIT, list([ref(id)]), ref(materialOf(c, t.frameMaterialId))]);
+  c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`typemat:${key}`), OMIT, OMIT, OMIT, list([ref(id)]), ref(materialOf(c, t.frameMaterialId))]);
   return id;
 }
 

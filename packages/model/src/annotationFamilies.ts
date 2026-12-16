@@ -36,6 +36,11 @@ export interface SpotFamily {
   precision: 0 | 1 | 2 | 3;
   unit: 'project' | 'm' | 'cm' | 'mm';
   showLeader: boolean;
+  /**
+   * Mostrar a unidade de comprimento no valor (ex.: "3,50 m" ou "+3,00"). Opcional: ausente = mostra (projetos antigos
+   * não mudam). É uma opção da família de cota de nível/coordenada, separada do estilo das cotas de distância.
+   */
+  showUnit?: boolean;
 }
 
 export interface RevisionCloudFamily {
@@ -60,6 +65,84 @@ export interface NorthArrowFamily {
   indica?: NorthArrowIndica;
   /** Escreve o ângulo da seta junto ao símbolo (ex.: `N 23,5°`). Ausente/falso = só o desenho. */
   mostrarAngulo?: boolean;
+}
+
+/**
+ * Família (estilo/tipo) do rótulo de ambiente: como o nome e a linha secundária (número, área, nível...) aparecem em mm
+ * de papel. Sem as alturas, o corpo sai automático pela escala da vista (`roomLabelDefaultSizesFor`), legível em cada
+ * escala; com alturas, valem exatamente as escolhidas. Ausente no ambiente = família padrão do projeto.
+ */
+export interface RoomLabelFamily {
+  id: Id;
+  name: string;
+  /** Altura da linha principal (nome/categoria/personalizado), em mm de papel; ausente = automática pela escala. */
+  nameMm?: number;
+  /** Altura da segunda linha (número/área/perímetro/volume), em mm de papel; ausente = automática pela escala. */
+  infoMm?: number;
+  font?: string;
+  bold?: boolean;
+  italic?: boolean;
+  color?: string;
+}
+
+export const ROOM_LABEL_FAMILY_AUTO: Id = 'roomlab_auto';
+export const ROOM_LABEL_FAMILIES_DEFAULT: RoomLabelFamily[] = [
+  { id: ROOM_LABEL_FAMILY_AUTO, name: 'Automático por escala' },
+  { id: 'roomlab_compact', name: 'Compacto 1,6 / 1,3 mm', nameMm: 1.6, infoMm: 1.3 },
+  { id: 'roomlab_large', name: 'Amplo 2,5 / 2,0 mm', nameMm: 2.5, infoMm: 2.0 },
+];
+export const ROOM_LABEL_TEXT_MM_MIN = 0.5;
+export const ROOM_LABEL_TEXT_MM_MAX = 20;
+
+/** Tamanho padrão legível por escala (mm de papel): menor escala (desenho maior) pede texto maior. */
+export function roomLabelDefaultSizesFor(scale: number): { nameMm: number; infoMm: number } {
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 100;
+  if (s <= 25) return { nameMm: 3.5, infoMm: 2.8 };
+  if (s <= 50) return { nameMm: 2.5, infoMm: 2.0 };
+  return { nameMm: 1.6, infoMm: 1.3 };
+}
+
+/** Alturas efetivas do rótulo de ambiente: as da família (quando definidas) ou as do padrão pela escala. */
+export function roomLabelSizesFor(family: RoomLabelFamily | undefined, scale: number): { nameMm: number; infoMm: number } {
+  const auto = roomLabelDefaultSizesFor(scale);
+  return {
+    nameMm: family?.nameMm !== undefined && Number.isFinite(family.nameMm) && family.nameMm > 0 ? family.nameMm : auto.nameMm,
+    infoMm: family?.infoMm !== undefined && Number.isFinite(family.infoMm) && family.infoMm > 0 ? family.infoMm : auto.infoMm,
+  };
+}
+
+export function roomLabelFamiliesOf(s?: Pick<ProjectSettings, 'roomLabelFamilies'>): RoomLabelFamily[] {
+  return s?.roomLabelFamilies?.length ? s.roomLabelFamilies : ROOM_LABEL_FAMILIES_DEFAULT;
+}
+export function defaultRoomLabelFamilyIdOf(s?: Pick<ProjectSettings, 'roomLabelFamilies' | 'defaultRoomLabelFamilyId'>): Id {
+  const fams = roomLabelFamiliesOf(s);
+  return s?.defaultRoomLabelFamilyId && fams.some((f) => f.id === s.defaultRoomLabelFamilyId) ? s.defaultRoomLabelFamilyId : fams[0]!.id;
+}
+export function roomLabelFamilyFor(s: Pick<ProjectSettings, 'roomLabelFamilies' | 'defaultRoomLabelFamilyId'> | undefined, id?: Id): RoomLabelFamily {
+  const fams = roomLabelFamiliesOf(s);
+  return (id ? fams.find((f) => f.id === id) : undefined) ?? fams.find((f) => f.id === defaultRoomLabelFamilyIdOf(s)) ?? fams[0]!;
+}
+export function roomLabelFamilyIssue(family: Partial<RoomLabelFamily>, others: readonly RoomLabelFamily[] = []): string | null {
+  const name = typeof family.name === 'string' ? family.name.trim() : '';
+  if (!name) return 'Informe o nome da família de rótulo de ambiente.';
+  if (others.some((o) => o.id !== family.id && o.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) return 'Já existe uma família de rótulo de ambiente com esse nome.';
+  for (const campo of ['nameMm', 'infoMm'] as const) {
+    const v = family[campo];
+    if (v !== undefined && (!Number.isFinite(v) || v < ROOM_LABEL_TEXT_MM_MIN || v > ROOM_LABEL_TEXT_MM_MAX)) {
+      return `A altura do texto deve ficar entre ${ROOM_LABEL_TEXT_MM_MIN} e ${ROOM_LABEL_TEXT_MM_MAX} mm.`;
+    }
+  }
+  return null;
+}
+export function writeRoomLabelFamily(s: ProjectSettings, item: RoomLabelFamily): ProjectSettings {
+  return { ...s, roomLabelFamilies: upsert(roomLabelFamiliesOf(s), item) };
+}
+export function removeRoomLabelFamilyFrom(s: ProjectSettings, id: Id): ProjectSettings {
+  const list = roomLabelFamiliesOf(s).filter((x) => x.id !== id);
+  if (!list.length) return s;
+  const out: ProjectSettings = { ...s, roomLabelFamilies: list };
+  if (s.defaultRoomLabelFamilyId === id) delete out.defaultRoomLabelFamilyId;
+  return out;
 }
 
 export const TEXT_FAMILIES_DEFAULT: TextFamily[] = [
@@ -184,7 +267,7 @@ export function normalizarGraus360(graus: number): number {
 /** Texto do ângulo escrito junto à seta (ex.: `N 23,5°`), arredondado a 0,1°. */
 export function textoAnguloDaSeta(graus: number): string {
   const arredondado = Math.round(normalizarGraus360(graus) * 10) / 10;
-  const texto = arredondado.toFixed(1).replace('.', ',').replace(/,0$/, '');
+  const texto = arredondado.toFixed(1).replace('.', ',').replace(/,0$/, ''); // units-ok: rótulo do ângulo da seta norte em graus, texto técnico fixo
   return `N ${texto}°`;
 }
 

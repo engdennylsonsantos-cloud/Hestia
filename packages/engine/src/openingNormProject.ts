@@ -23,7 +23,7 @@ export function portasParaNorma(p: Project): PortaNormaInput[] {
       id: o.id,
       vaoLivreLarguraM: t.width,
       vaoLivreAlturaM: openingHeight(t, o),
-      soleiraMm: t.threshold ? t.threshold.thickness * 1000 : null,
+      soleiraMm: t.threshold ? (t.threshold.flush ? 0 : t.threshold.thickness * 1000) : null,
       comVidro: comVidroDe(t),
       vidroSeguro: vidroSeguroDe(t),
     });

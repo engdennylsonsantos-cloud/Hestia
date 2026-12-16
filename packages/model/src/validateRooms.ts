@@ -11,6 +11,7 @@ function roomIssuesOf(p: Project, r: Room): ValidationIssue[] {
   if (!r.name.trim()) push('room-empty-name', `Ambiente ${name} está sem nome.`);
   if (!p.levels.some((l) => l.id === r.levelId)) push('room-level-missing', `Ambiente ${name} está no nível "${r.levelId}", que não existe.`);
   if (r.ceilingHeight !== undefined && !(Number.isFinite(r.ceilingHeight) && r.ceilingHeight > 0)) push('room-ceiling-height', `Ambiente ${name} tem pé-direito inválido (${r.ceilingHeight}).`);
+  if (r.areaPercent !== undefined && !(Number.isFinite(r.areaPercent) && r.areaPercent >= 0 && r.areaPercent <= 100)) push('room-area-percent', `Ambiente ${name} tem percentual de área construída inválido (${r.areaPercent}); use de 0 a 100.`);
   if (r.referencePoint && (!Number.isFinite(r.referencePoint.x) || !Number.isFinite(r.referencePoint.y))) push('room-reference-invalid', `Ambiente ${name} tem ponto de referência inválido.`);
   return out;
 }

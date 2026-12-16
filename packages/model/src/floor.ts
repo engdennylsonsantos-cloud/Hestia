@@ -1,6 +1,7 @@
 import { multiArea, type Polygon, type Vec2 } from '@hestia/geom';
 import { t, type Lang } from './i18n.ts';
-import { isFloor, type Floor, type FloorType, type Id, type Layer, type Project } from './types.ts';
+import { criarCachePorNivel } from './nivelCache.ts';
+import { isFloor, type Floor, type FloorType, type Id, type Layer } from './types.ts';
 
 type FloorInput = { id: Id; typeId: Id; levelId: Id; boundary: Vec2[] } & Partial<Omit<Floor, 'order' | 'kind'>>;
 
@@ -9,11 +10,8 @@ export function makeFloor(f: FloorInput): Omit<Floor, 'order'> {
   return { kind: 'floor', holes: [], heightOffset: 0, mark: '', comments: '', ...f };
 }
 
-export const floorsOnLevel = (p: Project, levelId: Id): Floor[] =>
-  Object.values(p.elements)
-    .filter(isFloor)
-    .filter((f) => f.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+/** Pisos por nível, agrupados numa passada e guardados por objeto de projeto (a captura da ferramenta os pede a cada movimento do mouse). */
+export const floorsOnLevel = criarCachePorNivel(isFloor);
 
 export const floorTypeThickness = (t: FloorType): number => t.layers.reduce((s, l) => s + l.thickness, 0);
 

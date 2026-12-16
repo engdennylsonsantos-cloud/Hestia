@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { camposDasAbas, vistaAtivaDasAbas } from '../editor/abasDaVista.ts';
 import { useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
-import { activeViewOf, sameView, viewKey } from '../editor/openViews.ts';
+import { sameView, viewKey } from '../editor/openViews.ts';
 import { renderViewAtiva, useRenderView } from '../editor/renderView.ts';
 import { activateView, closeTab, dropMissingViews, tabOf } from '../editor/viewTabActions.ts';
 import { useT } from '../editor/i18n.ts';
@@ -13,20 +14,10 @@ import { PaneLayoutMenu } from './PaneLayoutMenu.tsx';
 export function ViewTabs(): ReactElement {
   const p = useProject();
   // Só os campos que as abas leem: sem isto cada `previewTick` da órbita re-renderizava a barra inteira (WP-A1).
-  const s = useUi(useShallow((u) => ({
-    openViews: u.openViews,
-    view: u.view,
-    planKind: u.planKind,
-    levelId: u.levelId,
-    areaPlanId: u.areaPlanId,
-    sectionId: u.sectionId,
-    sheetId: u.sheetId,
-    faceView: u.faceView,
-    propsOpen: u.propsOpen,
-    browserOpen: u.browserOpen,
-  })));
+  // A fatia vem de `camposDasAbas` (com `planViewId`/`view3dViewId`): sem eles a aba ativa seria sempre a planta padrão.
+  const s = useUi(useShallow(camposDasAbas));
   const { t } = useT();
-  const active = activeViewOf(s);
+  const active = vistaAtivaDasAbas(s);
   const narrow = useNarrow();
   const renderAtivo = renderViewAtiva(s);
   const renderState = useRenderView((st) => st.state);

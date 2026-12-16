@@ -112,6 +112,10 @@ const MOLDURAS_PROPRIAS: readonly string[] = [
   'OrcamentoProjeto.tsx',
   'PaletaMoveis.tsx',
   'SnapButton.tsx',
+  // Janelas FLUTUANTES e não modais do MEP (a planta segue clicável): classificadas como painel flutuante, como a Biblioteca.
+  'dialogs/CircuitosDialog.tsx',
+  'dialogs/EtiquetasMepDialog.tsx',
+  'dialogs/SistemasDialog.tsx',
   'familia/FamAjudaAtalhos.tsx',
   'familia/FamiliaPecaPopover.tsx',
   'familia/FamiliaUsinagemEditor.tsx',

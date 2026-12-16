@@ -1,6 +1,7 @@
 import { multiArea, type Polygon, type Vec2 } from '@hestia/geom';
 import { t, type Lang } from './i18n.ts';
-import { isSlab, type Id, type Layer, type Project, type Slab, type SlabSlope, type SlabType } from './types.ts';
+import { criarCachePorNivel } from './nivelCache.ts';
+import { isSlab, type Id, type Layer, type Slab, type SlabSlope, type SlabType } from './types.ts';
 
 type SlabInput = { id: Id; typeId: Id; levelId: Id; boundary: Vec2[] } & Partial<Omit<Slab, 'order' | 'kind'>>;
 
@@ -9,11 +10,7 @@ export function makeSlab(s: SlabInput): Omit<Slab, 'order'> {
   return { kind: 'slab', holes: [], heightOffset: 0, slope: null, mark: '', comments: '', ...s };
 }
 
-export const slabsOnLevel = (p: Project, levelId: Id): Slab[] =>
-  Object.values(p.elements)
-    .filter(isSlab)
-    .filter((s) => s.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+export const slabsOnLevel = criarCachePorNivel(isSlab);
 
 export const slabTypeThickness = (t: SlabType): number => t.layers.reduce((s, l) => s + l.thickness, 0);
 

@@ -1,7 +1,10 @@
-import type { LadoFitaPeca, Material, Peca } from '@hestia/model';
-import type { ReactElement } from 'react';
+import { listarMateriaisNaCena, type LadoFitaPeca, type Material, type Peca, type PresetFita } from '@hestia/model';
+import { useProject } from '../../editor/controller.ts';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { MaterialSphereThumb } from '../render/panel/MaterialSphereThumb.tsx';
+import { Botao } from '../kit/index.ts';
+import { MaterialThumb } from '../materiais/MaterialThumb.tsx';
+import { SeletorMateriais } from '../materiais/SeletorMateriais.tsx';
 
 /*
  * Controles visuais de acabamento (E9): grade de esferas reutilizando `MaterialSphereThumb` e diagrama interativo dos
@@ -23,11 +26,15 @@ export function FamiliaMaterialPicker({
   atual,
   rotulo,
   permitirPadrao = true,
-  limite = 18,
+  limite = 80,
   aoEscolher,
 }: PropsPicker): ReactElement {
   const { t } = useT();
-  const visiveis = materiais.slice(0, limite);
+  const projeto = useProject();
+  const [aberto, setAberto] = useState(false);
+  const usados = useMemo(() => new Set(listarMateriaisNaCena(projeto).map((u) => u.materialId)), [projeto]);
+  const lista = useMemo(() => materiais.slice(0, Math.max(limite, 400)), [materiais, limite]);
+  const atualMat = materiais.find((m) => m.id === atual);
   return (
     <div className="fam-mat-bloco">
       {rotulo !== undefined && (
@@ -40,21 +47,23 @@ export function FamiliaMaterialPicker({
           )}
         </div>
       )}
-      <div className="fam-mat-grade">
-        {visiveis.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className={`fam-mat-btn${atual === m.id ? ' on' : ''}`}
-            title={m.name}
-            aria-label={m.name}
-            aria-pressed={atual === m.id}
-            onClick={() => aoEscolher(m.id)}
-          >
-            <MaterialSphereThumb material={m} size={96} selected={atual === m.id} />
-          </button>
-        ))}
-      </div>
+      <button type="button" className="fam-mat-atual" aria-expanded={aberto} aria-label={rotulo ?? t('matpro_escolher')} onClick={() => setAberto((v) => !v)}>
+        {atualMat ? <MaterialThumb material={atualMat} size={96} selected /> : null}
+        <span className="fam-mat-atual-nome">{atualMat?.name ?? t('matpro_escolher')}</span>
+      </button>
+      {aberto && (
+        <SeletorMateriais
+          materiais={lista}
+          usados={usados}
+          atual={atual}
+          compacto
+          altura={240}
+          onEscolher={(m) => {
+            aoEscolher(m.id);
+            setAberto(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -63,16 +72,17 @@ interface PropsFitaBox {
   fita: Peca['fita'] | undefined;
   fitaAtiva: string;
   aoAlternarLado: (lado: LadoFitaPeca, proximo: string | undefined) => void;
-  aoAplicarTodas: () => void;
+  /** Aplica um padrão pronto trocando o mapa inteiro (4 lados, só frente ou frente e laterais). */
+  aoAplicarPreset: (preset: PresetFita) => void;
   aoLimparTodas: () => void;
 }
 
-/** Diagrama clicável dos 4 lados da peça (Frente/Norte, Fundo/Sul, Dir./Leste, Esq./Oeste) para ligar ou tirar a fita. */
+/** Diagrama clicável dos 4 lados da peça (Frente, Fundo, Direita, Esquerda) e padrões prontos de fita. */
 export function SeletorFitaQuatroLados({
   fita,
   fitaAtiva,
   aoAlternarLado,
-  aoAplicarTodas,
+  aoAplicarPreset,
   aoLimparTodas,
 }: PropsFitaBox): ReactElement {
   const { t } = useT();
@@ -102,8 +112,10 @@ export function SeletorFitaQuatroLados({
         <div className="fam-fita-bot">{btn('s', t('fame_fita_fundo'), 'h')}</div>
       </div>
       <div className="fam-cx-acoes-lin">
-        <button type="button" className="fam-bt" onClick={aoAplicarTodas}>{t('fame_fita_4lados')}</button>
-        <button type="button" className="fam-bt" onClick={aoLimparTodas}>{t('fame_fita_limpar')}</button>
+        <Botao onClick={() => aoAplicarPreset('quatro_lados')}>{t('fame_fita_4lados')}</Botao>
+        <Botao onClick={() => aoAplicarPreset('so_frente')}>{t('fame_fita_so_frente')}</Botao>
+        <Botao onClick={() => aoAplicarPreset('frente_laterais')}>{t('fame_fita_frente_laterais')}</Botao>
+        <Botao onClick={aoLimparTodas}>{t('fame_fita_limpar')}</Botao>
       </div>
     </div>
   );

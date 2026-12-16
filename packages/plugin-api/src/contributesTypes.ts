@@ -45,6 +45,24 @@ export interface CheckContribution {
   id: string; title: PluginText; severity: CheckSeverity; applyTo: string; message: PluginText; rule?: JsonValue; handler?: string;
 }
 
+/** Grupos de ação do catálogo do host (mesma tabela de `@hestia/action-api`, duplicada por este pacote ser 0-dep). */
+export const ACTION_CONTRIBUTION_GROUPS = ['model', 'project', 'docs', 'content', 'query'] as const;
+export type ActionContributionGroup = (typeof ACTION_CONTRIBUTION_GROUPS)[number];
+
+/**
+ * Ação headless contribuída pelo suplemento (ADR 0060, docs/ia/PLANO.md §5.1): o host expõe como
+ * `<pluginId>:<id>`, valida `params` pelo JSON Schema e chama `handler` no runtime do suplemento. A ação NUNCA
+ * aplica comandos: devolve `{ commands?, result? }` e o host segue o caminho único (ensaio → prévia → apply).
+ */
+export interface ActionContribution {
+  id: string; title: PluginText; group: ActionContributionGroup;
+  /** JSON Schema dos parâmetros (mesmo subconjunto do contrato de ações). */
+  params?: JsonValue;
+  mutates: boolean;
+  /** Função exportada pelo script/processo que executa a ação. */
+  handler: string;
+}
+
 export interface Contributes {
   commands?: CommandContribution[];
   ribbon?: RibbonContribution;
@@ -57,6 +75,8 @@ export interface Contributes {
   materials?: MaterialContribution[];
   schedules?: ScheduleContribution[];
   checks?: CheckContribution[];
+  /** Ações publicadas no catálogo do host (permissão `actions.contribute`). */
+  actions?: ActionContribution[];
 }
 
 export type ContributionPoint = keyof Contributes;
@@ -65,7 +85,7 @@ export type ContributionPoint = keyof Contributes;
 export const POINT_CAPABILITY = {
   commands: 'ui.commands', ribbon: 'ui.ribbon', panels: 'ui.panels', dialogs: 'ui.dialogs', tools: 'ui.tools',
   importers: 'io.import', exporters: 'io.export', families: 'content.families', materials: 'content.materials',
-  schedules: 'content.schedules', checks: 'checks.run',
+  schedules: 'content.schedules', checks: 'checks.run', actions: 'actions.contribute',
 } as const satisfies Record<ContributionPoint, string>;
 
 /** Limites (spec 08 §4): contagens de entradas e de caracteres; o tamanho do manifesto é em bytes (256 KiB). */

@@ -1,7 +1,10 @@
 import type { ReactElement } from 'react';
 import type { SketchTarget } from '@hestia/geom';
 import type { PerimeterModifyKind } from '@hestia/tools';
+import { filledRegionTypesOf, type DetailRegionPosition, type Id } from '@hestia/model';
+import { useProject } from '../../editor/controller.ts';
 import { type Dict, useT } from '../../editor/i18n.ts';
+import { ListaSuspensa } from '../kit/index.ts';
 import { Check, NumField } from '../fields.tsx';
 import { perimeterTool } from './PerimeterStatus.ts';
 
@@ -19,6 +22,10 @@ export interface PerimeterOptions {
   linkToWalls?: boolean;
   /** Acompanhar o ambiente (forro). Só com o contorno de "Por ambiente". Ausente = desmarcada. */
   followRoom?: boolean;
+  /** Tipo (família) da região preenchida. Ausente = Sólida. */
+  regionTypeId?: Id;
+  /** Região preenchida: na frente (padrão) ou atrás do modelo. */
+  regionPosition?: DetailRegionPosition;
 }
 
 export interface PerimeterOptionsBarProps {
@@ -48,6 +55,29 @@ export function PerimeterOptionsBar({ target, options: o, modify, onChange }: Pe
   const { t, lang } = useT();
   const roof = target === 'roof';
   const tool = perimeterTool(target, lang);
+  const p = useProject();
+  if (target === 'filledRegion') {
+    const tipos = filledRegionTypesOf(p, lang).map((x) => ({ valor: x.id, rotulo: x.name }));
+    return (
+      <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
+        <span className="tool-name">{modify ? `${tool} · ${t(MODIFY_KEY[modify])}` : tool}</span>
+        <label>
+          {t('pro_region_type')}
+          <ListaSuspensa id="opt-pm-region-type" value={o.regionTypeId ?? tipos[0]?.valor ?? ''} opcoes={tipos} ariaLabel={t('pro_region_type')} onChange={(v) => onChange({ regionTypeId: v })} />
+        </label>
+        <label>
+          {t('pro_region_position')}
+          <ListaSuspensa
+            id="opt-pm-region-position"
+            value={o.regionPosition ?? 'front'}
+            opcoes={[{ valor: 'front', rotulo: t('pro_region_front') }, { valor: 'back', rotulo: t('pro_region_back') }]}
+            ariaLabel={t('pro_region_position')}
+            onChange={(v) => onChange({ regionPosition: v as DetailRegionPosition })}
+          />
+        </label>
+      </div>
+    );
+  }
   return (
     <div className="optbar" role="group" aria-label={t('pro_tool_options')}>
       <span className="tool-name">{modify ? `${tool} · ${t(MODIFY_KEY[modify])}` : tool}</span>

@@ -1,5 +1,7 @@
 import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type MontagemTeto, type Parametro, type Peca, type Tipo } from '../tipos.ts';
 import type { FonteDeLuz } from '../../fonteDeLuz.ts';
+import type { Ligacao } from '../tiposLigacao.ts';
+import { ligacaoEletrica } from './eletricaApoio.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosApoio.ts';
 
 /*
@@ -33,18 +35,33 @@ interface DadosIluminacao {
   pecas: Peca[];
   luz: FonteDeLuz;
   montagemTeto?: MontagemTeto;
+  ligacoes?: Ligacao[];
   tipos?: Tipo[];
   tipoPadrao?: string;
 }
 
-/** Cabeçalho comum do grupo: categoria Iluminação, origem no canto e sem aninhados nem ferragens. */
+/**
+ * Entrada de eletroduto no topo da peça (z = A), com diâmetro DN 20 (valor típico, CONFERIR). O catálogo de iluminação
+ * nasceu só com a luz; ao entrar na categoria elétrica ele passa a ter o ponto de snap/saída de tubulação que toda
+ * família elétrica da biblioteca tem (a posição é modelagem, CONFERIR).
+ */
+function ligacaoDeEletroduto(): Ligacao[] {
+  return [ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20' })];
+}
+
+/**
+ * Cabeçalho comum do grupo: categoria elétrica Luminária, origem no canto e sem aninhados nem ferragens. A categoria
+ * `luminaria` (disciplina elétrico) é a mesma das demais luminárias da biblioteca: é o que torna o ponto selecionável
+ * na planta elétrica e pintável num circuito.
+ */
 function familia(d: DadosIluminacao): Familia {
   return {
     formato: FAMILIA_FORMATO,
     versao: FAMILIA_VERSAO,
     id: d.id,
     nome: d.nome,
-    categoria: 'iluminacao',
+    categoria: 'luminaria',
+    disciplina: 'eletrico',
     descricao: d.descricao,
     unidade: 'mm',
     hospedagem: d.hospedagem ?? 'nivel',
@@ -54,6 +71,7 @@ function familia(d: DadosIluminacao): Familia {
     pecas: d.pecas,
     aninhados: [],
     ferragens: [],
+    ligacoes: d.ligacoes ?? ligacaoDeEletroduto(),
     luz: d.luz,
     ...(d.montagemTeto ? { montagemTeto: d.montagemTeto } : {}),
     tipos: d.tipos ?? [{ id: 'padrao', nome: 'Padrão', valores: {} }],
@@ -66,10 +84,11 @@ function familia(d: DadosIluminacao): Familia {
 export const FAMILIA_LUZ_SPOT_EMBUTIR: Familia = familia({
   id: 'fam_luz_spot_embutir',
   nome: 'Spot de embutir',
-  descricao: 'Spot redondo de embutir no teto, Ø 90 mm, com aro flangeado e corpo de dissipação; feixe de 25° a 45°.',
+  descricao: 'Spot redondo de embutir no teto, Ø 90 mm, com aro flangeado, lente difusora e corpo de dissipação; feixe de 25° a 45°.',
   parametros: [fixo('L', 'Diâmetro do aro', 90), fixo('A', 'Altura do corpo', 85), fixo('P', 'Profundidade do aro', 90)],
   pecas: [
-    chapaZ('aro', 'Aro flangeado', 'generica', '0', '0', '0', 'L', 'P', '5', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
+    chapaZ('lente', 'Lente difusora', 'generica', '10', '10', '0', '(L - 20)', '(P - 20)', '1', MATERIAL_DIFUSOR, { contorno: contornoElipse('(L - 20)', '(P - 20)') }),
+    chapaZ('aro', 'Aro flangeado', 'generica', '0', '0', '1', 'L', 'P', '4', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
     bloco('corpo', 'Corpo do spot', '10', '10', '5', '(L - 20)', '(P - 20)', 'A - 5', MATERIAL_CORPO, { contorno: contornoElipse('(L - 20)', '(P - 20)') }),
   ],
   luz: {
@@ -78,6 +97,7 @@ export const FAMILIA_LUZ_SPOT_EMBUTIR: Familia = familia({
     fluxoLm: 800,
     conesGraus: { interno: 25, externo: 45 },
     projetaSombra: true,
+    lampadaVisivel: true,
     // 10 mm abaixo do aro (o corpo sobe para dentro do forro); fora do volume da peça.
     posicaoLocalMm: { x: 45, y: 45, z: -10 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
@@ -131,6 +151,7 @@ export const FAMILIA_LUZ_PENDENTE: Familia = familia({
     fluxoLm: 900,
     tamanhoMm: { largura: 80, raio: 40 },
     projetaSombra: true,
+    lampadaVisivel: true,
     // 15 mm abaixo do aro da cúpula (a boca por onde a luz sai); fora do volume da peça.
     posicaoLocalMm: { x: 150, y: 150, z: -15 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
@@ -289,7 +310,7 @@ export const FAMILIA_LUZ_LUSTRE: Familia = familia({
   montagemTeto: { modo: 'pendurada' },
 });
 
-/** As oito famílias padrão da categoria Iluminação, na ordem da `LUMINARIA §4`. */
+/** As oito famílias padrão da categoria elétrica Luminária, na ordem da `LUMINARIA §4`. */
 export const ILUMINACAO: readonly Familia[] = [
   FAMILIA_LUZ_SPOT_EMBUTIR,
   FAMILIA_LUZ_PLAFON,

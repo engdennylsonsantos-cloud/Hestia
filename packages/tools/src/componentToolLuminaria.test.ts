@@ -13,8 +13,9 @@ const familias = (ctx: ReturnType<typeof makeEnv>, familia: Familia) => {
   ctx.options.componentTypeId = null;
 };
 
+// Só as luminárias: a caixa octogonal do forro que entra junto (decisão D2, 0.2.9) tem teste próprio em componentToolCaixaForro.test.ts.
 const componentes = (ctx: ReturnType<typeof makeEnv>): Component[] =>
-  Object.values(ctx.store.project.elements).filter(isComponent);
+  Object.values(ctx.store.project.elements).filter(isComponent).filter((c) => c.familyId !== 'fam_caixa_octogonal');
 
 describe('inserção de luminária de teto', () => {
   it('pendente num nível de 3,0 m nasce a 1,5 m (pé-direito − altura total de 1500 mm)', () => {

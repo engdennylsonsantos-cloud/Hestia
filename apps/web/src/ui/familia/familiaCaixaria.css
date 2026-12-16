@@ -23,7 +23,7 @@
 .fam3d-badge-aviso {
   top: 10px;
   bottom: auto;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .fam3d-badge-modo {
@@ -302,7 +302,7 @@
   background:
     radial-gradient(circle at 32% 28%, rgb(255 255 255 / calc(0.25 + var(--rp-mat-spec, 0.4) * 0.65)) 0%, rgb(255 255 255 / 0) 38%),
     radial-gradient(circle at 68% 72%, rgb(0 0 0 / calc(0.35 + var(--rp-mat-metal, 0) * 0.25)) 0%, transparent 58%),
-    var(--rp-mat-color, #9aa0a6);
+    var(--rp-mat-color, var(--fg-faint));
   box-shadow: inset -4px -5px 10px rgb(0 0 0 / 38%), 0 2px 5px rgb(0 0 0 / 22%);
 }
 .fam-fita-cruz {
@@ -342,4 +342,45 @@
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Valor digitável ao lado de cada alça do gerador (0.2.9). */
+.fam3d-alcas-valor { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.fam3d-alca-valor { position: absolute; left: 0; top: 0; pointer-events: auto; }
+.fam3d-alca-valor button, .fam3d-alca-valor input {
+  font: 12px/1.2 system-ui, sans-serif; padding: 3px 8px; border-radius: 10px; border: 1px solid #8b5cf6;
+  background: #fff; color: #3b1d8f; cursor: text; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+}
+.fam3d-alca-valor input { width: 86px; cursor: auto; }
+
+.fam-mat-atual {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.fam-mat-atual:hover {
+  border-color: var(--accent);
+}
+
+.fam-mat-atual .rp-sphere-wrap.is-sm {
+  width: 36px;
+  height: 36px;
+}
+
+.fam-mat-atual-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
 }

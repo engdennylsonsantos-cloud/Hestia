@@ -171,7 +171,7 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     expect(markup).toContain('EXR — F4');
     expect(markup).toContain('PNG');
     // O default do schema (`png` + `exr`) não liga EXR na F1.
-    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 128 amostras · 2,1 MP');
+    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 32 amostras · 2,1 MP'); // premissa atualizada: liberado pelo dono 11/12
     expect(markup).not.toContain('PNG + EXR');
   });
 

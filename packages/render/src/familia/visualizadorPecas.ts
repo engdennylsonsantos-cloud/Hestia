@@ -1,16 +1,68 @@
+import type { FacePeca, Material } from '@hestia/model';
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
-import { corDaPeca, distanciaDeEnquadramento, type NivelDetalhe3d } from './logica.ts';
+import { aplicarTexturaTriplanar, type TexturasProvedor3D } from '../model3d/texturas3d.ts';
+import { corDaFace, corDaPeca, distanciaDeEnquadramento, ORDEM_FACES, type NivelDetalhe3d } from './logica.ts';
+import { fitasDaPeca, type FitaVisual } from './fitasVisual.ts';
 import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
+
+/**
+ * Aparência completa do editor de famílias (0.2.9): o mesmo `Material` do catálogo único que o 3D normal e o render usam.
+ * O provedor de texturas é opcional; sem ele o material fica na cor, rugosidade e metal (nunca lança).
+ */
+export interface ContextoAparenciaPecas {
+  materiaisVisuais?: Readonly<Record<string, Material>>;
+  texturas?: TexturasProvedor3D | null;
+}
+
+/** Id de material de uma face, na precedência face → peça. */
+function idMaterialDaFace(peca: PecaResolvida, face?: FacePeca): string | null {
+  return (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? null;
+}
+
+const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
+/** Aplica a aparência do catálogo (cor, rugosidade, metal, opacidade e textura planar em metros) ao material do editor. */
+export function aplicarAparenciaEditor(
+  mat: THREE.MeshStandardMaterial,
+  visual: Material | undefined,
+  opacidade: number,
+  contexto: ContextoAparenciaPecas | undefined,
+): THREE.MeshStandardMaterial {
+  if (visual === undefined) return mat;
+  mat.color.set(visual.color);
+  mat.roughness = clamp01(visual.aparencia?.rugosidade ?? 1 - visual.gloss * 0.75);
+  mat.metalness = clamp01(visual.aparencia?.metal ?? (visual.category === 'metal' ? 0.5 : 0.02));
+  const op = Math.min(opacidade, visual.opacity);
+  mat.opacity = op;
+  mat.transparent = op < 1;
+  mat.depthWrite = op >= 1;
+  const textura = visual.aparencia?.textura;
+  if (textura !== undefined && contexto?.texturas) {
+    const mapas = contexto.texturas.obter(textura.imagemId);
+    if (mapas?.cor) aplicarTexturaTriplanar(mat, mapas, textura);
+  }
+  return mat;
+}
 
 export interface PecaNaCena {
   peca: PecaResolvida;
   mesh: THREE.Mesh;
+  /** Material principal da peça (primeira face); para operar em todas as faces, use `materiaisDaPeca`. */
   material: THREE.MeshStandardMaterial;
+  /** Um material por face (ordem de `ORDEM_FACES`) quando a peça tem grupos; ausente = só `material`. */
+  materiais?: THREE.MeshStandardMaterial[];
   geometria: THREE.BufferGeometry;
   arestas: THREE.LineSegments;
   materialArestas: THREE.LineBasicMaterial;
   marcadores: THREE.Mesh[];
+  /** Faixas de fita de borda (filhas do mesh da peça, com material compartilhado por cor). */
+  fitas?: THREE.Mesh[];
+}
+
+/** Materiais de uma peça sempre como lista (uma peça sem UV/faces tem um único material). */
+export function materiaisDaPeca(visual: Pick<PecaNaCena, 'material' | 'materiais'>): readonly THREE.MeshStandardMaterial[] {
+  return visual.materiais ?? [visual.material];
 }
 
 export const DIRECOES_DE_VISTA: Readonly<Record<'iso' | 'frente' | 'lateral' | 'planta', THREE.Vector3>> = {
@@ -27,6 +79,9 @@ export function malhaDaPeca(m: Malha, indice: number): Malha {
   const normals: number[] = [];
   const indices: number[] = [];
   const pecaDoTriangulo: number[] = [];
+  const uvs: number[] = [];
+  const faceDoTriangulo: FacePeca[] = [];
+  const temUvs = m.uvs !== undefined;
   for (let t = 0; t < m.pecaDoTriangulo.length; t++) {
     if (m.pecaDoTriangulo[t] !== indice) continue;
     const base = positions.length / 3;
@@ -34,11 +89,20 @@ export function malhaDaPeca(m: Malha, indice: number): Malha {
       const vertice = m.indices[t * 3 + v]!;
       positions.push(m.positions[vertice * 3]!, m.positions[vertice * 3 + 1]!, m.positions[vertice * 3 + 2]!);
       normals.push(m.normals[vertice * 3]!, m.normals[vertice * 3 + 1]!, m.normals[vertice * 3 + 2]!);
+      if (temUvs) uvs.push(m.uvs![vertice * 2] ?? 0, m.uvs![vertice * 2 + 1] ?? 0);
     }
     indices.push(base, base + 1, base + 2);
     pecaDoTriangulo.push(indice);
+    if (m.faceDoTriangulo !== undefined) faceDoTriangulo.push(m.faceDoTriangulo[t]!);
   }
-  return { positions, normals, indices, pecaDoTriangulo };
+  return {
+    positions,
+    normals,
+    indices,
+    pecaDoTriangulo,
+    ...(temUvs ? { uvs } : {}),
+    ...(faceDoTriangulo.length > 0 ? { faceDoTriangulo } : {}),
+  };
 }
 
 export function montarMarcadoresPeca(
@@ -62,22 +126,108 @@ export function montarMarcadoresPeca(
   return criados;
 }
 
+/** Monta as faixas de fita da peça com a caixa unitária; `materialDaCor` reaproveita o material por cor. */
+export function montarFitasPeca(
+  peca: PecaResolvida,
+  fitas: Readonly<Record<string, FitaVisual>>,
+  geoCaixa: THREE.BoxGeometry,
+  materialDaCor: (cor: number) => THREE.Material,
+): THREE.Mesh[] {
+  return fitasDaPeca(peca, fitas).map((faixa) => {
+    const mesh = new THREE.Mesh(geoCaixa, materialDaCor(faixa.cor));
+    mesh.position.fromArray(faixa.centro);
+    mesh.scale.fromArray(faixa.tamanho);
+    return mesh;
+  });
+}
+
 export function criarMaterialPeca(
   peca: PecaResolvida,
   materiais: Readonly<Record<string, string>>,
   opacidadePadrao: number,
+  raioX = false,
+  contexto?: ContextoAparenciaPecas,
 ): THREE.MeshStandardMaterial {
   const vazio = peca.vazio;
-  const opacidade = vazio ? 0.35 : opacidadePadrao;
-  return new THREE.MeshStandardMaterial({
-    color: corDaPeca(peca, materiais),
+  const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
+  const visual = peca.material === null ? undefined : contexto?.materiaisVisuais?.[peca.material];
+  const mat = new THREE.MeshStandardMaterial({
+    color: visual !== undefined ? visual.color : corDaPeca(peca, materiais),
     flatShading: true,
     metalness: 0.02,
     roughness: 0.72,
     side: THREE.DoubleSide,
     transparent: vazio || opacidade < 1,
     opacity: opacidade,
-    depthWrite: !vazio,
+    depthWrite: !vazio && opacidade >= 1,
+  });
+  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
+}
+
+/** Opacidade efetiva da peça: o raio-X deixa as frentes (portas e gavetas) translúcidas para ver o interior. */
+export function opacidadeDaPeca(
+  peca: Pick<PecaResolvida, 'papel' | 'vazio'>,
+  opacidade: number,
+  raioX: boolean,
+): number {
+  if (peca.vazio) return 0.35;
+  if (raioX && (peca.papel === 'porta' || peca.papel === 'frente_gaveta')) return Math.min(opacidade, 0.22);
+  return opacidade;
+}
+
+/**
+ * Assinatura da GEOMETRIA de uma peça resolvida (tudo o que muda a malha ou os marcadores). Material, fita e cor ficam de
+ * fora: quando só a aparência muda, o visualizador reaproveita a malha em vez de reconstruir todas as peças.
+ */
+export function assinaturaGeometriaPeca(peca: PecaResolvida): string {
+  return [
+    peca.id,
+    peca.indice,
+    peca.origem.join(','),
+    peca.tamanho.join(','),
+    peca.espessura,
+    peca.contorno?.join(',') ?? '',
+    peca.vazio ? '1' : '0',
+    peca.detalhe3d?.join(',') ?? '',
+    JSON.stringify(peca.usinagens),
+    // Deformadores e cópia de matriz/espelho (0.2.9): mudam a malha mesmo com origem/tamanho iguais.
+    peca.deformar === undefined ? '' : JSON.stringify(peca.deformar),
+    peca.transformacao === undefined ? '' : `${peca.transformacao.matriz.join(',')}|${peca.transformacao.espelha ? '1' : '0'}`,
+  ].join('|');
+}
+
+/** Assinatura da geometria da lista inteira, na ordem em que o visualizador desenha. */
+export function assinaturaGeometriaPecas(pecas: readonly PecaResolvida[]): string {
+  return pecas.map(assinaturaGeometriaPeca).join(';');
+}
+
+/**
+ * Um material por face (0.2.9), na ordem de `ORDEM_FACES` para casar com os grupos da geometria. Cada face usa a
+ * aparência dela (`Peca.faces`), senão a da peça. Peças vazias seguem azuis e translúcidas.
+ */
+export function criarMateriaisPeca(
+  peca: PecaResolvida,
+  materiais: Readonly<Record<string, string>>,
+  opacidadePadrao: number,
+  raioX = false,
+  contexto?: ContextoAparenciaPecas,
+): THREE.MeshStandardMaterial[] {
+  const vazio = peca.vazio;
+  const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
+  return ORDEM_FACES.map((face) => {
+    const id = idMaterialDaFace(peca, face);
+    const visual = id === null ? undefined : contexto?.materiaisVisuais?.[id];
+    const mat = new THREE.MeshStandardMaterial({
+      color: visual !== undefined ? visual.color : corDaFace(peca, face, materiais),
+      flatShading: true,
+      metalness: 0.02,
+      roughness: 0.72,
+      side: THREE.DoubleSide,
+      transparent: vazio || opacidade < 1,
+      opacity: opacidade,
+      depthWrite: !vazio && opacidade >= 1,
+    });
+    return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
   });
 }
 
@@ -103,14 +253,39 @@ export function previewFaceDaPeca(
   mesh.position.setComponent(eixo, base[eixo]! + (minM - escala * min0));
 }
 
-/** Opacidade das peças sólidas (as vazias não mudam). */
-export function aplicarOpacidadeNasPecas(visuais: readonly Pick<PecaNaCena, 'peca' | 'material'>[], opacidade: number): void {
+/** Visibilidade final da peça: esconde tudo o que não é a peça isolada (todas as instâncias do id). */
+export function visivelComIsolamento(visivel: boolean, id: string, isolada: string | null): boolean {
+  return visivel && (isolada === null || id === isolada);
+}
+
+/**
+ * Visibilidade final com o Hide do editor de famílias: além do isolamento, some toda instância de um id oculto. As duas
+ * coisas são só de visualização; a lista de peças e o plano de corte não mudam.
+ */
+export function visivelComOcultas(
+  visivel: boolean,
+  id: string,
+  isolada: string | null,
+  ocultas: ReadonlySet<string>,
+): boolean {
+  return visivelComIsolamento(visivel, id, isolada) && !ocultas.has(id);
+}
+
+/** Opacidade das peças sólidas (as vazias não mudam); com raio-X, as frentes ficam translúcidas. */
+export function aplicarOpacidadeNasPecas(
+  visuais: readonly Pick<PecaNaCena, 'peca' | 'material' | 'materiais'>[],
+  opacidade: number,
+  raioX = false,
+): void {
   for (const visual of visuais) {
     if (visual.peca.vazio) continue;
-    visual.material.opacity = opacidade;
-    visual.material.transparent = opacidade < 1;
-    visual.material.depthWrite = opacidade >= 1;
-    visual.material.needsUpdate = true;
+    const efetiva = opacidadeDaPeca(visual.peca, opacidade, raioX);
+    for (const material of materiaisDaPeca(visual)) {
+      material.opacity = efetiva;
+      material.transparent = efetiva < 1;
+      material.depthWrite = efetiva >= 1;
+      material.needsUpdate = true;
+    }
   }
 }
 
@@ -142,14 +317,16 @@ export function posicionarVista(
  */
 export function aplicarSelecaoNasVisuais(
   visuais: readonly PecaNaCena[],
-  opcoes: { selecionada: number | null; grupo: ReadonlySet<number>; alerta: ReadonlySet<number>; detalhe: NivelDetalhe3d },
+  opcoes: { selecionada: number | null; selecionadas?: ReadonlySet<number>; grupo: ReadonlySet<number>; alerta: ReadonlySet<number>; detalhe: NivelDetalhe3d },
 ): void {
   visuais.forEach((visual, indice) => {
-    const ativa = indice === opcoes.selecionada || (opcoes.grupo.has(indice) && visual.mesh.visible);
+    const ativa = indice === opcoes.selecionada || opcoes.selecionadas?.has(indice) === true || (opcoes.grupo.has(indice) && visual.mesh.visible);
     const alerta = opcoes.alerta.has(indice) && visual.mesh.visible;
     visual.arestas.visible = (ativa || alerta) && visual.mesh.visible;
-    visual.material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0);
-    visual.material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
+    for (const material of materiaisDaPeca(visual)) {
+      material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0);
+      material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
+    }
     for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(opcoes.detalhe, ativa);
   });
 }

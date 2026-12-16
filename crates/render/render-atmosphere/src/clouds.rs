@@ -53,13 +53,23 @@ use crate::clouds_cpu::{CloudLighting, CloudsParams};
 ///
 /// W28-N3: o WGSL de amostragem do ruído (`cloud_noise.wgsl`, grupo 2) é concatenado antes do
 /// corpo das nuvens — o `wgsl` não tem `include` e o naga precisa ver um módulo só.
-pub const CLOUDS_WGSL: &str = concat!(include_str!("shaders/cloud_noise.wgsl"), "\n", include_str!("shaders/clouds.wgsl"));
+pub const CLOUDS_WGSL: &str = concat!(
+    include_str!("shaders/cloud_noise.wgsl"),
+    "\n",
+    include_str!("shaders/clouds.wgsl"),
+    "\n",
+    include_str!("shaders/clouds_layers.wgsl")
+);
 /// Formato das texturas do cache e do mapa de sombra (`Rgba32Float`, sem canal de pixel no protocolo).
 pub const CLOUD_CACHE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 /// Extensão do mapa 2D da sombra no chão: ±2 km em torno da câmera (constante única no raster, para
 /// o `screen.wgsl` e o compute lerem o mesmo valor).
 pub use render_raster::params::CLOUD_SHADOW_EXTENT_M;
+
+/// Altitude da lâmina de cirros do céu em camadas (km); espelho de `LY_CIRRUS_H_M` em `clouds_layers.wgsl`.
+// fonte: calibração visual 0.2.9 — cirros típicos de latitudes médias (9–10 km).
+pub const LAYERS_CIRRUS_ALTITUDE_KM: f32 = 9.5;
 
 // ---------------------------------------------------------------------------------------------
 // Distância, horizonte e cache — ficha W25a
@@ -394,21 +404,42 @@ impl CloudsUniform {
         let cap_m = domain * CLOUD_WIND_SHEAR_MAX_DOMAIN;
         let top_extra = [(top_m[0] - wind_m[0]).clamp(-cap_m, cap_m), (top_m[1] - wind_m[1]).clamp(-cap_m, cap_m)];
         let cirrus_extra = [cirrus_m[0] - wind_m[0], cirrus_m[1] - wind_m[1]];
+        // 0.2.9: céu em camadas — modo, altocúmulos e razão do sol na altitude dos cirros (os `w` livres).
+        let layered = params.layers.enabled;
+        let high_ratio = if layered {
+            let mid_km = f64::from((params.base_height + 0.5 * params.thickness).max(0.0)) / 1000.0;
+            let mu_s = f64::from(sun[2]);
+            let high = crate::bruneton_cpu::direct_illuminance(f64::from(LAYERS_CIRRUS_ALTITUDE_KM), mu_s);
+            let low = crate::bruneton_cpu::direct_illuminance(mid_km, mu_s);
+            [0, 1, 2].map(|c| if low[c] > 1e-9 { (high[c] / low[c]).clamp(1.0, 6.0) as f32 } else { 1.0 })
+        } else {
+            [0.0; 3]
+        };
         Self {
             camera_pos: [0.0, 0.0, 0.0, 1.0],
             sun_dir: [sun[0], sun[1], sun[2], 0.0],
-            sun_light: [lighting.sun_irradiance[0], lighting.sun_irradiance[1], lighting.sun_irradiance[2], 0.0],
-            sky_light: [lighting.sky_irradiance[0], lighting.sky_irradiance[1], lighting.sky_irradiance[2], 0.0],
+            sun_light: [
+                lighting.sun_irradiance[0],
+                lighting.sun_irradiance[1],
+                lighting.sun_irradiance[2],
+                high_ratio[0],
+            ],
+            sky_light: [
+                lighting.sky_irradiance[0],
+                lighting.sky_irradiance[1],
+                lighting.sky_irradiance[2],
+                high_ratio[1],
+            ],
             sky_light_top: [
                 lighting.sky_irradiance_top[0],
                 lighting.sky_irradiance_top[1],
                 lighting.sky_irradiance_top[2],
-                0.0,
+                high_ratio[2],
             ],
             ground_light: [lighting.ground_irradiance[0], lighting.ground_irradiance[1], lighting.ground_irradiance[2], 0.0],
             cloud: [params.base_height, params.thickness, params.density, params.variety],
             cloud_offset: [params.offset[0], params.offset[1], params.wind_offset[0], params.wind_offset[1]],
-            cirrus: [params.cirrus, params.evolution, 0.0, 0.0],
+            cirrus: [params.cirrus, params.evolution, if layered { 1.0 } else { 0.0 }, params.layers.altocumulus],
             march: [CLOUD_MARCH_STEPS, CLOUD_LIGHT_STEPS, 0, 0],
             block: [0, 0, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT],
             cache: [
@@ -421,6 +452,13 @@ impl CloudsUniform {
             cloud_offset_top: [top_extra[0], top_extra[1], top_extra[0] / domain, top_extra[1] / domain],
             cloud_offset_cirrus: [cirrus_extra[0], cirrus_extra[1], 0.0, 0.0],
         }
+    }
+
+    /// Ângulo de um texel/pixel em rad (filtro de detalhe por distância do céu em camadas, 0.2.9).
+    #[must_use]
+    pub const fn with_footprint(mut self, radians: f32) -> Self {
+        self.ground_light[3] = radians;
+        self
     }
 
     /// Troca a semente do jitter (determinismo explícito).
@@ -450,6 +488,8 @@ impl CloudsUniform {
     pub const fn with_cache(mut self, width: u32, height: u32) -> Self {
         self.cache[0] = width as f32;
         self.cache[1] = height as f32;
+        // 0.2.9: ângulo de um texel do mapa octaédrico do hemisfério (√(2π)/largura).
+        self.ground_light[3] = 2.506_628 / (if width == 0 { 1.0 } else { width as f32 });
         self
     }
 
@@ -489,6 +529,8 @@ struct LiveTargets {
     sets: [LiveSet; 2],
     /// `binds[i]` escreve em `sets[i]` e lê o histórico de `sets[1 - i]`.
     binds: [wgpu::BindGroup; 2],
+    /// `still_binds[live_idx][cache_idx]` escreve em `sets[live_idx]` e lê o cache octaédrico convergido `self.sets[cache_idx]`.
+    still_binds: [[wgpu::BindGroup; 2]; 2],
     current: usize,
 }
 
@@ -547,6 +589,9 @@ pub struct CloudsGpu {
     _scratch_radiance: wgpu::Texture,
     _scratch_transmittance: wgpu::Texture,
     cloud_blocks: Vec<[u32; 4]>,
+    /// Captura: `true` nos blocos do cache que a câmera vê (marcha completa); `false` nos demais (marcha reduzida, só
+    /// para o ambiente/reflexos). `None` = todos completos (prévia e demais usos).
+    cloud_block_visible: Option<Vec<bool>>,
     shadow_blocks: Vec<[u32; 4]>,
     noise: CloudNoise,
     key: Option<CloudCacheKey>,
@@ -862,6 +907,7 @@ impl CloudsGpu {
             _scratch_radiance: scratch_radiance,
             _scratch_transmittance: scratch_transmittance,
             cloud_blocks: blocks(cache_width, cache_height, CLOUD_CACHE_BLOCK),
+            cloud_block_visible: None,
             shadow_blocks: blocks(shadow_size, shadow_size, CLOUD_SHADOW_BLOCK),
             noise,
             key: None,
@@ -886,7 +932,19 @@ impl CloudsGpu {
     /// W49: garante os alvos das nuvens vivas no tamanho pedido (recria ao mudar). Devolve `true`
     /// quando foram (re)criados — o chamador refaz o quadro inteiro.
     pub fn ensure_live(&mut self, queue: &wgpu::Queue, width: u32, height: u32) -> bool {
+        self.ensure_live_sized(queue, width, height, false)
+    }
+
+    /// Como [`Self::ensure_live`]; com `exact` o alvo tem exatamente o tamanho pedido (captura do céu em
+    /// camadas: 1 texel por pixel do bloco).
+    pub fn ensure_live_sized(&mut self, queue: &wgpu::Queue, width: u32, height: u32, exact: bool) -> bool {
         let (width, height) = (width.max(1), height.max(1));
+        if exact && self.live.as_ref().is_some_and(|live| live.width == width && live.height == height) {
+            return false;
+        }
+        if exact {
+            self.live = None;
+        }
         // Não encolhe: a prévia alterna meia/cheia resolução durante a interação e recriar o alvo
         // refazia todos os texels de uma vez (travada no início de cada arrasto). A composição lê
         // por posição na tela, então um alvo maior serve para qualquer resolução menor.
@@ -952,11 +1010,44 @@ impl CloudsGpu {
             })
         };
         let binds = [bind(&sets[0], &sets[1]), bind(&sets[1], &sets[0])];
+        let bind_still = |out: &LiveSet, cache: &CacheSet| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.clouds.live.still_cache"),
+                layout: &self.outputs_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&out.radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&out.transmittance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&self.live_dummy_shadow),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&cache.radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&cache.transmittance_view),
+                    },
+                ],
+            })
+        };
+        let still_binds = [
+            [bind_still(&sets[0], &self.sets[0]), bind_still(&sets[0], &self.sets[1])],
+            [bind_still(&sets[1], &self.sets[0]), bind_still(&sets[1], &self.sets[1])],
+        ];
         self.live = Some(LiveTargets {
             width,
             height,
             sets,
             binds,
+            still_binds,
             current: 0,
         });
         true
@@ -974,7 +1065,16 @@ impl CloudsGpu {
         let mut value = *live_frame;
         value.params[1] = live.width;
         value.params[2] = live.height;
+        let still_use_cache = (value.params[3] & 0x400) != 0 && self.has_completed_once;
+        if still_use_cache {
+            value.params[3] |= 0x2000;
+        }
         queue.write_buffer(&self.live_uniform, 0, bytemuck::bytes_of(&value));
+        let bind_group = if still_use_cache {
+            &live.still_binds[next][self.current]
+        } else {
+            &live.binds[next]
+        };
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("clouds-live"),
@@ -982,7 +1082,7 @@ impl CloudsGpu {
             });
             pass.set_pipeline(&self.live_pipeline);
             pass.set_bind_group(0, &self.frame_bind, &[0]);
-            pass.set_bind_group(1, &live.binds[next], &[]);
+            pass.set_bind_group(1, bind_group, &[]);
             pass.set_bind_group(2, self.noise.bind_group(), &[]);
             pass.set_bind_group(3, &self.live_bind, &[]);
             pass.dispatch_workgroups(live.width.div_ceil(8), live.height.div_ceil(8), 1);
@@ -1061,6 +1161,13 @@ impl CloudsGpu {
         self.key.is_some() && !self.job_active
     }
 
+    /// O cache corrente é uma geração COMPLETA feita com esta chave e este número de passadas? `ready` só diz que não há
+    /// geração em curso: com a hora do dia (ou as nuvens) mudada depois, o cache pronto é do estado ANTIGO.
+    #[must_use]
+    pub fn is_current_for(&self, key: CloudCacheKey, accum_samples: u32) -> bool {
+        self.key == Some(key) && self.job_accum == accum_samples.clamp(1, CLOUD_CACHE_ACCUM_SAMPLES.max(1)) && !self.job_active
+    }
+
     /// `true` depois que o cache fechou ao menos uma geração convergida inteira (evita mostrar bloco
     /// parcialmente convergido ou neutro).
     #[must_use]
@@ -1119,6 +1226,18 @@ impl CloudsGpu {
     #[must_use]
     pub const fn cloud_noise(&self) -> &CloudNoise {
         &self.noise
+    }
+
+    /// Captura: marca quais blocos do cache a câmera vê (`visible(retângulo_do_bloco)`). Os demais usam marcha reduzida
+    /// na próxima geração. `None` restaura a marcha completa em todos os blocos (prévia).
+    pub fn set_visible_cloud_blocks(&mut self, visible: Option<&dyn Fn([u32; 4]) -> bool>) {
+        self.cloud_block_visible = visible.map(|f| self.cloud_blocks.iter().map(|block| f(*block)).collect());
+    }
+
+    /// Quantos blocos do cache a próxima geração marcha por completo (`None`: todos).
+    #[must_use]
+    pub fn visible_cloud_block_count(&self) -> Option<usize> {
+        self.cloud_block_visible.as_ref().map(|mask| mask.iter().filter(|v| **v).count())
     }
 
     /// Renderiza a próxima leva de blocos (nuvens em múltiplas passadas de acumulação + sombra) e,
@@ -1191,6 +1310,7 @@ impl CloudsGpu {
         } else {
             self.shadow_next
         };
+        let batch_start = self.cloud_next;
         let cloud_batch = self.cloud_blocks[self.cloud_next..cloud_end].to_vec();
         let shadow_batch = self.shadow_blocks[self.shadow_next..shadow_end].to_vec();
         self.cloud_next = cloud_end;
@@ -1201,10 +1321,19 @@ impl CloudsGpu {
         let uniform_size = std::mem::size_of::<CloudsUniform>();
         let packed_accum = (accum_pass & 0xffff) | ((accum_total & 0xffff) << 16);
         let mut count = 0;
-        for block in &cloud_batch {
+        for (offset, block) in cloud_batch.iter().enumerate() {
             let mut value = *frame;
             value.block = *block;
             value.march[3] = packed_accum;
+            if self
+                .cloud_block_visible
+                .as_ref()
+                .is_some_and(|mask| !mask.get(batch_start + offset).copied().unwrap_or(true))
+            {
+                // Bloco fora do quadro: só alimenta o ambiente e os reflexos; marcha reduzida (≈ 1/6 do custo).
+                value.march[0] = (value.march[0] / CLOUD_HIDDEN_STEP_DIVISOR).max(CLOUD_HIDDEN_MIN_STEPS);
+                value.march[1] = (value.march[1] / CLOUD_HIDDEN_LIGHT_DIVISOR).max(CLOUD_HIDDEN_MIN_LIGHT_STEPS);
+            }
             raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
             count += 1;
         }
@@ -1288,6 +1417,15 @@ impl CloudsGpu {
     }
 }
 
+/// Captura: divisor dos passos da marcha principal nos blocos do cache fora do quadro (ambiente/reflexos).
+pub const CLOUD_HIDDEN_STEP_DIVISOR: u32 = 3;
+/// Captura: mínimo de passos da marcha principal nos blocos fora do quadro.
+pub const CLOUD_HIDDEN_MIN_STEPS: u32 = 32;
+/// Captura: divisor dos passos da marcha de luz nos blocos fora do quadro.
+pub const CLOUD_HIDDEN_LIGHT_DIVISOR: u32 = 2;
+/// Captura: mínimo de passos da marcha de luz nos blocos fora do quadro.
+pub const CLOUD_HIDDEN_MIN_LIGHT_STEPS: u32 = 6;
+
 /// Preenche uma textura `Rgba32Float` com `value` nos quatro canais (estado neutro do cache).
 fn write_map(queue: &wgpu::Queue, texture: &wgpu::Texture, width: u32, height: u32, value: f32) {
     let mut bytes = vec![0u8; width as usize * height as usize * 16];
@@ -1334,6 +1472,7 @@ mod tests {
             offset: [150.0, -300.0],
             wind_offset: [0.05, -0.02],
             evolution: 0.0,
+            layers: crate::clouds_cpu::SkyLayers::default(),
         }
     }
 
@@ -1345,6 +1484,34 @@ mod tests {
             sky_irradiance_top: [16.0, 24.0, 40.0],
             ground_irradiance: [10.0, 12.0, 13.0],
         }
+    }
+
+    /// 0.2.9: o modo em camadas, os altocúmulos e a razão do sol nos cirros viajam nos `w`/`z` livres (tamanho intacto).
+    #[test]
+    fn modo_em_camadas_ocupa_so_campos_livres_do_uniforme() {
+        let legado = CloudsUniform::new(&clouds(), &lighting());
+        assert_eq!(legado.cirrus[2], 0.0);
+        assert_eq!(legado.cirrus[3], 0.0);
+        assert_eq!(legado.sun_light[3], 0.0);
+        let mut params = clouds();
+        params.layers = crate::clouds_cpu::SkyLayers {
+            enabled: true,
+            altocumulus: 0.4,
+        };
+        let camadas = CloudsUniform::new(&params, &lighting());
+        assert_eq!(camadas.cirrus[2], 1.0);
+        assert_eq!(camadas.cirrus[3], 0.4);
+        // Na altitude dos cirros o sol é mais forte que na laje baixa (menos atmosfera no caminho).
+        for c in 0..3 {
+            let razao = [camadas.sun_light[3], camadas.sky_light[3], camadas.sky_light_top[3]][c];
+            assert!((1.0..=6.0).contains(&razao), "razão {c} = {razao}");
+        }
+        // O resto do uniforme é idêntico ao do céu de antes.
+        assert_eq!(camadas.cloud, legado.cloud);
+        assert_eq!(camadas.cloud_offset, legado.cloud_offset);
+        assert_eq!(std::mem::size_of::<CloudsUniform>(), 240);
+        let pixel = camadas.with_cache(1024, 1024).with_footprint(0.001);
+        assert_eq!(pixel.ground_light[3], 0.001);
     }
 
     /// O uniforme é `repr(C)` de 240 B: 15 membros `vec4` sem padding extra. O `span` e os offsets

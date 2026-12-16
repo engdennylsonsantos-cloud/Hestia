@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { posarGrupoRigido, type Pose } from '@hestia/engine';
+import { expandirMovimentoComCaixa, posarGrupoRigido, type Pose } from '@hestia/engine';
 import { tm } from '../moveisTextos.ts';
 import { componentesDoGrupo, isComponent, levelElevation, normalizarAngulo, type Component, type Id, type Project } from '@hestia/model';
 import { Arrasto3D, type ResultadoMover3D } from '../../editor/arrasto3d.ts';
@@ -33,14 +33,18 @@ export interface ArmarArrasto3DArgs {
   alturaClique?: number;
 }
 
-/** Ids que o arrasto move: o componente clicado ou todos os membros do conjunto dele, com o clicado primeiro. */
+/**
+ * Ids que o arrasto move: o componente clicado ou todos os membros do conjunto dele, com o clicado primeiro. Um dispositivo
+ * elétrico leva a caixa e os demais dispositivos dela; a caixa leva os dispositivos (ficha M51).
+ */
 export function idsDoArrasto(projeto: Project, id: Id): Id[] {
   const e = projeto.elements[id];
-  if (!isComponent(e) || e.groupId === undefined) return [id];
+  if (!isComponent(e)) return [id];
+  if (e.groupId === undefined) return expandirMovimentoComCaixa(projeto, [id]);
   const membros = componentesDoGrupo(projeto, e.groupId)
     .map((c) => c.id)
     .filter((membro) => membro !== id);
-  return [id, ...membros];
+  return expandirMovimentoComCaixa(projeto, [id, ...membros]);
 }
 
 /** Seleção ao armar: se o componente já está selecionado, mantém; senão seleciona o grupo inteiro. */

@@ -1,6 +1,6 @@
 import { union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, resolveAngularDimension, resolveCeilings, wallEndCorners, type ResolvedLevel } from '@hestia/engine';
-import { dimensionStyleOf, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints } from '@hestia/model';
+import { dimensionStyleOf, dimensionStyleFor, dimensionFormatStyle, angularDimensionGeometry, dimensionGeometry, dimensionPoints, dimensionText, DIM_TEXT_MM, isCad, isComponent, isGeneric, isOpening, isWall, levelRoomSeparators, unitsOf, type Id, type Project, detailLinePoints } from '@hestia/model';
 import { floorSelectionOps } from './floors.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { slabSelectionOps } from './slabs.ts';
@@ -10,6 +10,7 @@ import { roofFootprint, roofSelectionOps } from './roofs.ts';
 import { planFootprint, stairSelectionOps } from './stairs.ts';
 import { rampFootprint, rampSelectionOps } from './ramps.ts';
 import { structuralPegadas, structuralSelectionOps } from './structural.ts';
+import { briseSelectionOps } from './brise.ts';
 import { guideStrokes, previewOverlay, snapMarker, snapTooltipLabel } from './overlay.ts';
 import { hiddenSelectionOps, planViewOf, type PlanView } from './view.ts';
 import { planContext, planIdOf, type PlanContext } from './planContext.ts';
@@ -172,13 +173,13 @@ function revealedOutlineOps(input: PlanInput, ctx: PlanContext): PlanOps {
       const rd = resolveAngularDimension(p, levelId, d);
       const g = angularDimensionGeometry(rd);
       if (!g) continue;
-      const b = textBlockModel({ text: dimensionText(p, rd, unitsOf(p)), height: textMm }, scale);
+      const b = textBlockModel({ text: dimensionText(p, rd, unitsOf(p), dimensionFormatStyle(dimensionStyleFor(p.settings, d))), height: textMm }, scale);
       caixa(g.textAt, b.w, b.h, g.textRotation);
       continue;
     }
     const { a, b } = dimensionPoints(p, d);
     const g = dimensionGeometry(a, b, d.offset, mPerMm, textMm, d.textAt);
-    const bloco = textBlockModel({ text: dimensionText(p, d, unitsOf(p)), height: textMm }, scale);
+    const bloco = textBlockModel({ text: dimensionText(p, d, unitsOf(p), dimensionFormatStyle(dimensionStyleFor(p.settings, d))), height: textMm }, scale);
     caixa(g.textAt, bloco.w, bloco.h, g.textRotation);
   }
   for (const l of annotations.detailLines) if (sel.has(l.id)) out.strokes.push({ pts: detailLinePoints(l), closed: false, widthPx: 2, color: REVEAL, alpha: 1 });
@@ -235,6 +236,7 @@ export function buildPlanSelectionOverlay(input: PlanInput): PlanOps {
   add(roofSelectionOps(p, input.levelId, selection, null, theme, input.viewport, roofHidden, style.paint.roof, alcasDeModelo));
   add(stairSelectionOps(p, stairs, selection, null, theme, input.viewport, alcasDeModelo));
   add(structuralSelectionOps(p, input.levelId, selection, null, theme, input.viewport));
+  out.strokes.push(...briseSelectionOps(p, input.levelId, selection, null, theme, hidden));
   // Massas selecionadas: o anel cortado (ou o contorno da base, sem kernel) na cor de seleção. Oculta na vista não se realça.
   if (selection.length) out.strokes.push(...massaSelectionOps(p, input.levelId, selection.filter((id) => !hidden?.has(id)), theme, view?.cutZ));
   if (selection.length) {
@@ -297,6 +299,7 @@ export function buildPlanHoverOverlay(input: PlanInput): PlanOps {
   add(stairSelectionOps(p, stairs, [], hover, theme, input.viewport, alcasDeModelo));
   add(rampSelectionOps(p, ramps, [], hover, theme, input.viewport, alcasDeModelo));
   add(structuralSelectionOps(p, input.levelId, [], hover, theme, input.viewport));
+  out.strokes.push(...briseSelectionOps(p, input.levelId, [], hover, theme, hidden));
   out.fills.push(...elementHighlight(p, geo, [hover], theme.select, 0.16, view));
   comAnotacoes(out, input, style.scale, { selection: [], hover });
   return out;
@@ -308,6 +311,14 @@ export function buildPlanLiveOverlay(input: PlanInput): PlanOps {
   const { geo, view, style } = planContext(input);
   const out = vazio();
   const previa = previewOverlay(input.preview, theme, (ids) => elementHighlight(p, geo, ids, theme.accent, 0.2, view));
+  const tip = input.inference ? snapTooltipLabel(input.inference, p, input.lang) : null;
+  // Etiqueta da prévia (ex.: "Porta: ...") no mesmo ponto da captura ficava sobre o balão do snap (vistoria 11/12, A7): desce.
+  if (tip && input.inference) {
+    const alvo = input.inference.point;
+    for (const l of previa.labels) {
+      if (Math.hypot(l.at.x - alvo.x, l.at.y - alvo.y) < 0.05) l.dy = (l.dy ?? 0) + 30;
+    }
+  }
   out.fills.push(...previa.fills);
   out.strokes.push(...previa.strokes);
   out.labels.push(...previa.labels);
@@ -319,7 +330,6 @@ export function buildPlanLiveOverlay(input: PlanInput): PlanOps {
   if (input.inference) {
     out.strokes.push(...guideStrokes(input.inference.guides, theme));
     out.strokes.push(...snapMarker(input.inference, theme));
-    const tip = snapTooltipLabel(input.inference, p, input.lang);
     if (tip) out.labels.push(tip);
   }
   if (input.tagGhost) {
@@ -362,6 +372,7 @@ export function buildPlanOverlay(input: PlanInput): PlanOps {
   add(stairSelectionOps(p, stairs, selection, hover, theme, v, alcasDeModelo));
   add(rampSelectionOps(p, ramps, selection, hover, theme, v, alcasDeModelo));
   add(structuralSelectionOps(p, input.levelId, selection, hover, theme, v));
+  out.strokes.push(...briseSelectionOps(p, input.levelId, selection, hover, theme, hidden));
   if (hover && !selection.includes(hover)) out.fills.push(...elementHighlight(p, geo, [hover], theme.select, 0.16, view));
   if (selection.length) {
     out.fills.push(...elementHighlight(p, geo, selection, theme.select, 0.26, view));

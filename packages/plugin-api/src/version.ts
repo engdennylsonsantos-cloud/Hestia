@@ -7,9 +7,11 @@
  */
 export const API_VERSION = { major: 1, minor: 0 } as const;
 /** 1.1 acrescentou o pareamento por token (`auth` e `auth.ok`); a 1.0 continua valendo (negociação). */
-export const PROTOCOL_VERSION = { major: 1, minor: 1 } as const;
+export const PROTOCOL_VERSION = { major: 1, minor: 2 } as const;
 /** Primeira versão do protocolo com pareamento por token. */
 export const AUTH_PROTOCOL_VERSION = { major: 1, minor: 1 } as const;
+/** Primeira versão com as mensagens RPC (`request`/`response`): portas de ação, sessão e captura. */
+export const RPC_PROTOCOL_VERSION = { major: 1, minor: 2 } as const;
 
 export interface Version {
   major: number;

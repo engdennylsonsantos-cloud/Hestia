@@ -16,18 +16,18 @@ export interface RampQuantities {
   rise: number;
   flightsLength: number;
   pathLength: number;
-  /** Área em planta da rampa (m²). */
+  /** Área em planta da rampa (em metros quadrados). */
   planArea: number;
-  /** Área em planta dos lances (m²). */
+  /** Área em planta dos lances (em metros quadrados). */
   flightArea: number;
-  /** Área em planta dos patamares (m²). */
+  /** Área em planta dos patamares (em metros quadrados). */
   landingArea: number;
-  /** Área real da superfície: lances × sqrt(1 + slope²) + patamares (m²). */
+  /** Área real da superfície: lances × sqrt(1 + slope²) + patamares (em metros quadrados). */
   surfaceArea: number;
   volumeFlights: number;
   volumeLandings: number;
   volume: number;
-  /** Tudo no material do tipo (m³). */
+  /** Tudo no material do tipo (em metros cúbicos). */
   volumeByMaterial: Record<Id, number>;
 }
 

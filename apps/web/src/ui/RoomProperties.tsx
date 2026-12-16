@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { resolveRooms, type ResolvedRoom } from '@hestia/engine';
-import { areaPlanOf, DEFAULT_ROOM_CATEGORIES, roomCeilingHeight, roomsOnLevel, type AreaPlan, type Id, type Project, type Room, type RoomTag, type TagField } from '@hestia/model';
+import { areaPlanOf, DEFAULT_ROOM_CATEGORIES, defaultRoomLabelFamilyIdOf, roomAreaPercent, roomCeilingHeight, roomLabelFamiliesOf, roomsOnLevel, type AreaPlan, type Id, type Project, type Room, type RoomTag, type TagField } from '@hestia/model';
 import { ensureRoomTagAction, removeRoomTagAction, updateRoomTagAction, type RoomTagPatch } from '../editor/areaPlanActions.ts';
 import { editor, useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
@@ -9,7 +9,8 @@ import { Check, Group, NumField, Row, TextField } from './fields.tsx';
 import { useFormat } from './useUnits.ts';
 
 
-const ROOM_DEFAULT_COLOR = '#b8c4d4';
+import { ROOM_DEFAULT_COLOR } from './roomColor.ts';
+import { RoomLabelFamilySelector } from './RoomLabelFamilySelector.tsx';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 
@@ -175,6 +176,7 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
   const ceilFin = common(rooms, (r) => r.ceilingFinish ?? '');
   const color = common(rooms, (r) => r.color ?? '');
   const category = common(rooms, (r) => r.categoryId ?? '');
+  const areaPercent = common(rooms, (r) => roomAreaPercent(p, r));
   const cats = p.roomCategories ?? DEFAULT_ROOM_CATEGORIES;
   const single = rooms.length === 1 ? rooms[0]! : null;
   const resolved = useMemo(() => {
@@ -225,6 +227,10 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
         <Row label={rooms.length > 1 ? t('pra_fld_area_total') : t('pra_fld_net_area')}><span className="val">{fmt('area', sum((r) => r.area))}</span></Row>
         <Row label={rooms.length > 1 ? t('pra_fld_perimeter_total') : t('pra_fld_perimeter')}><span className="val">{fmt('length', sum((r) => r.perimeter))}</span></Row>
         <Row label={rooms.length > 1 ? t('pra_fld_volume_total') : t('pra_fld_volume')}><span className="val">{fmt('volume', sum((r) => r.volume))}</span></Row>
+        <Row label={t('pra_fld_area_percent')} htmlFor="p-rapct">
+          <NumField id="p-rapct" value={areaPercent.value} mixed={areaPercent.mixed} min={0} max={100} decimals={0} unit="%" onCommit={(v) => patch(ids, { areaPercent: v })} /> {/* units-ok: percentual de área do ambiente (0..100) */}
+        </Row>
+        <div className="hint">{t('pra_msg_area_percent')}</div>
       </Group>
       <Group title={t('pra_pgrp_finishes')}>
         <Row label={t('pra_fld_finish_floor')} htmlFor="p-rfloor"><TextField id="p-rfloor" value={floorFin.value} mixed={floorFin.mixed} onCommit={(v) => patch(ids, { floorFinish: v })} /></Row>
@@ -234,12 +240,13 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
       {single && (
         <Group title={t('pra_pgrp_room_label_all_views')}>
           <Row label={t('pra_fld_position_x')} htmlFor="p-lx">
-            <NumField id="p-lx" value={(single.labelPosition ?? single.referencePoint ?? single.point).x} unit="m" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: v, y: (single.labelPosition ?? single.referencePoint ?? single.point).y } }, t('pra_undo_move_label'))} />
+            <NumField id="p-lx" value={(single.labelPosition ?? single.referencePoint ?? single.point).x} quantity="length" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: v, y: (single.labelPosition ?? single.referencePoint ?? single.point).y } }, t('pra_undo_move_label'))} />
           </Row>
           <Row label={t('pra_fld_position_y')} htmlFor="p-ly">
-            <NumField id="p-ly" value={(single.labelPosition ?? single.referencePoint ?? single.point).y} unit="m" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: (single.labelPosition ?? single.referencePoint ?? single.point).x, y: v } }, t('pra_undo_move_label'))} />
+            <NumField id="p-ly" value={(single.labelPosition ?? single.referencePoint ?? single.point).y} quantity="length" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: { x: (single.labelPosition ?? single.referencePoint ?? single.point).x, y: v } }, t('pra_undo_move_label'))} />
           </Row>
           <Row label={t('pra_fld_rotation')} htmlFor="p-lrot">
+            {/* units-ok: rotação do rótulo do ambiente em graus */}
             <NumField id="p-lrot" value={single.labelRotation ?? 0} unit="°" onCommit={(v) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: single.labelPosition ?? null, rotation: v }, t('pra_undo_rotate_label'))} />
           </Row>
           <Row label={t('pra_fld_leader')} htmlFor="p-llead">
@@ -255,6 +262,17 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
             <button type="button" className="btn small" onClick={() => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: null, leader: 'auto' }, t('pra_undo_recenter_label'))}>{t('pra_btn_recenter_label')}</button>
           </div>
           <div className="hint">{t('pra_msg_label_position_scope')}</div>
+          <Row label={t('d22_room_label_family')} htmlFor="p-rlabel-fam">
+            <RoomLabelFamilySelector
+              id="p-rlabel-fam"
+              value={single.labelFamilyId ?? defaultRoomLabelFamilyIdOf(p.settings)}
+              options={roomLabelFamiliesOf(p.settings).map((f) => ({ valor: f.id, rotulo: f.name }))}
+              onChange={(id) => editor.store.exec({ type: 'setRoomLabel', id: single.id, position: single.labelPosition ?? null, familyId: id }, t('d22_room_label_undo'))}
+              onEdit={() => useUi.setState({ dialog: 'roomLabelFamilies', dialogArg: single.labelFamilyId ?? defaultRoomLabelFamilyIdOf(p.settings) })}
+              editLabel={t('d22_room_label_family_edit')}
+            />
+          </Row>
+          <div className="hint">{t('d22_room_label_family_hint')}</div>
           <Row label={t('pra_fld_fields')}>
             <span style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', padding: '2px 4px' }}>
               {/* "Personalizado" é campo da etiqueta da planta de área (RoomTag.custom); o rótulo compartilhado

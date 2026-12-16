@@ -5,6 +5,7 @@ export * from './i18n.ts';
 // Instrumentação de desempenho (Fase 0.2): contadores, instância do app e interceções de contexto.
 export * from './perf/index.ts';
 export * from './plan/types.ts';
+export { contornoDaPreviaEmPlanta } from './plan/planComponents.ts';
 export * from './plan/build.ts';
 export { extensaoDoModelo, extensaoDaObra, ehDaObra, pontosDaExtensao, KINDS_NA_EXTENSAO, type CaixaPlano } from './plan/extensaoDoModelo.ts';
 export * from './plan/zoomOps.ts';
@@ -30,10 +31,14 @@ export {
   TAMANHO_TEXTURA_ACABAMENTO,
   VERSAO_GERADOR_ACABAMENTO,
   gerarRgbaAcabamento,
+  obterTexturasAcabamento,
   temAcabamentoProcedural,
   type RgbaAcabamento,
+  type TexturasAcabamento,
 } from './model3d/texturasMobiliario.ts';
 export * from './model3d/pick3d.ts';
+export * from './model3d/previaTresD.ts';
+export * from './model3d/pickLigacao3d.ts';
 export * from './model3d/selecaoPorCaixa3d.ts';
 export * from './model3d/previaComponente3d.ts';
 export * from './model3d/cad3d.ts';
@@ -69,6 +74,7 @@ export { sectionStyleOf, type SectionStyle } from './section/style.ts';
 // Vista da planta (decisão 0013) e o que a exportação DXF reaproveita dela: a mesma geometria, o mesmo corte e a mesma pegada.
 export { contextoDaVista } from './plan/viewContext.ts';
 export { planViewVisivel } from './plan/planContext.ts';
+export { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho, type TonsDaDisciplinaNoDesenho } from './plan/disciplinaNoDesenho.ts';
 export { planViewOf, hiddenSelectionOps, type PlanView } from './plan/view.ts';
 export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts';
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
@@ -77,14 +83,27 @@ export { defaultPaint, planStyleOf, type PlanPaint, type PlanStyle, type PlanVis
 export { climbWalk, spiralByComponent, spiralPostRing, stairCut, type StairCut } from './plan/stairs.ts';
 export { risersInClimbOrder } from './stairRisers.ts';
 export { roofFootprint } from './plan/roofs.ts';
+export { poolOps, poolSelectionOps, poolPlanArea, centroid as poolCentroid } from './plan/pools.ts';
 export { openingTagLabels } from './plan/openingTags.ts';
 // Pranchas (decisão 0022): lista de desenho da folha em mm de papel, para a tela e o PDF.
 export * from './sheet/types.ts';
 export { hatchPartsOf, HATCH_PITCH_MM } from './sheet/hatch.ts';
+export { hatchSegments, type HatchSegment } from './plan/hatch.ts';
 export * from './sheet/build.ts';
+export { areaPlanPartsOf, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
+export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoHidraulico.ts';
+export { unifilarPartsOf } from './sheet/unifilar.ts';
+export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
 export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet/partsCache.ts';
 export * from './sheet/vista3d.ts';
+export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';
+export { mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
+export { scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
+export { sheetListPartsOf, sheetListSizeMm, sheetListContent } from './sheet/sheetList.ts';
+export { paperTablePartsOf, paperTableHeightMm, type PaperTableContent, type PaperTableColumn, type PaperTableRow } from './sheet/paperTable.ts';
 export { STAMP_H, STAMP_W, captionOf, stampHeightOf } from './sheet/frame.ts';
+export { stampFieldLabel, stampPreviewParts } from './sheet/stamp.ts';
+export { dataUrlImageSize, fitImageBox, wrapFreeText } from './sheet/freeItems.ts';
 // Ambientes (decisão 0018, 0037): nome e centro de cada ambiente, o mesmo texto da planta de piso e do DXF.
 export { roomFullText, roomLabelAt, roomNameText } from './plan/rooms.ts';
 export { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps, labelGhostOps, referenceAt, referenceSegments, roomTagLines, tagBoxModel } from './plan/areaPlan.ts';
@@ -93,6 +112,8 @@ export * from './plan/sketch.ts';
 export { annotationHighlightOps, annotationsOfLevel, blocoEm, drawnAnnotations, linhasDoTexto, noteOps, roomSeparatorStrokes, textBlockModel, type NoteLook, type NoteOps, type NoteTarget, type TextBlockModel } from './plan/notes.ts';
 export * from './section/guardaCorpo.ts';
 export * from './section/terreno.ts';
+export * from './section/lote.ts';
+export * from './model3d/lote3d.ts';
 export * from './plan/terrenoEdicaoOverlay.ts';
 export * from './familia/index.ts';
 export * from './familia/usinagensMarcadores.ts';

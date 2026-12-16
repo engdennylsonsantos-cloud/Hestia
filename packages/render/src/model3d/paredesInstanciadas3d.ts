@@ -6,7 +6,7 @@ import { appendFaceExtrusionSolids } from './facePaintExtrusions.ts';
 import { appendPaintedWallLayer, wallBoundaryLayerIndices, wallLayerHasFacePaint } from './facePaintSolids.ts';
 import { tiltJoinOf } from './wallTiltSolid.ts';
 import { faixas3dDaCamada } from './seloTelhado3d.ts';
-import { appendCunhas, appendSolid, batchOf, wallLayerSolid, type SolidBatch } from './solids.ts';
+import { appendCunhas, appendSolid, batchOf, wallLayerRenderMaterialId, wallLayerSolid, type SolidBatch } from './solids.ts';
 
 /**
  * Paredes retas como caixas parametrizadas (desempenho 3D). A camada de parede que, depois da junção, é só prismas
@@ -100,15 +100,16 @@ export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | 
       // Parede com vão por contorno (docs/estudo-esquadrias/36): o vão não corta as faixas (o furo é a malha do cliente), então a camada parece uma
       // caixa cheia; como caixa ela sairia SEM o furo. Fica como geometria (`wallLayerSolid` → `camadaFurada`).
       const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || tiltJoinOf(rw, l, jl) ? null : caixasDaCamada(fuseBands(faixas3dDaCamada(jl, rw, l)), rw.baseZ, comArestas);
+      const matId = wallLayerRenderMaterialId(p, rw, l);
       if (camada) {
-        for (const matriz of camada.matrizes) caixas.push({ wallId: rw.wallId, materialId: l.materialId, matriz });
+        for (const matriz of camada.matrizes) caixas.push({ wallId: rw.wallId, materialId: matId, matriz });
         for (const x of camada.arestas) arestas.push(x);
         if (camada.arestas.length) {
           const lista = arestasPorParede.get(rw.wallId) ?? [];
           for (const x of camada.arestas) lista.push(x);
           arestasPorParede.set(rw.wallId, lista);
         }
-      } else appendSolid(batchOf(byMat, l.materialId, 'wall'), wallLayerSolid(rw, l, jl, p));
+      } else appendSolid(batchOf(byMat, matId, 'wall'), wallLayerSolid(rw, l, jl, p));
     }
   }
   if (p) appendFaceExtrusionSolids(byMat, p, r.levelId, new Set(Object.keys(r.walls)));

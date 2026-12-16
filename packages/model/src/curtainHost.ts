@@ -16,7 +16,11 @@ const EPS = 1e-6;
 
 /** Há alguma cortina embutida no projeto (o caminho de sincronização só roda quando há). */
 export function temCortinaEmbutida(p: Project): boolean {
-  return Object.values(p.elements).some((e) => isWall(e) && !!e.curtain?.host);
+  for (const id in p.elements) {
+    const e = p.elements[id];
+    if (e && isWall(e) && !!e.curtain?.host) return true;
+  }
+  return false;
 }
 
 /** Comprimento (corda) de uma parede: as cortinas embutidas só existem em parede reta (§8.1). */

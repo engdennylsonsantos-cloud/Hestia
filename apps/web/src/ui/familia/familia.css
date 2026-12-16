@@ -34,6 +34,10 @@
 .fam-vopts label { display: flex; gap: 4px; align-items: center; }
 .fam-canvas { flex: 1; min-height: 0; position: relative; background-color: var(--sheet); background-image: linear-gradient(var(--fam-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fam-grid) 1px, transparent 1px); background-size: 24px 24px; }
 .fam-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* O 3D fica montado (mas oculto) ao trocar para uma aba 2D; os slots ocupam a mesma área. */
+.fam-canvas > .fam-slot-3d, .fam-canvas > .fam-slot { position: absolute; inset: 0; }
+.fam-canvas.fam-canvas-lado > .fam-slot-3d { position: relative; inset: auto; }
+.fam-canvas .fam-oculto { display: none; }
 .fam-vcb { display: flex; gap: 12px; align-items: center; padding: 2px 8px; background: var(--chrome); border-top: 1px solid var(--line); color: var(--fg-soft); }
 .fam-status { display: flex; gap: 14px; align-items: center; height: 22px; padding: 0 8px; background: var(--chrome); border-top: 1px solid var(--line-strong); color: var(--fg-soft); }
 .fam-dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--ok); }
@@ -42,6 +46,14 @@
 .fam-tree li { padding: 1px 6px 1px 18px; white-space: nowrap; cursor: default; }
 .fam-tree li.h { font-weight: 600; padding-left: 6px; background: var(--ribbon); margin-top: 3px; }
 .fam-tree li.l2 { padding-left: 32px; }
+.fam-tree li.fam-peca-grupo { padding-top: 2px; padding-bottom: 2px; color: var(--fg-soft); font-weight: 600; }
+.fam-tree li.fam-peca-arvore { cursor: pointer; display: flex; align-items: center; gap: 6px; padding-left: var(--fam-rec); }
+.fam-tree li.fam-peca-grupo { padding-left: var(--fam-rec); }
+.fam-tree li.fam-peca-arvore.oculta { color: var(--fg-faint); }
+.fam-tree li.fam-peca-arvore .fam-peca-olho { display: inline-flex; margin-left: auto; }
+.fam-tree li.fam-peca-ocultas { display: flex; align-items: center; gap: 8px; }
+.fam-tree li.fam-peca-ocultas .btn { margin-left: auto; }
+.fam-tree li.fam-peca-arvore:hover { background: var(--accent-soft); }
 .fam-tree li.sel { background: var(--accent-soft); color: var(--accent); }
 .fam-tree li:not(.h):hover { background: var(--accent-soft); }
 .fam-mut { color: var(--fg-faint); margin-left: 6px; font-size: 11px; }
@@ -68,7 +80,7 @@
 .fam-msg.erro { background: color-mix(in srgb, var(--danger) 14%, var(--sheet)); color: var(--danger); }
 /* Faixa de desfazer (exclusões sem confirmação): em fluxo nas janelas; flutuante sobre o editor. */
 .fam-aviso-desfazer { display: flex; align-items: center; gap: 8px; margin: 4px 8px; padding: 4px 8px; border-radius: 3px; background: var(--chrome); border: 1px solid var(--line-strong); color: var(--fg-soft); font-size: 11.5px; }
-.fam-aviso-desfazer.flutuante { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 70; margin: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); white-space: nowrap; }
+.fam-aviso-desfazer.flutuante { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 70; margin: 0; box-shadow: var(--shadow); white-space: nowrap; }
 .fam-aviso-fechar { font: inherit; padding: 0 3px; border: 0; background: none; color: var(--fg-faint); cursor: pointer; }
 .fam-aviso-fechar:hover { color: var(--fg); }
 .fam-msg.aviso { background: color-mix(in srgb, var(--warn) 16%, var(--sheet)); color: var(--warn); }
@@ -104,7 +116,7 @@
 .fam-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 8px; }
 .fam-tpl { font: inherit; color: var(--fg); text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); cursor: pointer; }
 .fam-tpl:hover { border-color: var(--accent); background: var(--accent-soft); }
-.fam-tpl svg { width: 100%; height: 78px; }
+.fam-tpl svg { width: var(--thumb-lg-w); height: var(--thumb-lg-h); align-self: center; display: block; }
 .fam-tpl small { color: var(--fg-faint); font-size: 11px; }
 .fam-tpl .fam-tag { align-self: flex-start; }
 
@@ -281,3 +293,29 @@
 .fam-pad0 .kit-linha, .fam-item-divisao .kit-linha, .fam-grade-avancado .kit-linha { padding-left: 0; padding-right: 0; }
 .fam-dock .fam-cx-pills, .fam-dock .fam-cx-checks { min-width: 0; }
 .fam-dock .fam-cx-pill .check { gap: 4px; }
+
+.fam-pl-linha { stroke: var(--ok); stroke-width: 1.2; }
+.fam-pl-alca { fill: var(--ok); stroke: var(--sheet); stroke-width: 1.2; }
+.fam-pl-alca.travada { fill: var(--danger); cursor: not-allowed; }
+.fam-pl-alca.v { cursor: ew-resize; }
+.fam-pl-alca.h { cursor: ns-resize; }
+.fam-pl-cota { stroke: var(--accent); fill: var(--accent); stroke-width: 1; }
+.fam-pl-cota-pt { fill: var(--sheet); }
+.fam-pl-cota-pt.travada { fill: var(--accent); }
+
+/* Painel "Opções do móvel" (geradores de móveis, 0.2.9). */
+.fam-opc { display: flex; flex-direction: column; gap: 8px; }
+.fam-opc-lin { display: flex; flex-direction: column; gap: 3px; }
+.fam-opc-rot { font-size: 11px; color: var(--text-mut, #667); }
+.fam-opc-medidas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fam-opc-medidas .fam-opc-faixa { display: none; }
+.fam-opc-num { display: grid; grid-template-columns: 1fr 78px; align-items: center; column-gap: 8px; }
+.fam-opc-num .fam-opc-rot { grid-column: 1; }
+.fam-opc-num .fam-opc-faixa { grid-column: 1 / -1; font-size: 10px; color: var(--text-mut, #889); }
+.fam-opc-medidas .fam-opc-num { display: flex; flex-direction: column; align-items: stretch; }
+.fam-opc-finos summary { cursor: pointer; font-size: 12px; margin-bottom: 6px; }
+.fam-opc-finos .fam-opc-lin { margin-bottom: 6px; }
+.fam-opc-visual { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; min-width: 0; }
+.fam-opc-visual-btn { border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); padding: 2px; cursor: pointer; min-width: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; font-size: 9px; line-height: 1.1; }
+.fam-opc-visual-btn.sel { border: 2px solid var(--accent); background: var(--accent-soft); }
+.fam-opc-aviso { margin: 4px 0; padding: 4px 6px; border-radius: 4px; background: var(--warn-soft); color: var(--warn); font-size: 11px; }

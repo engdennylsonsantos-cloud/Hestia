@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEmptyProject, planOf, ProjectStore, type CollabPeer, type CollabPresence, type Project } from '@hestia/model';
+import { createEmptyProject, ProjectStore, type CollabPeer, type CollabPresence, type Project } from '@hestia/model';
 import { CollabManager } from './session.ts';
 import { InMemoryTransport } from './transport.ts';
 import { presencaParaPublicar } from './useCollabIntegration.ts';
@@ -84,22 +84,16 @@ describe('Presença colaborativa transporta a disciplina', () => {
   });
 });
 
-describe('Disciplina publicada é a pessoal, não a da vista', () => {
-  it('usa minhaDisciplina mesmo com a planta padrão em outra disciplina', () => {
-    const base = createEmptyProject('Projeto');
-    const projeto: Project = {
-      ...base,
-      levels: base.levels.map((l) => (l.id === 'lv_0' ? { ...l, discipline: 'hidrossanitario' } : l)),
-    };
-    expect(planOf(projeto, 'lv_0').discipline).toBe('hidrossanitario');
-
+describe('Disciplina publicada é a da vista', () => {
+  it('publica a disciplina da vista e ignora o campo de sessão antigo', () => {
+    // premissa atualizada (decisão 0063 / dono 10/12): a presença publica a disciplina da vista, não a de sessão.
     const publicada = presencaParaPublicar({
       view: 'plan',
       levelId: 'lv_0',
       sectionId: null,
       sheetId: null,
       selection: ['w_1'],
-      minhaDisciplina: 'estrutura',
+      discipline: 'estrutura',
     });
     expect(publicada.discipline).toBe('estrutura');
 
@@ -109,7 +103,7 @@ describe('Disciplina publicada é a pessoal, não a da vista', () => {
       sectionId: null,
       sheetId: null,
       selection: ['w_1'],
-      minhaDisciplina: null,
+      minhaDisciplina: 'eletrico', // legado: ignorado
     });
     expect(automatica.discipline).toBeUndefined();
   });

@@ -1,6 +1,8 @@
-import { disciplineOfElement } from './discipline.ts';
+/* eslint-disable max-lines -- catálogo total de categorias, pesos, overrides, rótulos e do mapeamento por kind num só registro (ADR 0060); dividir perderia a leitura única que mantém as tabelas totais em sincronia. */
+import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
+import type { FiltroSistemasVista } from './mep029Tipos.ts';
 import type { DetailLevel, Element, Id, Project } from './types.ts';
 
 /**
@@ -18,6 +20,7 @@ export type GraphicsCategory =
   | 'roof'
   | 'stair'
   | 'railing'
+  | 'brise'
   | 'mass'
   | 'site'
   | 'lot'
@@ -29,11 +32,12 @@ export type GraphicsCategory =
   | 'footing'
   | 'ceiling'
   | 'ramp'
+  | 'pool'
   | 'component'
   | 'plumbingFixture'
   | 'electricalFixture'
   | 'mechanicalEquipment';
-export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
+export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'brise', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
 /** Nome da categoria nas mensagens de validação, no idioma pedido. */
 export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCategory, string> {
   return {
@@ -45,6 +49,7 @@ export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCatego
     roof: t(lang, 'md_cat_roof'),
     stair: t(lang, 'md_cat_stair'),
     railing: t(lang, 'md_cat_railing'),
+    brise: t(lang, 'md_cat_brise'),
     site: t(lang, 'md_cat_site'),
     lot: t(lang, 'md_cat_lot'),
     mass: t(lang, 'md_cat_mass'),
@@ -56,6 +61,7 @@ export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCatego
     footing: t(lang, 'md_cat_footing'),
     ceiling: t(lang, 'md_cat_ceiling'),
     ramp: t(lang, 'md_cat_ramp'),
+    pool: t(lang, 'md_cat_pool'),
     component: t(lang, 'md_cat_component'),
     plumbingFixture: t(lang, 'md_cat_plumbing_fixture'),
     electricalFixture: t(lang, 'md_cat_electrical_fixture'),
@@ -149,6 +155,11 @@ export interface ViewGraphics {
    */
   thinLines?: boolean;
   /**
+   * Linha das marcas de elevação na planta (padrão true). `false` mostra só as marcas/pinos (sem o retângulo das
+   * quatro elevações sobre a implantação/locação). Aditivo: ausente = true, como nos arquivos antigos.
+   */
+  elevationLines?: boolean;
+  /**
    * Campo antigo, IGNORADO: a linha oculta é sempre o visual de prancha de CAD (superfícies em papel, hachura cinza, contorno
    * de corte em tinta cheia). Fica no tipo só para os arquivos que o gravaram abrirem sem erro.
    */
@@ -179,6 +190,8 @@ export interface View3DSettings {
   showLevels?: boolean;
   /** Elementos e categorias ocultos permanentemente nesta vista 3D (Hide in View). */
   hidden?: ViewHidden;
+  /** Filtro de sistemas desta vista 3D (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
 }
 
 /** Tabela do template padrão do Revit (mm de papel, 1:50 | 1:100 | 1:200). Fonte: docs/visualizacao/C-relatorio-pesquisa.md (c) [SECUNDÁRIO]. */
@@ -216,6 +229,7 @@ export const DEFAULT_CATEGORY_STYLES: Record<GraphicsCategory, CategoryLineStyle
   roof: { cutWeight: 4, projectionWeight: 2 },
   stair: { cutWeight: 4, projectionWeight: 2 },
   railing: { cutWeight: 3, projectionWeight: 1 },
+  brise: { cutWeight: 3, projectionWeight: 2 },
   site: { cutWeight: 3, projectionWeight: 1 },
   lot: { cutWeight: 1, projectionWeight: 3 },
   mass: { cutWeight: 2, projectionWeight: 1 },
@@ -229,6 +243,7 @@ export const DEFAULT_CATEGORY_STYLES: Record<GraphicsCategory, CategoryLineStyle
   footing: { cutWeight: 4, projectionWeight: 1 },
   ceiling: { cutWeight: 3, projectionWeight: 1 },
   ramp: { cutWeight: 4, projectionWeight: 2 },
+  pool: { cutWeight: 3, projectionWeight: 2 },
   component: { cutWeight: 2, projectionWeight: 1 },
   plumbingFixture: { cutWeight: 2, projectionWeight: 1 },
   electricalFixture: { cutWeight: 2, projectionWeight: 1 },
@@ -251,6 +266,7 @@ export const defaultOverrides = (): Record<GraphicsCategory, CategoryOverride> =
   roof: defaultOverride(),
   stair: defaultOverride(),
   railing: defaultOverride(),
+  brise: defaultOverride(),
   site: defaultOverride(),
   lot: defaultOverride(),
   mass: defaultOverride(),
@@ -262,6 +278,7 @@ export const defaultOverrides = (): Record<GraphicsCategory, CategoryOverride> =
   footing: defaultOverride(),
   ceiling: defaultOverride(),
   ramp: defaultOverride(),
+  pool: defaultOverride(),
   component: defaultOverride(),
   plumbingFixture: defaultOverride(),
   electricalFixture: defaultOverride(),
@@ -343,7 +360,7 @@ type PlanSource = Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews'>>;
  * compartilhar a categoria da parede/laje/piso/escada, para que ocultar um não oculte o outro. Componentes ganham uma
  * categoria POR DISCIPLINA da família (adendo 1): arquitetura e estrutura = `component`, hidrossanitário =
  * `plumbingFixture`, elétrico = `electricalFixture`, HVAC = `mechanicalEquipment`. Sem o projeto, a disciplina usa só a
- * biblioteca base (família do projeto não é encontrada), como em `disciplineOfElement`.
+ * biblioteca base (família do projeto não é encontrada), como em `disciplinaBaseDoElemento`. A categoria é do TIPO de objeto e não muda com o remapeamento de disciplina por configuração (disciplina e categoria são eixos ortogonais).
  *
  * Importado do IFC (`generic`, e `cad` com `sourceClass`) segue a disciplina da classe de origem (adendo 3, fase 7):
  * hidrossanitário = `plumbingFixture`, elétrico = `electricalFixture`, HVAC = `mechanicalEquipment`; o resto = `generic`.
@@ -351,10 +368,10 @@ type PlanSource = Pick<Project, 'levels'> & Partial<Pick<Project, 'planViews'>>;
  */
 export function categoriaDoElemento(
   e: { kind: string; familyId?: Id; sourceClass?: string; predefinedType?: string; objectType?: string },
-  p?: Pick<Project, 'componentFamilies'>,
+  p?: Pick<Project, 'componentFamilies'> & Partial<Pick<Project, 'disciplines'>>,
 ): GraphicsCategory | null {
   const categoriaDoImportado = (): GraphicsCategory => {
-    const disciplina = disciplineOfElement(e as unknown as Element, p ?? {});
+    const disciplina = disciplinaBaseDoElemento(e as unknown as Element, p ?? {});
     switch (disciplina) {
       case 'hidrossanitario': return 'plumbingFixture';
       case 'eletrico': return 'electricalFixture';
@@ -375,7 +392,9 @@ export function categoriaDoElemento(
     case 'roof': return 'roof';
     case 'stair': return 'stair';
     case 'ramp': return 'ramp';
+    case 'pool': return 'pool';
     case 'railing': return 'railing';
+    case 'brise': return 'brise';
     case 'mass': return 'mass';
     case 'room': return 'room';
     case 'terrain':
@@ -386,7 +405,7 @@ export function categoriaDoElemento(
     case 'generic': return categoriaDoImportado();
     case 'furniture': return 'component';
     case 'component': {
-      const disciplina = disciplineOfElement(e as unknown as Element, p ?? {});
+      const disciplina = disciplinaBaseDoElemento(e as unknown as Element, p ?? {});
       switch (disciplina) {
         case 'hidrossanitario': return 'plumbingFixture';
         case 'eletrico': return 'electricalFixture';

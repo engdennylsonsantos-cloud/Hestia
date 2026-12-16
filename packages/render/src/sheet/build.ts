@@ -3,7 +3,15 @@ import { furnitureParts } from './frame.ts';
 import { modelSig } from './cache.ts';
 import { cachedViewportParts } from './partsCache.ts';
 import { areaTablePartsOf, areaPlanPartsOf, planPartsOf, sectionPartsOf } from './viewports.ts';
+import { mepSheetPartsOf } from './mepTables.ts';
+import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
+import { unifilarPartsOf } from './unifilar.ts';
+import { familyDetailPartsOf } from './familyDetail.ts';
 import { vista3dParts } from './vista3d.ts';
+import { freeImageParts, freeTextParts } from './freeItems.ts';
+import { scheduleTablePartsOf } from './scheduleTables.ts';
+import { sheetListPartsOf } from './sheetList.ts';
+import { prepararKernelEmNode } from '@hestia/engine';
 import { type SheetDrawList, type SheetPoint, type SheetRect, type ViewportParts } from './types.ts';
 import type { Lang } from '../i18n.ts';
 
@@ -15,10 +23,28 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return areaPlanPartsOf(p, v.view.planId, v, lang);
     case 'areaTable':
       return areaTablePartsOf(p, v, lang);
+    case 'scheduleTable':
+      return scheduleTablePartsOf(p, v, v.view, lang);
+    case 'sheetList':
+      return sheetListPartsOf(p, v, lang);
+    case 'mepLegend':
+    case 'loadSchedule':
+    case 'mepTable':
+      return mepSheetPartsOf(p, v, v.view, lang);
+    case 'tabelaDimensionamentoHidraulico':
+      return tabelaDimensionamentoHidraulicoPartsOf(p, v, lang);
+    case 'unifilar':
+      return unifilarPartsOf(p, v, lang);
     case 'section':
-      return sectionPartsOf(p, v.view.sectionId, v);
+      return sectionPartsOf(p, v.view.sectionId, v, lang);
+    case 'familyDetail':
+      return familyDetailPartsOf(p, v);
     case '3d':
       return vista3dParts(p, v);
+    case 'freeText':
+      return freeTextParts(v, v.view);
+    case 'freeImage':
+      return freeImageParts(v, v.view);
   }
 }
 
@@ -54,6 +80,7 @@ export interface SheetLayers {
 
 /** Camadas da prancha para a tela (usa e alimenta o cache; mover uma vista não recalcula nenhum desenho). */
 export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt'): SheetLayers | null {
+  prepararKernelEmNode();
   const s = sheetOf(p, sheetId);
   if (!s) return null;
   const d = sheetDimsMm(s);
@@ -71,6 +98,7 @@ export function buildSheetLayers(p: Project, sheetId: Id, lang: Lang = 'pt'): Sh
  * (o PDF e o DXF saem idênticos ao cálculo direto).
  */
 export function buildSheetDrawList(p: Project, sheetId: Id, lang: Lang = 'pt'): SheetDrawList | null {
+  prepararKernelEmNode();
   const s = sheetOf(p, sheetId);
   if (!s) return null;
   const d = sheetDimsMm(s);
@@ -112,5 +140,6 @@ export function shiftedParts(parts: ViewportParts, shift: SheetPoint): ViewportP
     fills: parts.fills.map((f) => ({ ...f, polygons: f.polygons.map((poly) => poly.map((ring) => ring.map(mv))) })),
     paths: parts.paths.map((s) => ({ ...s, pts: s.pts.map(mv) })),
     texts: parts.texts.map((t) => ({ ...t, at: mv(t.at) })),
+    ...(parts.images ? { images: parts.images.map((im) => ({ ...im, at: mv(im.at) })) } : {}),
   };
 }

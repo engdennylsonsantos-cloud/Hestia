@@ -1,31 +1,40 @@
 /* eslint-disable max-lines -- a vista reúne planta, 3D, corte e o editor da cota; extrair depois. */
 import * as THREE from 'three';
 import { vperf } from '../editor/vperf.ts';
-import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, pegadaDoComponente, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
+import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
 import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, sameView, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
 import { cotaExibida, findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
-import { useT } from '../editor/i18n.ts';
+import { toolLabel, useI18n, useT } from '../editor/i18n.ts';
 import { openFaceStudioTab } from '../editor/viewTabActions.ts';
 import { transfer } from '../editor/transfer.ts';
 import { consumirManterCameraDaPrevia, guardarCamera, limparPreviaPreparada, montarPrevia, previaPreparada, restaurarCamera, type CameraDaPrevia } from '../editor/pastePreview.ts';
 import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
-import { hoverSectionAt, sectionPickAt } from '../editor/sectionPick.ts';
+import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
+import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
+import { alcaLigacao3dSob, ligacaoPuxavel, selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
+import { dicaSnap3dEmTela, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
+import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
+import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
+import { Cotas3DOverlay } from './Cotas3DOverlay.tsx';
+import { CotasEsquadria3DOverlay } from './CotasEsquadria3DOverlay.tsx';
+import { PlanoBarra } from './PlanoTrabalho3DBarra.tsx';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
 import { anotacoesNaCaixaDoCorte, gestoDoBotaoNoCorte, guardaCorposNaCaixaDoCorteDoProjeto, idsNaCaixaDoCorte, massasNaCaixaDoCorteDoProjeto, modoDaCaixa, selecaoComCaixa, terrenosNaCaixaDoCorteDoProjeto } from '../editor/sectionBoxSelect.ts';
 import { sectionDimensionGripAt, sectionDimensionGripCommand, sectionHandleAt, sectionHandleCommand, sectionOpeningValues } from '../editor/sectionHandles.ts';
-import { cotaParaEditar, ehDuploClique, type CliqueAnterior } from '../editor/dimDoubleClick.ts';
+import { cotaParaEditar, ehDuploClique, regiaoParaEditar, type CliqueAnterior } from '../editor/dimDoubleClick.ts';
+import { insertSectionVertexAction } from '../editor/sectionViewActions.ts';
 import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../editor/terrenoEdicao.ts';
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
-import { dimLeaderPath } from '@hestia/tools';
+import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { usePanes } from '../editor/paneStore.ts';
@@ -48,10 +57,13 @@ import { selecionarNivelNoClique } from './nivelPick3d.ts';
 import { NivelCotaEditor, type NivelCotaEditorHandle } from './NivelCotaEditor.tsx';
 import { PlanLabels, type PlanLabelsHandle } from './PlanLabels';
 import { ViewportOverlays } from './ViewportOverlays.tsx';
+import { ContaGotas3D } from './materiais/ContaGotas3D.tsx';
+import { acharMaterialSob } from './materiais/destaque3d.ts';
+import { useContaGotas3d } from './materiais/contaGotas3dStore.ts';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
 import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLiberar } from '../editor/interacaoAtiva.ts';
-import { criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
+import { agendarPadrao, criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
 import { iniciarBenchOrbita, type ControleBenchOrbita } from '../debug/perf/bench.ts';
@@ -59,14 +71,16 @@ import { lerModoBench, type ModoBench } from '../debug/perf/opcoes.ts';
 import { eventosDeSolta, gestosComShift, passouDoLimiar } from './planGestos.ts';
 import { Progresso3D } from './Progresso3D.tsx';
 import { ProgressoAbertura } from './ProgressoAbertura.tsx';
-import { registrarPreparo3d } from './preparo3d.ts';
+import { iniciarPreparo3d, registrarPreparo3d } from './preparo3d.ts';
+import { criarAgendaPreparo3d, podePreaquecer3d } from './preparo3dOcioso.ts';
 import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } from './cliqueAdiado.ts';
-import { criarCoalescedorDeDeltas, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
+import { criarCoalescedorDeDeltas, criarCoalescedorDeValor, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type CoalescedorDeValor, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
 import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
 import { GizmoInput3D, type GizmoInput3DHandle } from './viewport/gizmoInput3d.tsx';
 import { pontoNoPlanoHorizontal } from './viewport/planoHorizontal.ts';
+import { ferramentaDeTracadoMep, permiteArrastoDeCorpo3d } from './viewport/clique3dMep.ts';
 import { pontoNoMelhorPlanoDoEixo } from './viewport/planoEixo.ts';
 import { idDaFamiliaArrastada, prepararArrastoDeFamilia, soltarDaPaleta } from '../editor/soltarFamilia.ts';
 import {
@@ -74,10 +88,16 @@ import {
   confirmarInsercaoBloco,
   girarInsercaoBloco,
   moverInsercaoBloco,
+  refazerPreviaInsercao,
   useInsercaoBloco,
 } from './viewport/inserirBloco.ts';
+import { previaDoComponenteEmPlanta } from './viewport/previaInsercaoBloco.ts';
 import { useFamilia } from './familia/familiaStore.ts';
+import { usePreventivoUi } from './preventivo/preventivoStore.ts';
+import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
+import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
+import { tamanhoDoQuadro } from './tamanhoDoQuadro.ts';
 
 interface Pt {
   x: number;
@@ -200,6 +220,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montagem = useRef<Montagem3dProgressiva | null>(null);
+  /** Shaders da cena 3D já compilados em segundo plano (o primeiro quadro a frio não paga a compilação). */
+  const shadersAquecidos = useRef(false);
+  const shadersAgendados = useRef(false);
   // WP-A0: bench de órbita (`?bench=orbit`, ver debug/perf/bench.ts). O modo é lido uma vez; sem o
   // parâmetro nada aqui roda — `benchModo` fica null e o caminho de desenho é exatamente o de antes.
   const benchModo = useRef<ModoBench>(lerModoBench(new URLSearchParams(typeof location === 'undefined' ? '' : location.search)));
@@ -263,6 +286,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Rótulos da planta e a vista deles: o estado só troca quando o conteúdo ou a vista muda (`publish`).
   const [labels, setLabels] = useState<LabelOp[]>(NO_LABELS);
   const [labelView, setLabelView] = useState<Viewport | null>(null);
+  /** Alça "+" MEP sob o cursor: o cursor é a seta de clique (estado React: o ref sozinho não repinta o estilo). */
+  const [alcaHover, setAlcaHover] = useState(false);
   const [ready, setReady] = useState(false);
   const cotaRef = useRef<NivelCotaEditorHandle>(null);
   const gizmoInputRef = useRef<GizmoInput3DHandle>(null);
@@ -371,7 +396,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     void c.iniciar();
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
-      setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+      // Variação de 1 a 2 px (a barra de opções da ferramenta cresce 1 px) não refaz o buffer da GPU: `setSize` do three.js realoca
+      // os buffers e custava ~200 ms a cada troca de ferramenta. A diferença de 1 px no canvas esticado é invisível.
+      setSize((atual) => tamanhoDoQuadro(atual, { w: Math.round(r.width), h: Math.round(r.height) }));
     });
     ro.observe(el);
     return () => {
@@ -441,6 +468,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Os níveis entram em fatias (ver montagem3dProgressiva.ts): a tela não espera o projeto inteiro. Depois da
     // primeira montagem, `atualizar` só re-resolve os níveis que a edição alcançou — e nada no tema/visibilidade.
     montagem.current ??= criarMontagemVista3d(m, (id) => editor.resolved(id), (id) => editor.resolucaoPronta(id));
+    if (montagem.current.montados === 0) {
+      shadersAquecidos.current = false;
+      shadersAgendados.current = false;
+    }
     // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis. O autopreparo do
     // bench (`?bench=orbit`, WP-A0) observa o mesmo gancho para saber a hora de soltar os 300 quadros.
     if (typeof location !== 'undefined' && (new URLSearchParams(location.search).has('debug') || benchModo.current === 'orbit')) Object.assign(window, { __hestia3dMontagem: montagem.current });
@@ -498,6 +529,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     });
     return () => registrarPreparo3d(null);
   }, [iniciarMontagem3d, paneState]);
+  // Primeira abertura do 3D: com a planta na tela, monta a malha depois de uma pausa nas edições (ver preparo3dOcioso.ts).
+  // Só antes do primeiro uso do 3D; depois disso a montagem incremental cuida das edições.
+  useEffect(() => {
+    const agenda = criarAgendaPreparo3d({
+      pode: () => {
+        const st = useUi.getState();
+        return podePreaquecer3d(st.seen3d, st.view, Object.keys(editor.project.elements).length);
+      },
+      iniciar: () => { iniciarPreparo3d(); },
+    });
+    const cancelarAssinatura = editor.store.subscribe(() => agenda.pedir());
+    agenda.pedir();
+    return () => {
+      cancelarAssinatura();
+      agenda.cancelar();
+    };
+  }, []);
 
   // Miniatura do projeto (salvar na biblioteca): a cena 3D precisa estar montada mesmo com a planta na tela. Monta o que
   // faltar agora e enquadra a câmera se ela nunca foi enquadrada — senão o quadro sai só com o fundo.
@@ -547,6 +595,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     );
     const vis = visibilidadeDaVista(pEstilo, st);
     const theme = dark ? DARK : LIGHT;
+    // A montagem 3D pronta com a planta na tela (preparo em segundo plano): compila os shaders do 3D no tempo ocioso.
+    // A primeira abertura paga essa compilação no primeiro quadro (segundos no renderizador por software); feita antes,
+    // a aba 3D abre sem esse engasgo. Só depois que todos os níveis estão na cena e nada mudou no meio.
+    if (g && st.view !== '3d' && !st.pastePreview && !shadersAquecidos.current && !shadersAgendados.current && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
+      shadersAgendados.current = true;
+      agendarPadrao(() => {
+        shadersAgendados.current = false;
+        shadersAquecidos.current = true;
+        const atual = gpuRef.current;
+        if (!atual) return;
+        const renderer = atual.gpu.renderer as THREE.WebGLRenderer & { compileAsync?: (cena: THREE.Object3D, camera: THREE.Camera) => Promise<unknown> };
+        if (typeof renderer.compileAsync !== 'function') return;
+        try {
+          void renderer.compileAsync(model.current.scene, model.current.orbit.camera).catch(() => undefined);
+        } catch {
+          // Backend sem compilação assíncrona: a primeira abertura compila no primeiro quadro, como antes.
+        }
+      });
+    }
     if (st.view === '3d') {
       secDl.current = null;
       secLive.current = false;
@@ -592,6 +659,20 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         m.eixosOrigem.definir(st.showOrigemEixos);
         m.highlight(st.selection, st.hover, st.avisoParede ? [st.avisoParede] : []);
         m.highlightSubelemento(p, st.subElemento);
+        sincronizarLigacoes3d(m.scene, p, st.selection, st.ligacaoSelecionada, hover3d.current.alca);
+        const desenhaNo3d = useInsercaoBloco.getState().ativo !== null || editor.activeTool.pick3d === true;
+        const segs3d = sincronizarPrevia3d(m.scene, editor.activeTool, true, desenhaNo3d && editor.activeTool.id !== 'select' || useInsercaoBloco.getState().ativo !== null ? planoSegs.current : []);
+        const snapTipEl = snap3dTipRef.current;
+        if (snapTipEl) {
+          const tip = dicaSnap3dEmTela(m.orbit.camera, { width: w, height: h }, segs3d);
+          if (tip) {
+            if (snapTipEl.textContent !== tip.text) snapTipEl.textContent = tip.text;
+            snapTipEl.style.transform = `translate(${Math.round(tip.x)}px, ${Math.round(tip.y)}px) translate(8px, -100%)`;
+            snapTipEl.style.display = 'block';
+          } else if (snapTipEl.style.display !== 'none') {
+            snapTipEl.style.display = 'none';
+          }
+        }
         if (st.facePaint.active && st.facePaint.hoverHit) {
           const hit = st.facePaint.hoverHit;
           const hlKey = `${editor.store.version}|${st.facePaint.mode}|${st.facePaint.layerMode}|${hit.elementId}|${hit.face}|${hit.layerIndex}`;
@@ -601,6 +682,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             const color = st.facePaint.mode === 'studioPick' ? 0x10b981 : 0x3b82f6;
             const hlMesh = faceHighlightMesh(p, hit, st.facePaint.layerMode, color);
             if (hlMesh) {
+              hlMesh.userData = { ...hlMesh.userData, naoCapturar: true };
               m.scene.add(hlMesh);
               faceHighlightRef.current = hlMesh;
             }
@@ -661,6 +743,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       return;
     }
     clearFaceHighlight();
+    if (snap3dTipRef.current && snap3dTipRef.current.style.display !== 'none') snap3dTipRef.current.style.display = 'none';
     // Painel inativo: câmera 2D própria do canvas, enquadrando a vista dele; o ativo usa a do controlador (como sempre).
     const ativo = isActiveRef.current;
     const antes = ativo ? editor.viewport() : (ownCamera.current?.v ?? null);
@@ -693,7 +776,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           const estilo = dimensionStyleFor(p.settings, { familyId: st.options.dimensionFamilyId ?? undefined });
           for (const l of sectionLabelsAt([{ at: it.at, text: it.text, center: true, rotation: it.rotation, color: theme.ink, papel: { escala: editor.viewScale(st), fontMm: estilo.textHeight > 0 ? estilo.textHeight : 2.5 } }], v.zoom)) liveLabels.push(l);
         } else if (it.kind === 'label') liveLabels.push({ at: it.at, text: it.text, tone: 'info' });
-        else if (it.kind === 'point') {
+        else if (it.kind === 'point' || it.kind === 'sectionHandle') {
           const r = 3 / Math.max(v.zoom, 1);
           liveStrokes.push({ pts: [{ x: it.at.x - r, y: it.at.y }, { x: it.at.x + r, y: it.at.y }], closed: false, widthPx: 1, color: theme.select, alpha: 1 });
           liveStrokes.push({ pts: [{ x: it.at.x, y: it.at.y - r }, { x: it.at.x, y: it.at.y + r }], closed: false, widthPx: 1, color: theme.select, alpha: 1 });
@@ -719,6 +802,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           liveStrokes.push({ pts: [a, b], closed: false, widthPx: 1, color: theme.select, alpha: 0.8, dash: [3, 2] });
           liveLabels.push({ at: { x: a.x, y: a.y }, text: t('cvv_preview_sill', { value: formatQuantity(unitsOf(p), 'length', values.sill, { lang }) }), dx: 6, dy: -8, tone: 'info' });
           liveLabels.push({ at: { x: b.x, y: b.y }, text: t('cvv_preview_height', { value: formatQuantity(unitsOf(p), 'length', values.height, { lang }) }), dx: 6, dy: -8, tone: 'info' });
+        }
+      }
+      // Alças de altura do elemento selecionado: quadradinhos no topo/base (ou no perfil do telhado/desnível). Durante o
+      // arraste a cota nova sai num rótulo vivo, antes de qualquer gravação.
+      if (secResult && st.selection.length > 0) {
+        const grips = sectionHeightGrips(p, secResult, st.selection);
+        const hd = sectionHeightDrag.current;
+        const r = 3 / Math.max(v.zoom, 1);
+        for (const g of grips) {
+          const ativo = !!hd && hd.grip.id === g.id && hd.grip.kind === g.kind;
+          const at = ativo && hd ? { x: g.at.x, y: hd.z } : g.at;
+          liveStrokes.push({ pts: [{ x: at.x - r, y: at.y - r }, { x: at.x + r, y: at.y - r }, { x: at.x + r, y: at.y + r }, { x: at.x - r, y: at.y + r }], closed: true, widthPx: 1, color: theme.select, alpha: ativo ? 1 : 0.8 });
+        }
+        if (hd) {
+          const at = { x: hd.grip.at.x, y: hd.z };
+          liveStrokes.push({ pts: [{ x: at.x, y: hd.grip.at.y }, at], closed: false, widthPx: 1, color: theme.select, alpha: 0.7, dash: [3, 2] });
+          liveLabels.push({ at, text: formatQuantity(unitsOf(p), 'length', hd.z, { lang }), dx: 6, dy: -8, tone: 'info' });
         }
       }
       if (secResult && st.hover && st.hover !== st.selectedLevel) {
@@ -838,15 +938,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const textoCotaKey = [...textoCotaOculto].sort().join(',');
     const blocoPlan = useInsercaoBloco.getState().ativo;
     const previasBloco = blocoPlan && blocoPlan.ultimoPonto
-      ? pegadaDoComponente(blocoPlan.projetoPrevia, blocoPlan.rascunho)
-          .map((poly) => poly[0])
-          .filter((ring): ring is NonNullable<typeof ring> => Boolean(ring && ring.length >= 3))
-          .map((ring) => ({ kind: 'polygon' as const, ring, dashed: true }))
+      ? previaDoComponenteEmPlanta(blocoPlan.projetoPrevia, blocoPlan.rascunho, theme)
       : [];
     const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
       ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
       : '';
-    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey, textoCotaKey].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasBloco.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasBloco] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
+    // Cobertura, rotas de fuga e placas sugeridas do preventivo (M94 e M98): prévias calculadas fora do quadro; só valem para o nível ativo.
+    const cobPreventivo = usePreventivoUi.getState();
+    const previasCobertura = [
+      // Cobertura do preventivo só na planta de incêndio/Preventivo (auditoria P2-7), nunca em Arquitetura/Hidrossanitário.
+      ...(plantaDeIncendioAtiva(pEstilo, st) && cobPreventivo.previasNivel === st.levelId ? cobPreventivo.previas : []),
+      ...(cobPreventivo.rotasNivel === st.levelId ? cobPreventivo.rotas : []),
+      ...(cobPreventivo.sugestao?.nivelId === st.levelId ? previasDasPlacas(cobPreventivo.sugestao.placas) : []),
+    ];
+    const previasExtra = previasCobertura.length ? [...previasBloco, ...previasCobertura] : previasBloco;
+    const coberturaKey = previasCobertura.length ? `${cobPreventivo.previasChave}|${cobPreventivo.rotasChave}|${cobPreventivo.sugestao ? cobPreventivo.sugestao.placas.length : ''}` : '';
+    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey, textoCotaKey, coberturaKey].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasExtra.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasExtra] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
     if (g) {
       ajustarTamanhoGpu(g, w, h, dpr);
       plan.current.setViewport(v);
@@ -888,6 +995,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const pan3dRaf = useRef<CoalescedorDeDeltas | null>(null);
   /** Pedido de redesenho adiado: arrasto de componente/gizmo e pinça já aplicam a geometria por evento. */
   const pedidoDoGesto = useRef<PedidoDeQuadro | null>(null);
+  /** Último ponteiro da prévia de ferramenta na planta, entregue no máximo uma vez por quadro. */
+  const previaPonteiro = useRef<CoalescedorDeValor<{ s: Pt; mods: Mods; tool: string }> | null>(null);
+  const aplicarPreviaPonteiro = useRef<(s: Pt, mods: Mods, tool: string) => void>(() => {});
   const redesenharGesto = (): void => { useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); };
   const coalescedorDaOrbita = (): CoalescedorDeDeltas =>
     (orbitaRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => model.current.orbit.orbit(dx, dy), AGENDADOR_RAF, redesenharGesto));
@@ -965,11 +1075,16 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const sectionDimDrag = useRef<{ grip: SectionDimensionGrip; at: Pt; start: Pt } | null>(null);
   /** Linha de nível do corte em arraste vertical (cota de partida, y de partida no desenho e cota da prévia; só grava ao soltar). */
   const levelChipRef = useRef<HTMLSpanElement>(null);
+  const snap3dTipRef = useRef<HTMLSpanElement>(null);
+  /** Grade e indicador do plano de trabalho 3D (0.2.9), refeitos a cada movimento do ponteiro 3D. */
+  const planoSegs = useRef<SegmentoPrevia3D[]>([]);
   const sectionLevelDrag = useRef<{ levelId: Id; startZ: number; startY: number; z: number; start: Pt } | null>(null);
   /** Ponta da linha de nível em arraste (extensão da prévia; só grava ao soltar). */
   /** Bolinha da cabeça do nível em arraste (ponto de partida no desenho, cabeça de partida e cabeça da prévia; só grava ao soltar). */
   const sectionLevelHeadDrag = useRef<{ levelId: Id; from: Pt; startHead: SectionLevelHead | undefined; head: SectionLevelHead | undefined; start: Pt } | null>(null);
   const sectionLevelGripDrag = useRef<{ levelId: Id; grip: 'min' | 'max'; extent: SectionLevelExtent | null; start: Pt } | null>(null);
+  /** Alça de altura (topo/base, telhado ou desnível) em arraste no corte; só grava ao soltar. */
+  const sectionHeightDrag = useRef<{ grip: SectionHeightGrip; z: number; start: Pt } | null>(null);
   /** Último clique sem arrasto da Selecionar, para o duplo clique em cota. */
   const ultimoCliqueSel = useRef<CliqueAnterior | null>(null);
   /** Down adiado até a vista existir (D1): `load`/`newProject` limpam o mapa de viewports até o quadro seguinte. */
@@ -984,6 +1099,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           e.preventDefault();
           return;
         }
+      }
+      // Plano de trabalho 3D: PageUp/PageDown escolhem o nível do plano (modo "outro nível"); o refazer da prévia usa o novo plano.
+      if ((e.key === 'PageUp' || e.key === 'PageDown') && paneState().view === '3d' && (useInsercaoBloco.getState().ativo || editor.activeTool.pick3d) && editor.activeTool.id !== 'select') {
+        const base = configPlano3d();
+        const atual = base.modo === 'outroNivel' && base.nivelId ? base.nivelId : useUi.getState().levelId;
+        definirNivelDoPlano3d(nivelVizinho(editor.project, atual, e.key === 'PageUp' ? 1 : -1));
+        refazerPreviaInsercao();
+        e.preventDefault();
+        return;
       }
       if (e.key === 'Escape' && useInsercaoBloco.getState().ativo) {
         cancelarInsercaoBloco();
@@ -1010,7 +1134,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       };
       if (cancelarArrastoComEsc(e, arrastoComp.current, encerrar)) return;
-      if (e.key === 'Escape' && (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current)) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
+      if (e.key === 'Escape' && (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current || sectionHeightDrag.current)) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; sectionHeightDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     };
     const up = (e: KeyboardEvent): void => {
       if (e.code === 'Space') spaceDown.current = false;
@@ -1044,9 +1168,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const atalhoDeVisibilidade = (e: KeyboardEvent): void => {
       if (!isActiveRef.current) return;
       const st = paneState();
-      if (st.view !== '3d' && st.view !== 'section' && !(useInsercaoBloco.getState().ativo && (e.key === 'r' || e.key === 'R'))) return;
+      const insercaoAtiva = useInsercaoBloco.getState().ativo;
+      if (st.view !== '3d' && st.view !== 'section' && !(insercaoAtiva && (e.key === 'r' || e.key === 'R' || e.code === 'Space'))) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const alvo = e.target as HTMLElement | null;
+      // Colocação ao vivo: Espaço gira 90° como o R, antes do atalho de pan (o fantasma acompanha na hora).
+      if (insercaoAtiva && (e.code === 'Space' || e.key === ' ')) {
+        if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
+        girarInsercaoBloco(-Math.PI / 2);
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      // R continua girando a peça em qualquer vista (planta, 3D e corte), mesmo encaixada na parede.
+      if (insercaoAtiva && (e.key === 'r' || e.key === 'R')) {
+        if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
+        girarInsercaoBloco(e.shiftKey ? Math.PI / 2 : -Math.PI / 2);
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if ((st.view === '3d' || st.view === 'plan') && (e.key === 'r' || e.key === 'R')) {
         if (useFamilia.getState().aberta) return;
         if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT')) return;
@@ -1095,7 +1236,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Elemento (parede, abertura, piso, laje, telhado, escada) sob o cursor na vista 3D; null no vazio (decisão 0016). */
   const elementBrutoAt3d = (s: Pt) => {
     const r = host.current!.getBoundingClientRect();
-    return pickElement(model.current.scene, model.current.orbit.camera, { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 }, pickGpu.current ?? undefined);
+    // O tamanho da tela entra na tolerância em pixels das peças MEP finas (picking3d); sem ele, valeria a tela padrão.
+    return pickElement(model.current.scene, model.current.orbit.camera, { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 }, pickGpu.current ?? undefined, { viewportWidth: r.width, viewportHeight: r.height });
   };
   /** A esquadria virtual da parede cortina (ADR 0056 §7.6) conta como a própria parede para quem só entende elementos do projeto (hover, menu, ferramentas). */
   const comoElementoDoProjeto = <T extends { id: string } | null>(el: T): T => (el && lerIdEsquadriaCortina(el.id) ? { ...el, id: idDoProjetoDoPick(el.id) } : el);
@@ -1112,9 +1254,47 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     return undefined;
   };
   /**
+   * Inserção ao vivo da Biblioteca no 3D: prévia e clique passam pelo MESMO cálculo (`pontoDeInsercao3d`: plano de trabalho,
+   * hospedagem em parede pela parede do raio, nível da peça = nível do plano).
+   */
+  const moverInsercao3d = (s: Pt, semEncaixe: boolean, mods: Mods): void => {
+    const rect = host.current!.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const ptr = montarPointer3d(model.current.orbit.camera, model.current.scene, rect, s, mods, (id) => editor.bloqueadoNaVista(id), levelElevation(editor.project, useUi.getState().levelId));
+    moverInsercaoComPonteiro(ptr, semEncaixe, s);
+  };
+  /** Núcleo da inserção 3D a partir de um ponteiro já montado (do mouse ou sintético, quando uma cota é digitada). */
+  const moverInsercaoComPonteiro = (ptr: PointerInfo, semEncaixe: boolean, pontoPx?: Pt): void => {
+    const cam = model.current.orbit.camera;
+    const ativa = useInsercaoBloco.getState().ativo;
+    const pv = previaDoPlano3d(editor.project, useUi.getState().levelId, ptr, configPlano3d(), useI18n.getState().lang);
+    planoSegs.current = pv?.segs ?? [];
+    publicarCotas3d(pv, pontoPx);
+    const r = pontoDeInsercao3d(editor.project, useUi.getState().levelId, ptr, configPlano3d(), Boolean(ativa && (ativa.familia.hospedagem === 'parede' || ativa.posePrevia)));
+    moverInsercaoBloco(r.ponto, {
+      semEncaixe,
+      ...(r.pontoNaParede ? { pontoNaParede: r.pontoNaParede } : {}),
+      cameraPos: { x: cam.position.x, y: cam.position.y },
+      nivelId: r.nivelId,
+      zRel: r.zRel,
+      ...(r.alturaCliqueMm !== undefined ? { alturaCliqueMm: r.alturaCliqueMm } : {}),
+    });
+  };
+  /** Cota temporária editada ("clicar e digitar"): leva o elemento à distância pedida, pelo mesmo caminho do clique. */
+  const aoDigitarCota3d = (cota: CotaTemp3D, valorM: number, plano: PlanoTrabalho3D): void => {
+    const ptr = ponteiroDaCotaEditada(cota, valorM, plano);
+    if (useInsercaoBloco.getState().ativo) {
+      moverInsercaoComPonteiro(ptr, true);
+      confirmarInsercaoBloco();
+    } else if (editor.activeTool.pick3d) {
+      editor.pointer('move', ptr);
+      editor.pointer('click', ptr);
+    }
+  };
+  /**
    * Realce ao passar o cursor sobre o 3D. Um raio por quadro (não por evento de ponteiro): o último ponto ganha.
    */
-  const hover3d = useRef<{ at: Pt | null; frame: number; gizmo: AlcaGizmoComponente | null }>({ at: null, frame: 0, gizmo: null });
+  const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; gizmo: AlcaGizmoComponente | null; alca: { componentId: Id; ligacaoId: string } | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, gizmo: null, alca: null });
   const DICA_GIZMO: Record<AlcaGizmoComponente, string> = {
     mover_xy: 'Mover livre no piso/parede · R gira · Alt livre',
     mover_x: 'Deslizar lateralmente (Shift precisão 1 mm)',
@@ -1124,8 +1304,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     dim_P: 'Profundidade (P): arraste para ajustar ou clique para digitar mm',
     dim_A: 'Altura (A): arraste para ajustar ou clique para digitar mm',
   };
-  const pickHover3d = (s: Pt): void => {
+  const pickHover3d = (s: Pt, mods: Mods): void => {
     hover3d.current.at = s;
+    hover3d.current.mods = mods;
     if (hover3d.current.frame) return;
     hover3d.current.frame = requestAnimationFrame(() => {
       hover3d.current.frame = 0;
@@ -1145,6 +1326,35 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             facePaint: sameHit ? u.facePaint : { ...u.facePaint, hoverHit: hit },
           }));
         }
+        return;
+      }
+      // Selecionar: a alça "+" da peça selecionada cresce e ganha destaque sob o cursor (alvo generoso do clique).
+      if (editor.activeTool.id === 'select' && stNow.selection.length === 1) {
+        const r = host.current?.getBoundingClientRect();
+        const vis = r ? visibilityOf(editor.project, stNow) : null;
+        const alca = r && vis ? alcaLigacao3dSob(editor.project, model.current.orbit.camera, r, at, { selection: stNow.selection, hidden: vis.hidden, bloqueados: vis.bloqueados }) : null;
+        const anterior = hover3d.current.alca;
+        const mudou = (anterior === null) !== (alca === null) || (anterior !== null && alca !== null && (anterior.componentId !== alca.componentId || anterior.ligacaoId !== alca.ligacaoId));
+        if (mudou) {
+          hover3d.current.alca = alca ? { componentId: alca.componentId, ligacaoId: alca.ligacaoId } : null;
+          setAlcaHover(alca !== null);
+          useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        }
+        if (alca) {
+          if (hover3d.current.gizmo) {
+            gizmoComp.current?.definirHover(null);
+            hover3d.current.gizmo = null;
+          }
+          if (stNow.hover !== null) useUi.setState({ hover: null });
+          return;
+        }
+      } else if (hover3d.current.alca) {
+        hover3d.current.alca = null;
+        setAlcaHover(false);
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+      }
+      if (editor.activeTool.hover3d && editor.activeTool.preview3d) {
+        editor.pointer('move', infoDe(at, hover3d.current.mods));
         return;
       }
       const r = host.current?.getBoundingClientRect();
@@ -1170,15 +1380,34 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey,
   });
   /** `info` a partir de ponto e modificadores já capturados (o `down` adiado sai depois do evento original). */
-  // Ferramenta que declara `hover3d` (Porta na cortina) recebe, na 3D, o ponto e a altura da superfície sob o cursor.
+  // Ferramenta que declara `hover3d` (Porta na cortina ou traçado 3D M22) recebe, na 3D, o ponto/raio sob o cursor.
   const infoDe = (s: Pt, m: Mods) => {
     if (paneState().view === '3d' && editor.activeTool.hover3d) {
+      const r = host.current?.getBoundingClientRect();
+      if (editor.activeTool.preview3d && r && r.width > 0 && r.height > 0) {
+        const elev = levelElevation(editor.project, paneState().levelId);
+        const ptr3d = montarPointer3d(model.current.orbit.camera, model.current.scene, r, s, m, (id) => editor.bloqueadoNaVista(id), elev);
+        // Só com ?debug=1: o e2e confere o ponteiro 3D (raio e superfícies) que a ferramenta recebeu.
+        if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __hestiaPtr3d: ptr3d });
+        const pv = previaDoPlano3d(editor.project, paneState().levelId, ptr3d, configPlano3d(), useI18n.getState().lang);
+        planoSegs.current = pv?.segs ?? [];
+        publicarCotas3d(pv, s);
+        return ptr3d;
+      }
       const el = elementoSelecionavel3d(s);
       return { raw: el ? { x: el.point.x, y: el.point.y } : { x: 0, y: 0 }, ...m, hit3d: el?.id ?? null, hitZ: el?.point.z };
     }
     return { raw: screenToWorld(editor.viewport() as Viewport, s), ...m };
   };
   const info = (e: RPointerEvent, s: Pt) => infoDe(s, modsDe(e));
+  /** Agenda a prévia da ferramenta para o próximo quadro (o último ponteiro ganha); cliques/rolagem aplicam o pendente antes. */
+  const agendarPreviaPonteiro = (s: Pt, mods: Mods): void => {
+    const tool = editor.activeTool.id;
+    (previaPonteiro.current ??= criarCoalescedorDeValor<{ s: Pt; mods: Mods; tool: string }>(AGENDADOR_RAF, (v) => aplicarPreviaPonteiro.current(v.s, v.mods, v.tool))).agendar({ s, mods, tool });
+  };
+  const soltarPreviaPonteiro = (): void => { previaPonteiro.current?.soltar(); };
+  const cancelarPreviaPonteiro = (): void => { previaPonteiro.current?.cancelar(); };
+  useEffect(() => () => { previaPonteiro.current?.cancelar(); }, []);
 
   const cancelarDownAdiado = (): void => {
     const a = downAdiado.current;
@@ -1222,6 +1451,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (ponteiroEmControle(e.target)) return;
     // Painel inativo: o clique só o ativa; a ferramenta não roda neste mesmo clique.
     if (!isActiveRef.current) { if (pane.paneId !== undefined) onActivate?.(pane.paneId); return; }
+    soltarPreviaPonteiro();
     host.current?.setPointerCapture(e.pointerId);
     const s = local(e);
     pointers.current.set(e.pointerId, s);
@@ -1258,17 +1488,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const insercaoAtiva = useInsercaoBloco.getState().ativo;
     if (insercaoAtiva && insercaoAtiva.origem === 'clique' && e.button === 0 && !spaceDown.current && !e.altKey && (view === '3d' || view === 'plan')) {
       if (view === '3d') {
-        const rect = host.current!.getBoundingClientRect();
-        const cam = model.current.orbit.camera;
-        const parede = paredeSobCursor3d(s);
-        const piso = pontoNoPlanoHorizontal(cam, ndcDoPonto(s, rect), levelElevation(editor.project, useUi.getState().levelId));
-        const ponto = parede ?? piso;
-        if (ponto) moverInsercaoBloco(ponto, { semEncaixe: e.altKey, ...(parede ? { pontoNaParede: parede } : {}), cameraPos: { x: cam.position.x, y: cam.position.y } });
+        moverInsercao3d(s, e.altKey, modsDe(e));
       } else {
         const v = editor.viewport();
         if (v) moverInsercaoBloco(screenToWorld(v, s), { semEncaixe: e.altKey });
       }
-      confirmarInsercaoBloco(e.shiftKey);
+      // Colocar uma peça não desativa a ferramenta: continua ativa para a próxima até o Esc (decisão do dono).
+      confirmarInsercaoBloco();
       drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
       return;
     }
@@ -1283,8 +1509,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
           return;
         }
+        // Alça "+" MEP da peça selecionada: o down nela começa o traçado (Tubo/Eletroduto), nunca seleciona nem move a peça.
+        if (editor.activeTool.id === 'select' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+          const stAlca = useUi.getState();
+          if (stAlca.selection.length === 1) {
+            const vis = visibilityOf(editor.project, paneState());
+            const alca = alcaLigacao3dSob(editor.project, model.current.orbit.camera, r, s, { selection: stAlca.selection, hidden: vis.hidden, bloqueados: vis.bloqueados });
+            if (alca && ligacaoPuxavel(editor.project, stAlca.selection, alca.componentId, alca.ligacaoId)) {
+              iniciarTuboDaLigacao(editor, alca.componentId, alca.ligacaoId);
+              drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+              useUi.setState({ hover: null, ligacaoSelecionada: null });
+              return;
+            }
+          }
+        }
         // Alças do gizmo 3D do componente selecionado (mover, rotação ou dimensões L/A/P) têm prioridade sobre o arrasto no piso.
-        const hitGizmo = gizmoComp.current?.pick(model.current.orbit.camera, ndc) ?? null;
+        const hitGizmo = ferramentaDeTracadoMep(editor.activeTool.id) ? null : (gizmoComp.current?.pick(model.current.orbit.camera, ndc) ?? null);
         if (hitGizmo) {
           const stNow = useUi.getState();
           const alvo = stNow.selection.length === 1 ? alvoComponente3D(editor.project, stNow.selection[0]!) : null;
@@ -1336,7 +1576,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
       }
       // Pressionar sobre um componente arma o arrasto na altura clicada; antes do limiar, soltar ainda é o clique de sempre.
-      if (e.button === 0 && !spaceDown.current && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && !emPrevia) {
+      // Com Tubo, Eletroduto ou Ligar o clique é do traçado: o corpo da peça não é arrastado nem selecionado por engano.
+      if (permiteArrastoDeCorpo3d(editor.activeTool.id) && e.button === 0 && !spaceDown.current && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && !emPrevia) {
         const hit = elementoSelecionavel3d(s);
         const armado = hit && armarArrastoNoPonto(editor.project, hit.id, model.current.orbit.camera, s, host.current!.getBoundingClientRect(), useUi.getState().selection, hit.point.z);
         if (armado) {
@@ -1406,6 +1647,16 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           sectionHandleDrag.current = { handle };
           sectionHandlePreview.current = handle.at.y;
           drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+          return;
+        }
+      }
+      if (result && vNow && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && editor.activeTool.id === 'select' && stNow.selection.length > 0) {
+        // Alças de altura do elemento selecionado (topo/base, beiral/cumeeira/inclinação, desnível de escada/rampa).
+        const grip = pickSectionHeightGrip(sectionHeightGrips(editor.project, result, stNow.selection), screenToWorld(vNow, s), 8 / vNow.zoom);
+        if (grip) {
+          sectionHeightDrag.current = { grip, z: grip.z, start: s };
+          drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+          if (paneState().hover) useUi.setState({ hover: null });
           return;
         }
       }
@@ -1508,18 +1759,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const insercao = useInsercaoBloco.getState().ativo;
     if (insercao && d.mode === 'none') {
       if (view === '3d') {
-        const rect = host.current!.getBoundingClientRect();
-        const cam = model.current.orbit.camera;
-        const parede = paredeSobCursor3d(s);
-        const piso = pontoNoPlanoHorizontal(cam, ndcDoPonto(s, rect), levelElevation(editor.project, useUi.getState().levelId));
-        const ponto = parede ?? piso;
-        if (ponto) {
-          moverInsercaoBloco(ponto, {
-            semEncaixe: e.altKey,
-            ...(parede ? { pontoNaParede: parede } : {}),
-            cameraPos: { x: cam.position.x, y: cam.position.y },
-          });
-        }
+        moverInsercao3d(s, e.altKey, modsDe(e));
         return;
       }
       if (view === 'plan') {
@@ -1655,7 +1895,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (d.mode !== 'none') {
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
         d.last = s;
-      } else if (!paneState().pastePreview) pickHover3d(s);
+      } else if (!paneState().pastePreview) pickHover3d(s, modsDe(e));
       return;
     }
     if (d.mode === 'pan') {
@@ -1718,6 +1958,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
         return;
       }
+      if (sectionHeightDrag.current) {
+        const v = editor.viewport();
+        if (v) {
+          const hd = sectionHeightDrag.current;
+          hd.z = cotaComSnapNoCorte(editor.project, screenToWorld(v, s).y, 8 / v.zoom);
+          pedirQuadroDoGesto();
+        }
+        return;
+      }
       if (d.mode === 'tool') {
         if (!editor.viewport()) return;
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
@@ -1775,21 +2024,28 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const v = editor.viewport();
     if (!v) return;
     blurFocusedControl();
+    if (d.mode === 'none' && editor.activeTool.id !== 'select') {
+      // Ferramenta ativa sem botão: a prévia acompanha o cursor, mas vários eventos no mesmo quadro viram um só cálculo.
+      agendarPreviaPonteiro(s, modsDe(e));
+      return;
+    }
     const inf = info(e, s);
-    useUi.setState({ cursor: inf.raw, snapKind: editor.activeTool.inference()?.kind ?? '' });
+    const snapKind = editor.activeTool.inference()?.kind ?? '';
     if (d.mode === 'tool') {
+      useUi.setState({ cursor: inf.raw, snapKind });
       if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
       editor.pointer(d.moved ? 'drag' : 'move', inf);
       marcaSemAlvo();
       d.last = s;
     } else {
-      editor.pointer('move', inf);
+      editor.pointer('move', inf, { cursor: inf.raw, snapKind });
     }
   };
 
   const onUp = (e: RPointerEvent): void => {
     if (ponteiroEmControle(e.target)) return;
     if (!isActiveRef.current) return;
+    soltarPreviaPonteiro();
     encerrarGesto();
     // Aplica os últimos pixels do gesto e cancela o quadro que ainda não rodou (o fim do `up` já pede o desenho).
     soltarGestoCoalescido();
@@ -1866,6 +2122,31 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
       return;
     }
+    if (sectionHeightDrag.current) {
+      const hd = sectionHeightDrag.current;
+      sectionHeightDrag.current = null;
+      const r = sectionHeightCommand(editor.project, hd.grip, hd.z);
+      if (r.command) {
+        editor.applyCommand(r.command);
+        // A rampa continua sendo editada; o aviso de inclinação acima do limite do tipo (a mesma tabela do painel)
+        // substitui o "altura atualizada" para não esconder o risco.
+        if (r.notice?.code === 'ramp-over-slope') {
+          const pct = (v: number): string => formatQuantity(unitsOf(editor.project), 'slope', v, { lang });
+          useUi.setState({ status: { key: 'cvv_height_ramp_slope', args: { slope: pct(r.notice.slope), max: pct(r.notice.max) } } });
+        } else {
+          useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg: t('cvv_head_updated') } } });
+        }
+      } else if (r.reason === 'locked') {
+        useUi.setState({ status: { key: 'cvv_height_locked' } });
+      } else if (r.reason === 'min') {
+        useUi.setState({ status: { key: 'cvv_height_min' } });
+      } else if (r.reason === 'roof-shape') {
+        useUi.setState({ status: { key: 'cvv_height_roof_shape' } });
+      }
+      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      return;
+    }
     if (rightPress.current && e.button === 2) {
       const rp = rightPress.current;
       rightPress.current = null;
@@ -1873,7 +2154,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (!rp.moved) {
         // Na prévia do Colar alinhado o botão direito não abre o menu de edição.
         if (paneState().pastePreview) return;
-        abrirMenuDeContexto(e.clientX, e.clientY, paneState().view === '3d' ? (elementAt3d(s)?.id ?? null) : paneState().view === 'section' ? (sectionPickAt(s)?.id ?? null) : paneState().hover, viewDoMenu(paneState().view));
+        const stR = paneState();
+        const vR = editor.viewport();
+        const mundoR = stR.view === 'plan' && vR ? screenToWorld(vR, s) : undefined;
+        let alvo: Id | null = stR.view === '3d' ? (elementAt3d(s)?.id ?? null) : stR.view === 'section' ? (sectionPickAt(s)?.id ?? null) : stR.hover;
+        let section: SectionMarkMenuTarget | undefined;
+        if (stR.view === 'plan' && vR && mundoR) {
+          const mpp = 1 / vR.zoom;
+          const grip = sectionMarkGripAt(editor.project, useUi.getState().selection, mundoR, mpp);
+          if (grip?.kind === 'vertex') {
+            section = { kind: 'vertex', id: grip.id, index: grip.index };
+            alvo = grip.id;
+          } else {
+            const line = sectionMarkLineAt(editor.project, undefined, mundoR, mpp);
+            if (line) {
+              section = { kind: 'line', id: line.viewId, segment: line.segment, at: line.at };
+              alvo = line.viewId;
+            }
+          }
+        }
+        abrirMenuDeContexto(e.clientX, e.clientY, alvo, viewDoMenu(stR.view), mundoR, section);
       }
       return;
     }
@@ -1933,7 +2233,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
       const fp = paneState().facePaint;
-      if (fp.active) {
+      if (useContaGotas3d.getState().ativo) {
+        // Conta-gotas de material: captura o material sob o cursor e destaca todas as superfícies que o usam.
+        const r = host.current!.getBoundingClientRect();
+        const ndc = { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 };
+        const achado = acharMaterialSob(model.current.scene, model.current.orbit.camera, ndc);
+        if (achado) useContaGotas3d.getState().capturar({ materialId: achado.materialId, elementId: achado.elementId });
+        else useContaGotas3d.getState().definirAtivo(false);
+      } else if (fp.active) {
         const r = host.current!.getBoundingClientRect();
         const ndc = { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 };
         const hit = pickFace(model.current.scene, model.current.orbit.camera, ndc, editor.project);
@@ -1963,6 +2270,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             });
           }
         }
+      } else if (editor.activeTool.pick3d && editor.activeTool.preview3d) {
+        // Ponto de ligação livre perto do clique (tolerância em PIXELS de tela): começa o traçado DAQUELE ponto, sem
+        // selecionar nem mover a peça. Só no primeiro passo; com origem já escolhida o clique segue o fluxo da ferramenta.
+        const t = editor.activeTool;
+        if (ferramentaDeTracadoMep(t.id) && !t.emAndamento?.()) {
+          const vis = visibilityOf(editor.project, paneState());
+          const alca = alcaLigacao3dSob(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, { hidden: vis.hidden, bloqueados: vis.bloqueados });
+          if (alca) {
+            if (t.id === 'ligar' ? t.iniciarNaLigacao?.(alca.componentId, alca.ligacaoId) === true : iniciarTuboDaLigacao(editor, alca.componentId, alca.ligacaoId) === null) {
+              useUi.setState({ hover: null, ligacaoSelecionada: null });
+              drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+              return;
+            }
+          }
+        }
+        editor.pointer('click', infoDe(s, modsDe(e)));
+      } else if (precisaAvisoNoTresD(editor.activeTool.id as ToolId)) {
+        // Contrato de modos (0.2.9): ferramenta de desenho que ainda não existe no 3D avisa, em vez de cair na seleção em silêncio.
+        useUi.setState({ status: { key: 'eds_msg_ferramenta_sem_3d', args: { ferramenta: toolLabel(editor.activeTool.id as ToolId, useI18n.getState().lang) } } });
       } else {
         const hit = pick3dAt(s);
         const bruto = elementBrutoAt3d(s);
@@ -1980,14 +2306,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           }
         } else {
           // Um elemento sob o cursor tem prioridade: a anotação do nível (texto/bolha) não pode bloquear parede/telhado.
-          if (el) {
+          const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
+          const vis3d = visibilityOf(editor.project, paneState());
+          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados, (cid, lid) => iniciarTuboDaLigacao(editor, cid, lid), true)) {
+            /* ligação selecionada no 3D */
+          } else if (el) {
             const antes = paneState().selection;
-            const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
             editor.selecionarNaVista(el.id, !comum);
             // Esquadria da célula da cortina: o clique nela escolhe a esquadria (subelemento `opening`) de uma vez, sem a parede antes.
             // Parede cortina já selecionada sozinha: o clique sobre a linha ou o painel escolhe o subelemento (sem nada, a parede inteira).
             const daEsquadria = comum && bruto ? alvoDoPickDaMalha(bruto.id, (id) => subelementoDaEsquadriaCortina(editor.project, id)).sub : null;
-            useUi.setState({ subElemento: daEsquadria ?? (comum && antes.length === 1 && antes[0] === el.id ? subelementoDaCortinaEm(editor.project, el.id, el.point, TOLERANCIA_SUB_3D) : null) });
+            useUi.setState({ ligacaoSelecionada: null, subElemento: daEsquadria ?? (comum && antes.length === 1 && antes[0] === el.id ? subelementoDaCortinaEm(editor.project, el.id, el.point, TOLERANCIA_SUB_3D) : null) });
           }
           else if (!selecionarNivelNoClique(model.current, host.current!.getBoundingClientRect(), s)) clickSelect3d(null, e.shiftKey || e.ctrlKey || e.metaKey);
         }
@@ -1996,10 +2325,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).
     if (!d.moved && d.pick && paneState().view === 'section') {
       const aditivo = e.shiftKey || e.ctrlKey || e.metaKey;
-      // Elementos vencem a linha de nível; o nível vence o terreno e o vazio e vai para o painel de Propriedades.
-      const alvo = resolveSectionClick(sectionPickAt(s), sectionLevelAt(s), aditivo);
-      if (alvo.kind === 'level') selectLevel(alvo.id);
-      else editor.selecionarNaVista(alvo.id, aditivo);
+      const ligSec = !aditivo ? pickSectionLigacaoAt(s) : null;
+      if (ligSec && ligacaoPuxavel(editor.project, paneState().selection, ligSec.componentId, ligSec.ligacaoId)) {
+        iniciarTuboDaLigacao(editor, ligSec.componentId, ligSec.ligacaoId);
+      } else if (ligSec) {
+        useUi.setState({ selection: [ligSec.componentId], selectedLevel: null, ligacaoSelecionada: { componentId: ligSec.componentId, ligacaoId: ligSec.ligacaoId } });
+      } else {
+        // Elementos vencem a linha de nível; o nível vence o terreno e o vazio e vai para o painel de Propriedades.
+        const alvo = resolveSectionClick(sectionPickAt(s), sectionLevelAt(s), aditivo);
+        if (alvo.kind === 'level') selectLevel(alvo.id);
+        else editor.selecionarNaVista(alvo.id, aditivo);
+      }
     }
     // Duplo clique em cota permanente (Selecionar, planta ou corte): abre o editor de valor (dimEditId, frente I3).
     if (!d.moved && e.button === 0 && editor.activeTool.id === 'select' && paneState().view !== '3d') {
@@ -2014,9 +2350,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             : ({ vista: 'plan', levelId: st2.levelId, planId: st2.planKind === 'area' ? (st2.areaPlanId ?? undefined) : planViewIdDe(st2), mpp: 1 / vv.zoom } as const);
           const mundo = screenToWorld(vv, s);
           const id = cotaParaEditar(editor.project, alvo, mundo);
+          const regiaoId = !id && st2.view === 'plan' ? regiaoParaEditar(editor.project, st2.levelId, st2.planKind === 'area' ? (st2.areaPlanId ?? undefined) : planViewIdDe(st2), mundo) : null;
           if (id) useUi.setState({ dimEditId: id });
-          // Duplo clique no terreno (borda, curva de nível ou contorno de região) entra no modo Editar terreno; a mesma tolerância do clique de seleção.
-          else if (st2.view === 'plan' && st2.planKind !== 'area') entrarPorDuploClique(editor.project, st2.levelId, mundo, 6 / vv.zoom, (t) => editor.setTool(t), editor.ocultosDaPlanta());
+          // Duplo clique numa região preenchida da planta reabre o contorno (mesmo caminho do botão "Editar perímetro").
+          // Só quando o clique anterior selecionou a própria região (um elemento do modelo por cima não perde o duplo clique).
+          else if (regiaoId && useUi.getState().selection.length === 1 && useUi.getState().selection[0] === regiaoId) {
+            editor.perimetro.edit(regiaoId);
+          }
+          // Duplo clique na linha de um corte/elevação selecionado acrescenta um vértice na projeção do clique.
+          else if (st2.view === 'plan' && st2.planKind !== 'area') {
+            const line = sectionMarkLineAt(editor.project, useUi.getState().selection, mundo, 1 / vv.zoom);
+            if (line) {
+              const err = insertSectionVertexAction(editor.store, line.viewId, line.segment, line.at);
+              if (err) useUi.setState({ status: err });
+            }
+            // Duplo clique no terreno (borda, curva de nível ou contorno de região) entra no modo Editar terreno; a mesma tolerância do clique de seleção.
+            else entrarPorDuploClique(editor.project, st2.levelId, mundo, 6 / vv.zoom, (t) => editor.setTool(t), editor.ocultosDaPlanta());
+          }
         }
       } else ultimoCliqueSel.current = agora;
     }
@@ -2036,13 +2386,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
    */
   const onCancel = (e: RPointerEvent): void => {
     if (!isActiveRef.current) return;
+    cancelarPreviaPonteiro();
     encerrarGesto();
     soltarGestoCoalescido();
     const fim = pointers.current.get(e.pointerId) ?? drag.current.last;
     pointers.current.delete(e.pointerId);
     gesture.current = null;
     rightPress.current = null;
-    if (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
+    if (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current || sectionHeightDrag.current) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; sectionHeightDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     const d = drag.current;
     if (d.mode === 'marquee') ocultarCaixa();
     if (d.mode === 'gizmo') {
@@ -2058,6 +2409,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     if (!isActiveRef.current) return;
+    soltarPreviaPonteiro();
     const st = paneState();
     if (st.view === '3d') {
       marcarInteracao();
@@ -2096,9 +2448,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   /** Saiu do canvas: o realce do 3D e o do corte somem (o da planta não é tocado). */
   const onLeave = (): void => {
+    soltarPreviaPonteiro();
     const stNow = paneState();
     if (isActiveRef.current && ['3d', 'section'].includes(stNow.view)) {
       if (stNow.hover) useUi.setState({ hover: null });
+      if (hover3d.current.alca) {
+        hover3d.current.alca = null;
+        setAlcaHover(false);
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+      }
       if (stNow.facePaint.active && stNow.facePaint.hoverHit) {
         useUi.setState((u) => ({ facePaint: { ...u.facePaint, hoverHit: null } }));
       }
@@ -2110,11 +2468,19 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const recusa = editor.activeTool.blocked?.() === true;
     if (recusa !== semAlvo) setSemAlvo(recusa);
   };
+  aplicarPreviaPonteiro.current = (s, mods, tool) => {
+    if (!isActiveRef.current || editor.activeTool.id !== tool || paneState().view !== 'plan') return;
+    const inf = infoDe(s, mods);
+    const snapKind = editor.activeTool.inference()?.kind ?? '';
+    editor.pointer('move', inf, { cursor: inf.raw, snapKind });
+    marcaSemAlvo();
+  };
 
   /** Solta a família no ponto do mundo da vista ativa; fora da planta/3D o ponto é nulo e nada acontece. */
   const onDrop = (e: RDragEvent<HTMLDivElement>): void => {
     const familiaId = idDaFamiliaArrastada(e.dataTransfer);
     if (!familiaId) return;
+    soltarPreviaPonteiro();
     e.preventDefault();
     const st = useUi.getState();
     const pt = local(e);
@@ -2129,7 +2495,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const cursorCss =
     ui.view === '3d' && drag.current.mode === 'none' && hover3d.current.gizmo !== null
       ? 'grab'
-      : cursorForView({
+      : ui.view === '3d' && drag.current.mode === 'none' && alcaHover
+        ? 'pointer'
+        : cursorForView({
           view: ui.view,
           tool: ui.tool,
           // A caixa usa a seta (Selecionar), como a planta; só pan/orbit (e o arrasto de componente/gizmo já pegado) pedem a mão.
@@ -2165,9 +2533,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       <PlanLabels ref={labelLayer} labels={ui.view !== '3d' && labelView ? labels : NO_LABELS} v={labelView} />
       <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
       <NivelCotaEditor ref={cotaRef} />
+      {ui.view === '3d' && <PlanoBarra niveis={editor.project.levels} />}
+      {ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
+      {ui.view === '3d' && (
+        <Cotas3DOverlay
+          vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }}
+          aoDigitar={aoDigitarCota3d}
+        />
+      )}
+      {ui.view === '3d' && (
+        <CotasEsquadria3DOverlay vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />
+      )}
       <GizmoInput3D ref={gizmoInputRef} />
       <div ref={caixaRef} style={CAIXA_DE_SELECAO_STYLE} />
-      <div className="labels" aria-hidden="true"><span ref={levelChipRef} className="dim-label" style={{ left: 0, top: 0, display: 'none' }} /></div>
+      <div className="labels" aria-hidden="true">
+        <span ref={levelChipRef} className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
+        <span ref={snap3dTipRef} data-testid="snap-3d-tip" className="dim-label" style={{ left: 0, top: 0, display: 'none' }} />
+      </div>
       {ui.view === '3d' && <Progresso3D />}
       <ProgressoAbertura />
     </div>

@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { levelElevation, wallBaseElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
+import { conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -15,6 +15,8 @@ import { gridOps } from './grids.ts';
 import { sectionMarksOf } from './sectionMarks.ts';
 import { belowFloorOps, type FloorOps } from './floors.ts';
 import { floorAndSlabOps } from './surfaces.ts';
+import { poolOps } from './pools.ts';
+import { briseOps } from './brise.ts';
 import { belowRoomOps, roomOps } from './rooms.ts';
 import { ceilingFills } from './ceilings.ts';
 import { roofEdgeColor, roofFills, roofFootprint, roofOps } from './roofs.ts';
@@ -39,10 +41,13 @@ import { espessuraDeCorte, espessuraDeProjecao, paintOps, surfaceColor, type Pla
 import { Limiares, type VistaComLimiares } from './limiares.ts';
 import { tracoEm } from './marcadores.ts';
 import { resolverZoom } from './zoomOps.ts';
-import { anotacoesDePlantaSemOcultos, anotacoesSemOcultos, planContext, semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
+import { anotacoesSemOcultos, planContext,semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
+import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
+import { projectionStrokes } from './projections.ts';
+import { contornoDoGenerico } from './genericoContorno.ts';
 
 import { buildPlanHalftone } from './halftone.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
@@ -137,6 +142,13 @@ export interface PlanInput {
    * caixa de valor aberta por cima já mostra o texto. Impressão, PDF e captura não passam, então não mudam.
    */
   textoCotaOculto?: ReadonlySet<Id>;
+  /**
+   * Só a geometria do modelo, sem cotas, textos, eixos, marcas, etiquetas e ambientes: é o que as projeções entre plantas
+   * desenham da planta de origem (as anotações ficam lá).
+   */
+  modelOnly?: boolean;
+  /** `'off'` desliga as projeções da própria planta; a planta de origem de uma projeção não encadeia as dela. */
+  projections?: 'off';
 }
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
@@ -402,6 +414,10 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (!areaPlan) addOps(terrenoOpsDaPlanta(input, paint.site, scale), paint.site, !rp);
   // Lajes e pisos pela cota da face superior (decisão 0023 §3): o mais alto desenha por último; pisos antes das paredes.
   if (profile.floors) for (const sf of floorAndSlabOps(p, input.levelId, theme, input.dark, detail, v, hidden, paint, scale)) addOps(sf.ops, sf.paint, !rp);
+  // Piscinas do nível (decisão do dono, 13/12): borda, água e linha d'água, sobre os pisos/lajes e sob as paredes.
+  if (profile.floors && !areaPlan) addOps(poolOps(p, input.levelId, hidden, theme, input.dark, paint.pool, scale), paint.pool, !rp);
+  // Brises / painéis de ripas do nível: corte das ripas no plano de corte, no estilo da categoria própria.
+  if (profile.walls !== 'hidden' && !rp) addOps(briseOps(p, input.levelId, hidden, theme, input.dark, paint.brise, view?.cutZ, scale), paint.brise, !rp);
   // Ambientes sobre os pisos (preenchimento leve e etiqueta com nome, número e área) e sob as paredes (decisão 0018).
   if (profile.rooms) {
     if (areaPlan) {
@@ -545,6 +561,19 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     }
   }
 
+  // Projeções entre plantas (issue #64, etapa 1): a lista da planta atual desenha outras plantas do projeto só como
+  // linhas, no estilo de linha escolhido. Antes das anotações e da grade; a planta de origem não encadeia as dela.
+  if (!areaPlan && !rp && !input.modelOnly && input.projections !== 'off') {
+    strokes.push(...projectionStrokes(p, input.levelId, input.planId, {
+      viewport: input.viewport,
+      theme,
+      dark: input.dark,
+      scale,
+      ...(input.showRoofProjection === undefined ? {} : { showRoofProjection: input.showRoofProjection }),
+      ...(input.lang === undefined ? {} : { lang: input.lang }),
+    }, (src) => buildPlanGeometry(src)));
+  }
+
   // Grades de eixos: por cima do modelo e por baixo das anotações; valem em todos os níveis (ver `grids.ts`).
   if (profile.grids) {
     const grades = gridOps(p, scale, input.viewport.zoom, theme, input.selection);
@@ -555,7 +584,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Linhas de corte e elevação: aparecem em todas as plantas, porque o corte atravessa os níveis. Seguem a categoria
   // 'anotação' (visibilidade, cor e peso) e a escala da vista, com geometria em mm de papel.
   if (profile.sectionMarks) {
-    const marks = sectionMarksOf(pNotas, theme, paint.annotation, scale, input.selection);
+    const graphics = areaPlan ? undefined : planGraphicsOf(p, input.levelId, input.planId);
+    const elevationLines = areaPlan ? areaPlan.graphics.showElevationLines !== false : graphics?.elevationLines !== false;
+    const marks = sectionMarksOf(pNotas, theme, paint.annotation, scale, input.selection, { elevationLines });
     fills.push(...marks.fills);
     strokes.push(...marks.strokes);
     labels.push(...marks.labels);
@@ -568,14 +599,22 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const planView = areaPlan ? undefined : planViewFor(p, input.levelId, input.planId);
   const annotations = areaPlan
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
-    : planView ? anotacoesDePlantaSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
-  const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto }, scale, v, annotations);
-  fills.push(...notes.fills);
-  strokes.push(...notes.strokes);
-  labels.push(...notes.labels);
+    : planView ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
+  if (!input.modelOnly) {
+    const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto, lang: input.lang }, scale, v, annotations);
+    // Região preenchida atrás do modelo: o preenchimento e o contorno entram antes de tudo o que já foi montado.
+    if (notes.atras) {
+      fills.unshift(...notes.atras.fills);
+      strokes.unshift(...notes.atras.strokes);
+      labels.unshift(...notes.atras.labels);
+    }
+    fills.push(...notes.fills);
+    strokes.push(...notes.strokes);
+    labels.push(...notes.labels);
+  }
 
   // Planta de disciplina: as separações de ambiente vêm do nível, na cor das anotações (como `noteOps` sem vista própria).
-  if (planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
+  if (!input.modelOnly && planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
   // As etiquetas de elemento da planta de disciplina já saem em `noteOps` (as dela); as do nível não entram.
   if (profile.elementTags && !planView) {
     const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select });
@@ -589,11 +628,15 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // A esquadria que já tem etiqueta própria (elemento arrastável) não repete o rótulo automático.
   if (profile.tags && p.settings.showOpeningTags) labels.push(...openingTagLabels(p, input.levelId, paint.annotation, scale, hidden, new Set((planView ? planAnnotationsOf(planView).tags : (p.levels.find((l) => l.id === input.levelId)?.tags ?? [])).map((tg) => tg.hostId))));
   separateAutoLabels(labels, scale);
-  if (!areaPlan && p.settings.debugJoins) labels.push(...joinDebugLabels(p, input.levelId));
+  if (!input.modelOnly && !areaPlan && p.settings.debugJoins) labels.push(...joinDebugLabels(p, input.levelId));
   // Objetos importados (viga, pilar, mobiliário...) e componentes (móveis), em planta: leitura fiel ao 3D.
   if (profile.generic) {
     if (paint.generic.visible) {
-      for (const e of Object.values(p.elements)) if (isGeneric(e) && e.levelId === input.levelId && !hidden?.has(e.id) && e.outline?.length) strokes.push({ pts: e.outline, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+      for (const e of Object.values(p.elements)) {
+        if (!isGeneric(e) || e.levelId !== input.levelId || hidden?.has(e.id)) continue;
+        const contorno = contornoDoGenerico(e);
+        if (contorno.length >= 3) strokes.push({ pts: contorno, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+      }
       // CAD importado (fase 5): os traços e textos do desenho, finos e na cor de cada camada/entidade.
       const cad = cadPlanOps(semElementosOcultos(p, hidden), input.levelId, theme, style.scale);
       strokes.push(...cad.strokes);
@@ -601,8 +644,11 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     }
     // Componentes têm categoria própria por disciplina da família (adendo 1 do ADR 0060): o estilo genérico não manda
     // neles; a ocultação da categoria deles já chega por `hidden`.
-    const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire);
-    fills.push(...surfaces(comp.fills)); strokes.push(...comp.strokes);
+    const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z), etiquetas: etiquetasMepDe(p.settings), escala: scale, conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }) });
+    fills.push(...surfaces(comp.fills)); strokes.push(...comp.strokes); labels.push(...comp.labels);
+    // Cor por sistema da planta (ficha M60): véu e contorno dos componentes que o filtro de sistemas da vista pinta.
+    const porSistema = destaquesDeFiltroSistemas(p, input.levelId, input.planId, hidden);
+    fills.push(...surfaces(porSistema.fills)); strokes.push(...porSistema.strokes);
   }
 
   // Planta de área: separador, etiquetas de ambiente, legenda e quadro por cima de tudo.
@@ -647,6 +693,26 @@ export function buildPlanDrawList(input: PlanInput): PlanDrawList {
     fills: [...g.fills, ...o.fills],
     strokes: [...grid, ...g.strokes, ...o.strokes],
     labels: [...g.labels, ...o.labels],
+  };
+}
+
+/**
+ * Lista de desenho da prancha: preenchimentos e traços resolvidos para o zoom da folha, mas rótulos ainda em papel
+ * (`papel.fontMm` / `papel.desvio` em mm). Assim a folha converte o deslocamento em mm de papel, e não em pixel de tela
+ * (o desvio de dois campos do rótulo de ambiente saía deslocado na prancha/PDF).
+ */
+export function buildPlanDrawListPapel(input: PlanInput): PlanDrawList {
+  const zoom = input.viewport.zoom;
+  const gOps = buildPlanGeometry(input);
+  const oOps = buildPlanOverlay(input);
+  const g = resolverZoom({ ...gOps, labels: [] }, zoom);
+  const o = resolverZoom({ ...oOps, labels: [] }, zoom);
+  const grid = input.showGrid ? gridStrokes(input.viewport, input.theme) : [];
+  return {
+    background: input.theme.bg,
+    fills: [...g.fills, ...o.fills],
+    strokes: [...grid, ...g.strokes, ...o.strokes],
+    labels: [...gOps.labels, ...oOps.labels],
   };
 }
 

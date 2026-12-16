@@ -1,10 +1,13 @@
 import type { Project, Id } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent } from '@hestia/model';
+import { tipoDaFamiliaDeTubo } from '@hestia/engine';
 import type { ToolId, ToolOptions } from '@hestia/tools';
 import type { SketchTarget } from '@hestia/geom';
 import { toolLabel } from '../../editor/i18n.ts';
 import type { PastePreviewState } from '../../editor/pasteLevels/types.ts';
 import { perimeterContextTab, type PerimeterContextTab } from '../perimeter/PerimeterRibbonPanels.tsx';
-import { act, option, panel, soonS, stack, t, tool, type RibbonPanel, type RibbonTab, type Txt } from './model.ts';
+import { idRegiaoEditavel } from '../perimeter/perimeterEditavel.ts';
+import { act, option, panel, stack, t, tool, type RibbonPanel, type RibbonTab, type Txt } from './model.ts';
 import { P_CLIPBOARD, P_CREATE, P_GEOMETRY, P_MEASURE, P_MODIFY, P_PROPS, P_SELECT, P_SELECTION_EXTRA, P_VIEW_MOD } from './panelsShared.ts';
 
 /**
@@ -43,13 +46,13 @@ const PERIMETRO = panel('perimetro', t('Perímetro', 'Perimeter'), act('editPeri
 
 /** Painéis do assunto de cada categoria selecionada. */
 const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
-  wall: { label: t('Paredes', 'Walls'), panels: [panel('modificar-parede', t('Modificar parede', 'Modify Wall'), stack(tool('attachroof', 'small'), tool('detachroof', 'small'), soonS(t('Editar perfil', 'Edit Profile'), 'soon')), act('wallTilt'), stack(act('tiltFollow', 'small'), act('tiltWedge', 'small')))] },
+  wall: { label: t('Paredes', 'Walls'), panels: [panel('modificar-parede', t('Modificar parede', 'Modify Wall'), stack(tool('attachroof', 'small'), tool('detachroof', 'small'), tool('detachall', 'small')), act('wallTilt'), stack(act('tiltFollow', 'small'), act('tiltWedge', 'small')))] },
   door: { label: t('Portas', 'Doors'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   window: { label: t('Janelas', 'Windows'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   floor: { label: t('Pisos', 'Floors'), panels: [PERIMETRO] },
   slab: { label: t('Lajes', 'Slabs'), panels: [panel('editar-forma', t('Editar forma', 'Shape Editing'), tool('slope')), PERIMETRO] },
   ceiling: { label: t('Forros', 'Ceilings'), panels: [PERIMETRO] },
-  roof: { label: t('Telhados', 'Roofs'), panels: [panel('modificar-telhado', t('Modificar telhado', 'Modify Roof'), tool('roofarrow')), PERIMETRO] },
+  roof: { label: t('Telhados', 'Roofs'), panels: [panel('modificar-telhado', t('Modificar telhado', 'Modify Roof'), tool('roofarrow'), act('attachWallsBelowRoof')), PERIMETRO] },
   stair: { label: t('Escadas', 'Stairs'), panels: [panel('escada', t('Escada', 'Stair'), act('stairSketch'), act('stairTypes'), act('schedStairs', 'large', t('Tabela de escadas', 'Stair Schedule')))] },
   ramp: { label: t('Rampas', 'Ramps'), panels: [panel('rampa', t('Rampa', 'Ramp'), act('rampTypes'), act('schedRamps', 'large', t('Tabela de rampas', 'Ramp Schedule')))] },
   room: { label: t('Ambientes', 'Rooms'), panels: [panel('ambiente', t('Ambiente', 'Room'), tool('roomsep'))] },
@@ -76,6 +79,40 @@ const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
 /** Base dos painéis de uma aba contextual, na ordem do Revit. */
 const base = (...extra: RibbonPanel[]): RibbonPanel[] => [P_SELECT, P_PROPS, P_CLIPBOARD, P_GEOMETRY, P_MODIFY, P_VIEW_MOD, P_MEASURE, P_CREATE, ...extra];
 
+/** A seleção é toda de tubos ou toda de eletrodutos? (Família do projeto ou da biblioteca, pelo tipo de tubulação.) */
+function redeDaSelecao(p: Project, selection: readonly Id[]): 'tubo' | 'eletroduto' | null {
+  if (selection.length === 0) return null;
+  let tipo: 'tubo' | 'eletroduto' | null = null;
+  for (const id of selection) {
+    const e = p.elements[id];
+    if (!e || !isComponent(e)) return null;
+    const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+    if (!familia) return null;
+    const daRede = tipoDaFamiliaDeTubo(familia.id);
+    const atual: 'tubo' | 'eletroduto' | null = familia.categoria === 'eletroduto' || daRede?.dominio === 'eletroduto'
+      ? 'eletroduto'
+      : familia.categoria === 'tubulacao' || daRede !== undefined ? 'tubo' : null;
+    if (atual === null) return null;
+    if (tipo !== null && tipo !== atual) return null;
+    tipo = atual;
+  }
+  return tipo;
+}
+
+/** Aba contextual do Tubo/Eletroduto selecionado: bitola, declividade (só tubo), sistema, peça em linha e reaplicação. */
+function painelContextoTubo(eletroduto: boolean): RibbonPanel {
+  return panel(
+    eletroduto ? 'ctx-eletroduto' : 'ctx-tubo',
+    t(eletroduto ? 'Eletroduto' : 'Tubo', eletroduto ? 'Conduit' : 'Pipe'),
+    act(eletroduto ? 'quantitativosEletricos' : 'quantitativosHidraulicos', 'large', t('Trocar bitola', 'Change size')),
+    ...(eletroduto ? [] : [act('aplicarBitola', 'large', t('Aplicar bitola', 'Apply size'))]),
+    ...(eletroduto ? [] : [act('notasProjeto', 'large', t('Declividade', 'Slope'))]),
+    act('editarSistemaMep', 'large', t('Editar sistema', 'Edit system')),
+    tool('pecaLinha', 'large', { label: t('Inserir peça em linha', 'Insert inline fitting'), icon: 'mepPecaLinha' }),
+    act('reaplicarTipo', 'large', t('Reaplicar tipo', 'Reapply type')),
+  );
+}
+
 export function contextTab(toolId: ToolId, selection: readonly Id[], p: Project): ContextTab | null {
   if (toolId !== 'select') {
     if (!PLACE.has(toolId)) return null;
@@ -92,9 +129,27 @@ export function contextTab(toolId: ToolId, selection: readonly Id[], p: Project)
     const k = p.elements[id]?.kind;
     if (k) kinds.add(k);
   }
-  if (kinds.size === 0) return null;
+  if (kinds.size === 0) {
+    // Região preenchida de planta: anotação de vista, com a aba "Modificar | Regiões preenchidas" e o painel Perímetro.
+    if (idRegiaoEditavel(p, selection)) {
+      return { key: 'sel:filledRegion', tab: { id: 'ctx', label: t('Modificar | Regiões preenchidas', 'Modify | Filled Regions'), panels: base(PERIMETRO) } };
+    }
+    return null;
+  }
   if (kinds.size > 1) {
     return { key: 'sel:multi', tab: { id: 'ctx', label: t('Modificar | Seleção múltipla', 'Modify | Multi-Select'), panels: base(P_SELECTION_EXTRA) } };
+  }
+  // Tubo ou eletroduto selecionado: aba contextual própria (o sistema do Tubo continua na barra de propriedades).
+  const rede = kinds.has('component') ? redeDaSelecao(p, selection) : null;
+  if (rede) {
+    return {
+      key: `sel:${rede}`,
+      tab: {
+        id: 'ctx',
+        label: rede === 'eletroduto' ? t('Modificar | Eletroduto', 'Modify | Conduit') : t('Modificar | Tubo', 'Modify | Pipe'),
+        panels: base(painelContextoTubo(rede === 'eletroduto')),
+      },
+    };
   }
   const kind = [...kinds][0]!;
   const cat = CATEGORY[kind];
@@ -124,6 +179,8 @@ const EDITAR_PERIMETRO: Record<SketchTarget, { pt: string; en: string }> = {
   floor: { pt: 'Editar perímetro do piso', en: 'Edit Floor Perimeter' },
   slab: { pt: 'Editar perímetro da laje', en: 'Edit Slab Perimeter' },
   ceiling: { pt: 'Editar perímetro do forro', en: 'Edit Ceiling Perimeter' },
+  filledRegion: { pt: 'Editar perímetro da região', en: 'Edit Region Perimeter' },
+  pool: { pt: 'Editar contorno da piscina', en: 'Edit Pool Outline' },
 };
 
 /**

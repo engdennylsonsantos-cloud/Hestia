@@ -1,0 +1,120 @@
+import { calcularCaminhoPelaLaje, podeEncaixarDnDiferente, raioMinimoMm, tipoDaFamiliaDeTubo, type PlanoLigacao, type PortaDeEletroduto } from '@hestia/engine';
+import { familiaDaBiblioteca, type Id, type ProjectStore } from '@hestia/model';
+import { FAMILIA_ELETRODUTO, opcoesEletroduto } from './eletrodutoTool.ts';
+import { planejarLigacao } from './ligarRota.ts';
+import { planejarLigacaoPorCaminho } from './ligarRotaCaminho.ts';
+import { dnNominalDaPonta, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
+import { aplicarPlanoTrecho } from './tuboPegadoresPlano.ts';
+import type { ToolEnv, ToolOptions } from './types.ts';
+
+/*
+ * Gravação do plano "Ligar circuito ao quadro" (ficha M54). O plano vem do motor (`planejarLigacaoDoCircuito`), puro;
+ * aqui cada rota pela laje usa a rota automática da M12 (`planejarLigacaoPorCaminho` / `planejarLigacao`: sobe até
+ * "topo da laje menos desconto", contorna portas e janelas e desce ao quadro com curvas e ligações nas portas), tudo
+ * numa única transação (um Ctrl+Z desfaz o conjunto). Sem ação do usuário nada é gravado.
+ */
+
+export interface ResultadoGravacaoLigacao {
+  /** Trechos gravados. */
+  gravados: number;
+  /** Trechos que o motor do eletroduto recusou (a fala traz o motivo). */
+  recusados: { circuitoId: Id; de: string; para: string; motivo: string }[];
+}
+
+/** Ambiente mínimo para o motor de rota automática gravar fora de uma ferramenta ativa. */
+function ambiente(store: ProjectStore, levelId: Id, falas: string[]): ToolEnv {
+  return {
+    project: () => store.project,
+    levelId: () => levelId,
+    selection: () => [],
+    setSelection: () => {},
+    exec: (c) => store.exec(c),
+    transaction: (_rotulo, fn) => fn(),
+    metersPerPixel: () => 0.01,
+    gridStep: () => 0.1,
+    say: (m: string) => { falas.push(m); },
+    alert: () => {},
+    done: () => {},
+    options: () => ({}) as ToolOptions,
+    setOptions: () => {},
+  };
+}
+
+const nomeDaPorta = (q: PortaDeEletroduto): string => `${q.componentId}.${q.ligacaoId}`;
+
+const acharPortaAberta = (abertas: readonly LigacaoAberta[], q: PortaDeEletroduto): LigacaoAberta | undefined =>
+  abertas.find((l) => l.componentId === q.componentId && l.lig.id === q.ligacaoId);
+
+/**
+ * Grava as rotas dos planos (um por circuito) numa única transação via M12.
+ * Cada rota sobe pela laje na cota `plano.cotaM` desviando de aberturas e desce até o quadro/caixa ligado.
+ */
+export function gravarLigacoes(store: ProjectStore, levelId: Id, planos: readonly PlanoLigacao[]): ResultadoGravacaoLigacao {
+  const resultado: ResultadoGravacaoLigacao = { gravados: 0, recusados: [] };
+  const rotasParaGravar = planos.filter((pl) => pl.rotas.length > 0);
+  if (rotasParaGravar.length === 0) return resultado;
+
+  const falas: string[] = [];
+  const env = ambiente(store, levelId, falas);
+  // O tipo do eletroduto vem de UM só lugar: as propriedades da ferramenta (rígido ou flexível), igual ao Ligar.
+  const familiaTubo = opcoesEletroduto.familiaId ?? FAMILIA_ELETRODUTO;
+  const tipoTubo = tipoDaFamiliaDeTubo(familiaTubo, store.project);
+  const flexivel = Boolean(tipoTubo?.raioMinimoCurvatura);
+  store.transaction('Ligar circuitos ao quadro', () => {
+    for (const plano of rotasParaGravar) {
+      for (const r of plano.rotas) {
+        falas.length = 0;
+        const abertas = ligacoesAbertas(store.project);
+        const orig = acharPortaAberta(abertas, r.de);
+        const dest = acharPortaAberta(abertas, r.para);
+        if (!orig || !dest) {
+          resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: 'Porta indisponível ou já conectada.' });
+          continue;
+        }
+        // O eletroduto nasce no DN nominal da porta (o da origem): quando o destino tem outro DN, só grava se houver redução/ampliação;
+        // sem peça de redução, recusa a rota em vez de gravar um tubo "DN incoerente".
+        const dnDe = r.de.dn ?? dnNominalDaPonta(store.project, orig);
+        const dnPara = r.para.dn ?? dnNominalDaPonta(store.project, dest);
+        if (Math.abs(dnDe - dnPara) > 0.5 && !podeEncaixarDnDiferente(store.project, familiaTubo, 'eletroduto', dnPara, dnDe)) {
+          resultado.recusados.push({
+            circuitoId: plano.circuitoId,
+            de: nomeDaPorta(r.de),
+            para: nomeDaPorta(r.para),
+            motivo: `DN diferente sem redução: origem DN ${dnDe} mm e destino DN ${dnPara} mm.`,
+          });
+          continue;
+        }
+        const famTubo = store.project.componentFamilies?.[familiaTubo] ?? familiaDaBiblioteca(familiaTubo);
+        const raioM = flexivel && tipoTubo && famTubo ? (raioMinimoMm(tipoTubo, famTubo, dnDe) ?? 120) / 1000 : 0.12;
+        const caminho = flexivel
+          ? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM, { flexivel: true, raioMinimoM: raioM })
+          : (r.pontos ?? calcularCaminhoPelaLaje(store.project, levelId, r.de, r.para, plano.cotaM));
+        const porLaje = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: familiaTubo });
+        if (porLaje.bloqueado === undefined) {
+          const applied = aplicarPlanoTrecho(env, porLaje, 'Ligar circuitos ao quadro');
+          if (applied.ok) resultado.gravados += Math.max(1, porLaje.fantasmas.length);
+          else resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: applied.motivo });
+          continue;
+        }
+        // Caixas antigas (`fam_caixa_4x4`, De=25mm) vs quadro (DN=20mm): aceita rota pela laje quando o único conflito é a bitola da ponta.
+        const bitolaMista = Math.abs(orig.lig.diametro - dest.lig.diametro) > 0.0005;
+        if (bitolaMista) {
+          const comTolerancia = planejarLigacaoPorCaminho(store.project, orig, dest, caminho, { dn: dnDe, familiaId: familiaTubo, ignorarBitolaPonta: true });
+          if (comTolerancia.bloqueado === undefined && (comTolerancia.passos ?? []).every((passo) => passo(env, []))) {
+            resultado.gravados += Math.max(1, comTolerancia.fantasmas.length);
+            continue;
+          }
+        }
+        const alternativa = planejarLigacao(store.project, orig, { tipo: 'porta', alvo: dest }, { familiaId: familiaTubo }).find((a) => a.bloqueado === undefined) ?? porLaje;
+        if (alternativa.bloqueado !== undefined) {
+          resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: alternativa.bloqueado });
+          continue;
+        }
+        const applied = aplicarPlanoTrecho(env, alternativa, 'Ligar circuitos ao quadro');
+        if (applied.ok) resultado.gravados += Math.max(1, alternativa.fantasmas.length);
+        else resultado.recusados.push({ circuitoId: plano.circuitoId, de: nomeDaPorta(r.de), para: nomeDaPorta(r.para), motivo: applied.motivo });
+      }
+    }
+  });
+  return resultado;
+}

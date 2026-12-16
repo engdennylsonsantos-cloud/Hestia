@@ -1,9 +1,13 @@
 import type { ReactElement } from 'react';
 import {
-  SECTION_ARROW_MM,
+  DEFAULT_DISCIPLINE,
   SECTION_LABEL_OFFSET_MM,
-  SECTION_TEXT_MM,
+  disciplinasDoProjeto,
+  rotuloDaDisciplina,
+  removeLastSectionJog,
   sectionInvertPatch,
+  sectionMarkLookOf,
+  simplifySectionVertices,
   type SectionMarkLineStyle,
   type SectionMarkPlacement,
   type SectionMarkStyle,
@@ -14,6 +18,7 @@ import { elevationBackToAutoCommand } from '../editor/elevations.ts';
 import { editor } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
+import { Botao, Lista, ListaSuspensa } from './kit/index.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
 
 const optional = (text: string): string | undefined => text.trim() || undefined;
@@ -33,7 +38,7 @@ export function selectedView(p: { views: SectionView[] }, ids: string[]): Sectio
 
 /** Propriedades de uma marca de corte/elevação: identidade, geometria, aparência e associação com paredes. */
 export function SectionViewProps({ view }: { view: SectionView }): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const update = (patch: Partial<Omit<SectionView, 'id'>>): void => {
     const err = editor.updateView(view.id, patch);
     if (err) useUi.setState({ status: err });
@@ -44,13 +49,41 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
   const placement: SectionMarkPlacement = view.mark?.placement ?? (view.kind === 'elevation' ? 'middle' : 'both');
   const offset = view.mark?.labelOffsetMm ?? SECTION_LABEL_OFFSET_MM;
   const refs = view.refs?.a || view.refs?.b;
-  const setA = (x: number, y: number): void => update({ a: { x, y }, refs: view.refs ? { ...view.refs, a: undefined } : undefined });
-  const setB = (x: number, y: number): void => update({ b: { x, y }, refs: view.refs ? { ...view.refs, b: undefined } : undefined });
+  const setA = (x: number, y: number): void => {
+    const a = { x, y };
+    const next = simplifySectionVertices(a, view.b, view.vertices);
+    update({ a, ...(view.vertices ? { vertices: next.length > 0 ? next : undefined } : {}), refs: view.refs ? { ...view.refs, a: undefined } : undefined });
+  };
+  const setB = (x: number, y: number): void => {
+    const b = { x, y };
+    const next = simplifySectionVertices(view.a, b, view.vertices);
+    update({ b, ...(view.vertices ? { vertices: next.length > 0 ? next : undefined } : {}), refs: view.refs ? { ...view.refs, b: undefined } : undefined });
+  };
+  // Disciplina da vista (como a planta de disciplina): ausente = predefinida, sem mudar arquivo antigo.
+  const disciplina = view.discipline ?? DEFAULT_DISCIPLINE;
+  const opcoesDeDisciplina = disciplinasDoProjeto(editor.project).map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(editor.project, lang, d.id) }));
+  const parent = view.dependentOf ? editor.project.views.find((v) => v.id === view.dependentOf) : undefined;
 
   return (
     <>
       <Group title={t('prb_pgrp_identity')}>
         <Row label={t('prb_fld_type')}><span className="val">{kind}</span></Row>
+        {parent ? <Row label={t('prb_fld_dependent_of')}><span className="val">{parent.name}</span></Row> : null}
+        <Row label={t('prd_fld_discipline')} htmlFor="sv-discipline">
+          <ListaSuspensa
+            id="sv-discipline"
+            value={disciplina}
+            ariaLabel={t('prd_fld_discipline')}
+            opcoes={opcoesDeDisciplina}
+            onChange={(v) => update({ discipline: v })}
+          />
+        </Row>
+        {view.discipline !== undefined ? (
+          <div className="prow">
+            <span />
+            <Botao variante="small" onClick={() => update({ discipline: undefined })}>{t('prd_btn_restore_discipline')}</Botao>
+          </div>
+        ) : null}
         {view.kind === 'elevation' && view.role ? <Row label={t('prb_fld_role')}><span className="val">{t(SECTION_ROLE_KEY[view.role])}</span></Row> : null}
         {view.kind === 'elevation' && view.role ? (
           <Row label={t('prb_fld_elevation_mode')}>
@@ -79,26 +112,34 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
         </Row>
       </Group>
 
-      <Group title={t('prb_pgrp_geometry')}>
-        <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
-          <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
-        </Row>
-        <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
-          <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
-        </Row>
-        <Row label={t('prb_fld_start_y')} htmlFor="sv-ay">
-          <NumField id="sv-ay" value={view.a.y} quantity="length" onCommit={(v) => setA(view.a.x, v)} />
-        </Row>
-        <Row label={t('prb_fld_end_x')} htmlFor="sv-bx">
-          <NumField id="sv-bx" value={view.b.x} quantity="length" onCommit={(v) => setB(v, view.b.y)} />
-        </Row>
-        <Row label={t('prb_fld_end_y')} htmlFor="sv-by">
-          <NumField id="sv-by" value={view.b.y} quantity="length" onCommit={(v) => setB(view.b.x, v)} />
-        </Row>
-        <Row label={t('prb_fld_direction')}>
-          <button className="btn" type="button" onClick={() => update(sectionInvertPatch(view))}>{t('prb_btn_invert_direction')}</button>
-        </Row>
-      </Group>
+      {parent ? null : (
+        <Group title={t('prb_pgrp_geometry')}>
+          <Row label={t('prb_fld_depth')} htmlFor="sv-depth">
+            <NumField id="sv-depth" value={view.depth} min={0.01} quantity="length" onCommit={(v) => update({ depth: v })} />
+          </Row>
+          {view.vertices && view.vertices.length > 0 ? (
+            <Row label={t('prb_fld_segments')}>
+              <span className="val">{view.vertices.length + 1}</span>
+              <Botao variante="small" onClick={() => { const next = simplifySectionVertices(view.a, view.b, removeLastSectionJog(view.vertices)); update({ vertices: next.length > 0 ? next : undefined }); }}>{t('prb_btn_remove_jog')}</Botao>
+            </Row>
+          ) : null}
+          <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">
+            <NumField id="sv-ax" value={view.a.x} quantity="length" onCommit={(v) => setA(v, view.a.y)} />
+          </Row>
+          <Row label={t('prb_fld_start_y')} htmlFor="sv-ay">
+            <NumField id="sv-ay" value={view.a.y} quantity="length" onCommit={(v) => setA(view.a.x, v)} />
+          </Row>
+          <Row label={t('prb_fld_end_x')} htmlFor="sv-bx">
+            <NumField id="sv-bx" value={view.b.x} quantity="length" onCommit={(v) => setB(v, view.b.y)} />
+          </Row>
+          <Row label={t('prb_fld_end_y')} htmlFor="sv-by">
+            <NumField id="sv-by" value={view.b.y} quantity="length" onCommit={(v) => setB(view.b.x, v)} />
+          </Row>
+          <Row label={t('prb_fld_direction')}>
+            <button className="btn" type="button" onClick={() => update(sectionInvertPatch(view))}>{t('prb_btn_invert_direction')}</button>
+          </Row>
+        </Group>
+      )}
 
       <Group title={t('prb_pgrp_mark')}>
         <Row label={t('prb_fld_visible')} htmlFor="sv-visible">
@@ -111,25 +152,37 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
           <Check id="sv-showlabel" checked={view.mark?.showLabel !== false} onChange={(v) => setMark({ showLabel: v })} />
         </Row>
         <Row label={t('prb_fld_position')} htmlFor="sv-placement">
-          <select id="sv-placement" className="select" value={placement} onChange={(e) => setMark({ placement: e.target.value as SectionMarkPlacement })}>
-            <option value="both">{t('prb_opt_both_ends')}</option>
-            <option value="start">{t('prb_opt_start_only')}</option>
-            <option value="end">{t('prb_opt_end_only')}</option>
-            <option value="middle">{t('prb_opt_middle')}</option>
-          </select>
+          <Lista
+            id="sv-placement"
+            value={placement}
+            ariaLabel={t('prb_fld_position')}
+            opcoes={[
+              { valor: 'both', rotulo: t('prb_opt_both_ends') },
+              { valor: 'start', rotulo: t('prb_opt_start_only') },
+              { valor: 'end', rotulo: t('prb_opt_end_only') },
+              { valor: 'middle', rotulo: t('prb_opt_middle') },
+            ]}
+            onChange={(v) => setMark({ placement: v as SectionMarkPlacement })}
+          />
         </Row>
         <Row label={t('prb_fld_line_style')} htmlFor="sv-linestyle">
-          <select id="sv-linestyle" className="select" value={lineStyle} onChange={(e) => setMark({ lineStyle: e.target.value as SectionMarkLineStyle })}>
-            <option value="dash-dot">{t('prb_opt_dash_dot')}</option>
-            <option value="continuous">{t('prb_opt_continuous')}</option>
-            <option value="dashed">{t('prb_opt_dashed')}</option>
-          </select>
+          <Lista
+            id="sv-linestyle"
+            value={lineStyle}
+            ariaLabel={t('prb_fld_line_style')}
+            opcoes={[
+              { valor: 'dash-dot', rotulo: t('prb_opt_dash_dot') },
+              { valor: 'continuous', rotulo: t('prb_opt_continuous') },
+              { valor: 'dashed', rotulo: t('prb_opt_dashed') },
+            ]}
+            onChange={(v) => setMark({ lineStyle: v as SectionMarkLineStyle })}
+          />
         </Row>
         <Row label={t('prb_fld_arrow_mm')} htmlFor="sv-arrow">
-          <NumField id="sv-arrow" value={(view.mark?.arrowMm ?? SECTION_ARROW_MM) / 1000} min={0.0005} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ arrowMm: v * 1000 })} />
+          <NumField id="sv-arrow" value={sectionMarkLookOf(view.kind, view.mark).arrowMm / 1000} min={0.0005} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ arrowMm: v * 1000 })} />
         </Row>
         <Row label={t('prb_fld_text_mm')} htmlFor="sv-text">
-          <NumField id="sv-text" value={(view.mark?.textMm ?? SECTION_TEXT_MM) / 1000} min={0.001} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ textMm: v * 1000 })} />
+          <NumField id="sv-text" value={sectionMarkLookOf(view.kind, view.mark).textMm / 1000} min={0.001} max={0.02} quantity="smallLength" onCommit={(v) => setMark({ textMm: v * 1000 })} />
         </Row>
         <Row label={t('prb_fld_offset_x')} htmlFor="sv-offx">
           <NumField id="sv-offx" value={offset.x / 1000} quantity="smallLength" onCommit={(v) => setMark({ labelOffsetMm: { ...offset, x: v * 1000 } })} />

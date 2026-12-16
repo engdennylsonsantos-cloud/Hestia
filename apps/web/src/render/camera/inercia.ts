@@ -17,6 +17,12 @@ import { escalar, somar, vec3 } from './orbit.ts';
 /** τ padrão ao soltar botão/tecla (`UI §6.1/§6.2`): a câmera desliza e para em ~120 ms. */
 export const TAU_INERCIA_MS = 120;
 
+/**
+ * τ efetivo da navegação do render: 0 = sem inércia. A câmera só se move enquanto a tecla/botão está pressionado e
+ * PARA na hora ao soltar (decisão do dono, 2026-12-11). O integrador acima continua disponível com τ explícito.
+ */
+export const TAU_NAVEGACAO_MS = 0;
+
 export interface EstadoInercia {
   /** Velocidade no início do passo (m/s ou rad/s). */
   velocidade: Vec3;

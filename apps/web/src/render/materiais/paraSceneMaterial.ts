@@ -23,7 +23,7 @@ import {
   MATERIAIS_DE_COMPONENTE,
 } from '@hestia/render';
 import { baseAtual, catalogoEmCache } from '../../editor/texturasOnline.ts';
-import { resolverMaterial, type ContextoMaterial } from '../../plugins/resolverMaterial.ts';
+import { glossDoContrato, resolverMaterial, type ContextoMaterial } from '../../plugins/resolverMaterial.ts';
 import { idTexturaProcedural, texturaProcedural, texturaProceduralDoMaterial, texturasDoMaterial } from '../../plugins/sceneTexturas.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { prepararTexturasDaCena } from '../integracao/aberturaQuente.ts';
@@ -44,6 +44,8 @@ function clonarVarianteSceneMaterial(base: SceneMaterial, idVariante: string, ex
   const sufixo = idVariante.slice(base.id.length);
   const semUv = sufixo.includes('#nu');
   const duplaFace = sufixo.includes('#ds') || existente?.doubleSided === true || base.doubleSided === true;
+  const vidroKind = Object.keys(APARENCIA_VIDRO).find((k) => sufixo.includes(`#${k}`)) as keyof typeof APARENCIA_VIDRO | undefined;
+  const apVidro = vidroKind ? APARENCIA_VIDRO[vidroKind] : undefined;
   const semTexturasUv = semUv ? base.textures?.filter((t) => {
     const tex = t.textureId;
     return !tex.startsWith('bloco-');
@@ -51,6 +53,13 @@ function clonarVarianteSceneMaterial(base: SceneMaterial, idVariante: string, ex
   return {
     ...base,
     id: idVariante,
+    ...(apVidro ? {
+      color: apVidro.color,
+      opacity: apVidro.opacity,
+      alphaMode: 'blend',
+      ...(apVidro.gloss !== undefined ? { gloss: glossDoContrato(apVidro.gloss) } : {}),
+      ...(apVidro.metal !== undefined ? { metalness: apVidro.metal } : {}),
+    } : {}),
     ...(duplaFace ? { doubleSided: true } : {}),
     ...(semUv ? {
       ...(semTexturasUv && semTexturasUv.length > 0 ? { textures: semTexturasUv } : {}),

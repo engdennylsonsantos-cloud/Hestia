@@ -10,9 +10,13 @@
 import type { FonteDeLuz } from '../fonteDeLuz.ts';
 import type { Discipline } from '../planView.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
+import type { Corpo } from './tiposCorpo.ts';
+import type { Ligacao } from './tiposLigacao.ts';
+import type { ClasseIfc, DetalheFamilia, Simbolo2D, TabelaFamilia, Verificacao } from './tiposRepresentacao.ts';
+import type { Deformador, Espelho, Matriz } from './transformacoes.ts';
 
 export const FAMILIA_FORMATO = 'hestia-familia';
-export const FAMILIA_VERSAO = 1;
+export const FAMILIA_VERSAO = 2;
 
 /** Limites duros (defesa e determinismo). Estourar é erro de validação, nunca laço infinito. */
 export const LIMITES = {
@@ -31,7 +35,13 @@ export const LIMITES = {
 export type Valor = number | string | boolean;
 export type Expr = string;
 
-export type CategoriaFamilia = 'marcenaria' | 'mobiliario' | 'decoracao' | 'loucas' | 'equipamento' | 'generico' | 'iluminacao';
+export type CategoriaFamilia =
+  | 'marcenaria' | 'mobiliario' | 'decoracao' | 'loucas' | 'equipamento' | 'generico' | 'iluminacao'
+  // ADR 0061 (aditivo): tubulação, elétrica, HVAC, reservatórios e estrutura metálica.
+  | 'tubulacao' | 'conexao_tubo' | 'terminal_hidraulico' | 'reservatorio'
+  | 'eletroduto' | 'dispositivo_eletrico' | 'luminaria'
+  | 'duto' | 'terminal_ar'
+  | 'perfil_estrutural' | 'chapa_estrutural';
 export type Hospedagem = 'nivel' | 'parede';
 export type OrigemFamilia = 'canto' | 'centro';
 
@@ -48,7 +58,7 @@ export interface MontagemTeto {
 
 // ───────────────────────── parâmetros ─────────────────────────
 
-export type TipoParametro = 'comprimento' | 'numero' | 'inteiro' | 'booleano' | 'texto' | 'enum' | 'chapa' | 'material';
+export type TipoParametro = 'comprimento' | 'numero' | 'inteiro' | 'booleano' | 'texto' | 'enum' | 'chapa' | 'material' | 'angulo';
 /** `tipo`: vale para todas as instâncias do tipo; `instancia`: cada móvel colocado pode mudar. */
 export type Escopo = 'tipo' | 'instancia';
 
@@ -85,18 +95,59 @@ export interface PlanoReferencia {
   nome: string;
   eixo: Eixo;
   posicao: Expr;
+  /** Quando verdadeiro, impede mover este plano livremente por arraste na tela. */
+  trava?: boolean;
+}
+
+/** Cota entre planos de referência (ou entre `'origem'` e um plano), opcionalmente ligada a um parâmetro e travada. */
+export interface CotaPlano {
+  id: string;
+  eixo: Eixo;
+  dePlanoId: string;
+  atePlanoId: string;
+  parametro?: string;
+  travada?: boolean;
 }
 
 // ───────────────────────── peças ─────────────────────────
 
 export type Eixo = 'x' | 'y' | 'z';
+
+/**
+ * Face da peça no sistema local da família (0.2.9): frente (−Y), fundo (+Y), topo (+Z), base (−Z), esq. (−X) e dir. (+X).
+ * A chapa é um prisma; as duas faces largas caem no par de faces do eixo da espessura e as bordas nas outras quatro.
+ */
+export type FacePeca = 'frente' | 'fundo' | 'topo' | 'base' | 'esq' | 'dir';
+
+/** Aparência visual de uma face (0.2.9). Ausente = a aparência da peça inteira. */
+export interface AcabamentoFace {
+  /** Id de material/aparencia (projeto, acabamento ou parâmetro); ausente = a aparência da peça. */
+  material?: string;
+  /** Direção do veio nesta face (A ao longo de u, B ao longo de v, livre). */
+  veio?: 'a' | 'b' | 'livre';
+  /** Giro da textura de caixa nesta face (graus): 0, 90, 180 ou 270. */
+  giro?: 0 | 90 | 180 | 270;
+}
+
+/**
+ * Função de produção do material no móvel inteiro (0.2.9): externo (estrutura aparente), interno (prateleiras,
+ * divisórias e gavetas), frente (portas e frentes de gaveta), fundo e tampo.
+ */
+export type FuncaoMaterial = 'externo' | 'interno' | 'frente' | 'fundo' | 'tampo';
+
 export type PapelPeca =
   | 'lateral' | 'base' | 'topo' | 'travessa' | 'prateleira' | 'divisoria' | 'fundo' | 'porta' | 'frente_gaveta'
   | 'tampo' | 'rodape' | 'painel' | 'bloco' | 'generica';
 export type NivelDetalhe = 'grosso' | 'medio' | 'fino';
 
-/** Contorno no plano da chapa, em (u, v) com origem no canto mínimo. Ausente = retângulo `tamanho[0] × tamanho[1]`. */
-export type Contorno = { tipo: 'retangulo' } | { tipo: 'poligono'; pontos: Array<[Expr, Expr]> };
+/**
+ * Contorno no plano da chapa, em (u, v) com origem no canto mínimo. Ausente = retângulo `tamanho[0] × tamanho[1]`.
+ * `retangulo.raioCanto` arredonda os quatro cantos (mm, fórmula); `poligono.raios[k]` arredonda o vértice `k`
+ * (mm, fórmula; 0/ausente = canto vivo). Os arcos são discretizados na resolução (ver CONTRATO §2.3).
+ */
+export type Contorno =
+  | { tipo: 'retangulo'; raioCanto?: Expr }
+  | { tipo: 'poligono'; pontos: Array<[Expr, Expr]>; raios?: Expr[] };
 
 /**
  * Onde a usinagem entra: `a` (face da origem) ou `b` (face oposta) são as faces da chapa; `n`, `s`, `l`, `o` são as BORDAS
@@ -130,16 +181,41 @@ export interface Peca {
   tamanho: [Expr, Expr];
   espessura: Expr;
   contorno?: Contorno;
+  /**
+   * Inclinação da chapa em graus (fórmula; -90 a 90), girando em torno da primeira medida do plano (`u`) na borda
+   * `v = 0`: o encosto/painel inclina sem sair da base. Ausente = chapa reta.
+   */
+  inclinacao?: Expr;
   /** Vazio (Revit): subtrai dos sólidos da família em vez de somar. */
   vazio?: boolean;
-  /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. */
+  /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. Aparência visual da peça inteira. */
   material?: string;
+  /**
+   * Chapa de PRODUÇÃO (0.2.9): id de parâmetro `chapa` (ex.: `corpo`) ou id de chapa do catálogo (ex.: `mdf18`).
+   * Ausente = `material`, como sempre foi. Escolher a aparência (`material`/`aparencia`) não muda a chapa.
+   */
+  chapa?: string;
+  /** Aparência visual explícita (0.2.9); ausente = `material` ou, no mínimo, a chapa. */
+  aparencia?: string;
+  /** Aparência por face (0.2.9). Face ausente = a aparência da peça inteira. */
+  faces?: Partial<Record<FacePeca, AcabamentoFace>>;
   /** Fita de borda por lado do plano da chapa (norte, sul, leste, oeste): id de fita ou 'nenhuma'. */
   fita?: { n?: string; s?: string; l?: string; o?: string };
   veio?: 'a' | 'b' | 'livre';
+  /**
+   * Id de parâmetro `enum` cujo valor (`a`, `b` ou `livre`) define o veio (0.2.9). Ausente = `veio`.
+   * Serve aos geradores, em que a direção do veio é uma opção do móvel; valor inválido cai no `veio` literal.
+   */
+  veioParametro?: string;
   usinagens?: Usinagem[];
   /** `i` (1..n) e `n` ficam disponíveis nas fórmulas da peça. */
   repetir?: Expr;
+  /** Pilha de deformadores paramétricos (0.2.9); ausente = peça sem deformação. */
+  deformar?: Deformador[];
+  /** Matriz paramétrica (0.2.9); substitui `repetir` quando presente. */
+  matriz?: Matriz;
+  /** Espelho derivado (0.2.9); a cópia é refeita a cada resolução. */
+  espelho?: Espelho;
   /** A peça só existe quando a fórmula é verdadeira. */
   quando?: Expr;
   detalhe3d?: NivelDetalhe[];
@@ -211,6 +287,53 @@ export interface Escolha {
   zona: string;
 }
 
+/**
+ * Alça de arrasto de um parâmetro do gerador (0.2.9): o editor mostra uma seta na posição dada (mm, fórmulas) e o
+ * arrasto grava o parâmetro com o ganho em unidades por metro. Ausente = família sem alças próprias.
+ */
+export interface AlcaFamilia {
+  id: string;
+  parametro: string;
+  posicao: [Expr, Expr, Expr];
+  eixo: Eixo;
+  /** Sentido positivo do arrasto no eixo (padrão 1). */
+  sentido?: 1 | -1;
+  /** Unidades do parâmetro por metro arrastado (ex.: 1000 mm/m, 180 graus/m). */
+  ganho: number;
+  passo?: number;
+  /** Alça só aparece quando a fórmula é verdadeira (ex.: braço curvo). */
+  quando?: Expr;
+}
+
+/**
+ * Restrição de topo da família por nível (0.2.9, aditivo): a instância pode terminar na altura fixa dela ou num nível de
+ * topo (`Component.topLevelId`, ou o imediatamente acima quando ausente) mais uma folga. `parametro` é o id do enum que
+ * escolhe o modo; `valorNivel` é a opção que liga o topo ao nível; `alturaParametro` é o parâmetro de altura total (mm)
+ * que o motor recalcula para caber do nível base até o topo.
+ */
+export interface RestricaoTopoFamilia {
+  parametro: string;
+  valorNivel: string;
+  alturaParametro: string;
+  /** Parâmetro (mm) com a folga acima do nível de topo; ausente vale `offsetPadraoMm`. */
+  offsetParametro?: string;
+  /** Folga padrão acima do nível de topo (mm); ausente vale 0. */
+  offsetPadraoMm?: number;
+}
+
+/**
+ * Abertura vertical automática da família (0.2.9, aditivo): o componente fura lajes, pisos, forros e telhados que
+ * atravessa, com a seção horizontal do próprio componente na cota do hospedeiro mais a folga. `folgaParametro` é um
+ * parâmetro em mm (por lado); ausente vale `folgaMm` (padrão 0). `ativaParametro`/`ativaValor`, quando presentes, só
+ * ligam a abertura quando o parâmetro resolve para aquele valor.
+ */
+export interface AberturaVerticalFamilia {
+  folgaParametro?: string;
+  folgaMm?: number;
+  ativaParametro?: string;
+  ativaValor?: Valor;
+}
+
 export interface Familia {
   formato: typeof FAMILIA_FORMATO;
   versao: number;
@@ -218,8 +341,9 @@ export interface Familia {
   nome: string;
   categoria: CategoriaFamilia;
   /**
-   * Disciplina dos componentes desta família (decisão 0060, adendo 1): as cinco das plantas. Ausente = `arquitetura`,
-   * então família e arquivo antigos não mudam; só os componentes a consultam (`disciplineOfElement`).
+   * Disciplina dos componentes desta família (decisão 0060, adendo 1): uma das cinco das plantas ou o id de uma disciplina do
+   * projeto (0.2.9, disciplinas por configuração). Ausente = `arquitetura`, então família e arquivo antigos não mudam; só os
+   * componentes a consultam (`disciplineOfElement`). Id que o projeto não declara recua para a disciplina base.
    */
   disciplina?: Discipline;
   descricao?: string;
@@ -228,6 +352,8 @@ export interface Familia {
   origem: OrigemFamilia;
   parametros: Parametro[];
   planos: PlanoReferencia[];
+  /** Cotas entre planos ligadas opcionalmente a parâmetros e cadeado (F4). */
+  cotasPlano?: CotaPlano[];
   pecas: Peca[];
   aninhados: Aninhado[];
   ferragens: Ferragem[];
@@ -241,6 +367,32 @@ export interface Familia {
   montagemTeto?: MontagemTeto;
   /** Árvore paramétrica de caixaria/vãos (opcional; sincronizada com `pecas` e `ferragens`). */
   caixaria?: Caixaria;
+  /** Sólidos paramétricos de forma curva ou seção livre (ADR 0061 §D2); ausente = só peças. */
+  corpos?: Corpo[];
+  /** Alças de arrasto dos parâmetros do gerador (0.2.9); ausente = só as alças globais do móvel. */
+  alcas?: AlcaFamilia[];
+  /** Quando true, no detalhe médio/fino do 3D os `corpos` substituem visualmente as `pecas` nominais (F7). */
+  corposSubstituemPecas3d?: boolean;
+  /** Pontos de conexão tipados de MEP e estrutura (ADR 0061 §D3); ausente = nenhum. */
+  ligacoes?: Ligacao[];
+  /** Símbolos 2D desenhados por vista (ADR 0061 §D4); ausente = só a projeção automática. */
+  simbolos?: Simbolo2D[];
+  /** Vistas nomeadas da família com cotas ligadas a parâmetros (ADR 0061 §D5). */
+  detalhes?: DetalheFamilia[];
+  tabelas?: TabelaFamilia[];
+  verificacoes?: Verificacao[];
+  /** Classe IFC de exportação; ausente = a da categoria (CONTRATO.md §6). */
+  ifc?: { classe: ClasseIfc; tipoPredefinido?: string };
+  /** Restrição de topo por nível (0.2.9, aditivo); ausente = só a altura fixa da família. */
+  restricaoTopo?: RestricaoTopoFamilia;
+  /** Abertura vertical automática nos hospedeiros que o componente atravessa (0.2.9, aditivo). */
+  aberturaVertical?: AberturaVerticalFamilia;
   tipos: Tipo[];
   tipoPadrao?: string;
+  /**
+   * Tipo do criador de móveis que originou a família (0.2.9; ex.: `'sofa'`, `'cadeira'`, `'importado'`). Ausente nos
+   * arquivos antigos e nas famílias que não vieram da tela "Novo componente". Só decide a aba principal e o painel do
+   * editor; não muda a geometria nem a resolução.
+   */
+  criadorTipo?: string;
 }

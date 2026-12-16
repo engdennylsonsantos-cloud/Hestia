@@ -1,4 +1,5 @@
-import type { PecaResolvida } from '@hestia/engine';
+import { faceDaNormal, type PecaResolvida } from '@hestia/engine';
+import type { FacePeca } from '@hestia/model';
 import * as THREE from 'three';
 import { pontoNoPlanoDaFachada } from './fachadaOverlay.ts';
 import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SondaClique3D } from './tiposVisualizador.ts';
@@ -24,7 +25,30 @@ export function prepararRaycasterCanvas(
   return true;
 }
 
-/** Índice da peça visível sob o pixel CSS e a distância até ela, ou null. */
+/** Todas as peças visíveis sob o pixel CSS, da mais próxima para a mais distante, sem repetir índices. */
+export function pecasSobRaycaster(
+  raycaster: THREE.Raycaster,
+  camera: THREE.Camera,
+  canvas: HTMLCanvasElement,
+  visuais: readonly PecaNaCena[],
+  indiceDoObjeto: WeakMap<THREE.Object3D, number>,
+  clientX: number,
+  clientY: number,
+): Array<{ indice: number; distancia: number }> {
+  if (!prepararRaycasterCanvas(raycaster, camera, canvas, clientX, clientY)) return [];
+  const alvos = visuais.filter((v) => v.mesh.visible).map((v) => v.mesh);
+  const achados: Array<{ indice: number; distancia: number }> = [];
+  const vistos = new Set<number>();
+  for (const hit of raycaster.intersectObjects(alvos, false)) {
+    const indice = indiceDoObjeto.get(hit.object);
+    if (indice === undefined || vistos.has(indice)) continue;
+    vistos.add(indice);
+    achados.push({ indice, distancia: hit.distance });
+  }
+  return achados;
+}
+
+/** Índice da peça visível sob o pixel CSS, a distância até ela e a face, ou null. */
 export function pecaSobRaycaster(
   raycaster: THREE.Raycaster,
   camera: THREE.Camera,
@@ -33,13 +57,15 @@ export function pecaSobRaycaster(
   indiceDoObjeto: WeakMap<THREE.Object3D, number>,
   clientX: number,
   clientY: number,
-): { indice: number; distancia: number } | null {
+): { indice: number; distancia: number; face: FacePeca | null } | null {
   if (!prepararRaycasterCanvas(raycaster, camera, canvas, clientX, clientY)) return null;
   const alvos = visuais.filter((v) => v.mesh.visible).map((v) => v.mesh);
   const primeiro = raycaster.intersectObjects(alvos, false)[0];
   if (!primeiro) return null;
   const indice = indiceDoObjeto.get(primeiro.object);
-  return indice === undefined ? null : { indice, distancia: primeiro.distance };
+  if (indice === undefined) return null;
+  const normal = primeiro.face?.normal;
+  return { indice, distancia: primeiro.distance, face: normal === undefined ? null : faceDaNormal([normal.x, normal.y, normal.z]) };
 }
 
 /** Verifica se a peça bloqueia o hover de espaço no modo Selecionar conforme o alvo ativo. */
@@ -64,11 +90,14 @@ export function montarSondaClique(
   indiceDoObjeto: WeakMap<THREE.Object3D, number>,
   vaosOverlay: VaosOverlay,
 ): SondaClique3D {
+  const achadas = pecasSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, evento.clientX, evento.clientY);
   const peca = pecaSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, evento.clientX, evento.clientY);
   const preparado = prepararRaycasterCanvas(raycaster, camera, canvas, evento.clientX, evento.clientY);
   return {
     indicePeca: peca?.indice ?? null,
     distanciaPeca: peca?.distancia ?? null,
+    indicesPeca: achadas.map((a) => a.indice),
+    facePeca: peca?.face ?? null,
     espaco: preparado ? vaosOverlay.sondarVao(raycaster, evento.clientX, evento.clientY) : null,
     fachada: preparado ? pontoNoPlanoDaFachada(raycaster.ray, 0) : null,
     somar: evento.shiftKey || evento.ctrlKey || evento.metaKey,

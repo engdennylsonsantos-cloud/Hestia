@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- visibilidade, tons, apresentação, bloqueio de edição, Hide/Reveal e temporários no mesmo dono. */
+import { efeitosDoFiltro, filtroDaVista, membrosDoSistema } from '@hestia/engine';
 import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -48,6 +49,27 @@ export function permanentHiddenOf(p: Project, target: ViewHiddenTarget | null): 
     case 'view3d': return p.view3dViews?.find((v) => v.id === target.viewId)?.settings.hidden ?? {};
     case '3d': return p.view3d?.hidden ?? {};
   }
+}
+
+/** Campos que decidem a disciplina única da vista (decisão 0063). */
+export interface CamposDaDisciplinaDaVista {
+  view: string;
+  planKind?: string;
+  levelId: Id;
+  planViewId?: Id | null;
+  sectionId?: Id | null;
+  view3dViewId?: Id | null;
+}
+
+/**
+ * Disciplina única da vista: a da propriedade dela. `'todas'` só na 3D sem disciplina (o desenho de sempre). Planta
+ * (padrão ou adicional), corte/elevação e 3D leem o mesmo campo que as propriedades editam; fora dessas vistas, a padrão.
+ */
+export function disciplinaDaVistaAtiva(p: Project, st: CamposDaDisciplinaDaVista): Discipline | 'todas' {
+  if (st.view === '3d') return vista3dSalvaDe(p, st)?.discipline ?? view3dSettingsOf(p, st.view3dViewId).discipline ?? 'todas';
+  if (st.view === 'plan') return planOf(p, st.levelId, planViewIdDe(st)).discipline;
+  if (st.view === 'section' && st.sectionId) return p.views.find((v) => v.id === st.sectionId)?.discipline ?? DEFAULT_DISCIPLINE;
+  return DEFAULT_DISCIPLINE;
 }
 
 const uniq = (xs: readonly string[]): string[] => [...new Set(xs)];
@@ -173,8 +195,8 @@ export function tonsPorCategoria(p: Project, trabalho: Discipline): Partial<Reco
 /**
  * Conjuntos de tom de disciplina da planta ativa, já separados por efeito: `hidden` (o tom `hidden` da disciplina
  * do elemento) e `halftone`. Ficam guardados por projeto (a tabela de predefinidos e os desvios só mudam com o
- * projeto), por planta e pela disciplina de trabalho pessoal. Elementos `geral` nunca entram: o tom é só de
- * disciplina (decisão 0060 §4.1) e agora é resolvido por categoria (`tomDaCategoria`).
+ * projeto) e por planta: a disciplina é sempre a da vista (decisão 0063). Elementos `geral` nunca entram: o tom é
+ * só de disciplina (decisão 0060 §4.1) e agora é resolvido por categoria (`tomDaCategoria`).
  */
 interface TonsDaPlanta {
   hidden: ReadonlySet<Id>;
@@ -193,20 +215,17 @@ interface CacheDeTons {
 
 const tonsPorProjeto = new WeakMap<Project, CacheDeTons>();
 
-function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined, minhaDisciplina: Discipline | null): TonsDaPlanta {
+function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined): TonsDaPlanta {
   let cache = tonsPorProjeto.get(p);
   if (!cache || cache.familias !== p.componentFamilies) {
     cache = { familias: p.componentFamilies, plantas: new Map() };
     tonsPorProjeto.set(p, cache);
   }
-  // Tom por categoria (adendo 3, decisão 4): a planta entra com a disciplina de trabalho (`minhaDisciplina` ou a da vista);
-  // a exceção de tom da própria planta continua valendo dentro de `apresentacaoDaCategoria`.
+  // Tom por categoria (adendo 3, decisão 4): a planta entra com a disciplina dela mesma (decisão 0063); a exceção de
+  // tom da própria planta continua valendo dentro de `apresentacaoDaCategoria`.
   const plano = planOf(p, levelId, planViewId);
-  const trabalho = minhaDisciplina ?? plano.discipline;
-  const planoDeTrabalho = { discipline: trabalho, tones: plano.tones };
-  const apresentacoes = apresentacoesPorCategoria(p, planoDeTrabalho.discipline, planoDeTrabalho);
-  // A disciplina de trabalho e a apresentação são pessoais: entram na chave para o cache não reaproveitar o mapa de outra.
-  const chave = `${levelId}\u0000${planViewId ?? ''}\u0000${minhaDisciplina ?? ''}\u0000${JSON.stringify(apresentacoes)}`;
+  const apresentacoes = apresentacoesPorCategoria(p, plano.discipline, plano);
+  const chave = `${levelId}\u0000${planViewId ?? ''}\u0000${JSON.stringify(apresentacoes)}`;
   const guardado = cache.plantas.get(chave);
   if (guardado) return guardado;
   const hidden = new Set<Id>();
@@ -216,7 +235,7 @@ function tonsDaPlanta(p: Project, levelId: Id, planViewId: Id | undefined, minha
     if (categoria === null) continue;
     const disciplina = disciplineOfElement(e, p);
     if (disciplina === 'geral') continue;
-    const tom = tomDaCategoria(p, planoDeTrabalho, categoria, disciplina);
+    const tom = tomDaCategoria(p, plano, categoria, disciplina);
     if (tom === 'hidden') hidden.add(e.id);
     else if (tom === 'halftone') halftone.add(e.id);
   }
@@ -256,7 +275,36 @@ function bloqueadosDaDisciplina(p: Project, trabalho: Discipline | 'todas', libe
  * (1) oculto vence (Hide in View, categoria, temporário ou tom `hidden`); (2) senão, tom `halftone`; (3) normal.
  * Os bloqueados de edição (plano de UX de 2026-11-23) são o que sobra visível e que `podeEditar` recusa.
  */
-export function visibilityOf(p: Project, st: ReturnType<typeof useUi.getState>): ViewVisibilitySets {
+type EstadoDaVista = ReturnType<typeof useUi.getState>;
+
+/**
+ * Último resultado de `visibilityOf` (ficha N2). A função é pura em (projeto, campos da vista abaixo) e era refeita a CADA consulta, e a
+ * seleção e o mouse consultam várias vezes por movimento: com muitos tubos e conexões (que entram em meio-tom na disciplina de trabalho
+ * padrão) isso era a maior fatia do tempo do mouse. O projeto novo a cada comando e qualquer troca de vista, disciplina ou ocultação
+ * temporária mudam a chave; os conjuntos devolvidos são somente leitura.
+ */
+let ultimaVisibilidade: { p: Project; chave: readonly unknown[]; resultado: ViewVisibilitySets } | null = null;
+
+const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.liberarEdicao, st.edicaoSistema];
+
+export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets {
+  const chave = chaveDaVista(st);
+  const u = ultimaVisibilidade;
+  if (u && u.p === p && u.chave.length === chave.length && u.chave.every((v, i) => v === chave[i])) return u.resultado;
+  const resultado = calcularVisibilidade(p, st);
+  ultimaVisibilidade = { p, chave, resultado };
+  return resultado;
+}
+
+/** Filtro de sistemas da vista ativa (ficha M60): planta padrão ou de disciplina, corte/elevação, 3D padrão ou salvo. Planta de área não tem. */
+function filtroDeSistemasDaVista(p: Project, st: EstadoDaVista): ReturnType<typeof filtroDaVista> {
+  if (st.view === 'plan') return st.planKind === 'area' ? undefined : filtroDaVista(p, { tipo: 'planta', nivelId: st.levelId, plantaId: planViewIdDe(st) ?? null });
+  if (st.view === 'section') return st.sectionId ? filtroDaVista(p, { tipo: 'corte', id: st.sectionId }) : undefined;
+  if (st.view === '3d') return filtroDaVista(p, { tipo: '3d', id: st.view3dViewId ?? null });
+  return undefined;
+}
+
+function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets {
   const target = viewHiddenTargetOf(st);
   const key = visibilityKeyOf(st);
   if (!target || !key) return VAZIO;
@@ -271,18 +319,11 @@ export function visibilityOf(p: Project, st: ReturnType<typeof useUi.getState>):
   const reveal = temp.reveal === true;
   const allIds = [...Object.keys(p.elements), ...annotationIdsOfActiveView(p, st)];
   const isolateSet = new Set(isolateIds);
-  // Disciplina de trabalho: a pessoal vence; sem ela, a da vista (vista 3D salva, 3D padrão, planta de disciplina ou
-  // padrão). Na 3D ausente = todas as disciplinas (nenhuma vira referência); no corte, a padrão.
+  // Disciplina única da vista (decisão 0063): a da propriedade dela (vista 3D salva, 3D padrão, planta de disciplina,
+  // planta padrão do nível, corte/elevação). Na 3D ausente = todas as disciplinas (nenhuma vira referência); no corte,
+  // ausente = Arquitetura, como antes.
   const vista3d = st.view === '3d' ? vista3dSalvaDe(p, st) : undefined;
-  const settings3d = st.view === '3d' ? view3dSettingsOf(p, st.view3dViewId) : undefined;
-  const disciplinaDaVista3d = vista3d?.discipline ?? settings3d?.discipline;
-  const trabalho: Discipline | 'todas' =
-    st.minhaDisciplina ??
-    (st.view === '3d'
-      ? (disciplinaDaVista3d ?? 'todas')
-      : st.view === 'plan'
-        ? planOf(p, st.levelId, planta).discipline
-        : DEFAULT_DISCIPLINE);
+  const trabalho = disciplinaDaVistaAtiva(p, st);
   // Os tons da vista 3D salva são exceções por disciplina, como os da planta de disciplina.
   const planoTons3d = vista3d && trabalho !== 'todas' ? { discipline: trabalho, ...(vista3d.tones ? { tones: vista3d.tones } : {}) } : undefined;
   const apresentacoes =
@@ -290,13 +331,13 @@ export function visibilityOf(p: Project, st: ReturnType<typeof useUi.getState>):
       ? apresentacoesPorCategoria(p, trabalho, planoTons3d)
       : {};
   // O tom por elemento continua valendo só na planta (regra da ficha F4); o mapa por categoria vale nas três vistas.
-  const tons = st.view === 'plan' ? tonsDaPlanta(p, st.levelId, planta, st.minhaDisciplina ?? null) : null;
+  const tons = st.view === 'plan' ? tonsDaPlanta(p, st.levelId, planta) : null;
   // A apresentação da planta é a do cache de tons (mesma precedência, com os desvios da própria planta).
   const apresentacoesDaVista = tons?.apresentacoes ?? apresentacoes;
   const toneCategories: Partial<Record<GraphicsCategory, Tone>> = {};
   for (const [categoria, ap] of Object.entries(apresentacoesDaVista) as Array<[GraphicsCategory, Apresentacao]>) toneCategories[categoria] = ap.tone;
-  // Corte/elevação: a disciplina de trabalho (`st.minhaDisciplina` ou a padrão) oculta por categoria. O meio-tom continua
-  // desenhado, então só o tom `hidden` entra no conjunto.
+  // Corte/elevação: a disciplina da própria vista oculta por categoria. O meio-tom continua desenhado, então só o tom
+  // `hidden` entra no conjunto.
   let toneHidden: ReadonlySet<Id> = tons?.hidden ?? new Set<Id>();
   if (st.view === 'section') {
     const ocultas = new Set<Id>();
@@ -314,16 +355,38 @@ export function visibilityOf(p: Project, st: ReturnType<typeof useUi.getState>):
   } else {
     baseHidden = uniq([...permanentIds, ...tempIds, ...toneHidden]);
   }
+  // Filtro de sistemas (ficha M60): o que o filtro da vista oculta some como qualquer outro oculto (não seleciona, não dá snap); o meio-tom
+  // entra no conjunto de meio-tom da planta. Sem filtro, nada muda.
+  const porSistema = efeitosDoFiltro(p, filtroDeSistemasDaVista(p, st));
+  if (porSistema.ocultos.size > 0) {
+    const jaOculto = new Set(baseHidden);
+    for (const id of porSistema.ocultos) if (!jaOculto.has(id)) baseHidden.push(id);
+  }
   const baseHiddenSet = new Set(baseHidden);
   // Reveal mostra tudo o que está fora da vista: ocultos (permanente/temporário/tom), isolados-fora e categorias.
   const revealedIds = reveal ? baseHidden : [];
   const revealed = new Set(revealedIds);
   const hidden = new Set(baseHidden.filter((id) => !revealed.has(id)));
   // O meio-tom só vale para quem não caiu na etapa 1 (oculto vence o tom, inclusive no Reveal).
-  const halftone = new Set([...(tons?.halftone ?? [])].filter((id) => !baseHiddenSet.has(id)));
+  const halftone = new Set([...(tons?.halftone ?? []), ...porSistema.meioTom].filter((id) => !baseHiddenSet.has(id)));
   // Bloqueados de edição: visíveis na vista (não ocultos), independentemente do tom. Não entram em hidden/halftone.
   const bloqueados = new Set<Id>();
   for (const id of bloqueadosDaDisciplina(p, trabalho, st.liberarEdicao)) if (!hidden.has(id)) bloqueados.add(id);
+  // Modo de edição do sistema: só a rede escolhida fica normal e selecionável; o resto do desenho vai para meio-tom e, fora do
+  // submodo de acrescentar peças, não seleciona. As peças do sistema saem do meio-tom e do bloqueio da disciplina.
+  if (st.edicaoSistema) {
+    const membros = membrosDoSistema(p, st.edicaoSistema.sistemaId);
+    for (const e of Object.values(p.elements)) {
+      if (hidden.has(e.id)) continue;
+      if (membros.has(e.id)) {
+        halftone.delete(e.id);
+        bloqueados.delete(e.id);
+      } else {
+        halftone.add(e.id);
+        if (!st.edicaoSistema.adicionando) bloqueados.add(e.id);
+      }
+    }
+  }
   const temporary = !!(temp.hidden || temp.isolated || temp.reveal);
   return { hidden, halftone, bloqueados, revealed, reveal, temporary, toneCategories, apresentacoes: apresentacoesDaVista };
 }

@@ -1,0 +1,736 @@
+// Indireta por raio da prévia PARADA (concatenado após `pathtrace.wgsl`: mesmas luzes, mesmo céu, mesmo vidro).
+//
+// Não é traçado de caminhos progressivo na tela: a prévia segue sendo raster (luz direta, sombras, materiais) e
+// só troca duas parcelas que o raster não enxerga:
+//   * difusa: coleta final por célula 2×2 (raio no hemisfério → luz direta no ponto atingido → segundo rebote →
+//     sondas DDGI), sempre filtrada por à-trous antes de aparecer — nunca há grão na tela;
+//   * especular: o que o vidro, a água e o piso polido refletem de verdade (casa fora da tela, beiral, céu visto).
+//
+// `pt.counts.z` = quadro do repouso; cada quadro visita 1 pixel de cada bloco 4×4. O acumulador guarda
+// `[0, w·h)` = especular e `[w·h, …)` = difusa, em (média rgb, nº de amostras).
+
+const IDLE_BLOCK: u32 = 4u;
+const IDLE_CELL: u32 = 2u;
+// Rugosidade até a qual o reflexo é traçado (a mesma do SSR: acima disso o lobo é quase difuso).
+const IDLE_SPEC_MAX_ROUGHNESS: f32 = 0.59;
+const IDLE_MAX_STEPS: u32 = 10u;
+const IDLE_DIFFUSE_BOUNCES: u32 = 2u;
+const IDLE_SPEC_BOUNCES: u32 = 1u;
+
+@group(3) @binding(0) var idle_spec_out: texture_storage_2d<rgba16float, write>;
+@group(3) @binding(1) var idle_diff_out: texture_storage_2d<rgba16float, write>;
+@group(3) @binding(2) var idle_filter_in: texture_2d<f32>;
+// Camada opaca (o que está atrás do vidro também reflete); a outra guarda só a lâmina da frente.
+@group(3) @binding(3) var idle_opaque_out: texture_storage_2d<rgba16float, write>;
+// Reflexo secundário em vidro abaixo deste Fresnel é desprezado (sorteá-lo só trocaria 8 % de luz por grão).
+const IDLE_SECOND_FRESNEL_MIN: f32 = 0.15;
+
+// Ordem dos 16 pixels do bloco: os 4 primeiros caem um em cada célula 2×2 (a difusa fecha uma volta em 4 quadros).
+fn idle_block_offset(frame: u32) -> vec2<u32> {
+    var order = array<u32, 16>(0u, 10u, 2u, 8u, 5u, 15u, 7u, 13u, 1u, 11u, 3u, 9u, 4u, 14u, 6u, 12u);
+    let k = order[frame & 15u];
+    return vec2<u32>(k & 3u, k >> 2u);
+}
+
+// Consulta relaxada de DDGI só para a prévia parada: elimina o degrau duro no reflexo do piso sem alterar a captura.
+fn idle_eval_ddgi_cache(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: vec3<f32>) -> vec4<f32> {
+    let min_step = min(min(pt_ddgi.grid_spacing.x, pt_ddgi.grid_spacing.y), pt_ddgi.grid_spacing.z);
+    let sample_pos = world_pos + geom_n * min(min_step * 0.05, 0.05);
+    let rel = (sample_pos - pt_ddgi.grid_origin.xyz) / max(pt_ddgi.grid_spacing.xyz, vec3<f32>(1e-4));
+    let max_coord = vec3<f32>(pt_ddgi.grid_counts.xyz) - vec3<f32>(1.0);
+    let fade = clamp(min(min(min(rel.x, rel.y), rel.z), min(min(max_coord.x - rel.x, max_coord.y - rel.y), max_coord.z - rel.z)), 0.0, 1.0);
+    if (fade < 0.25 || pt_ddgi.grid_counts.x < 2u || pt_ddgi.grid_counts.y < 2u || pt_ddgi.grid_counts.z < 2u) {
+        return vec4<f32>(0.0);
+    }
+
+    let base = clamp(vec3<i32>(floor(rel)), vec3<i32>(0), vec3<i32>(pt_ddgi.grid_counts.xyz) - vec3<i32>(2));
+    let alpha = clamp(rel - vec3<f32>(base), vec3<f32>(0.0), vec3<f32>(1.0));
+    let gx = i32(pt_ddgi.grid_counts.x);
+    let gy = i32(pt_ddgi.grid_counts.y);
+    let oct_n = pt_oct_encode(normalize(normal));
+    let irrad_cols = max(pt_ddgi.atlas.x, 1u);
+    let irrad_rows = max(pt_ddgi.atlas.y, 1u);
+    let irrad_tile = max(pt_ddgi.atlas.z, 1u);
+    let depth_tile = max(pt_ddgi.atlas.w, 1u);
+    let inv_irrad_size = vec2<f32>(1.0 / f32(irrad_cols * irrad_tile), 1.0 / f32(irrad_rows * irrad_tile));
+    let u_n = 1.0 + (oct_n.x * 0.5 + 0.5) * f32(max(irrad_tile - 2u, 1u));
+    let v_n = 1.0 + (oct_n.y * 0.5 + 0.5) * f32(max(irrad_tile - 2u, 1u));
+    let depth_inner = max(depth_tile - 2u, 1u);
+
+    var sum_irr = vec3<f32>(0.0);
+    var sum_w = 0.0;
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
+        let p_coord = base + off;
+        let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
+        let po = pt_probe_offsets[probe_idx];
+        if (po.w <= 0.5) {
+            continue;
+        }
+        let probe_pos = pt_ddgi.grid_origin.xyz + vec3<f32>(p_coord) * pt_ddgi.grid_spacing.xyz + po.xyz;
+        let unbias_to_probe = probe_pos - world_pos;
+        let dir_unbias = select(normal, unbias_to_probe / max(length(unbias_to_probe), 1e-4), dot(unbias_to_probe, unbias_to_probe) > 1e-8);
+        let bias_to_probe = probe_pos - sample_pos;
+        let dist = length(bias_to_probe);
+        let dir_bias = select(-dir_unbias, -bias_to_probe / dist, dist > 1e-4);
+
+        let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
+            * select(1.0 - alpha.y, alpha.y, off.y == 1)
+            * select(1.0 - alpha.z, alpha.z, off.z == 1);
+        let side_t = clamp((dot(dir_unbias, geom_n) + 0.002) / 0.012, 0.0, 1.0);
+        let plane_gate = side_t * side_t * (3.0 - 2.0 * side_t);
+        let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
+        var w = (smooth_back * smooth_back) * plane_gate;
+
+        let oct_d = pt_oct_encode(normalize(dir_bias));
+        let col_d = probe_idx % irrad_cols;
+        let row_d = probe_idx / irrad_cols;
+        let u_d = 1.0 + (oct_d.x * 0.5 + 0.5) * f32(depth_inner);
+        let v_d = 1.0 + (oct_d.y * 0.5 + 0.5) * f32(depth_inner);
+        let uv_d = vec2<f32>(f32(col_d * depth_tile) + u_d, f32(row_d * depth_tile) + v_d)
+            / vec2<f32>(f32(irrad_cols * depth_tile), f32(irrad_rows * depth_tile));
+        let moments = textureSampleLevel(pt_ddgi_depth, sky_oct_sampler, uv_d, 0.0).rg;
+        let raw_var = max(moments.y - moments.x * moments.x, 0.0);
+        if (dist > moments.x + 0.12 && raw_var < 0.08) {
+            continue;
+        }
+        if (dist > moments.x) {
+            let variance = max(raw_var, 0.012);
+            let delta = dist - moments.x;
+            let cheb = variance / (variance + delta * delta);
+            w = w * max(cheb * cheb * cheb, 0.0);
+        }
+        let crush = 0.12;
+        if (w < crush) {
+            w = w * (w / crush);
+        }
+        w = w * trilinear;
+        if (w <= 1e-5) {
+            continue;
+        }
+        if (dist >= moments.x - 0.15 || raw_var >= 0.04) {
+            let vis_o = world_pos + geom_n * 0.003;
+            let to_probe = probe_pos - vis_o;
+            let d_probe = length(to_probe);
+            if (d_probe > 0.015) {
+                let vis_tr = traverse(vis_o, to_probe / d_probe, 1e-4, d_probe - 0.008, true);
+                if (vis_tr.hit.prim != MISS) {
+                    continue;
+                }
+            }
+        }
+        let col_i = probe_idx % irrad_cols;
+        let row_i = probe_idx / irrad_cols;
+        let uv_i = vec2<f32>(f32(col_i * irrad_tile) + u_n, f32(row_i * irrad_tile) + v_n) * inv_irrad_size;
+        let irr_enc = max(textureSampleLevel(pt_ddgi_irrad, sky_oct_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
+        sum_irr = sum_irr + (irr_enc * irr_enc) * w;
+        sum_w = sum_w + w;
+    }
+    if (sum_w <= 1e-5) {
+        return vec4<f32>(0.0);
+    }
+    return vec4<f32>(sum_irr / sum_w, sum_w);
+}
+
+// Radiância que chega por `dir0`: atravessa/reflete vidro como a captura e termina nas sondas DDGI.
+fn idle_radiance(origin0: vec3<f32>, dir0: vec3<f32>, specular: bool, lod: f32, lamps_visible: bool, rng: ptr<function, u32>) -> vec3<f32> {
+    let clamp_ind = max(pt.lighting.z * 0.55, 16.0);
+    let clamp_emi = max(pt.lighting.z * (PT_EMISSIVE_INDIRECT_CLAMP / 24.0), PT_EMISSIVE_INDIRECT_CLAMP);
+    let gi_gain = clamp(pt.sky_horizon.w, 0.0, 2.0);
+    let max_bounces = select(IDLE_DIFFUSE_BOUNCES, IDLE_SPEC_BOUNCES, specular);
+    let has_glass = (pt.flags.w & PT_FLAG_HAS_GLASS) != 0u;
+    var origin = origin0;
+    var dir = dir0;
+    var thr = vec3<f32>(1.0);
+    var rad = vec3<f32>(0.0);
+    var sigma = vec3<f32>(0.0);
+    var seen = specular;
+    var bounces = 0u;
+    for (var step = 0u; step < IDLE_MAX_STEPS; step = step + 1u) {
+        let tr = traverse(origin, dir, 1e-4, PT_MAX_DIST, false);
+        var dist = PT_MAX_DIST;
+        var hit_tri = false;
+        var hit_ground = false;
+        if (tr.hit.prim != MISS) {
+            dist = tr.hit.t;
+            hit_tri = true;
+        }
+        if (pt.sun_dir.w > 0.5 && dir.z < -1e-5) {
+            let tg = (PT_GROUND_Z_M - origin.z) / dir.z;
+            if (tg > 1e-3 && tg < dist) {
+                dist = tg;
+                hit_tri = false;
+                hit_ground = true;
+            }
+        }
+        if (sigma.x + sigma.y + sigma.z > 0.0) {
+            thr = thr * exp(-sigma * dist);
+        }
+        if (!hit_tri && !hit_ground) {
+            if (seen) {
+                rad = rad + pt_clamp_firefly(thr * pt_sky_specular(dir, lod), pt.lighting.z);
+            } else {
+                rad = rad + pt_clamp_firefly(thr * pt_sky_miss(dir), clamp_ind);
+            }
+            break;
+        }
+        let p = origin + dir * dist;
+        var n = vec3<f32>(0.0, 0.0, 1.0);
+        var albedo = pt.ground_color.rgb;
+        var metal = 0.0;
+        var rough = clamp(pt.ground_color.w, PT_ROUGHNESS_FLOOR, 1.0);
+        if (hit_tri) {
+            let surf = tri_surfaces[tr.hit.prim];
+            let face_n = surf.normal_pad.xyz;
+            let from_back = dot(dir, face_n) > 0.0;
+            if (has_glass && pt_is_glass(surf)) {
+                if (pt_is_fabric(surf)) {
+                    // Voil: trama aberta + a fração difusa transmitida, sem desviar o raio.
+                    let open = (1.0 - surf.albedo_metal.a) * PT_FABRIC_OPEN_PER_TRANSPARENCY;
+                    let spread = clamp(surf.emissive_flags.w - PT_FABRIC_CLASS_BASE, 0.0, 1.0);
+                    thr = thr * (vec3<f32>(open) + surf.albedo_metal.rgb * (spread * (1.0 - open)));
+                    origin = p + dir * PT_RAY_BIAS_M;
+                    continue;
+                }
+                let water = pt_is_water(surf);
+                var gn = face_n;
+                if (water) {
+                    gn = pt_water_up_normal(surf, p);
+                }
+                let back = dot(dir, gn) > 0.0;
+                let on = select(gn, -gn, back);
+                let thin = pt_is_thin_glass(surf);
+                let ior = pt_glass_ior(surf);
+                let f0 = pow((1.0 - ior) / (1.0 + ior), 2.0);
+                let f1 = pt_f_schlick(abs(dot(dir, on)), vec3<f32>(f0)).x;
+                let fresnel = select(f1, (2.0 * f1) / (1.0 + f1), thin && !water);
+                let skip_refl = specular && fresnel < IDLE_SECOND_FRESNEL_MIN;
+                if (skip_refl) {
+                    thr = thr * (1.0 - fresnel);
+                }
+                if (!skip_refl && pt_rand(rng) < fresnel) {
+                    dir = reflect(dir, on);
+                    origin = p + on * PT_RAY_BIAS_M;
+                } else if (thin) {
+                    thr = thr * pt_glass_tint(surf);
+                    origin = p + dir * PT_RAY_BIAS_M;
+                } else {
+                    let refr = refract(dir, on, select(1.0 / ior, ior, back));
+                    if (dot(refr, refr) < 1e-6) {
+                        dir = reflect(dir, on);
+                        origin = p + on * PT_RAY_BIAS_M;
+                    } else {
+                        dir = normalize(refr);
+                        origin = p - on * PT_RAY_BIAS_M;
+                        if (!back) {
+                            thr = thr * pt_glass_tint(surf);
+                        }
+                        if (water) {
+                            sigma = select(surf.albedo_metal.rgb, vec3<f32>(0.0), back);
+                        }
+                    }
+                }
+                continue;
+            }
+            if (from_back && abs(surf.emissive_flags.w) <= 0.5) {
+                break;
+            }
+            n = select(face_n, -face_n, from_back);
+            albedo = surf.albedo_metal.rgb;
+            metal = surf.albedo_metal.a;
+            rough = clamp(surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
+            // Difusor de luminária com fonte própria (`w < -0,5`): já entra como luz direta.
+            if (surf.emissive_flags.w >= -0.5 || lamps_visible) {
+                rad = rad + pt_clamp_firefly(thr * surf.emissive_flags.rgb, clamp_emi);
+            }
+        }
+        let f0s = pt_f0_de(albedo, metal, PT_GBUFFER_SPECULAR_UNORM);
+        let direct = pt_eval_direct_nee(p, n, n, -dir, albedo, f0s, rough, metal, vec3<f32>(0.0), false, true, rng);
+        let b_dir = pt_clamp_firefly(thr * direct, clamp_ind);
+        if (!specular || !lamps_visible) {
+            let bl = pt_luma(b_dir);
+            rad = rad + mix(vec3<f32>(bl), b_dir, 0.82);
+        } else {
+            rad = rad + b_dir;
+        }
+        let diffuse = albedo * (1.0 - metal);
+        bounces = bounces + 1u;
+        if (bounces >= max_bounces) {
+            let gi = idle_eval_ddgi_cache(p, n, n, -dir);
+            if (gi.w > 1e-5) {
+                var g_c = pt_clamp_firefly(thr * diffuse * gi_gain * gi.rgb, clamp_ind);
+                if (!specular || !lamps_visible) {
+                    let gl = pt_luma(g_c);
+                    g_c = mix(vec3<f32>(gl), g_c, 0.82);
+                }
+                rad = rad + g_c;
+                break;
+            }
+            if (specular || bounces >= 3u) {
+                break;
+            }
+        }
+        origin = p + n * PT_RAY_BIAS_M;
+        if (metal > 0.5) {
+            thr = thr * albedo;
+            dir = reflect(dir, n);
+        } else {
+            thr = thr * diffuse * gi_gain;
+            dir = pt_cosine_hemisphere(pt_rand(rng), pt_rand(rng), n);
+        }
+        seen = false;
+    }
+    return rad;
+}
+
+struct IdleSurface {
+    valid: bool,
+    pos: vec3<f32>,
+    n: vec3<f32>,
+    geom_n: vec3<f32>,
+    view: vec3<f32>,
+};
+
+fn idle_world(coord: vec2<i32>, depth: f32) -> vec3<f32> {
+    let uv = (vec2<f32>(coord) + vec2<f32>(0.5)) / vec2<f32>(f32(pt.counts.x), f32(pt.counts.y));
+    let clip = pt.inv_view_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    return clip.xyz / clip.w;
+}
+
+fn idle_surface(coord: vec2<i32>) -> IdleSurface {
+    var out: IdleSurface;
+    let depth = textureLoad(gbuffer_depth, coord, 0);
+    if (depth <= 0.0) {
+        return out;
+    }
+    out.valid = true;
+    out.pos = idle_world(coord, depth);
+    out.view = normalize(pt.camera_pos.xyz - out.pos);
+    out.n = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+    out.geom_n = pt_oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+    if (dot(out.geom_n, out.view) < 0.0) {
+        out.geom_n = -out.geom_n;
+    }
+    if (dot(out.n, out.view) < 0.0) {
+        out.n = -out.n;
+    }
+    return out;
+}
+
+// Reflexo da lâmina da frente (vidro liso ou água): radiância e distância da câmera; 0 = não há lâmina.
+fn idle_glass(coord: vec2<i32>, s: IdleSurface, rng: ptr<function, u32>) -> vec4<f32> {
+    if ((pt.flags.w & PT_FLAG_HAS_GLASS) == 0u) {
+        return vec4<f32>(0.0);
+    }
+    let uv = (vec2<f32>(coord) + vec2<f32>(0.5)) / vec2<f32>(f32(pt.counts.x), f32(pt.counts.y));
+    let q = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let near = pt.inv_view_proj * vec4<f32>(q, 1.0, 1.0);
+    let far = pt.inv_view_proj * vec4<f32>(q, 0.1, 1.0);
+    let ro = near.xyz / near.w;
+    let rd = normalize(far.xyz / far.w - ro);
+    let max_t = select(PT_MAX_DIST, max(length(s.pos - ro) - 0.002, 1e-3), s.valid);
+    let g = traverse(ro, rd, 1e-3, max_t, false);
+    if (g.hit.prim == MISS || !pt_is_glass(tri_surfaces[g.hit.prim])) {
+        return vec4<f32>(0.0);
+    }
+    let surf = tri_surfaces[g.hit.prim];
+    // Vidro fosco e tecido espalham: ficam com o caminho do raster.
+    if (pt_is_fabric(surf) || surf.normal_pad.w > 0.5) {
+        return vec4<f32>(0.0);
+    }
+    let p = ro + rd * g.hit.t;
+    var n = surf.normal_pad.xyz;
+    if (pt_is_water(surf)) {
+        n = pt_water_up_normal(surf, p);
+    }
+    if (dot(n, rd) > 0.0) {
+        n = -n;
+    }
+    let rad = idle_radiance(p + n * PT_RAY_BIAS_M, reflect(rd, n), true, 0.0, true, rng);
+    return vec4<f32>(rad, length(p - pt.camera_pos.xyz));
+}
+
+// Reflexo da superfície opaca polida do G-buffer (mesmo atrás de vidro); 0 = fosca ou céu.
+fn idle_opaque(coord: vec2<i32>, s: IdleSurface, visit_idx: u32, rng: ptr<function, u32>) -> vec4<f32> {
+    if (!s.valid) {
+        return vec4<f32>(0.0);
+    }
+    var rough = clamp(textureLoad(gbuffer_normal_rough, coord, 0).w, PT_ROUGHNESS_FLOOR, 1.0);
+    let ext = textureLoad(gbuffer_ext, coord, 0);
+    if (ext.r > 0.05) {
+        rough = min(rough, max(ext.g * ext.g, PT_ROUGHNESS_FLOOR));
+    }
+    let mat = textureLoad(gbuffer_material, coord, 0);
+    let no_spec = (u32(round(mat.a * 255.0)) & 1u) != 0u;
+    if (rough >= IDLE_SPEC_MAX_ROUGHNESS || (no_spec && mat.r <= 0.0 && ext.r <= 0.0)) {
+        return vec4<f32>(0.0);
+    }
+    let px_seed = u32(coord.y) * pt.counts.x + u32(coord.x);
+    let u0 = pt_lds2(px_seed, visit_idx * 2u, 1u);
+    let u1 = pt_lds2(px_seed, visit_idx * 2u + 1u, 1u);
+    let h0 = pt_ggx_sample_vndf(u0.x, u0.y, rough * rough, s.n, s.view);
+    let h1 = pt_ggx_sample_vndf(u1.x, u1.y, rough * rough, s.n, s.view);
+    var d0 = reflect(-s.view, h0);
+    if (dot(d0, s.geom_n) <= 0.0) {
+        d0 = reflect(-s.view, s.geom_n);
+    }
+    var d1 = reflect(-s.view, h1);
+    if (dot(d1, s.geom_n) <= 0.0) {
+        d1 = reflect(-s.view, s.geom_n);
+    }
+    let o_spec = s.pos + s.geom_n * PT_RAY_BIAS_M;
+    let rad = 0.5 * (
+        idle_radiance(o_spec, d0, true, rough * 5.0, false, rng)
+        + idle_radiance(o_spec, d1, true, rough * 5.0, false, rng)
+    );
+    return vec4<f32>(rad, length(s.pos - pt.camera_pos.xyz));
+}
+
+// Duas camadas especulares por pixel em inteiros de 15 bits (log2) dentro da mantissa de um f32 normal
+// (45 bits no total em vec2<f32>, sem exigir extensão float16 do dispositivo).
+const IDLE_PACK_LOG_MAX: f32 = 16.0;
+const IDLE_PACK_Q_MAX: f32 = 32767.0;
+
+fn idle_pack(c: vec3<f32>) -> vec2<f32> {
+    let clamped = clamp(c, vec3<f32>(0.0), vec3<f32>(65535.0));
+    let q = vec3<u32>(clamp(
+        log2(vec3<f32>(1.0) + clamped) * (IDLE_PACK_Q_MAX / IDLE_PACK_LOG_MAX) + 0.5,
+        vec3<f32>(0.0),
+        vec3<f32>(IDLE_PACK_Q_MAX),
+    ));
+    let ux = 0x3F800000u | q.r | ((q.b & 0xFFu) << 15u);
+    let uy = 0x3F800000u | q.g | ((q.b >> 8u) << 15u);
+    return vec2<f32>(bitcast<f32>(ux), bitcast<f32>(uy));
+}
+
+fn idle_unpack(v: vec2<f32>) -> vec3<f32> {
+    let ux = bitcast<u32>(v.x);
+    let uy = bitcast<u32>(v.y);
+    let qr = ux & 0x7FFFu;
+    let qg = uy & 0x7FFFu;
+    let qb = ((ux >> 15u) & 0xFFu) | (((uy >> 15u) & 0x7Fu) << 8u);
+    return exp2(vec3<f32>(f32(qr), f32(qg), f32(qb)) * (IDLE_PACK_LOG_MAX / IDLE_PACK_Q_MAX)) - vec3<f32>(1.0);
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let w = pt.counts.x;
+    let h = pt.counts.y;
+    let frame = pt.counts.z;
+    // `tile.y` = primeira linha de blocos da fatia deste quadro (telas grandes varrem a tela em várias fatias).
+    let base = (gid.xy + vec2<u32>(0u, pt.tile.y)) * IDLE_BLOCK;
+    if (base.x >= w || base.y >= h) {
+        return;
+    }
+    let off = idle_block_offset(frame);
+    let px = min(base + off, vec2<u32>(w - 1u, h - 1u));
+    var rng = pt_pcg_hash((px.y * w + px.x) ^ ((frame + 1u) * 1664525u + 1013904223u));
+
+    // Coleta da captura (`flags.y = 1`): só a difusa; os reflexos ficam com o traceador.
+    if (pt.flags.y == 0u) {
+    // Especular: 1 visita a cada 16 quadros por pixel; na 1ª volta o valor preenche o resto do bloco.
+    let here = idle_surface(vec2<i32>(px));
+    let glass = idle_glass(vec2<i32>(px), here, &rng);
+    let opaque = idle_opaque(vec2<i32>(px), here, frame / 16u, &rng);
+    let s_idx = px.y * w + px.x;
+    let visits = f32(frame / 16u) + 1.0;
+    var g_mean = glass.rgb;
+    var o_mean = opaque.rgb;
+    if (frame >= 16u) {
+        let prev = accum[s_idx];
+        g_mean = mix(idle_unpack(prev.xy), glass.rgb, 1.0 / visits);
+        o_mean = mix(idle_unpack(prev.zw), opaque.rgb, 1.0 / visits);
+    }
+    accum[s_idx] = vec4<f32>(idle_pack(g_mean), idle_pack(o_mean));
+    if (frame < 16u) {
+        for (var k = frame + 1u; k < 16u; k = k + 1u) {
+            let q = base + idle_block_offset(k);
+            if (q.x < w && q.y < h && (frame == 0u || all(q / IDLE_CELL == px / IDLE_CELL))) {
+                textureStore(idle_spec_out, vec2<i32>(q), vec4<f32>(g_mean, glass.w));
+                textureStore(idle_opaque_out, vec2<i32>(q), vec4<f32>(o_mean, opaque.w));
+            }
+        }
+    }
+    textureStore(idle_spec_out, vec2<i32>(px), vec4<f32>(min(g_mean, vec3<f32>(PT_HDR_F16_MAX)), glass.w));
+    textureStore(idle_opaque_out, vec2<i32>(px), vec4<f32>(min(o_mean, vec3<f32>(PT_HDR_F16_MAX)), opaque.w));
+
+    }
+
+    // Difusa: célula 2×2 do pixel, sempre no mesmo pixel representante (superfície estável).
+    let cell = px / IDLE_CELL;
+    let cw = (w + 1u) / IDLE_CELL;
+    let rep = vec2<i32>(cell * IDLE_CELL);
+    let s = idle_surface(rep);
+    var d_out = vec4<f32>(0.0);
+    let d_idx = w * h + cell.y * cw + cell.x;
+    if (s.valid) {
+        let first = frame < 4u;
+        let d_prev = accum[d_idx];
+        let d_n = select(d_prev.w, 0.0, first);
+        let cell_seed = cell.y * cw + cell.x;
+        let u0 = pt_lds2(cell_seed, u32(d_n) * 2u, 0u);
+        let u1 = pt_lds2(cell_seed, u32(d_n) * 2u + 1u, 0u);
+        let dir0 = pt_cosine_hemisphere(u0.x, u0.y, s.geom_n);
+        let dir1 = pt_cosine_hemisphere(u1.x, u1.y, s.geom_n);
+        let o_bias = s.pos + s.geom_n * PT_RAY_BIAS_M;
+        let rad = 0.5 * (
+            idle_radiance(o_bias, dir0, false, 0.0, false, &rng)
+            + idle_radiance(o_bias, dir1, false, 0.0, false, &rng)
+        );
+        let mean = select(mix(d_prev.rgb, rad, 1.0 / (d_n + 1.0)), rad, first);
+        accum[d_idx] = vec4<f32>(mean, d_n + 1.0);
+        d_out = vec4<f32>(min(mean, vec3<f32>(PT_HDR_F16_MAX)), d_n + 1.0);
+    }
+    if (frame == 0u) {
+        let c0 = base / IDLE_CELL;
+        for (var k = 0u; k < 4u; k = k + 1u) {
+            textureStore(idle_diff_out, vec2<i32>(c0 + vec2<u32>(k & 1u, k >> 1u)), vec4<f32>(d_out.rgb, d_out.a * 0.25));
+        }
+    }
+    textureStore(idle_diff_out, vec2<i32>(cell), d_out);
+}
+
+// Filtro à-trous guiado pela geometria (3×3 com furo 1, 2, 4 e 8): tira o ruído da coleta antes da composição.
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_filter(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_filter(gid, 1);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_filter_2(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_filter(gid, 2);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_filter_4(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_filter(gid, 4);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_filter_8(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_filter(gid, 8);
+}
+
+fn idle_filter(gid: vec3<u32>, stride: i32) {
+    let dims = vec2<i32>(textureDimensions(idle_filter_in));
+    let c = vec2<i32>(gid.xy);
+    if (c.x >= dims.x || c.y >= dims.y) {
+        return;
+    }
+    let center = textureLoad(idle_filter_in, c, 0);
+    let s = idle_surface(c * i32(IDLE_CELL));
+    if (!s.valid || center.a <= 0.0) {
+        textureStore(idle_diff_out, c, center);
+        return;
+    }
+    // Tolerância de plano proporcional à distância (um texel da célula em ~3 px).
+    let cam_dist = length(s.pos - pt.camera_pos.xyz);
+    let tol = 0.006 + 0.004 * cam_dist;
+    let occ_bias = min(0.014 + 0.0008 * cam_dist, 0.035);
+    // Filtro linear imparcial: preserva a média física da indireta (sem viés log/Reinhard em noites pré-expostas),
+    // contendo apenas picos isolados muito acima da vizinhança e do teto de firefly no 1º passe.
+    let center_l = max(pt_luma(center.rgb), 0.0);
+    let outlier_cap = max(center_l * 8.0, pt.lighting.z * 0.15);
+    var sum = center.rgb * 4.0;
+    var sum_n = center.a * 4.0;
+    var w_sum = 4.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            let q = c + vec2<i32>(dx, dy) * stride;
+            if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
+                continue;
+            }
+            let t = textureLoad(idle_filter_in, q, 0);
+            if (t.a <= 0.0) {
+                continue;
+            }
+            let sq = idle_surface(q * i32(IDLE_CELL));
+            if (!sq.valid) {
+                continue;
+            }
+            let plane = abs(dot(sq.pos - s.pos, s.geom_n));
+            let w_n = pow(max(dot(sq.geom_n, s.geom_n), 0.0), 32.0);
+            let w_k = select(1.0, 2.0, dx == 0 || dy == 0);
+            let d_world = length(sq.pos - s.pos);
+            let w_dist = exp(-(d_world * d_world) / (1.8 * 1.8));
+            let w = w_k * w_n * exp(-plane / tol) * w_dist;
+            if (w <= 1e-4) {
+                continue;
+            }
+            if (stride >= 2) {
+                let mid_c = (c + q) / 2;
+                let sm = idle_surface(mid_c * i32(IDLE_CELL));
+                let sm_dist = select(cam_dist, length(sm.pos - pt.camera_pos.xyz), sm.valid);
+                let is_fg_occluder = sm.valid && sm_dist < cam_dist - 0.35;
+                if (!is_fg_occluder && (!sm.valid || dot(sm.geom_n, s.geom_n) < 0.7 || abs(dot(sm.pos - s.pos, s.geom_n)) > tol * 2.5)) {
+                    continue;
+                }
+            }
+            let p_a = s.pos + s.geom_n * occ_bias;
+            let p_b = sq.pos + sq.geom_n * occ_bias;
+            let ab = p_b - p_a;
+            let ab_d = length(ab);
+            if (ab_d > 0.025) {
+                let occ = traverse(p_a, ab / ab_d, 1e-4, ab_d - 0.008, true);
+                if (occ.hit.prim != MISS) {
+                    continue;
+                }
+            }
+            let tl = pt_luma(t.rgb);
+            let t_safe = select(t.rgb, t.rgb * select(1.0, outlier_cap / max(tl, 1e-4), tl > outlier_cap), stride == 1);
+            sum = sum + t_safe * w;
+            sum_n = sum_n + t.a * w;
+            w_sum = w_sum + w;
+        }
+    }
+    let rgb = sum / w_sum;
+    textureStore(idle_diff_out, c, vec4<f32>(min(rgb, vec3<f32>(PT_HDR_F16_MAX)), sum_n / w_sum));
+}
+
+fn idle_surface_rough(coord: vec2<i32>) -> f32 {
+    var rough = clamp(textureLoad(gbuffer_normal_rough, coord, 0).w, PT_ROUGHNESS_FLOOR, 1.0);
+    let ext = textureLoad(gbuffer_ext, coord, 0);
+    if (ext.r > 0.05) {
+        rough = min(rough, max(ext.g * ext.g, PT_ROUGHNESS_FLOOR));
+    }
+    return rough;
+}
+
+// Filtro à-trous determinístico guiado por rugosidade, normal e plano para o reflexo opaco em repouso.
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_spec_filter_1(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_spec_filter(gid, 1);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_spec_filter_2(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_spec_filter(gid, 2);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_spec_filter_4(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_spec_filter(gid, 4);
+}
+
+fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
+    let dims = vec2<i32>(textureDimensions(idle_filter_in));
+    let c = vec2<i32>(gid.xy);
+    if (c.x >= dims.x || c.y >= dims.y) {
+        return;
+    }
+    let center = textureLoad(idle_filter_in, c, 0);
+    if (center.a <= 0.0) {
+        textureStore(idle_opaque_out, c, center);
+        return;
+    }
+    let rough = idle_surface_rough(c);
+    let stride_gain = select(
+        select(smoothstep(0.08, 0.24, rough), smoothstep(0.22, 0.38, rough), stride >= 4),
+        1.0,
+        stride == 1,
+    );
+    if (stride_gain <= 1e-3) {
+        textureStore(idle_opaque_out, c, center);
+        return;
+    }
+    let s = idle_surface(c);
+    if (!s.valid) {
+        textureStore(idle_opaque_out, c, center);
+        return;
+    }
+    let tol = 0.008 + 0.005 * center.a;
+    let dist_tol = 0.04 + 0.04 * center.a;
+    let k_comp = max(pt.lighting.z * 0.08, 4.0);
+    let center_rgb = max(center.rgb, vec3<f32>(0.0));
+    let center_l = max(pt_luma(center_rgb), 0.0);
+    var sum = select(center_rgb, center_rgb * (k_comp / (k_comp + center_l)), stride == 1) * 4.0;
+    var w_sum = 4.0;
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            let q = c + vec2<i32>(dx, dy) * stride;
+            if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
+                continue;
+            }
+            let t = textureLoad(idle_filter_in, q, 0);
+            if (t.a <= 0.0 || abs(t.a - center.a) > dist_tol) {
+                continue;
+            }
+            let sq = idle_surface(q);
+            if (!sq.valid) {
+                continue;
+            }
+            let rq = idle_surface_rough(q);
+            let plane = abs(dot(sq.pos - s.pos, s.geom_n));
+            let w_n = pow(max(dot(sq.n, s.n), 0.0), 24.0);
+            let w_r = exp(-abs(rq - rough) * 14.0);
+            let w_k = select(1.0, 2.0, dx == 0 || dy == 0);
+            let w = w_k * w_n * exp(-plane / tol) * w_r * stride_gain;
+            if (w <= 1e-4) {
+                continue;
+            }
+            let trgb = max(t.rgb, vec3<f32>(0.0));
+            let tl = max(pt_luma(trgb), 0.0);
+            let t_term = select(trgb, trgb * (k_comp / (k_comp + tl)), stride == 1);
+            sum = sum + t_term * w;
+            w_sum = w_sum + w;
+        }
+    }
+    let m = sum / w_sum;
+    var out_rgb = m;
+    if (stride == 1) {
+        let ml = max(pt_luma(m), 0.0);
+        out_rgb = m * (k_comp / max(k_comp - ml, k_comp * 0.08));
+    }
+    textureStore(idle_opaque_out, c, vec4<f32>(min(out_rgb, vec3<f32>(PT_HDR_F16_MAX)), center.a));
+}
+
+// Coleta da captura em resolução cheia da coleta: irradiância reamostrada no plano do pixel + distância da câmera
+// e normal geométrica (guias com que o bloco da captura escolhe os vizinhos certos).
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= pt.counts.x || gid.y >= pt.counts.y) {
+        return;
+    }
+    let coord = vec2<i32>(gid.xy);
+    let s = idle_surface(coord);
+    var irr = vec3<f32>(0.0);
+    var w_sum = 0.0;
+    if (s.valid) {
+        let dims = vec2<i32>(textureDimensions(idle_filter_in));
+        let dist = length(s.pos - pt.camera_pos.xyz);
+        let tol = 0.006 + 0.004 * dist;
+        let f = vec2<f32>(coord) * 0.5;
+        let base = vec2<i32>(floor(f));
+        for (var i = 0; i < 9; i = i + 1) {
+            let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
+            let c = clamp(base + off, vec2<i32>(0), dims - vec2<i32>(1));
+            let t = textureLoad(idle_filter_in, c, 0);
+            let q = idle_surface(c * i32(IDLE_CELL));
+            if (t.a <= 0.0 || !q.valid) {
+                continue;
+            }
+            let tent = max(vec2<f32>(1.5) - abs(vec2<f32>(off) - (f - floor(f))), vec2<f32>(0.0));
+            let w = tent.x * tent.y * pow(max(dot(q.geom_n, s.geom_n), 0.0), 16.0) * exp(-abs(dot(q.pos - s.pos, s.geom_n)) / tol);
+            irr = irr + t.rgb * w;
+            w_sum = w_sum + w;
+        }
+        if (w_sum > 1e-3) {
+            textureStore(idle_spec_out, coord, vec4<f32>(irr / w_sum, dist));
+            textureStore(idle_opaque_out, coord, vec4<f32>(s.geom_n, 1.0));
+            return;
+        }
+    }
+    textureStore(idle_spec_out, coord, vec4<f32>(0.0));
+    textureStore(idle_opaque_out, coord, vec4<f32>(0.0));
+}
+
+// Saiu do repouso: zera os alvos (alfa 0 = quem compõe volta a DDGI + SSR).
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_clear(@builtin(global_invocation_id) gid: vec3<u32>) {
+    textureStore(idle_spec_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
+    textureStore(idle_opaque_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
+    if (gid.x < (pt.counts.x + 1u) / IDLE_CELL && gid.y < (pt.counts.y + 1u) / IDLE_CELL) {
+        textureStore(idle_diff_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
+    }
+}

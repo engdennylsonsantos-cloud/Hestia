@@ -41,11 +41,24 @@ export interface PdfText {
   color: string;
 }
 
+/**
+ * Imagem na prancha: caixa em mm de papel. `src` identifica a imagem (a mesma da lista de desenho); `pixels` traz o RGB
+ * decodificado (8 bits por canal, linha a linha, de cima para baixo). Sem `pixels` a imagem não entra no PDF.
+ */
+export interface PdfImage {
+  at: PdfPoint;
+  w: number;
+  h: number;
+  src: string;
+  pixels?: { w: number; h: number; rgb: Uint8Array };
+}
+
 export interface PdfGroup {
   clip: PdfRect | null;
   fills: PdfFill[];
   paths: PdfPath[];
   texts: PdfText[];
+  images?: PdfImage[];
 }
 
 export interface PdfSheet {

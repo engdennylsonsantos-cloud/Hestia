@@ -112,15 +112,23 @@ pub struct ToneParams {
     /// `yzw` reservado. `x = 0` desliga a soma e o shader não lê a textura de bloom.
     pub bloom: [f32; 4],
     /// W36: `x` = índice da amostra do dither (0 na prévia; 0..N no still, cuja média cancela o
-    /// ruído); `y` = nitidez RCAS (`G-upscale`); `zw` reservado.
+    /// ruído); `y` = nitidez RCAS (`G-upscale`); `z` = dither desligado; `w` = efeitos do sol empacotados ([`pack_sun_fx`]).
     // fonte: ficha W36 (2026-11-26) — dither determinístico por amostra na captura.
     pub dither: [f32; 4],
     /// Ganho RGB do balanço de branco automático (`G-foto`, padrão `[1, 1, 1, 1]`).
     pub awb_gain: [f32; 4],
     /// Aparência fotográfica (`G-foto`): `[local_tonemap, tone_curve (0=ACES,1=AgX), look_strength, film_grain]`.
     pub photo: [f32; 4],
-    /// Efeitos físicos de lente (`G-foto`): `[chromatic_aberration, lens_flare, grain_seed, 0.0]`.
+    /// Efeitos físicos de lente (`G-foto`): `[chromatic_aberration, lens_flare, grain_seed, god_rays]`.
     pub lens_fx: [f32; 4],
+}
+
+/// Empacota brilho, estrela e reflexos do sol (0..1 cada, 8 bits) num inteiro exato de f32 (`dither.w`; o shader
+/// desempacota). Cabe nos 24 bits da mantissa; evita crescer o uniform de 96 B.
+#[must_use]
+pub fn pack_sun_fx(glow: f64, star: f64, ghosts: f64) -> f32 {
+    let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (q(glow) | (q(star) << 8) | (q(ghosts) << 16)) as f32
 }
 
 impl ToneParams {
@@ -147,11 +155,41 @@ impl ToneParams {
             bloom: [settings.effective_bloom(), 0.0, 0.0, 0.0],
             // W36: a prévia usa a amostra 0 (padrão de dither fixo); o still sobrescreve por quadro.
             // fonte: ficha W36 (2026-11-26).
-            dither: [0.0; 4],
+            dither: [
+                0.0,
+                0.0,
+                0.0,
+                pack_sun_fx(p.effective_sun_glow(), p.effective_sun_star(), p.effective_sun_ghosts()),
+            ],
             awb_gain: [1.0, 1.0, 1.0, 1.0],
             photo: [p.local_tonemap as f32, tone_curve_id, look_strength, p.film_grain as f32],
-            lens_fx: [p.chromatic_aberration as f32, p.lens_flare as f32, 0.0, 0.0],
+            lens_fx: [
+                p.chromatic_aberration as f32,
+                p.lens_flare as f32,
+                0.0,
+                p.god_rays.unwrap_or(0.0).clamp(0.0, 1.0) as f32,
+            ],
         }
+    }
+
+    /// Posição do sol na tela para os efeitos de lente dependentes do ângulo (`bloom.yzw`, reservados até aqui):
+    /// `ndc` = centro do sol em coordenadas normalizadas (`-1..1`, y para cima) e `radius_frac` = raio aparente do disco como
+    /// fração da altura da imagem. `None` (ou raio 0) desliga: o shader volta ao starburst fixo anterior.
+    #[must_use]
+    pub fn with_sun_fx(mut self, sun: Option<([f32; 2], f32)>) -> Self {
+        match sun {
+            Some((ndc, radius_frac)) if radius_frac > 0.0 && ndc[0].is_finite() && ndc[1].is_finite() => {
+                self.bloom[1] = ndc[0];
+                self.bloom[2] = ndc[1];
+                self.bloom[3] = radius_frac;
+            }
+            _ => {
+                self.bloom[1] = 0.0;
+                self.bloom[2] = 0.0;
+                self.bloom[3] = 0.0;
+            }
+        }
+        self
     }
 
     /// Mesmo uniform com a semente do grão de filme atualizada (`G-foto`).
@@ -182,6 +220,46 @@ impl ToneParams {
             vignette: 0.0,
             ..self
         }
+    }
+
+    /// Empacota supressão de dither (bit 0), aparência noturna 0..1 (bits 1..8) e compressão regional
+    /// de claros 0..1 (bits 9..16) em `dither[2]`.
+    /// Quando `strength <= 0.0` e `highlight_compress == 0`, mantém exatamente `0.0` ou `1.0` como antes.
+    #[must_use]
+    pub fn with_night_look(mut self, suppress_bayer: bool, strength: f32) -> Self {
+        let s = strength.clamp(0.0, 1.0);
+        let bit0 = u32::from(suppress_bayer);
+        let high = (self.dither[2].max(0.0).round() as u32) & !0x1FFu32;
+        let low = if s <= 0.0 {
+            bit0
+        } else {
+            let q = (s * 255.0).round() as u32;
+            bit0 | (q.max(1) << 1)
+        };
+        self.dither[2] = (high | low) as f32;
+        self
+    }
+
+    /// Empacota compressão regional de claros 0..1 (bits 9..16) em `dither[2]`.
+    #[must_use]
+    pub fn with_highlight_compress(mut self, strength: f32) -> Self {
+        let s = strength.clamp(0.0, 1.0);
+        let q = (s * 255.0).round() as u32;
+        let cur = self.dither[2].max(0.0).round() as u32;
+        let keep = cur & !(0xFFu32 << 9);
+        self.dither[2] = (keep | (q << 9)) as f32;
+        self
+    }
+
+    /// Empacota balanço de branco parcial para luz quente ~2700 K 0..1 (bits 17..23) em `dither[2]`.
+    #[must_use]
+    pub fn with_warm_wb(mut self, strength: f32) -> Self {
+        let s = strength.clamp(0.0, 1.0);
+        let q = (s * 127.0).round() as u32;
+        let cur = self.dither[2].max(0.0).round() as u32;
+        let keep = cur & !(0x7Fu32 << 17);
+        self.dither[2] = (keep | (q << 17)) as f32;
+        self
     }
 
     /// Ativa nitidez leve anti-ringing (`tone.dither.y`) direto no passe `tonemap` quando a prévia
@@ -344,6 +422,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn efeitos_do_sol_empacotam_e_ausente_usa_os_padroes() {
+        let settings = render_core::settings::RenderSettings::default();
+        let packed = ToneParams::from_settings(&settings).dither[3] as u32;
+        assert_eq!(packed & 255, 128); // brilho 0,5
+        assert_eq!((packed >> 8) & 255, 128); // estrela 0,5
+        assert_eq!((packed >> 16) & 255, 64); // reflexos 0,25
+        let photo = render_core::settings::PhotoSettings {
+            sun_glow: Some(1.0),
+            sun_star: Some(0.0),
+            sun_ghosts: Some(1.0),
+            ..Default::default()
+        };
+        let mut s = settings;
+        s.photo = Some(photo);
+        let packed = ToneParams::from_settings(&s).dither[3] as u32;
+        assert_eq!((packed & 255, (packed >> 8) & 255, (packed >> 16) & 255), (255, 0, 255));
+    }
+
+    #[test]
+    fn raios_de_luz_vao_para_lens_fx_w_e_ausente_desliga() {
+        let mut settings = render_core::settings::RenderSettings::default();
+        assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 0.0);
+        settings.photo = Some(render_core::settings::PhotoSettings {
+            god_rays: Some(0.6),
+            ..Default::default()
+        });
+        assert!((ToneParams::from_settings(&settings).lens_fx[3] - 0.6).abs() < 1e-6);
+        settings.photo = Some(render_core::settings::PhotoSettings {
+            god_rays: Some(7.0),
+            ..Default::default()
+        });
+        assert_eq!(ToneParams::from_settings(&settings).lens_fx[3], 1.0);
+    }
+
+    #[test]
     fn uniforme_tem_96_bytes_como_o_shader() {
         // spec: SPEC-POST-AA-LENTE §9.3 + G-foto — uniform de 96 B (4 f32 + 5 × vec4),
         // mesmo layout de `struct Tone` no WGSL.
@@ -384,5 +497,32 @@ mod tests {
             ToneParams::from_settings(&settings).bloom,
             ToneParams::from_settings(&settings).without_grade_look().bloom
         );
+    }
+
+    #[test]
+    fn night_look_empacota_sem_alterar_caminho_diurno() {
+        let base = ToneParams::from_settings(&render_core::settings::RenderSettings::default());
+        assert_eq!(base.with_night_look(false, 0.0).dither[2], 0.0);
+        assert_eq!(base.with_night_look(true, 0.0).dither[2], 1.0);
+        let on = base.with_night_look(false, 1.0).dither[2] as u32;
+        assert_eq!(on & 1, 0);
+        assert_eq!(on >> 1, 255);
+        let both = base.with_night_look(true, 0.5).dither[2] as u32;
+        assert_eq!(both & 1, 1);
+        assert!((both >> 1) >= 127);
+    }
+
+    #[test]
+    fn highlight_compress_e_warm_wb_empacotam_sem_conflito_com_night_look() {
+        let base = ToneParams::from_settings(&render_core::settings::RenderSettings::default());
+        let packed = base
+            .with_night_look(true, 0.5)
+            .with_highlight_compress(0.95)
+            .with_warm_wb(0.85);
+        let bits = packed.dither[2] as u32;
+        assert_eq!(bits & 1, 1, "bit de night_look invertido preservado");
+        assert_eq!((bits >> 1) & 0xFF, 128, "força do night_look preservada em bits 1..8");
+        assert!(((bits >> 9) & 0xFF) >= 240, "highlight_compress nos bits 9..16");
+        assert!(((bits >> 17) & 0x7F) >= 106, "warm_wb nos bits 17..23");
     }
 }

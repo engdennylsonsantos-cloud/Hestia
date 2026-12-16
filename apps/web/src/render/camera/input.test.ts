@@ -215,7 +215,8 @@ describe('EntradaCamera — posse do teclado', () => {
 });
 
 describe('EntradaCamera — voo e mouse', () => {
-  it('WASD move no voo com velocidade suavizada e desliza até parar ao soltar', () => {
+  it('WASD move no voo com velocidade suavizada e PARA na hora ao soltar', () => {
+    // premissa atualizada: sem inércia, a câmera para ao soltar (decisão do dono, 11/12; ver render-impl-decisoes.md)
     const a = acoesIniciais({ ...CAMERA_TESTE, target: { x: 13, y: -18, z: 10 } });
     const entrada = new EntradaCamera(a.acoes, 'fly');
     entrada.definirFoco(true);
@@ -226,11 +227,9 @@ describe('EntradaCamera — voo e mouse', () => {
     const antesDeSoltar = a.camera();
     entrada.aoKeyUp(tecla('w').evento);
     entrada.aoQuadro(16);
-    expect(a.camera()).not.toEqual(antesDeSoltar);
-    for (let i = 0; i < 200; i += 1) entrada.aoQuadro(16);
-    const parada = a.camera();
+    expect(a.camera()).toEqual(antesDeSoltar);
     entrada.aoQuadro(1000);
-    expect(a.camera()).toEqual(parada);
+    expect(a.camera()).toEqual(antesDeSoltar);
   });
 
   it('F5 preserva modo, velocidade base e pose (voo a 7 m/s e volta)', () => {
@@ -300,7 +299,8 @@ describe('EntradaCamera — voo e mouse', () => {
     expect(a.cameras.at(-1)!.target).not.toEqual(CAMERA_TESTE.target);
   });
 
-  it('arrasto da órbita solto desliza pela inércia e para', () => {
+  it('arrasto da órbita solto PARA na hora (sem inércia)', () => {
+    // premissa atualizada: sem inércia, a câmera para ao soltar (decisão do dono, 11/12; ver render-impl-decisoes.md)
     let agora = 0;
     const a = acoesIniciais();
     const entrada = new EntradaCamera(a.acoes, 'orbit', { agora: () => agora });
@@ -313,12 +313,9 @@ describe('EntradaCamera — voo e mouse', () => {
     expect(a.cameras).toHaveLength(1);
 
     entrada.aoQuadro(16);
-    expect(a.cameras).toHaveLength(2);
-    expect(a.camera().position).not.toEqual(solta.position);
-    for (let i = 0; i < 200; i += 1) entrada.aoQuadro(16);
-    const parada = a.camera();
-    entrada.aoQuadro(1000);
-    expect(a.camera()).toEqual(parada);
+    for (let i = 0; i < 20; i += 1) entrada.aoQuadro(16);
+    expect(a.cameras).toHaveLength(1);
+    expect(a.camera().position).toEqual(solta.position);
   });
 
   it('setas na órbita fazem pan; + e - dão zoom', () => {

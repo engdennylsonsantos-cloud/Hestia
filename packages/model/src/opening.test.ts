@@ -39,7 +39,7 @@ describe('famílias de abertura', () => {
   it('folhas aceitas por família: giro 1, dupla 2, correr 2, pivotante 1, vão livre 0; janela de correr 2 e 3', () => {
     expect(openingLeaves({ kind: 'door', plan: 'swing', leaves: 1 })).toEqual([1]);
     expect(openingLeaves({ kind: 'door', plan: 'double', leaves: 2 })).toEqual([2]);
-    expect(openingLeaves({ kind: 'door', plan: 'sliding', leaves: 2 })).toEqual([2, 1]);
+    expect(openingLeaves({ kind: 'door', plan: 'sliding', leaves: 2 })).toEqual([2, 1, 3, 4, 6]);
     expect(openingLeaves({ kind: 'door', plan: 'pivot', leaves: 1 })).toEqual([1]);
     expect(openingLeaves({ kind: 'door', plan: 'swing', leaves: 0 })).toEqual([0]);
     expect(openingLeaves({ kind: 'window', plan: 'sliding', leaves: 3 })).toEqual([2, 3, 4]);
@@ -103,7 +103,7 @@ describe('regra do tipo no comando', () => {
 
 describe('vão bruto, alizar, peitoril e vergas do tipo', () => {
   it('sem os campos, o vão bruto é o do tipo e os acabamentos não existem', () => {
-    const t = tipo('ot_j120');
+    const t: OpeningType = { ...tipo('ot_j120'), sillBoard: undefined };
     expect(openingRough(t)).toEqual({ width: 1.2, height: 1.2 });
     expect(openingCasing(t)).toBeNull();
     expect(openingSillBoard(t)).toBeNull();

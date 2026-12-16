@@ -2,6 +2,8 @@ import { planAnnotationsOf, type AreaPlanAnnotations } from './areaPlan.ts';
 import { graphicsIssues, planGraphicsOf, planHiddenOf, viewHiddenIssues, type ViewGraphics, type ViewHidden } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
 import { newId } from './ids.ts';
+import type { FiltroSistemasVista } from './mep029Tipos.ts';
+import type { PlanProjection } from './projections.ts';
 import type { Id, Project } from './types.ts';
 
 /**
@@ -90,10 +92,18 @@ export interface PlanView {
   graphics?: ViewGraphics;
   /** Hide in View desta planta. */
   hidden?: ViewHidden;
+  /** Filtro de sistemas desta planta (ficha M60); ausente = todos os sistemas normais. */
+  sistemas?: FiltroSistemasVista;
+  /** Conjunto de símbolos desta planta; ausente = o do projeto. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntoSimbolosId?: Id;
   /** Desvios do predefinido de tons da disciplina (a tabela de predefinidos entra na etapa 3.1). */
   tones?: Partial<Record<Discipline, TomOuApresentacao>>;
   /** Cotas, textos, detalhes e etiquetas da própria planta. */
   annotations?: PlanViewAnnotations;
+  /**
+   * Projeções entre plantas desta planta de piso; ausente = a linha predefinida, vazia = nenhuma (ver `projections.ts`).
+   */
+  projections?: PlanProjection[];
 }
 
 /** Planta resolvida: o que a planta padrão do nível ou uma `PlanView` entregam já com os padrões aplicados. */
@@ -182,7 +192,7 @@ export function planViewIssues(p: Pick<Project, 'levels'> & Partial<Pick<Project
     if (plan.tones === null || typeof plan.tones !== 'object' || Array.isArray(plan.tones)) out.push('Os tons da planta precisam ser um objeto disciplina → tom.');
     else
       for (const [d, tone] of Object.entries(plan.tones)) {
-        if (!isDiscipline(d)) out.push(`Tom para disciplina inválida: "${d}".`);
+        if (!disciplinaConhecida(p, d)) out.push(`Tom para disciplina inválida: "${d}".`);
         else if (!isTomOuApresentacao(tone)) out.push(`Tom inválido para ${d}: "${String(tone)}".`);
       }
   }

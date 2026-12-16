@@ -1,4 +1,4 @@
-import { useId, useMemo, type ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { useT } from '../editor/i18n.ts';
 import { previewMiniatureSvg } from './dialogs/openingType/previewViews.ts';
 import {
@@ -16,12 +16,14 @@ import {
   type LineStyle,
   type Material,
   type OpeningType,
+  type PoolType,
   type RampType,
   type RoofType,
   type SlabType,
   type StairType,
   type TagFamily,
   type TipoGuardaCorpo,
+  type TipoBrise,
   type WallType,
 } from '@hestia/model';
 import { FloorSectionPreview } from './dialogs/FloorSectionPreview.tsx';
@@ -35,6 +37,7 @@ import { formatQuantity, type ResolvedUnits } from '@hestia/model';
 import { useUnits } from './useUnits.ts';
 import { SlabSectionPreview } from './dialogs/SlabSectionPreview.tsx';
 import { StairSectionPreview } from './dialogs/StairSectionPreview.tsx';
+import { MINIATURA_LG, MINIATURA_SM } from './miniaturas.ts';
 
 /** Tipo a desenhar, com o que cada desenho precisa. Os materiais valem para as camadas (parede, piso, laje, forro, telhado). */
 export type PreviewSubject =
@@ -45,7 +48,8 @@ export type PreviewSubject =
   | { kind: 'roof'; type: RoofType; materials: Record<string, Material> }
   | { kind: 'stair'; type: StairType }
   | { kind: 'ramp'; type: RampType }
-  | { kind: 'door' | 'window'; type: OpeningType }
+  /** Materiais do projeto: só as informações da lista/cartão usam (nome do material e do vidro). */
+  | { kind: 'door' | 'window'; type: OpeningType; materials?: Record<string, Material> }
   /** Tipo de guarda-corpo: a miniatura desenha a elevação do tipo (altura, trilhos, corrimãos e preenchimento). */
   | { kind: 'railing'; type: TipoGuardaCorpo }
   /** Família de cota: a miniatura desenha a cota com o estilo da família (sem tipo nem código). */
@@ -53,6 +57,8 @@ export type PreviewSubject =
   | { kind: 'line'; type: LineStyle }
   /** Família de etiqueta: a miniatura desenha o contorno, o fundo e o modelo preenchido. */
   | { kind: 'tag'; family: TagFamily }
+  | { kind: 'pool'; type: PoolType }
+  | { kind: 'brise'; type: TipoBrise }
   | { kind: 'column'; type: ColumnType }
   | { kind: 'beam'; type: BeamType }
   | { kind: 'footing'; type: FootingType };
@@ -91,6 +97,10 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
       return `${formatQuantity(units, 'smallLength', s.type.width, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.depth)}`;
     case 'footing':
       return `${formatQuantity(units, 'length', s.type.width, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.length, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.thickness)}`;
+    case 'pool':
+      return `${formatQuantity(units, 'length', s.type.defaultWidth, { withUnit: false })} × ${formatQuantity(units, 'length', s.type.defaultLength)}`;
+    case 'brise':
+      return `${formatQuantity(units, 'smallLength', s.type.secaoRipas.largura, { withUnit: false })} × ${formatQuantity(units, 'smallLength', s.type.secaoRipas.espessura)}`;
     case 'stair':
     case 'ramp':
     case 'railing':
@@ -101,10 +111,11 @@ function dimsOf(s: PreviewSubject, units: ResolvedUnits): string | null {
   }
 }
 
-/** Desenho do tipo: reaproveita os cortes das abas dos diálogos; porta e janela são elevações ilustrativas. */
-function Drawing({ subject, compact = false }: { subject: PreviewSubject; compact?: boolean }): ReactElement {
-  // Id estável por instância: as definições de padrão e marcador do SVG não colidem entre prévias na mesma tela.
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+/** Tamanho da miniatura: a pequena do botão do seletor e a grande das listas/galerias. */
+export type ThumbSize = 'sm' | 'lg';
+
+/** Desenho do tipo: reaproveita os cortes das abas dos diálogos; porta e janela são a elevação do modelo único. */
+function Drawing({ subject, compact = false, thumbSize }: { subject: PreviewSubject; compact?: boolean; thumbSize?: ThumbSize }): ReactElement {
   switch (subject.kind) {
     case 'wall':
       return <SectionPreview type={subject.type} materials={subject.materials} />;
@@ -128,6 +139,10 @@ function Drawing({ subject, compact = false }: { subject: PreviewSubject; compac
       return <LineTypePreview type={subject.type} compact={compact} />;
     case 'tag':
       return <TagFamilyPreview family={subject.family} compact />;
+    case 'pool':
+      return <PoolThumb type={subject.type} />;
+    case 'brise':
+      return <BriseThumb type={subject.type} />;
     case 'column':
       return <ColumnDrawing t={subject.type} />;
     case 'beam':
@@ -135,9 +150,8 @@ function Drawing({ subject, compact = false }: { subject: PreviewSubject; compac
     case 'footing':
       return <FootingDrawing t={subject.type} />;
     case 'door':
-      return temForma(subject.type) ? <ShapedOpeningDrawing t={subject.type} /> : <DoorDrawing t={subject.type} uid={uid} />;
     case 'window':
-      return temForma(subject.type) ? <ShapedOpeningDrawing t={subject.type} /> : <WindowDrawing t={subject.type} uid={uid} />;
+      return <OpeningDrawing t={subject.type} compact={compact} thumbSize={thumbSize} />;
   }
 }
 
@@ -145,21 +159,37 @@ function Drawing({ subject, compact = false }: { subject: PreviewSubject; compac
 export const temForma = (t: Pick<OpeningType, 'shape'>): boolean => t.shape !== undefined && t.shape.kind !== 'rect';
 
 /**
- * Elevação de um tipo com forma (arco, círculo, empena...): o mesmo desenho da prévia do diálogo (projeto mínimo + seção,
- * modelo único do motor, com caixilho, folhas, vidros, divisões, almofadas e ferragens recortados pelo contorno). O desenho
- * esquemático acima só conhece o retângulo e perderia a forma. Em cache por assinatura visual do tipo.
+ * Elevação de um tipo de porta/janela: o MESMO pipeline da prévia do diálogo (projeto mínimo + seção, modelo único do
+ * motor). A miniatura usa o visual sombreado para levar a cor real do batente, da folha e do vidro (por `glassKind`), e
+ * o enquadramento/traço próprios do tamanho alvo. Forma, plano, folhas, divisões, bandeira, composição e soleira já vêm
+ * do modelo. Em cache por assinatura visual do tipo.
  */
-function ShapedOpeningDrawing({ t }: { t: OpeningType }): ReactElement {
+function OpeningDrawing({ t, compact, thumbSize }: { t: OpeningType; compact: boolean; thumbSize?: ThumbSize }): ReactElement {
   const { lang } = useT();
+  const small = thumbSize === 'sm';
+  const width = compact ? (small ? MINIATURA_SM.largura : MINIATURA_LG.largura) : 200;
+  const height = compact ? (small ? MINIATURA_SM.altura : MINIATURA_LG.altura) : 120;
   const svg = useMemo(() => {
     try {
       // Sem <title>: o nome do tipo já está ao lado e o título entraria no texto do botão da lista.
-      return previewMiniatureSvg(t, 200, 120, lang).replace(/<title>[^<]*<\/title>/, '');
+      return previewMiniatureSvg(t, width, height, lang, {
+        visual: 'shaded',
+        margin: compact ? (small ? 0.1 : 0.12) : 0.3,
+        strokeScale: compact ? (small ? 0.6 : 0.7) : 1,
+      }).replace(/<title>[^<]*<\/title>/, '');
     } catch {
       return '';
     }
-  }, [t, lang]);
-  return <span className="rv-shaped" data-shape={t.shape?.kind} dangerouslySetInnerHTML={{ __html: svg }} />;
+  }, [t, lang, width, height, compact, small]);
+  const shaped = temForma(t);
+  // A classe `rv-shaped` continua marcando só os vãos com forma (testes e estilo); os retangulares usam `rv-mini`.
+  return (
+    <span
+      className={shaped ? 'rv-shaped' : 'rv-mini'}
+      data-shape={shaped ? t.shape?.kind : undefined}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
 }
 
 /** Prévia da paleta e do diálogo: fundo claro nos dois temas, código no canto inferior esquerdo e dimensões à direita. */
@@ -176,12 +206,60 @@ export function TypePreview({ subject }: { subject: PreviewSubject }): ReactElem
   );
 }
 
-/** Miniatura do tipo (38 × 26), usada na lista e no botão do seletor. Decorativa: o nome do tipo vem ao lado. */
-export function TypeThumb({ subject }: { subject: PreviewSubject }): ReactElement {
+/**
+ * Miniatura do tipo, usada no botão do seletor (pequena) e na lista/galerias (grande). Decorativa: o nome do tipo vem ao lado.
+ * Os tamanhos vêm de `miniaturas.ts`, os mesmos das variáveis CSS `--thumb-sm-*`/`--thumb-lg-*`.
+ */
+export function TypeThumb({ subject, size = 'lg' }: { subject: PreviewSubject; size?: ThumbSize }): ReactElement {
   return (
-    <span className="rv-thumb" aria-hidden="true">
-      <Drawing subject={subject} compact />
+    <span className={`rv-thumb rv-thumb-${size}`} aria-hidden="true">
+      <Drawing subject={subject} compact thumbSize={size} />
     </span>
+  );
+}
+
+/** Tamanho em pixels de cada miniatura; os mesmos números das variáveis CSS `--thumb-*`. */
+export const TAMANHO_MINIATURA: Record<ThumbSize, { largura: number; altura: number }> = {
+  sm: MINIATURA_SM,
+  lg: MINIATURA_LG,
+};
+
+/** Desenho do tipo em tamanho de leitura, para o cartão de detalhes (sem o chip de código e as dimensões). */
+export function TypeDrawing({ subject }: { subject: PreviewSubject }): ReactElement {
+  return <Drawing subject={subject} />;
+}
+
+/** Miniatura esquemática do brise: ripas verticais ou horizontais do tipo. */
+function BriseThumb({ type }: { type: TipoBrise }): ReactElement {
+  const W = 120, H = 80;
+  const n = type.direcaoRipas === 'vertical' ? 10 : 6;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <g stroke="currentColor" fill="none">
+        <line x1="8" y1="72" x2="112" y2="72" strokeOpacity="0.5" />
+        {Array.from({ length: n }, (_, i) => {
+          if (type.direcaoRipas === 'vertical') {
+            const x = 12 + (i * 96) / Math.max(1, n - 1);
+            return <line key={i} x1={x} y1="10" x2={x} y2="72" strokeWidth="2" />;
+          }
+          const y = 14 + (i * 56) / Math.max(1, n - 1);
+          return <line key={i} x1="8" y1={y} x2="112" y2={y} strokeWidth="2" />;
+        })}
+      </g>
+    </svg>
+  );
+}
+
+/** Miniatura esquemática da piscina: borda, água e profundidade do tipo. */
+function PoolThumb({ type }: { type: PoolType }): ReactElement {
+  return (
+    <svg viewBox="0 0 120 80" width="100%" height="100%" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <rect x="10" y="18" width="100" height="44" rx="14" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="18" y="25" width="84" height="30" rx="9" fill="currentColor" fillOpacity="0.16" />
+      <path d="M22 37q8-5 16 0t16 0 16 0 16 0 16 0" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M34 62v8M86 62v8M34 70h52" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <text x="60" y="76" textAnchor="middle" className="ic-tx">{type.code}</text>
+    </svg>
   );
 }
 
@@ -219,118 +297,6 @@ function RailingThumb({ type }: { type: TipoGuardaCorpo }): ReactElement {
         <line x1={X0} y1={BASE} x2={X0} y2={y(type.altura)} strokeWidth={2.5} />
         <line x1={X1} y1={BASE} x2={X1} y2={y(type.altura)} strokeWidth={2.5} />
       </g>
-    </svg>
-  );
-}
-
-/** Porta em elevação: folhas com painéis e maçaneta, sentido de correr, eixo do pivô e vão livre sem folha. */
-function DoorDrawing({ t, uid }: { t: OpeningType; uid: string }): ReactElement {
-  const { t: tr } = useT();
-  const s = Math.min(92 / t.height, 150 / t.width);
-  const W = t.width * s;
-  const H = t.height * s;
-  const x0 = 100 - W / 2;
-  const y0 = 108 - H;
-  const fw = Math.max(2.2, 0.05 * s);
-  const n = Math.max(t.leaves, 1);
-  const lw = (W - 2 * fw) / n;
-  const hatch = `${uid}-hh`;
-  const arrow = `${uid}-ar`;
-  const leaves = Array.from({ length: t.leaves === 0 ? 0 : n }, (_, i) => {
-    const lx = x0 + fw + i * lw + (t.plan === 'sliding' && i === 1 ? -lw * 0.15 : 0);
-    const kx = t.plan === 'double' ? (i === 0 ? lx + lw - 4 : lx + 4) : lx + lw - 5;
-    return (
-      <g key={i}>
-        <rect x={lx} y={y0 + fw} width={lw} height={H - fw} fill="#b98a5b" stroke="#5c4128" strokeWidth={0.8} />
-        <rect x={lx + lw * 0.15} y={y0 + fw + 5} width={lw * 0.7} height={(H - fw) * 0.38} fill="none" stroke="#7a5a37" strokeWidth={0.6} />
-        <rect x={lx + lw * 0.15} y={y0 + fw + (H - fw) * 0.5} width={lw * 0.7} height={(H - fw) * 0.42} fill="none" stroke="#7a5a37" strokeWidth={0.6} />
-        {t.plan !== 'pivot' && <circle cx={kx} cy={y0 + H * 0.52} r={1.7} fill="#ecc66a" stroke="#6b5420" strokeWidth={0.4} />}
-      </g>
-    );
-  });
-  return (
-    <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr('prc_aria_door_preview')}>
-      <defs>
-        <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,.35)" strokeWidth={1} />
-        </pattern>
-        <marker id={arrow} markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
-          <path d="M0 0 L6 3 L0 6z" fill="#0078d4" />
-        </marker>
-      </defs>
-      <rect x={8} y={12} width={184} height={96} fill={`url(#${hatch})`} opacity={0.18} />
-      <line x1={8} y1={108} x2={192} y2={108} stroke="#4a5568" strokeWidth={1.4} />
-      <rect x={x0} y={y0} width={W} height={H} fill="#fafcfd" />
-      {t.leaves === 0 ? (
-        <>
-          <rect x={x0} y={y0} width={W} height={H} fill="none" stroke="#2d3748" strokeDasharray="4 3" />
-          <text x={100} y={y0 + H / 2} textAnchor="middle" fontSize={9} fill="#718096">{tr('prc_msg_open_void')}</text>
-        </>
-      ) : (
-        <>
-          {leaves}
-          {t.plan === 'pivot' && <line x1={x0 + W * 0.42} y1={y0 - 4} x2={x0 + W * 0.42} y2={y0 + H + 4} stroke="#d13438" strokeDasharray="3 2" />}
-          {t.plan === 'sliding' && (
-            <path d={`M${x0 + 8} ${y0 + H * 0.2} h${W - 16}`} stroke="#0078d4" strokeWidth={1.2} markerStart={`url(#${arrow})`} markerEnd={`url(#${arrow})`} />
-          )}
-        </>
-      )}
-      <rect x={x0} y={y0} width={W} height={H} fill="none" stroke="#5c4128" strokeWidth={fw} />
-    </svg>
-  );
-}
-
-/** Janela em elevação: vidro com degradê, folhas (maxim-ar tracejado, correr com seta) e peitoril. */
-function WindowDrawing({ t, uid }: { t: OpeningType; uid: string }): ReactElement {
-  const { t: tr } = useT();
-  const s = Math.min(70 / t.height, 150 / t.width);
-  const W = t.width * s;
-  const H = t.height * s;
-  const x0 = 100 - W / 2;
-  const y0 = 60 - H / 2;
-  const fw = Math.max(2, 0.05 * s);
-  const n = Math.max(t.leaves, 1);
-  const lw = (W - 2 * fw) / n;
-  const hatch = `${uid}-hh`;
-  const glass = `${uid}-gl`;
-  const arrow = `${uid}-ar`;
-  const leaves = Array.from({ length: t.leaves === 0 ? 0 : n }, (_, i) => {
-    const lx = x0 + fw + i * lw;
-    return (
-      <g key={i}>
-        <rect x={lx} y={y0 + fw} width={lw} height={H - 2 * fw} fill="none" stroke="#6c7782" strokeWidth={Math.max(1.2, fw * 0.7)} />
-        {t.plan === 'casement' && (
-          <path d={`M${lx} ${y0 + fw} L${lx + lw} ${y0 + H / 2} L${lx} ${y0 + H - fw}`} fill="none" stroke="#4a5568" strokeWidth={0.7} strokeDasharray="3 2" />
-        )}
-        {t.plan === 'sliding' && <path d={`M${lx + 5} ${y0 + H / 2} h${lw - 10}`} stroke="#0078d4" strokeWidth={1} markerEnd={`url(#${arrow})`} />}
-        {(t.plan === 'fixed' || t.plan === 'sliding') && (
-          <path d={`M${lx + lw * 0.2} ${y0 + H * 0.85} L${lx + lw * 0.55} ${y0 + H * 0.2}`} stroke="#fff" strokeOpacity={0.7} strokeWidth={2} />
-        )}
-      </g>
-    );
-  });
-  return (
-    <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" role="img" aria-label={tr('prc_aria_window_preview')}>
-      <defs>
-        <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,.35)" strokeWidth={1} />
-        </pattern>
-        <linearGradient id={glass} x1="0" y1="0" x2="1" y2="1">
-          <stop offset={0} stopColor="#d6ecfa" />
-          <stop offset={1} stopColor="#9ccbe6" />
-        </linearGradient>
-        <marker id={arrow} markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto">
-          <path d="M0 0 L6 3 L0 6z" fill="#0078d4" />
-        </marker>
-      </defs>
-      <rect x={8} y={8} width={184} height={104} fill={`url(#${hatch})`} opacity={0.18} />
-      <rect x={x0} y={y0} width={W} height={H} fill={`url(#${glass})`} />
-      {t.leaves === 0 && (
-        <text x={100} y={y0 + H / 2} textAnchor="middle" fontSize={9} fill="#4a5568">{tr('prc_msg_void_no_frame')}</text>
-      )}
-      {leaves}
-      <rect x={x0} y={y0} width={W} height={H} fill="none" stroke="#6c7782" strokeWidth={fw} />
-      <rect x={x0 - 3} y={y0 + H + fw / 2} width={W + 6} height={3} fill="#8d98a3" stroke="#4a5568" strokeWidth={0.5} />
     </svg>
   );
 }

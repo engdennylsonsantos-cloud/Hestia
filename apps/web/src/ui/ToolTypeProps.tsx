@@ -17,15 +17,15 @@ import {
   tagFamiliesOf,
   textFamiliesOf,
 } from '@hestia/model';
-import { DEFAULT_RAMP_OPTIONS, DEFAULT_STAIR_RUN_OPTIONS, stairTypeForShape, stairTypeId, stairTypesForShape, tipoGuardaCorpoValido } from '@hestia/tools';
+import { DEFAULT_RAMP_OPTIONS, DEFAULT_STAIR_RUN_OPTIONS, stairTypeForShape, stairTypeId, stairTypesForShape, tipoBriseValido, tipoGuardaCorpoValido } from '@hestia/tools';
 import type { ReactElement } from 'react';
 import { TypeSelector } from './TypeSelector.tsx';
 import { LineTypeSelector } from './LineStyleFields.tsx';
-import { beamOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, openingOptions, openingOptionsDaCortina, railingOptions, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
+import { beamOptions, briseOptions, ceilingOptions, columnOptions, dimensionOptions, floorOptions, footingOptions, openingOptions, openingOptionsDaCortina, railingOptions, rampOptions, roofOptions, slabOptions, stairOptions, tagOptions, wallOptions } from './typeOptions.ts';
 import { setStairOpt } from './StairOptionsBar.tsx';
 
 /** Ferramentas de colocação com tipo: a paleta mostra o tipo escolhido antes de desenhar (o mesmo valor da barra de opções). */
-export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'column' | 'beam' | 'footing' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag' | 'detailLine';
+export type ToolTypeKind = 'wall' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'roofextrusion' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'brise' | 'column' | 'beam' | 'footing' | 'dimension' | 'text' | 'spotElevation' | 'spotCoordinate' | 'revisionCloud' | 'northArrow' | 'tag' | 'detailLine';
 const TOOL_TYPE_LABEL = {
   wall: 'prb_place_wall',
   door: 'prb_place_door',
@@ -42,6 +42,7 @@ const TOOL_TYPE_LABEL = {
   stairrun: 'prb_place_stair',
   ramp: 'prb_place_ramp',
   railing: 'cvn_cat_railing',
+  brise: 'cvn_cat_brise',
   column: 'tool_column',
   beam: 'tool_beam',
   footing: 'tool_footing',
@@ -146,6 +147,13 @@ export function ToolTypeProps({ tool }: { tool: ToolTypeKind }): ReactElement {
       return (
         <TypeSelector categoryLabel={categoryLabel} triggerId="prop-railingtype" label={t('gc6b_type')} options={railingOptions(p, useI18n.getState().lang)} selectedId={rid}
           onSelect={(id) => setOpt({ railingTypeId: id })} onEdit={() => edit('guardaCorpoType', rid ?? undefined)} />
+      );
+    }
+    case 'brise': {
+      const bid = tipoBriseValido(p, o.briseTypeId);
+      return (
+        <TypeSelector categoryLabel={categoryLabel} triggerId="prop-brisetype" label={t('brise_type')} options={briseOptions(p, useI18n.getState().lang)} selectedId={bid}
+          onSelect={(id) => setOpt({ briseTypeId: id })} onEdit={() => document.getElementById('brise-tipo')?.scrollIntoView({ block: 'nearest' })} />
       );
     }
     case 'column':

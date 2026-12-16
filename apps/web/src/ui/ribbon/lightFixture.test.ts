@@ -48,8 +48,10 @@ describe('faixa: Sistemas ▸ Elétrico ▸ Luminária (L4)', () => {
     expect(itens.some((it) => it.kind === 'action' && it.action === 'lightFixture')).toBe(true);
     const emBreve = itens.filter((it) => it.kind === 'soon' && txt(it.label, 'pt') === 'Luminária');
     expect(emBreve).toHaveLength(0);
-    // Os outros botões do painel continuam no roteiro.
-    expect(itens.filter((it) => it.kind === 'soon').map((it) => txt(it.label, 'pt'))).toEqual(['Eletroduto', 'Bandeja']);
+    // O Eletroduto e a Bandeja viraram ferramentas reais na integração MEP: nada do painel segue como "em breve".
+    expect(itens.some((it) => it.kind === 'tool' && it.tool === 'eletroduto')).toBe(true);
+    expect(itens.some((it) => it.kind === 'tool' && it.tool === 'bandeja')).toBe(true);
+    expect(itens.filter((it) => it.kind === 'soon')).toEqual([]);
   });
 
   it('o rótulo da ação é Luminária/Lighting e ela não vale na prancha', () => {

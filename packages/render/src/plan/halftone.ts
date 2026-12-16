@@ -1,6 +1,6 @@
 import { union, type MultiPolygon } from '@hestia/geom';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, type ResolvedLevel } from '@hestia/engine';
-import { isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
+import { brisePecasMundo, isBrise, isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
 import { planViewOf } from './view.ts';
 import { planIdOf } from './planContext.ts';
 import { escadasDoNivel, lajesDoNivel, pisosDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -13,6 +13,7 @@ import { massaOps } from './massa.ts';
 import { mix } from './color.ts';
 import { planStyleOf } from './style.ts';
 import { contornoDaCortina } from './cortina.ts';
+import { contornoDoGenerico } from './genericoContorno.ts';
 import type { PlanInput } from './build.ts';
 import type { PlanOps, StrokeOp } from './types.ts';
 
@@ -88,12 +89,17 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
       addRings(m);
       continue;
     }
+    if (isBrise(e)) {
+      for (const peca of brisePecasMundo(p, e)) traco(peca.poligono, true);
+      continue;
+    }
     if (isComponent(e)) {
       for (const ring of pegadaDoComponente(p, e).flat()) traco(ring, true);
       continue;
     }
-    if (isGeneric(e) && e.outline?.length) {
-      traco(e.outline, true);
+    if (isGeneric(e)) {
+      const contorno = contornoDoGenerico(e);
+      if (contorno.length >= 3) traco(contorno, true);
       continue;
     }
     if (isCad(e)) for (const path of e.paths) if (path.pts.length >= 2) traco(path.pts, path.closed);

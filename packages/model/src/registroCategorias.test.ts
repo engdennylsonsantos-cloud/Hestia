@@ -15,6 +15,8 @@ import {
   makeFloor,
   makeFooting,
   makeGuardaCorpo,
+  makeBrise,
+  DEFAULT_TIPO_BRISE_ID,
   makeLot,
   makeMass,
   makeRamp,
@@ -52,6 +54,7 @@ const ESPERADO_REGISTRO: Record<GraphicsCategory, ElementDiscipline> = {
   roof: 'arquitetura',
   stair: 'arquitetura',
   railing: 'arquitetura',
+  brise: 'arquitetura',
   mass: 'arquitetura',
   site: 'arquitetura',
   lot: 'arquitetura',
@@ -63,6 +66,7 @@ const ESPERADO_REGISTRO: Record<GraphicsCategory, ElementDiscipline> = {
   footing: 'estrutura',
   ceiling: 'arquitetura',
   ramp: 'arquitetura',
+  pool: 'arquitetura',
   component: 'arquitetura',
   plumbingFixture: 'hidrossanitario',
   electricalFixture: 'eletrico',
@@ -80,7 +84,9 @@ const ESPERADO_POR_KIND: Record<Element['kind'], GraphicsCategory> = {
   roof: 'roof',
   stair: 'stair',
   ramp: 'ramp',
+  pool: 'pool',
   railing: 'railing',
+  brise: 'brise',
   mass: 'mass',
   room: 'room',
   furniture: 'component',
@@ -125,9 +131,11 @@ const ELEMENTO: Record<Element['kind'], () => Element> = {
     }),
     order: 0,
   }),
+  brise: () => ({ ...makeBrise({ id: 'e', levelId: LV, typeId: DEFAULT_TIPO_BRISE_ID, a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 0 }),
   mass: () => ({ ...makeMass({ id: 'e', levelId: LV, secoes: [] }), order: 0 }),
   room: () => ({ ...makeRoom({ id: 'e', levelId: LV, name: 'Sala', number: '1', point: { x: 1, y: 1 } }), order: 0 }),
   furniture: () => parcial('furniture'),
+  pool: () => parcial('pool'),
   component: () => parcial('component', 'fam_exemplo'),
   column: () => ({ ...makeColumn({ id: 'e', typeId: 'ct_conc_20x40', levelId: LV, at: { x: 0, y: 0 } }), order: 0 }),
   beam: () => ({ ...makeBeam({ id: 'e', typeId: 'bt_conc_20x40', levelId: LV, a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 0 }),
@@ -158,6 +166,7 @@ describe('categoria de todo kind existe no registro (checklist, item 2)', () => 
   it('a tabela cobre todos os kinds da união Element, sem sobras nem faltas', () => {
     expect(Object.keys(ESPERADO_POR_KIND).sort()).toEqual([
       'beam',
+      'brise',
       'cad',
       'ceiling',
       'column',
@@ -169,6 +178,7 @@ describe('categoria de todo kind existe no registro (checklist, item 2)', () => 
       'generic',
       'lot',
       'mass',
+      'pool',
       'railing',
       'ramp',
       'roof',
@@ -245,7 +255,7 @@ const ESPERADO_ORDEM: readonly ElementDiscipline[] = ['arquitetura', 'estrutura'
 const ESPERADO_GRUPOS: Array<{ disciplina: ElementDiscipline; categorias: GraphicsCategory[] }> = [
   {
     disciplina: 'arquitetura',
-    categorias: ['wall', 'door', 'window', 'floor', 'roof', 'stair', 'railing', 'mass', 'site', 'lot', 'room', 'ceiling', 'ramp', 'component'],
+    categorias: ['wall', 'door', 'window', 'floor', 'roof', 'stair', 'railing', 'brise', 'mass', 'site', 'lot', 'room', 'ceiling', 'ramp', 'pool', 'component'],
   },
   { disciplina: 'estrutura', categorias: ['slab', 'column', 'beam', 'footing'] },
   { disciplina: 'hidrossanitario', categorias: ['plumbingFixture'] },
@@ -277,8 +287,8 @@ describe('categoriasPorDisciplina (adendo 3, decisão 2)', () => {
   it('cobre todas as categorias, cada uma exatamente uma vez, sem sobras', () => {
     const grupos = categoriasPorDisciplina();
     const planas = grupos.flatMap((g) => g.categorias);
-    expect(planas.length).toBe(23);
-    expect(new Set(planas).size).toBe(23);
+    expect(planas.length).toBe(25);
+    expect(new Set(planas).size).toBe(25);
     expect([...planas].sort()).toEqual([...GRAPHICS_CATEGORIES].sort());
   });
 

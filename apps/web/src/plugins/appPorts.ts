@@ -1,9 +1,11 @@
 import { newId, pluginProjectUid, pluginViewOverrides, type Id } from '@hestia/model';
-import { PluginHost, RENDERER_CAPABILITIES, type CameraPort, type HostPorts, type OverridesPort, type PluginEntry, type ScenePort } from '@hestia/plugin-api';
+import { PluginHost, type CameraPort, type HostPorts, type OverridesPort, type ScenePort } from '@hestia/plugin-api';
 import { editor } from '../editor/controller.ts';
 import { aplicarCamera3DAoVivo, camera3DAtual, lerCena3D, prepararCena3D } from '../editor/vista3dAoVivo.ts';
 import { safeGet, safeSet } from '../editor/storage.ts';
 import { appDataPort, appModelPort } from './appModelPort.ts';
+import { appActionDeps } from './appActionPorts.ts';
+import { createActionPort, createCapturePort, createSessionPort } from './actionPorts.ts';
 import { fromSceneCamera, toSceneCamera } from './cameraConvert.ts';
 import { buildSceneContent } from './sceneExport.ts';
 import { aoCarregarCatalogo, baseAtual, carregarCatalogo, catalogoEmCache, PREFIXO_CATALOGO } from '../editor/texturasOnline.ts';
@@ -78,18 +80,12 @@ const overridesPort: OverridesPort = {
   },
 };
 
-export const hostPorts: HostPorts = { scene: scenePort, camera: cameraPort, overrides: overridesPort, model: appModelPort, data: appDataPort }; // SUPLEMENTOS:
-
-/** Entrada embutida do renderizador arquitetônico independente: endereço padrão, desabilitado até o usuário habilitar. */
-export const RENDERER_ENTRY: PluginEntry = {
-  key: 'renderer-local',
-  label: 'Renderizador arquitetônico',
-  endpoint: { host: '127.0.0.1', port: 47800 },
-  enabled: false,
-  grants: [],
-  suggested: [...RENDERER_CAPABILITIES],
-  expectedKind: 'renderer',
-  builtin: true,
+export const hostPorts: HostPorts = {
+  scene: scenePort, camera: cameraPort, overrides: overridesPort, model: appModelPort, data: appDataPort, // SUPLEMENTOS:
+  // ADR 0060: ações, sessões e captura, prontas para o protocolo externo (o 1.1 ainda não as transporta).
+  actions: createActionPort(appActionDeps.actions),
+  session: createSessionPort(appActionDeps.sessions),
+  capture: createCapturePort(appActionDeps.capture),
 };
 
 let host: PluginHost | null = null;
@@ -98,9 +94,9 @@ let host: PluginHost | null = null;
 export function pluginHost(): PluginHost {
   host ??= new PluginHost({
     ports: hostPorts,
+    builtins: [],
     connect: connectWebSocket,
     store: { get: safeGet, set: safeSet },
-    builtins: [RENDERER_ENTRY],
     // Pareamento por token: obrigatório em uso real; opcional só em desenvolvimento (a tela avisa).
     tokenPolicy: politicaDoToken(),
     getToken: lerToken,

@@ -8,6 +8,8 @@ import type { FloorResolveOptions } from './floors.ts';
 import { coverUnderside, cutStairOpenings } from './stairOpenings.ts';
 import { holesFor, openingsOnLevel } from './levelOpenings.ts';
 import { despachanteDeLajes } from './resolveDespacho.ts';
+import { poolHolesForSlab } from './pool.ts';
+import { aberturasVerticaisNoZ, projetoComAberturaVertical } from './componentes/aberturaVertical.ts';
 
 /** Cota da face superior da inclinação: definida no modelo (a validação também a usa). */
 export { slabRiseAt } from '@hestia/model';
@@ -53,7 +55,7 @@ export interface ResolvedSlab {
  */
 export function resolveSlabs(p: Project, levelId: Id, opts: FloorResolveOptions = {}): ResolvedSlab[] {
   // Fatia B do kernel Rust (0050, B5): só a chamada padrão é despachada.
-  const d = despachanteDeLajes();
+  const d = projetoComAberturaVertical(p) ? null : despachanteDeLajes();
   return d && Object.keys(opts).length === 0 ? d(p, levelId, () => resolveSlabsTs(p, levelId, opts)) : resolveSlabsTs(p, levelId, opts);
 }
 
@@ -104,7 +106,11 @@ function calcularLajes(p: Project, levelId: Id, opts: FloorResolveOptions): Reso
     });
     const bottomZ = z;
     const core = layerCoreFlags(type.layers);
-    const base: MultiPolygon = [[boundary, ...holes]];
+    // Piscina no mesmo nível recorta a laje (decisão do dono, 13/12): o contorno externo vira furo.
+    const poolHoles = poolHolesForSlab(p, s);
+    // Componentes com abertura vertical (0.2.9): a chaminé que atravessa a laje abre o furo da seção + folga.
+    const componentHoles = aberturasVerticaisNoZ(p, topZ, [[boundary, ...holes]]);
+    const base: MultiPolygon = [[boundary, ...holes, ...poolHoles, ...componentHoles]];
     const underside = coverUnderside(bottomZ, s.slope, [boundary, ...holes]);
     const cut = memoCut((m) => cutStairOpenings(m, holesFor(openings, underside)));
     const polygon = cut(base);

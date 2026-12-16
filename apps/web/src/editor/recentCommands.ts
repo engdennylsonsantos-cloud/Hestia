@@ -7,22 +7,41 @@ import { useUi } from './state.ts';
 /** Quantos comandos recentes o menu mostra (o Revit mostra até 5; aqui 8 para não perder o que se usou antes). */
 const MAX_RECENT = 8;
 
+/** Comando que não é uma ferramenta do registro (ex.: colocar uma família da biblioteca): rótulo e o que repetir. */
+export interface ComandoRepetivel {
+  /** Nome mostrado no menu e no atalho: no caso da biblioteca, o nome da família. */
+  label: string;
+  /** Só repete quando a condição valer (ex.: a colocação ao vivo não está em andamento). */
+  podeRepetir?: () => boolean;
+  run: () => void;
+}
+
 /** Comandos recentes, último comando e a seleção não vazia anterior (menu de contexto e barra de espaço). */
 export interface RecentState {
   /** Ferramentas usadas, a mais recente primeiro, sem repetir. A seleção não entra (é a ferramenta padrão). */
   recent: ToolId[];
   /** Último comando (ferramenta que não é Selecionar). Null antes de qualquer uso. */
   last: ToolId | null;
+  /** Último comando de colocação da biblioteca (ponto, aparelho, extintor…). Tem prioridade sobre `last`. */
+  repeatable: ComandoRepetivel | null;
   /** Última seleção não vazia que foi trocada pela atual ("Selecionar anterior"). */
   prevSelection: Id[];
 }
 
-export const useRecent = create<RecentState>()(() => ({ recent: [], last: null, prevSelection: [] }));
+export const useRecent = create<RecentState>()(() => ({ recent: [], last: null, repeatable: null, prevSelection: [] }));
 
-/** Registra o uso de uma ferramenta. Selecionar não é comando a repetir. */
+/** Registra o uso de uma ferramenta. Selecionar não é comando a repetir. USAR OUTRA FERRAMENTA descarta o comando de colocação. */
 export function registrarFerramenta(id: ToolId): void {
   if (id === 'select') return;
-  useRecent.setState((s) => ({ recent: [id, ...s.recent.filter((x) => x !== id)].slice(0, MAX_RECENT), last: id }));
+  useRecent.setState((s) => ({ recent: [id, ...s.recent.filter((x) => x !== id)].slice(0, MAX_RECENT), last: id, repeatable: null }));
+}
+
+/**
+ * Registra o comando de colocação da biblioteca que a barra de espaço repete (M51, M54, M94+…). A colocação não tem
+ * `ToolId` próprio: ela abre a inserção ao vivo mantendo a Selecionar, então o "repetir" guarda o que reabrir.
+ */
+export function registrarComandoRepetivel(cmd: ComandoRepetivel | null): void {
+  useRecent.setState({ repeatable: cmd });
 }
 
 /** Guarda a seleção anterior quando ela não estava vazia e foi trocada. Seleção vazia não substitui a última útil. */
@@ -33,8 +52,14 @@ export function registrarSelecao(anterior: readonly Id[], atual: readonly Id[]):
 
 /** Repete o último comando: só a partir da ferramenta Selecionar (senão a ferramenta atual é que manda). */
 export function repeatLast(): boolean {
-  const { last } = useRecent.getState();
-  if (!last || editor.activeTool.id !== 'select') return false;
+  if (editor.activeTool.id !== 'select') return false;
+  const { last, repeatable } = useRecent.getState();
+  if (repeatable) {
+    if (repeatable.podeRepetir && !repeatable.podeRepetir()) return false;
+    repeatable.run();
+    return true;
+  }
+  if (!last) return false;
   editor.setTool(last);
   return true;
 }

@@ -33,8 +33,8 @@ const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
 ] as const;
-const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness'] as const;
-const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
+const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness', 'sunSize'] as const;
+const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ', 'style', 'altocumulus', 'preset', 'haze', 'skyBoost'] as const;
 const WIND_KEYS = ['strength', 'direction'] as const;
 const FOG_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_KEYS = ['mode', 'updateInterval', 'horizonPlate', 'horizonRotation', 'skybox'] as const;
@@ -42,7 +42,7 @@ const SKYBOX_KEYS = ['file', 'rotation', 'brightness', 'sunFromBrightest'] as co
 const EXPOSURE_KEYS = ['auto', 'mode', 'target', 'ev', 'adaptationSpeed'] as const;
 const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
-  'vignette', 'bloom', 'lensFlare', 'chromaticAberration',
+  'vignette', 'bloom', 'lensFlare', 'chromaticAberration', 'nightLook',
 ] as const;
 const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
@@ -61,6 +61,10 @@ const PHOTO_KEYS = [
   'filmGrain',
   'lensFlare',
   'chromaticAberration',
+  'godRays',
+  'sunGlow',
+  'sunStar',
+  'sunGhosts',
 ] as const;
 const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
@@ -299,6 +303,8 @@ export function projectRenderMessage(raw: unknown): WireObject {
       mapChild(body, 'settings', cleanRenderSettings);
       return withEnvelope(raw, body);
     }
+    case 'render.highlight.set':
+      return withEnvelope(raw, pick(raw, ['materialIds', 'mode']));
     case 'render.perf.set':
       return withEnvelope(raw, pick(raw, ['level', 'minScalePct']));
     case 'render.still.request': {
@@ -322,6 +328,9 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['jobId']));
     case 'render.job.resume':
       return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.preview.pause':
+    case 'render.preview.resume':
+      return withEnvelope(raw, {});
     case 'render.video.request': {
       const body = pick(raw, [
         'jobId', 'sceneRevision', 'cameraRev', 'camera', 'settingsRev', 'settings', 'settingsHash',

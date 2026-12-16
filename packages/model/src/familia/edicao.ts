@@ -17,11 +17,28 @@ import {
   type Peca,
   type Tipo,
 } from './tipos.ts';
+import type { Corpo } from './tiposCorpo.ts';
 
 export { adicionarParametro, excluirParametro };
-export { adicionarPeca, arranjoLinear, duplicarPeca, espelharPecaEmX, excluirPeca, moverPecaNaLista } from './edicaoPecas.ts';
+export { adicionarPeca, arranjoLinear, DESLOCAMENTO_COPIA_MM, duplicarPeca, espelharPecaEmX, excluirPeca, moverPecaNaLista, type OpcoesDuplicarPeca } from './edicaoPecas.ts';
 export { adicionarTipo, definirValorDeTipo, duplicarTipo, excluirTipo } from './edicaoTipos.ts';
 export { adicionarConector, editarConector, excluirConector, adicionarEscolha, editarEscolha, excluirEscolha } from './edicaoEncaixe.ts';
+export {
+  adicionarPrimitivo,
+  adicionarSimbolo,
+  criarPrimitivoPadrao,
+  criarSimboloPadrao,
+  editarSimbolo,
+  excluirPrimitivo,
+  excluirSimbolo,
+  idNovoSimbolo,
+  moverPonto,
+  pontosDoPrimitivo,
+  PLANOS_SIMBOLO,
+  substituirPrimitivo,
+  tiposDePrimitivo,
+  VISTAS_SIMBOLO,
+} from './edicaoSimbolos.ts';
 
 /*
  * Operações de EDIÇÃO da família (ADR 0049 §4.2). FICHA E4-edicao: implementar todas as funções abaixo. Testes em
@@ -138,6 +155,17 @@ export function renomearParametro(f: Familia, velho: string, novo: string): stri
   for (const p of lista<Peca>(f.pecas)) {
     if (p?.material === velho) p.material = novo;
   }
+  for (const c of lista<Corpo>(f.corpos)) {
+    if (c?.material === velho) c.material = novo;
+    for (const tr of c?.travas ?? []) {
+      if (tr.planoId === velho) tr.planoId = novo;
+    }
+  }
+  for (const ct of f.cotasPlano ?? []) {
+    if (ct.dePlanoId === velho) ct.dePlanoId = novo;
+    if (ct.atePlanoId === velho) ct.atePlanoId = novo;
+    if (ct.parametro === velho) ct.parametro = novo;
+  }
 
   return null;
 }
@@ -178,3 +206,39 @@ export function promoverParaParametro(f: Familia, pecaId: string, campo: CampoPe
   return null;
 }
 export { adicionarAninhado, editarAninhado, excluirAninhado } from './edicaoAninhados.ts';
+export {
+  adicionarCorpo,
+  adicionarPontoCaminho,
+  criarCorpoPadrao,
+  definirPerfil,
+  definirRaio,
+  duplicarCorpo,
+  editarCorpo,
+  excluirCorpo,
+  moverPontoCaminho,
+  removerPontoCaminho,
+  reordenarCorpo,
+} from './edicaoCorpos.ts';
+export { adicionarLigacao, criarLigacaoPadrao, duplicarLigacao, editarLigacao, espelharLigacaoEmX, excluirLigacao } from './edicaoLigacoes.ts';
+export {
+  adicionarCota,
+  adicionarDetalhe,
+  criarDetalhePadrao,
+  editarCota,
+  editarCotaDirigida,
+  editarDetalhe,
+  excluirCota,
+  excluirDetalhe,
+  valorDaCotaParaParametro,
+  type ValorDeCota,
+} from './edicaoDetalhes.ts';
+export {
+  adicionarPlano,
+  arrastarPlano,
+  destravarCorpoDoPlano,
+  editarPlano,
+  excluirPlano,
+  removerCotaPlano,
+  travarCorpoAoPlano,
+  vincularCotaPlano,
+} from './edicaoPlanos.ts';

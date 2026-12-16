@@ -1,7 +1,8 @@
-import { levelElevation, type Component, type Familia, type Project } from '@hestia/model';
-import { ringArea, union, v2, type MultiPolygon } from '@hestia/geom';
+import { levelAbove, levelElevation, matrizDoComponente, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
+import { recortarMalhaPorVazios } from './corposMalha.ts';
 import { resolverFamilia } from './resolver.ts';
 import type { PecaResolvida, ResolucaoFamilia } from './pecas.ts';
 
@@ -15,6 +16,21 @@ import type { PecaResolvida, ResolucaoFamilia } from './pecas.ts';
 const SEM_FAMILIAS: Record<string, Familia> = {};
 /** Memória por `p.componentFamilies`: uma edição imutável do projeto troca o objeto e invalida sozinha. */
 const MEMORIA = new WeakMap<object, Map<string, ResolucaoFamilia>>();
+/**
+ * Memória por CONTEÚDO da família (sem aninhados, cuja resolução depende da biblioteca do projeto). Projetos e testes que
+ * clonam a mesma família em objetos diferentes (abrir, duplicar, desenhar cena de outro nível) reaproveitam a mesma
+ * resolução — e, com ela, a malha dos corpos guardada pelo render. A chave é a família inteira serializada + tipo + valores:
+ * qualquer edição troca o conteúdo e invalida; nada é indexado só por id. Teto pequeno, com descarte do mais antigo.
+ */
+const RESOLUCOES_POR_CONTEUDO = new Map<string, ResolucaoFamilia>();
+const TETO_RESOLUCOES_POR_CONTEUDO = 128;
+/** Assinatura estável de uma família (objeto imutável; calculada uma vez por referência). */
+const ASSINATURAS_DE_FAMILIA = new WeakMap<Familia, string>();
+function assinaturaDaFamilia(f: Familia): string {
+  let s = ASSINATURAS_DE_FAMILIA.get(f);
+  if (s === undefined) { s = JSON.stringify(f); ASSINATURAS_DE_FAMILIA.set(f, s); }
+  return s;
+}
 /** Abaixo disso (m2) o anel é degenerado e sai da pegada. */
 const AREA_MINIMA = 1e-9;
 
@@ -22,6 +38,41 @@ function chaveDosValores(values: Component['values']): string {
   if (!values) return '[]';
   const nomes = Object.keys(values).sort();
   return JSON.stringify(nomes.map((nome) => [nome, values[nome]]));
+}
+
+function valorBrutoDoParametro(familia: Familia, c: Component, id: string): Valor | undefined {
+  const param = familia.parametros.find((q) => q.id === id);
+  if (!param) return undefined;
+  const tipo = c.typeId === null ? undefined : familia.tipos.find((t) => t.id === c.typeId);
+  return c.values?.[id] ?? tipo?.valores[id] ?? param.padrao;
+}
+
+/**
+ * Valores da instância com a restrição de topo por nível aplicada (0.2.9): quando a família declara `restricaoTopo` e
+ * o modo escolhido é o de nível, a altura total vira a distância entre a base da instância e o nível de topo explícito
+ * (`Component.topLevelId`) ou o imediatamente acima, mais a folga (`Component.topOffset` ou o parâmetro da família).
+ * Sem nível de topo (ou sem altura positiva), valem os valores gravados, como antes.
+ */
+export function valoresDoComponente(p: Project, c: Component, familia: Familia | undefined = p.componentFamilies?.[c.familyId]): Component['values'] {
+  if (!familia?.restricaoTopo) return c.values;
+  const topo = familia.restricaoTopo;
+  if (String(valorBrutoDoParametro(familia, c, topo.parametro)) !== topo.valorNivel) return c.values;
+  const topoId = c.topLevelId ?? levelAbove(p, c.levelId)?.id ?? null;
+  const lvTopo = topoId === null ? undefined : p.levels.find((l) => l.id === topoId);
+  const lvBase = p.levels.find((l) => l.id === c.levelId);
+  if (!lvTopo || !lvBase) return c.values;
+  let offsetM: number;
+  if (c.topOffset !== undefined) {
+    offsetM = c.topOffset;
+  } else {
+    const bruto = topo.offsetParametro === undefined ? undefined : valorBrutoDoParametro(familia, c, topo.offsetParametro);
+    const mm = typeof bruto === 'number' ? bruto : typeof bruto === 'string' && bruto.trim() !== '' ? Number(bruto) : Number.NaN;
+    offsetM = Number.isFinite(mm) ? mm / 1000 : (topo.offsetPadraoMm ?? 0) / 1000;
+  }
+  const alturaM = lvTopo.elevation + offsetM - (lvBase.elevation + c.z);
+  if (!(alturaM > 0)) return c.values;
+  const alturaMm = Math.round(alturaM * 1e6) / 1000;
+  return { ...(c.values ?? {}), [topo.alturaParametro]: alturaMm };
 }
 
 /**
@@ -35,18 +86,36 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   const biblioteca = p.componentFamilies ?? SEM_FAMILIAS;
   let porChave = MEMORIA.get(biblioteca);
   if (!porChave) { porChave = new Map<string, ResolucaoFamilia>(); MEMORIA.set(biblioteca, porChave); }
-  const chave = `${c.familyId}|${c.typeId ?? ''}|${chaveDosValores(c.values)}`;
+  const familia = biblioteca[c.familyId];
+  const valores = valoresDoComponente(p, c, familia);
+  const chave = `${c.familyId}|${c.typeId ?? ''}|${chaveDosValores(valores)}`;
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
-  const familia = biblioteca[c.familyId];
+  // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
+  // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
+  const porConteudo = familia && familia.aninhados.length === 0
+    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${chaveDosValores(valores)}`
+    : null;
+  const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
+  if (doConteudo) {
+    porChave.set(chave, doConteudo);
+    return doConteudo;
+  }
   const resultado: ResolucaoFamilia = familia
     ? resolverFamilia(familia, {
       tipoId: c.typeId ?? undefined,
-      valores: c.values,
+      valores,
       biblioteca: (id) => biblioteca[id],
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };
   porChave.set(chave, resultado);
+  if (porConteudo !== null) {
+    RESOLUCOES_POR_CONTEUDO.set(porConteudo, resultado);
+    if (RESOLUCOES_POR_CONTEUDO.size > TETO_RESOLUCOES_POR_CONTEUDO) {
+      const maisAntigo = RESOLUCOES_POR_CONTEUDO.keys().next().value;
+      if (maisAntigo !== undefined) RESOLUCOES_POR_CONTEUDO.delete(maisAntigo);
+    }
+  }
   return resultado;
 }
 
@@ -69,52 +138,87 @@ function pontoNoPlano(t: Transformacao, x: number, y: number): [number, number] 
   return [t.x + lx * t.cos - y * t.sen, t.y + lx * t.sen + y * t.cos];
 }
 
-/** Normal local (nx, ny) → mundo; a componente Z não muda. */
-function normalNoPlano(t: Transformacao, nx: number, ny: number): [number, number] {
-  const ax = t.espelha ? -nx : nx;
-  return [ax * t.cos - ny * t.sen, ax * t.sen + ny * t.cos];
-}
-
-function transformarMalha(m: Malha, t: Transformacao, baseZ: number): Malha {
+/**
+ * Malha local → mundo pela matriz 4×4 da instância (CONTRATO §7; ficha B3b): a posição leva a translação, a normal só a parte linear
+ * (a matriz é ortogonal, então a normal segue a mesma rotação). Espelhada, troca dois índices de cada triângulo.
+ */
+function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
+  const g = (i: number): number => mat[i] ?? 0;
   const positions = new Array<number>(m.positions.length);
   for (let i = 0; i < m.positions.length; i += 3) {
-    const [x, y] = pontoNoPlano(t, m.positions[i]!, m.positions[i + 1]!);
-    positions[i] = x;
-    positions[i + 1] = y;
-    positions[i + 2] = baseZ + m.positions[i + 2]!;
+    const x = m.positions[i]!;
+    const y = m.positions[i + 1]!;
+    const z = m.positions[i + 2]!;
+    positions[i] = g(0) * x + g(4) * y + g(8) * z + g(12);
+    positions[i + 1] = g(1) * x + g(5) * y + g(9) * z + g(13);
+    positions[i + 2] = g(2) * x + g(6) * y + g(10) * z + g(14);
   }
   const normals = new Array<number>(m.normals.length);
   for (let i = 0; i < m.normals.length; i += 3) {
-    const [nx, ny] = normalNoPlano(t, m.normals[i]!, m.normals[i + 1]!);
-    normals[i] = nx;
-    normals[i + 1] = ny;
-    normals[i + 2] = m.normals[i + 2]!;
+    const x = m.normals[i]!;
+    const y = m.normals[i + 1]!;
+    const z = m.normals[i + 2]!;
+    normals[i] = g(0) * x + g(4) * y + g(8) * z;
+    normals[i + 1] = g(1) * x + g(5) * y + g(9) * z;
+    normals[i + 2] = g(2) * x + g(6) * y + g(10) * z;
   }
   const indices = m.indices.slice();
-  if (t.espelha) {
+  if (espelha) {
     for (let i = 0; i < indices.length; i += 3) {
       const troca = indices[i]!;
       indices[i] = indices[i + 1]!;
       indices[i + 1] = troca;
     }
   }
-  return { positions, normals, indices, pecaDoTriangulo: m.pecaDoTriangulo.slice() };
+  return {
+    positions,
+    normals,
+    indices,
+    pecaDoTriangulo: m.pecaDoTriangulo.slice(),
+    ...(m.uvs !== undefined ? { uvs: m.uvs.slice() } : {}),
+    ...(m.faceDoTriangulo !== undefined ? { faceDoTriangulo: m.faceDoTriangulo.slice() } : {}),
+  };
 }
 
 /**
+ * Malha local por resolução (família + tipo + valores). A resolução é memoizada por conteúdo (`resolverComponente`), então
+ * instâncias repetidas da mesma família/tipo — a casa colada inteira, o pavimento duplicado — compartilham a mesma malha
+ * local em vez de retesselar cada peça. A malha nunca é alterada: `transformarMalha` cria arrays novos por instância.
+ */
+const MALHAS_LOCAIS = new WeakMap<ResolucaoFamilia, MalhasDasPecas>();
+
+/**
+ * Malha no mundo por instância. O projeto é imutável: uma edição troca o objeto do elemento; enquanto ele e a cota do
+ * nível forem os mesmos, o resultado é o mesmo. Editar um elemento não retessela nem retransforma os demais do nível.
+ */
+const MALHAS_NO_MUNDO = new WeakMap<Component, { res: ResolucaoFamilia; base: number; malhas: MalhasDasPecas }>();
+
+/**
  * Malha triangular da instância no MUNDO (mesmas malhas de `malhaDasPecas`, `solidas` e `vazios`, com `pecaDoTriangulo` apontando para o índice
- * da peça em `res.pecas`). Cada vértice é transformado pela fórmula do cabeçalho; as normais giram junto (rotação e espelho: a normal de X
- * muda de sinal quando `mirrored`). Quando `mirrored`, a transformação inverte a orientação: troque dois índices de cada triângulo para as normais
- * continuarem saindo para FORA e o volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
+ * da peça em `res.pecas`). A transformação é a `matrizDoComponente` da instância (ficha B3b): rotação, espelho e inclinação 3D, com a altura do
+ * nível (`levelElevation + c.z`) como translação em Z; sem `inclinacao` é a mesma transformação de sempre. As normais giram junto. Quando
+ * `mirrored`, a transformação inverte a orientação: troque dois índices de cada triângulo para as normais continuarem saindo para FORA e o
+ * volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
  */
 export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
-  const local = malhaDasPecas(res.pecas);
-  const t = transformacaoDe(c);
-  const baseZ = levelElevation(p, c.levelId) + c.z;
-  return {
-    solidas: transformarMalha(local.solidas, t, baseZ),
-    vazios: transformarMalha(local.vazios, t, baseZ),
+  const base = levelElevation(p, c.levelId) + c.z;
+  const guardada = MALHAS_NO_MUNDO.get(c);
+  if (guardada && guardada.res === res && guardada.base === base) return guardada.malhas;
+  let local = MALHAS_LOCAIS.get(res);
+  if (!local) {
+    const bruta = malhaDasPecas(res.pecas);
+    const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
+    const solidasLocais = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+    local = { solidas: solidasLocais, vazios: bruta.vazios };
+    MALHAS_LOCAIS.set(res, local);
+  }
+  const mat = matrizDoComponente({ ...c, z: base });
+  const malhas: MalhasDasPecas = {
+    solidas: transformarMalha(local.solidas, mat, c.mirrored),
+    vazios: transformarMalha(local.vazios, mat, c.mirrored),
   };
+  MALHAS_NO_MUNDO.set(c, { res, base, malhas });
+  return malhas;
 }
 
 function retanguloDaPeca(peca: PecaResolvida, t: Transformacao): MultiPolygon {
@@ -140,19 +244,110 @@ function limparAneis(m: MultiPolygon): MultiPolygon {
   return saida;
 }
 
+/** Caixa (m) no mundo: `min`/`max` de três eixos. */
+type Caixa = { min: [number, number, number]; max: [number, number, number] };
+
+/**
+ * Matriz do componente para os corpos (CONTRATO §7: `Rz(rotation) · E · Ry · Rz · local + (x, y, z)`), SEM a altura do nível: `z` vai
+ * a zero e a altura (`levelElevation + c.z`) é somada à parte. Sem `inclinacao` coincide com `transformacaoDe`.
+ */
+function matrizDosCorpos(c: Component): number[] {
+  return matrizDoComponente({ ...c, z: 0 });
+}
+
+/**
+ * Caixa dos corpos (`caixaCorpos`, no sistema da família) levada ao mundo pelos 8 cantos. Para giros múltiplos de 90° é exata; para
+ * outros ângulos é a caixa envolvente do cubo girado (um pouco maior que o sólido, nunca menor). `null` sem corpos sólidos.
+ */
+function caixaDosCorposNoMundo(p: Project, c: Component, res: ResolucaoFamilia): Caixa | null {
+  const cc = res.caixaCorpos;
+  if (!cc) return null;
+  const m = matrizDosCorpos(c);
+  const baseZ = levelElevation(p, c.levelId) + c.z;
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const x of [cc.min[0], cc.max[0]]) {
+    for (const y of [cc.min[1], cc.max[1]]) {
+      for (const z of [cc.min[2], cc.max[2]]) {
+        const w: [number, number, number] = [
+          m[0]! * x + m[4]! * y + m[8]! * z + m[12]!,
+          m[1]! * x + m[5]! * y + m[9]! * z + m[13]!,
+          baseZ + m[2]! * x + m[6]! * y + m[10]! * z,
+        ];
+        for (let k = 0; k < 3; k++) {
+          min[k] = Math.min(min[k]!, w[k]!);
+          max[k] = Math.max(max[k]!, w[k]!);
+        }
+      }
+    }
+  }
+  return { min, max };
+}
+
+/**
+ * Projeção em planta da caixa dos corpos: fecho convexo das projeções XY dos 8 cantos, pela matriz do componente (com `z`, para que um
+ * tubo inclinado não vire uma linha). Sem inclinação dá o retângulo girado; com giro de 90° de inclinação, o retângulo certo.
+ */
+function retanguloDosCorpos(c: Component, cc: Caixa): MultiPolygon {
+  const m = matrizDosCorpos(c);
+  const pts: Vec2[] = [];
+  for (const x of [cc.min[0], cc.max[0]]) {
+    for (const y of [cc.min[1], cc.max[1]]) {
+      for (const z of [cc.min[2], cc.max[2]]) {
+        pts.push(v2(m[0]! * x + m[4]! * y + m[8]! * z + c.x, m[1]! * x + m[5]! * y + m[9]! * z + c.y));
+      }
+    }
+  }
+  const casco = convexHull(pts);
+  return casco.length >= 3 ? [[casco]] : [];
+}
+
 /**
  * Pegada em planta (vista de cima): união, via `union` de `@hestia/geom`, dos retângulos (no mundo) de todas as peças NÃO vazias (caixa local
- * `origem` a `origem + extensao` em X e Y, ignorando o contorno). Devolve o `MultiPolygon` da união, sem anel degenerado. Sem peças: `[]`.
+ * `origem` a `origem + extensao` em X e Y, ignorando o contorno) e do retângulo XY da caixa dos corpos (ficha A7b). Devolve o `MultiPolygon`
+ * da união, sem anel degenerado. Sem peças nem corpos: `[]`.
  */
 export function pegadaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MultiPolygon {
+  // A pegada só depende da instância e da resolução dela (`res` é a mesma enquanto a família e os valores não mudam): guardada por par, a
+  // derivação das elevações automáticas (que mede a obra inteira a cada edição) não refaz a união de cada um dos 900 componentes.
+  let porInstancia = PEGADAS.get(res);
+  if (!porInstancia) PEGADAS.set(res, (porInstancia = new WeakMap()));
+  const guardada = porInstancia.get(c);
+  if (guardada) return guardada;
+  const pegada = pegadaSemCache(c, res);
+  porInstancia.set(c, pegada);
+  return pegada;
+}
+
+const PEGADAS = new WeakMap<ResolucaoFamilia, WeakMap<Component, MultiPolygon>>();
+
+function pegadaSemCache(c: Component, res: ResolucaoFamilia): MultiPolygon {
   const t = transformacaoDe(c);
   const retangulos = res.pecas.filter((q) => !q.vazio).map((q) => retanguloDaPeca(q, t));
+  // Só entram os corpos sólidos que aparecem na planta (`vistas` ausente = todas).
+  const corposNaPlanta = (res.corpos ?? []).some((k) => !k.vazio && (k.vistas === null || k.vistas.includes('planta')));
+  if (res.caixaCorpos && corposNaPlanta) { const casco = retanguloDosCorpos(c, res.caixaCorpos); if (casco.length > 0) retangulos.push(casco); }
   if (retangulos.length === 0) return [];
   return limparAneis(union(...retangulos));
 }
 
+/**
+ * Caixa envolvente (m) no mundo das peças não vazias e dos corpos sólidos (ficha A7b), ou `null` sem nenhum dos dois. As peças vêm dos
+ * vértices da malha, não de uma estimativa; os corpos vêm de `res.caixaCorpos`. Família sem corpos: igual à caixa só das peças.
+ */
+export function caixaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): Caixa | null {
+  const daPeca = caixaDasPecas(p, c, res);
+  const dosCorpos = caixaDosCorposNoMundo(p, c, res);
+  if (!dosCorpos) return daPeca;
+  if (!daPeca) return dosCorpos;
+  return {
+    min: [Math.min(daPeca.min[0], dosCorpos.min[0]), Math.min(daPeca.min[1], dosCorpos.min[1]), Math.min(daPeca.min[2], dosCorpos.min[2])],
+    max: [Math.max(daPeca.max[0], dosCorpos.max[0]), Math.max(daPeca.max[1], dosCorpos.max[1]), Math.max(daPeca.max[2], dosCorpos.max[2])],
+  };
+}
+
 /** Caixa envolvente (m) das peças não vazias no mundo, ou `null` sem peças. Vem dos vértices da malha, não de uma estimativa. */
-export function caixaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): { min: [number, number, number]; max: [number, number, number] } | null {
+function caixaDasPecas(p: Project, c: Component, res: ResolucaoFamilia): Caixa | null {
   const m = malhaDoComponente(p, c, res).solidas;
   const positions = m.positions;
   if (positions.length === 0) return null;

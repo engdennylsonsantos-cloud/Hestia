@@ -1,5 +1,6 @@
+import { difference, multiArea, type MultiPolygon } from '@hestia/geom';
 import { guardaCorpoNoPonto, mapaCorteAterroLigado, guardaCorposNaCaixa, linhasVisiveisGC, planoDaSecao, servicoTerreno, ServicoTerreno, type LinhaCorteTN, type LinhaVistaGC, type SectionResult } from '@hestia/engine';
-import { soloDoTerreno, terrenoComTipo, type HatchKind, type Id, type Project, type Terrain } from '@hestia/model';
+import { materialDoCatalogoUnico, soloDoTerreno, terrenoComTipo, type HatchKind, type Id, type Project, type Terrain } from '@hestia/model';
 import { mix } from '../plan/color.ts';
 import { ALFA_MAPA, COR_ATERRO, COR_CORTE } from '../plan/terrenoMapa.ts';
 import type { PlanPaint } from '../plan/style.ts';
@@ -34,6 +35,8 @@ export interface OpcoesTerrenoCorte {
   hatchColor?: (color: string, paint: PlanPaint) => string;
   /** Cor do contorno do solo cortado; padrão `halftone` (estilo de prancha devolve a tinta cheia). */
   cutLineColor?: (color: string, paint: PlanPaint) => string;
+  /** Região em (s, z) que o solo cortado não ocupa (a caixa da piscina cortada): o preenchimento e o contorno do solo saem recortados por ela. */
+  recorte?: MultiPolygon;
 }
 
 export interface OpsTerrenoCorte {
@@ -87,17 +90,29 @@ export function terrenoCorteOps(
     const bruto = p.elements[l.terrenoId] as Terrain | undefined;
     // O corpo cortado é o SOLO: o do tipo do terreno; sem tipo (ou sem solo no tipo), a aparência da superfície, como antes do tipo.
     const solo = bruto ? soloDoTerreno(p.settings, bruto) : undefined;
-    const t = bruto ? terrenoComTipo(p.settings, bruto) : undefined;
+    const tBase = bruto ? terrenoComTipo(p.settings, bruto) : undefined;
+    // O material próprio da superfície do terreno vence o do tipo; sem ele, vale o tipo (comportamento anterior).
+    const t = tBase && bruto?.materialId !== undefined ? { ...tBase, materialId: bruto.materialId } : tBase;
     const donoDaCor = solo ?? t;
-    const material = donoDaCor?.materialId ? p.materials[donoDaCor.materialId] : undefined;
+    const materialDoId = (id: Id | undefined): ReturnType<typeof materialDoCatalogoUnico> =>
+      id ? (p.materials[id] ?? materialDoCatalogoUnico(id)) : undefined;
+    // O solo do tipo com material próprio manda no corpo cortado; sem ele, o material escolhido no terreno (do tipo ou dele).
+    const material = materialDoId(solo?.materialId) ?? materialDoId(t?.materialId);
     const base = paint.color ?? material?.color ?? donoDaCor?.color ?? COR_PADRAO_TERRENO;
     if (l.papel === 'cortado') {
+      const inteiro: MultiPolygon = [[pts]];
+      // Solo recortado pelo que está dentro dele (caixa da piscina): nenhuma hachura nem linha de terra dentro da caixa.
+      const visivel = opcoes.recorte && opcoes.recorte.length > 0 && pts.length >= 3 ? difference(inteiro, opcoes.recorte) : inteiro;
       if (!noFill && pts.length >= 3) {
         const cor = paint.visual === 'shaded' ? base : mix(base, papel, dark ? 0.5 : 0.58);
-        const hatch = hatchFor(material?.hatch, hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
-        out.fills.push({ polygons: [[pts]], color: fillColor(cor, paint), alpha: paint.alpha, hatch });
+        // Sem material de solo na biblioteca (defeito D8), o corpo cortado leva a hachura de terra; um material com hachura própria vence.
+        const hatch = hatchFor(material?.hatch ?? 'earth', hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
+        if (visivel.length > 0) out.fills.push({ polygons: visivel, color: fillColor(cor, paint), alpha: paint.alpha, hatch });
       }
-      out.strokes.push({ pts, closed: true, ...paint.cut, color: cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint), alpha: 1 });
+      const contorno = paint.cut;
+      const cor = cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint);
+      if (visivel === inteiro || Math.abs(multiArea(visivel) - multiArea(inteiro)) < 1e-9) out.strokes.push({ pts, closed: true, ...contorno, color: cor, alpha: 1 });
+      else for (const poly of visivel) for (const ring of poly) out.strokes.push({ pts: ring, closed: true, ...contorno, color: cor, alpha: 1 });
     } else if (l.papel === 'perfilExistente' || l.papel === 'silhuetaExistente') {
       out.strokes.push({ pts, closed: false, ...paint.proj, color: halftone(mix(paint.color ?? theme.ink, papel, 0.45), paint), alpha: 1, dash: TRACO_PERFIL_EXISTENTE });
     } else {

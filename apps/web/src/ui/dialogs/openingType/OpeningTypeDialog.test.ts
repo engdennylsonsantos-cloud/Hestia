@@ -222,7 +222,8 @@ describe('diálogo do tipo de abertura (render)', () => {
       return tag.includes('checked');
     };
     const janela = tipo('ot_j120');
-    const semAcabamento = render(janela);
+    // ot_j120 tem peitoril padrão desde as pedras (0.2.9): o ramo "sem peça" usa o tipo sem sillBoard.
+    const semAcabamento = render({ ...janela, sillBoard: undefined });
     expect(marcada(semAcabamento, 'ot-ac-al')).toBe(false);
     expect(marcada(semAcabamento, 'ot-ac-sb')).toBe(false);
     const comAcabamento = render({

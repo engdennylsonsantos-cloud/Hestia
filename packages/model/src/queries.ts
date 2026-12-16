@@ -1,4 +1,5 @@
 import { arcFromSagitta, dist } from '@hestia/geom';
+import { criarCacheLista, criarCachePorNivel } from './nivelCache.ts';
 import { spanTypeOf } from './openingNominal.ts';
 import { profileMax } from './profile.ts';
 import { DEFAULT_VIEW_RANGE, type ViewRange } from './viewRange.ts';
@@ -9,11 +10,13 @@ export const getWall = (p: Project, id: Id): Wall | undefined => {
   return isWall(e) ? e : undefined;
 };
 
-export const wallsOnLevel = (p: Project, levelId: Id): Wall[] =>
-  Object.values(p.elements)
-    .filter(isWall)
-    .filter((w) => w.levelId === levelId)
-    .sort((a, b) => a.order - b.order);
+/**
+ * Paredes por nível, agrupadas e ordenadas numa passada e guardadas por objeto de projeto. O motor pergunta as paredes
+ * de um nível dezenas de vezes por edição (montagem das cenas do kernel, cotas, junções); uma varredura de todos os
+ * elementos por pergunta custava ~30 ms por clique com centenas de tubos no projeto (fase 5, P2). O cache revalida a
+ * lista pedida (ver `criarCachePorNivel`): comandos aplicados no mesmo objeto não devolvem a lista antiga.
+ */
+export const wallsOnLevel = criarCachePorNivel(isWall);
 
 /**
  * Paredes de OUTRO nível cuja faixa nominal de cota (base até o topo mais alto) atravessa o plano de corte da planta de
@@ -21,8 +24,21 @@ export const wallsOnLevel = (p: Project, levelId: Id): Wall[] =>
  * cruza o corte do N2: ali ela é cortada como as paredes do N2, embora o dono (`levelId`) continue sendo o N1.
  * Ficam de fora as paredes cuja base ou topo dependem de piso/telhado do próprio nível (`attachBottomToFloor`,
  * `attachTopToRoof`): a cota real delas sai do nível dono e a faixa nominal não vale.
+ * O resultado fica em cache por projeto e nível (a planta pergunta a cada movimento do mouse); a lista devolvida é cópia.
  */
+const cruzamCorte = new WeakMap<Project, Map<Id, Wall[]>>();
 export function wallsCrossingCut(p: Project, levelId: Id): Wall[] {
+  let porNivel = cruzamCorte.get(p);
+  if (!porNivel) cruzamCorte.set(p, (porNivel = new Map()));
+  let lista = porNivel.get(levelId);
+  if (!lista) {
+    lista = paredesCruzandoOCorte(p, levelId);
+    porNivel.set(levelId, lista);
+  }
+  return [...lista];
+}
+
+function paredesCruzandoOCorte(p: Project, levelId: Id): Wall[] {
   if (!p.levels.some((l) => l.id === levelId)) return [];
   const cut = levelElevation(p, levelId) + viewRangeOf(p, levelId).cut;
   const EPS = 1e-9;
@@ -120,8 +136,17 @@ export const openingHeight = (t: OpeningType, o: Opening): number => {
 };
 
 /** Quantos elementos usam o tipo de parede. */
-export const wallTypeUsage = (p: Project, typeId: Id): number =>
-  Object.values(p.elements).filter((e) => isWall(e) && e.typeId === typeId).length;
+/** Paredes por tipo, contadas numa passada e guardadas por objeto de projeto (o navegador pergunta o uso de cada tipo a cada edição). */
+const paredesPorTipo = new WeakMap<Project, Map<Id, number>>();
+export const wallTypeUsage = (p: Project, typeId: Id): number => {
+  let n = paredesPorTipo.get(p);
+  if (!n) {
+    n = new Map();
+    for (const e of Object.values(p.elements)) if (isWall(e)) n.set(e.typeId, (n.get(e.typeId) ?? 0) + 1);
+    paredesPorTipo.set(p, n);
+  }
+  return n.get(typeId) ?? 0;
+};
 
 export const materialUsage = (p: Project, materialId: Id): number => {
   let n = 0;
@@ -157,9 +182,9 @@ export function stairTopZ(p: Project, s: Stair): number {
   return top ? top.elevation + s.topOffset : stairBaseZ(p, s) + s.height;
 }
 
-export const stairs = (p: Project): Stair[] => Object.values(p.elements).filter(isStair).sort((a, b) => a.order - b.order);
+export const stairs = criarCacheLista(isStair);
 
-export const stairsOnLevel = (p: Project, levelId: Id): Stair[] => stairs(p).filter((s) => s.levelId === levelId);
+export const stairsOnLevel = criarCachePorNivel(isStair);
 
 /** Quantas escadas usam o tipo de escada. */
 export const stairTypeUsage = (p: Project, typeId: Id): number => stairs(p).filter((s) => s.typeId === typeId).length;
@@ -179,9 +204,9 @@ export function rampTopZ(p: Project, r: Ramp): number {
   return top ? top.elevation + r.topOffset : rampBaseZ(p, r) + r.height;
 }
 
-export const ramps = (p: Project): Ramp[] => Object.values(p.elements).filter(isRamp).sort((a, b) => a.order - b.order);
+export const ramps = criarCacheLista(isRamp);
 
-export const rampsOnLevel = (p: Project, levelId: Id): Ramp[] => ramps(p).filter((r) => r.levelId === levelId);
+export const rampsOnLevel = criarCachePorNivel(isRamp);
 
 /** Quantas rampas usam o tipo de rampa. */
 export const rampTypeUsage = (p: Project, typeId: Id): number => ramps(p).filter((r) => r.typeId === typeId).length;

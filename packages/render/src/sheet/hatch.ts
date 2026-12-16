@@ -55,15 +55,15 @@ function edgesOf(polys: Poly[], dir: SheetPoint, n: SheetPoint): Edge[] {
  * Trechos de uma família de retas paralelas à direção `dir` (unitária), com passo `pitch` e origem 0, que ficam dentro
  * do conjunto de anéis. Cada trecho é a reta c (distância, ao longo de `n`) e o intervalo [s0, s1] ao longo de `dir`.
  */
-function chordsOf(polys: Poly[], dir: SheetPoint, pitch: number): Chord[] {
+function chordsOf(polys: Poly[], dir: SheetPoint, pitch: number, offset = 0): Chord[] {
   const n = { x: -dir.y, y: dir.x };
   const edges = edgesOf(polys, dir, n);
   if (edges.length === 0) return [];
   const cMin = Math.min(...edges.map((e) => Math.min(e.ka, e.kb)));
   const cMax = Math.max(...edges.map((e) => Math.max(e.ka, e.kb)));
   const out: Chord[] = [];
-  for (let i = Math.ceil(cMin / pitch); i * pitch <= cMax; i++) {
-    const c = i * pitch;
+  for (let i = Math.ceil((cMin - offset) / pitch); i * pitch + offset <= cMax; i++) {
+    const c = i * pitch + offset;
     const crossings: number[] = [];
     for (const e of edges) {
       // Meia-aberto: um vértice sobre a reta conta uma vez só.
@@ -82,8 +82,8 @@ function chordsOf(polys: Poly[], dir: SheetPoint, pitch: number): Chord[] {
 const at = (dir: SheetPoint, c: number, s: number): SheetPoint => ({ x: -c * dir.y + s * dir.x, y: c * dir.x + s * dir.y });
 
 /** Traços de uma família de retas em `dir`, recortados ao polígono. */
-function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PITCH_MM, lw = LINE_MM): SheetPath[] {
-  return chordsOf(polys, dir, pitch).map((ch) => ({
+function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PITCH_MM, lw = LINE_MM, offset = 0): SheetPath[] {
+  return chordsOf(polys, dir, pitch, offset).map((ch) => ({
     pts: [at(dir, ch.c, ch.s0), at(dir, ch.c, ch.s1)],
     closed: false,
     widthMm: lw,
@@ -92,10 +92,10 @@ function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PI
 }
 
 /** Traços de um tracejado em `dir`: fase 0 na origem da reta, pintado `on` e vazio `gap` (mm de papel). */
-function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string, lw = LINE_MM, phase = 0): SheetPath[] {
+function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string, lw = LINE_MM, phase = 0, offset = 0): SheetPath[] {
   const period = on + gap;
   const out: SheetPath[] = [];
-  for (const ch of chordsOf(polys, dir, pitch)) {
+  for (const ch of chordsOf(polys, dir, pitch, offset)) {
     for (let k = Math.floor((ch.s0 - phase) / period); k * period + phase < ch.s1; k++) {
       const s0 = Math.max(ch.s0, k * period + phase);
       const s1 = Math.min(ch.s1, k * period + phase + on);
@@ -106,8 +106,8 @@ function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number
 }
 
 /** Pontos de `concrete`: malha de 1,3 × o passo, com as linhas ímpares deslocadas meio passo. */
-function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM, stepK = 1.3): SheetFill[] {
-  const step = stepK * HATCH_PITCH_MM;
+function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM, stepK = 1.3, pitch = HATCH_PITCH_MM): SheetFill[] {
+  const step = stepK * pitch;
   const h = dot / 2;
   const squares: Poly[] = [];
   const dir = { x: 1, y: 0 };
@@ -125,11 +125,12 @@ function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM, stepK = 1.3)
 }
 
 /** Pontos de `dots`: uma malha de quadradinhos nos nós de DOT_PITCH_MM que caem dentro do conjunto. */
-function dotsOf(polys: Poly[], color: string, dot = DOT_MM): SheetFill[] {
+function dotsOf(polys: Poly[], color: string, dot = DOT_MM, pitch = HATCH_PITCH_MM): SheetFill[] {
   const h = dot / 2;
+  const step = (DOT_PITCH_MM / HATCH_PITCH_MM) * pitch;
   const squares: Poly[] = [];
-  for (const ch of chordsOf(polys, { x: 1, y: 0 }, DOT_PITCH_MM)) {
-    for (let s = Math.ceil(ch.s0 / DOT_PITCH_MM) * DOT_PITCH_MM; s <= ch.s1; s += DOT_PITCH_MM) {
+  for (const ch of chordsOf(polys, { x: 1, y: 0 }, step)) {
+    for (let s = Math.ceil(ch.s0 / step) * step; s <= ch.s1; s += step) {
       const q = at({ x: 1, y: 0 }, ch.c, s);
       const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
       // Ponto que encosta na borda sairia pela metade: só entra o quadradinho inteiro dentro do polígono.
@@ -143,47 +144,61 @@ function dotsOf(polys: Poly[], color: string, dot = DOT_MM): SheetFill[] {
  * Partes de hachura de um polígono (já em mm de papel) para o padrão `kind`, na cor `color` (já misturada ao papel).
  * `solid` cobre o polígono com a cor da hachura; `none` não desenha nada.
  */
-export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, papel?: { lineMm: number; dotMm: number }): ViewportParts {
+export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, papel?: { lineMm: number; dotMm: number; pitchMm?: number }, angleDeg = 0): ViewportParts {
+  // Padrão girado: gira os anéis de −ângulo, gera o padrão de sempre e gira as partes de volta (ângulo 0 não passa por aqui).
+  if (angleDeg !== 0 && kind !== 'solid' && kind !== 'none') {
+    const a = (angleDeg * Math.PI) / 180;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const turn = (p: SheetPoint, k: number): SheetPoint => ({ x: c * p.x - k * sn * p.y, y: k * sn * p.x + c * p.y });
+    const inner = hatchPartsOf(polys.map((poly) => poly.map((ring) => ring.map((p) => turn(p, -1)))), kind, color, papel, 0);
+    return {
+      ...inner,
+      fills: inner.fills.map((f) => ({ ...f, polygons: f.polygons.map((poly) => poly.map((ring) => ring.map((p) => turn(p, 1)))) })),
+      paths: inner.paths.map((pa) => ({ ...pa, pts: pa.pts.map((p) => turn(p, 1)) })),
+    };
+  }
   const parts = emptyParts();
+  const H = papel?.pitchMm ?? HATCH_PITCH_MM;
   // Estilo de prancha: a espessura da linha e do ponto vem do papel na escala da vista; sem ele, as de sempre.
   const lw = papel?.lineMm ?? LINE_MM;
   const dot = papel?.dotMm ?? DOT_MM;
   if (kind === 'none') return parts;
   if (kind === 'solid') parts.fills.push({ polygons: polys, color });
-  if (kind === 'dots') parts.fills.push(...dotsOf(polys, color, dot));
-  if (kind === 'diagonal' || kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, HATCH_PITCH_MM, lw));
-  if (kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, HATCH_PITCH_MM, lw));
+  if (kind === 'dots') parts.fills.push(...dotsOf(polys, color, dot, H));
+  if (kind === 'diagonal' || kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, H, lw));
+  if (kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, H, lw));
   if (kind === 'brick') {
     // Alvenaria: família principal a 45° no passo base e a cruzada a −45° três vezes mais espaçada.
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, HATCH_PITCH_MM, lw));
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, 3 * HATCH_PITCH_MM, lw));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, H, lw));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, 3 * H, lw));
   }
   if (kind === 'concrete') {
     // Concreto: poucas retas a 45° e a malha de pontos deslocada meio passo nas linhas ímpares.
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, 3 * HATCH_PITCH_MM, lw));
-    parts.fills.push(...concreteDotsOf(polys, color, dot));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, 3 * H, lw));
+    parts.fills.push(...concreteDotsOf(polys, color, dot, 1.3, H));
   }
-  if (kind === 'timber') parts.paths.push(...linesOf(polys, { x: 1, y: 0 }, color, 0.8 * HATCH_PITCH_MM, lw));
+  if (kind === 'timber') parts.paths.push(...linesOf(polys, { x: 1, y: 0 }, color, 0.8 * H, lw));
   if (kind === 'insulation') {
     // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p.
-    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, HATCH_PITCH_MM, 1.5 * HATCH_PITCH_MM, 0.75 * HATCH_PITCH_MM, color, lw));
+    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, H, 1.5 * H, 0.75 * H, color, lw));
   }
   const prims = PRIM_HATCHES[kind];
   if (prims) {
     for (const pr of prims) {
       if (pr.t === 'dots') {
-        parts.fills.push(...concreteDotsOf(polys, color, dot, pr.pitch));
+        parts.fills.push(...concreteDotsOf(polys, color, dot, pr.pitch, H));
         continue;
       }
       const a = (pr.ang * Math.PI) / 180;
       const dir = { x: Math.cos(a), y: Math.sin(a) };
-      if (pr.on === undefined || pr.off === undefined) parts.paths.push(...linesOf(polys, dir, color, pr.pitch * HATCH_PITCH_MM, lw));
-      else parts.paths.push(...dashedLinesOf(polys, dir, pr.pitch * HATCH_PITCH_MM, pr.on * HATCH_PITCH_MM, pr.off * HATCH_PITCH_MM, color, lw, (pr.phase ?? 0) * HATCH_PITCH_MM));
+      if (pr.on === undefined || pr.off === undefined) parts.paths.push(...linesOf(polys, dir, color, pr.pitch * H, lw, (pr.shift ?? 0) * H));
+      else parts.paths.push(...dashedLinesOf(polys, dir, pr.pitch * H, pr.on * H, pr.off * H, color, lw, (pr.phase ?? 0) * H, (pr.shift ?? 0) * H));
     }
   }
   if (kind === 'earth') {
     // Terra: tracejado a −45° com passo 2p; pintado p, vazio p.
-    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, 2 * HATCH_PITCH_MM, HATCH_PITCH_MM, HATCH_PITCH_MM, color, lw));
+    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, 2 * H, H, H, color, lw));
   }
   return parts;
 }

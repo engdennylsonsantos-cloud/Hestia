@@ -78,8 +78,9 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   }
   inRange('atmosphere.sun.intensity', sun.intensity, 0, 2, out);
   inRange('atmosphere.sun.moonIntensity', sun.moonIntensity, 0, 2, out);
-  inRange('atmosphere.sun.moonSize', sun.moonSize, 0.5, 5, out);
+  inRange('atmosphere.sun.moonSize', sun.moonSize, 0.5, 8, out);
   inRange('atmosphere.sun.starBrightness', sun.starBrightness, 0, 3, out);
+  if (sun.sunSize !== undefined) inRange('atmosphere.sun.sunSize', sun.sunSize, 1, 8, out);
   if (clouds.auto !== undefined && typeof clouds.auto !== 'boolean') {
     out.push(issue('invalid_settings', 'atmosphere.clouds.auto', 'atmosphere.clouds.auto deve ser booleano'));
   }
@@ -91,6 +92,15 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   inRange('atmosphere.clouds.thickness', clouds.thickness, 100, 3000, out);
   inRange('atmosphere.clouds.offsetX', clouds.offsetX, -20000, 20000, out);
   inRange('atmosphere.clouds.offsetZ', clouds.offsetZ, -20000, 20000, out);
+  if (clouds.style !== undefined && clouds.style !== 'layered') {
+    out.push(issue('invalid_settings', 'atmosphere.clouds.style', 'atmosphere.clouds.style deve ser "layered"'));
+  }
+  if (clouds.altocumulus !== undefined) inRange('atmosphere.clouds.altocumulus', clouds.altocumulus, 0, 1, out);
+  if (clouds.haze !== undefined) inRange('atmosphere.clouds.haze', clouds.haze, 0, 1, out);
+  if (clouds.skyBoost !== undefined) inRange('atmosphere.clouds.skyBoost', clouds.skyBoost, 0, 1, out);
+  if (clouds.preset !== undefined && !['clear', 'few', 'partly', 'overcast', 'cirrus'].includes(clouds.preset as string)) {
+    out.push(issue('invalid_settings', 'atmosphere.clouds.preset', 'atmosphere.clouds.preset desconhecido'));
+  }
   inRange('atmosphere.wind.strength', wind.strength, 0, 1, out);
   inRange('atmosphere.wind.direction', wind.direction, 0, 360, out);
   inRange('atmosphere.fog.density', fog.density, 0, 1, out);
@@ -124,7 +134,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
     if (typeof skybox.sunFromBrightest !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.sky.skybox.sunFromBrightest', 'booleano'));
   }
   inRange('atmosphere.exposure.target', exp.target, 0.05, 0.95, out);
-  inRange('atmosphere.exposure.ev', exp.ev, -5, 5, out);
+  inRange('atmosphere.exposure.ev', exp.ev, -18, 10, out);
   inRange('atmosphere.exposure.adaptationSpeed', exp.adaptationSpeed, 0.1, 10, out);
   if (typeof exp.auto !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.exposure.auto', 'booleano'));
   if (exp.mode !== undefined) oneOf('atmosphere.exposure.mode', exp.mode, ['auto', 'interior', 'manual'], out);

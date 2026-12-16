@@ -1,3 +1,26 @@
+/* eslint-disable max-lines -- shard de dicionário do editor de famílias (7 idiomas); a paridade é garantida pelo tipo. */
+import { PT_GERADORES, EN_GERADORES, ES_GERADORES, DE_GERADORES, FR_GERADORES, IT_GERADORES, PL_GERADORES } from './familiasGeradores.ts';
+import { PT_CORPO, EN_CORPO, ES_CORPO, DE_CORPO } from './familiasCorpo.ts';
+import { FR_CORPO, IT_CORPO, PL_CORPO } from './familiasCorpoOutros.ts';
+import { PT_LIGACAO, EN_LIGACAO, ES_LIGACAO, DE_LIGACAO, FR_LIGACAO, IT_LIGACAO, PL_LIGACAO } from './familiasLigacao.ts';
+import { PT_DETALHE, EN_DETALHE, ES_DETALHE, DE_DETALHE, FR_DETALHE, IT_DETALHE, PL_DETALHE } from './familiasDetalhe.ts';
+import { PT_SIMBOLO, EN_SIMBOLO, ES_SIMBOLO, DE_SIMBOLO, FR_SIMBOLO, IT_SIMBOLO, PL_SIMBOLO } from './familiasSimbolo.ts';
+import { PT_CORRECAO, EN_CORRECAO, ES_CORRECAO, DE_CORRECAO, FR_CORRECAO, IT_CORRECAO, PL_CORRECAO } from './redeCorrecao.ts';
+import { PT_ELREDE, EN_ELREDE, ES_ELREDE, DE_ELREDE, FR_ELREDE, IT_ELREDE, PL_ELREDE } from './eletricaRede.ts';
+import { PT_DIVTUBO, EN_DIVTUBO, ES_DIVTUBO, DE_DIVTUBO, FR_DIVTUBO, IT_DIVTUBO, PL_DIVTUBO } from './tuboDividir.ts';
+import { PT_TUBOAQUI, EN_TUBOAQUI, ES_TUBOAQUI, DE_TUBOAQUI, FR_TUBOAQUI, IT_TUBOAQUI, PL_TUBOAQUI } from './tuboAqui.ts';
+import { PT_COLADAS, EN_COLADAS, ES_COLADAS, DE_COLADAS, FR_COLADAS, IT_COLADAS, PL_COLADAS } from './redeColadas.ts';
+import { PT_CURVATURA, EN_CURVATURA, ES_CURVATURA, DE_CURVATURA, FR_CURVATURA, IT_CURVATURA, PL_CURVATURA } from './redeCurvatura.ts';
+import { PT_CATALOGO, EN_CATALOGO, ES_CATALOGO, DE_CATALOGO, FR_CATALOGO, IT_CATALOGO, PL_CATALOGO } from './catalogoConexoes.ts';
+import { PT_REDE, EN_REDE, ES_REDE, DE_REDE, FR_REDE, IT_REDE, PL_REDE } from './familiasRede.ts';
+import { PT_MODELOS, EN_MODELOS, ES_MODELOS, DE_MODELOS, FR_MODELOS, IT_MODELOS, PL_MODELOS } from './familiasModelos.ts';
+import { PT_CRIADOR, EN_CRIADOR, ES_CRIADOR, DE_CRIADOR, FR_CRIADOR, IT_CRIADOR, PL_CRIADOR } from './familiasCriador.ts';
+import { PT_INSTANCIA, EN_INSTANCIA, ES_INSTANCIA, DE_INSTANCIA, FR_INSTANCIA, IT_INSTANCIA, PL_INSTANCIA } from './familiasInstancia.ts';
+import { PT_ABAS, EN_ABAS, ES_ABAS, DE_ABAS, FR_ABAS, IT_ABAS, PL_ABAS } from './familiasAbas.ts';
+import { PT_ABAS_DICAS, EN_ABAS_DICAS, ES_ABAS_DICAS, DE_ABAS_DICAS, FR_ABAS_DICAS, IT_ABAS_DICAS, PL_ABAS_DICAS } from './familiasAbasDicas.ts';
+import { PT_CURVAS, EN_CURVAS, ES_CURVAS, DE_CURVAS, FR_CURVAS, IT_CURVAS, PL_CURVAS } from './familias-curvas.ts';
+import { PT_DEFORMAR, EN_DEFORMAR, ES_DEFORMAR, DE_DEFORMAR, FR_DEFORMAR, IT_DEFORMAR, PL_DEFORMAR } from './familias-deformar.ts';
+
 /**
  * Shard de dicionário: editor de famílias (reativado como EXPERIMENTAL) e "Meus modelos" (exportar/importar arquivo).
  * Prefixo `fam_`. Só os textos NOVOS da reativação passam por aqui; o resto do editor segue em português fixo.
@@ -24,12 +47,14 @@ import {
 } from './familias-e7-e13.ts';
 import { PT_FAMILIAS_UI, EN_FAMILIAS_UI, ES_FAMILIAS_UI, DE_FAMILIAS_UI, FR_FAMILIAS_UI, IT_FAMILIAS_UI, PL_FAMILIAS_UI } from './familias-ui.ts';
 import { PT_FAMILIAS_UI_2, EN_FAMILIAS_UI_2, ES_FAMILIAS_UI_2, DE_FAMILIAS_UI_2, FR_FAMILIAS_UI_2, IT_FAMILIAS_UI_2, PL_FAMILIAS_UI_2 } from './familias-ui-2.ts';
+import { PT_REGIAO_TIPOS, EN_REGIAO_TIPOS, ES_REGIAO_TIPOS, DE_REGIAO_TIPOS, FR_REGIAO_TIPOS, IT_REGIAO_TIPOS, PL_REGIAO_TIPOS } from './regiao-tipos.ts';
 import { PT_ESTILOS_LINHA, EN_ESTILOS_LINHA, ES_ESTILOS_LINHA, DE_ESTILOS_LINHA, FR_ESTILOS_LINHA, IT_ESTILOS_LINHA, PL_ESTILOS_LINHA } from './estilos-linha.ts';
 import { PT_FAMILIAS_LUZ, EN_FAMILIAS_LUZ, ES_FAMILIAS_LUZ, DE_FAMILIAS_LUZ, FR_FAMILIAS_LUZ, IT_FAMILIAS_LUZ, PL_FAMILIAS_LUZ } from './familias-luz.ts';
 
 export const PT_FAMILIAS = {
   ...PT_FAMILIAS_LUZ,
   ...PT_ESTILOS_LINHA,
+  ...PT_REGIAO_TIPOS,
   ...PT_FAMILIAS_FACIL,
   ...PT_FAMILIAS_CAMADAS,
   ...PT_FAMILIAS_FRONTAL,
@@ -54,7 +79,33 @@ export const PT_FAMILIAS = {
   fam_meus_erro_importar: 'Não foi possível importar: {motivo}',
   fam_meus_nenhum: 'nenhum modelo válido no arquivo',
   fam_meus_sem_armazenamento: 'O navegador não permite guardar modelos.',
-
+  tool_tubo: 'Tubo',
+  tool_eletroduto: 'Eletroduto',
+  tubo_grupo: 'Tubo',
+  tubo_familia: 'Família',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Altura (z)',
+  tubo_sem_familia: 'Nenhuma família de tubo no projeto: carregue uma família com duas ligações.',
+  ...PT_GERADORES,
+  ...PT_CORPO,
+  ...PT_LIGACAO,
+  ...PT_DETALHE,
+  ...PT_SIMBOLO,
+  ...PT_REDE,
+  ...PT_ELREDE,
+  ...PT_CORRECAO,
+  ...PT_DIVTUBO,
+  ...PT_TUBOAQUI,
+  ...PT_COLADAS,
+  ...PT_CURVATURA,
+  ...PT_CATALOGO,
+  ...PT_MODELOS,
+  ...PT_CRIADOR,
+  ...PT_INSTANCIA,
+  ...PT_ABAS,
+  ...PT_ABAS_DICAS,
+  ...PT_CURVAS,
+  ...PT_DEFORMAR,
 } as const;
 
 type D = Record<keyof typeof PT_FAMILIAS, string>;
@@ -62,6 +113,7 @@ type D = Record<keyof typeof PT_FAMILIAS, string>;
 export const EN_FAMILIAS: D = {
   ...EN_FAMILIAS_LUZ,
   ...EN_ESTILOS_LINHA,
+  ...EN_REGIAO_TIPOS,
   ...EN_FAMILIAS_FACIL,
   ...EN_FAMILIAS_CAMADAS,
   ...EN_FAMILIAS_FRONTAL,
@@ -86,12 +138,39 @@ export const EN_FAMILIAS: D = {
   fam_meus_erro_importar: 'Could not import: {motivo}',
   fam_meus_nenhum: 'no valid model in the file',
   fam_meus_sem_armazenamento: 'The browser does not allow saving models.',
-
+  tool_tubo: 'Pipe',
+  tool_eletroduto: 'Conduit',
+  tubo_grupo: 'Pipe',
+  tubo_familia: 'Family',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Height (z)',
+  tubo_sem_familia: 'No pipe family in the project: load a family with two connections.',
+  ...EN_GERADORES,
+  ...EN_CORPO,
+  ...EN_LIGACAO,
+  ...EN_DETALHE,
+  ...EN_SIMBOLO,
+  ...EN_REDE,
+  ...EN_ELREDE,
+  ...EN_CORRECAO,
+  ...EN_DIVTUBO,
+  ...EN_TUBOAQUI,
+  ...EN_COLADAS,
+  ...EN_CURVATURA,
+  ...EN_CATALOGO,
+  ...EN_MODELOS,
+  ...EN_CRIADOR,
+  ...EN_INSTANCIA,
+  ...EN_ABAS,
+  ...EN_ABAS_DICAS,
+  ...EN_CURVAS,
+  ...EN_DEFORMAR,
 };
 
 export const ES_FAMILIAS: D = {
   ...ES_FAMILIAS_LUZ,
   ...ES_ESTILOS_LINHA,
+  ...ES_REGIAO_TIPOS,
   ...ES_FAMILIAS_FACIL,
   ...ES_FAMILIAS_GAVETAS,
   ...ES_FAMILIAS_CAMADAS,
@@ -116,12 +195,39 @@ export const ES_FAMILIAS: D = {
   fam_meus_erro_importar: 'No se pudo importar: {motivo}',
   fam_meus_nenhum: 'ningún modelo válido en el archivo',
   fam_meus_sem_armazenamento: 'El navegador no permite guardar modelos.',
-
+  tool_tubo: 'Tubería',
+  tool_eletroduto: 'Conducto',
+  tubo_grupo: 'Tubería',
+  tubo_familia: 'Familia',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Altura (z)',
+  tubo_sem_familia: 'No hay familia de tubería en el proyecto: cargue una familia con dos conexiones.',
+  ...ES_GERADORES,
+  ...ES_CORPO,
+  ...ES_LIGACAO,
+  ...ES_DETALHE,
+  ...ES_SIMBOLO,
+  ...ES_REDE,
+  ...ES_ELREDE,
+  ...ES_CORRECAO,
+  ...ES_DIVTUBO,
+  ...ES_TUBOAQUI,
+  ...ES_COLADAS,
+  ...ES_CURVATURA,
+  ...ES_CATALOGO,
+  ...ES_MODELOS,
+  ...ES_CRIADOR,
+  ...ES_INSTANCIA,
+  ...ES_ABAS,
+  ...ES_ABAS_DICAS,
+  ...ES_CURVAS,
+  ...ES_DEFORMAR,
 };
 
 export const DE_FAMILIAS: D = {
   ...DE_FAMILIAS_LUZ,
   ...DE_ESTILOS_LINHA,
+  ...DE_REGIAO_TIPOS,
   ...DE_FAMILIAS_FACIL,
   ...DE_FAMILIAS_GAVETAS,
   ...DE_FAMILIAS_CAMADAS,
@@ -146,12 +252,39 @@ export const DE_FAMILIAS: D = {
   fam_meus_erro_importar: 'Import nicht möglich: {motivo}',
   fam_meus_nenhum: 'kein gültiges Modell in der Datei',
   fam_meus_sem_armazenamento: 'Der Browser erlaubt das Speichern von Modellen nicht.',
-
+  tool_tubo: 'Rohr',
+  tool_eletroduto: 'Leerrohr',
+  tubo_grupo: 'Rohr',
+  tubo_familia: 'Familie',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Höhe (z)',
+  tubo_sem_familia: 'Keine Rohrfamilie im Projekt: Laden Sie eine Familie mit zwei Anschlüssen.',
+  ...DE_GERADORES,
+  ...DE_CORPO,
+  ...DE_LIGACAO,
+  ...DE_DETALHE,
+  ...DE_SIMBOLO,
+  ...DE_REDE,
+  ...DE_ELREDE,
+  ...DE_CORRECAO,
+  ...DE_DIVTUBO,
+  ...DE_TUBOAQUI,
+  ...DE_COLADAS,
+  ...DE_CURVATURA,
+  ...DE_CATALOGO,
+  ...DE_MODELOS,
+  ...DE_CRIADOR,
+  ...DE_INSTANCIA,
+  ...DE_ABAS,
+  ...DE_ABAS_DICAS,
+  ...DE_CURVAS,
+  ...DE_DEFORMAR,
 };
 
 export const FR_FAMILIAS: D = {
   ...FR_FAMILIAS_LUZ,
   ...FR_ESTILOS_LINHA,
+  ...FR_REGIAO_TIPOS,
   ...FR_FAMILIAS_FACIL,
   ...FR_FAMILIAS_GAVETAS,
   ...FR_FAMILIAS_CAMADAS,
@@ -176,12 +309,39 @@ export const FR_FAMILIAS: D = {
   fam_meus_erro_importar: 'Impossible d\'importer : {motivo}',
   fam_meus_nenhum: 'aucun modèle valide dans le fichier',
   fam_meus_sem_armazenamento: 'Le navigateur ne permet pas d\'enregistrer des modèles.',
-
+  tool_tubo: 'Tuyau',
+  tool_eletroduto: 'Conduit',
+  tubo_grupo: 'Tuyau',
+  tubo_familia: 'Famille',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Hauteur (z)',
+  tubo_sem_familia: 'Aucune famille de tuyau dans le projet : chargez une famille à deux raccords.',
+  ...FR_GERADORES,
+  ...FR_CORPO,
+  ...FR_LIGACAO,
+  ...FR_DETALHE,
+  ...FR_SIMBOLO,
+  ...FR_REDE,
+  ...FR_ELREDE,
+  ...FR_CORRECAO,
+  ...FR_DIVTUBO,
+  ...FR_TUBOAQUI,
+  ...FR_COLADAS,
+  ...FR_CURVATURA,
+  ...FR_CATALOGO,
+  ...FR_MODELOS,
+  ...FR_CRIADOR,
+  ...FR_INSTANCIA,
+  ...FR_ABAS,
+  ...FR_ABAS_DICAS,
+  ...FR_CURVAS,
+  ...FR_DEFORMAR,
 };
 
 export const IT_FAMILIAS: D = {
   ...IT_FAMILIAS_LUZ,
   ...IT_ESTILOS_LINHA,
+  ...IT_REGIAO_TIPOS,
   ...IT_FAMILIAS_FACIL,
   ...IT_FAMILIAS_GAVETAS,
   ...IT_FAMILIAS_CAMADAS,
@@ -206,12 +366,39 @@ export const IT_FAMILIAS: D = {
   fam_meus_erro_importar: 'Impossibile importare: {motivo}',
   fam_meus_nenhum: 'nessun modello valido nel file',
   fam_meus_sem_armazenamento: 'Il browser non consente di salvare i modelli.',
-
+  tool_tubo: 'Tubo',
+  tool_eletroduto: 'Tubo protettivo',
+  tubo_grupo: 'Tubo',
+  tubo_familia: 'Famiglia',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Altezza (z)',
+  tubo_sem_familia: 'Nessuna famiglia di tubo nel progetto: carica una famiglia con due connessioni.',
+  ...IT_GERADORES,
+  ...IT_CORPO,
+  ...IT_LIGACAO,
+  ...IT_DETALHE,
+  ...IT_SIMBOLO,
+  ...IT_REDE,
+  ...IT_ELREDE,
+  ...IT_CORRECAO,
+  ...IT_DIVTUBO,
+  ...IT_TUBOAQUI,
+  ...IT_COLADAS,
+  ...IT_CURVATURA,
+  ...IT_CATALOGO,
+  ...IT_MODELOS,
+  ...IT_CRIADOR,
+  ...IT_INSTANCIA,
+  ...IT_ABAS,
+  ...IT_ABAS_DICAS,
+  ...IT_CURVAS,
+  ...IT_DEFORMAR,
 };
 
 export const PL_FAMILIAS: D = {
   ...PL_FAMILIAS_LUZ,
   ...PL_ESTILOS_LINHA,
+  ...PL_REGIAO_TIPOS,
   ...PL_FAMILIAS_FACIL,
   ...PL_FAMILIAS_GAVETAS,
   ...PL_FAMILIAS_CAMADAS,
@@ -236,5 +423,31 @@ export const PL_FAMILIAS: D = {
   fam_meus_erro_importar: 'Nie udało się zaimportować: {motivo}',
   fam_meus_nenhum: 'brak poprawnych modeli w pliku',
   fam_meus_sem_armazenamento: 'Przeglądarka nie pozwala zapisywać modeli.',
-
+  tool_tubo: 'Rura',
+  tool_eletroduto: 'Rura instalacyjna',
+  tubo_grupo: 'Rura',
+  tubo_familia: 'Rodzina',
+  tubo_dn: 'DN (mm)',
+  tubo_altura: 'Wysokość (z)',
+  tubo_sem_familia: 'Brak rodziny rur w projekcie: wczytaj rodzinę z dwoma przyłączami.',
+  ...PL_GERADORES,
+  ...PL_CORPO,
+  ...PL_LIGACAO,
+  ...PL_DETALHE,
+  ...PL_SIMBOLO,
+  ...PL_REDE,
+  ...PL_ELREDE,
+  ...PL_CORRECAO,
+  ...PL_DIVTUBO,
+  ...PL_TUBOAQUI,
+  ...PL_COLADAS,
+  ...PL_CURVATURA,
+  ...PL_CATALOGO,
+  ...PL_MODELOS,
+  ...PL_CRIADOR,
+  ...PL_INSTANCIA,
+  ...PL_ABAS,
+  ...PL_ABAS_DICAS,
+  ...PL_CURVAS,
+  ...PL_DEFORMAR,
 };

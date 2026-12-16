@@ -18,7 +18,7 @@ import { ComparadorLadoALado } from './ComparadorLadoALado.tsx';
 import { DetalheCaptura, GaleriaRender } from './GaleriaRender.tsx';
 import { GaleriaGrade } from './GaleriaGrade.tsx';
 import type { GaleriaHost } from './host.ts';
-import { VisualizadorCaptura } from './VisualizadorCaptura.tsx';
+import { PlayerVideoCaptura, VisualizadorCaptura } from './VisualizadorCaptura.tsx';
 
 // `useProjectVersion` chama `useSyncExternalStore` sem o snapshot de servidor que o
 // `react-dom/server` exige (mesma razão do `RenderView.i18n.test.ts`); a view aqui não reage a
@@ -55,6 +55,8 @@ const CAPTURAS: Captura[] = [
   { nome: 'render-20261123-120000.png', tamanhoBytes: 1_024, modificadoEpochMs: 1_795_435_200_000, metadados: METADADOS },
   { nome: 'render-20261123-120500.exr', tamanhoBytes: 2_048, modificadoEpochMs: 1_795_435_500_000 },
 ];
+
+const VIDEO: Captura = { nome: 'tour-20261123-120700.mp4', tamanhoBytes: 4_096, modificadoEpochMs: 1_795_435_700_000 };
 
 function hostFake(disponivel = true): GaleriaHost {
   return {
@@ -114,6 +116,51 @@ describe('GaleriaGrade', () => {
     expect(html).toContain('aria-pressed="false"');
     expect(html).toMatch(/aria-label="render-20261123-120000\.png — [^"]+ — 1,0 KB"/);
     expect(html).toContain('aria-label="Capturas de renderização"');
+  });
+});
+
+describe('vídeo MP4 na galeria', () => {
+  it('a grade mostra o formato MP4 e o selo ▶ sem tentar gerar miniatura', () => {
+    const html = renderToStaticMarkup(
+      createElement(GaleriaGrade, {
+        capturas: [VIDEO],
+        selecionadas: [],
+        host: hostFake(),
+        onSelecionar: () => undefined,
+        onAbrir: () => undefined,
+      }),
+    );
+    expect(html).toContain('MP4');
+    expect(html).toContain('rv-gal-thumb-video');
+    expect(html).toContain('▶');
+    expect(html).toContain('tour-20261123-120700.mp4');
+  });
+
+  it('o detalhe abre o vídeo, avisa do player e esconde a tela cheia de imagem', () => {
+    const html = renderToStaticMarkup(
+      createElement(DetalheCaptura, {
+        captura: VIDEO,
+        host: hostFake(),
+        erroExclusao: null,
+        onAbrir: () => undefined,
+        onExcluir: () => undefined,
+        onTelaCheia: () => undefined,
+      }),
+    );
+    expect(html).not.toMatch(/disabled[^>]*>Abrir</);
+    expect(html).toContain('Vídeo (MP4) abre no player');
+    expect(html).not.toContain('EXR (HDR linear)');
+    expect(html).not.toContain('Tela cheia');
+  });
+
+  it('o player do vídeo usa <video controls> com a URL convertida', () => {
+    const html = renderToStaticMarkup(
+      createElement(PlayerVideoCaptura, { src: 'asset://localhost/tour.mp4', nome: VIDEO.nome }),
+    );
+    expect(html).toContain('<video');
+    expect(html).toContain('controls');
+    expect(html).toContain('src="asset://localhost/tour.mp4"');
+    expect(html).toContain('tour-20261123-120700.mp4');
   });
 });
 
@@ -213,6 +260,9 @@ describe('textos da galeria nos sete idiomas', () => {
     'rv_gallery_meta_resolution',
     'rv_gallery_missing',
     'rv_gallery_exr_note',
+    'rv_gallery_video_note',
+    'rv_gallery_video_badge',
+    'rv_gallery_loading_video',
     'rv_gallery_web_note',
     'rv_gallery_filter_label',
     'rv_gallery_filter_all',

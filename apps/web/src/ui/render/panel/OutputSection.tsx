@@ -1,7 +1,7 @@
 /**
  * Seção Saída do painel Render (F1.15; `UI §7.11`).
  *
- * Resolução, formatos, nível de qualidade da imagem final (Rascunho/Boa/Alta/Máxima; amostras exatas em
+ * Resolução, formatos, nível de qualidade da imagem final (Rápido/Bom/Alto/Máximo; amostras exatas em
  * "Avançado"), alpha e pasta. Valores são conferidos contra
  * os limites **anunciados** pelo host (`SCHEMAS §2.3`) e recusados com erro abaixo do campo — nunca
  * aproximados. Formato/amostra não anunciados aparecem desabilitados com motivo (`T-V1-051`). A escrita

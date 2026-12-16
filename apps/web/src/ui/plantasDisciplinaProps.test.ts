@@ -48,7 +48,9 @@ describe('barra de vista na planta de disciplina (etapa 4.2)', () => {
     useUi.setState({ view: 'plan', planKind: 'floor', levelId: 'lv_0', areaPlanId: null, planViewId: null, minhaDisciplina: null });
     const out = renderToStaticMarkup(createElement(ViewControlBar));
     expect(out).not.toContain('Tons por disciplina');
-    expect(out).toContain('aria-label="Minha disciplina"');
+    // Premissa atualizada (decisão 0063 / dono 10/12): sem "Minha disciplina"; a barra abre o configurador na disciplina da vista.
+    expect(out).not.toContain('aria-label="Minha disciplina"');
+    expect(out).toContain('class="vcb-btn"');
   });
 });
 

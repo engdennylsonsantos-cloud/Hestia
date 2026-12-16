@@ -1,6 +1,15 @@
 import { ALTURA_PADRAO, LADOS_PADRAO, type ModoMassa, type ToolOptions } from '@hestia/tools';
 import { useUi } from '../../editor/state.ts';
 import { MASSA_NA_FAIXA } from './massaNaFaixa.ts';
+import { painelHidraulica } from './sistemas/hidraulica.ts';
+import { painelEletrico } from './sistemas/eletrico.ts';
+import { painelHvac } from './sistemas/hvac.ts';
+import { painelIncendio } from './sistemas/incendio.ts';
+import { painelGuia } from './sistemas/guia.ts';
+import { painelPlantasDisciplina } from './sistemas/plantas.ts';
+import { painelLigacoes } from './sistemas/ligacoes.ts';
+import { painelMecanico } from './sistemas/mecanico.ts';
+import { painelAnalisarSistemas } from './sistemas/analisar.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
 /**
@@ -36,13 +45,13 @@ const modoMassa = (modo: ModoMassa, label: Txt, icon: string): RibbonItem => ({
   restart: 'mass',
 });
 
-/** Base da aba Suplementos: o renderizador e demais processos externos continuam acessíveis por aqui. */
+/** Base da aba Suplementos: processos externos ficam acessíveis por aqui. */
 export const SUPLEMENTOS_TAB: RibbonTab = tab('suplementos', t('Suplementos', 'Add-Ins'), panel('sup-externas', t('Ferramentas externas', 'External Tools'), act('externalTools')));
 
 export const TABS_SOON: RibbonTab[] = [
   tab('aco', t('Aço', 'Steel'),
-    p('aco-conexoes', t('Conexões', 'Connections'), [t('Conexão', 'Connection')], [t('Chapa', 'Plate')], [t('Ancoragem', 'Anchor')]),
-    p('aco-elementos', t('Elementos de aço', 'Steel Elements'), [t('Parafuso', 'Bolt')], [t('Solda', 'Weld')], [t('Pino', 'Stud')]),
+    panel('aco-conexoes', t('Conexões', 'Connections'), soon(t('Conexão', 'Connection')), act('familiasEstrutura', 'large'), soon(t('Ancoragem', 'Anchor'))),
+    panel('aco-elementos', t('Elementos de aço', 'Steel Elements'), act('familiasEstrutura', 'large', t('Parafuso e chapa', 'Bolt & plate')), soon(t('Solda', 'Weld')), soon(t('Pino', 'Stud'))),
     panel('aco-modificar', t('Modificar', 'Modify'), stack(soonS(t('Entalhe', 'Cope'), 'soon'), soonS(t('Corte', 'Cut'), 'cut'), soonS(t('Chanfro', 'Chamfer'), 'soon'))),
   ),
   tab('premoldado', t('Pré-moldado', 'Precast'),
@@ -50,20 +59,20 @@ export const TABS_SOON: RibbonTab[] = [
     p('pre-divisao', t('Divisão', 'Divide'), [t('Dividir peça', 'Divide Part')], [t('Juntas', 'Joints')]),
   ),
   tab('sistemas', t('Sistemas', 'Systems'),
-    p('sis-hvac', t('HVAC', 'HVAC'), [t('Duto', 'Duct')], [t('Tubo flexível', 'Flex Duct')], [t('Difusor', 'Air Terminal')]),
-    p('sis-mecanico', t('Mecânico', 'Mechanical'), [t('Equipamento', 'Equipment')], [t('Componente', 'Component'), 'component']),
-    p('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'), [t('Tubo', 'Pipe')], [t('Conexão', 'Fitting')], [t('Aparelho sanitário', 'Fixture')]),
-    // Elétrico (L4 · LUMINARIA §1): a Luminária deixa de ser "em breve" e vira a ferramenta que coloca uma instância
-    // da categoria Iluminação pelo caminho da Biblioteca (inserção ao vivo: R gira 90°, Esc cancela); o resto da aba
-    // segue o roteiro do Revit (Eletroduto, Bandeja).
-    panel('sis-eletrico', t('Elétrico', 'Electrical'), soon(t('Eletroduto', 'Conduit')), soon(t('Bandeja', 'Cable Tray')), act('lightFixture', 'large', t('Luminária', 'Lighting'))),
+    // Decisão do dono (12/12): faixa por disciplina, no padrão da aba Arquitetura. Guia e Plantas ficam à esquerda; as
+    // disciplinas seguem sempre nesta ordem: Hidráulica, Elétrico, Incêndio, HVAC e Ligações. Hidráulica e Elétrico são
+    // as últimas a recolher; os grupos da direita viram um botão só no "Mais painéis".
+    painelGuia(),
+    painelPlantasDisciplina(),
+    painelHidraulica(),
+    painelEletrico(),
+    painelIncendio(),
+    painelHvac(),
+    painelLigacoes(),
+    // Grupo Mecânico já existente (Equipamento em breve e Componente); fica depois dos cinco grupos por disciplina.
+    painelMecanico(),
   ),
-  tab('analisar', t('Analisar', 'Analyze'),
-    p('ana-espacos', t('Espaços e zonas', 'Spaces & Zones'), [t('Espaço', 'Space')], [t('Zona', 'Zone')]),
-    p('ana-relatorios', t('Relatórios e tabelas', 'Reports & Schedules'), [t('Relatório de carga', 'Load Report')], [t('Tabela de carga', 'Load Schedule')]),
-    p('ana-energia', t('Energia', 'Energy'), [t('Otimização de energia', 'Energy Optimization')]),
-    p('ana-verificacao', t('Verificação', 'Check'), [t('Verificar sistemas', 'Check Systems')]),
-  ),
+  tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas()),
   tab('massa', t('Massa e terreno', 'Massing & Site'),
     panel('mas-massa', t('Modelo de massa', 'Conceptual Mass'),
       ...(MASSA_NA_FAIXA

@@ -29,7 +29,13 @@ export class DetailRegionTool extends ToolBase {
   private finish(): void {
     if (this.points.length < 3) { this.env.say('A região precisa de pelo menos três pontos.'); return; }
     const levelId = this.env.levelId();
-    const item = { id: newId('dr'), boundary: this.points.map((p) => ({ ...p })), color: this.env.options().regionColor ?? '#f5d782', mask: this.env.options().regionMask === true };
+    const o = this.env.options();
+    const base = { id: newId('dr'), boundary: this.points.map((p) => ({ ...p })) };
+    const position = o.regionPosition === 'back' ? { position: 'back' as const } : {};
+    // Com um tipo escolhido a região nasce tipada; sem ele, mantém o par legado cor/máscara (a leitura o converte).
+    const item = o.regionTypeId
+      ? { ...base, typeId: o.regionTypeId, ...position }
+      : { ...base, color: o.regionColor ?? '#f5d782', mask: o.regionMask === true, ...position };
     if (!addSectionDetailRegion(this.env, item)) this.env.exec({ type: 'addDetailRegion', levelId, planId: viewPlanId(this.env), item });
     this.reset();
     this.env.say(this.hint);

@@ -6,9 +6,10 @@ import { CampoNumero, Dica, LinhaCampo, Lista } from '../../../kit/index.ts';
 import { cmTexto, setSpanGap } from '../openingTypeControls.ts';
 import { useUnits } from '../../../useUnits.ts';
 import { usePanelKit, type PanelProps } from './panelKit.tsx';
+import { QuickMaterialSection } from './QuickMaterialSection.tsx';
 
 /** Visão geral: nome e dimensões do tipo. A prévia (planta, elevação, corte, 3D) fica sempre visível à direita. */
-export function OverviewPanel({ d, onChange, support }: PanelProps): ReactElement {
+export function OverviewPanel({ d, onChange, support, materials }: PanelProps): ReactElement {
   const units = useUnits();
   const { t } = useT();
   const { set, setField } = usePanelKit(d, onChange);
@@ -56,6 +57,7 @@ export function OverviewPanel({ d, onChange, support }: PanelProps): ReactElemen
           </LinhaCampo>
         </>
       ) : null}
+      <QuickMaterialSection d={d} materials={materials} support={support} onChange={onChange} />
     </>
   );
 }

@@ -112,12 +112,16 @@ export class Materiais3D {
         polygonOffsetUnits: 1,
       }));
     }
-    const tex = m?.id ? obterTexturasAcabamento(m.id) : null;
+    const receita = m?.aparencia?.textura?.imagemId;
+    const tex = (receita?.startsWith('comp_') ? obterTexturasAcabamento(receita) : null) ?? (m?.id ? obterTexturasAcabamento(m.id) : null);
     const gloss = m?.gloss ?? 0.1;
     const base = tex?.opacity ?? m?.opacity ?? 1;
     const colorOf = ov.color ?? m?.color ?? fallback;
     const color = clareamento > 0 ? mix(colorOf, paper, clareamento) : colorOf;
-    const tx = style === 'realistic' ? chaveDaTextura(m, this.texturas) : '';
+    // 0.2.9: o catálogo único declara `comp_*` como textura também nos componentes; o gerador procedural local
+    // (`obterTexturasAcabamento`) traz cor + relevo, então ele vence o provedor genérico (que só tem a cor).
+    const proceduralLocal = Boolean(tex?.map && m?.aparencia?.textura?.imagemId?.startsWith('comp_'));
+    const tx = style === 'realistic' && !proceduralLocal ? chaveDaTextura(m, this.texturas) : '';
     // Mapas procedurais do mobiliário (acabamentos de componentes): só quando o material não tem textura do catálogo.
     const usarMapa = Boolean(tex?.map && !tx && !ov.color && clareamento === 0 && (style === 'realistic' || style === 'shaded'));
     const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', usarMapa ? 'tex' : '', clareamento, opacidade].join('|');
@@ -143,10 +147,29 @@ export class Materiais3D {
             metalness: tex.metalness,
           }));
         }
-        const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? (m && m.id === 'mat_aluminio' ? 0.5 : 0) });
+        const metalPadrao = m && (m.category === 'metal' || m.id.startsWith('mat_aluminio') || m.id === 'mat_aco' || m.id === 'mat_inox') ? 0.5 : 0;
+        const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
         const textura = m?.aparencia?.textura;
         const mapas = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
-        return mapas && textura ? aplicarTexturaTriplanar(mat, mapas, textura) : mat;
+        const escNormal = m?.aparencia?.normalEscala ?? 1;
+        if (mapas && textura) return aplicarTexturaTriplanar(mat, mapas, textura, 'mundo', escNormal);
+        if (tx && this.texturas && (m?.aparencia?.relevoMapa || m?.aparencia?.rugosidadeMapa)) {
+          const mn = m.aparencia.relevoMapa ? this.texturas.obter(m.aparencia.relevoMapa) : undefined;
+          const mr = m.aparencia.rugosidadeMapa ? this.texturas.obter(m.aparencia.rugosidadeMapa) : undefined;
+          if (mn?.normal || mr?.rugosidade) {
+            return aplicarTexturaTriplanar(
+              mat,
+              {
+                ...(mn?.normal ? { normal: mn.normal, convencaoNormal: mn.convencaoNormal } : {}),
+                ...(mr?.rugosidade ? { rugosidade: mr.rugosidade } : {}),
+              },
+              { imagemId: m.aparencia.relevoMapa ?? m.aparencia.rugosidadeMapa!, escalaMetros: 0.6, rotacao: 0, deslocamento: [0, 0], repetir: true },
+              'mundo',
+              escNormal,
+            );
+          }
+        }
+        return mat;
       }
       if (style === 'shaded' && usarMapa && tex?.map) {
         return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: tex.map }));

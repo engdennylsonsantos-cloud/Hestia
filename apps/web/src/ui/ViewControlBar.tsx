@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { disciplineLabel, disciplinasDoProjeto, isBuiltinDiscipline, PLAN_VISUAL_STYLES, planGraphicsOf, planOf, sectionGraphicsOf, type Discipline, type View3DSettings, type ViewGraphics } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, PLAN_VISUAL_STYLES, planGraphicsOf, planOf, rotuloDaDisciplina, sectionGraphicsOf, type Discipline, type View3DSettings, type ViewGraphics } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { editPlanGraphics, editSectionGraphics, editView3dAtual, showLevelsOn, type GraphicsEdit } from '../editor/graphicsActions.ts';
 import { planTonesDialogTarget, planViewIdDe } from '../editor/viewIdentity.ts';
@@ -45,7 +45,7 @@ export function ViewControlBar(): ReactElement | null {
   const planKind = useUi((s) => s.planKind);
   const planViewId = useUi((s) => s.planViewId);
   const view3dViewId = useUi((s) => s.view3dViewId);
-  const minhaDisciplina = useUi((s) => s.minhaDisciplina);
+  const sectionId = useUi((s) => s.sectionId);
   const liberarEdicao = useUi((s) => s.liberarEdicao);
   const { t, lang } = useT();
   const selection = useUi((s) => s.selection);
@@ -58,6 +58,16 @@ export function ViewControlBar(): ReactElement | null {
   const disciplinePlan = plan && !plan.isDefault ? plan : undefined;
   const vista3dSalva = is3d ? view3dSettingsOf(p, view3dViewId) : undefined;
   const g: ViewGraphics | View3DSettings = vista3dSalva ?? (view === 'section' ? sectionGraphicsOf(p) : planGraphicsOf(p, levelId, planId));
+  // Disciplina única da vista (decisão 0063): a mesma que as propriedades editam. Na 3D ausente = todas.
+  const vistaDaSecao = view === 'section' && sectionId ? p.views.find((v) => v.id === sectionId) : undefined;
+  const disciplinaDaVista: Discipline | null =
+    view === 'plan' && planKind === 'floor'
+      ? planOf(p, levelId, planId).discipline
+      : view === 'section'
+        ? (vistaDaSecao?.discipline ?? DEFAULT_DISCIPLINE)
+        : is3d
+          ? ((g as View3DSettings).discipline ?? null)
+          : null;
   const report = (r: GraphicsEdit): void => {
     if (!r.ok) useUi.setState({ status: r.error ?? { key: 'shc_view_error' } });
   };
@@ -126,32 +136,7 @@ export function ViewControlBar(): ReactElement | null {
     />
   );
 
-  // Disciplina de trabalho pessoal (decisão 0060, adendo 3): mora na sessão, nunca no projeto. "Automática" usa a da vista.
-  const minhas = disciplinasDoProjeto(p);
-  const minhaLabel = t('shc_my_discipline');
-  const minhaTip = t('shc_my_discipline_tip');
-  const minhaCtl = (
-    <ListaSuspensa
-      className="vcb-select"
-      value={minhaDisciplina ?? ''}
-      ariaLabel={minhaLabel}
-      opcoes={[
-        { valor: '', rotulo: t('shc_my_discipline_auto') },
-        ...minhas.map((d) => ({ valor: d.id, rotulo: isBuiltinDiscipline(d.id) ? disciplineLabel(lang, d.id) : d.name })),
-      ]}
-      onChange={(v) => {
-        const escolhida = v ? (v as Discipline) : null;
-        useUi.setState((s) => ({ minhaDisciplina: escolhida, previewTick: s.previewTick + 1 }));
-      }}
-    />
-  );
-  const minhaItem: FitItem = {
-    key: 'minha-disciplina',
-    priority: 3,
-    node: field('user', minhaTip, minhaLabel, minhaCtl, false),
-    menu: field('user', minhaTip, minhaLabel, minhaCtl, true),
-  };
-  // Configurador de disciplinas (plano de UX de 2026-11-23): abre no projeto inteiro, já na disciplina de trabalho.
+  // Configurador de disciplinas (plano de UX de 2026-11-23): abre no projeto inteiro, já na disciplina da vista.
   const disciplinasLabel = t('dsc_button');
   const disciplinasTip = t('dsc_title');
   const disciplinasBtn = (
@@ -159,7 +144,7 @@ export function ViewControlBar(): ReactElement | null {
       className="vcb-btn"
       title={disciplinasTip}
       aria-label={disciplinasTip}
-      onClick={() => useUi.setState({ dialog: 'disciplineConfig', dialogArg: minhaDisciplina })}
+      onClick={() => useUi.setState({ dialog: 'disciplineConfig', dialogArg: disciplinaDaVista })}
     >
       <Icon name="layers" size={14} />
       <span>{disciplinasLabel}</span>
@@ -179,18 +164,19 @@ export function ViewControlBar(): ReactElement | null {
   const scaleTip = t('shc_view_scale_tip');
   const detailTip = t('shc_detail_level');
   const styleTip = t('shc_visual_style');
-  if (disciplinePlan) {
-    const disco = disciplineLabel(lang, disciplinePlan.discipline);
+  const disciplinaTexto = disciplinaDaVista ? rotuloDaDisciplina(p, lang, disciplinaDaVista) : is3d ? t('prd_discipline_all') : null;
+  if (disciplinaTexto) {
     const discoTip = t('shc_discipline_tip');
     const discoField = (
       <span className="vcb-field" title={discoTip} aria-label={discoTip}>
         <Icon name="layers" size={14} />
-        <span>{disco}</span>
+        <span>{disciplinaTexto}</span>
       </span>
     );
     items.push({ key: 'disciplina', priority: 4, node: discoField });
-    items.push(minhaItem);
-    items.push(disciplinasItem);
+  }
+  items.push(disciplinasItem);
+  if (disciplinePlan) {
     const tonesTip = t('shc_tones_tip');
     const tonesBtn = (
       <button
@@ -204,9 +190,6 @@ export function ViewControlBar(): ReactElement | null {
       </button>
     );
     items.push(grouped('tons', 2, tonesBtn, true));
-  } else {
-    items.push(minhaItem);
-    items.push(disciplinasItem);
   }
   // “Editar outras disciplinas” (plano de UX de 2026-11-23): libera a edição dos elementos travados, só nesta sessão.
   const liberarLabel = t('shc_edit_other_disciplines');

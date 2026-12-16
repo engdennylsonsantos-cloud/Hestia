@@ -1,6 +1,7 @@
 import type { Vec2 } from '@hestia/geom';
 import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
+import { paperMmValid, type SheetStampRef } from './stamp.ts';
 
 /**
  * Pranchas (decisão 0022): folha de papel com moldura, carimbo e vistas (planta, corte ou 3D) em escala. Tudo em mm de
@@ -33,6 +34,11 @@ export interface TitleBlock {
   revision: string;
   /** Texto livre da escala; sem ele, o carimbo mostra as escalas das vistas. */
   scaleNote?: string;
+  /** Campos extras do carimbo personalizável (ausentes em arquivo antigo = vazios). */
+  address?: string;
+  responsible?: string;
+  status?: string;
+  free?: string;
 }
 
 /**
@@ -53,14 +59,37 @@ export interface SheetView3DCamera {
   ortho: boolean;
 }
 
-/** O que a vista mostra: planta de um nível, planta de área, corte/elevação de uma seção do projeto ou o 3D vetorial. */
+/** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings';
+
+/** O que a vista mostra: planta de um nível, planta de área, tabela de áreas, diagrama unifilar, corte/elevação ou o 3D vetorial. */
 export type SheetViewSource =
   /** `planId` ausente = planta padrão do nível (prancha antiga); presente e válido = planta adicional (decisão 0060 §6). */
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
   | { kind: 'areaTable' }
+  /** Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas, rampas, guarda-corpos). */
+  | { kind: 'scheduleTable'; table: SheetScheduleTable }
+  /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
+  | { kind: 'sheetList' }
+  /** Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro. */
+  | { kind: 'mepLegend'; levelId?: Id; planId?: Id }
+  /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
+  | { kind: 'loadSchedule'; quadroId?: Id | null }
+  /** Tabela MEP: quantitativos elétricos ou hidráulicos do projeto. */
+  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' }
+  /** Tabela do dimensionamento hidráulico simplificado (frente c-dimens), em mm de papel; não depende de escala. */
+  | { kind: 'tabelaDimensionamentoHidraulico' }
+  /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */
+  | { kind: 'unifilar'; quadroId?: Id }
   | { kind: 'section'; sectionId: Id }
-  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera };
+  /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
+  | { kind: 'familyDetail'; componentId: Id; detailId: string }
+  | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera }
+  /** Texto livre na prancha (layout livre): o texto quebra nas linhas da caixa; a escala não se aplica. */
+  | { kind: 'freeText'; text: string; sizeMm: number; align?: 'left' | 'center' | 'right' }
+  /** Imagem livre na prancha (data URL PNG/JPEG), ajustada à caixa sem deformar. */
+  | { kind: 'freeImage'; src: string };
 
 /** Motivo de recusa de uma câmera 3D, ou null. */
 export function sheetView3DCameraIssue(c: SheetView3DCamera): string | null {
@@ -70,19 +99,40 @@ export function sheetView3DCameraIssue(c: SheetView3DCamera): string | null {
   return null;
 }
 
+/** Posição da escala no rótulo da vista: abaixo do nome ou ao lado, na mesma linha. */
+export type ViewLabelScalePosition = 'below' | 'beside';
+
+/** Configuração do rótulo das vistas de uma prancha (ou padrão do projeto para pranchas novas). */
+export interface SheetViewLabelConfig {
+  /** Onde fica a escala em relação ao nome. */
+  scalePosition?: ViewLabelScalePosition;
+  /** Altura do nome em mm de papel. */
+  nameSizeMm?: number;
+  /** Altura da escala em mm de papel. */
+  scaleSizeMm?: number;
+  /** Altura do número da vista em mm de papel. */
+  numberSizeMm?: number;
+  /** Mostra o número da vista antes do nome. */
+  showNumber?: boolean;
+  /** Mostra a escala (texto e barra). */
+  showScale?: boolean;
+  /** Linha sob o nome. */
+  rule?: boolean;
+}
+
 /**
  * Legenda da vista na prancha (Revit: *View Title*, ArchiCAD: *Drawing Title*). Ausente = legenda padrão abaixo da
  * caixa, com o nome e a escala.
  */
-export interface SheetViewportLabel {
+export interface SheetViewportLabel extends SheetViewLabelConfig {
   /** `false` esconde a legenda (a moldura continua). Ausente = mostra. */
   show?: boolean;
-  /** Altura do texto em mm de papel. Ausente = 2,5 mm. */
+  /** Altura do nome em mm de papel (nome antigo de `nameSizeMm`). Ausente = 2,5 mm. */
   sizeMm?: number;
   /** Barra de escala gráfica ao lado do texto (arquiCAD/Revit). Ausente = não. */
   scaleBar?: boolean;
-  /** Linha sob o texto, como no Revit. Ausente = sim. */
-  rule?: boolean;
+  /** Número exibido antes do nome quando `showNumber`. Ausente = sequência da vista na prancha (ou número do corte). */
+  number?: string;
 }
 
 /**
@@ -108,6 +158,8 @@ export interface SheetViewport {
   frame?: boolean;
   /** Como a legenda aparece. Ausente = legenda padrão. */
   label?: SheetViewportLabel;
+  /** Número próprio do rótulo da vista; ausente = sequência da vista na prancha (ou número do corte). */
+  number?: string;
   /** Vista travada: não se move nem se redimensiona na prancha (Revit: *Pin*). */
   locked?: boolean;
   /**
@@ -144,16 +196,31 @@ export interface Sheet {
   logo?: string;
   /** Disciplina da prancha ("Arquitetura", "Estrutura"), usada na lista e na numeração. Ausente = sem disciplina. */
   discipline?: string;
+  /** Rótulo das vistas desta prancha; ausente = padrão do projeto (ou legado em arquivo antigo). */
+  viewLabel?: SheetViewLabelConfig;
+  /** Papel personalizado (largura × altura em retrato, mm); ausente = folha ISO de `size`. */
+  paperMm?: { w: number; h: number };
+  /** Carimbo escolhido (modelo e posição); ausente = o carimbo clássico das versões anteriores. */
+  stamp?: SheetStampRef;
+  /** Guias de alinhamento da prancha (mm de papel): `x` = linha vertical, `y` = horizontal. */
+  guides?: SheetGuide[];
+}
+
+/** Guia de alinhamento: linha que atrai as vistas ao mover e redimensionar. Não sai no PDF nem no DXF. */
+export interface SheetGuide {
+  id: Id;
+  axis: 'x' | 'y';
+  at: number;
 }
 
 /** Largura e altura da folha em mm, conforme a orientação. */
-export function sheetDimsMm(s: Pick<Sheet, 'size' | 'orientation'>): { w: number; h: number } {
-  const { w, h } = SHEET_PAPER_MM[s.size];
+export function sheetDimsMm(s: Pick<Sheet, 'size' | 'orientation'> & Partial<Pick<Sheet, 'paperMm'>>): { w: number; h: number } {
+  const { w, h } = s.paperMm ?? SHEET_PAPER_MM[s.size];
   return s.orientation === 'landscape' ? { w: h, h: w } : { w, h };
 }
 
 /** Área de desenho de uma vista: a folha menos a margem. Vistas precisam caber nela. */
-export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'>): { x0: number; y0: number; x1: number; y1: number } {
+export function sheetInnerBox(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>): { x0: number; y0: number; x1: number; y1: number } {
   const d = sheetDimsMm(s);
   return { x0: s.margin, y0: s.margin, x1: d.w - s.margin, y1: d.h - s.margin };
 }
@@ -162,23 +229,46 @@ export const emptyTitleBlock = (): TitleBlock => ({ project: '', client: '', aut
 
 const finite = (v: Vec2): boolean => Number.isFinite(v.x) && Number.isFinite(v.y);
 
+const validLabelSize = (n: number | undefined): boolean => n === undefined || (Number.isFinite(n) && n > 0);
+const validScalePosition = (p: ViewLabelScalePosition | undefined): boolean => p === undefined || p === 'below' || p === 'beside';
+
+/** Motivo de recusa de uma configuração de rótulo de vista, ou null. */
+export function sheetViewLabelIssue(cfg: SheetViewLabelConfig | undefined, lang: Lang = 'pt'): string | null {
+  if (!cfg) return null;
+  if (!validScalePosition(cfg.scalePosition)) return translate(lang, 'md_cmd_viewport_label_position');
+  if (!validLabelSize(cfg.nameSizeMm) || !validLabelSize(cfg.scaleSizeMm) || !validLabelSize(cfg.numberSizeMm)) {
+    return translate(lang, 'md_cmd_viewport_label_size');
+  }
+  return null;
+}
+
 /** Motivo de recusa de uma prancha (tamanho, orientação, margem), ou null. */
 export function sheetIssue(s: Sheet, lang: Lang = 'pt'): string | null {
   if (!SHEET_SIZES.includes(s.size)) return translate(lang, 'md_cmd_sheet_size_unknown');
   if (!SHEET_ORIENTATIONS.includes(s.orientation)) return translate(lang, 'md_cmd_sheet_orientation_unknown');
+  if (s.paperMm !== undefined && !paperMmValid(s.paperMm)) return translate(lang, 'md_cmd_sheet_size_unknown');
   const d = sheetDimsMm(s);
   if (!(Number.isFinite(s.margin) && s.margin >= 0 && s.margin * 2 < Math.min(d.w, d.h))) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  if (s.guides?.some((g) => !Number.isFinite(g.at) || (g.axis !== 'x' && g.axis !== 'y'))) return translate(lang, 'md_cmd_sheet_margin_invalid');
+  const labelIssue = sheetViewLabelIssue(s.viewLabel, lang);
+  if (labelIssue) return labelIssue;
   return null;
 }
 
 /** Motivo de recusa de uma vista na prancha, ou null. Vista fora da área de desenho da folha é recusada. */
-export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'>, v: SheetViewport, lang: Lang = 'pt'): string | null {
+export function viewportIssue(s: Pick<Sheet, 'size' | 'orientation' | 'margin'> & Partial<Pick<Sheet, 'paperMm'>>, v: SheetViewport, lang: Lang = 'pt'): string | null {
   if (!finite(v.at)) return translate(lang, 'md_cmd_viewport_position');
   if (!(Number.isFinite(v.size.w) && Number.isFinite(v.size.h) && v.size.w > 0 && v.size.h > 0)) return translate(lang, 'md_cmd_viewport_size');
   if (!(Number.isFinite(v.scale) && v.scale > 0)) return translate(lang, 'md_cmd_viewport_scale');
   if (v.offset !== undefined && !finite(v.offset)) return translate(lang, 'md_cmd_viewport_offset');
   if (v.anchor !== undefined && !finite(v.anchor)) return translate(lang, 'md_cmd_viewport_anchor');
-  if (v.label?.sizeMm !== undefined && !(Number.isFinite(v.label.sizeMm) && v.label.sizeMm > 0)) return translate(lang, 'md_cmd_viewport_label_size');
+  if (
+    !validLabelSize(v.label?.sizeMm) ||
+    !validLabelSize(v.label?.nameSizeMm) ||
+    !validLabelSize(v.label?.scaleSizeMm) ||
+    !validLabelSize(v.label?.numberSizeMm)
+  ) return translate(lang, 'md_cmd_viewport_label_size');
+  if (!validScalePosition(v.label?.scalePosition)) return translate(lang, 'md_cmd_viewport_label_position');
   const box = sheetInnerBox(s);
   const eps = 1e-6;
   if (v.at.x < box.x0 - eps || v.at.y < box.y0 - eps || v.at.x + v.size.w > box.x1 + eps || v.at.y + v.size.h > box.y1 + eps) return translate(lang, 'md_cmd_viewport_outside');
@@ -230,6 +320,110 @@ export function viewportLabel(v: Pick<SheetViewport, 'label'>): ResolvedViewport
     sizeMm: v.label?.sizeMm !== undefined && v.label.sizeMm > 0 ? v.label.sizeMm : LABEL_DEFAULT_MM,
     scaleBar: v.label?.scaleBar === true,
     rule: v.label?.rule !== false,
+  };
+}
+
+/** Rótulo resolvido com posição, números e os três tamanhos (nome, escala e número). */
+export interface ResolvedViewportLabelStyle {
+  show: boolean;
+  nameSizeMm: number;
+  scaleSizeMm: number;
+  numberSizeMm: number;
+  scalePosition: ViewLabelScalePosition;
+  showScale: boolean;
+  showNumber: boolean;
+  number: string;
+  scaleBar: boolean;
+  rule: boolean;
+}
+
+/** Proporção padrão da escala em relação ao nome em projetos novos. */
+export const LABEL_SCALE_RATIO = 0.8;
+
+/** Aparência anterior (arquivo sem configuração): escala ao lado do nome, no mesmo tamanho, sem número. */
+export const LEGACY_SHEET_VIEW_LABEL: Readonly<SheetViewLabelConfig> = {
+  scalePosition: 'beside',
+  nameSizeMm: LABEL_DEFAULT_MM,
+  scaleSizeMm: LABEL_DEFAULT_MM,
+  numberSizeMm: LABEL_DEFAULT_MM,
+  showNumber: false,
+  showScale: true,
+  rule: true,
+};
+
+/** Padrão de projetos novos: escala abaixo do nome, menor que o nome, sem número. */
+export const DEFAULT_SHEET_VIEW_LABEL: Readonly<SheetViewLabelConfig> = {
+  scalePosition: 'below',
+  nameSizeMm: LABEL_DEFAULT_MM,
+  scaleSizeMm: LABEL_DEFAULT_MM * LABEL_SCALE_RATIO,
+  numberSizeMm: LABEL_DEFAULT_MM,
+  showNumber: false,
+  showScale: true,
+  rule: true,
+};
+
+const positiveOrUndefined = (n: number | undefined): number | undefined => (n !== undefined && Number.isFinite(n) && n > 0 ? n : undefined);
+
+/**
+ * Resolve o rótulo de uma vista combinando vista → prancha → padrão do projeto. Projeto antigo (sem
+ * `Project.sheetViewLabel`) mantém a aparência anterior (escala ao lado, mesmo tamanho).
+ */
+export function resolveViewportLabel(
+  v: Pick<SheetViewport, 'label'> & Partial<Pick<SheetViewport, 'number'>>,
+  sheet?: Pick<Sheet, 'viewLabel'> | null,
+  project?: Pick<Project, 'sheetViewLabel'> | null,
+  numberText?: string,
+): ResolvedViewportLabelStyle {
+  const legacy = project?.sheetViewLabel === undefined && sheet?.viewLabel === undefined;
+  const vp = v.label;
+  const sh = sheet?.viewLabel;
+  const pr = project?.sheetViewLabel;
+  const nameSizeMm = positiveOrUndefined(vp?.nameSizeMm) ?? positiveOrUndefined(vp?.sizeMm) ?? positiveOrUndefined(sh?.nameSizeMm) ?? positiveOrUndefined(pr?.nameSizeMm) ?? LABEL_DEFAULT_MM;
+  const vpScaleSize = positiveOrUndefined(vp?.scaleSizeMm);
+  const explicitNameOnVp = positiveOrUndefined(vp?.nameSizeMm) !== undefined || positiveOrUndefined(vp?.sizeMm) !== undefined;
+  const scaleSizeMm = vpScaleSize
+    ?? (explicitNameOnVp
+      ? (legacy ? nameSizeMm : nameSizeMm * LABEL_SCALE_RATIO)
+      : positiveOrUndefined(sh?.scaleSizeMm) ?? positiveOrUndefined(pr?.scaleSizeMm) ?? (legacy ? nameSizeMm : nameSizeMm * LABEL_SCALE_RATIO));
+  const numberSizeMm = positiveOrUndefined(vp?.numberSizeMm) ?? positiveOrUndefined(sh?.numberSizeMm) ?? positiveOrUndefined(pr?.numberSizeMm) ?? nameSizeMm;
+  const scalePosition = vp?.scalePosition ?? sh?.scalePosition ?? pr?.scalePosition ?? (legacy ? 'beside' : 'below');
+  return {
+    show: v.label?.show !== false,
+    nameSizeMm,
+    scaleSizeMm,
+    numberSizeMm,
+    scalePosition,
+    showScale: vp?.showScale ?? sh?.showScale ?? pr?.showScale ?? true,
+    showNumber: vp?.showNumber ?? sh?.showNumber ?? pr?.showNumber ?? false,
+    number: vp?.number?.trim() || v.number?.trim() || numberText || '',
+    scaleBar: vp?.scaleBar === true,
+    rule: vp?.rule ?? sh?.rule ?? pr?.rule ?? true,
+  };
+}
+
+/** Número exibido no rótulo da vista: próprio, do corte ou a sequência na prancha (1, 2, …). */
+export function viewportNumberText(p: Pick<Project, 'views'>, vp: SheetViewport, index: number): string {
+  if (vp.number?.trim()) return vp.number.trim();
+  if (vp.label?.number?.trim()) return vp.label.number.trim();
+  if (vp.view.kind === 'section') {
+    const sectionId = vp.view.sectionId;
+    const section = p.views.find((x) => x.id === sectionId);
+    if (section?.number?.trim()) return section.number.trim();
+  }
+  return String(index + 1);
+}
+
+/** Configuração do rótulo da prancha com valores explícitos (para gravar na primeira edição ou duplicar). */
+export function normalizedSheetViewLabel(cfg: SheetViewLabelConfig | undefined): SheetViewLabelConfig {
+  const base = cfg ?? {};
+  return {
+    scalePosition: base.scalePosition ?? 'below',
+    nameSizeMm: positiveOrUndefined(base.nameSizeMm) ?? LABEL_DEFAULT_MM,
+    scaleSizeMm: positiveOrUndefined(base.scaleSizeMm) ?? LABEL_DEFAULT_MM * LABEL_SCALE_RATIO,
+    numberSizeMm: positiveOrUndefined(base.numberSizeMm) ?? LABEL_DEFAULT_MM,
+    showNumber: base.showNumber === true,
+    showScale: base.showScale !== false,
+    rule: base.rule !== false,
   };
 }
 

@@ -1,4 +1,5 @@
 import type { ModelPort, PluginDataPort } from './modelPort.ts';
+import type { ActionPort, CapturePort, SessionPort } from './actionPorts.ts';
 import type { MaterialId, SceneCamera, SceneEntity, SceneMaterial, SceneTexture, ViewMaterialOverride } from './scene.ts';
 
 /**
@@ -46,4 +47,11 @@ export interface HostPorts {
   /** SUPLEMENTOS: leitura/escrita do modelo e espaço de dados (opcionais: o renderizador não os usa). */
   model?: ModelPort;
   data?: PluginDataPort;
+  /**
+   * AÇÕES COMO CAPACIDADE (ADR 0060): catálogo, sessões próprias e captura. Opcionais; o protocolo 1.2 as transporta
+   * por RPC (`request`/`response`) e o app as preenche em `apps/web/src/plugins/appPorts.ts`.
+   */
+  actions?: ActionPort;
+  session?: SessionPort;
+  capture?: CapturePort;
 }

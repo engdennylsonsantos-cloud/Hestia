@@ -1,0 +1,64 @@
+import type { Familia, Parametro } from '../tipos.ts';
+import type { Ponto3 } from '../tiposCorpo.ts';
+import type { Ligacao } from '../tiposLigacao.ts';
+import { dimensao, ESPESSURA_CAIXA, familiaEletrica } from './eletricaApoio.ts';
+import { corposQuadroRealista } from './mepCorposEletrica.ts';
+import { simboloQuadroEsquematico } from './mepSimbolosEletrica.ts';
+import { derivado } from './novosApoio.ts';
+
+/*
+ * Quadro de distribuição elétrico (ficha C4). Caixa de chapa genérica: a face (porta) fica em y = 0 e o corpo cresce para +Y, como
+ * as caixas de luz. TODAS as medidas são GENÉRICAS e EDITÁVEIS, marcadas CONFERIR: não representam produto de fabricante. Barramento
+ * e disjuntores por dentro não são modelados; `posicoes` é só o número de posições de disjuntor (dado para o projeto de circuitos).
+ * As entradas de eletroduto são ligações do domínio `eletroduto` com diâmetro = DN do tipo (20, 25 ou 32 mm, como o eletroduto
+ * rígido soldável da linha elétrica, cujo diâmetro externo é o próprio DN): o eletroduto liga no quadro como numa caixa de luz.
+ */
+
+export const ID_QUADRO_ELETRICO = 'fam_quadro_distribuicao_eletrico';
+/** Posições de disjuntor do tipo inicial (CONFERIR: valor genérico). */
+export const POSICOES_PADRAO = 12;
+const DNS_QUADRO = [20, 25, 32] as const;
+
+const PARAM_POSICOES: Parametro = { id: 'posicoes', nome: 'Posições de disjuntor, CONFERIR', tipo: 'inteiro', escopo: 'instancia', padrao: POSICOES_PADRAO, min: 1, max: 96, passo: 1, grupo: 'Elétrica' };
+const PARAM_DN: Parametro = { id: 'DN', nome: 'Diâmetro nominal da entrada de eletroduto (DN)', tipo: 'enum', escopo: 'tipo', padrao: 20, grupo: 'Bitola', opcoes: DNS_QUADRO.map((dn) => ({ valor: dn, rotulo: `DN ${dn}` })) };
+
+const entrada = (id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao => ({
+  id, nome, dominio: 'eletroduto', sistema: 'Eletroduto', secao: 'redonda', posicao, direcao, diametro: 'DN', fluxo: 'ambos',
+});
+
+/**
+ * Quadro de distribuição genérico: L × A × P editáveis, `posicoes` de disjuntor e uma entrada de eletroduto por posição, repartidas
+ * em cima e embaixo como num quadro real. As entradas `a`, `b`, `c` e `d` são as dos projetos antigos (mesmos ids, nomes, posições e
+ * direções); `e` a `l` completam as doze posições padrão (seis no topo, seis na base).
+ */
+export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
+  id: ID_QUADRO_ELETRICO,
+  nome: 'Quadro de distribuição (genérico)',
+  categoria: 'dispositivo_eletrico',
+  descricao: 'Quadro de distribuição genérico de chapa: porta em y = 0, caixa e fundo. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32).',
+  hospedagem: 'parede',
+  parametros: [PARAM_DN, dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA)],
+  corpos: corposQuadroRealista('P'),
+  simbolos: [simboloQuadroEsquematico()],
+  ligacoes: [
+    entrada('a', 'Entrada superior esquerda', ['L / 3', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('b', 'Entrada superior direita', ['2 * L / 3', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('c', 'Entrada inferior esquerda', ['L / 3', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('d', 'Entrada inferior direita', ['2 * L / 3', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('e', 'Entrada superior 1', ['0', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('f', 'Entrada superior 2', ['L / 6', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('g', 'Entrada superior 3', ['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('h', 'Entrada superior 4', ['5 * L / 6', 'P / 2', 'A'], ['0', '0', '1']),
+    entrada('i', 'Entrada inferior 1', ['0', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('j', 'Entrada inferior 2', ['L / 6', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('k', 'Entrada inferior 3', ['L / 2', 'P / 2', '0'], ['0', '0', '-1']),
+    entrada('l', 'Entrada inferior 4', ['5 * L / 6', 'P / 2', '0'], ['0', '0', '-1']),
+  ],
+  ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
+  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO } })),
+  // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz do catálogo (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
+  tipoPadrao: 'dn20',
+});
+
+/** Famílias de quadro do ramo elétrico. UMA lista própria: a lista `ELETRICA` da F5 tem teste de ids exatos. */
+export const QUADROS_ELETRICOS: Familia[] = [FAMILIA_QUADRO_ELETRICO];

@@ -115,8 +115,8 @@ pub fn classificar_settings(antes: &RenderSettings, depois: &RenderSettings) -> 
     }
 }
 
-/// Atmosfera **física**: tudo o que alimenta as LUTs do céu/cache das nuvens. `exposure` e `grade`
-/// ficam de fora de propósito (são uniformes do tonemap/grade).
+/// Atmosfera **física**: tudo o que alimenta as LUTs do céu/cache das nuvens. `exposure`, `grade` e os
+/// escaladores artísticos de disco (`moon_size`, `sun_size`) ficam de fora de propósito (são uniformes).
 fn atmosfera_muda(antes: &RenderSettings, depois: &RenderSettings) -> bool {
     let a = &antes.atmosphere;
     let b = &depois.atmosphere;
@@ -126,7 +126,9 @@ fn atmosfera_muda(antes: &RenderSettings, depois: &RenderSettings) -> bool {
         || a.latitude != b.latitude
         || a.longitude != b.longitude
         || a.true_north_offset != b.true_north_offset
-        || a.sun != b.sun
+        || a.sun.intensity != b.sun.intensity
+        || a.sun.moon_intensity != b.sun.moon_intensity
+        || a.sun.star_brightness != b.sun.star_brightness
         || a.clouds != b.clouds
         || a.wind != b.wind
         || a.fog != b.fog
@@ -250,6 +252,10 @@ mod tests {
             film_grain: 0.08,
             lens_flare: 0.15,
             chromatic_aberration: 0.12,
+            god_rays: None,
+            sun_glow: None,
+            sun_star: None,
+            sun_ghosts: None,
         });
         assert_eq!(classificar_settings(&antes, &depois), SettingsClass::Uniforme);
         assert_eq!(classificar_settings(&antes, &depois).resumo(), "uniforme");

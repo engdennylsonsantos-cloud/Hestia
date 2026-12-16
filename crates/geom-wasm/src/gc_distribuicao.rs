@@ -1164,7 +1164,7 @@ fn caixa_faceta(p0: Amostra, p1: Amostra, e: f64, zb: (f64, f64), zt: (f64, f64)
 }
 
 /// Pontos de amostra de `[s0, s1]` incluindo os nós interiores.
-fn amostras(perc: &Percurso, s0: f64, s1: f64) -> Vec<(f64, Amostra)> {
+pub(crate) fn amostras(perc: &Percurso, s0: f64, s1: f64) -> Vec<(f64, Amostra)> {
     let mut ss = vec![s0];
     ss.extend(perc.s.iter().take(perc.n).copied().filter(|&v| v > s0 + EPS_S && v < s1 - EPS_S));
     ss.push(s1);

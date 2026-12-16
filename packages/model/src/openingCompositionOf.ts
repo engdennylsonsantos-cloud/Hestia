@@ -1,9 +1,10 @@
+import { DEFAULT_OPENING_TYPES } from './defaults.ts';
 import type { OpeningType } from './openingTypes.ts';
 import { openingFamilyOf, type OpeningFamilyId } from './opening.ts';
 import { openingNominalRef, openingSpanGap, openingSpanOf } from './openingNominal.ts';
 import { compositionIssue } from './openingCompositionRules.ts';
 import { profileMaterialOf } from './openingProfiles.ts';
-import { CAMPOS_SEM_MAPEAMENTO, OPTION_KEYS, syncAuthoredComposition } from './openingCompositionSync.ts';
+import { CAMPOS_SEM_MAPEAMENTO, OPTION_KEYS, medidasAnterioresDaComposicao, syncAuthoredComposition } from './openingCompositionSync.ts';
 import {
   COMPOSITION_VERSION,
   LEGACY_SIDELIGHT_MULLION,
@@ -56,6 +57,17 @@ export const canonComposition = (v: unknown): string =>
   JSON.stringify(v, (_k, x: unknown) =>
     x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
   );
+
+/** Composições autorais do catálogo: uma cópia delas usa as medidas próprias do tipo ao salvar. */
+let medidasDoCatalogo: Map<string, { width: number; height: number }> | null = null;
+const medidasDoCatalogoDaComposicao = (c: OpeningComposition): { width: number; height: number } | undefined => {
+  if (!medidasDoCatalogo) {
+    medidasDoCatalogo = new Map(
+      DEFAULT_OPENING_TYPES.flatMap((t) => (t.composition ? [[canonComposition(t.composition), { width: t.width, height: t.height }] as const] : [])),
+    );
+  }
+  return medidasDoCatalogo.get(canonComposition(c));
+};
 
 /** Famílias de janela que aceitam bandeira superior (E3 §7) e a única que aceita lateral (`window_fixed`). */
 const FAMILIAS_COM_BANDEIRA = new Set(['window_fixed', 'window_hinged', 'window_casement', 'window_sliding', 'window_tilt', 'window_pivot']);
@@ -130,6 +142,23 @@ export const openingCompositionOf = (t: OpeningType): OpeningComposition => t.co
  */
 export function withBridgedComposition(next: OpeningType, prev: OpeningType | undefined, profiles?: Record<string, ProfilePreset>): OpeningType {
   if (!next.composition && !prev?.composition) return next;
+  // Tipo novo (cópia/importação) com composição de uma célula ou copiada do catálogo: se as medidas do tipo não são as
+  // da composição, ele usa as próprias medidas (o módulo livre absorve a diferença). As medidas anteriores da cópia do
+  // catálogo saem do próprio tipo original (a largura do tipo pode ser o conjunto dos módulos); numa composição de uma
+  // célula saem do nominal. Composição de várias células criada à mão continua sendo a fonte das medidas.
+  if (!prev && next.composition) {
+    const doCatalogo = medidasDoCatalogoDaComposicao(next.composition);
+    if (next.composition.layout.kind === 'cell' || doCatalogo) {
+      const antes = doCatalogo ?? medidasAnterioresDaComposicao(next.composition, next);
+      if (Math.abs(antes.width - next.width) > 1e-9 || Math.abs(antes.height - next.height) > 1e-9) {
+        const anterior: OpeningType = { ...next, width: antes.width, height: antes.height };
+        const comp = syncAuthoredComposition(next.composition, anterior, next, profiles);
+        const issue = compositionIssue(comp, profiles);
+        if (issue) throw new Error(issue);
+        return { ...next, composition: comp };
+      }
+    }
+  }
   // Composição editada direto (nova ou diferente da gravada) é preservada; os campos obsoletos só regeneram a composição intocada.
   const edited = !!next.composition && (!prev?.composition || canonComposition(next.composition) !== canonComposition(prev.composition));
   // Só a composição DERIVADA dos campos antigos é regenerada quando eles mudam; a autoral (perfis, alizar, células) é preservada.
@@ -148,7 +177,7 @@ export function withBridgedComposition(next: OpeningType, prev: OpeningType | un
 export const isAuthoredComposition = (t: OpeningType): boolean => !!t.composition && canonComposition(t.composition) !== canonComposition(compositionOfType(t));
 
 /**
- * Campos planos do tipo que a composição AUTORAL não acompanha (bandeira, laterais, estilo e material do batente): o diálogo
+ * Campos planos do tipo que a composição AUTORAL não acompanha (bandeira, laterais e estilo do batente): o diálogo
  * deve travá-los com aviso e remeter aos módulos. Vazio para tipo sem composição ou com composição só derivada dos campos.
  */
 export function camposTravadosPelaComposicao(t: OpeningType): Set<keyof OpeningType> {

@@ -6,7 +6,7 @@
  * a permissão, aqui o `ctx` só esconde o que não foi concedido (conforto, não segurança).
  */
 
-import { CAP_MODEL_READ, CAP_MODEL_WRITE, CAP_PLUGINDATA } from './permissions.ts';
+import { CAP_MODEL_READ, CAP_MODEL_WRITE, CAP_PLUGINDATA, CAP_SESSION_OWN, CAP_VIEW_CAPTURE } from './permissions.ts';
 
 /** Mensagens do host para o Worker. */
 export type HostToWorker =
@@ -22,7 +22,13 @@ export type WorkerToHost =
   | { t: 'log'; level: 'info' | 'warn' | 'error'; text: string };
 
 /** Métodos de porta que o script pode pedir ao host. */
-export type PortMethod = 'model.read' | 'model.apply' | 'model.newId' | 'data.get' | 'data.set' | 'data.delete';
+export type PortMethod =
+  | 'model.read' | 'model.apply' | 'model.newId'
+  | 'data.get' | 'data.set' | 'data.delete'
+  // AÇÕES COMO CAPACIDADE (ADR 0060): catálogo, sessões próprias e captura.
+  | 'actions.list' | 'actions.describe' | 'actions.run'
+  | 'session.open' | 'session.close' | 'session.list' | 'session.info' | 'session.cursor' | 'session.selection'
+  | 'capture';
 
 /** O mínimo do escopo global de um Worker que este código usa. */
 export interface WorkerScopeLike {
@@ -106,6 +112,26 @@ export function installWorkerRuntime(scope: WorkerScopeLike, opts: WorkerRuntime
         delete: (key: string) => port('data.delete', [key]),
       };
     }
+    // AÇÕES COMO CAPACIDADE (ADR 0060): o `ctx` só esconde o que não foi concedido (conforto, não segurança); o host
+    // confere de novo a cada chamada. Dentro do Worker, toda porta é ASSÍNCRONA (mensagem + resposta).
+    if (grants.has(CAP_MODEL_READ)) {
+      ctx.actions = {
+        list: () => port('actions.list', []),
+        describe: (id: string) => port('actions.describe', [id]),
+        run: (id: string, params?: unknown) => port('actions.run', [id, params ?? {}]),
+      };
+    }
+    if (grants.has(CAP_SESSION_OWN)) {
+      ctx.session = {
+        open: (options: unknown) => port('session.open', [options]),
+        close: (id?: unknown) => port('session.close', [id ?? null]),
+        list: () => port('session.list', []),
+        info: (id: string) => port('session.info', [id]),
+        cursor: (id: string, patch?: unknown) => port('session.cursor', [id, patch ?? null]),
+        selection: (id: string, ids?: unknown) => port('session.selection', [id, ids ?? null]),
+      };
+    }
+    if (grants.has(CAP_VIEW_CAPTURE)) ctx.capture = (request: unknown) => port('capture', [request]);
     return Object.freeze(ctx);
   };
 

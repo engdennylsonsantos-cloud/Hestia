@@ -182,6 +182,18 @@ export function validateMessageShape(
       if (value.settings === undefined) out.push(bad('settings', 'render.settings.set exige settings'));
       else out.push(...validateRenderSettings(value.settings));
       break;
+    case 'render.highlight.set':
+      if (
+        !Array.isArray(value.materialIds) ||
+        value.materialIds.length > 256 ||
+        value.materialIds.some((id) => typeof id !== 'string' || id.length === 0 || id.length > 256)
+      ) {
+        out.push(bad('materialIds', 'render.highlight.set.materialIds inválido'));
+      }
+      if (value.mode !== undefined && value.mode !== 'pulse' && value.mode !== 'outline') {
+        out.push(bad('mode', 'render.highlight.set.mode inválido'));
+      }
+      break;
     case 'render.perf.set':
       if (
         value.level !== undefined &&
@@ -219,6 +231,9 @@ export function validateMessageShape(
       break;
     case 'render.job.resume':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.job.resume exige jobId válido'));
+      break;
+    case 'render.preview.pause':
+    case 'render.preview.resume':
       break;
     case 'render.pick':
       if (!isNum(value.x) || value.x < 0 || value.x > 1) out.push(bad('x', 'render.pick.x fora de 0..=1'));

@@ -29,7 +29,7 @@ export interface TabelaCamadasProps {
   /** Tipo de elemento: decide as colunas (ver `COLUNAS_CAMADAS`). */
   tipo: TipoCamadas;
   layers: readonly Layer[];
-  materials: Readonly<Record<string, Pick<Material, 'name' | 'color'>>>;
+  materials: Readonly<Record<string, Pick<Material, 'name' | 'color' | 'aparencia'>>>;
   /** Recebe a lista inteira de camadas depois de qualquer edição, movimento, remoção ou inserção. */
   onChange: (next: Layer[]) => void;
   /** Abre o navegador de materiais para a camada `i`. */
@@ -190,6 +190,8 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
                       layer={l}
                       onChange={(next) => aplicar(trocarCamada(layers, i, next), false)}
                       termino={cols.termino}
+                      textura={tipo === 'wall'}
+                      materialEscala={m?.aparencia?.textura?.escalaMetros}
                       onPreset={cols.termino ? (pid) => aplicar(aplicarPredefinicao(pid, layers), false) : undefined}
                     />
                   </div>

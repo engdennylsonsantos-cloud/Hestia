@@ -84,6 +84,32 @@ pub fn direction_to_texel(dir: [f32; 3], width: u32, height: u32) -> [u32; 2] {
     [x, y]
 }
 
+/// Captura: o bloco `rect = (x, y, largura, altura)` do cache aparece no quadro? Amostra uma grade de direções do bloco
+/// (ampliado em `margin_texels`, para o filtro bilinear da composição e o antisserrilhado) e pergunta a `in_frame` se a
+/// direção cai dentro do quadro. `frustum_texels` são texels do cache alcançados por direções
+/// dentro do quadro (cantos, bordas, centro): cobrem o caso de um quadro menor que o bloco, onde a grade não acerta.
+#[must_use]
+pub fn cloud_block_sees(rect: [u32; 4], width: u32, height: u32, margin_texels: u32, in_frame: &dyn Fn([f32; 3]) -> bool, frustum_texels: &[[u32; 2]]) -> bool {
+    let x0 = rect[0].saturating_sub(margin_texels);
+    let y0 = rect[1].saturating_sub(margin_texels);
+    let x1 = (rect[0] + rect[2] + margin_texels).min(width);
+    let y1 = (rect[1] + rect[3] + margin_texels).min(height);
+    if frustum_texels.iter().any(|t| t[0] >= x0 && t[0] < x1 && t[1] >= y0 && t[1] < y1) {
+        return true;
+    }
+    const GRID: u32 = 12;
+    for j in 0..=GRID {
+        for i in 0..=GRID {
+            let tx = (x0 + (x1 - x0).saturating_sub(1) * i / GRID).min(width.saturating_sub(1));
+            let ty = (y0 + (y1 - y0).saturating_sub(1) * j / GRID).min(height.saturating_sub(1));
+            if in_frame(texel_to_direction([tx, ty], width, height)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Fade do horizonte: `smoothstep(0, sin 3°, dir.z)`. Abaixo de ~3° a nuvem se dissolve no céu.
 #[must_use]
 pub fn horizon_fade(dir: [f32; 3]) -> f32 {
@@ -269,6 +295,11 @@ pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, li
     ] {
         mix(&mut hash, value);
     }
+    // 0.2.9: o céu em camadas muda a chave; desligado não mistura nada (chaves de antes intactas).
+    if params.layers.enabled {
+        mix(&mut hash, 1.0);
+        mix(&mut hash, params.layers.altocumulus);
+    }
     CloudCacheKey(hash)
 }
 
@@ -288,6 +319,7 @@ mod tests {
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
             evolution: 0.0,
+            layers: crate::clouds_cpu::SkyLayers::default(),
         }
     }
 
@@ -436,6 +468,27 @@ mod tests {
         assert_eq!(frames_per_pass * CLOUD_CACHE_ACCUM_SAMPLES, 64);
     }
 
+    /// 0.2.9: o céu em camadas muda a chave do cache (e a quantidade de altocúmulos também); desligado, a chave
+    /// é a de antes (o hash é calculado sem os campos novos).
+    #[test]
+    fn camadas_mudam_a_chave_e_desligadas_nao_mudam() {
+        let l = lighting();
+        let off = params(0.4);
+        let mut on = off;
+        on.layers = crate::clouds_cpu::SkyLayers {
+            enabled: true,
+            altocumulus: 0.2,
+        };
+        let mut on2 = on;
+        on2.layers.altocumulus = 0.6;
+        let k = |p: &CloudsParams| cache_key(p, &l, 48, 8, [0.0, 0.0]);
+        assert_ne!(k(&off), k(&on));
+        assert_ne!(k(&on), k(&on2));
+        let mut desligado_com_alto = off;
+        desligado_com_alto.layers.altocumulus = 0.9;
+        assert_eq!(k(&off), k(&desligado_com_alto), "altocúmulos sem o modo em camadas não entram na chave");
+    }
+
     #[test]
     fn shadow_center_canoniza_zero_negativo() {
         let neg = shadow_center([-0.1, -0.1, 1.6]);
@@ -446,5 +499,23 @@ mod tests {
         let p = params(0.4);
         let l = lighting();
         assert_eq!(cache_key(&p, &l, 48, 8, neg), cache_key(&p, &l, 48, 8, pos));
+    }
+
+    #[test]
+    fn bloco_visivel_so_quando_a_direcao_cai_no_quadro() {
+        // Câmera olhando para o zênite com ±20°: só os blocos do centro do mapa octaédrico aparecem.
+        let project = |d: [f32; 3]| d[2] > 0.94;
+        let frustum: Vec<[u32; 2]> = vec![direction_to_texel([0.0, 0.0, 1.0], CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)];
+        let blocks = blocks(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_BLOCK);
+        let visible = blocks
+            .iter()
+            .filter(|b| cloud_block_sees(**b, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, 0, &project, &frustum))
+            .count();
+        assert!(visible >= 1 && visible < blocks.len() / 4, "visíveis: {visible} de {}", blocks.len());
+        // Fora do quadro e sem texels do quadro: nada aparece.
+        let atras = |_: [f32; 3]| false;
+        assert!(!blocks
+            .iter()
+            .any(|b| cloud_block_sees(*b, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, 0, &atras, &[])));
     }
 }

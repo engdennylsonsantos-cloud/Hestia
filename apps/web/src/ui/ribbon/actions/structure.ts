@@ -1,0 +1,181 @@
+import { isColumn, isFooting, isRamp, isStair, isWall, type Id } from '@hestia/model';
+import {
+  criarGuardaCorpoDeEscada, criarGuardaCorpoDeRampa, mensagensDeGuardaCorpo, placeFootingsAtColumns, type ToolEnv,
+} from '@hestia/tools';
+import { pedirAlerta } from '../../../editor/alertaPrompt.ts';
+import { editor } from '../../../editor/controller.ts';
+import { t as translate, useI18n } from '../../../editor/i18n.ts';
+import { useUi } from '../../../editor/state.ts';
+import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
+import { t } from '../model.ts';
+import { ctxNow, type ActionDef } from './ctx.ts';
+import { openDialog, rampsIn, stairsIn, typeDialogFor, wallsIn } from './helpers.ts';
+
+/** Estrutura, escadas, rampas, guarda-corpo e inclinação de parede. */
+export const structureActions = {
+  stairSketch: {
+    label: t('Editar croqui', 'Edit Sketch'),
+    icon: 'stair',
+    hint: t('Edita o croqui da escada selecionada.', 'Edit the sketch of the selected stair.'),
+    run: () => editor.setTool('stair'),
+    disabled: (c) => (stairsIn(c).length === 1 ? false : t('Selecione uma única escada.', 'Select a single stair.')),
+  },
+  stairTypes: {
+    label: t('Tipos de escada', 'Stair Types'),
+    icon: 'type',
+    run: () => {
+      const s = stairsIn(ctxNow())[0];
+      if (s) useUi.setState({ dialog: 'stairType', dialogArg: s.typeId });
+    },
+    disabled: (c) => (stairsIn(c).length > 0 ? false : t('Selecione uma escada.', 'Select a stair.')),
+  },
+  rampTypes: {
+    label: t('Tipos de rampa', 'Ramp Types'),
+    icon: 'type',
+    run: () => {
+      const r = rampsIn(ctxNow())[0];
+      if (r) useUi.setState({ dialog: 'rampType', dialogArg: r.typeId });
+    },
+    disabled: (c) => (rampsIn(c).length > 0 ? false : t('Selecione uma rampa.', 'Select a ramp.')),
+  },
+  wallTilt: {
+    label: t('Inclinar', 'Tilt'),
+    icon: 'slope',
+    hint: t('Inclina as paredes selecionadas pelo ângulo digitado (positivo: topo à esquerda de a→b).', 'Tilts the selected walls by the typed angle (positive: top to the left of a→b).'),
+    run: openDialog('wallTilt'),
+    disabled: (c) => (wallsIn(c).length > 0 ? false : t('Selecione paredes primeiro.', 'Select walls first.')),
+  },
+  tiltFollow: {
+    label: t('Acompanhar inclinação', 'Follow tilt'),
+    icon: 'slope',
+    hint: t('Aplica a inclinação da primeira parede selecionada a toda a cadeia de paredes contínuas (sinal por sentido a→b), num só desfazer.', 'Applies the first selected wall tilt to its whole chain of continuous walls (sign per a→b direction), in a single undo.'),
+    run: () => {
+      const erro = acompanharInclinacao(editor.store, useUi.getState().selection);
+      if (erro) useUi.setState({ status: erro });
+    },
+    disabled: (c) => (wallsIn(c).length > 0 ? false : t('Selecione paredes primeiro.', 'Select walls first.')),
+  },
+  tiltWedge: {
+    label: t('Cunha', 'Wedge'),
+    icon: 'slope',
+    hint: t('Fecha com um prisma o degrau entre paredes contínuas de inclinações diferentes (alterna com o degrau aberto).', 'Closes with a prism the step between continuous walls of different tilts (toggles with the open step).'),
+    run: () => {
+      const sel = useUi.getState().selection;
+      const ref = editor.project.elements[sel.find((id) => isWall(editor.project.elements[id])) ?? ''];
+      const j = isWall(ref) ? ref.joinEnd : undefined;
+      const erro = definirTransicaoDaCadeia(editor.store, sel, !(j?.transicao === 'cunha'));
+      if (erro) useUi.setState({ status: erro });
+    },
+    disabled: (c) => (wallsIn(c).length > 0 ? false : t('Selecione paredes primeiro.', 'Select walls first.')),
+  },
+  railingForHost: {
+    label: t('Guarda-corpo da escada ou rampa', 'Railing for stair or ramp'),
+    icon: 'railing',
+    hint: t('Cria um guarda-corpo nos dois lados da escada ou rampa selecionada.', 'Creates a railing on both sides of the selected stair or ramp.'),
+    run: () => {
+      const c = ctxNow();
+      const lang = useI18n.getState().lang;
+      const host = c.selection.map((id) => c.p.elements[id]).find((e) => isStair(e) || isRamp(e));
+      if (!host) return;
+      const env = {
+        project: () => editor.project,
+        exec: (cmd: Parameters<typeof editor.store.exec>[0]) => editor.store.exec(cmd, translate(lang, 'gc6a_undo_create')),
+        setSelection: (ids: Id[]) => useUi.setState({ selection: ids }),
+      };
+      const msgs = mensagensDeGuardaCorpo(lang);
+      const r = isStair(host) ? criarGuardaCorpoDeEscada(env, host.id, msgs) : criarGuardaCorpoDeRampa(env, host.id, msgs);
+      if ('error' in r) pedirAlerta(r.error);
+    },
+    disabled: (c) => (c.selection.some((id) => isStair(c.p.elements[id]) || isRamp(c.p.elements[id])) ? false : t('Selecione uma escada ou uma rampa.', 'Select a stair or a ramp.')),
+  },
+  // Ferramentas interativas: o clique arma a colocação (pilar, viga, sapata). As ações `pilar.criar`,
+  // `viga.criar` e `sapata.criar` são do agente e recebem a geometria pronta; não substituem o clique.
+  column: {
+    label: t('Pilar', 'Column'),
+    icon: 'column',
+    hint: t('Insere um pilar estrutural no projeto.', 'Places a structural column in the project.'),
+    run: () => editor.setTool('column'),
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  beam: {
+    label: t('Viga', 'Beam'),
+    icon: 'beam',
+    hint: t('Desenha uma viga estrutural entre dois pontos.', 'Draws a structural beam between two points.'),
+    run: () => editor.setTool('beam'),
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  footing: {
+    label: t('Sapata', 'Footing'),
+    icon: 'footing',
+    hint: t('Insere uma sapata isolada sob um pilar ou livre no projeto.', 'Places an isolated footing under a column or free in the project.'),
+    run: () => editor.setTool('footing'),
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  structuralEditType: {
+    label: t('Editar tipo', 'Edit Type'),
+    icon: 'type',
+    hint: t('Abre o diálogo de propriedades de tipo da seleção estrutural.', 'Opens the type properties dialog for structural selection.'),
+    run: () => {
+      const d = typeDialogFor(ctxNow());
+      if (d) useUi.setState({ dialog: d.dialog, dialogArg: d.arg });
+    },
+    disabled: (c) => (typeDialogFor(c) ? false : t('Selecione um elemento com tipo, ou ative uma ferramenta de criação.', 'Select an element with a type.')),
+  },
+  structuralRotate90: {
+    label: t('Girar 90°', 'Rotate 90°'),
+    icon: 'rotate',
+    hint: t('Gira 90 graus a rotação do pilar ou sapata (na colocação ou nos selecionados).', 'Rotates column or footing by 90 degrees.'),
+    run: () => {
+      const c = ctxNow();
+      if (c.tool === 'column') {
+        const cur = c.options.columnRotation ?? 0;
+        useUi.setState((s) => ({ options: { ...s.options, columnRotation: (cur + Math.PI / 2) % (2 * Math.PI) } }));
+        return;
+      }
+      if (c.tool === 'footing') {
+        const cur = c.options.footingRotation ?? 0;
+        useUi.setState((s) => ({ options: { ...s.options, footingRotation: (cur + Math.PI / 2) % (2 * Math.PI) } }));
+        return;
+      }
+      const cols = c.selection.map((id) => c.p.elements[id]).filter(isColumn);
+      const fts = c.selection.map((id) => c.p.elements[id]).filter(isFooting);
+      for (const col of cols) {
+        editor.store.exec({ type: 'updateElements', ids: [col.id], patch: { rotation: (col.rotation + Math.PI / 2) % (2 * Math.PI) } });
+      }
+      for (const ft of fts) {
+        editor.store.exec({ type: 'updateElements', ids: [ft.id], patch: { rotation: (ft.rotation + Math.PI / 2) % (2 * Math.PI) } });
+      }
+    },
+    disabled: (c) => {
+      if (c.tool === 'column' || c.tool === 'footing') return false;
+      const hasStructural = c.selection.some((id) => {
+        const el = c.p.elements[id];
+        return isColumn(el) || isFooting(el);
+      });
+      return hasStructural ? false : t('Selecione pilares ou sapatas para girar.', 'Select columns or footings to rotate.');
+    },
+  },
+  footingAtColumns: {
+    label: t('Nos pilares', 'At Columns'),
+    icon: 'footing',
+    hint: t('Insere sapatas isoladas alinhadas aos pilares do nível ativo.', 'Places isolated footings aligned to columns on the active level.'),
+    run: () => {
+      const c = ctxNow();
+      const selectedColIds = c.selection.filter((id) => isColumn(c.p.elements[id]));
+      const env = {
+        project: () => editor.project,
+        levelId: () => useUi.getState().levelId,
+        options: () => useUi.getState().options,
+        transaction: (label: string, fn: () => void) => editor.store.transaction(label, fn),
+        exec: (cmd: Parameters<typeof editor.store.exec>[0]) => editor.store.exec(cmd),
+        setSelection: (ids: Id[]) => useUi.setState({ selection: ids }),
+        say: (msg: string) => useUi.setState({ status: msg }),
+      } as unknown as ToolEnv;
+      placeFootingsAtColumns(env, selectedColIds.length > 0 ? selectedColIds : undefined);
+    },
+  },
+} satisfies Record<
+  'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
+  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns',
+  ActionDef
+>;

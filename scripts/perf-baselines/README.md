@@ -100,3 +100,48 @@ Xeon E5-2620 v3, Windows 10, 15,8 GB RAM. Medianas e p95 em ms:
 Sem pendências. Os caminhos do roteiro existiam no f67e2f0 (aba "Modelo 3D" no navegador de projeto, ganchos `__hestia` e
 `__hestia3dModel`), então o script rodou sem ajuste. Números de 5 repetições: a planta do nível do meio e a edição têm
 variação alta (p95 cerca de 3 vezes a mediana).
+
+## MEP: tubulação, eletrodutos, cortes e vistas (fase 5, P1/P2)
+
+Roteiro: `tests/e2e/mep-perf.mjs` (cenário gerado por `tests/e2e/mep-perf-cenario.mjs`). O cenário é montado pelas ferramentas de verdade
+(Tubo e Eletroduto, com eventos de ponteiro sintéticos): 4 pavimentos, 958 elementos, 922 componentes (306 tubos de esgoto, 228 de água fria,
+72 tês e 72 reduções de esgoto, 48 tês de água, quadros, caixas, tomadas, eletrodutos com circuitos). O JSON do cenário é gravado em
+`test-results/mep-perf/cenario-4pav.json` e reaproveitado nas rodadas seguintes (`GERAR=1` refaz).
+
+```
+# build de produção (a medida que vale) e servidor
+cd apps/web && npm run build && npx vite preview --port 5312 --host 127.0.0.1 &
+CHROME_PATH=/usr/bin/google-chrome APP='http://127.0.0.1:5312/?debug=1' REPS=15 ROTULO=depois SAVE=1 node tests/e2e/mep-perf.mjs
+# perfil de CPU (use o servidor de desenvolvimento, que mantém os nomes das funções):
+SO=colocar,mouse PERFIL=1 CHAMADORES=1 APP='http://127.0.0.1:5311/?debug=1' node tests/e2e/mep-perf.mjs
+```
+
+Variáveis: `SO` (medidas: `colocar,mouse,selecionar,pavimento,vistas,3d,primeira,rede,sistemas,panzoom`), `PERFIL=1` (perfil CDP por interação, tabela
+por custo inclusivo e próprio), `CHAMADORES=1` (os chamadores de cada função do custo próprio), `PERFIL_FUNC=nome` (as cadeias de chamadores de uma função),
+`VERBOSO=1` (amostras individuais), `REPS`, `ROTULO`, `SAVE=1` (grava `mep-<pav>pav-<rotulo>.json` aqui).
+
+Duas colunas por interação: `sync` é o JS do próprio gesto (o que trava a mão do usuário) e `total` vai do gesto até o desenho estabilizar (três quadros
+seguidos sem engasgo). Com GL por software (swiftshader), cada quadro desenhado custa cerca de 31 ms (veja pan e zoom), então `total` tem um piso de
+140 a 200 ms em qualquer gesto que redesenhe a planta, mesmo sem trabalho de JS; é o limite deste ambiente, não do código.
+
+Arquivos: `mep-4pav-antes.json` (código de `integra/029`) e `mep-4pav-depois.json` (esta fase), os dois no build de produção, Chrome 157 headless. Medianas / p95 em ms, `sync`:
+
+| Interação | Antes | Depois |
+|---|---|---|
+| Colocar tubo de esgoto (2º clique) | 124,8 / 171,7 | 57,8 / 108,1 |
+| Colocar tubo de água fria | 121,4 / 135,9 | 56,8 / 61,7 |
+| Colocar eletroduto | 104,4 / 124,1 | 55,8 / 60,2 |
+| Colocar tubo derivando de tronco (tê) | 95,1 / 125,0 | 51,7 / 62,9 |
+| Mover o mouse com Tubo, com ponto inicial (prévia) | 16,3 / 197,9 | 8,3 / 14,9 |
+| Mover o mouse com Tubo / Eletroduto, sem início | 11,6 / 14,8 e 9,7 / 13,3 | 6,9 / 8,7 e 3,4 / 4,4 |
+| Selecionar tubo (clique) | 92,5 / 8203 | 57,1 / 251 (só o 1º clique de cada orientação é frio) |
+| Trocar de pavimento | 58,6 / 70,8 | 30,9 / 35,1 |
+| 1ª abertura de corte ou elevação (build de desenvolvimento, `total`) | 104 s a 625 s | 0,35 s a 0,64 s (produção) |
+| Corte e elevação já abertos (planta para corte etc.) | 112 a 171 (dev) | 18 a 33 |
+| Verificar rede (abrir o painel) | 15 905 / 16 653 | 82,5 / 88,4 |
+| Navegador de sistemas (abrir) | 109,9 / 125,8 | 59,8 / 83,6 |
+| Planta para 3D | 167 / 220 (dev) | 31,0 / 70,9 |
+
+Fora da meta de 100 ms, e por quê: o `total` de qualquer gesto que redesenha (140 a 250 ms) e o de entrar no 3D (2,3 s) são limitados pelo GL por software
+deste ambiente (a construção da cena 3D em JS, na primeira entrada, é de cerca de 1 s: `buildComponentSolids`, arestas por ângulo e `bufferData`);
+o primeiro clique de seleção de cada orientação de conexão custa 250 a 355 ms (a silhueta do tê tem de ser calculada uma vez).

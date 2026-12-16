@@ -58,10 +58,10 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
  * 2026-11-23) traz o tom, o clareamento e a opacidade da categoria; ele vence o tom legado. Sem os mapas, o resultado é o
  * de antes.
  */
-export function sectionStyleOf(p: Project, zoom: number, toneCategories?: Partial<Record<GraphicsCategory, Tone>>, apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>): SectionStyle {
+export function sectionStyleOf(p: Project, zoom: number, toneCategories?: Partial<Record<GraphicsCategory, Tone>>, apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>, visualOverride?: PlanVisual): SectionStyle {
   const g = sectionGraphicsOf(p);
   const gp = graphicsOf(p);
-  const visual: PlanVisual = isPlanVisual(g.style) ? g.style : 'hiddenLine';
+  const visual: PlanVisual = visualOverride ?? (isPlanVisual(g.style) ? g.style : 'hiddenLine');
   // Linha oculta é o visual de prancha de CAD; o campo antigo `estiloPrancha` das vistas é ignorado.
   const prancha = true;
   const saved = p.sectionGraphics !== undefined;

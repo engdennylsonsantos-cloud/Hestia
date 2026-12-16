@@ -21,13 +21,13 @@ import { useUi } from '../../editor/state.ts';
 import { Alternar, Botao, Dica, Lista, Secao } from '../kit/index.ts';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { NumField, TextField } from '../fields.tsx';
-import { convergenciaDaLocalizacao, formDaLocalizacao, normalizarAngulo180 } from './localizacaoForm.ts';
+import { convergenciaDaLocalizacao, formDaLocalizacao, norteQuadriculaDeVerdadeiro } from './localizacaoForm.ts';
 import { abrirLocalizacao } from './localizacaoAberta.ts';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const uid = (prefix: string): string => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 
-/** Diálogo de edição de famílias/tipos de Texto (Revit: Text Types). */
+/** Diálogo de edição de famílias/tipos de Texto. */
 export function TextFamiliesDialog(): ReactElement {
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultTextFamilyIdOf(p.settings);
@@ -79,6 +79,7 @@ export function TextFamiliesDialog(): ReactElement {
         />
       </FamilyRow>
       <FamilyRow label="Tamanho do texto" htmlFor="tf-h">
+        {/* units-ok: tamanho do texto em mm de papel */}
         <NumField id="tf-h" value={draft.textMm} decimals={1} unit="mm" min={0.5} onCommit={(v) => patch({ textMm: v })} />
       </FamilyRow>
       <FamilyRow label="Seta da chamada" htmlFor="tf-arr">
@@ -103,8 +104,9 @@ export function TextFamiliesDialog(): ReactElement {
   );
 }
 
-/** Diálogo de edição de famílias/tipos de Cota de Elevação e Coordenada de Ponto (Revit: Spot Elevation / Coordinate). */
+/** Diálogo de edição de famílias/tipos de Cota de Elevação e Coordenada de Ponto. */
 export function SpotFamiliesDialog(): ReactElement {
+  const { t } = useT();
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultSpotFamilyIdOf(p.settings, 'elevation');
   const [list, setList] = useState<SpotFamily[]>(() => spotFamiliesOf(p.settings));
@@ -153,7 +155,7 @@ export function SpotFamiliesDialog(): ReactElement {
           value={draft.planSymbol}
           onChange={(v) => patch({ planSymbol: v as SpotFamily['planSymbol'] })}
           opcoes={[
-            { valor: 'target-bw', rotulo: 'Alvo circular P&B (NBR)' },
+            { valor: 'target-bw', rotulo: 'Alvo circular P&B' },
             { valor: 'crosshair', rotulo: 'Mira em cruz' },
             { valor: 'circle', rotulo: 'Círculo simples' },
           ]}
@@ -165,7 +167,7 @@ export function SpotFamiliesDialog(): ReactElement {
           value={draft.sectionSymbol}
           onChange={(v) => patch({ sectionSymbol: v as SpotFamily['sectionSymbol'] })}
           opcoes={[
-            { valor: 'triangle-bw', rotulo: 'Triângulo invertido P&B (NBR)' },
+            { valor: 'triangle-bw', rotulo: 'Triângulo invertido P&B' },
             { valor: 'triangle-open', rotulo: 'Triângulo vazado' },
             { valor: 'arrow', rotulo: 'Seta simples' },
           ]}
@@ -183,29 +185,32 @@ export function SpotFamiliesDialog(): ReactElement {
           ]}
         />
       </FamilyRow>
-      <FamilyRow label="Tamanho do símbolo" htmlFor="sf-sz"><NumField id="sf-sz" value={draft.symbolMm} decimals={1} unit="mm" min={1.5} onCommit={(v) => patch({ symbolMm: v })} /></FamilyRow>
-      <FamilyRow label="Altura do texto" htmlFor="sf-th"><NumField id="sf-th" value={draft.textMm} decimals={1} unit="mm" min={1} onCommit={(v) => patch({ textMm: v })} /></FamilyRow>
+      <FamilyRow label="Tamanho do símbolo" htmlFor="sf-sz">{/* units-ok: tamanho do símbolo em mm de papel */}<NumField id="sf-sz" value={draft.symbolMm} decimals={1} unit="mm" min={1.5} onCommit={(v) => patch({ symbolMm: v })} /></FamilyRow>
+      <FamilyRow label="Altura do texto" htmlFor="sf-th">{/* units-ok: altura do texto em mm de papel */}<NumField id="sf-th" value={draft.textMm} decimals={1} unit="mm" min={1} onCommit={(v) => patch({ textMm: v })} /></FamilyRow>
       <FamilyRow label="Prefixo" htmlFor="sf-pre"><TextField id="sf-pre" value={draft.prefix} onCommit={(v) => patch({ prefix: v })} /></FamilyRow>
+      <FamilyRow label={t('dlt_fld_show_unit')} htmlFor="sf-show-unit">
+        <Alternar id="sf-show-unit" checked={draft.showUnit !== false} onChange={(v) => patch({ showUnit: v })} ariaLabel={t('dlt_fld_show_unit')} />
+      </FamilyRow>
       <FamilyCheck id="sf-ldr" checked={draft.showLeader} onChange={(v) => patch({ showLeader: v })}>Exibir linha de chamada por padrão</FamilyCheck>
       <FamilyRow label="PBP (X / Y / Z)" htmlFor="sf-pbpx">
         <div className="dlg-row-nowrap">
-          <NumField id="sf-pbpx" value={basePt.x} decimals={2} unit="m" onCommit={(x) => setBasePt((s) => ({ ...s, x }))} />
-          <NumField id="sf-pbpy" value={basePt.y} decimals={2} unit="m" onCommit={(y) => setBasePt((s) => ({ ...s, y }))} />
-          <NumField id="sf-pbpz" value={basePt.z} decimals={2} unit="m" onCommit={(z) => setBasePt((s) => ({ ...s, z }))} />
+          <NumField id="sf-pbpx" value={basePt.x} quantity="length" onCommit={(x) => setBasePt((s) => ({ ...s, x }))} />
+          <NumField id="sf-pbpy" value={basePt.y} quantity="length" onCommit={(y) => setBasePt((s) => ({ ...s, y }))} />
+          <NumField id="sf-pbpz" value={basePt.z} quantity="length" onCommit={(z) => setBasePt((s) => ({ ...s, z }))} />
         </div>
       </FamilyRow>
       <FamilyRow label="Survey (X / Y / Z)" htmlFor="sf-surx">
         <div className="dlg-row-nowrap">
-          <NumField id="sf-surx" value={surveyPt.x} decimals={2} unit="m" onCommit={(x) => setSurveyPt((s) => ({ ...s, x }))} />
-          <NumField id="sf-sury" value={surveyPt.y} decimals={2} unit="m" onCommit={(y) => setSurveyPt((s) => ({ ...s, y }))} />
-          <NumField id="sf-surz" value={surveyPt.z} decimals={2} unit="m" onCommit={(z) => setSurveyPt((s) => ({ ...s, z }))} />
+          <NumField id="sf-surx" value={surveyPt.x} quantity="length" onCommit={(x) => setSurveyPt((s) => ({ ...s, x }))} />
+          <NumField id="sf-sury" value={surveyPt.y} quantity="length" onCommit={(y) => setSurveyPt((s) => ({ ...s, y }))} />
+          <NumField id="sf-surz" value={surveyPt.z} quantity="length" onCommit={(z) => setSurveyPt((s) => ({ ...s, z }))} />
         </div>
       </FamilyRow>
     </FamilyTypeDialog>
   );
 }
 
-/** Diálogo de edição de famílias/tipos de Nuvem de Revisão (Revit: Revision Cloud). */
+/** Diálogo de edição de famílias/tipos de Nuvem de Revisão. */
 export function RevisionCloudFamiliesDialog(): ReactElement {
   const p = useProject();
   const initialId = useUi.getState().dialogArg || defaultRevisionCloudFamilyIdOf(p.settings);
@@ -244,21 +249,21 @@ export function RevisionCloudFamiliesDialog(): ReactElement {
       name={{ id: 'rc-name', value: draft.name, onCommit: (v) => patch({ name: v }) }}
       {...{ footer: { onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); } } }}
     >
-      <FamilyRow label="Comprimento do arco" htmlFor="rc-arc"><NumField id="rc-arc" value={draft.arcLengthMm} decimals={1} unit="mm" min={2} onCommit={(v) => patch({ arcLengthMm: v })} /></FamilyRow>
+      <FamilyRow label="Comprimento do arco" htmlFor="rc-arc">{/* units-ok: comprimento do arco em mm de papel */}<NumField id="rc-arc" value={draft.arcLengthMm} decimals={1} unit="mm" min={2} onCommit={(v) => patch({ arcLengthMm: v })} /></FamilyRow>
       <FamilyRow label="Espessura da linha" htmlFor="rc-lw"><NumField id="rc-lw" value={draft.lineWidthPx} decimals={1} unit="px" min={0.5} onCommit={(v) => patch({ lineWidthPx: v })} /></FamilyRow>
       <FamilyRow label="Cor da nuvem" htmlFor="rc-col"><input id="rc-col" className="input" type="color" value={draft.color} onChange={(e) => patch({ color: e.target.value })} /></FamilyRow>
     </FamilyTypeDialog>
   );
 }
 
-/** Diálogo de edição de famílias/tipos de Seta Norte (Revit: North Arrow). */
+/** Diálogo de edição de famílias/tipos de Seta Norte. */
 export function NorthArrowFamiliesDialog(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
   const form = formDaLocalizacao(p);
   const convergencia = convergenciaDaLocalizacao(form);
   const norteAtual = norteVerdadeiroEmGraus(p);
-  const norteQuadricula = convergencia === null ? null : normalizarAngulo180(norteAtual - convergencia);
+  const norteQuadricula = convergencia === null ? null : norteQuadriculaDeVerdadeiro(norteAtual, convergencia);
   const initialId = useUi.getState().dialogArg || defaultNorthArrowFamilyIdOf(p.settings);
   const [list, setList] = useState<NorthArrowFamily[]>(() => northArrowFamiliesOf(p.settings));
   const [selId, setSelId] = useState<string>(() => list.find((x) => x.id === initialId)?.id ?? list[0]!.id);
@@ -301,7 +306,7 @@ export function NorthArrowFamiliesDialog(): ReactElement {
           value={draft.style}
           onChange={(v) => patch({ style: v as NorthArrowFamily['style'] })}
           opcoes={[
-            { valor: 'nbr-minimal', rotulo: 'NBR Minimalista (círculo + seta)' },
+            { valor: 'nbr-minimal', rotulo: 'Minimalista (círculo + seta)' },
             { valor: 'compass', rotulo: 'Bússola B&W (metade preenchida)' },
             { valor: 'wind-rose', rotulo: 'Rosa dos Ventos (N/S/L/O)' },
           ]}
@@ -321,7 +326,7 @@ export function NorthArrowFamiliesDialog(): ReactElement {
       <FamilyRow label={t('ui_loc_na_mostrar_angulo')} htmlFor="na-ang">
         <Alternar id="na-ang" checked={draft.mostrarAngulo === true} onChange={(v) => patch({ mostrarAngulo: v })} ariaLabel={t('ui_loc_na_mostrar_angulo')} />
       </FamilyRow>
-      <FamilyRow label="Diâmetro no papel" htmlFor="na-d"><NumField id="na-d" value={draft.diameterMm} decimals={1} unit="mm" min={4} onCommit={(v) => patch({ diameterMm: v })} /></FamilyRow>
+      <FamilyRow label="Diâmetro no papel" htmlFor="na-d">{/* units-ok: diâmetro em mm de papel */}<NumField id="na-d" value={draft.diameterMm} decimals={1} unit="mm" min={4} onCommit={(v) => patch({ diameterMm: v })} /></FamilyRow>
       <FamilyRow label="Cor do símbolo" htmlFor="na-col"><input id="na-col" className="input" type="color" value={draft.color} onChange={(e) => patch({ color: e.target.value })} /></FamilyRow>
       <FamilyCheck id="na-card" checked={draft.showCardinals} onChange={(v) => patch({ showCardinals: v })}>Exibir pontos cardeais (S / L / O)</FamilyCheck>
       <Secao titulo={t('ui_loc_na_localizacao')}>

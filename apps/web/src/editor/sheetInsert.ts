@@ -3,9 +3,10 @@ import {
   planGraphicsOf,
   newViewportId,
   sectionGraphicsOf,
-  sectionPoints,
+  sectionLineOf,
   sheetInnerBox,
   sheetOf,
+  stampBoxOf,
   viewSourceIssue,
   viewportIssue,
   type Id,
@@ -15,9 +16,9 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { computeSectionCached, levelBox, sectionBox, STAMP_H, STAMP_W } from '@hestia/render';
+import { computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
-import { defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
+import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
 /**
  * Inserção em lote de vistas nas pranchas (decisão 0022): escolhe a escala que cabe, calcula o tamanho do conteúdo e
@@ -37,6 +38,11 @@ const LEVEL_BOX_PADDING_M = 0.5;
 const SECTION_PADDING_M = 0.3;
 /** Tamanhos fixos das vistas que não vêm do modelo (mm de papel). */
 const AREA_TABLE_SIZE = { w: 120, h: 120 } as const;
+/** Tamanho fixo da tabela do dimensionamento hidráulico (mm de papel), para caber numa A4 retrato com a margem padrão. */
+const TABELA_HIDRAULICA_SIZE = { w: 180, h: 130 } as const;
+/** Tamanho do diagrama unifilar na escala natural (1:50); a caixa cresce na mesma proporção ao diminuir o denominador. */
+const UNIFILAR_SIZE_AT_50 = { w: 160, h: 110 } as const;
+const UNIFILAR_NATURAL_SCALE = 50;
 const MODEL_3D_SIZE = { w: 180, h: 130 } as const;
 /** Prancha usada para o tamanho padrão de uma vista quando o nível não tem geometria (A3 deitada). */
 const FALLBACK_SHEET = { size: 'A3', orientation: 'landscape', margin: 10 } as const;
@@ -70,14 +76,34 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return fallbackSize(view);
-    const pts = sectionPoints(p, section);
-    const box = sectionBox(computeSectionCached(p, { a: pts.a, b: pts.b, depth: section.depth }));
+    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
     return {
       w: (box.maxX - box.minX + SECTION_PADDING_M) * mmPerM,
       h: (box.maxY - box.minY + SECTION_PADDING_M) * mmPerM,
     };
   }
+  if (view.kind === 'familyDetail') return familyDetailContentMm(p, view, scale) ?? fallbackSize(view);
+  if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable') {
+    const tamanho = mepSheetSizeMm(p, view);
+    if (tamanho) return tamanho;
+  }
+  if (view.kind === 'scheduleTable') return scheduleTableSizeMm(p, view, 'pt');
+  if (view.kind === 'sheetList') return sheetListSizeMm(p, 'pt');
+  if (view.kind === 'tabelaDimensionamentoHidraulico') return { ...TABELA_HIDRAULICA_SIZE };
+  if (view.kind === 'unifilar') {
+    const k = UNIFILAR_NATURAL_SCALE / scale;
+    return { w: UNIFILAR_SIZE_AT_50.w * k, h: UNIFILAR_SIZE_AT_50.h * k };
+  }
   return view.kind === 'areaTable' ? { ...AREA_TABLE_SIZE } : { ...MODEL_3D_SIZE };
+}
+
+/** Lugar central da área de desenho para uma vista sozinha (mm de papel), encaixado na folha. */
+export function centredSpotFor(sheet: Pick<Sheet, 'size' | 'orientation' | 'margin'>, size: Size): { x: number; y: number } {
+  const inner = sheetInnerBox(sheet);
+  return {
+    x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2),
+    y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2),
+  };
 }
 
 /**
@@ -93,6 +119,10 @@ export function autoScaleForView(p: Project, view: SheetViewSource, box: Size, a
   return scales[scales.length - 1] ?? 500;
 }
 
+/** Legenda e tabelas de papel não têm escala de desenho: empacotam no primeiro lugar livre (ver `addViewsAction`). */
+const empacotaNoCanto = (view: SheetViewSource): boolean =>
+  view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
+
 /** Vista a inserir: com `scale`, usa a escala dada; sem ela, a automática. */
 export interface InsertRequest {
   view: SheetViewSource;
@@ -106,16 +136,16 @@ const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a
  * Primeiro lugar livre para uma caixa nova na prancha, com 10 mm de afastamento das vistas existentes (e das já
  * planejadas) e sem tocar o carimbo; null se não houver. É o que a inserção em lote e a prévia da janela usam.
  */
-export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size): { x: number; y: number } | null {
+export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], size: Size, stampBox?: Rect): { x: number; y: number } | null {
   const inner = sheetInnerBox(sheet);
-  const stamp: Rect = { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
+  const stamp: Rect = stampBox ?? { x: inner.x1 - STAMP_W, y: inner.y0, w: STAMP_W, h: STAMP_H };
   // As vistas já planejadas entram como obstáculos crescidos: é o que garante os 10 mm entre elas.
   const obstacles = [...sheet.viewports, ...planned].map((v) => ({
     ...v,
     at: { x: v.at.x - SPACING_MM, y: v.at.y - SPACING_MM },
     size: { w: v.size.w + SPACING_MM * 2, h: v.size.h + SPACING_MM * 2 },
   }));
-  const at = freeSpot({ ...sheet, viewports: obstacles }, size);
+  const at = freeSpot({ ...sheet, viewports: obstacles }, size, stamp);
   const rect: Rect = { x: at.x, y: at.y, w: size.w, h: size.h };
   const fits =
     at.x >= inner.x0 - 1e-6 &&
@@ -150,7 +180,10 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
     if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) {
       throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     }
-    const spot = freeSpotFor(sheet, planned, size);
+    // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
+    // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
+    const centra = reqs.length === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(req.view);
+    const spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size, stampBoxOf(store.project, sheet));
     if (!spot) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     const at = spot;
     planned.push({ id: newViewportId(), view: req.view, at, size, scale });
@@ -201,6 +234,14 @@ export function naturalScaleOf(p: Project, view: SheetViewSource): number {
   if (view.kind === 'plan') return planGraphicsOf(p, view.levelId, view.planId).scale;
   if (view.kind === 'areaPlan') return areaPlanOf(p, view.planId)?.scale ?? 100;
   if (view.kind === 'section') return sectionGraphicsOf(p).scale;
+  if (view.kind === 'familyDetail') {
+    const c = p.elements[view.componentId];
+    const detalhe = c?.kind === 'component' ? p.componentFamilies?.[c.familyId]?.detalhes?.find((d) => d.id === view.detailId) : undefined;
+    return detalhe !== undefined && detalhe.escala > 0 ? detalhe.escala : 20;
+  }
+  if (view.kind === 'tabelaDimensionamentoHidraulico') return 1;
+  if (view.kind === 'unifilar') return UNIFILAR_NATURAL_SCALE;
+  // Legenda e tabelas são desenho em papel: não têm escala de vista, mas a escala guardada é 1:100 (sem efeito no desenho).
   return 100;
 }
 
@@ -252,4 +293,32 @@ export function addViewportAtAction(store: ProjectStore, sheetId: Id, view: Shee
   if (invalid) throw new Error(invalid);
   store.exec({ type: 'addViewport', sheetId, viewport }, t(lang, 'cvs_undo_add_view'));
   return viewport.id;
+}
+
+/** Instância da família no projeto para o detalhe: prefere a do tipo pedido; sem instância, null. */
+export function instanciaParaDetalhe(p: Project, familiaId: Id, tipoId: Id | null): Id | null {
+  const daFamilia = Object.values(p.elements).filter((e) => e.kind === 'component' && e.familyId === familiaId);
+  const preferida = daFamilia.find((e) => e.kind === 'component' && e.typeId === tipoId) ?? daFamilia[0];
+  return preferida?.id ?? null;
+}
+
+/**
+ * Insere o detalhe de uma instância de família na prancha (D6b), na escala do detalhe. Sem `sheetId` válido usa a
+ * primeira prancha e, se não houver nenhuma, cria uma. Devolve o id do viewport; lança Error se não couber.
+ */
+export function inserirDetalheDeFamilia(store: ProjectStore, componentId: Id, detailId: string, sheetId?: Id | null): Id {
+  const view: SheetViewSource = { kind: 'familyDetail', componentId, detailId };
+  const alvo = sheetId && sheetOf(store.project, sheetId) ? sheetId : (store.project.sheets?.[0]?.id ?? addSheetAction(store));
+  const scale = naturalScaleOf(store.project, view);
+  return addViewsAction(store, alvo, [{ view, scale }])[0] ?? '';
+}
+
+/**
+ * Insere a tabela do dimensionamento hidráulico na prancha (frente c-dimens), em escala 1:1 de papel (a tabela não tem escala
+ * de desenho). Sem `sheetId` válido usa a primeira prancha e, se não houver nenhuma, cria uma. A tabela se atualiza sozinha quando
+ * o projeto muda, porque o desenho é calculado na hora de montar a prancha.
+ */
+export function inserirTabelaDimensionamentoHidraulico(store: ProjectStore, sheetId?: Id | null): Id {
+  const alvo = sheetId && sheetOf(store.project, sheetId) ? sheetId : (store.project.sheets?.[0]?.id ?? addSheetAction(store));
+  return addViewsAction(store, alvo, [{ view: { kind: 'tabelaDimensionamentoHidraulico' }, scale: 1 }])[0] ?? '';
 }

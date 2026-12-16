@@ -39,11 +39,14 @@ export interface Chapa {
 export interface Fita {
   id: string;
   nome: string;
+  /** Matéria-prima da fita: 'PVC', 'ABS', 'melamínico'… (texto livre). Ausente = não informado. */
+  material?: string;
   /** Espessura da fita (mm) e altura/largura (mm). */
   espessura: number;
   altura: number;
   /** reais por metro. */
   custoM?: number;
+  /** Cor da fita na tela e na faixa do 3D, "#rrggbb". */
   cor?: string;
 }
 
@@ -93,10 +96,10 @@ export const CATALOGO_PADRAO: Catalogo = {
     { id: 'mdp18', nome: 'MDP 18 mm', material: 'MDP', espessura: 18, largura: 2750, altura: 1850, veio: false, refilo: 10, custoM2: 70, cor: '#e0d2b4' },
   ],
   fitas: [
-    { id: 'fita_pvc_045', nome: 'Fita PVC 0,45 × 22', espessura: 0.45, altura: 22, custoM: 1.2 },
-    { id: 'fita_pvc_1', nome: 'Fita PVC 1,0 × 22', espessura: 1, altura: 22, custoM: 2.4 },
-    { id: 'fita_pvc_2', nome: 'Fita PVC 2,0 × 35', espessura: 2, altura: 35, custoM: 4.8 },
-    { id: 'fita_pvc', nome: 'Fita PVC 0,45 × 22 (padrão das famílias)', espessura: 0.45, altura: 22, custoM: 1.2 },
+    { id: 'fita_pvc_045', nome: 'Fita PVC 0,45 × 22', material: 'PVC', espessura: 0.45, altura: 22, custoM: 1.2, cor: '#e8e1d2' },
+    { id: 'fita_pvc_1', nome: 'Fita PVC 1,0 × 22', material: 'PVC', espessura: 1, altura: 22, custoM: 2.4, cor: '#e2d7c2' },
+    { id: 'fita_pvc_2', nome: 'Fita PVC 2,0 × 35', material: 'PVC', espessura: 2, altura: 35, custoM: 4.8, cor: '#d8c9af' },
+    { id: 'fita_pvc', nome: 'Fita PVC 0,45 × 22 (padrão das famílias)', material: 'PVC', espessura: 0.45, altura: 22, custoM: 1.2, cor: '#e8e1d2' },
   ],
   ferragens: [
     { id: 'dobradica', nome: 'Dobradiça 35 mm', unidade: 'un', custo: 6 },
@@ -113,6 +116,10 @@ export const CATALOGO_PADRAO: Catalogo = {
     { id: 'pe_roldana_75', nome: 'Pé com roldana (rodízio) de 75 mm', unidade: 'un', custo: 18, alturaMin: 75, alturaMax: 75, cargaKg: 35, ilustrativo: true },
     { id: 'pe_roldana_100_freio', nome: 'Pé com roldana (rodízio) de 100 mm com freio', unidade: 'un', custo: 28, alturaMin: 100, alturaMax: 100, cargaKg: 60, ilustrativo: true },
     { id: 'pe_nivelador_metal', nome: 'Pé nivelador de metal', unidade: 'un', custo: 12, alturaMin: 20, alturaMax: 40, cargaKg: 80, ilustrativo: true },
+    // Acessórios de box e de closet: custos ILUSTRATIVOS.
+    { id: 'roldana_box', nome: 'Roldana de porta de box', unidade: 'un', custo: 15, ilustrativo: true },
+    { id: 'vedacao_box', nome: 'Perfil de vedação de box', unidade: 'm', custo: 12, ilustrativo: true },
+    { id: 'suporte_cabide', nome: 'Suporte de barra de cabide', unidade: 'un', custo: 5, ilustrativo: true },
     // Ferragens de móveis (E10): puxadores, dobradiças e corrediças com forma e medida — ver `ferragensMoveis.ts`.
     ...FERRAGENS_MOVEIS,
   ],

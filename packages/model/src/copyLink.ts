@@ -185,7 +185,11 @@ function syncOne(
     // v1: guarda-corpo não entra no vínculo de andar-tipo (decisão 0055 §11); a cópia fica sem sincronização.
     case 'railing':
       return null;
+    case 'brise':
+      return null;
     // terreno e região de terreno: as cotas são absolutas e o terreno é um só para todos os níveis, então não entram no vínculo de andar-tipo.
+    case 'pool':
+      return null;
     case 'terrain':
     case 'terrainRegion':
       return null;
@@ -267,7 +271,21 @@ function syncOne(
     case 'component': {
       // Cópia vinculada de componente: família, tipo, valores e deslocamento sobre o nível acompanham a origem; a posição não (cada cópia tem a sua).
       if (target.kind !== 'component') return null;
-      return { type: 'updateComponent', id: target.id, patch: { familyId: from.familyId, typeId: from.typeId, z: from.z, mirrored: from.mirrored, ...(from.values ? { values: structuredClone(from.values) } : {}) } };
+      const topLevelId = from.topLevelId === undefined ? undefined : remapTopLevel(levels, fromLevelId, toLevelId, from.topLevelId);
+      return {
+        type: 'updateComponent',
+        id: target.id,
+        patch: {
+          familyId: from.familyId,
+          typeId: from.typeId,
+          z: from.z,
+          mirrored: from.mirrored,
+          ...(from.values ? { values: structuredClone(from.values) } : {}),
+          ...(topLevelId !== undefined ? { topLevelId } : {}),
+          ...(from.topOffset !== undefined ? { topOffset: from.topOffset } : {}),
+          ...(from.cutHost !== undefined ? { cutHost: from.cutHost } : {}),
+        },
+      };
     }
     case 'generic': {
       if (!isGeneric(target)) return null;

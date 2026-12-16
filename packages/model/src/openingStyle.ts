@@ -7,7 +7,7 @@ import type { OpeningFrameStyle, OpeningHandle, OpeningLeafStyle, OpeningLineCon
  * migração e sem mudar a aparência de arquivos antigos.
  */
 
-const LEAF_STYLES: readonly OpeningLeafStyle[] = ['flush', 'panel', 'glass', 'louver', 'grille'];
+const LEAF_STYLES: readonly OpeningLeafStyle[] = ['flush', 'panel', 'glass', 'louver', 'grille', 'boards', 'fullglass'];
 const HANDLES: readonly OpeningHandle[] = ['none', 'lever', 'knob', 'pull'];
 const FRAME_STYLES: readonly OpeningFrameStyle[] = ['rebate', 'simple', 'aduela', 'block'];
 const PLAN_DISPLAYS = ['symbolic', 'projected'] as const;
@@ -46,10 +46,11 @@ export function openingLeafStyle(t: Pick<OpeningType, 'kind' | 'leafStyle'>): Op
   return oneOf(t.leafStyle, LEAF_STYLES, t.kind === 'door' ? 'flush' : 'glass');
 }
 
-/** Maçaneta: 'lever' só na porta de giro e na porta dupla; 'none' nas demais famílias. */
-export function openingHandle(t: Pick<OpeningType, 'kind' | 'plan' | 'leaves' | 'handle'>): OpeningHandle {
+/** Maçaneta: 'lever' só na porta de giro e na porta dupla; 'pull' na folha toda em vidro; 'none' nas demais famílias. */
+export function openingHandle(t: Pick<OpeningType, 'kind' | 'plan' | 'leaves' | 'handle'> & Partial<Pick<OpeningType, 'leafStyle'>>): OpeningHandle {
   const family = openingFamilyOf(t)?.id;
-  const fallback: OpeningHandle = family === 'door_swing' || family === 'door_double' ? 'lever' : 'none';
+  const fallback: OpeningHandle =
+    t.kind === 'door' && t.leafStyle === 'fullglass' ? 'pull' : family === 'door_swing' || family === 'door_double' ? 'lever' : 'none';
   return oneOf(t.handle, HANDLES, fallback);
 }
 

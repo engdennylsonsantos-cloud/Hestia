@@ -106,6 +106,26 @@
       "metalness": 1
     },
     {
+      "id": "mat_agua",
+      "name": "Água",
+      "color": "#3f9fd0",
+      "gloss": 0.6375,
+      "opacity": 0.55,
+      "alphaMode": "blend",
+      "ior": 1.33,
+      "optics": {
+        "absorption": {
+          "color": "#89e1ed",
+          "distance": 3
+        },
+        "ripple": {
+          "amplitude": 0.002,
+          "wavelength": 0.45,
+          "phase": 0
+        }
+      }
+    },
+    {
       "id": "mat_aluminio",
       "name": "Alumínio",
       "color": "#b8bdc2",

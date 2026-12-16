@@ -364,9 +364,9 @@ fn dump_png(name: &str, hdr: &[u8]) {
 }
 
 /// Luminância do piso ao sol sem sombra: albedo linear 0,2158 × n·l (sen 45° = 0,70711) × o fator
-/// da névoa de horizonte da F1 a 60 m (`1 − 0,5·(1 − e^(−60·0,0025))` = 0,93036). Literal à mão.
+/// da névoa de horizonte a 60 m (`1 − 0,5·(1 − e^(−(60−40)·0,0012))` = 0,988143). Literal à mão.
 fn sunlit_reference() -> f32 {
-    0.2158 * std::f32::consts::FRAC_1_SQRT_2 * 0.93036
+    0.2158 * std::f32::consts::FRAC_1_SQRT_2 * 0.988143
 }
 
 #[test]
@@ -392,7 +392,7 @@ fn caixa_projeta_sombra_no_piso_e_o_sol_fica_limpo_sem_sombra() {
     let shadowed_off = luminance(&off, shadow_col, shadow_row);
     let sunlit_off = luminance(&off, sun_col, sun_row);
     assert!((shadowed_off - sunlit_off).abs() < 1e-4, "sem sombra: {shadowed_off} ≠ {sunlit_off}");
-    assert!((sunlit_off - sunlit_reference()).abs() < 2e-3, "luz ao sol {sunlit_off} ≠ 0,1526 de referência");
+    assert!((sunlit_off - sunlit_reference()).abs() < 2e-3, "luz ao sol {sunlit_off} ≠ 0,1508 de referência");
 
     // (c) Fora da cena (céu, além de x = 15 m) a sombra não tem efeito: os bytes são iguais.
     let (sky_col, sky_row) = pixel_of(18.0, 0.0);

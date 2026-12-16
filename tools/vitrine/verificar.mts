@@ -42,8 +42,8 @@ for (const lv of ['lv_0', 'lv_1']) {
 }
 // cobertura cobre o último pavimento com beiral
 {
-  const cob = union(...lajesDe('lv_2').filter((s) => s.typeId === 'ls_v_cobertura').map((s) => mp(s.boundary)));
-  const pegada = union(...paredes('lv_1').filter((w) => w.topLevelId).map(pegadaParede), ...paredes('lv_0').filter((w) => w.topLevelId === 'lv_2').map(pegadaParede));
+  const cob = union(...[...lajesDe('lv_2'), ...lajesDe('lv_3')].filter((s) => s.typeId === 'ls_v_cobertura').map((s) => mp(s.boundary)));
+  const pegada = union(...paredes('lv_1').filter((w) => w.topLevelId).map(pegadaParede), ...paredes('lv_0').filter((w) => w.topLevelId === 'lv_2' || w.topLevelId === 'lv_3').map(pegadaParede));
   const descoberto = multiArea(difference(pegada, cob));
   const minBeiral = (() => { let m = Infinity; for (const d of [0.3, 0.5, 0.6, 0.7, 0.8]) if (multiArea(difference(offsetMulti(pegada, d), cob)) < 0.01) m = d; return m; })();
   chk('cobertura cobre o pavimento superior com beiral', descoberto < 0.01, `área de paredes sem cobertura ${descoberto.toFixed(3)} m²; beiral mínimo (folga em todo o contorno) ≥ ${minBeiral} m`);
@@ -75,7 +75,7 @@ for (const lv of ['lv_0', 'lv_1']) {
   const balanco = Math.max(...sac.boundary.map((q: any) => q.y)) - 22.1;
   const gcS = els.find((x) => x.id === 'GC-SACADA');
   const porta = els.find((x) => x.kind === 'door' && x.hostId === 'S-N1');
-  chk('sacada da suíte máster', !!sac && !!gcS && !!porta && !pointInMulti({ x: 6, y: 23.5 }, placa(sup)), `laje L-SACADA em balanço ${balanco.toFixed(2)} m além da face norte (apoio: empena de pedra T-VO a oeste e paredes-viga do volume; canto nordeste livre, sem pilar), −5 cm do piso interno; guarda-corpo de vidro em 3 lados; acesso pela porta ${porta?.mark} (${porta?.typeId}) a partir da Suíte máster`);
+  chk('sacada da suíte máster', !!sac && !!gcS && !!porta && !pointInMulti({ x: 6, y: 23.5 }, placa(sup)), `laje L-SACADA em balanço ${balanco.toFixed(2)} m além da face norte (apoio: empena de pedra T-VO a oeste e paredes-viga do volume; canto nordeste livre, sem pilar), topo na cota do piso interno (face de baixo alinhada à da laje do superior); guarda-corpo de vidro em 3 lados; acesso pela porta ${porta?.mark} (${porta?.typeId}) a partir da Suíte máster`);
   const gcV = els.find((x) => x.id === 'GC-VARANDA');
   const portas = els.filter((x) => x.kind === 'door' && x.hostId === 'S-S1').map((x) => x.mark);
   chk('varanda do pavimento superior', !!gcV && portas.length >= 2, `faixa de 1,40 m em balanço 1,0 m sobre a fachada da garagem (y 4,9→6,3); guarda-corpo de vidro; acessos ${portas.join(', ')} pelas suítes 2 e 3; brise de madeira à frente da suíte 2`);
@@ -206,7 +206,7 @@ for (const lv of ['lv_0', 'lv_1']) {
   const sup = nivel('lv_1').elevation, cob = nivel('lv_2').elevation;
   const eL = (id: string) => { const s = els.find((x) => x.id === id); const t = p.slabTypes[s.typeId]!; return t.layers.reduce((a, l) => a + l.thickness, 0); };
   const peT = sup - eL('L-SUP'), peS = cob - eL('L-COB') - sup;
-  chk('pés-direitos coerentes', peT >= 2.7 && peT <= 3.05 && peS >= 2.7 && peS <= 3.05 && cob - eL('L-COB') > 5.6, `térreo ${peT.toFixed(2)} m (forro 2,90), superior ${peS.toFixed(2)} m, estar duplo ${(cob - eL('L-COB')).toFixed(2)} m até a laje (forro 5,80 opcional); sacada −5 cm; deck e varanda no nível 0,00`);
+  chk('pés-direitos coerentes', peT >= 2.7 && peT <= 3.05 && peS >= 2.7 && peS <= 3.05 && cob - eL('L-COB') > 5.6, `térreo ${peT.toFixed(2)} m (forro 2,90), superior ${peS.toFixed(2)} m, estar duplo ${(cob - eL('L-COB')).toFixed(2)} m até a laje (forro 5,80 opcional); loggia e deck no nível dos pisos`);
 }
 // piscina(s): dentro da área do deck, sem conflito com solário/degraus/varanda, profundidades coerentes
 {

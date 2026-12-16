@@ -117,9 +117,9 @@ export function insertSectionStep(
   const offset = dot(sub(at, p), n);
   const split = clamp(atAlong, SECTION_MIN_LENGTH, len - SECTION_MIN_LENGTH);
   const f = fraction !== undefined && Number.isFinite(fraction) ? clamp(fraction, 0.01, 0.99) : (split < len / 2 ? 0.25 : 0.75);
-  const hAlong = f * len;
   const sideA = f < 0.5;
-  const delta = add(mul(u, split - hAlong), mul(n, offset));
+  // Só o deslocamento perpendicular: a ponta não escorrega ao longo da linha; o degrau fica onde o cursor está.
+  const delta = mul(n, offset);
   const moved = path.map((v) => ({ ...v }));
   if (sideA) {
     for (let i = 0; i <= segmentIndex; i++) moved[i] = add(moved[i]!, delta);

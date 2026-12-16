@@ -153,7 +153,7 @@ describe('alças segmentadas: Orto (F8) e Polar (F10)', () => {
     const t2 = tool('select', ctx2.env);
     drag(t2, [2, 2], [3.1, 3.2]);
     const v = viewOf(ctx2.store);
-    expect(v.a.x).toBeCloseTo(2.15, 6);
+    expect(v.a.x).toBeCloseTo(1, 6);
     expect(v.a.y).toBeCloseTo(3.15, 6);
     expect(v.b).toEqual({ x: 5, y: 2 });
     expect(v.vertices).toHaveLength(2);

@@ -1,4 +1,4 @@
-import { duplicateViewCommand, viewNameIssue, type Discipline, type Id, type ProjectStore, type SectionView } from '@hestia/model';
+import { duplicateViewCommand, insertSectionVertex, removeSectionVertex, sectionPoints, simplifySectionVertices, viewNameIssue, type Discipline, type Id, type ProjectStore, type SectionView } from '@hestia/model';
 import { t, useI18n, type Lang } from './i18n.ts';
 import { useUi } from './state.ts';
 
@@ -10,6 +10,27 @@ export function updateViewAction(store: ProjectStore, id: Id, patch: Partial<Omi
   } catch (e) {
     return e instanceof Error ? e.message : t(useI18n.getState().lang, 'edc_change_refused');
   }
+}
+
+/** Remove um vértice da linha de corte/elevação e limpa repetidos/colineares, num passo de desfazer. */
+export function removeSectionVertexAction(store: ProjectStore, id: Id, index: number): string | null {
+  const view = store.project.views.find((v) => v.id === id);
+  if (!view) return null;
+  const verts = removeSectionVertex(view.vertices ?? [], index);
+  if (!verts) return null;
+  const pts = sectionPoints(store.project, view);
+  const simplified = simplifySectionVertices(pts.a, pts.b, verts);
+  return updateViewAction(store, id, { vertices: simplified.length > 0 ? simplified : undefined });
+}
+
+/** Insere um vértice projetado na linha de corte/elevação (fica colinear até o usuário mover/apagar). */
+export function insertSectionVertexAction(store: ProjectStore, id: Id, segmentIndex: number, at: { x: number; y: number }): string | null {
+  const view = store.project.views.find((v) => v.id === id);
+  if (!view) return null;
+  const pts = sectionPoints(store.project, view);
+  const verts = insertSectionVertex(pts.a, pts.b, view.vertices, segmentIndex, at);
+  if (!verts) return null;
+  return updateViewAction(store, id, { vertices: verts });
 }
 
 /** Renomeia com a mesma validação do comando; nome vazio ou repetido fica na barra de estado. */

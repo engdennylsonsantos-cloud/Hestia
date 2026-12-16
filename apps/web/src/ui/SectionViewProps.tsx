@@ -7,6 +7,7 @@ import {
   removeLastSectionJog,
   sectionInvertPatch,
   sectionMarkLookOf,
+  simplifySectionVertices,
   type SectionMarkLineStyle,
   type SectionMarkPlacement,
   type SectionMarkStyle,
@@ -48,8 +49,16 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
   const placement: SectionMarkPlacement = view.mark?.placement ?? (view.kind === 'elevation' ? 'middle' : 'both');
   const offset = view.mark?.labelOffsetMm ?? SECTION_LABEL_OFFSET_MM;
   const refs = view.refs?.a || view.refs?.b;
-  const setA = (x: number, y: number): void => update({ a: { x, y }, refs: view.refs ? { ...view.refs, a: undefined } : undefined });
-  const setB = (x: number, y: number): void => update({ b: { x, y }, refs: view.refs ? { ...view.refs, b: undefined } : undefined });
+  const setA = (x: number, y: number): void => {
+    const a = { x, y };
+    const next = simplifySectionVertices(a, view.b, view.vertices);
+    update({ a, ...(view.vertices ? { vertices: next.length > 0 ? next : undefined } : {}), refs: view.refs ? { ...view.refs, a: undefined } : undefined });
+  };
+  const setB = (x: number, y: number): void => {
+    const b = { x, y };
+    const next = simplifySectionVertices(view.a, b, view.vertices);
+    update({ b, ...(view.vertices ? { vertices: next.length > 0 ? next : undefined } : {}), refs: view.refs ? { ...view.refs, b: undefined } : undefined });
+  };
   // Disciplina da vista (como a planta de disciplina): ausente = predefinida, sem mudar arquivo antigo.
   const disciplina = view.discipline ?? DEFAULT_DISCIPLINE;
   const opcoesDeDisciplina = disciplinasDoProjeto(editor.project).map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(editor.project, lang, d.id) }));
@@ -111,7 +120,7 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
           {view.vertices && view.vertices.length > 0 ? (
             <Row label={t('prb_fld_segments')}>
               <span className="val">{view.vertices.length + 1}</span>
-              <Botao variante="small" onClick={() => { const next = removeLastSectionJog(view.vertices); update({ vertices: next.length > 0 ? next : undefined }); }}>{t('prb_btn_remove_jog')}</Botao>
+              <Botao variante="small" onClick={() => { const next = simplifySectionVertices(view.a, view.b, removeLastSectionJog(view.vertices)); update({ vertices: next.length > 0 ? next : undefined }); }}>{t('prb_btn_remove_jog')}</Botao>
             </Row>
           ) : null}
           <Row label={t('prb_fld_start_x')} htmlFor="sv-ax">

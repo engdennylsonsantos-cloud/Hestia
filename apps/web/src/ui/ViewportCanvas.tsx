@@ -29,11 +29,12 @@ import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
 import { anotacoesNaCaixaDoCorte, gestoDoBotaoNoCorte, guardaCorposNaCaixaDoCorteDoProjeto, idsNaCaixaDoCorte, massasNaCaixaDoCorteDoProjeto, modoDaCaixa, selecaoComCaixa, terrenosNaCaixaDoCorteDoProjeto } from '../editor/sectionBoxSelect.ts';
 import { sectionDimensionGripAt, sectionDimensionGripCommand, sectionHandleAt, sectionHandleCommand, sectionOpeningValues } from '../editor/sectionHandles.ts';
 import { cotaParaEditar, ehDuploClique, regiaoParaEditar, type CliqueAnterior } from '../editor/dimDoubleClick.ts';
+import { insertSectionVertexAction } from '../editor/sectionViewActions.ts';
 import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../editor/terrenoEdicao.ts';
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
-import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
+import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, sectionMarkGripAt, sectionMarkLineAt, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SectionMarkMenuTarget, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { usePanes } from '../editor/paneStore.ts';
@@ -2153,7 +2154,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (!rp.moved) {
         // Na prévia do Colar alinhado o botão direito não abre o menu de edição.
         if (paneState().pastePreview) return;
-        abrirMenuDeContexto(e.clientX, e.clientY, paneState().view === '3d' ? (elementAt3d(s)?.id ?? null) : paneState().view === 'section' ? (sectionPickAt(s)?.id ?? null) : paneState().hover, viewDoMenu(paneState().view), paneState().view === 'plan' && editor.viewport() ? screenToWorld(editor.viewport() as Viewport, s) : undefined);
+        const stR = paneState();
+        const vR = editor.viewport();
+        const mundoR = stR.view === 'plan' && vR ? screenToWorld(vR, s) : undefined;
+        let alvo: Id | null = stR.view === '3d' ? (elementAt3d(s)?.id ?? null) : stR.view === 'section' ? (sectionPickAt(s)?.id ?? null) : stR.hover;
+        let section: SectionMarkMenuTarget | undefined;
+        if (stR.view === 'plan' && vR && mundoR) {
+          const mpp = 1 / vR.zoom;
+          const grip = sectionMarkGripAt(editor.project, useUi.getState().selection, mundoR, mpp);
+          if (grip?.kind === 'vertex') {
+            section = { kind: 'vertex', id: grip.id, index: grip.index };
+            alvo = grip.id;
+          } else {
+            const line = sectionMarkLineAt(editor.project, undefined, mundoR, mpp);
+            if (line) {
+              section = { kind: 'line', id: line.viewId, segment: line.segment, at: line.at };
+              alvo = line.viewId;
+            }
+          }
+        }
+        abrirMenuDeContexto(e.clientX, e.clientY, alvo, viewDoMenu(stR.view), mundoR, section);
       }
       return;
     }
@@ -2337,8 +2357,16 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           else if (regiaoId && useUi.getState().selection.length === 1 && useUi.getState().selection[0] === regiaoId) {
             editor.perimetro.edit(regiaoId);
           }
-          // Duplo clique no terreno (borda, curva de nível ou contorno de região) entra no modo Editar terreno; a mesma tolerância do clique de seleção.
-          else if (st2.view === 'plan' && st2.planKind !== 'area') entrarPorDuploClique(editor.project, st2.levelId, mundo, 6 / vv.zoom, (t) => editor.setTool(t), editor.ocultosDaPlanta());
+          // Duplo clique na linha de um corte/elevação selecionado acrescenta um vértice na projeção do clique.
+          else if (st2.view === 'plan' && st2.planKind !== 'area') {
+            const line = sectionMarkLineAt(editor.project, useUi.getState().selection, mundo, 1 / vv.zoom);
+            if (line) {
+              const err = insertSectionVertexAction(editor.store, line.viewId, line.segment, line.at);
+              if (err) useUi.setState({ status: err });
+            }
+            // Duplo clique no terreno (borda, curva de nível ou contorno de região) entra no modo Editar terreno; a mesma tolerância do clique de seleção.
+            else entrarPorDuploClique(editor.project, st2.levelId, mundo, 6 / vv.zoom, (t) => editor.setTool(t), editor.ocultosDaPlanta());
+          }
         }
       } else ultimoCliqueSel.current = agora;
     }

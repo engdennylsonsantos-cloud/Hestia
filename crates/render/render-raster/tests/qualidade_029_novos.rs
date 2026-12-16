@@ -67,14 +67,15 @@ fn previa_agua_ssr_tem_hiz_bilinear_caustica_e_fresnel_unitario() {
     assert!(ALPHA_SSR_SHADER.contains("fn al_sample_hiz_depth_bilinear("));
     assert!(ALPHA_SSR_SHADER.contains("fn al_caustic_gain("));
     assert!(ALPHA_SSR_SHADER.contains("select(thin_slab_fresnel(n_dot_v, f0_diel), schlick_fresnel_scalar(n_dot_v, f0_diel), is_water)"));
-    assert!(ALPHA_SSR_SHADER.contains("let shallow_fade = smoothstep(0.02, 0.25, depth_here);"));
+    assert!(ALPHA_SSR_SHADER.contains("let shallow_fade = smoothstep(0.08, 0.45, depth_here);"));
 }
 
 #[test]
 fn previa_screen_tem_sombra_de_contato_e_micro_ao() {
     assert!(SCREEN_LIGHTS_SHADER.contains("fn contact_shadow_sun("));
     assert!(SCREEN_LIGHTS_SHADER.contains("fn micro_crevice_ao("));
-    assert!(SCREEN_LIGHTS_SHADER.contains("visibility = min(visibility, contact_shadow_sun("));
+    assert!(SCREEN_LIGHTS_SHADER.contains("let cs_vis = contact_shadow_sun("));
+    assert!(SCREEN_LIGHTS_SHADER.contains("visibility = min(visibility, mix(1.0, cs_vis, contact_sun_w))"));
 }
 
 #[test]
@@ -91,7 +92,7 @@ fn alpha_agua_espelhada_e_cache_indireto_apos_3_rebatimentos() {
         "alpha_ssr.wgsl deve limitar rugosidade refletida da água"
     );
     assert!(
-        PATHTRACE_WGSL.contains("diffuse_bounces >= 2u && rough >= 0.30 && metal < 0.25"),
+        PATHTRACE_WGSL.contains("diffuse_bounces >= 2u && metal < 0.5"),
         "cache DDGI deve ativar a partir do segundo rebatimento difuso"
     );
 }

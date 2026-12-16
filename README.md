@@ -48,12 +48,12 @@ The interface is available in **7 languages**: Portuguese, English, Spanish, Ger
     <td width="50%"><img src="docs/imagens/0.2.9/render-noite.jpg" alt="Nighttime render with real moon"><br><sub><b>Night render:</b> astronomical moon, 2700 K warm lighting and pool water caustics.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Street facade 3D perspective"><br><sub><b>Architecture in 3D:</b> two-story residence modeled with curtain walls, brise panels and layered roof.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Street facade 3D perspective"><br><sub><b>Architecture in 3D:</b> two-story residence with a curtain wall, glass railings and a raised clerestory roof.</sub></td>
     <td width="50%"><img src="docs/imagens/0.2.9/02-perspectiva-fundos.jpg" alt="Rear facade 3D perspective"><br><sub><b>Backyard elevation:</b> sliding glazing, upper balcony and terrain integration.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/imagens/0.2.9/08-estar-pe-direito-duplo.jpg" alt="Double-height living room interior"><br><sub><b>Interiors:</b> double-height living area with stair opening and continuous wall geometry.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Balcony and gourmet terrace"><br><sub><b>Gourmet terrace &amp; balcony:</b> wood slats, glass railings without handrail and chimney cutout.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Balcony and gourmet terrace"><br><sub><b>Gourmet terrace &amp; balcony:</b> glass railings, recessed ceiling lights and a barbecue chimney rising through the roof.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/imagens/0.2.9/18-piscina-prainha-spa.jpg" alt="Pool with beach entry and attached spa"><br><sub><b>Complete pool:</b> beach entry, attached overflowing spa, pool surface and terrain platform.</sub></td>

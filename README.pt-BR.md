@@ -48,12 +48,12 @@ A interface está disponível em **7 idiomas**: português, inglês, espanhol, a
     <td width="50%"><img src="docs/imagens/0.2.9/render-noite.jpg" alt="Render noturno com lua real"><br><sub><b>Render noturno:</b> lua astronômica, iluminação quente de 2700 K e cáusticas na piscina.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Perspectiva 3D da fachada frontal"><br><sub><b>Arquitetura em 3D:</b> residência assobradada com parede cortina, brises e telhado em camadas.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.2.9/01-perspectiva-rua.jpg" alt="Perspectiva 3D da fachada frontal"><br><sub><b>Arquitetura em 3D:</b> residência assobradada com parede cortina, guarda-corpos de vidro e cobertura com lanternim.</sub></td>
     <td width="50%"><img src="docs/imagens/0.2.9/02-perspectiva-fundos.jpg" alt="Perspectiva 3D dos fundos"><br><sub><b>Fachada posterior:</b> esquadrias deslizantes, sacada superior e integração com o terreno.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/imagens/0.2.9/08-estar-pe-direito-duplo.jpg" alt="Sala de estar com pé-direito duplo"><br><sub><b>Interiores:</b> sala de estar com pé-direito duplo, abertura da escada e paredes contínuas.</sub></td>
-    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Sacada e varanda gourmet"><br><sub><b>Varanda gourmet e sacada:</b> brises de madeira, guarda-corpo sem corrimão e recorte de coifa.</sub></td>
+    <td width="50%"><img src="docs/imagens/0.2.9/09-sacada-varanda-gourmet.jpg" alt="Sacada e varanda gourmet"><br><sub><b>Varanda gourmet e sacada:</b> guarda-corpos de vidro, spots embutidos no forro e chaminé da churrasqueira atravessando a cobertura.</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/imagens/0.2.9/18-piscina-prainha-spa.jpg" alt="Piscina com prainha e spa encostado"><br><sub><b>Piscina completa:</b> prainha, spa encostado com transbordo, superfície de água e plataforma no terreno.</sub></td>

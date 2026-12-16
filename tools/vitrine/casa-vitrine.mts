@@ -391,8 +391,13 @@ gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id: 'GC-ESCADA
 
 // ------------------------------------------------------------------ piscina de alto padrão + spa (elementos piscina do programa)
 const tiposPiscina = store.project.poolTypes as any;
-exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_prainha, id: 'pool_v_raia', name: 'Raia 10,5 × 3,2 com prainha — pastilha verde-água, borda de pedra clara', code: 'PIS-RA', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: RAIA.borda, floorMaterialId: 'mat_vidro_verde', wallMaterialId: 'mat_vidro_verde', depth: 1.4, waterDrop: 0.06 } } as unknown as Command, 'tipo raia');
-exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_spa, id: 'pool_v_spa', name: 'Spa elevado — pastilha verde-água, borda de pedra clara', code: 'PIS-SP', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: SPA.parede, floorMaterialId: 'mat_vidro_verde', wallMaterialId: 'mat_vidro_verde', depth: 0.8, waterDrop: 0.07 } } as unknown as Command, 'tipo spa');
+// Pastilha de vidro verde-água OPACA (revestimento cerâmico, não vidro): fundo, paredes, degraus e banco da piscina e do spa.
+exec({ type: 'upsertMaterial', material: {
+  id: 'mat_v_pastilha_verde', name: 'Pastilha verde-água (revestimento opaco)', color: '#4fb0a5', hatch: 'none', gloss: 0.82, opacity: 1, cost: 380, unit: 'm2', category: 'ceramic',
+  aparencia: { cor: '#4fb0a5', rugosidade: 0.18, metal: 0, opacidade: 1, relevoTipo: 'normal', relevoMapa: 'basica:Tiles093', rugosidadeMapa: 'basica:Tiles093' },
+} } as unknown as Command, 'pastilha verde-água');
+exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_prainha, id: 'pool_v_raia', name: 'Raia 10,5 × 3,2 com prainha — pastilha verde-água, borda de pedra clara', code: 'PIS-RA', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: RAIA.borda, floorMaterialId: 'mat_v_pastilha_verde', wallMaterialId: 'mat_v_pastilha_verde', depth: 1.4, waterDrop: 0.06 } } as unknown as Command, 'tipo raia');
+exec({ type: 'upsertPoolType', poolType: { ...tiposPiscina.pool_spa, id: 'pool_v_spa', name: 'Spa elevado — pastilha verde-água, borda de pedra clara', code: 'PIS-SP', edgeMaterialId: 'mat_quartzo_branco', edgeWidth: SPA.parede, floorMaterialId: 'mat_v_pastilha_verde', wallMaterialId: 'mat_v_pastilha_verde', depth: 0.8, waterDrop: 0.07 } } as unknown as Command, 'tipo spa');
 const piscinas: Command[] = [
   { type: 'addPool', pool: makePool({ id: 'PIS-01', levelId: T, typeId: 'pool_v_raia', shape: 'rect', mark: 'PIS-01',
     params: { width: RAIA.x1 - RAIA.x0, length: RAIA.y1 - RAIA.y0, center: P((RAIA.x0 + RAIA.x1) / 2, (RAIA.y0 + RAIA.y1) / 2), rotation: 0 },

@@ -1,4 +1,4 @@
-import { dot, intersectSegments, ringArea, sub, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
+import { dot, intersection, intersectSegments, ringArea, sub, type Ring, type Vec2 } from '@hestia/geom';
 import { layerSpans, type ProfilePoint } from '@hestia/model';
 import { planeHit, pointAt, sAtDepth, toLocal, type WallFrame } from './frame.ts';
 import { miterBreaks, miterPoint } from './joinSides.ts';
@@ -274,7 +274,8 @@ function clipArcBandsToProfile(bands: ResolvedLayer['bands'], f: WallFrame, ends
       const mn = Math.min(s.fa, s.fb);
       const mx = Math.max(s.fa, s.fb);
       if (mx <= band.z0 + 1e-7) continue;
-      const poly: MultiPolygon = [[arcBandRing(f, ends, sLo, sHi, s.ta, s.tb)]];
+      const poly = intersection(band.poly, [[arcBandRing(f, ends, sLo, sHi, s.ta, s.tb)]]);
+      if (!poly.length) continue;
       if (mn >= band.z1 - 1e-7) {
         out.push({ z0: band.z0, z1: band.z1, poly });
       } else if (mx - mn < 1e-7) {
@@ -310,7 +311,8 @@ export function withBottomProfile(layers: ResolvedLayer[], f: WallFrame, ends: W
         const mn = Math.min(s.fa, s.fb);
         const mx = Math.max(s.fa, s.fb);
         if (mn >= band.z1 - 1e-7) continue;
-        const poly: MultiPolygon = [[arcBandRing(f, ends, sLo, sHi, s.ta, s.tb)]];
+        const poly = intersection(band.poly, [[arcBandRing(f, ends, sLo, sHi, s.ta, s.tb)]]);
+        if (!poly.length) continue;
         if (mx <= band.z0 + 1e-7) out.push({ ...band, poly });
         else out.push({ ...band, z0: mx, poly });
       }

@@ -122,8 +122,8 @@ exec({ type: 'upsertWallType', wallType: CORTINA_LAN }, 'cortina lanternim');
 const SLAB_TYPES: SlabType[] = [
   { id: 'ls_v_piso_sup', name: 'Laje 15 + piso de madeira', code: 'LV-1', description: 'Piso de madeira 2 cm, contrapiso 3 cm, laje maciça 15 cm (20 cm no total).', cost: 0,
     layers: [camada('finish1', 'mat_piso_madeira', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.145), camada('finish2', 'mat_branco_gelo', 0.005)] },
-  { id: 'ls_v_balanco', name: 'Laje em balanço 20 impermeabilizada', code: 'LV-2', description: 'Laje em balanço impermeabilizada (loggia da suíte máster), face inferior branca; o deck é um piso sobre ela.', cost: 0,
-    layers: [camada('membrane', 'mat_argamassa', 0.02), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto_armado', 0.195), camada('finish2', 'mat_branco_gelo', 0.005)] },
+  { id: 'ls_v_balanco', name: 'Laje em balanço 20 com deck de cumaru', code: 'LV-2', description: 'Laje em balanço impermeabilizada da loggia da suíte máster: deck de cumaru 3 cm, impermeabilização e regularização 3 cm, estrutura 13,5 cm e face inferior branca. Mesma face de baixo da laje do superior (20 cm no total), topo na mesma cota onde as paredes apoiam.', cost: 0,
+    layers: [camada('finish1', 'mat_cumaru', 0.03), camada('membrane', 'mat_argamassa', 0.01), camada('substrate', 'mat_argamassa', 0.02), camada('structure', 'mat_concreto_armado', 0.135), camada('finish2', 'mat_branco_gelo', 0.005)] },
   { id: 'ls_v_cobertura', name: 'Laje de cobertura 35 impermeabilizada, testeira branca', code: 'LV-3', description: 'Proteção de brita, impermeabilização, laje de 28 cm e face inferior branca: testeira de 35 cm marcando o beiral.', cost: 0,
     layers: [camada('finish1', 'mat_brita', 0.04), camada('substrate', 'mat_argamassa', 0.025), camada('structure', 'mat_concreto_armado', 0.28), camada('finish2', 'mat_branco_gelo', 0.005)] },
   { id: 'ls_v_marquise', name: 'Marquise 15 branca', code: 'LV-5', description: 'Laje em balanço da marquise de entrada, branca.', cost: 0,
@@ -138,7 +138,6 @@ const FLOOR_TYPES: FloorType[] = [
   { id: 'ft_v_porcelanato', name: 'Piso de pedra clara (quartzo) sobre contrapiso', code: 'PV-1', description: '', cost: 0, layers: [camada('finish1', 'mat_quartzo_branco', 0.01), camada('substrate', 'mat_argamassa', 0.04), camada('structure', 'mat_concreto', 0.1)] },
   { id: 'ft_v_concreto', name: 'Concreto polido (garagem)', code: 'PV-2', description: '', cost: 0, layers: [camada('finish1', 'mat_concreto_aparente', 0.02), camada('structure', 'mat_concreto', 0.12)] },
   { id: 'ft_v_pedra', name: 'Pedra natural (varanda)', code: 'PV-3', description: '', cost: 0, layers: [camada('finish1', 'mat_pedra', 0.03), camada('substrate', 'mat_argamassa', 0.03), camada('structure', 'mat_concreto', 0.1)] },
-  { id: 'ft_v_deck_fino', name: 'Deck de cumaru sobre laje (loggia)', code: 'PV-7', description: '', cost: 0, layers: [camada('finish1', 'mat_cumaru', 0.03), camada('substrate', 'mat_madeira', 0.02)] },
   { id: 'ft_v_deck', name: 'Deck de madeira (cumaru)', code: 'PV-4', description: '', cost: 0, layers: [camada('finish1', 'mat_cumaru', 0.03), camada('substrate', 'mat_madeira', 0.05), camada('structure', 'mat_concreto', 0.1)] },
 ];
 for (const f of FLOOR_TYPES) exec({ type: 'upsertFloorType', floorType: f }, f.id);
@@ -197,7 +196,7 @@ function W(id: string, nivel: string, a: [number, number], b: [number, number], 
 const BR = 'wt_v_ext_branca', PE = 'wt_v_ext_pedra', MA = 'wt_v_ext_madeira', IN = 'wt_v_int15';
 /** Diferença de cota entre a cobertura geral (+6,35) e a da caixa do estar (+7,25). */
 const LANTERNIM = 0.9;
-const TETO_VARANDA = 3.1 - 0.07 - 0.2; // face de baixo da laje da loggia
+const TETO_VARANDA = 3.1 - 0.2; // face de baixo da laje da loggia (alinhada à do superior)
 
 // Térreo — externas (sentido horário): base de pedra; a caixa do estar (vidro + empena branca) sobe até a cobertura alta
 W('T-O1', T, [1.5, 6.0], [1.5, 12.2], PE);
@@ -322,9 +321,8 @@ lajes.push({ type: 'addSlab', slab: makeSlab({
   boundary: [P(1.4, 4.9), P(18.6, 4.9), P(18.6, 16.4), P(10.8, 16.4), P(10.8, 22.1), P(1.4, 22.1)],
   holes: [rect(10.775, 7.0, 12.0, 12.2)],
 }) });
-// Loggia da suíte máster: laje em balanço de 3,9 m sobre o terraço gourmet, 5 cm abaixo do piso interno.
-lajes.push({ type: 'addFloor', floor: makeFloor({ id: 'F-LOGGIA', typeId: 'ft_v_deck_fino', levelId: S, heightOffset: -0.02, boundary: rect(1.6, 22.1, 10.8, 26.0) }) });
-lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-SACADA', typeId: 'ls_v_balanco', levelId: S, heightOffset: -0.07, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
+// Loggia da suíte máster: laje em balanço de 3,9 m sobre o terraço gourmet. Topo na cota do pavimento (onde a parede apoia) e face de baixo alinhada à da laje do superior; o deck é camada do tipo.
+lajes.push({ type: 'addSlab', slab: makeSlab({ id: 'L-SACADA', typeId: 'ls_v_balanco', levelId: S, boundary: rect(1.4, 22.1, 10.8, 26.0) }) });
 // Cobertura geral (+6,35, testeira de 35 cm, beirais de 0,6 a 1,1 m) e cobertura alta da caixa do estar (+7,25).
 const rasgoEscada = rect(10.85, 7.4, 11.95, 11.9);
 const rasgoBanho3 = rect(8.8, 10.3, 10.2, 11.7);
@@ -378,7 +376,7 @@ const gcs: Command[] = [];
 function GC(id: string, nivel: string, typeId: string, pts: Array<[number, number]>, uso: 'varanda' | 'borda-laje' | 'mezanino' | 'livre', cotaBase = 0): void {
   gcs.push({ type: 'addGuardaCorpo', guardaCorpo: makeGuardaCorpo({ id, levelId: nivel, typeId, cotaBase, hospedeiro: { tipo: 'manual', uso, caminho: pts.map(([x, y]) => ({ x, y, dz: 0 })), fechado: false, ladoDeslocamento: 'centro' } }) } as unknown as Command);
 }
-GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.1]] /* encosta na face da fachada */, 'varanda', -0.02);
+GC('GC-SACADA', S, 'gct_vidro_perfil_u', [[1.6, 25.95], [10.75, 25.95], [10.75, 22.1]] /* encosta na face da fachada */, 'varanda');
 GC('GC-VARANDA', S, 'gct_vidro_perfil_u', [[1.6, 4.95], [12.0, 4.95]], 'varanda');
 GC('GC-VAZIO', S, 'gct_vidro_perfil_u', [[10.85, 16.45], [18.4, 16.45]], 'mezanino');
 // Guarda-corpo da escada (lado aberto para o hall)
@@ -556,7 +554,7 @@ for (const dx of [-0.9, 0, 0.9]) {
 // Varanda gourmet: bancada ENCOSTADA na empena de pedra da casa (pia, adega/frigobar, churrasqueira); mesa entre a bancada e a piscina
 M(T, 'fam_base_pia', 1.9, 22.8, 'L', 1.2, 0.6);
 M(T, 'fam_adega_sob_bancada', 1.875, 23.75, 'L', 0.6, 0.55);
-M(T, 'fam_churrasqueira_bancada', 1.9, 24.75, 'L', 1.2, 0.6, { restricaoTopo: 'ateCobertura', acimaCobertura: 600 }, 0, { topLevelId: C, topOffset: 0.6 }); // a chaminé atravessa a loggia e sai acima da cobertura
+M(T, 'fam_churrasqueira_bancada', 1.92, 24.75, 'L', 1.2, 0.6, { restricaoTopo: 'ateCobertura', acimaCobertura: 600 }, 0, { topLevelId: C, topOffset: 0.6 }); // a chaminé atravessa a loggia e sai acima da cobertura
 M(T, 'fam_mesa_jantar', 6.3, 24.2, 'S', 2.2, 0.9, { tipoTampo: 'madeira' });
 for (const dx of [-0.75, 0, 0.75]) {
   M(T, 'fam_cadeira', 6.3 + dx, 24.2 - 0.75, 'N', 0.48, 0.5);
